@@ -218,6 +218,8 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     [how a SandVault or Safehouse user tries yolo](../design/sandvault-safehouse-compat.md#OQ-NB1), then
     [which backend a SandVault setup gets](../design/sandvault-safehouse-compat.md#OQ-NB2), with
     [credentials](../design/sandvault-safehouse-compat.md#OQ-NB3) and [the trial's `.yolo/`](../design/sandvault-safehouse-compat.md#OQ-NB5).
+    Beside image paste, [herdr's image paste in a jail](../research/herdr-image-paste.md#OQ-HIP1): herdr types a host
+    path the jail cannot see; a read-only mount of its folder fixes it, and the question is who adds that mount.
 
 21. [How a jail reaches a worktree's `.git` outside it](../research/herdr-integration.md#OQ-HR2), with [the other herdr
     calls](../research/herdr-integration.md) — measured: a read-only bind refuses every commit, a read-write one lets a jail prune the worktree. Beside
