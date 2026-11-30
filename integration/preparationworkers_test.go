@@ -90,6 +90,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -312,7 +313,7 @@ func homeDeparted(err error) bool {
 // process (homeDeparted) to end, to become a different process, or to name this HOME again. It
 // never signals, and it reports nothing: whichever happens, the next listing decides.
 func awaitHomeDeparture(home string, p homeProcess, deadline time.Time, probes stopProcessProbes) {
-	until := time.Now().Add(homeDepartureWait)
+	until := probes.now().Add(homeDepartureWait)
 	if deadline.Before(until) {
 		until = deadline
 	}
@@ -326,14 +327,14 @@ func awaitHomeDeparture(home string, p homeProcess, deadline time.Time, probes s
 				return
 			}
 		}
-		pause := time.Until(until)
+		pause := probes.until(until)
 		if pause <= 0 {
 			return
 		}
 		if pause > 50*time.Millisecond {
 			pause = 50 * time.Millisecond
 		}
-		time.Sleep(pause)
+		probes.sleep(pause)
 	}
 }
 
@@ -349,6 +350,75 @@ type stopProcessProbes struct {
 	inspect func(int) (stopProcessSnapshot, error)
 	home    func(int, string) (bool, error)
 	kill    func(int, syscall.Signal) error
+	// clock is the stop's source of time. Nil means the real clock; a test supplies a fake so the
+	// deadline is driven by events (each pause advances it) instead of by wall time.
+	clock *stopClock
+}
+
+// stopClock is an injectable clock for the stop loop.
+type stopClock struct {
+	now   func() time.Time
+	sleep func(time.Duration)
+}
+
+// fakeStopClock is a deterministic stopClock: time moves only when the stop pauses (sleep) and by
+// one microsecond per reading, so a loop that never pauses still reaches its deadline. No test
+// outcome depends on how long the machine takes.
+type fakeStopClock struct {
+	mu    sync.Mutex
+	start time.Time
+	t     time.Time
+}
+
+func newFakeStopClock() *fakeStopClock {
+	base := time.Unix(1_700_000_000, 0)
+	return &fakeStopClock{start: base, t: base}
+}
+
+func (f *fakeStopClock) now() time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.t = f.t.Add(time.Microsecond)
+	return f.t
+}
+
+func (f *fakeStopClock) sleep(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	f.mu.Lock()
+	f.t = f.t.Add(d)
+	f.mu.Unlock()
+}
+
+// elapsed is the fake time that has passed since the clock was made.
+func (f *fakeStopClock) elapsed() time.Duration {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.t.Sub(f.start)
+}
+
+// on returns probes that read this clock.
+func (f *fakeStopClock) on(p stopProcessProbes) stopProcessProbes {
+	p.clock = &stopClock{now: f.now, sleep: f.sleep}
+	return p
+}
+
+func (p stopProcessProbes) now() time.Time {
+	if p.clock != nil {
+		return p.clock.now()
+	}
+	return time.Now()
+}
+
+func (p stopProcessProbes) until(t time.Time) time.Duration { return t.Sub(p.now()) }
+
+func (p stopProcessProbes) sleep(d time.Duration) {
+	if p.clock != nil {
+		p.clock.sleep(d)
+		return
+	}
+	time.Sleep(d)
 }
 
 func inspectStopProcess(pid int) (stopProcessSnapshot, error) {
@@ -507,7 +577,7 @@ func validateStopTargetObservation(home string, p homeProcess, snapshot stopProc
 
 func reobserveUncertainHome(home string, p homeProcess, deadline time.Time, probes stopProcessProbes) (homeProcess, bool, error) {
 	for {
-		if time.Now().After(deadline) {
+		if probes.now().After(deadline) {
 			return homeProcess{}, false, fmt.Errorf("revalidating %s: HOME classification remained unreadable through the stop bound", p)
 		}
 		latest := probes.list(home)
@@ -549,12 +619,12 @@ func reobserveUncertainHome(home string, p homeProcess, deadline time.Time, prob
 		if len(snapshot.args) == 0 {
 			// A process caught exiting reads with an empty argv for a moment; wait for it within
 			// the stop bound, as the signalling path does, and fail closed only past it.
-			if time.Now().Before(deadline) {
-				pause := time.Until(deadline)
+			if probes.now().Before(deadline) {
+				pause := probes.until(deadline)
 				if pause > 50*time.Millisecond {
 					pause = 50 * time.Millisecond
 				}
-				time.Sleep(pause)
+				probes.sleep(pause)
 				continue
 			}
 			original := fmt.Errorf("revalidating %s: live process has no classifiable arguments", p)
@@ -580,14 +650,14 @@ func reobserveUncertainHome(home string, p homeProcess, deadline time.Time, prob
 			}
 			return p, true, nil
 		}
-		remaining := time.Until(deadline)
+		remaining := probes.until(deadline)
 		if remaining <= 0 {
 			continue
 		}
 		if remaining > 50*time.Millisecond {
 			remaining = 50 * time.Millisecond
 		}
-		time.Sleep(remaining)
+		probes.sleep(remaining)
 	}
 }
 
@@ -636,18 +706,18 @@ func reobserveTransientEmptyArguments(home string, p homeProcess, snapshot stopP
 			p.homeMatched = true
 			return p, snapshot, true, false, true, nil
 		}
-		if !time.Now().Before(deadline) {
+		if !probes.now().Before(deadline) {
 			if homeErr != nil {
 				return p, snapshot, false, false, true, fmt.Errorf("revalidating %s while argv was empty: HOME ownership remained unreadable through the stop bound: %w", p, homeErr)
 			}
 			original := fmt.Errorf("revalidating %s before signalling: live process has no classifiable arguments", p)
 			return p, snapshot, false, false, true, fmt.Errorf("%w; %s", original, emptyArgStopDiagnostic(p, snapshot))
 		}
-		pause := time.Until(deadline)
+		pause := probes.until(deadline)
 		if pause > 50*time.Millisecond {
 			pause = 50 * time.Millisecond
 		}
-		time.Sleep(pause)
+		probes.sleep(pause)
 		snapshot, err = probes.inspect(p.pid)
 		if err != nil {
 			return p, snapshot, false, false, true, fmt.Errorf("revalidating %s while waiting for classifiable arguments: %w", p, err)
@@ -816,7 +886,7 @@ func reobserveClearedHome(home string, p homeProcess, deadline time.Time, probes
 	var lastObservation error = errHomeEnvironmentCleared
 	exitingObserved := false
 	for {
-		if !time.Now().Before(deadline) {
+		if !probes.now().Before(deadline) {
 			if exitingObserved {
 				return p, false, false, fmt.Errorf("revalidating %s: same-starttime PF_EXITING process remains live through the stop bound; it was not signalled", p)
 			}
@@ -856,11 +926,11 @@ func reobserveClearedHome(home string, p homeProcess, deadline time.Time, probes
 		if exitingObserved {
 			// Once same-starttime PF_EXITING is observed with empty argv this candidate remains
 			// wait-only, even if a later read is odd. Do not infer disappearance from an empty census.
-			pause := time.Until(deadline)
+			pause := probes.until(deadline)
 			if pause > 10*time.Millisecond {
 				pause = 10 * time.Millisecond
 			}
-			time.Sleep(pause)
+			probes.sleep(pause)
 			continue
 		}
 		if inspectErr == nil && !before.gone && len(before.args) > 0 {
@@ -898,11 +968,11 @@ func reobserveClearedHome(home string, p homeProcess, deadline time.Time, probes
 				}
 			}
 		}
-		pause := time.Until(deadline)
+		pause := probes.until(deadline)
 		if pause > 10*time.Millisecond {
 			pause = 10 * time.Millisecond
 		}
-		time.Sleep(pause)
+		probes.sleep(pause)
 	}
 }
 
@@ -997,7 +1067,7 @@ func refreshStopListing(home string, procs []homeProcess, deadline time.Time, pr
 				snapshot.exiting = proof.exiting
 				snapshot.lateHomeErr = proof.lateHomeErr
 			}
-			if snapshot.exiting && !time.Now().Before(deadline) {
+			if snapshot.exiting && !probes.now().Before(deadline) {
 				snapshot.exiting = false
 			}
 			if snapshot.exiting {
@@ -1061,14 +1131,14 @@ func signalStopTarget(home string, p homeProcess, signal syscall.Signal, deadlin
 	// not signalled; it is watched until it is gone or reads its arguments again, and fails
 	// closed past the deadline.
 	for len(snapshot.args) == 0 {
-		if !time.Now().Before(deadline) {
+		if !probes.now().Before(deadline) {
 			return false, fmt.Errorf("signalling %s with %s: live process has no readable arguments", p, signal)
 		}
-		pause := time.Until(deadline)
+		pause := probes.until(deadline)
 		if pause > 10*time.Millisecond {
 			pause = 10 * time.Millisecond
 		}
-		time.Sleep(pause)
+		probes.sleep(pause)
 		snapshot, live, err = validateStopTarget(home, p, probes)
 		if err != nil || !live {
 			return false, err
@@ -1092,10 +1162,10 @@ func waitStopTargetGone(home string, p homeProcess, deadline time.Time, probes s
 		if err != nil || !live {
 			return !live && err == nil, err
 		}
-		if time.Now().After(deadline) {
+		if probes.now().After(deadline) {
 			return false, nil
 		}
-		time.Sleep(50 * time.Millisecond)
+		probes.sleep(50 * time.Millisecond)
 	}
 }
 
@@ -1224,7 +1294,7 @@ func stopHomeProcessesWithinWithProbes(home string, bound, grace time.Duration, 
 	var stopped []string
 	var exiting []homeProcess
 	relistedPastBound := false
-	deadline := time.Now().Add(bound)
+	deadline := probes.now().Add(bound)
 	for {
 		listed := probes.list(home)
 		var retained []homeProcess
@@ -1298,7 +1368,7 @@ func stopHomeProcessesWithinWithProbes(home string, bound, grace time.Duration, 
 		if len(listed) == 0 && len(retained) == 0 {
 			exiting = exiting[:0]
 			if relistAfterGone && !relistedPastBound {
-				relistedPastBound = !time.Now().Before(deadline)
+				relistedPastBound = !probes.now().Before(deadline)
 				continue
 			}
 			return stopped, nil
@@ -1332,32 +1402,32 @@ func stopHomeProcessesWithinWithProbes(home string, bound, grace time.Duration, 
 				// A process left the revalidated listing: inspect the HOME again, so another one
 				// spawned before that departure is stopped or reported, including one past the bound.
 				if (needsRelist || relistAfterGone) && !relistedPastBound {
-					relistedPastBound = !time.Now().Before(deadline)
+					relistedPastBound = !probes.now().Before(deadline)
 					continue
 				}
 				return stopped, nil
 			}
-			if !time.Now().Before(deadline) {
+			if !probes.now().Before(deadline) {
 				boundErr := fmt.Errorf("known exiting process identity %s is still live after the stop bound %s; it was not signalled", exiting[0].exitingIdentity(), bound)
 				if exiting[0].lateHomeErr != nil {
 					return stopped, fmt.Errorf("%w: last HOME observation: %w", boundErr, exiting[0].lateHomeErr)
 				}
 				return stopped, boundErr
 			}
-			pause := time.Until(deadline)
+			pause := probes.until(deadline)
 			if pause > 10*time.Millisecond {
 				pause = 10 * time.Millisecond
 			}
-			time.Sleep(pause)
+			probes.sleep(pause)
 			continue
 		}
 
-		if time.Now().After(deadline) {
+		if probes.now().After(deadline) {
 			var left, notSignalled, failures []string
 			var signalled []homeProcess
 			var retainedHOMEErrors []error
 			for _, p := range procs {
-				sent, err := signalStopTarget(home, p, syscall.SIGKILL, time.Now(), probes)
+				sent, err := signalStopTarget(home, p, syscall.SIGKILL, probes.now(), probes)
 				if err != nil {
 					failures = append(failures, err.Error())
 				} else if sent {
@@ -1373,7 +1443,7 @@ func stopHomeProcessesWithinWithProbes(home string, bound, grace time.Duration, 
 				}
 			}
 			for _, p := range signalled {
-				if _, err := waitStopTargetGone(home, p, time.Now().Add(2*time.Second), probes); err != nil {
+				if _, err := waitStopTargetGone(home, p, probes.now().Add(2*time.Second), probes); err != nil {
 					failures = append(failures, err.Error())
 				}
 			}
@@ -1402,7 +1472,7 @@ func stopHomeProcessesWithinWithProbes(home string, bound, grace time.Duration, 
 		targets = stopRound(procs)
 		if len(targets) == 0 {
 			// Only scratch removers are left: they end on their own.
-			time.Sleep(50 * time.Millisecond)
+			probes.sleep(50 * time.Millisecond)
 			continue
 		}
 		var signalled []homeProcess
@@ -1416,7 +1486,7 @@ func stopHomeProcessesWithinWithProbes(home string, bound, grace time.Duration, 
 				signalled = append(signalled, p)
 			}
 		}
-		roundEnd := time.Now().Add(grace)
+		roundEnd := probes.now().Add(grace)
 		for _, p := range signalled {
 			if _, err := waitStopTargetGone(home, p, roundEnd, probes); err != nil {
 				return stopped, err
@@ -1431,7 +1501,7 @@ func stopHomeProcessesWithinWithProbes(home string, bound, grace time.Duration, 
 				if _, err := signalStopTarget(home, p, syscall.SIGKILL, deadline, probes); err != nil {
 					return stopped, err
 				}
-				if _, err := waitStopTargetGone(home, p, time.Now().Add(2*time.Second), probes); err != nil {
+				if _, err := waitStopTargetGone(home, p, probes.now().Add(2*time.Second), probes); err != nil {
 					return stopped, err
 				}
 			}
@@ -1681,9 +1751,9 @@ func TestStopHomeProcessesRetriesOnlyUncertainHomeObservation(t *testing.T) {
 			home: func(int, string) (bool, error) { homeCalls++; return true, nil },
 			kill: func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		started := time.Now()
-		stopped, err := stopHomeProcessesWithinWithProbes(home, time.Second, 0, probes)
-		if err != nil || len(stopped) != 0 || killCalls != 0 || homeCalls != 1 || inspectCalls < 3 || time.Since(started) < 40*time.Millisecond {
+		fake := newFakeStopClock()
+		stopped, err := stopHomeProcessesWithinWithProbes(home, time.Second, 0, fake.on(probes))
+		if err != nil || len(stopped) != 0 || killCalls != 0 || homeCalls != 1 || inspectCalls < 3 || fake.elapsed() < 40*time.Millisecond {
 			t.Fatalf("stop = %v, %v (lists %d, inspections %d, HOME observations %d, signals %d); want remover waited without signal after coherent re-observation", stopped, err, listCalls, inspectCalls, homeCalls, killCalls)
 		}
 	})
@@ -1705,12 +1775,12 @@ func TestStopHomeProcessesRetriesOnlyUncertainHomeObservation(t *testing.T) {
 			home: func(int, string) (bool, error) { return false, errHomeObservationUnknown },
 			kill: func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		started := time.Now()
-		stopped, err := stopHomeProcessesWithinWithProbes(home, 30*time.Millisecond, 0, probes)
+		fake := newFakeStopClock()
+		stopped, err := stopHomeProcessesWithinWithProbes(home, 30*time.Millisecond, 0, fake.on(probes))
 		if err == nil || !strings.Contains(err.Error(), "HOME") || len(stopped) != 0 || killCalls != 0 {
 			t.Fatalf("stop = %v, %v; want bounded HOME-classification error and no signal", stopped, err)
 		}
-		if elapsed := time.Since(started); elapsed < 20*time.Millisecond || inspectCalls < 2 || listCalls < 2 {
+		if elapsed := fake.elapsed(); elapsed < 20*time.Millisecond || inspectCalls < 2 || listCalls < 2 {
 			t.Fatalf("uncertain pid was not explicitly re-observed through the bound (elapsed %s, lists %d, inspections %d)", elapsed, listCalls, inspectCalls)
 		}
 	})
@@ -1780,7 +1850,7 @@ func TestStopHomeProcessesRetriesOnlyUncertainHomeObservation(t *testing.T) {
 			home: func(int, string) (bool, error) { return false, departure },
 			kill: func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		_, err := stopHomeProcessesWithinWithProbes(home, 100*time.Millisecond, 0, probes)
+		_, err := stopHomeProcessesWithinWithProbes(home, 100*time.Millisecond, 0, newFakeStopClock().on(probes))
 		if err != nil || listCalls < 3 || killCalls != 0 {
 			t.Fatalf("stop error %v, lists %d, signals %d; want it let go unsignalled and the home re-listed", err, listCalls, killCalls)
 		}
@@ -1804,7 +1874,7 @@ func TestStopHomeProcessesRetriesOnlyUncertainHomeObservation(t *testing.T) {
 			home: func(int, string) (bool, error) { return false, errHomeOwnershipChanged },
 			kill: func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		_, err := stopHomeProcessesWithinWithProbes(home, 100*time.Millisecond, 0, probes)
+		_, err := stopHomeProcessesWithinWithProbes(home, 100*time.Millisecond, 0, newFakeStopClock().on(probes))
 		if err != nil || listCalls != 2 || killCalls != 0 {
 			t.Fatalf("stop error %v, lists %d, signals %d; want it let go unsignalled and the home re-listed", err, listCalls, killCalls)
 		}
@@ -1868,12 +1938,12 @@ func TestStopHomeProcessesLetsAProcessWhoseHOMELeftGoUnsignalled(t *testing.T) {
 				home:    func(int, string) (bool, error) { return false, departure },
 				kill:    func(int, syscall.Signal) error { killCalls++; return nil },
 			}
-			started := time.Now()
-			stopped, err := stopHomeProcessesWithinWithProbes(home, 200*time.Millisecond, 0, probes)
+			fake := newFakeStopClock()
+			stopped, err := stopHomeProcessesWithinWithProbes(home, 200*time.Millisecond, 0, fake.on(probes))
 			if err != nil || len(stopped) != 0 || killCalls != 0 || listCalls != 2 {
 				t.Fatalf("stop=%v, %v (lists=%d signals=%d); want it let go unsignalled once no listing names it", stopped, err, listCalls, killCalls)
 			}
-			if elapsed := time.Since(started); elapsed < 150*time.Millisecond || elapsed > 2*time.Second {
+			if elapsed := fake.elapsed(); elapsed < 150*time.Millisecond || elapsed > 2*time.Second {
 				t.Fatalf("the stop returned after %s; want it to wait for the departed process up to the stop bound, and no longer", elapsed)
 			}
 		})
@@ -2157,10 +2227,24 @@ func TestStopHomeProcessesReportsUnconfirmedExitingHomeAtBound(t *testing.T) {
 		home:    func(int, string) (bool, error) { return false, cleared },
 		kill:    func(int, syscall.Signal) error { killCalls++; return nil },
 	}
-	stopped, err := stopHomeProcessesWithinWithProbes(home, 30*time.Millisecond, 0, probes)
+	stopped, err := stopHomeProcessesWithinWithProbes(home, 30*time.Millisecond, 0, newFakeStopClock().on(probes))
 	if err == nil || !strings.Contains(err.Error(), "still live") || !strings.Contains(err.Error(), "HOME ownership unconfirmed") ||
 		len(stopped) != 0 || killCalls != 0 {
 		t.Fatalf("stop=%v, %v, signals=%d; want a bounded failure naming the unconfirmed HOME, without signal", stopped, err, killCalls)
+	}
+}
+
+// The production stop (stopHomeProcessesWithin) builds its probes without a clock, so it reads the
+// real one; only a test supplies a fake.
+func TestStopProcessProbesWithoutAClockReadTheRealOne(t *testing.T) {
+	probes := stopProcessProbes{}
+	before := time.Now()
+	got := probes.now()
+	if got.Before(before) || got.Sub(before) > time.Hour {
+		t.Fatalf("now() = %s, want the wall clock near %s", got, before)
+	}
+	if d := probes.until(before.Add(time.Hour)); d < 59*time.Minute || d > time.Hour {
+		t.Fatalf("until(+1h) = %s, want about an hour on the real clock", d)
 	}
 }
 
@@ -2280,7 +2364,7 @@ func TestStopHomeProcessesClearedHOMEOutcomesRemainFailClosed(t *testing.T) {
 				home:    func(int, string) (bool, error) { return false, cleared },
 				kill:    func(int, syscall.Signal) error { killCalls++; return nil },
 			}
-			stopped, err := stopHomeProcessesWithinWithProbes(home, 25*time.Millisecond, 0, probes)
+			stopped, err := stopHomeProcessesWithinWithProbes(home, 25*time.Millisecond, 0, newFakeStopClock().on(probes))
 			if len(stopped) != 0 || killCalls != 0 {
 				t.Fatalf("stop=%v err=%v signals=%d; cleared candidate must never be signalled", stopped, err, killCalls)
 			}
@@ -2315,9 +2399,9 @@ func TestStopHomeProcessesClearedHOMEOutcomesRemainFailClosed(t *testing.T) {
 			},
 			kill: func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		started := time.Now()
-		stopped, err := stopHomeProcessesWithinWithProbes(home, 40*time.Millisecond, 0, probes)
-		elapsed := time.Since(started)
+		fake := newFakeStopClock()
+		stopped, err := stopHomeProcessesWithinWithProbes(home, 40*time.Millisecond, 0, fake.on(probes))
+		elapsed := fake.elapsed()
 		if err != nil || len(stopped) != 0 || killCalls != 0 || listCalls < 3 {
 			t.Fatalf("stop=%v err=%v censuses=%d signals=%d; populated foreign HOME must depart without adoption", stopped, err, listCalls, killCalls)
 		}
@@ -2348,9 +2432,9 @@ func TestStopHomeProcessesClearedHOMEOutcomesRemainFailClosed(t *testing.T) {
 			},
 			kill: func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		started := time.Now()
-		stopped, err := stopHomeProcessesWithinWithProbes(home, 40*time.Millisecond, 0, probes)
-		elapsed := time.Since(started)
+		fake := newFakeStopClock()
+		stopped, err := stopHomeProcessesWithinWithProbes(home, 40*time.Millisecond, 0, fake.on(probes))
+		elapsed := fake.elapsed()
 		if err != nil || len(stopped) != 0 || killCalls != 0 || listCalls < 3 {
 			t.Fatalf("stop=%v err=%v censuses=%d signals=%d; populated foreign HOME must depart without adoption", stopped, err, listCalls, killCalls)
 		}
@@ -2382,10 +2466,10 @@ func TestStopHomeProcessesClearedHOMEOutcomesRemainFailClosed(t *testing.T) {
 				home:    func(int, string) (bool, error) { homeCalls++; return false, tc.homeErr },
 				kill:    func(int, syscall.Signal) error { killCalls++; return nil },
 			}
-			started := time.Now()
-			stopped, err := stopHomeProcessesWithinWithProbes(home, 25*time.Millisecond, 0, probes)
-			if err == nil || !strings.Contains(err.Error(), tc.want) || len(stopped) != 0 || killCalls != 0 || time.Since(started) < 20*time.Millisecond {
-				t.Fatalf("stop=%v err=%v elapsed=%s inspections=%d HOME=%d signals=%d; want bounded fail-closed refusal", stopped, err, time.Since(started), inspectCalls, homeCalls, killCalls)
+			fake := newFakeStopClock()
+			stopped, err := stopHomeProcessesWithinWithProbes(home, 25*time.Millisecond, 0, fake.on(probes))
+			if err == nil || !strings.Contains(err.Error(), tc.want) || len(stopped) != 0 || killCalls != 0 || fake.elapsed() < 20*time.Millisecond {
+				t.Fatalf("stop=%v err=%v elapsed=%s inspections=%d HOME=%d signals=%d; want bounded fail-closed refusal", stopped, err, fake.elapsed(), inspectCalls, homeCalls, killCalls)
 			}
 			if inspectCalls < 2 || listCalls < 2 || tc.homeErr != nil && homeCalls < 1 {
 				t.Fatalf("inspections=%d censuses=%d HOME=%d; want repeated same-identity re-observation", inspectCalls, listCalls, homeCalls)
@@ -2497,13 +2581,13 @@ func TestStopHomeProcessesRefusesUnconfirmedHomeWithoutExitProof(t *testing.T) {
 				home: func(int, string) (bool, error) { return false, cleared },
 				kill: func(int, syscall.Signal) error { killCalls++; return nil },
 			}
-			started := time.Now()
-			stopped, err := stopHomeProcessesWithinWithProbes(home, 25*time.Millisecond, 0, probes)
+			fake := newFakeStopClock()
+			stopped, err := stopHomeProcessesWithinWithProbes(home, 25*time.Millisecond, 0, fake.on(probes))
 			if err == nil || !strings.Contains(err.Error(), tc.want) || len(stopped) != 0 || killCalls != 0 {
 				t.Fatalf("stop=%v, %v, inspections=%d, signals=%d; want refusal containing %q without signal", stopped, err, inspectCalls, killCalls, tc.want)
 			}
-			if tc.wantBounded && (time.Since(started) < 20*time.Millisecond || inspectCalls < 2) {
-				t.Fatalf("refusal returned before bounded re-observation (elapsed=%s inspections=%d): %v", time.Since(started), inspectCalls, err)
+			if tc.wantBounded && (fake.elapsed() < 20*time.Millisecond || inspectCalls < 2) {
+				t.Fatalf("refusal returned before bounded re-observation (elapsed=%s inspections=%d): %v", fake.elapsed(), inspectCalls, err)
 			}
 		})
 	}
@@ -2602,7 +2686,7 @@ func TestStopHomeProcessesDoesNotPromoteInitiallyUnreadableHOMEToOwnership(t *te
 				home: func(int, string) (bool, error) { homeCalls++; return false, nil },
 				kill: func(int, syscall.Signal) error { killCalls++; return nil },
 			}
-			stopped, err := stopHomeProcessesWithinWithProbes(home, 0, 0, probes)
+			stopped, err := stopHomeProcessesWithinWithProbes(home, 0, 0, newFakeStopClock().on(probes))
 			if err == nil || !strings.Contains(err.Error(), "HOME classification remained unreadable") || len(stopped) != 0 || listCalls != 1 || inspectCalls != 1 || homeCalls != 0 || killCalls != 0 {
 				t.Fatalf("stop=%v, %v (lists=%d inspections=%d HOME=%d signals=%d); want initially unreadable %v refused without adopting ownership or signalling",
 					stopped, err, listCalls, inspectCalls, homeCalls, killCalls, errno)
@@ -2680,9 +2764,9 @@ func TestStopHomeProcessesRetainsLateEACCESUntilOriginalBound(t *testing.T) {
 		},
 		kill: func(int, syscall.Signal) error { killCalls++; return nil },
 	}
-	started := time.Now()
-	stopped, err := stopHomeProcessesWithinWithProbes(home, bound, 0, probes)
-	elapsed := time.Since(started)
+	fake := newFakeStopClock()
+	stopped, err := stopHomeProcessesWithinWithProbes(home, bound, 0, fake.on(probes))
+	elapsed := fake.elapsed()
 	if err == nil || !errors.Is(err, errHomeObservationUnknown) || !errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.ESRCH) ||
 		!strings.Contains(err.Error(), "after the stop bound") || len(stopped) != 0 || killCalls != 0 {
 		t.Fatalf("stop=%v, %v (lists=%d inspections=%d HOME=%d signals=%d); want original bound with both HOME causes and no signal",
@@ -2784,7 +2868,7 @@ func TestStopHomeProcessesRetainsLateHOMEObservationUntilGoneOrBound(t *testing.
 			home: func(int, string) (bool, error) { homeCalls++; return false, lateHomeErr },
 			kill: func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		stopped, err := stopHomeProcessesWithinWithProbes(home, 30*time.Millisecond, 0, probes)
+		stopped, err := stopHomeProcessesWithinWithProbes(home, 30*time.Millisecond, 0, newFakeStopClock().on(probes))
 		if err == nil || !errors.Is(err, errHomeObservationUnknown) || !errors.Is(err, syscall.ESRCH) ||
 			!strings.Contains(err.Error(), "after the stop bound") || len(stopped) != 0 || listCalls < 2 || inspectCalls < 2 || homeCalls < 2 || killCalls != 0 {
 			t.Fatalf("stop=%v, %v (lists=%d inspections=%d HOME=%d signals=%d); want visible ESRCH and original bound, no signal",
@@ -2804,8 +2888,8 @@ func TestStopHomeProcessesMixedBoundRetainsFirstLateHOMEEACCES(t *testing.T) {
 	held := homeProcess{pid: heldPID, ppid: 1, args: []string{"/bin/worker"}, startTime: heldStart, homeMatched: true}
 	ordinary := homeProcess{pid: ordinaryPID, ppid: 1, args: []string{"/bin/worker"}, startTime: ordinaryStart, homeMatched: true}
 	lateHomeErr := fmt.Errorf("%w: %w", errHomeObservationUnknown, syscall.EACCES)
-	started := time.Now()
-	ordinaryReadAfterBound := started.Add(bound + 20*time.Millisecond)
+	fake := newFakeStopClock()
+	ordinaryReadAfterBound := fake.now().Add(bound + 20*time.Millisecond)
 	var events []string
 	var signals []struct {
 		pid int
@@ -2833,8 +2917,8 @@ func TestStopHomeProcessesMixedBoundRetainsFirstLateHOMEEACCES(t *testing.T) {
 				return stopProcessSnapshot{gone: true}, nil
 			}
 			if ordinaryInspects == 1 {
-				if pause := time.Until(ordinaryReadAfterBound); pause > 0 {
-					time.Sleep(pause)
+				if pause := ordinaryReadAfterBound.Sub(fake.now()); pause > 0 {
+					fake.sleep(pause)
 				}
 			}
 			return stopProcessSnapshot{args: ordinary.args, startTime: ordinaryStart}, nil
@@ -2864,8 +2948,8 @@ func TestStopHomeProcessesMixedBoundRetainsFirstLateHOMEEACCES(t *testing.T) {
 		},
 	}
 
-	stopped, err := stopHomeProcessesWithinWithProbes(home, bound, 0, probes)
-	elapsed := time.Since(started)
+	stopped, err := stopHomeProcessesWithinWithProbes(home, bound, 0, fake.on(probes))
+	elapsed := fake.elapsed()
 	if err == nil || !errors.Is(err, errHomeObservationUnknown) || !errors.Is(err, syscall.EACCES) {
 		t.Fatalf("stop=%v, %v; want mixed-bound error preserving both late HOME causes", stopped, err)
 	}
@@ -2988,9 +3072,9 @@ func TestStopHomeProcessesReportsExitingIdentityAtBound(t *testing.T) {
 		},
 		kill: func(int, syscall.Signal) error { killCalls++; return nil },
 	}
-	started := time.Now()
-	stopped, err := stopHomeProcessesWithinWithProbes(home, 30*time.Millisecond, 0, probes)
-	elapsed := time.Since(started)
+	fake := newFakeStopClock()
+	stopped, err := stopHomeProcessesWithinWithProbes(home, 30*time.Millisecond, 0, fake.on(probes))
+	elapsed := fake.elapsed()
 	if err == nil || !strings.Contains(err.Error(), "exiting") || !strings.Contains(err.Error(), "still live") {
 		t.Fatalf("stop = %v, %v; want visible bounded exiting-process failure", stopped, err)
 	}
@@ -3430,7 +3514,7 @@ func TestStopHomeProcessesDoesNotPromoteRetainedExitWithoutFreshPositiveHOME(t *
 				},
 				kill: func(int, syscall.Signal) error { killCalls++; return nil },
 			}
-			_, err := stopHomeProcessesWithinWithProbes(home, 100*time.Millisecond, 0, probes)
+			_, err := stopHomeProcessesWithinWithProbes(home, 100*time.Millisecond, 0, newFakeStopClock().on(probes))
 			if err == nil || killCalls != 0 {
 				t.Fatalf("stop error=%v, lists=%d inspections=%d HOME=%d signals=%d; want fail-closed refusal with no signal",
 					err, listCalls, inspectCalls, homeCalls, killCalls)
@@ -3672,7 +3756,7 @@ func TestStopHomeProcessesZeroBoundKeepsLiveEmptyFatal(t *testing.T) {
 		home:    func(int, string) (bool, error) { return true, nil },
 		kill:    func(int, syscall.Signal) error { killCalls++; return nil },
 	}
-	stopped, err := stopHomeProcessesWithinWithProbes(home, 0, 0, probes)
+	stopped, err := stopHomeProcessesWithinWithProbes(home, 0, 0, newFakeStopClock().on(probes))
 	if err == nil || !strings.Contains(err.Error(), "live process has no classifiable arguments") ||
 		!strings.Contains(err.Error(), "flags=4") || len(stopped) != 0 || listCalls != 1 || inspectCalls != 1 || killCalls != 0 {
 		t.Fatalf("stop=%v, %v (lists=%d inspections=%d signals=%d); want one original fatal observation and no signal", stopped, err, listCalls, inspectCalls, killCalls)
@@ -3813,7 +3897,7 @@ func TestStopHomeProcessesReobservesTransientEmptyArguments(t *testing.T) {
 			},
 		}
 
-		stopped, err := stopHomeProcessesWithinWithProbes(home, 500*time.Millisecond, 0, probes)
+		stopped, err := stopHomeProcessesWithinWithProbes(home, 500*time.Millisecond, 0, newFakeStopClock().on(probes))
 		if err != nil || len(stopped) != 1 || killCalls != 1 || listCalls != 2 || inspectCalls < 4 || homeCalls == 0 {
 			t.Fatalf("stop=%v, %v (lists=%d inspections=%d HOME=%d signals=%d); want same-identity reclassification then one bounded SIGTERM and confirmed exit",
 				stopped, err, listCalls, inspectCalls, homeCalls, killCalls)
@@ -3827,7 +3911,7 @@ func TestStopHomeProcessesReobservesTransientEmptyArguments(t *testing.T) {
 			inspect: func(int) (stopProcessSnapshot, error) { return stopProcessSnapshot{gone: true}, nil },
 			kill:    func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		if _, err := stopHomeProcessesWithinWithProbes(home, 0, 0, probes); err != nil || killCalls != 0 {
+		if _, err := stopHomeProcessesWithinWithProbes(home, 0, 0, newFakeStopClock().on(probes)); err != nil || killCalls != 0 {
 			t.Fatalf("stop error=%v, signals=%d; gone pid must not be signalled", err, killCalls)
 		}
 	})
@@ -3842,7 +3926,7 @@ func TestStopHomeProcessesReobservesTransientEmptyArguments(t *testing.T) {
 			home: func(int, string) (bool, error) { return true, nil },
 			kill: func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		if _, err := stopHomeProcessesWithinWithProbes(home, 0, 0, probes); err == nil || !strings.Contains(err.Error(), "different process") || killCalls != 0 {
+		if _, err := stopHomeProcessesWithinWithProbes(home, 0, 0, newFakeStopClock().on(probes)); err == nil || !strings.Contains(err.Error(), "different process") || killCalls != 0 {
 			t.Fatalf("stop error=%v, signals=%d; pid reuse must remain fail-closed", err, killCalls)
 		}
 	})
@@ -3867,7 +3951,7 @@ func TestStopHomeProcessesReobservesTransientEmptyArguments(t *testing.T) {
 			home: func(int, string) (bool, error) { return false, errHomeOwnershipChanged },
 			kill: func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		if _, err := stopHomeProcessesWithinWithProbes(home, 100*time.Millisecond, 0, probes); err != nil || killCalls != 0 || listCalls != 2 || inspectCalls != 2 {
+		if _, err := stopHomeProcessesWithinWithProbes(home, 100*time.Millisecond, 0, newFakeStopClock().on(probes)); err != nil || killCalls != 0 || listCalls != 2 || inspectCalls != 2 {
 			t.Fatalf("stop error=%v (lists=%d inspections=%d signals=%d); foreign HOME must be released and relisted, never signalled", err, listCalls, inspectCalls, killCalls)
 		}
 	})
@@ -3883,10 +3967,10 @@ func TestStopHomeProcessesReobservesTransientEmptyArguments(t *testing.T) {
 			home: func(int, string) (bool, error) { return true, nil },
 			kill: func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		started := time.Now()
-		_, err := stopHomeProcessesWithinWithProbes(home, 40*time.Millisecond, 0, probes)
-		if err == nil || !strings.Contains(err.Error(), "no classifiable arguments") || inspectCalls < 2 || killCalls != 0 || time.Since(started) > time.Second {
-			t.Fatalf("stop error=%v (inspections=%d signals=%d elapsed=%s); persistent empty argv must fail closed within the supplied bound", err, inspectCalls, killCalls, time.Since(started))
+		fake := newFakeStopClock()
+		_, err := stopHomeProcessesWithinWithProbes(home, 40*time.Millisecond, 0, fake.on(probes))
+		if err == nil || !strings.Contains(err.Error(), "no classifiable arguments") || inspectCalls < 2 || killCalls != 0 || fake.elapsed() > time.Second {
+			t.Fatalf("stop error=%v (inspections=%d signals=%d elapsed=%s); persistent empty argv must fail closed within the supplied bound", err, inspectCalls, killCalls, fake.elapsed())
 		}
 	})
 
@@ -3898,7 +3982,7 @@ func TestStopHomeProcessesReobservesTransientEmptyArguments(t *testing.T) {
 			home:    func(int, string) (bool, error) { return true, nil },
 			kill:    func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		if _, err := stopHomeProcessesWithinWithProbes(home, 0, 0, probes); err == nil || !errors.Is(err, os.ErrPermission) || killCalls != 0 {
+		if _, err := stopHomeProcessesWithinWithProbes(home, 0, 0, newFakeStopClock().on(probes)); err == nil || !errors.Is(err, os.ErrPermission) || killCalls != 0 {
 			t.Fatalf("stop error=%v, signals=%d; unreadable argv must remain fail-closed", err, killCalls)
 		}
 	})
@@ -3918,7 +4002,7 @@ func TestStopHomeProcessesReobservesTransientEmptyArguments(t *testing.T) {
 			home: func(int, string) (bool, error) { return true, nil },
 			kill: func(int, syscall.Signal) error { killCalls++; return nil },
 		}
-		_, err := stopHomeProcessesWithinWithProbes(home, 40*time.Millisecond, 0, probes)
+		_, err := stopHomeProcessesWithinWithProbes(home, 40*time.Millisecond, 0, newFakeStopClock().on(probes))
 		if err == nil || !strings.Contains(err.Error(), "no classifiable arguments") || inspectCalls < 2 || killCalls != 0 {
 			t.Fatalf("stop error=%v (inspections=%d signals=%d); unsupported process state/flags must not prove exit or permit signalling", err, inspectCalls, killCalls)
 		}
@@ -3981,7 +4065,7 @@ func TestStopHomeProcessesRelistsAfterTransientArgvTargetExits(t *testing.T) {
 		},
 	}
 
-	stopped, err := stopHomeProcessesWithinWithProbes(home, 500*time.Millisecond, 0, probes)
+	stopped, err := stopHomeProcessesWithinWithProbes(home, 500*time.Millisecond, 0, newFakeStopClock().on(probes))
 	if err != nil || len(stopped) != 1 || stopped[0] != child.String() || len(signals) != 1 || signals[0] != childPID || listCalls != 3 || parentInspections != 2 || childInspections < 3 {
 		t.Fatalf("stop=%v, %v (lists=%d parent-inspections=%d child-inspections=%d signals=%v); retry-time parent exit must force a fresh census that stops and confirms the spawned same-HOME child",
 			stopped, err, listCalls, parentInspections, childInspections, signals)
@@ -4109,8 +4193,8 @@ func TestStopHomeProcessesRetainsRefreshedExitProof(t *testing.T) {
 				},
 				kill: func(int, syscall.Signal) error { killCalls++; return nil },
 			}
-			started := time.Now()
-			_, err := stopHomeProcessesWithinWithProbes(home, tc.bound, 0, probes)
+			fake := newFakeStopClock()
+			_, err := stopHomeProcessesWithinWithProbes(home, tc.bound, 0, fake.on(probes))
 			if tc.wantErr == "" {
 				if err != nil || killCalls != 0 || inspectCalls < tc.wantInspectAt || homeCalls < 2 {
 					t.Fatalf("stop error=%v (lists=%d inspections=%d HOME=%d signals=%d); refreshed complete proof must be retained without signalling until gone",
@@ -4122,7 +4206,7 @@ func TestStopHomeProcessesRetainsRefreshedExitProof(t *testing.T) {
 				t.Fatalf("stop error=%v (lists=%d inspections=%d HOME=%d signals=%d); incomplete/reused/foreign/unreadable refreshed proof must remain fail-closed",
 					err, listCalls, inspectCalls, homeCalls, killCalls)
 			}
-			elapsed := time.Since(started)
+			elapsed := fake.elapsed()
 			if strings.Contains(tc.name, "original bound") && (elapsed < tc.bound || elapsed > time.Second) {
 				t.Fatalf("retained identity returned after %s outside original bound %s..1s", elapsed, tc.bound)
 			}
@@ -4252,7 +4336,7 @@ func TestStopHomeProcessesRevalidatesBeforeSignalling(t *testing.T) {
 			if tc.zeroBound {
 				bound = 0
 			}
-			stopped, err := stopHomeProcessesWithinWithProbes(home, bound, 0, probes)
+			stopped, err := stopHomeProcessesWithinWithProbes(home, bound, 0, newFakeStopClock().on(probes))
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("stop error = %v, wantErr %v", err, tc.wantErr)
 			}
@@ -4381,7 +4465,7 @@ func TestStopHomeProcessesWaitsOutAnEmptyArgvUnderUncertainHOME(t *testing.T) {
 		home: func(int, string) (bool, error) { return true, nil },
 		kill: func(int, syscall.Signal) error { killCalls++; return nil },
 	}
-	stopped, err := stopHomeProcessesWithinWithProbes(home, 2*time.Second, 0, probes)
+	stopped, err := stopHomeProcessesWithinWithProbes(home, 2*time.Second, 0, newFakeStopClock().on(probes))
 	if err != nil || len(stopped) != 0 || killCalls != 0 || inspectCalls < 3 {
 		t.Fatalf("stop=%v, %v (inspections=%d signals=%d); want the exiting process waited out, unsignalled", stopped, err, inspectCalls, killCalls)
 	}
