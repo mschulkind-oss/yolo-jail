@@ -15,6 +15,15 @@ gives the first start a 5-second `ServiceReadyTimeout` that it must beat, becaus
 governs both the first start and the restarts. Give the first start its own readiness event
 so the test waits on it rather than on a budget.
 
+## A `just check-ci` run in an agent worktree hangs
+
+Twice on 2026-11-27 to 2026-11-30, a worker's `just check-ci` in its own worktree under
+`.claude/worktrees/` stopped making progress for an hour or more, while the same gate in
+`/workspace` took about 10 minutes. The second time, an `entrypoint.test` process was the one
+still running; it was sent SIGQUIT, which failed that run, and an immediate rerun passed. The cause
+is unknown, and the stack was not kept. Next time, keep the SIGQUIT stack under
+`.yolo/durable/` before killing it, and find what that test waits on.
+
 ## Git sourced skills and AWS verification
 
 The [follow-up verification owner](git-skills-aws-verification.md) carries native Mac
