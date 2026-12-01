@@ -81,7 +81,6 @@ var legacyMessageAllowances = map[string]string{
 	"internal/packload/profiles.go:UndeclaredProfileHelp":          "format-aware: the JSON spelling is the legacy-file branch, whose `profiles` key no verb writes",
 	"internal/cli/host.go:hostComposition.credentialRemedy":        "format-aware: the JSON spelling is the legacy-file branch, whose `profiles` key no verb writes",
 	"internal/cli/pack.go:<package-level>":                         "the pack help shows the legacy spelling of the packs list beside the verb",
-	"internal/setupcensus/configkeys.go:<package-level>":           "quotes the user guide's own headings, which the census matches",
 
 	// PERMANENT: wire JSON and documentation of JSON output, not a config value to paste.
 	"internal/cli/approve.go:<package-level>":                 "documents `yolo approve --json` output",
