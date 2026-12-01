@@ -34,26 +34,26 @@ not a change to your series: yolo keeps the build it has.
 Then write a pack beside the series. It looks like a [fork pack](packs-and-skills.md#run-your-own-fork-of-a-program),
 except that `source` names the **upstream**, not your fork, and `patches` names the series:
 
-```json
-{
-  "name": "pi-mine",
-  "contributes": [
-    { "kind": "program", "bin": "pi", "via": "source", "fork_of": "pi",
-      "source": "git+https://github.com/earendil-works/pi?ref=main",
-      "patches": "patches",
-      "build": "npm ci && npm run build && npm install -g \"$(npm pack --silent)\"",
-      "produces": [".npm-global/bin/pi", ".npm-global/lib/node_modules/pi-fork"] }
-  ]
-}
+```toml
+name = "pi-mine"
+
+[[program]]
+bin = "pi"
+via = "source"
+fork_of = "pi"
+source = "git+https://github.com/earendil-works/pi?ref=main"
+patches = "patches"
+build = "npm ci && npm run build && npm install -g \"$(npm pack --silent)\""
+produces = [".npm-global/bin/pi", ".npm-global/lib/node_modules/pi-fork"]
 ```
 
 Check it with `yolo pack lint --online ~/code/pi-mine`, then select it as you would any pack:
-`"packs": ["pi", "~/code/pi-mine"]`.
+`packs = ["pi", "~/code/pi-mine"]`.
 
 - **`?ref=`** names the upstream branch to follow. yolo follows that branch's newest version tag.
   On a branch with no version tags, yolo builds your series on the commit it starts from, keeps it
-  there until a tag appears, and says so. Add `"follow": "head"` to follow every commit instead, or
-  `"follow": "release:<prefix>"` for tags with a prefix.
+  there until a tag appears, and says so. Add `follow = "head"` to follow every commit instead, or
+  `follow = "release:<prefix>"` for tags with a prefix.
 - **A tag or a commit in `?ref=`** holds the program at that version: yolo still applies your
   patches to it and builds it, but never moves it.
 - **`build` and `produces`** work as they do for a fork pack.
@@ -68,18 +68,19 @@ read-only copy where pi loads it as a local package, so pi never installs or upd
 Export the extension fork's changes as above, then declare it in a pack, together with the line in
 pi's `packages` list that makes pi load it:
 
-```json
-{
-  "name": "subagents-mine",
-  "contributes": [
-    { "kind": "files", "into": ".pi/agent/yolo-patched/pi-subagents",
-      "source": "git+https://github.com/nicobailon/pi-subagents?ref=main",
-      "patches": "patches",
-      "build": "npm install --omit=dev --legacy-peer-deps --ignore-scripts" },
-    { "kind": "config-list", "surface": "pi/settings", "path": "/packages",
-      "add": ["~/.pi/agent/yolo-patched/pi-subagents"] }
-  ]
-}
+```toml
+name = "subagents-mine"
+
+[[files]]
+into = ".pi/agent/yolo-patched/pi-subagents"
+source = "git+https://github.com/nicobailon/pi-subagents?ref=main"
+patches = "patches"
+build = "npm install --omit=dev --legacy-peer-deps --ignore-scripts"
+
+[[config_list]]
+surface = "pi/settings"
+path = "/packages"
+add = ["~/.pi/agent/yolo-patched/pi-subagents"]
 ```
 
 - **`into`** is where the built folder lands in the home. Keep it outside
@@ -105,12 +106,17 @@ Use the extension's **key**, `<pack>/<name>` (here `subagents-mine/pi-subagents`
 If you keep your changes on a branch that you merge the upstream into, name that branch as a
 `patch_branch` in place of `patches`. yolo merges it into each new upstream version and builds the result:
 
-```json
-{ "kind": "program", "bin": "pi", "via": "source", "fork_of": "pi",
-  "source": "git+https://github.com/earendil-works/pi?ref=main",
-  "patch_branch": "git+https://github.com/you/pi?ref=patches",
-  "build": "npm ci && npm run build && npm install -g \"$(npm pack --silent)\"",
-  "produces": [".npm-global/bin/pi", ".npm-global/lib/node_modules/pi-fork"] }
+```toml
+name = "pi-mine"
+
+[[program]]
+bin = "pi"
+via = "source"
+fork_of = "pi"
+source = "git+https://github.com/earendil-works/pi?ref=main"
+patch_branch = "git+https://github.com/you/pi?ref=patches"
+build = "npm ci && npm run build && npm install -g \"$(npm pack --silent)\""
+produces = [".npm-global/bin/pi", ".npm-global/lib/node_modules/pi-fork"]
 ```
 
 - **The branch must contain upstream history.** Start it from an upstream commit and merge the
@@ -184,9 +190,9 @@ yolo knows a clone in two ways:
   `~/.config/yolo-jail/local`. A pack that is plain files outside any repository registers nothing.
 - **`local_clones`**, for a clone that holds no pack, such as your fork of the tool itself:
 
-  ```jsonc
-  // ~/.config/yolo-jail/config.jsonc
-  { "local_clones": ["~/src/pi"] }
+  ```toml
+  # ~/.config/yolo-jail/config.toml
+  local_clones = ["~/src/pi"]
   ```
 
   It is read from your user config only. Write each entry from `/` or `~/`. An entry that is not an
@@ -206,16 +212,18 @@ once per machine, in the same sealed jail, and each new jail gets a read-only co
 jail never installs it, and nothing one jail does to it reaches another. `source` is a git address,
 as above, or an npm package:
 
-```json
-{
-  "name": "my-extensions",
-  "contributes": [
-    { "kind": "files", "into": ".pi/agent/yolo-ext/pi-web-access",
-      "source": "npm:pi-web-access", "fallback": "npm:pi-web-access" },
-    { "kind": "config-list", "surface": "pi/settings", "path": "/packages",
-      "add": ["~/.pi/agent/yolo-ext/pi-web-access/node_modules/pi-web-access"] }
-  ]
-}
+```toml
+name = "my-extensions"
+
+[[files]]
+into = ".pi/agent/yolo-ext/pi-web-access"
+source = "npm:pi-web-access"
+fallback = "npm:pi-web-access"
+
+[[config_list]]
+surface = "pi/settings"
+path = "/packages"
+add = ["~/.pi/agent/yolo-ext/pi-web-access/node_modules/pi-web-access"]
 ```
 
 - **An npm source** is `npm:<name>`, optionally with `@` and a version, a range or a dist-tag, as

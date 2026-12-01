@@ -2,9 +2,8 @@
 
 This page is for pack authors. It describes how to build a **loophole**, a named connection from a
 jail to one capability on your host, and ship it in a pack. To use the loopholes yolo already
-ships, see [Host Access and Loopholes](loopholes.md). For a simpler way to run a program of your
-own on the host for the jail, declared straight in your config, see
-[Your Own Host Service](host-services.md).
+ships, see [Host Access and Loopholes](loopholes.md). For the shortest path to a program of your
+own on the host, see [Your Own Host Service](host-services.md).
 
 The shipped loopholes are the best examples to read alongside this page. Each lives in its pack's
 folder in the repository:
@@ -61,11 +60,7 @@ yolo -- bash -c 'cat "$HELLO_FILE"'            # prints the greeting
 ```
 
 If your local pack already has a `pack.toml`, add the two entries to it instead of replacing the
-file. A local pack still written as `pack.json`, or a loophole still written as `manifest.jsonc`
-(the same keys in JSON), is read too, and `yolo pack migrate ~/.config/yolo-jail/local` converts
-both, keeping every comment. A loophole folder holding both `loophole.toml` and `manifest.jsonc` is
-refused, naming the `manifest.jsonc` to delete. To remove the loophole, delete its folder and its
-two entries.
+file. To remove the loophole, delete its folder and its two entries.
 
 ## The files
 
@@ -144,9 +139,6 @@ requestable_by_default = true
 type = "string_list"
 ```
 
-The keys are the same ones a legacy `manifest.jsonc` spells in JSON, with the same meanings; only
-the spelling is TOML.
-
 Only `name` is required. A key yolo does not know is an error in `yolo pack lint`, so a typo is
 caught while you write; a launch only warns about one, so a loophole written for a newer yolo still
 loads.
@@ -174,9 +166,6 @@ reads the grants this project holds from the `{settings}` file and must refuse a
 cover; yolo's own packs show the shape. The full key list, including the `legacy_*` keys a pack
 that once had a switch uses to carry it, is in
 [`pack-system.md`](https://github.com/mschulkind-oss/yolo-jail/blob/main/docs/reference/pack-system.md#loophole).
-
-`default_enabled`, and its older name `enabled`, are refused in a loophole file, naming
-`[[grants]]`.
 
 **`requires`** makes the loophole inactive on a machine that lacks something:
 `command_on_path` names a program that must be on the host's `PATH`, and `file_exists` names a

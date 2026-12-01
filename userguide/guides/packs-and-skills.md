@@ -144,20 +144,19 @@ If you maintain a fork of an agent or tool that a pack installs, a small pack of
 every jail run your fork instead. The pack names the program it forks, where your fork's code is,
 and one command that builds it:
 
-```json
-{
-  "name": "pi-mine",
-  "contributes": [
-    { "kind": "program", "bin": "pi", "via": "source", "fork_of": "pi",
-      "source": "git+https://github.com/you/pi-fork?ref=main",
-      "build": "npm ci && npm run build && npm install -g \"$(npm pack --silent)\"",
-      "produces": [".npm-global/bin/pi", ".npm-global/lib/node_modules/pi-fork"] }
-  ]
-}
+```toml
+name = "pi-mine"
+
+[[program]]
+bin = "pi"
+via = "source"
+fork_of = "pi"
+source = "git+https://github.com/you/pi-fork?ref=main"
+build = "npm ci && npm run build && npm install -g \"$(npm pack --silent)\""
+produces = [".npm-global/bin/pi", ".npm-global/lib/node_modules/pi-fork"]
 ```
 
-Save that as `pack.json` in your pack folder (`yolo pack migrate` converts a `pack.json` to
-`pack.toml` later). Name the folder that holds your packs under `pack_sources`, then select the pack
+Save that as `pack.toml` in your pack folder. Name the folder that holds your packs under `pack_sources`, then select the pack
 with `yolo pack add mine/pi-mine`. The pack it forks joins by itself when yolo ships
 it, and must be in `packs` too when it does not. The original pack keeps everything else it provides,
 such as settings, skills and launch flags. Your pack only replaces the program.
@@ -226,7 +225,7 @@ With `--skills-dir`, yolo treats that directory as raw data and never interprets
 manifest or plugin metadata. A direct regular `SKILL.md` makes the root one candidate;
 otherwise only immediate marker-bearing children qualify. Shared or deeper directories are
 not recursively registered. `--only` and `--exclude` are repeatable candidate-name globs,
-not the old JSONC file filters.
+not file paths.
 
 For a real pack's declared skills, omit `--skills-dir` and use `--only`/`--exclude` instead.
 Typed mode keeps selected ordinary folders, including a folder with no marker, and selected
@@ -257,8 +256,7 @@ yolo pack remove local/corpus --skills-dir skills/core-tools
 ```
 
 Removal drops at most one authored tuple. Ambiguous handles name indices and roots to choose;
-fragment origins and neighboring comments are preserved. Legacy filtered files are retained by
-migration: old path globs and modern name selectors are not automatically equivalent.
+fragment origins and neighboring comments are preserved.
 
 This is distinct from a pack manifest's Git-sourced `[[skills]]` rows and from workspace
 `skill_imports`; it adds no broker grant or workspace pack authority. The

@@ -58,13 +58,12 @@ inside a jail are the exception: `yolo surface promote` moves them into your loc
 ### Step 2: add a manifest when you need more
 
 To carry settings, environment variables or a tool as well, add a `pack.toml`
-with one `[[kind]]` table per effect (a legacy `pack.json` with a `contributes` list is still read,
-and `yolo pack migrate <dir>` converts it). The kinds you are most likely to want:
+with one `[[kind]]` table per effect. The kinds you are most likely to want:
 
 | Kind | What it contributes |
 |---|---|
 | `config` | a settings file yolo composes, such as `~/.claude/settings.json` |
-| `overlay` (`config-overlay` in the legacy `pack.json`) | keys set on a settings file another pack owns |
+| `overlay` | keys set on a settings file another pack owns |
 | `env` | fixed environment variables |
 | `program` | with a `via`, a tool yolo installs and keeps on the jail's PATH; with no `via`, a tool that must already be there or that another selected pack installs |
 | `skills`, `briefing` | skills and house rules addressed to particular agents |

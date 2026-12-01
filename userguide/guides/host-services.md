@@ -3,10 +3,10 @@
 A **host service** is a program that runs on your machine, outside the jail, and answers requests
 from inside it. It lets an agent use something that must stay on the host, such as an API key, an
 internal service or a privileged operation, without the jail ever holding it. yolo's own shared
-login services work this way. This page shows how to run one of your own, declared in your config;
-it is the simplest kind of [loophole](loopholes.md).
+login services work this way. This page shows how to run one of your own; it is the simplest kind of
+[loophole](loopholes.md).
 
-To ship a service inside a pack instead, for yourself or for others, see
+To share a service with others, or to add grants and settings to it, see
 [Writing a Loophole](writing-loopholes.md).
 
 ## When to use one
@@ -20,30 +20,45 @@ To ship a service inside a pack instead, for yourself or for others, see
 
 ## Declare it
 
-Host services go in your **user config**, `~/.config/yolo-jail/config.jsonc`. A project's
-`yolo-jail.jsonc` cannot declare one, because that would let an agent run a program on your host.
+A host service is a [loophole](loopholes.md) in a pack of your own, and the quickest place for that
+pack is the **local pack**, the folder `~/.config/yolo-jail/local/`, which yolo selects whenever it
+exists. Only your user configuration and packs you select can start a program on your host, so a
+project cannot declare one: that would let an agent run a program on your host.
 
-```jsonc
-{
-  "loopholes": {
-    "auth-broker": {
-      // The program to start on the host when the jail starts. yolo replaces
-      // "{endpoint}" with the path of the Unix socket your program should listen on.
-      "command": ["python3", "~/code/auth-broker/serve.py", "--socket", "{endpoint}"],
+```toml
+# ~/.config/yolo-jail/local/pack.toml
+name = "local"
 
-      // Environment variables for the host program only, never the jail.
-      "env": { "KEYS_FILE": "~/secrets/broker-keys.json" }
-    }
-  }
-}
+[[loophole]]
+from = "loopholes/auth-broker"
 ```
 
-The name (`auth-broker` here) must start with a letter and use only letters, digits, `-` and `_`.
-Keep the program itself somewhere the jail cannot write, such as `~/.local/bin` or a folder outside
-your project: yolo refuses a command that lives inside the project or the jail's home, because an
-agent could rewrite it between launches. `yolo check` confirms the command exists.
+```toml
+# ~/.config/yolo-jail/local/loopholes/auth-broker/loophole.toml
+name = "auth-broker"
+description = "Hands out API keys from an allowlist"
+version = 1
+lifecycle = "spawned"
 
-A service you declare is on by default. `"enabled": false` switches it off without deleting it.
+[host_daemon]
+# The program to start on the host when the jail starts. yolo replaces "{socket}" with the
+# path of the Unix socket your program should listen on.
+cmd = ["python3", "~/code/auth-broker/serve.py", "--socket", "{socket}"]
+# Environment variables for the host program only, never the jail.
+env = { KEYS_FILE = "~/secrets/broker-keys.json" }
+publishes = "socket"
+preamble = false    # your program speaks its own protocol, with no message from yolo first
+```
+
+The name (`auth-broker` here) must start with a letter and use only letters, digits, `-` and `_`,
+and must equal its folder's name. Keep the program itself somewhere the jail cannot write, such as
+`~/.local/bin` or a folder outside your project: yolo refuses a command that lives inside the
+project or the jail's home, because an agent could rewrite it between launches. `yolo pack lint
+~/.config/yolo-jail/local` checks the files, and `yolo check` confirms the command exists. Every
+key of the loophole file is in [Writing a Loophole](writing-loopholes.md#the-loophole-file).
+
+A service you declare runs whenever its pack is selected. To switch it off, delete its folder and
+its entry in `pack.toml`.
 
 ## What happens at launch
 
