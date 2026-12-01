@@ -1,7 +1,8 @@
 # CLI Reference
 
-The commands you are most likely to need, grouped by task. Every command has its own `--help`,
-which is the complete reference for its flags, and `yolo --help` lists them all.
+The commands you are most likely to need, grouped by task. `yolo --help` lists every command, and
+`yolo <command> --help` is the complete reference for that command's flags. The
+[command list](#every-command) at the end names each one.
 
 ## Run agents
 
@@ -21,8 +22,7 @@ new one, and the joined jail keeps the config it started with. To pick up a conf
 A jail that starts installs every agent and tool its packs select before your command runs, and
 only the first time in each project. If one cannot be installed, offline included, the launch stops
 and says which and why; `YOLO_ALLOW_MISSING_PROGRAMS=1 yolo …` starts the jail without it, and it
-installs the first time you run it. On `macos-user` each agent still installs the first time you
-run it.
+installs the first time you run it.
 
 Launch flags, placed before `--`:
 
@@ -39,7 +39,7 @@ Launch flags, placed before `--`:
 ## Set up and check
 
 ```bash
-yolo init-user-config        # create your user config in ~/.config/yolo-jail/, full of commented examples
+yolo init-user-config        # write ~/.config/yolo-jail/config.toml, every key commented out
 yolo init                    # write this project's yolo-jail.toml pointer file
 yolo check                   # broad readiness: Nix, the runtime, config, and image
 yolo check --no-build        # all readiness sections except the image build
@@ -59,14 +59,14 @@ reclaim, use `yolo stores` and `yolo prune`.
 ```bash
 yolo describe                # the whole resolved environment, in one summary
 yolo describe --json         # the merged config, for a script or an agent
-yolo config ls               # every settings file yolo writes for your agents
-yolo config render claude    # what a launch would write for Claude, without writing it
+yolo surface ls              # every settings file yolo writes for your agents
+yolo surface render claude   # what a launch would write for Claude, without writing it
 yolo config drift            # inside a jail: does the project config differ from the running one?
 yolo config why <key>        # the effective value, every file and line that sets it
 ```
 
-[Settings Across Agents](../guides/agent-settings.md) covers `yolo config diff`, `reset` and
-`promote`.
+[Settings Across Agents](../guides/agent-settings.md) covers `yolo surface diff`, `reset`,
+`promote` and `capture`.
 
 ## Change the config
 
@@ -127,6 +127,8 @@ See [Writing Your Own Pack](../guides/migrating-to-packs.md#part-2--manage-your-
 
 ```bash
 yolo broker status           # the shared Claude login service; also stop, restart, logs
+yolo claude-auth status      # the shared Claude login; also inspect, refresh, logout
+yolo mcp-auth status         # the one sign-in your MCP servers share; header <server> prints its token
 yolo openai-auth status      # the shared ChatGPT login; also import --from, logout
 yolo host-daemon status      # every host service shared by all jails
 yolo loopholes list          # the loopholes your config selects, and what this project holds
@@ -187,7 +189,7 @@ yolo programs remove         # what removing them would delete; add --apply to d
 ```
 
 Dropping a pack removes its launcher but not the program it installed, so these clean up what is
-left. Setting `"programs": { "autoprune": true }` in your user config removes them at every launch
+left. Setting `programs.autoprune` to `true` in your user config (`yolo config set programs.autoprune true --user`) removes them at every launch
 instead; it is off by default and cannot be undone, so read `yolo programs ls` first.
 
 **`yolo capture <agent>`** records what an agent's vendor installer leaves behind, once per
@@ -195,7 +197,7 @@ machine, so every other project puts that copy in place instead of downloading i
 does this by itself the first time it needs an agent; set `YOLO_NO_AUTO_CAPTURE=1` to skip it, for
 example on a metered connection. Old recordings are reclaimed by `yolo prune`.
 
-## macOS
+## Setups and the yolo account
 
 ```bash
 yolo setup list              # built-in and user-defined setups, and the current selection
@@ -203,11 +205,37 @@ yolo setup show <name>       # show a setup's confinement and run_as fields
 yolo setup new <name> --from <setup>  # copy a setup into your user config
 yolo yolo-account create     # create the separate yolo account on macOS
 yolo yolo-account remove     # remove the account
-yolo yolo-account share <dir>
+yolo yolo-account share <dir>   # let the yolo account use a directory
 yolo yolo-account unshare <dir>
 ```
 
 See [macOS](../guides/macos.md#choosing-a-setup) for setup choices and [Where Agents Run](../guides/confinement.md) for the user-only selection rule.
+
+## Every command
+
+One line each; `yolo <command> --help` has the details.
+
+| Command | What it does |
+|---|---|
+| `run` | Run a command, or an interactive shell, in the jail (what plain `yolo` does) |
+| `host` | Run agents on your own machine with no walls: `host -- <cmd>`, `host apply` |
+| `stop`, `ps` | Stop this project's jail; list running jails |
+| `setup`, `yolo-account` | Choose where agents run; manage the yolo account on a Mac |
+| `check`, `update`, `trace` | Readiness checks (also `doctor`), self-update, and startup traces |
+| `prune`, `stores`, `nix-roots` | Reclaim disk, inventory every store, and manage the Nix roots a jail holds |
+| `host-daemon`, `broker` | See and stop the host services jails share; `broker` is the Claude login service |
+| `claude-auth`, `openai-auth`, `mcp-auth` | Shared Claude, OpenAI and MCP-server logins |
+| `loopholes` | List and self-check host capabilities |
+| `gh`, `access`, `git-remote` | In a jail: GitHub and git through the brokers, and the standing they hold |
+| `audit`, `history` | Every brokered call, and what happened to this project's requests |
+| `approve`, `wait`, `host-run`, `paste` | Answer, wait for, and deliver the host-side work an agent asks for |
+| `init`, `init-user-config` | Write the project's `yolo-jail.toml`, and your user config |
+| `config`, `config-ref` | Edit and inspect configuration; print the full key reference |
+| `allow`, `request`, `active-provider` | Set your ceiling, ask for a capability, choose a provider |
+| `surface` | List, render, diff, reset, promote and capture the settings files yolo composes |
+| `describe`, `apply`, `check-deps` | Print the resolved environment, make it real, and probe the host for missing tools |
+| `pack`, `skills`, `features` | Packs, third-party Git skills, and what this yolo can read in a pack |
+| `capture`, `programs` | Record a vendor installer once; clean up installed programs |
 
 ## Output
 
