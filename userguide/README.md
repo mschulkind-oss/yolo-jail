@@ -61,8 +61,9 @@ With no packs selected, the jail has a shell and yolo's built-in tools, but no c
 ## What you choose
 
 **Where agents work.** Use an isolated jail for autonomous work, the default. Manage the same agent
-configuration on your own machine with `yolo host`. A third option, a separate user account on your
-machine, is in development. [Where agents run →](guides/confinement.md)
+configuration on your own machine with `yolo host`. On a Mac, the Seatbelt setups run the agent
+under Apple's built-in sandbox, as you or as a separate yolo account, with no container.
+[Where agents run →](guides/confinement.md)
 
 **What they carry.** Bring agents, skills, house rules and tools together in packs. Use the ones
 yolo ships, write your own, share them with your team, or narrow one for a single project.

@@ -24,8 +24,8 @@ gh auth login          # the GitHub CLI
 
 Copilot, opencode and pi each have their own login command or prompt, the same as outside a jail.
 
-Copilot normally keeps its login in your system keychain, and a jail has none, except possibly on
-`macos-user`, where this has not been tried. So when you log in, `copilot` asks whether it may store
+Copilot normally keeps its login in your system keychain, and a jail has none. The Seatbelt setups
+(`seatbelt-self`, `seatbelt-yolo-account`) have not been tried with it. So when you log in, `copilot` asks whether it may store
 the token in a plain-text file instead. Say yes to keep the login; the token is then kept
 unencrypted in the project's `.yolo/` folder. If you say no (the default for `copilot login`),
 nothing is saved, and the next `copilot` asks you to log in again.
@@ -64,9 +64,9 @@ The broker never touches your host's own `~/.claude/.credentials.json`, so loggi
 does not log in Claude Code on your host, and the reverse.
 
 > [!IMPORTANT]
-> **The broker does not work on Apple Container or `macos-user` yet.** Claude still logs in and
-> works there, but two jails running at the same time can log each other out; log in again when
-> that happens. If you run several Claude jails at once on a Mac, Podman avoids it.
+> **The broker does not run on Apple Container or the Seatbelt setups.** Claude still logs in and
+> works there, but two sessions running at the same time can log each other out; log in again when
+> that happens. If you run several Claude sessions at once on a Mac, Podman avoids it.
 
 <a id="a-shared-chatgpt-login-for-codex-and-pi"></a>
 
@@ -94,13 +94,35 @@ yolo openai-auth import --from /abs/path/auth.json   # reuse a login `codex logi
 yolo openai-auth logout                     # remove it, for every project and jail at once
 ```
 
-These run on your host only, not inside a jail. On yolo 0.10.0 they are spelled
-`yolo internal openai-auth status`, and so on; `yolo openai-auth` arrives in the next release.
+These run on your host only, not inside a jail.
 
 > [!IMPORTANT]
 > **Apple Container cannot reach this service yet**, so `codex`, `pi` and `opencode` print
 > `OpenAI login is required.` there and the browser login fails too. Use an API key, or Podman. On
-> `macos-user` it works partly, and a long session can lose its login; relaunch to get it back.
+> the Seatbelt setups it works partly, and a long session can lose its login; relaunch to get it
+> back.
+
+## One sign-in for an MCP server
+
+An MCP server that needs a browser sign-in normally asks once per agent and once per project. For
+a server you configure yourself, yolo can keep one sign-in on your host and share it with every
+jail. The `mcp-auth` pack provides this; it ships with yolo, and `mcp-auth-broker`, the host
+service it starts, holds the shared sign-in and refreshes it. Today it serves Codex on Linux with
+Podman.
+
+Opt a server in, in your user config, then check the config and relaunch:
+
+```bash
+yolo pack add mcp-auth
+yolo config set mcp_servers.my-server.sign_in once --user
+yolo config check
+```
+
+An agent that takes a server's `Authorization` header from a command, such as pi, runs
+`yolo mcp-auth header my-server`, so it uses the shared sign-in and never signs in itself. Check
+what yolo knows with `yolo mcp-auth status`, which reads configuration and never prints a token.
+`yolo audit --service mcp-auth` lists each token handed over. To keep the service off for every
+launch, run `yolo config set allow.mcp-auth.off true --user`.
 
 ## Pushing to git from the jail
 
@@ -118,8 +140,7 @@ If your host has no git name or email set, the agent's first commit fails with
 ## When a login keeps failing
 
 - Run `yolo check`: it includes a self-check of the Claude broker.
-- `yolo host-daemon status` lists every host service yolo runs and whether each is healthy. On yolo
-  0.10.0, which lacks it, `yolo broker status` checks the Claude login service.
+- `yolo host-daemon status` lists every host service yolo runs and whether each is healthy.
 - Claude Code in a jail keeps its login in the folder every workspace shares, so a fresh `/login`
   inside a jail sticks, and a refresh no longer asks you to log in again at the next launch. A
   jail started before you upgraded yolo still works the old way until you restart it: there, and

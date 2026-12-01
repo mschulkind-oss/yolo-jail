@@ -77,6 +77,28 @@ yolo config unset requests.git.push --project    # in the project; then yolo con
 The per-source pages list each capability: [Git](git.md), [GitHub](github.md) and
 [Host Access and Loopholes](loopholes.md#giving-a-project-access).
 
+### Standing access for AWS
+
+The `aws` pack lets the agent's `aws` command run through your host's AWS login, for exact S3
+operations and four read-only Cost Explorer queries. No AWS credential enters the jail. Three things
+admit a call, and all three must hold: your read grant, a root the project declares, and a command
+the broker recognizes. Cost Explorer data is financial and AWS requests can be billable, so grant it
+deliberately. S3 writes and deletes ask you first, through `yolo approve`.
+
+```bash
+yolo pack add aws                                    # select the pack
+yolo allow aws on_request read                       # your ceiling: projects may ask to read
+yolo config add call_roots.aws s3://my-bucket/team/ --project   # in the project: a bucket or prefix
+yolo config add call_roots.aws ce://host-login --project        # in the project: Cost Explorer
+yolo request aws read                                # the project asks for the grant
+yolo config apply                                    # you approve the roots and the request
+```
+
+`call_roots` records which buckets and prefixes the project means to touch. It grants nothing by
+itself, and only a file inside the project may declare it. This is separate from `aws-auth`, which
+serves Bedrock credentials; a jail that holds AWS credentials from another route can call AWS
+directly and bypasses this broker.
+
 ## One action: `yolo approve`
 
 Two brokers can ask you for one action: the git broker, for a `git push` that no grant or
