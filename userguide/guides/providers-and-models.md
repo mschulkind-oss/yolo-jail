@@ -34,36 +34,40 @@ Two words do the work:
    Keep the key in `[env.secrets]`, the private set,
    rather than in `[env]`, which every process in the jail sees: a launch that finds a selected
    provider's key in `[env]` stops and names the command that moves it,
-   `yolo config secret ZAI_API_KEY --user`. A legacy JSONC config has no private set, so there
-   the message names `yolo config migrate` first. Keep the key there rather than
+   `yolo config secret ZAI_API_KEY --user`. (A legacy JSONC config has no private set; run
+   `yolo config migrate` first.) Keep the key there rather than
    exporting it in your shell: inside a jail, pi, opencode and Codex see only the keys yolo
    delivers, so a launch that finds their key only in your shell stops and tells you to move it.
 
-3. **Select the profile** for one launch with `-p`, or make it your default in your user config:
-   `yolo active-provider claude zai` (the TOML `[active_provider]` table; `yolo active-provider
-   default zai` covers every agent, and `native` leaves an agent to its own login). A legacy JSONC
-   config spells it with the `profile` key:
+3. **Select the profile** for one launch with `-p`, or make it your default in your user config
+   with `yolo active-provider`:
 
    ```bash
-   yolo -p zai -- claude
+   yolo -p zai -- claude                  # one launch
+   yolo active-provider claude zai        # every launch of claude
    ```
 
-   ```jsonc
-   { "profile": { "claude": "zai" } }
+   The second command writes the `[active_provider]` table in your user config:
+
+   ```toml
+   [active_provider]
+   claude = "zai"
    ```
 
-   The key takes the same three forms as `-p`. `"profile": "zai"` selects zai for every agent,
-   like `-p zai`. `"profile": { "claude": "zai" }` selects it for one agent, like
-   `-p claude=zai`. `"profile": { "*": "zai", "pi": "kilo" }` selects zai for every agent you
-   do not name, like `-p zai -p pi=kilo`. A `-p` on the command line beats the key for that
-   launch, for the agents it selects for: `-p kilo` runs every agent on kilo, and
-   `-p claude=kilo` changes only claude, the key still choosing for the rest. The key used to be
-   called `use_profiles`; yolo refuses the old name and shows your entries under the new one.
+   The table takes the same forms as `-p`. `yolo active-provider default zai` selects zai for
+   every agent you do not name, like `-p zai`. `claude = "zai"` selects it for one agent, like
+   `-p claude=zai`. `default = "zai"` with `pi = "kilo"` selects zai for every other agent and
+   kilo for pi, like `-p zai -p pi=kilo`. `native` leaves an agent to its own login. A `-p` on the
+   command line beats the table for that launch, for the agents it selects for: `-p kilo` runs
+   every agent on kilo, and `-p claude=kilo` changes only claude, the table still choosing for the
+   rest. A legacy JSONC config spells this table as the `profile` key; `yolo config migrate`
+   converts it.
 
 A key reaches only the agents whose profile selects its provider. Another agent, or a plain shell in
 the jail, does not see it, and the launch lists which keys went where. If the selected provider's
-key is empty, the launch stops and says which variable is missing. This holds on every runtime: on
-`macos-user`, an agent you start from the sandbox's shell gets its own profile's settings too.
+key is empty, the launch stops and says which variable is missing. This holds on every setup: on
+the Seatbelt setups too, an agent you start from the sandbox's shell gets its own profile's
+settings.
 
 ## Give a shell a provider's key
 
@@ -83,7 +87,7 @@ when the jail stops. A running jail's grant cannot grow: running `yolo --with-cr
 provider the jail was not launched with stops, and tells you to run `yolo stop` and then launch
 again with the flag. A profile you select when you rejoin a jail, such as `yolo -p zai -- claude`,
 is not a grant: it still hands that agent its provider's key, and the launch says so when the
-jail's grant did not include that key. On `macos-user` each
+jail's grant did not include that key. On the Seatbelt setups each
 `yolo` is its own sandbox session, so each gets the keys its own command line names. No config key
 can do this; only the flag can. `yolo host --with-credentials zai -- <command>` does the same for
 one command on your own machine.
@@ -94,7 +98,7 @@ machine it does not: `yolo host -- claude` replaces a value your shell exports w
 profile's.
 
 When two of yolo's own settings set the same variable, the more specific one wins: a profile's
-value beats one in your `env_sources`, which beats a pack's default. Every launch prints one line
+value beats one in your `env.sources`, which beats a pack's default. Every launch prints one line
 for each variable where that happened, naming the setting that won and the one that lost, never
 the values:
 
@@ -120,18 +124,18 @@ A launch where nothing was overridden prints no such line. See
 
 Each subscription's pack is named for the agent you know it by, and so is its profile: `claude`
 brings `claude-auth`, `codex` brings `codex-auth` and `copilot` brings `copilot-auth`. Select one
-without its agent to run another agent on that subscription: `"packs": ["pi", "copilot-auth"]` with
-`yolo -p pi=copilot -- pi`, or beside Bedrock as `"profile": {"pi": ["bedrock", "copilot"]}`. The
-former names `openai-auth` and `github-copilot` are refused, naming the new one.
+without its agent to run another agent on that subscription: `packs = ["pi", "copilot-auth"]` with
+`yolo -p pi=copilot -- pi`, or beside Bedrock as `pi = ["bedrock", "copilot"]` in `[active_provider]`.
+The former names `openai-auth` and `github-copilot` are refused, naming the new one. Claude Code
+and Codex have no GitHub Copilot client, and the launch says the profile reaches nothing for them.
 
 For a provider an agent has built in that no pack ships, such as pi's `groq`, the launch refuses
-the undeclared profile and prints the two lines to add to your user config:
+the undeclared profile and prints the commands that declare it in your user config and select it for pi:
 
-```jsonc
-"providers": {"groq": {"platform": "groq"}},
-"profiles": {"groq": {"provider": "groq"}}
-``` Claude Code and Codex
-have no GitHub Copilot client, and the launch says the profile reaches nothing for them.
+```bash
+yolo config set providers.groq.platform groq --user
+yolo config set active_provider.pi groq --user
+```
 
 pi, opencode and oh-omp have zai, cerebras and openrouter built in, and opencode and oh-omp have
 kilo too, so on those providers each agent uses its own connection and its own model list. The
@@ -148,13 +152,21 @@ Two more come with the agent packs, with no extra pack to add:
   menu, whatever its maker put there, unless your profile names a model. If an agent's own
   default does not work on Bedrock, name one:
 
-  ```jsonc
-  "profiles": { "astra": { "provider": "bedrock", "model": "global.openai.gpt-6-astra" } }
+  ```toml
+  [providers.bedrock.variants.astra]
+  model = "global.openai.gpt-6-astra"
   ```
 
-  Or give the provider a list, each model with its maker, so it reaches only the agents that
-  take that maker (opencode and pi take every maker, Claude Code Anthropic's and codex OpenAI's):
-  `"providers": {"bedrock": {"models": {"kimi": {"id": "global.moonshotai.kimi-k3", "vendor": "moonshotai"}}}}`.
+  `yolo -p bedrock/astra` then selects it. Or give the provider a list, each model with its maker,
+  so it reaches only the agents that take that maker (opencode and pi take every maker, Claude
+  Code Anthropic's and codex OpenAI's):
+
+  ```toml
+  [providers.bedrock.models.kimi]
+  model = "global.moonshotai.kimi-k3"
+  vendor = "moonshotai"
+  ```
+
   Codex, opencode and pi then start on the first model on the list they can use, and opencode and
   pi show the list in their menus. A pack your organization ships can set the list for everyone
   ([a company's model list](#model-menus-and-a-companys-model-list)).
@@ -175,8 +187,8 @@ Two more come with the agent packs, with no extra pack to add:
   `yolo host -- pi` on a Bedrock profile gets the same credentials, from a helper that runs for
   that one command; a profile in your `~/.aws` that holds credentials still comes first for
   every agent (the one `AWS_PROFILE` names, or `[default]` when it is unset).
-  Name the AWS region as `"providers": {"bedrock": {"region": "us-east-1"}}` in your config, as
-  `AWS_REGION` in an `env_sources` entry, or as the `region` of your AWS profile in
+  Name the AWS region with `yolo config set providers.bedrock.region us-east-1 --user`, as
+  `AWS_REGION` in an `env.sources` entry, or as the `region` of your AWS profile in
   `~/.aws/config`. yolo reads that file on your machine for the profile your credential comes
   from: the one `aws-auth` serves, else the `AWS_PROFILE` the agent receives, else `default`. In
   a jail the agent receives an `AWS_PROFILE` only from your `[env.secrets]`; at `yolo host` it also
@@ -184,27 +196,28 @@ Two more come with the agent packs, with no extra pack to add:
   in a jail and at `yolo host` alike. A `bedrock` launch that finds no region in any of the three
   is refused, and names the three. In a jail an `AWS_REGION` or `AWS_PROFILE` exported in your
   own shell does not reach the agent, so the launch is refused and says so, rather than using
-  another profile's region: put it in `env_sources` instead. Each agent on Bedrock needs its own:
+  another profile's region: put it in `env.sources` instead. Each agent on Bedrock needs its own:
   a region only another agent receives does not count for it.
 
-  A profile of your own over `bedrock`, or a Bedrock provider of your own, works exactly like
-  `-p bedrock`: say the provider is Bedrock with `"platform": "aws-bedrock"`.
+  A Bedrock provider of your own works exactly like `-p bedrock`: say the provider is Bedrock
+  with `platform = "aws-bedrock"`.
 
-  ```jsonc
-  // ~/.config/yolo-jail/config.jsonc
-  "providers": { "bedrock-eu": { "platform": "aws-bedrock", "region": "eu-west-1" } },
-  "profiles": { "eu": { "provider": "bedrock-eu" } }
+  ```toml
+  # ~/.config/yolo-jail/config.toml
+  [providers.bedrock-eu]
+  platform = "aws-bedrock"
+  region = "eu-west-1"
   ```
 
-  `yolo -p eu -- claude` then runs Claude Code on its own Bedrock client in `eu-west-1`, with the
-  `aws-auth` credentials when that loophole is on. `platform` belongs in your user config; a
-  workspace `yolo-jail.jsonc` carrying it is refused. The AWS keys you put in `[env.secrets]`
+  `yolo -p bedrock-eu -- claude` then runs Claude Code on its own Bedrock client in `eu-west-1`,
+  with the `aws-auth` credentials when that loophole is on. `platform` belongs in your user
+  config; a workspace `yolo-jail.toml` carrying it is refused. The AWS keys you put in `[env.secrets]`
   (`AWS_ACCESS_KEY_ID` and the rest) reach the agents on your provider, as they reach the agents
   on `bedrock`, and no other process. If you list your own `api_key_env_name` on the provider,
   only those variables are kept for its agents.
 
   `-p bedrock-bridge` sends each agent to Bedrock through the wire bridge instead of its own
-  client, and so does any profile that adds `"via": "wire-bridge"` to a Bedrock provider. The
+  client, and so does any profile that sets `via = "wire-bridge"` on a variant of a Bedrock provider. The
   bridge reaches Bedrock in the region the agent was given, found the same three ways, and signs
   every request with your AWS credentials itself. Under it Claude Code runs its own Bedrock
   support pointed at the bridge and can use every model on the list in one session: it starts on
@@ -247,19 +260,24 @@ Two more come with the agent packs, with no extra pack to add:
 OpenRouter and Kilo ship no model list, because their catalogs change too quickly. Name the models
 you want in your user config and make profiles for them:
 
-```jsonc
-{
-  "packs": ["claude", "pi", "openrouter", "kilo"],
-  "providers": {
-    "openrouter": { "models": { "coding": "~anthropic/claude-sonnet-latest" } },
-    "kilo":       { "models": { "economy": "kilo-auto/efficient" } }
-  },
-  "profiles": {
-    "router-coding": { "provider": "openrouter", "model": "coding" },
-    "kilo-economy":  { "provider": "kilo", "model": "economy" }
-  },
-  "profile": { "claude": "router-coding", "pi": "kilo-economy" }
-}
+```toml
+packs = ["claude", "pi", "openrouter", "kilo"]
+
+[providers.openrouter.models]
+coding = "~anthropic/claude-sonnet-latest"
+
+[providers.kilo.models]
+economy = "kilo-auto/efficient"
+
+[providers.openrouter.variants.router-coding]
+model = "coding"
+
+[providers.kilo.variants.kilo-economy]
+model = "economy"
+
+[active_provider]
+claude = "openrouter/router-coding"
+pi = "kilo/kilo-economy"
 ```
 
 ### Use a Bedrock API key with the shipped provider
@@ -278,49 +296,46 @@ An agent on `bedrock-key` does not receive the `aws-auth` login, so the key and 
 
 The shipped `bedrock` provider targets `bedrock-runtime` through agents' native Bedrock clients. If you need a plain OpenAI-compatible endpoint instead, define a separate provider in your **user** config. This example gives Codex the Responses endpoint and Pi and OpenCode the Chat Completions endpoint. Copilot is outside the validated scope of this recipe; no live Copilot-to-Bedrock request is claimed here.
 
-```jsonc
-// ~/.config/yolo-jail/config.jsonc
-{
-  "env_sources": ["~/.config/yolo-jail/secrets.env"],
-  "providers": {
-    "bedrock-runtime-key": {
-      "endpoints": {
-        "openai": {
-          "base_url": "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1",
-          "wire_api": "openai-chat-completions"
-        },
-        "openai-responses": {
-          "base_url": "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1",
-          "wire_api": "openai-responses"
-        }
-      },
-      "api_key_env_name": "BEDROCK_RUNTIME_API_KEY",
-      "models": { "gpt": "global.openai.gpt-5.6-sol" }
-    }
-  },
-  "profiles": {
-    "runtime-api-key": { "provider": "bedrock-runtime-key", "model": "gpt" }
-  }
-}
+```toml
+# ~/.config/yolo-jail/config.toml
+[env.secrets]
+files = ["~/.config/yolo-jail/secrets.env"]
+
+[providers.bedrock-runtime-key]
+api_key_env_name = "BEDROCK_RUNTIME_API_KEY"
+
+[providers.bedrock-runtime-key.endpoints.openai]
+base_url = "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1"
+wire_api = "openai-chat-completions"
+
+[providers.bedrock-runtime-key.endpoints.openai-responses]
+base_url = "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1"
+wire_api = "openai-responses"
+
+[providers.bedrock-runtime-key.models]
+gpt = "global.openai.gpt-5.6-sol"
+
+[providers.bedrock-runtime-key.variants.runtime-api-key]
+model = "gpt"
 ```
 
-Put the Bedrock API key in the referenced file, not in JSONC or a workspace file. A provider's key in
-`env_sources` is refused at launch; run `yolo config migrate`, then
-`yolo config secret BEDROCK_RUNTIME_API_KEY --user`, which moves it to the TOML private set:
+Put the Bedrock API key in the referenced file, never in a workspace file. A provider's key in the
+public `[env]` table is refused at launch; `yolo config secret BEDROCK_RUNTIME_API_KEY --user`
+moves it to the private `[env.secrets]` set:
 
 ```bash
 # ~/.config/yolo-jail/secrets.env
 BEDROCK_RUNTIME_API_KEY=replace-with-your-bedrock-runtime-api-key
 ```
 
-The value above is a fake placeholder. A Bedrock API key is a Bedrock-specific bearer token, not an AWS access-key pair. `api_key_env_name` names the variable the provider claims; the [credential gate](https://github.com/mschulkind-oss/yolo-jail/blob/main/docs/reference/providers.md#the-credential-gate) delivers a claimed variable to agents selecting any provider that claims the same name. The shipped native `bedrock` provider does not claim `AWS_BEARER_TOKEN_BEDROCK` (the shipped `bedrock-key` provider does), so these dedicated Runtime and Mantle names keep the manual keys separate from native Bedrock. If you deliberately reuse `AWS_BEARER_TOKEN_BEDROCK`, agents selecting `bedrock-key` receive that shared value too. Do not combine a bearer key with the `aws-auth` pointer for the same Bedrock client; an agent on `bedrock-key` is never given the pointer. You do not need `--with-credentials` for this profile-gated delivery. Keep the provider and endpoint in user scope: a workspace config cannot declare an external `base_url`. Leave out `platform: "aws-bedrock"`: that marker selects the native Bedrock derive, not this generic endpoint route.
+The value above is a fake placeholder. A Bedrock API key is a Bedrock-specific bearer token, not an AWS access-key pair. `api_key_env_name` names the variable the provider claims; the [credential gate](https://github.com/mschulkind-oss/yolo-jail/blob/main/docs/reference/providers.md#the-credential-gate) delivers a claimed variable to agents selecting any provider that claims the same name. The shipped native `bedrock` provider does not claim `AWS_BEARER_TOKEN_BEDROCK` (the shipped `bedrock-key` provider does), so these dedicated Runtime and Mantle names keep the manual keys separate from native Bedrock. If you deliberately reuse `AWS_BEARER_TOKEN_BEDROCK`, agents selecting `bedrock-key` receive that shared value too. Do not combine a bearer key with the `aws-auth` pointer for the same Bedrock client; an agent on `bedrock-key` is never given the pointer. You do not need `--with-credentials` for this profile-gated delivery. Keep the provider and endpoint in user scope: a workspace config cannot declare an external `base_url`. Leave out `platform = "aws-bedrock"`: that marker selects the native Bedrock derive, not this generic endpoint route.
 
 After saving the user config, run `yolo config check` to validate it. Then use this profile with an agent that speaks one of the configured protocols:
 
 ```bash
-yolo -p runtime-api-key -- pi       # OpenAI Chat Completions
-yolo -p runtime-api-key -- opencode # OpenAI Chat Completions
-yolo -p runtime-api-key -- codex    # OpenAI Responses
+yolo -p bedrock-runtime-key/runtime-api-key -- pi       # OpenAI Chat Completions
+yolo -p bedrock-runtime-key/runtime-api-key -- opencode # OpenAI Chat Completions
+yolo -p bedrock-runtime-key/runtime-api-key -- codex    # OpenAI Responses
 ```
 
 The launch checks the selected profile's credential before starting the agent. Use a model ID enabled for your account and runtime Region; the sample ID is only an example. Put a literal Region in each URL—yolo does not interpolate `${region}` into endpoint URLs. Have your AWS administrator confirm that the API key allows `bedrock:CallWithBearerToken` and the IAM policy grants `bedrock:InvokeModel` on the selected model or inference-profile ARN (or `bedrock:InvokeModelWithResponseStream` when the client streams). Confirm that the model is enabled in that Region.
@@ -331,27 +346,27 @@ The launch checks the selected profile's credential before starting the agent. U
 
 Yolo ships the `bedrock-runtime` family, not a Mantle provider or profile. For the generic OpenAI-compatible paths covered above, copy the manual provider into a second provider and profile rather than changing the runtime entry. Change its name to `bedrock-mantle-key`, its profile to `mantle-api-key`, its API-key variable to `BEDROCK_MANTLE_API_KEY`, and use a Mantle URL and model ID, for example:
 
-```jsonc
-"bedrock-mantle-key": {
-  "endpoints": {
-    "openai": {
-      "base_url": "https://bedrock-mantle.us-east-1.api.aws/openai/v1",
-      "wire_api": "openai-chat-completions"
-    },
-    "openai-responses": {
-      "base_url": "https://bedrock-mantle.us-east-1.api.aws/openai/v1",
-      "wire_api": "openai-responses"
-    }
-  },
-  "api_key_env_name": "BEDROCK_MANTLE_API_KEY",
-  "models": { "gpt": "openai.gpt-5.6-sol" }
-}
+```toml
+[providers.bedrock-mantle-key]
+api_key_env_name = "BEDROCK_MANTLE_API_KEY"
+
+[providers.bedrock-mantle-key.endpoints.openai]
+base_url = "https://bedrock-mantle.us-east-1.api.aws/openai/v1"
+wire_api = "openai-chat-completions"
+
+[providers.bedrock-mantle-key.endpoints.openai-responses]
+base_url = "https://bedrock-mantle.us-east-1.api.aws/openai/v1"
+wire_api = "openai-responses"
+
+[providers.bedrock-mantle-key.models]
+gpt = "openai.gpt-5.6-sol"
 ```
 
 Add this profile beside the runtime profile:
 
-```jsonc
-"mantle-api-key": { "provider": "bedrock-mantle-key", "model": "gpt" }
+```toml
+[providers.bedrock-mantle-key.variants.mantle-api-key]
+model = "gpt"
 ```
 
 If you use Mantle, add its separate key to the same `secrets.env` file; this is a fake placeholder:
@@ -378,8 +393,10 @@ yolo -p opencode=zai,openrouter -- opencode
 yolo -p oh-omp=zai,openrouter -- oh-omp
 ```
 
-```jsonc
-{ "profile": { "pi": ["zai", "openrouter"], "opencode": ["zai", "openrouter"] } }
+```toml
+[active_provider]
+pi = ["zai", "openrouter"]
+opencode = ["zai", "openrouter"]
 ```
 
 - **The first entry is where a new session starts**: here pi and opencode open on z.ai's default
@@ -405,7 +422,7 @@ yolo -p oh-omp=zai,openrouter -- oh-omp
 - **Only pi, opencode and oh-omp take a list today.** Claude Code, Codex and Copilot use one
   provider per session, so a list named for any of them is refused before anything starts, and
   the message names the one-profile spelling. A list with no agent named, `-p zai,openrouter` or
-  `"profile": ["zai", "openrouter"]` in your config, goes whole to pi, opencode and oh-omp and its
+  `default = ["zai", "openrouter"]` in `[active_provider]`, goes whole to pi, opencode and oh-omp and its
   first entry to every other agent, and the launch says which agents ignore the rest. Every name
   in it must still be a profile that exists, including the ones an agent ignores.
 - **oh-omp reaches Bedrock only through the wire bridge**, which serves one route per agent, so in
@@ -415,14 +432,14 @@ yolo -p oh-omp=zai,openrouter -- oh-omp
   still shows only the listed providers and picks the model itself: a model you picked before on
   one of them, else a default of its own among them. List a provider that has a default model
   first to have opencode start there.
-- A profile that routes through the wire bridge (`"via": "wire-bridge"`) can only be listed first.
+- A profile that routes through the wire bridge (`via = "wire-bridge"`) can only be listed first.
   Two profiles over the same provider cannot share a list, and neither can two Bedrock providers,
   since each agent reads one AWS region. One Bedrock profile can sit anywhere in the list
   (`-p pi=zai,bedrock` or `-p opencode=zai,bedrock`), and the agent reaches it through its own
   Bedrock client either way, with the region from the provider or your `~/.aws/config`.
-- A profile name cannot contain a comma, and in your config a list is always a JSON array, never
+- A profile name cannot contain a comma, and in your config a list is always an array, never
   `"zai,openrouter"`. The same list works at `yolo host -p pi=zai,openrouter --
-  pi`, in `yolo host env --agent pi -p zai,openrouter`, on `macos-user`, and in the files
+  pi`, in `yolo host env --agent pi -p zai,openrouter`, on the Seatbelt setups, and in the files
   `yolo host apply` writes, for opencode as for pi.
 
 ## The wire bridge
@@ -440,7 +457,7 @@ Claude endpoint exactly as the agent sent it, so caching and thinking work, and 
 on the list is translated as before. The mark is the model's maker, `vendor`. A pack your
 organization ships or your [local pack](packs-and-skills.md) sets it in the pack's
 `model_options`, and a model you add yourself sets it in the object form shown above for Kimi,
-with `"vendor": "anthropic"`. A model you add as a plain id is translated, and so is a pack's
+with `vendor = "anthropic"`. A model you add as a plain id is translated, and so is a pack's
 short name you point at a different model, unless your entry names that model's maker. This
 works for a Bedrock provider whose `openai` endpoint is Bedrock's `/openai/v1` address. The
 shipped `bedrock` provider does not go through the bridge yet, so today it takes a provider that
@@ -448,11 +465,11 @@ names that address: one a pack ships, or one you declare under `providers`.
 
 On your own machine the bridge runs for one command. `yolo host -p codex -- claude` runs Claude
 Code on your ChatGPT subscription: yolo starts the bridge beside `claude`, lets only that `claude`
-use it, and stops it when `claude` exits. A selection in the `profile` key works the same way through
+use it, and stops it when `claude` exits. A selection in `[active_provider]` works the same way through
 `yolo host -- claude` and the host wrappers. `yolo host env` cannot start the bridge, so it refuses
 such a profile and names the command that works. `yolo host apply` writes no bridge address into
 your files, so a `claude` you start some other way, such as from an IDE that runs the program
-directly, runs on its own login instead. The `macos-user` backend works like the host: each launch
+directly, runs on its own login instead. The Seatbelt setups work like the host: each launch
 that needs the bridge starts it outside the sandbox and stops it when the launch ends.
 
 ## Your own provider
@@ -460,21 +477,23 @@ that needs the bridge starts it outside the sandbox and stops it when the launch
 A provider is plain config, so you can declare one the packs do not ship. For example, a
 self-hosted server that speaks OpenAI's format:
 
-```jsonc
-{
-  "providers": {
-    "myserver": {
-      "endpoints": {
-        "openai": { "base_url": "https://llm.example.com/v1", "wire_api": "openai-chat-completions" }
-      },
-      "api_key_env_name": "MYSERVER_API_KEY",
-      "models": { "default": "my-model" },
-      "options": { "model": "default" }
-    }
-  },
-  "profiles": { "myserver": { "provider": "myserver" } }
-}
+```toml
+# ~/.config/yolo-jail/config.toml
+[providers.myserver]
+api_key_env_name = "MYSERVER_API_KEY"
+
+[providers.myserver.endpoints.openai]
+base_url = "https://llm.example.com/v1"
+wire_api = "openai-chat-completions"
+
+[providers.myserver.models]
+default = "my-model"
+
+[providers.myserver.options]
+model = "default"
 ```
+
+`yolo -p myserver -- pi` then runs pi on it.
 
 `models` gives your models short names. Four names mean the same thing on every provider, so a
 pack can ask for a kind of model without knowing yours: `default`, `fast` for a cheap and quick
@@ -495,8 +514,8 @@ When you run pi with a profile and the pi-subagents extension, a child agent sta
 model as pi and can use only that provider's models: the ones you list in `models`, or any of the
 provider's models when you list none.
 
-Provider addresses, `profiles` and `profile` are read from your user config only. A project's
-`yolo-jail.jsonc` cannot set them, because an agent that can edit its project could otherwise send
+Provider addresses, the credential variable's name, profile variants and `[active_provider]` are read from
+your user config only. A project's `yolo-jail.toml` cannot set them, because an agent that can edit its project could otherwise send
 its requests to a server you did not choose. `yolo config-ref` documents every provider field.
 
 ## Model menus, and a company's model list
@@ -514,8 +533,8 @@ models it knows, again whenever Codex is updated, so a model your Codex is too o
 out, and yolo says so each time Codex starts; updating Codex brings it back. On any other provider,
 Codex keeps its usual menu.
 
-`yolo host -- codex` shows the same menu when your config's `profile` picks your ChatGPT
-subscription for Codex (`"profile": {"codex": "codex"}`), and so does `yolo host -p codex -- codex`
+`yolo host -- codex` shows the same menu when your config's `[active_provider]` picks your ChatGPT
+subscription for Codex (`codex = "codex"`), and so does `yolo host -p codex -- codex`
 whatever your config picks. yolo keeps the menu in its own folder, never in your `~/.codex`.
 
 On your own machine a `-p` moves an agent that keeps its provider in its own settings file, Codex,
@@ -528,8 +547,8 @@ A command such as `yolo host -p zai -- pi update` or `-- oh-omp commit` runs as 
 nothing added. If a profile cannot move the agent, such as `-p zai` for Codex, which does not speak
 z.ai's API, yolo says so and lists the profiles that can. `yolo host env -p` can carry the choice
 only for opencode; for the others it names the
-`yolo host -p` command that does. To change the provider an agent starts on every time, set
-`profile` for it in your config and run `yolo host apply`.
+`yolo host -p` command that does. To change the provider an agent starts on every time, run
+`yolo active-provider <agent> <provider>` and then `yolo host apply`.
 
 opencode on your ChatGPT subscription (`yolo -p codex -- opencode`) shows the same models in
 `/models`, with the 1M-context variants as models of their own, and runs no other one there while
@@ -541,8 +560,8 @@ Code does. A model typed with `pi --model` stops with an error naming the list, 
 resume that was saved on another model continues on a different one, with pi saying it could not
 restore the model. That holds when you launch with no profile too. To use a model yolo does not
 list there, add it to `providers.openai-codex.models` in your config, or launch with a profile
-that sets `"enforce_models": false`. Under `yolo host`, pi reads both from a file
-`yolo host apply` writes for the profile your config's `profile` names for pi, and a
+that sets `enforce_models = false`. Under `yolo host`, pi reads both from a file
+`yolo host apply` writes for the profile your config's `[active_provider]` names for pi, and a
 `yolo host -p` launch hands pi the list for its own profile instead, for that launch only.
 
 A model you pick with `/model` stays picked at the next launch on your ChatGPT subscription and on
@@ -554,14 +573,17 @@ A pack can shape a provider's model list, even one another pack ships. That lets
 its people one list of the models it has approved, instead of everyone copying the list into
 their own config. `add` puts models on the list, and `only` keeps just the ones it names:
 
-```jsonc
-// in the company pack's pack.json
-"contributes": [
-  { "kind": "models", "provider": "openrouter", "add": [
-      { "id": "~anthropic/claude-sonnet-latest", "vendor": "anthropic",
-        "name": "Claude Sonnet", "description": "Balanced" } ] },
-  { "kind": "models", "provider": "zai", "only": ["glm-5.3", "glm-5.3-flash"] }
+```toml
+# in the company pack's pack.toml
+[[models]]
+provider = "openrouter"
+add = [
+  { id = "~anthropic/claude-sonnet-latest", vendor = "anthropic", name = "Claude Sonnet", description = "Balanced" },
 ]
+
+[[models]]
+provider = "zai"
+only = ["glm-5.3", "glm-5.3-flash"]
 ```
 
 With an `only`, each agent's menu for that provider shows the list and nothing else, where the
@@ -583,22 +605,29 @@ profile's provider. At `yolo host` Copilot starts on the list's default model an
 
 When an agent reaches the provider through the wire bridge, the bridge refuses any other model
 too, whatever the agent's own menu allows: pi, opencode, oh-omp or codex on a profile with
-`"via": "wire-bridge"`, and Claude Code and Copilot on a provider the bridge carries to them, such
+`via = "wire-bridge"`, and Claude Code and Copilot on a provider the bridge carries to them, such
 as Cerebras or `bedrock-bridge`. The agent gets an error naming the model, the list, and the
 setting that turns the refusal off. Codex and Copilot are the exceptions: some of their own
 background requests use models off the list, so the bridge lets their requests through and notes
 an off-list model in its log. For the same reason, while Copilot shares the bridge with Claude
 Code on one provider, the bridge refuses neither.
 
-To keep the menus but stop the refusals, set `"enforce_models": false` on the profile:
-`"profiles": {"zai-open": {"provider": "zai", "enforce_models": false}}`. opencode then shows its
+To keep the menus but stop the refusals, set `enforce_models = false` on the profile, which is a
+variant of the provider:
+
+```toml
+[providers.zai.variants.zai-open]
+enforce_models = false
+```
+
+`yolo -p zai/zai-open -- opencode` then selects it. opencode shows its
 full menu again, because it cannot narrow a menu without refusing, and `yolo check` warns that
 opencode's menu for that provider is not narrowed. Claude Code also goes back to
 starting every session on the profile's model, as it does on the other providers, so a model you
 pick with `/model` lasts only for that session.
 
 To have Claude Code start every session on the profile's model, even after you pick another with
-`/model`, set `"pin_model": "true"` on the profile.
+`/model`, set `pin_model = "true"` on the profile's variant, beside `enforce_models`.
 
 A pack that only adds models, with no `only`, puts them beside the agent's own models, as before.
 Your own `providers.<name>.models` always has the last word: a model you add or remove there

@@ -18,8 +18,7 @@ yolo pack add codex
 yolo pack remove codex        # and drop one again
 ```
 
-That leaves `packs = ["claude", "guardrails"]` in the file (in a legacy `config.jsonc`,
-`"packs": [...]`). `yolo pack ls` lists the packs you selected and what each delivers.
+That leaves `packs = ["claude", "guardrails"]` in the file. `yolo pack ls` lists the packs you selected and what each delivers.
 
 A project's own config cannot select packs. The project folder is writable from inside the
 jail, so an agent could otherwise hand itself new skills, programs or host access. Run `yolo config check`
@@ -50,7 +49,7 @@ at it with `yolo -p <name> -- <agent>`: `zai`, `openrouter`, `kilo`, `cerebras`,
 `bedrock`. The subscription packs are named for their agent, and their profiles for the agent too:
 `claude-auth` (profile `claude`), `codex-auth` (`codex`) and `copilot-auth` (`copilot`). Each agent
 brings its own, and you can also select one without its agent, to run pi, opencode or oh-omp on a
-subscription they have built in: `"packs": ["pi", "copilot-auth"]`, then `yolo -p pi=copilot -- pi`.
+subscription they have built in: `packs = ["pi", "copilot-auth"]`, then `yolo -p pi=copilot -- pi`.
 [Providers and Models](providers-and-models.md) explains them.
 
 **Host connections.** Each ships a **loophole**, a named connection from the jail to one capability
@@ -71,17 +70,24 @@ only declares a provider and a profile: it runs nothing until you select that pr
 
 ### Packs from elsewhere
 
-A pack can also be a folder on your machine or a git repository:
+A pack can also live in a folder on your machine or in a git repository. Name a folder of packs once
+under `pack_sources`, then select a pack in it as `<source>/<name>`. A git repository that is one
+pack goes in as a table:
 
-```jsonc
-{
-  "packs": [
-    "claude",
-    "~/code/my-pack",
-    "git+ssh://git@github.com/org/repo//packs/team?ref=v1.2.0"
-  ]
-}
+```toml
+packs = [
+  "claude",
+  "mine/my-pack",
+  { git = "https://github.com/org/team-pack", ref = "v1.2.0" },
+]
+
+[pack_sources]
+mine = "~/code"
 ```
+
+`yolo pack add mine/my-pack` and `yolo pack add --git https://github.com/org/team-pack --ref v1.2.0`
+write those entries for you. To import a pack that sits in a subfolder of a repository, add
+`--subdir <path>`.
 
 A local folder is read in place. A git pack is fetched on the host the first time a launch needs it
 (the jail has no git credentials of its own), and its commit is recorded in a lockfile. What moves it
@@ -150,7 +156,9 @@ and one command that builds it:
 }
 ```
 
-Select your pack (`"packs": ["~/code/pi-mine"]`). The pack it forks joins by itself when yolo ships
+Save that as `pack.json` in your pack folder (`yolo pack migrate` converts a `pack.json` to
+`pack.toml` later). Name the folder that holds your packs under `pack_sources`, then select the pack
+with `yolo pack add mine/pi-mine`. The pack it forks joins by itself when yolo ships
 it, and must be in `packs` too when it does not. The original pack keeps everything else it provides,
 such as settings, skills and launch flags. Your pack only replaces the program.
 
@@ -189,12 +197,12 @@ ends, so yolo refuses that build and says why.
   host agents, moved out of the jail's home, and pins and builds it first if nothing has yet. A
   build that can only run in a jail, such as one that compiles the jail's home path into a binary,
   stays in jails: `yolo host` stops and says so, rather than running a copy from your PATH. To use
-  your own copy at the host, leave the pack out with `"host_floor": {"<pack>": false}` in your user
+  your own copy at the host, leave the pack out with `host_floor = { "<pack>" = false }` in your user
   config.
 
-This works on podman and on Apple Container 1.1.0 or later. On `macos-user`, and on older Apple
+This works on podman and on Apple Container 1.1.0 or later. On the Seatbelt setups, and on older Apple
 Container, the fork's program is not delivered yet, and the launch says so. On a Mac, `yolo host`
-stops and says why; `"host_floor": {"<pack>": false}` lets it run your own copy instead.
+stops and says why; `host_floor = { "<pack>" = false }` lets it run your own copy instead.
 
 If your fork is a few changes on top of someone else's project, yolo can keep them on its newest
 release for you instead: see [Follow an Upstream with a Patch Series](patch-series.md).
@@ -302,20 +310,18 @@ whenever that folder exists, and it reaches every jail and, with `yolo host appl
 
 ### Take only part of a pack
 
-A pack entry can narrow what it delivers with `only` and `exclude`. Each pattern matches a folder, so
-naming a skill's folder takes the whole skill:
+A pack entry can take only some of a pack's skills. Name the skills with `only` and `exclude`, which
+match skill names with simple globs: yolo applies `only` first, then `exclude`. An entry written
+this way delivers those skills and nothing else from the pack, and it goes in your user config:
 
-```jsonc
-{
-  "packs": [
-    {
-      "source": "~/packs/team-skills",
-      "only": ["skills/rust-*"],
-      "exclude": ["skills/rust-internal"]
-    }
-  ]
-}
+```toml
+packs = [
+  { pack = "mine/team-skills", skills = { only = ["rust-*"], exclude = ["rust-internal"] } },
+]
 ```
+
+`yolo pack add mine/team-skills --only 'rust-*' --exclude rust-internal --dry-run` shows the result
+before it writes anything.
 
 A pack can also address a skill or a briefing file to named agents only; `yolo pack ls` shows who
 receives what.
@@ -328,11 +334,10 @@ checks once per jail start, so relaunching the jail is how you pick up a release
 since. A jail that never starts an agent never downloads one. To freeze agents at what is installed, set this in your
 user config:
 
-```jsonc
-{
-  "agent_updates": false                          // every agent
-  // or: "agent_updates": { "*": true, "claude": false }   by pack name
-}
+```toml
+agent_updates = false                                # every agent
+# or by pack name:
+# agent_updates = { "*" = true, claude = false }
 ```
 
 **A failed update stops the agent, it does not quietly run the old one.** When yolo finds a newer
@@ -343,10 +348,15 @@ your shell. Offline is not a failure: when yolo cannot reach the release server 
 the installed version and says it could not check.
 
 This controls yolo's updater only. An agent with its own updater runs it on its own schedule:
-Claude Code, Copilot and Antigravity (`agy`) all do, so `agent_updates: false` does not freeze
-them, and yolo cannot tell you which version of any of them ran. To freeze Copilot too, add
-`{"COPILOT_AUTO_UPDATE": "false"}` to `env_sources`; for Claude Code, add
-`{"DISABLE_AUTOUPDATER": "1"}`.
+Claude Code, Copilot and Antigravity (`agy`) all do, so `agent_updates = false` does not freeze
+them, and yolo cannot tell you which version of any of them ran. To freeze Copilot too, set
+`COPILOT_AUTO_UPDATE` to `"false"` in the `[env]` table's `set`; for Claude Code, set
+`DISABLE_AUTOUPDATER` to `"1"`:
+
+```toml
+[env]
+set = { COPILOT_AUTO_UPDATE = "false", DISABLE_AUTOUPDATER = "1" }
+```
 
 **Pi's extensions update the first time you start pi in a jail**, before it opens, and again after each jail relaunch. To have pi
 start at once instead, set `"agent_updates": { "pi": "next-launch" }`: the update then runs in the
