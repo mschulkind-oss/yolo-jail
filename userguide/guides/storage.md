@@ -100,14 +100,11 @@ Every jail shares one cache folder, `~/.local/share/yolo-jail/cache`, mounted re
 inside the jail. It lives on the same disk as your home, and some of its subfolders, such as model
 downloads, get very large. `cache_relocations` puts one subfolder on a different disk instead:
 
-```jsonc
-// ~/.config/yolo-jail/config.jsonc — user scope ONLY, never yolo-jail.jsonc
-{
-  "cache_relocations": {
-    // cache subdir name → absolute host path
-    "huggingface": "/data/relocated/yolo-jail/cache/huggingface"
-  }
-}
+```toml
+# ~/.config/yolo-jail/config.toml — user scope ONLY, never yolo-jail.toml
+[cache_relocations]
+# cache subdir name = absolute host path
+huggingface = "/data/relocated/yolo-jail/cache/huggingface"
 ```
 
 That mounts the target read-write at `/home/agent/.cache/huggingface`, nested inside the usual cache mount. Inside the jail it is an ordinary writable directory — `HF_HOME` and every other tool's cache path stay exactly as they are.
@@ -115,9 +112,11 @@ That mounts the target read-write at `/home/agent/.cache/huggingface`, nested in
 Two constraints worth knowing before you plan a move:
 
 - **User config only.** A project config is editable from inside the jail, so it must not be able to
-  hand out a writable host folder. `yolo check` refuses the key in `yolo-jail.jsonc`.
-- **Podman only.** Apple Container and `macos-user` skip the relocation with a warning, and a symlink
-  is no workaround on either.
+  hand out a writable host folder. `yolo check` refuses the key in `yolo-jail.toml`.
+- **Podman and the Seatbelt setups.** Apple Container skips the relocation with a warning. In the
+  Seatbelt setups only `~/.cache` moves (a tool caching under `~/Library/Caches` stays put), and a
+  symlink you make yourself is no workaround on either: yolo's own relocation is what opens the
+  target to the sandbox; not yet tried on a Mac. See [macOS](macos.md).
 
 The target's **parent** must already exist; yolo creates only the last folder. That way a typo such as `/data/relcoated/…` fails instead of quietly creating an empty folder on your main disk.
 
@@ -164,7 +163,7 @@ Setting the key on a fresh machine needs nothing else. Moving a cache that alrea
      /data/relocated/yolo-jail/cache/huggingface/
    ```
 
-5. **Set the config** in `~/.config/yolo-jail/config.jsonc` as shown above, then `yolo check` — it validates the key's scope, the subdir names, and that each target's parent exists.
+5. **Set the config** in `~/.config/yolo-jail/config.toml` as shown above, then `yolo check` — it validates the key's scope, the subdir names, and that each target's parent exists.
 
 6. **Restart your jails** and confirm from inside one that `~/.cache/huggingface` still has the models and is writable.
 

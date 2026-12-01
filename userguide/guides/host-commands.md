@@ -105,9 +105,9 @@ removes folders older than 24 hours. Every run and refusal is also recorded on t
 
 ## Where it works
 
-It works the same with podman on Linux, Apple Container and `macos-user`, because the result is
+It works the same with podman on Linux, Apple Container and the Seatbelt setups, because the result is
 plain files in the project folder the jail already shares. It has been tried on Linux with podman;
-Apple Container and `macos-user` are not tried yet. If the jail cannot read the files on your
+Apple Container and the Seatbelt setups are not tried yet. If the jail cannot read the files on your
 setup, `wait` exits 69 and says to copy the output from your terminal instead.
 
 ## See also

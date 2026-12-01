@@ -375,7 +375,7 @@ such as `\x1b`, so a command cannot change what your terminal shows.
 | Podman on Linux | Works |
 | Podman on a Mac | Should work; not yet run end to end on a Mac |
 | Apple Container | Does not work: a jail there cannot connect back to your Mac, and the launch says so |
-| `macos-user` | Starts, but not yet run on a Mac |
+| Seatbelt setups (`seatbelt-self`, `seatbelt-yolo-account`) | Starts, but not yet run on a Mac |
 | `yolo host` | Not offered: there the agent already is you, and can run your own `gh` |
 
 ## What it does not protect against

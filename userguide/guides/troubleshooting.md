@@ -61,7 +61,7 @@ later, each naming itself rather than the network. The next step depends on the 
 - Podman: check the host is online and that no VPN or firewall rule drops traffic from Podman's
   network. On a Mac, restart the Podman machine with `podman machine stop`, then
   `podman machine start`.
-- `macos-user`: the sandbox uses the Mac's own network, so check the Mac's connection and any VPN
+- The Seatbelt setups (`seatbelt-self`, `seatbelt-yolo-account`): the sandbox uses the Mac's own network, so check the Mac's connection and any VPN
   or network filter that applies to the sandbox account.
 - Behind a proxy: give the jail `HTTPS_PROXY` (and `NO_PROXY` if needed) with an `env_sources`
   entry; the check goes through it. A proxy listening on your computer's `127.0.0.1` cannot be
@@ -73,7 +73,7 @@ slow resolver, often a VPN's, not proof that the jail is offline, so the launch 
 confirm access rather than that there is none. Time a lookup inside the jail or sandbox:
 
 - Apple Container and Podman: `time getent hosts github.com`.
-- `macos-user`, which says "this sandbox" (macOS has no `getent`):
+- The Seatbelt setups, which say "this sandbox" (macOS has no `getent`):
   `time dscacheutil -q host -a name github.com`.
 
 If it answers, the network works and DNS is slow: look at the VPN or the resolver your host hands
@@ -132,7 +132,7 @@ mise tool's PATH in the current shell, run `eval "$(mise hook-env -s bash)"`.
 **Claude keeps logging out across jails.** Claude's refresh token works only once, so two jails
 refreshing at the same moment can log each other out. On Podman, the Claude login service that comes
 with the `claude` pack prevents this. Each jail runs its own copy: check them with
-`yolo broker status`, and restart a jail's copy by leaving that jail and starting it again. On Apple Container and `macos-user` that service does not work yet, so log
+`yolo broker status`, and restart a jail's copy by leaving that jail and starting it again. On Apple Container and the Seatbelt setups that service does not work yet, so log
 in again when it happens, or use Podman for several Claude jails at once.
 [Logins](authentication.md#when-a-login-keeps-failing) has more.
 
@@ -144,7 +144,7 @@ it (such as `chrome-devtools`) is in `packs`, and that you restarted the jail af
 the jail, for example `tail -100 ~/.copilot/logs/$(ls -1t ~/.copilot/logs | head -1)`.
 
 **A language server does not respond.** yolo installs none: the server's program must be on the
-jail's PATH, for example from `mise_tools`. Servers start when an agent opens a matching file. A
+jail's PATH, for example from `install.mise`. Servers start when an agent opens a matching file. A
 TypeScript server also needs a `tsconfig.json` or `jsconfig.json` in the project.
 
 ## Files and permissions
@@ -152,7 +152,7 @@ TypeScript server also needs a `tsconfig.json` or `jsconfig.json` in the project
 **Files the agent writes are owned by `root` on Linux.** Your Podman runs as root. Run Podman as
 your own user, and new files are yours.
 
-**On `macos-user`, files show as owned by `_yolojail`.** That is the sandbox account; you can still
+**On `seatbelt-yolo-account`, files show as owned by `_yolojail`.** That is the sandbox account; you can still
 read and write them, and `git` may print ownership warnings.
 
 ## Linux devices

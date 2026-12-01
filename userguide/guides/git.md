@@ -247,6 +247,6 @@ for want of a credential. The briefing the pack gives each agent says not to.
 ## On each setup
 
 The broker runs on your machine beside the jail. It runs on podman on Linux, and should work on
-podman on macOS and with `macos-user`, where it has not yet been run. Apple Container carries no
+podman on macOS and with the Seatbelt setups (`seatbelt-self`, `seatbelt-yolo-account`), where it has not yet been run. Apple Container carries no
 traffic from a container back to the Mac, so the broker is not available there. See
 [the loopholes table](../reference/settings-per-setup.md#the-loopholes-host-services-a-jail-can-use).

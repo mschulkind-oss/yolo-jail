@@ -9,7 +9,7 @@ selected agent that supports them:
   through the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) (LSP).
 
 Both are configured explicitly; none is on by default. They go in either config file, usually the
-project's `yolo-jail.jsonc`, and a change reaches the agents at the jail's next fresh start.
+project's `yolo-jail.toml`, and a change reaches the agents at the jail's next fresh start.
 
 ## Which agents receive them
 
@@ -35,41 +35,31 @@ adapter, so update `pi-subagents` first.
 
 The `chrome-devtools` pack lets the agent drive a headless Chromium browser, which is built into
 the jail. Turn it on by adding `chrome-devtools` to `packs` in your user config,
-`~/.config/yolo-jail/config.jsonc`, beside your agents:
+`~/.config/yolo-jail/config.toml`, beside your agents (`yolo pack add chrome-devtools` writes it):
 
-```jsonc
-{
-  "packs": ["claude", "chrome-devtools"]
-}
+```toml
+packs = ["claude", "chrome-devtools"]
 ```
 
-A project's `yolo-jail.jsonc` cannot select a pack. yolo installs the server when an agent starts
-and keeps it current along with the agent. On `macos-user` the pack uses the Chrome or Chromium
+A project's `yolo-jail.toml` cannot select a pack. yolo installs the server when an agent starts
+and keeps it current along with the agent. In the Seatbelt setups the pack uses the Chrome or Chromium
 your Mac already has.
 
-To turn the server off in one project without dropping the pack, set it to `null`:
+To turn the server off in one project without dropping the pack, set it to `"off"`:
 
-```jsonc
-{
-  "mcp_servers": {
-    "chrome-devtools": null
-  }
-}
+```toml
+[mcp_servers]
+chrome-devtools = "off"
 ```
 
 ### Your own MCP servers
 
 Add your own MCP servers under `mcp_servers`. The `command` must exist inside the jail:
 
-```jsonc
-{
-  "mcp_servers": {
-    "my-server": {
-      "command": "/workspace/scripts/my-mcp.py",
-      "args": ["--port", "3333"]
-    }
-  }
-}
+```toml
+[mcp_servers.my-server]
+command = "/workspace/scripts/my-mcp.py"
+args = ["--port", "3333"]
 ```
 
 ### `mcp_presets` is gone
@@ -80,15 +70,10 @@ it. Its two servers each have a replacement:
 - `chrome-devtools`: add the `chrome-devtools` pack, as above.
 - `sequential-thinking` was deleted. To keep it, write the server yourself:
 
-  ```jsonc
-  {
-    "mcp_servers": {
-      "sequential-thinking": {
-        "command": "npx",
-        "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"]
-      }
-    }
-  }
+  ```toml
+  [mcp_servers.sequential-thinking]
+  command = "npx"
+  args = ["-y", "@modelcontextprotocol/server-sequential-thinking"]
   ```
 
   yolo does not install or update a server you write yourself; `npx -y` fetches it when the agent
@@ -100,20 +85,15 @@ it. Its two servers each have a replacement:
 
 yolo hands the language servers you declare to the agents that read them. It never installs a
 language server itself: its program must already be on the jail's `PATH`, for example from
-`mise_tools` or `packages`.
+`install.mise`, `install.nix` or a pack.
 
 ### Adding Servers
 
-```jsonc
-{
-  "lsp_servers": {
-    "rust": {
-      "command": "rust-analyzer",
-      "args": [],
-      "fileExtensions": {".rs": "rust"}
-    }
-  }
-}
+```toml
+[lsp_servers.rust]
+command = "rust-analyzer"
+args = []
+fileExtensions = { ".rs" = "rust" }
 ```
 
 An agent starts a server when it opens a file with a matching extension.

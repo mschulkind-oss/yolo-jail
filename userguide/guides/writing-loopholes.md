@@ -196,7 +196,7 @@ another in the jail, so there is a placeholder for each:
 | Placeholder | Becomes | Use it in |
 |---|---|---|
 | `{loophole_dir}` | the loophole's folder, on the host | `host_daemon.cmd`, `doctor_cmd`, `host_bind_mounts[].host` |
-| `{jail_loophole_dir}` | the same folder in the jail: `/etc/yolo-jail/loopholes/<name>` in a container, and yolo's read-only copy of it on `macos-user` | `jail_daemon.cmd` |
+| `{jail_loophole_dir}` | the same folder in the jail: `/etc/yolo-jail/loopholes/<name>` in a container, and yolo's read-only copy of it in the Seatbelt setups | `jail_daemon.cmd` |
 | `{socket}` | the Unix socket your host program listens on | `host_daemon.cmd` |
 | `{state}` | this loophole's state folder on the host | `ca_cert` |
 | `{listen}` | the jail address from `jail_daemon.listen` | `jail_daemon.cmd`, and `env` values |
@@ -310,21 +310,23 @@ jail's own network, give its address once, in `listen`, and write `{listen}` whe
 in its `cmd`, and in a pack `env` entry that tells a client where to find it. Mark such an `env`
 entry with `served_by` and the loophole's name:
 
-```jsonc
-{"kind": "env", "served_by": "my-loophole", "vars": {"MY_URL": "http://{listen}/v1"}}
+```toml
+[[env]]
+served_by = "my-loophole"
+vars = { MY_URL = "http://{listen}/v1" }
 ```
 
 In most jails the address is the one you wrote. A jail that shares the host's network, or a jail
 inside another jail, gets a free port picked for that launch instead, so two of them do not collide.
 
 **`caller_token: true`** makes the jail daemon accept only callers that hold a secret. The jail's
-network is not private in every setup: a jail on `network.mode: "host"` shares your machine's. With
+network is not private in every setup: a jail on `network.mode = "host"` shares your machine's. With
 it set, each launch creates a new random token and gives it to your daemon and to the jail as
 `YOLO_SERVICE_<NAME>_TOKEN`, and also writes it to `/run/yolo/caller-tokens/YOLO_SERVICE_<NAME>_TOKEN`.
 Your daemon refuses any request without it.
 
 **`host_cmd`** runs the same helper on your machine instead of inside the jail, for a launch whose
-agent shares your machine's network, which on a Mac is the `macos-user` backend. The launch starts
+agent shares your machine's network, which on a Mac is a Seatbelt setup. The launch starts
 it outside the sandbox, on the port it picked for `listen`, hands it the caller token, and stops it
 when the agent exits. It needs `listen` and `caller_token`, and `{listen}` is the only placeholder
 it takes. Only yolo's own packs may use it: the Codex and AWS credential helpers do. In any other
@@ -340,8 +342,8 @@ one's running helper: when that helper restarts, it runs the newer copy.
 
 ### A program your pack downloads
 
-A program you ship in the loophole's folder works when the pack is selected by its path. On
-`macos-user` it must be one a Mac runs, a script or a macOS build. It does not work for a pack
+A program you ship in the loophole's folder works when the pack is selected by its path. In
+the Seatbelt setups it must be one a Mac runs, a script or a macOS build. It does not work for a pack
 yolo ships inside itself, whose files cannot be executable. Either way, a compiled program needs
 one build per machine. So a loophole can name its program as a
 **download** instead: one build per platform, each with an `https` address and the file's
@@ -374,7 +376,7 @@ listen = "127.0.0.1:1470"
   is refused, and install fails.
 - **On a machine with no build**, the loophole does nothing and the launch says so, listing the
   platforms you do build for.
-- **On `macos-user`**, a jail program named this way does not run, because the sandbox has no
+- **In the Seatbelt setups**, a jail program named this way does not run, because the sandbox has no
   copy of the jail's file. A host program does.
 
 The address and the `sha256` show in `yolo pack footprint`, so a user can check what they would
@@ -406,12 +408,14 @@ full access to whatever is behind it. Name a socket `*.sock` so that yolo descri
 When a pack `env` entry tells a client where to find something your loophole mounts, mark it with
 `served_by` and the loophole's name, as you would for a jail daemon:
 
-```jsonc
-{"kind": "env", "served_by": "my-loophole", "vars": {"MY_SOCKET": "unix:/run/my-loophole/sock"}}
+```toml
+[[env]]
+served_by = "my-loophole"
+vars = { MY_SOCKET = "unix:/run/my-loophole/sock" }
 ```
 
 The variable is then set only in a container jail with the loophole on and active on that
-machine. `yolo host` and `macos-user` mount nothing into a jail, and a jail with the loophole off
+machine. `yolo host` and the Seatbelt setups mount nothing into a jail, and a jail with the loophole off
 gets none of its mounts, so each of these leaves the variable out and says so at launch. A client
 there uses its own default instead, which under `yolo host` is your machine's own service. The
 variable follows the loophole, not each mount: a mount or device whose host path is missing on
@@ -489,7 +493,7 @@ ran.
 |---|---|
 | Podman, on Linux or a Mac | Everything |
 | Apple Container | Nothing reaches the host yet: the jail cannot connect to a host program |
-| `macos-user` | Host daemons run. Jail daemons run inside the sandbox, a program from your loophole's folder included, except a Linux executable, one whose `cmd` names `{jail_binary:<name>}`, and one that intercepts a website; yolo's own credential helpers run outside it (`host_cmd`) |
+| Seatbelt setups (`seatbelt-self`, `seatbelt-yolo-account`) | Host daemons run. Jail daemons run inside the sandbox, a program from your loophole's folder included, except a Linux executable, one whose `cmd` names `{jail_binary:<name>}`, and one that intercepts a website; yolo's own credential helpers run outside it (`host_cmd`) |
 
 In each case the launch names the loopholes that do nothing and says why.
 [What works on each setup](../reference/settings-per-setup.md#the-loopholes-host-services-a-jail-can-use)
