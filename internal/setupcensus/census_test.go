@@ -23,7 +23,7 @@ import (
 // gapMessage is what a missing cell tells the next author to do.
 const gapMessage = "Every live top-level config key and every pack contribution kind needs a " +
 	"census entry in internal/setupcensus (configkeys.go or kinds.go) with a cell for each of " +
-	"podman/Linux, podman/macOS, container/macOS and macos-user/macOS: one of Honored, " +
+	"podman/Linux, podman/macOS, container/macOS and Seatbelt/macOS: one of Honored, " +
 	"HonoredBy (name the mechanism), Warned (name the launch line), Dropped, Refused or " +
 	"NotApplicable, and a reason naming the code path. Then give it a row in " +
 	"userguide/reference/settings-per-setup.md and name that row in the entry's Guide list."

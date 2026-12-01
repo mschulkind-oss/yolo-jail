@@ -44,7 +44,7 @@ var configKeys = map[string]Entry{
 		// The "optional" row shares these dispositions: an optional entry a setup cannot deliver
 		// is skipped with one line (config.OptionalMountSkipLine, context-mounts.md#optional-mounts).
 		Guide: []string{"`mounts` — host dirs read-only", "`mounts` read-write form",
-			"`mounts` entry with `\"optional\": true`"},
+			"`mounts` entry with `optional = true`"},
 		Aspects: map[string]Entry{
 			// An entry whose folder is inside a user's home (`~/notes`), the guide's own example.
 			"under_a_home": {
@@ -85,7 +85,7 @@ var configKeys = map[string]Entry{
 		// Apple Container 1.1.0 the bind is emitted and its suffix ignored, so the lock is lost
 		// with the entries' own warning naming only the entries.
 		Guide: []string{"`workspace_readonly` — lock workspace sub-paths",
-			"… and the `yolo-jail.jsonc` lock it also performs"},
+			"… and the workspace config file lock it also performs"},
 	},
 	"per_side_paths": {
 		PodmanLinux: honored("venvShadowMountArgs (mounts.go) binds a private wsState dir over " +
@@ -270,7 +270,7 @@ var configKeys = map[string]Entry{
 		MacosUser: honoredBy("printResourceDispositions (macosuser orchestrator.go) says how each " +
 			"is honored: cpus by the cooperative parallelism defaults (CooperativeCPUs), memory by " +
 			"the sampled session guard (SessionGuardFor), neither kernel-enforced"),
-		Guide: []string{"`resources.memory`", "`resources.cpus`"},
+		Guide: []string{"`machine.resources.memory`", "`machine.resources.cpus`"},
 		Aspects: map[string]Entry{
 			"pids_limit": {
 				PodmanLinux: honored("appliedResourceLimits (backendcaps.go) always passes " +
@@ -286,7 +286,7 @@ var configKeys = map[string]Entry{
 						"ignored; the agent runs with your user's own limits.",
 					By: "macosuser.printResourceDispositions",
 				}),
-				Guide: []string{"`resources.pids_limit`"},
+				Guide: []string{"`machine.resources.pids_limit`"},
 			},
 			"io": {
 				PodmanLinux: honored("appliedIOPriority (backendcaps.go) passes the class to " +
@@ -297,7 +297,7 @@ var configKeys = map[string]Entry{
 				AppleContainer: warned("noteIOPriority (iopriority.go), the same VirtioFS line"),
 				MacosUser: honoredBy("applyDiskIOPolicy (macosuser orchestrator.go) sets the session's macOS " +
 					"disk priority; a set that fails is said at launch"),
-				Guide: []string{"`resources.io`"},
+				Guide: []string{"`machine.resources.io`"},
 			},
 		},
 	},
@@ -338,7 +338,7 @@ var configKeys = map[string]Entry{
 				"whatever the sandboxed process can reach through macOS, it reaches.",
 			By: "run.noteMacosUserPlatformGaps",
 		}),
-		Guide: []string{"`gpu` — `vendor: nvidia`", "`gpu` — `vendor: amd`"},
+		Guide: []string{"`machine.gpu` — `vendor: nvidia`", "`machine.gpu` — `vendor: amd`"},
 	},
 	"kvm": {
 		PodmanLinux: honored("kvmArgs (assemble_parts.go) passes /dev/kvm and keep-groups"),
@@ -393,7 +393,7 @@ var configKeys = map[string]Entry{
 					"already on the Mac's interfaces, and planMacosUserPortRelays " +
 					"(macosuserportrelay.go) relays a remap over TCP; noteMacosUserPortKeys " +
 					"(loopholeinert.go) warns that listing a port confines nothing"),
-				Guide: []string{"`network.ports`"},
+				Guide: []string{"`machine.ports`"},
 			},
 			"forward_host_ports": {
 				PodmanLinux: honored("forwardHostPortsArgs (assemble_parts.go) and the host-side socat " +
@@ -410,7 +410,7 @@ var configKeys = map[string]Entry{
 					"planMacosUserPortRelays (macosuserportrelay.go) relays a remap over the Mac's " +
 					"loopback; noteMacosUserPortKeys (loopholeinert.go) discloses both, and warns for " +
 					"a remap it does not relay"),
-				Guide: []string{"`network.forward_host_ports`"},
+				Guide: []string{"`machine.forward`"},
 			},
 		},
 	},
@@ -426,7 +426,7 @@ var configKeys = map[string]Entry{
 			"(internal/containerbuilder)"),
 		MacosUser: honoredBy("darwinpkg.Materialize builds a native darwin profile over the " +
 			"floor before the sandbox starts (macosuser.RunMacosUser); no image"),
-		Guide: []string{"`packages` (nix packages on PATH)", "`packages` per-entry `platforms`"},
+		Guide: []string{"`install.nix` (nix packages on PATH)", "`install.nix` per-entry `platforms`"},
 		Aspects: map[string]Entry{
 			// An entry that cannot build: the outcome is the launch's, on every setup.
 			"unbuildable_entry": {
@@ -438,7 +438,7 @@ var configKeys = map[string]Entry{
 					"(internal/image)"),
 				MacosUser: refused("macosuser.RunMacosUser aborts when darwinpkg's build fails, " +
 					"naming the real target"),
-				Guide: []string{"`packages` entry that cannot build"},
+				Guide: []string{"`install.nix` entry that cannot build"},
 			},
 		},
 	},
@@ -452,7 +452,7 @@ var configKeys = map[string]Entry{
 		MacosUser: honoredBy("the floor puts mise on the sandbox PATH and the confined " +
 			"provisioning stage runs `mise install` (macosuser provision.go); one store for " +
 			"the whole machine"),
-		Guide: []string{"`mise_tools`"},
+		Guide: []string{"`install.mise`"},
 	},
 	"mcp_servers": {
 		PodmanLinux: honored("LoadMCPServers (entrypoint mcp.go) composes them per agent at " +
@@ -523,7 +523,7 @@ var configKeys = map[string]Entry{
 		MacosUser: honoredBy("the channel crosses in the session env file " +
 			"(writeMacosUserAgentEnvFiles; macosuser buildPlan layers PackEnv), read fresh at " +
 			"each launch"),
-		Guide: []string{"`env_sources`"},
+		Guide: []string{"`env.sources`"},
 	},
 	"loopholes": {
 		PodmanLinux: honored("startLoopholesDisclosed (packloopholes.go) starts each " +

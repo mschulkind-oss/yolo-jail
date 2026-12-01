@@ -285,17 +285,48 @@ var backticked = regexp.MustCompile("`([^`]+)`")
 // rowNames reports whether a guide row's label names a key or kind: one of its backticked spans,
 // cut as leadingName cuts it, is the name. So `host_management`, `host_wrappers`,
 // `host_apply_on_launch` names all three, and `network.mode: "bridge"` names network.
+//
+// The guide shows TOML, so a row also names a legacy top-level key when a span spells one of the
+// key's TOML replacements from config.RenameDescriptors: `install.nix` names packages and
+// `machine.forward` names network (its forward_host_ports).
 func rowNames(label, name string) bool {
+	tomlNames := tomlSpellings(name)
 	for _, m := range backticked.FindAllStringSubmatch(label, -1) {
-		span := m[1]
+		full := strings.Trim(m[1], "[]")
+		span := full
 		if i := strings.IndexAny(span, ".: "); i >= 0 {
 			span = span[:i]
 		}
 		if span == name {
 			return true
 		}
+		for _, t := range tomlNames {
+			if full == t || strings.HasPrefix(full, t+".") || strings.HasPrefix(full, t+" ") {
+				return true
+			}
+		}
 	}
 	return false
+}
+
+// tomlSpellings is the TOML path prefix of every replacement the rename table gives for a key or
+// one of its dotted children, cut at the first wildcard.
+func tomlSpellings(name string) []string {
+	var out []string
+	for _, d := range config.RenameDescriptors() {
+		if d.OldPath != name && !strings.HasPrefix(d.OldPath, name+".") {
+			continue
+		}
+		for _, r := range d.Replacements {
+			if i := strings.Index(r, "*"); i >= 0 {
+				r = r[:i]
+			}
+			if r = strings.TrimSuffix(r, "."); r != "" && !strings.Contains(r, " ") {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
 }
 
 // ownRowNaming reports whether the entry's OWN Guide list (not an aspect's) claims a row of the

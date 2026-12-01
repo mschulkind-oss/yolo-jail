@@ -31,13 +31,13 @@ import (
 // runNoticeSamples drives each census notice this package prints through its call site and
 // returns what the launch printed, keyed "<setup> <census path>".
 var runNoticeSamples = map[string]func(t *testing.T) string{
-	"macos-user/macOS devices": func(t *testing.T) string {
+	"Seatbelt/macOS devices": func(t *testing.T) string {
 		return macosUserNoticeRun(t, `{"devices": [{"usb": "0403:6001"}]}`)
 	},
-	"macos-user/macOS gpu": func(t *testing.T) string {
+	"Seatbelt/macOS gpu": func(t *testing.T) string {
 		return macosUserNoticeRun(t, `{"gpu": {"enabled": true}}`)
 	},
-	"macos-user/macOS kvm": func(t *testing.T) string { return macosUserNoticeRun(t, `{"kvm": true}`) },
+	"Seatbelt/macOS kvm": func(t *testing.T) string { return macosUserNoticeRun(t, `{"kvm": true}`) },
 	"container/macOS cache_relocations": func(t *testing.T) string {
 		home := t.TempDir()
 		t.Setenv("HOME", home)

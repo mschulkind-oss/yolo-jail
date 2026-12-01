@@ -82,7 +82,7 @@ func (s Setup) String() string {
 	case AppleContainer:
 		return "container/macOS"
 	case MacosUser:
-		return "macos-user/macOS"
+		return "Seatbelt/macOS"
 	}
 	return "unknown setup"
 }
