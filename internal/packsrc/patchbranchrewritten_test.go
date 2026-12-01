@@ -80,7 +80,7 @@ func TestARealUnpushedRebaseStillBuildsTheLocalBranchAndOffersThePush(t *testing
 	if r.Commit != local || r.Copy != "local" || r.Rewritten || !r.Diverged() {
 		t.Fatalf("resolved = %+v, want the local %s, diverged and not rewritten", r, local)
 	}
-	wantLine(t, r, f.now, "diverged from origin", "push --force-with-lease -- origin mine` (if you rebased)")
+	wantLine(t, r, f.now, "diverged from origin", "push --force-with-lease -- origin mine`", "if origin is the newer side: `git -C "+shquote.Quote(f.machine)+" branch -f -- mine origin/mine`")
 }
 
 // Launches that record tips at once each replace the record whole: it stays a list of tips, every one a tip

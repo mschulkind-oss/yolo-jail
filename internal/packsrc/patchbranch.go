@@ -138,6 +138,10 @@ type PatchBranchResolved struct {
 	// remote's (PF-D99, 2026-11-27): the remote was rewritten elsewhere, the local branch holds nothing
 	// unpushed, and the remote tip builds.
 	Rewritten bool `json:"rewritten,omitempty"`
+	// Unrelated is true when the local branch and the remote tip diverged and share NO history (`git
+	// merge-base` finds none): the remote's history was replaced. The local branch still builds; the
+	// line says so and never offers a force-push.
+	Unrelated bool `json:"unrelated,omitempty"`
 }
 
 // PatchBranchDigest is a patch branch's SERIES DIGEST: the sha256, in hex, of the JSON array ["patch_branch", commit].

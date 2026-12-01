@@ -228,7 +228,7 @@ func (s *Store) pickCopy(b budget, c Addr, p *checkoutPlan, mirror string, r *Pa
 		default:
 			// YOLO'S FETCH FAILED and the copies differ: the newer by ancestry, so a `git fetch` the user ran
 			// (the line's next step) is what builds; diverged, the tracking ref, the user's latest fetch.
-			ahead, behind, err := s.aheadBehind(b, mirror, p.url, trackTip, mirrorTip)
+			ahead, behind, _, err := s.aheadBehind(b, mirror, p.url, trackTip, mirrorTip)
 			if err != nil {
 				return refUnresolved, "", "", err
 			}
@@ -261,11 +261,11 @@ func (s *Store) pickCopy(b budget, c Addr, p *checkoutPlan, mirror string, r *Pa
 	case local == remoteTip:
 		return useLocal()
 	}
-	ahead, behind, err := s.aheadBehind(b, mirror, remoteRepo, local, remoteTip)
+	ahead, behind, unrelated, err := s.aheadBehind(b, mirror, remoteRepo, local, remoteTip)
 	if err != nil {
 		return refUnresolved, "", "", err
 	}
-	r.Ahead, r.Behind = ahead, behind
+	r.Ahead, r.Behind, r.Unrelated = ahead, behind, unrelated
 	if r.Verified && ahead == 0 && behind > 0 {
 		return useRemote()
 	}
@@ -279,28 +279,36 @@ func (s *Store) pickCopy(b budget, c Addr, p *checkoutPlan, mirror string, r *Pa
 }
 
 // aheadBehind counts local's commits remote lacks and remote's local lacks, in a scratch repository that
-// borrows the patch branch's mirror and, when remoteRepo is set, the remote's.
-func (s *Store) aheadBehind(b budget, mirror, remoteRepo, local, remote string) (int, int, error) {
+// borrows the patch branch's mirror and, when remoteRepo is set, the remote's. unrelated is true when the two
+// tips share NO history: the counts then say nothing about the work, because the remote's history was
+// replaced rather than extended.
+func (s *Store) aheadBehind(b budget, mirror, remoteRepo, local, remote string) (ahead, behind int, unrelated bool, err error) {
 	mirrors := []string{mirror}
 	if remoteRepo != "" {
 		mirrors = append(mirrors, s.mirrorPath(remoteRepo))
 	}
 	sc, err := newScratchOf(s.git(), b, mirrors...)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, false, err
 	}
 	defer sc.remove()
 	out, err := sc.git("", "rev-list", "--left-right", "--count", local+"..."+remote)
 	if err != nil {
-		return 0, 0, fmt.Errorf("comparing the local branch with its remote: %w", err)
+		return 0, 0, false, fmt.Errorf("comparing the local branch with its remote: %w", err)
 	}
 	f := strings.Fields(out)
 	if len(f) != 2 {
-		return 0, 0, fmt.Errorf("comparing the local branch with its remote: git answered %q", strings.TrimSpace(out))
+		return 0, 0, false, fmt.Errorf("comparing the local branch with its remote: git answered %q", strings.TrimSpace(out))
 	}
-	ahead, _ := strconv.Atoi(f[0])
-	behind, _ := strconv.Atoi(f[1])
-	return ahead, behind, nil
+	ahead, _ = strconv.Atoi(f[0])
+	behind, _ = strconv.Atoi(f[1])
+	if ahead > 0 && behind > 0 {
+		// `git merge-base` exits 1 for "no common ancestor"; any other failure is no answer, not "unrelated".
+		if _, code, _ := sc.gitStatus("", "merge-base", local, remote); code == 1 {
+			unrelated = true
+		}
+	}
+	return ahead, behind, unrelated, nil
 }
 
 // Diverged reports a local branch and a remote tip that each hold commits the other lacks.
@@ -384,11 +392,21 @@ func (r *PatchBranchResolved) relation() string {
 			"and adds %d) — `%s` resets it, after you switch off %s if it is checked out", r.Remote, shortCommit(r.Local),
 			r.Remote, r.Ahead, plural(r.Ahead, "commit", "commits"), r.Behind,
 			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "branch", "-f", "--", r.Branch, r.Remote + "/" + r.Branch}), r.Branch)
+	case r.Diverged() && r.Unrelated:
+		// NO SHARED HISTORY (LPC-D18): the remote's history was replaced; reported, not resolved.
+		return fmt.Sprintf("local %s shares no history with %s %s — %s's history was replaced, so the local branch is stale "+
+			"and a push would overwrite %s; update it with `%s` then `%s`, after you switch off %s if it is checked out (git pull refuses unrelated histories)",
+			shortCommit(r.Local), r.Remote, shortCommit(r.RemoteTip), r.Remote, r.Remote,
+			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "fetch", "--", r.Remote, r.Branch}),
+			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "branch", "-f", "--", r.Branch, r.Remote + "/" + r.Branch}), r.Branch)
 	case r.Diverged():
 		return fmt.Sprintf("diverged from %s: local %s has %d %s %s lacks, %s %s has %d the local branch lacks — "+
-			"`%s` (if you rebased)", r.Remote, shortCommit(r.Local), r.Ahead, plural(r.Ahead, "commit", "commits"),
+			"if you rebased: `%s`; if %s is the newer side: `%s` (after you switch off %s if it is checked out)",
+			r.Remote, shortCommit(r.Local), r.Ahead, plural(r.Ahead, "commit", "commits"),
 			r.Remote, r.Remote, shortCommit(r.RemoteTip), r.Behind,
-			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "push", "--force-with-lease", "--", r.Remote, r.Branch}))
+			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "push", "--force-with-lease", "--", r.Remote, r.Branch}),
+			r.Remote,
+			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "branch", "-f", "--", r.Branch, r.Remote + "/" + r.Branch}), r.Branch)
 	case r.Ahead > 0:
 		return fmt.Sprintf("%d unpushed", r.Ahead)
 	case r.Behind > 0:

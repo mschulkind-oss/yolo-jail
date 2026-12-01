@@ -135,7 +135,8 @@ func TestACheckoutPatchBranchBuildsTheNewestCopyAndEveryActSaysWhich(t *testing.
 	_, out, _ = c.launch(t, "podman")
 	mustContain(t, "the diverged launch", out, "⚠ fork forkpack/tool: patch branch mine  local "+shortSHA(local)+
 		"  diverged from origin: local "+shortSHA(local)+" has 1 commit origin lacks, origin "+shortSHA(pushed)+
-		" has 2 the local branch lacks — `git -C "+shquote.Quote(c.machine)+" push --force-with-lease -- origin mine` (if you rebased)")
+		" has 2 the local branch lacks — if you rebased: `git -C "+shquote.Quote(c.machine)+" push --force-with-lease -- origin mine`; if origin is the newer side: `git -C "+shquote.Quote(c.machine)+
+		" branch -f -- mine origin/mine` (after you switch off mine if it is checked out)")
 
 	// A FAILED FETCH never refuses: the local branch builds, not verified, with the fetch to run by hand.
 	if err := os.Rename(c.origin, c.origin+".gone"); err != nil {

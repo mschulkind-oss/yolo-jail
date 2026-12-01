@@ -3,6 +3,7 @@ package config
 // Architecture and invariants: docs/reference/toml-scoped-pack-imports/README.md
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -37,6 +38,60 @@ func validateScopedPackEntry(entry PackEntry) error {
 	return nil
 }
 
+type packRootKind int
+
+const (
+	rootMissing packRootKind = iota
+	rootSymlink
+	rootFile
+	rootUnreadable
+)
+
+// packRootError is a git pack's subdir or skills.dir that the staged copy cannot honor: a component of it is
+// missing (the copy that was staged predates the directory), is a link or a file (a git root is confined to
+// real directories), or cannot be read. withCopy names the copy and the next step; the one caller that knows
+// which copy was staged adds them.
+type packRootError struct {
+	rel, component string
+	kind           packRootKind
+	cause          error
+	copy, fix      string
+}
+
+func (e *packRootError) Error() string {
+	in := e.copy
+	if in == "" {
+		in = "the copy staged"
+	}
+	var what string
+	switch e.kind {
+	case rootMissing:
+		what = fmt.Sprintf("%s has no directory %q (needed by %q)", in, e.component, e.rel)
+	case rootSymlink:
+		what = fmt.Sprintf("%q in %s is a symlink, not a real directory (needed by %q)", e.component, in, e.rel)
+	case rootFile:
+		what = fmt.Sprintf("%q in %s is a file, not a directory (needed by %q)", e.component, in, e.rel)
+	default:
+		what = fmt.Sprintf("%q in %s cannot be read (%v; needed by %q)", e.component, in, e.cause, e.rel)
+	}
+	fix := e.fix
+	if fix == "" {
+		fix = "repair subdir/skills.dir"
+	}
+	return "git root: " + what + " — " + fix
+}
+
+// withCopy names the staged copy and the fix on a packRootError; any other error passes through.
+func withCopy(err error, copy, fix string) error {
+	var pe *packRootError
+	if errors.As(err, &pe) {
+		c := *pe
+		c.copy, c.fix = copy, fix
+		return &c
+	}
+	return err
+}
+
 // confinedPackRoot resolves modern roots before whole-pack checks/discovery.
 func confinedPackRoot(base, rel string, local bool) (string, error) {
 	if rel == "" || rel == "." {
@@ -66,8 +121,15 @@ func confinedPackRoot(base, rel string, local bool) (string, error) {
 	for _, component := range strings.Split(rel, "/") {
 		current = filepath.Join(current, component)
 		info, err := os.Lstat(current)
-		if err != nil || !info.IsDir() {
-			return "", fmt.Errorf("git root %q requires real directory ancestry; repair subdir/skills.dir", rel)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return "", &packRootError{rel: rel, component: component, kind: rootMissing}
+		case err != nil:
+			return "", &packRootError{rel: rel, component: component, kind: rootUnreadable, cause: err}
+		case info.Mode()&os.ModeSymlink != 0:
+			return "", &packRootError{rel: rel, component: component, kind: rootSymlink}
+		case !info.IsDir():
+			return "", &packRootError{rel: rel, component: component, kind: rootFile}
 		}
 	}
 	return root, nil
@@ -128,4 +190,24 @@ func projectPackSkills(entry PackEntry, spec ResolvePackSpec, root, commit strin
 		}
 	}
 	return ResolvedPack{Pack: p}, nil
+}
+
+// stagedCopy names the copy a git pack was staged from and the next step when its subdir or skills.dir is not
+// in that copy: the `local` clone's working tree (update the clone), origin's commit (repair the config or
+// pick a ref that has it), else nothing (the generic wording).
+func stagedCopy(entry PackEntry, out *ResolvedPack, commit string) (copy, fix string) {
+	switch {
+	case out.WorkingTree != nil && entry.Local != "":
+		ref := "<ref>"
+		if a, err := packsrc.Parse(entry.Source); err == nil && a.Ref != "" {
+			ref = strings.TrimPrefix(a.Ref, "refs/heads/")
+		}
+		return "the clone's working tree at " + entry.Local,
+			"update the clone with git -C " + entry.Local + " pull, or reset it to origin with git -C " +
+				entry.Local + " fetch && git -C " + entry.Local + " reset --hard origin/" + ref
+	case commit != "":
+		return "origin's copy at commit " + commit[:min(len(commit), 12)],
+			"repair subdir/skills.dir, or select a ref that has the directory with yolo config set"
+	}
+	return "", ""
 }

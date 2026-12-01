@@ -278,13 +278,15 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		var err error
 		root, err = confinedPackRoot(root, entry.Subdir, entry.IsLocal())
 		if err != nil {
-			return fail(err)
+			copy, fix := stagedCopy(entry, &out, commit)
+			return fail(withCopy(err, copy, fix))
 		}
 	}
 	if entry.Skills != nil {
 		if entry.Skills.Dir != "" {
 			if _, err := confinedPackRoot(root, entry.Skills.Dir, entry.IsLocal()); err != nil {
-				return fail(err)
+				copy, fix := stagedCopy(entry, &out, commit)
+				return fail(withCopy(err, copy, fix))
 			}
 		}
 		if entry.IsLocal() || entry.Embedded() {

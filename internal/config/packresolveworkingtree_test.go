@@ -121,3 +121,24 @@ func TestResolvePackFallsToOriginForAnEscapingLink(t *testing.T) {
 		t.Errorf("the outward link was staged")
 	}
 }
+
+// A subdir the clone's working tree lacks (the clone is stale: origin has the directory) is refused naming the
+// clone and the update, not a bare "real directory ancestry" (LPC-D18).
+func TestAMissingSubdirInALocalClonesWorkingTreeNamesTheCloneAndTheFix(t *testing.T) {
+	useProfileKeysHome(t)
+	entry, clone := localClonePack(t, "", "")
+	entry.Subdir = "yolo-packs/tillr"
+	_, err := ResolvePack(entry, ResolvePackSpec{Getenv: noPackRoot})
+	if err == nil {
+		t.Fatal("a subdir the clone lacks was accepted")
+	}
+	for _, want := range []string{"the clone's working tree at " + clone, `no directory "yolo-packs"`,
+		"git -C " + clone + " pull", "reset --hard origin/main"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "real directory ancestry") {
+		t.Errorf("error still says %q: %v", "real directory ancestry", err)
+	}
+}

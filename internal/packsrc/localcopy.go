@@ -58,6 +58,7 @@ const (
 	relUnverified = "unverified"
 	relOriginGone = "origin-gone"
 	relRewritten  = "rewritten"
+	relUnrelated  = "unrelated"
 )
 
 // LocalCopyDecision is one launch's answer for one `local` pack. It is also the pack's launch record
@@ -105,7 +106,10 @@ type localFacts struct {
 	Ahead, Behind             int
 	// Rewritten: diverged, and the clone's tip WAS ONCE origin's (PF-D99, 2026-11-27) — origin was rewritten
 	// elsewhere and the clone holds nothing unpushed.
-	Rewritten          bool
+	Rewritten bool
+	// Unrelated: the clone's branch and origin's tip share NO history (git merge-base finds none), so Ahead and
+	// Behind count two unrelated histories.
+	Unrelated          bool
 	Changed, Untracked int
 	// Files is the working tree's file set (workingtree.go) and Scope the in-repo directory the pack, and so the
 	// dirty count and the file set, is limited to ("" for the whole repository).
@@ -230,9 +234,18 @@ func decideLocalCopy(f localFacts) LocalCopyDecision {
 		}
 		return origin(relRewritten, "clone "+f.shown()+" is stale: its tip was once origin's tip and origin was rewritten, "+
 			"so nothing in it is unpushed — "+reset, true)
+	case f.Ahead > 0 && f.Behind > 0 && f.Unrelated:
+		// NO SHARED HISTORY (LPC-D18): origin's history was replaced, so the counts compare two unrelated
+		// histories and a push would overwrite origin. Reported, not resolved: the clone still runs.
+		return working(relUnrelated, true, fmt.Sprintf("%s shares no history with origin — origin's history was replaced, "+
+			"so the clone is stale and a push would overwrite origin; get origin's: mv %s %s.old && git clone %s %s, "+
+			"or %s && %s (git pull refuses unrelated histories)",
+			describe(), f.word(), f.word(), f.Repo, f.word(),
+			git("fetch", "--", remote, f.Ref), git("reset", "--hard", remote+"/"+f.Ref)))
 	case f.Ahead > 0 && f.Behind > 0:
-		return working(relDiverged, true, fmt.Sprintf("local %s (working tree%s) has diverged from origin: %d unpushed, %d behind — %s (if you rebased)",
-			f.shown(), f.fileCount(), f.Ahead, f.Behind, push("--force-with-lease")))
+		return working(relDiverged, true, fmt.Sprintf("local %s (working tree%s) has diverged from origin: %d unpushed, %d behind — "+
+			"if you rebased: %s; if origin is the newer side: %s",
+			f.shown(), f.fileCount(), f.Ahead, f.Behind, push("--force-with-lease"), git("reset", "--hard", remote+"/"+f.Ref)))
 	case f.Ahead > 0:
 		return working(relAhead, false, describe(fmt.Sprintf("%d unpushed %s", f.Ahead, plural(f.Ahead, "commit", "commits"))))
 	case d.Dirty:
@@ -374,7 +387,7 @@ func (s *Store) readLocalClone(b budget, a Addr, f *localFacts) {
 	if f.OriginCommit != "" && f.OriginCommit != f.CloneCommit {
 		common, err := read("rev-parse", "--path-format=absolute", "--git-common-dir")
 		if err == nil {
-			f.Ahead, f.Behind, err = s.aheadBehind(b, strings.TrimSpace(common), a.Repo, f.CloneCommit, f.OriginCommit)
+			f.Ahead, f.Behind, f.Unrelated, err = s.aheadBehind(b, strings.TrimSpace(common), a.Repo, f.CloneCommit, f.OriginCommit)
 		}
 		if err != nil {
 			f.NotUsed = "it could not be compared with origin (" + oneLine(err) + ")"

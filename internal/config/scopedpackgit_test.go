@@ -63,7 +63,15 @@ func TestResolvePackDirectUserNamedGitRawProjection(t *testing.T) {
 	alias := entries[0]
 	alias.Skills = &packsrc.SkillSelection{Dir: "alias", Only: []string{"skill-a"}}
 	_, err = ResolvePack(alias, ResolvePackSpec{ReadOnlyStore: true, Getenv: func(string) string { return "" }})
-	if err == nil || !strings.Contains(err.Error(), "real directory ancestry") {
-		t.Fatalf("Git directory alias was accepted: %v", err)
+	if err == nil || !strings.Contains(err.Error(), `"alias" in origin's copy at commit `+commit[:12]+" is a symlink, not a real directory") {
+		t.Fatalf("Git directory alias was accepted or not named a symlink: %v", err)
+	}
+	// A directory the copy lacks is "missing", not a link, and names the copy.
+	gone := entries[0]
+	gone.Skills = &packsrc.SkillSelection{Dir: "skills/absent", Only: []string{"skill-a"}}
+	_, err = ResolvePack(gone, ResolvePackSpec{ReadOnlyStore: true, Getenv: func(string) string { return "" }})
+	if err == nil || !strings.Contains(err.Error(), `origin's copy at commit `+commit[:12]+` has no directory "absent"`) ||
+		strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("a missing directory was not reported as missing: %v", err)
 	}
 }
