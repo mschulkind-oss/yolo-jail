@@ -117,13 +117,13 @@ Since version 0.157, Codex starts a second copy of itself in the background, and
 type talks to that copy. The copy does not update when Codex does, so it can show an older model
 list, and it installs updates to itself on its own schedule.
 
-yolo turns off Codex's background copy in the sessions it launches: in every jail, `macos-user`
-included, and in `yolo host -- codex`. Codex there works the way it did before 0.157, with the
+yolo turns off Codex's background copy in the sessions it launches: in every jail, the Seatbelt
+setups included, and in `yolo host -- codex`. Codex there works the way it did before 0.157, with the
 model list of the Codex yolo installed.
 
 `codex agents` needs the background copy and starts it itself. Under `yolo host -- codex`, Codex
 refuses it. In a jail it still works, and it starts the background copy, which every later Codex
-session in that jail then uses until the jail stops. On `macos-user` it keeps running after the
+session in that jail then uses until the jail stops. On a Seatbelt setup it keeps running after the
 session ends, until you restart the Mac. `codex queue` only reaches a background copy that is
 already running.
 
@@ -132,7 +132,7 @@ A Codex you run yourself is untouched: yolo never changes this in your own `~/.c
 
 Two things can stay behind:
 
-- On `macos-user`, a background copy that a session started, before you upgraded or with
+- On a Seatbelt setup, a background copy that a session started, before you upgraded or with
   `codex agents`, keeps running until you restart the Mac, and Codex in that project keeps using
   it until then.
 - A project where Codex ran in a jail keeps the background copy's files, about 400 MiB for each
@@ -145,22 +145,28 @@ Two things can stay behind:
 ## See what yolo wrote, and why
 
 ```bash
-yolo config ls                        # every file yolo composes, and which sources feed it
-yolo config render claude             # what a launch would write for Claude, without writing
-yolo config render claude --explain   # which source set each key
+yolo surface ls                       # every file yolo composes, and which packs feed it
+yolo surface render claude            # what a launch would write for Claude, without writing
+yolo surface render claude --explain  # which layer set each key
 yolo describe                         # the whole resolved environment, in one summary
 ```
 
 To manage an edit made inside a jail:
 
 ```bash
-yolo config diff claude/settings      # the edits recorded for that file
-yolo config reset claude/settings     # throw them away; the next launch writes the file fresh
-yolo config promote claude            # on the host: move them into your local pack, for every jail
+yolo surface diff claude/settings     # the edits recorded for that file
+yolo surface reset claude/settings    # throw them away; the next launch writes the file fresh
+yolo surface promote claude           # on the host: show what would move into your local pack
+yolo surface promote claude --accept-promotion   # write it, for every jail
 ```
 
-`promote` writes the recorded edits into your **local pack**, `~/.config/yolo-jail/local/`, so the
-setting becomes part of your declared setup and reaches every jail, and your own machine if you use
+`reset` runs on the host, and it refuses while a jail for that workspace is running. A surface
+name such as `claude/settings` comes from `yolo surface ls`; a bare agent name selects all of that
+agent's surfaces. Only a surface that records in-jail edits has anything for `diff` and `reset` to
+act on.
+
+`promote` prints its plan and writes nothing until you add `--accept-promotion`. Then it writes
+the recorded edits into your **local pack**, `~/.config/yolo-jail/local/`, so the setting becomes part of your declared setup and reaches every jail, and your own machine if you use
 `yolo host apply`. See [Packs and Skills](packs-and-skills.md#skills-and-house-rules) for the local
 pack.
 
