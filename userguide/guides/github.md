@@ -36,13 +36,6 @@ packs = ["claude", "github"]
 always = ["read"]
 ```
 
-> [!NOTE]
-> **Still on a JSONC config?** The same read grant is
-> `"brokered": { "github": { "grants": [{ "kind": "read", "repo": "*" }] } }`, a project's extra
-> repositories are `brokered.github.repos`, and the write grants below are `brokered.github.grant_kinds`
-> in your user config and `brokered.github.grants` entries in the project's. `yolo config migrate`
-> converts all of it to the `[allow.github]`, `[requests.github]` and `[repos.<name>]` lines on this page.
-
 Selecting the pack puts yolo's `gh` in front of the jail's own copy and starts the broker, in
 every project, and on its own it **grants nothing**: without the read grant, every call is
 refused, naming the grant to add. The read grant lets each project read its own repositories,
@@ -230,8 +223,7 @@ or a repository-level write, in its repository) for that long, at most 12 hours.
 a PR by branch rather than number takes Allow once only. [Getting notified](approvals.md#getting-notified) says how to
 have a request pop up on your desktop.
 
-A standing `read-write` entry under `allow.github.sets` in your user config (a legacy permission
-set) is refused: the broker tells you to remove it, and every write then asks or runs under a
+A standing `read-write` entry under `allow.github.sets` in your user config is refused: the broker tells you to remove it, and every write then asks or runs under a
 grant as above. Standing reads are unaffected.
 
 ### The working set

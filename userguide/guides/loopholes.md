@@ -116,11 +116,7 @@ yolo config set allow.aws-auth.profile my-sso-profile
 Settings never give a project anything by themselves. Each pack's README in the repository lists
 its settings, and `yolo check` reports one that is missing or misspelled.
 
-**Coming from an older config?** `"loopholes": {"<name>": {"enabled": true}}` and
-`yolo loopholes enable` are gone. An older JSONC config keeps working as grants until you convert
-it, and `yolo config migrate` carries every access you had into `[allow.<pack>]` and
-`[requests.<pack>]` lines without losing any. `yolo loopholes enable` now refuses and names the
-`yolo request` and `yolo allow` lines to use instead.
+`yolo loopholes enable` refuses and names the `yolo request` and `yolo allow` lines to use instead.
 
 ## Loopholes on each setup
 

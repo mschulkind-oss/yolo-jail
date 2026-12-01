@@ -20,7 +20,6 @@ nix = ["postgresql", "strace", "htop"]
 ```
 
 To add one package without opening the file, run `yolo config add install.nix '"postgresql"' --project`.
-(A legacy `yolo-jail.jsonc` calls the key `packages`; `yolo config migrate` converts the file.)
 
 Package names are [nixpkgs](https://search.nixos.org/packages) names. The image is rebuilt only when
 this list changes, and a rebuilt image reaches a jail at its next fresh start: `yolo check`, then
