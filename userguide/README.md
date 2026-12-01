@@ -96,6 +96,7 @@ The **[feature index](features.md)** links every feature to the page that covers
 | [Approving What the Agent Asks For](guides/approvals.md) | Standing access with `yolo allow` and `yolo request`, one-off approvals with `yolo approve`, and getting notified |
 | [Devices and GPUs](guides/devices-and-gpus.md) | USB, serial, NVIDIA and AMD passthrough on Linux |
 | [Storage](guides/storage.md) | What persists, what yolo reclaims, and moving caches |
+| [Older JSONC Configs](guides/legacy-jsonc-config.md) | Which old files are still read, and how to convert them |
 | [Writing Your Own Pack](guides/migrating-to-packs.md) | Your setup as a pack, and applying it to your own machine |
 | [Follow an Upstream with a Patch Series](guides/patch-series.md) | Your changes to a program or a pi extension, kept on its newest upstream version |
 | [Run a Host Command for the Agent](guides/host-commands.md) | You run one line on the host; its output goes back to the agent |

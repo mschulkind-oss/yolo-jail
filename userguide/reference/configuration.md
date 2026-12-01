@@ -12,23 +12,7 @@ settings go in which file, the commands that edit them, and how a change reaches
 | `yolo-jail.toml` | **Workspace**: one project's settings, committed with it | `yolo init` writes a three-line pointer; a project needs no settings to run |
 | `yolo-jail.local.toml` | Workspace, this machine only; keep it out of git | `yolo config set <key> <value> --local` |
 
-TOML is the standard format. The older JSONC format (`config.jsonc`, `yolo-jail.jsonc`,
-`yolo-jail.local.jsonc`, and the `.json` spellings) is still read for a few releases, so a project
-you have not converted keeps working. Keep one format per file: a TOML file beside a legacy file
-for the same role is refused rather than merged.
-
-**To convert, run `yolo config migrate`.** It rewrites the old files as TOML, proves the result
-means exactly what the old files did, and writes nothing otherwise. Each original is kept as
-`<name>.pre-migrate`. On the host it converts your user config and this project; in a jail only
-the project's files. Convert only once every machine that shares these files runs a yolo that
-reads TOML: an older yolo finds no `config.jsonc` and starts with no packs. A launch that finds an
-old file offers the conversion too, and `"convert_later": true` in your old user file stops the
-offer. `yolo pack migrate <path>` does the same for a pack you wrote (`pack.json` to `pack.toml`).
-
-A file you pass with `--user-layer` is not part of your config, so the plain command leaves it
-alone. Name it to convert it: `yolo config migrate ~/work.jsonc` writes `~/work.toml` beside it,
-proved over your user config the way a launch layers it, and touches nothing else. Then launch with
-`--user-layer ~/work.toml`; a command that still names `~/work.jsonc` is told the new name.
+TOML is the format. Older JSONC files are still read; see [Older JSONC Configs](../guides/legacy-jsonc-config.md).
 
 ## Change it with a command
 
@@ -51,7 +35,7 @@ For a user pack's skills only, use `yolo pack add <handle> --skills-dir <path> -
 (raw markers), or omit `--skills-dir` to select typed candidate names. This writes user TOML,
 including fragment-bound entries, never workspace pack authority. `--subdir` without skill
 selection imports a whole relocated pack. See [scoped selection](../guides/packs-and-skills.md#select-only-skills-from-a-pack)
-for pure inspection, exact tuple removal and the separate legacy filter behavior.
+for pure inspection and exact tuple removal.
 
 A project's `yolo request` is a request, not a grant: it takes effect only within what your user
 config allows, and you approve it on the host with `yolo config apply`.
@@ -78,17 +62,11 @@ unset = ["AWS_PROFILE"]
 push = ["main"]                                  # asks; your [allow.git] on_request decides
 ```
 
-Some guides still show settings in the older JSONC spelling, which `yolo config migrate`
-converts: `packages` is `[install] nix`, `mise_tools` is `[install] mise`, `resources` is
-`[machine] resources`, `network.ports` is `machine.ports`, and a broker's `brokered` key is
-`[allow.<source>]` in your config and `[requests.<source>]` in a project's. `yolo config-ref`
-has the full table.
-
 The **workspace** is the folder you run `yolo` in, exactly: there is no search upward for a config
 file, and launching from a subfolder makes that subfolder its own workspace with its own jail.
 Inside the jail it appears at `/workspace`, as the same live files, not a copy.
 
-The files merge in the order above, later files winning. Legacy JSONC/JSON lists are combined without duplicates; TOML lists follow that behavior unless a schema-defined removable list is explicitly reset with `[]`. That reset is TOML-only: an empty list in JSONC/JSON keeps its legacy merge behavior. Single values and objects in a later file replace earlier ones. Any file can also pull in other
+The files merge in the order above, later files winning. Lists are combined without duplicates, unless a schema-defined removable list is explicitly reset with `[]`. Single values and objects in a later file replace earlier ones. Any file can also pull in other
 files with `include_if_found`, which skips a file that is missing, handy for a gitignored overrides
 file.
 
@@ -153,9 +131,7 @@ would allow it. `yolo check` refuses `requests` in your user config. The two tab
 that write them, are explained in [Approving What the Agent Asks For](../guides/approvals.md);
 the capabilities each source takes are in [Git](../guides/git.md), [GitHub](../guides/github.md)
 and [Host Access and Loopholes](../guides/loopholes.md#giving-a-project-access), and in
-`yolo config-ref` under `allow` and `requests`. In a legacy JSONC config the same split is
-`brokered.<source>.grant_kinds` (yours) and `brokered.<source>.grants` (the project's), which
-`yolo config migrate` converts.
+`yolo config-ref` under `allow` and `requests`.
 
 ## A starting point
 
@@ -206,13 +182,13 @@ waits for your answer:
 
 ```text
 Workspace config changed since last run:
-  + "packages": ["postgresql"]
+  + install.nix = ["postgresql"]
 
 Accept these workspace config changes? [y/N]
 ```
 
 This is what stops an agent from quietly adding packages, mounts or devices by editing
-`yolo-jail.toml` (or the legacy `yolo-jail.jsonc`): you approve every change. A project's first launch with a non-empty config asks
+`yolo-jail.toml`: you approve every change. A project's first launch with a non-empty config asks
 too. The record of what you approved is kept on your host, under `~/.local/share/yolo-jail/approvals/`,
 where the jail cannot rewrite it. A project copied or moved to a new folder asks once more.
 
