@@ -103,13 +103,13 @@ are announced when a jail starts; the ones that are not are marked **silent**.
 
 **Networking.**
 
-- `network.ports` works for a server bound to `0.0.0.0` in the jail, measured once on a Mac. Open
+- `machine.ports` works for a server bound to `0.0.0.0` in the jail, measured once on a Mac. Open
   `127.0.0.1:3000` on the Mac rather than `localhost:3000`, since the port listens on IPv4 only. If
   a connection is accepted and returns nothing, look under System Settings → Privacy & Security →
   Local Network for Apple Container's helper programs, or connect to the jail's own address, which
   `container ls` shows.
-- `network.forward_host_ports` stops the launch. Leave it unset on Apple Container.
-- `network.mode: "host"` is not supported; leave the key unset.
+- `machine.forward` stops the launch. Leave it unset on Apple Container.
+- `network.mode = "host"` is not supported; leave the key unset.
 - The jail has outbound internet. On macOS 15 there are two network faults, fixed below in
   [No outbound internet](#apple-container-no-outbound-internet-macos-15).
 
@@ -166,7 +166,7 @@ with `podman machine stop`, then `podman machine set --memory 8192 --cpus 4`.
 
 - Loopholes reach the Mac through the machine, at `host.containers.internal`. That connection is
   tested nightly, but the services themselves have not all been run end to end on a Mac.
-- A dev server published with `network.ports` must listen on `0.0.0.0`, not `127.0.0.1`, inside
+- A dev server published with `machine.ports` must listen on `0.0.0.0`, not `127.0.0.1`, inside
   the jail.
 - USB devices, GPUs, `/dev/kvm` and `nix` inside the jail are not available.
 - `resources.io`, the disk-priority setting, has no effect, and the launch says so.
@@ -246,9 +246,9 @@ points their own variables at the same file.
 
 **Fonts.** Tools in the sandbox that draw text, such as a PDF or chart renderer, find your Mac's
 fonts in `/System/Library/Fonts` and `/Library/Fonts`, the fonts macOS downloads on demand, and
-any font package in your `packages`. A jail running as you also finds the fonts you installed for
-yourself in `~/Library/Fonts`. For the separate sandbox user, add `"share_host_fonts": true` to
-your user config: each launch gives the sandbox a copy of the fonts in `~/Library/Fonts`, refreshed
+any font package in your `install.nix`. A jail running as you also finds the fonts you installed for
+yourself in `~/Library/Fonts`. For the separate sandbox user, set `share_host_fonts = true` in
+your user config; each launch gives the sandbox a copy of the fonts in `~/Library/Fonts`, refreshed
 when they change, and says so. The sandbox user is given no access to your home itself, and the copy
 is removed when you turn the setting off. The same
 setting shares your fonts, read-only, with a container jail on any host. A project's config cannot
@@ -267,16 +267,16 @@ next launch stops and names `yolo yolo-account share <dir>`, which repairs it.
 ### Seatbelt trade-offs
 
 What you gain: no runtime to install, no Linux image to build, a faster fresh start than Apple
-Container, native speed on your project's files, and native Mac builds of your `packages`
+Container, native speed on your project's files, and native Mac builds of your `install.nix` packages
 ([how the setups compare on speed](#how-they-compare-on-speed)).
 
 What you give up:
 
 - **A weaker boundary.** The sandbox confines what the agent can read and write, but there is no VM
   and no separate network: the agent is on your Mac's own network, and a port it opens is open on
-  the Mac. A remap in `network.ports` or `network.forward_host_ports` (`"8000:3000"`) is relayed by
-  yolo while the command runs, TCP only, and a `network.ports` remap also publishes whatever else
-  listens on the Mac's `127.0.0.1` at that port; `127.0.0.1:8000:3000` keeps it on the Mac. Not
+  the Mac. A remap in `machine.ports` or `machine.forward` (`{ host = 8000, jail = 3000 }`) is relayed by
+  yolo while the command runs, TCP only, and a `machine.ports` remap also publishes whatever else
+  listens on the Mac's `127.0.0.1` at that port; `{ host = 8000, jail = 3000, address = "127.0.0.1" }` keeps it on the Mac. Not
   yet tried on a Mac.
 - **Named semaphores are the Mac's.** macOS keeps one set of POSIX named semaphores for the whole
   Mac, and the sandbox may use them: Pants and Python's `multiprocessing` lock with them and do
@@ -313,7 +313,7 @@ What you give up:
   folder, including one in your home, on another disk, in the project or under `/tmp`, stops the
   launch and says why: move it, mark it optional, or use a container setup for that workspace.
   An optional entry, such as
-  `{"host": "~/notes", "mode": "ro", "optional": true}`, is skipped here with one
+  `{ host = "~/notes", mode = "ro", optional = true }`, is skipped here with one
   `skipped optional mount:` line and the launch goes on; the container setups still mount it.
   This has not yet been tried on a Mac. A pack's `mount` of a single file is copied in at each
   launch instead, and so is a folder in `host_files`, up to 32 MiB (64 MiB across a launch); a
@@ -350,7 +350,7 @@ a non-event:
    yolo's own source come from yolo's cache, `yolo-jail.cachix.org`, so a Mac downloads them instead
    of building. `yolo check` says "every image path is served from the binary cache" when nothing
    needs building.
-2. **A temporary builder.** Anything in neither cache, such as a package you add under `packages`,
+2. **A temporary builder.** Anything in neither cache, such as a package you add under `install.nix`,
    is built by a temporary Linux container that yolo starts on your running runtime and removes
    afterwards. You need no VM of your own and no `sudo`; keep the runtime running. `yolo check`
    names any package that must be built this way.
@@ -371,7 +371,7 @@ If you already run your own Linux builder, such as nix-darwin's `linux-builder` 
 
 On Linux, a jail can run `nix build` through your host's Nix. On a Mac it cannot: your Mac's Nix
 store holds Mac programs, and the jail is Linux. This is not planned for now. Instead, add the tool
-to `packages` and restart the jail, install a language runtime with mise, or use `Seatbelt`, whose
+to `install.nix` and restart the jail, install a language runtime with mise, or use `Seatbelt`, whose
 sandbox uses your Mac's own `nix`.
 
 On Podman there is an expert opt-in, for a Podman Machine created with `/nix` shared **and** a Mac
