@@ -41,7 +41,7 @@ access through it only once you approve a **grant**: a named thing a project may
 | `github-broker` (`github`) | `gh` in the jail, run by your host's own GitHub login against this workspace's repositories, with no token in the jail. Reads run under the read grant; a write runs unasked only under a grant (`create_pr`, `create_issue`, `runs`, `approve_runs`, or a PR or issue in the agent's working set), and every other write asks you with `yolo approve` ([GitHub](github.md)) | `read`, with `yolo allow github read` ([GitHub](github.md#turning-it-on)) |
 | `git-broker` (`git`) | `git fetch` and `git push` in the jail through your host's own credentials, its SSH keys or agent or, for HTTPS, its git credential helper, against this workspace's approved remotes. A public HTTPS fetch is tried anonymously even without a read grant or approved remote; no credential is used. A push runs unasked only under a grant (`new_branches`, `push`, `push_tags`) or to a branch in the agent's working set; every other push asks you with `yolo approve` ([Git](git.md#letting-the-agent-push-its-own-branches)) | `fetch`, with `yolo allow git fetch` ([Git](git.md#turning-it-on)) |
 | `journal` (`journal`) | The host's systemd journal, with `yolo-journalctl` (Linux hosts) | A grant: `read` (your own journal) or `read_all` (the whole journal) |
-| `macos-log` (`macos-log`) | The Mac's unified log, with `yolo-log` (Mac hosts) | A grant: `read` (entries from processes the `macos-user` sandbox runs) or `read_all` (every entry) |
+| `macos-log` (`macos-log`) | The Mac's unified log, with `yolo-log` (Mac hosts) | A grant: `read` (entries from processes the Seatbelt sandbox runs) or `read_all` (every entry) |
 | `host-processes` (`host-processes`) | A list of the host processes you name, with `yolo-ps` (Linux hosts) | A grant: `view`, with the process names |
 | `serial` (`serial`) | USB serial devices on the host, with the `yolo-serial` command | A grant: `devices`, with the device patterns |
 | `audio` (`audio`) | The host's microphone and speakers through PipeWire or PulseAudio (Linux hosts) | A grant: `use` |
@@ -132,11 +132,11 @@ Loopholes work fully on Podman on Linux. On a Mac they depend on the runtime:
 - **Apple Container:** none work yet. A jail on Apple Container cannot connect back to the Mac, so
   the launch lists each loophole it had to skip, and the config-change prompt shows no grant for one.
   This includes the shared Claude and ChatGPT logins.
-- **`macos-user`:** the host services start, and the ChatGPT login service and Bedrock
-  (`aws-auth`) work: the piece the agent talks to runs beside the launch, outside the sandbox, on
-  the Mac's own loopback, which the agent shares. A pack's own in-jail helper runs inside the
-  sandbox, confined like the agent. The shared Claude login does not work: its in-jail half needs
-  a container, and the launch says so.
+- **Seatbelt setups (`seatbelt-self`, `seatbelt-yolo-account`):** the host services start, and the
+  ChatGPT login service and Bedrock (`aws-auth`) work: the piece the agent talks to runs beside
+  the launch, outside the sandbox, on the Mac's own loopback, which the agent shares. A pack's own
+  in-jail helper runs inside the sandbox, confined like the agent. The shared Claude login does not
+  work: its in-jail half needs a container, and the launch says so.
 - **`yolo host`, with no jail:** Bedrock through `aws-auth` works too. `yolo host -- pi` (or any
   agent on a Bedrock profile) runs the credential helper for that one command, on your machine's
   own loopback, and stops it when the agent exits. A profile in your `~/.aws` that holds

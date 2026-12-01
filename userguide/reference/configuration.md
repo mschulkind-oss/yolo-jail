@@ -8,14 +8,14 @@ settings go in which file, the commands that edit them, and how a change reaches
 
 | File | Scope | Create it with |
 |---|---|---|
-| `~/.config/yolo-jail/config.toml` | **User**: your defaults for every project | `yolo init-user-config` writes the commented JSONC form; `yolo config migrate` converts it |
+| `~/.config/yolo-jail/config.toml` | **User**: your defaults for every project | `yolo init-user-config` writes it with every key commented out |
 | `yolo-jail.toml` | **Workspace**: one project's settings, committed with it | `yolo init` writes a three-line pointer; a project needs no settings to run |
 | `yolo-jail.local.toml` | Workspace, this machine only; keep it out of git | `yolo config set <key> <value> --local` |
 
-The older JSONC format (`config.jsonc`, `yolo-jail.jsonc`, `yolo-jail.local.jsonc`, and the `.json`
-spellings) is still read for a few releases, so a project you have not converted keeps working.
-Keep one format per file: a TOML file beside a legacy file for the same role is refused rather
-than merged. `yolo init-user-config` still writes the commented JSONC user file.
+TOML is the standard format. The older JSONC format (`config.jsonc`, `yolo-jail.jsonc`,
+`yolo-jail.local.jsonc`, and the `.json` spellings) is still read for a few releases, so a project
+you have not converted keeps working. Keep one format per file: a TOML file beside a legacy file
+for the same role is refused rather than merged.
 
 **To convert, run `yolo config migrate`.** It rewrites the old files as TOML, proves the result
 means exactly what the old files did, and writes nothing otherwise. Each original is kept as
@@ -205,11 +205,10 @@ When a project's config changes, the next launch that starts a jail shows you th
 waits for your answer:
 
 ```text
-Config has changed since last confirmed session.
-Diff:
+Workspace config changed since last run:
   + "packages": ["postgresql"]
 
-Accept this config? [y/N]:
+Accept these workspace config changes? [y/N]
 ```
 
 This is what stops an agent from quietly adding packages, mounts or devices by editing
@@ -266,7 +265,7 @@ yolo stop        # from the project folder
 yolo -- claude
 ```
 
-On `macos-user` every launch starts fresh, so there is no running jail to update between invocations.
+On a Seatbelt setup (`seatbelt-self`, `seatbelt-yolo-account`) every launch starts a fresh sandbox, so there is no running jail to update between invocations.
 
 **When an agent edits the config from inside the jail**, the workflow is:
 
