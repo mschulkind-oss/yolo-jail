@@ -52,7 +52,7 @@ no manifest at all.
 
 **There is no import.** `pack init` creates an empty skeleton; it does not read your existing
 `~/.claude/settings.json` or skills. You copy over what you want yolo to manage. Settings you change
-inside a jail are the exception: `yolo config promote` moves them into your local pack for you (see
+inside a jail are the exception: `yolo surface promote` moves them into your local pack for you (see
 [Settings Across Agents](agent-settings.md#see-what-yolo-wrote-and-why)).
 
 ### Step 2: add a manifest when you need more
@@ -64,7 +64,7 @@ and `yolo pack migrate <dir>` converts it). The kinds you are most likely to wan
 | Kind | What it contributes |
 |---|---|
 | `config` | a settings file yolo composes, such as `~/.claude/settings.json` |
-| `config-overlay` | keys set on a settings file another pack owns |
+| `overlay` (`config-overlay` in the legacy `pack.json`) | keys set on a settings file another pack owns |
 | `env` | fixed environment variables |
 | `program` | with a `via`, a tool yolo installs and keeps on the jail's PATH; with no `via`, a tool that must already be there or that another selected pack installs |
 | `skills`, `briefing` | skills and house rules addressed to particular agents |
@@ -76,15 +76,15 @@ and `yolo pack migrate <dir>` converts it). The kinds you are most likely to wan
 
 Here is a pack that sets one Claude Code setting and one environment variable:
 
-```jsonc
-{
-  "name": "my-agent-pack",
-  "contributes": [
-    { "kind": "config-overlay", "surface": "claude/settings",
-      "config": { "managed": { "autoUpdaterStatus": "disabled" } } },
-    { "kind": "env", "vars": { "MY_FLAG": "on" } }
-  ]
-}
+```toml
+name = "my-agent-pack"
+
+[[overlay]]
+surface = "claude/settings"
+set.autoUpdaterStatus = "disabled"
+
+[[env]]
+vars = { MY_FLAG = "on" }
 ```
 
 A key under `managed` is one yolo sets every time it writes the file, and every other key in the
@@ -94,8 +94,10 @@ file is left as it was. If the agent's own pack manages the same key, the agent 
 Adding a manifest never switches off your `briefing/` folder. To send one extra file to one agent
 only, name it and its audience:
 
-```jsonc
-{ "kind": "briefing", "from": "prose/pi.md", "agents": ["pi"] }
+```toml
+[[briefing]]
+from = "prose/pi.md"
+agents = ["pi"]
 ```
 
 #### Give pi your extensions, themes and prompts
@@ -111,8 +113,10 @@ my-agent-pack/
     └── prompts/      # each .md file is one prompt template
 ```
 
-```jsonc
-{ "kind": "files", "agents": ["pi"], "from": "files/pi" }
+```toml
+[[files]]
+agents = ["pi"]
+from = "files/pi"
 ```
 
 yolo places the folder at `~/.pi/agent/yolo-packs/<your pack>`, read-only in a jail, and adds it
@@ -150,14 +154,9 @@ packs.
 
 Add it to your user config, beside your agent:
 
-```jsonc
-// ~/.config/yolo-jail/config.jsonc
-{
-  "packs": [
-    "claude",
-    "~/code/my-agent-pack"
-  ]
-}
+```toml
+# ~/.config/yolo-jail/config.toml
+packs = ["claude", "~/code/my-agent-pack"]
 ```
 
 A local folder is read in place, so there is nothing to fetch. Run `yolo config check`.
@@ -169,14 +168,14 @@ yolo -- claude
 ```
 
 Your house rules are in Claude's `CLAUDE.md`, your skills in its skills folder, and your settings in
-its `settings.json`. `yolo config render claude --explain` shows which pack set each key.
+its `settings.json`. `yolo surface render claude --explain` shows which pack set each key.
 
 ### Share it
 
 Push the folder to a git repository and select it by address, pinned to a tag:
 
-```jsonc
-"packs": ["claude", "git+ssh://git@github.com/me/dotpacks//agent?ref=v1"]
+```toml
+packs = ["claude", "git+ssh://git@github.com/me/dotpacks//agent?ref=v1"]
 ```
 
 The next launch fetches it on the host and records the commit; `yolo pack install` does it ahead of
@@ -203,10 +202,10 @@ claude's `codex` profile.
 
 **First, let yolo write there.** Your real home is yours until you say otherwise:
 `host_management` is `"none"` by default, and `yolo host apply` refuses. Set it in your user config,
-`~/.config/yolo-jail/config.jsonc`:
+`~/.config/yolo-jail/config.toml`:
 
-```jsonc
-"host_management": "own"
+```toml
+host_management = "own"
 ```
 
 ### Step 1: preview
@@ -241,7 +240,7 @@ What to look for:
 
 `--verbose` lists every file it checked. The dry run names the keys it would overwrite but does not
 print the full content, so before your first `--assert` read what your packs manage:
-`yolo config render claude --setup host-self` prints the exact file `--assert` would write.
+`yolo surface render claude --setup host-self` prints the exact file `--assert` would write.
 
 ### Step 2: apply
 
@@ -253,7 +252,7 @@ yolo writes each file from your packs. The first time it writes one, it copies t
 into `~/.local/share/yolo-jail/archive/config/` and keeps the keys already in it as your own edits,
 laid back over every render, so a key you set stays set unless a pack manages it. Run it again
 whenever you change a pack; it is safe to repeat. To keep a key you set by hand in every jail too,
-`yolo config promote` declares it in your local pack.
+`yolo surface promote` declares it in your local pack.
 
 Two things to know:
 
@@ -325,7 +324,7 @@ else, for that run.
 ### Step 5 (optional): seal it
 
 `yolo apply --sealed` refuses if anything you did not declare shaped the environment, such as a
-`yolo-jail.local.jsonc` override or edits recorded inside a jail that you have not promoted. Once it
+`yolo-jail.local.toml` override or edits recorded inside a jail that you have not promoted. Once it
 passes, `yolo describe --hash` is a fingerprint of the whole environment you can pin in CI or
 compare with a colleague's.
 

@@ -633,7 +633,7 @@ or `git pull && just deploy` in your clone, and then `yolo broker restart`.
    `yolo` from Go's bin directory.
 3. **Remove what yolo stored:** `rm -rf ~/.local/share/yolo-jail ~/.config/yolo-jail`. This deletes
    the logins your jails kept and your user config. Each project also has a `.yolo/` folder, and a
-   `yolo-jail.jsonc` if you ran `yolo init`. On Linux, if `rm` reports permission errors, run it as
+   `yolo-jail.toml` if you ran `yolo init`. On Linux, if `rm` reports permission errors, run it as
    `podman unshare rm -rf …`.
 4. **Remove the jail images** from your runtime: `podman images` or `container image list` shows
    them, named `yolo-jail`.

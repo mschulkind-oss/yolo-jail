@@ -35,12 +35,10 @@ Wrapped plugin first-mod (from /home/you/src/first-mod)
     hooks          runs code at agent lifecycle events   ⚠ RUNS CODE  (hooks/hooks.json)
 ```
 
-Then select it in your user config, `~/.config/yolo-jail/config.jsonc`, and run `yolo config check`:
+Then select it in your user config, `~/.config/yolo-jail/config.toml`, and run `yolo config check`:
 
-```jsonc
-{
-  "packs": ["claude", "~/code/first-mod-pack"]
-}
+```toml
+packs = ["claude", "~/code/first-mod-pack"]
 ```
 
 Every jail then gets the whole plugin, manifest, hooks and all, read-only in `~/.claude/skills/`,
@@ -96,8 +94,8 @@ To give every jail the same setting, run this on your machine, from the project'
 jail has stopped:
 
 ```bash
-yolo config promote claude/settings                      # what would move; writes nothing
-yolo config promote claude/settings --accept-promotion   # move it into your local pack
+yolo surface promote claude/settings                      # what would move; writes nothing
+yolo surface promote claude/settings --accept-promotion   # move it into your local pack
 ```
 
 `promote` writes the setting into your **local pack**, `~/.config/yolo-jail/local/`, which reaches
