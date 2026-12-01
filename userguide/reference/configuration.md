@@ -107,7 +107,7 @@ When `yolo config check`, `yolo check` or a launch refuses a setting, the messag
 setting is written on, and the column its value starts at, so you can open that file at that spot:
 
 ```text
-~/.config/yolo-jail/profiles.jsonc:3:19: config.use_profiles: RENAMED — this key is now `profile` …
+~/.config/yolo-jail/config.toml:2:22: config.machine.resources.cpus: expected a number (e.g. 4, 2.5, '0.5')
 ```
 
 If more than one file writes the same setting, the message ends by naming the others, so you can

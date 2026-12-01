@@ -349,7 +349,7 @@ compare with a colleague's.
 | See what is selected and delivered | `yolo pack ls`, `yolo pack explain <name>` |
 | Fetch or update git packs | `yolo pack install`, `yolo pack update` |
 | See the resolved environment | `yolo describe` (`--json`, `--hash`) |
-| Preview the host render | `yolo host apply`, `yolo config render <agent> --setup host-self` |
+| Preview the host render | `yolo host apply`, `yolo surface render <agent> --setup host-self` |
 | Write it into your real home | `yolo host apply --assert` |
 | Take yolo back out | `yolo host apply --revert`, then `--assert` |
 | Check the host has the tools | `yolo check-deps` |

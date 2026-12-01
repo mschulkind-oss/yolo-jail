@@ -182,8 +182,8 @@ ends, so yolo refuses that build and says why.
   `~/.config/yolo-jail/forks.lock.json`: on another machine with the same config and that file, the
   first launch fetches the same commit, so both machines run the same build.
 - That launch builds the commit once, on this machine, in a jail of its own that gets none of
-  your credentials, host files or services, and none of your `mise_tools`. It has the image's
-  tools, your `packages` and any Node version the forked program's pack asks for; a build that
+  your credentials, host files or services, and none of your `install.mise` tools. It has the image's
+  tools, your `install.nix` packages and any Node version the forked program's pack asks for; a build that
   needs another tool fetches it in its `build` command. Every later launch, in any workspace,
   reuses the build.
   Each launch prints the commit your fork is built at.
@@ -380,7 +380,7 @@ yolo pack status     # the commits you are pinned to, and whether config and loc
 
 Run `yolo pack update` inside a jail to update its agents on demand, even with `agent_updates` off.
 
-**Project tools never update behind your back.** `packages` and `mise_tools` stay at the versions
+**Project tools never update behind your back.** `install.nix` and `install.mise` stay at the versions
 you declared; see [Packages and Tools](packages-and-tools.md).
 
 ## Next steps

@@ -115,7 +115,7 @@ store at `/mise`, separate from any mise on your host. With podman the store is 
 jail, so a version is downloaded once; on Apple Container each project has a store of its own, so
 each project downloads its versions once.
 
-To add tools without a `mise.toml`, use `mise_tools`, in the project config for one project or in
+To add tools without a `mise.toml`, use `[install.mise]`, in the project config for one project or in
 your user config for every jail:
 
 ```toml
