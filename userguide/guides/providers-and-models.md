@@ -34,8 +34,7 @@ Two words do the work:
    Keep the key in `[env.secrets]`, the private set,
    rather than in `[env]`, which every process in the jail sees: a launch that finds a selected
    provider's key in `[env]` stops and names the command that moves it,
-   `yolo config secret ZAI_API_KEY --user`. (A legacy JSONC config has no private set; run
-   `yolo config migrate` first.) Keep the key there rather than
+   `yolo config secret ZAI_API_KEY --user`. Keep the key there rather than
    exporting it in your shell: inside a jail, pi, opencode and Codex see only the keys yolo
    delivers, so a launch that finds their key only in your shell stops and tells you to move it.
 
@@ -60,8 +59,7 @@ Two words do the work:
    kilo for pi, like `-p zai -p pi=kilo`. `native` leaves an agent to its own login. A `-p` on the
    command line beats the table for that launch, for the agents it selects for: `-p kilo` runs
    every agent on kilo, and `-p claude=kilo` changes only claude, the table still choosing for the
-   rest. A legacy JSONC config spells this table as the `profile` key; `yolo config migrate`
-   converts it.
+   rest.
 
 A key reaches only the agents whose profile selects its provider. Another agent, or a plain shell in
 the jail, does not see it, and the launch lists which keys went where. If the selected provider's

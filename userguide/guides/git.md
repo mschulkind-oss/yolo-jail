@@ -42,13 +42,6 @@ packs = ["claude", "git"]
 always = ["fetch"]
 ```
 
-> [!NOTE]
-> **Still on a JSONC config?** The same read grant is
-> `"brokered": { "git": { "grants": [{ "kind": "read", "repo": "*" }] } }`, and the push grants
-> below are `brokered.git.grant_kinds` (`create-branch`, `branch`, `tag`) in your user config and
-> `brokered.git.grants` entries in the project's. `yolo config migrate` converts all of it to the
-> `[allow.git]` and `[requests.git]` lines on this page.
-
 Selecting the pack starts the broker in every project, and on its own it **grants nothing**: an SSH
 fetch or any push without the read grant is refused, naming the grant to add. A public HTTPS fetch
 is tried anonymously and never uses a host credential; if that server asks for one, the fetch is
