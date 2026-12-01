@@ -157,11 +157,9 @@ tool in `~/.cargo/bin` or behind mise's shims is not found.
 
 `host_path` in your user config lists folders to search after that PATH:
 
-```jsonc
-// ~/.config/yolo-jail/config.jsonc
-{
-  "host_path": ["~/.cargo/bin", "~/.local/share/mise/shims", "/opt/homebrew/bin"]
-}
+```toml
+# ~/.config/yolo-jail/config.toml
+host_path = ["~/.cargo/bin", "~/.local/share/mise/shims", "/opt/homebrew/bin"]
 ```
 
 - **It only adds.** Each folder goes after the PATH yolo was started with, unless that PATH already
@@ -171,7 +169,7 @@ tool in `~/.cargo/bin` or behind mise's shims is not found.
   folders, then yolo's own copies of your agents, so the agent's own commands find the same tools.
 - **Nothing else is added.** yolo guesses no folder of its own and runs no mise command. To reach
   mise's tools from every launcher, list its shims folder, as above.
-- **Only your user config counts.** A project's `yolo-jail.jsonc` cannot set it, since a folder
+- **Only your user config counts.** A project's `yolo-jail.toml` cannot set it, since a folder
   here decides which program `yolo host` runs.
 - **Write each folder absolute, or starting with `~/`.** yolo expands no variable, so an entry such
   as `$HOME/.cargo/bin` is ignored. When a program is not found, the line yolo prints (below) names
@@ -182,7 +180,7 @@ When `yolo host apply` or `yolo check-deps` cannot find a tool your packs need, 
 missing, which pack needs it, the whole PATH it searched and the `host_path` fix:
 
 ```text
-yolo host: rg (required by the guardrails pack) is not on this launch's PATH, /usr/bin:/bin, the PATH yolo was started with. If rg is installed, add its folder to "host_path" in ~/.config/yolo-jail/config.jsonc; ~/.cargo/bin has one.
+yolo host: rg (required by the guardrails pack) is not on this launch's PATH, /usr/bin:/bin, the PATH yolo was started with. If rg is installed, add its folder to "host_path" in ~/.config/yolo-jail/config.toml; ~/.cargo/bin has one.
 ```
 
 The last part names a common folder, such as `~/.cargo/bin` or `~/.local/bin`, only when that
