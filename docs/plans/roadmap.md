@@ -260,8 +260,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 13. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
 
-14. [The starting tab's Ctrl-C in a shared jail](../design/jail-lifetime-last-session-wins.md#OQ-JL10), whose keeper
-    build waits on [the sidecars and doorbell](../design/agent-event-watchers.md); [the boot snapshot and
+14. [The boot snapshot and
     diagnostic dial](../design/diagnostics-past-the-boundary.md), since a refused boot keeps no record of the jail's
     state; and [what just happened in this jail](../design/jail-history.md), whose slices after the first wait on its
     questions.

@@ -1,55 +1,59 @@
 ---
 title: "A shared jail should end with its last session, not its first"
 date: 2026-09-29
-status: in-review
-stage: DESIGN
-next: "Dispatch macos-user.yml for the macos-user keeper (JL-D86; TestMacosUserTwoConcurrentLaunchesOfOneWorkspace), and apple-container.yml again once the fixes for run 37133569003 land (JL-D83, and the Apple Container pin on JL-D13's refusal), to re-ask the killed-keeper and both stop-says-why runs and take the stop-listing-lag measure; the sweep (JL-D7) is no longer owed there, run 37832291377 (2026-10-08) having conducted it and recorded HOLDS, which sets it strict (JL-D72). Then rule OQ-JL10's one remaining case, a Ctrl-C to the tab still starting the jail after another tab joined it; step 5's yolo host half waits only on agent-event-watchers.md's host-side sidecars or ping box"
+status: accepted
+stage: DECIDED
+next: "Build JL-D90 (settling OQ-JL10's starting-tab Ctrl-C while another tab is waiting to join). Dispatch macos-user.yml for the macos-user keeper (JL-D86; TestMacosUserTwoConcurrentLaunchesOfOneWorkspace), and apple-container.yml again for the fixes to run 37133569003 (JL-D83, and the Apple Container pin on JL-D13's refusal), to re-ask the killed-keeper and both stop-says-why runs and take the stop-listing-lag measure; the sweep (JL-D7) is no longer owed there, run 37832291377 (2026-10-08) having conducted it and recorded HOLDS, which sets it strict (JL-D72). Step 5's yolo host half waits only on agent-event-watchers.md's host-side sidecars or ping box"
 tags: [design, lifecycle, attach, sessions, host-services, teardown, keeper, podman, apple-container, herdr]
-summary: "Several agents can share one workspace's jail, but the jail ends when the FIRST session's agent quits, because that agent is the container's main process and the first launcher's process hosts every host service. The maintainer directed the owner on 2026-09-29: a small background process, never a first terminal that waits. So pid 1 becomes a hold process, every session enters by exec, a host-side kernel lock counts sessions, and a keeper per running container jail, spawned by the fresh launch before any host service or the container exists, owns the jail's host services and tears the jail down when the lock says the last session is gone or the runtime says the container is. The first terminal gets its prompt back when its agent quits, and re-entering from it is an ordinary attach. OQ-JL5 was ruled on 2026-09-29: a keeper at every notch that starts a long-lived host service or sidecar, if supportable. §9.9 designs it for yolo host and macos-user: one keeper per workspace per notch; a yolo host launch that has one stays resident instead of exec'ing, because an inherited lock descriptor was measured to miscount both ways; and macos-user's keeper cannot own what runs as the sandbox account, because it cannot run sudo. OQ-JL6, OQ-JL7 and OQ-JL8 were ruled too: no linger; a killed keeper's sessions run on and a new arrival is refused; an agent ends with its pane. On 2026-10-10 OQ-JL9 was ruled A: yolo host's keeper holds only what a workspace's sessions share, so a launch's bridge, AWS doorway and Codex adapter stay its own. OQ-JL10 was ruled the same day for a later session: Ctrl-C ends only the session it was typed in. One question remains: whether a Ctrl-C to the tab still starting the jail spares a tab already waiting to join it."
+summary: "Several agents can share one workspace's jail, but the jail ends when the FIRST session's agent quits, because that agent is the container's main process and the first launcher's process hosts every host service. The maintainer directed the owner on 2026-09-29: a small background process, never a first terminal that waits. So pid 1 becomes a hold process, every session enters by exec, a host-side kernel lock counts sessions, and a keeper per running container jail, spawned by the fresh launch before any host service or the container exists, owns the jail's host services and tears the jail down when the lock says the last session is gone or the runtime says the container is. The first terminal gets its prompt back when its agent quits, and re-entering from it is an ordinary attach. OQ-JL5 was ruled on 2026-09-29: a keeper at every notch that starts a long-lived host service or sidecar, if supportable. §9.9 designs it for yolo host and macos-user: one keeper per workspace per notch; a yolo host launch that has one stays resident instead of exec'ing, because an inherited lock descriptor was measured to miscount both ways; and macos-user's keeper cannot own what runs as the sandbox account, because it cannot run sudo. OQ-JL6, OQ-JL7 and OQ-JL8 were ruled too: no linger; a killed keeper's sessions run on and a new arrival is refused; an agent ends with its pane. On 2026-10-10 OQ-JL9 was ruled A: yolo host's keeper holds only what a workspace's sessions share, so a launch's bridge, AWS doorway and Codex adapter stay its own. OQ-JL10 was ruled the same day for a later session: Ctrl-C ends only the session it was typed in; its remaining case (a Ctrl-C to the tab still starting the jail after another tab has joined) is settled 2026-12-02 as designer decision JL-D90 (option a: finish starting the jail for the waiting tab; reversible by the owner; unbuilt)."
 vantage:
   status-chip: true
 ---
 
 # A shared jail should end with its last session, not its first
 
-**Status:** 2026-09-29. **Steps 1, 2 and 3 of [§7](#7-what-i-would-build-in-order) are
-built** (each entry there names the code and the tests that pin it). Step 1, 2026-09-30: an
-attach whose terminal closes ends its own session's processes in the jail and nothing else, no
-key sequence detaches a session's client, and a session whose jail ends under it says why
-([JL-D51](#JL-D51) to [JL-D54](#JL-D54)). Step 2: the hold as the container's main
-process, every session by exec, provisioning's recorded outcome, and the session lock the orphan
-reaper honors. Step 3, 2026-09-30, at the container backends: the keeper, so quitting the first
-agent no longer ends the others, and the first terminal gets its prompt back
-([JL-D55](#JL-D55) to [JL-D63](#JL-D63) ledger how; verified against `e343542d`; the review
-of 2026-09-30 fixed what [JL-D64](#JL-D64) to [JL-D69](#JL-D69) record). 2026-10-01: the half of
-[JL-D19](#JL-D19) that step 3 left out is built, the keeper's record of a host service that goes
-down while its jail is up, which a session's quit and every later arrival print
-([JL-D71](#JL-D71); verified against `d4e435a3`, and run in a nested jail on Linux podman). Step 5's macos-user
-half is built, 2026-10-05: one keeper holds a workspace's macos-user host services for every session
-of it, and a later launch joins it ([JL-D86](#JL-D86) to [JL-D88](#JL-D88), with the review's fixes in
-[JL-D89](#JL-D89)); it has not run on a Mac.
-Step 5's `yolo host` half no longer waits on a ruling: [OQ-JL9](#OQ-JL9) was ruled A on 2026-10-10,
-so the keeper there holds only what a workspace's sessions share, and it has something to hold once
-the host-side sidecars or ping box land. Step 4's Mac runs are owed.
-Its Apple Container half, written as tests in that backend's job ([JL-D72](#JL-D72)), has run
-twice: on 2026-10-03 (run 37133569003) three lifecycle runs hold, the three that did not are fixed
-and wait for the next run, and the sweep could not be conducted because a second Apple Container
-jail would not start; on 2026-10-08 (run 37832291377) the sweep was conducted and recorded HOLDS,
-every one of its 9 claims holding, its second workspace's jail starting beside the first, and by
-[JL-D72](#JL-D72)'s promotion rule the run is strict since
-([§7](#7-what-i-would-build-in-order) step 4).
-[OQ-JL1](#OQ-JL1) was
-directed by the maintainer on 2026-09-29, and the design it produced is
-[§9](#9-the-keeper-design-2026-09-29); [OQ-JL5](#OQ-JL5) to [OQ-JL8](#OQ-JL8) were ruled the
-same day, and [§9.9](#99-the-keeper-at-yolo-host-and-macos-user) designs the keeper at
-`yolo host` and macos-user. [OQ-JL9](#OQ-JL9) was ruled A on 2026-10-10, and
-[OQ-JL10](#OQ-JL10) was ruled the same day for a later session's Ctrl-C, leaving one narrower
-question about the tab that is starting the jail. Every citation, and the keeper research with
-its measurements, was verified against `232e4dcd`. The citations the review of 2026-09-29 added
-(JL-D28 to JL-D35) were verified against `d3c6970a`, and [§9.9](#99-the-keeper-at-yolo-host-and-macos-user)'s citations and
-measurements (JL-D36 to JL-D43) against `30b65282`. A review of [§9.9](#99-the-keeper-at-yolo-host-and-macos-user) the same day corrected its
-`yolo host` re-entry answer, which re-asks [OQ-JL9](#OQ-JL9), and added JL-D44 and JL-D45; those
-citations were verified against `303e0367`.
+**Status:** 2026-12-02 (audited at `2dc0617fc`). Every open question is settled: **steps 1, 2
+and 3 of [§7](#7-what-i-would-build-in-order) are built** (each entry there names the code and
+the tests that pin it). Step 1, 2026-09-30: an attach whose terminal closes ends its own
+session's processes in the jail and nothing else, no key sequence detaches a session's client,
+and a session whose jail ends under it says why ([JL-D51](#JL-D51) to [JL-D54](#JL-D54)). Step
+2: the hold as the container's main process, every session by exec, provisioning's recorded
+outcome, and the session lock the orphan reaper honors. Step 3, 2026-09-30, at the container
+backends: the keeper, so quitting the first agent no longer ends the others, and the first
+terminal gets its prompt back ([JL-D55](#JL-D55) to [JL-D63](#JL-D63) ledger how; verified
+against `e343542d`; the review of 2026-09-30 fixed what [JL-D64](#JL-D64) to
+[JL-D69](#JL-D69) record). 2026-10-01: the half of [JL-D19](#JL-D19) that step 3 left out is
+built, the keeper's record of a host service that goes down while its jail is up, which a
+session's quit and every later arrival print ([JL-D71](#JL-D71); verified against `d4e435a3`,
+and run in a nested jail on Linux podman). Step 5's macos-user half is built, 2026-10-05: one
+keeper holds a workspace's macos-user host services for every session of it, and a later launch
+joins it ([JL-D86](#JL-D86) to [JL-D88](#JL-D88), with the review's fixes in [JL-D89](#JL-D89);
+`b1daae49e` on 2026-11-06 updated the Seatbelt keeper line wording to drop the retired notch
+word); it has not run on a Mac. Step 5's `yolo host` half no longer waits on a ruling:
+[OQ-JL9](#OQ-JL9) was ruled A on 2026-10-10, so the keeper there holds only what a workspace's
+sessions share, and it has something to hold once
+[`agent-event-watchers.md`](agent-event-watchers.md)'s host-side sidecars or ping box land
+(still unbuilt at `2dc0617fc`). Step 4's Mac runs are owed. Its Apple Container half, written as
+tests in that backend's job ([JL-D72](#JL-D72)), has run twice: on 2026-10-03 (run 37133569003)
+three lifecycle runs hold, the three that did not are fixed and wait for the next run, and the
+sweep could not be conducted because a second Apple Container jail would not start; on
+2026-10-08 (run 37832291377) the sweep was conducted and recorded HOLDS, every one of its 9
+claims holding, its second workspace's jail starting beside the first, and by
+[JL-D72](#JL-D72)'s promotion rule the run is strict since ([§7](#7-what-i-would-build-in-order)
+step 4). [OQ-JL1](#OQ-JL1) was directed by the maintainer on 2026-09-29, and the design it
+produced is [§9](#9-the-keeper-design-2026-09-29); [OQ-JL5](#OQ-JL5) to [OQ-JL8](#OQ-JL8) were
+ruled the same day, and [§9.9](#99-the-keeper-at-yolo-host-and-macos-user) designs the keeper at
+`yolo host` and macos-user. [OQ-JL9](#OQ-JL9) was ruled A on 2026-10-10, and [OQ-JL10](#OQ-JL10)
+was ruled the same day for a later session's Ctrl-C; its remaining case (a Ctrl-C to the tab
+still starting the jail after another tab has joined) is settled 2026-12-02 as designer decision
+[JL-D90](#JL-D90) (option (a): finish starting the jail for the waiting tab; reversible by the
+owner; **unbuilt** — `keeper.beforeReady` still unwinds unconditionally on `lifelineGone`).
+Every citation, and the keeper research with its measurements, was verified against `232e4dcd`.
+The citations the review of 2026-09-29 added (JL-D28 to JL-D35) were verified against
+`d3c6970a`, and [§9.9](#99-the-keeper-at-yolo-host-and-macos-user)'s citations and measurements
+(JL-D36 to JL-D43) against `30b65282`. A review of [§9.9](#99-the-keeper-at-yolo-host-and-macos-user)
+the same day corrected its `yolo host` re-entry answer, which re-asks [OQ-JL9](#OQ-JL9), and
+added JL-D44 and JL-D45; those citations were verified against `303e0367`.
 
 > **In short.** "Last one out turns off the lights" needs one small background process per
 > running container jail, and no central watcher. The **keeper** owns the jail's host services
@@ -76,10 +80,7 @@ how the first terminal gets its prompt back, how re-entering works, how it ends 
 discloses, its signals, and each notch. [§2.4](#24-everything-the-first-terminals-process-owns-today)
 is what it takes over, and [§5](#5-how-terrible-is-it) answers "how terrible is this".
 
-**Needs your ruling** (every other question is ruled; see [§11](#11-decision-ledger)):
-
-- [OQ-JL10](#OQ-JL10): you Ctrl-C the tab that is starting the jail while another tab has already
-  joined it and is waiting. Does the jail keep starting for that other tab?
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#11-decision-ledger)); [JL-D90](#JL-D90) (settling [OQ-JL10](#OQ-JL10)'s starting-tab case) is a designer decision that the owner may overturn (unbuilt).
 
 **Reads with:** [`herdr-integration.md` §3.4](../research/herdr-integration.md#34-closing-a-pane-is-a-kill)
 (what closing a pane does), and
@@ -1000,6 +1001,14 @@ sibling doc's subject ([`central-yolo-watcher.md`](../research/central-yolo-watc
      which are unbuilt at every notch ([`agent-event-watchers.md`](agent-event-watchers.md)), and
      the whole `yolo host` half. **Owed:** a Mac run, `TestMacosUserTwoConcurrentLaunchesOfOneWorkspace`
      in `macos-user.yml`, and [§8](#8-what-done-looks-like) item 14 with an agent turn.
+6. **Starting-tab Ctrl-C while another tab is waiting** ([JL-D90](#JL-D90), settling
+   [OQ-JL10](#OQ-JL10); **unbuilt**). Once the container keeper has released the launch lock at
+   `awaitRunning`, a `lifelineGone` checks the session lock before ending the jail: if another
+   tab holds it (or the lock cannot be opened, per [JL-P3](#JL-P3)), the keeper finishes boot
+   for the waiting tab(s), watches the session lock during `beforeReady`, and abandons unbegun
+   provisioning at ready so the waiting tab takes over immediately; the interrupted starting tab
+   releases its session lock before closing its lifeline and returns promptly with the stays-up
+   line (unless SIGHUP). Full specification in the [JL-D90 spec](#jl-d90-settling-oq-jl10--finishing-boot-when-the-starting-tab-is-interrupted-after-another-tab-has-joined-unbuilt).
 
 ---
 
@@ -1300,7 +1309,11 @@ The keeper ends on exactly three observations, and never on a timer ([JL-D17](#J
    host service or the container that did not start. It releases the launch lock it was
    handed ([JL-D31](#JL-D31)), stops what it started ([JL-D73](#JL-D73)), removes its records, and exits, non-zero
    for a failed start. After ready it stops reading the lifeline, because from then on the
-   first launch's death is one session ending, which the lock counts.
+   first launch's death is one session ending, which the lock counts. Under [JL-D90](#JL-D90)
+   *(unbuilt)*, once the container keeper has released the launch lock at `awaitRunning`, a
+   lifeline EOF first checks the session lock: if another tab has already joined and holds it
+   (or the lock cannot be opened, per [JL-P3](#JL-P3)), the keeper does not end the jail,
+   continues booting for the waiting session(s), and watches the session lock for drain instead.
 2. **Zero sessions:** its exclusive take of the session lock succeeds. It records the stop
    reason, stops the container, confirms through the tri-state `ps -a` probe that it is gone,
    removes a stopped leftover ([JL-D9](#JL-D9)), runs the teardown chain, releases its liveness
@@ -1501,9 +1514,13 @@ What each row rests on:
   ran on 2026-10-03: there, `ctrl-p`, `ctrl-q` reached the process and left its `container exec`
   client attached (MEASURED, run 37133569003).
 - **A pane closed during boot** ends the fresh launch before the jail is ready; the keeper sees
-  its lifeline's EOF and unwinds everything ([§9.5](#95-how-it-ends-itself) item 1). Its writes
-  to the progress pipe then fail with `EPIPE`, and never kill it
-  ([§9.6](#96-what-it-discloses-at-launch-and-where-its-output-goes)).
+  its lifeline's EOF and unwinds everything ([§9.5](#95-how-it-ends-itself) item 1) whenever the
+  launch lock is still held or no other session holds the session lock. Under [JL-D90](#JL-D90)
+  *(unbuilt)*, if the launch lock was already released and another tab has joined and holds the
+  session lock, the keeper finishes starting the jail for that tab, and the interrupted starting
+  tab releases its session lock before closing its lifeline and returns promptly with the
+  stays-up line (except on SIGHUP). Its writes to the progress pipe then fail with `EPIPE`, and
+  never kill it ([§9.6](#96-what-it-discloses-at-launch-and-where-its-output-goes)).
 - **A signal after the keeper is ready and before the first session starts** runs the teardown
   before ready until the launch's own goroutine reads ready and retargets its arm, and the
   session's teardown after that. The teardown before ready also lets the first session's count go,
@@ -2279,37 +2296,122 @@ the launch's end as a failed start ([JL-D74](#JL-D74)). The waiting tab is told 
 Following the rule there means the keeper notices the waiting tab and finishes the boot for it.
 If the first tab had not finished provisioning, the waiting tab already reruns it on its own
 terminal, as it does whenever provisioning is abandoned ([§4.1](#41-the-container-a-hold-process-as-pid-1-and-every-session-an-exec)).
-Whether to do that is [OQ-JL10](#OQ-JL10).
+That remaining starting-tab case was settled on 2026-12-02 as designer decision
+[JL-D90](#JL-D90) (option (a): finish starting the jail for the waiting tab; reversible by the
+owner; unbuilt).
 
 ## 10. Open Questions
 
-[OQ-JL1](#OQ-JL1) and [OQ-JL5](#OQ-JL5) to [OQ-JL9](#OQ-JL9) are ruled and compacted into the
-[Decision Ledger](#11-decision-ledger), each row linking the section its ruling governs.
+None. Every filed question is settled in the [Decision Ledger](#11-decision-ledger)
+([OQ-JL1](#OQ-JL1) and [OQ-JL5](#OQ-JL5) to [OQ-JL9](#OQ-JL9) were ruled by the maintainer;
+[OQ-JL10](#OQ-JL10) was ruled in part by the maintainer on 2026-10-10 for a later session, and
+its remaining starting-tab case is settled as designer decision [JL-D90](#JL-D90), reversible by
+the owner, and awaits build).
 
-1. 💬 <a id="OQ-JL10"></a>**[OQ-JL10](#OQ-JL10): You Ctrl-C the tab that is starting the jail,
-   while another tab has already joined it and is waiting. Does the jail keep starting for that
-   other tab?**
+### [JL-D90](#JL-D90) (settling [OQ-JL10](#OQ-JL10)) — finishing boot when the starting tab is interrupted after another tab has joined (unbuilt)
 
-   The setup, and the later-session case already ruled: [§9.10.6](#9106-an-interrupt-before-ready).
+**Designer decision (2026-12-02, reversible by the owner):** **Option (a) — finish starting the
+jail for the waiting tab(s).** When the starting tab is Ctrl-C'd (or receives SIGTERM/SIGHUP or
+dies) after the container keeper has released the launch lock and another tab has already joined
+and holds the session lock, the keeper finishes starting the jail for the waiting tab(s) instead
+of stopping it. With no other tab waiting, the Ctrl-C still ends the jail, as today.
 
-   - **(a) Yes.** The keeper finishes starting the jail for the waiting tab, which asks any
-     unfinished setup questions on its own terminal. *You pay:* a boot whose starting tab is gone
-     still runs, and if it fails, it fails in the other tab.
-   - **(b) No, as today.** The jail stops, and the waiting tab is told why and must run `yolo`
-     again.
+**Why.** The maintainer's 2026-10-10 ruling established the user-facing rule for a shared jail:
+*"if you have a jail running and you start starting up another agent in that jail and then
+control C it, just that new agent should be gone. The original should be untouched."* Once the
+launch lock has been released and a second tab has attached to the starting container, the
+waiting tab is a session of that jail; killing the jail under it forces a second tab whose user
+did not press Ctrl-C to fail and re-run `yolo`. Option (b) (as built today: stop the jail on
+lifeline EOF regardless of waiting tabs) is rejected.
 
-   <!-- vantage: question id=OQ-JL10 leaning="(a): finish starting the jail for the waiting tab, by the rule already ruled for a later session: a Ctrl-C ends only the session it was typed in, and the waiting tab is a session. With no tab waiting, the Ctrl-C still ends the jail, as today." -->
+**Behavioral specification (what a builder implements):**
 
-   _Leaning:_ **(a)**, finish starting the jail for the waiting tab, by the rule already ruled for
-   a later session: a Ctrl-C ends only the session it was typed in, and the waiting tab is a
-   session. With no tab waiting, the Ctrl-C still ends the jail, as today.
-
-   **Answer:** In part (maintainer, 2026-10-10), for a later session: *"if you have a jail running
-   and you start starting up another agent in that jail and then control C it, just that new agent
-   should be gone. The original should be untouched."* That is how it is built
-   ([§9.10.6](#9106-an-interrupt-before-ready)). The case above, the starting tab's Ctrl-C, is what
-   is left:
-   > _(empty — fill in when decided)_
+- **Scope.** Container backends only. At `macos-user`, `holdKey` holds the arrival lock until
+  `sayReady` (`internal/cli/run/keeper.go`), so no second tab can join before ready and behavior
+  there is unchanged. Before the container starts (`endedBeforeTheContainer`), the launch lock
+  is still held, so no other tab can have joined and lifeline EOF still unwinds host services
+  immediately.
+- **Launch-lock release tracking (`keeper.go`).** Under `k.lockMu`, track `lockReleased bool`
+  (set when `releaseLaunchLock()` actually runs). `keepLaunchLockThroughTheStop()` returns
+  `released bool`:
+  - If `k.launchLock != nil && !released`: no other tab could have attached; keep the launch
+    lock through the stop and unwind immediately with `launchGoneReason(k.pid)`, exactly as
+    today.
+  - If `released` (or `k.launchLock == nil`, when the launch warned it could not hold the
+    launch lock): another tab may have joined. Probe the session lock with
+    `tryExclusiveSessionLock(p.Cname)` (non-blocking `LOCK_EX|LOCK_NB`):
+    - **Session lock acquired (zero other sessions):** hold that exclusive session lock through
+      the stop (so a concurrent arrival sees `LOCK_SH|LOCK_NB` fail, sets `keeperDrainSeen`, and
+      waits for this keeper to exit before launching fresh) and unwind immediately with
+      `launchGoneReason(k.pid)`.
+    - **Session lock held shared (another tab is waiting) OR cannot be opened ([JL-P3](#JL-P3):
+      "could not count" is never zero):** do **not** end the jail. Log
+      `keeper: the launch that started <cname> is gone before its jail was ready; continuing for its other sessions`
+      (or, when unopenable, log that the count could not be read and the jail continues). Set
+      `k.launchLeftBeforeReady = true`, disable further reads of `k.lifelineGone` in the
+      `beforeReady` loop (set the local select channel to `nil`), and start
+      `drained = k.watchSessions()` once (nil when unopenable).
+- **Early drain during `beforeReady`.** Include `case <-drained:` in `beforeReady`'s select. If
+  the waiting tab(s) also exit or are Ctrl-C'd before `jm.ready` arrives (or if the starting tab
+  was SIGKILLed with no other tab waiting and its session-lock fd closed microseconds after its
+  lifeline fd), `<-drained` fires immediately and the keeper ends the jail with
+  `lastSessionLeftReason` without waiting for pid 1's boot to finish. If `jm.ready` arrives
+  first, reuse that same `drained` channel in the post-ready loop — **never start
+  `watchSessions()` twice**.
+- **Immediate provisioning handover at ready.** Because the interrupted starting tab never
+  spawned its first-session `exec`, `enterSession` (and thus `abandonUnbegunProvisioning`,
+  [JL-D80](#JL-D80)) never ran. Without an abandonment claim, a waiting tab inside the container
+  would wait up to `claimWaitLimit` (2 minutes) before taking over provisioning. Therefore, when
+  `jm.ready` arrives and `k.launchLeftBeforeReady` is true, the keeper runs a best-effort,
+  bounded (5 s, `abandonProvisioningTimeout`) one-shot exec in the container invoking
+  `yolo-entrypoint --yolo-abandon-provisioning`, which calls `abandonUnbegunProvisioning()`
+  (recording `claimUnbegun` only if `provisionClaimFile` does not already exist) and exits 0. If
+  that exec fails or times out, log it to the keeper log and continue; `claimWaitLimit` remains
+  the fallback. A waiting tab with a terminal then runs provisioning at once; one without a
+  terminal is refused at once naming `yolo` in a terminal, matching [JL-D80](#JL-D80).
+- **Boot failure or keeper signal while continuing.** If `jm.exited` fires before `jm.ready`
+  (boot refused or failed) or `k.signals` receives SIGTERM/SIGINT while continuing for waiting
+  tabs, the keeper stops any running container, records the reason, tears down, and exits as
+  today; waiting tabs see their exec end and print why ([JL-D53](#JL-D53)). Progress-pipe writes
+  after the starting tab leaves fail with `EPIPE` and are already absorbed ([JL-D29](#JL-D29));
+  `sayReady` mirrors subsequent lines to `launch.log`.
+- **Starting tab teardown (`keeperspawn.go`).**
+  - In `keeperPreReadyTeardown`, call `o.releaseSessionLock()` **before** `kp.closeLifeline()`,
+    so for every graceful signal (Ctrl-C/SIGINT, SIGTERM, SIGHUP) the starting tab's own shared
+    hold is already gone before the keeper sees `lifelineGone`.
+  - In `awaitKeeperUnwind`, when `!kp.uncounted`, check `othersInJail(cname)` immediately and on
+    `keeperUnwindPoll` (50 ms) even before `<-kp.ready`. When `othersInJail(cname)` is true,
+    print `o.noteJailStaysUp(cname, rt)` (unless `endingOnAHangup()`, per [JL-D76](#JL-D76)) and
+    return immediately so the user gets their prompt back without waiting for pid 1's boot. When
+    no other tab holds the lock, wait for `<-kp.exited` up to `keeperUnwindWait` (20 s),
+    relaying the keeper's unwind as today. When `kp.uncounted`, keep the existing `<-ready` path
+    so a lone uncounted launch interrupted before the launch lock releases still relays the
+    keeper's unwind, and one that continues past ready prints the uncounted stays-up line.
+- **Degenerate inputs & forbidden behavior.** Zero waiting tabs before or after launch-lock
+  release unwinds identically to today; two or more waiting tabs share the session lock and the
+  first with a terminal takes the provisioning lock once abandoned. Never call `os.Exit` in the
+  keeper; never stop the jail on `lifelineGone` when another session holds the session lock;
+  never start `watchSessions()` a second time.
+- **Tests:** pin in `internal/cli/run`, `internal/entrypoint`, and `integration/`:
+  1. Keeper unit test: `lifelineGone` before `releaseLaunchLockAtRunning` unwinds immediately.
+  2. Keeper unit test: `lifelineGone` after `releaseLaunchLockAtRunning` with no other session
+     acquires `LOCK_EX|LOCK_NB` and unwinds immediately.
+  3. Keeper unit test: `lifelineGone` after `releaseLaunchLockAtRunning` with another session
+     holding the shared lock logs continuation, finishes boot on `jm.ready`, invokes the
+     abandon-provisioning hook, and stays up until the other session drops its lock.
+  4. Keeper unit test: `lifelineGone` after `releaseLaunchLockAtRunning` with another session
+     holding the shared lock, followed by that session dropping its lock before `jm.ready` —
+     `<-drained` ends the jail immediately during `beforeReady`.
+  5. `keeperspawn` unit test: `keeperPreReadyTeardown` drops the session lock before closing the
+     lifeline, and `awaitKeeperUnwind` returns promptly with the stays-up line (and silent on
+     SIGHUP) when another session holds the lock before `kp.ready`.
+  6. `entrypoint` unit test: `--yolo-abandon-provisioning` writes `claimUnbegun` when unclaimed
+     and preserves an existing claim.
+  7. Integration test (`integration/keeperreadywindow_test.go` sibling): starting tab receives
+     SIGINT after launch-lock release and before ready while a second tab has already joined —
+     the jail finishes starting, the second tab takes over provisioning well under
+     `claimWaitLimit` and completes its command, and the jail tears down when the second tab
+     exits.
 
 ---
 
@@ -2415,7 +2517,8 @@ what it rests on. A row that depends on a question still open says so.
 | <a id="JL-D86"></a>JL-D86 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible. It builds [§9.9](#99-the-keeper-at-yolo-host-and-macos-user) at macos-user ([JL-D37](#JL-D37) to [JL-D45](#JL-D45)); the `yolo host` half waits on [OQ-JL9](#OQ-JL9).* **One keeper per macos-user key holds what every session of the workspace uses outside the sandbox, and a later launch joins it.** The key is `<cname>.macos-user`, or `<cname>.guest` for a guest-notch launch, so the two notches never share one. Its record IS the roster: `<global storage>/owners/<key>.keeper.json`, 0600, contract 1, rewritten whole; no owner-PID file, which names a container's owner. **The arrival comes before the channel composes**, under the key's arrival lock (`<global storage>/locks/<key>.arrival`): a live keeper whose roster is ready is joined, its caller tokens, its doorways' served addresses and its launch-owned services' plans adopted, so the composition plans none of them again and points every agent at the keeper's set; a keeper ending its services (its roster marked ending, or the session lock held exclusively) is waited for with the lock released; a free liveness lock beside a held count is an unkept key, refused naming its sessions and `yolo stop`; both free is the fresh launch, which first removes a dead keeper's records. The fresh launch holds the arrival lock through its composition and its config-change prompt, as a container launch holds the workspace launch lock through its own. When it plans a front, a doorway or a launch-owned service, it discloses them (local packs' argvs included), counts itself, spawns the keeper with a notch-mode plan (no container; the doorways, services, their inputs and start lines, the tokens and the doorways' addresses) and the arrival lock, relays it until ready, and reads the endpoints its sandbox is told from the roster; it hands the keeper its pack tree, which the keeper removes at its end. When it plans none of them it lets the arrival lock go and runs as before ([JL-D42](#JL-D42)). The keeper starts the fronts in the key's one host-services dir, registers the credential view, refuses as the arm did when the OpenAI credential service did not start, opens the doorways and starts the services ([JL-D88](#JL-D88)), watches each ([JL-D71](#JL-D71)), writes the roster, lets the arrival lock go and says ready. Before ready it ends on its lifeline's EOF, which the fresh launch's arm closes on a setup signal; after, on its exclusive take of the session lock, or on a SIGTERM or SIGINT, after which it waits up to `keeperSessionsWait` for its sessions; either way it marks the roster ending first. A launch a signal ends before its session, or one refused after it counted itself, still quits as a session. The joiner prints `keeper: joined …`, the host-execution disclosures and one line per held doorway and service, prints what the keeper recorded down, and is refused, never restarted, when it needs a front, doorway or service the keeper does not run, unless `YOLO_ALLOW_ATTACH_SKEW=1` ([JL-D39](#JL-D39)). Each session's quit: the keeper's records since it began and one line while others remain, the streamed teardown when it was the last, and for an unkept key's last session the reap of the host-services dir, the pack tree, the grant record and the roster, each only while the roster still names the dead keeper. `yolo stop` signals the keeper and each live session's launcher and streams the teardown, or for an unkept key reaps once the signalled sessions let the count go. **Why the arrival before the composition:** a joiner must be composed with the keeper's tokens and ports, which the composition otherwise mints, and composing twice would mint a second set and reserve ports for nothing. **A limit, stated:** a jail daemon the guest runs is each session's own, so its port is each session's, and an agent env file pointing at one still differs between sessions | 2026-10-05 | [§9.9](#99-the-keeper-at-yolo-host-and-macos-user) | ✅ [`keeper.go`](../../internal/cli/run/keeper.go) (`holdKey`, `endKey`, `finishKey`, `unwindKey`), [`keeperplan.go`](../../internal/cli/run/keeperplan.go) (`keeperHeld`), [`keeperstate.go`](../../internal/cli/run/keeperstate.go), [`keeperspawn.go`](../../internal/cli/run/keeperspawn.go) (`arriveMacosUser`, `startMacosUserKeeper`, `joinMacosUserKeeper`, `endMacosUserSession`, `StopMacosUser`), `run.go`'s macos-user arm, [`stop.go`](../../internal/cli/stop.go); the tests [§7](#7-what-i-would-build-in-order) step 5 lists, each written to fail when its call site is deleted. UNMEASURED on a Mac: `TestMacosUserTwoConcurrentLaunchesOfOneWorkspace` needs a `macos-user.yml` dispatch |
 | <a id="JL-D87"></a>JL-D87 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation; reversible. It amends [JL-D44](#JL-D44)'s per-session record.* **A macos-user session's record is a file it holds a flock on for its life**, `<global storage>/locks/<key>.session-records/<pid>.<random>.json`, naming its pid and when it began, made under a pending name and renamed once held, and removed as the session quits. A record whose lock is free is a session that ended without removing it, and the reader removes it while it is still the file at its path. `yolo stop` signals only a pid whose record is held, and never pid 1 or itself. Chosen over JL-D44's "pid and that process's start time", which needs a per-OS read of a process's start time and still trusts a pid inside that time's resolution: the kernel drops a flock however the session dies, the evidence the session lock and [JL-D84](#JL-D84)'s records already rest on. The records still never count ([JL-D2](#JL-D2)) | 2026-10-05 | [§9.9.6](#996-what-the-first-terminal-sees-and-how-the-keeper-ends) | ✅ `openKeyedSessionRecord`, `liveKeyedSessions` ([`keeperstate.go`](../../internal/cli/run/keeperstate.go)); `TestAKeyedSessionRecordIsLiveOnlyWhileHeld`, and the refusal and `yolo stop` tests of [JL-D86](#JL-D86) |
 | <a id="JL-D88"></a>JL-D88 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation; reversible.* **The doorways' and launch-owned services' reserved sockets cross to the keeper as descriptors, and the keeper hands each to the service it starts.** The launch hands every doorway's and service's reservation (`launchservice.Plan.Reserved`) on the spawn's `--reserved-fd` list, named in order by `keeperPlan.ReservedAddrs`, and lets its own copies go once the keeper has them. The keeper adopts each just before the start of the plan it was reserved for (`launchservice.AdoptReserved`, `Plan.Hold`), so the service listens on the socket its clients were composed at and its `Running` holds it for the service's life, which [HS-D28](host-notch-services.md#HS-D28)'s restart on the same address needs and [JL-D38](#JL-D38) promised; it lets the ones no start took go after its starts. A guest jail daemon's reservation stays the launch's, released just before its sandbox, as before. The three `launchservice` exports were added because a plan's reservations are unexported and the keeper is another process. **A session grants only an endpoint file no session of the key granted** ([§9.9.5](#995-how-a-second-launch-joins)): each session's stage reports every path its `chmod +a` grants named (`macosuser.Options.OnStaged`), the launch records those inside the keeper's host-services dir in `<global storage>/owners/<key>.granted`, and a later session's stage skips a grant whose path that record names (`Options.SkipGrant`), the launch's signal arm carrying both answers to the backend. The keeper removes the record at its end. Two sessions whose stages run at once can still both grant one file, whose effect stays UNMEASURED | 2026-10-05 | [§9.9.4](#994-what-the-keeper-owns-there), [§9.9.5](#995-how-a-second-launch-joins) | ✅ `keeper.adoptReservedFor`, `macosUserKeeperPlanFor`, `keeperHandOff` ([`keeper.go`](../../internal/cli/run/keeper.go), [`keeperspawn.go`](../../internal/cli/run/keeperspawn.go)), [`reserve.go`](../../internal/launchservice/reserve.go); `macosUserGrants` ([`keeperspawn.go`](../../internal/cli/run/keeperspawn.go)), `grantTarget` ([`orchestrator.go`](../../internal/macosuser/orchestrator.go)); `TestAJoiningMacosUserSessionSkipsTheGrantsTheFirstMade`, `TestTheStageSkipsAGrantAnotherSessionMadeAndRecordsWhatItNamed`, and the existing restart pin `TestTheRealCodexDoorwayComesBackOnItsAddressWhenKilled`, which now runs through the keeper |
-| <a id="JL-D89"></a>JL-D89 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible. It fixes what the review of [JL-D86](#JL-D86) found, and amends [JL-D57](#JL-D57)'s probe, [JL-D86](#JL-D86)'s arrival and [JL-D87](#JL-D87)'s records.* **Six corrections to the keeper at macos-user.** (1) **A quitting session asks the liveness lock again each time it finds nobody holding the session lock**: a keeper at macos-user has no container to stop, so it can drain, end its services and let both locks go before the last session's first look, which then read nobody for all of `quitProbeWait` and said it could not tell whether other sessions remained (MEASURED 2026-10-05 on Linux, 24 busy loops on 32 cores beside other builds: 10 of 50 runs of two keeper tests failed so without this, and none of 75 runs of three with it). A keeper found gone with its record gone too finished its teardown, which the stream replays from the log (`quitLast`); one gone leaving its record died, and is read as a probe begun then reads it. (2) **A reaper that takes a dead keeper's liveness lock marks its roster ending first** (`markKeyEnding`: a quitting session's probe and `yolo stop`), **and an arrival at a held liveness lock counts itself before it reads the roster**, which [§9.9.5](#995-how-a-second-launch-joins) already said and the code had in the other order, so one arriving during a reap waits for it as for a keeper's teardown instead of joining services that are gone; `yolo stop` also signals a keeper's session that recorded itself while its reap waited. A live keeper whose roster is already gone, which a finishing keeper leaves for a moment, is waited for too; only a roster that is there and unreadable is refused. (3) **Every macos-user session writes its record, a launch with no keeper included** (marked so, `kept` unset), so `yolo stop` ends every session of the workspace, and it says it stopped only once each session it signalled has removed its record, within `keeperSessionsWait`; the lines that name or count a keeper's sessions read only the kept ones, and a refused joiner does not name itself. The records still never count ([JL-D2](#JL-D2)). (4) **A dry run reads its key without the arrival lock or a count** (`peekMacosUserKey`): beside a live keeper it is composed against the roster, as a joiner is, and names the keeper it would join and what it holds; at a key the launch would be refused at (unkept, a contract this build cannot read, an unreadable roster) it is refused with the launch's own refusal, as a dry run with an undeliverable context mount is; and a fresh one words each service and doorway it would start as held by the keeper it would start, not as ending with the command. (5) **The keeper and joined lines name the guest notch's key** (`this workspace's guest-notch macos-user host services`). (6) **A launch refused because its keeper said ready without a readable roster names its next step**, and a line naming sessions agrees with their count. Each is pinned by a test that fails when its call site is deleted | 2026-10-05 | [§9.9.5](#995-how-a-second-launch-joins), [§9.9.6](#996-what-the-first-terminal-sees-and-how-the-keeper-ends), [§9.9.7](#997-what-it-discloses) | ✅ [`keeperstate.go`](../../internal/cli/run/keeperstate.go) (`probeAfterQuitWithin`, `quitAtGoneKeeper`, `markKeyEnding`, `keptSessions`, `sessionsThat`), [`keeperspawn.go`](../../internal/cli/run/keeperspawn.go) (`arriveMacosUser`, `peekMacosUserKey`, `noteMacosUserKeeperDryRun`, `reapStoppedKey`, `awaitSignalledSessions`, `recordKeeperlessSession`); the tests in [`macosuserkeeperedges_test.go`](../../internal/cli/run/macosuserkeeperedges_test.go), and `TestMacosUserRunHandsTheBackendTheKeepersGrantAnswers` for the backend's grant wiring ([JL-D88](#JL-D88)). UNMEASURED on a Mac |
+| <a id="JL-D89"></a>JL-D89 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible. It fixes what the review of [JL-D86](#JL-D86) found, and amends [JL-D57](#JL-D57)'s probe, [JL-D86](#JL-D86)'s arrival and [JL-D87](#JL-D87)'s records.* **Six corrections to the keeper at macos-user.** (1) **A quitting session asks the liveness lock again each time it finds nobody holding the session lock**: a keeper at macos-user has no container to stop, so it can drain, end its services and let both locks go before the last session's first look, which then read nobody for all of `quitProbeWait` and said it could not tell whether other sessions remained (MEASURED 2026-10-05 on Linux, 24 busy loops on 32 cores beside other builds: 10 of 50 runs of two keeper tests failed so without this, and none of 75 runs of three with it). A keeper found gone with its record gone too finished its teardown, which the stream replays from the log (`quitLast`); one gone leaving its record died, and is read as a probe begun then reads it. (2) **A reaper that takes a dead keeper's liveness lock marks its roster ending first** (`markKeyEnding`: a quitting session's probe and `yolo stop`), **and an arrival at a held liveness lock counts itself before it reads the roster**, which [§9.9.5](#995-how-a-second-launch-joins) already said and the code had in the other order, so one arriving during a reap waits for it as for a keeper's teardown instead of joining services that are gone; `yolo stop` also signals a keeper's session that recorded itself while its reap waited. A live keeper whose roster is already gone, which a finishing keeper leaves for a moment, is waited for too; only a roster that is there and unreadable is refused. (3) **Every macos-user session writes its record, a launch with no keeper included** (marked so, `kept` unset), so `yolo stop` ends every session of the workspace, and it says it stopped only once each session it signalled has removed its record, within `keeperSessionsWait`; the lines that name or count a keeper's sessions read only the kept ones, and a refused joiner does not name itself. The records still never count ([JL-D2](#JL-D2)). (4) **A dry run reads its key without the arrival lock or a count** (`peekMacosUserKey`): beside a live keeper it is composed against the roster, as a joiner is, and names the keeper it would join and what it holds; at a key the launch would be refused at (unkept, a contract this build cannot read, an unreadable roster) it is refused with the launch's own refusal, as a dry run with an undeliverable context mount is; and a fresh one words each service and doorway it would start as held by the keeper it would start, not as ending with the command. (5) **The keeper and joined lines name the guest notch's key** (`this workspace's guest-notch macos-user host services`; subsequently updated by `b1daae49e` on 2026-11-06 to `this workspace's Seatbelt host services` when named setups retired the notch word). (6) **A launch refused because its keeper said ready without a readable roster names its next step**, and a line naming sessions agrees with their count. Each is pinned by a test that fails when its call site is deleted | 2026-10-05 | [§9.9.5](#995-how-a-second-launch-joins), [§9.9.6](#996-what-the-first-terminal-sees-and-how-the-keeper-ends), [§9.9.7](#997-what-it-discloses) | ✅ [`keeperstate.go`](../../internal/cli/run/keeperstate.go) (`probeAfterQuitWithin`, `quitAtGoneKeeper`, `markKeyEnding`, `keptSessions`, `sessionsThat`), [`keeperspawn.go`](../../internal/cli/run/keeperspawn.go) (`arriveMacosUser`, `peekMacosUserKey`, `noteMacosUserKeeperDryRun`, `reapStoppedKey`, `awaitSignalledSessions`, `recordKeeperlessSession`); the tests in [`macosuserkeeperedges_test.go`](../../internal/cli/run/macosuserkeeperedges_test.go), and `TestMacosUserRunHandsTheBackendTheKeepersGrantAnswers` for the backend's grant wiring ([JL-D88](#JL-D88)). UNMEASURED on a Mac |
+| <a id="JL-D90"></a><a id="OQ-JL10"></a>**JL-D90 ([OQ-JL10](#OQ-JL10))** | **Maintainer ruling (2026-10-10) for a later session:** *"if you have a jail running and you start starting up another agent in that jail and then control C it, just that new agent should be gone. The original should be untouched."* (built, [JL-D4](#JL-D4), [JL-D74](#JL-D74)). **Designer decision (2026-12-02, reversible by the owner; unbuilt) for the remaining starting-tab case: Option (a) — finish starting the jail for the waiting tab(s).** Once a container keeper has released the launch lock at `awaitRunning` (or had none), a `lifelineGone` probes the session lock with `LOCK_EX\|LOCK_NB`: if free, the keeper holds it and unwinds with `launchGoneReason` as today; if held shared (another tab is waiting) or unopenable ([JL-P3](#JL-P3)), the keeper continues booting, disables `lifelineGone`, starts `watchSessions()` once during `beforeReady` (so a second Ctrl-C or a SIGKILLed lone launch's lagging lock close drains immediately without waiting for boot), and at `jm.ready` runs a best-effort 5 s `yolo-entrypoint --yolo-abandon-provisioning` exec so the waiting tab takes over provisioning at once instead of waiting `claimWaitLimit` (2 min). Before launch-lock release (and at `macos-user`, where the arrival lock is held until `sayReady`), `lifelineGone` still unwinds immediately. In `keeperPreReadyTeardown`, `releaseSessionLock()` runs before `closeLifeline()`, and `awaitKeeperUnwind` checks `othersInJail` before `kp.ready` so the interrupted starting tab prints the stays-up line (except on SIGHUP) and returns promptly. Rejected: **Option (b)** (stop the jail on lifeline EOF even when another tab is waiting, forcing the waiting tab to fail and re-run `yolo`) | 2026-10-10 · 2026-12-02 | [JL-D90 spec](#jl-d90-settling-oq-jl10--finishing-boot-when-the-starting-tab-is-interrupted-after-another-tab-has-joined-unbuilt), [§9.5](#95-how-it-ends-itself), [§9.7](#97-signal-handling-sig-proxy-and-a-pane-close), [§9.10.6](#9106-an-interrupt-before-ready), [§7](#7-what-i-would-build-in-order) | later-session half ✅ ([JL-D4](#JL-D4), [JL-D74](#JL-D74)); starting-tab half — (unbuilt) |
 
 ---
 
