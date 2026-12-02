@@ -1,35 +1,42 @@
 ---
 title: "Several providers in one agent session: an ordered set per agent, and the first entry decides where it starts"
 date: 2026-09-29
-status: in-review
-stage: DESIGN
-next: "Rule OQ-AP4 (two set members overlay one key); otherwise built except §8 step 5 (several via routes), which waits on a user asking for two"
+status: accepted
+stage: DECIDED
+next: "Build AP-D20 (set-order precedence for profile-gated config overlays in internal/packoverlay), then graduate into docs/reference/providers.md (moving unbuilt §8 step 5, several via routes, to the backlog)"
 tags: [design, providers, profiles, selection, models, credentials, pi, opencode, notches, wire-bridge]
-summary: "Today each agent runs on exactly one profile, so one provider. The maintainer wants several active at once, switched freely inside pi. The proposal: an agent's selection becomes an ordered list of profiles (`-p pi=zai,openrouter`, `profile: {pi: [\"zai\", \"openrouter\"]}`); the picker offers the union of their models; the session starts, per OQ-ML2, only where it must, on the first entry's default; each listed provider's key reaches that agent alone; child agents stay inside the set. Only agents whose pack declares it may hold a set: pi, opencode and oh-omp can, claude, codex and copilot cannot. OQ-AP1 to OQ-AP3 were ruled 2026-09-29 and BUILT the same day for pi at every notch (the grammar, the config list, both refusals, the bare-list narrowing, the gate, the pre-flights, the contract tag and pi's render), and re-expressed on the `profile` key that replaced `use_profiles` (PP-D10, AP-D13); opencode's slice (§8 step 3) was BUILT 2026-09-30 (AP-D15, AP-D16), and oh-omp's on 2026-10-01 (AP-D18). Measured by tests and by integration launches that render pi's, opencode's and oh-omp's files for a set; no pi, opencode or oh-omp session was run."
+summary: "Today each agent runs on exactly one profile, so one provider. The maintainer wants several active at once, switched freely inside pi. The proposal: an agent's selection becomes an ordered list of profiles (`-p pi=zai,openrouter`, `profile: {pi: [\"zai\", \"openrouter\"]}`, now `active_provider` in TOML per OQ-RC14); the picker offers the union of their models; the session starts, per OQ-ML2, only where it must, on the first entry's default; each listed provider's key reaches that agent alone; child agents stay inside the set. Only agents whose pack declares it may hold a set: pi, opencode and oh-omp can, claude, codex and copilot cannot. OQ-AP1 to OQ-AP3 were ruled 2026-09-29 and BUILT for pi, opencode (2026-09-30), and oh-omp (2026-10-01); OQ-AP4 is settled 2026-12-02 as designer decision AP-D20 (primary wins, then set order, reversible by the owner; unbuilt). Measured by unit tests and integration launches that render pi's, opencode's and oh-omp's files for a set; no pi, opencode or oh-omp session was run."
 vantage:
   status-chip: true
 ---
 
 # Several providers in one agent session: an ordered set per agent, and the first entry decides where it starts
 
-**Status:** 2026-09-29 — the first slice is built ([§8](#8-what-i-would-build-in-order)
-steps 1, 2 and 4; [§13](#13-what-was-built-2026-09-29)): the grammar, the config list, the
-single-provider refusal, the bare-list narrowing, and pi holding a set at every notch. The build
-first spelled the config list under `use_profiles`; it lands on the `profile` key that replaced
-that key the same day ([PP-D10](providers-and-profiles-redesign.md#PP-D10)), as the key's list
-form ([AP-D13](#AP-D13)). opencode (step 3) was built on 2026-09-30
-([§14](#14-what-was-built-2026-09-30-opencode), [AP-D15](#AP-D15), [AP-D16](#AP-D16)), and oh-omp
-on 2026-10-01 ([§15](#15-what-was-built-2026-10-01-oh-omp), [AP-D18](#AP-D18)). Not built: several
-via routes (step 5), which wait on a user asking for two. The config-overlay gap
-[§13](#13-what-was-built-2026-09-29) listed is closed since 2026-10-08. The host remedy line, the other gap listed there, adds
-a profile to the set since 2026-10-04 ([AP-D19](#AP-D19)). MEASURED: unit tests pin each rule, every call site the review
-cut to the set's first entry now fails one, and integration launches rendered pi's,
-opencode's and oh-omp's files for a set in a real jail ([§13](#13-what-was-built-2026-09-29),
-[§14](#14-what-was-built-2026-09-30-opencode), [§15](#15-what-was-built-2026-10-01-oh-omp)).
-UNMEASURED: no pi, opencode or oh-omp session was run, so none switched providers, and no request
-reached a provider. The code
-evidence for [§2](#2-what-exists-today) and [§3](#3-what-each-agent-can-hold) was read at `f26397cc`, and the per-agent capabilities from each agent's
-config format and its derive, not from a run.
+**Status:** 2026-12-02 (audited at `b01c2e528`). Every open question is settled: [OQ-AP1](#11-decision-ledger)
+to [OQ-AP3](#11-decision-ledger) were ruled by the maintainer on 2026-09-29 and built for pi
+([§8](#8-what-i-would-build-in-order) steps 1, 2 and 4; [§13](#13-what-was-built-2026-09-29)),
+opencode on 2026-09-30 ([§14](#14-what-was-built-2026-09-30-opencode), [AP-D15](#AP-D15),
+[AP-D16](#AP-D16)), and oh-omp on 2026-10-01 ([§15](#15-what-was-built-2026-10-01-oh-omp),
+[AP-D18](#AP-D18)). The config-overlay gap [§13](#13-what-was-built-2026-09-29) listed closed on
+2026-10-08, and the host remedy line adds a profile to the set since 2026-10-04
+([AP-D19](#AP-D19)). [OQ-AP4](#OQ-AP4) is settled 2026-12-02 as designer decision
+[AP-D20](#AP-D20) (option A: primary wins, then set order, for profile-gated config overlays;
+reversible by the owner; **unbuilt** — `internal/packoverlay` still uses pack order today).
+Also not built: several via routes ([§8](#8-what-i-would-build-in-order) step 5), which waits on
+a user asking for two and moves to the backlog on graduation. Subsequent landings renamed the
+TOML selection key from `profile` to `active_provider`
+([OQ-RC14](../reference/config/rulings.md#OQ-RC14), built `4d96756cb`; legacy JSONC `profile`
+still folds through `config.ConfigActiveSelection` → `config.FoldProfiles`), and replaced the
+per-attach env-file rewrite for snapshot-aware jails
+([`per-session-profiles.md`](per-session-profiles.md)). MEASURED: unit tests pin each built rule,
+every call site the review cut to the set's first entry fails one, targeted overlay tests pass at
+`b01c2e528` (`internal/packoverlay`, `internal/entrypoint`), and integration launches rendered
+pi's, opencode's and oh-omp's files for a set in a real jail
+([§13](#13-what-was-built-2026-09-29), [§14](#14-what-was-built-2026-09-30-opencode),
+[§15](#15-what-was-built-2026-10-01-oh-omp)). UNMEASURED: no pi, opencode or oh-omp session was
+run, so none switched providers, and no request reached a provider. The code evidence for
+[§2](#2-what-exists-today) and [§3](#3-what-each-agent-can-hold) was read at `f26397cc`, and the
+per-agent capabilities from each agent's config format and its derive, not from a run.
 
 > **In short.** An agent's selection stops being one profile and becomes an ordered **active
 > set** of them. Every provider in the set is live for that agent, which means its catalog, its
@@ -50,7 +57,7 @@ first slice.
 **Start at [§4](#4-the-proposed-shape).** [§3](#3-what-each-agent-can-hold) is the per-agent
 finding it rests on.
 
-**Needs your ruling:** [OQ-AP4](#OQ-AP4) (two set members overlay the same key). [OQ-AP1](#11-decision-ledger), [OQ-AP2](#11-decision-ledger) and [OQ-AP3](#11-decision-ledger) were ruled 2026-09-29 and are built, for pi and, since 2026-09-30, for opencode.
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#11-decision-ledger)); [AP-D20](#AP-D20) is a designer decision that the owner may overturn (unbuilt).
 
 **Reads with:** [`model-lists-and-pickers.md`](model-lists-and-pickers.md) (the parent: its
 [OQ-ML1](model-lists-and-pickers.md#16-decision-ledger) ruling split this doc off, and its
@@ -368,7 +375,8 @@ and [declaration parity](declaration-parity.md#1-the-principle-and-what-it-does-
   rewritten whole, and a user's own edit of them is kept. A saved start model on the removed
   provider is no longer valid, so ML2's pick applies on the next boot.
 - **Concurrency** is today's: each entry composes once, and an attach rewrites the agent's env
-  file whole. A set adds no new writer.
+  file whole *(replaced for snapshot-aware jails by
+  [`per-session-profiles.md`](per-session-profiles.md))*. A set adds no new writer.
 
 ## 5. Alternatives considered
 
@@ -425,8 +433,12 @@ and [declaration parity](declaration-parity.md#1-the-principle-and-what-it-does-
    scope. At every notch in the same change, per [§4.9](#49-at-every-notch), since the gate and
    the derives already run through one code path per concern.
 3. **opencode**: `enabled_providers` as the set, and its start `model` from the primary.
-4. **The single-provider arm**, whatever [OQ-AP2](#11-decision-ledger) rules for claude, codex and copilot.
-5. **Several via routes per agent**, only if a user asks for two via entries in one set.
+4. **The single-provider arm**, whatever [OQ-AP2](#11-decision-ledger) rules for claude, codex and copilot *(built 2026-09-29; oh-omp followed 2026-10-01)*.
+5. **Several via routes per agent**, only if a user asks for two via entries in one set
+   *(deferred to the backlog on graduation)*.
+6. **Set-order precedence for profile-gated config overlays** ([AP-D20](#AP-D20), settling
+   [OQ-AP4](#OQ-AP4); unbuilt). Once built, this doc is ready to graduate into
+   [`providers.md`](../reference/providers.md).
 
 ## 9. What done looks like
 
@@ -449,25 +461,65 @@ and [declaration parity](declaration-parity.md#1-the-principle-and-what-it-does-
 
 ## 10. Open Questions
 
-1. <a id="OQ-AP4"></a>💬 **OQ-AP4: When two profiles in one active set overlay the same config key, which wins?**
+None. Every filed question is settled in the [Decision Ledger](#11-decision-ledger)
+([OQ-AP4](#OQ-AP4) / [AP-D20](#AP-D20) is settled as a designer decision that the owner may
+overturn and awaits build).
 
-   Since 2026-10-08 a profile-gated config overlay applies for any member of the set, not only
-   the primary. Say `pi=zai,openrouter`, and the zai and openrouter profiles' packs both set pi's
-   `compaction.model`. Today the later pack in pack order wins; set order plays no part. No
-   shipped pack hits this yet.
+### [AP-D20](#AP-D20) (settling [OQ-AP4](#OQ-AP4)) — set-order precedence for profile-gated config overlays (unbuilt)
 
-   - **A — The primary wins** (then set order). **You'd see:** reordering `-p` changes the value.
-   - **B — Pack order wins** (as built). **You'd see:** `-p` order never changes it.
-   - **C — Refuse the launch,** naming both packs and the key. **You'd see:** a refusal until one
-     pack drops it.
+**Designer decision (2026-12-02, reversible by the owner):** **Option A — the primary wins,
+then set order.** When two or more profile-gated config overlays for the same target surface
+are active in one agent's active set, the earlier entry in the active set outranks the later
+entry, so the primary (index 0) wins any shared key, and reordering `-p` (or `active_provider`)
+changes the winner.
 
-   <!-- vantage: question id=OQ-AP4 leaning="A: the set's order already means 'this one first', so the primary's value is the least surprising." -->
+**Why.** Active-set order already carries meaning across selection: the first entry is the
+primary ([§4.2](#42-the-sets-rules)). Under pack order (option B, as built), reordering
+`-p pi=zai,openrouter` to `-p pi=openrouter,zai` silently leaves whichever pack appeared later
+in `packs` in control of a shared overlay key. Refusing the launch (option C) turns an
+ordered-set preference into a hard stop that forces users to edit packs.
 
-   _Leaning:_ A. Set order already means "this one first"; the cost is one ordering rule in
-   the overlay merge and a test.
+**Behavioral specification (what a builder implements):**
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+- **Scope.** Applies to profile-gated `config-overlay` contributions collected in Pass 2 of
+  `packoverlay.Collect` — both manifest `[[config-overlay]]` entries declaring `profile` and
+  conventional `overlays/<agent>-<surface>@<profile>.<ext>` files.
+- **Ordering rule (slot-preserving reorder).** Pass 2 continues to collect overlays for each
+  surface `key` in pack-then-declaration order, tagging each placed overlay with its 0-based
+  index in `activeProfiles[key.Agent]` when profile-gated (`0` = primary, `1` = second, …) or
+  ungated (`-1`). At the end of Pass 2 (before Pass 4 `instructions` overlays are appended),
+  for each surface `key`:
+  1. Extract the profile-gated entries placed onto `key` and stable-sort them by **descending**
+     active-set index (so the primary, index `0`, lands **last** among gated entries and wins
+     in `agentcfg.Compose`, where later overlays overwrite earlier ones).
+  2. **Tie-breaker (same profile):** two overlays gated on the *same* profile share the same
+     set index, so the stable sort preserves pack-then-declaration order (a later pack, such as
+     `~/.config/yolo-jail/local`, still beats an earlier pack on the same profile).
+  3. Write the sorted profile-gated entries back into the **exact slot positions** they
+     occupied in `byTarget[key]`.
+- **Invariants preserved:**
+  - **Single-entry set ([AP-P1](#AP-P1)):** every gated overlay has index `0`, so the stable
+    sort is a no-op and output is byte-identical to today.
+  - **Ungated overlays (including `~/.config/yolo-jail/local` and posture overlays):** stay at
+    their exact slots in pack-then-declaration order. An ungated overlay in a later pack
+    (such as `local`) still outranks a primary-profile overlay in an earlier shared pack, and
+    an ungated default overlay in an earlier pack (such as `pi`) is still overridden by
+    shared-pack profile overlays.
+  - **Pass 4 `instructions` overlays:** still appended after Pass 2, preserving `IF-D9`.
+  - **Pass 3 `config-list` contributions:** unchanged (remain in pack-then-declaration order
+    per `pack-system.md#config-list-order`).
+  - **Visibility:** `OverlaySet.Applied()` reads `byTarget[key]` in fold order (lowest
+    precedence first, later wins), so launch/apply disclosures and `yolo config diff`
+    automatically show the winning primary pack last.
+- **Degenerate inputs:** zero or one gated overlay on `key` is a no-op; if `activeProfiles`
+  ever contains duplicates in a synthetic caller, index lookup returns the first match.
+- **Tests:** pin in `internal/packoverlay` and `internal/entrypoint`: (1) two active profiles
+  overlaying a shared key when pack order disagrees with set order — primary wins, and
+  reordering the set flips the winner; (2) two packs gating on the same profile — later pack
+  still wins; (3) an ungated overlay in a later pack (e.g. `local`) still outranks a
+  primary-profile overlay in an earlier pack; (4) conventional `overlays/*@<profile>.*` follows
+  the same set-order rule; (5) boot render (`TestBootRenderDeliversASecondaryProfileOverlay`
+  sibling) delivers the primary's value on a shared key regardless of pack order.
 
 ## 11. Decision Ledger
 
@@ -499,6 +551,7 @@ made in this doc, and every one yields to a ruling on the questions above.
 | <a id="AP-D17"></a>AP-D17 | *Implementation decision.* **opencode's `enabled_providers` is written whenever the primary is a provider opencode's config holds, whether or not a model resolves**, for a set and for one profile alike ([AP-P1](#AP-P1)). A primary that declares no models (openrouter and kilo ship none) has no pick to give, so yolo names the providers and no model, and opencode chooses within them: [§4.4](#44-models-the-union-and-the-start-model)'s reading, and [DIR-AP1](#DIR-AP1)'s *"whenever you start up a session, we always want to make sure that we have picked one of those models"*. opencode's start order, read from the strings of the installed 1.18.32 binary and never run, is the config's `model`, then the first recent pick whose provider is loaded, then the first loaded provider's default; so under the filter a saved pick inside the set is kept and one outside it is passed over ([AP-P3](#AP-P3)). The first build wrote the filter only beside a model, reasoning that it would disable the provider opencode's saved choice names; when that choice lies outside the set, that is what the set asks for. The row amends [CN-D17](../reference/providers.md#CN-D17)'s *"only when a model is written"* for opencode on one profile too, so a profile on openrouter or kilo now narrows opencode's menu to that provider. A primary whose provider names no endpoint still writes nothing: it is opencode's own first-party provider, which yolo leaves to opencode, so a set led by one is not held to the set | 2026-09-30 | [§14](#14-what-was-built-2026-09-30-opencode) | ✅ 2026-09-30 (the selection in [`packs/opencode/derive.lua`](../../packs/opencode/derive.lua); `TestAnOpencodeSetWhosePrimaryHasNoModelIsStillHeldToTheSet`, `TestOpencodeDeriveWritesTheSelectionKey`) |
 | <a id="AP-D18"></a>AP-D18 | *Implementation decision.* **oh-omp holds a set.** `packs/omp` declares `provider_sets`, so a list named at oh-omp is taken whole, a bare list reaches it whole, and each entry's key reaches oh-omp alone through the gate that already reads the set. Its catalog needed nothing, since it writes a row for every provider oh-omp reaches, selected or not. Its picker scope, `enabledModels` in `config.yml`, is written only when an `only` narrowed some entry, as for one profile ([MM-D8](model-lists-and-pickers.md#MM-D8)). Once written, the scope must hold every entry, since oh-omp's selector shows nothing outside it: a narrowed entry contributes its run with its default first, and any other entry contributes `<provider>/**`, the globstar because oh-omp matches the scope with Bun.Glob, whose `*` stops at `/` and so matched none of OpenRouter's `vendor/model` ids. That is every model oh-omp has for the entry, which is what it shows with no scope. oh-omp 0.15.3 matches the scope as globs over `<provider>/<id>` (`resolveModelScope`, read in the strings of the published linux-x64 binary, never run). Runs follow set order, so when nothing saved is in the scope, oh-omp's start rule (the scope's first entry) lands on the primary. **A carried entry sits only first, as a via entry does** ([AP-D9](#AP-D9)). oh-omp has no Bedrock client, so plain `bedrock` reaches it through the wire bridge's route for oh-omp, the agent's one route, whose upstream is the primary's provider. The first build accepted `-p oh-omp=zai,bedrock`, said both were live, and rendered no `bedrock` row, so the session ran on zai alone. `packload.ProfileSetProblems` now asks `ResolvedProfile.ViaFor`, not the profile's own `via`, and refuses the entry naming the reorder. A bare list that puts such an entry after the first is refused for oh-omp too, since a bare list reaches it whole now: `-p zai,bedrock` beside claude and oh-omp refuses, naming `-p oh-omp=bedrock,zai` (`TestABareListWithACarriedSecondEntryRefusesForOmp`), where before this build oh-omp took the list's first entry and the launch said so | 2026-10-01 | [§15](#15-what-was-built-2026-10-01-oh-omp) | ✅ 2026-10-01 (`"provider_sets": true` in [`packs/omp/pack.toml`](../../packs/omp/pack.toml); `ompNarrowedRun` and the set branch of `yolo.derive("oh-omp", "settings")` in [`packs/omp/derive.lua`](../../packs/omp/derive.lua); `ViaFor` in `packload.ProfileSetProblems`; `TestOmpScopesTheWholeSetWhenAnEntryIsNarrowed`, `TestAnOmpSetOfOneRendersExactlyTheSingleProfile`, `TestACarriedEntryCanSitInASetOnlyFirst`, `TestTheShippedPacksDeclareWhichAgentsHoldASet`, `TestTheProfileKeyTakesAListForOmp`, `TestABareListWithACarriedSecondEntryRefusesForOmp`; in a real launch, `TestOmpRunsOnEveryProviderOfItsSet` and `TestOmpRefusesACarriedEntryAfterItsFirst`) |
 | <a id="AP-D19"></a>AP-D19 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* **The host's withheld-key line keeps an agent's active set.** On an agent whose pack declares `provider_sets` and whose launch selected a profile, a line for a key no entry of the set claims names the launch that ADDS a claiming profile to the set: "To add the cerebras profile to pi's active set for one launch, keeping zai, openrouter: `yolo host -p pi=zai,openrouter,cerebras -- pi`". The pair form replaces the set whole for the launch ([AP-D4](#AP-D4)), so the run keeps every key the set delivered; the switch it replaces, `yolo host -p cerebras -- pi`, handed pi empty `ZAI_API_KEY` and `OPENROUTER_API_KEY` (MEASURED against 6dede33a4). It names the first candidate profile ([ES-D7](credential-sources-separation.md#10-decision-ledger)'s order) whose widened set composes, asked the way that launch asks: the set's own rules ([AP-D3](#AP-D3), [AP-D9](#AP-D9), [AP-D12](#AP-D12)), then the credential gate, whose derive asks the protocol gate of every entry. The declare-a-profile arm adds the profile it tells the user to declare the same way. At `yolo host env` it follows the shell's grant, as the switch does. When no widened set composes (a second Bedrock entry, a carried entry after the first, an entry the agent cannot speak), the line falls back to the switch, worded "replacing its active set (zai, bedrock)" when the set has more than one entry, or to the grant. Amends [ES-D11](credential-sources-separation.md#10-decision-ledger), whose `-p` replaced the launch's one profile | 2026-10-04 | [§13](#13-what-was-built-2026-09-29) | ✅ 2026-10-04 (`hostComposition.widenedSet`, `runsOnSet`, `addAction` in [`host.go`](../../internal/cli/host.go); `TestHostSetRemedyAddsTheProfileToTheSet`, `TestHostSetRemedyAddsToTheProfileKeysSet`, `TestHostEnvSetRemedyAddsTheProfileToTheSet`, `TestHostSetRemedyFallsBackToTheSwitchForASecondRegionalEntry`, `TestHostSetRemedyHandsAnUnspeakableProfilesKeyToTheGrant`, `TestHostOmpSetRemedyAddsTheProfileToTheSet`, `TestHostSetRemedyAddsTheProfileItTellsTheUserToDeclare`) |
+| <a id="AP-D20"></a><a id="OQ-AP4"></a>**AP-D20 ([OQ-AP4](#OQ-AP4))** | *Designer decision (2026-12-02, reversible by the owner; unbuilt).* **Option A — the primary wins, then set order, for profile-gated config overlays.** In Pass 2 of `packoverlay.Collect` (both manifest `[[config-overlay]]` with `profile` and conventional `overlays/*@<profile>.*`), profile-gated overlays targeting a surface are stable-sorted by descending active-set index (so index `0`, the primary, lands last and wins in `agentcfg.Compose`, with pack-then-declaration order breaking ties on the same profile) and written back into the exact slot positions they occupied. Ungated overlays (including `~/.config/yolo-jail/local` and posture overlays) stay in their pack-order slots, Pass 4 `instructions` overlays remain last (`IF-D9`), Pass 3 `config-list` stays in pack-then-declaration order, and a single-entry set is byte-identical ([AP-P1](#AP-P1)). Rejected alternatives: **B** (pack order wins, as built — reordering `-p` silently fails to change the winning key); **C** (refuse the launch naming both packs and the key — turns an ordered preference into a hard stop). Reversible by the owner: removing the Pass 2 slot reorder returns to B | 2026-12-02 | [AP-D20 spec](#ap-d20-settling-oq-ap4--set-order-precedence-for-profile-gated-config-overlays-unbuilt), [§8](#8-what-i-would-build-in-order) | — |
 
 ## 12. The neighbors
 
