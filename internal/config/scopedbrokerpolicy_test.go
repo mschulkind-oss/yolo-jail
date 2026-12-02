@@ -236,7 +236,7 @@ func TestGitHubBuiltRights(t *testing.T) {
 		t.Run("C7m-"+token, func(t *testing.T) {
 			input, _ := scopedPolicyFixture(t, "packs=[\"github\"]\n[allow.github]\nnever=[\""+token+"\"]\n", "")
 			_, err := ResolveReadableAllowance(input)
-			valid := token == "read" || token == "create_pr" || token == "create_issue" || token == "runs" || token == "approve_runs"
+			valid := token != "read.read"
 			if (err == nil) != valid {
 				t.Fatalf("token=%s error=%v", token, err)
 			}

@@ -182,6 +182,18 @@ func TestTheSchemaTypesOnlyNewReadUnderANamedRepositoryBroker(t *testing.T) {
 			}
 			continue
 		}
+		if rule.Path == "repos.*.requests.github.working_set" || rule.Path == "repos.*.requests.github.all" {
+			if rule.Type != config.SchemaTypeObject || rule.Scope != config.SchemaScopeWorkspaceOnly {
+				t.Fatalf("github cell table rule: %+v", rule)
+			}
+			continue
+		}
+		if rule.Path == "repos.*.requests.github.working_set.*" || rule.Path == "repos.*.requests.github.all.*" {
+			if rule.Type != config.SchemaTypeMixed || rule.Scope != config.SchemaScopeWorkspaceOnly {
+				t.Fatalf("github cell rule: %+v", rule)
+			}
+			continue
+		}
 		if len(parts) > 4 {
 			t.Fatalf("the schema types %s; a named repository's write capabilities are typed by the broker's declaration", rule.Path)
 		}

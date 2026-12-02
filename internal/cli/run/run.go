@@ -323,7 +323,7 @@ func Run(opts Options) (rc int) {
 	// Both are skipped for macos-user: --dry-run is that backend's own flag, and the
 	// repo-root refusal it needs says something different (it is about a native nix
 	// build, not an image), so it lives in the `else` arm below.
-	if rt != "macos-user" {
+	if rt != "macos-user" { // parity: HonoredBy — container backends refuse --dry-run and resolve the flake repo root here; macos-user owns --dry-run and checks its native nix repo root in its arm
 		if o.DryRun {
 			o.pr(o.Stderr).print(
 				"[bold red]--dry-run is only supported for the macos-user runtime.[/bold red]  " +
@@ -665,7 +665,7 @@ func Run(opts Options) (rc int) {
 	// which wires internal/macosuser (SBPL sandbox, dscl provisioning, the
 	// sandbox-exec launch) + the darwinpkg streaming-build materialize adapter.
 	// Falls back to an actionable error if the front door didn't inject it.
-	if rt == "macos-user" {
+	if rt == "macos-user" { // parity: HonoredBy — macos-user routes to its native Seatbelt/dscl launcher here; container backends continue to container assembly below
 		o.noteRecoveryHatches(rt, false) // recoveryscope.go: what each set hatch reaches here, forks alone (PF-D97)
 		if o.MacosUserRun == nil {
 			o.pr(o.Stderr).print(
