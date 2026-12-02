@@ -179,7 +179,7 @@ func TestApproveRunTheGrantDoesNotCoverAsks(t *testing.T) {
 		{"a body from input", actorGrant("*"), true, bot, 0,
 			[]string{"api", "-X", "POST", "repos/o/r/actions/runs/12345/approve", "--input", "-"}, ""},
 		{"another method", actorGrant("*"), true, bot, 0,
-			[]string{"api", "-X", "DELETE", "repos/o/r/actions/runs/12345/approve"}, ""},
+			[]string{"api", "-X", "PUT", "repos/o/r/actions/runs/12345/approve"}, ""},
 		{"a rerun", actorGrant("*"), true, bot, 0,
 			[]string{"api", "-X", "POST", "repos/o/r/actions/runs/12345/rerun"}, ""},
 		{"a deployment approval", actorGrant("*"), true, bot, 0,

@@ -648,6 +648,17 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 					Status: ReadableRequestSkipped, Reason: "an empty list or false request asks for no grants"})
 				continue
 			}
+			if legacyKind(policy, key) == brokerscope.KindDispatchRefs {
+				runsVal := readableValue(table, "runs")
+				if len(stringList(runsVal)) == 0 {
+					runsVal = readableValue(table, "dispatch_workflows")
+				}
+				if len(stringList(runsVal)) == 0 {
+					plan.Requests = append(plan.Requests, ReadableRequestResult{Path: path, Files: cloneOrigins(input.WorkspaceOrigins[path]), Capability: key, Value: value,
+						Status: ReadableRequestSkipped, Reason: "dispatch_refs widens a runs grant and covers nothing alone; add runs (`yolo request github runs <workflow>.yml`)"})
+					continue
+				}
+			}
 			status, reason := ReadableRequestGranted, ""
 			if slices.Contains(policy.PendingCapabilities, key) {
 				status, reason = ReadableRequestPending, "declared semantic action; H runtime delivery remains pending and use is not activated"
@@ -2598,14 +2609,31 @@ func shipsOffSwitch(declarations []ReadablePackDeclaration, pack string) bool {
 // a workflow file, an actor, or a ref pattern (readableRequestNames' refusals, unchanged).
 func validateReadableRequestNames(path, kind string, value any) error {
 	for index, name := range stringList(value) {
-		if kind == brokerscope.KindRuns && !brokerscope.ValidGrantName(kind, name) {
-			return fmt.Errorf("%s[%d]: %q is not a workflow a grant can name: write the workflow's file name in .github/workflows, such as \"nightly.yml\" (not its path, numeric id or display name), or \"*\" for every workflow in the repository", path, index, name)
-		}
-		if kind == brokerscope.KindApproveRun && !brokerscope.ValidGrantName(kind, name) {
-			return fmt.Errorf("%s[%d]: %q is not an actor a grant can name: write the GitHub login that triggers the runs, such as \"github-actions[bot]\" (letters, digits and hyphens, with `[bot]` after an app's name), or \"*\" for every actor", path, index, name)
-		}
-		if kind != brokerscope.KindRuns && kind != brokerscope.KindApproveRun && !brokerscope.ValidGrantRefPattern(name) {
-			return fmt.Errorf("%s[%d]: %q is not a ref name a grant can take: write a short name git accepts, such as \"main\" or \"v1.0\", optionally with one `*` matching any run of characters, such as \"patch/*\" or \"v*\"", path, index, name)
+		switch kind {
+		case brokerscope.KindRuns:
+			if !brokerscope.ValidGrantName(kind, name) {
+				return fmt.Errorf("%s[%d]: %q is not a workflow a grant can name: write the workflow's file name in .github/workflows, such as \"nightly.yml\" (not its path, numeric id or display name), or \"*\" for every workflow in the repository", path, index, name)
+			}
+		case brokerscope.KindDispatchRefs:
+			if !brokerscope.ValidGrantName(kind, name) {
+				return fmt.Errorf("%s[%d]: %q is not a branch name or pattern a dispatch_refs grant can name: write a short branch name, such as \"main\", optionally with one `*` matching any run of characters, such as \"release/*\" or \"*\"", path, index, name)
+			}
+		case brokerscope.KindApproveRun, brokerscope.KindApproveForkRuns:
+			if !brokerscope.ValidGrantName(kind, name) {
+				return fmt.Errorf("%s[%d]: %q is not an actor a grant can name: write the GitHub login that triggers the runs, such as \"github-actions[bot]\" (letters, digits and hyphens, with `[bot]` after an app's name), or \"*\" for every actor", path, index, name)
+			}
+		case brokerscope.KindReleases:
+			if !brokerscope.ValidGrantName(kind, name) {
+				return fmt.Errorf("%s[%d]: %q is not a release mode a releases grant can name: write \"draft\" or \"publish\"", path, index, name)
+			}
+		case brokerscope.KindProjects:
+			if !brokerscope.ValidGrantName(kind, name) {
+				return fmt.Errorf("%s[%d]: %q is not a project board a projects grant can name: write \"<owner>/<number>\", such as \"acme/5\"", path, index, name)
+			}
+		default:
+			if !brokerscope.ValidGrantRefPattern(name) {
+				return fmt.Errorf("%s[%d]: %q is not a ref name a grant can take: write a short name git accepts, such as \"main\" or \"v1.0\", optionally with one `*` matching any run of characters, such as \"patch/*\" or \"v*\"", path, index, name)
+			}
 		}
 	}
 	return nil

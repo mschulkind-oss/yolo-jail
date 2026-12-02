@@ -427,12 +427,11 @@ func (b *Broker) timedWithheldWriteCovers(working []brokerstore.WorkingEntry, no
 	return brokerstore.WorkingEntry{}, false
 }
 
-// hostReadRaw executes one `gh api <path>` call and returns its raw stdout bytes.
-func (b *Broker) hostReadRaw(ctx context.Context, path string) ([]byte, error) {
+// hostReadRaw executes one `gh <argv...>` call and returns its raw stdout bytes.
+func (b *Broker) hostReadRaw(ctx context.Context, argv []string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var out bytes.Buffer
-	argv := []string{"api", path}
 	sink := func(p []byte) {
 		if out.Len() < 1<<20 {
 			out.Write(p)
@@ -448,7 +447,7 @@ func (b *Broker) hostReadRaw(ctx context.Context, path string) ([]byte, error) {
 		return nil, errors.New("no host gh")
 	}
 	if res.Exit != 0 {
-		return nil, fmt.Errorf("gh api exited %d", res.Exit)
+		return nil, fmt.Errorf("gh %s exited %d", argv[0], res.Exit)
 	}
 	return out.Bytes(), nil
 }
@@ -456,10 +455,14 @@ func (b *Broker) hostReadRaw(ctx context.Context, path string) ([]byte, error) {
 // factRead is the sole provider fact-read path for ghbroker. It enforces read policy,
 // the hard 4-fact cap per invocation, and call-local path deduplication.
 func (b *Broker) factRead(ctx context.Context, fs *factSession, repo, path string, into any) error {
+	return b.factReadCmd(ctx, fs, repo, path, []string{"api", path}, into)
+}
+
+func (b *Broker) factReadCmd(ctx context.Context, fs *factSession, repo, cacheKey string, argv []string, into any) error {
 	if fs == nil {
 		fs = b.newFactSession()
 	}
-	if raw, ok := fs.cache[path]; ok {
+	if raw, ok := fs.cache[cacheKey]; ok {
 		if err := json.Unmarshal(raw, into); err != nil {
 			return errors.New("unreadable answer")
 		}
@@ -475,14 +478,14 @@ func (b *Broker) factRead(ctx context.Context, fs *factSession, repo, path strin
 		}
 	}
 	if fs.sends >= maxFactReads {
-		return &factLimitError{Path: path, Limit: maxFactReads}
+		return &factLimitError{Path: cacheKey, Limit: maxFactReads}
 	}
 	fs.sends++
-	raw, err := b.hostReadRaw(ctx, path)
+	raw, err := b.hostReadRaw(ctx, argv)
 	if err != nil {
 		return err
 	}
-	fs.cache[path] = raw
+	fs.cache[cacheKey] = raw
 	if err := json.Unmarshal(raw, into); err != nil {
 		return errors.New("unreadable answer")
 	}

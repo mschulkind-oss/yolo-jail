@@ -448,8 +448,16 @@ func configWhySetCommand(steps []configdoc.Step, keys []string) string {
 			return "yolo request " + keys[1] + " push <ref>"
 		case len(keys) == 3 && (keys[2] == "runs" || keys[2] == "dispatch_workflows"):
 			return "yolo request " + keys[1] + " runs <workflow file>"
+		case len(keys) == 3 && keys[2] == "dispatch_refs":
+			return "yolo request " + keys[1] + " dispatch_refs <branch pattern>"
 		case len(keys) == 3 && keys[2] == "approve_runs":
 			return "yolo request " + keys[1] + " approve_runs <actor login>"
+		case len(keys) == 3 && keys[2] == "approve_fork_runs":
+			return "yolo request " + keys[1] + " approve_fork_runs <actor login>"
+		case len(keys) == 3 && keys[2] == "releases":
+			return "yolo request " + keys[1] + " releases <draft|publish>"
+		case len(keys) == 3 && keys[2] == "projects":
+			return "yolo request " + keys[1] + " projects <owner>/<number>"
 		case len(keys) == 3:
 			return "yolo request " + keys[1] + " " + keys[2]
 		}
@@ -477,8 +485,16 @@ func configWhyNamedRequestCommand(alias, source, capability string) string {
 	switch capability {
 	case "runs", "dispatch_workflows":
 		return cmd + " runs <workflow file>"
+	case "dispatch_refs":
+		return cmd + " dispatch_refs <branch pattern>"
 	case "approve_runs":
 		return cmd + " approve_runs <actor login>"
+	case "approve_fork_runs":
+		return cmd + " approve_fork_runs <actor login>"
+	case "releases":
+		return cmd + " releases <draft|publish>"
+	case "projects":
+		return cmd + " projects <owner>/<number>"
 	case "push":
 		return cmd + " push <ref>"
 	}

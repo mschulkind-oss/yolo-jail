@@ -32,10 +32,15 @@ type Grant struct {
 	// repository's .github/workflows (`nightly-macos.yml`), or AnyWorkflow for every one
 	// (docs/design/github-write-scopes.md GW-D14).
 	Workflow string `json:"workflow,omitempty"`
-	// Actor is an `approve-run` grant's actor: the GitHub login (`github-actions[bot]`) whose
-	// triggered workflow runs, held at action_required, the broker may approve unasked, or
-	// AnyActor for every actor. A run from a fork is never covered, whatever the actor.
+	// Actor is an `approve-run` or `approve-fork-runs` grant's actor: the GitHub login
+	// (`github-actions[bot]`) whose triggered workflow runs, held at action_required, the broker
+	// may approve unasked, or AnyActor for every actor.
 	Actor string `json:"actor,omitempty"`
+	// Release is a `releases` grant's mode: `"draft"` or `"publish"`
+	// (docs/design/github-write-scopes.md GW-D52).
+	Release string `json:"release,omitempty"`
+	// Project is a `projects` grant's board: `<owner>/<number>` (docs/design/github-write-scopes.md GW-D54).
+	Project string `json:"project,omitempty"`
 	// Cell is a `cell` grant's cell path (`working_set.merge_prs`, `all.comment_issues`;
 	// docs/design/github-write-scopes.md GW-D81).
 	Cell string `json:"cell,omitempty"`
@@ -82,6 +87,27 @@ const AnyWorkflow = "*"
 // broker may send `gh api -X POST repos/{o}/{r}/actions/runs/{id}/approve` for it unasked, for a
 // run that actor triggered whose head is the repository itself, never a fork's.
 const KindApproveRun = "approve-run"
+
+// KindDispatchRefs is the GitHub grant kind that widens a `runs` grant from the default branch
+// to matching branch names or patterns (`release/*`, `*`), pinned to `refs/heads/<name>`
+// (docs/design/github-write-scopes.md GW-D49).
+const KindDispatchRefs = "dispatch-refs"
+
+// KindApproveForkRuns is the GitHub grant kind that names a fork run's triggering actor, or
+// AnyActor (docs/design/github-write-scopes.md GW-D50).
+const KindApproveForkRuns = "approve-fork-runs"
+
+// KindReleases is the GitHub grant kind that names `"draft"` or `"publish"` for creating and
+// editing releases on existing tags (docs/design/github-write-scopes.md GW-D52).
+const KindReleases = "releases"
+
+// KindLabels is the GitHub grant kind for creating and editing repository labels
+// (docs/design/github-write-scopes.md GW-D53).
+const KindLabels = "labels"
+
+// KindProjects is the GitHub grant kind that names a project board `<owner>/<number>`
+// (docs/design/github-write-scopes.md GW-D54).
+const KindProjects = "projects"
 
 // AnyActor is an `approve-run` grant's wildcard: a run any actor triggered.
 const AnyActor = "*"
@@ -134,42 +160,78 @@ func GrantTakesBranch(kind string) bool { return kind == KindBranch }
 func GrantTakesRef(kind string) bool { return kind == KindBranch || kind == KindTag }
 
 // GrantTakesName reports whether a grant of kind names something beside its repository: a ref
-// (GrantTakesRef), a workflow (`runs`) or an actor (`approve-run`). Config spells
-// such a kind's request as a list of names, and an `always` capability cannot hold one.
+// (GrantTakesRef), a workflow (`runs`), a dispatch branch (`dispatch-refs`), an actor
+// (`approve-run`, `approve-fork-runs`), a release mode (`releases`), or a project board
+// (`projects`). Config spells such a kind's request as a list of names, and an `always`
+// capability cannot hold one.
 func GrantTakesName(kind string) bool {
-	return GrantTakesRef(kind) || kind == KindRuns || kind == KindApproveRun
+	return GrantTakesRef(kind) || kind == KindRuns || kind == KindApproveRun ||
+		kind == KindDispatchRefs || kind == KindApproveForkRuns || kind == KindReleases || kind == KindProjects
 }
 
 // GrantNameKey is the field a name-taking kind's name is written in, in a grant entry and the
-// scope file: `branch`, `tag`, `workflow` or `actor`; "" for a kind that names nothing.
+// scope file: `branch`, `tag`, `workflow`, `actor`, `release` or `project`; "" for a kind that
+// names nothing.
 func GrantNameKey(kind string) string {
 	switch kind {
-	case KindBranch:
+	case KindBranch, KindDispatchRefs:
 		return "branch"
 	case KindTag:
 		return "tag"
 	case KindRuns:
 		return "workflow"
-	case KindApproveRun:
+	case KindApproveRun, KindApproveForkRuns:
 		return "actor"
+	case KindReleases:
+		return "release"
+	case KindProjects:
+		return "project"
 	}
 	return ""
 }
 
-// ValidGrantName reports whether name is one a grant of the name-taking kind can hold: a ref name
-// or pattern for `branch` and `tag` (ValidGrantRefPattern), a workflow file name or `*` for
-// `runs` (ValidGrantWorkflow), a GitHub login or `*` for `approve-run`
-// (ValidGrantActor). False for a kind that names nothing.
+// ValidGrantName reports whether name is one a grant of the name-taking kind can hold. False for
+// a kind that names nothing.
 func ValidGrantName(kind, name string) bool {
 	switch {
-	case GrantTakesRef(kind):
+	case GrantTakesRef(kind) || kind == KindDispatchRefs:
 		return ValidGrantRefPattern(name)
 	case kind == KindRuns:
 		return ValidGrantWorkflow(name)
-	case kind == KindApproveRun:
+	case kind == KindApproveRun || kind == KindApproveForkRuns:
 		return ValidGrantActor(name)
+	case kind == KindReleases:
+		return ValidGrantRelease(name)
+	case kind == KindProjects:
+		return ValidGrantProject(name)
 	}
 	return false
+}
+
+// ValidGrantRelease reports whether s is a release mode a `releases` grant can name: `"draft"`
+// or `"publish"`.
+func ValidGrantRelease(s string) bool {
+	return s == "draft" || s == "publish"
+}
+
+// ValidGrantProject reports whether s is a project board a `projects` grant can name:
+// `<owner>/<number>` with a GitHub owner login and a positive decimal board number.
+func ValidGrantProject(s string) bool {
+	owner, num, ok := strings.Cut(s, "/")
+	if !ok || owner == "" || len(owner) > 39 || owner[0] == '-' || num == "" || len(num) > 20 || num[0] == '0' {
+		return false
+	}
+	for _, c := range []byte(owner) {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	for _, c := range []byte(num) {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // ValidGrantActor reports whether s is an actor an `approve-run` grant can name: AnyActor, or a
@@ -230,19 +292,24 @@ func RefNamespace(kind string) string {
 func RefGrant(kind, repo, name string) Grant {
 	g := Grant{Kind: kind, Repo: repo}
 	switch kind {
-	case KindBranch:
+	case KindBranch, KindDispatchRefs:
 		g.Branch = name
 	case KindTag:
 		g.Tag = name
 	case KindRuns:
 		g.Workflow = name
-	case KindApproveRun:
+	case KindApproveRun, KindApproveForkRuns:
 		g.Actor = name
+	case KindReleases:
+		g.Release = name
+	case KindProjects:
+		g.Project = name
 	}
 	return g
 }
 
-// Name is the name or pattern a name-taking grant holds, its Branch, Tag, Workflow or Actor.
+// Name is the name or pattern a name-taking grant holds, its Branch, Tag, Workflow, Actor,
+// Release or Project.
 func (g Grant) Name() string {
 	switch {
 	case g.Branch != "":
@@ -251,8 +318,12 @@ func (g Grant) Name() string {
 		return g.Tag
 	case g.Workflow != "":
 		return g.Workflow
+	case g.Actor != "":
+		return g.Actor
+	case g.Release != "":
+		return g.Release
 	}
-	return g.Actor
+	return g.Project
 }
 
 // Wildcard reports whether a name-taking grant reaches further than one name on one
@@ -284,7 +355,7 @@ const AnyRemoteNote = "every remote in scope now and any approved later"
 // one repository, which reads plainly as it is, and for a kind that names nothing.
 func GrantNote(g Grant) string {
 	note := ""
-	if g.Wildcard() {
+	if g.Wildcard() || g.Kind == KindDispatchRefs || g.Kind == KindApproveForkRuns || (g.Kind == KindReleases && g.Release == "publish") {
 		note = wildcardRefNote(g)
 	}
 	if !g.RepoPattern {
@@ -301,14 +372,22 @@ func GrantNote(g Grant) string {
 	return note + "; " + reach
 }
 
-// wildcardRefNote is GrantNote for a grant whose name or repository is a wildcard, before the
-// reach of a pattern repository is added.
+// wildcardRefNote is GrantNote for a grant whose name or repository is a wildcard, or whose
+// reach needs a plain-words gate line, before the reach of a pattern repository is added.
 func wildcardRefNote(g Grant) string {
-	if g.Kind == KindRuns {
+	switch g.Kind {
+	case KindRuns:
 		return runsNote(g)
-	}
-	if g.Kind == KindApproveRun {
+	case KindDispatchRefs:
+		return dispatchRefsNote(g)
+	case KindApproveRun:
 		return approveRunNote(g)
+	case KindApproveForkRuns:
+		return approveForkRunsNote(g)
+	case KindReleases:
+		return releasesNote(g)
+	case KindProjects:
+		return projectsNote(g)
 	}
 	what := "`" + g.Name() + "`"
 	if strings.Contains(g.Name(), "*") {
@@ -354,6 +433,51 @@ func approveRunNote(g Grant) string {
 	return "may approve workflow runs " + who + " from " + on + " (never a fork's), unasked"
 }
 
+func dispatchRefsNote(g Grant) string {
+	what := "branch `" + g.Branch + "`"
+	if g.Branch == "*" {
+		what = "every branch"
+	} else if strings.Contains(g.Branch, "*") {
+		what = "branches matching `" + g.Branch + "`"
+	}
+	on := g.Repo
+	if g.Repo == AnyRepo {
+		on = AnyRemoteNote
+	}
+	return "may dispatch granted workflows on " + what + " of " + on
+}
+
+func approveForkRunsNote(g Grant) string {
+	who := "`" + g.Actor + "` triggered"
+	if g.Actor == AnyActor {
+		who = "any actor triggered"
+	}
+	on := g.Repo
+	if g.Repo == AnyRepo {
+		on = AnyRemoteNote
+	}
+	return "may approve workflow runs " + who + " from a fork of " + on + " (read-only token, Actions minutes, pull_request_target), unasked"
+}
+
+func releasesNote(g Grant) string {
+	on := g.Repo
+	if g.Repo == AnyRepo {
+		on = AnyRemoteNote
+	}
+	if g.Release == "publish" {
+		return "may create and edit published releases on existing tags of " + on + "; a published release is public, notifies watchers and runs the release workflows"
+	}
+	return "may create and edit draft releases on existing tags of " + on
+}
+
+func projectsNote(g Grant) string {
+	on := g.Repo
+	if g.Repo == AnyRepo {
+		on = AnyRemoteNote
+	}
+	return "may add items of " + on + " to project `" + g.Project + "` and edit or archive them"
+}
+
 // String is the grant as the gate's block and the approval record spell it: `<kind> <repo>`,
 // then ` <name>` for a kind that names something (GrantTakesName), or ` <cell>=<value>` for
 // KindCell. No part can hold a space (ValidGrant), so the spelling parses back (ParseGrant).
@@ -389,7 +513,8 @@ func ParseGrant(s string) (Grant, bool) {
 		return g, found && ValidGrant(g)
 	}
 	g := Grant{Kind: kind, Repo: repo, Branch: name, RepoPattern: pattern}
-	if kind == KindTag || kind == KindRuns || kind == KindApproveRun {
+	if kind == KindTag || kind == KindRuns || kind == KindApproveRun ||
+		kind == KindDispatchRefs || kind == KindApproveForkRuns || kind == KindReleases || kind == KindProjects {
 		g = RefGrant(kind, repo, name)
 		g.RepoPattern = pattern
 	}
@@ -429,18 +554,22 @@ func ValidGrant(g Grant) bool {
 		return false
 	}
 	switch g.Kind {
-	case KindBranch:
-		return g.Tag == "" && g.Workflow == "" && g.Actor == "" && g.Cell == "" && g.Value == "" && ValidGrantRefPattern(g.Branch)
+	case KindBranch, KindDispatchRefs:
+		return g.Tag == "" && g.Workflow == "" && g.Actor == "" && g.Release == "" && g.Project == "" && g.Cell == "" && g.Value == "" && ValidGrantRefPattern(g.Branch)
 	case KindTag:
-		return g.Branch == "" && g.Workflow == "" && g.Actor == "" && g.Cell == "" && g.Value == "" && ValidGrantRefPattern(g.Tag)
+		return g.Branch == "" && g.Workflow == "" && g.Actor == "" && g.Release == "" && g.Project == "" && g.Cell == "" && g.Value == "" && ValidGrantRefPattern(g.Tag)
 	case KindRuns:
-		return g.Branch == "" && g.Tag == "" && g.Actor == "" && g.Cell == "" && g.Value == "" && ValidGrantWorkflow(g.Workflow)
-	case KindApproveRun:
-		return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Cell == "" && g.Value == "" && ValidGrantActor(g.Actor)
+		return g.Branch == "" && g.Tag == "" && g.Actor == "" && g.Release == "" && g.Project == "" && g.Cell == "" && g.Value == "" && ValidGrantWorkflow(g.Workflow)
+	case KindApproveRun, KindApproveForkRuns:
+		return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Release == "" && g.Project == "" && g.Cell == "" && g.Value == "" && ValidGrantActor(g.Actor)
+	case KindReleases:
+		return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Actor == "" && g.Project == "" && g.Cell == "" && g.Value == "" && ValidGrantRelease(g.Release)
+	case KindProjects:
+		return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Actor == "" && g.Release == "" && g.Cell == "" && g.Value == "" && ValidGrantProject(g.Project)
 	case KindCell:
-		return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Actor == "" && ValidGrantCell(g.Cell) && ValidGrantCellValue(g.Value)
+		return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Actor == "" && g.Release == "" && g.Project == "" && ValidGrantCell(g.Cell) && ValidGrantCellValue(g.Value)
 	}
-	return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Actor == "" && g.Cell == "" && g.Value == ""
+	return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Actor == "" && g.Release == "" && g.Project == "" && g.Cell == "" && g.Value == ""
 }
 
 // ValidGrantBranch reports whether s is one ref's short name a grant can name: one name git

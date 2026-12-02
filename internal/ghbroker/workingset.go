@@ -70,6 +70,11 @@ func createGrantKind(t writeTarget) string {
 // named is "", before the run is read); and the host user's own config still allows that kind
 // (BB-D96). Every failure to read either covers nothing. A dispatch's ref and a run's head are
 // not read here: coveredWrite checks them (runsCovered, approveRunCovered).
+func (b *Broker) repoAllowsKind(repo, kind string) bool {
+	kinds, _, err := config.BrokeredGrantKindsForRepo(Source, SourceHost+"/"+repo)
+	return err == nil && slices.Contains(kinds, kind)
+}
+
 func (b *Broker) userGrantCovers(t writeTarget, argv []string, named string) (string, bool) {
 	kind := createGrantKind(t)
 	a, isRuns := runsOf(argv, t)
@@ -77,7 +82,22 @@ func (b *Broker) userGrantCovers(t writeTarget, argv []string, named string) (st
 		kind = GrantRuns
 	}
 	if _, approve := approveRunOf(argv, t); kind == "" && approve {
-		kind = GrantApproveRun
+		if strings.HasPrefix(named, "fork:") {
+			kind = GrantApproveForkRuns
+		} else {
+			kind = GrantApproveRun
+		}
+	}
+	rel, isRelease := releasesOf(argv, t)
+	if kind == "" && isRelease {
+		kind = GrantReleases
+	}
+	if kind == "" && labelsOf(argv, t) {
+		kind = GrantLabels
+	}
+	proj, isProject := projectsOf(argv, t)
+	if kind == "" && isProject {
+		kind = GrantProjects
 	}
 	if kind == "" || b.authority == nil {
 		return "", false
@@ -98,18 +118,51 @@ func (b *Broker) userGrantCovers(t writeTarget, argv []string, named string) (st
 		}
 		held = runsGrantHeld(f.Grants, t.Repo, workflow)
 	case GrantApproveRun:
+		if named == "" {
+			if approveRunGrantHeld(f.Grants, t.Repo, "") && b.repoAllowsKind(t.Repo, GrantApproveRun) {
+				return GrantApproveRun, true
+			}
+			if approveForkRunGrantHeld(f.Grants, t.Repo, "") && b.repoAllowsKind(t.Repo, GrantApproveForkRuns) {
+				return GrantApproveForkRuns, true
+			}
+			return "", false
+		}
 		held = approveRunGrantHeld(f.Grants, t.Repo, named)
-	}
-	for _, g := range f.Grants {
-		if kind != GrantRuns && kind != GrantApproveRun && g.Kind == kind && grantRepoCovers(g, t.Repo) {
-			held = true
+	case GrantApproveForkRuns:
+		actor := strings.TrimPrefix(named, "fork:")
+		held = approveForkRunGrantHeld(f.Grants, t.Repo, actor)
+	case GrantReleases:
+		mode := rel.Mode
+		if named != "" {
+			mode = named
+		}
+		held = releasesGrantHeld(f.Grants, t.Repo, mode)
+	case GrantLabels:
+		held = labelsGrantHeld(f.Grants, t.Repo)
+	case GrantProjects:
+		if named != "" {
+			allHeld := true
+			for _, board := range strings.Split(named, ",") {
+				if !projectsGrantHeld(f.Grants, t.Repo, board) {
+					allHeld = false
+					break
+				}
+			}
+			held = allHeld
+		} else {
+			held = projectsGrantHeld(f.Grants, t.Repo, proj.Board)
+		}
+	default:
+		for _, g := range f.Grants {
+			if g.Kind == kind && grantRepoCovers(g, t.Repo) {
+				held = true
+			}
 		}
 	}
 	if !held {
 		return "", false
 	}
-	kinds, _, err := config.BrokeredGrantKindsForRepo(Source, SourceHost+"/"+t.Repo)
-	if err != nil || !slices.Contains(kinds, kind) {
+	if !b.repoAllowsKind(t.Repo, kind) {
 		return "", false
 	}
 	return kind, true
@@ -211,14 +264,15 @@ func (b *Broker) coveredWrite(ctx context.Context, fs *factSession, req Request,
 	// shows a granted actor triggered it from the repository itself (approveRunCovered).
 	kind, ok := "", false
 	actor := ""
+	dispatchRef := ""
 	if facts != nil {
-		kind, ok, actor = facts.userKind, facts.userGrant, facts.actor
+		kind, ok, actor, dispatchRef = facts.userKind, facts.userGrant, facts.actor, facts.dispatchRef
 	} else {
 		kind, ok = b.userGrantCovers(t, d.Argv, "")
 	}
-	if ok && kind == GrantApproveRun && facts == nil {
+	if ok && (kind == GrantApproveRun || kind == GrantApproveForkRuns) && facts == nil {
 		var factErr error
-		actor, ok, factErr = b.approveRunCovered(ctx, fs, t, d.Argv, stderr)
+		kind, actor, ok, factErr = b.approveRunCovered(ctx, fs, t, d.Argv, stderr)
 		if isFactLimitErr(factErr) {
 			return ExitNoPerm, factErr.Error(), true
 		}
@@ -233,13 +287,39 @@ func (b *Broker) coveredWrite(ctx context.Context, fs *factSession, req Request,
 		} else {
 			var argv []string
 			var factErr error
-			argv, actor, ok, factErr = b.runsCovered(ctx, fs, t, d.Argv, stderr)
+			argv, actor, dispatchRef, ok, factErr = b.runsCovered(ctx, fs, t, d.Argv, stderr)
 			if isFactLimitErr(factErr) {
 				return ExitNoPerm, factErr.Error(), true
 			}
 			if ok {
 				runs.Argv = argv
 			}
+		}
+	}
+	if ok && kind == GrantReleases {
+		if facts != nil && facts.releasesTried {
+			if facts.pinned == nil {
+				ok = false
+			} else {
+				runs.Argv = facts.pinned
+			}
+		} else {
+			var argv []string
+			var factErr error
+			argv, actor, ok, factErr = b.releasesCovered(ctx, fs, t, d.Argv, stderr)
+			if isFactLimitErr(factErr) {
+				return ExitNoPerm, factErr.Error(), true
+			}
+			if ok {
+				runs.Argv = argv
+			}
+		}
+	}
+	if ok && kind == GrantProjects && facts == nil {
+		var factErr error
+		actor, ok, factErr = b.projectsCovered(ctx, fs, t, d.Argv, stderr)
+		if isFactLimitErr(factErr) {
+			return ExitNoPerm, factErr.Error(), true
 		}
 	}
 	if ok {
@@ -252,6 +332,9 @@ func (b *Broker) coveredWrite(ctx context.Context, fs *factSession, req Request,
 			}
 			if _, still := b.userGrantCovers(t, d.Argv, actor); !still {
 				return errors.New("this workspace's " + kind + " grant no longer holds")
+			}
+			if dispatchRef != "" && !b.dispatchRefCovers(t.Repo, dispatchRef) {
+				return errors.New("this workspace's " + GrantDispatchRefs + " grant no longer holds")
 			}
 			return run(kind, kind)
 		})

@@ -24,6 +24,10 @@ import (
 // it; a covered approval is audited under the set of the same name, as a run is under its.
 const GrantApproveRun = brokerscope.KindApproveRun
 
+// GrantApproveForkRuns is the user grant kind for approving a held workflow run triggered from
+// a fork (GW-D50); a covered approval is audited under the set of the same name.
+const GrantApproveForkRuns = brokerscope.KindApproveForkRuns
+
 // runApproval is one run approval a canonical argv asks for.
 type runApproval struct {
 	RunID string // the run's numeric id, as the endpoint names it
@@ -91,6 +95,18 @@ func approveRunGrantHeld(grants []brokerscope.Grant, repo, actor string) bool {
 	return false
 }
 
+// approveForkRunGrantHeld reports whether grants hold an approve-fork-runs grant on repo (or `*`)
+// naming actor or `*`.
+func approveForkRunGrantHeld(grants []brokerscope.Grant, repo, actor string) bool {
+	for _, g := range grants {
+		if g.Kind == GrantApproveForkRuns && grantRepoCovers(g, repo) &&
+			(actor == "" || g.Actor == brokerscope.AnyActor || strings.EqualFold(g.Actor, actor)) {
+			return true
+		}
+	}
+	return false
+}
+
 // heldRun is what the broker's own read of a run says about it.
 type heldRun struct {
 	Actor    string // triggering_actor.login
@@ -138,34 +154,41 @@ func approveRunHint(argv []string, t writeTarget) string {
 		"then `yolo config apply` on the host); a run from a fork still asks.", a.RunID, t.Repo)
 }
 
-// approveRunCovered is coveredWrite's check of a run approval an approve-run grant may cover:
-// one host read of the run, whose head must be the repository itself and whose triggering actor
-// an approve-run grant must name (or `*`). It returns that actor and true, or says on stderr why
-// the grant does not cover the approval, which then asks.
-func (b *Broker) approveRunCovered(ctx context.Context, fs *factSession, t writeTarget, argv []string, stderr func([]byte)) (string, bool, error) {
+// approveRunCovered is coveredWrite's check of a run approval an approve-run or
+// approve-fork-runs grant may cover: one host read of the run, whose head is either the
+// repository itself (checked against approve-run) or a fork (checked against approve-fork-runs).
+// It returns the matching grant kind, the actor token (prefixed with "fork:" for a fork run) and
+// true, or says on stderr why the grant does not cover the approval, which then asks.
+func (b *Broker) approveRunCovered(ctx context.Context, fs *factSession, t writeTarget, argv []string, stderr func([]byte)) (string, string, bool, error) {
 	a, _ := approveRunOf(argv, t)
 	run, err := b.readRun(ctx, fs, t.Repo, a)
 	switch {
 	case isFactLimitErr(err):
-		return "", false, err
+		return "", "", false, err
 	case isFactWithheldErr(err):
 		stderr([]byte("github-broker: fact read for run " + a.RunID + " on " + t.Repo + " is withheld (" + err.Error() +
 			"), so this workspace's approve-run grant does not cover approving it, which asks\n"))
-		return "", false, err
+		return "", "", false, err
 	case err != nil:
 		stderr([]byte("github-broker: could not read run " + a.RunID + " on " + t.Repo + " (" + err.Error() +
 			"), so this workspace's approve-run grant does not cover approving it, which asks\n"))
-		return "", false, nil
-	case !strings.EqualFold(run.HeadRepo, t.Repo):
-		stderr([]byte("github-broker: run " + a.RunID + "'s head is in " + strconv.Quote(run.HeadRepo) + ", not " + t.Repo +
-			" itself; this workspace's approve-run grant never covers a fork's run, so approving it asks\n"))
-		return "", false, nil
+		return "", "", false, nil
+	}
+	if !strings.EqualFold(run.HeadRepo, t.Repo) {
+		token := "fork:" + run.Actor
+		if _, held := b.userGrantCovers(t, argv, token); !held {
+			stderr([]byte("github-broker: run " + a.RunID + "'s head is in " + strconv.Quote(run.HeadRepo) + ", not " + t.Repo +
+				" itself; this workspace's approve-run grant never covers a fork's run, and no approve-fork-runs grant names " + run.Actor + "; approving it asks (`yolo request github approve_fork_runs '" + run.Actor +
+				"'`" + otherRepoRequest("approve_fork_runs", "'"+run.Actor+"'") + ", then `yolo config apply` on the host, grants it)\n"))
+			return "", "", false, nil
+		}
+		return GrantApproveForkRuns, token, true, nil
 	}
 	if _, held := b.userGrantCovers(t, argv, run.Actor); !held {
 		stderr([]byte("github-broker: run " + a.RunID + " was triggered by " + run.Actor + ", whom no approve-run grant " +
 			"of this workspace names, so approving it asks (`yolo request github approve_runs '" + run.Actor +
 			"'`" + otherRepoRequest("approve_runs", "'"+run.Actor+"'") + ", then `yolo config apply` on the host, grants it)\n"))
-		return "", false, nil
+		return "", "", false, nil
 	}
-	return run.Actor, true, nil
+	return GrantApproveRun, run.Actor, true, nil
 }

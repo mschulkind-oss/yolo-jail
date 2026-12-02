@@ -42,7 +42,9 @@ type writeDecisionFacts struct {
 	userKind           string
 	userGrant          bool
 	actor              string
+	dispatchRef        string
 	runsTried          bool
+	releasesTried      bool
 	workingFound       bool
 	workingEntry       brokerstore.WorkingEntry
 	reliesOnUntil      time.Time
@@ -125,9 +127,9 @@ func (b *Broker) evaluateWrite(ctx context.Context, fs *factSession, req Request
 			coveringGrant, hasCoveringGrant, coveringGrantErr = view.CoveringGrant, view.HasCoveringGrant, view.CoveringErr
 			kind, grant := b.userGrantCovers(t, d.Argv, "")
 			facts.userKind, facts.userGrant = kind, grant
-			if grant && kind == GrantApproveRun {
+			if grant && (kind == GrantApproveRun || kind == GrantApproveForkRuns) {
 				var message bytes.Buffer
-				actor, covered, factErr := b.approveRunCovered(ctx, fs, t, d.Argv, func(p []byte) { message.Write(p) })
+				resolvedKind, actor, covered, factErr := b.approveRunCovered(ctx, fs, t, d.Argv, func(p []byte) { message.Write(p) })
 				facts.message = message.String()
 				if isFactLimitErr(factErr) {
 					facts.limitExceeded = true
@@ -141,6 +143,8 @@ func (b *Broker) evaluateWrite(ctx context.Context, fs *factSession, req Request
 					grant = covered && actor != ""
 					facts.actor, facts.userGrant = actor, grant
 					if grant {
+						kind = resolvedKind
+						facts.userKind = kind
 						_, grant = b.userGrantCovers(t, d.Argv, actor)
 						facts.userGrant = grant
 					}
@@ -149,7 +153,7 @@ func (b *Broker) evaluateWrite(ctx context.Context, fs *factSession, req Request
 			if grant && kind == GrantRuns {
 				facts.runsTried = true
 				var message bytes.Buffer
-				argv, named, covered, factErr := b.runsCovered(ctx, fs, t, d.Argv, func(p []byte) { message.Write(p) })
+				argv, named, dispatchRef, covered, factErr := b.runsCovered(ctx, fs, t, d.Argv, func(p []byte) { message.Write(p) })
 				facts.message = message.String()
 				if isFactLimitErr(factErr) {
 					facts.limitExceeded = true
@@ -163,10 +167,52 @@ func (b *Broker) evaluateWrite(ctx context.Context, fs *factSession, req Request
 					if covered {
 						// actor carries what the transaction re-checks the grant against: for a
 						// runs grant, the workflow a re-run's run was read to be.
-						facts.pinned, facts.actor = argv, named
+						facts.pinned, facts.actor, facts.dispatchRef = argv, named, dispatchRef
 					}
 					grant = covered
 					facts.userGrant = grant
+				}
+			}
+			if grant && kind == GrantReleases {
+				facts.releasesTried = true
+				var message bytes.Buffer
+				argv, mode, covered, factErr := b.releasesCovered(ctx, fs, t, d.Argv, func(p []byte) { message.Write(p) })
+				facts.message = message.String()
+				if isFactLimitErr(factErr) {
+					facts.limitExceeded = true
+					facts.failed = factErr.Error()
+					grant = false
+				} else if isFactWithheldErr(factErr) {
+					facts.withheldFact = true
+					facts.role = brokerstore.RoleWithheldWrite
+					grant = false
+				} else {
+					if covered {
+						facts.pinned, facts.actor = argv, mode
+					}
+					grant = covered
+					facts.userGrant = grant
+				}
+			}
+			if grant && kind == GrantProjects {
+				var message bytes.Buffer
+				board, covered, factErr := b.projectsCovered(ctx, fs, t, d.Argv, func(p []byte) { message.Write(p) })
+				facts.message = message.String()
+				if isFactLimitErr(factErr) {
+					facts.limitExceeded = true
+					facts.failed = factErr.Error()
+					grant = false
+				} else if isFactWithheldErr(factErr) {
+					facts.withheldFact = true
+					facts.role = brokerstore.RoleWithheldWrite
+					grant = false
+				} else {
+					grant = covered && board != ""
+					facts.actor, facts.userGrant = board, grant
+					if grant {
+						_, grant = b.userGrantCovers(t, d.Argv, board)
+						facts.userGrant = grant
+					}
 				}
 			}
 			if grant {

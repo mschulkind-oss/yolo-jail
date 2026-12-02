@@ -90,7 +90,11 @@ func ReadableRemovalPolicies() []RemovalRule {
 		{Path: "requests.git.push_tags", Policy: RemovalEmptyList},
 		{Path: "requests.github.runs", Policy: RemovalEmptyList},
 		{Path: "requests.github.dispatch_workflows", Policy: RemovalEmptyList},
+		{Path: "requests.github.dispatch_refs", Policy: RemovalEmptyList},
 		{Path: "requests.github.approve_runs", Policy: RemovalEmptyList},
+		{Path: "requests.github.approve_fork_runs", Policy: RemovalEmptyList},
+		{Path: "requests.github.releases", Policy: RemovalEmptyList},
+		{Path: "requests.github.projects", Policy: RemovalEmptyList},
 		{Path: "requests.*.repos", Policy: RemovalEmptyList},
 		{Path: "requests.github.repos", Policy: RemovalEmptyList},
 		// A project's `requests.<pack> = "off"` asks for nothing of the pack and takes nothing

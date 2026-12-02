@@ -411,21 +411,21 @@ func TestClassifyAnAccountFlagOnAWriteIsAccountWide(t *testing.T) {
 		outcome Outcome
 		reason  string
 	}{
-		{"secret set X --org other --body y -R o/r", OutcomeOutOfScope, "--org"},
-		{"secret set X --user --body y -R o/r", OutcomeOutOfScope, "--user"},
-		{"secret set X --repos o/r --body y -R o/r", OutcomeOutOfScope, "--repos"},
-		{"secret set X --visibility all --body y -R o/r", OutcomeOutOfScope, "--visibility"},
-		{"secret set X --no-repos-selected --body y -R o/r", OutcomeOutOfScope, "--no-repos-selected"},
-		{"secret delete X --org other -R o/r", OutcomeOutOfScope, "--org"},
-		{"secret delete X --user -R o/r", OutcomeOutOfScope, "--user"},
-		{"variable set X --org other --body y -R o/r", OutcomeOutOfScope, "--org"},
-		{"variable set X --repos o/r --body y -R o/r", OutcomeOutOfScope, "--repos"},
-		{"variable delete X --org other -R o/r", OutcomeOutOfScope, "--org"},
+		{"secret set X --org other --body y -R o/r", OutcomeRefused, "GW-D55"},
+		{"secret set X --user --body y -R o/r", OutcomeRefused, "GW-D55"},
+		{"secret set X --repos o/r --body y -R o/r", OutcomeRefused, "GW-D55"},
+		{"secret set X --visibility all --body y -R o/r", OutcomeRefused, "GW-D55"},
+		{"secret set X --no-repos-selected --body y -R o/r", OutcomeRefused, "GW-D55"},
+		{"secret delete X --org other -R o/r", OutcomeRefused, "GW-D55"},
+		{"secret delete X --user -R o/r", OutcomeRefused, "GW-D55"},
+		{"variable set X --org other --body y -R o/r", OutcomeRefused, "GW-D55"},
+		{"variable set X --repos o/r --body y -R o/r", OutcomeRefused, "GW-D55"},
+		{"variable delete X --org other -R o/r", OutcomeRefused, "GW-D55"},
 		{"secret list --org other -R o/r", OutcomeOutOfScope, "--org"},
-		// The repository's own secrets and variables stay in scope.
-		{"secret set X --body y -R o/r", OutcomeWindowed, ""},
-		{"secret set X --env prod --body y -R o/r", OutcomeWindowed, ""},
-		{"variable delete X -R o/r", OutcomeWindowed, ""},
+		// The repository's own secrets and variables are also refused under GW-D55.
+		{"secret set X --body y -R o/r", OutcomeRefused, "GW-D55"},
+		{"secret set X --env prod --body y -R o/r", OutcomeRefused, "GW-D55"},
+		{"variable delete X -R o/r", OutcomeRefused, "GW-D55"},
 		// issue develop --branch-repo names the repository the branch is made in.
 		{"issue develop 1 --branch-repo other/x -R o/r", OutcomeOutOfScope, "other/x is outside"},
 		{"issue develop 1 --list --branch-repo other/x -R o/r", OutcomeOutOfScope, "other/x is outside"},
@@ -450,11 +450,14 @@ func TestClassifyAnAccountFlagOnAWriteIsAccountWide(t *testing.T) {
 func TestEveryAccountShapedFlagIsReviewed(t *testing.T) {
 	shaped := regexp.MustCompile(`^(org|user|owner|enterprise|repos|.*-owner|.*-repo|no-repos-selected|visibility)$`)
 	filters := map[string]string{
-		"run list --user":             "filters runs by who triggered them",
-		"repo edit --visibility":      "the repository's own visibility",
-		"search commits --visibility": "a search filter, under the search rule",
-		"search issues --visibility":  "a search filter, under the search rule",
-		"search prs --visibility":     "a search filter, under the search rule",
+		"run list --user":              "filters runs by who triggered them",
+		"repo edit --visibility":       "the repository's own visibility",
+		"search commits --visibility":  "a search filter, under the search rule",
+		"search issues --visibility":   "a search filter, under the search rule",
+		"search prs --visibility":      "a search filter, under the search rule",
+		"project item-add --owner":     "project board owner, checked against the workspace's projects grant",
+		"project item-edit --owner":    "project board owner, checked against the workspace's projects grant",
+		"project item-archive --owner": "project board owner, checked against the workspace's projects grant",
 	}
 	for path, c := range grammar {
 		if isGroup(path) || refusedFor(&parsed{cmd: c}) != "" || isAccountWide(path) || path == "api" {

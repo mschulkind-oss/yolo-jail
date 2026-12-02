@@ -89,6 +89,9 @@ func apiScope(p *parsed, fieldRepo string) scopeResult {
 		if !ValidRepo(repo) {
 			return scopeResult{refused: fmt.Sprintf("gh api endpoint %q names no valid OWNER/REPO", endpoint)}
 		}
+		if refused := apiWriteRefusal(path, method, m[3]); refused != "" {
+			return scopeResult{refused: refused}
+		}
 		return scopeResult{repos: []string{repo}, argv: p.canonical(),
 			apiRead: method == "GET" || method == "HEAD"}
 	default:
@@ -154,6 +157,51 @@ func fillPlaceholders(s, fieldRepo string, ghFills bool) (string, string) {
 			"Spell OWNER, REPO and the branch out", s, out)
 	}
 	return out, ""
+}
+
+// apiWriteRefusal enforces GW-D55 hard refusals for `gh api` calls under repos/{o}/{r}: every
+// REST DELETE (OQ-GW16 Option A) and any write to settings, secrets, variables, deploy keys,
+// rulesets, branch protection, collaborators, or transfer.
+func apiWriteRefusal(path, method, suffix string) string {
+	if method == "DELETE" {
+		rest := strings.Split(strings.ToLower(strings.Trim(suffix, "/")), "/")
+		if len(rest) == 3 && rest[0] == "pulls" && rest[2] == "requested_reviewers" {
+			return "REST DELETE is never brokered (GW-D55, OQ-GW16); use `gh pr edit <number> --remove-reviewer <login>` (an edit in the working set) or run `gh api -X DELETE " + path + "` on the host outside the jail"
+		}
+		if len(rest) == 3 && rest[0] == "issues" && rest[2] == "assignees" {
+			return "REST DELETE is never brokered (GW-D55, OQ-GW16); use `gh issue edit <number> --remove-assignee <login>` (an edit in the working set) or run `gh api -X DELETE " + path + "` on the host outside the jail"
+		}
+		return fmt.Sprintf("REST DELETE on %q is never brokered (GW-D55); run `gh api -X DELETE %s` on the host outside the jail", path, path)
+	}
+	if method == "GET" || method == "HEAD" {
+		return ""
+	}
+	sub := strings.ToLower(strings.Trim(suffix, "/"))
+	switch {
+	case sub == "" || sub == "properties/values" || sub == "automated-security-fixes" ||
+		sub == "vulnerability-alerts" || sub == "private-vulnerability-reporting":
+		return fmt.Sprintf("changing repository settings (%s) is never brokered (GW-D55); run it on the host outside the jail", path)
+	case sub == "transfer":
+		return fmt.Sprintf("transferring a repository (%s) is never brokered (GW-D55); run it on the host outside the jail", path)
+	case sub == "keys" || strings.HasPrefix(sub, "keys/"):
+		return fmt.Sprintf("managing deploy keys (%s) is never brokered (GW-D55); run `gh repo deploy-key` on the host outside the jail", path)
+	case sub == "rulesets" || strings.HasPrefix(sub, "rulesets/"):
+		return fmt.Sprintf("managing repository rulesets (%s) is never brokered (GW-D55); run it on the host outside the jail", path)
+	case sub == "collaborators" || strings.HasPrefix(sub, "collaborators/") ||
+		sub == "invitations" || strings.HasPrefix(sub, "invitations/"):
+		return fmt.Sprintf("managing repository collaborators (%s) is never brokered (GW-D55); run it on the host outside the jail", path)
+	case strings.HasPrefix(sub, "branches/") && (strings.HasSuffix(sub, "/protection") || strings.Contains(sub, "/protection/")):
+		return fmt.Sprintf("managing branch protection (%s) is never brokered (GW-D55); run it on the host outside the jail", path)
+	case sub == "actions/secrets" || strings.HasPrefix(sub, "actions/secrets/") ||
+		sub == "dependabot/secrets" || strings.HasPrefix(sub, "dependabot/secrets/") ||
+		sub == "codespaces/secrets" || strings.HasPrefix(sub, "codespaces/secrets/") ||
+		(strings.HasPrefix(sub, "environments/") && (strings.Contains(sub, "/secrets/") || strings.HasSuffix(sub, "/secrets"))):
+		return fmt.Sprintf("managing repository secrets (%s) is never brokered (GW-D55); run `gh secret` on the host outside the jail", path)
+	case sub == "actions/variables" || strings.HasPrefix(sub, "actions/variables/") ||
+		(strings.HasPrefix(sub, "environments/") && (strings.Contains(sub, "/variables/") || strings.HasSuffix(sub, "/variables"))):
+		return fmt.Sprintf("managing repository variables (%s) is never brokered (GW-D55); run `gh variable` on the host outside the jail", path)
+	}
+	return ""
 }
 
 // graphqlWhy is why raw GraphQL is account-wide however its query reads (BB-D61). A query

@@ -183,13 +183,26 @@ func requestCapabilityEdit(decl config.ReadableBrokerDeclaration, subject, capab
 				"  For example:  %s %s nightly.yml\n", subject, capability, resource, cmd, capability)
 		}
 		return "add", resource, ""
-	case requestGrantKind(decl, capability) == brokerscope.KindApproveRun:
+	case requestGrantKind(decl, capability) == brokerscope.KindApproveRun,
+		requestGrantKind(decl, capability) == brokerscope.KindApproveForkRuns:
 		if resource == "" || !brokerscope.ValidGrantActor(resource) {
 			return "", "", fmt.Sprintf("yolo request: %s %s takes one GitHub login, such as 'github-actions[bot]', or * for every actor; got %q.\n"+
 				"  For example:  %s %s 'github-actions[bot]'\n", subject, capability, resource, cmd, capability)
 		}
 		return "add", resource, ""
-	case requestTakesRef(decl, capability):
+	case requestGrantKind(decl, capability) == brokerscope.KindReleases:
+		if resource == "" || !brokerscope.ValidGrantRelease(resource) {
+			return "", "", fmt.Sprintf("yolo request: %s %s takes \"draft\" or \"publish\"; got %q.\n"+
+				"  For example:  %s %s draft\n", subject, capability, resource, cmd, capability)
+		}
+		return "add", resource, ""
+	case requestGrantKind(decl, capability) == brokerscope.KindProjects:
+		if resource == "" || !brokerscope.ValidGrantProject(resource) {
+			return "", "", fmt.Sprintf("yolo request: %s %s takes one project board <owner>/<number>, such as acme/5; got %q.\n"+
+				"  For example:  %s %s acme/5\n", subject, capability, resource, cmd, capability)
+		}
+		return "add", resource, ""
+	case requestGrantKind(decl, capability) == brokerscope.KindDispatchRefs || requestTakesRef(decl, capability):
 		if resource == "" || !brokerscope.ValidGrantRefPattern(resource) {
 			return "", "", fmt.Sprintf("yolo request: %s %s takes one ref name git accepts, such as main or patch/*; got %q.\n"+
 				"  For example:  %s %s main\n", subject, capability, resource, cmd, capability)

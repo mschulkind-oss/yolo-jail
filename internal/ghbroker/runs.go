@@ -28,6 +28,10 @@ import (
 // packs/github declares it; a covered command is audited under the set of the same name.
 const GrantRuns = brokerscope.KindRuns
 
+// GrantDispatchRefs is the user grant kind that widens a `runs` grant from the default branch
+// to matching branch names or patterns, pinned to `refs/heads/<name>` (GW-D49).
+const GrantDispatchRefs = brokerscope.KindDispatchRefs
+
 // The commands a runs grant can cover.
 const (
 	runsDispatch = "dispatch"
@@ -86,6 +90,48 @@ func runsGrantHeld(grants []brokerscope.Grant, repo, workflow string) bool {
 		}
 	}
 	return false
+}
+
+// dispatchRefsGrantHeld reports whether grants hold a dispatch-refs grant on repo (or `*`)
+// matching branch.
+func dispatchRefsGrantHeld(grants []brokerscope.Grant, repo, branch string) bool {
+	for _, g := range grants {
+		if g.Kind == GrantDispatchRefs && grantRepoCovers(g, repo) &&
+			brokerscope.RefPatternMatches(g.Branch, branch) {
+			return true
+		}
+	}
+	return false
+}
+
+// dispatchRefBranch returns the branch name when ref is a branch ref (a plain branch name or
+// `refs/heads/<branch>`), and false for a tag ref (`refs/tags/...`) or any other `refs/...`.
+func dispatchRefBranch(ref string) (string, bool) {
+	if ref == "" {
+		return "", false
+	}
+	if strings.HasPrefix(ref, "refs/") {
+		branch, ok := strings.CutPrefix(ref, "refs/heads/")
+		if !ok || !plainBranchName(branch) {
+			return "", false
+		}
+		return branch, true
+	}
+	if !plainBranchName(ref) {
+		return "", false
+	}
+	return ref, true
+}
+
+func (b *Broker) dispatchRefCovers(repo, branch string) bool {
+	if b.authority == nil || branch == "" {
+		return false
+	}
+	f, err := b.authority.live()
+	if err != nil || !dispatchRefsGrantHeld(f.Grants, repo, branch) {
+		return false
+	}
+	return b.repoAllowsKind(repo, GrantDispatchRefs)
 }
 
 // runHead is what the broker's own read of a run says about what a re-run would execute.
@@ -161,40 +207,50 @@ func (b *Broker) defaultBranch(ctx context.Context, fs *factSession, repo string
 // its head and be of a workflow a runs grant names; a cancel needs nothing more. It returns the
 // argv that runs, the workflow the transaction re-checks the grant against ("" for a cancel),
 // and true; or says on stderr why the grant does not cover the command, which then asks.
-func (b *Broker) runsCovered(ctx context.Context, fs *factSession, t writeTarget, argv []string, stderr func([]byte)) ([]string, string, bool, error) {
+func (b *Broker) runsCovered(ctx context.Context, fs *factSession, t writeTarget, argv []string, stderr func([]byte)) ([]string, string, string, bool, error) {
 	a, ok := runsOf(argv, t)
 	if !ok {
-		return nil, "", false, nil
+		return nil, "", "", false, nil
 	}
 	switch a.Op {
 	case runsCancel:
-		return argv, "", true, nil
+		return argv, "", "", true, nil
 	case runsDispatch:
 		w := a.Dispatch
 		def, onDefault, err := b.onDefaultBranch(ctx, fs, t.Repo, w)
 		switch {
 		case isFactLimitErr(err):
-			return nil, "", false, err
+			return nil, "", "", false, err
 		case isFactWithheldErr(err):
 			stderr([]byte("github-broker: fact read for " + t.Repo + "'s default branch is withheld (" + err.Error() +
 				"), so this workspace's runs grant does not cover this run, which asks\n"))
-			return nil, "", false, err
+			return nil, "", "", false, err
 		case err != nil:
 			stderr([]byte("github-broker: could not read " + t.Repo + "'s default branch (" + err.Error() +
 				"), so this workspace's runs grant does not cover this run, which asks\n"))
-			return nil, "", false, nil
+			return nil, "", "", false, nil
 		case !onDefault:
+			branch, isBranch := dispatchRefBranch(w.Ref)
+			if isBranch && b.dispatchRefCovers(t.Repo, branch) {
+				pinned, pinOK := pinnedDispatchArgv(argv, t, branch)
+				if !pinOK {
+					stderr([]byte("github-broker: could not pin this run of " + w.Workflow + " to refs/heads/" + branch +
+						", so this workspace's dispatch_refs grant does not cover it, which asks\n"))
+					return nil, "", "", false, nil
+				}
+				return pinned, w.Workflow, branch, true, nil
+			}
 			stderr([]byte("github-broker: this workspace's runs grant covers a run of " + w.Workflow +
 				" on " + t.Repo + "'s default branch (" + def + ") only; this run on " + w.Ref + " asks\n"))
-			return nil, "", false, nil
+			return nil, "", "", false, nil
 		}
 		pinned, pinOK := pinnedDispatchArgv(argv, t, def)
 		if !pinOK {
 			stderr([]byte("github-broker: could not pin this run of " + w.Workflow + " to refs/heads/" + def +
 				", so this workspace's runs grant does not cover it, which asks\n"))
-			return nil, "", false, nil
+			return nil, "", "", false, nil
 		}
-		return pinned, w.Workflow, true, nil
+		return pinned, w.Workflow, "", true, nil
 	}
 	named := "run " + a.RunID
 	if a.JobID != "" {
@@ -202,17 +258,17 @@ func (b *Broker) runsCovered(ctx context.Context, fs *factSession, t writeTarget
 	}
 	run, err := b.readRunHead(ctx, fs, t.Repo, a)
 	if isFactLimitErr(err) {
-		return nil, "", false, err
+		return nil, "", "", false, err
 	}
 	if isFactWithheldErr(err) {
 		stderr([]byte("github-broker: fact read for " + named + " on " + t.Repo + " is withheld (" + err.Error() +
 			"), so this workspace's runs grant does not cover re-running it, which asks\n"))
-		return nil, "", false, err
+		return nil, "", "", false, err
 	}
 	if err != nil {
 		stderr([]byte("github-broker: could not read " + named + " on " + t.Repo + " (" + err.Error() +
 			"), so this workspace's runs grant does not cover re-running it, which asks\n"))
-		return nil, "", false, nil
+		return nil, "", "", false, nil
 	}
 	if a.JobID != "" {
 		named = "run " + run.ID + " (of job " + a.JobID + ")"
@@ -220,32 +276,32 @@ func (b *Broker) runsCovered(ctx context.Context, fs *factSession, t writeTarget
 	if !strings.EqualFold(run.HeadRepo, t.Repo) {
 		stderr([]byte("github-broker: " + named + "'s head is in " + strconv.Quote(run.HeadRepo) + ", not " + t.Repo +
 			" itself; a runs grant never covers re-running a fork's run, so this re-run asks\n"))
-		return nil, "", false, nil
+		return nil, "", "", false, nil
 	}
 	def, err := b.defaultBranch(ctx, fs, t.Repo)
 	if isFactLimitErr(err) {
-		return nil, "", false, err
+		return nil, "", "", false, err
 	}
 	if isFactWithheldErr(err) {
 		stderr([]byte("github-broker: fact read for " + t.Repo + "'s default branch is withheld (" + err.Error() +
 			"), so this workspace's runs grant does not cover re-running " + named + ", which asks\n"))
-		return nil, "", false, err
+		return nil, "", "", false, err
 	}
 	if err != nil {
 		stderr([]byte("github-broker: could not read " + t.Repo + "'s default branch (" + err.Error() +
 			"), so this workspace's runs grant does not cover re-running " + named + ", which asks\n"))
-		return nil, "", false, nil
+		return nil, "", "", false, nil
 	}
 	if run.HeadBranch != def {
 		stderr([]byte("github-broker: " + named + " ran on " + strconv.Quote(run.HeadBranch) + ", not " + t.Repo +
 			"'s default branch (" + def + "); a runs grant re-runs a run of the default branch only, so this re-run asks\n"))
-		return nil, "", false, nil
+		return nil, "", "", false, nil
 	}
 	if _, held := b.userGrantCovers(t, argv, run.Workflow); !held {
 		stderr([]byte("github-broker: " + named + " is a run of " + run.Workflow + ", which no runs grant of this workspace names, " +
 			"so re-running it asks (`yolo request github runs " + run.Workflow + "`" + otherRepoRequest("runs", run.Workflow) +
 			", then `yolo config apply` on the host, grants it)\n"))
-		return nil, "", false, nil
+		return nil, "", "", false, nil
 	}
-	return argv, run.Workflow, true, nil
+	return argv, run.Workflow, "", true, nil
 }

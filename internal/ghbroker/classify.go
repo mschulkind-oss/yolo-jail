@@ -322,6 +322,20 @@ func repoScope(p *parsed, fieldRepo string) scopeResult {
 			argv = append(argv, fieldRepo)
 		}
 	default:
+		if p.cmd.path == "project item-add" {
+			urls := p.values("url")
+			if len(urls) == 1 && strings.HasPrefix(urls[0], "https://github.com/") {
+				if r := repoFromGitHubURL(urls[0]); r != "" {
+					add(r)
+					break
+				}
+			}
+			return scopeResult{account: true, next: "Name the item's repository with --url https://github.com/OWNER/REPO/issues/<n>."}
+		}
+		if (p.cmd.path == "project item-edit" || p.cmd.path == "project item-archive") && fieldRepo != "" && ValidRepo(fieldRepo) {
+			add(fieldRepo)
+			break
+		}
 		if len(sr.repos) == 0 {
 			return scopeResult{account: true}
 		}

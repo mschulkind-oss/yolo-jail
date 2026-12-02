@@ -229,7 +229,7 @@ func (b *Broker) fileAsk(ctx context.Context, fs *factSession, req Request, jail
 	runsWorkflow, runsOK := "", false
 	if kind, held := b.userGrantCovers(target, current.Argv, ""); isRuns && held && kind == GrantRuns {
 		var factErr error
-		_, runsWorkflow, runsOK, factErr = b.runsCovered(ctx, fs, target, current.Argv, func([]byte) {})
+		_, runsWorkflow, _, runsOK, factErr = b.runsCovered(ctx, fs, target, current.Argv, func([]byte) {})
 		if isFactLimitErr(factErr) {
 			return "", askCoverage{}, factErr
 		}

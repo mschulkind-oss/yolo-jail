@@ -48,7 +48,17 @@ var refusedCommands = []refusedCommand{
 	{path: "attestation verify", why: "it reads a host file the command names"},
 	{path: "release verify-asset", why: "it reads a host file the command names"},
 	{path: "release upload", why: "it uploads host files the command names"},
-	{path: "repo deploy-key add", why: "it uploads a host file the command names"},
+	{path: "repo deploy-key add", why: "it uploads a host file the command names; run `gh repo deploy-key add` on the host outside the jail"},
+	{path: "repo deploy-key", except: []string{"repo deploy-key list"},
+		why: "it manages repository deploy keys (GW-D55); run `gh repo deploy-key` on the host outside the jail"},
+	{path: "repo edit", why: "it changes repository settings (GW-D55); run `gh repo edit` on the host outside the jail"},
+	{path: "repo delete", why: "it deletes a repository (GW-D55); run `gh repo delete` on the host outside the jail"},
+	{path: "repo archive", why: "it archives a repository (GW-D55); run `gh repo archive` on the host outside the jail"},
+	{path: "repo unarchive", why: "it unarchives a repository (GW-D55); run `gh repo unarchive` on the host outside the jail"},
+	{path: "secret", except: []string{"secret list"},
+		why: "it manages repository secrets (GW-D55); run `gh secret` on the host outside the jail"},
+	{path: "variable", except: []string{"variable list", "variable get"},
+		why: "it manages repository variables (GW-D55); run `gh variable` on the host outside the jail"},
 	{path: "ssh-key add", why: "it uploads a host file the command names"},
 	{path: "gpg-key add", why: "it uploads a host file the command names"},
 	{path: "skill", why: "it installs, reads or publishes agent skills on the host's disk"},
@@ -303,7 +313,10 @@ var readOnly = map[string]readRule{
 // accountWide are command paths (or groups, by prefix) that touch the account rather
 // than one repository, whatever they are passed: out of scope in every set (§5.6).
 var accountWide = []string{
-	"gist", "org", "project", "ssh-key", "gpg-key", "status", "search repos", "repo list",
+	"gist", "org", "project create", "project close", "project edit", "project delete",
+	"project copy", "project link", "project unlink", "project mark-template",
+	"project field-create", "project field-delete", "project item-create", "project item-delete",
+	"ssh-key", "gpg-key", "status", "search repos", "repo list",
 	"repo create", "repo fork", "agent-task list", "agent-task view", "codespace",
 	"extension", "attestation trusted-root", "completion", "licenses",
 }
