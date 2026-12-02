@@ -2,6 +2,7 @@
 title: "Implementation plan: startup tracing"
 status: accepted
 stage: DECIDED
+planning-actions: none
 next: "U6b3 A, B and C are landed (449c16ab6, 1c6d0dfc9, b71d0cb31, plus symlinked-home fix 00a884893); next are U6c (deliberate child carriers), U7b (confined jail-source registration/refresh), U8 (remaining host spans), U9 (macos-user), U10 (preparation acts) and U12 (references)"
 depends-on:
   - startup-tracing.md
@@ -10,6 +11,8 @@ summary: "Tree-grounded inventory of source-built tracing foundations and the un
 ---
 
 # Implementation plan: startup tracing
+
+**Design stamped at:** 811505740b4a41b483b937fed4a76e4276fb66cb
 
 **Status:** 2026-11-23. Caller/source map refreshed against `0d91fbda84c1f3ef99422badca118d13400e2a7c`, tree `c346b22a08bfdd94366b1ae04c9b1e1c2da1b57c`; joined-lifetime adapter `7f1be8842e819f301ef1f5822952f83394f5fd3f` is an ancestor. The accepted behavior is in [startup tracing](startup-tracing.md). U6b3 A (launcher ownership), B (keeper joining) and C (final argv propagation) are built as source; native guest propagation remains U9. This partial plan is not evidence that production tracing is built or that tests, endpoints, backends, runtime containment, or overhead gates passed.
 
@@ -84,6 +87,94 @@ Prospective commands in this plan are inner payloads, not executable authorizati
 The reviewed profile must establish actual source identity agreement; a fresh five-ASCII-byte basename and 30-byte UTF-8 fixture path with initially absent fixture/process/socket selector; and a native census validator that consumes the actual sole marker before initializer execution. Create an empty numeric mode-0600 audit descriptor before initialization and verify opened/named identity match. Execute an operational deny command and record integer result 97. Review the entire source guard, including wrapper AST, selector branches, roots/modes, reader definitions and their call sites. Validate the correct owned fixture and refusal of wrong-root/mode variants. Validate the recorded Go settings separately from the owner-approved cache/toolchain paths; preserve those approved paths without inventing private caches or inheriting live HOME/broker configuration. Post-initializer effective `GOFLAGS` must be empty, then only `-p=2`. Use the exact named nonsecret environment, private fixture HOME/runtime/context directories, operational deny PATH, `LC_CTYPE=C.UTF-8`, `PYTHONDONTWRITEBYTECODE=1`, and umask 022 for test execution; keep evidence directories/files owner-only. Source inspection/profile preparation does not establish full runtime OS/storage containment.
 
 For each red and green independently, preserve typed source/control/runner/inspector results, actual matched test names, guard and cleanup receipts, and before/after candidate/ref/source/index comparisons; only the observation time and cross-snapshot index inode may differ, and index-writer identity remains unproven unless independently established. Do not reuse consumed markers, historical profiles or fixtures; do not print native/context/environment/token payloads; do not use label or substring matching in place of source review; and never relabel a baseline run as candidate evidence. If policy or dependencies change, review a new profile. Read-only formatter diffs and native edits are required; any formatting recipe/commit step needs separate authorization and verification. Missing admission is a stop, not a reason to bypass controls. A profile does not prove runtime OS/storage containment.
+
+## Tasks
+
+U1–U5, U6a, U6b1, U6b2, U6b3 A/B/C (`449c16ab6`, `1c6d0dfc9`, `eae9da26e`, `b71d0cb31`, `00a884893`), U7a, and U11 are already built on main and summarized above. Only the remaining unbuilt units (`u6c`, `u7b`, `u8a`, `u8b`, `u9`, `u10`, `u12`) follow; detailed contracts, seams, and proof obligations are in [Unit contracts and remaining tasks](#unit-contracts-and-remaining-tasks) below.
+
+### Task u6c: Deliberate build and capture joins
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Verify:** `go test -short ./internal/cli`
+- **Criteria:**
+  - **c1:** In-process sub-launches reuse the collector/sink and explicit waiting-span parent; in-process capture opens no duplicate sink.
+  - **c2:** The separate fork-build child receives canonical context only via the hidden `--trace-context` argument parsed with `perf.ParseContext`.
+  - **c3:** Absent or invalid context follows ordinary gates, never echoes input, and never creates a replacement trace.
+  - **c4:** Two concurrent build keys get distinct child spans with key attributes and a common parent.
+- **Implementation:** See [U6c — deliberate build and capture joins](#u6c--deliberate-build-and-capture-joins). Scoped to `internal/cli/buildpool.go`, `internal/cli/buildreport.go`, `internal/cli/forkbuildchild.go`, `internal/cli/capturehost.go`, and build/capture tests.
+
+### Task u7b: Confined jail source registration and transactional refresh
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Verify:** `go test -short ./internal/cli/run ./internal/tracefile ./internal/jailtrace ./internal/entrypoint`
+- **Criteria:**
+  - **c1:** Host-private source registration stores validated workspace/setup/backend and source-relative name outside the log root and outside service-retirement state (max 16 instances, 4,096 registry bytes/trace at peak), with no locator in metadata, exported attributes, or diagnostics.
+  - **c2:** Dynamic source path `~/.local/state/yolo-jail-traces/.yolo-trace-<traceid>.jsonl` is applied consistently to Go and generated shell producers without mount widening or per-file binds.
+  - **c3:** Descriptor-relative no-follow opening, continuity/type/ownership validation, bounded reads, occurrence identity `(source instance, absolute byte offset)`, unambiguous byte-offset pairing on exact eligible producer spelling, clock calibration before window filtering, frozen explicit host-wait parent, and monotonic transactional snapshot+bookkeeping refresh are implemented using existing `tracefile.ParseJailSource`.
+  - **c4:** Stale, shortened, replaced, or unsafe sources preserve the last good snapshot and report a bounded category/count without leaking raw spellings, payloads, or paths.
+- **Implementation:** See [U7b — confined source registration and transactional refresh](#u7b--confined-source-registration-and-transactional-refresh). Scoped to `internal/cli/run/jailperf.go`, `internal/cli/run/run.go`, `internal/cli/run/keeper.go`, `internal/jailtrace/jailtrace.go`, `internal/entrypoint/programphaseperf.go`, `internal/tracefile/`, and new U7b files/tests.
+
+### Task u8a: Remaining host startup phase spans and wrapper start time
+
+- **Seat:** build
+- **After:** u7b
+- **Waits on questions:** none
+- **Verify:** `go test -short ./internal/cli/run && python3 -m unittest scripts/test_matched_bundle.py`
+- **Criteria:**
+  - **c1:** Add only the genuinely dark host span families from design [§5.6](startup-tracing.md#56-what-is-added-to-the-record) (`process.wrapper`, `process.pre_collector`, phase 1 steps, pack staging, steps between `probes.done` and workspace lock, `container.create`) without duplicating existing spans, keeping `probes.done` as a mark.
+  - **c2:** Use actual available start evidence for wrapper and pre-collector intervals without inventing unavailable OS-start timestamps.
+  - **c3:** Event-driven `Run` tests and `scripts/test_matched_bundle.py` cover the added spans and wrapper start-time carrier.
+- **Implementation:** See [U8 — host gaps and service startup](#u8--host-gaps-and-service-startup). Scoped to `internal/cli/run/run.go`, `scripts/matched-bundle.py`, `scripts/test_matched_bundle.py`, and run tests.
+
+### Task u8b: Host service startup and readiness spans
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Verify:** `go test -short ./internal/cli/run ./internal/hostservice`
+- **Criteria:**
+  - **c1:** Record one span per host service inside `launch.start_loopholes`, distinguishing reused services (`reused` attribute, no child lane) from newly launched services.
+  - **c2:** Inside each launched service's own lane, record a `service.startup` span ending at the actual readiness event.
+  - **c3:** Put explicit trace context in the durable environment before startup-reason fd reconstruction so ambient/manifest env never overrides it and startup reason survives; failed startup leaves partial trace evidence without changing retry semantics.
+- **Implementation:** See [U8 — host gaps and service startup](#u8--host-gaps-and-service-startup). Scoped to `internal/cli/run/loopholesruntime.go`, `internal/hostservice/`, and tests.
+
+### Task u9: macos-user propagation and streaming trace source
+
+- **Seat:** build
+- **After:** u7b
+- **Waits on questions:** none
+- **Verify:** `go test -short ./internal/macosuser ./internal/entrypoint`
+- **Criteria:**
+  - **c1:** Pass explicit trace context in the macos-user session environment file for bootstrap and guest daemons, never treating ordinary environment as a launcher carrier.
+  - **c2:** Read the streaming trace source alongside unchanged `boot-perf.log` for fresh and attach sessions, degrading to missing source when mapping is unavailable.
+  - **c3:** Fake `Deps` command/env tests run on Linux and any native Mac verification is recorded explicitly without claiming cross-platform proof from Linux fakes.
+- **Implementation:** See [U9 — macos-user propagation and source](#u9--macos-user-propagation-and-source). Scoped to `internal/macosuser/orchestrator.go`, `internal/macosuser/bootperf.go`, Darwin entrypoint/session environment seams, and tests.
+
+### Task u10: Independent preparation acts
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Verify:** `go test -short ./internal/cli ./internal/tracefile`
+- **Criteria:**
+  - **c1:** Each scheduler or background-advance act mints its own `preparation` trace when it owns the act (never a child of a launch), closes its root on completion, preserves cancellation, and mints nothing on lock-skip.
+  - **c2:** Summary overlap lists concurrent acts by time without assigning a launch parent.
+  - **c3:** Channel-driven tests cover ordinary/plain/advance runners and lock-skip.
+- **Implementation:** See [U10 — independent preparation acts](#u10--independent-preparation-acts). Scoped to `internal/cli/preparationscheduler.go`, `internal/cli/backgroundadvance.go`, `internal/tracefile/`, and tests.
+
+### Task u12: Startup tracing reference and CLI documentation
+
+- **Seat:** docs
+- **After:** u6c, u7b, u8a, u8b, u9, u10
+- **Waits on questions:** none
+- **Criteria:**
+  - **c1:** Update `docs/reference/perf-logging.md` and overlapping user CLI/config references to document `yolo trace list|show|export` (workspace selection, output behavior, explicit `--otlp-endpoint` network boundary) and landed production trace collection accurately (separate trace sink/gate, unchanged `host-perf.log` and `yolo-perf.log`).
+  - **c2:** Leave roadmap, `AGENTS.md`, `CHANGELOG.md`, and `docs/design/startup-tracing.md` untouched; validate links and claims across touched Markdown files.
+- **Implementation:** See [U12 — references that match existing CLI and future collection](#u12--references-that-match-existing-cli-and-future-collection).
 
 ## Unit contracts and remaining tasks
 
