@@ -101,7 +101,7 @@ func readSelectedPackView(fsys fs.FS, sourceRoot, diagnosticRoot, name string, s
 	problems = append(problems, conventionProblems...)
 	problems = append(problems, validateSignInBundles(name, decl, mcpsignin.FSReader{FS: selectedFS})...)
 	selected := &Pack{
-		Name: name, OverlayFiles: overlayFiles, Root: diagnosticRoot, Decl: decl, SkewNotes: skewNotes,
+		Name: name, OverlayFiles: overlayFiles, Root: diagnosticRoot, Decl: decl, HasManifest: manifestName != "", SkewNotes: skewNotes,
 	}
 	identity, err := declarationIdentity(decl)
 	if err != nil {

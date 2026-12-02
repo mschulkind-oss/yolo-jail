@@ -145,6 +145,11 @@ type Pack struct {
 	// Decl is the parsed manifest. Never nil — a pack with no pack.json gets an empty
 	// one, because a skills-only pack must stay zero-ceremony.
 	Decl *packdecl.Manifest
+	// HasManifest reports whether this pack was loaded from a directory carrying a yolo
+	// manifest (pack.toml, pack.json, or pack.jsonc). False for manifest-less packs, which
+	// allows Pack.InferredRootPluginTier to distinguish an omitted skills_tier on a manifested
+	// pack (stays flat, PN-D14) from a manifest-less root plugin (MOD-D1).
+	HasManifest bool
 	// SkewNotes are the version-skew reports from a TOLERANT manifest read
 	// (TolerateSkew) or a host USE READ (LoadDirForUse): one line per contribution skipped,
 	// or kept without a field, because this build does not know its kind, its `via` or a
@@ -1305,7 +1310,7 @@ func loadDir(root, name string, forUse, followLocalLinks bool) (*Pack, []string)
 	}
 	return &Pack{
 		Name: name, OverlayFiles: overlayFiles,
-		Root: root, Decl: decl, SkewNotes: skewNotes,
+		Root: root, Decl: decl, HasManifest: manifestFound != "", SkewNotes: skewNotes,
 	}, problems
 }
 

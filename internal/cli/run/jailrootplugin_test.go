@@ -94,14 +94,14 @@ func assertModDeliveredWhole(t *testing.T, dest, name string) {
 
 // A NAMESPACED pack whose root is a mod, with no skills/ folder, reaches the jail whole: the mod
 // lands at ~/.claude/skills/first-mod/, its hooks module included, exactly as the host writes it.
-// Both shapes the research measured: the pack declaring the destination itself, and the pack
-// declaring only its tier, which reaches the jail's destinations by the jail's own fan-out
-// (packskillsdelivery_test.go) like any other pack's skills.
+// Three shapes: the pack declaring the destination itself, the pack declaring only its tier, and
+// (MOD-D1) a manifest-less root plugin repository with no pack.json/pack.toml at all.
 func TestAJailDeliversARootModWithNoSkillsFolder(t *testing.T) {
 	for _, tc := range []struct{ name, packJSON string }{
 		{"declaring its destination", `{"name":"first-mod","skills_tier":"namespaced",` +
 			`"contributes":[{"kind":"skills","into":".claude/skills"}]}`},
 		{"declaring only its tier", `{"name":"first-mod","skills_tier":"namespaced"}`},
+		{"manifest-less root plugin", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := packHome(t)
@@ -112,31 +112,65 @@ func TestAJailDeliversARootModWithNoSkillsFolder(t *testing.T) {
 	}
 }
 
-// THE FLAT DEFAULT STILL HOLDS: a pack with no pack.json is flat, and a flat skills folder can
+// THE FLAT DEFAULT STILL HOLDS FOR MANIFESTED PACKS (PN-D14, MOD-D1): a manifested pack that
+// omits `skills_tier` or sets `skills_tier = "flat"` stays flat, and a flat skills folder can
 // carry a plugin's skills and nothing else (hostskills.deliverPluginFlat). So the mod does not
-// arrive — and the launch now SAYS so, naming the hooks that cannot and the setting that would
-// carry them, where it used to stage nothing and say nothing. The setting has to read as it
-// does at the host: a detail holding a double quote is printed Go-quoted here (displaySafe), so
-// `"skills_tier"` reached the launch as `\"skills_tier\"`.
+// arrive — and the launch SAYS so, naming the hooks that cannot and the setting that would carry
+// them. The setting has to read as it does at the host: a detail holding a double quote is
+// printed Go-quoted here (displaySafe), so `"skills_tier"` reached the launch as `\"skills_tier\"`.
 func TestAJailNamesAFlatRootModThatCannotArrive(t *testing.T) {
+	for _, tc := range []struct{ name, packJSON string }{
+		{"omitted skills_tier", `{"name":"first-mod"}`},
+		{"explicit flat skills_tier", `{"name":"first-mod","skills_tier":"flat"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := packHome(t)
+			writeUserPacks(t, home, `["claude",`+writeRootMod(t, t.TempDir(), "first-mod", "first-mod", tc.packJSON)+`]`)
+			staging, said := stageJailSkills(t, goldenOptions(t.TempDir(), home), "yolo-test-g10-flat")
+			dest := filepath.Join(staging, jailcontent.SkillStagingName("claude"))
+			if _, err := os.Stat(filepath.Join(dest, "first-mod")); !os.IsNotExist(err) {
+				t.Errorf("a flat pack's mod was copied whole into the jail's skills folder (%v)", err)
+			}
+			if _, err := os.Stat(filepath.Join(dest, "hooks")); !os.IsNotExist(err) {
+				t.Errorf("a flat pack's mod spilled its hooks/ into the jail's skills folder (%v)", err)
+			}
+			for _, want := range []string{"Skills:", "first-mod:hooks", "cannot arrive", "~/.claude/skills",
+				"set `skills_tier` to `namespaced` in pack first-mod's pack.json"} {
+				if !strings.Contains(said, want) {
+					t.Errorf("the launch did not say %q about the mod a flat pack cannot deliver:\n%s", want, said)
+				}
+			}
+			if strings.Contains(said, `\"`) {
+				t.Errorf("the launch printed a refusal Go-quoted, its fix backslash-escaped:\n%s", said)
+			}
+		})
+	}
+}
+
+// MANIFEST-LESS ROOT PLUGINS ONLY (MOD-D1): a manifest-less pack whose root has NO
+// .claude-plugin/plugin.json stays flat even when it holds a plugin nested under skills/<name>/.
+func TestAJailKeepsAManifestlessPackWithANestedPluginFlat(t *testing.T) {
 	home := packHome(t)
-	writeUserPacks(t, home, `["claude",`+writeRootMod(t, t.TempDir(), "first-mod", "first-mod", "")+`]`)
-	staging, said := stageJailSkills(t, goldenOptions(t.TempDir(), home), "yolo-test-g10-flat")
-	dest := filepath.Join(staging, jailcontent.SkillStagingName("claude"))
-	if _, err := os.Stat(filepath.Join(dest, "first-mod")); !os.IsNotExist(err) {
-		t.Errorf("a flat pack's mod was copied whole into the jail's skills folder (%v)", err)
-	}
-	if _, err := os.Stat(filepath.Join(dest, "hooks")); !os.IsNotExist(err) {
-		t.Errorf("a flat pack's mod spilled its hooks/ into the jail's skills folder (%v)", err)
-	}
-	for _, want := range []string{"Skills:", "first-mod:hooks", "cannot arrive", "~/.claude/skills",
-		"set `skills_tier` to `namespaced` in pack first-mod's pack.json"} {
-		if !strings.Contains(said, want) {
-			t.Errorf("the launch did not say %q about the mod a flat pack cannot deliver:\n%s", want, said)
+	root := filepath.Join(t.TempDir(), "nested-wrap")
+	for rel, body := range rootModFiles {
+		p := filepath.Join(root, "skills", "first-mod", filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if strings.Contains(said, `\"`) {
-		t.Errorf("the launch printed a refusal Go-quoted, its fix backslash-escaped:\n%s", said)
+	writeUserPacks(t, home, `["claude",{"source":"file://`+root+`","name":"nested-wrap"}]`)
+	staging, said := stageJailSkills(t, goldenOptions(t.TempDir(), home), "yolo-test-mod-d1-nested")
+	dest := filepath.Join(staging, jailcontent.SkillStagingName("claude"))
+	if _, err := os.Stat(filepath.Join(dest, "first-mod")); !os.IsNotExist(err) {
+		t.Errorf("a manifest-less pack's nested plugin was copied whole into the jail's skills folder (%v)", err)
+	}
+	for _, want := range []string{"first-mod:hooks", "cannot arrive"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the launch did not say %q about the nested plugin in a flat manifest-less pack:\n%s", want, said)
+		}
 	}
 }
 

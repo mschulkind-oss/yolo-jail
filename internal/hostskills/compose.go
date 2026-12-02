@@ -431,6 +431,9 @@ func PackLayer(p *packload.Pack) Layer {
 			l.SignInFormats[filepath.Join(p.Root, filepath.FromSlash(bundle.Bundle))] = bundle.Format
 		}
 	}
+	if l.Tier == TierFlat && p.InferredRootPluginTier() {
+		l.Tier = TierNamespaced
+	}
 	return l
 }
 

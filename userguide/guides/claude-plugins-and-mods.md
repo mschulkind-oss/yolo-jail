@@ -10,23 +10,41 @@ calls that code file the mod's **hooks module**.
 This page covers the ways to bring a plugin or a mod into a jail today, what yolo tells you about it
 at launch, and what is planned.
 
-## Four ways to bring one in
+## Ways to bring one in
 
 | Way | Reaches | Good for |
 |---|---|---|
-| [Wrap it as a pack](#wrap-it-as-a-pack) | Every jail, and your own machine with `yolo host apply` | A plugin you want everywhere, at a version you choose |
+| [Add a plugin repository as a pack](#add-or-wrap-it-as-a-pack) | Every jail, and your own machine with `yolo host apply` | A plugin or mod you want everywhere, pinned in `packs.lock.json` |
+| [Enable a marketplace plugin from a pack](#enable-a-marketplace-plugin-from-a-pack) | Every jail, and your own machine with `yolo host apply` | A shared or team pack declaring a marketplace plugin with its own dependencies |
 | [Keep it in the project](#keep-it-in-the-project) | Every jail of that project, and everyone who clones it | A mod for one repository |
 | [Enable it on your machine](#use-the-plugins-you-enable-on-your-machine) | Every jail, each project downloading its own copy | A marketplace plugin you already use |
 | [Install it in a jail, then share it](#install-it-in-a-jail-then-share-it) | That project, then every jail | Trying a plugin before you keep it |
 
-### Wrap it as a pack
+### Add or wrap it as a pack
 
 A [pack](packs-and-skills.md) can carry a plugin. yolo calls a plugin carried this way a **wrapped
-plugin**. `yolo pack init --from-plugin` builds the pack for you from the plugin's folder:
+plugin**.
+
+**Direct repository entry (no wrapper needed).** A folder or git repository with
+`.claude-plugin/plugin.json` at its root and no pack manifest (`pack.toml`, `pack.json`, or
+`pack.jsonc`) can be listed directly in `packs`:
+
+```toml
+packs = ["claude", "git+https://github.com/owner/first-mod?ref=<commit>"]
+```
+
+yolo delivers the whole plugin — manifest, hooks, hooks modules and all — read-only into
+`~/.claude/skills/` in every jail and (with `yolo host apply --assert`) on your own machine, pinned
+in `packs.lock.json` like any other pack. A pack that *does* carry a manifest (`pack.toml`,
+`pack.json`, or `pack.jsonc`) keeps its own `skills_tier`: omit it or set `skills_tier = "flat"`
+for skills-only delivery, or set `skills_tier = "namespaced"` for whole-plugin delivery.
+
+**Wrapping a local copy.** To keep a plugin inside a pack of your own (alongside skills, settings,
+or hooks), `yolo pack init --from-plugin` scaffolds the pack for you:
 
 ```console
 $ yolo pack init --from-plugin ~/src/first-mod ~/code/first-mod-pack
-  create pack.json
+  create pack.toml
   create skills/first-mod/ (3 file(s) from the plugin)
   create README.md
 
@@ -35,25 +53,49 @@ Wrapped plugin first-mod (from /home/you/src/first-mod)
     hooks          runs code at agent lifecycle events   ⚠ RUNS CODE  (hooks/hooks.json)
 ```
 
-Then select it in your user config, `~/.config/yolo-jail/config.toml`, and run `yolo config check`:
+`--from-plugin` skips `.git`, Claude Code's build-specific `.claude-plugin/types/` folder, and a
+generated root `tsconfig.json` that extends `.claude-plugin/types/`.
+
+Then select the pack in your user config, `~/.config/yolo-jail/config.toml`, and run
+`yolo config check`:
 
 ```toml
 packs = ["claude", "~/code/first-mod-pack"]
 ```
 
 Every jail then gets the whole plugin, manifest, hooks and all, read-only in `~/.claude/skills/`,
-and Claude Code loads it from there with no further step. It keeps its own name, so its skills run
-as `/first-mod:<skill>`. `yolo host apply --assert` writes the same plugin into your own
-`~/.claude/skills/`; `yolo host apply` alone shows what it would change
-([Your own machine](confinement.md#your-own-machine)).
+and Claude Code loads it from there with no further step. Its delivered name follows your pack
+namespace (`<namespace>-first-mod`, or `first-mod` on a bare entry). `yolo host apply --assert`
+writes the same plugin into your own `~/.claude/skills/`; `yolo host apply` alone shows what it
+would change ([Your own machine](confinement.md#your-own-machine)).
 
-- **It is a copy.** The pack does not follow the plugin's own updates. To refresh it, delete the
-  pack's `skills/first-mod/` folder and run the same `yolo pack init --from-plugin` again.
-- **To share it,** keep the pack in a git repository and list it as a git pack. It is then pinned
+- **A `--from-plugin` copy does not follow upstream updates.** To refresh it, delete the pack's
+  `skills/first-mod/` folder and run `yolo pack init --from-plugin` again.
+- **To share a pack,** keep it in a git repository and list it as a git pack. It is then pinned
   and updated like any other pack; see [Packs from elsewhere](packs-and-skills.md#packs-from-elsewhere).
-- **Listing the plugin's own repository under `packs` does not work yet.** With no `pack.json`, only
-  its skills arrive. Its hooks, mod code and every other part are left out, and each launch names
-  each part it left out. Wrap it instead.
+
+### Enable a marketplace plugin from a pack
+
+Any pack may enable a marketplace plugin for Claude Code via a `config-overlay` on
+`claude/settings`, leaving fetching, version pinning, `package.json` dependency installs and updates
+to Claude Code:
+
+```toml
+[[config-overlay]]
+surface = "claude/settings"
+
+[config-overlay.set.enabledPlugins]
+"my-mod@acme" = true
+
+[config-overlay.set.extraKnownMarketplaces.acme]
+source = { source = "github", repo = "acme/claude-plugins" }
+```
+
+You can also use an inline `settings` marketplace in `extraKnownMarketplaces` with a `sha`-pinned
+`github` or `git-subdir` plugin source so one mod repository needs no separate marketplace repo.
+Each project downloads its own copy when Claude Code starts, subject to the same private-repository
+and host-path notes as host-enabled plugins below. Every launch prints an unsuppressible disclosure
+line naming the pack and the plugin ids and marketplaces its overlay declares.
 
 ### Keep it in the project
 
@@ -129,26 +171,34 @@ yolo pack init --from-plugin <project>/.yolo/home/claude/dev-mods/<session>/<mod
 **Before you select a pack,** `yolo pack init --from-plugin` lists what the plugin carries, and
 `yolo pack footprint <folder>` lists every wrapped plugin in a pack and whether it runs code.
 
-**Each time a jail starts,** each pack whose wrapped plugins run code gets one line, and no setting
-hides it:
+**Each time a jail starts,** each pack whose wrapped plugins run code — or whose `config-overlay`
+enables plugins in `enabledPlugins` or declares `extraKnownMarketplaces` — gets one line, and no
+setting hides it:
 
 ```text
 This launch delivers pack code that runs inside the jail (`yolo pack footprint` names each plugin):
-  first-mod-pack: 1 wrapped plugin runs code in the jail — hooks (1)
+  first-mod-pack: 1 wrapped plugin runs code in the jail — hooks (1); the hooks include a hooks module, JavaScript or TypeScript that Claude Code runs inside its own process — `claude plugin validate /home/you/code/first-mod-pack/skills/first-mod` lists what it calls
+  team-mods: enables plugin via config-overlay: my-mod@acme (declares marketplace: acme)
 ```
 
-The line names each kind of code the pack's plugins carry, and the number beside a kind is how many
-of those plugins carry it, not how many hooks or servers there are. The kinds are hooks, a mod's
-hooks module among them, tool (MCP) servers, language servers, background monitors, programs in the
-plugin's `bin/` folder, a status line for subagents, workflow scripts and syntax-highlighting
-grammars. Each counts whether the plugin's manifest names it or it sits where Claude Code looks for
-it by default. Hooks also count where GitHub Copilot CLI looks for them, a `hooks.json` at the
-plugin's root or under `com.github.copilot/hooks/`. A plugin of skills, commands, subagents, output
-styles or themes runs no code and gets no line.
+For wrapped plugins, the line names each kind of code the pack's plugins carry, and the number
+beside a kind is how many of those plugins carry it, not how many hooks or servers there are. When a
+plugin's `hooks/hooks.json` (or manifest-referenced hooks file) declares `modules`, the line calls
+out the hooks module separately and prints the `claude plugin validate` command that lists what it
+calls. The kinds are hooks, a mod's hooks module among them, tool (MCP) servers, language servers,
+background monitors, programs in the plugin's `bin/` folder, a status line for subagents, workflow
+scripts and syntax-highlighting grammars. Each counts whether the plugin's manifest names it or it
+sits where Claude Code looks for it by default. Hooks also count where GitHub Copilot CLI looks for
+them, a `hooks.json` at the plugin's root or under `com.github.copilot/hooks/`. A plugin of skills,
+commands, subagents, output styles or themes runs no code and gets no line.
+
+For packs that enable marketplace plugins via `config-overlay` (or conventional `overlays/` files),
+the line names each enabled plugin id and any declared marketplace.
 
 **What the launch does not list:** a plugin kept in the project, and a plugin Claude Code installs
-itself, from your settings or a `/plugin install`. Check those in Claude Code: `/plugin` shows what
-loaded, and in a terminal session a dim line there names the mods, such as `1 mod active · first-mod`.
+itself from your own host settings or a `/plugin install`. Check those in Claude Code: `/plugin`
+shows what loaded, and in a terminal session a dim line there names the mods, such as
+`1 mod active · first-mod`.
 
 ## Good to know
 
@@ -185,14 +235,7 @@ check this allowlist, so it can say mods can load while the allowlist still stop
 
 ## Planned
 
-- The launch line naming a mod's hooks module separately from other hooks.
-- A jail receiving a plugin that sits at the top of its pack, outside `skills/`, as
-  `yolo host apply` already does.
+- Letting every matching-OS/arch jail mount the plugins installed on your machine read-only as a
+  seed directory (`CLAUDE_CODE_PLUGIN_SEED_DIR`), once a live relocated-seed check confirms the
+  behavior.
 - A launch notice when an organization's policy will stop yolo's plugins from loading.
-
-Under discussion, in the
-[open questions](https://github.com/mschulkind-oss/yolo-jail/blob/main/docs/research/claude-code-mods-management.md#4-open-questions):
-
-- listing a plugin's own repository under `packs`, with no wrapper;
-- letting every jail use the plugins installed on your machine, read-only;
-- letting a pack enable a marketplace plugin and leave the install to Claude Code.

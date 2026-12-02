@@ -180,6 +180,20 @@ func (p *Plugin) manifests() []foundManifest {
 	return append([]foundManifest{{rel: p.ManifestRel(), m: p.Manifest}}, p.others...)
 }
 
+// HasClaudeManifest reports whether this plugin carries a valid .claude-plugin/plugin.json
+// manifest (as opposed to only a Copilot/Agent-Plugins manifest at another path).
+func (p *Plugin) HasClaudeManifest() bool {
+	if p == nil {
+		return false
+	}
+	for _, fm := range p.manifests() {
+		if fm.rel == ClaudeCodeManifest {
+			return true
+		}
+	}
+	return false
+}
+
 // ManifestRel is the manifest's path relative to the plugin dir, slash-separated. Delivery
 // needs it to write yolo's ownership marker back into the SAME file the source used, rather
 // than giving a plugin whose manifest lives at `.plugin/plugin.json` a second one under

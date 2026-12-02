@@ -44,6 +44,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/codec"
+	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/manifest"
+	"github.com/mschulkind-oss/yolo-jail/internal/json5"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
@@ -598,6 +601,9 @@ func packJailCodeLines(packs []*packload.Pack, inJail []loopholes.JailDaemonSpec
 		if plugins != "" {
 			parts = append(parts, plugins)
 		}
+		if overlayPlugins := overlayPluginJailCodeSummary(p); overlayPlugins != "" {
+			parts = append(parts, overlayPlugins)
+		}
 		if daemons := packJailDaemonNames(p, inJail, serviceHolder); len(daemons) > 0 {
 			parts = append(parts, jailDaemonSummary(daemons))
 		}
@@ -680,6 +686,125 @@ func pluginJailCodeSummary(p *packload.Pack) string {
 		}
 	}
 	return jailCodeSummary(claims, order, counts) + hooksModuleSummary(modules)
+}
+
+// overlayPluginJailCodeSummary is the config-overlay half of p's jail-code disclosure line
+// (docs/research/claude-code-mods-management.md#MOD-D3), "" when no overlay of p enables a
+// plugin or declares a plugin marketplace.
+//
+// Reads every declared `config-overlay` contribution and conventional `overlays/` file of p
+// with no agent-name switch, inspecting `enabledPlugins` (boolean true entries only — false
+// or null disables a plugin rather than running code) and `extraKnownMarketplaces` (non-nil
+// entries). Unsuppressible by placement inside packJailCodeLines / notePackJailCode.
+func overlayPluginJailCodeSummary(p *packload.Pack) string {
+	if p == nil {
+		return ""
+	}
+	enabledSet := map[string]bool{}
+	marketplaceSet := map[string]bool{}
+	collectOverlayPluginKeys := func(body map[string]any) {
+		if body == nil {
+			return
+		}
+		if m, ok := body["enabledPlugins"].(map[string]any); ok {
+			for id, v := range m {
+				if on, ok := v.(bool); ok && on && strings.TrimSpace(id) != "" {
+					enabledSet[id] = true
+				}
+			}
+		}
+		if m, ok := body["extraKnownMarketplaces"].(map[string]any); ok {
+			for name, v := range m {
+				if v != nil && strings.TrimSpace(name) != "" {
+					marketplaceSet[name] = true
+				}
+			}
+		}
+	}
+	if p.Decl != nil {
+		for _, ov := range p.Decl.ConfigOverlayContributions() {
+			if body, probs := manifest.DecodeOverlay(ov.Surface, ov.Config); len(probs) == 0 {
+				collectOverlayPluginKeys(body)
+			}
+		}
+	}
+	if p.Root != "" {
+		for _, file := range p.OverlayFiles {
+			if body := readOverlayFileMap(filepath.Join(p.Root, "overlays", file.Name)); body != nil {
+				collectOverlayPluginKeys(body)
+			}
+		}
+	}
+	if len(enabledSet) == 0 && len(marketplaceSet) == 0 {
+		return ""
+	}
+	enabled := make([]string, 0, len(enabledSet))
+	for id := range enabledSet {
+		enabled = append(enabled, richtext.Escape(id))
+	}
+	slices.Sort(enabled)
+	marketplaces := make([]string, 0, len(marketplaceSet))
+	for name := range marketplaceSet {
+		marketplaces = append(marketplaces, richtext.Escape(name))
+	}
+	slices.Sort(marketplaces)
+
+	mpNoun := "marketplace"
+	if len(marketplaces) != 1 {
+		mpNoun = "marketplaces"
+	}
+	if len(enabled) > 0 {
+		noun := "plugin"
+		if len(enabled) != 1 {
+			noun = "plugins"
+		}
+		s := "enables " + noun + " via config-overlay: " + strings.Join(enabled, ", ")
+		if len(marketplaces) > 0 {
+			s += " (declares " + mpNoun + ": " + strings.Join(marketplaces, ", ") + ")"
+		}
+		return s
+	}
+	return "declares plugin " + mpNoun + " via config-overlay: " + strings.Join(marketplaces, ", ")
+}
+
+func readOverlayFileMap(filePath string) map[string]any {
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimPrefix(filepath.Ext(filePath), ".")) {
+	case "json", "jsonc":
+		v, err := json5.Decode(data)
+		if err != nil {
+			return nil
+		}
+		m, _ := jsonx.Plain(v).(map[string]any)
+		return m
+	case "toml":
+		c, ok := codec.LookupCodec("toml")
+		if !ok {
+			return nil
+		}
+		v, err := c.Decode(data)
+		if err != nil {
+			return nil
+		}
+		m, _ := v.(map[string]any)
+		return m
+	case "yaml", "yml":
+		c, ok := codec.LookupCodec("yaml")
+		if !ok {
+			return nil
+		}
+		v, err := c.Decode(data)
+		if err != nil {
+			return nil
+		}
+		m, _ := v.(map[string]any)
+		return m
+	default:
+		return nil
+	}
 }
 
 // hooksModuleSummary is the clause a pack's line gains when some of its plugins' hooks include a

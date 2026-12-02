@@ -70,7 +70,7 @@ func ReadSkillsProjectionSource(source fs.FS, diagnosticRoot, name string) (*Pac
 		return nil, nil, fmt.Errorf("pack %s: %s", name, problem)
 	}
 	decl, problems, notes := decodeManifest(data, manifestName, name, true)
-	return &Pack{Name: name, Root: diagnosticRoot, Decl: decl, SkewNotes: notes, projectionSource: source}, problems, nil
+	return &Pack{Name: name, Root: diagnosticRoot, Decl: decl, HasManifest: manifestName != "", SkewNotes: notes, projectionSource: source}, problems, nil
 }
 
 // ProjectSkills enumerates ordinary and sourced rows before any closure or

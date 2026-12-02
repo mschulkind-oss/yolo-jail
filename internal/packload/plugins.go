@@ -61,3 +61,25 @@ func (p *Pack) Plugins() []*pluginpack.Plugin {
 func (p *Pack) HonoredPlugins() (granted []*pluginpack.Plugin, refused []string) {
 	return p.Plugins(), nil
 }
+
+// InferredRootPluginTier reports whether this pack is a manifest-less root Claude plugin
+// (no pack.toml, pack.json, or pack.jsonc, and .claude-plugin/plugin.json at the pack root),
+// which opts into whole-plugin delivery (namespaced tier) per MOD-D1
+// (docs/research/claude-code-mods-management.md#MOD-D1).
+//
+// Manifested packs continue to follow their explicit skills_tier (PN-D14), and manifest-less
+// packs without a root .claude-plugin/plugin.json (including those holding a plugin nested
+// under skills/<subplugin>/) stay flat.
+func (p *Pack) InferredRootPluginTier() bool {
+	if p == nil || p.HasManifest || p.Root == "" || p.Projection != nil {
+		return false
+	}
+	if p.Decl != nil && p.Decl.SkillsTier != "" {
+		return false
+	}
+	if _, manifestFound, _ := discoverManifest(p.Root); manifestFound != "" {
+		return false
+	}
+	pl, ok := pluginpack.Load(p.Root)
+	return ok && pl.HasClaudeManifest()
+}

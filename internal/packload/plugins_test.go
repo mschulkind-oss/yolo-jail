@@ -191,3 +191,65 @@ func TestPackWithoutPluginIsUnaffected(t *testing.T) {
 		}
 	}
 }
+
+func TestInferredRootPluginTier(t *testing.T) {
+	write := func(t *testing.T, root, rel, body string) {
+		t.Helper()
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("manifest-less root claude plugin infers namespaced", func(t *testing.T) {
+		root := t.TempDir()
+		write(t, root, ".claude-plugin/plugin.json", `{"name":"root-mod"}`)
+		p, probs := LoadDir(root, "root-mod")
+		if len(probs) != 0 {
+			t.Fatalf("LoadDir: %v", probs)
+		}
+		if !p.InferredRootPluginTier() {
+			t.Error("InferredRootPluginTier() = false, want true for manifest-less root .claude-plugin/plugin.json")
+		}
+	})
+
+	t.Run("manifested root claude plugin does not infer", func(t *testing.T) {
+		root := t.TempDir()
+		write(t, root, ".claude-plugin/plugin.json", `{"name":"root-mod"}`)
+		write(t, root, "pack.toml", "name = \"root-mod\"\n")
+		p, probs := LoadDir(root, "root-mod")
+		if len(probs) != 0 {
+			t.Fatalf("LoadDir: %v", probs)
+		}
+		if p.InferredRootPluginTier() {
+			t.Error("InferredRootPluginTier() = true, want false when pack.toml is present")
+		}
+	})
+
+	t.Run("manifest-less nested plugin does not infer", func(t *testing.T) {
+		root := t.TempDir()
+		write(t, root, "skills/sub/.claude-plugin/plugin.json", `{"name":"sub"}`)
+		p, probs := LoadDir(root, "nested")
+		if len(probs) != 0 {
+			t.Fatalf("LoadDir: %v", probs)
+		}
+		if p.InferredRootPluginTier() {
+			t.Error("InferredRootPluginTier() = true, want false for nested plugin without root manifest")
+		}
+	})
+
+	t.Run("manifest-less non-claude root plugin.json does not infer", func(t *testing.T) {
+		root := t.TempDir()
+		write(t, root, "plugin.json", `{"name":"other"}`)
+		p, probs := LoadDir(root, "other")
+		if len(probs) != 0 {
+			t.Fatalf("LoadDir: %v", probs)
+		}
+		if p.InferredRootPluginTier() {
+			t.Error("InferredRootPluginTier() = true, want false without .claude-plugin/plugin.json")
+		}
+	})
+}

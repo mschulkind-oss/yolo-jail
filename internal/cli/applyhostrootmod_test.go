@@ -87,14 +87,15 @@ func assertHostModDeliveredWhole(t *testing.T, dest, report string) {
 }
 
 // A NAMESPACED pack whose root is a mod, with no skills/ folder, reaches the home whole: the mod
-// lands at ~/.claude/skills/first-mod/, its hooks module included. Both shapes the jail test
-// measures: the pack declaring the destination itself, which always worked here, and the pack
-// declaring only its tier, which reached no home.
+// lands at ~/.claude/skills/first-mod/, its hooks module included. Three shapes: the pack declaring
+// the destination itself, the pack declaring only its tier, and (MOD-D1) a manifest-less root
+// plugin repository with no pack.json/pack.toml at all.
 func TestApplyHostDeliversARootModWithNoSkillsFolder(t *testing.T) {
 	for _, tc := range []struct{ name, packJSON string }{
 		{"declaring its destination", `{"name":"first-mod","skills_tier":"namespaced",` +
 			`"contributes":[{"kind":"skills","into":".claude/skills"}]}`},
 		{"declaring only its tier", `{"name":"first-mod","skills_tier":"namespaced"}`},
+		{"manifest-less root plugin", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := hostRootModHome(t, `"claude",`+writeHostRootMod(t, t.TempDir(), "first-mod", tc.packJSON))
@@ -200,24 +201,51 @@ func TestApplyHostKeepsAPluginInAnAddressedSourceToThatSourcesAgent(t *testing.T
 	}
 }
 
-// THE FLAT DEFAULT STILL HOLDS: a pack with no pack.json is flat, and a flat skills folder can
+// THE FLAT DEFAULT STILL HOLDS FOR MANIFESTED PACKS (PN-D14, MOD-D1): a manifested pack that
+// omits `skills_tier` or sets `skills_tier = "flat"` stays flat, and a flat skills folder can
 // carry a plugin's skills and nothing else (hostskills.deliverPluginFlat). So the mod does not
-// arrive, and the apply SAYS so, naming the hooks that cannot and the tier that would carry them,
-// where it used to say nothing.
+// arrive, and the apply SAYS so, naming the hooks that cannot and the tier that would carry them.
 func TestApplyHostNamesAFlatRootModThatCannotArrive(t *testing.T) {
-	home := hostRootModHome(t, `"claude",`+writeHostRootMod(t, t.TempDir(), "first-mod", ""))
+	for _, tc := range []struct{ name, packJSON string }{
+		{"omitted skills_tier", `{"name":"first-mod"}`},
+		{"explicit flat skills_tier", `{"name":"first-mod","skills_tier":"flat"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := hostRootModHome(t, `"claude",`+writeHostRootMod(t, t.TempDir(), "first-mod", tc.packJSON))
+			_, report := applyWith(t, true, strings.NewReader("y\n"))
+			dest := filepath.Join(home, ".claude", "skills")
+			if _, err := os.Lstat(filepath.Join(dest, "first-mod")); !os.IsNotExist(err) {
+				t.Errorf("a flat pack's mod was copied whole into ~/.claude/skills (%v)", err)
+			}
+			if _, err := os.Lstat(filepath.Join(dest, "hooks")); !os.IsNotExist(err) {
+				t.Errorf("a flat pack's mod spilled its hooks/ into ~/.claude/skills (%v)", err)
+			}
+			for _, want := range []string{"first-mod:hooks", "cannot arrive", "set `skills_tier` to `namespaced`",
+				"pack first-mod's pack.json"} {
+				if !strings.Contains(report, want) {
+					t.Errorf("the apply did not say %q about the mod a flat pack cannot deliver:\n%s", want, report)
+				}
+			}
+		})
+	}
+}
+
+// MANIFEST-LESS ROOT PLUGINS ONLY (MOD-D1): a manifest-less pack whose root has NO
+// .claude-plugin/plugin.json stays flat even when it holds a plugin nested under skills/<name>/.
+func TestApplyHostKeepsAManifestlessPackWithANestedPluginFlat(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "nested-wrap")
+	for rel, body := range hostRootModFiles {
+		writeFile(t, filepath.Join(root, "skills", "first-mod", filepath.FromSlash(rel)), body)
+	}
+	home := hostRootModHome(t, `"claude",{"source":"file://`+root+`","name":"nested-wrap"}`)
 	_, report := applyWith(t, true, strings.NewReader("y\n"))
 	dest := filepath.Join(home, ".claude", "skills")
 	if _, err := os.Lstat(filepath.Join(dest, "first-mod")); !os.IsNotExist(err) {
-		t.Errorf("a flat pack's mod was copied whole into ~/.claude/skills (%v)", err)
+		t.Errorf("a manifest-less pack's nested plugin was copied whole into ~/.claude/skills (%v)", err)
 	}
-	if _, err := os.Lstat(filepath.Join(dest, "hooks")); !os.IsNotExist(err) {
-		t.Errorf("a flat pack's mod spilled its hooks/ into ~/.claude/skills (%v)", err)
-	}
-	for _, want := range []string{"first-mod:hooks", "cannot arrive", "set `skills_tier` to `namespaced`",
-		"pack first-mod's pack.json"} {
+	for _, want := range []string{"first-mod:hooks", "cannot arrive"} {
 		if !strings.Contains(report, want) {
-			t.Errorf("the apply did not say %q about the mod a flat pack cannot deliver:\n%s", want, report)
+			t.Errorf("the apply did not say %q about the nested plugin in a flat manifest-less pack:\n%s", want, report)
 		}
 	}
 }
