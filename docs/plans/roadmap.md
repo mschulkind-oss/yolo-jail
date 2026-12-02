@@ -357,6 +357,19 @@ needs a ruling or a Mac sits in the others.
      [§8](../design/herdr-agent-integration.md#8-the-first-slice) slice 1
      (`herdr` pack with pi's vendored extension, G3, G4, activation hint, refresh script + digest
      tripwire, and `yolo check` probe).
+   - [Coming from SandVault or Agent Safehouse (`NB-D1`–`NB-D23`)](../design/sandvault-safehouse-compat.md#11-decision-ledger):
+     Nothing built yet; [OQ-NB1](../design/sandvault-safehouse-compat.md#OQ-NB1),
+     [OQ-NB2](../design/sandvault-safehouse-compat.md#OQ-NB2),
+     [OQ-NB3](../design/sandvault-safehouse-compat.md#OQ-NB3) and
+     [OQ-NB5](../design/sandvault-safehouse-compat.md#OQ-NB5) are settled 2026-12-02 as designer
+     decisions [NB-D20](../design/sandvault-safehouse-compat.md#NB-D20)–[NB-D23](../design/sandvault-safehouse-compat.md#NB-D23)
+     (reversible by the owner): `yolo try <tool>` plus a host-only packless-launch pointer,
+     container setups for both SandVault trial and import (Seatbelt compatibility deferred), no
+     host logins with trial-only `--env-pass` and imported `--env=FILE`, and `<workspace>/.yolo/`
+     with a disclosed `rm -rf .yolo` undo. Next step: complete
+     [`sandvault-safehouse-compat-plan.md`](../design/sandvault-safehouse-compat-plan.md) against
+     the tree with the implementation-plan skill, then build the translator, `yolo import`, and
+     `yolo try`.
 
 ## Independent design review
 
@@ -407,12 +420,10 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
 
 20. Ask-driven designs: [whether yolo may hold an editor preference](../design/baked-editor-preference.md),
-    asked for by the maintainer, whose first ruling decides an image change every jail pays; and
-    [how a SandVault or Safehouse user tries yolo](../design/sandvault-safehouse-compat.md#OQ-NB1), then
-    [which backend a SandVault setup gets](../design/sandvault-safehouse-compat.md#OQ-NB2), with
-    [credentials](../design/sandvault-safehouse-compat.md#OQ-NB3) and [the trial's `.yolo/`](../design/sandvault-safehouse-compat.md#OQ-NB5).
-    Both [image paste](../design/image-paste.md) and [herdr's image paste in a jail](../research/herdr-image-paste.md)
-    are now `DECIDED`.
+    asked for by the maintainer, whose first ruling decides an image change every jail pays.
+    [Coming from SandVault or Agent Safehouse](../design/sandvault-safehouse-compat.md),
+    [image paste](../design/image-paste.md), and
+    [herdr's image paste in a jail](../research/herdr-image-paste.md) are all now `DECIDED`.
 
 21. Beside [herdr integration](../research/herdr-integration.md) and [how yolo delivers herdr's per-agent integration
     itself](../design/herdr-agent-integration.md) (both now `DECIDED`), [where herdr's approval front end ships](../design/herdr-approvals.md).

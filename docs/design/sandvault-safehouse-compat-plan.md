@@ -1,24 +1,26 @@
 ---
 status: draft
 stage: SKETCH
-next: "Wait for OQ-NB1, OQ-NB2, OQ-NB3 and OQ-NB5, then complete the jail-only sketch against the tree with the implementation-plan skill"
-depends-on: [sandvault-safehouse-compat.md#OQ-NB1, sandvault-safehouse-compat.md#OQ-NB2, sandvault-safehouse-compat.md#OQ-NB3, sandvault-safehouse-compat.md#OQ-NB5]
+next: "Complete the jail-only sketch against the tree with the implementation-plan skill (NB-D20–NB-D23 settled 2026-12-02)"
 tags: [sandvault, safehouse, import, compatibility]
 ---
 
 # SandVault and Safehouse import — implementation sketch
 
-**Status:** 2026-12-02 — incomplete, and unstable while questions are open. Do not build from it.
-Re-audited against `4f93d09c7` beside the design doc; no implementation or native measurements
-performed.
+**Status:** 2026-12-02 — seed ready for planning; not a build hand-off until completed against the
+tree with the implementation-plan skill. Re-audited against `9c8f31c97` beside the design doc;
+no implementation or native measurements performed.
 
 The design wins on behavior: [`sandvault-safehouse-compat.md`](sandvault-safehouse-compat.md).
-This file only holds settled material that is below the design's level. The command surface
-waits on [OQ-NB1](sandvault-safehouse-compat.md#OQ-NB1); SandVault import scope on
-[OQ-NB2](sandvault-safehouse-compat.md#OQ-NB2); credential inputs on
-[OQ-NB3](sandvault-safehouse-compat.md#OQ-NB3); and trial state/home placement on
-[OQ-NB5](sandvault-safehouse-compat.md#OQ-NB5). Seatbelt setup compatibility and host-notch
-consumption are outside the bounded container-only work, not extra behavior for the builder to
+This file only holds settled material that is below the design's level. The four formerly open
+questions are settled 2026-12-02 as designer decisions (reversible by the owner):
+`yolo try <tool>` plus the packless-launch pointer
+([NB-D20](sandvault-safehouse-compat.md#NB-D20)), container setups for both SandVault trial and
+import ([NB-D21](sandvault-safehouse-compat.md#NB-D21)), no host logins with trial-only
+`--env-pass` and imported `--env=FILE` ([NB-D22](sandvault-safehouse-compat.md#NB-D22)), and
+`<workspace>/.yolo/` with a disclosed `rm -rf .yolo` undo
+([NB-D23](sandvault-safehouse-compat.md#NB-D23)). Seatbelt setup compatibility and host-notch
+consumption remain outside the bounded container-only work, not extra behavior for the builder to
 choose.
 
 ## Notes to check before relying on them
@@ -58,7 +60,7 @@ choose.
   `config.ReadableRemovalPolicies`, legacy JSONC
   [`mergeConfigTables`](../../internal/config/load.go#L179-L220) still allows a `null` override
   to erase a list; [`validateWorkspaceReadonly`](../../internal/config/validate.go#L465-L486)
-  accepts `nil`, and [`workspaceReadonlyMountArgs`](../../internal/cli/run/mounts.go#L23-L56)
+  accepts `nil`, and [`workspaceReadonlyMountArgs`](../../internal/cli/run/mounts.go#L22-L56)
   then returns with no locks. Production-path cases must cover legacy `null`, `[]` and extra
   locks from workspace configuration, its local file and includes, for trial, import preflight
   and later imported launches. Assert the delivered read-only paths, not merely translator
@@ -85,9 +87,9 @@ choose.
   flag. A policy-only copied list cannot invoke a default trial command. Cover `--explain`
   alone separately: it does not mean no execution. The refusal points at the import's
   non-executing `--dry-run` report; no SBPL output is implemented here.
-- **The empty-packs pointer** ([OQ-NB1](sandvault-safehouse-compat.md#OQ-NB1) B) lands in
-  `(*Options).warnIfNoPacks` in `internal/cli/run/run.go`, and the `yolo check` Packs section
-  shares its text (`config.NoPacksGuidance`).
+- **The empty-packs pointer** ([NB-D20](sandvault-safehouse-compat.md#NB-D20)) lands in
+  `(*Options).warnIfNoPacks` in `internal/cli/run/run.go` (host launches only, never blocking
+  when detection finds nothing or a partial SandVault setup), beside `config.NoPacksGuidance`.
 - **Fixtures.** The detector's tests need fake trees for both tools (a marker file, a fake `dscl`
   answer, a `.safehouse`, a `trusted-workdirs`) and never a real account. P2 also means no test
   runs a real `sv` or `safehouse`.
