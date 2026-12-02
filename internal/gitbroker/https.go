@@ -81,22 +81,23 @@ type credential struct {
 
 // httpsLeg is one request's HTTPS upstream.
 type httpsLeg struct {
-	ctx                context.Context
-	b                  *Broker
-	client             *http.Client
-	remote             *url.URL // the remote URL, user-info dropped
-	service            string
-	say                func(string)
-	ev                 *brokeraudit.Event
-	cred               *credential
-	approved           bool
-	cover              coverer // the push policy, for a push
-	credentialPolicy   func() (bool, string, error)
-	credentialDenial   string
-	lastCredentialSent bool
-	credentialRejected bool
-	usedCredential     bool
-	readOnly           bool // an access advertisement GET must not approve/reject credentials
+	ctx                  context.Context
+	b                    *Broker
+	client               *http.Client
+	remote               *url.URL // the remote URL, user-info dropped
+	service              string
+	say                  func(string)
+	ev                   *brokeraudit.Event
+	cred                 *credential
+	approved             bool
+	cover                coverer // the push policy, for a push
+	credentialPolicy     func() (bool, string, error)
+	credentialNeedPolicy func() (bool, string, error)
+	credentialDenial     string
+	lastCredentialSent   bool
+	credentialRejected   bool
+	usedCredential       bool
+	readOnly             bool // an access advertisement GET must not approve/reject credentials
 }
 
 // newHTTPSLeg readies the upstream for the requested HTTPS remote. User-info is stripped and
@@ -157,7 +158,7 @@ func (h *httpsLeg) do(method, suffix, contentType, accept string, body []byte) (
 		h.usedCredential = true
 	}
 	if resp.StatusCode == http.StatusUnauthorized && h.cred == nil {
-		allowed, denial, authorityErr = h.credentialAllowed()
+		allowed, denial, authorityErr = h.credentialNeedAllowed()
 		if authorityErr != nil {
 			drainClose(resp)
 			return nil, fmt.Errorf("%w: %v", errCredentialAuthorityChanged, authorityErr)
@@ -212,6 +213,13 @@ func (h *httpsLeg) credentialAllowed() (bool, string, error) {
 		return true, "", nil
 	}
 	return h.credentialPolicy()
+}
+
+func (h *httpsLeg) credentialNeedAllowed() (bool, string, error) {
+	if h.credentialNeedPolicy != nil {
+		return h.credentialNeedPolicy()
+	}
+	return h.credentialAllowed()
 }
 
 // send sends one request with the credential held only when the current live policy permits it.
@@ -416,6 +424,10 @@ func mediaType(resp *http.Response) string {
 // serveHTTPS answers one request over the HTTPS upstream and returns its exit code. Nothing
 // has reached the client yet.
 func (b *Broker) serveHTTPS(ctx context.Context, req request, in io.Reader, out io.Writer, ev *brokeraudit.Event, cover coverer, say func(string), credentialPolicy func() (bool, string, error)) int {
+	return b.serveHTTPSWithPolicies(ctx, req, in, out, ev, cover, say, credentialPolicy, nil)
+}
+
+func (b *Broker) serveHTTPSWithPolicies(ctx context.Context, req request, in io.Reader, out io.Writer, ev *brokeraudit.Event, cover coverer, say func(string), credentialPolicy, credentialNeedPolicy func() (bool, string, error)) int {
 	h, err := b.newHTTPSLeg(ctx, req.URL, req.Service, ev, say)
 	if err != nil {
 		ev.Set, ev.Outcome, ev.Reason = "refused", "refused", "remote not usable over https"
@@ -425,6 +437,7 @@ func (b *Broker) serveHTTPS(ctx context.Context, req request, in io.Reader, out 
 	}
 	h.cover = cover
 	h.credentialPolicy = credentialPolicy
+	h.credentialNeedPolicy = credentialNeedPolicy
 	// Each request has its own transport; its idle connections end with the request.
 	defer h.client.CloseIdleConnections()
 	if req.Service == serviceUploadPack {

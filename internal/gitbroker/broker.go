@@ -114,10 +114,14 @@ type Broker struct {
 	rootCAs *x509.CertPool
 	// waitLimit, when set below pushWait, shortens a push's wait for its request's answer. It
 	// is a test seam and nothing else.
-	waitLimit time.Duration
+	waitLimit  time.Duration
+	waitExpire func(time.Duration) (<-chan time.Time, func())
+	waitPoll   func() (<-chan time.Time, func())
 	// trackImportAccess is set only on the short-lived host import caller; it reports whether
 	// this fetch actually sent a host HTTPS credential, rather than merely having authority.
 	trackImportAccess    bool
+	importNoAsk          bool
+	importAnonymous      bool
 	importUsedCredential atomic.Bool
 	predictions          brokercore.PredictionTracker
 	// actVerdictOverrideForTest is a test-only seam to simulate a divergent act
@@ -205,7 +209,8 @@ func newBroker(ctx context.Context, scopeFile string, sf brokerscope.File, spawn
 	}
 	b := &Broker{ctx: ctx, scopeFile: scopeFile, bound: bound, start: start, spawnCwd: spawnCwd, getenv: getenv,
 		audit: brokeraudit.Open(paths.BrokerAuditLog(), func(msg string) { fmt.Fprintln(log, Name+":", msg) }),
-		log:   log, now: time.Now, store: &brokerstore.Store{Dir: paths.BrokerSourceDir(Source), Source: Source, PublishRecords: true}}
+		log:   log, now: time.Now, store: &brokerstore.Store{Dir: paths.BrokerSourceDir(Source), Source: Source, PublishRecords: true, NativeTimedPolicy: true, TimedLimit: approvalTimedLimit}}
+	b.store.Now = b.now
 	// The store revalidates against this launch's live scope and audits every request, decision
 	// and spent grant, as `yolo approve`'s does (ApprovalStore).
 	b.store.Revalidate, b.store.Audit = b.revalidate, StoreAudit(b.audit)
@@ -504,21 +509,23 @@ func (b *Broker) serveRequest(ctx context.Context, req request, jail string, in 
 	// fall back to the host credential helper after a 401. Every other transport and every push
 	// keeps the scope and grant checks as a hard precondition.
 	httpsFetch := req.Service == serviceUploadPack && strings.HasPrefix(strings.ToLower(req.URL), "https://")
-	if !httpsFetch && !brokerscope.HoldsRead(f.Grants) {
-		ev.Repo, _ = gitproto.Identity(req.URL)
-		return refuse("refused", "no read grant", config.BrokerNoReadRefusal(Source, ReadCapability, req.URL, f.LiveScope),
-			brokercore.ExitUsage)
-	}
-	if !httpsFetch && !scopeContains(f, req.URL) {
-		return refuse("out-of-scope", "remote not in the approved scope", outOfScope(req.URL, f), brokercore.ExitUsage)
-	}
-	if !httpsFetch {
+	isPush := req.Service == serviceReceivePack
+	marked := config.PolicyModelApproved(b.bound.Workspace, Source)
+	if isPush {
+		if !marked && !brokerscope.HoldsRead(f.Grants) {
+			ev.Repo, _ = gitproto.Identity(req.URL)
+			return refuse("refused", "no read grant", config.BrokerNoReadRefusal(Source, ReadCapability, req.URL, f.LiveScope),
+				brokercore.ExitUsage)
+		}
+		if !scopeContains(f, req.URL) {
+			return refuse("out-of-scope", "remote not in the approved scope", outOfScope(req.URL, f), brokercore.ExitUsage)
+		}
 		if err := brokerscope.ValidateCurrentWithMatcher(b.scopeFile, b.bound, req.URL, equivalentEndpoint); err != nil {
 			return refuse("refused", err.Error(), "refused: "+err.Error()+"; nothing ran.", brokercore.ExitUsage)
 		}
 	}
 	ev.Repo, _ = gitproto.Identity(req.URL)
-	if !httpsFetch && !brokerscope.ReadCovers(f.Grants, ev.Repo, func(g, r string) bool { return g == r }) {
+	if isPush && !marked && !brokerscope.ReadCovers(f.Grants, ev.Repo, func(g, r string) bool { return g == r }) {
 		return refuse("refused", "no read grant", config.BrokerNoReadRefusal(Source, ReadCapability, req.URL, f.LiveScope),
 			brokercore.ExitUsage)
 	}
@@ -527,25 +534,6 @@ func (b *Broker) serveRequest(ctx context.Context, req request, jail string, in 
 		return refuse("refused", "transport not brokered", "the approved remote "+req.URL+" does not cross the git-broker: "+
 			err.Error()+". Only ssh://, git+ssh://, ssh+git://, https:// and scp-style [user@]host:path remotes reach the host, so nothing ran. "+
 			"Give the remote its SSH or HTTPS URL (`git remote set-url`), or fetch it on the host.", brokercore.ExitUsage)
-	}
-	credentialPolicy := func() (bool, string, error) {
-		live, err := brokercore.Live(Source, b.scopeFile, b.bound, b.start)
-		if err != nil {
-			return false, "", err
-		}
-		if !brokerscope.HoldsRead(live.Grants) {
-			return false, config.BrokerNoReadRefusal(Source, ReadCapability, req.URL, live.LiveScope), nil
-		}
-		if !scopeContains(live, req.URL) {
-			return false, outOfScope(req.URL, live), nil
-		}
-		if err := brokerscope.ValidateCurrentWithMatcher(b.scopeFile, b.bound, req.URL, equivalentEndpoint); err != nil {
-			return false, "", err
-		}
-		if !brokerscope.ReadCovers(live.Grants, ev.Repo, func(g, r string) bool { return g == r }) {
-			return false, config.BrokerNoReadRefusal(Source, ReadCapability, req.URL, live.LiveScope), nil
-		}
-		return true, "", nil
 	}
 	if httpsFetch {
 		// A URL that is already in scope must pass the same current-scope check even for an
@@ -556,10 +544,49 @@ func (b *Broker) serveRequest(ctx context.Context, req request, jail string, in 
 				return refuse("refused", err.Error(), "refused: "+err.Error()+"; nothing ran.", brokercore.ExitUsage)
 			}
 		}
-		return finish(b.serveHTTPS(ctx, req, in, out, &ev, nil, say, credentialPolicy))
+		var onceAuth bool
+		return finish(b.serveHTTPSWithPolicies(ctx, req, in, out, &ev, nil, say,
+			func() (bool, string, error) { return b.fetchCredentialAllowed(ctx, req.URL, false, &onceAuth) },
+			func() (bool, string, error) { return b.fetchCredentialAllowed(ctx, req.URL, true, &onceAuth) },
+		))
+	}
+	var sshFetchOnce bool
+	if req.Service == serviceUploadPack {
+		if !scopeContains(f, req.URL) {
+			return refuse("out-of-scope", "remote not in the approved scope", outOfScope(req.URL, f), brokercore.ExitUsage)
+		}
+		if err := brokerscope.ValidateCurrentWithMatcher(b.scopeFile, b.bound, req.URL, equivalentEndpoint); err != nil {
+			return refuse("refused", err.Error(), "refused: "+err.Error()+"; nothing ran.", brokercore.ExitUsage)
+		}
+		allowed, denial, authErr := b.fetchCredentialAllowed(ctx, req.URL, true, &sshFetchOnce)
+		if authErr != nil {
+			return refuse("refused", authErr.Error(), "current host authority refused: "+authErr.Error()+"; nothing ran.", brokercore.ExitNoPerm)
+		}
+		if !allowed {
+			return refuse("refused", "no read grant", denial, brokercore.ExitUsage)
+		}
+	}
+	credentialPolicy := func() (bool, string, error) {
+		live, err := brokercore.Live(Source, b.scopeFile, b.bound, b.start)
+		if err != nil {
+			return false, "", err
+		}
+		if !config.PolicyModelApproved(b.bound.Workspace, Source) && !brokerscope.HoldsRead(live.Grants) {
+			return false, config.BrokerNoReadRefusal(Source, ReadCapability, req.URL, live.LiveScope), nil
+		}
+		if !scopeContains(live, req.URL) {
+			return false, outOfScope(req.URL, live), nil
+		}
+		if err := brokerscope.ValidateCurrentWithMatcher(b.scopeFile, b.bound, req.URL, equivalentEndpoint); err != nil {
+			return false, "", err
+		}
+		if !config.PolicyModelApproved(b.bound.Workspace, Source) && !brokerscope.ReadCovers(live.Grants, ev.Repo, func(g, r string) bool { return g == r }) {
+			return false, config.BrokerNoReadRefusal(Source, ReadCapability, req.URL, live.LiveScope), nil
+		}
+		return true, "", nil
 	}
 	var cover coverer
-	if req.Service == serviceReceivePack {
+	if isPush {
 		// The live scope's grants and the user's grant kinds, as they read at this push.
 		// The paths the push's refusal lists are collected as its refs are judged.
 		menu := &pushMenu{}
@@ -583,6 +610,15 @@ func (b *Broker) serveRequest(ctx context.Context, req request, jail string, in 
 	}
 	if why := brokercore.PlacementRefusal("ssh", b.bound.Workspace, b.spawnCwd)(ssh); why != "" {
 		return refuse("refused", "host ssh refused", why, brokercore.ExitUnavailable)
+	}
+	if req.Service == serviceUploadPack {
+		allowed, denial, authErr := b.fetchCredentialAllowed(ctx, req.URL, false, &sshFetchOnce)
+		if authErr != nil {
+			return refuse("refused", authErr.Error(), "current host authority refused: "+authErr.Error()+"; nothing ran.", brokercore.ExitNoPerm)
+		}
+		if !allowed {
+			return refuse("refused", "no read grant", denial, brokercore.ExitUsage)
+		}
 	}
 	dir := paths.BrokerSourceDir(Source)
 	_ = os.MkdirAll(dir, 0o700)

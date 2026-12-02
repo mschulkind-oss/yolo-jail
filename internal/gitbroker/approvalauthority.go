@@ -11,6 +11,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokercore"
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -36,9 +37,16 @@ import (
 // Allow once covered falls in.
 const setPush = "push"
 
+// setFetch is the request set of a credentialed fetch that asked for approval.
+const setFetch = "fetch"
+
 // pushPolicy is every push request's fixed policy: Allow once is one use for 15 minutes
 // (GB-D16), and `yolo approve --for <duration>` may run as long as MaxWindow (GB-D26).
 var pushPolicy = brokerstore.Policy{Window: 15 * time.Minute, MaxWindow: 24 * time.Hour, Uses: 1}
+
+// fetchPolicy is every fetch request's fixed policy: Allow once is one use for 15 minutes,
+// and `yolo approve --for <duration>` may run as long as the 15-minute native read cap.
+var fetchPolicy = brokerstore.Policy{Window: 15 * time.Minute, MaxWindow: 15 * time.Minute, Uses: 1}
 
 // pushStdinDigest is a push request's stdin digest: SHA-256 of nothing.
 var pushStdinDigest = func() string {
@@ -137,10 +145,52 @@ func revalidatePush(path string, bound brokerscope.File, start string, q brokers
 	if !repoInScope(f, q.Repo) {
 		return brokerstore.Policy{}, fmt.Errorf("%s is no longer in this workspace's approved scope", q.Repo)
 	}
-	if !brokerscope.HoldsRead(f.Grants) || !brokerscope.ReadCovers(f.Grants, q.Repo, func(g, r string) bool { return g == r }) {
-		return brokerstore.Policy{}, errors.New(config.BrokerNoReadRefusal(Source, ReadCapability, q.Repo, f.LiveScope))
+	if !config.PolicyModelApproved(bound.Workspace, Source) {
+		if !brokerscope.HoldsRead(f.Grants) || !brokerscope.ReadCovers(f.Grants, q.Repo, func(g, r string) bool { return g == r }) {
+			return brokerstore.Policy{}, errors.New(config.BrokerNoReadRefusal(Source, ReadCapability, q.Repo, f.LiveScope))
+		}
 	}
 	return pushPolicy, nil
+}
+
+func revalidateFetch(path string, bound brokerscope.File, start string, q brokerstore.Request) (brokerstore.Policy, error) {
+	if q.Start != start || q.LaunchID != bound.LaunchID || q.Workspace != bound.Workspace || q.Jail != holderJail(bound) {
+		return brokerstore.Policy{}, errors.New("request holder is not this live host launch")
+	}
+	if q.Set != setFetch || q.StdinDigest != pushStdinDigest {
+		return brokerstore.Policy{}, errors.New("the request is not a git fetch request")
+	}
+	if err := brokerstore.ValidateOperationBinding(q); err != nil {
+		return brokerstore.Policy{}, err
+	}
+	if len(q.CallReads) != 1 || len(q.CallWrites) != 0 || q.ContextDigest != "" || q.ContextName != "" {
+		return brokerstore.Policy{}, errors.New("the request does not name a single fetch read")
+	}
+	if len(q.Argv) != 2 || q.Argv[0] != serviceUploadPack || q.Argv[1] == "" {
+		return brokerstore.Policy{}, errors.New("the request does not name a git fetch remote")
+	}
+	remoteURL := q.Argv[1]
+	f, err := brokercore.Live(Source, path, bound, start)
+	if err != nil {
+		return brokerstore.Policy{}, err
+	}
+	if f.Form != brokerscope.FormRemoteURL {
+		return brokerstore.Policy{}, errors.New("scope file is not a remote-url scope")
+	}
+	if !scopeContains(f, remoteURL) {
+		return brokerstore.Policy{}, fmt.Errorf("%s is no longer in this workspace's approved scope", remoteURL)
+	}
+	if err := brokerscope.ValidateCurrentWithMatcher(path, bound, remoteURL, equivalentEndpoint); err != nil {
+		return brokerstore.Policy{}, err
+	}
+	decision, denial, err := evaluateFetchDecision(f, remoteURL)
+	if err != nil {
+		return brokerstore.Policy{}, err
+	}
+	if decision == brokerpolicy.Refuse {
+		return brokerstore.Policy{}, errors.New(denial)
+	}
+	return fetchPolicy, nil
 }
 
 // repoInScope reports whether a remote the scope approves has identity repo.
@@ -164,6 +214,9 @@ func ApprovalAuthority(q brokerstore.Request) (brokerstore.Policy, error) {
 	f, err := brokerscope.ReadFile(path)
 	if err != nil {
 		return brokerstore.Policy{}, err
+	}
+	if q.Set == setFetch {
+		return revalidateFetch(path, f, q.Start, q)
 	}
 	return revalidatePush(path, f, q.Start, q)
 }
@@ -237,5 +290,32 @@ func PushAsk(repo string, cmds []gitproto.Command, opts, needs []string) brokers
 	if needs != nil {
 		q.NeedsApproval, q.About = needs, pushAbout(repo, needs)
 	}
+	return q
+}
+
+func fetchAbout(repo string) brokerstore.About {
+	where := "a git remote"
+	if repo != "" && brokerstore.SafeLabel(repo) {
+		where = repo
+	}
+	return brokerstore.About{Action: "fetch", Target: where, Headline: "fetch from " + where}
+}
+
+func FetchAsk(remoteURL, repo string) brokerstore.Request {
+	return brokerstore.Request{
+		Argv:        []string{serviceUploadPack, remoteURL},
+		Repo:        repo,
+		Set:         setFetch,
+		Policy:      fetchPolicy,
+		StdinDigest: pushStdinDigest,
+		CallReads:   []brokerstore.CallRead{{Cell: ReadCapability, Chain: []brokerstore.CallResource{{Type: "repo", ID: repo}}}},
+		About:       fetchAbout(repo),
+	}
+}
+
+func (b *Broker) fetchRequest(remoteURL, repo string) brokerstore.Request {
+	q := FetchAsk(remoteURL, repo)
+	q.Jail, q.Start, q.Workspace, q.LaunchID = holderJail(b.bound), b.start, b.bound.Workspace, b.bound.LaunchID
+	q.Digest = brokerstore.CommandDigest(q)
 	return q
 }

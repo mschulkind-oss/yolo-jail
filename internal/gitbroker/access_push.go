@@ -257,7 +257,7 @@ func (b *Broker) freshPushAdvertisement(ctx context.Context, remote string, say 
 				return false, "", err
 			}
 			repo, _ := gitproto.Identity(remote)
-			if !scopeContains(f, remote) || !brokerscope.ReadCovers(f.Grants, repo, func(a, b string) bool { return a == b }) {
+			if !scopeContains(f, remote) || (!config.PolicyModelApproved(b.bound.Workspace, Source) && !brokerscope.ReadCovers(f.Grants, repo, func(a, b string) bool { return a == b })) {
 				return false, "remote no longer approved", nil
 			}
 			return true, "", brokerscope.ValidateCurrentWithMatcher(b.scopeFile, b.bound, remote, equivalentEndpoint)
@@ -457,9 +457,11 @@ func (b *Broker) evaluatePush(ctx context.Context, jail, op string, p gitproto.P
 		answer["scope_source"] = "live-host"
 	}
 	evidence = append(evidence, f.Grants, f.LiveScope, repo)
-	if !brokerscope.HoldsRead(f.Grants) || !brokerscope.ReadCovers(f.Grants, repo, func(a, b string) bool { return a == b }) {
-		answer["rule"] = config.BrokerNoReadRefusal(Source, ReadCapability, repo, f.LiveScope)
-		return finish()
+	if !config.PolicyModelApproved(b.bound.Workspace, Source) {
+		if !brokerscope.HoldsRead(f.Grants) || !brokerscope.ReadCovers(f.Grants, repo, func(a, b string) bool { return a == b }) {
+			answer["rule"] = config.BrokerNoReadRefusal(Source, ReadCapability, repo, f.LiveScope)
+			return finish()
+		}
 	}
 	if err = brokerscope.ValidateCurrentWithMatcher(b.scopeFile, b.bound, p.URL, equivalentEndpoint); err != nil {
 		answer["rule"] = "approved remote changed; run yolo check on the host, then retry the preflight"

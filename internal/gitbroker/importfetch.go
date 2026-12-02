@@ -46,6 +46,7 @@ type ImportFetchRequest struct {
 	CurrentRemotes  []string
 	ApprovedGrants  []brokerscope.Grant
 	CurrentGrants   []brokerscope.Grant
+	Now             func() time.Time
 
 	// The fields below are test seams. Production callers use the installed yolo executable,
 	// the host trust roots and the normal host Git/SSH binaries.
@@ -84,8 +85,16 @@ func FetchImport(ctx context.Context, request ImportFetchRequest) (ImportFetchRe
 	if err := rejectURLCredentials(request.URL); err != nil {
 		return result, err
 	}
-	if _, allowed, err := DecideImportAccess(request.URL, request.ApprovedRemotes, request.CurrentRemotes,
-		request.ApprovedGrants, request.CurrentGrants); err != nil || !allowed {
+	access, allowed, err := DecideImportAccessForWorkspace(ImportAccessRequest{
+		Remote:          request.URL,
+		Workspace:       request.Workspace,
+		ApprovedRemotes: request.ApprovedRemotes,
+		CurrentRemotes:  request.CurrentRemotes,
+		ApprovedGrants:  request.ApprovedGrants,
+		CurrentGrants:   request.CurrentGrants,
+		Now:             request.Now,
+	})
+	if err != nil || !allowed {
 		if err != nil {
 			return result, err
 		}
@@ -139,6 +148,12 @@ func FetchImport(ctx context.Context, request ImportFetchRequest) (ImportFetchRe
 	}
 	defer cleanup()
 	broker.trackImportAccess = true
+	broker.importNoAsk = true
+	broker.importAnonymous = access == ImportAccessAnonymous
+	if request.Now != nil {
+		broker.now = request.Now
+		broker.store.Now = request.Now
+	}
 	broker.rootCAs = request.rootCAs
 
 	endpointDir := filepath.Join(workDir, "endpoint")

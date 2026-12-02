@@ -150,8 +150,11 @@ func pushAbout(repo string, needs []string) brokerstore.About {
 		Refs: slices.Clone(needs)}
 }
 
-// revalidate is this broker's push revalidation, bound to its launch and lifetime.
+// revalidate is this broker's push/fetch revalidation, bound to its launch and lifetime.
 func (b *Broker) revalidate(q brokerstore.Request) (brokerstore.Policy, error) {
+	if q.Set == setFetch {
+		return revalidateFetch(b.scopeFile, b.bound, b.start, q)
+	}
 	return revalidatePush(b.scopeFile, b.bound, b.start, q)
 }
 
@@ -263,14 +266,32 @@ func (b *Broker) coveredNow(cmds []gitproto.Command, needs []string, cover cover
 // (a slow store on a loaded host). A wait that passes while the request is still pending
 // returns context.DeadlineExceeded.
 func (b *Broker) waitStatus(ctx context.Context, jail, id string) (brokerstore.Request, error) {
-	limit := pushWait
+	return b.waitStatusWithLimit(ctx, jail, id, pushWait)
+}
+
+func (b *Broker) waitStatusWithLimit(ctx context.Context, jail, id string, defaultLimit time.Duration) (brokerstore.Request, error) {
+	limit := defaultLimit
 	if b.waitLimit > 0 && b.waitLimit < limit {
 		limit = b.waitLimit
 	}
-	expired := time.NewTimer(limit)
-	defer expired.Stop()
-	tick := time.NewTicker(20 * time.Millisecond)
-	defer tick.Stop()
+	var expiredCh <-chan time.Time
+	var stopExpire func()
+	if b.waitExpire != nil {
+		expiredCh, stopExpire = b.waitExpire(limit)
+	} else {
+		t := time.NewTimer(limit)
+		expiredCh, stopExpire = t.C, func() { t.Stop() }
+	}
+	defer stopExpire()
+	var tickCh <-chan time.Time
+	var stopTick func()
+	if b.waitPoll != nil {
+		tickCh, stopTick = b.waitPoll()
+	} else {
+		t := time.NewTicker(20 * time.Millisecond)
+		tickCh, stopTick = t.C, t.Stop
+	}
+	defer stopTick()
 	for {
 		q, err := b.store.StatusContext(ctx, jail, b.start, id)
 		if err != nil || q.State != "pending" {
@@ -279,9 +300,12 @@ func (b *Broker) waitStatus(ctx context.Context, jail, id string) (brokerstore.R
 		select {
 		case <-ctx.Done():
 			return q, ctx.Err()
-		case <-expired.C:
+		case <-expiredCh:
+			if last, err := b.store.StatusContext(ctx, jail, b.start, id); err == nil && last.State != "pending" {
+				return last, nil
+			}
 			return q, context.DeadlineExceeded
-		case <-tick.C:
+		case <-tickCh:
 		}
 	}
 }

@@ -82,8 +82,7 @@ func (s *Store) InspectWithBudget(entry config.SkillImport, authority Authority,
 	if _, err := gitbroker.TrustedImportGit(s.workspace); err != nil {
 		return out, err
 	}
-	access, allowed, err := gitbroker.DecideImportAccess(entry.Git, authority.ApprovedRemotes,
-		authority.CurrentRemotes, authority.ApprovedGrants, authority.CurrentGrants)
+	access, allowed, err := gitbroker.DecideImportAccessForWorkspace(s.importAccessRequest(entry.Git, authority))
 	if err != nil {
 		return out, err
 	}
@@ -193,8 +192,7 @@ func (s *Store) ProjectWithBudget(entry config.SkillImport, authority Authority,
 		})
 		return projection, nil
 	}
-	access, allowed, err := gitbroker.DecideImportAccess(entry.Git, authority.ApprovedRemotes,
-		authority.CurrentRemotes, authority.ApprovedGrants, authority.CurrentGrants)
+	access, allowed, err := gitbroker.DecideImportAccessForWorkspace(s.importAccessRequest(entry.Git, authority))
 	if err != nil || !allowed {
 		projection.Refused = append(projection.Refused, ProjectionRefusal{
 			Path: "skill_imports." + entry.Handle, Reason: "the current Git broker decision does not allow this import",

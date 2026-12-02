@@ -17,10 +17,12 @@ import (
 // these inputs again before starting the existing Git broker, so the caller cannot add scope or
 // a grant by passing a remote in an import declaration.
 type Authority struct {
+	Workspace       string
 	ApprovedRemotes []string
 	CurrentRemotes  []string
 	ApprovedGrants  []brokerscope.Grant
 	CurrentGrants   []brokerscope.Grant
+	Now             func() time.Time
 }
 
 // AuthorityFromWorkspace narrows the approval snapshot supplied by a launch or host command
@@ -35,6 +37,7 @@ func AuthorityFromWorkspace(workspace string, approvedRemotes []string, approved
 		}
 	}
 	return Authority{
+		Workspace:       workspace,
 		ApprovedRemotes: append([]string(nil), approvedRemotes...), CurrentRemotes: current,
 		ApprovedGrants: append([]brokerscope.Grant(nil), approvedGrants...),
 		CurrentGrants:  config.BrokeredUserGrants("git"),
@@ -55,7 +58,7 @@ func (s *Store) resolveWithFetcher(ctx context.Context, entry config.SkillImport
 	if fetch == nil {
 		return Resolution{}, errors.New("git broker fetcher is required")
 	}
-	if _, allowed, err := gitbroker.DecideImportAccess(entry.Git, authority.ApprovedRemotes, authority.CurrentRemotes, authority.ApprovedGrants, authority.CurrentGrants); err != nil || !allowed {
+	if _, allowed, err := gitbroker.DecideImportAccessForWorkspace(s.importAccessRequest(entry.Git, authority)); err != nil || !allowed {
 		if err != nil {
 			return Resolution{}, err
 		}
@@ -88,8 +91,7 @@ func (s *Store) resolveLaunchWithFetcher(ctx context.Context, entry config.Skill
 	if fetch == nil {
 		return Resolution{}, "", errors.New("git broker fetcher is required")
 	}
-	access, allowed, err := gitbroker.DecideImportAccess(entry.Git, authority.ApprovedRemotes,
-		authority.CurrentRemotes, authority.ApprovedGrants, authority.CurrentGrants)
+	access, allowed, err := gitbroker.DecideImportAccessForWorkspace(s.importAccessRequest(entry.Git, authority))
 	if err != nil {
 		return Resolution{}, "", err
 	}
@@ -208,7 +210,7 @@ func (s *Store) fetchResolution(ctx context.Context, entry config.SkillImport, a
 	fetched, err := fetch(ctx, gitbroker.ImportFetchRequest{
 		Workspace: s.workspace, URL: entry.Git, Revision: entry.Rev, Ref: entry.Ref, UnchangedIf: unchangedIf, StoreDir: s.ObjectDirectory(),
 		ApprovedRemotes: authority.ApprovedRemotes, CurrentRemotes: authority.CurrentRemotes,
-		ApprovedGrants: authority.ApprovedGrants, CurrentGrants: authority.CurrentGrants,
+		ApprovedGrants: authority.ApprovedGrants, CurrentGrants: authority.CurrentGrants, Now: authority.Now,
 	})
 	if err != nil {
 		return Resolution{}, false, err
@@ -256,6 +258,22 @@ func validateEntry(entry config.SkillImport) error {
 		return errors.New("a valid skill import declaration is required")
 	}
 	return nil
+}
+
+func (s *Store) importAccessRequest(remote string, authority Authority) gitbroker.ImportAccessRequest {
+	workspace := authority.Workspace
+	if workspace == "" {
+		workspace = s.workspace
+	}
+	return gitbroker.ImportAccessRequest{
+		Remote:          remote,
+		Workspace:       workspace,
+		ApprovedRemotes: authority.ApprovedRemotes,
+		CurrentRemotes:  authority.CurrentRemotes,
+		ApprovedGrants:  authority.ApprovedGrants,
+		CurrentGrants:   authority.CurrentGrants,
+		Now:             authority.Now,
+	}
 }
 
 func cacheAccessAllows(stored, current string) bool {

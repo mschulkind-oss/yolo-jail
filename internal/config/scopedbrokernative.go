@@ -1,10 +1,12 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
@@ -127,4 +129,261 @@ func nativeReadLegacyAliasRefusal(path string, policy ReadableBrokerPolicy, orig
 		}
 	}
 	return nil
+}
+
+// NativeFetchPolicyRules builds the common brokerpolicy.Policy for a native source's read
+// capability (e.g. git's "fetch") for an already-admitted repository identity. Admission
+// (exact URL / equivalent endpoint) must be proved by the caller before calling this.
+func NativeFetchPolicyRules(source, capability, workspace string, snapshot *brokerscope.PolicySnapshot, grants []brokerscope.Grant, repo string) (brokerpolicy.Policy, error) {
+	matcher, err := brokerpolicy.NewScopeMatcher("exact", "", nil)
+	if err != nil {
+		return brokerpolicy.Policy{}, err
+	}
+	cells := []brokerpolicy.Cell{{Name: capability, Kind: brokerpolicy.Read}}
+	readGrant := brokerscope.HoldsRead(grants) && brokerscope.ReadCovers(grants, repo, func(g, r string) bool { return g == r })
+
+	user, _, err := UserScopeConfigWithSources(true, func(string) {})
+	if err != nil {
+		return brokerpolicy.Policy{}, err
+	}
+
+	var ceilings, asks []brokerpolicy.Rule
+	allows, _ := readableTable(user, "allow")
+	allowSource, hasAllowSource := asMap(readableValue(allows, source))
+	off := allowSource != nil && readableValue(allowSource, "off") == true
+
+	readCeilingValue := func(table *jsonx.OrderedMap) (brokerpolicy.Value, bool) {
+		if table == nil {
+			return brokerpolicy.Absent, false
+		}
+		hasCap := func(field string) bool {
+			tokens := stringList(readableValue(table, field))
+			return slices.Contains(tokens, capability) || (capability != "read" && slices.Contains(tokens, "read"))
+		}
+		if hasCap("never") {
+			return brokerpolicy.Never, true
+		}
+		if hasCap("always") {
+			return brokerpolicy.Always, true
+		}
+		if hasCap("on_request") {
+			return brokerpolicy.OnRequest, true
+		}
+		return brokerpolicy.Absent, false
+	}
+
+	if hasAllowSource {
+		if val, ok := readCeilingValue(allowSource); ok {
+			ceilings = append(ceilings, brokerpolicy.Rule{Source: source, Kind: brokerpolicy.Read, Cell: capability, Value: val, Origin: "allow." + source})
+		}
+	} else if readGrant {
+		ceilings = append(ceilings, brokerpolicy.Rule{Source: source, Kind: brokerpolicy.Read, Cell: capability, Value: brokerpolicy.Always, Origin: "approved read grant"})
+	}
+
+	repoMatches := func(repoLine string) (exact bool, matched bool) {
+		line, pattern, err := parseNamedRepo("repo", repoLine)
+		if err != nil {
+			return false, false
+		}
+		if !pattern {
+			return line == repo, line == repo
+		}
+		host, owned, ok1 := strings.Cut(repo, "/")
+		lHost, lOwned, ok2 := strings.Cut(line, "/")
+		if !ok1 || !ok2 || host != lHost {
+			return false, false
+		}
+		return false, brokerscope.Admits(lOwned, owned)
+	}
+
+	if reposTable, err := readableTable(user, "repos"); err == nil && reposTable != nil {
+		bestExact := false
+		var bestVal brokerpolicy.Value
+		var bestOrigin string
+		for _, name := range reposTable.Keys() {
+			named, ok := asMap(readableValue(reposTable, name))
+			if !ok {
+				continue
+			}
+			repoLine, ok := readableValue(named, "repo").(string)
+			if !ok {
+				continue
+			}
+			exact, matched := repoMatches(repoLine)
+			if !matched {
+				continue
+			}
+			allowTable, ok := asMap(readableValue(named, "allow"))
+			if !ok {
+				continue
+			}
+			targetTable := allowTable
+			if sub, ok := asMap(readableValue(allowTable, source)); ok {
+				targetTable = sub
+			}
+			val, hasVal := readCeilingValue(targetTable)
+			if !hasVal {
+				continue
+			}
+			if bestOrigin == "" || (exact && !bestExact) || (exact == bestExact && val == brokerpolicy.Never) {
+				bestExact = exact
+				bestVal = val
+				bestOrigin = "repos." + name + ".allow"
+			}
+		}
+		if bestOrigin != "" {
+			ceilings = append(ceilings, brokerpolicy.Rule{Source: source, Scope: repo, Kind: brokerpolicy.Read, Cell: capability, Value: bestVal, Origin: bestOrigin})
+		}
+	}
+
+	addAsk := func(scope, origin string, val brokerpolicy.Value) {
+		asks = append(asks, brokerpolicy.Rule{Source: source, Scope: scope, Kind: brokerpolicy.Read, Cell: capability, Value: val, Origin: origin})
+	}
+	readAskFromMap := func(m map[string]any) (brokerpolicy.Value, bool) {
+		if m == nil {
+			return brokerpolicy.Absent, false
+		}
+		raw, ok := m[capability]
+		if !ok && capability != "read" {
+			raw, ok = m["read"]
+		}
+		if !ok {
+			return brokerpolicy.Absent, false
+		}
+		word, err := requestWord(raw)
+		if err != nil {
+			return brokerpolicy.False, true
+		}
+		return brokerpolicy.Value(word), true
+	}
+	readAskFromOrdered := func(m *jsonx.OrderedMap) (brokerpolicy.Value, bool) {
+		if m == nil {
+			return brokerpolicy.Absent, false
+		}
+		raw, has := m.Get(capability)
+		if !has && capability != "read" {
+			raw, has = m.Get("read")
+		}
+		if !has {
+			return brokerpolicy.Absent, false
+		}
+		word, err := requestWord(raw)
+		if err != nil {
+			return brokerpolicy.False, true
+		}
+		return brokerpolicy.Value(word), true
+	}
+
+	if snapshot != nil {
+		var reqMap map[string]any
+		if len(snapshot.Asks.Requests) > 0 {
+			if err := json.Unmarshal(snapshot.Asks.Requests, &reqMap); err == nil {
+				if val, ok := readAskFromMap(reqMap); ok {
+					addAsk("", "snapshot.requests", val)
+				}
+			}
+		}
+		if snapshot.Asks.SourceRead == "false" {
+			addAsk("", "snapshot.source_read", brokerpolicy.False)
+		}
+		bestExact := false
+		var bestVal brokerpolicy.Value
+		var bestOrigin string
+		for _, sc := range snapshot.Asks.Scopes {
+			exact, matched := repoMatches(sc.Resource)
+			if !matched {
+				continue
+			}
+			var sMap map[string]any
+			if len(sc.Requests) > 0 && json.Unmarshal(sc.Requests, &sMap) == nil {
+				if val, ok := readAskFromMap(sMap); ok {
+					if bestOrigin == "" || (exact && !bestExact) || (exact == bestExact && val == brokerpolicy.False) {
+						bestExact = exact
+						bestVal = val
+						bestOrigin = "snapshot.scopes." + sc.Alias
+					}
+				}
+			}
+		}
+		if bestOrigin != "" {
+			addAsk(repo, bestOrigin, bestVal)
+		}
+	} else {
+		gateAskValue := func(val brokerpolicy.Value) (brokerpolicy.Value, bool) {
+			switch val {
+			case brokerpolicy.False, brokerpolicy.Ask:
+				return val, true
+			case brokerpolicy.True:
+				if readGrant {
+					return brokerpolicy.True, true
+				}
+				return brokerpolicy.Absent, false
+			default:
+				return brokerpolicy.Absent, false
+			}
+		}
+		if workspace != "" {
+			wsRead, err := ReadWorkspaceForGate(workspace)
+			if err != nil {
+				return brokerpolicy.Policy{}, err
+			}
+			reqs, _ := readableTable(wsRead.Config, "requests")
+			reqSource, _ := asMap(readableValue(reqs, source))
+			if val, ok := readAskFromOrdered(reqSource); ok {
+				if gated, keep := gateAskValue(val); keep {
+					addAsk("", "requests."+source, gated)
+				}
+			} else if !hasAllowSource && readGrant {
+				addAsk("", "approved read grant", brokerpolicy.True)
+			}
+
+			if reposTable, err := readableTable(wsRead.Config, "repos"); err == nil && reposTable != nil {
+				bestExact := false
+				var bestVal brokerpolicy.Value
+				var bestOrigin string
+				for _, name := range reposTable.Keys() {
+					named, ok := asMap(readableValue(reposTable, name))
+					if !ok {
+						continue
+					}
+					repoLine, ok := readableValue(named, "repo").(string)
+					if !ok {
+						continue
+					}
+					exact, matched := repoMatches(repoLine)
+					if !matched {
+						continue
+					}
+					reqTable, ok := asMap(readableValue(named, "requests"))
+					if !ok {
+						continue
+					}
+					targetTable := reqTable
+					if sub, ok := asMap(readableValue(reqTable, source)); ok {
+						targetTable = sub
+					}
+					val, hasVal := readAskFromOrdered(targetTable)
+					if !hasVal {
+						continue
+					}
+					gated, keep := gateAskValue(val)
+					if !keep {
+						continue
+					}
+					if bestOrigin == "" || (exact && !bestExact) || (exact == bestExact && gated == brokerpolicy.False) {
+						bestExact = exact
+						bestVal = gated
+						bestOrigin = "repos." + name + ".requests"
+					}
+				}
+				if bestOrigin != "" {
+					addAsk(repo, bestOrigin, bestVal)
+				}
+			}
+		} else if readGrant {
+			addAsk("", "approved read grant", brokerpolicy.True)
+		}
+	}
+
+	return brokerpolicy.NewPolicy(source, matcher, cells, true, off, ceilings, asks, nil)
 }
