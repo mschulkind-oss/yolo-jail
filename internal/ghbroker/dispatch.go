@@ -1,14 +1,9 @@
 package ghbroker
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 )
@@ -180,8 +175,8 @@ func pinnedDispatchArgv(argv []string, t writeTarget, def string) ([]string, boo
 // refs/heads/<name>. A covered run is then sent as refs/heads/<name> (pinnedDispatchArgv), so a
 // tag of the same name cannot shadow the branch the broker checked. Any failed or unreadable
 // read is an error, and the dispatch is not covered.
-func (b *Broker) onDefaultBranch(ctx context.Context, repo string, w workflowDispatch) (string, bool, error) {
-	def, err := b.defaultBranch(ctx, repo)
+func (b *Broker) onDefaultBranch(ctx context.Context, fs *factSession, repo string, w workflowDispatch) (string, bool, error) {
+	def, err := b.defaultBranch(ctx, fs, repo)
 	if err != nil {
 		return "", false, err
 	}
@@ -193,33 +188,9 @@ func (b *Broker) onDefaultBranch(ctx context.Context, repo string, w workflowDis
 }
 
 // hostRead is one read the broker makes on its own account through the host gh, `gh api
-// <path>`, decoded into into. A non-zero exit or an answer that does not decode is an error.
-func (b *Broker) hostRead(ctx context.Context, path string, into any) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	var out bytes.Buffer
-	argv := []string{"api", path}
-	sink := func(p []byte) {
-		if out.Len() < 1<<20 {
-			out.Write(p)
-		}
-	}
-	var res RunResult
-	switch {
-	case b.execute != nil:
-		res = b.execute(ctx, argv, nil, sink, func([]byte) {})
-	case b.runner != nil:
-		res = b.runner.RunContext(ctx, argv, nil, sink, func([]byte) {})
-	default:
-		return errors.New("no host gh")
-	}
-	if res.Exit != 0 {
-		return fmt.Errorf("gh api exited %d", res.Exit)
-	}
-	if err := json.Unmarshal(out.Bytes(), into); err != nil {
-		return errors.New("unreadable answer")
-	}
-	return nil
+// <path>`, decoded into into, mediated by factRead.
+func (b *Broker) hostRead(ctx context.Context, fs *factSession, repo, path string, into any) error {
+	return b.factRead(ctx, fs, repo, path, into)
 }
 
 // plainBranchName reports whether s is a branch name made only of letters, digits, `.`, `_`,

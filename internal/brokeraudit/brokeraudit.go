@@ -94,6 +94,9 @@ type Event struct {
 	// Cell is the GitHub cell whose working-set line covered the write, as its path
 	// (`working_set.comment_prs`; docs/design/github-write-scopes.md GW-D13), "" for any other cover.
 	Cell string `json:"cell,omitempty"`
+	// Candidates records unresolved candidate cell names when a withheld-fact write was
+	// decided or ran without sending a provider fact read.
+	Candidates []string `json:"candidates,omitempty"`
 	// Outcome is `ran`, `canceled` (the host command may have partially completed), `pending`,
 	// `denied` or `refused`.
 	Outcome string `json:"outcome"`

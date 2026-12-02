@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -196,7 +197,7 @@ type askCoverage struct {
 	Expires time.Time
 }
 
-func (b *Broker) fileAsk(ctx context.Context, req Request, jail string, d Decision, policy brokerstore.Policy) (string, askCoverage, error) {
+func (b *Broker) fileAsk(ctx context.Context, fs *factSession, req Request, jail string, d Decision, policy brokerstore.Policy, facts writeDecisionFacts) (string, askCoverage, error) {
 	if b.authority == nil || b.store == nil || b.store.Audit == nil || b.delivery == nil || !b.delivery.Ready() {
 		return "", askCoverage{}, errors.New("request filing, host authority, audit or notice delivery is unavailable")
 	}
@@ -208,24 +209,44 @@ func (b *Broker) fileAsk(ctx context.Context, req Request, jail string, d Decisi
 		return "", askCoverage{}, errors.New("current classification changed; run `yolo access` again")
 	}
 	target := targetOf(current.Argv, current.Repos)
+	withheld := facts.withheldFact
 	var issue issueState
 	issueRead := false
-	if len(target.coveringKinds()) != 0 && (target.Kind == targetPR || target.Kind == targetIssue || target.Kind == targetIssueOrPR) {
-		issue, err = b.readIssue(ctx, target)
-		issueRead = err == nil
+	if !withheld && len(target.coveringKinds()) != 0 && (target.Kind == targetPR || target.Kind == targetIssue || target.Kind == targetIssueOrPR) {
+		issue, err = b.readIssue(ctx, fs, target)
+		if isFactLimitErr(err) {
+			return "", askCoverage{}, err
+		}
+		if isFactWithheldErr(err) {
+			withheld = true
+		} else {
+			issueRead = err == nil
+		}
 	}
 	// A command a runs grant could cover is checked by the same reads coveredWrite makes
 	// (runsCovered), once, before the transaction; the transaction re-reads the grant.
 	_, isRuns := runsOf(current.Argv, target)
 	runsWorkflow, runsOK := "", false
 	if kind, held := b.userGrantCovers(target, current.Argv, ""); isRuns && held && kind == GrantRuns {
-		_, runsWorkflow, runsOK = b.runsCovered(ctx, target, current.Argv, func([]byte) {})
+		var factErr error
+		_, runsWorkflow, runsOK, factErr = b.runsCovered(ctx, fs, target, current.Argv, func([]byte) {})
+		if isFactLimitErr(factErr) {
+			return "", askCoverage{}, factErr
+		}
+		if isFactWithheldErr(factErr) {
+			withheld = true
+		}
 	}
 	var actor string
 	actorRead := false
 	if approval, ok := approveRunOf(current.Argv, target); ok {
-		run, readErr := b.readRun(ctx, target.Repo, approval)
-		if readErr == nil && sameRepo(run.HeadRepo, target.Repo) {
+		run, readErr := b.readRun(ctx, fs, target.Repo, approval)
+		if isFactLimitErr(readErr) {
+			return "", askCoverage{}, readErr
+		}
+		if isFactWithheldErr(readErr) {
+			withheld = true
+		} else if readErr == nil && sameRepo(run.HeadRepo, target.Repo) {
 			actor, actorRead = run.Actor, true
 		}
 	}
@@ -233,6 +254,21 @@ func (b *Broker) fileAsk(ctx context.Context, req Request, jail string, d Decisi
 	q := brokerstore.Request{Jail: jail, Start: b.startID, Workspace: b.workspace, LaunchID: b.authority.scope.LaunchID,
 		Argv: current.Argv, Repo: strings.Join(current.Repos, ","), Set: current.Set, Policy: currentPolicy,
 		StdinDigest: hex.EncodeToString(sum[:]), About: aboutOf(current.Argv, target)}
+	if withheld || facts.role == brokerstore.RoleWithheldWrite {
+		cell := withheldCellOf(target)
+		if len(facts.candidates) > 0 {
+			cell = facts.candidates[0]
+		}
+		q.CallWrites = []brokerstore.CallWrite{{
+			Cell:       cell,
+			Chain:      storeRepoChain(target.Repo),
+			Role:       brokerstore.RoleWithheldWrite,
+			Candidates: slices.Clone(facts.candidates),
+		}}
+		if facts.boundReadAsk {
+			q.CallReads = []brokerstore.CallRead{{Cell: "", Chain: storeRepoChain(target.Repo)}}
+		}
+	}
 	q.Digest = brokerstore.CommandDigest(q)
 	var standing askCoverage
 	filed, coveredGrant, covered, err := b.store.FileIfStillAsksWithCoverageContext(ctx, q, b.exactGrantGate(ctx, q),
@@ -265,13 +301,75 @@ func (b *Broker) fileAsk(ctx context.Context, req Request, jail string, d Decisi
 						continue
 					}
 					if target.Kind == targetPR || target.Kind == targetIssue || target.Kind == targetIssueOrPR {
-						if !issueRead || issue.Merged {
+						if withheld || !issueRead || issue.Merged {
 							continue
 						}
 					}
 					standing = askCoverage{By: "working-set " + entry.ID, Expires: entry.Expires}
 					return true, nil
 				}
+			}
+			return false, nil
+		})
+	if err != nil {
+		return "", askCoverage{}, err
+	}
+	if covered {
+		if coveredGrant.ID != "" {
+			kind := "Allow once "
+			if coveredGrant.Digest == "" {
+				kind = "timed grant "
+			}
+			return "", askCoverage{By: kind + safe(coveredGrant.ID), Expires: coveredGrant.Expires}, nil
+		}
+		return "", standing, nil
+	}
+	if err := b.delivery.Request(ctx, filed); err != nil {
+		fmt.Fprintf(b.log, "github-broker: filed request %s but host notice failed: %v\n", filed.ID, err)
+	}
+	return filed.ID, askCoverage{}, nil
+}
+
+func firstRepo(repos []string) string {
+	if len(repos) == 0 {
+		return ""
+	}
+	return repos[0]
+}
+
+func (b *Broker) fileReadAsk(ctx context.Context, req Request, jail string, d Decision) (string, askCoverage, error) {
+	if b.authority == nil || b.store == nil || b.store.Audit == nil || b.delivery == nil || !b.delivery.Ready() {
+		return "", askCoverage{}, errors.New("request filing, host authority, audit or notice delivery is unavailable")
+	}
+	repo := firstRepo(d.Repos)
+	sum := sha256.Sum256(req.Stdin)
+	q := brokerstore.Request{
+		Jail:        jail,
+		Start:       b.startID,
+		Workspace:   b.workspace,
+		LaunchID:    b.authority.scope.LaunchID,
+		Argv:        d.Argv,
+		Repo:        strings.Join(d.Repos, ","),
+		Set:         d.Set,
+		Policy:      brokerstore.Policy{Window: brokerstore.TimedGrantDefault, MaxWindow: 12 * time.Hour, Uses: 1},
+		StdinDigest: hex.EncodeToString(sum[:]),
+		About:       brokerstore.About{Headline: "read GitHub repository " + repo, Target: repo},
+		CallReads:   []brokerstore.CallRead{{Cell: "", Chain: storeRepoChain(repo)}},
+	}
+	q.Digest = brokerstore.CommandDigest(q)
+	var standing askCoverage
+	filed, coveredGrant, covered, err := b.store.FileIfStillAsksWithCoverageContext(ctx, q, b.exactGrantGate(ctx, q),
+		func(working []brokerstore.WorkingEntry, now time.Time) (bool, error) {
+			dec, _, by, until, err := b.decideReadWithWorking(repo, working, now)
+			if err != nil {
+				return false, err
+			}
+			if dec == brokerpolicy.Run {
+				if by == "" {
+					by = "standing read"
+				}
+				standing = askCoverage{By: by, Expires: until}
+				return true, nil
 			}
 			return false, nil
 		})

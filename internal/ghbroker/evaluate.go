@@ -32,30 +32,62 @@ type evaluation struct {
 }
 
 type writeDecisionFacts struct {
-	coveredBy     string
-	failed        string
-	merged        bool
-	mergedItem    bool
-	limit         string
-	lapsed        string
-	pinned        []string
-	userKind      string
-	userGrant     bool
-	actor         string
-	runsTried     bool
-	workingFound  bool
-	workingEntry  brokerstore.WorkingEntry
-	reliesOnUntil time.Time
-	issueRead     bool
-	issueState    issueState
-	cell          string // the write's cell, once the item was read (§1); "" before or for none
-	message       string
-	unavailable   bool
+	coveredBy          string
+	failed             string
+	merged             bool
+	mergedItem         bool
+	limit              string
+	lapsed             string
+	pinned             []string
+	userKind           string
+	userGrant          bool
+	actor              string
+	runsTried          bool
+	workingFound       bool
+	workingEntry       brokerstore.WorkingEntry
+	reliesOnUntil      time.Time
+	issueRead          bool
+	issueState         issueState
+	cell               string // the write's cell, once the item was read (§1); "" before or for none
+	message            string
+	unavailable        bool
+	withheldFact       bool
+	limitExceeded      bool
+	refused            bool
+	candidates         []string
+	boundOutcome       boundFactOutcome
+	boundReadAsk       bool
+	timedWithheldEntry brokerstore.WorkingEntry
+	role               string
+}
+
+func withheldCellOf(t writeTarget) string {
+	switch t.Kind {
+	case targetPR:
+		if cell := cellOf(t, true); cell != "" {
+			return cell
+		}
+	case targetIssue:
+		if cell := cellOf(t, false); cell != "" {
+			return cell
+		}
+	case targetIssueOrPR:
+		if cell := cellOf(t, false); cell != "" {
+			return cell
+		}
+	case targetMerge:
+		return "merge_prs"
+	case targetCreatePR:
+		return "create_pr"
+	case targetCreateIssue:
+		return "create_issue"
+	}
+	return "write"
 }
 
 // evaluateWrite gathers all pre-effect host facts before the pure decision. It performs no
 // request filing, grant spend, working-set update or proposed write.
-func (b *Broker) evaluateWrite(ctx context.Context, req Request, jail string, d Decision, policy brokerstore.Policy) evaluation {
+func (b *Broker) evaluateWrite(ctx context.Context, fs *factSession, req Request, jail string, d Decision, policy brokerstore.Policy) evaluation {
 	facts := writeDecisionFacts{}
 	t := targetOf(d.Argv, d.Repos)
 	if b.delivery == nil || !b.delivery.Ready() || b.authority == nil || b.store == nil ||
@@ -95,33 +127,86 @@ func (b *Broker) evaluateWrite(ctx context.Context, req Request, jail string, d 
 			facts.userKind, facts.userGrant = kind, grant
 			if grant && kind == GrantApproveRun {
 				var message bytes.Buffer
-				actor, covered := b.approveRunCovered(ctx, t, d.Argv, func(p []byte) { message.Write(p) })
+				actor, covered, factErr := b.approveRunCovered(ctx, fs, t, d.Argv, func(p []byte) { message.Write(p) })
 				facts.message = message.String()
-				grant = covered && actor != ""
-				facts.actor, facts.userGrant = actor, grant
-				if grant {
-					_, grant = b.userGrantCovers(t, d.Argv, actor)
-					facts.userGrant = grant
+				if isFactLimitErr(factErr) {
+					facts.limitExceeded = true
+					facts.failed = factErr.Error()
+					grant = false
+				} else if isFactWithheldErr(factErr) {
+					facts.withheldFact = true
+					facts.role = brokerstore.RoleWithheldWrite
+					grant = false
+				} else {
+					grant = covered && actor != ""
+					facts.actor, facts.userGrant = actor, grant
+					if grant {
+						_, grant = b.userGrantCovers(t, d.Argv, actor)
+						facts.userGrant = grant
+					}
 				}
 			}
 			if grant && kind == GrantRuns {
 				facts.runsTried = true
 				var message bytes.Buffer
-				argv, named, covered := b.runsCovered(ctx, t, d.Argv, func(p []byte) { message.Write(p) })
+				argv, named, covered, factErr := b.runsCovered(ctx, fs, t, d.Argv, func(p []byte) { message.Write(p) })
 				facts.message = message.String()
-				if covered {
-					// actor carries what the transaction re-checks the grant against: for a
-					// runs grant, the workflow a re-run's run was read to be.
-					facts.pinned, facts.actor = argv, named
+				if isFactLimitErr(factErr) {
+					facts.limitExceeded = true
+					facts.failed = factErr.Error()
+					grant = false
+				} else if isFactWithheldErr(factErr) {
+					facts.withheldFact = true
+					facts.role = brokerstore.RoleWithheldWrite
+					grant = false
+				} else {
+					if covered {
+						// actor carries what the transaction re-checks the grant against: for a
+						// runs grant, the workflow a re-run's run was read to be.
+						facts.pinned, facts.actor = argv, named
+					}
+					grant = covered
+					facts.userGrant = grant
 				}
-				grant = covered
-				facts.userGrant = grant
 			}
 			if grant {
 				facts.coveredBy = kind
 			}
+			if b.livePolicy != nil && facts.coveredBy == "" && !facts.limitExceeded {
+				if pol, polErr := b.livePolicy(t.Repo); polErr == nil {
+					if res, ok := b.evaluateInjectedCandidates(ctx, pol, t.Repo, working, now); ok {
+						switch res.Outcome {
+						case boundRefuse:
+							facts.refused = true
+							facts.failed = res.RefuseRule
+							facts.candidates = res.Refused
+						case boundRunNoFact:
+							facts.coveredBy = "standing policy"
+							facts.candidates = res.Keep
+						case boundAskNoFact:
+							facts.withheldFact = true
+							facts.role = brokerstore.RoleWithheldWrite
+							facts.candidates = res.Keep
+							facts.boundOutcome = boundAskNoFact
+						case boundAskWithFact:
+							facts.withheldFact = true
+							facts.role = brokerstore.RoleWithheldWrite
+							facts.candidates = res.Keep
+							facts.boundOutcome = boundAskWithFact
+							facts.boundReadAsk = true
+						}
+					}
+				}
+			}
+			if facts.coveredBy == "" && !facts.limitExceeded && !facts.refused {
+				if timedEntry, ok := b.timedWithheldWriteCovers(working, now, t.Repo, withheldCellOf(t)); ok {
+					facts.timedWithheldEntry = timedEntry
+					facts.coveredBy = timedEntry.ID
+					facts.reliesOnUntil = timedEntry.Expires
+				}
+			}
 			kinds, resource := t.coveringKinds(), t.resource()
-			if facts.coveredBy == "" && len(kinds) > 0 && resource != "" {
+			if facts.coveredBy == "" && !facts.limitExceeded && !facts.refused && facts.boundOutcome == "" && len(kinds) > 0 && resource != "" {
 				for _, e := range working {
 					if !e.LiveAt(now) || e.Workspace != b.workspace || e.Repo != t.storeRepo() || e.Resource != resource || !contains(kinds, e.Kind) {
 						continue
@@ -129,7 +214,19 @@ func (b *Broker) evaluateWrite(ctx context.Context, req Request, jail string, d 
 					if (t.Kind == targetPR || t.Kind == targetIssue || t.Kind == targetIssueOrPR) && !facts.issueRead {
 						// One read of the item for every entry on it: whether it is merged, and
 						// whether it is a PR, which names the cell (§1).
-						state, readErr := b.readIssue(ctx, t)
+						state, readErr := b.readIssue(ctx, fs, t)
+						if isFactLimitErr(readErr) {
+							facts.limitExceeded = true
+							facts.failed = readErr.Error()
+							break
+						}
+						if isFactWithheldErr(readErr) {
+							// Withheld fact: treat working-set item as nonmember and send no provider read.
+							facts.withheldFact = true
+							facts.role = brokerstore.RoleWithheldWrite
+							facts.workingFound = false
+							break
+						}
 						facts.issueRead, facts.issueState = true, state
 						if readErr != nil {
 							facts.workingFound, facts.workingEntry = true, e
@@ -250,7 +347,7 @@ func decideWrite(d Decision, facts writeDecisionFacts) evaluation {
 		out.Verdict, out.Rule = "refused", d.Reason
 		return out
 	}
-	if facts.unavailable {
+	if facts.unavailable || facts.limitExceeded || facts.refused {
 		out.Verdict, out.Rule = "refused", facts.failed
 		return out
 	}

@@ -327,3 +327,14 @@ func (p Policy) Decide(operations []Operation, workspace string, members []Membe
 	}
 	return out
 }
+
+// WriteCellNames returns the declared write cell names of p.
+func (p Policy) WriteCellNames() []string {
+	var out []string
+	for name, cell := range p.cells {
+		if cell.Kind == Write {
+			out = append(out, name)
+		}
+	}
+	return out
+}

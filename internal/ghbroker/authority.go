@@ -59,11 +59,15 @@ func (a *Authority) Classify(argv []string, repo string) (Decision, brokerstore.
 	if d.Outcome != OutcomeStanding && d.Outcome != OutcomeWindowed {
 		return d, brokerstore.Policy{}, errors.New(d.Reason)
 	}
-	// READ IS THE FLOOR here too, against the same fresh read (BB-D108): an approved write
-	// revalidates through this (Revalidate), so a read grant withdrawn by a `yolo config apply`
-	// during the approval wait refuses the write rather than letting it run.
-	if r, missing := scopeOfFile(f).unread(d.Repos); missing {
-		return d, brokerstore.Policy{}, errors.New(config.BrokerNoReadRefusal(Source, ReadCapability, r, f.LiveScope))
+	// READ IS THE FLOOR in legacy mode (BB-D108): an approved write revalidates through
+	// this (Revalidate), so a read grant withdrawn by a `yolo config apply` during the
+	// approval wait refuses the write rather than letting it run. In scoped policy mode
+	// (PolicySnapshot != nil), reads are mediated by the single read cell and do not
+	// gate writes.
+	if f.PolicySnapshot == nil {
+		if r, missing := scopeOfFile(f).unread(d.Repos); missing {
+			return d, brokerstore.Policy{}, errors.New(config.BrokerNoReadRefusal(Source, ReadCapability, r, f.LiveScope))
+		}
 	}
 	d = Classify(d.Argv, repo, NewScope(append(append([]string(nil), f.Repos...), f.Widened...)))
 	for _, r := range d.Repos {
@@ -127,8 +131,13 @@ func (a *Authority) Classify(argv []string, repo string) (Decision, brokerstore.
 	return d, brokerstore.Policy{}, errors.New("no host permission set admits this command; configure its set on the host")
 }
 func (a *Authority) Revalidate(q brokerstore.Request) (brokerstore.Policy, error) {
-	if q.HasScopedRoles() || q.ContextDigest != "" || q.ContextName != "" {
+	if q.ContextDigest != "" || q.ContextName != "" {
 		return brokerstore.Policy{}, errors.New("native scoped operation approval is not active; retry through the supported native write path")
+	}
+	if q.HasScopedRoles() {
+		if err := brokerstore.ValidateOperationBinding(q); err != nil {
+			return brokerstore.Policy{}, err
+		}
 	}
 	if a == nil || q.Start != a.start || q.LaunchID != a.scope.LaunchID || q.Workspace != a.scope.Workspace || q.Jail != paths.JailShortHash(a.scope.Container) {
 		return brokerstore.Policy{}, errors.New("request holder is not this live host launch")
@@ -136,6 +145,13 @@ func (a *Authority) Revalidate(q brokerstore.Request) (brokerstore.Policy, error
 	d, p, err := a.Classify(q.Argv, q.Repo)
 	if err != nil {
 		return p, err
+	}
+	readOnly := len(q.CallReads) > 0 && len(q.CallWrites) == 0
+	if readOnly {
+		if d.Outcome != OutcomeStanding || d.Set != q.Set || !slices.Equal(d.Argv, q.Argv) || strings.Join(d.Repos, ",") != q.Repo {
+			return p, errors.New("current classification differs; refile the command")
+		}
+		return brokerstore.Policy{Window: brokerstore.TimedGrantDefault, MaxWindow: 12 * time.Hour, Uses: 1}, nil
 	}
 	if d.Outcome != OutcomeWindowed || d.Set != q.Set || !slices.Equal(d.Argv, q.Argv) || strings.Join(d.Repos, ",") != q.Repo {
 		return p, errors.New("current classification differs; refile the command")

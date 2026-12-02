@@ -100,14 +100,14 @@ type runHead struct {
 // runs/{id}, reached through repos/{o}/{r}/actions/jobs/{id} for a re-run by --job. Any failed or
 // unreadable read, or one naming another run, no head branch, no head repository, or a workflow
 // file outside .github/workflows, is an error, and the re-run asks.
-func (b *Broker) readRunHead(ctx context.Context, repo string, a runsAction) (runHead, error) {
+func (b *Broker) readRunHead(ctx context.Context, fs *factSession, repo string, a runsAction) (runHead, error) {
 	runID := a.RunID
 	if a.JobID != "" {
 		var job struct {
 			ID    uint64 `json:"id"`
 			RunID uint64 `json:"run_id"`
 		}
-		if err := b.hostRead(ctx, "repos/"+repo+"/actions/jobs/"+a.JobID, &job); err != nil {
+		if err := b.hostRead(ctx, fs, repo, "repos/"+repo+"/actions/jobs/"+a.JobID, &job); err != nil {
 			return runHead{}, fmt.Errorf("job %s: %w", a.JobID, err)
 		}
 		if strconv.FormatUint(job.ID, 10) != a.JobID || job.RunID == 0 {
@@ -123,7 +123,7 @@ func (b *Broker) readRunHead(ctx context.Context, repo string, a runsAction) (ru
 			FullName string `json:"full_name"`
 		} `json:"head_repository"`
 	}
-	if err := b.hostRead(ctx, "repos/"+repo+"/actions/runs/"+runID, &obj); err != nil {
+	if err := b.hostRead(ctx, fs, repo, "repos/"+repo+"/actions/runs/"+runID, &obj); err != nil {
 		return runHead{}, err
 	}
 	file, inWorkflows := strings.CutPrefix(obj.Path, ".github/workflows/")
@@ -142,11 +142,11 @@ func (b *Broker) readRunHead(ctx context.Context, repo string, a runsAction) (ru
 
 // defaultBranch is the repository's default branch, read by the broker's own host read of
 // repos/{o}/{r}. A name the broker does not read plainly is an error.
-func (b *Broker) defaultBranch(ctx context.Context, repo string) (string, error) {
+func (b *Broker) defaultBranch(ctx context.Context, fs *factSession, repo string) (string, error) {
 	var repoObj struct {
 		DefaultBranch string `json:"default_branch"`
 	}
-	if err := b.hostRead(ctx, "repos/"+repo, &repoObj); err != nil {
+	if err := b.hostRead(ctx, fs, repo, "repos/"+repo, &repoObj); err != nil {
 		return "", err
 	}
 	if !plainBranchName(repoObj.DefaultBranch) {
@@ -161,44 +161,58 @@ func (b *Broker) defaultBranch(ctx context.Context, repo string) (string, error)
 // its head and be of a workflow a runs grant names; a cancel needs nothing more. It returns the
 // argv that runs, the workflow the transaction re-checks the grant against ("" for a cancel),
 // and true; or says on stderr why the grant does not cover the command, which then asks.
-func (b *Broker) runsCovered(ctx context.Context, t writeTarget, argv []string, stderr func([]byte)) ([]string, string, bool) {
+func (b *Broker) runsCovered(ctx context.Context, fs *factSession, t writeTarget, argv []string, stderr func([]byte)) ([]string, string, bool, error) {
 	a, ok := runsOf(argv, t)
 	if !ok {
-		return nil, "", false
+		return nil, "", false, nil
 	}
 	switch a.Op {
 	case runsCancel:
-		return argv, "", true
+		return argv, "", true, nil
 	case runsDispatch:
 		w := a.Dispatch
-		def, onDefault, err := b.onDefaultBranch(ctx, t.Repo, w)
+		def, onDefault, err := b.onDefaultBranch(ctx, fs, t.Repo, w)
 		switch {
+		case isFactLimitErr(err):
+			return nil, "", false, err
+		case isFactWithheldErr(err):
+			stderr([]byte("github-broker: fact read for " + t.Repo + "'s default branch is withheld (" + err.Error() +
+				"), so this workspace's runs grant does not cover this run, which asks\n"))
+			return nil, "", false, err
 		case err != nil:
 			stderr([]byte("github-broker: could not read " + t.Repo + "'s default branch (" + err.Error() +
 				"), so this workspace's runs grant does not cover this run, which asks\n"))
-			return nil, "", false
+			return nil, "", false, nil
 		case !onDefault:
 			stderr([]byte("github-broker: this workspace's runs grant covers a run of " + w.Workflow +
 				" on " + t.Repo + "'s default branch (" + def + ") only; this run on " + w.Ref + " asks\n"))
-			return nil, "", false
+			return nil, "", false, nil
 		}
 		pinned, pinOK := pinnedDispatchArgv(argv, t, def)
 		if !pinOK {
 			stderr([]byte("github-broker: could not pin this run of " + w.Workflow + " to refs/heads/" + def +
 				", so this workspace's runs grant does not cover it, which asks\n"))
-			return nil, "", false
+			return nil, "", false, nil
 		}
-		return pinned, w.Workflow, true
+		return pinned, w.Workflow, true, nil
 	}
 	named := "run " + a.RunID
 	if a.JobID != "" {
 		named = "the run of job " + a.JobID
 	}
-	run, err := b.readRunHead(ctx, t.Repo, a)
+	run, err := b.readRunHead(ctx, fs, t.Repo, a)
+	if isFactLimitErr(err) {
+		return nil, "", false, err
+	}
+	if isFactWithheldErr(err) {
+		stderr([]byte("github-broker: fact read for " + named + " on " + t.Repo + " is withheld (" + err.Error() +
+			"), so this workspace's runs grant does not cover re-running it, which asks\n"))
+		return nil, "", false, err
+	}
 	if err != nil {
 		stderr([]byte("github-broker: could not read " + named + " on " + t.Repo + " (" + err.Error() +
 			"), so this workspace's runs grant does not cover re-running it, which asks\n"))
-		return nil, "", false
+		return nil, "", false, nil
 	}
 	if a.JobID != "" {
 		named = "run " + run.ID + " (of job " + a.JobID + ")"
@@ -206,24 +220,32 @@ func (b *Broker) runsCovered(ctx context.Context, t writeTarget, argv []string, 
 	if !strings.EqualFold(run.HeadRepo, t.Repo) {
 		stderr([]byte("github-broker: " + named + "'s head is in " + strconv.Quote(run.HeadRepo) + ", not " + t.Repo +
 			" itself; a runs grant never covers re-running a fork's run, so this re-run asks\n"))
-		return nil, "", false
+		return nil, "", false, nil
 	}
-	def, err := b.defaultBranch(ctx, t.Repo)
+	def, err := b.defaultBranch(ctx, fs, t.Repo)
+	if isFactLimitErr(err) {
+		return nil, "", false, err
+	}
+	if isFactWithheldErr(err) {
+		stderr([]byte("github-broker: fact read for " + t.Repo + "'s default branch is withheld (" + err.Error() +
+			"), so this workspace's runs grant does not cover re-running " + named + ", which asks\n"))
+		return nil, "", false, err
+	}
 	if err != nil {
 		stderr([]byte("github-broker: could not read " + t.Repo + "'s default branch (" + err.Error() +
 			"), so this workspace's runs grant does not cover re-running " + named + ", which asks\n"))
-		return nil, "", false
+		return nil, "", false, nil
 	}
 	if run.HeadBranch != def {
 		stderr([]byte("github-broker: " + named + " ran on " + strconv.Quote(run.HeadBranch) + ", not " + t.Repo +
 			"'s default branch (" + def + "); a runs grant re-runs a run of the default branch only, so this re-run asks\n"))
-		return nil, "", false
+		return nil, "", false, nil
 	}
 	if _, held := b.userGrantCovers(t, argv, run.Workflow); !held {
 		stderr([]byte("github-broker: " + named + " is a run of " + run.Workflow + ", which no runs grant of this workspace names, " +
 			"so re-running it asks (`yolo request github runs " + run.Workflow + "`" + otherRepoRequest("runs", run.Workflow) +
 			", then `yolo config apply` on the host, grants it)\n"))
-		return nil, "", false
+		return nil, "", false, nil
 	}
-	return argv, run.Workflow, true
+	return argv, run.Workflow, true, nil
 }

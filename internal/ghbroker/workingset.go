@@ -3,13 +3,11 @@ package ghbroker
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
@@ -124,37 +122,25 @@ type issueState struct {
 }
 
 // readIssue is the one host read the broker makes of t's issues/{n} (§5.7, BB-D97): whether
-// the number is a PR, and whether that PR is merged. A failed or unreadable answer is an
-// error, and the write it was read for asks.
-func (b *Broker) readIssue(ctx context.Context, t writeTarget) (issueState, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	var out bytes.Buffer
-	argv := []string{"api", "repos/" + t.Repo + "/issues/" + strconv.Itoa(t.Number)}
-	sink := func(p []byte) {
-		if out.Len() < 1<<20 {
-			out.Write(p)
-		}
-	}
-	var res RunResult
-	switch {
-	case b.execute != nil:
-		res = b.execute(ctx, argv, nil, sink, func([]byte) {})
-	case b.runner != nil:
-		res = b.runner.RunContext(ctx, argv, nil, sink, func([]byte) {})
-	default:
-		return issueState{}, errors.New("no host gh")
-	}
-	if res.Exit != 0 {
-		return issueState{}, fmt.Errorf("gh api exited %d", res.Exit)
-	}
+// the number is a PR, and whether that PR is merged. Routed through factRead so read policy
+// and the 4-fact cap apply.
+func (b *Broker) readIssue(ctx context.Context, fs *factSession, t writeTarget) (issueState, error) {
 	var obj struct {
 		Number      int `json:"number"`
 		PullRequest *struct {
 			MergedAt *string `json:"merged_at"`
 		} `json:"pull_request"`
 	}
-	if err := json.Unmarshal(out.Bytes(), &obj); err != nil || obj.Number != t.Number {
+	if err := b.factRead(ctx, fs, t.Repo, "repos/"+t.Repo+"/issues/"+strconv.Itoa(t.Number), &obj); err != nil {
+		if isFactLimitErr(err) || isFactWithheldErr(err) {
+			return issueState{}, err
+		}
+		if err.Error() == "unreadable answer" {
+			return issueState{}, errors.New("unreadable issue")
+		}
+		return issueState{}, err
+	}
+	if obj.Number != t.Number {
 		return issueState{}, errors.New("unreadable issue")
 	}
 	s := issueState{PR: obj.PullRequest != nil}
@@ -165,7 +151,7 @@ func (b *Broker) readIssue(ctx context.Context, t writeTarget) (issueState, erro
 // coveredWrite runs the write when a user grant, a working-set entry or a timed grant covers
 // it, and reports its exit code, a message for the agent, and true. False means nothing
 // lasting covers it, and the write goes on to Allow once or a request.
-func (b *Broker) coveredWrite(ctx context.Context, req Request, jail string, d Decision, t writeTarget,
+func (b *Broker) coveredWrite(ctx context.Context, fs *factSession, req Request, jail string, d Decision, t writeTarget,
 	stdout, stderr func([]byte), ev *brokeraudit.Event, facts *writeDecisionFacts) (int, string, bool) {
 	if b.store == nil || b.authority == nil || b.audit == nil {
 		return 0, "", false
@@ -231,7 +217,11 @@ func (b *Broker) coveredWrite(ctx context.Context, req Request, jail string, d D
 		kind, ok = b.userGrantCovers(t, d.Argv, "")
 	}
 	if ok && kind == GrantApproveRun && facts == nil {
-		actor, ok = b.approveRunCovered(ctx, t, d.Argv, stderr)
+		var factErr error
+		actor, ok, factErr = b.approveRunCovered(ctx, fs, t, d.Argv, stderr)
+		if isFactLimitErr(factErr) {
+			return ExitNoPerm, factErr.Error(), true
+		}
 	}
 	if ok && kind == GrantRuns {
 		if facts != nil && facts.runsTried {
@@ -242,7 +232,11 @@ func (b *Broker) coveredWrite(ctx context.Context, req Request, jail string, d D
 			}
 		} else {
 			var argv []string
-			argv, actor, ok = b.runsCovered(ctx, t, d.Argv, stderr)
+			var factErr error
+			argv, actor, ok, factErr = b.runsCovered(ctx, fs, t, d.Argv, stderr)
+			if isFactLimitErr(factErr) {
+				return ExitNoPerm, factErr.Error(), true
+			}
 			if ok {
 				runs.Argv = argv
 			}
@@ -264,6 +258,27 @@ func (b *Broker) coveredWrite(ctx context.Context, req Request, jail string, d D
 		return finish(err, kind)
 	}
 
+	if facts != nil && facts.timedWithheldEntry.ID != "" {
+		e := facts.timedWithheldEntry
+		err := brokerlock.WithTransactionContext(ctx, b.store.Dir, func() error {
+			if err := gate(); err != nil {
+				return err
+			}
+			_, _, working, now, err := b.store.InspectContext(ctx)
+			if err != nil {
+				return err
+			}
+			cellName := facts.cell
+			if cellName == "" {
+				cellName = withheldCellOf(t)
+			}
+			if _, still := b.timedWithheldWriteCovers(working, now, t.Repo, cellName); !still {
+				return errors.New("timed grant no longer covers this write")
+			}
+			return run(setTimed, e.ID)
+		})
+		return finish(err, e.ID)
+	}
 	// 2 and 3. A working-set entry or a timed grant on the resource.
 	kinds, resource := t.coveringKinds(), t.resource()
 	if len(kinds) == 0 || resource == "" {
@@ -271,7 +286,7 @@ func (b *Broker) coveredWrite(ctx context.Context, req Request, jail string, d D
 	}
 	cell := ""
 	if facts != nil {
-		if !facts.workingFound || facts.failed != "" || facts.merged {
+		if !facts.workingFound || facts.failed != "" || facts.merged || facts.withheldFact {
 			return 0, "", false
 		}
 		cell = facts.cell
@@ -279,8 +294,14 @@ func (b *Broker) coveredWrite(ctx context.Context, req Request, jail string, d D
 		return 0, "", false
 	}
 	if facts == nil && t.Verb != "" && t.Kind != targetMerge {
-		state, err := b.readIssue(ctx, t)
+		state, err := b.readIssue(ctx, fs, t)
 		if err != nil {
+			if isFactLimitErr(err) {
+				return ExitNoPerm, err.Error(), true
+			}
+			if isFactWithheldErr(err) {
+				return 0, "", false
+			}
 			stderr([]byte("github-broker: could not read whether " + t.describe() + " is still open (" + err.Error() +
 				"), so its working-set entry does not cover this write, which asks\n"))
 			return 0, "", false

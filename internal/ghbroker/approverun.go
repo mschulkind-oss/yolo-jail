@@ -100,7 +100,7 @@ type heldRun struct {
 // readRun is the broker's own host read of repos/{o}/{r}/actions/runs/{id}: who triggered the
 // run and which repository its head is in. Any failed or unreadable read, or one that names
 // another run, an empty actor or no head repository, is an error, and the approval asks.
-func (b *Broker) readRun(ctx context.Context, repo string, a runApproval) (heldRun, error) {
+func (b *Broker) readRun(ctx context.Context, fs *factSession, repo string, a runApproval) (heldRun, error) {
 	var obj struct {
 		ID              uint64 `json:"id"`
 		TriggeringActor *struct {
@@ -110,7 +110,7 @@ func (b *Broker) readRun(ctx context.Context, repo string, a runApproval) (heldR
 			FullName string `json:"full_name"`
 		} `json:"head_repository"`
 	}
-	if err := b.hostRead(ctx, "repos/"+repo+"/actions/runs/"+a.RunID, &obj); err != nil {
+	if err := b.hostRead(ctx, fs, repo, "repos/"+repo+"/actions/runs/"+a.RunID, &obj); err != nil {
 		return heldRun{}, err
 	}
 	switch {
@@ -142,24 +142,30 @@ func approveRunHint(argv []string, t writeTarget) string {
 // one host read of the run, whose head must be the repository itself and whose triggering actor
 // an approve-run grant must name (or `*`). It returns that actor and true, or says on stderr why
 // the grant does not cover the approval, which then asks.
-func (b *Broker) approveRunCovered(ctx context.Context, t writeTarget, argv []string, stderr func([]byte)) (string, bool) {
+func (b *Broker) approveRunCovered(ctx context.Context, fs *factSession, t writeTarget, argv []string, stderr func([]byte)) (string, bool, error) {
 	a, _ := approveRunOf(argv, t)
-	run, err := b.readRun(ctx, t.Repo, a)
+	run, err := b.readRun(ctx, fs, t.Repo, a)
 	switch {
+	case isFactLimitErr(err):
+		return "", false, err
+	case isFactWithheldErr(err):
+		stderr([]byte("github-broker: fact read for run " + a.RunID + " on " + t.Repo + " is withheld (" + err.Error() +
+			"), so this workspace's approve-run grant does not cover approving it, which asks\n"))
+		return "", false, err
 	case err != nil:
 		stderr([]byte("github-broker: could not read run " + a.RunID + " on " + t.Repo + " (" + err.Error() +
 			"), so this workspace's approve-run grant does not cover approving it, which asks\n"))
-		return "", false
+		return "", false, nil
 	case !strings.EqualFold(run.HeadRepo, t.Repo):
 		stderr([]byte("github-broker: run " + a.RunID + "'s head is in " + strconv.Quote(run.HeadRepo) + ", not " + t.Repo +
 			" itself; this workspace's approve-run grant never covers a fork's run, so approving it asks\n"))
-		return "", false
+		return "", false, nil
 	}
 	if _, held := b.userGrantCovers(t, argv, run.Actor); !held {
 		stderr([]byte("github-broker: run " + a.RunID + " was triggered by " + run.Actor + ", whom no approve-run grant " +
 			"of this workspace names, so approving it asks (`yolo request github approve_runs '" + run.Actor +
 			"'`" + otherRepoRequest("approve_runs", "'"+run.Actor+"'") + ", then `yolo config apply` on the host, grants it)\n"))
-		return "", false
+		return "", false, nil
 	}
-	return run.Actor, true
+	return run.Actor, true, nil
 }

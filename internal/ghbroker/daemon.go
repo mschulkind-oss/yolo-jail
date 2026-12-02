@@ -18,6 +18,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokercore"
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -93,6 +94,10 @@ type Broker struct {
 	// actVerdictOverrideForTest is a test-only seam to simulate a divergent act
 	// verdict on equal inputs_digest through the real Handle path.
 	actVerdictOverrideForTest func(string) string
+	timers                    holdTimers
+	livePolicy                func(repo string) (brokerpolicy.Policy, error)
+	// resolveInjectedCell is a test seam for adapter-boundary differing-candidate cases.
+	resolveInjectedCell func(ctx context.Context, fs *factSession, repo string) (string, error)
 }
 
 func (b *Broker) currentTime() time.Time {
@@ -589,12 +594,12 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 	d := Classify(req.Argv, req.Repo, scope)
 	responseDecision = d
 	responseScope = scope
-	// READ IS THE FLOOR (docs/design/boundary-broker.md BB-D108): a selected pack's broker
-	// grants nothing until a read grant covers the repository, so a command that would run, a
-	// read or a write, is refused here, naming the grant. With no read grant at all, every
-	// command is refused so, whatever else would refuse it: the workspace's gate approved no
-	// scope (BB-D110), so the grant is the one next step that helps.
-	if !brokerscope.HoldsRead(scope.grants) || d.Outcome == OutcomeStanding || d.Outcome == OutcomeWindowed {
+	fs := b.newFactSession()
+	scoped := b.scopedMode()
+	// READ IS THE FLOOR in legacy mode (BB-D108): a selected pack's broker grants nothing
+	// until a read grant covers the repository. In scoped policy mode, reads are mediated
+	// by the single repository read cell and do not gate writes.
+	if !scoped && (!brokerscope.HoldsRead(scope.grants) || d.Outcome == OutcomeStanding || d.Outcome == OutcomeWindowed) {
 		if repo, missing := scope.unread(d.Repos); missing {
 			ev.Repo = strings.Join(d.Repos, ",")
 			ev.Set, ev.Outcome, ev.Reason = "refused", "refused", "no read grant"
@@ -635,20 +640,55 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 		case OutcomeRefused, OutcomeOutOfScope:
 			v = decideWrite(d, writeDecisionFacts{})
 		case OutcomeWindowed:
-			v = b.evaluateWrite(ctx, req, holder, d, policy)
+			v = b.evaluateWrite(ctx, fs, req, holder, d, policy)
 		case OutcomeStanding:
-			if b.runner == nil {
-				v = evaluation{Verdict: "refused", Rule: "host gh is unavailable", Canonical: d.Argv}
-			} else if d.Path == "auth status" && !slices.Contains(d.Argv, "--help") {
-				_, invalid := authStatusJSONField(d.Argv)
-				if invalid != nil {
-					responseAuthInvalid = true
-					v = evaluation{Verdict: "refused", Rule: "auth status: unknown JSON field " + fmt.Sprintf("%q", *invalid), Canonical: d.Argv}
+			if scoped {
+				readDec, opDec, coveredBy, until, readErr := b.decideRead(ctx, firstRepo(d.Repos))
+				if readErr != nil {
+					v = evaluation{Verdict: "refused", Rule: readErr.Error(), Canonical: d.Argv}
+				} else {
+					switch readDec {
+					case brokerpolicy.Refuse:
+						rule := "read is refused by policy"
+						if opDec.Ceiling.Origin != "" {
+							rule = "read is refused by " + opDec.Ceiling.Origin
+						} else if opDec.Ask.Origin != "" {
+							rule = "read is refused by " + opDec.Ask.Origin
+						}
+						v = evaluation{Verdict: "refused", Rule: rule, Canonical: d.Argv}
+					case brokerpolicy.Hold:
+						v = evaluation{Verdict: "asks", Rule: "read requires approval", Canonical: d.Argv}
+					case brokerpolicy.Run:
+						if coveredBy != "" {
+							v.CoveredBy = coveredBy
+							if !until.IsZero() {
+								v.facts.reliesOnUntil = until
+							}
+						}
+					}
+				}
+			}
+			if v.Verdict == "runs" {
+				if b.runner == nil && b.execute == nil {
+					v = evaluation{Verdict: "refused", Rule: "host gh is unavailable", Canonical: d.Argv}
+				} else if d.Path == "auth status" && !slices.Contains(d.Argv, "--help") {
+					_, invalid := authStatusJSONField(d.Argv)
+					if invalid != nil {
+						responseAuthInvalid = true
+						v = evaluation{Verdict: "refused", Rule: "auth status: unknown JSON field " + fmt.Sprintf("%q", *invalid), Canonical: d.Argv}
+					}
 				}
 			}
 		}
 		if req.Mode == "ask" && v.Verdict == "asks" {
-			requestID, coverage, askErr := b.fileAsk(ctx, req, holder, d, policy)
+			var requestID string
+			var coverage askCoverage
+			var askErr error
+			if d.Outcome == OutcomeStanding {
+				requestID, coverage, askErr = b.fileReadAsk(ctx, req, holder, d)
+			} else {
+				requestID, coverage, askErr = b.fileAsk(ctx, fs, req, holder, d, policy, v.facts)
+			}
 			if askErr != nil {
 				v.Verdict = "refused"
 				v.Rule = safe(askErr.Error())
@@ -686,10 +726,7 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 		say("out of scope: " + d.Reason)
 		return finish(ExitUsage)
 	case OutcomeWindowed:
-		bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		ctx = bounded
-		code, msg := b.windowWithScope(ctx, req, b.holder(jail), scope, stdout, stderr, &ev)
+		code, msg := b.windowWithScope(ctx, fs, req, b.holder(jail), scope, stdout, stderr, &ev)
 		if ev.Set == "" {
 			// A write a user grant, working-set entry or timed grant covered names that set.
 			ev.Set = d.Set
@@ -708,6 +745,40 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 	}
 
 	// A standing read.
+	if scoped {
+		readDec, opDec, _, _, readErr := b.decideRead(ctx, firstRepo(d.Repos))
+		if readErr != nil {
+			ev.Set, ev.Outcome, ev.Reason = "refused", "refused", readErr.Error()
+			say("refused: " + readErr.Error())
+			return finish(ExitNoPerm)
+		}
+		switch readDec {
+		case brokerpolicy.Refuse:
+			rule := "read is refused by policy"
+			if opDec.Ceiling.Origin != "" {
+				rule = "read is refused by " + opDec.Ceiling.Origin
+			} else if opDec.Ask.Origin != "" {
+				rule = "read is refused by " + opDec.Ask.Origin
+			}
+			ev.Set, ev.Outcome, ev.Reason = "refused", "refused", rule
+			say("refused: " + rule)
+			return finish(ExitNoPerm)
+		case brokerpolicy.Hold:
+			code, msg := b.holdAndRunRead(ctx, req, b.holder(jail), d, stdout, stderr, &ev)
+			ev.Set = d.Set
+			if ev.Outcome != "ran" {
+				ev.Outcome = "refused"
+				if code == ExitTempFail {
+					ev.Outcome = "pending"
+				}
+			}
+			ev.Reason, _, _ = strings.Cut(msg, "\n")
+			if msg != "" {
+				say(msg)
+			}
+			return finish(code)
+		}
+	}
 	ev.Set = d.Set
 	if b.runner == nil {
 		inputsDigest := ghInputsDigest(holder, d, policy, scope, req.Stdin, false, false, writeDecisionFacts{})

@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokercore"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -66,13 +68,13 @@ func (b *Broker) exactGrantGate(ctx context.Context, invocation brokerstore.Requ
 	}
 }
 
-func (b *Broker) window(ctx context.Context, req Request, jail string, stdout, stderr func([]byte), ev *brokeraudit.Event) (int, string) {
-	return b.windowWithScope(ctx, req, jail, b.scope, stdout, stderr, ev)
+func (b *Broker) window(parentCtx context.Context, fs *factSession, req Request, jail string, stdout, stderr func([]byte), ev *brokeraudit.Event) (int, string) {
+	return b.windowWithScope(parentCtx, fs, req, jail, b.scope, stdout, stderr, ev)
 }
 
-func (b *Broker) windowWithScope(ctx context.Context, req Request, jail string, scope Scope, stdout, stderr func([]byte), ev *brokeraudit.Event) (int, string) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
+func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req Request, jail string, scope Scope, stdout, stderr func([]byte), ev *brokeraudit.Event) (int, string) {
+	decideCtx, cancelDecide := b.budget(parentCtx, decideBudget)
+	defer cancelDecide()
 	if b.delivery == nil || !b.delivery.Ready() {
 		return ExitNoPerm, "required request notice and answer delivery are unavailable; ask the user to run the command on the host"
 	}
@@ -85,16 +87,24 @@ func (b *Broker) windowWithScope(ctx context.Context, req Request, jail string, 
 	}
 	// Both act and evaluate enter the same pre-effect decision function. The effectful
 	// transaction below still revalidates the live launch and exact request before dispatch.
-	assessment := b.evaluateWrite(ctx, req, jail, d, p)
+	assessment := b.evaluateWrite(decideCtx, fs, req, jail, d, p)
 	inputsDigest := ghInputsDigest(jail, d, p, scope, req.Stdin, b.runner != nil, false, assessment.facts)
-	b.checkPredictionDivergence(ctx, jail, d.Argv, d.Repos, d.Set, req.Stdin, inputsDigest, assessment.Verdict)
+	b.checkPredictionDivergence(decideCtx, jail, d.Argv, d.Repos, d.Set, req.Stdin, inputsDigest, assessment.Verdict)
+	if len(assessment.facts.candidates) > 0 && fs.sends == 0 {
+		ev.Candidates = slices.Clone(assessment.facts.candidates)
+	} else if assessment.facts.withheldFact && fs.sends == 0 {
+		ev.Candidates = []string{withheldCellOf(targetOf(d.Argv, d.Repos))}
+	}
+	if assessment.Verdict == "refused" && (assessment.facts.limitExceeded || assessment.facts.refused) {
+		return ExitNoPerm, assessment.Rule
+	}
 	if assessment.Verdict == "refused" && strings.Contains(assessment.Rule, "unavailable") {
 		return ExitUnavailable, assessment.Rule + "; restart the host broker"
 	}
 	if d.Outcome == OutcomeStanding {
 		code := ExitTempFail
-		err := brokerlock.WithTransactionContext(ctx, b.store.Dir, func() error {
-			if err := ctx.Err(); err != nil {
+		err := brokerlock.WithTransactionContext(decideCtx, b.store.Dir, func() error {
+			if err := decideCtx.Err(); err != nil {
 				return err
 			}
 			if jail != paths.JailShortHash(b.authority.scope.Container) || b.startID != b.authority.start {
@@ -107,13 +117,13 @@ func (b *Broker) windowWithScope(ctx context.Context, req Request, jail string, 
 			if current.Outcome != OutcomeStanding || current.Set != d.Set {
 				return errors.New("standing policy changed; retry")
 			}
-			if err := b.audit.RequiredContext(ctx, brokeraudit.Event{Event: "standing-authorized", Service: Source, Jail: jail, Workspace: b.workspace, Argv: current.Argv, Repo: strings.Join(current.Repos, ","), Set: current.Set, Outcome: "authorized-before-dispatch"}); err != nil {
+			if err := b.audit.RequiredContext(decideCtx, brokeraudit.Event{Event: "standing-authorized", Service: Source, Jail: jail, Workspace: b.workspace, Argv: current.Argv, Repo: strings.Join(current.Repos, ","), Set: current.Set, Outcome: "authorized-before-dispatch"}); err != nil {
 				return err
 			}
-			if err := ctx.Err(); err != nil {
+			if err := decideCtx.Err(); err != nil {
 				return err
 			}
-			code = b.dispatch(ctx, req, current, stdout, stderr, ev)
+			code = b.dispatch(decideCtx, req, current, stdout, stderr, ev)
 			return nil
 		})
 		if err != nil {
@@ -130,7 +140,7 @@ func (b *Broker) windowWithScope(ctx context.Context, req Request, jail string, 
 			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), brokerstore.EndMerged,
 				brokerstore.WorkingPR, brokerstore.WorkingIssue, brokerstore.WorkingMerge, brokerstore.WorkingApprove)
 		}
-		if code, msg, ok := b.coveredWrite(ctx, req, jail, d, t, stdout, stderr, ev, &assessment.facts); ok {
+		if code, msg, ok := b.coveredWrite(decideCtx, fs, req, jail, d, t, stdout, stderr, ev, &assessment.facts); ok {
 			return code, msg
 		}
 	} else if assessment.Verdict == "asks" {
@@ -144,20 +154,56 @@ func (b *Broker) windowWithScope(ctx context.Context, req Request, jail string, 
 	}
 	sum := sha256.Sum256(req.Stdin)
 	q := brokerstore.Request{Jail: jail, Start: b.startID, Workspace: b.workspace, LaunchID: b.authority.scope.LaunchID, Argv: d.Argv, Repo: strings.Join(d.Repos, ","), Set: d.Set, Policy: p, StdinDigest: hex.EncodeToString(sum[:])}
+	if assessment.facts.withheldFact || assessment.facts.role == brokerstore.RoleWithheldWrite {
+		cell := withheldCellOf(t)
+		if len(assessment.facts.candidates) > 0 {
+			cell = assessment.facts.candidates[0]
+		}
+		q.CallWrites = []brokerstore.CallWrite{{
+			Cell:       cell,
+			Chain:      storeRepoChain(t.Repo),
+			Role:       brokerstore.RoleWithheldWrite,
+			Candidates: slices.Clone(assessment.facts.candidates),
+		}}
+		if assessment.facts.boundReadAsk {
+			q.CallReads = []brokerstore.CallRead{{Cell: "", Chain: storeRepoChain(t.Repo)}}
+		}
+	}
 	q.Digest = brokerstore.CommandDigest(q)
 	q.About = aboutOf(d.Argv, t)
 	ev.CommandDigest, ev.StdinDigest = q.Digest, q.StdinDigest
-	gate := b.exactGrantGate(ctx, q)
 	// run spends a grant through consume and, when one covers the command, dispatches it under
 	// the store's lock and reports its exit.
-	run := func(consume func(dispatch func() error) (brokerstore.Grant, bool, error)) (bool, int, string) {
-		if ctx.Err() != nil {
+	run := func(phaseCtx context.Context, consume func(dispatch func() error) (brokerstore.Grant, bool, error)) (bool, int, string) {
+		if phaseCtx.Err() != nil {
 			return true, ExitTempFail, "caller disconnected or broker stopped; nothing ran; run the same command again: a grant approved for it is kept across a broker or jail restart and covers the retry"
 		}
 		code := ExitTempFail
+		refusedAfterSpend := false
+		refusedMsg := ""
 		var captured bytes.Buffer
 		used, ok, err := consume(func() error {
-			code = b.dispatch(ctx, req, d, captureInto(&captured, stdout), stderr, ev)
+			if assessment.facts.boundReadAsk {
+				// Spend happens at the first fact send with no refund if the resolved real cell refuses.
+				fs.authorizedReads = true
+				if b.resolveInjectedCell != nil {
+					resolvedCell, resErr := b.resolveInjectedCell(phaseCtx, fs, t.Repo)
+					if resErr != nil {
+						refusedAfterSpend = true
+						refusedMsg = resErr.Error()
+						return nil
+					}
+					if pol, polErr := b.livePolicy(t.Repo); polErr == nil {
+						dec := pol.Decide([]brokerpolicy.Operation{{Source: Source, Cell: resolvedCell, Kind: brokerpolicy.Write, Chain: repoChain(t.Repo)}}, b.workspace, nil)
+						if dec.Decision == brokerpolicy.Refuse {
+							refusedAfterSpend = true
+							refusedMsg = fmt.Sprintf("resolved cell %s is refused", resolvedCell)
+							return nil
+						}
+					}
+				}
+			}
+			code = b.dispatch(phaseCtx, req, d, captureInto(&captured, stdout), stderr, ev)
 			return nil
 		})
 		if ok {
@@ -169,6 +215,10 @@ func (b *Broker) windowWithScope(ctx context.Context, req Request, jail string, 
 		if !ok {
 			return false, 0, ""
 		}
+		if refusedAfterSpend {
+			ev.Outcome = "refused"
+			return true, ExitNoPerm, refusedMsg
+		}
 		if code == ghExitAuth {
 			return true, ExitUnavailable, noHostLogin
 		}
@@ -179,10 +229,11 @@ func (b *Broker) windowWithScope(ctx context.Context, req Request, jail string, 
 	}
 	// Spending and filing are one transaction: an answer landing between them would allow a
 	// request no longer joined, leaving its grant unspent and this command waiting on a new one.
+	decideGate := b.exactGrantGate(decideCtx, q)
 	var filed brokerstore.Request
 	var filing *brokerstore.FilingError
-	if ok, code, msg := run(func(dispatch func() error) (brokerstore.Grant, bool, error) {
-		used, ok, f, err := b.store.SpendExactOrFileContext(ctx, q, gate, dispatch)
+	if ok, code, msg := run(decideCtx, func(dispatch func() error) (brokerstore.Grant, bool, error) {
+		used, ok, f, err := b.store.SpendExactOrFileContext(decideCtx, q, decideGate, dispatch)
 		filed = f
 		if errors.As(err, &filing) {
 			return used, false, nil
@@ -208,24 +259,126 @@ func (b *Broker) windowWithScope(ctx context.Context, req Request, jail string, 
 		return ExitUnavailable, "request filing failed: " + err.Error() + "; repair the host policy/audit and retry"
 	}
 	ev.Request = q.ID
-	if err = b.delivery.Request(ctx, q); err != nil {
+	if err = b.delivery.Request(parentCtx, q); err != nil {
 		return ExitTempFail, fmt.Sprintf("%s remains pending; delivery failed; run `yolo approve %s` on the host", q.ID, q.ID)
 	}
-	status, err := b.waitStatus(ctx, jail, q.ID)
+	status, err := b.waitStatus(parentCtx, jail, q.ID)
 	if err != nil {
 		return ExitTempFail, pendingMessage(t, d.Argv, q.ID, b.notifierNote(jail, q.ID))
 	}
 	if status.State != "allowed" {
 		return ExitNoPerm, fmt.Sprintf("%s is %s; nothing ran; ask the host user before retrying", q.ID, status.State)
 	}
-	if ok, code, msg := run(func(dispatch func() error) (brokerstore.Grant, bool, error) {
-		return b.store.ConsumeExactDispatchContext(ctx, b.workspace, jail, d.Set, q.Digest, gate, dispatch)
+	// Post-answer execution gets a fresh 30 s execution budget on parentCtx without
+	// inheriting the decide budget's remainder deadline.
+	cancelDecide()
+	execCtx, cancelExec := b.budget(parentCtx, executeBudget)
+	defer cancelExec()
+	execGate := b.exactGrantGate(execCtx, q)
+	if ok, code, msg := run(execCtx, func(dispatch func() error) (brokerstore.Grant, bool, error) {
+		return b.store.ConsumeExactDispatchContext(execCtx, b.workspace, jail, d.Set, q.Digest, execGate, dispatch)
 	}); ok {
 		return code, naming(q.ID, msg)
 	}
 	// Answered with `--add` or `--for`: no command grant, but an entry on the resource now.
-	if code, msg, ok := b.coveredWrite(ctx, req, jail, d, t, stdout, stderr, ev, nil); ok {
+	if code, msg, ok := b.coveredWrite(execCtx, fs, req, jail, d, t, stdout, stderr, ev, nil); ok {
 		return code, naming(q.ID, msg)
+	}
+	return ExitNoPerm, allowedUncoveredMessage(q.ID)
+}
+
+func (b *Broker) holdAndRunRead(parentCtx context.Context, req Request, jail string, d Decision, stdout, stderr func([]byte), ev *brokeraudit.Event) (int, string) {
+	decideCtx, cancelDecide := b.budget(parentCtx, decideBudget)
+	defer cancelDecide()
+	if b.delivery == nil || !b.delivery.Ready() || b.authority == nil || b.store == nil || b.store.Audit == nil {
+		return ExitUnavailable, "host authority, audit or notice delivery is unavailable; restart the host broker"
+	}
+	repo := firstRepo(d.Repos)
+	sum := sha256.Sum256(req.Stdin)
+	q := brokerstore.Request{
+		Jail:        jail,
+		Start:       b.startID,
+		Workspace:   b.workspace,
+		LaunchID:    b.authority.scope.LaunchID,
+		Argv:        d.Argv,
+		Repo:        strings.Join(d.Repos, ","),
+		Set:         d.Set,
+		Policy:      brokerstore.Policy{Window: brokerstore.TimedGrantDefault, MaxWindow: 12 * time.Hour, Uses: 1},
+		StdinDigest: hex.EncodeToString(sum[:]),
+		About:       brokerstore.About{Headline: "read GitHub repository " + repo, Target: repo},
+		CallReads:   []brokerstore.CallRead{{Cell: "", Chain: storeRepoChain(repo)}},
+	}
+	q.Digest = brokerstore.CommandDigest(q)
+	ev.CommandDigest, ev.StdinDigest = q.Digest, q.StdinDigest
+	gate := b.exactGrantGate(decideCtx, q)
+	runRead := func(phaseCtx context.Context, consume func(dispatch func() error) (brokerstore.Grant, bool, error)) (bool, int, string) {
+		if phaseCtx.Err() != nil {
+			return true, ExitTempFail, "caller disconnected or broker stopped; nothing ran"
+		}
+		code := ExitTempFail
+		used, ok, err := consume(func() error {
+			if b.runner == nil && b.execute == nil {
+				return nil
+			}
+			code = b.dispatch(phaseCtx, req, d, stdout, stderr, ev)
+			return nil
+		})
+		if ok {
+			ev.Request, ev.Grant = used.Request, used.ID
+		}
+		if err != nil {
+			return true, ExitUnavailable, "authorization or required audit failed: " + err.Error()
+		}
+		if !ok {
+			return false, 0, ""
+		}
+		if code == ghExitAuth {
+			return true, ExitUnavailable, noHostLogin
+		}
+		return true, code, ""
+	}
+	var filed brokerstore.Request
+	var filing *brokerstore.FilingError
+	if ok, code, msg := runRead(decideCtx, func(dispatch func() error) (brokerstore.Grant, bool, error) {
+		used, ok, f, err := b.store.SpendExactOrFileContext(decideCtx, q, gate, dispatch)
+		filed = f
+		if errors.As(err, &filing) {
+			return used, false, nil
+		}
+		return used, ok, err
+	}); ok {
+		return code, msg
+	}
+	q = filed
+	if filing != nil {
+		return ExitTempFail, filing.Err.Error()
+	}
+	ev.Request = q.ID
+	if err := b.delivery.Request(parentCtx, q); err != nil {
+		return ExitTempFail, fmt.Sprintf("%s remains pending; delivery failed; run `yolo approve %s` on the host", q.ID, q.ID)
+	}
+	status, err := b.waitStatus(parentCtx, jail, q.ID)
+	if err != nil {
+		return ExitTempFail, fmt.Sprintf("github-broker: %s is pending; run `yolo approve %s` on the host", q.ID, q.ID)
+	}
+	if status.State != "allowed" {
+		return ExitNoPerm, fmt.Sprintf("%s is %s; nothing ran; ask the host user before retrying", q.ID, status.State)
+	}
+	cancelDecide()
+	execCtx, cancelExec := b.budget(parentCtx, executeBudget)
+	defer cancelExec()
+	execGate := b.exactGrantGate(execCtx, q)
+	if ok, code, msg := runRead(execCtx, func(dispatch func() error) (brokerstore.Grant, bool, error) {
+		return b.store.ConsumeExactDispatchContext(execCtx, b.workspace, jail, d.Set, q.Digest, execGate, dispatch)
+	}); ok {
+		return code, naming(q.ID, msg)
+	}
+	if dec, _, by, _, err := b.decideRead(execCtx, repo); err == nil && dec == brokerpolicy.Run {
+		if b.runner == nil && b.execute == nil {
+			return ExitUnavailable, "host gh is unavailable"
+		}
+		ev.Set, ev.Grant = setTimed, by
+		return b.dispatch(execCtx, req, d, stdout, stderr, ev), ""
 	}
 	return ExitNoPerm, allowedUncoveredMessage(q.ID)
 }
@@ -272,14 +425,18 @@ const NotifierFailed = "; the user's notifier failed, so they may not have seen 
 // (a slow store on a loaded host). A limit that passes while the request is still pending
 // returns context.DeadlineExceeded.
 func (b *Broker) waitStatus(ctx context.Context, jail, id string) (brokerstore.Request, error) {
-	limit := 30 * time.Second
+	limit := holdBudget
 	if b.waitLimit > 0 && b.waitLimit < limit {
 		limit = b.waitLimit
 	}
-	expired := time.NewTimer(limit)
-	defer expired.Stop()
-	tick := time.NewTicker(10 * time.Millisecond)
-	defer tick.Stop()
+	timers := b.timers
+	if timers.Expire == nil || timers.Poll == nil {
+		timers = realHoldTimers()
+	}
+	expired, stopExpire := timers.Expire(limit)
+	defer stopExpire()
+	tick, stopTick := timers.Poll()
+	defer stopTick()
 	for {
 		q, err := b.store.StatusContext(ctx, jail, b.startID, id)
 		if err != nil {
@@ -291,9 +448,12 @@ func (b *Broker) waitStatus(ctx context.Context, jail, id string) (brokerstore.R
 		select {
 		case <-ctx.Done():
 			return q, ctx.Err()
-		case <-expired.C:
+		case <-expired:
+			if last, err := b.store.StatusContext(ctx, jail, b.startID, id); err == nil && last.State != "pending" {
+				return last, nil
+			}
 			return q, context.DeadlineExceeded
-		case <-tick.C:
+		case <-tick:
 		}
 	}
 }
