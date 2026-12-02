@@ -19,6 +19,7 @@ package cli
 // worse than no linter.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -216,6 +217,10 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               does. --online also checks each upstream in a scratch mirror it
                               deletes afterwards: that the ref and the series' base exist, what the
                               follow rule finds, and that the series applies at its base
+  yolo pack conformance [--fixtures <file>] [--root <root>] [--loophole <name>] [--json] [dir]
+                              run the call-broker conformance kit against a pack directory: loads its
+                              call_broker manifest, runs fixture calls twice for classifier determinism,
+                              compares act and evaluate verdicts, and checks every lookup classifies as a read
   yolo pack source rename OLD NEW [--dry-run] [--yes]
                               rename a [pack_sources] key, every handle that uses it and every
                               table keyed by those handles, in one edit. The key is the namespace
@@ -352,6 +357,8 @@ func packMain(args []string, out, errw io.Writer, color bool) int {
 		return packMigrateMain(args[1:], out, errw)
 	case "lint":
 		return packLint(args[1:], out, errw, color)
+	case "conformance":
+		return packConformance(context.Background(), args[1:], out, errw, color)
 	case "ls":
 		return packLs(out, errw, color)
 	case "explain":
