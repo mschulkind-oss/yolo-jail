@@ -137,6 +137,21 @@ needs a ruling or a Mac sits in the others.
      excluded under [FP-D19](../design/forked-programs-as-packs.md#FP-D19)). Also still owed:
      rerunning the Linux [host-notch measurement](../design/forked-programs-as-packs.md#host-notch-measurement)
      once the maintainer names the motivating fork (and a native-addon build).
+   - [Slots and contributions (`SC-D4`–`SC-D7`)](../design/slots-and-contributions.md#decision-ledger):
+     [OQ-D6](../design/slots-and-contributions.md#OQ-D6),
+     [OQ-D9](../design/slots-and-contributions.md#OQ-D9),
+     [OQ-D10](../design/slots-and-contributions.md#OQ-D10) and
+     [OQ-D12](../design/slots-and-contributions.md#OQ-D12) are settled as designer decisions
+     [SC-D4](../design/slots-and-contributions.md#SC-D4)–[SC-D7](../design/slots-and-contributions.md#SC-D7)
+     (reversible by the owner; `SC-D6`'s unknown-agent skip arm follows the owner's 2026-10-31
+     [FS-D6](../design/pack-files-for-agent-state.md#FS-D6) ruling): shipped packs migrate cleanly
+     in Slice 4 under [`OQ-PK2`](../reference/pack-system.md#oq-pk2)'s `guardNoRestageOnAttach` while user packs keep a compatibility
+     window with `yolo pack migrate` and no-double-delivery checks; `to` accepts a scalar or list
+     with omission as broadcast; `to` resolution splits malformed/incompatible (fatal), unknown
+     agent (skipped and disclosed), and missing slot on a known agent (reported); and an agent may
+     expose many uniquely named slots while keeping the one-`files`-tree-per-pack-per-slot rule.
+     Unblocks the companion implementation plan, slices 1–4, and
+     [the pi extension-tree rework](../design/pi-pack-extensions.md).
 
 ## Independent design review
 
@@ -182,10 +197,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 8. Rulings holding other builds:
    [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); and [the boundary broker's write kinds for every
    workspace](../design/boundary-broker.md#OQ-BB23).
-
-9. [The slot split's migration window](../design/slots-and-contributions.md#OQ-D6) — `exposes`,
-   [the pi extension-tree rework](../design/pi-pack-extensions.md) and the worktree lines all wait on it. Then
-   [the slots' other calls](../design/slots-and-contributions.md).
 
 10. [Which packs a workspace config may select](../design/workspace-packs.md#OQ-WP1), then
    [what a collaborator sees and can refuse](../design/workspace-packs.md) — `mcp_presets` is retired, so until this lands a repository cannot
