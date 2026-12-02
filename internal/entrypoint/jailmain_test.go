@@ -600,3 +600,31 @@ func TestACtrlCDuringProvisioningIsTheStagesToDecide(t *testing.T) {
 		t.Errorf("want the stage's 130 recorded as the run's refusal:\n%s", out)
 	}
 }
+
+// TestMainAbandonProvisioningWritesClaimUnbegunAndPreservesExistingClaim pins JL-D90's one-shot
+// entrypoint form (`--yolo-abandon-provisioning`): when provisioning is unclaimed it writes
+// claimUnbegun and exits 0; when already claimed it preserves the existing claim and exits 0.
+func TestMainAbandonProvisioningWritesClaimUnbegunAndPreservesExistingClaim(t *testing.T) {
+	withJailMainDir(t)
+	t.Setenv("YOLO_IO_PRIORITY", "")
+
+	if err := Main([]string{AbandonProvisioningArg}); err != nil {
+		t.Fatalf("Main(%q) unclaimed: %v", AbandonProvisioningArg, err)
+	}
+	got, claimed := readMainState(provisionClaimFile)
+	if !claimed || got != claimUnbegun {
+		t.Fatalf("claim = (%q, %t), want (%q, true)", got, claimed, claimUnbegun)
+	}
+
+	// Preserve an existing claim (e.g., a session that already began provisioning).
+	if err := writeMainState(provisionClaimFile, "12345"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Main([]string{AbandonProvisioningArg}); err != nil {
+		t.Fatalf("Main(%q) already claimed: %v", AbandonProvisioningArg, err)
+	}
+	got, claimed = readMainState(provisionClaimFile)
+	if !claimed || got != "12345" {
+		t.Fatalf("claim after existing = (%q, %t), want (\"12345\", true)", got, claimed)
+	}
+}

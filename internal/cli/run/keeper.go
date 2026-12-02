@@ -52,6 +52,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
@@ -210,13 +211,22 @@ type keeper struct {
 	reserved     []*os.File
 	reservedOnce sync.Once
 	lockOnce     sync.Once
-	// lockMu guards lockKept: the keeper has begun ending its jail before ready, so the launch lock
-	// stays held through its stop (keepLaunchLockThroughTheStop).
-	lockMu   sync.Mutex
-	lockKept bool
-	signals  <-chan os.Signal
+	// lockMu guards lockKept and lockReleased: the keeper has begun ending its jail before ready,
+	// so the launch lock stays held through its stop (keepLaunchLockThroughTheStop), or has already
+	// released it once the container was seen running (releaseLaunchLockAtRunning, JL-D90).
+	lockMu       sync.Mutex
+	lockKept     bool
+	lockReleased bool
+	signals      <-chan os.Signal
 	// lifelineGone closes when the launch's lifeline reads EOF: the launch is gone.
 	lifelineGone chan struct{}
+	// launchLeftBeforeReady is set when the starting launch's lifeline ended after launch-lock
+	// release while another session held the session lock (or the count could not be read; JL-D90).
+	// The keeper continues booting for the waiting session(s), watches the session lock during
+	// beforeReady (drained), and marks unbegun provisioning abandoned at ready.
+	launchLeftBeforeReady bool
+	drained               <-chan struct{}
+	watchSessionsStarted  bool
 
 	pid      int
 	scope    string
@@ -370,6 +380,7 @@ func (k *keeper) releaseLaunchLockAtRunning() {
 	defer k.lockMu.Unlock()
 	if !k.lockKept {
 		k.releaseLaunchLock()
+		k.lockReleased = true
 	}
 }
 
@@ -378,11 +389,15 @@ func (k *keeper) releaseLaunchLockAtRunning() {
 // (endJail), before the teardown chain whose guarded cleanups take it non-blocking (JL-D31). A second launch of the
 // workspace queued on it then finds no container, and waits for this keeper (JL-D28), instead of
 // finding the container it is about to stop running, attaching to it, and failing as the stop lands.
-// A lock the start released already is gone either way.
-func (k *keeper) keepLaunchLockThroughTheStop() {
+// It reports whether releaseLaunchLockAtRunning already released the lock (JL-D90).
+func (k *keeper) keepLaunchLockThroughTheStop() (released bool) {
 	k.lockMu.Lock()
 	defer k.lockMu.Unlock()
+	if k.lockReleased {
+		return true
+	}
 	k.lockKept = true
+	return false
 }
 
 // releaseReservedPorts closes the jail's reserved ports, so the container's daemons can bind
@@ -604,6 +619,9 @@ func (k *keeper) run() int {
 	case <-k.running:
 	case <-time.After(keeperRunningWait):
 	}
+	if k.launchLeftBeforeReady {
+		k.abandonUnbegunProvisioning()
+	}
 	k.sink.logOnlyf("keeper: pid %d holds %s until its last session leaves", k.pid, p.Cname)
 	mirror, _ := paths.OpenExistingWorkspaceLogFile(p.Workspace, LaunchLogName, os.O_WRONLY|os.O_APPEND, 0)
 	var mirrorW io.Writer
@@ -617,7 +635,7 @@ func (k *keeper) run() int {
 	k.sink.sayReady(mirrorW)
 
 	// AFTER READY: the three ways in (§9.5).
-	drained := k.watchSessions()
+	drained := k.startWatchSessions()
 	ended := k.watchContainer()
 	for {
 		select {
@@ -677,9 +695,14 @@ var keeperStartSettleWait = 30 * time.Second
 
 // beforeReady is one turn of the wait before ready: ready once pid 1's boot is done, or ended, with
 // the status the launch reads, once the keeper has ended the jail. Neither is a turn that dropped a
-// SIGHUP or a SIGPIPE.
+// SIGHUP or a SIGPIPE, or a turn where the starting launch left after launch-lock release while
+// another session held the session lock (JL-D90).
 func (k *keeper) beforeReady() (ready bool, rc int, ended bool) {
 	o, p, jm := k.o, k.plan, k.jm
+	lifeline := k.lifelineGone
+	if k.launchLeftBeforeReady {
+		lifeline = nil
+	}
 	select {
 	case <-jm.ready:
 		return true, 0, false
@@ -704,13 +727,42 @@ func (k *keeper) beforeReady() (ready bool, rc int, ended bool) {
 		// that ordinary case stops nothing; one the runtime cannot answer for is stopped anyway.
 		id, known := o.probeRunningContainer(p.Cname, p.Runtime, trackingProbeTimeout)
 		k.endJail(bootClientGoneReason(k.pid), !known || id != "")
-		return false, k.finish(jm.exitCode, nil), true
-	case <-k.lifelineGone:
-		o.pr(o.Stderr).printf("keeper: the launch that started %s is gone before its jail was ready; ending the jail", p.Cname)
-		k.keepLaunchLockThroughTheStop()
+		return false, k.finish(jm.exitCode, k.drained), true
+	case <-lifeline:
+		released := k.keepLaunchLockThroughTheStop()
+		if k.launchLock != nil && !released {
+			o.pr(o.Stderr).printf("keeper: the launch that started %s is gone before its jail was ready; ending the jail", p.Cname)
+			k.awaitStartSettled()
+			k.endJail(launchGoneReason(k.pid), true)
+			return false, k.finish(1, nil), true
+		}
+		// The launch lock was already released (or never held), so another tab may have joined and
+		// taken the session lock (JL-D90). Probe with LOCK_EX|LOCK_NB: if free, hold it through the
+		// stop so concurrent arrivals see drain; if held shared or unopenable (JL-P3), keep booting
+		// for the waiting session(s) and watch the session lock.
+		if lock, ok := tryExclusiveSessionLock(p.Cname); ok {
+			k.mu.Lock()
+			k.sessions = lock.f
+			k.mu.Unlock()
+			o.pr(o.Stderr).printf("keeper: the launch that started %s is gone before its jail was ready; ending the jail", p.Cname)
+			k.awaitStartSettled()
+			k.endJail(launchGoneReason(k.pid), true)
+			return false, k.finish(1, nil), true
+		}
+		k.launchLeftBeforeReady = true
+		if f, err := openSessionLock(p.Cname); err != nil {
+			k.sink.logf("keeper: the launch that started %s is gone before its jail was ready, and the session count could not be read (%v); continuing", p.Cname, err)
+		} else {
+			_ = f.Close()
+			k.sink.logf("keeper: the launch that started %s is gone before its jail was ready; continuing for its other sessions", p.Cname)
+		}
+		k.startWatchSessions()
+		return false, 0, false
+	case <-k.drained:
+		k.sink.logf("keeper: the last session of %s left before its jail was ready; ending the jail", p.Cname)
 		k.awaitStartSettled()
-		k.endJail(launchGoneReason(k.pid), true)
-		return false, k.finish(1, nil), true
+		k.endJail(lastSessionLeftReason, true)
+		return false, k.finish(0, nil), true
 	case s := <-k.signals:
 		if s == syscall.SIGHUP || s == syscall.SIGPIPE {
 			return false, 0, false
@@ -718,7 +770,7 @@ func (k *keeper) beforeReady() (ready bool, rc int, ended bool) {
 		k.keepLaunchLockThroughTheStop()
 		k.awaitStartSettled()
 		k.endJail(keeperSignalledReason(k.pid), true)
-		return false, k.finish(128+int(s.(syscall.Signal)), nil), true
+		return false, k.finish(128+int(s.(syscall.Signal)), k.drained), true
 	}
 }
 
@@ -862,6 +914,40 @@ func (k *keeper) awaitRunning(jm *jailMain, running chan struct{}, optional bool
 	k.releaseLaunchLockAtRunning()
 	k.sink.event(frameRunning, "")
 	o.startLingerProbe(p.Runtime, p.Cname, ctrID, jm.cmd.Process)
+}
+
+// startWatchSessions starts watchSessions at most once and returns the shared drained channel
+// (nil when uncounted or unopenable). Reusing the channel lets beforeReady watch for an early
+// drain under JL-D90 without ever spawning a second session-lock waiter after ready.
+func (k *keeper) startWatchSessions() <-chan struct{} {
+	if !k.watchSessionsStarted {
+		k.watchSessionsStarted = true
+		k.drained = k.watchSessions()
+	}
+	return k.drained
+}
+
+// abandonProvisioningTimeout bounds the keeper's one-shot exec telling the jail that the starting
+// launch left before ready while another session was waiting (JL-D90).
+const abandonProvisioningTimeout = 5 * time.Second
+
+// abandonProvisioningCmd is the exec that marks the first session's provisioning abandoned without
+// running a boot pass (entrypoint.AbandonProvisioningArg, JL-D90).
+func abandonProvisioningCmd(rt, cname string) []string {
+	argv := append([]string{rt, "exec"}, yoloruntime.DetachKeysArgs(rt)...)
+	return append(argv, cname, JailEntrypointPath, entrypoint.AbandonProvisioningArg)
+}
+
+// abandonUnbegunProvisioning tells the jail that the starting launch left before ready so a
+// waiting tab takes over provisioning at once instead of waiting claimWaitLimit (JL-D90).
+// Best-effort: failure or timeout is logged and claimWaitLimit remains the fallback.
+func (k *keeper) abandonUnbegunProvisioning() {
+	o, p := k.o, k.plan
+	res := o.Exec(abandonProvisioningCmd(p.Runtime, p.Cname), "", nil, abandonProvisioningTimeout)
+	if !res.Ran || res.Timeout || res.RC != 0 {
+		k.sink.logf("keeper: could not mark unbegun provisioning abandoned in %s (%s); waiting sessions fall back to the claim timeout",
+			p.Cname, describeExec("exec", res))
+	}
 }
 
 // watchSessions blocks, on its own goroutine, on the session lock taken exclusively, and closes the

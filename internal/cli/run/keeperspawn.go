@@ -332,8 +332,10 @@ var keeperUnwindWait = 20 * time.Second
 func (o *Options) keeperPreReadyTeardown(kp *keeperProcess, cname, rt string) func() {
 	return func() {
 		o.Perf.Mark("terminate.signal")
-		kp.closeLifeline()
+		// Drop this launch's own shared hold BEFORE closing the lifeline so the keeper's
+		// LOCK_EX|LOCK_NB probe (JL-D90) sees only other sessions.
 		o.releaseSessionLock()
+		kp.closeLifeline()
 		o.awaitKeeperUnwind(kp, cname, rt)
 		// The report prints HERE, because the arm os.Exit(128+n)s the moment this returns and no
 		// statement after it will run; then the terminal, so the launch's last words land in the
@@ -344,21 +346,29 @@ func (o *Options) keeperPreReadyTeardown(kp *keeperProcess, cname, rt string) fu
 	}
 }
 
-// keeperUnwindPoll is how often awaitKeeperUnwind looks at the session count once the keeper is ready.
+// keeperUnwindPoll is how often awaitKeeperUnwind looks at the session count.
 const keeperUnwindPoll = 50 * time.Millisecond
 
 // awaitKeeperUnwind is the teardown's wait for its keeper's end, within keeperUnwindWait. Before
-// ready the keeper ends the jail on the lifeline, and the wait relays that. Once the relay has read
-// ready the keeper ends it on the count instead, so the wait is a session's quit (JL-D74): it goes
-// on only while the keeper is ending the jail, and a jail it keeps up is said, as endSession says
-// it, and not waited for. It keeps one up for another session still in it (a session's shared hold
-// on the count), and for an uncounted first session (JL-P3), on which it never drains. On a SIGHUP
-// the jail is not said to stay up, by either line: the pane that would read it is gone, as for the
-// session's teardown (endingOnAHangup, JL-D76). The wait still ends there.
+// ready, when another session already holds the session lock (JL-D90) and this launch is counted,
+// the keeper finishes starting the jail for that session, so the wait prints the stays-up line
+// (except on SIGHUP, JL-D76) and returns at once instead of waiting for boot. When no other session
+// holds the lock, it relays the keeper's unwind until kp.exited or the bound. Once the relay has
+// read ready the keeper ends on the count, and for an uncounted first session (JL-P3) it never
+// drains, so the ready branch prints the uncounted stays-up line (except on SIGHUP) and returns.
 func (o *Options) awaitKeeperUnwind(kp *keeperProcess, cname, rt string) {
 	bound := time.After(keeperUnwindWait)
 	ready := kp.ready
 	var poll <-chan time.Time
+	if !kp.uncounted {
+		if othersInJail(cname) {
+			if !endingOnAHangup() {
+				o.noteJailStaysUpForWaiting(cname, rt)
+			}
+			return
+		}
+		poll = time.After(keeperUnwindPoll)
+	}
 	for {
 		select {
 		case <-kp.exited:
@@ -379,7 +389,11 @@ func (o *Options) awaitKeeperUnwind(kp *keeperProcess, cname, rt string) {
 		case <-poll:
 			if othersInJail(cname) {
 				if !endingOnAHangup() {
-					o.noteJailStaysUp(cname, rt)
+					if ready != nil {
+						o.noteJailStaysUpForWaiting(cname, rt)
+					} else {
+						o.noteJailStaysUp(cname, rt)
+					}
 				}
 				return
 			}
@@ -541,6 +555,22 @@ func (o *Options) noteJailStaysUp(cname, rt string) {
 		o.sayJailStaysUpFor(cname, rt, fmt.Sprintf("%d other %s", n, plural(n, "session", "sessions")))
 		return
 	}
+	o.noteJailStaysUpFromLock(cname, rt)
+}
+
+// noteJailStaysUpForWaiting prints noteJailStaysUp's line when a starting tab is interrupted
+// before ready while another tab holds the session lock (JL-D90). The waiting tab may not have
+// registered its exec session with the runtime yet (jailSessionCount == 0), so a zero exec
+// count falls through to the session-lock holders rather than suppressing the line.
+func (o *Options) noteJailStaysUpForWaiting(cname, rt string) {
+	if n, ok := o.jailSessionCount(rt, cname); ok && n > 0 {
+		o.sayJailStaysUpFor(cname, rt, fmt.Sprintf("%d other %s", n, plural(n, "session", "sessions")))
+		return
+	}
+	o.noteJailStaysUpFromLock(cname, rt)
+}
+
+func (o *Options) noteJailStaysUpFromLock(cname, rt string) {
 	names, holder := sessionLockHolders(cname)
 	switch {
 	case len(names) > 0:

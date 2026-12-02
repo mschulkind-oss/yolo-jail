@@ -728,6 +728,14 @@ func Main(args []string) error {
 		return hangUpSession(args[1])
 	}
 
+	// ABANDON UNBEGUN PROVISIONING (jailmain.go, JL-D90): when the starting launch left before
+	// ready while another session was waiting, the keeper invokes this one-shot form at ready so
+	// waiting sessions take over provisioning at once instead of waiting claimWaitLimit.
+	if len(args) == 1 && args[0] == AbandonProvisioningArg {
+		abandonUnbegunProvisioning()
+		return nil
+	}
+
 	// WHICH OF THREE THINGS THIS INVOCATION IS (jailmain.go): the container's main process, the
 	// jail's first session, or any other session. For a session, command is what its shell runs;
 	// for the main process it is the provisioning stage it records for the first session.

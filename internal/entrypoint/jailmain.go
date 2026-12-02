@@ -76,6 +76,10 @@ const (
 	// FirstSessionArg: this exec is the jail's first session, the one that runs provisioning
 	// on its terminal. Its payload is the session's command.
 	FirstSessionArg = "--yolo-first-session"
+	// AbandonProvisioningArg: one-shot keeper exec at ready when the starting launch left
+	// before ready while another session was waiting (JL-D90). Records claimUnbegun if
+	// provisioning has not already been claimed and exits 0.
+	AbandonProvisioningArg = "--yolo-abandon-provisioning"
 )
 
 // BootReadyLine is the line pid 1 prints on its stderr, and nowhere else, once its boot is
