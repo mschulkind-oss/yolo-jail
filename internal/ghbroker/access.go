@@ -251,7 +251,7 @@ func (b *Broker) fileAsk(ctx context.Context, fs *factSession, req Request, jail
 		}
 	}
 	sum := sha256.Sum256(req.Stdin)
-	q := brokerstore.Request{Jail: jail, Start: b.startID, Workspace: b.workspace, LaunchID: b.authority.scope.LaunchID,
+	q := brokerstore.Request{Jail: jail, Start: b.startID, Workspace: b.workspace, LaunchID: b.authority.scope.LaunchID, Launch: b.jailLaunchID(),
 		Argv: current.Argv, Repo: strings.Join(current.Repos, ","), Set: current.Set, Policy: currentPolicy,
 		StdinDigest: hex.EncodeToString(sum[:]), About: aboutOf(current.Argv, target)}
 	if withheld || facts.role == brokerstore.RoleWithheldWrite {

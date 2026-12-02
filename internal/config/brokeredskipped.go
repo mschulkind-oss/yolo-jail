@@ -157,6 +157,16 @@ func brokeredSkippedRequestMessage(s BrokeredSkippedRequest) string {
 // brokeredSkippedHeading is the gate block's heading for the skipped requests.
 const brokeredSkippedHeading = "Broker requests this project makes that your config skips:"
 
+// BrokeredSkippedFromScope returns the project broker requests in scope that the user's
+// ceiling leaves out (docs/design/jail-history.md JH-D20). Each carries only the skip as
+// printed (source, capability, values, AllowCommand), never the user's ceiling lists.
+func BrokeredSkippedFromScope(scope *ScopeCheck) []BrokeredSkippedRequest {
+	if scope == nil || scope.ReadableInput == nil {
+		return nil
+	}
+	return brokeredSkippedRequests(scope.ReadableInput.Requests)
+}
+
 // brokeredSkippedGateLines are the gate's lines for the skipped requests of the scope in play:
 // each request, the allow command alone on its line, then the approval step once. Nil when none.
 func brokeredSkippedGateLines(scope *ScopeCheck) []string {

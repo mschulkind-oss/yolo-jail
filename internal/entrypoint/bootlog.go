@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -117,7 +118,10 @@ const (
 // bootLog is the open per-boot log. A nil *bootLog is valid and does nothing, which
 // is what every failure path returns.
 type bootLog struct {
-	f *os.File
+	f          *os.File
+	workspace  string
+	launchID   string
+	isMainBoot bool
 }
 
 // attachPassLog is attachBootLog for this invocation's boot pass. The container's main process,
@@ -182,8 +186,20 @@ func attachBootLogAs(e *Env, stderr io.Writer, name, prevName string) *bootLog {
 	if err != nil {
 		return nil
 	}
-	bl := &bootLog{f: f}
+	bl := &bootLog{
+		f:          f,
+		workspace:  e.WorkspaceDir(),
+		launchID:   e.Getenv(paths.LaunchIDEnv),
+		isMainBoot: name == bootLogName,
+	}
 	bl.writeHeader(e)
+	if bl.isMainBoot {
+		jailhistory.AppendBestEffort(bl.workspace, jailhistory.Event{
+			Launch: bl.launchID,
+			By:     jailhistory.SideJail,
+			Kind:   jailhistory.KindBootStarted,
+		})
+	}
 	e.Stderr = io.MultiWriter(stderr, f)
 	// The log-only sink is the FILE, deliberately: a check reporting that it ran and
 	// found nothing is what makes this log answer "did it happen?" rather than only
@@ -228,6 +244,7 @@ var bootLogFacts = []string{
 	"YOLO_VERSION",
 	"YOLO_RUNTIME",
 	"YOLO_HOST_LOOPBACK",
+	paths.LaunchIDEnv,
 	paths.JailBackendEnv,
 	paths.JailDiagEnv,
 	"YOLO_ALLOW_UNREACHABLE_SERVICES",
@@ -246,8 +263,23 @@ func (bl *bootLog) finish(err error) {
 	}
 	if err != nil {
 		fmt.Fprintf(bl.f, "=== BOOT REFUSED: %v ===\n", err)
+		if bl.isMainBoot {
+			jailhistory.AppendBestEffort(bl.workspace, jailhistory.Event{
+				Launch: bl.launchID,
+				By:     jailhistory.SideJail,
+				Kind:   jailhistory.KindBootRefused,
+				Reason: err.Error(),
+			})
+		}
 	} else {
 		fmt.Fprintln(bl.f, "=== boot complete, handing over ===")
+		if bl.isMainBoot {
+			jailhistory.AppendBestEffort(bl.workspace, jailhistory.Event{
+				Launch: bl.launchID,
+				By:     jailhistory.SideJail,
+				Kind:   jailhistory.KindBootReady,
+			})
+		}
 	}
 	// Discarded for the structural reason stated in "Why it is never fatal" above: this
 	// is the log's own close, so the only channel that could carry the error is the one

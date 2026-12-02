@@ -173,10 +173,12 @@ func (s grantSummary) unboundClause(lp *loopholes.Loophole) string {
 }
 
 func (o *Options) ensureAccessLaunchID() string {
-	if o.accessLaunchID == "" {
-		id, _ := brokerscope.NewLaunchID()
+	if id := o.launchID(); id != "" {
 		o.accessLaunchID = id
+		return id
 	}
+	id, _ := brokerscope.NewLaunchID()
+	o.accessLaunchID = id
 	return o.accessLaunchID
 }
 

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
@@ -287,6 +288,12 @@ func (o JailOpts) againLine() string {
 // and reports it by the state table.
 func Wait(o JailOpts) int {
 	o = o.withDefaults()
+	jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+		Launch: jailhistory.LaunchIDFromEnv(),
+		By:     jailhistory.SideJail,
+		Kind:   jailhistory.KindWaitStarted,
+		Label:  o.Label,
+	})
 	deadline := o.Now().Add(o.Timeout)
 	snapshot := map[string]bool{}
 	if o.Label == "" {
@@ -307,6 +314,14 @@ func Wait(o JailOpts) int {
 	for {
 		rc, done := o.poll(snapshot, labels, &chosen, &last)
 		if done {
+			jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+				Launch: jailhistory.LaunchIDFromEnv(),
+				By:     jailhistory.SideJail,
+				Kind:   jailhistory.KindWaitWoke,
+				ID:     chosen,
+				Label:  o.Label,
+				Exit:   jailhistory.IntPtr(rc),
+			})
 			return rc
 		}
 		if !o.Now().Before(deadline) {
@@ -315,6 +330,13 @@ func Wait(o JailOpts) int {
 				state = "running on the host since " + clock(last.req.Started)
 			}
 			o.say("still waiting (%s): run `%s` again.", state, o.againLine())
+			jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+				Launch: jailhistory.LaunchIDFromEnv(),
+				By:     jailhistory.SideJail,
+				Kind:   jailhistory.KindWaitTimeout,
+				Label:  o.Label,
+				Exit:   jailhistory.IntPtr(ExitTempFail),
+			})
 			return ExitTempFail
 		}
 		time.Sleep(o.Poll)

@@ -103,6 +103,16 @@ func TestEveryPlanSaysTheSandboxSharesTheLaunchersNetwork(t *testing.T) {
 	}
 }
 
+func TestPlanSessionLaunchIDExported(t *testing.T) {
+	want := "L-20261103T033819Z-ae3a2fd4"
+	plan := BuildRunPlanWithDaemons("/Users/Shared/yolo/proj", jsonx.NewOrderedMap(), []string{"claude"},
+		[]string{"claude"}, "/bin/yolo", "", HomeOverlay{}, HostContext{}, jsonx.NewOrderedMap(),
+		mockDarwin(), nil, JailDaemons{}, FloorStage{}, PlanSession{ID: "0123456789abcdef", LaunchID: want})
+	if !SandboxEnvFileSets(plan.EnvFileContent, paths.LaunchIDEnv, want) {
+		t.Errorf("the session env file does not export %s=%s:\n%s", paths.LaunchIDEnv, want, plan.EnvFileContent)
+	}
+}
+
 // PlanInvariants' witness rules each fail the plan they describe.
 func TestPlanInvariantsCatchAMissingOrUnconfinedProbe(t *testing.T) {
 	good := probePlan(t, brokerEndpointEnv())

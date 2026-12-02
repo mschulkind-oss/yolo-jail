@@ -32,6 +32,16 @@ Run `yolo check` from `/home/test/project`. Resolve each `[FAIL]` before applyin
 
 Run `yolo host apply` from `/home/test/project` and read its report for the exact files and skills applied. If it reports a failure, inspect the host log at `/home/test/.local/share/yolo-jail/host-apply.log` and address the named source or permission problem before retrying.
 
+===== explaining-what-happened/SKILL.md =====
+---
+name: explaining-what-happened
+description: "Explain what happened: how a request was answered, why a config change did or did not take, what a relaunch changed, or what refused a push/gh call. Use before answering \"what happened\", \"did that work\", or \"what did I approve\", and before saying you cannot tell."
+---
+
+# Explaining what happened
+
+Run `yolo history` from `/home/test/project` (`yolo history requests`, `yolo history config`, `yolo history launches`, `yolo history r-<id>`) before answering what happened or saying you cannot tell. On the host, request facts are checked against the host broker store.
+
 ===== jail-mechanics/SKILL.md =====
 ---
 name: jail-mechanics
@@ -53,7 +63,7 @@ After editing host configuration, run `yolo host apply` from the host workspace.
 
 Jail tooling: `yolo --help`; config reference: `yolo config-ref`.
 
-Read **configuring-the-jail** before editing `the workspace config file`, and **diagnosing-the-jail** when a command misbehaves. Their bodies load only when invoked.
+Read **configuring-the-jail** before editing `the workspace config file`, **diagnosing-the-jail** when a command misbehaves, and **explaining-what-happened** before answering what happened or what an approval did. Their bodies load only when invoked.
 
 ===== jail-mechanics/host-map.md =====
 # Paths in this environment

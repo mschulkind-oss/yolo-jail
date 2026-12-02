@@ -18,6 +18,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostpath"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
@@ -207,6 +208,13 @@ func (h *hostRun) run() int {
 	h.prune()
 
 	h.disclose(b.id, program, lookErr)
+	jailhistory.AppendBestEffort(h.workspace, jailhistory.Event{
+		By:      jailhistory.SideHost,
+		Kind:    jailhistory.KindHostRunStarted,
+		ID:      b.id,
+		Label:   h.line.Label,
+		Command: termsafe.Visible(shquote.JoinDisplay(h.line.Argv)),
+	})
 	stopBeat := h.heartbeat(beat)
 	out := &spool{term: h.env.Stdout, cap: h.env.SpoolCap}
 	errs := &spool{term: h.env.Stderr, cap: h.env.SpoolCap}
@@ -228,6 +236,15 @@ func (h *hostRun) run() int {
 		ev.Reason = "delivery failed: " + deliverErr.Error()
 	}
 	h.env.Audit.Append(ev)
+	jailhistory.AppendBestEffort(h.workspace, jailhistory.Event{
+		By:        jailhistory.SideHost,
+		Kind:      jailhistory.KindHostRunDone,
+		ID:        b.id,
+		Label:     h.line.Label,
+		Command:   termsafe.Visible(shquote.JoinDisplay(h.line.Argv)),
+		Exit:      jailhistory.IntPtr(rc),
+		ElapsedMS: jailhistory.Int64Ptr(res.ElapsedMs),
+	})
 
 	status := fmt.Sprintf("exit %d", rc)
 	if sig != "" {
@@ -263,6 +280,15 @@ func (h *hostRun) deliverRefusal(step int, reason, agentNext, humanNext string) 
 	id, err := deliverRefusal(h.mb, h.mbPath, ref, now, h.env.Rand)
 	h.env.Audit.Append(brokeraudit.Event{Event: "refusal", Service: AuditService, Jail: h.jailName(),
 		Workspace: h.workspace, Argv: h.line.Argv, Set: "refused", Outcome: "refused", Reason: reason, Request: id})
+	jailhistory.AppendBestEffort(h.workspace, jailhistory.Event{
+		By:      jailhistory.SideHost,
+		Kind:    jailhistory.KindHostRunRefused,
+		ID:      id,
+		Label:   h.line.Label,
+		Command: termsafe.Visible(shquote.JoinDisplay(h.line.Argv)),
+		Reason:  reason,
+		Next:    agentNext,
+	})
 	h.prune()
 	if err != nil {
 		h.say("%s; nothing ran. %s (The agent was not told: cannot write to %s: %v.)", reason, humanNext, vis(h.mbPath), err)

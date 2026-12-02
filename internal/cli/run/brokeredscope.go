@@ -215,7 +215,7 @@ func (o *Options) writeScopeFiles(cname string, brokered []*loopholes.Loophole) 
 			id, err := brokerscope.NewLaunchID()
 			if err == nil {
 				var path string
-				path, err = brokerscope.Write(brokerscope.File{Source: source, LaunchID: id, PID: os.Getpid(),
+				path, err = brokerscope.Write(brokerscope.File{Source: source, LaunchID: id, JailLaunchID: o.launchID(), PID: os.Getpid(),
 					Container: cname, Workspace: o.Workspace, Form: brokerscope.FormCallRoot, Repos: roots})
 				if err == nil {
 					if o.scopeFiles == nil {
@@ -259,7 +259,7 @@ func (o *Options) writeScopeFiles(cname string, brokered []*loopholes.Loophole) 
 		if approved {
 			grants = o.approvedGrants[lp.Name]
 		}
-		path, err := brokerscope.Write(brokerscope.File{Source: lp.Brokered.Source, LaunchID: id,
+		path, err := brokerscope.Write(brokerscope.File{Source: lp.Brokered.Source, LaunchID: id, JailLaunchID: o.launchID(),
 			PID: os.Getpid(), Container: cname, Workspace: o.Workspace, Form: form, Repos: repos,
 			Grants: grants, ConfigFile: configName, LocalFile: localName})
 		if err != nil {

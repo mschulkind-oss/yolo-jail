@@ -60,6 +60,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/supervisor"
 )
 
@@ -86,9 +87,11 @@ var hostDaemonRestarts = daemonRestartPolicy{
 
 // daemonSupervisor watches one spawned host daemon for the life of its handle.
 type daemonSupervisor struct {
-	name    string
-	logPath string
-	policy  daemonRestartPolicy
+	name      string
+	logPath   string
+	workspace string
+	launchID  string
+	policy    daemonRestartPolicy
 	// start spawns a fresh process with the first spawn's argv, env and log. It runs under mu, so a
 	// stop either comes first (and nothing spawns) or sees the process it spawned.
 	start func() (*exec.Cmd, <-chan struct{}, error)
@@ -342,6 +345,13 @@ func (s *daemonSupervisor) run() {
 				s.mu.Unlock()
 				s.say(fmt.Sprintf("host service '%s' restarted (pid %d); the jail is served again from "+
 					"its next request", s.name, pid))
+				jailhistory.AppendBestEffort(s.workspace, jailhistory.Event{
+					Launch: s.launchID,
+					By:     jailhistory.SideHost,
+					Kind:   jailhistory.KindDaemonStarted,
+					Name:   s.name,
+					PID:    pid,
+				})
 				break
 			}
 			how = "its restart " + failure
@@ -358,6 +368,14 @@ func (s *daemonSupervisor) endIfStoppedByVerb(pid int) bool {
 	s.say(fmt.Sprintf("host service '%s' was stopped by `yolo host-daemon stop`; not "+
 		"restarted. What uses it fails until its jail is launched again, which starts a "+
 		"fresh copy.%s", s.name, s.logClause()))
+	jailhistory.AppendBestEffort(s.workspace, jailhistory.Event{
+		Launch: s.launchID,
+		By:     jailhistory.SideHost,
+		Kind:   jailhistory.KindDaemonStopped,
+		Name:   s.name,
+		PID:    pid,
+		Reason: stoppedByVerbAccount,
+	})
 	s.finish(stoppedByVerbAccount)
 	return true
 }

@@ -274,7 +274,7 @@ func pushEntries(q brokerstore.Request) ([]brokerstore.WorkingEntry, error) {
 // pushRequest is the request a push of cmds to repo files from this broker, unfiled.
 func (b *Broker) pushRequest(repo string, cmds []gitproto.Command, opts []string) brokerstore.Request {
 	q := PushAsk(repo, cmds, opts, nil)
-	q.Jail, q.Start, q.Workspace, q.LaunchID = holderJail(b.bound), b.start, b.bound.Workspace, b.bound.LaunchID
+	q.Jail, q.Start, q.Workspace, q.LaunchID, q.Launch = holderJail(b.bound), b.start, b.bound.Workspace, b.bound.LaunchID, b.bound.JailLaunchID
 	q.Digest = brokerstore.CommandDigest(q)
 	return q
 }
@@ -315,7 +315,7 @@ func FetchAsk(remoteURL, repo string) brokerstore.Request {
 
 func (b *Broker) fetchRequest(remoteURL, repo string) brokerstore.Request {
 	q := FetchAsk(remoteURL, repo)
-	q.Jail, q.Start, q.Workspace, q.LaunchID = holderJail(b.bound), b.start, b.bound.Workspace, b.bound.LaunchID
+	q.Jail, q.Start, q.Workspace, q.LaunchID, q.Launch = holderJail(b.bound), b.start, b.bound.Workspace, b.bound.LaunchID, b.bound.JailLaunchID
 	q.Digest = brokerstore.CommandDigest(q)
 	return q
 }

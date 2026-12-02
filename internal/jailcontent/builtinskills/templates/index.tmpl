@@ -29,4 +29,4 @@ Jail tooling: `yolo --help`; config reference: `yolo config-ref`.
 {{if not .Host}}
 User-level skills dirs (`~/.<agent>/skills/`) are **read-only** in-jail (kernel-enforced); workspace-level ones (`{{if .WorkspacePath}}{{.WorkspacePath}}{{else}}the workspace{{end}}/.<agent>/skills/`) are writable — develop there, then ask the human to promote to the host.
 {{end}}
-Read **configuring-the-jail** before editing {{if .ConfigName}}`{{.ConfigName}}`{{else}}the config{{end}}, and **diagnosing-the-jail** when a command misbehaves. Their bodies load only when invoked.
+Read **configuring-the-jail** before editing {{if .ConfigName}}`{{.ConfigName}}`{{else}}the config{{end}}, **diagnosing-the-jail** when a command misbehaves, and **explaining-what-happened** before answering what happened or what an approval did. Their bodies load only when invoked.

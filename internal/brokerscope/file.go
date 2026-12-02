@@ -91,11 +91,12 @@ func admits(form, entry, request string) bool {
 
 // File is one launch's scope file.
 type File struct {
-	BrokerStart string `json:"broker_start,omitempty"`
-	BrokerPID   int    `json:"broker_pid,omitempty"`
-	Version     int    `json:"version"`
-	Source      string `json:"source"`
-	LaunchID    string `json:"launch_id"`
+	BrokerStart  string `json:"broker_start,omitempty"`
+	BrokerPID    int    `json:"broker_pid,omitempty"`
+	Version      int    `json:"version"`
+	Source       string `json:"source"`
+	LaunchID     string `json:"launch_id"`
+	JailLaunchID string `json:"jail_launch_id,omitempty"`
 	// PolicySnapshot commits the sidecar locator and mirrored Repos together.
 	// Its presence is authority metadata, never proof that a daemon consumes it.
 	PolicySnapshot *PolicyReference `json:"policy_snapshot,omitempty"`

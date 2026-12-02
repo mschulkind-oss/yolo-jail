@@ -141,7 +141,7 @@ func TestBuiltinSkillSuiteIsGeneralPurpose(t *testing.T) {
 		}
 	}
 	sort.Strings(got)
-	want := []string{"configuring-the-jail", "diagnosing-the-jail"}
+	want := []string{"configuring-the-jail", "diagnosing-the-jail", "explaining-what-happened"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("built-in skills = %v, want %v", got, want)
 	}

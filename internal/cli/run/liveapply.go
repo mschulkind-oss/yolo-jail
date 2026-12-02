@@ -25,6 +25,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
@@ -266,10 +267,39 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 		if !mode.attach {
 			o.prOut(o.Stdout).print("[green]Nothing to apply: the jail already has this workspace's config.[/green]")
 			o.noteBrokersStartedByAnOlderYolo(o.prOut(o.Stdout), rt, cname, envLines)
+			if o.Workspace != "" {
+				jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+					Launch: o.launchID(),
+					By:     jailhistory.SideHost,
+					Kind:   jailhistory.KindConfigNothingToApply,
+				})
+			}
 		}
 		return 0
 	}
 	result := o.runApplySteps(run, plan)
+	if o.Workspace != "" {
+		var live, pending []string
+		for _, c := range result {
+			if c.outcome.pending() {
+				pending = append(pending, c.label)
+			} else {
+				live = append(live, c.label)
+			}
+		}
+		next := ""
+		if len(pending) > 0 {
+			next = "run `yolo stop`, then `yolo` to apply pending changes"
+		}
+		jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+			Launch:         o.launchID(),
+			By:             jailhistory.SideHost,
+			Kind:           jailhistory.KindConfigApplied,
+			Live:           live,
+			PendingRestart: pending,
+			Next:           next,
+		})
+	}
 	// THE RESULT IS `yolo config apply`'s PAYLOAD, so that verb prints it on stdout (prOut); an
 	// attach runs this sequence inside a launch, whose stdout is the session's, so there it is a
 	// launch line on stderr like every other (launchlog.go).

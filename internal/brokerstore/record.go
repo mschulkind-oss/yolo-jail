@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/approvalwait"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
@@ -25,11 +26,33 @@ func (s *Store) publish(q Request) {
 	rec := approvalwait.Record{ID: q.ID, Source: s.SourceName(), State: q.State,
 		Command: termsafe.Visible(shquote.JoinDisplay(summaryArgv(q.Argv))), Filed: q.Filed,
 		Expires: q.Expires(), Decided: q.Decided, Used: q.Spent, Lapsed: q.Lapsed,
-		Answer: q.Answer, Via: q.Via, Until: q.Until, Jail: termsafe.Visible(q.Jail), Hook: hookOf(q),
+		Answer: q.Answer, Via: q.Via, Until: q.Until, Jail: termsafe.Visible(q.Jail), Launch: q.Launch, Hook: hookOf(q),
 		SpentAt: q.SpentAt, Reason: q.Reason, DenialNote: q.DenialNote}
 	if err := approvalwait.Publish(q.Workspace, rec); err != nil && s.PublishFailed != nil {
 		s.PublishFailed(q, err)
 	}
+}
+
+// emitRequestEvent appends one request-lifecycle event to q.Workspace/.yolo/events.jsonl
+// (docs/design/jail-history.md §5.5, JH-D1/JH-D4/JH-D18). Redacted display argv only, never
+// full argv or secrets. Only fires when PublishRecords is enabled (matching publish).
+func (s *Store) emitRequestEvent(q Request, kind, outcome, reason, next string) {
+	if !s.PublishRecords || q.Workspace == "" {
+		return
+	}
+	jailhistory.AppendBestEffort(q.Workspace, jailhistory.Event{
+		Launch:  q.Launch,
+		By:      jailhistory.SideHost,
+		Kind:    kind,
+		ID:      q.ID,
+		Source:  s.SourceName(),
+		Command: termsafe.Visible(shquote.JoinDisplay(summaryArgv(q.Argv))),
+		Answer:  q.Answer,
+		Via:     q.Via,
+		Outcome: outcome,
+		Reason:  reason,
+		Next:    next,
+	})
 }
 
 // hookOf is q's on_request hook as the jail-readable record names it.
@@ -110,6 +133,7 @@ func (s *Store) lapsedIn(r *records, input Request, now time.Time) (Request, boo
 		if err := s.write("requests", q.ID, q); err != nil {
 			return Request{}, false, err
 		}
+		s.emitRequestEvent(*q, jailhistory.KindRequestLapsed, "", "", "run the command again to file a new request")
 		return *q, true, nil
 	}
 	return Request{}, false, nil

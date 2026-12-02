@@ -35,6 +35,13 @@ func LivePackTreeRecord(cname string) string {
 	return filepath.Join(PackTreeRoot(cname), ".live")
 }
 
+// LiveLaunchIDRecord returns the file naming the launch id of the RUNNING container of cname
+// (docs/design/jail-history.md §5.2, JH-D5). Written beside LivePackTreeRecord by a fresh
+// container launch and read by an attach so its launch.attached event names the running launch.
+func LiveLaunchIDRecord(cname string) string {
+	return filepath.Join(PackTreeRoot(cname), ".live-launch")
+}
+
 // LegacyPackStagingDir returns AGENTS_DIR/<cname>/packs, the ONE shared staging tree every
 // launch of a workspace wrote before per-launch trees. A jail launched before that change still
 // binds it at /ctx/packs, so nothing writes it any more: an attach to such a jail reads it, and

@@ -151,10 +151,14 @@ command: set on a `yolo` invocation on the host it prints the assembled
 container argv, which is the ground truth for the mounts, limits and env a
 restart would actually apply. From in here, the launch that started this jail
 already wrote its own transcript — read `<workspace>/.yolo/logs/launch.log` and the
-entrypoint's `boot.log` beside it (directly in `.yolo` for a launch by an older yolo).
+entrypoint's `boot.log` beside it (directly in `.yolo` for a launch by an older yolo). For a
+timeline of launches, config skips, and approvals, run `yolo history` (see the
+**explaining-what-happened** skill).
 
 ## 7. Orphans and logs
 
+- `yolo history` — structured timeline of this workspace's launches, config changes, approvals,
+  and calls (see **explaining-what-happened**).
 - `yolo ps` — list running jails (catches orphaned containers).
 - Agent logs, for debugging a specific agent:
   `~/.copilot/logs/`, `~/.claude/projects/`.

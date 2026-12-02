@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
@@ -87,6 +88,12 @@ func Wait(o Opts) int {
 		return ExitAlreadyWaiting
 	}
 	defer unlock()
+	jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+		Launch: jailhistory.LaunchIDFromEnv(),
+		By:     jailhistory.SideJail,
+		Kind:   jailhistory.KindWaitStarted,
+		ID:     o.ID,
+	})
 
 	start := o.Now()
 	var deadline time.Time
@@ -107,6 +114,13 @@ func Wait(o Opts) int {
 				return ExitUnavailable
 			}
 		} else if code, done := o.report(rec, now); done {
+			jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+				Launch: jailhistory.LaunchIDFromEnv(),
+				By:     jailhistory.SideJail,
+				Kind:   jailhistory.KindWaitWoke,
+				ID:     o.ID,
+				Exit:   jailhistory.IntPtr(code),
+			})
 			return code
 		} else {
 			if deadline.IsZero() {
@@ -119,6 +133,13 @@ func Wait(o Opts) int {
 		}
 		if !deadline.IsZero() && !now.Before(deadline) {
 			fmt.Fprintf(o.Out, "%s is still unanswered. Give the human the command again:\n\n    %s\n\nand stop; run `%s` again once they say they have answered it.\n", o.ID, ApproveCommand(o.ID, ""), WaitCommand(o.ID))
+			jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+				Launch: jailhistory.LaunchIDFromEnv(),
+				By:     jailhistory.SideJail,
+				Kind:   jailhistory.KindWaitTimeout,
+				ID:     o.ID,
+				Exit:   jailhistory.IntPtr(ExitTempFail),
+			})
 			return ExitTempFail
 		}
 		o.Sleep(o.Poll)

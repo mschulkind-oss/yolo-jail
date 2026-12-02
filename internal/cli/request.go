@@ -18,6 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/configdoc"
 	"github.com/mschulkind-oss/yolo-jail/internal/configedit"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
 
@@ -150,8 +151,34 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 	}
 
 	skipped := capability != "repos" && !requestWithinCeiling(workspace, source, capability)
+	side := jailhistory.SideHost
+	if config.InJail() {
+		side = jailhistory.SideJail
+	}
+	var vals []string
+	if value != "" {
+		vals = []string{value}
+	}
+	jailhistory.AppendBestEffort(workspace, jailhistory.Event{
+		Launch:     jailhistory.LaunchIDFromEnv(),
+		By:         side,
+		Kind:       jailhistory.KindConfigRequested,
+		Source:     source,
+		Capability: capability,
+		Key:        key,
+		Values:     vals,
+	})
 	if skipped {
 		reportRequestSkipped(out, source, capability, requestDescription(capability, value))
+		jailhistory.AppendBestEffort(workspace, jailhistory.Event{
+			Launch:     jailhistory.LaunchIDFromEnv(),
+			By:         side,
+			Kind:       jailhistory.KindConfigRequestSkipped,
+			Source:     source,
+			Capability: capability,
+			Values:     vals,
+			Next:       "yolo allow " + source + " on_request " + capability,
+		})
 	}
 	fmt.Fprintln(out, requestApprovalLine(skipped))
 	return rc

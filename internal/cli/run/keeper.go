@@ -55,6 +55,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/launchservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
@@ -642,11 +643,25 @@ func (k *keeper) run() int {
 		select {
 		case <-drained:
 			k.sink.logf("keeper: the last session of %s left; ending the jail", p.Cname)
+			jailhistory.AppendBestEffort(p.Workspace, jailhistory.Event{
+				Launch:  readLiveLaunchID(p.Cname),
+				By:      jailhistory.SideHost,
+				Kind:    jailhistory.KindJailEnded,
+				EndedBy: "keeper",
+				Reason:  lastSessionLeftReason,
+			})
 			k.endJail(lastSessionLeftReason, true)
 			return k.finish(0, nil)
 		case <-ended:
 			k.explainUnrecordedEnd()
 			k.sink.logf("keeper: %s ended; tearing down its host services", p.Cname)
+			jailhistory.AppendBestEffort(p.Workspace, jailhistory.Event{
+				Launch:  readLiveLaunchID(p.Cname),
+				By:      jailhistory.SideHost,
+				Kind:    jailhistory.KindJailEnded,
+				EndedBy: "container",
+				Reason:  "container ended",
+			})
 			k.endJail("", false)
 			return k.finish(0, drained)
 		case s := <-k.signals:
@@ -654,6 +669,13 @@ func (k *keeper) run() int {
 				continue
 			}
 			k.sink.logf("keeper: sent %v; ending %s in order", s, p.Cname)
+			jailhistory.AppendBestEffort(p.Workspace, jailhistory.Event{
+				Launch:  readLiveLaunchID(p.Cname),
+				By:      jailhistory.SideHost,
+				Kind:    jailhistory.KindJailEnded,
+				EndedBy: "signal",
+				Reason:  keeperSignalledReason(k.pid),
+			})
 			// The Window A probe's last word before anything here can be what hangs, as the fresh
 			// launch's terminate arm took it while it held the main process's client.
 			o.lingerFinalSample("final (keeper signalled)")

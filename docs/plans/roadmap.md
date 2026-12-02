@@ -217,16 +217,13 @@ needs a ruling or a Mac sits in the others.
      established"` line to `e.note`. Steps 1–2 and byte retention are built; steps 3–5 are ready
      for a companion implementation plan and build.
    - [What just happened in this jail (`JH-D1`–`JH-D21`)](../design/jail-history.md#decision-ledger):
-     Slice 1 (approvals twin fields, `yolo wait` footer, `yolo history requests` / `r-<id>`) is
-     built; [OQ-JH1](../design/jail-history.md#OQ-JH1)–[OQ-JH4](../design/jail-history.md#OQ-JH4)
-     are settled as designer decisions
-     [JH-D18](../design/jail-history.md#JH-D18)–[JH-D21](../design/jail-history.md#JH-D21)
-     (reversible by the owner): `<workspace>/.yolo/events.jsonl` (archive `.1`) under `.yolo`,
-     broker call events for writes/refusals/approvals only (excluding plain reads),
-     `config.request-skipped` carrying only the skip as printed without user ceiling lists, and a
-     third built-in skill `explaining-what-happened` plus one briefing sentence and cross-links.
-     Next step: complete [jail-history-plan.md](../design/jail-history-plan.md) against the tree
-     and build Slices 2–6 (including unifying `YOLO_LAUNCH_ID` / `o.accessLaunchID`).
+     **BUILT** (2026-12-02; Slices 1–6 implemented and unit-tested; live-jail multi-launch
+     observation pending): unified `YOLO_LAUNCH_ID` (`L-<UTC>-<hash>`),
+     `<workspace>/.yolo/events.jsonl` (archive `.1`) and its decider writers (`internal/jailhistory`),
+     full `yolo history` (default launch window, `requests`, `config`, `launches`, `r-<id>`,
+     host-run labels, host-store contradiction marking), `github-broker`/`git-broker` per-call
+     log lines and `call.*` events (writes/refusals/approvals only), and the
+     `explaining-what-happened` built-in skill plus briefing sentence and cross-links.
    - [Agent directory map (`AM-D1`–`AM-D30`)](../design/agent-directory-map.md#13-decision-ledger):
      [OQ-AM1](../design/agent-directory-map.md#OQ-AM1)–[OQ-AM10](../design/agent-directory-map.md#OQ-AM10)
      are settled as designer decisions [AM-D21](../design/agent-directory-map.md#AM-D21)–[AM-D30](../design/agent-directory-map.md#AM-D30)

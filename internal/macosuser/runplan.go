@@ -458,6 +458,9 @@ func BuildRunPlan(workspace string, cfg *jsonx.OrderedMap, agents, agentArgv []s
 // (cabundle.go; the zero value composes none).
 type PlanSession struct {
 	ID string
+	// LaunchID is the unified launch id (L-<UTC>-<hash>, JH-D5/JH-D6) minted by the launcher,
+	// exported as YOLO_LAUNCH_ID into the guest environment.
+	LaunchID string
 	// Setup is the launch's setup name, which with the workspace names its jail (cnameFor;
 	// named-setups-plan.md SUP-D2): the session key, the staged pack tree and home overlay, and the
 	// launch lock the backend is handed. "" names the legacy jail, keyed by the workspace alone.
@@ -777,6 +780,9 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	// buildPlan so every plan carries it, the one the probe argv below reads included, and
 	// PlanInvariants can check it.
 	sandboxEnv = withEnvVar(sandboxEnv, paths.HostLoopbackEnvVar, paths.HostLoopbackShared)
+	if session.LaunchID != "" {
+		sandboxEnv = withEnvVar(sandboxEnv, paths.LaunchIDEnv, session.LaunchID)
+	}
 	// THE SESSION'S OWN TEMP DIR (sessiontmp.go, MMP-D17), run-as-you only: TMPDIR, and tmux's
 	// and zsh's own variables, which ignore it, pointed into it, so their files and sockets land
 	// in a place of this session's that the profile lets the sandbox bind sockets under (MMP-D16)

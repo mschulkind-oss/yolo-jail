@@ -8,8 +8,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
 
 // launchrecord.go is the MACHINE-WIDE LAUNCH LINE (OQ-PR3 of
@@ -66,16 +68,33 @@ const (
 // launchRecord is one launch's line, not yet written. A pointer on Options, because Options
 // is copied by value and the Once must be shared by every copy.
 type launchRecord struct {
-	once  sync.Once
-	start time.Time
-	cname string
+	once     sync.Once
+	start    time.Time
+	cname    string
+	launchID string
+	outcome  string
 }
 
 // armLaunchRecord starts this launch's record. Called by Run before anything else, the guards
 // that refuse a launch before any other side effect included: they refuse launches, and the
 // ruling is one line per launch, refused or not.
 func (o *Options) armLaunchRecord() {
-	o.launchRecord = &launchRecord{start: o.Now(), cname: runtime.FromWorkspace(o.Workspace)}
+	start := o.Now()
+	cname := runtime.FromWorkspace(o.Workspace)
+	id := jailhistory.NewLaunchID(start, paths.JailShortHash(cname))
+	o.launchRecord = &launchRecord{start: start, cname: cname, launchID: id}
+	o.accessLaunchID = id
+}
+
+// launchID returns this launch's unified id (L-<UTC>-<shortHash>, JH-D5).
+func (o *Options) launchID() string {
+	if o.launchRecord != nil && o.launchRecord.launchID != "" {
+		return o.launchRecord.launchID
+	}
+	if o.accessLaunchID != "" {
+		return o.accessLaunchID
+	}
+	return ""
 }
 
 // keyLaunchRecord names the launch line's jail once the setup is resolved: a launch refused
@@ -95,7 +114,35 @@ func (o *Options) recordLaunchOutcome(outcome string, rc int) {
 		return
 	}
 	rec.once.Do(func() {
+		rec.outcome = outcome
 		appendLaunchLine(MachineLaunchLogPath(), launchLine(rec, o.runtime, o.readiness, outcome, rc, o.Now()))
+		if !o.workspaceEventsAllowed || o.Workspace == "" {
+			return
+		}
+		ev := jailhistory.Event{
+			Launch:     rec.launchID,
+			By:         jailhistory.SideHost,
+			ID:         rec.launchID,
+			Invocation: formatInvocation(o.Invocation, o.Args),
+			Version:    version.Get(""),
+			Backend:    o.runtime,
+		}
+		switch outcome {
+		case launchStarted:
+			ev.Kind = jailhistory.KindLaunchStarted
+		case launchAttached:
+			ev.Kind = jailhistory.KindLaunchAttached
+			ev.Joined = readLiveLaunchID(rec.cname)
+		default:
+			ev.Kind = jailhistory.KindLaunchRefused
+			if rc >= 0 {
+				ev.RC = jailhistory.IntPtr(rc)
+			}
+			if outcome == launchInterrupted {
+				ev.Reason = "interrupted"
+			}
+		}
+		jailhistory.AppendBestEffort(o.Workspace, ev)
 	})
 }
 
@@ -107,6 +154,16 @@ func (o *Options) recordLaunchExit(rc int) {
 		outcome = launchInterrupted
 	}
 	o.recordLaunchOutcome(outcome, rc)
+	if o.workspaceEventsAllowed && o.Workspace != "" && o.launchRecord != nil &&
+		(o.launchRecord.outcome == launchStarted || o.launchRecord.outcome == launchAttached) {
+		jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+			Launch: o.launchRecord.launchID,
+			By:     jailhistory.SideHost,
+			Kind:   jailhistory.KindLaunchDone,
+			ID:     o.launchRecord.launchID,
+			RC:     jailhistory.IntPtr(rc),
+		})
+	}
 }
 
 // interruptedArmExit is the exit for an arm that can end a launch before its line is written:
@@ -154,9 +211,13 @@ func launchLine(rec *launchRecord, rt string, ready *runtime.ReadyResult, outcom
 	if rc >= 0 {
 		code = fmt.Sprint(rc)
 	}
-	return fmt.Sprintf("%s launch jail=%s runtime=%s podman_wait=%s tries=%s outcome=%s rc=%s after=%.1fs\n",
+	launch := rec.launchID
+	if launch == "" {
+		launch = jailhistory.NoLaunchID
+	}
+	return fmt.Sprintf("%s launch jail=%s runtime=%s podman_wait=%s tries=%s outcome=%s rc=%s after=%.1fs launch=%s\n",
 		rec.start.UTC().Format(time.RFC3339), paths.JailShortHash(rec.cname), rt, wait, tries, outcome, code,
-		now.Sub(rec.start).Seconds())
+		now.Sub(rec.start).Seconds(), launch)
 }
 
 // appendLaunchLine appends line to path, rotating first when the file is full. One flock

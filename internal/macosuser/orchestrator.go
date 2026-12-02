@@ -322,10 +322,12 @@ type Options struct {
 	TraceContext string
 	DryRun       bool
 	// SessionID is this session's id (sessionfiles.go), minted by RunMacosUser after a dry run
-	// has returned; "" plans with SessionPlaceholder. CATrust is the TLS trust RunMacosUser
+	// has returned; "" plans with SessionPlaceholder. LaunchID is the unified launch id
+	// (L-<UTC>-<hash>, JH-D5/JH-D6). CATrust is the TLS trust RunMacosUser
 	// composed from the tool profile and the System keychain (cabundle.go); the zero value, as
 	// in a dry run, composes none. Neither is the caller's to set.
 	SessionID string
+	LaunchID  string
 	CATrust   CATrust
 	// OnAgentStart runs once, just before the session's command starts: after the workspace lock
 	// is released and every step before the session has succeeded. Never on a dry run, a refusal,
@@ -783,7 +785,7 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 	return BuildRunPlanWithStages(opts.Workspace, opts.Config, opts.Agents, opts.AgentArgv,
 		selfExe, opts.HostPackRoot, overlay, opts.HostCtx, env, darwin,
 		opts.BlockedTools, opts.JailDaemons, floors, programs,
-		PlanSession{ID: opts.SessionID, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
+		PlanSession{ID: opts.SessionID, LaunchID: opts.LaunchID, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
 			Fonts: opts.Fonts, Mode: opts.Mode, HostHome: opts.HostHome, HostUser: opts.HostUser,
 			DarwinUserTempDir: deps.darwinUserTempDir(opts.Mode), SharedTmp: opts.SharedTmp})
 }

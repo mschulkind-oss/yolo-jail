@@ -15,6 +15,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/logcap"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
@@ -1806,6 +1807,21 @@ func (o *Options) startExternalService(
 	// and only a give-up or a retired state directory leaves it down. Started below, once the
 	// handle is whole; a front that fails to publish stops the first process without it.
 	sup := newDaemonSupervisor(name, serviceLog, cmd, exited)
+	if o.workspaceEventsAllowed && o.Workspace != "" {
+		sup.workspace = o.Workspace
+		sup.launchID = o.launchID()
+		pid := 0
+		if cmd != nil && cmd.Process != nil {
+			pid = cmd.Process.Pid
+		}
+		jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+			Launch: o.launchID(),
+			By:     jailhistory.SideHost,
+			Kind:   jailhistory.KindDaemonStarted,
+			Name:   name,
+			PID:    pid,
+		})
+	}
 	serviceStream := o.launchStderr()
 	sup.say = supervisorSay(serviceLog, launchLogOnly(serviceStream))
 	sup.wrapperExit = func(*exec.Cmd) bool {

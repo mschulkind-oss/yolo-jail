@@ -116,6 +116,36 @@ func discardPackTree(cname, dir string) {
 	removeTreeCopies(dir)
 }
 
+// writeLiveLaunchID records launchID as the launch id of cname's running container
+// (paths.LiveLaunchIDRecord, JH-D5). Called beside writeLivePackTree by the fresh container
+// path, and read by an attach so its launch.attached event names the running launch.
+func writeLiveLaunchID(cname, launchID string) {
+	if cname == "" || launchID == "" {
+		return
+	}
+	_ = os.WriteFile(paths.LiveLaunchIDRecord(cname), []byte(launchID+"\n"), 0o644)
+}
+
+// readLiveLaunchID returns the running container's launch id, or "" if absent.
+func readLiveLaunchID(cname string) string {
+	if cname == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(paths.LiveLaunchIDRecord(cname))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+// forgetLiveLaunchID removes the live-launch record when cname's container is known gone.
+func forgetLiveLaunchID(cname string) {
+	if cname == "" {
+		return
+	}
+	_ = os.Remove(paths.LiveLaunchIDRecord(cname))
+}
+
 // writeLivePackTree records dir as the tree cname's running container booted from
 // (paths.LivePackTreeRecord). Called by the fresh container path, holding the launch lock,
 // before the container starts, so an attach, which takes the same lock, never finds a running
@@ -136,6 +166,7 @@ func forgetLivePackTree(cname, dir string) {
 		return
 	}
 	_ = os.Remove(paths.LivePackTreeRecord(cname))
+	forgetLiveLaunchID(cname)
 }
 
 // runningJailPackTree finds the pack tree cname's running jail booted from: the tree the

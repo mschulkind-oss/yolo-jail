@@ -23,8 +23,10 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
@@ -456,6 +458,28 @@ func (b *Broker) Serve(req Request, jail string, stdout, stderr func([]byte)) in
 	return b.ServeContext(context.Background(), req, jail, stdout, stderr)
 }
 
+func (b *Broker) jailLaunchID() string {
+	if b.authority != nil && b.authority.scope.JailLaunchID != "" {
+		return b.authority.scope.JailLaunchID
+	}
+	return jailhistory.NoLaunchID
+}
+
+func ghCallAuthority(ev brokeraudit.Event) string {
+	switch {
+	case ev.Request != "":
+		return "approval " + ev.Request
+	case ev.Grant != "":
+		return "grant " + ev.Grant
+	case ev.Set == "read" && ev.Outcome == "ran":
+		return "read"
+	case ev.Outcome == "ran":
+		return "standing"
+	default:
+		return ev.Outcome
+	}
+}
+
 // ServeContext is the same production handler with a cancellable caller lifetime.
 func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, stdout, stderr func([]byte)) int {
 	start := b.now()
@@ -481,6 +505,37 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 		auditCtx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
 		defer cancel()
 		b.audit.AppendContext(auditCtx, ev)
+		if ev.Event == "call" {
+			authority := ghCallAuthority(ev)
+			if b.log != nil {
+				reqPart := ""
+				if ev.Request != "" {
+					reqPart = " request=" + ev.Request
+				}
+				fmt.Fprintf(b.log, "github-broker: call: set=%s outcome=%s authority=%s rc=%d elapsed_ms=%d%s\n",
+					ev.Set, ev.Outcome, authority, code, ev.ElapsedMs, reqPart)
+			}
+			// Emit call.* event for writes, refusals, and approvals only (JH-D19: plain reads stay in audit.jsonl).
+			plainRead := ev.Set == "read" && ev.Outcome == "ran" && ev.Request == "" && ev.Grant == ""
+			if !plainRead && b.workspace != "" && b.store != nil && b.store.PublishRecords {
+				kind := jailhistory.KindCallRan
+				if ev.Outcome == "refused" || ev.Outcome == "needs-approval" {
+					kind = jailhistory.KindCallRefused
+				}
+				jailhistory.AppendBestEffort(b.workspace, jailhistory.Event{
+					Launch:    b.jailLaunchID(),
+					By:        jailhistory.SideHost,
+					Kind:      kind,
+					ID:        ev.Request,
+					Source:    Source,
+					Command:   termsafe.Visible(shquote.JoinDisplay(brokerstore.SummaryArgv(req.Argv))),
+					Authority: authority,
+					RC:        jailhistory.IntPtr(code),
+					ElapsedMS: jailhistory.Int64Ptr(ev.ElapsedMs),
+					Reason:    ev.Reason,
+				})
+			}
+		}
 		return code
 	}
 	var responseDecision Decision

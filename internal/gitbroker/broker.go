@@ -45,8 +45,11 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/gitproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
+	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
 // Source is the git source's name: the store directory, the scope file's source and the
@@ -474,7 +477,40 @@ func (b *Broker) serveRequest(ctx context.Context, req request, jail string, in 
 		if ev.Outcome == "refused" && jail != "" {
 			next = fmt.Sprintf("; its remote and reason: `yolo audit --service %s --jail %s` on the host", Source, jail)
 		}
-		fmt.Fprintf(b.log, "%s: request %d: %s, %s/%s, exit %d%s\n", Name, n, service, ev.Set, ev.Outcome, code, next)
+		reqPart := ""
+		if ev.Request != "" {
+			reqPart = " request=" + ev.Request
+		}
+		fmt.Fprintf(b.log, "%s: request %d: %s, %s/%s, exit %d%s%s\n", Name, n, service, ev.Set, ev.Outcome, code, reqPart, next)
+		// Emit call.* event for pushes/writes, refusals, and approvals only (JH-D19: plain fetch reads stay in audit.jsonl).
+		plainRead := ev.Set == setFetch && ev.Outcome == "ran" && ev.Request == "" && ev.Grant == ""
+		if !plainRead && b.bound.Workspace != "" && b.store != nil && b.store.PublishRecords {
+			kind := jailhistory.KindCallRan
+			if ev.Outcome == "refused" || ev.Outcome == "needs-approval" {
+				kind = jailhistory.KindCallRefused
+			}
+			auth := ev.Outcome
+			switch {
+			case ev.Request != "":
+				auth = "approval " + ev.Request
+			case ev.Grant != "":
+				auth = "grant " + ev.Grant
+			case ev.Outcome == "ran":
+				auth = "standing"
+			}
+			jailhistory.AppendBestEffort(b.bound.Workspace, jailhistory.Event{
+				Launch:    b.bound.JailLaunchID,
+				By:        jailhistory.SideHost,
+				Kind:      kind,
+				ID:        ev.Request,
+				Source:    Source,
+				Command:   termsafe.Visible(shquote.JoinDisplay(brokerstore.SummaryArgv(ev.Argv))),
+				Authority: auth,
+				RC:        jailhistory.IntPtr(code),
+				ElapsedMS: jailhistory.Int64Ptr(ev.ElapsedMs),
+				Reason:    ev.Reason,
+			})
+		}
 		return code
 	}
 	refuse := func(set, reason, msg string, code int) int {

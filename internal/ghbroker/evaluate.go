@@ -114,7 +114,7 @@ func (b *Broker) evaluateWrite(ctx context.Context, fs *factSession, req Request
 		if b.authority != nil {
 			launchID = b.authority.scope.LaunchID
 		}
-		q = brokerstore.Request{Jail: jail, Start: b.startID, Workspace: b.workspace, LaunchID: launchID,
+		q = brokerstore.Request{Jail: jail, Start: b.startID, Workspace: b.workspace, LaunchID: launchID, Launch: b.jailLaunchID(),
 			Argv: d.Argv, Repo: strings.Join(d.Repos, ","), Set: d.Set, Policy: policy, StdinDigest: hex.EncodeToString(sum[:])}
 		q.Digest = brokerstore.CommandDigest(q)
 		view, err := b.store.InspectExactGrantContext(ctx, q, b.exactGrantGate(ctx, q))

@@ -19,7 +19,7 @@ var renderBuiltinSkillFiles = RenderBuiltinSkills
 // not inspect the filesystem, environment, or runtime.
 func RenderBuiltinSkills(facts FactSheet) (map[string][]byte, error) {
 	out := make(map[string][]byte)
-	for _, name := range []string{"configuring-the-jail", "diagnosing-the-jail"} {
+	for _, name := range []string{"configuring-the-jail", "diagnosing-the-jail", "explaining-what-happened"} {
 		body, err := renderExistingBuiltin(name, facts)
 		if err != nil {
 			return nil, err
@@ -51,6 +51,9 @@ func renderExistingBuiltin(name string, facts FactSheet) ([]byte, error) {
 		if name == "configuring-the-jail" {
 			return []byte("---\nname: configuring-the-jail\ndescription: \"Change applied host environment settings.\"\n---\n\n# Host environment\n\n## Apply a host configuration change\n\n1. Change the user TOML at `" + configPath + "`. Use `yolo config-ref` for accepted keys and their scope.\n2. Run `yolo check` from `" + workspace + "` and resolve every reported failure.\n3. Run `yolo host apply` from `" + workspace + "`. Its output is the record of what changed.\n\n## Select skills in user TOML\n\nDirect scoped pack selection is user-only. Use `yolo pack add local/corpus --skills-dir skills/core-tools --only skill-a --dry-run` to inspect a raw selection, then omit `--dry-run` to write the entry `{ pack = \"local/corpus\", skills = { dir = \"skills/core-tools\", only = [\"skill-a\"] } }`. Omit `--skills-dir` for typed candidate names. `--subdir` alone imports a whole pack. `yolo pack explain local/corpus` reports every tuple without fetching or writing; unavailable data is unverified. Scoped entries activate no non-skill capabilities. Do not convert legacy file filters to name selectors by guesswork. Indexed config edits or exact roots disambiguate removal; these are user choices across workspaces, not this project's config or workspace pack authority.\n"), nil
 		}
+		if name == "explaining-what-happened" {
+			return []byte("---\nname: explaining-what-happened\ndescription: \"Explain what happened: how a request was answered, why a config change did or did not take, what a relaunch changed, or what refused a push/gh call. Use before answering \\\"what happened\\\", \\\"did that work\\\", or \\\"what did I approve\\\", and before saying you cannot tell.\"\n---\n\n# Explaining what happened\n\nRun `yolo history` from `" + workspace + "` (`yolo history requests`, `yolo history config`, `yolo history launches`, `yolo history r-<id>`) before answering what happened or saying you cannot tell. On the host, request facts are checked against the host broker store.\n"), nil
+		}
 		log := facts.LogPath
 		if log == "" {
 			log = "the host log path reported by yolo"
@@ -67,6 +70,9 @@ func renderExistingBuiltin(name string, facts FactSheet) ([]byte, error) {
 	workspace := facts.WorkspacePath
 	if workspace == "" {
 		workspace = "the workspace"
+	}
+	if name == "explaining-what-happened" {
+		text = strings.ReplaceAll(text, "<workspace>", workspace)
 	}
 	if name == "configuring-the-jail" {
 		text = replaceSection(text, "## You already know the loop — here's what it leaves out", "### Which file — and how the layers merge",

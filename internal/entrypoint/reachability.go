@@ -113,6 +113,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 )
@@ -448,6 +449,13 @@ func ProbeServiceReachability(e *Env) {
 		}
 		unusable = append(unusable, res.svc.name)
 		e.warn(reachabilityWarning(*res))
+		jailhistory.AppendBestEffort(e.WorkspaceDir(), jailhistory.Event{
+			Launch:  e.Getenv(paths.LaunchIDEnv),
+			By:      jailhistory.SideJail,
+			Kind:    jailhistory.KindServiceUnreachable,
+			Service: res.svc.name,
+			Reason:  res.err.Error(),
+		})
 	}
 
 	if len(unusable) == 0 {

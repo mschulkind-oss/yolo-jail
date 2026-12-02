@@ -21,6 +21,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/approvalwait"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 )
 
 const sessionLimit = 12 * time.Hour
@@ -144,6 +145,9 @@ type Request struct {
 	HookRan bool `json:",omitempty"`
 	// Reason is why a request left pending unanswered: ReasonBrokerStopped for one End closed.
 	Reason string `json:",omitempty"`
+	// Launch is the unified launch id (L-<UTC>-<hash>, JH-D5/JH-D11) of the jail that filed it,
+	// distinct from LaunchID (the per-source broker scope key).
+	Launch string `json:",omitempty"`
 	// DenialNote is optional human feedback, present only when denied; it never changes authority.
 	DenialNote string `json:"denial_note,omitempty"`
 	// Store-private authority committed with the answer in one request-record rename.
@@ -408,6 +412,7 @@ func (s *Store) transactionContext(ctx context.Context, fn func(*records, time.T
 				if err = s.write("requests", q.ID, q); err != nil {
 					return err
 				}
+				s.emitRequestEvent(*q, jailhistory.KindRequestExpired, "", "", "run the command again to file a new request")
 			}
 		}
 		for i := range r.grants {
@@ -787,6 +792,7 @@ func (s *Store) fileIn(ctx context.Context, r *records, now time.Time, input Req
 	if err := s.write("requests", id, input); err != nil {
 		return Request{}, err
 	}
+	s.emitRequestEvent(input, jailhistory.KindRequestFiled, "", "", "wait for approval with `yolo wait "+id+"`")
 	return input, nil
 }
 
@@ -1105,7 +1111,17 @@ func (s *Store) Decide(id, expected string, d Decision) (Grant, error) {
 			default:
 				q.Answer = AnswerOnce
 			}
-			return s.write("requests", q.ID, q)
+			if err := s.write("requests", q.ID, q); err != nil {
+				return err
+			}
+			next := "run the refused command again, once"
+			if q.Answer == AnswerDeny {
+				next = "denied by host"
+			} else if q.Answer == AnswerFor {
+				next = "covered for the timed window; no retry waits on you"
+			}
+			s.emitRequestEvent(*q, jailhistory.KindRequestAnswered, "", q.DenialNote, next)
+			return nil
 		}
 		return refusal(ErrUnknownID, "request %q not found", id)
 	})
@@ -1214,6 +1230,11 @@ func (s *Store) DecideWorking(id string, d Decision) ([]WorkingEntry, error) {
 			if err := s.write("requests", q.ID, q); err != nil {
 				return err
 			}
+			next := "covered for the timed window; nothing waits on you"
+			if q.Answer == AnswerAdd {
+				next = "added to the working set; nothing waits on you"
+			}
+			s.emitRequestEvent(*q, jailhistory.KindRequestAnswered, "", "", next)
 			// The request record above is the answer's commit. A running host broker may be
 			// older than this yolo and read coverage from working/ records alone; without a
 			// record there, it sees the request allowed and nothing covering its command. So
@@ -1368,6 +1389,7 @@ func (s *Store) spendInPrepared(ctx context.Context, r *records, now time.Time, 
 		if err := s.write("requests", q.ID, *q); err != nil {
 			return Grant{}, false, err
 		}
+		s.emitRequestEvent(*q, jailhistory.KindRequestSpent, "", "", "nothing to do: it ran")
 	}
 	if err := s.audit(ctx, "grant-used", parent, *stored); err != nil {
 		return Grant{}, false, err
@@ -1442,7 +1464,11 @@ func (s *Store) NoteHookRan(id string) error {
 				return nil
 			}
 			q.HookRan = true
-			return s.write("requests", q.ID, q)
+			if err := s.write("requests", q.ID, q); err != nil {
+				return err
+			}
+			s.emitRequestEvent(*q, jailhistory.KindRequestHook, "ran", "", "")
+			return nil
 		}
 		return refusal(ErrUnknownID, "request %q not found", id)
 	})
@@ -1459,7 +1485,11 @@ func (s *Store) NoteHookFailure(id, failure, output string) error {
 				continue
 			}
 			q.HookFailure, q.HookOutput = failure, output
-			return s.write("requests", q.ID, q)
+			if err := s.write("requests", q.ID, q); err != nil {
+				return err
+			}
+			s.emitRequestEvent(*q, jailhistory.KindRequestHook, "failed", failure, "")
+			return nil
 		}
 		return refusal(ErrUnknownID, "request %q not found", id)
 	})
@@ -1480,6 +1510,7 @@ func (s *Store) End(jail, start string) error {
 				if err := s.write("requests", q.ID, q); err != nil {
 					return err
 				}
+				s.emitRequestEvent(*q, jailhistory.KindRequestRefused, "", ReasonBrokerStopped, "run the command again in the new jail")
 			}
 		}
 		return nil

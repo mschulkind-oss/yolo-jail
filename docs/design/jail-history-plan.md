@@ -1,24 +1,21 @@
 ---
 title: "Plan seed: the workspace event record, the launch id and yolo history"
 date: 2026-12-02
-status: draft
-stage: SKETCH
-next: "Design is accepted (DECIDED, 2026-12-02; OQ-JH1..OQ-JH4 settled as designer decisions JH-D18..JH-D21). Complete this plan against the tree for Slices 2–6 and build"
+status: accepted
+stage: BUILT
+next: "Graduate docs/design/jail-history.md to docs/reference/ after live-jail verification"
 depends-on:
   - jail-history.md#OQ-JH1
   - jail-history.md#OQ-JH2
   - jail-history.md#OQ-JH4
 tags: [plan, seed, diagnostics, approvals, broker, launch, skills]
-summary: "Seed of the implementation plan for jail-history.md: what the design work surfaced, parked here so the design stays at altitude. Not a hand-off yet. Slice 1 is built; the design is now accepted (DECIDED, OQ-JH1..OQ-JH4 settled as designer decisions JH-D18..JH-D21), so the planner can complete Slices 2–6 against the tree."
+summary: "Implementation plan for jail-history.md. Slices 1–6 are built (JH-D1..JH-D21): unified YOLO_LAUNCH_ID, <workspace>/.yolo/events.jsonl and its decider writers, full yolo history (default launch window, requests, config, launches, r-<id>, host-run labels, host-store authority), github-broker/git-broker per-call lines and call.* events, and the explaining-what-happened built-in skill."
 ---
 
 # Plan seed: the workspace event record, the launch id and `yolo history`
 
-**Status:** 2026-12-02 (seeded 2026-11-02; audited at `a0a06bbeb`) — still a seed (`SKETCH`)
-ready for the planner to complete against the tree now that [`jail-history.md`](jail-history.md)
-is `DECIDED` (`status: accepted`, with `OQ-JH1`–`OQ-JH4` settled as designer decisions
-`JH-D18`–`JH-D21`, reversible by the owner). Slice 1 below is **built** (2026-11-03); Slices 2–6
-are unbuilt.
+**Status:** 2026-12-02 — UNMEASURED: live-jail multi-launch observation; Slices 1–6 are built
+and unit-tested. [`jail-history.md`](jail-history.md) is `BUILT` (`status: accepted`, `JH-D1`–`JH-D21`).
 **Design:** [`jail-history.md`](jail-history.md). Precedence: the design wins on behavior, the
 tree wins on fact, this file is advice and the first thing to be wrong.
 

@@ -13,5 +13,5 @@ package builtinskills
 
 import "embed"
 
-//go:embed all:configuring-the-jail all:diagnosing-the-jail all:templates
+//go:embed all:configuring-the-jail all:diagnosing-the-jail all:explaining-what-happened all:templates
 var FS embed.FS

@@ -153,7 +153,7 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 		}
 	}
 	sum := sha256.Sum256(req.Stdin)
-	q := brokerstore.Request{Jail: jail, Start: b.startID, Workspace: b.workspace, LaunchID: b.authority.scope.LaunchID, Argv: d.Argv, Repo: strings.Join(d.Repos, ","), Set: d.Set, Policy: p, StdinDigest: hex.EncodeToString(sum[:])}
+	q := brokerstore.Request{Jail: jail, Start: b.startID, Workspace: b.workspace, LaunchID: b.authority.scope.LaunchID, Launch: b.jailLaunchID(), Argv: d.Argv, Repo: strings.Join(d.Repos, ","), Set: d.Set, Policy: p, StdinDigest: hex.EncodeToString(sum[:])}
 	if assessment.facts.withheldFact || assessment.facts.role == brokerstore.RoleWithheldWrite {
 		cell := withheldCellOf(t)
 		if len(assessment.facts.candidates) > 0 {

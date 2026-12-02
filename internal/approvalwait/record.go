@@ -68,6 +68,8 @@ type Record struct {
 	Until time.Time `json:"until,omitzero"`
 	// Jail is the jail that filed it, as the host names it.
 	Jail string `json:"jail,omitempty"`
+	// Launch is the unified launch id (L-<UTC>-<hash>, JH-D5/JH-D11) of the jail that filed it.
+	Launch string `json:"launch,omitempty"`
 	// Hook is the on_request hook's part: HookRan, HookFailed or HookNone (none ran, so far).
 	Hook string `json:"hook,omitempty"`
 	// SpentAt is when the command that used its Allow once ran.

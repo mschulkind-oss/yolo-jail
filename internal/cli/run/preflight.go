@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -395,6 +396,19 @@ func (o *Options) runConfigGate(merged *jsonx.OrderedMap, rt string, h *gateHook
 	o.workspaceMounts = requests
 	pr := &changePrompter{o: o}
 	scope := o.brokeredScopeCheck(rt, merged, read)
+	if o.workspaceEventsAllowed && o.Workspace != "" {
+		for _, s := range config.BrokeredSkippedFromScope(scope) {
+			jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+				Launch:     o.launchID(),
+				By:         jailhistory.SideHost,
+				Kind:       jailhistory.KindConfigRequestSkipped,
+				Source:     s.Source,
+				Capability: s.Capability,
+				Values:     s.Values,
+				Next:       s.AllowCommand(),
+			})
+		}
+	}
 	if h != nil {
 		pr.attach = h.attach
 		if h.plan != nil {
@@ -435,10 +449,27 @@ func (o *Options) runConfigGate(merged *jsonx.OrderedMap, rt string, h *gateHook
 		if errors.As(err, &changed) {
 			changed.Apply = h != nil && h.apply
 			o.printChangeRefusal(changed)
+			if o.workspaceEventsAllowed && o.Workspace != "" {
+				jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+					Launch: o.launchID(),
+					By:     jailhistory.SideHost,
+					Kind:   jailhistory.KindConfigGate,
+					Answer: "no-terminal",
+					Next:   "run `yolo config apply` in an interactive host terminal",
+				})
+			}
 			return false
 		}
 		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
 		return false
+	}
+	if !ok && o.workspaceEventsAllowed && o.Workspace != "" {
+		jailhistory.AppendBestEffort(o.Workspace, jailhistory.Event{
+			Launch: o.launchID(),
+			By:     jailhistory.SideHost,
+			Kind:   jailhistory.KindConfigGate,
+			Answer: "n",
+		})
 	}
 	return ok
 }

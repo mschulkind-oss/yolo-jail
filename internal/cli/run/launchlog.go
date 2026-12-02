@@ -177,7 +177,11 @@ func (l *launchLog) writeHeader(o *Options) {
 	if l == nil {
 		return
 	}
-	fmt.Fprintf(l.f, "%s %s ===\n", launchRunPrefix, time.Now().Format("2006-01-02T15:04:05-0700"))
+	if id := o.launchID(); id != "" {
+		fmt.Fprintf(l.f, "%s %s launch=%s ===\n", launchRunPrefix, time.Now().Format("2006-01-02T15:04:05-0700"), id)
+	} else {
+		fmt.Fprintf(l.f, "%s %s ===\n", launchRunPrefix, time.Now().Format("2006-01-02T15:04:05-0700"))
+	}
 	fmt.Fprintf(l.f, "  yolo=%s  workspace=%s\n", version.Get(""), o.Workspace)
 	// The argv, so a later reader knows which flags this launch was given (a `-p` changes
 	// every agent's provider and says so nowhere else in the file): launchcontext.go.

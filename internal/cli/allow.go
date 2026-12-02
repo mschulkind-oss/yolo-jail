@@ -21,6 +21,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/configdoc"
 	"github.com/mschulkind-oss/yolo-jail/internal/configedit"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostrun"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
@@ -184,6 +185,15 @@ func allowRunW(args []string, out, errw io.Writer) int {
 	}
 	if dryRun {
 		return 0
+	}
+	if ws, ok := resolveWorkspaceRoot(); ok && ws != "" {
+		jailhistory.AppendBestEffort(ws, jailhistory.Event{
+			By:         jailhistory.SideHost,
+			Kind:       jailhistory.KindConfigAllowed,
+			Source:     source,
+			Capability: capability,
+			Key:        "allow." + source + "." + list,
+		})
 	}
 
 	return allowOfferApproval(out, errw)

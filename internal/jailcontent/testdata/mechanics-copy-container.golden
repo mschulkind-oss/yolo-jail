@@ -196,16 +196,19 @@ does **not** project those files into `/home/agent/` inside the jail.
 - Agent configs and briefings in the jail are composed exclusively by **YOLO packs**
   and the config layering system (`yolo config ls`).
 - If you need agent-specific rules or briefings, choose among the three supported paths:
-  1. **Pack Briefing Audience** (Global: Host + Jails) — declare
-     `{"kind": "briefing", "agents": ["pi"], "from": "prose/pi.md"}` in a personal or shared pack
-     (e.g. `~/.config/yolo-jail/packs/matt`). The plural `"agents"` is the AUDIENCE — who your prose
-     is for — and is the only one of the two a content pack writes; the singular `"agent"` is the
-     IDENTITY an AGENT pack declares for a destination it OWNS, so it belongs to the pack that
-     installs pi, not to yours. Omit `"from"` to carry every `*.md` in the pack's `briefing/`
-     directory that no other entry names, and omit the audience entirely to reach every agent. A
-     root `AGENTS.md` is never shipped: it is the pack repository's own instructions, and a
-     `"from"` naming `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` is refused. Each file has one
-     governing entry, so declaring one file's audience never stops the rest shipping.
+  1. **Pack Briefing Slot (`to`)** (Global: Host + Jails) — declare
+     `[[briefing]]` with `to = "pi/briefing"` (or a list `to = ["claude/briefing", "pi/briefing"]`)
+     and `from = "prose/pi.md"` in a personal or shared pack's `pack.toml`
+     (e.g. `~/.config/yolo-jail/packs/matt/pack.toml`). `to` addresses a named slot exposed by an
+     agent pack (`<agent>/<slot>`, where `briefing` and `skills` are reserved slot names and
+     `pi/packages` is pi's package folder slot); pack-scope `agent` and `[[exposes]]` belong to
+     the pack that supplies the agent, not to a content pack. (Legacy `agents = [...]` is still
+     read on user packs and `yolo pack migrate` rewrites it to `to`.) Omit `from` to carry every
+     `*.md` in the pack's `briefing/` directory that no other entry names, and omit `to` entirely
+     to broadcast to every selected agent's `briefing` slot. A root `AGENTS.md` is never shipped:
+     it is the pack repository's own instructions, and a `from` naming `AGENTS.md`, `CLAUDE.md`
+     or `GEMINI.md` is refused. Each file has one governing entry, so declaring one file's target
+     never stops the rest shipping.
      YOLO composes these into `/home/agent/.pi/agent/AGENTS.md` in the jail and
      `~/.pi/agent/AGENTS.md` on the host via `yolo host apply`.
   2. **Workspace Project Files** (Per-repository) — place instructions in `<workspace>/AGENTS.md`
@@ -356,6 +359,8 @@ Run `yolo config drift` to see pending changes, then read the **jail-mechanics**
 
 ## 7. Orphans and logs
 
+- `yolo history` — structured timeline of this workspace's launches, config changes, approvals,
+  and calls (see **explaining-what-happened**).
 - `yolo ps` — list running jails (catches orphaned containers).
 - Agent logs, for debugging a specific agent:
   `~/.copilot/logs/`, `~/.claude/projects/`.
@@ -376,6 +381,67 @@ Instead:
   `.yolo` of its own.
 
 `<workspace>/.yolo/README.md` says what each part of the directory holds.
+
+===== explaining-what-happened/SKILL.md =====
+---
+name: explaining-what-happened
+description: "Explain what happened: how a request was answered, why a config change did or did not take, what a relaunch changed, or what refused a push/gh call. Use before answering \"what happened\", \"did that work\", or \"what did I approve\", and before saying you cannot tell."
+---
+
+# Explaining What Happened
+
+Read the workspace event record before guessing or saying you cannot tell.
+
+## 1. Read first, then speak
+
+1. Run `yolo history` for this launch's events, `yolo history requests` for every broker request,
+   `yolo history r-<id>` for one request end to end, `yolo history config` for config gates and
+   skips, or `yolo history launches` for launches and attaches.
+2. Never say "I can't tell" or name a cause before running `yolo history`.
+3. If `yolo history` reports that the event record does not exist yet, read
+   `/workspace/.yolo/logs/launch.log` from its last `=== yolo launch` header and
+   `/workspace/.yolo/logs/boot.log` beside it (directly in `.yolo` for an older yolo), and say
+   what you read.
+
+## 2. Requested is not allowed is not applied
+
+- **Requested**: the project's config asks for it (`yolo request`).
+- **Allowed**: the human's user config ceiling permits it always or on request (`yolo allow`, host only).
+- **Applied**: the human approved the project's asks at a config gate (`yolo config apply` or the launch prompt).
+- **Taken**: the running jail holds it now.
+
+When `yolo config apply` says *"Nothing to apply"* and `yolo history` shows a
+`config.request-skipped` event, the ceiling — not the project's ask — is missing. Hand the human
+the exact `yolo allow` command from the event, followed by `yolo config apply`.
+
+## 3. A relaunch changes nothing in the ceiling
+
+Relaunching re-reads the same two config files. If `yolo history` shows the same skip across two
+launches, relaunching did not and will not grant it; only `yolo allow` on the host widens the
+ceiling.
+
+## 4. An allowed-and-spent request is done
+
+Do not retry a request that is `allowed` and spent, and do not wait on it. Run
+`yolo history r-<id>` to see the call that spent it. Requests answered `--for` (timed window) or
+`--add` (working set) do not wait on you either.
+
+## 5. A request refused with `broker-stopped` died with its jail
+
+When `yolo history` shows a request `refused (broker-stopped)`, the jail that filed it ended
+before it was answered. Run the command again in this jail to file a fresh request.
+
+## 6. A waiter started before a relaunch is gone
+
+If a `yolo wait` was started in a previous launch, it was orphaned when that jail ended. Start a
+new waiter only if `yolo history r-<id>` shows the request is still pending.
+
+## 7. Where the free text is
+
+When `yolo history` points at a free-text log range (such as `launch.log:6301-6320`), read those
+lines directly. The free-text logs are `/workspace/.yolo/logs/launch.log`,
+`/workspace/.yolo/logs/boot.log`, and the host-run mailbox at `/workspace/.yolo/host-run/`.
+`yolo audit` is host-only and refuses inside a jail by design.
 
 ===== jail-mechanics/SKILL.md =====
 ---
@@ -417,7 +483,7 @@ Jail tooling: `yolo --help`; config reference: `yolo config-ref`.
 
 User-level skills dirs (`~/.<agent>/skills/`) are **read-only** in-jail (kernel-enforced); workspace-level ones (`/workspace/.<agent>/skills/`) are writable — develop there, then ask the human to promote to the host.
 
-Read **configuring-the-jail** before editing `yolo-jail.jsonc`, and **diagnosing-the-jail** when a command misbehaves. Their bodies load only when invoked.
+Read **configuring-the-jail** before editing `yolo-jail.jsonc`, **diagnosing-the-jail** when a command misbehaves, and **explaining-what-happened** before answering what happened or what an approval did. Their bodies load only when invoked.
 
 ===== jail-mechanics/host-map.md =====
 # Paths in this environment
@@ -546,7 +612,8 @@ used): report what it printed, and do not retry.
 If you have no background task whose exit wakes you, run `yolo wait --timeout <less than your
 tool's timeout> r-<id>` once in the foreground. On exit 75, give the human the command and stop;
 when they say they are done, run `yolo wait r-<id>` again. Never wait in a loop. A bare
-`yolo wait` lists the requests still waiting on you, after a restart too.
+`yolo wait` lists the requests still waiting on you, after a restart too. Run `yolo history`
+(or `yolo history requests` / `yolo history r-<id>`) before saying you cannot tell what happened.
 
 When you need something only the host can do, write ONE line for the human to run in a host
 terminal, and the output comes back to you; nothing needs to run here first:

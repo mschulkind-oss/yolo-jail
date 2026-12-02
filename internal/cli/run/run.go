@@ -141,6 +141,7 @@ func Run(opts Options) (rc int) {
 	// creating a file under the workspace it is refusing to touch would be one.
 	// Everything below it is fair game, and a failure here is silent by design
 	// (launchlog.go).
+	o.workspaceEventsAllowed = true
 	launchLog := attachLaunchLog(o)
 	defer func() { launchLog.finish(rc) }()
 
@@ -1477,6 +1478,12 @@ func Run(opts Options) (rc int) {
 		stopOnce := o.startOnceSession(rt, cname, staged.packs)
 		sp = o.Perf.Span("launch.macos_user")
 		traceCtx := o.keeperTraceContext(sp)
+		if id := o.launchID(); id != "" {
+			if launchEnv == nil {
+				launchEnv = jsonx.NewOrderedMap()
+			}
+			launchEnv.Set(paths.LaunchIDEnv, id)
+		}
 		if traceCtx != "" {
 			if launchEnv == nil {
 				launchEnv = jsonx.NewOrderedMap()
@@ -2785,6 +2792,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			out.printf("[yellow]Warning: could not record the pack tree this jail boots from (%s); "+
 				"an attach to it will compose from the configured packs instead[/yellow]", err.Error())
 		}
+		writeLiveLaunchID(cname, o.launchID())
 	}) {
 		select {} // the launch guard is ending this launch, with what it made; never race it
 	}
