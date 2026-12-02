@@ -2,7 +2,7 @@
 title: "Managed MCP sign-in: the agent's own sign-in first, then capture, delivery, status and recovery"
 date: 2026-11-17
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Review provider-content removal and synthetic fixtures; containment-reviewed census and combined landing gates remain owed"
 depends-on: [mcp-auth-sharing.md]
 tags: [design, mcp, oauth, credentials, broker, packs, status, recovery]

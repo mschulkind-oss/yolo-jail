@@ -2,7 +2,7 @@
 title: "Plan: managed MCP sign-in, capture, delivery, status and callback ownership"
 date: 2026-11-17
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "The serial candidate landed (squash 492dab7fa, 2026-11-18); owed: an independent review of the landed code, and the native/rootless/Mac/provider witnesses"
 depends-on:
   - managed-mcp-sign-in.md
