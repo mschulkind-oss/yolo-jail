@@ -3,7 +3,8 @@ title: "Access introspection: build hand-off"
 date: 2026-11-04
 status: accepted
 stage: DECIDED
-next: "Await parent authorization to start Task 4 (own-jail readout and grant snapshot)"
+planning-actions: none
+next: "Build Task t4 (own-jail readout, grant snapshot, and broker pack briefings), then Task t5 (prediction-divergence tripwire, audit event filter, and shipped documentation)"
 depends-on:
   - access-introspection.md
 tags: [plan, broker, dry-run, introspection]
@@ -12,7 +13,9 @@ summary: "Tree-grounded hand-off for yolo access, broker-owned decisions, pre-ex
 
 # Access introspection: build hand-off
 
-**Written against:** `1c6f83c1ed4723268e8e789baeace8e7cc154bf2`, 2026-11-04. Planning only;
+**Design stamped at:** 7dca59a266e5d4b741241dcd6f03a82d1172eb44
+
+**Written against:** `1c6f83c1ed4723268e8e789baeace8e7cc154bf2`, 2026-11-04 (companion plan updated against `81ef20c206ec6ab0bd57992fe5761fb593e8a843`). Planning only;
 no runtime changed by this document. **Design:** [access-introspection.md](access-introspection.md).
 Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and
 is first to be wrong. Never twist code to match an overtaken plan. Stop and report without
@@ -43,10 +46,8 @@ that Go-only change. On that exact source commit, `just check-ci`, `just done`, 
 The full slow integration suite remains for final combined landing; this slice does not establish native
 macOS or rootless-only behavior.
 
-Tasks 4 and 5 remain unbuilt: Task 4 is the launch snapshot, aggregate readout and briefing;
-Task 5 is the equal-input prediction-divergence tripwire and shipped documentation. No GitHub
-path is evidence for Git prediction, MCP status, aggregate snapshots, or divergence audit.
-Starting Task 4 awaits explicit parent authorization; do not import its snapshot/runtime work,
+Tasks t4 and t5 remain unbuilt: Task t4 is the launch snapshot, aggregate readout (including live `mcp-auth-broker` status when present) and pack briefings; Task t5 is the equal-input prediction-divergence tripwire, `yolo audit --event`, `yolo check` finding, integration fixture, and shipped documentation. Tasks 1–3 (GitHub decision seam, `yolo access` GitHub status/evaluate/ask, and Git ref-update prediction/pre-ask) are already landed in main (`internal/ghbroker/evaluate.go` and `internal/gitbroker/access_push.go` already compute `inputs_digest`). No GitHub path is evidence for Git prediction, MCP status, aggregate snapshots, or divergence audit.
+Starting Task t4 awaits explicit parent authorization; do not import its snapshot/runtime work,
 MCP status, or resource-group code as part of Task 3. The earlier broad-run preparation readiness
 and temp-directory removal failures remain unexplained; the prior Task 2 affected-package run and
 `just check-ci` passed, which does not establish their cause or a flake-rate fix. Earlier
@@ -63,9 +64,9 @@ integration receipts and their limits remain recorded in their handoff.
 | `internal/brokerstore/store.go`, `*_test.go` | Read-only workspace projection and atomic *file-if-still-asks* operation; never call spend-on-evaluate or `SpendExactOrFileContext` for `--ask`. |
 | `internal/cli/access.go` (new), `internal/cli/access_test.go` (new), `internal/cli/dispatch.go`, `subhelp.go` | `yolo access` source routing, json/text rendering, host-without-jail refusal, usage and exit codes. |
 | `internal/brokeraudit/brokeraudit.go`, `internal/cli/audit.go`, `audit_test.go`, `internal/cli/check/*` | Evaluate and divergence records; `--event` host filter and defect finding. |
-| `internal/cli/run/loopholesettings.go`, `loopholegrants.go`, `liveapplygrants.go`, `loopholesruntime.go`, relevant `*_test.go` | Publish sanitized per-launch access snapshot from approved grant block and rewrite on mediated live apply; absent/stale launch handling. |
+| `internal/cli/run/loopholesettings.go`, `loopholegrants.go`, `liveapplygrants.go`, `loopholesruntime.go`, relevant `*_test.go` | Publish sanitized per-launch access snapshot from approved grant block (`loopholeGrantBlock`) and rewrite atomically on mediated live apply (`liveGrantFilesSeam`/`replaceGrantFileSeam`); absent/stale launch handling. |
 | `internal/cli/run/brokeredscope.go`, `internal/ghbroker/daemon.go`, `internal/gitbroker/broker.go` | Scope provenance in broker readouts from live approved scope, not a jail copy. |
-| `packs/github/pack.toml`, `packs/git/pack.toml`, `internal/jailcontent/*` | Broker briefing line at the existing pack briefing contribution seam; only touch jailcontent if the current composer requires it. |
+| `packs/github/briefing/gh.md`, `packs/git/briefing/git.md`, `packs/github/pack.toml`, `packs/git/pack.toml`, `internal/jailcontent/*` | Broker briefing line (`yolo access --json -- <command>`) in the existing pack briefing files; only touch `internal/jailcontent` if the current composer requires it. |
 | `integration/*access*_test.go` (new), `userguide/guides/loopholes.md`, `docs/reference/loophole-grants.md`, `docs/reference/loophole-transport.md` | Consumer end-to-end fixture and overlapping reference claims; no release changelog. |
 
 ## Reuse and engineering choices
@@ -77,7 +78,8 @@ integration receipts and their limits remain recorded in their handoff.
 - **Constraint:** `brokerstore.SpendExactOrFileContext` first spends a live exact grant even with nil dispatch. `FileContext` dedups pending requests, enforces pending cap/cooldown and calls revalidation, but alone does not test a newly arrived grant. Add one atomic store transaction which rechecks the same live classification/facts/standing, returns `runs` if now covered *without spending*, otherwise joins/files via `fileIn`; the caller delivers once and returns immediately without `waitStatus`, dispatch or `afterWrite`. Recheck at later real act; no reservation. Keep `NeedsApproval`, `About`, policy and digest identical to real filing.
 - **Constraint:** the GH and git framing is length-prefixed JSON request (`frameproto.WriteRequest`) and stream frames, with no version field today (`ghbroker.forward.go`, `gitremote/helper.go`). Add explicit `op`/version for new messages with strict broker-side allowlist before the act branch; keep legacy act frame compatible. Unknown version/op must be unsupported, not interpreted as act; old broker's non-JSON or act-shaped reply must be rejected by new client. Status uses framework `{"op":"status"}`; collision with GH's existing `operation=status` for request IDs is prohibited.
 - **Constraint:** `brokerstore.List` reads request and grant records in a transaction; working entries are loaded there but not returned. Add a read-only single-transaction workspace projection including working entries and limits, filter by the **host-asserted** workspace, sanitize hook output, host paths, settings, tokens and other workspace records before serialization. Scope uses broker's live scope file; non-broker snapshot never authorizes a call.
-- **Constraint:** launch writes grant block through `run.publishLoopholeSettings` → `loopholeGrantBlock`; mediated live changes use `loopholegrant.LiveFiles`/`Replace` from `run/liveapplygrants.go`. They are distinct paths, not a common `writeScopeFiles` call. Derive sanitized snapshot from the exact approved block at each path, keyed by launch ID, fail closed on missing identity and never read new config after gate; stage/replace atomically with the corresponding block. Do not copy settings or unmediated secret values.
+- **Constraint:** launch writes grant block through `run.publishLoopholeSettings` → `loopholeGrantBlock` (`internal/cli/run/loopholesettings.go`); mediated live changes use `liveGrantFilesSeam`/`replaceGrantFileSeam` (`loopholegrant.LiveFiles`/`Replace`) from `internal/cli/run/liveapplygrants.go`. They are distinct paths, not a common `writeScopeFiles` call. Derive sanitized snapshot from the exact approved block at each path, keyed by launch ID, fail closed on missing identity and never read new config after gate; stage/replace atomically with the corresponding block. Do not copy settings or unmediated secret values.
+- **Constraint:** `packs/mcp-auth` and `mcp-auth-broker` (`internal/mcpauthdaemon/statushandler.go`, `internal/cli/mcpauthstatus.go`) now exist in the tree and serve `yolo.mcp-auth.status/1` on `{"op":"status"}`. Task t4 aggregates its live status when its endpoint is present and reports unreachable when absent (e.g., on Apple Container until MCP phase C), per [`access-introspection.md` §6.1](access-introspection.md#61-what-it-holds) and `AX-D7`.
 - **Advice:** use the existing `hostGHFake` (`workingset_test.go`) and git fixtures (`broker_test.go`, `https_test.go`), and `approvalwait.Record`/`RequestView` for menus; they observe writes and request IDs without a login. The CLI registry is `internal/cli/dispatch.go`, not `cmd/`.
 
 ## Traps and gates common to every implementation task
@@ -89,41 +91,46 @@ integration receipts and their limits remain recorded in their handoff.
 - Pre-effect boundary for GH is before `runner.Run` of a write, store mutation, and `afterWrite`; for git before any receive-pack command bytes (`push.go`, `https.go`), credentialed POST or store spend. Required evaluate audit is the sole permitted host-side effect of plain prediction, plus its prediction record.
 - Each implementation commit: add caller-driven red test; run its targeted `go test -short`; `just format`; `just build-dev-bundle` and nested smoke from a throwaway workspace for `internal/`/`cmd/` logic; `just check-ci` at combined-tree landing, relevant integration test, full suite once for changed launch path at landing, not once per task. No interactive agent/API or real credential tests. Test HOME isolated with `t.Setenv`/temp paths, preserve shared Go cache and original HOME; never replace host configuration.
 
-## Tasks (one commit per task; paths shared across tasks land in this order)
+## Tasks
 
-**1 — GitHub decision seam** (independent of pack-broker rulings; unblocks 2 and 3).
-- **Settled, do not re-open:** one parse/scope/fact/standing/pure decision pipeline; equal inputs in act/evaluate mean equal verdict; no changed act policy.
-- **Tests first:** add `TestServeEvaluateAndActUseSameDecision` in `internal/ghbroker/daemon_test.go`: fake host runner returns open PR/default branch, approved scope, uncovered merge, assert evaluate `asks`, no writes/request/spend, act files identical request and never merges until approved; table for no read, out of scope, covered user/working/timed grant, merged item, failed fact read. Red: `go test -short ./internal/ghbroker -run TestServeEvaluateAndActUseSameDecision -count=1` (new op initially unsupported).
-- **Change:** `Authority.Classify`, `coveredWrite`, `readIssue`, `approveRunCovered`, `onDefaultBranch`, `window`, `ServeContext`; classify canonical request once, capture fact failures, pure outcome; keep act's transaction-time recheck and checked pinned argv.
-- **Gates:** red above, then `go test -short ./internal/ghbroker ./internal/brokerstore` plus common gates.
-- **Fence:** no [`pack-brokers.md`](pack-brokers.md), pack classifier/core executor or MCP-plan edits. **Commit:** `refactor(access): share GitHub pre-effect decisions`. **Report:** red/green results and any act fixture outcome changed (stop if so).
+Tasks 1–3 (GitHub decision seam, GitHub protocol/readout/pre-ask/`yolo access`, and Git ref-update prediction/pre-ask) are already integrated in main and summarized in the receipts above. Only the remaining unbuilt tasks (`t4` and `t5`, one commit per task; paths shared across tasks land in this order) follow.
 
-**2 — GitHub protocol, readout, pre-ask and CLI** (after 1; unblocks 4 and 5).
-- **Settled, do not re-open:** `yolo access`, plain prediction files nothing, `--ask` files the real request on `asks` without executing proposed call; exact bytes, pending cap/cooldown/dedup and subsequent Allow once binding remain intact.
-- **Tests first:** `TestAccessAskFilesWithoutMerging` in `internal/cli/access_test.go`: temp fake broker, `gh pr merge 40 --squash`, assert plain JSON `yolo.access.prediction/1`, `asks`, no store request/write; `--ask` returns same command digest plus real `r-` ID and one pending request; repeat joins same ID; approve once and real act spends exactly once. Pair stdin test `gh api --input -` with two different byte bodies; second cannot spend first's grant. Red: `go test -short ./internal/cli -run 'TestAccessAskFilesWithoutMerging|TestAccessStdinBinding' -count=1` (verb absent).
-- **Change:** `ghbroker.forward.go` and request decoder op/version; broker `status` workspace readout; new `brokerstore` atomic file-if-asks and read-only projection; `cli/access.go`, registry/help and sanitized rendering. Timeout readout source at 5s, continue other sources; usage 64, unavailable 69, any verdict answer 0. Host with no jail names `yolo approve --json`.
-- **Gates:** red above, then `go test -short ./internal/cli ./internal/ghbroker ./internal/brokerstore ./internal/frameproto` plus common gates.
-- **Fence:** no git broker implementation before task 3; no host cross-workspace readout. **Commit:** `feat(access): expose GitHub readout prediction and pre-ask`. **Report:** red/green, exact digest and duplicate evidence.
+### Task t4: Own-jail readout, grant snapshot, and broker pack briefings
 
-**3 — Git ref-update prediction and pre-ask** (after 2; independent of future pack brokers).
-- **Settled, do not re-open:** git's own dry-run obtains selected refs only; host verifies old refs; same decision function as act per ref, whole push asks when any ref asks; no bytes forwarded to receive-pack beyond advertisement on evaluate or pre-ask.
-- **Tests first:** `TestGitAccessPushAskNeverSendsCommands` in `internal/gitbroker/broker_test.go` with local bare upstream and fake receive-pack logger: dry-run selection, evaluate `asks`, pre-ask same request digest as real push, no remote change/pack bytes, duplicate request joins, approved exact later act succeeds; include deletion/force/unknown option/changed remote OID and HTTPS fake (`https_test.go`). Red: `go test -short ./internal/gitbroker -run 'TestGitAccessPushAskNeverSendsCommands|TestGitAccessPushRefBinding' -count=1` (evaluate frame unsupported).
-- **Change:** `gitremote/helper.go` client-side dry-run adapter, `gitbroker/broker.go` status/evaluate/ask frame handling, `policy.go` pure per-ref decision, `push.go` act reuse, `https.go` no POST in evaluate, `approval.go` same request constructor and atomic file-if-asks. Host checks new/local OID is the proposed exact call's selected update; stale advertisement refuses or retries preflight, never silently approves a different ref. Fetch/pull/ls-remote use URL read decision only.
-- **Gates:** red above, then `go test -short ./internal/gitbroker ./internal/gitremote ./internal/gitproto ./internal/brokerstore` plus common gates.
-- **Fence:** no invented pack broker transport; no live remote credentials. **Commit:** `feat(access): predict and pre-ask git broker calls`. **Report:** red/green, offline packet evidence for all ref forms and HTTPS.
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Verify:** `go test -short ./internal/cli ./internal/cli/run ./internal/loopholegrant`
+- **Criteria:**
+  - **c1:** Launch publishes a sanitized `<workspace>/.yolo/access/<launch-id>.json` snapshot from `loopholeGrantBlock` (`internal/cli/run/loopholesettings.go`), and live apply (`internal/cli/run/liveapplygrants.go` via `liveGrantFilesSeam`/`replaceGrantFileSeam`) rewrites it atomically without leaking settings or secrets.
+  - **c2:** `yolo access` aggregates live broker readouts (`github`, `git`, and `mcp-auth` via `{"op":"status"}` returning `yolo.mcp-auth.status/1` when its endpoint is present) with a 5s per-source timeout plus the non-broker loophole snapshot into `yolo.access/1` JSON and text, scoped strictly to this workspace.
+  - **c3:** Missing endpoint, old broker, absent snapshot, or timed-out source degrades per source with its next step while remaining sources render.
+  - **c4:** `packs/github/briefing/gh.md` and `packs/git/briefing/git.md` include the one-line `yolo access --json -- <command>` guidance.
+  - **c5:** Caller-driven unit tests (`TestAccessReadoutUsesLiveBrokerAndApprovedSnapshot`, `TestAccessSnapshotChangesWithLiveGrant`) and `go test -short ./internal/cli ./internal/cli/run ./internal/loopholegrant` pass.
 
-**4 — Snapshot, aggregate readout and briefing** (after 2; git rows after 3).
 - **Settled, do not re-open:** brokers report their own live workspace state; only non-broker loopholes use launch-written snapshot, rewritten on live apply. Missing snapshot/endpoint/old broker have per-source next steps, not fabricated standing.
-- **Tests first:** `TestAccessReadoutUsesLiveBrokerAndApprovedSnapshot` in `internal/cli/access_test.go`, fake two sources + temp snapshot: only own workspace grants/working entries/recent requests; absent snapshot says relaunch; timed-out broker leaves other source usable. `TestAccessSnapshotChangesWithLiveGrant` in `internal/cli/run/liveapplygrants_test.go` checks real live-apply call site, valued kinds and no settings/secret. Red: `go test -short ./internal/cli ./internal/cli/run -run 'TestAccessReadoutUsesLiveBrokerAndApprovedSnapshot|TestAccessSnapshotChangesWithLiveGrant' -count=1`.
-- **Change:** snapshot publication and live apply as mapped; aggregate readout includes inert/unreachable. When an MCP sign-in daemon implements its own `{"op":"status"}` contract, aggregate its live answer; show unavailable rather than inventing MCP records now (no MCP status daemon is present in this tree). Update broker pack briefings.
+- **Tests first:** `TestAccessReadoutUsesLiveBrokerAndApprovedSnapshot` in `internal/cli/access_test.go`, fake sources + temp snapshot: only own workspace grants/working entries/recent requests; absent snapshot says relaunch; timed-out broker leaves other source usable; `mcp-auth` live `yolo.mcp-auth.status/1` aggregated when endpoint is present and reported unreachable when absent. `TestAccessSnapshotChangesWithLiveGrant` in `internal/cli/run/liveapplygrants_test.go` checks real live-apply call site, valued kinds and no settings/secret. Red: `go test -short ./internal/cli ./internal/cli/run -run 'TestAccessReadoutUsesLiveBrokerAndApprovedSnapshot|TestAccessSnapshotChangesWithLiveGrant' -count=1`.
+- **Change:** snapshot publication (`loopholeGrantBlock`) and live apply (`liveGrantFilesSeam`/`replaceGrantFileSeam`) as mapped; aggregate readout includes inert/unreachable and live `mcp-auth-broker` `{"op":"status"}` (`yolo.mcp-auth.status/1`) when its endpoint is present (and reports unreachable when absent, e.g., on Apple Container until MCP phase C, per [`access-introspection.md` §6.1](access-introspection.md#61-what-it-holds) and `AX-D7`). Update broker pack briefings (`packs/github/briefing/gh.md` and `packs/git/briefing/git.md`).
 - **Gates:** red above, then `go test -short ./internal/cli ./internal/cli/run ./internal/loopholegrant` plus common gates.
 - **Fence:** no MCP sign-in plan sibling edits, no secret-bearing settings. **Commit:** `feat(access): publish own-jail readout and grant snapshot`. **Report:** red/green, launch/live-apply parity and absent-source output.
 
-**5 — Truthfulness tripwire and shipped documentation** (after 2 and 3; last access slice).
+### Task t5: Truthfulness tripwire, audit event filter, and shipped documentation
+
+- **Seat:** build
+- **After:** t4
+- **Waits on questions:** none
+- **Verify:** `go test -short ./internal/ghbroker ./internal/gitbroker ./internal/brokeraudit ./internal/cli ./internal/cli/check`
+- **Criteria:**
+  - **c1:** `ghbroker` and `gitbroker` record evaluate predictions in a 15-minute per-workspace window keyed by command digest and emit a non-blocking `prediction-diverged` audit event when an act with an equal `inputs_digest` produces a different verdict (never emitting on equal verdicts or different digests).
+  - **c2:** `yolo audit` supports `--event <name>` alongside existing filters so `evaluate` and `prediction-diverged` can be queried directly.
+  - **c3:** `yolo check` reports recorded `prediction-diverged` events as a defect finding naming `yolo audit --event prediction-diverged`.
+  - **c4:** Offline integration test (`integration/*access*_test.go`) exercises `yolo access` readout, prediction, `--ask`, and audit parity end to end.
+  - **c5:** `userguide/guides/loopholes.md`, `docs/reference/loophole-grants.md`, and `docs/reference/loophole-transport.md` document `yolo access` and pass `uvx vantage-check` (if available), and targeted Go tests pass.
+
 - **Settled, do not re-open:** equal inputs + divergent verdict produces `prediction-diverged` audit and `yolo check` finding; no block. `--event evaluate` filters host audit, 15-minute prediction window.
 - **Tests first:** `TestPredictionDivergenceOnlyForEqualInputs` in `internal/ghbroker/daemon_test.go` with fake clock, different/equal inputs and expiry; `TestAuditEventFilter` in `internal/cli/audit_test.go`; check test drives actual finding call site. Red: `go test -short ./internal/ghbroker ./internal/cli ./internal/cli/check -run 'TestPredictionDivergenceOnlyForEqualInputs|TestAuditEventFilter|TestPredictionDivergenceFinding' -count=1`.
 - **Change:** audit events and CLI filter/help; check finding with actionable `yolo audit --event prediction-diverged`; text/JSON docs and relevant integration fixture in map. Rewrite old tests that assert previous refusal/menu shape, never make them green by reverting new behavior.
-- **Gates:** red above, then `go test -short ./internal/ghbroker ./internal/gitbroker ./internal/cli ./internal/cli/check`; `go test -run TestAccess ./integration` using offline broker fixture; `uvx vantage-check` exact changed docs; common gates. **Commit:** `feat(access): audit prediction parity and document access`. **Report:** red/green, integration and any unverified platform reachability.
+- **Gates:** red above, then `go test -short ./internal/ghbroker ./internal/gitbroker ./internal/brokeraudit ./internal/cli ./internal/cli/check`; `go test -run TestAccess ./integration` using offline broker fixture; `uvx vantage-check` exact changed docs; common gates. **Commit:** `feat(access): audit prediction parity and document access`. **Report:** red/green, integration and any unverified platform reachability.
 
 ## Ships with / boundaries
 
