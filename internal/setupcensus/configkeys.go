@@ -156,8 +156,10 @@ var configKeys = map[string]Entry{
 			"from 1.1.0 (roBindsUnsupported); the entrypoint's write (entrypoint hostfiles.go) " +
 			"lands in wsState"),
 		MacosUser: honoredBy("a file source is copied into a host-owned read-only tree (macosctxtree.go, " +
-			"macosuser.StageCtxCommands) that YOLO_CTX_ROOT names, and the darwin bootstrap runs " +
-			"the same configure_host_files step"),
+			"macosuser.StageCtxCommands) that YOLO_CTX_ROOT names, WithHostFileRedirects (entrypoint " +
+			"darwinhomelayout.go) links home-root files into ~/.config/yolo-home and new top-level " +
+			"folders into <sidecar>/writable-home per workspace on seatbelt-yolo-account (BP-D39), " +
+			"and the darwin bootstrap runs the same configure_host_files step"),
 		Guide: []string{
 			"`host_files` modes",
 			"`host_files` mode `capture`",
@@ -166,24 +168,6 @@ var configKeys = map[string]Entry{
 			"`host_files` entries with a `source:`",
 		},
 		Aspects: map[string]Entry{
-			// A destination at the home root (`~/.npmrc`), outside every directory a pack or the
-			// home layout makes per-workspace.
-			"home_root_destination": {
-				PodmanLinux: honored("buildHomeSkeleton (homeskeleton.go) links it into this " +
-					"workspace's writable ~/.config overlay (config.HostFileEntry.SymlinkTarget), so " +
-					"each workspace writes its own"),
-				PodmanMac: honored("the same skeleton link (buildHomeSkeleton)"),
-				AppleContainer: honoredBy("appleContainerBaseMounts (assemble_parts.go) binds this " +
-					"workspace's own wsState at /home/agent, so a home-root file is per-workspace " +
-					"with no link"),
-				MacosUser: dropped("DeriveDarwinHomeLayout (entrypoint darwinhomelayout.go) links " +
-					"only ~/.config, the installed-program surfaces and pack-declared dirs into the " +
-					"workspace sidecar, and nothing redirects a host_files destination, so the " +
-					"bootstrap's configure_host_files writes a home-root file into the sandbox " +
-					"account home every workspace shares: one workspace's launch overwrites " +
-					"another's, and nothing says so. Not a ruled decline — recorded as found"),
-				Guide: []string{"`host_files` destination"},
-			},
 			"directory_source": {
 				PodmanLinux: honored("hostfiles.go binds the directory read-only"),
 				PodmanMac:   honored("the same bind, from the VM's share set (machineshares.go)"),
@@ -370,8 +354,15 @@ var configKeys = map[string]Entry{
 			"mode_host": {
 				PodmanLinux: honored("assembleRunCmd emits --net=host, and the port keys drop " +
 					"with it as the user's own declaration"),
-				PodmanMac: dropped("--net=host is applied to the VM's namespace, not the Mac's, " +
-					"and nothing says so (guide's hostmac); not a ruled decline"),
+				PodmanMac: warnedSaying("assembleRunCmd emits --net=host to the Podman Machine Linux VM "+
+					"rather than the Mac; notePodmanMacHostNetwork (sharednetwork.go) warns at launch, "+
+					"sharesLauncherNetns (loopholesruntime.go) returns false so loopback-TLS daemons "+
+					"advertise the host gateway and YOLO_HOST_LOOPBACK stays unknown, and networkTopic "+
+					"(jailcontent briefingtopics.go) tells the agent localhost is the VM's loopback (BP-D38)", Notice{
+					Says: "`network.mode: \"host\"` on podman on macOS applies to the Podman Machine Linux VM, not the Mac",
+					Then: "pass `--setup seatbelt-self` to share the Mac's network, or run `yolo config unset network.mode` when bridge mode suffices.",
+					By:   "run.notePodmanMacHostNetwork",
+				}),
 				AppleContainer: refused("NetworkRefusal (networkrefusal.go) refuses a written or " +
 					"typed host before the launch builds anything, naming --setup podman-self and " +
 					"the unset (SU-R5)"),

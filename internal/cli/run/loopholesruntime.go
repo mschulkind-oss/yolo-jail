@@ -165,7 +165,7 @@ func (o *Options) resolveNetModeSource(cfg *jsonx.OrderedMap) (mode, source stri
 // (orbstackroute.go, whose orbStackRoutes the assembler's disposition reads too).
 func (o *Options) advertiseHostFor(rt string, cfg *jsonx.OrderedMap) string {
 	mode := o.resolveNetMode(cfg)
-	if sharesLauncherNetns(rt, mode, o.inContainer()) {
+	if sharesLauncherNetns(rt, mode, o.inContainer(), o.IsMacOS) {
 		return "127.0.0.1"
 	}
 	if o.orbStackRoutes(rt, mode) {
@@ -224,11 +224,13 @@ func (o *Options) advertiseHostFor(rt string, cfg *jsonx.OrderedMap) string {
 // ordinary child of the launcher on the launcher's own stack, so the listener's loopback IS
 // the sandbox's, and a gateway name would be an address nothing is listening on.
 //
-// ⚠ A KNOWN BLIND SPOT: A MACOS PODMAN MACHINE. There `network.mode: "host"` joins the podman
-// machine VM's network namespace, not the Mac's, so the jail does NOT share this process's
-// loopback, yet this answers true. What the daemons advertise there, and the served-address
-// ports picked on it (servedaddresses.go, NC-D43), are therefore unverified on that setup.
-// Recorded rather than changed: nothing measured the right answer there.
+// MACOS PODMAN MACHINE (BP-D38): there `network.mode: "host"` joins the Podman Machine
+// Linux VM's network namespace, not the Mac's, so the jail does NOT share this process's
+// loopback. Returning false keeps loopback-TLS daemons advertising the host gateway instead
+// of 127.0.0.1, keeps YOLO_HOST_LOOPBACK at `unknown` instead of `shared` (avoiding spurious
+// reachability refusals for a shared-network boundary that was never crossed), and suppresses
+// render.SharedNetworkFact; appliedNetMode still answers "host" so --net=host stays emitted
+// to the VM and port keys stay withheld.
 //
 // THE DISPOSITION IS STATED ONCE MORE, BY THE BACKEND ITSELF. assembleRunCmd's
 // paths.HostLoopbackShared is written in the assembler, below the macos-user return, so this
@@ -244,7 +246,7 @@ func (o *Options) advertiseHostFor(rt string, cfg *jsonx.OrderedMap) string {
 // render crosses no spawn boundary, so it reaches no wrapper) and the JAIL-DAEMON DECLINE on
 // both paths: every host daemon starts here, the jail daemons its Seatbelt guest can run start
 // under the guest's supervisor, and the rest are declined by name (jaildaemondecline.go).
-func sharesLauncherNetns(rt, netMode string, inContainer bool) bool {
+func sharesLauncherNetns(rt, netMode string, inContainer, isMacOS bool) bool {
 	if rt == "container" {
 		return false
 	}
@@ -255,6 +257,11 @@ func sharesLauncherNetns(rt, netMode string, inContainer bool) bool {
 	// own stack, and a front it publishes must advertise 127.0.0.1 (hostdoorways.go).
 	if rt == hostNotchRuntime {
 		return true
+	}
+	// Podman on macOS runs inside a Linux VM (Podman Machine / OrbStack), so even `--net=host`
+	// joins the VM's network namespace rather than the Mac launcher's (BP-D38).
+	if rt == "podman" && isMacOS { // parity: Warned — podman on macOS runs inside a Linux VM so host mode joins the VM's netns rather than the Mac's; notePodmanMacHostNetwork warns at launch (BP-D38)
+		return false
 	}
 	// `network.mode: "host"` is the explicit form; podman-in-podman is the forced
 	// one — netavark cannot create a netns without NET_ADMIN, so the assembler emits

@@ -697,7 +697,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	// ever produced on the default bridge mode, which is disjoint from every shape
 	// sharesLauncherNetns accepts.
 	disposition := hostLoopback.disposition
-	if sharesLauncherNetns(rt, netMode, inContainer) {
+	if sharesLauncherNetns(rt, netMode, inContainer, o.IsMacOS) {
 		disposition = paths.HostLoopbackShared
 	}
 	runCmd = append(runCmd, jailLoopbackEnvArgs(disposition)...)

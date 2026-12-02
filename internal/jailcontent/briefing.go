@@ -316,13 +316,27 @@ func LaunchProfile(notch render.Kind, mechanism string, isMacOS, sharedNetwork b
 	return prof.WithSharedNetwork(prof.SharesHostNetwork() || sharedNetwork)
 }
 
+// isPodmanMac reports whether the briefing describes a podman jail running inside a macOS
+// Podman Machine Linux VM, where `--net=host` joins the VM's network namespace rather than
+// the Mac's (BP-D38).
+func isPodmanMac(in BriefingInput) bool {
+	if !in.IsMacOS {
+		return false
+	}
+	if in.Mechanism != "" {
+		return in.Mechanism == "podman"
+	}
+	return briefingSetup(in.Setup).Confinement == setup.ConfinementPodman
+}
+
 // briefingProfile is LaunchProfile for a briefing: the notch as the config names it (empty is
-// the jail), and the network as the launch APPLIED it. An applied "host" mode is exactly the
-// launcher's shared-namespace predicate read as a mode (run.appliedNetMode), so the network
-// line above and this fact rest on one answer.
+// the jail), and the network as the launch APPLIED it. An applied "host" mode is the launcher's
+// shared-namespace predicate read as a mode, except on macOS podman where `--net=host` joins
+// the Podman Machine Linux VM's netns rather than the Mac's (BP-D38).
 func briefingProfile(in BriefingInput, netMode string) render.Profile {
 	s := briefingSetup(in.Setup)
-	return LaunchProfile(render.KindForSetup(s.Kind()), in.Mechanism, in.IsMacOS, netMode == "host")
+	shared := netMode == "host" && !isPodmanMac(in)
+	return LaunchProfile(render.KindForSetup(s.Kind()), in.Mechanism, in.IsMacOS, shared)
 }
 
 func briefingSetup(s setup.Setup) setup.Setup {

@@ -38,6 +38,16 @@ var runNoticeSamples = map[string]func(t *testing.T) string{
 		return macosUserNoticeRun(t, `{"gpu": {"enabled": true}}`)
 	},
 	"Seatbelt/macOS kvm": func(t *testing.T) string { return macosUserNoticeRun(t, `{"kvm": true}`) },
+	"podman/macOS network.mode_host": func(t *testing.T) string {
+		home := packHome(t)
+		writeUserPacks(t, home, `[]`)
+		var stdout, stderr bytes.Buffer
+		o := dispatchOptions(t, t.TempDir(), "podman", &stdout, &stderr, nil)
+		o.IsMacOS, o.IsLinux = true, false
+		o.Network = "host"
+		_ = Run(*o)
+		return stdout.String() + stderr.String()
+	},
 	"container/macOS cache_relocations": func(t *testing.T) string {
 		home := t.TempDir()
 		t.Setenv("HOME", home)

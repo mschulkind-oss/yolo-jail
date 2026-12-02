@@ -174,6 +174,13 @@ func storageTopic(in BriefingInput, v briefingView) []string {
 func networkTopic(in BriefingInput, v briefingView) []string {
 	var networkLine string
 	switch {
+	case v.netMode == "host" && isPodmanMac(in):
+		// BP-D38: on podman on macOS, `--net=host` joins the Podman Machine Linux VM's network
+		// namespace rather than the Mac's, so localhost/127.0.0.1 is the VM's loopback.
+		networkLine = "- **Network**: Host networking (Podman Machine VM) — this container shares the " +
+			"Podman Machine Linux VM's network stack, not the Mac's. `localhost` / `127.0.0.1` is the " +
+			"VM's loopback, not the Mac's; reach services on the Mac via the host gateway " +
+			"(`host.containers.internal`)."
 	case v.netMode == "host":
 		// "this environment", not "the container": host networking is also what the macos-user
 		// backend applies, and there is no container anywhere in it (DP-B3 / DP-L2).

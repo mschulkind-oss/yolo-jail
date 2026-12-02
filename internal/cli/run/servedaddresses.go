@@ -83,7 +83,7 @@ func (o *Options) sharesNetnsFor(cfg *jsonx.OrderedMap, rt string) bool {
 	// A hand-built Options (every one is a test) has no PathExists seam, and reads as not
 	// nested, which is what fillDefaults' os.Stat answers outside a container too.
 	inContainer := o.PathExists != nil && o.inContainer()
-	return sharesLauncherNetns(rt, o.resolveNetMode(cfg), inContainer)
+	return sharesLauncherNetns(rt, o.resolveNetMode(cfg), inContainer, o.IsMacOS)
 }
 
 // declaredServedAddresses is every declared loopback `host:port` the payload specs serve at,

@@ -1304,3 +1304,137 @@ func TestAnOccupiedWorkspaceHomeOffersToRemoveOnlyTheOccupiedPath(t *testing.T) 
 		}
 	}
 }
+
+// TestWithHostFileDirLinksPerWorkspace pins BP-D39: on seatbelt-yolo-account (Home != Sidecar),
+// every resolved host_files entry with HostFileStagingWritableDir gets its deduplicated, sorted
+// top-level segment linked from <home>/<top> to <sidecar>/writable-home/<top>, with the sidecar
+// dir created first and guarded by linkedSidecarPaths; an occupied real dir or file refuses with
+// the narrow per-path remedy (OQ-HT2); seatbelt-self (Home == Sidecar) and install captures
+// (Sidecar == "") get no HostFileDirLinks.
+func TestWithHostFileDirLinksPerWorkspace(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(base, "Users", "_yolojail")
+	sidecar := filepath.Join(base, "ws", ".yolo", "home")
+	entries := []config.HostFileEntry{
+		{Path: "a/b/c.conf", Codec: "raw", HasContent: true, Mode: config.HostFileModeOnce},
+		{Path: ".aws/config", Codec: "raw", HasContent: true, Mode: config.HostFileModeOnce},
+		{Path: ".aws/credentials", Codec: "raw", HasContent: true, Mode: config.HostFileModeCopy},
+		{Path: "mydir", Source: "/host/mydir", IsDir: true, Mode: config.HostFileModeCopy},
+		// Covered by core or home-root staging — must NOT appear in HostFileDirLinks.
+		{Path: ".config/tool/settings.json", Codec: "json", HasContent: true, Mode: config.HostFileModeOnce},
+		{Path: ".npmrc", Codec: "raw", HasContent: true, Mode: config.HostFileModeOnce},
+	}
+
+	l := DeriveDarwinHomeLayout(home, sidecar, nil, nil).WithHostFileRedirects(entries, nil)
+	want := []DarwinHomeLink{
+		{Path: filepath.Join(home, ".aws"), Target: filepath.Join(sidecar, "writable-home", ".aws")},
+		{Path: filepath.Join(home, "a"), Target: filepath.Join(sidecar, "writable-home", "a")},
+		{Path: filepath.Join(home, "mydir"), Target: filepath.Join(sidecar, "writable-home", "mydir")},
+	}
+	if !reflect.DeepEqual(l.HostFileDirLinks, want) {
+		t.Fatalf("HostFileDirLinks = %v, want %v", l.HostFileDirLinks, want)
+	}
+	for _, ln := range want {
+		if !slices.Contains(l.Dirs, ln.Target) {
+			t.Errorf("Dirs missing target %s: %v", ln.Target, l.Dirs)
+		}
+	}
+
+	// seatbelt-self (Home == Sidecar) and install capture (Sidecar == "") gain no dir links.
+	selfHome := DeriveDarwinWorkspaceHome(DarwinHomes{
+		Home:    filepath.Join(base, "self", "home"),
+		Machine: filepath.Join(base, "machine"),
+		Shared:  filepath.Join(base, "shared"),
+	}, nil, nil).WithHostFileRedirects(entries, nil)
+	if len(selfHome.HostFileDirLinks) != 0 {
+		t.Errorf("seatbelt-self gained HostFileDirLinks: %v", selfHome.HostFileDirLinks)
+	}
+	if got := (DarwinHomeLayout{Home: home}).WithHostFileRedirects(entries, nil).HostFileDirLinks; len(got) != 0 {
+		t.Errorf("no-sidecar layout gained HostFileDirLinks: %v", got)
+	}
+
+	// Apply creates the backing dirs and links, and homeFileThroughLayout routes through them.
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Apply(); err != nil {
+		t.Fatalf("Apply() = %v", err)
+	}
+	for _, ln := range want {
+		if got, err := os.Readlink(ln.Path); err != nil || got != ln.Target {
+			t.Errorf("%s -> %q (err %v), want %q", ln.Path, got, err, ln.Target)
+		}
+		if fi, err := os.Stat(ln.Target); err != nil || !fi.IsDir() {
+			t.Errorf("backing dir %s missing or not dir (err %v)", ln.Target, err)
+		}
+	}
+	if got, err := l.homeFileThroughLayout(".aws/config"); err != nil || got != filepath.Join(sidecar, "writable-home", ".aws", "config") {
+		t.Errorf("homeFileThroughLayout(.aws/config) = (%q, %v)", got, err)
+	}
+	if got, err := l.homeFileThroughLayout("mydir"); err != nil || got != filepath.Join(sidecar, "writable-home", "mydir") {
+		t.Errorf("homeFileThroughLayout(mydir) = (%q, %v)", got, err)
+	}
+
+	t.Run("planted symlink in sidecar writable-home is refused", func(t *testing.T) {
+		h2 := filepath.Join(base, "planted-home")
+		s2 := filepath.Join(base, "planted-ws", ".yolo", "home")
+		if err := os.MkdirAll(h2, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(s2, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(base, "escape"), filepath.Join(s2, "writable-home")); err != nil {
+			t.Fatal(err)
+		}
+		err := DeriveDarwinHomeLayout(h2, s2, nil, nil).WithHostFileRedirects(entries, nil).Apply()
+		var lerr *LinkedSidecarError
+		if !errors.As(err, &lerr) {
+			t.Fatalf("Apply() with planted writable-home symlink = %v, want *LinkedSidecarError", err)
+		}
+	})
+
+	t.Run("occupied real directory refuses with narrow sudo rm -rf remedy", func(t *testing.T) {
+		h3 := filepath.Join(base, "occ-dir-home")
+		s3 := filepath.Join(base, "occ-dir-ws", ".yolo", "home")
+		occ := filepath.Join(h3, ".aws")
+		if err := os.MkdirAll(occ, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		err := DeriveDarwinHomeLayout(h3, s3, nil, nil).WithHostFileRedirects(entries, nil).Apply()
+		if err == nil {
+			t.Fatal("Apply() succeeded over occupied real directory")
+		}
+		msg := err.Error()
+		wantRemedy := "sudo rm -rf " + shquote.Quote(occ)
+		if !strings.Contains(msg, wantRemedy) {
+			t.Errorf("refusal missing narrow remedy %q:\n%s", wantRemedy, msg)
+		}
+		if strings.Contains(msg, "sudo rm -rf "+shquote.Quote(h3)+"\n") {
+			t.Errorf("refusal prescribed full account reset instead of narrow path:\n%s", msg)
+		}
+	})
+
+	t.Run("occupied regular file refuses with narrow sudo rm remedy", func(t *testing.T) {
+		h4 := filepath.Join(base, "occ-file-home")
+		s4 := filepath.Join(base, "occ-file-ws", ".yolo", "home")
+		if err := os.MkdirAll(h4, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		occ := filepath.Join(h4, ".aws")
+		if err := os.WriteFile(occ, []byte("old"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		err := DeriveDarwinHomeLayout(h4, s4, nil, nil).WithHostFileRedirects(entries, nil).Apply()
+		if err == nil {
+			t.Fatal("Apply() succeeded over occupied regular file")
+		}
+		wantRemedy := "sudo rm " + shquote.Quote(occ)
+		if !strings.Contains(err.Error(), wantRemedy) {
+			t.Errorf("refusal missing narrow remedy %q:\n%s", wantRemedy, err.Error())
+		}
+	})
+}

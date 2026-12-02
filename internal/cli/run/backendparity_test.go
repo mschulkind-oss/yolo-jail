@@ -494,7 +494,7 @@ func TestEveryBackendDeclaresALoopbackDisposition(t *testing.T) {
 					"whose host service the sandbox cannot use (OQ-R5). It sets:\n%s",
 					paths.HostLoopbackEnvVar, paths.HostLoopbackShared, plan.EnvFileContent)
 			}
-			if !sharesLauncherNetns(rt, "", false) || !sharesLauncherNetns(rt, "bridge", false) {
+			if !sharesLauncherNetns(rt, "", false, true) || !sharesLauncherNetns(rt, "bridge", false, true) {
 				t.Errorf("sharesLauncherNetns(%q) is false while the plan says %s: its daemons "+
 					"would advertise a gateway name the sandbox's witness then refuses", rt,
 					paths.HostLoopbackShared)

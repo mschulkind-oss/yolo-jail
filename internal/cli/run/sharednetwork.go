@@ -4,6 +4,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
+	"github.com/mschulkind-oss/yolo-jail/internal/setupcensus"
 )
 
 // sharednetwork.go is the launch half of OQ-NC3 (docs/plans/notch-convergence.md, ruled
@@ -18,7 +19,7 @@ import (
 func (o *Options) launchProfile(cfg *jsonx.OrderedMap, rt string) render.Profile {
 	notch := render.KindForSetup(o.Setup.Kind())
 	return jailcontent.LaunchProfile(notch, rt, o.IsMacOS,
-		sharesLauncherNetns(rt, o.resolveNetMode(cfg), o.inContainer()))
+		sharesLauncherNetns(rt, o.resolveNetMode(cfg), o.inContainer(), o.IsMacOS))
 }
 
 // noteSharedNetwork prints the shared-network fact on a launch whose jail shares the host's
@@ -40,4 +41,21 @@ func (o *Options) noteSharedNetwork(cfg *jsonx.OrderedMap, rt string) {
 	if fact := render.SharedNetworkFact(o.launchProfile(cfg, rt)); fact != "" {
 		o.pr(o.Stderr).print("[yellow]" + fact + "[/yellow]")
 	}
+}
+
+// notePodmanMacHostNetwork warns on a non-sealed macOS podman launch whose resolved network
+// mode is "host" (BP-D38): podman applies --net=host to the Podman Machine Linux VM rather
+// than the Mac. The line is read from setupcensus so the table owns the wording (BP-D19), and
+// is not suppressible (OQ-BP-3 / OQ-RO3).
+func (o *Options) notePodmanMacHostNetwork(cfg *jsonx.OrderedMap, rt string) {
+	if o.Sealed || !o.IsMacOS {
+		return
+	}
+	if rt != "podman" { // parity: NotApplicable — podman on macOS runs inside a Linux VM, so --net=host applies to the VM rather than the Mac; Linux podman shares the host netns, AC refuses host mode, and macos-user shares the Mac's stack
+		return
+	}
+	if o.resolveNetMode(cfg) != "host" {
+		return
+	}
+	o.pr(o.Stderr).print(setupcensus.Warning(setupcensus.PodmanMac, "network.mode_host").Line(""))
 }

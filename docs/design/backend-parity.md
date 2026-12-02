@@ -4,20 +4,19 @@ date: 2026-08-24
 status: accepted
 tags: [backends, apple-container, macos-user, parity, silent-drop]
 summary: "Issue #39 was not one bug. A 48-agent sweep found 42 candidates and confirmed 31, deduping to 17 distinct defects — 21 once a class test written for three of them found a fourth nobody had looked for. All one shape: a mechanism wired into the podman branch of the run pipeline with nothing checking the other two backends. Fourteen are fixed or warned; the rest need a census — a per-backend disposition table with FOUR states, because 'achieved another way' is the state that half the audit turned out to be."
-stage: DECIDED
-next: "Build BP-D38 (warn on network.mode: host on podman on a Mac, stop treating it as sharing the Mac's netns, and correct the briefing) and BP-D39 (link new top-level host_files folders per workspace on seatbelt-yolo-account, and update setupcensus)"
+stage: BUILT
+next: "Graduate this doc to docs/reference/"
 ---
 
 # Three backends, one pipeline, and no census — why a mechanism goes missing quietly
 
-**Status:** 2026-12-02 — verified against `7612372e6cf1`. Fourteen parity fixes are shipped and
-hardware-verified ([§5](#5-what-is-already-fixed-2026-08-24),
-[§5.4](#54-which-test-answers-which-row)), the briefing fix is built
-([§6](#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied)), and both the
+**Status:** 2026-12-02 — fourteen parity fixes are shipped and hardware-verified
+([§5](#5-what-is-already-fixed-2026-08-24), [§5.4](#54-which-test-answers-which-row)), the briefing
+fix is built ([§6](#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied)), both the
 annotation check ([§4.1](#41-what-shipped-instead-the-census-as-an-annotation)) and the setup
-census ([§4.2](#42-what-was-built-2026-10-05-and-what-it-found)) are built. The two remaining
-silent drops ([BP-D38](#BP-D38), [BP-D39](#BP-D39)) are settled as designer decisions
-(reversible by the owner) and awaiting build.
+census ([§4.2](#42-what-was-built-2026-10-05-and-what-it-found)) are built, and the two remaining
+silent drops ([BP-D38](#BP-D38), [BP-D39](#BP-D39)) are settled and built (2026-12-02, designer
+decisions reversible by the owner). Ready to graduate to `docs/reference/`.
 
 > **In short.** yolo has three backends (`podman`, Apple Container, and `macos-user`), and every
 > difference between them used to be an unchecked `if rt == …` branch. A four-setup census over
@@ -28,8 +27,8 @@ silent drops ([BP-D38](#BP-D38), [BP-D39](#BP-D39)) are settled as designer deci
 "does this backend support X" cannot express *achieved, but by a different mechanism*, which is
 what half this audit turned out to be.
 
-**Needs your ruling:** None. ([BP-D38](#BP-D38) and [BP-D39](#BP-D39) are settled as designer
-decisions that the owner may overturn.)
+**Needs your ruling:** None. ([BP-D38](#BP-D38) and [BP-D39](#BP-D39) are settled and built as
+designer decisions that the owner may overturn.)
 
 **Reads with:** [`macos-user-nix-and-features.md`](../reference/macos-user-nix-and-features.md)
 (that backend's own inert-feature inventory, which this generalises),
@@ -44,9 +43,9 @@ over, and the template [§4](#4-the-proposal--a-backend-census-sibling-to-render
 **Build the census ([§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)), and
 compose the briefing from what was applied
 ([§6](#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied)) first** — both are
-now built (`28ddea11` and [§4.2](#42-what-was-built-2026-10-05-and-what-it-found)), and the two
-remaining silent drops are settled as designer decisions awaiting build ([BP-D38](#BP-D38),
-[BP-D39](#BP-D39); [§4.3](#43-settled-silent-drop-fixes-bp-d38-bp-d39)).
+built (`28ddea11` and [§4.2](#42-what-was-built-2026-10-05-and-what-it-found)), and the two
+remaining silent drops are settled and built ([BP-D38](#BP-D38), [BP-D39](#BP-D39);
+[§4.3](#43-settled-silent-drop-fixes-bp-d38-bp-d39)).
 
 Three claims, argued below:
 
@@ -288,12 +287,12 @@ What enforces it:
   bootstrap ([NC-D71](../plans/notch-convergence.md#NC-D71)), a written `network.mode: "bridge"`
   on macos-user is refused ([SU-R5](named-setups.md#SU-R5)), and a home-root `host_files` file
   (`~/.npmrc`) is linked per workspace by `WithHostFileRedirects`
-  ([`macos-user-home-tiers.md` HT-D9](../reference/macos-user-home-tiers.md#ht-d9); note that
-  `internal/setupcensus/configkeys.go`'s `home_root_destination` cell has not yet been updated for
-  it). The two remaining silent drops — `network.mode: "host"` on podman on a Mac and a
-  `host_files` destination in a new top-level folder (`~/.aws/config`) on the shared macOS sandbox
-  account — are now settled as designer decisions awaiting build ([BP-D38](#BP-D38),
-  [BP-D39](#BP-D39); [§4.3](#43-settled-silent-drop-fixes-bp-d38-bp-d39)).
+  ([`macos-user-home-tiers.md` HT-D9](../reference/macos-user-home-tiers.md#ht-d9)). The two
+  remaining silent drops — `network.mode: "host"` on podman on a Mac and a `host_files`
+  destination in a new top-level folder (`~/.aws/config`) on the shared macOS sandbox account —
+  are now built ([BP-D38](#BP-D38), [BP-D39](#BP-D39);
+  [§4.3](#43-settled-silent-drop-fixes-bp-d38-bp-d39)), and `internal/setupcensus/configkeys.go`
+  is updated for both.
 - **Left as found**: a user provider at `localhost` adds an implicit forward, which on Apple
   Container takes the same `--publish-socket` path the key did and is not refused. This is read
   from the code (`mergeHostForwards`, `forwardHostPortsArgs`) and not measured.
@@ -302,7 +301,7 @@ What enforces it:
 ### 4.3 Settled silent-drop fixes (`BP-D38`, `BP-D39`)
 
 Both remaining silent drops from [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) are
-settled as **designer decisions (2026-12-02, reversible by the owner; unbuilt)**:
+settled and **built (2026-12-02, designer decisions reversible by the owner)**:
 
 1. **`network.mode: "host"` on podman on a Mac ([BP-D38](#BP-D38), settling [OQ-BP6](#OQ-BP6)) —
    warn, stop treating it as sharing the Mac's network namespace, and correct the briefing.**
@@ -329,8 +328,11 @@ settled as **designer decisions (2026-12-02, reversible by the owner; unbuilt)**
      networking shares the Podman Machine VM's network stack rather than the Mac's (`localhost` /
      `127.0.0.1` is the VM's loopback; reach the Mac via the host gateway), and omits the
      Mac-loopback claim.
-   - **Census and guide:** update `network.mode_host` on `PodmanMac` in `internal/setupcensus` and
-     the matching cell in `userguide/reference/settings-per-setup.md` so `guide_test.go` passes.
+   - **Census and guide:** `network.mode_host` on `PodmanMac` in `internal/setupcensus` is
+     `Warned` (read by `notePodmanMacHostNetwork` in `internal/cli/run/sharednetwork.go`),
+     `userguide/reference/settings-per-setup.md` is updated to match, and
+     `TestPodmanMacHostModeDoesNotShareMacNetns` pins the argv, launch warning, shared-network
+     boundary, and briefing.
 
 2. **New top-level `host_files` folders on `seatbelt-yolo-account` ([BP-D39](#BP-D39), settling
    [OQ-BP7](#OQ-BP7)) — link each top-level folder per workspace into the workspace sidecar.**
@@ -351,10 +353,12 @@ settled as **designer decisions (2026-12-02, reversible by the owner; unbuilt)**
      earlier launch, refuse the launch naming the path and giving the narrow one-command remedy
      (`sudo rm -rf /Users/_yolojail/<top>`), matching how `HostFileRedirects` handles a real
      home-root file (`occupiedLayoutError`).
-   - **Census and guide:** update `internal/setupcensus/configkeys.go`'s `host_files` aspects on
-     `MacosUser` to `HonoredBy` (covering both the already-shipped `HT-D9` home-root file
-     redirects and the new top-level folder links) and align
-     `userguide/reference/settings-per-setup.md`.
+   - **Census and guide:** `internal/setupcensus/configkeys.go`'s `host_files` `MacosUser` cell
+     cites `WithHostFileRedirects` (covering both `HT-D9` home-root file redirects and
+     `HostFileDirLinks` top-level folder links; the redundant `home_root_destination` aspect is
+     dropped per `TestAnAspectDiffersFromItsParent`), `userguide/reference/settings-per-setup.md`
+     is aligned, and `TestWithHostFileDirLinksPerWorkspace` pins the links, sidecar symlink guard,
+     and narrow `sudo rm` / `sudo rm -rf` refusal.
 
 ---
 
@@ -858,8 +862,8 @@ designer decisions that the owner may overturn).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="BP-D39"></a><a id="OQ-BP7"></a>BP-D39 ([OQ-BP7](#OQ-BP7)) | *Designer decision (2026-12-02, reversible by the owner; unbuilt).* **Option B — link each new top-level `host_files` folder per workspace on `seatbelt-yolo-account` (`/Users/_yolojail/<top>` → `<sidecar>/writable-home/<top>`).** For every resolved `host_files` entry with `StagingFor(packs) == HostFileStagingWritableDir`, `DarwinHomeLayout` links its first home-relative segment into `<sidecar>/writable-home/<top>` (creating the sidecar dir first under `linkedSidecarPaths`, deduplicated and sorted); an occupied real directory at `/Users/_yolojail/<top>` from an earlier launch refuses with the narrow `sudo rm -rf` remedy rather than migrating or overwriting (`OQ-HT2`). Also updates `setupcensus`'s stale `host_files` `MacosUser` cell (covering both `HT-D9` home-root files and top-level folders). Rejected alternatives: **A** (warn at launch while still overwriting across workspaces — acceptable only as a stopgap, leaves cross-workspace clobbering live) and **C** (keep silent — one workspace silently overwriting another's file is the defect this doc exists to eliminate). Numbered after `pack-binaries.md` (`BP-D21`–`BP-D32`) and `scoped-broker-policy.md` (`BP-D1`–`BP-D37`) so `BP-D` IDs stay unique across `docs/` | 2026-12-02 | [§4.3](#43-settled-silent-drop-fixes-bp-d38-bp-d39) | unbuilt |
-| <a id="BP-D38"></a><a id="OQ-BP6"></a>BP-D38 ([OQ-BP6](#OQ-BP6)) | *Designer decision (2026-12-02, reversible by the owner; unbuilt).* **Option A — warn at launch, stop treating `network.mode: "host"` on podman on a Mac as sharing the Mac's network namespace, and correct the briefing.** `--net=host` stays emitted to the Podman Machine Linux VM so shared Linux/macOS configs keep launching; a census-backed `Warned` notice names `network.mode`, states it applies to the VM rather than the Mac, and gives the next steps (`--setup seatbelt-self`, `yolo config unset network.mode`); `sharesLauncherNetns` returns `false` on macOS podman so daemons advertise the host gateway, `YOLO_HOST_LOOPBACK` stays `unknown` (preventing spurious reachability refusals), and `SharedNetworkFact` is not printed; `networkTopic` states that `localhost` is the VM's loopback rather than the Mac's. Rejected alternatives: **B** (refuse the launch — breaks Linux/macOS portability for shared project configs when podman on a Mac does hold host mode inside its VM) and **C** (keep silent — leaves the agent briefing false and the witness prone to spurious refusals) | 2026-12-02 | [§4.3](#43-settled-silent-drop-fixes-bp-d38-bp-d39) | unbuilt |
+| <a id="BP-D39"></a><a id="OQ-BP7"></a>BP-D39 ([OQ-BP7](#OQ-BP7)) | *Designer decision (2026-12-02, reversible by the owner; **built 2026-12-02**).* **Option B — link each new top-level `host_files` folder per workspace on `seatbelt-yolo-account` (`/Users/_yolojail/<top>` → `<sidecar>/writable-home/<top>`).** For every resolved `host_files` entry with `StagingFor(packs) == HostFileStagingWritableDir`, `DarwinHomeLayout` links its first home-relative segment into `<sidecar>/writable-home/<top>` (creating the sidecar dir first under `linkedSidecarPaths`, deduplicated and sorted); an occupied real directory at `/Users/_yolojail/<top>` from an earlier launch refuses with the narrow `sudo rm -rf` remedy rather than migrating or overwriting (`OQ-HT2`). Also updates `setupcensus`'s stale `host_files` `MacosUser` cell (covering both `HT-D9` home-root files and top-level folders). Rejected alternatives: **A** (warn at launch while still overwriting across workspaces — acceptable only as a stopgap, leaves cross-workspace clobbering live) and **C** (keep silent — one workspace silently overwriting another's file is the defect this doc exists to eliminate). Numbered after `pack-binaries.md` (`BP-D21`–`BP-D32`) and `scoped-broker-policy.md` (`BP-D1`–`BP-D37`) so `BP-D` IDs stay unique across `docs/` | 2026-12-02 | [§4.3](#43-settled-silent-drop-fixes-bp-d38-bp-d39) | ✅ |
+| <a id="BP-D38"></a><a id="OQ-BP6"></a>BP-D38 ([OQ-BP6](#OQ-BP6)) | *Designer decision (2026-12-02, reversible by the owner; **built 2026-12-02**).* **Option A — warn at launch, stop treating `network.mode: "host"` on podman on a Mac as sharing the Mac's network namespace, and correct the briefing.** `--net=host` stays emitted to the Podman Machine Linux VM so shared Linux/macOS configs keep launching; a census-backed `Warned` notice names `network.mode`, states it applies to the VM rather than the Mac, and gives the next steps (`--setup seatbelt-self`, `yolo config unset network.mode`); `sharesLauncherNetns` returns `false` on macOS podman so daemons advertise the host gateway, `YOLO_HOST_LOOPBACK` stays `unknown` (preventing spurious reachability refusals), and `SharedNetworkFact` is not printed; `networkTopic` states that `localhost` is the VM's loopback rather than the Mac's. Rejected alternatives: **B** (refuse the launch — breaks Linux/macOS portability for shared project configs when podman on a Mac does hold host mode inside its VM) and **C** (keep silent — leaves the agent briefing false and the witness prone to spurious refusals) | 2026-12-02 | [§4.3](#43-settled-silent-drop-fixes-bp-d38-bp-d39) | ✅ |
 | <a id="BP-D20"></a>BP-D20 | *Implementation decision.* **`network.forward_host_ports` on Apple Container refuses the launch, naming the key, before anything starts.** The census found the cell fitted none of [§3](#3-the-dispositions--the-most-important-section)'s six: the argv carried `--publish-socket`, the host-side socat had already made the socket it names, and `container run` 1.1.0 then failed the launch naming that socket (measured 2026-09-16), [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s residue 1. There is no forward to deliver there: the backend carries no container-to-Mac traffic ([§5.5](#55-the-container-to-host-probe-every-run-since-2026-09-15)) and the flag forwards the other way. So `appleContainerForwardRefusal` (`internal/cli/run/hostports.go`) refuses after argv assembly and before the keeper, which starts socat, naming the key, each entry and `--setup podman-self`, and the cell is `Refused` as [§3](#3-the-dispositions--the-most-important-section) defines it. A refusal rather than a warning and a launch without the forward: the user's outcome is unchanged (the launch never started), and [§7](#7-what-this-does-not-propose)'s objection is to refusing a key a backend has tolerated, which this backend never did. A localhost provider's implicit forward is not this key and is not refused ([§4.2](#42-what-was-built-2026-10-05-and-what-it-found)) | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) | ✅ |
 | <a id="BP-D19"></a>BP-D19 | *Implementation decision.* **The macos-user notice block reads the census at run time: a `Warned` cell holds the line its launch prints.** [OQ-BP-1](#decision-ledger)'s answer says the block reads the table. A cell's `Reason` is written for a maintainer, so the user's words are a second field, `Notice`: a headline, then the entries the printer names from the config, then the rest, and `By`, the printer that reads it. Each printer calls `setupcensus.Warning(setup, path)` for its line: on macos-user, `noteMacosUserPlatformGaps`, `noteMacosUserPortKeys` and `noteMacosUserHostByteGaps` in the arm, `buildPlan` in the orchestrator and the darwin boot's `mcp_presets_declined` step; on Apple Container, `appleContainerBaseMounts`' `cache_relocations` skip, [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s second call site. Every config key or aspect `Warned` on macos-user holds a notice, or leans on its parent's line where that line names it (`resources.pids_limit`); a pack kind's line names the pack's own item (a fork's program, an extension), which the table cannot hold, so `program.patches` and `files.patches` are routed to their printers by test instead. The census's test parses each printer and requires the read, so a printer keeping its own copy of the words fails, and each package's tests drive every notice it owns through the call site, `Run()` for the arm and `RunMacosUser`'s dry run for the orchestrator. Built the first time as a test-only pin, which overrode the ruled clause; rebuilt the same day as the ruling reads | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) | ✅ |
 | <a id="BP-D18"></a>BP-D18 | *Implementation decision.* **The user guide's per-setup page is checked against the census, not generated from it.** The page is written for a user, at a finer grain than the census (a row per version floor and per network mode), with footnotes and capability rows that no code table should own; generating it would move user prose into Go and make every guide edit a code change. [`guide_test.go`](../../internal/setupcensus/guide_test.go) reads every table with a column per setup and checks: each row label an entry names starts exactly one row; each named row's cells give the census's disposition among their own answers ("works", "absent, warns", "absent, silent", "refuses", "n/a"), where one cell may give several, as "works on 1.1.0+; older: absent, warns" does; every row starting with a live key or kind is named by some entry; every key's OWN entry claims a row that names it, so an aspect's row never vouches for its parent; and a kind whose own entry claims none works on all four setups, which is what the pack section's sentence claims. It is lenient about the qualifications a user needs and strict about a contradicting answer, and the leniency has a limit: a silent or refusing answer on a setup other than podman on Linux, the reference, must be a census cell on that row — the entry's own or an aspect's — unless the cell gives it below a version floor or for a value clipped to a VM's size. Prose cannot be read cell by cell, so a claim the census has contradicted is listed once (`contradictedClaims`) and may not reappear on any page of the guide | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) | ✅ |

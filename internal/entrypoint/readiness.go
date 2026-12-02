@@ -398,8 +398,9 @@ func resolveIncomingLayoutPath(home, path string, layout DarwinHomeLayout) (stri
 // workspace target. The longest match wins because a selected pack link may be nested beneath a
 // core link such as .config.
 func incomingLayoutPath(path string, layout DarwinHomeLayout) (string, bool) {
-	links := make([]DarwinHomeLink, 0, len(layout.Links)+len(layout.FileRedirects)+len(layout.HostFileRedirects))
+	links := make([]DarwinHomeLink, 0, len(layout.Links)+len(layout.HostFileDirLinks)+len(layout.FileRedirects)+len(layout.HostFileRedirects))
 	links = append(links, layout.Links...)
+	links = append(links, layout.HostFileDirLinks...)
 	links = append(links, layout.FileRedirects...)
 	links = append(links, layout.HostFileRedirects...)
 	bestLen := -1

@@ -142,6 +142,15 @@ type DarwinHomeLayout struct {
 	// None is laid at a file the bootstrap writes itself (DarwinLoginRCFiles), where podman's
 	// skeleton does lay one: that is the one home-root entry the two backends link differently.
 	HostFileRedirects []DarwinHomeLink
+	// HostFileDirLinks are the user's NEW top-level `host_files` folders (`~/.aws`, `~/mydir`)
+	// on seatbelt-yolo-account (BP-D39): one link per deduplicated, sorted top-level segment
+	// for entries with config.HostFileStagingWritableDir, pointing into
+	// <sidecar>/writable-home/<top> (created in Dirs first and guarded by linkedSidecarPaths).
+	// Kept apart from Links for the refusal's sake: an occupied real directory or file at
+	// /Users/_yolojail/<top> from an earlier launch gets the narrow per-path remedy
+	// (`sudo rm -rf /Users/_yolojail/<top>`) via occupiedLayoutError rather than a full account
+	// reset. Empty on seatbelt-self (where HOME is already the sidecar) and install captures.
+	HostFileDirLinks []DarwinHomeLink
 	// HookLinks are NOT the layout's, and Apply never lays them: they are the links the
 	// selected packs' hooks lay (RunPackHooks, in configure_pack_surfaces) below the layout's
 	// own, each at the PHYSICAL path its hook's symlink lands at, with the target that hook
@@ -421,6 +430,15 @@ func (l DarwinHomeLayout) Apply() error {
 			inHostFiles = append(inHostFiles, r.Path)
 		}
 	}
+	for _, ln := range l.HostFileDirLinks {
+		occupied, err := ensureLayoutSymlink(ln.Path, ln.Target)
+		if err != nil {
+			return err
+		}
+		if occupied {
+			inHostFiles = append(inHostFiles, ln.Path)
+		}
+	}
 	if len(inHome)+len(inSidecar)+len(inHostFiles) == 0 {
 		return nil
 	}
@@ -567,8 +585,11 @@ func (l DarwinHomeLayout) linkedSidecarPaths() []string {
 	// (DeriveDarwinWorkspaceHome), which MkdirAll would otherwise create through a planted link.
 	// For an account layout the extra two add nothing: its in-sidecar Dirs ARE its Link
 	// targets, and its Links sit in the account home.
-	under := make([]string, 0, len(l.Links)+len(l.Dirs))
+	under := make([]string, 0, len(l.Links)+len(l.HostFileDirLinks)+len(l.Dirs))
 	for _, ln := range l.Links {
+		under = append(under, ln.Target, filepath.Dir(ln.Path))
+	}
+	for _, ln := range l.HostFileDirLinks {
 		under = append(under, ln.Target, filepath.Dir(ln.Path))
 	}
 	under = append(under, l.Dirs...)
@@ -664,6 +685,9 @@ func (l DarwinHomeLayout) homeFileThroughLayout(rel string) (string, error) {
 	}
 	laid := map[string]string{}
 	for _, ln := range l.Links {
+		laid[ln.Path] = ln.Target
+	}
+	for _, ln := range l.HostFileDirLinks {
 		laid[ln.Path] = ln.Target
 	}
 	// The links whose target is walked rather than jumped to. Each is followed at most once — it
@@ -796,19 +820,20 @@ func (l DarwinHomeLayout) withPackHookLinks(e *Env, packs []*packload.Pack) Darw
 // first: `<home>/.claude/x` is `<sidecar>/claude/x` while ~/.claude is the layout's link. A path
 // under no Link is its own physical path.
 func (l DarwinHomeLayout) physicalHomePath(p string) string {
+	all := slices.Concat(l.Links, l.HostFileDirLinks)
 	best := -1
-	for i, ln := range l.Links {
+	for i, ln := range all {
 		if p != ln.Path && !strings.HasPrefix(p, ln.Path+string(filepath.Separator)) {
 			continue
 		}
-		if best < 0 || len(ln.Path) > len(l.Links[best].Path) {
+		if best < 0 || len(ln.Path) > len(all[best].Path) {
 			best = i
 		}
 	}
 	if best < 0 {
 		return p
 	}
-	return l.Links[best].Target + strings.TrimPrefix(p, l.Links[best].Path)
+	return all[best].Target + strings.TrimPrefix(p, all[best].Path)
 }
 
 // packHookLinks is every symbolic link the selected packs' hooks lay on this launch, spelled as
@@ -1449,14 +1474,42 @@ func (l DarwinHomeLayout) WithHostFileRedirects(entries []config.HostFileEntry, 
 		return l
 	}
 	l.HostFileRedirects = nil
+	l.HostFileDirLinks = nil
 	ownWrites := DarwinLoginRCFiles()
+	accountHome := filepath.Clean(l.Home) != filepath.Clean(l.Sidecar)
+	topSeen := map[string]bool{}
+	var tops []string
 	for _, entry := range entries {
-		if entry.StagingFor(packs) != config.HostFileStagingSymlink || slices.Contains(ownWrites, entry.Path) {
-			continue
+		switch entry.StagingFor(packs) {
+		case config.HostFileStagingSymlink:
+			if slices.Contains(ownWrites, entry.Path) {
+				continue
+			}
+			l.HostFileRedirects = append(l.HostFileRedirects, DarwinHomeLink{
+				Path:   filepath.Join(l.Home, filepath.FromSlash(entry.Path)),
+				Target: filepath.FromSlash(entry.SymlinkTarget()),
+			})
+		case config.HostFileStagingWritableDir:
+			if !accountHome {
+				continue
+			}
+			top, _, _ := strings.Cut(filepath.ToSlash(entry.Path), "/")
+			if top == "" || top == "." || top == ".." || topSeen[top] {
+				continue
+			}
+			topSeen[top] = true
+			tops = append(tops, top)
 		}
-		l.HostFileRedirects = append(l.HostFileRedirects, DarwinHomeLink{
-			Path:   filepath.Join(l.Home, filepath.FromSlash(entry.Path)),
-			Target: filepath.FromSlash(entry.SymlinkTarget()),
+	}
+	slices.Sort(tops)
+	for _, top := range tops {
+		target := filepath.Join(l.Sidecar, "writable-home", top)
+		if !slices.Contains(l.Dirs, target) {
+			l.Dirs = append(l.Dirs, target)
+		}
+		l.HostFileDirLinks = append(l.HostFileDirLinks, DarwinHomeLink{
+			Path:   filepath.Join(l.Home, top),
+			Target: target,
 		})
 	}
 	return l

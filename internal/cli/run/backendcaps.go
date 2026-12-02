@@ -224,11 +224,15 @@ func versionAtLeast(have, floor string) bool {
 // above the dispatch, which is what made DP-B3 a false sentence rather than an absence.
 // That backend shares the launcher's stack by construction (sharesLauncherNetns), so this
 // answers "host" for it and both port sections fall away with the bridge paragraph.
+// On macOS podman, `network.mode: "host"` still answers "host" here (so --net=host stays
+// emitted to Podman Machine's Linux VM and port keys stay withheld), while
+// sharesLauncherNetns returns false because the container joins the VM's netns rather than
+// the Mac launcher's (BP-D38).
 func appliedNetMode(rt, netMode string, inContainer bool) string {
 	if rt == "container" { // parity: Refused — AC takes no --net selector; a written or typed host is refused at launch (networkrefusal.go)
 		return "bridge"
 	}
-	if sharesLauncherNetns(rt, netMode, inContainer) {
+	if sharesLauncherNetns(rt, netMode, inContainer, false) {
 		return "host"
 	}
 	return netMode

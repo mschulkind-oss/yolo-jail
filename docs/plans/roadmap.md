@@ -99,14 +99,6 @@ needs a ruling or a Mac sits in the others.
      and no host-side deletion; `yolo check` at the host warns on leftover `retireIfMatchesRender`
      files (`~/.pi/agent/mcp-adapter.json`) with exact `rm`, and on installed programs below a
      pack-declared advisory minimum version (`pi < 0.99.0`) with the one update command.
-   - [Setup census silent drops (`BP-D38`, `BP-D39`)](../design/backend-parity.md#43-settled-silent-drop-fixes-bp-d38-bp-d39):
-     [OQ-BP6](../design/backend-parity.md#OQ-BP6) and [OQ-BP7](../design/backend-parity.md#OQ-BP7) are
-     settled as designer decisions [BP-D38](../design/backend-parity.md#BP-D38) and
-     [BP-D39](../design/backend-parity.md#BP-D39) (reversible by the owner): on podman on a Mac,
-     `network.mode = "host"` warns from the census, stops treating the container as sharing the Mac's
-     netns, and corrects the briefing; on `seatbelt-yolo-account`, `DarwinHomeLayout` links each new
-     top-level `host_files` folder per workspace into `<sidecar>/writable-home/<top>`, and
-     `setupcensus` is updated to match.
    - [Open-source hygiene (`OS-D1`–`OS-D4`)](open-source-hygiene.md#settled-decisions-os-d1-to-os-d4):
      [OQ-OS1](open-source-hygiene.md#OQ-OS1)–[OQ-OS4](open-source-hygiene.md#OQ-OS4) are settled as
      designer decisions [OS-D1](open-source-hygiene.md#OS-D1)–[OS-D4](open-source-hygiene.md#OS-D4)

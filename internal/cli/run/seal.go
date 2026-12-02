@@ -165,7 +165,7 @@ func sealedBuildSharesNetns(rt string, isMacOS bool, exists func(string) bool) b
 		rt = "podman"
 	}
 	o := Options{IsMacOS: isMacOS, PathExists: exists}
-	return sharesLauncherNetns(rt, "bridge", o.inContainer())
+	return sharesLauncherNetns(rt, "bridge", o.inContainer(), isMacOS)
 }
 
 // launchChannel is the channel this launch composes: the composed one, or under the seal the
