@@ -1,31 +1,38 @@
 ---
 title: "herdr: a terminal multiplexer for coding agents, and how yolo fits inside its panes"
 date: 2026-09-29
-status: in-review
+status: accepted
 tags: [research, herdr, terminal, multiplexer, sessions, lifecycle, worktrees, host, notches, integration]
-summary: "herdr is a terminal multiplexer built for coding agents. A background server owns every pane's terminal, so agents keep running when the window closes, and herdr shows which agent is working, blocked or done. It sits beside yolo rather than competing with it: herdr is where the terminals live, and yolo is the environment each agent runs in. `yolo host -- <agent>` in a herdr pane already gets everything herdr offers. `yolo -- <agent>` in a container jail shows up as a plain terminal, because herdr looks for the agent among host processes and finds only podman. The best first step is small, and it is built in core, as the maintainer ruled on 2026-10-01. When the launcher runs in a herdr pane and its command is a program a selected pack installs, it tells herdr which agent is inside, by a self-report and a variable on the host-side runtime process, and it labels the pane as a jail, the way yolo already marks tmux panes and kitty tabs. Three things break and need rulings or other designs. Closing a herdr pane signals the launcher and, through podman's signal forwarding, the jail's own processes, and probably kills the launcher during its teardown (inferred, not measured). herdr's worktrees break git inside container jails. A herdr restart brings jail panes back as empty shells. herdr's socket must never cross into a jail, because it gives full control of the user's terminals. Three rulings are owed."
-stage: DESIGN
-next: "Rule OQ-HR2 to OQ-HR8 (OQ-HR5 to OQ-HR8 are §8, 2026-11-26: a report-only relay, how the pack is selected, resume for the hook agents, upstream issues) (OQ-HR1 was ruled on 2026-10-01: in core). OQ-HR3 now carries the measured commit half of §6 item 8 (§4.5, 2026-10-01: a read-write .git bind commits, a read-only one refuses every write, and the jail sees its own checkout as prunable); what §6 still owes needs a real host, a herdr pane, a rootless podman or a Mac"
+summary: "herdr is a terminal multiplexer built for coding agents. A background server owns every pane's terminal, so agents keep running when the window closes, and herdr shows which agent is working, blocked or done. It sits beside yolo rather than competing with it: herdr is where the terminals live, and yolo is the environment each agent runs in. `yolo host -- <agent>` in a herdr pane already gets everything herdr offers. Option 2 (`herdragent.go`, ruled in core by OQ-HR1 on 2026-10-01) and `herdr_agent` (`packs/omp/pack.toml`, 2026-11-26) are built: when the launcher runs in a herdr pane and its command is a program a selected pack installs, it tells herdr which agent is inside and labels the pane as a jail. The keeper (`jail-lifetime-last-session-wins.md`, BUILT) now isolates container jails from pane-close signal forwarding (`--sig-proxy=false`). On 2026-12-02, OQ-HR2..OQ-HR4 were settled as designer decisions HR-D11..HR-D13 (reversible by the owner): host-built per-pane resume after Option 2, read-write mount of a linked worktree's common `.git` directory with a checkout host-path bind guard against `git worktree prune`, and no herdr handle or orchestration door into a jail. OQ-HR5..OQ-HR7 live in `herdr-agent-integration.md`, and OQ-HR8 was closed by owner ruling HR-D10."
+stage: DECIDED
+next: "Build Option 4 (linked-worktree common `.git` mount + checkout host-path bind guard, HR-D12) and Option 3 (host-built per-pane resume, HR-D11); complete the remaining §6 real-host, rootless podman, and Mac measurements. Option 2 (OQ-HR1) and `herdr_agent` are built; OQ-HR5..OQ-HR7 and OQ-HR9 are tracked in docs/design/herdr-agent-integration.md"
 vantage:
   status-chip: true
 ---
 
 # herdr: a terminal multiplexer for coding agents, and how yolo fits inside its panes
 
-**Status:** 2026-09-29; research. Option 2 is built in core, and [OQ-HR1](#7-decision-ledger) is ruled
-(2026-10-01; [built note](#built-2026-09-30)). Nothing else here changes the tree. herdr evidence
-was read at tag `v0.9.3` (commit `7b116c05`). yolo evidence was read at `e766fb23`. No agent CLI was
+**Status:** 2026-12-02; research and settled integration decisions. Option 2 (`herdragent.go`,
+ruled in core by [OQ-HR1](#7-decision-ledger) on 2026-10-01; [built note](#built-2026-09-30)) and
+`herdr_agent` (`packs/omp/pack.toml`, 2026-11-26) are built; the keeper
+([`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md)) is `BUILT`.
+Audited against `c7afd343a` on 2026-12-02: [OQ-HR2](#OQ-HR2)–[OQ-HR4](#OQ-HR4) are settled as
+designer decisions [HR-D11](#HR-D11)–[HR-D13](#HR-D13) (reversible by the owner),
+[OQ-HR5](#OQ-HR5)–[OQ-HR7](#OQ-HR7) moved to
+[`herdr-agent-integration.md`](../design/herdr-agent-integration.md), and [OQ-HR8](#OQ-HR8) was
+closed by owner ruling [HR-D10](#HR-D10). Original herdr evidence was read at tag `v0.9.3` (commit
+`7b116c05`) and `v0.9.5` ([§8](#8-herdrs-agent-extensions-and-how-a-jail-could-carry-them)), and yolo evidence at `e766fb23` and `a91ddedea`. No agent CLI was
 run. One research lens ran the herdr 0.9.3 release binary as a headless named herdr session in a
-scratch directory, with `sh` and `sleep` probes in its panes. Those results are marked MEASURED.
-Everything else about herdr comes from its source, docs and issue tracker. On 2026-10-01 a
-second lens measured [§6](#6-what-is-unmeasured) item 8, git in a container through a bind of a
-scratch repository's `.git`, on a rootful podman nested in a jail
-([§4.5](#45-option-4-git-in-herdrs-worktrees)). Three rulings are owed.
+scratch directory, with `sh` and `sleep` probes in its panes (marked MEASURED); a second lens on
+2026-10-01 measured [§6](#6-what-is-unmeasured) item 8 on rootful podman nested in a jail
+([§4.5](#45-option-4-git-in-herdrs-worktrees)).
 
 **Update, 2026-11-26.** [§8](#8-herdrs-agent-extensions-and-how-a-jail-could-carry-them) maps what
 `herdr integration install` writes for each agent yolo ships, what each does in a jail and at the
-host, how herdr's socket channel stops at the jail boundary, and ranks the ways to help. Four
-rulings are now owed ([OQ-HR5](#OQ-HR5) to [OQ-HR8](#OQ-HR8)). Two stale claims were fixed below:
+host, how herdr's socket channel stops at the jail boundary, and ranks the ways to help. The same
+day, the owner ruled [HR-D10](#HR-D10) (closing [OQ-HR8](#OQ-HR8)), and
+[`herdr-agent-integration.md`](../design/herdr-agent-integration.md) took over
+[OQ-HR5](#OQ-HR5) to [OQ-HR7](#OQ-HR7). Two stale claims were fixed below:
 `host_management: "assert"` is retired ([§3.6](#36-two-writers-on-one-agent-config-file)), and
 herdr's integrations cover eighteen agents as of v0.9.5
 ([§2.4](#24-hooks-self-reports-and-resume-commands)).
@@ -65,14 +72,15 @@ herdr's into the jail.
 **Start at [§3](#3-where-it-meets-yolo-today-notch-by-notch)**, which says what works and what breaks
 today.
 
-**Needs your ruling:**
-
-- [OQ-HR2](#OQ-HR2): what a jail pane does after a herdr restart;
-- [OQ-HR3](#OQ-HR3): git in a worktree whose repository is outside the jail;
-- [OQ-HR4](#OQ-HR4): whether a jailed agent may drive herdr.
+**Needs your ruling:** None. [OQ-HR1](#7-decision-ledger) and [HR-D10](#HR-D10) are owner rulings;
+[OQ-HR2](#OQ-HR2)–[OQ-HR4](#OQ-HR4) are settled as designer decisions
+[HR-D11](#HR-D11)–[HR-D13](#HR-D13) (reversible by the owner). [OQ-HR5](#OQ-HR5)–[OQ-HR7](#OQ-HR7)
+live in [`herdr-agent-integration.md`](../design/herdr-agent-integration.md).
 
 **Reads with:**
 
+- [`herdr-agent-integration.md`](../design/herdr-agent-integration.md): vendored `herdr` pack for
+  per-agent extensions under `host_management = "own"`, owning [OQ-HR5](../design/herdr-agent-integration.md#OQ-HR5)–[OQ-HR7](../design/herdr-agent-integration.md#OQ-HR7) and [OQ-HR9](../design/herdr-agent-integration.md#OQ-HR9).
 - [`herdr-approvals.md`](../design/herdr-approvals.md): the approval front end built on the pane
   registration this doc describes (a jail token on the pane, a stock `on_request` notifier, a picker).
 - [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md): several
@@ -141,17 +149,16 @@ channel, and the slice passes nothing of herdr's into the jail.
 
 **What it does not fix.** Each of these belongs somewhere else:
 
-- Closing a herdr pane, or restarting herdr, SIGKILLs the launcher half a second after hanging
-  it up, and podman forwards the same hangup into the jail. The launcher is probably still in its
-  teardown when the kill lands. That is INFERRED, not measured
-  ([§3.4](#34-closing-a-pane-is-a-kill)). It was evidence for
-  [OQ-JL1](../design/jail-lifetime-last-session-wins.md#OQ-JL1), now directed to a keeper: one
-  background process per running container jail, owning its host services, that no pane close
-  reaches
-  ([its §9.7](../design/jail-lifetime-last-session-wins.md#97-signal-handling-sig-proxy-and-a-pane-close)),
-  and not something a herdr integration can fix.
-- After a herdr restart, jail panes come back as empty shells ([OQ-HR2](#OQ-HR2)).
-- herdr's worktrees break git inside a container jail ([OQ-HR3](#OQ-HR3)).
+- Before the keeper shipped, closing a herdr pane or restarting herdr SIGKILLed the launcher half
+  a second after hanging it up, and podman forwarded the same hangup into the jail
+  ([§3.4](#34-closing-a-pane-is-a-kill)). That was evidence for
+  [OQ-JL1](../design/jail-lifetime-last-session-wins.md#OQ-JL1); the keeper (`BUILT` in
+  [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md)) now runs
+  one `setsid` background process per container jail with `--sig-proxy=false` on pid 1, so no pane
+  close reaches it.
+- After a herdr restart, jail panes come back as empty shells until Option 3 ships
+  ([HR-D11](#HR-D11)).
+- herdr's worktrees break git inside a container jail until Option 4 ships ([HR-D12](#HR-D12)).
 
 > [!CAUTION]
 > **Never hand a jail herdr's socket.** Its only lock is the socket file's `0600` mode. Anything
@@ -514,7 +521,7 @@ This is what happens today when you type `yolo -- claude` in a herdr pane on pod
 | `herdr agent start --kind claude` | types `claude` into the host shell, which runs a host claude, or the shell function of [§4.2](#42-option-1-a-recipe-with-no-yolo-code) | the same |
 | Detaching, or closing the terminal window | the launcher keeps running: herdr owns the pane | the same |
 | Closing the pane, or stopping or restarting herdr | herdr signals the launcher and the runtime client, podman forwards the hangup into the jail, and the launcher is probably SIGKILLed during its teardown (INFERRED, [§3.4](#34-closing-a-pane-is-a-kill)) | the same |
-| After a herdr restart | a plain shell in the saved directory | the same, unless yolo reports a resume command ([OQ-HR2](#OQ-HR2)) |
+| After a herdr restart | a plain shell in the saved directory | the same, until Option 3 reports a host-built resume command ([HR-D11](#HR-D11)) |
 | A herdr worktree | git is broken inside the jail ([§3.5](#35-herdrs-worktrees)) | the same |
 
 **podman on macOS and Apple Container.** The runtime client is an ordinary process of the user's,
@@ -540,10 +547,12 @@ SOURCED.
   `sudo --user=<sandbox> /usr/bin/env -i <a closed list> sandbox-exec -f <profile> -- …`
   ([`macosuser.go`](../../internal/macosuser/macosuser.go#L770-L815)). `env -i` and the closed list
   mean no `HERDR_*` variable reaches the agent. SOURCED.
-- **herdr probably cannot see the agent.** The agent runs as the sandbox account. macOS normally
-  refuses to show another account's process arguments and environment without root, and `sudo`
-  itself runs as root. So herdr probably cannot identify the agent, or read a hint set on it. A
-  hint on the launcher, which is the human's own process, is the one herdr can read. INFERRED, and
+- **herdr probably cannot see the agent under `seatbelt-yolo-account`.** In the second-account
+  setup (`seatbelt-yolo-account`, `_yolojail`), the agent runs as the sandbox account via `sudo`,
+  and macOS normally refuses to show another account's process arguments and environment without
+  root. A hint on the launcher, which is the human's own process, is the one herdr can read. Under
+  the run-as-you setup (`seatbelt-self`), the agent runs as the user's own account without `sudo`,
+  so process visibility differs; `env -i` still strips `HERDR_*`. Both setups are INFERRED, and
   not measured on a Mac.
 - **Whether the agent is even in the pane's foreground group is unknown.** It depends on whether
   macOS's `sudo` gives the command a terminal of its own. Unmeasured.
@@ -625,17 +634,17 @@ restore all work. INFERRED; nothing was run.
 runtime client as well as the launcher, because the client stays in the launcher's process group
 ([§3.1](#31-a-container-jail)).
 
-**podman forwards those signals into the container.** yolo starts the jail with
-`podman run --rm -i --init … -t` ([`assemble.go`](../../internal/cli/run/assemble.go#L350-L364))
-and never passes `--sig-proxy` (`rg sig-proxy internal/` finds nothing). podman's default is
+**Pre-keeper baseline (measured 2026-09-29): podman forwarded those signals into the container.**
+Before the keeper shipped, yolo started the jail with
+`podman run --rm -i --init … -t` and never passed `--sig-proxy`; podman's default is
 *"Proxy received signals to the process (default true)"* (`podman run --help`, podman 5.8.7).
 SOURCED. MEASURED here, on this jail's nested rootful podman 5.8.7: a `podman run --rm -it --init`
 client, run under a Python pty over `localhost/yolo-jail:latest` with a `bash` that traps HUP, was
-sent SIGHUP. The container's `bash` logged HUP and exited, and the client exited 0. So a pane close
-signals the container's main process at the same moment as the launcher, and the first agent is
-probably hung up directly rather than stopped by the launcher (INFERRED for yolo's real entrypoint
-chain). Outside herdr, an ordinary window close hangs up the same process group, so it forwards
-the same HUP today. INFERRED.
+sent SIGHUP. The container's `bash` logged HUP and exited, and the client exited 0. The keeper
+([`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md), now `BUILT`)
+removes this path for container jails: the keeper runs pid 1 with `--sig-proxy=false`
+([`assemble.go:430`](../../internal/cli/run/assemble.go#L430)) inside a `setsid` session outside
+herdr's pane process list.
 
 What that probably leaves:
 
@@ -671,7 +680,8 @@ client, so the launcher keeps running. SOURCED
 > ([§9](../design/jail-lifetime-last-session-wins.md#9-the-keeper-design-2026-09-29)):
 > one small background process per running container jail, spawned by the fresh launch before any
 > host service or the container exists, that owns the jail's host services while any session is
-> open and ends itself. Nothing of it is built. What this section's evidence says about it:
+> open and ends itself. That design is now `BUILT` (audited 2026-12-02 against `c7afd343a`). What
+> this section's evidence says about it:
 >
 > - **It told against a launcher that holds the jail.**
 >   [OQ-JL1](../design/jail-lifetime-last-session-wins.md#OQ-JL1) leaned to D:
@@ -701,11 +711,11 @@ client, so the launcher keeps running. SOURCED
 >   and with an attached client under `--sig-proxy=false`.
 > - **A pane close ends only that pane's session.** Each session's launcher still dies with its
 >   pane, and its signal arm never stops the jail
->   ([JL-D4](../design/jail-lifetime-last-session-wins.md#JL-D4)). Whether it also
->   hangs up its own agent in the jail, which otherwise runs on headless, is
->   [OQ-JL8](../design/jail-lifetime-last-session-wins.md#OQ-JL8), which leans to
->   ending the agent with its pane. The arm has about 500 ms before the SIGKILL, and one exec round
->   trip took 56 to 71 ms in that doc's measurement, so the hangup fits. INFERRED.
+>   ([JL-D4](../design/jail-lifetime-last-session-wins.md#JL-D4)). Under
+>   [OQ-JL8](../design/jail-lifetime-last-session-wins.md#OQ-JL8) (now ruled and built), the
+>   session's agent ends with its pane instead of running on headless. The arm has about 500 ms
+>   before the SIGKILL, and one exec round trip took 56 to 71 ms in that doc's measurement, so the
+>   hangup fits. INFERRED.
 > - **The timing budget told against a successor.** B's successor, spawned only when the first
 >   launcher quits, would have had to finish its handoff inside that 0.5 s with no launcher left
 >   to wait for it. That is one of the reasons
@@ -714,7 +724,7 @@ client, so the launcher keeps running. SOURCED
 > - **A herdr server restart ends the jail.** Every pane's launcher is signalled at once, so no
 >   session is left, and the keeper tears the jail down
 >   ([§4.4](../design/jail-lifetime-last-session-wins.md#44-failure-paths)). What a
->   jail pane does when herdr brings it back is [OQ-HR2](#OQ-HR2).
+>   jail pane does when herdr brings it back is settled in [HR-D11](#HR-D11).
 
 ### 3.5 herdr's worktrees
 
@@ -743,7 +753,7 @@ client, so the launcher keeps running. SOURCED
   ([`jail-home.md`](../reference/jail-home.md#the-durable-dir)), but
   a herdr user may not expect it. INFERRED.
 
-[OQ-HR3](#OQ-HR3) asks what the launch should do.
+[HR-D12](#HR-D12) settles what the launch does.
 
 ### 3.6 Two writers on one agent config file
 
@@ -1107,7 +1117,15 @@ and whether the status came from the hint or from the self-report.
     recent conversation in the workspace, is wrong.
 - **You see:** after a reboot, each jail pane starts again in its own conversation, 100 ms apart.
   The first pane launches the jail fresh and the rest attach.
-- **Cost: medium.** [OQ-HR2](#OQ-HR2) asks whether to build it.
+- **Cost: medium.** **Settled ([HR-D11](#HR-D11), designer decision 2026-12-02, reversible by the
+  owner):** Option C — report `yolo <flags> -- <program> <resume-args> <id>`, built on the host per
+  [HR-D7](#HR-D7), as the next slice after Option 2 (which is now built), keeping Option A (report
+  nothing) until built and never Option B. Pure vs. effectful split: validating the session id
+  against a strict character set and assembling the resume argv from the pack's declared template
+  are pure functions; reading the per-session file (`O_NOFOLLOW`) and calling
+  `herdr pane report-agent-session` (using `herdr` on `PATH`, bounded by `herdrTimeout`, never
+  failing the launch) are effectful host steps. Missing, unreadable, or invalid session ids report
+  nothing.
 
 #### Four panes after a reboot: the scenario and each answer
 
@@ -1140,7 +1158,26 @@ cheap variant has a cost.
     ([`workspacescope.go`](../../internal/paths/workspacescope.go)).
 - **You see:** git works in a herdr worktree jail, and the launch prints one line naming the extra
   mount.
-- **Cost: small to medium.** [OQ-HR3](#OQ-HR3) asks whether to build it.
+- **Cost: small to medium.** **Settled ([HR-D12](#HR-D12), designer decision 2026-12-02,
+  reversible by the owner):** Option A — when the workspace is a linked git worktree whose common
+  `.git` directory lies outside the workspace, mount that common `.git` directory at its host path
+  read-write and disclose the extra mount at launch, paired with the **second-bind guard** below
+  (bind the worktree checkout read-write at its host path beside `/workspace` whenever that host
+  path does not collide with a reserved container path such as `/workspace`, `/home/agent`,
+  `/opt/yolo-jail`, `/run`, `/tmp`, `/etc`, `/usr`, `/bin`, `/lib`, `/var`, `/proc`, `/sys`, or
+  `/dev`). That clears `prunable` without mutating host git lock files or interfering with
+  `herdr worktree remove`, and grants no host path beyond what `/workspace` already mounts.
+  Pure vs. effectful split: parsing `.git` / `gitdir` / `commondir`, checking the credential
+  boundary (`paths.WritableSourceScopeBreach`), and checking container-path collisions are pure
+  decisions; emitting the bind-mount args, Seatbelt profile allowance, and launch disclosure line
+  are effectful. If the common `.git` directory breaches the credential boundary, the extra mount
+  is refused and the launch emits Option B's actionable warning naming `yolo host` or a worktree
+  under `$YOLO_DURABLE_DIR`. On macos-user (`seatbelt-self` and `seatbelt-yolo-account`), the
+  Seatbelt profile gets the matching read-write allowance (the checkout is already at its host path
+  there, so no second bind is needed). Safehouse ships the same read-write common-directory grant
+  ([`sandvault-safehouse-compat.md`](../design/sandvault-safehouse-compat.md#9-what-yolo-should-adopt-from-each-tool)). Rootless
+  podman uid-mapping / `safe.directory` behavior remains to be verified on a real rootless host
+  ([§6](#6-what-is-unmeasured) item 8).
 
 **What a bind of the repository's `.git` does to git.** MEASURED on 2026-10-01
 ([§6](#6-what-is-unmeasured) item 8), with the rootful podman 5.8.7 nested in a jail, git 2.55.0
@@ -1256,8 +1293,9 @@ A's text does not say yet:
 - A narrower A, with a read-only `config` file bound over the read-write `.git`, holds only
   until the host's next `git config`.
 
-[§4.5](#45-option-4-git-in-herdrs-worktrees) measured two guards against the first. Whether A
-takes one is part of the ruling.
+[§4.5](#45-option-4-git-in-herdrs-worktrees) measured two guards against the first; [HR-D12](#HR-D12)
+takes the second-bind guard (binding the checkout at its host path beside `/workspace` when it does
+not collide with reserved container paths) rather than `git worktree lock`.
 
 ### 4.6 Option 5: a narrow herdr door for jailed agents
 
@@ -1276,7 +1314,11 @@ takes one is part of the ruling.
   that shape, the label half of this door, and self-reported agent state, would need no filter
   written by yolo. It does not include `notification.show`, so a toast would still need yolo's
   own filter. INFERRED.
-- [OQ-HR4](#OQ-HR4) asks whether to build it.
+- **Settled ([HR-D13](#HR-D13), designer decision 2026-12-02, reversible by the owner):** Option A
+  — no herdr handle or orchestration door crosses into a jail ([HR-D2](#HR-D2) stands). Revisit
+  only if in-jail multi-pane orchestration is explicitly requested, or if
+  [`herdr-agent-integration.md#OQ-HR5`](../design/herdr-agent-integration.md#OQ-HR5) opens a narrow
+  report-only state channel.
 
 #### Starting three reviewers: the scenario and each answer
 
@@ -1322,10 +1364,10 @@ Each of these has one sensible answer, so none is asked.
 | :--- | :--- | :--- |
 | <a id="HR-D1"></a>HR-D1 | *Implementation decision.* **herdr runs on the host, and yolo runs in its panes.** herdr inside a jail works with `packages: ["herdr"]` and is documented, not built for | [§3.7](#37-herdr-inside-the-jail-instead), [JL-P2](../design/jail-lifetime-last-session-wins.md#JL-P2) |
 | <a id="HR-D2"></a>HR-D2 | *Implementation decision.* **No herdr handle crosses into a jail**: no socket, no `HERDR_SOCKET_PATH`, `HERDR_BIN_PATH` or `HERDR_PANE_ID`, and no `~/.config/herdr`. True today. The one herdr artifact that does cross today is not a handle: the host `SessionStart` hook entry of [§3.6](#36-two-writers-on-one-agent-config-file), owned by [HR-D9](#HR-D9). Once Option 2 reads `HERDR_*`, a test pins that none reaches the container's argv. The user guide says that mounting `~/.config/herdr` exposes the socket | [§3.8](#38-the-socket-is-full-control-of-the-host) |
-| <a id="HR-D3"></a>HR-D3 | *Implementation decision.* **The agent hint goes on the runtime client only.** It is never passed with `-e`, and never set on the launcher's own starting environment. Its value is the command's base name, and herdr decides whether that is an agent | [§4.3](#43-option-2-the-launcher-tells-herdr-what-is-inside) |
+| <a id="HR-D3"></a>HR-D3 | *Implementation decision.* **The agent hint goes on the runtime client only.** It is never passed with `-e`, and never set on the launcher's own starting environment. Its value is the installing pack's declared `herdr_agent` (`packs/omp/pack.toml:21`, built 2026-11-26), else the command's base name, and herdr decides whether that is an agent | [§4.3](#43-option-2-the-launcher-tells-herdr-what-is-inside), [§8.5](#85-recommendation-and-the-smallest-first-slice) |
 | <a id="HR-D4"></a>HR-D4 | *Implementation decision.* **`yolo notify` never delivers through `herdr agent prompt`.** herdr's notifications remain the human's signal, beside `yolo notify` | [EW-P3](../design/agent-event-watchers.md#EW-P3) |
 | <a id="HR-D5"></a>HR-D5 | *Implementation decision.* **The kitty indicator stands down when `TERM_PROGRAM=herdr`,** and the herdr label takes its place | [§3.1](#31-a-container-jail) |
-| <a id="HR-D6"></a>HR-D6 | *Implementation decision.* **The pane-close kill is [OQ-JL1](../design/jail-lifetime-last-session-wins.md#OQ-JL1)'s input, not a herdr-specific fix.** The evidence of [§3.4](#34-closing-a-pane-is-a-kill) is carried into that doc, and no herdr-only teardown path is built. What is carried: (1) podman forwards a pane close's HUP (MEASURED) and TERM (its default proxies every received signal) into the container, so under D the hold at pid 1 needs `--sig-proxy=false`, a detached start, or to ignore forwarded signals, and this holds for an ordinary window close too; (2) what survives a pane close is any process outside herdr's one-time process list: A's keeper, or a detached process the launcher spawns on the hangup, within about 500 ms (250 ms if SIGTERM ends the launcher). So B's successor, or a D-plus-successor hybrid, survives too. *Carried 2026-09-29:* that doc's [§3.1](../design/jail-lifetime-last-session-wins.md#31-what-a-pane-close-does-measured) holds the evidence, and [OQ-JL1](../design/jail-lifetime-last-session-wins.md#OQ-JL1) was directed to A's keeper, so the conditionals on D and B no longer apply. The keeper design takes both halves: pid 1's runtime client runs with `--sig-proxy=false` and the hold ignores SIGHUP ([JL-D15](../design/jail-lifetime-last-session-wins.md#JL-D15)), and the keeper is spawned with `setsid` ([§9.1](../design/jail-lifetime-last-session-wins.md#91-what-starts-it)) | [§3.4](#34-closing-a-pane-is-a-kill) |
+| <a id="HR-D6"></a>HR-D6 | *Implementation decision.* **The pane-close kill is [OQ-JL1](../design/jail-lifetime-last-session-wins.md#OQ-JL1)'s input, not a herdr-specific fix.** The evidence of [§3.4](#34-closing-a-pane-is-a-kill) is carried into that doc, and no herdr-only teardown path is built. What is carried: (1) podman forwards a pane close's HUP (MEASURED) and TERM (its default proxies every received signal) into the container, so under D the hold at pid 1 needs `--sig-proxy=false`, a detached start, or to ignore forwarded signals, and this holds for an ordinary window close too; (2) what survives a pane close is any process outside herdr's one-time process list: A's keeper, or a detached process the launcher spawns on the hangup, within about 500 ms (250 ms if SIGTERM ends the launcher). So B's successor, or a D-plus-successor hybrid, survives too. *Carried 2026-09-29, now `BUILT`:* that doc's [§3.1](../design/jail-lifetime-last-session-wins.md#31-what-a-pane-close-does-measured) holds the evidence, and [OQ-JL1](../design/jail-lifetime-last-session-wins.md#OQ-JL1) was directed to A's keeper, so the conditionals on D and B no longer apply. The keeper is now built with both halves: pid 1's runtime client runs with `--sig-proxy=false` (`assemble.go:430`) and the hold ignores SIGHUP ([JL-D15](../design/jail-lifetime-last-session-wins.md#JL-D15)), and the keeper is spawned with `setsid` ([§9.1](../design/jail-lifetime-last-session-wins.md#91-what-starts-it)) | [§3.4](#34-closing-a-pane-is-a-kill) |
 | <a id="HR-D7"></a>HR-D7 | *Implementation decision.* **If yolo reports a resume command, the host builds it.** The jail supplies at most a session id, checked against a strict character set. herdr types whatever it stores into a host shell | [§2.4](#24-hooks-self-reports-and-resume-commands), MEASURED |
 | <a id="HR-D8"></a>HR-D8 | *Implementation decision, revised 2026-10-01 from review.* **The pane label carries the `--agent` and `--applies-to-source` guards. The report and the label are sent only under a signal arm, and released when the session ends** ([when it registers](#when-it-registers-revised-2026-10-01)). The guards alone do not retire what a killed launcher leaves: the launcher's own report is what makes the pane's agent match, and herdr keeps that report until it is released or replaced, or the pane closes. **Scope:** the self-report satisfies the guard, so the label appears for any program a selected pack installs. A jail running bare `yolo`, `yolo -- bash` or any other command gets no herdr marker. The non-agent case is a follow-up, with one candidate: an unguarded label with `--ttl-ms`, refreshed by the launcher, so a killed launcher's label expires | [§4.3](#43-option-2-the-launcher-tells-herdr-what-is-inside) |
 | <a id="HR-D9"></a>HR-D9 | *Implementation decision.* **herdr's host `SessionStart` hook reaching jail Claude is a follow-up for the claude pack's host-layer composition, not part of the herdr slice.** It crosses today through the `readsHost` settings layer, which folds host keys with no filter ([§3.6](#36-two-writers-on-one-agent-config-file)). First measure what the user sees ([§6](#6-what-is-unmeasured) item 5). Then either drop, and disclose, a host-layer hook command whose absolute host path does not exist in the jail, or accept the failing hook and document it. The choice covers every host hook, not only herdr's, so it belongs with the pack's composition rules | [§3.6](#36-two-writers-on-one-agent-config-file) |
@@ -1386,77 +1428,12 @@ Two of its claims are corrected by this doc's evidence:
 
 ## 5. Open questions
 
-[OQ-HR1](#7-decision-ledger), where yolo's herdr knowledge lives, was ruled on 2026-10-01 and is
-in the [Decision Ledger](#7-decision-ledger).
-
-2. 💬 <a id="OQ-HR2"></a>**[OQ-HR2](#OQ-HR2): What does a jail pane do after a herdr restart?**
-
-   herdr would retype a command for each restored pane if yolo reported one, but the
-   conversation id lives inside the jail, and each cheap variant has a cost. The four-pane
-   scenario, and what you see under each answer, are in
-   [the reboot scenario](#four-panes-after-a-reboot-the-scenario-and-each-answer).
-
-   - **A. Report nothing,** as today.
-   - **B. Report the launch's own command,** `yolo -- claude`, with no id.
-   - **C. Report `yolo -- claude --resume <id>`, built on the host**
-     ([§4.4](#44-option-3-resume-after-a-herdr-restart)). It depends on Option 2.
-
-   <!-- vantage: question id=OQ-HR2 leaning="C, resume the right conversation, built as a second slice after the launcher sets the hint; A until then; never B, because a pane that looks restored but lost its conversation is worse than an honest empty shell." -->
-
-   _Leaning:_ **C, as a second slice after Option 2, and A until then. Not B.** A pane that looks
-   restored but has lost its conversation is worse than an honest empty shell. C is the only
-   variant that gives back what the reboot took.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 <a id="OQ-HR3"></a>**[OQ-HR3](#OQ-HR3): What does a container jail do when its workspace is
-   a worktree of a repository outside it?**
-
-   git fails inside such a jail with `fatal: not a git repository: (null)`: the checkout's `.git`
-   points at the main repository's `.git`, which the jail never mounted. It is a question because
-   the fix widens what a jail can write. The scenario, each answer in full, and what was measured
-   since the leaning:
-   [the worktree scenario](#a-herdr-worktree-jail-the-scenario-each-answer-and-what-was-measured-since-the-leaning).
-   Part of the ruling: whether A takes one of the two guards [§4.5](#45-option-4-git-in-herdrs-worktrees)
-   measured against `git worktree prune`.
-
-   - **A. Mount the main repository's git directory at its host path, read-write, and disclose it.**
-   - **B. Refuse, or warn, at launch.**
-   - **C. Leave it as it is.**
-
-   <!-- vantage: question id=OQ-HR3 leaning="A, mount the main repository's git directory at its host path read-write and disclose it: git needs it to work at all, it grants what a jail in the main checkout already has, and B leaves herdr's headline flow broken." -->
-
-   _Leaning:_ **A.** git cannot work in a linked worktree without its main repository's git
-   directory, read-write, because commits land there. That directory is what a jail in the main
-   checkout already writes, so A grants no new kind of power, and the disclosure says where. B is
-   honest but leaves herdr's main worktree flow broken in every container jail. If A is ruled, B's
-   message is still the fallback where the path is refused.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 <a id="OQ-HR4"></a>**[OQ-HR4](#OQ-HR4): May a jailed agent drive herdr?**
-
-   herdr's socket has one lock, its file mode: whoever connects can split a host pane and type
-   into it, so any door is a filter that yolo would have to write and keep current. The scenario,
-   and what you see under each answer, are in
-   [the orchestration scenario](#starting-three-reviewers-the-scenario-and-each-answer).
-
-   - **A. No.** No herdr handle crosses into a jail.
-   - **B. A notify-and-label door** ([§4.6](#46-option-5-a-narrow-herdr-door-for-jailed-agents)).
-   - **C. An orchestration door** that can open new panes only to run `yolo -- <agent>` in the
-     same workspace.
-
-   <!-- vantage: question id=OQ-HR4 leaning="A, no herdr handle crosses into a jail for now: B overlaps yolo notify and herdr's own status notifications, and C is a real feature whose boundary is a filter over an API that is still changing; revisit if in-jail orchestration is wanted." -->
-
-   _Leaning:_ **A, for now.** B mostly duplicates `yolo notify` and herdr's own status
-   notifications, which already tell the human when an agent is done or blocked. C is a real
-   feature, but its whole boundary would be a filter over an API that is still changing. It is worth
-   revisiting if you want jailed agents to orchestrate other jailed agents.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. [OQ-HR1](#7-decision-ledger) (2026-10-01) and [HR-D10](#HR-D10) (2026-11-26) are owner
+rulings; [OQ-HR2](#OQ-HR2) ([HR-D11](#HR-D11)), [OQ-HR3](#OQ-HR3) ([HR-D12](#HR-D12)), and
+[OQ-HR4](#OQ-HR4) ([HR-D13](#HR-D13)) are settled in the [Decision Ledger](#7-decision-ledger) as
+designer decisions from 2026-12-02 that the owner may overturn. [OQ-HR5](#OQ-HR5)–[OQ-HR7](#OQ-HR7)
+moved to [`herdr-agent-integration.md`](../design/herdr-agent-integration.md), and
+[OQ-HR8](#OQ-HR8) was closed by owner ruling [HR-D10](#HR-D10).
 
 ---
 
@@ -1512,6 +1489,9 @@ in the [Decision Ledger](#7-decision-ledger).
 | :--- | :--- | :--- | :--- |
 | **OQ-HR1** | **A: yolo's herdr knowledge lives in core, beside the tmux and kitty indicators.** The maintainer ruled it in their own words: *"I definitely want PR49 in core. haven't read the doc yet, but you can take that as ruled and let's get this PR in."* PR #49 is that build ([built note](#built-2026-09-30)). B, a shipped `herdr` pack, needed a contribution kind that runs host commands and sets environment on the runtime client, and herdr would have been its only user. C, documentation only, gave no label and no status before a shell function was added. Neither was taken. [§4.3](#43-option-2-the-launcher-tells-herdr-what-is-inside) said A would also settle a point no other ruling covers, for the herdr arm: a jail launch may decide from its launcher's `HERDR_ENV` and `HERDR_PANE_ID`, and run a host program. As built, that program is the `herdr` on `PATH`, never the ambient `HERDR_BIN_PATH` | 2026-10-01 | [§4.3](#43-option-2-the-launcher-tells-herdr-what-is-inside) |
 | <a id="HR-D10"></a>**HR-D10** | **herdr's agent integration must work with host management on, so yolo cannot take it by importing what herdr's installer writes into the host's agent config.** The maintainer, 2026-11-26: *"this herdr stuff also needs to work with host management on, so can't just import from the host locations that herdr writes. we need to sidestep that somehow."* Under `host_management = "own"` yolo owns those files, so herdr's own installer is a second writer on them ([§3.6](#36-two-writers-on-one-agent-config-file)). Every option in [§8.4](#84-options-ranked) that relies on herdr's installer having written the host files, or on a host import carrying them, is out. yolo must deliver whatever herdr integration it keeps itself, the same way on every notch (jail, macos-user, host). The same day the maintainer added: *"I want to explore everything we can do ourselves without involving upstream"*, so no design may depend on a herdr change or request, and [OQ-HR8](#OQ-HR8)'s upstream asks are not pursued | 2026-11-26 | [§8.4](#84-options-ranked) |
+| <a id="HR-D11"></a><a id="OQ-HR2"></a>**HR-D11 ([OQ-HR2](#OQ-HR2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option C — report `yolo <flags> -- <program> <resume-args> <id>`, built on the host per [HR-D7](#HR-D7)**, as the next slice after Option 2 (which is now built), keeping **A** (report nothing) until built. Each agent pack declares its resume template so core names no agent; the jail writes at most a session id to a per-session file read without following symlinks and validated against a strict character set on the host, and missing/invalid ids report nothing without failing the launch. Rejected alternative: **B** (reporting bare `yolo -- <agent>` with no id looks restored while silently losing every conversation, worse than an honest empty shell) | 2026-12-02 | [§4.4](#44-option-3-resume-after-a-herdr-restart) |
+| <a id="HR-D12"></a><a id="OQ-HR3"></a>**HR-D12 ([OQ-HR3](#OQ-HR3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A with the second-bind guard — mount a linked worktree's outside common `.git` directory read-write at its host path and disclose it at launch, and bind the worktree checkout read-write at its host path beside `/workspace` whenever that path does not collide with reserved container paths.** Measured ([§4.5](#45-option-4-git-in-herdrs-worktrees)): only a read-write `.git` bind commits, and binding the checkout at its host path clears `prunable` against `git worktree prune` without mutating host git lock files or interfering with `herdr worktree remove`. If the common `.git` directory breaches the credential boundary (`paths.WritableSourceScopeBreach`), refuse the extra mount and fall back to **B**'s actionable warning (`yolo host`, or a worktree under `$YOLO_DURABLE_DIR`). macos-user gets the matching Seatbelt read-write allowance (its checkout is already at its host path). Rejected alternatives: **B** alone (leaves herdr's headline worktree flow broken in every container jail), **C** (silent `(null)` git failures), read-only `.git` (refuses every commit), and `git worktree lock` (mutates host git state and outlives a killed launcher) | 2026-12-02 | [§4.5](#45-option-4-git-in-herdrs-worktrees) |
+| <a id="HR-D13"></a><a id="OQ-HR4"></a>**HR-D13 ([OQ-HR4](#OQ-HR4))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — no herdr handle or orchestration door crosses into a jail** ([HR-D2](#HR-D2) stands). Revisit only if in-jail multi-pane orchestration is explicitly requested, or if [`herdr-agent-integration.md#OQ-HR5`](../design/herdr-agent-integration.md#OQ-HR5) opens a narrow report-only state channel. Rejected alternatives: **B** (duplicates `yolo notify` and herdr's own status notifications; the narrower state-only case is tracked in [`herdr-agent-integration.md#OQ-HR5`](../design/herdr-agent-integration.md#OQ-HR5)) and **C** (puts a yolo-maintained filter over a changing socket API as the security boundary, with no upstream listener under [HR-D10](#HR-D10)) | 2026-12-02 | [§4.6](#46-option-5-a-narrow-herdr-door-for-jailed-agents) |
 
 ---
 
@@ -1569,14 +1549,14 @@ Authoritative state comes only from pi, omp, kimi, opencode, kilo and mastracode
 ([integrations, "How Herdr uses integrations"](https://herdr.dev/docs/integrations/)); the others
 leave state to screen detection.
 
-**A second, smaller finding: the identity yolo already sends can be wrong for `oh-omp`.** The
-launcher sets `HERDR_AGENT` and reports `--agent` as the base name of the command it launches
+**A second, smaller finding (fixed 2026-11-26): the identity yolo sent could be wrong for `oh-omp`.**
+Originally the launcher set `HERDR_AGENT` and reported `--agent` as the base name of the command
 ([`herdragent.go:106`, `:115`, `:117`](../../internal/cli/run/herdragent.go)). herdr's `lookup_agent`
 recognizes `omp` and no `oh-omp`, and recognizes `agy`, `muse` and `copilot`
-([`detect/mod.rs`](https://github.com/herdrdev/herdr/blob/v0.9.5/src/detect/mod.rs)). So an
-`oh-omp` pane is probably not identified, and the launcher's report probably fails with the yellow
-"could not register" line. INFERRED: herdr was not run, so a real herdr must confirm it. Core may
-not carry a name table, so the fix is a pack-declared herdr agent name, not a core `switch`.
+([`detect/mod.rs`](https://github.com/herdrdev/herdr/blob/v0.9.5/src/detect/mod.rs)). On 2026-11-26
+`[[program]]` gained `herdr_agent`, `packs/omp/pack.toml:21` set `herdr_agent = "omp"`, and the
+launcher now reports the declared name else the base name ([§8.5](#85-recommendation-and-the-smallest-first-slice));
+a real herdr must still confirm the pane is identified.
 
 ### 8.2 How the channel crosses the jail boundary today
 
@@ -1731,34 +1711,14 @@ exact state from pi or opencode beats the screen reading the hint already gives,
 
 ### 8.6 Questions for the owner
 
-<a id="OQ-HR5"></a>**[OQ-HR5](#OQ-HR5). May a jail see a report-only herdr channel?** This would amend HR-D2
-(no `HERDR_*` handle) and answers [OQ-HR4](#OQ-HR4)'s option B in its narrowest form: no pane can be opened or
-typed into, only state and labels for its own pane.
+None remain open in this document:
 
-_Leaning:_ **not yet.** Do options 1 and 2,
-measure what exact state adds, and decide then. If yes, build pi first: one file, `node:net`, and
-authoritative state.
-
-<a id="OQ-HR6"></a>**[OQ-HR6](#OQ-HR6). Is `yolo pack add herdr` once enough, or should launching inside herdr
-select the pack by itself?**
-
-_Leaning:_ **once.** Auto-selecting widens the jail's reach on a
-detected signal, which `AGENTS.md` reserves for packs that can only limit it. A one-time verb is
-seamless enough, and the banner says what is on.
-
-<a id="OQ-HR7"></a>**[OQ-HR7](#OQ-HR7). For claude, codex, copilot and agy, should herdr's hooks stay out of
-the jail and resume be built on the host?**
-
-_Leaning:_ **yes.** The hooks add no state, and their
-session id feeds a restore that would run a host command
-([§8.3](#83-what-the-extensions-would-add-and-what-they-would-break)). It is [OQ-HR2](#OQ-HR2)'s C by another
-route.
-
-<a id="OQ-HR8"></a>**[OQ-HR8](#OQ-HR8). May the investigation open issues on herdr's repository?** Earlier
-passes did not comment upstream. The asks are in option 2 and would come from the owner's account,
-not an agent's.
-
-_Leaning:_ **yes**, as drafts the owner files.
+| ID | Disposition |
+| :--- | :--- |
+| <a id="OQ-HR5"></a>**[OQ-HR5](#OQ-HR5)** | Moved to [`herdr-agent-integration.md#OQ-HR5`](../design/herdr-agent-integration.md#OQ-HR5) (may a jail's agent report its state to herdr?) |
+| <a id="OQ-HR6"></a>**[OQ-HR6](#OQ-HR6)** | Moved to [`herdr-agent-integration.md#OQ-HR6`](../design/herdr-agent-integration.md#OQ-HR6) (how does a user turn the `herdr` pack on?) |
+| <a id="OQ-HR7"></a>**[OQ-HR7](#OQ-HR7)** | Moved to [`herdr-agent-integration.md#OQ-HR7`](../design/herdr-agent-integration.md#OQ-HR7) (do claude, codex, copilot and agy get herdr's hook inside a jail?) |
+| <a id="OQ-HR8"></a>**[OQ-HR8](#OQ-HR8)** | Closed / not pursued by owner ruling [HR-D10](#HR-D10) (2026-11-26: *"I want to explore everything we can do ourselves without involving upstream"*) |
 
 ### 8.7 Sources
 
