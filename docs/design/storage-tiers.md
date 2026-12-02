@@ -1,19 +1,21 @@
 ---
-status: in-review
-stage: DESIGN
-next: "Rule OQ-BS2 through OQ-BS5 (OQ-BS3 and OQ-BS4 with OQ-STR2 and OQ-STR4), then complete the implementation plan against the tree"
+status: accepted
+stage: DECIDED
+next: "Complete the companion implementation plan (docs/design/storage-tiers-plan.md) against the current tree and implement BS-D1–BS-D18"
 tags: [design, storage, tiers, placement, symlinks]
-summary: "Let an owner name several disks as storage tiers and place individual directories of one workspace on them. The host gets ordinary symbolic links, the jail mounts each tier's per-workspace directory at the same absolute path, and a jail-only copy is a bind of its own; the agent and the owner both see one normal tree."
+summary: "Let an owner name several disks as storage tiers and place individual directories of one workspace on them. The host gets ordinary symbolic links, the jail mounts each tier's per-workspace directory at the same absolute path, and a jail-only copy is a bind of its own; the agent and the owner both see one normal tree. Designer decisions BS-D15–BS-D18 (2026-12-02) settle OQ-BS2–OQ-BS5 and are reversible by the owner."
 ---
 
 # One workspace across several disks, seen as one tree
 
-**Status:** 2026-10-09. Nothing built. Revised around the owner's 2026-10-09 brief, which answered
-[OQ-BS1](#decision-ledger) and replaced the single bulk-scratch proposal of 2026-10-08. Source
-claims re-read at `ccf073633`. MEASURED in this jail (rootful nested Podman 5.8.7 with crun, btrfs):
-the mechanism probes in [Appendix A](#appendix-a-what-was-measured-in-this-jail) and the
-identity probes in [Appendix B](#appendix-b-which-identity-a-non-root-launcher-can-read-on-linux).
-UNMEASURED: rootless Podman, real separate disks, every macOS backend.
+**Status:** 2026-12-02 (audited at `1974d34e3`). Nothing built. [OQ-BS2](#OQ-BS2)–[OQ-BS5](#OQ-BS5)
+are settled 2026-12-02 as designer decisions [BS-D15](#BS-D15)–[BS-D18](#BS-D18) (reversible by the
+owner). Revised from the 2026-10-09 design around the owner's 2026-10-09 brief, which answered
+[OQ-BS1](#decision-ledger) and replaced the single bulk-scratch proposal of 2026-10-08. MEASURED in
+this jail (rootful nested Podman 5.8.7 with crun, btrfs): the mechanism probes in
+[Appendix A](#appendix-a-what-was-measured-in-this-jail) and the identity probes in
+[Appendix B](#appendix-b-which-identity-a-non-root-launcher-can-read-on-linux). UNMEASURED:
+rootless Podman, real separate disks, every macOS backend.
 
 > **In short.** A tier is a host directory on a disk the owner chose, and a workspace part is a
 > directory inside the workspace that lives on one. The host sees an ordinary link, and the jail
@@ -23,23 +25,25 @@ UNMEASURED: rootless Podman, real separate disks, every macOS backend.
 **Why it matters.** An owner with an HDD, an SSD and an NVMe drive wants source on the NVMe and a
 40 GB `target/` or a model directory on the HDD, in one workspace that they also edit on the host.
 
-**The shape.** User config names the tiers. A per-workspace rule maps each path to a tier. The host
-launch makes the links and mounts. `yolo tiers move` moves data between tiers, and only when the
-owner asks.
+**The shape.** User config names the tiers and optional default rules. Per-workspace rules override
+defaults per path. The host launch makes the links and mounts. `yolo tiers move` moves data between
+tiers, and only when the owner asks.
 
-**Cost.** Every tiered path is a symbolic link on the host, which some tools treat differently
-from a directory ([§7](#7-risks)). A launch now depends on every disk its workspace uses.
+**Cost.** Every tiered shared path is a symbolic link on the host, which some tools treat
+differently from a directory ([§7](#7-risks)). A launch now depends on every disk its workspace
+uses.
 
 **Start at [§3](#3-the-mechanism-one-link-two-sides)**: the link plus the mirrored mount. The
 rest follows from it.
 
-**Needs your ruling:** [OQ-BS2](#OQ-BS2), [OQ-BS3](#OQ-BS3), [OQ-BS4](#OQ-BS4), [OQ-BS5](#OQ-BS5).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#decision-ledger));
+[BS-D15](#BS-D15)–[BS-D18](#BS-D18) are designer decisions that the owner may overturn.
 
-**Rule together with:** [OQ-STR2](shared-tool-store-relocation.md#OQ-STR2) and
-[OQ-STR4](shared-tool-store-relocation.md#OQ-STR4), which ask [OQ-BS3](#OQ-BS3)'s and
-[OQ-BS4](#OQ-BS4)'s questions of another directory ([§8.3](#83-rule-these-together)).
-
-**Reads with:** [implementation sketch](storage-tiers-plan.md) (incomplete, not a build hand-off),
+**Reads with:** [implementation sketch](storage-tiers-plan.md) (incomplete seed until a planner
+completes it against the tree), [shared tool store relocation](shared-tool-store-relocation.md)
+(now `DECIDED`; [§8.3](#83-alignment-with-shared-tool-store-relocation) notes how
+[BS-D16](#BS-D16)/[STR-D2](shared-tool-store-relocation.md#STR-D2) align and why
+[BS-D17](#BS-D17)/[STR-D4](shared-tool-store-relocation.md#STR-D4) differ),
 [durable scratch](../reference/jail-home.md#storage-classes-and-the-durable-dir) (restart survival, which this does not change),
 [cache relocation](../plans/cache-relocation.md) (machine caches, which are not workspace parts),
 [VM-local volumes](vm-local-volumes.md) (where a VM jail's jail-only copies go).
@@ -69,7 +73,7 @@ Terms, each coined here unless it says otherwise:
   `dist` or `data`.
 - **Jail-only part.** A part on the [per-side path](../reference/jail-state-separation-design.md)
   set (`.venv`, `node_modules`, the mise venv path and `per_side_paths`). The jail already has its
-  own copy of each, bound over the host's ([`mounts.go`](../../internal/cli/run/mounts.go#L105-L148)).
+  own copy of each, bound over the host's ([`mounts.go`](../../internal/cli/run/mounts.go#L107-L150)).
   The rule places that jail copy.
 - **Tier directory.** `<tier root>/yolo-tiers/<workspace id>/`: one workspace's directory on one
   tier, created by yolo. A jail sees only its own.
@@ -103,17 +107,17 @@ Principles:
 
 ## 2. What exists today
 
-Re-read at `ccf073633`; links are evidence, not an edit plan.
+Audited against `1974d34e3` (2026-12-02); links are evidence, not an edit plan.
 
 | Existing piece | What it gives a tier design | What it lacks |
 | :--- | :--- | :--- |
 | Workspace bind at `/workspace` | The jail sees the host tree live | The jail path differs from the host path, so a **relative** link out of the workspace resolves differently on each side |
-| Per-side shadows ([`venvShadowMountArgs`](../../internal/cli/run/mounts.go#L105-L148)) | A jail-only copy is already a bind from `<workspace>/.yolo/home/venv-shadows/<rel>`; choosing its source is all a tier needs | A part that is a **link on the host is skipped** with a warning, and the jail then uses the host's copy ([`mounts.go:116`](../../internal/cli/run/mounts.go#L116-L121)) |
-| Podman makes mountpoints in the live workspace | Documented and accepted ([`mounts.go`](../../internal/cli/run/mounts.go#L122-L138)) | Nothing |
-| `cache_relocations` | Trusted user-scope loading ([`relocations.go`](../../internal/config/relocations.go)) | Machine caches only. Its presence check is that the target's parent exists, and then [`EnsureCacheRelocations`](../../internal/storage/ensure.go#L90) creates the last component, so a target under an unmounted drive's mountpoint lands on the disk beneath it |
-| Read-write context mounts | The refusal set ([`rwMountRefusal`](../../internal/config/mounts.go#L338), [here](../reference/context-mounts.md#the-refusal-set)) and the writable-source scope rule ([`WritableSourceScopeBreach`](../../internal/paths/workspacescope.go#L169)) | One source for every workspace, at `/ctx/...`, not inside the workspace tree |
+| Per-side shadows ([`venvShadowMountArgs`](../../internal/cli/run/mounts.go#L107-L150)) | A jail-only copy is already a bind from `<workspace>/.yolo/home/venv-shadows/<rel>`; choosing its source is all a tier needs | A part that is a **link on the host is skipped** with a warning, and the jail then uses the host's copy ([`mounts.go:118`](../../internal/cli/run/mounts.go#L118-L123)) |
+| Podman makes mountpoints in the live workspace | Documented and accepted ([`mounts.go`](../../internal/cli/run/mounts.go#L124-L140)) | Nothing |
+| `cache_relocations` | Trusted user-scope loading ([`relocations.go`](../../internal/config/relocations.go#L66)) | Machine caches only. Its presence check is that the target's parent exists, and then [`EnsureCacheRelocations`](../../internal/storage/ensure.go#L90) creates the last component, so a target under an unmounted drive's mountpoint lands on the disk beneath it |
+| Read-write context mounts | The refusal set ([`rwMountRefusal`](../../internal/config/mounts.go#L428), [here](../reference/context-mounts.md#the-refusal-set)) and the writable-source scope rule ([`WritableSourceScopeBreach`](../../internal/paths/workspacescope.go#L218)) | One source for every workspace, at `/ctx/...`, not inside the workspace tree |
 | Per-workspace properties file ([`workspacefile.go`](../../internal/config/workspacefile.go)) | Host-side, yolo-written per-workspace state, named `<folder>-<hash>` | No tier key |
-| macos-user relocation links ([`ctxlinks.go`](../../internal/macosuser/ctxlinks.go)) | macos-user already delivers by laying links plus Seatbelt rules, and admits targets under `/Volumes` with a write probe ([CR-D2](../plans/cache-relocation.md#CR-D2)) | Not wired to workspace parts |
+| macOS Seatbelt relocation links ([`ctxlinks.go`](../../internal/macosuser/ctxlinks.go)) | `seatbelt-self` and `seatbelt-yolo-account` already deliver by laying links plus Seatbelt rules, and admit targets under `/Volumes` with a write probe ([CR-D2](../plans/cache-relocation.md#CR-D2)) | Not wired to workspace parts |
 
 Rulings this does not reopen:
 
@@ -161,15 +165,15 @@ to know.
 
 ### 3.2 Jail-only parts
 
-A jail-only part has no host link. Its per-side bind takes `<tier dir>/jail/<rel>` as its source
-in place of `.yolo/home/venv-shadows/<rel>`, and keeps `/workspace/<rel>` as its destination. In
-the jail it stays a real directory, so the [§7](#7-risks) link risks do not apply to it.
-Whether the host's own copy also moves is [OQ-BS5](#OQ-BS5).
+A jail-only part has no host link ([BS-D18](#BS-D18)). Its per-side bind takes
+`<tier dir>/jail/<rel>` as its source in place of `.yolo/home/venv-shadows/<rel>`, and keeps
+`/workspace/<rel>` as its destination. In the jail it stays a real directory, so the
+[§7](#7-risks) link risks do not apply to it. The host's own copy, if host tools create one, stays
+on the workspace tier.
 
-The two layouts cannot be combined at one path. crun refuses to bind onto a destination that
-is a link ([A2](#appendix-a-what-was-measured-in-this-jail)), so the shadow for a linked path has to
-target the link's resolved mirror path ([A2b](#appendix-a-what-was-measured-in-this-jail)). The
-recommended answer to [OQ-BS5](#OQ-BS5) avoids that path.
+Because the two layouts are never combined at one path, crun's refusal to bind onto a symlink
+destination ([A2](#appendix-a-what-was-measured-in-this-jail)) is avoided without redirecting the
+shadow to a mirror path ([A2b](#appendix-a-what-was-measured-in-this-jail)).
 
 ### 3.3 What the jail is given
 
@@ -209,41 +213,58 @@ refuses when the old `.owner` names a workspace that still exists.
 
 ### 4.1 Configuration
 
-Tier roots are owner-written user config. The keys are proposed, not shipped:
+Tier roots and optional user-scope default rules ([BS-D15](#BS-D15)) are owner-written user config
+in `~/.config/yolo-jail/config.toml` (legacy JSONC is read while JSONC remains supported). The keys
+are proposed, not shipped:
 
-```jsonc
-// ~/.config/yolo-jail/config.jsonc (or a trusted include)
-{
-  "storage_tiers": {
-    "hdd":  "/mnt/hdd/yolo",
-    "nvme": "/mnt/nvme/yolo"
-  }
-}
+```toml
+# ~/.config/yolo-jail/config.toml (user scope, or a trusted include)
+[storage_tiers]
+hdd  = "/mnt/hdd/yolo"
+nvme = "/mnt/nvme/yolo"
+
+[storage_tier_defaults]
+target       = "hdd"
+node_modules = "nvme"
 ```
 
-- **Default:** absent means no tiers: no directories, mounts, links or new refusals.
+- **Default:** absent or empty `storage_tiers` means no tiers: no directories, mounts, links or new
+  refusals. Absent or empty `storage_tier_defaults` means no default rules apply.
 - **Names:** `[a-z][a-z0-9-]{0,31}`; `workspace` is reserved. **Roots:** absolute and existing,
   with a leading `~/` expanded. A root with `:` in it is refused because Podman cannot mount it.
 - **Scope:** user config and its trusted includes only. A workspace config, a pack or the in-jail
-  snapshot cannot name a root ([BS-D11](#decision-ledger)).
+  snapshot cannot name a root or a default rule ([BS-D11](#decision-ledger)).
+- **User-scope default rules ([BS-D15](#BS-D15)):** `storage_tier_defaults` maps literal
+  workspace-relative part paths ([§4.2](#42-what-may-be-a-part)) to a tier name declared in
+  `storage_tiers` (or `workspace`). Defaults apply to every launched workspace unless overridden
+  by a per-workspace rule; every workspace launched with an active default leaves its directory on
+  that tier. An unknown tier name or invalid part path in `storage_tier_defaults` is refused during
+  config validation (`yolo config check` and launch). A default that names a path with tracked
+  files in a given workspace is reported and skipped for that workspace
+  ([§4.2](#42-what-may-be-a-part)).
 - **Preparing a tier:** `yolo tiers init <name>` on the host checks the root
-  ([§5.1](#51-admitting-a-tier)), creates `yolo-tiers/` with a marker, and records the mount
-  identity and capabilities in yolo's host state. A configured tier that was never initialized is
+  ([§5.1](#51-admitting-a-tier)), creates `yolo-tiers/` with its `.yolo-tier` marker, and records
+  the mount identity and capabilities in yolo's host state
+  (`~/.local/share/yolo-jail/tiers-state.json`). A configured tier that was never initialized is
   reported by `yolo check` and by any launch that uses it. Both name the `init` command.
 
-Rules are per workspace. yolo writes them, on the host, to the per-workspace properties file:
+Per-workspace rules override `storage_tier_defaults` for that workspace. Host yolo writes them to
+the per-workspace file under `~/.config/yolo-jail/workspaces/`
+([`workspacefile.go`](../../internal/config/workspacefile.go)):
 
 ```console
 $ yolo tiers set target hdd        # record the rule; print the move command if target/ holds data
 $ yolo tiers set data/models hdd
-$ yolo tiers set target workspace  # override a default (OQ-BS2) back to the workspace's own disk
-$ yolo tiers unset data/models     # drop the rule; the data stays where it is
-$ yolo tiers status                # every part: rule, where its data actually is, and drift
+$ yolo tiers set target workspace  # override a default (BS-D15) back to the workspace's own disk
+$ yolo tiers unset data/models     # drop the per-workspace rule (any default applies again); data stays where it is
+$ yolo tiers status                # every part: effective rule (per-workspace or default), where its data is, and drift
 ```
 
-User-scope default rules for every workspace (`"node_modules": "hdd"`) are
-[OQ-BS2](#OQ-BS2). Run inside a jail, `set`, `unset`, `move`, `adopt` and `forget` refuse and
-print the host command. `status` works in the jail and reports the running jail's grants.
+If a per-workspace rule overlaps an ancestor or descendant in `storage_tier_defaults` (for example,
+default `data` and per-workspace `data/models`), `yolo tiers set` refuses naming the conflicting
+default and `yolo tiers set <ancestor> workspace`, and launch reports and skips the conflicting
+entry. Run inside a jail, `init`, `set`, `unset`, `move`, `adopt` and `forget` refuse and print the
+host command. `status` works in the jail and reports the running jail's grants.
 
 ### 4.2 What may be a part
 
@@ -298,15 +319,33 @@ At `init`, and at every launch and `yolo check` that uses the tier:
 1. Resolve the root once and use that path for every later step. A root that is a link to a
    directory is allowed; a dangling one is refused.
 2. Refuse a root that is, contains or lies inside a credential-boundary directory, through
-   [`WritableSourceScopeBreach`](../../internal/paths/workspacescope.go#L169). Refuse a tier
+   [`WritableSourceScopeBreach`](../../internal/paths/workspacescope.go#L218). Refuse a tier
    directory that overlaps the workspace in either direction. Refuse a mirror collision
    ([§3.3](#33-what-the-jail-is-given)).
-3. Prove the disk is the one recorded at `init` ([OQ-BS3](#OQ-BS3)). Never create `yolo-tiers/`
-   outside `init`. A missing `yolo-tiers/` means the wrong or absent disk, not a first use.
+3. Prove the disk is the one recorded at `init` ([BS-D16](#BS-D16), matching
+   [`STR-D2`](shared-tool-store-relocation.md#STR-D2)): open the resolved root (triggering any
+   systemd `autofs` automount), query its `statx` mount ID, verify `(mount_point, fs_type)` in
+   `/proc/self/mountinfo` against the record saved by `init` in
+   `~/.local/share/yolo-jail/tiers-state.json` (never in the jail-mounted cache), and verify the
+   regular marker file `<root>/yolo-tiers/.yolo-tier` (opened `O_NOFOLLOW`, above every directory
+   mounted into a jail) matches the recorded `tier_id`. Never create `yolo-tiers/` outside `init`.
+   A missing `yolo-tiers/` or mismatched `(mount_point, fs_type)` / `tier_id` means the wrong or
+   absent disk, not a first use.
 4. At `init` only, probe and record what the filesystem supports: links, Unix permission bits,
    and the `noexec` mount option (read from mountinfo, with nothing executed). A jail-only part's
    rule onto a tier without links or with `noexec` is refused, because `.venv` and `node_modules`
    need both. A shared part is allowed there, and the briefing says what that tier lacks.
+
+**Pure vs. effectful split and one-writer rules.** Rule merging (`storage_tier_defaults` +
+per-workspace overrides), path validation ([§4.2](#42-what-may-be-a-part)), mirror-collision
+checks ([§3.3](#33-what-the-jail-is-given)), and mount-plan assembly are pure over resolved paths
+and probed state. The effectful shell owns `EvalSymlinks`,
+`statx` + `/proc/self/mountinfo` reads, marker checks, lock acquisition, directory/link creation,
+and `info/exclude` updates. Sole writers: `yolo tiers init` atomically writes
+`~/.local/share/yolo-jail/tiers-state.json` and `<root>/yolo-tiers/.yolo-tier`; `yolo tiers set` /
+`unset` / `forget` write per-workspace tier rules; host launch and `yolo tiers move` / `adopt` /
+`forget` (serialized by the per-workspace tier lock) mutate managed workspace links and
+`yolo-tiers/<id>/`.
 
 ### 5.2 Each fresh launch
 
@@ -332,7 +371,7 @@ uses the running jail's mounts and reports when the current rules differ from th
 
 | Condition | Behavior |
 | :--- | :--- |
-| A tier this workspace uses (a rule or a managed link) fails admission | **Refuse the launch** before creating anything. Name the tier, its root, the recorded mount and the parts on it. The next step is to mount the disk and rerun. If the disk is gone for good, run `yolo tiers forget <tier>`, which removes this workspace's links and rules for that tier after asking. Tools then recreate those directories on the workspace tier |
+| A tier this workspace uses (a rule or a managed link) fails admission | **Refuse the launch** before creating anything. Name the tier, its root, the recorded vs. observed mount and the parts on it. Next steps: mount the disk and rerun; re-run `yolo tiers init <tier>` if the disk was intentionally replaced or reformatted; or, if the disk is gone for good, run `yolo tiers forget <tier>`, which removes this workspace's links and rules for that tier after asking. Tools then recreate those directories on the workspace tier |
 | A tier this workspace does not use is missing | No effect, not even a warning |
 | A tier fills up | Writes fail with the filesystem's error. Nothing spills to another disk |
 | A disk is removed during a session | Open files fail. Nothing is detected or recovered. Restore the disk and relaunch |
@@ -416,7 +455,7 @@ size it is about to copy and asks before copying more than 1 GiB. `--yes` skips 
 | :--- | :--- |
 | A tool deletes the link by name and recreates the directory on the workspace tier (`rm -rf target` measured; Rust's `remove_dir_all` documents the same behavior) | Each launch reports the drift and names `move`, and the briefing warns. Data written in the meantime sits on the workspace tier |
 | Code that finds the project root by walking up from a file's real path finds nothing (measured with Node, [A4](#appendix-a-what-was-measured-in-this-jail)) | Applies to shared parts only; jail-only parts are real directories in the jail. If a tool breaks, set that part back to `workspace` |
-| Python's `venv` refuses to create into a linked `.venv` (measured, 3.14.7; `uv venv` writes through the link) | Jail-only `.venv` is a real directory in the jail. A host link exists only if [OQ-BS5](#OQ-BS5) rules B |
+| Python's `venv` refuses to create into a linked `.venv` (measured, 3.14.7; `uv venv` writes through the link) | Jail-only `.venv` is a real directory in the jail and has no host link ([BS-D18](#BS-D18)), so neither side hits this |
 | The jail rewrites a link to reach host files | Mounts come from trusted roots and the id only. `move` acts only on links into this workspace's tier directories ([BS-D5](#decision-ledger)) |
 | A launch now fails when a disk does | That is the purpose (P3), and `forget` handles a disk that is gone for good |
 | Files root owns on a rootful Podman tier | Same as every rootful bind ([context-mounts](../reference/context-mounts.md#ownership)); `move` reports what it could not delete |
@@ -427,11 +466,12 @@ size it is about to copy and asks before copying more than 1 GiB. `--yes` skips 
 
 ### 8.1 Backends
 
-| Backend | First delivery (leaning of [OQ-BS4](#OQ-BS4)) |
+| Setup | Delivery ([BS-D17](#BS-D17)) |
 | :--- | :--- |
-| Linux Podman, rootless and rootful | Supported: links, mirror mounts, jail-only binds |
-| macos-user | Second delivery. One copy on each side, so every part is a shared link, granted by Seatbelt rules the way [`ctxlinks.go`](../../internal/macosuser/ctxlinks.go) grants relocation targets, with a write probe under the session profile ([CR-D2](../plans/cache-relocation.md#CR-D2)). UNMEASURED |
-| Apple Container, Podman machine | Refused while any tier rule applies, naming the backend and `yolo tiers status`. Their jail-only copies belong on [VM-local volumes](vm-local-volumes.md), and a shared part would be one more virtiofs share per tier |
+| Linux `podman-self`, rootless and rootful | Supported in the first delivery: links, mirror mounts, jail-only binds. Rootful tier files carry the same host-root ownership as every rootful bind ([§5.4](#54-moving-a-part), [§7](#7-risks)) |
+| `yolo host` | Supported in the first delivery: applies rules and links, mounts nothing ([§5.6](#56-other-launch-kinds)) |
+| `seatbelt-self`, `seatbelt-yolo-account` (`internal/macosuser`) | Second delivery. One copy on each side, so every part is a shared link, granted by Seatbelt rules the way [`ctxlinks.go`](../../internal/macosuser/ctxlinks.go) grants relocation targets, with a write probe under the session profile ([CR-D2](../plans/cache-relocation.md#CR-D2)). UNMEASURED |
+| `apple-container-self`, macOS Podman Machine | Refused while any tier rule applies, naming the active setup and `yolo tiers status`. Their jail-only copies belong on [VM-local volumes](vm-local-volumes.md), and a shared part would be one more virtiofs share per tier |
 
 Yolo checks no version of Podman, crun or git. When a tool's behavior breaks, the fix goes in at
 that point (owner ruling 2026-10-09, [BS-D12](#decision-ledger)).
@@ -452,89 +492,24 @@ that point (owner ruling 2026-10-09, [BS-D12](#decision-ledger)).
 - `git status` stays clean with a linked part whose `.gitignore` entry ends in a slash.
 - `yolo prune` leaves every tier directory alone.
 
-### 8.3 Rule these together
+### 8.3 Alignment with shared tool store relocation
 
-[OQ-BS3](#OQ-BS3) and [OQ-STR2](shared-tool-store-relocation.md#OQ-STR2) both ask how yolo knows a
-disk is mounted. One answer should cover both, and `cache_relocations`' parent-exists check
-should adopt it. [OQ-BS4](#OQ-BS4) and [OQ-STR4](shared-tool-store-relocation.md#OQ-STR4) both ask
-which setups ship first; this doc leans rootful too, and that one leans rootless only.
+- **Disk-presence verification aligns:** [BS-D16](#BS-D16) and
+  [STR-D2](shared-tool-store-relocation.md#STR-D2) both verify `/proc/self/mountinfo`
+  (`statx` mount ID → `(mount_point, fs_type)`) plus a marker file, and `cache_relocations`'
+  parent-exists check should adopt the same primitive.
+- **First-delivery setup scope differs deliberately:** [BS-D17](#BS-D17) ships both rootless and
+  rootful Linux `podman-self` (plus `yolo host`) because rootful workspace binds already produce
+  root-owned build artifacts and [§5.4](#54-moving-a-part)/[§7](#7-risks) handle them, whereas
+  [STR-D4](shared-tool-store-relocation.md#STR-D4) restricts the shared `mise_store` to rootless
+  Linux `podman-self` until rootful ownership policy for a shared tool store is settled. Both are
+  designer decisions that the owner may overturn.
 
 ## 9. Open questions
 
-The body describes the leaning branch of each question. Nothing is authorized for implementation
-until all four are answered.
-
-1. 💬 **OQ-BS2: Do user-scope default rules apply to every workspace?**
-
-   The owner wants `node_modules` and `target` on the SSD in every project, not set one by one.
-
-   - **A — Defaults in user config, applied to every workspace.** A per-workspace rule overrides
-     one, `workspace` included. Every workspace launched leaves a directory on that tier.
-   - **B — Per-workspace rules only.** Each workspace needs `yolo tiers set` before anything
-     moves.
-
-   <!-- vantage: question id=OQ-BS2 leaning="A — the brief asks for easy and seamless; defaults make a new workspace tiered on its first launch, and an override restores any one of them." -->
-
-   _Leaning:_ A — the brief asks for easy and seamless; defaults make a new workspace tiered on its first launch, and an override restores any one of them.
-
-   **Answer:**
-
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-BS3: How does yolo prove a tier's disk is the one that is mounted?**
-
-   The HDD fails to mount after a reboot, and `/mnt/hdd` is now an empty directory on the SSD.
-   Background: [Appendix B](#appendix-b-which-identity-a-non-root-launcher-can-read-on-linux).
-
-   - **A — Recorded at `init`.** Mount point and filesystem type from mountinfo, plus the
-     `yolo-tiers/` marker. Nothing for the owner to type. Works for ZFS, mergerfs and network
-     shares. A different disk mounted at the same place with a copied marker passes.
-   - **B — An owner-typed filesystem UUID.** Exact, but ZFS, mergerfs and network shares cannot
-     have one, and btrfs needs a special lookup.
-   - **C — The root exists.** Today's `cache_relocations` behavior; the SSD fills.
-
-   <!-- vantage: question id=OQ-BS3 leaning="A — it catches the unmounted-disk case for every filesystem type with no owner input; the copied-marker case needs deliberate action." -->
-
-   _Leaning:_ A — it catches the unmounted-disk case for every filesystem type with no owner input; the copied-marker case needs deliberate action.
-
-   **Answer:**
-
-   > _(empty — fill in when decided)_
-
-3. 💬 **OQ-BS4: Which setups must the first delivery support?**
-
-   One owner runs rootless Podman, one rootful Podman, and one macOS.
-
-   - **A — Linux Podman, rootless and rootful.** macos-user follows. VM backends are refused
-     with their reason. Rootful tier files are host-root-owned.
-   - **A′ — Rootless Linux Podman only.** Matches [OQ-STR4](shared-tool-store-relocation.md#OQ-STR4)'s leaning.
-   - **B — Every backend at once.** Waits on Mac measurements.
-
-   <!-- vantage: question id=OQ-BS4 leaning="A — the mechanism is measured on Linux Podman, and rootful costs only the sudo-to-clean every rootful bind already has." -->
-
-   _Leaning:_ A — the mechanism is measured on Linux Podman, and rootful costs only the sudo-to-clean every rootful bind already has.
-
-   **Answer:**
-
-   > _(empty — fill in when decided)_
-
-4. 💬 **OQ-BS5: Does a rule on `node_modules` or `.venv` also move the host's own copy?**
-
-   On a container backend the jail and the host each have a copy ([§3.2](#32-jail-only-parts)).
-
-   - **A — The jail's copy only.** It stays a real directory in the jail. The host's copy, if
-     host tools made one, stays on the workspace tier.
-   - **B — Both copies.** The host gets a link, and the jail's bind moves to the link's mirror
-     path (measured, [A2b](#appendix-a-what-was-measured-in-this-jail)). Both sides then see a
-     link, and Python's `venv` refuses it.
-
-   <!-- vantage: question id=OQ-BS5 leaning="A — the jail's copy is the one yolo owns, and it stays a real directory; B buys host-side placement at the cost of a link in the jail." -->
-
-   _Leaning:_ A — the jail's copy is the one yolo owns, and it stays a real directory; B buys host-side placement at the cost of a link in the jail.
-
-   **Answer:**
-
-   > _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision Ledger](#decision-ledger)
+([OQ-BS2](#OQ-BS2)/[BS-D15](#BS-D15) through [OQ-BS5](#OQ-BS5)/[BS-D18](#BS-D18) are designer
+decisions from 2026-12-02 that the owner may overturn).
 
 ## Decision Ledger
 
@@ -559,6 +534,10 @@ owner asked for, taken as the maintainer delegated such choices on 2026-10-04 (s
 | BS-D12 | *The owner, 2026-10-09:* no gating on "tested" versions of external tools; fix when one breaks | 2026-10-09 | [§8.1](#81-backends) | — |
 | BS-D13 | A nested jail gets no tiers; `yolo host` applies links and mounts nothing | 2026-10-09 | [§5.6](#56-other-launch-kinds) | — |
 | BS-D14 | Reapers and `prune` never touch `yolo-tiers/`; `stores` lists tiers and orphaned directories | 2026-10-09 | [§5.5](#55-inventory-reclamation-and-reporting) | — |
+| <a id="BS-D15"></a><a id="OQ-BS2"></a>**BS-D15 ([OQ-BS2](#OQ-BS2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — user-scope default rules (`storage_tier_defaults` in `~/.config/yolo-jail/config.toml`) apply to every workspace**, with per-workspace rules (including `workspace`) overriding them. Makes new workspaces tiered on first launch without per-repo setup, matching the brief's goal of easy, seamless tiering. Rejected alternative: **B** (per-workspace rules only — requires `yolo tiers set` in every project before anything uses a tier). | 2026-12-02 | [§4.1](#41-configuration) | — |
+| <a id="BS-D16"></a><a id="OQ-BS3"></a>**BS-D16 ([OQ-BS3](#OQ-BS3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — prove disk presence via `/proc/self/mountinfo` (`statx` mount ID → `(mount_point, fs_type)`) recorded at `yolo tiers init` in `~/.local/share/yolo-jail/tiers-state.json` plus a regular `<root>/yolo-tiers/.yolo-tier` marker (`O_NOFOLLOW`)**, aligning with [`STR-D2`](shared-tool-store-relocation.md#STR-D2). Works unprivileged across btrfs, ext4, XFS, ZFS, mergerfs, NFS and SMB with no owner-typed UUID. Rejected alternatives: **B** (owner-typed filesystem UUID — unavailable on ZFS, mergerfs and network shares, and fails `FS_IOC_GETFSUUID` on btrfs); **C** (root-exists only — silently fills the underlying disk when a mount is absent). | 2026-12-02 | [§5.1](#51-admitting-a-tier), [§8.3](#83-alignment-with-shared-tool-store-relocation) | — |
+| <a id="BS-D17"></a><a id="OQ-BS4"></a>**BS-D17 ([OQ-BS4](#OQ-BS4))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — first delivery supports Linux `podman-self` (both rootless and rootful) plus `yolo host`** (links only, no mounts); `seatbelt-self` and `seatbelt-yolo-account` follow in a second delivery; `apple-container-self` and macOS Podman Machine refuse while any tier rule applies. Deliberately broader than [`STR-D4`](shared-tool-store-relocation.md#STR-D4) (rootless-only for shared `mise_store`) because rootful workspace binds already produce root-owned build artifacts and [§5.4](#54-moving-a-part)/[§7](#7-risks) handle them. Rejected alternatives: **A′** (rootless Linux Podman only — unnecessarily blocks rootful Linux setups where the mechanism is already measured); **B** (all backends at once — blocks Linux delivery on unmeasured macOS work). | 2026-12-02 | [§8.1](#81-backends), [§8.3](#83-alignment-with-shared-tool-store-relocation) | — |
+| <a id="BS-D18"></a><a id="OQ-BS5"></a>**BS-D18 ([OQ-BS5](#OQ-BS5))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — a rule on a jail-only part (`node_modules`, `.venv`, `per_side_paths`) moves only the jail's per-side bind source**, keeping `/workspace/<rel>` a real directory inside the jail and leaving any host-side copy on the workspace tier. Avoids symlink hazards (including Python `venv` refusing linked `.venv`) inside the jail. Rejected alternative: **B** (move both copies via host link + mirror-path shadow — exposes both sides to symlink breakage). | 2026-12-02 | [§3.2](#32-jail-only-parts), [§7](#7-risks) | — |
 
 ## Appendix A: what was measured in this jail
 
@@ -595,5 +574,5 @@ Carried from the 2026-10-08 revision. Measured on the maintainer's host (btrfs o
 
 A UUID takes several steps to find and does not exist for ZFS datasets, mergerfs pools, NFS or
 SMB, which are common ways to run a large HDD pool. The mountinfo step alone finds which mount
-contains a root, and that is what [OQ-BS3](#OQ-BS3)'s option A records. A systemd automount
+contains a root, and that is what [BS-D16](#BS-D16) records. A systemd automount
 shows as `autofs` until first access, so the check opens the root first.

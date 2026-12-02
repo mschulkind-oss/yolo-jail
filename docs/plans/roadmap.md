@@ -395,6 +395,22 @@ needs a ruling or a Mac sits in the others.
      warning on attach), and external-store / inactive-default exclusion from
      `yolo prune --dedup-global`. Next step: implement `STR-D1`–`STR-D6` following
      [the completed implementation plan](shared-tool-store-relocation.md).
+   - [One workspace across several disks, seen as one tree (`BS-D1`–`BS-D18`)](../design/storage-tiers.md#decision-ledger):
+     Nothing built yet;
+     [OQ-BS2](../design/storage-tiers.md#OQ-BS2)–[OQ-BS5](../design/storage-tiers.md#OQ-BS5)
+     are settled 2026-12-02 as designer decisions
+     [BS-D15](../design/storage-tiers.md#BS-D15)–[BS-D18](../design/storage-tiers.md#BS-D18)
+     (reversible by the owner): user-scope default rules (`storage_tier_defaults` in
+     `~/.config/yolo-jail/config.toml`) with per-workspace overrides (including `workspace`),
+     disk-presence verification via `/proc/self/mountinfo` (`statx` mount ID →
+     `(mount_point, fs_type)`) recorded at `yolo tiers init` in
+     `~/.local/share/yolo-jail/tiers-state.json` plus `<root>/yolo-tiers/.yolo-tier` (aligning with
+     `STR-D2`), first delivery on Linux `podman-self` (both rootless and rootful) plus `yolo host`
+     (`seatbelt-self` and `seatbelt-yolo-account` second delivery; VM setups refused while any tier
+     rule applies), and jail-only parts moving only the jail's per-side bind source with no host
+     link. Next step: a planner completes
+     [the companion plan sketch](../design/storage-tiers-plan.md) against the current tree and
+     implements `BS-D1`–`BS-D18`.
 
 ## Independent design review
 
@@ -450,10 +466,10 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     [image paste](../design/image-paste.md), and
     [herdr's image paste in a jail](../research/herdr-image-paste.md) are all now `DECIDED`.
 
-22. Storage: [how one workspace splits across storage tiers](../design/storage-tiers.md)
-    with [its sketch](../design/storage-tiers-plan.md) (beside [the shared tool store's relocation contract](../design/shared-tool-store-relocation.md),
-    now `DECIDED` via designer decisions `STR-D1`–`STR-D6`); and [isolating ordinary jail caches](../design/cache-isolation.md), which needs safe
-    reclamation alongside it.
+22. Storage: [isolating ordinary jail caches](../design/cache-isolation.md), which needs safe
+    reclamation alongside it (beside [the shared tool store's relocation contract](../design/shared-tool-store-relocation.md),
+    now `DECIDED` via designer decisions `STR-D1`–`STR-D6`, and [how one workspace splits across storage tiers](../design/storage-tiers.md)
+    with [its sketch](../design/storage-tiers-plan.md), now `DECIDED` via designer decisions `BS-D15`–`BS-D18`).
 
 23. Calls left at one decision each, each with its facts and a leaning: [the `:ro` degradation rows](../design/composed-file-permissions.md),
     [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3), [the wording style of yolo's messages](../design/message-style.md),
