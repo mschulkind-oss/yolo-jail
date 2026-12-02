@@ -1,0 +1,14 @@
+{
+  "upstream": "herdr",
+  "tag": "v0.9.5",
+  "version": "0.9.5",
+  "marker_key": "HERDR_INTEGRATION_VERSION=",
+  "files": {
+    "files/pi/herdr-agent-state.ts": {
+      "agent": "pi",
+      "into": ".pi/agent/extensions/herdr-agent-state.ts",
+      "sha256": "2c5272d732b475bbf91a027203b1f98d25fe43d2c1402530a442b288aeaca1e4",
+      "marker": 9
+    }
+  }
+}

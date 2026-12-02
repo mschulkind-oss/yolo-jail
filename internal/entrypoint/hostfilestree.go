@@ -58,7 +58,10 @@ type HostFilesRequest struct {
 // about.
 func RenderHostFiles(p *packload.Pack, homeDir string, req HostFilesRequest, observe bool) ([]HostRenderResult, error) {
 	var out []HostRenderResult
-	type job struct{ src, dest, root string }
+	type job struct {
+		src, dest, root string
+		prov            *hostFileProvenance
+	}
 	var jobs []job
 	// ship is what this pack delivers now: every destination path, plus every destination ROOT
 	// whose contribution is declared but whose tree this run could not read. The retire below
@@ -75,6 +78,19 @@ func RenderHostFiles(p *packload.Pack, homeDir string, req HostFilesRequest, obs
 			// not its to retire either.
 			ship.roots = append(ship.roots, destRoot)
 			continue
+		}
+		var fp *packload.FileProvenance
+		if c.Provenance != "" {
+			loaded, perr := packload.LoadFileProvenance(filepath.Join(p.Root, filepath.FromSlash(c.Provenance)))
+			if perr != nil {
+				ship.roots = append(ship.roots, destRoot)
+				out = append(out, HostRenderResult{
+					Surface: p.Name + "/files", Path: destRoot,
+					Action: "refused: could not load provenance (" + perr.Error() + ")",
+				})
+				continue
+			}
+			fp = loaded
 		}
 		src := filepath.Join(p.Root, filepath.FromSlash(c.From))
 		if _, err := os.Stat(src); err != nil {
@@ -103,7 +119,21 @@ func RenderHostFiles(p *packload.Pack, homeDir string, req HostFilesRequest, obs
 			if rel != "" {
 				root = destRoot // a DIRECTORY contribution: its root bounds a later sweep
 			}
-			jobs = append(jobs, job{filepath.Join(src, rel), dest, root})
+			var prov *hostFileProvenance
+			if fp != nil {
+				key := filepath.ToSlash(c.From)
+				if rel != "" {
+					key = filepath.ToSlash(filepath.Join(c.From, rel))
+				}
+				if pf, ok := fp.Files[key]; ok {
+					prov = &hostFileProvenance{
+						Upstream:  fp.Upstream,
+						MarkerKey: fp.MarkerKey,
+						File:      pf,
+					}
+				}
+			}
+			jobs = append(jobs, job{filepath.Join(src, rel), dest, root, prov})
 		}
 	}
 	for _, s := range p.Decl.Slots() {
@@ -126,30 +156,107 @@ func RenderHostFiles(p *packload.Pack, homeDir string, req HostFilesRequest, obs
 	// same name) is cleared before the render below needs the path.
 	out = append(out, retireHostFiles(p.Name, homeDir, req, ship, observe)...)
 	for _, j := range jobs {
-		out = append(out, renderOneHostFile(p.Name, j.src, j.dest, j.root, req, observe))
+		out = append(out, renderOneHostFile(p.Name, j.src, j.dest, j.root, j.prov, req, observe))
 	}
 	return out, nil
 }
 
 // renderOneHostFile is the per-path ownership decision plus the write.
-func renderOneHostFile(pack, srcPath, dest, root string, req HostFilesRequest, observe bool) HostRenderResult {
+func renderOneHostFile(pack, srcPath, dest, root string, prov *hostFileProvenance, req HostFilesRequest, observe bool) HostRenderResult {
 	id := pack + "/files"
 	res := HostRenderResult{Surface: id, Path: dest}
 
-	_, statErr := os.Lstat(dest)
+	fi, statErr := os.Lstat(dest)
 	occupied := statErr == nil
 	owned := req.Manifest != nil && req.Manifest.OwnedBy(dest, pack)
 
+	// Never follow a symlink at the destination (no-symlink-guessing-principle.md).
+	if occupied && fi.Mode()&os.ModeSymlink != 0 {
+		res.Action = "refused: exists as a symlink and yolo never follows symlinks; to let yolo manage it: mv it aside, then run yolo host apply"
+		return res
+	}
+
+	replacePristineOlder := false
 	if occupied && !owned {
-		// THE host-notch rule. `files` being sole-owned settles which PACK may claim the
-		// path; it says nothing about a file the user put there first. Report and stop.
-		res.Action = "refused: exists and yolo has no record of writing it — left untouched"
 		if req.Manifest != nil {
 			if owner, recorded := req.Manifest.Owner(dest); recorded {
 				res.Action = fmt.Sprintf("refused: belongs to pack %q — left untouched", owner)
+				return res
 			}
 		}
-		return res
+		if !fi.Mode().IsRegular() {
+			res.Action = "refused: exists and is not a regular file; to let yolo manage it: mv it aside, then run yolo host apply"
+			return res
+		}
+		srcBytes, sErr := os.ReadFile(srcPath)
+		existingBytes, eErr := readRegularFileNoFollow(dest)
+		if sErr != nil || eErr != nil {
+			res.Action = "refused: exists and yolo has no record of writing it — left untouched; to let yolo manage it: mv it aside, then run yolo host apply"
+			return res
+		}
+		var provFile *packload.ProvenanceFile
+		var markerKey string
+		if prov != nil {
+			provFile = &prov.File
+			markerKey = prov.MarkerKey
+		}
+		disp, newerMarker := ClassifyExistingHostFile(srcBytes, existingBytes, provFile, markerKey)
+		switch disp {
+		case HostFileIdentical:
+			if observe {
+				if prov != nil && prov.File.Marker > 0 {
+					res.Action = fmt.Sprintf("would adopt: already %s's v%d file; left as is", prov.Upstream, prov.File.Marker)
+				} else {
+					res.Action = "would adopt: byte-identical to pack; left as is"
+				}
+				return res
+			}
+			if req.Manifest != nil {
+				req.Manifest.Record(dest, pack)
+				req.Manifest.RecordDigest(dest, bytesDigest(existingBytes))
+				if root != "" {
+					req.Manifest.RecordRoot(dest, root)
+				} else {
+					delete(req.Manifest.Roots, dest)
+				}
+			}
+			if prov != nil && prov.File.Marker > 0 {
+				res.Action = fmt.Sprintf("adopted: already %s's v%d file; left as is", prov.Upstream, prov.File.Marker)
+			} else {
+				res.Action = "adopted: byte-identical to pack; left as is"
+			}
+			return res
+		case HostFileNewerMarker:
+			res.Action = fmt.Sprintf("%s%s's v%d is newer than yolo's v%d pin; run yolo update",
+				HostFilesLeftAction, prov.Upstream, newerMarker, prov.File.Marker)
+			return res
+		case HostFilePristineOlder:
+			replacePristineOlder = true
+		default:
+			if prov != nil {
+				res.Action = fmt.Sprintf("refused: differs from every %s release; to let yolo manage it: mv it aside, then run yolo host apply", prov.Upstream)
+			} else {
+				res.Action = "refused: exists and yolo has no record of writing it — left untouched; to let yolo manage it: mv it aside, then run yolo host apply"
+			}
+			return res
+		}
+	}
+
+	// HAI-D3: even if yolo previously owned the path, never downgrade a file the upstream
+	// installer upgraded to a newer marker.
+	if occupied && owned && prov != nil && fi.Mode().IsRegular() {
+		if srcBytes, sErr := os.ReadFile(srcPath); sErr == nil {
+			if existingBytes, eErr := readRegularFileNoFollow(dest); eErr == nil {
+				if disp, newerMarker := ClassifyExistingHostFile(srcBytes, existingBytes, &prov.File, prov.MarkerKey); disp == HostFileNewerMarker {
+					if !observe && req.Manifest != nil {
+						req.Manifest.Forget(dest)
+					}
+					res.Action = fmt.Sprintf("%s%s's v%d is newer than yolo's v%d pin; run yolo update",
+						HostFilesLeftAction, prov.Upstream, newerMarker, prov.File.Marker)
+					return res
+				}
+			}
+		}
 	}
 
 	// ALREADY WHAT THE PACK SHIPS: say so and touch nothing. Without this the kind archived
@@ -178,22 +285,36 @@ func renderOneHostFile(pack, srcPath, dest, root string, req HostFilesRequest, o
 	}
 
 	// Past the two no-op branches above, the write is real: an absent path gets created, and an
-	// owned-but-differing one gets replaced. So the change predicate is simply "we got here"
-	// (HostRenderResult.WouldChange) — the content comparison that decides it is
-	// hostskills.Changed, three lines up, and it is the same digest the archive gate reads.
+	// owned-but-differing (or pristine-older) one gets replaced. So the change predicate is
+	// simply "we got here" (HostRenderResult.WouldChange) — the content comparison that decides
+	// it is hostskills.Changed, three lines up, and it is the same digest the archive gate reads.
 	res.WouldChange = true
 
 	if observe {
-		res.Action = "would render"
+		if replacePristineOlder {
+			res.Action = fmt.Sprintf("would replace (pristine older %s release; would archive first)", prov.Upstream)
+		} else if !occupied && owned && prov != nil {
+			res.Action = fmt.Sprintf("would restore; to stop managing %s's files run yolo pack remove %s", prov.Upstream, pack)
+		} else {
+			res.Action = "would render"
+		}
 		return res
 	}
 
 	if occupied {
-		// Ours from a previous apply AND genuinely different: archive before replacing, so an
-		// edit the user made to a yolo-written file survives as a recoverable copy rather than
-		// being lost to a silent overwrite.
+		// Ours from a previous apply AND genuinely different, OR a provably pristine older
+		// upstream file (HAI-D12): archive before replacing, so the previous copy survives as
+		// a recoverable copy rather than being lost to a silent overwrite.
 		if at, err := hostskills.Archive(req.ArchiveRoot, req.Stamp, pack, dest); err == nil {
-			res.Action = "rendered (previous copy archived to " + at + ")"
+			if replacePristineOlder {
+				res.Action = "replaced (archived to " + at + ")"
+			} else {
+				res.Action = "rendered (previous copy archived to " + at + ")"
+			}
+		} else if replacePristineOlder {
+			// HAI-D12: archive-first is mandatory before replacing a file yolo did not write.
+			res.Action, res.WouldChange = "refused: could not archive existing file before replacing ("+err.Error()+")", false
+			return res
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
@@ -251,7 +372,11 @@ func renderOneHostFile(pack, srcPath, dest, root string, req HostFilesRequest, o
 		}
 	}
 	if res.Action == "" {
-		res.Action = "rendered"
+		if !occupied && owned && prov != nil {
+			res.Action = fmt.Sprintf("restored; to stop managing %s's files run yolo pack remove %s", prov.Upstream, pack)
+		} else {
+			res.Action = "rendered"
+		}
 	}
 	return res
 }

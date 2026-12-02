@@ -1208,6 +1208,9 @@ func stagedContent(staged []string, pack *packload.Pack, delivered []string) (cl
 			if c.From != "" {
 				sources = append(sources, c.From)
 			}
+			if c.Provenance != "" {
+				sources = append(sources, c.Provenance)
+			}
 		case packdecl.KindProgram:
 			// A program built from its pack's own tree (packtree.go): its `from` directory is the
 			// source its build reads, so that content is shipped for a reason, not unread.

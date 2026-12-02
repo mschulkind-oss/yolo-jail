@@ -394,6 +394,18 @@ type Contribution struct {
 	// every *.md directly inside DefaultBriefingDir that no sibling contribution names.
 	From string `json:"from,omitempty"` // pack-relative source path
 	Into string `json:"into,omitempty"` // home-relative jail destination
+	// WhenPack gates a `files` contribution with `into` on another pack being selected
+	// (docs/design/herdr-agent-integration.md §4.2 G3). When non-empty, packload.ResolveDestinations
+	// drops this contribution unless a pack with that name is in the selected set, so selecting
+	// e.g. `herdr` without `pi` writes nothing and creates no `~/.pi/` directory. `files` with
+	// `into` only; refused on destinations (`agent` set) and every other kind.
+	WhenPack string `json:"when_pack,omitempty"`
+	// Provenance names a pack-relative JSON provenance file (e.g. `provenance.json`) for a
+	// vendored `files` contribution (docs/design/herdr-agent-integration.md §4.2 G4, HAI-D12).
+	// On the host notch it lets `yolo host apply` adopt byte-identical files, leave newer
+	// upstream markers untouched (HAI-D3), and archive-then-replace provably pristine older
+	// releases. `files` with `from` and `into` only; refused elsewhere.
+	Provenance string `json:"provenance,omitempty"`
 	// Reserved names CHILDREN of `into` that yolo must not touch — neither adopt nor compose
 	// over. `skills` only.
 	//
@@ -4903,6 +4915,40 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		problems = append(problems, fmt.Sprintf(
 			"%s: kind %q does not take \"guard\" — it makes a \"blocked-tool\" shim refuse by "+
 				"path; no consumer reads it on this kind", label, c.Kind))
+	}
+	if c.WhenPack != "" {
+		switch {
+		case c.Kind != KindFiles:
+			problems = append(problems, fmt.Sprintf(
+				"%s: kind %q does not take \"when_pack\" — owner-gating is read for \"files\" "+
+					"contributions with \"into\" only", label, c.Kind))
+		case c.Agent != "":
+			problems = append(problems, fmt.Sprintf(
+				"%s: a files DESTINATION (agent %q) does not take \"when_pack\"", label, c.Agent))
+		case c.Into == "":
+			problems = append(problems, fmt.Sprintf(
+				"%s: \"when_pack\" requires \"into\" — addressed contributions already gate on their "+
+					"target agent's pack", label))
+		case !ValidPackName(c.WhenPack):
+			problems = append(problems, fmt.Sprintf(
+				"%s.when_pack: %q is not a valid pack name", label, c.WhenPack))
+		}
+	}
+	if c.Provenance != "" {
+		switch {
+		case c.Kind != KindFiles:
+			problems = append(problems, fmt.Sprintf(
+				"%s: kind %q does not take \"provenance\" — vendored-file provenance is read for "+
+					"\"files\" contributions only", label, c.Kind))
+		case c.Agent != "":
+			problems = append(problems, fmt.Sprintf(
+				"%s: a files DESTINATION (agent %q) does not take \"provenance\"", label, c.Agent))
+		case c.From == "" || c.Into == "":
+			problems = append(problems, fmt.Sprintf(
+				"%s: \"provenance\" requires both \"from\" and \"into\"", label))
+		default:
+			problems = appendPathProblems(problems, label+".provenance", c.Provenance)
+		}
 	}
 	switch c.Kind {
 	case KindBlockedTool:

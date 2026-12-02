@@ -264,7 +264,21 @@ func (p *Pack) ResolveDestinations(set []*Pack) Destinations {
 		}
 		route(packdecl.KindSkills, src, dests, add)
 	}
-	if len(out.Inferred) == 0 {
+	selected := make(map[string]bool, len(set))
+	for _, s := range set {
+		if s != nil && s.Name != "" {
+			selected[s.Name] = true
+		}
+	}
+	baseContribs := p.Decl.Contributions()
+	gatedOut := false
+	for _, c := range baseContribs {
+		if c.Kind == packdecl.KindFiles && c.WhenPack != "" && !selected[c.WhenPack] {
+			gatedOut = true
+			break
+		}
+	}
+	if len(out.Inferred) == 0 && !gatedOut {
 		return out
 	}
 	// A COPY, never a mutation: p.Decl is shared — Embedded() caches its packs process-wide,
@@ -273,8 +287,14 @@ func (p *Pack) ResolveDestinations(set []*Pack) Destinations {
 	// every later reader of it, including passes whose whole job is to compare against what
 	// the pack actually declares.
 	decl := *p.Decl
-	decl.Contributes = append(append([]packdecl.Contribution{}, p.Decl.Contributions()...),
-		out.Inferred...)
+	kept := make([]packdecl.Contribution, 0, len(baseContribs)+len(out.Inferred))
+	for _, c := range baseContribs {
+		if c.Kind == packdecl.KindFiles && c.WhenPack != "" && !selected[c.WhenPack] {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	decl.Contributes = append(kept, out.Inferred...)
 	clone := *p
 	clone.Decl = &decl
 	// The clone remembers what was DECLARED, because governance must be computed from that and

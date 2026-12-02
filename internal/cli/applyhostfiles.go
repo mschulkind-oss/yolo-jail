@@ -84,10 +84,12 @@ func applyHostFiles(pr richtext.Printer, errw io.Writer, p *packload.Pack, packs
 		// said"): the agent installs an extension itself where yolo renders no tree.
 		tier := tierRun
 		// An orphan the retire LEFT because the user changed it prints too: it is the user's to
-		// remove, and the line carries the command.
+		// remove, and the line carries the command. Adopted files print on the apply that records
+		// ownership so the user sees what yolo took over.
 		if strings.HasPrefix(r.Action, "refused") || strings.HasPrefix(r.Action, hostFallbackAction) ||
 			strings.HasPrefix(r.Action, entrypoint.HostFilesLeftAction) ||
-			strings.HasPrefix(r.Action, hostSkippedAction) {
+			strings.HasPrefix(r.Action, hostSkippedAction) ||
+			strings.HasPrefix(r.Action, "adopted") || strings.HasPrefix(r.Action, "would adopt") {
 			tier = tierLoss
 		}
 		reportDestination(pr, tier, r.WouldChange,

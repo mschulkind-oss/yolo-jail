@@ -491,6 +491,10 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 		r.warn(n.Msg, n.Fix)
 	}
 
+	// If the `herdr` pack is selected, run herdr's own status + install-over-ours probe in a
+	// throwaway home (docs/design/herdr-agent-integration.md §3.3, HAI-D4).
+	o.herdrProbeReport(r, resolved)
+
 	// The launch's PROTOCOL-PAIRING gate, predicted over the SELECTED set — here rather
 	// than in Merged Configuration because the gate compares a config selection against
 	// PACK DECLARATIONS, and `loaded` is the only place both are in hand. After

@@ -1,0 +1,13 @@
+name = "herdr"
+description = "herdr (https://herdr.dev) per-agent integrations, vendored byte-for-byte from a pinned herdr release (provenance.json). Renders identically on the host (under host_management = \"own\") and in jails; every extension is inert outside a herdr pane (HERDR_ENV=1). Opt in with `yolo pack add herdr`."
+
+# docs/design/herdr-agent-integration.md (HAI-D1..HAI-D12).
+# Slice 1 delivers pi's state-authority extension at herdr's exact home path, gated on `pi`
+# being selected (G3) so selecting `herdr` without `pi` writes nothing and creates no
+# `~/.pi/` directory. Provenance enables G4 adoption, newer-marker preservation (HAI-D3),
+# and pristine-older archive-and-replace (HAI-D12).
+[[files]]
+from = "files/pi/herdr-agent-state.ts"
+into = ".pi/agent/extensions/herdr-agent-state.ts"
+when_pack = "pi"
+provenance = "provenance.json"

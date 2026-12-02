@@ -3,7 +3,7 @@ title: "yolo delivers herdr's per-agent integration itself: one pack, vendored a
 date: 2026-11-26
 status: accepted
 stage: DECIDED
-next: "Complete the implementation plan against the tree and build slice 1 (the `herdr` pack with pi's vendored extension, G3 owner-gating, G4 adoption + pristine-older replacement, the refresh script + digest tripwire, and the `yolo check` probe); then slice 2 (hook agents on the host + G1/G2/G5/G6 + C4 jail resume)"
+next: "Slice 1 is built (shipped `herdr` pack with pi's v0.9.5 extension, G3 `when_pack`, G4 adoption + pristine-older archive/replace + newer-marker preservation, HAI-D10 activation hint, `scripts/refresh-herdr-pack.sh` + digest tripwire, and `yolo check` probe; C4 jail resume also landed in `herdrresume.go`). Next: build slice 2 (hook agents on the host + G1/G2/G5/G6) and slice 3 (omp and opencode)."
 tags: [design, herdr, packs, extensions, hooks, host-management, notches, pi]
 summary: "herdr wants an extension installed in each agent it supervises. yolo can deliver all of it with no help from herdr: a shipped `herdr` pack vendors herdr's integration files at a pinned release, byte for byte (measured identical to what herdr's own installer writes), and renders them through the `files` and `config-list` kinds that already exist, on the host under `host_management = own` and in jails alike (with hook-only agents withheld from jails by G6). Because the bytes and the config entries equal herdr's, herdr's installer re-run is a no-op and there is one copy, never two writers fighting. `yolo check` asks herdr itself whether our files are current. Jails stay channel-less for now, and designer decisions HAI-D9–HAI-D12 (2026-12-02, reversible by the owner) settle OQ-HR5, OQ-HR6, OQ-HR7 and OQ-HR9."
 vantage:
@@ -12,7 +12,7 @@ vantage:
 
 # yolo delivers herdr's per-agent integration itself: one pack, vendored at a pinned herdr version, rendered the same on every notch
 
-**Status:** 2026-12-02 (audited at `4f93d09c7`). Nothing built by this doc. [OQ-HR5](#OQ-HR5),
+**Status:** 2026-12-02. **Slice 1 built 2026-12-02** (`packs/herdr/`, `internal/packdecl/contributes.go` `when_pack`/`provenance`, `internal/packload/mergedest.go` + `provenance.go`, `internal/entrypoint/hostfilesadopt.go` + `hostfilestree.go`, `internal/cli/run/herdragent.go` activation hint, `scripts/refresh-herdr-pack.sh`, `packs/herdr_test.go`, `internal/cli/check/section_herdr.go`; C4 jail resume also landed in `internal/cli/run/herdrresume.go`). Slices 2 and 3 are not built yet. [OQ-HR5](#OQ-HR5),
 [OQ-HR6](#OQ-HR6), [OQ-HR7](#OQ-HR7) and [OQ-HR9](#OQ-HR9) are settled 2026-12-02 as designer
 decisions [HAI-D9](#HAI-D9)–[HAI-D12](#HAI-D12) (reversible by the owner). Original evidence
 2026-11-26: herdr `v0.9.5` (the latest release on 2026-11-26 per
@@ -382,12 +382,15 @@ channel, only if a real-herdr measurement shows screen reading is not enough ([H
 The harvest fallback is built only when the check row has fired for a real herdr release and a
 yolo release was too slow to fix it.
 
-**Notes for the planner (not decisions).** Check whether `pack lint` accepts a `files` claim into
-another agent's directory. Check how pi's `[[directory]]` map (`packs/pi/pack.toml:306`,
-`"agent/extensions/" = { executes = true }`) classifies `agent/extensions/herdr-agent-state.ts`
-delivered by the `herdr` pack. Check that the pi pack's `session_homes` shared list leaves
-`extensions/` linked, not copied. Confirm herdr's Apache-2.0 text and yolo's own license compose
-for redistribution. Decide the refresh script's name and the digest table's file format.
+**Slice 1 status (built 2026-12-02).** All seven items above are built and covered by offline
+unit and call-site tests (`packs/herdr/`, `scripts/refresh-herdr-pack.sh`,
+`packs/herdr_test.go`, `internal/packdecl/whenpack_test.go`, `internal/packload/whenpack_test.go`,
+`internal/entrypoint/hostfilesadopt_test.go`, `internal/cli/applyhostherdr_test.go`,
+`internal/cli/run/herdrhint_test.go`, `internal/cli/check/section_herdr_test.go`). Both yolo-jail
+and herdr are Apache-2.0 (`packs/herdr/LICENSE`), `pack lint` accepts `files` claims into another
+agent's directory and marks `provenance` as claimed (`internal/cli/pack.go`), and the scheduled
+informational CI drift job remains a light follow-up. The real-herdr human check (`yolo host -- pi`
+in a herdr pane) remains on the [unmeasured list](#11-what-is-unmeasured).
 
 ## 9. Not pursued by ruling
 

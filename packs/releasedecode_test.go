@@ -300,6 +300,16 @@ var knownReleaseBreaks = []knownReleaseBreak{
 	{release: "v0.20.1", pack: "pi", problem: `unknown field "resume_args"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
 		repair: dropKey("resume_args")},
+	// Measured against v0.20.1 on 2026-12-02: herdr declares `when_pack` (G3) and `provenance`
+	// (G4) on its [[files]] contribution (docs/design/herdr-agent-integration.md). v0.20.1 did
+	// not ship the `herdr` pack and its decoder skips contributions with unknown fields; an old
+	// jail keeps its staged tree on attach, and a fresh launch uses this tree's binaries.
+	{release: "v0.20.1", pack: "herdr", problem: `unknown field "provenance"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("provenance")},
+	{release: "v0.20.1", pack: "herdr", problem: `unknown field "when_pack"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("when_pack")},
 	// Measured against v0.20.1 on 2026-11-26: claude declares the pack-wide `update_probes`, the host a
 	// failed `claude install` is probed at (internal/packdecl/updateprobe.go). Top-level, so v0.20.1 ignores
 	// it and keeps Claude's program; an old jail handed the tree probes the installer's URL, as it did before

@@ -77,6 +77,16 @@ const herdrTimeout = 2 * time.Second
 // any arm is installed, so an arm's goroutine reads a pointer written before it started, and
 // everything the two goroutines share is under mu. The registration holds mu while it talks to
 // herdr, so a teardown that starts meanwhile waits for it and releases what it reported.
+// herdrPackHintLine is printed once on stderr when HERDR_ENV=1, YOLO_NO_HERDR!=1, the `herdr`
+// pack is not selected, and at least one selected pack is covered by `herdr` (HAI-D10).
+const herdrPackHintLine = "herdr detected: add the integration with yolo pack add herdr"
+
+// herdrCoveredPacks lists the agent pack names covered by the shipped `herdr` pack.
+// Pinned against packs/herdr/pack.toml's `when_pack` targets by TestHerdrCoveredPacksMatchesManifest.
+var herdrCoveredPacks = map[string]bool{
+	"pi": true,
+}
+
 type herdrPane struct {
 	mu             sync.Mutex
 	pane, agent    string
@@ -89,6 +99,7 @@ type herdrPane struct {
 	resumeDone     chan struct{}
 	reported       bool // herdr took the report: the release owes it a clear and a release
 	closed         bool // released, or a teardown ran first: nothing more is said to herdr
+	hinted         bool // activation hint printed once for this launch (HAI-D10)
 }
 
 // registerHerdrAgent sets the agent hint for the runtime client, reports the launching agent
@@ -105,6 +116,7 @@ func (o *Options) registerHerdrAgent(packs []*packload.Pack, argv []string) {
 	if o.Getenv("HERDR_ENV") != "1" || o.Getenv(herdrOptOutEnv) == "1" {
 		return
 	}
+	o.maybeHintHerdrPack(packs)
 	pane := o.Getenv("HERDR_PANE_ID")
 	if pane == "" {
 		return
@@ -234,4 +246,38 @@ func selectedPacksHerdrAgent(packs []*packload.Pack, bin string) (string, bool) 
 		}
 	}
 	return "", false
+}
+
+// maybeHintHerdrPack prints a one-line activation hint on stderr when HERDR_ENV=1,
+// YOLO_NO_HERDR!=1, the `herdr` pack is not selected, and at least one selected pack is
+// covered by `herdr` (docs/design/herdr-agent-integration.md HAI-D10). Prints at most once
+// per launch and writes no state file.
+func (o *Options) maybeHintHerdrPack(packs []*packload.Pack) {
+	h := o.herdr
+	if h == nil {
+		return
+	}
+	covered := false
+	for _, p := range packs {
+		if p == nil {
+			continue
+		}
+		if p.Name == "herdr" {
+			return
+		}
+		if herdrCoveredPacks[p.Name] {
+			covered = true
+		}
+	}
+	if !covered {
+		return
+	}
+	h.mu.Lock()
+	if h.hinted {
+		h.mu.Unlock()
+		return
+	}
+	h.hinted = true
+	h.mu.Unlock()
+	o.pr(o.Stderr).print("[dim]" + herdrPackHintLine + "[/dim]")
 }
