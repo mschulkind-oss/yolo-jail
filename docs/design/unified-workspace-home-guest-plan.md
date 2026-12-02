@@ -2,7 +2,7 @@
 title: "Plan: build slice 2 of the unified workspace home (the guest joins)"
 date: 2026-11-27
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Built, UG1 to UG6. The owner's Mac agent runs W-UH4, W-UH5 and W-UH7 to W-UH10 on main; a failure is fixed forward, and only W-UH4 passing opens the yolo-account gate"
 depends-on: []
 tags: [plan, setups, home, sessions, macos-user, concurrency]

@@ -1,11 +1,11 @@
 ---
 title: "Programs update at the first invocation of a jail start, not once an hour"
 date: 2026-11-23
-status: in-review
+status: accepted
 tags: [launchers, updates, program-delivery, macos-user, evergreen]
 summary: "Every in-jail launcher drops its hourly throttle. An unpinned program is checked once per jail start, at its first invocation; relaunching the jail is how a user picks up a new version."
-stage: DESIGN
-next: "Slice 7: the Mac witnesses (the owner's Mac); the host floor's poll is designed in host-floor-update-cadence.md"
+stage: BUILT
+next: "Graduate to a reference once slice 7 (the Mac witnesses) runs on the owner's Mac; the host floor's poll is designed in host-floor-update-cadence.md"
 ---
 
 # Programs update at the first invocation of a jail start, not once an hour

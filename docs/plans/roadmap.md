@@ -10,7 +10,7 @@ vantage:
 
 # Roadmap
 
-**Reconciled:** 2026-11-13.
+**Reconciled:** 2026-12-02.
 
 This page owns the order in which open work is taken up, and why. Each linked document owns its state, next step and
 gates; read it before starting, because a place on this list is not permission to build.
@@ -42,47 +42,34 @@ needs a ruling or a Mac sits in the others.
    refused on macos-user with a remedy the next launch undoes. The later slices and the Mac witnesses W-UH1, W-UH4 to W-UH10 follow the
    [design's slices](../design/unified-workspace-home.md#14-slices).
 
-2. [Every launch checks the latest](../design/local-pack-clones.md) — the owner's request (2026-11-23): the hourly
-   refresh throttle for packs and the patched-fork upstream check is dropped (a probe per remote, in parallel, under a
-   short deadline), and a pack's own clone can run, working tree included. Built, slices 1-7: the probe, the parallel
-   check, the patched-fork and `skill_imports` checks, the `local` key, the copy decision, working-tree staging, and the
-   launch lines with `pack status`, `pack update` and `yolo check`. Remaining: the Mac witnesses of
-   [§9](../design/local-pack-clones.md#9-backends), which need the owner's Mac.
-
-3. [Launcher updates once per jail start](../design/launcher-update-per-jail-start.md) — the owner's ruling
-   (2026-11-23) drops the in-jail launchers' hourly throttle: an unpinned program updates at its first invocation
-   after a jail start. Built, slices 0-6: the jail-start record, the npm, native and pnpm launchers, the server
-   and pre-launch refreshes, and the docs. Remaining: slice 7, the Mac witnesses (two macos-user sessions of one
-   home share the later id; `set -o noclobber` is exclusive under `/bin/bash` 3.2), which need the owner's Mac. Follow-up
-   under the same ruling: the host floor's evergreen poll, since `yolo host` has no jail start, is designed in
-   [Host floor update cadence](../design/host-floor-update-cadence.md); its [OQ-HF1](../design/host-floor-update-cadence.md#OQ-HF1) and
-   [OQ-HF2](../design/host-floor-update-cadence.md#OQ-HF2) need the owner's rulings.
-
-4. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) —
+2. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) —
    next by the owner's explicit priority: selected upstream skills must reach every project
    without wrapper packs or workspace-only installation. The [behavioral design](../design/toml-scoped-pack-imports.md)
-   owns the contract. Complete safe primary integration and the plan's remaining presentation
-   and native verification work before retiring it; the [implemented reference](../reference/toml-scoped-pack-imports/README.md)
-   describes the core mechanisms without claiming complete acceptance.
+   owns the contract. The three presentation defects are fixed (`81a938908`); complete safe
+   full-suite fixture isolation and primary integration before retiring it; the
+   [implemented reference](../reference/toml-scoped-pack-imports/README.md) describes the core
+   mechanisms without claiming complete acceptance.
 
-5. Shorten [the `internal/cli/run` package's serial run](BACKLOG.md#landing-gate-flakes-2026-11-12) — about 7.5
-   minutes, with several tests waiting out 15 s production limits — which outgrows the landing gate's timeout under
-   load; the classifier-deadline tests in the same entry still race a 1–2 s budget. Every other listed flake is fixed.
+3. Shorten [the `internal/cli/run` package's serial run](BACKLOG.md#landing-gate-flakes-2026-11-12) — the 15 s
+   container-gone poll is now 1 ms (`69c3de9b4`) and the stop-HOME deadline uses a fake clock (`b211a60ff`), while
+   the classifier-deadline tests in the same entry still race a 1–2 s budget; newer backlog items track the
+   worktree `just check-ci` hang (`284ed8843`) and the unkept-jail-after-stop flake (`488a96bf8`).
 
-6. [The approval and broker foundation](../design/boundary-broker.md#11-the-build-in-the-maintainers-five-steps) —
+4. [The approval and broker foundation](../design/boundary-broker.md#11-the-build-in-the-maintainers-five-steps) —
    the maintainer set its order on 2026-10-23: brokered sources with read and write sets, actionable toasts, a host
    CLI to view and approve, a web UI out of tree on that CLI, then a talk about merging it. The agent steps now:
    - [The approval queue's history](../design/approval-experience/request-history-and-privacy.md): the opt-in
      `yolo approve --json --ended` that [BB-D113](../design/boundary-broker.md#BB-D113) ruled, under its four
-     conditions is built; the queue does not read it yet. Last-seen detail is built, and its real-browser
-     masking check remains.
+     conditions is built; the queue does not read it yet. Last-seen detail and its real-browser masking witness
+     (`49f78cc78`) are complete.
    - [Pack brokers](../design/pack-brokers.md): [the HTTP plan](../design/pack-brokers-http-plan.md)'s Task 4
      publication path is built with no client listed, so publication stays off; audit a real HTTP client, then run
      its nested two-jail replay test.
    - [Access introspection](../design/access-introspection.md)'s Task 4 waits on the authorization its plan names.
    - [Scoped broker policy](../design/scoped-broker-policy.md) — use the [complete build hand-off](../design/scoped-broker-policy-plan.md).
-     Candidate admission is done and units U1–U8 are built (the generic CLI and HTTP fronts); the plan's own
-     `next:` is U9, declaration-owned contexts and AWS routes, with the GitHub-dependent rows after it. The [source-owned matching](../design/scoped-broker-policy.md#38-scope-matching),
+     Candidate admission is done and units U1–U9 are built (generic CLI/HTTP fronts plus declaration-owned contexts
+     and AWS routes in `c8a1f4d0c`); the plan's own `next:` is U10 (Git broker fetch policy), followed by U11
+     (GitHub-dependent rows) and U12 (remaining declaration-owned scope rows, scoped-ask producer, and integration). The [source-owned matching](../design/scoped-broker-policy.md#38-scope-matching),
      [timed caps](../design/scoped-broker-policy.md#51-timed-caps), [baseline list resolution](../design/scoped-broker-policy.md#32-which-rule-governs),
      [legacy reads](../design/scoped-broker-policy.md#39-read-cells-zero-one-or-many) and [live apply](../design/scoped-broker-policy.md#8-authority-state-concurrency-withdrawal-failure)
      remain the design's authority. The hand-off preserves [V1–V7](../design/scoped-broker-policy.md#13-unverified-claims-this-design-relies-on)
@@ -95,14 +82,17 @@ needs a ruling or a Mac sits in the others.
      review of the landed code, and the native/rootless/Mac/provider witnesses. Scoped-pack integration is serial at its effective-declaration seam, including custom
      handle/source identity compatibility, never evidence that skill directories load as native bundles.
 
-7. Smaller builds no ruling holds:
-   - [Git sourced skills and AWS cost measurements](git-skills-aws-verification.md#separate-measurements-and-nonblocking-review-notes)
-     follow Linux integration: first count repeated reads/peak retained bytes before any optimization.
+5. Smaller builds no ruling holds:
+   - [One trace per launch](../design/startup-tracing.md), asked for on 2026-11-19 because launches with many
+     patched forks have become slow, and ruled the same day: foundations U6a–U6b2, offline CLI U11, and caller
+     slices U6b3 A/B/C (`449c16ab6`, `1c6d0dfc9`, `b71d0cb31`, plus symlinked-home fix `00a884893`) are built;
+     next in [the plan](../design/startup-tracing-plan.md) are U6c (deliberate child carriers), U7b (confined
+     jail-source registration/refresh), U8 (remaining host spans), U9 (macos-user), U10 (preparation acts) and
+     U12 (references).
+   - [Git sourced skills and AWS verification](git-skills-aws-verification.md#separate-measurements-and-nonblocking-review-notes):
+     N7 sourced-skill payload-read measurement ran on Linux (`1e5b07c83`); Mac witnesses W-GSS1–3 remain.
    - [The color pass](cli-visual-polish.md): only the frozen run progress lines remain, waiting on
      [OQ-VP1](cli-visual-polish.md#OQ-VP1).
-   - [One trace per launch](../design/startup-tracing.md), asked for on 2026-11-19 because launches with many
-     patched forks have become slow, and ruled the same day: complete [its plan sketch](../design/startup-tracing-plan.md)
-     against the tree, then build the trace directory and the text summary first, since they rank what to speed up.
 
 ## Independent design review
 
@@ -114,6 +104,12 @@ rule is separate from the initial useful slice. Publication remains design-only.
 ## Waiting on an owner ruling
 
 Each entry names the 💬 questions that hold it. Defects whose repair waits on a ruling come first.
+
+0. Live host defect (2026-11-26): [resource groups' binding `io.max` cap on the agent child](../design/resource-groups.md#OQ-RG5)
+   stalled Btrfs commits across the owner's host; the owner turned `resource_groups.default` off pending a ruling on
+   what replaces the hard cap. Also new (2026-11-27): [host floor update cadence](../design/host-floor-update-cadence.md)
+   ([OQ-HF1](../design/host-floor-update-cadence.md#OQ-HF1) and [OQ-HF2](../design/host-floor-update-cadence.md#OQ-HF2))
+   carries the owner's "once per start, no hourly throttle" rule to `yolo host`.
 
 1. Launch defects measured 2026-10-19: Apple Container builds no patched fork while yolo's own image builder runs
    ([OQ-XB2](../design/pi-extension-store-builds.md#OQ-XB2)); a `Ctrl-C` during provisioning is reported as an
@@ -288,7 +284,11 @@ agent runs its witnesses on main; no branch or real account probe is implied.
    [MCP sign-in sharing](../design/mcp-auth-sharing-plan.md)'s Mac witnesses (the owner checked Linux `yolo host`
    on 2026-11-13);
    [secret env scoping](../reference/providers.md#the-two-env-sets-public-and-private)'s macos-user rows;
-   [the Bedrock key provider](../design/bedrock-key-provider.md)'s W-BK2 rerun with a static pair; and
+   [the Bedrock key provider](../design/bedrock-key-provider.md)'s W-BK2 rerun with a static pair;
+   [every launch checks the latest / local pack clones](../design/local-pack-clones.md#9-backends)'s Mac witnesses
+   (all code slices 1–7 and Nov 27–Dec 1 follow-ups are built);
+   [launcher updates once per jail start](../design/launcher-update-per-jail-start.md)'s Slice 7 Mac witnesses
+   (all code slices 0–6 are built); and
    [the patched fork's remaining verification](../reference/patched-forks.md#14-unbuilt-and-unmeasured), with the
    maintainer's test of the migration kit.
 

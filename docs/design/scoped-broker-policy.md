@@ -3,7 +3,7 @@ title: "Scoped broker policy: one allow / ask / deny contract, with resource sco
 date: 2026-11-17
 status: accepted
 stage: DECIDED
-next: "Admit the broker candidate and run the complete plan's U1 baseline reds"
+next: "Units U1–U9 are built (U9 in c8a1f4d0c); next in scoped-broker-policy-plan.md is U10 (Git broker fetch policy), followed by U11 (GitHub) and U12 (remaining declaration-owned scope rows, scoped-ask producer and integration)"
 depends-on:
   - pack-brokers.md
   - github-write-scopes.md
@@ -14,7 +14,7 @@ summary: "Every operation broker (git, github, aws, circleci) answers each class
 
 # Scoped broker policy: one allow / ask / deny contract, with resource scopes, for every operation broker
 
-**Status:** 2026-11-17 — accepted contract, proposed and unbuilt. No owner question is open; [OQ-SBP1](#OQ-SBP1) was ruled B on 2026-11-17. **Shipped** describes the baseline, not this revision. Everything marked **Proposed** is new behavior. [Section 13](#13-unverified-claims-this-design-relies-on) records which source claims were reproduced, which gaps they confirmed, and seven facts still to confirm.
+**Status:** 2026-11-17 (updated 2026-12-02) — accepted contract; units U1–U9 are built on main (U9 in `c8a1f4d0c`), with U10–U12 remaining in [the build plan](scoped-broker-policy-plan.md). No owner question is open; [OQ-SBP1](#OQ-SBP1) was ruled B on 2026-11-17. **Shipped** describes the baseline, not this revision. Everything marked **Proposed** is new behavior. [Section 13](#13-unverified-claims-this-design-relies-on) records which source claims were reproduced, which gaps they confirmed, and seven facts still to confirm.
 
 **Design authority:** Fable 5.2's engineering closure, corrective overlay, source-scope/native-cap closure and plan-review contract repair, 2026-11-17. The accepted repair preserves baseline list resolution, supplies the zero-read-cell adapter and bounds actual GitHub producers and live apply. These supersede earlier wording where they differ.
 

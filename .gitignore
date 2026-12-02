@@ -49,3 +49,4 @@ yolo-jail.local.toml
 
 # audit/test scratch artifacts (reviewer-created; never commit)
 /scratchpad/
+.tillr/

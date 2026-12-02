@@ -3,7 +3,7 @@ title: "Four partial records of past requests, none complete: what a view may sh
 date: 2026-11-09
 status: draft
 stage: DESIGN
-next: "Show the built `yolo approve --json --ended` records in the queue's history; run the real-browser masking checks"
+next: "Show the built `yolo approve --json --ended` records in the queue's history (the real-browser masking witness ran 2026-11-27, 49f78cc78)"
 depends-on:
   - README.md
 tags: [design, approvals, history, privacy, audit, queue]

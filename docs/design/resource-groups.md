@@ -1,6 +1,6 @@
 ---
-status: accepted
-stage: DECIDED
+status: in-review
+stage: DESIGN
 next: "Rule OQ-RG5: the agent child's binding io.max cap stalled the owner's Btrfs host on 2026-11-26; then Brief 4 item 6 (lifetime) of resource-groups-plan.md"
 ---
 
@@ -138,31 +138,35 @@ These rows compact the four answered design questions; the request's other requi
 
 ### Open questions
 
-<a id="OQ-RG5"></a>💬 **OQ-RG5: The accounting-and-responsiveness gate failed on the owner's host. What replaces a binding `io.max` cap on the agent child?**
+<a id="OQ-RG5"></a>
 
-*What happened (2026-11-26).* The owner's `batch-yolo.slice` has a budget of 2 GB/s reads and 1 GB/s writes on `nvme0n1`. The 5/95 split ([OQ-RG2](#3-shared-child-ceilings)) set `batch-yolo-agent.slice` to 100 MB/s reads and 50 MB/s writes. Every launch places itself, its keeper and its container in the agent child, and nothing yet places work in the batch child. So every jail on the machine, with all its builds and test suites, shared one 50 MB/s write ceiling, and the 95% child sat idle. The `yolo-jail` container alone wrote 228.6 GB in 3h21m.
+1. 💬 **OQ-RG5: The accounting-and-responsiveness gate failed on the owner's host. What replaces a binding `io.max` cap on the agent child?**
 
-The cap is applied at the NVMe, below dm-crypt. Btrfs charges writeback to the cgroup that dirtied the pages, but a btrfs transaction commit and its fsync log are shared by every cgroup. So commits waited behind the throttled jail data, and processes outside the slice waited behind the commits:
+   *What happened (2026-11-26).* The owner's `batch-yolo.slice` has a budget of 2 GB/s reads and 1 GB/s writes on `nvme0n1`. The 5/95 split ([OQ-RG2](#3-shared-child-ceilings)) set `batch-yolo-agent.slice` to 100 MB/s reads and 50 MB/s writes. Every launch places itself, its keeper and its container in the agent child, and nothing yet places work in the batch child. So every jail on the machine, with all its builds and test suites, shared one 50 MB/s write ceiling, and the 95% child sat idle. The `yolo-jail` container alone wrote 228.6 GB in 3h21m.
 
-- btrfs hung-task reports over 122 s at 16:46, 21:16 and 22:23;
-- systemd-journald killed by its watchdog at 16:49 and 18:38;
-- podman's exec clients timing out on conmon's exit file (exit 255), which ended three jails' sessions.
+   The cap is applied at the NVMe, below dm-crypt. Btrfs charges writeback to the cgroup that dirtied the pages, but a btrfs transaction commit and its fsync log are shared by every cgroup. So commits waited behind the throttled jail data, and processes outside the slice waited behind the commits:
 
-The encrypted device showed seconds of latency while the drive showed milliseconds, and dm-0's writes plateaued at about 55 MB/s. This is the priority inversion the kernel's cgroup documentation warns of for `io.max` on a shared filesystem.
+   - btrfs hung-task reports over 122 s at 16:46, 21:16 and 22:23;
+   - systemd-journald killed by its watchdog at 16:49 and 18:38;
+   - podman's exec clients timing out on conmon's exit file (exit 255), which ended three jails' sessions.
 
-*Options.*
+   The encrypted device showed seconds of latency while the drive showed milliseconds, and dm-0's writes plateaued at about 55 MB/s. This is the priority inversion the kernel's cgroup documentation warns of for `io.max` on a shared filesystem.
 
-- **A.** Keep the split, but treat Btrfs (or any filesystem whose commits are shared across cgroups) as a failed gate. A launch that maps such a device refuses and names the fix, as the gates paragraph below requires. This is safe and makes the feature unusable on the owner's own host.
-- **B.** Replace the child ceilings with `io.weight`, a proportional share that applies only under contention, so nothing waits behind an idle allowance. This overturns [§3](#3-shared-child-ceilings)'s "never substitute relative weights for a cap" and matches the [I/O-priority non-goal](io-priority.md#2-non-goals) "no bandwidth caps". ⚠ A weight does nothing unless a weight-aware controller runs on the device: the owner's NVMe uses Kyber, which ignores it. It needs either BFQ or the kernel's I/O cost model (`io.cost.qos`, a one-time root setting), and both are host changes yolo would name rather than make.
-- **C.** Keep `io.max` on the batch child only, and leave the agent child uncapped beneath the parent. The batch child's ceiling can still stall commits once batch work is actually placed there.
-- **D.** Keep the design, and have the owner raise the allowance until the agent child's share stops binding. This only moves the threshold.
-- **E.** Use `io.latency` on the desktop-facing side instead of capping the jails. It throttles other groups only while the protected group misses its latency target, and works under any scheduler. How it behaves with shared Btrfs commits is unmeasured.
+   *Options.*
 
-The hazard is not Btrfs alone: the kernel's warning covers any filesystem with shared metadata or a journal (ext4's and xfs's included), though Btrfs is the worst case. A binding hard cap is the risk on all of them.
+   - **A.** Keep the split, but treat Btrfs (or any filesystem whose commits are shared across cgroups) as a failed gate. A launch that maps such a device refuses and names the fix, as the gates paragraph below requires. This is safe and makes the feature unusable on the owner's own host.
+   - **B.** Replace the child ceilings with `io.weight`, a proportional share that applies only under contention, so nothing waits behind an idle allowance. This overturns [§3](#3-shared-child-ceilings)'s "never substitute relative weights for a cap" and matches the [I/O-priority non-goal](io-priority.md#2-non-goals) "no bandwidth caps". ⚠ A weight does nothing unless a weight-aware controller runs on the device: the owner's NVMe uses Kyber, which ignores it. It needs either BFQ or the kernel's I/O cost model (`io.cost.qos`, a one-time root setting), and both are host changes yolo would name rather than make.
+   - **C.** Keep `io.max` on the batch child only, and leave the agent child uncapped beneath the parent. The batch child's ceiling can still stall commits once batch work is actually placed there.
+   - **D.** Keep the design, and have the owner raise the allowance until the agent child's share stops binding. This only moves the threshold.
+   - **E.** Use `io.latency` on the desktop-facing side instead of capping the jails. It throttles other groups only while the protected group misses its latency target, and works under any scheduler. How it behaves with shared Btrfs commits is unmeasured.
 
-*Leaning:* **B**, with the cost model as its controller, decided by measurement: on the owner's host, compare desktop latency under jail load for no control, B with `io.cost.qos` enabled, and E. Each option on this list is an assumption until then, as the gate itself says.
+   The hazard is not Btrfs alone: the kernel's warning covers any filesystem with shared metadata or a journal (ext4's and xfs's included), though Btrfs is the worst case. A binding hard cap is the risk on all of them.
 
-*Until it is ruled,* the owner's relief is to unset `resource_groups.default` and then clear the agent child's runtime caps. Removing the parent's budget alone makes every mapped launch refuse ("no finite allowance to split").
+   <!-- vantage: question id=OQ-RG5 leaning="B (io.weight with io.cost.qos), decided by measuring desktop latency on the owner's host against no control and E (io.latency)." -->
+
+   *Leaning:* **B**, with the cost model as its controller, decided by measurement: on the owner's host, compare desktop latency under jail load for no control, B with `io.cost.qos` enabled, and E. Each option on this list is an assumption until then, as the gate itself says.
+
+   *Until it is ruled,* the owner's relief is to unset `resource_groups.default` and then clear the agent child's runtime caps. Removing the parent's budget alone makes every mapped launch refuse ("no finite allowance to split").
 
 ### Engineering gates for enforcement and performance claims
 

@@ -2,7 +2,7 @@
 title: "One trace per launch: where startup time goes, and how to see it"
 status: accepted
 stage: DECIDED
-next: "Implement the caller slices in order: launcher ownership, keeper join, then final argv propagation"
+next: "U6a–U6b3 C (launcher ownership, keeper join, final argv propagation, and symlinked-home fix) are built; next in startup-tracing-plan.md are U6c, U7b, U8, U9, U10 and U12"
 tags: [observability, timing, tracing, startup, perf]
 summary: "Turns the existing timing spans into one trace per launch that follows the launch across every process it starts, fills the stretches no span covers today, and reads it back as a text summary and an exported timeline for an off-the-shelf viewer."
 ---
@@ -15,9 +15,7 @@ At source pin `0d91fbda84c1f3ef99422badca118d13400e2a7c`
 adapter landed at ancestor `7f1be8842e819f301ef1f5822952f83394f5fd3f`. The source-built
 identity/recorder, independent trace installation/root and process-lifetime adapters, admitted
 sink, bounded store/live-claim, host reader/graph/summary, immediate jail-writing, Chrome/OTLP
-encoder, and offline CLI/export are partial foundations. Production collector initialization is
-still legacy-only: all U6b3 production launcher/keeper callers, lifecycle owners and deliberate
-carriers remain unbuilt. Safe live ingestion/refresh and backend propagation remain pending.
+encoder, and offline CLI/export are partial foundations. As of 2026-11-27, U6b3 A (launcher ownership, `449c16ab6`), U6b3 B (keeper join, `1c6d0dfc9`, `eae9da26e`), U6b3 C (final argv propagation, `b71d0cb31`), and the symlinked-home trace fix (`00a884893`) are built on main. Deliberate child carriers (U6c), safe live jail-source ingestion/refresh (U7b), remaining host spans (U8), native guest propagation (U9), preparation acts (U10) and references (U12) remain pending.
 These source observations are not test, backend, runtime-containment or overhead evidence.
 
 The engineering contracts below remain accepted; only the inventoried source slices are built.

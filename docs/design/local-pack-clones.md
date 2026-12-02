@@ -1,16 +1,16 @@
 ---
 title: "Every launch checks the latest, and a pack's own clone can be the copy that runs"
 date: 2026-11-23
-status: in-review
+status: accepted
 tags: [packs, git, refresh, patched-forks, local-clones]
 summary: "Drop the hourly refresh throttle for branch-following git packs and the patched-fork upstream check: every fresh launch probes each remote with one git ls-remote, in parallel under a short deadline, and fetches only what moved. An optional `local` key on a git pack entry names a clone whose working tree runs when it is at least as new as origin."
-stage: DESIGN
-next: "The Mac witnesses of section 9, which need the owner's Mac; every code slice is built"
+stage: BUILT
+next: "Graduate to a reference once the Mac witnesses of section 9 run on the owner's Mac; every code slice and the Nov 27–Dec 1 follow-ups are built"
 ---
 
 # Every launch checks the latest, and a pack's own clone can be the copy that runs
 
-**Status:** 2026-11-23. Slices 1-7 are built ([§12](#12-slices-smallest-first)). Evidence read at `d2a831cd8` ([Appendix A](#appendix-a-evidence)). The macOS rows are
+**Status:** 2026-11-23 (updated 2026-12-02). Slices 1-7 are built ([§12](#12-slices-smallest-first)), along with the follow-up fixes for rewritten-remote stale detection (`d62c8a4cc`), atomic seen-tips writes (`e476f8f91`), `config-ref` documentation of `local` (`6fed64dea`), and unrelated-history/divergence/missing-git-root messages (`38e923f7d`). Evidence read at `d2a831cd8` ([Appendix A](#appendix-a-evidence)). The macOS rows are
 UNMEASURED and owed to the owner's Mac ([§9](#9-backends)).
 
 > **In short.** A launch that already spends 10 to 20 seconds starting can afford one git round trip per remote, so
