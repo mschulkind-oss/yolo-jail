@@ -97,6 +97,12 @@ needs a ruling or a Mac sits in the others.
      [OQ-XB2](../design/pi-extension-store-builds.md#decision-ledger) is settled as a designer decision
      (reversible by the owner) to count a `yolo-*` container as a jail only when tri-state `container inspect`
      confirms it binds `/opt/yolo-jail/bin`, unblocking patched-fork builds beside `yolo-ac-builder`.
+   - [Kilo derive cleanup (GP-D4)](../design/gateway-provider-packs.md#decision-ledger):
+     [OQ-GP4](../design/gateway-provider-packs.md#decision-ledger) is settled as designer decision
+     [GP-D4](../design/gateway-provider-packs.md#GP-D4) (reversible by the owner): remove pi's hard-coded
+     `1048576` context window for Kilo `deepseek/` ids in `packs/pi/derive.lua`, and add provenance comments
+     (Kilo catalog, 2026-09-20) to the `deepseek-` rewrite in `packs/pi/derive.lua`, `packs/claude/derive.lua`,
+     and `internal/wirebridge/request.go`.
 
 ## Independent design review
 
@@ -120,8 +126,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    workspace reached through a symlink ([OQ-SWB1](../design/symlinked-workspace-binds.md#OQ-SWB1)), and its
    verification needs podman on a Mac.
 
-2. Rulings that hold a defect's fix: [the Kilo special-casing](../design/gateway-provider-packs.md#OQ-GP4);
-   [`--no-daemon` for in-jail `codex`](../research/codex-background-service.md#OQ-CDX3), since `codex agents` starts
+2. Rulings that hold a defect's fix: [`--no-daemon` for in-jail `codex`](../research/codex-background-service.md#OQ-CDX3), since `codex agents` starts
    the daemon yolo turns off; [whose OpenAI login host pi uses](../design/pi-host-openai-auth.md), since its first
    refresh replaces yours; and [a leftover `mcp-adapter.json` at the host](../reference/mcp-configuration.md#OQ-MC2),
    which host apply never deletes and pi keeps loading, with [OQ-MC1](../reference/mcp-configuration.md#OQ-MC1).

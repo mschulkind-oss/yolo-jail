@@ -1,64 +1,32 @@
 ---
 title: "Gateway packs expose stable endpoints while users curate selectable models"
 date: 2026-09-15
-status: in-review
-stage: DESIGN
-next: "Rule OQ-GP4 — whether the deepseek- id rewrite, pi's 1M window assumption and the literal-id fallback stay"
+status: accepted
+stage: DECIDED
+next: "Build GP-D4: remove pi's hard-coded 1048576 context window for Kilo deepseek/ ids in packs/pi/derive.lua, and add provenance comments (Kilo catalog, 2026-09-20) to the deepseek- rewrite in packs/pi/derive.lua, packs/claude/derive.lua, and internal/wirebridge/request.go; then graduate to docs/reference/providers.md"
 tags: [providers, packs, openrouter, kilo, models]
-summary: "A built design for opt-in OpenRouter and Kilo packs whose model lists are supplied by user configuration. One question is open: OQ-GP4, whether the Kilo special-casing a later change added to the pi and claude derives stays."
+summary: "A built design for opt-in OpenRouter and Kilo packs whose model lists are supplied by user configuration. OQ-GP4 (the Kilo special-casing in the pi and claude derives and wirebridge) is settled as designer decision GP-D4 (reversible by the owner), leaving two cleanup edits before graduation."
 vantage:
   status-chip: true
 ---
 
 # Gateway packs expose stable endpoints while users curate selectable models
 
-**Status:** 2026-12-02 (audited against `9b0d46ea8`) — one question is open, [OQ-GP4](#OQ-GP4): whether the Kilo
-special-casing in the pi and claude derives stays (restated 2026-09-30 with lettered options; claude's 1M-window assumption removed 2026-10-16 in `03db787fd`). Everything else was built on 2026-09-15 — MEASURED: the two
-manifests (`packs/openrouter/pack.toml`, `packs/kilo/pack.toml`), the codex credential-field fix and the per-agent projections are pinned by
-`internal/entrypoint/providerderive_test.go` and `internal/cli/run/agentprofileenv_test.go`. UNMEASURED: no live OpenRouter or Kilo run — no
-agent session through either gateway is recorded, the one recorded request being a read of
-Kilo's model catalog on 2026-09-20 ([providers.md](../reference/providers.md#per-agent-delivery)).
-**NOT A GRADUATION CANDIDATE**: two of this doc's rulings were contradicted by a later change,
-and [OQ-GP4](#OQ-GP4) must be ruled before its
-durable half can move to the reference tree (the warning below). **Amended 2026-09-25:**
+**Status:** 2026-12-02 (audited against `fbc32399f`) — [OQ-GP4](#decision-ledger) is settled as
+designer decision [GP-D4](#GP-D4) (2026-12-02, reversible by the owner): keep the literal-id
+fallback for every provider, keep the bare `deepseek-` → `deepseek/<id>` rewrite with provenance
+comments, and remove pi's hard-coded `1048576`-token context window for `deepseek/` ids (matching
+claude's `03db787fd` fix on 2026-10-16). Everything from 2026-09-15 is built — MEASURED: the two
+manifests (`packs/openrouter/pack.toml`, `packs/kilo/pack.toml`), the codex credential-field fix
+and the per-agent projections are pinned by `internal/entrypoint/providerderive_test.go` and
+`internal/cli/run/agentprofileenv_test.go`. UNMEASURED: no live OpenRouter or Kilo run — no agent
+session through either gateway is recorded, the one recorded request being a read of Kilo's model
+catalog on 2026-09-20 ([providers.md](../reference/providers.md#per-agent-delivery)). **Not yet a
+graduation candidate** until [GP-D4](#GP-D4)'s two remaining code edits land (removing pi's 1M
+assumption and adding the provenance comments). **Amended 2026-09-25:**
 [OQ-GP2](#decision-ledger)'s *"ship no models"* is narrowed by
-[OQ-BR3](model-lists-and-pickers.md#16-decision-ledger) (the ledger note below); this doc's gateway packs
-still ship no models.
-
-> [!WARNING]
-> **`caaaae1b` added hard-coded Kilo policy to two agent derives, against
-> [§3](#3-failure-and-safety-rules) and [§4](#4-what-this-does-not-propose).** `packs/pi/derive.lua`
-> and `packs/claude/derive.lua` detect Kilo by provider name **or** by `api.kilo.ai` in
-> `endpoints.openai.base_url`, and rewrite a bare `deepseek-`-prefixed model id into `deepseek/<id>`
-> — across `packs/claude/derive.lua` (`routedSpelling` for picker rows and the env derive for tier
-> pins) and `packs/pi/derive.lua` (`models.json` rows and `wireId`, `settings.json` selection and
-> `enabledModels`, and `pi/model-lists` extension registration). `packs/pi/derive.lua` still
-> supplies a hard-coded `1048576`-token context window for `deepseek/` ids on Kilo when none is
-> declared (`packs/claude/derive.lua`'s 1M assumption was removed on 2026-10-16 in `03db787fd`),
-> synthesizes a `models.json` row from the profile's `model` when Kilo declares no `models`, and
-> treats the selected profile's `model` option as a **literal model id** when Kilo declares no
-> `models`. `packs/claude/derive.lua` does the literal-id fallback **for every provider**, not only
-> Kilo: a profile `model` option naming no alias (other than `"default"`), in a map with no
-> `default`, becomes the model id.
->
-> That last one is the direct contradiction: [§3](#3-failure-and-safety-rules) says *"an alias
-> missing from the map writes no selection, rather than substituting a sole model or a gateway
-> default"*, and for Kilo it now does. [§4](#4-what-this-does-not-propose)'s *"model names … are
-> never hard-coded"* survives only on the technicality that the hard-coding is in a pack rather
-> than in core. None of it carries the provenance comment
-> [`providers.md`](../reference/providers.md#derives-the-delivery-mechanism) requires of a derive's
-> gateway-specific vocabulary.
->
-> **What is owed:** [OQ-GP4](#OQ-GP4) — whether the Kilo special-casing stays (in which case
-> [§3](#3-failure-and-safety-rules) and [OQ-GP2](#decision-ledger) are amended and the behaviour is
-> documented with its provenance) or goes. Until then this doc describes a system that is not
-> there, and graduating it would publish that description as evergreen.
->
-> **One thing has changed under it since.** Per-model facts became declarable on 2026-09-20
-> (`b16fa0aa`): a `models.<alias>` value may be an object carrying `context_window`,
-> `max_tokens`, `cost` and more, and [`providers.md`](../reference/providers.md#per-agent-delivery)'s
-> worked example is a Kilo row. So the hard-coded context window no longer has to live in a
-> derive — a user's curated map can state it.
+[OQ-BR3](model-lists-and-pickers.md#16-decision-ledger) (the ledger note below); this doc's gateway
+packs still ship no models.
 
 > **In short.** OpenRouter and Kilo are provider packs, not special cases: each
 > contributes stable endpoint and credential facts, while a user's finite model
@@ -72,7 +40,8 @@ existing provider table, which every agent pack derives into its own dialect.
 
 **Cost.** A user must write model aliases before a profile can select a default.
 
-**Needs your ruling:** [OQ-GP4](#OQ-GP4).
+**Needs your ruling:** None. ([OQ-GP4](#decision-ledger) / [GP-D4](#GP-D4) is settled as a
+designer decision that the owner may overturn.)
 
 **Reads with:** [§1](#1-the-provider-facts) (the protocol evidence, verified 2026-09-15)
 and [`providers.md`](../reference/providers.md) (the existing system). The implementation plan
@@ -163,15 +132,20 @@ opencode = "kilo/economy"
 
 - Missing either selected pack's key follows the existing credential preflight
   and refuses the launch before an agent starts.
-- An absent model map still renders the provider where the agent has a catalog,
-  but a selected profile writes no incomplete model selection.
-- An alias missing from the map writes no selection, rather than substituting a
-  sole model or a gateway default.
+- An absent model map still renders the provider where the agent has a catalog.
+  A selected profile with no model writes no selection; a profile `model` option
+  naming an explicit model id (a value other than `"default"` that matches no
+  alias in `models`) passes through as a literal id ([GP-D4](#GP-D4), aligned
+  with [OQ-ML2](model-lists-and-pickers.md#16-decision-ledger)), and on Kilo
+  with an empty `models` map pi synthesizes a `models.json` row for it. Yolo
+  never substitutes a gateway default.
 - A Kilo profile selected for Codex is inert: no undocumented Responses
   protocol is emitted. Claude and Copilot use the existing wire bridge, which
   translates their Anthropic Messages traffic to Kilo Chat Completions.
-- Model names, prices, and gateway policy are never hard-coded in core or
-  refreshed behind the user's back.
+- Model names, prices, context windows, and gateway policy are never hard-coded
+  in core or refreshed behind the user's back — with one narrow,
+  provenance-documented exception ([GP-D4](#GP-D4)): prefixing a bare
+  `deepseek-` model id to `deepseek/<id>` for Kilo's gateway catalog spelling.
 
 ## 4. What this does not propose
 
@@ -189,85 +163,49 @@ the config, the existing behavior is unchanged.
 
 ## 6. The Kilo special-casing in the pi and claude derives
 
-This is the background to [OQ-GP4](#OQ-GP4). `caaaae1b` (2026-09-16) made both derives
-detect Kilo by provider name or base-URL substring, rewrite a bare `deepseek-` id to `deepseek/…`, supply a context window for such ids, and — in
-pi for Kilo, in claude for every provider — use an unmapped profile `model` option as a
-literal id. That contradicts [§3](#3-failure-and-safety-rules)'s "an alias missing from the
-map writes no selection" and [OQ-GP2](#decision-ledger)'s "ship no models", and none of it
-carries the provenance comment a derive's gateway vocabulary needs.
+`caaaae1b` (2026-09-16) added three Kilo-oriented behaviors across `packs/pi/derive.lua` and
+`packs/claude/derive.lua` (detecting Kilo by provider name or `api.kilo.ai` in
+`endpoints.openai.base_url`), and `internal/wirebridge/request.go` (`normalizeModel` /
+`NormalizeModel`) carries the same `deepseek-` vendor-prefix rewrite in Go core for translated
+Anthropic→OpenAI chat-completions routes. On 2026-12-02, [OQ-GP4](#decision-ledger) was settled
+as designer decision **[GP-D4](#GP-D4)** (reversible by the owner), splitting the three behaviors:
 
-**Restated 2026-09-30, against the derives at `927bb54d`.** One fact above is narrower than
-the code. pi supplies the 1M-token context window only for a `deepseek/` id on Kilo, but
-claude's derive set `CLAUDE_CODE_MAX_CONTEXT_TOKENS` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` to
-`1048576` for **every** Kilo launch whose profile and provider declared no window, whatever the
-model, so claude on a smaller Kilo model compacted too late.
+1. **Literal-id fallback stays (shipped).** A profile `model` option naming a value other than
+   `"default"` that matches neither an alias in `models` nor `models.default` passes through as a
+   literal model id — in `packs/claude/derive.lua` (lines 1242–1244) for every provider, and in
+   `packs/pi/derive.lua` (lines 930–944 and 1635–1637) for Kilo when `models` is empty
+   (synthesizing a `models.json` row from the profile's `model`). This aligns with
+   [OQ-ML2](model-lists-and-pickers.md#16-decision-ledger) (2026-09-29): yolo never steers a valid
+   choice the user's config makes, and a profile naming an exact id is such a choice. [§3](#3-failure-and-safety-rules)
+   is amended accordingly.
+2. **Hard-coded 1M context window is removed (claude shipped `03db787fd`; pi unbuilt).** Claude's
+   1M assumption — which had set `CLAUDE_CODE_MAX_CONTEXT_TOKENS` and
+   `CLAUDE_CODE_AUTO_COMPACT_WINDOW` to `1048576` for every Kilo launch with no declared window —
+   was removed on 2026-10-16 in `03db787fd`. `packs/pi/derive.lua` still hard-codes `1048576` for
+   `deepseek/` ids on Kilo on both declared and synthesized `models.json` rows (lines 898–900 and
+   933–935). Because per-model facts (`models.<alias>.context_window`, `b16fa0aa`) and provider /
+   profile `context_window` options (`packs/kilo/pack.toml`) let users declare the window directly,
+   pi's two `1048576` branches are to be removed: with no window declared on the model row,
+   profile, or provider, pi omits `contextWindow` and keeps its own default.
+3. **Bare `deepseek-` → `deepseek/<id>` rewrite stays, with provenance comments (rewrite shipped;
+   provenance comments unbuilt).** The rewrite is already shared across `packs/pi/derive.lua`
+   (`normalizeKiloModel`, lines 510–516, used in `models.json` rows and `wireId`, `settings.json`
+   selection and `enabledModels`, and `pi/model-lists` extension registration),
+   `packs/claude/derive.lua` (`routedSpelling`, lines 348–358, and `normalizeKiloModel`, lines
+   1173–1179), `internal/wirebridge/request.go` (`normalizeModel` / `NormalizeModel`, lines 31–44),
+   and `internal/wirebridged/allowlist.go` (line 72, adapter-route allowlist comparison), and is
+   documented in [`wire-bridge.md`](../reference/wire-bridge.md) and used by
+   [`providers.md`](../reference/providers.md#per-agent-delivery)'s Kilo example. Keeping it
+   preserves compatibility for existing Kilo configs and keeps agent derives and wire-bridge
+   allowlist matching in sync. Each rewrite site in `packs/pi/derive.lua`,
+   `packs/claude/derive.lua`, and `internal/wirebridge/request.go` must carry a provenance comment
+   naming Kilo's catalog (`https://api.kilo.ai/api/gateway/models`, verified 2026-09-20), per
+   [`providers.md`](../reference/providers.md#derives-the-delivery-mechanism).
 
-**Fixed 2026-10-16: claude's 1M assumption is removed (`03db787fd`).** A bug fix, not a ruling on
-[OQ-GP4](#OQ-GP4): with no window declared on the profile or the provider, claude's derive now
-emits neither variable and adds no `[1m]` to any id, on Kilo as on every other provider, so
-claude keeps its own default. A Kilo user on a 1M model declares `context_window` on the
-profile or provider. pi's window for a `deepseek/` id, the `deepseek-` rewrite and the
-literal-id fallback are untouched and stay under [OQ-GP4](#OQ-GP4).
-
-**Audited 2026-12-02 against `9b0d46ea8`.** Since the 2026-09-30 restatement, the `deepseek-`
-rewrite has also been replicated into two newer consumers so picker rows stay consistent with
-selection and tier pins: `routedSpelling` in `packs/claude/derive.lua` (lines 348–358, beside
-the env derive at lines 1171–1291) and `pi/model-lists` extension registration in
-`packs/pi/derive.lua` (lines 1874–1876, beside `models.json` at lines 864–938 and `settings.json`
-at lines 1596–1655). In `packs/pi/derive.lua`, `normalizeKiloModel` also normalizes `wireId` and
-`base`, the hard-coded `1048576` window for `deepseek/` ids remains on both declared and
-synthesized `models.json` rows, and the synthesized row + literal-id fallback still apply when
-Kilo declares no `models`. In `packs/claude/derive.lua`, the literal-id fallback (line 1242–1244)
-still applies to every provider when neither `m[alias]` nor `m["default"]` exists and
-`alias ~= "default"`. None of the Kilo `deepseek-` rewrite or 1M-window branches carry a
-provenance comment naming Kilo's catalog and a verification date. `internal/entrypoint/providerderive_test.go`
-and `internal/cli/run/agentprofileenv_test.go` pin these behaviours.
-
-The literal-id fallback sits closer to a later ruling than it did: [OQ-ML2](model-lists-and-pickers.md#16-decision-ledger)
-(2026-09-29) says yolo never steers a valid choice the user's config makes, and a profile
-naming an exact id is such a choice.
-
-The options, lettered here for the first time, with what each costs:
-
-- **(A)** Split it (the leaning below). Keep the literal-id fallback for every provider and
-  amend [§3](#3-failure-and-safety-rules) to say so. Keep the `deepseek-` rewrite only with a
-  provenance comment naming Kilo's catalog and a date, or drop it. Move the context window into
-  the user's curated map as a per-model `context_window`, so neither derive assumes one. Cost:
-  a Kilo user on a 1M model writes the window once, or claude and pi fall back to their own
-  defaults.
-- **(B)** Keep everything as shipped, and amend [§3](#3-failure-and-safety-rules) and
-  [OQ-GP2](#decision-ledger) to describe it, with provenance comments. Cost: gateway
-  policy stays hard-coded in two derives (claude's 1M assumption is already gone, above).
-- **(C)** Remove all of it and restore [§3](#3-failure-and-safety-rules) as written. Cost: a
-  profile naming an exact id selects nothing, a bare `deepseek-` id is sent to Kilo as typed,
-  and every window must be declared.
-
-## Open Questions
-
-1. 💬 <a id="OQ-GP4"></a>**[OQ-GP4](#OQ-GP4): does the Kilo special-casing in the pi and claude derives stay?**
-
-   What `caaaae1b` added, what it contradicts, and its 2026-09-30 restatement are in
-   [§6](#6-the-kilo-special-casing-in-the-pi-and-claude-derives), with each option's cost. The
-   stakes: whether this doc amends its rulings to describe what ships, or the derives lose
-   behaviour a Kilo user may now rely on.
-
-   - **(A)** Split it (the leaning below): keep the literal-id fallback, move the context window
-     into the curated map, and keep the `deepseek-` rewrite only with a provenance comment, or
-     drop it.
-   - **(B)** Keep everything as shipped, and amend [§3](#3-failure-and-safety-rules) and
-     [OQ-GP2](#decision-ledger) to describe it, with provenance comments.
-   - **(C)** Remove all of it and restore [§3](#3-failure-and-safety-rules) as written.
-
-   <!-- vantage: question id=OQ-GP4 leaning="Split it. Keep the literal-id fallback, since a profile naming an exact id is a user's explicit choice, and amend §3 to say so for every provider. Move the context window out of the derives and into the user's curated map, which per-model facts (b16fa0aa) now make possible. Keep the deepseek- rewrite only with a provenance comment naming Kilo's catalog and the date, or drop it." -->
-
-   _Leaning:_ **(A), split it.** Keep the literal-id fallback — a profile naming an exact id is the
-   user's explicit choice — and amend [§3](#3-failure-and-safety-rules) to say so for every
-   provider. Move the context window out of the derives into the curated map, which per-model
-   facts now allow. Keep the `deepseek-` rewrite only with a provenance comment naming Kilo's
-   catalog and a date, or drop it.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+**Rejected alternatives** (recorded under [GP-D4](#GP-D4)): keeping pi's hard-coded `1048576`
+window (contradicts per-model facts and `03db787fd`), and removing all three behaviors (breaks
+literal-id selection aligned with [OQ-ML2](model-lists-and-pickers.md#16-decision-ledger) and
+existing Kilo configs/wire-bridge normalization).
 
 ## Decision Ledger
 
@@ -276,3 +214,4 @@ The options, lettered here for the first time, with what each costs:
 | OQ-GP1 | Ship two packs rather than one generic gateway pack; endpoint capability differs by provider. | 2026-09-15 | [§1](#1-the-provider-facts) | shipped |
 | OQ-GP2 | Ship no models; users curate the finite selectable map and profiles choose defaults. **Amended 2026-09-25 by [OQ-BR3](model-lists-and-pickers.md#16-decision-ledger):** where an agent cannot fall back to its own default by yolo having no opinion, yolo does pick model ids, shipped in a built-in pack that comes with yolo rather than in core (*"I do want to pick these … a built-in pack (it's not in core per se but it comes with [yolo]) with these that tries to pick these different models"*). Where an agent can default, yolo still ships nothing, and the user still curates the selectable map. The OpenRouter and Kilo packs are unchanged. Whether a pack may also carry a list an org reshapes was [OQ-BR12](model-lists-and-pickers.md#16-decision-ledger), ruled 2026-09-29: yes, the `models` kind. | 2026-09-15; amended 2026-09-25 | [§2](#2-a-selected-set-not-a-synchronized-catalog); amendment in [`model-lists-and-pickers.md`](model-lists-and-pickers.md#16-decision-ledger) | shipped; the amendment built as each provider's own list in its own pack, as [OQ-ML1](model-lists-and-pickers.md#16-decision-ledger) ruled ([ML-D1](model-lists-and-pickers.md#ML-D1), [ML-D9](model-lists-and-pickers.md#ML-D9)) |
 | OQ-GP3 | Kilo is Chat Completions only until a documented, verified Responses route exists; Claude and Copilot reuse the existing wire bridge. | 2026-09-15 | [§3](#3-failure-and-safety-rules) | shipped |
+| <a id="GP-D4"></a><a id="OQ-GP4"></a>GP-D4 ([OQ-GP4](#OQ-GP4)) | *Designer decision (reversible by the owner).* Split the Kilo special-casing: (1) keep the literal-id fallback for every provider (amending [§3](#3-failure-and-safety-rules), aligned with [OQ-ML2](model-lists-and-pickers.md#16-decision-ledger)); (2) remove pi's hard-coded `1048576`-token context window for Kilo `deepseek/` ids (matching claude's `03db787fd` fix; users declare `context_window` per model or on the provider/profile); (3) keep the bare `deepseek-` → `deepseek/<id>` rewrite across `packs/pi/derive.lua`, `packs/claude/derive.lua`, and `internal/wirebridge/request.go` with provenance comments naming Kilo's catalog (`https://api.kilo.ai/api/gateway/models`, verified 2026-09-20). | 2026-12-02 | [§3](#3-failure-and-safety-rules), [§6](#6-the-kilo-special-casing-in-the-pi-and-claude-derives) | partial: literal-id fallback, `deepseek-` rewrite, and claude 1M removal (`03db787fd`) shipped; removing pi's 1M assumption (`packs/pi/derive.lua`, `internal/entrypoint/providerderive_test.go`) and adding provenance comments (`packs/pi/derive.lua`, `packs/claude/derive.lua`, `internal/wirebridge/request.go`) unbuilt |
