@@ -122,6 +122,12 @@ needs a ruling or a Mac sits in the others.
      limits in `userguide/guides/providers-and-models.md` and graduate the design doc to
      `docs/reference/`; maintainer files a small upstream `pi-subagents` issue for a multi-owner
      required-child-extension registry.
+   - [Open-source hygiene (`OS-D1`–`OS-D4`)](open-source-hygiene.md#settled-decisions-os-d1-to-os-d4):
+     [OQ-OS1](open-source-hygiene.md#OQ-OS1)–[OQ-OS4](open-source-hygiene.md#OQ-OS4) are settled as
+     designer decisions [OS-D1](open-source-hygiene.md#OS-D1)–[OS-D4](open-source-hygiene.md#OS-D4)
+     (reversible by the owner): sweep `docs/research/` for private names/paths (`OS-D1`), remove
+     `.research/` and `/scratchpad/` from `.gitignore` (`OS-D2`), record in `release-process.md` why
+     `Justfile` omits `last-release` (`OS-D3`), and keep `internal/hostmigrate` until `v1.0.0` (`OS-D4`).
 
 ## Independent design review
 
@@ -157,10 +163,8 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    ruled; its Mac checks size the second.
 
 5. Calls that had no filed home until 2026-11-12: [the color pass's frozen `yolo run`
-   progress golden](cli-visual-polish.md#OQ-VP1); [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2);
-   [whether a successful `yolo host apply --assert` names a next command](../reference/report-tiers.md#OQ-RO10); and
-   the 2026-09-26 open-source audit's four calls, [OQ-OS1](open-source-hygiene.md#OQ-OS1) to
-   [OQ-OS4](open-source-hygiene.md#OQ-OS4).
+   progress golden](cli-visual-polish.md#OQ-VP1); [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2); and
+   [whether a successful `yolo host apply --assert` names a next command](../reference/report-tiers.md#OQ-RO10).
 
 6. [Enable profile-served daemons on attach without ending sibling sessions](../design/attach-daemon-activation.md#OQ-AD1)
    — the reported late Bedrock selection reaches a restart prompt.

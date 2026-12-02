@@ -1,97 +1,118 @@
 ---
 title: "Open-source hygiene: the four calls the 2026-09-26 audit left the maintainer"
 date: 2026-11-12
-status: in-review
-stage: DESIGN
-next: "The maintainer rules OQ-OS1 to OQ-OS4; each ruling is a small cleanup an agent can then land"
+status: accepted
+stage: DECIDED
+next: "Build OS-D1 (sweep docs/research/ for private names and paths), OS-D2 (remove .research/ and /scratchpad/ from .gitignore), and OS-D3 (record in docs/reference/release-process.md why Justfile omits last-release); OS-D4 keeps internal/hostmigrate until v1.0.0"
 tags: [plan, open-source, hygiene, release]
-summary: "On 2026-09-26 an open-source hygiene audit of this repository, run with the open-source-project skill, left four decisions to the maintainer. Its report is outside this repository, so until this doc the roadmap line was their only record. Each is filed here as a question."
+summary: "On 2026-09-26 an open-source hygiene audit of this repository, run with the open-source-project skill, left four decisions to the maintainer. All four (OQ-OS1 to OQ-OS4) are now settled as designer decisions OS-D1 to OS-D4 (2026-12-02, reversible by the owner), leaving three small cleanups to build."
 ---
 
 # Open-source hygiene: the four calls the 2026-09-26 audit left the maintainer
 
-**Status:** 2026-11-12. Four questions, all open. The audit's four leftovers were recorded on
-2026-09-26 in row 67 of that day's roadmap (commit `5b6ff7f26`). Its report is not in this repository, so each question
-below says what the tree shows and what only the report could say.
+**Status:** 2026-12-02 (audited against `755525af1`). All four leftovers from the 2026-09-26
+`open-source-project` audit (originally recorded in row 67 of that day's roadmap, commit
+`5b6ff7f26`) are settled as **designer decisions** ([OS-D1](#OS-D1)–[OS-D4](#OS-D4), reversible by
+the owner). Three small cleanups are owed (`OS-D1`, `OS-D2`, `OS-D3`); `OS-D4` keeps the status quo
+until `v1.0.0`.
 
-**Needs your ruling:** [OQ-OS1](#OQ-OS1), [OQ-OS2](#OQ-OS2), [OQ-OS3](#OQ-OS3) and
-[OQ-OS4](#OQ-OS4).
+> **In short.** Because the 2026-09-26 audit report lives outside this repository, the four open
+> calls are settled from what the tree shows today: sweep `docs/research/` directly for private
+> details, drop personal scratch-dir entries from the committed `.gitignore`, document why
+> `Justfile` omits `last-release`, and keep `internal/hostmigrate` until `v1.0.0`.
 
-The audit followed the `open-source-project` skill (a maintainer-wide skill, not part of this
-repository), whose pre-release guidance supplies the rules two of the questions turn on.
+**Needs your ruling:** None. ([OS-D1](#OS-D1)–[OS-D4](#OS-D4) are settled as designer decisions
+that the owner may overturn.)
+
+**Reads with:** [`release-process.md`](../reference/release-process.md) (the exact-commit pre-tag
+release gate referenced by [OS-D3](#OS-D3)).
+
+---
+
+## Settled decisions (OS-D1 to OS-D4)
+
+All four decisions below are **designer decisions (2026-12-02, reversible by the owner)**, verified
+against the tree at `755525af1`.
+
+1. **Sweep every doc under `docs/research/` for private details ([OS-D1](#OS-D1), settling
+   [OQ-OS1](#OQ-OS1) — Option B, unbuilt).**
+   - **Context:** Of the 21 files under `docs/research/` at `5b6ff7f26` (2026-09-26), only 4 still
+     exist (`agent-safehouse.md`, `extension-model-defaults.md`, `local-model-endpoints.md`,
+     `macos-support-matrix.md`), and dozens of newer research docs have been added since. Waiting on
+     an out-of-repo report to name one 2026-09-26 doc leaves the rest unchecked.
+   - **Scope:** Walk every file under `docs/research/` (including subdirectories such as
+     `message-rewrites/` and advisory directories).
+   - **What counts as private (redact or remove):** employer domains or work emails, personal email
+     addresses, private hostnames or internal IPs, private repository or internal issue/ticket URLs,
+     real personal local paths (`/Users/<realname>`, `/home/<realname>`), tokens/secrets/account
+     IDs, or non-public internal project names.
+   - **What stays:** public GitHub organizations/handles (`mschulkind-oss`, upstream authors),
+     generic placeholder paths (`/home/agent`, `/home/u`, `/Users/_yolojail`, `/Users/_yolo`,
+     `/Users/x`, `/Users/<user>`), public upstream URLs, and public technical findings.
+   - **Disposition:** Redact or anonymize any private detail in place while preserving the technical
+     content; delete a file only if it is wholly private with no public technical value (updating
+     any inbound doc links). If the sweep finds zero private details, record that measured result
+     when marking `OS-D1` built.
+   - **Done looks like:** `docs/research/` contains no private details under the rules above, and
+     `scripts/vantage-check.sh docs/` passes after any edits or removals.
+
+2. **Remove `.research/` and `/scratchpad/` from the committed `.gitignore` ([OS-D2](#OS-D2),
+   settling [OQ-OS2](#OQ-OS2) — Option A, unbuilt).**
+   - **Context:** `.gitignore` still ignores `.research/` and `/scratchpad/` (under the comment
+     `# audit/test scratch artifacts (reviewer-created; never commit)`). No tool, script, or test in
+     this repository writes to either directory.
+   - **Change:** Delete the `.research/` line, the `/scratchpad/` line, and the two-line comment
+     block immediately above `/scratchpad/` from `.gitignore`.
+   - **Forbidden behavior:** Do not remove `.tillr/` or any repository-tooling ignore entry
+     (including the root-binary list pinned by `internal/entrypoint/rootbinaryignore_test.go`), and
+     never modify a user's global gitignore or `.git/info/exclude` — maintainers or contributors who
+     use local scratch directories configure those outside the repository.
+   - **Done looks like:** `.gitignore` no longer lists `.research/` or `/scratchpad/`, and
+     `go test -run 'TestEveryBuildableBinaryIsIgnoredAtTheRoot|TestRootIgnoreNamesNoRetiredBinary' ./internal/entrypoint`
+     stays green.
+
+3. **Do without a `last-release` recipe and record why ([OS-D3](#OS-D3), settling
+   [OQ-OS3](#OQ-OS3) — Option B, unbuilt).**
+   - **Context:** `Justfile` has `release` (taking no version argument per `PTG-D3`, reading
+     `CHANGELOG.md`'s newest dated section via `scripts/release-version.sh`, and dispatching
+     `release-request.yml`) and no `last-release`. [`release-process.md`](../reference/release-process.md)
+     already lists the read-only inspection commands (`git ls-remote origin refs/tags/vVERSION`,
+     `gh run list`, `gh run view`, `gh release view`) under *Partial state and validation limits*.
+   - **Change:** Keep `Justfile` without a `last-release` recipe, and add a short note to
+     [`docs/reference/release-process.md`](../reference/release-process.md) stating why: yolo-jail's
+     release flow is its own workflow-dispatched pre-tag gate driven by `CHANGELOG.md` and
+     `just release`, and read-only inspection uses the explicit `git`/`gh` commands already
+     documented there rather than a template wrapper recipe.
+   - **Done looks like:** `docs/reference/release-process.md` records the omission, and
+     `scripts/vantage-check.sh docs/reference/release-process.md` passes.
+
+4. **Keep `internal/hostmigrate` and revisit retirement at `v1.0.0` ([OS-D4](#OS-D4), settling
+   [OQ-OS4](#OQ-OS4) — Option B, no build change owed).**
+   - **Context:** `CHANGELOG.md` is at `v0.20.1` (2026-11-25). `internal/hostmigrate` (`LegacyNames`:
+     `yolo`, `yolo-ps`, `yolo-host-processes`, `yolo-claude-oauth-broker-host`) is invoked by
+     `scripts/matched-bundle.py` via `yolo internal migrate-host` during `just install`, and
+     `scripts/launcher-slot.py` mirrors `LegacyNames` (pinned by
+     `scripts/test_launcher_slot.py:test_legacy_names_are_hostmigrates`). On a clean host it is
+     idempotent and prints nothing.
+   - **Decision:** Keep `internal/hostmigrate`, `yolo internal migrate-host`, and the legacy-slot
+     classification in `scripts/launcher-slot.py` for now; revisit retirement when preparing
+     `v1.0.0`. No code change is owed today.
+
+---
 
 ## Open Questions
 
-1. 💬 <a id="OQ-OS1"></a>**OQ-OS1: Which public research doc did the audit flag, and does it stay public?**
+None. Every filed question is settled in the [Decision Ledger](#decision-ledger)
+([OQ-OS1](#OQ-OS1) / [OS-D1](#OS-D1) through [OQ-OS4](#OQ-OS4) / [OS-D4](#OS-D4) are settled as
+designer decisions that the owner may overturn).
 
-   The audit flagged one document under `docs/research/` to review before it stays public. Its
-   report names it; the tree does not, and no commit message says which.
-
-   - **A.** You name the doc from the report, and an agent reviews it for anything private and
-     edits or removes it.
-   - **B.** An agent sweeps every doc under `docs/research/` for private names and paths, and the
-     report's pick is not needed.
-
-   <!-- vantage: question id=OQ-OS1 leaning="A, if the report is at hand, since it names one doc and the reason; B otherwise." -->
-
-   _Leaning:_ A, if the report is at hand, since it names one doc and the reason; B otherwise.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 <a id="OQ-OS2"></a>**OQ-OS2: Do the scratch-directory entries stay in the committed `.gitignore`?**
-
-   The committed `.gitignore` ignores `.research/` and `/scratchpad/`, the second under the comment
-   *"audit/test scratch artifacts (reviewer-created; never commit)"*. The skill's pre-release
-   guidance puts a maintainer's own scratch directories in a global gitignore or
-   `.git/info/exclude`, keeping the committed file to what matters to every contributor.
-
-   - **A.** Move them out: delete both lines, and add them to your global gitignore.
-   - **B.** Keep them, because agents working in this repository write there.
-
-   <!-- vantage: question id=OQ-OS2 leaning="A for .research/, which no contributor's tooling writes; B for /scratchpad/ only if a tool in this repository writes it, which nothing found in the tree does." -->
-
-   _Leaning:_ A for `.research/`, which no contributor's tooling writes; B for `/scratchpad/` only if a tool in this repository writes it, which nothing found in the tree does.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 <a id="OQ-OS3"></a>**OQ-OS3: Does this repository take the template's `last-release` recipe?**
-
-   The skill's project template has two standard release recipes, `release` and `last-release`.
-   This `Justfile` has `release` and no `last-release`. The release process here is its own
-   ([`release-process.md`](../reference/release-process.md)).
-
-   - **A.** Add `last-release`, adapted to this repository's release flow.
-   - **B.** Do without it, and record why in the release process doc.
-
-   <!-- vantage: question id=OQ-OS3 leaning="No leaning: what last-release would add here depends on the template's recipe body, which the audit read and this doc has not." -->
-
-   No leaning: what `last-release` would add here depends on the template's recipe body, which the
-   audit read and this doc has not.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 <a id="OQ-OS4"></a>**OQ-OS4: When does the Python-version migration retire?**
-
-   yolo stopped being a Python package in 0.7 (July 2026). `just install` still runs
-   `yolo internal migrate-host`, which removes the old Python console scripts (`internal/hostmigrate`)
-   so the Go binary can take their names. The roadmap line does not name this code; it is read here
-   as the migration the audit meant.
-
-   - **A.** Retire it at a named release, after which an old Python install gets
-     `go install`'s own error.
-   - **B.** Keep it while it costs nothing, since it finds nothing on a clean host and prints nothing.
-
-   <!-- vantage: question id=OQ-OS4 leaning="B for now: it is small, silent on a clean host, and its removal saves little; revisit at 1.0." -->
-
-   _Leaning:_ B for now: it is small, silent on a clean host, and its removal saves little; revisit at 1.0.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+---
 
 ## Decision Ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
+| <a id="OS-D4"></a><a id="OQ-OS4"></a>OS-D4 ([OQ-OS4](#OQ-OS4)) | *Designer decision (2026-12-02, reversible by the owner; no build change owed).* **Option B — keep `internal/hostmigrate` (`yolo internal migrate-host` and `scripts/launcher-slot.py`'s `LegacyNames` mirror) for now, and revisit retirement at `v1.0.0`.** It is small, idempotent, and silent on a clean host while still protecting any straggler pre-0.7 Python install. Rejected alternative: **A** (retire at a named pre-1.0 release now — saves little code while dropping a silent safety net before 1.0) | 2026-12-02 | [Settled decisions](#settled-decisions-os-d1-to-os-d4) | ✅ (kept; revisit at v1.0.0) |
+| <a id="OS-D3"></a><a id="OQ-OS3"></a>OS-D3 ([OQ-OS3](#OQ-OS3)) | *Designer decision (2026-12-02, reversible by the owner; unbuilt).* **Option B — omit a `last-release` recipe from `Justfile` and record why in `docs/reference/release-process.md`.** `Justfile`'s `release` is a `CHANGELOG.md`-driven pre-tag gate (`PTG-D3`), and `release-process.md` already documents the exact `git`/`gh` read-only inspection commands. Rejected alternative: **A** (add `last-release` from the out-of-repo template — the template body is not in the tree and a wrapper duplicates the documented `git`/`gh` commands) | 2026-12-02 | [Settled decisions](#settled-decisions-os-d1-to-os-d4) | unbuilt |
+| <a id="OS-D2"></a><a id="OQ-OS2"></a>OS-D2 ([OQ-OS2](#OQ-OS2)) | *Designer decision (2026-12-02, reversible by the owner; unbuilt).* **Option A — remove `.research/`, `/scratchpad/`, and its two-line comment from the committed `.gitignore`.** No tool, script, or test in this repository writes to either path; personal scratch directories belong in a user's global gitignore or `.git/info/exclude`, leaving `.tillr/` and all repo-tooling ignores untouched. Rejected alternative: **B** (keep them in `.gitignore` — violates the `open-source-project` pre-release rule with no repo tool writing there) | 2026-12-02 | [Settled decisions](#settled-decisions-os-d1-to-os-d4) | unbuilt |
+| <a id="OS-D1"></a><a id="OQ-OS1"></a>OS-D1 ([OQ-OS1](#OQ-OS1)) | *Designer decision (2026-12-02, reversible by the owner; unbuilt).* **Option B — sweep every file under `docs/research/` for private names, emails, hostnames, internal/private URLs, personal local paths, and credentials, redacting or removing any found.** Only 4 of the 21 research docs from 2026-09-26 still exist and dozens have been added since, so a full sweep is both self-contained and more thorough. Rejected alternative: **A** (wait for the maintainer to locate the out-of-repo 2026-09-26 audit report to name one doc) | 2026-12-02 | [Settled decisions](#settled-decisions-os-d1-to-os-d4) | unbuilt |
