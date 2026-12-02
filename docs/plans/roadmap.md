@@ -304,6 +304,24 @@ needs a ruling or a Mac sits in the others.
      and 4 (Linux paste arm in `internal/ttyproxy`, run-pipeline wiring, `image_paste` toggle,
      and housekeeping/prune sweep), then run M1–M4 before step 5 (darwin proxy port and
      `seatbelt-yolo-account` pasteboard deny per `PA-D14`).
+   - [Environment-manager user stories (`US-D1`–`US-D10`, `Q9`)](../design/environment-manager-user-stories.md#decision-ledger):
+     Most verbs (`apply`, `yolo host apply`, `apply --sealed`, `describe`, `check-deps`,
+     `config promote`, named setups) and G1–G3 are built; `Q9` was settled by named setups
+     (`SU-R1`/`MT-R3`), and [OQ-US1](../design/environment-manager-user-stories.md#OQ-US1),
+     [OQ-US10](../design/environment-manager-user-stories.md#OQ-US10),
+     [OQ-US11](../design/environment-manager-user-stories.md#OQ-US11), and
+     [OQ-US2](../design/environment-manager-user-stories.md#OQ-US2)–[OQ-US8](../design/environment-manager-user-stories.md#OQ-US8)
+     are settled 2026-12-02 as designer decisions
+     [US-D1](../design/environment-manager-user-stories.md#US-D1)–[US-D10](../design/environment-manager-user-stories.md#US-D10)
+     (reversible by the owner): keep capture's compose slot and `--sealed` as an explicit opt-in
+     flag with an unsealed open-closure summary and `readsHost` disclosure; add
+     `yolo check --setup <name>`, declared-vs-rendered surface reconciliation, briefing
+     stamp/verification in yolo's launch/apply path, user-scope `forbid_host` + host-run audit
+     log, `describe --exposure` + default `network` row, and setup-parameterized `yolo init`
+     banner; keep `landlock-self`/`landlock-yolo-account` reserved and marked unbuilt (`MT-R2`);
+     and ratify no top-level `diff` verb. Next step: build the unbuilt slices (`US-D2`–`US-D4`,
+     `US-D6`–`US-D8`, `US-D10`) and fix `applySealed` calling legacy-only
+     `ResolveWorkspaceConfigPath` so `yolo-jail.local.toml` is caught.
 
 ## Independent design review
 
@@ -352,9 +370,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 
 13. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
-
-19. [What the environment manager promises at each notch](../design/environment-manager-user-stories.md) — Q7 decides
-    the Linux guest, now [a reserved setup](../design/named-setups.md#decision-ledger).
 
 20. Ask-driven designs: [whether yolo may hold an editor preference](../design/baked-editor-preference.md),
     asked for by the maintainer, whose first ruling decides an image change every jail pays; and
