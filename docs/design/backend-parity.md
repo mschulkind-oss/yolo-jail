@@ -5,74 +5,44 @@ status: in-review
 tags: [backends, apple-container, macos-user, parity, silent-drop]
 summary: "Issue #39 was not one bug. A 48-agent sweep found 42 candidates and confirmed 31, deduping to 17 distinct defects — 21 once a class test written for three of them found a fourth nobody had looked for. All one shape: a mechanism wired into the podman branch of the run pipeline with nothing checking the other two backends. Fourteen are fixed or warned; the rest need a census — a per-backend disposition table with FOUR states, because 'achieved another way' is the state that half the audit turned out to be."
 stage: DESIGN
-next: "Rule OQ-BP6 (network.mode host on podman on a Mac) and OQ-BP7 (a home-root host_files destination on macos-user), the two silent drops §4.2 found that are still unruled"
+next: "Rule OQ-BP6 (network.mode host on podman on a Mac) and OQ-BP7 (a host_files entry in a new top-level folder on the shared macOS sandbox account), the two silent drops still unruled"
 ---
 
 # Three backends, one pipeline, and no census — why a mechanism goes missing quietly
 
-**Status:** 2026-08-24 — a diagnosis and a proposal. **Fourteen fixes are shipped** ([§5](#5-what-is-already-fixed-2026-08-24)), and since
-2026-09-25 each has a named hardware test or a stated reason for having none
-([§5.4](#54-which-test-answers-which-row)). Every row with a hardware test has since held or
-passed on a Mac: the Apple Container rows by `apple-container.yml` run 36378256230 (2026-09-28)
-and #10, the last, by run 37133569003 (2026-10-03), the macos-user rows (#6, #7, #9, #14) in
-`macos-user.yml` run 36719581090 (2026-09-30). The census
-in [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset) is **built as a data
-structure** since 2026-10-05, as [OQ-BP-1](#OQ-BP-1) ruled that day
-([§4.2](#42-what-was-built-2026-10-05-and-what-it-found)), and **built as an
-enforced annotation** — `internal/cli/run/backendparity_test.go` (2026-09-14) has required a
-`// parity: <Disposition> — <reason>` on every runtime-gated line in the run pipeline since,
-which is [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s vocabulary made
-executable without its `Cell` type ([§4.1](#41-what-shipped-instead-the-census-as-an-annotation)).
-Every code claim was verified against the tree on 2026-08-24
-unless dated otherwise.
+**Status:** 2026-12-02 — verified against `f9d9d839e36a`. Fourteen parity fixes are shipped and
+hardware-verified ([§5](#5-what-is-already-fixed-2026-08-24),
+[§5.4](#54-which-test-answers-which-row)), the briefing fix is built
+([§6](#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied)), and both the
+annotation check ([§4.1](#41-what-shipped-instead-the-census-as-an-annotation)) and the setup
+census ([§4.2](#42-what-was-built-2026-10-05-and-what-it-found)) are built.
 
-**Needs your ruling:** [OQ-BP6](#OQ-BP6) and [OQ-BP7](#OQ-BP7), the two silent drops [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) found that no ruling or later build has settled. [OQ-BP-1](#OQ-BP-1) (whether the census data structure is worth building) was ruled in review on 2026-10-05: build it (A), and it is built ([§4.2](#42-what-was-built-2026-10-05-and-what-it-found)), the macos-user notice block reading its lines from the table at run time ([BP-D19](#BP-D19)). [OQ-BP-3](#OQ-BP-3) (whether a `Warned` disposition needs to be suppressible) was answered on 2026-09-30 by a standing ruling, [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way): a launch has no quiet mode.
+> **In short.** yolo has three backends (`podman`, Apple Container, and `macos-user`), and every
+> difference between them used to be an unchecked `if rt == …` branch. A four-setup census over
+> every config key and pack contribution kind — using a six-state vocabulary where *achieved by a
+> different mechanism* (`HonoredBy`) is first-class — makes silent backend drops unrepresentable.
 
-> [!NOTE]
-> **2026-09-09: [OQ-BP-2](#decision-ledger) was answered by CODE, not by a ruling** — skills and briefings have been
-> delivered to macos-user since 2026-09-03 (`ef0282ab`), on the leaning's own terms, and the
-> question sat open for six days describing a gap that no longer existed. Recorded in the
-> [Decision Ledger](#decision-ledger); [Open Questions](#open-questions) item 2 has the chain and the smaller warning that
-> survives. **Three questions were live that day** — [OQ-BP-1](#OQ-BP-1) (the census), [OQ-BP-3](#OQ-BP-3) (suppressible
-> warnings) and [OQ-BP-4](#open-questions) (the Apple Container loophole skip). The census in [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset) is
-> untouched by this: the fix moved one cell from `Warned` to `HonoredBy`, which is the
-> [§3](#3-the-dispositions--the-most-important-section) vocabulary doing exactly what [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset) argues it is for.
->
-> **None is live now.** [OQ-BP-4](#decision-ledger) was ruled on 2026-09-14 and
-> [OQ-BP-5](#OQ-BP-5), which that ruling opened, was answered by code on 2026-09-15 — the second
-> question in this file to be settled by a commit rather than by a decision, which is why the
-> [Decision Ledger](#decision-ledger) is the only place to read the current state from.
-> [OQ-BP-3](#OQ-BP-3) was answered on 2026-09-30 by [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way),
-> ruled 2026-09-11, which it predates. [OQ-BP-1](#OQ-BP-1), the last, was ruled on 2026-10-05:
-> build the census.
+**Start at [§3](#3-the-dispositions--the-most-important-section)** — the dispositions. A boolean
+"does this backend support X" cannot express *achieved, but by a different mechanism*, which is
+what half this audit turned out to be.
 
-**The short version.** yolo has three backends. `podman` and `container` (Apple Container)
-share `runContainer`; `macos-user` returns from `Run()` before it and re-implements a
-subset. **Every difference between them is an `if rt == …` branch, and nothing enumerates
-what each backend owes.** So a mechanism added to the podman branch is absent elsewhere
-with no error, no warning, and — in the worst cases — a launch line or briefing section
-asserting it worked. Issue #39 (pack shared dirs never mounted on Apple Container) is one
-instance; a sweep found sixteen more.
+**Needs your ruling:** [OQ-BP6](#OQ-BP6), [OQ-BP7](#OQ-BP7).
 
-**The most important section is [§3](#3-the-dispositions--the-most-important-section)** — the dispositions. A boolean "does this backend
-support X" cannot express the case that made half this audit worth doing: *achieved, but by
-a different mechanism*. Get that wrong and the census either flags working code or hides
-broken code.
-
-**Reads with:** [`macos-user-nix-and-features.md`](../reference/macos-user-nix-and-features.md) (that
-backend's own inert-feature inventory, which this generalises),
-[`host-render-target.md`](host-render-target.md) (`render.FieldSet` — the same idea one
-notch over, and the template [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset) copies), [`../guides/macos.md`](../../userguide/guides/macos.md) (the
-user-facing consequence).
+**Reads with:** [`macos-user-nix-and-features.md`](../reference/macos-user-nix-and-features.md)
+(that backend's own inert-feature inventory, which this generalises),
+[`host-render-target.md`](host-render-target.md) (`render.FieldSet` — the same idea one notch
+over, and the template [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset) copies),
+[`macos.md`](../../userguide/guides/macos.md) (the user-facing consequence).
 
 ---
 
 ## 1. The verdict
 
-**Build the census ([§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)), but do the briefing fix ([§6](#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied)) first** — it is smaller and it closes
-the sub-class the census structurally cannot reach. *(Status 2026-09-02: the briefing fix is
-DONE — `28ddea11` shipped it the day this verdict was written; see [§6](#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied). The census is the whole
-remainder, and [OQ-BP-1](#OQ-BP-1) ruled on 2026-10-05 to build it.)*
+**Build the census ([§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)), and
+compose the briefing from what was applied
+([§6](#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied)) first** — both are
+now built (`28ddea11` and [§4.2](#42-what-was-built-2026-10-05-and-what-it-found)), leaving only
+the two unruled silent drops ([OQ-BP6](#OQ-BP6), [OQ-BP7](#OQ-BP7)).
 
 Three claims, argued below:
 
@@ -144,15 +114,15 @@ below.
 | **Honored** | works, by the same mechanism | `network.ports` on Apple Container |
 | **HonoredBy** | works, by a *different* mechanism — which must be named | pack `state` scope:workspace on AC: the single wsState bind already puts it in the per-workspace tier |
 | **Warned** | absent, and the launch says so | `cache_relocations` on Apple Container |
-| **Dropped** | absent, silently, **and deliberately so** | [§5.1](#51-confirmed-drops-i-deliberately-did-not-warn-about)'s rows — `resources.pids_limit` on AC, pack `env` on macos-user |
-| **Refused** | **the launch** refuses and names the key | a pack `mount` on macos-user (DP-D15). *Said "none today" until the census found members, 2026-10-05 ([§4.2](#42-what-was-built-2026-10-05-and-what-it-found))* |
+| **Dropped** | absent, silently, **and deliberately so** | [§5.1](#51-confirmed-drops-i-deliberately-did-not-warn-about)'s rows — `resources.pids_limit` and `ephemeral_storage` on AC |
+| **Refused** | **the launch** refuses and names the key | a pack `mount` or `mounts` entry under a home on macos-user (`DP-D15`), `network.forward_host_ports` on AC ([BP-D20](#BP-D20)) |
 | **NotApplicable** | the capability question does not arise on the other backends | `canNest(rt)` is a fact about podman-in-podman, not a gap in Apple Container |
 
 > [!WARNING]
 > **`Refused` is about the LAUNCH, and [§5.2](#52-the-rule-that-had-no-home) uses the word for something else.** There, *"refuse
 > rather than downgrade"* refuses the **mount** and prints a skip line — which is a `Warned`
-> cell, not a `Refused` one. Nothing in this repo refuses a launch over a parity gap today, and
-> [§7](#7-what-this-does-not-propose) argues nothing should.
+> cell, not a `Refused` one. `Refused` is reserved for setups that stop the launch rather than
+> proceed without a key they never tolerated ([§4.2](#42-what-was-built-2026-10-05-and-what-it-found), [§7](#7-what-this-does-not-propose)).
 
 **Why the last two exist.** `Dropped` and `NotApplicable` are not refinements of the original
 four; they are what the first *executable* census
@@ -192,7 +162,7 @@ It must be a **sibling, not an extension**: `FieldSet` is deliberately platform-
 **Shape.** A new leaf package both `run` and `macosuser` can import, mapping
 `(setup, vocab) → Cell{Disposition, Reason}`. A setup is one of the four the user guide's
 [per-setup page](../../userguide/reference/settings-per-setup.md) already uses: podman on Linux,
-podman on a Mac, Apple Container and macos-user (ruled 2026-10-05, [OQ-BP-1](#OQ-BP-1)). The
+podman on a Mac, Apple Container and macos-user (ruled 2026-10-05, [OQ-BP-1](#decision-ledger)). The
 vocabulary is the union of two **already-closed** sets:
 
 - `packdecl.KnownKinds()` — closed, and already exhaustiveness-tested by
@@ -245,7 +215,7 @@ CODE SITE, enumerated out of the tree, so only the CARVE-OUTS are maintained —
 [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset) proposes a table per
 `(backend, config key or pack kind)` that a human keeps in step with the code.
 
-**What it does NOT deliver, which is why [OQ-BP-1](#OQ-BP-1) was ruled on 2026-10-05 to build the
+**What it does NOT deliver, which is why [OQ-BP-1](#decision-ledger) was ruled on 2026-10-05 to build the
 table as well.** It cannot see a
 divergence with **no branch** (issue #39 was an ABSENT mount, and an absent thing has no line to
 mark), it marks a branch that is DECLARED AND WRONG as classified (#44's site is declared), it
@@ -297,31 +267,28 @@ What enforces it:
   for a tree and a writable copy only for a single file. `mcp_servers.requires_env` on macos-user
   is not a silent drop: the darwin boot runs the same per-agent gate as the container boot,
   reading the per-agent env files the launch writes into the workspace sidecar, and names every
-  server it leaves out. The page also had no row for some keys at all, among them `runtime`,
-  `confinement`, `brokered`, `loopholes` and `macos_log`, so it has an "Other keys" section now.
-- **`Refused` has members**, where [§3](#3-the-dispositions--the-most-important-section) and
-  [§7](#7-what-this-does-not-propose) said none: a pack `mount`, and a `mounts` entry under a home
-  folder, on macos-user (DP-D15); an unbuildable `packages` entry on every setup; and
-  `network.forward_host_ports` on Apple Container ([BP-D20](#BP-D20)). That last cell fitted none
-  of the six: yolo emitted `--publish-socket` and the backend rejected it, naming a socket,
-  [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s residue 1. The launch now
-  refuses before anything starts, naming the key, which is what makes the cell `Refused`.
-- **[§5.1](#51-confirmed-drops-i-deliberately-did-not-warn-about)'s `confinement` row is stale**:
-  `refuseUnbuiltNotch` refuses `guest` and `host` above the backend dispatch, so the key is
-  `Honored` on every setup.
-- **Silent drops nobody ruled**, recorded as `Dropped` with "not a ruled decline" in the reason:
-  on macos-user, the lock on the workspace's own config file that `workspace_readonly` performs,
-  `programs.autoprune`, a written `network.mode: "bridge"`, and a `host_files` destination at the
-  home root, which lands in the sandbox account home every workspace shares; on podman on a Mac,
-  `network.mode: "host"`, which applies to the VM. Three have since left the list by a build: the
-  config lock is a Seatbelt write deny (`workspaceReadonlyRels`, 2026-10-05), `programs.autoprune`
-  is relayed to the darwin bootstrap ([NC-D71](../plans/notch-convergence.md#NC-D71)), and a written
-  `bridge` is refused ([SU-R5](named-setups.md#SU-R5)). The two left are
-  [OQ-BP6](#OQ-BP6) and [OQ-BP7](#OQ-BP7): warn, build, or rule the silence as
-  [§5.1](#51-confirmed-drops-i-deliberately-did-not-warn-about) did its rows.
-- **One launch line was stale**: Apple Container's warning for an explicit `network.mode: "host"`
-  (`assembleRunCmd`) said `forward_host_ports` still applies. It now names only the published
-  ports.
+  server it leaves out. The page also gained an "Other keys" section for keys it had previously
+  omitted (`setup`/`setups` now replace the retired `runtime` and `confinement` keys,
+  [`named-setups.md`](named-setups.md)).
+- **`Refused` has members** across the live schema: a pack `mount` and a `mounts` entry under a
+  home folder on macos-user (`DP-D15`); an unbuildable `packages` entry on every setup;
+  `network.forward_host_ports` on Apple Container ([BP-D20](#BP-D20)), where `container run` 1.1.0
+  had previously failed naming a socket ([§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s
+  residue 1) and the launch now refuses before anything starts; a written `network.mode` the
+  setup's technology cannot hold ([SU-R5](named-setups.md#SU-R5): `host` on Apple Container,
+  `bridge` on macos-user); and `resource_groups` on non-Linux setups
+  ([`OQ-RG1`](resource-groups.md#decision-ledger)).
+- **Silent drops nobody ruled**: the initial census recorded five `Dropped` cells as "not a ruled
+  decline". Four have since been resolved by builds: the `workspace_readonly` config lock is a
+  Seatbelt write deny (`workspaceReadonlyRels`), `programs.autoprune` is relayed to the darwin
+  bootstrap ([NC-D71](../plans/notch-convergence.md#NC-D71)), a written `network.mode: "bridge"`
+  on macos-user is refused ([SU-R5](named-setups.md#SU-R5)), and a home-root `host_files` file
+  (`~/.npmrc`) is linked per workspace by `WithHostFileRedirects`
+  ([`macos-user-home-tiers.md` HT-D9](../reference/macos-user-home-tiers.md#ht-d9); note that
+  `internal/setupcensus/configkeys.go`'s `home_root_destination` cell has not yet been updated for
+  it). Two silent drops remain unruled: `network.mode: "host"` on podman on a Mac
+  ([OQ-BP6](#OQ-BP6)), and a `host_files` destination in a new top-level folder (`~/.aws/config`)
+  on the shared macOS sandbox account ([OQ-BP7](#OQ-BP7)).
 - **Left as found**: a user provider at `localhost` adds an implicit forward, which on Apple
   Container takes the same `--publish-socket` path the key did and is not refused. This is read
   from the code (`mergeHostForwards`, `forwardHostPortsArgs`) and not measured.
@@ -425,40 +392,25 @@ user granted read-only.
 
 ### 5.1 Confirmed drops I deliberately did NOT warn about
 
-Some of the twenty-one are real and left silent on purpose, because **fourteen new launch lines
-is well past the number [OQ-BP-3](#OQ-BP-3) asks about**, and warning about a drop whose absence is the
-correct outcome trains the reader to skip the ones that matter.
+Some of the twenty-one are real and left silent on purpose, because warning about a drop whose
+absence is the correct outcome trains the reader to skip the ones that matter
+([OQ-BP-3](#decision-ledger)).
 
 | Mechanism | Backend | Why no warning |
 | :--- | :--- | :--- |
 | `resources.pids_limit` | AC | memory and cpus ARE emitted; a per-sub-key warning inside an honored parent is exactly the noise [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s residue 2 describes |
 | `ephemeral_storage` | AC | Scratch is always `--tmpfs` there. Recorded as the repo's own position in `config_ref.txt` and unverified on hardware |
-| `gpu`, `kvm` | macos-user | Commonly set in a config shared with a Linux box; podman-on-macOS and AC both merely warn, and making the native backend stricter than its siblings buys no safety |
-| `confinement` | macos-user | ⚠ *Stale (found 2026-10-05, [§4.2](#42-what-was-built-2026-10-05-and-what-it-found)): `refuseUnbuiltNotch` now refuses `guest` and `host` above the dispatch on every setup.* Needs a refusal in the run pipeline rather than a warning, and refusing a key on one platform of a shared config is the trap `config/inherit.go` already documents |
 
-Config `mounts` on Apple Container **left this table on 2026-08-24** — not because the drop
-changed, but because I had it filed wrong. It was listed here as a deliberate silent decline;
-it has always printed a skip line, and as of `0d7e8f58` that line is the shared
-`roBindsUnsupported` rule three further emitters now use ([§5.2](#52-the-rule-that-had-no-home)). A mechanism recorded as
-silent when it is not is the same bookkeeping error as the census exists to prevent, one
-level up.
+Four entries that once sat in this table are no longer silent drops: config `mounts` on Apple
+Container uses the shared `roBindsUnsupported` gate ([§5.2](#52-the-rule-that-had-no-home));
+pack `env` on macos-user is delivered and withholds loophole-bound variables by name
+([`loophole-packaging.md` LP-D1](loophole-packaging.md#LP-D1)); `gpu` and `kvm` on macos-user
+are `Warned` (`noteMacosUserPlatformGaps` in `internal/cli/run/loopholeinert.go`); and
+`confinement` is retired ([`named-setups.md`](named-setups.md)).
 
-Pack `env` contributions on macos-user **left this table on 2026-10-04**. macos-user delivers
-pack `env` in its launch env, and the one drop this row defended, `audio`'s `PULSE_SERVER` and
-`PIPEWIRE_REMOTE`, still happens and is right — setting them would point at sockets the sandbox
-never gets — but it is no longer silent: the variables are `served_by` the loophole, which that
-backend never binds, and the launch names both as withheld
-([`loophole-packaging.md` LP-D1](loophole-packaging.md#LP-D1)).
-
-**Every one of these belongs in the census with this reason attached** — which is the argument
-for building it. A table can hold seven quiet rows; a launch cannot hold seven quiet lines.
-
-> [!NOTE]
-> This paragraph said *"as a `Warned` or `HonoredBy` cell"* until the census was built, and that
-> was wrong in the way this document is about. These rows are neither: the whole point of the
-> table above is that **no launch line exists**, so spelling one `Warned` would make the census
-> assert a disclosure that was deliberately not written. They are [§3](#3-the-dispositions--the-most-important-section)'s `Dropped` — a state the
-> vocabulary did not have until something had to classify these rows rather than describe them.
+Both remaining rows sit in the census as [§3](#3-the-dispositions--the-most-important-section)'s
+`Dropped` with their reasons attached — a table can hold quiet rows where a launch cannot hold
+quiet lines.
 
 > [!NOTE]
 > **When [§5](#5-what-is-already-fixed-2026-08-24) was written, none of these fixes had run on a
@@ -790,18 +742,12 @@ are false:
 - loopholes → a section headed *"host capabilities wired into this jail"* listing daemons
   that never started.
 
-The third is fixed (`a639394d`); ~~the first two are live~~ — **[§6](#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied) SHIPPED the same day this doc
-was last edited** (`28ddea11`, 2026-08-24, *"fix(run): compose the briefing from what the launch
-applies, not the config"* — its commit message names this section), and this paragraph was never
-updated. `appliedNetMode` and `appliedResourceLimits` live in
-`internal/cli/run/backendcaps.go`, wired through `assemble.go` and `prepare.go`, which is exactly the
-"feed `BriefingContent` from what `assembleRunCmd` actually emitted" fix this section asked for.
-The third, `appliedCtxMounts`, was deleted on 2026-10-01: the context-mount list is now decided per
-entry by the same functions the argv uses (`internal/cli/run/ctxmounts.go`), and on macos-user by
-that backend's own decider ([`context-mounts.md` CX-D20](../reference/context-mounts.md#CX-D20)).
-*(Verified 2026-09-02. No `Cell`/`Disposition` TYPE exists anywhere in the tree, and that is no
-longer the same statement as "the census is unbuilt": since 2026-09-14 the dispositions are
-enforced as line annotations instead — [§4.1](#41-what-shipped-instead-the-census-as-an-annotation).)*
+All three are fixed (`a639394d` and `28ddea11`): `appliedNetMode` and `appliedResourceLimits`
+live in `internal/cli/run/backendcaps.go`, wired through `assemble.go` and `prepare.go`, so the
+briefing renders what the launch actually emits rather than the raw config. The context-mount list
+is decided per entry by the same functions the argv uses (`internal/cli/run/ctxmounts.go`), and on
+macos-user by that backend's own decider
+([`context-mounts.md` CX-D20](../reference/context-mounts.md#CX-D20)).
 
 **Why this outranked the census in sequencing:** an absent capability is a jail that is
 missing something. A false briefing is a jail that **told the agent something untrue**, and
@@ -811,10 +757,10 @@ an agent plans around it.
 
 ## 7. What this does NOT propose
 
-- **Not a refusal.** No backend should start refusing a config key it has always tolerated.
-  A shared config is legitimately used on a Linux box and a Mac — the reasoning
-  `internal/config/inherit.go` already applies to `runtime`. `Refused` exists in the
-  vocabulary for completeness and has no members today. *(2026-10-05: the census found members, none of them a key a backend used to tolerate — [§4.2](#42-what-was-built-2026-10-05-and-what-it-found).)*
+- **Not a refusal of tolerated keys.** No backend should start refusing a config key it has
+  always tolerated. A shared config is legitimately used on a Linux box and a Mac — the reasoning
+  `internal/config/inherit.go` applies to platform-varying keys. `Refused` holds only setups that
+  never honored the key ([§4.2](#42-what-was-built-2026-10-05-and-what-it-found)).
 - **Not per-workspace homes on macos-user.** `HOME` stays `/Users/_yolojail`; the
   per-workspace tier arrives as SYMLINKS out of it into `<workspace>/.yolo/home`
   ([`../reference/macos-user-home-tiers.md`](../reference/macos-user-home-tiers.md), [`OQ-HT4`](../reference/macos-user-home-tiers.md#oq-ht4)).
@@ -842,290 +788,71 @@ an agent plans around it.
 
 1. 💬 <a id="OQ-BP6"></a>**[OQ-BP6](#OQ-BP6): On podman on a Mac, what should a written `network.mode: "host"` do?**
 
-   You copy a Linux config with `network.mode: "host"` to your Mac and launch with podman. The flag
-   reaches the Podman Machine VM, not the Mac, and nothing says so. The agent's briefing then says
-   `localhost` is the host, which is false, and a jail with a loopback service enabled can be
-   refused for a boundary it never crossed ([the per-setup page](../../userguide/reference/settings-per-setup.md)).
+   You copy a project config containing `network.mode = "host"` from Linux to your Mac and launch
+   with `podman-self`. Today `--net=host` is passed to Podman Machine's Linux VM rather than the
+   Mac, and nothing warns about it: the agent's briefing claims `localhost` resolves directly to
+   the host, and a jail with a loopback service enabled can be refused for a shared-network
+   boundary it never crossed. That leaves a choice between warning, refusing, or keeping the
+   behavior silent.
 
-   - **A.** The launch prints a warning naming the key and saying the mode is the VM's, and the
-     briefing stops claiming the Mac's loopback.
-   - **B.** The launch refuses, as [SU-R5](named-setups.md#SU-R5) refuses a mode the setup cannot
-     hold, naming `--setup` and the unset for the key.
-   - **C.** It stays silent, ruled as [§5.1](#51-confirmed-drops-i-deliberately-did-not-warn-about)'s rows are.
+   - **A — Warn and correct the briefing.** The launch prints a warning naming `network.mode` and
+     stating that host mode applies to the Podman Machine VM rather than the Mac, and the briefing
+     stops claiming the Mac's loopback. Shared Linux/macOS configs keep launching.
+   - **B — Refuse the launch.** The launch stops before starting the container, naming a setup
+     that shares the Mac's network (`--setup seatbelt-self`) and the command to unset
+     `network.mode`, matching how other setups refuse an unsupported network mode. A shared Linux
+     config with `network.mode = "host"` will no longer launch under `podman-self` on a Mac
+     without overriding or unsetting the key.
+   - **C — Keep it silent.** Nothing changes at launch, and the silent drop is recorded as
+     deliberate. The briefing continues to describe the VM's loopback as the host's.
 
-   <!-- vantage: question id=OQ-BP6 leaning="A: warn and correct the briefing. B is the SU-R5 reading, but podman on a Mac can hold the mode, only in the VM, and refusing one platform of a shared config is the trap section 5.1 names. C leaves the briefing false." -->
+   <!-- vantage: question id=OQ-BP6 leaning="A (Warn and correct the briefing) — Podman on a Mac does hold host mode, only inside its VM, and refusing one platform of a shared config breaks Linux/macOS portability while C leaves the agent briefing false." -->
 
-   _Leaning:_ A: warn and correct the briefing. B is the [SU-R5](named-setups.md#SU-R5) reading, but podman on a Mac can hold the mode, only in the VM, and refusing one platform of a shared config is the trap [§5.1](#51-confirmed-drops-i-deliberately-did-not-warn-about) names. C leaves the briefing false.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 <a id="OQ-BP7"></a>**[OQ-BP7](#OQ-BP7): On macos-user, where should a `host_files` entry whose destination is the home root land?**
-
-   You declare `~/.npmrc` in `host_files` in two workspaces with different contents. On podman each
-   workspace gets its own copy. On macos-user both write the one sandbox account home every
-   workspace shares, so the second launch overwrites the first, and nothing says so (the census's
-   `host_files` `home_root_destination` cell).
-
-   - **A.** The launch warns, naming the entry and the shared home.
-   - **B.** yolo makes it per workspace, linking the destination into the workspace sidecar as the
-     container skeleton does, so the cell becomes honored.
-   - **C.** It stays silent, ruled.
-
-   <!-- vantage: question id=OQ-BP7 leaning="B, so macos-user behaves as the other setups do, with A as the line until B is built. Not C: one workspace silently changing another's file is the defect this doc is about." -->
-
-   _Leaning:_ B, so macos-user behaves as the other setups do, with A as the line until B is built. Not C: one workspace silently changing another's file is the defect this doc is about.
+   _Leaning:_ A (Warn and correct the briefing) — Podman on a Mac does hold host mode, only inside its VM, and refusing one platform of a shared config breaks Linux/macOS portability while C leaves the agent briefing false.
 
    **Answer:**
    > _(empty — fill in when decided)_
 
-1. <a id="OQ-BP-5"></a>✅ **[OQ-BP-5](#OQ-BP-5): which uid may read a loophole's endpoint file, once the jail is not root in a container? — ANSWERED BY CODE 2026-09-15**, see the [Decision Ledger](#decision-ledger). The question stood open for one day and was settled by a fifth candidate nobody had listed: a **macOS ACL entry**, so the mode never widens and nothing is copied.
+2. 💬 <a id="OQ-BP7"></a>**[OQ-BP7](#OQ-BP7): On the shared macOS sandbox account, where should a `host_files` entry in a new top-level folder land?**
 
-   Opened 2026-09-14 by [`OQ-BP-4`](#decision-ledger)'s ruling — *loopholes as fully as possible on
-   every backend* — which this is the last thing standing between and the **macos-user** half. Filed
-   separately because it is not a parity gap: it is a decision about where a bearer token may go, and
-   answering it wrong is a credential leak rather than a missing feature.
+   You declare `~/.aws/config` (a file inside a top-level folder outside `~/.config` and outside
+   any selected pack's writable directories) in `host_files` across two workspaces with different
+   contents, and launch both under the shared macOS sandbox account (`seatbelt-yolo-account`).
+   Files under `~/.config` and at the home root (`~/.npmrc`) already land per workspace, but a
+   new top-level folder is written directly into `/Users/_yolojail`, the account home every
+   workspace shares — so the second launch silently overwrites the first (or, in `once` mode,
+   finds the first workspace's file and never seeds its own). That leaves a choice between
+   warning, isolating the folder per workspace, or keeping it silent.
 
-   **What is already settled.** macos-user needs no reachability measurement: `sharesLauncherNetns`
-   returns true for it (`paths.NativeRuntimes`), the jail is a native process so `127.0.0.1` IS the
-   host loopback, and the Seatbelt profile is `(allow default)`, which permits network. The transport
-   works there by construction.
+   - **A — Warn at launch.** The launch prints a warning naming the `host_files` entry and saying
+     the folder is shared across workspaces on the sandbox account. The second launch still
+     overwrites the first, but no longer silently.
+   - **B — Make it per workspace.** Link the top-level folder into the workspace sidecar just as
+     pack writable directories and home-root files are linked, so each workspace gets its own
+     copy and behaves like the container setups and `seatbelt-self`.
+   - **C — Keep it silent.** Record the shared account-home write as deliberate and print
+     nothing. One workspace can still silently overwrite another's file.
 
-   **The blocker, stated exactly.** `svcendpoint.Publish` writes the **per-jail** endpoint file
-   **0600**, and the type's own doc says why: *"Token IS A SECRET. An Endpoint value must never be
-   logged, formatted into a diagnostic, or written anywhere but the per-jail file Publish writes
-   0600."* `DialLocal` then names the property that mode buys — *"it reads the same 0600 file as the
-   same uid that published it, a property that exists only because the token lives in that file
-   rather than in the jail's environment."*
+   <!-- vantage: question id=OQ-BP7 leaning="B (Make it per workspace) — so seatbelt-yolo-account behaves like the other setups, with A as the stopgap until B is built. Not C: one workspace silently overwriting another's file is the defect this doc exists to eliminate." -->
 
-   **Why the existing backends do not meet it.** On podman and Apple Container the jail is root in a
-   container and the file arrives through a bind mount, so one 0600 file serves one reader. On
-   macos-user the jail runs as `_yolojail` — a different uid from the human who published it — and
-   there is no mount to reshape.
-
-   ⚠ **TWO readers want it, under two uids, and that is what makes this a decision rather than a
-   chmod.** Besides the jail, `yolo check`'s loophole health probe reads the same file as the human
-   (two call sites in `internal/cli/check/sections_loopholes.go`, both via `svcendpoint.DialLocal`). So chowning the file
-   to the sandbox user does not "just work" — it moves the problem to the probe.
-
-   | | Candidate | Cost |
-   | :--- | :--- | :--- |
-   | **(a)** | A shared group (`_yolojail`) and mode 0640 | Smallest change. Widens the token to every process running as that group — and the sandbox account is exactly where untrusted agent code runs, so this grants the token to the population it is meant to be scoped away from |
-   | **(b)** | Publish TWICE — the human's 0600 file, plus a second copy chowned to `_yolojail` 0600 | Each copy is 0600 to its own reader and the probe keeps working. Costs a second write of a secret, and a second thing to remove at teardown; a leaked copy is indistinguishable from the original |
-   | **(c)** | A per-reader TOKEN, not a per-reader file — mint a second token for the sandbox uid | Strongest: revocable independently, and a leak names its holder. Costs a token model the daemon side does not have today |
-   | **(d)** | Decline macos-user, and say so | Free, and leaves the broker's race live on that backend — concurrent jails each refreshing a single-use OAuth token, which is what [`OQ-BP-4`](#decision-ledger) called the reason to act |
-
-   _Leaning:_ **(b), with (c) as the shape to grow into.** (b) preserves the invariant the code
-   states — one 0600 file per reader, never a widened mode — and needs no new token model, so it is
-   buildable now and does not prejudge (c). (a) should be rejected on the record: it hands the token
-   to the account whose isolation is the point. (d) is the honest fallback if (b)'s teardown cannot be
-   made reliable, because a stale copy of a bearer token is worse than an absent feature.
-
-   ⚠ **Whoever rules this should check whether the token is per-jail-per-service or per-jail** —
-   `Publish`'s file is per-jail, but if one file carries several services' tokens then (b) copies more
-   than the sandbox needs and (c) becomes the only clean answer.
-
-   **Answer (2026-09-15, `6d118252`): (e) — an ACE. None of the four.** The macos-user arm now
-   starts the `openai-auth-broker` and `macosuser.BuildRunPlan` stages
-   `macosuser.EndpointGrantCommands` for its published endpoint file: two `chmod +a` entries, `user:`
-   and not `group:` — `read,readattr,readextattr,readsecurity` on the FILE, and `search` (traverse,
-   not list) on the one ancestor that blocks the sandbox, the 0700 sockets directory yolo created.
-   **The file stays 0600 and stays the publisher's**, so the ⚠ above dissolves rather than being
-   traded off: `yolo check`'s probe reads it exactly as before, and there is no second copy to leak
-   or to sweep. The sub-question is answered too — the endpoint file is per-jail **per service**
-   (`<sockets-dir>/<service><paths.ServiceEndpointExt>`), so the grant names one service's token.
-
-   **What this does and does not settle.** It is the MINIMAL form of the grant (a) described and
-   the reason (a) was rejected is intact: an ACE naming one uid does not widen the token to
-   `SandboxGroup`, which contains the host user. What it does not dissolve is the substance of (a)'s
-   objection — the sandbox account, which is where untrusted agent code runs, can read that
-   service's bearer token, because dialling the service is what the jail is being given. (c) remains
-   the shape to grow into for exactly that reason, and it is now the only candidate left with
-   anything to add. ⚠ **Untested on hardware:** `chmod +a` is a macOS ACL extension, so
-   `EndpointGrantCommands` is unit-tested on the argv it emits and has never executed —
-   [§5.1](#51-confirmed-drops-i-deliberately-did-not-warn-about)'s standing caveat, with the
-   consequence that a wrong right-set fails closed as a jail that cannot reach its own broker.
-
-1. ✅ <a id="OQ-BP-1"></a>**[OQ-BP-1](#OQ-BP-1): Is the census worth 2–3 days, given it cannot catch the two worst findings?**
-   [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s residue is real: the P0s in [§5](#5-what-is-already-fixed-2026-08-24) (`reads-host`, `host_files`) emitted an argv and were
-   *wrong*, not silent, and a census marks both Honored. What it buys is that the other
-   nineteen become unwritable.
-
-   _Leaning:_ **Yes — and its "after [§6](#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied)" condition is now discharged, since [§6](#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied) shipped**
-   (`28ddea11`). The class has now produced twenty-one instances, and
-   twenty of them were found by a human noticing. The twenty-first was found by an invariant
-   ([§5.2](#52-the-rule-that-had-no-home)) — one narrow one, written in an afternoon, over a single argv shape. The census converts that into a compile-or-test-time
-   answer, and the deciding work is already done.
-
-   ⚠ **2026-09-14: part of the leaning was taken, in a cheaper shape, and the question survives
-   it.** `internal/cli/run/backendparity_test.go` enforces the dispositions as LINE ANNOTATIONS
-   over the run pipeline ([§4.1](#41-what-shipped-instead-the-census-as-an-annotation)) — an
-   afternoon rather than 2–3 days, no `Cell` type, and it makes an unclassified BRANCH impossible.
-   What it does not buy is the part this question was actually about: a per-`(backend, key)` table
-   that can be walked to ask *"what does this backend owe?"*, which is the surface
-   [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s two existing call sites and
-   [`macos-user-nix-and-features.md`](../reference/macos-user-nix-and-features.md)'s
-   hand-maintained matrix both want. So the question narrows to **whether the DATA STRUCTURE is
-   worth the remaining days now that the enforcement is not** — and it is no longer the whole 2–3.
-
-   *Restated 2026-09-30, with the options lettered.* The table this question would replace exists
-   now, and it is hand-kept. [`settings-per-setup.md`](../../userguide/reference/settings-per-setup.md),
-   in the user guide, says what each of the four setups does with every config key and every
-   pack contribution kind. No test compares its cells with the code. The annotation check covers
-   only branches in `internal/cli/run`, so a new key that no code branches on for any backend has
-   no line to mark, and the guide's cell for it says whatever the author wrote. The class keeps
-   producing instances found by reading the code rather than by a test. Two were fixed on
-   2026-09-24 after the guide's own cells recorded them: an Apple Container `host_files` directory
-   bound writable, and `YOLO_STORE_PACKAGES` ignored on macos-user with no line.
-
-   - **(A)** Build it. One table in code holds a cell per backend for every config key and pack
-     kind, each with a disposition from [§3](#3-the-dispositions--the-most-important-section) and a
-     reason, and a test fails when a key or kind lacks one. The guide's per-setup table is checked
-     against it or generated from it, and the macos-user notice block reads it. The cost is the
-     remaining days, and every new key then needs its cells in the same change.
-   - **(B)** Don't. Keep the annotation check and the two hand-kept tables, re-verified by hand, as
-     today. Nothing is spent now, and a new key's behavior on the other backends stays something a
-     person has to remember to check.
-
-   _Leaning:_ **(A)**, as above.
+   _Leaning:_ B (Make it per workspace) — so `seatbelt-yolo-account` behaves like the other setups, with A as the stopgap until B is built. Not C: one workspace silently overwriting another's file is the defect this doc exists to eliminate.
 
    **Answer:**
-   > **Ruled in review 2026-10-05, as leaned (A)** (the maintainer's answer: *"A"*). Build the
-   > table in code: every config key and every pack contribution kind gets a disposition from
-   > [§3](#3-the-dispositions--the-most-important-section) and a reason for each of the four
-   > setups, podman on Linux, podman on a Mac, Apple Container and macos-user, and a test fails on
-   > a missing entry. The user guide's
-   > [`settings-per-setup.md`](../../userguide/reference/settings-per-setup.md) is checked against
-   > the table or generated from it, and the macos-user notice block reads it. The annotation
-   > check stays beside it, since it covers the branches the table cannot see. **Built 2026-10-05:** [§4.2](#42-what-was-built-2026-10-05-and-what-it-found), [BP-D16](#BP-D16)–[BP-D20](#BP-D20).
-
-2. ✅ **[OQ-BP-2](#decision-ledger): Do briefings and skills get DELIVERED to macos-user, or stay a documented absence?
-   — ANSWERED BY CODE 2026-09-03 (noticed 2026-09-09).** Delivered, on the leaning's own terms.
-   The question described an agent starting there with no AGENTS.md, no CLAUDE.md and no skills —
-   including the built-in suite — while the blocked-tool shims *were* generated, so `grep -r`
-   exited 127 with nothing explaining it (warned as of `6a53a2a3`). **That description is no
-   longer true of any part of the code.**
-
-   What shipped, verified 2026-09-09 (`ef0282ab`, 2026-09-03; a call-site guard test followed in
-   `ef5945e3`): the host composes the same skills trees and briefing bodies the container path
-   composes and lays them out **by destination** — `buildMacosHomeOverlay`
-   ([`macoshomeoverlay.go`](../../internal/cli/run/macoshomeoverlay.go)), reading the same two
-   declaration lists the mount assembler reads, so a pack's destination is honored on both
-   backends or on neither. The launch stages that tree and names it in `YOLO_DARWIN_HOME_OVERLAY`
-   ([`runplan.go`](../../internal/macosuser/runplan.go)), and the boot copies it over the sandbox
-   home — `InstallHomeOverlay` ([`darwin.go`](../../internal/entrypoint/darwin.go)), overwrite per
-   destination subtree so a dropped pack's skills DISAPPEAR rather than being served forever.
-   The tree carries no schema on purpose: the paths ARE the manifest, which is what keeps this
-   from being a second implementation of the mount assembler's mapping.
-   ⚠ **Corrected 2026-09-27 (G36):** the paths cannot say where a destination STARTS, and the
-   install that inferred it replaced pi's, omp's, agy's and opencode's whole state dirs on every
-   launch. The tree now carries a list of its destinations beside it — roots only, still no
-   mapping ([the home-tiers reference](../reference/macos-user-home-tiers.md#the-overlay-replaces-its-destinations-and-nothing-else)).
-
-   **The fourteen in [§5](#5-what-is-already-fixed-2026-08-24) does not move.** This defect was
-   already in the fixed-or-warned half as a WARNING (`6a53a2a3`); what changed is its
-   disposition, from `Warned` to `Honored` by a different mechanism — [§3](#3-the-dispositions--the-most-important-section)'s `HonoredBy`, which is the
-   state this doc exists to argue for, arriving as its own worked example.
-
-   > [!WARNING]
-   > **A smaller statement survived, and it was not "never delivered".** Until 2026-09-27 ONE
-   > thing stayed true and warned about: the copy was WRITABLE where every other backend's bind
-   > is `:ro`, so an agent here could edit its own skills and briefing and the next launch
-   > overwrote them. That closed with G14
-   > ([`../plans/setup-support-gaps.md`](../plans/setup-support-gaps.md)): the session's Seatbelt
-   > profile denies every write, rename and delete of what was copied, at the physical path in
-   > the workspace sidecar, and the launch note (`noteMacosUserContentGaps`) is retired —
-   > `HonoredBy` again, the kernel's refusal not yet measured on a Mac
-   > ([`../reference/macos-user-home-tiers.md`](../reference/macos-user-home-tiers.md#the-staged-skills-and-briefings-are-write-protected-at-the-path-the-kernel-sees)).
-   > The second half — the destination home being
-   > machine-wide, so a second workspace launching while this one runs replaces them mid-session
-   > — went when [`../reference/macos-user-home-tiers.md`](../reference/macos-user-home-tiers.md)'s
-   > layout shipped: the
-   > destination is a symlink into that workspace's own sidecar now. Separately, `InstallHomeOverlay` warns rather than failing
-   > the boot when the staged tree is missing — an agent is better off starting with no skills
-   > than not starting. This is the narrow surviving warning
-   > [`macos-user-nix-and-features.md`](../reference/macos-user-nix-and-features.md)'s 2026-09-09 amendment
-   > names.
-
-   **Answer (2026-09-09):**
-   > **Deliver it — and it is delivered.** The leaning was taken and its stated blocker did not
-   > hold up: *"nobody here can test it on hardware, which argues for landing it with a Mac
-   > session"*. It landed without one, unit-tested and mutation-checked like the rest of [§5](#5-what-is-already-fixed-2026-08-24)'s
-   > fixes, and [§5.1](#51-confirmed-drops-i-deliberately-did-not-warn-about)'s note still applies with full force — **none of it has run on a
-   > Mac.** So the ruling is answered and the hardware verification is not; they were separate
-   > questions all along.
-
-3. ✅ **OQ-BP-4: Is the Apple Container loophole skip still justified, or is its reason stale?** — **RULED 2026-09-14**, see the [Decision Ledger](#decision-ledger).
-   This is the maintainer's own question — *"shouldn't the broker be in use here?"* — generalised,
-   and the stakes are real: with no `claude-oauth-broker` on that backend there is **no OAuth
-   refresh serialization**, so concurrent jails on a Mac each refresh their own single-use token.
-   That is precisely the race the broker exists to prevent.
-
-   **The stated reason may predate the transport it describes.** `startLoopholes` skips the whole
-   backend because there is *"no socket bind-mount there"* — true of the **unix-socket** era. Under
-   loopback-TLS there is no socket to mount: a jail learns its service from a **0600 endpoint FILE**
-   in a bind-mounted DIRECTORY (`hostServicesMountArgs` → `/run/yolo-services`), and Apple Container
-   mounts directories fine — `paths.GlobalCache()` at `/home/agent/.cache` proves it, and it is the
-   same nesting depth.
-
-   **What genuinely blocks it, and what does not.** `--add-host` is unsupported there
-   (apple/container#673), which blocks **intercepting** loopholes only — and the broker intercepts.
-   The non-intercepting ones (`journal`, `host-processes`) have no such dependency. The open
-   question underneath is what a daemon should ADVERTISE: `advertiseHostFor` returns `127.0.0.1`
-   only when the jail shares the launcher's netns, and Apple Container is excluded from that check
-   before the mode is even read, so nothing currently answers "what address does an AC container
-   reach the host on".
-
-   _Leaning:_ **Split the skip.** It is one gate doing two jobs — an intercept limitation and a
-   transport assumption — and only the first still holds. Start with `host-processes` and `journal`,
-   which need no `--add-host` and would prove or kill the reachability question cheaply. The broker
-   is the harder case and probably does need intercepts, so it may stay off regardless — but then
-   the reason should say *"it intercepts"*, not *"there is no socket to mount"*.
-
-   ⚠ **A Mac settles this and nothing here can.** Whether an AC container reaches a host loopback
-   listener at all is exactly the class AGENTS.md's nested-jail carve-out says gets a free green
-   from podman-in-podman.
-
-   **Answer: STALE — support loopholes as fully as possible on every backend.** The maintainer's
-   direction, 2026-09-14. The leaning above is adopted whole; the [Decision Ledger](#decision-ledger)
-   carries the per-loophole census that says how far "as fully as possible" reaches, and the
-   measurement that has to come first.
-
-4. ✅ <a id="OQ-BP-3"></a>**[OQ-BP-3](#OQ-BP-3): Does a `Warned` disposition need to be suppressible?**
-Fourteen new launch lines exist as of today — the number was ten when this question was
-   written, and it grew by four in the same afternoon, which is itself part of the answer. A
-   user on macos-user who has read them once may not want them every launch, and a warning
-   people learn to skip is worse than none.
-
-   _Leaning:_ **Not yet, and the growth does not change that.** Add the suppression when
-   someone asks, and make it per-key rather than global — a blanket "quiet" flag would hide
-   the next silent drop too. Worth noting the lines are not uniform in cost: most fire only
-   when the user declared the thing (`lsp_servers`, `host_files`, a pack `mount`), so a
-   config that declares little sees few. The unconditional ones are the briefings/skills note
-   and the shared-home note, both macos-user, both once per launch. But this is a judgement
-   about your own tolerance for launch noise, so it is yours.
-
-   **Answer:**
-   > Answered by [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way) (2026-09-11): *"No quiet
-   > flag for the launch, ever"*. So a `Warned` line is never suppressible, per key or globally,
-   > and if the lines grow noisy the answer is to compress them to one line with the detail in
-   > `launch.log`, the density control that ruling allows. The two unconditional lines the leaning
-   > names are both gone: the skills and briefings note was retired with G14 on 2026-09-27, and the
-   > shared-home note went with the per-workspace home tiers.
+   > _(empty — fill in when decided)_
 
 ---
 
 ## Decision Ledger
 
-| ID | Ruling / Decision | Date | Settled in |
-| :--- | :--- | :--- | :--- |
-| <a id="BP-D20"></a>BP-D20 | *Implementation decision.* **`network.forward_host_ports` on Apple Container refuses the launch, naming the key, before anything starts.** The census found the cell fitted none of [§3](#3-the-dispositions--the-most-important-section)'s six: the argv carried `--publish-socket`, the host-side socat had already made the socket it names, and `container run` 1.1.0 then failed the launch naming that socket (measured 2026-09-16), [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s residue 1. There is no forward to deliver there: the backend carries no container-to-Mac traffic ([§5.5](#55-the-container-to-host-probe-every-run-since-2026-09-15)) and the flag forwards the other way. So `appleContainerForwardRefusal` (`internal/cli/run/hostports.go`) refuses after argv assembly and before the keeper, which starts socat, naming the key, each entry and `YOLO_RUNTIME=podman`, and the cell is `Refused` as [§3](#3-the-dispositions--the-most-important-section) defines it. A refusal rather than a warning and a launch without the forward: the user's outcome is unchanged (the launch never started), and [§7](#7-what-this-does-not-propose)'s objection is to refusing a key a backend has tolerated, which this backend never did. A localhost provider's implicit forward is not this key and is not refused ([§4.2](#42-what-was-built-2026-10-05-and-what-it-found)) | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) |
-| <a id="BP-D19"></a>BP-D19 | *Implementation decision.* **The macos-user notice block reads the census at run time: a `Warned` cell holds the line its launch prints.** [OQ-BP-1](#OQ-BP-1)'s answer says the block reads the table. A cell's `Reason` is written for a maintainer, so the user's words are a second field, `Notice`: a headline, then the entries the printer names from the config, then the rest, and `By`, the printer that reads it. Each printer calls `setupcensus.Warning(setup, path)` for its line: on macos-user, `noteMacosUserPlatformGaps`, `noteMacosUserPortKeys` and `noteMacosUserHostByteGaps` in the arm, `buildPlan` in the orchestrator and the darwin boot's `mcp_presets_declined` step; on Apple Container, `appleContainerBaseMounts`' `cache_relocations` skip, [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s second call site. Every config key or aspect `Warned` on macos-user holds a notice, or leans on its parent's line where that line names it (`resources.pids_limit`); a pack kind's line names the pack's own item (a fork's program, an extension), which the table cannot hold, so `program.patches` and `files.patches` are routed to their printers by test instead. The census's test parses each printer and requires the read, so a printer keeping its own copy of the words fails, and each package's tests drive every notice it owns through the call site, `Run()` for the arm and `RunMacosUser`'s dry run for the orchestrator. Built the first time as a test-only pin, which overrode the ruled clause; rebuilt the same day as the ruling reads | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) |
-| <a id="BP-D18"></a>BP-D18 | *Implementation decision.* **The user guide's per-setup page is checked against the census, not generated from it.** The page is written for a user, at a finer grain than the census (a row per version floor and per network mode), with footnotes and capability rows that no code table should own; generating it would move user prose into Go and make every guide edit a code change. [`guide_test.go`](../../internal/setupcensus/guide_test.go) reads every table with a column per setup and checks: each row label an entry names starts exactly one row; each named row's cells give the census's disposition among their own answers ("works", "absent, warns", "absent, silent", "refuses", "n/a"), where one cell may give several, as "works on 1.1.0+; older: absent, warns" does; every row starting with a live key or kind is named by some entry; every key's OWN entry claims a row that names it, so an aspect's row never vouches for its parent; and a kind whose own entry claims none works on all four setups, which is what the pack section's sentence claims. It is lenient about the qualifications a user needs and strict about a contradicting answer, and the leniency has a limit: a silent or refusing answer on a setup other than podman on Linux, the reference, must be a census cell on that row — the entry's own or an aspect's — unless the cell gives it below a version floor or for a value clipped to a VM's size. Prose cannot be read cell by cell, so a claim the census has contradicted is listed once (`contradictedClaims`) and may not reappear on any page of the guide | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) |
-| <a id="BP-D17"></a>BP-D17 | *Implementation decision.* **Aspects: a sub-mechanism gets cells of its own only where it parts from its key.** [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s residue 2 is that a per-key vocabulary cannot say `resources.pids_limit` is dropped on Apple Container while the key is honored. An *aspect*, a term coined for this census, is a named sub-mechanism of one key or kind (`resources.pids_limit`, `network.ports`, `program.patches`) with four cells of its own. The parent's cell is the key as a whole; a test refuses an aspect that matches its parent on every setup, and one nested inside another | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) |
-| <a id="BP-D16"></a>BP-D16 | *Implementation decision.* **The census is a leaf package in render's census shape.** [`internal/setupcensus`](../../internal/setupcensus/census.go) gives each live config key and pack kind four cells, one per setup, each a [§3](#3-the-dispositions--the-most-important-section) disposition and a reason naming the code path. It copies `render.hostConfigKeys`' shape, the host notch's census (one entry per key with a disposition and a reason, total over the schema by test, with phantom and reason tests), rather than extending `render.FieldSet`, which is platform-blind on purpose. The host notch keeps its census in render: this one covers a jail on each setup, render's covers `yolo host`. The vocabulary is [§3](#3-the-dispositions--the-most-important-section)'s six, and a `// parity:` marker accepts the same six by test. BP-D1 to BP-D15 are [pack-binaries.md](../reference/pack-binaries.md#why-its-this-way)'s (graduated from the broker-as-a-pack design), so this document's decisions start at 16, and that document's later ones start at 21 | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) |
-| [OQ-BP-1](#OQ-BP-1) | **Ruled in review, as leaned (A): build the census table in code.** Every config key and pack contribution kind gets a [§3](#3-the-dispositions--the-most-important-section) disposition and a reason for each of podman on Linux, podman on a Mac, Apple Container and macos-user; a test fails on a missing entry; [`settings-per-setup.md`](../../userguide/reference/settings-per-setup.md) is checked against the table or generated from it, and the macos-user notice block reads it. The annotation check ([§4.1](#41-what-shipped-instead-the-census-as-an-annotation)) stays. **Built 2026-10-05:** [§4.2](#42-what-was-built-2026-10-05-and-what-it-found), [BP-D16](#BP-D16)–[BP-D20](#BP-D20) | 2026-10-05 | [OQ-BP-1](#OQ-BP-1); [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset) |
-| OQ-BP-3 | **No: a `Warned` line is never suppressible.** Answered by a standing ruling this question predates, [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way) (2026-09-11): *"No quiet flag for the launch, ever"*. The reference states the rule as *"A launch has no quiet mode, and no flag may be added that could acquire one. The compression above is the whole density control"*, and `TestTheLaunchHasNoQuietFlag` enforces it. A per-key switch is a quiet mode for the line it hides, so it is refused too. The leaning's *"add the suppression when someone asks"* goes. What remains when the lines grow is compression: one line, with the list in `launch.log`, as the boot catalog was compressed | 2026-09-11, recorded 2026-09-30 | [`OQ-BP-3`](#OQ-BP-3); [`report-tiers.md`](../reference/report-tiers.md#the-launch-stream) |
-| OQ-BP-5 | **An ACE — a fifth candidate, and the mode never widens.** ANSWERED BY CODE one day after being opened: `6d118252` starts the `openai-auth-broker` on the macos-user arm and `macosuser.BuildRunPlan` stages `macosuser.EndpointGrantCommands` for its endpoint file — two `chmod +a` entries, `user:` and not `group:`, granting `read,readattr,readextattr,readsecurity` on the file and `search` on its 0700 directory. The file stays **0600 and the publisher's**, so the two-readers-two-uids objection dissolves instead of being traded off: `yolo check`'s probe is unaffected and there is no second copy to leak or sweep. (b) — publish twice — was the leaning and is not what shipped; the ACE is the minimal form of (a) with (a)'s actual defect removed, since it names one uid rather than a group containing the host user. (c) survives as the shape to grow into, for the part an ACE cannot fix: the sandbox account can read that service's token, because dialling the service is the capability being granted. ⚠ **Never executed** — `chmod +a` is macOS-only, so this is argv verified by unit test and nothing more; a wrong right-set fails closed, as a jail that cannot reach its own broker | 2026-09-15 | [`OQ-BP-5`](#OQ-BP-5); `internal/macosuser/runplan.go`, `internal/macosuser/macosuser.go` |
-| OQ-BP-4 | **The reason is STALE; the goal is loopholes as fully as possible on EVERY backend** (maintainer's direction). The blanket skip is justified in `loopholeinert.go` by *"no socket bind-mount there"*, and that is true of almost nothing shipped: **four of six shipped loopholes declare `transport: loopback-tls`** — `claude-oauth-broker`, `host-processes`, `journal`, `serial` — which reach the host over the NETWORK and learn their endpoint from a 0600 file in a bind-mounted DIRECTORY, which Apple Container mounts fine. The other two (`audio`, `cgroup-delegate`) declare `transport: none`, so there is no socket to mount for them either. The socket-era reason survives for **zero** of the six. ⚠ **macos-user's reason is different and only half wrong:** *"a native process already reaches the host directly, so the whole mechanism is bypassed"* answers REACHABILITY and is silent on SERIALIZATION — the broker exists to serialise refreshes of a single-use OAuth token across concurrent jails, which reaching the host directly does not do, so that race is live on macos-user too. **The real limits are per-LOOPHOLE, not per-backend:** `--add-host` is unsupported on AC (apple/container#673), which blocks an *intercepting* loophole only; `cgroup-delegate` is Linux + cgroup-v2 and AF_UNIX + SO_PEERCRED, hence NotApplicable on both macOS backends; `audio`'s sockets do not exist on macOS. **Sequencing is part of the ruling:** whether an AC container reaches a host loopback listener is the one thing no Linux test can answer, and it must be MEASURED before the skip is lifted — the in-jail reachability witness is FATAL, so enabling an unreachable service converts a working AC launch into a refusing one. ⚠ **MEASURED 2026-09-15, AND THE ANSWER INVERTS THIS FOR APPLE CONTAINER: the skip is CONFIRMED, for a reason nobody had.** On `container` 1.1.0 a container→host connection completes its TCP handshake and then carries nothing — two mechanisms alternating on the same address: *TEARDOWN* (the host reads `ENOTCONN` on a socket `Accept()` had just returned) and *PHANTOM* (the container reports CONNECTED to a port the test holds bound while no accept ever happens, so the runtime's NAT answered it). **No bind address helps** — `bridge` and `wildcard` connect and die exactly like `127.0.0.1`, and `host.containers.internal` does not resolve there at all. Verified with **no yolo in the path** (a `python3` listener holding the connection open reads `Broken pipe`; a bare `container run … /dev/tcp` prints CONNECTED then instant EOF), and BOUNDED in the same session so it is not the larger claim: container→internet WORKS, Mac→container WORKS, container→Mac does not. `TestAppleContainerReachesHostLoopback` records it as a passing measurement. Every run through 2026-10-03 says the same; the run history, why Local Network privacy is not the cause, and Apple's documented `--localhost` route, which the probe never tried, are in [§5.5](#55-the-container-to-host-probe-every-run-since-2026-09-15). **So the ruling's direction stands and its consequence for THIS backend is: do not split.** The old reason (*"no socket bind-mount there"*) was still wrong, and the true one is narrower and testable — it will expire with an upstream release, which is why the test's positive branches are already written. **macos-user is untouched by this**: a native process is not a container, so none of it applies there, and [`OQ-BP-5`](#OQ-BP-5) remains the live path. Original sequencing, kept as the record: measure first, then split. ⚠ **The two backends have DIFFERENT blockers and only one is a measurement** (established 2026-09-14): **AC** waits on the reachability probe (`TestAppleContainerReachesHostLoopback`, unrun). **macos-user does NOT** — `sharesLauncherNetns` already returns true for it (`paths.NativeRuntimes`), the jail is a native process on the host so `127.0.0.1` IS the host loopback, and the Seatbelt profile is `(allow default)`, which permits network. Its blocker is a CREDENTIAL-BOUNDARY decision instead: `svcendpoint.Publish` writes the endpoint file **0600**, and `DialLocal` documents the property that mode buys — *"it reads the same 0600 file as the same uid that published it"*. On podman and AC the jail is root in a container with that file bind-mounted; on macos-user it runs as `_yolojail`, **a different uid from the human who published it**, so a 0600 file is unreadable and there is no mount to reshape. The token in that file is the whole reason for the mode, so widening it, adding a group, or copying it per jail is a decision about the credential boundary and not a hoist. **Whoever builds the macos-user half rules that first** — and they did, one day later: [`OQ-BP-5`](#OQ-BP-5) is answered by an ACE (the row above), and the macos-user half was started **one loophole deep** — `openai-auth-broker` alone, through a hardcoded allow-list. ⚠ **Superseded 2026-09-17:** that arm now goes through `startLoopholesDisclosed` like a container launch and starts **every** admitted host daemon, ACL-granting each endpoint; what is inert there is the JAIL half, declined by name ([reference](../reference/macos-user-nix-and-features.md#the-jail-daemons-run-in-the-sandbox)) | 2026-09-14 | the OQ above; [§7](#7-what-this-does-not-propose) |
-| OQ-BP-2 | **Deliver them, and they are delivered** — ANSWERED BY CODE. The host composes skills + briefings by destination (`buildMacosHomeOverlay`), the launch stages the tree as `YOLO_DARWIN_HOME_OVERLAY`, the boot copies it over the sandbox home (`InstallHomeOverlay`). Disposition moves `Warned` → `HonoredBy`; [§5](#5-what-is-already-fixed-2026-08-24)'s fourteen is unchanged. What survives is smaller: the copy is writable where a bind is `:ro`. (It also said *"and the home is machine-wide"*; that half went when the per-workspace home-tier layout shipped — [Open Questions](#open-questions) item 2's warning.) | shipped 2026-09-03 (`ef0282ab`), noticed here 2026-09-09 | [Open Questions](#open-questions) item 2 |
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="BP-D20"></a>BP-D20 | *Implementation decision.* **`network.forward_host_ports` on Apple Container refuses the launch, naming the key, before anything starts.** The census found the cell fitted none of [§3](#3-the-dispositions--the-most-important-section)'s six: the argv carried `--publish-socket`, the host-side socat had already made the socket it names, and `container run` 1.1.0 then failed the launch naming that socket (measured 2026-09-16), [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s residue 1. There is no forward to deliver there: the backend carries no container-to-Mac traffic ([§5.5](#55-the-container-to-host-probe-every-run-since-2026-09-15)) and the flag forwards the other way. So `appleContainerForwardRefusal` (`internal/cli/run/hostports.go`) refuses after argv assembly and before the keeper, which starts socat, naming the key, each entry and `--setup podman-self`, and the cell is `Refused` as [§3](#3-the-dispositions--the-most-important-section) defines it. A refusal rather than a warning and a launch without the forward: the user's outcome is unchanged (the launch never started), and [§7](#7-what-this-does-not-propose)'s objection is to refusing a key a backend has tolerated, which this backend never did. A localhost provider's implicit forward is not this key and is not refused ([§4.2](#42-what-was-built-2026-10-05-and-what-it-found)) | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) | ✅ |
+| <a id="BP-D19"></a>BP-D19 | *Implementation decision.* **The macos-user notice block reads the census at run time: a `Warned` cell holds the line its launch prints.** [OQ-BP-1](#decision-ledger)'s answer says the block reads the table. A cell's `Reason` is written for a maintainer, so the user's words are a second field, `Notice`: a headline, then the entries the printer names from the config, then the rest, and `By`, the printer that reads it. Each printer calls `setupcensus.Warning(setup, path)` for its line: on macos-user, `noteMacosUserPlatformGaps`, `noteMacosUserPortKeys` and `noteMacosUserHostByteGaps` in the arm, `buildPlan` in the orchestrator and the darwin boot's `mcp_presets_declined` step; on Apple Container, `appleContainerBaseMounts`' `cache_relocations` skip, [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s second call site. Every config key or aspect `Warned` on macos-user holds a notice, or leans on its parent's line where that line names it (`resources.pids_limit`); a pack kind's line names the pack's own item (a fork's program, an extension), which the table cannot hold, so `program.patches` and `files.patches` are routed to their printers by test instead. The census's test parses each printer and requires the read, so a printer keeping its own copy of the words fails, and each package's tests drive every notice it owns through the call site, `Run()` for the arm and `RunMacosUser`'s dry run for the orchestrator. Built the first time as a test-only pin, which overrode the ruled clause; rebuilt the same day as the ruling reads | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) | ✅ |
+| <a id="BP-D18"></a>BP-D18 | *Implementation decision.* **The user guide's per-setup page is checked against the census, not generated from it.** The page is written for a user, at a finer grain than the census (a row per version floor and per network mode), with footnotes and capability rows that no code table should own; generating it would move user prose into Go and make every guide edit a code change. [`guide_test.go`](../../internal/setupcensus/guide_test.go) reads every table with a column per setup and checks: each row label an entry names starts exactly one row; each named row's cells give the census's disposition among their own answers ("works", "absent, warns", "absent, silent", "refuses", "n/a"), where one cell may give several, as "works on 1.1.0+; older: absent, warns" does; every row starting with a live key or kind is named by some entry; every key's OWN entry claims a row that names it, so an aspect's row never vouches for its parent; and a kind whose own entry claims none works on all four setups, which is what the pack section's sentence claims. It is lenient about the qualifications a user needs and strict about a contradicting answer, and the leniency has a limit: a silent or refusing answer on a setup other than podman on Linux, the reference, must be a census cell on that row — the entry's own or an aspect's — unless the cell gives it below a version floor or for a value clipped to a VM's size. Prose cannot be read cell by cell, so a claim the census has contradicted is listed once (`contradictedClaims`) and may not reappear on any page of the guide | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) | ✅ |
+| <a id="BP-D17"></a>BP-D17 | *Implementation decision.* **Aspects: a sub-mechanism gets cells of its own only where it parts from its key.** [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset)'s residue 2 is that a per-key vocabulary cannot say `resources.pids_limit` is dropped on Apple Container while the key is honored. An *aspect*, a term coined for this census, is a named sub-mechanism of one key or kind (`resources.pids_limit`, `network.ports`, `program.patches`) with four cells of its own. The parent's cell is the key as a whole; a test refuses an aspect that matches its parent on every setup, and one nested inside another | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) | ✅ |
+| <a id="BP-D16"></a>BP-D16 | *Implementation decision.* **The census is a leaf package in render's census shape.** [`internal/setupcensus`](../../internal/setupcensus/census.go) gives each live config key and pack kind four cells, one per setup, each a [§3](#3-the-dispositions--the-most-important-section) disposition and a reason naming the code path. It copies `render.hostConfigKeys`' shape, the host notch's census (one entry per key with a disposition and a reason, total over the schema by test, with phantom and reason tests), rather than extending `render.FieldSet`, which is platform-blind on purpose. The host notch keeps its census in render: this one covers a jail on each setup, render's covers `yolo host`. The vocabulary is [§3](#3-the-dispositions--the-most-important-section)'s six, and a `// parity:` marker accepts the same six by test. BP-D1 to BP-D15 are [pack-binaries.md](../reference/pack-binaries.md#why-its-this-way)'s (graduated from the broker-as-a-pack design), so this document's decisions start at 16, and that document's later ones start at 21 | 2026-10-05 | [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) | ✅ |
+| OQ-BP-1 | **Ruled in review, as leaned (A): build the census table in code** (the owner's answer: *"A"*). Every config key and pack contribution kind gets a [§3](#3-the-dispositions--the-most-important-section) disposition and a reason for each of podman on Linux, podman on a Mac, Apple Container and macos-user; a test fails on a missing entry; [`settings-per-setup.md`](../../userguide/reference/settings-per-setup.md) is checked against the table or generated from it, and the macos-user notice block reads it. The annotation check ([§4.1](#41-what-shipped-instead-the-census-as-an-annotation)) stays. Built 2026-10-05: [§4.2](#42-what-was-built-2026-10-05-and-what-it-found), [BP-D16](#BP-D16)–[BP-D20](#BP-D20) | 2026-10-05 | [§4](#4-the-proposal--a-backend-census-sibling-to-renderfieldset), [§4.2](#42-what-was-built-2026-10-05-and-what-it-found) | ✅ |
+| OQ-BP-3 | **No: a `Warned` line is never suppressible.** Answered by a standing ruling this question predates, [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way) (2026-09-11): *"No quiet flag for the launch, ever"*. The reference states the rule as *"A launch has no quiet mode, and no flag may be added that could acquire one. The compression above is the whole density control"*, and `TestTheLaunchHasNoQuietFlag` enforces it. A per-key switch is a quiet mode for the line it hides, so it is refused too. The leaning's *"add the suppression when someone asks"* goes. What remains when the lines grow is compression: one line, with the list in `launch.log`, as the boot catalog was compressed | 2026-09-11, recorded 2026-09-30 | [`report-tiers.md`](../reference/report-tiers.md#the-launch-stream) | ✅ |
+| OQ-BP-5 | **An ACE — a fifth candidate, and the mode never widens.** ANSWERED BY CODE one day after being opened: `6d118252` starts the `openai-auth-broker` on the macos-user arm and `macosuser.BuildRunPlan` stages `macosuser.EndpointGrantCommands` for its endpoint file — two `chmod +a` entries, `user:` and not `group:`, granting `read,readattr,readextattr,readsecurity` on the file and `search` on its 0700 directory. The file stays **0600 and the publisher's**, so the two-readers-two-uids objection dissolves instead of being traded off: `yolo check`'s probe is unaffected and there is no second copy to leak or sweep. (b) — publish twice — was the leaning and is not what shipped; the ACE is the minimal form of (a) with (a)'s actual defect removed, since it names one uid rather than a group containing the host user. (c) survives as the shape to grow into, for the part an ACE cannot fix: the sandbox account can read that service's token, because dialling the service is the capability being granted. ⚠ **Never executed** — `chmod +a` is macOS-only, so this is argv verified by unit test and nothing more; a wrong right-set fails closed, as a jail that cannot reach its own broker | 2026-09-15 | `internal/macosuser/runplan.go`, `internal/macosuser/macosuser.go` | ✅ |
+| OQ-BP-4 | **The reason is STALE; the goal is loopholes as fully as possible on EVERY backend** (maintainer's direction). The blanket skip is justified in `loopholeinert.go` by *"no socket bind-mount there"*, and that is true of almost nothing shipped: **four of six shipped loopholes declare `transport: loopback-tls`** — `claude-oauth-broker`, `host-processes`, `journal`, `serial` — which reach the host over the NETWORK and learn their endpoint from a 0600 file in a bind-mounted DIRECTORY, which Apple Container mounts fine. The other two (`audio`, `cgroup-delegate`) declare `transport: none`, so there is no socket to mount for them either. The socket-era reason survives for **zero** of the six. ⚠ **macos-user's reason is different and only half wrong:** *"a native process already reaches the host directly, so the whole mechanism is bypassed"* answers REACHABILITY and is silent on SERIALIZATION — the broker exists to serialise refreshes of a single-use OAuth token across concurrent jails, which reaching the host directly does not do, so that race is live on macos-user too. **The real limits are per-LOOPHOLE, not per-backend:** `--add-host` is unsupported on AC (apple/container#673), which blocks an *intercepting* loophole only; `cgroup-delegate` is Linux + cgroup-v2 and AF_UNIX + SO_PEERCRED, hence NotApplicable on both macOS backends; `audio`'s sockets do not exist on macOS. **Sequencing is part of the ruling:** whether an AC container reaches a host loopback listener is the one thing no Linux test can answer, and it must be MEASURED before the skip is lifted — the in-jail reachability witness is FATAL, so enabling an unreachable service converts a working AC launch into a refusing one. ⚠ **MEASURED 2026-09-15, AND THE ANSWER INVERTS THIS FOR APPLE CONTAINER: the skip is CONFIRMED, for a reason nobody had.** On `container` 1.1.0 a container→host connection completes its TCP handshake and then carries nothing — two mechanisms alternating on the same address: *TEARDOWN* (the host reads `ENOTCONN` on a socket `Accept()` had just returned) and *PHANTOM* (the container reports CONNECTED to a port the test holds bound while no accept ever happens, so the runtime's NAT answered it). **No bind address helps** — `bridge` and `wildcard` connect and die exactly like `127.0.0.1`, and `host.containers.internal` does not resolve there at all. Verified with **no yolo in the path** (a `python3` listener holding the connection open reads `Broken pipe`; a bare `container run … /dev/tcp` prints CONNECTED then instant EOF), and BOUNDED in the same session so it is not the larger claim: container→internet WORKS, Mac→container WORKS, container→Mac does not. `TestAppleContainerReachesHostLoopback` records it as a passing measurement. Every run through 2026-10-03 says the same; the run history, why Local Network privacy is not the cause, and Apple's documented `--localhost` route, which the probe never tried, are in [§5.5](#55-the-container-to-host-probe-every-run-since-2026-09-15). **So the ruling's direction stands and its consequence for THIS backend is: do not split.** The old reason (*"no socket bind-mount there"*) was still wrong, and the true one is narrower and testable — it will expire with an upstream release, which is why the test's positive branches are already written. **macos-user is untouched by this**: a native process is not a container, so none of it applies there, and [OQ-BP-5](#decision-ledger) remains the live path. Original sequencing, kept as the record: measure first, then split. ⚠ **The two backends have DIFFERENT blockers and only one is a measurement** (established 2026-09-14): **AC** waits on the reachability probe (`TestAppleContainerReachesHostLoopback`, unrun). **macos-user does NOT** — `sharesLauncherNetns` already returns true for it (`paths.NativeRuntimes`), the jail is a native process on the host so `127.0.0.1` IS the host loopback, and the Seatbelt profile is `(allow default)`, which permits network. Its blocker is a CREDENTIAL-BOUNDARY decision instead: `svcendpoint.Publish` writes the endpoint file **0600**, and `DialLocal` documents the property that mode buys — *"it reads the same 0600 file as the same uid that published it"*. On podman and AC the jail is root in a container with that file bind-mounted; on macos-user it runs as `_yolojail`, **a different uid from the human who published it**, so a 0600 file is unreadable and there is no mount to reshape. The token in that file is the whole reason for the mode, so widening it, adding a group, or copying it per jail is a decision about the credential boundary and not a hoist. **Whoever builds the macos-user half rules that first** — and they did, one day later: [OQ-BP-5](#decision-ledger) is answered by an ACE (the row above), and the macos-user half was started **one loophole deep** — `openai-auth-broker` alone, through a hardcoded allow-list. ⚠ **Superseded 2026-09-17:** that arm now goes through `startLoopholesDisclosed` like a container launch and starts **every** admitted host daemon, ACL-granting each endpoint; what is inert there is the JAIL half, declined by name ([reference](../reference/macos-user-nix-and-features.md#the-jail-daemons-run-in-the-sandbox)) | 2026-09-14 | [§5.5](#55-the-container-to-host-probe-every-run-since-2026-09-15), [§7](#7-what-this-does-not-propose) | ✅ |
+| OQ-BP-2 | **Deliver them, and they are delivered** — ANSWERED BY CODE. The host composes skills + briefings by destination (`buildMacosHomeOverlay`, `internal/cli/run/macoshomeoverlay.go`), the launch stages the tree as `YOLO_DARWIN_HOME_OVERLAY` with a manifest of its destination roots (G36), and the boot copies it over the sandbox home (`InstallHomeOverlay`, `internal/entrypoint/darwin.go`). Disposition moves `Warned` → `HonoredBy`; [§5](#5-what-is-already-fixed-2026-08-24)'s fourteen is unchanged. The session's Seatbelt profile write-protects the copied paths in the workspace sidecar (G14, 2026-09-27, [`macos-user-home-tiers.md`](../reference/macos-user-home-tiers.md#the-staged-skills-and-briefings-are-write-protected-at-the-path-the-kernel-sees)), retiring the writable-copy warning; `InstallHomeOverlay` still warns rather than failing the boot if the staged tree is missing | shipped 2026-09-03 (`ef0282ab`), noticed here 2026-09-09 | `internal/cli/run/macoshomeoverlay.go`, `internal/entrypoint/darwin.go` | ✅ |
