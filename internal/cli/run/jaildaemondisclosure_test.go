@@ -1,9 +1,10 @@
 package run
 
-// jaildaemondisclosure_test.go pins the JAIL_DAEMON half of trust-paths.md OQ-TP10: a loophole
-// that declares a `jail_daemon` runs a supervised process inside the jail, and until this
-// half was built a loophole declaring ONLY that produced no claim, no footprint line and no
-// launch line (trust-paths.md §3.2, inventory row 19).
+// jaildaemondisclosure_test.go pins the JAIL_DAEMON half of trust-paths.md OQ-TP10 (loopholes)
+// and TP-D1 (pack services): a loophole or pack service that declares a `jail_daemon` runs a
+// supervised process inside the jail, and produces no host-crossing claim or footprint line, so
+// the spawn-boundary jail-code line is where the user learns it runs (trust-paths.md §3.2,
+// inventory rows 19 and 27).
 //
 // Every test reads the launch's OWN answer to "will it run": the payload jailDaemonsFor
 // composes (the value the container argv serializes and the macos-user guest's supervisor
@@ -274,5 +275,228 @@ func TestTheContainerArmDisclosesTheJailDaemonsItsArgvCarries(t *testing.T) {
 	if len(args) == 0 || skelIdent(args[len(args)-1]) != "jailDaemons" {
 		t.Errorf("runContainer's disclosure is not handed jailDaemons, the payload its argv " +
 			"serializes, so a podman launch names none of the jail daemons it runs")
+	}
+}
+
+// writeServicePack writes a pack declaring one `service` contribution with a jail_daemon and
+// loads it through packload.
+func writeServicePack(t *testing.T, packName, serviceName, cmd string) *packload.Pack {
+	t.Helper()
+	root := t.TempDir()
+	body := `{"contributes":[{"kind":"service","name":"` + serviceName + `",` +
+		`"jail_daemon":{"cmd":` + cmd + `}}]}`
+	if err := os.WriteFile(filepath.Join(root, "pack.json"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, probs := packload.LoadDir(root, packName)
+	if len(probs) > 0 {
+		t.Fatalf("the service pack fixture %q does not load: %v", packName, probs)
+	}
+	return p
+}
+
+// jailDaemonBoundaryForPacks is jailDaemonBoundaryFor over an explicit pack slice, returning the
+// composed payload specs, the terminal output, and any log-only lines written to launch.log.
+func jailDaemonBoundaryForPacks(t *testing.T, rt string, cfg *jsonx.OrderedMap,
+	mkPacks func() []*packload.Pack) ([]loopholes.JailDaemonSpec, string, string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	emptyLoopholeDirs(t)
+	packs := mkPacks()
+	t.Cleanup(loopholes.SnapshotPackModules())
+	loopholes.SetPackModules(packLoopholeModules(packs))
+
+	cname := "yolo-jaildaemon-" + strings.ReplaceAll(t.Name(), "/", "-")
+	t.Cleanup(func() { _ = os.RemoveAll(hostServiceSocketsDir(cname, false)) })
+	var termBuf, logBuf bytes.Buffer
+	o := goldenOptions(t.TempDir(), home)
+	o.Stderr = teeLog{w: &termBuf, log: &logBuf}
+	o.Stdout = discardBuf()
+	if rt == "macos-user" {
+		t.Cleanup(func() { o.endServicesSession(nil) })
+	}
+	payload := o.jailDaemonsFor(cfg, rt, packs)
+	handles, _ := o.startLoopholesDisclosed(cname, rt, cfg, packs, payload)
+	for _, h := range handles {
+		if h.stop != nil {
+			h.stop()
+		}
+	}
+	return payload, termBuf.String(), logBuf.String()
+}
+
+// TP-D1: A PACK SERVICE'S JAIL DAEMON IS DISCLOSED AT THE SPAWN BOUNDARY, on a container launch,
+// naming the holding pack and service without pointing at `yolo pack footprint` or emitting
+// plugin-only launch.log itemization.
+func TestAPackServiceJailDaemonIsDisclosedAtTheSpawnBoundary(t *testing.T) {
+	payload, got, logOut := jailDaemonBoundaryForPacks(t, "podman", newConfig(), func() []*packload.Pack {
+		return []*packload.Pack{officialPack(t, "wire-bridge")}
+	})
+	var hasBridge bool
+	for _, s := range payload {
+		if s.Service && s.Name == "wire-bridge" {
+			hasBridge = true
+		}
+	}
+	if !hasBridge {
+		t.Fatalf("the payload does not carry wire-bridge's service jail daemon (%+v):\n%s", payload, got)
+	}
+	want := "wire-bridge: 1 jail daemon runs in the jail — wire-bridge"
+	if !strings.Contains(got, want) {
+		t.Fatalf("a pack service's jail_daemon reached the jail's supervisor with no launch line "+
+			"naming it (trust-paths.md TP-D1). Want %q in:\n%s", want, got)
+	}
+	if !strings.Contains(got, "This launch delivers pack code that runs inside the jail:") {
+		t.Errorf("the service daemon is named outside the jail-code block or with a plugin "+
+			"footprint pointer:\n%s", got)
+	}
+	if strings.Contains(got, "yolo pack footprint") {
+		t.Errorf("a block naming only a service jail daemon points at `yolo pack footprint`, "+
+			"which lists nothing for one:\n%s", got)
+	}
+	if strings.Contains(got, "runs pack code on your machine") {
+		t.Errorf("a service jail daemon is announced in the HOST execution block:\n%s", got)
+	}
+	if strings.Contains(logOut, "Pack plugins that run code inside the jail, itemized:") {
+		t.Errorf("logPackJailCodeItems emitted plugin itemization for a service-only launch:\n%s", logOut)
+	}
+}
+
+// TP-D1: LATER-WINS ATTRIBUTION. When two selected packs declare the same service name, only the
+// single holding pack from packload.HeldServices names the daemon; the shadowed declarer gets no
+// jail-code line.
+func TestShadowedPackServiceJailDaemonIsAttributedOnlyToItsLaterWinsHolder(t *testing.T) {
+	_, got, _ := jailDaemonBoundaryForPacks(t, "podman", newConfig(), func() []*packload.Pack {
+		return []*packload.Pack{
+			writeServicePack(t, "early", "acme-svc", `["yolo-jaild", "acme-early"]`),
+			writeServicePack(t, "late", "acme-svc", `["yolo-jaild", "acme-late"]`),
+		}
+	})
+	want := "late: 1 jail daemon runs in the jail — acme-svc"
+	if !strings.Contains(got, want) {
+		t.Fatalf("the later-wins holder did not receive the service jail daemon line. Want %q in:\n%s",
+			want, got)
+	}
+	for _, l := range strings.Split(got, "\n") {
+		if strings.Contains(l, "early:") && strings.Contains(l, "jail daemon") {
+			t.Errorf("the shadowed declarer was attributed a service jail daemon it does not hold: %q", l)
+		}
+	}
+}
+
+// TP-D1: ONE PACK WITH PLUGIN, LOOPHOLE JAIL DAEMON, AND HELD SERVICE JAIL DAEMON shares a
+// single line in payload order, and the same-name degenerate case (one pack declaring both a
+// loophole and a held service with the same name) attributes each entry once without dropping
+// or double-counting either.
+func TestSamePackLoopholeAndHeldServiceShareOneLineAndRespectSameName(t *testing.T) {
+	t.Run("plugin plus loophole and service in payload order", func(t *testing.T) {
+		root := t.TempDir()
+		plugin := filepath.Join(root, "skills", "acme-tools", ".claude-plugin")
+		mod := filepath.Join(root, "loopholes", "acme-relay")
+		for _, d := range []string{plugin, mod} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		files := map[string]string{
+			filepath.Join(plugin, "plugin.json"): `{"name":"acme-tools","skills":["./"],"hooks":{"PreToolUse":[]}}`,
+			filepath.Join(mod, "manifest.jsonc"): jailOnlyLoophole("acme-relay", `["yolo-jaild", "acme-relay"]`),
+			filepath.Join(root, "pack.json"): `{"contributes":[` +
+				`{"kind":"skills","from":"skills","into":".claude/skills"},` +
+				`{"kind":"loophole","from":"loopholes/acme-relay"},` +
+				`{"kind":"service","name":"acme-svc","jail_daemon":{"cmd":["yolo-jaild","acme-svc"]}}]}`,
+		}
+		for path, body := range files {
+			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p, probs := packload.LoadDir(root, "acme")
+		if len(probs) > 0 {
+			t.Fatalf("fixture does not load: %v", probs)
+		}
+		inJail := []loopholes.JailDaemonSpec{
+			{Name: "acme-svc", Service: true, Cmd: []string{"yolo-jaild", "acme-svc"}},
+			{Name: "acme-relay", Service: false, Cmd: []string{"yolo-jaild", "acme-relay"}},
+		}
+		lines := packJailCodeLines([]*packload.Pack{p}, inJail)
+		want := "1 wrapped plugin runs code in the jail — hooks (1); " +
+			"2 jail daemons run in the jail — acme-svc, acme-relay"
+		if len(lines) != 1 || lines[0].pack != "acme" || lines[0].claim != want || !lines[0].countsPlugins {
+			t.Fatalf("lines = %+v, want one line for acme with claim %q and countsPlugins=true", lines, want)
+		}
+	})
+
+	t.Run("same-name loophole and held service on one pack", func(t *testing.T) {
+		root := t.TempDir()
+		mod := filepath.Join(root, "loopholes", "acme-both")
+		if err := os.MkdirAll(mod, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(mod, "manifest.jsonc"),
+			[]byte(jailOnlyLoophole("acme-both", `["yolo-jaild", "acme-both"]`)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		body := `{"contributes":[` +
+			`{"kind":"loophole","from":"loopholes/acme-both"},` +
+			`{"kind":"service","name":"acme-both","jail_daemon":{"cmd":["yolo-jaild","acme-both-svc"]}}]}`
+		if err := os.WriteFile(filepath.Join(root, "pack.json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		p, probs := packload.LoadDir(root, "acme")
+		if len(probs) > 0 {
+			t.Fatalf("fixture does not load: %v", probs)
+		}
+		inJail := []loopholes.JailDaemonSpec{
+			{Name: "acme-both", Service: false, Cmd: []string{"yolo-jaild", "acme-both"}},
+			{Name: "acme-both", Service: true, Cmd: []string{"yolo-jaild", "acme-both-svc"}},
+		}
+		lines := packJailCodeLines([]*packload.Pack{p}, inJail)
+		want := "2 jail daemons run in the jail — acme-both, acme-both"
+		if len(lines) != 1 || lines[0].pack != "acme" || lines[0].claim != want || lines[0].countsPlugins {
+			t.Fatalf("lines = %+v, want one line for acme with claim %q and countsPlugins=false", lines, want)
+		}
+	})
+}
+
+// TP-D1: ON MACOS-USER, THE DISCLOSURE MATCHES WHAT THE GUEST ACTUALLY RUNS: a pack service
+// whose admitted host half serves an adaptation (wire-bridge) is declined by JailDaemonsRunIn
+// and NOT announced on the jail-code line, while a pack service with no host half runs in the
+// guest confined and IS announced at the spawn boundary.
+func TestMacosUserServiceJailDaemonDisclosureMatchesWhatTheGuestRuns(t *testing.T) {
+	home := packHome(t)
+	ws := t.TempDir()
+	writeLocalPackJSON(t, home, `{"contributes": [{"kind": "service", "name": "acme-svc",
+		"jail_daemon": {"cmd": ["acme-svc", "--serve"]}}]}`)
+	writeUserConfigJSON(t, home, `{"packs": ["wire-bridge"]}`)
+
+	got := macosUserLaunch(t, ws)
+	if got.rc != 0 {
+		t.Fatalf("Run() = %d, want 0\n%s", got.rc, got.out)
+	}
+	guest := map[string]bool{}
+	for _, n := range got.jailDaemons.Names() {
+		guest[n] = true
+	}
+	if !guest["acme-svc"] || guest["wire-bridge"] {
+		t.Fatalf("the guest's supervisor was handed %v; want acme-svc and not wire-bridge:\n%s",
+			got.jailDaemons.Names(), got.out)
+	}
+	var jailCodeLines []string
+	for _, l := range strings.Split(got.out, "\n") {
+		if strings.Contains(l, "jail daemon") && strings.Contains(l, "in the jail") {
+			jailCodeLines = append(jailCodeLines, l)
+		}
+	}
+	joined := strings.Join(jailCodeLines, "\n")
+	if !strings.Contains(joined, "local: 1 jail daemon runs in the jail — acme-svc") {
+		t.Fatalf("the macos-user launch handed its guest the acme-svc service jail daemon and "+
+			"did not disclose it at the spawn boundary:\n%s", got.out)
+	}
+	if strings.Contains(joined, "wire-bridge") {
+		t.Errorf("the jail-code line named wire-bridge even though macos-user declined its "+
+			"jail daemon:\n%s", joined)
 	}
 }

@@ -125,11 +125,13 @@ const (
 	// set) make it ONE COUNTED LINE PER PACK — so handing this class to the per-claim renderer
 	// would print the line-per-hook shape the ruling costed out and rejected.
 	//
-	// A LOOPHOLE'S `jail_daemon` IS CARRIED TOO, and NOT AS A CLAIM. trust-paths.md §3.2
-	// measured that a loophole declaring only a `jail_daemon` produces ZERO claims, so a
-	// supervised process in the jail was named nowhere; the ruling says this class covers it,
-	// because a class that renders COUNTS can name a zero-claim crossing where one rendering
-	// claims could not. packJailCodeLines names each one by its loophole, in the pack's line.
+	// A LOOPHOLE'S OR PACK SERVICE'S `jail_daemon` IS CARRIED TOO, and NOT AS A CLAIM.
+	// trust-paths.md §3.2 measured that a loophole declaring only a `jail_daemon` produces
+	// ZERO claims, so a supervised process in the jail was named nowhere; OQ-TP10 says this
+	// class covers it, and TP-D1 extends the same line to a pack `service`'s `jail_daemon`
+	// (attributed to its single later-wins holder from packload.HeldServices), because a class
+	// that renders COUNTS can name a zero-claim crossing where one rendering claims could not.
+	// packJailCodeLines names each one by its loophole or service name, in the pack's line.
 	//
 	// THE SET IS THE LAUNCH'S OWN ANSWER, never a selection over manifests: the payload
 	// jailDaemonsFor composed (the value the container argv serializes and the macos-user
@@ -263,12 +265,16 @@ var disclosureClasses = map[packdecl.Kind]disclosureClass{
 
 	// service is the anti-loophole (wire-bridge.md §2.1): it binds the JAIL's own
 	// loopback, reads no host state, and crosses nothing — the same call as provider,
-	// its constant companion in a bridged launch. THE ONE TRIPWIRE: the kind also
-	// DECLARES a host_daemon half, and this build deliberately does not execute it
-	// (packservices.go carries the why). The day that half gains a consumer, this row
-	// MUST move to disclosureExec — a host daemon argv is exactly the pre-spawn block's
-	// subject — and the exhaustiveness test here is what makes the revisit loud instead
-	// of forgotten.
+	// its constant companion in a bridged launch. Its `jail_daemon`, when this launch's jail
+	// runs it, is disclosed on its holding pack's spawn-boundary jail-code line
+	// (packJailCodeLines, trust-paths.md TP-D1) rather than as a host-crossing claim here, so
+	// `KindService` stays disclosureSkip. THE ONE TRIPWIRE: the kind also DECLARES a
+	// host_daemon half, and this build deliberately does not execute it on container launches
+	// (packservices.go carries the why; macos-user and `yolo host` disclose their admitted
+	// host halves separately). The day a container launch gains a host_daemon consumer, this
+	// row MUST move to disclosureExec — a host daemon argv is exactly the pre-spawn block's
+	// subject — and the exhaustiveness test here is what makes the revisit loud instead of
+	// forgotten.
 	packdecl.KindService: disclosureSkip,
 
 	// adapter is provider's answer, for provider's reason: it declares an ADDRESS and a
@@ -567,14 +573,21 @@ func (o *Options) notePackHostExec(packs []*packload.Pack, starts func(loophole 
 // release is not yolo's parse error), so the entry count is a fact this build does not have —
 // and a count that looked like one would be worse than the honest one.
 //
-// A LOOPHOLE'S JAIL DAEMON JOINS ITS PACK'S LINE, counted and NAMED (trust-paths.md OQ-TP10,
-// whose ruling covers `jail_daemon`): inJail is what this launch's jail runs — the payload
-// jailDaemonsFor composed, split by loopholes.JailDaemonsRunIn — and each entry is attributed to
-// the selected pack that ships the loophole of its name (a name two selected packs ship refuses
-// the launch before this, run.PackLoopholeNameConflicts). Named rather than pointed at, because
-// no claim carries it: `yolo pack footprint` has nothing to itemize for a jail daemon. A pack
-// SERVICE's daemon is not counted here; its claim is classified by the `service` row above.
+// A LOOPHOLE'S OR PACK SERVICE'S JAIL DAEMON JOINS ITS PACK'S LINE, counted and NAMED
+// (trust-paths.md OQ-TP10 for loopholes, TP-D1 for pack services): inJail is what this launch's
+// jail runs — the payload jailDaemonsFor composed, split by loopholes.JailDaemonsRunIn — and
+// each loophole entry (`!s.Service`) is attributed to the selected pack that ships the loophole
+// of its name (a name two selected packs ship refuses the launch before this,
+// run.PackLoopholeNameConflicts), while each service entry (`s.Service`) is attributed to its
+// single later-wins holding pack from packload.HeldServices(packs) (never to a shadowed
+// declarer). Named rather than pointed at, because no claim carries it: `yolo pack footprint`
+// has nothing to itemize for a jail daemon.
 func packJailCodeLines(packs []*packload.Pack, inJail []loopholes.JailDaemonSpec) []disclosureLine {
+	held, _ := packload.HeldServices(packs)
+	serviceHolder := make(map[string]string, len(held))
+	for _, hs := range held {
+		serviceHolder[hs.Service.Name] = hs.Pack
+	}
 	var lines []disclosureLine
 	for _, p := range packs {
 		var parts []string
@@ -582,7 +595,7 @@ func packJailCodeLines(packs []*packload.Pack, inJail []loopholes.JailDaemonSpec
 		if plugins != "" {
 			parts = append(parts, plugins)
 		}
-		if daemons := packJailDaemonNames(p, inJail); len(daemons) > 0 {
+		if daemons := packJailDaemonNames(p, inJail, serviceHolder); len(daemons) > 0 {
 			parts = append(parts, jailDaemonSummary(daemons))
 		}
 		if len(parts) == 0 {
@@ -782,16 +795,24 @@ func readPluginJSON(dir, rel string) (map[string]json.RawMessage, bool) {
 	return obj, true
 }
 
-// packJailDaemonNames is the names, in payload order, of the jail daemons in inJail that are
-// p's loopholes'. A pack service's daemon is skipped, whatever its name.
-func packJailDaemonNames(p *packload.Pack, inJail []loopholes.JailDaemonSpec) []string {
+// packJailDaemonNames is the names, in payload order, of the jail daemons in inJail that belong
+// to p: p's loopholes' jail daemons (`!s.Service`) and the pack services p holds under
+// packload.HeldServices (`s.Service`, trust-paths.md TP-D1). Matching on `s.Service` keeps a
+// loophole and a held service of the same name on the same pack distinct without dropping or
+// double-counting either.
+func packJailDaemonNames(p *packload.Pack, inJail []loopholes.JailDaemonSpec,
+	serviceHolder map[string]string) []string {
 	ships := map[string]bool{}
 	for _, lp := range packLoopholes(p) {
 		ships[lp.Name] = true
 	}
 	var names []string
 	for _, s := range inJail {
-		if !s.Service && ships[s.Name] {
+		if s.Service {
+			if serviceHolder[s.Name] == p.Name {
+				names = append(names, s.Name)
+			}
+		} else if ships[s.Name] {
 			names = append(names, s.Name)
 		}
 	}

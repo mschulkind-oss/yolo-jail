@@ -119,11 +119,6 @@ needs a ruling or a Mac sits in the others.
      (reversible by the owner): sweep `docs/research/` for private names/paths (`OS-D1`), remove
      `.research/` and `/scratchpad/` from `.gitignore` (`OS-D2`), record in `release-process.md` why
      `Justfile` omits `last-release` (`OS-D3`), and keep `internal/hostmigrate` until `v1.0.0` (`OS-D4`).
-   - [Pack service jail-daemon disclosure (`TP-D1`)](../design/trust-paths.md#TP-D1):
-     [OQ-TP11](../design/trust-paths.md#OQ-TP11) is settled as designer decision
-     [TP-D1](../design/trust-paths.md#TP-D1) (reversible by the owner): include pack service
-     `jail_daemon`s from `inJail` (`loopholes.JailDaemonsRunIn`) on their later-wins holding pack's
-     (`packload.HeldServices`) spawn-boundary disclosure line in `packJailCodeLines`.
    - [Enable profile-served daemons on attach without ending sibling sessions (`AD-D7`)](../design/attach-daemon-activation.md#decision-ledger):
      [OQ-AD1](../design/attach-daemon-activation.md#OQ-AD1) is settled as designer decision
      [AD-D7](../design/attach-daemon-activation.md#AD-D7) (reversible by the owner) to refuse
