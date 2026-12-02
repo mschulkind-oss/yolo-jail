@@ -168,7 +168,7 @@ func TestProxyLoopMarksTheSuspend(t *testing.T) {
 	// Closed through its File, so no finalizer closes the descriptor NUMBER later, once a later
 	// test has reused it.
 	_ = slave.Close()
-	cooked, err := unix.IoctlGetTermios(hostSlave, unix.TCGETS)
+	cooked, err := unix.IoctlGetTermios(hostSlave, ioctlGetTermios)
 	if err != nil {
 		t.Fatal(err)
 	}

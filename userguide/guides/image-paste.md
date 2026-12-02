@@ -67,11 +67,19 @@ The path printed is the one the agent sees:
 If something stops it, the message says what to do next: copy an image first, install a clipboard
 tool, crop an image that is too large, or run it from inside the project.
 
-## Planned
+## Pressing Ctrl+V inside the agent
 
-**Ctrl+V straight into the agent.** Pressing Ctrl+V in the agent with an image on your host
-clipboard will save the image and paste its path for you, with no separate command. It is designed
-and not yet built; first on Linux, then on a Mac. Until then, `yolo paste` is the way to paste an
-image.
+On Linux and macOS jails, yolo's host terminal proxy intercepts Ctrl+V when the agent has
+bracketed paste enabled and your host clipboard holds an image: it saves the re-encoded PNG into
+`.yolo/paste/` and types its in-jail path into the agent as a bracketed paste. When the clipboard
+holds text or nothing, or bracketed paste is off, Ctrl+V is forwarded unchanged.
+
+To turn off Ctrl+V interception in your user config:
+
+```bash
+yolo config set --user image_paste false
+```
+
+`yolo paste` remains available on every setup as a manual fallback.
 
 See also: [CLI Reference](../reference/cli-reference.md), [Storage](storage.md).

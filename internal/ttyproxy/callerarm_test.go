@@ -248,7 +248,7 @@ func awaitPidfile(path string) int {
 
 // lflag is fd's termios local flags, 0 when it cannot be read.
 func lflag(fd int) uint32 {
-	t, err := unix.IoctlGetTermios(fd, unix.TCGETS)
+	t, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
 	if err != nil {
 		return 0
 	}

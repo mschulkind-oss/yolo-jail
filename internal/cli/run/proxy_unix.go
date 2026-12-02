@@ -1,13 +1,14 @@
-//go:build linux
+//go:build linux || darwin
 
 package run
 
 import (
-	"github.com/mschulkind-oss/yolo-jail/internal/sigyield"
 	"os"
 	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/sigyield"
 	"github.com/mschulkind-oss/yolo-jail/internal/ttyproxy"
 )
 
@@ -79,6 +80,21 @@ func runArmedSession(cmd []string, arm *launchSignalArm, o *Options) (int, error
 		obs.Stderr = o.sessionStderr()
 	}
 	return ttyproxy.RunWithProxyObserved(cmd, nil, nil, obs)
+}
+
+// runMacosUserProxy runs a macos-user session command under the TTY proxy on Linux
+// and Darwin so ^Z suspends the proxy, SIGWINCH propagates, and Ctrl+V triggers the
+// host image paste arm (docs/design/image-paste.md §6.2, §6.3, PA-D10). The caller's
+// MacosUserArm owns signal delivery (Observer.Arm), so the proxy installs no
+// INT/HUP/TERM handler of its own; onProcess receives the running child's *os.Process
+// synchronously inside Observer.Arm.
+func runMacosUserProxy(argv []string, log *perf.Log, onImagePaste func() (string, bool), onProcess func(*os.Process)) (int, error) {
+	obs := ttyproxy.Observer{
+		Stage:        func(stage string) { log.Mark("child." + stage) },
+		Arm:          func(h ttyproxy.Handle) { onProcess(h.Process()) },
+		OnImagePaste: onImagePaste,
+	}
+	return ttyproxy.RunWithProxyObserved(argv, nil, nil, obs)
 }
 
 // terminateRelease is what the signal arm calls last. A variable only so the control half of

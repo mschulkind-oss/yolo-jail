@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package run
 
@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 const hasPasteProxy = false
@@ -75,3 +77,20 @@ type plainSessionHandle struct{ c *exec.Cmd }
 func (plainSessionHandle) Terminate() bool { return true }
 
 func (h plainSessionHandle) Kill() { _ = h.c.Process.Kill() }
+
+// runMacosUserProxy is the non-Unix fallback for MacosUserArm.RunSession: plain
+// foreground exec without a TTY proxy.
+func runMacosUserProxy(argv []string, log *perf.Log, _ func() (string, bool), onProcess func(*os.Process)) (int, error) {
+	c := exec.Command(argv[0], argv[1:]...)
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := c.Start(); err != nil {
+		return 0, err
+	}
+	if onProcess != nil {
+		onProcess(c.Process)
+	}
+	log.Mark("child.spawned")
+	err := c.Wait()
+	log.Mark("child.exited")
+	return exitCodeOf(err), nil
+}

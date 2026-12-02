@@ -133,9 +133,9 @@ func assertProxySuspends(t *testing.T, input string, want bool, afterParentClose
 
 	// No echo on the child end: `sleep` never reads, so the line discipline
 	// would bounce our input back through the proxy onto the test's stdout.
-	if tio, err := unix.IoctlGetTermios(childSlave, unix.TCGETS); err == nil {
+	if tio, err := unix.IoctlGetTermios(childSlave, ioctlGetTermios); err == nil {
 		tio.Lflag &^= unix.ECHO
-		_ = unix.IoctlSetTermios(childSlave, unix.TCSETS, tio)
+		_ = unix.IoctlSetTermios(childSlave, ioctlSetTermios, tio)
 	}
 	slave := os.NewFile(uintptr(childSlave), "pty-slave")
 	c := exec.Command("sleep", "10")
@@ -158,7 +158,7 @@ func assertProxySuspends(t *testing.T, input string, want bool, afterParentClose
 		observe(slave.Fd())
 	}
 
-	cooked, err := unix.IoctlGetTermios(hostSlave, unix.TCGETS)
+	cooked, err := unix.IoctlGetTermios(hostSlave, ioctlGetTermios)
 	if err != nil {
 		t.Fatalf("get termios: %v", err)
 	}
@@ -184,7 +184,7 @@ func assertProxySuspends(t *testing.T, input string, want bool, afterParentClose
 	}
 	deadline := time.Now().Add(wait)
 	for {
-		tio, err := unix.IoctlGetTermios(hostSlave, unix.TCGETS)
+		tio, err := unix.IoctlGetTermios(hostSlave, ioctlGetTermios)
 		if err == nil && tio.Lflag&unix.ISIG != 0 {
 			if !want {
 				t.Fatal("proxy suspended on a key that is not Ctrl-Z")

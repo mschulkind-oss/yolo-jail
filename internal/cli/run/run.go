@@ -1538,9 +1538,17 @@ func Run(opts Options) (rc int) {
 				})
 			}
 		}
+		var pasteSession *imagePasteSession
+		if !o.DryRun {
+			pasteSession = o.prepareImagePaste(o.pr(o.Stderr), o.Workspace)
+			arm.SetImagePaste(o.onImagePaste)
+		}
 		rc = o.MacosUserRun(cfg, o.Workspace, config.SelectedAgents(cfg), agentArgv,
 			repoRoot, staged.root, homeOverlay, ctxDelivery.ctx, o.DryRun,
 			launchEnv, packload.BlockedTools(staged.packs), guest)
+		o.onImagePaste = nil
+		arm.SetImagePaste(nil)
+		pasteSession.reportSummary(o.pr(o.Stderr))
 		if !o.DryRun {
 			o.InvocationScope.refreshJailSources(0)
 		}

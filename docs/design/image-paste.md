@@ -2,22 +2,25 @@
 title: "Image paste in a jail: the keypress fetches the image, and the agent gets a path"
 date: 2026-10-09
 status: accepted
-stage: DECIDED
-next: "Run measurements M1–M4 on macOS and real terminals, then build §10 step 5 (darwin proxy port, plus closing `seatbelt-yolo-account`'s pasteboard at once if M1 finds it open per PA-D14). Steps 1–4 (clipboard reader, paste store, `yolo paste`, Linux paste arm, user-scope `image_paste` toggle, launch/attach wiring, and housekeeping/`yolo prune` sweep) are built."
+stage: BUILT
+next: "Run measurements M1–M4 on macOS and real terminals (and add `(global-name \"com.apple.pasteboard.1\")` to `seatbeltProfile` if M1 finds `seatbelt-yolo-account`'s pasteboard open per PA-D14), then graduate docs/design/image-paste.md to docs/reference/."
 tags: [design, ttyproxy, clipboard, paste, images, security, macos-user]
-summary: "Every agent yolo ships reads a pasted image from the host clipboard, which a jail cannot reach, so Ctrl+V on an image does nothing inside one. The design puts the read where the user's keypress already is: the host-side terminal proxy sees the one Ctrl+V key, reads the host clipboard's image itself, decodes it and writes a fresh PNG into the workspace's .yolo/paste, and types that file's in-jail path into the agent as a bracketed paste. Every surveyed agent attaches a pasted image path (six verified, `omp` and `muse-code` to confirm in M3), so one mechanism covers all shipped agents, Codex and Copilot included, and the jail gets no clipboard channel at all. A clipboard without an image, a program that has not turned bracketed paste on, or a host with no clipboard reader forwards the key unchanged. Darwin backends have no proxy today; the proxy's key path is ported, and a host `yolo paste` command (built 2026-11-06) covers every backend meanwhile. Designer decisions PA-D14–PA-D16 (2026-12-02) settle OQ-PA1–OQ-PA3 and are reversible by the owner."
+summary: "Every agent yolo ships reads a pasted image from the host clipboard, which a jail cannot reach, so Ctrl+V on an image does nothing inside one. The design puts the read where the user's keypress already is: the host-side terminal proxy sees the one Ctrl+V key, reads the host clipboard's image itself, decodes it and writes a fresh PNG into the workspace's .yolo/paste, and types that file's in-jail path into the agent as a bracketed paste. Every surveyed agent attaches a pasted image path (six verified, `omp` and `muse-code` to confirm in M3), so one mechanism covers all shipped agents, Codex and Copilot included, and the jail gets no clipboard channel at all. A clipboard without an image, a program that has not turned bracketed paste on, or a host with no clipboard reader forwards the key unchanged. All five build steps (clipboard reader, paste store, `yolo paste`, Linux paste arm, user-scope `image_paste` toggle, launch/attach/macos-user wiring, housekeeping/`yolo prune` sweeps, and the darwin proxy port) are built; measurements M1–M4 on macOS and real terminals remain. Designer decisions PA-D14–PA-D16 (2026-12-02) settle OQ-PA1–OQ-PA3 and are reversible by the owner."
 ---
 
 # Image paste in a jail: the keypress fetches the image, and the agent gets a path
 
-**Status:** 2026-12-02. [§10](#10-first-build-slice) steps 1–4 are built: the clipboard reader,
-checks and paste store ([`internal/clipimage`](../../internal/clipimage/reader.go)) and the host
-verb `yolo paste` ([`paste.go`](../../internal/cli/paste.go)) shipped 2026-11-06 (documented in
-[Paste an Image into the Agent](../../userguide/guides/image-paste.md)), and the Linux paste arm
-([`pastekey.go`](../../internal/ttyproxy/pastekey.go)), user-scope `image_paste` toggle
+**Status:** BUILT, 2026-12-02. All build steps of [§10](#10-first-build-slice) are built: the
+clipboard reader, checks and paste store ([`internal/clipimage`](../../internal/clipimage/reader.go))
+and host verb `yolo paste` ([`paste.go`](../../internal/cli/paste.go)) shipped 2026-11-06
+(documented in [Paste an Image into the Agent](../../userguide/guides/image-paste.md)); the Linux
+paste arm ([`pastekey.go`](../../internal/ttyproxy/pastekey.go)), user-scope `image_paste` toggle
 ([`imagepaste.go`](../../internal/config/imagepaste.go)), launch/attach wiring
 ([`imagepaste.go`](../../internal/cli/run/imagepaste.go)), and housekeeping/`yolo prune` sweeps
-shipped 2026-12-02. Step 5 (darwin proxy port and M1–M4) remains unbuilt.
+shipped 2026-12-02; and the darwin proxy port ([`platform_darwin.go`](../../internal/ttyproxy/platform_darwin.go),
+[`proxy_unix.go`](../../internal/cli/run/proxy_unix.go),
+[`macosuserarm.go`](../../internal/cli/run/macosuserarm.go)) shipped 2026-12-02 (cross-compiled
+for `darwin/arm64` and `darwin/amd64`; macOS runtime verification and measurements M1–M4 remain).
 [OQ-PA1](#OQ-PA1)–[OQ-PA3](#OQ-PA3) are settled 2026-12-02 as designer decisions
 [PA-D14](#PA-D14)–[PA-D16](#PA-D16) (reversible by the owner). Original research pass 2026-10-09
 at `b573fd48a`; per-agent facts are marked where unmeasured.
@@ -301,13 +304,13 @@ image, not a capability, and the end-of-session line ([§8.3](#83-disclosure)) n
 
 ## 6. Per backend
 
-| Backend | Proxy today | Paste arm | Until the arm exists |
+| Backend | Proxy | Paste arm | Fallback |
 | :--- | :--- | :--- | :--- |
-| Linux podman | yes, every session | first build slice | — |
-| darwin podman machine | no | needs the proxy's input path ported | `yolo paste` |
-| Apple Container | no | same port | `yolo paste` |
-| `seatbelt-self` (macos-user, run-as-you) | no | same port (pasteboard already denied) | `yolo paste` |
-| `seatbelt-yolo-account` (macos-user, `_yolojail`) | no | same port; close pasteboard at once if M1 finds it open ([PA-D14](#PA-D14)) | `yolo paste` |
+| Linux podman | yes, every session (`proxy_unix.go`) | built | `yolo paste` |
+| darwin podman machine | yes, ported (`platform_darwin.go`, `proxy_unix.go`; unverified on a Mac) | built | `yolo paste` |
+| Apple Container | yes, same port | built | `yolo paste` |
+| `seatbelt-self` (macos-user, run-as-you) | yes, `MacosUserArm.RunSession` via `runMacosUserProxy` (pasteboard already denied) | built | `yolo paste` |
+| `seatbelt-yolo-account` (macos-user, `_yolojail`) | yes, same port; close pasteboard at once if M1 finds it open ([PA-D14](#PA-D14)) | built | `yolo paste` |
 | `yolo host` | not needed | none: the agent reads the clipboard natively | — |
 
 ### 6.1 Linux podman
@@ -538,6 +541,17 @@ Thinnest first, each step testable alone. Files are where the work lands, not a 
    read the pasteboard, add the `(global-name "com.apple.pasteboard.1")` deny to `seatbeltProfile`
    at once without waiting for the darwin port ([PA-D14](#PA-D14)).
 
+   **Step 5 (darwin proxy port) built 2026-12-02.** `internal/ttyproxy` is split across
+   `platform_linux.go` (`TCGETS`/`TCSETS`, Linux `/dev/ptmx` + `TIOCSPTLCK`/`TIOCGPTN`, `Tgkill`,
+   `Eventfd`) and `platform_darwin.go` (`TIOCGETA`/`TIOCSETA`, BSD `/dev/ptmx` +
+   `TIOCPTYGRANT`/`TIOCPTYUNLK`/`TIOCPTYGNAME`, `Kill`, non-blocking pipe wake), with `ttyproxy.go`,
+   `pastekey.go`, `suspendkey.go`, `pastekey_test.go`, and `platform_test.go` built on
+   `linux || darwin`. `internal/cli/run/proxy_unix.go` and `lingerprobe_unix.go` enable the proxy
+   on `linux || darwin` (covering darwin `podman-self` and `apple-container-self`), and
+   `MacosUserArm.RunSession` runs under `runMacosUserProxy` wired with `prepareImagePaste` /
+   `reportSummary` in `run.go`. Cross-compiled for `darwin/arm64` and `darwin/amd64`; macOS runtime
+   verification and M1–M4 (including the conditional PA-D14 Seatbelt deny) remain.
+
 No new `cmd/` binary, no loophole, no new dependency in `vendor/`.
 
 ## 11. Decision ledger
@@ -546,7 +560,7 @@ Mechanism choices made in this design, under the 2026-09-25 delegation of implem
 
 | ID | Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| PA-D1 | The proxy types the saved image's in-jail path; no clipboard channel into the jail | 2026-10-09 | [§3](#3-the-recommendation-type-the-path-dont-open-a-channel) | `ttyproxy.Observer.OnImagePaste`, `run.prepareImagePaste`, 2026-12-02 (Linux) |
+| PA-D1 | The proxy types the saved image's in-jail path; no clipboard channel into the jail | 2026-10-09 | [§3](#3-the-recommendation-type-the-path-dont-open-a-channel) | `ttyproxy.Observer.OnImagePaste`, `run.prepareImagePaste`, 2026-12-02 (Linux & Darwin) |
 | PA-D2 | The armed clipboard loophole (B, B+X) and per-read approval (C) are rejected | 2026-10-09 | [§3.1](#31-alternatives-with-verdicts) | — |
 | PA-D3 | Ctrl+V is consumed only for one exact key chunk, with bracketed paste on and an image present; else forwarded | 2026-10-09 | [§4](#4-the-chord-consumed-only-when-it-can-be-honored) | `ttyproxy.isExactPasteKey`, `bracketedPasteTracker`, 2026-12-02 |
 | PA-D4 | Only Ctrl+V triggers; no configurable chord in v1 | 2026-10-09 | [§4](#4-the-chord-consumed-only-when-it-can-be-honored) | `ttyproxy.isExactPasteKey`, 2026-12-02 |
@@ -555,7 +569,7 @@ Mechanism choices made in this design, under the 2026-09-25 delegation of implem
 | PA-D7 | Nothing printed mid-session; per-paste lines go to `launch.log`, refusals to an end-of-session summary | 2026-10-09 | [§8.3](#83-disclosure) | `run.imagePasteSession`, 2026-12-02 |
 | PA-D8 | Every failure forwards the original key | 2026-10-09 | [§8.4](#84-failure-paths) | `ttyproxy.proxyLoop` `completePaste`, 2026-12-02 |
 | PA-D9 | `yolo paste` is the fallback on every backend and replaces the clipboard with the path | 2026-10-09 | [§6.4](#64-the-fallback-on-every-backend-yolo-paste) | `internal/cli/paste.go`, 2026-11-06 |
-| PA-D10 | Darwin gets the arm by porting the proxy's input path, not by a darwin-only mechanism | 2026-10-09 | [§6.2](#62-darwin-container-backends) | — |
+| PA-D10 | Darwin gets the arm by porting the proxy's input path, not by a darwin-only mechanism | 2026-10-09 | [§6.2](#62-darwin-container-backends) | `ttyproxy/platform_darwin.go`, `run/proxy_unix.go`, `run/macosuserarm.go`, 2026-12-02 |
 | <a id="PA-D11"></a>PA-D11 | The macOS reader parses osascript's printed `«data PNGf<hex>»` result instead of writing a temporary file: no file to create, clean up or race, and the cap applies to the hex (twice the bytes) | 2026-11-06 | [§7.1](#71-reading-the-host-clipboard) | `clipimage.Reader.readMac` |
 | <a id="PA-D12"></a>PA-D12 | `yolo paste` prints the path for the setup a launch in that workspace would select, `--setup` overriding: a container setup sees `/workspace`, a seatbelt setup and the host see the host path. On Linux, X11 is the fallback only when `wl-paste` is not on PATH, not when it answers "no image" | 2026-11-06 | [§6.4](#64-the-fallback-on-every-backend-yolo-paste), [§7.3](#73-the-paste-store) | `pasteJailWorkspace`, `clipimage.Reader.readTool` |
 | <a id="PA-D13"></a>PA-D13 | Until step 4 wires housekeeping and `yolo prune`, retention runs after each `yolo paste`, which is the only writer of the store today | 2026-11-06 | [§7.3](#73-the-paste-store) | `pasteMain` calls `clipimage.Sweep`; housekeeping & `yolo prune` wired 2026-12-02 |

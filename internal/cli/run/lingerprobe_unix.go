@@ -1,10 +1,10 @@
-//go:build linux
+//go:build linux || darwin
 
 package run
 
-// The halves of the Window A probe's wiring that only the Linux tty proxy can
+// The halves of the Window A probe's wiring that only the Unix tty proxy can
 // reach: it is the only proxy with a pty and a stdin loop to observe
-// (proxy_linux.go). The non-Linux fallback runs a plain foreground exec.
+// (proxy_unix.go). The non-Unix fallback runs a plain foreground exec.
 
 import (
 	"fmt"

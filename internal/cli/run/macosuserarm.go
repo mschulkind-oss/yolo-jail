@@ -42,9 +42,7 @@ package run
 
 import (
 	"fmt"
-	"github.com/mschulkind-oss/yolo-jail/internal/sigyield"
 	"os"
-	"os/exec"
 	"os/signal"
 	"sync"
 	"syscall"
@@ -53,6 +51,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/sigyield"
 )
 
 // macosUserPhase is where a launch the arm covers is.
@@ -91,6 +90,20 @@ type MacosUserArm struct {
 	// helperPin is the launch's pinned yolo (Run's pre-flight, SetHelperPin), which the backend stages
 	// as the guest's yolo and starts its helpers from (HelperPin, macosuser.PinnedSelfExe).
 	helperPin *helperpin.Pin
+	// imagePaste is the active session's Ctrl+V paste-arm callback handed to the TTY proxy
+	// (docs/design/image-paste.md §6.3, PA-D10).
+	imagePaste func() (string, bool)
+}
+
+// SetImagePaste installs (or clears, when nil) the Ctrl+V image paste callback for the
+// session run under this arm.
+func (a *MacosUserArm) SetImagePaste(fn func() (string, bool)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.imagePaste = fn
+	a.mu.Unlock()
 }
 
 // SetHelperPin records the pin Run resolved for this launch (also how a test hands the arm one).
@@ -228,44 +241,51 @@ func (a *MacosUserArm) Ending() (status int, ending bool) {
 	return a.ending, a.ending != 0
 }
 
-// RunSession runs the session's command, argv, in the foreground with the terminal it inherits, and
-// returns its status (128+N for a signal's death, 1 when it cannot start). It is the backend's
-// session runner (macosuser.Deps.RunWithProxy). A launch a signal already ended in setup never
-// starts it: the check and the start are one step under the arm's lock, so a signal is either before
-// both or forwarded to the command.
+// RunSession runs the session's command, argv, under the TTY proxy on Linux/Darwin (or plain
+// foreground exec on other platforms), and returns its status (128+N for a signal's death, 1
+// when it cannot start). It is the backend's session runner (macosuser.Deps.RunWithProxy). A
+// launch a signal already ended in setup never starts it.
 func (a *MacosUserArm) RunSession(argv []string) int {
 	if len(argv) == 0 {
 		return 1
 	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	a.mu.Lock()
 	if a.phase == macosUserSetup && a.ending != 0 {
 		rc := a.ending
 		a.mu.Unlock()
 		return rc
 	}
-	if err := cmd.Start(); err != nil {
+	log := a.perf
+	pasteFn := a.imagePaste
+	a.mu.Unlock()
+
+	rc, err := runMacosUserProxy(argv, log, pasteFn, func(p *os.Process) {
+		a.mu.Lock()
+		ending := a.ending
+		if ending != 0 {
+			a.mu.Unlock()
+			if p != nil {
+				_ = p.Signal(syscall.SIGTERM)
+			}
+			return
+		}
+		if a.phase == macosUserSetup {
+			a.phase = macosUserSession
+		}
+		a.session = p
 		a.mu.Unlock()
+	})
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "launch failed: %v\n", err)
 		return 1
 	}
-	if a.phase == macosUserSetup {
-		a.phase = macosUserSession
-	}
-	a.session = cmd.Process
-	log := a.perf
-	a.mu.Unlock()
-	log.Mark("child.spawned")
-	err := cmd.Wait()
-	log.Mark("child.exited")
 	a.mu.Lock()
 	a.session = nil
 	if a.phase == macosUserSession {
 		a.phase = macosUserTeardown
 	}
 	a.mu.Unlock()
-	return exitCodeOf(err)
+	return rc
 }
 
 // onEnding registers f to run once when a signal ends the launch in setup, or at once when one

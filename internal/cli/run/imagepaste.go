@@ -66,6 +66,8 @@ func (o *Options) prepareImagePaste(out printer, jailWS string) *imagePasteSessi
 	if err != nil {
 		if errors.Is(err, clipimage.ErrNoSession) {
 			out.print("[dim]image paste: off — no graphical session (DISPLAY and WAYLAND_DISPLAY unset)[/dim]")
+		} else if reader.GOOS == "darwin" {
+			out.print("[dim]image paste: off — no clipboard reader on this host (osascript is not on PATH); add /usr/bin to PATH[/dim]")
 		} else {
 			out.print("[dim]image paste: off — no clipboard reader on this host; install wl-clipboard (wl-paste) or xclip[/dim]")
 		}

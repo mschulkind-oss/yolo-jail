@@ -85,6 +85,20 @@ func TestPrepareImagePasteDisclosures(t *testing.T) {
 			wantActive: true,
 			wantSub:    "image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (wl-paste)",
 		},
+		{
+			name:       "darwin active with osascript",
+			enabled:    true,
+			reader:     clipimage.Reader{GOOS: "darwin", Getenv: env(nil), LookPath: has("osascript")},
+			wantActive: true,
+			wantSub:    "image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)",
+		},
+		{
+			name:       "darwin missing osascript",
+			enabled:    true,
+			reader:     clipimage.Reader{GOOS: "darwin", Getenv: env(nil), LookPath: has()},
+			wantActive: false,
+			wantSub:    "image paste: off — no clipboard reader on this host (osascript is not on PATH); add /usr/bin to PATH",
+		},
 	}
 
 	for _, tc := range cases {
@@ -278,5 +292,54 @@ func TestBothLaunchAndAttachWireImagePaste(t *testing.T) {
 		if pos["prepareImagePaste"] >= pos["runArmedSession"] || pos["runArmedSession"] >= pos["reportSummary"] {
 			t.Errorf("%s call order wrong: prepareImagePaste < runArmedSession < reportSummary required", fnName)
 		}
+	}
+}
+
+// TestMacosUserLaunchWiresImagePaste pins the macos-user call site in run.go so deleting
+// prepareImagePaste, SetImagePaste, or reportSummary around MacosUserRun fails at unit time.
+func TestMacosUserLaunchWiresImagePaste(t *testing.T) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "run.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body *ast.BlockStmt
+	for _, decl := range f.Decls {
+		fd, ok := decl.(*ast.FuncDecl)
+		if ok && fd.Name.Name == "Run" {
+			body = fd.Body
+			break
+		}
+	}
+	if body == nil {
+		t.Fatal("Run not found in run.go")
+	}
+	pos := map[string]token.Pos{}
+	ast.Inspect(body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		switch sel.Sel.Name {
+		case "prepareImagePaste", "SetImagePaste", "MacosUserRun", "reportSummary":
+			if _, seen := pos[sel.Sel.Name]; !seen {
+				pos[sel.Sel.Name] = call.Pos()
+			}
+		}
+		return true
+	})
+	for _, need := range []string{"prepareImagePaste", "SetImagePaste", "MacosUserRun", "reportSummary"} {
+		if pos[need] == token.NoPos {
+			t.Errorf("Run macos-user path does not call %s", need)
+		}
+	}
+	if pos["prepareImagePaste"] >= pos["SetImagePaste"] ||
+		pos["SetImagePaste"] >= pos["MacosUserRun"] ||
+		pos["MacosUserRun"] >= pos["reportSummary"] {
+		t.Errorf("Run macos-user call order wrong: prepareImagePaste < SetImagePaste < MacosUserRun < reportSummary required")
 	}
 }

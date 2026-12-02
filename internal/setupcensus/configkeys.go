@@ -627,9 +627,15 @@ var configKeys = map[string]Entry{
 		PodmanLinux: honored("the host terminal proxy's Ctrl+V paste arm saves a host clipboard " +
 			"image into .yolo/paste/ and types its in-jail path as a bracketed paste; default true, " +
 			"read from user config alone (config.ImagePaste, run imagepaste.go)"),
-		PodmanMac:      notApplicable("the terminal proxy is Linux-only until ported; use `yolo paste` on macOS"),
-		AppleContainer: notApplicable("the terminal proxy is Linux-only until ported; use `yolo paste` on macOS"),
-		MacosUser:      notApplicable("the terminal proxy is Linux-only until ported; use `yolo paste` on macOS"),
-		Guide:          []string{"`image_paste`"},
+		PodmanMac: honored("the ported darwin terminal proxy's Ctrl+V paste arm reads the macOS " +
+			"pasteboard via osascript, saves into .yolo/paste/, and types the in-jail path; " +
+			"default true, user config only (proxy_unix.go, imagepaste.go); unverified on a Mac"),
+		AppleContainer: honored("the ported darwin terminal proxy's Ctrl+V paste arm reads the macOS " +
+			"pasteboard via osascript, saves into .yolo/paste/, and types the in-jail path; " +
+			"default true, user config only (proxy_unix.go, imagepaste.go); unverified on a Mac"),
+		MacosUser: honored("MacosUserArm.RunSession runs under the ported darwin terminal proxy, " +
+			"wiring the Ctrl+V paste arm with the host workspace path; default true, user config " +
+			"only (macosuserarm.go, proxy_unix.go, imagepaste.go); unverified on a Mac"),
+		Guide: []string{"`image_paste`"},
 	},
 }

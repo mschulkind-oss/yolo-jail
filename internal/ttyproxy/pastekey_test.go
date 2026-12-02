@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || darwin
 
 package ttyproxy
 
@@ -121,19 +121,29 @@ type pastePumpHarness struct {
 	err      error
 }
 
+func socketpairCLOEXEC() ([2]int, error) {
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		return fds, err
+	}
+	unix.CloseOnExec(fds[0])
+	unix.CloseOnExec(fds[1])
+	return fds, nil
+}
+
 func startPastePump(t *testing.T, onPaste func() (string, bool)) *pastePumpHarness {
 	t.Helper()
-	stdinPair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	stdinPair, err := socketpairCLOEXEC()
 	if err != nil {
 		t.Fatal(err)
 	}
-	masterPair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	masterPair, err := socketpairCLOEXEC()
 	if err != nil {
 		_ = unix.Close(stdinPair[0])
 		_ = unix.Close(stdinPair[1])
 		t.Fatal(err)
 	}
-	outPair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	outPair, err := socketpairCLOEXEC()
 	if err != nil {
 		_ = unix.Close(stdinPair[0])
 		_ = unix.Close(stdinPair[1])
