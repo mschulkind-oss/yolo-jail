@@ -19,6 +19,7 @@ package entrypoint
 import (
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
@@ -159,6 +160,11 @@ func runSteps(b *bootRun, steps []bootStep) {
 		}
 		stepLine.Done("")
 		b.e.trace.End(span)
+		if b.target == bootDarwin && s.name == "darwin_home_layout" && b.e.trace == nil {
+			if tp := sessionEnvFileTraceparent(b.e); tp != "" {
+				b.e.trace = jailtrace.Open(b.e.Home, tp)
+			}
+		}
 		if b.perf != nil && !s.noMark {
 			mark := s.perf
 			if mark == "" {

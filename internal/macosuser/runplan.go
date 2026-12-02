@@ -12,6 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/durable"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/ioprio"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/nativehome"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -967,6 +968,11 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	sandboxEnv, caBundleFile, caExtrasFile, caFollows := applyCATrust(sandboxEnv, session.CATrust, sessionKey)
 	// AND THE FONTS ROW (fontsconf.go, OQ-NX4): FONTCONFIG_FILE names the session's fonts.conf.
 	sandboxEnv, fontsFile := applyFonts(sandboxEnv, session.Fonts, sessionKey)
+	if v, ok := sandboxEnv.Get(jailtrace.Env); ok {
+		if _, valid := jailtrace.TraceID(asStr(v)); !valid {
+			sandboxEnv.Delete(jailtrace.Env)
+		}
+	}
 	envFile := ""
 	envFileContent := SandboxEnvFileContent(sandboxEnv)
 	if envFileContent != "" {
@@ -1054,15 +1060,28 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	var jailDaemonArgv []string
 	daemonEnvFile, daemonEnvContent, supervisorLog := "", "", ""
 	if len(daemonNames) > 0 {
+		daemonEnv := jailDaemons.Env
+		if traceCtx, ok := sandboxEnv.Get(jailtrace.Env); ok && asStr(traceCtx) != "" {
+			cloned := jsonx.NewOrderedMap()
+			if daemonEnv != nil {
+				for _, k := range daemonEnv.Keys() {
+					if v, has := daemonEnv.Get(k); has {
+						cloned.Set(k, v)
+					}
+				}
+			}
+			cloned.Set(jailtrace.Env, asStr(traceCtx))
+			daemonEnv = cloned
+		}
 		daemonEnvFile = SandboxDaemonEnvFile(sessionKey, "")
-		daemonEnvContent = SandboxEnvFileContent(jailDaemons.Env)
+		daemonEnvContent = SandboxEnvFileContent(daemonEnv)
 		supervisorLog = SupervisorLogPath(homes.Home)
 		jailDaemonArgv = JailDaemonArgv(runAs, profilePath, daemonEnvFile, supervisorLog, "", "", darwinPrefix, stagedYolo)
 		// Every endpoint the DAEMONS dial is granted too — the same grant the agent's
 		// endpoints get, read off the daemon env for endpointGrantCommands' reason (the env
 		// is the manifest), deduped against the ones already granted.
 		before := len(stageCommands)
-		stageCommands = appendNewCommands(stageCommands, endpointGrantCommands(jailDaemons.Env))
+		stageCommands = appendNewCommands(stageCommands, endpointGrantCommands(daemonEnv))
 		for range stageCommands[before:] {
 			stageSteps = append(stageSteps, "daemon_endpoint_grants")
 		}
@@ -1332,7 +1351,7 @@ func stageCommandsNameEnvValue(cmds [][]string, content, key string) bool {
 func LauncherOwnedEnvNames() []string {
 	return []string{durable.EnvVar, paths.AllowMissingProgramsEnv, paths.NoProgramReadinessEnv,
 		entrypoint.ForkBuildsEnv, entrypoint.PatchedTreesEnv, paths.MacosUserTmpdirContextEnv,
-		paths.HomeStateEnv, claudeSecurityCompatEnv}
+		paths.HomeStateEnv, claudeSecurityCompatEnv, jailtrace.Env}
 }
 
 // buildBootstrapEnv composes the env baked onto the `yolo internal darwin-bootstrap` self-exec

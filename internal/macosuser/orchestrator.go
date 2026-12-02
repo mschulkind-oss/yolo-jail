@@ -16,6 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/ioprio"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -316,7 +317,10 @@ type Options struct {
 	// SandboxEnv is an optional caller-supplied env layered last, under only the
 	// jail marker buildPlan sets over everything; nil is the common case.
 	SandboxEnv *jsonx.OrderedMap
-	DryRun     bool
+	// TraceContext is the explicit W3C traceparent handed by the launcher for the session env
+	// file and guest daemons; "" when tracing is off or not acquired.
+	TraceContext string
+	DryRun       bool
 	// SessionID is this session's id (sessionfiles.go), minted by RunMacosUser after a dry run
 	// has returned; "" plans with SessionPlaceholder. CATrust is the TLS trust RunMacosUser
 	// composed from the tool profile and the System keychain (cabundle.go); the zero value, as
@@ -731,6 +735,11 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 	// in-sandbox question "is this my own workspace?" compared against /workspace and answered no.
 	// The launcher's fact too, so no composed layer can point it elsewhere.
 	env.Set("YOLO_WORKSPACE", resolvePathAbs(opts.Workspace))
+	if opts.TraceContext != "" {
+		if _, ok := jailtrace.TraceID(opts.TraceContext); ok {
+			env.Set(jailtrace.Env, opts.TraceContext)
+		}
+	}
 	selfExe := ""
 	if deps.SelfExe != nil {
 		selfExe = deps.SelfExe()

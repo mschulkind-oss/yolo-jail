@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
 	"github.com/mschulkind-oss/yolo-jail/internal/nativehome"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
@@ -103,6 +104,13 @@ func RunDarwinBootstrap(e *Env, opts DarwinBootstrapOptions) error {
 		setEnvBoth(e, SessionIDEnv, opts.SessionID)
 	}
 	stderr, logOnly := e.Stderr, e.LogOnly
+	hadTrace := e.trace != nil
+	defer func() {
+		if !hadTrace && e.trace != nil {
+			e.trace.Close()
+			e.trace = nil
+		}
+	}()
 	blog := attachDarwinBootLog(e, opts.Version)
 	// THE STEPS ARE TIMED for the launcher (writeBootPerf), which records them as
 	// macos_user.bootstrap.<step>; only for a workspace the launch named, like the boot log.
@@ -331,4 +339,31 @@ func WriteLoginRC(e *Env) error {
 		}
 	}
 	return nil
+}
+
+// sessionEnvFileTraceparent reads YOLO_TRACEPARENT from the session env file named by
+// DarwinSessionEnvFileEnv, never from ordinary process environment. Returns "" when the
+// file is absent, unreadable, or carries no valid traceparent.
+func sessionEnvFileTraceparent(e *Env) string {
+	path := e.Getenv(DarwinSessionEnvFileEnv)
+	if path == "" {
+		return ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	var out string
+	for _, line := range splitLines(string(data)) {
+		key, val, _, ok := parseExportLine(line)
+		if !ok || key != jailtrace.Env {
+			continue
+		}
+		if _, valid := jailtrace.TraceID(val); valid {
+			out = val
+		} else {
+			out = ""
+		}
+	}
+	return out
 }

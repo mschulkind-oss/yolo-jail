@@ -20,6 +20,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
 	"github.com/mschulkind-oss/yolo-jail/internal/ioprio"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
@@ -1474,9 +1475,46 @@ func Run(opts Options) (rc int) {
 		}
 		stopOnce := o.startOnceSession(rt, cname, staged.packs)
 		sp = o.Perf.Span("launch.macos_user")
+		traceCtx := o.keeperTraceContext(sp)
+		if traceCtx != "" {
+			if launchEnv == nil {
+				launchEnv = jsonx.NewOrderedMap()
+			}
+			launchEnv.Set(jailtrace.Env, traceCtx)
+			if len(guest.Names()) > 0 {
+				if guest.Env == nil {
+					guest.Env = jsonx.NewOrderedMap()
+				}
+				guest.Env.Set(jailtrace.Env, traceCtx)
+			}
+		} else {
+			if launchEnv != nil {
+				launchEnv.Delete(jailtrace.Env)
+			}
+			if guest.Env != nil {
+				guest.Env.Delete(jailtrace.Env)
+			}
+		}
+		if !o.DryRun {
+			var mountSources []string
+			for _, l := range ctxDelivery.ctx.Links {
+				if l.Source != "" {
+					mountSources = append(mountSources, l.Source)
+				}
+			}
+			o.InvocationScope.registerJailSource(o.Workspace, o.Setup.Name, rt, o.homeRel(), true, sp, mountSources)
+			if o.MacosUserArm != nil {
+				o.MacosUserArm.OnAgentStart(func() {
+					o.InvocationScope.refreshJailSources(o.Now().UnixNano())
+				})
+			}
+		}
 		rc = o.MacosUserRun(cfg, o.Workspace, config.SelectedAgents(cfg), agentArgv,
 			repoRoot, staged.root, homeOverlay, ctxDelivery.ctx, o.DryRun,
 			launchEnv, packload.BlockedTools(staged.packs), guest)
+		if !o.DryRun {
+			o.InvocationScope.refreshJailSources(0)
+		}
 		sp.End()
 		stopOnce()
 		// E3 ON THIS ARM (macosusercapture.go): the session is over, so fold its edits to

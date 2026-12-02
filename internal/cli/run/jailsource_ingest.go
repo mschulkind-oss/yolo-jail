@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
@@ -434,7 +435,7 @@ func refreshJailTraceSourcesWithHooks(claim *perf.TraceClaim, traceID string, ho
 			continue
 		}
 
-		f, st, diag := openConfinedJailSource(src.Workspace, src.SourceRel)
+		f, st, diag := openConfinedJailSource(src.Workspace, src.SourceRel, allowedSourceUIDs(src))
 		if diag != "" {
 			if diag != diagSourceUnavailable {
 				out.addDiag(diag, 1)
@@ -860,7 +861,7 @@ func renderJailJSONL(traceID string, sources []registeredJailSource, state *jail
 	return buf.Bytes()
 }
 
-func openConfinedJailSource(workspace, sourceRel string) (*os.File, fs.FileInfo, string) {
+func openConfinedJailSource(workspace, sourceRel string, allowedUIDs []uint32) (*os.File, fs.FileInfo, string) {
 	wsState := paths.WorkspaceStateDir(workspace)
 	root, err := paths.OpenStateDirRoot(wsState)
 	if err != nil {
@@ -889,7 +890,7 @@ func openConfinedJailSource(workspace, sourceRel string) (*os.File, fs.FileInfo,
 			return nil, nil, diagSourceUnsafe
 		}
 		info, err := next.Stat(".")
-		if err != nil || !uidOwned(info) {
+		if err != nil || !uidIn(info, allowedUIDs) {
 			_ = next.Close()
 			return nil, nil, diagSourceUnsafe
 		}
@@ -907,11 +908,36 @@ func openConfinedJailSource(workspace, sourceRel string) (*os.File, fs.FileInfo,
 		return nil, nil, diagSourceUnsafe
 	}
 	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() || !uidOwned(st) {
+	if err != nil || !st.Mode().IsRegular() || !uidIn(st, allowedUIDs) {
 		_ = f.Close()
 		return nil, nil, diagSourceUnsafe
 	}
 	return f, st, ""
+}
+
+var sandboxAccountUID = macosuser.SandboxUID
+
+func allowedSourceUIDs(src registeredJailSource) []uint32 {
+	uids := []uint32{uint32(os.Geteuid())}
+	if src.Backend == "macos-user" && src.Setup != "seatbelt-self" {
+		if uid, err := sandboxAccountUID(); err == nil && uid != uids[0] {
+			uids = append(uids, uid)
+		}
+	}
+	return uids
+}
+
+func uidIn(info fs.FileInfo, allowed []uint32) bool {
+	s, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || (s.Dev == 0 && s.Ino == 0) {
+		return false
+	}
+	for _, u := range allowed {
+		if s.Uid == u {
+			return true
+		}
+	}
+	return false
 }
 
 func uidOwned(info fs.FileInfo) bool {
