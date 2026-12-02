@@ -169,14 +169,3 @@ func containsArgPrefix(argv []string, prefix string) bool {
 	}
 	return false
 }
-
-func writeFakeSupervisorReady(t *testing.T, ws string) {
-	t.Helper()
-	logPath := SupervisorLogPath(LaunchHomes(ModeAccount, filepath.Join(ws, ".yolo", "home"), "").Home)
-	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(logPath, []byte("supervising\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
