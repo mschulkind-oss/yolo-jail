@@ -3,7 +3,7 @@ title: "Reads run, writes ring the doorbell: GitHub access across the jail bound
 date: 2026-09-28
 status: in-review
 stage: DESIGN
-next: "Rule OQ-BB23 (whether the user config may grant write kinds to every workspace); build BB-D113's opt-in `yolo approve --json --ended`; continue BB-D76/79's resource model"
+next: "Rule OQ-BB23 (whether user config may grant write kinds to every workspace across TOML and legacy JSONC); build the macOS notifier, BB-D113's audit-completeness follow-up, and the remaining BB-D76/79 resource-model pieces"
 depends-on:
   - agent-event-watchers.md
 tags: [design, credentials, github, gh, git, approvals, notifications, loopholes, audit, broker]
@@ -28,11 +28,17 @@ The bounded GitHub exact-Allow-once slice is in main (`a71c83693`, 2026-10-28): 
 writes file a request, the host log exposes its id and `yolo approve`, and the handler spends only a
 digest-bound one-use grant before dispatch. A configured `on_request` hook is optional, and its
 output alone is not consent. GitHub writes that a create grant or the working set covers run
-unasked since 2026-10-30 (`146a9edb3`); the rest of BB-D76/79's resource model remains the next
-design step. See [§7](#7-grants-and-the-request-store).
+unasked since 2026-10-30 (`146a9edb3`), timed resource grants (`yolo approve <id> --for <duration>`)
+are built (`internal/ghbroker/approvalstore.go`), and `--add`/`--remember` were later removed in
+favor of config-approved grants ([`git-broker.md`](../reference/git-broker.md#GB-D28),
+[`github-write-scopes.md`](github-write-scopes.md#GW-D34)). The opt-in `yolo approve --json --ended`
+flag ([BB-D113](#BB-D113)) and its `--web --ended` consumer are built (`internal/cli/approve.go`,
+`internal/brokerstore/watch.go`, `internal/approvalqueue/queue_ended_test.go`); its separate
+audit-completeness follow-up and the remaining pieces of BB-D76/79's resource model stay pending.
+See [§7](#7-grants-and-the-request-store).
 The git source is built and documented in its [reference doc](../reference/git-broker.md), and an
-opt-in Linux notifier is built (`ff92fabc4`). The macOS notifier and explicit admission rules are
-not built. Revised
+opt-in Linux notifier is built (`ff92fabc4`, `internal/approvalnotify`). The macOS notifier and explicit admission rules are
+not built. Evidence audited against `81ef20c20` (2026-12-02). Revised
 around the maintainer's brief of that day; first sketched
 2026-08-05. [OQ-BB1](#15-decision-ledger), [OQ-BB2](#15-decision-ledger), [OQ-BB3](#15-decision-ledger), [OQ-BB4](#15-decision-ledger),
 [OQ-BB6](#15-decision-ledger), [OQ-BB7](#15-decision-ledger), [OQ-BB8](#15-decision-ledger), [OQ-BB9](#15-decision-ledger) and OQ-C were ruled on
@@ -93,17 +99,10 @@ background wait ([OQ-BB17](#OQ-BB17)).
 
 **Start at [§3](#3-the-flow)**, the flow. Everything else is what one step of it needs.
 
-**Needs your ruling:** [OQ-BB23](#OQ-BB23), whether the user config may grant a write kind to
-every workspace (leaning: not now). [OQ-BB24](#OQ-BB24), which surface lists recently ended
-requests, was ruled 2026-11-13: an opt-in `--ended` flag on `yolo approve --json` first, audit
-events second ([BB-D113](#BB-D113)).
-[OQ-BB10](#OQ-BB10), [OQ-BB14](#OQ-BB14) (no for now), [OQ-BB15](#OQ-BB15), [OQ-BB16](#OQ-BB16), [OQ-BB19](#OQ-BB19) (four grants), [OQ-BB20](#OQ-BB20), [OQ-BB21](#OQ-BB21), [OQ-BB22](#OQ-BB22), [OQ-BB17](#OQ-BB17), [OQ-BB18](#OQ-BB18), the grant model
-([BB-D76](#BB-D76) to [BB-D78](#BB-D78)), and the git source's
-[OQ-GB1](../reference/git-broker.md#OQ-GB1) and [OQ-GB2](../reference/git-broker.md#OQ-GB2), were ruled 2026-10-23.
-[OQ-BB3](#15-decision-ledger), [OQ-BB4](#15-decision-ledger), [OQ-BB6](#15-decision-ledger),
-[OQ-BB7](#15-decision-ledger), [OQ-BB8](#15-decision-ledger), [OQ-BB9](#15-decision-ledger) and OQ-C were ruled 2026-09-29,
-[OQ-BB12](#15-decision-ledger) and [OQ-BB13](#15-decision-ledger) on 2026-10-01, and [OQ-BB6](#15-decision-ledger) re-ruled on
-2026-10-05, which makes [OQ-BB11](#15-decision-ledger) moot.
+**Needs your ruling:** [OQ-BB23](#OQ-BB23), whether the user config may grant write kinds to
+every workspace (TOML `allow.<source>.always` already materializes yes/no write capabilities while
+legacy JSONC stays read-only). [OQ-BB24](#OQ-BB24) was ruled 2026-11-13 and its CLI flag is built
+([BB-D113](#BB-D113)). Every earlier question is compacted into [§15](#15-decision-ledger).
 
 **Reads with:** [`git-broker.md`](../reference/git-broker.md) (step 1's factoring of the broker core, and git
 as its second source), [`agent-event-watchers.md`](agent-event-watchers.md) (the `yolo notify` doorbell
@@ -1663,14 +1662,15 @@ what it observed since it started, labeled as such; the field-by-field gaps, the
 history view needs and the claims it may make are in
 [`request-history-and-privacy.md`](approval-experience/request-history-and-privacy.md#8-what-a-host-history-view-would-need).
 **The surface that closes the gap is an opt-in `--ended` flag on `yolo approve --json`**
-([BB-D113](#BB-D113)), not built yet. It adds to the same state object, within schema 1, the
-requests, grants and working-set entries ended within the store's 7 days, each with how it was
-answered, until when, `via`, the end reason and the denial note, and with its workspace. Without
-the flag the output is unchanged. The output states its horizon: 7 days, except that a record a
-live grant or working-set entry references can be kept longer. It needs no new storage or write
-path: the prune keeps those records for 7 days and the store's snapshot already returns them, so
-the flag only stops the JSON view dropping them. Before the flag promises ended working-set
-entries, the build confirms they get the same 7-day retention as requests and grants.
+([BB-D113](#BB-D113)), built in `internal/cli/approve.go` and `internal/brokerstore/watch.go`
+(with `--web --ended` consuming it in `internal/approvalqueue/queue_ended_test.go`). It adds to
+the same state object, within schema 1, the requests, grants and working-set entries ended within
+the store's 7 days, each with how it was answered, until when, `via`, the end reason and the
+denial note, and with its workspace. Without the flag the output is unchanged. The output states
+its horizon: 7 days, except that a record a live grant or working-set entry references can be kept
+longer. It needs no new storage or write path: the prune keeps those records for 7 days (confirmed
+for ended working-set entries in `internal/brokerstore/working_test.go`) and the store's snapshot
+already returns them, so the flag only stops the JSON view dropping them.
 
 A front-end shows an ended request under the same masking as pending detail, persists nothing,
 and never claims complete history; it reads the flag through the CLI, never the store or audit
@@ -1698,11 +1698,13 @@ source-directory transaction lock. Approve and consume require in-transaction cu
 callbacks; missing gates fail closed. Host adapters now re-read strict user-only policy,
 current approved scope and the live host lifetime at approval and actual consumption. A fresh
 random start is bound into the launch scope under that same transaction and holds a private
-process-lifetime lease; PID reuse cannot resurrect it. The real broker handler files, joins,
-waits, checks status, consumes and dispatches only when its required-delivery dependency is
-ready. Production supplies no such dependency: it still files nothing, consumes no grant and
-runs no write. Fake delivery and executor tests exercise the actual forwarder/front/handler,
-not a second approval implementation.
+process-lifetime lease; PID reuse cannot resurrect it. The real broker handler files, joins, waits, checks status, consumes and dispatches through
+`logRequestDelivery` in production (`internal/ghbroker/daemon.go`, `a71c83693` and `146a9edb3`):
+writes covered by a create grant or the working set run unasked, and other writes file a request
+in the host store, surface it in the broker log and any configured `on_request` hook, and dispatch
+once answered via exact Allow once (`yolo approve <id>`) or a timed resource grant
+(`yolo approve <id> --for <duration>`, `internal/ghbroker/approvalstore.go`). Fake delivery and
+executor tests exercise the actual forwarder/front/handler, not a second approval implementation.
 
 **What is built predates the resource model.** The store holds set grants: the requested windowed
 set, whole, for its window and use cap, held by the workspace that filed its request
@@ -2099,16 +2101,19 @@ of unYOLO's ideas behind triggers. The asynchronous ruling fires three of them:
 ## 11. The build, in the maintainer's five steps
 
 **Build A**, in the order the maintainer set on 2026-10-23
-([§1.5](#15-the-maintainers-path-2026-10-23)). The 2026-10-23 sequence kept production writes
-refused until step 3; the private Stage2 candidate now implements the bounded GitHub exact-Allow-once
-path. Full resource-scoped grants and working-set Add remain future work.
+([§1.5](#15-the-maintainers-path-2026-10-23)). Production GitHub writes now file requests and
+dispatch under exact Allow once (`a71c83693`), create grants and working-set entries
+(`146a9edb3`), and timed `--for` resource grants (`internal/ghbroker/approvalstore.go`); `--add`
+and `--remember` were later removed in favor of config-approved grants
+([`git-broker.md`](../reference/git-broker.md#GB-D28),
+[`github-write-scopes.md`](github-write-scopes.md#GW-D34)).
 
-| Step | His words | What yolo builds | Exists at `f9fcd599a` | New |
+| Step | His words | What yolo builds | Exists at `81ef20c20` | Remaining |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | *"support for whatever loopholes you need/want with rw and ro support, maybe factoring out the CLI wrapping/proxy stuff"* | Brokered sources with read and write sets on a shared core | The GitHub source's read path, scope, audit, mount fence, the `intercept` kind, the host store and `yolo approve`, the delivery-gated write handler | The broker-core factoring and the git source ([`git-broker.md`](../reference/git-broker.md)); write kinds, user grants and the working set ([§5.7](#57-permission-sets), [§5.8](#58-long-lived-access-and-temporary-access)) |
-| 2 | *"generic support for yolo-jail sending (actionable) toasts on linux/mac"* | The toast notifier, a store front-end for every source ([§6](#6-the-doorbell-a-persistent-desktop-notification)) | Nothing: no notification code | All of it: D-Bus on Linux, terminal-notifier on macOS, the formula dependency and `yolo check` row |
-| 3 | *"host-side machinery as a CLI that can view/approve these access requests"* | `yolo approve` across sources, with `--json` and `--watch` ([§6.6](#66-one-store-several-front-ends-and-a-stable-surface-for-the-ones-yolo-does-not-ship)); the answer path; then writes turned on | `yolo approve` for the github store, as text; `yolo gh status` and `wait` | The broad cross-source surface; the answer path ([OQ-BB17](#OQ-BB17)); exact Allow once is implemented for GitHub writes in the private Stage2 candidate, and for git pushes since 2026-10-29 ([GB-D16](../reference/git-broker.md#GB-D16)) |
-| 4 | *"build your proposed web UI out of tree, and plug into the CLI"* | Nothing in the tree: the surface step 3 fixed, and its documentation | — | The CLI's documentation of the JSON contract and of the loopback warning |
+| 1 | *"support for whatever loopholes you need/want with rw and ro support, maybe factoring out the CLI wrapping/proxy stuff"* | Brokered sources with read and write sets on a shared core | The GitHub source, the shared broker core, the git source ([`git-broker.md`](../reference/git-broker.md)), create grants, working-set entries, and timed `--for` resource grants | Remaining BB-D76/79 resource-model pieces (retiring legacy windowed sets / `admit`) |
+| 2 | *"generic support for yolo-jail sending (actionable) toasts on linux/mac"* | The toast notifier, a store front-end for every source ([§6](#6-the-doorbell-a-persistent-desktop-notification)) | Opt-in Linux D-Bus notifier (`internal/approvalnotify`, `ff92fabc4`) | macOS `terminal-notifier` integration, Homebrew formula dependency, and `yolo check` row |
+| 3 | *"host-side machinery as a CLI that can view/approve these access requests"* | `yolo approve` across sources, with `--json`, `--ended` and `--watch` ([§6.6](#66-one-store-several-front-ends-and-a-stable-surface-for-the-ones-yolo-does-not-ship)); the answer path; then writes turned on | `yolo approve` across sources (`--json`, `--ended`, `--watch`, `--web`), `yolo gh`/`git` `status` and `wait` ([OQ-BB17](#OQ-BB17)), exact Allow once and timed `--for` writes for GitHub and git ([GB-D16](../reference/git-broker.md#GB-D16), [BB-D111](#BB-D111), [BB-D113](#BB-D113)) | Audit events for grant ends, revokes, expiries and working-set changes ([BB-D113](#BB-D113) Option B); `yolo notify` ping replacing background `wait` |
+| 4 | *"build your proposed web UI out of tree, and plug into the CLI"* | Nothing in the tree: the surface step 3 fixed, and its documentation | In-tree read-only queue (`yolo approve --web`, `internal/approvalqueue`) | — |
 | 5 | *"talk about merging the web UI at this point"* | A conversation, with a UI that exists | — | — |
 
 ### 11.1 Step 1: sources, read and write
@@ -2195,7 +2200,11 @@ terminal-notifier later, once the macOS release signs ([OQ-BB4](#15-decision-led
    to [GB-D23](../reference/git-broker.md#GB-D23)), and the 15-minute answer and Add on 2026-10-30
    (`yolo approve <id> --for` and `--add`, [GB-D26](../reference/git-broker.md#GB-D26)). One request per push.
    The push waits 30 seconds. A host with no notifier and no `on_request` hook logs the request
-   only ([BB-D98](#BB-D98)). The 15-minute answer and Add stay unbuilt for GitHub.
+   only ([BB-D98](#BB-D98)). For GitHub, exact Allow once, create grants, working-set entries,
+   and timed `--for` resource grants are built ([BB-D111](#BB-D111),
+   `internal/ghbroker/approvalstore.go`); `--add` was removed for both sources in favor of
+   config-approved grants ([`git-broker.md`](../reference/git-broker.md#GB-D28),
+   [`github-write-scopes.md`](github-write-scopes.md#GW-D34)).
 4. **The event hook** ([BB-D75](#BB-D75)), after the watch and not holding writes: the
    user-scope command yolo runs per filed request with its JSON on stdin. **Built** 2026-10-23
    as `on_request`, inert until step 3 files requests; the release notes cover it once step 3 ships.
@@ -2207,7 +2216,9 @@ tree. Step 5 is a conversation about bringing one in.
 
 ### 11.5 What still waits on a ruling
 
-- [OQ-BB14](#OQ-BB14) holds nothing here; it decides host-run's future.
+- [OQ-BB23](#OQ-BB23): whether the user config may grant write kinds to every workspace (TOML
+  `allow.<source>.always` already materializes yes/no write capabilities, while legacy JSONC
+  accepts only `read`).
 
 ### 11.6 Testing constraints
 
@@ -2344,264 +2355,33 @@ covered:
 
 ## 14. Open questions
 
-1. ✅ <a id="OQ-BB10"></a>**[OQ-BB10](#OQ-BB10): How does a host daemon hand the launching
-    terminal a line to print?** This decides whether the no-notifier path, which turning writes on needs, says anything at
-    the terminal. The line
-    in question, and each option's cost:
-    [a daemon's line at the launching terminal](#a-daemons-line-at-the-launching-terminal).
+1. 💬 <a id="OQ-BB23"></a>**[OQ-BB23](#OQ-BB23): May the user config grant write kinds to every workspace?**
 
-    - **A — A notice file beside the daemon's socket,** which the launch prints once the daemon
-      is ready and then tails for the jail's life.
-    - **B — The launch runs the loophole's `doctor_cmd` before the spawn and prints its first
-      line.**
-    - **C — Only where the broker already speaks:** the refusal text, `yolo check` and the log.
+    A user wants every workspace to be able to create branches or pull requests in its own
+    approved repositories without repeating the request in every project's config file. Today the
+    two config formats diverge: TOML `[allow.<source>].always` (`internal/config/readableallow.go`,
+    `TestReadableAlwaysPushNeedsNamedTargetAndAlwaysNewBranchesNeedsRead`) already materializes
+    yes/no write capabilities (`new_branches`, `create_pr`, `create_issue`) onto every workspace's
+    concrete scope (shown at each workspace's approval, while `push` in `always` stays a ceiling
+    requiring a named target — noted in [`config/rulings.md`](../reference/config/rulings.md#what-the-redesign-took-over-and-what-it-reversed)),
+    whereas legacy JSONC (`brokered.<source>.grants`) still accepts only `{"kind": "read", "repo": "*"}`
+    ([BB-D107](#BB-D107)). This decides whether user-wide yes/no write grants are intended across
+    every workspace or whether write grants should stay per workspace.
 
-    _Leaning:_ **A.** It is the only option that serves [§6.5](#65-when-there-is-no-notifier-or-nobody-answers)'s notices after the launch, which
-    the no-notifier path depends on, and B's start-up case is a special case of it.
+    - **A — Keep user-wide grants read-only.** Write grants stay per workspace ([BB-D96](#BB-D96));
+      restrict TOML `allow.<source>.always` to read capabilities and leave legacy JSONC read-only.
+    - **B — Keep TOML `allow.<source>.always` as built for yes/no write capabilities** (`new_branches`,
+      `create_pr`, `create_issue`), still shown at each workspace's approval, with named-target
+      capabilities (`push`) staying ceilings; leave legacy JSONC read-only for the migration window.
 
-    **Answer:**
-    > **Ruled in review 2026-10-23, C, narrower:** nothing new at the terminal, and no affordance
-    > for a host with no notifier: the request is recorded in yolo's background log, and that is
-    > all. *"we do nothing. If you don't have a way to get those notifications it's your fault. Of
-    > course it should go to some background YOLO log so it's not just in the ether, but no there's
-    > no affordance for the user if you don't have notify like don't turn on the feature."* So
-    > [§6.5](#65-when-there-is-no-notifier-or-nobody-answers)'s terminal notice line is dropped, and
-    > no daemon-to-launcher channel is built ([BB-D98](#BB-D98)).
+    <!-- vantage: question id=OQ-BB23 leaning="B — TOML allow.<source>.always already materializes yes/no write capabilities behind each workspace's approval gate while keeping named-target push as a ceiling, and legacy JSONC is in its migration window." -->
 
-2. ✅ <a id="OQ-BB14"></a>**[OQ-BB14](#OQ-BB14): Once the doorbell exists, may a notification
-    approve an arbitrary host command filed through host-run?** Raised 2026-10-09 by
-    [`host-run-mailbox.md`](../reference/host-run-mailbox.md), the paste-to-host stopgap this design is
-    planned to absorb ([what it does not do](../reference/host-run-mailbox.md#what-this-does-not-do)). This decides
-    whether that tier stays paste-only for good or becomes one of this broker's services.
-
-    - **A — Paste only, permanently.** The gateway carries its store, audit and doorbell; an
-      arbitrary argv never gets a button, so [BB-P6](#BB-P6) holds.
-    - **B — Allow once from a notification**: one digest, one use, 15 minutes, never a standing
-      grant. Less friction; a click takes less attention than reading and pasting a line.
-
-    _Leaning:_ A — a button that runs any command is the general RPC BB-P6 forbids, and reading the line is the only review host-run has.
+    _Leaning:_ **B** — TOML `allow.<source>.always` already materializes yes/no write capabilities
+    behind each workspace's approval gate while keeping named-target `push` as a ceiling, and
+    legacy JSONC is in its migration window.
 
     **Answer:**
-    > **Ruled in review 2026-10-23, as leaned, for now:** A. No notification button runs an
-    > arbitrary host command; host-run stays paste-only, and there is no generic mechanism.
-    > *"we're not ready yet for that, but it's something we may consider. So the answer is no for
-    > now."* The paste-back half (the command's output returning to the jail after the paste) is
-    > [`host-run-mailbox.md`](../reference/host-run-mailbox.md)'s own design and is not affected.
-
-3. ✅ <a id="OQ-BB15"></a>**[OQ-BB15](#OQ-BB15): Does explicit `admit` replace or augment a default set's rules?**
-    [§5.7](#57-permission-sets) says a same-named default with no `admit` keeps its rules,
-    and says the user may add a write to read-only, but does not settle the explicit-list case.
-    This decides what an existing default set retains when a user writes `admit`.
-
-    - **A — Replace:** the explicit list is the complete set; omitted default reads disappear.
-    - **B — Augment:** the explicit list adds to the named default; a custom set has no base rules.
-
-    _Leaning:_ B: augment. The launch disclosure already reads `read-only (+ pr comment)`, a user adding one write means to add, and replace would drop every default read on a short list.
-
-    **Answer:**
-    > **Ruled in review 2026-10-23, none of the options as written:** a write is never added to
-    > the read grant; it is a grant of its own, and a grant names what it grants: the
-    > repository, the PR, and so on. A wildcard is a special case that may still be written.
-    > The grant goes through config approval. *"PR comment is not a read operation, so it's not
-    > adding to the read grant, it's adding to the set of grants … by default, a grant should
-    > have to specify what it's granting, the repository PR, whatever. Wildcard should be a
-    > special case, but wildcard, I guess, should still be specifiable. It will be in the
-    > workspace config. It will have to go through config approval."* So `admit` on `read` is
-    > retired with the windowed sets ([BB-D94](#BB-D94)). Which config file holds such a grant,
-    > given [OQ-BB16](#OQ-BB16)'s rule that a workspace config never widens access, is
-    > [OQ-BB22](#OQ-BB22), since ruled ([BB-D96](#BB-D96)).
-
-4. ✅ <a id="OQ-BB16"></a>**[OQ-BB16](#OQ-BB16): Which sets may a workspace hold as long-lived
-    access?** An agent adds `read-write` to its workspace's `brokered.github.hold`; at the next
-    launch the human sees one more row in the scope block and presses y. This decides whether
-    that row can hand over merges and deletes for good
-    ([§5.8](#58-long-lived-access-and-temporary-access)).
-
-    - **A — Any set the source defines.** One rule; the y is the safeguard, as for
-      `brokered.github.repos`. The row is easy to approve without reading.
-    - **B — Only sets the user scope marks holdable** (`"holdable": true`). The user decides
-      once which sets can ever be held; the defaults ship none holdable, so `read-write` is
-      never held unless the user says so.
-    - **C — None yet.** Long-lived access waits for a use; only grants exist.
-
-    **Answer:**
-    > **Ruled in review 2026-10-23, none of the options as written; closest to B:** *"we should
-    > start with, I think we have default nothing for Git, and you even have to include that …
-    > and then you can add read-only or read-write scoped to some workspaces or whatever we
-    > support in that user config and there is no way that the workspace should be able to
-    > override that scoping. It can't widen. It should not be able to widen it."* Long-lived
-    > access is granted only in the user's own config, scoped to workspaces; the workspace config
-    > can never widen it; temporary grants stay as designed. This partly supersedes the same
-    > day's direction that long-lived access *"probably belongs in the workspace's yolo
-    > config"*. Settled in [§5.8](#58-long-lived-access-and-temporary-access). *Refined later the
-    > same day by [OQ-BB22](#OQ-BB22) ([BB-D96](#BB-D96)):* the user's config holds the kinds of
-    > grant, and the workspace config holds the specific grants within them.
-
-5. ✅ <a id="OQ-BB17"></a>**[OQ-BB17](#OQ-BB17): May writes ship with the agent's own
-    background wait as the answer path, before `yolo notify` exists?** An agent's push waits
-    past 30 seconds and gets exit 75. The ping that would wake it is held by three open
-    questions in [`agent-event-watchers.md`](agent-event-watchers.md). This decides whether
-    writes wait for them ([§3.3](#33-the-answer-comes-back-through-the-doorbell)).
-
-    - **A — Wait for the ping.** One answer path, every agent with a deliverer; writes stay 77
-      until it lands.
-    - **B — Ship on the background wait.** The pending message names `yolo <source> wait <id>`;
-      Claude Code wakes on it today, an agent with no background tasks polls `status`, and the
-      ping replaces it per agent later.
-
-    _Leaning:_ B: it is the child-process wake the maintainer suggested, it is built, and it puts writes behind the toast and the CLI he ordered first rather than behind the doorbell's open questions.
-
-    **Answer:**
-    > **Ruled in review 2026-10-23, as leaned (B):** *"yes, ship now."* Writes ship on the
-    > agent's own background `yolo <source> wait <id>`; the `yolo notify` ping replaces it per
-    > agent when it lands ([§11.3](#113-step-3-the-cli-the-answer-path-and-writes)).
-
-6. ✅ <a id="OQ-BB18"></a>**[OQ-BB18](#OQ-BB18): Does "a workspace can't widen" reach the
-    GitHub source's `repos` list too?** The agent, refused `acme/infra`, adds it to
-    `brokered.github.repos` in `yolo-jail.jsonc`; you restart and press y, and it can read it
-    ([`workspace-widening.md`](workspace-widening.md)). [OQ-BB16](#OQ-BB16) says a workspace
-    config never widens access.
-
-    - **A — Keep it.** The rule covers access levels; the y still approves repositories.
-    - **B — Move the list to the user's side**, the per-workspace file. Remotes still widen
-      at the y.
-    - **C — B, and a new remote stops widening too.**
-
-    _Leaning:_ A: a repository joins only on a human's y, which the agent cannot press; the 2026-10-05 ruling moved the list into the workspace because the host-side edit was unworkable, and B leaves the same widening open through `git remote add`.
-
-    **Answer:**
-    > **Ruled in review 2026-10-23, as leaned (A), with the level made explicit:** *"I was
-    > thinking in terms of just access to asking for GitHub repositories, not the specific
-    > repositories. A workspace should not be able to enable a read/write if read-only is set at
-    > the user level. But the workspace is free to request the specific repositories and branches
-    > that it wants, and it's up to the user to gate that."* The can't-widen rule covers the
-    > access LEVEL a source grants: a workspace never raises it above what the user's own config
-    > holds. Which repositories and branches it covers stays a workspace request, `repos` in
-    > `yolo-jail.jsonc` and new remotes alike, joining only at the human's y.
-
-7. ✅ <a id="OQ-BB19"></a>**[OQ-BB19](#OQ-BB19): How many user grants are there, and which?**
-    You want `~/code/app`'s agent to open PRs and push its own branches, but never merge. You open
-    its per-workspace file, where today you can write only `read-only` or `read-write`. This
-    decides the names you write there instead. The eight candidates, each with the commands it
-    admits, are in [§5.7](#57-permission-sets).
-
-    - **A — Four: `read`, `create-branch`, `create-pr`, `create-issue`.** What the agent creates,
-      it then pushes to, comments on and edits freely. A merge, and every other write, asks per
-      resource. The names `read-only` and `read-write` go away.
-    - **B — Eight**: creating and working split (`push-branch`, `work-pr`, `work-issue`), plus
-      `merge-pr`. You could let it open a PR but not touch it afterward, or merge its own PRs.
-    - **C — A, keeping `read-only` (`read`) and `read-write` (all four) as preset names.**
-      Familiar words, but `read-write` no longer means every write unasked.
-
-    _Leaning:_ **A**: four grants, and the two names go away. Creating implies working is the
-    maintainer's own rule (*"they can create a PR and work with it"*), a split grant buys nothing
-    the working set does not already bound, and a `read-write` preset would keep teaching a
-    meaning the model no longer has. No user-defined grants, so [OQ-BB15](#OQ-BB15) applies to the
-    standing set alone.
-
-    **Answer:**
-    > **Ruled in review 2026-10-23, A, with an addition:** *"46, I think those grants are right,
-    > but it's not just create. Because yes, you can keep pushing to the branches made, but you
-    > should also be able to widen your working set for a branch that somebody else made, and at
-    > that point it's not creating."* Four user grants, `read`, `create-branch`, `create-pr` and
-    > `create-issue`; the names `read-only` and `read-write` go away. The working set also takes
-    > a branch, PR or issue someone else made: the agent asks for it and a human's **Add to the
-    > working set** puts it in, after which it is worked like one it created
-    > ([BB-D92](#BB-D92), [§5.8](#58-long-lived-access-and-temporary-access)).
-
-8. ✅ <a id="OQ-BB20"></a>**[OQ-BB20](#OQ-BB20): What does Add to the working set allow for a
-    write that names no PR, issue or branch?** The agent runs `gh release create v1.2 -R o/r`.
-    The notification asks, and you press **Add to the working set**. This decides what runs
-    unasked from then on ([§5.7](#57-permission-sets)'s repository-level writes).
-
-    - **A — That command group on that repository**: releases on `o/r`, so `release edit` and
-      `release upload` run later; a `workflow run` still asks.
-    - **B — Every repository-level write on `o/r`**: one press opens releases, labels, workflow
-      runs and settings.
-    - **C — No Add for these writes**: the notification shows only Allow once and Allow for
-      15 minutes, so every release asks.
-
-    _Leaning:_ **A**, except that groups changing the repository itself (`repo`, `secret`,
-    `variable`, `ruleset`) and raw `gh api` writes get no Add, as in C. A command group is the
-    nearest thing to a resource these writes have; B makes one press a repository-wide write grant.
-
-    **Answer:**
-    > **Ruled in review 2026-10-23, against the leaning, closest to C:** a repository-level
-    > write never joins the working set. Running one unasked takes an additional user grant
-    > type; otherwise it asks per request, answered Allow once or Allow for 15 minutes, as
-    > distinct buttons that say clearly what each does, as far as the notifier allows.
-    > *"the answer is we can't add it to the working set. We also need, if we're going to
-    > allow commands like that, I guess it's an additional grant type, but also will have to
-    > use either the single approval model if that's appropriate or the approve for 15 minutes
-    > and I guess they should be different buttons and clear when you're clicking on although
-    > that's up to whoever forms the notification and we can only do so much"* ([BB-D95](#BB-D95))
-
-9. ✅ <a id="OQ-BB21"></a>**[OQ-BB21](#OQ-BB21): When does a PR or issue leave the working
-    set?** The agent opened PR #40 under your grant, and it merged last week. Today the agent runs
-    `gh pr comment 40` with a follow-up. This decides whether that runs unasked. A branch already
-    leaves when it is deleted ([OQ-GB2](../reference/git-broker.md#OQ-GB2)).
-
-    - **A — When the PR is merged or closed, or the issue closed.** A reopened one asks again.
-    - **B — Only when you revoke it.** PRs and issues are never deleted, so an entry lasts as long
-      as the repository, and `yolo approve` lists a growing set.
-    - **C — On merge only.** A PR closed unmerged stays, so the agent can reopen its own.
-
-    _Leaning:_ **A**: it is the PR's equivalent of a deleted branch, and it keeps the working set
-    to live work. The broker reads the state on the host when a write arrives and when
-    `yolo approve` lists entries.
-
-    **Answer:**
-    > **Ruled in review 2026-10-23, C as the maintainer leaned:** a PR leaves the working set on
-    > merge; a PR closed unmerged, and an issue, stay until revoked. No PR lifecycle is followed:
-    > *"this seems so exceedingly rare and inconsequential, and I don't really want to be
-    > following the life cycle of PRs … I would probably lean towards C rather than A, although
-    > could be convinced otherwise."* The merge is read at the write, never tracked: the one host
-    > read of `repos/{owner}/{repo}/issues/{n}` the broker already makes to tell a PR from an
-    > issue carries `pull_request.merged_at`, so a write to a merged PR asks ([BB-D97](#BB-D97)).
-
-10. ✅ <a id="OQ-BB22"></a>**[OQ-BB22](#OQ-BB22): Which config file holds a write grant?**
-    You ruled that a write grant names its resource and goes through config approval
-    ([OQ-BB15](#OQ-BB15)), saying *"It will be in the workspace config."* Earlier the same day
-    you ruled that long-lived access lives only in the user's own config, scoped to workspaces,
-    and that *"there is no way that the workspace should be able to override that scoping. It
-    can't widen"* ([OQ-BB16](#OQ-BB16)). This decides whether a repository's own
-    `yolo-jail.jsonc`, which the agent can edit, may carry a write grant.
-
-    - **A — The user's per-workspace file only** (`~/.config/yolo-jail/workspaces/…`), shown
-      in the launch's config-change diff. The repository's config never grants a write.
-    - **B — The repository's `yolo-jail.jsonc` may request one**, which takes effect only at the
-      human's y in the config-change diff, as `brokered.github.repos` does
-      ([OQ-BB18](#OQ-BB18)).
-
-    _Leaning:_ **A.** [OQ-BB16](#OQ-BB16) already ruled that a workspace never widens access, and
-    a file the agent edits that asks for write grants leaves the y as the only safeguard.
-
-    **Answer:**
-    > **Ruled in review 2026-10-23, none of the options as written:** two layers. The user's
-    > own config says which kinds of grant may be held at all; the workspace config holds the
-    > specific grants, each naming its resource, and a grant joins only through the config-change
-    > approval, and only within the kinds the user's config allows. *"I want it to be in the user
-    > config level, allow the types of things that can be granted, and then I want the specific
-    > grants to be in the workspace config and gated by a config apply type of mechanism."* So the
-    > workspace still never widens past the user's ceiling ([OQ-BB16](#OQ-BB16)); it requests,
-    > within it, and the human's y admits ([BB-D96](#BB-D96)).
-
-11. 💬 <a id="OQ-BB23"></a>**[OQ-BB23](#OQ-BB23): May the user config grant other kinds to every workspace?**
-    [BB-D105](#BB-D105) puts read access for every workspace in the user config. The same form
-    could carry a write kind, such as `{"kind": "create-branch", "repo": "*"}`, letting every
-    workspace create branches in its own repositories without a grant in each workspace file.
-    Today the user scope accepts only the read grant ([BB-D107](#BB-D107)).
-
-    - **A — Read only, as built.** A write grant stays per workspace ([BB-D96](#BB-D96)).
-    - **B — Any kind the user's `grant_kinds` lists, with `"repo": "*"`**, still shown at each
-      workspace's approval.
-
-    <!-- vantage: question id=OQ-BB23 leaning="A, not now. OQ-BB22 ruled that the specific write grants live in the workspace config, and nothing yet asks for a write in every workspace at once." -->
-
-    _Leaning:_ **A, not now.** [OQ-BB22](#OQ-BB22) ruled that the specific write grants live in
-    the workspace config, and nothing yet asks for a write in every workspace at once.
-
-    **Answer:** open.
+    > _(empty — fill in when decided)_
 
 ## 15. Decision Ledger
 
@@ -2693,12 +2473,12 @@ covered:
 | OQ-BB12 | **Maintainer ruling:** B, a file beside the user config, per project, written by the command; the user config is never edited. *"I don't want to do anything that edits the user config directly. We can edit a file that lives next to it of a different name or whatever. Obviously, this should be generic for any loophole or other things that need to be per project, I guess. We're looking for a per workspace properties folder or something like that. Unclear exactly where to put it. but I don't want to do anything ugly like trying to edit the user's configuration because it always leaves that a mess"* | 2026-10-01 | [§5.6](#56-the-repository-scope) | built: the per-workspace file and its command ([BB-D53](#BB-D53), [BB-D54](#BB-D54), [BB-D56](#BB-D56), [BB-D57](#BB-D57)) |
 | OQ-BB13 | **Maintainer ruling:** A, the broker is turned on per project only, for now. *"And yes, I think we should go with this manual enabling only for now. We will worry about a more global enabling another time."* | 2026-10-01 | [§5.6](#56-the-repository-scope) | built: [BB-D55](#BB-D55) |
 | OQ-BB11 | *Obviated, not ruled:* moot, a consequence of the 2026-10-05 re-ruling of [OQ-BB6](#15-decision-ledger): with no user-scope widening entry the delivery copy carries only this workspace's own, so no filter is built ([WW-D7](workspace-widening.md#WW-D7)) | 2026-10-05 | [§9.7](#97-the-delivery-copy-and-other-workspaces-widening-entries) | nothing to build: moot since [`workspace-widening.md`](workspace-widening.md) was built ([WW-D7](workspace-widening.md#WW-D7)); a copy already written keeps the old key until that workspace's next successful fresh launch |
-| <a id="BB-D71"></a>[`BB-D71`](#15-decision-ledger) | *Implementation decision,* carrying out step 2 of [BB-D73](#BB-D73). The notifier is one per-user host daemon, the toast notifier, that watches every source's store and writes decisions through the store's one writer; brokers only file requests. It outlives a broker restart, takes the session bus or GUI session of the launch that started it, and renders each request from the text its source's classifier stored with it. *Replaces* the notifier inside each broker that [§6](#6-the-doorbell-a-persistent-desktop-notification) first described | 2026-10-23 | [§6](#6-the-doorbell-a-persistent-desktop-notification) | — |
+| <a id="BB-D71"></a>[`BB-D71`](#15-decision-ledger) | *Implementation decision,* carrying out step 2 of [BB-D73](#BB-D73). The notifier is one per-user host daemon, the toast notifier, that watches every source's store and writes decisions through the store's one writer; brokers only file requests. It outlives a broker restart, takes the session bus or GUI session of the launch that started it, and renders each request from the text its source's classifier stored with it. *Replaces* the notifier inside each broker that [§6](#6-the-doorbell-a-persistent-desktop-notification) first described | 2026-10-23 | [§6](#6-the-doorbell-a-persistent-desktop-notification) | partly: opt-in Linux notifier built (`internal/approvalnotify`, `ff92fabc4`, pinned by `TestInternalApprovalNotifyDispatch` and `TestApprovalNotifyRealCLIAndStoreBoundary`); macOS notifier still unbuilt |
 | <a id="BB-D72"></a>[`BB-D72`](#15-decision-ledger) | *Implementation decision,* carrying out steps 3 and 4 of [BB-D73](#BB-D73). `yolo approve` is the surface an out-of-tree UI builds on, for every source: `--json`, `--watch` with one event per line that opens with the current state, stable exit codes, and `"schema": 1` on every object, bumped only for a removal or a change of meaning. The no-hook half is superseded by [BB-D75](#BB-D75). Reversible | 2026-10-23 | [§6.6](#66-one-store-several-front-ends-and-a-stable-surface-for-the-ones-yolo-does-not-ship) | built: `internal/cli/approve.go` over `brokerstore.Store.Watch`, a poll (the store has no change signal); exit codes 3, 4, 5, 6; pinned by `TestApproveWatchJSON` and `TestApproveStableExitCodes` |
 | <a id="BB-D73"></a>[`BB-D73`](#15-decision-ledger) | **Maintainer direction,** from a Slack thread with a colleague who built his own approval flow. The build order: (1) loopholes with read and write support, factoring out the CLI proxy machinery; (2) generic actionable toasts on Linux and macOS; (3) a host CLI that views and approves requests; (4) a web UI out of tree on that CLI; (5) then talk about merging it. *"I think my comments here lay out a clear path."* Also: long-lived access *"probably belongs in the workspace's yolo config"*, temporary access does not; the answer should wake the agent rather than leave it to be kicked; an audit of the exact commands run with the access is *"a nice touch"*, which [§8](#8-audit) already is | 2026-10-23 | [§1.5](#15-the-maintainers-path-2026-10-23), [§11](#11-the-build-in-the-maintainers-five-steps) | partly: the GitHub read path and its audit (step 1's first source) |
-| OQ-BB16 | **Maintainer ruling, none of the options as written, closest to B:** the git source is off by default and the user must include it; long-lived access, `read-only` or `read-write`, is granted only in the user's own config, scoped to workspaces by whatever form that config supports (today the per-workspace file); the workspace config can never widen it; temporary grants through `yolo approve` stay as designed. Partly supersedes [BB-D73](#BB-D73)'s *"probably belongs in the workspace's yolo config"*. *"there is no way that the workspace should be able to override that scoping. It can't widen."* Whether the rule reaches the existing `brokered.github.repos` list is [OQ-BB18](#OQ-BB18). *Later the same day:* the levels are restated as user grants ([BB-D76](#BB-D76), [BB-D78](#BB-D78)); which grants exist is [OQ-BB19](#OQ-BB19). *Refined the same day by [BB-D96](#BB-D96):* the user's config allows the kinds of grant, and the workspace config holds the specific grants within them, behind the config-change approval | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access) | pending |
-| OQ-BB17 | **Maintainer ruling, as leaned (B):** writes ship with the agent's own background `yolo <source> wait <id>` as the answer path; the `yolo notify` ping replaces it per agent later. *"yes, ship now."* | 2026-10-23 | [§11.3](#113-step-3-the-cli-the-answer-path-and-writes) | pending |
-| OQ-BB18 | **Maintainer ruling, as leaned (A), level made explicit:** a workspace never raises a source's access level above the user's config (read-only there means no read-write from the workspace), but it freely requests repositories and branches (`brokered.github.repos`, new remotes), which join only at the human's y. *"the workspace is free to request the specific repositories and branches that it wants, and it's up to the user to gate that."* *Later the same day:* "access level" reads as the user grants ([BB-D76](#BB-D76), [OQ-BB19](#OQ-BB19)) | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access) | pending |
+| <a id="OQ-BB16"></a>[`OQ-BB16`](#15-decision-ledger) | **Maintainer ruling, none of the options as written, closest to B:** the git source is off by default and the user must include it; long-lived access, `read-only` or `read-write`, is granted only in the user's own config, scoped to workspaces by whatever form that config supports (today the per-workspace file); the workspace config can never widen it; temporary grants through `yolo approve` stay as designed. Partly supersedes [BB-D73](#BB-D73)'s *"probably belongs in the workspace's yolo config"*. *"there is no way that the workspace should be able to override that scoping. It can't widen."* Whether the rule reaches the existing `brokered.github.repos` list is [OQ-BB18](#OQ-BB18). *Later the same day:* the levels are restated as user grants ([BB-D76](#BB-D76), [BB-D78](#BB-D78)); which grants exist is [OQ-BB19](#OQ-BB19). *Refined the same day by [BB-D96](#BB-D96):* the user's config allows the kinds of grant, and the workspace config holds the specific grants within them, behind the config-change approval | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access) | built (`internal/config/readableallow.go`, `internal/config/workspacebrokergrants.go`) |
+| <a id="OQ-BB17"></a>[`OQ-BB17`](#15-decision-ledger) | **Maintainer ruling, as leaned (B):** writes ship with the agent's own background `yolo <source> wait <id>` as the answer path; the `yolo notify` ping replaces it per agent later. *"yes, ship now."* | 2026-10-23 | [§11.3](#113-step-3-the-cli-the-answer-path-and-writes) | built (`internal/approvalwait`, `yolo gh wait` and `yolo git wait`); `yolo notify` ping still pending |
+| <a id="OQ-BB18"></a>[`OQ-BB18`](#15-decision-ledger) | **Maintainer ruling, as leaned (A), level made explicit:** a workspace never raises a source's access level above the user's config (read-only there means no read-write from the workspace), but it freely requests repositories and branches (`brokered.github.repos`, new remotes), which join only at the human's y. *"the workspace is free to request the specific repositories and branches that it wants, and it's up to the user to gate that."* *Later the same day:* "access level" reads as the user grants ([BB-D76](#BB-D76), [OQ-BB19](#OQ-BB19)) | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access) | built (`internal/config/brokered.go`, `internal/config/readableallow.go`) |
 | <a id="BB-D75"></a>[`BB-D75`](#15-decision-ledger) | **Maintainer ruling, against [BB-D72](#BB-D72)'s no-hook half:** yolo gets an event hook as well as the watch, built in stages, the watch first and the hook as soon after as it can be; one without the other ships. *"if there's no push hook right now, then yes, I do want to add this in stages … having one piece of this without the other is totally fine … This is also not on by default."* *Implementation decision* in carrying it out: the hook is a user-scope key naming a command run per event with the event's JSON on stdin, off unless set, refused in a workspace config. *Lead's decision* (2026-10-23, after review): it is a **request hook**, not an event hook. The key is `on_request`, the maintainer's own name; it runs only for request-filed, because a notifier run per event showed four identical toasts per request (filed, decided, grant used, grant ended) and only the first one's buttons did anything; and when its request leaves `pending` (`yolo approve`, expiry, its jail stopping) its process group is stopped, even after its shell has exited, so a notifier it backgrounded goes too (SIGINT, then SIGKILL after 2 seconds, so a `notify-send` from libnotify 0.8.0 or newer waiting on a click closes its own notification; amended 2026-11-02); a request filed and decided between two polls runs no hook. Event watching for other tools stays `yolo approve --watch --json`. *Implementation decisions* in building it, each reversible. **Who runs it:** each jail's host broker daemon, for its own broker lifetime's requests only, polling the store it already holds; so every request has one runner, the hook fires with no watch open, and it runs whenever a request can exist, since only a live broker files one. The key is read when the broker starts; a store it cannot read at start is retried each second, and a request filed meanwhile still runs the hook. It runs from the user's home, never the broker's store directory, and on Linux dies with a broker killed outright (a parent-death signal). **(a)** It runs under `sh -c`, with the request's fields in `YOLO_REQUEST_*` variables as well as its JSON on stdin, because a notifier such as `notify-send` takes its text as arguments and never reads stdin; the prefix keeps them off names yolo itself reads, such as `YOLO_WORKSPACE`, which would otherwise leak into the `yolo approve` the hook runs. `YOLO_REQUEST_SUMMARY` leads with the id, set, repository and jail, elides each long command value as [§6.3](#63-what-the-notification-shows) does, and is cut at 2048 bytes, far under Linux's 128 KiB limit on one variable. **(b)** *Maintainer ruling* (2026-10-23): *"the button click should absolutely do the same thing as the CLI. It is doing nothing but calling the CLI."* So the hook **only notifies**: yolo reads nothing back from it, and there is no hook-decision audit kind. A decision is the user's command running `yolo approve "$YOLO_REQUEST_ID"` (optionally `--for 15m` or `--deny`) on the host, through the CLI's own path, refusals and audit; `YOLO_BIN`, the absolute path of the running yolo, lets that command work with no yolo on the hook's `PATH`. *Maintainer rulings* (2026-10-23, Q42 and Q43). **Q42:** *"42, yes, a log it. Yeah, and obviously the agent's going to complain about something and the user will investigate and fix this. Log it and have it listed where it's visible for sure."* So a hook that exits non-zero or cannot start, never one stopped because its request left pending or expired (amended 2026-11-02: a hook still waiting on a click when its request expires is doing its job, not failing), has its exit and the last 4 KiB of its combined output recorded on the request in the host store, where `yolo approve` lists it and `--json` carries `hook_failure` and `hook_output`; the output still decides nothing. *Implementation decisions,* reversible: the broker's log gets one line naming the request and the exit but not the output, because that log is shared by every jail and names no workspace or repository ([BB-D49](#BB-D49)), and the output names both; and the agent's `status` and its timed-out wait add one sentence, *"the user's notifier failed, so they may not have seen this request"*, never the output. **Q43:** *"43, yes, A. Let's change it. Let's go to A."* So plain `yolo` works in the hook: each broker lifetime makes, inside its store's directory, a private directory holding exactly one entry, a link named `yolo` to its own executable, puts it first on the hook's `PATH`, and removes it when the broker stops; `YOLO_BIN` stays, and nothing else is shadowed. **(c)** A run may last a request's whole wait, one hour, so a notification left on screen can still be answered; each request runs its own command, so several pending requests run several at once. **Release notes when writes ship:** the hook does nothing until the broker files requests ([§11.3](#113-step-3-the-cli-the-answer-path-and-writes) step 3), so the release notes, written when a release is cut, cover it once writes ship, not before | 2026-10-23 | [§6.6](#66-one-store-several-front-ends-and-a-stable-surface-for-the-ones-yolo-does-not-ship) | built: `internal/brokerhook`, started by `ghbroker.Main`; pinned by `TestTheBrokerRunsTheUsersOnRequest`, `TestTheOnRequestExampleDecidesThroughTheCLI`, `TestTheHookRunsPlainYolo`, `TestAFailedHookIsRecordedOnItsRequest`, `TestAFailedHookIsListedWithItsRequest`, `TestTheHookDecidesNothingByItself`, `TestOnlyAFiledRequestRunsTheHook`, `TestAHookIsKilledWhenItsRequestLeavesPending`, `TestARequestDecidedBeforeItsFilingIsSeenRunsNoHook` and `TestALaunchRefusesAWorkspaceOnRequest` |
 | <a id="BB-D74"></a>[`BB-D74`](#15-decision-ledger) | *Implementation decision,* carrying out [OQ-BB16](#OQ-BB16)'s ruling, under which a workspace may at most narrow: the workspace config holds no long-lived-access key at all, neither one that widens nor one that narrows. A `brokered.<source>.hold` key, or any spelling of the level, at workspace scope is refused by `yolo check` and at launch, naming the per-workspace file and the host command that writes it. Narrowing is not offered because config merge union-merges lists, so a workspace narrowing a user list needs a merge rule of its own, and the user's side already ends access with one edit. Reversible if a use for narrowing appears. **Superseded in part by [BB-D96](#BB-D96):** the workspace config now holds `brokered.<source>.grants`, within the user's `grant_kinds` and behind the config-change approval; a level key at workspace scope is still refused | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access) | pending |
 | <a id="BB-D76"></a>[`BB-D76`](#15-decision-ledger) | **Maintainer ruling:** a grant is scoped to a resource, not a command. Creating is a user-level grant, and what the agent creates it then works with; any other write is asked for per resource, and one yes covers that resource from then on; grants may be time-limited; the buttons are the user's; nothing is scoped to a session. *"A one-off write creating a PR: just like read-only and read-write, PR creation should be a user-level granted write. But if it is granted, just like an agent can create a branch and work with it, they can create a PR and work with it. The burst of writes on review: I think just the first request is to widen the scope permanently to that PR, and then it can write whenever it wants. … Pushing to a branch it didn't create, I think is the same thing: it asks for access to that branch, and if it gets that access, it has that access. These should be able to be time-limited as well, I guess. … I guess it should be up to the user. It would be nice if there's a [allow] for 15 minutes and an added-to-the-working-set option for these things. I don't think we want anything scoped to a session. Sessions aren't helpful. Sessions aren't well-defined."* *My reading, an interpretation:* what is created joins the working set, kept per workspace until the resource is gone; the per-resource answers are Allow for 15 minutes, Add to the working set and Deny | 2026-10-23 | [§1.6](#16-the-grant-model-2026-10-23), [§5.7](#57-permission-sets), [§5.8](#58-long-lived-access-and-temporary-access) | pending |
@@ -2710,21 +2490,21 @@ covered:
 | <a id="BB-D82"></a>[`BB-D82`](#15-decision-ledger) | **Supersedes [BB-D24](#BB-D24), by [BB-D76](#BB-D76).** A grant hands over exactly the request's resource and kind, or its exact commands; a human chooses only how long, never what. [OQ-B](#15-decision-ledger)'s narrowing stands with the request as the ceiling. *"it asks for access to that branch, and if it gets that access, it has that access"* | 2026-10-23 | [§6.3](#63-what-the-notification-shows), [§7](#7-grants-and-the-request-store) | pending |
 | <a id="BB-D83"></a>[`BB-D83`](#15-decision-ledger) | **Supersedes [BB-D29](#BB-D29), by [BB-D76](#BB-D76).** No grant is scoped to a session or a jail's life; `--for session` and `max_window` go. With no set ceiling, `--for` takes any positive duration, since Add already outlasts any. *"I don't think we want anything scoped to a session. Sessions aren't helpful. Sessions aren't well-defined."* | 2026-10-23 | [§5.7](#57-permission-sets), [§7](#7-grants-and-the-request-store) | pending |
 | <a id="BB-D84"></a>[`BB-D84`](#15-decision-ledger) | *Implementation decision.* The buttons are a user-scope list, `approvals.buttons`, of up to three answers from `once`, a duration such as `15m`, `add` and `deny`, default `["15m", "add", "deny"]`; it must hold at least one positive answer, and `yolo check` refuses a list that does not. Three is GNOME's limit. A creation request drops `add`. Dismissing always denies; every answer stays reachable through `yolo approve` | 2026-10-23 | [§6.4](#64-choosing-a-duration) | pending |
-| <a id="BB-D85"></a>[`BB-D85`](#15-decision-ledger) | *Implementation decision.* The working set lives in the source's request store, one file per entry keyed by workspace, never in config: the broker writes it, a jail never reaches it, and `yolo approve` lists and revokes it | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access), [§7](#7-grants-and-the-request-store) | pending |
-| <a id="BB-D86"></a>[`BB-D86`](#15-decision-ledger) | *Implementation decision.* `yolo approve <id>` allows once; `--for <duration>` grants the request's resource for that long; `--add` adds it to the working set; `--deny` denies; `--revoke <id>|all [--workspace <path>]` ends grants and entries. `--for` and `--add` are exclusive, and `--add` is refused on a creation request, naming the user-grant command | 2026-10-23 | [§6.5](#65-when-there-is-no-notifier-or-nobody-answers) | pending |
+| <a id="BB-D85"></a>[`BB-D85`](#15-decision-ledger) | *Implementation decision.* The working set lives in the source's request store, one file per entry keyed by workspace, never in config: the broker writes it, a jail never reaches it, and `yolo approve` lists and revokes it | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access), [§7](#7-grants-and-the-request-store) | built (`internal/brokerstore/working.go`, `internal/brokerstore/working_test.go`, `internal/cli/approve.go`) |
+| <a id="BB-D86"></a>[`BB-D86`](#15-decision-ledger) | *Implementation decision.* `yolo approve <id>` allows once; `--for <duration>` grants the request's resource for that long; `--add` adds it to the working set; `--deny` denies; `--revoke <id>|all [--workspace <path>]` ends grants and entries. `--for` and `--add` are exclusive, and `--add` is refused on a creation request, naming the user-grant command | 2026-10-23 | [§6.5](#65-when-there-is-no-notifier-or-nobody-answers) | built (`internal/cli/approve.go`, `TestApproveGitHubForCLI`); `--add` was later removed in favor of config-approved grants (`refuseRemovedApproveFlag`, [`git-broker.md`](../reference/git-broker.md#GB-D28), [`github-write-scopes.md`](github-write-scopes.md#GW-D34)) |
 | <a id="BB-D87"></a>[`BB-D87`](#15-decision-ledger) | *Implementation decision.* A request is identified by its jail, write kind and resource; a duplicate joins its pending request and keeps its own command digest, so the burst answering a review rings once; Allow once covers each joined command once; the 10-minute denial cooldown is per kind and resource. Revises [BB-D8](#BB-D8) in part | 2026-10-23 | [§7](#7-grants-and-the-request-store) | pending |
 | <a id="BB-D88"></a>[`BB-D88`](#15-decision-ledger) | *Implementation decision.* Timed grants and working-set entries are keyed by the workspace and outlive the launch that made them; only Allow once keeps the broker start-id binding, so a jail stopping ends its Allow onces and nothing else. Revises [BB-D27](#BB-D27) in part and [BB-D9](#BB-D9)'s "a jail stopping ends its grants". **Revised 2026-10-24 by [BB-D99](#BB-D99):** Allow once is keyed by workspace too, and a jail stopping ends no grant | 2026-10-23 · revised 2026-10-24 | [§5.8](#58-long-lived-access-and-temporary-access), [§7](#7-grants-and-the-request-store) | built for the store's set grants and Allow once ([BB-D99](#BB-D99)); working-set entries were already built per workspace |
 | <a id="BB-D89"></a>[`BB-D89`](#15-decision-ledger) | *Implementation decision.* No grant carries a use cap: a timed grant is bounded by its clock and a working-set entry by its resource. Drops [BB-D21](#BB-D21)'s use cap, which was never the maintainer's words | 2026-10-23 | [§7](#7-grants-and-the-request-store) | pending |
 | <a id="BB-D90"></a>[`BB-D90`](#15-decision-ledger) | *Implementation decision.* A creation the workspace holds no user grant for rings like any write and offers Allow once and Allow for 15 minutes, never Add; what either creates joins the working set; the notification names the host command that gives the user grant | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access), [§6.4](#64-choosing-a-duration) | pending |
-| OQ-BB19 | **Maintainer ruling, A, with an addition:** four user grants, `read`, `create-branch`, `create-pr` and `create-issue`; creating implies working, a merge asks per resource, `read-only` and `read-write` go away as names, and users define no grants. The working set also widens to a resource someone else made ([BB-D92](#BB-D92)). *"46, I think those grants are right, but it's not just create. Because yes, you can keep pushing to the branches made, but you should also be able to widen your working set for a branch that somebody else made, and at that point it's not creating."* | 2026-10-23 | [§5.7](#57-permission-sets), [§5.8](#58-long-lived-access-and-temporary-access) | pending |
-| <a id="BB-D92"></a>[`BB-D92`](#15-decision-ledger) | **Maintainer ruling ([OQ-BB19](#OQ-BB19)):** working-set membership comes from creation under a user grant or from a human's **Add to the working set**, which also takes a branch, PR or issue someone else made; the agent then works it as one it created. *"you should also be able to widen your working set for a branch that somebody else made, and at that point it's not creating."* *Lead's reading:* the agent may file such a widening request directly, naming the resource, not only by attempting a write | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access) | pending |
-| <a id="BB-D91"></a>[`BB-D91`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB14](#OQ-BB14)), for now:** no notification approves an arbitrary host command; host-run stays paste-only. *"the answer is no for now"* | 2026-10-23 | [§14](#14-open-questions) | — |
-| <a id="BB-D94"></a>[`BB-D94`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB15](#OQ-BB15)):** no write is added to `read`; each write is its own grant naming its resource (a repository, a PR, …), a wildcard being an explicit special case, and it goes through config approval. The `admit` key on a standing set is retired with the windowed sets; once built, `yolo check` refuses it and names the grant that replaces it. Which file holds a grant is [OQ-BB22](#OQ-BB22), since ruled ([BB-D96](#BB-D96)) | 2026-10-23 | [§5.7](#57-permission-sets) | pending |
-| <a id="BB-D95"></a>[`BB-D95`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB20](#OQ-BB20)):** a repository-level write (releases, labels, workflow runs, settings, other `gh api` writes) never joins the working set and its notification offers no Add. It runs unasked only under an additional user grant type naming it; otherwise it asks per request, answered Allow once or Allow for 15 minutes, as distinct, clearly labelled buttons as far as the notifier allows | 2026-10-23 | [§5.7](#57-permission-sets), [§6.4](#64-choosing-a-duration) | pending |
-| <a id="BB-D96"></a>[`BB-D96`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB22](#OQ-BB22)):** the user's own config lists which kinds of grant may be held; the workspace config holds the specific grants, each naming its resource (a wildcard written out as one), and each joins only at the config-change approval and only within the kinds the user's config allows. A grant of a kind the user's config does not allow is refused by `yolo check`, naming the user-config key that would allow it | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access) | pending |
-| <a id="BB-D97"></a>[`BB-D97`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB21](#OQ-BB21)), C:** a PR leaves the working set on merge; a closed-unmerged PR and an issue stay until revoked. *Implementation decision:* nothing tracks a PR's life; the merge is read lazily at each write from the `pull_request.merged_at` field of the one `issues/{n}` host read the broker already makes, and a write to a merged PR asks and drops the entry. A failed read makes the write ask, as for any unclassified write | 2026-10-23 | [§5.7](#57-permission-sets), [§7](#7-grants-and-the-request-store) | pending |
-| <a id="BB-D98"></a>[`BB-D98`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB10](#OQ-BB10)):** a host with no notifier gets no affordance: no terminal notice line, no notice file, no start-up line. A filed request is written to the broker's background log, as every request is; the agent's own messages (the pending status and the wait timeout) stay as built. A user without a notifier or an `on_request` hook should not turn writes on | 2026-10-23 | [§6.5](#65-when-there-is-no-notifier-or-nobody-answers) | pending |
-| <a id="BB-D99"></a>[`BB-D99`](#15-decision-ledger) | **Maintainer ruling (2026-10-24):** the broker's store is persistent, and a grant survives a jail restart. *"I want to make sure that the broker's store is persistent. Just because it's in the broker's store for 15 minutes, you may restart a jail ... the grants should not be lost."* *Implementation decisions* in carrying it out. **(a)** Every grant, the 15-minute Allow once included, is held by the host workspace path of the request it answered (`Grant.Workspace`), the identity the working set already uses ([BB-D85](#BB-D85)), never by a jail or a broker's start id. It lasts until it expires, its uses run out, or it is revoked, across broker restarts, jail restarts and relaunches, and is shared by every jail of the workspace. Revises [BB-D88](#BB-D88)'s Allow-once exception and supersedes [BB-D27](#BB-D27)'s start-id holder. **(b)** A broker stopping ends no grant; it refuses only the requests still pending from its jails, since the call waiting on each is gone, so `end_reason: stopped` is written no more. **(c)** At use, the store matches a grant by workspace, set and digest, and the broker's gate checks that the parent request is the same workspace's, then revalidates both the parent request, as a copy carrying the live launch's jail, start and launch id, and the actual invocation against the live launch's current scope and policy, rather than against the parent's launch, which may be gone. Revalidating the parent keeps "narrowing invalidates a grant": a set grant whose own repository has left the scope covers nothing more, in the same broker or after a relaunch (fixed 2026-10-24 after review; the first cut checked only the invocation). **(d)** The grant records the jail that spent its latest use (`Grant.UsedBy`), and the `grant-used` audit event names that jail, not the one that filed. **(e)** `--for session` is 12 hours by the clock, the ceiling it already had, since no broker ending cuts it short | 2026-10-24 | [§7](#7-grants-and-the-request-store) | built: `brokerstore.Store.ConsumeDispatchContext`, `brokerstore.Store.End`, `brokercore.Lifetimes.EndAll` and the gate in `ghbroker.Broker.window`; pinned by `TestAGrantOutlivesItsBrokerForItsWorkspaceOnly` (store), `TestATimedGrantOutlivesItsBrokerForItsWorkspaceOnly` (broker, across a relaunch and a second jail, with the audit), `TestBrokerLifetimeIsFreshAndItsTeardownKeepsGrants`, `TestPendingExpiryAndEndLifetime` and `TestASetGrantEndsCoverageWhenItsOwnRepositoryLeavesTheScope`. Production still files no request ([§7](#7-grants-and-the-request-store)), so no integration test can push under a grant yet |
+| <a id="OQ-BB19"></a>[`OQ-BB19`](#15-decision-ledger) | **Maintainer ruling, A, with an addition:** four user grants, `read`, `create-branch`, `create-pr` and `create-issue`; creating implies working, a merge asks per resource, `read-only` and `read-write` go away as names, and users define no grants. The working set also widens to a resource someone else made ([BB-D92](#BB-D92)). *"46, I think those grants are right, but it's not just create. Because yes, you can keep pushing to the branches made, but you should also be able to widen your working set for a branch that somebody else made, and at that point it's not creating."* | 2026-10-23 | [§5.7](#57-permission-sets), [§5.8](#58-long-lived-access-and-temporary-access) | built (`packs/github/loopholes/github-broker/loophole.toml`, `internal/ghbroker/writetarget.go`, `internal/gitbroker`) |
+| <a id="BB-D92"></a>[`BB-D92`](#15-decision-ledger) | **Maintainer ruling ([OQ-BB19](#OQ-BB19)):** working-set membership comes from creation under a user grant or from a human's **Add to the working set**, which also takes a branch, PR or issue someone else made; the agent then works it as one it created. *"you should also be able to widen your working set for a branch that somebody else made, and at that point it's not creating."* *Lead's reading:* the agent may file such a widening request directly, naming the resource, not only by attempting a write | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access) | partly: creation-under-grant working set is built ([BB-D111](#BB-D111)); `--add` was later removed in favor of config-approved grants ([`git-broker.md`](../reference/git-broker.md#GB-D28), [`github-write-scopes.md`](github-write-scopes.md#GW-D34)) |
+| <a id="BB-D91"></a><a id="OQ-BB14"></a>[`BB-D91`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB14](#OQ-BB14)), for now:** no notification approves an arbitrary host command; host-run stays paste-only. *"the answer is no for now"* | 2026-10-23 | [§13](#13-what-this-does-not-cover-and-the-other-two-tiers) | — |
+| <a id="BB-D94"></a><a id="OQ-BB15"></a>[`BB-D94`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB15](#OQ-BB15)):** no write is added to `read`; each write is its own grant naming its resource (a repository, a PR, …), a wildcard being an explicit special case, and it goes through config approval. The `admit` key on a standing set is retired with the windowed sets; once built, `yolo check` refuses it and names the grant that replaces it. Which file holds a grant is [OQ-BB22](#OQ-BB22), since ruled ([BB-D96](#BB-D96)) | 2026-10-23 | [§5.7](#57-permission-sets) | pending |
+| <a id="BB-D95"></a><a id="OQ-BB20"></a>[`BB-D95`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB20](#OQ-BB20)):** a repository-level write (releases, labels, workflow runs, settings, other `gh api` writes) never joins the working set and its notification offers no Add. It runs unasked only under an additional user grant type naming it; otherwise it asks per request, answered Allow once or Allow for 15 minutes, as distinct, clearly labelled buttons as far as the notifier allows | 2026-10-23 | [§5.7](#57-permission-sets), [§6.4](#64-choosing-a-duration) | partly: repository-level writes never join the working set (`internal/ghbroker/approvalstore.go`); notifier button layout pending |
+| <a id="BB-D96"></a><a id="OQ-BB22"></a>[`BB-D96`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB22](#OQ-BB22)):** the user's own config lists which kinds of grant may be held; the workspace config holds the specific grants, each naming its resource (a wildcard written out as one), and each joins only at the config-change approval and only within the kinds the user's config allows. A grant of a kind the user's config does not allow is refused by `yolo check`, naming the user-config key that would allow it | 2026-10-23 | [§5.8](#58-long-lived-access-and-temporary-access) | built (`internal/config/readableallow.go`, `internal/config/workspacebrokergrants.go`, pinned by `TestTheProofComparesAWorkspacesBrokerGrants`) |
+| <a id="BB-D97"></a><a id="OQ-BB21"></a>[`BB-D97`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB21](#OQ-BB21)), C:** a PR leaves the working set on merge; a closed-unmerged PR and an issue stay until revoked. *Implementation decision:* nothing tracks a PR's life; the merge is read lazily at each write from the `pull_request.merged_at` field of the one `issues/{n}` host read the broker already makes, and a write to a merged PR asks and drops the entry. A failed read makes the write ask, as for any unclassified write | 2026-10-23 | [§5.7](#57-permission-sets), [§7](#7-grants-and-the-request-store) | built (`internal/ghbroker/writetarget.go`, pinned by `TestWorkingSetMergeAsksAndEndsTheEntry` and `TestAnUnreadableIssueStateAsks`) |
+| <a id="BB-D98"></a><a id="OQ-BB10"></a>[`BB-D98`](#15-decision-ledger) | **Ruled 2026-10-23 ([OQ-BB10](#OQ-BB10)):** a host with no notifier gets no affordance: no terminal notice line, no notice file, no start-up line. A filed request is written to the broker's background log, as every request is; the agent's own messages (the pending status and the wait timeout) stay as built. A user without a notifier or an `on_request` hook should not turn writes on | 2026-10-23 | [§6.5](#65-when-there-is-no-notifier-or-nobody-answers) | built (`internal/ghbroker/daemon.go` `logRequestDelivery`; no terminal notice line or notice file) |
+| <a id="BB-D99"></a>[`BB-D99`](#15-decision-ledger) | **Maintainer ruling (2026-10-24):** the broker's store is persistent, and a grant survives a jail restart. *"I want to make sure that the broker's store is persistent. Just because it's in the broker's store for 15 minutes, you may restart a jail ... the grants should not be lost."* *Implementation decisions* in carrying it out. **(a)** Every grant, the 15-minute Allow once included, is held by the host workspace path of the request it answered (`Grant.Workspace`), the identity the working set already uses ([BB-D85](#BB-D85)), never by a jail or a broker's start id. It lasts until it expires, its uses run out, or it is revoked, across broker restarts, jail restarts and relaunches, and is shared by every jail of the workspace. Revises [BB-D88](#BB-D88)'s Allow-once exception and supersedes [BB-D27](#BB-D27)'s start-id holder. **(b)** A broker stopping ends no grant; it refuses only the requests still pending from its jails, since the call waiting on each is gone, so `end_reason: stopped` is written no more. **(c)** At use, the store matches a grant by workspace, set and digest, and the broker's gate checks that the parent request is the same workspace's, then revalidates both the parent request, as a copy carrying the live launch's jail, start and launch id, and the actual invocation against the live launch's current scope and policy, rather than against the parent's launch, which may be gone. Revalidating the parent keeps "narrowing invalidates a grant": a set grant whose own repository has left the scope covers nothing more, in the same broker or after a relaunch (fixed 2026-10-24 after review; the first cut checked only the invocation). **(d)** The grant records the jail that spent its latest use (`Grant.UsedBy`), and the `grant-used` audit event names that jail, not the one that filed. **(e)** `--for session` is 12 hours by the clock, the ceiling it already had, since no broker ending cuts it short | 2026-10-24 | [§7](#7-grants-and-the-request-store) | built: `brokerstore.Store.ConsumeDispatchContext`, `brokerstore.Store.End`, `brokercore.Lifetimes.EndAll` and the gate in `ghbroker.Broker.window`; pinned by `TestAGrantOutlivesItsBrokerForItsWorkspaceOnly` (store), `TestATimedGrantOutlivesItsBrokerForItsWorkspaceOnly` (broker, across a relaunch and a second jail, with the audit), `TestBrokerLifetimeIsFreshAndItsTeardownKeepsGrants`, `TestPendingExpiryAndEndLifetime` and `TestASetGrantEndsCoverageWhenItsOwnRepositoryLeavesTheScope` |
 | <a id="BB-D100"></a>[`BB-D100`](#15-decision-ledger) | *Implementation decision,* the migration for [BB-D99](#BB-D99). A grant record written before grants carried a workspace takes, as it is read, the workspace of the request it answered, which the store keeps as long as it keeps the grant, and stores it at the grant's next write; one whose request is gone has no workspace and so serves none. A grant an older yolo ended as `stopped` stays ended: nothing revives an ended record, and a still-live one, left by a broker killed outright, now serves its workspace until its own expiry, which is what the human granted. No on-disk rewrite runs, and no record is refused | 2026-10-24 | [§7](#7-grants-and-the-request-store) | built: `brokerstore.adoptWorkspaces`, pinned by `TestALegacyGrantTakesItsRequestsWorkspace` |
 | <a id="BB-D101"></a>[`BB-D101`](#15-decision-ledger) | *Implementation decision,* what `yolo approve` shows for [BB-D99](#BB-D99). The text listing names a grant by its workspace in brackets, as a request's and a working-set entry's lines already do, in place of the jail; the allow line says the grant is for every jail of that workspace, across restarts. `--json` and `--watch --json` add `workspace` (the holder) and `used_by` (the jail that spent its latest use) to a grant and keep `jail`, now documented as the jail whose request it answered; its value is unchanged, so `schema` stays 1. A watch summary for a grant names its workspace, and for a use the jail that used it | 2026-10-24 | [§6.6](#66-one-store-several-front-ends-and-a-stable-surface-for-the-ones-yolo-does-not-ship) | built: `printApproveList`, `brokerstore.Store.GrantView`, pinned by `TestApproveShowsAGrantsWorkspace` |
 | <a id="BB-D102"></a>[`BB-D102`](#15-decision-ledger) | *Implementation decision,* how revoke addresses a grant under [BB-D99](#BB-D99). A grant is revoked by its `g-` id, or with every grant a workspace holds by `--revoke all --workspace <path>`, now matched against the grant's own workspace rather than its request's; `--revoke all` still ends every live grant. No revoke names a jail, since a jail holds nothing of its own | 2026-10-24 | [§7](#7-grants-and-the-request-store) | built: `brokerstore.Store.RevokeIn`, pinned by `TestAGrantOutlivesItsBrokerForItsWorkspaceOnly` and `TestApproveRevokeAllWorkspace` |
@@ -2736,8 +2516,8 @@ covered:
 | <a id="BB-D108"></a>[`BB-D108`](#15-decision-ledger) | *Implementation decision:* with no read grant covering the call's repository in the live scope file, the broker refuses the call with exit 64 and the audit reason `no read grant`. The refusal message (`config.BrokerNoReadRefusal`) names the grant and `yolo config apply`, and says whether the running broker takes the grant at its next call. Read is the floor, so a push needs it too. A `gh` command naming no repository needs some read grant. The broker reads only the scope file, never the user config, so withdrawing the user grant takes effect at the next `yolo config apply` or launch, the same path that grants it | 2026-10-24 | [§5.6](#56-the-repository-scope) | built: `gitbroker` `serveRequest`, `ghbroker` `Scope.unread`, pinned by `TestNoReadGrantRefusesEveryCall` (both packages), `TestUserReadGrantAppliedLetsTheFetchThrough`, `TestUserReadGrantWithdrawnRefusesTheNextFetch` and `TestReadGrantCoversItsOwnRepository` |
 | <a id="BB-D109"></a>[`BB-D109`](#15-decision-ledger) | *Implementation decision,* migrating from [BB-D55](#BB-D55): `yolo loopholes enable` on a broker refuses, naming the grant and the `packs` change. `yolo loopholes disable` on a broker also refuses, except that it first removes a switch an older yolo wrote into the per-workspace file and then exits 0. Such a stale switch is ignored with a validation warning that names the grant and that `disable` command. Host `yolo check` notes each selected broker whose source has no user read grant and no `read` in `grant_kinds`, as a plain line and not a warning, since that is a legitimate choice ([BB-D110](#BB-D110)), naming the read grant to add. Non-broker loopholes keep their switches unchanged | 2026-10-24 | [§5.6](#56-the-repository-scope) | built: `loopholes.setBrokerSwitch`, `config.staleBrokerSwitchNote`, `config.UngrantedBrokerNotes`, pinned by `TestLoopholesEnableRefusesABroker`, `TestLoopholesDisableRemovesABrokersOldSwitch`, `TestABrokeredLoopholeHasNoSwitch` and `TestCheckSaysUpFrontWhatASelectedBrokerGrants` |
 | <a id="BB-D110"></a>[`BB-D110`](#15-decision-ledger) | *Implementation decision,* carrying out [BB-D104](#BB-D104)'s *"So it's basically a no-op option"*, after a review found the first build put every workspace through the scope prompt once the pack was selected. A broker source that holds no read grant now, and held none at its last approved record, stays out of the config-change gate entirely: no prompt at a terminal, no refusal without one, and nothing recorded. `config.NewScopeCheck` clears such a source's remotes, `brokered.<source>.repos` entry and grants, so the launch, `yolo config apply` and `yolo check --accept-config-changes` all skip it the same way; the launch says in a dim line that the broker grants nothing and names the grant to add. When a read grant first applies, the prompt shows the remotes (or `repos` entries) as added beside the grant, even where an older record already lists them, since that record was approved while the broker could do nothing, and one approval takes both. When the grant is withdrawn, the next approval shows the scope and the grant removed, once, and records them cleared; after that the source is out of the gate again. **The remotes are cleared, not kept,** because a source with no read grant holds nothing, so a re-grant shows every remote again beside the grant rather than relying on an approval made under a different grant. A record from before this change, holding remotes and no grant, is left as it is while the source stays out of the gate. Since such a launch's scope file holds no remotes, a broker whose scope file holds no read grant at all refuses a call naming the read grant before it checks the remote, so the refusal never tells the user to add a remote. Host `yolo check`'s note for an ungranted broker is a plain line, not a warning. Separately, the read grant is checked again inside `ghbroker.Authority.Classify`, against the scope file it has just read, so a request filed with a read grant and approved after `yolo config apply` withdrew it is refused at revalidation rather than run | 2026-10-24 | [§5.6](#56-the-repository-scope) | built: `config.NewScopeCheck`, `config.ScopeSource.Dormant`, `config.ScopeSource.FirstRead`, `ghbroker.Authority.Classify`, `gitbroker` `serveRequest`, pinned by `TestABrokerWithNoReadGrantStaysOutOfTheGate`, `TestNoReadGrantAndNoRemotesNamesTheGrant`, `TestASelectedBrokerPackPutsTheBrokerInPlay`, `TestAReadGrantWithdrawnDuringTheWaitRefusesTheWrite`, `TestCheckSaysUpFrontWhatASelectedBrokerGrants` and, end to end, `TestGitBrokerWithNoGrantRefusesTheFetch` |
-| <a id="BB-D111"></a>[`BB-D111`](#15-decision-ledger) | *Implementation decision,* carrying out [BB-D76](#BB-D76), [BB-D79](#BB-D79) and [BB-D92](#BB-D92) for GitHub. Under a `create_pr` or `create_issue` grant the user allows and the project requests, `gh pr create` and `gh issue create` run unasked, and the new PR or issue joins the working set by the number in `gh`'s own report, never from output the agent shaped (`--jq`, `--template`, `--include`, `--paginate`, `--slurp`, `--silent`, `--dry-run`). A write to a working-set PR or issue runs unasked when it is on an exact list: the item itself, its comments, reviews and requested reviewers, and an issue's assignees, each written plainly in the path; anything else under it, a percent-encoded or re-cased segment included, asks as a write to the repository. A merge always asks, and one that runs ends the PR's entry, as does a PR the broker finds merged; `--auto` does not end it. A PR or issue is recorded as `#<n>` under the lower-cased `github.com/o/r`. Before each covered write one read of the item's state is made, and a failed read asks. `yolo approve r-<id> --add` adds a PR or issue, and `--for <duration>` a timed entry on the request's resource. These ask as repository writes even on a working-set item: a create-PR call carrying an `issue` field (it would turn an existing issue into a PR), `--add-project`/`--remove-project`, labels and sub-issues. Each unasked write is re-checked against the live scope and the user's allowance under the store lock, and audited before it runs | 2026-10-30 | [§5.7](#57-permission-sets) | built: `ghbroker` `coveredWrite`, `targetOf`, `createdNumber`; `brokerstore` working-set entries; pinned by `TestCreatePRUnderAGrantRunsUnaskedAndJoinsTheWorkingSet`, `TestWorkingSetMergeAsksAndEndsTheEntry`, `TestAnEncodedMergeOnAWorkingSetPRAsks`, `TestAUserGrantWithdrawnBeforeTheTransactionAsks`, `TestAnUnreadableIssueStateAsks`, `TestApproveGitHubForAndAddCLI`, `TestApproveGitHubWithoutTheEntriesHookRefusesForAndAdd` |
-| <a id="BB-D113"></a><a id="OQ-BB24"></a>[`BB-D113`](#15-decision-ledger) | **Ruled 2026-11-13 ([OQ-BB24](#OQ-BB24)), A then B, delegated by the owner to Fable 5.2:** `yolo approve --json` gains an opt-in `--ended` flag listing the requests, grants and working-set entries ended within the store's 7 days, with answer kind, `until`, `via`, end reason and denial note. Reasons: the store already persists those fields (`internal/brokerstore/store.go`), the prune keeps decided requests and ended grants 7 days and `Store.Snapshot()` already returns them, so the flag is a filter in the CLI's JSON view with no new storage or write path; the queue model already carries an ended grant's state (`internal/approvalqueue/model/views.go`). Audit events for ends, revokes, expiries and working-set changes follow as a separate audit-completeness item that does not block the flag; alone they would need new synced writes on every end path and inherit the machine-wide audit file's cross-workspace filtering. Option C, neither, was rejected: it leaves a gap the flag closes cheaply. Conditions: (1) opt-in and additive within schema 1, default output unchanged; (2) an ended request is masked as pending detail is ([RH-D6](approval-experience/request-history-and-privacy.md#RH-D6)), and the queue persists nothing and never claims complete history; (3) each ended record carries its workspace, and the output states the 7-day horizon and that a record a live grant or working-set entry references can be kept longer; (4) the build confirms ended working-set entries get the same 7-day retention before the flag promises them | 2026-11-13 | [Past requests](#past-requests-what-the-surface-does-not-list), [§8](#8-audit) | pending |
+| <a id="BB-D111"></a>[`BB-D111`](#15-decision-ledger) | *Implementation decision,* carrying out [BB-D76](#BB-D76), [BB-D79](#BB-D79) and [BB-D92](#BB-D92) for GitHub. Under a `create_pr` or `create_issue` grant the user allows and the project requests, `gh pr create` and `gh issue create` run unasked, and the new PR or issue joins the working set by the number in `gh`'s own report, never from output the agent shaped (`--jq`, `--template`, `--include`, `--paginate`, `--slurp`, `--silent`, `--dry-run`). A write to a working-set PR or issue runs unasked when it is on an exact list: the item itself, its comments, reviews and requested reviewers, and an issue's assignees, each written plainly in the path; anything else under it, a percent-encoded or re-cased segment included, asks as a write to the repository. A merge always asks, and one that runs ends the PR's entry, as does a PR the broker finds merged; `--auto` does not end it. A PR or issue is recorded as `#<n>` under the lower-cased `github.com/o/r`. Before each covered write one read of the item's state is made, and a failed read asks. `yolo approve r-<id> --add` adds a PR or issue, and `--for <duration>` a timed entry on the request's resource. These ask as repository writes even on a working-set item: a create-PR call carrying an `issue` field (it would turn an existing issue into a PR), `--add-project`/`--remove-project`, labels and sub-issues. Each unasked write is re-checked against the live scope and the user's allowance under the store lock, and audited before it runs | 2026-10-30 | [§5.7](#57-permission-sets) | built: `ghbroker` `coveredWrite`, `targetOf`, `createdNumber`; `brokerstore` working-set entries; pinned by `TestCreatePRUnderAGrantRunsUnaskedAndJoinsTheWorkingSet`, `TestWorkingSetMergeAsksAndEndsTheEntry`, `TestAnEncodedMergeOnAWorkingSetPRAsks`, `TestAUserGrantWithdrawnBeforeTheTransactionAsks`, `TestAnUnreadableIssueStateAsks`, `TestApproveGitHubForCLI`, `TestApproveGitHubWithoutTheEntriesHookRefusesFor` (`--add` was later removed per [`git-broker.md`](../reference/git-broker.md#GB-D28) and [`github-write-scopes.md`](github-write-scopes.md#GW-D34)) |
+| <a id="BB-D113"></a><a id="OQ-BB24"></a>[`BB-D113`](#15-decision-ledger) | **Ruled 2026-11-13 ([OQ-BB24](#OQ-BB24)), A then B, delegated by the owner to Fable 5.2:** `yolo approve --json` gains an opt-in `--ended` flag listing the requests, grants and working-set entries ended within the store's 7 days, with answer kind, `until`, `via`, end reason and denial note. Reasons: the store already persists those fields (`internal/brokerstore/store.go`), the prune keeps decided requests and ended grants 7 days and `Store.Snapshot()` already returns them, so the flag is a filter in the CLI's JSON view with no new storage or write path; the queue model already carries an ended grant's state (`internal/approvalqueue/model/views.go`). Audit events for ends, revokes, expiries and working-set changes follow as a separate audit-completeness item that does not block the flag; alone they would need new synced writes on every end path and inherit the machine-wide audit file's cross-workspace filtering. Option C, neither, was rejected: it leaves a gap the flag closes cheaply. Conditions: (1) opt-in and additive within schema 1, default output unchanged; (2) an ended request is masked as pending detail is ([RH-D6](approval-experience/request-history-and-privacy.md#RH-D6)), and the queue persists nothing and never claims complete history; (3) each ended record carries its workspace, and the output states the 7-day horizon and that a record a live grant or working-set entry references can be kept longer; (4) the build confirms ended working-set entries get the same 7-day retention before the flag promises them | 2026-11-13 | [Past requests](#past-requests-what-the-surface-does-not-list), [§8](#8-audit) | built for Option A: `yolo approve --json --ended` and `--web --ended` (`internal/cli/approve.go`, `internal/brokerstore/watch.go`, `internal/approvalqueue/queue_ended_test.go`), pinned by `TestApproveJSONEndedFlagValidationAndOutput`, `TestStateViewWithEndedIncludesDecidedEndedAndHorizon`, and `internal/brokerstore/working_test.go` (7-day working-set retention); Option B (audit events for ends/revokes/expiries/working-set changes) remains pending |
 
 ## Appendix A — prior art: unYOLO, re-analyzed from source (2026-08-12)
 
