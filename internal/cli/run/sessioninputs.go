@@ -49,8 +49,8 @@ type toolSkillInputs struct {
 // THE SEAL (seal.go) withholds the user's servers and mise tools from a sealed build
 // (agentServerTables, config.JailMiseTools) and hydrates no env_sources, and a capture jail takes
 // none of the user's mise tools; the blocked tools cross either way, since a build is confined by
-// them too. MISE_DISABLE_TOOLS merges the user's own env_sources value with the tools the jail
-// declares (config.MergeMiseDisabledTools: a declared mise pnpm lifts pnpm out of the list).
+// them too. MISE_DISABLE_TOOLS forwards any user-explicit env_sources value through
+// config.MergeMiseDisabledTools (OQ-PD19 dropped pnpm from defaultMiseDisabledTools).
 func composeSessionInputs(cfg *jsonx.OrderedMap, packs []*packload.Pack, sealed, captureJail bool,
 	userEnv *jsonx.OrderedMap, skills toolSkillInputs) []sessionInput {
 	blocked := config.NormalizeBlockedToolsWith(cfgMap(cfg, "security"), packload.BlockedTools(packs))

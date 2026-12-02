@@ -138,15 +138,25 @@ func applyOrphanRemovals(fsys orphanFS, plan []OrphanRemoval) []OrphanRemoval {
 // that in a file nobody opens is not a record anyone can act on. The lines name the path and
 // the bytes, so a user who turned this on and regrets it can see exactly what went.
 //
-// It is deliberately the SAME two functions the explicit act calls. An autoprune that walked
-// its own candidate set would be a second answer to "what is an orphan" — the one question
-// where the two surfaces disagreeing means the boot deletes something `yolo programs remove`
-// would have spared.
+// It is deliberately the SAME two functions the explicit act calls, with one ruled
+// exclusion (OQ-PD20 in docs/design/program-delivery.md): OrphanGoBin ($GOPATH/bin) stays
+// in InstalledOrphans and explicit `yolo programs remove [--apply]`, and is filtered out
+// here so programs.autoprune never deletes user-installed `go install` binaries at boot.
 func autopruneOrphans(e *Env, orphans []Orphan) {
 	if !autopruneEnabled(e) || len(orphans) == 0 {
 		return
 	}
-	plan := PlanOrphanRemovals(e, orphans)
+	prunable := make([]Orphan, 0, len(orphans))
+	for _, o := range orphans {
+		if o.Class == OrphanGoBin {
+			continue
+		}
+		prunable = append(prunable, o)
+	}
+	if len(prunable) == 0 {
+		return
+	}
+	plan := PlanOrphanRemovals(e, prunable)
 	e.warn(autoprunePrefix + "programs.autoprune is ON — removing " +
 		countWord(len(plan), "orphan") + " (" + RenderSize(planBytes(plan)) + ")")
 	for _, r := range plan {

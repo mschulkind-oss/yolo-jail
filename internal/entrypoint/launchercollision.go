@@ -122,10 +122,10 @@ func underJailHome(e *Env, dir string) bool {
 // naming a bin costs one launcher that is not written, while under-naming it costs a
 // shadowed project dependency.
 //
-// WHAT THIS WITHHOLDS, THE HOST MUST LEAVE MISE FREE TO DELIVER. A declared `pnpm` key
-// once lost both doors: no launcher here, and the host's MISE_DISABLE_TOOLS telling mise to
-// hide it. config.MergeMiseDisabledTools now leaves pnpm out of that list for a declared
-// `pnpm` key, the one spelling the list hides, and internal/cli/run/misepnpm_test.go drives
+// WHAT THIS WITHHOLDS, THE HOST MUST LEAVE MISE FREE TO DELIVER. Under OQ-PD19
+// (docs/design/program-delivery.md), config.MergeMiseDisabledTools no longer adds pnpm to
+// MISE_DISABLE_TOOLS by default, so mise stays free to deliver both a declared `mise_tools`
+// pnpm and a project's own mise.toml pnpm pin; internal/cli/run/misepnpm_test.go drives
 // both halves together.
 func declaredMiseBins(e *Env) map[string]struct{} {
 	out := map[string]struct{}{}

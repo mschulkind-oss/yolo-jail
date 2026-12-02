@@ -104,6 +104,13 @@ launch_selection.subcommands = [
   "update",
 ]
 launch_selection.surface = ".oh-omp/agent/config.yml"
+# Vendor-compatibility hold (docs/design/program-delivery.md OQ-PD21, P6 exception):
+# pinned to 0.15.3 because this pack couples directly to that release across four
+# surfaces — re-verify each before bumping or unpinning:
+#   - derive.lua (`models.yml` and `config.yml` schema)
+#   - `built_in_providers.names` (bundled provider list read from the 0.15.3 binary)
+#   - `launch_selection` (`--models` flag and subcommand table read from 0.15.3's runCli)
+#   - `session_homes` (`shared` agent-dir entries and `per_setup_state` SQLite paths)
 package = "@oh-labs/oh-omp@0.15.3"
 platforms = ["darwin/arm64", "linux/amd64"]
 # A version probe answers at once (pi-extension-store-builds.md XB-D24, XB-D51): the

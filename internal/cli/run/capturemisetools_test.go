@@ -305,8 +305,9 @@ func assertCaptureJailHasNoUserMiseTools(t *testing.T, what string, v jailMiseVi
 				what, tool, v.miseConfig)
 		}
 	}
-	if !v.pnpmLauncher || !slices.Contains(v.miseHides, "pnpm") {
+	if !v.pnpmLauncher || slices.Contains(v.miseHides, "pnpm") {
 		t.Errorf("%s: yolo's pnpm launcher written %v, MISE_DISABLE_TOOLS %v; with no mise pnpm in the "+
-			"jail, both halves must hand pnpm back to yolo", what, v.pnpmLauncher, v.miseHides)
+			"jail, the fallback launcher is written and MISE_DISABLE_TOOLS does not hide pnpm (OQ-PD19)",
+			what, v.pnpmLauncher, v.miseHides)
 	}
 }

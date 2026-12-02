@@ -111,15 +111,6 @@ needs a ruling or a Mac sits in the others.
      conflicting late wire-bridge plans in this first slice rather than adding independent listeners,
      unblocking the companion implementation plan and additive container daemon activation over the
      existing entry snapshots.
-   - [Program delivery's remaining decisions (`OQ-PD19`, `OQ-PD20`, `OQ-PD21`)](../design/program-delivery.md#decision-ledger):
-     [OQ-PD19](../design/program-delivery.md#oq-pd19), [OQ-PD20](../design/program-delivery.md#oq-pd20),
-     and [OQ-PD21](../design/program-delivery.md#oq-pd21) are settled as designer decisions (reversible
-     by the owner): retire §10 steps three and five (`packs.lock.json` and gap-receipt enforcement),
-     drop `pnpm` from `defaultMiseDisabledTools`, and make `~/.yolo/bin/launch/pnpm` delegate to
-     `mise` when `mise` configures `pnpm` for `$PWD`; keep `OrphanGoBin` in `InstalledOrphans` and
-     explicit `yolo programs remove` while excluding it from `programs.autoprune`; and admit a
-     documented vendor-compatibility hold exception under P6, keeping `packs/omp`'s `@0.15.3` pin
-     with its version-specific couplings recorded beside `package` in `packs/omp/pack.toml`.
    - [Conditional `wire-bridge` need on `packs/bedrock` (`BR-D27`)](../design/bedrock-plumbing.md#BR-D27):
      [OQ-BR24](../design/bedrock-plumbing.md#OQ-BR24) is settled as designer decision
      [BR-D27](../design/bedrock-plumbing.md#BR-D27) (reversible by the owner): keep `bedrock`

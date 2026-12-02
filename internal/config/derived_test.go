@@ -118,13 +118,12 @@ func TestUnknownPlatformIsAConfigError(t *testing.T) {
 	}
 }
 
-// TestMergeMiseDisabledToolsYieldsToADeclaredMiseTool pins the host half of the pnpm fix
-// (docs/design/program-delivery.md, OQ-PD12a): the list never names a declared `mise_tools`
-// key, which is what mise matches it against. A backend spelling of pnpm was never hidden by
-// it, so for those the list is unchanged: lifting it there would only stop hiding a
-// project's own bare pnpm pin, which is OQ-PD19's to decide. Both halves driven through
-// their call sites together are internal/cli/run/misepnpm_test.go.
-func TestMergeMiseDisabledToolsYieldsToADeclaredMiseTool(t *testing.T) {
+// TestMergeMiseDisabledToolsForwardsOnlyUserExplicitTools pins OQ-PD19
+// (docs/design/program-delivery.md): yolo no longer hides pnpm from mise by default, so a
+// project's own mise.toml pnpm pin is always visible to mise, while any user-explicit
+// MISE_DISABLE_TOOLS value is still forwarded unchanged (deduped, comma-joined). Both halves
+// driven through their call sites together are internal/cli/run/misepnpm_test.go.
+func TestMergeMiseDisabledToolsForwardsOnlyUserExplicitTools(t *testing.T) {
 	tools := func(keys ...string) *jsonx.OrderedMap {
 		m := jsonx.NewOrderedMap()
 		for _, k := range keys {
@@ -138,15 +137,15 @@ func TestMergeMiseDisabledToolsYieldsToADeclaredMiseTool(t *testing.T) {
 		tools *jsonx.OrderedMap
 		want  string
 	}{
-		{"nothing declared keeps yolo's pnpm", nil, nil, "pnpm"},
-		{"an empty table keeps yolo's pnpm", nil, tools(), "pnpm"},
-		{"another tool keeps yolo's pnpm", nil, tools("node"), "pnpm"},
-		{"a bare pnpm key lifts it", nil, tools("pnpm"), ""},
-		{"a bare pnpm key among others lifts it", nil, tools("node", "pnpm"), ""},
-		{"a backend pnpm, never hidden, leaves it", nil, tools("npm:pnpm"), "pnpm"},
-		{"a registry path pnpm, never hidden, leaves it", nil, tools("aqua:pnpm/pnpm"), "pnpm"},
-		{"the user's own list is appended", "ruby, go", tools("node"), "pnpm,ruby,go"},
-		{"the user's own list survives the lift", "ruby", tools("pnpm"), "ruby"},
+		{"nothing declared hides nothing", nil, nil, ""},
+		{"an empty table hides nothing", nil, tools(), ""},
+		{"another tool hides nothing", nil, tools("node"), ""},
+		{"a bare pnpm key hides nothing", nil, tools("pnpm"), ""},
+		{"a bare pnpm key among others hides nothing", nil, tools("node", "pnpm"), ""},
+		{"a backend pnpm hides nothing", nil, tools("npm:pnpm"), ""},
+		{"a registry path pnpm hides nothing", nil, tools("aqua:pnpm/pnpm"), ""},
+		{"the user's own list is forwarded", "ruby, go", tools("node"), "ruby,go"},
+		{"the user's own list is deduped", "ruby, go ruby", tools("pnpm"), "ruby,go"},
 		// Hiding a tool the user named is the user's call, whatever mise_tools says.
 		{"a user-named pnpm stays hidden", "pnpm", tools("pnpm"), "pnpm"},
 		{"a non-string user value is ignored", 7, tools("pnpm"), ""},

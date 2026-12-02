@@ -412,4 +412,76 @@ func TestAutopruneSaysNothingWhenThereIsNothingToRemove(t *testing.T) {
 	}
 }
 
+// OQ-PD20 (docs/design/program-delivery.md): programs.autoprune excludes OrphanGoBin so boot
+// never deletes user-installed `go install` binaries, while InstalledOrphans and explicit
+// `yolo programs remove --apply` still catalog, plan and remove them by path.
+func TestAutopruneExcludesGoBinOrphansWhileExplicitRemoveStillRemovesThem(t *testing.T) {
+	t.Run("mixed orphans removes npm and local-bin but spares go-bin", func(t *testing.T) {
+		home, packRoot := catalogHome(t)
+		pkg := seedNpmPackage(t, home, "leftover", 2048, "leftover")
+		seedGoBin(t, home, 1024, "my-go-tool")
+		goTool := filepath.Join(home, "go", "bin", "my-go-tool")
+
+		var out strings.Builder
+		e := NewEnv(map[string]string{
+			"JAIL_HOME":         home,
+			"YOLO_PACK_ROOT":    packRoot,
+			orphanAutopruneEnv:  "1",
+			"NPM_CONFIG_PREFIX": filepath.Join(home, ".npm-global"),
+		})
+		e.Stderr = &out
+		CatalogInstalledOrphans(e)
+
+		if exists(t, pkg) {
+			t.Error("the npm orphan survived an ON autoprune")
+		}
+		if !exists(t, goTool) {
+			t.Fatal("autoprune deleted a $GOPATH/bin entry (OQ-PD20 forbids this)")
+		}
+		if strings.Contains(out.String(), "my-go-tool") {
+			t.Errorf("autoprune announced removing a $GOPATH/bin entry:\n%s", out.String())
+		}
+
+		// Explicit `yolo programs remove --apply` still sees and removes OrphanGoBin.
+		orphans := InstalledOrphans(e)
+		if len(orphans) != 1 || orphans[0].Class != OrphanGoBin || orphans[0].Name != "my-go-tool" {
+			t.Fatalf("InstalledOrphans after autoprune = %+v, want only OrphanGoBin my-go-tool", orphans)
+		}
+		plan := PlanOrphanRemovals(e, orphans)
+		if len(plan) != 1 {
+			t.Fatalf("PlanOrphanRemovals = %+v, want 1 removal", plan)
+		}
+		for _, r := range ApplyOrphanRemovals(plan) {
+			if r.Err != nil {
+				t.Fatalf("ApplyOrphanRemovals(%s): %v", r.Orphan.Display, r.Err)
+			}
+		}
+		if exists(t, goTool) {
+			t.Error("explicit ApplyOrphanRemovals did not remove the $GOPATH/bin orphan")
+		}
+	})
+
+	t.Run("only go-bin orphans prints no autoprune removal", func(t *testing.T) {
+		home, packRoot := catalogHome(t)
+		seedGoBin(t, home, 1024, "only-go-tool")
+		goTool := filepath.Join(home, "go", "bin", "only-go-tool")
+
+		var out strings.Builder
+		e := NewEnv(map[string]string{
+			"JAIL_HOME":        home,
+			"YOLO_PACK_ROOT":   packRoot,
+			orphanAutopruneEnv: "1",
+		})
+		e.Stderr = &out
+		CatalogInstalledOrphans(e)
+
+		if !exists(t, goTool) {
+			t.Fatal("autoprune deleted a $GOPATH/bin entry")
+		}
+		if strings.Contains(out.String(), autoprunePrefix) {
+			t.Errorf("autoprune printed a removal header when every orphan was OrphanGoBin:\n%s", out.String())
+		}
+	})
+}
+
 var _ io.Writer = (*bytesWatcher)(nil)

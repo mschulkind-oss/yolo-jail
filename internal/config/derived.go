@@ -143,25 +143,14 @@ func JailMiseTools(config *jsonx.OrderedMap, captureJail bool) (tools *jsonx.Ord
 	return MergeMiseTools(jsonx.NewOrderedMap()), withheld
 }
 
-// MergeMiseDisabledTools combines yolo-managed package managers (pnpm) with
-// user-supplied tools (comma/space separated), deduped, comma-joined.
-// Non-string userValue is ignored.
+// MergeMiseDisabledTools combines defaultMiseDisabledTools (currently empty; OQ-PD19 in
+// docs/design/program-delivery.md dropped "pnpm" so a project's own mise.toml pnpm pin is
+// never hidden by yolo) with user-supplied tools (comma/space separated), deduped,
+// comma-joined. Non-string userValue is ignored.
 //
-// A YOLO-MANAGED TOOL IS LEFT OUT WHEN A DECLARED `mise_tools` KEY IS ITS NAME. miseTools is
-// the merged `mise_tools` (MergeMiseTools), the same table the jail reads as YOLO_MISE_TOOLS.
-// The jail writes no pnpm launcher for a declared mise pnpm of any spelling
-// (internal/entrypoint/launchercollision.go, OQ-PD12a in docs/design/program-delivery.md),
-// so mise must be free to deliver it. mise matches this list against a tool's KEY as
-// written (MEASURED, mise 2026.8.6): `pnpm` here hid a declared `pnpm` key, and that jail had
-// no pnpm at all, while `npm:pnpm` and `aqua:pnpm/pnpm` were never hidden.
-//
-// EXACTLY THE KEY, NOT THE BINARY IT PROVIDES, because that is the whole of what the list
-// hid. Lifting pnpm for a backend spelling too would change nothing about the declared tool
-// and one thing beside it: a project's own bare `pnpm` pin in mise.toml would stop being
-// hidden, and whether it should is OQ-PD19's open question, not this fix's. A declared bare
-// key cannot avoid that, the project's pin being the same key.
-//
-// A tool the USER names stays in the list whatever mise_tools says: hiding it is their call.
+// Any future yolo-managed default tool is left out when a declared `mise_tools` key is its
+// name, while a tool the USER names stays in the list whatever mise_tools says: hiding it
+// is their call.
 func MergeMiseDisabledTools(userValue any, miseTools *jsonx.OrderedMap) string {
 	var tools []string
 	for _, tool := range defaultMiseDisabledTools {

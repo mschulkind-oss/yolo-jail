@@ -64,57 +64,41 @@ func pnpmDoors(t *testing.T, cfg *jsonx.OrderedMap) (miseHides []string, launche
 	return strings.Split(disabled, ","), err == nil
 }
 
-// TestADeclaredMisePnpmIsDeliveredByMise is the defect: every spelling of a declared mise
-// pnpm gets no yolo launcher (OQ-PD12a), so the launch must not tell mise to hide it.
-//
-// mise matches MISE_DISABLE_TOOLS against a tool's KEY as written, not the binary it provides:
-// MEASURED 2026-10-01 with mise 2026.8.6, `pnpm` in the list hides a `pnpm` key from
-// `mise ls --current` and leaves `npm:pnpm` and `aqua:pnpm/pnpm` listed. So the bare key is
-// the spelling that lost pnpm outright, and the assertion that names the declared key holds
-// for every spelling. For the backend spellings the list keeps pnpm, as it always did: there
-// it hides only a project's own bare `pnpm` pin, and whether it should is OQ-PD19's
-// question, which a fix that lifted it on the binary name would answer for them.
+// TestADeclaredMisePnpmIsDeliveredByMise pins OQ-PD12a + OQ-PD19: every spelling of a
+// declared mise pnpm gets no yolo launcher, and MISE_DISABLE_TOOLS never names pnpm by
+// default (OQ-PD19 dropped "pnpm" from defaultMiseDisabledTools).
 func TestADeclaredMisePnpmIsDeliveredByMise(t *testing.T) {
-	for _, c := range []struct {
-		key       string
-		listsPnpm bool
-	}{
-		{"pnpm", false},
-		{"npm:pnpm", true},
-		{"aqua:pnpm/pnpm", true},
-	} {
-		t.Run(c.key, func(t *testing.T) {
+	for _, key := range []string{"pnpm", "npm:pnpm", "aqua:pnpm/pnpm"} {
+		t.Run(key, func(t *testing.T) {
 			tools := jsonx.NewOrderedMap()
-			tools.Set(c.key, "9.12.0")
+			tools.Set(key, "9.12.0")
 			cfg := bareConfig()
 			cfg.Set("mise_tools", tools)
 
 			hides, launcher := pnpmDoors(t, cfg)
 			if launcher {
 				t.Errorf("yolo wrote its pnpm@latest launcher over a declared mise_tools %q: "+
-					"an agent-class launcher shadowing a project dependency (OQ-PD12a)", c.key)
+					"an agent-class launcher shadowing a project dependency (OQ-PD12a)", key)
 			}
-			if slices.Contains(hides, c.key) {
+			if slices.Contains(hides, key) {
 				t.Errorf("the launch hides the declared mise_tools %q from mise "+
 					"(MISE_DISABLE_TOOLS=%s) while the jail withholds yolo's launcher for it, "+
-					"so the jail has no pnpm at all", c.key, strings.Join(hides, ","))
+					"so the jail has no pnpm at all", key, strings.Join(hides, ","))
 			}
-			if got := slices.Contains(hides, "pnpm"); got != c.listsPnpm {
-				t.Errorf("for a declared mise_tools %q, MISE_DISABLE_TOOLS=%s names pnpm: %v, "+
-					"want %v. The list hides only the bare key, so it is lifted for that key "+
-					"alone; lifting it for another spelling would stop hiding a project's own "+
-					"pnpm pin, which OQ-PD19 has not decided",
-					c.key, strings.Join(hides, ","), got, c.listsPnpm)
+			if slices.Contains(hides, "pnpm") {
+				t.Errorf("for a declared mise_tools %q, MISE_DISABLE_TOOLS=%s names pnpm; "+
+					"OQ-PD19 dropped pnpm from defaultMiseDisabledTools",
+					key, strings.Join(hides, ","))
 			}
 		})
 	}
 }
 
-// TestAnUndeclaredPnpmIsStillYolos is the other arm, and it is what OQ-PD19 still owns: with
-// no mise declaration yolo's launcher delivers pnpm and mise is kept off the name. A fix that
-// dropped pnpm from MISE_DISABLE_TOOLS on every launch would pass the cell above and change
-// what a project's own mise.toml pin of pnpm resolves to, which no ruling has decided.
-func TestAnUndeclaredPnpmIsStillYolos(t *testing.T) {
+// TestAnUndeclaredPnpmLeavesMiseFreeAndWritesFallbackLauncher pins OQ-PD19: with no
+// mise_tools pnpm declaration, yolo still writes the fallback pnpm launcher (which delegates
+// to mise when mise configures pnpm for $PWD and falls back to lazy npm pnpm@latest
+// otherwise), and MISE_DISABLE_TOOLS does not hide pnpm from mise.
+func TestAnUndeclaredPnpmLeavesMiseFreeAndWritesFallbackLauncher(t *testing.T) {
 	tools := jsonx.NewOrderedMap()
 	tools.Set("node", "24")
 	cfg := bareConfig()
@@ -122,12 +106,12 @@ func TestAnUndeclaredPnpmIsStillYolos(t *testing.T) {
 
 	hides, launcher := pnpmDoors(t, cfg)
 	if !launcher {
-		t.Error("no pnpm launcher in a jail that declares no mise pnpm: the lazy install " +
-			"is how such a jail gets pnpm at all")
+		t.Error("no pnpm launcher in a jail that declares no mise pnpm: the fallback launcher " +
+			"is how such a jail delegates to a project's mise.toml or falls back to npm")
 	}
-	if !slices.Contains(hides, "pnpm") {
-		t.Errorf("MISE_DISABLE_TOOLS=%s no longer names pnpm in a jail where yolo's launcher "+
-			"delivers it; whether a project's mise pin should win there is OQ-PD19's "+
-			"question, not this fix's", strings.Join(hides, ","))
+	if slices.Contains(hides, "pnpm") {
+		t.Errorf("MISE_DISABLE_TOOLS=%s still names pnpm by default; OQ-PD19 dropped pnpm "+
+			"from defaultMiseDisabledTools so mise sees project mise.toml pins",
+			strings.Join(hides, ","))
 	}
 }

@@ -2840,6 +2840,31 @@ LAUNCH_FLAGS=(__YOLO_LAUNCH_FLAGS__)
 
 mkdir -p "$STAMP_DIR"
 ` + stampMtimeFn + receiptShellFns + misplacedShellFn + `
+# OQ-PD19: if mise configures this tool for $PWD (root or subdir), delegate to mise rather
+# than shadowing a project's pin with npm's pnpm@latest. Failing to install or resolve a
+# mise-configured pin exits with mise's error instead of silently substituting pnpm@latest
+# (P6, PD-NF1).
+if command -v mise >/dev/null 2>&1; then
+    _mise_line=$(mise ls --current "$BIN" 2>/dev/null || true)
+    _mise_tool=""
+    if [ -n "$_mise_line" ]; then
+        read -r _mise_tool _ <<< "$_mise_line" || _mise_tool=""
+    fi
+    if [ -n "$_mise_tool" ]; then
+        _mise_bin=$(mise which "$BIN" 2>/dev/null || true)
+        if [ -z "$_mise_bin" ] || [ ! -x "$_mise_bin" ]; then
+            mise install "$_mise_tool" >&2
+            _mise_bin=$(mise which "$BIN")
+        fi
+        if [ -z "$_mise_bin" ] || [ ! -x "$_mise_bin" ]; then
+            echo "  ⚠ $BIN not available: mise configured $_mise_tool for $PWD, but mise which $BIN returned no executable." >&2
+            exit 1
+        fi
+        _yolo_launch_argv "$@"
+        exec "$_mise_bin" ${YOLO_ARGV[@]+"${YOLO_ARGV[@]}"}
+    fi
+fi
+
 if [ ! -x "$REAL_BIN" ]; then
     # Throttle repeated install attempts after a failure to once per jail start — without this,
     # every invocation would re-hit npm registry when offline / install is broken. The marker is a

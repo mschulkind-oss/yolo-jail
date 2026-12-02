@@ -74,12 +74,14 @@ func TestTheSessionInputsRideTheChannelNotTheArgv(t *testing.T) {
 		k, v, _ := strings.Cut(kv, "=")
 		got[k] = v
 	}
+	if _, ok := got["MISE_DISABLE_TOOLS"]; !ok {
+		t.Errorf("the channel did not carry MISE_DISABLE_TOOLS at all")
+	}
 	for name, want := range map[string]string{
-		"YOLO_BLOCK_CONFIG":  "sessioninputs-blocked",
-		"YOLO_MISE_TOOLS":    `"jq": "1.8.0"`,
-		"MISE_DISABLE_TOOLS": "pnpm",
-		"YOLO_LSP_SERVERS":   "sessioninputs-lsp",
-		"YOLO_MCP_SERVERS":   "sessioninputs-mcp",
+		"YOLO_BLOCK_CONFIG": "sessioninputs-blocked",
+		"YOLO_MISE_TOOLS":   `"jq": "1.8.0"`,
+		"YOLO_LSP_SERVERS":  "sessioninputs-lsp",
+		"YOLO_MCP_SERVERS":  "sessioninputs-mcp",
 	} {
 		if !strings.Contains(got[name], want) {
 			t.Errorf("the channel's %s=%q, want it to carry %q", name, got[name], want)
