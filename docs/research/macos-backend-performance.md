@@ -1,9 +1,9 @@
 ---
 title: "Is macos-user faster than Apple Container? What the sources say, and a benchmark to find out"
 date: 2026-10-01
-status: accepted
+status: in-review
 stage: DESIGN
-next: "The maintainer rules OQ-MB2 (approve or reword the direction's ruled sentences drafted in §9), and files the Results section's defects 3 and 4; one Mac session confirms that auto-capture stores claude, codex and agy (fixed from the code 2026-10-03, OQ-PD24 to OQ-PD26), re-runs macos-user's go_test (M8) now that the harness trusts the clone's mise.toml, runs M11 and M12 with and without the developer-tool setting, re-runs §7's two-jail check by hand on container 1.5.0, and runs Podman Machine through yolo on the Mac's applehv machine, once an agent adds that arm to Appendix A"
+next: "The maintainer rules OQ-MB2 (approve or reword the direction's ruled sentences drafted in §9), and files the Results section's defects 3 and 4; one Mac session confirms that auto-capture stores claude, codex and agy (fixed from the code 2026-10-03, OQ-PD24 to OQ-PD26) and measures Apple Container's stock-tag warm launch (added 2026-11-12), re-runs macos-user's go_test (M8) now that the harness trusts the clone's mise.toml, runs M11 and M12 with and without the developer-tool setting, re-runs §7's two-jail check by hand on container 1.5.0, and runs Podman Machine through yolo on the Mac's applehv machine, once an agent adds that arm to Appendix A"
 tags: [research, macos, apple-container, macos-user, performance, memory, benchmark, virtiofs]
 summary: "The maintainer asked for a benchmark instead of an assumption: is macos-user really faster than Apple Container? Sources answer part of it. Apple Container gives each container its own small VM; the VM takes RAM only as the guest touches it, but keeps every page it touched until the container stops, so the maintainer's reading is half right. CPU work should run within a few percent of native, while file work in the shared workspace is where the VM probably costs most: about 2.7 times native in one published measurement of the same macOS file sharing, and 6 to 9 times by Apple's maintainer's rough figures for builds. The doc lists every claim the repo makes about the two backends' speed and memory, a protocol for one Mac running both against one workspace, and a POSIX sh harness that runs the protocol and writes the results table. It measures; it does not choose a backend."
 vantage:
@@ -12,7 +12,7 @@ vantage:
 
 # Is macos-user faster than Apple Container? What the sources say, and a benchmark to find out
 
-**Status:** 2026-10-01; research and a benchmark protocol. One question is ruled and built:
+**Status:** 2026-10-01 (audited and compacted 2026-12-02 against `a83d1709`); research and a benchmark protocol. One question is ruled and built:
 [OQ-MB1](#OQ-MB1), what backs an Apple Container jail's `/mise` (2026-10-05). MEASURED on one
 Mac: Apple Container and the native control on 2026-10-02, macos-user and the native control on
 2026-10-03, and the two-jail volume check ([§8](#8-results),
@@ -24,8 +24,10 @@ bandwidth, and what that means for a large Python monorepo),
 [whether any macOS VM can give memory back](macos-vm-runtime-comparison.md#4-memory-does-a-vm-give-a-freed-2-gib-back), and
 [a Python, Django and Postgres workload on three macOS VMs](macos-vm-runtime-comparison.md). CI logs hold launch times for each backend, but they come from two different Macs. The
 upstream source was read on 2026-09-30, at apple/container `0a48a1bd` (one day after release 1.5.0)
-and apple/containerization `f24df2ac` (1.5.0 is built on its tag 0.47.0). yolo evidence is at
-`a5665814`.
+and apple/containerization `f24df2ac` (1.5.0 is built on its tag 0.47.0). yolo code citations were
+first taken at `a5665814` and re-verified against `a83d1709`.
+
+**Needs your ruling:** [OQ-MB2](#OQ-MB2).
 
 **The question,** in the maintainer's words (2026-09-30): *"we need to benchmark if there is
 actually a performance advantage to Mac OS user performance rather than just assuming it. Even
@@ -119,7 +121,7 @@ of them cites a measurement on one Mac.
 
 | # | Claim | Where | What the research says |
 | :--- | :--- | :--- | :--- |
-| C1 | macos-user is "the fast native" path and "starts fastest" | [direction, opening](../reference/macos-no-vm-direction.md#the-macos-direction--three-axes-one-composed-product), [direction, "They compose"](../reference/macos-no-vm-direction.md#they-compose-into-one-product), [macos.md](../../userguide/guides/macos.md#choosing-a-setup), [its macos-user section](../../userguide/guides/macos.md#the-macos-user-backend), [confinement.md](../../userguide/guides/confinement.md#seatbelt-setups) | **Unsettled.** CI has an Apple Container launch at about 9.1 s (9.06–9.13) and a warm macos-user launch at 2.35–3.87 s, but on two different Macs (MEASURED, [§2.6](#26-what-ci-logs-already-hold)). The VM boot is under 1 s of that (SOURCED), and both backends run a nix build at every launch (SOURCED by code: [stockimage.go](../../internal/image/stockimage.go)'s `tagStockImage`, [orchestrator.go](../../internal/macosuser/orchestrator.go)'s `RunMacosUser`). |
+| C1 | macos-user is "the fast native" path and "starts fastest" | [direction, opening](../reference/macos-no-vm-direction.md#the-macos-direction--three-axes-one-composed-product), [direction, "They compose"](../reference/macos-no-vm-direction.md#they-compose-into-one-product), [macos.md](../../userguide/guides/macos.md#choosing-a-setup), [its macos-user section](../../userguide/guides/macos.md#the-macos-user-backend), [confinement.md](../../userguide/guides/confinement.md#seatbelt-setups) | **Unsettled.** CI has an Apple Container launch at about 9.1 s (9.06–9.13) and a warm macos-user launch at 2.35–3.87 s, but on two different Macs (MEASURED, [§2.6](#26-what-ci-logs-already-hold)). The VM boot is under 1 s of that (SOURCED). When measured on 2026-10-02, both backends ran a nix build at every launch; since 2026-11-12 [stockimage.go](../../internal/image/stockimage.go)'s `tagStockImage` gives Apple Container a stock tag too (unmeasured on a Mac), while [orchestrator.go](../../internal/macosuser/orchestrator.go)'s `RunMacosUser` still materializes its darwin floor at launch. |
 | C2 | A Mac container VM is "slow to start" and "still boots slowly" | [direction, problem statement](../reference/macos-no-vm-direction.md#the-macos-direction--three-axes-one-composed-product), [direction, warning](../reference/macos-no-vm-direction.md#refuted-alternatives) | **Partly.** Apple claims sub-second starts; others measured 0.70–0.94 s per `container run`, against 0.19–0.30 s for runtimes that reuse a VM already running (SOURCED). yolo pays it once per fresh launch, not per attach (INFERRED). |
 | C3 | "a RAM ceiling you have to guess ahead of time" | [direction, problem statement](../reference/macos-no-vm-direction.md#the-macos-direction--three-axes-one-composed-product) | **Half.** The ceiling is real and fixed at boot (SOURCED). yolo picks it, not the user: half of host RAM, at least 4 GB, and half the cores, at least 2 (SOURCED by code: [helpers.go](../../internal/cli/run/helpers.go)'s `appleContainerDefaultMemory`, [backendcaps.go](../../internal/cli/run/backendcaps.go)'s `appliedResourceLimits`). |
 | C4 | The VM "still reserves RAM up front" | [direction, warning](../reference/macos-no-vm-direction.md#refuted-alternatives) | **Contradicted.** VZ reserves address space "but doesn't allocate immediately"; pages are backed on first touch (SOURCED). |
@@ -339,7 +341,7 @@ launch, so the two backends' fixed per-launch costs are closer than "VM against 
 
 | Aspect | Apple Container | macos-user |
 | :--- | :--- | :--- |
-| Per-launch host work | an image identity eval and a nix build at every launch (no stock tag), staging, the VM's boot, then the entrypoint's boot steps | a nix eval and a nix build of the darwin floor, a series of root `sudo` staging steps, the bootstrap, then `sandbox-exec` |
+| Per-launch host work | an image identity eval and — when the stock tag misses or `packages:` is set — a nix build (at the 2026-10-02 run it had no stock tag, so it built every launch; `tagStockImage` added the tag on 2026-11-12, unmeasured on a Mac), staging, the VM's boot, then the entrypoint's boot steps | a nix eval and a nix build of the darwin floor, a series of root `sudo` staging steps, the bootstrap, then `sandbox-exec` |
 | Second session | an attach: `container exec` into the running VM | none: every `yolo` is a fresh sandbox |
 | Workspace, home, caches | virtiofs shares of host folders | the Mac's own APFS, read and written natively |
 | Scratch folders | tmpfs, in the VM's RAM | on the Mac's own disk |
@@ -466,7 +468,7 @@ when those counts are equal.
 | Performance and efficiency cores | records both counts; does not pin |
 | Linux and darwin builds of each tool | same versions from one nixpkgs; records each jail's versions |
 | Git refuses a repository another account owns | runs git with `safe.directory=*` on the command line |
-| Apple Container runs a nix build at every launch | left in, because users pay it; the spans `YOLO_TIMING=1` records name it (`image.nix_build`) |
+| Apple Container's per-launch nix build (2026-10-02 run) | left in, because users paid it then (and still pay it when `packages:` is set or the flake moves); the spans `YOLO_TIMING=1` records name it (`image.nix_build`). Since 2026-11-12 `tagStockImage` lets an unchanged stock flake skip it (unmeasured on a Mac) |
 | One-time launch work | done by the warm-up launch, reported apart |
 | `sudo` at every macos-user launch | asks once at the start and keeps the credential fresh; refuses at the start if sudo keeps no credential (`timestamp_timeout=0`), when every launch would ask again; the time a person spends typing a password is not measured |
 | XProtect, and whether the terminal is a developer tool | M12 measures the gap; the operator notes the terminal's setting beside the results |
@@ -535,8 +537,8 @@ the volume is shared, this can damage it; it holds only mise's tool installs, an
 
 ```console
 $ mkdir -p /Users/Shared/yolo/vol-a /Users/Shared/yolo/vol-b
-$ (cd /Users/Shared/yolo/vol-a && YOLO_RUNTIME=container yolo -- sleep 600 </dev/null >/tmp/vol-a.log 2>&1) &
-$ (cd /Users/Shared/yolo/vol-b && YOLO_RUNTIME=container yolo -- sleep 600 </dev/null >/tmp/vol-b.log 2>&1) &
+$ (cd /Users/Shared/yolo/vol-a && YOLO_SETUP=apple-container-self yolo -- sleep 600 </dev/null >/tmp/vol-a.log 2>&1) &
+$ (cd /Users/Shared/yolo/vol-b && YOLO_SETUP=apple-container-self yolo -- sleep 600 </dev/null >/tmp/vol-b.log 2>&1) &
 $ sleep 60; container ls
 $ for c in $(container ls -q | grep '^yolo-vol-'); do container exec "$c" grep ' /mise ' /proc/mounts; done
 ```
@@ -565,51 +567,29 @@ HOLDS — all 9 claims held`, so the sweep was conducted and the second jail sta
 **Fixing it is a trade-off, ruled 2026-10-05 in [OQ-MB1](#OQ-MB1).** No backing gets Apple Container all three
 at once: one store that every workspace shares, the speed of the VM's own disk, and two jails
 running together. The run above points to a volume's disk attaching to one VM at a time, and only
-virtiofs reaches several. Two facts the options rest on:
+virtiofs reaches several. Two facts shaped the choice:
 
 - **A sealed build already takes its `/mise` from a host folder over virtiofs on this
   backend**, a folder of its workspace's own ([seal.go](../../internal/cli/run/seal.go)), so
-  option B's mount is one yolo emits today (read from the code, not run on a Mac).
+  virtiofs was a mount yolo already emitted.
 - **A Linux tool tree can hold names that differ only in case.** python-build-standalone's
   CPython 3.13.16 for `aarch64-unknown-linux-gnu` (release `20261003`, the `install_only` and
   `install_only_stripped` builds alike) lists 25 such pairs, all under `share/terminfo`, such as
   `e/eterm` and `E/Eterm` (MEASURED, from the archive listing). On a case-insensitive APFS
-  volume, macOS's default, each pair is one file (INFERRED).
+  volume, macOS's default, each pair collapses to one file (INFERRED).
 
-1. ✅ <a id="OQ-MB1"></a>**OQ-MB1: What should back an Apple Container jail's `/mise`, now that one jail's volume shuts out the next?**
-
-   Podman's machine-wide volume is untouched either way.
-
-   - **A — A volume per workspace.** Keeps the VM disk's speed and a case-sensitive store. Each
-     workspace downloads its toolchains once and keeps its own copy (Node 24.21.0 for Linux
-     arm64 unpacks to 189 MiB, MEASURED), and `yolo prune` must learn to remove a deleted
-     workspace's volume.
-   - **B — The machine's mise folder over virtiofs, as on Linux.** One shared store and almost
-     no code. Workspace file work over virtiofs ran 3 to 5 times native in [§8](#8-results);
-     `/mise`'s own reads were not measured. The store lands on APFS, where those case pairs
-     collapse.
-
-   _Leaning:_ A. It keeps today's speed and a case-sensitive store, and its costs are one
-   download per workspace and disk that `yolo prune` can reclaim, where B's cost would land on
-   every jail's toolchain reads.
-
-   **Answer:**
-
-   > **Ruled in review 2026-10-05: A, a volume per workspace** (the maintainer's answer: *"A"*). The ruling covers `/mise` alone; the
-   > `~/.cache` question [the file-cost write-up](apple-container-file-cost.md)'s design sketch
-   > raises stays its own. Built the same day as [MB-D1](#MB-D1) to [MB-D8](#MB-D8): each
-   > workspace's jail mounts its own **tool disk**, a term coined here for that volume, named
-   > `<container name>.mise` and created by the launch with a label naming its workspace;
-   > `yolo prune --apply` removes the disk of a workspace that is gone, and the one disk every
-   > jail shared before; `yolo stores` lists every disk with its size, its workspace and whether
-   > prune removes it. Podman's machine-wide volume is untouched. **Unit-tested against the
-   > runtime stand-ins, not run on a Mac.** The check is the Apple Container parity job's
-   > `TestAppleContainerKeeperSweepSparesAKeptJail`: its launch in a second workspace must start
-   > while the first workspace's jail runs, with no `VZErrorDomain Code=2`, so the test passes and
-   > its step summary ends `AC-KEEPER sweep-spares-a-kept-jail (JL-D7) VERDICT: HOLDS` (or
-   > `DOES NOT HOLD`, a finding about the keeper's sweep) instead of `NOT CONDUCTED`. **It has
-   > held on every run since 2026-10-06** on `container` 1.1.0
-   > ([§7](#7-found-on-the-way-two-apple-container-jails-may-mount-one-ext4-disk)).
+**Settled shape ([OQ-MB1](#OQ-MB1), built 2026-10-05 as [MB-D1](#MB-D1) to [MB-D8](#MB-D8)).**
+Each unsealed Apple Container workspace mounts its own **tool disk** — a named ext4 volume
+`<container name>.mise` created by the launch with a label naming its workspace — rather than
+sharing one host folder over virtiofs (rejected because virtiofs ran 3 to 5 times slower than
+native in [§8](#8-results) and case-insensitive APFS collapses case-distinct toolchain files).
+Each workspace downloads its own toolchains once (Node 24.21.0 for Linux arm64 unpacks to
+189 MiB, MEASURED); `yolo prune --apply` reclaims disks whose workspace is gone plus the retired
+shared `yolo-mise-data-v2` disk, and `yolo stores` lists each disk with its allocated size,
+workspace and prune verdict. The ruling covers `/mise` alone (`~/.cache` stays its own question
+in [the file-cost write-up](apple-container-file-cost.md)); Podman's machine-wide volume is
+untouched. The two-jail CI check (`TestAppleContainerKeeperSweepSparesAKeptJail`) has passed on
+every run since 2026-10-06 on `container` 1.1.0.
 
 ## 8. Results
 
@@ -907,12 +887,14 @@ fast. Its design is [vm-local-volumes.md](../design/vm-local-volumes.md).
 ## 10. Decision ledger
 
 Built 2026-10-05; unit-tested against the runtime stand-ins (`internal/prune/misevolumes_test.go`,
-`internal/cli/run/actooldisk_test.go`, `internal/cli/stores/tooldiskrows_test.go`). The hardware
-check named in [OQ-MB1](#OQ-MB1)'s answer has passed on the self-hosted Mac in CI since 2026-10-06.
+`internal/cli/run/actooldisk_test.go`, `internal/cli/stores/tooldiskrows_test.go`). The two-jail CI
+check (`TestAppleContainerKeeperSweepSparesAKeptJail`,
+[§7](#7-found-on-the-way-two-apple-container-jails-may-mount-one-ext4-disk)) has passed on the
+self-hosted Mac since 2026-10-06.
 
 | ID | Ruling / Decision | Date | Built |
 | :--- | :--- | :--- | :--- |
-| [OQ-MB1](#OQ-MB1) | **Maintainer ruling:** A, a volume per workspace behind an Apple Container jail's `/mise`; podman's machine-wide volume untouched | 2026-10-05 | ✅ as MB-D1 to MB-D8; the two-jail check passes in CI since 2026-10-06 ([§7](#7-found-on-the-way-two-apple-container-jails-may-mount-one-ext4-disk)) |
+| <a id="OQ-MB1"></a>[OQ-MB1](#OQ-MB1) | **Maintainer ruling:** A, a volume per workspace behind an Apple Container jail's `/mise` (tool disk `<container name>.mise`); `/mise` alone, podman's machine-wide volume untouched | 2026-10-05 | ✅ as MB-D1 to MB-D8; `TestAppleContainerKeeperSweepSparesAKeptJail` passes in CI since 2026-10-06 ([§7](#7-found-on-the-way-two-apple-container-jails-may-mount-one-ext4-disk)) |
 | <a id="MB-D1"></a>MB-D1 | *Implementation decision.* A workspace's **tool disk** (a term coined here: the named volume an Apple Container jail mounts at `/mise`) is named `<container name>.mise`, the container name being the one yolo derives from the workspace path. The name has no slash, so `container run -v <name>:/mise` reads it as a named volume, an ext4 disk image with case-sensitive names, and never as a host folder over virtiofs; it matches Apple's volume-name pattern. The dot cannot occur in a container name, so the parse back is exact, as the scratch volumes' is | 2026-10-05 | ✅ `TestMiseVolumeNameIsPerWorkspaceAndANamedVolume`, `TestAppleContainerMountsItsWorkspacesOwnToolDisk` |
 | <a id="MB-D2"></a>MB-D2 | *Implementation decision.* The launch creates the disk before the argv names it, on a fresh launch only and never under the seal: `container volume inspect` first, then `container volume create --label org.yolo-jail.owner=yolo --label org.yolo-jail.workspace=<resolved workspace> <name>`. `container run` would create a missing named volume itself, but unlabelled ([Utility.swift:371-403](https://github.com/apple/container/blob/0a48a1bdbfaa7451c810372d98b045fa8b486b6a/Sources/Services/ContainerAPIService/Client/Utility.swift#L371-L403)), and the label is the only way back from a container name, a hash, to a directory the reaper can check. A created disk is said once, in a dim line. A failed create never refuses the launch: it is warned with what it costs and the `container volume rm` that undoes it, and the jail starts as before, on a disk the runtime makes. An existing disk is left as it is, labelled or not | 2026-10-05 | ✅ `TestTheLaunchCreatesTheToolDiskLabelledWithItsWorkspace`, `TestRunContainerCreatesTheToolDiskBeforeTheArgvNamesIt` |
 | <a id="MB-D3"></a>MB-D3 | *Implementation decision.* `yolo prune` removes a tool disk only when its label's workspace does not exist and the label's container name is the disk's. A stat that fails any other way keeps the disk, and so does a disk with no label or a mismatched one; prune counts those, and `yolo stores` lists them as the user's to remove. The runtime refuses a disk any container still names, running or stopped ([VolumesService.swift](https://github.com/apple/container/blob/0a48a1bdbfaa7451c810372d98b045fa8b486b6a/Sources/Services/ContainerAPIService/Server/Volumes/VolumesService.swift)), and prune never forces it. A workspace on a share that is not mounted reads as gone, as the current-image pointers already treat it, and its next launch downloads its tools again. A capture jail's scratch workspace is deleted after each capture, so its disk is one prune removes, and the next capture of that program makes another | 2026-10-05 | ✅ `TestToolDiskStates`, `TestPruneMiseVolumesRemovesOnlyGoneWorkspacesAndTheSharedDisk`, `TestPruneRunListsRemovedWorkspacesToolDisks` |
@@ -968,8 +950,8 @@ macos-user, the `nix` that backend already requires. It installs nothing.
 
 1. **Install what you pulled.** `git pull && just install` in the checkout; `yolo --version`
    should then name the pulled commit, and `type -a yolo` should list one `yolo`. Leave
-   `YOLO_ALLOW_SOURCE_SKEW` unset: with `YOLO_REPO_ROOT` set to a checkout newer than the
-   installed `yolo`, every Apple Container launch refuses.
+   `YOLO_ALLOW_SOURCE_SKEW` unset so a stale installed launcher refuses rather than running
+   against a mismatched bundle.
 2. **Get a green Apple Container CI run of that commit,** the one test of the launch path the
    container column runs on. Let a pending `apple-container.yml` run finish, or start one with
    `gh workflow run apple-container.yml --ref main`, and wait until it is green.
@@ -991,8 +973,8 @@ macos-user, the `nix` that backend already requires. It installs nothing.
 
    ```console
    $ mkdir -p /Users/Shared/yolo/bench-macos-backends && cd /Users/Shared/yolo/bench-macos-backends
-   $ YOLO_RUNTIME=container yolo check --no-build
-   $ YOLO_RUNTIME=macos-user yolo check --no-build
+   $ YOLO_SETUP=apple-container-self yolo check --no-build
+   $ YOLO_SETUP=seatbelt-yolo-account yolo check --no-build
    ```
 
 5. **Keep Spotlight out of the workspace** in System Settings → Spotlight → Search Privacy, by
@@ -1052,11 +1034,14 @@ the awk macOS ships, not observed on a Mac: a `vm_stat` line the harness cannot 
 `-`, and the raw `vm_stat` and `top` output behind every memory row is kept in
 `raw-memory.txt`, so check that file before trusting the memory table.
 
-**On a Mac, 2026-10-02**, with the harness as it stood at `e09919d2`, before the two pre-checks'
-fixes: every phase ran to completion for `container` and `native` ([§8](#8-results)).
-`vm_stat`'s 16 KiB pages were read correctly, and the process diff found exactly one VM process.
-Its jail filter counted yolo's builder VM as a jail, which is fixed above. The `macos-user`
-paths, `sudo` included, have still not run on a Mac.
+**On a Mac, 2026-10-02 and 2026-10-03** ([§8](#8-results)): every phase ran to completion for
+`container` and `native` on 2026-10-02 (with the harness as it stood at `e09919d2`, before the two
+pre-checks' fixes), and `macos-user` and `native` ran on 2026-10-03. `vm_stat`'s 16 KiB pages were
+read correctly, and the process diff found exactly one VM process. Four harness fixes landed in
+Appendix A afterwards and await their re-run on a Mac: skipping `yolo-ac-builder`, ignoring macOS
+per-user agents for `_yolojail` under `/usr/libexec`, `/usr/sbin` or `/System`, trusting the
+clone's `mise.toml` in M8, and using `YOLO_SETUP` (`apple-container-self` /
+`seatbelt-yolo-account`) now that `YOLO_RUNTIME` is removed.
 
 ````sh
 #!/bin/sh
@@ -1535,12 +1520,16 @@ EOF
 launch() {
   case $1 in
     container | macos-user)
+      case $1 in
+        container) l_setup=apple-container-self ;;
+        macos-user) l_setup=seatbelt-yolo-account ;;
+      esac
       if [ "$1" = macos-user ]; then sudo -n -v 2>/dev/null || say "warning: sudo needs a password again"; fi
       if [ -n "${4:-}" ]; then
-        (cd "$BENCH_WS" && YOLO_RUNTIME=$1 YOLO_TIMING=1 "$NODE" "$CTL/timer.js" "$2" "$MARK" \
+        (cd "$BENCH_WS" && YOLO_SETUP=$l_setup YOLO_TIMING=1 "$NODE" "$CTL/timer.js" "$2" "$MARK" \
           yolo run --timing --accept-config-changes -- bash -c "$3")
       else
-        (cd "$BENCH_WS" && YOLO_RUNTIME=$1 YOLO_TIMING=1 "$NODE" "$CTL/timer.js" "$2" "$MARK" \
+        (cd "$BENCH_WS" && YOLO_SETUP=$l_setup YOLO_TIMING=1 "$NODE" "$CTL/timer.js" "$2" "$MARK" \
           yolo run --accept-config-changes -- bash -c "$3")
       fi
       ;;
