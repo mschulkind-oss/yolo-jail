@@ -2,9 +2,9 @@
 title: "Slots are not kinds: implementation plan"
 date: 2026-12-02
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Task 1: add pack-scope agent, exposes/accepts, to, and tolerant-skip schema in internal/packdecl (Slice 1)"
+next: "Graduate slots-and-contributions.md into docs/reference/pack-system.md and rework pi-pack-extensions.md onto exposes"
 depends-on: [slots-and-contributions.md]
 tags: [plan, packs, manifest, declarations, slots, audience]
 summary: "Tree-grounded implementation handoff for slots-and-contributions.md: Tasks 1-4 build Slices 1-4 (schema, resolution and slot-axis applicability, pack-scope surface identity, and shipped manifest migration with pack migrate and skew-test updates)."
@@ -14,8 +14,10 @@ summary: "Tree-grounded implementation handoff for slots-and-contributions.md: T
 
 **Design stamped at:** b6d1dd7de62961724ca22a86d317383241f9f7b4
 
-**Status:** 2026-12-02. Grounded against `7ca419f9b`. Nothing of `exposes` is built yet; Slices 1–4
-remain unbuilt as Tasks 1–4 below.
+**Status:** 2026-12-02 (**BUILT**). Tasks 1–4 are all built: Task 1 (`03d840238`), Task 2
+(`aa5a032fb`), Task 3 (`3ddf6d669`), and Task 4 (shipped agent pack migration,
+`internal/packmigrate/slotspelling.go`, `packoverlay.registrationsOf` slot view,
+`packs/releasedecode_test.go`, `internal/packload/agentsurfaces_test.go`, and docs).
 **Design:** [`slots-and-contributions.md`](slots-and-contributions.md) (all filed rulings settled:
 [`OQ-D1`–`OQ-D5`](slots-and-contributions.md#7-decision-ledger) owner rulings,
 [`SC-D1`](slots-and-contributions.md#SC-D1)–[`SC-D3`](slots-and-contributions.md#SC-D3)

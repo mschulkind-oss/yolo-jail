@@ -623,23 +623,23 @@ func registrationsOf(packs []*packload.Pack, ownKeys map[*packload.Pack]map[mani
 	set *OverlaySet) map[string][]placedRegistration {
 	owned := map[string]manifest.SurfaceKey{}
 	for _, p := range packs {
-		for _, c := range p.Decl.Contributions() {
-			if c.Kind != packdecl.KindFiles || c.Agent == "" || c.Register == nil {
+		for _, s := range p.Decl.Slots() {
+			if s.Register == nil {
 				continue
 			}
-			key, err := manifest.ParseSurfaceID(c.Register.Surface)
+			key, err := manifest.ParseSurfaceID(s.Register.Surface)
 			switch {
 			case err != nil:
 				set.Problems = append(set.Problems, fmt.Sprintf("pack %s: files slot %s: register: %v",
-					p.Name, c.Into, err))
+					p.Name, s.Into, err))
 			case !ownKeys[p][key]:
 				set.Problems = append(set.Problems, fmt.Sprintf("pack %s: files slot %s: register "+
 					"names surface %s, which this pack does not declare — a slot lists the trees "+
 					"landing in it in a surface of its own pack, so declare that surface in a "+
 					"`config` contribution of this pack, or name one it declares",
-					p.Name, c.Into, c.Register.Surface))
+					p.Name, s.Into, s.Register.Surface))
 			default:
-				owned[p.Name+"\x00"+c.Into] = key
+				owned[p.Name+"\x00"+s.Into] = key
 			}
 		}
 	}

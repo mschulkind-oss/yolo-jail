@@ -50,6 +50,7 @@ provider_keys.claude = [
 # launching shell held (a claude started from another claude's shell included). Ruled
 # 2026-10-11 (PP-D14, docs/design/providers-and-profiles-redesign.md).
 provider_env = { claude = { surface = "claude/settings", pointer = "/env" } }
+agent = "claude"
 name = "claude"
 mcp_remote_transports = ["http", "sse"]
 mcp_header_form = "json"
@@ -105,15 +106,15 @@ via = "installer"
 # (docs/reference/agent-briefings.md#budgets-and-the-size-line, BD-D9): it warns when one instruction file is longer than
 # max(40,000, a share of the context window), and the floor applies at a 200,000-token window. A
 # launch warns when this file passes it, naming the next step; it never trims the file.
-[[briefing]]
+[[exposes]]
 after = "host:.claude/CLAUDE.md"
-agent = "claude"
 into = ".claude/CLAUDE.md"
+name = "briefing"
 warns_above_chars = 40000
 
 [[briefing]]
-agents = ["claude"]
 from = "briefing/claude.md"
+to = "claude/briefing"
 
 # Which repository instruction files claude reads, and the one setting that stops it
 # (docs/reference/workspace-instruction-files.md, IF-D7). `claudeMdExcludes` takes absolute-path
@@ -121,7 +122,6 @@ from = "briefing/claude.md"
 # the entries are anchored at the workspace and never match the briefing under the home. The user's
 # own entries survive: this is appended to, never replaced.
 [[instructions]]
-agent = "claude"
 bin = "claude"
 reads = ["AGENTS.md", "CLAUDE.md", "CLAUDE.local.md", ".claude/rules/**"]
 ignore = { list = { surface = "claude/settings", path = "/claudeMdExcludes", add = [
@@ -134,25 +134,25 @@ ignore = { list = { surface = "claude/settings", path = "/claudeMdExcludes", add
 # The rest of what Claude needs to know about yolo, read on demand (docs/reference/agent-briefings.md
 # BD-D2): the briefing above is its pointer.
 [[skills]]
-agents = ["claude"]
+to = "claude/skills"
 
-[[skills]]
-agent = "claude"
+[[exposes]]
 into = ".claude/skills"
+name = "skills"
 project_dirs = [".claude/skills"]
 reserved = ["synced"]
 reserved_notes = { synced = "skills Claude Code syncs from your claude.ai account" }
 
 [[config]]
-config = [{ agent = "claude", defaults = { projects = { "${workspace}" = { hasTrustDialogAccepted = true } } }, managed = { projects = { "${workspace}" = { enableAllProjectMcpServers = true } } }, mode = "rmw", name = "config", path = "~/.claude.json" }]
+config = [{ defaults = { projects = { "${workspace}" = { hasTrustDialogAccepted = true } } }, managed = { projects = { "${workspace}" = { enableAllProjectMcpServers = true } } }, mode = "rmw", name = "config", path = "~/.claude.json" }]
 
 [[config]]
-config = [{ agent = "claude", defaults = { statusLine = { command = "yolo internal footer --agent claude --login 'Claude subscription' --truthy 1,true,yes,on --switch CLAUDE_CODE_USE_BEDROCK=bedrock --switch CLAUDE_CODE_USE_FOUNDRY=foundry --switch CLAUDE_CODE_USE_ANTHROPIC_AWS=anthropic-aws --switch CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD=anthropic-google-cloud --switch CLAUDE_CODE_USE_MANTLE=mantle --switch CLAUDE_CODE_USE_VERTEX=vertex --words bedrock=Bedrock --words 'openai-codex=ChatGPT subscription' --words 'foundry=Microsoft Foundry' --words 'anthropic-aws=Claude Platform on AWS' --words 'anthropic-google-cloud=Claude Platform on Google Cloud' --words 'mantle=Bedrock Mantle' --words 'vertex=Vertex AI' --bridged openai-codex --bridged cerebras --bridged kilo --template '{stdin.model.display_name}{ · |stdin.effort.level} · yolo: {yolo.billing} · {yolo.setup}'", type = "command" } }, name = "settings", path = "~/.claude/settings.json", readsHost = true, retireOnFirstRender = ["yolo-host-synced-settings.json"] }]
+config = [{ defaults = { statusLine = { command = "yolo internal footer --agent claude --login 'Claude subscription' --truthy 1,true,yes,on --switch CLAUDE_CODE_USE_BEDROCK=bedrock --switch CLAUDE_CODE_USE_FOUNDRY=foundry --switch CLAUDE_CODE_USE_ANTHROPIC_AWS=anthropic-aws --switch CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD=anthropic-google-cloud --switch CLAUDE_CODE_USE_MANTLE=mantle --switch CLAUDE_CODE_USE_VERTEX=vertex --words bedrock=Bedrock --words 'openai-codex=ChatGPT subscription' --words 'foundry=Microsoft Foundry' --words 'anthropic-aws=Claude Platform on AWS' --words 'anthropic-google-cloud=Claude Platform on Google Cloud' --words 'mantle=Bedrock Mantle' --words 'vertex=Vertex AI' --bridged openai-codex --bridged cerebras --bridged kilo --template '{stdin.model.display_name}{ · |stdin.effort.level} · yolo: {yolo.billing} · {yolo.setup}'", type = "command" } }, name = "settings", path = "~/.claude/settings.json", readsHost = true, retireOnFirstRender = ["yolo-host-synced-settings.json"] }]
 
 [[autonomy]]
-autonomous.config = [{ agent = "claude", managed = { permissions = { additionalDirectories = ["/"], allow = [], defaultMode = "acceptEdits", deny = [] }, skipDangerousModePermissionPrompt = true }, name = "settings", path = "~/.claude/settings.json" }]
+autonomous.config = [{ managed = { permissions = { additionalDirectories = ["/"], allow = [], defaultMode = "acceptEdits", deny = [] }, skipDangerousModePermissionPrompt = true }, name = "settings", path = "~/.claude/settings.json" }]
 autonomous.launch = [{ bin = "claude", flags = ["--dangerously-skip-permissions"] }]
-guarded.config = [{ agent = "claude", managed = { permissions = { defaultMode = "default" }, skipDangerousModePermissionPrompt = false }, name = "settings", path = "~/.claude/settings.json" }]
+guarded.config = [{ managed = { permissions = { defaultMode = "default" }, skipDangerousModePermissionPrompt = false }, name = "settings", path = "~/.claude/settings.json" }]
 replace = true
 
 [[state]]

@@ -1,4 +1,5 @@
 model_list_check = { oh-omp = {} }
+agent = "oh-omp"
 name = "omp"
 # EACH SESSION'S OWN CONFIG DIRECTORY (docs/design/per-session-profiles.md §7, SP-D37): oh-omp
 # reads stock pi's PI_CODING_AGENT_DIR (`new DirResolver(process.env.PI_CODING_AGENT_DIR)`) and
@@ -121,25 +122,24 @@ provider_sets = true
 via = "npm"
 install = false
 
-[[briefing]]
+[[exposes]]
 after = "host:.oh-omp/agent/AGENTS.md"
-agent = "oh-omp"
 into = ".oh-omp/agent/AGENTS.md"
+name = "briefing"
 
 # UNSUPPORTED: oh-omp documents no setting that stops it reading these files.
 [[instructions]]
-agent = "oh-omp"
 bin = "oh-omp"
 reads = ["AGENTS.md"]
 
-[[skills]]
-agent = "oh-omp"
+[[exposes]]
 into = ".oh-omp/agent/skills"
+name = "skills"
 
 [[config]]
 config = [
-  { agent = "oh-omp", mode = "computed", name = "models", path = "~/.oh-omp/agent/models.yml" },
-  { agent = "oh-omp", name = "settings", path = "~/.oh-omp/agent/config.yml" },
+  { mode = "computed", name = "models", path = "~/.oh-omp/agent/models.yml" },
+  { name = "settings", path = "~/.oh-omp/agent/config.yml" },
 ]
 
 [[state]]

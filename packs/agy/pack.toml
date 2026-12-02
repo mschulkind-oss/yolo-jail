@@ -1,3 +1,4 @@
+agent = "agy"
 name = "agy"
 
 # Where the install hint's name came from, checked 2026-10-02. A cask, so "brew-cask".
@@ -13,35 +14,34 @@ update = ["update"]
 url = "https://antigravity.google/cli/install.sh"
 via = "installer"
 
-[[briefing]]
+[[exposes]]
 after = "host:.gemini/config/AGENTS.md"
-agent = "agy"
 into = ".gemini/config/AGENTS.md"
+name = "briefing"
 
 # UNSUPPORTED: agy has no setting that stops it reading these files.
 [[instructions]]
-agent = "agy"
 bin = "agy"
 reads = ["GEMINI.md", "AGENTS.md"]
 
-[[skills]]
-agent = "agy"
+[[exposes]]
 into = ".gemini/config/skills"
+name = "skills"
 project_dirs = [".agents/skills"]
 
 [[config]]
-config = [{ agent = "agy", defaults = { mcpServers = {} }, mode = "computed", name = "mcp", path = "~/.gemini/antigravity-cli/mcp_config.json" }]
+config = [{ defaults = { mcpServers = {} }, mode = "computed", name = "mcp", path = "~/.gemini/antigravity-cli/mcp_config.json" }]
 
 [[config]]
 config = [
-  { agent = "agy", defaults = { statusLine = { command = "yolo internal footer --agent agy --login 'Google AI subscription' --template 'yolo: {yolo.billing} · {yolo.setup}'", stack_with_default = true, type = "command" } }, name = "settings", path = "~/.gemini/antigravity-cli/settings.json" },
-  { agent = "agy", name = "onboarding", path = "~/.gemini/antigravity-cli/cache/onboarding.json" },
+  { defaults = { statusLine = { command = "yolo internal footer --agent agy --login 'Google AI subscription' --template 'yolo: {yolo.billing} · {yolo.setup}'", stack_with_default = true, type = "command" } }, name = "settings", path = "~/.gemini/antigravity-cli/settings.json" },
+  { name = "onboarding", path = "~/.gemini/antigravity-cli/cache/onboarding.json" },
 ]
 
 [[autonomy]]
-autonomous.config = [{ agent = "agy", managed = { permissionMode = "allow", trustedWorkspaces = ["/workspace"] }, name = "settings", path = "~/.gemini/antigravity-cli/settings.json" }]
+autonomous.config = [{ managed = { permissionMode = "allow", trustedWorkspaces = ["/workspace"] }, name = "settings", path = "~/.gemini/antigravity-cli/settings.json" }]
 autonomous.launch = [{ bin = "agy", flags = ["--dangerously-skip-permissions"] }]
-guarded.config = [{ agent = "agy", managed = { toolPermission = "strict" }, name = "settings", path = "~/.gemini/antigravity-cli/settings.json" }]
+guarded.config = [{ managed = { toolPermission = "strict" }, name = "settings", path = "~/.gemini/antigravity-cli/settings.json" }]
 replace = true
 
 [[state]]

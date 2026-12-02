@@ -23,6 +23,7 @@ model_list_check.pi.references.scope = "/subagents/modelScope/allow"
 model_list_check.pi.references.selection.model = "/defaultModel"
 model_list_check.pi.references.selection.provider = "/defaultProvider"
 model_list_check.pi.references.surface = "pi/settings"
+agent = "pi"
 name = "pi"
 # pi's remote MCP form is streamable HTTP only: stock pi 1.0.1 takes `url`, `headers` and an
 # `oauth` table, and rejects the legacy SSE transport (dist/core/mcp-servers.js,
@@ -163,20 +164,19 @@ refresh.only_if.project_files = [".pi/settings.json"]
 temp_caches = ["jiti"]
 via = "npm"
 
-[[briefing]]
+[[exposes]]
 after = "host:.pi/agent/AGENTS.md"
-agent = "pi"
 into = ".pi/agent/AGENTS.md"
+name = "briefing"
 
 [[briefing]]
-agents = ["pi"]
 from = "briefing/pi.md"
+to = "pi/briefing"
 
 # pi's `--no-context-files` also drops the agent-dir AGENTS.md, which is the briefing, so the
 # briefing file is handed back through `--append-system-prompt`, which takes a file's contents
 # (docs/reference/workspace-instruction-files.md, IF-D8). The `.pi/` files are not covered.
 [[instructions]]
-agent = "pi"
 bin = "pi"
 reads = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"]
 ignore = { launch = { flags = ["--no-context-files"] }, still_read = [".pi/SYSTEM.md", ".pi/APPEND_SYSTEM.md"] }
@@ -185,39 +185,40 @@ redeliver = { flag = "--append-system-prompt", file = ".pi/agent/AGENTS.md" }
 # The rest of what pi needs to know about yolo, read on demand (docs/reference/agent-briefings.md
 # BD-D2): the briefing above is its pointer.
 [[skills]]
-agents = ["pi"]
+to = "pi/skills"
 
-[[skills]]
-agent = "pi"
+[[exposes]]
 into = ".pi/agent/skills"
+name = "skills"
 project_dirs = [".pi/skills", ".agents/skills"]
 
-[[files]]
+[[exposes]]
 # Where a pack gives pi one folder laid out as a pi package (extensions/, themes/,
-# prompts/), with {"kind": "files", "agents": ["pi"], "from": "<folder>"}. Each folder is
+# prompts/), with `[[files]]` naming `to = "pi/packages"` and `from = "<folder>"`. Each folder is
 # listed in settings.json's `packages`, which loads every file in it with no list
 # (docs/reference/pack-system.md, pi packages). Outside every folder pi scans by itself, so a folder
 # loads only while its pack is selected.
-agent = "pi"
+accepts = "tree"
 expects = ["extensions", "themes", "skills", "prompts", "package.json"]
 into = ".pi/agent/yolo-packs"
+name = "packages"
 register = { path = "/packages", surface = "pi/settings" }
 
 # The active profile set's provider policy (docs/reference/simultaneous-auth-and-pack-isolation.md):
 # reads YOLO_PI_PROVIDER_POLICY, which the env derive sets only with a profile.
 [[config]]
 config = [
-  { agent = "pi", defaults = { theme = "light/dark" }, name = "settings", path = "~/.pi/agent/settings.json", readsHost = true, retireOnFirstRender = ["yolo-host-synced-settings.json"] },
-  { agent = "pi", defaults = { providers = {} }, mode = "computed", name = "models", path = "~/.pi/agent/models.json" },
-  { agent = "pi", mode = "computed", name = "codex-models", path = "~/.pi/agent/yolo-openai-codex-models.json" },
-  { agent = "pi", mode = "computed", name = "model-lists", path = "~/.pi/agent/yolo-model-lists.json" },
-  { agent = "pi", defaults = { mcpServers = {} }, name = "mcp", path = "~/.pi/agent/mcp.json", retireIfMatchesRender = ["mcp-adapter.json"] },
-  { agent = "pi", name = "subagents-mcp", notAtHost = "~/.config/mcp/mcp.json is a cross-tool MCP file you keep, and at the host your MCP servers go to pi's own ~/.pi/agent/mcp.json instead; it is written only in a jail", path = "~/.config/mcp/mcp.json", whenListed = { matches = "(^npm:|/)pi-subagents(@[^/]*)?(\\.git)?$", member = "source", path = "/packages", surface = "pi/settings" } },
+  { defaults = { theme = "light/dark" }, name = "settings", path = "~/.pi/agent/settings.json", readsHost = true, retireOnFirstRender = ["yolo-host-synced-settings.json"] },
+  { defaults = { providers = {} }, mode = "computed", name = "models", path = "~/.pi/agent/models.json" },
+  { mode = "computed", name = "codex-models", path = "~/.pi/agent/yolo-openai-codex-models.json" },
+  { mode = "computed", name = "model-lists", path = "~/.pi/agent/yolo-model-lists.json" },
+  { defaults = { mcpServers = {} }, name = "mcp", path = "~/.pi/agent/mcp.json", retireIfMatchesRender = ["mcp-adapter.json"] },
+  { name = "subagents-mcp", notAtHost = "~/.config/mcp/mcp.json is a cross-tool MCP file you keep, and at the host your MCP servers go to pi's own ~/.pi/agent/mcp.json instead; it is written only in a jail", path = "~/.config/mcp/mcp.json", whenListed = { matches = "(^npm:|/)pi-subagents(@[^/]*)?(\\.git)?$", member = "source", path = "/packages", surface = "pi/settings" } },
 ]
 
 [[autonomy]]
-autonomous.config = [{ agent = "pi", managed = { defaultProjectTrust = "always" }, name = "settings", path = "~/.pi/agent/settings.json" }]
-guarded.config = [{ agent = "pi", managed = { defaultProjectTrust = "ask" }, name = "settings", path = "~/.pi/agent/settings.json" }]
+autonomous.config = [{ managed = { defaultProjectTrust = "always" }, name = "settings", path = "~/.pi/agent/settings.json" }]
+guarded.config = [{ managed = { defaultProjectTrust = "ask" }, name = "settings", path = "~/.pi/agent/settings.json" }]
 
 [[env]]
 vars = { PI_TELEMETRY = "0" }

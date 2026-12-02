@@ -1731,27 +1731,24 @@ declarations only ever ADD ([P3 (briefing defaults)](#briefing-p3)):
 - A destination governs nothing, so an agent pack's `{agent, into}` line never switches off its
   own pack's broadcast.
 
-So `{"kind": "briefing", "from": "files/pi-rules.md", "agents": ["pi"]}` beside a `briefing/`
-directory delivers **both**: `pi-rules.md` to pi, and every `briefing/` file to every agent.
-Naming `briefing/pi.md` the same way narrows that one file and leaves the rest broadcasting. The
-order of the `contributes` list never changes which files are delivered, or where.
+So `[[briefing]]` with `from = "files/pi-rules.md"` and `to = "pi/briefing"` beside a `briefing/`
+directory delivers **both**: `pi-rules.md` to pi, and every `briefing/` file to every selected
+agent's `briefing` slot. Naming `briefing/pi.md` the same way narrows that one file and leaves the
+rest broadcasting. The order of the declarations never changes which files are delivered, or where.
 
-**A shipped agent pack addresses its own prose to its own agent.** The claude and pi packs each
-ship one pointer, `briefing/claude.md` as `{"kind": "briefing", "from": "briefing/claude.md",
-"agents": ["claude"]}` (`briefing/pi.md` and `["pi"]` for pi), and an addressed `skills` line for
-the `yolo-claude` or `yolo-pi` skill it points at, because both are about that agent's own tools: named by no
-line it would broadcast to every agent, and a content `into` narrows only at the host notch
-([below](#briefing-non-goals)). Their destination lines keep `into` and take no `agents`, and
-content in an agent pack may name only that pack's own agent; `TestShippedAgentPacksKeepIntoForSkew`
-holds both. The addressed line opens a version-skew window: an entrypoint older than the
-audiences field (first released in v0.9.0) refuses it, and the boot fails. `just install` and a
-release each publish the host `yolo` and the entrypoint together, so only a from-source launch
-(`YOLO_REPO_ROOT`) can pair a newer host with such an entrypoint, and the source-skew gate
-refuses that launch only when the checkout contains the binary's commit. Measured, the line
-widens no window, since those older readers already refuse every launch that selects claude or pi
-for other reasons: pi's own manifest, and the bedrock pack, which both agents `need`. Whether to
-accept the window is not ruled ([DS-D33](jail-home.md#DS-D33),
-[OQ-D6](../design/slots-and-contributions.md#OQ-D6)).
+**A shipped agent pack declares its agent identity once at pack scope (`agent = "<bin>"`),
+declares its destinations as `[[exposes]]` slots, and addresses its own prose to its own agent
+via `to`.** The claude and pi packs each ship one pointer — `briefing/claude.md` with
+`to = "claude/briefing"` (`briefing/pi.md` with `to = "pi/briefing"` for pi) — and an addressed
+`[[skills]]` line (`to = "claude/skills"`, `to = "pi/skills"`) for the `yolo-claude` or `yolo-pi`
+skill it points at, because both are about that agent's own tools: named by no line it would
+broadcast to every agent, and a content `into` narrows only at the host notch
+([below](#briefing-non-goals)). `TestEveryAgentPackDeclaresItsBriefingIdentity` pins that each
+shipped agent pack declares its pack-scope `agent`, exposes a `briefing` slot, and addresses only
+its own agent's slots; `packs/releasedecode_test.go` guards the last-release decode boundary under
+`guardNoRestageOnAttach` ([SC-D4](../design/slots-and-contributions.md#SC-D4)). Legacy
+`{agent, into}` destinations and `agents = [...]` selectors remain readable on user packs during
+the compatibility window and are rewritten by `yolo pack migrate`.
 
 **Two content contributions naming one source are refused**, naming both
 ([`OQ-PB5`](#oq-pb5)): the same cleaned `from`, or
@@ -1950,16 +1947,20 @@ file in the pack. Each route keeps the bit as follows:
 `executables` claim that names this guarantee. This is an implementation decision of 2026-10-17,
 made in place of a declarative `mode` key, which every route above made unnecessary.
 
-`files` also carries the `agent`/`agents` pair, and it is the kind where the two spellings are
-**two different declarations** rather than one field used two ways:
+**Slots (`[[exposes]]`) and slot addressing (`to`)** split receiving from supplying across
+`briefing`, `skills`, and `files` ([`slots-and-contributions.md`](../design/slots-and-contributions.md)):
 
 | Written | What it is | Fields |
 | :--- | :--- | :--- |
-| `{kind:"files", agent:"pi", into:".pi/agent/yolo-packs"}` | a **slot** — where content addressed to `pi` lands | `agent` + `into`, and **no `from`** |
-| `{kind:"files", agents:["pi"], from:"files/pi"}` | a **contribution** — this pack's tree, for whoever owns `pi` | `agents` + `from`, and no `into` |
+| `agent = "pi"` + `[[exposes]]` `{name = "packages", into = ".pi/agent/yolo-packs", accepts = "tree"}` | a **slot** — what this agent pack accepts and where it lands | pack-scope `agent`, plus `name`, `into`, and `accepts` (`"briefing"`, `"skills"`, or `"tree"`; omitted on reserved `briefing`/`skills` slots) |
+| `[[files]]` `{to = "pi/packages", from = "files/pi"}` | a **contribution** — this pack's tree, addressed to `<agent>/<slot>` | `to` (scalar or non-empty list) + `from`, and no `into` |
 
-A slot ships nothing, so it makes no mount and writes no file; a contribution addressed to it
-lands in a **subdirectory of the slot named for the contributing pack** —
+Legacy `{agent, into}` destinations and `agents = [...]` selectors remain readable on user packs
+during the compatibility window and are rewritten to `agent`, `[[exposes]]`, and `to` by
+`yolo pack migrate` ([SC-D4](../design/slots-and-contributions.md#SC-D4)).
+
+A slot ships nothing, so it makes no mount and writes no file; a `files` contribution addressed to
+it lands in a **subdirectory of the slot named for the contributing pack** —
 `.pi/agent/yolo-packs/<pack>` — at **both notches**, through one resolver
 ([`packload.SlotLanding`](../../internal/packload/mergedest.go)). Two facts follow, and both are
 the reason the layout is what it is: many packs can address one slot without a
@@ -1969,16 +1970,17 @@ inside it is the nested-mount conflict `files` was reshaped to remove
 ([`OQ-4`](../design/pi-pack-extensions.md#10-decision-ledger)/[`OQ-6`](../design/pi-pack-extensions.md#10-decision-ledger)).
 
 > [!WARNING]
-> **One slot per agent, and one addressed tree per agent per pack; a second of either is a load
-> error**, naming the first entry's index. Two SLOTS: the address a content pack writes is the agent
-> NAME, so `{"agents":["pi"]}` names both and there is no answer to "which one". Two addressed
-> TREES from one pack: the landing path carries the contributing pack, so both name one directory —
-> which the jail cannot honor at all (podman refuses the duplicate mount) and the host would merge
-> in silence. The remedy for the second is one `from` directory holding both trees. Two slots for
-> two DIFFERENT agents, or two trees addressed to different agents, are fine.
+> **Unique slot `name` per agent pack, and at most one addressed `files` tree per pack per slot**
+> ([SC-D7](../design/slots-and-contributions.md#SC-D7)). An agent pack may expose as many
+> uniquely named `[[exposes]]` slots as it needs (duplicate slot names within one pack are a
+> strict load error). On the sender side, two `[[files]]` trees from one pack targeting the same
+> slot resolve to one `<slot>/<pack>` directory — which the jail cannot mount twice and the host
+> would merge in silence — so a second tree from one pack to one slot is a load error (remedy: one
+> `from` directory holding both trees). `briefing` and `skills` keep allowing multiple
+> contributions per pack to one slot.
 
-**A slot may REGISTER the trees that land in it**, with `register`: `{"surface": "<agent>/<name>",
-"path": "<pointer>"}`. For each tree delivered there, core appends `~/<landing>` to that array as a
+**A slot may REGISTER the trees that land in it**, with `register = { surface = "<agent>/<name>",
+path = "<pointer>" }`. For each tree delivered there, core appends `~/<landing>` to that array as a
 `config-list` entry of the CONTRIBUTING pack, so the entry sits beside the user's own, is captured
 per entry in a jail, is recorded as inserted at the host, and leaves when its pack is dropped or
 `yolo host apply --revert` runs. `surface` must be one the slot's own pack declares (anything else
@@ -1987,14 +1989,14 @@ replaces the default `~/{landing}`, holding `{landing}` and no other token. `exp
 top-level entries a well-formed tree holds, and a tree holding none of them is warned about by
 `pack lint`, `pack footprint` and `yolo check`, never refused; when `expects` names `skills`,
 `pack lint` also notes a tree holding a `skills/` folder, whose skills reach that one agent, while
-the `skills` kind reaches every agent. Both fields are a slot's alone. A tree whose `from` is not
-in the staged pack (a typo, or an only/exclude filter that dropped it) is neither mounted nor
+the `skills` kind reaches every agent. Both fields are a tree slot's alone. A tree whose `from` is
+not in the staged pack (a typo, or an only/exclude filter that dropped it) is neither mounted nor
 listed. The landing is spelled with the pack's name in `packs` at both notches, even in a jail,
 which otherwise names a configured pack by its staged directory.
-`packs/pi` is the one user: its slot at `.pi/agent/yolo-packs` registers into `pi/settings`
-`/packages`, because pi loads a listed folder as a package, every file in its `extensions/`,
-`themes/` and `prompts/` with no list, so a pack gives pi one
-`{"kind":"files","agents":["pi"],"from":"<folder>"}`
+`packs/pi` is the one user: its `[[exposes]]` slot `packages` at `.pi/agent/yolo-packs` registers
+into `pi/settings` `/packages`, because pi loads a listed folder as a package, every file in its
+`extensions/`, `themes/` and `prompts/` with no list, so a pack gives pi one
+`[[files]]` with `to = "pi/packages"` and `from = "<folder>"`
 ([pi packages](#pi-packages), [`registration.go`](../../internal/packload/registration.go)).
 
 The join lives in destination borrowing rather than in either notch's renderer, which is why the

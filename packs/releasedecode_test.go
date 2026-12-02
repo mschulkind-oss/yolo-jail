@@ -180,6 +180,106 @@ const pinAttachLeavesAnOlderJailsTree = "TestAnAttachToAJailTheLastReleaseLaunch
 // provider declares api_key_env_name as a list where v0.10.0's packdecl declares a string, and pi
 // declares two hooks v0.10.0 does not know.
 var knownReleaseBreaks = []knownReleaseBreak{
+	// Measured against v0.20.1 on 2026-12-02: the eight shipped agent packs migrated to
+	// pack-scope `agent`, `[[exposes]]` slots, and `to` slot addressing (SC-D4,
+	// docs/design/slots-and-contributions.md). v0.20.1's reader does not know top-level `agent`,
+	// `[[exposes]]`, or `to` (skipping them), and its older `instructions`/surface/autonomy
+	// decoders require per-entry `agent`. An old jail keeps its staged pack tree on attach, and
+	// a fresh launch mounts this tree's binaries.
+	{release: "v0.20.1", pack: "agy", problem: `unknown field "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("agent")},
+	{release: "v0.20.1", pack: "agy", problem: `unknown kind "exposes"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("exposes")},
+	{release: "v0.20.1", pack: "agy", problem: `needs "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+	{release: "v0.20.1", pack: "agy", problem: `missing "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+
+	{release: "v0.20.1", pack: "claude", problem: `unknown field "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("agent")},
+	{release: "v0.20.1", pack: "claude", problem: `unknown kind "exposes"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("exposes")},
+	{release: "v0.20.1", pack: "claude", problem: `unknown field "to"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("to")},
+	{release: "v0.20.1", pack: "claude", problem: `needs "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+	{release: "v0.20.1", pack: "claude", problem: `missing "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+
+	{release: "v0.20.1", pack: "codex", problem: `unknown field "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("agent")},
+	{release: "v0.20.1", pack: "codex", problem: `unknown kind "exposes"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("exposes")},
+	{release: "v0.20.1", pack: "codex", problem: `needs "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+	{release: "v0.20.1", pack: "codex", problem: `missing "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+
+	{release: "v0.20.1", pack: "copilot", problem: `unknown field "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("agent")},
+	{release: "v0.20.1", pack: "copilot", problem: `unknown kind "exposes"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("exposes")},
+	{release: "v0.20.1", pack: "copilot", problem: `needs "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+	{release: "v0.20.1", pack: "copilot", problem: `missing "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+
+	{release: "v0.20.1", pack: "muse-code", problem: `unknown field "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("agent")},
+	{release: "v0.20.1", pack: "muse-code", problem: `unknown kind "exposes"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("exposes")},
+	{release: "v0.20.1", pack: "muse-code", problem: `needs "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+	{release: "v0.20.1", pack: "muse-code", problem: `missing "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+
+	{release: "v0.20.1", pack: "omp", problem: `unknown field "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("agent")},
+	{release: "v0.20.1", pack: "omp", problem: `unknown kind "exposes"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("exposes")},
+	{release: "v0.20.1", pack: "omp", problem: `needs "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+	{release: "v0.20.1", pack: "omp", problem: `missing "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+
+	{release: "v0.20.1", pack: "opencode", problem: `unknown field "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("agent")},
+	{release: "v0.20.1", pack: "opencode", problem: `unknown kind "exposes"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("exposes")},
+	{release: "v0.20.1", pack: "opencode", problem: `needs "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+	{release: "v0.20.1", pack: "opencode", problem: `missing "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+
+	{release: "v0.20.1", pack: "pi", problem: `unknown field "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("agent")},
+	{release: "v0.20.1", pack: "pi", problem: `unknown kind "exposes"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("exposes")},
+	{release: "v0.20.1", pack: "pi", problem: `unknown field "to"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("to")},
+	{release: "v0.20.1", pack: "pi", problem: `needs "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+	{release: "v0.20.1", pack: "pi", problem: `missing "agent"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+
 	// Measured against v0.20.1 on 2026-11-26: omp's program declares `herdr_agent`, the name herdr
 	// knows it by. v0.20.1's strict program decoder skips a program carrying a field it does not
 	// know, so an older jail handed this tree would lose oh-omp. An old jail keeps its staged tree
@@ -659,6 +759,8 @@ func TestShippedPacksDecodeUnderTheLastRelease(t *testing.T) {
 				}
 				b := knownReleaseBreaks[i]
 				switch {
+				case scheduled[i]:
+					continue // grouped list entries (e.g. multiple [[exposes]] or to entries) can share one repair
 				case repaired[i]:
 					t.Errorf("the repair for the known skipped field %s/%q did not take: %s's reader still skips it",
 						b.pack, b.problem, release)
@@ -666,6 +768,7 @@ func TestShippedPacksDecodeUnderTheLastRelease(t *testing.T) {
 					t.Errorf("the known skipped field %s/%q has no repair for %s's reader", b.pack, b.problem, release)
 				default:
 					repaired[i] = true
+					scheduled[i] = true
 					repairs = append(repairs, i)
 				}
 			}
@@ -969,7 +1072,8 @@ func knownSkippedBreakFor(release, pack, skipped string) int {
 		strings.Contains(skipped, "keeping the autonomy contribution without its unknown field") ||
 		strings.Contains(skipped, "keeping the blocked-tool contribution") ||
 		strings.Contains(skipped, "skipping the env contribution") ||
-		strings.Contains(skipped, "skipping the briefing contribution")
+		strings.Contains(skipped, "skipping the briefing contribution") ||
+		strings.Contains(skipped, "skipping the skills contribution")
 	kindSkip := strings.Contains(skipped, "skipping unknown kind")
 	if !fieldSkip && !kindSkip {
 		return -1

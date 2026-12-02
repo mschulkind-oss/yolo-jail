@@ -1,4 +1,5 @@
 model_list_check = { codex = { rules = [{ platform = "aws-bedrock", makers = ["openai"] }] } }
+agent = "codex"
 name = "codex"
 mcp_remote_transports = ["http"]
 # CODEX BRINGS ITS OWN PROVIDER (docs/design/provider-enablement.md OQ-PE2): packs/codex-auth
@@ -81,28 +82,27 @@ url = "https://chatgpt.com/codex/install.sh"
 versions_dir = ".codex/packages/standalone/releases"
 via = "installer"
 
-[[briefing]]
+[[exposes]]
 after = "host:.codex/AGENTS.md"
-agent = "codex"
 into = ".codex/AGENTS.md"
+name = "briefing"
 
 # `project_doc_max_bytes = 0` stops codex loading a project's AGENTS.md; its global
 # ~/.codex/AGENTS.md, the briefing, loads separately (docs/reference/workspace-instruction-files.md).
 [[instructions]]
-agent = "codex"
 bin = "codex"
 reads = ["AGENTS.override.md", "AGENTS.md"]
 ignore = { set = { surface = "codex/config", config = { project_doc_max_bytes = 0 } }, host_launch = ["-c", "project_doc_max_bytes=0"] }
 
-[[skills]]
-agent = "codex"
+[[exposes]]
 into = ".codex/skills"
+name = "skills"
 project_dirs = [".codex/skills", ".agents/skills"]
 
 [[config]]
 config = [
-  { agent = "codex", managed = { projects = { "${workspace}" = { trust_level = "trusted" } } }, unset = ["/tui/model_availability_nux"], name = "config", path = "~/.codex/config.toml", retireOnFirstRender = ["yolo-managed-mcp-servers.json"] },
-  { agent = "codex", mode = "computed", name = "model-list", notAtHost = "`yolo host -- codex` composes this list for its own launch, in-process, and builds codex's model menu from it without the file, so at the host the file would name models nothing reads", path = "~/.codex/yolo-model-list.json" },
+  { managed = { projects = { "${workspace}" = { trust_level = "trusted" } } }, unset = ["/tui/model_availability_nux"], name = "config", path = "~/.codex/config.toml", retireOnFirstRender = ["yolo-managed-mcp-servers.json"] },
+  { mode = "computed", name = "model-list", notAtHost = "`yolo host -- codex` composes this list for its own launch, in-process, and builds codex's model menu from it without the file, so at the host the file would name models nothing reads", path = "~/.codex/yolo-model-list.json" },
 ]
 
 [[env]]
@@ -115,9 +115,9 @@ served_by = "openai-auth-broker"
 vars = { CODEX_REFRESH_TOKEN_URL_OVERRIDE = "http://{listen}/oauth/token" }
 
 [[autonomy]]
-autonomous.config = [{ agent = "codex", managed = { approval_policy = "never", features = { daemon_auto_start = false }, sandbox_mode = "danger-full-access" }, name = "config", path = "~/.codex/config.toml" }]
+autonomous.config = [{ managed = { approval_policy = "never", features = { daemon_auto_start = false }, sandbox_mode = "danger-full-access" }, name = "config", path = "~/.codex/config.toml" }]
 autonomous.launch = [{ bin = "codex", flags = ["--dangerously-bypass-approvals-and-sandbox"] }]
-guarded.config = [{ agent = "codex", managed = { approval_policy = "on-request", sandbox_mode = "workspace-write" }, name = "config", path = "~/.codex/config.toml" }]
+guarded.config = [{ managed = { approval_policy = "on-request", sandbox_mode = "workspace-write" }, name = "config", path = "~/.codex/config.toml" }]
 replace = true
 
 [[state]]

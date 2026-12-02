@@ -4474,15 +4474,11 @@ func (m *Manifest) validateProviderNames() []string {
 	return problems
 }
 
-// validateContributionAt reports the structural problems of ONE contributes entry,
+// validateContributionAtWithPackAgent reports the structural problems of ONE contributes entry,
 // labeled with its index. Shared by the strict path (validateContributions, which
 // validates every entry) and the tolerant path (DecodeTolerant, which validates only
 // the entries it keeps but labels them by their ORIGINAL index — the position the
 // author sees in pack.json — so a skipped unknown kind never shifts a sibling's label).
-func validateContributionAt(i int, c Contribution) []string {
-	return validateContributionAtWithPackAgent(i, c, "")
-}
-
 func validateContributionAtWithPackAgent(i int, c Contribution, packAgent string) []string {
 	label := fmt.Sprintf("contributes[%d]", i)
 	if c.Kind == "" {

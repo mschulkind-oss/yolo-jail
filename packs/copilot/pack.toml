@@ -1,4 +1,5 @@
 model_list_check = { copilot = {} }
+agent = "copilot"
 name = "copilot"
 # THE COPILOT CLI BRINGS ITS OWN PROVIDER (docs/design/provider-enablement.md OQ-PE3, PE-D5):
 # packs/copilot-auth declares the `github-copilot` provider and the `copilot` profile, and
@@ -52,23 +53,22 @@ update = ["update"]
 url = "https://gh.io/copilot-install"
 via = "installer"
 
-[[briefing]]
+[[exposes]]
 after = "host:.copilot/copilot-instructions.md"
-agent = "copilot"
 into = ".copilot/copilot-instructions.md"
+name = "briefing"
 
 # UNSUPPORTED for ignore and replace: `--no-custom-instructions` drops every custom-instruction
 # source, the personal ~/.copilot/copilot-instructions.md (the briefing) included, and nothing
 # re-delivers it (docs/reference/workspace-instruction-files.md, Appendix A). The launch continues and
 # says copilot still reads these files.
 [[instructions]]
-agent = "copilot"
 bin = "copilot"
 reads = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".github/instructions/**", ".claude/rules/**"]
 
-[[skills]]
-agent = "copilot"
+[[exposes]]
 into = ".copilot/skills"
+name = "skills"
 project_dirs = [".github/skills", ".agents/skills", ".claude/skills"]
 
 # config.json is Copilot's own state (its login, trusted folders) under a `//` comment header
@@ -76,15 +76,15 @@ project_dirs = [".github/skills", ".agents/skills", ".claude/skills"]
 # config.json with Copilot's comment header", which says why the surface stays here).
 [[config]]
 config = [
-  { agent = "copilot", defaults = { yolo = true }, mode = "rmw", name = "config", path = "~/.copilot/config.json" },
-  { agent = "copilot", defaults = { statusLine = { command = "test ! -r ~/.copilot/yolo/footer.sh || sh ~/.copilot/yolo/footer.sh", type = "command" } }, mode = "rmw", name = "settings", path = "~/.copilot/settings.json" },
+  { defaults = { yolo = true }, mode = "rmw", name = "config", path = "~/.copilot/config.json" },
+  { defaults = { statusLine = { command = "test ! -r ~/.copilot/yolo/footer.sh || sh ~/.copilot/yolo/footer.sh", type = "command" } }, mode = "rmw", name = "settings", path = "~/.copilot/settings.json" },
 ]
 
 [[config]]
-config = [{ agent = "copilot", defaults = { lspServers = {} }, mode = "computed", name = "lsp", path = "~/.copilot/lsp-config.json" }]
+config = [{ defaults = { lspServers = {} }, mode = "computed", name = "lsp", path = "~/.copilot/lsp-config.json" }]
 
 [[config]]
-config = [{ agent = "copilot", defaults = { mcpServers = {} }, mode = "computed", name = "mcp", path = "~/.copilot/mcp-config.json" }]
+config = [{ defaults = { mcpServers = {} }, mode = "computed", name = "mcp", path = "~/.copilot/mcp-config.json" }]
 
 [[state]]
 at = ".copilot"

@@ -102,6 +102,9 @@ func Plan(dir string, opts Options) (*Migration, error) {
 		if data, pending := providerSpellingsPending(dir); pending {
 			return planProviderSpellings(dir, data)
 		}
+		if data, pending := slotSpellingsPending(dir); pending {
+			return planSlotSpellings(dir, data)
+		}
 		return planLoopholesOnly(dir)
 	}
 	legacyName, legacyBytes, err := legacyManifest(dir)

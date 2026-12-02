@@ -39,15 +39,14 @@ func agentPacks(t *testing.T) []*packload.Pack {
 	return out
 }
 
-// destsOf is the DESTINATIONS a pack declares of one kind: the contributions that name an
-// `agent`, which is what makes a line a destination rather than content (P5 (briefing
-// defaults), docs/reference/pack-system.md#briefing-p5). An agent pack may also ship content
-// of its own — the claude and pi packs' worktree prose — and that is not a destination.
+// destsOf is the DESTINATIONS a pack exposes of one kind: the `[[exposes]]` slots matching
+// `kind` (briefing or skills). An agent pack may also ship content of its own — the claude and
+// pi packs' worktree prose — and that is a contribution, not a slot.
 func destsOf(p *packload.Pack, kind packdecl.Kind) []string {
 	var out []string
-	for _, c := range p.Decl.Contributions() {
-		if c.Kind == kind && c.Agent != "" {
-			out = append(out, c.Into)
+	for _, s := range p.Decl.Exposes {
+		if s.Name == string(kind) && s.Into != "" {
+			out = append(out, s.Into)
 		}
 	}
 	return out
@@ -100,118 +99,37 @@ func binsOf(p *packload.Pack) []string {
 	return out
 }
 
-// EVERY AGENT PACK'S BRIEFING DECLARES ITS IDENTITY, AND IT EQUALS THE BIN
-// (docs/reference/agent-briefings.md#one-agent-name-one-owning-pack, #oq-ba2). Nothing DERIVES a destination's audience from the
-// declaring pack's bins — the whole design turns on the name being a string the pack wrote
-// about itself, exactly as its config surfaces already do — so the two being equal is an
-// invariant a test has to hold, not one the code can.
-//
-// An agent pack that omits it is not an error anywhere: it is simply never named by any
-// selector (R4), which means a content pack addressing that agent silently reaches nothing.
-// That is the failure this test exists to make loud, in the one place it can be seen at all.
+// EVERY AGENT PACK DECLARES ITS PACK-SCOPE AGENT IDENTITY, AND IT EQUALS THE BIN
+// (docs/design/slots-and-contributions.md OQ-D5, SC-D3; docs/reference/agent-briefings.md#oq-ba2).
+// Nothing DERIVES a slot's audience from the declaring pack's bins — the identity is a string the
+// pack declared once at pack scope — so the two being equal is an invariant a test has to hold.
 func TestEveryAgentPackDeclaresItsBriefingIdentity(t *testing.T) {
 	for _, p := range agentPacks(t) {
 		bins := map[string]bool{}
 		for _, b := range binsOf(p) {
 			bins[b] = true
 		}
-		found := false
-		for _, c := range p.Decl.Contributions() {
-			if c.Kind != packdecl.KindBriefing {
-				continue
-			}
-			if c.Agent == "" {
-				// CONTENT the pack ships for its own agent (TestShippedAgentPacksKeepIntoForSkew
-				// holds its shape) — unless it names a path, which is what a destination that
-				// lost its `agent` looks like, and which a jail would broadcast besides.
-				if c.Into != "" {
-					t.Errorf("pack %q declares a briefing destination %q with no `agent` — it is "+
-						"then unaddressable, and a content pack naming this agent delivers nothing "+
-						"while nothing anywhere reports it", p.Name, c.Into)
-				}
-				continue
-			}
-			found = true
-			if !bins[c.Agent] {
-				t.Errorf("pack %q briefing declares `agent: %q`, which is not a bin it owns "+
-					"(%v) — the audience namespace IS the bin namespace, and `-p %s` would "+
-					"resolve to a different pack", p.Name, c.Agent, binsOf(p), c.Agent)
-			}
+		if p.Decl.Agent == "" {
+			t.Errorf("pack %q installs an agent but declares no pack-scope `agent` identity", p.Name)
+		} else if !bins[p.Decl.Agent] {
+			t.Errorf("pack %q declares `agent: %q`, which is not a bin it owns "+
+				"(%v) — the audience namespace IS the bin namespace, and `-p %s` would "+
+				"resolve to a different pack", p.Name, p.Decl.Agent, binsOf(p), p.Decl.Agent)
 		}
-		if !found {
-			t.Errorf("pack %q installs an agent and declares no briefing destination at all", p.Name)
+		if len(destsOf(p, packdecl.KindBriefing)) == 0 {
+			t.Errorf("pack %q installs an agent and exposes no `briefing` slot at all", p.Name)
 		}
-	}
-}
-
-// THE SHIPPED PACKS KEEP `into` FOREVER, and this is a VERSION-BOUNDARY constraint rather than
-// a style rule. DecodeTolerant ignores unknown FIELDS, so adding `agent`/`agents` is skew-safe —
-// but it still validates the entries it keeps, and an entrypoint built before the audiences
-// field — or before the briefing defaults (docs/reference/pack-system.md#briefing-p2) made `{"kind":"briefing"}` a valid broadcast (P2) —
-// refuses that entry with `kind "briefing" needs "into"`. Today's entrypoint accepts it; an
-// OLDER one does not. That is a fatal boot, from a manifest the host staged. (An agent pack's
-// `{agent, into}` DESTINATION also still needs `into` today, at every version.)
-//
-// WHERE AN OLDER ENTRYPOINT STILL COMES FROM. The image no longer carries yolo: every launch
-// mounts an entrypoint built from the flake it resolved (AGENTS.md, "Build & deploy — the
-// traps"), so the staged bundle `just install` publishes pairs it with the host `yolo` that
-// same install put in place, and a release archive with the binary beside it. What remains is
-// a from-source launch (YOLO_REPO_ROOT) whose tree and host binary differ through the image's
-// sources: version.SourceSkew refuses that launch by default, but YOLO_ALLOW_SOURCE_SKEW=1 overrules
-// it, and the gate is silent for any skew it cannot prove (a binary whose stamp names no
-// commit in the tree). Those are the launches where a newer host stages a shipped pack for an
-// older entrypoint, and a shipped pack that dropped `into` would brick exactly those boots;
-// re-pairing the halves (`just install`) is the recovery.
-//
-// ONE ADDRESSED SHAPE IS SHIPPED, ON PURPOSE (docs/reference/jail-home.md#DS-D33): an
-// agent pack's own content for its OWN agent, `{"kind": "briefing", "from": …, "agents":
-// [<its own agent>]}`. The claude and pi packs ship worktree prose that way, because it names
-// one agent's tool, and no other shape delivers it to that agent alone: a `briefing/` file
-// nobody names broadcasts to every agent, and a content `into` narrows only at the host notch
-// (a jail broadcasts it — docs/reference/pack-system.md, "A content `into` narrows at the host
-// notch only"). The cost is the window above for that one line: an entrypoint built before the
-// audiences field (9218bf76, 2026-09-02, first released in v0.9.0) refuses it. Only pairing
-// closes that window — `just install` and a release each publish both halves together — and
-// the source-skew gate does not close it: it refuses a from-source launch only when the
-// checkout contains the binary's commit, and is silent when the checkout lacks it or is no git
-// repository (TestSourceSkewSilentWithoutProof). Measured, the line widens no window: the
-// readers at v0.8.0 and at 9218bf76's parent already refuse today's claude and pi manifests for
-// other reasons (DS-D33). Whether to accept the window on that premise is the maintainer's,
-// under OQ-D6 (docs/design/slots-and-contributions.md). The DESTINATION
-// keeps `into` and never takes `agents`, as before, and content may name only the pack's own
-// agent: a broadcast or another agent's name would put one agent's tool facts in every agent's
-// instructions, or fail every launch that does not select the agent it names
-// (docs/reference/agent-briefings.md#ba-p3).
-func TestShippedAgentPacksKeepIntoForSkew(t *testing.T) {
-	for _, p := range agentPacks(t) {
-		own := map[packdecl.Kind]string{}
-		for _, c := range p.Decl.Contributions() {
-			if (c.Kind == packdecl.KindBriefing || c.Kind == packdecl.KindSkills) && c.Agent != "" {
-				own[c.Kind] = c.Agent
-			}
-		}
+		// Any briefing or skills content an agent pack ships for itself must address only its own
+		// agent via `to` (never legacy `agents`, never a broadcast or another agent's slot).
 		for _, c := range p.Decl.Contributions() {
 			if c.Kind != packdecl.KindBriefing && c.Kind != packdecl.KindSkills {
 				continue
 			}
-			if c.Agent == "" {
-				if len(c.Agents) != 1 || c.Agents[0] != own[c.Kind] || c.Into != "" {
-					t.Errorf("pack %q ships %s content routed by agents %v and into %q — an agent "+
-						"pack's own content names exactly its own agent (%q) and no path: anything "+
-						"else reaches other agents, or names one a jail may not select",
-						p.Name, c.Kind, c.Agents, c.Into, own[c.Kind])
-				}
-				continue
-			}
-			if c.Into == "" {
-				t.Errorf("pack %q ships a %s destination with no `into` — an entrypoint built "+
-					"before the audiences field refuses it outright, so the very next launch on a "+
-					"skewed machine dies at boot", p.Name, c.Kind)
-			}
-			if len(c.Agents) != 0 {
-				t.Errorf("pack %q ships a %s destination with `agents: %v` — an agent pack owns "+
-					"a destination and names its own identity with `agent`; the audience selector "+
-					"is for content", p.Name, c.Kind, c.Agents)
+			wantTo := p.Decl.Agent + "/" + string(c.Kind)
+			if len(c.To) != 1 || c.To[0] != wantTo || len(c.Agents) != 0 || c.Into != "" || c.Agent != "" {
+				t.Errorf("pack %q ships %s content routed by to=%v agents=%v agent=%q into=%q — "+
+					"an agent pack's own content addresses %q via `to` only",
+					p.Name, c.Kind, c.To, c.Agents, c.Agent, c.Into, wantTo)
 			}
 		}
 	}

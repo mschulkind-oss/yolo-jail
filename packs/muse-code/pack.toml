@@ -1,3 +1,4 @@
+agent = "muse"
 name = "muse-code"
 description = "Meta's Muse Code CLI as a first-class yolo agent (`muse`): installed from Meta's public one-line installer (https://dev.meta.ai/install.sh — no Meta account, no API key; there is no npm, brew or pacman package and no public mirror), with a settings surface for ~/.config/muse/settings.json plus the user-level briefing and skills destinations under ~/.config/muse. It runs on the local Muse subscription login; no API key is involved anywhere in this pack."
 
@@ -71,7 +72,7 @@ install = false
 # telemetry choice. The surface is `stateful` (the default mode), so whatever the CLI or
 # the owner writes into the file is captured and survives regeneration.
 [[config]]
-config = [{ agent = "muse", managed = { permissions = { schema_version = 1 }, schema_version = 1 }, name = "settings", path = "~/.config/muse/settings.json" }]
+config = [{ managed = { permissions = { schema_version = 1 }, schema_version = 1 }, name = "settings", path = "~/.config/muse/settings.json" }]
 
 # THE TRUST PRE-ANSWER — the file that stops Muse's "Do you trust this workspace?" dialog
 # from parking every launch. Muse asks that dialog BEFORE the model runs and before any
@@ -119,7 +120,7 @@ config = [{ agent = "muse", managed = { permissions = { schema_version = 1 }, sc
 # but a version the user's own store already carries (written by a newer Muse) must not be
 # overwritten by yolo's 1.
 [[config]]
-config = [{ agent = "muse", defaults = { projects = { "${workspace}" = { decision = "trusted" } }, schema_version = 1 }, mode = "stateful", name = "trust", path = "~/.config/muse/trust.json" }]
+config = [{ defaults = { projects = { "${workspace}" = { decision = "trusted" } }, schema_version = 1 }, mode = "stateful", name = "trust", path = "~/.config/muse/trust.json" }]
 
 # WHERE USER-LEVEL SKILLS GO. Meta documents the account-wide skills directory as
 # `$XDG_CONFIG_HOME/muse/skills` — with the default XDG_CONFIG_HOME that is
@@ -130,9 +131,9 @@ config = [{ agent = "muse", defaults = { projects = { "${workspace}" = { decisio
 # agents. `~/.agents/skills`, the second path the same page names, is deliberately NOT
 # declared here — it is a cross-tool directory, so declaring it would claim a destination
 # this pack does not own rather than muse's own skills dir.
-[[skills]]
-agent = "muse"
+[[exposes]]
 into = ".config/muse/skills"
+name = "skills"
 
 # WHERE USER-LEVEL INSTRUCTIONS GO — THE BRIEFING DESTINATION. Meta's native
 # user-level ("machine-wide") instructions file is `$XDG_CONFIG_HOME/muse/AGENTS.md`,
@@ -151,13 +152,12 @@ into = ".config/muse/skills"
 # census requires. XDG_CONFIG_HOME is honored when set, in which case this default path
 # is NOT read — the same caveat every `~/.config`-based destination in the shipped set
 # carries.
-[[briefing]]
-agent = "muse"
+[[exposes]]
 into = ".config/muse/AGENTS.md"
+name = "briefing"
 
 # UNSUPPORTED: only workspace trust gates these files; muse has no setting that stops them.
 [[instructions]]
-agent = "muse"
 bin = "muse"
 reads = ["AGENTS.md", "CLAUDE.md", ".agents/AGENTS.md", ".claude/CLAUDE.md"]
 

@@ -1,4 +1,5 @@
 model_list_check = { opencode = {} }
+agent = "opencode"
 name = "opencode"
 mcp_remote_transports = ["http", "sse"]
 
@@ -267,29 +268,28 @@ protocols = ["openai", "openai-responses"]
 provider_sets = true
 via = "npm"
 
-[[briefing]]
+[[exposes]]
 after = "host:.config/opencode/AGENTS.md"
-agent = "opencode"
 into = ".config/opencode/AGENTS.md"
+name = "briefing"
 
 # UNSUPPORTED: the one switch, OPENCODE_DISABLE_PROJECT_CONFIG, also drops the project's
 # opencode.json, .opencode and TUI config, which is too broad to be a setting for these files.
 [[instructions]]
-agent = "opencode"
 bin = "opencode"
 reads = ["AGENTS.md", "CLAUDE.md", "CONTEXT.md"]
 
-[[skills]]
-agent = "opencode"
+[[exposes]]
 into = ".config/opencode/skills"
+name = "skills"
 project_dirs = [".opencode/skills", ".claude/skills", ".agents/skills"]
 
 [[config]]
 config = [
-  { agent = "opencode", defaults = { "$schema" = "https://opencode.ai/config.json" }, name = "config", path = "~/.config/opencode/opencode.json", retireOnFirstRender = ["yolo-managed-mcp-servers.json"] },
-  { agent = "opencode", defaults = { plugin = ["./yolo/footer.js"] }, name = "tui", path = "~/.config/opencode/tui.jsonc" },
+  { defaults = { "$schema" = "https://opencode.ai/config.json" }, name = "config", path = "~/.config/opencode/opencode.json", retireOnFirstRender = ["yolo-managed-mcp-servers.json"] },
+  { defaults = { plugin = ["./yolo/footer.js"] }, name = "tui", path = "~/.config/opencode/tui.jsonc" },
 ]
 
 [[autonomy]]
-autonomous.config = [{ agent = "opencode", managed = { permission = "allow" }, name = "config", path = "~/.config/opencode/opencode.json" }]
-guarded.config = [{ agent = "opencode", managed = { permission = { bash = "ask", edit = "ask" } }, name = "config", path = "~/.config/opencode/opencode.json" }]
+autonomous.config = [{ managed = { permission = "allow" }, name = "config", path = "~/.config/opencode/opencode.json" }]
+guarded.config = [{ managed = { permission = { bash = "ask", edit = "ask" } }, name = "config", path = "~/.config/opencode/opencode.json" }]

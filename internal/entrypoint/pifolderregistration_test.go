@@ -81,6 +81,13 @@ func TestASlotNobodyAddressesLeavesPiSettingsByteIdentical(t *testing.T) {
 		t.Fatal("the shipped pi pack declares no registering files slot, so this compares nothing")
 	}
 	decl := *withSlot.Decl
+	decl.Exposes = nil
+	for _, s := range withSlot.Decl.Exposes {
+		if s.Register != nil {
+			continue
+		}
+		decl.Exposes = append(decl.Exposes, s)
+	}
 	decl.Contributes = nil
 	for _, c := range withSlot.Decl.Contributions() {
 		if c.Kind == packdecl.KindFiles && c.Register != nil {
@@ -106,8 +113,8 @@ func TestASlotNobodyAddressesLeavesPiSettingsByteIdentical(t *testing.T) {
 }
 
 func declaresRegisteringSlot(p *packload.Pack) bool {
-	for _, c := range p.Decl.Contributions() {
-		if c.Kind == packdecl.KindFiles && c.Agent == "pi" && c.Register != nil {
+	for _, s := range p.Decl.Slots() {
+		if s.Agent == "pi" && s.Register != nil {
 			return true
 		}
 	}

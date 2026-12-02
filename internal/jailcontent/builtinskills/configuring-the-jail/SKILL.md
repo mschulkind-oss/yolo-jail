@@ -304,16 +304,19 @@ does **not** project those files into `/home/agent/` inside the jail.
 - Agent configs and briefings in the jail are composed exclusively by **YOLO packs**
   and the config layering system (`yolo config ls`).
 - If you need agent-specific rules or briefings, choose among the three supported paths:
-  1. **Pack Briefing Audience** (Global: Host + Jails) — declare
-     `{"kind": "briefing", "agents": ["pi"], "from": "prose/pi.md"}` in a personal or shared pack
-     (e.g. `~/.config/yolo-jail/packs/matt`). The plural `"agents"` is the AUDIENCE — who your prose
-     is for — and is the only one of the two a content pack writes; the singular `"agent"` is the
-     IDENTITY an AGENT pack declares for a destination it OWNS, so it belongs to the pack that
-     installs pi, not to yours. Omit `"from"` to carry every `*.md` in the pack's `briefing/`
-     directory that no other entry names, and omit the audience entirely to reach every agent. A
-     root `AGENTS.md` is never shipped: it is the pack repository's own instructions, and a
-     `"from"` naming `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` is refused. Each file has one
-     governing entry, so declaring one file's audience never stops the rest shipping.
+  1. **Pack Briefing Slot (`to`)** (Global: Host + Jails) — declare
+     `[[briefing]]` with `to = "pi/briefing"` (or a list `to = ["claude/briefing", "pi/briefing"]`)
+     and `from = "prose/pi.md"` in a personal or shared pack's `pack.toml`
+     (e.g. `~/.config/yolo-jail/packs/matt/pack.toml`). `to` addresses a named slot exposed by an
+     agent pack (`<agent>/<slot>`, where `briefing` and `skills` are reserved slot names and
+     `pi/packages` is pi's package folder slot); pack-scope `agent` and `[[exposes]]` belong to
+     the pack that supplies the agent, not to a content pack. (Legacy `agents = [...]` is still
+     read on user packs and `yolo pack migrate` rewrites it to `to`.) Omit `from` to carry every
+     `*.md` in the pack's `briefing/` directory that no other entry names, and omit `to` entirely
+     to broadcast to every selected agent's `briefing` slot. A root `AGENTS.md` is never shipped:
+     it is the pack repository's own instructions, and a `from` naming `AGENTS.md`, `CLAUDE.md`
+     or `GEMINI.md` is refused. Each file has one governing entry, so declaring one file's target
+     never stops the rest shipping.
      YOLO composes these into `/home/agent/.pi/agent/AGENTS.md` in the jail and
      `~/.pi/agent/AGENTS.md` on the host via `yolo host apply`.
   2. **Workspace Project Files** (Per-repository) — place instructions in `<workspace>/AGENTS.md`
