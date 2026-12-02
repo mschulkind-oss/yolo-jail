@@ -1,36 +1,39 @@
 ---
 title: "How executable content gets into a jail — and what makes two jails the same"
 date: 2026-09-06
-status: in-review
+status: accepted
 tags: [packs, uniformity, delivery, pinning, npm, mise, image, evergreen]
 summary: "Four delivery classes, one of which kept no record and was never re-derived — and all divergence lived there. Amended 2026-09-03 with a second axis: a dependency serves either the AGENT (evergreen, updated at its own invocation) or the PROJECT (pinned, reproducible), and the delivery mechanism does not tell you which. Largely implemented by 2026-09-04."
-stage: DESIGN
-next: "Rule OQ-PD19, OQ-PD20 and OQ-PD21 in one sitting. OQ-PD19's first task is done as far as any record goes (2026-10-01: PR #19 records no reason, and the exclusion hides a project's own mise pin of pnpm; a declared mise_tools pnpm, which it also hid, is delivered by mise since 2026-10-01). OQ-PD20's ruling is ready: its leaning waited for a tagged release past the 2026-09-25 recipe-table deletion, and 0.11.0 (2026-09-28) and 0.11.1 (2026-10-02) both shipped it. OQ-PD21's facts are recorded (2026-10-03): the pin is a vendor-compatibility hold from the OMP design, which never weighed P6"
+stage: DECIDED
+next: "Build OQ-PD19 (drop pnpm from defaultMiseDisabledTools and delegate the fallback pnpm launcher to mise when mise configures pnpm for $PWD), OQ-PD20 (exclude OrphanGoBin from programs.autoprune while keeping it in the catalog and explicit yolo programs remove), OQ-PD21 (document the vendor-compatibility hold coupling beside package in packs/omp/pack.toml), and finish OQ-PD23's ordinary CLI/MCP machine-preparation acceptance"
 ---
 
 # How executable content gets into a jail — and what makes two jails the same
 
-**Status:** 2026-08-24 — decided then, amended 2026-09-03, **largely implemented by
-2026-09-04**, with questions still live;
-compacted 2026-09-06; cross-checked against its sibling designs 2026-09-24. Every other question
-is ruled and sits in the [Decision Ledger](#decision-ledger), and **these are open** — [OQ-PD19](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split), which asks whether two ruled-but-unbuilt steps of
-[§10](#10-what-i-would-build-in-order) still have a subject, [OQ-PD20](#oq-pd20), which asks whether `$GOBIN` stays a boot-catalog
-orphan class that `programs.autoprune` removes now that yolo installs nothing there, and
-[OQ-PD21](#oq-pd21), which asks whether a pack may pin an agent CLI against P6's *Pin: none*.
-[OQ-PD23](#decision-ledger), which settles ordinary CLI/MCP preparation once per machine, is ruled
-(2026-10-13); its ledger row records the implementation as pending. **In the tree:** the receipts and the boot orphan catalog
+**Status:** 2026-12-02 — verified against `08d32b61ddb6`. Decided 2026-08-24, amended 2026-09-03,
+**largely implemented by 2026-09-04**, compacted 2026-09-06, cross-checked against its sibling
+designs 2026-09-24. Every question is settled in the [Decision Ledger](#decision-ledger):
+[OQ-PD19](#oq-pd19), [OQ-PD20](#oq-pd20), and [OQ-PD21](#oq-pd21) are settled as **designer
+decisions (2026-12-02, reversible by the owner)** and awaiting build; [OQ-PD23](#decision-ledger),
+which settles ordinary CLI/MCP preparation once per machine, is ruled (2026-10-13) with
+implementation/acceptance pending. **In the tree:** the receipts and the boot orphan catalog
 (`af46c9b4`), the mise half (`a16403e2`), the [§6.2](#62-pay-the-enum-tolerance-before-the-next-mechanism-arrives) tolerance (`0a4d241c`), the offline
 reconcile (`43f28ce8`), the removal act and `yolo programs` (`3a4f1bbf`, `c127f4ad`, `3ac165e4`),
-evergreen agent updates with B2's PATH move and A7's version prune (merge `208a5e43`), and install
-capture slices one to seven (merge `18524ff9`). **Not built:** [§10](#10-what-i-would-build-in-order) steps three and five
-(held by [OQ-PD19](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split)), and `macos-user`'s materialize;
-copilot's installer flip shipped on 2026-10-05 ([OQ-NI1](#OQ-NI1)). The MCP/LSP transitive refresh SHIPPED 2026-09-09
-(`entrypoint.RefreshServers`, pinned by `TestGeneratedLauncherCallsTheServerRefresh`), which closed the last gap in step six. Every fact below is labelled **MEASURED** (observed in this development
-jail, dated), **READ FROM CODE** (traced but not observed running) or **NOT MEASURED**. Every SHA
-was re-verified as an ancestor of `HEAD` on 2026-09-06 — a rebase had left earlier revisions of
-this doc, and the roadmap, citing SHAs that resolve as objects but are not ancestors.
+evergreen agent updates with B2's PATH move and A7's version prune (merge `208a5e43`), install
+capture slices one to seven (merge `18524ff9`) plus `macos-user` materialize (H4,
+[`install-capture.md`](../reference/install-capture.md), unmeasured on a Mac), copilot's installer
+flip (`2026-10-05`, [OQ-NI1](#OQ-NI1)), and the MCP/LSP transitive refresh (`2026-09-09`,
+`entrypoint.RefreshServers`, pinned by `TestGeneratedLauncherCallsTheServerRefresh`). **Awaiting
+build:** [OQ-PD19](#oq-pd19)'s `pnpm` mise-pin fix ([§10](#10-what-i-would-build-in-order) steps
+three and five themselves are retired), [OQ-PD20](#oq-pd20)'s `$GOBIN` exclusion from
+`programs.autoprune`, [OQ-PD21](#oq-pd21)'s compatibility-hold comment in `packs/omp/pack.toml`,
+and [OQ-PD23](#decision-ledger)'s remaining ordinary CLI/MCP machine-preparation acceptance. Every
+fact below is labelled **MEASURED** (observed in this development jail, dated), **READ FROM CODE**
+(traced but not observed running) or **NOT MEASURED**. Every SHA was re-verified as an ancestor of
+`HEAD` on 2026-09-06 — a rebase had left earlier revisions of this doc, and the roadmap, citing
+SHAs that resolve as objects but are not ancestors.
 
-**Needs your ruling:** [OQ-PD19](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split), [OQ-PD20](#oq-pd20), [OQ-PD21](#oq-pd21).
+**Needs your ruling:** None.
 
 > [!IMPORTANT]
 > **AMENDED 2026-09-03 — the doc reopened, and [§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03) is the amendment.** This document
@@ -42,7 +45,7 @@ this doc, and the roadmap, citing SHAs that resolve as objects but are not ances
 > and two further questions ([OQ-PD15](#decision-ledger), [OQ-PD16](#decision-ledger)) followed from
 > it and were ruled the same day. The capture build then opened [OQ-PD17](#decision-ledger) and
 > [OQ-PD18](#decision-ledger) on 2026-09-04 (both ruled that day), and a read-back of [§10](#10-what-i-would-build-in-order)
-> opened [OQ-PD19](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split), which is still open.
+> opened [OQ-PD19](#oq-pd19) (settled 2026-12-02 as a designer decision, reversible by the owner).
 >
 > **[§1](#1-the-verdict-and-five-principles)–[§10](#10-what-i-would-build-in-order) otherwise describe the design as ruled on 2026-08-24, annotated in
 > place where the tree has since moved.** Where [§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03) narrows an earlier ruling, the
@@ -237,15 +240,19 @@ sibling docs can cite it, as P1–P5 are.)*
 | Record | a receipt, for *what did I run* | a lockfile, for *what must I run* |
 | Members today | the agent CLIs, MCP servers, LSP servers | `mise_tools`, `packages`, nixpkgs, `flake.lock` |
 
-> [!WARNING]
-> **One shipped agent pack pins anyway.** `packs/omp` (added 2026-09-15) declares
-> `@oh-labs/oh-omp@0.15.3` — a version selector — so its npm launcher takes the pinned branch and
-> never refreshes, which is the *Pin: none* cell above not holding. Nothing in the tree or the
-> commit records why. Read against P6 it is either a project-style pin on an agent dependency or a
-> vendor-compatibility hold; this warning does not rule which. Filed 2026-09-26 as
-> [OQ-PD21](#oq-pd21), for the maintainer. *Found 2026-10-03:* the deleted design the pack was
-> built from records a vendor-compatibility hold; the evidence is in
-> [OQ-PD21](#oq-pd21)'s facts.
+> [!NOTE]
+> **Vendor-compatibility hold exception ([OQ-PD21](#oq-pd21), designer decision 2026-12-02,
+> reversible by the owner).** P6's *Pin: none* forbids reproducibility pinning and lockfiles for
+> agent dependencies — evergreen remains the default for every agent pack — and admits one narrow
+> exception: a pack may pin its agent CLI's `package` selector as a **vendor-compatibility hold**
+> when the pack couples directly to that release's config schema, CLI flags, or binary layout,
+> provided the pack records those couplings in a comment beside the pinned `package` line in
+> `pack.toml`. `packs/omp` (`packs/omp/pack.toml`) keeps `@oh-labs/oh-omp@0.15.3` under this
+> exception because its `derive.lua` (`models.yml`/`config.yml`), `built_in_providers.names`,
+> `launch_selection` flags/subcommands, and `session_homes` entries are coupled to 0.15.3. No
+> launcher change is required: pinned npm selectors already bypass evergreen refresh, move
+> existing workspaces when the pack bumps the pin ([PD-NF6](#PD-NF6)), and return to evergreen if
+> the pack drops the version.
 
 **This narrows [OQ-PD3](#decision-ledger) rather than reversing it.** That ruling said *"no-evergreen
 extends to mise — it is a principle, not an npm fix."* The mise half stands and is untouched: mise
@@ -436,10 +443,15 @@ third had drifted about the same entry, and since 2026-10-04 takes its whole hea
 > through mise and ran it, and a workspace declaring no mise pnpm still got the launcher and
 > `MISE_DISABLE_TOOLS=pnpm`. `internal/cli/run/misepnpm_test.go` drives both call sites
 > together, and `integration/misepnpm_test.go` pins the key matching on the image's own mise,
-> which the rule depends on. For a backend spelling the list still names pnpm, where it hides
-> nothing but a project's own bare `pnpm` pin: whether it should hide that is
-> [OQ-PD19](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split)'s
-> question. A declared bare key does unhide that pin, the pin being the same key.
+> which the rule depends on. **Settled ([OQ-PD19](#oq-pd19), designer decision 2026-12-02,
+> reversible by the owner; awaiting build):** drop `"pnpm"` from `defaultMiseDisabledTools` (while
+> still forwarding any user-explicit `MISE_DISABLE_TOOLS`), so yolo never hides a project's own
+> `mise.toml` / `.tool-versions` `pnpm` pin. Where `launcherShadows` still generates
+> `~/.yolo/bin/launch/pnpm` (workspaces that did not declare `pnpm` in `mise_tools`), the launcher
+> checks at invocation time whether `mise` configures `pnpm` for `$PWD` (handling repo roots and
+> subdirectories alike): when it does, the launcher delegates to `mise` (failing with mise's error
+> rather than silently substituting `pnpm@latest`); only when `mise` does not configure `pnpm` for
+> `$PWD` (or `mise` is absent) does it fall back to the lazy npm `pnpm@latest` install.
 
 ##### The four things an implementer would otherwise have to guess
 
@@ -1766,11 +1778,11 @@ SHA an ancestor of `HEAD`:*
 | :--- | :--- | :--- | :--- |
 | **one** | receipts for the managed tier; mise installs from its lock | ✅ shipped 2026-08-24 (`af46c9b4`, `a16403e2`) | `<workspace>/.yolo/receipts.jsonl`; `mise.lock` |
 | **two** | the LSP sentinel generalised into an offline reconcile | ✅ shipped 2026-09-02 (`43f28ce8`); on demand as `yolo programs ls` since 2026-09-04 (`c127f4ad`) | `internal/entrypoint/reconcile.go`, `internal/cli/programs.go` |
-| **three** | the ruled scope split — native locks at the declaration's home, gap receipts at user scope | ⏸ **not built — held by [OQ-PD19](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split)** | — |
-| **four** | removal made real — catalog, act, option | ✅ shipped 2026-09-04 (`af46c9b4` the catalog, `3a4f1bbf` the act, `c127f4ad` the CLI, `3ac165e4` the option) | `yolo programs`, `programs.autoprune` |
-| **five** | the ruled enforcement — the receipt is the pin, and it reports before it gates | ⏸ **not built — held by [OQ-PD19](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split)**; mise's half shipped with step one | — |
+| **three** | the ruled scope split — native locks at the declaration's home, gap receipts at user scope | 🚫 **retired by [OQ-PD19](#oq-pd19)** (2026-12-02, designer decision, reversible by owner); narrowed to the `pnpm` mise-pin fix (awaiting build) | — |
+| **four** | removal made real — catalog, act, option | ✅ shipped 2026-09-04 (`af46c9b4` the catalog, `3a4f1bbf` the act, `c127f4ad` the CLI, `3ac165e4` the option); `$GOBIN` autoprune exclusion ([OQ-PD20](#oq-pd20)) awaiting build | `yolo programs`, `programs.autoprune` |
+| **five** | the ruled enforcement — the receipt is the pin, and it reports before it gates | 🚫 **retired by [OQ-PD19](#oq-pd19)** (2026-12-02, designer decision, reversible by owner); mise's half shipped with step one | — |
 | **six** (was seven) | agent dependencies evergreen | ✅ shipped 2026-09-04 (merge `208a5e43`); the MCP/LSP transitive refresh followed 2026-09-09 (`entrypoint.RefreshServers`, pinned by `TestGeneratedLauncherCallsTheServerRefresh`) | [§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03) |
-| **seven** (was six) | the installer capture | ✅ slices one to seven landed 2026-09-04 (merge `18524ff9`); `macos-user` recording half only | [§6.3](#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package) |
+| **seven** (was six) | the installer capture | ✅ slices one to seven landed 2026-09-04 (merge `18524ff9`); `macos-user` materialize landed with H4 ([`install-capture.md`](../reference/install-capture.md), unmeasured on a Mac) | [§6.3](#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package) |
 | in parallel | the `via` enum tolerance | ✅ paid 2026-08-24 (`0a4d241c`) | [§6.2](#62-pay-the-enum-tolerance-before-the-next-mechanism-arrives) |
 
 **First, write the receipt for the managed tier only. — SHIPPED.** Every install yolo runs — npm
@@ -1810,13 +1822,20 @@ Native locks at the declaration's home, gap receipts at user scope, bytes conten
 install obeys the record, reporting before it gates. mise is the exception to this sequencing: its
 lock records and obeys in one mechanism ([§5.6](#56-a6--borrow-the-ecosystems-lockfiles)), so it shipped with the first step.
 
-> [!WARNING]
-> **Neither is built, and both may have lost their subject — [OQ-PD19](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split).** Both were
-> written 2026-08-24, **before** [OQ-PD11](#decision-ledger)'s agent/project axis existed, and
-> [OQ-PD6](#decision-ledger) was scoped to *project* dependencies on 2026-09-03. Every gap-receipt
-> writer in the tree today is an **agent** dependency, and the one project-serving install yolo runs
-> — `pnpm@latest` — is excluded from mise for a reason nobody recorded. Do not build either step
-> before that question is ruled.
+> [!NOTE]
+> **Retired and narrowed to `pnpm` ([OQ-PD19](#oq-pd19), designer decision 2026-12-02, reversible
+> by the owner; awaiting build).** Steps three (`packs.lock.json` at user scope) and five
+> (obeying gap receipts as pins) are retired: under [P6](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)
+> and [OQ-PD6](#decision-ledger)-as-amended, every agent-class gap-receipt writer has no pin to
+> obey and `<workspace>/.yolo/receipts.jsonl` is the right home for a *what did I run* observation
+> log. The one project-serving gap — `pnpm` — is closed through mise rather than a yolo lockfile:
+> (1) remove `"pnpm"` from `defaultMiseDisabledTools` (`MergeMiseDisabledTools` still honors any
+> user-explicit `MISE_DISABLE_TOOLS`); (2) in the fallback `~/.yolo/bin/launch/pnpm` launcher
+> (still withheld at boot when `mise_tools` declares `pnpm`), check before npm install whether
+> `mise` configures `pnpm` for `$PWD` — when it does, delegate to `mise` (failing with mise's
+> error rather than silently substituting `pnpm@latest`, honoring P6 and [PD-NF1](#PD-NF1)); when
+> `mise` does not configure `pnpm` for `$PWD` (or `mise` is absent), fall back to the lazy npm
+> `pnpm@latest` install as today.
 
 **Fourth, make removal real — SHIPPED**, in [OQ-PD4](#decision-ledger)'s ruled shape: the boot
 catalog names the orphans and their sizes, an explicit act removes them, and autoprune is an option
@@ -1864,6 +1883,16 @@ argument for the dry run being the default. No composed file can turn it on eith
 takes a `YOLO_` name from an `env_sources` line ([OQ-PD29](#decision-ledger)), and the macos-user
 bootstrap, which runs outside the sandbox, reads and removes only beneath roots on the workspace
 sidecar ([OQ-PD28](#decision-ledger)).
+
+> [!NOTE]
+> **`$GOBIN` is excluded from `programs.autoprune` ([OQ-PD20](#oq-pd20), designer decision
+> 2026-12-02, reversible by the owner; awaiting build).** `InstalledOrphans` keeps `OrphanGoBin`
+> so `yolo programs ls` and explicit `yolo programs remove [--apply]` still report and can collect
+> dropped `via: "source"` Go forks (whose `produces` may name `go/bin/<name>`) and any pre-0.11
+> `gopls` leftovers, with the dry-run plan naming every path first. `autopruneOrphans` filters out
+> `OrphanGoBin` before calling `PlanOrphanRemovals`, so `programs.autoprune = true` never deletes
+> user-installed `go install` binaries at boot (and prints no autoprune removal when every
+> cataloged orphan is `OrphanGoBin`).
 
 **Sixth — make agent dependencies evergreen — SHIPPED 2026-09-04, and the MCP/LSP half 2026-09-09**
 ([§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03), [OQ-PD12](#decision-ledger)–[OQ-PD14](#decision-ledger)). It was written as the
@@ -1913,12 +1942,12 @@ needed it, which was the point.
 
 | ID | Ruling / Decision | Date | Settled in |
 | :--- | :--- | :--- | :--- |
-| OQ-PD1 | **Shape (d): the record follows the declaration's scope.** Ecosystem-native lockfiles at the declaration's home (repo for `mise.toml`/`flake.nix`, user for `packs`); yolo-written receipts only where no native lock exists; bytes in machine-global content-addressed stores. The mise half shipped with [§10](#10-what-i-would-build-in-order) step one; the gap-receipt half is [§10](#10-what-i-would-build-in-order) step three, held by [OQ-PD19](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split). | 2026-08-24 | [§5.6](#56-a6--borrow-the-ecosystems-lockfiles), [§4.4](#44-the-scope-mismatch-the-maintainers-premise-corrected) |
+| OQ-PD1 | **Shape (d): the record follows the declaration's scope.** Ecosystem-native lockfiles at the declaration's home (repo for `mise.toml`/`flake.nix`, user for `packs`); yolo-written receipts only where no native lock exists; bytes in machine-global content-addressed stores. The mise half shipped with [§10](#10-what-i-would-build-in-order) step one; the gap-receipt half ([§10](#10-what-i-would-build-in-order) step three) was retired by [OQ-PD19](#oq-pd19) (2026-12-02, designer decision, reversible by owner). | 2026-08-24 | [§5.6](#56-a6--borrow-the-ecosystems-lockfiles), [§4.4](#44-the-scope-mismatch-the-maintainers-premise-corrected) |
 | OQ-PD2 | **Same-machine and same-workspace ship first, through the user half; same-declaration-anywhere is in scope for the project toolchain** via repo-committed native locks, and out of scope for user tools, which no repo should pin. | 2026-08-24 | [§2](#2-what-the-same-jail-would-have-to-mean), [§5.6](#56-a6--borrow-the-ecosystems-lockfiles) |
 | OQ-PD3 | **No-evergreen extends to mise.** The per-launch `mise upgrade --yes` was a stopgap; whatever pins mise ships as **part of the general seam** (a tier-2 resolver whose *obey* goes through mise's own pinning), never as a standalone lockfile flip ahead of it. ✅ Shipped `a16403e2`: the launch installs from a committed `mise.lock`. ⚠ **NARROWED 2026-09-03:** the mise half stands, but *"it is a principle, not an npm fix"* does not — it does not reach **agent dependencies**, which are evergreen ([§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03), [`OQ-PD11`](#decision-ledger)/PD12). | 2026-08-24 · amended 2026-09-03 | [§4.2](#42-drift-mise-is-machine-global-evergreen-every-launch-and-repoints-aliases-in-place), [§6.1](#61-three-tiers-of-control--the-answer-to-what-about-a-mechanism-we-cant-control), [§10](#10-what-i-would-build-in-order), **[§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)** |
 | OQ-PD4 | **Dropping a pack does not auto-delete its program.** Orphans are cataloged informationally at boot; removal happens only on an explicit act; autoprune exists as an option, **default off**. ✅ **SHIPPED 2026-09-04** in exactly that shape: the catalog (`af46c9b4`), the act (`3a4f1bbf`), `yolo programs ls`/`remove [--apply]` (`c127f4ad`), and `programs.autoprune` (`3ac165e4` — user scope only, off on every malformed config). The candidate set is the bytes minus the declarations, never a record. | 2026-08-24 · shipped 2026-09-04 | [§4.3](#43-history-a-jail-is-the-union-of-every-pack-ever-selected-not-the-current-pack-set), [§9](#9-risks) R3, [§10](#10-what-i-would-build-in-order) |
 | OQ-PD5 | **One lifecycle, N resolvers, N native records under ONE READER** — no ledger-as-store of opaque identities; only a resolver parses its own record; the tiers stay explicit. | 2026-08-24 | [§6](#6-the-general-seam-one-ledger-many-resolvers) |
-| OQ-PD6 | **The receipt is the pin.** A declaration may carry a version and is not required to; install obeys the record. Also answers [`OQ-TP3`](trust-paths.md#decision-ledger)'s inherited half. ⚠ **SCOPED 2026-09-03** to **project** dependencies. An agent dependency has no pin to obey; its receipt answers *what did I run*, never *what must I run* ([§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)). Its enforcement is [§10](#10-what-i-would-build-in-order) step five, held by [OQ-PD19](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split). | 2026-08-24 · amended 2026-09-03 | [§6](#6-the-general-seam-one-ledger-many-resolvers), [§8.1](#81-trust-pathsmd--what-this-retires-and-what-it-inherits), **[§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)** |
+| OQ-PD6 | **The receipt is the pin.** A declaration may carry a version and is not required to; install obeys the record. Also answers [`OQ-TP3`](trust-paths.md#decision-ledger)'s inherited half. ⚠ **SCOPED 2026-09-03** to **project** dependencies. An agent dependency has no pin to obey; its receipt answers *what did I run*, never *what must I run* ([§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)). Its gap-receipt enforcement ([§10](#10-what-i-would-build-in-order) step five) was retired by [OQ-PD19](#oq-pd19) (2026-12-02, designer decision, reversible by owner). | 2026-08-24 · amended 2026-09-03 | [§6](#6-the-general-seam-one-ledger-many-resolvers), [§8.1](#81-trust-pathsmd--what-this-retires-and-what-it-inherits), **[§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)** |
 | OQ-PD7 | **Report first; gate later only if the reports justify it** — and the record names where a gate would live. It is also why a capture materialize falls through to the vendor installer on a miss rather than refusing ([§6.3](#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package)). | 2026-08-24 | [§6](#6-the-general-seam-one-ledger-many-resolvers), [§9](#9-risks) R1 |
 | OQ-PD8 | **The launcher's informational poll is unreachable in steady state** (nineteen days of unmoved stamps); the "newer version available" channel moves to the boot catalog and the update verb / reconcile. ✅ The catalog and the offline reconcile shipped (`af46c9b4`, `43f28ce8`, on demand as `yolo programs ls` `c127f4ad`); the poll itself was deleted 2026-09-04, when B2 made the launcher reachable and evergreen made it an updater ([§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)). | 2026-08-24 | [§4.4](#44-the-scope-mismatch-the-maintainers-premise-corrected), [§10](#10-what-i-would-build-in-order) |
 | OQ-PD9 | **Native lockfile formats whenever one exists; a yolo-own repo lockfile only when the work demonstrates the need** — permitted, never preemptive. | 2026-08-24 | [§5.6](#56-a6--borrow-the-ecosystems-lockfiles), [§6.3](#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package) |
@@ -1933,6 +1962,9 @@ needed it, which was the point.
 | **OQ-PD16** | **Jail-only here; the host notch is owned by [`provisioner-sets.md`](provisioner-sets.md)** — ⚠ **AMENDED 2026-09-11**: this row named `noncontainer-nix-environment.md`, which was **merged into [`provisioner-sets.md`](provisioner-sets.md) and retired that day**; the host notch moved with it, and the six live questions it kept are now four under an `NX` prefix plus two folded into that doc's own ([its id map](provisioner-sets.md#question-id-map-old-spelling--new)). The original ruling is unchanged in substance: the host notch is not this doc's. The mechanism is already built and already named for the axis: `flake.nix`'s `yoloNoncontainerPackages` buildEnv, whose callers today are `macos-user` and the Linux store-delivered package farm (`YOLO_STORE_PACKAGES=1`); the host notch would be a third consumer of an existing attribute, not a new mechanism. ⚠ **Not a `devShell`** — `print-dev-env` puts the whole stdenv ahead of the host userland ([the four nix mechanisms compared](provisioner-evidence.md#32-the-four-nix-mechanisms-compared-and-why-never-a-devshell), measured at 22 PATH entries and 121 variables; it moved to the evidence doc in the 2026-09-20 split), so the shape is a profile and "shell" names the user-facing verb at most. Until that work lands the host stays **enumerated as unmanaged** per [§5.5](#55-a5--do-nothing-and-say-so). | 2026-09-03 · amended 2026-09-11 | [§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03), [`provisioner-sets.md`](provisioner-sets.md) |
 | **OQ-PD17** | **No unreferenced oracle — the reap rule is the COMPLEMENT OF THE RESOLVER.** Reclaiming a capture entry is never a correctness event (measured: a reflinked destination survives its source's unlink byte-identical), and the resolver already picks *newest-by-receipt-time per (bin, platform)* — so every other entry is already unreachable by the only reader. Delete what the resolver would not select; `K = 1`. Retires all three candidates (materialize receipts, a store-side reference list, `FIEMAP`), **and** `K = 2` and the age floor, which this doc had proposed. ✅ **SHIPPED** `46874f2d` as `capture.PruneSupersededCaptures`, reached through `yolo prune`. ⚠ Surfaced [OQ-PD18](#decision-ledger): nothing populated the store automatically, so materialize had never hit on any machine. | 2026-09-04 · shipped 2026-09-04 | [§6.3](#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package) *As built*, [`agent-cli-copies.md` §4.2](../reference/agent-cli-copies.md#reclaiming-a-capture-entry-is-never-unsafe) |
 | **OQ-PD18** | **(d), DEFAULT ON — auto-capture on first launch, host-side, in the throwaway jail, no knob to turn it on.** Nothing populated the store before this: `yolo capture` was its only writer, no launch path called it, and it had never been run. ⚠ **Default-on makes a stale entry actively harmful** — the workspace pays a copy AND a download, and is left holding a dead version the vendor updater will not remove — so **A7's V-axis prune is a prerequisite, not a companion** (landed first, `5fe5ba5c`), and [OQ-CP4](../reference/agent-cli-copies.md#oq-cp4) became load-bearing (ruled the same day). On ext4 capture costs `+S` at every N and buys `N−1` avoided downloads; the ext4 share of real installs is the unmeasured number that would revisit the default. ✅ **SHIPPED 2026-09-04** (merge `18524ff9`): the trigger in `internal/cli/run/autocapture.go`, the miss decision in `internal/cli/autocapture.go`, `YOLO_NO_AUTO_CAPTURE=1` the opt-out; verified in a real nested jail. ⚠ **AMENDED 2026-10-03:** a fresh launch only, never an attach ([OQ-PD25](#decision-ledger)), and a failure is backed off, not retried by every launch ([OQ-PD26](#decision-ledger)). | 2026-09-04 · shipped 2026-09-04 | [§6.3](#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package) *As built*, [`agent-cli-copies.md` §4.1](../reference/agent-cli-copies.md#the-ext4-inversion) |
+| <a id="oq-pd19"></a>**OQ-PD19** | *Designer decision, 2026-12-02, reversible by the owner; awaiting build:* **retire [§10](#10-what-i-would-build-in-order) steps three and five (`packs.lock.json` and gap-receipt enforcement) and close the one project-serving gap — `pnpm` — through mise.** Under P6 ([OQ-PD11](#decision-ledger)) and [OQ-PD6](#decision-ledger)-as-amended, every agent-class gap-receipt writer has no pin to obey and `<workspace>/.yolo/receipts.jsonl` is the right scope for a *what did I run* observation log. PR #19 (`4369b25a`) recorded no reason for `defaultMiseDisabledTools = ["pnpm"]`, and the exclusion hides a project's own `mise.toml` `pnpm` pin (MEASURED 2026-10-01). Build: (1) drop `"pnpm"` from `defaultMiseDisabledTools` (`MergeMiseDisabledTools` still forwards any user-explicit `MISE_DISABLE_TOOLS`); (2) in `~/.yolo/bin/launch/pnpm` (still withheld at boot when `mise_tools` declares `pnpm`), check at invocation whether `mise` configures `pnpm` for `$PWD` (root or subdir) — if so, delegate to `mise` (failing with mise's error rather than silently substituting `pnpm@latest`, honoring P6 and [PD-NF1](#PD-NF1)); otherwise fall back to lazy npm `pnpm@latest` as today. Not taken: building a user-scope yolo lockfile solely for `pnpm`, which duplicates mise's native lock ([OQ-PD9](#decision-ledger)). | 2026-12-02 | [§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03), [§10](#10-what-i-would-build-in-order) |
+| <a id="oq-pd20"></a>**OQ-PD20** | *Designer decision, 2026-12-02, reversible by the owner; awaiting build:* **option (b) — keep `OrphanGoBin` in `InstalledOrphans`, `yolo programs ls`, and explicit `yolo programs remove [--apply]`, and exclude `OrphanGoBin` from `programs.autoprune`.** `via: "source"` forks may declare `go/bin/<bin>` in `produces` (`8f394c0a`, `catalogGoBinOrphans`), so retiring the class outright (option c) would hide dropped Go forks as well as pre-0.11 `gopls` leftovers even from `yolo programs ls` and explicit removal. Conversely, keeping it in autoprune (option a) deletes every user-installed `go install` binary at boot. `autopruneOrphans` filters out `OrphanGoBin` before `PlanOrphanRemovals` (printing no autoprune removal when every cataloged orphan is `OrphanGoBin`), while explicit `yolo programs remove --apply` still plans and removes them by path. | 2026-12-02 | [§10](#10-what-i-would-build-in-order) step four |
+| <a id="oq-pd21"></a>**OQ-PD21** | *Designer decision, 2026-12-02, reversible by the owner; awaiting pack-comment update:* **P6's *Pin: none* admits one narrow exception — a pack-declared vendor-compatibility hold on an agent CLI, documented beside `package` in `pack.toml` — and `packs/omp` keeps `@oh-labs/oh-omp@0.15.3` under it.** Evergreen remains the default for every agent pack, and reproducibility pinning / lockfiles for agent CLIs stay forbidden by P6. A pack whose config derives, CLI flags, or session layout couple directly to a volatile upstream release may declare a pinned `package` selector provided it comments the exact couplings beside `package` in `pack.toml` so future maintainers know what to re-verify before bumping or unpinning. `packs/omp/pack.toml` couples to 0.15.3 across `derive.lua` (`models.yml`/`config.yml`), `built_in_providers.names`, `launch_selection` flags/subcommands, and `session_homes`. No launcher change is needed: pinned npm selectors already bypass evergreen refresh, move workspaces on a pin bump ([PD-NF6](#PD-NF6)), and return to evergreen if unpinned. Not taken: dropping `packs/omp`'s pin without verifying newer upstream releases against those four couplings. | 2026-12-02 | [§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03) |
 | **OQ-PD22** | *Implementation decision, reversible, inside [OQ-PD12](#decision-ledger)'s 60-second bound:* **an UPDATE ACT (a pack's update verb, or its pre-launch refresh) runs DETACHED from the terminal, under a bound that HOLDS, and a Ctrl-C ends the act, not the launch.** The act runs through `yolo internal no-terminal --timeout=60 --kill-after=5` (no controlling terminal, a `/dev/null` stdin, SIGTERM then SIGCONT at 60 s, SIGKILL to its process group 5 s later, and a forwarded Ctrl-C escalated after the same 5 s; status 124 for a timeout), spliced once into all three launcher templates (`internal/entrypoint/updatebound.go`). The launcher traps the Ctrl-C around the act, says the update was interrupted, and runs the installed version; a SIGTERM or SIGHUP releases the act's lock before ending the launcher by that signal; an interrupted installer re-run writes no receipt. GNU `timeout --foreground -k` is the fallback where no `yolo` has the verb. **Why:** GNU `timeout 60` was the hang it was meant to prevent. Its own process group on the user's terminal made `claude install`'s raw-mode switch stop it with SIGTTOU, its SIGTERM without `-k` could not end a process stopped again inside its handler, and the terminal's Ctrl-C never reached it (measured 2026-10-01, the *Timeout* bullet in [§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)). The vendor's updater did nothing wrong that a terminal-less run does not absorb, so the fix is yolo's. The bound is the verb's rather than `timeout -k`'s because a stock macOS has no `timeout(1)`. **Narrows [`PS-D7`](provisioner-sets.md#PS-D7)** for the update path only: a Ctrl-C at a cold install still ends the launcher. | 2026-10-01 | [§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03) |
 | **OQ-PD23** | **Ordinary CLI and yolo-installed MCP programs are captured once per machine per compatible resolved input, by a repeatable sealed credential-free producer, and reused across workspaces.** Explicit source/version constraints remain binding; unsupported installers retain their bounded existing route. Implementation pending, not built. | 2026-10-13 | [Machine-level program preparation](#machine-level-program-preparation) |
 | **OQ-PD24** | *Implementation decision, reversible, fixing a defect under [OQ-PD18](#decision-ledger):* **the capture driver CHECKS its surface root instead of trusting it, and reaches a surface through the home whenever the root is not provably the same directory.** The host passes `--surface-root=/workspace/.yolo/home` to every container backend, and that is a second path to the surfaces only on podman, whose per-surface binds come from `<ws>/.yolo/home/<Subtree>`. Apple Container binds that directory whole at the home (READ FROM CODE: `appleContainerBaseMounts`), so `~/.local` is `<root>/.local` and `<root>/local` does not exist: every capture there walked absent surfaces and stored nothing, and every launch ran claude's, codex's and agy's installers again (MEASURED on a Mac 2026-10-02, [`macos-backend-performance.md` §8](../research/macos-backend-performance.md#8-results)). The driver now requires the same device and inode at the deepest level both spellings exist (`surfaceDoor`, `internal/capture/inner.go`) and otherwise takes the home, the door the installer writes through. ⚠ **On Apple Container the move therefore COPIES the delta across the guest's two mounts** instead of renaming it: a correct capture, paid once per program per machine. A rename there would need the host to name that backend's layout, and the guest's view of one host directory through two virtiofs mounts to be coherent; neither is checked. | 2026-10-03 | [§6.3](#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package) |
@@ -1956,232 +1988,14 @@ needed it, which was the point.
 
 ## Open Questions
 
-**Open: [OQ-PD19](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split), [OQ-PD20](#oq-pd20), [OQ-PD21](#oq-pd21).** Every other question is ruled and in the [Decision Ledger](#decision-ledger):
-the 2026-08-24 set, the 2026-09-03 amendment's rulings with its B2 revision and the two questions
-it opened, and the two from 2026-09-04 (the capture build opened [OQ-PD17](#decision-ledger), and
-ruling it surfaced [OQ-PD18](#decision-ledger)). [OQ-PD22](#decision-ledger), recorded 2026-10-01, was an
-implementation decision rather than a question, as are [OQ-PD24](#decision-ledger), [OQ-PD25](#decision-ledger) and [OQ-PD26](#decision-ledger), recorded 2026-10-03, and [OQ-PD31](#decision-ledger), recorded 2026-10-05 under the maintainer's ruling [OQ-PD30](#decision-ledger). Their deliberation scaffolding was compacted 2026-09-06; the reasoning that
-survives is in the body sections each ledger row names, and the headings of the three questions
-sibling docs link to are kept at the end of this section as anchors.
-
-### <a id="oq-pd19"></a>💬 [`OQ-PD19`](#-oq-pd19--do-steps-three-and-five-still-have-a-subject-after-the-agentproject-split) — do steps three and five still have a subject, after the agent/project split?
-
-Opened 2026-09-04, while checking what remained unbuilt in [§10](#10-what-i-would-build-in-order).
-**This is a question about whether to build, not how.**
-
-**The setup.** [§10](#10-what-i-would-build-in-order) step three ([OQ-PD1](#decision-ledger),
-[OQ-PD2](#decision-ledger)) moves gap receipts to **user scope**; step five
-([OQ-PD6](#decision-ledger), [OQ-PD7](#decision-ledger)) makes install **obey** them — *"the receipt
-is the pin."* Both were written **2026-08-24**. [OQ-PD11](#decision-ledger)'s agent/project axis
-arrived **2026-09-03**, and amended [`OQ-PD6`](#decision-ledger) in the same breath: scoped to **project** dependencies,
-because *"an agent dependency has no pin to obey; its receipt answers what did I run, never what
-must I run"* ([§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)).
-
-**The measurement.** Every gap-receipt writer in the tree is an agent dependency:
-
-| Writer | Class |
-| :--- | :--- |
-| agent CLIs — npm and native launchers (`internal/entrypoint/shims.go`) | **agent** |
-| MCP servers via npm (`internal/entrypoint/shell.go`) | **agent** — transitive, [OQ-PD12a](#decision-ledger) |
-| LSP servers via npm and via go (same file) | **agent** — transitive, [`OQ-PD12a`](#decision-ledger) |
-| **pnpm**, the only lazily-installed package manager (`shims.go`, `GeneratePackageManagerLaunchers`) | serves the **project** |
-
-So step five has almost nothing to apply to, and step three's venue change — user scope existed so
-install could **obey** the record — loses its purpose with it. **Workspace scope is the right home
-for a *what did I run* observation log**, which is what [`OQ-PD6`](#decision-ledger)-as-scoped says these are.
-
-**What it decides:** whether two ruled steps get built, narrowed, or retired. This is the same
-dissolution that retired [`OQ-TP3`](trust-paths.md#decision-ledger)/TP4 — a ruling made on an older axis losing its subject when a newer
-one lands — and it should be checked before it is built, not after.
-
-**The residue, and the trap under it.** pnpm is installed **`pnpm@latest`, unpinned**, by an install
-yolo itself runs, and it serves the project. That is a real gap. **The obvious fix is a trap:**
-pnpm is *deliberately* excluded from mise — `defaultMiseDisabledTools = []string{"pnpm"}`
-(`internal/config/config.go`), folded by `MergeMiseDisabledTools` (`derived.go`) and delivered as
-`MISE_DISABLE_TOOLS` (`internal/cli/run/assemble.go`). **Nothing in the tree records why.** The
-exclusion predates the Go port — it arrived through `config.py` parity (`fd145f1c`) and no doc,
-comment or commit message states its reason. Establishing that reason is the first task of this
-question, not an afterthought: [OQ-PD3](#decision-ledger) rules that whatever pins mise ships as
-part of the general seam, so "move pnpm into mise" is the natural answer *and* the one most likely
-to re-break whatever the exclusion was protecting.
-
-⚠ *Found 2026-09-30, while migrating this doc's status:* the Python history does record where the
-exclusion came from. It arrived with PR #19 (`4369b25a`, 2026-05-10), whose summary line reads
-*"keep pnpm available via lazy npm launcher"*, and the helper it added was documented as returning
-`MISE_DISABLE_TOOLS` *"with yolo-managed package managers included"*. So pnpm is kept out of mise
-because yolo's own launcher installs it. Why that PR chose a yolo launcher over mise is still
-unrecorded, and that is what is left of the first task.
-
-⚠ *Finished 2026-10-01: the record has no reason, and what the exclusion does is measurable
-instead.* PR #19's GitHub record holds no answer. Its API returns zero reviews, zero review
-comments and zero conversation comments, and none of its seven pre-squash commits states one
-(fetched 2026-10-01). The PR body says only *"keep `pnpm` available via a controlled lazy
-npm-backed launcher while avoiding mise-managed `pnpm`"*, and the review change it lists for pnpm
-is the failed-install stamp's retry throttle. So the reason is unrecorded anywhere public, and
-only the PR's author can supply it. What the exclusion does today, MEASURED 2026-10-01 in this
-jail with mise 2026.8.6:
-
-- **It hides a project's own pin.** In a scratch project whose `mise.toml` pins
-  `pnpm = "9.12.0"`, `mise ls --current` under the jail's `MISE_DISABLE_TOOLS=pnpm` lists no
-  pnpm. With the variable cleared it lists the pin, missing, so mise would install it.
-  `command -v pnpm` resolves to `~/.yolo/bin/launch/pnpm`, the `pnpm@latest` launcher. A project
-  that pins pnpm through mise therefore runs yolo's unpinned pnpm in every jail.
-- **It hid a declared `mise_tools` pnpm too, while the launcher stood down for one. FIXED
-  2026-10-01.** A global mise config naming pnpm, the kind of file `mise_tools` renders into
-  (`~/.config/mise/config.toml`, `internal/agentcfg/builtin.go`), is hidden the same way (the
-  same probe, through `MISE_GLOBAL_CONFIG_FILE`). `config.MergeMiseDisabledTools` added pnpm on
-  every launch whatever the config declared, while `declaredMiseBins` withholds yolo's pnpm
-  launcher for a declared `mise_tools` pnpm (`internal/entrypoint/launchercollision.go`), so a
-  user who declared `mise_tools` pnpm got no pnpm at all, the opposite of
-  [`OQ-PD12a`](#decision-ledger)'s *"a `mise_tools` pnpm keeps its name"*. MEASURED end to end
-  in a nested jail before the fix, and closed under that ruling rather than this question: the
-  list now leaves pnpm out when a declared `mise_tools` key is `pnpm`, the one spelling it hid
-  ([the pnpm note](#why-the-launcher-and-what-b2-changes-about-path)). That also unhides a
-  project's own pin in such a jail, the pin being the same key. The exclusion still applies to
-  every other jail, a project's own pin included, so the first bullet stands for them.
-- **What mise would install instead.** mise resolves `pnpm` to `aqua:pnpm/pnpm`, then
-  `npm:pnpm` (`mise registry`), so a pin through mise is an ordinary versioned tool.
-
-So the first task is done as far as any record goes. The exclusion's original reason can come
-only from the PR's author, and every effect the tree shows works against a project's own pin.
-
-<!-- vantage: question id=OQ-PD19 leaning="Narrow both steps to the pnpm question and retire the rest. Step five dissolves for agent dependencies by OQ-PD6's own amendment, and step three's user-scope venue goes with it. What survives is one concrete question — how does yolo pin pnpm, given mise is closed to it and nobody remembers why — which is small, real, and not what either step proposed to build." -->
-
-_Leaning:_ **Narrow both steps to the pnpm question and retire the rest.** Step five dissolves for
-agent dependencies by [`OQ-PD6`](#decision-ledger)'s own amendment; step three's user-scope venue goes with it, because a
-record nothing obeys does not need to reach further than the thing it observes. What survives is one
-concrete question — *how does yolo pin pnpm, given mise is closed to it and nobody remembers why?* —
-which is small, real, and not what either step proposed to build.
-
-**Answer:**
-> _(empty — fill in when decided)_
-
-### <a id="oq-pd20"></a>💬 [`OQ-PD20`](#oq-pd20) — does `$GOBIN` stay an orphan class now that yolo installs nothing there?
-
-Opened 2026-09-25, when the LSP recipe table was deleted
-([`OQ-LSP1`](../reference/mcp-configuration.md#oq-lsp1)).
-
-**The setup.** The boot catalog has three finders, one per place a yolo-run install lands
-(`InstalledOrphans`, `internal/entrypoint/catalog.go`): the npm prefix, `~/.local/bin`, and
-`$GOPATH/bin`. The jail's `$GOPATH` is `~/go` unless the environment sets one
-(`internal/entrypoint/env.go`). The recipe table's go arm was the only thing in yolo that ever ran
-`go install` into that directory. No `via` value installs a Go module, so with the arm gone
-`catalogGoBinOrphans` passes an EMPTY declared set: **every** `$GOBIN` entry is an orphan, by
-construction.
-
-**The problem.** That was right for what the arm left behind. A `gopls` installed before the
-deletion has no record anywhere, and without this class it is invisible to `yolo programs ls` and
-`yolo programs remove`. But the finder cannot tell that `gopls` from a tool the user put there
-themselves with `go install`, which is the ordinary way to get a Go tool. So today:
-
-- every boot reports the user's own Go tools as "installed but not declared by anything";
-- `yolo programs remove --apply` removes them; and
-- with `programs.autoprune: true`, **every boot deletes them**. The option's contract
-  ([OQ-PD4](#decision-ledger)) is "the bytes minus the declarations", and nothing can declare a
-  `$GOBIN` entry.
-
-The `~/.local/bin` class has the same shape (a `pipx` or `uv tool` install lands there), but there a
-pack can declare the name. For `$GOBIN`, nothing can.
-
-⚠ *Re-read 2026-09-30:* that last sentence no longer holds for one route. Since forked programs'
-step 6 (`8f394c0a`), a `via: "source"` fork may list `go/bin/<bin>` in its `produces`, and
-`catalogGoBinOrphans` (`internal/entrypoint/catalog.go`) counts those names as declared. A tool the
-user installed with `go install` is still declared by nothing, so the problem above stands, but
-option (c) would now also hide what a dropped fork leaves in `$GOBIN`.
-
-**Options.**
-
-- **(a) Keep the class as it is.** It is honest about what the catalog can see, and autoprune is
-  opt-in. Cost: turning autoprune on destroys every user-installed Go tool at the next boot.
-- **(b) Keep the class in the catalog and `yolo programs ls`, but exclude it from autoprune.** A
-  `$GOBIN` entry is then removed only by an explicit `yolo programs remove --apply`, whose plan names
-  it first. This keeps the pre-deletion leftovers collectable without making the boot destroy
-  anything yolo did not install.
-- **(c) Retire the class for good, after one migration window.** Delete `catalogGoBinOrphans` and
-  `OrphanGoBin` once the pre-deletion `gopls` leftovers are presumed collected. `$GOBIN` then becomes
-  the user's own directory, the same as any tool yolo never installs into. Cost: a leftover that
-  survives the window stays for the life of the home, which is the invisibility the finder was kept
-  to prevent.
-
-<!-- vantage: question id=OQ-PD20 leaning="(b) now, (c) later. Autoprune must never delete bytes yolo did not install, and nothing yolo runs installs into $GOBIN any more. The explicit verb keeps the leftovers collectable. Retire the class once a release has passed since the recipe table's deletion." -->
-
-_Leaning:_ **(b) now, then (c) after a release.** The rule autoprune should keep is that a boot
-never deletes bytes yolo did not install, and since 2026-09-25 nothing yolo runs installs into
-`$GOBIN`. The explicit verb still collects the leftovers, because its plan names each path before it
-removes anything. Once a tagged release has shipped past the deletion, retire the class.
-
-⚠ *2026-10-03: that release has shipped, so this is ready to rule.* The deletion landed on
-2026-09-25 (`7253fd80` and `f15da12d`). Both commits are in 0.11.0, tagged 2026-09-28, and in
-0.11.1, tagged 2026-10-02 (`git merge-base --is-ancestor` against `v0.11.0` and `v0.11.1`).
-So (c) waits on nothing. The 2026-09-30 re-read above still applies to it: retiring the class
-would also hide what a dropped fork leaves in `$GOBIN`.
-
-**Answer:**
-> _(empty — fill in when decided)_
-
-### <a id="oq-pd21"></a>💬 [`OQ-PD21`](#oq-pd21) — may a pack pin an agent CLI against P6's *Pin: none*?
-
-Filed 2026-09-26 from the warning under
-[§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03), which left it to be
-ruled elsewhere.
-
-**The setup.** [§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)'s P6
-table gives an agent dependency no pin: *"there is nothing to be reproducible against."*
-`packs/omp` (added 2026-09-15) declares `@oh-labs/oh-omp@0.15.3`, a version selector, so its npm
-launcher takes the pinned branch and never refreshes. Nothing in today's tree or in the commit
-message records why. The design the pack was built from does (below).
-
-**What it decides:** whether that pin is a project-style pin on an agent dependency, which P6
-does not allow, or a vendor-compatibility hold, which would be an exception P6 does not yet state.
-
-**The facts, found 2026-10-03.**
-
-- **Where the pin came from.** `git log -S'oh-omp@0.15.3' -- packs` finds one commit, `e0d62605`
-  (2026-09-15, *"feat: add OMP and Codex Claude bridge"*), whose message has no body. Its design was
-  `docs/design/omp-and-codex-claude-profile.md`. That design was deleted the same day, when it
-  graduated into an OMP reference (`a5015f15`), itself folded on 2026-10-16 into
-  [oh-omp's catalog](../reference/providers.md#oh-omps-catalog) and
-  [the Codex Responses route](../reference/wire-bridge.md#the-codex-responses-route),
-  so it is read from history (`git show a5015f15^:docs/design/omp-and-codex-claude-profile.md`).
-  Its first question asked which OMP distribution the pack installs from. Its leaning was *"Use
-  OMP's official package-manager distribution, pinned by its package version; yolo should not
-  vendor a moving third-party agent"*. It was settled on that leaning the same day (`558ca93c`),
-  with no answer text. Its body says *"Yolo does not vendor OMP or silently float to a new upstream
-  release; the supported version is recorded in the pack's diagnostics."* Its risk table names the
-  danger: *"OMP's upstream config format changes"*, mitigated by *"Pin and test the supported OMP
-  release"*.
-- **So the pin is a vendor-compatibility hold** against a change in OMP's config format. The pack
-  writes two of OMP's config files, `~/.oh-omp/agent/models.yml` and `~/.oh-omp/agent/config.yml`
-  (`packs/omp/pack.json`). The design never weighed P6. Neither of its revisions mentions this
-  document, evergreen updates or P6, though P6 had been ruled twelve days earlier
-  ([OQ-PD11](#decision-ledger), 2026-09-03).
-- **The design's other half is not built** (READ FROM CODE). `packs/omp/pack.json` reports no
-  version: it declares a program, a briefing, skills, one file, two config files and a state
-  directory. The version is recorded in the reference's *Current values* table instead. The
-  install is tested by the matrix in `integration/agents_test.go`, which runs only
-  `oh-omp --version` and skips arm64.
-- **What the pin holds back** (MEASURED from the npm registry, 2026-10-03). 0.15.3 was published
-  2026-09-06, so it was the newest version when the pack landed. 0.15.4 followed on 2026-09-29 and
-  is `latest` now, so the pin is one release behind. The package's `upstream.json` names
-  `open-horizon-labs/oh-omp` as its source; the registry entry has no repository field. Upstream's
-  changelog gives 0.15.4 one entry: projection RPC commands behind a default-off
-  `--experimental-projections` flag. Its three commits since `v0.15.3` touch the RPC mode, the CLI's
-  argument parser and entry point, tests, docs and the version number (read from upstream's tag
-  comparison, nothing run). So nothing in 0.15.4 is a reason to hold for either file the pack
-  writes (INFERRED from that file list).
-- **The cost a hold can carry** (read from upstream's changelog). 0.15.2's only fix (2026-09-02)
-  raised the Claude Code user agent it sends, so that Anthropic models requiring Claude Code
-  2.1.251 or later stop refusing it. A pin set before that release would have kept the refusal.
-
-<!-- vantage: question id=OQ-PD21 -->
-
-It has no leaning yet. The facts above say why the pack pins: a vendor-compatibility hold. A
-leaning still needs the maintainer's view on whether P6 should name that exception, or whether
-`packs/omp` should drop the version and take the evergreen launcher, as the other npm agent packs
-do.
-
-**Answer:**
-> _(empty — fill in when decided)_
+**Open:** None. Every question is settled in the [Decision Ledger](#decision-ledger): the
+2026-08-24 set, the 2026-09-03 amendment's rulings with its B2 revision and the two questions it
+opened, the two from 2026-09-04 ([OQ-PD17](#decision-ledger) and [OQ-PD18](#decision-ledger)), the
+implementation decisions [OQ-PD22](#decision-ledger), [OQ-PD24](#decision-ledger)–[OQ-PD29](#decision-ledger),
+[OQ-PD31](#decision-ledger) (under [OQ-PD30](#decision-ledger)), [PD-NF1](#PD-NF1)–[PD-NF8](#PD-NF8),
+and [OQ-PD19](#oq-pd19)–[OQ-PD21](#oq-pd21) (settled 2026-12-02 as designer decisions reversible
+by the owner and compacted into the [Decision Ledger](#decision-ledger) and body). The headings of
+the three earlier questions sibling docs link to are kept at the end of this section as anchors.
 
 ### Machine-level program preparation
 

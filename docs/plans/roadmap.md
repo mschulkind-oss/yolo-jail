@@ -130,6 +130,15 @@ needs a ruling or a Mac sits in the others.
      conflicting late wire-bridge plans in this first slice rather than adding independent listeners,
      unblocking the companion implementation plan and additive container daemon activation over the
      existing entry snapshots.
+   - [Program delivery's remaining decisions (`OQ-PD19`, `OQ-PD20`, `OQ-PD21`)](../design/program-delivery.md#decision-ledger):
+     [OQ-PD19](../design/program-delivery.md#oq-pd19), [OQ-PD20](../design/program-delivery.md#oq-pd20),
+     and [OQ-PD21](../design/program-delivery.md#oq-pd21) are settled as designer decisions (reversible
+     by the owner): retire §10 steps three and five (`packs.lock.json` and gap-receipt enforcement),
+     drop `pnpm` from `defaultMiseDisabledTools`, and make `~/.yolo/bin/launch/pnpm` delegate to
+     `mise` when `mise` configures `pnpm` for `$PWD`; keep `OrphanGoBin` in `InstalledOrphans` and
+     explicit `yolo programs remove` while excluding it from `programs.autoprune`; and admit a
+     documented vendor-compatibility hold exception under P6, keeping `packs/omp`'s `@0.15.3` pin
+     with its version-specific couplings recorded beside `package` in `packs/omp/pack.toml`.
 
 ## Independent design review
 
@@ -172,8 +181,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    and [OQ-CBP2](../design/computed-briefings-plan.md#OQ-CBP2) — the maintainer, 2026-10-24: a pack's briefing should
    tell each workspace's agent exactly how to finish a change according to the grants that workspace was approved.
 
-8. Rulings holding other builds: [program delivery](../design/program-delivery.md)'s [mise pin of `pnpm`](../design/program-delivery.md#oq-pd19), with
-   [autoprune's `$GOBIN` class](../design/program-delivery.md#oq-pd20) and [a pack's agent-CLI pin](../design/program-delivery.md#oq-pd21);
+8. Rulings holding other builds:
    [whether copilot and oh-omp alone get `-p bedrock`](../design/bedrock-plumbing.md#OQ-BR24);
    [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); [whether a Mac fork build
    installs its base's `node_floor` first](../design/forked-programs-as-packs.md#OQ-FP11), beside the maintainer
