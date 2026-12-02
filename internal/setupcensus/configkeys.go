@@ -622,4 +622,13 @@ var configKeys = map[string]Entry{
 			"changes nothing there; unverified on a Mac"),
 		Guide: []string{"`share_host_fonts`"},
 	},
+	"image_paste": {
+		PodmanLinux: honored("the host terminal proxy's Ctrl+V paste arm saves a host clipboard " +
+			"image into .yolo/paste/ and types its in-jail path as a bracketed paste; default true, " +
+			"read from user config alone (config.ImagePaste, run imagepaste.go)"),
+		PodmanMac:      notApplicable("the terminal proxy is Linux-only until ported; use `yolo paste` on macOS"),
+		AppleContainer: notApplicable("the terminal proxy is Linux-only until ported; use `yolo paste` on macOS"),
+		MacosUser:      notApplicable("the terminal proxy is Linux-only until ported; use `yolo paste` on macOS"),
+		Guide:          []string{"`image_paste`"},
+	},
 }

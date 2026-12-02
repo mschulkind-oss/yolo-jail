@@ -3,19 +3,22 @@ title: "Image paste in a jail: the keypress fetches the image, and the agent get
 date: 2026-10-09
 status: accepted
 stage: DECIDED
-next: "Build §10 steps 3 and 4 (Linux paste arm, run-pipeline wiring, user-scope `image_paste` toggle, and housekeeping/prune sweep); steps 1 and 2 are built. Run measurements M1–M4 before step 5 (darwin proxy port, plus closing `seatbelt-yolo-account`'s pasteboard at once if M1 finds it open per PA-D14)."
+next: "Run measurements M1–M4 on macOS and real terminals, then build §10 step 5 (darwin proxy port, plus closing `seatbelt-yolo-account`'s pasteboard at once if M1 finds it open per PA-D14). Steps 1–4 (clipboard reader, paste store, `yolo paste`, Linux paste arm, user-scope `image_paste` toggle, launch/attach wiring, and housekeeping/`yolo prune` sweep) are built."
 tags: [design, ttyproxy, clipboard, paste, images, security, macos-user]
 summary: "Every agent yolo ships reads a pasted image from the host clipboard, which a jail cannot reach, so Ctrl+V on an image does nothing inside one. The design puts the read where the user's keypress already is: the host-side terminal proxy sees the one Ctrl+V key, reads the host clipboard's image itself, decodes it and writes a fresh PNG into the workspace's .yolo/paste, and types that file's in-jail path into the agent as a bracketed paste. Every surveyed agent attaches a pasted image path (six verified, `omp` and `muse-code` to confirm in M3), so one mechanism covers all shipped agents, Codex and Copilot included, and the jail gets no clipboard channel at all. A clipboard without an image, a program that has not turned bracketed paste on, or a host with no clipboard reader forwards the key unchanged. Darwin backends have no proxy today; the proxy's key path is ported, and a host `yolo paste` command (built 2026-11-06) covers every backend meanwhile. Designer decisions PA-D14–PA-D16 (2026-12-02) settle OQ-PA1–OQ-PA3 and are reversible by the owner."
 ---
 
 # Image paste in a jail: the keypress fetches the image, and the agent gets a path
 
-**Status:** 2026-12-02 (audited at `e3d7dec18`). [§10](#10-first-build-slice) steps 1 and 2 are built
-(2026-11-06): the clipboard reader, checks and paste store
-([`internal/clipimage`](../../internal/clipimage/reader.go)) and the host verb `yolo paste`
-([`paste.go`](../../internal/cli/paste.go)), documented for users in
-[Paste an Image into the Agent](../../userguide/guides/image-paste.md). The paste arm (steps 3 to 5)
-is not built. [OQ-PA1](#OQ-PA1)–[OQ-PA3](#OQ-PA3) are settled 2026-12-02 as designer decisions
+**Status:** 2026-12-02. [§10](#10-first-build-slice) steps 1–4 are built: the clipboard reader,
+checks and paste store ([`internal/clipimage`](../../internal/clipimage/reader.go)) and the host
+verb `yolo paste` ([`paste.go`](../../internal/cli/paste.go)) shipped 2026-11-06 (documented in
+[Paste an Image into the Agent](../../userguide/guides/image-paste.md)), and the Linux paste arm
+([`pastekey.go`](../../internal/ttyproxy/pastekey.go)), user-scope `image_paste` toggle
+([`imagepaste.go`](../../internal/config/imagepaste.go)), launch/attach wiring
+([`imagepaste.go`](../../internal/cli/run/imagepaste.go)), and housekeeping/`yolo prune` sweeps
+shipped 2026-12-02. Step 5 (darwin proxy port and M1–M4) remains unbuilt.
+[OQ-PA1](#OQ-PA1)–[OQ-PA3](#OQ-PA3) are settled 2026-12-02 as designer decisions
 [PA-D14](#PA-D14)–[PA-D16](#PA-D16) (reversible by the owner). Original research pass 2026-10-09
 at `b573fd48a`; per-agent facts are marked where unmeasured.
 
@@ -521,6 +524,15 @@ Thinnest first, each step testable alone. Files are where the work lands, not a 
    every session (fresh and attach), emit the launch disclosure line and end-of-session summary, and
    wire the retention sweep into housekeeping and `yolo prune`. One integration test asserting the
    disclosure line, which fails if the call site is deleted.
+
+   **Steps 3 and 4 built 2026-12-02.** `internal/ttyproxy/pastekey.go` adds `isExactPasteKey` and
+   `bracketedPasteTracker`; `proxyLoop` runs `Observer.OnImagePaste` off-loop with an `eventfd`
+   wake so jail output keeps flowing while subsequent input chunks queue in order.
+   `internal/config/imagepaste.go` adds user-scope-only `image_paste` (default `true`);
+   `internal/cli/run/imagepaste.go` wires probe/disclosure, `launch.log` per-paste records, and
+   end-of-session summaries into both fresh launch and attach; `reapWorkspacePastes` and
+   `internal/prune/prunecmd.go` wire `.yolo/paste/` retention into launch housekeeping and
+   `yolo prune`; `integration/imagepaste_test.go` pins the launch disclosure line.
 5. **Later, separately**: the darwin port of the proxy's input path
    ([§6.2](#62-darwin-container-backends)); and, as soon as M1 confirms `seatbelt-yolo-account` can
    read the pasteboard, add the `(global-name "com.apple.pasteboard.1")` deny to `seatbeltProfile`
@@ -534,22 +546,22 @@ Mechanism choices made in this design, under the 2026-09-25 delegation of implem
 
 | ID | Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| PA-D1 | The proxy types the saved image's in-jail path; no clipboard channel into the jail | 2026-10-09 | [§3](#3-the-recommendation-type-the-path-dont-open-a-channel) | — |
+| PA-D1 | The proxy types the saved image's in-jail path; no clipboard channel into the jail | 2026-10-09 | [§3](#3-the-recommendation-type-the-path-dont-open-a-channel) | `ttyproxy.Observer.OnImagePaste`, `run.prepareImagePaste`, 2026-12-02 (Linux) |
 | PA-D2 | The armed clipboard loophole (B, B+X) and per-read approval (C) are rejected | 2026-10-09 | [§3.1](#31-alternatives-with-verdicts) | — |
-| PA-D3 | Ctrl+V is consumed only for one exact key chunk, with bracketed paste on and an image present; else forwarded | 2026-10-09 | [§4](#4-the-chord-consumed-only-when-it-can-be-honored) | — |
-| PA-D4 | Only Ctrl+V triggers; no configurable chord in v1 | 2026-10-09 | [§4](#4-the-chord-consumed-only-when-it-can-be-honored) | — |
+| PA-D3 | Ctrl+V is consumed only for one exact key chunk, with bracketed paste on and an image present; else forwarded | 2026-10-09 | [§4](#4-the-chord-consumed-only-when-it-can-be-honored) | `ttyproxy.isExactPasteKey`, `bracketedPasteTracker`, 2026-12-02 |
+| PA-D4 | Only Ctrl+V triggers; no configurable chord in v1 | 2026-10-09 | [§4](#4-the-chord-consumed-only-when-it-can-be-honored) | `ttyproxy.isExactPasteKey`, 2026-12-02 |
 | PA-D5 | The host decodes and re-encodes every image as PNG; PNG, JPEG and GIF accepted; 32 MiB and 40 MP caps | 2026-10-09 | [§7.2](#72-checks-and-why-the-image-is-re-encoded) | `clipimage.Normalize`, 2026-11-06 |
-| PA-D6 | Store at `<workspace>/.yolo/paste/`, atomic writes, 7-day and 200-file retention | 2026-10-09 | [§7.3](#73-the-paste-store) | `clipimage.Save`, `clipimage.Sweep`, 2026-11-06; the sweep runs at `yolo paste` only ([PA-D13](#PA-D13)) |
-| PA-D7 | Nothing printed mid-session; per-paste lines go to `launch.log`, refusals to an end-of-session summary | 2026-10-09 | [§8.3](#83-disclosure) | — |
-| PA-D8 | Every failure forwards the original key | 2026-10-09 | [§8.4](#84-failure-paths) | — |
+| PA-D6 | Store at `<workspace>/.yolo/paste/`, atomic writes, 7-day and 200-file retention | 2026-10-09 | [§7.3](#73-the-paste-store) | `clipimage.Save`, `clipimage.Sweep`/`SweepApply` (2026-11-06); housekeeping & `yolo prune` wired 2026-12-02 |
+| PA-D7 | Nothing printed mid-session; per-paste lines go to `launch.log`, refusals to an end-of-session summary | 2026-10-09 | [§8.3](#83-disclosure) | `run.imagePasteSession`, 2026-12-02 |
+| PA-D8 | Every failure forwards the original key | 2026-10-09 | [§8.4](#84-failure-paths) | `ttyproxy.proxyLoop` `completePaste`, 2026-12-02 |
 | PA-D9 | `yolo paste` is the fallback on every backend and replaces the clipboard with the path | 2026-10-09 | [§6.4](#64-the-fallback-on-every-backend-yolo-paste) | `internal/cli/paste.go`, 2026-11-06 |
 | PA-D10 | Darwin gets the arm by porting the proxy's input path, not by a darwin-only mechanism | 2026-10-09 | [§6.2](#62-darwin-container-backends) | — |
 | <a id="PA-D11"></a>PA-D11 | The macOS reader parses osascript's printed `«data PNGf<hex>»` result instead of writing a temporary file: no file to create, clean up or race, and the cap applies to the hex (twice the bytes) | 2026-11-06 | [§7.1](#71-reading-the-host-clipboard) | `clipimage.Reader.readMac` |
 | <a id="PA-D12"></a>PA-D12 | `yolo paste` prints the path for the setup a launch in that workspace would select, `--setup` overriding: a container setup sees `/workspace`, a seatbelt setup and the host see the host path. On Linux, X11 is the fallback only when `wl-paste` is not on PATH, not when it answers "no image" | 2026-11-06 | [§6.4](#64-the-fallback-on-every-backend-yolo-paste), [§7.3](#73-the-paste-store) | `pasteJailWorkspace`, `clipimage.Reader.readTool` |
-| <a id="PA-D13"></a>PA-D13 | Until step 4 wires housekeeping and `yolo prune`, retention runs after each `yolo paste`, which is the only writer of the store today | 2026-11-06 | [§7.3](#73-the-paste-store) | `pasteMain` calls `clipimage.Sweep` |
+| <a id="PA-D13"></a>PA-D13 | Until step 4 wires housekeeping and `yolo prune`, retention runs after each `yolo paste`, which is the only writer of the store today | 2026-11-06 | [§7.3](#73-the-paste-store) | `pasteMain` calls `clipimage.Sweep`; housekeeping & `yolo prune` wired 2026-12-02 |
 | <a id="PA-D14"></a><a id="OQ-PA1"></a>**PA-D14 ([OQ-PA1](#OQ-PA1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — close `seatbelt-yolo-account`'s pasteboard at once if M1 finds it open**, without waiting for the darwin proxy port. `seatbelt-self` already denies `(global-name "com.apple.pasteboard.1")` (`internal/macosuser/seatbeltdeny.go:970`); an open pasteboard in `seatbelt-yolo-account` is a standing read of copied passwords (violating P3), and `yolo paste` (already built) covers image paste in the interim. Rejected alternative: **B** (wait for the darwin paste arm — leaves a standing clipboard-read hole open until the proxy port lands). | 2026-12-02 | [§6.3](#63-macos-user) | — |
-| <a id="PA-D15"></a><a id="OQ-PA2"></a>**PA-D15 ([OQ-PA2](#OQ-PA2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — consume Ctrl+V in bash and vim when bracketed paste is on and an image is on the host clipboard.** Ctrl+V is the one key every agent documents; with text or nothing on the clipboard Ctrl+V forwards unchanged, and an accidental paste in bash or vim is visible and undone in one keystroke. Rejected alternatives: **B** (a yolo-only chord such as Ctrl+Shift+V forces a non-standard key and collides with terminals' text-paste binding); **C** (both chords — more surface for little gain). | 2026-12-02 | [§4](#4-the-chord-consumed-only-when-it-can-be-honored) | — |
-| <a id="PA-D16"></a><a id="OQ-PA3"></a>**PA-D16 ([OQ-PA3](#OQ-PA3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — the paste arm is on by default, disclosed at every launch, with user-scope-only `image_paste = false` in TOML to turn it off** (set via `yolo config set --user image_paste false`; refused in workspace config so a repo cannot re-enable host key interception). Rejected alternative: **B** (off by default — leaves broken Ctrl+V image paste in place for every user who does not discover the knob). | 2026-12-02 | [§4](#4-the-chord-consumed-only-when-it-can-be-honored), [§8.3](#83-disclosure) | — |
+| <a id="PA-D15"></a><a id="OQ-PA2"></a>**PA-D15 ([OQ-PA2](#OQ-PA2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — consume Ctrl+V in bash and vim when bracketed paste is on and an image is on the host clipboard.** Ctrl+V is the one key every agent documents; with text or nothing on the clipboard Ctrl+V forwards unchanged, and an accidental paste in bash or vim is visible and undone in one keystroke. Rejected alternatives: **B** (a yolo-only chord such as Ctrl+Shift+V forces a non-standard key and collides with terminals' text-paste binding); **C** (both chords — more surface for little gain). | 2026-12-02 | [§4](#4-the-chord-consumed-only-when-it-can-be-honored) | `ttyproxy.isExactPasteKey`, 2026-12-02 |
+| <a id="PA-D16"></a><a id="OQ-PA3"></a>**PA-D16 ([OQ-PA3](#OQ-PA3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — the paste arm is on by default, disclosed at every launch, with user-scope-only `image_paste = false` in TOML to turn it off** (set via `yolo config set --user image_paste false`; refused in workspace config so a repo cannot re-enable host key interception). Rejected alternative: **B** (off by default — leaves broken Ctrl+V image paste in place for every user who does not discover the knob). | 2026-12-02 | [§4](#4-the-chord-consumed-only-when-it-can-be-honored), [§8.3](#83-disclosure) | `config.ImagePaste`, `run.prepareImagePaste`, 2026-12-02 |
 
 ## 12. Open questions
 

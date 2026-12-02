@@ -3058,7 +3058,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// THE FIRST SESSION'S TRACE CARRIER: the launch's actual waiting span, after the private-client
 	// reconstruction above, or the explicit empty carrier (traceenv.go).
 	firstExec = o.withTraceEnv(firstExec, cname, o.keeperTraceContext(sp))
+	pasteSession := o.prepareImagePaste(out, jailWorkspace)
 	rc, execErr := runArmedSession(firstExec, arm, o)
+	o.onImagePaste = nil
 	if !arm.detach() {
 		select {} // the signal arm is ending this launch; never race it
 	}
@@ -3068,6 +3070,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	if !arm.disarm() {
 		select {} // the signal arm is ending this launch; never race it
 	}
+	pasteSession.reportSummary(out)
 	sp.End()
 	if execErr != nil {
 		reportSessionRunError(out, rt, execErr)
@@ -3845,13 +3848,16 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	o.InvocationScope.registerJailSource(o.Workspace, o.Setup.Name, rt, o.homeRel(), rt == "podman" && !o.IsMacOS, sp, nil)
 	// THE ATTACH'S TRACE CARRIER: that actual span, or the explicit empty carrier (traceenv.go).
 	runCmd = o.withTraceEnv(runCmd, cname, o.keeperTraceContext(sp))
+	pasteSession := o.prepareImagePaste(out, jailWorkspace)
 	rc, err := runArmedSession(runCmd, arm, o)
+	o.onImagePaste = nil
 	o.InvocationScope.refreshJailSources(0)
 	sp.End()
 	o.releaseHerdrAgent()
 	if !arm.disarm() {
 		select {} // the signal arm is ending this launch; never race it
 	}
+	pasteSession.reportSummary(out)
 	if err != nil {
 		reportSessionRunError(out, rt, err)
 		return 1, false

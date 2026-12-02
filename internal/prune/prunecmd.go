@@ -39,6 +39,7 @@ import (
 	// Registers the embedded pack FS, so packload.EmbeddedHash names THIS build's tree and
 	// the embedded-tree sweep can tell it from another build's. Without it the hash is
 	// unknown and the sweep keeps every tree — safe, but it never reclaims one.
+	"github.com/mschulkind-oss/yolo-jail/internal/clipimage"
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
@@ -1402,6 +1403,23 @@ func Run(opts Options) int {
 			p.line("  [dim]none[/dim]")
 		}
 		totalSaved += agentLogBytes
+	}
+
+	// --- Pasted image store retention (docs/design/image-paste.md §7.3) ---
+	var pasteBytes int64
+	var pasteFiles int
+	for _, ws := range workspaces {
+		b, f, err := clipimage.SweepApply(ws, opts.Now(), apply)
+		if err == nil {
+			pasteBytes += b
+			pasteFiles += f
+		}
+	}
+	if pasteFiles > 0 {
+		p.line("")
+		p.line(fmt.Sprintf("[bold]Pasted image store[/bold]  (.yolo/paste; age > 7d or > %d files)", clipimage.MaxFiles))
+		p.line(fmt.Sprintf("  %s: %s across %s file(s)", verb(apply, "would remove", "removed"), FmtBytes(pasteBytes), fmtComma(pasteFiles)))
+		totalSaved += pasteBytes
 	}
 
 	// --- Bounded, rooting-aware nix store GC (storage §3, opt-in, HOST-ONLY) ---

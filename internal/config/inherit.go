@@ -264,6 +264,9 @@ var inheritCensus = map[string]keyDisposition{
 	// would share the jail's own home's font folder instead, the same words naming a different
 	// object (host_files' class).
 	"share_host_fonts": {reason: "shares the host user's font folder, which a jail's own home is not"},
+	// `image_paste`: controls host keyboard interception in the outer terminal proxy; a nested
+	// jail has no graphical clipboard of its own.
+	"image_paste": {reason: "controls host keyboard interception for image paste in the outer terminal proxy"},
 	// `local_clones`: HOST paths of the user's clones, which the host's pack check reads. In a container they
 	// name nothing, and an entry that names nothing is a fatal config error, so inheriting them would refuse
 	// every in-jail check (cache_relocations' false-error class).

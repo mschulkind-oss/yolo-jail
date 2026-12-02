@@ -1772,6 +1772,19 @@
     Example (~/.config/yolo-jail/config.toml):
       share_host_fonts = true
 
+  [bold]image_paste[/bold] (boolean): Enable the terminal proxy's Ctrl+V image paste arm on Linux.  Default TRUE.
+    When true and a clipboard reader (`wl-paste` or `xclip`) is available on the host,
+    pressing Ctrl+V while the program in the jail has bracketed paste enabled reads the
+    host clipboard's image, re-encodes it as a fresh PNG under <workspace>/.yolo/paste/,
+    and types its in-jail path as a bracketed paste.  When there is no image on the
+    clipboard, or bracketed paste is off, Ctrl+V is forwarded unchanged.  Set to false
+    with `yolo config set --user image_paste false` to disable host key interception.
+
+    USER SCOPE ONLY.  It is read from your user config alone, so a workspace value is
+    a `yolo check` error and refuses the launch.
+    Example (~/.config/yolo-jail/config.toml):
+      image_paste = false
+
   [bold]local_clones[/bold] (list of paths): Clones of yours that a published patch branch URL is built from.  Default [].
     A pack names its patch branch by its published URL.  When that URL names the
     same repository as a remote of a clone yolo knows, yolo builds from that

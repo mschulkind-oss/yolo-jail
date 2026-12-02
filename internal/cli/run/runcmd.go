@@ -20,6 +20,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/awsauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
+	"github.com/mschulkind-oss/yolo-jail/internal/clipimage"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
@@ -172,6 +173,14 @@ type Options struct {
 	// nil => config.ShareHostFonts. A seam for PerfLoggingConfig's reason: a maintainer who
 	// opted in would otherwise see every argv fixture gain a font bind. goldenOptions pins it.
 	ShareHostFontsConfig func() bool
+	// ImagePasteConfig reads the user-scope `image_paste` toggle (imagepaste.go; default true).
+	// nil => config.ImagePaste.
+	ImagePasteConfig func() bool
+	// ImagePasteReader returns the host clipboard reader for the paste arm.
+	// nil => clipimage.HostReader(runtime.GOOS).
+	ImagePasteReader func() clipimage.Reader
+	// onImagePaste is the active session's paste-arm callback handed to ttyproxy.Observer.
+	onImagePaste func() (string, bool)
 	// perfLoggingOn is PerfLoggingConfig()'s answer, read ONCE by fillDefaults,
 	// single-threaded, before any span exists — so timingRecording() stays a field
 	// read rather than a read of a file on every call site. Unexported because it
@@ -1319,6 +1328,12 @@ func fillDefaults(o *Options) {
 	}
 	if o.ShareHostFontsConfig == nil {
 		o.ShareHostFontsConfig = config.ShareHostFonts
+	}
+	if o.ImagePasteConfig == nil {
+		o.ImagePasteConfig = config.ImagePaste
+	}
+	if o.ImagePasteReader == nil {
+		o.ImagePasteReader = defaultImagePasteReader
 	}
 	// The persistent opt-in is read HERE, once, single-threaded, before any span
 	// exists — so the gate call sites downstream stay a field read rather than a

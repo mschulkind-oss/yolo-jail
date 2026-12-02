@@ -521,6 +521,7 @@ The keys the tables above leave out. Most of them do the same thing on every set
 | `macos_user_mode` — removed and refused; no alias | refused — select a setup with `yolo config set setup <name> --user` | refused — select a setup with `yolo config set setup <name> --user` | refused — select a setup with `yolo config set setup <name> --user` | refused — choose `seatbelt-self` or `seatbelt-yolo-account` with `yolo config set setup <name> --user` |
 | `macos_user_shared_tmp` — open shared `/tmp` to a Seatbelt setup | `n/a` — only the Seatbelt setup reads it | `n/a` — only the Seatbelt setup reads it | `n/a` — only the Seatbelt setup reads it | works — `true` opens `/tmp` read and write in both Seatbelt setups, `seatbelt-self` and `seatbelt-yolo-account`; the launch says so |
 | `share_host_fonts` — share your own font folder read-only with the jail | works — `~/.local/share/fonts` and `~/.fonts`, read-only; the launch names each | works — `~/Library/Fonts`, read-only; the launch names it | works — the same, on a version that honors read-only mounts | works — the separate account reads a copy of `~/Library/Fonts`; a run-as-you jail reads the folder without this key |
+| `image_paste` — Ctrl+V image paste in the terminal proxy (default `true`, user config only) | works — `false` turns off Ctrl+V interception; the launch says so | `n/a` — darwin proxy not yet ported; use `yolo paste` | `n/a` — darwin proxy not yet ported; use `yolo paste` | `n/a` — darwin proxy not yet ported; use `yolo paste` |
 
 ## What a running jail picks up when you run `yolo` again
 

@@ -213,6 +213,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateHostFiles(config, workspace, errs, edit)
 	validateHostWrappers(config, workspace, errs, edit)
 	validateShareHostFonts(config, workspace, errs, edit)
+	validateImagePaste(config, workspace, errs, edit)
 	validateLocalClones(config, workspace, errs, validationOptions.SkipHostPathFacts, validationOptions.SkipLocalCloneGit, edit)
 	validateHostApplyOnLaunch(config, workspace, errs, edit)
 	validateHostSharedCredentials(config, workspace, errs, edit)

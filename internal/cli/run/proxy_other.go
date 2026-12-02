@@ -8,6 +8,8 @@ import (
 	"syscall"
 )
 
+const hasPasteProxy = false
+
 // runWithProxy is the non-Linux fallback: a plain foreground exec (no pty
 // proxy). The Linux path uses internal/ttyproxy; on darwin the container run
 // path (podman machine / Apple Container) is not exercised by the nested-jail

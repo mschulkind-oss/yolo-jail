@@ -11,6 +11,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/ttyproxy"
 )
 
+const hasPasteProxy = true
+
 // runWithProxy wraps ttyproxy.RunWithProxy (the in-process TTY proxy) so a
 // host-side ^Z suspends the proxy instead of wedging the agent, SIGWINCH
 // propagates, and Ctrl-C/window-close/SIGTERM tear the jail down via onTerminate.
@@ -69,6 +71,7 @@ func runArmedSession(cmd []string, arm *launchSignalArm, o *Options) (int, error
 	obs := proxyObserver(o)
 	obs.Arm = func(h ttyproxy.Handle) { arm.attach(h) }
 	obs.Env = o.runtimeClientEnv
+	obs.OnImagePaste = o.onImagePaste
 	// A session stdout the caller named takes the session's stdout, off the proxy
 	// (Options.SessionStdout).
 	obs.Stdout = o.SessionStdout

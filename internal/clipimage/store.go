@@ -100,29 +100,46 @@ func Save(workspace string, data []byte, now time.Time, rnd io.Reader) (string, 
 // time in its name) goes, an abandoned temporary of the same age goes, and beyond MaxFiles the
 // oldest images go first. A missing store is not an error.
 func Sweep(workspace string, now time.Time) (int, error) {
+	_, files, err := SweepApply(workspace, now, true)
+	return files, err
+}
+
+// SweepApply is Sweep with a dry-run switch and a byte total, for `yolo prune` (design §7.3).
+// When apply is false, nothing is removed and the returned bytes and file count report what
+// --apply would remove.
+func SweepApply(workspace string, now time.Time, apply bool) (int64, int, error) {
 	store, err := paths.OpenWorkspaceStateSubdir(workspace, DirName)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return 0, nil
+			return 0, 0, nil
 		}
-		return 0, err
+		return 0, 0, err
 	}
 	defer store.Close()
 	d, err := store.Open(".")
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	names, err := d.Readdirnames(-1)
 	d.Close()
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	cutoff := now.Add(-MaxAge)
+	var bytesRemoved int64
 	removed := 0
 	remove := func(n string) {
-		if store.Remove(n) == nil {
-			removed++
+		var sz int64
+		if info, err := store.Lstat(n); err == nil {
+			sz = info.Size()
 		}
+		if apply {
+			if store.Remove(n) != nil {
+				return
+			}
+		}
+		bytesRemoved += sz
+		removed++
 	}
 	var kept []string
 	for _, n := range names {
@@ -152,5 +169,5 @@ func Sweep(workspace string, now time.Time) (int, error) {
 			remove(n)
 		}
 	}
-	return removed, nil
+	return bytesRemoved, removed, nil
 }

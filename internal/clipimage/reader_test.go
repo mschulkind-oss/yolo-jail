@@ -204,3 +204,33 @@ func TestExecRunnerReadsAStubOnPath(t *testing.T) {
 		t.Fatalf("err = %#v", err)
 	}
 }
+
+func TestReaderProbe(t *testing.T) {
+	has := func(names ...string) func(string) (string, error) {
+		m := map[string]bool{}
+		for _, n := range names {
+			m[n] = true
+		}
+		return func(n string) (string, error) {
+			if m[n] {
+				return "/usr/bin/" + n, nil
+			}
+			return "", errors.New("not found")
+		}
+	}
+	env := func(kv map[string]string) func(string) string {
+		return func(k string) string { return kv[k] }
+	}
+	if tool, err := (Reader{GOOS: "linux", Getenv: env(map[string]string{"WAYLAND_DISPLAY": "w-0"}), LookPath: has("wl-paste")}).Probe(); err != nil || tool != "wl-paste" {
+		t.Fatalf("wayland probe = (%q, %v), want (wl-paste, nil)", tool, err)
+	}
+	if tool, err := (Reader{GOOS: "linux", Getenv: env(map[string]string{"DISPLAY": ":0"}), LookPath: has("xclip")}).Probe(); err != nil || tool != "xclip" {
+		t.Fatalf("x11 probe = (%q, %v), want (xclip, nil)", tool, err)
+	}
+	if _, err := (Reader{GOOS: "linux", Getenv: env(nil), LookPath: has("wl-paste")}).Probe(); !errors.Is(err, ErrNoSession) {
+		t.Fatalf("no display probe = %v, want ErrNoSession", err)
+	}
+	if _, err := (Reader{GOOS: "linux", Getenv: env(map[string]string{"DISPLAY": ":0"}), LookPath: has()}).Probe(); !errors.Is(err, ErrNoReader) {
+		t.Fatalf("no tool probe = %v, want ErrNoReader", err)
+	}
+}

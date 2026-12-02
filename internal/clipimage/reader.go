@@ -153,6 +153,13 @@ func tooLargeBytes() error {
 	return fmt.Errorf("%w: the clipboard's image is over the %d MiB cap; crop or scale it, copy it again, then run `yolo paste` again", ErrTooLarge, MaxBytes>>20)
 }
 
+// Probe reports which clipboard reader tool this host would use ("wl-paste", "xclip", or
+// "osascript"), or an error wrapping ErrNoSession or ErrNoReader if none is available
+// (design §7.1: probed once at session start to decide the launch's disclosure line).
+func (r Reader) Probe() (string, error) {
+	return r.readTool()
+}
+
 // readTool picks the reader for this host, or the refusal saying why there is none.
 func (r Reader) readTool() (string, error) {
 	if r.GOOS == "darwin" {

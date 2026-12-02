@@ -39,6 +39,7 @@ var undoneKeySamples = map[string]string{
 	"setup":                   `"seatbelt-self"`,
 	"setups":                  `{"mac-as-me": {"confinement": "seatbelt"}}`,
 	"share_host_fonts":        `true`,
+	"image_paste":             `false`,
 	"mise_tools":              `{"node": "22"}`,
 	"mounts":                  `["~/data"]`,
 	"network":                 `{"mode": "bridge", "ports": ["3000:3000"]}`,

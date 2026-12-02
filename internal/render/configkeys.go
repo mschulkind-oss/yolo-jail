@@ -147,6 +147,8 @@ var hostConfigKeys = map[string]keyCensusEntry{
 		"built-in host setup, so a table of yours has no meaning at the host notch"},
 	"share_host_fonts": {KeyNotApplicable, "shares the user's font folder into a jail that does " +
 		"not run as them; at the host notch the agent already is the user and reads its own fonts"},
+	"image_paste": {KeyNotApplicable, "controls the terminal proxy's Ctrl+V image paste arm in a " +
+		"jail; at the host notch the agent reads the clipboard natively"},
 	"macos_user_shared_tmp": {KeyNotApplicable, "opens the shared /tmp to a macos-user launch's " +
 		"profile, in either mode; `yolo host` runs no profile, so the key has no meaning at the host notch"},
 	"skill_imports": {KeyNotApplicable, "declares workspace-only skills staged into a jail; `yolo host` has " +

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/clipimage"
 	"github.com/mschulkind-oss/yolo-jail/internal/flakebundle"
 	"github.com/mschulkind-oss/yolo-jail/internal/logcap"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -231,6 +232,7 @@ func (o *Options) runHousekeeping(rt string, reclaimConsent reclaimConsent, cnam
 		o.measureAndPurgeMiseVersions(rt, reclaimConsent, guard)
 		o.reapSmallAutomaticClasses(rt, cname, guard)
 		o.reapWorkspaceAgentLogs(guard)
+		o.reapWorkspacePastes(guard)
 		o.reapOrphanCnameState(rt, cname, guard)
 		o.reapImageTars(rt, guard)
 		o.reapFlakeBundleGenerations(rt, guard)
@@ -298,8 +300,27 @@ func (o *Options) runMacosUserHousekeeping(consent reclaimConsent) {
 		o.reapRetiredLoopholeState(guard)
 		o.reapMacosUserCopilotPkgVersions(guard)
 		o.reapEmbeddedPackTrees()
+		o.reapWorkspacePastes(guard)
 		o.reapOrphanCnameStateMacosUser(guard)
 	})
+}
+
+// reapWorkspacePastes applies the paste store's retention (7 days, 200 files;
+// docs/design/image-paste.md §7.3) to this launch's workspace.
+func (o *Options) reapWorkspacePastes(guard prune.Guard) {
+	if o.Workspace == "" {
+		return
+	}
+	var removed int
+	var err error
+	if guard != nil {
+		guard(func() bool { return true }, func() { removed, err = clipimage.Sweep(o.Workspace, o.Now()) })
+	} else {
+		removed, err = clipimage.Sweep(o.Workspace, o.Now())
+	}
+	if err == nil && removed > 0 {
+		o.housekeepingNote("image paste: removed %d older paste(s) from %s", removed, clipimage.StoreDir(o.Workspace))
+	}
 }
 
 // reapRetiredLoopholeState is the retired loophole-state class on its own debounce stamp, for the

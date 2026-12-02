@@ -129,3 +129,35 @@ func TestSweepWithNoStoreCreatesNothing(t *testing.T) {
 		t.Fatal("Sweep created .yolo")
 	}
 }
+
+func TestSweepApplyDryRunAndDelete(t *testing.T) {
+	ws := workspace(t)
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	oldTime := now.Add(-MaxAge - time.Hour)
+	payload := []byte("0123456789")
+	oldName, err := Save(ws, payload, oldTime, bytes.NewReader([]byte{1, 2, 3, 4}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	freshName, err := Save(ws, payload, now, bytes.NewReader([]byte{5, 6, 7, 8}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, f, err := SweepApply(ws, now, false)
+	if err != nil || f != 1 || b != int64(len(payload)) {
+		t.Fatalf("dry run = (%d, %d, %v), want (%d, 1, nil)", b, f, err, len(payload))
+	}
+	if _, err := os.Stat(filepath.Join(StoreDir(ws), oldName)); err != nil {
+		t.Fatalf("dry run deleted %s: %v", oldName, err)
+	}
+	b, f, err = SweepApply(ws, now, true)
+	if err != nil || f != 1 || b != int64(len(payload)) {
+		t.Fatalf("apply = (%d, %d, %v), want (%d, 1, nil)", b, f, err, len(payload))
+	}
+	if _, err := os.Stat(filepath.Join(StoreDir(ws), oldName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("apply kept %s: %v", oldName, err)
+	}
+	if _, err := os.Stat(filepath.Join(StoreDir(ws), freshName)); err != nil {
+		t.Fatalf("apply deleted fresh %s: %v", freshName, err)
+	}
+}

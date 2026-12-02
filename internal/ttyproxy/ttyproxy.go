@@ -237,6 +237,13 @@ type Observer struct {
 	// own streams instead of the user's command payload.
 	Stdout io.Writer
 	Stderr io.Writer
+	// OnImagePaste, when set, is the paste arm's host callback (docs/design/image-paste.md
+	// §3, §8.3). Called on a separate goroutine whenever the proxy sees a stdin chunk that is
+	// exactly one Ctrl+V while the program in the jail has bracketed paste enabled. Returning
+	// a non-empty in-jail path with ok=true makes the proxy type ESC[200~<path>ESC[201~ into
+	// the pty instead of the keypress; ok=false forwards the original Ctrl+V unchanged. Input
+	// typed while the callback runs is held in order, while jail output keeps flowing.
+	OnImagePaste func() (jailPath string, ok bool)
 }
 
 // command builds the child's exec.Cmd, with Env layered over the inherited environment.
@@ -951,8 +958,54 @@ func proxyLoop(inFd, master int, c *exec.Cmd, cooked *unix.Termios, obs Observer
 	var suspendOffset uint64
 	suspendResumePending := false
 	var resumeSuspendedInput func()
+
+	// Paste arm state (docs/design/image-paste.md §3, §8.1, §8.4): track
+	// bracketed-paste mode from the jail's output stream, run OnImagePaste off
+	// the pump loop so jail output keeps flowing, and hold subsequent input
+	// chunks in order until each paste finishes.
+	type pasteResult struct {
+		path string
+		ok   bool
+	}
+	var bp bracketedPasteTracker
+	pasteInFlight := false
+	var pasteRaw []byte
+	var pastePending [][]byte
+	pastePendingBytes := 0
+	var pasteResultCh chan pasteResult
+	pasteWakeFd := -1
+	if obs.OnImagePaste != nil {
+		pasteResultCh = make(chan pasteResult, 1)
+		if fd, err := unix.Eventfd(0, unix.EFD_NONBLOCK|unix.EFD_CLOEXEC); err == nil {
+			pasteWakeFd = fd
+			defer unix.Close(pasteWakeFd)
+		}
+	}
+	startPaste := func(raw []byte) {
+		pasteInFlight = true
+		pasteRaw = raw
+		fn := obs.OnImagePaste
+		go func() {
+			var res pasteResult
+			func() {
+				defer func() { _ = recover() }()
+				res.path, res.ok = fn()
+			}()
+			pasteResultCh <- res
+			if pasteWakeFd >= 0 {
+				var one [8]byte
+				one[0] = 1
+				_, _ = unix.Write(pasteWakeFd, one[:])
+			}
+		}()
+	}
+
 	acceptOutput := func(data []byte) {
-		if outputFailed || len(data) == 0 {
+		if len(data) == 0 {
+			return
+		}
+		bp.feed(data)
+		if outputFailed {
 			return
 		}
 		copyOfData := append([]byte(nil), data...)
@@ -1182,6 +1235,97 @@ func proxyLoop(inFd, master int, c *exec.Cmd, cooked *unix.Termios, obs Observer
 		}
 	}
 
+	var handleInputChunk func(data []byte)
+	handleInputChunk = func(data []byte) {
+		if pendingSuspend {
+			pending = append(pending, stripSuspendKeys(data)...)
+			return
+		}
+		if pasteInFlight {
+			pastePending = append(pastePending, data)
+			pastePendingBytes += len(data)
+			return
+		}
+		if len(pending) == 0 && obs.OnImagePaste != nil && bp.enabled() && isExactPasteKey(data) {
+			startPaste(data)
+			return
+		}
+		// ^C IS FORWARDED LIKE ANY OTHER BYTE, and that is a 2026-09-19 ruling
+		// reversing what this loop used to do.
+		//
+		// It used to scan for 0x03, drop it, and raise a targeted SIGINT at the
+		// proxy — "keep it out of the jail and signal only this proxy". The host
+		// TTY is raw, so that was the only way Ctrl-C could mean anything at all
+		// here; what it meant was QUIT THE LAUNCHER. Measured on a real host: at
+		// a jail's bash prompt, Ctrl-C to clear the line tore the whole session
+		// down instead. It is wrong for an agent too — Claude Code uses ^C to
+		// interrupt generation, and under the old rule that killed the jail.
+		//
+		// Forwarded, the byte reaches the pty and the JAIL's own line discipline
+		// raises SIGINT at the jail's foreground process group: bash clears the
+		// line, an agent in raw mode gets 0x03 as input and decides for itself.
+		// That is the ordinary `podman exec -it` contract, and it is what a user
+		// expects from every other terminal they have.
+		//
+		// WHAT THIS COSTS is the escape hatch: there is no longer a keystroke
+		// that quits the launcher from outside the jail. Leaving is exiting the
+		// shell, or the child exiting. ^Z still suspends the proxy (suspendkey.go),
+		// and an explicit `kill -INT` still reaches the signal arm below, which is
+		// why that arm stays.
+		if len(pending) > 0 {
+			data = append(pending, data...)
+			pending = nil
+		}
+		// NOT a byte scan: a terminal asked for the kitty keyboard
+		// protocol sends Ctrl-Z as an escape sequence holding no 0x1A at
+		// all, and forwarding that is the wedge this package exists to
+		// prevent (suspendkey.go, THE WEDGE OF 2026-09-10).
+		start, stop, found := findSuspendKey(data)
+		if !found {
+			_, _, _ = enqueueToMaster(data, false)
+			return
+		}
+		if start > 0 {
+			_, _, _ = enqueueToMaster(data[:start], false)
+		}
+		pending = append(pending, stripSuspendKeys(data[stop:])...)
+		if obs.suspendBoundary != nil {
+			func() {
+				defer func() { _ = recover() }()
+				obs.suspendBoundary(acceptedOffset)
+			}()
+		}
+		pendingSuspend = true
+		suspendOffset = acceptedOffset
+	}
+
+	completePaste := func(res pasteResult) {
+		if pasteWakeFd >= 0 {
+			var drain [8]byte
+			_, _ = unix.Read(pasteWakeFd, drain[:])
+		}
+		pasteInFlight = false
+		raw := pasteRaw
+		pasteRaw = nil
+		var out []byte
+		if res.ok && res.path != "" {
+			out = []byte(bracketedPasteStart + res.path + bracketedPasteEnd)
+		} else {
+			out = raw
+		}
+		if pendingSuspend {
+			pending = append(pending, out...)
+		} else {
+			_, _, _ = enqueueToMaster(out, false)
+		}
+		for len(pastePending) > 0 && !pasteInFlight {
+			next := pastePending[0]
+			pastePending = pastePending[1:]
+			pastePendingBytes -= len(next)
+			handleInputChunk(next)
+		}
+	}
+
 	if exitedCh == nil {
 		exitedCh = reapChild(c, obs.run, nil)
 	}
@@ -1209,6 +1353,13 @@ func proxyLoop(inFd, master int, c *exec.Cmd, cooked *unix.Termios, obs Observer
 			completeOutput(result)
 		default:
 		}
+		if pasteInFlight {
+			select {
+			case res := <-pasteResultCh:
+				completePaste(res)
+			default:
+			}
+		}
 		if suspendResumePending && obs.run != nil && !obs.run.isSuspended() {
 			resumeSuspendedInput()
 		}
@@ -1234,8 +1385,13 @@ func proxyLoop(inFd, master int, c *exec.Cmd, cooked *unix.Termios, obs Observer
 			masterEvents |= unix.POLLOUT
 		}
 		fds := []unix.PollFd{{Fd: int32(master), Events: masterEvents}}
-		if readInputAllowed && !stdinClosed && len(toMaster)+len(pending) < maxForwardQueue {
+		stdinPollIdx := -1
+		if readInputAllowed && !stdinClosed && len(toMaster)+len(pending)+pastePendingBytes < maxForwardQueue {
+			stdinPollIdx = len(fds)
 			fds = append(fds, unix.PollFd{Fd: int32(inFd), Events: unix.POLLIN})
+		}
+		if pasteInFlight && pasteWakeFd >= 0 {
+			fds = append(fds, unix.PollFd{Fd: int32(pasteWakeFd), Events: unix.POLLIN})
 		}
 		_, err := unix.Poll(fds, 100)
 		if err != nil {
@@ -1267,7 +1423,7 @@ func proxyLoop(inFd, master int, c *exec.Cmd, cooked *unix.Termios, obs Observer
 		}
 
 		// stdin readable
-		if (obs.run == nil || obs.run.canReadInput()) && !stdinClosed && len(fds) > 1 && fds[1].Revents&unix.POLLIN != 0 {
+		if (obs.run == nil || obs.run.canReadInput()) && !stdinClosed && stdinPollIdx >= 0 && fds[stdinPollIdx].Revents&unix.POLLIN != 0 {
 			n, rerr := unix.Read(inFd, buf)
 			if n == 0 || (rerr != nil && !errors.Is(rerr, syscall.EINTR) && !errors.Is(rerr, unix.EAGAIN) && !errors.Is(rerr, unix.EWOULDBLOCK)) {
 				// EOF on host stdin: stop reading stdin, keep pumping master
@@ -1284,57 +1440,7 @@ func proxyLoop(inFd, master int, c *exec.Cmd, cooked *unix.Termios, obs Observer
 			// The observer gets the chunk's SIZE and at most the name of the one
 			// control key it is — never a byte of it.
 			obs.input(n, classifyInput(data))
-			if pendingSuspend {
-				pending = append(pending, stripSuspendKeys(data)...)
-				continue
-			}
-			// ^C IS FORWARDED LIKE ANY OTHER BYTE, and that is a 2026-09-19 ruling
-			// reversing what this loop used to do.
-			//
-			// It used to scan for 0x03, drop it, and raise a targeted SIGINT at the
-			// proxy — "keep it out of the jail and signal only this proxy". The host
-			// TTY is raw, so that was the only way Ctrl-C could mean anything at all
-			// here; what it meant was QUIT THE LAUNCHER. Measured on a real host: at
-			// a jail's bash prompt, Ctrl-C to clear the line tore the whole session
-			// down instead. It is wrong for an agent too — Claude Code uses ^C to
-			// interrupt generation, and under the old rule that killed the jail.
-			//
-			// Forwarded, the byte reaches the pty and the JAIL's own line discipline
-			// raises SIGINT at the jail's foreground process group: bash clears the
-			// line, an agent in raw mode gets 0x03 as input and decides for itself.
-			// That is the ordinary `podman exec -it` contract, and it is what a user
-			// expects from every other terminal they have.
-			//
-			// WHAT THIS COSTS is the escape hatch: there is no longer a keystroke
-			// that quits the launcher from outside the jail. Leaving is exiting the
-			// shell, or the child exiting. ^Z still suspends the proxy (suspendkey.go),
-			// and an explicit `kill -INT` still reaches the signal arm below, which is
-			// why that arm stays.
-			if len(pending) > 0 {
-				data = append(pending, data...)
-				pending = nil
-			}
-			// NOT a byte scan: a terminal asked for the kitty keyboard
-			// protocol sends Ctrl-Z as an escape sequence holding no 0x1A at
-			// all, and forwarding that is the wedge this package exists to
-			// prevent (suspendkey.go, THE WEDGE OF 2026-09-10).
-			start, stop, found := findSuspendKey(data)
-			if !found {
-				_, _, _ = enqueueToMaster(data, false)
-				continue
-			}
-			if start > 0 {
-				_, _, _ = enqueueToMaster(data[:start], false)
-			}
-			pending = append(pending, stripSuspendKeys(data[stop:])...)
-			if obs.suspendBoundary != nil {
-				func() {
-					defer func() { _ = recover() }()
-					obs.suspendBoundary(acceptedOffset)
-				}()
-			}
-			pendingSuspend = true
-			suspendOffset = acceptedOffset
+			handleInputChunk(data)
 		}
 	}
 }
