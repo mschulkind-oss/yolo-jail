@@ -3,18 +3,20 @@ title: "Why host Pi cannot select OpenAI Codex — and how to seed its auth"
 date: 2026-09-30
 status: in-review
 stage: DESIGN
-next: "Rule OQ-3, whose login host pi uses when the user has their own, and OQ-2; OQ-1 was decided as D2 on its leaning and built, open to revision"
+next: "Rule OQ-3, whose OpenAI login host pi uses when the user has their own; OQ-1 (D2) is built and OQ-2 (C) is settled as a designer decision, both open to owner revision"
 tags: [pi, host, openai-auth, credentials, model-picker]
-summary: "Pi gates a provider's models on a stored credential or a configured key. Inside a jail yolo seeds ~/.pi/agent/auth.json before launch; yolo host withholds that write under NC-D37, so openai-codex was unconfigured at the host notch although the broker socket and the extension are live. Pi also accepts a provider marked configured with no stored credential, which serves the host without writing the user's file: OQ-1 was decided that way (D2) on its leaning on 2026-10-04 and built, and OQ-2 and OQ-3 stay open."
+summary: "Pi gates a provider's models on a stored credential or a configured key. Inside a jail yolo seeds ~/.pi/agent/auth.json before launch; yolo host withholds that write under NC-D37, so openai-codex was unconfigured at the host notch although the broker socket and the extension are live. Pi also accepts a provider marked configured with no stored credential, which serves the host without writing the user's file: OQ-1 (D2) is built, OQ-2 (C) is settled as a designer decision, and OQ-3 stays open for an owner ruling."
 ---
 
 # Why host Pi cannot select OpenAI Codex — and how to seed its auth
 
-**Status:** 2026-10-04. [OQ-1](#decision-ledger) decided as D2 on its leaning under the maintainer's delegation of that
-day, open to his revision, and built ([§5.1](#51-as-built-the-native-registration)); a session of host pi has not been
-run on it yet. [OQ-2](#OQ-2) and [OQ-3](#OQ-3) are open. Diagnosis measured live on the maintainer's host
-2026-09-30, then re-verified against pi 0.99.2 and the tree at `2f579bb9` with offline probes of pi's own
-model runtime, whose commands and output are in [Appendix A](#appendix-a-the-probes).
+**Status:** 2026-12-02. Audited against `9b0d46ea`. [OQ-1](#decision-ledger) decided as D2 on its
+leaning under the maintainer's 2026-10-04 delegation, open to his revision, and built
+([§5.1](#51-as-built-the-native-registration)); a session of host pi has not been run on it yet.
+[OQ-2](#decision-ledger) settled as C by the designer ([PH-D5](#PH-D5), unbuilt, open to owner
+revision). [OQ-3](#OQ-3) is open for an owner ruling. Diagnosis measured live on the maintainer's
+host 2026-09-30, then re-verified against pi 0.99.2 and the tree at `2f579bb9` with offline probes
+of pi's own model runtime, whose commands and output are in [Appendix A](#appendix-a-the-probes).
 
 > **In short.** Host pi listed no ChatGPT model because pi counts `openai-codex` as configured only
 > when a credential is stored for it, and yolo stores one only inside a jail. Pi also accepts a
@@ -39,8 +41,8 @@ the write families mutate the user's credential file.
 **Start at [§1](#1-the-diagnosis-why-host-pi-ignores-openai-codex)** for the runtime gate, then
 [§3.1](#31-what-nc-d37-protects) for what the host is protecting.
 
-**Needs your ruling:** [OQ-2](#OQ-2), [OQ-3](#OQ-3). **Decided under your delegation of 2026-10-04, yours to
-overrule:** [OQ-1](#decision-ledger) D2, on its leaning ([PH-D1](#PH-D1)).
+**Needs your ruling:** [OQ-3](#OQ-3). **Decided under your delegation of 2026-10-04 or by the designer, yours to
+overrule:** [OQ-1](#decision-ledger) D2 ([PH-D1](#PH-D1)), [OQ-2](#decision-ledger) C ([PH-D5](#PH-D5)).
 
 **Reads with:** [`notch-convergence.md`](../plans/notch-convergence.md) (NC-D37's host prelaunch rule),
 [`agent-credentials.md`'s OpenAI service](../reference/agent-credentials.md#the-openai-subscription-credential-service) (the one refresh owner, and the pi view it serves),
@@ -78,14 +80,17 @@ identifiers. Upstream's `packages/ai/src/models.ts` carries the same `checkProvi
 1. **The extension layer** (SOURCED). [`yolo-openai-auth.js`](../../packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js)
    registers `openai-codex` with `pi.registerProvider("openai-codex", { ... })` (everywhere but
    `yolo host -- pi` on a pi that takes the native provider, since [PH-D2](#PH-D2) and
-   [PH-D4](#PH-D4)). Its model list comes from
-   `~/.pi/agent/yolo-openai-codex-models.json` (`CODEX_LIST_FILE`), and its `oauth` block wires
-   `login`, `refreshToken` and `getApiKey` to the yolo auth broker.
+   [PH-D4](#PH-D4)). Its model list comes from `YOLO_PI_OPENAI_CODEX_MODELS` when set, else
+   `yolo-openai-codex-models.json` under `PI_CODING_AGENT_DIR` or `~/.pi/agent` (`codexListFile`),
+   and its `oauth` block wires `login`, `refreshToken` and `getApiKey` to the yolo auth broker.
 2. **Registrations land before selection** (SOURCED, `$PI/core/agent-session-services.js:72-111`).
    Pi applies every extension registration and then awaits `modelRuntime.refresh({ allowNetwork: false })`
-   before it creates the session.
-3. **The check** (SOURCED, `$AI/models.js:263-284`). Each availability pass asks `checkProviderAuth`
-   per provider:
+   before it creates the session. A registration counts as configured immediately only when a
+   credential is already stored or `apiKey` is configured (`$PI/core/model-runtime.js:641-655`, `:672`);
+   every other case waits for the availability pass.
+3. **The check** (SOURCED, `$AI/models.js:263-284`). Each availability pass reads credentials through
+   the runtime-credentials overlay (`$PI/core/runtime-credentials.js:17-21`, where `--api-key` wins
+   over `auth.json`) and asks `checkProviderAuth` per provider:
    ```javascript
    async checkProviderAuth(provider, credential, signal) {
        if (credential?.type === "oauth") {
@@ -97,8 +102,8 @@ identifiers. Upstream's `packages/ai/src/models.ts` carries the same `checkProvi
    }
    ```
    The passes are `runAvailabilityRefresh` and `refreshProviderAvailability`
-   (`$PI/core/model-runtime.js:184-209`, `:224-277`). `hasConfiguredAuth` reads only the set those
-   passes cache (`:361-363`).
+   (`$PI/core/model-runtime.js:184-209`, `:224-277`). `updateModelSnapshot` (`:176-183`) and
+   `hasConfiguredAuth` (`:361-363`) read only the set those passes cache.
 4. **openai-codex has no key method to fall back on** (SOURCED). The built-in provider is OAuth-only
    (`$AI/providers/openai-codex.js:6-20`). The composer adds no API-key method to an OAuth-only provider
    unless an extension or `models.json` supplies `apiKey` (`$PI/core/provider-composer.js:231-233`:
@@ -108,11 +113,11 @@ identifiers. Upstream's `packages/ai/src/models.ts` carries the same `checkProvi
    configured, and the fake `yolo` behind the extension's `login` and `refreshToken` is never called.
    Expiry is not part of the check.
 6. **The divergence between notches** (SOURCED).
-   - **In a jail** the launcher's prelaunch ([`shims.go`](../../internal/entrypoint/shims.go#L990))
+   - **In a jail** the launcher's prelaunch ([`shims.go`](../../internal/entrypoint/shims.go#L1458-L1498))
      runs `yolo internal openai-auth-client token --pi-auth=$HOME/.pi/agent/auth.json` before pi
      starts, which merges the broker's view into `auth.json`. The pi pack declares that prelaunch
-     whenever `openai-codex` is any entry of the active set ([`derive.lua`](../../packs/pi/derive.lua#L1360-L1363)).
-   - **At the host** [`openaiauthhost`](../../internal/openaiauthhost/host.go#L165-L166) serves the
+     whenever `openai-codex` is any entry of the active set ([`derive.lua`](../../packs/pi/derive.lua#L2164-L2167)).
+   - **At the host** [`openaiauthhost`](../../internal/openaiauthhost/host.go#L225-L226) serves the
      pi view as `YOLO_OPENAI_AUTH_HOST_SOCKET` and writes nothing, as
      [NC-D37](../plans/notch-convergence.md#NC-D37) states
      ([§3.1](#31-what-nc-d37-protects)).
@@ -126,7 +131,8 @@ identifiers. Upstream's `packages/ai/src/models.ts` carries the same `checkProvi
    - `local` declares the literal key `"local"`, which counts as configured (P1: `local` configured,
      and `local/qwen3.8-27b` the only available model), so pi starts on `local/qwen3.8-27b`.
    - The `/model` picker lists `getAvailableSnapshot()` (`$PI/modes/interactive/components/model-selector.js:103-109`),
-     so no `openai-codex` model appears.
+     so no `openai-codex` model appears; its *"Only showing models from configured providers"* line
+     is a static hint shown whenever no models are scoped (`model-selector.js:60-69`).
 
 ### 1.2 The live confirmation
 
@@ -143,17 +149,6 @@ another provider's entry survived beside an entry of the shape `WritePiAuth` wri
 Running `yolo internal openai-auth-client token --pi-auth ~/.pi/agent/auth.json` by hand has the same
 effect, through [`WritePiAuth`](../../internal/openauthclient/pi.go#L26-L73).
 
-### 1.3 Corrections to the first draft of this section
-
-Each of these is about pi's mechanism. None changes the diagnosis.
-
-| The first draft said | What pi 0.99.2 does (SOURCED) |
-| :--- | :--- |
-| `updateModelSnapshot` queries `checkProviderAuth` | It filters by the cached configured set (`model-runtime.js:176-183`). Only the two availability passes run the check. |
-| The credential is read directly from `auth.json` | It is read through the runtime-credentials overlay (`$PI/core/runtime-credentials.js:17-21`), where a `--api-key` override wins over the file. |
-| The picker's *"Only showing models from configured providers"* line is the filter's message | It is a static hint, shown whenever no models are scoped (`model-selector.js:60-69`). The filter is `getAvailableSnapshot()`. |
-| (unstated) | A registration counts as configured at once only when a credential is already stored or `apiKey` is configured (`model-runtime.js:641-655`, `:672`). Every other case waits for the availability pass in step 2. |
-
 ---
 
 ## 2. Secondary Symptom: Catalog Refresh Failures under Credential Scoping
@@ -164,9 +159,9 @@ The same session shows, once `/model` is opened:
 Could not refresh 3 model catalogs (cerebras, deepseek, openrouter); showing cached models.
 ```
 
-1. **How the rows get there** (SOURCED). The models derive in [`derive.lua`](../../packs/pi/derive.lua#L587-L620)
+1. **How the rows get there** (SOURCED). The models derive in [`derive.lua`](../../packs/pi/derive.lua#L823)
    writes a `models.json` row for each composed provider, with `"apiKey": "${CEREBRAS_API_KEY}"` and
-   the like ([L729-L739](../../packs/pi/derive.lua#L729-L739)).
+   the like ([L987-L999](../../packs/pi/derive.lua#L987-L999)).
 2. **Credential scoping** (MEASURED live). Under the `codex` profile, `yolo host` scopes credentials to
    the selection ([`providers.md`'s credential gate](../reference/providers.md#the-credential-gate)) and withholds
    `CEREBRAS_API_KEY`, `DEEPSEEK_API_KEY` and `OPENROUTER_API_KEY`.
@@ -293,14 +288,14 @@ These facts hold for every option that stores an entry (A, A′, B, C, E, F).
 - **yolo's writer** takes the same lock by `mkdir` and judges staleness by pi's 30 s rule
   ([`pi.go`](../../internal/openauthclient/pi.go#L75-L90)). When a running pi holds it past the wait,
   the client exits 75, `ExitPiAuthLockBusy` ([`client.go`](../../internal/openauthclient/client.go#L32)).
-  The jail's launcher then keeps the existing file ([`shims.go`](../../internal/entrypoint/shims.go#L1042)).
+  The jail's launcher then keeps the existing file ([`shims.go`](../../internal/entrypoint/shims.go#L1506-L1509)).
   The host has no such handling yet.
 - **Pi's writer and yolo's differ on the file itself.** Pi creates `auth.json` as `{}` with mode 0600
   only when it is missing, and writes in place, so an existing file keeps its mode, its ACLs and a
   symlink (`auth-storage.js:14-32`; MEASURED, P3 and P4: a 0644 file stayed 0644 through pi's login
   and refresh). [`WritePiAuth`](../../internal/openauthclient/pi.go#L38-L44) chmods `~/.pi/agent` to
   0700 on every call and replaces the file by rename
-  ([`codex.go`](../../internal/openauthclient/codex.go#L74-L111)). That resets the mode to 0600,
+  ([`codex.go`](../../internal/openauthclient/codex.go#L73-L111)). That resets the mode to 0600,
   turns a symlinked `auth.json` into a regular file and leaves a dotfiles target with the stale copy
   (MEASURED, W1). A replaced file also loses its ACLs (INFERRED: a rename installs a new inode). It
   is harmless in a jail and a mutation of the user's file at the host.
@@ -376,11 +371,11 @@ In brief, as [OQ-1](#decision-ledger) first listed them:
 
 - **The user sees** the codex default at start, with nothing said unless a launch line is added.
 - **It writes** the user's `auth.json` on every `codex`-profile launch (precisely, every launch whose
-  active set has an `openai-codex` entry, [`derive.lua`](../../packs/pi/derive.lua#L1360-L1363)), with
+  active set has an `openai-codex` entry, [`derive.lua`](../../packs/pi/derive.lua#L2164-L2167)), with
   the side effects of [§3.2](#32-what-a-seeded-entry-does-afterwards-refresh-rotation-the-lock)'s last
   bullet.
 - **It ignores a relocated agent directory.** The prelaunch path is fixed at `.pi/agent/auth.json`
-  ([`derive.lua`](../../packs/pi/derive.lua#L1362)), while pi honors `PI_CODING_AGENT_DIR`, which a host
+  ([`derive.lua`](../../packs/pi/derive.lua#L2166)), while pi honors `PI_CODING_AGENT_DIR`, which a host
   shell passes through to pi.
 - **Lock:** pi's, as above. The host would need the jail's exit-75 handling.
 - **An own login is deleted** on every `codex`-profile launch (MEASURED, W1, a scratch test of
@@ -471,7 +466,7 @@ supported forms exist (SOURCED, MEASURED by probe):
   - `resolve` stays asynchronous, so `brokerFailure`'s messages survive. The implementer may keep the
     broker's view in memory until pi's five-minute window rather than ask the client per request.
   - The launch sets the socket only after it has proved the login
-    ([`host.go`](../../internal/openaiauthhost/host.go#L158-L161)), so a configured answer at start is
+    ([`host.go`](../../internal/openaiauthhost/host.go#L218-L226)), so a configured answer at start is
     one the broker can serve (INFERRED).
   - **Costs** (INFERRED): a native registration replaces the `ProviderConfig` layer
     (`model-runtime.js:629`, `:660`), so the model list, the display name and the `streamSimple`
@@ -494,7 +489,7 @@ no auth-only variable or flag (MEASURED, E1: every `PI_` variable `$PI` reads, a
 `$PI/cli/args.js`).
 
 - **It writes** a directory of yolo's under `~/.local/share/yolo-jail/host-agents/pi`, as host codex
-  gets one ([`host.go`](../../internal/openaiauthhost/host.go#L173), [`prepareCodexHome`](../../internal/openaiauthhost/host.go#L396)).
+  gets one ([`host.go`](../../internal/openaiauthhost/host.go#L238), [`prepareCodexHome`](../../internal/openaiauthhost/host.go#L537)).
   It holds its own `auth.json` with the broker view, and links into `~/.pi/agent` for everything else:
   settings, `models.json`, extensions, skills, `AGENTS.md`, keybindings, prompts, themes, packages.
 - **The user sees** the subscription, and **loses their other pi logins under `yolo host`**, because
@@ -504,9 +499,9 @@ no auth-only variable or flag (MEASURED, E1: every `PI_` variable `$PI` reads, a
 - **An own login is never touched**: two lineages, kept apart, the [OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) A shape.
 - **Lock:** concurrent `yolo host -- pi` launches share the managed file, as concurrent codex
   launches share their managed home.
-- **A trap:** the extension reads its model list from `homedir()/.pi/agent/`
-  (`CODEX_LIST_FILE`), not from pi's agent directory. A link
-  hides that, but any yolo code that spells `~/.pi/agent` has to be audited.
+- **Path audit:** [`yolo-openai-auth.js`](../../packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js)
+  already resolves `yolo-openai-codex-models.json` under `PI_CODING_AGENT_DIR` (`codexListFile`),
+  but any other yolo code that spells `~/.pi/agent` would still have to be audited.
 - **It is also the lever [OQ-MM5](model-lists-and-pickers.md#16-decision-ledger) B anticipates** *"for pi, whose
   selection is also file-held"*: a managed directory could carry a host `-p`'s selection.
 - **Cost:** the largest build here. Pi's agent directory has many children, the directory map walks it
@@ -514,8 +509,11 @@ no auth-only variable or flag (MEASURED, E1: every `PI_` variable `$PI` reads, a
 
 #### F — `yolo host apply` seeds under `host_management`
 
-- **It writes** the entry into the user's `auth.json` at apply time, not per launch. An absent
-  `host_management` key means `assert` today ([`hostmanagement.go`](../../internal/config/hostmanagement.go#L109-L112)).
+- **It writes** the entry into the user's `auth.json` at apply time, not per launch. `assert` is
+  retired ([OQ-CO14](../reference/config-ownership.md#the-retired-assert)), so an absent
+  `host_management` key means `none` ([`hostmanagement.go`](../../internal/config/hostmanagement.go#L25-L30),
+  [`#L124-L128`](../../internal/config/hostmanagement.go#L124-L128)) and `yolo host apply` writes
+  nothing unless the user opted into `own`.
 - **The seeded token goes stale between applies** and is refreshed only by a later `yolo host` launch.
 - **Lock** and **own login:** as A or A′, depending on the gate.
 - **It moves the credential line** host management holds ([§3.1](#31-what-nc-d37-protects)).
@@ -539,18 +537,18 @@ stale-token case: the check ignores expiry, so the provider stays listed after i
 
 ### 3.5 For catalog refresh noise
 
-The letters are [OQ-2](#OQ-2)'s.
+**Settled by the designer as C ([PH-D5](#PH-D5), reversible, open to owner revision).** The models
+derive leaves `apiKey` off a row for one of pi's built-in providers when the row's configured
+variable is pi's own env var name (`cerebras` → `CEREBRAS_API_KEY`, `deepseek` → `DEEPSEEK_API_KEY`,
+`openrouter` → `OPENROUTER_API_KEY`; `$AI/env-api-keys.js:85-93`). Pi's inherited key lookup then
+answers nothing when the variable is unset and the same key when it is set, and every row stays.
+**MEASURED** (2026-10-01, P6): a `cerebras` row with no `apiKey` refreshed with no error and no
+`fetch` while `CEREBRAS_API_KEY` was unset, and was configured with the same key, and its row's
+`baseUrl`, once it was set. A built-in whose configured variable has another name keeps `${…}` (and
+keeps the picker warning when unset). A via row keeps its `apiKey`, because that key is the via
+service's caller token ([`derive.lua`](../../packs/pi/derive.lua#L987-L990)), not pi's variable.
 
-In brief, as [OQ-2](#OQ-2) first listed them:
-
-- **A — Only render providers with available credentials in `models.json`.** Omit a row whose key
-  credential scoping withholds, at the host and in a jail. Cannot follow a launch's `-p` at the
-  host, and loses rows an attach or a direct launch needs.
-- **B — Leave `models.json` intact.** The warning stays, in the picker only.
-- **C — Leave `apiKey` off a built-in's row when the row's variable is pi's own name for it.**
-  Silences the warning for those rows, with the same key when it is set. Other rows keep it.
-
-In full:
+Alternatives rejected:
 
 - **A — Filter `models.json` by the active profile.** Write a row only when its credential is delivered
   this launch, or its key is a literal such as `local`.
@@ -562,22 +560,13 @@ In full:
     env file whole ([`active-provider-sets.md`](active-provider-sets.md)), so a key an attach delivers
     would find no row. [AP-D16](active-provider-sets.md#AP-D16) assumes rows exist for providers
     outside the set.
-- **B — Accept the warning as harmless.** Pi degrades to cached models, and the warning appears only in
-  the picker.
-- **C — Leave `apiKey` off a row for one of pi's built-in providers when the row's variable is pi's own
-  name for it** — `cerebras`, `deepseek` and `openrouter` here (`$AI/env-api-keys.js:85-93`). Pi's
-  inherited key lookup then answers nothing when the variable is unset and the same key when it is
-  set, and every row stays. **MEASURED** (2026-10-01, P6): a `cerebras` row with no `apiKey`
-  refreshed with no error and no `fetch` while `CEREBRAS_API_KEY` was unset, and was configured with
-  the same key, and its row's `baseUrl`, once it was set. A built-in whose configured variable has
-  another name keeps the warning. A via row keeps its `apiKey`, because that key is the via
-  service's caller token ([`derive.lua`](../../packs/pi/derive.lua#L728-L730)), not pi's variable.
+- **B — Accept the warning as harmless.** Pi degrades to cached models and the warning appears only in
+  the picker, but C removes the noise without dropping any row or changing key resolution.
 
-**The mid-session switching cost**, which the first draft gave as B's reason, is small for
-every option. Pi's environment is fixed when it starts, so a withheld key cannot arrive mid-session,
-and a profile change is a new launch. The one mid-session path is `/login` storing a key for that
-provider: a stored key makes it configured (`provider-composer.js:244-251`), and under A it
-would lose its row's `baseUrl` and model overrides.
+**The mid-session switching cost** is small for every option. Pi's environment is fixed when it
+starts, so a withheld key cannot arrive mid-session, and a profile change is a new launch. The one
+mid-session path is `/login` storing a key for that provider: a stored key makes it configured
+(`provider-composer.js:244-251`), and under A it would lose its row's `baseUrl` and model overrides.
 
 ---
 
@@ -592,24 +581,29 @@ gate, the `OPENCODE_AUTH_CONTENT` read, the refresh host and the headless method
   `OPENCODE_AUTH_CONTENT` replaces the whole store read, so it could seed without a file, but the save
   after a refresh would write that content plus the new entry to the file, dropping the file's other
   entries (INFERRED).
-- **Refresh posts the stored refresh token to `https://auth.openai.com`**, so a `yolo-broker:` view
-  would fail at opencode's first refresh. A native opencode login is a separate grant, the
-  [OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) A shape.
+- **Refresh posts the stored refresh token to `https://auth.openai.com`**, so opencode's built-in
+  plugin cannot refresh a `yolo-broker:` view on its own.
 
-**It does not need this doc's fix today.** The opencode pack declares no OpenAI prelaunch, so yolo
-writes nothing for it at either notch. At the host a native login lives in the user's own file. In a
-jail a native login is per workspace, and its `localhost:1455` browser callback cannot be reached
-from the host; the *"ChatGPT Pro/Plus (headless)"* device-code method avoids that.
+**How yolo handles opencode today** (SOURCED, verified 2026-12-02 against `9b0d46ea`). The opencode
+pack now declares `--opencode-auth` (`OpencodeViewFlag`, [`host.go`](../../internal/openaiauthhost/host.go#L131))
+and ships [`yolo-openai-auth.js`](../../packs/opencode/home/.config/opencode/plugins/yolo-openai-auth.js),
+which replaces the built-in plugin's request `fetch` with broker-backed token resolution on yolo's
+route. In a jail, the launcher seeds opencode's store before startup. At the host,
+[`host.go`](../../internal/openaiauthhost/host.go#L228-L231) serves `YOLO_OPENAI_AUTH_HOST_SOCKET`
+without writing the user's `opencode/auth.json` and prints `opencodeHostLoginNotice`
+([`#L306-L327`](../../internal/openaiauthhost/host.go#L306-L327)): telling the user either that
+opencode is running on its own ChatGPT login or to pick yolo's shared login once in `/connect` (this
+doc's Option C pattern, because opencode has no native-provider equivalent of D2).
 
 ---
 
 ## 5. Build order, and the tests that pin each step
 
-What I would build, in order, on the leanings below. Each step names the ruling it waits on. Each
-test has to fail when the production call site is deleted, not only when the callee changes.
+What to build, in order. Each step names the decision or open ruling it rests on. Each test has to
+fail when the production call site is deleted, not only when the callee changes.
 
-1. **The catalog noise ([OQ-2](#OQ-2) C).** The pi models derive leaves `apiKey` off a
-   built-in's row when the row's variable is pi's own name for it.
+1. **The catalog noise ([PH-D5](#PH-D5), designer decision — ready to build).** The pi models derive
+   leaves `apiKey` off a built-in's row when the row's variable is pi's own name for it.
    - A derive test that renders through the real surface loop: no `apiKey` on a `cerebras` row keyed by
      `CEREBRAS_API_KEY`, and the `${…}` reference kept on a row whose variable has another name.
    - A pi-backed test, skipped when pi is not installed, that runs the rendered `models.json` through
@@ -722,7 +716,7 @@ subscription is the race above.
 **What stays as it was.** [§3.3](#33-a-host-pi-that-already-has-its-own-openai-codex-login): the native
 provider carries yolo's oauth, so a stored own login still refreshes through the broker under
 `yolo host`, and [OQ-3](#OQ-3) A's marker dispatch is still step 2. [§2](#2-secondary-symptom-catalog-refresh-failures-under-credential-scoping)'s
-catalog noise is [OQ-2](#OQ-2)'s. **macos-user** takes the jail route: the host socket reaches an agent
+catalog noise is settled by [PH-D5](#PH-D5) (unbuilt). **macos-user** takes the jail route: the host socket reaches an agent
 only through `yolo host --`'s OpenAI prelaunch, the one caller of `openaiauthhost.Prepare` (SOURCED), and
 a macos-user launch hands it only to the services and doorways it runs outside the sandbox.
 
@@ -734,9 +728,8 @@ a macos-user launch hands it only to the services and doorways it runs outside t
   that redundant is a later question.
 - **A host `-p` moving pi's file-held selection.** That is [OQ-MM5](model-lists-and-pickers.md#16-decision-ledger)'s
   subject; E would enable it and nothing here requires it.
-- **The `host_management` default.** Retiring `assert` moves the default to `none`
-  ([`config-ownership.md`](../reference/config-ownership.md)). That is not built, and
-  no option here depends on it.
+- **The `host_management` default.** `assert` is retired ([OQ-CO14](../reference/config-ownership.md#the-retired-assert))
+  and the default is `none`; no option here depends on `host_management`.
 - **macos-user.** The directory map says that backend's merge lands in a sidecar; this doc changes
   nothing there.
 - **A token OpenAI rejects before its recorded expiry.** That stays as
@@ -748,51 +741,42 @@ a macos-user launch hands it only to the services and doorways it runs outside t
 
 ## Open Questions
 
-1. 💬 **OQ-2: Handling catalog refresh failures for unscoped providers.**
-   Under credential scoping, `models.json` rows for unselected providers make pi's model picker report
-   refresh failures. Should yolo suppress unselected providers in `models.json`? The stakes are noise
-   only: no option shows or hides a model the others do not
-   ([§2](#2-secondary-symptom-catalog-refresh-failures-under-credential-scoping)). Options are in
-   [§3.5](#35-for-catalog-refresh-noise).
+1. 💬 **OQ-3: Whose OpenAI login should host pi use when you already have your own?**
 
-   - **A — Only render providers with available credentials in `models.json`.** Omit a row whose key
-     credential scoping withholds, at the host and in a jail.
-   - **B — Leave `models.json` intact.** The warning stays, in the picker only.
-   - **C — Leave `apiKey` off a built-in's row when the row's variable is pi's own name for it.**
-     Silences the warning for those rows, with the same key when it is set.
+   Suppose you already logged host pi into your own ChatGPT account before yolo's pi extension was
+   installed, so `~/.pi/agent/auth.json` holds your own `openai-codex` refresh token. You then run
+   `yolo host -- pi` under the `codex` profile. Today, once your access token nears expiry, pi calls
+   yolo's `refreshToken` hook, which ignores your stored token, asks yolo's broker, and overwrites
+   your `auth.json` entry with yolo's shared login — a silent account switch that cannot be undone
+   through `/login` while the extension is loaded. Under a direct `pi` launch or `yolo host -p zai -- pi`,
+   that refresh fails instead.
 
-   <!-- vantage: question id=OQ-2 leaning="C — leave apiKey off a built-in's row when the row's variable is pi's own name for it: measured to silence the refresh error with the same key when set, and every row stays, which A cannot manage at the host or across an attach." -->
+   - **A — Keep your own login.** A stored personal login keeps serving and refreshes directly
+     against OpenAI; yolo's broker serves only a missing or broker-marked entry, and the extension
+     prints a one-time notice when your own login is serving. `/login` stays yolo's shared login
+     while the extension is loaded, so a new personal login cannot be started there. Works with
+     today's no-file-write host registration.
+   - **B — Use yolo's shared login under `yolo host` on the `codex` profile.** `yolo host` replaces
+     a stored personal login with yolo's broker entry and discloses the replacement. Because pi
+     resolves a stored credential ahead of a provider's key method, this requires writing
+     `~/.pi/agent/auth.json` at launch (replacing today's no-file-write host registration).
+   - **C — Keep two separate homes.** `yolo host -- pi` runs against a yolo-managed pi agent
+     directory with its own `auth.json`, leaving `~/.pi/agent` untouched for direct `pi` launches
+     (as host codex already does). Under `yolo host`, however, your other pi OAuth logins in
+     `~/.pi/agent/auth.json` are absent, and yolo must maintain links for the rest of pi's agent
+     directory.
 
-   _Leaning:_ C. It is measured to silence the error and keeps every row, which A cannot do at the host
-   or across an attach. A's basis was a startup network failure, and there is none. This may be an
-   implementation decision rather than a ruling: if you agree it is the one sensible answer, it closes
-   without one.
+   <!-- vantage: question id=OQ-3 leaning="A (Keep your own login) — fixes today's silent replacement without writing auth.json or maintaining a managed pi home, composes with the built native-provider host route, and matches host claude keeping its own login." -->
 
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-3: Whose OpenAI login does host pi use when the user has their own?**
-   A host pi may hold an `openai-codex` login of its own, made before yolo's extension was installed.
-   Today the first refresh under `yolo host` replaces it with yolo's
-   ([§3.3](#33-a-host-pi-that-already-has-its-own-openai-codex-login), which also has each option
-   in full). The answer decides what [OQ-1](#decision-ledger)'s
-   options may do to that entry and which refresh pi runs.
-
-   - **A — The user's own login wins.**
-   - **B — yolo's login wins under `yolo host` with the `codex` profile.** It forces a file write,
-     ruling out D for [OQ-1](#decision-ledger).
-   - **C — Two lineages, kept apart.** [OQ-1](#decision-ledger)'s E.
-
-   <!-- vantage: question id=OQ-3 leaning="A — the user's own login wins and refreshes through OpenAI by the marker dispatch; yolo's login serves only a missing or broker-marked entry. It fixes today's silent replacement without a file write and matches OQ-NC7 A; codex's precedent, OQ-OA3, is C's shape, which costs E's managed directory." -->
-
-   _Leaning:_ A. It fixes today's silent replacement without a file write, so it composes with [OQ-1](#decision-ledger)'s
-   D2, and it matches [OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) A, where host claude keeps its own
-   login. The codex precedent is C's shape instead: `yolo host -- codex` uses the broker through a
-   managed home while a direct host codex stays untouched
-   ([OQ-OA3](../reference/agent-credentials.md#oq-oa3)). A keeps that second half, and C would cost E,
-   the largest build here. [OQ-KC1](keychain-from-a-jail.md#8-decision-ledger), ruled 2026-10-10,
-   went the other way for Copilot: one login, the host Copilot's own, shared by the host and
-   every jail.
+   _Leaning:_ A (Keep your own login) — fixes today's silent replacement without writing `auth.json`
+   or maintaining a managed pi home, composes with the built native-provider host route
+   ([PH-D1](#PH-D1)), and matches host claude keeping its own login
+   ([OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) A). Full comparison in
+   [§3.3](#33-a-host-pi-that-already-has-its-own-openai-codex-login) and
+   [§3.4](#34-for-the-authjson-seeding-the-option-space); codex's precedent
+   ([OQ-OA3](../reference/agent-credentials.md#oq-oa3)) took C's managed-home shape, and Copilot
+   ([OQ-KC1](keychain-from-a-jail.md#8-decision-ledger)) shared the host's own login across host and
+   jails.
 
    **Answer:**
    > _(empty — fill in when decided)_
@@ -801,9 +785,10 @@ a macos-user launch hands it only to the services and doorways it runs outside t
 
 ## Decision Ledger
 
-Every row is reversible. [PH-D1](#PH-D1) is [OQ-1](#decision-ledger), which was the maintainer's, decided on its
-leaning on 2026-10-04 under his delegation of that day; the rest are implementation decisions taken
-building it.
+Every row is reversible. [PH-D1](#PH-D1) is [OQ-1](#decision-ledger), decided on its leaning on
+2026-10-04 under the maintainer's delegation of that day; [PH-D2](#PH-D2)–[PH-D4](#PH-D4) are
+implementation decisions taken building it; [PH-D5](#PH-D5) is [OQ-2](#decision-ledger), settled by
+the designer on 2026-12-02 and open to the owner to overturn.
 
 | ID | Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -811,6 +796,7 @@ building it.
 | <a id="PH-D2"></a>PH-D2 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* **The native registration only where the host socket is set; everywhere else the `ProviderConfig` as it was.** The alternative was the native provider everywhere, which a jail would notice in two ways: pi wraps only its own built-ins in its remote catalog refresh (`ModelRuntime.create`, SOURCED on pi 1.0.1), so a jail with no rendered list would lose that refresh, and pi's `/login` would gain an API-key entry, since it lists one for every key method. A jail gains nothing in return, having stored its login before pi starts. The socket is set only by `yolo host --`, so a jail's and a directly started pi's registration stay what they were, field for field | 2026-10-04 | [§5.1](#51-as-built-the-native-registration) | ✅ 2026-10-04; `TestPiOpenAIAuthJailRouteNeverRegistersNatively` fails with the gate removed |
 | <a id="PH-D3"></a>PH-D3 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* **The key method's `resolve` reuses the broker's view until five minutes before it expires**, pi's own refresh window for a stored login (pi-ai `auth/resolve.js`), instead of asking the client on every request. A token the broker replaced meanwhile is used until then, exactly as pi uses a stored login's, the jail's included | 2026-10-04 | [§5.1](#51-as-built-the-native-registration) | ✅ 2026-10-04; `TestPiOpenAIAuthHostRouteRegistersPisBuiltInAsANativeProvider` and `TestPiOpenAIAuthHostRouteAsksAgainForATokenNearItsEnd` |
 | <a id="PH-D4"></a>PH-D4 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* **Nothing to register natively falls back to the `ProviderConfig`**: a pi whose root's `ModelRuntime` has no `registerNativeProvider`, the method its loader hands a provider object to, or whose `providers/all` exports no `builtinProviders`, none for `openai-codex`, or one not serving `openai-codex-responses`. Such a pi keeps the host behavior it had before D2, `/login` included. The route is chosen by asking for the method, not by a throw: pi 0.80.10 exports the built-in, and its `registerProvider` took a provider object for a name, threw nothing, and failed applying it, which lost the registration and reported the extension as failed under the `try`/`catch` this row first named (MEASURED 2026-10-04). 0.81.0, the next release, has the method, as do 0.87.1, 0.99.2, 1.0.1 and 1.0.2 (MEASURED), and 0.81.0's changelog records the registration (SOURCED, its `CHANGELOG.md`) | 2026-10-04 | [§5.1](#51-as-built-the-native-registration) | ✅ 2026-10-04; `TestPiOpenAIAuthHostRouteFallsBackToTheProviderConfig`, whose cases fail with the method check or the api check removed |
+| <a id="PH-D5"></a>PH-D5 | **OQ-2: C.** *Designer decision (not an owner ruling; reversible, open to the owner to overturn); tier-1 structural fix.* The pi models derive leaves `apiKey` off a built-in provider's `models.json` row when its configured env var matches pi's own env var name (`cerebras`, `deepseek`, `openrouter`), silencing picker catalog-refresh errors for unscoped providers while keeping every row and identical key resolution when set; custom env var names and via rows keep `apiKey` | 2026-12-02 | [§3.5](#35-for-catalog-refresh-noise), [§5](#5-build-order-and-the-tests-that-pin-each-step) step 1 | — |
 
 ---
 
