@@ -29,14 +29,27 @@ type appleFreshSlotAnswer struct {
 	reason string
 }
 
+const testAppleJailInspectJSON = `[{"configuration":{"mounts":[{"source":"/host/yolo/bin","destination":"/opt/yolo-jail/bin"}]}}]`
+
 // stubAppleListing stands in for the `container ls` query this test's liveness
-// case names. Every stubber restores the production query, so the bounded-query
-// test below always measures the real one.
+// case names, and pairs it with a default `container inspect` answer identifying
+// listed `yolo-*` containers as running yolo jails. Every stubber restores the
+// production queries, so the bounded-query tests always measure the real ones.
 func stubAppleListing(t *testing.T, listing string, listErr error) {
 	t.Helper()
 	old := applePreparationListing
 	applePreparationListing = func(context.Context) (string, error) { return listing, listErr }
 	t.Cleanup(func() { applePreparationListing = old })
+	stubAppleInspect(t, func(context.Context, string) (string, error) {
+		return testAppleJailInspectJSON, nil
+	})
+}
+
+func stubAppleInspect(t *testing.T, fn func(context.Context, string) (string, error)) {
+	t.Helper()
+	old := applePreparationInspect
+	applePreparationInspect = fn
+	t.Cleanup(func() { applePreparationInspect = old })
 }
 
 // runAppleFreshSlot reaches the production explicit-fresh slot and returns its
@@ -327,6 +340,49 @@ func TestAppleAdmissionCancelsActiveListing(t *testing.T) {
 	case <-stopped:
 	default:
 		t.Fatal("listing remained alive")
+	}
+	if children != 0 {
+		t.Fatalf("canceled admission started %d children", children)
+	}
+}
+
+func TestAppleAdmissionCancelsActiveInspect(t *testing.T) {
+	f := forkBuildHome(t)
+	children := 0
+	withFakeCaptureJail(t, func(run.Options) int { children++; return 0 })
+	started, stopped := make(chan struct{}), make(chan struct{})
+	stubAppleListing(t, "ID IMAGE OS ARCH STATE\nyolo-other img linux arm64 running\n", nil)
+	stubAppleInspect(t, func(ctx context.Context, _ string) (string, error) {
+		close(started)
+		<-ctx.Done()
+		close(stopped)
+		return "", ctx.Err()
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := buildFork(forkBuild{Fork: f, Commit: forkTestCommit, Platform: "linux/arm64"}, buildMode{runtime: "container", admitCtx: ctx, lock: pidlock.NoWait}, io.Discard, io.Discard, false)
+		done <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("inspect did not start")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancellation lost: %v", err)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("operation cancellation did not cancel runtime inspect")
+	}
+	select {
+	case <-stopped:
+	default:
+		t.Fatal("inspect remained alive")
 	}
 	if children != 0 {
 		t.Fatalf("canceled admission started %d children", children)

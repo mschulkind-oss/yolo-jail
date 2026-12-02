@@ -93,10 +93,6 @@ needs a ruling or a Mac sits in the others.
      N7 sourced-skill payload-read measurement ran on Linux (`1e5b07c83`); Mac witnesses W-GSS1–3 remain.
    - [The color pass](cli-visual-polish.md): only the frozen run progress lines remain, waiting on
      [OQ-VP1](cli-visual-polish.md#OQ-VP1).
-   - [Apple Container build-gate exemption](../design/pi-extension-store-builds.md#decision-ledger):
-     [OQ-XB2](../design/pi-extension-store-builds.md#decision-ledger) is settled as a designer decision
-     (reversible by the owner) to count a `yolo-*` container as a jail only when tri-state `container inspect`
-     confirms it binds `/opt/yolo-jail/bin`, unblocking patched-fork builds beside `yolo-ac-builder`.
    - [Per-session profiles for codex (SP-D40)](../design/per-session-profiles.md#decision-ledger):
      [OQ-SP6](../design/per-session-profiles.md#decision-ledger) is settled as designer decision
      [SP-D40](../design/per-session-profiles.md#SP-D40) (reversible by the owner) to allow a declared

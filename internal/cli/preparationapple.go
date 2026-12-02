@@ -41,6 +41,21 @@ var applePreparationListing = func(ctx context.Context) (string, error) {
 	return out.String(), err
 }
 
+// applePreparationInspect is a bounded read-only `container inspect <id>` query
+// used by appleContainerCanBuildNow to distinguish running yolo jails from
+// helper containers (OQ-XB2).
+var applePreparationInspect = func(ctx context.Context, name string) (string, error) {
+	cmd := exec.CommandContext(ctx, "container", "inspect", name)
+	cmd.WaitDelay = 100 * time.Millisecond
+	var out appleListingOutput
+	cmd.Stdout, cmd.Stderr = &out, io.Discard
+	err := cmd.Run()
+	if out.overflow {
+		return "", errors.New("container inspect exceeded its output bound")
+	}
+	return out.String(), err
+}
+
 type appleListingOutput struct {
 	strings.Builder
 	overflow bool

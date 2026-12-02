@@ -2,11 +2,15 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/prune"
+	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
 
 type appleBuildDeferred struct{ reason string }
@@ -22,6 +26,10 @@ var appleContainerBuildCapability = appleContainerCanBuildNow
 // need not wait it out.
 var appleListingBound = 2 * time.Second
 
+// appleInspectBound bounds each `container inspect <id>` that distinguishes a running yolo jail
+// from a helper container (OQ-XB2); a variable so a test of the bound need not wait it out.
+var appleInspectBound = 2 * time.Second
+
 func appleContainerCanBuildNow(parent context.Context) (bool, string) {
 	ctx, cancel := context.WithTimeout(parent, appleListingBound)
 	defer cancel()
@@ -32,23 +40,67 @@ func appleContainerCanBuildNow(parent context.Context) (bool, string) {
 	if err != nil {
 		return false, fmt.Sprintf("`container ls` could not establish Apple Container liveness (%v); no build child was started", err)
 	}
-	return appleContainerBuildDecision(string(out))
+	return appleContainerBuildDecision(parent, out)
 }
 
-func appleContainerBuildDecision(output string) (bool, string) {
+func appleContainerBuildDecision(parent context.Context, output string) (bool, string) {
 	live, valid := appleContainerLiveListing(output)
 	if !valid {
 		return false, "`container ls` returned an unrecognized listing; Apple Container liveness is unknown, so no build child was started"
 	}
-	if len(live) != 0 {
-		names := make([]string, 0, len(live))
-		for name := range live {
-			names = append(names, name)
+	if len(live) == 0 {
+		return true, ""
+	}
+	names := make([]string, 0, len(live))
+	for name := range live {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var jails []string
+	for _, name := range names {
+		isJail, unknownReason := appleContainerIsYoloJail(parent, name)
+		if unknownReason != "" {
+			return false, unknownReason
 		}
-		sort.Strings(names)
-		return false, "Apple Container has running yolo jail(s): " + strings.Join(names, ", ")
+		if isJail {
+			jails = append(jails, name)
+		}
+	}
+	if len(jails) != 0 {
+		return false, "Apple Container has running yolo jail(s): " + strings.Join(jails, ", ")
 	}
 	return true, ""
+}
+
+// appleContainerIsYoloJail implements OQ-XB2's tri-state mount check: a running `yolo-*`
+// container counts as a running yolo jail only when a bounded `container inspect <id>` confirms
+// it binds prune.PrefixBinMountDest (`/opt/yolo-jail/bin`) with a non-empty source. A known
+// absence of that mount skips helper containers (such as `yolo-ac-builder`, `yolo-linux-builder`,
+// or a custom `YOLO_AC_BUILDER_NAME` helper); any inspect error, timeout, or unparseable payload
+// fails closed with a non-empty unknownReason naming the container and cause.
+func appleContainerIsYoloJail(parent context.Context, name string) (bool, string) {
+	ctx, cancel := context.WithTimeout(parent, appleInspectBound)
+	defer cancel()
+	out, err := applePreparationInspect(ctx, name)
+	if ctx.Err() != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return false, fmt.Sprintf("`container inspect %s` timed out; Apple Container liveness is unknown, so no build child was started", name)
+		}
+		return false, fmt.Sprintf("`container inspect %s` could not establish Apple Container liveness (%v); no build child was started", name, ctx.Err())
+	}
+	if err != nil {
+		return false, fmt.Sprintf("`container inspect %s` could not establish Apple Container liveness (%v); no build child was started", name, err)
+	}
+	mounts, ok := runtime.MountsFromContainerInspectJSON(out)
+	if !ok {
+		return false, fmt.Sprintf("`container inspect %s` returned an unrecognized payload; Apple Container liveness is unknown, so no build child was started", name)
+	}
+	for _, m := range mounts {
+		if m.Destination == prune.PrefixBinMountDest && m.Source != "" {
+			return true, ""
+		}
+	}
+	return false, ""
 }
 
 // appleContainerLiveListing validates and reads the same table: the header must be first and every

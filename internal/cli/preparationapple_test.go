@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -163,7 +164,17 @@ func TestAppleContainerFreshCheckRefusesPendingCandidateDespiteServingGood(t *te
 func TestAppleProductionProbeParsesHumanMemoryTableBeforeStartingChild(t *testing.T) {
 	pf := newPoolFixture(t)
 	bin := t.TempDir()
-	writeFile(t, filepath.Join(bin, "container"), "#!/bin/sh\nprintf 'ID IMAGE OS ARCH STATE IP CPUS MEMORY STARTED\\nyolo-ac-builder image linux arm64 running - 4 12288 MB Tue\\n'\n")
+	writeFile(t, filepath.Join(bin, "container"), `#!/bin/sh
+if [ "$1" = "ls" ]; then
+  printf 'ID IMAGE OS ARCH STATE IP CPUS MEMORY STARTED\nyolo-live image linux arm64 running - 4 12288 MB Tue\n'
+  exit 0
+fi
+if [ "$1" = "inspect" ] && [ "$2" = "yolo-live" ]; then
+  printf '[{"configuration":{"mounts":[{"source":"/host/yolo/bin","destination":"/opt/yolo-jail/bin"}]}}]\n'
+  exit 0
+fi
+exit 1
+`)
 	if err := os.Chmod(filepath.Join(bin, "container"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -176,10 +187,40 @@ func TestAppleProductionProbeParsesHumanMemoryTableBeforeStartingChild(t *testin
 
 	got, out := pf.launch(t, "container", &run.ActInterrupt{})
 	if children.Load() != 0 {
-		t.Fatalf("the production Apple probe started %d build children with a running yolo-ac-builder:\n%s", children.Load(), out)
+		t.Fatalf("the production Apple probe started %d build children with a running yolo-live jail:\n%s", children.Load(), out)
 	}
-	if !strings.Contains(got[poolKeyA].Reason, "yolo-ac-builder") || strings.Contains(got[poolKeyA].Reason, "unrecognized listing") {
-		t.Fatalf("the production Apple probe did not parse the real table and retain its yolo- classification: delivery=%+v\n%s", got[poolKeyA], out)
+	if !strings.Contains(got[poolKeyA].Reason, "yolo-live") || strings.Contains(got[poolKeyA].Reason, "unrecognized listing") {
+		t.Fatalf("the production Apple probe did not parse the real table and retain its yolo- jail classification: delivery=%+v\n%s", got[poolKeyA], out)
+	}
+}
+
+func TestAppleProductionProbeSkipsHelperContainerWithoutPrefixBinMount(t *testing.T) {
+	pf := newPoolFixture(t)
+	bin := t.TempDir()
+	writeFile(t, filepath.Join(bin, "container"), `#!/bin/sh
+if [ "$1" = "ls" ]; then
+  printf 'ID IMAGE OS ARCH STATE IP CPUS MEMORY STARTED\nyolo-ac-builder image linux arm64 running - 4 12288 MB Tue\n'
+  exit 0
+fi
+if [ "$1" = "inspect" ] && [ "$2" = "yolo-ac-builder" ]; then
+  printf '[{"configuration":{"mounts":[]}}]\n'
+  exit 0
+fi
+exit 1
+`)
+	if err := os.Chmod(filepath.Join(bin, "container"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	prevCapability := appleContainerBuildCapability
+	appleContainerBuildCapability = appleContainerCanBuildNow
+	t.Cleanup(func() { appleContainerBuildCapability = prevCapability })
+	var children atomic.Int32
+	pf.child = func(context.Context, forkBuild) int { children.Add(1); return 0 }
+
+	got, out := pf.launch(t, "container", &run.ActInterrupt{})
+	if children.Load() == 0 {
+		t.Fatalf("the production Apple probe blocked on helper container yolo-ac-builder:\ndelivery=%+v\n%s", got[poolKeyA], out)
 	}
 }
 
@@ -266,22 +307,228 @@ func TestAppleContainerRechecksLivenessAtEachActualChildStart(t *testing.T) {
 }
 
 func TestAppleContainerCapabilityTreatsUnknownListingAsUnsafe(t *testing.T) {
+	ctx := context.Background()
+	stubAppleInspect(t, func(context.Context, string) (string, error) {
+		return testAppleJailInspectJSON, nil
+	})
 	for _, listing := range []string{"", "yolo-one image running", "yolo-live image linux arm64 running\nID IMAGE OS ARCH STATE\n",
 		"ID IMAGE OS ARCH STATE\nyolo-live image linux running\n", "ID IMAGE OS ARCH STATE\nID IMAGE OS ARCH STATE\n",
 		"ID IMAGE OS ARCH STATE\nyolo-live image linux arm64 stopped\n",
 		"ID IMAGE OS ARCH STATE IP CPUS MEMORY STARTED\nyolo-live image linux arm64 running - 4 twelve MB Tue\n",
 		"ID IMAGE OS ARCH STATE IP CPUS MEMORY STARTED\nyolo-live image linux arm64 running - 4 12288 WHAT Tue\n",
 		"ID IMAGE OS ARCH STATE IP CPUS MEMORY STARTED\nyolo-live image linux arm64 running - 4 12288 MB Tue extra\n"} {
-		if safe, reason := appleContainerBuildDecision(listing); safe || !strings.Contains(reason, "liveness is unknown") {
+		if safe, reason := appleContainerBuildDecision(ctx, listing); safe || !strings.Contains(reason, "liveness is unknown") {
 			t.Errorf("unrecognized listing %q was treated as safe: safe=%v reason=%q", listing, safe, reason)
 		}
 	}
-	if safe, reason := appleContainerBuildDecision("ID IMAGE OS ARCH STATE\nyolo-live image linux arm64 running\n"); safe || !strings.Contains(reason, "yolo-live") {
+	if safe, reason := appleContainerBuildDecision(ctx, "ID IMAGE OS ARCH STATE\nyolo-live image linux arm64 running\n"); safe || !strings.Contains(reason, "yolo-live") {
 		t.Errorf("a live yolo jail was not a build blocker: safe=%v reason=%q", safe, reason)
 	}
-	if safe, reason := appleContainerBuildDecision("ID IMAGE OS ARCH STATE\n"); !safe || reason != "" {
+	if safe, reason := appleContainerBuildDecision(ctx, "ID IMAGE OS ARCH STATE\n"); !safe || reason != "" {
 		t.Errorf("a valid empty container listing was not safe: safe=%v reason=%q", safe, reason)
 	}
+}
+
+func TestAppleContainerBuildDecisionMountInspectExemption(t *testing.T) {
+	ctx := context.Background()
+	const (
+		emptyMountsJSON    = `[{"configuration":{"mounts":[]}}]`
+		otherMountJSON     = `[{"configuration":{"mounts":[{"source":"/ws","destination":"/workspace"}]}}]`
+		emptySourceBinJSON = `[{"configuration":{"mounts":[{"source":"","destination":"/opt/yolo-jail/bin"}]}}]`
+	)
+
+	t.Run("no yolo containers skips inspect completely", func(t *testing.T) {
+		var inspected []string
+		stubAppleInspect(t, func(_ context.Context, name string) (string, error) {
+			inspected = append(inspected, name)
+			return emptyMountsJSON, nil
+		})
+		for _, listing := range []string{
+			"ID IMAGE OS ARCH STATE\n",
+			"ID IMAGE OS ARCH STATE\nnginx nginx:latest linux arm64 running\n",
+		} {
+			if safe, reason := appleContainerBuildDecision(ctx, listing); !safe || reason != "" {
+				t.Errorf("listing %q: got safe=%v reason=%q, want safe=true", listing, safe, reason)
+			}
+		}
+		if len(inspected) != 0 {
+			t.Fatalf("non-yolo containers were inspected: %v", inspected)
+		}
+	})
+
+	t.Run("helper containers without /opt/yolo-jail/bin mount are skipped and non-yolo never inspected", func(t *testing.T) {
+		var inspected []string
+		stubAppleInspect(t, func(_ context.Context, name string) (string, error) {
+			inspected = append(inspected, name)
+			switch name {
+			case "yolo-ac-builder":
+				return emptyMountsJSON, nil
+			case "yolo-linux-builder":
+				return otherMountJSON, nil
+			case "yolo-custom-helper":
+				return emptySourceBinJSON, nil
+			default:
+				t.Fatalf("unexpected inspect of %q", name)
+				return "", nil
+			}
+		})
+		listing := strings.Join([]string{
+			"ID IMAGE OS ARCH STATE IP CPUS MEMORY STARTED",
+			"nginx nginx:latest linux arm64 running - 1 512 MB Tue",
+			"yolo-ac-builder builder linux arm64 running - 4 12288 MB Tue",
+			"yolo-linux-builder builder linux arm64 running - 4 4096 MB Tue",
+			"yolo-custom-helper builder linux arm64 running - 2 2048 MB Tue",
+		}, "\n") + "\n"
+		if safe, reason := appleContainerBuildDecision(ctx, listing); !safe || reason != "" {
+			t.Fatalf("helper containers blocked build: safe=%v reason=%q", safe, reason)
+		}
+		if len(inspected) != 3 || inspected[0] != "yolo-ac-builder" || inspected[1] != "yolo-custom-helper" || inspected[2] != "yolo-linux-builder" {
+			t.Fatalf("inspected = %v, want only the three yolo-* containers in sorted order", inspected)
+		}
+	})
+
+	t.Run("mixed helper and real jail blocks naming only the real jail", func(t *testing.T) {
+		stubAppleInspect(t, func(_ context.Context, name string) (string, error) {
+			if name == "yolo-ac-builder" {
+				return emptyMountsJSON, nil
+			}
+			return testAppleJailInspectJSON, nil
+		})
+		listing := "ID IMAGE OS ARCH STATE\nyolo-ac-builder img linux arm64 running\nyolo-ws-1 img linux arm64 running\n"
+		safe, reason := appleContainerBuildDecision(ctx, listing)
+		if safe {
+			t.Fatal("real yolo jail did not block build")
+		}
+		if !strings.Contains(reason, "yolo-ws-1") || strings.Contains(reason, "yolo-ac-builder") {
+			t.Fatalf("reason = %q, want yolo-ws-1 only", reason)
+		}
+	})
+
+	t.Run("inspect error timeout or malformed JSON fails closed naming the container", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			inspect func(context.Context, string) (string, error)
+			want    string
+		}{
+			{
+				name: "inspect error (vanished container)",
+				inspect: func(context.Context, string) (string, error) {
+					return "", errors.New("exit status 1")
+				},
+				want: "could not establish Apple Container liveness",
+			},
+			{
+				name: "inspect timeout",
+				inspect: func(ctx context.Context, _ string) (string, error) {
+					<-ctx.Done()
+					return "", ctx.Err()
+				},
+				want: "timed out",
+			},
+			{
+				name: "invalid JSON",
+				inspect: func(context.Context, string) (string, error) {
+					return "not json", nil
+				},
+				want: "unrecognized payload",
+			},
+			{
+				name: "missing configuration.mounts",
+				inspect: func(context.Context, string) (string, error) {
+					return `[{"configuration":{}}]`, nil
+				},
+				want: "unrecognized payload",
+			},
+			{
+				name: "mount entry missing destination",
+				inspect: func(context.Context, string) (string, error) {
+					return `[{"configuration":{"mounts":[{"source":"/x"}]}}]`, nil
+				},
+				want: "unrecognized payload",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				oldBound := appleInspectBound
+				appleInspectBound = 50 * time.Millisecond
+				t.Cleanup(func() { appleInspectBound = oldBound })
+				stubAppleInspect(t, tc.inspect)
+				safe, reason := appleContainerBuildDecision(ctx, "ID IMAGE OS ARCH STATE\nyolo-mystery img linux arm64 running\n")
+				if safe {
+					t.Fatalf("unknown inspect outcome was treated as safe")
+				}
+				if !strings.Contains(reason, "yolo-mystery") || !strings.Contains(reason, tc.want) {
+					t.Fatalf("reason = %q, want container name and %q", reason, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("real container subprocess blocks yolo jail and skips helper with 12288 MB table", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, "container"), `#!/bin/sh
+if [ "$1" = "ls" ]; then
+  printf 'ID IMAGE OS ARCH STATE IP CPUS MEMORY STARTED\nyolo-ac-builder img linux arm64 running - 4 12288 MB Tue\n'
+  exit 0
+fi
+if [ "$1" = "inspect" ] && [ "$2" = "yolo-ac-builder" ]; then
+  printf '[{"configuration":{"mounts":[]}}]\n'
+  exit 0
+fi
+exit 1
+`)
+		if err := os.Chmod(filepath.Join(dir, "container"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir+":/bin:/usr/bin")
+		if safe, reason := appleContainerCanBuildNow(ctx); !safe || reason != "" {
+			t.Fatalf("production probe blocked on helper yolo-ac-builder: safe=%v reason=%q", safe, reason)
+		}
+
+		writeFile(t, filepath.Join(dir, "container"), `#!/bin/sh
+if [ "$1" = "ls" ]; then
+  printf 'ID IMAGE OS ARCH STATE IP CPUS MEMORY STARTED\nyolo-ac-builder img linux arm64 running - 4 12288 MB Tue\nyolo-live img linux arm64 running - 4 12288 MB Tue\n'
+  exit 0
+fi
+if [ "$1" = "inspect" ] && [ "$2" = "yolo-ac-builder" ]; then
+  printf '[{"configuration":{"mounts":[]}}]\n'
+  exit 0
+fi
+if [ "$1" = "inspect" ] && [ "$2" = "yolo-live" ]; then
+  printf '[{"configuration":{"mounts":[{"source":"/host/yolo/bin","destination":"/opt/yolo-jail/bin"}]}}]\n'
+  exit 0
+fi
+exit 1
+`)
+		if err := os.Chmod(filepath.Join(dir, "container"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		safe, reason := appleContainerCanBuildNow(ctx)
+		if safe || !strings.Contains(reason, "yolo-live") || strings.Contains(reason, "yolo-ac-builder") {
+			t.Fatalf("production probe mixed helper+jail: safe=%v reason=%q", safe, reason)
+		}
+	})
+
+	t.Run("real container inspect subprocess is bounded by appleInspectBound", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, "container"), `#!/bin/sh
+if [ "$1" = "ls" ]; then
+  printf 'ID IMAGE OS ARCH STATE\nyolo-slow img linux arm64 running\n'
+  exit 0
+fi
+exec sleep 30
+`)
+		if err := os.Chmod(filepath.Join(dir, "container"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir+":/bin:/usr/bin")
+		oldBound := appleInspectBound
+		appleInspectBound = 100 * time.Millisecond
+		t.Cleanup(func() { appleInspectBound = oldBound })
+		safe, reason := appleContainerCanBuildNow(ctx)
+		if safe || !strings.Contains(reason, "yolo-slow") || !strings.Contains(reason, "timed out") {
+			t.Fatalf("bounded inspect failed: safe=%v reason=%q", safe, reason)
+		}
+	})
 }
 
 // Registration and the actual timer must check Linux inputs on Apple without
