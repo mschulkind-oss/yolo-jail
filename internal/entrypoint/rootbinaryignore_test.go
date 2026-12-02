@@ -24,8 +24,8 @@ import (
 // match.
 var rootBinaryIgnoreRe = regexp.MustCompile(`^/[a-z][a-z0-9-]*$`)
 
-// buildableBinaries is every directory under cmd/ and tools/, each of which is a main package
-// whose `go build` output would be named after it.
+// buildableBinaries is every directory under cmd/ and every Go package directory under
+// tools/, each of which is a main package whose `go build` output would be named after it.
 func buildableBinaries(t *testing.T, root string) map[string]string {
 	t.Helper()
 	bins := map[string]string{}
@@ -37,11 +37,31 @@ func buildableBinaries(t *testing.T, root string) map[string]string {
 		t.Fatalf("read tools/: %v", err)
 	}
 	for _, e := range entries {
-		if e.IsDir() {
+		if !e.IsDir() {
+			continue
+		}
+		hasGo, err := hasNonTestGoFile(filepath.Join(root, "tools", e.Name()))
+		if err != nil {
+			t.Fatalf("read tools/%s: %v", e.Name(), err)
+		}
+		if hasGo {
 			bins[e.Name()] = "tools/" + e.Name()
 		}
 	}
 	return bins
+}
+
+func hasNonTestGoFile(dir string) (bool, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, err
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") && !strings.HasSuffix(e.Name(), "_test.go") {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func rootBinaryIgnores(t *testing.T, root string) map[string]bool {

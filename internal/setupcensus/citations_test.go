@@ -57,14 +57,28 @@ func isCodeIdent(w string) bool {
 	return w[0] >= 'A' && w[0] <= 'Z' && strings.ToLower(w[1:]) == w[1:] && len(w) > 3
 }
 
-// packageDir resolves a cited package spelling to its directory under the repo root.
+// packageDir resolves a cited package spelling to its Go package directory under the repo root.
 func packageDir(root, pkg string) (string, bool) {
 	for _, cand := range []string{pkg, filepath.Join("internal", pkg), filepath.Join("internal", "cli", pkg)} {
-		if fi, err := os.Stat(filepath.Join(root, cand)); err == nil && fi.IsDir() {
+		dir := filepath.Join(root, cand)
+		if fi, err := os.Stat(dir); err == nil && fi.IsDir() && hasGoFiles(dir) {
 			return cand, true
 		}
 	}
 	return "", false
+}
+
+func hasGoFiles(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") {
+			return true
+		}
+	}
+	return false
 }
 
 // findFile is the one directory under internal/ holding a file of this name, or "".

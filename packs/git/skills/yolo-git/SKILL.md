@@ -37,6 +37,8 @@ With the broker running:
 - With the read grant, `git fetch`, `git pull` and `git ls-remote` work against this
   workspace's approved remotes, over SSH or HTTPS. An HTTPS credential is used only after that
   exact remote and read grant are approved.
+- **Before a push or a new remote, you can dry-run policy with `yolo access --json -- <command>`:**
+  it tells you whether the command runs or asks without triggering a request.
 - **A push goes through unasked only when the user granted it ahead of time.** With a
   `create-branch` grant on the repository, you may push a branch that does not exist on the
   remote yet; once the remote accepts it, it joins this workspace's working set, and later pushes

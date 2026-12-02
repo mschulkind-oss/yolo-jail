@@ -22,6 +22,8 @@ GitHub repositories. The jail holds no GitHub token; `gh auth status` names the 
   cannot grant it from the jail.
 - With the read grant, reads run, and their output and exit codes are `gh`'s own. `--jq` and `--template` work as in
   `gh`, and so does piping `--json` output into `jq`.
+- **Before a write, you can dry-run policy with `yolo access --json -- <command>`:** it tells
+  you whether the command runs or asks without triggering a request.
 - Some writes run without asking. With a `create-pr` (or `create-issue`) grant, which the user
   adds with `yolo request github create_pr` in this workspace and approves with
   `yolo config apply` on the host, `gh pr create` (or `gh issue create`) runs, and the PR or

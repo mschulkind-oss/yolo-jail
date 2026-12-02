@@ -1,1 +1,1 @@
-**`git` remotes** go through a broker on the host, which holds the credentials. A refused fetch or push prints its own next steps. Push your work to a new branch of your own. Before a push or a new remote, `yolo access --json -- <command>` tells you whether it runs or asks without triggering a request, and read the **yolo-git** skill.
+**`git` remotes** go through a host broker holding the credentials. Refused fetches or pushes print next steps; push to a new branch of your own. Check `yolo access --json -- <cmd>` first and read the **yolo-git** skill.

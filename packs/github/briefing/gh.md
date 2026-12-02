@@ -1,1 +1,1 @@
-**`gh`** runs the host's GitHub login through a broker, for this workspace's repositories only. Exit 64 is a refusal that says what to do instead. Before a write, `yolo access --json -- <command>` tells you whether it runs or asks without triggering a request, and read the **yolo-gh** skill.
+**`gh`** runs the host's GitHub login via a broker for this workspace's repos only. Exit 64 is a refusal with next steps. Before a write, check `yolo access --json -- <cmd>` and read the **yolo-gh** skill.
