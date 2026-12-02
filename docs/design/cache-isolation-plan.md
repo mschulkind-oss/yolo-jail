@@ -2,7 +2,7 @@
 title: "Sketch: trace private cache delivery and safe reclaim before building"
 status: draft
 stage: SKETCH
-next: "Owner rulings on OQ-CI1 and OQ-CI2, then build slice S1 against the then-current tree; the rootless-host and Mac checks stay owed"
+next: "Re-map source anchors against the current tree and implement slices S1–S5 (then S6 after Mac checks N1–N4 and A1–A5)"
 depends-on:
   - cache-isolation.md#OQ-CI1
   - cache-isolation.md#OQ-CI2
@@ -11,23 +11,14 @@ tags: [plan, storage, security]
 
 # Sketch: trace private cache delivery and safe reclaim before building
 
-**Status:** 2026-10-09. Rulings [OQ-CI1](cache-isolation.md#OQ-CI1) and [OQ-CI2](cache-isolation.md#OQ-CI2) are still open. The non-owner-gated
-verification pass is done: [results](#verification-results-2026-10-09). The source map was
-re-checked against `8f52d3561`; only `run.go` and `paths.go` had moved, and their anchors are updated.
-Linux evidence was run in this jail. The rootless-host, Podman Machine, Apple Container and
-macos-user checks are written as exact commands, not run. No production code changed.
+**Status:** 2026-12-02 (audited at `1974d34e3`). [OQ-CI1](cache-isolation.md#OQ-CI1) and [OQ-CI2](cache-isolation.md#OQ-CI2) are settled as designer decisions [CI-D9](cache-isolation.md#CI-D9) (workspace-private persistent, scope id `w`) and [CI-D10](cache-isolation.md#CI-D10) (offered 30-day age policy, no budget key), reversible by the owner. The non-owner-gated Linux verification pass ran on 2026-10-09 against `8f52d3561`: [results](#verification-results-2026-10-09). Partial [CI-D7](cache-isolation.md#CI-D7) work (bounded 256-entry walk, cursor resume, unit removal, credential/lock holds, no-stamp-on-partial) has since shipped for the legacy global cache (`c840861ef`, `90808ebc5`, `ef3915620`, `f5080ca8b`), and `macos-user` gained `seatbelt-self`, deny-default Seatbelt profiles, and per-workspace `HOME` with concurrent workspaces in `seatbelt-yolo-account` (`610d94b42`, `1db71d8a4`). The rootless-host, Podman Machine, Apple Container and macos-user checks remain owed as exact commands, not run.
 **Design:** [ordinary cache isolation](cache-isolation.md).
 **Research:** [trust and reclamation findings](../research/cache-trust-and-reclamation.md).
 
 **Precedence:** the design wins on behavior; the current tree wins on facts; this sketch
-is advice and the first thing to be wrong. The [build hand-off](#build-hand-off-under-either-ruling)
-is ready to start once both rulings land. It is not authorized before then.
+is advice and the first thing to be wrong. The [build hand-off](#build-hand-off)
+is ready for a planner to re-map against the current tree and build slices S1–S5 (S6 waits on Mac checks N1–N4 and A1–A5).
 Paths below are investigation seams, not an authorized edit fence or a ticket wall.
-
-The scope-dependent entries wait on [OQ-CI1](cache-isolation.md#OQ-CI1);
-capacity/retention claims wait on [OQ-CI2](cache-isolation.md#OQ-CI2).
-Independent source preparation below can proceed while those rulings are pending.
-No further owner question is needed for helper names, record encoding or traversal batches.
 
 ## Current source map
 
@@ -75,7 +66,7 @@ actual callers must cross it; changing a pure resolver alone is not the feature.
 ## Remaining source preparation, not owner gates
 
 All four items are now verified or specified. The [results](#verification-results-2026-10-09)
-section has the evidence for each, and the [ledger](cache-isolation.md#10-decision-ledger)
+section has the evidence for each, and the [ledger](cache-isolation.md#9-decision-ledger)
 records the mechanism choices they settle.
 
 | Item | Outcome |
@@ -155,32 +146,36 @@ The launch must refuse any grant whose resolved source is the root, an ancestor 
 anything inside it other than the leaf yolo delivers. That covers read-only and read-write
 `mounts`, pack `mount`, `host_files` and `cache_relocations` targets. The refusal names the
 grant and asks the owner to narrow it and retry
-([CI-D3](cache-isolation.md#10-decision-ledger)).
+([CI-D3](cache-isolation.md#CI-D3)).
 
 Relocation mountpoints are made with `os.MkdirAll` under `GlobalCache()`
 ([`ensure.go`](../../internal/storage/ensure.go#L99-L102)). That is safe today only because
 a subdir key is a single segment. Under a private leaf it should be a beneath-root `Mkdir`
-([CI-D8](cache-isolation.md#10-decision-ledger)).
+([CI-D8](cache-isolation.md#CI-D8)).
 
 ### V3. The native anchor cannot sit under the host home
 
-**macos-user manages ACLs only on neutral ground.** It refuses to manage them inside a user home
+**`seatbelt-yolo-account` manages ACLs only on neutral ground.** It refuses to manage them inside a user home
 ([`commands.go`](../../internal/macosuser/commands.go#L264-L271)), and its workspaces live under
 `/Users/Shared/yolo` ([`macosuser.go`](../../internal/macosuser/macosuser.go#L98)). Host material
 reaches the guest through the root-owned `/var/yolo-jail`, staged by `sudo`. Guest writes there
 were measured on hardware as `Operation not permitted`
-([`StagedCtxRoot`](../../internal/macosuser/macosuser.go#L366-L389)). So the guest cannot be
+([`StagedCtxRoot`](../../internal/macosuser/macosuser.go#L366-L389)). So `_yolojail` cannot be
 assumed to traverse `<GlobalStorage>` under `/Users/<host>`.
 
-The native candidate ([CI-D4](cache-isolation.md#10-decision-ledger)) has four parts:
+By contrast, `seatbelt-self` (added after the 2026-10-09 pass, `1db71d8a4`) runs as the invoking
+user and uses a deny-default Seatbelt profile, so it can use `<GlobalStorage>/ordinary-caches/<ws-key>/scopes/w/cache`
+directly without sudo or ACLs ([CI-D4](cache-isolation.md#CI-D4)). Both native setups now use
+per-workspace `HOME` (`<workspace>/.yolo/homes/<setup>`) and deny-default Seatbelt profiles (`610d94b42`).
 
-- **Location:** `/var/yolo-jail/ordinary-caches/<ws-key>/scopes/<scope-id>/cache`, with
+The `seatbelt-yolo-account` candidate ([CI-D4](cache-isolation.md#CI-D4)) has four parts:
+
+- **Location:** `/var/yolo-jail/ordinary-caches/<ws-key>/scopes/w/cache`, with
   root-owned parents and a leaf writable by `_yolojail`.
-- **Write:** the Seatbelt profile write-allows that leaf.
-- **Read:** the profile denies reads of the `ordinary-caches` root except the leaf. Every
-  workspace runs as the one `_yolojail` uid ([`macosuser.go`](../../internal/macosuser/macosuser.go#L29)),
-  and the profile reads by `(allow default)` ([`seatbelt.go`](../../internal/macosuser/seatbelt.go#L170-L181)),
-  so the MAC layer is the only scope separator.
+- **Write:** the deny-default Seatbelt profile write-allows that leaf.
+- **Read:** the deny-default Seatbelt profile read-allows only that leaf (not the `ordinary-caches`
+  parent or sibling scopes). Every `seatbelt-yolo-account` workspace runs as the one `_yolojail`
+  uid, so the MAC layer is the only scope separator.
 - **Host reclaim:** host deletion relies on the inheriting shared-group ACL that workspaces already
   use ([`SharedRootProvisionCommands`](../../internal/macosuser/macosuser.go#L172-L185)).
   There is no new sudo deletion path.
@@ -205,7 +200,7 @@ Every jail has that destination, so the filter cannot name a scope. `podman insp
 
 Any failed query makes S unknown. A user's own container that binds the leaf also holds it.
 Apple Container uses the same shape through `container ls -a` and `container inspect`,
-checked by R3. Podman Machine is checked by R2 ([CI-D5](cache-isolation.md#10-decision-ledger)).
+checked by R3. Podman Machine is checked by R2 ([CI-D5](cache-isolation.md#CI-D5)).
 
 ### V5. Native quiescence predicate
 
@@ -231,20 +226,23 @@ Source facts:
 - **Process tooling:** no code lists or kills processes by the guest uid. The profile leaves the
   account home, including `~/Library/LaunchAgents`, writable.
 
-**Scope S is native-quiescent** if and only if all of these hold under a **machine-wide** admission
+**Scope S is native-quiescent under `seatbelt-yolo-account`** if and only if all of these hold under a **machine-wide** admission
 fence that every guest launch takes, other host users' launches and captures included:
 
-- (a) no session record of S's workspace is live or unknown;
-- (b) no account-home hold is live or unknown;
-- (c) a process listing reports zero processes with the `_yolojail` uid;
-- (d) no launchd job or cron entry exists for that uid.
+- (a) no session record of S's workspace (or any concurrent `_yolojail` workspace) is live or unknown;
+- (b) a process listing reports zero processes with the `_yolojail` uid;
+- (c) no launchd job or cron entry exists for that uid.
 
-Condition (c) is uid-wide on purpose. One uid serves every scope and host user, so a
-per-scope process proof does not exist. The account hold already makes this cost nothing
-extra, because only one workspace runs at a time.
+Condition (b) is uid-wide on purpose. One uid serves every `seatbelt-yolo-account` workspace and host user, so a
+per-scope process proof does not exist; since slice 12a (`610d94b42`) deleted the account-home hold and enabled
+concurrent account-mode workspaces, any live account-mode workspace defers reclaim rather than risking a surviving writer.
 
-**If A1 shows an unprivileged host user cannot list the guest's processes, native reclaim
-stays a support stop.** It does not escalate to sudo ([CI-D6](cache-isolation.md#10-decision-ledger)).
+Under **`seatbelt-self`**, processes run as the invoking user's own uid, so a uid-wide process check would include
+unrelated host processes; quiescence instead uses the per-scope admission mutex, live/unknown session records for S,
+and recorded sandbox process-group/keeper liveness, retaining S as unknown on unclean teardown.
+
+**If A1 shows an unprivileged host user cannot list the guest's processes, `seatbelt-yolo-account` reclaim
+stays a support stop.** It does not escalate to sudo ([CI-D6](cache-isolation.md#CI-D6)).
 A1–A5 in the [native list](#independent-native-experiment-owed) check the assumptions.
 
 ### V6. Positive classes and bounded traversal
@@ -296,7 +294,7 @@ upstream knowledge, and each must be confirmed on disk before its row is admitte
 | Credentials | `huggingface/{token,stored_tokens}`, and any name containing `token` or `auth` | **Always hold.** |
 | Anything unlisted | — | Hold, and report as unknown. |
 
-**Bounded traversal** ([CI-D7](cache-isolation.md#10-decision-ledger)):
+**Bounded traversal** ([CI-D7](cache-isolation.md#CI-D7)):
 
 1. Read directories in batches of 256 with `ReadDir(n)` beneath the `os.Root`, replacing the
    `fs.WalkDir` at [`cachepurge.go`](../../internal/prune/cachepurge.go#L125).
@@ -423,33 +421,24 @@ install or teardown. Linux runs cannot settle them. Report `podman info --format
    same backing. They must skip live and unknown scopes, stop at the budget and keep opaque and
    credential-shaped fixtures.
 
-## Build hand-off under either ruling
+## Build hand-off
 
-**Ready to start once both rulings land.** It is not authorized before then. Each slice
-lands with its failing test first and a control that fails when its call site is deleted.
-Re-map anchors against the then-current tree before starting.
+**Design is `DECIDED`** ([CI-D9](cache-isolation.md#CI-D9) selects workspace-private persistent scope id `w`;
+[CI-D10](cache-isolation.md#CI-D10) keeps offered 30-day age cleanup with no budget key; both are designer decisions
+reversible by the owner). Each slice lands with its failing test first and a control that fails when its call site is deleted.
+Re-map anchors against the current tree before starting.
 
 | Slice | Production change | Proves | Backends |
 | :--- | :--- | :--- | :--- |
-| **S1. Root and records** | `paths.OrdinaryCacheRoot()`; host-only `<ws-key>/{record,admission.lock,attempts/,scopes/<scope-id>/cache}` ([CI-D1](cache-isolation.md#10-decision-ledger), [CI-D2](cache-isolation.md#10-decision-ledger)); beneath-root create; refuse a link or a foreign owner on every component | Forged and linked components refuse; a case alias joins only on identical device, inode and folded path | All |
-| **S2. Grant refusal** | Launch-time refusal of the V2 grants ([CI-D3](cache-isolation.md#10-decision-ledger)) | A read-only `mounts` or pack `mount` of the root, an ancestor or a sibling scope refuses and names the grant | All |
-| **S3. Fence and attempts** | Admission mutex, dispatched-before-submit and the container predicate ([CI-D5](cache-isolation.md#10-decision-ledger)) wired through `runContainer`, keeper and attach | Empty running poll, crash between dispatch and acknowledgment, and a stopped container all keep the hold | Podman, then Apple Container |
-| **S4. Delivery** | Select once in `runContainer`; pass the leaf to `assembleInput.cacheDir`, relocations ([CI-D8](cache-isolation.md#10-decision-ledger)) and the host-CAS plan; attach reports the inspected source | Two-workspace sentinel isolation, warm restart and legacy attach honesty. Deleting the selector fails the test. | Podman, then Apple Container |
-| **S5. Inventory and reclaim** | Host-owned discovery; class table and bounded walk ([CI-D7](cache-isolation.md#10-decision-ledger)); manual and slot callers; dedup exclusion; no stamp on partial | Budget exit, live and unknown held, credentials held, no cross-scope inode | Podman, then Apple Container |
-| **S6. Native** | `/var/yolo-jail` anchor, profile rules, env and stamp addressing, native predicate ([CI-D4](cache-isolation.md#10-decision-ledger), [CI-D6](cache-isolation.md#10-decision-ledger)) | N1–N4 and A1–A5 pass. Otherwise refuse the native launch with the container-backend remedy. | macos-user |
+| **S1. Root and records** | `paths.OrdinaryCacheRoot()`; host-only `<ws-key>/{record,admission.lock,attempts/,scopes/w/cache}` ([CI-D1](cache-isolation.md#CI-D1), [CI-D2](cache-isolation.md#CI-D2), [CI-D9](cache-isolation.md#CI-D9)); beneath-root create; refuse a link or a foreign owner on every component | Forged and linked components refuse; a case alias joins only on identical device, inode and folded path | All |
+| **S2. Grant refusal** | Launch-time refusal of the V2 grants ([CI-D3](cache-isolation.md#CI-D3)) | A read-only `mounts` or pack `mount` of the root, an ancestor or a sibling scope refuses and names the grant | All |
+| **S3. Fence and attempts** | Admission mutex, dispatched-before-submit and the container predicate ([CI-D5](cache-isolation.md#CI-D5)) wired through `runContainer`, keeper and attach | Empty running poll, crash between dispatch and acknowledgment, and a stopped container all keep the hold | Podman, then Apple Container |
+| **S4. Delivery** | Select once in `runContainer`; pass the leaf to `assembleInput.cacheDir`, relocations ([CI-D8](cache-isolation.md#CI-D8)) and the host-CAS plan; attach reports the inspected source | Two-workspace sentinel isolation, warm restart and legacy attach honesty. Deleting the selector fails the test. | Podman, then Apple Container |
+| **S5. Inventory and reclaim** | Host-owned discovery; positive class table and per-scope admission fencing atop the shipped bounded walk ([CI-D7](cache-isolation.md#CI-D7), [CI-D10](cache-isolation.md#CI-D10)); manual and slot callers; dedup exclusion; no stamp on partial | Budget exit, live and unknown held, credentials held, no cross-scope inode | Podman, then Apple Container |
+| **S6. Native** | `<GlobalStorage>/ordinary-caches` (`seatbelt-self`) and `/var/yolo-jail/ordinary-caches` (`seatbelt-yolo-account`) anchors, deny-default profile rules, env and stamp addressing, native predicates ([CI-D4](cache-isolation.md#CI-D4), [CI-D6](cache-isolation.md#CI-D6)) | N1–N4 and A1–A5 pass. Otherwise refuse the unsupported native launch with the container-backend remedy. | `seatbelt-self`, `seatbelt-yolo-account` |
 
 S1 through S5 ship together as one vertical slice, under P5. S6 may follow, but until then
-a native launch is **refused**; it never falls back to the shared account `.cache`.
-
-**What each ruling changes.** Every slice above is the same under either answer except these
-rows.
-
-| Ruling | Scope id | Reclaim and inventory | Docs to revise first |
-| :--- | :--- | :--- | :--- |
-| [OQ-CI1](cache-isolation.md#OQ-CI1) **A**, workspace | A fixed `w` under each `<ws-key>` | Age classes in an inactive scope | None |
-| [OQ-CI1](cache-isolation.md#OQ-CI1) **B**, per launch | The attempt id. A container restart and every attach of that container reuse it (T5; attach joins the running container) | An inactive scope's classified bytes may go whole. Opaque bytes still hold. | [Design §3](cache-isolation.md#3-the-recommended-scope-and-identity) warm restart, [§8](cache-isolation.md#8-costs-alternatives-and-observable-completion) completion list |
-| [OQ-CI2](cache-isolation.md#OQ-CI2) **A**, policy | — | Existing offer and consent | None |
-| [OQ-CI2](cache-isolation.md#OQ-CI2) **B**, guarantee | — | Needs a follow-up design. The tree has no storage-quota mechanism (only `cpu.max` in `cgd`), and rootless podman and macos-user have no unprivileged per-directory quota (upstream knowledge). | Revisit [OQ-DF4](../reference/disk-footprint.md#why-its-this-way) |
+an unsupported native launch is **refused** rather than falling back to the shared machine `.cache`.
 
 ## Safe rollout and promotion
 
@@ -476,8 +465,8 @@ They are **not changed** in this planning stage; do not rewrite current behavior
 
 ## Promotion stops
 
-Do not build before both rulings. A non-cosmetic disagreement goes back to the design;
-missing symbols or someone else's dirty seam requires a fresh source map, not a patch-around.
-No runtime/CLI/config change, new size knob, broad host grant or administrative cleanup is
-licensed here. The two policy anchors remain the only owner calls; source preparation and
-later native evidence obligations stay explicit rather than making all investigation wait.
+Re-map every source anchor against the current tree before building slices S1–S5; do not enable
+S6 (`seatbelt-yolo-account`) before hardware checks N1–N4 and A1–A5 pass. A non-cosmetic
+disagreement goes back to the design; missing symbols or someone else's dirty seam requires a
+fresh source map, not a patch-around. No runtime/CLI/config change, new size knob, broad host
+grant or administrative cleanup is licensed here.

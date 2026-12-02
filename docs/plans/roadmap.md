@@ -411,6 +411,17 @@ needs a ruling or a Mac sits in the others.
      link. Next step: a planner completes
      [the companion plan sketch](../design/storage-tiers-plan.md) against the current tree and
      implements `BS-D1`–`BS-D18`.
+   - [Ordinary jail caches must not be a writable free-for-all (`CI-D1`–`CI-D10`)](../design/cache-isolation.md#9-decision-ledger):
+     Partially built (`CI-D7`'s bounded 256-entry walk, cursor resume, unit removal,
+     credential/lock holds, and no-stamp-on-partial shipped for the legacy global cache);
+     [OQ-CI1](../design/cache-isolation.md#OQ-CI1) and
+     [OQ-CI2](../design/cache-isolation.md#OQ-CI2) are settled 2026-12-02 as designer decisions
+     [CI-D9](../design/cache-isolation.md#CI-D9) (workspace-private persistent ordinary cache,
+     scope id `w`) and [CI-D10](../design/cache-isolation.md#CI-D10) (keep the ruled offered
+     30-day age-cleanup policy with no budget key, extended to all admitted private scopes),
+     reversible by the owner. Next step: a planner completes
+     [`cache-isolation-plan.md`](../design/cache-isolation-plan.md) against the current tree and
+     implements slices S1–S5 (then S6 after Mac checks N1–N4 and A1–A5).
 
 ## Independent design review
 
@@ -465,11 +476,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     [Coming from SandVault or Agent Safehouse](../design/sandvault-safehouse-compat.md),
     [image paste](../design/image-paste.md), and
     [herdr's image paste in a jail](../research/herdr-image-paste.md) are all now `DECIDED`.
-
-22. Storage: [isolating ordinary jail caches](../design/cache-isolation.md), which needs safe
-    reclamation alongside it (beside [the shared tool store's relocation contract](../design/shared-tool-store-relocation.md),
-    now `DECIDED` via designer decisions `STR-D1`–`STR-D6`, and [how one workspace splits across storage tiers](../design/storage-tiers.md)
-    with [its sketch](../design/storage-tiers-plan.md), now `DECIDED` via designer decisions `BS-D15`–`BS-D18`).
 
 23. Calls left at one decision each, each with its facts and a leaning: [the `:ro` degradation rows](../design/composed-file-permissions.md),
     [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3), [the wording style of yolo's messages](../design/message-style.md),
