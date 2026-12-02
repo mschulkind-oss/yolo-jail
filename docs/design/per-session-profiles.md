@@ -1,7 +1,7 @@
 ---
 title: "One jail, several profiles: each session reads its own agent config"
 date: 2026-10-18
-status: accepted
+status: in-review
 stage: DESIGN
 next: "Built for pi and omp; the codex extension is in design. Rule OQ-SP6 (where codex's session homes live), then list codex's shared names and declare it; claude, copilot and opencode wait on their §7 unlocks"
 tags: [design, profiles, attach, sessions, pi, pi-subagents, providers, concurrency]
@@ -28,8 +28,9 @@ Claude, Copilot and opencode stay undeclared, each for a measured reason ([§7](
 MEASURED on a Mac (2026-11-07, `4b26d1dfc`, under `seatbelt-self`): the bindings pass every
 [§13](#13-mac-checks) check, except that check 1 lists `pi` before `oh-omp`.
 
-2026-11-12: a model menu now follows its pack's session homes ([SP-D39](#SP-D39)), the first half
-of codex's unlock. Codex still declares nothing: where its homes live is [OQ-SP6](#OQ-SP6).
+2026-11-12 (`5c6248461`): a model menu now follows its pack's session homes ([SP-D39](#SP-D39)),
+the first half of codex's unlock. Codex still declares nothing: where its homes live is
+[OQ-SP6](#OQ-SP6).
 
 > **In short.** A profile is a property of a session's process tree, not of the jail. A pi session's
 > profile breaks today because every later entry re-renders the files its children read. Key each
@@ -95,22 +96,18 @@ and then execs the entrypoint, whose **session pass** re-runs the boot's render 
 
 | # | File (jail path) | Written by, on every attach | Profile-dependent content |
 | :--- | :--- | :--- | :--- |
-| H1 | `~/.config/yolo-user-env.sh` | host, `deliverChannel` ([`agentenvfiles.go:66-75`](../../internal/cli/run/agentenvfiles.go#L66-L75)), called at [`run.go:3070`](../../internal/cli/run/run.go#L3070) → [`:3227`](../../internal/cli/run/run.go#L3227) | the wire tables `YOLO_PROVIDERS`, `YOLO_PROFILES`, `YOLO_USE_PROFILES`, plain-form (`wireTableValues` in [`profilechannel.go`](../../internal/cli/run/profilechannel.go)) |
-| H2 | `~/.config/yolo-agent-env/pi.sh` | host, same call, replaced whole | pi's env derive: `YOLO_PI_PROVIDER_POLICY`, `AWS_REGION`, the OpenAI-login prelaunch switches ([`derive.lua:2040`](../../packs/pi/derive.lua#L2040)) |
+| H1 | `~/.config/yolo-user-env.sh` | host, `deliverChannel` ([`agentenvfiles.go:76`](../../internal/cli/run/agentenvfiles.go#L76)), called via [`run.go:3748`](../../internal/cli/run/run.go#L3748) → [`:3886`](../../internal/cli/run/run.go#L3886) | the wire tables `YOLO_PROVIDERS`, `YOLO_PROFILES`, `YOLO_USE_PROFILES`, plain-form (`wireTableValues` in [`profilechannel.go`](../../internal/cli/run/profilechannel.go)) |
+| H2 | `~/.config/yolo-agent-env/pi.sh` | host, same call, replaced whole | pi's env derive: `YOLO_PI_PROVIDER_POLICY`, `AWS_REGION`, the OpenAI-login prelaunch switches ([`derive.lua:2170`](../../packs/pi/derive.lua#L2170)) |
 | H3 | `~/.config/yolo-agent-env/provider-keys/pi.sh` | host, same call | provider variables exactly as the profile says, others unset |
-| J1 | `~/.pi/agent/settings.json` | jail, the session pass's `configure_pack_surfaces` ([`bootsteps.go:439-449`](../../internal/entrypoint/bootsteps.go#L439-L449)), after `hydrate_user_env` read H1 ([`:161`](../../internal/entrypoint/bootsteps.go#L161), [`boot.go:205-231`](../../internal/entrypoint/boot.go#L205-L231)) | `defaultProvider`, `defaultModel`, `enabledModels`, and the whole pi-subagents `subagents` block: `defaultModel`, `modelScope.allow`, role overrides ([`derive.lua:1208`](../../packs/pi/derive.lua#L1208), [`:1313`](../../packs/pi/derive.lua#L1313), [`:1664`](../../packs/pi/derive.lua#L1664)) |
-| J2 | `~/.pi/agent/models.json` | jail, same pass | a via row for the selected provider; profile options on rows ([`derive.lua:786`](../../packs/pi/derive.lua#L786)) |
-| J3 | `~/.pi/agent/yolo-model-lists.json` | jail, same pass | each provider's `enforce` switch from the active set ([`derive.lua:1757`](../../packs/pi/derive.lua#L1757)) |
-| J4 | `~/.pi/agent/yolo-openai-codex-models.json` | jail, same pass | `enforce` from the governing profile ([`derive.lua:1710`](../../packs/pi/derive.lua#L1710)) |
-| J5 | `~/.pi/agent/mcp.json`, `~/.config/mcp/mcp.json` | jail, same pass | servers gated on variables only pi's env file carries ([`mcp.go:290-316`](../../internal/entrypoint/mcp.go#L290-L316)) |
+| J1 | `~/.pi/agent/settings.json` | jail, the session pass's `configure_pack_surfaces` ([`bootsteps.go:487`](../../internal/entrypoint/bootsteps.go#L487)), after `hydrate_user_env` read H1 ([`:197`](../../internal/entrypoint/bootsteps.go#L197), [`boot.go:210-235`](../../internal/entrypoint/boot.go#L210-L235)) | `defaultProvider`, `defaultModel`, `enabledModels`, and the whole pi-subagents `subagents` block: `defaultModel`, `modelScope.allow`, role overrides ([`derive.lua:1484`](../../packs/pi/derive.lua#L1484), [`:1519`](../../packs/pi/derive.lua#L1519), [`:1584`](../../packs/pi/derive.lua#L1584), [`:1708`](../../packs/pi/derive.lua#L1708)) |
+| J2 | `~/.pi/agent/models.json` | jail, same pass | a via row for the selected provider; profile options on rows ([`derive.lua:759`](../../packs/pi/derive.lua#L759)) |
+| J3 | `~/.pi/agent/yolo-model-lists.json` | jail, same pass | each provider's `enforce` switch from the active set ([`derive.lua:1769`](../../packs/pi/derive.lua#L1769)) |
+| J4 | `~/.pi/agent/yolo-openai-codex-models.json` | jail, same pass | `enforce` from the governing profile ([`derive.lua:1734`](../../packs/pi/derive.lua#L1734)) |
+| J5 | `~/.pi/agent/mcp.json`, `~/.config/mcp/mcp.json` | jail, same pass | servers gated on variables only pi's env file carries ([`mcp.go:121-155`](../../internal/entrypoint/mcp.go#L121-L155)) |
 
 The session pass reads the selection from its environment, which `hydrate_user_env` has just
-overwritten from H1 ([`surfaceloop.go:213`](../../internal/entrypoint/surfaceloop.go#L213)). So J1-J5
-always hold the **latest entry's** profile. Two docs say otherwise and are wrong against the code: "a
-running jail is never re-rendered" ([`pack-system.md`](../reference/pack-system.md#open-rulings-3)) and
-"generators … read only that frozen environment"
-([the composed-file permissions reference](../reference/composed-file-permissions.md#L391)). Both are recorded for
-correction in [§9](#9-sequencing); both were corrected when step 2 landed.
+overwritten from H1 ([`surfaceloop.go:213`](../../internal/entrypoint/surfaceloop.go#L213)). Without
+session homes, J1-J5 always hold the **latest entry's** profile.
 
 ### 2.2 The readers, and which read per child
 
@@ -121,11 +118,11 @@ detached runner that inherits the parent's environment; neither goes through yol
 | Reader | Reads | When |
 | :--- | :--- | :--- |
 | pi, at start | J1, J2; H2 and H3 through its launcher | once; J1 again only on `/reload`; J2 again on a model-runtime refresh |
-| yolo's pi extensions, at load | J3, J4 at a hard-coded `~/.pi/agent` path ([`yolo-model-lists.js:36`](../../packs/pi/home/.pi/agent/extensions/yolo-model-lists.js#L36), [`yolo-openai-auth.js:110`](../../packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js#L110)) | at every pi start **and every child**, which loads extensions afresh |
+| yolo's pi extensions, at load | J3, J4 (resolved under `PI_CODING_AGENT_DIR` once session homes shipped, previously hard-coded to `~/.pi/agent`; [`yolo-model-lists.js:37-54`](../../packs/pi/home/.pi/agent/extensions/yolo-model-lists.js#L37-L54), [`yolo-openai-auth.js:111-128`](../../packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js#L111-L128)) | at every pi start **and every child**, which loads extensions afresh |
 | pi-subagents, per spawn | J1's `subagents` block | **every subagent call**: `discoverAgents` re-reads `settings.json` whenever its size or mtime changed |
 | each child session | J1, J2, extensions from `getAgentDir()` | at its own start |
 | a new `pi` typed later in the same session | H2, H3, then J1-J5 | at its start |
-| the provider policy | `YOLO_PI_PROVIDER_POLICY` from the process environment ([`yolo-provider-policy.js:169-181`](../../packs/pi/home/.pi/agent/extensions/yolo-provider-policy.js#L169-L181)) | inherited, so a child keeps its **parent's** |
+| the provider policy | `YOLO_PI_PROVIDER_POLICY` from the process environment ([`yolo-provider-policy.js:180`](../../packs/pi/home/.pi/agent/extensions/yolo-provider-policy.js#L180)) | inherited, so a child keeps its **parent's** |
 
 ### 2.3 The deadlock, step by step
 
@@ -147,12 +144,12 @@ shared default back.
 
 - **The provider policy**, in the environment ([§3.1 of the isolation design](simultaneous-auth-and-pack-isolation.md#31-the-request-boundary)).
 - **Each session's own wire tables**: the session pass `os.Setenv`s what it hydrated
-  ([`boot.go:229`](../../internal/entrypoint/boot.go#L229)), so a session's shell holds its entry's
-  `YOLO_USE_PROFILES`, until a nested interactive shell sources H1 again
-  ([`shell.go:248`](../../internal/entrypoint/shell.go#L248)).
+  ([`boot.go:234`](../../internal/entrypoint/boot.go#L234)), so a session's shell holds its entry's
+  `YOLO_USE_PROFILES`; a nested interactive shell sources the session's snapshot when present, else
+  H1 ([`shell.go:267-270`](../../internal/entrypoint/shell.go#L267-L270)).
 - **The session id**: every exec, the first session's included, carries `YOLO_SESSION_ID`
-  ([`run.go:3113-3114`](../../internal/cli/run/run.go#L3113-L3114),
-  [`jailmain.go:269`](../../internal/cli/run/jailmain.go#L269)), and every descendant inherits it.
+  ([`run.go:3795`](../../internal/cli/run/run.go#L3795),
+  [`jailmain.go:270`](../../internal/cli/run/jailmain.go#L270)), and every descendant inherits it.
 
 ## 3. Prior rulings this rests on
 
@@ -276,7 +273,8 @@ land in the session's copy, merged under pi's own lock. They reach later session
 - **Backends.** Podman and Apple Container exec every session and carry the id. macos-user
   launches each session as its own sandbox, so its launch mints one id per invocation and hands it
   in the session env. Built in `29e298ca5`; the native layout is
-  [`macos-user-session-profiles.md`](macos-user-session-profiles.md)'s. UNMEASURED on a Mac.
+  [`macos-user-session-profiles.md`](macos-user-session-profiles.md)'s. MEASURED on a Mac
+  (2026-11-07, `4b26d1dfc`, under `seatbelt-self`; [§13](#13-mac-checks)).
 - **Two packs, one variable.** pi and omp both read stock pi's `PI_CODING_AGENT_DIR`, so the
   session-wide value (SP-D4) can name only one pack's home. Each pack still gets its own home. The
   pass also exports `YOLO_SESSION_HOMES`, one `<program>\t<variable>\t<home>` line per program
@@ -324,8 +322,8 @@ introduced.
 ## 5. What changes in the pi pack
 
 - A session-home declaration: directory `.pi/agent`, variable `PI_CODING_AGENT_DIR`, shared names
-  `auth.json`, `models-store.json`, `mcp-auth.json`, `sessions`, `bin`, `tools`, and the `agents`
-  rule above.
+  `auth.json`, `models-store.json`, `mcp-auth.json`, `trust.json`, `run-history.jsonl`, `sessions`,
+  `bin`, `tools`, `npm`, `git`, and the `agents` rule above.
 - `yolo-model-lists.js` and `yolo-openai-auth.js` resolve their list files under
   `PI_CODING_AGENT_DIR`, as `yolo-provider-policy.js` and `yolo-durable-worktrees.js` already do.
 - The prelaunch refresh's `due_on_change` and `only_if` files resolve in the session home.
@@ -406,37 +404,40 @@ introduced.
    **Built:** the id in `29e298ca5`; omp's declaration and the bindings it needs
    ([SP-D36](#SP-D36), [SP-D37](#SP-D37)). The other agents wait on [§7](#7-what-this-does-not-cover)'s unlocks.
 
-Correct the two stale claims in [§2.1](#21-the-writers-file-by-file) when step 2 lands, since step 2
-changes what a session pass renders.
-
 ## 10. Open questions
 
-1. 💬 <a id="OQ-SP6"></a>**OQ-SP6: Where should codex's session homes live?** A session home sits
-   beside its declared directory, in `<parent>/.yolo-sessions/` ([SP-D7](#SP-D7)), and the
-   declared directory must sit strictly under one of the pack's state dirs, so the homes survive a
-   restart. Codex's directory is `~/.codex`, which is also the pack's whole state root, so its
-   homes would go in `~/.yolo-sessions/`. The jail's home is read-only there, so codex cannot
-   declare one ([§7](#7-what-this-does-not-cover)). This blocks per-session profiles for codex,
-   and only for codex: Claude has the same shape and waits on a measurement first. For example,
-   a jail where a pi session runs on one provider and a codex session is entered on another
-   still has each later codex entry rewrite the `config.toml` every running codex reads.
+1. 💬 <a id="OQ-SP6"></a>**OQ-SP6: Where should codex's session homes live?**
 
-   **A.** Allow a declared directory that IS a state dir, and nest its homes inside it:
-   `~/.codex/.yolo-sessions/<id>/.codex`. A home never links `.yolo-sessions`. Nothing moves, and
-   the homes are in state the jail already keeps. Codex then finds one entry it did not write in
-   its own directory. That codex ignores it is INFERRED, not measured.
+   A user runs one session in a jail on provider A and attaches a second session on provider B with
+   `yolo -p B -- codex`. Today, the second entry rewrites `~/.codex/config.toml` in place, so any
+   already-running codex session in that jail picks up provider B's config. Session homes normally
+   live beside the agent's config directory inside the pack's writable state (for example
+   `~/.pi/.yolo-sessions/<id>/agent` beside `~/.pi/agent`), so they survive a container restart.
+   Codex's config directory `~/.codex` is its entire state root, and the jail's home directory above
+   it is read-only, so placing `.yolo-sessions/` beside `~/.codex` is not possible. Only codex is
+   blocked on this right now (Claude has the same layout, but still waits on measuring how it writes
+   `.claude.json`).
 
-   **B.** Give codex a state root above its directory: a new state dir (say `~/.codex-yolo`)
-   holding `codex/`, with `CODEX_HOME` exported to every codex in every jail. SP-D7's rule holds
-   as written, but every existing jail's codex state, login included, has to move once.
+   - **A — Nest session homes inside `~/.codex` (`~/.codex/.yolo-sessions/<id>/.codex`).** Existing
+     jails keep their `~/.codex` directory and logins untouched; each session home skips linking
+     `.yolo-sessions`. Codex sees one extra `.yolo-sessions` directory inside `~/.codex` (that codex
+     ignores unknown top-level entries is inferred, not yet verified against codex's source).
+   - **B — Move codex under a new parent state directory (for example `~/.codex-yolo/codex/`).**
+     Session homes sit beside `codex/` in `~/.codex-yolo/.yolo-sessions/`, and every jail exports
+     `CODEX_HOME=~/.codex-yolo/codex`. Every existing jail's codex state and login must migrate once
+     to the new path.
+   - **C — Leave codex without per-session homes.** Nothing moves and no extra directory appears in
+     `~/.codex`, but concurrent codex sessions on different profiles in one jail keep last-writer
+     behavior on `~/.codex/config.toml`.
 
-   **C.** Leave codex undeclared, as now ([SP-D38](#SP-D38)).
+   <!-- vantage: question id=OQ-SP6 leaning="A (Nest session homes inside ~/.codex) — moves nothing and keeps homes inside the pack's writable state; verify in codex's source, without running it, that an unknown top-level entry is ignored before building." -->
 
-   <!-- vantage: question id=OQ-SP6 leaning="A. It moves nothing and keeps SP-D7's reason, homes in the pack's own kept state; codex reading an unknown entry in its own directory is the one thing to check first, by reading its source, not running it." -->
+   _Leaning:_ A (Nest session homes inside `~/.codex`) — moves nothing and keeps homes inside the
+   pack's writable state; verify in codex's source, without running it, that an unknown top-level
+   entry is ignored before building.
 
-   _Leaning:_ **A.** It moves nothing, and the homes are still in the pack's own kept state,
-   which is SP-D7's reason. Before building it, check in codex's source, without running it, that
-   an unknown entry in its directory does no harm.
+   **Answer:**
+   > _(empty — fill in when decided)_
 
 See the [Decision Ledger](#decision-ledger) for the questions already ruled.
 
@@ -492,7 +493,7 @@ The maintainer's rulings, then implementation decisions (reversible, made while 
 | <a id="SP-D36"></a>SP-D36 | **Session-home bindings.** When two selected packs declare one variable, each still gets its own home. The pass exports `YOLO_SESSION_HOMES` (one `<program>\t<variable>\t<home>` line per program), and macos-user carries it into the native command environment. Every agent launcher binds the variables on its own program's lines before the agent env file, which still wins. The host keeps one home per variable: the launched program's pack's, else the first in pack order. It names each dropped declaration in one line. Found building SP-D37: with pi and omp selected, oh-omp read pi's home | 2026-11-06 | [§4.6](#46-lifetime-and-failure) | `839c23f6f` |
 | <a id="SP-D37"></a>SP-D37 | omp declares `.oh-omp/agent` on `PI_CODING_AGENT_DIR`. The shared names are every agent-dir entry the oh-omp 0.15.3 linux-x64 binary's text names (read, never run), and no lock. Its SQLite stores are linked: bun:sqlite 3.53.0 opening a database through a dangling link creates the target and puts `-wal`/`-shm` beside the target (measured 2026-11-06) | 2026-11-06 | [§7](#7-what-this-does-not-cover) | `839c23f6f` |
 | <a id="SP-D38"></a>SP-D38 | Codex, Claude, Copilot and opencode declare nothing yet. Each has a measured blocker and a named unlock in [§7](#7-what-this-does-not-cover), and a guessed declaration would break SP-D10 or SP-D5 | 2026-11-06 | [§7](#7-what-this-does-not-cover) | yes (no declaration) |
-| <a id="SP-D39"></a>SP-D39 | **A program's model menu follows its pack's session homes.** The pack's declarations ride the projected `model_menu` (`ModelMenu.SessionHomes`, as they ride the refresh), the launcher hands each to `yolo internal model-menu` as `--session-home=<dir>=<variable>`, and a list or menu path under a declared directory resolves under the variable when the session set it, else under the home. So the session reads its own rendered list and writes its own menu. The first half of codex's unlock in [§7](#7-what-this-does-not-cover); codex still declares nothing ([OQ-SP6](#OQ-SP6)) | 2026-11-12 | [§7](#7-what-this-does-not-cover) | yes (2026-11-12) |
+| <a id="SP-D39"></a>SP-D39 | **A program's model menu follows its pack's session homes.** The pack's declarations ride the projected `model_menu` (`ModelMenu.SessionHomes`, as they ride the refresh), the launcher hands each to `yolo internal model-menu` as `--session-home=<dir>=<variable>`, and a list or menu path under a declared directory resolves under the variable when the session set it, else under the home. So the session reads its own rendered list and writes its own menu. The first half of codex's unlock in [§7](#7-what-this-does-not-cover); codex still declares nothing ([OQ-SP6](#OQ-SP6)) | 2026-11-12 | [§7](#7-what-this-does-not-cover) | `5c6248461` |
 
 ## 12. What done looks like
 
