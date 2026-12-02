@@ -1696,7 +1696,7 @@ func posturePatchManaged(p *packload.Pack, s manifest.Surface, autonomy bool) ma
 	if posture == nil || len(posture.Config) == 0 {
 		return nil
 	}
-	patches, _ := manifest.DecodeSurfaces(posture.Config)
+	patches, _ := manifest.DecodeSurfacesWithAgent(posture.Config, p.Decl.Agent)
 	for _, patch := range patches {
 		if patch.Agent == s.Agent && patch.Name == s.Name {
 			return patch.ManagedMap()

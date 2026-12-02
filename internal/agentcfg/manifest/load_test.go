@@ -179,3 +179,50 @@ func TestDecodeSurfacesReadsTheGatingAndRetireFields(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeSurfacesWithAgent(t *testing.T) {
+	t.Run("fills omitted agent from packAgent", func(t *testing.T) {
+		surfaces, probs := DecodeSurfacesWithAgent([]byte(`[{"name":"settings","path":"~/.pi/settings.json","codec":"json"}]`), "pi")
+		if len(probs) > 0 {
+			t.Fatalf("unexpected problems: %v", probs)
+		}
+		if len(surfaces) != 1 || surfaces[0].Agent != "pi" || surfaces[0].Name != "settings" {
+			t.Fatalf("got %+v, want pi/settings", surfaces)
+		}
+	})
+
+	t.Run("accepts matching explicit agent", func(t *testing.T) {
+		surfaces, probs := DecodeSurfacesWithAgent([]byte(`[{"agent":"pi","name":"settings","path":"~/.pi/settings.json","codec":"json"}]`), "pi")
+		if len(probs) > 0 {
+			t.Fatalf("unexpected problems: %v", probs)
+		}
+		if len(surfaces) != 1 || surfaces[0].Agent != "pi" {
+			t.Fatalf("got %+v, want pi", surfaces)
+		}
+	})
+
+	t.Run("refuses disagreeing explicit agent", func(t *testing.T) {
+		_, probs := DecodeSurfacesWithAgent([]byte(`[{"agent":"claude","name":"settings","path":"~/.claude/settings.json","codec":"json"}]`), "pi")
+		if len(probs) == 0 {
+			t.Fatal("expected disagreement refusal, got none")
+		}
+		got := probs[0]
+		if !strings.Contains(got, `"claude"`) || !strings.Contains(got, `"pi"`) || !strings.Contains(got, "SC-D3") {
+			t.Fatalf("unexpected problem wording: %q", got)
+		}
+	})
+
+	t.Run("whenListed self-check uses inherited packAgent", func(t *testing.T) {
+		_, probs := DecodeSurfacesWithAgent([]byte(`[{"name":"settings","path":"~/.pi/settings.json","codec":"json","whenListed":{"surface":"pi/settings","path":"/p","matches":"x"}}]`), "pi")
+		if len(probs) == 0 {
+			t.Fatal("expected whenListed self-reference refusal when inheriting packAgent")
+		}
+	})
+
+	t.Run("empty packAgent still requires explicit agent", func(t *testing.T) {
+		_, probs := DecodeSurfacesWithAgent([]byte(`[{"name":"settings","path":"~/.pi/settings.json","codec":"json"}]`), "")
+		if len(probs) == 0 {
+			t.Fatal("expected missing agent problem when packAgent is empty")
+		}
+	})
+}

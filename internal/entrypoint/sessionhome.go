@@ -194,7 +194,7 @@ func declaredSessionHomes(e *Env, packs []*packload.Pack) []sessionDecl {
 	var surfaces []manifest.Surface
 	for _, p := range packs {
 		if raw := p.Decl.SurfaceContributions(); len(raw) > 0 {
-			s, _ := manifest.DecodeSurfaces(raw)
+			s, _ := manifest.DecodeSurfacesWithAgent(raw, p.Decl.Agent)
 			surfaces = append(surfaces, s...)
 		}
 	}

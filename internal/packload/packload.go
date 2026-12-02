@@ -256,7 +256,7 @@ func (p *Pack) SurfacesForReport(autonomy bool) ([]manifest.Surface, []string, [
 	if len(rawSurfaces) == 0 {
 		return nil, nil, nil
 	}
-	surfaces, problems := manifest.DecodeSurfaces(rawSurfaces)
+	surfaces, problems := manifest.DecodeSurfacesWithAgent(rawSurfaces, p.Decl.Agent)
 	for i, prob := range problems {
 		problems[i] = "pack " + p.Name + ": " + prob
 	}
@@ -305,7 +305,7 @@ func (p *Pack) SurfacesForReport(autonomy bool) ([]manifest.Surface, []string, [
 	// naming no surface of this pack matches nothing here and is left to packoverlay.Collect,
 	// whose posture overlay it is.
 	if posture := p.Decl.PostureFor(autonomy); posture != nil && len(posture.Config) > 0 {
-		patches, probs := manifest.DecodeSurfaces(posture.Config)
+		patches, probs := manifest.DecodeSurfacesWithAgent(posture.Config, p.Decl.Agent)
 		for _, prob := range probs {
 			problems = append(problems, "pack "+p.Name+" (autonomy): "+prob)
 		}
@@ -331,8 +331,8 @@ func (p *Pack) PosturePatchesOwnSurface(autonomy bool) bool {
 	if posture == nil || len(posture.Config) == 0 {
 		return false
 	}
-	own, _ := manifest.DecodeSurfaces(p.Decl.SurfaceContributions())
-	patches, _ := manifest.DecodeSurfaces(posture.Config)
+	own, _ := manifest.DecodeSurfacesWithAgent(p.Decl.SurfaceContributions(), p.Decl.Agent)
+	patches, _ := manifest.DecodeSurfacesWithAgent(posture.Config, p.Decl.Agent)
 	for _, patch := range patches {
 		for _, s := range own {
 			if s.Key() == patch.Key() {
@@ -509,7 +509,7 @@ func (p *Pack) surfaceHostSource(s manifest.Surface) string {
 // the surface without a host layer — which the jail's own read then reports, because the
 // surface does not claim one.
 func retiredSurfaceHostGrants(decl *packdecl.Manifest) []string {
-	surfaces, _ := manifest.DecodeSurfaces(decl.SurfaceContributions())
+	surfaces, _ := manifest.DecodeSurfacesWithAgent(decl.SurfaceContributions(), decl.Agent)
 	own := map[string]manifest.Surface{}
 	for _, s := range surfaces {
 		if rel, ok := strings.CutPrefix(s.Path, "~/"); ok {

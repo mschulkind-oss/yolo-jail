@@ -3000,6 +3000,10 @@ func (m *Manifest) OverlayContributions() []ConfigOverlay {
 					if err := json.Unmarshal(entry, &id); err != nil {
 						continue
 					}
+					agent := id.Agent
+					if agent == "" {
+						agent = m.Agent
+					}
 					location := ManifestLocation{File: c.Origin.File, Key: fmt.Sprintf("%s.%s.config[%d]", c.Location.Key, half.posture, i)}
 					replace := c.Replace
 					if i < len(half.decl.configLocations) {
@@ -3008,7 +3012,7 @@ func (m *Manifest) OverlayContributions() []ConfigOverlay {
 					if i < len(half.decl.configReplaces) {
 						replace = half.decl.configReplaces[i]
 					}
-					out = append(out, ConfigOverlay{Surface: id.Agent + "/" + id.Name,
+					out = append(out, ConfigOverlay{Surface: agent + "/" + id.Name,
 						Config: append(json.RawMessage(nil), entry...), Posture: half.posture,
 						Origin: c.Origin, Location: location, Replace: replace})
 				}
@@ -3291,7 +3295,7 @@ func mergeSurfaceArrays(raws []json.RawMessage) json.RawMessage {
 func (m *Manifest) validateContributions() []string {
 	var problems []string
 	for i, c := range m.Contributes {
-		problems = append(problems, validateContributionAt(i, c)...)
+		problems = append(problems, validateContributionAtWithPackAgent(i, c, m.Agent)...)
 	}
 	problems = append(problems, m.validateProviderNames()...)
 	problems = append(problems, m.validateProfileNames()...)
@@ -3311,7 +3315,81 @@ func (m *Manifest) validateContributions() []string {
 	problems = append(problems, m.validateDescribes()...)
 	problems = append(problems, m.validateStateScopes()...)
 	problems = append(problems, m.validateHookStates()...)
+	problems = append(problems, m.validatePackAgentConsistency()...)
 	return problems
+}
+
+// validatePackAgentConsistency enforces SC-D3 on the strict authoring path: when a pack
+// declares a top-level `agent`, any `instructions`, `config`, or `autonomy` surface entry
+// that explicitly names a different `agent` is refused. Address-bearing contributions
+// (`config-overlay`, `config-list`) are left untouched because `surface` is a target address,
+// not a pack identity.
+func (m *Manifest) validatePackAgentConsistency() []string {
+	if m.Agent == "" {
+		return nil
+	}
+	var problems []string
+	for i, c := range m.Contributes {
+		label := fmt.Sprintf("contributes[%d]", i)
+		switch c.Kind {
+		case KindInstructions:
+			if c.Agent != "" && c.Agent != m.Agent {
+				problems = append(problems, fmt.Sprintf(
+					"%s: kind %q: \"agent\" is %q, which disagrees with pack-scope agent %q — "+
+						"omit \"agent\" on the instruction entry to inherit it, or name %q (SC-D3)",
+					label, c.Kind, c.Agent, m.Agent, m.Agent))
+			}
+		case KindConfig:
+			for _, id := range surfaceAgentEntries(c.Raw) {
+				if id.Agent != "" && id.Agent != m.Agent {
+					problems = append(problems, fmt.Sprintf(
+						"%s: config surface %s/%s: \"agent\" is %q, which disagrees with "+
+							"pack-scope agent %q — omit \"agent\" on the surface to inherit it, "+
+							"or name %q (SC-D3)",
+						label, id.Agent, id.Name, id.Agent, m.Agent, m.Agent))
+				}
+			}
+		case KindAutonomy:
+			for _, half := range []struct {
+				name string
+				decl *AutonomyPosture
+			}{{"autonomous", c.Autonomous}, {"guarded", c.Guarded}} {
+				if half.decl == nil || len(half.decl.Config) == 0 {
+					continue
+				}
+				for j, id := range surfaceAgentEntries(half.decl.Config) {
+					if id.Agent != "" && id.Agent != m.Agent {
+						problems = append(problems, fmt.Sprintf(
+							"%s.%s.config[%d]: surface %s/%s: \"agent\" is %q, which disagrees "+
+								"with pack-scope agent %q — omit \"agent\" on the surface to "+
+								"inherit it, or name %q (SC-D3)",
+							label, half.name, j, id.Agent, id.Name, id.Agent, m.Agent, m.Agent))
+					}
+				}
+			}
+		}
+	}
+	return problems
+}
+
+type surfaceAgentEntry struct {
+	Agent string `json:"agent"`
+	Name  string `json:"name"`
+}
+
+func surfaceAgentEntries(raw json.RawMessage) []surfaceAgentEntry {
+	if len(raw) == 0 {
+		return nil
+	}
+	var many []surfaceAgentEntry
+	if err := json.Unmarshal(raw, &many); err == nil {
+		return many
+	}
+	var one surfaceAgentEntry
+	if err := json.Unmarshal(raw, &one); err == nil {
+		return []surfaceAgentEntry{one}
+	}
+	return nil
 }
 
 // describesProblems refuses a `describes` (Contribution.Describes) anywhere but on `briefing` or
@@ -4402,6 +4480,10 @@ func (m *Manifest) validateProviderNames() []string {
 // the entries it keeps but labels them by their ORIGINAL index — the position the
 // author sees in pack.json — so a skipped unknown kind never shifts a sibling's label).
 func validateContributionAt(i int, c Contribution) []string {
+	return validateContributionAtWithPackAgent(i, c, "")
+}
+
+func validateContributionAtWithPackAgent(i int, c Contribution, packAgent string) []string {
 	label := fmt.Sprintf("contributes[%d]", i)
 	if c.Kind == "" {
 		return []string{label + ": missing \"kind\""}
@@ -4409,7 +4491,7 @@ func validateContributionAt(i int, c Contribution) []string {
 	if msg := ValidateKind(c.Kind); msg != "" {
 		return []string{label + ": " + msg}
 	}
-	return validateContribution(label, c)
+	return validateContributionWithPackAgent(label, c, packAgent)
 }
 
 // ValidBinName reports whether name is a BARE PROGRAM NAME — a single PATH segment, the
@@ -4480,6 +4562,10 @@ func binProblem(problems []string, field, bin string) []string {
 // validateContribution checks one entry's required fields for its kind, and
 // runs the path guards on every path-bearing field.
 func validateContribution(label string, c Contribution) []string {
+	return validateContributionWithPackAgent(label, c, "")
+}
+
+func validateContributionWithPackAgent(label string, c Contribution, packAgent string) []string {
 	var problems []string
 	req := func(field, val string) {
 		if val == "" {
@@ -5109,7 +5195,7 @@ func validateContribution(label string, c Contribution) []string {
 		}
 		problems = append(problems, mcpAuthProblems(label, c.MCPAuthDeclaration())...)
 	case KindInstructions:
-		problems = append(problems, instructionsProblems(label, c)...)
+		problems = append(problems, instructionsProblems(label, c, packAgent)...)
 	case KindAutonomy:
 		if c.Autonomous == nil && c.Guarded == nil {
 			problems = append(problems, label+": autonomy needs at least one of \"autonomous\" or \"guarded\"")

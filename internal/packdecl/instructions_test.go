@@ -199,3 +199,124 @@ func TestInstructionsFieldsAreRefusedOnAnotherKind(t *testing.T) {
 		t.Errorf("problems = %v, want the stray reads refused", problems)
 	}
 }
+
+func TestPackScopeAgentIdentity(t *testing.T) {
+	t.Run("instructions inherits pack-scope agent", func(t *testing.T) {
+		m, problems := DecodeTOML([]byte(`agent = "pi"
+
+[[instructions]]
+bin = "pi"
+reads = ["AGENTS.md"]
+`))
+		if len(problems) > 0 {
+			t.Fatalf("unexpected problems: %v", problems)
+		}
+		got := m.InstructionsContributions()
+		if len(got) != 1 || got[0].Agent != "pi" {
+			t.Fatalf("InstructionsContributions = %+v, want agent=pi", got)
+		}
+	})
+
+	t.Run("duplicate instructions omitting agent caught via pack-scope agent", func(t *testing.T) {
+		_, problems := DecodeTOML([]byte(`agent = "pi"
+
+[[instructions]]
+reads = ["A.md"]
+
+[[instructions]]
+reads = ["B.md"]
+`))
+		if !strings.Contains(strings.Join(problems, "\n"), "declared twice") {
+			t.Fatalf("problems = %v, want duplicate instructions refusal", problems)
+		}
+	})
+
+	t.Run("strict validation refuses disagreeing agent on instructions, config, and autonomy", func(t *testing.T) {
+		for name, tomlText := range map[string]string{
+			"instructions": `agent = "pi"
+[[instructions]]
+agent = "claude"
+reads = ["AGENTS.md"]
+`,
+			"config": `agent = "pi"
+[[config]]
+config = [
+  { name = "settings", agent = "claude", path = "~/.claude/settings.json" },
+]
+`,
+			"autonomy": `agent = "pi"
+[[autonomy]]
+[[autonomy.autonomous.config]]
+name = "settings"
+agent = "claude"
+[autonomy.autonomous.config.managed]
+k = true
+`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				_, problems := DecodeTOML([]byte(tomlText))
+				joined := strings.Join(problems, "\n")
+				if !strings.Contains(joined, "SC-D3") || !strings.Contains(joined, `"claude"`) || !strings.Contains(joined, `"pi"`) {
+					t.Fatalf("problems = %v, want SC-D3 disagreement naming claude and pi", problems)
+				}
+			})
+		}
+	})
+
+	t.Run("config-overlay and config-list surface addresses remain untouched", func(t *testing.T) {
+		m, problems := DecodeTOML([]byte(`agent = "pi"
+
+[[config-overlay]]
+surface = "claude/settings"
+[config-overlay.set]
+k = true
+
+[[config-list]]
+surface = "claude/settings"
+path = "/items"
+add = ["x"]
+`))
+		if len(problems) > 0 {
+			t.Fatalf("unexpected problems: %v", problems)
+		}
+		if ovs := m.OverlayContributions(); len(ovs) != 1 || ovs[0].Surface != "claude/settings" {
+			t.Fatalf("OverlayContributions = %+v, want claude/settings", ovs)
+		}
+		if lists := m.ConfigListContributions(); len(lists) != 1 || lists[0].Surface != "claude/settings" {
+			t.Fatalf("ConfigListContributions = %+v, want claude/settings", lists)
+		}
+	})
+
+	t.Run("autonomy posture config omitting agent projects surface address from m.Agent", func(t *testing.T) {
+		m, problems := DecodeTOML([]byte(`agent = "pi"
+
+[[autonomy]]
+[[autonomy.autonomous.config]]
+name = "settings"
+[autonomy.autonomous.config.managed]
+k = true
+`))
+		if len(problems) > 0 {
+			t.Fatalf("unexpected problems: %v", problems)
+		}
+		ovs := m.OverlayContributions()
+		if len(ovs) != 1 || ovs[0].Surface != "pi/settings" {
+			t.Fatalf("OverlayContributions = %+v, want pi/settings", ovs)
+		}
+	})
+
+	t.Run("DecodeTolerant accepts omitted instructions agent and does not refuse disagreement", func(t *testing.T) {
+		m, problems, skipped := DecodeTolerant([]byte(`{"agent":"pi","contributes":[{"kind":"instructions","reads":["AGENTS.md"]}]}`))
+		if len(problems) > 0 || len(skipped) > 0 {
+			t.Fatalf("omitted agent: problems=%v skipped=%v", problems, skipped)
+		}
+		if got := m.InstructionsContributions(); len(got) != 1 || got[0].Agent != "pi" {
+			t.Fatalf("InstructionsContributions = %+v, want agent=pi", got)
+		}
+
+		_, problems, _ = DecodeTolerant([]byte(`{"agent":"pi","contributes":[{"kind":"instructions","agent":"claude","reads":["AGENTS.md"]}]}`))
+		if len(problems) > 0 {
+			t.Fatalf("tolerant decode should not refuse strict-only agent disagreement: %v", problems)
+		}
+	})
+}

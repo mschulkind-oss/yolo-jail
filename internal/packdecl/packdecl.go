@@ -1003,7 +1003,7 @@ func decodeTolerantWithIndexes(data []byte) (m *Manifest, problems, skipped []st
 		if len(c.To) > 1 {
 			c.To = deduplicateSlotTargets(c.To)
 		}
-		problems = append(problems, validateContributionAt(i, c)...)
+		problems = append(problems, validateContributionAtWithPackAgent(i, c, man.Agent)...)
 		problems = append(problems, mcpContributionProblems(fmt.Sprintf("contributes[%d]", i), c)...)
 		kept = append(kept, c)
 		index = append(index, i)

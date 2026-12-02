@@ -299,7 +299,7 @@ func surfaceStepsAbout(packs []*packload.Pack) map[string]genAbout {
 			continue
 		}
 		about["pack_"+p.Name+"_surfaces"] = genAbout{doing: "reading the config files", pack: p.Name, writable: writable}
-		surfaces, _ := manifest.DecodeSurfaces(p.Decl.SurfaceContributions())
+		surfaces, _ := manifest.DecodeSurfacesWithAgent(p.Decl.SurfaceContributions(), p.Decl.Agent)
 		for _, s := range surfaces {
 			name := "configure_" + s.Agent + "_" + s.Name
 			if _, seen := about[name]; !seen {

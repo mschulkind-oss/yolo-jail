@@ -119,13 +119,18 @@ func (d Instructions) Supported() bool {
 }
 
 // InstructionsContributions returns every `instructions` declaration, in declaration order.
+// When an entry omits `agent`, it inherits the pack-scope `m.Agent` (SC-D3).
 func (m *Manifest) InstructionsContributions() []Instructions {
 	var out []Instructions
 	for _, c := range m.Contributions() {
 		if c.Kind != KindInstructions {
 			continue
 		}
-		out = append(out, Instructions{Agent: c.Agent, Bin: c.Bin, Reads: c.Reads, Ignore: c.Ignore, Redeliver: c.Redeliver})
+		agent := c.Agent
+		if agent == "" {
+			agent = m.Agent
+		}
+		out = append(out, Instructions{Agent: agent, Bin: c.Bin, Reads: c.Reads, Ignore: c.Ignore, Redeliver: c.Redeliver})
 	}
 	return out
 }
@@ -223,14 +228,18 @@ func (d Instructions) Mechanism(sel *InstructionsSelection) string {
 }
 
 // instructionsProblems checks one `instructions` contribution.
-func instructionsProblems(label string, c Contribution) []string {
+func instructionsProblems(label string, c Contribution, packAgent string) []string {
 	var problems []string
 	need := func(field, val string) {
 		if val == "" {
 			problems = append(problems, fmt.Sprintf("%s: kind %q needs %q", label, c.Kind, field))
 		}
 	}
-	need("agent", c.Agent)
+	agent := c.Agent
+	if agent == "" {
+		agent = packAgent
+	}
+	need("agent", agent)
 	if len(c.Reads) == 0 {
 		problems = append(problems, label+": kind \"instructions\" needs a non-empty \"reads\" — the "+
 			"workspace-relative names the agent loads, which the launch's disclosure counts")
@@ -304,13 +313,20 @@ func (m *Manifest) validateSingleInstructions() []string {
 	seen := map[string]bool{}
 	var problems []string
 	for _, c := range m.Contributions() {
-		if c.Kind != KindInstructions || c.Agent == "" {
+		if c.Kind != KindInstructions {
 			continue
 		}
-		if seen[c.Agent] {
-			problems = append(problems, fmt.Sprintf("kind \"instructions\" declared twice for agent %q — one declaration names every file the agent reads and its one mechanism", c.Agent))
+		agent := c.Agent
+		if agent == "" {
+			agent = m.Agent
 		}
-		seen[c.Agent] = true
+		if agent == "" {
+			continue
+		}
+		if seen[agent] {
+			problems = append(problems, fmt.Sprintf("kind \"instructions\" declared twice for agent %q — one declaration names every file the agent reads and its one mechanism", agent))
+		}
+		seen[agent] = true
 	}
 	return problems
 }

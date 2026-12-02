@@ -151,6 +151,14 @@ func anyMap(m map[string]any) any {
 // "manged" would otherwise get a surface that silently asserts nothing, and would
 // have no way to tell from the output that anything was wrong.
 func DecodeSurfaces(data []byte) ([]Surface, []string) {
+	return DecodeSurfacesWithAgent(data, "")
+}
+
+// DecodeSurfacesWithAgent decodes a JSON array of surface DTOs using packAgent as the
+// pack-scope agent identity (SC-D3). When packAgent is non-empty, a surface omitting
+// "agent" inherits packAgent, and an explicit "agent" that disagrees with packAgent is
+// refused. When packAgent is empty, each surface must declare its own "agent".
+func DecodeSurfacesWithAgent(data []byte, packAgent string) ([]Surface, []string) {
 	var dtos []SurfaceDTO
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -160,6 +168,20 @@ func DecodeSurfaces(data []byte) ([]Surface, []string) {
 	var out []Surface
 	var problems []string
 	for i, d := range dtos {
+		if packAgent != "" {
+			if d.Agent == "" {
+				d.Agent = packAgent
+			} else if d.Agent != packAgent {
+				label := d.Agent + "/" + d.Name
+				if d.Name == "" {
+					label = d.Agent
+				}
+				problems = append(problems, fmt.Sprintf("surfaces[%d]: %s: \"agent\" is %q, "+
+					"which disagrees with pack-scope agent %q — omit \"agent\" on the surface "+
+					"to inherit it, or name %q (SC-D3)", i, label, d.Agent, packAgent, packAgent))
+				continue
+			}
+		}
 		s, probs := d.Surface()
 		if len(probs) > 0 {
 			for _, p := range probs {

@@ -247,7 +247,7 @@ func hostSessionDecls(packs []*packload.Pack, home string) []hostSessionDecl {
 	var surfaces []owned
 	for _, p := range packs {
 		if raw := p.Decl.SurfaceContributions(); len(raw) > 0 {
-			decoded, _ := manifest.DecodeSurfaces(raw)
+			decoded, _ := manifest.DecodeSurfacesWithAgent(raw, p.Decl.Agent)
 			for _, s := range decoded {
 				surfaces = append(surfaces, owned{p, s})
 			}
