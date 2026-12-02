@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
@@ -134,8 +135,14 @@ func (o *Options) registerHerdrAgent(packs []*packload.Pack, argv []string) {
 		return
 	}
 	h.reported = true
-	// The label is display only, so its failure is not worth a line of its own.
-	o.herdrCall(h, "report-metadata", "--applies-to-source", herdrSource, "--title", "🔒 JAIL "+o.herdrProject())
+	// The label and pane tokens are display/matching metadata only, so their failure is not
+	// worth a line of its own. yolo_jail carries the request's jail id byte for byte (HA-D1).
+	project := o.herdrProject()
+	o.herdrCall(h, "report-metadata",
+		"--applies-to-source", herdrSource,
+		"--title", "🔒 JAIL "+project,
+		"--token", "yolo_jail="+o.herdrJailID(),
+		"--token", "yolo_project="+project)
 	o.pr(o.Stderr).print("[dim]herdr: pane " + richtext.Escape(pane) + " registered as " + richtext.Escape(agent) +
 		" (jailed, source " + herdrSource + ")[/dim]")
 	// Option 3 (HR-D11): watch for a per-session conversation id written by the jail so the
@@ -166,7 +173,7 @@ func (o *Options) releaseHerdrAgent() {
 	}
 	h.closed = true
 	if h.reported {
-		o.herdrCall(h, "report-metadata", "--clear-title")
+		o.herdrCall(h, "report-metadata", "--clear-title", "--clear-token", "yolo_jail", "--clear-token", "yolo_project")
 		o.herdrCall(h, "release-agent")
 	}
 	h.mu.Unlock()
@@ -200,6 +207,12 @@ func herdrFailure(res ExecResult) string {
 		}
 	}
 	return "herdr exited " + strconv.Itoa(res.RC)
+}
+
+// herdrJailID is the 8-hex jail id carried by broker approval requests for this launch
+// (paths.JailShortHash of the container name the scope file carries, HA-D1).
+func (o *Options) herdrJailID() string {
+	return paths.JailShortHash(o.jailName())
 }
 
 // herdrProject is the label's project name, spelled as the tmux and kitty arms spell theirs:

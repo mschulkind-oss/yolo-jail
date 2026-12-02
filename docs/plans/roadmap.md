@@ -360,20 +360,14 @@ needs a ruling or a Mac sits in the others.
      (`herdr` pack with pi's vendored extension, G3, G4, activation hint, refresh script + digest
      tripwire, and `yolo check` probe).
    - [Approvals in herdr for a remote owner (`HA-D1`–`HA-D20`)](../design/herdr-approvals.md#decision-ledger):
-     Nothing built yet except the hook-environment pane-identity strip (`brokerhook.paneIdentity`,
-     `HA-D4`); [OQ-HA1](../design/herdr-approvals.md#OQ-HA1)–[OQ-HA4](../design/herdr-approvals.md#OQ-HA4)
-     are settled 2026-12-02 as designer decisions
-     [HA-D17](../design/herdr-approvals.md#HA-D17)–[HA-D20](../design/herdr-approvals.md#HA-D20)
-     (reversible by the owner): front end ships in yolo core (`yolo herdr on-request`,
-     `yolo herdr check --ring`, `yolo approve --pick`), herdr-first with desktop toast fallback on
-     exit 3 (`|| exec yolo internal approval-notify`), notification-only alerts with TTL-bounded
-     pane markers (never `blocked` state), and no yolo escape writer for non-herdr terminals (user-owned
-     tmux recipe in [§10](../design/herdr-approvals.md#10-non-goals)). Next step: complete an
-     implementation plan against the tree and build
-     [§8](../design/herdr-approvals.md#8-what-i-would-build-in-order) slice 1
-     (`yolo herdr on-request` + `yolo herdr check --ring`), then slice 2 (launcher tokens + TTL
-     marker) and slice 3 (`yolo approve --pick` + `answers` in `--json`); slice 0 works today with
-     no code.
+     **BUILT** (2026-12-02) — slices 1, 2, and 3 are built alongside the hook-environment
+     pane-identity strip (`brokerhook.paneIdentity`, `HA-D4`): `yolo herdr on-request` (with
+     exit-3 fallback contract, control-byte safety, and TTL-bounded `yolo_req` pane markers),
+     `yolo herdr check --ring`, launcher `yolo_jail`/`yolo_project` pane tokens
+     (`internal/cli/run/herdragent.go`), `answers` in `yolo approve --json`, and
+     `yolo approve --pick [--jail|--pane]` (`internal/cli/approvepick.go`). Only the human
+     remote-herdr check in [§9](../design/herdr-approvals.md#9-testing-without-a-real-herdr)
+     remains outside CI.
    - [Coming from SandVault or Agent Safehouse (`NB-D1`–`NB-D23`)](../design/sandvault-safehouse-compat.md#11-decision-ledger):
      Nothing built yet; [OQ-NB1](../design/sandvault-safehouse-compat.md#OQ-NB1),
      [OQ-NB2](../design/sandvault-safehouse-compat.md#OQ-NB2),

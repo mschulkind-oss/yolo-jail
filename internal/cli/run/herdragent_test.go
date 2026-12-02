@@ -15,6 +15,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
@@ -71,17 +73,18 @@ func herdrOptions(res ExecResult) (*Options, *[][]string, *bytes.Buffer) {
 // herdrID is the identity every herdr call carries for claude in pane w1:p2.
 const herdrID = " w1:p2 --source yolo-jail --agent claude"
 
-// herdrRegistered and herdrReleased are the calls a registration and its release make.
-var (
-	herdrRegistered = []string{
+// herdrRegisteredFor and herdrReleased are the calls a registration and its release make.
+func herdrRegisteredFor(o *Options) []string {
+	return []string{
 		"herdr pane report-agent" + herdrID + " --state unknown",
-		"herdr pane report-metadata" + herdrID + " --applies-to-source yolo-jail --title 🔒 JAIL ws",
+		"herdr pane report-metadata" + herdrID + " --applies-to-source yolo-jail --title 🔒 JAIL ws --token yolo_jail=" + o.herdrJailID() + " --token yolo_project=ws",
 	}
-	herdrReleased = []string{
-		"herdr pane report-metadata" + herdrID + " --clear-title",
-		"herdr pane release-agent" + herdrID,
-	}
-)
+}
+
+var herdrReleased = []string{
+	"herdr pane report-metadata" + herdrID + " --clear-title --clear-token yolo_jail --clear-token yolo_project",
+	"herdr pane release-agent" + herdrID,
+}
 
 // TestALaunchInAHerdrPaneRegistersTheAgent is THE CALL-SITE PIN for the macos-user arm. It
 // drives a real Run, so it fails if the registration is deleted from that arm, if Run stops
@@ -118,16 +121,18 @@ func TestALaunchInAHerdrPaneRegistersTheAgent(t *testing.T) {
 	}
 
 	id := " w1:p2 --source yolo-jail --agent copilot"
+	wantJail := paths.JailShortHash(o.jailName())
 	wantLaunch := []string{
 		"herdr pane report-agent" + id + " --state unknown",
-		"herdr pane report-metadata" + id + " --applies-to-source yolo-jail --title 🔒 JAIL " + filepath.Base(ws),
+		"herdr pane report-metadata" + id + " --applies-to-source yolo-jail --title 🔒 JAIL " + filepath.Base(ws) +
+			" --token yolo_jail=" + wantJail + " --token yolo_project=" + filepath.Base(ws),
 	}
 	if !slices.Equal(herdrAtLaunch, wantLaunch) {
 		t.Fatalf("herdr calls before the backend ran = %q, want exactly %q", herdrAtLaunch, wantLaunch)
 	}
 	got := herdrCalls(rec)
 	wantExit := []string{
-		"herdr pane report-metadata" + id + " --clear-title",
+		"herdr pane report-metadata" + id + " --clear-title --clear-token yolo_jail --clear-token yolo_project",
 		"herdr pane release-agent" + id,
 	}
 	if !slices.Equal(got, append(wantLaunch, wantExit...)) {
@@ -336,7 +341,7 @@ func TestEverySignalTeardownReleasesTheHerdrPaneOnce(t *testing.T) {
 			o.RestoreTerminal = func() { restored++ }
 			o.registerHerdrAgent(claude, []string{"claude"})
 			tc.teardown(o)()
-			want := append(slices.Clone(herdrRegistered), herdrReleased...)
+			want := append(herdrRegisteredFor(o), herdrReleased...)
 			if got := herdrCalls(*rec); !slices.Equal(got, want) {
 				t.Errorf("herdr calls after the teardown = %q, want the registration then the release %q", got, herdrReleased)
 			}
@@ -403,7 +408,7 @@ func TestATeardownDuringTheRegistrationWaitsAndReleases(t *testing.T) {
 	<-released
 	mu.Lock()
 	defer mu.Unlock()
-	if got := herdrCalls(rec); !slices.Equal(got, append(slices.Clone(herdrRegistered), herdrReleased...)) {
+	if got := herdrCalls(rec); !slices.Equal(got, append(herdrRegisteredFor(o), herdrReleased...)) {
 		t.Errorf("herdr calls = %q, want the registration then its release", got)
 	}
 }
@@ -752,5 +757,52 @@ func TestTheLauncherReadsTheDeclaredHerdrAgent(t *testing.T) {
 		if strings.Contains(c, "--agent oh-omp") {
 			t.Errorf("call reported the base name: %q", c)
 		}
+	}
+}
+
+// TestHerdrPaneJailTokenMatchesBrokerRequestIdentity verifies HA-D1 / §9: the yolo_jail token
+// the launcher sets on the pane matches paths.JailShortHash(cname) for both the real workspace
+// path and a symlink pointing to it, with and without a named setup.
+func TestHerdrPaneJailTokenMatchesBrokerRequestIdentity(t *testing.T) {
+	realWS := filepath.Join(t.TempDir(), "real-project")
+	if err := os.MkdirAll(realWS, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkWS := filepath.Join(t.TempDir(), "link-project")
+	if err := os.Symlink(realWS, linkWS); err != nil {
+		t.Fatal(err)
+	}
+	claude := []*packload.Pack{officialPack(t, "claude")}
+
+	for _, tc := range []struct {
+		name  string
+		setup setup.Setup
+	}{
+		{"default", setup.Setup{}},
+		{"named", setup.Setup{Name: "podman-self"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ref := &Options{Workspace: realWS, Setup: tc.setup, Getenv: func(string) string { return "" }}
+			wantJail := paths.JailShortHash(ref.jailName())
+			for _, ws := range []string{realWS, linkWS} {
+				o, rec, _ := herdrOptions(ExecResult{Ran: true})
+				o.Workspace = ws
+				o.Setup = tc.setup
+				o.registerHerdrAgent(claude, []string{"claude"})
+				calls := herdrCalls(*rec)
+				if len(calls) < 2 {
+					t.Fatalf("expected report-agent + report-metadata calls, got %q", calls)
+				}
+				wantToken := "--token yolo_jail=" + wantJail
+				if !strings.Contains(calls[1], wantToken) {
+					t.Errorf("ws=%q: metadata call = %q, want %q", ws, calls[1], wantToken)
+				}
+				o.releaseHerdrAgent()
+				calls = herdrCalls(*rec)
+				if !strings.Contains(calls[2], "--clear-token yolo_jail --clear-token yolo_project") {
+					t.Errorf("ws=%q: release metadata call = %q, want --clear-token yolo_jail --clear-token yolo_project", ws, calls[2])
+				}
+			}
+		})
 	}
 }

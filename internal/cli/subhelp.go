@@ -108,7 +108,8 @@ var subcommandUsage = map[string]subUsage{
 	"nix-roots":   {text: nixRootsUsage, valueFlags: []string{"--format"}},
 	"trace":       {text: traceUsage, valueFlags: []string{"-o"}}, // Reserved, unimplemented; the value is not help.
 	"update":      {text: updateUsage, valueFlags: []string{"--from"}},
-	"approve":     {text: approveUsage, valueFlags: []string{"--for", "--revoke", "--workspace", "--note", "--listen", "--reconcile", "--assets"}},
+	"approve":     {text: approveUsage, valueFlags: []string{"--for", "--revoke", "--workspace", "--note", "--listen", "--reconcile", "--assets", "--jail", "--pane"}},
+	"herdr":       {text: herdrUsage},
 	"access":      {text: accessUsage},
 	"gh":          {text: ghUsage},
 	"git-remote":  {text: gitRemoteUsage},

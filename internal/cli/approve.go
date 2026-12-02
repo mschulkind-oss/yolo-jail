@@ -34,6 +34,7 @@ const approveUsage = `Usage: yolo approve [request] [--for <duration|session> | 
        yolo approve --revoke <grant|w-entry|c-entry|all> [--workspace <path>]
        yolo approve --json [--ended]
        yolo approve --watch [--json]
+       yolo approve --pick [--jail <id> | --pane <herdr pane id>]
        yolo approve --web [--listen 127.0.0.1:<port>] [--reconcile <duration>] [--assets <dir>] [--no-open] [--ended]
 
 Host-only: list requests, grants and each workspace's working set, allow a
@@ -243,15 +244,15 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 		fmt.Fprintln(errs, "yolo approve is host-only: the request store is never mounted into a jail. Run `yolo approve` in a terminal on the host.")
 		return approveExitUsage
 	}
-	var request, revoke, workspace string
+	var request, revoke, workspace, pickJail, pickPane string
 	var d brokerstore.Decision
 	var removed string // the first removed answer flag given (GB-D28, OQ-GW2)
-	forSeen, noteSeen, asJSON, ended, watch, workspaceSeen := false, false, false, false, false, false
+	forSeen, noteSeen, asJSON, ended, watch, workspaceSeen, pick, jailSeen, paneSeen := false, false, false, false, false, false, false, false, false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		name, value, eq := strings.Cut(a, "=")
 		switch name {
-		case "--for", "--revoke", "--workspace":
+		case "--for", "--revoke", "--workspace", "--jail", "--pane":
 			if !eq {
 				i++
 				if i >= len(args) {
@@ -271,6 +272,18 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 					return fail(fmt.Errorf("give --workspace one workspace path"))
 				}
 				workspaceSeen, workspace = true, value
+				continue
+			case "--jail":
+				if jailSeen || value == "" {
+					return fail(fmt.Errorf("give --jail one jail id"))
+				}
+				jailSeen, pickJail = true, value
+				continue
+			case "--pane":
+				if paneSeen || value == "" {
+					return fail(fmt.Errorf("give --pane one herdr pane id"))
+				}
+				paneSeen, pickPane = true, value
 				continue
 			}
 			if forSeen {
@@ -317,7 +330,7 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 				return fail(fmt.Errorf("specify --deny once, without a value"))
 			}
 			d.Deny = true
-		case "--json", "--watch", "--ended":
+		case "--json", "--watch", "--ended", "--pick":
 			if eq {
 				return fail(fmt.Errorf("%s takes no value", name))
 			}
@@ -328,6 +341,8 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 				watch = true
 			case "--ended":
 				ended = true
+			case "--pick":
+				pick = true
 			}
 		default:
 			if strings.HasPrefix(a, "-") || request != "" {
@@ -335,6 +350,19 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 			}
 			request = a
 		}
+	}
+	if jailSeen && paneSeen {
+		fmt.Fprintln(errs, "yolo approve --pick: pass --jail or --pane, not both")
+		return approveExitUsage
+	}
+	if (jailSeen || paneSeen) && !pick {
+		return fail(fmt.Errorf("--jail and --pane are only valid with --pick"))
+	}
+	if pick && (request != "" || revoke != "" || asJSON || watch || ended || workspaceSeen || forSeen || d.Deny || noteSeen) {
+		return fail(fmt.Errorf("--pick runs on its own (with optional --jail or --pane)"))
+	}
+	if pick {
+		return approvePick(ctx, stores, pickJail, pickPane, out, errs)
 	}
 	if removed != "" {
 		return refuseRemovedApproveFlag(removed, request, errs)
@@ -973,11 +1001,31 @@ func mergedStateWithEnded(stores []*brokerstore.Store, snaps []brokerstore.Snaps
 		} else {
 			sv = s.StateView(snaps[i])
 		}
+		for j := range sv.Requests {
+			sv.Requests[j].Answers = requestAnswersForStore(s, sv.Requests[j].State)
+		}
 		v.Requests = append(v.Requests, sv.Requests...)
 		v.Grants = append(v.Grants, sv.Grants...)
 		v.Working = append(v.Working, sv.Working...)
 	}
 	return v
+}
+
+// requestAnswersForStore returns the live answer keys yolo approve accepts for a request in s
+// (HA-D5): "once", "for", "deny". Non-pending requests carry no answers; deny-only sources
+// carry only "deny"; allow-once-only sources without per-resource entries omit "for".
+func requestAnswersForStore(s *brokerstore.Store, state string) []string {
+	if state != "pending" {
+		return nil
+	}
+	if s == nil || s.Revalidate == nil || (s.ApprovalStatus != "" && s.ApprovalStatus != "selected") {
+		return []string{"deny"}
+	}
+	desc := approvalDescriptorForStore(s)
+	if desc.allowOnceOnly != "" && !desc.perResource {
+		return []string{"once", "deny"}
+	}
+	return []string{"once", "for", "deny"}
 }
 
 // withConfigBranches adds to v's working set every branch a `branch` grant declares in a running
@@ -1055,7 +1103,11 @@ func approveWatchWithDiagnostics(ctx context.Context, stores []*brokerstore.Stor
 			warned := false
 			s.WatchFrom(ctx, prev, approveWatchInterval, func(ev brokerstore.Event) {
 				now := time.Now().UTC()
-				emit(s.EventView(ev, now), now.Format(time.RFC3339)+" "+s.Summary(ev))
+				evView := s.EventView(ev, now)
+				if evView.Request != nil {
+					evView.Request.Answers = requestAnswersForStore(s, evView.Request.State)
+				}
+				emit(evView, now.Format(time.RFC3339)+" "+s.Summary(ev))
 			}, func(err error) {
 				mu.Lock()
 				defer mu.Unlock()

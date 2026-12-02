@@ -224,6 +224,9 @@ type RequestView struct {
 	Title       string   `json:"title,omitempty"`
 	Refs        []string `json:"refs,omitempty"`
 	Description string   `json:"description"`
+	// Answers lists the live answer verbs yolo approve accepts for this request ("once", "for",
+	// "deny"; HA-D5). Front ends such as `yolo approve --pick` offer only the keys present here.
+	Answers []string `json:"answers,omitempty"`
 }
 
 // GrantView is a grant as the surface shows it.

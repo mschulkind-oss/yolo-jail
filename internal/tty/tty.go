@@ -41,6 +41,10 @@ func FileForTTY(w io.Writer) *os.File {
 	return nil
 }
 
+// MakeRaw puts fd into raw terminal mode (no echo, no canonical line buffering, no
+// signal-generating keystrokes) and returns a function that restores the prior state.
+func MakeRaw(fd uintptr) (func(), error) { return makeRawFD(int(fd)) }
+
 // Width reports the column count of the terminal on fd, or 0 when fd is not a
 // terminal or the size cannot be read. A live progress line truncates to it,
 // because a line that wraps cannot be redrawn in place.
