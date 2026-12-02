@@ -370,6 +370,21 @@ needs a ruling or a Mac sits in the others.
      [`sandvault-safehouse-compat-plan.md`](../design/sandvault-safehouse-compat-plan.md) against
      the tree with the implementation-plan skill, then build the translator, `yolo import`, and
      `yolo try`.
+   - [One configured home for jail tools — without moving the host's mise (`STR-D1`–`STR-D6`)](../design/shared-tool-store-relocation.md#7-decision-ledger):
+     Nothing built yet;
+     [OQ-STR1](../design/shared-tool-store-relocation.md#OQ-STR1)–[OQ-STR6](../design/shared-tool-store-relocation.md#OQ-STR6)
+     are settled 2026-12-02 as designer decisions
+     [STR-D1](../design/shared-tool-store-relocation.md#STR-D1)–[STR-D6](../design/shared-tool-store-relocation.md#STR-D6)
+     (reversible by the owner): dedicated user-scope TOML scalar `mise_store` (refusing explicit
+     `GlobalMise()` and resolved `HostMiseDir()` overlap), pre-existing target directory pinned on
+     first host launch by `/proc/self/mountinfo` `(mount_point, fs_type)` plus `.yolo-mise-store`,
+     single canonical symlink resolution via `filepath.EvalSymlinks`, initial support limited to
+     ordinary Linux rootless Podman (`podman-self`) with nested `/mise` and sealed builds
+     preserved, fail-closed live-container `/mise` cutover refusal on fresh launch (disclosure
+     warning on attach), and external-store / inactive-default exclusion from
+     `yolo prune --dedup-global`. Next step: a planner completes
+     [the companion plan sketch](shared-tool-store-relocation.md) against the current tree and
+     implements `STR-D1`–`STR-D6`.
 
 ## Independent design review
 
@@ -428,10 +443,9 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 21. Beside [herdr integration](../research/herdr-integration.md) and [how yolo delivers herdr's per-agent integration
     itself](../design/herdr-agent-integration.md) (both now `DECIDED`), [where herdr's approval front end ships](../design/herdr-approvals.md).
 
-22. Storage: [the shared tool store's relocation contract](../design/shared-tool-store-relocation.md) with
-    [its build handoff](shared-tool-store-relocation.md); [how one workspace splits across storage tiers](../design/storage-tiers.md)
-    with [its sketch](../design/storage-tiers-plan.md), whose disk-presence and backend calls are the tool store's, so
-    rule them together; and [isolating ordinary jail caches](../design/cache-isolation.md), which needs safe
+22. Storage: [how one workspace splits across storage tiers](../design/storage-tiers.md)
+    with [its sketch](../design/storage-tiers-plan.md) (beside [the shared tool store's relocation contract](../design/shared-tool-store-relocation.md),
+    now `DECIDED` via designer decisions `STR-D1`–`STR-D6`); and [isolating ordinary jail caches](../design/cache-isolation.md), which needs safe
     reclamation alongside it.
 
 23. Calls left at one decision each, each with its facts and a leaning: [the `:ro` degradation rows](../design/composed-file-permissions.md),
