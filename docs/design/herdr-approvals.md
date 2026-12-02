@@ -13,10 +13,10 @@ summary: "yolo's approval hook runs on the host, so its desktop toast is never s
 
 # Approvals in herdr for an owner who is not at the host: herdr rings the bell where the owner's terminal is, and one key answers it
 
-**Status:** 2026-11-26; design, nothing built but the hook-environment strip of
-[§3.4](#34-the-hook-reaches-the-right-herdr). herdr is SOURCED at tag `v0.9.5` (commit `2ecf19a92`, its
-latest release) and MEASURED by running that release's Linux binary headless
-([§2.3](#23-what-herdr-does-with-a-notification-measured)). yolo is read at `95f02a27a`.
+**Status:** 2026-11-26 (audited 2026-12-02 against `4f93d09c7`); design, nothing built but the
+hook-environment strip of [§3.4](#34-the-hook-reaches-the-right-herdr). herdr is SOURCED at tag
+`v0.9.5` (commit `2ecf19a92`, its latest release) and MEASURED by running that release's Linux binary
+headless ([§2.3](#23-what-herdr-does-with-a-notification-measured)).
 
 > **In short.** The owner is on the far end of an ssh, where a toast raised on the host is never
 > seen. herdr knows where the owner's terminal is and carries to it what herdr itself raises, never
@@ -24,7 +24,7 @@ latest release) and MEASURED by running that release's Linux binary headless
 > `yolo approve` on the host to answer.
 
 **Why it matters.** The hook's desktop notification "pops up on the desktop of the machine the broker
-runs on, which may be unattended" ([`approvals.md:219`](../../userguide/guides/approvals.md)). A remote
+runs on, which may be unattended" ([`approvals.md:241`](../../userguide/guides/approvals.md)). A remote
 owner's agent sits blocked on a `git push` until the request expires, and nothing in the owner's
 terminal says so.
 
@@ -93,7 +93,7 @@ own `DBUS_SESSION_BUS_ADDRESS` and refuses to guess another
 
 | The broker was started from | What the owner gets |
 | :--- | :--- |
-| An ssh session, with no session bus | Nothing posted; the request records `your on_request failed, so you may not have been notified` ([`approve.go:872`](../../internal/cli/approve.go)) |
+| An ssh session, with no session bus | Nothing posted; the request records `your on_request failed, so you may not have been notified` ([`approve.go:874`](../../internal/cli/approve.go)) |
 | The host's own desktop session | A toast on the host's screen, with buttons nobody is there to press |
 
 The second case fails silently, which is the worse one: nothing in yolo can tell a toast on an
@@ -181,9 +181,9 @@ herdr's config is the user's, not yolo's: yolo never writes it
 ## 3. The jail's pane identity, and the marker
 
 **The match is exact, and it needs no new state.** A request's jail field is
-`paths.JailShortHash(sf.Container)` ([`approvalauthority.go:111`](../../internal/gitbroker/approvalauthority.go)),
+`paths.JailShortHash(sf.Container)` ([`approvalauthority.go:119`](../../internal/gitbroker/approvalauthority.go)),
 and `sf.Container` is the name the launcher computes above the backend dispatch
-(`runtime.FromWorkspace`, [`run.go:156`](../../internal/cli/run/run.go)) and writes into the scope file
+(`runtime.FromWorkspace`, [`run.go:179`](../../internal/cli/run/run.go)) and writes into the scope file
 ([`brokeredscope.go`](../../internal/cli/run/brokeredscope.go)). An attach computes the same name from the
 same workspace, so one jail id covers every session of a jail.
 
@@ -257,22 +257,30 @@ reaches herdr's default session; an owner with a named session must start the br
 its environment and `yolo approve --json`, never stdin, so a command chained after it still receives the
 request JSON:
 
-1. **Raise the alert**: `herdr notification show "yolo: <headline>" --body "run: yolo approve <id>"
+1. **Validate hook environment.** `YOLO_REQUEST_ID` and `YOLO_REQUEST_HEADLINE` must be non-empty;
+   otherwise print one line naming how the verb is invoked and exit 2 ([§6](#6-every-stop-names-its-next-step)).
+2. **Raise the alert**: `herdr notification show "yolo: <headline>" --body "run: yolo approve <id>"
    --sound request`. The text is `YOLO_REQUEST_HEADLINE`, which yolo builds and validates, and the id; no
    other field of the request is used ([§7](#7-security)).
-2. **Read herdr's answer.** `shown: true`: go to step 3. `rate_limited`: wait 1.1 s and try once more
+3. **Read herdr's answer.** `shown: true`: go to step 4. `rate_limited`: wait 1.1 s and try once more
    (two requests filed together). Any other reason, or no herdr: print one line naming it and **exit 3
    at once**, so a chained fallback runs ([§4.2](#42-one-approval-one-alert)).
-3. **Mark the panes** ([§3.2](#32-the-marker)) that carry the jail's token. None is normal, and then the
-   verb exits 0 here: there is nothing to clear.
-4. **Wait** for SIGINT, which yolo sends when the request leaves pending.
-5. **Clear or recompute** with one herdr call inside yolo's two-second grace: no request left for the jail,
-   `--clear-token yolo_req --clear-state-labels`; otherwise rewrite the value for those left.
+4. **Mark the panes** ([§3.2](#32-the-marker)) that carry the jail's token. None is normal, and then the
+   verb exits 0 here: there is nothing to clear. If `herdr pane list` or `yolo approve --json` fails
+   after the alert was already accepted, print one diagnostic line and **exit 0** (never exit 3, which
+   would trigger a chained fallback and duplicate the alert). If `report-metadata` fails on one pane
+   (e.g., closed mid-flight), continue marking any remaining panes.
+5. **Wait** for `SIGINT` or `SIGTERM` (yolo sends `SIGINT` when the request leaves pending), bounded by
+   the request's expiry when known so an orphaned process cannot linger past it.
+6. **Clear or recompute** with one herdr call per pane inside a 1.5 s budget (fitting yolo's two-second
+   `KillWait` grace): no request left for the jail, `--clear-token yolo_req --clear-state-labels`;
+   otherwise rewrite the value for those left. If `yolo approve --json` fails during cleanup, fall back
+   to clearing the token and labels rather than leaving a stale marker.
 
 `--sound request` plays on the herdr client's machine ([`configuration.mdx:503`](https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/website/src/content/docs/configuration.mdx#L503));
 for an ssh-attached client that is the host, which makes no difference to anyone and no harm.
 
-Each herdr call is bounded by 2 s, as the launcher's are. Steps 1 to 3 run once per request.
+Each herdr call is bounded by 2 s, as the launcher's are. Steps 1 to 4 run once per request.
 
 ### 4.2 One approval, one alert
 
@@ -357,21 +365,23 @@ in any terminal; the popup above is one way to open it.
 | :--- | :--- | :--- |
 | `↑` `↓` | move between pending requests; the detail pane shows headline, project, jail, repository, command, refs needing approval, expiry, and a failed hook's line | none |
 | `Enter` or `o` | allow once | `yolo approve r-…` |
-| `f` | allow for a duration, prompted, default `15m` | `yolo approve r-… --for <d>` |
-| `a`, `r` | add to the working set; remember in the project's config | `--add`, `--remember` |
+| `f` | allow for a duration, prompted (empty accepts `15m`; `Esc` cancels) | `yolo approve r-… --for <d>` |
 | `d` | deny | `yolo approve r-… --deny` |
-| `g` | jump to the pane that asked (the first pane carrying the jail's token) | `herdr agent focus <pane>` |
+| `g` | jump to the pane that asked (the first pane carrying the jail's token; if none or `herdr` fails, prints one status line and stays open) | `herdr agent focus <pane>` |
 | `q`, `Esc` | close | none |
 
 - **Keys come from the request, not the picker.** `yolo approve --json` grows an `answers` list per request
-  (`once`, `for`, `add`, `remember`, `deny`), the set the request's source accepts today (no such field
-  exists yet); a key whose answer is absent is not offered. When a source retires a flag, as the GitHub
-  design does for `--add` ([OQ-GW2](github-write-scopes.md#decision-ledger)), the picker follows with no
-  change ([HA-D5](#HA-D5)).
+  (`once`, `for`, `deny` — the live set `yolo approve` accepts today; `--add` and `--remember` are retired
+  across every source, [`approve.go:547`](../../internal/cli/approve.go), [OQ-GW2](github-write-scopes.md#decision-ledger)).
+  An allow-once-only source omits `for` ([`approve.go:386`](../../internal/cli/approve.go)), and a key whose
+  answer is absent is not offered, so future source changes flow through with no picker change ([HA-D5](#HA-D5)).
+- **Empty queue.** With zero pending requests, `--pick` stays open watching `--watch --json`, showing
+  `no pending requests (waiting; q to close)` until a request arrives or the user quits.
 - **Each answer is one `yolo approve`**, with its checks, refusals and audit; the picker shows the verb's
   output verbatim and never retries. One key answers one request, never several.
 - **Filtering.** `--jail` keeps one jail's requests. `--pane` reads the pane's `yolo_jail` token with
-  `herdr pane get` and filters on it; a pane with no token says so and shows every request.
+  `herdr pane get` and filters on it; a pane with no token, or an unreachable/missing `herdr`, says so
+  on the first line and shows every request.
 - **In herdr**, the key becomes `command = "yolo approve --pick --pane \"$HERDR_ACTIVE_PANE_ID\""`. A
   popup is not a herdr pane and gets no `HERDR_PANE_ID`, so the underlying pane comes from
   `HERDR_ACTIVE_PANE_ID`.
@@ -388,18 +398,20 @@ approve` finds no broker and says so.
 
 | The stop | The line, and the step it ends with |
 | :--- | :--- |
+| `yolo herdr on-request` run without hook env | `yolo herdr on-request: YOLO_REQUEST_ID and YOLO_REQUEST_HEADLINE are required; configure it as on_request in user config or run yolo herdr check --ring to test` — exit 2 |
 | `herdr` not on `PATH` (notifier) | `yolo herdr: herdr is not on PATH, so no alert was raised; install herdr, or remove "yolo herdr on-request" from on_request` — exit 3 |
 | No herdr server | `yolo herdr: no herdr server at <socket>; start herdr, or set HERDR_SESSION where yolo is launched` — exit 3 |
 | `no_foreground_client` | `yolo herdr: no herdr client is attached, so the alert had no one to reach; attach with herdr, or chain a fallback: on_request = 'yolo herdr on-request \|\| exec yolo internal approval-notify'` — exit 3 |
 | `disabled` | `yolo herdr: herdr's toast delivery is off; set [ui.toast] delivery in the config of the machine that runs your herdr client` — exit 3 |
 | `rate_limited` twice | `yolo herdr: herdr limits alerts to one a second; this request has no alert, see yolo approve` — exit 3 |
 | `shown` but nothing displayed | not detectable by the hook. Run `yolo herdr check --ring` in the terminal that starts herdr; when herdr names no backend for its `TERM` and `TERM_PROGRAM`, it says `herdr cannot raise a terminal notification here; set [ui.toast] delivery = "herdr", or start herdr with TERM_PROGRAM set` |
+| `herdr pane list` fails after alert succeeded | `yolo herdr: alert raised, but could not list panes to mark (<reason>); run yolo herdr check` — exit 0 (never exit 3, which would re-fire a fallback) |
 | No pane carries the jail | `yolo herdr: no herdr pane runs jail <id> (launched outside herdr?); alert raised, nothing to mark` — exit 0 |
 | Token set but invisible | `yolo herdr check` prints the sidebar row to add: `rows = [["state_icon", "agent", "$yolo_req"]]` under `[ui.sidebar.agents]` |
 | `--pick` outside a terminal | `yolo approve --pick needs a terminal; use yolo approve r-<id>` — exit 2 |
-| `--pane` names a pane with no token | the picker opens unfiltered, first line: `pane <id> runs no jail yolo knows; showing every request` |
+| `--pane` names a pane with no token (or `herdr` fails) | the picker opens unfiltered, first line: `pane <id> runs no jail yolo knows; showing every request` (or the `herdr` error) |
 | `yolo approve` refuses inside the picker | its own refusal, verbatim, in the detail pane; the row stays |
-| An agent runs `yolo herdr` in the jail | `host-only: yolo herdr runs on your machine` — exit 64 |
+| An agent runs `yolo herdr` in the jail | `yolo herdr is host-only: herdr runs on the host and its socket is never mounted into a jail. Run \`yolo herdr\` in a terminal on the host.` — exit 2 (matches [`approve.go:243`](../../internal/cli/approve.go) and [`audit.go:74`](../../internal/cli/audit.go)) |
 
 Exit 3 is `on-request`'s own code for "no alert was accepted"; a chain keys on any non-zero. A hook that
 exits non-zero is recorded on the request, so a chain with no fallback leaves the owner's `yolo approve`
@@ -428,7 +440,7 @@ listing saying `your on_request failed, so you may not have been notified`.
   renderer" ([`watch.go:218`](../../internal/brokerstore/watch.go)): yolo's words around parts it validated,
   such as a repository name. The agent's free text (`TITLE`, `REFS`, `DESCRIPTION`, `SUMMARY`) never enters
   an alert. Every value passes `termsafe.Visible` when the hook environment is built
-  ([`brokerhook.go:337`](../../internal/brokerhook/brokerhook.go)), herdr strips control characters and caps
+  ([`brokerhook.go:342`](../../internal/brokerhook/brokerhook.go)), herdr strips control characters and caps
   the title at 80 and the body at 240, and the client strips ESC, BEL and the C1 string terminator again
   before writing ([`terminal_notify.rs:65-93`](https://github.com/herdrdev/herdr/blob/v0.9.5/src/terminal_notify.rs#L65-L93)).
   A test pins that no byte below 0x20 or in 0x7f to 0x9f reaches the argv yolo hands herdr.
@@ -595,6 +607,10 @@ It differs from the verb in one way that is why slice 1 exists: herdr exits 0 wh
    > _(empty — fill in when decided)_
 
 ## Decision Ledger
+
+*All `HA-D*` entries below are designer decisions (pending owner review; the owner may overturn any of
+them). Owner rulings enter this table only when [OQ-HA1](#OQ-HA1)–[OQ-HA4](#OQ-HA4) are answered with
+the owner's dated words.*
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
