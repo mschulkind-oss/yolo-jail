@@ -1,25 +1,27 @@
 ---
 title: "Four partial records of past requests, none complete: what a view may show, keep and claim"
 date: 2026-11-09
-status: draft
-stage: DESIGN
-next: "Show the built `yolo approve --json --ended` records in the queue's history (the real-browser masking witness ran 2026-11-27, 49f78cc78)"
+status: accepted
+stage: BUILT
+next: "Exercise the real host path (T1, T2, L4) and a headed-browser tab switch; then graduate to docs/reference/ (audit events remain a separate boundary-broker.md item)"
 depends-on:
   - README.md
 tags: [design, approvals, history, privacy, audit, queue]
-summary: "The request-history-and-privacy sibling of the approval-experience constellation (W2). Past-request data lives in four places (the host store, the audit log, the jail-readable approvals twin, and the queue's own observed history), each partial in a different way. The read-only queue shows pending requests in full, masks the values that commonly carry secrets behind a click while keeping the command digest visible, keeps observed history in memory only (200 entries) with each request as last seen under the same masking, and makes only the completeness claims listed here. A comprehensive host history needs a CLI extension, ruled in boundary-broker.md (OQ-BB24, BB-D113, 2026-11-13) as an opt-in `--ended` flag on `yolo approve --json`, with audit events as a later, separate item."
+summary: "The request-history-and-privacy sibling of the approval-experience constellation (W2). Past-request data lives in four places (the host store, the audit log, the jail-readable approvals twin, and the queue's own observed history), each partial in a different way. The read-only queue shows pending requests in full, masks the values that commonly carry secrets behind a click while keeping the command digest visible, keeps observed history in memory only (200 entries) with each request as last seen under the same masking, and makes only the completeness claims listed here. Opt-in 7-day store history (`yolo approve --json --ended` and `yolo approve --web --ended`) is built under BB-D113; audit events for ends, revokes, expiries and working-set changes remain a separate item in boundary-broker.md."
 ---
 
 # Four partial records of past requests, none complete: what a view may show, keep and claim
 
-**Status:** Observed-only memory history and the pending-request display/masking are built in
-[`internal/approvalqueue`](../../../internal/approvalqueue/), checked against source at
-`62b8bbda3`; the eviction count ([RH-D3](#RH-D3)) and the last-seen request detail
-([RH-D6](#RH-D6)) are built since. The original CLI evidence was read and recorded 2026-11-09 from `04f300a9e` in a
-throwaway home (sanitized: workspace `/home/example/code/app`, repositories `example/app` and
-`git.example.test/example/app`). Comprehensive host history is built in the CLI: its surface was ruled 2026-11-13
-([BB-D113](../boundary-broker.md#BB-D113)) and `yolo approve --json --ended` is built (`848810707`); the queue does not read it yet. [§12](#12-what-done-looks-like) separates delivery from
-remaining acceptance work.
+**Status:** 2026-12-02 (audited at `81ef20c20`). Observed-only memory history, eviction counting
+([RH-D3](#RH-D3)), pending and last-seen history masking ([RH-D2](#RH-D2), [RH-D6](#RH-D6)), and
+opt-in `--ended` history consumption ([BB-D113](../boundary-broker.md#BB-D113), `744f0845f` over
+CLI `848810707`) are all built in [`internal/approvalqueue`](../../../internal/approvalqueue/).
+MEASURED (fixtures only, 2026-11-27, `49f78cc78`): a headless Chromium witness exercised pending
+and history Show/Hide, `visibilitychange` re-masking, reload/restart, and `--ended` records
+against fake yolo; the real host store (T1, T2, L4) and a real headed-browser tab switch remain
+unverified ([§12](#12-what-done-looks-like)). The original CLI evidence was recorded 2026-11-09
+from `04f300a9e` in a throwaway home (sanitized: workspace `/home/example/code/app`, repositories
+`example/app` and `git.example.test/example/app`).
 
 > **In short.** No surface yolo has today can answer "what happened to every request" for a
 > host user, so the queue must say exactly what it saw and since when. It may show a pending
@@ -60,20 +62,21 @@ redaction and retention, and which completeness claims are honest. It changes no
 
 **Verdict.**
 
-1. **The queue reads only the CLI JSON surface** in the read-only slice: no `yolo audit`, no
-   store files, no approvals twin ([RH-D1](#RH-D1)).
+1. **The queue reads only the CLI JSON surface** (default open-only, or opt-in `--ended` on
+   snapshots): no `yolo audit`, no store files, no approvals twin ([RH-D1](#RH-D1)).
 2. **Pending requests show every field**, with values after body, field, header and input flags
-   masked until clicked, and the command digest always visible ([RH-D2](#RH-D2), the proposed adjustment
-   implemented in the read-only queue; [§6.1](#61-the-display-ruling-tested)).
+   masked until clicked, and the command digest always visible ([RH-D2](#RH-D2), a designer
+   adjustment to the lead's ruling that the owner may overturn, implemented in the read-only
+   queue; [§6.1](#61-the-display-ruling-tested)).
 3. **Observed history lives in the queue's memory only**, capped at 200 entries; the
    evictions are counted and shown ([RH-D3](#RH-D3)).
 4. **Claims are limited to [§7](#7-honest-completeness-claims)'s list**; "complete history" is
    never one of them ([RH-D4](#RH-D4)).
 5. **A history entry keeps its request as last seen**, masked as pending detail is
    ([RH-D6](#RH-D6)).
-6. **A host history view reads ended records from an opt-in `yolo approve --json --ended`**,
-   ruled in [`boundary-broker.md`](../boundary-broker.md), which owns the surface
-   ([BB-D113](../boundary-broker.md#BB-D113), [§8.3](#83-routed-to-boundary-brokermd)).
+6. **A host history view reads ended records from the opt-in `yolo approve --json --ended`**,
+   ruled in [`boundary-broker.md`](../boundary-broker.md) ([BB-D113](../boundary-broker.md#BB-D113),
+   [§8.3](#83-routed-to-boundary-brokermd)) and exposed by the queue as `yolo approve --web --ended`.
 
 **Non-goals.** Mutation (the trust boundary's), the jail-side history verb
 ([`jail-history.md`](../jail-history.md) owns it), changing audit retention, and any remote or
@@ -99,22 +102,24 @@ multi-user view.
   ([`about.go`](../../../internal/brokerstore/about.go#L88)).
 - **Secret-bearing flag** *(coined here)*: one of `--body`, `--body-file`, `--field`/`-F`,
   `--raw-field`/`-f`, `--header`/`-H`, `--input`, the exact list
-  [`summaryArgv`](../../../internal/brokerstore/watch.go#L417) redacts. Not a claim that other
+  [`summaryArgv`](../../../internal/brokerstore/watch.go#L480) redacts. Not a claim that other
   values are secret-free.
 
 ## 3. Where past-request data lives today
 
 | Record | Who can read it | Written by | Lasts | Holds | Missing |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Store records | Host user; refused in a jail. `0600` files, `0700` dirs | the store, under its lock | Pruned silently 7 days after a request is decided or a grant or working entry ends ([`store.go`](../../../internal/brokerstore/store.go#L399)) | Everything, including answer kind, `via`, `until`, spend and denial note | On the CLI, every record not currently open ([§4.1](#41-the-json-surface)) |
+| Store records | Host user; refused in a jail. `0600` files, `0700` dirs | the store, under its lock | Pruned silently 7 days after a request is decided or a grant or working entry ends ([`store.go`](../../../internal/brokerstore/store.go#L425)) | Everything, including answer kind, `via`, `until`, spend and denial note | On the default CLI, every record not currently open; opt-in `--json --ended` includes records ended within the 7-day window ([§4.1](#41-the-json-surface)) |
 | Audit lines | Host user; `yolo audit` refuses in a jail ([`audit.go`](../../../internal/cli/audit.go#L69)). `0600`, re-chmodded on each append | each broker and the store's audit hook | Rotated by size: 8 MiB, four archives, about 40 MiB; no age limit ([`brokeraudit.go`](../../../internal/brokeraudit/brokeraudit.go#L38)) | request, decision, grant-used, call and evaluation events | grant end, revoke, expiry, working-set changes; how a request was answered ([§4.2](#42-the-audit-log)) |
 | Approvals twin | The workspace's jails and the host user | the store on each request write ([`record.go`](../../../internal/brokerstore/record.go#L21)) | No reaper found in `internal/approvalwait` or `internal/prune` | redacted command, state, answer, `via`, `until`, spend, denial note | other workspaces; full argv; grants; it can be edited from the jail |
-| Observed history | The queue's authenticated tab | the queue's reducer | the queue process ([RH-D3](#RH-D3)) | what the queue saw since it started | everything before it started, and anything between two polls |
+| Observed history | The queue's authenticated tab | the queue's reducer | the queue process ([RH-D3](#RH-D3)) | what the queue saw since it started (plus 7-day ended records when started with `--ended`) | everything before it started (unless `--ended` is set, and then anything older than 7 days), and anything between two polls |
 
-The store's [`Snapshot`](../../../internal/brokerstore/watch.go#L44) holds decided requests,
-ended grants and ended working entries for those 7 days, but
-[`StateView`](../../../internal/brokerstore/watch.go#L332) keeps only what is open, so no CLI
-prints them. `yolo history requests` reads the twin, per workspace, and is not a host authority
+The store's [`Snapshot`](../../../internal/brokerstore/watch.go#L39) holds decided requests,
+ended grants and ended working entries for those 7 days. Default
+[`StateView`](../../../internal/brokerstore/watch.go#L379) keeps only what is open; opt-in
+[`StateViewWithEnded`](../../../internal/brokerstore/watch.go#L385) (behind `yolo approve --json --ended`)
+includes ended records within that 7-day window along with the store's horizon note.
+`yolo history requests` reads the twin, per workspace, and is not a host authority
 ([JH-D2](../jail-history.md#JH-D2)).
 
 ## 4. Fields per adapter
@@ -128,29 +133,33 @@ is synthetic because the shipped classifier files no writes; no twin was produce
 
 ### 4.1 The JSON surface
 
-`yolo approve --json` and the `"state"` line of `--watch --json` carry pending requests, live
-grants and live working entries; watch events carry the request or grant concerned.
+Default `yolo approve --json` and the `"state"` line of `--watch --json` carry pending requests,
+live grants and live working entries; opt-in `yolo approve --json --ended` adds decided requests,
+ended grants and ended working entries within the store's 7-day retention window, together with
+`includes_ended`, `horizon_days` and `horizon_note`; watch events carry the request or grant
+concerned.
 
 | Field (RequestView) | git broker | GitHub broker | Pack call broker (CircleCI) | Agent text | Can carry secrets |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `argv` | `git-receive-pack`, then `<old> <new> <ref>` per ref and `push-option=<opt>` | canonical `gh` argv, `--flag=value` form, bodies in full | classifier argv (CLI front) or `["http"]` (HTTP front) | yes, raw: controls and bidi kept, JSON-escaped only ([`watch.go`](../../../internal/brokerstore/watch.go#L297)) | **yes** (`--body`, headers, `gh api` fields) |
+| `argv` | `git-receive-pack`, then `<old> <new> <ref>` per ref and `push-option=<opt>` | canonical `gh` argv, `--flag=value` form, bodies in full | classifier argv (CLI front) or `["http"]` (HTTP front) | yes, raw: controls and bidi kept, JSON-escaped only ([`watch.go`](../../../internal/brokerstore/watch.go#L335)) | **yes** (`--body`, headers, `gh api` fields) |
 | `command` | `argv` quoted for reading | same | same | yes; controls shown as escapes, HTML untouched, not redacted | **yes** |
-| `title`, `refs` | refs needing approval | title from `--title`, `--subject`, workflow or API path | absent: no `About` is set ([`decision.go`](../../../internal/callbroker/decision.go#L23)) | yes, terminal-safe ([`watch.go`](../../../internal/brokerstore/watch.go#L303)) | possible, uncommon |
+| `title`, `refs` | refs needing approval | title from `--title`, `--subject`, workflow or API path | absent: no `About` is set ([`decision.go`](../../../internal/callbroker/decision.go#L23)) | yes, terminal-safe ([`watch.go`](../../../internal/brokerstore/watch.go#L341)) | possible, uncommon |
 | `description` | headline plus refs | headline plus title | `a circleci request` | yes, terminal-safe | as title |
 | `action`, `target`, `headline` | yolo's words | yolo's words | headline only, generic | no | no |
 | `needs_approval` | refs nothing covered | absent | absent | yes, raw | no |
 | `repo`, `set` | repository identity, `push` | `owner/repo`, `read-write` | source name in both | no | no |
 | `jail`, `workspace` | host-asserted | host-asserted | host-asserted | no | host paths |
 | `hook_failure`, `hook_output` | user's hook, terminal-safe | same | same | no (the user's) | whatever the hook prints |
-| Grant: `id`, `request`, `coverage`, `uses_left`, `expires`, `ended`, `end_reason` | identifiers and times only | same | same | no | no |
-| Working entry `resource` | the full ref, raw | `#N` | `call:<cell>` chain | git: yes, raw ([`watch.go`](../../../internal/brokerstore/watch.go#L279)) | no |
-| Event `summary` | secret-bearing values `[redacted]`, long values elided, capped at 2048 bytes ([`watch.go`](../../../internal/brokerstore/watch.go#L376)) | same | same | yes, terminal-safe | redacted |
+| `answer`, `via`, `until`, `spent_at`, `reason`, `denial_note` | set on decided requests (`--json --ended` and decision events) | same | same | `denial_note` is human-typed; raw in JSON, terminal-safe only when printed | human feedback |
+| Grant: `id`, `request`, `coverage`, `uses_left`, `expires`, `ended`, `end_reason`, `state` | identifiers and times only | same | same | no | no |
+| Working entry: `resource`, `ended`, `end_reason`, `state` | the full ref, raw; `ended`/`end_reason`/`state` set on `--ended` | `#N` | `call:<cell>` chain | git: yes, raw ([`watch.go`](../../../internal/brokerstore/watch.go#L279)) | no |
+| Event `summary` | secret-bearing values `[redacted]`, long values elided, capped at 2048 bytes ([`watch.go`](../../../internal/brokerstore/watch.go#L439)) | same | same | yes, terminal-safe | redacted |
 
-**Held in the store, on no JSON surface:** `denial_note`, `answer`, `via`, `until`, spend time,
-lapse, close reason, policy ceiling, original argv, resource chains, HTTP digests, working-entry
-end, and every request after its decision event. A watch event's `time` is when the watcher saw
-the change ([`watch.go`](../../../internal/brokerstore/watch.go#L289)); a request's `decided` is
-the store's time, and for an expiry it is filing time plus one hour.
+**Held in the store, on no JSON surface:** lapse, policy ceiling, original argv, resource chains,
+HTTP digests, records already pruned after 7 days, and (without `--ended`) ended requests, grants
+and working entries after their event. A watch event's `time` is when the watcher saw the change
+([`watch.go`](../../../internal/brokerstore/watch.go#L326)); a request's `decided` is the store's
+time, and for an expiry it is filing time plus one hour.
 
 ### 4.2 The audit log
 
@@ -159,7 +168,7 @@ the store's time, and for an expiry it is filing time plus one hour.
 | `request` | full argv, repo, digests, workspace ([`brokercore/audit.go`](../../../internal/brokercore/audit.go#L13)) | same | digest, request id, `set: write` only ([`callbroker/audit.go`](../../../internal/callbroker/audit.go#L13)); not observed, the sample had no hook |
 | `decision` | as `request`, `outcome` allowed or denied, `grant` (a `w-` id for a `--for` answer) | same | identifiers only, `argv: null` (observed) |
 | `grant-used` | as `request`, jail = spender, `outcome: spent-before-dispatch` | same | identifiers only |
-| `call` | `argv: [git-receive-pack]` only, remote, per-ref old/new/covered-by, exit, bytes, time ([`broker.go`](../../../internal/gitbroker/broker.go#L408)) | full argv, reported agent, stdin byte count and SHA-256, exit, `gh` version, redaction count ([`daemon.go`](../../../internal/ghbroker/daemon.go#L407)) | outcome, reason, digest |
+| `call` | `argv: [git-receive-pack]` only, remote, per-ref old/new/covered-by, exit, bytes, time ([`broker.go`](../../../internal/gitbroker/broker.go#L412)) | full argv, reported agent, stdin byte count and SHA-256, exit, `gh` version, redaction count ([`daemon.go`](../../../internal/ghbroker/daemon.go#L407)) | outcome, reason, digest |
 
 Every argv in the audit is in full, every value, on every line that carries one (observed: the
 fake token in `request`, `decision` and `grant-used`). The file header says so
@@ -167,9 +176,9 @@ fake token in `request`, `decision` and `grant-used`). The file header says so
 
 **The audit records no** grant end, revoke, request expiry, working-set addition or end, or hook
 run: the store's only audit calls are request, decision, decision-withdrawn and grant-used
-([`store.go`](../../../internal/brokerstore/store.go#L752)), and
-[`Revoke`](../../../internal/brokerstore/store.go#L1362) and
-[`End`](../../../internal/brokerstore/store.go#L1407) write none (observed: `--revoke` left no
+([`store.go`](../../../internal/brokerstore/store.go#L320)), and
+[`Revoke`](../../../internal/brokerstore/store.go#L1427) and
+[`End`](../../../internal/brokerstore/store.go#L1472) write none (observed: `--revoke` left no
 line). A decision line carries no answer kind, duration, `via` or note.
 
 ### 4.3 Safe text is terminal-safe, not browser-safe
@@ -228,11 +237,11 @@ yolo already draws this line: every push surface it owns uses `summaryArgv` (the
 summary, the twin's command), and only pull surfaces carry full values. A self-updating page is a
 push surface, so it takes the same default.
 
-**Decision ([RH-D2](#RH-D2), proposed adjustment to the lead's ruling, implemented for pending requests):**
+**Decision ([RH-D2](#RH-D2), designer adjustment to the lead's ruling that the owner may overturn; implemented for pending and history requests):**
 
 - Every field is shown, as ruled, **except the value following a secret-bearing flag**, which
   shows as `--body=[hidden: 47 characters, sha256 1a2b3c4d] Show`, modeled on yolo's own elision
-  (`…[N chars, sha256 xxxxxxxx]`, [`watch.go`](../../../internal/brokerstore/watch.go#L457)) but
+  (`…[N chars, sha256 xxxxxxxx]`, [`watch.go`](../../../internal/brokerstore/watch.go#L526)) but
   hiding the whole value.
 - **Show** reveals that one value in place. Reveal state lives in page memory per request and
   value, and every value re-masks when the page becomes hidden (`visibilitychange`) or reloads.
@@ -271,18 +280,19 @@ are one toward jails: nothing the queue holds is written anywhere a jail can rea
 | :--- | :--- |
 | "Pending as of HH:MM:SS" | the fetch start of the last good snapshot |
 | "Observed since HH:MM:SS (queue start); N older entries dropped" | its own record, and its cap |
-| "Allowed / denied / refused / expired at T" for a request it saw decided | the event, with `decided` from the store; T is the store's time, not the event's |
+| "Past records come from yolo's store: Ended records are retained for 7 days, except that a record a live grant or working-set entry references can be kept longer." | `horizon_note` from an opt-in `--ended` snapshot |
+| "Allowed / denied / refused / expired at T" (with the denial note when present) for a request it saw decided or received via `--ended` | the event or `--ended` snapshot, with `decided` from the store; T is the store's time, not the event's |
 | "No longer pending; outcome not observed" | a snapshot dropped it with no event |
 | "Grant used by jail X; the use was spent before the command ran" | `grant-used` |
-| "Grant ended: used / expired / revoked" | the `end_reason` of an event it saw |
+| "Grant / working entry ended: used / expired / revoked" | the `end_reason` of a grant event or an `--ended` snapshot |
 
 | The queue must never say | Because |
 | :--- | :--- |
-| "Complete history", "all requests", "nothing else happened" | four partial records; watcher gaps are not replayed (observed) |
+| "Complete history", "all requests", "nothing else happened" | four partial records; `--ended` stops at 7 days; watcher gaps are not replayed (observed) |
 | "Denied" or "expired" from disappearance | pruning and watcher gaps also remove things |
 | "Ran", "succeeded", "pushed" from allowed or grant-used | spend happens before dispatch |
-| "Revoked by the user" from a working entry leaving | working-set changes emit no event, and end, expiry and revoke look alike in a snapshot |
-| The denial note, answer kind or duration | not on the JSON surface ([§4.1](#41-the-json-surface)) |
+| "Revoked by the user" from a working entry leaving without an `--ended` snapshot | working-set changes emit no watch event, and end, expiry and revoke look alike when an entry simply vanishes from a default snapshot |
+| A denial note, answer kind or duration that the surface did not carry | default snapshots omit ended records, and the queue never invents answer kind or duration from disappearance |
 
 **Spend before dispatch.** The store marks a use spent and writes the `grant-used` audit line
 before the broker runs the command
@@ -296,22 +306,22 @@ shown here; `yolo audit` on the host has it".
 
 ### 8.1 Gaps
 
-| Fact a history needs | Store has it | JSON surface | Audit |
+| Fact a history needs | Store has it | JSON surface (default / `--ended`) | Audit |
 | :--- | :--- | :--- | :--- |
-| Decided requests after their event | 7 days | no | `decision` line, no answer kind |
-| Answer kind, `--for` duration, `via`, denial note | yes | no | no |
-| Grant ended, and why | 7 days | only as a live event | no |
-| Revoke, who and when | yes (end reason) | only as a live event | no |
-| Request expired | yes | only as a live event | no |
-| Working-set entry added, ended, revoked | 7 days | live entries only, no events | no |
+| Decided requests after their event | 7 days | default: no; `--ended`: 7 days | `decision` line, no answer kind |
+| Answer kind, `--for` duration, `via`, denial note | yes | default: no (events carry them on decision); `--ended`: yes | no |
+| Grant ended, and why | 7 days | default: live event only; `--ended`: 7 days | no |
+| Revoke, who and when | yes (end reason) | default: live event only; `--ended`: 7 days | no |
+| Request expired | yes | default: live event only; `--ended`: 7 days | no |
+| Working-set entry added, ended, revoked | 7 days | default: live entries only, no events; `--ended`: 7 days | no |
 | Command outcome (exit) | no | no | git and GitHub `call` lines; pack lines have outcome and digest only |
 
 ### 8.2 Candidate extensions
 
 | Candidate | Gives | Verdict |
 | :--- | :--- | :--- |
-| **A. `yolo approve --json --ended`** (spelling the owner's): the same state object plus records ended within the store's 7 days, with `answer`, `via`, `until`, `spent_at`, `reason`, `denial_note` added to schema 1 | a week of complete, authoritative store history for every source, from records that exist today | **ruled first** ([BB-D113](../boundary-broker.md#BB-D113)): opt-in, additive, no new storage, the store already reads them |
-| **B. Audit events** for grant end, revoke, expiry and working-set changes, and the answer fields on `decision` | history beyond 7 days, bounded by size | **ruled second**, a separate audit-completeness item that does not block A; it also makes [boundary-broker §8](../boundary-broker.md#8-audit) true |
+| **A. `yolo approve --json --ended`** (spelling the owner's): the same state object plus records ended within the store's 7 days, with `answer`, `via`, `until`, `spent_at`, `reason`, `denial_note` added to schema 1 | a week of complete, authoritative store history for every source, from records that exist today | **ruled first ([BB-D113](../boundary-broker.md#BB-D113)) and built** (CLI `848810707`, queue `--web --ended` `744f0845f`): opt-in, additive, no new storage, the store already reads them |
+| **B. Audit events** for grant end, revoke, expiry and working-set changes, and the answer fields on `decision` | history beyond 7 days, bounded by size | **ruled second**, a separate audit-completeness item in [`boundary-broker.md`](../boundary-broker.md) that does not block A; it also makes [boundary-broker §8](../boundary-broker.md#8-audit) true |
 | C. The queue reads `audit.jsonl` itself | everything the audit has | rejected: a second reader of private host state ([`web-request-queue.md` §1](web-request-queue.md#1-scope)) |
 | D. The queue reads the twin | answer and note per workspace | rejected: jail-editable, never authority ([JH-D2](../jail-history.md#JH-D2)) |
 | E. `yolo audit --json` as the history source, unchanged | full argv for 40 MiB of every workspace | not alone: no ends, revokes or expiries; a later slice may add it behind [§6.1](#61-the-display-ruling-tested)'s masking |
@@ -322,13 +332,14 @@ Per [README §3.2](README.md#32-shared-seams-without-a-new-prerequisite-schema),
 change is ruled where the surface is owned. [OQ-BB24](../boundary-broker.md#OQ-BB24) in
 [`boundary-broker.md`'s past-requests section](../boundary-broker.md#past-requests-what-the-surface-does-not-list)
 put candidates A, B and C of [§8.2](#82-candidate-extensions) to the owner, who delegated it;
-it was ruled 2026-11-13 **A, then B** ([BB-D113](../boundary-broker.md#BB-D113)). An opt-in
-`--ended` flag on `yolo approve --json` is built (`848810707`) and the queue's use of it is the next build; audit events follow as a separate
-audit-completeness item that does not block it. The flag is additive within schema 1, leaves the
-default output unchanged, carries each ended record's workspace, and states its 7-day horizon and
-that a record a live grant or working-set entry references can be kept longer. Its build first
-confirms that ended working-set entries get the same 7-day retention, before the flag promises
-them.
+it was ruled 2026-11-13 **A, then B** ([BB-D113](../boundary-broker.md#BB-D113)). Both the
+opt-in `--ended` flag on `yolo approve --json` (`848810707`) and the queue's opt-in
+`yolo approve --web --ended` (`744f0845f`) are built; audit events follow as a separate
+audit-completeness item in [`boundary-broker.md`](../boundary-broker.md) that does not block it.
+The flag is additive within schema 1, leaves the default output unchanged, carries each ended
+record's workspace, states its 7-day horizon and that a record a live grant or working-set entry
+references can be kept longer, and relies on ended working-set entries sharing the same 7-day
+retention ([`store.go`](../../../internal/brokerstore/store.go#L465)).
 
 **What holds for the queue:**
 
@@ -356,7 +367,7 @@ per-workspace record is the broker writing a new, redacted event ([`jail-history
   `yolo history` as "Human feedback" ([`wait.go`](../../../internal/approvalwait/wait.go#L144),
   [`history.go`](../../../internal/approvalwait/history.go#L254)), as
   [OQ-BX5](../pack-brokers.md#decision-ledger) rules (2026-11-04). It is stored as typed (at most
-  500 characters, valid UTF-8, [`store.go`](../../../internal/brokerstore/store.go#L965)) and made
+  500 characters, valid UTF-8, [`store.go`](../../../internal/brokerstore/store.go#L1007)) and made
   terminal-safe only when printed. `yolo approve --help` says it is shown as feedback but not that
   the agent reads it; a future queue Deny box must say "the agent will read this".
 - **The audit is host-private by placement only.** `0600` under the broker directory, which the
@@ -415,19 +426,18 @@ per-workspace record is the broker writing a new, redacted event ([`jail-history
   watch gaps. [`reduce_test.go`](../../../internal/approvalqueue/model/reduce_test.go) covers the
   cap, the dropped count and recorded watcher gap; [`publish.go`](../../../internal/approvalqueue/model/publish.go)
   publishes the limits. No queue/browser history persistence is implemented.
+- Opt-in `--ended` history (`yolo approve --web --ended`, `744f0845f`) passes `--ended` only to
+  snapshots, splits ended requests, grants and working entries into history (never pending),
+  publishes the store's 7-day horizon note beside the not-complete disclaimer, and masks ended
+  requests through the same path as pending detail.
+  [`ended_test.go`](../../../internal/approvalqueue/model/ended_test.go),
+  [`queue_ended_test.go`](../../../internal/approvalqueue/queue_ended_test.go) and
+  [`supervisor_test.go`](../../../internal/approvalqueue/supervisor/supervisor_test.go) cover
+  opt-in snapshot routing, ended-record separation, masking and horizon publication.
 - Allow and use remain distinct from execution; the page explicitly says history is **not**
   complete. A disclaimer containing "complete" is not a completeness claim.
 
-**Existing requirements still unmet:**
-
-- Exercise Show/Hide (pending and history), tab-switch re-masking and restart behavior in a
-  real browser against the real host path; the [umbrella's runtime evidence gaps](README.md#54-the-read-only-queue-as-built-yolo-approve---web)
-  remain open.
-- Comprehensive history comes from the `yolo approve --json --ended` flag
-  [BB-D113](../boundary-broker.md#BB-D113) ruled, which is built but not yet consumed by the queue; the queue must not work
-  around it by reading store or audit files.
-
-**Real-browser witness (2026-11-27), fixtures only.** The queue web UI, started with
+**Real-browser witness (2026-11-27, `49f78cc78`), fixtures only.** The queue web UI, started with
 `--ended` and fed by the fake yolo (`approve-json-populated.json`, `approve-json-ended.json`), was
 driven in headless Chromium through the Chrome DevTools protocol. Reproduce: start
 `YOLO_QUEUE_WITNESS_DIR=<dir> YOLO_QUEUE_WITNESS_PORT=8931 go test -count=1 -short=false -run TestServeForBrowserWitness ./internal/approvalqueue`
@@ -450,17 +460,24 @@ Observed:
   working entry appeared in history with the store's 7-day horizon sentence, and none appeared
   among the pending requests.
 
-**Still open:** T1, T2 and L4 (the real host path and the real desktop opener) were not
-exercised, since the queue read a fake yolo. A real tab switch in a headed browser is also
-unverified.
+**Still open:**
+
+- Real-host and desktop-opener checks (T1, T2 and L4 in
+  [the umbrella's runtime evidence gaps](README.md#54-the-read-only-queue-as-built-yolo-approve---web)),
+  since the witness above read a fake yolo.
+- A real tab switch in a headed browser (headless Chromium never hides a tab).
+- Audit events for grant end, revoke, expiry and working-set changes (candidate B of [§8.2](#82-candidate-extensions)),
+  tracked as a separate audit-completeness item in [`boundary-broker.md`](../boundary-broker.md).
+- Graduation to `docs/reference/` via `system-doc` once the real-host and headed-browser checks
+  settle.
 
 ## Decision Ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="RH-D1"></a>RH-D1 | The read-only queue reads only `yolo approve --json` and `--watch --json`; no audit, store or twin | 2026-11-09 | [§1](#1-scope-and-verdict) | Yes: CLI supervisor |
-| <a id="RH-D2"></a>RH-D2 | Pending requests in full, except values after `summaryArgv`'s flags, masked with length and hash and revealed per value by click; digests always visible; re-mask when hidden (proposed change to the lead's ruling) | 2026-11-09 | [§6.1](#61-the-display-ruling-tested) | Yes: pending display/masking; real-browser proof outstanding |
-| <a id="RH-D3"></a>RH-D3 | Observed history in queue memory only, 200 entries, oldest evicted and counted; nothing persisted by queue or browser | 2026-11-09 | [§5](#5-retention) | Yes: memory, cap, eviction and dropped count |
-| <a id="RH-D4"></a>RH-D4 | The queue makes only the claims in the may-say table; never complete history, never inferred outcomes, never execution from use | 2026-11-09 | [§7](#7-honest-completeness-claims) | Observed-outcome labels and gap disclaimers built |
-| <a id="RH-D5"></a>RH-D5 | Comprehensive host history needs a CLI extension, routed 2026-11-13 to boundary-broker.md as [OQ-BB24](../boundary-broker.md#OQ-BB24) and ruled there the same day, delegated by the owner to Fable 5.2: an opt-in `yolo approve --json --ended` first, audit events second as a separate item ([BB-D113](../boundary-broker.md#BB-D113)) | 2026-11-09 | [§8.3](#83-routed-to-boundary-brokermd) | CLI flag built (`848810707`); the queue does not consume it yet |
-| <a id="RH-D6"></a>RH-D6 | *Implementation decision* for [§6.2](#62-the-rest-of-the-display-rules)'s last-seen rule: a request entry holds a copy of the newest request object the queue saw for its id (the filing or deciding event's, a newer snapshot's while it is still pending, or the last snapshot's when it vanishes); an update the history ranking rejects keeps the entry's copy. It is published through the same function as pending detail, so the masking cannot drift, and drawn by the same card under reveal keys of its own. Grant entries carry none | 2026-11-13 | [§6.2](#62-the-rest-of-the-display-rules) | Yes: `internal/approvalqueue/model`, `web/app.js` |
+| <a id="RH-D1"></a>RH-D1 | *Designer decision (owner may overturn):* the read-only queue reads only `yolo approve --json` (or `--json --ended`) and `--watch --json`; no audit, store or twin | 2026-11-09 | [§1](#1-scope-and-verdict) | Yes: [`internal/approvalqueue/supervisor`](../../../internal/approvalqueue/supervisor/supervisor.go) |
+| <a id="RH-D2"></a>RH-D2 | *Designer adjustment to the lead's ruling (owner may overturn):* pending and last-seen history requests in full, except values after `summaryArgv`'s flags, masked with length and hash and revealed per value by click; digests always visible; re-mask when hidden | 2026-11-09 | [§6.1](#61-the-display-ruling-tested) | Yes: [`mask.go`](../../../internal/approvalqueue/model/mask.go), [`app.js`](../../../internal/approvalqueue/web/app.js); fixture browser witness `49f78cc78`; real host and headed tab-switch open |
+| <a id="RH-D3"></a>RH-D3 | *Designer decision (owner may overturn):* observed history in queue memory only, 200 entries, oldest evicted and counted; nothing persisted by queue or browser | 2026-11-09 | [§5](#5-retention) | Yes: [`reduce.go`](../../../internal/approvalqueue/model/reduce.go), [`publish.go`](../../../internal/approvalqueue/model/publish.go) |
+| <a id="RH-D4"></a>RH-D4 | *Designer decision (owner may overturn):* the queue makes only the claims in the may-say table; never complete history, never inferred outcomes, never execution from use | 2026-11-09 | [§7](#7-honest-completeness-claims) | Yes: [`publish.go`](../../../internal/approvalqueue/model/publish.go), [`app.js`](../../../internal/approvalqueue/web/app.js) |
+| <a id="RH-D5"></a>RH-D5 | Comprehensive host history needs a CLI extension, routed 2026-11-13 to [`boundary-broker.md`](../boundary-broker.md) as [OQ-BB24](../boundary-broker.md#OQ-BB24) and ruled there the same day, delegated by the owner to Fable 5.2: an opt-in `yolo approve --json --ended` first, audit events second as a separate item ([BB-D113](../boundary-broker.md#BB-D113)) | 2026-11-09 | [§8.3](#83-routed-to-boundary-brokermd) | Yes for A: CLI `--json --ended` (`848810707`) and queue `--web --ended` (`744f0845f`); B (audit events) is a separate [`boundary-broker.md`](../boundary-broker.md) item |
+| <a id="RH-D6"></a>RH-D6 | *Implementation decision (owner may overturn)* for [§6.2](#62-the-rest-of-the-display-rules)'s last-seen rule: a request entry holds a copy of the newest request object the queue saw for its id (the filing or deciding event's, a newer snapshot's while it is still pending, or the last snapshot's when it vanishes); an update the history ranking rejects keeps the entry's copy. It is published through the same function as pending detail, so the masking cannot drift, and drawn by the same card under reveal keys of its own. Grant entries carry none | 2026-11-13 | [§6.2](#62-the-rest-of-the-display-rules) | Yes: [`internal/approvalqueue/model`](../../../internal/approvalqueue/model/), [`app.js`](../../../internal/approvalqueue/web/app.js) |

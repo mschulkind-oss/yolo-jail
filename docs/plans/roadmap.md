@@ -59,9 +59,9 @@ needs a ruling or a Mac sits in the others.
    the maintainer set its order on 2026-10-23: brokered sources with read and write sets, actionable toasts, a host
    CLI to view and approve, a web UI out of tree on that CLI, then a talk about merging it. The agent steps now:
    - [The approval queue's history](../design/approval-experience/request-history-and-privacy.md): the opt-in
-     `yolo approve --json --ended` that [BB-D113](../design/boundary-broker.md#BB-D113) ruled, under its four
-     conditions is built; the queue does not read it yet. Last-seen detail and its real-browser masking witness
-     (`49f78cc78`) are complete.
+     `yolo approve --json --ended` (`848810707`) and queue `--web --ended` (`744f0845f`) that
+     [BB-D113](../design/boundary-broker.md#BB-D113) ruled are built, and the fixture real-browser masking witness
+     (`49f78cc78`) ran; real-host checks (T1, T2, L4) and a headed-browser tab switch remain before graduation.
    - [Pack brokers](../design/pack-brokers.md): [the HTTP plan](../design/pack-brokers-http-plan.md)'s Task 4
      publication path is built with no client listed, so publication stays off; audit a real HTTP client, then run
      its nested two-jail replay test.
