@@ -1,18 +1,22 @@
 ---
 title: "Installing and managing Claude Code mods in yolo, compared with what yolo built for pi extensions"
 date: 2026-10-03
-status: in-review
-stage: DESIGN
-next: "Rule OQ-MOD1 to OQ-MOD3, which hold build-order steps 4 to 6. Steps 1 to 3 (the hooks-module line, the user-guide page, and the jail delivering a root plugin with no skills folder) were built on 2026-10-03"
+status: accepted
+stage: DECIDED
+next: "Build MOD-D1 (G3 + G4), run the live relocated-seed check then build MOD-D2 (G5), and build MOD-D3 (overlay disclosure + guide update). Steps 1 to 3 (G1, G2, G10) are built; G6 waits on building agent-directory-map.md (AM-D28)"
 tags: [research, claude, mods, plugins, hooks-modules, marketplaces, packs, pi, extensions, seed-directory]
-summary: "yolo needs much less for Claude Code mods than it built for pi extensions. Claude installs, pins, updates and cleans up its own plugins, and a mod installs as a plugin. So yolo should carry Claude's settings, not build a second installer. Most of that already works: your host settings reach every jail, a pack can add a marketplace and enable a plugin, and `yolo config promote` spreads an in-jail install to every jail. What is missing: the plugin disclosure cannot see a mod on main, no user-guide page says any of this, a mod with no skills folder reaches the host but never a jail, a mod's own repository cannot be a `packs` entry without a wrapper, the host's installed plugin files never reach a jail, and an organization policy can silently block yolo's whole plugin route. Three rulings are owed."
+summary: "yolo needs much less for Claude Code mods than it built for pi extensions. Claude installs, pins, updates and cleans up its own plugins, and a mod installs as a plugin. So yolo should carry Claude's settings, not build a second installer. Steps 1 to 3 (hooks-module launch disclosure, the user-guide page, and jail delivery of a root plugin with no skills folder) are built on main. OQ-MOD1 to OQ-MOD3 are settled 2026-12-02 as designer decisions MOD-D1 to MOD-D3 (reversible by the owner): a manifest-less root-plugin pack delivers whole, every matching-OS/arch claude jail mounts the host's plugins root read-only as a seed (after one live check), and any pack may enable a marketplace plugin via config-overlay with an unsuppressible launch disclosure line."
 ---
 
 # Installing and managing Claude Code mods in yolo, compared with what yolo built for pi extensions
 
-**Status:** 2026-10-03, research. The research itself changed nothing in the tree; build-order steps 1 to 3 landed the same day (the hooks-module line is `043f8e08b`). The maintainer asked: *"Is there anything we need
-to add to make the Claude Code mods easier to install and manage, similarly to how we did something for pi
-extensions?"*
+**Status:** 2026-12-02 (audited at `441ea47cf`). Research conducted 2026-10-03; build-order steps 1 to 3
+landed on `main` (G1 hooks-module disclosure `043f8e08b`, G2 user-guide page `976dfff32` at
+[`userguide/guides/claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md), and
+G10 jail root-plugin delivery `8d0e86bf5`). [OQ-MOD1](#OQ-MOD1) to [OQ-MOD3](#OQ-MOD3) are settled
+2026-12-02 as designer decisions [MOD-D1](#MOD-D1) to [MOD-D3](#MOD-D3) (reversible by the owner). The
+maintainer asked: *"Is there anything we need to add to make the Claude Code mods easier to install and
+manage, similarly to how we did something for pi extensions?"*
 
 How this round was done:
 
@@ -33,13 +37,18 @@ reference. **MEASURED**: run here, or read from a file in this jail. **INFERRED*
 
 > **In short.** Much less than pi needed. pi's own installer keeps no lockfile, shares nothing across jails and
 > updates only when asked, so yolo built a shared store and a refresh around it. Claude's has marketplaces,
-> versions, auto-update, dependency installs and cleanup, and a mod installs as a plugin. So yolo should compose Claude's settings and place plugin trees,
-> never run Claude's installer. Most of that works today. Three small builds need no ruling: a disclosure line that
-> names a hooks module, a user-guide page, and a fix so a jail receives a mod that has no skills folder, as the host
-> already does ([G10](#g10-a-mod-with-no-skills-folder-reaches-the-host-but-no-jail)). Three rulings decide the rest: whether a mod's repository can be a
-> `packs` entry by itself ([OQ-MOD1](#OQ-MOD1)), whether every jail sees the host's installed plugins read-only
-> ([OQ-MOD2](#OQ-MOD2)), and whether a pack may enable a marketplace plugin and let Claude install it
-> ([OQ-MOD3](#OQ-MOD3)).
+> versions, auto-update, dependency installs and cleanup, and a mod installs as a plugin. So yolo should compose
+> Claude's settings and place plugin trees, never run Claude's installer. Steps 1 to 3 — the hooks-module
+> disclosure line ([G1](#g1-the-disclosure-cannot-see-a-mod-on-main)), the user-guide page
+> ([G2](#g2-no-user-guide-page-says-how-to-bring-a-plugin-or-mod)), and jail delivery of a root plugin with no
+> skills folder ([G10](#g10-a-mod-with-no-skills-folder-reaches-the-host-but-no-jail)) — are built on `main`.
+> Designer decisions [MOD-D1](#MOD-D1) to [MOD-D3](#MOD-D3) (2026-12-02, reversible by the owner) settle the
+> rest: a manifest-less root-plugin repository delivers whole as a `packs` entry, matching-OS/arch claude jails
+> mount the host's plugins root read-only as a seed (after one live check), and any pack may enable a marketplace
+> plugin via `config-overlay` with an unsuppressible launch disclosure line.
+
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#5-decision-ledger));
+[MOD-D1](#MOD-D1) to [MOD-D3](#MOD-D3) are designer decisions that the owner may overturn.
 
 ## Terms used here
 
@@ -73,23 +82,23 @@ already does the job, and yolo only has to carry its settings.
 
 | Capability | pi extensions in yolo today | Claude plugins and mods in yolo today | Claude Code's own mechanism | Gap? |
 | :--- | :--- | :--- | :--- | :--- |
-| **Declare in a pack** | `config-list` appends to pi's `packages` ([pack-system.md](../reference/pack-system.md#adding-entries-to-an-array-config-list)); `files` places one extension file each ([packs/pi/pack.toml](../../packs/pi/pack.toml)) | A plugin tree in a `namespaced` pack ([pluginpack.go:374-382](../../internal/pluginpack/pluginpack.go#L374-L382)), scaffolded by `yolo pack init --from-plugin` ([packinitplugin.go:57-83](../../internal/cli/packinitplugin.go#L57-L83)). A `config-overlay` can add `enabledPlugins` keys (INFERRED from [the overlay rules](../reference/pack-system.md#overlay-rules)) | No pack concept. A mod is a folder with `.claude-plugin/plugin.json` and a `hooks/hooks.json` naming `modules` ([Create a mod](https://code.claude.com/docs/en/plugins/mods/create#write-a-mod-yourself)) | [G3](#g3-a-mods-repository-is-not-a-pack-by-itself), [G10](#g10-a-mod-with-no-skills-folder-reaches-the-host-but-no-jail) |
+| **Declare in a pack** | `config-list` appends to pi's `packages` ([pack-system.md](../reference/pack-system.md#adding-entries-to-an-array-config-list)); `files` places one extension file each ([packs/pi/pack.toml](../../packs/pi/pack.toml)) | A plugin tree in a pack declaring `skills_tier = "namespaced"` ([pluginpack.go](../../internal/pluginpack/pluginpack.go), [PN-D14](../reference/pack-system.md#PN-D14)), scaffolded as `pack.toml` by `yolo pack init --from-plugin` ([packinitplugin.go](../../internal/cli/packinitplugin.go)). A `config-overlay` can add `enabledPlugins` keys ([overlay rules](../reference/pack-system.md#overlay-rules)) | No pack concept. A mod is a folder with `.claude-plugin/plugin.json` and a `hooks/hooks.json` naming `modules` ([Create a mod](https://code.claude.com/docs/en/plugins/mods/create#write-a-mod-yourself)) | [G3](#g3-a-mods-repository-is-not-a-pack-by-itself) ([MOD-D1](#MOD-D1)); [G10](#g10-a-mod-with-no-skills-folder-reaches-the-host-but-no-jail) (built) |
 | **Install from npm** | pi installs `npm:` entries into the shared store; yolo runs no npm ([packs/pi/pack.toml](../../packs/pi/pack.toml)) | Nothing | An `npm` plugin source in a marketplace entry. A plugin's own `package.json` dependencies install with `--ignore-scripts` under 60 s ([loading reference](https://code.claude.com/docs/en/plugins/loading#nodejs-package-dependencies)). 2.1.288 also carries `claude plugin install <package>@npm`, straight from a registry and gated per account (*"Installing plugins straight from an npm registry (`<package>@npm`) is not enabled for this account"*); MEASURED: binary strings and `install --help`'s `--registry`, not in the docs fetched | *Claude's* |
-| **Install from git** | pi clones `git:` entries per workspace; immutable per-commit trees are built only on a held branch ([the held store](../design/pi-extension-store-builds.md#the-held-store)) | A git pack holding the plugin, a subdirectory allowed, pinned in `packs.lock.json` ([addr.go:7-12](../../internal/packsrc/addr.go#L7-L12); [pack-system.md](../reference/pack-system.md#fetch-refresh-lock)) | `github`, `git` and `git-subdir` plugin sources ([loading reference](https://code.claude.com/docs/en/plugins/loading#how-claude-code-computes-the-version)) | [G3](#g3-a-mods-repository-is-not-a-pack-by-itself) |
+| **Install from git** | pi clones `git:` entries per workspace; immutable per-commit trees are built only on a held branch ([the held store](../design/pi-extension-store-builds.md#the-held-store)) | A git pack holding the plugin, a subdirectory allowed, pinned in `packs.lock.json` ([addr.go:7-12](../../internal/packsrc/addr.go#L7-L12); [pack-system.md](../reference/pack-system.md#fetch-refresh-lock)) | `github`, `git` and `git-subdir` plugin sources ([loading reference](https://code.claude.com/docs/en/plugins/loading#how-claude-code-computes-the-version)) | [G3](#g3-a-mods-repository-is-not-a-pack-by-itself) ([MOD-D1](#MOD-D1)) |
 | **Install from a local path** | A local path in `packages`, loaded in place ([pack-system.md, pi packages](../reference/pack-system.md#pi-packages)) | A `file://` pack holding the plugin. Also, with no yolo code: a plugin in the workspace's own `.claude/skills/<name>/` loads in place as a project skills-folder plugin, since the claude pack pre-accepts the workspace's trust dialog ([packs/claude/pack.toml](../../packs/claude/pack.toml)). MEASURED with a scratch config: `list --json` skips such a folder until `.claude.json` trusts it, then shows `<name>@skills-dir`, scope `project`, enabled | `--plugin-dir` and `CLAUDE_CODE_PLUGIN_DIRS` (`@inline`, one session), a `directory` marketplace loaded in place, the user and project skills folders ([loading reference](https://code.claude.com/docs/en/plugins/loading#in-place-and-copied-plugins)) | — |
-| **Install from a marketplace** | pi has none | Never by yolo ([packdecl.go:176-186](../../internal/packdecl/packdecl.go#L176-L186)). Your own `/plugin install` in a jail lands in that workspace's `~/.claude` ([packs/claude/pack.toml](../../packs/claude/pack.toml)) | `claude plugin install name@marketplace`, copied to `cache/<marketplace>/<plugin>/<version>/` ([loading reference](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk)). Scope `user` (the default), `project` or `local` picks only which settings file records `enabledPlugins`; the files land in the plugins root either way ([Install plugins](https://code.claude.com/docs/en/plugins/install#choose-an-install-scope); `install --help`). `/plugin install` opens a panel to choose the scope; the shell verb asks only before running a command a marketplace declares (`install --help`'s `-y`) | *Claude's*; [OQ-MOD3](#OQ-MOD3) |
-| **Where it lands, and its scope** | npm: one store per machine. git: per workspace ([packs/pi/pack.toml](../../packs/pi/pack.toml)). `files`: a read-only mount per launch | A wrapped plugin: `~/.claude/skills/<plugin>/`, a read-only copy per launch in a jail ([assemble.go:873-879](../../internal/cli/run/assemble.go#L873-L879)). Claude's own installs and `dev-mods`: per workspace | Plugins root per user, `@inline` per session, `~/.claude/dev-mods/<session>/` per session ([Create a mod](https://code.claude.com/docs/en/plugins/mods/create#ask-claude-for-a-mod)) | [G5](#g5-the-hosts-installed-plugins-never-reach-a-jail), [G7](#g7-a-mods-saved-state-is-per-workspace) |
-| **Enable** | A file in pi's extensions folder, or an entry in `packages`, is loaded ([pack-system.md, pi packages](../reference/pack-system.md#pi-packages)) | A skills-folder plugin is on by default, so yolo writes no `enabledPlugins` ([derive.lua:550-561](../../packs/claude/derive.lua#L550-L561)). Your host `enabledPlugins` fold in ([packs/claude/pack.toml](../../packs/claude/pack.toml); [prism_claude_test.go:179-200](../../internal/entrypoint/prism_claude_test.go#L179-L200)) | `enabledPlugins`, merged key by key over six sources ([loading reference](https://code.claude.com/docs/en/plugins/loading#find-where-a-plugin-is-enabled)) | — |
-| **Update and pin** | `pi update --extensions` before launch, hourly ([packs/pi/pack.toml](../../packs/pi/pack.toml); [prelaunchrefresh.go:85-92](../../internal/entrypoint/prelaunchrefresh.go#L85-L92)). Pins are pi's grammar; yolo pins nothing | A wrapped plugin moves with its pack: a commit never moves, a branch at most hourly ([pack-system.md](../reference/pack-system.md#fetch-refresh-lock)). A `--from-plugin` copy never updates ([packinitplugin.go:152-155](../../internal/cli/packinitplugin.go#L152-L155)) | Version from the manifest, the entry, or the commit. Auto-update after the first message, on by default for `claude-plugins-official` and marketplaces added from claude.ai, off for third-party ones unless their entry sets `autoUpdate`, and off under background-traffic-off ([loading reference](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)) | [G8](#g8-marketplace-mods-do-not-auto-update-under-two-profiles) |
-| **Share across workspaces** | One mutable store per machine, ruled a leak on 2026-09-26; the fix is held ([`pi-extension-store-builds.md` OQ-5](../design/pi-extension-store-builds.md#OQ-5)) | Pack trees come from one machine pack store, placed per launch. Claude's own installs are per workspace. The host's `~/.claude/plugins` reaches no jail (READ: nothing mounts it). The claude.ai sync runs per workspace: this workspace's `~/.claude/plugins/synced/` exists (MEASURED) | A read-only seed directory ([Seed containers and CI](https://code.claude.com/docs/en/plugins/org#seed-containers-and-ci)). Plugins turned on for your claude.ai account load as `<name>@synced` in every session signed in with it, not under `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` or a token-only credential ([synced plugins](https://code.claude.com/docs/en/plugins/loading#synced-plugins)) | [G5](#g5-the-hosts-installed-plugins-never-reach-a-jail), [OQ-MOD2](#OQ-MOD2) |
-| **Reach: jail (podman)** | Store linked by the `shared_directory` hook ([packhooks.go:69](../../internal/entrypoint/packhooks.go#L69)) | Skills folder mounted read-only (MEASURED: `touch` there fails with `Read-only file system`) | — | — |
-| **Reach: `yolo host`** | pi manages the real `~/.pi/agent`, with no pre-launch refresh ([host.go:661-669](../../internal/cli/host.go#L661-L669)) | `yolo host apply` writes a wrapped plugin into the real `~/.claude/skills`, replaced whole on change ([plugin.go:89-184](../../internal/hostskills/plugin.go#L89-L184)). `yolo host apply` writes yolo's LSP plugin there too ([at the host](../reference/mcp-configuration.md#at-the-host-yolo-host-apply-writes-it)) | The real plugins root | — |
-| **Reach: macos-user** | Store mirrored into the workspace sidecar ([darwinhomelayout.go:107-112](../../internal/entrypoint/darwinhomelayout.go#L107-L112)) | Skills copied into the sandbox home, read-only; not yet measured on a Mac ([settings-per-setup.md:475](../../userguide/reference/settings-per-setup.md#L475)) | — | Unmeasured |
-| **Reach: Apple Container** | The machine store is a bind mount, its lock a `mkdir` because each jail is its own VM ([pi-extensions.md §17.3](../reference/pi-extensions.md#173-the-concurrency-tier)) | Skills as on podman ([settings-per-setup.md:459](../../userguide/reference/settings-per-setup.md#L459)). A pack `mount` is dropped there ([pack-system.md:1377-1381](../reference/pack-system.md#L1377-L1381)) | — | [OQ-MOD2](#OQ-MOD2) |
-| **Remove on deselect** | Gone at the next launch; at the host, inserted entries stay once their owner pack is gone too ([pack-system.md:2209-2216](../reference/pack-system.md#L2209-L2216)) | Gone at the next launch; at the host, a dropped pack's skills are archived behind a prompt ([pack-system.md:2407-2420](../reference/pack-system.md#L2407-L2420)) | `claude plugin uninstall`; old versions go 14 days after they are orphaned ([loading reference](https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions)) | — |
-| **Disclosure** | `files` and `config-list` print nothing at launch ([packloopholes.go:200-207](../../internal/cli/run/packloopholes.go#L200-L207)) | A wrapped plugin's declared hooks, MCP and LSP servers print per claim as code ([packloopholes.go:184-199](../../internal/cli/run/packloopholes.go#L184-L199)). On main a hooks module at Claude's default location is invisible ([pluginpack.go:153-166](../../internal/pluginpack/pluginpack.go#L153-L166)). A `config-overlay` that enables a marketplace plugin prints nothing ([packloopholes.go:203](../../internal/cli/run/packloopholes.go#L203)), nor does a plugin in the workspace's `.claude/skills/` | `claude plugin validate` prints `hooks:` and `calls:` ([Mods overview](https://code.claude.com/docs/en/plugins/mods/overview#list-what-a-mod-does-before-you-install-one)) | [G1](#g1-the-disclosure-cannot-see-a-mod-on-main) |
-| **Validate and test** | Nothing pi-specific | yolo runs no Claude command on a pack | `claude plugin validate [--strict]`, `claude plugin test` with no session, sign-in or network, `details`, `eval` ([Create a mod](https://code.claude.com/docs/en/plugins/mods/create#check-what-claude-code-reads-from-your-mod)). `claude plugin test` in a folder holding no mod says whether mods can load here at all, though not whether an allowlist drops the skills folder ([Check whether mods can load](https://code.claude.com/docs/en/plugins/mods/troubleshoot#check-whether-mods-can-load)) | [G1](#g1-the-disclosure-cannot-see-a-mod-on-main) |
-| **Author a mod** | pi loads a file in place | In a jail, `~/.claude/dev-mods` is writable and kept per workspace (MEASURED). So is the workspace's `.claude/skills/`, which Claude watches like the user skills folder (reference:68). `claude plugin init` scaffolds into the read-only `~/.claude/skills`, so it cannot work there (INFERRED from the measured mount), and it scaffolds a plugin of command hooks, not a mod (reference:9). Nothing documents any of this | Claude writes the mod into `dev-mods` and hot-reloads it after *Enable for this session*; it loads only in that session, and the folder is deleted after `cleanupPeriodDays` ([Create a mod](https://code.claude.com/docs/en/plugins/mods/create#use-the-mod-in-other-sessions)). It lays type declarations and a `tsconfig.json` into that folder and any `--plugin-dir` folder at each load ([reference:40-49](#sources)) | [G2](#g2-no-user-guide-page-says-how-to-bring-a-plugin-or-mod), [G4](#g4---from-plugin-copies-claudes-generated-files) |
+| **Install from a marketplace** | pi has none | Never by yolo ([packdecl.go](../../internal/packdecl/packdecl.go)). Your own `/plugin install` in a jail lands in that workspace's `~/.claude` ([packs/claude/pack.toml](../../packs/claude/pack.toml)) | `claude plugin install name@marketplace`, copied to `cache/<marketplace>/<plugin>/<version>/` ([loading reference](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk)). Scope `user` (the default), `project` or `local` picks only which settings file records `enabledPlugins`; the files land in the plugins root either way ([Install plugins](https://code.claude.com/docs/en/plugins/install#choose-an-install-scope); `install --help`). `/plugin install` opens a panel to choose the scope; the shell verb asks only before running a command a marketplace declares (`install --help`'s `-y`) | *Claude's*; [MOD-D3](#MOD-D3) |
+| **Where it lands, and its scope** | npm: one store per machine. git: per workspace ([packs/pi/pack.toml](../../packs/pi/pack.toml)). `files`: a read-only mount per launch | A wrapped plugin: `~/.claude/skills/<namespace>-<plugin>/` (or `<plugin>/` when `bare = true`), a read-only copy per launch in a jail ([assemble.go](../../internal/cli/run/assemble.go), [pack-system.md](../reference/pack-system.md#delivered-names)). Claude's own installs and `dev-mods`: per workspace | Plugins root per user, `@inline` per session, `~/.claude/dev-mods/<session>/` per session ([Create a mod](https://code.claude.com/docs/en/plugins/mods/create#ask-claude-for-a-mod)) | [G5](#g5-the-hosts-installed-plugins-never-reach-a-jail) ([MOD-D2](#MOD-D2)), [G7](#g7-a-mods-saved-state-is-per-workspace) |
+| **Enable** | A file in pi's extensions folder, or an entry in `packages`, is loaded ([pack-system.md, pi packages](../reference/pack-system.md#pi-packages)) | A skills-folder plugin is on by default, so yolo writes no `enabledPlugins` ([derive.lua](../../packs/claude/derive.lua)). Your host `enabledPlugins` fold in ([packs/claude/pack.toml](../../packs/claude/pack.toml); [prism_claude_test.go:179-200](../../internal/entrypoint/prism_claude_test.go#L179-L200)) | `enabledPlugins`, merged key by key over six sources ([loading reference](https://code.claude.com/docs/en/plugins/loading#find-where-a-plugin-is-enabled)) | — |
+| **Update and pin** | `pi update --extensions` before launch, hourly ([packs/pi/pack.toml](../../packs/pi/pack.toml); [prelaunchrefresh.go](../../internal/entrypoint/prelaunchrefresh.go)). Pins are pi's grammar; yolo pins nothing | A wrapped plugin moves with its pack: a commit never moves, a branch at most hourly ([pack-system.md](../reference/pack-system.md#fetch-refresh-lock)). A `--from-plugin` copy never updates ([packinitplugin.go](../../internal/cli/packinitplugin.go)) | Version from the manifest, the entry, or the commit. Auto-update after the first message, on by default for `claude-plugins-official` and marketplaces added from claude.ai, off for third-party ones unless their entry sets `autoUpdate`, and off under background-traffic-off ([loading reference](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)) | [G8](#g8-marketplace-mods-do-not-auto-update-under-two-profiles) |
+| **Share across workspaces** | One mutable store per machine, ruled a leak on 2026-09-26; the fix is held ([`pi-extension-store-builds.md` OQ-5](../design/pi-extension-store-builds.md#OQ-5)) | Pack trees come from one machine pack store, placed per launch. Claude's own installs are per workspace. The host's `~/.claude/plugins` reaches no jail yet (READ: nothing mounts it; settled to mount read-only as a seed in [MOD-D2](#MOD-D2)). The claude.ai sync runs per workspace: this workspace's `~/.claude/plugins/synced/` exists (MEASURED) | A read-only seed directory ([Seed containers and CI](https://code.claude.com/docs/en/plugins/org#seed-containers-and-ci)). Plugins turned on for your claude.ai account load as `<name>@synced` in every session signed in with it, not under `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` or a token-only credential ([synced plugins](https://code.claude.com/docs/en/plugins/loading#synced-plugins)) | [G5](#g5-the-hosts-installed-plugins-never-reach-a-jail) ([MOD-D2](#MOD-D2)) |
+| **Reach: jail (podman)** | Store linked by the `shared_directory` hook ([packhooks.go](../../internal/entrypoint/packhooks.go)) | Skills folder mounted read-only (MEASURED: `touch` there fails with `Read-only file system`) | — | — |
+| **Reach: `yolo host`** | pi manages the real `~/.pi/agent`, with no pre-launch refresh ([host.go](../../internal/cli/host.go)) | `yolo host apply` writes a wrapped plugin into the real `~/.claude/skills`, replaced whole on change ([plugin.go](../../internal/hostskills/plugin.go)). `yolo host apply` writes yolo's LSP plugin there too ([at the host](../reference/mcp-configuration.md#at-the-host-yolo-host-apply-writes-it)) | The real plugins root | — |
+| **Reach: macos-user** | Store mirrored into the workspace sidecar ([darwinhomelayout.go](../../internal/entrypoint/darwinhomelayout.go)) | Skills copied into the sandbox home, read-only; not yet measured on a Mac ([settings-per-setup.md](../../userguide/reference/settings-per-setup.md#what-a-pack-can-contribute-per-setup)) | — | Unmeasured |
+| **Reach: Apple Container** | The machine store is a bind mount, its lock a `mkdir` because each jail is its own VM ([pi-extensions.md §17.3](../reference/pi-extensions.md#173-the-concurrency-tier)) | Skills as on podman ([settings-per-setup.md](../../userguide/reference/settings-per-setup.md#what-a-pack-can-contribute-per-setup)). A pack `mount` is dropped there ([settings-per-setup.md](../../userguide/reference/settings-per-setup.md#what-a-pack-can-contribute-per-setup)) | — | [MOD-D2](#MOD-D2) |
+| **Remove on deselect** | Gone at the next launch; at the host, inserted entries stay once their owner pack is gone too ([pack-system.md](../reference/pack-system.md#adding-entries-to-an-array-config-list)) | Gone at the next launch; at the host, a dropped pack's skills are archived behind a prompt ([pack-system.md](../reference/pack-system.md#retiring-a-dropped-packs-host-output)) | `claude plugin uninstall`; old versions go 14 days after they are orphaned ([loading reference](https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions)) | — |
+| **Disclosure** | `files` and `config-list` print nothing at launch ([packloopholes.go](../../internal/cli/run/packloopholes.go)) | A wrapped plugin's declared and default-location hooks (including hooks modules with `claude plugin validate <dir>`, built in `043f8e08b`), MCP and LSP servers print per claim as code ([packloopholes.go](../../internal/cli/run/packloopholes.go), [pluginpack.go](../../internal/pluginpack/pluginpack.go)). A `config-overlay` that enables a marketplace plugin prints nothing yet (settled to disclose in [MOD-D3](#MOD-D3)), nor does a plugin in the workspace's `.claude/skills/` | `claude plugin validate` prints `hooks:` and `calls:` ([Mods overview](https://code.claude.com/docs/en/plugins/mods/overview#list-what-a-mod-does-before-you-install-one)) | [G1](#g1-the-disclosure-cannot-see-a-mod-on-main) (built), [MOD-D3](#MOD-D3) |
+| **Validate and test** | Nothing pi-specific | yolo runs no Claude command on a pack | `claude plugin validate [--strict]`, `claude plugin test` with no session, sign-in or network, `details`, `eval` ([Create a mod](https://code.claude.com/docs/en/plugins/mods/create#check-what-claude-code-reads-from-your-mod)). `claude plugin test` in a folder holding no mod says whether mods can load here at all, though not whether an allowlist drops the skills folder ([Check whether mods can load](https://code.claude.com/docs/en/plugins/mods/troubleshoot#check-whether-mods-can-load)) | [G1](#g1-the-disclosure-cannot-see-a-mod-on-main) (built) |
+| **Author a mod** | pi loads a file in place | In a jail, `~/.claude/dev-mods` is writable and kept per workspace (MEASURED). So is the workspace's `.claude/skills/`, which Claude watches like the user skills folder (reference:68). `claude plugin init` scaffolds into the read-only `~/.claude/skills`, so it cannot work there (INFERRED from the measured mount), and it scaffolds a plugin of command hooks, not a mod (reference:9). Documented in [`claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md) | Claude writes the mod into `dev-mods` and hot-reloads it after *Enable for this session*; it loads only in that session, and the folder is deleted after `cleanupPeriodDays` ([Create a mod](https://code.claude.com/docs/en/plugins/mods/create#use-the-mod-in-other-sessions)). It lays type declarations and a `tsconfig.json` into that folder and any `--plugin-dir` folder at each load ([reference:40-49](#sources)) | [G2](#g2-no-user-guide-page-says-how-to-bring-a-plugin-or-mod) (built), [G4](#g4---from-plugin-copies-claudes-generated-files) |
 | **Version floor and rollout flag** | `node_floor` ([packs/pi/pack.toml](../../packs/pi/pack.toml)) | None. A jail installs the latest Claude ([packs/claude/pack.toml](../../packs/claude/pack.toml)) | Mods need 2.1.287 or later ([Mods overview](https://code.claude.com/docs/en/plugins/mods/overview#turn-mods-on-or-off)), behind a remote rollout flag that defaults on ([footer research §5](claude-code-extensions-footer.md#5-what-it-cannot-do-and-what-it-costs)) | [G9](#g9-no-claude-version-floor-a-pack-can-declare) |
 | **Managed policy** | None | Nothing reads or reports it | An allowlist without `{"source": "skills-dir"}` stops skills-folder plugins and the mods Claude writes; `disableSideloadFlags` stops `--plugin-dir`, `CLAUDE_CODE_PLUGIN_DIRS` and the mods Claude writes; `allowManagedModsOnly` stops every user mod ([control matrix](https://code.claude.com/docs/en/plugins/org#control-matrix); [admin guide](https://code.claude.com/docs/en/plugins/mods/admin#decide-whether-to-leave-mods-on)). In 2.1.288 any `strictPluginOnlyCustomization` lock also skips the skills-folder scan (MEASURED: minified binary strings; the docs name only plain skills) | [G6](#g6-an-organization-policy-silently-blocks-the-whole-route) |
 
@@ -108,7 +117,7 @@ versions, caches and updates on its own, so the pi mechanisms mostly do not carr
   launch would be a vendor install verb in a jail. **Verdict: rejected.**
 - **A yolo-built seed is ruled out.** Building one means running `claude plugin install` into a scratch plugins
   root: a vendor install verb filling a vendor cache. The placer principle says no vendor install verb runs in a
-  jail and no vendor cache is filled ([pi-pack-extensions.md:187-188](../design/pi-pack-extensions.md#L187-L188)),
+  jail and no vendor cache is filled ([pi-pack-extensions.md](../design/pi-pack-extensions.md)),
   and a seed built on the host still breaks the second half. It is the same reason yolo's
   LSP plugin was kept off marketplace ids ([OQ-LSP1](../reference/mcp-configuration.md#oq-lsp1)). **Verdict:
   rejected.**
@@ -126,9 +135,9 @@ cited; not run end to end):
    ([loading reference](https://code.claude.com/docs/en/plugins/loading#plugins-and-marketplaces-that-arent-on-disk-at-session-start)).
    Today your host declares none (MEASURED: `enabledPlugins: {}`, no `extraKnownMarketplaces`).
 2. **An in-jail install can be spread to every jail.** A `/plugin install` writes the same two keys into the
-   jail's settings, which yolo captures per workspace. `yolo config promote claude/settings`, run on the host,
-   turns them into declared entries in your local pack, *"which renders in every jail and on the host"*
-   (`yolo config --help`, READ).
+   jail's settings, which yolo captures per workspace. `yolo surface promote claude/settings` (formerly
+   `yolo config promote`, [surfacecmd.go](../../internal/cli/surfacecmd.go)), run on the host,
+   turns them into declared entries in your local pack, which renders in every jail and on the host.
 3. **A pack can do the same.** A `config-overlay` on `claude/settings` may set `managed` keys
    ([overlay rules](../reference/pack-system.md#overlay-rules)). `enabledPlugins` is an object map, so the entry
    merges beside yours. pi needed `config-list` because its `packages` is an array; Claude's map does not
@@ -137,9 +146,10 @@ cited; not run end to end):
    or `git-subdir` source that a `sha` pins to one commit
    ([`extraKnownMarketplaces`](https://code.claude.com/docs/en/settings-reference#extraknownmarketplaces);
    [plugin sources](https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-sources)). So one mod
-   repository becomes one settings entry, pinned, with Claude doing the fetch. The overlay prints nothing at
-   launch ([packloopholes.go:203](../../internal/cli/run/packloopholes.go#L203)). Whether a pack should do this
-   is [OQ-MOD3](#OQ-MOD3).
+   repository becomes one settings entry, pinned, with Claude doing the fetch. Today the overlay prints nothing at
+   launch ([packloopholes.go](../../internal/cli/run/packloopholes.go)). Under designer decision
+   [MOD-D3](#MOD-D3) (2026-12-02, reversible by the owner), any pack may declare these keys, and enabling plugins
+   via `config-overlay` gets an unsuppressible launch disclosure line naming the pack and the enabled plugin ids.
 4. **A mod kept in the repository already loads.** A plugin in the workspace's own `.claude/skills/<name>/`
    loads as a project skills-folder plugin, because the claude pack pre-accepts the workspace's trust dialog
    ([packs/claude/pack.toml](../../packs/claude/pack.toml); MEASURED with a scratch config, see
@@ -164,85 +174,72 @@ What this costs, and what the rest of this doc is about:
 
 ### G1. The disclosure cannot see a mod on main
 
-**Today.** `pluginpack.Components` reports only what a plugin's manifest declares, on the belief that a
-`hooks/` directory with no manifest entry is inert ([pluginpack.go:153-166](../../internal/pluginpack/pluginpack.go#L153-L166)).
-A mod is exactly that shape: Claude's own tutorial gives `plugin.json` no `hooks` field
-([Create a mod](https://code.claude.com/docs/en/plugins/mods/create#write-a-mod-yourself)). So on main a
-wrapped mod gets no code-running line at launch, in `yolo pack footprint`, or at `yolo host apply`, and a
-`flat` delivery drops its module without naming it ([plugin.go:186-200](../../internal/hostskills/plugin.go#L186-L200)).
+**Built (`043f8e08b`).** When this research ran, `pluginpack.Components` reported only manifest-declared hooks,
+leaving a mod's default `hooks/hooks.json` invisible. Both the default-location scan (`465de3b48`,
+[pluginpack.go](../../internal/pluginpack/pluginpack.go)) and the hooks-module launch clause (`043f8e08b`,
+[packloopholes.go](../../internal/cli/run/packloopholes.go),
+[pluginhooksmodule_test.go](../../internal/cli/run/pluginhooksmodule_test.go)) are now on `main`: when a
+disclosed plugin's `hooks/hooks.json` (or a hooks file named by path in the manifest) declares non-empty
+`modules`, the launch line states that its hooks include a hooks module Claude Code loads into its own process
+and prints `claude plugin validate <dir>` so the user can inspect what it calls.
 
-**Under way.** The fix that reports Claude's default locations is the footer research's first build step, which
-[the roadmap](../plans/roadmap.md#buildable-now-by-an-agent) reports under way. It is not on main when this is written. It
-reports a hooks file under the same words as a command hook, *"runs code at agent lifecycle events"* (READ, in
-the change waiting to land).
-
-**What yolo would add.** One more line when `hooks/hooks.json` names `modules`: *runs a hooks module, code
-inside Claude Code with your permissions*, followed by the next step, `claude plugin validate <dir>`, which
-lists what the module calls. Claude's own `details` does not count a module at all (MEASURED:
-`Hooks (0)` for a plugin whose only component is one), so yolo's line would be the only inventory that does.
-
-- **Smallest version:** read one key from a file the fix already reads, and one test that fails without it.
-- **Cost:** small. `pluginpack` already reads Claude's plugin layout, so this adds no agent knowledge to core.
-- **Verdict: build now**, in or right after the fix that is under way.
+- **Verdict: built (`043f8e08b`).**
 
 ### G2. No user-guide page says how to bring a plugin or mod
 
-**Today.** The user guide mentions plugins twice, both about LSP (MEASURED: `rg -c -i plugin userguide`).
-`yolo pack init --from-plugin` is documented only in `yolo pack --help`.
+**Built (`976dfff32`).** [`userguide/guides/claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md)
+now documents all four routes (wrapping as a pack, keeping a mod in `.claude/skills/`, host-enabled marketplace
+plugins, and in-jail `/plugin install` + `yolo surface promote`), developing a mod in a jail, what yolo
+discloses, the per-workspace store and profile auto-update notes, and the organization allowlist trap. Once
+[MOD-D1](#MOD-D1) to [MOD-D3](#MOD-D3) land, its *Planned* section updates to reflect them.
 
-**What yolo would add.** One page, *Use a Claude Code plugin or mod*:
-
-- **Four routes:**
-  - a pack that wraps the plugin, with the plugin under the pack's `skills/` until
-    [G10](#g10-a-mod-with-no-skills-folder-reaches-the-host-but-no-jail) lands;
-  - Claude's own `/plugin install`, then `yolo config promote` to reach every jail;
-  - a mod for one repository, in its `.claude/skills/<name>/`
-    ([§1.1](#11-where-claudes-own-machinery-already-does-the-job), item 4);
-  - for developing one, `claude --plugin-dir` on a folder under `/workspace`, or the `dev-mods` folder Claude
-    writes into, which lasts one session.
-- **Where things live:** what is per workspace and what survives a restart.
-- **The traps:** the read-only skills folder, the policy in [G6](#g6-an-organization-policy-silently-blocks-the-whole-route),
-  and the per-workspace state in [G7](#g7-a-mods-saved-state-is-per-workspace).
-- **Keeping a mod Claude wrote:** wrap its folder from the host path of the jail's `~/.claude`, which on podman
-  is `<workspace>/.yolo/home/claude/` ([AGENTS.md, "Where things live"](../../AGENTS.md#where-things-live)). `--from-plugin`
-  already does this.
-
-**Verdict: build now.** Docs only, and it is how a user finds any of the routes above.
+- **Verdict: built (`976dfff32`); update its *Planned* section as [MOD-D1](#MOD-D1)–[MOD-D3](#MOD-D3) land.**
 
 ### G3. A mod's repository is not a pack by itself
 
-**Today.** A repository with `.claude-plugin/plugin.json` at its root and no `pack.json` can be listed in
-`packs`. It arrives the way any manifest-less pack does: its content goes to every skills folder the selected
-packs name ([mergedest.go:1-13](../../internal/packload/mergedest.go#L1-L13)), at the default `flat` tier. A
-flat delivery carries skills only ([plugin.go:21-25](../../internal/hostskills/plugin.go#L21-L25)), so the
-hooks module never arrives. A mod in Claude's own shape has no `skills/` folder at all, and then a jail
-receives nothing of it ([G10](#g10-a-mod-with-no-skills-folder-reaches-the-host-but-no-jail)).
+**Today.** A repository with `.claude-plugin/plugin.json` at its root and no pack manifest (`pack.toml`,
+`pack.json`, or `pack.jsonc`) can be listed in `packs`. It arrives the way any manifest-less pack does: its
+content goes to every skills folder the selected packs name ([mergedest.go](../../internal/packload/mergedest.go)),
+at the default flat plugin tier. A flat delivery carries skills only
+([plugin.go](../../internal/hostskills/plugin.go)), so the hooks module never arrives and is refused by name.
 
-To get it whole you need a `pack.json` saying `"skills_tier": "namespaced"`. In your own repository the pack
-root may itself be the plugin ([pluginpack.go:374-382](../../internal/pluginpack/pluginpack.go#L374-L382)), but
-until G10 is fixed that shape reaches only the host. For someone else's, it means `--from-plugin`, which copies
-the tree under the pack's `skills/`, the one layout both notches deliver, and that copy never updates on its own
-([packinitplugin.go:13-18](../../internal/cli/packinitplugin.go#L13-L18)).
+To get it whole today you need a pack manifest saying `skills_tier = "namespaced"`
+([PN-D14](../reference/pack-system.md#PN-D14)). In your own repository the pack root may itself be the plugin
+([pluginpack.go](../../internal/pluginpack/pluginpack.go)), and since [G10](#g10-a-mod-with-no-skills-folder-reaches-the-host-but-no-jail)
+landed that shape reaches both the host and jails. For someone else's repository, it still means
+`yolo pack init --from-plugin`, which copies the tree under the pack's `skills/`, and that copy never updates on
+its own ([packinitplugin.go](../../internal/cli/packinitplugin.go)).
 
 **Claude's own way to make a mod one entry**, with no yolo build: an inline `settings` marketplace naming the
 repository at a `sha`, written by a `config-overlay`
 ([§1.1](#11-where-claudes-own-machinery-already-does-the-job), item 3). It differs from G3 in who fetches. Claude
 fetches per workspace, needs the network and, for a private repository, git credentials the jail lacks, and
-installs the plugin's dependencies. yolo fetches once on the host, pins in `packs.lock.json`, and, once G1 lands,
-names the module at launch. Which one a pack may use is [OQ-MOD3](#OQ-MOD3).
+installs the plugin's dependencies. yolo fetches once on the host, pins in `packs.lock.json`, and names the
+module at launch. Both routes are allowed; [MOD-D3](#MOD-D3) settles the overlay route and its launch disclosure.
 
-**Why it is not a one-line fix.** The tier is the pack's positive opt-in, by a 2026-08-05 ruling that removed
-yolo guessing on a pack's behalf ([packdecl.go:69-91](../../internal/packdecl/packdecl.go#L69-L91)).
-
-**What yolo would add, if [OQ-MOD1](#OQ-MOD1) allows it.** A manifest-less pack whose root carries
-`.claude-plugin/plugin.json` is read as `namespaced`. Then a mod is one line, pinned like any pack:
+**Settled ([MOD-D1](#MOD-D1), designer decision 2026-12-02, reversible by the owner).** Option A — a
+**manifest-less** pack (no `pack.toml`, `pack.json`, or `pack.jsonc`) whose root carries
+`.claude-plugin/plugin.json` is resolved as `namespaced` for whole-plugin delivery, so a mod's repository
+becomes one `packs` line, pinned like any pack:
 `"git+https://github.com/<owner>/<repo>//<path>?ref=<commit>"`.
 
-- **Smallest version:** one inference where the pack's tier is resolved, read by both notches through the one
-  writer, and a test through a staged manifest-less pack. It needs G10 first, or a mod with no `skills/` still
-  reaches no jail.
-- **Cost:** small in code. The question is the ruling.
-- **Verdict: build after [OQ-MOD1](#OQ-MOD1).** It is the pi `config-list` line's equivalent: one entry per extension.
+Normative rules and edge cases:
+
+- **Manifest-less root plugins only.** If a pack carries a manifest (`pack.toml`, `pack.json`, or `pack.jsonc`),
+  its explicit `skills_tier` continues to govern ([PN-D14](../reference/pack-system.md#PN-D14)): omitting
+  `skills_tier` or setting `skills_tier = "flat"` on a manifested wrapper still delivers only flat skills and
+  refuses hooks and MCP servers by name. A manifest-less pack whose root has no `.claude-plugin/plugin.json`
+  (even if it holds a plugin nested under `skills/<subplugin>/`) stays at the default flat tier.
+- **Same delivery, naming, fencing, and disclosure on both notches.** The inferred tier feeds the single
+  `hostskills` writer on both jails and `yolo host apply`, landing at every skills folder the selected packs
+  name under the pack-naming rules (`<namespace>-<manifest name>`, or `<manifest name>` when the `packs` entry
+  or source sets `bare = true`), subject to collision refusal, reserved-child fencing (e.g. `synced`), and the
+  unsuppressible code-running / hooks-module disclosure.
+- **Smallest version:** one inference where the pack's plugin tier is resolved, read by both notches through the
+  one writer, and tests through a staged manifest-less root-plugin pack on both jail and `yolo host apply`.
+- **Cost:** small in code.
+- **Verdict: settled ([MOD-D1](#MOD-D1)) — build with G4.** It is the pi `config-list` line's equivalent: one
+  entry per extension.
 
 ### G4. --from-plugin copies Claude's generated files
 
@@ -250,13 +247,15 @@ yolo guessing on a pack's behalf ([packdecl.go:69-91](../../internal/packdecl/pa
 into the `dev-mods` folder and any `--plugin-dir` folder at each load ([reference:40-49](#sources); also
 [Create a mod](https://code.claude.com/docs/en/plugins/mods/create#get-the-types-for-your-build)). They are
 written for one Claude build. `--from-plugin` skips only `.git`
-([packinitplugin.go:175-181](../../internal/cli/packinitplugin.go#L175-L181)), so wrapping a mod Claude wrote
+([packinitplugin.go](../../internal/cli/packinitplugin.go)), so wrapping a mod Claude wrote
 copies both (INFERRED).
 
-- **Smallest version:** skip `.claude-plugin/types/`, and a root `tsconfig.json` whose `extends` points into it.
+- **Smallest version:** skip `.claude-plugin/types/`, and a root `tsconfig.json` whose `extends` points into
+  `.claude-plugin/types/`.
 - **Cost:** small, plus one more Claude-layout fact in core, beside the `.claude-plugin/` it already reads.
-- **Verdict: build with G3, low priority.** A stale copy only misleads `tsc`. Claude rewrites the types folder
-  wherever the folder is loaded with `--plugin-dir`, and adds the root `tsconfig.json` only where there is none.
+- **Verdict: build with G3 ([MOD-D1](#MOD-D1)), low priority.** A stale copy only misleads `tsc`. Claude rewrites
+  the types folder wherever the folder is loaded with `--plugin-dir`, and adds the root `tsconfig.json` only
+  where there is none.
 
 ### G5. The host's installed plugins never reach a jail
 
@@ -266,37 +265,44 @@ That is the closest thing to pi's problem: a mod installed once should be usable
 sync already covers the plugins you turn on for your account, on a subscription login only
 ([§1.1](#11-where-claudes-own-machinery-already-does-the-job)).
 
-**What yolo would add, if [OQ-MOD2](#OQ-MOD2) allows it.** Hand Claude the host's plugins root as a seed
-directory, read-only. A seed has the plugins root's own layout and *"can be mounted at a different path than
-you built it at"*; Claude never writes it and turns its auto-update off
+**Settled ([MOD-D2](#MOD-D2), designer decision 2026-12-02, reversible by the owner).** Option A — every claude
+jail with a matching host OS/arch receives the host's plugins root as a read-only seed directory. A seed has the
+plugins root's own layout and *"can be mounted at a different path than you built it at"*; Claude never writes it
+and turns its auto-update off
 ([Seed containers and CI](https://code.claude.com/docs/en/plugins/org#seed-containers-and-ci)). Its plugins load
 only where `enabledPlugins` names them, which your host settings already do.
 
-- **Smallest version:** declared by the claude pack, with no new kind. Three `mount` entries carry the seed's
-  parts: `cache/`, `marketplaces/` and `known_marketplaces.json`. One `env` entry sets
-  `CLAUDE_CODE_PLUGIN_SEED_DIR` ([`reads-host` and `mount`](../reference/pack-system.md#reads-host-and-mount)).
-  **Never `data/` or `store/`**, which hold plugins' own saved data.
-- **Cost:**
-  - one disclosure line on every claude launch;
-  - Apple Container drops a `mount` ([pack-system.md:1377-1381](../reference/pack-system.md#L1377-L1381)), so it
-    keeps per-workspace fetches;
-  - macos-user is unmeasured;
-  - what a jail runs now follows your host's installs. A host update writes a new version folder and keeps the old
-    one 14 days, so a running session is not broken (SOURCED,
-    [cleanup](https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions));
-  - the host's cache holds each plugin's `node_modules` as installed for the host, so a macOS host's copy may not
-    run in a Linux jail. The one host-cache alias yolo has is gated on matching OS and architecture for a
-    like reason ([AGENTS.md:396-397](../../AGENTS.md#L396-L397); INFERRED for plugins);
-  - an organization allowlist checks a seed marketplace's source too
-    ([seed rules](https://code.claude.com/docs/en/plugins/org#seed-containers-and-ci)), so the policy in
-    [G6](#g6-an-organization-policy-silently-blocks-the-whole-route) stops a seed as well;
-  - it leans on Claude's cache layout, which the 2026-09-19 plugin ruling kept as its one alternative and argued
-    against depending on ([pi-pack-extensions.md §7.2](../design/pi-pack-extensions.md#72-the-decision)). Mounting
-    the host's own copy reproduces nothing, which is the difference this ruling has to weigh.
-- **Check before building.** Claude's static commands never read a seed (MEASURED: `list`, `details` and
-  `marketplace list` touched no file under one), and Claude's own check is a `claude -p` run. So one human
-  session must confirm that a seed mounted at another path loads a host-enabled plugin.
-- **Verdict: the one new capability worth a ruling.**
+Normative rules and edge cases:
+
+- **Declared in `packs/claude/pack.toml`, no new kind.** Three read-only `mount` entries carry the seed's parts:
+  `~/.claude/plugins/cache`, `~/.claude/plugins/marketplaces`, and `~/.claude/plugins/known_marketplaces.json`
+  into a fixed read-only in-jail seed directory, paired with `CLAUDE_CODE_PLUGIN_SEED_DIR` pointing at it
+  ([`reads-host` and `mount`](../reference/pack-system.md#reads-host-and-mount)).
+  **Never mount `data/` or `store/`**, which hold plugins' own saved per-machine state.
+- **Missing host paths degrade cleanly.** When the host has no `~/.claude/plugins` (or lacks any of the three
+  paths), the launch does not fail and omits the missing mount(s); per-workspace fetching continues as today.
+- **OS/arch guard.** Because `cache/` contains each plugin's `node_modules` installed for the host OS/arch, the
+  seed mounts only when the jail shares the host's OS and architecture (Linux host → Linux podman jail), matching
+  yolo's host-cache aliasing gate ([AGENTS.md](../../AGENTS.md#invariants--gotchas)). Cross-OS containers (macOS
+  host → Linux podman VM) and Apple Container (which drops pack `mount` entries,
+  [settings-per-setup.md](../../userguide/reference/settings-per-setup.md#what-a-pack-can-contribute-per-setup))
+  skip the seed and keep per-workspace fetches. `macos-user` is unmeasured and stays disabled until verified on a
+  Mac.
+- **Disclosure.** Every claude launch that mounts the seed discloses it in the launch banner via the standard
+  read-only `mount` disclosure.
+- **Organization policy interaction.** An organization allowlist checks a seed marketplace's source too
+  ([seed rules](https://code.claude.com/docs/en/plugins/org#seed-containers-and-ci)), so the policy in
+  [G6](#g6-an-organization-policy-silently-blocks-the-whole-route) stops a seed as well; yolo does not bypass
+  organization policy.
+- **Why this differs from the 2026-09-19 ruling.** Mounting the host's own copy read-only runs no vendor install
+  verb and reproduces no cache layout ([pi-pack-extensions.md §7.2](../design/pi-pack-extensions.md#72-the-decision)).
+  A host update writes a new version folder and keeps the old one 14 days, so a running session is not broken
+  (SOURCED, [cleanup](https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions)).
+- **Pre-build verification gate.** Claude's static commands never read a seed (MEASURED: `list`, `details` and
+  `marketplace list` touched no file under one), and Claude's own check is a `claude -p` run. One human live
+  session must confirm that a seed mounted read-only at another path loads a host-enabled plugin before shipping
+  the `packs/claude/pack.toml` change.
+- **Verdict: settled ([MOD-D2](#MOD-D2)) — verify relocated seed live, then build.**
 
 ### G6. An organization policy silently blocks the whole route
 
@@ -311,7 +317,7 @@ That is every plugin yolo delivers: wrapped plugins, yolo's LSP plugin and the p
   `strictKnownMarketplaces: []` (MEASURED). An empty allowlist blocks every marketplace source, the official one
   included ([control matrix](https://code.claude.com/docs/en/plugins/org#control-matrix)), and a seed's
   marketplaces with it. So where it applies, no marketplace, seed, skills-folder or mods-folder route
-  loads a mod, [OQ-MOD2](#OQ-MOD2) and [OQ-MOD3](#OQ-MOD3) included; `--plugin-dir` and `CLAUDE_CODE_PLUGIN_DIRS`
+  loads a mod, [MOD-D2](#MOD-D2) and [MOD-D3](#MOD-D3) included; `--plugin-dir` and `CLAUDE_CODE_PLUGIN_DIRS`
   still would, since the policy sets no `disableSideloadFlags` (SOURCED for each rule; the combination INFERRED;
   whether claude.ai-synced plugins pass it is unread).
 - **A second key does the same.** In 2.1.288 the skills-folder scan also returns nothing when
@@ -336,13 +342,13 @@ say so.
 the host, sets an allowlist without the skills-folder entry, say that yolo's plugins will not load, and that the
 organization's admin is who can change it.
 
-- **Cost:** small, once packs can declare such a check at all. That waits on
-  [the agent directory map](../design/agent-directory-map.md) and
-  [pack-declared file diagnostics](../design/pack-declared-file-diagnostics.md).
+- **Cost:** small, once packs can declare such a check at all. That waits on building the `directory` kind from
+  [the agent directory map](../design/agent-directory-map.md) (whose [AM-D28](../design/agent-directory-map.md#AM-D28)
+  absorbed [pack-declared file diagnostics](../design/pack-declared-file-diagnostics.md), now superseded).
 - **Rejected: switching to `CLAUDE_CODE_PLUGIN_DIRS`**, which an allowlist does not cover
   ([plan for what managed settings can't enforce](https://code.claude.com/docs/en/plugins/org#plan-for-what-managed-settings-cant-enforce)).
   Choosing a route because a policy misses it works against the organization's stated choice.
-- **Verdict: build once that design is ruled; until then the user-guide page names it.**
+- **Verdict: build once [the agent directory map](../design/agent-directory-map.md) ships; until then [`claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md) names it.**
 
 ### G7. A mod's saved state is per workspace
 
@@ -356,50 +362,40 @@ sit in user settings under `pluginConfigs`, which the host's settings feed, and 
 which the claude pack shares across workspaces ([packs/claude/pack.toml](../../packs/claude/pack.toml);
 INFERRED that a mod's secret lands there in a jail).
 
-**Verdict: keep it, and document it.** Sharing it read-write is the leak [§1.1](#11-where-claudes-own-machinery-already-does-the-job) rules out.
+**Verdict: keep it; documented in [`claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md).**
+Sharing it read-write is the leak [§1.1](#11-where-claudes-own-machinery-already-does-the-job) rules out.
 
 ### G8. Marketplace mods do not auto-update under two profiles
 
 yolo turns Claude's background traffic off on the `codex` profile and on routed providers
-([derive.lua:753](../../packs/claude/derive.lua#L753), [:903](../../packs/claude/derive.lua#L903)). That also
+([derive.lua](../../packs/claude/derive.lua)). That also
 turns off plugin auto-update unless `FORCE_AUTOUPDATE_PLUGINS=1` is set
 ([loading reference](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)). A wrapped plugin is
 unaffected, and a third-party marketplace auto-updates on no profile unless its entry sets `autoUpdate` (same
 section).
 
-**Verdict: not now.** The plugin still updates the next time the workspace starts on another profile. Name it on
-the guide page, and set the variable in the claude derive only if someone hits it.
+**Verdict: not now; documented in [`claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md).**
+The plugin still updates the next time the workspace starts on another profile; set the variable in the claude
+derive only if someone hits it.
 
 ### G9. No Claude version floor a pack can declare
 
 Mods need 2.1.287 or later. `node_floor` is the only floor a pack declares. A jail installs the latest Claude,
-and `yolo host` runs the floor's own copy ([host.go:661-669](../../internal/cli/host.go#L661-L669)), so both
+and `yolo host` runs the host's own copy ([host.go](../../internal/cli/host.go)), so both
 notches run a recent one.
 
 **Verdict: not now.** Revisit if a mod ships for a notch that can run an older Claude.
 
 ### G10. A mod with no skills folder reaches the host but no jail
 
-**Today.** A plugin at a pack's root rides the pack's skills sources into each destination
-([jailskills.go:24-53](../../internal/cli/run/jailskills.go#L24-L53)). A pack whose conventional `skills/` folder
-is absent has no source and no warning ([governance.go:362-373](../../internal/packload/governance.go#L362-L373)),
-so the jail's plan has no layer for it ([skills.go:166-193](../../internal/jailcontent/skills.go#L166-L193)). The
-host writes the plugin before it looks at sources at all
-([compose.go:897-917](../../internal/hostskills/compose.go#L897-L917)). A mod in Claude's own shape, a manifest and
-`hooks/`, is exactly that pack.
+**Built (`8d0e86bf5`).** When this research ran, a root plugin with no `skills/` folder reached `yolo host apply`
+but had no layer in the jail's skill plan. `jailSkillSources` ([jailskills.go](../../internal/cli/run/jailskills.go))
+and `packload.Pack.SkillsAudience` ([governance.go](../../internal/packload/governance.go)) now carry a pack's
+root plugins to the destinations its skills reach even when `skills/` is absent, pinned by
+[jailrootplugin_test.go](../../internal/cli/run/jailrootplugin_test.go) and
+[applyhostrootmod_test.go](../../internal/cli/applyhostrootmod_test.go).
 
-MEASURED with throwaway tests against this commit's tree, for a root plugin holding only `.claude-plugin/plugin.json`
-and `hooks/`: with no `pack.json`, and with one saying `"skills_tier": "namespaced"` and a `skills` destination,
-the jail's sources come out empty and no plugin rides them. The host's composition of the second writes
-`first-mod/` whole, `hooks/register.js` included. Adding a `skills/` folder makes the jail deliver it. The
-disclosure reads the pack's plugins whether or not they are delivered, so once G1 lands a jail would name a module
-it never received (INFERRED).
-
-- **Smallest version:** carry a pack's root plugins to the destinations its skills reach, with or without a
-  source, and a test that stages such a pack and finds the module in the jail's skills folder.
-- **Cost:** small. Both notches already share the writer.
-- **Verdict: build now.** The two notches delivering one pack differently is what the 2026-09-28 parity ruling
-  removed ([OQ-NC11](../plans/notch-convergence.md#7-decision-ledger)), so no new ruling is needed. G3 depends on it.
+- **Verdict: built (`8d0e86bf5`).**
 
 ## 3. Recommendation
 
@@ -410,78 +406,42 @@ already does in `pluginpack`, `hostskills` and `yolo pack init`.
 
 Build order:
 
-1. **G1, the hooks-module line**, on the disclosure fix that is under way. No ruling.
-2. **G2, the user-guide page.** No ruling.
-3. **G10, the jail delivering a root plugin with no skills folder.** No ruling: parity is ruled.
-4. **Rule [OQ-MOD1](#OQ-MOD1)**, then build G3 and G4: a mod's repository becomes one `packs` line.
-5. **Rule [OQ-MOD2](#OQ-MOD2).** If yes, one human session confirms a relocated seed loads, then the claude pack
-   gains its mounts and variable, with a test through the shipped manifest and a nested-jail check.
-6. **Rule [OQ-MOD3](#OQ-MOD3)**, then say on the guide page whether a pack may enable a marketplace plugin.
-7. **G6, the policy notice**, once packs can declare a check.
+1. **G1, the hooks-module line** — **BUILT (`043f8e08b`).**
+2. **G2, the user-guide page** — **BUILT (`976dfff32`)**, at
+   [`userguide/guides/claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md).
+3. **G10, the jail delivering a root plugin with no skills folder** — **BUILT (`8d0e86bf5`).**
+4. **Build G3 and G4 ([MOD-D1](#MOD-D1), settled 2026-12-02):** infer whole-plugin delivery for a manifest-less
+   root-plugin pack, and skip `.claude-plugin/types/` and its generated `tsconfig.json` in
+   `yolo pack init --from-plugin`.
+5. **Verify relocated seed live, then build G5 ([MOD-D2](#MOD-D2), settled 2026-12-02):** confirm in one human
+   Claude session that a relocated read-only `CLAUDE_CODE_PLUGIN_SEED_DIR` loads a host-enabled plugin, then add
+   the three read-only mounts and env entry to `packs/claude/pack.toml` (guarded by matching host OS/arch) with a
+   test through the shipped manifest and a nested-jail check.
+6. **Build overlay plugin disclosure and update the guide page ([MOD-D3](#MOD-D3), settled 2026-12-02):** emit
+   an unsuppressible launch disclosure line whenever a pack's `config-overlay` enables plugins in
+   `enabledPlugins` (or declares `extraKnownMarketplaces`), and document the pack overlay route (and completed
+   items) in [`claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md).
+7. **G6, the policy notice**, once [`agent-directory-map.md`](../design/agent-directory-map.md#AM-D28)
+   ships its `directory` kind and `claude` map.
 
 Not now: G7, G8 and G9, each named on the guide page instead.
 
 ## 4. Open Questions
 
-1. 💬 **OQ-MOD1: Is a plugin's own manifest at a pack's root enough to deliver the plugin whole?**
+None. Every filed question is settled in the [Decision Ledger](#5-decision-ledger)
+([OQ-MOD1](#OQ-MOD1) / [MOD-D1](#MOD-D1), [OQ-MOD2](#OQ-MOD2) / [MOD-D2](#MOD-D2), and
+[OQ-MOD3](#OQ-MOD3) / [MOD-D3](#MOD-D3) are designer decisions from 2026-12-02 that the owner may
+overturn).
 
-   A mod's repository has `.claude-plugin/plugin.json` and no `pack.json`. Listed in `packs`, it arrives
-   flat: skills only, no hooks module ([G3](#g3-a-mods-repository-is-not-a-pack-by-itself)), and in a jail
-   nothing at all when it has no `skills/` folder, which G10 fixes under every option. By the 2026-08-05 ruling,
-   the tier is the pack's own opt-in.
+## 5. Decision Ledger
 
-   - **A — The manifest is the opt-in.** A pack with no `pack.json` whose root is a plugin is delivered whole,
-     at every skills folder the selected packs name.
-   - **B — The config line says so.** A `packs` entry may carry `skills_tier`.
-   - **C — Keep the wrapper.** `--from-plugin`, or a `pack.json` you write.
+Designer decisions settling [OQ-MOD1](#OQ-MOD1) to [OQ-MOD3](#OQ-MOD3) (each reversible by the owner):
 
-   <!-- vantage: question id=OQ-MOD1 leaning="A — the manifest is the opt-in: the plugin's author already said what it is, and no other reading delivers it." -->
-
-   _Leaning:_ A. The plugin's author already said what it is, and no other reading delivers it.
-
-   **Answer:**
-
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-MOD2: Do claude jails see the plugins installed on the host, read-only?**
-
-   Claude can read a seed directory: a read-only plugins folder it never writes, laid out like the host's
-   plugin cache. Your host `enabledPlugins` reach every jail but the files do not, so each workspace fetches
-   its own. A 2026-09-19 ruling argued against leaning on Claude's cache layout, and the allowlist this jail
-   caches stops a seed too ([G5](#g5-the-hosts-installed-plugins-never-reach-a-jail)).
-
-   - **A — Every claude jail.** The claude pack mounts the host's cache, marketplaces and their record, never
-     `data/` or `store/`, and the launch names it.
-   - **B — When you ask.** The same, behind a setting in your user config.
-   - **C — No.** Each workspace keeps fetching its own.
-
-   <!-- vantage: question id=OQ-MOD2 leaning="A — every claude jail: it finishes what folding in your host settings started, and a jail cannot change it." -->
-
-   _Leaning:_ A. It finishes what folding in your host settings started, and a jail cannot change it.
-
-   **Answer:**
-
-   > _(empty — fill in when decided)_
-
-3. 💬 **OQ-MOD3: May a pack enable a marketplace plugin and leave the install to Claude?**
-
-   A `config-overlay` on `claude/settings` can add a marketplace, even an inline one pinned by `sha`, and an
-   `enabledPlugins` entry today; Claude then fetches the plugin at session start. The placer principle says no
-   vendor install verb runs in a jail and no vendor cache is filled. An overlay prints nothing at launch, so the
-   ruling also says whether enabling a mod gets a line
-   ([§1.1](#11-where-claudes-own-machinery-already-does-the-job), item 3).
-
-   - **A — Yes, for any pack.** yolo writes a setting and runs nothing; Claude pins and updates.
-   - **B — Only your own config and local pack**, never a shipped or fetched pack.
-   - **C — No.** A pack ships the plugin's tree.
-
-   <!-- vantage: question id=OQ-MOD3 leaning="A — yes, for any pack: it keeps Claude's versions, updates and dependency installs, and yolo still runs nothing." -->
-
-   _Leaning:_ A. It keeps Claude's versions, updates and dependency installs, and yolo still runs nothing.
-
-   **Answer:**
-
-   > _(empty — fill in when decided)_
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="MOD-D1"></a><a id="OQ-MOD1"></a>**MOD-D1 ([OQ-MOD1](#OQ-MOD1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — a plugin manifest at a manifest-less pack's root is the opt-in to whole-plugin delivery.** When a pack has no yolo manifest (`pack.toml`, `pack.json`, `pack.jsonc`) and its root carries `.claude-plugin/plugin.json`, yolo delivers the plugin whole (`namespaced` plugin tier) to every skills folder the selected packs name, under pack-naming rules (`<namespace>-<manifest name>`, or `<manifest name>` when `bare = true`), with the same collision refusal, reserved-child fencing (`synced`), and code-running / hooks-module disclosure on both notches. Manifested packs continue to follow `skills_tier` ([PN-D14](../reference/pack-system.md#PN-D14)); manifest-less packs without a root plugin stay flat. `yolo pack init --from-plugin` also skips `.claude-plugin/types/` and a root `tsconfig.json` extending it ([G4](#g4---from-plugin-copies-claudes-generated-files)). Rejected alternatives: **B** (per-entry `skills_tier` in `packs` config adds a config key for a fact already in the plugin manifest); **C** (keeping the wrapper forces a static `--from-plugin` copy that never updates on its own) | 2026-12-02 | [G3](#g3-a-mods-repository-is-not-a-pack-by-itself), [G4](#g4---from-plugin-copies-claudes-generated-files), [§3](#3-recommendation) | — |
+| <a id="MOD-D2"></a><a id="OQ-MOD2"></a>**MOD-D2 ([OQ-MOD2](#OQ-MOD2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — every matching-OS/arch claude jail mounts the host's plugins root read-only as a seed directory.** `packs/claude/pack.toml` declares three read-only `mount` entries (`~/.claude/plugins/cache`, `marketplaces`, `known_marketplaces.json` — never `data/` or `store/`) and sets `CLAUDE_CODE_PLUGIN_SEED_DIR`, disclosed on launch. Missing host paths degrade cleanly without failing launch. Guarded on matching host/jail OS and arch (Linux podman yes; cross-OS podman VM and Apple Container skip and keep per-workspace fetches; `macos-user` stays off until verified on a Mac). Pre-build gate: one human live Claude session confirming a relocated read-only seed loads a host-enabled plugin. Rejected alternatives: **B** (behind a user config knob leaves host `enabledPlugins` half-wired by default for no security gain); **C** (no seed forces every fresh workspace to re-download host plugins and miss them in its first session) | 2026-12-02 | [G5](#g5-the-hosts-installed-plugins-never-reach-a-jail), [§3](#3-recommendation) | — |
+| <a id="MOD-D3"></a><a id="OQ-MOD3"></a>**MOD-D3 ([OQ-MOD3](#OQ-MOD3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — any pack may enable a marketplace plugin via `config-overlay` on `claude/settings`, with an unsuppressible launch disclosure line.** Packs may declare `extraKnownMarketplaces` (including inline `settings` marketplaces pinned by `sha`) and `enabledPlugins` via `config-overlay` and leave fetching, pinning, dependency installs and updates to Claude (yolo runs no vendor install verb and fills no vendor cache, preserving the placer principle). Because this causes Claude to fetch and run code at session start, every launch prints an unsuppressible disclosure line naming the pack and the plugin ids its overlay enables (keeping core free of agent-name switches). Documented in [`claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md). Rejected alternatives: **B** (user config / local pack only blocks team and shared packs from declaring pinned marketplace plugins with npm dependencies); **C** (requiring every pack to vendor plugin trees loses Claude's version pinning, auto-updates and `package.json` dependency installs) | 2026-12-02 | [§1.1](#11-where-claudes-own-machinery-already-does-the-job), [§3](#3-recommendation) | — |
 
 ## Fast-moving — verify before building
 

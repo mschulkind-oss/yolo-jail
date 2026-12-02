@@ -254,6 +254,21 @@ needs a ruling or a Mac sits in the others.
      disabled. Next step: build step 2 (ship `packs/claude/skills/yolo/` with `skills_tier =
      "namespaced"` in `packs/claude/pack.toml` and `{yolo.setup}` in `FOOTER_ARGS`, plus adapter
      tests), then take step 3's human live look before step 4 drops the `statusLine` default.
+   - [Installing and managing Claude Code mods (`MOD-D1`–`MOD-D3`)](../research/claude-code-mods-management.md#5-decision-ledger):
+     Steps 1–3 (G1 hooks-module disclosure `043f8e08b`, G2 user-guide page `976dfff32`, G10 jail
+     root-plugin delivery `8d0e86bf5`) are built;
+     [OQ-MOD1](../research/claude-code-mods-management.md#OQ-MOD1)–[OQ-MOD3](../research/claude-code-mods-management.md#OQ-MOD3)
+     are settled as designer decisions
+     [MOD-D1](../research/claude-code-mods-management.md#MOD-D1)–[MOD-D3](../research/claude-code-mods-management.md#MOD-D3)
+     (reversible by the owner): a manifest-less pack whose root carries `.claude-plugin/plugin.json`
+     delivers whole under pack-naming rules (manifested wrappers still follow `PN-D14`, and
+     `yolo pack init --from-plugin` skips `.claude-plugin/types/` and its generated `tsconfig.json`);
+     every matching-OS/arch claude jail mounts the host's `~/.claude/plugins/{cache,marketplaces,known_marketplaces.json}`
+     read-only as `CLAUDE_CODE_PLUGIN_SEED_DIR` (never `data/` or `store/`); and any pack may enable
+     a marketplace plugin via `config-overlay` on `claude/settings` with an unsuppressible launch
+     disclosure line. Next step: build `MOD-D1` (G3 + G4), verify a relocated read-only seed in one
+     live Claude session then build `MOD-D2` (G5), and build `MOD-D3` (overlay disclosure + guide
+     update). G6 waits on building [agent-directory-map.md](../design/agent-directory-map.md#AM-D28).
 
 ## Independent design review
 
@@ -302,11 +317,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 
 13. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
-
-16. [How yolo manages Claude Code mods](../research/claude-code-mods-management.md)
-    ([OQ-MOD1](../research/claude-code-mods-management.md#OQ-MOD1)–[OQ-MOD3](../research/claude-code-mods-management.md#OQ-MOD3)),
-    whose later build steps wait on its rulings; [the Claude footer extension](../research/claude-code-extensions-footer.md)
-    is now `DECIDED` (`CM-D1`–`CM-D3`, reversible by the owner).
 
 17. [How far one login is shared](../design/universal-login-sharing.md) — with the host, and between two agents of one
     provider; [its sketch](../design/universal-login-sharing-plan.md) waits on all three questions. Rule the canonical
