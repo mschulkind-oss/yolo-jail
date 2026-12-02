@@ -113,8 +113,10 @@ type Fork struct {
 	// a fork. A base yolo ships joins by itself; a configured one is in the selection only when the
 	// seal names it (docs/reference/pi-extensions.md PPX-D39).
 	PackBases []string
-	// NodeFloor is the base program's declared Node floor. A cached source build's env-node entrypoint
-	// remains compatible only when the selected base keeps its runtime floor.
+	// NodeFloor is the resolved program's declared Node floor (the fork's own if declared, else its
+	// base's, FP-D10). A cached source build's env-node entrypoint remains compatible only when the
+	// selected program keeps its runtime floor, and a Mac fork build honors it before the build line
+	// (FP-D26).
 	NodeFloor string
 	// Into is a PATCHED EXTENSION's home-relative landing (docs/reference/pi-extensions.md;
 	// patchedtrees.go), "" for every fork of a program. With it set the value is an extension:
@@ -374,11 +376,18 @@ func Forks(packs []*Pack) []Fork {
 				PatchBranchDir:          patchBranchDirOf(p, c.ExtensionName()),
 				PatchBranchRepoIdentity: patchBranchRepositoryOf(p, c.ExtensionName()),
 				PackBases:               slices.Clone(bases),
-				NodeFloor:               baseProgramNodeFloor(packs, base, c.Bin),
+				NodeFloor:               forkProgramNodeFloor(packs, base, c),
 			})
 		}
 	}
 	return out
+}
+
+func forkProgramNodeFloor(packs []*Pack, base string, c packdecl.Contribution) string {
+	if c.NodeFloor != "" {
+		return c.NodeFloor
+	}
+	return baseProgramNodeFloor(packs, base, c.Bin)
 }
 
 func baseProgramNodeFloor(packs []*Pack, base, bin string) string {

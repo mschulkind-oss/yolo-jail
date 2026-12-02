@@ -84,6 +84,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
@@ -1529,6 +1530,10 @@ const (
 	// forkToolchainLeaf), so the host act finds the record where it finds a container build's.
 	forkSrcLeaf       = "src"
 	forkToolchainLeaf = "toolchain"
+	// forkMiseLeaf is a fork build's sibling mise root (FP-D26): where an unmet node_floor is
+	// installed outside home/, so the capture driver never walks it and RunCaptureCleanup deletes
+	// it with the staging tree.
+	forkMiseLeaf = "mise"
 	// forkBypassShimsVar is the blocked-tool bypass the build line runs under, as the container
 	// build's does: a build script that runs `find` must not meet a refusal meant for an agent.
 	forkBypassShimsVar = "YOLO_BYPASS_SHIMS"
@@ -1555,6 +1560,11 @@ func ForkBuildStagingRoot(captureRoot, id string) string {
 // (internal/cli's linksIntoTheBuild).
 func ForkBuildSourceDir(stagingRoot string) string { return filepath.Join(stagingRoot, forkSrcLeaf) }
 
+// ForkBuildMiseDir is a fork build's sibling mise root in its staging tree (FP-D26): where an
+// unmet node_floor installs node@<floor> with MISE_DATA_DIR, MISE_CACHE_DIR, MISE_STATE_DIR and
+// MISE_CONFIG_DIR outside home/, never walked by the capture driver and deleted with the tree.
+func ForkBuildMiseDir(stagingRoot string) string { return filepath.Join(stagingRoot, forkMiseLeaf) }
+
 // ForkBuildOptions are the inputs the host act resolves for one fork's build: the capture's, and
 // the build's own.
 type ForkBuildOptions struct {
@@ -1579,6 +1589,11 @@ type ForkBuildOptions struct {
 	// (packdecl.TreeReservedDir); "" for a fork's build. With it set, Build may be "" (a tree with no
 	// build line is still copied and admitted).
 	TreeDir string
+	// NodeFloor is the resolved program's declared Node floor (FP-D26: the fork's own if declared,
+	// else its base's, FP-D10), "" when none is declared. When set and not already satisfied by the
+	// darwin floor's Node, the build script installs node@<NodeFloor> via mise into MiseDir and
+	// prepends its bin ahead of the darwin floor on PATH.
+	NodeFloor string
 }
 
 // ForkBuildPlan is a CapturePlan for a fork's build, with the checkout and the record beside it.
@@ -1589,6 +1604,9 @@ type ForkBuildPlan struct {
 	// TreeDir is the options' own: for a patched extension's build, the home-relative directory the
 	// tree script's fixed final step copies the checkout into; "" for a fork's build.
 	TreeDir string
+	// NodeFloor is the resolved program's declared Node floor (FP-D26), "" when none is declared.
+	// MiseDir is the sibling mise root (<stagingRoot>/mise) used when NodeFloor is set, "" otherwise.
+	NodeFloor, MiseDir string
 	// SrcDir is the staging tree's checkout and ToolchainFile the record the build's script writes.
 	SrcDir, ToolchainFile string
 	// LineStatusFile is where the capture driver records the build line's own exit status
@@ -1623,21 +1641,27 @@ func BuildForkBuildPlan(opts ForkBuildOptions) ForkBuildPlan {
 	plan.BootstrapArgv = append(slices.Clone(plan.BootstrapArgv), DarwinBootstrapSealedFlag)
 	src := ForkBuildSourceDir(stagingRoot)
 	toolchain := filepath.Join(stagingRoot, forkToolchainLeaf)
+	var miseDir, nodeFloor string
 	if opts.TreeDir != "" {
 		plan.DriverArgv = TreeBuildDriverArgv(plan.RunAs, plan.StagedYolo, plan.StagingHome, plan.OutDir, src, toolchain,
 			forkToolchainHead(opts), opts.Build, opts.TreeDir, plan.ProfilePath, plan.EnvFile,
 			plan.DarwinPathPrefix)
 	} else {
-		plan.DriverArgv = ForkBuildDriverArgv(plan.RunAs, plan.StagedYolo, plan.StagingHome, plan.OutDir, src, toolchain,
-			forkToolchainHead(opts), opts.Build, plan.ProfilePath, plan.EnvFile, plan.DarwinPathPrefix)
+		nodeFloor = opts.NodeFloor
+		if nodeFloor != "" {
+			miseDir = ForkBuildMiseDir(stagingRoot)
+		}
+		plan.DriverArgv = ForkBuildDriverArgvWithNodeFloor(plan.RunAs, plan.StagedYolo, plan.StagingHome, plan.OutDir,
+			src, toolchain, forkToolchainHead(opts), opts.Build, miseDir, nodeFloor, plan.ProfilePath, plan.EnvFile,
+			plan.DarwinPathPrefix)
 	}
 	var copySource [][]string
 	if opts.Source != "" {
 		copySource = [][]string{{cpBin, "-R", opts.Source + "/.", src}}
 	}
 	return ForkBuildPlan{CapturePlan: plan, BuildID: opts.BuildID, Build: opts.Build, Source: opts.Source,
-		TreeDir: opts.TreeDir, SrcDir: src, ToolchainFile: toolchain, LineStatusFile: lineStatusFile(toolchain),
-		SourceCommands: copySource}
+		TreeDir: opts.TreeDir, NodeFloor: nodeFloor, MiseDir: miseDir, SrcDir: src, ToolchainFile: toolchain,
+		LineStatusFile: lineStatusFile(toolchain), SourceCommands: copySource}
 }
 
 // withDarwinEnv is env with the darwin floor's build variables (PKG_CONFIG_PATH and the like) set
@@ -1687,8 +1711,17 @@ func ForkBuildStagingCommands(stagingRoot, hostUser string) [][]string {
 // profile and capture driver, around `env YOLO_BYPASS_SHIMS=1 /bin/bash -c <ForkBuildScript>`.
 func ForkBuildDriverArgv(runAs RunAs, stagedYolo, stagingHome, outDir, srcDir, toolchainFile, toolchainHead, build,
 	profilePath, envFile string, pathPrefix []string) []string {
+	return ForkBuildDriverArgvWithNodeFloor(runAs, stagedYolo, stagingHome, outDir, srcDir, toolchainFile,
+		toolchainHead, build, "", "", profilePath, envFile, pathPrefix)
+}
+
+// ForkBuildDriverArgvWithNodeFloor is ForkBuildDriverArgv with FP-D26's node_floor check and
+// sibling mise install step ahead of the build line when nodeFloor is non-empty.
+func ForkBuildDriverArgvWithNodeFloor(runAs RunAs, stagedYolo, stagingHome, outDir, srcDir, toolchainFile,
+	toolchainHead, build, miseDir, nodeFloor, profilePath, envFile string, pathPrefix []string) []string {
 	return buildDriverArgv(runAs, stagedYolo, stagingHome, outDir, lineStatusFile(toolchainFile),
-		ForkBuildScript(srcDir, toolchainFile, toolchainHead, build), profilePath, envFile, pathPrefix)
+		ForkBuildScriptWithNodeFloor(srcDir, toolchainFile, toolchainHead, build, stagedYolo, miseDir, nodeFloor),
+		profilePath, envFile, pathPrefix)
 }
 
 // TreeBuildDriverArgv is ForkBuildDriverArgv for a PATCHED EXTENSION's build
@@ -1735,9 +1768,49 @@ func lineStatusFile(toolchainFile string) string {
 // then the build line in the checkout. The line is last, on a line of its own, so a build line that
 // ends in a `# comment` comments out nothing of the script's.
 func ForkBuildScript(srcDir, toolchainFile, head, build string) string {
+	return ForkBuildScriptWithNodeFloor(srcDir, toolchainFile, head, build, "", "", "")
+}
+
+// ForkBuildScriptWithNodeFloor is ForkBuildScript with FP-D26's node_floor step inserted before the
+// build line whenever nodeFloor is non-empty: if the darwin floor's Node does not already satisfy
+// nodeFloor, install node@<nodeFloor> via mise into miseDir (a sibling of home/, outside the
+// capture) and prepend its bin ahead of the darwin floor on PATH. When nodeFloor is "", this is
+// byte-for-byte identical to ForkBuildScript.
+func ForkBuildScriptWithNodeFloor(srcDir, toolchainFile, head, build, stagedYolo, miseDir, nodeFloor string) string {
 	return "{ printf '%s' " + shQuote(head) + "; printf ' macOS %s' \"$(/usr/bin/sw_vers -productVersion 2>/dev/null)\"; } > " +
 		shQuote(toolchainFile) + " 2>/dev/null || true\n" + buildScriptEnv +
+		forkNodeFloorStep(stagedYolo, miseDir, nodeFloor) +
 		"cd " + shQuote(srcDir) + " && " + build
+}
+
+// forkNodeFloorStep renders FP-D26's shell guard: check stagedYolo's node-floor-satisfied against
+// the darwin floor (with MISE_DATA_DIR pointed at the sibling mise dir, never home/), and only when
+// unsatisfied install node@<nodeFloor> via mise with all four MISE_*_DIR variables under miseDir,
+// verify the installed Node satisfies the floor, and prepend its bin to PATH. Any failure exits 1
+// before the build line runs.
+func forkNodeFloorStep(stagedYolo, miseDir, nodeFloor string) string {
+	if nodeFloor == "" {
+		return ""
+	}
+	dataDir := filepath.Join(miseDir, "data")
+	cacheDir := filepath.Join(miseDir, "cache")
+	stateDir := filepath.Join(miseDir, "state")
+	configDir := filepath.Join(miseDir, "config")
+	miseEnv := "MISE_DATA_DIR=" + shQuote(dataDir) +
+		" MISE_CACHE_DIR=" + shQuote(cacheDir) +
+		" MISE_STATE_DIR=" + shQuote(stateDir) +
+		" MISE_CONFIG_DIR=" + shQuote(configDir)
+	spec := shQuote("node@" + nodeFloor)
+	qYolo := shQuote(stagedYolo)
+	qFloor := shQuote(nodeFloor)
+	return "if ! MISE_DATA_DIR=" + shQuote(dataDir) + " " + qYolo + " internal node-floor-satisfied " + qFloor + " >/dev/null 2>&1; then\n" +
+		"  /bin/mkdir -p " + shQuote(dataDir) + " " + shQuote(cacheDir) + " " + shQuote(stateDir) + " " + shQuote(configDir) + " &&\n" +
+		"  " + miseEnv + " mise install " + spec + " >&2 &&\n" +
+		"  _yolo_node_dir=$(" + miseEnv + " mise where " + spec + ") &&\n" +
+		"  [ -n \"$_yolo_node_dir\" ] && [ -x \"$_yolo_node_dir/bin/node\" ] &&\n" +
+		"  MISE_DATA_DIR=" + shQuote(dataDir) + " " + qYolo + " internal node-floor-satisfied " + qFloor + " >/dev/null 2>&1 &&\n" +
+		"  export PATH=\"$_yolo_node_dir/bin:$PATH\" || { printf 'yolo: fork build requires Node >=%s; installing node@%s via mise failed\\n' " + qFloor + " " + qFloor + " >&2; exit 1; }\n" +
+		"fi\n"
 }
 
 // TreeBuildScript is a PATCHED EXTENSION's build script (docs/reference/pi-extensions.md §7.1),
@@ -1777,7 +1850,15 @@ func ForkBuildPlanInvariants(plan ForkBuildPlan) []string {
 				CaptureStagingRoot(filepath.Dir(plan.StagingRoot), plan.Bin)+" before it starts, which would "+
 				"delete a build staged there")
 	}
-	for _, pair := range [][2]string{{"checkout", plan.SrcDir}, {"toolchain record", plan.ToolchainFile}} {
+	siblings := [][2]string{{"checkout", plan.SrcDir}, {"toolchain record", plan.ToolchainFile}}
+	if plan.NodeFloor != "" {
+		if !packdecl.ValidNodeFloor(plan.NodeFloor) {
+			problems = append(problems,
+				"the build's node_floor "+plan.NodeFloor+" is not a comparable version (packdecl.ValidNodeFloor)")
+		}
+		siblings = append(siblings, [2]string{"mise directory", plan.MiseDir})
+	}
+	for _, pair := range siblings {
 		inHome := pair[1] == plan.StagingHome || strings.HasPrefix(pair[1], plan.StagingHome+"/")
 		inOut := pair[1] == plan.OutDir || strings.HasPrefix(pair[1], plan.OutDir+"/")
 		if !strings.HasPrefix(pair[1], plan.StagingRoot+"/") || inHome || inOut {
@@ -1804,7 +1885,7 @@ func ForkBuildPlanInvariants(plan ForkBuildPlan) []string {
 				"would meet the refusal meant for an agent")
 	}
 	if plan.TreeDir == "" {
-		script := ForkBuildScript(plan.SrcDir, plan.ToolchainFile, "", plan.Build)
+		script := ForkBuildScriptWithNodeFloor(plan.SrcDir, plan.ToolchainFile, "", plan.Build, plan.StagedYolo, plan.MiseDir, plan.NodeFloor)
 		script = script[strings.Index(script, "\n")+1:]
 		if !argvMentions(plan.DriverArgv, script) {
 			problems = append(problems,
@@ -1892,6 +1973,9 @@ func PrintForkBuildPlan(w io.Writer, plan ForkBuildPlan, problems []string) {
 	p.printf("build:       %s", plan.BuildID)
 	p.printf("checkout:    %s → %s", plan.Source, plan.SrcDir)
 	p.printf("toolchain:   %s", plan.ToolchainFile)
+	if plan.NodeFloor != "" {
+		p.printf("node_floor:  >=%s (mise %s)", plan.NodeFloor, plan.MiseDir)
+	}
 	if plan.TreeDir != "" {
 		p.printf("tree:        %s → ~/%s", plan.SrcDir, plan.TreeDir)
 	}

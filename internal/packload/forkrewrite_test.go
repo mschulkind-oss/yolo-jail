@@ -310,3 +310,22 @@ func TestTheForkRewriteMergesTheForksComputedFlags(t *testing.T) {
 		t.Errorf("a fork's selection key was not refused: %v", err)
 	}
 }
+
+// TestForksResolvesNodeFloorFromForkOrBase pins FP-D10/FP-D26 on packload.Forks: a fork's own
+// node_floor replaces its base's even when Forks runs before ApplyForks, and a fork with none
+// inherits its base's.
+func TestForksResolvesNodeFloorFromForkOrBase(t *testing.T) {
+	base := richBase(t) // declares NodeFloor: "22.19" on bin "pi"
+
+	inherited := Forks([]*Pack{base, claimPack(t, "pi-inherited", forkContribution("pi", "pi"))})
+	if len(inherited) != 1 || inherited[0].NodeFloor != "22.19" {
+		t.Fatalf("inherited Fork.NodeFloor = %+v, want 22.19 from base", inherited)
+	}
+
+	own := forkContribution("pi", "pi")
+	own.NodeFloor = "25"
+	overridden := Forks([]*Pack{base, claimPack(t, "pi-own", own)})
+	if len(overridden) != 1 || overridden[0].NodeFloor != "25" {
+		t.Fatalf("overridden Fork.NodeFloor = %+v, want 25 from fork", overridden)
+	}
+}

@@ -1700,7 +1700,7 @@ func forkBuildRunJail(workspace string, b forkBuild, s captureStreams, color boo
 		rt = on[0].runtime
 	}
 	line := b.buildLineFor(rt)
-	seal := &captureSeal{only: sealPacks(b.Fork), tree: sealTree(b.Fork), build: line, id: b.id()}
+	seal := &captureSeal{only: sealPacks(b.Fork), tree: sealTree(b.Fork), build: line, id: b.id(), nodeFloor: b.Fork.NodeFloor}
 	if s.perf != nil {
 		act := captureAct{runtime: rt, perf: s.perf, parentSpan: s.parentSpan}
 		return runCaptureJail(workspace, b.Fork.Bin, buildJailArgv(b.Fork, line), seal, s, color, act)
@@ -1877,6 +1877,7 @@ type captureSeal struct {
 	only      []string
 	tree      string
 	build, id string
+	nodeFloor string
 	installer bool
 }
 

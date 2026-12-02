@@ -44,6 +44,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/patchrecovery"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
@@ -108,6 +109,9 @@ func forkBuildChildArgv(staging string, b forkBuild, color bool, rt string, trac
 		argv = append(argv, "--tree="+b.Fork.Bin)
 	}
 	argv = append(argv, "--build-id="+b.id())
+	if b.Fork.NodeFloor != "" {
+		argv = append(argv, "--node-floor="+b.Fork.NodeFloor)
+	}
 	if rt != "" {
 		argv = append(argv, "--runtime="+rt)
 	}
@@ -485,7 +489,7 @@ func exitStatus(err error) int {
 // jail's own lines to fds 3 and 4 and its boot's end to fd 5 with --jail-streams. Hidden: its
 // caller is the advance.
 func runForkBuildJail(args []string, out, errw io.Writer) int {
-	var workspace, bin, build, tree, buildID, rt, traceContext string
+	var workspace, bin, build, tree, buildID, nodeFloor, rt, traceContext string
 	var only []string
 	color, jailStreams := false, false
 	for i := 0; i < len(args); i++ {
@@ -502,6 +506,8 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 			tree = strings.TrimPrefix(a, "--tree=")
 		case strings.HasPrefix(a, "--build-id="):
 			buildID = strings.TrimPrefix(a, "--build-id=")
+		case strings.HasPrefix(a, "--node-floor="):
+			nodeFloor = strings.TrimPrefix(a, "--node-floor=")
 		case strings.HasPrefix(a, "--runtime="):
 			rt = strings.TrimPrefix(a, "--runtime=")
 		case strings.HasPrefix(a, "--only="):
@@ -526,10 +532,14 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 			return 2
 		}
 	}
+	if nodeFloor != "" && !packdecl.ValidNodeFloor(nodeFloor) {
+		fmt.Fprintf(errw, "fork-build-jail: invalid --node-floor %q\n", nodeFloor)
+		return 2
+	}
 	// A tree's build line is optional (PPX-D3): its jail still copies the checkout and is admitted.
 	if workspace == "" || bin == "" || (build == "" && tree == "") || len(only) == 0 {
 		fmt.Fprintln(errw, "usage: yolo internal fork-build-jail --workspace=DIR --bin=NAME [--tree=NAME] --build-id=ID "+
-			"[--runtime=RUNTIME] --only=PACK... [--color] -- BUILD")
+			"[--node-floor=VER] [--runtime=RUNTIME] --only=PACK... [--color] -- BUILD")
 		return 2
 	}
 	argv := forkBuildJailArgv(build)
@@ -551,7 +561,7 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 	// EVERY BUILD — a fork's, plain or patched, and a patched extension's, whose line may be "" —
 	// carries its line and id for the macos-user arm, as forkBuildRunJail's seal does in this process
 	// (FP-D24, PF-D97, PPX-D5).
-	seal := &captureSeal{only: only, tree: tree, build: build, id: buildID}
+	seal := &captureSeal{only: only, tree: tree, build: build, id: buildID, nodeFloor: nodeFloor}
 	var act captureAct
 	if rt != "" {
 		act.runtime = rt

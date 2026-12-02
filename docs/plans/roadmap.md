@@ -112,12 +112,14 @@ needs a ruling or a Mac sits in the others.
      unblocking the companion implementation plan and additive container daemon activation over the
      existing entry snapshots.
    - [Mac fork build `node_floor` parity (`FP-D26`)](../design/forked-programs-as-packs.md#FP-D26):
-     [OQ-FP11](../design/forked-programs-as-packs.md#OQ-FP11) is settled as designer decision
-     [FP-D26](../design/forked-programs-as-packs.md#FP-D26) (reversible by the owner): when a fork's
-     resolved `node_floor` exceeds the darwin floor's Node, install it via `mise` into a sibling
-     `<capture root>/fork-<id>/mise` directory outside the capture before running the build line (no
-     `mise` run when the darwin floor already satisfies `node_floor`; user `mise_tools` remain
-     excluded under [FP-D19](../design/forked-programs-as-packs.md#FP-D19)). Also still owed:
+     built 2026-12-02 ([`forked-programs-as-packs.md`](../design/forked-programs-as-packs.md) is
+     now `BUILT`; [FP-D26](../design/forked-programs-as-packs.md#FP-D26) remains reversible by the
+     owner): when a fork's resolved `node_floor` exceeds the darwin floor's Node, the build script
+     installs it via `mise` into a sibling `<capture root>/fork-<id>/mise` directory outside the
+     capture before running the build line (no `mise` run when the darwin floor already satisfies
+     `node_floor`; user `mise_tools` remain excluded under
+     [FP-D19](../design/forked-programs-as-packs.md#FP-D19)). Still owed: Mac measurement of
+     [FP-D26](../design/forked-programs-as-packs.md#FP-D26)'s sealed-profile `mise` install, and
      rerunning the Linux [host-notch measurement](../design/forked-programs-as-packs.md#host-notch-measurement)
      once the maintainer names the motivating fork (and a native-addon build).
    - [Slots and contributions (`SC-D4`–`SC-D7`)](../design/slots-and-contributions.md#decision-ledger):
