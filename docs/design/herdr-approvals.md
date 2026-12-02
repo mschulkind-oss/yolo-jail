@@ -1,22 +1,24 @@
 ---
 title: "Approvals in herdr for an owner who is not at the host: herdr rings the bell where the owner's terminal is, and one key answers it"
 date: 2026-11-26
-status: in-review
-stage: DESIGN
-next: "Rule OQ-HA1 to OQ-HA4; slice 0 in section 8 needs no ruling and no code and works for the remote owner today"
+status: accepted
+stage: DECIDED
+next: "Complete an implementation plan against the tree and build slice 1 (`yolo herdr on-request` + `yolo herdr check --ring`), then slice 2 (launcher tokens + TTL marker) and slice 3 (`yolo approve --pick` + `answers` in `--json`); slice 0 in §8 works today with no code"
 depends-on:
   - ../research/herdr-integration.md
   - boundary-broker.md
 tags: [design, herdr, approvals, broker, on_request, terminal, host, remote, notifications]
-summary: "yolo's approval hook runs on the host, so its desktop toast is never seen by an owner who reaches the host over ssh. herdr already forwards what it raises itself to the terminal its client is attached to, and drops what a pane prints (MEASURED), so the design drives herdr's own surfaces from the host: a herdr notification is the alert, a pane token and state label are the marker, and a herdr popup key running yolo approve on the host is the answer. Every approval stays a human keystroke on the host; nothing of herdr's crosses into a jail and nothing a jail writes can raise the alert."
+summary: "yolo's approval hook runs on the host, so its desktop toast is never seen by an owner who reaches the host over ssh. herdr already forwards what it raises itself to the terminal its client is attached to, and drops what a pane prints (MEASURED), so the design drives herdr's own surfaces from the host: a herdr notification is the alert, a pane token and state label are the marker, and a herdr popup key running yolo approve on the host is the answer. Every approval stays a human keystroke on the host; nothing of herdr's crosses into a jail and nothing a jail writes can raise the alert. Designer decisions HA-D17–HA-D20 (2026-12-02, reversible by the owner) settle OQ-HA1–OQ-HA4."
 ---
 
 # Approvals in herdr for an owner who is not at the host: herdr rings the bell where the owner's terminal is, and one key answers it
 
-**Status:** 2026-11-26 (audited 2026-12-02 against `4f93d09c7`); design, nothing built but the
-hook-environment strip of [§3.4](#34-the-hook-reaches-the-right-herdr). herdr is SOURCED at tag
-`v0.9.5` (commit `2ecf19a92`, its latest release) and MEASURED by running that release's Linux binary
-headless ([§2.3](#23-what-herdr-does-with-a-notification-measured)).
+**Status:** 2026-12-02 (audited against `eda34c709ef1`); nothing built but the hook-environment
+strip of [§3.4](#34-the-hook-reaches-the-right-herdr). [OQ-HA1](#OQ-HA1)–[OQ-HA4](#OQ-HA4) are
+settled 2026-12-02 as designer decisions [HA-D17](#HA-D17)–[HA-D20](#HA-D20) (reversible by the
+owner). herdr is SOURCED at tag `v0.9.5` (commit `2ecf19a92`, its latest release) and MEASURED by
+running that release's Linux binary headless
+([§2.3](#23-what-herdr-does-with-a-notification-measured)).
 
 > **In short.** The owner is on the far end of an ssh, where a toast raised on the host is never
 > seen. herdr knows where the owner's terminal is and carries to it what herdr itself raises, never
@@ -39,7 +41,9 @@ already makes, one JSON field. No new daemon or channel into a jail, and no chan
 **Start at [§2.3](#23-what-herdr-does-with-a-notification-measured):** what herdr forwards decides which
 channels exist at all.
 
-**Needs your ruling:** [OQ-HA1](#OQ-HA1), [OQ-HA2](#OQ-HA2), [OQ-HA3](#OQ-HA3), [OQ-HA4](#OQ-HA4).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#decision-ledger));
+[HA-D1](#HA-D1)–[HA-D20](#HA-D20) are designer decisions (with [HA-D17](#HA-D17)–[HA-D20](#HA-D20)
+settling [OQ-HA1](#OQ-HA1)–[OQ-HA4](#OQ-HA4) on 2026-12-02) that the owner may overturn.
 
 **Reads with:** [`herdr-integration.md`](../research/herdr-integration.md) (the launcher's herdr report;
 its HR-D2, HR-D4 and the [HR-D10](../research/herdr-integration.md#HR-D10) ruling, that herdr integration works with host management on and needs
@@ -103,10 +107,10 @@ unattended desktop from one on an attended desktop.
 
 | Channel | Reaches a remote owner | Verdict |
 | :--- | :--- | :--- |
-| Desktop notification on the host | No | Stays as the fallback ([OQ-HA2](#OQ-HA2)) |
+| Desktop notification on the host | No | Stays as the fallback ([HA-D18](#HA-D18)) |
 | Write an escape sequence into the asking pane's tty | No under herdr: herdr drops it ([§2.3](#23-what-herdr-does-with-a-notification-measured)). A bare terminal would show it, but it lands inside a TUI's own drawing | Rejected |
 | Ask herdr to raise a notification | Yes: herdr's client emits it to its own outer terminal or desktop | **This design** |
-| Write an escape sequence to the owner's outer terminal directly | Only where yolo can name that tty: a tmux client, not a herdr client | Deferred ([OQ-HA4](#OQ-HA4)) |
+| Write an escape sequence to the owner's outer terminal directly | Only where yolo can name that tty: a tmux client, not a herdr client | Not built ([HA-D20](#HA-D20)); user-owned tmux recipe in [§10](#10-non-goals) |
 
 ### 2.3 What herdr does with a notification (MEASURED)
 
@@ -204,7 +208,8 @@ herdr pane report-metadata <pane> --source yolo-jail --agent claude --applies-to
   (`--clear-token`), on the path that clears the title. A SIGKILLed launcher leaves display-only tokens
   that die with the pane ([HA-D1](#HA-D1)).
 - Finding a jail's panes is `herdr pane list` (JSON, MEASURED to carry each pane's `tokens`) filtered on
-  `tokens.yolo_jail` by the caller. Zero panes is normal: the jail was launched outside herdr.
+  `tokens.yolo_jail` by the caller. Zero panes is normal: the jail was launched outside herdr, or as a
+  bare shell where the launcher did not register the pane.
 
 ### 3.2 The marker
 
@@ -223,9 +228,12 @@ herdr pane report-metadata <pane> --source yolo-approvals --applies-to-source yo
   call, and what its screen reads as to herdr's rules (`working`, `idle` or `unknown`) is not known
   without running the agent (INFERRED). The label is display-only and leaves with the marker, so labelling
   every state costs nothing.
-- **`--ttl-ms` is the request's remaining life**, at most herdr's 86 400 000 ms. MEASURED: a TTL
-  removes the token and every label. A TTL is the cleanup that survives a SIGKILLed hook (the broker
-  dying kills it), so a stuck marker cannot outlive its request.
+- **`--ttl-ms` is the remaining life**, computed from the latest remaining expiry among the jail's
+  pending requests (or `YOLO_REQUEST_EXPIRES` when only the current request is known), clamped to
+  `[1000, 86 400 000]` ms; if no pending request has remaining life `> 0`, clear the marker instead of
+  passing a non-positive TTL. MEASURED: a TTL removes the token and every label. A TTL is the cleanup
+  that survives a SIGKILLed hook (the broker dying kills it), so a stuck marker cannot outlive its
+  request.
 - `--applies-to-source yolo-jail` retires the label with the launcher's report even if a clear is lost;
   MEASURED: a label written with a different guard source is not stored.
 - The pane's row needs `$yolo_req` in `[ui.sidebar.agents] rows`; `yolo herdr check` prints the line.
@@ -265,11 +273,12 @@ request JSON:
 3. **Read herdr's answer.** `shown: true`: go to step 4. `rate_limited`: wait 1.1 s and try once more
    (two requests filed together). Any other reason, or no herdr: print one line naming it and **exit 3
    at once**, so a chained fallback runs ([§4.2](#42-one-approval-one-alert)).
-4. **Mark the panes** ([§3.2](#32-the-marker)) that carry the jail's token. None is normal, and then the
-   verb exits 0 here: there is nothing to clear. If `herdr pane list` or `yolo approve --json` fails
-   after the alert was already accepted, print one diagnostic line and **exit 0** (never exit 3, which
-   would trigger a chained fallback and duplicate the alert). If `report-metadata` fails on one pane
-   (e.g., closed mid-flight), continue marking any remaining panes.
+4. **Mark the panes** ([§3.2](#32-the-marker)) that carry the jail's token (`YOLO_REQUEST_JAIL`; if empty,
+   treat as zero panes). None is normal, and then the verb exits 0 here: there is nothing to clear. If
+   `herdr pane list` or `yolo approve --json` fails after the alert was already accepted, print one
+   diagnostic line and **exit 0** (never exit 3, which would trigger a chained fallback and duplicate the
+   alert). If `report-metadata` fails on one pane (e.g., closed mid-flight), continue marking any
+   remaining panes.
 5. **Wait** for `SIGINT` or `SIGTERM` (yolo sends `SIGINT` when the request leaves pending), bounded by
    the request's expiry when known so an orphaned process cannot linger past it.
 6. **Clear or recompute** with one herdr call per pane inside a 1.5 s budget (fitting yolo's two-second
@@ -298,10 +307,10 @@ Three mechanisms, each of which exists today or is built here:
    ```
 
    An owner who wants no fallback writes the verb alone; one who wants both
-   ([OQ-HA2](#OQ-HA2)) writes `yolo herdr on-request & exec yolo internal approval-notify`.
+   ([HA-D18](#HA-D18)) writes `yolo herdr on-request & exec yolo internal approval-notify`.
 3. **One alert kind per request.** The verb raises a notification and does not also report a `blocked`
    state, because herdr would then raise its own "needs attention" as well
-   ([OQ-HA3](#OQ-HA3)).
+   ([HA-D19](#HA-D19)).
 
 Nothing withdraws an alert: an OSC 9 notification cannot be recalled and herdr's toast expires on its own.
 An owner who answers elsewhere and later sees the alert runs `yolo approve`, which exits 3 ("already
@@ -381,7 +390,8 @@ in any terminal; the popup above is one way to open it.
   output verbatim and never retries. One key answers one request, never several.
 - **Filtering.** `--jail` keeps one jail's requests. `--pane` reads the pane's `yolo_jail` token with
   `herdr pane get` and filters on it; a pane with no token, or an unreachable/missing `herdr`, says so
-  on the first line and shows every request.
+  on the first line and shows every request. `--jail` and `--pane` are mutually exclusive (passing both
+  exits 2 naming both flags).
 - **In herdr**, the key becomes `command = "yolo approve --pick --pane \"$HERDR_ACTIVE_PANE_ID\""`. A
   popup is not a herdr pane and gets no `HERDR_PANE_ID`, so the underlying pane comes from
   `HERDR_ACTIVE_PANE_ID`.
@@ -409,6 +419,7 @@ approve` finds no broker and says so.
 | No pane carries the jail | `yolo herdr: no herdr pane runs jail <id> (launched outside herdr?); alert raised, nothing to mark` — exit 0 |
 | Token set but invisible | `yolo herdr check` prints the sidebar row to add: `rows = [["state_icon", "agent", "$yolo_req"]]` under `[ui.sidebar.agents]` |
 | `--pick` outside a terminal | `yolo approve --pick needs a terminal; use yolo approve r-<id>` — exit 2 |
+| `--pick` with both `--jail` and `--pane` | `yolo approve --pick: pass --jail or --pane, not both` — exit 2 |
 | `--pane` names a pane with no token (or `herdr` fails) | the picker opens unfiltered, first line: `pane <id> runs no jail yolo knows; showing every request` (or the `herdr` error) |
 | `yolo approve` refuses inside the picker | its own refusal, verbatim, in the detail pane; the row stays |
 | An agent runs `yolo herdr` in the jail | `yolo herdr is host-only: herdr runs on the host and its socket is never mounted into a jail. Run \`yolo herdr\` in a terminal on the host.` — exit 2 (matches [`approve.go:243`](../../internal/cli/approve.go) and [`audit.go:74`](../../internal/cli/audit.go)) |
@@ -456,13 +467,12 @@ listing saying `your on_request failed, so you may not have been notified`.
 
 ## 8. What I would build, in order
 
-| Slice | What | Needs a ruling | Code |
+| Slice | What | Settled by | Code |
 | :--- | :--- | :--- | :--- |
 | **0** | The owner's two config edits and one command: the `on_request` line below, `[ui.toast] delivery` on the machine that runs the herdr client, and the `prefix+a` popup of [§5.1](#51-without-a-new-picker). Works today for a remote owner whose terminal herdr detects (the herdr half is MEASURED; the hook half is the documented `on_request` environment) | none | none |
-| **1** | `yolo herdr on-request` (alert only, exit-3 contract, one retry on `rate_limited`) and `yolo herdr check` with `--ring` | [OQ-HA1](#OQ-HA1) | Go, stand-in `herdr` tests |
-| **2** | The two launcher tokens and the marker with its TTL | none beyond slice 1 | Go |
-| **3** | `yolo approve --pick`, `answers` in `--json` | none beyond slice 1 | Go |
-| later | Whichever of [OQ-HA3](#OQ-HA3) B and [OQ-HA4](#OQ-HA4) B the owner picks | [OQ-HA3](#OQ-HA3), [OQ-HA4](#OQ-HA4) | Go |
+| **1** | `yolo herdr on-request` (alert only, exit-3 contract, one retry on `rate_limited`) and `yolo herdr check` with `--ring` | [HA-D17](#HA-D17)–[HA-D19](#HA-D19) | Go, stand-in `herdr` tests |
+| **2** | The two launcher tokens and the marker with its TTL | [HA-D1](#HA-D1), [HA-D3](#HA-D3) | Go |
+| **3** | `yolo approve --pick`, `answers` in `--json` | [HA-D5](#HA-D5), [HA-D6](#HA-D6) | Go |
 
 Slice 0's `on_request`, before any yolo code exists:
 
@@ -496,7 +506,7 @@ It differs from the verb in one way that is why slice 1 exists: herdr exits 0 wh
 
 ## 10. Non-goals
 
-- No herdr handle crosses into a jail, and no agent drives herdr ([OQ-HR4](../research/herdr-integration.md#OQ-HR4) stands).
+- No herdr handle crosses into a jail, and no agent drives herdr ([HR-D13](../research/herdr-integration.md#HR-D13) stands).
 - No automatic focus steal: a request never moves your cursor; `g` does, on your key.
 - No retry injection: after approval, `yolo wait` wakes the agent; nothing is typed into its pane.
 - Not a general event feed: the marker is lit by `on_request` alone; grants, revocations and audit stay in
@@ -505,112 +515,25 @@ It differs from the verb in one way that is why slice 1 exists: herdr exits 0 wh
 - No change to herdr, and no write to herdr's config. yolo prints the lines the owner adds.
 - No push or chat transport (ntfy, Slack, email) for an owner with no herdr client attached and no desktop.
   The chain in [§4.2](#42-one-approval-one-alert) is where the owner's own command goes.
+- No yolo escape-sequence writer for non-herdr terminals ([HA-D20](#HA-D20)). A tmux user over ssh who
+  wants an OSC 9 alert without herdr can own this `on_request` recipe (MEASURED on tmux 3.8 to reach a
+  Ghostty/iTerm2/WezTerm outer terminal, accepting the INFERRED interleave hazard against tmux redraws):
+
+  ```toml
+  on_request = '''for tty in $(tmux list-clients -F '#{client_tty}' 2>/dev/null); do printf '\033]9;yolo: %s — run: yolo approve %s\033\\' "$YOLO_REQUEST_HEADLINE" "$YOLO_REQUEST_ID" > "$tty"; done'''
+  ```
 
 ## Open Questions
 
-1. 💬 **<a id="OQ-HA1"></a>[OQ-HA1](#OQ-HA1): Where does the herdr approval front end live: in yolo, in a yolo pack, or in your dotfiles?**
-
-   Matt's yolo host is a remote machine he reaches over ssh, with four jails running in herdr there.
-   He wants an alert on his laptop when one asks to push, the pane marked, and one key to answer, and
-   someone has to maintain that code.
-
-   - **A — In yolo core.** `yolo herdr on-request` and `yolo approve --pick` ship with yolo; Matt adds one
-     `on_request` line and one herdr key, and runs `yolo herdr check` when an alert does not arrive. A herdr
-     plugin manifest for the pane menu can follow.
-   - **B — A `herdr` pack** that also renders and links a plugin on the host, for one user. The same verbs,
-     behind a pack he must select and that adds a manifest to maintain.
-   - **C — Dotfiles only.** Shell over `yolo approve --json` and `herdr notification show`; yolo adds the
-     tokens and nothing else. He gets the alert tonight and no exit-3 contract, so a chain cannot fall back
-     and a silent miss stays silent.
-
-   <!-- vantage: question id=OQ-HA1 leaning="A: the notifier and the picker are front ends over yolo's own store and verbs, which is where the parsing, the exit-3 contract and the tests belong; herdr's own popup key runs any command, so a plugin adds only a menu entry." -->
-
-   _Leaning:_ **A.** The exit-3 contract that lets a chain fall back, the JSON parsing and the stand-in
-   tests belong in Go beside the store; herdr's `type = "popup"` key runs any command, so a plugin adds only
-   a context-menu entry.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **<a id="OQ-HA2"></a>[OQ-HA2](#OQ-HA2): When a herdr client is attached, should the desktop toast also fire?**
-
-   Matt is on his laptop in an ssh session to the host, with herdr attached, when a jail asks to push. His
-   `on_request` can ring herdr, which reaches his laptop, and can also post the host desktop's D-Bus toast,
-   which reaches an empty room unless he is at that desk. Today only the toast exists.
-
-   - **A — herdr first, desktop only when no herdr client took the alert.**
-     `yolo herdr on-request || exec yolo internal approval-notify`. On the laptop he gets one alert. At the
-     host's desk with herdr attached he gets herdr's alert and no Allow buttons; with no herdr client
-     attached he gets the desktop toast with buttons, as today.
-   - **B — Both, always.** At the desk he gets two notifications for one request; on the laptop he gets one,
-     plus a toast on the empty desktop whose buttons work if anyone is there.
-   - **C — herdr only.** One alert everywhere herdr is attached; with no client attached he hears nothing, and
-     the host desktop never shows the buttons.
-
-   <!-- vantage: question id=OQ-HA2 leaning="A: one doorbell per request, and the desktop's Allow buttons return exactly when no herdr client is attached to take the alert; the owner who wants both writes one & instead of ||." -->
-
-   _Leaning:_ **A.** One alert per request is the rule that keeps a doorbell a doorbell, and the desktop
-   buttons come back exactly when herdr has no one to tell. Preference-shaped for the desk case, so the
-   weakest part of the leaning is the lost buttons at the desk, which the picker replaces.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 **<a id="OQ-HA3"></a>[OQ-HA3](#OQ-HA3): Should the alert be a herdr notification, or herdr's own "needs attention" from a blocked state?**
-
-   Matt's Claude pane is in a background tab and asks to push. herdr has two ways to ring his terminal for it,
-   and both worked in the measurement. A notification the hook raises says `yolo: git push to main` and
-   `run: yolo approve r-3f9a`, is never suppressed for the tab he is looking at, and lasts five seconds in
-   herdr's own toast. Reporting the pane `blocked` makes herdr say `claude needs attention: <workspace> · 1 ·
-   1` with no request id, lights the tab and workspace as blocked in the sidebar, and herdr stays quiet when
-   that tab is the one he is on. If the broker dies, the kernel kills the hook before it can set the state
-   back, and the pane stays `blocked` until its next report.
-
-   - **A — A notification only.** The text carries the id and the command; the marker is a label that expires
-     by itself. No state is changed, so a dead hook leaves nothing wrong behind.
-   - **B — `blocked` only.** herdr's own alert and rollups, no request id in the text, nothing for the tab he
-     is on, and the stuck-state risk.
-   - **C — Both.** Two alerts for one request, since herdr raises its own as well; the rollups light too.
-
-   <!-- vantage: question id=OQ-HA3 leaning="A: it carries the request id and the answering command, is never suppressed for the active tab, and changes no state a dead hook could leave wrong; B's rollup is the only thing lost." -->
-
-   _Leaning:_ **A.** The alert's job is to name the request and the command that answers it, and a
-   notification does that without lying about the agent's state if the hook dies. The cost is the sidebar
-   rollup that `blocked` would give a collapsed workspace.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 **<a id="OQ-HA4"></a>[OQ-HA4](#OQ-HA4): Should yolo write the alert escape itself for terminals that are not herdr?**
-
-   A colleague reaches the same host over ssh in Ghostty, runs tmux, and has no herdr. His desktop toast also
-   lands in an empty room. yolo could write the alert escape to his outer terminal itself: MEASURED, a write to
-   the tmux client's tty (`tmux list-clients -F '#{client_tty}'`) arrives at the outer terminal untouched, while a
-   pane's own escape is dropped by default and an escape wrapped for tmux passes only with `allow-passthrough
-   on`. The hazard (INFERRED, not measured) is that tmux redraws that tty with its own writes, so a write could land
-   inside a half-sent sequence; and a bare ssh with no multiplexer has no such tty to name.
-
-   - **A — No.** yolo ships nothing for him; the doc gives a three-line `on_request` recipe over
-     `tmux list-clients` that he owns. He gets the alert tonight and the interleave hazard is his.
-   - **B — A yolo verb for tmux clients.** `yolo herdr`'s sibling writes one escape, built from the same
-     escaped headline, to each tmux client tty. Tested, and still subject to the interleave hazard.
-   - **C — B plus the launcher's own terminal.** The tty proxy that already sits on the owner's terminal
-     injects the escape between output chunks, which also covers a bare ssh. To avoid landing inside a
-     half-sent sequence the proxy would have to track escape state in the jail's output.
-
-   <!-- vantage: question id=OQ-HA4 leaning="A: the owner uses herdr, which carries the alert through its own client; the tmux recipe is three lines the colleague can own, and B/C carry an escape-interleave hazard for a user nobody has asked for." -->
-
-   _Leaning:_ **A.** Nobody has asked for the non-herdr path, B and C each add a writer with an interleave
-   hazard to make a measured-possible alert, and the recipe costs the colleague one line.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision Ledger](#decision-ledger)
+([OQ-HA1](#OQ-HA1) / [HA-D17](#HA-D17), [OQ-HA2](#OQ-HA2) / [HA-D18](#HA-D18),
+[OQ-HA3](#OQ-HA3) / [HA-D19](#HA-D19), and [OQ-HA4](#OQ-HA4) / [HA-D20](#HA-D20) are designer
+decisions from 2026-12-02 that the owner may overturn).
 
 ## Decision Ledger
 
 *All `HA-D*` entries below are designer decisions (pending owner review; the owner may overturn any of
-them). Owner rulings enter this table only when [OQ-HA1](#OQ-HA1)–[OQ-HA4](#OQ-HA4) are answered with
-the owner's dated words.*
+them); [HA-D17](#HA-D17)–[HA-D20](#HA-D20) settle [OQ-HA1](#OQ-HA1)–[OQ-HA4](#OQ-HA4) on 2026-12-02.*
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -630,3 +553,7 @@ the owner's dated words.*
 | <a id="HA-D14"></a>HA-D14 | One alert per request: one hook per request (BUILT), one producer by the `\|\|` chain, one alert kind (a notification, not also a `blocked` report). Nothing withdraws an alert | 2026-11-26 | [§4.2](#42-one-approval-one-alert) | hook: yes; rest: no |
 | <a id="HA-D15"></a>HA-D15 | yolo never writes herdr's config. `yolo herdr check` prints the lines to add for delivery, the sidebar row and the popup key, names the attach mode's requirement (host config, `--remote-keybindings server`), and `--ring` raises one test alert | 2026-11-26 | [§2.4](#24-which-attach-mode-the-owner-is-in) | no |
 | <a id="HA-D16"></a>HA-D16 | A jail's own escape output is not filtered by this design; the alert is a hint, never an authority, and `yolo approve` re-reads the store every time | 2026-11-26 | [§7](#7-security) | n/a |
+| <a id="HA-D17"></a><a id="OQ-HA1"></a>**HA-D17 ([OQ-HA1](#OQ-HA1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — In yolo core.** `yolo herdr on-request`, `yolo herdr check`, and `yolo approve --pick` ship with yolo; the owner adds one `on_request` line and one herdr popup key, keeping JSON parsing, the exit-3 fallback contract, control-byte safety, and stand-in `herdr` tests in Go beside the store. Rejected alternatives: **B** (a `herdr` pack — adds selection/manifest maintenance for host CLI verbs over yolo's own store; herdr's `type = "popup"` already runs any command without a plugin) and **C** (dotfiles only — no exit-3 fallback contract, silent misses stay silent) | 2026-12-02 | [§4](#4-the-alert), [§5](#5-answering), [§8](#8-what-i-would-build-in-order) | no |
+| <a id="HA-D18"></a><a id="OQ-HA2"></a>**HA-D18 ([OQ-HA2](#OQ-HA2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — herdr first, desktop toast only when no herdr client took the alert** (`yolo herdr on-request \|\| exec yolo internal approval-notify`). Keeps one doorbell per request while restoring the desktop Allow buttons whenever no herdr client is attached; an owner who wants both writes `&` instead of `\|\|`. Rejected alternatives: **B** (both always — double notification at the desk and a toast with live buttons left on an unattended desktop) and **C** (herdr only — drops the desktop fallback when detached) | 2026-12-02 | [§2.2](#22-the-four-channels-and-which-one-this-design-is), [§4.2](#42-one-approval-one-alert) | no |
+| <a id="HA-D19"></a><a id="OQ-HA3"></a>**HA-D19 ([OQ-HA3](#OQ-HA3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — A herdr notification only, not a `blocked` agent-state report.** The notification carries the request id and answering command, is never suppressed for the active tab, and changes no pane agent state that a SIGKILLed hook could leave stuck `blocked`; durable visibility comes from the TTL-bounded marker. Rejected alternatives: **B** (`blocked` state only — omits request id, suppressed on the active tab, stuck-state risk if the broker/hook dies) and **C** (both — double alert per request) | 2026-12-02 | [§4.1](#41-the-notifier), [§4.2](#42-one-approval-one-alert) | no |
+| <a id="HA-D20"></a><a id="OQ-HA4"></a>**HA-D20 ([OQ-HA4](#OQ-HA4))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — No yolo escape writer for non-herdr terminals.** yolo ships no tmux or tty-proxy escape injector; [§10](#10-non-goals) documents the user-owned `tmux list-clients` `on_request` recipe for anyone who accepts its interleave hazard. Rejected alternatives: **B** (a yolo verb writing escapes to tmux client ttys — adds an unrequested writer with an escape-interleave hazard against tmux redraws) and **C** (B plus tty-proxy injection for bare ssh — requires escape-state tracking in `internal/ttyproxy` for an unrequested path) | 2026-12-02 | [§2.2](#22-the-four-channels-and-which-one-this-design-is), [§10](#10-non-goals) | n/a |

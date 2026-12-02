@@ -357,6 +357,21 @@ needs a ruling or a Mac sits in the others.
      [§8](../design/herdr-agent-integration.md#8-the-first-slice) slice 1
      (`herdr` pack with pi's vendored extension, G3, G4, activation hint, refresh script + digest
      tripwire, and `yolo check` probe).
+   - [Approvals in herdr for a remote owner (`HA-D1`–`HA-D20`)](../design/herdr-approvals.md#decision-ledger):
+     Nothing built yet except the hook-environment pane-identity strip (`brokerhook.paneIdentity`,
+     `HA-D4`); [OQ-HA1](../design/herdr-approvals.md#OQ-HA1)–[OQ-HA4](../design/herdr-approvals.md#OQ-HA4)
+     are settled 2026-12-02 as designer decisions
+     [HA-D17](../design/herdr-approvals.md#HA-D17)–[HA-D20](../design/herdr-approvals.md#HA-D20)
+     (reversible by the owner): front end ships in yolo core (`yolo herdr on-request`,
+     `yolo herdr check --ring`, `yolo approve --pick`), herdr-first with desktop toast fallback on
+     exit 3 (`|| exec yolo internal approval-notify`), notification-only alerts with TTL-bounded
+     pane markers (never `blocked` state), and no yolo escape writer for non-herdr terminals (user-owned
+     tmux recipe in [§10](../design/herdr-approvals.md#10-non-goals)). Next step: complete an
+     implementation plan against the tree and build
+     [§8](../design/herdr-approvals.md#8-what-i-would-build-in-order) slice 1
+     (`yolo herdr on-request` + `yolo herdr check --ring`), then slice 2 (launcher tokens + TTL
+     marker) and slice 3 (`yolo approve --pick` + `answers` in `--json`); slice 0 works today with
+     no code.
    - [Coming from SandVault or Agent Safehouse (`NB-D1`–`NB-D23`)](../design/sandvault-safehouse-compat.md#11-decision-ledger):
      Nothing built yet; [OQ-NB1](../design/sandvault-safehouse-compat.md#OQ-NB1),
      [OQ-NB2](../design/sandvault-safehouse-compat.md#OQ-NB2),
@@ -439,9 +454,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     [Coming from SandVault or Agent Safehouse](../design/sandvault-safehouse-compat.md),
     [image paste](../design/image-paste.md), and
     [herdr's image paste in a jail](../research/herdr-image-paste.md) are all now `DECIDED`.
-
-21. Beside [herdr integration](../research/herdr-integration.md) and [how yolo delivers herdr's per-agent integration
-    itself](../design/herdr-agent-integration.md) (both now `DECIDED`), [where herdr's approval front end ships](../design/herdr-approvals.md).
 
 22. Storage: [how one workspace splits across storage tiers](../design/storage-tiers.md)
     with [its sketch](../design/storage-tiers-plan.md) (beside [the shared tool store's relocation contract](../design/shared-tool-store-relocation.md),
