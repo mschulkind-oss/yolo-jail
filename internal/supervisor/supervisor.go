@@ -23,7 +23,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -31,6 +33,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
+	"github.com/mschulkind-oss/yolo-jail/internal/logcap"
 	"github.com/mschulkind-oss/yolo-jail/internal/logstamp"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -49,6 +52,52 @@ const (
 // variable only so a test can reach the live rotation without writing 5 MB; never rebound in
 // production.
 var logMaxBytes int64 = 5 * 1024 * 1024
+
+// SupervisorLogName is the supervisor-owned lifecycle log file under LogDir()
+// (docs/design/diagnostics-past-the-boundary.md DB-D5). Written only by yolo-jaild behind a
+// single mutex, never inherited by child daemons, and capped via logcap (4 MiB + 1 archive).
+const SupervisorLogName = "yolo-jaild.log"
+
+// SupervisorLogPath returns ~/.local/state/yolo-jail-daemons/yolo-jaild.log.
+func SupervisorLogPath() string { return filepath.Join(LogDir(), SupervisorLogName) }
+
+// supervisorWaitTimeout and childTerminateGrace are the teardown deadlines in Run. Variables
+// only so tests can exercise deadline expiry without multi-second sleeps; production always
+// uses these defaults.
+var (
+	supervisorWaitTimeout = 10 * time.Second
+	childTerminateGrace   = 5 * time.Second
+)
+
+// supervisorLogger serializes writes to the supervisor-owned yolo-jaild.log sink (DB-D5).
+// Because each write opens, trims via logcap, appends, and closes under mu, no fd is held
+// open across child spawns and no child can inherit it. If yolo-jaild.log itself cannot be
+// opened or written, logf degrades silently (the sink-on-itself carve-out).
+type supervisorLogger struct {
+	mu   sync.Mutex
+	path string
+}
+
+func newSupervisorLogger() *supervisorLogger {
+	return &supervisorLogger{path: SupervisorLogPath()}
+}
+
+func (l *supervisorLogger) logf(format string, args ...any) {
+	if l == nil || l.path == "" {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil {
+		return
+	}
+	f, err := logcap.Open(l.path, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = fmt.Fprintf(f, "%s [yolo-jaild] %s\n", logstamp.Now(), fmt.Sprintf(format, args...))
+}
 
 // LogDir returns ~/.local/state/yolo-jail-daemons (paths.JailDaemonLogsRel, which an install
 // capture excludes by the same spelling).
@@ -175,6 +224,9 @@ type child struct {
 	// trace is the supervisor's jail-half trace writer, shared by every child; nil writes
 	// nothing.
 	trace *jailtrace.Writer
+	// slog is the supervisor-owned lifecycle log (yolo-jaild.log, DB-D5); nil in unit tests
+	// that construct child directly without Run.
+	slog *supervisorLogger
 }
 
 // errStopping is start()'s report that teardown claimed this child while the
@@ -198,6 +250,7 @@ func (c *child) start() (err error) {
 	}()
 	lf, err := openLog(c.spec.Name)
 	if err != nil {
+		c.slog.logf("daemon %s: openLog failed: %v", c.spec.Name, err)
 		return err
 	}
 	cmd := exec.Command(c.spec.Cmd[0], c.spec.Cmd[1:]...)
@@ -309,16 +362,17 @@ func openTrace() *jailtrace.Writer {
 // So an error reported anywhere else is an error reported nowhere. The prefix
 // distinguishes these lines from the child's output in a shared file.
 //
-// Best-effort by necessity — a supervisor cannot report that it could not
-// report. When openLog is itself what failed, the caller's error is lost, and
-// that is the one remaining silent path.
+// When openLog fails for a daemon's own log, the failure and the unsent message are recorded
+// in yolo-jaild.log (DB-D5), narrowing the silent carve-out to yolo-jaild.log itself.
 func (c *child) logf(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
 	lf, err := openLog(c.spec.Name)
 	if err != nil {
+		c.slog.logf("daemon %s: openLog failed (%v) while recording: %s", c.spec.Name, err, msg)
 		return
 	}
 	defer lf.Close()
-	_, _ = fmt.Fprintf(lf, "%s [yolo-jaild] %s\n", logstamp.Now(), fmt.Sprintf(format, args...))
+	_, _ = fmt.Fprintf(lf, "%s [yolo-jaild] %s\n", logstamp.Now(), msg)
 }
 
 // waitAndMaybeRestart waits for a child that DID spawn and reports whether to
@@ -348,10 +402,12 @@ func (c *child) waitAndMaybeRestart(stop <-chan struct{}) bool {
 	}
 	if c.spec.Restart == "no" {
 		c.logf("exited with status %d — restart policy \"no\": not restarting", rc)
+		c.slog.logf("daemon %s: exited with status %d — restart policy \"no\": not restarting", c.spec.Name, rc)
 		return false
 	}
 	if c.spec.Restart == "on-failure" && rc == 0 {
 		c.logf("exited with status 0 — restart policy \"on-failure\": not restarting")
+		c.slog.logf("daemon %s: exited with status 0 — restart policy \"on-failure\": not restarting", c.spec.Name)
 		return false
 	}
 	sleepInterruptible(stop, time.Duration(c.backoff*float64(time.Second)))
@@ -409,6 +465,7 @@ func (c *child) superviseOne(stop <-chan struct{}) {
 			}
 			if c.spec.Restart == "no" {
 				c.logf("spawn failed: %v — restart policy %q: giving up, this daemon will not run", err, c.spec.Restart)
+				c.slog.logf("daemon %s: spawn failed: %v — restart policy %q: giving up, this daemon will not run", c.spec.Name, err, c.spec.Restart)
 				return
 			}
 			c.logf("spawn failed: %v — restart policy %q: retrying in %.0fs", err, c.spec.Restart, c.backoff)
@@ -424,28 +481,61 @@ func (c *child) superviseOne(stop <-chan struct{}) {
 
 // Run supervises specs until stop is closed. Returns when all daemons have
 // settled (or stop fired + children terminated).
-// parsing.
 func Run(specs []Spec, stop <-chan struct{}) {
 	trace := openTrace()
 	defer trace.Close()
-	children := make([]*child, len(specs))
+	slog := newSupervisorLogger()
+	names := make([]string, len(specs))
 	for i, s := range specs {
-		children[i] = &child{spec: s, backoff: RestartBackoffInitial, trace: trace}
+		names[i] = s.Name
+	}
+	if len(names) == 0 {
+		slog.logf("supervisor starting (pid %d): daemons=none", os.Getpid())
+	} else {
+		slog.logf("supervisor starting (pid %d): daemons=[%s]", os.Getpid(), strings.Join(names, ", "))
+	}
+
+	children := make([]*child, len(specs))
+	var pendingMu sync.Mutex
+	pending := make(map[string]bool, len(specs))
+	for i, s := range specs {
+		children[i] = &child{spec: s, backoff: RestartBackoffInitial, trace: trace, slog: slog}
+		pending[s.Name] = true
 	}
 	var wg sync.WaitGroup
 	for _, c := range children {
 		wg.Add(1)
-		go func(c *child) { defer wg.Done(); c.superviseOne(stop) }(c)
+		go func(c *child) {
+			defer func() {
+				pendingMu.Lock()
+				delete(pending, c.spec.Name)
+				pendingMu.Unlock()
+				wg.Done()
+			}()
+			c.superviseOne(stop)
+		}(c)
 	}
 	<-stop
 	// Terminate all children (5s grace each), matching the shutdown handler.
 	var tw sync.WaitGroup
 	for _, c := range children {
 		tw.Add(1)
-		go func(c *child) { defer tw.Done(); c.terminate(5 * time.Second) }(c)
+		go func(c *child) { defer tw.Done(); c.terminate(childTerminateGrace) }(c)
 	}
 	tw.Wait()
-	waitTimeout(&wg, 10*time.Second)
+	if !waitTimeout(&wg, supervisorWaitTimeout) {
+		pendingMu.Lock()
+		unsettled := make([]string, 0, len(pending))
+		for name := range pending {
+			unsettled = append(unsettled, name)
+		}
+		pendingMu.Unlock()
+		sort.Strings(unsettled)
+		slog.logf("teardown deadline (%s) expired with unsettled daemons: %s",
+			supervisorWaitTimeout, strings.Join(unsettled, ", "))
+		return
+	}
+	slog.logf("supervisor shutdown complete (pid %d)", os.Getpid())
 }
 
 // --- small helpers ---
@@ -472,11 +562,14 @@ func minFloat(a, b float64) float64 {
 	return b
 }
 
-func waitTimeout(wg *sync.WaitGroup, d time.Duration) {
+// waitTimeout waits for wg to finish or returns false when d expires.
+func waitTimeout(wg *sync.WaitGroup, d time.Duration) bool {
 	done := make(chan struct{})
 	go func() { wg.Wait(); close(done) }()
 	select {
 	case <-done:
+		return true
 	case <-time.After(d):
+		return false
 	}
 }

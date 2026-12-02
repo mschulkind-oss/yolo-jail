@@ -149,6 +149,9 @@ func RunDarwinBootstrap(e *Env, opts DarwinBootstrapOptions) error {
 			err = fmt.Errorf("cannot publish native session environment: %w; repair the session directory and retry yolo", derr)
 		}
 	}
+	if err != nil {
+		writeBootSnapshot(e)
+	}
 	blog.finish(err)
 	// The log is closed, so the writers it installed go back to the caller's: a MultiWriter
 	// over a closed file stops at the file, and a later write through this Env would reach

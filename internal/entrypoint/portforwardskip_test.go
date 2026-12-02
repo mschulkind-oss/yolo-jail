@@ -119,11 +119,11 @@ func TestSkippedForwardNamesWhatTookThePort(t *testing.T) {
 	}
 }
 
-// THE OTHER REGISTER. A re-entered container whose earlier socat is still up is
-// working as designed, and a warning there is the cried-wolf line that teaches a
-// reader to skip this text. The holder is matched on the LISTEN SPEC, not on the
-// binary name, so the benign register cannot be claimed by a socat forwarding some
-// other port.
+// THE OTHER REGISTER (DB-D6). A re-entered container whose earlier socat is still up is
+// working as designed, so the "already established" record belongs in boot.log (e.note)
+// rather than on the healthy launch's terminal (e.Stderr). The holder is matched on the
+// LISTEN SPEC, not on the binary name, so the benign register cannot be claimed by a socat
+// forwarding some other port.
 func TestAForwardAlreadyEstablishedIsNotAWarning(t *testing.T) {
 	port, hexPort := holdPort(t)
 	root := t.TempDir()
@@ -132,21 +132,23 @@ func TestAForwardAlreadyEstablishedIsNotAWarning(t *testing.T) {
 			"UNIX-CONNECT:/tmp/yolo-fwd/port-"+strconv.Itoa(port)+".sock")
 	withFixtureProc(t, root)
 
-	var buf strings.Builder
-	startContainerPortForwarding(forwardEnv(t, &buf, port, port))
+	var termBuf, logBuf strings.Builder
+	e := forwardEnv(t, &termBuf, port, port)
+	e.LogOnly = &logBuf
+	startContainerPortForwarding(e)
 
-	out := buf.String()
+	if term := termBuf.String(); term != "" {
+		t.Errorf("an existing forward printed to the terminal (DB-D6 expects boot.log only): %q", term)
+	}
+	out := logBuf.String()
 	if !strings.Contains(out, "already established") {
-		t.Errorf("an existing forward was not reported as one: %q", out)
+		t.Errorf("an existing forward was not reported in boot.log: %q", out)
 	}
 	if strings.Contains(out, "Warning") {
 		t.Errorf("an existing forward was reported as a fault: %q", out)
 	}
-	// And it is still said out loud. A benign register is not a silent one — this is
-	// the line that tells a reader why their new forward config did not take effect
-	// in a container they re-entered.
 	if !strings.Contains(out, "held by pid 77") {
-		t.Errorf("the established forward was not identified: %q", out)
+		t.Errorf("the established forward was not identified in boot.log: %q", out)
 	}
 }
 

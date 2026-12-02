@@ -247,9 +247,7 @@ func startJailDaemonSupervisor(e *Env) error {
 		return nil
 	}
 	if anyJailDaemonSupervisorAlive() {
-		if e.Getenv(paths.VerboseEnv) != "" || e.Getenv("YOLO_JAIL_TIMING") != "" {
-			e.warn("yolo: reusing the live in-jail daemon supervisor; it owns existing service listeners")
-		}
+		e.note("yolo: reusing the live in-jail daemon supervisor; it owns existing service listeners")
 		return nil
 	}
 	if err := refuseOnOrphanedJailDaemons(e); err != nil {
@@ -395,9 +393,7 @@ func startJailDaemonSupervisor(e *Env) error {
 			failed[fields[1]] = reason
 			continue
 		}
-		if e.Getenv(paths.VerboseEnv) != "" || e.Getenv("YOLO_JAIL_TIMING") != "" {
-			e.warn("yolo: required in-jail service ready: " + fields[1])
-		}
+		e.note("yolo: required in-jail service ready: " + fields[1])
 	}
 	if len(failed) > 0 {
 		wait.Set(fmt.Sprintf("%d of %d ready; %s", total-len(failed), total, logs))
@@ -566,7 +562,7 @@ func startContainerPortForwarding(e *Env) {
 			who, alreadyForwarded := whoHolds(localPort)
 			label := "local port " + strconv.Itoa(localPort) + " -> host " + strconv.Itoa(hostPort)
 			if alreadyForwarded {
-				e.warn("yolo: forward " + label + " is already established: " + who)
+				e.note("yolo: forward " + label + " is already established: " + who)
 			} else {
 				e.warn("Warning: not forwarding " + label + ": the jail's 127.0.0.1:" +
 					strconv.Itoa(localPort) + " is already taken, so this forward will " +

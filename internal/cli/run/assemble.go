@@ -1110,6 +1110,12 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 		// only an explicit --timing/--verbose puts it on the argv.
 		runCmd = append(runCmd, "-e", "YOLO_JAIL_TIMING=1")
 	}
+	// DB-D1, DB-D3 (docs/design/diagnostics-past-the-boundary.md): a typed --verbose / -v
+	// translates to the jail-side boolean dial YOLO_JAIL_DIAG=1. An inherited YOLO_VERBOSE=1
+	// leaves o.Verbose false and never crosses the boundary (preserving P5).
+	if o.Verbose {
+		runCmd = append(runCmd, "-e", paths.JailDiagEnv+"=1")
+	}
 
 	// --- host-side loopholes runtime args (--add-host, CA mounts, env) ---
 	// The SAME call emits the one YOLO_JAIL_DAEMONS payload — the loopholes' own

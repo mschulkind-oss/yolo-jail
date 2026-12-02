@@ -36,6 +36,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonptr"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packoverlay"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
 )
 
@@ -138,11 +139,10 @@ func legacySelectionRecordPath(e *Env, agent, name string) string {
 	return filepath.Join(dir, agent+"-"+name+".selection.json")
 }
 
-// noteSelectionClears records, in the boot log only, each key a deselect cleared out of the
-// file the render just wrote (agentcfg.StatefulOutput.SelectionCleared; OQ-PSW4,
-// docs/reference/providers.md#oq-psw4: "no print, except in verbose mode"). The terminal stays
-// silent. This is the one call site for the record, so promoting it to the terminal under
-// in-jail verbosity, once OQ-DB1 gives the jail one, is a change here alone.
+// noteSelectionClears records, in the boot log by default and echoed to stderr when
+// YOLO_JAIL_DIAG=1 (DB-D1, OQ-PSW4, docs/reference/providers.md#oq-psw4: "no print, except
+// in verbose mode"), each key a deselect cleared out of the file the render just wrote
+// (agentcfg.StatefulOutput.SelectionCleared).
 //
 // A key is deselected when the selection stops naming it, which is not only a profile
 // leaving: a derive can stop emitting one key while its profile stays active (pi's codex
@@ -154,6 +154,7 @@ func legacySelectionRecordPath(e *Env, agent, name string) string {
 // through its environment, not through the selection namespace). It is capped so a long
 // list reads as one line.
 func noteSelectionClears(e *Env, surface manifest.Surface, cleared []agentcfg.SelectionClear) {
+	verbose := e.Getenv(paths.JailDiagEnv) != ""
 	for _, c := range cleared {
 		v, err := json.Marshal(c.Value)
 		val := string(v)
@@ -163,8 +164,13 @@ func noteSelectionClears(e *Env, surface manifest.Surface, cleared []agentcfg.Se
 		if len(val) > 200 {
 			val = val[:200] + "…"
 		}
-		e.note(fmt.Sprintf("selection: cleared %s/%s %s (was %s): yolo's selection no longer sets it",
-			surface.Agent, surface.Name, c.Key, val))
+		msg := fmt.Sprintf("selection: cleared %s/%s %s (was %s): yolo's selection no longer sets it",
+			surface.Agent, surface.Name, c.Key, val)
+		if verbose {
+			e.warn(msg)
+		} else {
+			e.note(msg)
+		}
 	}
 }
 

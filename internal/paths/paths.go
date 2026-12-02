@@ -430,6 +430,14 @@ const TimingEnv = "YOLO_TIMING"
 // gate to grow into (design D1). HOST-ONLY for the same reason TimingEnv is.
 const VerboseEnv = "YOLO_VERBOSE"
 
+// JailDiagEnv is the jail-side boolean diagnostic dial
+// (docs/design/diagnostics-past-the-boundary.md DB-D1, DB-D3): any non-empty
+// value enables opt-in verbose echoes in the jail (such as OQ-PSW4's
+// noteSelectionClears). Emitted by the host launcher only when `--verbose`/`-v`
+// is typed on the command line (explicitVerbose), never from an inherited
+// YOLO_VERBOSE, and deliberately separate from VerboseEnv (P5).
+const JailDiagEnv = "YOLO_JAIL_DIAG"
+
 // hostServicesDirPrefix names the per-jail host-side directory. The 8-hex suffix
 // is JailShortHash(cname).
 const hostServicesDirPrefix = "yolo-host-services-"

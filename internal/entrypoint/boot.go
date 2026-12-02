@@ -871,6 +871,11 @@ func Main(args []string) error {
 		// A launch that did not set YOLO_HOLD_ON_REFUSAL gets two no-ops. This is the
 		// ONLY refusal that holds — hold.go states why the exec failure below does
 		// not, and it is the one that would be wrong to.
+		// THE ALWAYS-ON BOOT SNAPSHOT (docs/design/diagnostics-past-the-boundary.md DB-D2):
+		// bounded, non-fatal, written to boot.log alone right before blog.finish(err) closes it,
+		// so a refused boot leaves the listener inventory and daemon roster behind even after
+		// the container is gone.
+		writeBootSnapshot(e)
 		holdWait := beginHold(e)
 		blog.finish(err)
 		holdWait()

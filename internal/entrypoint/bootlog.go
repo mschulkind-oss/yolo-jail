@@ -229,6 +229,7 @@ var bootLogFacts = []string{
 	"YOLO_RUNTIME",
 	"YOLO_HOST_LOOPBACK",
 	paths.JailBackendEnv,
+	paths.JailDiagEnv,
 	"YOLO_ALLOW_UNREACHABLE_SERVICES",
 	"YOLO_ALLOW_STALE_IMAGE",
 	paths.HoldOnRefusalEnv,

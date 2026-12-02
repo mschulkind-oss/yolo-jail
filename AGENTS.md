@@ -280,6 +280,13 @@ The mechanics behind each of these are in
   trust boundary. `YOLO_NO_BANNER` hides the version line and nothing else, and
   `TestTheLaunchHasNoQuietFlag` fails if another flag appears on `runFlags`. Everything printed is teed to
   `<workspace>/.yolo/logs/launch.log`, beside the entrypoint's `boot.log`.
+- **Jail-side diagnostics**: `boot.log` tier lines (`e.note`), the always-on refusal boot snapshot
+  ([`bootsnapshot.go`](internal/entrypoint/bootsnapshot.go)), and the supervisor-owned `yolo-jaild.log`
+  ([`supervisor.go`](internal/supervisor/supervisor.go)) are always on and never suppressible;
+  `YOLO_JAIL_DIAG=1` (`paths.JailDiagEnv`, emitted only from a typed `--verbose`/`-v`, never from an
+  inherited `YOLO_VERBOSE`) adds opt-in verbose echoes such as `noteSelectionClears`
+  (`TestJailDiagEnvFollowsExplicitVerboseOnly`, `TestEnumeratedLifecycleBoundedWaitsReportOnGiveUp`;
+  [`diagnostics-past-the-boundary.md`](docs/design/diagnostics-past-the-boundary.md)).
 - **Podman-in-podman**: inside a container the CLI uses `--userns=host` and forces `--net=host`; inner
   containers also need `--cgroups=disabled` — both are image defaults in
   `/etc/containers/containers.conf`, and the required keys are repeated in

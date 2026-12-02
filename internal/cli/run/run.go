@@ -1496,6 +1496,15 @@ func Run(opts Options) (rc int) {
 				guest.Env.Delete(jailtrace.Env)
 			}
 		}
+		// DB-D1, DB-D3 (docs/design/diagnostics-past-the-boundary.md): a typed --verbose / -v
+		// translates to YOLO_JAIL_DIAG=1 in macos-user's scrubbed sandbox env, never from an
+		// inherited YOLO_VERBOSE=1.
+		if o.Verbose {
+			if launchEnv == nil {
+				launchEnv = jsonx.NewOrderedMap()
+			}
+			launchEnv.Set(paths.JailDiagEnv, "1")
+		}
 		if !o.DryRun {
 			var mountSources []string
 			for _, l := range ctxDelivery.ctx.Links {

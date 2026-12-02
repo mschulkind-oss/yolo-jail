@@ -2,23 +2,26 @@
 title: "The instrument stops at the boundary"
 date: 2026-12-02
 status: accepted
-stage: DECIDED
-next: "Write the companion implementation plan and build steps 3–5: wire the always-on boot snapshot (DB-D2), add yolo-jaild.log and report waitTimeout/openLog failures (DB-D5), move runtime.go's supervisor notices and step 1's already-established line to e.note while removing dead VerboseEnv (DB-D1, DB-D6), add the YOLO_JAIL_DIAG=1 translation for typed --verbose (DB-D1, DB-D3), and add the enumerated call-site give-up gate (DB-D4)"
+stage: BUILT
+next: "Graduate to docs/reference/ once DB-D1..DB-D6 are owner-reviewed and exercised in a real container / macos-user launch"
 tags: [diagnostics, observability, entrypoint, boundary, logging, launch]
-summary: "yolo's observability facility is mature and entirely host-side. The one dial that calls itself a diagnostics gate, --verbose, has no vocabulary past the host↔jail boundary at all — two of its jail-side call sites read a variable P5 guarantees never arrives. So every failure whose answer lives inside the container is diagnosed by hypothesis instead of measurement. The fix is not more lines: it is a jail-side diagnostic tier writing to the sink that already survives a refused boot, a bounded always-on boot snapshot at every give-up led by a listener inventory read from /proc, a supervisor-owned yolo-jaild.log for post-boot lifecycle facts, a boolean YOLO_JAIL_DIAG=1 dial translated from typed --verbose, and an enumerated call-site give-up gate. All six open questions (OQ-DB1–OQ-DB6) are settled as designer decisions (DB-D1–DB-D6, reversible by the owner)."
+summary: "yolo's observability facility is mature and entirely host-side. The one dial that calls itself a diagnostics gate, --verbose, had no vocabulary past the host↔jail boundary at all — two of its jail-side call sites read a variable P5 guarantees never arrives. So every failure whose answer lives inside the container was diagnosed by hypothesis instead of measurement. The built fix is a jail-side diagnostic tier writing to boot.log, a bounded always-on boot snapshot at every give-up led by a listener inventory read from /proc (DB-D2), a supervisor-owned yolo-jaild.log for post-boot lifecycle facts and waitTimeout/openLog reporting (DB-D5), a boolean YOLO_JAIL_DIAG=1 dial translated from typed --verbose (DB-D1, DB-D3), moving healthy re-entry port-forward notices to e.note (DB-D6), and an enumerated call-site give-up gate (DB-D4). All six open questions (OQ-DB1–OQ-DB6) are settled and built as designer decisions (DB-D1–DB-D6, reversible by the owner)."
 ---
 
 # The instrument stops at the boundary
 
-**Status:** 2026-12-02 (originally 2026-09-19), evidence re-verified at `e42092127`. Every open
-question is settled as a designer decision reversible by the owner
-([DB-D1](#DB-D1)–[DB-D6](#DB-D6)). Two of [§8](#8-what-i-would-build-in-order)'s steps landed on
-2026-09-19: step 2, the [listener inventory](#43-the-listener-inventory-in-go)
-(`internal/listeners`, `cf91ab33`), and step 1, the port-forward loop naming what holds a skipped
-port (`68562ded`); the ruling-free byte-retention fragment ([§4.6](#46-retention-and-size-decided))
-also landed. Steps 3–5 — the boot snapshot, the supervisor tier lines and `yolo-jaild.log`, the
-`YOLO_JAIL_DIAG=1` dial, the enumerated give-up gate, and moving step 1's healthy-re-entry line to
-`e.note` ([DB-D6](#DB-D6)) — are **not built**. The one-line defect
+**Status:** BUILT, 2026-12-02 (originally 2026-09-19). Every open question is settled and built as
+a designer decision reversible by the owner ([DB-D1](#DB-D1)–[DB-D6](#DB-D6)). All five steps of
+[§8](#8-what-i-would-build-in-order) plus the ruling-free byte-retention fragment
+([§4.6](#46-retention-and-size-decided)) are **built**: step 2 (`internal/listeners`, `cf91ab33`),
+step 1 (the port-forward skip naming what holds a port, `68562ded`, with its healthy-re-entry line
+now moved to `e.note` under [DB-D6](#DB-D6)), step 3 (`internal/entrypoint/bootsnapshot.go`,
+[DB-D2](#DB-D2)), step 4 (`yolo-jaild.log` in `internal/supervisor/supervisor.go`, `runtime.go`'s
+supervisor notices moved to `e.note` with dead `VerboseEnv` removed, and the enumerated call-site
+give-up gate in `internal/cli/run/giveupgate_test.go` + `internal/supervisor/supervisorlog_test.go`,
+[DB-D4](#DB-D4), [DB-D5](#DB-D5)), and step 5 (`paths.JailDiagEnv` = `YOLO_JAIL_DIAG` translated
+from typed `--verbose` in `assemble.go` and `run.go`'s macos-user arm, recorded in `bootLogFacts`,
+and wired to `noteSelectionClears`, [DB-D1](#DB-D1), [DB-D3](#DB-D3)). The one-line defect
 [§3.1](#31-one-of-the-six-is-not-this-designs-problem) set aside was fixed 2026-10-01: the jail
 boot's drop notice names the dropped table and where each kind of entry is declared, instead of
 `mcp_servers` for every table.
@@ -179,7 +182,7 @@ writers, and launch-owned host services add a file family absent from the earlie
 | `~/.yolo-socat.log` | `entrypoint.startContainerPortForwarding`, fd inherited by every forked `socat` | port forwards configured | `logcap`: byte trim at spawn, one archive | via the home overlay |
 | `~/.yolo-shared-creds.log` | `entrypoint.logSharedHook` | a `shared_credentials` hook | `logcap`: byte trim at each decision, one archive | via the home overlay |
 | `~/.local/state/yolo-jail-daemons/<name>.log` | `internal/supervisor` (`openLog`, `child.logf`) | always-on per daemon | **5 MB × 2** generations | via the home overlay |
-| `~/.local/state/yolo-jail-daemons/yolo-jaild.log` *(planned, [DB-D5](#DB-D5))* | `internal/supervisor` (supervisor-only, mutex-serialized) | always-on per supervisor | `logcap`: **4 MiB + 1 archive = 8 MiB** | via the home overlay |
+| `~/.local/state/yolo-jail-daemons/yolo-jaild.log` ([DB-D5](#DB-D5)) | `internal/supervisor` (supervisor-only, mutex-serialized) | always-on per supervisor | `logcap`: **4 MiB + 1 archive = 8 MiB** | via the home overlay |
 | `<state>/logs/host-service-<name>.log` | `run` loophole runtime (child's stdout+stderr) | per spawned host service | `logcap`: byte trim at spawn/reuse, one archive | host-side |
 | `<state>/logs/<cname>-socat.log` | `run.network` — open error **discarded** | `forward_host_ports` | `logcap`: byte trim at spawn, one archive | host-side |
 | `<state>/logs/launch-service-<service>.log` | `launchservice.Running.spawn` (host child stdout+stderr) | per launch-owned service | `logcap`: byte trim at spawn, one archive | host-side |
@@ -598,9 +601,13 @@ active/archive/lock link tests also pass. Real container and macOS sandbox runs 
 unmeasured for this fragment. These are trim-point retention tests, not proof of a hard
 per-launch ceiling.
 
-The boot snapshot ([DB-D2](#DB-D2)), `yolo-jaild.log` ([DB-D5](#DB-D5)), the `YOLO_JAIL_DIAG=1`
-dial ([DB-D1](#DB-D1), [DB-D3](#DB-D3)), the enumerated give-up gate ([DB-D4](#DB-D4)), and
-moving step 1's healthy-re-entry line to `e.note` ([DB-D6](#DB-D6)) remain unbuilt.
+All five steps of [§8](#8-what-i-would-build-in-order) — the boot snapshot ([DB-D2](#DB-D2)),
+`yolo-jaild.log` ([DB-D5](#DB-D5)), the `YOLO_JAIL_DIAG=1` dial ([DB-D1](#DB-D1),
+[DB-D3](#DB-D3)), the enumerated give-up gate ([DB-D4](#DB-D4)), and moving step 1's
+healthy-re-entry line to `e.note` ([DB-D6](#DB-D6)) — are **built** and covered by unit tests
+(`internal/supervisor/supervisorlog_test.go`, `internal/entrypoint/bootsnapshot_test.go`,
+`internal/entrypoint/portforwardskip_test.go`, `internal/cli/run/jaildiag_test.go`,
+`internal/cli/run/giveupgate_test.go`).
 
 ## 5. Why this is compatible with the no-quiet-mode ruling
 
@@ -649,31 +656,31 @@ Two places it *would* come into tension, stated so the next author does not walk
 
 ## 8. What I would build, in order
 
-Steps 1 and 2 were in flight as this was written ([§7](#7-risks) R3) and are **BUILT** now;
-they stay listed because the order is the argument.
+All five steps are **BUILT**; they stay listed because the order is the argument.
 
 1. **The give-up rule applied to the port-forward loop**, which is one branch and buys the
    8214 case most of its answer. It needs no dial and no ruling. **BUILT 2026-09-19
-   (`68562ded`)**, with one remaining adjustment settled by [DB-D6](#DB-D6): today both
-   registers go through `e.warn` (`internal/entrypoint/runtime.go:569, 571`). Under
-   [DB-D6](#DB-D6), the healthy-re-entry `"already established"` line moves to `e.note`
-   (`boot.log` only), restoring [§9](#9-success-criteria)'s healthy-jail terminal
-   byte-identity invariant, while the unexpected-holder warning stays on `e.warn`.
+   (`68562ded`)**, and adjusted 2026-12-02 under [DB-D6](#DB-D6): the healthy-re-entry
+   `"already established"` line in `internal/entrypoint/runtime.go` now uses `e.note`
+   (`boot.log` only), while the unexpected-holder collision warning stays on `e.warn`.
 2. **The listener inventory**, as a standalone readable unit with no caller. It is the
    component with real content and it is testable against a fixture `/proc`. **BUILT
-   2026-09-19 (`cf91ab33`)** as `internal/listeners`; it gained callers before the snapshot
-   existed ([§4.3](#43-the-listener-inventory-in-go)).
-3. **The always-on boot snapshot** ([DB-D2](#DB-D2)), wired to readiness failure and to the
-   refusal path before `blog.finish(err)`, capped at 64 KiB (20 lines per daemon log and
-   `yolo-jaild.log`).
+   2026-09-19 (`cf91ab33`)** as `internal/listeners`.
+3. **The always-on boot snapshot** ([DB-D2](#DB-D2)), wired to refusal paths in
+   `internal/entrypoint/boot.go` and `internal/entrypoint/darwin.go` right before
+   `blog.finish(err)`, capped at 64 KiB (20 lines per daemon log and `yolo-jaild.log`).
+   **BUILT 2026-12-02** (`internal/entrypoint/bootsnapshot.go`, `bootsnapshot_test.go`).
 4. **The supervisor lifecycle sink (`yolo-jaild.log`, [DB-D5](#DB-D5)) and the tier lines** in
    `internal/entrypoint/runtime.go`, moving the two supervisor notices to `e.note`, removing
    the dead `VerboseEnv` conjunct, reporting `waitTimeout` and per-daemon `openLog` failures
    into `yolo-jaild.log`, and adding the enumerated call-site give-up gate ([DB-D4](#DB-D4)).
+   **BUILT 2026-12-02** (`internal/supervisor/supervisor.go`, `supervisorlog_test.go`,
+   `internal/cli/run/giveupgate_test.go`).
 5. **The `YOLO_JAIL_DIAG=1` boolean dial** ([DB-D1](#DB-D1), [DB-D3](#DB-D3)), translated from
-   a typed `--verbose` / `-v` on container argv and `macos-user` sandbox env, recorded in
-   `bootLogFacts`, and wired to opt-in verbose echoes such as `OQ-PSW4`'s
-   `noteSelectionClears`.
+   a typed `--verbose` / `-v` on container argv (`assemble.go`) and `macos-user` sandbox env
+   (`run.go`), recorded in `bootLogFacts` and `unknownlaunchenv.go`, and wired to opt-in
+   verbose echoes such as `OQ-PSW4`'s `noteSelectionClears`. **BUILT 2026-12-02**
+   (`internal/paths/paths.go`, `internal/cli/run/jaildiag_test.go`, `internal/entrypoint/prism.go`).
 
 ## 9. Success criteria
 
@@ -706,9 +713,9 @@ overturn).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="DB-D1"></a><a id="oq-db1"></a>**DB-D1 ([OQ-DB1](#oq-db1))** | *Designer decision (2026-12-02, reversible by the owner).* **Boolean dial (`YOLO_JAIL_DIAG=1`), not a numeric level.** Matches [`report-tiers.md`](../reference/report-tiers.md)'s model: the fact carries the tier, never a numeric level the emitter picks. All `boot.log` tier lines (`e.note`) and the boot snapshot are always-on and never wait on the dial; `YOLO_JAIL_DIAG=1` (`paths.JailDiagEnv`, default unset, recorded in `bootLogFacts` and listed in `unknownlaunchenv.go`) serves opt-in verbose echoes such as [`OQ-PSW4`](../reference/providers.md#oq-psw4)'s `noteSelectionClears`. The dead `VerboseEnv` conjunct in `internal/entrypoint/runtime.go` (lines 250, 398) is removed and those two supervisor notices become always-on `e.note` lines. **Rejected:** numeric levels (`-v`/`-vv`/`-vvv` or `YOLO_JAIL_DIAG=2`) — re-introduces per-call-site density choices and skews vocabulary across the boundary. | 2026-12-02 | [§4.5](#45-what---verbose-means-past-the-boundary), [§8](#8-what-i-would-build-in-order) | — |
-| <a id="DB-D2"></a><a id="oq-db2"></a>**DB-D2 ([OQ-DB2](#oq-db2))** | *Designer decision (2026-12-02, reversible by the owner).* **Boot snapshot is always-on on give-up paths (readiness failure or refused boot), never gated or suppressible.** Runs synchronously right before `blog.finish(err)` whenever `err != nil`, never on a healthy boot (`err == nil`). Order: listener inventory (`internal/listeners`), daemon roster (PID, endpoint mtime, last 20 lines of each `<name>.log` and `yolo-jaild.log`), boundary delta. Bounded at **64 KiB** (`65536` bytes) total with explicit truncation marker; non-fatal, no lock, no retry, no subprocess; missing `/proc` or empty `YOLO_JAIL_DAEMONS` emits one explicit line. **Rejected:** gating the snapshot behind a flag — a refused boot has no second chance by construction. | 2026-12-02 | [§4.2](#42-the-boot-snapshot-and-what-it-captures), [§5](#5-why-this-is-compatible-with-the-no-quiet-mode-ruling) | — |
-| <a id="DB-D3"></a><a id="oq-db3"></a>**DB-D3 ([OQ-DB3](#oq-db3))** | *Designer decision (2026-12-02, reversible by the owner).* **A typed `--verbose` / `-v` (`explicitVerbose()`) translates to `YOLO_JAIL_DIAG=1` across the boundary** on both container argv (`internal/cli/run/assemble.go`) and `macos-user`'s scrubbed sandbox env (`internal/macosuser`), matching `YOLO_JAIL_TIMING=1` and preserving P5 (`YOLO_VERBOSE` itself never crosses). An inherited `YOLO_VERBOSE=1` from a shell profile records host perf silently (`D12`) and does not set `YOLO_JAIL_DIAG=1`. **Rejected:** a separate user-facing flag — forces two spellings for one user intent when P5 only requires separate host/jail variable names. | 2026-12-02 | [§4.5](#45-what---verbose-means-past-the-boundary), [§8](#8-what-i-would-build-in-order) | — |
-| <a id="DB-D4"></a><a id="oq-db4"></a>**DB-D4 ([OQ-DB4](#oq-db4))** | *Designer decision (2026-12-02, reversible by the owner).* **Enumerated-list call-site regression gate (Go test table), not a syntactic lint.** Enumerates bounded waits in lifecycle and teardown paths (`supervisor.waitTimeout`, `loopholesruntime.awaitFrontClosed`, `loopholesruntime.killServiceGroup`, and `run.acquireWorkspaceLock`'s production `lockNotices` wiring in `run.go` / `flock.go` / `keeperspawn.go`) and asserts each **production call site** reports on deadline expiry — closing `flock_test.go`'s callee-only gap. Sink-on-itself failures remain carved out. **Rejected:** AST/regex lint over `time.After` (false positives on loop pacers like `servicePollInterval`) and convention-only (produced the 153 silent sites). | 2026-12-02 | [§4.4](#44-a-give-up-reports-the-rule-and-its-narrow-shape), [§9](#9-success-criteria) | — |
-| <a id="DB-D5"></a><a id="oq-db5"></a>**DB-D5 ([OQ-DB5](#oq-db5))** | *Designer decision (2026-12-02, reversible by the owner).* **One supervisor-owned lifecycle sink: `~/.local/state/yolo-jail-daemons/yolo-jaild.log`.** Written only by `yolo-jaild` (`internal/supervisor`) behind a single `sync.Mutex`, never inherited by child daemons (`yolo-jaild`'s own `cmd.Stderr` remains `nil`), capped via `logcap` at **4 MiB active + 1 archive = 8 MiB** steady-state ceiling. Records supervisor start/shutdown, `waitTimeout` expiry (with unsettled daemon names), per-daemon `openLog` failures, and post-boot give-ups; degrades silently only if `yolo-jaild.log` itself fails. Tailed (last 20 lines) by the boot snapshot when present. **Rejected:** wiring `yolo-jaild`'s `cmd.Stderr` to a file/terminal — re-decides boot-path detachment for a diagnostic reason. | 2026-12-02 | [§4.1.1](#411-the-sink-may-not-be-the-resource-under-diagnosis-and-it-must-outlive-the-boot), [§4.6](#46-retention-and-size-decided) | — |
-| <a id="DB-D6"></a><a id="oq-db6"></a>**DB-D6 ([OQ-DB6](#oq-db6))** | *Designer decision (2026-12-02, reversible by the owner).* **Move step 1's healthy-re-entry `"already established"` line (`internal/entrypoint/runtime.go:569`) from `e.warn` to `e.note` (`boot.log` only).** Restores [§9](#9-success-criteria)'s healthy-jail terminal byte-identity invariant and matches `report-tiers.md`. The unexpected-holder collision warning (`runtime.go:571`) stays on `e.warn` (terminal + `boot.log`). **Rejected:** leaving `"already established"` on `e.warn` — prints noise on every healthy re-entry. | 2026-12-02 | [§8](#8-what-i-would-build-in-order), [§9](#9-success-criteria) | — |
+| <a id="DB-D1"></a><a id="oq-db1"></a>**DB-D1 ([OQ-DB1](#oq-db1))** | *Designer decision (2026-12-02, reversible by the owner).* **Boolean dial (`YOLO_JAIL_DIAG=1`), not a numeric level.** Matches [`report-tiers.md`](../reference/report-tiers.md)'s model: the fact carries the tier, never a numeric level the emitter picks. All `boot.log` tier lines (`e.note`) and the boot snapshot are always-on and never wait on the dial; `YOLO_JAIL_DIAG=1` (`paths.JailDiagEnv`, default unset, recorded in `bootLogFacts` and listed in `unknownlaunchenv.go`) serves opt-in verbose echoes such as [`OQ-PSW4`](../reference/providers.md#oq-psw4)'s `noteSelectionClears`. The dead `VerboseEnv` conjunct in `internal/entrypoint/runtime.go` is removed and those two supervisor notices become always-on `e.note` lines. **Rejected:** numeric levels (`-v`/`-vv`/`-vvv` or `YOLO_JAIL_DIAG=2`) — re-introduces per-call-site density choices and skews vocabulary across the boundary. | 2026-12-02 | [§4.5](#45-what---verbose-means-past-the-boundary), [§8](#8-what-i-would-build-in-order) | BUILT 2026-12-02 |
+| <a id="DB-D2"></a><a id="oq-db2"></a>**DB-D2 ([OQ-DB2](#oq-db2))** | *Designer decision (2026-12-02, reversible by the owner).* **Boot snapshot is always-on on give-up paths (readiness failure or refused boot), never gated or suppressible.** Runs synchronously right before `blog.finish(err)` whenever `err != nil`, never on a healthy boot (`err == nil`). Order: listener inventory (`internal/listeners`), daemon roster (PID, endpoint mtime, last 20 lines of each `<name>.log` and `yolo-jaild.log`), boundary delta. Bounded at **64 KiB** (`65536` bytes) total with explicit truncation marker; non-fatal, no lock, no retry, no subprocess; missing `/proc` or empty `YOLO_JAIL_DAEMONS` emits one explicit line. **Rejected:** gating the snapshot behind a flag — a refused boot has no second chance by construction. | 2026-12-02 | [§4.2](#42-the-boot-snapshot-and-what-it-captures), [§5](#5-why-this-is-compatible-with-the-no-quiet-mode-ruling) | BUILT 2026-12-02 |
+| <a id="DB-D3"></a><a id="oq-db3"></a>**DB-D3 ([OQ-DB3](#oq-db3))** | *Designer decision (2026-12-02, reversible by the owner).* **A typed `--verbose` / `-v` (`explicitVerbose()`) translates to `YOLO_JAIL_DIAG=1` across the boundary** on both container argv (`internal/cli/run/assemble.go`) and `macos-user`'s scrubbed sandbox env (`internal/cli/run/run.go` → `internal/macosuser`), matching `YOLO_JAIL_TIMING=1` and preserving P5 (`YOLO_VERBOSE` itself never crosses). An inherited `YOLO_VERBOSE=1` from a shell profile records host perf silently (`D12`) and does not set `YOLO_JAIL_DIAG=1`. **Rejected:** a separate user-facing flag — forces two spellings for one user intent when P5 only requires separate host/jail variable names. | 2026-12-02 | [§4.5](#45-what---verbose-means-past-the-boundary), [§8](#8-what-i-would-build-in-order) | BUILT 2026-12-02 |
+| <a id="DB-D4"></a><a id="oq-db4"></a>**DB-D4 ([OQ-DB4](#oq-db4))** | *Designer decision (2026-12-02, reversible by the owner).* **Enumerated-list call-site regression gate (Go test table), not a syntactic lint.** Enumerates bounded waits in lifecycle and teardown paths (`supervisor.waitTimeout`, `loopholesruntime.awaitFrontClosed`, `loopholesruntime.killServiceGroup`, and `run.acquireWorkspaceLock`'s production `lockNotices` wiring in `run.go` / `flock.go` / `keeperspawn.go`) and asserts each **production call site** reports on deadline expiry — closing `flock_test.go`'s callee-only gap. Sink-on-itself failures remain carved out. **Rejected:** AST/regex lint over `time.After` (false positives on loop pacers like `servicePollInterval`) and convention-only (produced the 153 silent sites). | 2026-12-02 | [§4.4](#44-a-give-up-reports-the-rule-and-its-narrow-shape), [§9](#9-success-criteria) | BUILT 2026-12-02 |
+| <a id="DB-D5"></a><a id="oq-db5"></a>**DB-D5 ([OQ-DB5](#oq-db5))** | *Designer decision (2026-12-02, reversible by the owner).* **One supervisor-owned lifecycle sink: `~/.local/state/yolo-jail-daemons/yolo-jaild.log`.** Written only by `yolo-jaild` (`internal/supervisor`) behind a single `sync.Mutex`, never inherited by child daemons (`yolo-jaild`'s own `cmd.Stderr` remains `nil`), capped via `logcap` at **4 MiB active + 1 archive = 8 MiB** steady-state ceiling. Records supervisor start/shutdown, `waitTimeout` expiry (with unsettled daemon names), per-daemon `openLog` failures, and post-boot give-ups; degrades silently only if `yolo-jaild.log` itself fails. Tailed (last 20 lines) by the boot snapshot when present. **Rejected:** wiring `yolo-jaild`'s `cmd.Stderr` to a file/terminal — re-decides boot-path detachment for a diagnostic reason. | 2026-12-02 | [§4.1.1](#411-the-sink-may-not-be-the-resource-under-diagnosis-and-it-must-outlive-the-boot), [§4.6](#46-retention-and-size-decided) | BUILT 2026-12-02 |
+| <a id="DB-D6"></a><a id="oq-db6"></a>**DB-D6 ([OQ-DB6](#oq-db6))** | *Designer decision (2026-12-02, reversible by the owner).* **Move step 1's healthy-re-entry `"already established"` line (`internal/entrypoint/runtime.go`) from `e.warn` to `e.note` (`boot.log` only).** Restores [§9](#9-success-criteria)'s healthy-jail terminal byte-identity invariant and matches `report-tiers.md`. The unexpected-holder collision warning stays on `e.warn` (terminal + `boot.log`). **Rejected:** leaving `"already established"` on `e.warn` — prints noise on every healthy re-entry. | 2026-12-02 | [§8](#8-what-i-would-build-in-order), [§9](#9-success-criteria) | BUILT 2026-12-02 |
