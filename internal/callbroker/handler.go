@@ -30,19 +30,20 @@ import (
 // its read front. A bound launch may file, approve and spend exact Allow once
 // only after current host authority passes on each operation.
 type CLIHandler struct {
-	inputFile  string
-	original   []byte
-	input      callbrokerinput.Launch
-	workspace  string
-	scopePath  string
-	bound      brokerscope.File
-	start      string
-	shutdown   context.Context
-	classifier Classifier
-	program    pinnedCLI
-	httpClient httpExecutor
-	store      *brokerstore.Store
-	audit      *brokeraudit.Log
+	inputFile     string
+	original      []byte
+	input         callbrokerinput.Launch
+	workspace     string
+	scopePath     string
+	bound         brokerscope.File
+	start         string
+	shutdown      context.Context
+	classifier    Classifier
+	program       pinnedCLI
+	lookupProgram pinnedCLI
+	httpClient    httpExecutor
+	store         *brokerstore.Store
+	audit         *brokeraudit.Log
 	// livePolicy substitutes the decision leaf. Nothing in a launch publishes
 	// scoped asks to a daemon yet, so only a test sets it; the frozen launch
 	// authority is otherwise expressed as the same leaf (operationPolicy).
@@ -71,18 +72,37 @@ func newCLIHandler(inputFile, workspace string, store *brokerstore.Store, audit 
 	if callbrokerinput.ValidateAuthorityVersion(input, data) != nil || !loopholedecl.ValidBrokerSourceName(input.Source) || input.Loophole == "" || input.Front != "cli" || input.Program == "" || store == nil || store.SourceName() != input.Source || audit == nil || workspace == "" {
 		return nil, errors.New("selected call broker input is incomplete; relaunch the jail with its pack selected")
 	}
-	program, err := pinCLI(input.Program, input.HostEnvNames)
-	if err != nil {
-		return nil, err
-	}
-	if why := brokercore.PlacementRefusal(input.Program, workspace)(program.path); why != "" {
-		return nil, errors.New(why)
+	var program, lookupProgram pinnedCLI
+	if input.Executor == "" || input.Executor == "core" {
+		program, err = pinCLI(input.Program, input.HostEnvNames)
+		if err != nil {
+			return nil, err
+		}
+		if why := brokercore.PlacementRefusal(input.Program, workspace)(program.path); why != "" {
+			return nil, errors.New(why)
+		}
+		lookupProgram = program
+	} else if strings.HasPrefix(input.Executor, "{program:") && strings.HasSuffix(input.Executor, "}") {
+		program, err = pinPackExecutor(input.Executor, input.Pack, input.ProgramIdentities, input.HostEnvNames)
+		if err != nil {
+			return nil, err
+		}
+		if why := brokercore.PlacementRefusal(program.bin, workspace)(program.path); why != "" {
+			return nil, errors.New(why)
+		}
+		if lp, lpErr := pinCLI(input.Program, input.HostEnvNames); lpErr == nil {
+			if why := brokercore.PlacementRefusal(input.Program, workspace)(lp.path); why == "" {
+				lookupProgram = lp
+			}
+		}
+	} else {
+		return nil, errors.New("selected call broker executor is invalid; relaunch the jail with its pack selected")
 	}
 	c := Classifier{Source: input.Source, Argv: input.Classifier, Identities: input.ProgramIdentities,
 		Roots: input.Roots, Resources: input.Resources, Cells: input.Cells, Lookups: input.Lookups,
 		ReadGrant: input.Version == callbrokerinput.SnapshotLaunchVersion || input.ReadStanding || input.ReadGrantStanding != ""}
 	return &CLIHandler{inputFile: inputFile, original: append([]byte(nil), data...), input: input,
-		workspace: workspace, shutdown: context.Background(), classifier: c, program: program, store: store, audit: audit}, nil
+		workspace: workspace, shutdown: context.Background(), classifier: c, program: program, lookupProgram: lookupProgram, store: store, audit: audit}, nil
 }
 
 func readPrivateInput(path string) ([]byte, error) {
@@ -413,7 +433,11 @@ func (h *CLIHandler) lookupReader(jail string, classifier Classifier, force bool
 		if err := h.validateSnapshotReadRoots(*answer.Classification); err != nil {
 			return nil, err
 		}
-		result, err := h.program.run(ctx, *answer.Classification, nil)
+		if h.lookupProgram.path == "" {
+			reason = "host-cli-failed"
+			return nil, errors.New("host lookup failed; check the selected host program and retry")
+		}
+		result, err := h.lookupProgram.run(ctx, *answer.Classification, nil)
 		if err != nil {
 			if executionCompleted(err) {
 				outcome, reason = "ran", "host-cli-response-rejected"

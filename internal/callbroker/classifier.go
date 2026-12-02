@@ -6,14 +6,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -275,29 +273,9 @@ func (c Classifier) invokePayload(ctx context.Context, payload []byte) ([]byte, 
 	defer cancel()
 	binary := c.Argv[0]
 	if strings.HasPrefix(binary, "{program:") && strings.HasSuffix(binary, "}") {
-		name := strings.TrimSuffix(strings.TrimPrefix(binary, "{program:"), "}")
-		identity, ok := c.Identities[name]
-		if !ok || identity.Bin != name || identity.Path == "" || identity.SHA256 == "" || !filepath.IsAbs(identity.Path) {
-			return nil, errors.New("selected classifier identity is unavailable")
-		}
-		resolved, err := filepath.EvalSymlinks(identity.Path)
-		if err != nil || resolved != identity.Path {
-			return nil, errors.New("selected classifier path changed")
-		}
-		file, err := os.Open(identity.Path)
+		identity, err := resolvePinnedProgramIdentity("classifier", binary, "", c.Identities)
 		if err != nil {
 			return nil, err
-		}
-		info, statErr := file.Stat()
-		if statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
-			file.Close()
-			return nil, errors.New("selected classifier is not a regular executable")
-		}
-		h := sha256.New()
-		_, err = io.Copy(h, file)
-		closeErr := file.Close()
-		if err != nil || closeErr != nil || hex.EncodeToString(h.Sum(nil)) != identity.SHA256 {
-			return nil, errors.New("selected classifier checksum changed")
 		}
 		binary = identity.Path
 	} else if binary == "yolo" {

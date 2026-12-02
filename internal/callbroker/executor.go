@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +16,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
 
 const cliResponseLimit = 32 << 20
@@ -22,13 +26,91 @@ const cliResponseLimit = 32 << 20
 // working directory, environment or credential destination. The handler invokes
 // it only after the current authority transaction admits a classified call.
 type pinnedCLI struct {
-	path    string
-	sha256  string
-	env     []string
-	secrets [][]byte
+	bin          string
+	path         string
+	sha256       string
+	env          []string
+	secrets      [][]byte
+	packExecutor bool
 }
 
 var hostEnvName = regexp.MustCompile(`\A[A-Z_][A-Z0-9_]*\z`)
+
+func captureHostEnv(envFromHost []string) ([]string, [][]byte, error) {
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
+	var secrets [][]byte
+	seen := map[string]bool{"PATH": true, "HOME": true}
+	for _, name := range envFromHost {
+		if !hostEnvName.MatchString(name) {
+			return nil, nil, errors.New("call broker host environment declaration is invalid; check the selected pack")
+		}
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		if value, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+value)
+			if value != "" {
+				secrets = append(secrets, []byte(value))
+			}
+		}
+	}
+	sort.SliceStable(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
+	return env, secrets, nil
+}
+
+func resolvePinnedProgramIdentity(role, token, expectedPack string, identities map[string]loopholedecl.CallBrokerProgramIdentity) (loopholedecl.CallBrokerProgramIdentity, error) {
+	if !strings.HasPrefix(token, "{program:") || !strings.HasSuffix(token, "}") {
+		return loopholedecl.CallBrokerProgramIdentity{}, fmt.Errorf("selected %s is not a {program:<bin>} identity", role)
+	}
+	name := strings.TrimSuffix(strings.TrimPrefix(token, "{program:"), "}")
+	identity, ok := identities[name]
+	if !ok || identity.Bin != name || identity.Path == "" || identity.SHA256 == "" || !filepath.IsAbs(identity.Path) {
+		return loopholedecl.CallBrokerProgramIdentity{}, fmt.Errorf("selected %s identity is unavailable", role)
+	}
+	if expectedPack != "" && identity.Pack != "" && identity.Pack != expectedPack {
+		return loopholedecl.CallBrokerProgramIdentity{}, fmt.Errorf("selected %s identity pack mismatch", role)
+	}
+	resolved, err := filepath.EvalSymlinks(identity.Path)
+	if err != nil || resolved != identity.Path {
+		return loopholedecl.CallBrokerProgramIdentity{}, fmt.Errorf("selected %s path changed", role)
+	}
+	file, err := os.Open(identity.Path)
+	if err != nil {
+		return loopholedecl.CallBrokerProgramIdentity{}, err
+	}
+	info, statErr := file.Stat()
+	if statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		file.Close()
+		return loopholedecl.CallBrokerProgramIdentity{}, fmt.Errorf("selected %s is not a regular executable", role)
+	}
+	h := sha256.New()
+	_, err = io.Copy(h, file)
+	closeErr := file.Close()
+	if err != nil || closeErr != nil || hex.EncodeToString(h.Sum(nil)) != identity.SHA256 {
+		return loopholedecl.CallBrokerProgramIdentity{}, fmt.Errorf("selected %s checksum changed", role)
+	}
+	return identity, nil
+}
+
+func pinPackExecutor(executor, expectedPack string, identities map[string]loopholedecl.CallBrokerProgramIdentity, envFromHost []string) (pinnedCLI, error) {
+	identity, err := resolvePinnedProgramIdentity("executor", executor, expectedPack, identities)
+	if err != nil {
+		return pinnedCLI{}, fmt.Errorf("%w; relaunch the jail with its pack selected", err)
+	}
+	env, secrets, err := captureHostEnv(envFromHost)
+	if err != nil {
+		return pinnedCLI{}, err
+	}
+	return pinnedCLI{
+		bin:          identity.Bin,
+		path:         identity.Path,
+		sha256:       identity.SHA256,
+		env:          env,
+		secrets:      secrets,
+		packExecutor: true,
+	}, nil
+}
 
 func pinCLI(program string, envFromHost []string) (pinnedCLI, error) {
 	if program == "" {
@@ -50,27 +132,14 @@ func pinCLI(program string, envFromHost []string) (pinnedCLI, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
 		return pinnedCLI{}, errors.New("call broker host program is not a regular executable; reinstall it and retry")
 	}
-	p := pinnedCLI{path: path, env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}}
+	env, secrets, err := captureHostEnv(envFromHost)
+	if err != nil {
+		return pinnedCLI{}, err
+	}
+	p := pinnedCLI{bin: program, path: path, env: env, secrets: secrets}
 	if p.sha256, err = p.checksum(); err != nil {
 		return pinnedCLI{}, err
 	}
-	seen := map[string]bool{"PATH": true, "HOME": true}
-	for _, name := range envFromHost {
-		if !hostEnvName.MatchString(name) {
-			return pinnedCLI{}, errors.New("call broker host environment declaration is invalid; check the selected pack")
-		}
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
-		if value, ok := os.LookupEnv(name); ok {
-			p.env = append(p.env, name+"="+value)
-			if value != "" {
-				p.secrets = append(p.secrets, []byte(value))
-			}
-		}
-	}
-	sort.SliceStable(p.secrets, func(i, j int) bool { return len(p.secrets[i]) > len(p.secrets[j]) })
 	return p, nil
 }
 
@@ -128,6 +197,14 @@ func executionCompleted(err error) bool {
 	return errors.As(err, &completed)
 }
 
+type packExecutorInput struct {
+	Argv        []string     `json:"argv"`
+	StdinSHA256 string       `json:"stdin_sha256"`
+	Stdin       string       `json:"stdin,omitempty"`
+	Reads       [][]Resource `json:"reads,omitempty"`
+	Writes      []Write      `json:"writes,omitempty"`
+}
+
 // run uses only a previously validated canonical call. It cannot be called by
 // the jail or classifier: the live daemon must first verify the same digest
 // against its store and spend an exact grant in the dispatch transaction.
@@ -144,13 +221,29 @@ func (p pinnedCLI) run(ctx context.Context, canonical Classification, originalSt
 	if err := p.unchanged(); err != nil {
 		return CLIResult{}, err
 	}
-	cmd := exec.Command(p.path, canonical.Argv...)
+	var cmd *exec.Cmd
+	if p.packExecutor {
+		payload, err := json.Marshal(packExecutorInput{
+			Argv:        canonical.Argv,
+			StdinSHA256: canonical.StdinSHA256,
+			Stdin:       base64.StdEncoding.EncodeToString(originalStdin),
+			Reads:       canonical.Reads,
+			Writes:      canonical.Writes,
+		})
+		if err != nil {
+			return CLIResult{}, fmt.Errorf("cannot encode canonical call for pack executor: %w", err)
+		}
+		cmd = exec.Command(p.path)
+		cmd.Stdin = bytes.NewReader(payload)
+	} else {
+		cmd = exec.Command(p.path, canonical.Argv...)
+		cmd.Stdin = bytes.NewReader(originalStdin)
+	}
 	cmd.Dir = "/"
 	// A routed call runs on a copy of the captured environment with its declared edit
 	// applied; the pinned environment itself is never mutated (design 7.1).
 	rc := routedContextOf(ctx)
 	cmd.Env = rc.environment(p.env)
-	cmd.Stdin = bytes.NewReader(originalStdin)
 	var stdout, stderr boundedResponse
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := runOwnedGroup(ctx, cmd)
