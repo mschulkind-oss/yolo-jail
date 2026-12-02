@@ -85,6 +85,9 @@ type merger struct {
 	// laid and dstDir recognize a link yolo laid: dstDir is the unified directory the walk merges into.
 	laid   []LinkForm
 	dstDir string
+	// dropIdentical unlinks a regular file whose identical bytes the destination already holds
+	// (ComposeAdopt only: leaving it would keep the slice directory non-empty and block linking).
+	dropIdentical bool
 }
 
 // Merge merges the state directories src.Dirs of one home into dstDir beneath dst. It deletes
@@ -204,6 +207,12 @@ func (m *merger) levelOnly(sfd, dfd int, rel string, only map[string]bool) {
 		case OpLeave:
 			m.leave(p, st.Reason)
 		case OpSkip:
+			if m.dropIdentical {
+				if err := unix.Unlinkat(sfd, st.Name, 0); err != nil && !errors.Is(err, syscall.ENOENT) {
+					m.fail(p, err)
+					continue
+				}
+			}
 			m.rep.Skipped++
 		case OpRename:
 			if kinds[st.Name] == KindDir && holdsLeftovers(sfd, st.Name) {
@@ -329,6 +338,7 @@ func (m *merger) recurse(sfd, dfd int, name, p string) {
 	m.level(ss, ds, p)
 	unix.Close(ss)
 	unix.Close(ds)
+	_ = unix.Unlinkat(sfd, name, unix.AT_REMOVEDIR)
 }
 
 // holdsLeftovers reports whether the directory name in dir holds, at any depth, a socket, fifo,

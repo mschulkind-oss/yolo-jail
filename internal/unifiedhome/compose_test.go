@@ -294,3 +294,58 @@ func TestComposeRelativeLinkResolvesToTheUnifiedDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestComposeAdoptingADirectoryWithNestedSubdirectoriesLinksIt(t *testing.T) {
+	f := newCompose(t)
+	put(t, f.unified, ".pi/agent/sessions/--workspace--/old.jsonl", "old")
+	put(t, f.unified, ".pi/agent/sessions/--workspace--/subagent-artifacts/b.txt", "b")
+	put(t, f.slice, ".pi/agent/sessions/--workspace--/new.jsonl", "new")
+	put(t, f.slice, ".pi/agent/sessions/--workspace--/subagent-artifacts/a.txt", "a")
+	rep, err := f.run(t, ".pi", ".pi", ComposeSpec{Carved: []string{"agent/npm"}}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Left) != 0 {
+		t.Errorf("Left = %+v, want none", rep.Left)
+	}
+	if got := linkTarget(t, f.slice, ".pi/agent/sessions"); got != homePath+"/.pi/agent/sessions" {
+		t.Errorf("agent/sessions links to %q, want %q", got, homePath+"/.pi/agent/sessions")
+	}
+	for path, want := range map[string]string{
+		".pi/agent/sessions/--workspace--/old.jsonl":                "old",
+		".pi/agent/sessions/--workspace--/new.jsonl":                "new",
+		".pi/agent/sessions/--workspace--/subagent-artifacts/a.txt": "a",
+		".pi/agent/sessions/--workspace--/subagent-artifacts/b.txt": "b",
+	} {
+		if got := read(t, f.unified, path); got != want {
+			t.Errorf("%s = %q, want %q", path, got, want)
+		}
+	}
+}
+
+func TestComposeAdoptingADirectoryWithIdenticalFilesLinksIt(t *testing.T) {
+	f := newCompose(t)
+	put(t, f.unified, ".pi/agent/sessions/same.txt", "same")
+	put(t, f.unified, ".pi/agent/sessions/--workspace--/same2.txt", "same2")
+	put(t, f.slice, ".pi/agent/sessions/same.txt", "same")
+	put(t, f.slice, ".pi/agent/sessions/--workspace--/same2.txt", "same2")
+	rep, err := f.run(t, ".pi", ".pi", ComposeSpec{Carved: []string{"agent/npm"}}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Left) != 0 {
+		t.Errorf("Left = %+v, want none", rep.Left)
+	}
+	if rep.Skipped != 2 {
+		t.Errorf("Skipped = %d, want 2", rep.Skipped)
+	}
+	if got := linkTarget(t, f.slice, ".pi/agent/sessions"); got != homePath+"/.pi/agent/sessions" {
+		t.Errorf("agent/sessions links to %q, want %q", got, homePath+"/.pi/agent/sessions")
+	}
+	if got := read(t, f.unified, ".pi/agent/sessions/same.txt"); got != "same" {
+		t.Errorf("same.txt = %q, want same", got)
+	}
+	if got := read(t, f.unified, ".pi/agent/sessions/--workspace--/same2.txt"); got != "same2" {
+		t.Errorf("same2.txt = %q, want same2", got)
+	}
+}
