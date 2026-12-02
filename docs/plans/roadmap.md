@@ -171,6 +171,22 @@ needs a ruling or a Mac sits in the others.
      and never supply or inject `HOMEBREW_GITHUB_API_TOKEN`. First build step is the Mac
      `brew fetch --os/--arch` measurement against public `mschulkind-oss/homebrew-tap` `swarf`
      and `polyclav`.
+   - [Web search on every Bedrock profile (`BWS-D1`–`BWS-D3`)](../design/bedrock-web-search.md#decision-ledger):
+     [DIR-BR4](../design/bedrock-web-search.md#DIR-BR4) (owner ruling) and
+     [OQ-BR22](../design/bedrock-web-search.md#decision-ledger) (answered by rulings) stand beside
+     designer decisions [OQ-BR21](../design/bedrock-web-search.md#decision-ledger) and
+     [BWS-D1](../design/bedrock-web-search.md#BWS-D1)–[BWS-D3](../design/bedrock-web-search.md#BWS-D3)
+     (settling [OQ-BR19](../design/bedrock-web-search.md#OQ-BR19),
+     [OQ-BR20](../design/bedrock-web-search.md#OQ-BR20) and
+     [OQ-BR23](../design/bedrock-web-search.md#OQ-BR23), reversible by the owner):
+     `packs/bedrock/pack.toml` ships `agentcore-web-search` as a `[[mcp]]` entry gated on
+     `platform = "aws-bedrock"`, running hidden stdio proxy `yolo internal
+     mcp-agentcore-web-search` on `internal/sigv4`, keyed on `AGENTCORE_WEB_SEARCH_GATEWAY` via
+     `requires_env` with no `config.env` `${VAR}` map and a new `env_vars` forwarding list for
+     codex; yolo never creates AWS resources; and when delivered on a Bedrock render target, the
+     preset supersedes other `provides = "web_search"` MCP servers with a notice (opt out via
+     `mcp_servers.agentcore-web-search = "off"`). Ready for its companion implementation plan and
+     build.
 
 ## Independent design review
 
@@ -218,8 +234,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    workspace](../design/boundary-broker.md#OQ-BB23).
 
 12. Provider rulings later work builds on: [the provider gate's narrow form and the removed `null`
-   plan's case](../design/provider-reachability-and-model-names.md);
-   [web search on Bedrock](../design/bedrock-web-search.md), since no agent gets search from Bedrock on runtime; and
+   plan's case](../design/provider-reachability-and-model-names.md); and
    [making the narrowed list the only models a Bedrock credential can call](../design/model-allowlist.md) — a pi
    subagent called a model its menu no longer offered, and only the credential refuses every path.
 
