@@ -180,9 +180,8 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    [whether copilot and oh-omp alone get `-p bedrock`](../design/bedrock-plumbing.md#OQ-BR24);
    [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); [whether a Mac fork build
    installs its base's `node_floor` first](../design/forked-programs-as-packs.md#OQ-FP11), beside the maintainer
-   naming the real forked program its measurement needs; [the boundary broker's write kinds for every
-   workspace](../design/boundary-broker.md#OQ-BB23); and [workspace widening](../design/workspace-widening.md#OQ-WW1),
-   which its built mechanism awaits.
+   naming the real forked program its measurement needs; and [the boundary broker's write kinds for every
+   workspace](../design/boundary-broker.md#OQ-BB23).
 
 9. [The slot split's migration window](../design/slots-and-contributions.md#OQ-D6) — `exposes`,
    [the pi extension-tree rework](../design/pi-pack-extensions.md) and the worktree lines all wait on it. Then

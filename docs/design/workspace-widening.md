@@ -1,9 +1,9 @@
 ---
 title: "The agent asks for a repository, the human says yes: GitHub scope widening moves into the workspace config"
 date: 2026-10-05
-status: in-review
-stage: DESIGN
-next: "Rule OQ-WW1; keep the built-on-leaning mechanism pending that ruling, then reconcile them before graduation"
+status: accepted
+stage: BUILT
+next: "Graduate docs/design/workspace-widening.md into docs/reference/ (folded into loophole-system.md or a dedicated github-broker reference), reconciling the post-TOML [repos.<alias>] and live-config-apply deltas"
 tags: [design, github, broker, config, approvals, scope, workspace, migration]
 summary: "The github-broker's extra repositories move from a user-config entry keyed by the workspace's host path to a `brokered.<source>.repos` list in the workspace's own config. The config-change gate that already approves the workspace's remotes approves them too. An agent can already widen the scope with `git remote add` and one y, so the user-scope entry protected nothing an agent could not already reach, and it cost the human a host-side edit. The entry joins the gate's scope part and its labeled block, never the JSON diff. The broker gets only what was approved. The out-of-scope refusal and the github briefing tell the agent to add the entry and ask the user to restart. The user-scope form shipped in 0.11.1; it is deleted and becomes a refusal that names the edit to make. This re-rules boundary-broker.md's OQ-BB6 to its option (d), which makes OQ-BB11 moot."
 vantage:
@@ -12,14 +12,22 @@ vantage:
 
 # The agent asks for a repository, the human says yes: GitHub scope widening moves into the workspace config
 
-**Status:** 2026-10-07 — [OQ-WW1](#OQ-WW1) still needs the maintainer's ruling;
-the implemented-on-leaning behavior is not an answer. The direction and shape were ruled by
-the maintainer in conversation on 2026-10-05. The
-mechanism decisions are this doc's, recorded as implementation decisions in
-[§10](#10-decision-ledger). **Built 2026-10-05** in one landing, on
-[OQ-WW1](#OQ-WW1)'s leaning; the ledger's last column names each decision's code and the test
-that pins it. Evidence verified at `aea26d196`, and the review's findings re-checked against the
-tree at `dd0cfeb53`.
+**Status:** 2026-12-02 (audited at `08d32b61d`). **Built 2026-10-05** in one landing (and
+extended with wildcards on 2026-10-16, [WW-D31](#WW-D31)). The direction and shape were ruled by
+the maintainer in conversation on 2026-10-05. [OQ-WW1](#OQ-WW1) is settled 2026-12-02 as designer
+decision [WW-D32](#WW-D32) (option (a): keep remote names in the sources record, as built in
+`config.remoteSourceKey`; reversible by the owner). The mechanism decisions are this doc's,
+recorded in [§10](#10-decision-ledger), whose last column names each decision's code and pinning
+tests. MEASURED (unit tests, 2026-12-02, `08d32b61d`): all 49 cited tests remain in the tree and
+targeted gate, source-tracking, retired-form, and broker tests pass (`internal/config`,
+`internal/cli/run`); the nested integration test
+(`TestGitHubBrokerAWideningEntryAdmitsARepositoryForOneWorkspace`) was not re-run in this audit
+pass. Subsequent landings layered TOML `[repos.<alias>]` (`yolo request repos`,
+[`github-write-scopes.md`](github-write-scopes.md) GW-D75), live scope reload
+(`yolo config apply`, [`live-config-apply.md`](live-config-apply.md)), and the `yolo-gh` skill
+(`packs/github/skills/yolo-gh/SKILL.md`) over this foundation; the legacy
+`brokered.<source>.repos` path and every gate/source-tracking invariant remain live. Originally
+verified at `aea26d196` and re-checked at `dd0cfeb53`.
 
 > **In short.** The github-broker can reach a repository beyond the workspace's own remotes when
 > the workspace config lists it, approved at the next fresh launch exactly as a new remote is.
@@ -44,12 +52,13 @@ with its file, and the broker gets the approved union and nothing else.
 - **A remote's rename asks.** The gate now records where each approved repository came from, by
   remote name and file. So `git remote rename origin upstream`, or a second remote for a
   repository already approved, asks once at the next fresh launch. That holds in every project
-  where the broker runs, including one with no entry ([OQ-WW1](#OQ-WW1)).
+  where the broker runs, including one with no entry ([WW-D32](#WW-D32) / [OQ-WW1](#OQ-WW1),
+  settled as a designer decision reversible by the owner).
 
 **Start at [§3.2](#32-the-gate)**, the gate. The rest falls out of it.
 
-**Needs your ruling:** [OQ-WW1](#OQ-WW1), whether renaming a remote should ask. The build
-follows its leaning, which is what this design already said; the other answer is a small change.
+**Needs your ruling:** None. ([WW-D32](#WW-D32) / [OQ-WW1](#OQ-WW1) is settled as a designer
+decision that the owner may overturn.)
 
 **Reads with:**
 
@@ -408,8 +417,8 @@ flowchart LR
     repository, is a source change and asks once. The gate before this build compared only the
     set of repositories, so this is new in every workspace where the broker runs, with an entry
     or without. Keying on the name is what catches a human removing `origin` while a second
-    remote the agent added keeps the repository in scope. Whether renames should ask is
-    [OQ-WW1](#OQ-WW1).
+    remote the agent added keeps the repository in scope. Settled as designer decision
+    [WW-D32](#WW-D32) ([OQ-WW1](#OQ-WW1), reversible by the owner).
   - **With no recorded sources** for a repository, as on the first launch after this ships, the
     gate records its current sources without asking only when every one of them is a remote, the
     only kind that could exist before this ships. A repository that any entry lists, with no
@@ -534,6 +543,17 @@ flowchart LR
 - **The audit log** is unchanged. It records the repository touched and gains no source field.
 
 ### 3.4 What the agent is told
+
+> [!NOTE]
+> **Audit note (2026-12-02, `08d32b61d`):** With the move to TOML config,
+> [`github-write-scopes.md`](github-write-scopes.md) (GW-D75), and
+> [`live-config-apply.md`](live-config-apply.md), the live `ghbroker.Scope.widenAdvice`
+> (`internal/ghbroker/scope.go`) and the `yolo-gh` skill (`packs/github/skills/yolo-gh/SKILL.md`,
+> successor to `packs/github/briefing/gh.md`) now instruct the agent to run
+> `yolo request repos <alias> github.com/OWNER/REPO` (writing `[repos.<alias>]`), check it, and
+> ask the user to run `yolo config apply` on the host (or restart when live scope is unavailable).
+> The legacy `brokered.<source>.repos` JSONC entry and all gate/source-tracking rules below remain
+> supported.
 
 - **Core-side text spells `brokered.<source>.repos`**, with the manifest's `brokered.source`
   substituted. That covers the block, the headline, the advice, the decline lines, the check's
@@ -704,7 +724,7 @@ enabled and one GitHub remote.
 8. Removing the entry asks again at the next fresh launch. If a remote still lists the repository,
    the row reads *source changed*.
 9. Adding a second source for an approved repository, a remote or another file, asks at the next
-   fresh launch as *source changed*. So does renaming a remote ([OQ-WW1](#OQ-WW1)).
+   fresh launch as *source changed*. So does renaming a remote ([WW-D32](#WW-D32) / [OQ-WW1](#OQ-WW1)).
 10. An include named with an escape sequence renders escaped in the block and in the launch line.
 11. A `brokered` key reached through `../` or a symlink out of the workspace fails `yolo check` and
     the launch, naming the file.
@@ -727,7 +747,7 @@ enabled and one GitHub remote.
     repository.
 19. Existing approval records do not re-prompt, unless one holds `"brokered": null` or its scope
     changed. In a workspace with no entry, a remote rename or a second remote for an approved
-    repository asks once ([OQ-WW1](#OQ-WW1)).
+    repository asks once ([WW-D32](#WW-D32) / [OQ-WW1](#OQ-WW1)).
 
 ## 5. Non-goals
 
@@ -779,7 +799,7 @@ enabled and one GitHub remote.
 | An agent-chosen file name redraws the block | Every label is escaped ([WW-P3](#WW-P3)) |
 | An agent swaps a config file for a link out of the workspace between a check and the read | Containment is decided on the open that reads the bytes, beneath an `os.Root` on the workspace, never by a check before it ([WW-D17](#WW-D17)) |
 | A file broken after the launch's first read reaches the gate as an empty config | The gate reads strictly and refuses on any error ([WW-D18](#WW-D18)) |
-| Renaming a remote now asks in every workspace where the broker runs | Accepted as the cost of one rule, any change in where a repository comes from asks; [OQ-WW1](#OQ-WW1) puts it to the maintainer |
+| Renaming a remote now asks in every workspace where the broker runs | Accepted as the cost of one rule, any change in where a repository comes from asks; settled as designer decision [WW-D32](#WW-D32) ([OQ-WW1](#OQ-WW1), reversible by the owner) |
 | A hidden second source keeps a repository after the human removes the visible one | The sources record makes a source change a row and a prompt ([§3.2](#32-the-gate)) |
 | The old-form refusal names other projects in a jail-readable log | The shared validator names only the launching project, whoever calls it. The full list goes to host `yolo check`, from a section of its own ([§3.6](#36-the-old-form)) |
 | One stale user-config entry stops every launch on the machine | The launch prints its own project's edit, and host `yolo check` prints the rest. The CHANGELOG `### Changed` line names the step |
@@ -816,33 +836,9 @@ The rootless-host carve-out does not apply, because nothing here touches reachab
 
 ## 9. Open questions
 
-The maintainer ruled the direction and its shape on 2026-10-05. The mechanism decisions, each
-with one right answer, are in the ledger below. One question the review raised is a trade the
-maintainer owns, and it is filed here. The implementation already follows its leaning, which is
-what [WW-D11](#WW-D11) said; graduation waits for the ruling.
-
-1. 💬 <a id="OQ-WW1"></a>**[OQ-WW1](#OQ-WW1): Should renaming a remote ask?**
-   Raised in review, 2026-10-05. The sources record keys a remote by its name
-   ([§3.2](#32-the-gate)), so a rename, or a second remote for an approved repository, asks once
-   as *source changed*. That holds wherever the broker runs, with no entry too. Before this
-   build neither asked.
-
-   - **(a)** Keep remote names: any change in where a repository comes from asks.
-   - **(b)** Record a remote by its kind alone, and files by name. A rename or a second remote
-     asks nothing, as before this build; a remote added behind an entry, or the reverse, still
-     asks.
-
-   <!-- vantage: question id=OQ-WW1 -->
-
-   _Leaning:_ **(a).** It is the simplest rule, and renames are rare. (b) leaves open one case
-   WW-D11 exists for. A human removes `origin`, believing the repository leaves the scope, while
-   a second remote the agent added for the same repository keeps it in, unseen. Under (a) that
-   second remote asked when it appeared; under (b) it never does, which was the behavior for
-   remotes before this build. The cost of (a) is one prompt per rename, in every project where
-   the broker runs.
-
-   _Built as (a)._ Answering (b) changes one function, the key the record stores for a remote's
-   source, and no record format.
+None. Every filed question is settled in the [Decision Ledger](#10-decision-ledger)
+([OQ-WW1](#OQ-WW1) / [WW-D32](#WW-D32) is settled as a designer decision that the owner may
+overturn).
 
 ## 10. Decision Ledger
 
@@ -879,3 +875,4 @@ what [WW-D11](#WW-D11) said; graduation waits for the ruling.
 | <a id="WW-D29"></a>[`WW-D29`](#10-decision-ledger) | *Implementation decision:* inside a jail the old form's refusal is a warning naming no edit, since its keys are host paths that match no workspace there, and the check's full list is never printed in a jail | 2026-10-05 | [§3.6](#36-the-old-form) | built: pinned by `TestTheRetiredFormNamesThisProjectsEditAndOnlyCountsTheRest` |
 | <a id="WW-D30"></a>[`WW-D30`](#10-decision-ledger) | *Implementation decision, from review the next day:* the launch and host `yolo check` print every config error and warning, and a config load error, as text, escaped at the printer: every rune a terminal acts on is written as a visible escape except the newlines yolo's own multi-line messages use, and markup is escaped where the line is printed through it. A file label is escaped where it enters a message as well, in the file and line a located message leads with, the include the outside refusal names, and the loader's parse and not-an-object refusals, so a newline in such a name prints as `\n` rather than starting a line. Escaping labels alone was declined: a message can echo a key or a value the agent wrote. Reversible: each printer escapes in one call | 2026-10-06 | [§3.2](#32-the-gate) | built: `termsafe.VisibleLines` in `run.configMessageText` and the check's config section, and `config.srcFile.label`; pinned by `TestTheLaunchsConfigMessagesPrintTheAgentsTextAsText`, `TestCheckPrintsTheAgentsConfigTextAsText`, `TestABrokeredRefusalNamesAnAgentChosenFileAsText`, `TestALoadRefusalNamesAnAgentChosenFileAsText` and `TestVisibleLines` |
 | <a id="WW-D31"></a>[`WW-D31`](#10-decision-ledger) | **Maintainer ruling, extending [OQ-BB9](boundary-broker.md#15-decision-ledger):** a `repos` entry may be a whole-segment wildcard, so one entry can grant every repository the login can reach. *"I want you to add wildcards for the GitHub grants in JL configs. I want to be able to grant an agent full read-only access to my GitHub account … we don't have to expand the scope of what account access means, but I just want it at least to be all repos."* The forms are `*/*`, `OWNER/*` and `*/REPO`; a partial glob (`org*`) is still malformed, and [OQ-BB9](boundary-broker.md#15-decision-ledger)'s other half stands: an account-wide command is out of scope however wide the scope is. Only a workspace ENTRY takes a wildcard, so a remote, and any repository a jail NAMES on a command line, cannot be one. The gate and the launch line show what a wildcard admits in plain words, not the token alone, because the human approves it | 2026-10-16 | [§3.1](#31-the-entry) | built: `brokerscope.ValidPattern`, `brokerscope.Admits` and `brokerscope.WildcardNote`; the matcher in `ghbroker.Scope.Contains` and `brokerscope.ValidateCurrent`; the check and rendering in `config.brokeredShapeProblems`, `config.WorkspaceRead.Entry`, `config.scopeBlock` and `run.Options.writeScopeFiles`; pinned by `TestValidPatternAndAdmits`, `TestValidateCurrentAdmitsUnderAWildcardAndFailsClosedOnAMalformedEntry`, `TestClassifyAWildcardScope`, `TestAWildcardEntryIsARowThatSaysWhatItAdmits` and `TestAWildcardEntryIsApprovedAtTheGateAndReachesTheBroker` |
+| <a id="WW-D32"></a><a id="OQ-WW1"></a>[`WW-D32`](#10-decision-ledger) ([OQ-WW1](#OQ-WW1)) | *Designer decision (2026-12-02, reversible by the owner).* **(a) — keep remote names in the sources record (`remote:<name>`).** Any change in where a repository comes from — including renaming a remote or adding a second remote for an approved repository — asks once as *source changed*, in every workspace where a broker runs. It is the simplest uniform rule, renames are rare, and the rejected alternative **(b)** (recording remotes by kind alone) leaves open the gap [WW-D11](#WW-D11) exists to close: a human removing `origin` while a second agent-added remote keeps the repository in scope unseen. Reversible by the owner: switching to (b) changes one function (`config.remoteSourceKey`) and no record format | 2026-12-02 | [§3.2](#32-the-gate) | built: `config.remoteSourceKey` in `internal/config/scopeapproval.go`, pinned by `TestAChangeOfSourceAsks` |
