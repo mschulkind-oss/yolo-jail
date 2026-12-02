@@ -3,7 +3,7 @@ title: "Gateway packs expose stable endpoints while users curate selectable mode
 date: 2026-09-15
 status: in-review
 stage: DESIGN
-next: "Rule OQ-GP4 — whether the deepseek- id rewrite and the literal-id fallback stay"
+next: "Rule OQ-GP4 — whether the deepseek- id rewrite, pi's 1M window assumption and the literal-id fallback stay"
 tags: [providers, packs, openrouter, kilo, models]
 summary: "A built design for opt-in OpenRouter and Kilo packs whose model lists are supplied by user configuration. One question is open: OQ-GP4, whether the Kilo special-casing a later change added to the pi and claude derives stays."
 vantage:
@@ -12,11 +12,10 @@ vantage:
 
 # Gateway packs expose stable endpoints while users curate selectable models
 
-**Status:** 2026-09-26 — one question is open, [OQ-GP4](#OQ-GP4): whether the Kilo
-special-casing in the pi and claude derives stays (restated 2026-09-30 with lettered options). Everything else was built on 2026-09-15 and
-re-checked against the tree 2026-09-24 — MEASURED: the two
-manifests, the codex credential-field fix and the per-agent projections are pinned by
-`internal/entrypoint/providerderive_test.go`. UNMEASURED: no live OpenRouter or Kilo run — no
+**Status:** 2026-12-02 (audited against `9b0d46ea8`) — one question is open, [OQ-GP4](#OQ-GP4): whether the Kilo
+special-casing in the pi and claude derives stays (restated 2026-09-30 with lettered options; claude's 1M-window assumption removed 2026-10-16 in `03db787fd`). Everything else was built on 2026-09-15 — MEASURED: the two
+manifests (`packs/openrouter/pack.toml`, `packs/kilo/pack.toml`), the codex credential-field fix and the per-agent projections are pinned by
+`internal/entrypoint/providerderive_test.go` and `internal/cli/run/agentprofileenv_test.go`. UNMEASURED: no live OpenRouter or Kilo run — no
 agent session through either gateway is recorded, the one recorded request being a read of
 Kilo's model catalog on 2026-09-20 ([providers.md](../reference/providers.md#per-agent-delivery)).
 **NOT A GRADUATION CANDIDATE**: two of this doc's rulings were contradicted by a later change,
@@ -29,13 +28,18 @@ still ship no models.
 > [!WARNING]
 > **`caaaae1b` added hard-coded Kilo policy to two agent derives, against
 > [§3](#3-failure-and-safety-rules) and [§4](#4-what-this-does-not-propose).** `packs/pi/derive.lua`
-> and `packs/claude/derive.lua` now detect Kilo by provider name **or** by a substring of its base
-> URL, rewrite a bare `deepseek-`-prefixed model id into a slash-qualified one, and supply a
-> hard-coded context window for such ids when the provider declares none. `packs/pi/derive.lua`
-> additionally treats the selected profile's `model` option as a **literal model id** when the user
-> declared no aliases at all. `packs/claude/derive.lua` does the same **for every provider**, not
-> only Kilo: a profile `model` option naming no alias, in a map with no `default`, becomes the
-> model id.
+> and `packs/claude/derive.lua` detect Kilo by provider name **or** by `api.kilo.ai` in
+> `endpoints.openai.base_url`, and rewrite a bare `deepseek-`-prefixed model id into `deepseek/<id>`
+> — across `packs/claude/derive.lua` (`routedSpelling` for picker rows and the env derive for tier
+> pins) and `packs/pi/derive.lua` (`models.json` rows and `wireId`, `settings.json` selection and
+> `enabledModels`, and `pi/model-lists` extension registration). `packs/pi/derive.lua` still
+> supplies a hard-coded `1048576`-token context window for `deepseek/` ids on Kilo when none is
+> declared (`packs/claude/derive.lua`'s 1M assumption was removed on 2026-10-16 in `03db787fd`),
+> synthesizes a `models.json` row from the profile's `model` when Kilo declares no `models`, and
+> treats the selected profile's `model` option as a **literal model id** when Kilo declares no
+> `models`. `packs/claude/derive.lua` does the literal-id fallback **for every provider**, not only
+> Kilo: a profile `model` option naming no alias (other than `"default"`), in a map with no
+> `default`, becomes the model id.
 >
 > That last one is the direct contradiction: [§3](#3-failure-and-safety-rules) says *"an alias
 > missing from the map writes no selection, rather than substituting a sole model or a gateway
@@ -77,9 +81,11 @@ is retired; its one trap the reference lacked, codex's `env_key` credential fiel
 Also [`wire-bridge-gateway.md`](wire-bridge-gateway.md), whose direction
 [DIR-WG1](wire-bridge-gateway.md#DIR-WG1) (routing every agent's model traffic through the wire
 bridge) names OpenRouter model filtering as its motivating case, and whose
-[OQ-WG3](wire-bridge-gateway.md#decision-ledger) asks whether a curated OpenRouter or Kilo map
-([§2](#2-a-selected-set-not-a-synchronized-catalog)) becomes an enforced allowlist rather than
-only the set a picker shows.
+[OQ-WG3](wire-bridge-gateway.md#decision-ledger) (ruled 2026-09-25, built 2026-09-30) makes a
+narrowed list an enforced allowlist on bridge routes while `enforce_models` is on. Also
+[`pi-codex-provider-shadowing.md`](pi-codex-provider-shadowing.md#10-decision-ledger) ([OQ-3](pi-codex-provider-shadowing.md#10-decision-ledger),
+built 2026-10-05), under which `pi`, `opencode`, and `oh-omp` use their own built-in clients and
+catalogs for built-in gateway providers rather than yolo-written catalog rows.
 
 ---
 
@@ -97,18 +103,21 @@ contributions, and `8216` was eliminated rather than relocated, because kilo now
 shares the single `openai → anthropic` adaptation
 ([`../reference/protocol-resolution.md`](../reference/protocol-resolution.md)).
 
-Each pack contributes a same-named profile. Both declare the existing `model`
-profile option with no default, so selecting a profile does not silently select
-or invent a model.
+Each pack declares its provider under `[providers.<name>]` in `pack.toml`, which enters the
+selection namespace under the same name (no separate profile declaration). Both declare `model`
+and `pin_model` with no default (`kilo` also declares `api_timeout_ms`, `context_window`, and
+`max_tokens`, and `needs` `wire-bridge` when `claude` or `copilot` is selected), so selecting
+either provider does not silently select or invent a model.
 
-The provider table's existing per-agent gates determine reachability:
+The provider table's existing per-agent gates determine reachability (`built-in` means the agent
+uses its own client and catalog under [OQ-3](pi-codex-provider-shadowing.md#10-decision-ledger)):
 
-| Pack | Claude | Codex | Pi | OpenCode | Copilot |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| OpenRouter | yes | yes | yes | yes | yes |
-| Kilo | yes, via bridge | no | yes | yes | yes, via bridge |
+| Pack | Claude | Codex | Pi | OpenCode | oh-omp | Copilot |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| OpenRouter | yes | yes | yes (built-in) | yes (built-in) | yes (built-in) | yes |
+| Kilo | yes, via bridge | no | yes | yes (built-in) | yes (built-in) | yes, via bridge |
 
-`agy` has no provider extension point and remains out of scope.
+`agy` and `muse` (`packs/muse-code`) have no provider extension point and remain out of scope.
 
 ## 2. A selected set, not a synchronized catalog
 
@@ -118,33 +127,36 @@ gateway-wide allowlist, or a guarantee that a model supports every agent's
 protocol. The user owns it because its membership is a spending and usability
 choice; yolo only projects it.
 
-Users add the map under the selected provider's existing `models` field and
-make named profiles that point their `model` option at an alias. The model map is
-the full selectable set for Pi and OpenCode. The selected profile supplies the
-default for every agent that has a route and recognizes that profile's CLI name.
-No profile activation means no selection keys are written, preserving each
-agent's interactive choice under the existing selection rules.
+Users add the map under the selected provider's `models` table and select the
+provider or a named variant under `[active_provider]` (or `-p`). For a gateway
+provider an agent does not ship built in (Kilo on Pi), the model map is the full
+selectable set; for one the agent ships built in (OpenRouter on Pi, OpenCode, and
+`oh-omp`; Kilo on OpenCode and `oh-omp`), the agent uses its own catalog unless
+the user narrows it with `only` (or adds per-model routing/variants on Pi). The
+selected provider or variant supplies the default for every agent that has a
+route and recognizes that selection. No activation means no selection keys are
+written, preserving each agent's interactive choice under the existing selection
+rules.
 
-```jsonc
-{
-  "packs": ["openrouter", "kilo"],
-  "providers": {
-    "openrouter": {
-      "models": {
-        "coding": "~anthropic/claude-sonnet-latest",
-        "reasoning": "~openai/gpt-latest"
-      }
-    },
-    "kilo": {
-      "models": { "economy": "kilo-auto/efficient" }
-    }
-  },
-  "profiles": {
-    "router-coding": { "provider": "openrouter", "model": "coding" },
-    "kilo-economy": { "provider": "kilo", "model": "economy" }
-  },
-  "use_profiles": { "pi": "router-coding", "opencode": "kilo-economy" }
-}
+```toml
+packs = ["openrouter", "kilo"]
+
+[providers.openrouter.models]
+coding = "anthropic/claude-sonnet-latest"
+reasoning = "openai/gpt-latest"
+
+[providers.openrouter.variants.coding]
+model = "coding"
+
+[providers.kilo.models]
+economy = "kilo-auto/efficient"
+
+[providers.kilo.variants.economy]
+model = "economy"
+
+[active_provider]
+pi = "openrouter/coding"
+opencode = "kilo/economy"
 ```
 
 ## 3. Failure and safety rules
@@ -190,12 +202,26 @@ claude's derive set `CLAUDE_CODE_MAX_CONTEXT_TOKENS` and `CLAUDE_CODE_AUTO_COMPA
 `1048576` for **every** Kilo launch whose profile and provider declared no window, whatever the
 model, so claude on a smaller Kilo model compacted too late.
 
-**Fixed 2026-10-16: claude's 1M assumption is removed.** A bug fix, not a ruling on
+**Fixed 2026-10-16: claude's 1M assumption is removed (`03db787fd`).** A bug fix, not a ruling on
 [OQ-GP4](#OQ-GP4): with no window declared on the profile or the provider, claude's derive now
 emits neither variable and adds no `[1m]` to any id, on Kilo as on every other provider, so
 claude keeps its own default. A Kilo user on a 1M model declares `context_window` on the
 profile or provider. pi's window for a `deepseek/` id, the `deepseek-` rewrite and the
 literal-id fallback are untouched and stay under [OQ-GP4](#OQ-GP4).
+
+**Audited 2026-12-02 against `9b0d46ea8`.** Since the 2026-09-30 restatement, the `deepseek-`
+rewrite has also been replicated into two newer consumers so picker rows stay consistent with
+selection and tier pins: `routedSpelling` in `packs/claude/derive.lua` (lines 348–358, beside
+the env derive at lines 1171–1291) and `pi/model-lists` extension registration in
+`packs/pi/derive.lua` (lines 1874–1876, beside `models.json` at lines 864–938 and `settings.json`
+at lines 1596–1655). In `packs/pi/derive.lua`, `normalizeKiloModel` also normalizes `wireId` and
+`base`, the hard-coded `1048576` window for `deepseek/` ids remains on both declared and
+synthesized `models.json` rows, and the synthesized row + literal-id fallback still apply when
+Kilo declares no `models`. In `packs/claude/derive.lua`, the literal-id fallback (line 1242–1244)
+still applies to every provider when neither `m[alias]` nor `m["default"]` exists and
+`alias ~= "default"`. None of the Kilo `deepseek-` rewrite or 1M-window branches carry a
+provenance comment naming Kilo's catalog and a verification date. `internal/entrypoint/providerderive_test.go`
+and `internal/cli/run/agentprofileenv_test.go` pin these behaviours.
 
 The literal-id fallback sits closer to a later ruling than it did: [OQ-ML2](model-lists-and-pickers.md#16-decision-ledger)
 (2026-09-29) says yolo never steers a valid choice the user's config makes, and a profile
