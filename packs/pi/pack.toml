@@ -50,6 +50,10 @@ session_homes = [{ dir = ".pi/agent", env = "PI_CODING_AGENT_DIR", shared = ["au
 # binary must never be one directory.
 per_setup_state = [{ dir = ".pi", paths = ["agent/npm", "agent/git", "agent/bin", "agent/tools"] }]
 
+# Host-side `yolo check` advisory minimum (docs/reference/mcp-configuration.md MC-D1): pi gained
+# its built-in MCP client reading ~/.pi/agent/mcp.json in 0.99.0.
+advisory_min_versions = { pi = { reason = "older pi releases have no built-in MCP client reading ~/.pi/agent/mcp.json", version = "0.99.0" } }
+
 # Where each install hint's name came from, one line per manager, checked 2026-10-02.
 #   brew: https://formulae.brew.sh/api/formula/pi-coding-agent.json (bin/pi in its formula source)
 #   dnf: https://packages.fedoraproject.org/pkgs/pi-coding-agent/pi-coding-agent/fedora-rawhide.html#files (/usr/bin/pi; only in Fedora 45, unreleased on 2026-10-02, and Rawhide, so dnf finds no such package on Fedora 43 or 44)

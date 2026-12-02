@@ -194,6 +194,13 @@ var knownReleaseBreaks = []knownReleaseBreak{
 	{release: "v0.20.1", pack: "claude", problem: `unknown field "update_probes"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
 		repair: dropKey("update_probes")},
+	// Measured against v0.20.1 on 2026-12-02: pi declares the pack-wide `advisory_min_versions`,
+	// read only by host-side `yolo check` (docs/reference/mcp-configuration.md MC-D1). Top-level,
+	// so v0.20.1 ignores it and keeps pi's program intact; an old jail keeps its staged tree on
+	// attach, and a fresh launch uses this tree's binaries.
+	{release: "v0.20.1", pack: "pi", problem: `unknown field "advisory_min_versions"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("advisory_min_versions")},
 	// Measured against v0.20.0 on 2026-11-24: pi, copilot and omp declare the pack-wide
 	// `per_setup_state` carve-outs (docs/design/unified-workspace-home.md §6.3). The older
 	// grouped-kind TOML reader takes any array-valued root key for a contribution kind and skips

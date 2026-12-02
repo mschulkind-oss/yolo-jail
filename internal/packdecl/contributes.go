@@ -1588,6 +1588,10 @@ func (m *Manifest) InstallContributions() []Install {
 		if len(c.ProbeArgs) > 0 {
 			in.ProbeArgs = append([]string(nil), c.ProbeArgs...)
 		}
+		if amv, ok := m.AdvisoryMinVersionByBin[c.Bin]; ok {
+			cp := amv
+			in.AdvisoryMinVersion = &cp
+		}
 		if c.HerdrAgent != nil {
 			in.HerdrAgent = *c.HerdrAgent
 		}

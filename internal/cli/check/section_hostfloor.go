@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -11,7 +12,9 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostpath"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
 // sectionHostFloor reports the HOST AGENT FLOOR (docs/reference/host-agent-environment.md, "What `yolo check` reports for the floor"): one
@@ -65,6 +68,7 @@ func (o *Options) sectionHostFloor(r *reporter) {
 		case hostfloor.Provisioned:
 			r.ok(fmt.Sprintf("%s — yolo's floor copy %s, installed %s (%s)", p.Bin(), st.Record.Version,
 				st.Record.Installed.Local().Format(time.DateOnly), st.Launcher))
+			o.warnAdvisoryMinVersion(r, p, st.Record.Version, true)
 			if st.Pending != "" {
 				r.dim(fmt.Sprintf("%s: the next `yolo host -- %s` reinstalls it — %s", p.Bin(), p.Bin(), st.Pending))
 			}
@@ -102,11 +106,16 @@ func (o *Options) sectionHostFloor(r *reporter) {
 			// folders — through the exec's own lookup: a launcher with another PATH may find
 			// another copy, or none.
 			runs := "and this check's PATH, with host_path's folders, has none"
+			pathCopy := ""
 			if c, err := lp.LookPathSkipping(p.Bin(), floor.BinDir()); err == nil {
 				runs = "here, " + c
+				pathCopy = c
 			}
 			r.dim(fmt.Sprintf("%s — no floor entry: %s. `yolo host -- %s` runs the one on the PATH it is "+
 				"started with, then host_path's folders (%s)", p.Bin(), st.Reason, p.Bin(), runs))
+			if pathCopy != "" && p.Install.AdvisoryMinVersion != nil {
+				o.warnAdvisoryMinVersion(r, p, o.probeProgramVersion(pathCopy, p.Install.ProbeArgs), false)
+			}
 			// A copy the floor installed before it stopped holding this program is a deselected entry,
 			// which yolo host never runs (the launch's lookup skips the floor's bin/).
 			if _, left := records[p.Bin()]; left {
@@ -176,3 +185,84 @@ func sortedRecordBins(m map[string]*hostfloor.Record) []string {
 // hostOwned reports whether the declared host-management mode is "own", the one mode whose
 // `yolo host apply --assert` removes what the floor no longer keeps (hostfloor.StaleCopyStep).
 func hostOwned() bool { return config.HostManagementMode() == config.HostManagementOwn }
+
+// observedVersionRe extracts the first dotted version (X.Y or X.Y.Z, optional leading "v")
+// from a floor record or a program's version-probe output.
+var observedVersionRe = regexp.MustCompile(`(?:^|[^0-9A-Za-z._])v?(\d+\.\d+(?:\.\d+)?)(?:$|[^0-9A-Za-z._]|[-+][0-9A-Za-z.-]+)`)
+
+func parseObservedVersion(raw string) string {
+	m := observedVersionRe.FindStringSubmatch(raw)
+	if len(m) < 2 {
+		return ""
+	}
+	return m[1]
+}
+
+const advisoryVersionProbeTimeout = 3 * time.Second
+
+// probeProgramVersion runs a PATH-managed program with its first declared `probe_args` flag
+// under a short timeout and extracts its version. Silent ("") when no probe_args are declared,
+// when the command fails or times out, or when its output carries no parseable version.
+func (o *Options) probeProgramVersion(binPath string, probeArgs []string) string {
+	if binPath == "" || len(probeArgs) == 0 {
+		return ""
+	}
+	execFn := o.Exec
+	if execFn == nil {
+		execFn = realExec
+	}
+	res := execFn([]string{binPath, probeArgs[0]}, "", nil, advisoryVersionProbeTimeout)
+	if !res.Ran || res.Timeout || res.RC != 0 {
+		return ""
+	}
+	if v := parseObservedVersion(res.Stdout); v != "" {
+		return v
+	}
+	return parseObservedVersion(res.Stderr)
+}
+
+// warnAdvisoryMinVersion warns when an installed host copy's observed version is strictly below
+// the program's declared `advisory_min_versions` entry (docs/reference/mcp-configuration.md MC-D1).
+// Silent when no floor is declared, when the version is absent or unparseable, or when it meets
+// the advisory minimum.
+func (o *Options) warnAdvisoryMinVersion(r *reporter, p hostfloor.Program, rawVersion string, fromFloor bool) {
+	amv := p.Install.AdvisoryMinVersion
+	if amv == nil {
+		return
+	}
+	observed := parseObservedVersion(rawVersion)
+	if observed == "" || packdecl.CompareVersions(observed, amv.Version) >= 0 {
+		return
+	}
+	where := "PATH copy"
+	var step string
+	if fromFloor {
+		where = "floor copy"
+		if hostOwned() {
+			step = fmt.Sprintf("update yolo's floor copy: `yolo host -- %s` (or `yolo host apply --assert`)", p.Bin())
+		} else {
+			step = fmt.Sprintf("update yolo's floor copy: `yolo host -- %s`", p.Bin())
+		}
+	} else if cmd := pathProgramUpdateCommand(p.Install); cmd != "" {
+		step = fmt.Sprintf("update it: `%s`", cmd)
+	} else {
+		step = fmt.Sprintf("update %s to %s or newer", p.Bin(), amv.Version)
+	}
+	r.warn(fmt.Sprintf("%s — %s %s is below advisory minimum %s (%s)",
+		p.Bin(), where, observed, amv.Version, amv.Reason), step)
+}
+
+// pathProgramUpdateCommand derives the one-command update step for a PATH-managed copy from the
+// program's pack declaration (MC-D1: no agent-name switch in core).
+func pathProgramUpdateCommand(in packdecl.Install) string {
+	if in.Kind == "npm" {
+		if name, _ := packdecl.SplitNpmSpec(in.Package); name != "" {
+			return "npm install -g " + name + "@latest"
+		}
+	}
+	if len(in.UpdateVerb) > 0 {
+		argv := append([]string{in.Bin}, in.UpdateVerb...)
+		return shquote.Join(argv)
+	}
+	return ""
+}

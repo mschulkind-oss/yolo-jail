@@ -312,6 +312,9 @@ func Check(opts Options) int {
 	// --- Host agent floor: yolo's own copies of the selected agents, which `yolo host` runs ---
 	o.sectionHostFloor(r)
 
+	// --- Host retired surface files: leftover retireIfMatchesRender siblings in the real home ---
+	o.sectionHostRetiredFiles(r)
+
 	// --- Host launch PATH: what `yolo host` searches, as read from this shell, plus host_path ---
 	o.sectionHostLaunchPath(r)
 

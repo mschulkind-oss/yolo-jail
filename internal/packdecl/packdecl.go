@@ -175,6 +175,13 @@ type Manifest struct {
 	// program contribution. Projected onto Install.UpdateProbeURL.
 	UpdateProbeByBin map[string]string `json:"update_probes,omitempty"`
 
+	// AdvisoryMinVersionByBin is, per program bin, a soft minimum version host-side `yolo check`
+	// warns below (advisoryminversion.go, docs/reference/mcp-configuration.md MC-D1), spelled
+	// `advisory_min_versions = { pi = { version = "0.99.0", reason = "…" } }`. PACK-WIDE, like
+	// update_probes and host_keychain_env, so an older reader ignores the unknown key instead of
+	// dropping the program contribution. Projected onto Install.AdvisoryMinVersion.
+	AdvisoryMinVersionByBin map[string]AdvisoryMinVersion `json:"advisory_min_versions,omitempty"`
+
 	// ProviderKeysByBin are the settings in each of this pack's programs' OWN config that the
 	// program's provider SELECTION decides, keyed by the program's bin: at a jail no captured
 	// in-jail edit may set one (providerkeys.go). PACK-WIDE, like model_list_check, so an older
@@ -310,6 +317,20 @@ type VersionCompatibility struct {
 	Message         string `json:"message"`
 }
 
+// AdvisoryMinVersion declares a soft minimum version a `program` asks host-side `yolo check`
+// to warn below (docs/reference/mcp-configuration.md MC-D1). Unlike `node_floor` or
+// `version_compatibility`, it never refuses a launch or apply; `yolo check` at the host
+// compares the observed version numerically (CompareVersions) and warns naming both versions,
+// Reason, and the one command that updates the copy `yolo host` runs.
+type AdvisoryMinVersion struct {
+	// Version is the minimum version in ValidNodeFloor grammar (one to three dot-separated
+	// non-negative integers, e.g. "0.99.0"), compared via CompareVersions.
+	Version string `json:"version"`
+	// Reason explains why copies older than Version are warned on (e.g. missing a feature
+	// yolo's rendered config expects).
+	Reason string `json:"reason"`
+}
+
 // Install declares a program the pack wants present in the jail.
 type Install struct {
 	// Kind is "npm", "native" or "source" (InstallKindSource: a fork's, or a pack-tree
@@ -371,6 +392,10 @@ type Install struct {
 	// ProbeArgs are the first arguments that make an invocation a VERSION PROBE, nil when the
 	// program declares none. The Contribution field of the same name carries the reasoning.
 	ProbeArgs []string `json:"probe_args,omitempty"`
+	// AdvisoryMinVersion is the soft minimum version host-side `yolo check` warns below, nil
+	// when the program declares none. The Contribution field of the same name carries the
+	// reasoning.
+	AdvisoryMinVersion *AdvisoryMinVersion `json:"advisory_min_version,omitempty"`
 	// HerdrAgent is the name herdr knows the program by, "" when it declares none (the launcher
 	// then reports Bin). The Contribution field of the same name carries the reasoning.
 	HerdrAgent string `json:"herdr_agent,omitempty"`
@@ -1053,6 +1078,7 @@ func (m *Manifest) Validate() []string {
 	problems = append(problems, m.validatePerSetupState()...)
 	problems = append(problems, m.validateHostKeychainEnv()...)
 	problems = append(problems, m.validateUpdateProbes()...)
+	problems = append(problems, m.validateAdvisoryMinVersions()...)
 	return append(problems, m.validateMCP()...)
 }
 
