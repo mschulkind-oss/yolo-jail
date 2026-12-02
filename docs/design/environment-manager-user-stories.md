@@ -2,25 +2,29 @@
 title: "User Stories: meeting yolo when it manages the environment, not just the box"
 status: in-review
 stage: DESIGN
-next: "Rule Q1, the closure question — whether a captured value may keep outranking declared layers now that promote and --sealed exist"
+next: "Rule OQ-US1 (Q1), the closure question — whether a captured value may keep outranking declared layers now that promote and --sealed exist"
 tags: [stories, environment-manager, notch, closure]
 ---
 
 # User Stories: meeting yolo when it manages the environment, not just the box
 
 **Status:** 2026-07-27 — user stories, with their open questions; **re-verified against the tree
-2026-08-23, anchors repinned 2026-09-02, re-checked 2026-09-24** (the promote verb shipped, the
-macOS `guest` staging was measured on a Mac, and the `file:line` anchors were replaced by symbols). Most of the verbs the stories exercise **have since
-shipped** (`apply`, `yolo host apply` — the `apply --host` spelling this line used to name was
-REMOVED outright by `e23df4aa`, 2026-08-30 — `apply --sealed`, `describe`, `check-deps`, the
-`confinement` key — env-manager plan
-Phases 0–6, 8, 9), and **all three "live defects" (G1, G2, G3) are FIXED**. Every gap below now carries
-a dated verdict; read those before hunting for a bug. **Eleven questions are still live**
-(Q1 · Q1a · Q1b · Q2–Q9, below); **Q1 is the closure question and the biggest one in the
-document**, and Q7 decides whether Linux `guest` is a promise or a hypothesis. IDs are cited by id from
-sibling docs and plans — do not renumber them.
+2026-08-23, anchors repinned 2026-09-02, re-checked 2026-09-24 and 2026-12-02** (the promote verb
+shipped, the macOS `guest` staging was measured on a Mac, `file:line` anchors were replaced by
+symbols, and named setups replaced the top-level `confinement` key and `--at` flag on 2026-11-03
+per [`named-setups.md`](named-setups.md#decision-ledger)). Most of the verbs the stories exercise
+**have since shipped** (`apply`, `yolo host apply` — the `apply --host` spelling was removed by
+`e23df4aa` on 2026-08-30, and `--at` was removed in favor of `--setup` / `yolo host` —
+`apply --sealed`, `describe`, `check-deps`, and named setups — env-manager plan Phases 0–6, 8, 9),
+and **all three "live defects" (G1, G2, G3) are FIXED**. Every gap below now carries a dated
+verdict; read those before hunting for a bug. **[Q9](#Q9) is settled** by named setups
+([`SU-R1`](named-setups.md#SU-R1)/[`MT-R3`](named-setups.md#decision-ledger)) and compacted into
+the [Decision Ledger](#decision-ledger). **Ten questions are still live**
+(Q1 · Q1a · Q1b · Q2–Q8, below); **Q1 is the closure question and the biggest one in the
+document**, and Q7 decides whether Linux `guest` (now the reserved `landlock-*` setups) is a
+promise or a hypothesis. IDs are cited by id from sibling docs and plans — do not renumber them.
 
-**Needs your ruling:** [Q1](#Q1), [Q1a](#Q1a), [Q1b](#Q1b), [Q2](#Q2), [Q3](#Q3), [Q4](#Q4), [Q5](#Q5), [Q6](#Q6), [Q7](#Q7), [Q8](#Q8), [Q9](#Q9).
+**Needs your ruling:** [OQ-US1](#OQ-US1) (Q1), [OQ-US10](#OQ-US10) (Q1a), [OQ-US11](#OQ-US11) (Q1b), [OQ-US2](#OQ-US2) (Q2), [OQ-US3](#OQ-US3) (Q3), [OQ-US4](#OQ-US4) (Q4), [OQ-US5](#OQ-US5) (Q5), [OQ-US6](#OQ-US6) (Q6), [OQ-US7](#OQ-US7) (Q7), [OQ-US8](#OQ-US8) (Q8).
 
 > **Verification pass — 2026-08-23.** [§1](#1-maya--staff-engineer-rust-cli-wants-a-guarantee-not-a-diff)–[§5](#5-lisa--head-of-engineering-filling-in-a-security-questionnaire-doesnt-read-code) keep their original present tense: they describe the
 > product **as it was on 2026-07-27**, which is what makes them readable as stories. What changed
@@ -32,7 +36,7 @@ sibling docs and plans — do not renumber them.
 > |---|---|---|
 > | **Story 1 Gap 1** — the `host` layer reads an undeclared file | **NARROWED since** (re-checked 2026-09-24). It was *worse* than the story said on 2026-08-23; the hardcoded map is gone (2026-09-09) and the declaration moved onto the surface with a fail-closed read ([`OQ-CO10`](../reference/config-ownership.md#oq-co10), 2026-09-12). What is left: `describe` still names no host layer | `manifest.Surface.ReadsHost` is the predicate and `config ls` derives its `host` column from it (`internal/cli/configls.go`) |
 > | **Story 1 Gap 2** — capture outranks the definition | **PARTLY LIVE**; the story overstates it, and `--sealed` now catches it | Real order at [`compose.go`](../../internal/agentcfg/compose.go): capture loses to `computed`/`managed`. `applySealed` refuses on outstanding captures (`internal/cli/apply.go`) |
-> | **Story 1 Gap 3** — `yolo-jail.local.jsonc` | **STILL LIVE** as an input; now refused by `--sealed` | `config.WorkspaceLocalConfigName`, auto-merged in `internal/config/load.go`; refused in `applySealed` (`internal/cli/apply.go`) |
+> | **Story 1 Gap 3** — `yolo-jail.local.jsonc` / `.toml` | **STILL LIVE** as an input; refused by `--sealed` for legacy `.jsonc`/`.json`, but `.toml` currently slips past `applySealed` (re-checked 2026-12-02) | Auto-merged in `internal/config/load.go`; `applySealed` (`internal/cli/apply.go`) still calls legacy-only `config.ResolveWorkspaceConfigPath` instead of `config.ResolveReadableWorkspaceConfigPath` |
 > | **Story 2 step 3** — macos-user renders 0 surfaces (**G3**) | **FIXED 2026-08-12** (`a39628ad`) | packs staged *above* the backend dispatch (`stageRunPacks`, `internal/cli/run/run.go`); `YOLO_PACK_ROOT` set in `buildBootstrapEnv` (`internal/macosuser/runplan.go`); tests `internal/cli/run/packstagedispatch_test.go` |
 > | **Story 2 step 6** — host-side `config reset` data loss (**G1**) | **FIXED 2026-08-01** (`1220ac55`) | `refuseHostSideWrite` in `internal/cli/configdiff.go`, called from `configReset`; regression test in `configdiff_test.go` |
 > | `config capture` leaks host config into the workspace (**G2**) | **FIXED 2026-08-01** (`1220ac55`) | same guard, called from `configCapture` |
@@ -208,14 +212,18 @@ when the definition does not bind. If yolo's answer to "is this the environment 
    and a hole in the definition by design.
 
    > [!NOTE]
-   > **Gap 3 is STILL LIVE as an input, and is now CATCHABLE — verified 2026-08-23.** The
-   > auto-merge is unchanged: `config.WorkspaceLocalConfigName` is loaded unconditionally and
-   > merged over the workspace config, local winning, in `internal/config/load.go` — no
-   > `include_if_found` needed. "Gitignored" remains a convention the user guide asks for, not
-   > something code enforces. What changed is the refusal Maya asks for in step 4: `apply
-   > --sealed` stats for the file and refuses when it is present (`applySealed`). So step 4's first two refusal lines are **shipped**;
-   > step 4's third line (the `✓ declared impurity` report of the `host` layer) is not — see
-   > Gap 1's verdict.
+   > **Gap 3 is STILL LIVE as an input, and is CATCHABLE — verified 2026-08-23, re-checked
+   > 2026-12-02.** The auto-merge is unchanged: the local workspace file (`yolo-jail.local.toml`,
+   > or legacy `yolo-jail.local.jsonc`/`.json`) is loaded unconditionally and merged over the
+   > workspace config, local winning, in `internal/config/load.go` — no `include_if_found` needed.
+   > "Gitignored" remains a convention the user guide asks for, not something code enforces. What
+   > changed is the refusal Maya asks for in step 4: `apply --sealed` stats for the file and
+   > refuses when it is present (`applySealed`), **with a TOML-migration defect found on
+   > 2026-12-02**: `applySealed` (`internal/cli/apply.go`) still calls the legacy-only
+   > `config.ResolveWorkspaceConfigPath` rather than `config.ResolveReadableWorkspaceConfigPath`,
+   > so `yolo-jail.local.toml` currently slips past `--sealed` even though `apply --help` says it
+   > is refused. Step 4's third line (the `✓ declared impurity` report of the `host` layer) is
+   > still not built — see Gap 1's verdict.
 
 4. What she wants is not a comparison. She wants the environment to tell her whether it is
    **closed**, and to refuse when it isn't:
@@ -546,28 +554,32 @@ right, and this story is the argument for not announcing three notches until G3 
 >
 > - **`jail`** — production, unchanged.
 > - **`host`** — no longer "a design": `yolo host apply` renders the applicable kinds into the real
->   home, and an inapplicable kind is refused **by name** (`render.HostFields`). *Re-checked
->   2026-09-24:* the confirm-gated install this bullet called unbuilt **shipped 2026-09-12** —
->   `yolo host apply --assert` offers a missing declared dependency's install behind one prompt
->   (`internal/cli/applyhostdepgate.go`); the elevation-class batching is not owed
->   ([`OQ-EM1`](../reference/what-yolo-is.md#why-its-this-way), answered 2026-09-30). And the posture the host renders under
->   is now the user-scope `host_management` key (`none`/`assert`/`own`), whose `assert` value was
->   retired by ruling on 2026-09-20 and is not yet out of the code
->   ([the retired `assert` there](../reference/config-ownership.md#the-retired-assert)).
-> - **`guest`** — no longer renders zero on macOS (G3), but Phase 7 is still unbuilt: its mode
->   policy is explicitly `UndecidedModes(...)` in `internal/render/modes.go`, naming Phase 7, and
->   Linux `guest` is a *profile constant*
->   (`render.GuestProfileLinux()`, `internal/render/confinement.go`) with **no bwrap or
->   Landlock execution code anywhere** — see Q7.
+>   home, and an inapplicable kind is refused **by name** (`render.HostFields`). The confirm-gated
+>   install shipped 2026-09-12: `yolo host apply --assert` offers a missing declared dependency's
+>   install behind one prompt (`internal/cli/applyhostdepgate.go`); elevation-class batching is not
+>   owed ([`OQ-EM1`](../reference/what-yolo-is.md#why-its-this-way), answered 2026-09-30). *Re-checked
+>   2026-12-02:* the user-scope `host_management` key is now `none`/`own` only — the retired
+>   `assert` value is now refused in code across host verbs and `applySealed`
+>   (`config.HostManagementRetired` in `internal/config/hostmanagement.go`).
+> - **`guest`** — no longer renders zero on macOS (G3), and named setups
+>   ([`named-setups.md`](named-setups.md)) split macOS `guest` into `seatbelt-self` and
+>   `seatbelt-yolo-account`. *Re-checked 2026-12-02:* Linux `guest` is still unbuilt — its mode
+>   policy is still `UndecidedModes(...)` in `internal/render/modes.go`, and while it is now
+>   reserved as the built-in setups `landlock-self` and `landlock-yolo-account`
+>   (`internal/setup/builtins.go`, [`MT-R2`](named-setups.md#decision-ledger)), there is still
+>   **no bwrap or Landlock guest-setup execution code** (`internal/cli/capturelandlock_linux.go`
+>   confines host *capture* runs, not a guest setup) — see [Q7](#Q7).
 >
-> Two of story 2's four verbs also shipped: `yolo apply --at host --dry-run` (step 5) is real
-> (`internal/cli/apply.go`), and step 1's probe-and-remedy half landed as its **own verb**,
-> `yolo check-deps` (`internal/cli/checkdeps.go`, over pack-declared `install_hints` in
-> `internal/depcheck/`). What did **not** ship is `check --at <notch>` itself: `--at` parses on
-> `apply`, on a launch and on the `config` verbs, and `yolo check` still has no notch flag
-> (re-checked 2026-09-24). So Priya's
-> step 1 — the thing this story calls "genuinely the best thing in the design" — is still
-> unavailable in the shape she uses it.
+> Two of story 2's four verbs also shipped: `yolo host apply` / `yolo apply --setup host-self`
+> (step 5, dry-run by default; `internal/cli/apply.go`), and step 1's probe-and-remedy half landed
+> as its **own verb**, `yolo check-deps` (`internal/cli/checkdeps.go`, over pack-declared
+> `install_hints` in `internal/depcheck/`). *Re-checked 2026-12-02:* `--at` and top-level
+> `confinement` have been removed and refused (`internal/cli/atremoved.go`,
+> `internal/config/setupsretired.go`), replaced by `--setup <name>` and `yolo host`. What did
+> **not** ship is `yolo check --setup <name>` (formerly `check --at <notch>`): `yolo check` still
+> has no direct setup override (`internal/cli/check/probes.go`). So Priya's step 1 — the thing
+> this story calls "genuinely the best thing in the design" — is still unavailable in the shape
+> she uses it.
 
 ---
 
@@ -740,9 +752,10 @@ agent that believes it is disposable when it is not will take a disposable agent
    >    body, plus a derived enforcement tail (`enforcementLines`). Step 1's
    >    "different first 40 lines of context" is substantially real; the story's *"every
    >    load-bearing sentence is false"* describes 2026-07-27, not today.
-   > 2. **There is no `jail-startup` skill to rename.** yolo's built-in suite is now exactly
-   >    `configuring-the-jail` and `diagnosing-the-jail` (`internal/jailcontent/builtinskills/`;
-   >    the source-tree-only `developing-yolo-jail` was removed 2026-09-15). The startup-ritual skill (`n`) was **deleted**;
+   > 2. **There is no `jail-startup` skill to rename.** yolo's built-in suite is now
+   >    `configuring-the-jail`, `diagnosing-the-jail`, and `explaining-what-happened`
+   >    (`internal/jailcontent/builtinskills/`, plus the generated `jail-mechanics` skill;
+   >    re-checked 2026-12-02). The startup-ritual skill was **deleted**;
    >    the one-time handoff became a conditional **Handoff** section in the briefing consumed by
    >    the run pipeline (`internal/jailcontent/briefing.go`; see
    >    [host-to-jail-handoff.md](../reference/host-to-jail-handoff.md)). The `jail-startup` a reader may have
@@ -915,17 +928,19 @@ before the response is due and she is not going to read `docs/design/`.
 | `yolo pack install` | ✓ | ✓ | **refused, by field name** |
 | `yolo config reset` | ✓ | ✓ | **must refuse unless `surfacesAreLocal()`** (G1) |
 
-**Shipped-status of that table, verified 2026-08-23.** `yolo -- <cmd>`, `apply`, `apply --at host`,
+**Shipped-status of that table, verified 2026-08-23, re-checked 2026-12-02.** `yolo -- <cmd>`,
+`apply`, `yolo host apply` (and `apply --setup host-self`; `--at` was removed and refused),
 `apply --sealed`, `describe`, `config diff` and `config reset`'s host refusal are all real
 (`internal/cli/apply.go`, `describe.go`, `configdiff.go`). The last row is **done**: the
-"must refuse" is now `refuseHostSideWrite`. `check --at <n>` is **not** built — its probe half
-shipped as the separate verb `yolo check-deps`. *Re-checked 2026-09-24:* the `pack install`
-row is **not** a refusal any more. `render.HostFields` honors `program`, and
+"must refuse" is now `refuseHostSideWrite`. `yolo check --setup <name>` (formerly `check --at <n>`)
+is **not** built — its probe half shipped as the separate verb `yolo check-deps`. The `pack install`
+row is **not** a refusal any more: `render.HostFields` honors `program`, and
 `yolo host apply --assert` offers the install behind one prompt, with a decline fatal
-(`internal/cli/applyhostdepgate.go`) — the design doc's
+(`internal/cli/applyhostdepgate.go`) — the charter's
 [`program` below `jail`](../reference/what-yolo-is.md#program-below-jail)
-*confirm-gated* position, shipped 2026-09-12. `FieldSet.Refuse`'s "install is refused below jail"
-string is unreachable. What is left is [`OQ-EM1`](../reference/what-yolo-is.md#why-its-this-way).
+*confirm-gated* position, shipped 2026-09-12, with elevation-class batching closed by
+[`OQ-EM1`](../reference/what-yolo-is.md#why-its-this-way) on 2026-09-30. `FieldSet.Refuse`'s
+"install is refused below jail" string is unreachable.
 
 ### The closure: what is in the definition, and what escapes it
 
@@ -996,304 +1011,303 @@ nothing stamps a rendering with the notch it was made for.**
 
 ## Open Questions
 
-**All eleven are still live, re-checked 2026-09-24** — none has been answered by a ruling. Several have
-been *partly overtaken by shipped code*, and each of those now carries a `_Shipped since:_` line
-saying what moved and what the question still decides. **IDs are cited by id from sibling
-docs and plans — do not renumber, do not delete.**
+**Ten are still live, re-checked 2026-12-02** — [Q9](#Q9) was settled by named setups
+([`SU-R1`](named-setups.md#SU-R1)/[`MT-R3`](named-setups.md#decision-ledger), 2026-11-03) and
+compacted into the [Decision Ledger](#decision-ledger) below. Several of the remaining ten have
+been *partly overtaken by shipped code*, and each of those carries a `_Shipped since:_` /
+`_Re-checked:_` line saying what moved and what the question still decides. **IDs are cited by id
+from sibling docs and plans — do not renumber, do not delete.**
 
-1. 💬 <a id="Q1"></a>**[Q1](#Q1) — whether the capture overlay may outrank the definition at all.**
-   This is the closure question, and it is the biggest one in the document. Capture is a real
-   feature — humans and agents edit config in-jail, and silently discarding those edits is hostile
-   — but a captured value wins over every declared layer while nothing declares *it*. Story 1 is
-   what that costs: two language servers in the winning layer that no config, pack, or lockfile
-   mentions.
+- 💬 <a id="Q1"></a>**[OQ-US1](#OQ-US1) (Q1) — whether the capture overlay may outrank the definition at all.**
+  This is the closure question, and it is the biggest one in the document. Capture is a real
+  feature — humans and agents edit config in-jail, and silently discarding those edits is hostile
+  — but a captured value wins over every declared layer while nothing declares *it*. Story 1 is
+  what that costs: two language servers in the winning layer that no config, pack, or lockfile
+  mentions.
 
-   _Leaning:_ capture stays, but becomes a **staging area rather than a layer**: captured values
-   are recorded, reported, and *proposed* (`yolo config promote claude` writes them into a pack or
-   the workspace config), and `apply --sealed` refuses while any are outstanding. That keeps the
-   feature, keeps the definition binding, and makes "capture, and I meant it" expressible — it
-   means "promote it." The alternative (capture keeps winning, sealing is opt-in) leaves the
-   product unable to make nix's promise, which is the promise story 1 came for.
+  <!-- vantage: question id=OQ-US1 leaning="Capture stays, but becomes a staging area rather than a winning layer: captured values are recorded, reported, and proposed via `yolo config promote`, and `apply --sealed` refuses while any are outstanding." -->
 
-   _Shipped since (2026-08-23):_ **the leaning is exactly half-built, and the built half is the
-   easy half.** `apply --sealed` refuses while any capture is outstanding
-   (`applySealed`, `internal/cli/apply.go`) — that is the "sealing refuses" clause. But **`yolo config
-   promote` does not exist**, so capture is still a *winning layer* with no promotion path, and the
-   refusal message advises a verb that is not there. Two corrections to the question's
-   premise, neither of which retires it: capture loses to `computed`/`managed`
-   ([`compose.go`](../../internal/agentcfg/compose.go)), so "outranks every declared layer" is true only of
-   the lower half of the stack; and the closure hole is now *detectable* even though it is not
-   closed. **Q1 still decides the staging-area-vs-layer question**, which is the part nothing has
-   built.
+  _Leaning:_ capture stays, but becomes a **staging area rather than a layer**: captured values
+  are recorded, reported, and *proposed* (`yolo config promote claude` writes them into a pack or
+  the workspace config), and `apply --sealed` refuses while any are outstanding. That keeps the
+  feature, keeps the definition binding, and makes "capture, and I meant it" expressible — it
+  means "promote it." The alternative (capture keeps winning, sealing is opt-in) leaves the
+  product unable to make nix's promise, which is the promise story 1 came for.
 
-   _Re-checked 2026-09-24:_ **the promotion path is built, and a sibling design adopted this
-   leaning — but as a principle, not as a ruling on this question.** `yolo config promote` shipped
-   2026-09-12 (`internal/cli/configpromote.go`), and `applySealed` now names it beside `reset`.
-   [`config-ownership.md`](../reference/config-ownership.md#principles)'s
-   P3, *"Capture is a staging area, not a terminal layer"*, says it adopts this leaning. What it
-   did not do is move capture in the stack: [its what it does not license](../reference/config-ownership.md#what-this-does-not-license) keeps the precedence order as it is, so a
-   captured value still outranks every declared layer below `computed`/`managed` until someone
-   promotes or resets it. So the question is narrower rather than closed: **is "promotable, and
-   refused by `--sealed`" enough, or must capture stop winning at all?**
+  _Shipped since (2026-08-23):_ **the leaning is exactly half-built, and the built half is the
+  easy half.** `apply --sealed` refuses while any capture is outstanding
+  (`applySealed`, `internal/cli/apply.go`) — that is the "sealing refuses" clause. But **`yolo config
+  promote` does not exist**, so capture is still a *winning layer* with no promotion path, and the
+  refusal message advises a verb that is not there. Two corrections to the question's
+  premise, neither of which retires it: capture loses to `computed`/`managed`
+  ([`compose.go`](../../internal/agentcfg/compose.go)), so "outranks every declared layer" is true only of
+  the lower half of the stack; and the closure hole is now *detectable* even though it is not
+  closed. **Q1 still decides the staging-area-vs-layer question**, which is the part nothing has
+  built.
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+  _Re-checked 2026-09-24:_ **the promotion path is built, and a sibling design adopted this
+  leaning — but as a principle, not as a ruling on this question.** `yolo config promote` shipped
+  2026-09-12 (`internal/cli/configpromote.go`), and `applySealed` now names it beside `reset`.
+  [`config-ownership.md`](../reference/config-ownership.md#principles)'s
+  P3, *"Capture is a staging area, not a terminal layer"*, says it adopts this leaning. What it
+  did not do is move capture in the stack: [its what it does not license](../reference/config-ownership.md#what-this-does-not-license) keeps the precedence order as it is, so a
+  captured value still outranks every declared layer below `computed`/`managed` until someone
+  promotes or resets it. So the question is narrower rather than closed: **is "promotable, and
+  refused by `--sealed`" enough, or must capture stop winning at all?**
 
-1a. 💬 <a id="Q1a"></a>**[Q1a](#Q1a) — whether `--sealed` is a flag or the default.**
-   As a flag, the property is off until a user knows to ask, and nobody arriving from nix expects
-   to opt into purity. As the default, capture and `yolo-jail.local.jsonc` — both deliberate,
-   both shipped — become errors on first use.
+  **Answer:**
+  > _(empty — fill in when decided)_
 
-   _Leaning:_ default-on for `apply` in CI (non-TTY), flag-on interactively, with the interactive
-   path *printing* the open-closure summary every apply rather than refusing. Same information,
-   two severities, chosen by whether a human is there to act on it. Pair with question 1's
-   promote verb, or the interactive notice is just the boot banner again — visible and unbinding.
+- 💬 <a id="Q1a"></a>**[OQ-US10](#OQ-US10) (Q1a) — whether `--sealed` is a flag or the default.**
+  As a flag, the property is off until a user knows to ask, and nobody arriving from nix expects
+  to opt into purity. As the default, capture and `yolo-jail.local.jsonc` — both deliberate,
+  both shipped — become errors on first use.
 
-   _Shipped since (2026-08-23):_ **it shipped as a plain flag, defaulting off** — parsed and
-   dispatched in `internal/cli/apply.go`, and [the input closure and sealing](../reference/what-yolo-is.md#the-input-closure-and-sealing) argues for
-   exactly that. The question is **not** thereby closed: its leaning proposed a third shape
-   (default-on when non-TTY, flag-on interactively, with the interactive path *printing* the
-   open-closure summary), and `applySealed` consults no TTY state at all. So today the flag is
-   opt-in everywhere including CI, which is the one place the leaning wanted it mandatory.
-   (Still true 2026-09-24. `--sealed` has since gained a third refusal, an unset
-   `host_management`, which does not change the flag-or-default question.)
+  <!-- vantage: question id=OQ-US10 leaning="Default-on for `apply` in CI (non-TTY), flag-on interactively, with the interactive path printing the open-closure summary every apply rather than refusing." -->
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+  _Leaning:_ default-on for `apply` in CI (non-TTY), flag-on interactively, with the interactive
+  path *printing* the open-closure summary every apply rather than refusing. Same information,
+  two severities, chosen by whether a human is there to act on it. Pair with question 1's
+  promote verb, or the interactive notice is just the boot banner again — visible and unbinding.
 
-1b. 💬 <a id="Q1b"></a>**[Q1b](#Q1b) — how far the "inert key" handoff goes.**
-   Story 2 step 1 wants an inert `packages` to probe whether the dep is present anyway and print a
-   remedy. That needs two things yolo lacks: a mapping from nixpkgs attr to native package manager
-   formula, and the *binaries* a package provides (`packages: ["postgresql"]` → `psql`, not
-   `postgresql`), which nix can answer at `jail` and cannot at `guest`.
+  _Shipped since (2026-08-23):_ **it shipped as a plain flag, defaulting off** — parsed and
+  dispatched in `internal/cli/apply.go`, and [the input closure and sealing](../reference/what-yolo-is.md#the-input-closure-and-sealing) argues for
+  exactly that. The question is **not** thereby closed: its leaning proposed a third shape
+  (default-on when non-TTY, flag-on interactively, with the interactive path *printing* the
+  open-closure summary), and `applySealed` consults no TTY state at all. So today the flag is
+  opt-in everywhere including CI, which is the one place the leaning wanted it mandatory.
+  (Still true 2026-09-24. `--sealed` has since gained a third refusal, an unset
+  `host_management`, which does not change the flag-or-default question.)
 
-   _Leaning:_ pack- and config-declarable `provides: ["psql"]` plus an optional per-notch
-   `remedy` string, and report unprobeable entries as unprobeable rather than as present. yolo
-   names the remedy and never runs it below `jail` — same rule as `install` ([`program` below `jail`](../reference/what-yolo-is.md#program-below-jail)), so this is
-   advice, not a second package manager. A built-in attr→brew/apt table is the tempting version
-   and it goes stale on every distro release.
+  **Answer:**
+  > _(empty — fill in when decided)_
 
-   _Shipped since (2026-08-23):_ **substantially built, and the leaning won** (plan Phase 6).
-   Packs declare per-manager `install_hints` (`internal/depcheck`,
-   `internal/entrypoint/requires.go`), a shared probe reports present/missing/unprobeable
-   (`internal/cli/applyhostdeps.go` distinguishes "no hints for this host's manager" from
-   "no hints at all"), and the manifest emits as a `~/.config/yolo/Brewfile` and kin
-   (`internal/cli/checkdeps.go`). What is left of the question is the **delivery shape**:
-   the probe lives in `yolo check-deps` and in `yolo host apply`'s report, not in a `check --at
-   <notch>` that names every inert key. The nixpkgs-attr-vs-binary
-   naming problem is answered by hints, not by a `provides` field.
+- 💬 <a id="Q1b"></a>**[OQ-US11](#OQ-US11) (Q1b) — how far the "inert key" handoff goes.**
+  Story 2 step 1 wants an inert `packages` to probe whether the dep is present anyway and print a
+  remedy. That needs two things yolo lacks: a mapping from nixpkgs attr to native package manager
+  formula, and the *binaries* a package provides (`packages: ["postgresql"]` → `psql`, not
+  `postgresql`), which nix can answer at `jail` and cannot at `guest`.
 
-   _Re-checked 2026-09-24:_ **the leaning's "never runs it below `jail`" clause was overturned by a
-   ruling elsewhere.** Since 2026-09-12 `yolo host apply --assert` OFFERS to run a missing declared
-   dependency's install behind one prompt, and a decline is fatal (`internal/cli/applyhostdepgate.go`;
-   the rule is [`report-tiers.md`'s dependency rule](../reference/report-tiers.md#the-dependency-rule)).
-   `yolo check-deps` still only probes. So this question now decides only whether the inert-key
-   handoff also belongs in `check --at <notch>`; what is left of the elevation batching is
-   [`OQ-EM1`](../reference/what-yolo-is.md#why-its-this-way).
+  <!-- vantage: question id=OQ-US11 leaning="Keep pack-declared install hints and probing (now built in `yolo check-deps` and `yolo host apply`), and decide whether the inert-key handoff also belongs in `yolo check --setup <name>`." -->
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+  _Leaning:_ pack- and config-declarable `provides: ["psql"]` plus an optional per-notch
+  `remedy` string, and report unprobeable entries as unprobeable rather than as present. yolo
+  names the remedy and never runs it below `jail` — same rule as `install` ([`program` below `jail`](../reference/what-yolo-is.md#program-below-jail)), so this is
+  advice, not a second package manager. A built-in attr→brew/apt table is the tempting version
+  and it goes stale on every distro release.
 
-2. 💬 <a id="Q2"></a>**[Q2](#Q2) — whether `apply` may report a shortfall as success.**
-   `surfaces 0 rendered` is the shipped `macos-user` behavior (BACKLOG G3) and it printed as a
-   normal success line in story 2. The 2026-07-26 ruling made generator *failure* fatal, but an
-   absent generator isn't a failure.
+  _Shipped since (2026-08-23):_ **substantially built, and the leaning won** (plan Phase 6).
+  Packs declare per-manager `install_hints` (`internal/depcheck`,
+  `internal/entrypoint/requires.go`), a shared probe reports present/missing/unprobeable
+  (`internal/cli/applyhostdeps.go` distinguishes "no hints for this host's manager" from
+  "no hints at all"), and the manifest emits as a `~/.config/yolo/Brewfile` and kin
+  (`internal/cli/checkdeps.go`). What is left of the question is the **delivery shape**:
+  the probe lives in `yolo check-deps` and in `yolo host apply`'s report, not in a `check --at
+  <notch>` that names every inert key. The nixpkgs-attr-vs-binary
+  naming problem is answered by hints, not by a `provides` field.
 
-   _Leaning:_ `apply` compares declared-count to rendered-count and is fatal on any shortfall not
-   explained by a named refusal. "Refused, by name" is fine; "rendered fewer than declared, no
-   reason given" is a halt. That makes G3 impossible to reintroduce rather than merely fixed.
+  _Re-checked 2026-12-02:_ **the leaning's "never runs it below `jail`" clause was overturned by a
+  ruling elsewhere.** Since 2026-09-12 `yolo host apply --assert` OFFERS to run a missing declared
+  dependency's install behind one prompt, and a decline is fatal (`internal/cli/applyhostdepgate.go`;
+  the rule is [`report-tiers.md`'s dependency rule](../reference/report-tiers.md#the-dependency-rule)),
+  and elevation-class batching was closed by [`OQ-EM1`](../reference/what-yolo-is.md#why-its-this-way)
+  on 2026-09-30. `yolo check-deps` still only probes, and `--at` was removed in favor of
+  `--setup <name>`. So this question now decides only whether the inert-key handoff also belongs
+  in `yolo check --setup <name>`.
 
-   _Shipped since (2026-08-23):_ **G3 is fixed but the invariant is not** — which is exactly the
-   distinction this question was raised to force, so it is *more* live now, not less. There is
-   still **no declared-count-vs-rendered-count reconciliation** anywhere. What exists instead is
-   three narrower guards: per-surface A12 fatality on a render *error*
-   (`ConfigurePackSurfaces`, `internal/entrypoint/packsurfaces.go`), a per-*kind* three-outcome census
-   (refused / honored-but-unbuilt / rendered — `notchInapplicable`, `internal/cli/hostapplynotch.go`),
-   and a whole-pack inertness refusal when a pack's content reaches no destination
-   (`reportInferredDestinations`, `internal/cli/apply.go`). The
-   macos-user instance is closed by backend-specific plan invariants
-   (`macosuser.PlanInvariants`), not by a general rule. So "eleven declared, zero
-   rendered, nothing errors" is still representable on any *future* target.
+  **Answer:**
+  > _(empty — fill in when decided)_
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+- 💬 <a id="Q2"></a>**[OQ-US2](#OQ-US2) (Q2) — whether `apply` may report a shortfall as success.**
+  `surfaces 0 rendered` is the shipped `macos-user` behavior (BACKLOG G3) and it printed as a
+  normal success line in story 2. The 2026-07-26 ruling made generator *failure* fatal, but an
+  absent generator isn't a failure.
 
-3. 💬 <a id="Q3"></a>**[Q3](#Q3) — whether `diff` is a top-level verb at all.**
-   The first draft of story 1 was built on comparing two machines, and rewriting it around closure
-   removed the need: a binding definition makes "compare my environments" a question you stop
-   asking, and nix ships no such verb. What survives is `yolo config diff`, which already exists
-   and answers something narrower and real — *this surface's captured values vs. what yolo
-   rendered* — i.e. it reports open closure on one file.
+  <!-- vantage: question id=OQ-US2 leaning="`apply` compares declared-count to rendered-count and is fatal on any shortfall not explained by a named refusal." -->
 
-   _Leaning:_ don't promote `diff` to a top-level description-vs-description verb. Keep `config
-   diff` as the per-surface impurity report, and let `apply --sealed` be the whole-environment
-   answer. A cross-machine comparison is then a `describe --json` on each side and `diff(1)` — no
-   verb, no description store, no cache invalidation.
+  _Leaning:_ `apply` compares declared-count to rendered-count and is fatal on any shortfall not
+  explained by a named refusal. "Refused, by name" is fine; "rendered fewer than declared, no
+  reason given" is a halt. That makes G3 impossible to reintroduce rather than merely fixed.
 
-   _Shipped since (2026-08-23):_ **the leaning is the built state, by omission.** No top-level
-   `diff` was added (`internal/cli/dispatch.go`); `yolo config diff` keeps its per-surface job and
-   `describe --json` exists (`internal/cli/describe.go`), which
-   is the "diff(1) on each side" path. The question now decides only whether to *ratify* that or
-   revisit it — the cheapest of the eleven to close.
+  _Shipped since (2026-08-23):_ **G3 is fixed but the invariant is not** — which is exactly the
+  distinction this question was raised to force, so it is *more* live now, not less. There is
+  still **no declared-count-vs-rendered-count reconciliation** anywhere. What exists instead is
+  three narrower guards: per-surface A12 fatality on a render *error*
+  (`ConfigurePackSurfaces`, `internal/entrypoint/packsurfaces.go`), a per-*kind* three-outcome census
+  (refused / honored-but-unbuilt / rendered — `notchInapplicable`, `internal/cli/hostapplynotch.go`),
+  and a whole-pack inertness refusal when a pack's content reaches no destination
+  (`reportInferredDestinations`, `internal/cli/apply.go`). The
+  macos-user instance is closed by backend-specific plan invariants
+  (`macosuser.PlanInvariants`), not by a general rule. So "eleven declared, zero
+  rendered, nothing errors" is still representable on any *future* target.
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+  **Answer:**
+  > _(empty — fill in when decided)_
 
-4. 💬 <a id="Q4"></a>**[Q4](#Q4) — whether a rendered briefing must be stamped with its notch.**
-   Story 4's briefing is a real file in a real directory at `host`, and it outlives the run. A
-   `host` briefing read inside a jail is merely confusing; a `jail` briefing read on the host is
-   how someone loses `~/.pyenv`.
+- 💬 <a id="Q3"></a>**[OQ-US3](#OQ-US3) (Q3) — whether `diff` is a top-level verb at all.**
+  The first draft of story 1 was built on comparing two machines, and rewriting it around closure
+  removed the need: a binding definition makes "compare my environments" a question you stop
+  asking, and nix ships no such verb. What survives is `yolo config diff`, which already exists
+  and answers something narrower and real — *this surface's captured values vs. what yolo
+  rendered* — i.e. it reports open closure on one file.
 
-   _Leaning:_ stamp it (`confinement: host`, `rendered: <hash>`) and have the built-in startup
-   skill assert the stamp against observable reality — if it claims `jail` and `/workspace` is
-   missing, halt. Cheap, and it fails in the safe direction. Rename `jail-startup` while doing it.
+  <!-- vantage: question id=OQ-US3 leaning="Do not promote `diff` to a top-level description-vs-description verb; keep `yolo config diff` as the per-surface impurity report and `apply --sealed` as the whole-environment answer (ratifying the built state)." -->
 
-   _Shipped since (2026-08-23):_ **the generator states the notch; the artifact still does not
-   carry it.** `confinementHeader` (`internal/jailcontent/briefing.go`) emits a per-notch
-   header with distinct `host` and `guest` bodies — plan Phase 8.1. But nothing
-   stamps the rendered file with a hash or asserts it at startup, so a `host` briefing left on
-   disk and read inside a jail is still unremarked. **The rename clause is moot:** there is no
-   `jail-startup` built-in any more — yolo's suite is `configuring-the-jail` and
-   `diagnosing-the-jail` (`internal/jailcontent/builtinskills/`; the source-tree-only
-   `developing-yolo-jail` was removed 2026-09-15), and the
-   startup-ritual skill was deleted in favour of a Handoff section in the briefing
-   ([host-to-jail-handoff.md](../reference/host-to-jail-handoff.md)). Which also removes the *place* the
-   leaning proposed to put the assertion — so Q4 now has to name a new home for the check.
+  _Leaning:_ don't promote `diff` to a top-level description-vs-description verb. Keep `config
+  diff` as the per-surface impurity report, and let `apply --sealed` be the whole-environment
+  answer. A cross-machine comparison is then a `describe --json` on each side and `diff(1)` — no
+  verb, no description store, no cache invalidation.
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+  _Shipped since (2026-08-23):_ **the leaning is the built state, by omission.** No top-level
+  `diff` was added (`internal/cli/dispatch.go`); `yolo config diff` keeps its per-surface job and
+  `describe --json` exists (`internal/cli/describe.go`), which
+  is the "diff(1) on each side" path. The question now decides only whether to *ratify* that or
+  revisit it — the cheapest of the ten to close.
 
-5. 💬 <a id="Q5"></a>**[Q5](#Q5) — whether the user config can set a confinement floor.**
-   Lisa needs to distribute "this machine may not run at `host`." [what it costs](../reference/what-yolo-is.md#what-it-costs) currently calls `host`
-   over-use a product-discipline risk with no technical fix, which is true for one user and
-   insufficient for 31.
+  **Answer:**
+  > _(empty — fill in when decided)_
 
-   _Leaning:_ add `"maxConfinement"` at user scope only (never workspace — a workspace config is
-   agent-editable, same reason `packs` is user-scoped), and journal every `--at` that lowers the
-   notch. Not a security boundary — the user owns the machine and can edit their own config — but
-   an honest answer to "is this the default here?"
+- 💬 <a id="Q4"></a>**[OQ-US4](#OQ-US4) (Q4) — whether a rendered briefing must be stamped with its notch.**
+  Story 4's briefing is a real file in a real directory at `host`, and it outlives the run. A
+  `host` briefing read inside a jail is merely confusing; a `jail` briefing read on the host is
+  how someone loses `~/.pyenv`.
 
-   _Shipped since (2026-08-23):_ **nothing — and the surface it would bound is now real.** There
-   is no `maxConfinement` key anywhere in `internal/config/`, and no journalling of a lowering
-   `--at`. Meanwhile `--at` shipped on `apply`, on a launch (`yolo --at <notch> -- <cmd>`) and on
-   the `config` verbs, and the `confinement` key is live (`internal/config/confinement.go`), so Lisa's *"any engineer can turn this off?"*
-   is now answerable with a concrete command rather than a design sketch. The question is
-   unchanged and its stakes went up.
+  <!-- vantage: question id=OQ-US4 leaning="Stamp the rendered briefing (`confinement: host`, `rendered: <hash>`) and assert the stamp against observable reality at startup (naming a new home for the check since `jail-startup` was deleted)." -->
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+  _Leaning:_ stamp it (`confinement: host`, `rendered: <hash>`) and have the built-in startup
+  skill assert the stamp against observable reality — if it claims `jail` and `/workspace` is
+  missing, halt. Cheap, and it fails in the safe direction. Rename `jail-startup` while doing it.
 
-6. 💬 <a id="Q6"></a>**[Q6](#Q6) — whether `describe` gets an exposure view, or exposure gets its own verb.**
-   Story 5 wants nouns (which files, which credentials, which direction the network goes), and
-   `describe`'s current shape is counts. Bolting `--exposure` onto `describe` keeps one verb;
-   splitting it admits that "what is this environment" and "what can it reach" are different
-   questions with different audiences.
+  _Shipped since (2026-08-23, re-checked 2026-12-02):_ **the generator states the notch; the
+  artifact still does not carry it.** `confinementHeader` (`internal/jailcontent/briefing.go`)
+  emits a per-notch header with distinct `host` and `guest` bodies — plan Phase 8.1. But nothing
+  stamps the rendered file with a hash or asserts it at startup, so a `host` briefing left on
+  disk and read inside a jail is still unremarked. **The rename clause is moot:** there is no
+  `jail-startup` built-in any more — yolo's suite is `configuring-the-jail`,
+  `diagnosing-the-jail`, and `explaining-what-happened` (`internal/jailcontent/builtinskills/`,
+  plus the generated `jail-mechanics` skill), and the startup-ritual skill was deleted in favour
+  of a Handoff section in the briefing
+  ([host-to-jail-handoff.md](../reference/host-to-jail-handoff.md)). Which also removes the *place* the
+  leaning proposed to put the assertion — so Q4 now has to name a new home for the check.
 
-   _Leaning:_ `describe --exposure` as a view, not a verb — same resolved description, different
-   projection. But fix the `grants` line unconditionally: an explicit `network outbound:
-   unrestricted` row belongs in the default output, because the current phrasing produced a wrong
-   sentence in a customer document.
+  **Answer:**
+  > _(empty — fill in when decided)_
 
-   _Shipped since (2026-08-23):_ **`describe` shipped without any of it — and, usefully, without
-   the dangerous string either.** The real output is five rows (`internal/cli/describe.go`,
-   plus the confinement detail block `printConfinementVector`): `environment` + notch, `enforced by` (the
-   composed primitives), `autonomy` ON/OFF, `packs`, `packages`, `description sha256:… (unsealed)`.
-   There is **no `grants` row, no `network` row, no `credentials` row, and no `--exposure` flag**
-   — so *"no network holes"* does not exist in the product and story 5's specific misreading is
-   not reproducible today. That does not close Q6: it means the *whole* exposure view is unbuilt
-   rather than half-built, and the row that would answer question 14 (`credentials`, the
-   omission) is still the one row nothing prints.
+- 💬 <a id="Q5"></a>**[OQ-US5](#OQ-US5) (Q5) — whether the user config can set a confinement floor.**
+  Lisa needs to distribute "this machine may not run at `host`." [what it costs](../reference/what-yolo-is.md#what-it-costs) currently calls `host`
+  over-use a product-discipline risk with no technical fix, which is true for one user and
+  insufficient for 31.
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+  <!-- vantage: question id=OQ-US5 leaning="Add a user-scope confinement floor (never workspace-scope) that can forbid `yolo host`, and journal unconfined invocations." -->
 
-7. 💬 <a id="Q7"></a>**[Q7](#Q7) — whether Linux `guest` (bwrap + Landlock) is a promise or a hypothesis.**
-   The design's three-row table lists it as the Linux mechanism for the middle notch, and that
-   row is the evidence the dial is real rather than a story told about two macOS backends. No such
-   code exists.
+  _Leaning:_ add `"maxConfinement"` at user scope only (never workspace — a workspace config is
+  agent-editable, same reason `packs` is user-scoped), and journal every `--at` that lowers the
+  notch. Not a security boundary — the user owns the machine and can edit their own config — but
+  an honest answer to "is this the default here?"
 
-   _Leaning:_ mark it explicitly as unbuilt in the table until it runs, and do not ship the
-   three-notch vocabulary in user-facing copy until `guest` renders surfaces on at least one
-   platform (G3). Story 2 is what shipping it early costs.
+  _Shipped since (2026-08-23, re-checked 2026-12-02):_ **no floor key and no journalling —
+  though `host` is now isolated behind `yolo host`.** There is still no `maxConfinement` or
+  allowed-setups floor in `internal/config/`, and no journalling of unconfined runs. Under
+  [`named-setups.md`](named-setups.md#8-the-security-ceiling), `--at` and top-level `confinement`
+  were removed, a `setup` key or `--setup` naming a `host` setup is refused outside `yolo host`,
+  and `setup` is user-scope only. So Lisa's *"any engineer can turn this off?"* is now
+  specifically whether user config can forbid `yolo host` (a floor) and journal its invocations.
 
-   _Shipped since (2026-08-23):_ **still a hypothesis, and the vocabulary shipped anyway — so
-   this is the question the tree has drifted furthest from.** There is **no bwrap and no Landlock
-   execution code**: a repo-wide search for `bwrap`/`Landlock` in Go hits only a profile constant
-   (`render.GuestProfileLinux()` = `PrimNamespaces | PrimLandlock`,
-   `internal/render/confinement.go`), a primitive label, a briefing test
-   (`internal/jailcontent/briefingprofile_test.go`) and doc comments. The `guest` notch's
-   render policy is explicitly unstated — its `internal/render/modes.go` row is
-   `UndecidedModes(...)`, naming Phase 7 as the one to state it. Meanwhile the three-notch
-   vocabulary **is** user-facing: `confinement: jail|guest|host` validates
-   (`internal/config/confinement.go`), `apply --at guest` parses, `describe` prints the notch, and
-   the briefing has a `guest` body (`confinementHeader`). The leaning's precondition — *"do not
-   ship the three-notch vocabulary until `guest` renders on at least one platform"* — was overtaken
-   by G3 landing on macOS 2026-08-12, and that platform's staging has since been **measured on a
-   Mac** (2026-09-10, re-run 2026-09-12:
-   [runbook item 4](../plans/runbooks/macos-user-manual-checks.md#4-content-actually-reached-the-agent)).
-   So Q7's real question today is narrower and sharper: **does the Linux `guest` row stay in the table as a promise, given the vocabulary is
-   already out?**
+  **Answer:**
+  > _(empty — fill in when decided)_
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+- 💬 <a id="Q6"></a>**[OQ-US6](#OQ-US6) (Q6) — whether `describe` gets an exposure view, or exposure gets its own verb.**
+  Story 5 wants nouns (which files, which credentials, which direction the network goes), and
+  `describe`'s current shape is counts. Bolting `--exposure` onto `describe` keeps one verb;
+  splitting it admits that "what is this environment" and "what can it reach" are different
+  questions with different audiences.
 
-8. 💬 <a id="Q8"></a>**[Q8](#Q8) — what `yolo --at host` prints as its banner.**
-   Today launch prints `YOLO JAIL — AGENT BRIEFING` and a "WHAT YOU KEEP (shared with the host)"
-   section built entirely around the container. At `host` every line of it is wrong, and the
-   design's "the name stays" argument depends on `jail` reading as a *level* rather than the
-   product.
+  <!-- vantage: question id=OQ-US6 leaning="`describe --exposure` as a view, not a separate verb, plus an explicit `network outbound: unrestricted` row in default `describe` output." -->
 
-   _Leaning:_ one banner, parameterized: `yolo — host level (no confinement)`. The name survives
-   because the level is named in the same breath. Leaving the word "JAIL" in a `host` banner is
-   the fastest way to make the reframing look like marketing.
+  _Leaning:_ `describe --exposure` as a view, not a verb — same resolved description, different
+  projection. But fix the `grants` line unconditionally: an explicit `network outbound:
+  unrestricted` row belongs in the default output, because the current phrasing produced a wrong
+  sentence in a customer document.
 
-   _Shipped since (2026-08-23):_ **unchanged and now inconsistent with its sibling.**
-   `internal/cli/briefing.txt` still prints `YOLO JAIL — AGENT BRIEFING` and
-   `WHAT YOU KEEP (shared with the host)`, with no notch parameter (re-checked 2026-09-24). The
-   *generated* briefing did get notch-awareness (Phase 8.1, `confinementHeader` in
-   `internal/jailcontent/briefing.go`), so the product now
-   says two different things about the same run: the launch banner asserts a jail, the briefing
-   names the actual notch. That divergence is new since the question was written and is the
-   strongest argument for its leaning.
+  _Shipped since (2026-08-23, re-checked 2026-12-02):_ **`describe` shipped without any of it —
+  and, usefully, without the dangerous string either.** The real output (`internal/cli/describe.go`,
+  plus `printConfinementVector`) is `setup`, `environment` + notch, `enforced by` (the composed
+  primitives), `autonomy` ON/OFF, `packages`, `packs`, `description sha256:… (unsealed)`.
+  There is **no `grants` row, no `network` row, no `credentials` row, and no `--exposure` flag**
+  — so *"no network holes"* does not exist in the product and story 5's specific misreading is
+  not reproducible today. That does not close Q6: it means the *whole* exposure view is unbuilt
+  rather than half-built, and the row that would answer question 14 (`credentials`, the
+  omission) is still the one row nothing prints.
 
-   _Checked 2026-09-30, and the premise is narrower than stated:_ the quoted text is `yolo
-   init`'s, not a launch's. `printBriefing` (`internal/cli/init.go`) renders
-   `internal/cli/briefing.txt`, and its only callers are in `Init`, so no launch at any notch
-   prints `YOLO JAIL — AGENT BRIEFING`. The briefing a launch writes is the generated one, whose
-   heading `confinementHeader` already words per notch (`# YOLO Environment — host`). What stays
-   true is that the post-init text describes a container whatever notch the user then runs at.
+  **Answer:**
+  > _(empty — fill in when decided)_
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+- 💬 <a id="Q7"></a>**[OQ-US7](#OQ-US7) (Q7) — whether Linux `guest` (bwrap + Landlock) is a promise or a hypothesis.**
+  The design's three-row table lists it as the Linux mechanism for the middle notch, and that
+  row is the evidence the dial is real rather than a story told about two macOS backends. No such
+  code exists.
 
-9. 💬 <a id="Q9"></a>**[Q9](#Q9) — whether the notch names are defensible as terminology.**
-   The middle notch was `sandbox` in the first draft of these stories, and it does not survive
-   scrutiny ([why the middle notch is `guest`](../reference/what-yolo-is.md#why-guest-not-sandbox)): "sandbox" is the industry's *generic* term for the whole column —
-   Kubernetes' `PodSandbox`, gVisor, Firecracker, Chrome's seccomp/Seatbelt renderer — so it names
-   containers and VMs too. This codebase already spends the word on the jail three times
-   (`internal/cli/help.go` "a sandboxed container jail", `internal/jailcontent/briefing.go`,
-   `internal/macosuser/seatbelt.go`'s profile header). `jail` is fine: FreeBSD jails and chroot
-   jails are OS-level partitioning of one kernel, so a container *is* a jail in the term's own
-   lineage — nothing about the word implies a VM. Renamed to `guest` here.
+  <!-- vantage: question id=OQ-US7 leaning="Mark Linux `guest` (`landlock-self`, `landlock-yolo-account`) explicitly as unbuilt until it runs; decide whether those reserved setups stay in the table as a promise or are dropped as a hypothesis." -->
 
-   _Leaning:_ `jail` / `guest` / `host` — named for the agent's relationship to the machine, which
-   is the only thing true on every platform, since the middle notch is a separate macOS user +
-   Seatbelt on darwin but namespaces with **no separate user** under bwrap on Linux. Any name
-   drawn from a mechanism describes one platform and lies about the other. Two residual worries:
-   `guest` collides with "guest OS" in virtualization (where the guest is the *stronger*
-   isolation, the reverse of our ordering), and a three-noun ladder invites reading the notches as
-   absolute strengths when they are ordinal per platform — `jail` is podman on Linux and a
-   per-container VM on Apple Container. `describe` prints the mechanism beside the notch for
-   exactly that reason. `restricted` is the boring alternative, at the cost of mixing an adjective
-   into a noun triple.
+  _Leaning:_ mark it explicitly as unbuilt in the table until it runs, and do not ship the
+  three-notch vocabulary in user-facing copy until `guest` renders surfaces on at least one
+  platform (G3). Story 2 is what shipping it early costs.
 
-   _Shipped since (2026-08-23):_ **the leaning shipped as the config vocabulary, so this question
-   is now a ratification rather than a choice.** `jail|guest|host` is what `confinement` validates
-   (`internal/config/confinement.go`; unknown values fall back to `jail`, never `host` —
-   pinned in `internal/config/validate_test.go`), and the mechanism *is* printed beside the notch as
-   the leaning required (`enforced by <primitives>`, `printConfinementVector` in
-   `internal/cli/describe.go`, sourced from `render.PrimitiveOrder`/`render.PrimitiveDoes`). Renaming now costs a config migration it did not
-   cost when the question was written.
+  _Shipped since (2026-08-23, re-checked 2026-12-02):_ **still a hypothesis — now reserved as
+  built-in setup names, still unbuilt.** There is still **no bwrap and no Landlock guest-setup
+  execution code**: `internal/cli/capturelandlock_linux.go` uses Landlock for host *capture*
+  confinement, not for a guest setup, and the guest side remains a profile constant
+  (`render.GuestProfileLinux()` = `PrimNamespaces | PrimLandlock`,
+  `internal/render/confinement.go`) plus the reserved built-in setup names `landlock-self` and
+  `landlock-yolo-account` (`internal/setup/builtins.go`,
+  [`named-setups.md`](named-setups.md#decision-ledger) `MT-R2`). The Linux `guest` notch's render
+  policy is still `UndecidedModes(...)` in `internal/render/modes.go`. Meanwhile top-level
+  `confinement` and `apply --at guest` were removed in favor of named setups, and macOS's Seatbelt
+  setups (`seatbelt-self`, `seatbelt-yolo-account`) have been measured on a Mac (2026-09-10,
+  re-run 2026-09-12:
+  [runbook item 4](../plans/runbooks/macos-user-manual-checks.md#4-content-actually-reached-the-agent)).
+  So Q7's real question today is narrower and sharper: **do `landlock-self` and
+  `landlock-yolo-account` stay in the table as a promise, or are they dropped as a hypothesis?**
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+  **Answer:**
+  > _(empty — fill in when decided)_
+
+- 💬 <a id="Q8"></a>**[OQ-US8](#OQ-US8) (Q8) — what `yolo --at host` prints as its banner.**
+  Today launch prints `YOLO JAIL — AGENT BRIEFING` and a "WHAT YOU KEEP (shared with the host)"
+  section built entirely around the container. At `host` every line of it is wrong, and the
+  design's "the name stays" argument depends on `jail` reading as a *level* rather than the
+  product.
+
+  <!-- vantage: question id=OQ-US8 leaning="One banner, parameterized for the setup (`yolo — host level (no confinement)`), so `yolo init`'s post-init text does not describe a container regardless of the setup the user runs under." -->
+
+  _Leaning:_ one banner, parameterized: `yolo — host level (no confinement)`. The name survives
+  because the level is named in the same breath. Leaving the word "JAIL" in a `host` banner is
+  the fastest way to make the reframing look like marketing.
+
+  _Shipped since (2026-08-23):_ **unchanged and now inconsistent with its sibling.**
+  `internal/cli/briefing.txt` still prints `YOLO JAIL — AGENT BRIEFING` and
+  `WHAT YOU KEEP (shared with the host)`, with no notch parameter (re-checked 2026-09-24). The
+  *generated* briefing did get notch-awareness (Phase 8.1, `confinementHeader` in
+  `internal/jailcontent/briefing.go`), so the product now
+  says two different things about the same run: the launch banner asserts a jail, the briefing
+  names the actual notch. That divergence is new since the question was written and is the
+  strongest argument for its leaning.
+
+  _Checked 2026-09-30, re-checked 2026-12-02 — and the premise is narrower than stated:_ `--at
+  host` was removed in favor of `yolo host`, and the quoted text is `yolo init`'s, not a
+  launch's. `printBriefing` (`internal/cli/init.go`) still renders `internal/cli/briefing.txt`
+  (`YOLO JAIL — AGENT BRIEFING`), and its only callers are in `Init`, so no launch at any setup
+  prints `YOLO JAIL — AGENT BRIEFING`. The briefing a launch writes is the generated one, whose
+  heading `confinementHeader` already words per notch (`# YOLO Environment — host`). What stays
+  true is that the post-init text describes a container whatever setup the user then runs under.
+
+  **Answer:**
+  > _(empty — fill in when decided)_
+
+---
+
+## Decision Ledger
+
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="Q9"></a>Q9 | **Settled by named setups ([`SU-R1`](named-setups.md#SU-R1), [`MT-R3`](named-setups.md#decision-ledger)).** The user-facing three-notch config vocabulary (`confinement = "jail" \| "guest" \| "host"` and `--at`) is removed and refused, replaced by named setups (`podman-self`, `apple-container-self`, `seatbelt-self`, `seatbelt-yolo-account`, `landlock-self`, `landlock-yolo-account`, `host-self`) whose fields name technologies and accounts rather than strength notches; `"sandbox"` stays avoided. The owner (2026-11-03): *"containment profiles, where you specify all of these things"*; *"we don't want to be shuffling config files. We need configurations that can be named on the command line."* Internal render code (`internal/render`) retains `KindJail`/`KindGuest`/`KindHost` as internal render-tier kinds. | 2026-11-03 | [`named-setups.md`](named-setups.md#decision-ledger) | ✅ (`internal/setup/`, `internal/config/setupsretired.go`, `internal/cli/atremoved.go`) |
