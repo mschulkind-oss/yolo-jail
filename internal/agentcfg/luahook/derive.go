@@ -293,8 +293,8 @@ type Subagents struct {
 
 // BuiltInProvider is the agent's own provider for one yolo provider name (DeriveCtx.BuiltInProviders).
 type BuiltInProvider struct {
-	// ID is the agent's own provider id, "" when the agent has a provider of that name for
-	// another plan and none for this one (a null plan in the declaration).
+	// ID is the agent's own provider id, "" when the provider is listed in
+	// built_in_providers.unserved (Unserved is true).
 	ID string
 	// APIKeyEnvName is the variable that provider reads its key from, "" when the declaration
 	// names none (the agent reads the name the yolo provider delivers).
@@ -305,6 +305,10 @@ type BuiltInProvider struct {
 	// packs/codex-auth declares (docs/design/model-lists-and-pickers.md ML-D1). Core then keeps
 	// the provider's tiers and its endpoint on the launch line, as for any catalogued provider.
 	YoloList bool
+	// Unserved is true when the yolo provider name is listed in built_in_providers.unserved
+	// (PR-D2 / OQ-PR7): the agent has a built-in provider of that name for a different plan and
+	// none for yolo's, so selecting it is a fatal launch refusal and derives write no row.
+	Unserved bool
 }
 
 // SetEntry is one entry of DeriveCtx.ActiveSet: a profile of the agent's active set, the provider

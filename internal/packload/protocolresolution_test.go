@@ -219,12 +219,12 @@ func TestTheGateRefusesBeforeAnythingIsComposed(t *testing.T) {
 	}
 }
 
-func TestBuiltInProviderPublicReadersDistinguishDefaultNamedDisabledAndAbsent(t *testing.T) {
+func TestBuiltInProviderPublicReadersDistinguishDefaultNamedUnservedAndAbsent(t *testing.T) {
 	manifest, problems := packdecl.DecodeTOML([]byte(`[[program]]
 bin = "claude"
 via = "npm"
 package = "claude"
-built_in_providers = { names = ["own", "alternate"], plans = { named = { provider = "alternate" }, disabled = "off" } }
+built_in_providers = { names = ["own", "alternate"], plans = { named = { provider = "alternate" } }, unserved = ["disabled"] }
 `))
 	if len(problems) != 0 {
 		t.Fatalf("grouped built-in provider fixture rejected: %v", problems)
@@ -233,18 +233,18 @@ built_in_providers = { names = ["own", "alternate"], plans = { named = { provide
 	got := BuiltInProvidersFor([]*Pack{owner}, "claude")
 	for name, wantID := range map[string]string{"own": "own", "alternate": "alternate", "named": "alternate"} {
 		provider, ok := BuiltInProviderFor([]*Pack{owner}, "claude", name)
-		if !ok || provider.ID != wantID || got[name].ID != wantID {
+		if !ok || provider.ID != wantID || provider.Unserved || got[name].ID != wantID {
 			t.Errorf("public default/named provider %q = %#v/%t and map %#v, want ID %q", name, provider, ok, got[name], wantID)
 		}
 	}
-	if provider, ok := BuiltInProviderFor([]*Pack{owner}, "claude", "disabled"); !ok || provider.ID != "" {
-		t.Errorf("present off plan = %#v/%t, want present with no provider", provider, ok)
+	if provider, ok := BuiltInProviderFor([]*Pack{owner}, "claude", "disabled"); !ok || provider.ID != "" || !provider.Unserved {
+		t.Errorf("present unserved provider = %#v/%t, want present with Unserved=true and no ID", provider, ok)
 	}
-	if provider, ok := BuiltInProviderFor([]*Pack{owner}, "claude", "absent"); ok || provider.ID != "" {
-		t.Errorf("absent plan = %#v/%t, want absent", provider, ok)
+	if provider, ok := BuiltInProviderFor([]*Pack{owner}, "claude", "absent"); ok || provider.ID != "" || provider.Unserved {
+		t.Errorf("absent provider = %#v/%t, want absent", provider, ok)
 	}
-	if got["disabled"].ID != "" {
-		t.Errorf("BuiltInProvidersFor disabled plan = %#v", got["disabled"])
+	if !got["disabled"].Unserved || got["disabled"].ID != "" {
+		t.Errorf("BuiltInProvidersFor unserved provider = %#v", got["disabled"])
 	}
 
 	withoutPlans, problems := packdecl.DecodeTOML([]byte(`[[program]]
@@ -264,7 +264,7 @@ package = "claude"
 	}
 }
 
-func TestGroupedBuiltInProviderOffPlanUsesProductionReachabilityGate(t *testing.T) {
+func TestGroupedBuiltInProviderUnservedUsesProductionReachabilityGate(t *testing.T) {
 	readerRoot := t.TempDir()
 	if err := os.WriteFile(filepath.Join(readerRoot, "derive.lua"), []byte(`yolo.derive("claude", "config", function(ctx) return {} end)`), 0o644); err != nil {
 		t.Fatalf("writing derive.lua: %v", err)
@@ -272,19 +272,20 @@ func TestGroupedBuiltInProviderOffPlanUsesProductionReachabilityGate(t *testing.
 	reader := &Pack{Name: "surface", Root: readerRoot}
 
 	for _, tc := range []struct {
-		name  string
-		plans string
-		want  bool
+		name string
+		body string
+		want bool
 	}{
-		{name: "off plan", plans: `p = "off"`, want: false},
-		{name: "named plan", plans: `p = { provider = "own" }`, want: true},
+		{name: "unserved", body: `names = ["own"], unserved = ["p"]`, want: false},
+		{name: "unserved overlapping names", body: `names = ["own", "p"], unserved = ["p"]`, want: false},
+		{name: "named plan", body: `names = ["own"], plans = { p = { provider = "own" } }`, want: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			manifest, problems := packdecl.DecodeTOML([]byte(`[[program]]
 bin = "claude"
 via = "npm"
 package = "claude"
-built_in_providers = { names = ["own"], plans = { ` + tc.plans + ` } }
+built_in_providers = { ` + tc.body + ` }
 `))
 			if len(problems) != 0 {
 				t.Fatalf("grouped program fixture rejected: %v", problems)

@@ -199,18 +199,15 @@ needs a ruling or a Mac sits in the others.
      [model-allowlist-plan.md](../design/model-allowlist-plan.md) against the tree, build, and run
      the live Bedrock measurements ([§9](../design/model-allowlist.md#9-how-it-is-tested-and-what-done-looks-like)).
    - [Provider reachability and model display names (`OQ-PR1`–`OQ-PR5`, `OQ-MN1`–`OQ-MN4`, `PR-D1`–`PR-D2`)](../design/provider-reachability-and-model-names.md#9-decision-ledger):
-     [OQ-PR6](../design/provider-reachability-and-model-names.md#OQ-PR6) and
-     [OQ-PR7](../design/provider-reachability-and-model-names.md#OQ-PR7) are settled as designer
-     decisions [PR-D1](../design/provider-reachability-and-model-names.md#PR-D1) and
-     [PR-D2](../design/provider-reachability-and-model-names.md#PR-D2) (reversible by the owner):
-     `refuseUnspeakableProvider` admits any built-in name in `built_in_providers.names` or `plans`
-     without a composed `providers` entry or a second per-plan gate (and `profileReach` checks
-     `BuiltInProviderFor` before returning on a table-absent provider); `built_in_providers.plans`
-     holds strictly concrete entries (`null` / `"off"` removed per `OQ-PR3`), with optional
-     `built_in_providers.unserved` causing a fatal startup refusal for plan-mismatched built-in
-     names (replacing `BI-D7`'s warning-and-launch); and display `name` rides built-in providers'
-     list/override channels per entry without requiring `models_only` or routing/compat facts.
-     Ready for its companion implementation plan and build.
+     **BUILT 2026-12-02** — `refuseUnspeakableProvider` admits any built-in name in
+     `built_in_providers.names` or `plans` without a composed `providers` entry (`PR-D1`),
+     `profileReach` checks `BuiltInProviderFor` before returning on a table-absent provider and
+     emits the endpoint-less credential notice (`OQ-PR4`), `built_in_providers.plans` refuses
+     `null` / `"off"` (`OQ-PR3`) in favor of `built_in_providers.unserved` startup refusal
+     (`PR-D2`), display `name` rides built-in providers' list/override channels on pi
+     (`keep_catalog`) and opencode without `models_only` or routing (`OQ-MN2`), and
+     `docs/reference/providers.md` states the normative rule once (`OQ-PR5`). Live picker
+     verification remains unmeasured.
 
 ## Independent design review
 

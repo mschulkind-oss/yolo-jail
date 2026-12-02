@@ -36,13 +36,14 @@ import (
 //     (per manager, as `default = false`, or `install = false` for none): the grouped reader
 //     gives an unwritten manager the bin, which would invent a recipe.
 //
-// TOML has no null, so the legacy nulls with a grouped spelling are respelled: a
-// built_in_providers plan's null is "off", a provider option's null (declared, no default) is
-// `false`, and a null inside a surface row's `managed` merge patch (a deletion) moves to the
-// row's `unset` list of JSON Pointers. What TOML still cannot say is refused with its exact path
-// (UnrepresentableError), never guessed: any other JSON null, an install hint for a manager the
-// grouped `install` key does not take, an install hint on a source fork, and an overlay body
-// that is not exactly `{"managed": …}`.
+// TOML has no null, so the legacy nulls with a grouped spelling are respelled: a provider
+// option's null (declared, no default) is `false`, and a null inside a surface row's `managed`
+// merge patch (a deletion) moves to the row's `unset` list of JSON Pointers. What TOML still
+// cannot say is refused with its exact path (UnrepresentableError), never guessed: any other
+// JSON null (including a removed built_in_providers.plans null, which belongs in
+// built_in_providers.unserved), an install hint for a manager the grouped `install` key does
+// not take, an install hint on a source fork, and an overlay body that is not exactly
+// `{"managed": …}`.
 
 // TOMLLine is one line the encoder writes, with the legacy JSON path it came from. Source is
 // nil for a line no legacy key produced (a blank separator, a closing bracket). A migration
@@ -477,15 +478,14 @@ func encodeProgramFields(label string, fields *jsonx.OrderedMap, sources map[str
 	}
 	if declaration, ok := getMap(fields, "built_in_providers"); ok {
 		if plans, ok := getMap(declaration, "plans"); ok {
-			copiedPlans := shallowCopy(plans)
 			for _, name := range plans.Keys() {
 				if value, _ := plans.Get(name); value == nil {
-					copiedPlans.Set(name, "off")
+					return &UnrepresentableError{
+						Path:   label + ".built_in_providers.plans." + name,
+						Reason: "null plans are removed (OQ-PR3); move to built_in_providers.unserved",
+					}
 				}
 			}
-			copiedDecl := shallowCopy(declaration)
-			copiedDecl.Set("plans", copiedPlans)
-			fields.Set("built_in_providers", copiedDecl)
 		}
 	}
 	hintsValue, hasHints := fields.Get("install_hints")

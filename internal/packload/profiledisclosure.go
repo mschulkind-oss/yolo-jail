@@ -315,22 +315,18 @@ func profileReach(in ProfileDisclosureInput, agent, profile string) ProfileReach
 	// profile's own via, or the carrier of an agent with no client of the platform).
 	via, _ := in.Resolved[profile].ViaFor(agent)
 	entry := EndpointsForProfile(providerEntry(in.Providers, r.Provider), via)
-	if entry == nil {
-		r.Unreached = fmt.Sprintf("it selects provider %q for %s, which this launch's provider "+
-			"table does not hold; select a pack that ships it, or declare it under `providers`",
-			r.Provider, agent)
-		return r
-	}
 	// A PROVIDER THE AGENT HAS BUILT IN (BuiltInProviderFor; docs/design/pi-codex-provider-
-	// shadowing.md OQ-3): its pack's derive writes it no model entry, so the agent reaches it
-	// through its own client and list, whatever the provider's endpoints or the profile's via
-	// say. Where the agent has the name built in for another plan and no provider of its own for
-	// this one, nothing reaches it, and the line says so with the next step. A built-in provider
-	// whose list the agent's pack renders from yolo's declaration (YoloList: pi and opencode on
-	// openai-codex, ML-D1) runs yolo's list on the endpoint that list rides on, so it takes the
-	// protocol resolution below like any catalogued provider.
-	if own, builtIn := BuiltInProviderFor(in.Packs, agent, r.Provider); builtIn && !own.YoloList {
-		if own.ID == "" {
+	// shadowing.md OQ-3, docs/design/provider-reachability-and-model-names.md OQ-PR1/PR-D1/PR-D2/OQ-PR4):
+	// checked BEFORE `entry == nil` so a table-absent built-in name still reaches the built-in
+	// branch rather than falsely saying the provider is unavailable. Its pack's derive writes it
+	// no model entry, so the agent reaches it through its own client and list, whatever the
+	// provider's endpoints or the profile's via say. Where the provider is listed in
+	// `built_in_providers.unserved`, nothing reaches it (and startup refuses it). A built-in
+	// provider whose list the agent's pack renders from yolo's declaration (YoloList: pi and
+	// opencode on openai-codex, ML-D1) runs yolo's list on the endpoint that list rides on when
+	// the table holds it, so it takes the protocol resolution below like any catalogued provider.
+	if own, builtIn := BuiltInProviderFor(in.Packs, agent, r.Provider); builtIn && (entry == nil || !own.YoloList || own.Unserved) {
+		if own.Unserved || own.ID == "" {
 			r.Unreached = fmt.Sprintf("%s has a provider of its own named %q for another plan and "+
 				"none for this profile's, and yolo writes no model entry over a provider an agent "+
 				"has built in, so nothing this profile configures reaches %s's own client. Select a "+
@@ -342,9 +338,28 @@ func profileReach(in ProfileDisclosureInput, agent, profile string) ProfileReach
 		if via != "" {
 			r.Route += fmt.Sprintf(", which pack %q's route does not re-point", via)
 		}
-		if w := literalKeyWarning(in.Packs, agent, quoted, r.Provider, own, entry); w != "" {
-			r.Warnings = append(r.Warnings, w)
+		if entry != nil {
+			if w := literalKeyWarning(in.Packs, agent, quoted, r.Provider, own, entry); w != "" {
+				r.Warnings = append(r.Warnings, w)
+			}
 		}
+		if entry == nil || !hasEndpoint(entry) {
+			if entry != nil && len(CredentialEnvNames(entry)) > 0 {
+				if in.Reaches != nil {
+					if w := credentialWarning(in, agent, profile, r.Provider, ""); w != "" {
+						r.Warnings = append(r.Warnings, w)
+					}
+				}
+			} else if len(r.Warnings) == 0 {
+				r.Warnings = append(r.Warnings, builtInNoCredentialNotice(agent, profile, own))
+			}
+		}
+		return r
+	}
+	if entry == nil {
+		r.Unreached = fmt.Sprintf("it selects provider %q for %s, which this launch's provider "+
+			"table does not hold; select a pack that ships it, or declare it under `providers`",
+			r.Provider, agent)
 		return r
 	}
 	platform := entryString(entry, "platform")
@@ -395,6 +410,21 @@ func profileReach(in ProfileDisclosureInput, agent, profile string) ProfileReach
 		}
 	}
 	return r
+}
+
+// builtInNoCredentialNotice is the OQ-PR4 launch-line notice for an endpoint-less built-in
+// provider that declares no credential in yolo's provider table (whether table-absent, such as
+// pi's `groq`, or name-only, such as `meta`, `github-copilot`, or `anthropic`): routing to the
+// agent's own client is a routing statement, not a guarantee that a credential is present.
+func builtInNoCredentialNotice(agent, profile string, own luahook.BuiltInProvider) string {
+	reads := fmt.Sprintf("%s's own login or environment variable for %q", agent, own.ID)
+	if own.APIKeyEnvName != "" {
+		reads = own.APIKeyEnvName + " or " + reads
+	}
+	return fmt.Sprintf("Note: profile %q routes %s to its built-in %q client, and nothing this "+
+		"launch configures delivers a credential to it — %s relies on %s (if none is present, the "+
+		"first request will fail). Deliver a key through `env_sources` or log in inside %s",
+		profile, agent, own.ID, agent, reads, agent)
 }
 
 // literalKeyWarning is the warning for an agent on a provider it has built in whose key is only a

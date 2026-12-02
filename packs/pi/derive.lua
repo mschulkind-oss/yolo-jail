@@ -1849,8 +1849,22 @@ yolo.derive("pi", "model-lists", function(ctx)
         end
       end
     end
+    -- A display `name` on a provider pi has built in rides the same model-lists channel
+    -- without requiring `only` or routing/compat facts (docs/design/provider-reachability-and-
+    -- model-names.md OQ-MN2), with `keep_catalog = true` so pi's own catalog for the provider
+    -- stays intact and only the named entries are overridden.
+    local hasName = false
+    if not hasRouting and prov.models_only ~= true and type(own) == "table" and
+      type(prov.model_options) == "table" then
+      for _, mo in pairs(prov.model_options) do
+        if type(mo) == "table" and type(mo.name) == "string" and mo.name ~= "" then
+          hasName = true
+          break
+        end
+      end
+    end
     if name ~= "openai-codex" and usable and not notBedrockOwner and
-      (prov.models_only == true or hasRouting) then
+      (prov.models_only == true or hasRouting or hasName) then
       local piID = nativeBedrock and "amazon-bedrock" or name
       local rowApi, rowUrl = nil, nil
       if type(own) == "table" then
@@ -1913,7 +1927,11 @@ yolo.derive("pi", "model-lists", function(ctx)
       end
       if #models > 0 then
         local enforce = prov.models_only == true and piEnforceFor(ctx, name)
-        lists[piID] = { models = models, enforce = enforce, api = rowApi }
+        local entry = { models = models, enforce = enforce, api = rowApi }
+        if hasName and prov.models_only ~= true and not hasRouting then
+          entry.keep_catalog = true
+        end
+        lists[piID] = entry
       end
     end
   end

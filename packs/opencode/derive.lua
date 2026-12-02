@@ -649,22 +649,41 @@ yolo.derive("opencode", "config", function(ctx)
         -- The whitelist keeps to the providers that had a row to carry one before the ruling,
         -- the ones naming an address opencode speaks (providerEndpoint): an endpoint-less
         -- provider is opencode's own first-party API, which yolo never narrowed, and
-        -- packload.UnnarrowedMenus says nothing of it (firstPartyOnly).
+        -- packload.UnnarrowedMenus says nothing of it (firstPartyOnly). Display names ride
+        -- provider.<own.id>.models.<id>.name without requiring `only` and without writing
+        -- npm/options/baseURL/apiKey (docs/design/provider-reachability-and-model-names.md OQ-MN2).
         local hadRow = providerEndpoint(prov) ~= nil
         baseUrl = nil
         if type(own) == "table" and name ~= opencodeCodexProvider and type(prov) == "table" and
-          hadRow and prov.models_only == true and type(prov.models) == "table" and
-          opencodeEnforceFor(ctx, name) ~= false then
-          local ids, seen = {}, {}
-          for _, id in pairs(prov.models) do
-            if type(id) == "string" and id ~= "" and not seen[id] then
-              seen[id] = true
-              table.insert(ids, id)
+          type(prov.models) == "table" then
+          local ownEntry = {}
+          if hadRow and prov.models_only == true and opencodeEnforceFor(ctx, name) ~= false then
+            local ids, seen = {}, {}
+            for _, id in pairs(prov.models) do
+              if type(id) == "string" and id ~= "" and not seen[id] then
+                seen[id] = true
+                table.insert(ids, id)
+              end
+            end
+            table.sort(ids)
+            if #ids > 0 then
+              ownEntry.whitelist = ids
             end
           end
-          table.sort(ids)
-          if #ids > 0 then
-            provOut[own.id] = { whitelist = ids }
+          local named = {}
+          for _, id in pairs(prov.models) do
+            if type(id) == "string" and id ~= "" and named[id] == nil then
+              local disp = modelDisplayName(prov, id)
+              if disp then
+                named[id] = { name = disp }
+              end
+            end
+          end
+          if next(named) ~= nil then
+            ownEntry.models = named
+          end
+          if next(ownEntry) ~= nil then
+            provOut[own.id] = ownEntry
           end
         end
       end

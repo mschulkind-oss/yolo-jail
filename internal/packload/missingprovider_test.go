@@ -120,55 +120,42 @@ func TestAClaudeCodexSelectionWithoutItsProviderRefuses(t *testing.T) {
 	}
 }
 
-// THE EXCUSE: codex on its own codex profile, with openai-auth unselected, as the host composes
-// it. codex registers no `yolo.env` producer, so the row has no reader in its launch environment
-// and the launch composes what it would with the row present. Refusing it would stop
-// `yolo host -p codex -- codex` in a pack set that does not join openai-auth, which reaches the
-// subscription through the host's managed OpenAI launch. The host is the only notch it holds
-// at: see TestAJailRefusesAUserProfileWhoseProviderItLacks.
-//
-// pi LEFT THE EXCUSE with OQ-BR8: its OpenAI login prelaunch moved from a `profile: "codex"`
-// gated env into pi's own `yolo.env` producer, keyed on the provider, so pi now has a reader
-// and is refused like any agent whose producer reads the table, naming openai-auth. The
-// shipped pi pack `needs` openai-auth, which every notch joins, so only a hand-built pack set
-// without it meets this.
+// BUILT-IN PROVIDERS WITHOUT THEIR PACK STILL COMPOSE (OQ-PR1 / PR-D1): both codex
+// (plans.openai-codex -> openai) and pi (built_in_providers.names holds openai-codex) implement
+// openai-codex natively, so selecting a declared profile for openai-codex passes the gate even
+// when codex-auth is unselected.
 func TestCodexAndPiWithoutTheirProviderStillCompose(t *testing.T) {
 	userProfiles := map[string]UserProfile{"codex": {Provider: "openai-codex"}}
 	if _, err := agentEnvAt(t, notches[1], embeddedNamed(t, "codex"), nil, userProfiles, "codex", "codex"); err != nil {
-		t.Errorf("host: codex on codex without openai-auth must compose as before: %v", err)
+		t.Errorf("host: codex on codex without codex-auth must compose: %v", err)
 	}
-	var mp *MissingProviderError
-	_, err := agentEnvAt(t, notches[1], embeddedNamed(t, "pi"), nil, userProfiles, "pi", "codex")
-	if !errors.As(err, &mp) || mp.Shipper != "codex-auth" {
-		t.Fatalf("host: pi on codex without openai-auth must be refused naming openai-auth, got %v", err)
-	}
-	want := `Profile "codex" uses provider "openai-codex" for pi, but that provider is unavailable. Run ` + "`yolo pack add codex-auth`" + ` to use this provider`
-	if got := err.Error(); got != want {
-		t.Errorf("rendered refusal = %q, want %q", got, want)
+	if _, err := agentEnvAt(t, notches[1], embeddedNamed(t, "pi"), nil, userProfiles, "pi", "codex"); err != nil {
+		t.Errorf("host: pi on codex without codex-auth must compose (PR-D1): %v", err)
 	}
 }
 
-// THE EXCUSE STOPS AT THE HOST. A jail renders each agent's config surfaces, and those derives
-// read the provider table: pi's settings derive, opencode's config derive and codex's config
-// derive each write nothing for a provider the table lacks. So a jail whose profile selects a
-// provider no selected pack ships would start the agent on its own default, the silent no-op
-// ES-D25 ends, however the agent's env producers look. Measured before the fix: a user-declared
-// `profiles.myz = {provider: "zai"}` selected for pi, codex or opencode with `"packs": ["<agent>"]`
-// passed `yolo check` and the jail in silence, while claude and copilot refused.
+// THE EXCUSE STOPS AT THE HOST for providers the agent does NOT have built in. A jail renders
+// each agent's config surfaces, and those derives read the provider table: a profile selecting a
+// non-built-in provider no selected pack ships (kilo for pi, zai for codex, llamacpp for opencode)
+// refuses with MissingProviderError naming the shipper pack.
 func TestAJailRefusesAUserProfileWhoseProviderItLacks(t *testing.T) {
-	user := map[string]UserProfile{"myz": {Provider: "zai"}}
-	for _, agent := range []string{"pi", "codex", "opencode"} {
-		_, err := agentEnvAt(t, notches[0], embeddedNamed(t, agent), nil, user, agent, "myz")
+	for _, tc := range []struct{ agent, provider string }{
+		{"pi", "kilo"},
+		{"codex", "zai"},
+		{"opencode", "llamacpp"},
+	} {
+		user := map[string]UserProfile{"myp": {Provider: tc.provider}}
+		_, err := agentEnvAt(t, notches[0], embeddedNamed(t, tc.agent), nil, user, tc.agent, "myp")
 		var mp *MissingProviderError
-		if !errors.As(err, &mp) || mp.Shipper != "zai" || mp.Then != nil {
-			t.Fatalf("jail/%s: err = %v, want the missing provider naming zai to add", agent, err)
+		if !errors.As(err, &mp) || mp.Shipper != tc.provider || mp.Then != nil {
+			t.Fatalf("jail/%s on %s: err = %v, want the missing provider naming %s to add", tc.agent, tc.provider, err, tc.provider)
 		}
-		if !strings.Contains(err.Error(), "Run `yolo pack add zai`") {
-			t.Errorf("jail/%s: the refusal must name the pack whose addition resolves it:\n%v", agent, err)
+		if !strings.Contains(err.Error(), "Run `yolo pack add "+tc.provider+"`") {
+			t.Errorf("jail/%s on %s: the refusal must name the pack whose addition resolves it:\n%v", tc.agent, tc.provider, err)
 		}
 		// With the pack selected the jail composes, so the refusal was about the row alone.
-		if _, err := agentEnvAt(t, notches[0], embeddedNamed(t, agent, "zai"), nil, user, agent, "myz"); err != nil {
-			t.Errorf("jail/%s: with zai selected the selection resolves: %v", agent, err)
+		if _, err := agentEnvAt(t, notches[0], embeddedNamed(t, tc.agent, tc.provider), nil, user, tc.agent, "myp"); err != nil {
+			t.Errorf("jail/%s on %s: with %s selected the selection resolves: %v", tc.agent, tc.provider, tc.provider, err)
 		}
 	}
 	// `yolo check` predicts the jail through PairingRefusals, so it reports the same refusal.
@@ -177,12 +164,13 @@ func TestAJailRefusesAUserProfileWhoseProviderItLacks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	user := map[string]UserProfile{"myk": {Provider: "kilo"}}
 	resolved, err := ResolveProfiles(pi, withShippedProviderProfiles(user, providers), providers)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var mp *MissingProviderError
-	if errs := PairingRefusals(pi, providers, resolved, map[string]string{"pi": "myz"}, nil); len(errs) != 1 ||
+	if errs := PairingRefusals(pi, providers, resolved, map[string]string{"pi": "myk"}, nil); len(errs) != 1 ||
 		!errors.As(errs[0], &mp) {
 		t.Fatalf("PairingRefusals = %v, want the one missing-provider refusal", errs)
 	}
@@ -404,7 +392,7 @@ func TestASurfaceDeriveReadsTheTableOnlyForAProviderItsAgentCanConsume(t *testin
 		refuses bool
 	}{
 		{"speaks the protocol the provider offers", head + `,"protocols":["openai-responses"]}]}`, true},
-		{"implements the provider itself", head + `,"built_in_providers":{"names":["openai"],"plans":{"openai-codex":{"provider":"openai"}}}}]}`, true},
+		{"implements the provider itself (passes PR-D1)", head + `,"built_in_providers":{"names":["openai"],"plans":{"openai-codex":{"provider":"openai"}}}}]}`, false},
 		{"neither, so the binding is inapplicable", head + `}]}`, false},
 	}
 	for _, tc := range cases {

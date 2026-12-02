@@ -7,6 +7,7 @@ package packload
 // the agent environment (AgentEnv, through the credential gate every vehicle delivers from).
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -68,17 +69,38 @@ func TestTheProfileLineSaysAnAgentReachesItsOwnProvider(t *testing.T) {
 	}
 }
 
-// A PROFILE ON A PLAN THE AGENT HAS NO PROVIDER OF ITS OWN FOR SAYS SO, with the next step: the
-// agent has the name built in for another plan (a null plan), so yolo writes it no model entry and
-// nothing the profile configures reaches the agent's own client. No shipped pack declares one, so
-// the agent is a fixture's.
-func TestAProfileOnAPlanTheAgentHasNoProviderOfItsOwnForSaysSo(t *testing.T) {
+// A PROFILE ON AN UNSERVED BUILT-IN PROVIDER (built_in_providers.unserved; PR-D2 / OQ-PR7)
+// REFUSES AT STARTUP in refuseUnspeakableProvider (naming the agent, provider, why, and the next
+// step), AND profileReach reports it as unreached. No shipped pack declares one, so the agent is
+// a fixture's.
+func TestAProfileOnAnUnservedBuiltInProviderRefusesAtStartup(t *testing.T) {
 	acme := writePack(t, "acme", "acme", `{"name": "acme", "contributes": [
 	  {"kind": "program", "bin": "acme", "via": "npm", "package": "@acme/acme", "protocols": ["openai"],
-	   "built_in_providers": {"names": ["zai"], "plans": {"zai": null}}}]}`)
+	   "built_in_providers": {"names": ["zai"], "unserved": ["zai"]}}]}`)
 	packs := append([]*Pack{acme}, embeddedNamed(t, "zai")...)
 	table := map[string]string{"acme": "zai"}
 	providers, resolved, _ := launchSelection(t, packs, nil, nil, table)
+
+	// Startup refusal through AgentEnv / refuseUnspeakableProvider (even though zai IS in the table).
+	_, err := AgentEnv(packs, providers, nil, "acme", "zai", func(string) (string, bool) { return "", false },
+		WithResolvedProfiles(resolved))
+	var ue *UnservedBuiltInProviderError
+	if !errors.As(err, &ue) || ue.Agent != "acme" || ue.Profile != "zai" || ue.Provider != "zai" {
+		t.Fatalf("AgentEnv on unserved built-in provider = %v, want *UnservedBuiltInProviderError", err)
+	}
+	for _, want := range []string{
+		`Profile "zai" uses provider "zai" for acme`,
+		`built-in "zai" provider serves a different plan`,
+		`does not shadow built-in providers`,
+		"`-p acme=<name>`",
+		"`-p acme=`",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("startup refusal lacks %q:\n%v", want, err)
+		}
+	}
+
+	// profileReach also reports it as unreached when called directly.
 	d := ProfileDisclosures(ProfileDisclosureInput{Table: table, Packs: packs,
 		Resolved: resolved, Providers: providers})
 	r := reachOf(t, d[0], "acme")
@@ -97,6 +119,57 @@ func TestAProfileOnAPlanTheAgentHasNoProviderOfItsOwnForSaysSo(t *testing.T) {
 	}
 	if !strings.Contains(d[0].Line(), `acme → provider "zai", which it cannot use here (below)`) {
 		t.Errorf("the line must say acme cannot use zai: %s", d[0].Line())
+	}
+}
+
+// A TABLE-ABSENT BUILT-IN PROVIDER PASSES THE GATE AND DISCLOSES ITS CREDENTIAL GAP (OQ-PR1 /
+// PR-D1 / OQ-PR4): pi has `groq` in built_in_providers.names, and no selected pack declares
+// providers.groq. A declared profile selecting groq for pi passes AgentEnv (refuseUnspeakableProvider),
+// and profileReach prints pi's own client route plus the no-credential notice; claude, which does
+// not have groq built in, is still refused by MissingProviderError.
+func TestATableAbsentBuiltInProviderPassesGateAndDisclosesCredentialGap(t *testing.T) {
+	packs := embeddedNamed(t, "pi", "claude")
+	userProfiles := map[string]UserProfile{"mygroq": {Provider: "groq"}}
+	providers, err := ComposeProviders(nil, packs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := ResolveProfiles(packs, withShippedProviderProfiles(userProfiles, providers), providers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AgentEnv(packs, providers, nil, "pi", "mygroq", func(string) (string, bool) { return "", false },
+		WithResolvedProfiles(resolved)); err != nil {
+		t.Fatalf("pi on table-absent built-in groq must pass gate (PR-D1), got: %v", err)
+	}
+	_, claudeErr := AgentEnv(packs, providers, nil, "claude", "mygroq", func(string) (string, bool) { return "", false },
+		WithResolvedProfiles(resolved))
+	var mp *MissingProviderError
+	if !errors.As(claudeErr, &mp) || mp.Provider != "groq" {
+		t.Fatalf("claude on table-absent groq = %v, want *MissingProviderError", claudeErr)
+	}
+
+	d := ProfileDisclosures(ProfileDisclosureInput{
+		Table:     map[string]string{"pi": "mygroq"},
+		Packs:     packs,
+		Resolved:  resolved,
+		Providers: providers,
+	})
+	r := reachOf(t, d[0], "pi")
+	if want := `through its own "groq" client, with its own model list`; r.Route != want || r.Unreached != "" {
+		t.Errorf("pi on groq: route=%q unreached=%q, want route %q", r.Route, r.Unreached, want)
+	}
+	if len(r.Warnings) != 1 {
+		t.Fatalf("pi on table-absent groq: warnings=%v, want one OQ-PR4 no-credential notice", r.Warnings)
+	}
+	for _, want := range []string{
+		`routes pi to its built-in "groq" client`,
+		"nothing this launch configures delivers a credential to it",
+		"first request will fail",
+	} {
+		if !strings.Contains(r.Warnings[0], want) {
+			t.Errorf("no-credential notice lacks %q:\n%s", want, r.Warnings[0])
+		}
 	}
 }
 

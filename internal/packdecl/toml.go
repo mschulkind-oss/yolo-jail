@@ -356,7 +356,7 @@ func normalizeGrouped(root map[string]any, doc *configdoc.Document, mode manifes
 						problems = append(problems, formatManifestLocation(loc, err.Error()))
 						continue
 					}
-					if err := normalizeBuiltInProviderPlanOff(copyFields); err != nil {
+					if err := validateBuiltInProviderPlansTOML(copyFields); err != nil {
 						problems = append(problems, formatManifestLocation(loc, err.Error()))
 						continue
 					}
@@ -742,7 +742,7 @@ func normalizeAutonomySurfaceCodecs(fields map[string]any, doc *configdoc.Docume
 	return locations, nil
 }
 
-func normalizeBuiltInProviderPlanOff(fields map[string]any) error {
+func validateBuiltInProviderPlansTOML(fields map[string]any) error {
 	declaration, ok := fields["built_in_providers"].(map[string]any)
 	if !ok {
 		return nil
@@ -756,10 +756,12 @@ func normalizeBuiltInProviderPlanOff(fields map[string]any) error {
 		if !ok {
 			continue
 		}
-		if value != "off" {
-			return fmt.Errorf("built_in_providers.plans.%s must be a table or the reserved string %q", name, "off")
+		if value == "off" {
+			return fmt.Errorf("built_in_providers.plans.%s: the %q / null plan has been removed (OQ-PR3) — "+
+				"list %q in built_in_providers.unserved when the program has no provider of its own for that plan, "+
+				"or map it to a concrete { provider = \"...\" } table", name, "off", name)
 		}
-		plans[name] = nil
+		return fmt.Errorf("built_in_providers.plans.%s must be a { provider = \"...\" } table (list %q in built_in_providers.unserved when the program has none for that plan)", name, name)
 	}
 	return nil
 }

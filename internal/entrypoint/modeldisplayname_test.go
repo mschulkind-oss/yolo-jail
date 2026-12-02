@@ -129,3 +129,100 @@ func TestNoCatalogRowIsNamedAfterItsAlias(t *testing.T) {
 		}
 	}
 }
+
+// OQ-MN2 (docs/design/provider-reachability-and-model-names.md): a display `name` declared on a
+// provider an agent has built in (`openrouter` on pi and opencode) rides each agent's list/override
+// channel without requiring `models_only` or routing/compat facts, and without writing a catalog
+// row over the built-in provider. Two entries for one wire id (long_context_window variant or
+// wire_id twin) keep distinct display names per entry.
+func TestDisplayNameRidesBuiltInProviderListWithoutModelsOnlyOrRouting(t *testing.T) {
+	const builtInNamedJSON = `{"openrouter":{
+	  "models":{
+	    "anthropic/claude-sonnet-4":"anthropic/claude-sonnet-4",
+	    "sonnet-fast":"sonnet-fast"
+	  },
+	  "model_options":{
+	    "anthropic/claude-sonnet-4":{"name":"Claude Sonnet (OR)","long_context_window":1000000},
+	    "sonnet-fast":{"name":"Claude Sonnet Fast","wire_id":"anthropic/claude-sonnet-4"}
+	  }
+	}}`
+	r := newPioencodeRender(t, builtInNamedJSON)
+	r.render(t, `{}`)
+
+	// pi: NO models.json row over the built-in provider; model-lists carries the display names
+	// with enforce=false and keep_catalog=true (when no wire_id/routing is present, verified below).
+	piModelsProv, _ := r.piModels(t)["providers"].(map[string]any)
+	if _, shadowed := piModelsProv["openrouter"]; shadowed {
+		t.Fatalf("pi wrote a models.json row over built-in openrouter: %v", piModelsProv["openrouter"])
+	}
+	rawLists, err := os.ReadFile(filepath.Join(r.e.Home, ".pi", "agent", "yolo-model-lists.json"))
+	if err != nil {
+		t.Fatalf("reading pi yolo-model-lists.json: %v", err)
+	}
+	decodedLists, err := (codec.JSON{}).Decode(rawLists)
+	if err != nil {
+		t.Fatalf("decoding yolo-model-lists.json: %v\n%s", err, rawLists)
+	}
+	listProviders, _ := decodedLists.(map[string]any)["providers"].(map[string]any)
+	orList, _ := listProviders["openrouter"].(map[string]any)
+	if orList == nil {
+		t.Fatalf("pi model-lists missing built-in openrouter: %v", listProviders)
+	}
+	if enforce, _ := orList["enforce"].(bool); enforce {
+		t.Errorf("pi openrouter model-lists enforce = true, want false without models_only")
+	}
+	byID := map[string]string{}
+	for _, raw := range orList["models"].([]any) {
+		m, _ := raw.(map[string]any)
+		id, _ := m["id"].(string)
+		name, _ := m["name"].(string)
+		byID[id] = name
+	}
+	for id, want := range map[string]string{
+		"anthropic/claude-sonnet-4":     "Claude Sonnet (OR)",
+		"anthropic/claude-sonnet-4[1m]": "Claude Sonnet (OR) (1M context)",
+		"sonnet-fast":                   "Claude Sonnet Fast",
+	} {
+		if byID[id] != want {
+			t.Errorf("pi openrouter model %q display name = %q, want %q (all: %v)", id, byID[id], want, byID)
+		}
+	}
+
+	// Display-name-only (no wire_id, no routing, no models_only) must set keep_catalog=true on pi
+	// so pi's built-in catalog for openrouter is not narrowed.
+	const nameOnlyJSON = `{"openrouter":{
+	  "models":{"anthropic/claude-sonnet-4":"anthropic/claude-sonnet-4"},
+	  "model_options":{"anthropic/claude-sonnet-4":{"name":"Claude Sonnet (OR)"}}
+	}}`
+	r2 := newPioencodeRender(t, nameOnlyJSON)
+	r2.render(t, `{}`)
+	rawLists2, err := os.ReadFile(filepath.Join(r2.e.Home, ".pi", "agent", "yolo-model-lists.json"))
+	if err != nil {
+		t.Fatalf("reading name-only pi yolo-model-lists.json: %v", err)
+	}
+	decodedLists2, err := (codec.JSON{}).Decode(rawLists2)
+	if err != nil {
+		t.Fatalf("decoding name-only yolo-model-lists.json: %v\n%s", err, rawLists2)
+	}
+	orList2, _ := decodedLists2.(map[string]any)["providers"].(map[string]any)["openrouter"].(map[string]any)
+	if keep, _ := orList2["keep_catalog"].(bool); !keep {
+		t.Errorf("pi name-only openrouter model-lists keep_catalog = %v, want true so built-in catalog stays intact", orList2["keep_catalog"])
+	}
+
+	// opencode: provider.openrouter.models.<id>.name is written without npm, options, or whitelist.
+	ocProv, _ := r2.ocConfig(t)["provider"].(map[string]any)
+	ocOR, _ := ocProv["openrouter"].(map[string]any)
+	if ocOR == nil {
+		t.Fatalf("opencode config missing built-in openrouter display-name override: %v", ocProv)
+	}
+	for _, forbidden := range []string{"npm", "options", "whitelist"} {
+		if _, has := ocOR[forbidden]; has {
+			t.Errorf("opencode built-in openrouter unexpectedly wrote %q: %v", forbidden, ocOR)
+		}
+	}
+	ocModels, _ := ocOR["models"].(map[string]any)
+	sonnet, _ := ocModels["anthropic/claude-sonnet-4"].(map[string]any)
+	if sonnet["name"] != "Claude Sonnet (OR)" {
+		t.Errorf("opencode built-in openrouter model name = %v, want %q", sonnet, "Claude Sonnet (OR)")
+	}
+}

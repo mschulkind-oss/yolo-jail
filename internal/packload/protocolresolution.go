@@ -194,6 +194,23 @@ type MissingProviderError struct {
 	Then error
 }
 
+// UnservedBuiltInProviderError is refuseUnspeakableProvider's fatal launch refusal when a profile
+// selects a yolo provider listed in the agent's `built_in_providers.unserved` (PR-D2 / OQ-PR7):
+// the agent has a built-in provider of that name for a different plan and none for yolo's, and
+// yolo does not shadow built-in providers.
+type UnservedBuiltInProviderError struct {
+	Agent    string
+	Profile  string
+	Provider string
+}
+
+func (e *UnservedBuiltInProviderError) Error() string {
+	return fmt.Sprintf("Profile %q uses provider %q for %s, but %s's built-in %q provider serves a "+
+		"different plan and yolo does not shadow built-in providers. Select a profile %s reaches "+
+		"(`-p %s=<name>`), or none for %s (`-p %s=`)",
+		e.Profile, e.Provider, e.Agent, e.Agent, e.Provider, e.Agent, e.Agent, e.Agent, e.Agent)
+}
+
 func (e *MissingProviderError) Error() string {
 	head := fmt.Sprintf("Profile %q uses provider %q for %s, but that provider is unavailable", e.Profile, e.Provider, e.Agent)
 	switch {
@@ -382,14 +399,15 @@ func agentConsumesProvider(owner *Pack, agent, provider string) bool {
 	if b == nil {
 		return false
 	}
+	if b.IsUnserved(provider) {
+		return false
+	}
 	for _, n := range b.Names {
 		if n == provider {
 			return true
 		}
 	}
-	// A plan maps a YOLO provider name to the program's own provider for that plan; a name
-	// keyed to a null plan is the program having a provider of that name for another plan and
-	// none for this one, which its client does not reach.
+	// A plan maps a YOLO provider name to the program's own provider for that plan.
 	if plan, ok := b.Plans[provider]; ok && plan != nil {
 		return true
 	}
@@ -614,6 +632,19 @@ func missingAdapterFor(spoken []string, offered map[string]bool, elsewhere []Ada
 func refuseUnspeakableProvider(packs []*Pack, owner *Pack, agent, profile, selected string,
 	providers *jsonx.OrderedMap, unserved []Adaptation) error {
 	if selected == "" {
+		return nil
+	}
+	// A PROVIDER THE AGENT HAS BUILT IN (BuiltInProviderFor; OQ-PR1 / PR-D1 / PR-D2):
+	//   - listed in `built_in_providers.unserved`: fatal launch refusal (the agent's built-in
+	//     provider of that name serves a different plan and yolo does not shadow built-in
+	//     providers);
+	//   - listed in `built_in_providers.names` or `built_in_providers.plans`: reachable through
+	//     the agent's own client even when the composed `providers` table does not hold it,
+	//     without demanding a protocol pairing on endpoints the derive does not use.
+	if own, builtIn := BuiltInProviderFor(packs, agent, selected); builtIn {
+		if own.Unserved || own.ID == "" {
+			return &UnservedBuiltInProviderError{Agent: agent, Profile: profile, Provider: selected}
+		}
 		return nil
 	}
 	var v any

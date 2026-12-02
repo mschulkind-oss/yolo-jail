@@ -24,18 +24,37 @@ type BuiltInProviders struct {
 	// Plans maps a YOLO provider name to the program's own provider for that provider's plan,
 	// for the case the name alone gets wrong: the program serves the plan under another of its
 	// names (opencode serves z.ai's coding plan as `zai-coding-plan`, its own `zai` being the
-	// metered API), or it has a provider of that name for another plan and none for this one,
-	// which is a JSON null here. A provider a plan names must be one of Names, and the yolo
-	// provider it is keyed by gets no model entry from the program's derive either.
+	// metered API). Every entry must resolve to a concrete ProviderPlan (null / "off" was
+	// removed by OQ-PR3; use Unserved for a plan mismatch). A provider a plan names must be one
+	// of Names, and the yolo provider it is keyed by gets no model entry from the program's
+	// derive either.
 	Plans map[string]*ProviderPlan `json:"plans,omitempty"`
-	// YoloLists names the yolo providers, each one Names or a non-null Plans key, that the
-	// program runs on its own client but on YOLO'S model list, which the program's pack renders
-	// from yolo's declaration of the provider: pi and opencode on openai-codex, whose one list
-	// packs/codex-auth declares (docs/design/model-lists-and-pickers.md ML-D1). The derive still
+	// Unserved names the YOLO providers for which the program has a built-in provider of that
+	// name serving a different plan and no built-in provider for YOLO's plan (PR-D2 / OQ-PR7).
+	// Validated non-empty, deduplicated, and disjoint from Plans keys and YoloLists. Selecting
+	// an unserved name for this agent is a fatal launch refusal in refuseUnspeakableProvider.
+	Unserved []string `json:"unserved,omitempty"`
+	// YoloLists names the yolo providers, each one in Names or a Plans key (and not in
+	// Unserved), that the program runs on its own client but on YOLO'S model list, which the
+	// program's pack renders from yolo's declaration of the provider: pi and opencode on
+	// openai-codex, whose one list packs/codex-auth declares (docs/design/model-lists-and-pickers.md ML-D1). The derive still
 	// writes no catalog row over the provider, but core treats its list as yolo's: the agent's
 	// children get the provider's YOLO_MODEL_<ROLE> tiers, and the launch's profile line names the
 	// endpoint the list rides on rather than saying the agent uses a list of its own.
 	YoloLists []string `json:"yolo_lists,omitempty"`
+}
+
+// IsUnserved reports whether name is listed in BuiltInProviders.Unserved.
+func (b *BuiltInProviders) IsUnserved(name string) bool {
+	if b == nil || name == "" {
+		return false
+	}
+	for _, n := range b.Unserved {
+		if n == name {
+			return true
+		}
+	}
+	return false
 }
 
 // RendersYoloList reports whether the program runs the yolo provider name on yolo's model list
@@ -128,13 +147,17 @@ func builtInProvidersProblems(label string, c Contribution) []string {
 			continue
 		}
 		if plan == nil {
-			continue // the program has no provider of its own for k's plan
+			problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.plans.%s\" is null, "+
+				"which has been removed (OQ-PR3) — list %q in \"built_in_providers.unserved\" when "+
+				"the program has no provider of its own for that plan, or map it to a concrete "+
+				"{\"provider\": \"...\"} entry", label, k, k))
+			continue
 		}
 		switch {
 		case plan.Provider == "":
 			problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.plans.%s\" names no "+
-				"provider — name the program's own provider for %q's plan, or write null when it "+
-				"has none", label, k, k))
+				"provider — name the program's own provider for %q's plan, or list %q in "+
+				"\"built_in_providers.unserved\" when it has none", label, k, k, k))
 		case !names[plan.Provider]:
 			problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.plans.%s\" names %q, "+
 				"which is not in \"built_in_providers.names\" — a plan is served by one of the "+
@@ -145,9 +168,30 @@ func builtInProvidersProblems(label string, c Contribution) []string {
 				"%q is not an environment variable name", label, k, plan.APIKeyEnvName))
 		}
 	}
+	unserved := map[string]bool{}
+	for _, n := range b.Unserved {
+		switch {
+		case n == "":
+			problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.unserved\" holds an "+
+				"empty provider name", label))
+		case strings.TrimSpace(n) != n || strings.ContainsAny(n, " \t\r\n"):
+			problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.unserved\" entry %q "+
+				"holds whitespace, which no provider id does", label, n))
+		case unserved[n]:
+			problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.unserved\" names %q "+
+				"twice", label, n))
+		default:
+			if _, planned := b.Plans[n]; planned {
+				problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.unserved\" names %q, "+
+					"which is also a key of \"built_in_providers.plans\" — a provider is either served "+
+					"by a plan or unserved, not both", label, n))
+			}
+		}
+		unserved[n] = true
+	}
 	listed := map[string]bool{}
 	for _, n := range b.YoloLists {
-		plan, planned := b.Plans[n]
+		_, planned := b.Plans[n]
 		switch {
 		case n == "":
 			problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.yolo_lists\" holds an "+
@@ -155,11 +199,11 @@ func builtInProvidersProblems(label string, c Contribution) []string {
 		case listed[n]:
 			problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.yolo_lists\" names %q "+
 				"twice", label, n))
-		case planned && plan == nil:
+		case unserved[n]:
 			problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.yolo_lists\" names %q, "+
-				"whose plan is null: the program has no provider of its own for it to render yolo's "+
-				"list on — drop it from \"yolo_lists\", or name the program's provider in its plan",
-				label, n))
+				"which is listed in \"built_in_providers.unserved\": the program has no provider of "+
+				"its own for it to render yolo's list on — drop it from \"yolo_lists\" or from "+
+				"\"unserved\"", label, n))
 		case !planned && !names[n]:
 			problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.yolo_lists\" names %q, "+
 				"which is neither in \"built_in_providers.names\" nor a key of its \"plans\" — list "+

@@ -1497,16 +1497,38 @@ What each agent actually receives, from one composed table and one selection:
 A Bedrock provider is the exception for codex, opencode and pi: it gets no row of this table's
 shape, but the agent's built-in Bedrock provider ([the shipped Bedrock provider](#the-shipped-bedrock-provider)).
 
-<a id="a-provider-the-agent-has-built-in"></a>**A provider the agent has built in** is the other
-exception, for pi, oh-omp and opencode: yolo writes it no model entry, and the agent uses its own
-client, address and model list
-([OQ-3](../design/pi-codex-provider-shadowing.md#10-decision-ledger), ruled and built 2026-10-05). A *built-in
-provider* is that design's term: one the agent ships its own client and list for, under its own
-key. Each agent pack names them in its program's `built_in_providers`
-(`internal/packdecl/builtinproviders.go`), and core hands the answer to every derive as
-`ctx.built_in_providers`. Shipped, that is zai, cerebras and openrouter for all three, kilo for
-oh-omp and opencode, and `openai-codex`, the first case. For such a provider:
+<a id="a-provider-the-agent-has-built-in"></a>**A provider the agent has built in** is the normative
+rule for providers an agent ships its own client and model list for
+([OQ-3](../design/pi-codex-provider-shadowing.md#10-decision-ledger), ruled 2026-10-05;
+[provider-reachability-and-model-names.md](../design/provider-reachability-and-model-names.md#9-decision-ledger),
+built 2026-12-02, [OQ-PR5](../design/provider-reachability-and-model-names.md#9-decision-ledger)):
+yolo writes no catalog row over a built-in provider, and the agent uses its own client, address and
+model list. Each agent pack declares the names in its program's `built_in_providers`
+([`pack-system.md#built_in_providers`](pack-system.md#built_in_providers);
+`internal/packdecl/builtinproviders.go`), and core reads that one declaration everywhere
+([BI-D3](../design/pi-codex-provider-shadowing.md#BI-D3), amended):
 
+- **Core reader set:** every derive's `ctx.built_in_providers` (`packload.BuiltInProvidersFor`),
+  the protocol gate (`packload.refuseUnspeakableProvider` and `agentConsumesProvider`), the
+  launch's profile line (`packload.profileReach`), the agent's environment
+  (`packload.BuiltInKeyVars` and `packload.RunsOwnList`), the via gate
+  (`wirebridged.ViaRouteGate`), model references (`internal/packload/modelreferences.go`), and
+  `yolo check`'s model-list check (`internal/cli/check/modellists.go`).
+- **Reachability without a provider-table row ([OQ-PR1](../design/provider-reachability-and-model-names.md#9-decision-ledger),
+  [PR-D1](../design/provider-reachability-and-model-names.md#PR-D1)):** a declared profile naming
+  any provider in `built_in_providers.names` or `built_in_providers.plans` passes
+  `refuseUnspeakableProvider` even when the composed `providers` table does not hold that provider
+  (and without demanding a protocol pairing on endpoints the derive does not use). An undeclared
+  selection still refuses earlier (`UndeclaredProfileHelp`,
+  [OQ-PE4](../design/provider-enablement.md#OQ-PE4)). A stale `built_in_providers.names` list
+  therefore decides **selectability** as well as shadowing
+  ([R3](../design/pi-codex-provider-shadowing.md#8-risks-and-invariants), amended).
+- **Endpoint-less credential notice ([OQ-PR4](../design/provider-reachability-and-model-names.md#9-decision-ledger)):**
+  for a table-absent or endpoint-less built-in provider that declares no credential in yolo's
+  provider table, `profileReach` checks `BuiltInProviderFor` before returning on an absent entry,
+  prints the routing line, and emits a note stating that nothing this launch configures delivers a
+  credential to it (the agent relies on its own login or variable, and the first request will fail
+  if none is present).
 - **No row**, a via row included, so a profile's `via` re-points nothing for that agent, and the
   launch says so.
 - **The selection names the agent's own id**, and from yolo's list only the profile's `model`
@@ -1517,7 +1539,14 @@ oh-omp and opencode, and `openai-codex`, the first case. For such a provider:
 - **A plan the agent serves under another name** is the pack's `plans` entry: opencode serves
   yolo's zai, the coding plan, as its own `zai-coding-plan` (its own `zai` is the metered API), and
   that provider reads `ZHIPU_API_KEY`, so the launch delivers zai's key to opencode under that
-  name too.
+  name too. Every `plans` entry must resolve to a concrete provider (`null` / `"off"` is removed,
+  [OQ-PR3](../design/provider-reachability-and-model-names.md#9-decision-ledger)).
+- **A plan the agent has no provider of its own for (`built_in_providers.unserved`;
+  [PR-D2](../design/provider-reachability-and-model-names.md#PR-D2))** is a **fatal launch
+  refusal** in `refuseUnspeakableProvider` (`UnservedBuiltInProviderError`), naming the agent,
+  provider, why (the agent's built-in provider of that name serves a different plan and yolo does
+  not shadow built-in providers), and the next step (`-p <agent>=<name>` or `-p <agent>=`). No
+  shipped pack populates `unserved`.
 - **A key you re-point still reaches the agent's own client**: that client reads the variable the
   shipped provider declares, so with `providers.openrouter.api_key_env_name = "OR_KEY"` the launch
   delivers the key to pi, oh-omp and opencode as `OPENROUTER_API_KEY` too. A literal `api_key` or
@@ -1542,15 +1571,17 @@ oh-omp and opencode, and `openai-codex`, the first case. For such a provider:
   its pack needs a pack that ships a provider of that platform; and for an agent with no client
   of its own (claude, codex) a bare `-p copilot` reaches nothing, which the launch's
   profile line says with the `-p <agent>=` next step.
-- **A plan the agent has no provider of its own for** (a `null` plan) gets nothing written, and
-  the launch's profile line says the profile reaches nothing for that agent, naming
-  `-p <agent>=<name>`. No shipped pack declares one.
 
 A list a `models` contribution narrows with `only` still narrows such a provider, through the
 channel each agent has for a list and never a catalog row: pi's extension registration, oh-omp's
 scope, and opencode's `whitelist` alone ([BI-D15](../design/pi-codex-provider-shadowing.md#BI-D15) /
 [OQ-4](../design/pi-codex-provider-shadowing.md#OQ-4), settled as a designer decision reversible by
-the owner).
+the owner). Likewise, a display `name` declared on a built-in provider's model entry rides each
+agent's list/override channel **without** requiring `models_only` or routing/compat facts
+([OQ-MN2](../design/provider-reachability-and-model-names.md#9-decision-ledger), amending
+[MM-D7](../design/model-lists-and-pickers.md#MM-D7)): pi registers the named entries in
+`pi/model-lists` with `keep_catalog: true` (keeping pi's full built-in catalog intact), and
+opencode writes `provider.<own.id>.models.<id>.name` with no `npm`, `options`, or `whitelist`.
 
 The spellings are facts about each agent, source-verified and carried as provenance comments
 in the derives (pi 0.84.4's settings-manager keys and its ten-id api registry; opencode's

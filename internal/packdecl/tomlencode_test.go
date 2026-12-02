@@ -25,7 +25,7 @@ func TestEncodeTOMLWritesGroupedDefaultsUnwritten(t *testing.T) {
 		{"kind":"program","bin":"built","via":"pack","from":"src","run":"built","build":"make"},
 		{"kind":"state","at":".fixture","scope":"workspace"},
 		{"kind":"config","config":{"agent":"fixture","name":"settings","path":"~/.fixture/settings.json","codec":"json"}},
-		{"kind":"program","bin":"plans","via":"npm","package":"plans","built_in_providers":{"names":["zai"],"plans":{"none":null}}}
+		{"kind":"program","bin":"plans","via":"npm","package":"plans","built_in_providers":{"names":["zai"],"unserved":["none"]}}
 	]}`)
 	encoded, err := EncodeTOML(m)
 	if err != nil {
@@ -38,7 +38,7 @@ func TestEncodeTOMLWritesGroupedDefaultsUnwritten(t *testing.T) {
 		"build = \"make\"\nfrom = \"src\"\ninstall = false\n",
 		"[[program]]\nbin = \"jq\"\n\n",
 		"install = { default = \"tool-pkg\", nix = \"tool\", brew-cask = \"tool-app\" }",
-		"plans = { none = \"off\" }",
+		"unserved = [\"none\"]",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("encoded manifest lacks %q:\n%s", want, text)

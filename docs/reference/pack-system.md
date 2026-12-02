@@ -1009,29 +1009,33 @@ refused for it, and the launch's profile line says so. On `program` alone; `pack
 empty list, an empty platform and a platform given twice.
 
 <a id="built_in_providers"></a>`built_in_providers` names the providers the program ships its own
-client and model list for, a **built-in provider** in
-[`pi-codex-provider-shadowing.md`](../design/pi-codex-provider-shadowing.md#10-decision-ledger)'s term, so yolo
-writes no model entry over one and the agent uses its own list
-([OQ-3](../design/pi-codex-provider-shadowing.md#10-decision-ledger), ruled 2026-10-05). It is an
-object. `names` is every provider id the program's own code registers. `plans`, optional, maps a
-yolo provider name to the program's own provider for that provider's plan, `{"provider": …,
-"api_key_env_name": …}`, when the name alone gets it wrong, or to `null` when the program has the
-name built in for another plan and none of its own for this one. `yolo_lists`, optional, names
-the built-in providers the program runs on its own client but on YOLO's model list, which its pack
-renders from yolo's declaration of the provider. `packs/pi`, `packs/omp` and `packs/opencode`
-declare it; opencode's `plans` map `zai` to its own `zai-coding-plan`, which reads
-`ZHIPU_API_KEY`, and `openai-codex` to its own `openai`; pi's and opencode's `yolo_lists` name
-`openai-codex`, whose one list `packs/codex-auth` declares
-([ML-D1](../design/model-lists-and-pickers.md#ML-D1)). Core reads it three ways: every derive's
-`ctx.built_in_providers` (`{ id, api_key_env_name, yolo_list }`, or `false` for a `null` plan),
-the launch's profile line, which names the agent's own client or says a `null` plan's profile
-reaches nothing for it, and the agent's environment, which carries the provider's key under the
-name the agent's own provider reads and no `YOLO_MODEL_<ROLE>`
-([`providers.md`](providers.md#a-provider-the-agent-has-built-in)). A provider in `yolo_lists`
-keeps both of yolo's readings of a list: its tiers, and the endpoint its line names. On `program`
-alone, and a fork keeps its base's; `packdecl` refuses no `names`, an empty, padded or repeated
-name, a plan naming no provider or one not in `names`, an `api_key_env_name` that is no variable
-name, and a `yolo_lists` entry that is empty, repeated, a `null` plan's, or no built-in name.
+client and model list for, a **built-in provider** — see
+[`providers.md#a-provider-the-agent-has-built-in`](providers.md#a-provider-the-agent-has-built-in)
+for the normative rule ([OQ-PR5](../design/provider-reachability-and-model-names.md#9-decision-ledger)).
+It is an object:
+
+- `names` (required): every provider id the program's own code registers.
+- `plans` (optional): maps a yolo provider name to a concrete `{"provider": …, "api_key_env_name": …}`
+  table naming the program's own provider for that plan when the name alone gets it wrong (`null`
+  and TOML `"off"` plans are removed, [OQ-PR3](../design/provider-reachability-and-model-names.md#9-decision-ledger)).
+- `unserved` (optional): list of yolo provider names for which the program has a built-in provider
+  of that name serving a different plan and none for yolo's; selecting one is a fatal startup
+  refusal ([PR-D2](../design/provider-reachability-and-model-names.md#PR-D2)). Validated non-empty,
+  deduplicated, and disjoint from `plans` keys and `yolo_lists`.
+- `yolo_lists` (optional): built-in providers the program runs on its own client but on YOLO's
+  model list, which its pack renders from yolo's declaration of the provider.
+
+`packs/pi`, `packs/omp`, `packs/opencode` and `packs/codex` declare it; opencode's `plans` map
+`zai` to its own `zai-coding-plan` (reading `ZHIPU_API_KEY`) and `openai-codex` to its own
+`openai`; pi's, opencode's and codex's `yolo_lists` name `openai-codex`, whose one list
+`packs/codex-auth` declares ([ML-D1](../design/model-lists-and-pickers.md#ML-D1)). Core reads it
+through every reader listed in
+[`providers.md#a-provider-the-agent-has-built-in`](providers.md#a-provider-the-agent-has-built-in).
+On `program` alone, and a fork keeps its base's; `packdecl` refuses no `names`, an empty, padded
+or repeated name, a `null`/`"off"` plan, a plan naming no provider or one not in `names`, an
+`api_key_env_name` that is no variable name, an empty/padded/repeated `unserved` entry or one
+overlapping `plans`, and a `yolo_lists` entry that is empty, repeated, in `unserved`, or no
+built-in name.
 
 `install_hints` maps a host package manager to the package that provides `bin` there. Used
 below the `jail` notch, where yolo bakes no image, by `yolo check-deps` / `apply` to probe

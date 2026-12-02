@@ -6,9 +6,12 @@ package packload
 // BUILT-IN PROVIDER is that design's term: a provider an agent ships its own client and model
 // list for, under its own key.
 //
-// Core knows no agent. The agent's own pack declares the names, and core answers three readers
-// from that one declaration: every derive's ctx.built_in_providers (BuiltInProvidersFor), the
-// launch's profile line (profileReach), and the key a plan's own provider reads (AgentEnv).
+// Core knows no agent. The agent's own pack declares the names, and core answers every reader
+// from that one declaration (BI-D3, amended by docs/design/provider-reachability-and-model-names.md):
+// every derive's ctx.built_in_providers (BuiltInProvidersFor), the protocol gate
+// (refuseUnspeakableProvider and agentConsumesProvider), the launch's profile line (profileReach),
+// the agent's environment (BuiltInKeyVars / RunsOwnList), the via gate (wirebridged.ViaRouteGate),
+// model references (modelreferences.go), and `yolo check`'s model-list check (check/modellists.go).
 
 import (
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/luahook"
@@ -30,22 +33,23 @@ func BuiltInProvidersFor(packs []*Pack, agent string) map[string]luahook.BuiltIn
 	if decl == nil {
 		return nil
 	}
-	out := make(map[string]luahook.BuiltInProvider, len(decl.Names)+len(decl.Plans))
+	out := make(map[string]luahook.BuiltInProvider, len(decl.Names)+len(decl.Plans)+len(decl.Unserved))
 	for _, name := range decl.Names {
 		if name != "" {
 			out[name] = luahook.BuiltInProvider{ID: name, YoloList: decl.RendersYoloList(name)}
 		}
 	}
 	for name, plan := range decl.Plans {
-		if name == "" {
-			continue
-		}
-		if plan == nil {
-			out[name] = luahook.BuiltInProvider{}
+		if name == "" || plan == nil {
 			continue
 		}
 		out[name] = luahook.BuiltInProvider{ID: plan.Provider, APIKeyEnvName: plan.APIKeyEnvName,
 			YoloList: decl.RendersYoloList(name)}
+	}
+	for _, name := range decl.Unserved {
+		if name != "" {
+			out[name] = luahook.BuiltInProvider{Unserved: true}
+		}
 	}
 	return out
 }
@@ -62,9 +66,10 @@ func RunsOwnList(packs []*Pack, agent, provider string) bool {
 }
 
 // BuiltInProviderFor is agent's own provider for the yolo provider named provider, and whether
-// agent has that name built in at all: (own, true) when agent reaches it through its own client
-// own.ID, (zero, true) when agent has the name built in for another plan and no provider of its
-// own for this one, and (zero, false) when the name is not built in, so the agent's derive writes
+// agent has that name built in at all: (own, true) with own.ID != "" when agent reaches it through
+// its own client own.ID, ({Unserved: true}, true) when the provider is listed in
+// built_in_providers.unserved (the agent has the name built in for another plan and none for
+// yolo's; PR-D2), and (zero, false) when the name is not built in, so the agent's derive writes
 // its row as before the ruling.
 func BuiltInProviderFor(packs []*Pack, agent, provider string) (luahook.BuiltInProvider, bool) {
 	if provider == "" {

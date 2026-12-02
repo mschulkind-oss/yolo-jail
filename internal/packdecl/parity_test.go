@@ -241,44 +241,56 @@ install = { brew = "brew-tool" }
 	}
 }
 
-func TestGroupedBuiltInProviderOffPlanNullPreservesLegacyAccessor(t *testing.T) {
-	legacy, problems := Decode([]byte(`{"contributes":[{"kind":"program","bin":"fixture-tool","via":"npm","package":"fixture-tool","built_in_providers":{"names":["zai"],"plans":{"specific":{"provider":"zai"},"no_provider":null}}}]}`))
+func TestGroupedBuiltInProviderUnservedPreservesLegacyAccessorAndRefusesOffPlan(t *testing.T) {
+	legacy, problems := Decode([]byte(`{"contributes":[{"kind":"program","bin":"fixture-tool","via":"npm","package":"fixture-tool","built_in_providers":{"names":["zai"],"plans":{"specific":{"provider":"zai"}},"unserved":["no_provider"]}}]}`))
 	if len(problems) != 0 {
-		t.Fatalf("valid legacy nullable-plan fixture rejected: %v", problems)
+		t.Fatalf("valid legacy unserved fixture rejected: %v", problems)
 	}
-	const offPlan = `[[program]]
+	const unservedManifest = `[[program]]
 bin = "fixture-tool"
 via = "npm"
 package = "fixture-tool"
-built_in_providers = { names = ["zai"], plans = { specific = { provider = "zai" }, no_provider = "off" } }
+built_in_providers = { names = ["zai"], plans = { specific = { provider = "zai" } }, unserved = ["no_provider"] }
 `
 	for readerName, decode := range map[string]func([]byte) (*Manifest, []string, []string){
 		"use":      DecodeTOMLForUse,
 		"tolerant": DecodeTOMLTolerant,
 	} {
-		grouped, problems, skipped := decode([]byte(offPlan))
+		grouped, problems, skipped := decode([]byte(unservedManifest))
 		if len(problems) != 0 || len(skipped) != 0 {
-			t.Fatalf("%s grouped nullable-plan fixture rejected: problems=%v skipped=%v", readerName, problems, skipped)
+			t.Fatalf("%s grouped unserved fixture rejected: problems=%v skipped=%v", readerName, problems, skipped)
 		}
 		assertBuiltInPlanParity(t, readerName, legacy, grouped)
 	}
-	grouped, problems := DecodeTOML([]byte(offPlan))
+	grouped, problems := DecodeTOML([]byte(unservedManifest))
 	if len(problems) != 0 {
-		t.Fatalf("strict grouped nullable-plan fixture rejected: %v", problems)
+		t.Fatalf("strict grouped unserved fixture rejected: %v", problems)
 	}
 	assertBuiltInPlanParity(t, "strict", legacy, grouped)
-	badPlan := []byte(strings.Replace(offPlan, `no_provider = "off"`, `no_provider = "later"`, 1))
-	for readerName, decode := range map[string]func([]byte) (*Manifest, []string, []string){
-		"strict": func(data []byte) (*Manifest, []string, []string) {
-			manifest, problems := DecodeTOML(data)
-			return manifest, problems, nil
-		},
-		"use":      DecodeTOMLForUse,
-		"tolerant": DecodeTOMLTolerant,
-	} {
-		bad, problems, _ := decode(badPlan)
-		if bad != nil || len(problems) == 0 {
-			t.Errorf("%s non-off string plan must be fatal, manifest=%#v problems=%v", readerName, bad, problems)
+
+	// Both removed "off" and any other string plan must be fatal in every reader (OQ-PR3).
+	for _, badValue := range []string{"off", "later"} {
+		badPlan := []byte(`[[program]]
+bin = "fixture-tool"
+via = "npm"
+package = "fixture-tool"
+built_in_providers = { names = ["zai"], plans = { specific = { provider = "zai" }, no_provider = "` + badValue + `" } }
+`)
+		for readerName, decode := range map[string]func([]byte) (*Manifest, []string, []string){
+			"strict": func(data []byte) (*Manifest, []string, []string) {
+				manifest, problems := DecodeTOML(data)
+				return manifest, problems, nil
+			},
+			"use":      DecodeTOMLForUse,
+			"tolerant": DecodeTOMLTolerant,
+		} {
+			bad, problems, _ := decode(badPlan)
+			if bad != nil || len(problems) == 0 {
+				t.Errorf("%s %q string plan must be fatal, manifest=%#v problems=%v", readerName, badValue, bad, problems)
+			}
+			if !strings.Contains(strings.Join(problems, "\n"), "built_in_providers.unserved") {
+				t.Errorf("%s %q string plan refusal must name built_in_providers.unserved: %v", readerName, badValue, problems)
+			}
 		}
 	}
 }
@@ -293,8 +305,8 @@ func assertBuiltInPlanParity(t *testing.T, reader string, legacy, grouped *Manif
 	if groupedProviders == nil {
 		t.Fatal("BuiltInProvidersFor lost the program declaration")
 	}
-	if plan, exists := groupedProviders.Plans["no_provider"]; !exists || plan != nil {
-		t.Errorf("%s off plan = (%#v, %t), want present nil (no program provider for this plan)", reader, plan, exists)
+	if !groupedProviders.IsUnserved("no_provider") {
+		t.Errorf("%s unserved = %v, want no_provider", reader, groupedProviders.Unserved)
 	}
 	if plan, exists := groupedProviders.Plans["specific"]; !exists || plan == nil || plan.Provider != "zai" {
 		t.Errorf("%s specific plan = (%#v, %t), want its named program provider", reader, plan, exists)
