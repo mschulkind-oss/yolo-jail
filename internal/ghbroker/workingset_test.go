@@ -273,8 +273,6 @@ func TestTargetOfNamesKindAndResource(t *testing.T) {
 		{[]string{"pr", "merge", "32", "--squash"}, targetMerge, 32},
 		// No cell covers a delete (GW-D56).
 		{[]string{"pr", "merge", "32", "--squash", "--delete-branch"}, targetRepo, 0},
-		{[]string{"api", "-X", "DELETE", "repos/o/r/pulls/5/requested_reviewers", "-f", "reviewers[]=x"}, targetRepo, 0},
-		{[]string{"api", "-X", "DELETE", "repos/o/r/issues/5/assignees", "-f", "assignees[]=x"}, targetRepo, 0},
 		{[]string{"pr", "create", "--title", "t", "--body", "b"}, targetCreatePR, 0},
 		{[]string{"issue", "create", "--title", "t", "--body", "b"}, targetCreateIssue, 0},
 		{[]string{"issue", "close", "5"}, targetIssue, 5},
@@ -313,6 +311,15 @@ func TestTargetOfNamesKindAndResource(t *testing.T) {
 		}
 		if got := targetOf(d.Argv, d.Repos); got.Kind != c.kind || got.Number != c.n {
 			t.Errorf("%v: target %+v, want %s #%d", c.argv, got, c.kind, c.n)
+		}
+	}
+	// REST DELETE is hard-refused by Classify (GW-D55, OQ-GW16), so check targetOf directly.
+	for _, argv := range [][]string{
+		{"api", "-X", "DELETE", "repos/o/r/pulls/5/requested_reviewers", "-f", "reviewers[]=x"},
+		{"api", "-X", "DELETE", "repos/o/r/issues/5/assignees", "-f", "assignees[]=x"},
+	} {
+		if got := targetOf(argv, []string{"o/r"}); got.Kind != targetRepo || got.Number != 0 {
+			t.Errorf("%v: target %+v, want %s #0", argv, got, targetRepo)
 		}
 	}
 }

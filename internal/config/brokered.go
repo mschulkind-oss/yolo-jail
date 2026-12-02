@@ -90,22 +90,27 @@ const (
 	brokeredGrantTagKey      = "tag"
 	brokeredGrantWorkflowKey = "workflow"
 	brokeredGrantActorKey    = "actor"
+	brokeredGrantReleaseKey  = "release"
+	brokeredGrantProjectKey  = "project"
 )
 
 var knownBrokeredGrantKeys = set(brokeredGrantKindKey, brokeredGrantRepoKey, brokeredGrantBranchKey, brokeredGrantTagKey,
-	brokeredGrantWorkflowKey, brokeredGrantActorKey)
+	brokeredGrantWorkflowKey, brokeredGrantActorKey, brokeredGrantReleaseKey, brokeredGrantProjectKey)
 
 // grantRefKeys are the grant-entry keys that name something beside the repository, each the key
-// brokerscope.GrantNameKey gives its kind: `branch` (KindBranch), `tag` (KindTag), `workflow`
-// (KindRuns) and `actor` (KindApproveRun).
-var grantRefKeys = []string{brokeredGrantBranchKey, brokeredGrantTagKey, brokeredGrantWorkflowKey, brokeredGrantActorKey}
+// brokerscope.GrantNameKey gives its kind: `branch` (KindBranch, KindDispatchRefs), `tag`
+// (KindTag), `workflow` (KindRuns), `actor` (KindApproveRun, KindApproveForkRuns), `release`
+// (KindReleases) and `project` (KindProjects).
+var grantRefKeys = []string{brokeredGrantBranchKey, brokeredGrantTagKey, brokeredGrantWorkflowKey, brokeredGrantActorKey, brokeredGrantReleaseKey, brokeredGrantProjectKey}
 
-// grantRefKind is the kind each name key belongs to.
+// grantRefKind is the primary kind each name key belongs to.
 var grantRefKind = map[string]string{
 	brokeredGrantBranchKey:   brokerscope.KindBranch,
 	brokeredGrantTagKey:      brokerscope.KindTag,
 	brokeredGrantWorkflowKey: brokerscope.KindRuns,
 	brokeredGrantActorKey:    brokerscope.KindApproveRun,
+	brokeredGrantReleaseKey:  brokerscope.KindReleases,
+	brokeredGrantProjectKey:  brokerscope.KindProjects,
 }
 
 // grantRefExample is each name key's example name and what it means, for a refusal's next step.
@@ -114,12 +119,15 @@ var grantRefExample = map[string][2]string{
 	brokeredGrantTagKey:      {"v*", "refs/tags/v1, refs/tags/v2.0 and every other tag starting with v"},
 	brokeredGrantWorkflowKey: {"nightly.yml", ".github/workflows/nightly.yml, run on the default branch; \"*\" names every workflow"},
 	brokeredGrantActorKey:    {"github-actions[bot]", "a run that login triggered from the repository itself; \"*\" names every actor"},
+	brokeredGrantReleaseKey:  {"draft", "creating, editing, or deleting draft releases (or \"publish\" for published releases)"},
+	brokeredGrantProjectKey:  {"acme/5", "project board <owner>/<number>"},
 }
 
 // grantEntry is one `grants` entry as a grant, ok false unless it holds exactly a kind, a
-// repository and, for a kind that names something, its `branch`, `tag` or `workflow`, all
-// strings, making a grant brokerscope.ValidGrant accepts. A name key is part of the grant only
-// for its own kind (ValidGrant refuses it on any other, and a name-taking grant without one).
+// repository and, for a kind that names something, its `branch`, `tag`, `workflow`, `actor`,
+// `release` or `project`, all strings, making a grant brokerscope.ValidGrant accepts. A name
+// key is part of the grant only for its own kind (ValidGrant refuses it on any other, and a
+// name-taking grant without one).
 func grantEntry(m *jsonx.OrderedMap) (brokerscope.Grant, bool) {
 	str := func(key string) (string, bool, bool) {
 		v, has := m.Get(key)
@@ -133,14 +141,16 @@ func grantEntry(m *jsonx.OrderedMap) (brokerscope.Grant, bool) {
 	tag, hasTag, tagOK := str(brokeredGrantTagKey)
 	workflow, hasWorkflow, workflowOK := str(brokeredGrantWorkflowKey)
 	actor, hasActor, actorOK := str(brokeredGrantActorKey)
+	release, hasRelease, releaseOK := str(brokeredGrantReleaseKey)
+	project, hasProject, projectOK := str(brokeredGrantProjectKey)
 	keys := 2
-	for _, has := range []bool{hasBranch, hasTag, hasWorkflow, hasActor} {
+	for _, has := range []bool{hasBranch, hasTag, hasWorkflow, hasActor, hasRelease, hasProject} {
 		if has {
 			keys++
 		}
 	}
-	g := brokerscope.Grant{Kind: kind, Repo: repo, Branch: branch, Tag: tag, Workflow: workflow, Actor: actor}
-	return g, kindOK && repoOK && branchOK && tagOK && workflowOK && actorOK && len(m.Keys()) == keys && brokerscope.ValidGrant(g)
+	g := brokerscope.Grant{Kind: kind, Repo: repo, Branch: branch, Tag: tag, Workflow: workflow, Actor: actor, Release: release, Project: project}
+	return g, kindOK && repoOK && branchOK && tagOK && workflowOK && actorOK && releaseOK && projectOK && len(m.Keys()) == keys && brokerscope.ValidGrant(g)
 }
 
 // grantRefProblem is the error for a grant entry's `branch`, `tag` and `workflow`, "" when they
@@ -150,7 +160,7 @@ func grantEntry(m *jsonx.OrderedMap) (brokerscope.Grant, bool) {
 // key. The second result is the name as written, valid or not.
 func grantRefProblem(entryPath, kind string, m *jsonx.OrderedMap) (string, string) {
 	for _, key := range grantRefKeys {
-		if _, has := m.Get(key); has && grantRefKind[key] != kind {
+		if _, has := m.Get(key); has && brokerscope.GrantNameKey(kind) != key {
 			return entryPath + "." + key + ": only a " + grantRefKind[key] + " grant names a " + key + "; a " + pyReprValue(kind) +
 				" grant does not take one. Remove this key, or make the grant {\"kind\": \"" + grantRefKind[key] + "\", …} " +
 				"to name that " + key + ".", ""
@@ -176,11 +186,23 @@ func grantRefProblem(entryPath, kind string, m *jsonx.OrderedMap) (string, strin
 		}
 		return "", name
 	}
-	if kind == brokerscope.KindApproveRun {
+	if kind == brokerscope.KindApproveRun || kind == brokerscope.KindApproveForkRuns {
 		if !ok || !brokerscope.ValidGrantActor(name) {
-			return path + ": " + pyReprValue(v) + " is not an actor an approve-run grant can name: write the " +
+			return path + ": " + pyReprValue(v) + " is not an actor an " + kind + " grant can name: write the " +
 				"GitHub login that triggers the runs, such as \"" + example[0] + "\" (letters, digits and hyphens, " +
 				"with `[bot]` after an app's name), or \"*\" for every actor. List each actor as its own grant.", name
+		}
+		return "", name
+	}
+	if kind == brokerscope.KindReleases {
+		if !ok || !brokerscope.ValidGrantRelease(name) {
+			return path + ": " + pyReprValue(v) + " is not a release mode a releases grant can name: write \"draft\" or \"publish\".", name
+		}
+		return "", name
+	}
+	if kind == brokerscope.KindProjects {
+		if !ok || !brokerscope.ValidGrantProject(name) {
+			return path + ": " + pyReprValue(v) + " is not a project board a projects grant can name: write \"<owner>/<number>\", such as \"" + example[0] + "\".", name
 		}
 		return "", name
 	}
@@ -243,6 +265,8 @@ func userGrantsValue(source, path string, v any) ([]brokerscope.Grant, []string)
 		_, hasTag := m.Get(brokeredGrantTagKey)
 		_, hasWorkflow := m.Get(brokeredGrantWorkflowKey)
 		_, hasActor := m.Get(brokeredGrantActorKey)
+		_, hasRelease := m.Get(brokeredGrantReleaseKey)
+		_, hasProject := m.Get(brokeredGrantProjectKey)
 		switch {
 		case kv != readGrantKind:
 			problems = append(problems, entryPath+"."+brokeredGrantKindKey+": "+pyReprValue(kv)+" is not a grant "+
@@ -265,6 +289,10 @@ func userGrantsValue(source, path string, v any) ([]brokerscope.Grant, []string)
 			problems = append(problems, entryPath+"."+brokeredGrantWorkflowKey+": a read grant names no workflow. Remove this key.")
 		case hasActor:
 			problems = append(problems, entryPath+"."+brokeredGrantActorKey+": a read grant names no actor. Remove this key.")
+		case hasRelease:
+			problems = append(problems, entryPath+"."+brokeredGrantReleaseKey+": a read grant names no release. Remove this key.")
+		case hasProject:
+			problems = append(problems, entryPath+"."+brokeredGrantProjectKey+": a read grant names no project. Remove this key.")
 		}
 		if len(problems) > before {
 			continue

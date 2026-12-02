@@ -109,10 +109,16 @@ func TestEveryMappedGrantKindOfEveryShippedBrokerConverts(t *testing.T) {
 				gitRemotes(t, ws, "https://github.com/acme/one.git")
 				grant := fmt.Sprintf(`{"kind": %q, "repo": "github.com/acme/one"`, kind)
 				field := brokerscope.GrantNameKey(kind)
-				// A name the kind takes: a workflow is a file name in .github/workflows.
+				// A name the kind takes: a workflow is a file name in .github/workflows,
+				// releases takes "draft" or "publish", and projects takes "<owner>/<number>".
 				name := "x-name"
-				if kind == brokerscope.KindRuns {
+				switch kind {
+				case brokerscope.KindRuns:
 					name = "x-name.yml"
+				case brokerscope.KindReleases:
+					name = "draft"
+				case brokerscope.KindProjects:
+					name = "acme/1"
 				}
 				if field != "" {
 					grant += fmt.Sprintf(`, %q: %q`, field, name)

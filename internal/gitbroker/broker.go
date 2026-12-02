@@ -552,6 +552,10 @@ func (b *Broker) serveRequest(ctx context.Context, req request, jail string, in 
 	}
 	var sshFetchOnce bool
 	if req.Service == serviceUploadPack {
+		if !marked && !brokerscope.HoldsRead(f.Grants) {
+			return refuse("refused", "no read grant", config.BrokerNoReadRefusal(Source, ReadCapability, req.URL, f.LiveScope),
+				brokercore.ExitUsage)
+		}
 		if !scopeContains(f, req.URL) {
 			return refuse("out-of-scope", "remote not in the approved scope", outOfScope(req.URL, f), brokercore.ExitUsage)
 		}

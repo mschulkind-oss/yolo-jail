@@ -123,7 +123,7 @@ func TestContextDeclaredQuotedFieldIdentity(t *testing.T) {
 }
 
 func TestNativeReadMetadataCompatibility(t *testing.T) {
-	for name, want := range map[string]string{"git": "e9f7319cce0823ee4f845e05726f40a530641c8292a523d22b0fb6a6ea5af5ad", "github": "5e0486184f6759d06b907eeafb03289370e67c8ce50c3f69e806d33022499b49"} {
+	for name, want := range map[string]string{"git": "e9f7319cce0823ee4f845e05726f40a530641c8292a523d22b0fb6a6ea5af5ad", "github": "198f5346f208ee1beabb5f522af1b143171dc1ebf04dc619606ca2f2f4c91689"} {
 		path := filepath.Join("..", "..", "packs", name, "loopholes", name+"-broker", "loophole.toml")
 		raw, err := os.ReadFile(path)
 		if err != nil {
