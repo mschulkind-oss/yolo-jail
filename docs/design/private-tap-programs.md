@@ -1,19 +1,22 @@
 ---
 title: "Tools from a private Homebrew tap: the host fetches, the jail receives bytes"
 date: 2026-10-08
-status: in-review
-stage: DESIGN
-next: "Rule OQ-PT1 to OQ-PT5, then run §9 step 1: brew fetch --os/--arch against the public mschulkind-oss/homebrew-tap swarf and polyclav formulae on a Mac"
+status: accepted
+stage: DECIDED
+next: "Run §9 step 1 (brew fetch --os/--arch against the public mschulkind-oss/homebrew-tap swarf and polyclav formulae on a Mac), write the companion implementation plan (private-tap-programs-plan.md), and implement PT-D1 through PT-D17"
 tags: [design, programs, homebrew, credentials, packs, provisioning, notches]
-summary: "The maintainer's tools come from a Homebrew tap in a private GitHub repository, and the credential that reads that repository must stay on the host. The design adds one program delivery route: a pack declares a tap formula, the host runs the user's own brew to fetch the build for the jail's platform, yolo keeps the verified bytes in a content-addressed store, and each backend receives them read-only. No credential, tap clone or brew reaches a jail."
+summary: "The maintainer's tools come from a Homebrew tap in a private GitHub repository, and the credential that reads that repository must stay on the host. Audited against the 2026-12-02 tree and settled as designer decisions (PT-D1 to PT-D17, reversible by the owner): a pack declares a tap formula via = \"brew\", the host runs the user's own brew to fetch the build for the jail's platform on an evergreen cadence without tapping or supplying credentials, yolo keeps the verified bytes in a content-addressed store, each jail backend receives them read-only, and yolo host runs brew's own copy."
 ---
 
 # Tools from a private Homebrew tap: the host fetches, the jail receives bytes
 
-**Status:** 2026-10-08. Nothing built. Written against `d50a833d9`; staging and logging claims
-rechecked at `90625ec13` for the docs-only repairs. Homebrew facts were read from Homebrew's `main`
-source and docs on 2026-10-08 ([§2.2](#22-how-a-private-tap-authenticates)). No native fetch or
-backend-delivery measurement is claimed here.
+**Status:** 2026-12-02. Nothing built. Audited against `4bdbf681d`; all five open questions
+([OQ-PT1](#OQ-PT1)–[OQ-PT5](#OQ-PT5)) are settled as **designer decisions (reversible by the
+owner)** ([PT-D13](#PT-D13)–[PT-D17](#PT-D17)) in the [Decision Ledger](#decision-ledger), beside
+[PT-D1](#PT-D1)–[PT-D12](#PT-D12) (likewise designer decisions, reversible by the owner). Homebrew
+facts were read from Homebrew's `main` source and docs on 2026-10-08
+([§2.2](#22-how-a-private-tap-authenticates)). Evidence cites symbols rather than line numbers. No
+native fetch or backend-delivery measurement is claimed here.
 
 > **In short.** The credential for a private tap is needed only to *download*. So the download is
 > moved to the host, which already holds that credential. yolo runs the user's own `brew` there
@@ -24,9 +27,9 @@ backend-delivery measurement is claimed here.
 exist. Today the only ways to get them into a jail are to copy a GitHub token in, which is
 forbidden, or to copy binaries in by hand on every release.
 
-**The shape.** A pack's `program` gets a fourth route, `via: "brew"`. A **tap fetch** runs on the
-host. Its result goes into a **tap store**, and each backend's existing read-only delivery puts it
-in the jail ([§4](#4-the-design)).
+**The shape.** A pack's `program` gets a fifth route, `via = "brew"`. A **tap fetch** runs on the
+host. Its result goes into a **tap store**, and each jail backend's existing read-only delivery
+puts it in the jail ([§4](#4-the-design)); `yolo host` runs brew's own copy.
 
 **Cost.** One new host crossing: a pack can make yolo run the user's `brew`, and so the tap's
 Ruby, on the host ([§4.6](#46-trust-and-disclosure)). A jail stops working the day the host's
@@ -34,13 +37,14 @@ token expires, which is also the day the host stops working.
 
 **Start at [§4](#4-the-design).** The backend matrix is [§5](#5-per-backend-matrix).
 
-**Needs your ruling:** [OQ-PT1](#OQ-PT1), [OQ-PT2](#OQ-PT2), [OQ-PT3](#OQ-PT3),
-[OQ-PT4](#OQ-PT4), [OQ-PT5](#OQ-PT5).
+**Needs your ruling:** None. All five questions are settled as designer decisions (reversible by
+the owner) in the [Decision Ledger](#decision-ledger).
 
 **Reads with:** [`program-delivery.md`](program-delivery.md) (the delivery classes this adds
 to), [`host-agent-environment.md`](../reference/host-agent-environment.md#the-host-agent-floor) and
 [`host-agent-environment.md`](../reference/host-agent-environment.md#the-host-readiness-act) (the host floor and its readiness act),
 [`boundary-broker.md`](boundary-broker.md) (the GitHub broker this design does not use, and why),
+[`workspace-packs.md`](workspace-packs.md#WP-D1) (refuses `via = "brew"` at workspace scope),
 and [`loophole-system.md`](../reference/loophole-system.md#a-program-the-loophole-downloads)
 (the digest-pinned download cache this reuses in shape).
 
@@ -108,13 +112,13 @@ Constraints this design does not reopen:
 
 | Fact | Where |
 | :--- | :--- |
-| A `program` is delivered `via` `npm`, `installer` or `source`; nothing names Homebrew | [`contributes.go`](../../internal/packdecl/contributes.go) (`Via`) |
+| A `program` is delivered `via` `npm`, `installer`, `source` or `pack`; nothing names Homebrew | [`contributes.go`](../../internal/packdecl/contributes.go) (`Via`, `knownVias`) |
 | The user-scope `provisioners` order can rank `brew` first **at the host** to install an agent. It covers only host installs, and no jail reads it | [`provisioners.go`](../../internal/config/provisioners.go), [`PS-D9`](provisioner-sets.md#PS-D9) |
 | `install_hints` may name `owner/tap/name`. With `provisioners.host` ranking `brew` first, `hostfloor.Outranking` hands that program to brew at the host: the floor keeps no entry, a host launch runs brew's copy, and the stop names `brew install <hint>`. This is the exception [`HNR-D2`](../reference/host-agent-environment.md#HNR-D2) allows | [`installhints.go`](../../internal/packdecl/installhints.go), [`hostfloor/provisioners.go`](../../internal/hostfloor/provisioners.go) |
 | The GitHub broker refuses `gh release download`, *"it writes files on the host"*, and every verb outside the workspace's approved repositories | [`policy.go`](../../internal/ghbroker/policy.go) |
 | A loophole's `binaries` are downloaded **host-side** by `yolo pack install` and checked against a pinned sha256. They are kept in a content-addressed cache that no jail mounts whole, and delivered as one read-only file bind per build | [`loophole-system.md`](../reference/loophole-system.md#a-program-the-loophole-downloads) |
-| macos-user has no bind mounts. Its launchers run captured programs from a **root-owned copy** under the backend's state directory | [`install-capture.md` H4](../reference/install-capture.md#hand-offs--what-is-not-wired-and-the-exact-line-that-wires-it) |
-| macos-user's Seatbelt profile allows by default and denies `/Users`, `/Volumes`, the keychains and raw disks. The sandbox account can therefore read **all of** `/opt/homebrew`, including every tap's clone and its `.git/config`, and `/etc/homebrew/brew.env`, but not the host user's home, Homebrew cache or keychain. `SandboxPath` does not include `/opt/homebrew/bin` | [`seatbelt.go`](../../internal/macosuser/seatbelt.go), [`macosuser.go`](../../internal/macosuser/macosuser.go) (`SandboxPath`) |
+| macos-user (`seatbelt-self` and `seatbelt-yolo-account`) has no bind mounts. Its launchers run captured programs from a read-only staged copy under `StagingRoot` (host-user-owned in `seatbelt-self`, root-owned in `seatbelt-yolo-account`), granted to the sandbox by exact path in `params.StagedReads` | [`install-capture.md` H4](../reference/install-capture.md#hand-offs--what-is-not-wired-and-the-exact-line-that-wires-it), [`runplan.go`](../../internal/macosuser/runplan.go) |
+| Both macos-user setups run under `DenyDefaultProfile` (deny-by-default). `/etc/homebrew` and `/private/etc/homebrew` are denied by default, **but** `productionHostSoftware` (`["/opt/homebrew", "/usr/local", "/Applications"]`) explicitly re-allows `/opt/homebrew` and `/usr/local` (and `/usr/local` sits under `/usr`), so the sandbox can still read every tap clone under `/opt/homebrew/Library/Taps` and `/usr/local/Homebrew/Library/Taps` and their prefix `etc/homebrew` files. `SandboxPath` does not include `/opt/homebrew/bin` | [`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go) (`DenyDefaultProfile`, `productionHostSoftware`), [`macosuser.go`](../../internal/macosuser/macosuser.go) (`SandboxPath`) |
 | Apple Container 1.1.0 binds a single regular file intact (measured 2026-09-14) | [`helpers.go`](../../internal/cli/run/helpers.go) |
 | The image's `/lib64` interpreter is nix-ld, so a dynamically linked FHS glibc binary runs in a container jail | [`flake.nix`](../../flake.nix) (`nixLd`), [`mise-node-dynamic-linking.md`](../reference/mise-node-dynamic-linking.md) |
 
@@ -160,7 +164,7 @@ are rejected in [§6](#6-alternatives-considered).
   jail from `env_sources`. A `HOMEBREW_GITHUB_API_TOKEN` the user puts in an `env_sources` file is
   forwarded into the jail by the user's own config, which this design does not change.
 - <a id="PT-P3"></a>**PT-P3. One store, every backend.** All four jail backends take their bytes
-  from the tap store. Only the final step differs: a read-only bind, or a root-owned copy.
+  from the tap store. Only the final step differs: a read-only bind, or a read-only staged copy.
 - <a id="PT-P4"></a>**PT-P4. A jail never fetches.** Not on boot, and not from a nested launch. It
   holds no route to the private repository.
 
@@ -169,67 +173,79 @@ are rejected in [§6](#6-alternatives-considered).
 ```mermaid
 flowchart LR
   P[pack: program via brew<br/>formula org/tap/tool] --> F
+  P -->|yolo host: brew install<br/>PT-D14| HF[host notch<br/>user's Homebrew]
   subgraph host
     F[tap fetch<br/>brew fetch --os --arch] -->|user's token, user's brew| GH[(private GitHub<br/>release asset)]
     F --> S[tap store<br/>sha256/bin, 0555]
-    S --> HF[host notch<br/>see OQ-PT2]
   end
   S -->|read-only bind| C[podman / Apple Container<br/>linux/arch]
-  S -->|root-owned copy| M[macos-user<br/>darwin/arch]
+  S -->|read-only staged copy| M[macos-user<br/>darwin/arch]
 ```
 
 ### 4.1 Declaration
 
-A pack declares a tap program:
+A pack declares a tap program ([PT-D13](#PT-D13), designer decision, reversible by the owner). In
+`pack.toml`:
+
+```toml
+[[program]]
+bin = "tool"
+via = "brew"
+formula = "org/tap/tool"
+```
+
+Legacy `pack.json` accepts the equivalent spelling:
 
 ```jsonc
 { "kind": "program", "bin": "tool", "via": "brew", "formula": "org/tap/tool" }
 ```
 
-- `formula` is required on `via: "brew"` and refused on every other route. It must be fully
+- `formula` is required on `via = "brew"` and refused on every other route. It must be fully
   qualified as `owner/tap/name`. A bare name could resolve to homebrew/core, which has no formula
   of that name.
-- `path` is optional: the file's path inside the downloaded archive. By default it is the one
-  regular file named `bin`. Zero or several matches is a fetch failure that names the candidates.
+- `path` is optional: the file's path inside the downloaded archive. When set, it must be a clean
+  relative path (non-empty, not absolute, no `..` segments); otherwise pack validation refuses it.
+  By default it is the one regular file named `bin`. Zero or several matches is a fetch failure
+  that names the candidates.
+- Duplicate `bin` names follow the existing pack-program duplicate validation. Two programs naming
+  the same `formula` with different `bin` / `path` share one `(formula, platform)` fetch lock and
+  Homebrew download while admitting distinct `<sha256>/<bin>` entries in the tap store.
 - The private tap's own repository may ship this pack **only in a dedicated pack subdirectory**,
   named by a subdirectory address such as
   `git+ssh://git@github.com/org/homebrew-tap//yolo-pack?ref=main`. That directory holds only the
   declaration and intended jail content: no formulae, custom download strategies or links to tap
   material. **Do not select the tap repository root as a pack.** Existing staging copies every
-  file from an unfiltered pack and skips only VCS metadata automatically
-  ([`packstage.go`](../../internal/packstage/packstage.go#L59-L62),
-  [the walk](../../internal/packstage/packstage.go#L170-L177)); protecting brew's original clone
-  does not protect a staged copy. Subdirectory resolution and staging already exist
-  ([`addr.go`](../../internal/packsrc/addr.go#L5-L11),
-  [`packresolve.go`](../../internal/config/packresolve.go#L134-L142)). The conventional local
-  pack is the zero-setup alternative for the declaration, not a link to the tap clone. Whether
-  the declaration is a pack at all remains [OQ-PT1](#OQ-PT1).
+  file from an unfiltered pack and skips only VCS metadata (`.git`) automatically
+  ([`packstage.go`](../../internal/packstage/packstage.go), `Spec` and `walker`); protecting brew's
+  original clone does not protect a staged copy. Subdirectory resolution and staging already exist
+  ([`addr.go`](../../internal/packsrc/addr.go) `Addr`/`Parse`,
+  [`packresolve.go`](../../internal/config/packresolve.go) `resolvePack`/`confinedPackRoot`). The
+  conventional local pack (`~/.config/yolo-jail/local/pack.toml`) is the zero-setup alternative
+  for the declaration, not a link to the tap clone.
 
 ### 4.2 The tap fetch
 
 **Trigger.** The fetch runs on the host, in a jail launch, **after the attach decision and only on
-the branch that starts a fresh container or sandbox**. An attach runs the pre-flights to compare
-trees, but it never fetches: it joins a jail whose bytes are already delivered, and a running jail's
-bytes never change ([§4.3](#43-delivery-per-backend)). So an offline attach always succeeds. When
-the attach's staged tree has a tap program the running jail lacks, the existing "trees differ" line
-names it. If [OQ-PT2](#OQ-PT2) rules for a floor copy, the fetch also runs in the host readiness act
-([`HNR-D1`](../reference/host-agent-environment.md#HNR-D1)). Each launch fetches only the jail platform it is
-starting.
+the branch that starts a fresh container or sandbox** ([PT-D1](#PT-D1)). An attach runs the
+pre-flights to compare trees, but it never fetches: it joins a jail whose bytes are already
+delivered, and a running jail's bytes never change ([§4.3](#43-delivery-per-backend)). So an
+offline attach always succeeds. When the attach's staged tree has a tap program the running jail
+lacks, the existing "trees differ" line names it. Because the host notch uses brew's own copy
+([PT-D14](#PT-D14)), `yolo host` never runs a tap fetch or writes to the tap store. Each fresh
+jail launch fetches only the jail platform it is starting.
 
 **Why at launch.** The loophole `binaries` cache it resembles is filled only by `yolo pack install`,
 and its launches never fetch, because a manifest pins those digests ahead of time. Here the digest
-comes from the formula at fetch time, and the version moves with the tap
-([OQ-PT3](#OQ-PT3)), so an install-time-only fetch would make every update a manual step. If
-[OQ-PT3](#OQ-PT3) rules for a pinned version, the fetch can move to `yolo pack install` with the
-pin.
+comes from the formula at fetch time, and the version moves evergreen with the tap
+([PT-D15](#PT-D15)), so an install-time-only fetch would make every update a manual step.
 
 **Which platform each notch gets.** The maintainer's ask is that each notch install its own
 build. Every notch gets exactly one `<os>/<arch>` pair:
 
 | Notch | Platform | Where yolo learns it |
 | :--- | :--- | :--- |
-| Mac host (`yolo host`) | `darwin/<host arch>` | Host brew's own native platform. No `--os`/`--arch` flags: the host notch is brew's own install or floor copy ([§4.4](#44-the-host-notch)) |
-| macos-user guest | `darwin/<host arch>`. It is the same machine, but a separate account and a separate root-owned copy | `macosUserJailPlatform`, the authority the capture store already uses for this backend ([`autocapture.go`](../../internal/cli/run/autocapture.go)) |
+| Mac host (`yolo host`) | `darwin/<host arch>` | Host brew's own native platform. No `--os`/`--arch` flags and no tap fetch: the host notch runs brew's own copy ([§4.4](#44-the-host-notch), [PT-D14](#PT-D14)) |
+| macos-user guest (`seatbelt-self` or `seatbelt-yolo-account`) | `darwin/<host arch>`. It is the same machine, but a separate read-only staged copy | `macosUserJailPlatform`, the authority the capture store already uses for this backend ([`autocapture.go`](../../internal/cli/run/autocapture.go)) |
 | podman on a Mac (the podman machine's VM) | `linux/<VM arch>`: `arm64` on Apple silicon, `amd64` on Intel | `containerJailPlatform`, the authority shared with captures and fork delivery, which is also the arch of the `bin/linux-<arch>` jail prefix the launch mounts ([`jailprefix.go`](../../internal/cli/run/jailprefix.go)). It is checked against `host.arch` in the `podman info` the launch already reads, which reports the VM's arch |
 | Apple Container | `linux/arm64` | `containerJailPlatform`, as above |
 | podman on a Linux host | `linux/<host arch>` | `containerJailPlatform`, as above |
@@ -246,8 +262,14 @@ and an amd64 build never stands in for an arm64 one.
 **Steps, per tap program:**
 
 1. **Check that the tap exists** (`brew tap` lists it). If it is missing the launch fails and names
-   `brew tap org/tap`. yolo does not tap it ([OQ-PT4](#OQ-PT4)).
-2. **Resolve the version** under the policy [OQ-PT3](#OQ-PT3) rules.
+   `brew tap org/tap`. yolo never runs `brew tap` itself ([PT-D16](#PT-D16)).
+2. **Refresh the tap and resolve the version** ([PT-D15](#PT-D15)): unless `agent_updates` holds
+   the contributing pack and a last-good build already exists, refresh via `brew update` at most
+   once per update interval (`hostfloor.DefaultUpdateInterval`, 1 hour; [§4.5](#45-updates-and-offline))
+   under a host-wide tap-update lock. If `brew update` fails, log to the sensitive host log and
+   continue with the local tap (or the last-good build if download also fails). Compare the
+   formula's current version and checksum for the jail platform against the recorded last-good
+   entry; if unchanged and the store file is intact, skip steps 3–6.
 3. **Fetch for the jail platform:** `brew fetch --formula --os=<goos> --arch=<goarch> org/tap/tool`,
    then `brew --cache` with the same flags for the path. The flags are always passed for a jail
    notch, even when the pair is the host's own, so the table above is the only source of the pair.
@@ -265,18 +287,17 @@ and an amd64 build never stands in for an arm64 one.
    last good build for that pair.
 
 **Environment.** yolo runs `brew` from the host's `brew` on the launch PATH, as the user, in
-yolo's own process environment ([PT-P2](#PT-P2)). It adds exactly two variables,
-`HOMEBREW_NO_AUTO_UPDATE=1` and `HOMEBREW_NO_INSTALL_CLEANUP=1`, so that a fetch never updates
-every tap or prunes the user's Cellar as a side effect. It never adds a variable that holds a
-credential. brew's `env -i` then keeps what brew keeps. That `brew` path is read from the PATH the
-launch was given, by the same rule as
+yolo's own process environment ([PT-P2](#PT-P2)). It adds `HOMEBREW_NO_INSTALL_CLEANUP=1` on every
+invocation, plus `HOMEBREW_NO_AUTO_UPDATE=1` on every non-`update` invocation, so that a fetch
+never updates every tap unexpectedly or prunes the user's Cellar as a side effect. It never adds a
+variable that holds a credential ([PT-D17](#PT-D17)). brew's `env -i` then keeps what brew keeps.
+That `brew` path is read from the PATH the launch was given, by the same rule as
 [`HE-DIR1`](../reference/host-agent-environment.md#he-dir1), so `host_path` is the fix when a
-desktop launcher's PATH lacks `/opt/homebrew/bin`. The case where that environment has no token is
-[OQ-PT5](#OQ-PT5).
+desktop launcher's PATH lacks `/opt/homebrew/bin`.
 
 **Output.** brew's raw stdout and stderr go to a sensitive host-only log under yolo's state
 directory (directory `0700`, log `0600`), never to the launch stream or a delivered pack tree. The
-launch stream is teed to `<workspace>/.yolo/launch.log`, which every jail can read. A custom strategy
+launch stream is teed to `<workspace>/.yolo/logs/launch.log`, which every jail can read. A custom strategy
 can print a token as plain text, not only as URL userinfo or an `Authorization` value, so generic
 redaction cannot establish that boundary. Refusals and last-good lines therefore use only
 yolo-generated failure categories (for example, "brew fetch failed"), the declared formula and
@@ -287,16 +308,18 @@ inspect that log on the host; it may contain credentials and must not be pasted 
 logs. Parsed stdout such as a cache path is host-side input to validation, not diagnostic text.
 
 **Where the store lives.** The tap store and its records sit in yolo's state directory beside the
-pack-binaries cache, `~/.local/share/yolo-jail/tap-programs/`. They are **never under `cache/`**,
-which every jail mounts read-write: a jail that could write there could hand the host a binary to
-run on the next launch. On the macOS podman machine that path is inside the user's home, which the
-machine's default shares already cover, so a bind from it reaches the VM.
+pack-binaries cache, `~/.local/share/yolo-jail/tap-programs/`. Only host-side yolo writes there.
+They are **never under `cache/`**, which every jail mounts read-write: a jail that could write
+there could hand the host a binary to run on the next launch. On the macOS podman machine that
+path is inside the user's home, which the machine's default shares already cover, so a bind from
+it reaches the VM.
 
-**Concurrency.** One host lock per `(formula, platform)` covers steps 2 to 6. A second launch waits,
-then finds the record written and does not download again. brew does not wait on its own locks: it
-exits with *"Another active Homebrew process"* when the user, or another yolo fetching a different
-formula, is running brew. yolo retries that exit three times, two seconds apart, then treats it as a
-fetch failure ([§4.7](#47-failure-paths)). Admission is a rename of content-addressed bytes, so two
+**Concurrency.** One host-wide lock covers the `brew update` interval check and refresh, and one
+host lock per `(formula, platform)` covers steps 2 to 6. A second launch waits, then finds the
+record written and does not download again. brew does not wait on its own locks: it exits with
+*"Another active Homebrew process"* when the user, or another yolo fetching a different formula,
+is running brew. yolo retries that exit three times, two seconds apart, then treats it as a fetch
+failure ([§4.7](#47-failure-paths)). Admission is a rename of content-addressed bytes, so two
 admissions of the same digest cannot disagree.
 
 ### 4.3 Delivery per backend
@@ -311,18 +334,23 @@ already provides. A blocker of the same name still wins, because it sits ahead o
 - **podman (Linux host, or the macOS podman machine) and Apple Container:** the admitted file is a
   read-only bind at a path core owns. It is one file bind per program, as for `{jail_binary:…}`, and
   never the whole store.
-- **macos-user:** the file is copied into a root-owned directory under the backend's state directory
-  that the sandbox account can read, as for H4's captures. Delivery does not go through
-  `/opt/homebrew`, for two reasons:
+- **macos-user (`seatbelt-self` and `seatbelt-yolo-account`):** the file is copied into a
+  read-only staged directory under `StagingRoot` (host-user-owned in `seatbelt-self`, root-owned
+  in `seatbelt-yolo-account`) and granted by exact path in `params.StagedReads`, as for H4's
+  captures. Delivery does not go through `/opt/homebrew`, for two reasons:
   - `SandboxPath` does not include `/opt/homebrew/bin`, and adding it would expose every brew tool.
   - `brew upgrade` changes the kegs there while a session is running.
-- **macos-user's existing exposure.** In this candidate's source the allow-default profile can
-  read tap clones and brew environment files at standard Homebrew locations. Protection on
-  **every macos-user launch is static**, with no `brew` invocation: deny the Apple-silicon tap
-  tree `/opt/homebrew/Library/Taps`, Intel's `/usr/local/Homebrew/Library/Taps`, their respective
-  `etc/homebrew` directories under `/opt/homebrew` and `/usr/local`, and `/etc/homebrew` including
-  its `/private/etc` spelling. Each deny carries a `#seatbelt-test-id` and follows every read
-  re-allow ([PT-D9](#PT-D9)). These paths are not obtained from `brew --prefix`.
+- **macos-user's existing exposure.** Both macos-user setups run under `DenyDefaultProfile`
+  ([`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go)), which already denies
+  `/etc/homebrew` and `/private/etc/homebrew` by default, **but** `productionHostSoftware`
+  explicitly re-allows `/opt/homebrew` and `/usr/local` (and `/usr/local` also sits under `/usr`),
+  so tap clones and prefix `etc/homebrew` files at standard Homebrew locations remain readable.
+  Protection on **every macos-user launch is static**, with no `brew` invocation: emit closing
+  read-denies in `DenyDefaultProfile` for the Apple-silicon tap tree `/opt/homebrew/Library/Taps`,
+  Intel's `/usr/local/Homebrew/Library/Taps`, their respective `etc/homebrew` directories under
+  `/opt/homebrew` and `/usr/local`, and `/etc/homebrew` including its `/private/etc` spelling
+  (defense in depth). Each deny carries a `#seatbelt-test-id` and follows every read re-allow
+  ([PT-D9](#PT-D9)). These paths are not obtained from `brew --prefix`.
 - **Protection limits.** Static rules are not proof for custom prefixes, additional aliases or
   symlinks pointing outside the denied trees. macos-user delivery involving those locations is
   unsupported until the opted-in fetch/admission path can discover the relevant paths host-side,
@@ -336,26 +364,35 @@ which matches how pack trees behave.
 
 ### 4.4 The host notch
 
-On the host there is already a Homebrew that the private tap works in. What a host launch does with
-a tap program is [OQ-PT2](#OQ-PT2):
+On the host there is already a Homebrew that the private tap works in. At the host notch, a tap
+program runs **brew's copy** ([PT-D14](#PT-D14), designer decision, reversible by the owner):
 
-- **brew's copy.** The program takes the hand-off the `provisioners` order already performs
-  (`hostfloor.Outranking`): the floor keeps no entry, and a host launch runs brew's copy, which
-  [`HNR-D2`](../reference/host-agent-environment.md#HNR-D2) already excepts. The new part is that the readiness act
-  runs `brew install org/tap/tool` for a missing one, where today it only names the command.
-- **Floor copy.** yolo places the tap store's host-platform file in the floor prefix, and the
-  readiness act fetches it.
-
-`formula` is the only spelling. yolo derives the program's `brew` install hint from it, so the
-formula is written once ([PT-D11](#PT-D11)).
+- The program takes the hand-off the `provisioners` order already performs
+  (`hostfloor.Outranking`): the host floor keeps no entry, `yolo host --` runs brew's copy on the
+  launch PATH (the exception [`HNR-D2`](../reference/host-agent-environment.md#HNR-D2) already
+  allows), and `brew upgrade`, `brew list` and `brew uninstall` continue to own the host copy.
+- When the binary is absent on the launch PATH, the host readiness act
+  ([`HNR-D1`](../reference/host-agent-environment.md#HNR-D1)) runs `brew install org/tap/tool`
+  using the same launch-PATH `brew`, process environment (`HOMEBREW_NO_AUTO_UPDATE=1`,
+  `HOMEBREW_NO_INSTALL_CLEANUP=1`, no injected credentials) and sensitive host-only output
+  boundary as the tap fetch.
+- `formula` is the only spelling. yolo derives the program's `brew` install hint from it, so the
+  formula is written once ([PT-D11](#PT-D11)).
 
 ### 4.5 Updates and offline
 
-- **Version.** Each launch resolves the version under [OQ-PT3](#OQ-PT3). If it is the same as the
-  recorded last good build, nothing downloads. Version checks happen no more often than the floor's
-  update interval, which defaults to one hour (`hostfloor.DefaultUpdateInterval`).
-- **Offline, with a last good build.** The launch uses that build and prints one line naming the
-  formula, the version and when it was fetched. The jail starts.
+- **Version.** Tap programs are evergreen ([PT-D15](#PT-D15), designer decision, reversible by the
+  owner). On a fresh jail launch, unless `agent_updates` holds the contributing pack and a
+  last-good build already exists, yolo runs `brew update` at most once per update interval
+  (`hostfloor.DefaultUpdateInterval`, 1 hour; if [`host-floor-update-cadence.md`](host-floor-update-cadence.md)
+  replaces the hourly throttle with a shared cadence, tap refreshes follow that cadence). It never
+  runs `brew upgrade` on the host's Cellar. If the formula's resolved version and checksum for the
+  jail platform match the recorded last-good build and the store entry is intact, nothing
+  downloads.
+- **Offline, with a last good build.** If `brew update` or `brew fetch` fails while a last-good
+  build exists for `(formula, platform)`, the launch uses that build and prints one line naming
+  the formula, the validated recorded version and the yolo-recorded fetch timestamp. The jail
+  starts.
 - **Offline, with nothing fetched.** This is the readiness refusal. It names the formula, the
   platform, yolo's failure category and the host-log path, and it offers
   `YOLO_ALLOW_MISSING_PROGRAMS=1`, under which the launch starts and lists the missing program.
@@ -367,20 +404,19 @@ formula is written once ([PT-D11](#PT-D11)).
   goes only once every container that recorded it is known gone, by the same tri-state check that
   retires a pack tree (`forgetGoneContainer`). A reaper that cannot ask the runtime declines rather
   than sweeping (the tri-state rule in [`AGENTS.md`](../../AGENTS.md#architecture)). Never by age.
-  macos-user's root-owned copies follow the same rule against that backend's session record.
+  macos-user's staged copies follow the same rule against that backend's session record.
   `yolo stores` lists the tap store as yolo's.
 
 ### 4.6 Trust and disclosure
 
 - **New host crossing.** Selecting a pack with a tap program makes yolo run the user's `brew` on the
   host. `brew fetch` evaluates the formula, which is Ruby from the tap. The tap is code the user
-  already runs whenever they `brew install` from it. [OQ-PT4](#OQ-PT4) keeps that true by never
+  already runs whenever they `brew install` from it. [PT-D16](#PT-D16) keeps that true by never
   tapping anything new: a pack can only name formulae from a tap the user added themselves.
-- **Who can select one.** `packs` is user-scope only today, so a jail agent cannot select a pack and
-  make the host run brew. If [`OQ-PK1`](../reference/pack-system.md#oq-pk1) admits packs from a
-  workspace config, which an agent can edit, `via: "brew"` stays honored only from user-scope packs,
-  as `provisioners` is ([PT-D10](#PT-D10)). Otherwise an agent could pull any formula from a tapped
-  private tap into the next jail.
+- **Who can select one.** `via = "brew"` is honored only from user-scope packs, as `provisioners`
+  is ([PT-D10](#PT-D10)). [`workspace-packs.md`](workspace-packs.md#WP-D1) ([`WP-D1`](workspace-packs.md#WP-D1))
+  explicitly refuses `via = "brew"` on workspace-selected packs, so an agent editing a workspace
+  config can never pull a formula from a tapped private tap into the next jail.
 - **Disclosure.** Every launch prints one line per tap program. Like the pack read and exec
   banners, the line cannot be suppressed. `yolo pack footprint` lists `brew` as a host-execution
   crossing that names the tap.
@@ -398,9 +434,11 @@ formula is written once ([PT-D11](#PT-D11)).
 | Case | What happens |
 | :--- | :--- |
 | No `brew` on the launch PATH | Readiness refusal naming `brew`, the formula and `host_path` as the fix when brew is installed but off this launch's PATH. A Linux host without Linuxbrew falls in this case |
+| `brew update` fails | Logged to the sensitive host log; the launch continues against the locally tapped formula and degrades to the last-good build if fetch also fails (with the one-line last-good notice) |
 | brew busy (*"Another active Homebrew process"*) after three retries | A fetch failure: the last good build if one exists, with a line, otherwise the readiness refusal |
-| Tap not tapped | Refusal naming `brew tap org/tap` ([OQ-PT4](#OQ-PT4)) |
-| brew download fails; the host log may show an authentication error | Refusal using yolo's fetch-failure category and host-log path, with `HOMEBREW_GITHUB_API_TOKEN` in the launch environment named as a host-side check ([OQ-PT5](#OQ-PT5)). A last good build is used if one exists, with a line saying so. No brew text reaches either line; arbitrary strategy output is not a reliable authentication classifier |
+| Tap not tapped | Refusal naming `brew tap org/tap` ([PT-D16](#PT-D16)) |
+| brew download fails; the host log may show an authentication error | Refusal using yolo's fetch-failure category and host-log path, with `HOMEBREW_GITHUB_API_TOKEN` in the launch environment named as a host-side check ([PT-D17](#PT-D17)). A last good build is used if one exists, with a line saying so. No brew text reaches either line; arbitrary strategy output is not a reliable authentication classifier |
+| Host notch `brew install` fails (binary absent at `yolo host`) | Host readiness refusal using yolo's install-failure category, the formula, the sensitive host-log path, and `YOLO_ALLOW_MISSING_PROGRAMS=1` ([PT-D14](#PT-D14)) |
 | The formula has no build for the notch's pair | Refusal naming the formula and the `<os>/<arch>` pair. The other notches are unaffected. Per the maintainer's fact this should not happen with his tap |
 | The formula's download for the pair is a source tarball, not a build | Refusal: no executable named `bin` is in the archive. yolo never builds it ([§7](#7-non-goals)) |
 | `bin` not found, or found more than once, in the archive | Refusal listing the candidates and naming the pack's `path` key |
@@ -408,7 +446,7 @@ formula is written once ([PT-D11](#PT-D11)).
 | Checksum mismatch (brew's own check) | Nothing is admitted. The launch gets yolo's fetch-failure category and host-log path, not brew's message |
 | A nested launch (yolo run inside a jail) | It never fetches and inherits nothing from the outer jail ([PT-P4](#PT-P4)). The program is missing, which is the ordinary readiness refusal, and `YOLO_ALLOW_MISSING_PROGRAMS=1` applies |
 | The launcher's arch differs from the VM's that `podman info` reports | Refusal naming both arches, before any fetch ([PT-D12](#PT-D12)) |
-| `formula` on a non-brew route, or not fully qualified | Pack validation error |
+| `formula` on a non-brew route, not fully qualified, or invalid `path` | Pack validation error |
 | Zero tap programs | No brew invocation (including no prefix probe), tap readiness work or tap-program line. macos-user still renders the static standard-path denies without brew ([PT-D9](#PT-D9)) |
 
 ### 4.8 Done looks like
@@ -416,10 +454,13 @@ formula is written once ([PT-D11](#PT-D11)).
 - A pack declares `org/tap/tool`. In a podman jail on a Mac, `tool --version` prints the Linux arm64
   build's version.
 - In the same jail, nothing holds a GitHub credential: neither `env`, nor `/proc/1/environ`, nor
-  `~/.config`, nor any mounted file, nor `<workspace>/.yolo/launch.log` after a failed fetch.
-- On macos-user, the same command runs the darwin build from the root-owned copy, and reading
-  the standard tap trees or brew environment directories in [§4.3](#43-delivery-per-backend) is
-  refused by the kernel. A zero-program launch renders the same static denies and invokes no brew.
+  `~/.config`, nor any mounted file, nor `<workspace>/.yolo/logs/launch.log` after a failed fetch.
+- On macos-user (`seatbelt-self` and `seatbelt-yolo-account`), the same command runs the darwin
+  build from the read-only staged copy, and reading the standard tap trees or brew environment
+  directories in [§4.3](#43-delivery-per-backend) is refused by the kernel. A zero-program launch
+  renders the same static denies and invokes no brew.
+- On the host (`yolo host`), a missing tap program is installed via `brew install org/tap/tool`
+  and run from Homebrew's copy, with no entry in the host floor prefix.
 - With the network down, a second launch starts and prints the last-good line. A first launch on a
   clean machine refuses and names the bypass.
 - A tap that was never tapped refuses with the `brew tap` command, and yolo has run no `brew tap`.
@@ -430,11 +471,11 @@ Columns are the four options in [§6](#6-alternatives-considered). Recommended i
 
 | Backend (jail platform) | A: stage the host's installed binary | B: in-jail brew via a broker | C+A: host tap fetch → tap store (recommended) | D: nix store |
 | :--- | :--- | :--- | :--- | :--- |
-| **macos-user** (darwin/host arch) | Works: same platform, `/opt/homebrew` readable. But it puts every brew tool on PATH, or needs a per-tool link, and depends on the user having installed the formula | No: the sandbox user cannot write `/opt/homebrew`, and a second Homebrew prefix would be per account | Works: native fetch, root-owned copy | Possible via the native store, but the credential has to go into the nix daemon |
+| **macos-user** (darwin/host arch) | Works: same platform, `/opt/homebrew` readable. But it puts every brew tool on PATH, or needs a per-tool link, and depends on the user having installed the formula | No: the sandbox user cannot write `/opt/homebrew`, and a second Homebrew prefix would be per account | Works: native fetch, read-only staged copy under `StagingRoot` | Possible via the native store, but the credential has to go into the nix daemon |
 | **podman, Linux host** (linux/host arch) | Works only with Linuxbrew on the host and a self-contained binary | Possible (brew allows root in a container), but needs a credential-adding proxy for the tap and the assets | Works: native fetch, read-only bind | Same objection as above |
 | **podman, macOS VM** (linux/VM arch) | No: the host's binary is darwin | As for a Linux host | Works: `brew fetch --os=linux`, read-only bind | Same objection as above |
 | **Apple Container** (linux/arm64) | No, as for the macOS VM | As for a Linux host | Works: as for the macOS VM, with a single-file bind | Same objection as above |
-| **Updates** | Follow the user's `brew upgrade` | A refresh in every jail | One host refresh per interval ([OQ-PT3](#OQ-PT3)) | An image or store rebuild per release |
+| **Updates** | Follow the user's `brew upgrade` | A refresh in every jail | Evergreen: one host `brew update` per interval ([PT-D15](#PT-D15)) | An image or store rebuild per release |
 | **Offline** | Whatever is installed | Nothing new, and a cold jail fails | Last good build, or a refusal with the bypass | Whatever was built |
 | **Credential location** | Host only | Host only, but behind a new live channel | Host only, used by brew alone | Copied into the daemon's netrc or `access-tokens`, which is **forbidden** |
 
@@ -482,11 +523,11 @@ Columns are the four options in [§6](#6-alternatives-considered). Recommended i
 
 | Risk | Mitigation |
 | :--- | :--- |
-| A launch started without the token (a desktop launcher, a cron job) fails to fetch | The last good build covers later launches. The refusal names the variable. [OQ-PT5](#OQ-PT5) decides whether yolo does more |
+| A launch started without the token (a desktop launcher, a cron job) fails to fetch | The last good build covers later launches. The refusal names `HOMEBREW_GITHUB_API_TOKEN` as a host-side check; yolo does not source a token ([PT-D17](#PT-D17)) |
 | A tap's custom strategy breaks on a brew upgrade, as these strategies historically have | It breaks the host first, and in the same way. The refusal names a yolo failure category and the sensitive host log, never the strategy's text |
 | `brew fetch --os=linux` from a Mac fails on a tap's strategy for reasons a Linux host would not hit | The first build step measures it on the public tap's formulae, and a real private tap repeats it once one exists |
 | The public tap proves no token path | A fixture `brew` tests the host/jail token boundary ([§9](#9-what-i-would-build-in-order)); only a later real private-tap run measures actual authentication |
-| A pack names a formula from a tap the user did not intend to expose to a jail | Disclosure on every launch, and only already-tapped taps ([OQ-PT4](#OQ-PT4)) |
+| A pack names a formula from a tap the user did not intend to expose to a jail | Disclosure on every launch, and only already-tapped taps ([PT-D16](#PT-D16)) |
 | The tap store grows with every release | Retention keeps two builds per pair plus the live ones ([§4.5](#45-updates-and-offline)) |
 
 ## 9. What I would build, in order
@@ -517,24 +558,25 @@ Columns are the four options in [§6](#6-alternatives-considered). Recommended i
      log. This tests yolo's handling of that fixture, not real private-tap authentication.
    - **Later private-tap measurement:** once the maintainer publishes one, repeat the fetch for
      every supported pair and test clone versus asset authentication, the real strategy/header
-     behavior and a launch missing its token. That measures the [OQ-PT5](#OQ-PT5) failure; it does
-     not answer the owner question.
-2. **The declaration**, with its validation: `via: "brew"`, `formula`, `path`.
-3. **The tap fetch and the tap store**: the lock, the format checks, admission, the last-good
-   record and retention. Prove these through yolo's production fetch/admission path, separately
-   from the direct brew measurement in step 1.
+     behavior and a launch missing its token ([PT-D17](#PT-D17)).
+2. **The declaration**, with its validation: `via = "brew"`, `formula`, `path` ([PT-D13](#PT-D13)).
+3. **The tap fetch and the tap store**: the update lock and per-pair lock, the format checks,
+   admission, the last-good record and retention ([PT-D15](#PT-D15), [PT-D16](#PT-D16)). Prove
+   these through yolo's production fetch/admission path, separately from the direct brew
+   measurement in step 1.
 4. **Container delivery**: a file bind plus a launcher. A nested jail can never exercise a fetch
    ([PT-P4](#PT-P4)); do not add a production bypass to make it do so. Fixture tests drive the
    opted-in fetch on a host-side launch, with a fake `brew` that supplies an archive's cache path.
    Native runs through yolo with public `swarf` must separately prove executable launch,
    read-only delivery, frozen attach bytes and last-good offline behavior on macOS podman and
    Apple Container. Fetch/cache output alone cannot close either delivery gate.
-5. **macos-user delivery**: the root-owned copy, and [PT-D9](#PT-D9)'s static standard-path
-   denies with their [`macosuserseatbelt_test.go`](../../integration/macosuserseatbelt_test.go)
-   cases. A native yolo run proves executable launch and kernel denies. A separate static-deny
-   candidate is not accepted/native evidence here and does not establish custom-prefix or alias
-   protection.
-6. **The host notch**, as [OQ-PT2](#OQ-PT2) rules.
+5. **macos-user delivery**: the read-only staged copy under `StagingRoot` (`params.StagedReads`),
+   and [PT-D9](#PT-D9)'s static standard-path denies in `DenyDefaultProfile` with their
+   [`macosuserseatbelt_test.go`](../../integration/macosuserseatbelt_test.go) cases. A native yolo
+   run proves executable launch and kernel denies. A separate static-deny candidate is not
+   accepted/native evidence here and does not establish custom-prefix or alias protection.
+6. **The host notch**: brew's copy via `hostfloor.Outranking` and `brew install` in the host
+   readiness act when absent ([PT-D14](#PT-D14)).
 7. **Disclosure and footprint**, and the user-guide page for a private tap.
 
 **Tests to write.** Each fails if its call site is deleted, not only its callee:
@@ -552,7 +594,7 @@ Columns are the four options in [§6](#6-alternatives-considered). Recommended i
   naming both, before any `brew` runs.
 - **Nested.** A launch inside a jail runs no `brew`, and the tap program reports as missing.
 - **Token stays host-side.** With the fixture `brew` requiring the token, the token's value
-  appears in no jail environment, mounted file, `launch.log` or refusal text. On failure the
+  appears in no jail environment, mounted file, `<workspace>/.yolo/logs/launch.log` or refusal text. On failure the
   fixture writes a sentinel secret as plain stderr, URL userinfo and an Authorization header;
   all forms stay only in the sensitive host log, and the launch shows a yolo-generated category
   and log path. Removing output capture at the production call site must fail the test.
@@ -569,112 +611,33 @@ Columns are the four options in [§6](#6-alternatives-considered). Recommended i
 
 ## Open Questions
 
-1. 💬 <a id="OQ-PT1"></a>**OQ-PT1: Is a tap program declared in a pack, or in a config key?**
-
-   Settles where the user writes `org/tap/tool`.
-
-   - **Pack `program` with `via: "brew"`.** Inherits the jail and host readiness acts, the
-     launchers and the disclosure. The tap repository can ship a dedicated pack subdirectory,
-     never its root. Costs a few lines of `pack.json`, or an entry in the local pack.
-   - **A user-scope key, for example `brew_programs: ["org/tap/tool"]`.** One line per tool, like
-     `mise_tools`. Needs its own plumbing for each notch, and puts a tool vocabulary into core.
-
-   <!-- vantage: oq id=OQ-PT1 leaning="Pack program — everything a program needs already exists for packs, and the local pack makes it nearly one line." -->
-
-   _Leaning:_ Pack program — everything a program needs already exists for packs, and the local pack makes it nearly one line.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 <a id="OQ-PT2"></a>**OQ-PT2: At the host, does a tap program run brew's copy or a yolo floor copy?**
-
-   Settles who owns the host's copy, and whether `brew upgrade` updates it.
-
-   - **brew's copy.** The existing `provisioners` hand-off, with the readiness act running
-     `brew install` for a missing one. The user's Homebrew owns the copy, and `brew upgrade`,
-     `brew list` and `brew uninstall` behave as usual. yolo writes into the user's Homebrew.
-   - **Floor copy.** yolo places the tap store's host build in its floor prefix. The host and jail
-     versions are identical by construction. A brew-installed copy, if the user has one, becomes a
-     second copy.
-
-   <!-- vantage: oq id=OQ-PT2 leaning="brew's copy — the host is where this tap already works, and a second copy beside the user's Homebrew helps nobody." -->
-
-   _Leaning:_ brew's copy — the host is where this tap already works, and a second copy beside the user's Homebrew helps nobody.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 <a id="OQ-PT3"></a>**OQ-PT3: Which version does a launch deliver, and who refreshes the tap?**
-
-   Settles evergreen versus reproducible, and whether yolo runs `brew update`, which updates
-   every tap and homebrew/core, not only this one.
-
-   - **Evergreen.** On the floor's update interval yolo runs `brew update`, which brew's own
-     auto-update would also run on the user's next brew command, and delivers the tap's current
-     version. It matches agent CLIs ([`program-delivery.md`
-     §3.5](program-delivery.md#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)).
-   - **Follow the tap as the user left it.** yolo never runs `brew update`, so versions move only
-     when the user runs brew.
-   - **Pinned in the pack.** Reproducible, but every release needs a pack edit.
-
-   <!-- vantage: oq id=OQ-PT3 leaning="Evergreen — these are the user's own tools, like agent CLIs, and brew's auto-update already makes the same change." -->
-
-   _Leaning:_ Evergreen — these are the user's own tools, like agent CLIs, and brew's auto-update already makes the same change.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 <a id="OQ-PT4"></a>**OQ-PT4: Does yolo ever run `brew tap` itself?**
-
-   Settles whether a pack can bring a new tap's Ruby onto the host.
-
-   - **Never.** A missing tap is a refusal naming `brew tap org/tap`. A pack can only use taps the
-     user added. Setting up a new machine takes one manual command.
-   - **Tap on first use.** No manual step, but selecting a pack becomes enough to run a new
-     repository's code on the host with the user's credentials.
-
-   <!-- vantage: oq id=OQ-PT4 leaning="Never — one command per machine buys the rule that a pack cannot introduce host code the user never tapped." -->
-
-   _Leaning:_ Never — one command per machine buys the rule that a pack cannot introduce host code the user never tapped.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-5. 💬 <a id="OQ-PT5"></a>**OQ-PT5: When the launch environment lacks `HOMEBREW_GITHUB_API_TOKEN`, does yolo supply one?**
-
-   A tap strategy reads only that variable, so a launch from a desktop launcher fails where a
-   terminal launch works.
-
-   - **No.** Refuse, or use the last good build, and name the variable. yolo never handles a token
-     ([PT-P2](#PT-P2)).
-   - **Yes, from the host's `gh auth token` or keychain.** The fetch always works, but yolo becomes a
-     host-side credential handler, which it is nowhere else.
-
-   <!-- vantage: oq id=OQ-PT5 leaning="No — the last good build covers most launches, and yolo staying out of the credential is the property this design rests on." -->
-
-   _Leaning:_ No — the last good build covers most launches, and yolo staying out of the credential is the property this design rests on.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. All five filed questions ([OQ-PT1](#OQ-PT1)–[OQ-PT5](#OQ-PT5)) are settled as designer
+decisions (reversible by the owner) in the [Decision Ledger](#decision-ledger).
 
 ## Decision Ledger
 
-Implementation decisions made while designing. Each one is reversible, and none needs a ruling.
+All seventeen decisions below are **designer decisions (reversible by the owner)** — none is an
+owner ruling, and the owner may overturn any of them before or after implementation.
 
-| ID | Ruling / Decision | Date | Settled in | Built |
+| ID | Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="PT-D1"></a>PT-D1 | The fetch runs host-side only, on a launch's fresh-container branch after the attach decision (and in the host readiness act if [OQ-PT2](#OQ-PT2) picks a floor copy). An attach and a nested launch never fetch | 2026-10-08 | [§4.2](#42-the-tap-fetch), [§4.7](#47-failure-paths) | — |
-| <a id="PT-D2"></a>PT-D2 | yolo runs the launch PATH's `brew` as the user, in yolo's own process environment plus `HOMEBREW_NO_AUTO_UPDATE=1` and `HOMEBREW_NO_INSTALL_CLEANUP=1`, and adds no credential. Raw brew output goes only to a sensitive host log; the launch stream gets yolo-generated categories and that log's path, never arbitrary brew text | 2026-10-08 | [§4.2](#42-the-tap-fetch) | — |
-| <a id="PT-D3"></a>PT-D3 | The tap store is content-addressed (`<sha256>/<bin>`, `0555`), lives in the state directory beside `pack-binaries` and never under `cache/`, admits by atomic rename, and is never mounted whole | 2026-10-08 | [§4.2](#42-the-tap-fetch), [§4.3](#43-delivery-per-backend) | — |
-| <a id="PT-D4"></a>PT-D4 | yolo checks every admitted file: the executable format matches the jail platform, and a Linux interpreter is not under a Homebrew prefix | 2026-10-08 | [§4.2](#42-the-tap-fetch) | — |
-| <a id="PT-D5"></a>PT-D5 | Container jails get one read-only file bind per program, and macos-user gets a root-owned copy. Each is reached through a generated launcher, and no PATH entry is added | 2026-10-08 | [§4.3](#43-delivery-per-backend) | — |
-| <a id="PT-D6"></a>PT-D6 | One host lock per `(formula, platform)`, and three retries two seconds apart when brew reports another active process. A last-good record per pair. Retention keeps current, previous and live digests, live meaning recorded beside a pack tree's `.live` by a container not known gone | 2026-10-08 | [§4.2](#42-the-tap-fetch), [§4.5](#45-updates-and-offline) | — |
-| <a id="PT-D7"></a>PT-D7 | Offline: use the last good build and print a line. With nothing fetched, the readiness refusal with `YOLO_ALLOW_MISSING_PROGRAMS=1` | 2026-10-08 | [§4.5](#45-updates-and-offline) | — |
-| <a id="PT-D8"></a>PT-D8 | One disclosure line per tap program on every launch, and a `brew` host-execution row in `yolo pack footprint` | 2026-10-08 | [§4.6](#46-trust-and-disclosure) | — |
-| <a id="PT-D9"></a>PT-D9 | Every macos-user launch emits static read-denies for the standard Apple-silicon and Intel tap/environment paths and system Homebrew environment directory, without probing brew. Custom prefixes, unlisted aliases and outward symlink targets are not established by those rules; delivery using them remains unsupported pending opted-in discovery and kernel proof | 2026-10-08 | [§4.3](#43-delivery-per-backend) | — |
-| <a id="PT-D10"></a>PT-D10 | `via: "brew"` is honored only from user-scope packs, whatever [`OQ-PK1`](../reference/pack-system.md#oq-pk1) later admits from a workspace config | 2026-10-08 | [§4.6](#46-trust-and-disclosure) | — |
-| <a id="PT-D11"></a>PT-D11 | `formula` is the one spelling. The `brew` install hint is derived from it, never written beside it | 2026-10-08 | [§4.4](#44-the-host-notch) | — |
-| <a id="PT-D12"></a>PT-D12 | Each notch's pair comes from the [§4.2](#42-the-tap-fetch) table: host brew's native platform at the host, `macosUserJailPlatform` on macos-user, `containerJailPlatform` on the container backends. On podman the arch is checked against `podman info`'s `host.arch` and a disagreement refuses. Nested jails get no pair | 2026-10-08 | [§4.2](#42-the-tap-fetch) | — |
+| <a id="PT-D1"></a>PT-D1 | *Designer decision (reversible by the owner).* The tap fetch runs host-side only, on a jail launch's fresh-container or fresh-sandbox branch after the attach decision. `yolo host`, an attach, and a nested launch never run a tap fetch | 2026-10-08 (updated 2026-12-02) | [§4.2](#42-the-tap-fetch), [§4.7](#47-failure-paths) | — (unbuilt) |
+| <a id="PT-D2"></a>PT-D2 | *Designer decision (reversible by the owner).* yolo runs the launch PATH's `brew` as the user, in yolo's own process environment plus `HOMEBREW_NO_INSTALL_CLEANUP=1` (and `HOMEBREW_NO_AUTO_UPDATE=1` on non-`update` invocations), and adds no credential. Raw brew output goes only to a sensitive host log (`0700` dir, `0600` file); the launch stream gets yolo-generated categories and that log's path, never arbitrary brew text | 2026-10-08 (updated 2026-12-02) | [§4.2](#42-the-tap-fetch) | — (unbuilt) |
+| <a id="PT-D3"></a>PT-D3 | *Designer decision (reversible by the owner).* The tap store is content-addressed (`<sha256>/<bin>`, `0555`), lives in the state directory beside `pack-binaries` and never under `cache/`, admits by atomic rename, and is never mounted whole | 2026-10-08 | [§4.2](#42-the-tap-fetch), [§4.3](#43-delivery-per-backend) | — (unbuilt) |
+| <a id="PT-D4"></a>PT-D4 | *Designer decision (reversible by the owner).* yolo checks every admitted file: the executable format matches the jail platform, and a Linux interpreter is not under a Homebrew prefix | 2026-10-08 | [§4.2](#42-the-tap-fetch) | — (unbuilt) |
+| <a id="PT-D5"></a>PT-D5 | *Designer decision (reversible by the owner).* Container jails get one read-only file bind per program, and macos-user (`seatbelt-self` and `seatbelt-yolo-account`) gets a read-only staged copy under `StagingRoot` granted via `params.StagedReads`. Each is reached through a generated launcher, and no PATH entry is added | 2026-10-08 (updated 2026-12-02) | [§4.3](#43-delivery-per-backend) | — (unbuilt) |
+| <a id="PT-D6"></a>PT-D6 | *Designer decision (reversible by the owner).* One host-wide lock covers `brew update`, one host lock per `(formula, platform)` covers fetch/admit/record, and three retries two seconds apart handle brew reporting another active process. A last-good record per pair. Retention keeps current, previous and live digests, live meaning recorded beside a pack tree's `.live` by a container not known gone (or an active macos-user session) | 2026-10-08 (updated 2026-12-02) | [§4.2](#42-the-tap-fetch), [§4.5](#45-updates-and-offline) | — (unbuilt) |
+| <a id="PT-D7"></a>PT-D7 | *Designer decision (reversible by the owner).* Offline: use the last good build and print a line. With nothing fetched, the readiness refusal with `YOLO_ALLOW_MISSING_PROGRAMS=1` | 2026-10-08 | [§4.5](#45-updates-and-offline) | — (unbuilt) |
+| <a id="PT-D8"></a>PT-D8 | *Designer decision (reversible by the owner).* One disclosure line per tap program on every launch, and a `brew` host-execution row in `yolo pack footprint` | 2026-10-08 | [§4.6](#46-trust-and-disclosure) | — (unbuilt) |
+| <a id="PT-D9"></a>PT-D9 | *Designer decision (reversible by the owner).* Every macos-user launch emits static closing read-denies in `DenyDefaultProfile` for `/opt/homebrew/Library/Taps`, `/usr/local/Homebrew/Library/Taps`, `/opt/homebrew/etc/homebrew`, `/usr/local/etc/homebrew`, and `/etc/homebrew` + `/private/etc/homebrew`, without probing brew. Custom prefixes, unlisted aliases and outward symlink targets are not established by those rules; delivery using them remains unsupported pending opted-in discovery and kernel proof | 2026-10-08 (updated 2026-12-02) | [§4.3](#43-delivery-per-backend) | — (unbuilt) |
+| <a id="PT-D10"></a>PT-D10 | *Designer decision (reversible by the owner).* `via = "brew"` is honored only from user-scope packs; [`workspace-packs.md`](workspace-packs.md#WP-D1) ([`WP-D1`](workspace-packs.md#WP-D1)) refuses it on workspace-selected packs | 2026-10-08 (updated 2026-12-02) | [§4.6](#46-trust-and-disclosure) | — (unbuilt) |
+| <a id="PT-D11"></a>PT-D11 | *Designer decision (reversible by the owner).* `formula` is the one spelling. The `brew` install hint is derived from it, never written beside it | 2026-10-08 | [§4.4](#44-the-host-notch) | — (unbuilt) |
+| <a id="PT-D12"></a>PT-D12 | *Designer decision (reversible by the owner).* Each notch's pair comes from the [§4.2](#42-the-tap-fetch) table: host brew's native platform at the host, `macosUserJailPlatform` on macos-user, `containerJailPlatform` on the container backends. On podman the arch is checked against `podman info`'s `host.arch` and a disagreement refuses. Nested jails get no pair | 2026-10-08 | [§4.2](#42-the-tap-fetch) | — (unbuilt) |
+| <a id="PT-D13"></a><a id="OQ-PT1"></a>PT-D13 ([OQ-PT1](#OQ-PT1)) | *Designer decision (reversible by the owner).* **Declare tap programs as pack `[[program]]` entries with `via = "brew"` and `formula = "org/tap/tool"`** (legacy `pack.json` equivalent accepted). Inherits jail/host readiness acts, generated launchers, collision checks, disclosure, `yolo pack footprint`, and `WP-D1`'s workspace-pack refusal; the conventional local pack (`~/.config/yolo-jail/local/pack.toml`) provides zero-setup personal declarations, and a private tap repo may ship a dedicated pack subdirectory (never its root). Rejected alternative: **a user-scope `brew_programs` config key** (duplicates per-notch plumbing and introduces a tool vocabulary into core). | 2026-12-02 | [§4.1](#41-declaration) | — (unbuilt) |
+| <a id="PT-D14"></a><a id="OQ-PT2"></a>PT-D14 ([OQ-PT2](#OQ-PT2)) | *Designer decision (reversible by the owner).* **At the host notch (`yolo host`), a tap program runs brew's own copy.** Uses the existing `hostfloor.Outranking` / `HNR-D2` hand-off (the floor keeps no entry, and `brew upgrade`/`list`/`uninstall` keep owning the host copy), while the host readiness act (`HNR-D1`) runs `brew install <formula>` when the binary is absent on the launch PATH (using the same launch-PATH `brew`, process environment, and sensitive host-only output boundary as the tap fetch). Rejected alternative: **a yolo floor copy from the tap store** (creates a second copy beside the user's Homebrew on the host). | 2026-12-02 | [§4.2](#42-the-tap-fetch), [§4.4](#44-the-host-notch), [§4.7](#47-failure-paths) | — (unbuilt) |
+| <a id="PT-D15"></a><a id="OQ-PT3"></a>PT-D15 ([OQ-PT3](#OQ-PT3)) | *Designer decision (reversible by the owner).* **Evergreen delivery: refresh via `brew update` at most once per update interval (`hostfloor.DefaultUpdateInterval`, 1 hour; following any shared cadence change from [`host-floor-update-cadence.md`](host-floor-update-cadence.md)), without running `brew upgrade` on the host's Cellar.** Skips `brew update` when `agent_updates` holds the contributing pack and a last-good build already exists; degrades cleanly to the locally tapped formula / last-good build if `brew update` fails. Matches agent CLIs ([`program-delivery.md` §3.5](program-delivery.md#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)). Rejected alternatives: **follow the tap as the user left it** (jails drift when the user rarely runs `brew` manually); **pinned in the pack** (requires a pack edit on every release of the user's own tools). | 2026-12-02 | [§4.2](#42-the-tap-fetch), [§4.5](#45-updates-and-offline), [§4.7](#47-failure-paths) | — (unbuilt) |
+| <a id="PT-D16"></a><a id="OQ-PT4"></a>PT-D16 ([OQ-PT4](#OQ-PT4)) | *Designer decision (reversible by the owner).* **yolo never runs `brew tap` itself.** A missing tap is a refusal naming `brew tap org/tap` before any fetch runs. One manual command per machine preserves the trust boundary that a pack cannot introduce a new repository's Ruby code onto the host with the user's git credentials. Rejected alternative: **tap on first use** (lets selecting a pack execute an untapped repository's code on the host). | 2026-12-02 | [§4.2](#42-the-tap-fetch), [§4.6](#46-trust-and-disclosure), [§4.7](#47-failure-paths) | — (unbuilt) |
+| <a id="PT-D17"></a><a id="OQ-PT5"></a>PT-D17 ([OQ-PT5](#OQ-PT5)) | *Designer decision (reversible by the owner).* **yolo never supplies or injects `HOMEBREW_GITHUB_API_TOKEN` when the launch environment lacks it.** Preserves [PT-P2](#PT-P2): yolo stays out of host credential handling. A last-good build covers launches without the token (with a one-line notice); otherwise the launch refuses with yolo's fetch-failure category, the sensitive host-log path, and `HOMEBREW_GITHUB_API_TOKEN` named as a host-side check. Rejected alternative: **sourcing a token from `gh auth token` or the macOS Keychain** (turns yolo into a host-side credential handler). | 2026-12-02 | [§4.2](#42-the-tap-fetch), [§4.7](#47-failure-paths), [§8](#8-risks) | — (unbuilt) |
 
 ## Appendix A. Homebrew sources
 

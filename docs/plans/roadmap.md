@@ -158,6 +158,17 @@ needs a ruling or a Mac sits in the others.
      `.github/workflows/ac-volume-probe.yml` on `container` 1.5.0 to verify P3 (volume nested
      inside virtiofs `/workspace`), `lost+found`, and the per-VM volume ceiling, then complete
      [vm-local-volumes-plan.md](../design/vm-local-volumes-plan.md).
+   - [Private-tap programs (`PT-D1`–`PT-D17`)](../design/private-tap-programs.md#decision-ledger):
+     [OQ-PT1](../design/private-tap-programs.md#OQ-PT1)–[OQ-PT5](../design/private-tap-programs.md#OQ-PT5)
+     are settled as designer decisions [PT-D13](../design/private-tap-programs.md#PT-D13)–[PT-D17](../design/private-tap-programs.md#PT-D17)
+     (reversible by the owner): declare tap programs as pack `[[program]]` entries with
+     `via = "brew"` and `formula = "org/tap/tool"` (user-scope only, refused by `WP-D1` at
+     workspace scope); run brew's own copy at `yolo host` (with `brew install` in the host
+     readiness act when absent); refresh evergreen via `brew update` at most once per update
+     interval (honoring `agent_updates` holds, without `brew upgrade`); never run `brew tap`;
+     and never supply or inject `HOMEBREW_GITHUB_API_TOKEN`. First build step is the Mac
+     `brew fetch --os/--arch` measurement against public `mschulkind-oss/homebrew-tap` `swarf`
+     and `polyclav`.
 
 ## Independent design review
 
@@ -203,9 +214,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 8. Rulings holding other builds:
    [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); and [the boundary broker's write kinds for every
    workspace](../design/boundary-broker.md#OQ-BB23).
-
-11. The maintainer's 2026-10-08 request for [tools from a private Homebrew tap in every jail](../design/private-tap-programs.md),
-    [OQ-PT1](../design/private-tap-programs.md#OQ-PT1) to [OQ-PT5](../design/private-tap-programs.md#OQ-PT5).
 
 12. Provider rulings later work builds on: [whether the natively-implements rule reaches a list a pack
    declares](../design/pi-codex-provider-shadowing.md#OQ-4); [what `-p` names](../design/providers-and-profiles-redesign.md#OQ-PP1),
