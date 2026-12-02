@@ -1,9 +1,9 @@
 ---
 status: current
-stage: DESIGN
-next: "Rule OQ-MC2 (old pi and leftover mcp-adapter.json at the host)"
+stage: DECIDED
+next: "Build MC-D1 (yolo check at the host warning on leftover retireIfMatchesRender files such as ~/.pi/agent/mcp-adapter.json with exact rm, and on an installed program below an advisory minimum version such as pi < 0.99.0 with the update command)"
 verified: 2026-12-02
-verified_commit: 9b0d46ea8
+verified_commit: 2f7d7c913
 covers:
   - internal/entrypoint/mcp.go
   - internal/packload/mcpcompose.go
@@ -32,7 +32,7 @@ summary: "How MCP and LSP server config reaches an agent: one canonical server t
 
 # MCP and LSP configuration — one table, projected per tool
 
-**Status:** Verified 2026-12-02 against `9b0d46ea8`.
+**Status:** Verified 2026-12-02 against `2f7d7c913`.
 UNMEASURED: no `claude` session has been started against the generated LSP plugin — the facts
 about Claude's plugin loader were read statically from its bundle, and by the no-agent-tests
 rule a live check is a human's ([Claude's LSP route](#lsp-claudes-route-is-a-generated-plugin)).
@@ -56,7 +56,7 @@ posture's flags by hand (no launcher in that home), and the server answered `ini
 `list_pages` call with `about:blank`. UNMEASURED: no agent has been started against an entry the
 pack composed, at any notch, and nothing has run on a Mac; unit tests run the wrapper against
 stand-ins and `yolo host apply --assert` against a fake Node distribution.
-**Needs your ruling:** [OQ-MC2](#OQ-MC2).
+**Needs your ruling:** None. ([MC-D1](#MC-D1) is settled as a designer decision that the owner may overturn.)
 
 MCP config is **pack-declarative**. Core builds **one** canonical server table from the
 user's config and the selected packs' `mcp` entries — pack entries under the user's, custom
@@ -558,7 +558,12 @@ the rulings are [AM-R1 and AM-R2](../design/agent-directory-map.md#13-decision-l
   `yolo host apply --revert` runs under `host_management = "none"` (refused under `own` and
   retired `assert`) and withdraws only the computed leaves yolo recorded writing (`CO-D12`,
   `internal/entrypoint/hostrevert.go`), keeping your own servers in place. Host apply deletes
-  nothing, so a `mcp-adapter.json` at the host is left as it is.
+  nothing, so a `mcp-adapter.json` at the host is left as it is. Under [MC-D1](#MC-D1) (designer
+  decision, 2026-12-02, reversible by the owner; unbuilt), there is no hard version floor on `pi`
+  and no host-side deletion; instead, `yolo check` at the host warns on any leftover
+  `retireIfMatchesRender` file (`~/.pi/agent/mcp-adapter.json`) with the exact `rm` command, and
+  on a host `pi` older than `0.99.0` (which has no built-in MCP client) with the one command that
+  updates it.
 
 **pi-mcp-adapter duplicates pi's own client.** The two load side by side: pi leaves its own
 client out only for an extension that registers `/mcp` while extensions load
@@ -976,36 +981,35 @@ an agent's MCP file lacks a pack's server; and the capability census behind
 `required_capabilities` (`config.CapabilitySatisfiers`) counts a `provides` in your
 `mcp_servers` and not in a pack's entry. No shipped pack's entry declares `provides`.
 
-**Open for pi's MCP files.** One call remains open below: what yolo does about an old pi or a
-leftover `mcp-adapter.json` at the host ([OQ-MC2](#OQ-MC2)). The companion call, [OQ-MC1](#OQ-MC1),
-dissolved once `host_management: "assert"` retired ([OQ-CO14](config-ownership.md#oq-co14)) and
-`--revert` moved to leaf-grain withdrawal (`CO-D12`). Also not ruled: whether
-`~/.config/mcp/mcp.json` is still written now that pi-subagents 0.74.0 runs `mcp:` tools from pi's
-own client, and whether yolo does anything for a pi-mcp-adapter user beyond saying the two clients
-duplicate each other.
+**Host `yolo check` warnings for old `pi` and leftover `mcp-adapter.json` ([MC-D1](#MC-D1)).**
+[OQ-MC2](#OQ-MC2) is settled as designer decision [MC-D1](#MC-D1) (2026-12-02, reversible by the
+owner; unbuilt): no hard version floor on `pi` and no host-side deletion. Instead, `yolo check`
+at the host (observe-only, never in a jail) warns on two pack-declared conditions with the one
+command that fixes each:
 
-- 💬 <a id="OQ-MC2"></a>**[`OQ-MC2`](#OQ-MC2) — what does yolo do about an old pi, or a leftover
-  `mcp-adapter.json`, at the host?** Filed 2026-10-02 with [OQ-MC1](#OQ-MC1). A pi older than 0.99.0 has no
-  MCP client and starts none of the servers in `mcp.json`, and host apply deletes nothing, so a
-  `mcp-adapter.json` at the host stays, and pi-mcp-adapter keeps loading it.
+1. **Leftover retired host surface files (`retireIfMatchesRender`):** for any selected pack
+   surface declaring `retireIfMatchesRender` (for `pi/mcp`, `mcp-adapter.json` beside
+   `~/.pi/agent/mcp.json`), when that sibling path exists in the real home (checked with `lstat`,
+   without following symlinks), warn naming the file and giving the exact `rm <path>` command.
+2. **Programs below an advisory minimum version:** a pack's `[[program]]` may declare an advisory
+   minimum version and reason (for `packs/pi/pack.toml`, `"0.99.0"` — older `pi` releases have no
+   built-in MCP client reading `~/.pi/agent/mcp.json`). When `yolo check` at the host observes the
+   copy `yolo host -- <bin>` would run (from `hostfloor.Record.Version` when floor-provisioned, or
+   via `probe_args` with a short timeout when outside the floor on PATH; silent when absent or
+   unparseable) at a version strictly below that advisory floor (`packdecl.CompareVersions`), warn
+   naming both versions and the one update command (`yolo host -- pi` / `yolo host apply --assert`
+   for a floor-managed copy, or `npm install -g @earendil-works/pi-coding-agent@latest` derived
+   from `package` for a PATH-managed copy).
 
-  - **(a) A version floor and a deletion.** The pi pack requires pi 0.99.0, and host apply
-    retires a host `mcp-adapter.json` by the exact-match rule a jail boot uses.
-  - **(b) No floor and no deletion; `yolo check` at the host names each.** It names an old pi with
-    the `npm` command that updates it, and a leftover `mcp-adapter.json` with the exact `rm`.
-  - **(c) Nothing.**
-
-  <!-- vantage: question id=OQ-MC2 leaning="(b): no version floor and no deletion; yolo check at the host names an old pi and a leftover mcp-adapter.json, each with the one command that fixes it, which is the happy path principle's one-command step." -->
-
-  _Leaning:_ **(b).** It is the [happy path principle](happy-path-principle.md)'s one-command step,
-  and it deletes nothing in a real home.
-
-  **Answer:**
-  > _(empty — fill in when decided)_
+The companion call, [OQ-MC1](#OQ-MC1), dissolved once `host_management: "assert"` retired
+([OQ-CO14](config-ownership.md#oq-co14)) and `--revert` moved to leaf-grain withdrawal (`CO-D12`).
+Also not ruled: whether `~/.config/mcp/mcp.json` is still written now that pi-subagents 0.74.0
+runs `mcp:` tools from pi's own client, and whether yolo does anything for a pi-mcp-adapter user
+beyond saying the two clients duplicate each other.
 
 ## Current values
 
-Verified 2026-12-02 against `9b0d46ea8`. The prose
+Verified 2026-12-02 against `2f7d7c913`. The prose
 above explains what each of these is for; this table is the only place the values themselves
 are stated.
 
@@ -1057,6 +1061,7 @@ for the host half of Claude's plugin. The `OQ-MP` and `MP-D` rows came from the 
 | <a id="lsp-i6"></a>[`LSP-I6`](#lsp-i6) | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* The **reserved-name skip is a `--verbose` line**, not a warning | A fence is a pack's deliberate declaration, nothing is wrong, and the skills report already puts a skipped entry's line on demand. |
 | Orphan-file cleanup ([`config-migration-to-prism.md`](config-migration-to-prism.md#the-two-sidecars-are-different-kinds-of-thing)) | A retired sidecar is deleted by the surface's owner on first composed render, as **data** rather than Go | It was the last thing left in the per-agent render functions besides the computed layer, and keeping it in Go would keep those functions alive for a one-shot cleanup. |
 | <a id="OQ-MC1"></a>[**OQ-MC1**](#OQ-MC1) | *Dissolved by the designer (2026-12-02, not an owner ruling; the owner may reopen).* Host ownership of `pi/mcp`'s `mcpServers` table no longer holds either fault the question named | Both faults arose under the retired `host_management: "assert"` ([OQ-CO14](config-ownership.md#oq-co14)) and top-level-key `--revert`. Under `own`, `pi/mcp` composes through `stateful`, and `--revert` (under `none`) now withdraws only the computed leaves yolo recorded writing (`CO-D12`, `internal/entrypoint/hostrevert.go`). |
+| <a id="MC-D1"></a><a id="OQ-MC2"></a>[**MC-D1**](#MC-D1) ([OQ-MC2](#OQ-MC2)) | *Designer decision (2026-12-02, reversible by the owner; unbuilt).* **Option (b): no hard version floor and no host-side deletion; `yolo check` at the host warns on each condition with the one command that fixes it**, driven generically from pack declarations (`retireIfMatchesRender` for leftover host surface files such as `~/.pi/agent/mcp-adapter.json` → exact `rm <path>`; an advisory minimum version on `[[program]]` such as `0.99.0` on `pi` → update command for the floor or PATH copy) | Follows the [happy path principle](happy-path-principle.md) while keeping `yolo host apply` free of host-home deletions and core free of agent-name switches. Rejected alternatives: **(a)** a hard version floor and host-side deletion (deletes in a real home and refuses launches/applies over an advisory floor) and **(c)** doing nothing (leaves an older host `pi` or a leftover `mcp-adapter.json` failing silently or duplicating servers with no one-command remedy). |
 | <a id="OQ-MP1"></a>[**OQ-MP1**](#OQ-MP1) | `sequential-thinking` is **dropped with no replacement**: not migrated, not re-homed into a pack (ruled before the design was drafted, 2026-09-12) | A preset only it needed was core keeping its own list of servers. The cost is stated, not softened: the user's own entry has no install channel (`npx -y` covers it), bypasses [the wrapper](#the-gap-a-custom-server-bypasses-the-wrapper), and leaves the server refresh set, so nothing keeps it current. An unmanaged server is unmanaged. |
 | <a id="OQ-MP2"></a>[**OQ-MP2**](#OQ-MP2) | `chrome-devtools` becomes a **builtin pack**, *"because that has hairy config to get right"* (2026-09-12) | The sandbox flags, the browser search and the posture split are the tool's dialect, which is a pack's business ([principle 2](pack-system.md)). |
 | <a id="OQ-MP3"></a>[**OQ-MP3**](#OQ-MP3) | A new **`mcp` kind**, composed into `mcp_servers` the way `provider` composes into `providers`; exclusive by server name, never review-worthy (2026-09-20) | A server is data in an agent-neutral table, so the pack declares the entry and each agent pack projects it; a `files`-only or hook-only pack would put the dialect back in core. |

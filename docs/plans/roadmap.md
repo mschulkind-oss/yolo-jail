@@ -103,6 +103,12 @@ needs a ruling or a Mac sits in the others.
      directory equal to a pack's state dir and nest container session homes at
      `<dir>/.yolo-sessions/<id>/<base>`; build `SP-D40`, verify in codex's source (without running it)
      that unknown top-level entries are ignored, list codex's shared names, and declare codex.
+   - [Host `yolo check` warnings for old `pi` and leftover `mcp-adapter.json` (MC-D1)](../reference/mcp-configuration.md#MC-D1):
+     [OQ-MC2](../reference/mcp-configuration.md#OQ-MC2) is settled as designer decision
+     [MC-D1](../reference/mcp-configuration.md#MC-D1) (reversible by the owner): no hard version floor
+     and no host-side deletion; `yolo check` at the host warns on leftover `retireIfMatchesRender`
+     files (`~/.pi/agent/mcp-adapter.json`) with exact `rm`, and on installed programs below a
+     pack-declared advisory minimum version (`pi < 0.99.0`) with the one update command.
 
 ## Independent design review
 
@@ -127,9 +133,8 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    verification needs podman on a Mac.
 
 2. Rulings that hold a defect's fix: [`--no-daemon` for in-jail `codex`](../research/codex-background-service.md#OQ-CDX3), since `codex agents` starts
-   the daemon yolo turns off; [whose OpenAI login host pi uses](../design/pi-host-openai-auth.md), since its first
-   refresh replaces yours; and [a leftover `mcp-adapter.json` at the host](../reference/mcp-configuration.md#OQ-MC2),
-   which host apply never deletes and pi keeps loading, with [OQ-MC1](../reference/mcp-configuration.md#OQ-MC1).
+   the daemon yolo turns off; and [whose OpenAI login host pi uses](../design/pi-host-openai-auth.md), since its first
+   refresh replaces yours.
 
 4. Calls filed 2026-11-12, each holding a build: [OQ-GW16](../design/github-write-scopes.md#OQ-GW16), on REST deletes,
    holds [the GitHub work-kinds plan](../design/github-write-scopes-plan.md)'s Task 2 (Task 1 is built);
