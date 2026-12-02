@@ -134,6 +134,14 @@ needs a ruling or a Mac sits in the others.
      explicit `yolo programs remove` while excluding it from `programs.autoprune`; and admit a
      documented vendor-compatibility hold exception under P6, keeping `packs/omp`'s `@0.15.3` pin
      with its version-specific couplings recorded beside `package` in `packs/omp/pack.toml`.
+   - [Conditional `wire-bridge` need on `packs/bedrock` (`BR-D27`)](../design/bedrock-plumbing.md#BR-D27):
+     [OQ-BR24](../design/bedrock-plumbing.md#OQ-BR24) is settled as designer decision
+     [BR-D27](../design/bedrock-plumbing.md#BR-D27) (reversible by the owner): keep `bedrock`
+     decoupled from agent packs (`e32bfe427`) and add
+     `{ pack = "wire-bridge", when_bins = ["copilot", "oh-omp"] }` to `packs/bedrock/pack.toml`'s
+     `needs`, so `packs = ["copilot", "bedrock"]` and `["omp", "bedrock"]` carry plain `-p bedrock`
+     (and `-p bedrock-key`) through the bridge without adding `bedrock` or an idle bridge to
+     non-Bedrock jails.
 
 ## Independent design review
 
@@ -177,7 +185,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    tell each workspace's agent exactly how to finish a change according to the grants that workspace was approved.
 
 8. Rulings holding other builds:
-   [whether copilot and oh-omp alone get `-p bedrock`](../design/bedrock-plumbing.md#OQ-BR24);
    [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); [whether a Mac fork build
    installs its base's `node_floor` first](../design/forked-programs-as-packs.md#OQ-FP11), beside the maintainer
    naming the real forked program its measurement needs; and [the boundary broker's write kinds for every

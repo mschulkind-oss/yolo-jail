@@ -1,9 +1,9 @@
 ---
 title: "Bedrock plumbing: which transport reaches Bedrock in each agent, and what you type"
 date: 2026-09-04
-status: in-review
-stage: DESIGN
-next: "Measure pi's supplied-model Bedrock Converse via route for §12 step 8.3; implementation is built, but live AWS/Pi proof is not recorded"
+status: accepted
+stage: DECIDED
+next: "Build BR-D27 (add conditional wire-bridge need for copilot/oh-omp to packs/bedrock/pack.toml), then measure live Bedrock turns for codex, opencode, and pi (native and Converse via route)"
 depends-on:
   - wire-bridge-gateway.md
 tags: [packs, providers, profiles, bedrock, aws, codex, opencode, pi, wire-bridge]
@@ -17,7 +17,9 @@ Bedrock? It can go through its own built-in Bedrock client, or through yolo's wi
 also covers what you type to pick one, and what shape yolo's Bedrock provider takes so that every
 agent can read it.
 
-**Status:** 2026-10-01 — requests sent by hand from a jail, with no agent, reached Bedrock's
+**Status:** 2026-12-02 (audited against `7e143f65e`) — every question is settled
+([`OQ-BR24`](#OQ-BR24) settled as designer decision [`BR-D27`](#BR-D27), reversible by the owner;
+unbuilt). On 2026-10-01 requests sent by hand from a jail, with no agent, reached Bedrock's
 runtime directly and through the wire bridge (the MEASURED live line below). Rewritten
 2026-09-25 after the maintainer's review of that day.
 - Ruled: yolo ships one endpoint family, `bedrock-runtime` ([DIR-BR3](#DIR-BR3)). Every agent
@@ -40,12 +42,15 @@ runtime directly and through the wire bridge (the MEASURED live line below). Rew
   names ([PP-D9](providers-and-profiles-redesign.md#PP-D9), `packload.credentialClaims`). The credential
   half, [`agent-credentials.md`](../reference/agent-credentials.md#sso-backed-bedrock-credentials-aws-auth), is built.
 - Built 2026-09-29, build step 2 ([OQ-BR9](#decision-ledger), [OQ-BR1](#decision-ledger); [§12](#12-what-i-would-build-in-order)
-  steps 3 to 5 and 8.2): the provider moved into its own pack, `packs/bedrock`, which claude,
-  codex, opencode and pi need, with one model list of every maker, each entry naming its
+  steps 3 to 5 and 8.2): the provider moved into its own pack, `packs/bedrock`, which originally
+  claude, codex, opencode and pi needed, with one model list of every maker, each entry naming its
   `vendor` ([BR-D6](#BR-D6) to [BR-D8](#BR-D8)); codex, opencode and pi are bound to their own
   Bedrock clients, and claude's picks only Anthropic entries ([BR-D9](#BR-D9) to
-  [BR-D14](#BR-D14)); and `bedrock-bridge` ships ([BR-D16](#BR-D16)). ⚠ **The list was withdrawn
-  2026-10-05** ([`model-lists-and-pickers.md` MM-D32](model-lists-and-pickers.md#MM-D32), built the
+  [BR-D14](#BR-D14)); and `bedrock-bridge` ships ([BR-D16](#BR-D16)). On 2026-10-12 (`e32bfe427`),
+  agent packs were decoupled from `bedrock` (`TestAgentPacksDoNotNeedBedrock`): no agent pack needs
+  `bedrock`, and users select `bedrock` explicitly beside any agent (`packs = ["codex", "bedrock"]`).
+  ⚠ **The list was withdrawn 2026-10-05**
+  ([`model-lists-and-pickers.md` MM-D32](model-lists-and-pickers.md#MM-D32), built the
   same day): `packs/bedrock` ships no models, each agent starts on its own Bedrock catalog's
   default, copilot on one cheap open-weight model of its own
   ([MM-D34](model-lists-and-pickers.md#MM-D34)), and the vendor filter and the bindings apply to a
@@ -61,9 +66,11 @@ runtime directly and through the wire bridge (the MEASURED live line below). Rew
   bridge is in the launch, as it is beside claude ([`wire-bridge-gateway.md` WG-I44](wire-bridge-gateway.md#WG-I44)),
   and a launch that gives the bridge's one adapter route to another agent's provider is refused
   ([WG-I45](wire-bridge-gateway.md#WG-I45)). claude, codex, opencode and pi keep their own clients
-  there. What is not built: copilot and oh-omp in a launch with no bridge. Neither needs the bridge
-  or `packs/bedrock` ([BR-D15](#BR-D15)), so beside them alone the profile is still undeclared,
-  and with `bedrock` listed but no bridge it still reaches nothing for them.
+  there. What is not built: `packs/bedrock` conditionally needing `wire-bridge` when `copilot` or
+  `oh-omp` is selected ([`BR-D27`](#BR-D27), designer decision settling [`OQ-BR24`](#OQ-BR24),
+  reversible by the owner). Until that builds, `packs = ["copilot", "bedrock"]` or
+  `packs = ["omp", "bedrock"]` with no `wire-bridge` reaches nothing on plain `-p bedrock`
+  (while `-p bedrock-bridge` auto-joins `wire-bridge` through its `via`).
 - MEASURED: yolo's code at `f491d192` and `5e8e64f6` (2026-09-24). The codex, opencode and pi
   Bedrock clients were read statically from their shipped artifacts and never run
   ([§14](#14-evidence-and-how-to-re-check-it)).
@@ -84,18 +91,7 @@ runtime directly and through the wire bridge (the MEASURED live line below). Rew
 - UNMEASURED: any request codex, opencode or pi sends; a Bedrock API key and a static key pair,
   neither of which that jail holds.
 
-**Needs your ruling:** [OQ-BR24](#OQ-BR24), raised 2026-09-30 when the bridge began carrying
-copilot and oh-omp on plain `-p bedrock` ([BR-D15](#BR-D15)'s amendment). Both re-asks were answered 2026-09-29. [BR-D17](#BR-D17)'s is
-ruled ([BR-D19](#BR-D19)): GPT-6.1 Sol everywhere, with no Region detection. [OQ-BR6](#decision-ledger)'s is
-directed ([BR-DIR1](#BR-DIR1)): yolo reads the effective profile's region from `~/.aws/config` and
-delivers it the same way at `yolo host` and in a jail. Both were built 2026-09-29. [OQ-BR9](#decision-ledger) and [OQ-BR1](#decision-ledger) were ruled 2026-09-29:
-one `bedrock` pack pulls in every model family, and `-p bedrock` uses each agent's own Bedrock
-client, with `bedrock-bridge` forcing the wire bridge. Both are built, and the bridge's own
-Bedrock upstream that [BR-D16](#BR-D16) waited on followed on 2026-09-30
-([`wire-bridge-gateway.md` WG-I39](wire-bridge-gateway.md#WG-I39)), and so did copilot and
-oh-omp through the bridge on plain `-p bedrock` wherever the bridge is in the launch
-([`wire-bridge-gateway.md` WG-I44](wire-bridge-gateway.md#WG-I44)); the question above is what
-[OQ-BR1](#decision-ledger)'s ruling still lacks.
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#decision-ledger)).
 
 ## The Bedrock and provider design set
 
@@ -162,7 +158,7 @@ Each cell below names the transport, then the models it can call. The names are
 | **codex** | native (`amazon-bedrock-runtime`, Responses): **OpenAI models only**, since the evidence covers GPT alone and Anthropic's cards list no Responses API; widened when done-condition 5 measures another family | its via row, Responses at its via URL ([WG-I20](wire-bridge-gateway.md#WG-I20)), which the bridge carries to runtime's `/openai/v1/responses` | native: built ([BR-D12](#BR-D12)); bridge: built 2026-09-30 ([BR-D16](#BR-D16), [WG-I39](wire-bridge-gateway.md#WG-I39)) |
 | **opencode** | native (`amazon-bedrock`, routed per model): **every model** | its via row, carried the same way | native: built ([BR-D13](#BR-D13)); bridge: built 2026-09-30 |
 | **pi** | native (`amazon-bedrock` on Converse): **every model**; pi-ai 0.87.1's 165 Bedrock ids are all Converse | its via row keeps pi's native Converse client and sends it through the bridge's signing, using a supplied model list ([OQ-BR5](#decision-ledger)); see [the built route](../reference/wire-bridge.md#converse-on-a-via-route) | native: built ([BR-D14](#BR-D14)); Converse bridge: built 2026-10-08; fixture-tested, not run against AWS |
-| **copilot** | no native client, so the bridge: **every model** | the same | built 2026-09-30, copilot routed at the bridge's adapter address and started on the list's first model, or since 2026-10-05, with no list supplied, on `openai.gpt-oss-120b-1:0` ([MM-D34](model-lists-and-pickers.md#MM-D34)), with a supplied list shown whole as its `providers.json` in a jail ([MM-D31](model-lists-and-pickers.md#MM-D31)): `-p bedrock-bridge` ([WG-I39](wire-bridge-gateway.md#WG-I39)), and plain `-p bedrock` wherever the bridge is in the launch ([WG-I44](wire-bridge-gateway.md#WG-I44)); copilot does not need the pack or the bridge ([BR-D15](#BR-D15)) |
+| **copilot** | no native client, so the bridge: **every model** | the same | built 2026-09-30, copilot routed at the bridge's adapter address and started on the list's first model, or since 2026-10-05, with no list supplied, on `openai.gpt-oss-120b-1:0` ([MM-D34](model-lists-and-pickers.md#MM-D34)), with a supplied list shown whole as its `providers.json` in a jail ([MM-D31](model-lists-and-pickers.md#MM-D31)): `-p bedrock-bridge` ([WG-I39](wire-bridge-gateway.md#WG-I39)), and plain `-p bedrock` wherever the bridge is in the launch ([WG-I44](wire-bridge-gateway.md#WG-I44)); no agent pack needs `bedrock` since `e32bfe427`, and [`BR-D27`](#BR-D27) (unbuilt) adds `wire-bridge` conditionally to `packs/bedrock` when `copilot` or `oh-omp` is selected |
 | **oh-omp** | the bridge's [sign-only route](wire-bridge-gateway.md#4-part-3--the-sign-only-openai-chat-completions-route-ruled); its own client speaks mantle (SOURCED, not installed). Models unverified | the same | built 2026-09-30, on its via route: `-p bedrock-bridge`, and plain `-p bedrock` wherever the bridge is in the launch, as copilot's ([WG-I44](wire-bridge-gateway.md#WG-I44)) |
 | **agy** | nothing: its transport is a closed enum | nothing | nobody; it is the one hole ([§4](#4-what-each-agent-can-actually-do)) |
 
@@ -422,10 +418,13 @@ https://bedrock-runtime.{region}.amazonaws.com/openai/v1`, beside `aws.region`. 
 > The file is [`packs/bedrock/pack.toml`](../../packs/bedrock/pack.toml).
 
 **Under [OQ-BR9](#decision-ledger)'s leaning (A), one runtime provider holds every model family.** It keeps
-the name `bedrock` and moves out of packs/claude into a new `bedrock` pack, which packs/claude
-`needs` (as it needs `openai-auth`). It must move, because a provider every agent reads needs an
-owner every jail selects, and sole ownership rules out packs/claude. The new pack has no CLI; it
-is declarative facts, like `packs/zai`.
+the name `bedrock` and moves out of packs/claude into a new `bedrock` pack. Originally the four
+binding agent packs declared `needs` on it ([BR-D15](#BR-D15)); on 2026-10-12 (`e32bfe427`),
+provider packs were decoupled from agent packs (`TestAgentPacksDoNotNeedBedrock`), so users select
+`bedrock` explicitly beside any agent (`packs = ["<agent>", "bedrock"]`). It had to leave
+packs/claude because a provider every agent reads needs an owner any jail can select, and sole
+ownership rules out packs/claude. The new pack has no CLI; it is declarative facts, like
+`packs/zai`.
 
 Each model entry declares its **vendor** *(coined here)*: the model's maker, as an open-vocabulary
 lowercase string (`anthropic`, `openai`, `deepseek`, …). Derives read it, core does not interpret
@@ -460,10 +459,11 @@ There is no endpoint-family field ([OQ-BR7](#decision-ledger)): consumers compos
 ([OQ-BR9](#decision-ledger)'s ruling, [OQ-BR6](#decision-ledger)): the user sets one, the host's `~/.aws/config`
 names one for the credential's profile ([BR-DIR1](#BR-DIR1)), or the launch is refused (a
 shipped region would make the refusal unreachable, since the composed entry would always carry
-one). The provider keeps the six AWS credential names packs/claude's `bedrock` claimed under
-`api_key_env_name` ([CN-D2](../reference/providers.md#CN-D2)), which the
-credential gate withholds by; a list of several points an agent at none of them, so one entry
-still serves all three credentials ([§6.4](#64-the-credential-three-are-supported)). The
+one). The provider keeps the five AWS chain/SSO credential names under
+`api_key_env_name` ([CN-D2](../reference/providers.md#CN-D2), narrowed from six by
+[bedrock-key-provider.md](bedrock-key-provider.md), which moved `AWS_BEARER_TOKEN_BEDROCK` to
+`bedrock-key`), which the credential gate withholds by; a list of several points an agent at none
+of them, so one entry serves the chain and SSO credentials ([§6.4](#64-the-credential-three-are-supported)). The
 snippet was corrected on 2026-09-29, when it paired a shipped region with the refusal's field.
 
 **What would have shipped had [OQ-BR9](#decision-ledger) gone B** (it went A). claude's `bedrock` stays in packs/claude with
@@ -734,14 +734,16 @@ Written for the implementer. Anything not here and not an open question is their
   agent resolves its own model.
 - **A profile for an agent with no path** writes nothing and warns nothing, like any unreachable
   provider today. That covers agy; oh-omp until its support is read; and copilot until the bridge
-  serves a Bedrock provider. As built, none of the three needs `packs/bedrock`, so in a jail of
-  them alone `-p bedrock` is refused as undeclared ([BR-D15](#BR-D15)). *(Amended 2026-09-29:
-  this bullet also listed codex and opencode under a bridge-forcing profile. As built they write
-  their via rows, and the launch refuses them until the bridge has a Bedrock upstream,
-  [BR-D16](#BR-D16).)* *(Amended 2026-09-30: the bridge serves a Bedrock provider, and since
-  [WG-I44](wire-bridge-gateway.md#WG-I44) carries copilot and oh-omp on plain `-p bedrock`
-  wherever it is in the launch. The bullet now covers agy, and copilot and oh-omp in a launch
-  with no bridge, where the profile line warns that the selection reaches nothing for them.)*
+  serves a Bedrock provider. Since `e32bfe427` (2026-10-12), no agent pack needs `packs/bedrock`,
+  so in any jail that does not select `bedrock`, `-p bedrock` is refused as undeclared. *(Amended
+  2026-09-29: this bullet also listed codex and opencode under a bridge-forcing profile. As built
+  they write their via rows, and the launch refuses them until the bridge has a Bedrock upstream,
+  [BR-D16](#BR-D16).)* *(Amended 2026-09-30 and 2026-12-02: the bridge serves a Bedrock provider,
+  and since [WG-I44](wire-bridge-gateway.md#WG-I44) carries copilot and oh-omp on plain
+  `-p bedrock` wherever it is in the launch. Until [`BR-D27`](#BR-D27) builds, selecting
+  `bedrock` beside `copilot` or `omp` with no `wire-bridge` still warns on plain `-p bedrock` that
+  it reaches nothing for them; once [`BR-D27`](#BR-D27) builds, `packs/bedrock` joins
+  `wire-bridge` conditionally for `copilot` and `oh-omp`, leaving agy as the only unreached agent.)*
 - **Two Bedrock-marked providers** are two catalog rows, and only the selected one gets a selection.
   *(Superseded 2026-09-29 by [BR-D10](#BR-D10): each agent has one built-in Bedrock provider, so
   only the selected one gets a row.)*
@@ -888,7 +890,10 @@ R6 to R11 moved with the bridge, model-list and search designs.
    2. ~~**the shared provider with per-entry `vendor` and the derive filters**~~, built
       2026-09-29 ([BR-D6](#BR-D6) to [BR-D11](#BR-D11));
    3. claude's everything profile and pi's bridge route ([`wire-bridge-gateway.md`](wire-bridge-gateway.md));
-   4. lists and pickers ([`model-lists-and-pickers.md`](model-lists-and-pickers.md)).
+   4. lists and pickers ([`model-lists-and-pickers.md`](model-lists-and-pickers.md));
+   5. **conditional `wire-bridge` need on `packs/bedrock` for `copilot` and `oh-omp`**
+      ([`BR-D27`](#BR-D27), designer decision settling [`OQ-BR24`](#OQ-BR24), reversible by the
+      owner; unbuilt).
 9. **Search**: [`bedrock-web-search.md`](bedrock-web-search.md).
 10. **Fold the settled parts into [`providers.md`](../reference/providers.md)**, and retire this doc
     via `system-doc`.
@@ -897,28 +902,73 @@ R6 to R11 moved with the bridge, model-list and search designs.
 
 ## 13. Open Questions
 
-1. 💬 <a id="OQ-BR24"></a>[**OQ-BR24**](#OQ-BR24): **Do copilot and oh-omp need `bedrock` and `wire-bridge`,
-   so either alone gets `-p bedrock`?** Since 2026-09-30 the bridge carries both on plain
-   `-p bedrock`, because neither has a Bedrock client of its own
-   ([`wire-bridge-gateway.md` WG-I44](wire-bridge-gateway.md#WG-I44)). But it carries them only
-   where another selected pack already brings the provider, `aws-auth` and the bridge in, since
-   neither pack needs them ([BR-D15](#BR-D15)). So `"packs": ["copilot"]` alone gets nothing on
-   `-p bedrock`, while `"packs": ["codex"]` alone does, by [OQ-BR9](#decision-ledger)'s ruling that every
-   agent binding Bedrock needs the pack. Needing them puts the Bedrock provider, `aws-auth` and an
-   idle bridge into every copilot or oh-omp jail, Bedrock or not.
+None. Every question is settled ([Decision Ledger](#decision-ledger)); [`OQ-BR24`](#OQ-BR24) is
+settled as designer decision [`BR-D27`](#BR-D27) (2026-12-02, reversible by the owner) and awaits
+build.
 
-   <!-- vantage: question id=OQ-BR24 leaning="Yes: both need bedrock and wire-bridge, so one pack alone works on -p bedrock the way codex does, at the cost of an idle bridge in each such jail." -->
+### [`BR-D27`](#BR-D27) (settling [`OQ-BR24`](#OQ-BR24)) — conditional `wire-bridge` need on `packs/bedrock` (unbuilt)
 
-   _Leaning:_ yes, as [OQ-BR9](#decision-ledger) ruled for the agents with their own client: a user should
-   not have to select a second agent to make `-p bedrock` work for the first.
+**Designer decision (2026-12-02, reversible by the owner):** no agent pack needs `bedrock`
+(already established by `e32bfe427` and `TestAgentPacksDoNotNeedBedrock`); instead,
+`packs/bedrock/pack.toml` declares a conditional need on `wire-bridge` when `copilot` or `oh-omp`
+is selected:
 
-   > **Answer:**
+```toml
+needs = [
+  { pack = "aws-auth" },
+  { pack = "wire-bridge", when_bins = ["copilot", "oh-omp"] },
+]
+```
+
+**Why.** When [`OQ-BR24`](#OQ-BR24) was filed on 2026-09-30, binding agent packs (`claude`,
+`codex`, `opencode`, `pi`) still needed `bedrock`, so the choice appeared to be between leaving
+`copilot`/`oh-omp` without `-p bedrock` or making `copilot` and `omp` unconditionally need
+`bedrock` + `wire-bridge` (putting `bedrock`, `aws-auth` and an idle bridge into every non-Bedrock
+`copilot`/`omp` jail). Since `e32bfe427` (2026-10-12), no agent pack needs `bedrock` — users
+select `bedrock` explicitly beside any agent (`packs = ["copilot", "bedrock"]` or
+`packs = ["omp", "bedrock"]`). Putting `{ pack = "wire-bridge", when_bins = ["copilot", "oh-omp"] }`
+on `packs/bedrock` matches `packs/cerebras` and `packs/kilo` (`when_bins = ["claude", "copilot"]`),
+delivers [`OQ-BR1`](#decision-ledger)'s *"through the wire bridge where it has none"* on plain
+`-p bedrock` (and `-p bedrock-key`) once `bedrock` is selected, and never pulls `bedrock`,
+`aws-auth` or `wire-bridge` into a `copilot`-only or `omp`-only jail without `bedrock`.
+
+**Behavioral specification (what a builder implements):**
+
+- **Manifest change.** Add `{ pack = "wire-bridge", when_bins = ["copilot", "oh-omp"] }` to
+  `needs` in `packs/bedrock/pack.toml`, keeping `{ pack = "aws-auth" }` unconditional. No agent
+  pack (`copilot`, `omp`, or any other) gains a `needs` entry on `bedrock` or `wire-bridge`.
+- **Closure and carrier.**
+  - `packs = ["copilot", "bedrock"]` + `yolo -p bedrock -- copilot` (or `-p bedrock-key`) joins
+    `aws-auth (needed by bedrock)` and `wire-bridge (needed by bedrock: copilot selected)`;
+    `carrierFor` (`internal/packload/carrier.go`) carries `copilot` through `wire-bridge` at the
+    container, `macos-user`, and `yolo host` notches.
+  - `packs = ["omp", "bedrock"]` + `yolo -p bedrock -- oh-omp` (or `-p bedrock-key`) joins
+    `aws-auth (needed by bedrock)` and `wire-bridge (needed by bedrock: oh-omp selected)`;
+    `carrierFor` carries `oh-omp` through `wire-bridge`.
+  - `packs = ["copilot"]` or `packs = ["omp"]` (without `bedrock`) joins neither `bedrock`,
+    `aws-auth`, nor `wire-bridge`.
+  - `packs = ["codex", "bedrock"]`, `["opencode", "bedrock"]`, or `["pi", "bedrock"]` does NOT
+    join `wire-bridge` on plain `-p bedrock` (`when_bins` does not match; they keep their native
+    Bedrock clients, and `-p bedrock-bridge` still joins `wire-bridge` via `via`).
+  - Sealed builds narrowed to `bedrock` without `copilot`/`oh-omp` (`sealneeds_test.go`) continue
+    not to join `wire-bridge`.
+  - When `packs = ["copilot", "bedrock"]` or `["omp", "bedrock"]` runs with no Bedrock profile
+    active, `wire-bridge` joins through `when_bins` and remains selection-lazy (`wirebridged`
+    serves no route when no profile routes through it, the same contract `packs/cerebras` and
+    `packs/kilo` rely on).
+- **Docs and tests.** Update `packs/bedrock/README.md` and `CLAUDE.md` (the `wire-bridge` bullet
+  that lists which packs declare conditional `when_bins` needs on `wire-bridge`) to name `bedrock`
+  alongside `cerebras` and `kilo`. Add unit tests pinning that `packs/bedrock` joins `wire-bridge`
+  when `copilot` or `oh-omp` is selected (and reaches Bedrock on plain `-p bedrock` without
+  listing `wire-bridge`), and does NOT join `wire-bridge` when only `codex`, `opencode`, `pi`, or
+  `bedrock` alone is selected.
 
 ### Decision Ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| OQ-BR9 | **Maintainer ruling:** A, with the packaging left to the build. *"I guess we can split these into different packs if that's convenient, but I do still want one pack that pulls them all in."* One `bedrock` provider holds every model family, each entry declaring its maker (never parsed from the id); the build may split it across packs, provided one `bedrock` pack selects all of it and every agent pack that binds Bedrock `needs` that pack | 2026-09-29 | [§6.1](#61-the-provider-shape-one-bedrock-provider-or-two) | ✅ 2026-09-29: `packs/bedrock`, needed by claude, codex, opencode and pi, the six credential names kept, no region, each agent's fallback its first callable entry ([BR-D6](#BR-D6) to [BR-D11](#BR-D11), [BR-D15](#BR-D15)). Pinned by `TestEveryBedrockAgentAloneGetsTheBedrockProfile` and `TestOnlyTheBindingAgentsNeedBedrock` |
+| <a id="BR-D27"></a><a id="OQ-BR24"></a>**BR-D27 ([OQ-BR24](#OQ-BR24))** | *Designer decision (2026-12-02, reversible by the owner; unbuilt).* **No agent pack needs `bedrock`; `packs/bedrock/pack.toml` declares a conditional need `{ pack = "wire-bridge", when_bins = ["copilot", "oh-omp"] }` beside its unconditional `{ pack = "aws-auth" }`.** Matches `packs/cerebras` and `packs/kilo`, fulfills [OQ-BR1](#decision-ledger)'s *"through the wire bridge where it has none"* for `packs = ["copilot", "bedrock"]` and `packs = ["omp", "bedrock"]` on plain `-p bedrock` (and `-p bedrock-key`), keeps `codex`/`opencode`/`pi` bridge-free on plain `-p bedrock`, and puts neither `bedrock`, `aws-auth` nor an idle bridge in a `copilot`-only or `omp`-only jail without `bedrock`. Rejected alternatives: leaving `packs/bedrock` without the conditional need (forces `copilot`/`omp` + `bedrock` users to also list `wire-bridge` or type `-p bedrock-bridge` while plain `-p bedrock` warns it reaches nothing); making `packs/copilot`/`packs/omp` need `bedrock` and `wire-bridge` unconditionally (violates `e32bfe427` / `TestAgentPacksDoNotNeedBedrock` and adds `bedrock`/`aws-auth`/bridge to non-Bedrock jails) | 2026-12-02 | [BR-D27 spec](#br-d27-settling-oq-br24--conditional-wire-bridge-need-on-packsbedrock-unbuilt), [§8](#8-behaviour-this-design-fixes) | — |
+| OQ-BR9 | **Maintainer ruling:** A, with the packaging left to the build. *"I guess we can split these into different packs if that's convenient, but I do still want one pack that pulls them all in."* One `bedrock` provider holds every model family, each entry declaring its maker (never parsed from the id); the build may split it across packs, provided one `bedrock` pack selects all of it and every agent pack that binds Bedrock `needs` that pack *(later decoupled 2026-10-12 by `e32bfe427`: no agent pack needs `bedrock`; users select `bedrock` explicitly)* | 2026-09-29 | [§6.1](#61-the-provider-shape-one-bedrock-provider-or-two) | ✅ 2026-09-29: `packs/bedrock`, originally needed by claude, codex, opencode and pi ([BR-D6](#BR-D6) to [BR-D11](#BR-D11), [BR-D15](#BR-D15)). Decoupled from agent packs 2026-10-12 (`e32bfe427`; pinned by `TestAgentPacksDoNotNeedBedrock` and `TestEveryBedrockAgentWithBedrockGetsTheBedrockProfile`, which replaced `TestEveryBedrockAgentAloneGetsTheBedrockProfile` and `TestOnlyTheBindingAgentsNeedBedrock`); `bedrock` narrowed to five chain/SSO vars in `packs/bedrock/pack.toml` ([`bedrock-key-provider.md`](bedrock-key-provider.md)) |
 | OQ-BR1 | **Maintainer ruling:** *"we get to select it and point it at an agent just like everywhere else … by default we should pick the right thing, the native by default, but we should allow configurations to force the bridge."* `-p bedrock` (or `-p codex=bedrock` for one agent) uses each agent's own Bedrock client where it has one and the wire bridge where it has none; `bedrock-bridge` or a user profile's `via` forces the bridge. No profile is named for an agent or a model maker | 2026-09-29 | [§12](#12-what-i-would-build-in-order) | ✅ 2026-09-29 for the native half: codex, opencode and pi on their own clients, claude's filtered ([BR-D9](#BR-D9) to [BR-D14](#BR-D14)); `bedrock-bridge` ships ([BR-D16](#BR-D16)), and since 2026-09-30 carries every agent, copilot and oh-omp included, the bridge reaching Bedrock by region ([`wire-bridge-gateway.md` WG-I39](wire-bridge-gateway.md#WG-I39)); and the bridge half for `-p bedrock`, 2026-09-30: copilot and oh-omp, which have no Bedrock client, carried through the bridge wherever it is in the launch ([`wire-bridge-gateway.md` WG-I44](wire-bridge-gateway.md#WG-I44)), pinned by `TestPlainBedrockCarriesOnlyTheAgentsWithNoClientOfTheirOwn` and `TestPlainBedrockCarriesTheClientlessAgentsThroughTheBridge` |
 | <a id="DIR-BR1"></a>DIR-BR1 | **Every agent reaches every Bedrock model its transport can carry, and every picker shows a current list an org can shape with one pack.** Given as a direction in review: *"Claude should be able to use all of those models with basically no change."* | 2026-09-24 | [§6.5](#65-every-bedrock-model-in-every-agent--the-direction) | — |
 | <a id="DIR-BR2"></a>DIR-BR2 | **The whole matrix**: every agent, every model its transport carries, every supported credential with SSO included, and every model one pick in the agent's menu. *"We need to support single sign on through all of the methods so I can use any model… So we got to support everything everywhere, the whole matrix."* agy is the one hole | 2026-09-24 | [§6.7](#67-the-whole-matrix--every-agent-every-model-every-credential) | — |
@@ -941,7 +991,7 @@ R6 to R11 moved with the bridge, model-list and search designs.
 | <a id="BR-D12"></a>BR-D12 | *Implementation decision.* **codex's binding is `model_provider = "amazon-bedrock-runtime"`, the model, and an override carrying `aws.region` only for a region the provider declares.** Read from the codex-cli 0.158.0 binary's strings: the built-in id, the runtime URL composed from the region and the seven-field override guard. The region order (the override, `AWS_REGION`, `AWS_DEFAULT_REGION`) is INFERRED: the one string naming it is about the mantle provider's key and bearer-token auth (corrected 2026-09-29, from the review). No `aws.profile`: `AWS_PROFILE` reaches codex's credential chain directly. That runtime takes the id unchanged is INFERRED from the fallback-metadata message (trap D4) | 2026-09-29 | [§6.2](#62-what-each-derive-emits) | ✅ `packs/codex/derive.lua`; pinned by `TestCodexOnBedrockUsesItsOwnRuntimeClient` |
 | <a id="BR-D13"></a>BR-D13 | ⚠ **Amended 2026-10-05 by [MM-D32](model-lists-and-pickers.md#MM-D32)**: the list is one a pack or the user supplies; with none the binding writes no models and names no model, and the agent keeps its own catalog and default. *Implementation decision.* **opencode's binding is `provider["amazon-bedrock"]` with the list's models and `options.region` only from the provider**, no `npm`, no endpoint, and the selection `amazon-bedrock/<id>` with `enabled_providers` naming it. Read from the opencode 1.18.32 binary's strings. ⚠ opencode reads `AWS_REGION` and not `AWS_DEFAULT_REGION`, and the derive cannot see an environment value to copy, so [§8](#8-behaviour-this-design-fixes)'s gap for a region only the latter delivers is closed by refusing the launch instead ([BR-D18](#BR-D18)) | 2026-09-29 | [§6.2](#62-what-each-derive-emits) | ✅ `packs/opencode/derive.lua`; pinned by `TestOpencodeOnBedrockUsesItsOwnClient` |
 | <a id="BR-D14"></a>BR-D14 | ⚠ **Amended 2026-10-05 by [MM-D32](model-lists-and-pickers.md#MM-D32)**: the list is one a pack or the user supplies; with none the binding writes no models and names no model, and the agent keeps its own catalog and default. *Implementation decision.* **pi's binding lists every entry under its built-in `amazon-bedrock`, with `models` alone, and hands pi a provider-declared region as `AWS_REGION`.** Read from pi 0.99.1's installed sources: a models-only row keeps each model on pi's Converse client, taking `api` and base URL from pi's own catalog, and pi reads its region from the environment. [§6.2](#62-what-each-derive-emits)'s "adds only ids the built-in lacks" is not buildable, since a derive cannot read pi's catalog, so a row replaces pi's entry of the same id and carries the window, output cap, inputs and reasoning the list declares; pi's cost and thinking levels for that id are lost. The scope and pi-subagents' policy are the list, the start model first | 2026-09-29 | [§6.2](#62-what-each-derive-emits) | ✅ `packs/pi/derive.lua`; pinned by `TestPiOnBedrockUsesItsOwnConverseClient` and `TestPiOnBedrockReceivesTheProvidersRegion` |
-| <a id="BR-D15"></a>BR-D15 | *Implementation decision.* **The agent packs that bind Bedrock need `packs/bedrock`, and it needs `aws-auth`.** claude, codex, opencode and pi; the aws-auth need moved from packs/claude to the pack that ships the provider it serves. copilot, oh-omp and agy do not need it: none has a Bedrock client, and the bridge has none to offer them, so a `-p bedrock` there is refused as a profile the launch does not declare rather than accepted to configure nothing. The need is pinned to the derives: a pack whose derive keys on `aws-bedrock` needs the pack, and one that does not, does not. *(Amended 2026-09-30: "the bridge has none to offer them" no longer holds. The bridge reaches the shipped `bedrock` by region ([WG-I39](wire-bridge-gateway.md#WG-I39)) and carries copilot and oh-omp on `-p bedrock` wherever it is in the launch ([WG-I44](wire-bridge-gateway.md#WG-I44)). The need is unchanged, so beside them alone `-p bedrock` is still undeclared; whether they should need `bedrock` and `wire-bridge` is not decided here, and is asked in this doc's opening **Needs your ruling** line.)* | 2026-09-29 | [§6.1](#61-the-provider-shape-one-bedrock-provider-or-two) | ✅ pinned by `TestOnlyTheBindingAgentsNeedBedrock` and `TestBedrockNeedsAWSAuth` |
+| <a id="BR-D15"></a>BR-D15 | *Implementation decision; agent-pack half superseded 2026-10-12 by `e32bfe427`.* **Originally, the agent packs that bind Bedrock needed `packs/bedrock`, and `packs/bedrock` needs `aws-auth`.** The `aws-auth` need moved from `packs/claude` to `packs/bedrock` and remains unconditional (`TestBedrockNeedsAWSAuth`). On 2026-10-12 (`e32bfe427`), `bedrock` was decoupled from every agent pack (`TestAgentPacksDoNotNeedBedrock`, `TestEveryBedrockAgentWithBedrockGetsTheBedrockProfile`): users select `bedrock` explicitly beside any agent. Conditional `wire-bridge` joining for `copilot` and `oh-omp` when `bedrock` is selected is settled by [`BR-D27`](#BR-D27) (designer decision, 2026-12-02, reversible by the owner; unbuilt) | 2026-09-29 | [§6.1](#61-the-provider-shape-one-bedrock-provider-or-two) | ✅ `aws-auth` need pinned by `TestBedrockNeedsAWSAuth`; decoupling pinned by `TestAgentPacksDoNotNeedBedrock` and `TestEveryBedrockAgentWithBedrockGetsTheBedrockProfile`; [`BR-D27`](#BR-D27) unbuilt |
 | <a id="BR-D16"></a>BR-D16 | *Implementation decision.* **`bedrock-bridge` ships as `{provider: bedrock, via: wire-bridge}`, and under it no agent runs its own Bedrock client.** codex gets its via row (Responses at its via URL), as pi, opencode and oh-omp already do. Until the bridge reached a provider named by region alone ([`wire-bridge-gateway.md` §8](wire-bridge-gateway.md#8-build-order), step 1, built 2026-09-30 as [WG-I39](wire-bridge-gateway.md#WG-I39)), the launch's via gate ([WG-I13](wire-bridge-gateway.md#WG-I13), [WG-I15](wire-bridge-gateway.md#WG-I15)) refused codex, pi, opencode and oh-omp and warned claude, which started on its own login; since then the bridge carries all five. Falling back to the native client was rejected: the profile asked for the bridge, and the gate's "the via has no effect" would then have been false for codex | 2026-09-29 | [OQ-BR1](#decision-ledger) | ✅ pinned by `TestTheShippedBedrockBridgeProfileMeetsEachAgentAsItCan` and the per-agent `…OnABridgedBedrockProfile…` tests |
 | <a id="BR-D17"></a>BR-D17 | ⚠ **Superseded 2026-09-29 by [BR-D19](#BR-D19)**, the maintainer's answer to its re-ask: codex starts on GPT-6.1 Sol in every Region, and no start model is chosen to be callable everywhere. The row as decided: *Implementation decision, from the review; put back to the maintainer.* **Every agent's start model is a `global.` entry, so the pick is valid in every Region.** yolo picks only to make a session valid ([OQ-ML2](model-lists-and-pickers.md#16-decision-ledger)) and ships no region ([OQ-BR6](#decision-ledger)), so the entry an agent falls back to must be callable from whatever Region the user sets. A geography's id is callable only from that geography's source Regions: with GPT-6.1 Sol (`us.` only) first among OpenAI's, codex started on a model AWS refuses from eu-west-1, which the integration test then pinned. So Claude Opus 5.5 leads (opencode and pi start on it) and GPT-6 Sol precedes GPT-6.1 Sol (codex starts on it); in the US a user names GPT-6.1 Sol with a profile's `model`. Choosing by Region in a derive was not built: the derive sees only a provider-declared region, never one the environment delivers, and a map of which Regions a geography serves is the region allowlist [§8](#8-behaviour-this-design-fixes) forbids. Whether US users should start on GPT-6.1 Sol by default is the maintainer's to rule, and is asked in this doc's opening **Needs your ruling** line | 2026-09-29 | [§8](#8-behaviour-this-design-fixes) | Superseded: its pin, `TestEachBedrockAgentStartsOnAModelEveryRegionCanCall`, was replaced by [BR-D19](#BR-D19)'s |
 | <a id="BR-D18"></a>BR-D18 | *Implementation decision, from the review.* **An agent is asked for a region among the variables it reads, and opencode reads `AWS_REGION` alone.** A program contribution may declare `platform_regions: [{platform, region_env_name}]`, the region variables that program reads on that platform, replacing for that agent alone the list the platform's provider declares; the per-agent ask ([BR-D4](#BR-D4)) then counts only those, and names a platform variable that reached the agent unread. packs/opencode declares `AWS_REGION` for `aws-bedrock`, since opencode 1.18.32's loader takes `options.region`, else `AWS_REGION`, else `"us-east-1"` (read from the installed binary, never run). So a launch delivering opencode only `AWS_DEFAULT_REGION`, which passed the refusal and sent every request to `us-east-1`, is refused. Exporting `AWS_REGION=${AWS_REGION:-$AWS_DEFAULT_REGION}` in opencode's launch was the other option; it was not built, because an env derive's values are literals at every notch, and the copy would be a second meaning of a variable written in two writers (the jail's agent-env file and the host's exec environment). Core names no variable: which one a binary reads is its pack's fact, like `platform_switches` | 2026-09-29 | [§8](#8-behaviour-this-design-fixes) | ✅ `packdecl.PlatformRegion`, `packload.agentRegionVars`, `packs/opencode/pack.json`; pinned by `TestOpencodeOnBedrockIsNotGivenARegionItDoesNotRead` (the jail entry point), `TestBedrockRefusesOpencodeARegionItDoesNotRead` (a real launch), `TestAProgramIsAskedOnlyForTheRegionVariablesItReads` and `TestTheShippedOpencodeReadsOnlyAWSRegionOnBedrock` |
