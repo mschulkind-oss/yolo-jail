@@ -1,40 +1,43 @@
 ---
 title: "Every path by which someone else's content runs in your jail"
 date: 2026-09-06
-status: in-review
-stage: DESIGN
-next: "Rule OQ-TP11, whether the jail-daemon disclosure reaches a pack service's daemon; OQ-TP10 is fully built since 2026-10-08"
+status: accepted
+stage: DECIDED
+next: "Build TP-D1 (include pack service jail_daemons from inJail on their HeldServices holder's spawn-boundary disclosure line in packJailCodeLines), then graduate this doc to docs/reference/"
 tags: [trust, packs, security, inventory]
-summary: "Twenty-six paths, enumerated from the code, each with when trust is extended and whether the content can change afterwards. Pinning changes an outcome in three of them, because every gate keys on a declaration and none on content. All ten questions are settled — the fetched-pack approval prompt among them, deleted as theatre, and last the disclosure hole that deletion opened: a wrapped plugin's hooks get their own disclosure class, rendered as one counted line per pack, which also names each loophole jail daemon the launch runs. An eleventh, OQ-TP11, is open."
+summary: "Twenty-seven paths, enumerated from the code, each with when trust is extended and whether the content can change afterwards. Pinning changes an outcome in three of them, because every gate keys on a declaration and none on content. All eleven questions are settled — the fetched-pack approval prompt among them, deleted as theatre, the disclosure hole that deletion opened closed for wrapped plugins and loophole jail daemons (OQ-TP10, built), and OQ-TP11 settled as designer decision TP-D1 (reversible by the owner) to include pack service jail daemons on the same line."
 ---
 
 # Every path by which someone else's content runs in your jail
 
-**Status:** 2026-09-30 — an inventory, first written 2026-08-17 and **compacted 2026-09-06
-and again 2026-09-14.** The first ten questions are **all settled** (seven ruled, three retired), and their work is
-built; an eleventh, [OQ-TP11](#OQ-TP11), filed 2026-09-30, is open and owes a ruling.
+**Status:** 2026-12-02 (audited against `755525af1c24`) — an inventory, first written 2026-08-17
+and **compacted 2026-09-06 and again 2026-09-14.** The first ten questions are **all settled**
+(seven ruled, three retired), and their work is built; the eleventh, [OQ-TP11](#OQ-TP11), is
+settled as designer decision [TP-D1](#TP-D1) (reversible by the owner, unbuilt).
 
-**Needs your ruling:** [OQ-TP11](#OQ-TP11), whether the jail-daemon disclosure reaches a pack service's daemon.
+**Needs your ruling:** None. ([TP-D1](#TP-D1) is settled as a designer decision that the owner may
+overturn.)
 
 > [!IMPORTANT]
-> **ONE QUESTION IS OPEN, and it is the only outstanding item:** [OQ-TP11](#OQ-TP11).
-> [`OQ-TP10`](#decision-ledger) is fully built. Its plugin half **shipped 2026-09-17** (`c28bfde7`): a
-> wrapped plugin's hooks and servers get a
-> fourth disclosure class, `disclosureJailExec`, rendered as one counted line per pack at the spawn
+> **ALL ELEVEN QUESTIONS ARE SETTLED.** [`OQ-TP10`](#decision-ledger) is fully built. Its plugin
+> half **shipped 2026-09-17** (`c28bfde7`): a wrapped plugin's hooks and servers get a fourth
+> disclosure class, `disclosureJailExec`, rendered as one counted line per pack at the spawn
 > boundary. **Its `jail_daemon` half shipped 2026-09-30**: the same line names each loophole jail
-> daemon the launch's jail runs. Its itemization shipped 2026-10-08 (`0a63b5eb3`). A pack
-> **service's** jail daemon is named by no launch line, and the inventory has no row for it; that
-> is [OQ-TP11](#OQ-TP11). Everything else here is settled record.
-> [Outstanding work](#outstanding-work) has what a builder of the rest needs.
+> daemon the launch's jail runs. Its itemization shipped 2026-10-08 (`0a63b5eb3`).
+> **[`OQ-TP11`](#OQ-TP11) is settled 2026-12-02 as designer decision [`TP-D1`](#TP-D1)**
+> (reversible by the owner, unbuilt): a pack **service's** `jail_daemon` joins the same line on
+> its holding pack, and the inventory now records it as row 27. Everything else here is settled
+> record. [Outstanding work](#outstanding-work) has what a builder of [`TP-D1`](#TP-D1) needs.
 
-Every code anchor below was re-checked against the tree on 2026-09-06, and the ones that named code
+Every code anchor below was re-checked against the tree on 2026-09-06 (and re-audited 2026-12-02
+against `755525af1c24`), and the ones that named code
 the 2026-09-04 rulings deleted are rewritten to say so (the compacting commit lists both). On
 2026-09-24 every line-number anchor was replaced by the symbol it pointed at, because a dozen of
 them had drifted again. Beyond the rulings, **everything here is inventory** — traced in the
 code, with the anchors inline.
 
-**The short version.** Twenty-six paths deliver someone else's content into a jail — twenty-five
-since row 13 was removed with the Lua config transform on 2026-09-11; the row is kept, struck
+**The short version.** Twenty-seven paths deliver someone else's content into a jail — twenty-six
+live since row 13 was removed with the Lua config transform on 2026-09-11; the row is kept, struck
 through, because a census that silently loses an entry cannot be re-checked against its own history.
 **Pinning changes an outcome in three of them** ([§1](#1-the-verdict)); everywhere else it is
 theatre, because **every gate in this system keys on a DECLARATION and none on CONTENT.** Two
@@ -76,8 +79,9 @@ against exactly one threat, the silent update.
 | **OQ-TP6** | **A refused contribution is a refused launch.** No partial packs — fix the pack, remove the pack, or approve it. **Built 2026-08-18 (`6385dfbb`)**. ⚠ **Its subject was deleted 2026-09-04** by [`OQ-TP9`](#decision-ledger): nothing produces a refusal any more, so the rule stands with nothing to apply to, and binds any future refusal source | 2026-08-18 | [§3.1](#31-a-refused-contribution-refuses-the-launch-) |
 | **OQ-TP7** | **RETIRED, not answered — [`OQ-TP9`](#decision-ledger) deleted its subject.** *"`yolo check` reports PASS on a config the launch refuses, and the refusal's APPROVE option needs a tty and a network."* Every refusal source gated on the deleted `MayAccessHost`, so there is no refusal to predict and no approve path to be unreachable — both gaps dissolved rather than closed. **Preserved:** the third-gate trap — a preflight that predicts a launch refusal must SHARE the gate, never copy it; the test that pinned *two* gates by name could be satisfied vacuously by a third, and now pins *zero* | 2026-09-04 | [§3.1](#31-a-refused-contribution-refuses-the-launch-) (the third-gate warning) |
 | **OQ-TP8** | **Ungated, both halves — a recorded ruling, not an accident.** Pack `derive.lua` runs with no origin check, in-jail at boot and host-side under `yolo host -- <cmd>`. The leaning's host-half gate failed a parity check: the same command folds each pack's **static** `kind: "env"` keys into the process environment one step EARLIER, ungated, so the derive computes a field the manifest can already state literally — gating the computed path while the literal one is open is theatre. The disclosure is the commit pin ([`OQ-LP8`](../reference/loophole-system.md#oq-lp8)), not a claim line. Reopens if the VM gains I/O, exec, network or an unbudgeted loop, or if `ctx` grows a field static `env` cannot carry | 2026-09-04 | [§2](#2-the-inventory), [the pack-Lua section](#pack-shipped-lua-is-ungated-on-both-sides-and-that-is-the-ruling) |
-| **OQ-TP10** | **(a) — plugin claims get their own disclosure class,** so a wrapped plugin's `hooks` and `mcpServers` render on the launch banner beside mounts and host reads. TP9's argument was about AUTHORITY and says nothing about VISIBILITY; disclosure is the half TP9 kept precisely because it is not consent, so a hole in it is the shape this census exists to catch. **The rendering is not invented here — [`../reference/report-tiers.md`](../reference/report-tiers.md) already decides it**: [P5](../reference/report-tiers.md#principles) (*named, not itemized — "appearing once is appearing"*), [P6](../reference/report-tiers.md#principles) (*count what the reader cares about — hooks and servers, not files*) and [P1](../reference/report-tiers.md#principles) (*a property of the pack set is stated once per set*) together make it ONE line per pack naming counts by kind, with the itemization landing in `boot.log` through the same tee the boot catalog uses. So (a) costs one line, not one per hook — which is what makes it compatible with the startup-density work rather than in tension with it. [P4](../reference/report-tiers.md#principles) then forbids gating that line, which is the same sentence that keeps the host-access banner. **Covers `jail_daemon` too** ([§3.2](#32-jail_daemon-is-a-claim-free-crossing-to-supervised-in-jail-execution)): it is a claim-free crossing to supervised in-jail execution, which is the same disclosure question with no claim to hang it on, and a class that renders counts can carry a zero-claim crossing by name.<br><br>**BUILT 2026-09-17**, and it settled the ⚠ this row left open — *which* class. The answer is a FOURTH one, `disclosureJailExec`: the first three are axes of HOST crossing, and this claim's honest answer to "what does it do to your machine" is *nothing*. `KindSkills` stays `disclosureSkip` as the ruling requires (candidate (c) stays rejected); the override is per-claim, keyed on a `plugin:` target that `RunsCode`, mirroring the per-claim split the loophole kinds already use. **The itemization shipped 2026-10-08**, in `launch.log` rather than `boot.log` ([`TP-I1`](#TP-I1)): the launcher's tee gained a log-only half on 2026-10-05 (`LaunchLogOnly`), which is the host-side detail-only sink this half had waited on.<br><br>**`jail_daemon` BUILT 2026-09-30.** It waited on the per-launch "will it actually run" answer, because naming a declared daemon without one would be the overclaim the `autonomy` and `profile` rows refuse. That answer existed by then: the launch's composed jail-daemon payload (`jailDaemonsFor`, hoisted above the backend dispatch for macos-user), split by `loopholes.JailDaemonsRunIn` into what this runtime's jail runs — the value the container argv serializes and the macos-user guest's supervisor is handed. The pack's jail-code line names each such daemon by its loophole, counted (`1 jail daemon runs in the jail — <name>`); the header's footprint pointer is printed only when a line counts a plugin, since a jail daemon has no claim to itemize. A pack **service's** jail daemon is not named: its claim is the `service` row's, classified skip, this ruling's argument is the loophole's *claim-free* daemon, and the inventory has no row for it ([Outstanding work](#outstanding-work)) | 2026-09-14 | [the launch stream](../reference/report-tiers.md#the-launch-stream) |
+| **OQ-TP10** | **(a) — plugin claims get their own disclosure class,** so a wrapped plugin's `hooks` and `mcpServers` render on the launch banner beside mounts and host reads. TP9's argument was about AUTHORITY and says nothing about VISIBILITY; disclosure is the half TP9 kept precisely because it is not consent, so a hole in it is the shape this census exists to catch. **The rendering is not invented here — [`../reference/report-tiers.md`](../reference/report-tiers.md) already decides it**: [P5](../reference/report-tiers.md#principles) (*named, not itemized — "appearing once is appearing"*), [P6](../reference/report-tiers.md#principles) (*count what the reader cares about — hooks and servers, not files*) and [P1](../reference/report-tiers.md#principles) (*a property of the pack set is stated once per set*) together make it ONE line per pack naming counts by kind, with the itemization landing in `boot.log` through the same tee the boot catalog uses. So (a) costs one line, not one per hook — which is what makes it compatible with the startup-density work rather than in tension with it. [P4](../reference/report-tiers.md#principles) then forbids gating that line, which is the same sentence that keeps the host-access banner. **Covers `jail_daemon` too** ([§3.2](#32-jail_daemon-is-a-claim-free-crossing-to-supervised-in-jail-execution)): it is a claim-free crossing to supervised in-jail execution, which is the same disclosure question with no claim to hang it on, and a class that renders counts can carry a zero-claim crossing by name.<br><br>**BUILT 2026-09-17**, and it settled the ⚠ this row left open — *which* class. The answer is a FOURTH one, `disclosureJailExec`: the first three are axes of HOST crossing, and this claim's honest answer to "what does it do to your machine" is *nothing*. `KindSkills` stays `disclosureSkip` as the ruling requires (candidate (c) stays rejected); the override is per-claim, keyed on a `plugin:` target that `RunsCode`, mirroring the per-claim split the loophole kinds already use. **The itemization shipped 2026-10-08**, in `launch.log` rather than `boot.log` ([`TP-I1`](#TP-I1)): the launcher's tee gained a log-only half on 2026-10-05 (`LaunchLogOnly`), which is the host-side detail-only sink this half had waited on.<br><br>**`jail_daemon` BUILT 2026-09-30.** It waited on the per-launch "will it actually run" answer, because naming a declared daemon without one would be the overclaim the `autonomy` and `profile` rows refuse. That answer existed by then: the launch's composed jail-daemon payload (`jailDaemonsFor`, hoisted above the backend dispatch for macos-user), split by `loopholes.JailDaemonsRunIn` into what this runtime's jail runs — the value the container argv serializes and the macos-user guest's supervisor is handed. The pack's jail-code line names each such daemon by its loophole, counted (`1 jail daemon runs in the jail — <name>`); the header's footprint pointer is printed only when a line counts a plugin, since a jail daemon has no claim to itemize. A pack **service's** jail daemon was excluded by that build and is now settled by [`TP-D1`](#TP-D1) ([Outstanding work](#outstanding-work)) | 2026-09-14 | [the launch stream](../reference/report-tiers.md#the-launch-stream) |
 | <a id="TP-I1"></a>**TP-I1** | **The plugin itemization lands in `launch.log`, not `boot.log`** — an implementation decision under the [`OQ-TP10`](#decision-ledger) ruling, reversible. The ruling named `boot.log` because that was the record the boot catalog's detail went to; the disclosure is printed by the launcher on the host, and `boot.log` is the entrypoint's, written inside the jail. The host-side record of the same launch is `launch.log`, beside it in `<workspace>/.yolo/`, and its log-only half (`LaunchLogOnly`) is the same split `Env.LogOnly` makes in the entrypoint. `logPackJailCodeItems` writes one line per wrapped plugin that runs code, by component and source, after the counted terminal lines, reading the same set they count (`disclosedJailCodePlugins`) | 2026-10-08 | [Outstanding work](#outstanding-work) |
+| <a id="TP-D1"></a><a id="OQ-TP11"></a>**TP-D1 ([OQ-TP11](#OQ-TP11))** | *Designer decision (2026-12-02, reversible by the owner; unbuilt).* **Yes — the jail-daemon disclosure reaches a pack service's `jail_daemon` too.** Disclosure is today's whole trust boundary ([`OQ-TP9`](#decision-ledger)), and any selected pack (shipped, local, or fetched) may declare a `service` with a `jail_daemon` (`launchservice.ServiceJailDaemons` checks no origin; only a service's *host* half is restricted to shipped and local packs by [`HS-D27`](host-notch-services.md#HS-D27), revising [`OQ-HS4`](host-notch-services.md#11-decision-ledger)). `packJailCodeLines` reads the exact same `inJail` slice from `loopholes.JailDaemonsRunIn(rt, payload)` (no second selection) and attributes each `s.Service == true` entry to its single later-wins holding pack from `packload.HeldServices(packs)` (never a shadowed declarer), sharing the pack's jail-daemon summary in payload order alongside loophole jail daemons. Service claims remain `disclosureSkip` (no footprint claim, footprint pointer stays conditional on `countsPlugins`, `logPackJailCodeItems` stays plugin-only) and non-suppressible (`report-tiers.md` [P4](../reference/report-tiers.md#principles)). Rejected alternative: keeping pack service `jail_daemon`s undisclosed (leaves a fetched pack able to start a supervised, restart-policied process in the jail with no launch line naming it) | 2026-12-02 | [§2 row 27](#2-the-inventory), [§3.2](#32-jail_daemon-is-a-claim-free-crossing-to-supervised-in-jail-execution), [Outstanding work](#outstanding-work) |
 | **OQ-TP9** | **The fetched-pack approval prompt is THEATRE — deleted.** Selecting a pack means writing user-scope config as the host user (`packs` is inexpressible at workspace scope *by construction*), so the gate refused an actor who had already passed a stronger one — [`gate-placement-principle.md`](../reference/gate-placement-principle.md) [Test 1](../reference/gate-placement-principle.md#test-1--the-authority-test-could-this-actor-already-do-it), already applied this way to the sibling `--user-layer` route. Its original containment rationale was refuted in-house ([`pack-execution-trust.md`](../reference/pack-system.md#why-there-is-no-approval-gate) [§2](../reference/pack-system.md#why-there-is-no-approval-gate)). **Kept:** `packs` user-scope-only (that half PASSES Test 1) and the startup disclosure banner, onto which [`pack-execution-trust.md`](../reference/pack-system.md#why-there-is-no-approval-gate) [§6](../reference/pack-system.md#why-there-is-no-approval-gate) is retargeted. **Corrected same day:** the pin is effectively honored already (a launch resolves from the local mirror, which only moves at `pack install`), so the follow-on was [`OQ-LP8`](../reference/loophole-system.md#oq-lp8)'s two documentation requirements (delivered 2026-09-04), not enforcement; the lockfile is write-only at launch, and G2b is moot. *(Its premise that the mirror moves only at `pack install` was retired 2026-09-25 by [`OQ-PF1`](../reference/pack-system.md#oq-pf1): a host launch now fetches a missing pack and re-fetches a branch hourly, while a tag or commit pin still never moves without an explicit `yolo pack install` or `update`.)* Retires [`OQ-TP7`](#decision-ledger); opens [`OQ-TP10`](#decision-ledger) | 2026-09-04 | [§3.1](#31-a-refused-contribution-refuses-the-launch-) |
 
 > [!WARNING]
@@ -122,7 +126,7 @@ against exactly one threat, the silent update.
 
 ## 1. The verdict
 
-**Pinning changes an outcome in three of twenty-six paths.** Everywhere else it is theatre, and the
+**Pinning changes an outcome in three of twenty-seven paths.** Everywhere else it is theatre, and the
 reason is structural: **every gate in this system keys on a DECLARATION** — a URL, a path, a
 component name, a config value — **and none on CONTENT.** That is a coherent design. It answers *"did
 the footprint grow?"* well. It cannot answer *"is this the same code I looked at?"* at all.
@@ -330,8 +334,8 @@ now retired — kept because they remain true of the lockfile and constrain anyt
    > so it must not be able to name content that enters the jail."*
    >
    > And an agent cannot reach the file where it *is* expressible: the host's
-   > `~/.config/yolo-jail/config.jsonc` is **never mounted into a jail**, and the `config.jsonc` a
-   > jail sees at that path is **generated per consumer** from the merged result
+   > `~/.config/yolo-jail/config.toml` (or legacy `config.jsonc`) is **never mounted into a jail**,
+   > and the config file a jail sees at that path is **generated per consumer** from the merged result
    > (`assemble_test.go` pins both facts: *"user config mount: none"*). Editing the in-jail copy
    > changes a generated artifact and nothing else.
    >
@@ -352,7 +356,8 @@ pack directory — `~/.config/yolo-jail/local`, which needs no config line, is a
 outranks every configured entry, and carries `file://` origin — **is writable from inside a jail.**
 Measured 2026-08-18: `/home/agent` is a `ro` bind of host-side state, but `/home/agent/.config` is a
 **rw** bind of `<workspace>/.yolo/home/config` (`assemble_parts.go`, re-checked 2026-09-06), with
-only `config.jsonc` and `inherited-launch.jsonc` pinned `ro` file-by-file. So an agent can create
+only `config.toml` and `inherited-launch.toml` (or their legacy `.jsonc` counterparts) pinned `ro`
+file-by-file. So an agent can create
 that directory, and a **nested** launch — whose `yolo` runs inside this jail and therefore resolves
 `paths.LocalPackDir()` to this path — loads it at full local-pack authority with no prompt.
 
@@ -397,7 +402,7 @@ authority. P1 is untouched by it.)
 ## 2. The inventory
 
 Ordered from most-trusted origin to least. "Silent change" is the column the exercise exists for, and
-this table is the evidence for [§1](#1-the-verdict)'s "three of twenty-six". Since 2026-09-04 no row
+this table is the evidence for [§1](#1-the-verdict)'s "three of twenty-seven". Since 2026-09-04 no row
 has a prompt in its "trust extended" column: **trust is extended once, when a person writes the
 config line, and everything after that is disclosure** — the launch banner for host reads, the
 pre-spawn block for host execution, `yolo pack footprint` on demand.
@@ -429,7 +434,8 @@ pre-spawn block for host execution, `yolo pack footprint` on demand.
 | 23 | fetched pack — loophole with a `host_daemon` | **host execution** + a CA trusted in-jail | **never, since 2026-09-04**; disclosed at the spawn boundary, BEFORE the daemon starts (`startLoopholesDisclosed`) | yes — the line pins the argv, not the file ([`OQ-LP8`](../reference/loophole-system.md#oq-lp8)) |
 | 24 | `yolo host apply` | **host write** into your real home | explicit per invocation, `--assert` required — or, under the user-scope `host_apply_on_launch`, at a wrapped `yolo host -- <bin>` launch, which applies a managed-key change without a prompt and **announces** it, and renders nothing when the apply would ask anything | a local pack, yes — source re-read each apply. A fetched pack is rendered from the local mirror (since 2026-09-23; before that it was skipped), so it moves only with rows 17–23. An unresolvable configured pack refuses the whole apply rather than rendering part of the set |
 | 25 | the mirror + ref resolution behind rows 17–23 | selects which bytes every row above delivers | — | **three verified mechanisms** ([§1](#1-the-verdict) row 3) |
-| 26 | **any pack's `derive.lua`** (`yolo.derive` + `yolo.env`) — row added 2026-09-02 from the providers defect report's D9 (distilled into [`providers.md`](../reference/providers.md); on the roadmap it was review thread 18, closed the same day), which found this census had no entry for pack-shipped Lua | **sandboxed Lua execution** — in-jail at every boot with live tables (`deriveComputedLayer`, [`packsurfaces.go`](../../internal/entrypoint/packsurfaces.go)); host-side as a sentinel-input key probe during `yolo host apply` (`hostTableKeys`, [`hostrender.go`](../../internal/entrypoint/hostrender.go)); and host-side at every `yolo host -- <cmd>` launch with REAL inputs, credential included (`packload.AgentEnv`, called from [`host.go`](../../internal/cli/host.go); the jail-launch twin is [`profilechannel.go`](../../internal/cli/run/profilechannel.go); since `3144fbed`). The VM is allowlist-built — `SkipOpenLibs`, no `os`/`io`/`require`/`load`, fresh state, instruction budget ([`vm.go`](../../internal/agentcfg/luahook/vm.go)) — so the grant is *unvalidated config-surface and env output* plus whatever `ctx` carries, **not** process exec | **never, any origin — and that is the ruling** ([`OQ-TP8`](#decision-ledger)): `packload.DeriveScript` reads `<pack root>/derive.lua` with no origin check and no claim ([`deriveenv.go`](../../internal/packload/deriveenv.go)) | yes — the mirror re-resolves, and a derive is content, not a claim |
+| 26 | **any pack's `derive.lua`** (`yolo.derive` + `yolo.env`) — row added 2026-09-02 from the providers defect report's D9 (distilled into [`providers.md`](../reference/providers.md); on the roadmap it was review thread 18, closed the same day), which found this census had no entry for pack-shipped Lua | **sandboxed Lua execution** — in-jail at every boot with live tables (`deriveComputedLayer`, [`packsurfaces.go`](../../internal/entrypoint/packsurfaces.go)); host-side as a sentinel-input key probe during `yolo host apply` (`hostTableKeys`, [`hostrender.go`](../../internal/entrypoint/hostrender.go)); and host-side at every `yolo host -- <cmd>` launch with REAL inputs, credential included (`packload.AgentEnv`, called from [`host.go`](../../internal/cli/host.go); the jail-launch twin is [`profilechannel.go`](../../internal/cli/run/profilechannel.go); since `3144fbed`). The VM is allowlist-built — `SkipOpenLibs` ([`derive.go`](../../internal/agentcfg/luahook/derive.go)), no `os`/`io`/`require`/`load`, fresh state, instruction budget ([`vm.go`](../../internal/agentcfg/luahook/vm.go)) — so the grant is *unvalidated config-surface and env output* plus whatever `ctx` carries, **not** process exec | **never, any origin — and that is the ruling** ([`OQ-TP8`](#decision-ledger)): `packload.DeriveScript` reads `<pack root>/derive.lua` with no origin check and no claim ([`deriveenv.go`](../../internal/packload/deriveenv.go)) | yes — the mirror re-resolves, and a derive is content, not a claim |
+| 27 | **any pack — `service` with a `jail_daemon`** (`wire-bridge`, or any selected pack's `service` contribution) — row added 2026-12-02 for [`TP-D1`](#TP-D1) | in-jail exec, supervised, restart-policied, UID 0 | **never, any origin** — `launchservice.ServiceJailDaemons` checks no origin (only a service's *host* half is restricted to shipped and local packs by [`HS-D27`](host-notch-services.md#HS-D27), revising [`OQ-HS4`](host-notch-services.md#11-decision-ledger)). Its claim is classified `disclosureSkip`, so no footprint line; under [`TP-D1`](#TP-D1) (designer decision, unbuilt), each running service jail daemon is named on its holding pack's spawn-boundary line like row 19 | yes trivially — the mirror re-resolves and nothing pins what the command runs; once [`TP-D1`](#TP-D1) ships, the launch names it by service name whenever this launch's jail runs it |
 
 ### Agent context needs no gate of its own
 
@@ -549,7 +555,7 @@ nothing else does.
 [Test 1](../reference/gate-placement-principle.md#test-1--the-authority-test-could-this-actor-already-do-it) —
 *"If performing the guarded act already required at least as much authority as the gate protects,
 the gate is theatre — and worse than nothing, because it looks like protection while the real gap
-stays open."* Selecting a pack means writing `packs` in `~/.config/yolo-jail/config.jsonc`, as the
+stays open."* Selecting a pack means writing `packs` in `~/.config/yolo-jail/config.toml` (or legacy `config.jsonc`), as the
 host user; `packs` is **inexpressible at workspace scope by construction**
 ([`packs.go`](../../internal/config/packs.go)'s package comment calls that *"the whole security model of the
 feature"*). The only other route is `--user-layer`, which requires the ability to run `yolo`, and
@@ -684,6 +690,14 @@ exists. Pinned by `TestALoopholeJailDaemonIsDisclosedAtTheSpawnBoundary`,
 `TestTheContainerArmDisclosesTheJailDaemonsItsArgvCarries`
 ([`jaildaemondisclosure_test.go`](../../internal/cli/run/jaildaemondisclosure_test.go)).
 
+**Pack service `jail_daemon`s join the same line under [`TP-D1`](#TP-D1)** (designer decision,
+2026-12-02, reversible by the owner, unbuilt). A `service` contribution's `jail_daemon` ([row
+27](#2-the-inventory)) is the same supervised in-jail execution crossing, and
+`launchservice.ServiceJailDaemons` checks no origin. `packJailCodeLines` reads the same `inJail`
+slice and attributes each `s.Service` entry to its single later-wins holder from
+`packload.HeldServices(packs)`, keeping service claims `disclosureSkip` and the footprint pointer
+conditional on `countsPlugins`. See [Outstanding work](#outstanding-work) for the full spec.
+
 ### 3.3 The config gate is closed, and the scope model it leaves
 
 **This finding was CLOSED on 2026-08-29** (`27b335ce`, built the day it was ruled —
@@ -755,39 +769,79 @@ code" — but it is worth building in the three places of [§1](#1-the-verdict) 
 ## Outstanding work
 
 > [!NOTE]
-> **One question is open, [OQ-TP11](#OQ-TP11), filed 2026-09-30 below; the first ten are ruled or
-> retired ([Decision Ledger](#decision-ledger)).** This
-> section used to hold four heading stubs kept "because other docs link to those headings by slug".
-> That was measured false on 2026-09-14: all 47 inbound links reach
-> [`#decision-ledger`](#decision-ledger) and not one reaches a per-question slug, so the stubs were
-> deleted and the ledger is the record. Do not re-add a stub without checking the same way.
+> **All eleven questions are settled ([Decision Ledger](#decision-ledger)).** The first ten are
+> ruled or retired and built; the eleventh, [`OQ-TP11`](#OQ-TP11), is settled as designer decision
+> [`TP-D1`](#TP-D1) (2026-12-02, reversible by the owner) and awaits build. This section used to
+> hold four heading stubs kept "because other docs link to those headings by slug". That was
+> measured false on 2026-09-14: all 47 inbound links reach [`#decision-ledger`](#decision-ledger)
+> and not one reaches a per-question slug, so the stubs were deleted and the ledger is the record.
+> Do not re-add a stub without checking the same way.
 
-**[OQ-TP10](#decision-ledger) is fully built since 2026-10-08**, its itemization included; [`OQ-TP11`](#OQ-TP11) is the only outstanding item in this document.
+**[OQ-TP10](#decision-ledger) is fully built since 2026-10-08**, its itemization included;
+[`TP-D1`](#TP-D1) (settling [`OQ-TP11`](#OQ-TP11)) is the only unbuilt item in this document.
 
-### 💬 <a id="OQ-TP11"></a>[OQ-TP11](#OQ-TP11) — does the jail-daemon disclosure reach a pack service's daemon?
+### [`TP-D1`](#TP-D1) (settling [`OQ-TP11`](#OQ-TP11)) — pack service `jail_daemon` disclosure (unbuilt)
 
-Since 2026-09-30 a launch names each program a pack's loophole runs inside the jail, on that pack's
-line. A `service` contribution's `jail_daemon` also runs a supervised program in the jail, and no
-line names it: its claim is classified skip, so it reaches no block. The wire bridge is the shipped
-one, but it is not the only one possible. Any selected pack may declare a service, a fetched or
-local pack included, and its `jail_daemon` runs whatever command it names
-(`serviceJailDaemons`, [`packservices.go`](../../internal/cli/run/packservices.go), checks no
-origin). Only a service's host half is limited to the packs yolo ships
-([OQ-HS4](host-notch-services.md#11-decision-ledger)). [OQ-TP10](#decision-ledger)'s argument
-was about the loophole's claim-free daemon, and the [inventory](#2-the-inventory) has no row for a
-service, so the ruling does not say.
+**Designer decision (2026-12-02, reversible by the owner):** yes — the spawn-boundary
+`disclosureJailExec` line reaches a pack `service` contribution's `jail_daemon` as well as a
+loophole's.
 
-<!-- vantage: question id=OQ-TP11 leaning="Yes: a service's in-jail daemon is named on its pack's line like a loophole's, since disclosure is the whole trust boundary today and the line costs nothing." -->
+**Why.** Disclosure is today's whole trust boundary ([`OQ-TP9`](#decision-ledger)), and a
+supervised, restart-policied process running in the jail is the same exposure whichever
+contribution kind starts it. Any selected pack — shipped, local, or fetched — may declare a
+`service` with a `jail_daemon` (`launchservice.ServiceJailDaemons` checks no origin; only a
+service's *host* half is restricted to shipped and local packs by
+[`HS-D27`](host-notch-services.md#HS-D27), revising [`OQ-HS4`](host-notch-services.md#11-decision-ledger)).
+Leaving service jail daemons undisclosed lets a fetched pack run supervised in-jail code with no
+launch line naming it.
 
-_Leaning:_ yes. Disclosure is today's whole trust boundary, and a supervised program running in
-the jail is the same exposure whichever contribution kind starts it.
+**Behavioral specification (what a builder implements):**
 
-> **Answer:**
+- **One source of truth (no second selection).** `notePackJailCode` already computes `inJail` via
+  `loopholes.JailDaemonsRunIn(rt, payload)` (where `payload` is `jailDaemonsFor`). `packJailCodeLines`
+  reads that exact `inJail` slice and nothing else. Any service daemon absent from `inJail` — for
+  example, one declined on `macos-user` because its admitted host half serves an adaptation, or one
+  dropped by `withoutInheritedDaemons` — is NOT announced. Any service daemon present in `inJail` —
+  on a container launch (including `wire-bridge`) or on a `macos-user` launch whose guest runs it
+  confined (such as a fetched pack's service whose host half was refused by `AdmitServiceHosts`, or
+  a service with no host half) — IS announced at the spawn boundary, before start.
+- **Attribution (held vs. shadowed services).** Unlike loopholes (where duplicate names refuse the
+  launch), two selected packs declaring the same `service` name resolve by later-wins
+  (`packload.HeldServices(packs)`, `NC-D59`), and `launchservice.ServiceJailDaemons` emits only the
+  holding pack's daemon. Each `inJail` entry with `s.Service == true` MUST be attributed to its
+  single holding pack in `packload.HeldServices(packs)`, NEVER to a shadowed declarer. Each
+  `inJail` entry with `s.Service == false` continues to be attributed to the pack that ships the
+  loophole of that name.
+- **Same-name degenerate case.** If one pack declares both a loophole and a held service with the
+  same name and both appear in `inJail`, matching `s.Service == false` against loopholes and
+  `s.Service == true` against held services attributes each entry once without dropping or
+  double-counting either.
+- **Ordering and formatting.** Within one pack, loophole and service jail daemons in `inJail` share
+  the same jail-daemon summary in `inJail` payload order (`1 jail daemon runs in the jail — <name>`,
+  or `<N> jail daemons run in the jail — <name1>, <name2>`). When a pack also has wrapped plugins
+  that run code, they share that pack's single line separated by `; `, as today.
+- **Footprint, `launch.log`, and suppression — unchanged.** `KindService` remains `disclosureSkip`
+  (no host-crossing claim added to `yolo pack footprint`), so the header's
+  (`yolo pack footprint` names each plugin) pointer remains conditional on `countsPlugins`.
+  `logPackJailCodeItems` remains wrapped-plugin-only (jail daemons are already named on the
+  terminal line, which tees to `launch.log`). The line cannot be suppressed
+  ([`report-tiers.md`](../reference/report-tiers.md) [P4](../reference/report-tiers.md#principles)).
+- **What done looks like:**
+  - A container launch selecting a pack that holds a service with a `jail_daemon` (e.g.
+    `wire-bridge`, or a fetched/local pack declaring a service) prints
+    `<pack>: 1 jail daemon runs in the jail — <service>` under
+    `This launch delivers pack code that runs inside the jail:` (or combined on the pack's line
+    when it also delivers plugins or loophole jail daemons).
+  - When two selected packs declare the same service name, only the later-wins holding pack's line
+    names the daemon; the shadowed pack gets no daemon entry.
+  - On `macos-user`, a service daemon declined by `JailDaemonsRunIn` (served by its admitted host
+    half) is not named; a service daemon the guest runs is named at the spawn boundary before
+    start.
 
 ### [`OQ-TP10`](#decision-ledger) — a wrapped plugin's hooks reach the agent's lifecycle and appear in no launch banner
 
 **Ruled (a) 2026-09-14** — plugin claims get a disclosure class of their own. The argument is in the
-[Decision Ledger](#decision-ledger); what follows is what shipped and what a builder of the rest needs.
+[Decision Ledger](#decision-ledger); what follows is what shipped.
 
 **Built 2026-09-17 (`c28bfde7`).** The class is a FOURTH one, `disclosureJailExec`
 ([`packloopholes.go`](../../internal/cli/run/packloopholes.go)): the other three are axes of
@@ -829,14 +883,3 @@ counts (`disclosedJailCodePlugins`), so it names no plugin the count leaves out.
 [`TP-I1`](#TP-I1). Pinned by `TestWrappedPluginCodeIsItemizedInTheLaunchLogOnly`
 ([`jailcodeitemization_test.go`](../../internal/cli/run/jailcodeitemization_test.go)), driven
 through the spawn boundary. `yolo pack footprint` still itemizes every claim, not only the code.
-
-**Not built.**
-
-- **A pack service's jail daemon.** A `service` contribution's `jail_daemon` also runs a
-  supervised process in the jail, and on a container no launch line says it runs (on macos-user
-  the guest's `Started … inside the sandbox` line names it, since 2026-10-04's
-  [JD-9](../reference/macos-user-provisioning.md#JD-9)): its claim is the `service` row's, classified skip, so it reaches no block, and the jail-daemon line above skips every
-  service's entry. The ruling's argument is the loophole's *claim-free* daemon
-  ([§3.2](#32-jail_daemon-is-a-claim-free-crossing-to-supervised-in-jail-execution)), and the
-  [inventory](#2-the-inventory) has no row for this path, so whether TP10 reaches it is
-  [OQ-TP11](#OQ-TP11).

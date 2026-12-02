@@ -128,6 +128,11 @@ needs a ruling or a Mac sits in the others.
      (reversible by the owner): sweep `docs/research/` for private names/paths (`OS-D1`), remove
      `.research/` and `/scratchpad/` from `.gitignore` (`OS-D2`), record in `release-process.md` why
      `Justfile` omits `last-release` (`OS-D3`), and keep `internal/hostmigrate` until `v1.0.0` (`OS-D4`).
+   - [Pack service jail-daemon disclosure (`TP-D1`)](../design/trust-paths.md#TP-D1):
+     [OQ-TP11](../design/trust-paths.md#OQ-TP11) is settled as designer decision
+     [TP-D1](../design/trust-paths.md#TP-D1) (reversible by the owner): include pack service
+     `jail_daemon`s from `inJail` (`loopholes.JailDaemonsRunIn`) on their later-wins holding pack's
+     (`packload.HeldServices`) spawn-boundary disclosure line in `packJailCodeLines`.
 
 ## Independent design review
 
@@ -175,8 +180,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 
 8. Rulings holding other builds: [program delivery](../design/program-delivery.md)'s [mise pin of `pnpm`](../design/program-delivery.md#oq-pd19), with
    [autoprune's `$GOBIN` class](../design/program-delivery.md#oq-pd20) and [a pack's agent-CLI pin](../design/program-delivery.md#oq-pd21);
-   [whether a pack service's in-jail daemon is disclosed](../design/trust-paths.md#OQ-TP11), as no launch line names
-   the wire bridge; [whether copilot and oh-omp alone get `-p bedrock`](../design/bedrock-plumbing.md#OQ-BR24);
+   [whether copilot and oh-omp alone get `-p bedrock`](../design/bedrock-plumbing.md#OQ-BR24);
    [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); [whether a Mac fork build
    installs its base's `node_floor` first](../design/forked-programs-as-packs.md#OQ-FP11), beside the maintainer
    naming the real forked program its measurement needs; [the boundary broker's write kinds for every
