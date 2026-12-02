@@ -429,17 +429,18 @@ sink table and nothing else, and the line between them is worth drawing once:
 | Question | why did the jail *fail* | what *happened*, failed or not |
 | Fact | state at a give-up (listeners, a daemon roster) | a decision and its outcome |
 | Reader | a human reading a file after a refused boot | a program, `yolo history`, read by an agent mid-session |
-| Sink | `boot.log` (one generation) and a service-independent lifecycle sink ([OQ-DB5](diagnostics-past-the-boundary.md#oq-db5)) | the workspace event record |
+| Sink | `boot.log` (one generation) and supervisor-owned `yolo-jaild.log` ([DB-D5](diagnostics-past-the-boundary.md#DB-D5) / [OQ-DB5](diagnostics-past-the-boundary.md#oq-db5)) | the workspace event record |
 | Boundary | one dial crosses, deliberately | one *fact* crosses, the launch id |
 
 That design rejected *"a structured event stream (JSON lines, one schema)"* as premature because
 *"nothing consumes it"*. The verdict stands for `boot.log`: this design does not touch the tee,
 and the record is not a replacement for any log. What changed is that there is now a consumer,
 with a measured need, and the record carries decisions rather than the stream. Its
-[OQ-DB5](diagnostics-past-the-boundary.md#oq-db5) asks for a lifecycle sink no single daemon can
-take down; the event record is such a sink for the *decision* a supervisor makes when it gives
-up (`daemon.failed`), and it may carry that one line, but it does not carry the tier's volume
-and does not answer that question for it.
+[DB-D5](diagnostics-past-the-boundary.md#DB-D5) ([OQ-DB5](diagnostics-past-the-boundary.md#oq-db5),
+designer decision, unbuilt) assigns supervisor-owned `yolo-jaild.log` as the lifecycle sink no
+single daemon can take down; the event record is also independent for the *decision* a supervisor
+makes when it gives up (`daemon.failed`), and it may carry that one line, but it does not carry the
+tier's volume and does not replace `yolo-jaild.log`.
 
 [`boundary-broker.md`](boundary-broker.md) rules the audit log host-only ([BB-D15](boundary-broker.md#BB-D15))
 and this design keeps it so; what the jail gets is the subset the broker already tells it in a

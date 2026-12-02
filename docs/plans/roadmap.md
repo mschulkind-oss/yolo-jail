@@ -208,6 +208,16 @@ needs a ruling or a Mac sits in the others.
      (`keep_catalog`) and opencode without `models_only` or routing (`OQ-MN2`), and
      `docs/reference/providers.md` states the normative rule once (`OQ-PR5`). Live picker
      verification remains unmeasured.
+   - [Diagnostics past the boundary (`DB-D1`–`DB-D6`)](../design/diagnostics-past-the-boundary.md#decision-ledger):
+     [OQ-DB1](../design/diagnostics-past-the-boundary.md#oq-db1)–[OQ-DB6](../design/diagnostics-past-the-boundary.md#oq-db6)
+     are settled as designer decisions [DB-D1](../design/diagnostics-past-the-boundary.md#DB-D1)–[DB-D6](../design/diagnostics-past-the-boundary.md#DB-D6)
+     (reversible by the owner): boolean `YOLO_JAIL_DIAG=1` dial translated from typed `--verbose`
+     (removing `runtime.go`'s dead `VerboseEnv` conjunct and moving its two supervisor notices to
+     always-on `e.note`), always-on 64 KiB boot snapshot on refusal/readiness failure, supervisor-owned
+     `yolo-jaild.log` (8 MiB capped via `logcap`) for `waitTimeout` and per-daemon `openLog`
+     failures, enumerated call-site give-up gate, and moving step 1's healthy-re-entry `"already
+     established"` line to `e.note`. Steps 1–2 and byte retention are built; steps 3–5 are ready
+     for a companion implementation plan and build.
 
 ## Independent design review
 
@@ -257,9 +267,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 13. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
 
-14. [The boot snapshot and
-    diagnostic dial](../design/diagnostics-past-the-boundary.md), since a refused boot keeps no record of the jail's
-    state; and [what just happened in this jail](../design/jail-history.md), whose slices after the first wait on its
+14. [What just happened in this jail](../design/jail-history.md), whose slices after the first wait on its
     questions.
 
 15. [Whether pack-declared traps fold into the agent directory map](../design/agent-directory-map.md#OQ-AM8) — the map
