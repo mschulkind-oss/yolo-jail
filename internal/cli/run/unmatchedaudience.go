@@ -70,6 +70,9 @@ func (o *Options) reportUnmatchedAudiences(packs []*packload.Pack) {
 	for _, line := range unmatchedAudiences(packs) {
 		o.pr(o.Stderr).print("[yellow]Warning: " + line + "[/yellow]")
 	}
+	for _, m := range packload.CheckSlotTargets(packs).MissingSlots {
+		o.pr(o.Stderr).print("[yellow]Warning: " + richtext.Escape(m.Line()) + "[/yellow]")
+	}
 }
 
 // unmatchedAudiences returns one report line per addressed content contribution in `packs`

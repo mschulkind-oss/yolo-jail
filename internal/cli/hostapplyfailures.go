@@ -242,9 +242,12 @@ func failureVerdictTerm(f hostFailure) string {
 func briefingDestinationPacks(loaded []*packload.Pack, home, path string) []string {
 	var out []string
 	for _, p := range loaded {
-		for _, c := range p.Decl.Contributions() {
-			if c.Kind == packdecl.KindBriefing && c.Agent != "" && c.Into != "" &&
-				filepath.Join(home, filepath.FromSlash(c.Into)) == path {
+		if p == nil || p.Decl == nil {
+			continue
+		}
+		for _, s := range p.Decl.Slots() {
+			if s.EffectiveAccepts() == packdecl.AcceptsBriefing && s.Agent != "" && s.Into != "" &&
+				filepath.Join(home, filepath.FromSlash(s.Into)) == path {
 				out = append(out, p.Name)
 				break
 			}
@@ -284,6 +287,14 @@ func launchRelatedPacks(loaded []*packload.Pack, bin string) map[string]bool {
 		if !related[p.Name] {
 			continue
 		}
+		if p.Decl.Agent != "" {
+			agents[p.Decl.Agent] = true
+		}
+		for _, s := range p.Decl.Slots() {
+			if s.Agent != "" {
+				agents[s.Agent] = true
+			}
+		}
 		for _, c := range p.Decl.Contributions() {
 			if c.Agent != "" {
 				agents[c.Agent] = true
@@ -297,6 +308,14 @@ func launchRelatedPacks(loaded []*packload.Pack, bin string) map[string]bool {
 		}
 	}
 	for _, p := range loaded {
+		if p.Decl.Agent != "" && agents[p.Decl.Agent] {
+			related[p.Name] = true
+		}
+		for _, s := range p.Decl.Slots() {
+			if s.Agent != "" && agents[s.Agent] {
+				related[p.Name] = true
+			}
+		}
 		for _, c := range p.Decl.Contributions() {
 			if c.Agent != "" && agents[c.Agent] {
 				related[p.Name] = true

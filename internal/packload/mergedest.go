@@ -118,6 +118,9 @@ type Orphan struct {
 	// named no audience, so it was eligible for every destination of its kind and there were
 	// none.
 	Agents []string
+	// To is the `to` slot-address selector of the contribution that reached nothing, when `to`
+	// was used instead of legacy `agents`.
+	To []string
 }
 
 // AddressedDelivery is what ONE addressed contribution resolved to: the audience it named,
@@ -127,10 +130,12 @@ type Orphan struct {
 // pack addressing claude with one file and pi with another is two entries, and folding them
 // into one would lose exactly the pairing the per-contribution loop exists to keep.
 type AddressedDelivery struct {
-	// Kind is the contribution's kind — `briefing` or `skills`.
+	// Kind is the contribution's kind — `briefing`, `skills`, or `files`.
 	Kind packdecl.Kind
-	// Agents is the audience the contribution declared, verbatim.
+	// Agents is the legacy audience the contribution declared, verbatim.
 	Agents []string
+	// To is the slot-address list the contribution declared, verbatim.
+	To []string
 	// From is the source it named, or "" for the pack's conventional one.
 	From string
 	// Into is every destination the audience matched, in set order. EMPTY means the audience
@@ -178,7 +183,7 @@ func (p *Pack) ResolveDestinations(set []*Pack) Destinations {
 	// except for the root-plugin pass below, which reaches some of its destinations through
 	// layers the pack already has.
 	route := func(kind packdecl.Kind, src packdecl.Contribution, dests, add []packdecl.Contribution) {
-		if len(src.Agents) > 0 {
+		if len(src.Agents) > 0 || len(src.To) > 0 {
 			// Recorded whether or not anything matched, because both outcomes are things
 			// the user has to be able to see: a delivery that reads as "declares no
 			// destination" is a lie about an addressed pack, and one that matched nothing
@@ -188,7 +193,7 @@ func (p *Pack) ResolveDestinations(set []*Pack) Destinations {
 				into = append(into, d.Into)
 			}
 			out.Addressed = append(out.Addressed, AddressedDelivery{
-				Kind: kind, Agents: src.Agents, From: src.From, Into: into,
+				Kind: kind, Agents: src.Agents, To: src.To, From: src.From, Into: into,
 			})
 		}
 		if len(dests) == 0 {
@@ -205,11 +210,11 @@ func (p *Pack) ResolveDestinations(set []*Pack) Destinations {
 			// The audience is what the two differ by, so it belongs in the key — a pack
 			// briefing claude from one file and pi from another, neither matched, is two
 			// facts and gets two lines.
-			key := string(kind) + "\x00" + strings.Join(src.Agents, "\x00")
+			key := string(kind) + "\x00" + strings.Join(src.Agents, "\x00") + "\x00" + strings.Join(src.To, "\x00")
 			if !orphaned[key] {
 				orphaned[key] = true
 				out.Orphaned = append(out.Orphaned,
-					Orphan{Kind: kind, Agents: src.Agents})
+					Orphan{Kind: kind, Agents: src.Agents, To: src.To})
 			}
 			return
 		}
@@ -397,6 +402,17 @@ func (p *Pack) borrowingSources(kind packdecl.Kind) []packdecl.Contribution {
 // agent's own directory: its plugins ride the layers its declaration already gets, and a
 // declaration is honored exactly (ResolveDestinations), never widened into another agent's home.
 func (p *Pack) rootPluginBorrower() (packdecl.Contribution, bool) {
+	decl := p.Decl
+	if p.origDecl != nil {
+		decl = p.origDecl
+	}
+	if decl != nil {
+		for _, s := range decl.Slots() {
+			if s.EffectiveAccepts() == packdecl.AcceptsSkills && s.Into != "" {
+				return packdecl.Contribution{}, false
+			}
+		}
+	}
 	for _, c := range p.declaration() {
 		if c.Kind == packdecl.KindSkills && c.Into != "" {
 			return packdecl.Contribution{}, false
@@ -523,31 +539,44 @@ func borrowedDestinations(src packdecl.Contribution, p *Pack, set []*Pack) []pac
 		// property that keeps every downstream reader free of an inference branch. A slot's
 		// `register` is not copied either: Registrations reads it off the slot itself.
 		c := packdecl.Contribution{
-			Kind: src.Kind, Into: SlotLanding(src.Kind, m.dest.Into, p.landingName()), From: src.From,
+			Kind: src.Kind, Into: SlotLanding(src.Kind, m.slot.Into, p.landingName()), From: src.From,
 		}
 		if src.IsSourcedSkill() {
 			c = src
-			c.Into = m.dest.Into
+			c.Into = m.slot.Into
 			c.Agents = nil
+			c.To = nil
 		}
 		out = append(out, c)
 	}
 	return out
 }
 
-// slotMatch is one destination a borrowing contribution's audience reaches: the declaration and
+// slotMatch is one destination a borrowing contribution's audience reaches: the slot and
 // the pack that declared it.
 type slotMatch struct {
 	owner *Pack
-	dest  packdecl.Contribution
+	slot  packdecl.Slot
 }
 
-// matchedDestinations is every distinct destination the packs in `set` declare for `src`'s kind
-// that `src`'s audience names, first in set order winning — THE matching rule, read by
-// borrowedDestinations for delivery and by Registrations for the list entry a registering slot
-// asks for, so a tree can never be listed where it was not delivered.
+// matchedDestinations is every distinct destination the packs in `set` expose for `src`'s kind
+// that `src`'s selector (`to`, legacy `agents`, or omitted-`to` broadcast) names, first in set
+// order winning — THE matching rule, read by borrowedDestinations for delivery and by
+// Registrations for the list entry a registering slot asks for, so a tree can never be listed
+// where it was not delivered.
 func matchedDestinations(src packdecl.Contribution, set []*Pack) []slotMatch {
 	kind := src.Kind
+	var wantTo map[string]bool
+	if len(src.To) > 0 {
+		wantTo = map[string]bool{}
+		for _, addr := range src.To {
+			agent, slotName, err := packdecl.ParseSlotAddress(addr)
+			if err != nil {
+				continue
+			}
+			wantTo[agent+"\x00"+slotName] = true
+		}
+	}
 	audience := audienceOf(src)
 	var out []slotMatch
 	seen := map[string]bool{}
@@ -557,21 +586,52 @@ func matchedDestinations(src packdecl.Contribution, set []*Pack) []slotMatch {
 		// pack's own included — and an agent pack shipping prose to its own agent addresses
 		// itself. The jail's nil audience already reaches those destinations, so skipping p here
 		// is what made the two notches diverge.
-		if other == nil {
+		if other == nil || other.Decl == nil {
 			continue
 		}
-		for _, c := range other.Decl.Contributions() {
-			if c.Kind != kind || c.Into == "" || seen[c.Into] {
+		for _, s := range other.Decl.Slots() {
+			if s.Into == "" || seen[s.Into] {
 				continue
 			}
-			if audience != nil && (c.Agent == "" || !audience[c.Agent]) {
-				// Not `seen`-marked: another pack may own the same PATH under a name this
-				// selector does name, and the audience is the question being asked, not the
-				// path.
+			if !packdecl.KindMatchesAccepts(kind, s.EffectiveAccepts()) {
 				continue
 			}
-			seen[c.Into] = true
-			out = append(out, slotMatch{owner: other, dest: c})
+			switch {
+			case wantTo != nil:
+				if s.Agent == "" || !wantTo[s.Agent+"\x00"+s.Name] {
+					continue
+				}
+			case audience != nil:
+				if (kind == packdecl.KindBriefing || kind == packdecl.KindSkills) && s.Name != string(kind) {
+					continue
+				}
+				if s.Agent == "" || !audience[s.Agent] {
+					continue
+				}
+			default:
+				// Omitted `to` and `agents`: broadcast to every selected agent's kind-named slot (SC-D2).
+				if s.Name != string(kind) {
+					continue
+				}
+			}
+			seen[s.Into] = true
+			out = append(out, slotMatch{owner: other, slot: s})
+		}
+		if wantTo == nil && audience == nil {
+			for _, c := range other.Decl.Contributions() {
+				if c.Kind != kind || c.Into == "" || c.Agent != "" || seen[c.Into] {
+					continue
+				}
+				seen[c.Into] = true
+				out = append(out, slotMatch{
+					owner: other,
+					slot: packdecl.Slot{
+						Name:    string(kind),
+						Into:    c.Into,
+						Accepts: packdecl.KindAccepts(kind),
+					},
+				})
+			}
 		}
 	}
 	return out

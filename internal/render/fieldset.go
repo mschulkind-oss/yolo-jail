@@ -50,6 +50,12 @@ type FieldSet struct {
 	// applies is the set of kinds this target honors. A kind absent from the map is
 	// refused by name (Refuse below).
 	applies map[packdecl.Kind]bool
+	// honorsSlots is the slot-axis counterpart to applies (docs/design/slots-and-contributions.md):
+	// `exposes` slots are not a packdecl.Kind, so host/guest/jail censuses explicitly account
+	// for whether the target honors them rather than losing refusal-by-name.
+	honorsSlots bool
+	// slotRefusal is the reason `exposes` slots are not honored when honorsSlots is false.
+	slotRefusal string
 	// keys is the config-key half of the census (configkeys.go): every top-level config key
 	// with what this target does with it and why. Nil states no key census (ConfigKey).
 	keys map[string]keyCensusEntry
@@ -58,6 +64,22 @@ type FieldSet struct {
 // Honors reports whether the target renders this kind. A kind the FieldSet does not
 // list is refused — callers use Refuse to produce the message.
 func (f FieldSet) Honors(k packdecl.Kind) bool { return f.applies[k] }
+
+// HonorsSlots reports whether the target honors `exposes` slots (briefing/skills/tree slots
+// declared on the slot axis rather than as a packdecl.Kind).
+func (f FieldSet) HonorsSlots() bool { return f.honorsSlots }
+
+// RefuseSlot returns a one-line reason `exposes` slots are not honored on this target, or ""
+// when HonorsSlots is true.
+func (f FieldSet) RefuseSlot() string {
+	if f.honorsSlots {
+		return ""
+	}
+	if f.slotRefusal != "" {
+		return f.slotRefusal
+	}
+	return "exposes slots are not applicable at this confinement level"
+}
 
 // Refuse returns a one-line reason a kind is not honored on this target, or "" if it
 // is honored (the caller should not have asked). The reasons are the census's, so the
@@ -354,7 +376,7 @@ func JailFields() FieldSet {
 		}
 		all[k] = true
 	}
-	return FieldSet{applies: all}
+	return FieldSet{applies: all, honorsSlots: true}
 }
 
 // jailRenderedElsewhere names the kinds whose jail-side effect exists but is NOT produced
@@ -453,7 +475,7 @@ func HostFields() FieldSet {
 	}
 	// The config-key census rides the same FieldSet (configkeys.go, OQ-DP5's second half), so
 	// the one value the apply's survey reads answers for kinds and keys alike.
-	return FieldSet{applies: honored, keys: hostConfigKeys}
+	return FieldSet{applies: honored, honorsSlots: true, keys: hostConfigKeys}
 }
 
 // Fields returns the FieldSet for this target's kind.

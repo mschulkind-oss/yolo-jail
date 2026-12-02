@@ -710,6 +710,10 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 		}
 	}
 
+	for _, m := range packload.CheckSlotTargets([]*packload.Pack{pack}).AcceptsMismatches {
+		problems = append(problems, m.Message())
+	}
+
 	// WHAT THIS PACK DELIVERS, from the one governance predicate every notch reads
 	// (packload.GovernedSources, docs/reference/pack-system.md#briefing-r5) — never re-derived here. A linter
 	// spelling the rule a second time is a linter free to disagree with the jail, and the rule it
@@ -834,7 +838,7 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 	//    pack.json at all, and the jail's zero-ceremony merge still delivers its skills/ tree
 	//    and its briefing/*.md (packload.GovernedSources' implicit broadcast) — so "declares
 	//    nothing" alone would fail-lint the scaffold.
-	case len(pack.Decl.Contributions()) == 0 && len(claimed) == 0:
+	case len(pack.Decl.Contributions()) == 0 && len(pack.Decl.Slots()) == 0 && len(claimed) == 0:
 		msg := "pack declares ZERO contributions and ships nothing read by convention — it " +
 			"would do nothing in a jail. Add a contributes[] entry to pack.json " +
 			"(`yolo pack --help` lists the kinds), or ship a skills/ tree or prose under " +
@@ -1373,6 +1377,8 @@ func deliveryAudience(c packdecl.Contribution, implicit bool) string {
 		return "every agent (implicit broadcast)"
 	case c.Into != "":
 		return c.Into
+	case len(c.To) > 0:
+		return strings.Join(c.To, ", ")
 	case len(c.Agents) > 0:
 		return strings.Join(c.Agents, ", ")
 	}
@@ -2287,11 +2293,11 @@ func agentPackDest(kind packdecl.Kind, dest, self string) (string, bool) {
 		return "", false
 	}
 	for _, p := range packload.Embedded() {
-		if p.Name == self {
+		if p.Name == self || p.Decl == nil {
 			continue
 		}
-		for _, c := range p.Decl.Contributions() {
-			if c.Kind == kind && c.Into == dest {
+		for _, s := range p.Decl.Slots() {
+			if packdecl.KindMatchesAccepts(kind, s.EffectiveAccepts()) && s.Into == dest {
 				return p.Name, true
 			}
 		}

@@ -283,8 +283,37 @@ func ComposeHostSkillsFor(packs []*packload.Pack, homeDir string, delivers Deliv
 		// contributions, so a pack declaring two destinations delivers its plugin to both — the
 		// behavior the per-pack delivery had.
 		base := PackLayer(p)
+		for _, s := range p.Decl.Slots() {
+			if s.EffectiveAccepts() != packdecl.AcceptsSkills || s.Into == "" {
+				continue
+			}
+			dir := filepath.Join(homeDir, filepath.FromSlash(s.Into))
+			d, seen := byDir[dir]
+			if !seen {
+				d = &Destination{Dir: dir}
+				byDir[dir] = d
+				order = append(order, dir)
+			}
+			d.Layers = append(d.Layers, base)
+			for _, r := range s.Reserved {
+				if !d.IsReserved(r) {
+					d.Reserved = append(d.Reserved, r)
+				}
+			}
+			for name, note := range s.ReservedNotes {
+				if d.ReservedNotes == nil {
+					d.ReservedNotes = map[string]string{}
+				}
+				if _, set := d.ReservedNotes[name]; !set {
+					d.ReservedNotes[name] = note
+				}
+			}
+			if d.Agent == "" {
+				d.Agent = s.Agent
+			}
+		}
 		for _, c := range p.Decl.Contributions() {
-			if c.Kind != packdecl.KindSkills || c.Into == "" {
+			if c.Kind != packdecl.KindSkills || c.Agent != "" || c.Into == "" {
 				continue
 			}
 			if len(WithheldKinds(p, c, delivers)) > 0 {

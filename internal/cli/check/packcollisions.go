@@ -37,5 +37,11 @@ func selectedPackCollisionFindings(packs []*packload.Pack) []selectedPackCollisi
 	for _, c := range packload.NameCollisions(packs) {
 		findings = append(findings, selectedPackCollisionFinding{message: "pack name collision", note: c})
 	}
+	for _, m := range packload.CheckSlotTargets(packs).AcceptsMismatches {
+		findings = append(findings, selectedPackCollisionFinding{
+			message: "incompatible slot target " + m.Target,
+			note:    m.Message(),
+		})
+	}
 	return findings
 }

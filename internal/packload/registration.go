@@ -53,15 +53,15 @@ type Registration struct {
 func Registrations(set []*Pack) []Registration {
 	var out []Registration
 	forEachSlotTree(set, set, func(p *Pack, src packdecl.Contribution, m slotMatch) {
-		r := m.dest.Register
+		r := m.slot.Register
 		if r == nil || !p.filesSourceDelivered(src) {
 			return
 		}
 		// The LAUNCH's name for the pack, which is what the tree is mounted under; the entry is
 		// still attributed to Pack.Name, the name every other entry of the pack carries here.
-		landing := SlotLanding(packdecl.KindFiles, m.dest.Into, p.landingName())
+		landing := SlotLanding(packdecl.KindFiles, m.slot.Into, p.landingName())
 		out = append(out, Registration{
-			Pack: p.Name, Owner: m.owner.Name, Slot: m.dest.Into, Landing: landing,
+			Pack: p.Name, Owner: m.owner.Name, Slot: m.slot.Into, Landing: landing,
 			Surface: r.Surface, Path: r.Path, Entry: r.EntryFor(landing),
 		})
 	})
@@ -92,7 +92,7 @@ func ExpectsNotes(of, set []*Pack) []TreeNote {
 	var out []TreeNote
 	seen := map[string]bool{}
 	forEachSlotTree(of, set, func(p *Pack, src packdecl.Contribution, m slotMatch) {
-		if len(m.dest.Expects) == 0 {
+		if len(m.slot.Expects) == 0 {
 			return
 		}
 		entries, err := os.ReadDir(filepath.Join(p.Root, filepath.FromSlash(src.From)))
@@ -100,7 +100,7 @@ func ExpectsNotes(of, set []*Pack) []TreeNote {
 			return
 		}
 		want := map[string]bool{}
-		for _, name := range m.dest.Expects {
+		for _, name := range m.slot.Expects {
 			want[name] = true
 		}
 		for _, e := range entries {
@@ -112,12 +112,12 @@ func ExpectsNotes(of, set []*Pack) []TreeNote {
 			Pack: p.Name,
 			Msg: fmt.Sprintf("pack %s: its files tree %q for %s holds none of %s, the names the "+
 				"%s pack's slot expects directly inside a tree, so what lands at ~/%s is unlikely "+
-				"to load", p.Name, src.From, strings.Join(src.Agents, ", "),
-				strings.Join(m.dest.Expects, ", "), m.owner.Name,
-				SlotLanding(packdecl.KindFiles, m.dest.Into, p.landingName())),
+				"to load", p.Name, src.From, addressedTargetsLabel(src),
+				strings.Join(m.slot.Expects, ", "), m.owner.Name,
+				SlotLanding(packdecl.KindFiles, m.slot.Into, p.landingName())),
 			Fix: fmt.Sprintf("Move the content of %q into those folders, such as %s/%s/, then "+
 				"run `yolo pack lint` on the pack again.", src.From,
-				strings.TrimSuffix(src.From, "/"), m.dest.Expects[0]),
+				strings.TrimSuffix(src.From, "/"), m.slot.Expects[0]),
 		}
 		if !seen[n.Msg] {
 			seen[n.Msg] = true
@@ -141,7 +141,7 @@ func SkillsInTreeNotes(of, set []*Pack) []TreeNote {
 	var out []TreeNote
 	seen := map[string]bool{}
 	forEachSlotTree(of, set, func(p *Pack, src packdecl.Contribution, m slotMatch) {
-		if !slices.Contains(m.dest.Expects, packdecl.DefaultSkillsDir) {
+		if !slices.Contains(m.slot.Expects, packdecl.DefaultSkillsDir) {
 			return
 		}
 		tree := strings.TrimSuffix(src.From, "/")
@@ -149,15 +149,15 @@ func SkillsInTreeNotes(of, set []*Pack) []TreeNote {
 		if err != nil || !fi.IsDir() {
 			return
 		}
+		targets := addressedTargetsLabel(src)
 		n := TreeNote{
 			Pack: p.Name,
 			Msg: fmt.Sprintf("pack %s: its files tree %q for %s ships %s/%s/, whose skills reach "+
 				"%s alone; the `skills` kind gives a pack's skills to every agent", p.Name,
-				src.From, strings.Join(src.Agents, ", "), tree, packdecl.DefaultSkillsDir,
-				strings.Join(src.Agents, ", ")),
+				src.From, targets, tree, packdecl.DefaultSkillsDir, targets),
 			Fix: fmt.Sprintf("To give them to every agent, move %s/%s/ to %s/ at the pack's root; "+
 				"to keep them for %s only, leave them where they are.", tree,
-				packdecl.DefaultSkillsDir, packdecl.DefaultSkillsDir, strings.Join(src.Agents, ", ")),
+				packdecl.DefaultSkillsDir, packdecl.DefaultSkillsDir, targets),
 		}
 		if !seen[n.Msg] {
 			seen[n.Msg] = true
@@ -165,6 +165,13 @@ func SkillsInTreeNotes(of, set []*Pack) []TreeNote {
 		}
 	})
 	return out
+}
+
+func addressedTargetsLabel(c packdecl.Contribution) string {
+	if len(c.To) > 0 {
+		return strings.Join(c.To, ", ")
+	}
+	return strings.Join(c.Agents, ", ")
 }
 
 // filesSourceDelivered reports whether an addressed `files` tree's source is in its pack's tree as

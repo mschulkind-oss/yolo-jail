@@ -738,6 +738,11 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 		pr.Printf("  [yellow]%-10s skipped[/yellow] — %s%s", string(s.Kind),
 			richtext.Escape(s.Line()), next)
 	}
+	slotDiag := packload.CheckSlotTargets(loaded)
+	for _, m := range slotDiag.MissingSlots {
+		pr.Printf("  [yellow]%-10s no effect[/yellow] — %s", string(m.Kind),
+			richtext.Escape(m.Line()))
+	}
 	vocab := packload.AgentVocabulary(loaded)
 	loaded, destinations := packload.ResolveDestinations(loaded)
 	survey.noteLoaded(loaded)
@@ -811,6 +816,15 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 		}
 		pr.Printf("[bold red]host apply: refused — %d agent name(s) with more than one "+
 			"owning pack. Nothing was written.[/bold red]", len(cols))
+		return 1
+	}
+	if len(slotDiag.AcceptsMismatches) > 0 {
+		for _, m := range slotDiag.AcceptsMismatches {
+			pr.Printf("  [red]%-10s refused[/red] — %s", string(m.Kind),
+				richtext.Escape(m.Message()))
+		}
+		pr.Printf("[bold red]host apply: refused — %d incompatible slot target(s). Nothing was "+
+			"written.[/bold red]", len(slotDiag.AcceptsMismatches))
 		return 1
 	}
 	// Two entries given one namespace or one landing (docs/reference/pack-system.md#pack-name-clashes); a skill
@@ -1533,8 +1547,12 @@ func reportInferredDestinations(pr richtext.Printer, d packload.Destinations,
 		// diagnoser's question about a destination that resolved correctly. The ORPHAN
 		// branches below are not this — they report content that reached NOTHING, which is a
 		// tier-3 fact and prints at every verbosity.
+		targets := a.Agents
+		if len(a.To) > 0 {
+			targets = a.To
+		}
 		detail(pr, "  [dim]%-10s %s addresses %s — %s reaches %s, and nothing else[/dim]",
-			string(a.Kind), d.Pack.Name, strings.Join(a.Agents, ", "),
+			string(a.Kind), d.Pack.Name, strings.Join(targets, ", "),
 			addressedSourceLabel(a.From), strings.Join(a.Into, ", "))
 	}
 
@@ -1566,6 +1584,9 @@ func reportInferredDestinations(pr richtext.Printer, d packload.Destinations,
 			continue
 		}
 		unmatched[a.Kind] = true
+		if len(a.To) > 0 {
+			continue // SC-D6: reported by MissingSlots / AgentAudienceSkips
+		}
 		if !packload.AudienceKnown(a.Agents, vocab) {
 			continue // skipped (FS-D6), and already said so in applyHost's skip line
 		}
@@ -1591,7 +1612,7 @@ func reportInferredDestinations(pr richtext.Printer, d packload.Destinations,
 	if len(d.Orphaned) == 0 {
 		return 0, nil
 	}
-	inert := len(d.Pack.Decl.Contributions()) == 0
+	inert := len(d.Pack.Decl.Contributions()) == 0 && len(d.Pack.Decl.Slots()) == 0
 	var refused []string
 	for _, o := range d.Orphaned {
 		kind := string(o.Kind)
@@ -1603,7 +1624,7 @@ func reportInferredDestinations(pr richtext.Printer, d packload.Destinations,
 		// independently (see Destinations.Addressed) and a future caller may populate one
 		// without the other, at which point the missing guard is a wrong remedy in a refusal
 		// rather than a compile error.
-		if unmatched[o.Kind] || len(o.Agents) > 0 {
+		if unmatched[o.Kind] || len(o.Agents) > 0 || len(o.To) > 0 {
 			continue
 		}
 		if !inert {

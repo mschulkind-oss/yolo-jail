@@ -64,17 +64,28 @@ func briefingDestinations(packs []*packload.Pack) []briefingDest {
 		if p == nil || p.Decl == nil {
 			continue
 		}
+		for _, s := range p.Decl.Slots() {
+			if s.EffectiveAccepts() != packdecl.AcceptsBriefing || s.Into == "" || seen[s.Into] {
+				continue
+			}
+			seen[s.Into] = true
+			d := briefingDest{Into: s.Into, Agent: s.Agent, After: s.After}
+			if s.WarnsAboveChars != nil {
+				d.WarnsAbove = *s.WarnsAboveChars
+			}
+			out = append(out, d)
+		}
 		for _, c := range p.Decl.Contributions() {
 			// `into` is CHECKED, not assumed, exactly as ComposeHostBriefings and
 			// hostBriefingPaths check it at the host notch. Since the audience selector (docs/reference/agent-briefings.md#the-two-halves-and-why-neither-knows-the-others-business) a
 			// contribution may legally name an AUDIENCE instead of a destination, and the
 			// mount half appends `":/home/agent/" + Into`: an empty `into` would bind a
 			// single staged FILE over /home/agent itself, which is the jail's whole home.
-			if c.Kind != packdecl.KindBriefing || c.Into == "" || seen[c.Into] {
+			if c.Kind != packdecl.KindBriefing || c.Agent != "" || c.Into == "" || seen[c.Into] {
 				continue
 			}
 			seen[c.Into] = true
-			d := briefingDest{Into: c.Into, Agent: c.Agent, After: c.After}
+			d := briefingDest{Into: c.Into, After: c.After}
 			if c.WarnsAboveChars != nil {
 				d.WarnsAbove = *c.WarnsAboveChars
 			}

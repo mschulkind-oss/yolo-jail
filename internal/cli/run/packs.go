@@ -431,6 +431,13 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 		}
 		return nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
 	}
+	if mismatches := packload.CheckSlotTargets(loaded).AcceptsMismatches; len(mismatches) > 0 {
+		var msgs []string
+		for _, m := range mismatches {
+			msgs = append(msgs, m.Message())
+		}
+		return nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
+	}
 	// Two entries given one namespace or one landing (docs/reference/pack-system.md#pack-name-clashes).
 	if cols := packload.NameCollisions(loaded); len(cols) > 0 {
 		return nil, nil, fmt.Errorf("packs: %s", strings.Join(cols, "\npacks: "))

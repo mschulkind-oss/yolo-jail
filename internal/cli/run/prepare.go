@@ -941,8 +941,21 @@ func briefingHostOverlay(after string) string {
 func packSkillTargets(loadedPacks []*packload.Pack) []jailcontent.SkillTarget {
 	var out []jailcontent.SkillTarget
 	for _, p := range loadedPacks {
+		if p == nil || p.Decl == nil {
+			continue
+		}
+		for _, s := range p.Decl.Slots() {
+			if s.EffectiveAccepts() != packdecl.AcceptsSkills || s.Into == "" {
+				continue
+			}
+			out = append(out, jailcontent.SkillTarget{
+				Staging: jailcontent.SkillStagingName(p.Name), Dest: s.Into, Agent: s.Agent,
+				ProjectDirs: append([]string(nil), s.ProjectDirs...),
+				Reserved:    append([]string(nil), s.Reserved...), ReservedNotes: s.ReservedNotes,
+			})
+		}
 		for _, c := range p.Decl.Contributions() {
-			if c.Kind != packdecl.KindSkills {
+			if c.Kind != packdecl.KindSkills || c.Agent != "" {
 				continue
 			}
 			// A CONTRIBUTION THAT NAMES NO DESTINATION IS NOT A DESTINATION. An ADDRESSED
@@ -965,7 +978,7 @@ func packSkillTargets(loadedPacks []*packload.Pack) []jailcontent.SkillTarget {
 			// Reserved is the destination's fence (packs/claude reserves `synced`): the
 			// composition withholds that child whichever layer ships it (OQ-NC11).
 			out = append(out, jailcontent.SkillTarget{
-				Staging: jailcontent.SkillStagingName(p.Name), Dest: c.Into, Agent: c.Agent,
+				Staging: jailcontent.SkillStagingName(p.Name), Dest: c.Into,
 				ProjectDirs: append([]string(nil), c.ProjectDirs...),
 				Reserved:    append([]string(nil), c.Reserved...), ReservedNotes: c.ReservedNotes,
 			})

@@ -143,10 +143,12 @@ func (p *Pack) governors(kind packdecl.Kind) ([]packdecl.Contribution, []int) {
 		if j, seen := index[key]; seen {
 			first := &out[j]
 			if first.Into == "" && c.Into == "" {
-				if len(first.Agents) == 0 || len(c.Agents) == 0 {
+				if (len(first.Agents) == 0 && len(first.To) == 0) || (len(c.Agents) == 0 && len(c.To) == 0) {
 					first.Agents = nil
+					first.To = nil
 				} else {
 					first.Agents = append(append([]string(nil), first.Agents...), c.Agents...)
+					first.To = append(append(packdecl.SlotTargets(nil), first.To...), c.To...)
 				}
 			}
 			continue

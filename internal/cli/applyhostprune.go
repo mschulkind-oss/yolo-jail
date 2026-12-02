@@ -339,6 +339,16 @@ func hostSkillsDirs(packs []*packload.Pack, home string) []string {
 		if p == nil {
 			continue
 		}
+		for _, s := range p.Decl.Slots() {
+			if s.EffectiveAccepts() != packdecl.AcceptsSkills || s.Into == "" {
+				continue
+			}
+			dir := filepath.Join(home, filepath.FromSlash(s.Into))
+			if !seen[dir] {
+				seen[dir] = true
+				out = append(out, dir)
+			}
+		}
 		for _, c := range p.Decl.Contributions() {
 			if c.Kind != packdecl.KindSkills || c.Into == "" {
 				continue

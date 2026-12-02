@@ -52,9 +52,10 @@ func MCPAdviceContext(user *jsonx.OrderedMap, packs []*packload.Pack, userPacks 
 			context.SelectedEmbedded = append(context.SelectedEmbedded, pack.Name)
 		}
 		loadable := false
-		for _, contribution := range pack.Decl.Contributions() {
-			if contribution.Kind == packdecl.KindSkills && contribution.Into != "" && contribution.Agent != "" {
+		for _, slot := range pack.Decl.Slots() {
+			if slot.EffectiveAccepts() == packdecl.AcceptsSkills && slot.Into != "" && slot.Agent != "" {
 				loadable = true
+				break
 			}
 		}
 		if !loadable {

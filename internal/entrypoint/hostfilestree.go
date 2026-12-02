@@ -106,6 +106,15 @@ func RenderHostFiles(p *packload.Pack, homeDir string, req HostFilesRequest, obs
 			jobs = append(jobs, job{filepath.Join(src, rel), dest, root})
 		}
 	}
+	for _, s := range p.Decl.Slots() {
+		if s.Into == "" {
+			continue
+		}
+		switch s.EffectiveAccepts() {
+		case packdecl.AcceptsTree, packdecl.AcceptsSkills:
+			ship.roots = append(ship.roots, filepath.Join(homeDir, filepath.FromSlash(s.Into)))
+		}
+	}
 	for _, c := range p.Decl.Contributions() {
 		if c.Kind == packdecl.KindSkills && c.Into != "" {
 			// Per-entry skill delivery shared this record before composition, so an entry of

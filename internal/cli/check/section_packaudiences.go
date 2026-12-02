@@ -21,23 +21,27 @@ func (o *Options) sectionPackAudiences(r *reporter) {
 	r.sectionHeader("Pack audiences")
 	defer r.blank()
 	skips := packload.AgentAudienceSkips(o.selectedPacks, packload.Embedded())
-	if len(skips) == 0 {
-		r.ok("every `agents` selector names an agent a selected pack provides")
+	missing := packload.CheckSlotTargets(o.selectedPacks).MissingSlots
+	if len(skips) == 0 && len(missing) == 0 {
+		r.ok("every `agents` / `to` selector names an agent and slot a selected pack provides")
 		return
 	}
 	for _, s := range skips {
 		r.skip(s.Line(), s.NextStep())
 	}
+	for _, m := range missing {
+		r.warn(m.Line(), "")
+	}
 }
 
-// addressesAnAudience reports whether any pack in packs names an `agents` selector.
+// addressesAnAudience reports whether any pack in packs names an `agents` or `to` selector.
 func addressesAnAudience(packs []*packload.Pack) bool {
 	for _, p := range packs {
 		if p == nil || p.Decl == nil {
 			continue
 		}
 		for _, c := range p.Decl.Contributions() {
-			if len(c.Agents) > 0 {
+			if len(c.Agents) > 0 || len(c.To) > 0 {
 				return true
 			}
 		}

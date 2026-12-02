@@ -265,8 +265,22 @@ func composeHostBriefings(packs []*packload.Pack, homeDir, base, extra string, p
 		// owner marks the destinations this pack OWNS: every one it reaches, except one it
 		// reaches only to deliver files the `describes` gate withheld (withheldBorrowing).
 		owner := map[string]bool{}
+		for _, s := range p.Decl.Slots() {
+			if s.EffectiveAccepts() != packdecl.AcceptsBriefing || s.Into == "" {
+				continue
+			}
+			path := filepath.Join(homeDir, filepath.FromSlash(s.Into))
+			if _, seen := carried[path]; !seen {
+				paths = append(paths, path)
+				carried[path] = nil
+			}
+			if rel := hostAfterPath(s.After); rel != "" && after[path] == "" {
+				after[path] = rel
+			}
+			owner[path] = true
+		}
 		for _, c := range p.Decl.Contributions() {
-			if c.Kind != packdecl.KindBriefing || c.Into == "" {
+			if c.Kind != packdecl.KindBriefing || c.Agent != "" || c.Into == "" {
 				continue
 			}
 			path := filepath.Join(homeDir, filepath.FromSlash(c.Into))

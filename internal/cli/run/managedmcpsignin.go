@@ -224,9 +224,14 @@ func hostDeliveredMCPSignIn(servers []mcpauth.OnceServer, packs []*packload.Pack
 			continue
 		}
 		names = append(names, pack.Name)
+		for _, s := range pack.Decl.Slots() {
+			if s.EffectiveAccepts() == packdecl.AcceptsSkills && s.Into != "" {
+				deliveries = append(deliveries, ManagedMCPDelivery{Pack: pack.Name, Agent: s.Agent, Root: filepath.Join(home, filepath.FromSlash(s.Into))})
+			}
+		}
 		for _, c := range pack.Decl.Contributions() {
-			if c.Kind == packdecl.KindSkills && c.Into != "" {
-				deliveries = append(deliveries, ManagedMCPDelivery{Pack: pack.Name, Agent: c.Agent, Root: filepath.Join(home, filepath.FromSlash(c.Into))})
+			if c.Kind == packdecl.KindSkills && c.Agent == "" && c.Into != "" {
+				deliveries = append(deliveries, ManagedMCPDelivery{Pack: pack.Name, Root: filepath.Join(home, filepath.FromSlash(c.Into))})
 			}
 		}
 	}

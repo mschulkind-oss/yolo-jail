@@ -90,6 +90,14 @@ func DeclsFromPacks(packs []*packload.Pack) Decls {
 				d.CredentialFiles = append(d.CredentialFiles, rel)
 			}
 		}
+		for _, s := range p.Decl.Slots() {
+			if s.Into == "" {
+				continue
+			}
+			if rel, ok := HomeRel(s.Into); ok {
+				d.ContentDests = append(d.ContentDests, rel)
+			}
+		}
 		for _, c := range p.Decl.Contributions() {
 			switch c.Kind {
 			case packdecl.KindSkills, packdecl.KindBriefing, packdecl.KindFiles:

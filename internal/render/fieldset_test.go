@@ -250,3 +250,29 @@ func TestHostAtLaunchReasonsNameTheLaunchAndTheApply(t *testing.T) {
 		}
 	}
 }
+
+func TestSlotAxisApplicability(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		fields FieldSet
+		want   bool
+	}{
+		{"jail", JailFields(), true},
+		{"host", HostFields(), true},
+		{"guest-target", Target{kind: KindGuest}.Fields(), true},
+		{"zero-value", FieldSet{}, false},
+	} {
+		if got := tc.fields.HonorsSlots(); got != tc.want {
+			t.Errorf("%s: HonorsSlots() = %v, want %v", tc.name, got, tc.want)
+		}
+		if tc.want {
+			if r := tc.fields.RefuseSlot(); r != "" {
+				t.Errorf("%s: RefuseSlot() = %q, want empty when honored", tc.name, r)
+			}
+		} else {
+			if r := tc.fields.RefuseSlot(); r == "" {
+				t.Errorf("%s: RefuseSlot() = empty, want non-empty refusal reason", tc.name)
+			}
+		}
+	}
+}

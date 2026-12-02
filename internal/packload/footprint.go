@@ -409,6 +409,9 @@ func audienceTarget(c packdecl.Contribution) string {
 	if c.Into != "" {
 		return c.Into
 	}
+	if len(c.To) > 0 {
+		return "→ " + strings.Join(c.To, ", ")
+	}
 	if len(c.Agents) > 0 {
 		return "→ " + strings.Join(c.Agents, ", ")
 	}
@@ -442,10 +445,16 @@ func audienceTarget(c packdecl.Contribution) string {
 // ResolveDestinations the synthesized contribution carries `<slot>/<pack>` as an ordinary `into`,
 // so it takes the first shape and reports the real path.
 func filesTarget(c packdecl.Contribution, pack string) string {
-	if c.Into != "" || len(c.Agents) == 0 {
+	if c.Into != "" {
 		return c.Into
 	}
-	return "→ " + strings.Join(c.Agents, ", ") + " (as " + pack + "/)"
+	if len(c.To) > 0 {
+		return "→ " + strings.Join(c.To, ", ") + " (as " + pack + "/)"
+	}
+	if len(c.Agents) > 0 {
+		return "→ " + strings.Join(c.Agents, ", ") + " (as " + pack + "/)"
+	}
+	return ""
 }
 
 // audienceDetail appends this contribution's TARGETING to the kind's own detail — the audience
@@ -457,6 +466,9 @@ func filesTarget(c packdecl.Contribution, pack string) string {
 // identity is silently unaddressable, and its users cannot tell why a scoped pack skipped it.
 func audienceDetail(c packdecl.Contribution, base string) string {
 	switch {
+	case len(c.To) > 0:
+		return base + " — addressed to " + strings.Join(c.To, ", ") +
+			" (destination resolved from the pack that owns that agent)"
 	case len(c.Agents) > 0:
 		return base + " — addressed to " + strings.Join(c.Agents, ", ") +
 			" (destination inferred from the pack that owns that name)"
@@ -490,6 +502,33 @@ func FootprintOf(p *Pack) Footprint {
 		}
 		last := &fp.Claims[len(fp.Claims)-1]
 		last.BuildLine, last.BuildKey = line, key
+	}
+
+	for _, s := range p.Decl.Exposes {
+		eff := s.EffectiveAccepts()
+		addr := s.Name
+		if p.Decl.Agent != "" {
+			addr = p.Decl.Agent + "/" + s.Name
+		}
+		switch eff {
+		case packdecl.AcceptsBriefing:
+			detail := "concat"
+			review := strings.HasPrefix(s.After, "host:")
+			if review {
+				detail = "concat after " + s.After
+			}
+			add(packdecl.KindBriefing, s.Into,
+				fmt.Sprintf("%s — exposes slot %s (accepts %s)", detail, addr, eff), review)
+		case packdecl.AcceptsSkills:
+			add(packdecl.KindSkills, s.Into,
+				fmt.Sprintf("merged (workspace < built-in < packs < your local pack) — exposes slot %s (accepts %s)", addr, eff), false)
+		case packdecl.AcceptsTree:
+			detail := fmt.Sprintf("read-only tree — exposes slot %s (accepts %s)", addr, eff)
+			if s.Register != nil {
+				detail += "; each tree landing here is listed in " + s.Register.Surface + " " + s.Register.Path
+			}
+			add(packdecl.KindFiles, s.Into, detail, false)
+		}
 	}
 
 	for _, c := range p.Decl.Contributions() {
@@ -594,7 +633,7 @@ func FootprintOf(p *Pack) Footprint {
 			// unaddressable DESTINATION (R4), and wrong here: `files` with `into` AND `from` is
 			// the pack's own tree, which was never a destination and is not missing anything.
 			detail := "read-only tree"
-			if len(c.Agents) > 0 || c.Agent != "" {
+			if len(c.To) > 0 || len(c.Agents) > 0 || c.Agent != "" {
 				detail = audienceDetail(c, detail)
 			}
 			// A REGISTERING slot changes a settings file for every tree that lands in it, so its
@@ -1303,6 +1342,14 @@ func agentNameClaims(packs []*Pack) (map[string][]agentNameClaim, []string) {
 		if p == nil || p.Decl == nil {
 			continue
 		}
+		if p.Decl.Agent != "" {
+			claim(p.Decl.Agent, p.Name, "agent")
+		}
+		for _, s := range p.Decl.Slots() {
+			if s.Agent != "" && s.Agent != p.Decl.Agent {
+				claim(s.Agent, p.Name, "slot:"+s.Name)
+			}
+		}
 		for _, c := range p.Decl.Contributions() {
 			switch c.Kind {
 			case packdecl.KindProgram:
@@ -1314,8 +1361,6 @@ func agentNameClaims(packs []*Pack) (map[string][]agentNameClaim, []string) {
 					continue
 				}
 				claim(c.Bin, p.Name, string(c.Kind))
-			case packdecl.KindBriefing, packdecl.KindSkills, packdecl.KindFiles:
-				claim(c.Agent, p.Name, string(c.Kind)+".agent")
 			}
 		}
 	}

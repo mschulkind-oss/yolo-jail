@@ -22,6 +22,7 @@ package packload
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
@@ -105,6 +106,13 @@ func AgentAudienceSkips(selected, shipped []*Pack) []AudienceSkip {
 				}
 				found = append(found, key{p.Name, c.Kind, a})
 			}
+			for _, addr := range c.To {
+				agent, _, err := packdecl.ParseSlotAddress(addr)
+				if err != nil || known[agent] {
+					continue
+				}
+				found = append(found, key{p.Name, c.Kind, agent})
+			}
 		}
 	}
 	sort.SliceStable(found, func(i, j int) bool {
@@ -130,4 +138,140 @@ func AgentAudienceSkips(selected, shipped []*Pack) []AudienceSkip {
 		out = append(out, s)
 	}
 	return out
+}
+
+// MissingSlotNotice is SC-D6 arm 3: a `to = "<agent>/<slot>"` contribution where a selected
+// pack provides `<agent>`, but exposes no slot named `<slot>`. Reported non-fatally at launch
+// pre-flight, `yolo host apply`, and `yolo check`, naming `<agent>`'s exposed slots.
+type MissingSlotNotice struct {
+	Pack         string
+	Kind         packdecl.Kind
+	Target       string
+	Agent        string
+	Slot         string
+	ExposedSlots []string
+}
+
+// Line returns the non-fatal report line for a missing slot, naming the exposed slots.
+func (m MissingSlotNotice) Line() string {
+	exposed := "no slots"
+	if len(m.ExposedSlots) > 0 {
+		exposed = strings.Join(m.ExposedSlots, ", ")
+	}
+	return fmt.Sprintf("pack %s: %s to %q not delivered — %s exposes %s (no %q slot)",
+		m.Pack, m.Kind, m.Target, m.Agent, exposed, m.Slot)
+}
+
+// SlotAcceptsMismatch is SC-D6 arm 4: a `to = "<agent>/<slot>"` contribution where `<agent>`
+// exposes `<slot>`, but the slot's `accepts` shape rejects the contribution's kind. Fatal at
+// launch pre-flight, `yolo host apply`, and `yolo check` (and at `yolo pack lint` when the
+// same pack owns the slot).
+type SlotAcceptsMismatch struct {
+	Pack        string
+	Owner       string
+	Kind        packdecl.Kind
+	Target      string
+	Slot        string
+	Accepts     string
+	WantAccepts string
+}
+
+// Message returns the fatal error message naming the slot, what it accepts, and the kind sent.
+func (e SlotAcceptsMismatch) Message() string {
+	return fmt.Sprintf("pack %s: %s contribution to %q — slot %q accepts %q (cannot accept kind %q, which produces %q)",
+		e.Pack, e.Kind, e.Target, e.Target, e.Accepts, e.Kind, e.WantAccepts)
+}
+
+// SlotTargetDiagnostics holds the SC-D6 arm 3 (non-fatal missing slot) and arm 4 (fatal
+// incompatible `accepts`) findings for a pack set. Arm 1 (malformed `to`) is caught at strict
+// load, and arm 2 (unknown `<agent>`) by AgentAudienceSkips.
+type SlotTargetDiagnostics struct {
+	MissingSlots      []MissingSlotNotice
+	AcceptsMismatches []SlotAcceptsMismatch
+}
+
+// CheckSlotTargets evaluates every `to = "<agent>/<slot>"` contribution in `packs` against
+// the slots exposed by `packs`, returning non-fatal missing-slot notices (SC-D6 arm 3) and
+// fatal incompatible-accepts errors (SC-D6 arm 4).
+func CheckSlotTargets(packs []*Pack) SlotTargetDiagnostics {
+	vocab := AgentVocabulary(packs)
+	type ownedSlot struct {
+		owner string
+		slot  packdecl.Slot
+	}
+	slotsByAgent := map[string]map[string]ownedSlot{}
+	exposedNames := map[string][]string{}
+	for _, p := range packs {
+		if p == nil || p.Decl == nil {
+			continue
+		}
+		for _, s := range p.Decl.Slots() {
+			if s.Agent == "" || s.Name == "" {
+				continue
+			}
+			if slotsByAgent[s.Agent] == nil {
+				slotsByAgent[s.Agent] = map[string]ownedSlot{}
+			}
+			if _, exists := slotsByAgent[s.Agent][s.Name]; !exists {
+				slotsByAgent[s.Agent][s.Name] = ownedSlot{owner: p.Name, slot: s}
+				exposedNames[s.Agent] = append(exposedNames[s.Agent], s.Name)
+			}
+		}
+	}
+	for agent := range exposedNames {
+		sort.Strings(exposedNames[agent])
+	}
+
+	var diag SlotTargetDiagnostics
+	seenMissing := map[string]bool{}
+	seenMismatch := map[string]bool{}
+	for _, p := range packs {
+		if p == nil || p.Decl == nil {
+			continue
+		}
+		for _, c := range p.Decl.Contributions() {
+			for _, addr := range c.To {
+				agent, slotName, err := packdecl.ParseSlotAddress(addr)
+				if err != nil {
+					continue // SC-D6 arm 1: fatal at strict load
+				}
+				if !vocab[agent] {
+					continue // SC-D6 arm 2: skipped and disclosed by AgentAudienceSkips
+				}
+				owned, ok := slotsByAgent[agent][slotName]
+				if !ok {
+					key := p.Name + "\x00" + string(c.Kind) + "\x00" + addr
+					if !seenMissing[key] {
+						seenMissing[key] = true
+						diag.MissingSlots = append(diag.MissingSlots, MissingSlotNotice{
+							Pack:         p.Name,
+							Kind:         c.Kind,
+							Target:       addr,
+							Agent:        agent,
+							Slot:         slotName,
+							ExposedSlots: append([]string(nil), exposedNames[agent]...),
+						})
+					}
+					continue
+				}
+				eff := owned.slot.EffectiveAccepts()
+				if !packdecl.KindMatchesAccepts(c.Kind, eff) {
+					key := p.Name + "\x00" + string(c.Kind) + "\x00" + addr
+					if !seenMismatch[key] {
+						seenMismatch[key] = true
+						diag.AcceptsMismatches = append(diag.AcceptsMismatches, SlotAcceptsMismatch{
+							Pack:        p.Name,
+							Owner:       owned.owner,
+							Kind:        c.Kind,
+							Target:      addr,
+							Slot:        slotName,
+							Accepts:     eff,
+							WantAccepts: packdecl.KindAccepts(c.Kind),
+						})
+					}
+				}
+			}
+		}
+	}
+	return diag
 }
