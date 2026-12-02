@@ -5,17 +5,17 @@ status: in-review
 stage: DESIGN
 next: "Rule OQ-NB1 — how a trial starts decides the command surface every other section names"
 tags: [sandvault, safehouse, import, compatibility, onboarding, macos-user, positioning]
-summary: "One translator reads an existing SandVault or Agent Safehouse setup, read-only, and produces a yolo configuration plus a list of gaps. A trial launch runs that configuration from memory and writes no configuration file; `yolo import` writes the same configuration to a yolo-owned file for the workspace, so the two cannot disagree. The user gets yolo's environment (pinned packages, composed agent configuration, skills and credential brokers) on day one; the other tool's boundary maps to yolo's confinement setting, and its agent choice to a pack."
+summary: "One translator reads an existing SandVault or Agent Safehouse setup, read-only, and produces a yolo configuration plus a list of gaps. A trial launch runs that configuration from memory and writes no configuration file; `yolo import` writes the same configuration to a yolo-owned file for the workspace, so the two cannot disagree. The user gets yolo's environment (pinned packages, composed agent configuration, skills and credential brokers) on day one; the other tool's boundary maps to yolo's setup setting, and its agent choice to a pack."
 ---
 
 # Coming from SandVault or Agent Safehouse — try yolo on your setup, then keep it
 
-**Status:** 2026-10-08. Nothing built. Both tools were read at source: SandVault `v1.32.0`
+**Status:** 2026-12-02. Nothing built. Both tools were read at source: SandVault `v1.32.0`
 ([`ad05889`](https://github.com/webcoyote/sandvault/tree/ad05889e9f5f7d63460d6e56a2586c724b14bcd0)),
 Agent Safehouse `v0.12.0` plus 12 commits
 ([`398d67f`](https://github.com/eugene1g/agent-safehouse/tree/398d67ff25c3d85daf2f7bc57ed34f59dd1dcacd)).
-The yolo side was checked against `d50a833d9` the same day. Revised the same day after two
-independent reviews. Guest compatibility is declined pending separate boundary and migration
+The yolo side was checked against `4f93d09c7` on 2026-12-02. Seatbelt setup compatibility
+(`seatbelt-self` and `seatbelt-yolo-account`) is declined pending separate parity and migration
 work; no native compatibility measurements have been performed.
 
 > **In short.** A user with a working SandVault or Safehouse setup can get yolo's environment
@@ -54,18 +54,19 @@ sketch, which is incomplete while questions are open).
 - **What the user gets is yolo's environment.** Every trial message leads with what yolo adds,
   then what was mirrored ([§2](#2-environment-first-what-importing-a-confinement-tools-setup-means)).
 - **The trial writes no configuration and never modifies the other tool's files.** It does not
-  touch SandVault's or Safehouse's files, the user's `config.jsonc` or the workspace's
-  `yolo-jail.jsonc`. What it may write is yolo's own state, and how much of that lands in the
-  project is [OQ-NB5](#OQ-NB5).
-- **The import writes exactly one file**: a yolo-owned file under
+  touch SandVault's or Safehouse's files, the user's `config.toml` (or legacy `config.jsonc`) or
+  the workspace's `yolo-jail.toml` (or legacy `yolo-jail.jsonc`). What it may write is yolo's own
+  state, and how much of that lands in the project is [OQ-NB5](#OQ-NB5).
+- **The import writes exactly one file**: a yolo-owned TOML file under
   `~/.config/yolo-jail/workspaces/`, following the maintainer's per-workspace-file ruling
   ([`boundary-broker.md` BB-D53](boundary-broker.md#BB-D53)).
 - **No mapping makes the boundary wider than the source made it**, checked per mapping and per
   backend. Where yolo could only approximate a grant by allowing more, the translator reports a
   gap or refuses ([P5](#p5-never-wider-than-the-source)).
-- **Guest compatibility is deferred.** Neither source gets a trial or import on today's
-  `macos-user` boundary. Copying a SandVault project elsewhere is not an import route: it loses
-  the shared-area provenance this translator requires ([§7](#7-per-backend-support)).
+- **Seatbelt setup compatibility is deferred.** Neither source gets a trial or import on
+  `seatbelt-self` or `seatbelt-yolo-account` in this design. Copying a SandVault project
+  elsewhere is not an import route: it loses the shared-area provenance this translator requires
+  ([§7](#7-per-backend-support)).
 - **Four rulings are owed** ([§10](#10-open-questions)). [OQ-NB1](#OQ-NB1) (how a trial starts)
   and [OQ-NB2](#OQ-NB2) (which backend a SandVault setup gets) change the design; the other two
   set scope.
@@ -83,7 +84,7 @@ Both neighboring tools are confinement-first by their own descriptions. SandVaul
 
 | What a setup states | SandVault | Safehouse | Where it goes in yolo |
 | :--- | :--- | :--- | :--- |
-| The boundary | a fixed Seatbelt profile and a separate account; nothing in it is configurable | grants (`--add-dirs`, `--enable`, appended `.sb` files) | `confinement`, `mounts`, gaps |
+| The boundary | a fixed Seatbelt profile and a separate account; nothing in it is configurable | grants (`--add-dirs`, `--enable`, appended `.sb` files) | `setup`, `mounts`, gaps |
 | Which agent | the subcommand (`sv claude`) | the wrapped command's basename | `packs` |
 | Environment variables | none; the environment is cleared to a fixed list | a cleaned environment, plus `--env=FILE` and `--env-pass` | [OQ-NB3](#OQ-NB3) |
 | Tools | host Homebrew, or each agent's own installer (`-N`) | whatever is on the host | nothing to import; yolo supplies its own |
@@ -99,7 +100,7 @@ out.
 <a id="p1-one-translator"></a>**P1. One translator.** The trial and the import call one pure
 function from a detected setup to a yolo configuration fragment plus gaps. For the same setup,
 the fragment a trial ran and the configuration keys the import writes are equal, except for the
-two deltas [NB-D16](#NB-D16) names: `confinement` (when [OQ-NB2](#OQ-NB2) sends the two to
+two deltas [NB-D16](#NB-D16) names: `setup` (when [OQ-NB2](#OQ-NB2) sends the two to
 different backends) and trial-only credential grants ([OQ-NB3](#OQ-NB3)), which are launch
 grants and never configuration.
 
@@ -146,7 +147,7 @@ the sandbox.
 | :--- | :--- | :--- |
 | Sandbox account and group | `sandvault-$USER`, home `/Users/sandvault-$USER` | created by `sv build` with `sudo` and hidden from the login window |
 | Shared workspace | `/Users/Shared/sv-$USER`, owned by the host user, mode 0700 or 0770, with a group ACL | the only host area the account can write besides its home and the temporary directories. `sv` treats every ACL in it as its own and strips and re-applies them on rebuild |
-| Seatbelt profile | `/var/sandvault/sandbox-sandvault-$USER.sb`, root-owned | `(allow default)`, then writes denied everywhere except the shared workspace, the account's home, the temporary directories and `/dev`; `/Users`, `/Volumes` other than the startup disk, raw disk devices and `/Library/Keychains` are unreadable; mounting is denied, and so are mach lookups of the disk-arbitration, network-authentication and Apple Events services. yolo's `macos-user` profile calls itself *"SandVault-parity"* and shares the file rules, but not the mount and mach-lookup denies |
+| Seatbelt profile | `/var/sandvault/sandbox-sandvault-$USER.sb`, root-owned | `(allow default)`, then writes denied everywhere except the shared workspace, the account's home, the temporary directories and `/dev`; `/Users`, `/Volumes` other than the startup disk, raw disk devices and `/Library/Keychains` are unreadable; mounting is denied, and so are mach lookups of the disk-arbitration, network-authentication and Apple Events services. yolo's Seatbelt setups (`seatbelt-self` and `seatbelt-yolo-account`) now run a `(deny default)` profile (`DenyDefaultProfile`, [`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go)) that denies mounting, network authentication and Apple Events, but still allows `com.apple.DiskArbitration.diskarbitrationd` ([§7](#7-per-backend-support)) |
 | Passwordless switch | `/etc/sudoers.d/50-nopasswd-for-sandvault-$USER` | see [`sandvault-macos-privileges.md`](../research/sandvault-macos-privileges.md) |
 | Install marker | `~/.config/codeofhonor/sandvault/install` | in the host user's home, which the account cannot read |
 | Extra SSH keys | `~/.config/codeofhonor/sandvault/authorized_keys.d/` | |
@@ -211,26 +212,27 @@ the source ([P5](#p5-never-wider-than-the-source)).
 | SandVault | yolo | Kind | Next step the report names |
 | :--- | :--- | :--- | :--- |
 | `claude`/`cl`, `codex`/`co`, `opencode`/`o`, `pi`/`p` | `packs: ["claude"]` and so on | mirrored | — |
-| `gemini`/`g`, `muse`/`m` | no pack | not mirrored | `yolo -- bash` and install it there, or ask for a pack |
+| `gemini`/`g` | no pack | not mirrored | `yolo -- bash` and install it there, or ask for a pack |
+| `muse`/`m` | `muse-code` exists in yolo for Meta's Muse Code CLI (`muse`); verify SandVault's `sv muse` targets the same CLI before mapping | not mirrored until verified | `yolo pack add muse-code` if it is Meta's Muse Code, or `yolo -- bash` |
 | `shell`/`s` | `yolo -- bash` | mirrored | — |
 | `build`, `uninstall` | — | refusal | these are SandVault's own commands; run them with `sv` |
 | current directory or `[PATH]` under `/Users/Shared/sv-$USER` | the workspace, which must be the current directory ([NB-D4](#NB-D4)) | approximated: yolo shows the agent that one folder, where SandVault showed the whole shared area | `cd PATH && <the same command>` |
-| a directory outside the shared area, or a `~` `PATH` | — | refusal: `sv` would never have shown the agent that folder | `cd` into the original shared area and use a container; no copy-to-guest import route is defined |
+| a directory outside the shared area, or a `~` `PATH` | — | refusal: `sv` would never have shown the agent that folder | `cd` into the original shared area and use a container; no copy-to-Seatbelt import route is defined |
 | `-- ARGS` | passed to the agent | mirrored | — |
 | the agent's skip-permissions flag | set by the pack | mirrored | — |
-| account plus Seatbelt | container only in this design; guest deferred ([OQ-NB2](#OQ-NB2), [§7](#7-per-backend-support)) | approximated on a container; declined on guest | — |
-| `-b` / `--browser` / `--chrome` | `packs: ["chrome-devtools"]`, a DevTools MCP server rather than a `SV_BROWSER_ENDPOINT` URL | approximated | — |
+| account plus Seatbelt | container only in this design; Seatbelt setups deferred ([OQ-NB2](#OQ-NB2), [§7](#7-per-backend-support)) | approximated on a container; declined on Seatbelt setups | — |
+| `-b` / `--browser` / `--chrome` | `packs = ["chrome-devtools"]`, a DevTools MCP server rather than a `SV_BROWSER_ENDPOINT` URL | approximated | — |
 | `--lightpanda`, `-e`, `-i`, `-I` | none | not mirrored | none planned. The report says `--ios` needs a host bridge yolo does not ship |
-| `-x` / `--no-sandbox` | none; `macos-user` always uses Seatbelt | declined | a container backend, where Seatbelt does not apply |
+| `-x` / `--no-sandbox` | none; `seatbelt-self` and `seatbelt-yolo-account` always use Seatbelt | declined | a container setup, where Seatbelt does not apply |
 | `-N`, `-v`/`-vv`/`-vvv`, `-r`, `-n`, `--fix-permissions`, `--version`, `-h` | yolo installs agents itself; the others maintain SandVault | not needed | — |
-| `-s` / `--ssh` | on a container backend a second `yolo` in the project joins the running jail; `macos-user` has no attach | not needed / not mirrored | — |
+| `-s` / `--ssh` | on a container setup a second `yolo` in the project joins the running jail; Seatbelt setups have no attach | not needed / not mirrored | — |
 | `-c` / `--clone` | removed in SandVault itself | refusal | `sv-clone`, then the trial from the clone |
 | `SANDVAULT_ARGS` | parsed as if it preceded the command line ([NB-D11](#NB-D11)) | — | — |
 | dotfiles in `.../user/` | not read; the jail's shell is bash, not zsh | not mirrored | `host_files` for a file the agent needs |
 | `authorized_keys.d` | — | not needed | — |
-| host Homebrew tools on `PATH` | not read | not mirrored | list them in `packages`; `yolo check-deps` shows what a pack needs |
+| host Homebrew tools on `PATH` | not read | not mirrored | list them in `install.nix`; `yolo check-deps` shows what a pack needs |
 | agent logins in the account's home | not read (P2, and root-only) | not mirrored | a one-time `/login` in the jail ([OQ-NB3](#OQ-NB3)) |
-| shared host network | container: bridge networking; `macos-user`: the host network | approximated / mirrored | — |
+| shared host network | container: bridge networking; Seatbelt setups: the host network | approximated / mirrored | — |
 
 ### 4.2 Safehouse → yolo
 
@@ -239,16 +241,16 @@ the source ([P5](#p5-never-wider-than-the-source)).
 | wrapped `claude`/`claude-code`, `codex`, `copilot`/`copilot-cli`, `kilo`/`kilocode`/`kilo-code`, `opencode`, `pi` | the pack: `claude`, `codex`, `copilot`, `kilo`, `opencode`, `pi` | mirrored | — |
 | wrapped `aider`, `amp`, `auggie`, `cline`, `cursor-agent`/`cursor`/`agent`, `droid`, `gemini`, `goose`, or an app bundle (`65-apps`) | no pack | not mirrored | as for `sv gemini` |
 | the agent's skip-permissions flag | removed; the pack sets it ([NB-D6](#NB-D6)) | mirrored | — |
-| `NAME=VALUE` words after `--` | — | not mirrored; never written | put them in a dotenv file named in `env_sources` |
+| `NAME=VALUE` words after `--` | — | not mirrored; never written | put them in a dotenv file named in `[env]` `files` |
 | workdir = current directory | workspace | mirrored | — |
 | `--workdir=DIR` or `SAFEHOUSE_WORKDIR` other than the current directory | — | refusal | `cd DIR && …` ([NB-D4](#NB-D4)) |
 | `--workdir=` (no workdir grant) | none; a yolo launch always has a workspace | not mirrored | run from an empty folder, where the explicit grants become the only `mounts` |
 | `--add-dirs-ro`, `SAFEHOUSE_ADD_DIRS_RO`, `.safehouse` `add-dirs-ro=` | a read-only `mounts` entry for each path, each at a distinct `/ctx/<name>` ([NB-D18](#NB-D18)) | approximated: the path appears at `/ctx/<name>`, not its host path | a path holding credentials (`~/.aws`, `~/.ssh`, …) is reported by name as handing a credential in, as `cloud-credentials` would |
-| `--add-dirs`, `SAFEHOUSE_ADD_DIRS`, `.safehouse` `add-dirs=` | `mounts` `{"host": …, "mode": "rw"}` | approximated, as above | a path the mount rules refuse (overlapping the workspace, containing the home) is reported with that rule's own next step |
+| `--add-dirs`, `SAFEHOUSE_ADD_DIRS`, `.safehouse` `add-dirs=` | `mounts` entry `{ host = …, at = "/ctx/<name>", write = true }` | approximated, as above | a path the mount rules refuse (overlapping the workspace, containing the home) is reported with that rule's own next step |
 | linked-worktree common directory | not mounted today | not mirrored | [OQ-HR3](../research/herdr-integration.md#OQ-HR3) |
-| `--env=FILE` | `env_sources: [<absolute FILE>]` ([NB-D12](#NB-D12)) | [OQ-NB3](#OQ-NB3) | — |
+| `--env=FILE` | `[env]` `files = ["<absolute FILE>"]` ([NB-D12](#NB-D12)) | [OQ-NB3](#OQ-NB3) | — |
 | `--env-pass`, `SAFEHOUSE_ENV_PASS` | [OQ-NB3](#OQ-NB3) | — | — |
-| `--env` (full host environment) | — | declined | `env_sources` with a dotenv file |
+| `--env` (full host environment) | — | declined | `[env]` `files` with a dotenv file |
 | `--append-profile=FILE.sb` with no `deny` | — | not mirrored. SBPL has no yolo counterpart | the file is named |
 | `--append-profile=FILE.sb` containing a `deny` | — | refusal: dropping a deny widens the boundary | express it as `workspace_readonly` (writes) or by leaving the folder out (reads), then rerun with `--without-profile FILE` ([NB-D19](#NB-D19)) |
 | `--enable=…` | per feature, [§4.3](#43-safehouse---enable-features) | — | — |
@@ -269,7 +271,7 @@ the source ([P5](#p5-never-wider-than-the-source)).
 | `chromium-headless`, `chromium-full`, `playwright-chrome`, `agent-browser` | `chrome-devtools` pack | approximated |
 | `cloud-credentials` | `aws-auth` pack (Bedrock-scoped credentials only) | approximated; the report states the scope |
 | `process-control` | `host-processes` pack (a view, with no signaling) | approximated |
-| `docker` | podman inside the jail on podman backends, not the host's Docker socket; nothing on Apple Container or `macos-user` | approximated / not mirrored |
+| `docker` | podman inside the jail on podman setups, not the host's Docker socket; nothing on Apple Container or Seatbelt setups | approximated / not mirrored |
 | `ssh`, `gpg`, `keychain`, `1password`, `kubectl` | — | declined. These hand host credentials across, and yolo's boundary is that host credentials are absent. The step names the deploy key, `github` broker or keychain design that applies |
 | `shell-init` | — | declined: host dotfiles never enter |
 | `wide-read` | — | declined ([P5](#p5-never-wider-than-the-source)); the step is a read-only `mounts` entry for the specific folders |
@@ -312,63 +314,65 @@ wrapped command. The next step is a translation report, not a launch or an SBPL 
 ## 5. The import
 
 ```console
-$ yolo import sandvault [--at jail|guest] [--dry-run] [--replace]
+$ yolo import sandvault [--setup <name>] [--dry-run] [--replace]
 $ yolo import safehouse [--trust-workdir-config] [--without-profile FILE] [--dry-run] [--replace] [-- <safehouse arguments>]
 $ yolo import --remove
 ```
 
-- **Run from the workspace**, on the host. In a jail it refuses and names the host command, as
-  `yolo loopholes enable` does. It refuses a folder no launch may use, naming the reason, as
-  [BB-D57](boundary-broker.md#BB-D57) does.
+- **Run from the workspace**, on the host. In a jail it refuses and names the host command. It
+  refuses a folder no launch may use, naming the reason, as [BB-D57](boundary-broker.md#BB-D57)
+  does.
 - **Output** is the report (each translated item with its kind and source path, then every gap
   with its next step), then the file written, then one line saying it applies from the next fresh
   launch. `--dry-run` prints the report and the file contents and writes nothing.
-- **The file** is `~/.config/yolo-jail/workspaces/<slug>-<hash>.imported.jsonc`. It uses the same
-  name stem as the per-workspace switch file
-  ([BB-D53](boundary-broker.md#BB-D53)), with its own header and key set ([NB-D2](#NB-D2)). It
-  holds `workspace`, an `imported` provenance object (tool, version, date, each source path and
-  the hash of each workspace file read, whose paths supply the required lock targets) and only
-  these configuration keys: `packs`, `mounts`,
-  `env_sources`, `workspace_readonly` and `confinement`. The loader refuses any other key with a
-  next step. A file whose `workspace` does not resolve to the workspace is ignored with a warning,
-  as BB-D53's is.
+- **The file** is `~/.config/yolo-jail/workspaces/<slug>-<hash>.imported.toml`. It uses the same
+  name stem as the per-workspace switch file ([BB-D53](boundary-broker.md#BB-D53)), in TOML so
+  a user who hand-edits it writes yolo's current format, with its own header and key set
+  ([NB-D2](#NB-D2)). It holds `workspace`, an `imported` provenance table (tool, version, date,
+  each source path and the hash of each workspace file read, whose paths supply the required lock
+  targets) and only these configuration keys: `packs`, `mounts`, `env.files`,
+  `workspace_readonly` and `setup`. The loader refuses any other key with a next step. A file
+  whose `workspace` does not resolve to the workspace is ignored with a warning, as BB-D53's is.
 - **How it is read:** as a user layer for that one workspace, at the precedence `--user-layer`
   has today, for jail launches and their inspection commands: the merged configuration,
   `LoadPacks` and `LoadRWMounts` (which read user scope directly, not the merged configuration),
-  `yolo check`, `describe` and `config dump` ([NB-D14](#NB-D14)). Translator-required source
-  locks are applied **after** this composition, independently of workspace overrides
+  `yolo check`, `yolo config dump` and `yolo config why` ([NB-D14](#NB-D14)). Translator-required
+  source locks are applied **after** this composition, independently of workspace overrides
   ([NB-D17](#NB-D17)). Packs and read-write mounts are allowed in the layer because a human ran
   the command and the file is outside every jail ([BB-D56](boundary-broker.md#BB-D56)). A nested
   launch never inherits it, for BB-D56's reason. Host-notch commands, including `yolo host --`
   and `yolo host apply`, do not consume the imported layer or trial inputs in this design;
   host consumption is an unbuilt expansion, not an implementer's choice.
-- **Which confinement it writes.** A Safehouse import writes none: the jail, the default
-  ([§7](#7-per-backend-support)). A SandVault import defaults per [OQ-NB2](#OQ-NB2), subject
-  always to the backend refusal. `--at guest`, or a composed configuration that selects
-  `macos-user` for either source, refuses; the report names a container route and the setting
-  to change. Passing ordinary `macos-user` preflight does not establish source-boundary parity.
+- **Which setup it writes.** A Safehouse import writes no `setup` key: the default container
+  setup applies ([§7](#7-per-backend-support)). A SandVault import defaults per
+  [OQ-NB2](#OQ-NB2), subject always to the backend refusal. Selecting `seatbelt-self` or
+  `seatbelt-yolo-account` — whether by `--setup` or through composed configuration — refuses for
+  either source; the report names a container setup and the setting to change. Passing ordinary
+  Seatbelt preflight does not establish source-boundary parity.
 - **Every launch that reads the file names it on one line**, with the tool it was imported from
   ([NB-D10](#NB-D10)).
 - **An existing file is never overwritten silently.** Without `--replace`, an import over an
   existing file prints the diff and exits 1, naming `--replace`. `--remove` deletes the file,
   whichever tool wrote it. Neither command reads or writes the other tool's files.
 - **Nothing secret is written.** No environment variable value enters the file. An `--env=FILE`
-  path is recorded as an absolute path, as `env_sources` records it.
+  path is recorded as an absolute path, as `[env]` `files` records it.
 - **Degenerate cases.** If nothing is detected, the import exits 1 and names what it looked for.
   A setup whose result has no configuration keys writes no file and says so. If both tools are
   detected, the user must name one ([NB-D13](#NB-D13)). Duplicates against the user's own
   configuration are dropped and named ([NB-D14](#NB-D14)).
 
-**Source locks are not ordinary layer precedence.** Today's [merge](../../internal/config/load.go#L175-L198)
-lets a workspace `null` replace a list, [validation](../../internal/config/validate.go#L371-L375)
-accepts it, and the [mount builder](../../internal/cli/run/mounts.go#L22-L25) then emits no locks.
-The proposed translator must carry its required targets separately and restore them after all
-workspace, local and included configuration is composed. This is required for the import's
-preflight and every later imported launch, not just the trial; ordinary configuration remains
-overrideable, source locks do not ([NB-D17](#NB-D17)). No current enforcement is claimed.
+**Source locks are not ordinary layer precedence.** While TOML has no `null` and
+`workspace_readonly` is not in `config.ReadableRemovalPolicies`, legacy JSONC
+[merge](../../internal/config/load.go#L179-L220) still lets a workspace `null` replace a list,
+[validation](../../internal/config/validate.go#L465-L486) accepts it, and the
+[mount builder](../../internal/cli/run/mounts.go#L23-L56) then emits no locks. The proposed
+translator must carry its required targets separately and restore them after all workspace, local
+and included configuration is composed. This is required for the import's preflight and every
+later imported launch, not just the trial; ordinary configuration remains overrideable, source
+locks do not ([NB-D17](#NB-D17)). No current enforcement is claimed.
 
 The import is per workspace. A machine-wide import is decided by standing rulings rather than
-asked: `--global` prints a `config.jsonc` block to paste and writes nothing
+asked: `--global` prints a `config.toml` block to paste and writes nothing
 ([OQ-NB4](#11-decision-ledger)).
 
 ---
@@ -417,9 +421,9 @@ Trying yolo on your SandVault 1.32.0 setup — no configuration written. yolo ad
   mirrored:     claude (sv claude)
   approximated: workspace /Users/Shared/sv-you/repos/app only, not the whole shared area
                 --browser → chrome-devtools MCP (no SV_BROWSER_ENDPOINT)
-  not mirrored: Homebrew tools on PATH → list them in "packages"
+  not mirrored: Homebrew tools on PATH → list them in "install.nix"
                 agent login → one /login in the jail; your SandVault login is untouched
-  Keep it: yolo import sandvault   (writes ~/.config/yolo-jail/workspaces/app-3f9c….imported.jsonc)
+  Keep it: yolo import sandvault   (writes ~/.config/yolo-jail/workspaces/app-3f9c….imported.toml)
 ```
 
 What yolo adds comes first by design ([§2](#2-environment-first-what-importing-a-confinement-tools-setup-means)).
@@ -431,8 +435,9 @@ last line do not.
 - `yolo import <tool>` writes what the trial ran, up to [NB-D16](#NB-D16)'s two deltas
   ([P1](#p1-one-translator)).
 - When the import keeps the trial's backend, it keeps the trial's jail home, so a `/login` made
-  during the trial survives. Where that home lives is [OQ-NB5](#OQ-NB5). Moving to guest is not
-  offered by this design ([§7](#7-per-backend-support)); no login-migration route is promised.
+  during the trial survives. Where that home lives is [OQ-NB5](#OQ-NB5). Moving to a Seatbelt
+  setup is not offered by this design ([§7](#7-per-backend-support)); no login-migration route is
+  promised.
 - After an import, editing yolo's configuration is ordinary yolo use. yolo never syncs the file
   again on its own ([§8](#8-non-goals)).
 
@@ -440,36 +445,54 @@ last line do not.
 
 ## 7. Per-backend support
 
-| | `macos-user` | Apple Container | podman (macOS) | podman (Linux) |
-| :--- | :--- | :--- | :--- | :--- |
-| **SandVault trial** | declined: yolo lacks SandVault's mount and mach-lookup denies; granting `_yolojail` access in place would also modify SandVault's ACLs. The report names the container trial | ✅ the workspace is bind-mounted; the host user owns it | ✅ | n/a: SandVault is macOS-only |
-| **SandVault import** | declined, including `--at guest`, until the missing denies are implemented and proven separately and a provenance-preserving migration is designed. No copy-then-import route is offered | ✅ under [OQ-NB2](#OQ-NB2)'s container option | ✅ | n/a |
-| **Safehouse trial** | not offered: yolo's profile is allow-default with network, exec and mach lookup open, wider in kind than Safehouse's deny-default ([P5](#p5-never-wider-than-the-source), [OQ-AS1](../research/agent-safehouse.md#OQ-AS1)). The report names the container trial | ✅ subject to the read-only gate below | ✅ | ✅ from a `.safehouse` file or passed arguments |
-| **Safehouse import** | not offered, as above | ✅ subject to the read-only gate below, including every later imported launch | ✅ | ✅ |
-| Mount paths | not offered for either source | `/ctx/<name>` | `/ctx/<name>` | `/ctx/<name>` |
-| How close the boundary is | wider than either source in the ways above, so P5 refuses it rather than calling it approximated | a VM boundary, stronger in kind than both tools; the paths differ | as Apple Container | as Apple Container |
+| | `seatbelt-self` | `seatbelt-yolo-account` | Apple Container (`apple-container-self`) | podman (macOS, `podman-self`) | podman (Linux, `podman-self`) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **SandVault trial** | declined: runs as the host user, wider in kind than SandVault's separate account ([P5](#p5-never-wider-than-the-source)). Names the container trial | declined: `DenyDefaultProfile` still allows `com.apple.DiskArbitration.diskarbitrationd`, and granting `_yolojail` access in place would modify SandVault's ACLs ([P3](#p3-own-file-only)). Names the container trial | ✅ the workspace is bind-mounted; the host user owns it | ✅ | n/a: SandVault is macOS-only |
+| **SandVault import** | declined, as above | declined, including `--setup seatbelt-yolo-account`, until the DiskArbitration delta is closed and a provenance-preserving migration is designed. No copy-then-import route is offered | ✅ under [OQ-NB2](#OQ-NB2)'s container option | ✅ | n/a |
+| **Safehouse trial** | declined in this design: `DenyDefaultProfile` is `(deny default)` adapted from Safehouse, but still opens `(allow ipc-posix-sem)` for all names, `(allow network-bind/inbound (local ip))`, and host-cache aliasing, with no native Safehouse-parity measurement yet ([P5](#p5-never-wider-than-the-source)). Names the container trial | declined: carries the same profile deltas and requires `/Users/Shared/yolo` workspace placement with ACLs, so a Safehouse workspace in `$HOME` cannot run in place | ✅ subject to the read-only gate below | ✅ | ✅ from a `.safehouse` file or passed arguments |
+| **Safehouse import** | declined, as above | declined, as above | ✅ subject to the read-only gate below, including every later imported launch | ✅ | ✅ |
+| Mount paths | real host paths (not offered for either source) | real host paths (not offered for either source) | `/ctx/<name>` | `/ctx/<name>` | `/ctx/<name>` |
+| How close the boundary is | `(deny default)` adapted from Safehouse, but wider in the named operations above and unmeasured for compatibility | separate `_yolojail` account plus `DenyDefaultProfile`, but allows DiskArbitration and cannot read `/Users/Shared/sv-$USER` without changing SandVault's ACLs | a VM boundary, stronger in kind than both tools; the paths differ | as Apple Container | as Apple Container |
 
 **Read-only gate:** any trial, import or later imported launch needing a read-only grant or
 source lock requires Apple Container **1.1.0 or later with a known version**. An older or
 unreadable version refuses before writing or launching, naming the upgrade or
-`YOLO_RUNTIME=podman`; a warning followed by writable delivery is not allowed. This uses the
-existing [backend capability floor](../../internal/cli/run/backendcaps.go#L38-L87), not a
+`--setup podman-self`; a warning followed by writable delivery is not allowed. This uses the
+existing [backend capability floor](../../internal/cli/run/backendcaps.go#L56-L89), not a
 new native measurement.
 
-**Guest boundary evidence:** SandVault emits the
-[mount and service-lookup denies](https://github.com/webcoyote/sandvault/blob/ad05889e9f5f7d63460d6e56a2586c724b14bcd0/sv#L1617-L1627);
-yolo's [allow-default profile](../../internal/macosuser/seatbelt.go) has no counterparts for
-those rules. A successful account/workspace preflight cannot supply them.
+**Seatbelt boundary evidence:** both `seatbelt-self` and `seatbelt-yolo-account` run
+[`DenyDefaultProfile`](../../internal/macosuser/runplan.go#L1148)
+([`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go)), a `(deny default)` profile
+adapted from Agent Safehouse. Because it is deny-default, it already withholds `file-mount` and
+`network-auth` and explicitly denies `com.apple.coreservices.appleevents` and `appleevent-send`
+([`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go#L965-L977)). Three specific
+differences remain against the source tools' boundaries:
 
-**No guest migration is specified.** The translator still requires the original workspace
+- `com.apple.DiskArbitration.diskarbitrationd` is in the mach-lookup allowlist
+  ([`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go#L691)), whereas SandVault emits
+  an explicit [disk-arbitration deny](https://github.com/webcoyote/sandvault/blob/ad05889e9f5f7d63460d6e56a2586c724b14bcd0/sv#L1617-L1627);
+- `(allow ipc-posix-sem)` for all names
+  ([`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go#L740)) and
+  `(allow network-bind (local ip))` / `(allow network-inbound (local ip))`
+  ([`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go#L779-L780)) are broader than
+  Safehouse's base policy;
+- `seatbelt-self` aliases host caches read-write by default
+  ([`cachealias.go`](../../internal/macosuser/cachealias.go)).
+
+A successful Seatbelt preflight cannot close these deltas.
+
+**No Seatbelt migration is specified.** The translator still requires the original workspace
 under `/Users/Shared/sv-$USER`. A copy under `/Users/Shared/yolo` does not satisfy that predicate,
 and neither widening it nor adding an ACL to SandVault's tree is licensed here. A future route
-must validate original provenance while targeting the new workspace, in addition to proving
-the missing denies. Until then, use a container from the original shared area, or keep `sv`.
+must validate original provenance while targeting the new workspace, in addition to closing the
+remaining DiskArbitration delta. Until then, use a container from the original shared area, or
+keep `sv`.
 
-`macos-user` is never auto-detected; any trial or imported launch that would reach it through
-configuration refuses for either source. [OQ-NB2](#OQ-NB2)'s guest option is a deferred choice,
-not an exception to these gates.
+Neither `seatbelt-self` nor `seatbelt-yolo-account` is auto-detected for a trial or import; any
+trial or imported launch that would reach either setup through configuration refuses for both
+sources. [OQ-NB2](#OQ-NB2)'s Seatbelt option is a deferred choice, not an exception to these
+gates.
 
 ---
 
@@ -486,8 +509,8 @@ not an exception to these gates.
   tool.
 - **No shell parsing.** yolo does not read shell functions or startup files ([P2](#p2-read-never-run)).
 - **No new agent packs in this design.** A gap's next step may say to ask for a pack.
-- **No new `macos-user` profile rules.** Closing the SandVault deny gap in [§7](#7-per-backend-support)
-  is [OQ-AS1](../research/agent-safehouse.md#OQ-AS1)'s subject. Guest import and workspace
+- **No new Seatbelt profile rules.** Closing the remaining DiskArbitration or Safehouse profile
+  deltas in [§7](#7-per-backend-support) is outside this design. Seatbelt import and workspace
   migration stay deferred; recommending [A1](#9-what-yolo-should-adopt-from-each-tool) is not a
   provenance contract or permission to modify SandVault's tree.
 - **No host-notch compatibility.** The imported layer is not consumed by `yolo host --` or
@@ -504,16 +527,16 @@ This table lists only what that comparison and the SandVault privileges note do 
 
 | # | From | What | Recommendation |
 | :--- | :--- | :--- | :--- |
-| A1 | SandVault | `sv-clone`: clone a local or remote repository into the shared area **and add a `sandvault` remote in the source repository**, so `git fetch sandvault` brings the agent's commits home | **Adopt for `macos-user`.** It replaces today's "move your project under `/Users/Shared/yolo`" refusal with a step that moves nothing. Route it into [`configurable-workspace-root.md`](configurable-workspace-root.md)'s onboarding |
-| A2 | SandVault | Its profile's mount denies and its mach-lookup denies for disk arbitration, network authentication and Apple Events | **Adopt** as incremental denies under [OQ-AS1](../research/agent-safehouse.md#OQ-AS1)'s leaning; each needs its `#seatbelt-test-id:` case |
+| A1 | SandVault | `sv-clone`: clone a local or remote repository into the shared area **and add a `sandvault` remote in the source repository**, so `git fetch sandvault` brings the agent's commits home | **Adopt for `seatbelt-yolo-account`.** It replaces today's "move your project under `/Users/Shared/yolo`" refusal with a step that moves nothing. Route it into [`configurable-workspace-root.md`](configurable-workspace-root.md)'s onboarding when that work resumes |
+| A2 | SandVault | Its profile's mount denies and its mach-lookup denies for disk arbitration, network authentication and Apple Events | **Mostly built in `DenyDefaultProfile`** ([`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go)): mounting and network authentication are denied by default, and Apple Events are denied explicitly. Only `com.apple.DiskArbitration.diskarbitrationd` remains allowed (line 691); dropping it needs its `#seatbelt-test-id:` case and a framework check |
 | A3 | SandVault | Setup authorizes passwordless runtime switching; a non-interactive probe refuses and names `build --rebuild` | Already shortlisted in [`sandvault-macos-privileges.md`](../research/sandvault-macos-privileges.md) |
 | A4 | SandVault | A dedicated account keychain | **Rejected** by [OQ-KC4](keychain-from-a-jail.md#8-decision-ledger)'s ruling (2026-10-10): the keychain is always the host's |
 | A5 | SandVault | Session cleanup that spares sibling sessions | Already part of [`jail-lifetime-last-session-wins.md`](jail-lifetime-last-session-wins.md) |
 | A6 | SandVault | A host-side iOS Simulator bridge over HTTP on localhost | **Defer.** A candidate macOS loophole pack. There is no recorded demand, and the bridge's path rule (apps must live under `/Users/Shared`) would need its own design |
-| A7 | SandVault | The nested-sandbox note: `swift` and `xcodebuild` fail under an outer Seatbelt profile, and `SV_SESSION_ID` tells build scripts to pass `--disable-sandbox` | **Adopt as briefing text for `macos-user`**, not as a switch. The `-x` switch is declined in [§4.1](#41-sandvault--yolo) |
+| A7 | SandVault | The nested-sandbox note: `swift` and `xcodebuild` fail under an outer Seatbelt profile, and `SV_SESSION_ID` tells build scripts to pass `--disable-sandbox` | **Adopt as briefing text for Seatbelt setups**, not as a switch. The `-x` switch is declined in [§4.1](#41-sandvault--yolo) |
 | A8 | SandVault | `SANDVAULT_ARGS`, default arguments from an environment variable | **Reject.** yolo's configuration file is where defaults live |
 | A9 | Safehouse | When the workdir is a linked worktree, grant its common directory read-write and sibling worktrees read-only | Evidence for [OQ-HR3](../research/herdr-integration.md#OQ-HR3)'s leaning A. Safehouse shipped exactly that grant. Not a new question |
-| A10 | Safehouse | `.safehouse` untrusted by default, and not writable from the sandbox | Belongs to [OQ-AS3](../research/agent-safehouse.md#OQ-AS3) and [RC-D24](../reference/config/rulings.md#RC-D24). The import honors Safehouse's trust ([NB-D5](#NB-D5)) and its write lock ([P7](#p7-the-source-cannot-be-edited-by-the-jail)) |
+| A10 | Safehouse | `.safehouse` untrusted by default, and not writable from the sandbox | [OQ-AS3](../research/agent-safehouse.md#OQ-AS3) (ruled 2026-10-29, built in `a244c9e90`) and [RC-D24](../reference/config/rulings.md#RC-D24) (built in `6eb6bde9a`) settled yolo's own workspace trust rules. The import honors Safehouse's trust ([NB-D5](#NB-D5)) and its write lock ([P7](#p7-the-source-cannot-be-edited-by-the-jail)) |
 | A11 | Safehouse | The browser Policy Builder | **Not now.** `yolo init` and this import fill its role; reconsider if the import's reports show users struggle with the vocabulary |
 | A12 | Both | Agent-name commands (`sv claude`, `safehouse claude`) | Part of [OQ-NB1](#OQ-NB1)'s spelling. Not a general `yolo claude` shorthand, which would collide with subcommand names |
 
@@ -523,16 +546,19 @@ This table lists only what that comparison and the SandVault privileges note do 
 
 1. 💬 <a id="OQ-NB1"></a>**OQ-NB1: How does a trial start?**
 
-   <!-- vantage: oq id=OQ-NB1 leaning="B — `yolo try <tool>`, and the empty-packs notice names it when a setup is detected." -->
+   A user with an existing SandVault or Safehouse setup installs yolo and runs `yolo -- bash` in
+   a project before writing a yolo configuration. Today yolo prints an empty-packs notice and
+   starts a bare jail; starting a trial automatically is ruled out because nothing is active by
+   default. That leaves whether the empty-packs notice should point at the trial command.
 
-   This decides the command surface. Starting a trial automatically on a bare launch is ruled
-   out: *nothing is active by default* (AGENTS.md).
+   - **A — An explicit command only.** The user runs `yolo try sandvault claude` or
+     `yolo try safehouse -- claude`. Nothing changes on a packless launch, and users have to
+     discover the command from documentation.
+   - **B — The explicit command, plus a pointer on packless launches.** When a launch finds no
+     packs and detects a SandVault or Safehouse setup, the empty-packs notice prints the exact
+     `yolo try` command to run. This adds a read-only detection pass to every packless launch.
 
-   - **A — An explicit command only.** `yolo try sandvault claude` or
-     `yolo try safehouse -- claude`, accepting the other tool's own argument list. Nothing changes
-     for users who never run it, and nobody learns it exists.
-   - **B — A, plus a pointer.** When a launch finds no packs, the empty-packs notice names the
-     `yolo try` command for a detected setup. It costs a detection pass on every packless launch.
+   <!-- vantage: question id=OQ-NB1 leaning="B — `yolo try <tool>`, and the empty-packs notice names it when a setup is detected." -->
 
    _Leaning:_ B — `yolo try <tool>`, and the empty-packs notice names it when a setup is
    detected.
@@ -542,56 +568,64 @@ This table lists only what that comparison and the SandVault privileges note do 
 
 2. 💬 <a id="OQ-NB2"></a>**OQ-NB2: Which backend does a SandVault setup get?**
 
-   SandVault's guest match has two gates: missing denies and a provenance-preserving migration
-   ([§7](#7-per-backend-support)). Today's translator cannot offer it.
+   A macOS user with a working SandVault project under `/Users/Shared/sv-$USER` tries yolo and
+   then runs `yolo import sandvault`. Running as the host user is wider than SandVault's separate
+   account, and yolo's separate-account Seatbelt setup still allows DiskArbitration and cannot
+   read `/Users/Shared/sv-$USER` without changing SandVault's ACLs.
 
-   - **A — Container trial, guest import deferred.** Keep the intended guest default, but
-     offer no SandVault import until parity and migration are proven separately.
-   - **B — Container for both.** One login; guest compatibility remains separate deferred work.
-   - **C — Reuse SandVault's account.** Not viable under P2/P3: rendering into its home and
-     installing yolo's profile would modify the source setup.
+   - **A — Container trial, Seatbelt import deferred.** Keep the separate-account Seatbelt setup
+     as the intended long-term target, and refuse `yolo import sandvault` until DiskArbitration
+     and a provenance-preserving migration are solved separately.
+   - **B — Container for both trial and import.** Both commands use a container setup, so a
+     trial's `/login` survives import; separate-account Seatbelt compatibility waits for its own
+     design.
+   - **C — Reuse SandVault's account.** Not viable: rendering into SandVault's home and
+     installing yolo's profile would modify the user's SandVault setup.
 
-   <!-- vantage: oq id=OQ-NB2 leaning="B — container for both; guest compatibility waits for separately proven denies and a provenance-preserving migration." -->
+   <!-- vantage: question id=OQ-NB2 leaning="B — container for both; Seatbelt compatibility waits for the remaining DiskArbitration delta and a provenance-preserving migration." -->
 
-   _Leaning:_ B — container for both; guest compatibility waits for separately proven denies
-   and a provenance-preserving migration.
+   _Leaning:_ B — container for both; Seatbelt compatibility waits for the remaining
+   DiskArbitration delta and a provenance-preserving migration.
 
    **Answer:**
    > _(empty — fill in when decided)_
 
 3. 💬 <a id="OQ-NB3"></a>**OQ-NB3: Which of the other tool's credentials reach the jail?**
 
-   <!-- vantage: oq id=OQ-NB3 leaning="C — never a login; --env-pass names pass for the trial only, disclosed by name; an --env=FILE is imported as env_sources, as any dotenv the user names is today." -->
+   A Safehouse user launches Claude using their real `~/.claude` login, forwards API keys with
+   `--env-pass`, and loads a dotenv with `--env=FILE`. In yolo, host credentials stay out of the
+   jail unless explicitly granted, so the user otherwise hits a fresh login prompt and missing
+   variables.
 
-   A Safehouse agent uses the real `~/.claude` login; `--env-pass` forwards named variables, and
-   `--env=FILE` often holds API keys. yolo's boundary is that host credentials are absent unless
-   the user names them.
+   - **A — Nothing crosses.** The user runs `/login` once in the jail; `--env-pass` and
+     `--env=FILE` are reported as not mirrored with the `[env]` `files` step.
+   - **B — The login crosses too.** Mount or view the host agent login so the trial feels like
+     Safehouse, at the cost of removing yolo's host-credential boundary.
+   - **C — No login; `--env-pass` for the trial only, `--env=FILE` imported.** The user runs
+     `/login` once; `--env-pass` names pass for the trial launch only (disclosed without values),
+     and `--env=FILE` becomes an `[env]` `files` entry.
 
-   - **A — Nothing crosses.** One `/login` in the jail; `--env-pass` and `--env=FILE` are reported
-     with the `env_sources` step.
-   - **B — The login crosses too**, for example through a credential view. Most like Safehouse,
-     but it removes yolo's main guarantee.
-   - **C — No login. `--env-pass` names pass for the trial only**, like `--with-credentials`,
-     named without values; an `--env=FILE` becomes an `env_sources` entry.
+   <!-- vantage: question id=OQ-NB3 leaning="C — never a login; --env-pass names pass for the trial only, disclosed by name; an --env=FILE is imported as [env] files, as any dotenv the user names is today." -->
 
    _Leaning:_ C — never a login; `--env-pass` names pass for the trial only, disclosed by name;
-   an `--env=FILE` is imported as `env_sources`, as any dotenv the user names is today.
+   an `--env=FILE` is imported as `[env]` `files`, as any dotenv the user names is today.
 
    **Answer:**
    > _(empty — fill in when decided)_
 
 4. 💬 <a id="OQ-NB5"></a>**OQ-NB5: May a trial create `.yolo/` in the project?**
 
-   <!-- vantage: oq id=OQ-NB5 leaning="A — keep .yolo/ in the project, name it and its rm undo on the first trial; one home layout, and the trial's login survives import." -->
+   A user runs a trial launch in a git repository they do not want to modify while evaluating
+   yolo. Every ordinary launch creates `<workspace>/.yolo/` for the jail's home and logs, which
+   shows up as an untracked directory in `git status`.
 
-   Every launch keeps the jail's home and logs in `<workspace>/.yolo/`. In a git project it shows
-   up as an untracked directory.
+   - **A — Yes, and say so.** Create `<workspace>/.yolo/`, disclose it on the first trial with
+     the `rm -rf .yolo` undo, and keep one home layout so the trial's `/login` survives import.
+   - **B — No.** Store trial state under `~/.local/share/yolo-jail/` keyed by workspace and move
+     it into `<workspace>/.yolo/` on import. The project stays untouched, at the cost of a second
+     home layout and a move step that can fail.
 
-   - **A — Yes, and say so.** The first trial names the directory and how to delete it. There is
-     one home layout, and an import keeps the trial's home.
-   - **B — No.** A trial keeps its state under `~/.local/share/yolo-jail/`, keyed by workspace,
-     and the import moves it into the project. The project stays untouched, at the cost of a second
-     home location and a move step that can fail.
+   <!-- vantage: question id=OQ-NB5 leaning="A — keep .yolo/ in the project, name it and its rm undo on the first trial; one home layout, and the trial's login survives import." -->
 
    _Leaning:_ A — keep `.yolo/` in the project, name it and its `rm` undo on the first trial; one
    home layout, and the trial's login survives import.
@@ -603,30 +637,31 @@ This table lists only what that comparison and the SandVault privileges note do 
 
 ## 11. Decision ledger
 
-Implementation decisions, made here and reversible, plus one question closed by standing rulings.
+Designer decisions (`NB-D1`–`NB-D19`), made here and reversible by the owner, plus one question
+closed by standing rulings ([OQ-NB4](#11-decision-ledger)).
 
 | ID | Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| OQ-NB4 | **Closed without a ruling owed, by standing rulings.** An import covers one workspace; `--global` prints a `config.jsonc` block to paste and writes nothing. A yolo-owned machine-wide layer would be the withdrawn `config.local.jsonc` ([`userlayer.go`](../../internal/config/userlayer.go): withdrawn with cause), and printing a block is [BB-D57](boundary-broker.md#BB-D57)'s `--global` precedent under [OQ-BB12](boundary-broker.md#15-decision-ledger)'s never-edit-the-user-config ruling | 2026-10-08 | [§5](#5-the-import) | — |
-| <a id="NB-D1"></a>NB-D1 | One pure translator for the trial and the import. Acceptance: for each fixture setup, the trial's in-memory layer and the import file's configuration keys are equal up to [NB-D16](#NB-D16) | 2026-10-08 | [§4](#4-one-translator-two-sinks) | — |
-| <a id="NB-D2"></a>NB-D2 | The import writes a separate `.imported.jsonc` beside the per-workspace switch file and adds no keys to that file. BB-D53's file holds switches and merges last, over the agent-editable workspace files, because a switch must beat them. This file holds configuration and is read as a user layer ([NB-D14](#NB-D14)); one file in two positions would be harder to reason about. Both sit in the folder [OQ-BB12](boundary-broker.md#15-decision-ledger) ruled generic for per-project properties. Unlike the withdrawn `config.local.jsonc`, it is named by the workspace it governs, written only by a command that names it, and disclosed at every launch | 2026-10-08 | [§5](#5-the-import) | — |
-| <a id="NB-D3"></a>NB-D3 | Neither tool is ever executed; versions are read as text from their scripts ([P2](#p2-read-never-run)) | 2026-10-08 | [§6.1](#61-detection) | — |
-| <a id="NB-D4"></a>NB-D4 | A `PATH` or `--workdir` other than the current directory is refused, naming `cd <it> && <the same command>`. This keeps yolo's rule that a launch has no `--workspace` flag | 2026-10-08 | [§4.1](#41-sandvault--yolo) | — |
-| <a id="NB-D5"></a>NB-D5 | `.safehouse` is read only when the ordered trust resolution in [§4.4](#44-safehouse-trust-is-a-precedence-rule-not-an-or) trusts it. Explicit false beats a stored record; an effective invalid environment value refuses, never continues untrusted. CLI boolean failures and conflicts refuse too. No trust-file writes occur | 2026-10-08 | [§4.4](#44-safehouse-trust-is-a-precedence-rule-not-an-or) | — |
-| <a id="NB-D6"></a>NB-D6 | The agent's own skip-permissions flags (`--dangerously-skip-permissions`, `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--dangerously-allow-all` and similar) are removed from the arguments, because the pack sets that mode; other arguments pass unchanged | 2026-10-08 | [§4.2](#42-safehouse--yolo) | — |
-| <a id="NB-D7"></a>NB-D7 | An import over an existing file prints the diff and exits 1 unless `--replace`; `--replace` writes the whole file through a temporary file and one rename; `--remove` deletes it whichever tool wrote it; `--dry-run` writes nothing. yolo is the file's one writer; a hand edit is allowed and is lost on `--replace`, which the header says | 2026-10-08 | [§5](#5-the-import) | — |
-| <a id="NB-D8"></a>NB-D8 | The mapping tables are one table in the code, including each tool's command aliases (Safehouse's from its agent profiles' command lines), stamped with the tool versions they were written against. A flag, feature or agent the table does not know is reported as unknown, naming that version. Nothing is guessed | 2026-10-08 | [§4.3](#43-safehouse---enable-features) | — |
-| <a id="NB-D9"></a>NB-D9 | A trial uses yolo's normal backend selection; only [OQ-NB2](#OQ-NB2) may override it, for SandVault, and [§7](#7-per-backend-support)'s refusals apply to whatever was selected | 2026-10-08 | [§6](#6-the-trial-launching-from-a-detected-setup-writing-no-configuration) | — |
-| <a id="NB-D10"></a>NB-D10 | Every launch that reads an imported file prints one line naming it and the tool it came from | 2026-10-08 | [§5](#5-the-import) | — |
-| <a id="NB-D11"></a>NB-D11 | `SANDVAULT_ARGS` is split with SandVault's quoting rules (one `xargs` word per argument) and placed before the command line, as `sv` does | 2026-10-08 | [§4.1](#41-sandvault--yolo) | — |
-| <a id="NB-D12"></a>NB-D12 | An `--env=FILE` is recorded as its absolute path. A line in it that uses `$`-expansion or command substitution, or that sets `PATH`, `HOME`, `SHELL`, `USER` or a `YOLO_*` name, is reported as not mirrored by name: Safehouse runs the file with bash, a yolo dotenv is not evaluated, and a literal `${PATH}` would break every command in the jail. When any such line exists the import refuses to name the file as is, and the step is a copy without those lines | 2026-10-08 | [§4.2](#42-safehouse--yolo) | — |
-| <a id="NB-D13"></a>NB-D13 | When both tools are detected, the import and the trial refuse and name both spellings; the empty-packs pointer names both | 2026-10-08 | [§5](#5-the-import) | — |
-| <a id="NB-D14"></a>NB-D14 | For jail launches and their inspection commands only, the imported file is read as a user layer for its one workspace, at `--user-layer`'s precedence (after `config.jsonc` and its includes; the workspace configuration still wins where it may set a key, except for [NB-D17](#NB-D17)'s required locks). `LoadPacks` and `LoadRWMounts` must see that layer; deleting either call site must fail a test. Host-notch readers must not consume it. Lists append after the user configuration's, with exact duplicates dropped and named: a pack already selected, a mount with the same source and destination. A mount whose destination another entry already uses gets a distinct `at` ([NB-D18](#NB-D18)) | 2026-10-08 | [§5](#5-the-import) | — |
-| <a id="NB-D15"></a>NB-D15 | `yolo import safehouse -- <args>` accepts a copied Safehouse argument list using its grammar: flags end at the first standalone `--` or positional word; `NAME=VALUE` words after `--` are reported, never written. Policy-only requests never launch: `--stdout` refuses with the import's `--dry-run` report as its step; `--explain` alone is not policy-only | 2026-10-08 | [§4.2](#42-safehouse--yolo) | — |
-| <a id="NB-D16"></a>NB-D16 | The trial and the import may differ in exactly two ways: `confinement`, when [OQ-NB2](#OQ-NB2) sends them to different backends, and the trial-only `--env-pass` grant of [OQ-NB3](#OQ-NB3). Provenance fields are not configuration. `yolo try … --dry-run` prints the in-memory layer, so the comparison can be checked by hand | 2026-10-08 | [P1](#p1-one-translator) | — |
-| <a id="NB-D17"></a>NB-D17 | Every workspace file the translator read (`.safehouse`, an appended profile or env file) is a **required source lock**, taken from the trusted detected setup or imported provenance, not from the workspace configuration. After all configuration composition, union these targets into the effective `workspace_readonly` before validation and delivery; `null` or `[]` in any workspace file, local override or include cannot remove them. A trial, import or later imported launch that cannot enforce any required lock refuses, never warns and skips; the step names the unsupported backend to change or source path to restore and re-import. On Apple Container this includes unknown versions or versions below 1.1.0. The import records lock targets and hashes; a changed source on re-import or trial prints the diff first | 2026-10-08 | [P7](#p7-the-source-cannot-be-edited-by-the-jail) | — |
-| <a id="NB-D18"></a>NB-D18 | Each grant becomes a mount at `/ctx/<basename>`; two grants with one basename get `/ctx/<basename>-2` and so on, in source order, and the report names the paths. A grant naming one file maps to a read-only mount of that file where the backend binds files, otherwise to a `host_files` entry (checked in the sketch) | 2026-10-08 | [§4.2](#42-safehouse--yolo) | — |
-| <a id="NB-D19"></a>NB-D19 | An appended profile is scanned as text for a `(deny` form. One that contains any refuses the trial and import, naming the file; `--without-profile FILE` drops it and the report then names it as dropped with its denies quoted. No other SBPL is interpreted | 2026-10-08 | [§4.2](#42-safehouse--yolo) | — |
+| OQ-NB4 | **Closed without a ruling owed, by standing rulings.** An import covers one workspace; `--global` prints a `config.toml` block to paste and writes nothing. A yolo-owned machine-wide layer would be the withdrawn `config.local.jsonc` ([`userlayer.go`](../../internal/config/userlayer.go): withdrawn with cause), and printing a block is [BB-D57](boundary-broker.md#BB-D57)'s `--global` precedent under [OQ-BB12](boundary-broker.md#15-decision-ledger)'s never-edit-the-user-config ruling | 2026-10-08 | [§5](#5-the-import) | — |
+| <a id="NB-D1"></a>NB-D1 | *Designer decision (owner may overturn).* One pure translator for the trial and the import. Acceptance: for each fixture setup, the trial's in-memory layer and the import file's configuration keys are equal up to [NB-D16](#NB-D16) | 2026-10-08 | [§4](#4-one-translator-two-sinks) | — |
+| <a id="NB-D2"></a>NB-D2 | *Designer decision (owner may overturn).* The import writes a separate `.imported.toml` beside the legacy per-workspace `.jsonc` switch file and adds no keys to that file. BB-D53's file holds switches and merges last, over the agent-editable workspace files, because a switch must beat them. This file holds TOML configuration (`packs`, `mounts`, `env.files`, `workspace_readonly`, `setup`) and is read as a user layer ([NB-D14](#NB-D14)); one file in two positions would be harder to reason about. Both sit in the folder [OQ-BB12](boundary-broker.md#15-decision-ledger) ruled generic for per-project properties. Unlike the withdrawn `config.local.jsonc`, it is named by the workspace it governs, written only by a command that names it, and disclosed at every launch | 2026-10-08 | [§5](#5-the-import) | — |
+| <a id="NB-D3"></a>NB-D3 | *Designer decision (owner may overturn).* Neither tool is ever executed; versions are read as text from their scripts ([P2](#p2-read-never-run)) | 2026-10-08 | [§6.1](#61-detection) | — |
+| <a id="NB-D4"></a>NB-D4 | *Designer decision (owner may overturn).* A `PATH` or `--workdir` other than the current directory is refused, naming `cd <it> && <the same command>`. This keeps yolo's rule that a launch has no `--workspace` flag | 2026-10-08 | [§4.1](#41-sandvault--yolo) | — |
+| <a id="NB-D5"></a>NB-D5 | *Designer decision (owner may overturn).* `.safehouse` is read only when the ordered trust resolution in [§4.4](#44-safehouse-trust-is-a-precedence-rule-not-an-or) trusts it. Explicit false beats a stored record; an effective invalid environment value refuses, never continues untrusted. CLI boolean failures and conflicts refuse too. No trust-file writes occur | 2026-10-08 | [§4.4](#44-safehouse-trust-is-a-precedence-rule-not-an-or) | — |
+| <a id="NB-D6"></a>NB-D6 | *Designer decision (owner may overturn).* The agent's own skip-permissions flags (`--dangerously-skip-permissions`, `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--dangerously-allow-all` and similar) are removed from the arguments, because the pack sets that mode; other arguments pass unchanged | 2026-10-08 | [§4.2](#42-safehouse--yolo) | — |
+| <a id="NB-D7"></a>NB-D7 | *Designer decision (owner may overturn).* An import over an existing file prints the diff and exits 1 unless `--replace`; `--replace` writes the whole file through a temporary file and one rename; `--remove` deletes it whichever tool wrote it; `--dry-run` writes nothing. yolo is the file's one writer; a hand edit is allowed and is lost on `--replace`, which the header says | 2026-10-08 | [§5](#5-the-import) | — |
+| <a id="NB-D8"></a>NB-D8 | *Designer decision (owner may overturn).* The mapping tables are one table in the code, including each tool's command aliases (Safehouse's from its agent profiles' command lines), stamped with the tool versions they were written against. A flag, feature or agent the table does not know is reported as unknown, naming that version. Nothing is guessed | 2026-10-08 | [§4.3](#43-safehouse---enable-features) | — |
+| <a id="NB-D9"></a>NB-D9 | *Designer decision (owner may overturn).* A trial uses yolo's normal setup selection; only [OQ-NB2](#OQ-NB2) may override it, for SandVault, and [§7](#7-per-backend-support)'s refusals apply to whatever was selected | 2026-10-08 | [§6](#6-the-trial-launching-from-a-detected-setup-writing-no-configuration) | — |
+| <a id="NB-D10"></a>NB-D10 | *Designer decision (owner may overturn).* Every launch that reads an imported file prints one line naming it and the tool it came from | 2026-10-08 | [§5](#5-the-import) | — |
+| <a id="NB-D11"></a>NB-D11 | *Designer decision (owner may overturn).* `SANDVAULT_ARGS` is split with SandVault's quoting rules (one `xargs` word per argument) and placed before the command line, as `sv` does | 2026-10-08 | [§4.1](#41-sandvault--yolo) | — |
+| <a id="NB-D12"></a>NB-D12 | *Designer decision (owner may overturn).* An `--env=FILE` is recorded as its absolute path under `[env]` `files`. A line in it that uses `$`-expansion or command substitution, or that sets `PATH`, `HOME`, `SHELL`, `USER` or a `YOLO_*` name, is reported as not mirrored by name: Safehouse runs the file with bash, a yolo dotenv is not evaluated, and a literal `${PATH}` would break every command in the jail. When any such line exists the import refuses to name the file as is, and the step is a copy without those lines | 2026-10-08 | [§4.2](#42-safehouse--yolo) | — |
+| <a id="NB-D13"></a>NB-D13 | *Designer decision (owner may overturn).* When both tools are detected, the import and the trial refuse and name both spellings; the empty-packs pointer names both | 2026-10-08 | [§5](#5-the-import) | — |
+| <a id="NB-D14"></a>NB-D14 | *Designer decision (owner may overturn).* For jail launches and their inspection commands only, the imported file is read as a user layer for its one workspace, at `--user-layer`'s precedence (after `config.toml`, `config.d/*.toml` and includes, or legacy `config.jsonc`; the workspace configuration still wins where it may set a key, except for [NB-D17](#NB-D17)'s required locks). `LoadPacks` and `LoadRWMounts` must see that layer; deleting either call site must fail a test. Host-notch readers must not consume it. Lists append after the user configuration's, with exact duplicates dropped and named: a pack already selected, a mount with the same source and destination. A mount whose destination another entry already uses gets a distinct `at` ([NB-D18](#NB-D18)) | 2026-10-08 | [§5](#5-the-import) | — |
+| <a id="NB-D15"></a>NB-D15 | *Designer decision (owner may overturn).* `yolo import safehouse -- <args>` accepts a copied Safehouse argument list using its grammar: flags end at the first standalone `--` or positional word; `NAME=VALUE` words after `--` are reported, never written. Policy-only requests never launch: `--stdout` refuses with the import's `--dry-run` report as its step; `--explain` alone is not policy-only | 2026-10-08 | [§4.2](#42-safehouse--yolo) | — |
+| <a id="NB-D16"></a>NB-D16 | *Designer decision (owner may overturn).* The trial and the import may differ in exactly two ways: `setup`, when [OQ-NB2](#OQ-NB2) sends them to different backends, and the trial-only `--env-pass` grant of [OQ-NB3](#OQ-NB3). Provenance fields are not configuration. `yolo try … --dry-run` prints the in-memory layer, so the comparison can be checked by hand | 2026-10-08 | [P1](#p1-one-translator) | — |
+| <a id="NB-D17"></a>NB-D17 | *Designer decision (owner may overturn).* Every workspace file the translator read (`.safehouse`, an appended profile or env file) is a **required source lock**, taken from the trusted detected setup or imported provenance, not from the workspace configuration. After all configuration composition, union these targets into the effective `workspace_readonly` before validation and delivery; `null` (legacy JSONC) or `[]` in any workspace file, local override or include cannot remove them. A trial, import or later imported launch that cannot enforce any required lock refuses, never warns and skips; the step names the unsupported backend to change or source path to restore and re-import. On Apple Container this includes unknown versions or versions below 1.1.0. The import records lock targets and hashes; a changed source on re-import or trial prints the diff first | 2026-10-08 | [P7](#p7-the-source-cannot-be-edited-by-the-jail) | — |
+| <a id="NB-D18"></a>NB-D18 | *Designer decision (owner may overturn).* Each grant becomes a mount at `/ctx/<basename>`; two grants with one basename get `/ctx/<basename>-2` and so on, in source order, and the report names the paths. A grant naming one file maps to a read-only mount of that file where the backend binds files, otherwise to a `host_files` entry (checked in the sketch) | 2026-10-08 | [§4.2](#42-safehouse--yolo) | — |
+| <a id="NB-D19"></a>NB-D19 | *Designer decision (owner may overturn).* An appended profile is scanned as text for a `(deny` form. One that contains any refuses the trial and import, naming the file; `--without-profile FILE` drops it and the report then names it as dropped with its denies quoted. No other SBPL is interpreted | 2026-10-08 | [§4.2](#42-safehouse--yolo) | — |
 
 ---
 
@@ -636,8 +671,8 @@ Implementation decisions, made here and reversible, plus one question closed by 
 | :--- | :--- |
 | Either tool changes its flags or paths (both changed within the last month) | [NB-D8](#NB-D8): unknown inputs are reported with the version the tables were written against, and nothing is guessed |
 | An import makes a cloned project's grants permanent user-scope grants | [NB-D5](#NB-D5); every grant is listed in the report before the file is written |
-| An agent edits the source to widen its next trial, or a workspace override removes its locks | [P7](#p7-the-source-cannot-be-edited-by-the-jail), [NB-D17](#NB-D17): required locks survive composition, including `null`; inability to lock refuses |
+| An agent edits the source to widen its next trial, or a workspace override removes its locks | [P7](#p7-the-source-cannot-be-edited-by-the-jail), [NB-D17](#NB-D17): required locks survive composition, including legacy `null`; inability to lock refuses |
 | Imported packs or mounts merge but never take effect | [NB-D14](#NB-D14)'s call-site test |
 | The trial is read as "yolo is another sandbox" | The order of [§6.2](#62-the-disclosure): what yolo adds comes first |
-| A trial that works only on a container is read as a `macos-user` claim | Every trial names its backend; [§7](#7-per-backend-support) is the user-guide table |
+| A trial that works only on a container is read as a Seatbelt-setup claim | Every trial names its setup; [§7](#7-per-backend-support) is the user-guide table |
 | Users expect agent history to carry over | Reported as not mirrored, with its step, on every trial |

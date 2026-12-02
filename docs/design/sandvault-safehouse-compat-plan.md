@@ -8,16 +8,18 @@ tags: [sandvault, safehouse, import, compatibility]
 
 # SandVault and Safehouse import — implementation sketch
 
-**Status:** 2026-10-08 — incomplete, and unstable while questions are open. Do not build from it.
-Rechecked after the second design review; no implementation or native measurements performed.
+**Status:** 2026-12-02 — incomplete, and unstable while questions are open. Do not build from it.
+Re-audited against `4f93d09c7` beside the design doc; no implementation or native measurements
+performed.
 
 The design wins on behavior: [`sandvault-safehouse-compat.md`](sandvault-safehouse-compat.md).
 This file only holds settled material that is below the design's level. The command surface
 waits on [OQ-NB1](sandvault-safehouse-compat.md#OQ-NB1); SandVault import scope on
 [OQ-NB2](sandvault-safehouse-compat.md#OQ-NB2); credential inputs on
 [OQ-NB3](sandvault-safehouse-compat.md#OQ-NB3); and trial state/home placement on
-[OQ-NB5](sandvault-safehouse-compat.md#OQ-NB5). Guest migration and host-notch consumption
-are outside the bounded jail-only work, not extra behavior for the builder to choose.
+[OQ-NB5](sandvault-safehouse-compat.md#OQ-NB5). Seatbelt setup compatibility and host-notch
+consumption are outside the bounded container-only work, not extra behavior for the builder to
+choose.
 
 ## Notes to check before relying on them
 
@@ -34,7 +36,7 @@ are outside the bounded jail-only work, not extra behavior for the builder to ch
   README examples is the acceptance check.
 - **Safehouse's `.safehouse` grammar** fails on a malformed line or unknown key. The translator
   should do the same: report the file as unreadable rather than translating part of it.
-- **The loader for `.imported.jsonc`** reuses the per-workspace file's name stem
+- **The loader for `.imported.toml`** reuses the per-workspace file's name stem
   (`config.WorkspaceFilePath`) and its resolver. Use the common user-scope reader in
   [`userlayer.go`](../../internal/config/userlayer.go), with an explicit jail/inspection context
   for the imported layer ([NB-D14](sandvault-safehouse-compat.md#NB-D14)), not an ambient
@@ -42,9 +44,9 @@ are outside the bounded jail-only work, not extra behavior for the builder to ch
   `config.LoadRWMounts` ([`mounts.go`](../../internal/config/mounts.go)): their existing
   user-scope reads otherwise see none of the imported packs or read-write mounts. Cover
   `validateMountScope`'s provenance (an imported read-write element is user scope), `yolo check`,
-  `describe` and `config dump`. Each supported production call site gets a test that fails when
-  it is deleted. `yolo host --` and `yolo host apply` must not consume this layer; test both
-  exclusions. Nested inherited scope must leave it out, following the switch file's
+  `yolo config dump` and `yolo config why`. Each supported production call site gets a test that
+  fails when it is deleted. `yolo host --` and `yolo host apply` must not consume this layer;
+  test both exclusions. Nested inherited scope must leave it out, following the switch file's
   `LoadConfigWithoutWorkspaceFile` exclusion, without losing other user scope.
 - **The trial's in-memory layer** uses the same jail/inspection-context readers as the import,
   at `--user-layer` precedence, not a second merge; it is absent from host-notch and nested
@@ -52,18 +54,21 @@ are outside the bounded jail-only work, not extra behavior for the builder to ch
 - **Required source locks** ([NB-D17](sandvault-safehouse-compat.md#NB-D17)) come from the
   translator result or imported provenance, never the composed `workspace_readonly` alone.
   After all composition, union them into the effective list before validation and mount
-  delivery. Today's [`mergeConfig`](../../internal/config/load.go#L175-L198) allows a `null`
-  override to erase a list; [`validateWorkspaceReadonly`](../../internal/config/validate.go#L371-L375)
-  accepts null, and [`workspaceReadonlyMountArgs`](../../internal/cli/run/mounts.go#L22-L25)
-  then returns with no locks. Production-path cases must cover `null`, `[]` and extra locks
-  from workspace configuration, its local file and includes, for trial, import preflight and
-  later imported launches. Assert the delivered read-only paths, not merely translator output.
-  A missing/escaping lock target or an unsupported/unknown read-only capability must refuse,
-  not warn and skip. Apple Container uses the existing 1.1.0 floor; native enforcement remains
-  a separate acceptance requirement.
-- **Guest refusal** comes before writing or launching, even if `macos-user` preflight passes.
-  Cover explicit `--at guest` and runtime/config selection. Do not add ACLs or accept a copied
-  workspace outside the original SandVault shared area to make tests pass. Guest parity and a
+  delivery. While TOML has no `null` and `workspace_readonly` is not in
+  `config.ReadableRemovalPolicies`, legacy JSONC
+  [`mergeConfigTables`](../../internal/config/load.go#L179-L220) still allows a `null` override
+  to erase a list; [`validateWorkspaceReadonly`](../../internal/config/validate.go#L465-L486)
+  accepts `nil`, and [`workspaceReadonlyMountArgs`](../../internal/cli/run/mounts.go#L23-L56)
+  then returns with no locks. Production-path cases must cover legacy `null`, `[]` and extra
+  locks from workspace configuration, its local file and includes, for trial, import preflight
+  and later imported launches. Assert the delivered read-only paths, not merely translator
+  output. A missing/escaping lock target or an unsupported/unknown read-only capability must
+  refuse, not warn and skip. Apple Container uses the existing 1.1.0 floor; native enforcement
+  remains a separate acceptance requirement.
+- **Seatbelt setup refusal** comes before writing or launching, even if Seatbelt preflight
+  passes. Cover explicit `--setup seatbelt-self`, `--setup seatbelt-yolo-account`, and
+  configuration-selected Seatbelt setups. Do not add ACLs or accept a copied workspace outside
+  the original SandVault shared area to make tests pass. Seatbelt parity and a
   provenance-preserving migration need separate work, as
   [the design's backend gate](sandvault-safehouse-compat.md#7-per-backend-support) says.
 - **Safehouse trust fixtures** must exercise the full
