@@ -1,22 +1,24 @@
 ---
 title: "Plan seed: the workspace event record, the launch id and yolo history"
-date: 2026-11-02
+date: 2026-12-02
 status: draft
 stage: SKETCH
-next: "Slice 1 is built; slice 2 (the launch id) needs no ruling either; the rest waits on the design's rulings"
+next: "Design is accepted (DECIDED, 2026-12-02; OQ-JH1..OQ-JH4 settled as designer decisions JH-D18..JH-D21). Complete this plan against the tree for Slices 2–6 and build"
 depends-on:
   - jail-history.md#OQ-JH1
   - jail-history.md#OQ-JH2
   - jail-history.md#OQ-JH4
 tags: [plan, seed, diagnostics, approvals, broker, launch, skills]
-summary: "Seed of the implementation plan for jail-history.md: what the design work surfaced, parked here so the design stays at altitude. Not a hand-off. Slice 1 needs no ruling and is named in full; everything after it waits on OQ-JH1, OQ-JH2 and OQ-JH4."
+summary: "Seed of the implementation plan for jail-history.md: what the design work surfaced, parked here so the design stays at altitude. Not a hand-off yet. Slice 1 is built; the design is now accepted (DECIDED, OQ-JH1..OQ-JH4 settled as designer decisions JH-D18..JH-D21), so the planner can complete Slices 2–6 against the tree."
 ---
 
 # Plan seed: the workspace event record, the launch id and `yolo history`
 
-**Status:** 2026-11-02 — seeded during design; not a hand-off, and incomplete until the design
-is accepted. **Nothing is built from this file while it is stamped `SKETCH`**, except slice 1
-below, which rests on no open question and is named so a builder can take it now.
+**Status:** 2026-12-02 (seeded 2026-11-02; audited at `a0a06bbeb`) — still a seed (`SKETCH`)
+ready for the planner to complete against the tree now that [`jail-history.md`](jail-history.md)
+is `DECIDED` (`status: accepted`, with `OQ-JH1`–`OQ-JH4` settled as designer decisions
+`JH-D18`–`JH-D21`, reversible by the owner). Slice 1 below is **built** (2026-11-03); Slices 2–6
+are unbuilt.
 **Design:** [`jail-history.md`](jail-history.md). Precedence: the design wins on behavior, the
 tree wins on fact, this file is advice and the first thing to be wrong.
 
@@ -93,17 +95,22 @@ from a fixture twin. `TestConfigRefTOMLSectionNamesTheVerbsTheCLIHas` and the he
 - `launches.log`: `launchrecord.go`'s line gains `launch=`; its 1 MiB cap and `.1` rotation are
   unaffected (~20 more bytes a line).
 - `boot.log`: `bootLogFacts` (`internal/entrypoint/bootlog.go`) is the list; add `YOLO_LAUNCH_ID`.
-- Container env: the explicit `-e` list in `internal/cli/run/assemble.go` (the
-  `YOLO_HOST_LOOPBACK` pair is the shape; it is always emitted). macos-user: the baked list in
-  `internal/macosuser` (`env -i …`); check how `YOLO_HOST_LOOPBACK` reaches the guest there.
+- Container env: `paths.LaunchIDEnv` (`YOLO_LAUNCH_ID`, `internal/paths/paths.go:1381`) is
+  already emitted in `internal/cli/run/assemble.go:1334` from `o.accessLaunchID` (currently
+  minted lazily via `brokerscope.NewLaunchID()` in `ensureAccessLaunchID`,
+  `internal/cli/run/loopholegrants.go:176`, for `.yolo/access/<id>.json`). Unify `o.accessLaunchID`
+  onto the single launch id minted at `armLaunchRecord()` so there is only one `YOLO_LAUNCH_ID`
+  and it is always emitted. macos-user: `BuildRunPlanWithDaemons` (`internal/macosuser`) already
+  sets `YOLO_HOST_LOOPBACK=shared`; route `YOLO_LAUNCH_ID` the same way.
 - Broker scope file: `brokerscope.File` gains the field; `ghbroker`/`gitbroker` read it where
   they read `LaunchID`.
 - Attach: where the attach reads the live pack tree (`pack-trees/.live`, `packtree.go`) is where
   the running launch's id is kept and read back; the planner names the file.
 
-## Parked: the record ([§5.1](jail-history.md#51-the-workspace-event-record)) — blocked on [OQ-JH1](jail-history.md#OQ-JH1)
+## Parked: the record ([§5.1](jail-history.md#51-the-workspace-event-record)) — settled by [JH-D18](jail-history.md#decision-ledger)
 
-Blocked on [OQ-JH1](jail-history.md#OQ-JH1) — the file's location decides the opener.
+Settled by [JH-D18](jail-history.md#decision-ledger) (designer decision, reversible by the owner):
+`<workspace>/.yolo/events.jsonl` (archive `<workspace>/.yolo/events.jsonl.1`).
 
 - Writer: `entrypoint.AppendReceiptLine` (`internal/entrypoint/capturereceipt.go`) is the
   confined trim-and-append the design names; it lives in `entrypoint`, and host writers
@@ -127,15 +134,18 @@ Blocked on [OQ-JH1](jail-history.md#OQ-JH1) — the file's location decides the 
   `lapsedIn`, `End`, the lazy expiry at `store.go:292-301`; each already calls `publish`, so
   the event write sits beside it. The store knows `Workspace`.
 - **Hook events** — `brokerhook.Runner.fire`; a *ran* outcome has no write today.
-- **Call events** — blocked on [OQ-JH2](jail-history.md#OQ-JH2). The github-broker's per-call
-  line goes in `ghbroker.ServeContext` where the audit `call` event is appended
-  (`daemon.go:345-367`); the git-broker already has one (`broker.go:269`), lacking the request id.
+- **Call events** — settled by [JH-D19](jail-history.md#decision-ledger) (writes, refusals, and
+  approvals only; plain brokered reads stay in `audit.jsonl`). The github-broker's per-call line
+  goes in `ghbroker.ServeContext` (`internal/ghbroker/daemon.go:460`) where the audit `call`
+  event is appended; the git-broker already has one (`internal/gitbroker/broker.go:477`), lacking
+  the request id.
 - **Config events** — `run.ConfigApply` (`liveapply.go`: the `len(plan)==0` branch at the
   "Nothing to apply" print, the result block after `runApplySteps`); the launch gate in
-  `preflight.go` where `brokeredSkippedGateLines` is appended; `yolo request`'s
-  `reportRequestSkipped`; `yolo allow` (host only).
+  `internal/config/snapshot.go:601` where `brokeredSkippedGateLines` is appended (skip event
+  carries only the skip as printed per [JH-D20](jail-history.md#decision-ledger)); `yolo
+  request`'s `reportRequestSkipped`; `yolo allow` (host only).
 - **Launch events** — `run.Run` start, `recordLaunchExit`, the attach branch at the
-  "Attaching to jail" print (`run.go` ~3223), the keeper's "last session left".
+  "Attaching to jail" print (`internal/cli/run/run.go:3679`), the keeper's "last session left".
 - **Boot events** — `entrypoint` boot start, `bootLog.finish` (complete or refused), the
   reachability witness (`reachability.go`), required-service failure (`requiredservice.go`).
 - **Wait events** — `approvalwait.Wait`, `hostrun.Wait`.
@@ -153,9 +163,11 @@ Blocked on [OQ-JH1](jail-history.md#OQ-JH1) — the file's location decides the 
 - Output color goes through `tty.Color` like every verb (`cli-color.md`).
 - `--since` parsing exists in `audit.go` (`parseSince`).
 
-## Parked: the skill ([§6](jail-history.md#6-the-skill-read-the-record-before-you-say-i-cant-tell)) — blocked on [OQ-JH4](jail-history.md#OQ-JH4)
+## Parked: the skill ([§6](jail-history.md#6-the-skill-read-the-record-before-you-say-i-cant-tell)) — settled by [JH-D21](jail-history.md#decision-ledger)
 
-Blocked on [OQ-JH4](jail-history.md#OQ-JH4) — whether a third built-in skill exists.
+Settled by [JH-D21](jail-history.md#decision-ledger) (designer decision, reversible by the owner):
+ship a third built-in skill, `explaining-what-happened`, plus one briefing sentence and two
+cross-links.
 
 - Built-in skills are rendered from a fact sheet: `RenderBuiltinSkills` lists the two names
   (`internal/jailcontent/mechanicsrender.go`); a third joins that list and the embed

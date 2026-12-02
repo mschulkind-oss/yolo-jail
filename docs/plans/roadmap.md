@@ -218,6 +218,17 @@ needs a ruling or a Mac sits in the others.
      failures, enumerated call-site give-up gate, and moving step 1's healthy-re-entry `"already
      established"` line to `e.note`. Steps 1–2 and byte retention are built; steps 3–5 are ready
      for a companion implementation plan and build.
+   - [What just happened in this jail (`JH-D1`–`JH-D21`)](../design/jail-history.md#decision-ledger):
+     Slice 1 (approvals twin fields, `yolo wait` footer, `yolo history requests` / `r-<id>`) is
+     built; [OQ-JH1](../design/jail-history.md#OQ-JH1)–[OQ-JH4](../design/jail-history.md#OQ-JH4)
+     are settled as designer decisions
+     [JH-D18](../design/jail-history.md#JH-D18)–[JH-D21](../design/jail-history.md#JH-D21)
+     (reversible by the owner): `<workspace>/.yolo/events.jsonl` (archive `.1`) under `.yolo`,
+     broker call events for writes/refusals/approvals only (excluding plain reads),
+     `config.request-skipped` carrying only the skip as printed without user ceiling lists, and a
+     third built-in skill `explaining-what-happened` plus one briefing sentence and cross-links.
+     Next step: complete [jail-history-plan.md](../design/jail-history-plan.md) against the tree
+     and build Slices 2–6 (including unifying `YOLO_LAUNCH_ID` / `o.accessLaunchID`).
 
 ## Independent design review
 
@@ -266,9 +277,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 
 13. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
-
-14. [What just happened in this jail](../design/jail-history.md), whose slices after the first wait on its
-    questions.
 
 15. [Whether pack-declared traps fold into the agent directory map](../design/agent-directory-map.md#OQ-AM8) — the map
     would supersede [the traps design](../design/pack-declared-file-diagnostics.md), so rule it before building either;

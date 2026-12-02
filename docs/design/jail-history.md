@@ -1,25 +1,29 @@
 ---
 title: "What just happened in this jail: one record an agent can read, and the verb that reads it"
-date: 2026-11-02
-status: in-review
-stage: DESIGN
-next: "Rule OQ-JH1 (where the record lives) and OQ-JH2 (which brokered calls it carries); the thin first slice in the plan needs neither"
+date: 2026-12-02
+status: accepted
+stage: DECIDED
+next: "Complete docs/design/jail-history-plan.md against the tree and build Slices 2–6: unify YOLO_LAUNCH_ID onto L-<UTC>-<hash> across launch/boot/scope/macos-user, add <workspace>/.yolo/events.jsonl and its writers (JH-D18..JH-D20), finish yolo history (default launch window, config/launches/host-run subjects, host-store authority), add the github-broker per-call log line, and ship the explaining-what-happened built-in skill (JH-D21)"
 depends-on:
   - diagnostics-past-the-boundary.md
   - boundary-broker.md
   - live-config-apply.md
 tags: [design, diagnostics, observability, approvals, broker, config, launch, skills, agent-briefings, happy-path]
-summary: "An agent in a jail is asked 'what just happened?' and today answers from guesses, because the facts are spread over a dozen files on two sides of the boundary, most of them host-only free text, and the one structured record the jail can read hides a request the moment it is answered and used. The design adds one per-workspace, append-only event record every decider writes to at the moment it decides, a launch id that ties the host's and the jail's halves of one lifecycle together, a verb, yolo history, that reads the record from either side and answers the four questions the 2026-11-02 incident asked, and a built-in skill that tells the agent to read the record before saying 'I can't tell'. Nothing new reaches the terminal, no host-only store is mounted, and nothing reads the record to make a decision."
+summary: "An agent in a jail is asked 'what just happened?' and today answers from guesses, because the facts are spread over a dozen files on two sides of the boundary, most of them host-only free text, and the one structured record the jail can read hid a request the moment it was answered and used. The design adds one per-workspace, append-only event record (<workspace>/.yolo/events.jsonl) every decider writes to at the moment it decides, a launch id that ties the host's and the jail's halves of one lifecycle together, a verb, yolo history, that reads the record from either side and answers the four questions the 2026-11-02 incident asked, and a built-in skill (explaining-what-happened) that tells the agent to read the record before saying 'I can't tell'. Slice 1 (approvals twin fields, yolo wait footer, yolo history requests/r-<id>) is built; OQ-JH1..OQ-JH4 are settled 2026-12-02 as designer decisions JH-D18..JH-D21 (reversible by the owner); Slices 2–6 are unbuilt."
 ---
 
 # What just happened in this jail: one record an agent can read, and the verb that reads it
 
-**Status:** 2026-11-02; design. Only the thin first slice is built (2026-11-03,
-[the plan](jail-history-plan.md#slice-1--needs-no-ruling-the-approvals-twin-says-how-and-the-verb-reads-it)
-says how). Evidence read at `9506ea4e0`, and the incident's
-facts from this workspace's own `.yolo/launch.log`, `.yolo/approvals/`, and the host logs mounted
-read-only at `/ctx/host-yolo-logs` by this workspace's *local* config (`yolo-jail.local.toml`, a
-`mounts` entry no other workspace has, so nothing below assumes it). No agent CLI was run.
+**Status:** 2026-12-02 (originally 2026-11-02; audited against `a0a06bbeb`). Every open question is
+settled: [OQ-JH1](#OQ-JH1)–[OQ-JH4](#OQ-JH4) are settled as designer decisions
+[JH-D18](#JH-D18)–[JH-D21](#JH-D21) (reversible by the owner). **Only the thin first slice is
+built** (2026-11-03, [the plan](jail-history-plan.md#slice-1--needs-no-ruling-the-approvals-twin-says-how-and-the-verb-reads-it)
+says how: `approvalwait.Record` fields, `yolo wait` footer, and `yolo history requests` / `r-<id>`
+over the twin). Slices 2–6 are unbuilt. Original evidence read at `9506ea4e0`, and the incident's
+facts from this workspace's own `.yolo/launch.log` (now `.yolo/logs/launch.log` since SD-D15),
+`.yolo/approvals/`, and the host logs mounted read-only at `/ctx/host-yolo-logs` by this
+workspace's *local* config (`yolo-jail.local.toml`, a `mounts` entry no other workspace has, so
+nothing below assumes it). No agent CLI was run.
 
 > **In short.** Every lifecycle yolo runs already decides out loud, but each decider writes its
 > sentence into its own sink, on its own side of the boundary, in its own prose. Give each decider
@@ -44,10 +48,14 @@ changes. No host store is mounted into a jail.
 **Start at [§3](#3-the-incident-as-the-specification):** the four questions and the fact each
 needed. [§5](#5-the-proposal) falls out of that table.
 
-**Needs your ruling:** [OQ-JH1](#OQ-JH1), [OQ-JH2](#OQ-JH2), [OQ-JH3](#OQ-JH3), [OQ-JH4](#OQ-JH4).
+**Needs your ruling:** **None.** Every question is settled in the
+[Decision Ledger](#decision-ledger); [JH-D18](#JH-D18) ([OQ-JH1](#OQ-JH1)),
+[JH-D19](#JH-D19) ([OQ-JH2](#OQ-JH2)), [JH-D20](#JH-D20) ([OQ-JH3](#OQ-JH3)), and
+[JH-D21](#JH-D21) ([OQ-JH4](#OQ-JH4)) are designer decisions from 2026-12-02 that the owner may
+overturn.
 
-**Reads with:** [`jail-history-plan.md`](jail-history-plan.md) (the implementation plan's seed,
-not buildable while a question is open; its first slice needs no ruling),
+**Reads with:** [`jail-history-plan.md`](jail-history-plan.md) (the implementation plan's seed:
+Slice 1 is built; ready for the planner to complete against the tree for Slices 2–6),
 [`diagnostics-past-the-boundary.md`](diagnostics-past-the-boundary.md) (the jail-side *failure*
 tier this sits beside and does not replace, [§7](#7-position-relative-to-what-exists)),
 [`boundary-broker.md`](boundary-broker.md) (the request store, `on_request`, and the ruling that
@@ -89,15 +97,21 @@ and the answer names what to do next.
   when, which lifecycle, which subject, what was decided, by which side. It is not a log line (it
   is written in addition to one) and not a span (it has no duration of its own).
 - **Workspace event record** *(coined here)*. The one append-only JSONL file of a workspace's
-  events, written by every decider on both sides. Where it sits is [OQ-JH1](#OQ-JH1).
+  events, `<workspace>/.yolo/events.jsonl` (archive `<workspace>/.yolo/events.jsonl.1`), written
+  by every decider on both sides ([JH-D18](#JH-D18), designer decision reversible by the owner).
 - **Launch id** *(coined here)*. One identifier the launcher mints before anything else can refuse,
   carried by every event, log header and container environment of that launch, so the host's and
   the jail's halves of one launch can be joined. Distinct from the broker scope's per-source
   `LaunchID` (`internal/brokerscope`, drawn once per brokered pack), which keys a scope file;
   from `YOLO_SESSION_ID`, which is per attached *session* (`internal/entrypoint/sessionhangup.go`);
-  and from the container name, which is per workspace, not per launch. No per-launch id known on
-  both sides exists today (checked 2026-11-02: the launch's only shared keys are the container
-  name and timestamps).
+  and from the container name, which is per workspace, not per launch. *(Audited 2026-12-02 at
+  `a0a06bbeb`: `paths.LaunchIDEnv` / `YOLO_LAUNCH_ID` now exists in the tree —
+  `internal/paths/paths.go:1381`, minted lazily via `brokerscope.NewLaunchID()` in
+  `ensureAccessLaunchID` at `internal/cli/run/loopholegrants.go:176` for `.yolo/access/<id>.json`
+  and forwarded on container argv at `internal/cli/run/assemble.go:1334`. It is not yet minted
+  before guards, not in `L-<UTC>-<hash>` form, and not written to `launch.log`, `launches.log`,
+  `boot.log`, the broker scope file, or macos-user; Slice 2 unifies `o.accessLaunchID` onto this
+  one launch id so there is never a second spelling.)*
 - **Requested, allowed, applied, taken.** Four states of one capability, which the incident
   conflated. *Requested*: the project's `yolo-jail.toml` asks for it (`yolo request`). *Allowed*:
   the user's config permits that kind, always or on request (`yolo allow`, the **ceiling**).
@@ -131,22 +145,25 @@ that fact was at the time. Verified against the files named, 2026-11-02.
 
 ## 4. The lifecycles, and where each one writes today
 
-Verified 2026-11-02 at `9506ea4e0`; the "jail" column is what a process in the container can
+Verified 2026-11-02 at `9506ea4e0` and re-audited 2026-12-02 at `a0a06bbeb` (workspace logs moved
+to `<ws>/.yolo/logs/` under SD-D15, `internal/paths/workspacelogs.go`, with `FindWorkspaceLog`
+falling back to `<ws>/.yolo/` for jails started by an older yolo; Slice 1 added the twin fields
+and `yolo history requests` / `r-<id>`). The "jail" column is what a process in the container can
 read with no extra mount. `<ws>` is the workspace; `<state>` is
 `~/.local/share/yolo-jail` on the host.
 
 | Lifecycle | Decisions along it | Where they are written today | Jail | Structured |
 | :--- | :--- | :--- | :---: | :---: |
-| **Broker request** (`gh` write, `git push`) | filed; `on_request` hook ran/failed; answered once/`--for`/`--add`/`--remember`/deny; spent; lapsed; expired; refused when the broker stopped; covered by a grant or the working set with no request | host store `<state>/broker/<source>/{requests,grants,working}/*.json`; audit `<state>/broker/audit.jsonl` (`request`, `decision`, `grant-used`, `call`, `covered-authorized` events); jail twin `<ws>/.yolo/approvals/r-*.json` (state, command, filed, expires, decided, used, lapsed) | twin only | yes |
+| **Broker request** (`gh` write, `git push`) | filed; `on_request` hook ran/failed; answered once/`--for`/`--add`/`--remember`/deny; spent; lapsed; expired; refused when the broker stopped; covered by a grant or the working set with no request | host store `<state>/broker/<source>/{requests,grants,working}/*.json`; audit `<state>/broker/audit.jsonl` (`request`, `decision`, `grant-used`, `call`, `covered-authorized` events); jail twin `<ws>/.yolo/approvals/r-*.json` (state, command, filed, expires, decided, used, lapsed, plus Slice 1's answer, via, until, jail, hook, spent_at, reason, denial_note) | twin only | yes |
 | **Brokered call** (the transport) | accepted, refused, bytes, elapsed | `<state>/logs/crossings.log` (one line per connection, no request id); `<state>/logs/host-service-<name>.log` (`jail=… keys=… rc=… elapsed_ms=…` is the transport's access line, `internal/frameproto`, `internal/hostservice`; it names the frame's *keys*, never the command or the request) | no | no |
-| **Config: requested → allowed → applied → taken** | `yolo request` writes the project file; `yolo allow` writes the user file (host only); a launch or `yolo config apply` runs the gate and applies what can go live; a request outside the ceiling is skipped with a warning (`yolo check`, the launch's gate block, `yolo request` itself) | the two config files; the gate's y/N on the terminal, its approved parts in the host's `<state>/approvals/<cname>.json`; the skip warning on the terminal (teed to `launch.log`); `<ws>/.yolo/config-boot.json`, the jail's **effective** workspace config, folded per applied key by `yolo config apply` ([LA-D8](live-config-apply.md#LA-D8)) and overwritten in place with no time and no history; `<ws>/.yolo/last-launch-config.json`, and `launch.log`'s *"config: effective config changed since the previous launch"* diff, which is launch-to-launch only | the files and the tee | config-boot only; **when** it changed mid-session is recorded nowhere |
-| **Launch, attach, relaunch** | invocation, version, source skew, image build or skip, pack-tree staging or the live tree, loophole startup, readiness, rc | `<ws>/.yolo/launch.log` (everything printed, under `=== yolo launch <time> ===` … `=== launch done, rc=N ===`); `<ws>/.yolo/boot.log` and `boot.session.log` (the entrypoint, with a `bootLogFacts` header); `<state>/logs/launches.log` (one machine-wide line per launch, keyed by the jail's short hash, `internal/cli/run/launchrecord.go`); `<ws>/.yolo/host-perf.log` | the workspace ones | no |
-| **Jail end** | the keeper's "last session left"; a signal | `launch.log` (*"keeper: the last session of … left; ending the jail"*), the broker log's *"signal received, shutting down"* | tee only | no |
+| **Config: requested → allowed → applied → taken** | `yolo request` writes the project file; `yolo allow` writes the user file (host only); a launch or `yolo config apply` runs the gate and applies what can go live; a request outside the ceiling is skipped with a warning (`yolo check`, the launch's gate block, `yolo request` itself) | the two config files; the gate's y/N on the terminal, its approved parts in the host's `<state>/approvals/<cname>.json`; the skip warning on the terminal (teed to `<ws>/.yolo/logs/launch.log`); `<ws>/.yolo/config-boot.json`, the jail's **effective** workspace config, folded per applied key by `yolo config apply` ([LA-D8](live-config-apply.md#LA-D8)) and overwritten in place with no time and no history; `<ws>/.yolo/last-launch-config.json`, and `launch.log`'s *"config: effective config changed since the previous launch"* diff, which is launch-to-launch only | the files and the tee | config-boot only; **when** it changed mid-session is recorded nowhere |
+| **Launch, attach, relaunch** | invocation, version, source skew, image build or skip, pack-tree staging or the live tree, loophole startup, readiness, rc | `<ws>/.yolo/logs/launch.log` (everything printed, under `=== yolo launch <time> ===` … `=== launch done, rc=N ===`); `<ws>/.yolo/logs/boot.log` and `boot.session.log` (the entrypoint, with a `bootLogFacts` header); `<state>/logs/launches.log` (one machine-wide line per launch, keyed by the jail's short hash, `internal/cli/run/launchrecord.go`); `<ws>/.yolo/logs/host-perf.log` | the workspace ones | no |
+| **Jail end** | the keeper's "last session left"; a signal | `<ws>/.yolo/logs/launch.log` (*"keeper: the last session of … left; ending the jail"*), the broker log's *"signal received, shutting down"* | tee only | no |
 | **Host-run line** | requested, started, result | `<ws>/.yolo/host-run/<id>/{request,result}.json` + `stdout`, `stderr` (`internal/hostrun`) | yes | yes |
 | **In-jail waiter** | `yolo wait r-<id>` started, woke, timed out, orphaned | `<ws>/.yolo/approval-waiters/<id>.lock` (presence only) | yes | no |
 | **Host daemons, loopholes** | started, reused, stopped, refused | `<state>/logs/host-service-<name>.log`, the launch stream | no | no |
 | **Auth brokers** (claude, openai refresh) | refreshed, failed, serialized | their host-service logs | no | no |
-| **Nix roots, housekeeping** | kept, released, reaped | `<ws>/.yolo/housekeeping.log`, the in-jail `nix-roots.log` | yes | no |
+| **Nix roots, housekeeping** | kept, released, reaped | `<ws>/.yolo/logs/housekeeping.log`, the in-jail `nix-roots.log` | yes | no |
 
 Three sinks already follow the pattern this design generalizes, and they are the precedent for
 every rule in [§5.1](#51-the-workspace-event-record): the approvals twin, the host-run mailbox and
@@ -161,11 +178,12 @@ trust hole"*).
 
 ### 5.1 The workspace event record
 
-One file per workspace, `events.jsonl`, under the workspace's `.yolo` directory if
-[OQ-JH1](#OQ-JH1) is ruled as I lean. **Every decider appends one event at the moment it decides**,
-beside the sentence it already prints or logs ([JM-P2](../reference/jail-mechanics-skill.md#JM-P2),
-*the decider writes the sentence*, applied to a record). No collector, no daemon, no second pass
-over logs.
+One file per workspace, `<workspace>/.yolo/events.jsonl` (with one archive,
+`<workspace>/.yolo/events.jsonl.1`), under the workspace's `.yolo` directory
+([JH-D18](#JH-D18) / [OQ-JH1](#OQ-JH1), designer decision reversible by the owner). **Every
+decider appends one event at the moment it decides**, beside the sentence it already prints or
+logs ([JM-P2](../reference/jail-mechanics-skill.md#JM-P2), *the decider writes the sentence*,
+applied to a record). No collector, no daemon, no second pass over logs.
 
 **One event is one line:**
 
@@ -240,7 +258,7 @@ Where it goes, each already a place the launch writes something:
 | `launch.log` | on the `=== yolo launch <time> ===` header line |
 | `launches.log` | one more `launch=` key on the existing line |
 | `boot.log` | one more entry in `bootLogFacts`, which is already *"the list of launch-shaping decisions recorded inside the jail"* |
-| the container environment | `YOLO_LAUNCH_ID`, an explicit `-e` pair on the argv like `YOLO_HOST_LOOPBACK`, so in-jail writers (the entrypoint, `yolo wait`, `yolo check`) stamp their events with it. It is a fact, not a dial, so P5's skew argument against forwarding a dial does not apply; it moves in one commit with its readers |
+| the container environment | `YOLO_LAUNCH_ID` (`paths.LaunchIDEnv`), an explicit `-e` pair on the argv like `YOLO_HOST_LOOPBACK`, unifying the existing access-snapshot id (`o.accessLaunchID`) so in-jail writers (the entrypoint, `yolo wait`, `yolo check`, `yolo access`) stamp and read one id. It is a fact, not a dial, so P5's skew argument against forwarding a dial does not apply; it moves in one commit with its readers |
 | the broker scope file | one more field beside the per-source `LaunchID`, so a broker's events carry the launch they serve |
 
 ### 5.3 `yolo history`
@@ -333,21 +351,22 @@ new one is added here first, with its fields.
 | boot | `boot.started`, `boot.ready`, `boot.refused`, `service.ready`, `service.unreachable` | `service`, `reason` | the entrypoint |
 | config | `config.gate` (`answer: y|n|no-terminal`, `changes`), `config.applied` (`live`, `pending-restart` lists), `config.nothing-to-apply`, `config.request-skipped` (`source`, `capability`, `values`, `next`), `config.requested` (`yolo request`, the key written), `config.allowed` (`yolo allow`, the kind) | as named | the gate (launch and `yolo config apply`), `yolo request`, `yolo allow` |
 | request | `request.filed`, `request.hook`, `request.answered` (`answer`, `via`), `request.spent`, `request.lapsed`, `request.expired`, `request.refused` (`reason`) | `id`, `source`, `command`, `answer`, `via`, `authority` | the broker store (`fileIn`, `Decide`, `DecideWorking`, `spendIn`, `End`), the hook runner |
-| call | `call.ran`, `call.refused` (`reason`: needs-approval, out-of-scope, no-read-grant, refused-kind), `call.covered` (`authority`) | `source`, `command`, `rc`, `elapsed_ms`, `authority` | the broker daemons; **which calls qualify is [OQ-JH2](#OQ-JH2)** |
+| call | `call.ran`, `call.refused` (`reason`: needs-approval, out-of-scope, no-read-grant, refused-kind), `call.covered` (`authority`) | `source`, `command`, `rc`, `elapsed_ms`, `authority` | the broker daemons; **writes, refusals, and approvals only** — plain brokered reads stay in the host's `audit.jsonl` ([JH-D19](#JH-D19) / [OQ-JH2](#OQ-JH2), designer decision reversible by the owner) |
 | host-run | `hostrun.requested`, `hostrun.started`, `hostrun.done` (`exit`), `hostrun.refused` | `id`, `label` | `yolo host-run` (host), the in-jail requester |
 | wait | `wait.started`, `wait.woke` (`exit`), `wait.timeout` | `id` or `label` | `yolo wait` (jail) |
 | daemon | `daemon.started`, `daemon.reused`, `daemon.stopped`, `daemon.failed` | `name`, `pid`, `reason` | the loophole runtime (host), the supervisor (jail) |
 | auth | `auth.refreshed`, `auth.refresh-failed` | `provider`, `reason` (never a token, never an account) | the auth brokers |
 
 What is **not** an event: a timing span (`host-perf.log` owns those), a tier line in `boot.log`
-(the diagnostic tier owns those), a brokered *read* unless [OQ-JH2](#OQ-JH2) says otherwise, and
-anything whose only reader is a human at the terminal at that moment.
+(the diagnostic tier owns those), a plain brokered *read* ([JH-D19](#JH-D19)), and anything
+whose only reader is a human at the terminal at that moment.
 
 ### 5.6 The trust boundary
 
-The record is written where the jail can write it (under [OQ-JH1](#OQ-JH1)'s leaning), so it
-holds against a misguided agent and not an adversary, which is the threat model yolo defends
-against ([`misguided-agent-principle.md`](../reference/misguided-agent-principle.md)). Three
+The record lives at `<workspace>/.yolo/events.jsonl`, where the jail can also write it
+([JH-D18](#JH-D18)), so it holds against a misguided agent and not an adversary, which is the
+threat model yolo defends against
+([`misguided-agent-principle.md`](../reference/misguided-agent-principle.md)). Three
 consequences, each already true of the approvals twin and the host-run mailbox:
 
 - **A forged event changes nothing.** Nothing decides on the record. An agent that writes itself
@@ -365,8 +384,10 @@ consequences, each already true of the approvals twin and the host-run mailbox:
 and under which authority, the launch id, and the skipped-request facts the launch already prints
 into the jail-readable `launch.log`. What does not cross: any other workspace's anything (per
 workspace by construction), the audit log's full argv, grants' ids beyond the one that answered
-this request, the user's hook command, the user's ceiling beyond the capability a skip names
-([OQ-JH3](#OQ-JH3)).
+this request, the user's hook command, the user's ceiling beyond the capability a skip names ([JH-D20](#JH-D20) / [OQ-JH3](#OQ-JH3),
+designer decision reversible by the owner: `config.request-skipped` carries only the skip as
+printed — `source`, `capability`, `values`, and the `next` `yolo allow` command — never
+`allowed_always` or `allowed_on_request`).
 
 **A per-workspace view of the audit log is safe only as a new record written by the broker**,
 never as a filtered copy of `audit.jsonl`'s lines: the audit line stores argv in full
@@ -380,11 +401,12 @@ an agent what to do when the *user* asks what happened; both are about a broken 
 a pending request. **The lesson to teach is a habit, and it needs its own trigger**, which is
 what a skill description is for.
 
-**Shape (my leaning on [OQ-JH4](#OQ-JH4)):** a third built-in skill,
-`explaining-what-happened`, rendered from the same fact sheet as the other two
-(`internal/jailcontent/mechanicsrender.go`, so paths are this jail's), plus one sentence in the
-briefing's *Running a command on the host* section and a cross-link from `diagnosing-the-jail`
-[§6](../../internal/jailcontent/builtinskills/diagnosing-the-jail/SKILL.md#6-my-fix-isnt-taking-effect--youre-running-stale-code) (*"you're running stale code"*) and from the `jail-mechanics` index.
+**Shape ([JH-D21](#JH-D21) / [OQ-JH4](#OQ-JH4), designer decision reversible by the owner):** a
+third built-in skill, `explaining-what-happened`, rendered from the same fact sheet as the other
+two (`internal/jailcontent/mechanicsrender.go`, so paths are this jail's), plus one sentence in
+the briefing's *Running a command on the host* section and a cross-link from `diagnosing-the-jail`
+[§6](../../internal/jailcontent/builtinskills/diagnosing-the-jail/SKILL.md#6-my-fix-isnt-taking-effect--youre-running-stale-code)
+(*"you're running stale code"*) and from the `jail-mechanics` index.
 
 **Trigger description** (the one line an agent matches on):
 
@@ -437,10 +459,9 @@ That design rejected *"a structured event stream (JSON lines, one schema)"* as p
 and the record is not a replacement for any log. What changed is that there is now a consumer,
 with a measured need, and the record carries decisions rather than the stream. Its
 [DB-D5](diagnostics-past-the-boundary.md#DB-D5) ([OQ-DB5](diagnostics-past-the-boundary.md#oq-db5),
-designer decision, unbuilt) assigns supervisor-owned `yolo-jaild.log` as the lifecycle sink no
-single daemon can take down; the event record is also independent for the *decision* a supervisor
-makes when it gives up (`daemon.failed`), and it may carry that one line, but it does not carry the
-tier's volume and does not replace `yolo-jaild.log`.
+settled 2026-12-02) puts the supervisor's own diagnostic/lifecycle failure sink in
+`yolo-jaild.log`; the event record carries the supervisor's *decision* when it gives up
+(`daemon.failed`), and does not carry the diagnostic tier's volume or replace `yolo-jaild.log`.
 
 [`boundary-broker.md`](boundary-broker.md) rules the audit log host-only ([BB-D15](boundary-broker.md#BB-D15))
 and this design keeps it so; what the jail gets is the subset the broker already tells it in a
@@ -462,7 +483,7 @@ is a verb's own output, not the launch stream.
 | **Mount the host's `logs/` or `broker/` read-only into every jail** | **Rejected.** `logs/` is machine-wide (every workspace's crossings and daemons), and `broker/audit.jsonl` carries full argv; BB-D15 exists for this. A per-workspace projection written by the broker gives the jail its own facts and nothing else |
 | **Extend `yolo wait` bare to list everything** | **Rejected.** Its answer to "what waits on me" must stay short enough to act on; the footer points at the history instead |
 | **Extend `yolo check`** | **Rejected.** `yolo check` is a preflight over config and the entrypoint; mixing in a timeline muddles both outputs |
-| **A per-workspace `audit.jsonl` copy under `.yolo`, filtered by workspace** | **Rejected** for the full-argv reason above; **accepted** in spirit as the `call.*` events, redacted at the writer, under [OQ-JH2](#OQ-JH2) |
+| **A per-workspace `audit.jsonl` copy under `.yolo`, filtered by workspace** | **Rejected** for the full-argv reason above; **accepted** in spirit as the `call.*` events (writes, refusals, and approvals only), redacted at the writer ([JH-D19](#JH-D19)) |
 | **Reuse `receipts.jsonl`** as the record | **Rejected.** Receipts are install and capture facts with their own reader; one file for two readers means each reader filters the other out. The *writer* is reused |
 | **A host daemon that collects events** | **Rejected.** Every decider already runs; a collector adds a lifecycle to the list it is meant to explain |
 | **Make the launch id the broker scope's `LaunchID`** | **Rejected.** That id is drawn once per brokered pack and keys a scope file; a launch with two brokered sources has two. The launch id is minted once, above everything, and the scope file carries it too |
@@ -481,17 +502,21 @@ is a verb's own output, not the launch stream.
 ## 10. What I would build, in order
 
 1. **The approvals twin's new fields, the `yolo wait` footer, and `yolo history requests` over
-   the twin alone.** No record, no launch id, no ruling: it answers "what did that toast approve"
-   and "how" from a file the jail already reads, and fixes the `--for`/`--add` listing defect.
-   This is the thin first slice the plan names.
-2. **The launch id**, in the launcher, `launch.log`, `launches.log`, `boot.log` and the
-   container env. Independent of the record; it makes the two halves joinable by hand before
-   the record exists.
-3. **The record and its writer**, with the launch, config and request kinds, and `yolo history`
-   over it with the default window. After [OQ-JH1](#OQ-JH1).
-4. **The github-broker's per-call line and the `call.*` events.** After [OQ-JH2](#OQ-JH2).
-5. **The skill and the briefing sentence.** After [OQ-JH4](#OQ-JH4); its content does not wait
-   on the record (item 1 already gives it a verb to point at).
+   the twin alone.** *(Built 2026-11-03.)* No record, no launch id, no ruling: it answers "what
+   did that toast approve" and "how" from a file the jail already reads, and fixes the
+   `--for`/`--add` listing defect. This is the thin first slice the plan names.
+2. **The launch id**, unified with `paths.LaunchIDEnv` / `o.accessLaunchID` in the launcher,
+   `launch.log`, `launches.log`, `boot.log`, the broker scope file, container env, and
+   macos-user. Independent of the record; it makes the two halves joinable by hand before the
+   record exists.
+3. **The record and its writer** (`<workspace>/.yolo/events.jsonl`, [JH-D18](#JH-D18)), with the
+   launch, config ([JH-D20](#JH-D20)) and request kinds, and `yolo history` over it with the
+   default window.
+4. **The github-broker's per-call line and the `call.*` events** (writes, refusals, and
+   approvals only, [JH-D19](#JH-D19)).
+5. **The `explaining-what-happened` built-in skill and the briefing sentence**
+   ([JH-D21](#JH-D21)); its content does not wait on the record (item 1 already gives it a verb
+   to point at).
 6. The remaining lifecycles (host-run, wait, daemon, auth) as their deciders are touched.
 
 ## 11. Success criteria
@@ -518,106 +543,10 @@ Observable outcomes a human can check:
 
 ## Open Questions
 
-1. 💬 **<a id="OQ-JH1"></a>[OQ-JH1](#OQ-JH1): Should the event record live under the workspace's `.yolo`, where the jail can also write it, or in yolo's host state, mounted read-only into the jail?**
-
-   Matt's agent runs `yolo history` after a relaunch to find out what the toast approved. The
-   approvals records and the host-run mailbox it would read beside the new record already sit
-   under `/workspace/.yolo`, written by the host, readable and writable by the jail, and nothing
-   in yolo trusts them. The event record can follow them, or it can be the first per-workspace
-   file the host keeps in its own state directory and mounts in.
-
-   - **A — Under the workspace's `.yolo`, like the approvals twin.** The jail can read it on
-     every backend with no new mount, including macos-user, which has no mounts at all; the jail
-     can also write its own events into it. An agent could forge a line, and the only effect is
-     that a human reading history on the host sees it marked as the jail's.
-   - **B — In host state, mounted read-only at a fixed in-jail path.** The jail cannot forge a
-     line. The cost: one more mount per jail, a different path per backend, no mount on
-     macos-user so it needs a second mechanism there, and the jail's own events (its boot, its
-     waiters) need a second file, so `yolo history` merges two.
-
-   <!-- vantage: question id=OQ-JH1 leaning="A: the approvals twin and the host-run mailbox already made this choice and hold under the misguided-agent bar; B costs a mount per backend and a second file for the jail's own events, to defend against an adversary yolo does not defend against." -->
-
-   _Leaning:_ **A.** The approvals twin and the host-run mailbox already made this choice, under
-   the same principle, and nothing decides on the record. B pays a mount on every backend and a
-   second file for the jail's own events to defend against the adversary yolo does not defend
-   against.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **<a id="OQ-JH2"></a>[OQ-JH2](#OQ-JH2): Should every brokered call leave an event in the workspace, or only the writes, refusals and approvals?**
-
-   Something in Matt's jail runs a `gh` read every thirty seconds (the broker log shows one
-   `rc=0` line per half minute, all day). The audit log on the host records each as a `call`
-   event, and `yolo audit` is how he reads them there. In the jail, an agent asking "what refused
-   my push" needs the refusals and the writes; it never asked about the reads.
-
-   - **A — Writes, refusals and approvals only.** `yolo history` in the jail shows the calls
-     that changed something or were stopped; the reads stay in the host's audit log. A day's
-     record is a few dozen lines.
-   - **B — Every call, reads included.** The jail sees its own full call list, redacted. A day's
-     record is thousands of lines, the 4 MiB cap turns over in days, and `yolo history`'s default
-     view needs a filter to be readable.
-   - **C — Every call, but reads collapsed into one count per launch** (*"412 reads ran"*).
-     Keeps the cap, loses the per-read time.
-
-   <!-- vantage: question id=OQ-JH2 leaning="A: the questions an agent asks are about what changed or was stopped; the reads have a host reader already, and recording them would make the cap, not the launch, the record's horizon." -->
-
-   _Leaning:_ **A.** The agent's questions are about what changed or was stopped; the reads
-   already have a reader on the host, and at this volume they would make the byte cap, not the
-   launch, the record's horizon.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 **<a id="OQ-JH3"></a>[OQ-JH3](#OQ-JH3): When a project's request is skipped, should the record say only that the capability is not allowed on request, or also what the user's ceiling does allow?**
-
-   Matt's `yolo-jail.toml` requests `dispatch_workflows`; his user config allows `read` always
-   and nothing on request. Today the launch prints *"Your config does not allow
-   dispatch_workflows on request, so this project runs without it"* and the `yolo allow` line.
-   The jail never sees the user's `allow` table: it is deliberately not inherited into the jail's
-   config. The record can carry the skip as printed, or the ceiling's relevant kinds beside it.
-
-   - **A — The skip as printed.** The event names the source, the capability, the values and
-     the `yolo allow … on_request …` command. The agent can say why "nothing to apply" and what
-     to run. It cannot say what else the project could ask for.
-   - **B — The skip plus the ceiling for that source.** The event adds `allowed_always` and
-     `allowed_on_request` lists. The agent can also say "you could request X instead". The jail
-     learns the user's whole policy for that source, which the inheritance rule keeps out today.
-
-   <!-- vantage: question id=OQ-JH3 leaning="A: it answers the incident's question with what the launch already discloses into launch.log; B crosses a user-config fact the inheritance rule withholds on purpose, for a question nobody asked." -->
-
-   _Leaning:_ **A.** It answers the incident's question with facts the launch already discloses
-   into the jail-readable `launch.log`; B crosses a user-config fact the inheritance rule
-   withholds on purpose, for a question no agent has asked.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 **<a id="OQ-JH4"></a>[OQ-JH4](#OQ-JH4): Does the agent learn to read the record from a new built-in skill, from a longer `diagnosing-the-jail`, or from the briefing alone?**
-
-   Matt asks his agent "what did that toast approve?" The agent has the briefing (how to hand
-   the human a command and wait), `diagnosing-the-jail` (a broken environment: provisioning,
-   blocked tools, ports, stale code) and `jail-mechanics` (how to change things). None has a
-   trigger for "what happened", so the agent answered from memory of what it ran.
-
-   - **A — A third built-in skill, `explaining-what-happened`**, with the trigger and outline in
-     the body, plus one briefing sentence and two cross-links. An agent matching "what happened"
-     loads a page that says run `yolo history` first. Every jail ships one more skill.
-   - **B — A new section in `diagnosing-the-jail`.** No new skill; but its description says
-     "diagnose a broken coding environment", which "what did I approve" does not match, so the
-     page may never load for that question.
-   - **C — The briefing alone**, one paragraph. Always loaded, so always costs context; and the
-     briefing is rationed on purpose ([information at the point of need](../reference/information-at-the-point-of-need.md)).
-
-   <!-- vantage: question id=OQ-JH4 leaning="A: the lesson is a habit with its own trigger, and a skill description is the one place a trigger lives; the briefing gets one sentence so the habit is reachable even without the match." -->
-
-   _Leaning:_ **A.** The lesson is a habit with its own trigger, and a skill's description is
-   the only place a trigger lives; the briefing gets one sentence so the verb is reachable even
-   when the match fails.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision Ledger](#decision-ledger)
+([JH-D18](#JH-D18) / [OQ-JH1](#OQ-JH1), [JH-D19](#JH-D19) / [OQ-JH2](#OQ-JH2),
+[JH-D20](#JH-D20) / [OQ-JH3](#OQ-JH3), and [JH-D21](#JH-D21) / [OQ-JH4](#OQ-JH4) are designer
+decisions from 2026-12-02 that the owner may overturn).
 
 ## Decision Ledger
 
@@ -627,16 +556,20 @@ Observable outcomes a human can check:
 | <a id="JH-D2"></a>JH-D2 | Nothing in yolo reads the record to make a decision; it is read to report, by `yolo history` and by people | 2026-11-02 | [§5.1](#51-the-workspace-event-record), [§5.6](#56-the-trust-boundary) | no |
 | <a id="JH-D3"></a>JH-D3 | Writes share `receipts.jsonl`'s confined trim-and-append lock; 4 MiB active plus one archive; a line over 8 KiB is cut and marked `truncated`; a failed append costs the event and nothing else | 2026-11-02 | [§5.1](#51-the-workspace-event-record) | no |
 | <a id="JH-D4"></a>JH-D4 | Commands in events are the approvals twin's redacted display form (`summaryArgv`); never the audit log's full argv; never stdin, a token, a credential path or the user's hook command line | 2026-11-02 | [§5.1](#51-the-workspace-event-record), [§5.6](#56-the-trust-boundary) | no |
-| <a id="JH-D5"></a>JH-D5 | A launch id, `L-<UTC start>-<jail short hash>`, minted once per launch where the machine-wide launch line is armed, before any guard; an attach mints its own and names the launch it joined | 2026-11-02 | [§5.2](#52-the-launch-id) | no |
-| <a id="JH-D6"></a>JH-D6 | The launch id crosses as `YOLO_LAUNCH_ID`, an explicit `-e` pair like `YOLO_HOST_LOOPBACK`, and is written on `launch.log`'s header, `launches.log`'s line, `boot.log`'s facts and the broker scope file; it is a fact, not a dial | 2026-11-02 | [§5.2](#52-the-launch-id) | no |
-| <a id="JH-D7"></a>JH-D7 | A new verb, `yolo history`, with subjects `requests`, `config`, `launches`, `r-<id>`, `<label>`, `--since`, `--json`; it runs in the jail and on the host; `yolo wait`, `yolo check` and `yolo audit` keep their jobs | 2026-11-02 | [§5.3](#53-yolo-history) | no |
-| <a id="JH-D8"></a>JH-D8 | Default window is this launch (since the newest `launch.started` of the workspace); every output ends in a next-step line; a pointer into a free-text log names the file and a line range | 2026-11-02 | [§5.3](#53-yolo-history) | no |
+| <a id="JH-D5"></a>JH-D5 | A launch id, `L-<UTC start>-<jail short hash>`, minted once per launch where the machine-wide launch line is armed, before any guard; an attach mints its own and names the launch it joined; unifies the existing `o.accessLaunchID` (`YOLO_LAUNCH_ID`) | 2026-11-02 | [§5.2](#52-the-launch-id) | no |
+| <a id="JH-D6"></a>JH-D6 | The launch id crosses as `YOLO_LAUNCH_ID` (`paths.LaunchIDEnv`), an explicit `-e` pair like `YOLO_HOST_LOOPBACK`, and is written on `launch.log`'s header, `launches.log`'s line, `boot.log`'s facts and the broker scope file; it is a fact, not a dial | 2026-11-02 | [§5.2](#52-the-launch-id) | partly (`YOLO_LAUNCH_ID` forwarded for `.yolo/access` snapshots only) |
+| <a id="JH-D7"></a>JH-D7 | A new verb, `yolo history`, with subjects `requests`, `config`, `launches`, `r-<id>`, `<label>`, `--since`, `--json`; it runs in the jail and on the host; `yolo wait`, `yolo check` and `yolo audit` keep their jobs | 2026-11-02 | [§5.3](#53-yolo-history) | partly (`requests` and `r-<id>` built in `internal/cli/history.go`) |
+| <a id="JH-D8"></a>JH-D8 | Default window is this launch (since the newest `launch.started` of the workspace); every output ends in a next-step line; a pointer into a free-text log names the file and a line range | 2026-11-02 | [§5.3](#53-yolo-history) | partly (next-step line built for Slice 1) |
 | <a id="JH-D9"></a>JH-D9 | On the host, `yolo history` takes request and call facts from the host store and audit log, labels every jail-written line `jail`, and shows a record line that contradicts the store with the store's version, marked | 2026-11-02 | [§5.6](#56-the-trust-boundary) | no |
-| <a id="JH-D10"></a>JH-D10 | Bare `yolo wait` keeps its filter and ends with one line naming how many answered-and-acted-on requests it omitted and `yolo history requests`; a `--for` or `--add` answer lists as not waiting on the agent | 2026-11-02 | [§5.4](#54-the-concrete-gaps-fixed) | no |
-| <a id="JH-D11"></a>JH-D11 | The approvals twin gains `answer`, `via`, `jail`, `launch`, `hook`, `spent_at`, `reason`, written by the same `publish`; `via: on_request` is detected from the hook's environment in `yolo approve` | 2026-11-02 | [§5.4](#54-the-concrete-gaps-fixed) | no |
+| <a id="JH-D10"></a>JH-D10 | Bare `yolo wait` keeps its filter and ends with one line naming how many answered-and-acted-on requests it omitted and `yolo history requests`; a `--for` or `--add` answer lists as not waiting on the agent | 2026-11-02 | [§5.4](#54-the-concrete-gaps-fixed) | yes (`internal/approvalwait/wait.go`) |
+| <a id="JH-D11"></a>JH-D11 | The approvals twin gains `answer`, `via`, `jail`, `launch`, `hook`, `spent_at`, `reason`, written by the same `publish`; `via: on_request` is detected from the hook's environment in `yolo approve` | 2026-11-02 | [§5.4](#54-the-concrete-gaps-fixed) | partly (`answer`, `via`, `until`, `jail`, `hook`, `spent_at`, `reason`, `denial_note` built; `launch` waits for Slice 2) |
 | <a id="JH-D12"></a>JH-D12 | The github-broker writes one per-call line of its own, the git-broker's shape, with request id, authority, set and rc; the transport's `jail=… keys=…` line is unchanged | 2026-11-02 | [§5.4](#54-the-concrete-gaps-fixed) | no |
-| <a id="JH-D13"></a>JH-D13 | The skipped-request warning, the hook's run, and the waiter's start, wake and timeout each become an event from the function that already prints or decides them | 2026-11-02 | [§5.4](#54-the-concrete-gaps-fixed) | no |
+| <a id="JH-D13"></a>JH-D13 | The skipped-request warning, the hook's run, and the waiter's start, wake and timeout each become an event from the function that already prints or decides them | 2026-11-02 | [§5.4](#54-the-concrete-gaps-fixed) | no (`NoteHookRan` on request record built) |
 | <a id="JH-D14"></a>JH-D14 | The event catalogue is closed: a kind not in [§5.5](#55-the-event-catalogue) is not an event; spans, progress and tier lines are not events | 2026-11-02 | [§5.5](#55-the-event-catalogue) | no |
-| <a id="JH-D15"></a>JH-D15 | No launch line is added, removed or gated; the record is file-only; the `yolo wait` footer is a verb's output, not the launch stream | 2026-11-02 | [§7](#7-position-relative-to-what-exists) | no |
-| <a id="JH-D16"></a>JH-D16 | The thin first slice is the approvals twin's fields, the `yolo wait` footer and `yolo history requests` over the twin; it needs no ruling and ships first | 2026-11-02 | [§10](#10-what-i-would-build-in-order) | no |
-| <a id="JH-D17"></a>JH-D17 | The verb is named `history`; the `per_jail_history` pack hook (per-jail shell history files) is a different thing with a similar word, and neither is renamed | 2026-11-02 | [§5.3](#53-yolo-history) | no |
+| <a id="JH-D15"></a>JH-D15 | No launch line is added, removed or gated; the record is file-only; the `yolo wait` footer is a verb's output, not the launch stream | 2026-11-02 | [§7](#7-position-relative-to-what-exists) | yes |
+| <a id="JH-D16"></a>JH-D16 | The thin first slice is the approvals twin's fields, the `yolo wait` footer and `yolo history requests` over the twin; it needs no ruling and ships first | 2026-11-02 | [§10](#10-what-i-would-build-in-order) | yes (2026-11-03) |
+| <a id="JH-D17"></a>JH-D17 | The verb is named `history`; the `per_jail_history` pack hook (per-jail shell history files) is a different thing with a similar word, and neither is renamed | 2026-11-02 | [§5.3](#53-yolo-history) | yes (`internal/cli/history.go`) |
+| <a id="JH-D18"></a><a id="OQ-JH1"></a>**JH-D18 ([OQ-JH1](#OQ-JH1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — `<workspace>/.yolo/events.jsonl` (archive `<workspace>/.yolo/events.jsonl.1`), under the workspace's `.yolo` directory.** Matches the approvals twin and host-run mailbox under the misguided-agent bar (`misguided-agent-principle.md`), needs no new mount on any backend (including `macos-user`), and lets both host and jail append into one file through the confined no-follow lock. Nothing decides on the record ([JH-D2](#JH-D2)), and host-side `yolo history` takes request/call facts from the host store and labels jail-written lines `jail` ([JH-D9](#JH-D9)). **Rejected:** **B** (host state mounted `:ro` into the jail) — adds a mount per backend, needs a separate mechanism on `macos-user`, and forces a second file for jail-side events to defend against an adversary yolo does not defend against | 2026-12-02 | [§2](#2-terms), [§5.1](#51-the-workspace-event-record), [§5.6](#56-the-trust-boundary) | no |
+| <a id="JH-D19"></a><a id="OQ-JH2"></a>**JH-D19 ([OQ-JH2](#OQ-JH2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — writes, refusals, and approvals only (`call.ran`, `call.refused`, `call.covered` exclude plain brokered reads).** Plain reads run at high frequency and already have a host-side reader (`yolo audit` over `audit.jsonl`); excluding them keeps a day's record to dozens of lines so the launch, not the 4 MiB byte cap, remains the horizon. **Rejected:** **B** (every call including reads) — turns over the cap in days and requires filtering default output; **C** (collapsed read count per launch) — adds aggregation state for a metric no incident asked for | 2026-12-02 | [§5.5](#55-the-event-catalogue), [§8](#8-alternatives-considered) | no |
+| <a id="JH-D20"></a><a id="OQ-JH3"></a>**JH-D20 ([OQ-JH3](#OQ-JH3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — `config.request-skipped` carries only the skip as printed (`source`, `capability`, `values`, and the `next` `yolo allow` command), not the user's ceiling lists.** Answers why `yolo config apply` had nothing to apply and what command fixes it using only facts the launch already discloses into jail-readable `.yolo/logs/launch.log`. **Rejected:** **B** (also include `allowed_always` / `allowed_on_request` for that source) — crosses a user-config policy boundary that the inheritance rule withholds from the jail on purpose | 2026-12-02 | [§5.6](#56-the-trust-boundary) | no |
+| <a id="JH-D21"></a><a id="OQ-JH4"></a>**JH-D21 ([OQ-JH4](#OQ-JH4))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — a third built-in skill, `explaining-what-happened`, rendered from `RenderBuiltinSkills` (`internal/jailcontent/mechanicsrender.go`, embedded via `builtinskills/embed.go`), plus one sentence in the briefing's *Running a command on the host* section and cross-links from `diagnosing-the-jail` §6/§7 and the `jail-mechanics` index.** Gives "what happened / did that work / what did I approve" its own trigger without bloating the rationed briefing. **Rejected:** **B** (section in `diagnosing-the-jail`) — its "broken coding environment" description does not trigger on "what did I approve?"; **C** (briefing paragraph alone) — permanently spends rationed briefing context (`information-at-the-point-of-need.md`) | 2026-12-02 | [§6](#6-the-skill-read-the-record-before-you-say-i-cant-tell) | no |
