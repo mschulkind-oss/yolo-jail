@@ -3,8 +3,10 @@ title: "Automatic store GC — independent advice, evidence and custody"
 date: 2026-10-28
 tags: [storage, retention, advisory, accounting]
 summary: "Frozen evidence and verbatim independent opinions, with qualified capability/context audit, attributable usage and separate synthesis."
-status: in-review
-next: "Read the canonical design and rule its routed choices; advice is not accepted behavior"
+status: accepted
+stage: CURRENT
+planning-actions: none
+next: "Read the canonical design and rule its routed choices; this frozen advisory record owns no rulings or build work, and its advice is not accepted behavior"
 ---
 
 # Automatic store GC — independent advice, evidence and custody
