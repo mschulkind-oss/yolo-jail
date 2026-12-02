@@ -1,22 +1,24 @@
 ---
 title: "How a yolo message reads: fifteen real messages, rewritten in one style"
 date: 2026-11-09
-status: draft
-stage: DESIGN
-next: "The owner marks up the fifteen samples and rules OQ-MS1 to OQ-MS5 in Vantage; the marked-up rule list then moves into plain-language-principle.md and drives the language sweep"
+status: accepted
+stage: DECIDED
+next: "Move the thirteen settled style rules (S1–S13, backed by designer decisions MSG-D1–MSG-D5) into docs/reference/plain-language-principle.md, delete this design doc, and apply the rules across the language sweep in docs/research/message-rewrites/README.md"
 tags: [design, messages, cli, ux, writing, style]
-summary: "The plain-language principle says what a message must not contain. It does not say how one is shaped: who the subject is, how a refusal is ordered, where a command goes, how a path is shown, how a line starts and ends. This doc picks fifteen real messages from the tree, one per style question, rewrites each in one proposed style, and lists the rules those rewrites imply. The owner marks up the samples; the result is the rule an agent applies across the codebase."
+summary: "The plain-language principle says what a message must not contain. It does not say how one is shaped: who the subject is, how a refusal is ordered, where a command goes, how a path is shown, how a line starts and ends. This doc picks fifteen real messages from the tree, one per style question, rewrites each in one settled style, and lists the thirteen rules (S1–S13) those rewrites imply. Designer decisions MSG-D1–MSG-D5 (2026-12-02, reversible by the owner) settle OQ-MS1–OQ-MS5."
 ---
 
 # How a yolo message reads: fifteen real messages, rewritten in one style
 
-**Status:** 2026-11-09. Nothing built. Every "Before" was checked with `rg` against `b36be7d53`; line
-numbers move, so each one is the place to start looking.
+**Status:** 2026-12-02 (audited against `57b2a0c76b97`). Nothing built. Every "Before" was re-verified
+verbatim against `57b2a0c76b97`; line numbers in the table below match that commit.
+[OQ-MS1](#OQ-MS1)–[OQ-MS5](#OQ-MS5) are settled 2026-12-02 as designer decisions
+[MSG-D1](#MSG-D1)–[MSG-D5](#MSG-D5) (reversible by the owner).
 
-> **In short.** The message audit already says what a message must not contain. What is still open
-> is shape: one voice, one order for a refusal, one place for a command, one way to show a path.
-> Fifteen real messages, each rewritten in one style, are cheaper to rule on than a list of
-> abstract rules — mark up the samples, and the rules fall out.
+> **In short.** The message audit already says what a message must not contain. This doc settles
+> shape: one voice, one order for a refusal, one place for a command, one way to show a path.
+> Fifteen real messages, each rewritten in one style, anchor thirteen concrete rules for the
+> language sweep.
 
 **Why it matters.** About 1,100 messages are waiting on the
 [language sweep](../research/message-rewrites/README.md). An agent doing that sweep from the
@@ -25,18 +27,22 @@ message, and today's code shows the result: "yolo did not", "Not started:", "ope
 `~/…` and absolute paths, all in one launch.
 
 **The shape.** [Fifteen samples](#the-samples), each a style question; [the rules](#the-rules-the-samples-imply)
-they imply; [five questions](#open-questions) where the choice is the owner's taste.
+they imply; the [Decision Ledger](#decision-ledger) recording the five settled style choices.
 
-**Start at [the samples](#the-samples)** — mark up an After you would word differently; the rule
-under it changes with it.
+**Start at [the rules](#the-rules-the-samples-imply)** — each rule links back to the sample that
+demonstrates it, and the [Decision Ledger](#decision-ledger) records the five choices the owner may
+still overturn.
 
-**Needs your ruling:** [OQ-MS1](#OQ-MS1), [OQ-MS2](#OQ-MS2), [OQ-MS3](#OQ-MS3), [OQ-MS4](#OQ-MS4),
-[OQ-MS5](#OQ-MS5).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#decision-ledger));
+[MSG-D1](#MSG-D1)–[MSG-D5](#MSG-D5) are designer decisions (settling
+[OQ-MS1](#OQ-MS1)–[OQ-MS5](#OQ-MS5) on 2026-12-02) that the owner may overturn.
 
 **Reads with:** [`plain-language-principle.md`](../reference/plain-language-principle.md) (rules 1–8
 on content, which this doc does not repeat), [`happy-path-principle.md`](../reference/happy-path-principle.md)
 (every stop names the next step), [the message audit](../research/message-rewrites/README.md) (the
-~1,100 messages this style will be applied to).
+~1,100 messages this style will be applied to), and [`docs-website.md#OQ-DW3`](docs-website.md#OQ-DW3)
+(still open on whether runtime messages print the published guide's URL instead of a `userguide/`
+path; [S8](#s8) stays compatible with it).
 
 ---
 
@@ -58,29 +64,28 @@ It does not cover:
 
 - **Before** is the source string, verbatim, with its Go format verbs (`%s`, `%q`). A value the code
   concatenates in is written `<name>`.
-- **After** follows every leaning in [Open questions](#open-questions). If a leaning loses, the Afters
-  that show it change with it.
+- **After** follows the settled rules, including designer decisions [MSG-D1](#MSG-D1)–[MSG-D5](#MSG-D5). If the owner overturns a decision, the Afters that show it change with it.
 - **Rule** names the style rule the sample was chosen to show, from [the rule list](#the-rules-the-samples-imply).
 
 ## The samples
 
 | # | Kind | Source | Style question it settles |
 | :--- | :--- | :--- | :--- |
-| 1 | Refusal, yolo bug | `internal/cli/run/launchinput.go:288` | A stop only a yolo bug causes |
+| 1 | Refusal, yolo bug | `internal/cli/run/launchinput.go:323` | A stop only a yolo bug causes |
 | 2 | Refusal, user's packs | `internal/cli/run/packfiles.go:405` | Whose next step it is |
-| 3 | Refusal with a command | `internal/cli/packadd.go:66` | A command on its own line |
-| 4 | Launch line | `internal/cli/run/keeperspawn.go:634` | Internal jargon ("keeper") |
-| 5 | Disclosure | `internal/cli/run/macosuserdoorways.go:172` | A long multi-clause sentence |
-| 6 | Launch line | `internal/cli/run/packservices.go:319` | A decision id in printed text |
-| 7 | Warning | `internal/cli/run/hostloopback.go:430` | A repository path in printed text |
+| 3 | Refusal with a command | `internal/cli/packadd.go:35` | A command on its own line |
+| 4 | Launch line | `internal/cli/run/keeperspawn.go:680` | Internal jargon ("keeper") |
+| 5 | Disclosure | `internal/cli/run/macosuserdoorways.go:173` | A long multi-clause sentence |
+| 6 | Launch line | `internal/cli/run/packservices.go:316` | A decision id in printed text |
+| 7 | Warning | `internal/cli/run/hostloopback.go:442` | A repository path in printed text |
 | 8 | Warning | `internal/cli/run/homeskeleton.go:298` | Voice: who acted |
 | 9 | Progress line | `internal/hostfloor/ensure.go:146` | Capitalization; jargon ("floor") |
 | 10 | `yolo check` skip | `internal/cli/check/sections_loopholes.go:31` | Headline as a sentence |
-| 11 | `yolo check` failure | `internal/cli/check/check.go:385` | Headline and fix line |
-| 12 | `yolo check` fix line | `internal/cli/check/packs.go:154` | Path display; "then: yolo check" |
-| 13 | Malformed user file | `internal/config/validate.go:537` | Echoing a bad value |
+| 11 | `yolo check` failure | `internal/cli/check/check.go:405` (`nextsteps.go:58`) | Headline and fix line |
+| 12 | `yolo check` fix line | `internal/cli/check/packs.go:156` | Path display; "then: yolo check" |
+| 13 | Malformed user file | `internal/config/validate.go:576` | Echoing a bad value |
 | 14 | Returned error | `internal/agentcfg/compose.go:406` | Go package prefix and `%T` |
-| 15 | Verb refusal | `internal/cli/apply.go:146` | Command prefix; "notch" |
+| 15 | Verb refusal | `internal/cli/apply.go:148` | Command prefix; "notch" |
 
 ### 1. A refusal only a yolo bug can cause
 
@@ -354,25 +359,29 @@ Each rule is a short imperative. *(The S-numbers are coined here, as stable ids 
 rules move into the plain-language principle they are renumbered there.)*
 
 1. <a id="s1"></a>**S1. Make yolo the subject** when yolo acted, failed or refused: "yolo did not start
-   X", not "Not started: X" and not "I did not start X" ([OQ-MS1](#OQ-MS1)).
+   X", not "Not started: X" and not "I did not start X" ([MSG-D1](#MSG-D1)).
 2. <a id="s2"></a>**S2. Write every line as a sentence:** a capital letter, a verb, and a closing
-   period. A progress line ends in `...` instead. "yolo", and a command or program name such as
-   `podman`, keeps its lowercase even at the start of a line ([OQ-MS2](#OQ-MS2)).
+   period. A progress line ends in `...` instead. "yolo", a command or program name such as
+   `podman`, and the clause immediately following a `yolo <verb>:` prefix keep their lowercase at
+   the start of a line or clause ([MSG-D2](#MSG-D2)).
 3. <a id="s3"></a>**S3. Order a refusal in three parts:** what yolo did not do, the reason in one
    clause, then the next step as its own sentence — a step for the person reading, not for a pack
    author or a yolo developer.
-4. <a id="s4"></a>**S4. Put a command the reader should run alone on an indented line,** with no
-   backticks and nothing after it. A command only mentioned in passing stays inline
-   ([OQ-MS3](#OQ-MS3)).
-5. <a id="s5"></a>**S5. Show a path under the reader's home with `~`;** show any other path in full.
-   Never print a path relative to yolo's repository ([OQ-MS4](#OQ-MS4)).
-6. <a id="s6"></a>**S6. Start a verb's error with `yolo <verb>:`,** then a sentence. Never start any
-   message with a Go package name, and never print a Go type ([OQ-MS5](#OQ-MS5)).
+4. <a id="s4"></a>**S4. Put a command the reader should run alone on an indented line** (four spaces
+   relative to the surrounding message), with no backticks and nothing after it. A command only
+   mentioned in passing stays inline ([MSG-D3](#MSG-D3)).
+5. <a id="s5"></a>**S5. Show a path under the reader's home with `~`;** show any other path in full
+   — including a host path printed inside a jail, where `~` is the jail's home rather than the
+   host's. Never print a path relative to yolo's repository ([MSG-D4](#MSG-D4)).
+6. <a id="s6"></a>**S6. Start a verb's error with `yolo <verb>:`,** then a sentence; launch lines
+   carry no prefix. Never start any message with a Go package name, and never print a Go type
+   ([MSG-D5](#MSG-D5)).
 7. <a id="s7"></a>**S7. Name a thing by what it does for the reader** — "the yolo process shutting
    down the jail", "a connection to the host's service" — never by a project word such as keeper,
    doorway, floor, notch, surface or contribution.
 8. <a id="s8"></a>**S8. Print no decision id, design-doc name or repository path.** Link the published
-   user guide when the reader needs more and a page exists; otherwise say nothing more.
+   user guide when the reader needs more and a page exists (the URL form itself is tracked in
+   [`docs-website.md#OQ-DW3`](docs-website.md#OQ-DW3)); otherwise say nothing more.
 9. <a id="s9"></a>**S9. Echo a bad value as the reader wrote it,** in the config file's own syntax, and
    name what was expected in that file's words: "true or false", "a table".
 10. <a id="s10"></a>**S10. End a sentence where its idea ends.** No em dash, semicolon or colon chains
@@ -386,7 +395,9 @@ rules move into the plain-language principle they are renumbered there.)*
 
 ## What done looks like
 
-1. The owner's markup is folded into the samples and the rules, and the five questions are ruled.
+1. The five open style questions are settled ([MSG-D1](#MSG-D1)–[MSG-D5](#MSG-D5), designer
+   decisions from 2026-12-02, reversible by the owner) and reflected in the fifteen samples and
+   thirteen rules above.
 2. The rule list moves into [`plain-language-principle.md`](../reference/plain-language-principle.md)
    as its message-shape section, and this doc is deleted.
 3. The language sweep applies those rules across the parts of
@@ -395,90 +406,21 @@ rules move into the plain-language principle they are renumbered there.)*
 
 ## Open questions
 
-1. 💬 🤷 **OQ-MS1: Should a message say "yolo did not…", "I did not…", or neither?**
+None. Every filed question is settled in the [Decision Ledger](#decision-ledger)
+([OQ-MS1](#OQ-MS1) / [MSG-D1](#MSG-D1), [OQ-MS2](#OQ-MS2) / [MSG-D2](#MSG-D2),
+[OQ-MS3](#OQ-MS3) / [MSG-D3](#MSG-D3), [OQ-MS4](#OQ-MS4) / [MSG-D4](#MSG-D4), and
+[OQ-MS5](#OQ-MS5) / [MSG-D5](#MSG-D5) are designer decisions from 2026-12-02 that the owner may
+overturn).
 
-   Priya launches a jail and yolo skips a service. Today one launch prints "yolo did not start…",
-   "Not started: the … daemon" and "Opened the … doorway" — three voices. If an agent relays the line
-   to her, a message that says "I" reads as the agent speaking.
+## Decision Ledger
 
-   - **A — "yolo did not start X."** Clear who acted, whoever relays it. Slightly longer.
-   - **B — "I did not start X."** Friendlier; ambiguous once an agent repeats it.
-   - **C — "Not started: X."** Shortest; no subject, which rule 3 of the principle forbids.
+*All `MSG-D*` entries below are designer decisions from 2026-12-02 (reversible by the owner); none is
+an owner ruling.*
 
-   <!-- vantage: question id=OQ-MS1 leaning="A — it is already the commonest form in the code, and it stays clear when an agent relays the line." -->
-
-   _Leaning:_ A — it is already the commonest form in the code, and it stays clear when an agent relays the line.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 🤷 **OQ-MS2: Do short lines — check headlines, progress lines — get a capital and a period?**
-
-   Priya runs `yolo check` and reads `[FAIL] podman found but not working: exec failed`: lowercase,
-   no period, no verb. Messages elsewhere are full sentences. The headline sits beside the badge, so
-   it could stay a label.
-
-   - **A — Every line is a sentence.** `[FAIL] podman is installed, but yolo could not run it.` Progress
-     lines end in `...`. One rule, no exceptions to remember.
-   - **B — Headlines and progress lines are capitalized fragments with no period.**
-     `[FAIL] Podman installed but not runnable`. Shorter; reads like a status board, and a
-     program name at the start gets capitalized.
-
-   <!-- vantage: question id=OQ-MS2 leaning="A — one rule with no exceptions, and the principle already says headings are sentences." -->
-
-   _Leaning:_ A — one rule with no exceptions, and the principle already says headings are sentences.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 🤷 **OQ-MS3: Does a command the reader should run go on its own line, or inline?**
-
-   Priya's launch refuses and tells her to run `yolo pack remove zai`. Today some messages put the
-   command mid-sentence in backticks; the `host-run` ones run it on after "run:". She copies it with
-   the mouse, and an agent copies it as text.
-
-   - **A — Its own indented line, no backticks.** Copies exactly; costs a line per message.
-   - **B — Inline in backticks, own line only when it is long.** Shorter; the reader must trim the
-     backticks and decide what "long" means.
-
-   <!-- vantage: question id=OQ-MS3 leaning="A — the command is the next step, and a line of its own copies exactly for a person and an agent alike." -->
-
-   _Leaning:_ A — the command is the next step, and a line of its own copies exactly for a person and an agent alike.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 🤷 **OQ-MS4: Should a path under the home folder be shown as `~/…` or in full?**
-
-   Priya runs `yolo check` and is told to fix `/home/priya/.config/yolo-jail/config.toml`; one launch
-   later a pack conflict names `~/.claude/settings.json`. Both forms print today. Inside a jail `~` is
-   the jail's home, not hers, so an agent reading a host path as `~/…` can open the wrong file.
-
-   - **A — `~/…` for paths under home, in full otherwise.** Shorter and familiar; a message read
-     inside a jail about a host file names it in full.
-   - **B — Always in full.** Never ambiguous; long, and it prints the user's name in every log.
-
-   <!-- vantage: question id=OQ-MS4 leaning="A — shorter and familiar, with the in-jail host-path case named in full." -->
-
-   _Leaning:_ A — shorter and familiar, with the in-jail host-path case named in full.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-5. 💬 🤷 **OQ-MS5: Should a command's error start with `yolo <verb>:`?**
-
-   Priya's agent runs `yolo apply --format json` inside a script and the transcript shows one red
-   line. Today `yolo apply`'s errors start `yolo apply:`, while `yolo pack add`'s host-run message
-   starts mid-sentence and a launch line has no prefix at all.
-
-   - **A — A verb's errors start `yolo <verb>:`; launch lines do not.** The transcript says which
-     command spoke, as `git` and `go` do.
-   - **B — No prefix; the sentence starts with yolo.** One voice everywhere; a log line loses which
-     command printed it.
-
-   <!-- vantage: question id=OQ-MS5 leaning="A — in a log or an agent transcript, the prefix is the only thing naming which command spoke." -->
-
-   _Leaning:_ A — in a log or an agent transcript, the prefix is the only thing naming which command spoke.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="MSG-D1"></a><a id="OQ-MS1"></a>**MSG-D1 ([OQ-MS1](#OQ-MS1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — "yolo did not start X."** Make `yolo` the grammatical subject whenever yolo acted, failed or refused; already the commonest form in the codebase and stays unambiguous when an agent relays the line. Rejected alternatives: **B** ("I did not start X." — ambiguous once an agent repeats it) and **C** ("Not started: X." — drops the subject, contradicting rule 3 of `plain-language-principle.md`) | 2026-12-02 | [S1](#s1), Samples 1, 2, 5, 6, 8 | no |
+| <a id="MSG-D2"></a><a id="OQ-MS2"></a>**MSG-D2 ([OQ-MS2](#OQ-MS2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — Every line is a sentence.** `yolo check` headlines and other short lines take a verb and closing period, and progress lines end in `...`; `yolo`, program names such as `podman`, and the clause after a `yolo <verb>:` prefix keep their lowercase. One rule with no exceptions, matching `plain-language-principle.md` rule 3. Rejected alternative: **B** (capitalized fragments with no period — creates a second style for check headlines and forces capitalizing lowercase program names) | 2026-12-02 | [S2](#s2), [S13](#s13), Samples 9, 10, 11 | no |
+| <a id="MSG-D3"></a><a id="OQ-MS3"></a>**MSG-D3 ([OQ-MS3](#OQ-MS3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — A command the reader should run goes alone on its own indented line** (four spaces relative to the surrounding message), with no backticks and nothing after it; commands only mentioned in passing stay inline. Copies cleanly for both a person and an agent without trimming backticks or guessing a length threshold. Rejected alternative: **B** (inline in backticks, own line only when "long" — forces trimming backticks and leaves "long" undefined) | 2026-12-02 | [S4](#s4), Samples 2, 3, 4, 6, 11, 15 | no |
+| <a id="MSG-D4"></a><a id="OQ-MS4"></a>**MSG-D4 ([OQ-MS4](#OQ-MS4))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — `~/…` for paths under the reader's home, in full otherwise** — with a host path printed inside a jail always shown in full, because `~` inside a jail resolves to the jail's home rather than the host's. Shorter and familiar on the host without misleading an in-jail agent. Rejected alternative: **B** (always in full — verbose and prints the host username into every log line) | 2026-12-02 | [S5](#s5), Samples 2, 12 | no |
+| <a id="MSG-D5"></a><a id="OQ-MS5"></a>**MSG-D5 ([OQ-MS5](#OQ-MS5))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — A verb's errors start `yolo <verb>:`; launch lines carry no prefix.** In a script or agent transcript, the prefix names which subcommand spoke (matching `git` and `go`). Rejected alternative: **B** (no prefix anywhere — loses which subcommand printed an error in a multi-step transcript) | 2026-12-02 | [S6](#s6), Samples 3, 15 | no |

@@ -430,6 +430,20 @@ needs a ruling or a Mac sits in the others.
      `<workspace>/.yolo/prism/`. Next step: fold the audited degradation table and settled
      consequences into [`../reference/composed-file-permissions.md`](../reference/composed-file-permissions.md)
      and retire the stub once the owner confirms `CFP-D1`–`CFP-D3`.
+   - [How a yolo message reads (`MSG-D1`–`MSG-D5`)](../design/message-style.md#decision-ledger):
+     Nothing built yet;
+     [OQ-MS1](../design/message-style.md#OQ-MS1)–[OQ-MS5](../design/message-style.md#OQ-MS5)
+     are settled 2026-12-02 as designer decisions
+     [MSG-D1](../design/message-style.md#MSG-D1)–[MSG-D5](../design/message-style.md#MSG-D5)
+     (reversible by the owner): `yolo` is the subject when yolo acts, fails or refuses (`S1`),
+     every line is a sentence (`...` for progress lines, keeping `yolo`, program names and
+     post-`yolo <verb>:` clauses lowercase, `S2`), commands to run go alone on an indented line
+     with no backticks (`S4`), home paths use `~/…` except host paths printed inside a jail which
+     stay in full (`S5`), and verb errors start `yolo <verb>:` while launch lines carry no prefix
+     (`S6`). Next step: move rules `S1`–`S13` into
+     [`plain-language-principle.md`](../reference/plain-language-principle.md), delete
+     `message-style.md`, and apply the rules across
+     [the message audit](../research/message-rewrites/README.md).
 
 ## Independent design review
 
@@ -486,7 +500,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     [herdr's image paste in a jail](../research/herdr-image-paste.md) are all now `DECIDED`.
 
 23. Calls left at one decision each, each with its facts and a leaning:
-    [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3), [the wording style of yolo's messages](../design/message-style.md),
+    [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3),
     [the macOS nix build sandbox](../design/macos-user-build-step-threat-model.md#Q2), [array-append pinning](BACKLOG.md#E5),
     [the pack system's other calls](../reference/pack-system.md), [relocating `.yolo` by a link](../reference/jail-home.md#OQ-JH1), [where the workspace layer's links are
     ignored](../reference/agent-briefings.md),
