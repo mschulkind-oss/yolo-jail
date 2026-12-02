@@ -109,6 +109,14 @@ needs a ruling or a Mac sits in the others.
      and no host-side deletion; `yolo check` at the host warns on leftover `retireIfMatchesRender`
      files (`~/.pi/agent/mcp-adapter.json`) with exact `rm`, and on installed programs below a
      pack-declared advisory minimum version (`pi < 0.99.0`) with the one update command.
+   - [Setup census silent drops (`BP-D38`, `BP-D39`)](../design/backend-parity.md#43-settled-silent-drop-fixes-bp-d38-bp-d39):
+     [OQ-BP6](../design/backend-parity.md#OQ-BP6) and [OQ-BP7](../design/backend-parity.md#OQ-BP7) are
+     settled as designer decisions [BP-D38](../design/backend-parity.md#BP-D38) and
+     [BP-D39](../design/backend-parity.md#BP-D39) (reversible by the owner): on podman on a Mac,
+     `network.mode = "host"` warns from the census, stops treating the container as sharing the Mac's
+     netns, and corrects the briefing; on `seatbelt-yolo-account`, `DarwinHomeLayout` links each new
+     top-level `host_files` folder per workspace into `<sidecar>/writable-home/<top>`, and
+     `setupcensus` is updated to match.
 
 ## Independent design review
 
@@ -143,8 +151,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    `yolo host`](../design/claude-keychain-at-host.md), so a Mac's `yolo host` has no one MCP sign-in until they are
    ruled; its Mac checks size the second.
 
-5. Calls that had no filed home until 2026-11-12: [the setup census's silent drops](../design/backend-parity.md#OQ-BP6)
-   with [OQ-BP7](../design/backend-parity.md#OQ-BP7); [the pi extension's leaks](../design/simultaneous-auth-and-pack-isolation.md#OQ-PAS3)
+5. Calls that had no filed home until 2026-11-12: [the pi extension's leaks](../design/simultaneous-auth-and-pack-isolation.md#OQ-PAS3)
    with [OQ-PAS4](../design/simultaneous-auth-and-pack-isolation.md#OQ-PAS4); [the color pass's frozen `yolo run`
    progress golden](cli-visual-polish.md#OQ-VP1); [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2);
    [whether a successful `yolo host apply --assert` names a next command](../reference/report-tiers.md#OQ-RO10); and
