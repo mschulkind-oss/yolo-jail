@@ -10,7 +10,7 @@ next: "Rule OQ-HF1 and OQ-HF2; the clock-free part (delete the hourly gate, chec
 
 # The host floor checks for updates once per host start, not once an hour
 
-**Status:** 2026-11-27. Nothing built. Code claims read at `fd75c97c4` ([Appendix A](#appendix-a-evidence)); no timing here is measured.
+**Status:** 2026-12-02 (audited against `d72cde4d7`). Nothing built; [OQ-HF1](#OQ-HF1) and [OQ-HF2](#OQ-HF2) await owner ruling ([Appendix A](#appendix-a-evidence)); no timing here is measured.
 
 > **In short.** The owner's rule for launchers is "check once per start; relaunching is how you pick up a new
 > version" ([LU-D1](launcher-update-per-jail-start.md#decision-ledger)). The host has no jail start, so its start is the
@@ -56,7 +56,7 @@ check that finds nothing.
 | The poll's gate | `Floor.refresh` skips a program checked less than `DefaultUpdateInterval` (1 h) ago, read from the record's `checked` time | `ensure.go`, `floor.go` |
 | Stamp on any outcome | `checked` is written **before** the poll, so a registry that is down is not asked again for an hour; a refused update and a busy capture put the old value back | `refresh`, `failedUpdate` |
 | Who reads `checked` | Only that gate (and the install, which sets it to the install time); no verb reports it | `rg` over `internal/` |
-| What one launch asks | The readiness act runs `Ensure` for every other program a selected pack declares, one after another; target resolution runs it for the command; the MCP step for the servers' programs | `hostReadinessAct`, `resolveHostLaunchTarget`, `ensureMCPPrograms` |
+| What one launch asks | The readiness act runs source/patched programs first and sets `Floor.HoldRefresh` so a known patch or update refusal starts no optional refresh of other programs (`15eb2abc1`); otherwise it runs `Ensure` for every other program a selected pack declares, one after another; target resolution runs it for the command; the MCP step for the servers' programs | `hostReadinessAct`, `Floor.HoldRefresh`, `resolveHostLaunchTarget`, `ensureMCPPrograms` |
 | The poll's cost | One `npm view`, announced by one line per program before it, bounded at 60 s (`DefaultPollTimeout`), run holding the program's lock | `newerThan`, `refresh` |
 | The installer recipe | Nothing newer in the capture store: a capture runs once the newest capture is 24 h old (`DefaultCaptureRefreshAge`, [HP-D16](../reference/host-agent-environment.md#HP-D16)) | `recaptureWhenOld` |
 | The pre-launch refresh | Due when its stamp is missing or an hour old, or when watched content is unseen; its stamp is `refresh/<bin>.stamp` | `refreshDue`, `PrelaunchRefresh` |
@@ -100,10 +100,13 @@ started inside an agent and left for weeks does not turn every later launch into
 
 ### The check phase
 
-Before the readiness act, the launch asks, **concurrently and in one phase**, every eligible program among the readiness set,
-the command's program and the MCP servers' programs. The phase has **one deadline, `FloorCheckDeadline`, 8 s** (new, a
-constant, tests inject the context), not 8 s per program. A poll still running at the deadline is cancelled and reads
-as could not check. The verdicts are kept for this launch, and the later `Ensure` of that program uses its verdict and never polls again.
+After the fast local check of source/patched programs (preserving `Floor.HoldRefresh`: if a patch failure is already known to
+refuse the launch, the check phase does not start), the launch asks, **concurrently and in one phase**, every eligible program
+among the readiness set, the command's program and the MCP servers' programs. The phase has **one deadline, `FloorCheckDeadline`,
+8 s** (new, a constant, tests inject the context), not 8 s per program. A poll still running at the deadline is cancelled and
+reads as could not check. The verdicts are kept for this launch, and the later `Ensure` of that program uses its verdict and
+never polls again. If an earlier program's update fails and refuses the launch (PD-NF1), `Floor.HoldRefresh` still suppresses
+optional updates of later programs even when they already have a newer verdict.
 
 - The 8 s is the existing upstream-probe bound ([`UpstreamProbeTimeout`](program-delivery.md#PD-NF3)): an `npm view` starts
   Node before it asks the registry, so it gets more than the pack check's 5 s.
@@ -200,36 +203,45 @@ Every row must fail if its production call site is deleted, and none waits on a 
 | `internal/hostfloor/evergreen_test.go` `TestNoRecaptureRunsInsideTheAgeOrTheIntervalOrUnderAHold`, `…WaitsOutTheInterval` | The stamp half is deleted; the age and hold halves stay; the offline test follows [OQ-HF2](#OQ-HF2)'s answer |
 | `internal/cli/hostfloorwiring_test.go` (3 sites), `hostnofallback_test.go` | Drop `f.UpdateInterval = time.Nanosecond` (the field is deleted); `CaptureRefreshAge` lines stay |
 | `integration/hostfloor_test.go` `ageFloorRecordCheck` and its call | Deleted: nothing gates on `checked`, so the pinned-program check no longer needs it to reach the pinned rule |
+| `internal/cli/hostreadinessrefuseearly_test.go` | Kept and extended: a known source/patched refusal starts no check phase, and a known update refusal starts no optional update for later programs |
 | New, at the call site in `internal/cli` | A host launch's child environment carries a token; a launch started with a live token runs no poll and no refresh; one started with a dead, unreadable or no token does. The token goes into the child's environment only, so the tests that launch repeatedly in one process each remain a start. A dead minter is a helper process the test waits on |
 
 ## Decision ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| HF-D1 | **Owner ruling (standing).** *"Drop every hourly refresh throttle (packs, patched forks, launchers); launchers check once per jail start."* The host floor's evergreen poll and pre-launch refresh are the part not yet designed ([LU-D11](launcher-update-per-jail-start.md#decision-ledger)) | 2026-11-23 | [What exists today](#what-exists-today) | no |
-| HF-D2 | *Implementation decision, reversible.* `DefaultUpdateInterval`, `Floor.UpdateInterval`, the gate on `checked` and `refreshDue`'s age test are deleted, and no constant replaces them. `checked` stays in record schema 1, written by the install only and read by nothing: no schema bump, and an older yolo that still gates on it only polls more | 2026-11-27 | [The failure rule](#the-failure-rule) | no |
-| HF-D3 | *Implementation decision, reversible.* The poll takes no lock; the act takes it without waiting and re-reads the record under it. The stamp-first rule and its two take-backs are deleted | 2026-11-27 | [The act](#the-act-under-the-lock) | no |
-| HF-D4 | *Implementation decision, reversible.* One concurrent check phase under one 8 s deadline (`FloorCheckDeadline`); a launch's later `Ensure` consumes the verdict. Without it, deleting the gate makes a launch run every poll serially at up to 60 s each | 2026-11-27 | [The check phase](#the-check-phase) | no |
-| HF-D5 | *Implementation decision, reversible.* No outcome is stamped; every failed or deadline-hit check is asked again at the next start, with one line naming `yolo host --update -- <bin>` | 2026-11-27 | [The failure rule](#the-failure-rule) | no |
-| HF-D6 | *Implementation decision, reversible.* The 24 h capture age stays; a capture is not a cheap check, and the owner's rule is conditioned on cheap | 2026-11-27 | [`--update`…](#--update-the-capture-age-and-what-stays) | no |
-| HF-D7 | *Implementation decision, reversible.* `--update` bypasses the start rule, `agent_updates` and the capture age, keeps pins, and keeps the 60 s serial bound | 2026-11-27 | [`--update`…](#--update-the-capture-age-and-what-stays) | no |
-| HF-D8 | *Implementation decision, reversible.* The pre-launch refresh follows the start rule; its stamp file is deleted; a refresh failing on changed content is retried at the next start only | 2026-11-27 | [The pre-launch refresh](#the-pre-launch-refresh) | no |
-| HF-D9 | *Implementation decision, reversible.* The progress line is one per phase, printed only when a registry poll is in it | 2026-11-27 | [Disclosures](#disclosures) | no |
-| HF-D10 | *Implementation decision, reversible.* `yolo host apply --assert` is a start; the pack branch refresh stays [`local-pack-clones.md`](local-pack-clones.md)'s | 2026-11-27 | [`--update`…](#--update-the-capture-age-and-what-stays) | no |
+| HF-D1 | **Owner ruling (standing).** The owner, 2026-11-23 ([`launcher-update-per-jail-start.md`](launcher-update-per-jail-start.md#the-ruling)): *"We drop the hourly throttle entirely… We want the updates when the updates come out as long as the check is not expensive."* And: *"yes, only update at first jail launch. relaunch is how you pick up changes."* The host floor's evergreen poll and pre-launch refresh are the part not yet built ([LU-D11](launcher-update-per-jail-start.md#decision-ledger)) | 2026-11-23 | [What exists today](#what-exists-today) | no |
+| HF-D2 | *Designer decision, reversible (owner may overturn).* `DefaultUpdateInterval`, `Floor.UpdateInterval`, the gate on `checked` and `refreshDue`'s age test are deleted, and no constant replaces them. `checked` stays in record schema 1, written by the install only and read by nothing: no schema bump, and an older yolo that still gates on it only polls more | 2026-11-27 | [The failure rule](#the-failure-rule) | no |
+| HF-D3 | *Designer decision, reversible (owner may overturn).* The poll takes no lock; the act takes it without waiting and re-reads the record under it. The stamp-first rule and its two take-backs are deleted | 2026-11-27 | [The act](#the-act-under-the-lock) | no |
+| HF-D4 | *Designer decision, reversible (owner may overturn).* One concurrent check phase under one 8 s deadline (`FloorCheckDeadline`); a launch's later `Ensure` consumes the verdict. Without it, deleting the gate makes a launch run every poll serially at up to 60 s each | 2026-11-27 | [The check phase](#the-check-phase) | no |
+| HF-D5 | *Designer decision, reversible (owner may overturn).* No outcome is stamped; every failed or deadline-hit check is asked again at the next start, with one line naming `yolo host --update -- <bin>` | 2026-11-27 | [The failure rule](#the-failure-rule) | no |
+| HF-D6 | *Designer decision, reversible (owner may overturn).* The 24 h capture age stays; a capture is not a cheap check, and the owner's rule is conditioned on cheap | 2026-11-27 | [`--update`…](#--update-the-capture-age-and-what-stays) | no |
+| HF-D7 | *Designer decision, reversible (owner may overturn).* `--update` bypasses the start rule, `agent_updates` and the capture age, keeps pins, and keeps the 60 s serial bound | 2026-11-27 | [`--update`…](#--update-the-capture-age-and-what-stays) | no |
+| HF-D8 | *Designer decision, reversible (owner may overturn).* The pre-launch refresh follows the start rule; its stamp file is deleted; a refresh failing on changed content is retried at the next start only | 2026-11-27 | [The pre-launch refresh](#the-pre-launch-refresh) | no |
+| HF-D9 | *Designer decision, reversible (owner may overturn).* The progress line is one per phase, printed only when a registry poll is in it | 2026-11-27 | [Disclosures](#disclosures) | no |
+| HF-D10 | *Designer decision, reversible (owner may overturn).* `yolo host apply --assert` is a start; the pack branch refresh stays [`local-pack-clones.md`](local-pack-clones.md)'s | 2026-11-27 | [`--update`…](#--update-the-capture-age-and-what-stays) | no |
+| HF-D11 | *Designer decision, reversible (owner may overturn).* Refuse-early (`Floor.HoldRefresh`, `15eb2abc1`) is preserved: source/patched checks run before the concurrent check phase starts, and an update refusal suppresses later programs' optional updates even with a newer verdict | 2026-12-02 | [The check phase](#the-check-phase) | no |
 
 ## Appendix A: Evidence
 
-Read at `fd75c97c4`, 2026-11-27, in the source; nothing was run.
+Read at `fd75c97c4` (2026-11-27) and re-audited at `d72cde4d7` (2026-12-02) in the source; nothing was run.
 
 - The gate, the stamp-first write and its two take-backs: `Floor.refresh` and `failedUpdate` in `internal/hostfloor/ensure.go`.
   `checked` is read by `refresh` and set to the install time by the install, and by nothing else in `internal/` (`rg`).
+- The refuse-early guard (`15eb2abc1`): `Floor.HoldRefresh` in `internal/hostfloor/floor.go`, checked at the top of `Floor.refresh`
+  in `internal/hostfloor/ensure.go`, and wired in `hostReadinessAct` (`internal/cli/hostreadiness.go`) after ordering
+  `InstallKindSource` programs ahead of npm/native programs.
 - The constants: `DefaultPollTimeout` (60 s), `DefaultUpdateInterval` (1 h), `DefaultCaptureRefreshAge` (24 h) in
-  `internal/hostfloor/floor.go`; `UpstreamProbeTimeout` (8 s) in `nofallback.go`; `PackCheckDeadline` (5 s) in `internal/packsrc/refresh.go`.
-- The calls one launch makes: `hostReadinessAct` (serial loop, skips the command's own program), `resolveHostLaunchTarget`,
-  `ensureMCPPrograms` (skips what the act settled), and the pack refresh `refreshHostPacks` at the top of `hostExec`.
+  `internal/hostfloor/floor.go`; `UpstreamProbeTimeout` (8 s) in `internal/hostfloor/nofallback.go`; `PackCheckDeadline` (5 s) in
+  `internal/packsrc/refresh.go`.
+- The calls one launch makes: `hostReadinessAct` (serial loop, source/patched first, skips the command's own program),
+  `resolveHostLaunchTarget`, `ensureMCPPrograms` (skips what the act settled), and the pack refresh `refreshHostPacks` at the top
+  of `hostExec` (`internal/cli/host.go`); `yolo host apply --assert` calls `floor.Ensure` in `internal/cli/hostfloor.go`.
 - The refresh's gate and stamp: `refreshDue`, `touchRefreshStamp`, `refreshStampPath` in `internal/hostfloor/prelaunch.go`; the content
   rule `contentUnseen` bypasses the stamp, so a failing refresh on changed content is due at every launch today.
 - The floor launcher execs the program and decides nothing (`launcherScript`); the wrapper execs `yolo host -- <bin>` (`hostwrap.BodyFor`).
 - `refresh` also calls `selectPreparedNPM` with the install timeout **before** the hourly gate; it already runs at every launch and this design does not move it.
+- Process-start-time readers already exist on both supported host platforms: `internal/prune/procstart_linux.go` (reads `/proc/<pid>/stat`
+  and `btime`) and `internal/prune/procstart_darwin.go` (reads `kern.proc.uid` via `unix.SysctlKinfoProcSlice` and `P_starttime`).
 - NOT MEASURED: any launch's duration; `npm view` and `pi update --extensions` online and offline; whether an agent's PATH puts the
-  wrapper ahead of the floor's `bin/`; a process-start-time reader on darwin (`internal/prune/procstart_linux.go` is the Linux one; check before relying on a token's liveness check there).
+  wrapper ahead of the floor's `bin/`.
