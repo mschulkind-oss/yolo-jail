@@ -1,9 +1,9 @@
 ---
 title: "A provider an agent already has: who may select it, and what a model is called"
-date: 2026-10-12
+date: 2026-12-02
 status: in-review
 stage: DESIGN
-next: "Rule OQ-PR6 (is OQ-PR1's option C also needed?) and OQ-PR7 (what replaces the case the removed `null` plan served?) — every other question was ruled 2026-10-12, and nothing here is built"
+next: "Rule OQ-PR6 (should the gate also check whether a built-in provider has a mapped plan?) and OQ-PR7 (what replaces the case the removed `null` plan served?) — every other question was ruled 2026-10-12, and nothing here is built"
 tags: [providers, profiles, models, built-in-providers, display-names, packs]
 summary: "Two questions the 2026-10-05 built-in-provider ruling opens, and they are one seam seen twice. A provider an agent ships its own client for is handled by that agent's derive and named on the launch line, but the provider-table gate every launch reduces through does not know what one is, so a profile that names it is refused. And a model the agent's own catalog defines has nowhere for a friendly display name to live, because no catalog row is written for that provider. The 2026-10-12 review ruled every question this doc first raised; two narrow ones remain, and nothing here is built."
 vantage:
@@ -12,9 +12,9 @@ vantage:
 
 # A provider an agent already has: who may select it, and what a model is called
 
-**Status:** 2026-10-12. The review of 2026-10-12 ruled every question this doc first raised; the two
+**Status:** 2026-12-02 (originally 2026-10-12). The review of 2026-10-12 ruled every question this doc first raised; the two
 narrow ones it left ([OQ-PR6](#OQ-PR6), [OQ-PR7](#OQ-PR7)) are still open, and **nothing here is
-built**. Evidence read against the tree at `ab9cf2f90`. The two topics are one seam seen twice: yolo
+built**. Evidence re-verified against the tree at `d520a9e3b`. The two topics are one seam seen twice: yolo
 writes nothing for a provider an agent has built in, so other mechanisms have to decide what that
 means, and today they disagree.
 
@@ -27,9 +27,11 @@ means, and today they disagree.
 
 **Why it matters.** [OQ-3](pi-codex-provider-shadowing.md#10-decision-ledger)'s ruling says a profile whose plan
 needs another address selects *the agent's own provider for that plan*. Today that promise holds
-only for built-in names a pack also declares. A name the agent has and no pack ships — pi's `meta`
-is the example — cannot be selected at all, and the refusal is the wrong sentence: it says the
-provider is missing, when the provider is right there in the agent.
+only for built-in names a pack or user config also declares in the provider table. A name the agent
+has and no selected pack ships — pi's `groq` is an example, and `packs/meta-provider` exists only as
+a name-only workaround for pi's `meta` — cannot be reached by a profile alone, and the refusal is
+the wrong sentence: it says the provider is unavailable, when the provider is right there in the
+agent.
 
 **The shape.** [§1](#1-one-seam-two-mechanisms) states the ruling and the seam. [§2](#2-topic-a-the-provider-table-gate-does-not-know) and
 [§3](#3-topic-a-the-consequence-of-closing-it) are the reachability topic; [§4](#4-topic-b-what-already-exists-for-a-model-name)
@@ -49,9 +51,9 @@ describes needs a home the current composed-table shape does not have ([§5](#5-
 
 **Reads with:** [`pi-codex-provider-shadowing.md`](pi-codex-provider-shadowing.md) (the ruling this
 doc develops — its [OQ-4](pi-codex-provider-shadowing.md#OQ-4) is adjacent to [§5](#5-topic-b-where-a-name-has-nowhere-to-live)),
+[`provider-enablement.md`](provider-enablement.md) (ruled and built 2026-10-29: establishes that selecting a provider still requires a pack or user declaration, and an undeclared built-in name refuses with the declaration typed out, [OQ-PE4](provider-enablement.md#OQ-PE4)),
 [`model-lists-and-pickers.md`](model-lists-and-pickers.md) (the aliases and display names this doc
-builds on — it says "code claims cite a symbol, never a line"; this doc cites lines on purpose, as
-a document whose citations no one has re-measured), and [`../reference/providers.md`](../reference/providers.md) (the
+builds on), and [`../reference/providers.md`](../reference/providers.md) (the
 provider and profile reference).
 
 ---
@@ -74,7 +76,7 @@ own client but on yolo's list
 ([`internal/packdecl/builtinproviders.go`](../../internal/packdecl/builtinproviders.go) lines
 [18–43](../../internal/packdecl/builtinproviders.go#L18-L43); pi's list and its `yolo_lists` are
 [`packs/pi/pack.toml`](../../packs/pi/pack.toml) lines
-[16–30](../../packs/pi/pack.toml)). The built declaration still permits a `null` plan; the
+[67–114](../../packs/pi/pack.toml#L67-L114)). The built declaration still permits a `null` plan; the
 review **removed it** on 2026-10-12 ([OQ-PR3](#9-decision-ledger)), so a `plans` entry must resolve
 to a concrete provider, and what replaces the case `null` served is [OQ-PR7](#OQ-PR7).
 
@@ -82,18 +84,18 @@ Three readers were built downstream of composition:
 
 | Reader | What it does | Where |
 | :--- | :--- | :--- |
-| the agent's own derive | writes no catalog row for a built-in name; selects the agent's own id for a plan | `piOwn` [`packs/pi/derive.lua`](../../packs/pi/derive.lua#L356), `opencodeOwn` [`packs/opencode/derive.lua`](../../packs/opencode/derive.lua#L58), `ompOwn` [`packs/omp/derive.lua`](../../packs/omp/derive.lua#L82), `codexOwn` [`packs/codex/derive.lua`](../../packs/codex/derive.lua#L299) |
-| the launch's profile line | prints "through its own `<id>` client, with its own model list" | `profileReach` [`internal/packload/profiledisclosure.go`](../../internal/packload/profiledisclosure.go) lines [217](../../internal/packload/profiledisclosure.go#L217), [227](../../internal/packload/profiledisclosure.go#L227) |
+| the agent's own derive | writes no catalog row for a built-in name; selects the agent's own id for a plan | `piOwn` [`packs/pi/derive.lua`](../../packs/pi/derive.lua#L545), `opencodeOwn` [`packs/opencode/derive.lua`](../../packs/opencode/derive.lua#L58), `ompOwn` [`packs/omp/derive.lua`](../../packs/omp/derive.lua#L82), `codexOwn` [`packs/codex/derive.lua`](../../packs/codex/derive.lua#L299) |
+| the launch's profile line | prints "through its own `<id>` client, with its own model list" | `profileReach` [`internal/packload/profiledisclosure.go`](../../internal/packload/profiledisclosure.go) lines [332](../../internal/packload/profiledisclosure.go#L332), [341](../../internal/packload/profiledisclosure.go#L341) |
 | the via gate | says a via row repoints nothing, and why, with the way to route it anyway | [`internal/wirebridged/launchrefusal.go`](../../internal/wirebridged/launchrefusal.go#L117) |
 
 And a fourth reader was not: **the provider-table gate**. `refuseUnspeakableProvider` asks whether
 the composed table holds the selected provider, and on "no" calls `missingProvider`, which refuses
 ([`internal/packload/protocolresolution.go`](../../internal/packload/protocolresolution.go) lines
-[561](../../internal/packload/protocolresolution.go#L561), [566–572](../../internal/packload/protocolresolution.go#L566-L572),
-[247](../../internal/packload/protocolresolution.go#L247)). It never calls `BuiltInProviderFor`
+[614](../../internal/packload/protocolresolution.go#L614), [624–625](../../internal/packload/protocolresolution.go#L624-L625),
+[241](../../internal/packload/protocolresolution.go#L241)). It never calls `BuiltInProviderFor`
 ([`internal/packload/builtinproviders.go`](../../internal/packload/builtinproviders.go#L69)). The
 gate runs above the derive, in the one runner both notches reduce through
-([`internal/packload/deriveenv.go`](../../internal/packload/deriveenv.go#L142)), so the derive's own
+([`internal/packload/deriveenv.go`](../../internal/packload/deriveenv.go#L143)), so the derive's own
 handling never gets to run.
 
 **The seam, in one sentence.** Four mechanisms answer "what is a provider an agent has built in?";
@@ -103,28 +105,45 @@ three read the declaration, and the fourth answers from the composed table alone
 
 ## 2. Topic A: the provider-table gate does not know
 
-**Walk it with pi's `meta`.** `meta` is one of pi's names ([`packs/pi/pack.toml`](../../packs/pi/pack.toml)).
-No pack yolo ships declares a provider called `meta` — the shipped provider set is `openai-codex`
-([`packs/codex-auth`](../../packs/codex-auth/pack.toml)), `zai`, `openrouter`, `llamacpp`,
-`cerebras`, `kilo` and `bedrock` (`rg '"kind": "provider"' packs/*/pack.json`).
-So a launch with a profile selecting `meta` for pi composes a table that does not hold it, and:
+**Walk it with pi's `groq` (or `meta` without `meta-provider`).** `groq` and `meta` are both in
+pi's `built_in_providers.names` ([`packs/pi/pack.toml`](../../packs/pi/pack.toml#L67-L113)). No pack
+yolo ships declares `groq` — the shipped provider set is `anthropic` ([`packs/claude-auth`](../../packs/claude-auth/pack.toml)),
+`bedrock` and `bedrock-key` ([`packs/bedrock`](../../packs/bedrock/pack.toml)), `cerebras`,
+`github-copilot` ([`packs/copilot-auth`](../../packs/copilot-auth/pack.toml)), `kilo`, `llamacpp`,
+`meta` ([`packs/meta-provider`](../../packs/meta-provider/pack.toml), shipped explicitly as a
+name-only `[providers.meta]` workaround until this gate is closed), `openai-codex`
+([`packs/codex-auth`](../../packs/codex-auth/pack.toml)), `openrouter` and `zai`
+(`rg '^\[providers\.' packs/*/pack.toml`). So a launch with a declared profile selecting `groq` for
+pi (without also declaring a redundant `providers.groq` entry) composes a table that does not hold
+it, and:
 
 1. config validation passes — a profile's `provider` is checked for shape, not existence
    ([`internal/config/profiles.go`](../../internal/config/profiles.go) lines
-   [117](../../internal/config/profiles.go#L117), [138](../../internal/config/profiles.go#L138));
-2. the gate refuses, before any derive runs ([`deriveenv.go:142`](../../internal/packload/deriveenv.go#L142));
-3. the refusal is `MissingProviderError`'s default wording: "no selected pack ships it, no pack yolo
-   ships declares it" ([`protocolresolution.go:207`](../../internal/packload/protocolresolution.go#L207),
-   constructed at [:247](../../internal/packload/protocolresolution.go#L247)).
+   [119](../../internal/config/profiles.go#L119), [144](../../internal/config/profiles.go#L144));
+2. the gate refuses, before any derive runs ([`deriveenv.go:143`](../../internal/packload/deriveenv.go#L143));
+3. the refusal is `MissingProviderError`'s default wording: "Choose a profile that uses a provider
+   supplied by your selected packs, or declare this provider in `providers` in your user config"
+   ([`protocolresolution.go:208`](../../internal/packload/protocolresolution.go#L208),
+   constructed at [:241](../../internal/packload/protocolresolution.go#L241)).
 
-That sentence is false for pi, and the fix it names — "declare it under `providers`" — is exactly
-what the ruling forbids yolo relying on.
+That sentence is false for pi, and the fix it names — "declare this provider in `providers`" — is
+the exact boilerplate `packs/meta-provider/pack.toml` exists to work around.
+
+**Interaction with [`provider-enablement.md`](provider-enablement.md) (ruled and built 2026-10-29).**
+An *undeclared* selection (such as `-p pi=groq` with neither a pack nor a user declaration) is
+refused earlier by `UndeclaredProfileHelp`
+([`internal/packload/profiles.go:517`](../../internal/packload/profiles.go#L517)), which types out
+the user declaration ([OQ-PE4](provider-enablement.md#OQ-PE4)). That ruling keeps mandatory
+declaration intact: `built_in_providers` does not implicitly declare profiles. The gate here
+(`refuseUnspeakableProvider`) is downstream of declaration — it runs when a profile IS declared
+(for instance a pack profile or legacy `profiles` entry naming a built-in provider) and the
+composed `providers` table has no entry for that name.
 
 > [!WARNING]
 > **Only one reader handles a table-absent built-in name, not two.** `profileReach` warns "this
 > launch's provider table does not hold it" and **returns** at
-> [`profiledisclosure.go:204`](../../internal/packload/profiledisclosure.go#L204), so its built-in
-> branch at [:217](../../internal/packload/profiledisclosure.go#L217) is only ever reached for a
+> [`profiledisclosure.go:318`](../../internal/packload/profiledisclosure.go#L318), so its built-in
+> branch at [:332](../../internal/packload/profiledisclosure.go#L332) is only ever reached for a
 > built-in name the table *does* hold. Only the derive would handle a table-absent name — and the
 > gate refuses before the derive runs. So closing this is not making the gate agree with two working
 > readers; it is making the gate and the launch line agree with the derive, and giving the launch
@@ -134,8 +153,8 @@ what the ruling forbids yolo relying on.
 name resolves even when the composed table lacks it, exactly as the derive already assumes. This is
 not "should yolo auto-detect providers" — nothing is discovered. The agent's pack declares the
 names; core reads a declaration, which is the whole design of
-[BI-D1](pi-codex-provider-shadowing.md#BI-D1). Whether the narrower plan-level form (option C) is
-also needed is [OQ-PR6](#OQ-PR6).
+[BI-D1](pi-codex-provider-shadowing.md#BI-D1). Whether the gate should also check `plans` and
+refuse a built-in name with no plan for the profile is [OQ-PR6](#OQ-PR6).
 
 ---
 
@@ -180,11 +199,11 @@ the launch line. Three things follow:
 - **the launch line owns it.** It must say an endpoint-less built-in is a **routing** statement, not
   an availability one: that nothing this launch configures delivers a credential to it, naming the
   login or variable the agent's own client reads. `profileReach`'s built-in branch
-  ([`profiledisclosure.go:217`](../../internal/packload/profiledisclosure.go#L217), route at
-  [:227](../../internal/packload/profiledisclosure.go#L227)) returns before the credential half, so
+  ([`profiledisclosure.go:332`](../../internal/packload/profiledisclosure.go#L332), route at
+  [:341](../../internal/packload/profiledisclosure.go#L341)) returns before the credential half, so
   it says the route and not whether a credential reaches it — unlike the catalogued-provider path,
   whose credential warning runs at
-  [`profiledisclosure.go:281`](../../internal/packload/profiledisclosure.go#L281);
+  [`profiledisclosure.go:394`](../../internal/packload/profiledisclosure.go#L394);
 - [R3](pi-codex-provider-shadowing.md#8-risks-and-invariants) changes shape: under
   [OQ-3](pi-codex-provider-shadowing.md#10-decision-ledger) a stale list costs only a collision with a provider of
   that name, but a gate that reads the list makes staleness decide **selectability** — a provider an
@@ -206,8 +225,8 @@ where the sixth would go.
 | :--- | :--- | :--- |
 | Alias | a resolution key: `models` maps an alias to a wire id. The alias is what a profile's `model` may name | [`internal/packdecl/models.go`](../../internal/packdecl/models.go#L4), [ML-D1](model-lists-and-pickers.md#ML-D1), [§7.1](model-lists-and-pickers.md#71-the-kind) |
 | Display name (pack) | `ModelEntry.Name` — "the display name a picker shows; absent, the agent shows its own catalog's name for the id" | [`internal/packdecl/models.go`](../../internal/packdecl/models.go) lines [35](../../internal/packdecl/models.go#L35), [47–49](../../internal/packdecl/models.go#L47-L49) |
-| Display name (user) | the object form `providers.<name>.models.<alias>.name`, closed field set | [`internal/config/config.go:221`](../../internal/config/config.go#L221) (`knownModelKeys`), [`internal/config/validate.go:1409`](../../internal/config/validate.go#L1409) (`validateModelEntry`) |
-| The composed shape | object-form facts lower into `model_options.<alias>`, the flat map every derive reads | `liftModelFacts` [`internal/packload/providers.go`](../../internal/packload/providers.go#L212) |
+| Display name (user) | the object form `providers.<name>.models.<alias>.name`, closed field set | [`internal/config/providerschema.go:8`](../../internal/config/providerschema.go#L8) (`knownModelKeys`), [`internal/config/validateproviders.go:215`](../../internal/config/validateproviders.go#L215) (`validateModelEntry`) |
+| The composed shape | object-form facts lower into `model_options.<alias>`, the flat map every derive reads | `liftModelFacts` [`internal/packload/providers.go`](../../internal/packload/providers.go#L601) |
 | The rule | a row's display name is the entry's own `name` fact, else absent so the agent's catalog name shows — **never the yolo alias** | [MM-D7](model-lists-and-pickers.md#MM-D7) |
 
 **The `models` kind is not a catalog and does not need one.** It "SHAPES a provider's model list
@@ -215,23 +234,23 @@ without owning the provider", and it may name **any** provider
 ([`internal/packdecl/models.go`](../../internal/packdecl/models.go#L4)). That is the pack-side
 surface, and it is why the maintainer's "no model catalog in core" constraint is already satisfied:
 a name is declared on a provider entry, by a user or a pack, and core only shape-checks it
-([`internal/config/validate.go`](../../internal/config/validate.go#L1409)).
+([`internal/config/validateproviders.go:215`](../../internal/config/validateproviders.go#L215)).
 
 **The visible field is each agent's own.** Where a row is written, the name lands as:
 
 | Agent | Field | Where |
 | :--- | :--- | :--- |
-| pi | `models[].name` in the `models.json` row / registration | [`packs/pi/derive.lua:698`](../../packs/pi/derive.lua#L698) |
-| opencode | `provider.<id>.models.<id>.name` | [`packs/opencode/derive.lua:684`](../../packs/opencode/derive.lua#L684) |
+| pi | `models[].name` in the `models.json` row / registration | [`packs/pi/derive.lua:893`](../../packs/pi/derive.lua#L893) |
+| opencode | `provider.<id>.models.<id>.name` | [`packs/opencode/derive.lua:691`](../../packs/opencode/derive.lua#L691) |
 | oh-omp | the `models.yml` row's `name` | [`packs/omp/derive.lua:149`](../../packs/omp/derive.lua#L149) |
 | codex | `display_name` in `model_catalog_json` | `model_menu.name` [`packs/codex/pack.toml`](../../packs/codex/pack.toml), applied [`internal/modelmenu/modelmenu.go:113`](../../internal/modelmenu/modelmenu.go#L113) |
-| claude | `modelPicker.options[].label` | [`packs/claude/derive.lua:644`](../../packs/claude/derive.lua#L644) |
+| claude | `modelPicker.options[].label` | [`packs/claude/derive.lua:914`](../../packs/claude/derive.lua#L914) |
 
 **Can a user name a model today? Yes — for a provider whose row is written.** The surface is the
 user's own `providers.<name>.models.<alias>` object form with `name`
-([`config.go:221`](../../internal/config/config.go#L221), accepted by
-[`internal/config/validate.go:1409`](../../internal/config/validate.go#L1409) and lowered by
-[`liftModelFacts`](../../internal/packload/providers.go#L212)). The `kind: "models"` contribution is
+([`providerschema.go:8`](../../internal/config/providerschema.go#L8), accepted by
+[`internal/config/validateproviders.go:215`](../../internal/config/validateproviders.go#L215) and lowered by
+[`liftModelFacts`](../../internal/packload/providers.go#L601)). The `kind: "models"` contribution is
 pack-only — it is a pack manifest field, not a user config key. So the *ability* exists; what does
 not is a name for a model whose provider yolo writes no row for. That is [§5](#5-topic-b-where-a-name-has-nowhere-to-live).
 
@@ -241,23 +260,23 @@ not is a name for a model whose provider yolo writes no row for. That is [§5](#
 
 The root cause is [§1](#1-one-seam-two-mechanisms)'s: **a built-in provider gets no catalog row**, so
 there is nothing for a `name` to attach to. pi's `models` derive skips the whole row for a built-in
-name ([`packs/pi/derive.lua:645`](../../packs/pi/derive.lua#L645)), and `modelDisplayName`
-([`packs/pi/derive.lua:299`](../../packs/pi/derive.lua#L299)) is only called from inside the row
+name ([`packs/pi/derive.lua:840`](../../packs/pi/derive.lua#L840)), and `modelDisplayName`
+([`packs/pi/derive.lua:485`](../../packs/pi/derive.lua#L485)) is only called from inside the row
 builder. A user's `providers.openrouter.models.<id>.name` on pi therefore composes into the table and
 is then **dropped**, because pi's own `openrouter` catalog is what shows.
 
 > [!NOTE]
 > **The one channel that does reach a built-in provider's list — and why it is not enough.** pi's
 > `model-lists` registration *does* run for a built-in provider when the list was narrowed
-> (`models_only`) or carries routing facts (`model_routing`):
-> [`packs/pi/derive.lua:1552`](../../packs/pi/derive.lua#L1552) takes `own ~= false` and
+> (`models_only`) or carries routing/compat facts (`model_routing`, `wire_id`, `strict_tools`, or
+> `base`): [`packs/pi/derive.lua:1825`](../../packs/pi/derive.lua#L1825) takes `own ~= false` and
 > `type(own) == "table"` as usable, and the registration is gated on
 > `prov.models_only == true or hasRouting` at
-> [`packs/pi/derive.lua:1568`](../../packs/pi/derive.lua#L1568), writing `name` from the entry. That
+> [`packs/pi/derive.lua:1853`](../../packs/pi/derive.lua#L1853), writing `name` from the entry. That
 > is the documented path for a user adding facts to pi's built-in `openrouter`, whose
-> `openrouter_routing` fact a plain user config may declare. It requires declaring routing, or
-> narrowing the menu, to carry a name — the wrong price for "call this model something nicer in the
-> picker".
+> `openrouter_routing` fact a plain user config may declare. It requires declaring routing or compat
+> facts, or narrowing the menu, to carry a name — the wrong price for "call this model something
+> nicer in the picker".
 
 **The gap, precisely.** There is no surface on which a name attaches to a model that a built-in
 provider's own catalog defines, without also changing the menu by narrowing it or declaring routing.
@@ -323,14 +342,19 @@ built-in provider's list, a name may ride that list, closing part of this gap wi
 Two narrow questions the rest of the review left open. Every other question this doc raised was
 ruled on 2026-10-12 and is compacted into [§9](#9-decision-ledger).
 
-1. 💬 <a id="OQ-PR6"></a>**OQ-PR6: is the gate's narrow form (option C) also needed?**
+1. 💬 <a id="OQ-PR6"></a>**OQ-PR6: Should the provider-table gate accept any built-in name, or also check whether the agent maps a plan for it?**
 
-   [OQ-PR1](#9-decision-ledger) ruled that the provider-table gate treats a built-in name as
-   reachable, reading the declaration. Option C was narrower: admit a built-in name only for a plan
-   the declaration maps, and keep refusing one that is built in but whose plan names nothing.
+   A user declares a profile selecting a provider name that their agent's pack lists in
+   `built_in_providers.names`, with no `providers.<name>` entry in the composed table. They launch
+   yolo. Under the 2026-10-12 ruling ([OQ-PR1](#9-decision-ledger)), the provider-table gate reads
+   `built_in_providers` and lets a built-in name through instead of refusing it as missing. Two
+   shipped agent packs (`packs/opencode` and `packs/codex`) also declare `plans` entries mapping
+   specific yolo provider names to the agent's own provider id. The question is whether the gate
+   should check only that the name is built in, or also check `plans` and keep refusing a built-in
+   name whose plan the agent does not serve.
 
-   - **A — No, plain reachability is enough.** Every built-in name resolves; there is no second, per-plan gate.
-   - **B — Also add the plan check.** A name with no plan the agent serves stays refused.
+   - **A — Plain reachability is enough.** Any name in the agent's built-in list passes the gate; there is no second, per-plan gate.
+   - **B — Also check plans.** A built-in name with no plan the agent serves stays refused at the gate.
 
    <!-- vantage: question id=OQ-PR6 leaning="A — OQ-PR1 already made the whole name reachable, and a plan-level gate is a second place for the declaration to be read wrongly." -->
 
@@ -340,14 +364,19 @@ ruled on 2026-10-12 and is compacted into [§9](#9-decision-ledger).
    **Answer:**
    > _(empty — fill in when decided)_
 
-2. 💬 <a id="OQ-PR7"></a>**OQ-PR7: what replaces the case the removed `null` plan served?**
+2. 💬 <a id="OQ-PR7"></a>**OQ-PR7: Without the `null` plan, what happens when an agent has a provider name built in for one plan and not the profile's plan?**
 
-   The `null` plan said "the agent has this name built in for another plan and none of its own for
-   this one" ([OQ-PR3](#9-decision-ledger) removed it). With it gone that case must resolve to a
-   concrete plan or be refused, and the review did not say which.
+   An agent ships a built-in provider for a metered API (for example, an agent whose built-in `zai`
+   is the metered endpoint), while a profile selects a different plan under that same name (such as
+   the coding plan). Today `built_in_providers.plans` lets a pack mark that mismatch with a `null`
+   plan (zero shipped packs currently declare one), which suppresses the catalog row and prints a
+   warning on the launch line. The 2026-10-12 review removed the `null` plan
+   ([OQ-PR3](#9-decision-ledger)), so a pack can no longer express that mismatch with `null`. With
+   `null` gone, the launch must either refuse the profile or hand the name to the agent's own
+   provider anyway.
 
-   - **A — The profile is refused at startup.** A plan the agent has no provider of its own for is the "agent cannot reach it" case, a fatal launch error.
-   - **B — The agent's own provider of that name is used anyway.** The name is built in, so the plan distinction is dropped.
+   - **A — Refuse the profile at startup.** A plan the agent has no provider of its own for is treated as an unreachable provider — a fatal launch error, matching how an unserved provider refuses an agent that cannot reach it.
+   - **B — Use the agent's own provider of that name anyway.** The name is built in, so the plan distinction is dropped and the agent runs its own provider under that name.
 
    <!-- vantage: question id=OQ-PR7 leaning="A — it is the same shape as the fatal case the review did rule on, where a profile names a provider its agent cannot reach." -->
 
@@ -363,7 +392,7 @@ ruled on 2026-10-12 and is compacted into [§9](#9-decision-ledger).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| OQ-PR1 | **The provider-table gate reads the declaration.** A built-in name resolves even when the composed table lacks it, exactly as the derive already assumes, so [OQ-3](pi-codex-provider-shadowing.md#10-decision-ledger)'s "selects the agent's own provider" holds for a name no pack ships. Not "auto-detection": the pack declares, core reads. The one reader set this makes is [BI-D3](pi-codex-provider-shadowing.md#BI-D3)'s amendment. Option C's narrower plan-level gate is [OQ-PR6](#OQ-PR6) | 2026-10-12 | [§2](#2-topic-a-the-provider-table-gate-does-not-know) | — |
+| OQ-PR1 | **The provider-table gate reads the declaration.** A built-in name resolves even when the composed table lacks it, exactly as the derive already assumes, so [OQ-3](pi-codex-provider-shadowing.md#10-decision-ledger)'s "selects the agent's own provider" holds for a name no pack ships. Not "auto-detection": the pack declares, core reads. The one reader set this makes is [BI-D3](pi-codex-provider-shadowing.md#BI-D3)'s amendment. Whether the gate also checks `plans` is [OQ-PR6](#OQ-PR6) | 2026-10-12 | [§2](#2-topic-a-the-provider-table-gate-does-not-know) | — |
 | OQ-PR2 | **The concept is the "built-in provider"**, the term [`pi-codex-provider-shadowing.md`](pi-codex-provider-shadowing.md#terms-in-plain-words) already coined. One agent may have MULTIPLE built-in providers; a built-in provider's credential is either an API key or obtained by the agent itself; sharing an agent-obtained credential across jails is an **accepted gap**, and its absence must not block. That sharing mechanism is BUILT and generic and needs no core code — a pack declares a machine-scope `state` dir plus the `shared_credentials` hook, as [`packs/claude`](../../packs/claude/pack.toml) and [`packs/agy`](../../packs/agy/pack.toml) do ([`internal/entrypoint/packhooks.go`](../../internal/entrypoint/packhooks.go) `HookSharedCredentials`) — so what does not exist is a per-agent **opt-in**: each pack must declare the pair itself, and most, [`packs/muse-code`](../../packs/muse-code/pack.toml) included, do not. It is pack-declared ONLY: no config key expresses it, and a read-write `mounts` element cannot substitute, being refused outside `/ctx/` ([`internal/config/mounts.go`](../../internal/config/mounts.go)). Providers are adopted INCREMENTALLY, one at a time, not all of what an agent supports at once. ⚠ **Amended 2026-10-12 — that hook is not the only route to a shared credential.** A user-SUPPLIED one takes a different, already-built path a pack carries as a NAME, never a value: [`packs/zai`](../../packs/zai/pack.toml) declares a provider whose `api_key_env_name` is `ZAI_API_KEY` (a pack's `kind: "env"` holds static literals only, [`packdecl`](../../internal/packdecl/contributes.go)), and the user supplies the value through `env_sources`, resolved on the HOST ([`internal/config/envsources.go`](../../internal/config/envsources.go)), conventionally at `~/.config/yolo-jail/env` (0600) — at either scope, a workspace unsetting an inherited name as `{"NAME": null}`. WHETHER such a name reaches an agent is decided by a CLAIM, not the hook: [`ScopeCredentials`](../../internal/packload/credentialscope.go) delivers a claimed name only to the agents whose profile selects a claimant, through that agent's own `~/.config/yolo-agent-env/<agent>.sh`, and an unclaimed one to every process ([the credential gate](../reference/providers.md#the-credential-gate) is where that rule and its delivery are stated). The claim is launch-wide and effectively exclusive: a selected pack's provider claims its variable for the whole launch even when no agent selects it, withholding it from every other process — which is why an unclaimed `META_API_KEY` serves the pi agent and the Muse Code CLI at once today, and why a Meta provider declaring one later would lock the Muse CLI out until Muse declares a claimant too. The value lands on the jail's disk (the shared `<workspace>/.yolo/home/yolo-user-env.sh`, 0600, bind-mounted; a claimed one in the agent's own 0600 env file beneath it) and never in `launch.log`, `boot.log`, the terminal or the `podman run` argv, while an INLINE `{"KEY":"value"}` entry additionally lands in `<workspace>/.yolo/config-assembled.json` at 0644, so a dotenv path is the preferred form | 2026-10-12 | [§6](#6-what-this-does-not-cover) | — |
 | OQ-PR3 | **The `null` plan is removed** — a profile must resolve to a concrete plan. This amends [BI-D1](pi-codex-provider-shadowing.md#BI-D1)'s `plans` shape and [BI-D7](pi-codex-provider-shadowing.md#BI-D7)'s launch line; the built declaration ([`internal/packdecl/builtinproviders.go`](../../internal/packdecl/builtinproviders.go)), its reference ([`pack-system.md`](../reference/pack-system.md#built_in_providers)) and [`providers.md`](../reference/providers.md) still carry `null`, and the removal is unbuilt. What replaces the case `null` served is [OQ-PR7](#OQ-PR7) | 2026-10-12 | [§1](#1-one-seam-two-mechanisms) | — |
 | OQ-PR4 | **The launch line owns an endpoint-less built-in, and the refusal does not.** The launch proceeds; the line says the route is the agent's own client and nothing this launch configures delivers a credential, naming the login the agent reads, so failure moves to the first request. A launch-time credential refusal is ruled out: it needs a per-agent name→credential map [BI-D1](pi-codex-provider-shadowing.md#BI-D1) keeps out of core | 2026-10-12 | [§3](#3-topic-a-the-consequence-of-closing-it) | — |
