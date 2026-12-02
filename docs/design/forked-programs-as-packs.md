@@ -1,11 +1,11 @@
 ---
 title: "A fork is a package with no registry — distributing source-built programs through a pack"
 date: 2026-09-21
-status: in-review
+status: accepted
 tags: [design, packs, programs, capture, notches, forks, build]
 summary: "A pack can declare a program from npm or from a vendor installer, and neither can express a fork the maintainer builds themselves. The proposal adds a third delivery route — a pinned source address plus a build recipe, built once in a throwaway capture jail and delivered from the capture store — and the load-bearing problem is not the build but relocation: capture is cheap today only because the capture home and the materialize home are the same string, which a host-and-jail artifact breaks by definition."
-stage: DESIGN
-next: "Rule OQ-FP11 (a Mac build's node_floor). Rerun the host notch's measurement (§11) once the maintainer names the motivating fork (address, build line and produces); the host notch's floor arms are built on the stand-in's shape. Dispatch macos-user.yml for the Mac floor's fork build (FP-D24), then run `yolo host -- <forked bin>` on a Mac with a real fork"
+stage: DECIDED
+next: "Implement FP-D26 (install an unmet node_floor into a sibling mise dir before a Mac fork build) and verify it on a Mac; rerun the Linux host-notch measurement (§11) once the maintainer names the motivating fork (and a native-addon build)"
 depends-on:
   - ../reference/install-capture.md
   - ../reference/host-agent-environment.md
@@ -13,45 +13,17 @@ depends-on:
 
 # A fork is a package with no registry — distributing source-built programs through a pack
 
-**Status:** 2026-10-07 — [OQ-FP11](#OQ-FP11) still needs the maintainer's ruling;
-the implemented route and its measurement limits remain recorded below. [OQ-FP10](#14-decision-ledger), filed from the maintainer's
-first patched launch, was ruled the same day and built ([FP-D19](#FP-D19)): the user config's
-`mise_tools` reach no sealed build and no capture jail, which supersedes [FP-D9](#FP-D9)'s
-keeping them. Since 2026-10-02 a launch pins an unpinned fork
-itself, with no `yolo pack install` ([FP-D18](#FP-D18), which supersedes [FP-D7](#FP-D7)'s
-read-only launch under the maintainer's
-[`OQ-PF1`](../reference/pack-system.md#oq-pf1)). Building: the
-jail notch ([§11](#11-sequencing) steps 1–2), the `source` vocabulary, the selection's rewrite of a fork's base, the pin, the seal, the build act and the jail's delivery, landed
-2026-09-30, and the Built column of [§14](#14-decision-ledger) says what each step built. Step 7,
-the host notch, began with its measurement, which [the host notch's measurement](#host-notch-measurement) records.
-MEASURED 2026-10-01 on a stand-in, pi's upstream at `v0.99.2` built through steps 1–6 in a
-nested jail: `relocatable:true`, and no `/nix/store`, home or Linux `/lib` path in its tree, so
-[FP-D4](#FP-D4)'s host notch can be built as written for a fork like it
-([the run](#host-notch-measurement)).
-The host agent floor's source arms were built on 2026-10-01 to that shape
-([FP-D16](#FP-D16), [FP-D17](#FP-D17)): on a Linux host, `yolo host -- <bin>` runs the floor's
-copy of the store's build at the pin. Since 2026-10-05 a Mac's floor does the same for a plain
-fork, building it for darwin as the macos-user sandbox account under a sealed Seatbelt profile
-([FP-D24](#FP-D24)); no Mac has run it yet. What stays open is an input: the motivating
-fork, which no file names, still wants the measurement rerun on it once a maintainer names it, and
-a fork compiling a native addon in the jail is unmeasured. The original six
-questions were ruled 2026-09-22; the three that came out of ruling them
-([OQ-FP7](#14-decision-ledger)–[OQ-FP9](#14-decision-ledger)) were decided as implementation choices on 2026-09-30
-([FP-D1](#FP-D1)–[FP-D3](#FP-D3)). Evidence re-verified 2026-09-24 at `f491d192`; the inheritance
-limit in [§4.1](#41-a-fork-declares-itself-a-fork-and-the-base-keeps-the-name) and the macos-user
-gap in [OQ-FP9](#14-decision-ledger) were re-read against the tree on 2026-09-30. The
-build plan (deleted 2026-10-16) was promoted against the tree the same day, and the
-implementation choices its promotion made are [FP-D4](#FP-D4)–[FP-D9](#FP-D9).
+**Status:** 2026-12-02 — audited against `08d32b61d`; [OQ-FP11](#OQ-FP11) is settled as designer decision [FP-D26](#FP-D26) (reversible by the owner), unbuilt. Every earlier step is built: the `source` vocabulary, selection rewrite, launch-time pinning ([FP-D18](#FP-D18), superseding [FP-D7](#FP-D7)), the sealed capture jail ([FP-D9](#FP-D9), [FP-D11](#FP-D11), [FP-D13](#FP-D13), [FP-D15](#FP-D15), [FP-D19](#FP-D19)–[FP-D23](#FP-D23); installer capture sealed too on 2026-11-27), jail delivery ([FP-D14](#FP-D14)), the Linux host agent floor ([FP-D16](#FP-D16), [FP-D17](#FP-D17)), and macOS darwin builds for both plain and patched forks ([FP-D24](#FP-D24), [FP-D25](#FP-D25)). Measurements recorded: Linux stand-in (`pi` `v0.99.2`, 2026-10-01, `relocatable:true`, no `/nix/store` or `/home/agent` paths; [the run](#host-notch-measurement)), developer Mac (`macOS 26.5`, arm64, 2026-10-17, for [FP-D24](#FP-D24) and [FP-D25](#FP-D25) including a real `pi-fork` build and run), and GitHub-hosted Mac (`macos-user.yml`, 2026-11-11, for [FP-D25](#FP-D25)'s hermetic patched-fork cells). Still owed: implementing and Mac-verifying [FP-D26](#FP-D26), and rerunning the Linux [host-notch measurement](#host-notch-measurement) on the motivating fork and on a fork compiling a native addon in the jail.
 
 > **In short.** A fork is not a new kind of thing — it is the `installer` route with the
 > registry removed and a build step added, and capture already exists for exactly that
 > class. What the fork breaks is capture's quiet precondition: relocation is free today
 > only because a capture is materialized into the same absolute home it was made in.
 
-**Why it matters.** `via:` is a closed set of two, `npm` and `installer`
-(`knownVias` in [`contributes.go`](../../internal/packdecl/contributes.go)), and a fork satisfies
-neither. Today distributing one means installing it by hand on every machine — which is the
-thing packs exist to delete.
+**Why it matters.** Before this route, `via:` was a closed set of two, `npm` and `installer`
+(`knownVias` in [`contributes.go`](../../internal/packdecl/contributes.go), now extended with
+`source` and `pack`), and a fork satisfied neither. Distributing one meant installing it by hand
+on every machine — which is the thing packs exist to delete.
 
 **The shape.** A third delivery route on `kind: "program"`: a pinned source address, a build
 recipe, one build in a throwaway capture jail, and the existing capture store as the
@@ -62,11 +34,7 @@ a path that has never run outside unit tests. Every consumer pays a local build.
 
 **Start at [§5](#5-relocation-is-the-design-not-the-build)** — the build is the easy half.
 
-**Needs your ruling:** [OQ-FP11](#OQ-FP11), whether a Mac's fork build installs its base's
-`node_floor` before the build line. [OQ-FP10](#14-decision-ledger) was ruled in review on 2026-10-05
-([FP-D19](#FP-D19)). The original six were ruled
-2026-09-22; [OQ-FP7](#14-decision-ledger), [OQ-FP8](#14-decision-ledger) and [OQ-FP9](#14-decision-ledger) came out of ruling them and
-were decided as implementation choices ([FP-D1](#FP-D1)–[FP-D3](#FP-D3)).
+**Needs your ruling:** None. ([OQ-FP11](#OQ-FP11) is settled as designer decision [FP-D26](#FP-D26), reversible by the owner.)
 
 **Reads with:** the deleted `forked-programs-as-packs-plan.md` (the
 implementation plan, promoted against the tree 2026-09-30),
@@ -329,14 +297,16 @@ code from a repository the pack names, and a pack may come from anywhere.
 Two properties follow, and both are stated because a reasonable implementation might break
 either:
 
-- **The build must get no credentials** — and ⚠ **the mechanism as built does not honour that
-  today.** `runCaptureJail` ([`capturehost.go`](../../internal/cli/capturehost.go))
-  suppresses exactly four things (the captures dir, never-attach, accept-config-changes, the TTY)
-  and otherwise runs the ordinary pipeline against the USER's config — so `env_sources` is
-  hydrated, `YOLO_HOST_FILES` is emitted, and host loopholes start. A fork build is arbitrary code
-  from a repository a pack named, which makes closing that gap a **precondition of this route**
-  rather than a hardening pass after it. Building a fork is not a reason to hand a build script the
-  machine's secrets.
+- **The build must get no credentials** — built as the seal ([FP-D9](#FP-D9), [FP-D11](#FP-D11),
+  [FP-D13](#FP-D13), [FP-D15](#FP-D15), [FP-D19](#FP-D19)–[FP-D23](#FP-D23), [FP-D24](#FP-D24);
+  [`seal.go`](../../internal/cli/run/seal.go) and [`capturehost.go`](../../internal/cli/capturehost.go)).
+  When this doc was drafted, `runCaptureJail` suppressed only four things and otherwise ran the
+  ordinary pipeline against the user's config. Closing that gap was a precondition of this route
+  and landed in steps 4–5: a sealed build narrows its pack selection, withholds `env_sources`,
+  provider credentials, `env`, `host_files`, `mounts`, `mise_tools`, MCP/LSP tables, host services,
+  loopholes, host loopback forwarding, and shared machine stores, and runs with private `~/.cache`
+  and `/mise`. Since 2026-11-27 (`captureSeal.installer`), installer `yolo capture` runs are sealed
+  the same way. Building a fork is never a reason to hand a build script the machine's secrets.
 - **The build may reach the network, and that is disclosed.** Fetching dependencies is most of
   what a build does, so refusing the network would refuse the feature. The existing pack
   disclosure banner already says when a pack runs code and reaches the internet; a fork build
@@ -351,8 +321,8 @@ deserves its own disclosure.
 
 | Notch | Can it run a forked program? | Why |
 | :--- | :--- | :--- |
-| **jail** | yes | the capture store is already bound `:ro` into every container launch where `:ro` is enforced — not on Apple Container below its read-only-bind floor (`capturesArgs`, [`captures.go`](../../internal/cli/run/captures.go)) |
-| **host** | yes, subject to [§5](#5-relocation-is-the-design-not-the-build) | the host agent floor materializes the build into its own prefix, relocated: on Linux the capture jail's build ([FP-D16](#FP-D16)), and on a Mac a build for darwin that the macos-user sandbox account makes under a sealed Seatbelt profile ([FP-D24](#FP-D24)). A build that cannot leave its build home gets none. A patched fork on a Mac gets the same darwin build, through its advance ([FP-D25](#FP-D25)) |
+| **jail** | yes | on container backends, the capture store is bound `:ro` into every launch where `:ro` is enforced — not on Apple Container below its read-only-bind floor (`capturesArgs`, [`captures.go`](../../internal/cli/run/captures.go)). On `macos-user`, a fresh launch runs the fork-build slot and stages its darwin build into the sandbox's capture store for both plain and patched forks ([FP-D25](#FP-D25)) |
+| **host** | yes, subject to [§5](#5-relocation-is-the-design-not-the-build) | the host agent floor materializes the build into its own prefix, relocated: on Linux the capture jail's build ([FP-D16](#FP-D16)), and on a Mac a build for darwin that the macos-user sandbox account makes under a sealed Seatbelt profile ([FP-D24](#FP-D24)). A build that cannot leave its build home gets none. A patched fork on a Mac gets the same darwin build, through its advance ([FP-D25](#FP-D25)). Under [FP-D26](#FP-D26) (unbuilt), a Mac build also installs an unmet `node_floor` into a sibling `mise` directory outside the capture before the build line |
 | **guest** | **not yet, and not because of this design** | every verb at that notch refuses today |
 
 > [!IMPORTANT]
@@ -363,16 +333,19 @@ deserves its own disclosure.
 > and guest inherits the route when Phase 7 lands. It does not mean guest works.
 
 **`macos-user` is the interesting backend**, not a footnote: it has no mounts, so its capture
-already runs against a throwaway staging home and already needs relocation. A fork there is
-the existing hard case, not a new one — which makes it the best place to find out whether
-[OQ-FP1](#14-decision-ledger)'s relocation strategy actually holds.
+already runs against a throwaway staging home and already needs relocation. Both plain and
+patched darwin fork builds are now built ([FP-D24](#FP-D24), [FP-D25](#FP-D25)) and measured on a
+developer Mac (2026-10-17, including a real `pi-fork`), with [FP-D25](#FP-D25)'s hermetic patched-fork
+cells also confirmed on `macos-user.yml` (2026-11-11). What stays unbuilt on this backend is
+[FP-D26](#FP-D26): installing a declared `node_floor` above the darwin floor's Node before the build
+line.
 
 ## 9. Failure modes
 
 | Failure | Behaviour |
 | :--- | :--- |
-| Source address unresolvable (offline, gone, auth) | a fork with no pin yet gets none: the launch says why and names the next step, the program is unavailable, and **the launch is not refused**; the next launch tries the pin again ([FP-D18](#FP-D18)). A standing pin is not resolved at all; a build of a commit this machine never fetched fails as a build does |
-| Build fails | the program is unavailable and the reason is printed; **the launch is not refused** — a broken fork is one missing tool, not a broken jail |
+| Source address unresolvable (offline, gone, auth) | a fork with no pin yet gets none: the launch says why and names the next step, the program is unavailable, and the next launch tries the pin again ([FP-D18](#FP-D18)). At the jail notch, [program-readiness `JR-D6`](../reference/program-readiness.md#JR-D6) reverses *"the launch is not refused"*: a fork with no build stops the jail launch, naming the reason and `YOLO_ALLOW_MISSING_PROGRAMS=1` as the bypass. A standing pin is not resolved at all; a build of a commit this machine never fetched fails as a build does |
+| Build fails | the program is unavailable and the reason is printed; at the jail notch, [program-readiness `JR-D6`](../reference/program-readiness.md#JR-D6) stops the launch unless `YOLO_ALLOW_MISSING_PROGRAMS=1` is set (reversing this doc's original non-refusal) |
 | Build succeeds, produces no expected output | treated as a failed build, named as such rather than admitted as an empty capture |
 | Entry is not relocatable into the asking notch | that notch does not get the program, and says which notch it was built for |
 | Two builds of the same key race | the existing per-program lock decides, and ⚠ **it REFUSES rather than waits**: a non-blocking flock whose loser prints and exits non-zero (`captureHost`'s per-program lock, [`capturehost.go`](../../internal/cli/capturehost.go)). It does not adopt the winner's entry. A fork build on the **launch** path waits for the winner instead, then re-checks the store ([`OQ-FP7`](#14-decision-ledger), decided as [FP-D1](#FP-D1)); the `capture` verb keeps the refusal |
@@ -403,13 +376,15 @@ the existing hard case, not a new one — which makes it the best place to find 
 ## 11. Sequencing
 
 1. **The declaration and the pin**, with no build: a pack can name a source, `resolve` records
-   a revision, and `yolo` reports what it would build. Nothing is built; the vocabulary is
-   exercised.
+   a revision, and `yolo` reports what it would build. *(Built 2026-09-30; launch-time pinning
+   added 2026-10-02 in [FP-D18](#FP-D18).)*
 2. **The build and the capture**, jail notch only. This is where [OQ-FP1](#14-decision-ledger) stops being
-   theoretical, because a jail-only artifact needs no relocation at all.
+   theoretical, because a jail-only artifact needs no relocation at all. *(Built 2026-09-30.)*
 3. **The host notch**, which is the relocation work and should not start until step 2 has
-   produced a real artifact to relocate.
-4. **`macos-user`**, as the relocation proving ground.
+   produced a real artifact to relocate. *(Built 2026-10-01 on Linux, [FP-D16](#FP-D16)–[FP-D17](#FP-D17).)*
+4. **`macos-user`**, as the relocation proving ground. *(Plain and patched darwin builds landed
+   2026-10-05 and 2026-10-16, [FP-D24](#FP-D24)–[FP-D25](#FP-D25); [FP-D26](#FP-D26) `node_floor`
+   parity remains unbuilt.)*
 5. **`guest`**, when Phase 7 exists.
 
 **Done conditions**, observable rather than test names:
@@ -462,66 +437,15 @@ build plan.
 
 ## 13. Open Questions
 
-One is open, [OQ-FP11](#OQ-FP11), raised by building [FP-D24](#FP-D24) on 2026-10-05.
-[OQ-FP7](#14-decision-ledger) to [OQ-FP10](#14-decision-ledger) are compacted into the
-[Decision Ledger](#14-decision-ledger).
+None. Every filed question is settled in the [Decision Ledger](#14-decision-ledger)
+([OQ-FP11](#OQ-FP11) / [FP-D26](#FP-D26) is settled as a designer decision that the owner may
+overturn).
 
-**See also** [`patched-forks.md`](../reference/patched-forks.md), in design since 2026-10-03: a fork that names
+**See also** [`patched-forks.md`](../reference/patched-forks.md), built since 2026-10-03: a fork that names
 its upstream and a patch series instead of a fork repository, and follows the upstream while the
 series applies and builds. For forks that declare `patches`, and only those, it overrides several of
 this route's rules, [§9](#9-failure-modes)'s *"never rebuild on a timer"* among them; its
-[PF-D8](../reference/patched-forks.md#PF-D8) names each one, and its open questions are its own.
-
-1. <a id="OQ-FP11"></a>💬 **[OQ-FP11](#OQ-FP11): does a Mac's fork build install its base's `node_floor` before the build line?**
-   The user config's `mise_tools` are already excluded by [OQ-FP10](#14-decision-ledger).
-   A base's floor above the darwin floor's Node remains the parity question.
-   [Background and full option mechanics](#mac-fork-toolchain-background) preserve the original
-   proposal and its narrowing.
-
-   - **(a) Install the base's floor before building**, outside the capture, ahead of the darwin
-     floor on PATH; one download per build, with sealed-profile mise behavior unmeasured.
-   - **(b) Refuse before building** when the floor is insufficient; no new build tool runs.
-   - **(c) Leave it as built**; a missing toolchain fails with the build's own error.
-
-   <!-- vantage: question id=OQ-FP11 leaning="(a): install the base's node_floor before building, outside the capture, as in a container; no added host-side read, but sealed-profile mise behavior on a Mac remains unmeasured." -->
-
-   _Leaning:_ **(a).** It is what [FP-D9](#FP-D9) already does in a container, so a fork that builds
-   in one builds on a Mac, and it adds no host-side read. It is left unbuilt here because nothing
-   on a Mac has run it, and how `mise` behaves under the sealed profile there is unmeasured.
-
-   **Answer:**
-   > *(open)*
-
-### Mac fork toolchain background
-
-Full context and option mechanics for [OQ-FP11](#OQ-FP11), retained without a ruling:
-
-⚠ **Narrowed by [OQ-FP10](#14-decision-ledger)'s ruling ([FP-D19](#FP-D19)), recorded at the landing merge:** the
-user config's `mise_tools` reach no sealed build at either backend, so the `mise_tools` half below
-is answered (they are not installed) and what stays open is the base's `node_floor`. Filed as
-[OQ-FP10](#14-decision-ledger) by the parity build, renumbered [OQ-FP11](#OQ-FP11) at the landing merge, since [OQ-FP10](#14-decision-ledger) is the
-ruled question above.
-[FP-D24](#FP-D24)'s build on a Mac runs on the darwin floor (Node 24, mise, git and the rest)
-plus the config's darwin `packages:`, and on nothing else. A container build installs the
-base's `node_floor` into its private `/mise` and runs `mise_tools` ([FP-D9](#FP-D9)), so the two
-differ in one case: a fork whose base declares a `node_floor` above the darwin floor's Node, or
-whose build needs a tool only `mise_tools` declares, builds in a container jail and fails on a
-Mac with the build's own error, as a build missing its toolchain does ([§9](#9-failure-modes)).
-No pack yolo ships hits it today: the highest shipped floor is pi's `22.19`, below Node 24.
-Stakes: whether a Mac build is the same build a container makes for every fork, or for every
-fork whose toolchain the floor and `packages:` cover.
-
-- **(a) Install them in the build, outside the capture.** The build's script runs
-  `mise install` for the base's floor and the config's `mise_tools` before the build line, with
-  `MISE_DATA_DIR` a sibling of the staging home (`<capture root>/fork-<id>/mise`), so the driver
-  never walks it and the entry never carries it, and puts what it installed ahead of the darwin
-  floor on the build's PATH. That is the container's private `/mise` carried to this backend,
-  at the cost of one download per build. The macos-user provisioning stage is not reused: its
-  tier layout links the capture surfaces out of the home the driver walks.
-- **(b) Refuse before the build.** The host checks the base's floor against the darwin floor's
-  Node, and a `mise_tools` entry, before it builds, and a fork that needs either has no floor
-  entry on a Mac, the reason naming the floor it needs. Nothing new runs in the build.
-- **(c) Leave it as built.** The build fails with its own error in the rare case.
+[PF-D8](../reference/patched-forks.md#PF-D8) names each one.
 
 ## 14. Decision Ledger
 
@@ -533,7 +457,8 @@ build plan's promotion against the tree made, 2026-09-30, and
 ruling made for packs ([`OQ-PF1`](../reference/pack-system.md#oq-pf1)) to forks, and supersedes
 [FP-D7](#FP-D7). [FP-D19](#FP-D19) records the maintainer's [OQ-FP10](#14-decision-ledger) ruling, and
 supersedes [FP-D9](#FP-D9)'s keeping of `mise_tools`. [FP-D24](#FP-D24) amends [FP-D16](#FP-D16) for a
-Mac.
+Mac, [FP-D25](#FP-D25) records the maintainer's ruling for patched forks on `macos-user`, and
+[FP-D26](#FP-D26) settles [OQ-FP11](#OQ-FP11) as a designer decision (reversible by the owner).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -570,5 +495,6 @@ Mac.
 | <a id="FP-D21"></a>FP-D21 | *Implementation decision, [OQ-FP6](#14-decision-ledger)'s disclosure read for a sealed launch, under the rule that the launch subtracts at the disclosure what will not happen ([`loophole-system.md`](../reference/loophole-system.md#the-per-launch-disclosure)).* **A sealed launch's pack disclosure lists only the claims about what its build fetches or runs: a `program` (a fork's source build, or an installer the jail could run) and a patched extension's tree. It prints one line for every other claim instead, `Sealed build: <counts> declared by <packs> is withheld` (or `are withheld`), counting pack env vars, host reads and loophole crossings, and naming FP-D9.** The selection narrowed to a fork and its base still brings in what the base `needs`: pi on Bedrock brings bedrock, openai-auth and aws-auth. Those packs declare env, host reads and credential pointers, and the launch listed them, with `{caller_token}` and `{listen}` unrendered, for a jail the seal hands none of them. The host-execution disclosure was already not printed under the seal ([FP-D15](#FP-D15)). Counted rather than itemized, because what the reader needs is that the build was handed nothing, and by whose declarations; `yolo pack footprint` itemizes them. The needs still join, because FP-D9 narrows the selection to "the fork and the packs it joins", and what those packs contribute inside the jail crosses nothing. Reversible: `sealKeepsClaim` and `sealedWithheldLine` (`cli/run/seal.go`), read by `notePackHostAccess` | 2026-10-05 | [§7](#7-trust-and-what-the-build-may-touch) | 2026-10-05: `notePackHostAccess` (`cli/run/run.go`). Tests: `cli/run/sealdisclosure_test.go`, and `cli/run/sealneeds_test.go` on a sealed launch of a base whose needs declare all three |
 | <a id="FP-D22"></a>FP-D22 | *Implementation decision, [FP-D9](#FP-D9) read for the cost of a build jail: the seal keeps `packages`, so a build jail asks for its launch's own image.* **Within one process, the real image load runs once per image: a launch asking for an image another launch in that process already made ready takes that answer, once the runtime confirms it still holds the image, and loads it again when it does not. The confirmation is the real loader's own: `image inspect` under the machine-wide housekeeping lock, with the image's store path recorded in the load sentinel before the lock is let go ([OQ-BF5](../reference/disk-footprint.md#why-its-this-way)). The image is keyed by the runtime, the flake, the image attribute, the extra packages, the host OS and whether the jail reads the host's nix store. A failed load is not remembered.** The build jails a launch runs in its own process each went through the whole image load, flake evaluation included, before the launch that ran them did it once more for the same image. The presence check is there because a build's scratch workspace is deleted when its build ends, and a pointer whose workspace is gone protects nothing ([`image-retention.md`](../reference/image-retention.md#image-retention--one-pointer-per-workspace)), so another launch's reap can remove the image before the launch that ran the build records its own pointer. The real loader would load it again, and a remembered answer must too. The confirmation takes the lock and records the image because a reap pass already running rechecks under that lock before each removal, and keeps an image a launch recorded since the pass began. A bare `image inspect` outside the lock, recording nothing, let such a pass remove the image between the confirmation and `podman run`, which the real loader prevents (found in review, 2026-10-05). The narrower window both leave, from the record to the launch's own pointer, is the one `recordCurrentImage` states. Per process because nothing longer is known: a later process asks the loader. Reversible: `memoizedImageLoad` (`cli/run/imageload.go`) and `image.ConfirmLoaded` | 2026-10-05 | [§7](#7-trust-and-what-the-build-may-touch) | 2026-10-05: `memoizedImageLoad`, called by `autoLoadImage` (`cli/run/imageload.go`), confirming through `image.ConfirmLoaded` (`image/autoload.go`), the bracket `AutoLoadImage` runs. Tests: `cli/run/imageloadmemo_test.go` |
 | <a id="FP-D23"></a>FP-D23 | *Implementation decision, [FP-D9](#FP-D9), [FP-D13](#FP-D13) and [FP-D20](#FP-D20) read for the jail's briefing, found in review 2026-10-05: the briefing of a sealed build carried the user's `agents_md_extra` text and each `mounts` entry's host path, and described ports, loopholes, the host nix daemon and the host's loopback the seal does not provide.* **A sealed build's briefing describes only what crosses. It lists no loophole, context mount, published or forwarded port, or host nix daemon, and appends no `agents_md_extra`. Its network line says the jail is a sealed build on the runtime's own bridge, that yolo asked for no forwarding of the host's loopback, and that it forwards no port and starts no host service. Its storage-classes section gives `~/.cache` and `/mise` as this workspace's, and names no pack's machine-scope directory.** The briefing is bind-mounted read-only where the build reads it, so it is a crossing like the config copy [FP-D20](#FP-D20) empties. A context mount's line names its host path, and `agents_md_extra` is the user's own text. The rest is the untrue disclosure [FP-D21](#FP-D21) removes from the launch's output, here in the jail's own description of itself: the bridge paragraph said yolo has the host's loopback forwarded in, which [FP-D13](#FP-D13) turns off. The storage section said every jail on the machine shares `~/.cache` and `/mise`, which are the build's own. Reversible: `sealedBriefingInput` (`cli/run/seal.go`), `BriefingInput.Sealed` (`jailcontent/briefing.go`) and `persistenceMapFor`'s `sealed` argument | 2026-10-05 | [§7](#7-trust-and-what-the-build-may-touch) | 2026-10-05: `refreshJailBriefings` (`cli/run/prepare.go`), `persistenceMapFor` (`cli/run/persistencemap.go`). Tests: `TestASealedLaunchHandsTheJailNoCrossing` and `TestTheSealFixtureCrossesUnsealed` (`cli/run/seal_test.go`), whose fixture gains `agents_md_extra` and a distinctively named mount; `TestThePersistenceMapIsTheMountPlan`'s sealed case (`cli/run/persistencemap_test.go`) |
-| <a id="FP-D24"></a>FP-D24 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible. Amends [FP-D16](#FP-D16) for a Mac.* **On a macOS host the floor builds a plain fork's program for darwin on the Mac's architecture, in a sealed macos-user capture, whatever `runtime` is configured. The build is the capture act running the fork's build line instead of an installer: as the sandbox account, under the capture's Seatbelt profile plus two denies that make it sealed, in a staging tree keyed by the build, and on the darwin floor's tools. A Mac whose macos-user act cannot run has no floor entry for the fork, and the reason names that act's step: `yolo macos-setup` for a missing sandbox account, and likewise for root, no `sandbox-exec`, or no terminal for sudo. A patched fork on a Mac still has none. `yolo capture <forked bin>` under the macos-user runtime builds the same darwin build.** Only the macos-user act makes darwin bytes: a container build on a Mac is a Linux build, which no program on the Mac runs. [§1](#1-goal-and-non-goals)'s non-goal forbids cross-compiling, not a native build for the notch's own platform. [§12](#12-what-this-does-not-license)'s "a pack may not build on the host" stands: the sandbox account is a jail (a dedicated macOS account), and [FP-D4](#FP-D4) already counts its staging home as a capture home. The seal is [FP-D9](#FP-D9) and [FP-D13](#FP-D13) carried to a backend with no network namespace and no binds: the sandbox account shares the host's network stack, so the profile denies every outbound connection to the loopback, where the host's services and every jail's loophole daemons listen, and the nix daemon's socket. The network beyond the loopback stays, for the build's dependencies. The run pipeline's macos-user arm returns before its first crossing site for a sealed launch, so the build is handed no context mount, host service, keeper, doorway, credential view, host bytes or jail daemon. The staging tree is `<capture root>/fork-<build id>`, never `<capture root>/<bin>`: an installer capture of the same program starts by deleting its own tree. The checkout is copied in by the invoking user, because it sits under that user's home, where the profile denies every read. The toolchain record names yolo, the darwin floor's store path and the macOS release, where a container build names its image. The toolchain is the darwin floor every macos-user launch builds, with the config's darwin `packages:`. A base's `node_floor` above the darwin floor's Node and the config's `mise_tools` are not installed for the build: whether they should be is [OQ-FP11](#OQ-FP11), open, and until it is answered a build that needs them fails as a build missing its toolchain does ([§9](#9-failure-modes)). The toolchain is rooted at a GC-root link in the build's own host staging directory, removed with it, never at the home's profile root a macos-user launch roots its closure at: the build's `packages:` are the user scope's alone, so building there would unroot a running session's closure. Hand-off H4 does not block this: the floor reads the host's own store. Reversible: `wireFloorBuild` (`cli/hostfloor.go`), the sealed arm of `runCaptureJail` (`cli/capturehost.go`), `runSealedMacosUser` (`cli/run/seal.go`), and `macosuser.RunForkBuildAct` with `SeatbeltSealedCaptureProfile` | 2026-10-05 | 2026-10-05: `Floor.BuildActUnavailable` and the darwin source arm of `recipeNoEntryReason` (`hostfloor/floor.go`), `wireFloorBuild` and `macBuildBlocked` (`cli/hostfloor.go`), `buildMode.runtime`, `forkBuildWorkspace` and `forkBuildPlatform` (`cli/forkbuild.go`), the sealed macos-user closure in `runCaptureJail`, `runSealedMacosUser`, and `BuildForkBuildPlan`, `ForkBuildPlanInvariants` and `RunForkBuildAct` (`macosuser/capture.go`). Tests: `TestAMacFloorBuildsAPlainForkThroughTheMacosUserAct` (`hostfloor/built_test.go`), `TestAMacHostLaunchOfAForkBuildsItAsTheSandboxAccount` (`cli/hostfloorfork_test.go`), `TestASealedForkBuildOnMacosUserReachesTheForkBuildAct` (`cli/capturenextstep_test.go`), `TestASealedMacosUserLaunchHandsTheBuildNothingOfTheHosts` (`cli/run/sealmacosuser_test.go`), the fork-build plan's tests in `macosuser/capture_test.go`. Review, 2026-10-06: `yolo capture <forked bin>` names only macos-user to its build jail, a container backend keeping the run pipeline's own resolution; the toolchain is rooted at the build's own link (`darwinpkg.MaterializeFloorAt`); a signal during the toolchain's nix stops it (`materializeForkToolchain`). Tests: `cli/forkbuildmac_test.go`, `macosuser/forkbuildact_test.go`, `darwinpkg/materializefloorat_test.go`. **MEASURED on a Mac 2026-10-17**, on a developer Mac (macOS 26.5, arm64) rather than `macos-user.yml`, which has not confirmed it ([the run's record](macos-user-suite-on-a-developer-mac.md#7-measurements-this-run-produced); such a run counts, with its host and date, by [OQ-DM4](macos-user-suite-on-a-developer-mac.md#decision-ledger)): `TestMacosUserSeatbeltSealedBuildProfileDeniesTheLoopbackAndTheNixDaemon` and `TestMacosUserHostFloorBuildsAForkFixtureForTheMac` both pass, and a real fork's build there — the maintainer's `pi-fork` built and ran on that host the same day (store key `943ddb47d55e9ab0`, 1m42s) |
-| <a id="FP-D25"></a>FP-D25 | *The maintainer's ruling, 2026-10-16; amends [FP-D24](#FP-D24) and [FP-D3](#FP-D3).* *"Patched forks definitely need to work on macOS user. Sure, we can refuse until then, but let's fix it now ASAP."* **FP-D24's "a patched fork on a Mac still has none" no longer holds as a goal: a patched fork gets a darwin build on macos-user**, its advance running with the sealed darwin build act as its builder ([`patched-forks.md` PF-D97](../reference/patched-forks.md#PF-D97)). **Until that build exists the launch keeps refusing**: [JR-D6](../reference/program-readiness.md#JR-D6) stands, and the refusal names `YOLO_RUNTIME=container yolo`, `YOLO_RUNTIME=podman yolo` and `YOLO_ALLOW_MISSING_PROGRAMS=1 yolo`. A macos-user launch now runs the fork half of the build slot, so a PLAIN fork is delivered there too, and FP-D3's line remains only for a fork with no build | 2026-10-16 | [§8](#8-notch-coverage-and-the-one-that-does-not-exist) | 2026-10-16: `runForkBuildSlotAndRefusals` on the macos-user arm and `jailPlatform` (`cli/run`), delivered keys staged (`macosUserCaptures`), the sealed arm and the fork-build child carrying a fork's build line, id and runtime (`cli/capturehost.go`, `cli/forkbuildchild.go`), and the Mac floor's patched gate and advance runtime (`hostfloor/floor.go`, `cli/hostfloor.go`). Tests: `cli/run/macosuserforkslot_test.go`, `cli/patchedforkmac_test.go`, `cli/forkbuildchildmac_test.go`, `cli/hostfloorpatchedmac_test.go`. **MEASURED on a Mac 2026-10-17**, on a developer Mac (macOS 26.5, arm64); `macos-user.yml` has not confirmed it ([the record](macos-user-suite-on-a-developer-mac.md#7-measurements-this-run-produced)): all three of `integration/macosuserpatchedfork_test.go` pass |
+| <a id="FP-D24"></a>FP-D24 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible. Amends [FP-D16](#FP-D16) for a Mac.* **On a macOS host the floor builds a plain fork's program for darwin on the Mac's architecture, in a sealed macos-user capture, whatever `runtime` is configured. The build is the capture act running the fork's build line instead of an installer: as the sandbox account, under the capture's Seatbelt profile plus two denies that make it sealed, in a staging tree keyed by the build, and on the darwin floor's tools. A Mac whose macos-user act cannot run has no floor entry for the fork, and the reason names that act's step: `yolo macos-setup` for a missing sandbox account, and likewise for root, no `sandbox-exec`, or no terminal for sudo. A patched fork on a Mac still has none. `yolo capture <forked bin>` under the macos-user runtime builds the same darwin build.** Only the macos-user act makes darwin bytes: a container build on a Mac is a Linux build, which no program on the Mac runs. [§1](#1-goal-and-non-goals)'s non-goal forbids cross-compiling, not a native build for the notch's own platform. [§12](#12-what-this-does-not-license)'s "a pack may not build on the host" stands: the sandbox account is a jail (a dedicated macOS account), and [FP-D4](#FP-D4) already counts its staging home as a capture home. The seal is [FP-D9](#FP-D9) and [FP-D13](#FP-D13) carried to a backend with no network namespace and no binds: the sandbox account shares the host's network stack, so the profile denies every outbound connection to the loopback, where the host's services and every jail's loophole daemons listen, and the nix daemon's socket. The network beyond the loopback stays, for the build's dependencies. The run pipeline's macos-user arm returns before its first crossing site for a sealed launch, so the build is handed no context mount, host service, keeper, doorway, credential view, host bytes or jail daemon. The staging tree is `<capture root>/fork-<build id>`, never `<capture root>/<bin>`: an installer capture of the same program starts by deleting its own tree. The checkout is copied in by the invoking user, because it sits under that user's home, where the profile denies every read. The toolchain record names yolo, the darwin floor's store path and the macOS release, where a container build names its image. The toolchain is the darwin floor every macos-user launch builds, with the config's darwin `packages:`. The user config's `mise_tools` are excluded on both backends ([FP-D19](#FP-D19)), and installing a declared `node_floor` above the darwin floor's Node is settled by [FP-D26](#FP-D26) (unbuilt; until built, a build needing a higher Node fails as a build missing its toolchain does, [§9](#9-failure-modes)). The toolchain is rooted at a GC-root link in the build's own host staging directory, removed with it, never at the home's profile root a macos-user launch roots its closure at: the build's `packages:` are the user scope's alone, so building there would unroot a running session's closure. Hand-off H4 does not block this: the floor reads the host's own store. Reversible: `wireFloorBuild` (`cli/hostfloor.go`), the sealed arm of `runCaptureJail` (`cli/capturehost.go`), `runSealedMacosUser` (`cli/run/seal.go`), and `macosuser.RunForkBuildAct` with `SeatbeltSealedCaptureProfile` | 2026-10-05 | 2026-10-05: `Floor.BuildActUnavailable` and the darwin source arm of `recipeNoEntryReason` (`hostfloor/floor.go`), `wireFloorBuild` and `macBuildBlocked` (`cli/hostfloor.go`), `buildMode.runtime`, `forkBuildWorkspace` and `forkBuildPlatform` (`cli/forkbuild.go`), the sealed macos-user closure in `runCaptureJail`, `runSealedMacosUser`, and `BuildForkBuildPlan`, `ForkBuildPlanInvariants` and `RunForkBuildAct` (`macosuser/capture.go`). Tests: `TestAMacFloorBuildsAPlainForkThroughTheMacosUserAct` (`hostfloor/built_test.go`), `TestAMacHostLaunchOfAForkBuildsItAsTheSandboxAccount` (`cli/hostfloorfork_test.go`), `TestASealedForkBuildOnMacosUserReachesTheForkBuildAct` (`cli/capturenextstep_test.go`), `TestASealedMacosUserLaunchHandsTheBuildNothingOfTheHosts` (`cli/run/sealmacosuser_test.go`), the fork-build plan's tests in `macosuser/capture_test.go`. Review, 2026-10-06: `yolo capture <forked bin>` names only macos-user to its build jail, a container backend keeping the run pipeline's own resolution; the toolchain is rooted at the build's own link (`darwinpkg.MaterializeFloorAt`); a signal during the toolchain's nix stops it (`materializeForkToolchain`). Tests: `cli/forkbuildmac_test.go`, `macosuser/forkbuildact_test.go`, `darwinpkg/materializefloorat_test.go`. **MEASURED on a Mac 2026-10-17**, on a developer Mac (macOS 26.5, arm64) rather than `macos-user.yml`, which has not confirmed it ([the run's record](macos-user-suite-on-a-developer-mac.md#7-measurements-this-run-produced); such a run counts, with its host and date, by [OQ-DM4](macos-user-suite-on-a-developer-mac.md#decision-ledger)): `TestMacosUserSeatbeltSealedBuildProfileDeniesTheLoopbackAndTheNixDaemon` and `TestMacosUserHostFloorBuildsAForkFixtureForTheMac` both pass, and a real fork's build there — the maintainer's `pi-fork` built and ran on that host the same day (store key `943ddb47d55e9ab0`, 1m42s) |
+| <a id="FP-D25"></a>FP-D25 | *The maintainer's ruling, 2026-10-16; amends [FP-D24](#FP-D24) and [FP-D3](#FP-D3).* *"Patched forks definitely need to work on macOS user. Sure, we can refuse until then, but let's fix it now ASAP."* **FP-D24's "a patched fork on a Mac still has none" no longer holds as a goal: a patched fork gets a darwin build on macos-user**, its advance running with the sealed darwin build act as its builder ([`patched-forks.md` PF-D97](../reference/patched-forks.md#PF-D97)). **Until that build exists the launch keeps refusing**: [JR-D6](../reference/program-readiness.md#JR-D6) stands, and the refusal names `YOLO_RUNTIME=container yolo`, `YOLO_RUNTIME=podman yolo` and `YOLO_ALLOW_MISSING_PROGRAMS=1 yolo`. A macos-user launch now runs the fork half of the build slot, so a PLAIN fork is delivered there too, and FP-D3's line remains only for a fork with no build | 2026-10-16 | [§8](#8-notch-coverage-and-the-one-that-does-not-exist) | 2026-10-16: `runForkBuildSlotAndRefusals` on the macos-user arm and `jailPlatform` (`cli/run`), delivered keys staged (`macosUserCaptures`), the sealed arm and the fork-build child carrying a fork's build line, id and runtime (`cli/capturehost.go`, `cli/forkbuildchild.go`), and the Mac floor's patched gate and advance runtime (`hostfloor/floor.go`, `cli/hostfloor.go`). Tests: `cli/run/macosuserforkslot_test.go`, `cli/patchedforkmac_test.go`, `cli/forkbuildchildmac_test.go`, `cli/hostfloorpatchedmac_test.go`. **MEASURED on a Mac 2026-10-17**, on a developer Mac (macOS 26.5, arm64) ([the record](macos-user-suite-on-a-developer-mac.md#7-measurements-this-run-produced)), and **confirmed on GitHub-hosted Mac CI (`macos-user.yml`) 2026-11-11** (runs `42951350259` and `43120634525`; [`patched-forks.md` §14](../reference/patched-forks.md#14-unbuilt-and-unmeasured)): all three hermetic cells of `integration/macosuserpatchedfork_test.go` pass |
+| <a id="FP-D26"></a><a id="OQ-FP11"></a>FP-D26 ([OQ-FP11](#OQ-FP11)) | *Designer decision (reversible by the owner).* **On a Mac fork build, install the resolved program's `node_floor` before the build line whenever the darwin floor's Node does not already satisfy it, into a sibling `mise` directory outside the capture.** Mirrors container builds ([FP-D9](#FP-D9), [FP-D19](#FP-D19)): user config `mise_tools` remain excluded, while a pack-declared `node_floor` (the fork's own if declared, else its base's, [FP-D10](#FP-D10)) is honored. When the materialized darwin floor's Node (currently `nodejs_24`) already satisfies `node_floor` — true for every shipped pack today, where the highest is `pi`'s `22.19` — no `mise` invocation or download occurs. When `node_floor` exceeds the darwin floor's Node, the build script installs that Node via `mise` with `MISE_DATA_DIR`, `MISE_CACHE_DIR`, `MISE_STATE_DIR` and `MISE_CONFIG_DIR` under `<capture root>/fork-<id>/mise` (a sibling of `home/`, never walked by the capture driver and deleted with the staging tree) and prepends its `bin` ahead of the darwin floor on `PATH`; the macos-user provisioning stage is not reused because its tier layout links capture surfaces out of `home/`. Adds no host-side read and keeps the sealed Seatbelt profile unchanged. If `mise` fails to install the required floor, the build fails before running the build line ([§9](#9-failure-modes) *Build fails*) rather than running on the older Node. Rejected alternatives: **(b) refuse before building** (breaks container↔Mac parity for forks needing a newer Node) and **(c) leave it as built** (fails with an opaque build error and diverges from container builds) | 2026-12-02 | [§8](#8-notch-coverage-and-the-one-that-does-not-exist), [§11](#11-sequencing) | — (unbuilt; Mac measurement of sealed-profile `mise` install owed) |

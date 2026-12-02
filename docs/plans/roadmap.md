@@ -142,6 +142,15 @@ needs a ruling or a Mac sits in the others.
      `needs`, so `packs = ["copilot", "bedrock"]` and `["omp", "bedrock"]` carry plain `-p bedrock`
      (and `-p bedrock-key`) through the bridge without adding `bedrock` or an idle bridge to
      non-Bedrock jails.
+   - [Mac fork build `node_floor` parity (`FP-D26`)](../design/forked-programs-as-packs.md#FP-D26):
+     [OQ-FP11](../design/forked-programs-as-packs.md#OQ-FP11) is settled as designer decision
+     [FP-D26](../design/forked-programs-as-packs.md#FP-D26) (reversible by the owner): when a fork's
+     resolved `node_floor` exceeds the darwin floor's Node, install it via `mise` into a sibling
+     `<capture root>/fork-<id>/mise` directory outside the capture before running the build line (no
+     `mise` run when the darwin floor already satisfies `node_floor`; user `mise_tools` remain
+     excluded under [FP-D19](../design/forked-programs-as-packs.md#FP-D19)). Also still owed:
+     rerunning the Linux [host-notch measurement](../design/forked-programs-as-packs.md#host-notch-measurement)
+     once the maintainer names the motivating fork (and a native-addon build).
 
 ## Independent design review
 
@@ -185,9 +194,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    tell each workspace's agent exactly how to finish a change according to the grants that workspace was approved.
 
 8. Rulings holding other builds:
-   [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); [whether a Mac fork build
-   installs its base's `node_floor` first](../design/forked-programs-as-packs.md#OQ-FP11), beside the maintainer
-   naming the real forked program its measurement needs; and [the boundary broker's write kinds for every
+   [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); and [the boundary broker's write kinds for every
    workspace](../design/boundary-broker.md#OQ-BB23).
 
 9. [The slot split's migration window](../design/slots-and-contributions.md#OQ-D6) — `exposes`,
