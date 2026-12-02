@@ -1,7 +1,7 @@
 ---
 title: "A storybook for startup messages: see each line, where it comes from, and how it reads"
-date: 2026-11-17
-status: draft
+date: 2026-12-02
+status: in-review
 stage: DESIGN
 next: "Review the Stage 1 design without treating OQ-SMG1 as a prerequisite; planning and implementation require separate authorization. The maintenance-rule choice gates only Stage 4."
 tags: [design, startup, messages, terminal, gallery, storybook, dev-tooling]
@@ -10,7 +10,7 @@ summary: "Proposed local startup-message gallery: package-owned Go caller captur
 
 # A storybook for startup messages: see each line, where it comes from, and how it reads
 
-**Status:** 2026-11-17. Design only; nothing is built or authorized for implementation. The [source grounding](../research/startup-message-gallery-grounding.md) retains the bounded survey at `a2b6554ce4439fb695ccdf85ab9a9649a0f9ad2c`; the cited capture, renderer and scope-gate seams are unchanged at `7883c182dd61aaf53d0b3e0c934f39ddfc569bff` and were checked for publication. New package, file and recipe names are proposals. [Unverified assumptions](#unverified-assumptions) remain engineering checks, not owner decisions.
+**Status:** 2026-12-02. Design only; nothing is built or authorized for implementation. Audited against the tree at `48008e86aa2db6c3443698f37cf750ea960a67ca`; the [source grounding](../research/startup-message-gallery-grounding.md) retains the 2026-11-17 baseline survey at `a2b6554ce4439fb695ccdf85ab9a9649a0f9ad2c`. New package, file and recipe names are proposals. Remaining [unverified assumptions](#unverified-assumptions) are planner/builder checks, not owner decisions.
 
 > **In short.** Review startup output through captures of real Go callers in synthetic worlds, not a second layer of message wording. A local static page makes bytes, origins and before/after differences visible without claiming to reproduce every terminal.
 
@@ -37,7 +37,7 @@ It decides how startup messages become visible, traceable and reviewable:
 
 It does not:
 
-- change any message wording, or fix the misleading `.git/config` attribution described in [Stage 1](#design-stages) — the gallery makes that visible, and a later change fixes it;
+- change any message wording or broker gate behavior — the gallery makes what the code emits visible, and later changes fix it;
 - add a quiet mode, a density switch, or any way to drop a required disclosure ([OQ-RO3](../reference/report-tiers.md#why-its-this-way) and the pack read/exec trust disclosures hold);
 - require converting every emitter to a new logging framework or event bus;
 - authorize building the gallery now, or reordering the broker/MCP priorities;
@@ -110,6 +110,8 @@ These gallery-specific meanings are **coined here**. They describe proposed evid
 
 ## The decisions
 
+Each `D-SMG` entry below is a **designer choice** (not an owner ruling) that the owner may overturn; standing owner rulings such as [OQ-RO3](../reference/report-tiers.md#why-its-this-way) are cited separately.
+
 ### D-SMG1. Scenarios live with the code they drive; captures live in one place
 
 A scenario is Go, in a `_test.go` file of the package that owns the entry. It has to be there: entries such as `changePrompter` are unexported, and the fakes already exist in those test files.
@@ -123,7 +125,7 @@ A scenario declares:
 - required facts, and for a refusal the expected next step;
 - effect expectations: files that may change, commands the fake exec seam may see.
 
-A small shared package, proposed as `internal/messagegallery`, owns the schema, the recorder, validation, canonical encoding and the generator. Captures are written to one directory, proposed as `internal/messagegallery/captures/<domain>/<id>.json`, so the generator reads one tree.
+A small shared package, proposed as `internal/messagegallery`, owns the schema, the recorder, validation, canonical encoding and the generator. Captures are written to one directory, proposed as `internal/messagegallery/captures/<domain>/<id>.json`, so the generator reads one tree. Each package's capture tests write only its own scenario files under the update variable, so concurrent `go test ./...` runs never contend on a shared capture file.
 
 A central scenario file was rejected. It could not reach unexported entries, and it would become the second place every message change has to be made.
 
@@ -185,7 +187,7 @@ A function-level symbol cannot tell two prints in one function apart, so the cap
 
 1. At capture time the recorder has the emitter frame's file and line. The capture test is compiled from the working tree, so that file is the source that ran.
 2. The harness parses that one file and finds the enclosing top-level declaration. Closures belong to the declaration that contains them, so the compiler's `func1` names are not used.
-3. Inside that declaration it lists the emit calls in source order. An emit call is a call expression in one of the census's listed forms: a `richtext.Printer` method, the launch console's `print`/`printf` wrappers, `fmt.Fprint`, `fmt.Fprintf` or `fmt.Fprintln`, `io.WriteString`, or a direct `Write` on a writer. The planner fixes the list.
+3. Inside that declaration it lists the emit calls in source order. An emit call is a call expression in one of the census's listed forms: a `richtext.Printer` method, the launch console's `print`/`printf`/`verbatim` wrappers, `fmt.Fprint`, `fmt.Fprintf` or `fmt.Fprintln`, `io.WriteString`, or a direct `Write` on a writer. The planner fixes the list.
 4. The frame's line selects the innermost listed call whose source span contains it. The site is that call's ordinal, written `pkg.Decl#N`, with the call form beside it.
 
 Three outcomes are not hidden:
@@ -208,10 +210,10 @@ A capture stores raw bytes per segment. [ANSI control sequences](https://en.wiki
 
 | View | Content | Honest claim |
 | :--- | :--- | :--- |
-| **Styled** | Bytes converted by a small Go converter that understands only the SGR codes `richtext` emits, carriage return, and erase-line | "What these bytes mean under the subset yolo emits" |
+| **Styled** | Bytes converted by a small Go converter that understands only the SGR codes `richtext` and `progress/tail` emit (including dim/reset), carriage return (`\r`), erase-line (`\x1b[K`, `\x1b[2K`), and cursor-up (`\x1b[<N>A` for multi-line live tails) | "What these bytes mean under the subset yolo emits" |
 | **Escapes visible** | Every control byte shown as a visible token, in the manner of `termsafe.Visible` | "Exactly what was written" |
 | **Plain** | The no-TTY variant's own bytes | "What a pipe or log receives". It is a real capture, not the styled view with color stripped, because production chooses differently when there is no terminal. |
-| **Final frame** | For progress: the screen state after applying carriage returns and erases at each clock step | "What remained on the line at each tick" |
+| **Final frame** | For progress: the screen state after applying carriage returns, erases and cursor-up redraws at each clock step | "What remained in the live region at each tick" |
 | **Persistent log** | Non-transient segments only | "What the launch log keeps" |
 
 Rules for the preview:
@@ -235,7 +237,7 @@ The committed artifact is the capture JSON. The HTML is written to an ignored di
 
 A committed HTML page was rejected for two reasons. It would carry line numbers and so go stale on every unrelated edit. It would also add a large generated diff to every wording change. The JSON diff is the reviewable record: a pull request that changes a message shows the changed bytes.
 
-A new recipe, proposed as `just dev-messages`, runs the capture tests in compare mode, generates the page, and serves it on loopback beside `dev-storybook`. It starts nothing else.
+A new recipe, proposed as `just dev-messages`, runs the capture tests in compare mode, generates the page, and serves it on `127.0.0.1:8766` (default port beside `dev-storybook`'s `8765`, overridable as a recipe argument). It starts nothing else. An empty capture directory generates a valid page stating "0 scenarios" rather than failing.
 
 The generator is a library inside `internal/messagegallery`. It has no `main` package and is not a `yolo` subcommand. It runs through one operator-only test, proposed as `TestWriteGallery`, which does nothing unless an output directory is named in the environment. The recipe is the only caller. This is the same route the approval gallery uses: generation through a focused `go test`. The import gate in [D-SMG8](#d-smg8-generation-has-no-side-effects-and-the-harness-checks-rather-than-trusts) therefore has no exception to make.
 
@@ -245,7 +247,7 @@ The page offers:
 
 - **Search** over wording, scenario title, domain, emitter and entry.
 - **Filters** by domain, evidence class, stream, outcome (proceeds, asks, refuses), and "has findings".
-- **Source navigation.** Each segment shows `path:line` and symbol as copyable text, for emitter and wording site. It is also an editor link built from a template, with a VS Code style default and an environment override. Absolute paths are safe because the page is local and uncommitted.
+- **Source navigation.** Each segment shows `path:line` and symbol as copyable text, for emitter and wording site. It is also an editor link built from a template, with a `vscode://file/{path}:{line}` default and an environment override (exact variable name delegated to the planner). Absolute paths are safe because the page is local and uncommitted.
 - **Side-by-side comparison** in three modes:
   - two variants of one scenario, for example 60 against 120 columns;
   - two scenarios, for example declaration-only change against genuine root addition;
@@ -288,7 +290,7 @@ The source files read are only those a baseline capture names: the files of its 
 | The working tree has uncommitted changes | Normal. The working pane is headed "working tree: `<HEAD commit>` plus uncommitted changes". |
 | The baseline ref is `HEAD` and the tree is clean | Every scenario is "unchanged", and the page says so |
 
-Each capture carries a schema version number for this purpose.
+Each capture carries an integer schema version number starting at `1` for this purpose.
 
 Each tile also shows "capture last changed at `<commit>`" where Git history is available, from one bounded log read of that capture file. Captures are committed together with the source that produced them, so that commit is the exact source the recorded behavior belongs to.
 
@@ -368,7 +370,7 @@ Seed notes for the planner, not a plan. Each stage is useful alone, and none req
 | Stage | Contents | Why this order |
 | :--- | :--- | :--- |
 | **1. Scope-prompt trio** | Recorder, schema, validation, capture compare/update, generator, `dev-messages`, source index, emit-site identity, variant side-by-side, baseline comparison. `sync` segments only. Three `caller` scenarios through the approval gate that today's `changePrompter` serves: (a) a selected call broker whose capability is inactive or empty; (b) an active broker whose declaration metadata changed while its admitted roots did not, with workspace config unchanged; (c) a true root addition. Each has a control variant in which the identical state is already approved. Where a scenario asks, its variants are interactive no, end-of-input and unattended refusal. | The motivating confusion. It exercises streams, record preservation, the next step on refusal, and the emitter/wording split. |
-| **2. Contrast set** | Config change with no/EOF/refusal; one before/after argv disclosure; fork and extension inventory with the attach contrast; one required-service failure; warm and cold progress with frames. `driven` and `async` segments with witness marks. Width seam for `approvalPresentationWidth`. First `helper` scenarios for pathological widths. | The packet's evaluation set. It adds transient output, the clock, and non-synchronous evidence. |
+| **2. Contrast set** | Config change with no/EOF/refusal; one before/after argv disclosure; fork and extension inventory with the attach contrast; one required-service failure; warm and cold progress with multi-line live tails (`progress/tail`) and guarded interleaved output (`progress.Guard`). `driven` and `async` segments with witness marks. Width seam for `approvalPresentationWidth`. First `helper` scenarios for pathological widths. | The packet's evaluation set. It adds transient output, multi-line live redraws, the clock, and non-synchronous evidence. |
 | **3. Whole startup** | First `Run`-level narrative, the tally, baseline comparison, computed findings, the census and coverage page | Needs Stage 1 and 2 families to exist before a narrative means anything |
 | **4. Widening** | Per-domain expansion, entrypoint and boot-log lanes, the gate chosen under [OQ-SMG1](#OQ-SMG1), optional `native` captures, a shared index page with the approval gallery | Open-ended. Driven by which domains the owner wants to rewrite next. |
 
@@ -376,7 +378,13 @@ Seed notes for the planner, not a plan. Each stage is useful alone, and none req
 
 "Does not ask" is a first-class result. The tile shows the scenario, its story, the empty screen, and the unchanged record. It does not go blank or missing.
 
-At the [source the packet inspected](../research/startup-message-gallery-grounding.md#2-the-scope-prompt-trio), unchanged in the named scope-gate seams at `7883c182`, a non-dormant source in scenario (b) asks. The header reads "Repository scope changed", the root counts are zero, and `scopeBlock` attributes the declared-root source to "this workspace's .git/config". If Stage 1 lands on that behavior, the capture records it as it is, and the capture commit pins the source version it belongs to. It does not fix the message or the gate.
+At `48008e86`, `compareScope` (`internal/config/scopeapproval.go`) produces:
+
+- **Scenario (a):** an inactive/empty call-broker declaration with no concrete roots and no prior record is skipped and does not ask.
+- **Scenario (b):** a non-dormant active broker whose declaration metadata changed while admitted roots did not still asks with header `"Repository scope changed since last run:"`, discarding `scopeBlock` and zero root counts in favor of `compareScope`'s `"selected call-broker declaration for <source>:"` diff lines.
+- **Scenario (c):** a true root addition asks with `scopeBlock`'s labeled root block and counts.
+
+If Stage 1 lands on that behavior, the capture records it as it is, and the capture commit pins the source version it belongs to. It does not fix the message or the gate.
 
 If the broker work lands first, or later, and (a) or (b) stop prompting, the capture update shows the change. The baseline comparison then reads "asked at `<commit>`" against "does not ask" now. The gallery does not go red to demand the old prompt back, and it does not keep the old capture alive.
 
@@ -384,25 +392,23 @@ The planner captures whatever the tree does on the day Stage 1 is built. Which o
 
 ## Decision Ledger
 
-The architecture entries below are the draft's engineering choices, **not implementation authorization**.
-Every gallery mechanism is unbuilt. The standing constraints are already authoritative; source links
-below identify their authority rather than claiming the proposed harness enforces them today.
+The `D-SMG` and [`OQ-SMG2`](#decision-ledger) entries below are **designer choices** that the owner may overturn, **not owner rulings** and **not implementation authorization**. Every gallery mechanism is unbuilt. The standing constraints are already authoritative; source links below identify their authority rather than claiming the proposed harness enforces them today.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| — | No quiet launch or suppression of required trust disclosures | Standing | [Report contract](../reference/report-tiers.md#why-its-this-way); [scope boundaries](#what-this-decides-and-what-it-does-not) | Existing rule; gallery unbuilt |
-| — | Design only; no gallery code or priority change to broker/MCP work | 2026-11-17 | [Scope boundaries](#what-this-decides-and-what-it-does-not) | Publication only |
-| D-SMG1 | Package-owned scenarios, centralized captures and two-way orphan gate | 2026-11-17 | [Scenario ownership](#d-smg1-scenarios-live-with-the-code-they-drive-captures-live-in-one-place) | — |
-| D-SMG2 | Caller/helper/native evidence; computed sync/driven/async attribution; prior witness for non-synchronous segments; compare by default | 2026-11-17 | [Evidence](#d-smg2-evidence-is-captured-from-production-callers-in-three-labelled-classes) | — |
-| D-SMG3 | Emitter from stack, physical emit-call identity as declaration plus ordinal, wording from source; no committed lines | 2026-11-17 | [Source mapping](#d-smg3-source-mappings-come-from-the-call-stack-and-the-syntax-tree-never-from-hand-written-line-numbers) | — |
-| D-SMG4 | Byte-faithful views, marked overflow, no unknown-escape interpretation | 2026-11-17 | [Preview](#d-smg4-the-preview-shows-the-bytes-it-does-not-pretend-to-be-a-terminal) | — |
-| D-SMG5 | Local Go static HTML; operator-only generator test; source-bound panes through bounded read-only Git | 2026-11-17 | [Local generation](#d-smg5-the-page-is-static-html-generated-locally-and-not-committed) | — |
-| D-SMG6 | Edit in Go; no UI wording overrides | 2026-11-17 | [Edit loop](#d-smg6-editing-happens-in-go-the-loop-is-edit-regenerate-look-commit) | — |
-| D-SMG7 | Captured-call deletion, lost disclosures and ordering regressions fail; per-site census with five statuses | 2026-11-17 | [Drift controls](#d-smg7-deleting-a-caller-turns-a-capture-test-red) | — |
-| D-SMG8 | Injected effects, test-local environment and post-run checks; refuse-first sanitization and production-import gate | 2026-11-17 | [Safety](#d-smg8-generation-has-no-side-effects-and-the-harness-checks-rather-than-trusts) | — |
-| D-SMG9 | Narratives captured, never fabricated by stitching; tallies/dimming without launch-output hiding | 2026-11-17 | [Narratives](#d-smg9-a-narrative-shows-a-whole-startup-with-every-line-owned-and-counted) | — |
-| OQ-SMG2 | Withdrawn: public publication is outside scope; local-only, with any future publication separately designed | 2026-11-17 | [Local generation](#d-smg5-the-page-is-static-html-generated-locally-and-not-committed) | — |
-| — | Scope trio records actual gate behavior, not prompt-policy assertions; broker authority stays separate | 2026-11-17 | [Stages](#design-stages) | — |
+| — | No quiet launch or suppression of required trust disclosures (standing owner rule) | Standing | [Report contract](../reference/report-tiers.md#why-its-this-way); [scope boundaries](#what-this-decides-and-what-it-does-not) | Existing rule; gallery unbuilt |
+| — | Design only; no gallery code or priority change to broker/MCP work (designer scope boundary; owner may overturn) | 2026-11-17 | [Scope boundaries](#what-this-decides-and-what-it-does-not) | Publication only |
+| D-SMG1 | Designer choice (owner may overturn): package-owned scenarios, centralized captures, per-file update ownership and two-way orphan gate | 2026-11-17 | [Scenario ownership](#d-smg1-scenarios-live-with-the-code-they-drive-captures-live-in-one-place) | — |
+| D-SMG2 | Designer choice (owner may overturn): caller/helper/native evidence; computed sync/driven/async attribution; prior witness for non-synchronous segments; compare by default | 2026-11-17 | [Evidence](#d-smg2-evidence-is-captured-from-production-callers-in-three-labelled-classes) | — |
+| D-SMG3 | Designer choice (owner may overturn): emitter from stack, physical emit-call identity as declaration plus ordinal, wording from source; no committed lines | 2026-11-17 | [Source mapping](#d-smg3-source-mappings-come-from-the-call-stack-and-the-syntax-tree-never-from-hand-written-line-numbers) | — |
+| D-SMG4 | Designer choice (owner may overturn): byte-faithful views (including `progress/tail` cursor-up/erase-line), marked overflow, no unknown-escape interpretation | 2026-12-02 | [Preview](#d-smg4-the-preview-shows-the-bytes-it-does-not-pretend-to-be-a-terminal) | — |
+| D-SMG5 | Designer choice (owner may overturn): local Go static HTML; operator-only generator test; source-bound panes through bounded read-only Git | 2026-11-17 | [Local generation](#d-smg5-the-page-is-static-html-generated-locally-and-not-committed) | — |
+| D-SMG6 | Designer choice (owner may overturn): edit in Go; no UI wording overrides | 2026-11-17 | [Edit loop](#d-smg6-editing-happens-in-go-the-loop-is-edit-regenerate-look-commit) | — |
+| D-SMG7 | Designer choice (owner may overturn): captured-call deletion, lost disclosures and ordering regressions fail; per-site census with five statuses | 2026-11-17 | [Drift controls](#d-smg7-deleting-a-caller-turns-a-capture-test-red) | — |
+| D-SMG8 | Designer choice (owner may overturn): injected effects, test-local environment and post-run checks; refuse-first sanitization and production-import gate | 2026-11-17 | [Safety](#d-smg8-generation-has-no-side-effects-and-the-harness-checks-rather-than-trusts) | — |
+| D-SMG9 | Designer choice (owner may overturn): narratives captured, never fabricated by stitching; tallies/dimming without launch-output hiding | 2026-11-17 | [Narratives](#d-smg9-a-narrative-shows-a-whole-startup-with-every-line-owned-and-counted) | — |
+| OQ-SMG2 | Designer scope withdrawal (owner may overturn): public publication is outside scope; local-only, with any future publication separately designed | 2026-11-17 | [Local generation](#d-smg5-the-page-is-static-html-generated-locally-and-not-committed) | — |
+| — | Designer choice (owner may overturn): scope trio records actual gate behavior, not prompt-policy assertions; broker authority stays separate | 2026-11-17 | [Stages](#design-stages) | — |
 
 ## Acceptance scenarios
 
@@ -413,7 +419,7 @@ Each is a statement a later implementation must make true. "Red" means a failing
 | # | Scenario | Expected |
 | :--- | :--- | :--- |
 | A1 | Search the gallery for "Repository scope changed" | The scope scenarios that actually print it appear. The header's emitter is `changePrompter.PromptReport`; scope-block segments instead name `printScopeBlock`, with `PromptReport` in their caller chain and `scopeBlock` as wording site. |
-| A2 | Open the active-metadata-change scenario while the tree still prompts for it | The story explains that a changed declaration, not a root change, caused the prompt. The block's wording site is `scopeBlock`. The config-origin column is distinct from both. |
+| A2 | Open the active-metadata-change scenario while the tree still prompts for it | The story explains that a changed declaration, not a root change, caused the prompt. The declaration block's wording site is `compareScope` (while root-addition blocks in scenario (c) trace to `scopeBlock`). The config-origin column is distinct from both. |
 | A3 | Move a wording function fifty lines down and regenerate | No capture changes. The page's line links point at the new lines. |
 | A4 | Rename the emitting function | The owning package's capture comparison is red until captures are updated. The diff shows only the symbol. |
 | A5 | A wording match is ambiguous | All candidates are listed. A scenario pin picks one. A pin that stops matching is red. |
@@ -465,7 +471,7 @@ Each is a statement a later implementation must make true. "Red" means a failing
 | C7 | A fixture value containing an OSC clipboard sequence, declared `hostile-input` | The styled view shows a visible token. Nothing is interpreted. No link is created from it. |
 | C8 | The same value without the declaration | The validator rejects the capture |
 | C9 | Warm step | The capture shows no screen output. The tile says "silent by design". |
-| C10 | Cold step | Frames at the grace, heartbeat and result ticks are shown with fake-clock offsets. The persistent-log view omits the transient redraws. |
+| C10 | Cold step with live tail | Frames at the grace, heartbeat, multi-line tail redraw (`\x1b[2K`, `\x1b[<N>A`) and result ticks are shown with fake-clock offsets. The persistent-log view omits the transient redraws. |
 | C11 | A successful check recorded log-only | It appears in the log-only lane, marked "not on screen", and is not counted in the screen tally |
 | C12 | A payload on stdout | It sits in its own lane. The merged view preserves recorded order. |
 
@@ -541,16 +547,16 @@ Stages 1–3 do not depend on this choice. [OQ-SMG2](#decision-ledger) is withdr
 
 ## Unverified assumptions
 
-These were not checked in source for this document. The planner confirms each before relying on it.
+Rows marked verified were checked against `48008e86aa2db6c3443698f37cf750ea960a67ca`. The remaining rows are planner/builder checks to confirm before relying on them.
 
 | # | Assumption | If false |
 | :--- | :--- | :--- |
-| U1 | The entries named for Stage 1 and 2 take their output writers by injection, so a recording writer can be handed in | That emitter is `uncovered` until it takes a writer; Stage 1 may need one small seam |
-| U2 | Resolved for publication: the proposed local output is ignored; `git check-ignore` confirms it | Keep generated HTML ignored; never add it to the tracked design |
-| U3 | Resolved for publication: `YOLO_NO_AUTO_CAPTURE`, `YOLO_NO_PROGRAM_READINESS` and `YOLO_NO_UPDATE_CHECK` exist; [grounding](../research/startup-message-gallery-grounding.md#4-bounded-safety-checks) links their source | Their existence is not proof a new scenario is effect-free; D-SMG8's third layer still checks effects |
+| U1 | Verified at `48008e86`: Stage 1 (`changePrompter.PromptReport` / `printChangeRefusal` via `Options.Stderr`) and Stage 2 (`injectLaunchFlagsDisclosed`, `patchedtrees`, `entrypoint.Env.Stderr`, `progress.Config` + `io.Writer`) entries accept injected output writers; only `approvalPresentationWidth` still probes `os.Stderr.Fd()`, which [D-SMG4](#d-smg4-the-preview-shows-the-bytes-it-does-not-pretend-to-be-a-terminal) tracks | Any new entry that writes straight to `os.Stderr` stays `uncovered` until it takes a writer |
+| U2 | Verified: the proposed local output `.yolo/durable/message-gallery/` is Git-ignored (`.gitignore:4`) | Keep generated HTML ignored; never add it to the tracked design |
+| U3 | Verified: `YOLO_NO_AUTO_CAPTURE`, `YOLO_NO_PROGRAM_READINESS` and `YOLO_NO_UPDATE_CHECK` exist; [grounding](../research/startup-message-gallery-grounding.md#4-bounded-safety-checks) links their source | Their existence is not proof a new scenario is effect-free; D-SMG8's third layer still checks effects |
 | U4 | The `Run`-level fakes behind `patchedtreescallsite_test.go` can carry a narrative of useful length | The first narrative covers a shorter span and says where it stops |
-| U5 | Every segment from the Stage 1 entries is synchronous: the entry is on the stack at the write | That scenario waits for Stage 2's witness rules; Stage 1 picks another variant |
-| U6 | No existing helper computes terminal cell width | If one exists, use it for the column flag in place of the "approximate" label |
+| U5 | Verified at `48008e86`: `changePrompter.PromptReport` and `printChangeRefusal` in `internal/cli/run/preflight.go` write synchronously on the caller goroutine | If a later edit adds asynchronous writes, that scenario waits for Stage 2's witness rules |
+| U6 | Verified at `48008e86`: no Unicode cell-width helper exists in `go.mod` (`internal/cli/stores/render.go`'s `cellWidth` is `utf8.RuneCountInString`) | If a cell-width helper is added later, use it in place of the "approximate" label |
 | U7 | Matching literal fragments finds the wording site for most lines | More pins are needed; the pin check keeps them honest |
 | U8 | The line Go reports for a call that spans several source lines falls inside that call expression's span | The innermost-containing-span rule misses; such sites show as ambiguous or as a census miss until the mapping rule is adjusted |
 | U9 | Frame file paths can be resolved to working-tree files from the module root, including when tests are built with path trimming | The harness needs the module path prefix stripped before lookup |
