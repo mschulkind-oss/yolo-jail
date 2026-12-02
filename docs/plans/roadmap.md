@@ -113,6 +113,15 @@ needs a ruling or a Mac sits in the others.
      netns, and corrects the briefing; on `seatbelt-yolo-account`, `DarwinHomeLayout` links each new
      top-level `host_files` folder per workspace into `<sidecar>/writable-home/<top>`, and
      `setupcensus` is updated to match.
+   - [Pi active profile set limits and upstream `pi-subagents` ask (`PAS-D8`, `PAS-D9`)](../design/simultaneous-auth-and-pack-isolation.md#35-settled-limits-and-upstream-follow-up-pas-d8-pas-d9):
+     [OQ-PAS3](../design/simultaneous-auth-and-pack-isolation.md#OQ-PAS3) and
+     [OQ-PAS4](../design/simultaneous-auth-and-pack-isolation.md#OQ-PAS4) are settled as designer
+     decisions [PAS-D8](../design/simultaneous-auth-and-pack-isolation.md#PAS-D8) and
+     [PAS-D9](../design/simultaneous-auth-and-pack-isolation.md#PAS-D9) (reversible by the owner):
+     document the extension's [§3.4](../design/simultaneous-auth-and-pack-isolation.md#34-what-the-extension-cannot-close)
+     limits in `userguide/guides/providers-and-models.md` and graduate the design doc to
+     `docs/reference/`; maintainer files a small upstream `pi-subagents` issue for a multi-owner
+     required-child-extension registry.
 
 ## Independent design review
 
@@ -147,8 +156,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    `yolo host`](../design/claude-keychain-at-host.md), so a Mac's `yolo host` has no one MCP sign-in until they are
    ruled; its Mac checks size the second.
 
-5. Calls that had no filed home until 2026-11-12: [the pi extension's leaks](../design/simultaneous-auth-and-pack-isolation.md#OQ-PAS3)
-   with [OQ-PAS4](../design/simultaneous-auth-and-pack-isolation.md#OQ-PAS4); [the color pass's frozen `yolo run`
+5. Calls that had no filed home until 2026-11-12: [the color pass's frozen `yolo run`
    progress golden](cli-visual-polish.md#OQ-VP1); [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2);
    [whether a successful `yolo host apply --assert` names a next command](../reference/report-tiers.md#OQ-RO10); and
    the 2026-09-26 open-source audit's four calls, [OQ-OS1](open-source-hygiene.md#OQ-OS1) to

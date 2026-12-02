@@ -1,9 +1,9 @@
 ---
 title: "An active Pi profile must constrain supported model calls, not saved logins"
 date: 2026-10-06
-status: in-review
-stage: DESIGN
-next: "Rule OQ-PAS3 (the maintainer's review of the extension's leaks in §3.4) and OQ-PAS4 (whether to ask pi-subagents for a registry several extensions can share); then graduate to a reference doc"
+status: accepted
+stage: DECIDED
+next: "Document the §3.4 limits of a Pi active profile set in userguide/guides/providers-and-models.md (PAS-D8) and graduate to a reference doc; maintainer files the upstream pi-subagents multi-owner registry issue (PAS-D9)"
 tags: [pi, profiles, credentials, codex-auth, packs]
 summary: "An active Pi profile set is enforced by a Pi extension yolo ships, which puts a blocking provider in place of every provider outside the set; rendered selection, pack closure, broker preparation and Pi's saved logins are separate authorities."
 ---
@@ -13,6 +13,8 @@ summary: "An active Pi profile set is enforced by a Pi extension yolo ships, whi
 **Status:** 2026-12-02. Owner policy is settled ([OQ-PAS1](#decision-ledger)); the enforcement point
 is ruled ([OQ-PAS2](#decision-ledger): an extension yolo ships, never a Pi fork) and built as
 [`yolo-provider-policy.js`](../../packs/pi/home/.pi/agent/extensions/yolo-provider-policy.js) ([PAS-D1](#decision-ledger), [PAS-D7](#decision-ledger)).
+The remaining disposition calls ([PAS-D8](#PAS-D8), [PAS-D9](#PAS-D9)) are settled as designer
+decisions (reversible by the owner); user-guide documentation of the [§3.4](#34-what-the-extension-cannot-close) limits is awaiting build.
 MEASURED: inside stock npm Pi 1.0.1's own runtime (re-verified 2026-12-02 at `f9d9d839e36a`) and yolo's Pi 1.0.4 build, offline, with no model called.
 The [startup flag repair](model-lists-and-pickers.md#1411-pis-provider-flag-travels-only-with-an-explicit-model-built-2026-10-07) remains separate and does not restrict calls.
 
@@ -30,7 +32,8 @@ auth before every request, so each one ends with yolo's denial.
 
 **Start at [§3](#3-accepted-provider-use-policy)** — the boundary, how the extension holds it, and its leaks.
 
-**Needs your ruling:** [OQ-PAS3](#OQ-PAS3) (do the leaks in [§3.4](#34-what-the-extension-cannot-close) stand as documented limits) and [OQ-PAS4](#OQ-PAS4) (whether to ask pi-subagents for a registry several extensions can share).
+**Needs your ruling:** None. ([PAS-D8](#PAS-D8) and [PAS-D9](#PAS-D9) are settled as designer
+decisions that the owner may overturn.)
 
 **Reads with:** [`active-provider-sets.md`](active-provider-sets.md) (active-set semantics),
 [`providers.md`](../reference/providers.md) (credential delivery),
@@ -209,43 +212,36 @@ Measured in stock Pi 1.0.1 or read in upstream `70759f48`:
 - **In-process SDK runtimes** created without loading extensions, and direct `pi-ai` calls.
 - **An old Pi** without `registerNativeProvider` (before 0.81.0) cannot take the block, and is warned.
 
+### 3.5 Settled limits and upstream follow-up (`PAS-D8`, `PAS-D9`)
+
+Both remaining disposition questions are settled as **designer decisions (2026-12-02, reversible by
+the owner)**:
+
+1. **The [§3.4](#34-what-the-extension-cannot-close) leaks stand as documented limits ([PAS-D8](#PAS-D8),
+   settling [OQ-PAS3](#OQ-PAS3); user-guide note unbuilt).** Option A: nothing further is built in
+   yolo to close them (no launch-side `--no-extensions` refusal or credential-read suppression).
+   Each item is a credential read, an explicit user CLI subcommand, an explicit opt-out flag, an
+   older Pi, or trusted in-process code rather than a normal supported model call
+   ([OQ-PAS1](#decision-ledger)), and closing most of them would require a Pi fork
+   ([OQ-PAS2](#decision-ledger)).
+   - **Follow-up:** document these limits in
+     [`userguide/guides/providers-and-models.md`](../../userguide/guides/providers-and-models.md)
+     beside Pi's active profile set behavior (what the extension blocks — normal supported model
+     calls without touching saved logins — and the [§3.4](#34-what-the-extension-cannot-close)
+     limits), then graduate this design doc to `docs/reference/`.
+
+2. **Ask `pi-subagents` upstream for a multi-owner required-child-extension registry ([PAS-D9](#PAS-D9),
+   settling [OQ-PAS4](#OQ-PAS4); maintainer action).** Option A: file a small upstream issue on
+   `pi-subagents` requesting a per-owner registration API where each extension's entries are
+   removed on its own `dispose()`, so yolo's policy extension and any future extension can both
+   require child extensions in the same session without silent conflict. Filing the upstream issue
+   is a maintainer action and does not block graduating this doc.
+
 ## Open Questions
 
-1. 💬 <a id="OQ-PAS3"></a>**[OQ-PAS3](#OQ-PAS3): Do the leaks in [§3.4](#34-what-the-extension-cannot-close) stand as the extension's documented limits?**
-
-   You pick a profile set that leaves out OpenAI, but you are still logged in to it. Pi stops
-   every normal model call to OpenAI. It still reads that saved login before it refuses, a hand-typed
-   `pi --no-extensions` loads no block, and `pi auth print-api-key` still prints the key. Each of
-   these is outside the extension's reach and no model call.
-
-   - **A.** They stand: the user guide lists them as limits of the profile set, and nothing more is
-     built.
-   - **B.** yolo closes what a launch can reach, such as refusing a `--no-extensions` it can see,
-     and the rest stands.
-
-   <!-- vantage: question id=OQ-PAS3 leaning="A. Each leak is a credential read or an explicit user command, not a model call, which is the boundary OQ-PAS1 ruled, and OQ-PAS2 rules out a Pi fork, which most of them would need." -->
-
-   _Leaning:_ A. Each leak is a credential read or an explicit user command, not a model call, which is the boundary [OQ-PAS1](#decision-ledger) ruled, and [OQ-PAS2](#decision-ledger) rules out a Pi fork, which most of them would need.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 <a id="OQ-PAS4"></a>**[OQ-PAS4](#OQ-PAS4): Should yolo ask pi-subagents for a required-child-extension registry several extensions can share?**
-
-   You run yolo's policy extension beside another extension that also makes pi-subagents load
-   it into every child. pi-subagents allows one registration per session, so whichever writes
-   second fails, or its entries outlive it ([§3.4](#34-what-the-extension-cannot-close)). No
-   extension yolo ships does this today.
-
-   - **A.** File the ask upstream now: a registration per owner, each removed on its own `dispose()`.
-   - **B.** Wait until a second extension that registers child extensions actually ships.
-
-   <!-- vantage: question id=OQ-PAS4 leaning="A, as a small issue on pi-subagents; the conflict is silent when it happens, and the fix is cheap upstream and impossible here without a fork." -->
-
-   _Leaning:_ A, as a small issue on pi-subagents; the conflict is silent when it happens, and the fix is cheap upstream and impossible here without a fork.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision Ledger](#decision-ledger)
+([OQ-PAS3](#OQ-PAS3) / [PAS-D8](#PAS-D8) and [OQ-PAS4](#OQ-PAS4) / [PAS-D9](#PAS-D9) are settled as
+designer decisions that the owner may overturn).
 
 ## Decision Ledger
 
@@ -260,6 +256,8 @@ Measured in stock Pi 1.0.1 or read in upstream `70759f48`:
 | PAS-D5 | Agent: a Pi too old for provider objects is warned at session start, not refused; an extension cannot refuse a launch | 2026-10-08 | [§3.1](#31-the-request-boundary) | ✅ |
 | PAS-D6 | Agent: the extension writes itself into pi-subagents' required child extension registry each session (keeping other hosts' entries, removed at shutdown), so children with extensions off still load the block; it conflicts with a second host using pi-subagents' one-per-session API ([§3.4](#34-what-the-extension-cannot-close)) | 2026-10-08 | [§3.4](#34-what-the-extension-cannot-close) | ✅ |
 | PAS-D7 | Agent (supersedes the configured-check half of PAS-D3): a blocked provider's key `check` reports unconfigured (`undefined`) instead of configured, preventing Pi's startup/clear pass from defaulting to a blocked provider and `Ctrl+S` in `/model` from saving it as `defaultProvider` (`5e5c9d2af`) | 2026-10-12 | [§3.2](#32-how-the-extension-holds-the-boundary) | ✅ |
+| <a id="PAS-D8"></a><a id="OQ-PAS3"></a>PAS-D8 ([OQ-PAS3](#OQ-PAS3)) | *Designer decision (2026-12-02, reversible by the owner; unbuilt).* **Option A — the [§3.4](#34-what-the-extension-cannot-close) leaks stand as the extension's documented limits; nothing more is built, and [`userguide/guides/providers-and-models.md`](../../userguide/guides/providers-and-models.md) documents them as limits of a Pi active profile set.** Each item is a credential read, an explicit user CLI subcommand, an explicit opt-out flag, an older Pi, or trusted in-process code rather than a normal supported model call ([OQ-PAS1](#decision-ledger)), and closing most of them would require a Pi fork ([OQ-PAS2](#decision-ledger)). Rejected alternative: **B** (refuse a visible `--no-extensions` at launch while letting the rest stand — closes only one explicit user flag while leaving `pi auth print-api-key`, credential reads, and in-process SDK calls open, adding launch-side flag parsing outside the [OQ-PAS1](#decision-ledger) model-call boundary) | 2026-12-02 | [§3.5](#35-settled-limits-and-upstream-follow-up-pas-d8-pas-d9) | unbuilt |
+| <a id="PAS-D9"></a><a id="OQ-PAS4"></a>PAS-D9 ([OQ-PAS4](#OQ-PAS4)) | *Designer decision (2026-12-02, reversible by the owner; maintainer action).* **Option A — file a small upstream issue on `pi-subagents` asking for a per-owner required-child-extension registry, each removed on its own `dispose()`.** The conflict between two extensions registering required child extensions is silent when it happens, and the fix is cheap upstream and impossible in yolo without a fork. Rejected alternative: **B** (wait until a second extension ships — leaves a silent conflict trap for any user or third-party extension that adopts `registerRequiredChildExtensions` first) | 2026-12-02 | [§3.5](#35-settled-limits-and-upstream-follow-up-pas-d8-pas-d9) | maintainer action |
 
 ## 4. Evidence checked
 
