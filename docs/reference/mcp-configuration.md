@@ -1,9 +1,9 @@
 ---
 status: current
 stage: DESIGN
-next: "Re-verify the prose in full against the tree; it was last verified against 7ad8358c, 2026-09-23"
-verified: 2026-09-23
-verified_commit: 7ad8358c
+next: "Rule OQ-MC2 (old pi and leftover mcp-adapter.json at the host)"
+verified: 2026-12-02
+verified_commit: 9b0d46ea8
 covers:
   - internal/entrypoint/mcp.go
   - internal/packload/mcpcompose.go
@@ -27,14 +27,12 @@ covers:
   - packs/agy/derive.lua
   - packs/pi/derive.lua
 tags: [mcp, lsp, packs, prism, config, wrappers]
-summary: "How MCP and LSP server config reaches an agent: one canonical server table built from config and each selected pack's `mcp` entries (composed on the host for the notch's home; null removes, requires_env gates, no ${VAR} interpolation), filtered by the active source's capabilities, and published as a source that each pack's derive.lua projects into its own tool's dialect — except Claude's LSP, which core renders host-side as one generated yolo-lsp plugin in every skills destination, at every launch and by `yolo host apply`. Plus the node/npx wrappers, what is left of their job now that nix-ld covers the loader, and the gap where a custom server bypasses them."
+summary: "How MCP and LSP server config reaches an agent: one canonical server table built from config and each selected pack's `mcp` entries (composed on the host for the notch's home; \"off\" or legacy null removes, requires_env gates, no ${VAR} interpolation), filtered by the active source's capabilities, and published as a source that each pack's derive.lua projects into its own tool's dialect — except Claude's LSP, which core renders host-side as one generated yolo-lsp plugin in every skills destination, at every launch and by `yolo host apply`. Plus the node/npx wrappers, what is left of their job now that nix-ld covers the loader, and the gap where a custom server bypasses them."
 ---
 
 # MCP and LSP configuration — one table, projected per tool
 
-**Status:** Verified 2026-09-23 against `7ad8358c`; the LSP sections were
-re-checked on 2026-09-25 against the working tree that deleted the LSP install recipes and
-pinned the plugin's injection call site (both uncommitted when this was written, so no SHA).
+**Status:** Verified 2026-12-02 against `9b0d46ea8`.
 UNMEASURED: no `claude` session has been started against the generated LSP plugin — the facts
 about Claude's plugin loader were read statically from its bundle, and by the no-agent-tests
 rule a live check is a human's ([Claude's LSP route](#lsp-claudes-route-is-a-generated-plugin)).
@@ -42,28 +40,23 @@ rule a live check is a human's ([Claude's LSP route](#lsp-claudes-route-is-a-gen
 ([at the host](#at-the-host-yolo-host-apply-writes-it)); that half is covered by unit tests
 that drive the apply into a temporary home, and no `claude plugin validate` has been run
 against a plugin it wrote.
-The [derive-boundary section](#what-the-derive-boundary-removes) was re-checked against
-`ca86d945` on 2026-09-26, when the capability-delivery rule's own note folded into it.
 MEASURED on 2026-10-01 in a nested jail at `d4e435a3`: claude's rendered `mcpServers` drops a
 `provides: "web_search"` server under its own login and keeps it under `-p claude=kilo`
 ([the recording](#a-launch-with-a-provides-server-recorded-2026-10-01)). The same launches found
 the boot's drop notice naming the wrong remedy for that drop, fixed the same day: a withheld
 server now gets a line of its own (MEASURED in a nested jail at `1493ac51`, the same two launches).
-[Pi's MCP files](#pis-mcp-files) were re-checked on 2026-10-01 against pi 0.99.2's installed
+[Pi's MCP files](#pis-mcp-files) were checked on 2026-10-01 against pi 0.99.2's installed
 source, when the pi pack moved its render to pi's own `mcp.json`.
 [A pack's servers](#a-packs-servers-the-mcp-kind) and [the chrome-devtools
 pack](#the-chrome-devtools-pack) were added on 2026-10-05 with the kind and the pack, and
-re-verified with [the retired `mcp_presets` key](#the-retired-mcp_presets-key) on 2026-11-12
-against `9c815102e`, when the presets-removal design graduated into this document. MEASURED once, in this repository's development jail on 2026-10-05: the wrapper,
+`mcp_presets` retired on 2026-10-23 ([below](#the-retired-mcp_presets-key)). MEASURED once, in this repository's development jail on 2026-10-05: the wrapper,
 started under `env -i` with only `HOME`, `PATH=/usr/bin:/bin` and the npm prefix set, handed
 `--executablePath /usr/bin/chromium` to chrome-devtools-mcp 1.10.1, passed the autonomous
 posture's flags by hand (no launcher in that home), and the server answered `initialize` and a
 `list_pages` call with `about:blank`. UNMEASURED: no agent has been started against an entry the
 pack composed, at any notch, and nothing has run on a Mac; unit tests run the wrapper against
 stand-ins and `yolo host apply --assert` against a fake Node distribution.
-The `mcp_presets` key was retired on 2026-10-23
-([below](#the-retired-mcp_presets-key)): a config carrying it is refused, `sequential-thinking`
-was deleted, and the `chrome-devtools` pack is the browser's only route.
+**Needs your ruling:** [OQ-MC2](#OQ-MC2).
 
 MCP config is **pack-declarative**. Core builds **one** canonical server table from the
 user's config and the selected packs' `mcp` entries — pack entries under the user's, custom
@@ -102,7 +95,7 @@ unbuilt, in [`bedrock-web-search.md`](../design/bedrock-web-search.md).
 ## The pipeline
 
 ```
-yolo-jail.jsonc: mcp_servers, lsp_servers
+config.toml (or legacy yolo-jail.jsonc): mcp_servers, lsp_servers
   → validated host-side
   ├─ HOST, every launch: each selected pack's `mcp` entries, `~/` joined to the
   │     notch's home, with mcp_servers merged over them
@@ -119,7 +112,7 @@ yolo-jail.jsonc: mcp_servers, lsp_servers
       [NO ${VAR} interpolation, at any notch]
   → published once as the canonical source tables (SourceMCPServers, SourceLSPServers)
   → at the derive boundary: drop MCP servers whose `provides` the active
-      source already performs, then strip `provides` from the survivors
+      source already performs, then strip `provides` and `sign_in` from the survivors
   → each pack's derive.lua PROJECTS those tables into its tool's format
 ```
 
@@ -246,7 +239,7 @@ config.args = ["~/.local/share/yolo-chrome-devtools/chrome-devtools-mcp-wrapper"
   for the sandbox home and bakes it into the bootstrap, and `yolo host apply` composes it for
   your home. The jail reads it as it read your table before.
 - **Your entry of the same name merges over the pack's per field**, `env` per variable, and
-  `null` removes it — at every notch. Your entry is written as you wrote it: a `~/` in it is not joined, so
+  `"off"` (or legacy `null` in JSONC) removes it — at every notch. Your entry is written as you wrote it: a `~/` in it is not joined, so
   an `args` of yours, which replaces the pack's whole, names the wrapper by its absolute path.
 - **A server name is sole-owned.** Two selected packs shipping one are refused by config
   validation, which a jail launch and `yolo check` run, and reported by `yolo pack footprint`; the
@@ -262,7 +255,7 @@ MCP-enabled tool.
 
 - **Core names no server of its own.** Every entry is the user's or a selected pack's; the
   `mcp_presets` list that was core's went on 2026-10-23, and a config carrying it is refused.
-- **`null` removes** a server, your own from another scope or a pack's.
+- **`"off"` (or legacy `null` in JSONC) removes** a server, your own from another scope or a pack's.
 - **`requires_env` gates** a server: if any listed variable is unset or empty in the jail the
   server is dropped with a notice (and a copy an earlier launch wrote is named as gated, with the
   variable and where to set it, [below](#a-launch-with-a-provides-server-recorded-2026-10-01)), and otherwise the `requires_env` key itself is **stripped**
@@ -369,9 +362,9 @@ and a provider the user's own config declares capabilities for, whether or not a
 it. This rule chooses among things that already work. Config validation refuses
 two `mcp_servers` entries that declare the same `provides`, which keeps that choice unambiguous.
 
-Then `provides` itself is stripped from every surviving entry, unconditionally: it is yolo's
+Then `provides` (and `sign_in`, the sharing decision) are stripped from every surviving entry, unconditionally: both are yolo's
 own vocabulary, and a pack that copies an entry verbatim into its agent's file would otherwise
-leak it there.
+leak them there.
 
 > [!WARNING]
 > **Do not move the `provides` strip beside the `requires_env` strip in the loader.** The
@@ -462,23 +455,23 @@ variables it lacks, by name in whichever table lost the entry, as for a withheld
 `ACME_TOKEN` set on one launch and unset on the next, the second prints:
 
 ```text
-claude/config: dropping from mcpServers (in config, required env not set): acme (needs ACME_TOKEN) — ACME_TOKEN is unset for claude, so the `requires_env` gate left it out; it stays declared under `mcp_servers`, and to deliver it, set ACME_TOKEN in a dotenv file listed under `env_sources` in ~/.config/yolo-jail/config.jsonc on the host, then launch again
+claude/config: dropping from mcpServers (in config, required env not set): acme (needs ACME_TOKEN) — ACME_TOKEN is unset for claude, so the `requires_env` gate left it out; it stays declared under `mcp_servers`, and to deliver it, set ACME_TOKEN in a dotenv file and add that file with `yolo config add env.files <file> --user` on the host, then launch again
 ```
 
-The remedy names one place, the user config's `env_sources`, where the
+The remedy names `yolo config add env.files <file> --user`, where the
 [providers guide](../../userguide/guides/providers-and-models.md) puts every key: a workspace
-config may list `env_sources` too, but it sits in a repository, and a variable a `requires_env`
+config may list env files too, but it sits in a repository, and a variable a `requires_env`
 gate asks for is usually a credential.
 
 That remedy changes nothing when the variable already reaches another agent through that
-agent's own env file, which is where the credential gate puts an `env_sources` value a provider
-claims ([the credential gate](providers.md#the-credential-gate)): the value is in `env_sources`
-already, and only a profile selection delivers it. So when another agent's own table kept the
+agent's own env file, which is where the credential gate puts an env-file value a provider
+claims ([the credential gate](providers.md#the-credential-gate)): the value is already in an env file,
+and only a provider selection delivers it. So when another agent's own table kept the
 server, the case in which the boot also prints `notice: MCP server 'acme' configured only for
-codex`, the line names that agent and the profile step instead (`Env.mcpGatedReach`):
+codex`, the line names that agent and `yolo active-provider` instead (`Env.mcpGatedReach`):
 
 ```text
-claude/config: dropping from mcpServers (in config, required env not set): acme (needs ACME_TOKEN) — ACME_TOKEN reaches only codex, through the profile it selected, so the `requires_env` gate left it out for claude; it stays declared under `mcp_servers`, and to deliver it, select for claude a profile that delivers ACME_TOKEN, as that one does, with the `profile` key in ~/.config/yolo-jail/config.jsonc on the host, then launch again
+claude/config: dropping from mcpServers (in config, required env not set): acme (needs ACME_TOKEN) — ACME_TOKEN reaches only codex, through the provider it selected, so the `requires_env` gate left it out for claude; it stays declared under `mcp_servers`, and to deliver it, choose for claude a provider that delivers ACME_TOKEN, as that one does, with `yolo active-provider claude <provider>` on the host, then launch again
 ```
 
 `yolo host apply` had the same defect: its loss list read the derived layer, which never held
@@ -558,16 +551,14 @@ the rulings are [AM-R1 and AM-R2](../design/agent-directory-map.md#13-decision-l
   `args`, to an empty string when unset, so a server that relied on that behaves differently.
 - **At the host**, `yolo host apply` writes your `mcp_servers` here per server, beside the
   servers you added with `pi mcp add`, which stay
-  ([the host write is per key](host-agent-environment.md#the-host-write-is-per-key)). Under the
-  rmw arm (every surface under the retired `host_management: assert`), a server you drop from
-  `mcp_servers` lost the fields yolo wrote, and its emptied entry, `{}`, stayed, which pi reports
-  and skips as above (MEASURED 2026-10-01 with a scratch test through `RenderHostPack`); under
-  `own`, `pi/mcp` composes through `stateful`, and a home `assert` wrote into may still hold such
-  an entry. ⚠ `yolo host apply --revert` removes the whole
-  `mcpServers` key, your servers with yolo's, because its record is kept per top-level key
-  (MEASURED the same way, through `RevertHostRender`); its dry run lists `pi/mcp` `mcpServers`
-  before anything is removed. Host apply deletes nothing, so a `mcp-adapter.json` at the host is
-  left as it is.
+  ([the host write is per key](host-agent-environment.md#the-host-write-is-per-key)). With
+  `host_management: "assert"` retired ([OQ-CO14](config-ownership.md#oq-co14)), `pi/mcp` composes
+  through `stateful` under `host_management = "own"` (a home `assert` previously wrote into may
+  still hold an emptied `{}` entry from the old rmw arm, which pi reports and skips as above).
+  `yolo host apply --revert` runs under `host_management = "none"` (refused under `own` and
+  retired `assert`) and withdraws only the computed leaves yolo recorded writing (`CO-D12`,
+  `internal/entrypoint/hostrevert.go`), keeping your own servers in place. Host apply deletes
+  nothing, so a `mcp-adapter.json` at the host is left as it is.
 
 **pi-mcp-adapter duplicates pi's own client.** The two load side by side: pi leaves its own
 client out only for an extension that registers `/mcp` while extensions load
@@ -737,7 +728,7 @@ both, and an injection that skips an empty table fails the second.
 
 ### At the host, `yolo host apply` writes it
 
-`yolo host apply` (and `yolo apply --at host`, the same verb) writes the plugin after it composes
+`yolo host apply` (and `yolo apply --setup host-self`, the same verb) writes the plugin after it composes
 the skills destinations, from the `lsp_servers` table it composed for the derives, so an entry
 naming a jail-only path is left out of the plugin as it is of Copilot's file
 ([at the host notch](#at-the-host-notch)). It follows the launch's rules where a real home allows
@@ -777,7 +768,7 @@ them and says where it cannot:
   its subtree having no `lspServers`.
 
 Two host verbs do not touch it: `yolo host apply --revert` withdraws no skills of any kind, and
-`yolo config render --at host` renders config surfaces, which the plugin is not.
+`yolo config render --setup host-self` renders config surfaces, which the plugin is not.
 
 <a id="binaries-are-the-users"></a>**Binaries are the user's.** The plugin and Copilot's projection name a
 `command`, and yolo installs nothing behind it, on any backend: the `command` must already
@@ -820,7 +811,7 @@ other.
 
 ## The chrome-devtools pack
 
-`"packs": ["chrome-devtools"]` gives every selected agent a Chrome DevTools MCP server, in a
+`packs = ["chrome-devtools"]` gives every selected agent a Chrome DevTools MCP server, in a
 container jail, on macos-user and at `yolo host`. The pack carries four contributions, each in
 its footprint:
 
@@ -863,7 +854,7 @@ bootstrap being outside the agent's sandbox, so the report there is the server s
 **What each notch needs**: a container jail has the image's chromium, or the store-delivered one
 on a `YOLO_STORE_PACKAGES=1` launch. macos-user and the host need a Chrome or Chromium the machine
 already has; no pack channel can install a browser. To turn the server off without dropping the
-pack, write `"mcp_servers": {"chrome-devtools": null}`.
+pack, write `mcp_servers.chrome-devtools = "off"` (or `null` in legacy JSONC).
 
 **Why the browser is image content, not the pack's.** A pack has no channel that installs a nix
 package (a `program`'s `via` is `npm`, `installer`, `source` or `pack`, never a nix package), and none can put chromium, fontconfig
@@ -932,14 +923,11 @@ Custom `mcp_servers` entries are stored **verbatim**. Whatever `command` the use
 the tool gets, and there is **no rewrite step** routing a bare `node` or `npx` through the
 wrapper. So a config like
 
-```jsonc
-"mcp_servers": {
-  "example": {
-    "command": "npx",
-    "args": ["-y", "some-mcp@latest"],
-    "env": { "SOME_API_KEY": "${SOME_API_KEY}" }
-  }
-}
+```toml
+[mcp_servers.example]
+command = "npx"
+args = ["-y", "some-mcp@latest"]
+env = { SOME_API_KEY = "${SOME_API_KEY}" }
 ```
 
 resolves `npx` through PATH to the mise shim, not to the wrapper.
@@ -988,36 +976,13 @@ an agent's MCP file lacks a pack's server; and the capability census behind
 `required_capabilities` (`config.CapabilitySatisfiers`) counts a `provides` in your
 `mcp_servers` and not in a pack's entry. No shipped pack's entry declares `provides`.
 
-**Open for pi's MCP files.** Two calls are written up below with their options: who owns the
-host's `mcp.json` server table ([OQ-MC1](#OQ-MC1)), and what yolo does about an old pi or a
-leftover `mcp-adapter.json` at the host ([OQ-MC2](#OQ-MC2)). [OQ-MC1](#OQ-MC1) no longer holds a fix: both
-faults it names arise under `host_management: assert`, the emptied entry directly and `--revert`
-because it runs under no other value (`hostRevertRefusal`). `assert` is ruled retired
-([the retired `assert` there](config-ownership.md#the-retired-assert)),
-and since [`OQ-CO14`](config-ownership.md#oq-co14) was ruled on 2026-10-05
-nothing holds the retirement's build, which ends both. Also not ruled: whether
+**Open for pi's MCP files.** One call remains open below: what yolo does about an old pi or a
+leftover `mcp-adapter.json` at the host ([OQ-MC2](#OQ-MC2)). The companion call, [OQ-MC1](#OQ-MC1),
+dissolved once `host_management: "assert"` retired ([OQ-CO14](config-ownership.md#oq-co14)) and
+`--revert` moved to leaf-grain withdrawal (`CO-D12`). Also not ruled: whether
 `~/.config/mcp/mcp.json` is still written now that pi-subagents 0.74.0 runs `mcp:` tools from pi's
 own client, and whether yolo does anything for a pi-mcp-adapter user beyond saying the two clients
 duplicate each other.
-
-- 💬 <a id="OQ-MC1"></a>**[`OQ-MC1`](#OQ-MC1) — does the host own `mcp.json`'s server table per
-  server, or whole?** Filed 2026-10-02. Today each server is yolo's or yours, which leaves the
-  two faults [pi's own file](#pis-mcp-files) records at the host: an emptied `{}` entry under
-  the rmw arm (as the retired `assert` ran it), and a `--revert` that removes your servers with
-  yolo's.
-
-  - **(a) Per server, and fix both.** `--revert` removes only the servers yolo wrote, and an
-    entry yolo empties is deleted. *You keep:* the servers you add with `pi mcp add`.
-  - **(b) Whole, as `~/.claude.json`'s table is.** Both faults end with no new code path.
-    *You pay:* the next apply removes every server you added with `pi mcp add`.
-
-  <!-- vantage: question id=OQ-MC1 leaning="(a): per server, with --revert taking only yolo's servers and an emptied entry deleted. pi writes this file itself (pi mcp add, /mcp), and owning the table whole would delete what the user added there." -->
-
-  _Leaning:_ **(a).** pi writes this file itself, so owning the table whole deletes what the user
-  added with pi's own command.
-
-  **Answer:**
-  > _(empty — fill in when decided)_
 
 - 💬 <a id="OQ-MC2"></a>**[`OQ-MC2`](#OQ-MC2) — what does yolo do about an old pi, or a leftover
   `mcp-adapter.json`, at the host?** Filed 2026-10-02 with [OQ-MC1](#OQ-MC1). A pi older than 0.99.0 has no
@@ -1040,7 +1005,7 @@ duplicate each other.
 
 ## Current values
 
-Verified at `7ad8358c`; the LSP rows re-checked 2026-09-25 against the working tree. The prose
+Verified 2026-12-02 against `9b0d46ea8`. The prose
 above explains what each of these is for; this table is the only place the values themselves
 are stated.
 
@@ -1058,7 +1023,7 @@ are stated.
 | What a wrapper execs | the nix `/bin/node` / `/bin/npx` | `internal/entrypoint/mcp_wrappers.go` |
 | Retired sidecar name | `yolo-managed-mcp-servers.json`, deleted on first composed render | each pack's `retireOnFirstRender` |
 | Bootstrap-installed MCP packages | none: a pack server's program is installed by the agents' launchers | `BootstrapScript` |
-| MCP entry key the capability filter reads, then strips | `provides` | `luahook.eligibleMCPServers`, `withoutProvidesKey` |
+| MCP entry keys stripped at the derive boundary | `provides` (read by capability filter, then stripped) and `sign_in` | `luahook.eligibleMCPServers`, `withoutProvidesKey` |
 | Where a source's capabilities are declared | `providers.<name>.capabilities` for a selected provider (a pack default under the user's override); `capabilities` on a `kind: "program"` contribution for an agent's built-in login | `packdecl.Contribution.Capabilities`, `packdecl.Manifest.NativeCapabilities`; resolved by `luahook.sourceCapabilities` |
 | Where capability-driven delivery is pinned | the acceptance cells, each driving `ConfigurePackSurfaces` over the shipped packs and the launcher's composed wire tables | `internal/entrypoint/capabilitymcp_test.go` (re-checked at `ca86d945`) |
 | LSP plugin directory name | `yolo-lsp` | `jailcontent.LSPPluginDir` |
@@ -1091,6 +1056,7 @@ for the host half of Claude's plugin. The `OQ-MP` and `MP-D` rows came from the 
 | <a id="lsp-i5"></a>[`LSP-I5`](#lsp-i5) | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* A destination is retired as **dead only over a complete pack set** | A configured pack that did not resolve may be the one naming the destination, the reason the skills composition's own retire waits for a complete set. |
 | <a id="lsp-i6"></a>[`LSP-I6`](#lsp-i6) | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* The **reserved-name skip is a `--verbose` line**, not a warning | A fence is a pack's deliberate declaration, nothing is wrong, and the skills report already puts a skipped entry's line on demand. |
 | Orphan-file cleanup ([`config-migration-to-prism.md`](config-migration-to-prism.md#the-two-sidecars-are-different-kinds-of-thing)) | A retired sidecar is deleted by the surface's owner on first composed render, as **data** rather than Go | It was the last thing left in the per-agent render functions besides the computed layer, and keeping it in Go would keep those functions alive for a one-shot cleanup. |
+| <a id="OQ-MC1"></a>[**OQ-MC1**](#OQ-MC1) | *Dissolved by the designer (2026-12-02, not an owner ruling; the owner may reopen).* Host ownership of `pi/mcp`'s `mcpServers` table no longer holds either fault the question named | Both faults arose under the retired `host_management: "assert"` ([OQ-CO14](config-ownership.md#oq-co14)) and top-level-key `--revert`. Under `own`, `pi/mcp` composes through `stateful`, and `--revert` (under `none`) now withdraws only the computed leaves yolo recorded writing (`CO-D12`, `internal/entrypoint/hostrevert.go`). |
 | <a id="OQ-MP1"></a>[**OQ-MP1**](#OQ-MP1) | `sequential-thinking` is **dropped with no replacement**: not migrated, not re-homed into a pack (ruled before the design was drafted, 2026-09-12) | A preset only it needed was core keeping its own list of servers. The cost is stated, not softened: the user's own entry has no install channel (`npx -y` covers it), bypasses [the wrapper](#the-gap-a-custom-server-bypasses-the-wrapper), and leaves the server refresh set, so nothing keeps it current. An unmanaged server is unmanaged. |
 | <a id="OQ-MP2"></a>[**OQ-MP2**](#OQ-MP2) | `chrome-devtools` becomes a **builtin pack**, *"because that has hairy config to get right"* (2026-09-12) | The sandbox flags, the browser search and the posture split are the tool's dialect, which is a pack's business ([principle 2](pack-system.md)). |
 | <a id="OQ-MP3"></a>[**OQ-MP3**](#OQ-MP3) | A new **`mcp` kind**, composed into `mcp_servers` the way `provider` composes into `providers`; exclusive by server name, never review-worthy (2026-09-20) | A server is data in an agent-neutral table, so the pack declares the entry and each agent pack projects it; a `files`-only or hook-only pack would put the dialect back in core. |
