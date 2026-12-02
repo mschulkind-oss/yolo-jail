@@ -120,46 +120,74 @@ func needsSettingsFile(lp *loopholes.Loophole) bool {
 // validator input. The settings disclosure already preceded the validator during preparation.
 // cname is the container (or session) the launch's daemons serve, which a grant file names.
 func (o *Options) publishLoopholeSettings(plan *preparedLoopholeSettings, cname string) {
-	if plan == nil {
-		return
-	}
 	o.settingsSnapshots = make(map[string]*ownedSettingsSnapshot)
-	for _, lp := range plan.candidates {
-		body := plan.bytes[lp.Name]
-		// A GRANT-DECLARING LOOPHOLE'S FILE IS ITS GRANT FILE (docs/reference/loophole-grants.md
-		// §4.6, PD-2): the frozen settings with this launch's grant block merged under the reserved
-		// key, always a private snapshot, since the block names this launch and no other.
-		granting := len(lp.Grants) > 0
-		if granting {
-			merged, err := loopholegrant.Merge(body, o.loopholeGrantBlock(lp, cname))
-			if err != nil {
+	snapshotItems := []loopholegrant.SnapshotLoophole{}
+	if plan != nil {
+		for _, lp := range plan.candidates {
+			body := plan.bytes[lp.Name]
+			// A GRANT-DECLARING LOOPHOLE'S FILE IS ITS GRANT FILE (docs/reference/loophole-grants.md
+			// §4.6, PD-2): the frozen settings with this launch's grant block merged under the reserved
+			// key, always a private snapshot, since the block names this launch and no other.
+			granting := len(lp.Grants) > 0
+			if granting {
+				block := o.loopholeGrantBlock(lp, cname)
+				merged, err := loopholegrant.Merge(body, block)
+				if err != nil {
+					o.cleanupSettingsSnapshots()
+					o.startupRefusal = &hostStartupRefusal{name: lp.Name, class: "settings-publication",
+						reason: "The grant file could not be composed: " + err.Error() + ".",
+						remedy: "Run `yolo check --no-build`, which names the declaration or setting at fault."}
+					return
+				}
+				body = merged
+				pack := block.Pack
+				if pack == "" {
+					pack = lp.Name
+				}
+				snapshotItems = append(snapshotItems, loopholegrant.SnapshotLoophole{
+					Loophole: lp.Name,
+					Pack:     pack,
+					Access:   block.Access,
+					Kinds:    block.Kinds,
+				})
+			}
+			// EVERY CHECKED DAEMON GETS A PRIVATE SNAPSHOT: since HD-R1 each host daemon is this
+			// launch's own, so another workspace cannot swap the bytes it starts on.
+			if plan.checked[lp.Name] || granting {
+				path, cleanup, err := loopholes.WritePrivateSettingsSnapshot(lp, body)
+				if err != nil {
+					o.cleanupSettingsSnapshots()
+					o.startupRefusal = &hostStartupRefusal{name: lp.Name, class: "settings-publication",
+						reason: "The validated settings snapshot could not be prepared for the daemon.",
+						remedy: "Check host storage permissions and run `yolo check --no-build` again."}
+					return
+				}
+				o.settingsSnapshots[lp.Name] = &ownedSettingsSnapshot{
+					path: path, bytes: append([]byte(nil), body...), cleanup: cleanup,
+				}
+				continue
+			}
+			if err := loopholes.WriteSettingsBytes(loopholes.SettingsFileFor(lp.Name), plan.bytes[lp.Name]); err != nil {
+				o.pr(o.Stderr).print("[red]Could not write settings for loophole " + lp.Name +
+					": " + err.Error() + " — it will start with its declared defaults[/red]")
+			}
+		}
+	}
+	if o.Workspace != "" && paths.WorkspaceStateDirAllowed(o.Workspace) {
+		if launchID := o.ensureAccessLaunchID(); launchID != "" {
+			if err := loopholegrant.WriteSnapshot(o.Workspace, loopholegrant.Snapshot{
+				Schema:    loopholegrant.SnapshotSchema,
+				LaunchID:  launchID,
+				Workspace: o.Workspace,
+				Container: cname,
+				Loopholes: snapshotItems,
+			}); err != nil {
 				o.cleanupSettingsSnapshots()
-				o.startupRefusal = &hostStartupRefusal{name: lp.Name, class: "settings-publication",
-					reason: "The grant file could not be composed: " + err.Error() + ".",
-					remedy: "Run `yolo check --no-build`, which names the declaration or setting at fault."}
+				o.startupRefusal = &hostStartupRefusal{name: "access-snapshot", class: "settings-publication",
+					reason: "The access snapshot could not be published: " + err.Error() + ".",
+					remedy: "Check workspace permissions under `.yolo/access` and run `yolo check --no-build`."}
 				return
 			}
-			body = merged
-		}
-		// EVERY CHECKED DAEMON GETS A PRIVATE SNAPSHOT: since HD-R1 each host daemon is this
-		// launch's own, so another workspace cannot swap the bytes it starts on.
-		if plan.checked[lp.Name] || granting {
-			path, cleanup, err := loopholes.WritePrivateSettingsSnapshot(lp, body)
-			if err != nil {
-				o.cleanupSettingsSnapshots()
-				o.startupRefusal = &hostStartupRefusal{name: lp.Name, class: "settings-publication",
-					reason: "The validated settings snapshot could not be prepared for the daemon.",
-					remedy: "Check host storage permissions and run `yolo check --no-build` again."}
-				return
-			}
-			o.settingsSnapshots[lp.Name] = &ownedSettingsSnapshot{
-				path: path, bytes: append([]byte(nil), body...), cleanup: cleanup,
-			}
-			continue
-		}
-		if err := loopholes.WriteSettingsBytes(loopholes.SettingsFileFor(lp.Name), plan.bytes[lp.Name]); err != nil {
-			o.pr(o.Stderr).print("[red]Could not write settings for loophole " + lp.Name +
-				": " + err.Error() + " — it will start with its declared defaults[/red]")
 		}
 	}
 }

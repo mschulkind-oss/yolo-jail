@@ -1330,6 +1330,9 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 	if o.Setup.Name != "" {
 		env = append(env, "-e", setup.EnvVar+"="+o.Setup.Name)
 	}
+	if o.accessLaunchID != "" {
+		env = append(env, "-e", paths.LaunchIDEnv+"="+o.accessLaunchID)
+	}
 	// THE HOME THIS LAUNCH BOUND, told to the session relative to .yolo (paths.HomeStateEnv;
 	// named-setups-plan.md SUP-D34, SUP-D35): the in-jail render keys its capture store (the prism
 	// baseline) to it, and capture-run's surface door names it, rather than either guessing the

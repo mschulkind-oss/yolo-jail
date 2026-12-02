@@ -172,6 +172,14 @@ func (s grantSummary) unboundClause(lp *loopholes.Loophole) string {
 	}
 }
 
+func (o *Options) ensureAccessLaunchID() string {
+	if o.accessLaunchID == "" {
+		id, _ := brokerscope.NewLaunchID()
+		o.accessLaunchID = id
+	}
+	return o.accessLaunchID
+}
+
 // loopholeGrantBlock is lp's grant block for this launch's grant file (PD-2): this launch's
 // identity, the manifest's `access` line, and every declared kind with its standing, line and
 // value noun.
@@ -186,7 +194,7 @@ func (o *Options) loopholeGrantBlock(lp *loopholes.Loophole, cname string) looph
 	}
 	// A launch id that could not be drawn leaves the field empty; Merge refuses nothing for it,
 	// and the daemon keys its live-file check on the pid and container too.
-	launchID, _ := brokerscope.NewLaunchID()
+	launchID := o.ensureAccessLaunchID()
 	b := loopholegrant.Block{Pack: lp.Pack, Workspace: o.Workspace, Container: cname,
 		LaunchID: launchID, PID: os.Getpid(), Access: lp.Access,
 		Kinds: grantFileKinds(lp, standings, fromGate)}

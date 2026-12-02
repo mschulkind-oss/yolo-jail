@@ -23,6 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // The grant file discovery and rewrite, seams so a test can drive every outcome without a
@@ -237,6 +238,11 @@ func (o *Options) replaceGrantFiles(ctx context.Context, c *applyChange) error {
 		next.Kinds = kinds
 		if err := replaceGrantFileSeam(ctx, f.Path, f.Block, next); err != nil {
 			return err
+		}
+		if f.Block.LaunchID != "" && o.Workspace != "" && paths.WorkspaceStateDirAllowed(o.Workspace) {
+			if err := loopholegrant.UpdateSnapshotLoophole(o.Workspace, f.Block.LaunchID, f.Block.Container, c.grant.lp.Name, next); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

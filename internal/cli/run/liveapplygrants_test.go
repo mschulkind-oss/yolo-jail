@@ -296,3 +296,144 @@ func slicesHave(l []string, s string) bool {
 	}
 	return false
 }
+
+func TestAccessSnapshotChangesWithLiveGrant(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_USER_LAYER", "")
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	emptyLoopholeDirs(t)
+	redirectState(t)
+
+	const secretSetting = "super-secret-value-never-leaked"
+	const valuedManifest = `name = "host-processes"
+access = "see host processes"
+
+[host_daemon]
+cmd = ["true", "{socket}"]
+publishes = "socket"
+
+[settings.secret_token]
+type = "string"
+default = "` + secretSetting + `"
+description = "sensitive setting that must never appear in access snapshots"
+
+[[grants]]
+kind = "view"
+text = "see these host processes"
+valued = true
+value_noun = "process names"
+`
+	modDir := filepath.Join(t.TempDir(), "host-processes")
+	if err := os.MkdirAll(modDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(modDir, "loophole.toml"), []byte(valuedManifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loopholes.SetPackModules([]loopholes.PackModule{{Dir: modDir, Pack: "host-processes", HostExecApproved: true}})
+
+	userDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(userDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	userCfgPath := filepath.Join(userDir, paths.UserConfigTOMLName)
+	if err := os.WriteFile(userCfgPath, []byte("packs = [\"host-processes\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ws, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cname := runtime.JailName(ws, "podman-self")
+	if _, err := config.WriteWorkspaceBootBaseline(ws, "podman-self", jsonx.NewOrderedMap()); err != nil {
+		t.Fatal(err)
+	}
+
+	launch, launchOut := grantApplyOptions(t, ws)
+	launch.AcceptConfigChanges = true
+	if !launch.checkConfigChanges(jsonx.NewOrderedMap(), "podman") {
+		t.Fatalf("fixture launch gate stopped:\n%s", launchOut.String())
+	}
+	set := loopholes.NewHostSet(nil)
+	var hp *loopholes.Loophole
+	for _, lp := range grantDeclaring(set) {
+		if lp.Name == "host-processes" {
+			hp = lp
+		}
+	}
+	if hp == nil {
+		t.Fatal("host-processes fixture is not selected")
+	}
+	launch.settingsPlan = launch.prepareLoopholeSettings([]*loopholes.Loophole{hp}, jsonx.NewOrderedMap())
+	if launch.startupRefusal != nil {
+		t.Fatalf("prepareLoopholeSettings refused: %+v", launch.startupRefusal)
+	}
+	launch.publishLoopholeSettings(launch.settingsPlan, cname)
+	if launch.startupRefusal != nil {
+		t.Fatalf("publishLoopholeSettings refused: %+v", launch.startupRefusal)
+	}
+	t.Cleanup(launch.cleanupSettingsSnapshots)
+
+	snap := launch.settingsSnapshots[hp.Name]
+	if snap == nil {
+		t.Fatal("expected settings snapshot for host-processes")
+	}
+	if err := os.MkdirAll(loopholes.StateDirFor(hp.Name), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(loopholes.StateDirFor(hp.Name), "live.json")
+	if err := os.WriteFile(live, snap.bytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, block, err := loopholegrant.Read(live)
+	if err != nil || block == nil || block.LaunchID == "" {
+		t.Fatalf("read live grant file: block=%+v err=%v", block, err)
+	}
+
+	snapPath := paths.WorkspaceAccessSnapshotPath(ws, block.LaunchID)
+	initialBytes, err := os.ReadFile(snapPath)
+	if err != nil {
+		t.Fatalf("launch did not publish access snapshot at %s: %v", snapPath, err)
+	}
+	if strings.Contains(string(initialBytes), secretSetting) || strings.Contains(string(initialBytes), "secret_token") {
+		t.Fatalf("access snapshot leaked settings/secret:\n%s", initialBytes)
+	}
+	initialSnap, err := loopholegrant.ReadSnapshot(ws, block.LaunchID, ws)
+	if err != nil || len(initialSnap.Loopholes) != 1 || initialSnap.Loopholes[0].Kinds["view"].Standing != loopholegrant.NotAllowed {
+		t.Fatalf("unexpected initial snapshot: %+v err=%v", initialSnap, err)
+	}
+
+	// Now allow and request valued kind `view = ["postgres", "redis"]` and run real live apply.
+	if err := os.WriteFile(userCfgPath, []byte("packs = [\"host-processes\"]\n[allow.host-processes]\non_request = [\"view\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, config.WorkspaceTOMLConfigName), []byte("[requests.host-processes]\nview = [\"postgres\", \"redis\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o, buf := grantApplyOptions(t, ws)
+	answer(o, "y")
+	if rc := o.configApply(false); rc != 0 {
+		t.Fatalf("configApply rc = %d, want 0\n%s", rc, buf.String())
+	}
+
+	updatedBytes, err := os.ReadFile(snapPath)
+	if err != nil {
+		t.Fatalf("access snapshot missing after live apply: %v", err)
+	}
+	if strings.Contains(string(updatedBytes), secretSetting) || strings.Contains(string(updatedBytes), "secret_token") {
+		t.Fatalf("updated access snapshot leaked settings/secret:\n%s", updatedBytes)
+	}
+	updatedSnap, err := loopholegrant.ReadSnapshot(ws, block.LaunchID, ws)
+	if err != nil || len(updatedSnap.Loopholes) != 1 {
+		t.Fatalf("read updated snapshot: %+v err=%v", updatedSnap, err)
+	}
+	viewKind := updatedSnap.Loopholes[0].Kinds["view"]
+	if viewKind.Standing != loopholegrant.Granted || len(viewKind.Values) != 2 || viewKind.Values[0] != "postgres" || viewKind.Values[1] != "redis" {
+		t.Fatalf("updated snapshot view kind = %+v, want granted [postgres redis]", viewKind)
+	}
+}

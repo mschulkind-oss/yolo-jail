@@ -1376,3 +1376,19 @@ var JailPathHomeDirs = []string{
 
 // LaunchUpdateEnv carries explicit fresh-launch authorization to ordinary readiness launchers.
 const LaunchUpdateEnv = "YOLO_LAUNCH_UPDATE"
+
+// LaunchIDEnv names this launch's ID inside the jail, used to locate its access snapshot.
+const LaunchIDEnv = "YOLO_LAUNCH_ID"
+
+// WorkspaceAccessDirName is the per-launch access snapshot directory under <workspace>/.yolo.
+const WorkspaceAccessDirName = "access"
+
+// WorkspaceAccessDir returns <workspace>/.yolo/access.
+func WorkspaceAccessDir(workspace string) string {
+	return filepath.Join(WorkspaceStateDir(workspace), WorkspaceAccessDirName)
+}
+
+// WorkspaceAccessSnapshotPath returns <workspace>/.yolo/access/<launch-id>.json.
+func WorkspaceAccessSnapshotPath(workspace, launchID string) string {
+	return filepath.Join(WorkspaceAccessDir(workspace), launchID+".json")
+}
