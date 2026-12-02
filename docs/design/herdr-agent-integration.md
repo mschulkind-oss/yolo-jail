@@ -1,25 +1,27 @@
 ---
 title: "yolo delivers herdr's per-agent integration itself: one pack, vendored at a pinned herdr version, rendered the same on every notch"
 date: 2026-11-26
-status: in-review
-stage: DESIGN
-next: "Rule OQ-HR5 (may a jail have a report-only herdr channel) and OQ-HR9 (may yolo replace a provably pristine older herdr file); slice 1 (the pi extension on the host) needs neither"
+status: accepted
+stage: DECIDED
+next: "Complete the implementation plan against the tree and build slice 1 (the `herdr` pack with pi's vendored extension, G3 owner-gating, G4 adoption + pristine-older replacement, the refresh script + digest tripwire, and the `yolo check` probe); then slice 2 (hook agents on the host + G1/G2/G5/G6 + C4 jail resume)"
 tags: [design, herdr, packs, extensions, hooks, host-management, notches, pi]
-summary: "herdr wants an extension installed in each agent it supervises. yolo can deliver all of it with no help from herdr: a shipped `herdr` pack vendors herdr's integration files at a pinned release, byte for byte (measured identical to what herdr's own installer writes), and renders them through the `files` and `config-list` kinds that already exist, on the host under `host_management = own` and in jails alike. Because the bytes and the config entries equal herdr's, herdr's installer re-run is a no-op and there is one copy, never two writers fighting. `yolo check` asks herdr itself whether our files are current. A jail's copy is inert until a ruling gives it a channel."
+summary: "herdr wants an extension installed in each agent it supervises. yolo can deliver all of it with no help from herdr: a shipped `herdr` pack vendors herdr's integration files at a pinned release, byte for byte (measured identical to what herdr's own installer writes), and renders them through the `files` and `config-list` kinds that already exist, on the host under `host_management = own` and in jails alike (with hook-only agents withheld from jails by G6). Because the bytes and the config entries equal herdr's, herdr's installer re-run is a no-op and there is one copy, never two writers fighting. `yolo check` asks herdr itself whether our files are current. Jails stay channel-less for now, and designer decisions HAI-D9–HAI-D12 (2026-12-02, reversible by the owner) settle OQ-HR5, OQ-HR6, OQ-HR7 and OQ-HR9."
 vantage:
   status-chip: true
 ---
 
 # yolo delivers herdr's per-agent integration itself: one pack, vendored at a pinned herdr version, rendered the same on every notch
 
-**Status:** 2026-11-26. Nothing built by this doc. Evidence: herdr `v0.9.5` (the latest release: the
-public manifest [`herdr.dev/latest.json`](https://herdr.dev/latest.json) names 0.9.5 on 2026-11-26, and
-the `master` branch's `Cargo.toml` also says 0.9.5), read from source at that tag and **run**: the
-`herdr 0.9.5` binary from nixpkgs, headless, in scratch home directories. Those runs are marked
-MEASURED. yolo evidence was read at `3f958b85c`. No agent CLI was started. This doc takes over
-[OQ-HR5](#OQ-HR5) to [OQ-HR7](#OQ-HR7) from
-[`herdr-integration.md` §8.6](../research/herdr-integration.md#86-questions-for-the-owner), asked here
-under the owner's rulings of 2026-11-26.
+**Status:** 2026-12-02 (audited at `4f93d09c7`). Nothing built by this doc. [OQ-HR5](#OQ-HR5),
+[OQ-HR6](#OQ-HR6), [OQ-HR7](#OQ-HR7) and [OQ-HR9](#OQ-HR9) are settled 2026-12-02 as designer
+decisions [HAI-D9](#HAI-D9)–[HAI-D12](#HAI-D12) (reversible by the owner). Original evidence
+2026-11-26: herdr `v0.9.5` (the latest release on 2026-11-26 per
+[`herdr.dev/latest.json`](https://herdr.dev/latest.json) and `master`'s `Cargo.toml`), read from
+source at that tag and **run** via nixpkgs' `herdr 0.9.5` binary, headless, in scratch home
+directories (marked MEASURED). yolo references were originally read at `3f958b85c` and re-audited
+at `4f93d09c7`. No agent CLI was started. This doc takes over [OQ-HR5](#OQ-HR5) to
+[OQ-HR7](#OQ-HR7) from [`herdr-integration.md` §8.6](../research/herdr-integration.md#86-questions-for-the-owner),
+settled here under the owner's rulings of 2026-11-26.
 
 > **In short.** herdr's integration is a handful of small files plus one config entry per agent,
 > and every one of them can be shipped by a yolo pack that holds the exact bytes herdr's installer
@@ -37,14 +39,17 @@ ordinary `files` and `config-list` contributions to the agent packs' own surface
 `yolo check` row that lets herdr's own status command judge whether yolo's copy is current.
 Notches differ only in what the channel can reach, never in what is rendered ([§6](#6-the-channel-notch-by-notch)).
 
-**Cost.** One new pack, about 58 KB of vendored files, a refresh script, and four small core
-capabilities that do not exist today ([§4.2](#42-what-the-kinds-cannot-say-today)). A pinned copy
-lags herdr by the time between a herdr release and a yolo release, and [§3.3](#33-how-yolo-notices)
-is how that is seen and what it costs.
+**Cost.** One new pack, about 58 KB of vendored files, a refresh script, and five small core
+capabilities that do not exist today ([§4.2](#42-what-the-kinds-cannot-say-today): G1–G4 plus G6;
+G5 is manifest-only in three agent packs, and G7 is unneeded under [HAI-D10](#HAI-D10)). A pinned
+copy lags herdr by the time between a herdr release and a yolo release, and
+[§3.3](#33-how-yolo-notices) is how that is seen and what it costs.
 
 **Start at [§3](#3-where-the-bytes-come-from)**, the ranked byte sources, then [§5](#5-one-copy-and-herdrs-installer) for the part the owner cares about most.
 
-**Needs your ruling:** [OQ-HR5](#OQ-HR5), [OQ-HR6](#OQ-HR6), [OQ-HR7](#OQ-HR7), [OQ-HR9](#OQ-HR9).
+**Needs your ruling:** None. Every question is settled ([Decision ledger](#13-decision-ledger));
+[HAI-D9](#HAI-D9)–[HAI-D12](#HAI-D12) are designer decisions from 2026-12-02 that the owner may
+overturn.
 
 **Reads with:**
 
@@ -73,9 +78,10 @@ What follows, as principles this doc's decisions cite:
 - **P4. No upstream dependency.** Nothing here needs a herdr release, issue or change. The upstream asks of the research doc are [not pursued](#9-not-pursued-by-ruling).
 - **P5. Every stop names its next step** ([`happy-path-principle.md`](../reference/happy-path-principle.md)).
 
-**Non-goals.** Giving a jail a herdr handle (that is [OQ-HR5](#OQ-HR5), and nothing else here
-opens one). Running herdr inside a jail. Integrations for agents yolo ships no program for (kimi,
-droid, cursor and the rest). Changing the launcher's pane registration, which already works
+**Non-goals.** Giving a jail a herdr handle ([HAI-D9](#HAI-D9) keeps jails channel-less, and
+nothing else here opens one). Running herdr inside a jail. Integrations for agents yolo ships no
+program for (kimi, droid, cursor and the rest), or for shipped yolo agents that herdr has no
+integration for (`muse-code`). Changing the launcher's pane registration, which already works
 ([`herdragent.go`](../../internal/cli/run/herdragent.go)).
 
 Terms. A **notch** is yolo's word for a confinement setting: a container jail, macos-user, or none
@@ -168,9 +174,11 @@ Three instruments, each cheap and none on the launch path.
    what herdr would write, whether the cause is bytes, a marker, an entry shape or a path. It also
    runs `herdr integration status` over the scratch tree and reports `current`, `outdated` or
    `needs repair` per agent in herdr's own words. The probe runs a host binary the user already
-   has, from a verb the user ran, in a directory it removes; the row says so
-   (*"runs `herdr integration install` in a throwaway home"*). Inside a jail `herdr` is not on
-   the path, and the row says that, naming the host as the place to run it.
+   has, from a verb the user ran, in a directory it removes on every exit path (including timeout);
+   the row says so (*"runs `herdr integration install` in a throwaway home"*). Each `herdr`
+   subprocess call is bounded by a 10-second timeout; a missing binary, a timeout, or a non-zero
+   exit reports inconclusive without failing `yolo check` or touching any user file. Inside a jail
+   `herdr` is not on the path, and the row says that, naming the host as the place to run it.
 2. **The finding text** names the next step ([P5](#1-what-the-rulings-settle)):
    - *behind:* `herdr 0.9.8 expects the claude hook at v12; yolo's pin is v11. yolo left the files herdr wrote. The pin refreshes with yolo's next release: run yolo update.`
    - *different entry:* `herdr's installer would add a second SessionStart entry for claude, so yolo's entry differs from herdr's. Nothing was changed. This is a yolo bug: the pin and herdr 0.9.8 disagree on the entry's shape; run yolo update.`
@@ -192,36 +200,39 @@ Each row is a pack contribution that exists today, except where marked. Paths ar
 | Agent | Bytes | Config | Surface exists? |
 | :--- | :--- | :--- | :--- |
 | pi | `files` at `.pi/agent/extensions/herdr-agent-state.ts` | none | `files` yes; gating on pi is [G3](#42-what-the-kinds-cannot-say-today) |
-| omp | `files` at `.oh-omp/agent/extensions/herdr-omp-agent-state.ts` | none | as pi; yolo's omp home is `~/.oh-omp/agent` ([`packs/omp/pack.toml:9`](../../packs/omp/pack.toml)), so herdr's installer, which defaults to `~/.omp/agent`, writes a different path than yolo's omp reads. That `oh-omp` loads `extensions/` there is UNMEASURED |
-| claude | `files` at `.claude/hooks/herdr-agent-state.sh` (exec bit) | `config-list` on `claude/settings`, `/hooks/SessionStart`, one entry | `claude/settings` yes ([`packs/claude/pack.toml:146`](../../packs/claude/pack.toml)); the entry needs an absolute path ([G1](#42-what-the-kinds-cannot-say-today)) |
-| codex | `files` at `.codex/herdr-agent-state.sh` | a `hooks.json` entry; `[features] hooks = true` as a `config-overlay` on `codex/config` | `codex/config` yes; **no `hooks.json` surface** ([G5](#42-what-the-kinds-cannot-say-today)) |
-| copilot | `files` at `.copilot/hooks/herdr-agent-state.sh` | `config-list` on `copilot/settings`, `/hooks/SessionStart` | surface yes ([`packs/copilot/pack.toml:77-80`](../../packs/copilot/pack.toml)); absolute path (G1) |
+| omp | `files` at `.oh-omp/agent/extensions/herdr-omp-agent-state.ts` | none | as pi; yolo's omp home is `~/.oh-omp/agent` ([`packs/omp/pack.toml:10`](../../packs/omp/pack.toml)), so herdr's installer, which defaults to `~/.omp/agent`, writes a different path than yolo's omp reads. That `oh-omp` loads `extensions/` there is UNMEASURED |
+| claude | `files` at `.claude/hooks/herdr-agent-state.sh` (exec bit) | `config-list` on `claude/settings`, `/hooks/SessionStart`, one entry | `claude/settings` yes ([`packs/claude/pack.toml:153`](../../packs/claude/pack.toml)); the entry needs an absolute path ([G1](#42-what-the-kinds-cannot-say-today)); host-only per [HAI-D11](#HAI-D11) ([G6](#42-what-the-kinds-cannot-say-today)) |
+| codex | `files` at `.codex/herdr-agent-state.sh` | a `hooks.json` entry; `[features] hooks = true` as a `config-overlay` on `codex/config` | `codex/config` yes; **no `hooks.json` surface** ([G5](#42-what-the-kinds-cannot-say-today); `hooks.json` is already in `codex`'s `session_homes` `shared` list); host-only per [HAI-D11](#HAI-D11) |
+| copilot | `files` at `.copilot/hooks/herdr-agent-state.sh` | `config-list` on `copilot/settings`, `/hooks/SessionStart` | surface yes ([`packs/copilot/pack.toml:80`](../../packs/copilot/pack.toml)); absolute path (G1); host-only per [HAI-D11](#HAI-D11) |
 | opencode | three `files` | `config-list` on `opencode/tui`, `/plugin`; a `cli.json` entry | `opencode/tui` yes ([`packs/opencode/pack.toml:290`](../../packs/opencode/pack.toml)); **no `cli.json` surface** (G5) |
-| agy | `files` at `.gemini/config/hooks/herdr-agent-state.sh` | a `hooks.json` block `herdr` | **no `hooks.json` surface**; yolo's agy surfaces sit under `~/.gemini/antigravity-cli/` (G5) |
+| agy | `files` at `.gemini/config/hooks/herdr-agent-state.sh` | a `hooks.json` block `herdr` | **no `hooks.json` surface**; yolo's agy surfaces sit under `~/.gemini/antigravity-cli/` (G5); host-only per [HAI-D11](#HAI-D11) |
 
-No shipped pack declares a hooks key today: `rg -i hooks packs/claude packs/codex packs/copilot
-packs/agy packs/opencode packs/omp packs/pi` finds nothing. The pi route has a ready alternative
+No shipped pack declares a `hooks` config key today (verified at `4f93d09c7`: `rg -i hooks
+packs/claude packs/codex packs/copilot packs/agy packs/opencode packs/omp packs/pi` matches only
+`hooks.json` in `codex`'s `session_homes` `shared` list and legacy `agent/hooks/` in `pi`'s
+`[[directory]]` map). The pi route has a ready alternative
 that needs no gating, an addressed tree landing in `.pi/agent/yolo-packs/herdr/` and listed in pi's
-`packages` ([`pack-system.md#pi-packages`](../reference/pack-system.md#pi-packages)). It is
+`packages` ([`pack-system.md#pi-packages`](../reference/pack-system.md#pi-packages), exposed via
+`[[exposes]]` at [`packs/pi/pack.toml:194-205`](../../packs/pi/pack.toml)). It is
 **rejected for the common case**: a user who ran herdr's installer already has the file in
 `extensions/`, which pi loads by itself, so pi would load both. That is [P3](#1-what-the-rulings-settle) broken, and unmeasured as harmless.
 
 ### 4.2 What the kinds cannot say today
 
-Each is a capability, checked against the tree, with the smallest shape that closes it. Spelling
-is the plan's.
+Each is a capability, checked against the tree at `4f93d09c7`, with the smallest shape that closes
+it. Spelling is the plan's.
 
 | ID | The gap | Evidence it is missing | Needed by |
 | :--- | :--- | :--- | :--- |
-| **G1** | A per-notch **absolute home** in a `config-list` or `config-overlay` value, spelled so it equals herdr's `bash '<abs>' session` quoting exactly. herdr's idempotence is string equality ([§2.1](#21-how-the-installer-behaves)), so `~` does not do. | `${home}` exists only for the `instructions` kind ([`packdecl/instructions.go:135`](../../internal/packdecl/instructions.go)); config surfaces know `${workspace}` only ([`agentcfg/builtin.go:32`](../../internal/agentcfg/builtin.go)); the derive context has no home field. The token must give `/home/agent` in a jail, the sandbox home under macos-user and the real home on the host, and a test pins its quoting against the measured installer output on a home containing an apostrophe. | claude, copilot, codex, agy, opencode |
-| **G2** | **Remove list entries by pattern**, not by whole-value equality, so the pack can drop herdr's host-path entry that a `readsHost` surface imported into a jail and put its own in place. | `config-list remove` deletes entries equal to a given value ([`pack-system.md`, config-list](../reference/pack-system.md#adding-entries-to-an-array-config-list)); the host path is the user's, so no literal serves. `host_import_exclusions` cannot, since it is refused under `own` ([`host-import-exclusions.md:66`](../reference/host-import-exclusions.md)) and drops every host hook, not herdr's. | claude in jails and under `own` |
-| **G3** | A single-file `files` contribution **at an exact home path, live only while a named agent's pack is selected.** | A `files` contribution with `into` is ungated, so selecting `herdr` without pi would create `~/.pi/agent/extensions/` on the host, which herdr's own installer refuses to do (*"install pi first"*, `targets.rs:67-77`). The only owner-gated form is an addressed tree, which lands in the owner's slot subdirectory. | every `files` row |
-| **G4** | **Adoption of an existing file** in the host copy. Today an occupied path yolo did not write is *"refused: exists and yolo has no record of writing it"* ([`hostfilestree.go:137`](../../internal/entrypoint/hostfilestree.go)), a stop with no next step. | Read at that line. Slice 1 needs only the identical-bytes half ([§5](#5-one-copy-and-herdrs-installer)); the rest is [OQ-HR9](#OQ-HR9). | host notch, every `files` row |
-| **G5** | Three **agent-owned surfaces** that do not exist: codex `hooks.json`, agy `hooks.json`, opencode `cli.json`. `config-list` cannot create a surface. | `packs/codex/pack.toml:90-93` declares `config` and `model-list` only; agy's two surfaces are under `antigravity-cli/` (`packs/agy/pack.toml:32-35`); opencode declares `config` and `tui`. These are a few lines of manifest in the owning agent pack, not core. | codex, agy, opencode |
-| **G6** | **A notch gate** on `files` and `config-list`, if [OQ-HR7](#OQ-HR7) withholds hooks from jails. | Only `env` has `jail_only` ([`packs/pi/pack.toml:225`](../../packs/pi/pack.toml)); an `autonomy` posture's `lists` is host-only or jail-only for `config-list`. | [OQ-HR7](#OQ-HR7) only |
-| **G7** | **A herdr-presence gate**, if [OQ-HR6](#OQ-HR6) wants one. | None exists: `needs.when_bins` conditions a pack dependency ([`packdecl/needs.go:63-76`](../../internal/packdecl/needs.go)), not a contribution. | [OQ-HR6](#OQ-HR6) only |
+| **G1** | A per-notch **absolute home** in a `config-list` or `config-overlay` value, spelled so it equals herdr's `bash '<abs>' session` quoting exactly. herdr's idempotence is string equality ([§2.1](#21-how-the-installer-behaves)), so `~` does not do. | `${home}` exists only for the `instructions` kind ([`packdecl/instructions.go:140`](../../internal/packdecl/instructions.go)); config surfaces know `${workspace}` only ([`agentcfg/builtin.go:32`](../../internal/agentcfg/builtin.go)); the derive context has no home field. The token must give `/home/agent` in a jail, the sandbox home under macos-user and the real home on the host, and a test pins its quoting against the measured installer output on a home containing an apostrophe. | claude, copilot, codex, agy, opencode |
+| **G2** | **Remove list entries by pattern**, not by whole-value equality, so the pack can drop herdr's host-path entry that a `readsHost` surface imported into a jail (or a differently-quoted host entry under `own`) without touching other `SessionStart` hooks. | `config-list remove` deletes entries equal to a given value ([`pack-system.md`, config-list](../reference/pack-system.md#adding-entries-to-an-array-config-list)); the host path is the user's, so no literal serves. `host_import_exclusions` cannot, since it is refused under `own` ([`host-import-exclusions.md`](../reference/host-import-exclusions.md#invariants)) and drops every host hook, not herdr's. | claude in jails and under `own` |
+| **G3** | A single-file `files` contribution **at an exact home path, live only while a named agent's pack is selected.** When `herdr` is selected with zero covered agent packs, nothing is written and no agent directory is created. | A `files` contribution with `into` is ungated, so selecting `herdr` without pi would create `~/.pi/agent/extensions/` on the host, which herdr's own installer refuses to do (*"install pi first"*, `targets.rs:67-77`). The only owner-gated form is an addressed tree (`to = "<agent>/<slot>"`), which lands in the owner's slot subdirectory. | every `files` row |
+| **G4** | **Adoption and pristine-older replacement of an existing file** in the host copy. Today an occupied path yolo did not write is *"refused: exists and yolo has no record of writing it — left untouched"* ([`hostfilestree.go:146`](../../internal/entrypoint/hostfilestree.go)), a stop with no next step. | Read at that line. Both halves are settled: adopt byte-identical files in place, and archive-then-replace provably pristine older herdr files per [HAI-D12](#HAI-D12); refuse symlinks and user-edited files with a next step ([§5.1](#51-what-yolo-does-with-a-file-or-entry-that-is-already-there)). | host notch, every `files` row |
+| **G5** | Three **agent-owned surfaces** that do not exist: codex `hooks.json`, agy `hooks.json`, opencode `cli.json`. `config-list` cannot create a surface. | `packs/codex/pack.toml:103-105` declares `config` and `model-list` only; agy's three surfaces (`mcp`, `settings`, `onboarding`) are under `~/.gemini/antigravity-cli/` (`packs/agy/pack.toml:33-38`); opencode declares `config` and `tui` (`packs/opencode/pack.toml:288-291`). These are a few lines of manifest in the owning agent pack, not core. | codex, agy, opencode |
+| **G6** | **A notch gate** (host-only) on `files` and `config-list`, needed by [HAI-D11](#HAI-D11) to withhold hook-only agents' files and entries from jails while keeping G2's cleanup active in jails. | Only `env` and `directory` have `jail_only` ([`packs/pi/pack.toml:230, 333`](../../packs/pi/pack.toml)); an `autonomy` posture's `lists` is host-only or jail-only for `config-list`. | slice 2 (hook agents per [HAI-D11](#HAI-D11)) |
+| **G7** | *(Not needed under [HAI-D10](#HAI-D10).)* A herdr-presence gate on contributions. | None exists: `needs.when_bins` conditions a pack dependency ([`packdecl/needs.go:76`](../../internal/packdecl/needs.go)), not a contribution. Not built because `herdr` is opt-in via `yolo pack add herdr`. | none |
 
-Slice 1 needs G3 and the identical half of G4. The hook agents need G1, G2, G5.
+Slice 1 needs G3 and G4. Slice 2 (the hook agents) needs G1, G2, G5 and G6.
 
 ## 5. One copy, and herdr's installer
 
@@ -241,27 +252,36 @@ user's own `herdr integration install` stays the way in, and `yolo check` says t
 | :--- | :--- | :--- |
 | Nothing | Writes the pin's file and appends the entry. | `herdr/files  wrote ~/.pi/agent/extensions/herdr-agent-state.ts` |
 | A file with the pin's exact bytes, yolo has no record | **Adopts**: records ownership and its digest, writes nothing. *(Adopt is coined here: take over a file without changing its bytes.)* | `adopted ~/.pi/…  already herdr's v9 file; left as is` |
-| A file herdr wrote at an **older** marker, provably pristine: its SHA-256 is in the pack's table of every herdr release's asset | Per [OQ-HR9](#OQ-HR9): archive the old copy, write the pin's. | `replaced … (archived to <path>)` |
+| A file herdr wrote at an **older** marker, provably pristine: its SHA-256 is in the pack's table of every herdr release's asset | Per [HAI-D12](#HAI-D12): archive the old copy under the standard `files` archive, write the pin's bytes, and record ownership and digest. | `replaced … (archived to <path>)` |
 | A file at a **newer** marker than the pin | Leaves it, never downgrades ([HAI-D3](#13-decision-ledger)), and does not record it as yolo's. | `left ~/.claude/hooks/…  herdr's v12 is newer than yolo's v11 pin; run yolo update` |
-| A file whose bytes are in no release (a user edit) | Refuses, as today. | `refused … differs from every herdr release; to let yolo manage it: mv it aside, then run yolo host apply` |
+| A file whose bytes are in no release (a user edit, or a missing/malformed marker whose digest is unknown), or a symlink at the destination path | Refuses untouched (never follows a symlink — [`no-symlink-guessing-principle.md`](../reference/no-symlink-guessing-principle.md)), and names the next step. | `refused … differs from every herdr release; to let yolo manage it: mv it aside, then run yolo host apply` |
 | An entry equal to the pin's | The entry list already holds it ([config-list equality](../reference/pack-system.md#adding-entries-to-an-array-config-list), first occurrence wins); no second copy. | none |
-| A herdr entry that differs (older path, other quoting) | G2 removes entries whose command names `herdr-agent-state`, then appends the pin's. | `replaced herdr's SessionStart entry` |
+| A herdr entry that differs (older path, other quoting) | G2 removes entries whose command names `herdr-agent-state` (leaving non-herdr entries untouched), then appends the pin's. | `replaced herdr's SessionStart entry` |
 | The user ran `herdr integration uninstall` while the pack is selected | The next apply writes it back. Selecting the pack is the standing intent; the line says how to stop. | `restored … ; to stop managing herdr's files run yolo pack remove herdr` |
 
-The row for a pristine older file is the one place yolo would replace a file it did not write.
-It is provable (the digest table) and recoverable (archive first), and it is the owner's call:
-[OQ-HR9](#OQ-HR9).
+The row for a pristine older file is the one place yolo replaces a file it did not write. It is
+provable (the digest table) and recoverable (archive first), settled as [HAI-D12](#HAI-D12).
+
+**Pure vs. effectful split.** Classifying an existing regular file on disk (absent / identical to
+pin / pristine older / newer marker / unmatched) and filtering `config-list` entries by pattern
+are pure decisions over bytes, the pack's digest table, and the parsed `HERDR_INTEGRATION_VERSION=`
+header. `lstat` (to refuse symlinks without following them), archiving, atomic writes, ownership
+record updates, and running `herdr` in a throwaway home during `yolo check` live in the effectful
+shell.
 
 ### 5.2 In a jail
 
-The jail's home is yolo's. Its copy comes from the same declaration, so there is nothing to
-dedupe except one import: **Claude's `settings.json` is read from the host into a jail** (the
-`readsHost` layer, [`packs/claude/pack.toml:146`](../../packs/claude/pack.toml)), and a host with
-herdr installed holds herdr's entry at the host path, which does not exist in the jail. That is
-[HR-D9](../research/herdr-integration.md#HR-D9) and the only herdr artifact that crosses
-today. The pack drops it with G2 and appends its own, at the jail's path from G1. The other six
-agents have no host layer in a jail, so they need no dedupe: codex's and agy's configs have none,
-copilot's surface is `rmw` without one, pi's and opencode's integrations are files, not keys.
+The jail's home is yolo's. State-authority extensions (`pi`, `omp`, `opencode`) come from the same
+declaration and are inert without `HERDR_*`. Hook-only agents (`claude`, `codex`, `copilot`, `agy`)
+are withheld from jails by G6 ([HAI-D11](#HAI-D11)), so no jail receives a hook script or appends
+a hook entry. One host import still crosses: **Claude's `settings.json` is read from the host into
+a jail** (the `readsHost` layer, [`packs/claude/pack.toml:153`](../../packs/claude/pack.toml)), and
+a host with herdr installed holds herdr's entry at the host path, which does not exist in the jail.
+That is [HR-D9](../research/herdr-integration.md#HR-D9) and the only herdr artifact that crosses
+today. The pack drops it in jails with G2 (without appending a replacement in jails) so no dead
+host path leaks into the jail's `settings.json`. The other six agents have no host layer in a jail,
+so they need no dedupe: codex's and agy's configs have none, copilot's surface is `rmw` without
+one, pi's and opencode's integrations are files, not keys.
 
 ### 5.3 Two writers, honestly
 
@@ -283,21 +303,23 @@ live**. That is why this doc needs no per-notch rendering code.
 | :--- | :--- | :--- | :--- | :--- |
 | **Host, `host_management = own`** | Written into the real home by `yolo host apply`, with the record and archive of the `files` kind | **Yes**, carried through `yolo host` ([research §3.3](../research/herdr-integration.md#33-yolo-host), INFERRED there) | **Live.** Under `yolo host -- pi` the launch's per-launch session home links `extensions/` back to the real directory ([`hostsessionhome.go`](../../internal/cli/hostsessionhome.go)), so the file is reached (UNMEASURED) | **Live.** After a herdr restart herdr types `claude --resume <id>`, which `host_wrappers` routes back through yolo ([research §3.3](../research/herdr-integration.md#33-yolo-host)) |
 | **Host, `none` or unset** | Nothing. `herdr integration install` is the user's | Yes | Whatever herdr's installer wrote | Same |
-| **Container jail** | Mounted `:ro` in the jail home from the same declaration | **No**: `TERM_PROGRAM` only, by [HR-D2](../research/herdr-integration.md#HR-D2) | **Inert.** The guard returns at once | **Inert**, and withheld if [OQ-HR7](#OQ-HR7) says so |
-| **macos-user** | Overlaid into the sandbox home | **No**: `env -i` with a closed list ([research §3.2](../research/herdr-integration.md#32-macos-user)); the sandbox account could not open a `0600` socket the user owns anyway | Inert | Inert |
+| **Container jail** | State-authority extensions mounted `:ro` from the same declaration; hook-only agents withheld by G6 ([HAI-D11](#HAI-D11)); G2 strips any host-imported Claude herdr hook | **No**: `TERM_PROGRAM` only, by [HR-D2](../research/herdr-integration.md#HR-D2) | **Inert.** The guard returns at once; jails stay channel-less ([HAI-D9](#HAI-D9)) | **Withheld** ([HAI-D11](#HAI-D11)); jail pane resume is the launcher's C4 report |
+| **macos-user** | State-authority extensions overlaid into the sandbox home; hook-only agents withheld by G6 | **No**: `env -i` with a closed list ([research §3.2](../research/herdr-integration.md#32-macos-user)); the sandbox account could not open a `0600` socket the user owns anyway | Inert | Withheld; launcher C4 report |
 | **seatbelt-self** (run-as-you) | Host-like renderer, UNMEASURED | UNMEASURED whether the closed list applies | Unknown until a Mac says | Unknown |
 
 ### 6.2 Every self-built way to carry it
 
-All are options for a jail or macos-user and none opens by itself; [OQ-HR5](#OQ-HR5) decides. The
-rows below are what a yes would pick from.
+All are options for a jail or macos-user; [HAI-D9](#HAI-D9) keeps jails channel-less for now and
+designates **C2** as the gated future path if a real-herdr measurement later shows screen reading
+is not enough. **C4** (host-built resume only, no channel) is chosen for jailed hook-agent resume
+by [HAI-D11](#HAI-D11).
 
 | ID | Way | How | Crosses a handle? | Fits the byte rule |
 | :--- | :--- | :--- | :--- | :--- |
 | **C1** | **A pack loophole relay over loopback-TLS** | A pack contributes a loophole. On the host, `yolo internal daemon herdr-relay` holds herdr's real socket and speaks `loopback-tls` ([`loophole-transport.md`](../reference/loophole-transport.md)); in the jail `yolo-jaild herdr-relay` listens on a Unix socket that herdr's own, unmodified extension connects to through `HERDR_SOCKET_PATH`. The host side filters: it allows `pane.report_agent`, `pane.report_agent_session`, a title-only `pane.report_metadata` and `ping`, overwrites `pane_id` with the launching pane's, drops `resume_argv` ([HR-D7](../research/herdr-integration.md#HR-D7)), pins the agent, and refuses the rest. | A jail-local socket path and `HERDR_ENV=1`. No herdr path, no `HERDR_PANE_ID` that matters | **Yes**: herdr's own bytes, unchanged. Env values delivered only where the relay is served, since a pack `env` is literal and ungated |
 | **C2** | **A launcher-side file tail** (a report-only filter with no socket crossing) | A yolo-written jail extension appends JSON lines to a file under the workspace's `.yolo/`, which is bind-mounted live to the host. The launcher already runs `herdr pane report-agent` as the pane ([`herdragent.go`](../../internal/cli/run/herdragent.go)); it adds a reader that validates each line (a state from a closed set, a sequence number) and makes the same call. The pane is pinned by construction: the launcher *is* the pane. | **None.** No socket, no port, no `HERDR_*` in the jail | **No**: a yolo extension, not herdr's. It is also the only variant where the *launcher* chooses the report's source string, so it can send `herdr:pi` (authority, honest because it relays pi's own state) or `yolo-jail` (labels only, UNMEASURED how herdr ranks it) |
 | **C3** | **In-band, over the pane's own terminal stream** | The launcher's TTY proxy sits in the pty between the pane and the runtime ([`ttyproxy.go`](../../internal/ttyproxy/ttyproxy.go), Linux only, TTY runs only). A yolo extension writes a private escape sequence; the proxy strips it and makes the same host call as C2. | **None** | No. The proxy package is Linux-only (`//go:build linux`) and bypassed for non-TTY runs, so it is the weakest on parity |
-| **C4** | **Host-built resume only** | No jail-to-host state at all. The launcher, which knows the pane and the workspace, reports a yolo-built resume command (`yolo -- <agent> --continue` shaped, never an id from the jail) with `report-agent-session`. | **None** | Not applicable: no extension involved. Covers [OQ-HR7](#OQ-HR7)'s resume need, not live state |
+| **C4** | **Host-built resume only** | No jail-to-host state at all. The launcher, which knows the pane and the workspace, reports a yolo-built resume command (`yolo -- <agent> --continue` shaped, never an id from the jail) with `report-agent-session`. | **None** | Not applicable: no extension involved. Chosen by [HAI-D11](#HAI-D11) for jailed hook-agent resume |
 | **C5** | **A report-only socket in the workspace** | A Unix socket under `.yolo/` the launcher serves, a C2 with a socket in place of a file. | None, but a socket inode does not carry a connection on macOS podman or Apple Container ([`loophole-transport.md:56`](../reference/loophole-transport.md)) | No; strictly worse than C2 |
 
 Ranking for a yes: **C2**, because it opens no handle, needs no new daemon and no change to
@@ -312,11 +334,15 @@ them.
 
 ### 7.1 Activation
 
-"Nothing is active by default" ([`AGENTS.md`](../../AGENTS.md)). With the channel closed
-([OQ-HR5](#OQ-HR5) A) the pack only renders inert files in jails and, under `own`, real files on the
-host; auto-selecting it widens nothing a jail can reach, so the research doc's reason for refusing
-auto-select ([§8.4 item 4](../research/herdr-integration.md#84-options-ranked)) holds only if a channel
-opens. The question is therefore how the user learns the pack exists, which is [OQ-HR6](#OQ-HR6).
+"Nothing is active by default" ([`AGENTS.md`](../../AGENTS.md)). By [HAI-D10](#HAI-D10), the
+`herdr` pack is opt-in via `yolo pack add herdr` (never auto-selected on `HERDR_ENV=1`). When the
+launcher's existing herdr arm ([`herdragent.go`](../../internal/cli/run/herdragent.go)) sees
+`HERDR_ENV=1`, `YOLO_NO_HERDR != 1`, the `herdr` pack is not selected, and at least one selected
+pack is an agent pack `herdr` covers, it prints one line on stderr:
+
+`herdr detected: add the integration with yolo pack add herdr`
+
+Adding the pack or setting `YOLO_NO_HERDR=1` silences the line; no hidden state file is written.
 
 ### 7.2 Resume for the hook agents
 
@@ -326,8 +352,9 @@ jail and the command would run the host's `claude`, which is [HR-D7](../research
 hazard. A yolo-built hook cannot repair it, because herdr builds the plan only for source
 `herdr:<agent>`, and a yolo source gets no plan and may report its own `resume_argv` instead
 ([`agent_resume.rs:199-202`](https://github.com/herdrdev/herdr/blob/v0.9.5/src/agent_resume.rs);
-the research doc measured a `yolo` source's resume accepted). The decision is whether a jail's
-hooks are delivered at all ([OQ-HR7](#OQ-HR7)).
+the research doc measured a `yolo` source's resume accepted). By [HAI-D11](#HAI-D11), hook-only
+agents' files and entries are withheld from jails via G6, and the launcher reports a host-built
+resume command (C4) for jail panes instead.
 
 ## 8. The first slice
 
@@ -337,23 +364,28 @@ copy cannot misbehave.
 
 What it needs built, as outcomes (the plan assigns files):
 
-1. The pack: pi's extension byte-identical at `v0.9.5`, a provenance file (tag, SHA-256, marker), herdr's license text, a pack `description` saying what the pack does and that it is inert outside a herdr pane (no briefing: it would cost every agent's context for a file no agent reads).
+1. The pack: pi's extension byte-identical at `v0.9.5`, a provenance file (tag, SHA-256, marker, plus the pristine-older digest table for G4), herdr's license text, a pack `description` saying what the pack does and that it is inert outside a herdr pane (no briefing: it would cost every agent's context for a file no agent reads).
 2. **G3**: the file lands only while the pi pack is selected, at herdr's exact path.
-3. **G4, identical half**: a host apply adopts a byte-identical herdr file, and a refused file prints a next step instead of a bare refusal.
-4. The refresh script (installer into scratch, copy, digest, provenance) and the digest tripwire test; the scheduled informational job.
-5. The `yolo check` row: the probe, the `status` verdicts, the duplicate-copy finding, the three finding texts of [§3.3](#33-how-yolo-notices).
-6. Tests that **fail if the call site is deleted**: a real `yolo host apply` into a throwaway home over each row of [§5.1](#51-what-yolo-does-with-a-file-or-entry-that-is-already-there) that slice 1 covers, and a `yolo check` run with a stand-in `herdr` on `PATH`. One check on a real herdr, run by a human: `yolo host -- pi` in a herdr pane shows pi's state from the extension, not from the screen.
+3. **G4**: a host apply adopts a byte-identical herdr file, archives-and-replaces a provably pristine older herdr file ([HAI-D12](#HAI-D12)), leaves a newer marker untouched ([HAI-D3](#HAI-D3)), and refuses symlinks or user-edited files with a next step instead of a bare refusal.
+4. **Activation hint** ([HAI-D10](#HAI-D10)): the launcher's herdr arm prints `herdr detected: add the integration with yolo pack add herdr` when `HERDR_ENV=1`, `YOLO_NO_HERDR != 1`, `herdr` is unselected, and a covered agent pack is selected.
+5. The refresh script (installer into scratch, copy, digest, provenance) and the digest tripwire test; the scheduled informational job.
+6. The `yolo check` row: the probe (with 10s subprocess timeout and unconditional scratch cleanup), the `status` verdicts, the duplicate-copy finding, the three finding texts of [§3.3](#33-how-yolo-notices).
+7. Tests that **fail if the call site is deleted**: a real `yolo host apply` into a throwaway home over every row of [§5.1](#51-what-yolo-does-with-a-file-or-entry-that-is-already-there) that slice 1 covers (absent, byte-identical adopt, pristine-older archive+replace, newer-marker leave, user-edit refuse, symlink refuse), and a `yolo check` run with a stand-in `herdr` on `PATH`. One check on a real herdr, run by a human: `yolo host -- pi` in a herdr pane shows pi's state from the extension, not from the screen.
 
-**Not in slice 1:** hook agents, relay, harvest, omp, opencode.
+**Not in slice 1:** hook agents, relay/C2, harvest, omp, opencode.
 
-**Later, in order.** Slice 2: claude, codex, copilot and agy on the host (G1, G2, G5; the
-`hooks` collision with [`agent-event-watchers.md` EW-D5](agent-event-watchers.md#EW-D5) is a
-shared list, so two appenders already coexist by design). Slice 3: omp and opencode. Slice 4: the
-channel, if [OQ-HR5](#OQ-HR5) says yes. The harvest fallback is built only when the check row has
-fired for a real herdr release and a yolo release was too slow to fix it.
+**Later, in order.** Slice 2: claude, codex, copilot and agy on the host (G1, G2, G5, G6, and C4
+launcher-side resume for jail panes per [HAI-D11](#HAI-D11); the `hooks` collision with
+[`agent-event-watchers.md` EW-D5](agent-event-watchers.md#EW-D5) is a shared list, so two
+appenders already coexist by design). Slice 3: omp and opencode. Slice 4 (gated): the C2 file-tail
+channel, only if a real-herdr measurement shows screen reading is not enough ([HAI-D9](#HAI-D9)).
+The harvest fallback is built only when the check row has fired for a real herdr release and a
+yolo release was too slow to fix it.
 
 **Notes for the planner (not decisions).** Check whether `pack lint` accepts a `files` claim into
-another agent's directory. Check that the pi pack's `session_homes` shared list leaves
+another agent's directory. Check how pi's `[[directory]]` map (`packs/pi/pack.toml:306`,
+`"agent/extensions/" = { executes = true }`) classifies `agent/extensions/herdr-agent-state.ts`
+delivered by the `herdr` pack. Check that the pi pack's `session_homes` shared list leaves
 `extensions/` linked, not copied. Confirm herdr's Apache-2.0 text and yolo's own license compose
 for redistribution. Decide the refresh script's name and the digest table's file format.
 
@@ -363,7 +395,7 @@ The research doc's upstream asks ([§8.4 option 2](../research/herdr-integration
 a documented report-only transport, an `omp` alias, an `integration export` command, a
 "containers" paragraph. None is needed, none is filed or waited on. The `omp` alias is moot, since
 the pack-declared `herdr_agent = "omp"` already shipped
-([`packs/omp/pack.toml:20`](../../packs/omp/pack.toml)). A herdr `integration export` would only
+([`packs/omp/pack.toml:21`](../../packs/omp/pack.toml)). A herdr `integration export` would only
 shorten the refresh script. The research doc's [OQ-HR8](../research/herdr-integration.md#OQ-HR8) (may the investigation open
 issues on herdr's repository) is answered by ruling 3: no.
 
@@ -373,10 +405,10 @@ issues on herdr's repository) is answered by ruling 3: no.
 | :--- | :--- |
 | The pin lags herdr and a codex-style change makes old entries wrong | The install-over-ours probe names it; the refresh is one script and one commit; the harvest fallback is specified ([§3.1](#31-the-candidates-ranked)) |
 | A user's herdr installer and yolo's apply both run | Identical bytes make it a no-op ([§5](#5-one-copy-and-herdrs-installer)); the entry equality is MEASURED |
-| yolo replaces a user's file | Only a provably pristine one, archived first, and only if [OQ-HR9](#OQ-HR9) says A |
+| yolo replaces a user's file | Only a provably pristine older herdr file, archived first ([HAI-D12](#HAI-D12)); symlinks and user edits are refused untouched |
 | Vendored code runs in a user's agent | The extension is herdr's own, and the user's herdr already asks them to install it; the pack's provenance and digest are listed by `yolo pack footprint` |
 | herdr's protocol changes and old extensions fail silently | Unmeasurable offline; the human check names it. The extensions' own guards never break the agent |
-| A jail copy drifts from the host copy | One declaration, the same renderers; `filesslotparity_test.go` pins the host and jail routes together for a slot, and slice 1's tests do the same for this pack |
+| A jail copy drifts from the host copy | One declaration, the same renderers; [`filesslotparity_test.go`](../../internal/cli/run/filesslotparity_test.go) pins the host and jail routes together for a slot, and slice 1's tests do the same for this pack |
 
 ## 11. What is unmeasured
 
@@ -389,101 +421,27 @@ issues on herdr's repository) is answered by ruling 3: no.
 
 ## 12. Open questions
 
-1. 💬 **<a id="OQ-HR5"></a>[OQ-HR5](#OQ-HR5): May a jail's agent report its state to herdr?**
-
-   Matt runs `yolo -- pi` in a herdr pane. herdr shows the pane as a plain terminal with a
-   `🔒 JAIL` label, because the jail's pi cannot reach herdr's socket: no `HERDR_*` crosses
-   ([research §8.2](../research/herdr-integration.md#82-how-the-channel-crosses-the-jail-boundary-today)).
-   With the extension delivered, a channel would make that pane show pi's exact `working`,
-   `blocked` and `idle`. It would also be the first thing a jail sends to herdr itself, and
-   herdr's socket can run host commands, so the channel must be report-only.
-
-   - **A.** No. Jails stay channel-less. The jail's extension is delivered and inert, the pane keeps the launcher's label and herdr's screen reading, and slice 1 is the whole feature.
-   - **B.** Yes, by relay (C1): herdr's own bytes, live in the jail through a filtering loophole.
-   - **C.** Yes, by the launcher tailing a file (C2): a yolo-written extension, no handle crosses.
-   - **D.** Yes, in a later slice, after a real-herdr measurement shows exact state beats the screen reading enough to justify a build.
-
-   <!-- vantage: question id=OQ-HR5 leaning="A for now, with D as the path: slice 1 first; if a measurement says the screen reading is not enough, build C2, which opens no handle." -->
-
-   _Leaning:_ **A**, with **D** as the way forward. If it becomes yes, **C** first: it opens no
-   handle and fails closed, where B keeps herdr's bytes live at the price of a loophole, an in-jail
-   daemon and a filter over an API herdr changes.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **<a id="OQ-HR6"></a>[OQ-HR6](#OQ-HR6): How does a user turn the `herdr` pack on?**
-
-   Matt installs herdr, starts a pane and runs `yolo host -- pi`. The pack is not in his `packs`,
-   so nothing is delivered and pi reports nothing. Auto-adding a pack is something only
-   `cgroup-delegate` is allowed, because it can only limit a jail.
-
-   - **A.** `yolo pack add herdr`, once, and nothing detects anything.
-   - **B.** Auto-select the pack when the launcher sees `HERDR_ENV=1` on the host. One fewer step, and a pack that enters a jail on a detected signal.
-   - **C.** A, plus a one-time line from the launcher's existing herdr arm: `herdr detected: add the integration with yolo pack add herdr`.
-
-   <!-- vantage: question id=OQ-HR6 leaning="C: the existing launcher arm already detects the pane, one printed verb is the next step, and nothing is selected on a signal." -->
-
-   _Leaning:_ **C.** The launcher already detects the pane, so it can print the one verb; nothing
-   is selected on a signal, and the banner discloses the pack as it does every pack. B is only
-   defensible if jails stay channel-less ([OQ-HR5](#OQ-HR5) A), and even then the rule has one exception
-   already.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 **<a id="OQ-HR7"></a>[OQ-HR7](#OQ-HR7): Do claude, codex, copilot and agy get herdr's hook inside a jail?**
-
-   Matt jails `yolo -- claude` in a herdr pane, then restarts herdr. herdr types a stored command
-   into the pane's shell to bring the agent back. If the jail's hook reported a session id, herdr
-   would store `claude --resume <id>` and run the **host's** `claude` on a conversation the host
-   never saw. The hooks add no live state (they report a session id only).
-
-   - **A.** No. The hook agents' files are withheld from jails (needs [G6](#42-what-the-kinds-cannot-say-today)), delivered on the host, and a jail pane's resume is the launcher's own report (C4), never an id from the jail.
-   - **B.** Yes, delivered everywhere and inert; a channel, if one opens, drops the session id.
-   - **C.** Yes, delivered and live through the channel with the id passed; herdr's resume then runs on the host.
-
-   <!-- vantage: question id=OQ-HR7 leaning="A: the hooks add no state and their id feeds a host-typed command; withhold them from jails and report resume from the launcher." -->
-
-   _Leaning:_ **A.** The hooks add no state, and their id feeds a restore that types a host
-   command. B delivers a file that can only matter if a channel opens, and C is the hazard itself.
-   A costs one capability (G6) and gives the jail pane a resume the host builds.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 **<a id="OQ-HR9"></a>[OQ-HR9](#OQ-HR9): May yolo replace a herdr file it did not write, when it can prove the file is herdr's own unmodified older copy?**
-
-   Matt ran `herdr integration install pi` last month, then adds the `herdr` pack. His
-   `~/.pi/agent/extensions/herdr-agent-state.ts` is herdr's v8; yolo's pin is v9. Today an
-   occupied path yolo did not write is refused with no next step. The proof is a SHA-256 table of
-   every herdr release's asset, so a user's edit never matches.
-
-   - **A.** Yes: archive the old file (as every `files` replacement already is), write the pin's, and say so.
-   - **B.** No: refuse, print `herdr integration uninstall pi` then `yolo host apply`, as the next step.
-   - **C.** Ask each time on a terminal, A if yes.
-
-   <!-- vantage: question id=OQ-HR9 leaning="A: the file is herdr's own unmodified copy, provable by digest, recoverable from the archive, and herdr's own header says the installer overwrites it." -->
-
-   _Leaning:_ **A.** The file is provably herdr's own, herdr's header says its installer overwrites
-   it, and the archive makes the replacement recoverable. B is the safe floor if you would rather
-   yolo never touch a file it did not write.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision ledger](#13-decision-ledger)
+([OQ-HR5](#OQ-HR5) / [HAI-D9](#HAI-D9), [OQ-HR6](#OQ-HR6) / [HAI-D10](#HAI-D10),
+[OQ-HR7](#OQ-HR7) / [HAI-D11](#HAI-D11), and [OQ-HR9](#OQ-HR9) / [HAI-D12](#HAI-D12) are designer
+decisions from 2026-12-02 that the owner may overturn).
 
 ## 13. Decision ledger
 
-Decided here as implementation choices inside the rulings of [§1](#1-what-the-rulings-settle).
-Overturn any by saying so.
+Decided here as designer decisions inside the owner's 2026-11-26 rulings of
+[§1](#1-what-the-rulings-settle). Overturn any by saying so.
 
 | ID | Decision | Date | Settled in |
 | :--- | :--- | :--- | :--- |
 | <a id="HAI-D1"></a>HAI-D1 | **The byte source is a vendored pin of herdr's files at a tag, refreshed by a script that runs herdr's own installer into a scratch home. The fallback is a render-time harvest through that same installer, built only if the check row fires.** Own protocol-speaking equivalents are for what herdr ships nothing for. Cutting literals from the binary, a git-sourced tree and release artifacts are rejected | 2026-11-26 | [§3](#3-where-the-bytes-come-from) |
 | <a id="HAI-D2"></a>HAI-D2 | **yolo never edits, renames or re-quotes herdr's bytes or entries.** The same filenames, paths, matcher, timeout and `bash '<abs>' <action>` command, so herdr's installer is a no-op | 2026-11-26 | [§5](#5-one-copy-and-herdrs-installer) |
-| <a id="HAI-D3"></a>HAI-D3 | **yolo never downgrades.** A herdr-managed file at a marker newer than the pin is left alone and reported; yolo's pin fills only an absent file or, per [OQ-HR9](#OQ-HR9), a provably pristine older one | 2026-11-26 | [§5.1](#51-what-yolo-does-with-a-file-or-entry-that-is-already-there) |
+| <a id="HAI-D3"></a>HAI-D3 | **yolo never downgrades.** A herdr-managed file at a marker newer than the pin is left alone and reported; yolo's pin fills only an absent file or, per [HAI-D12](#HAI-D12), a provably pristine older one | 2026-11-26 | [§5.1](#51-what-yolo-does-with-a-file-or-entry-that-is-already-there) |
 | <a id="HAI-D4"></a>HAI-D4 | **herdr judges the pin.** `yolo check` renders the pack into a scratch home and runs herdr's own `integration install` and `status` over it; no launch runs herdr for this | 2026-11-26 | [§3.3](#33-how-yolo-notices) |
-| <a id="HAI-D5"></a>HAI-D5 | **Rendering is identical on every notch; herdr's own environment guards decide what is live.** No per-notch rendering code | 2026-11-26 | [§6](#6-the-channel-notch-by-notch) |
+| <a id="HAI-D5"></a>HAI-D5 | **Rendering is identical on every notch for state-authority extensions; herdr's own environment guards decide what is live.** No per-notch rendering code; hook-only agents are withheld from jails by G6 ([HAI-D11](#HAI-D11)) | 2026-11-26 (amended 2026-12-02) | [§6](#6-the-channel-notch-by-notch) |
 | <a id="HAI-D6"></a>HAI-D6 | **A jail's host-imported herdr entry is dropped by pattern removal in the pack (G2), not by `host_import_exclusions`**, which is refused under `own` and removes every host hook | 2026-11-26 | [§5.2](#52-in-a-jail) |
 | <a id="HAI-D7"></a>HAI-D7 | **The pack is named `herdr`, ships no default selection, and pi goes first** | 2026-11-26 | [§8](#8-the-first-slice) |
 | <a id="HAI-D8"></a>HAI-D8 | **The exact home path is used, not pi's package slot**, so a user with herdr's own copy does not load two | 2026-11-26 | [§4.1](#41-one-declaration-per-agent) |
+| <a id="HAI-D9"></a><a id="OQ-HR5"></a>**HAI-D9 ([OQ-HR5](#OQ-HR5))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A for now, with Option D → C2 as the gated future path.** Jails stay channel-less: no `HERDR_*` crosses (HR-D2 holds), state-authority extensions are delivered inert, and jailed panes keep the launcher's `herdragent.go` hint/report/label and herdr's screen reading. If a real-herdr measurement later shows screen reading is insufficient, build **C2** (launcher-side file tail under `.yolo/`, no socket/handle crossing, fails closed). Rejected alternatives: **B** (C1 loopback-TLS loophole relay — widens jail surface and maintains a protocol filter over a changing herdr API) and building **C** before measuring screen reading. | 2026-12-02 | [§6](#6-the-channel-notch-by-notch), [§8](#8-the-first-slice) |
+| <a id="HAI-D10"></a><a id="OQ-HR6"></a>**HAI-D10 ([OQ-HR6](#OQ-HR6))** | *Designer decision (2026-12-02, reversible by the owner).* **Option C — opt-in via `yolo pack add herdr`, plus one stderr hint line from the launcher's existing herdr arm** (`herdr detected: add the integration with yolo pack add herdr`) whenever `HERDR_ENV=1`, `YOLO_NO_HERDR != 1`, `herdr` is unselected, and a covered agent pack is selected. Keeps "nothing is active by default" intact (PD-13) and avoids G7. Rejected alternatives: **A** (no hint — leaves users unaware the pack exists) and **B** (auto-selecting a pack on an ambient env signal — breaks the default-empty rule). | 2026-12-02 | [§7.1](#71-activation), [§8](#8-the-first-slice) |
+| <a id="HAI-D11"></a><a id="OQ-HR7"></a>**HAI-D11 ([OQ-HR7](#OQ-HR7))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — withhold hook-only agents' (`claude`, `codex`, `copilot`, `agy`) herdr files and config entries from jails via G6, and report jail-pane resume from the launcher (C4).** G2 still strips any host-imported Claude herdr hook from a jail's `readsHost` `settings.json`. Hook agents add no live state and their session id feeds a host-typed resume command (HR-D7 hazard). Rejected alternatives: **B** (deliver inert hooks in jails — dead files that only matter if a channel opens) and **C** (pass jail session ids through a channel — triggers the HR-D7 hazard directly). | 2026-12-02 | [§4.2](#42-what-the-kinds-cannot-say-today), [§5.2](#52-in-a-jail), [§7.2](#72-resume-for-the-hook-agents) |
+| <a id="HAI-D12"></a><a id="OQ-HR9"></a>**HAI-D12 ([OQ-HR9](#OQ-HR9))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — archive and replace an existing file when its SHA-256 matches the pack's table of unmodified older herdr releases.** Symlinks and any file whose bytes do not match the pin or an older pristine digest (and whose marker is not newer than the pin) are refused untouched with a next step. Recoverable via the standard `files` archive and matches herdr's own header contract. Rejected alternatives: **B** (refuse every older herdr file — adds manual uninstall churn for unmodified herdr assets) and **C** (interactive prompt per file — breaks unattended `yolo host apply`). | 2026-12-02 | [§5.1](#51-what-yolo-does-with-a-file-or-entry-that-is-already-there), [§8](#8-the-first-slice) |
