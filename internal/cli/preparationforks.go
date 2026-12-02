@@ -203,6 +203,8 @@ func currentForkPin(f packload.Fork) (packload.ForkPin, error) {
 
 func runPlainForkPreparation(ctx context.Context, record preparationRecord, f packload.Fork, w io.Writer) (taskErr error) {
 	withBackgroundKey(record.Key, f.Label(), w, func(outcome *backgroundOutcome) {
+		_, finishTrace := startPreparationTrace(record.Key, "scheduler", nil)
+		defer finishTrace()
 		outcome.ProducerPID, outcome.SubscriptionGeneration = os.Getpid(), record.Generation
 		pin, err := currentForkPin(f)
 		if err != nil || pin.Commit != record.PinCommit {

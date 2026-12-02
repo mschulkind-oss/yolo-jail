@@ -397,6 +397,8 @@ func runBackgroundAdvanceUnder(ctx context.Context, a backgroundArgs, w io.Write
 	}
 	runTreesUnder(ctx, trees, a.runtime, w, w, func(_ int, f packload.Fork, lane treeLane) {
 		withBackgroundKey(f.Key(), f.Label(), lane.errw, func(o *backgroundOutcome) {
+			_, finishTrace := startPreparationTrace(f.Key(), "background-advance", nil)
+			defer finishTrace()
 			if a.schedulerGeneration != 0 {
 				o.ProducerPID, o.SubscriptionGeneration = os.Getpid(), a.schedulerGeneration
 			}
