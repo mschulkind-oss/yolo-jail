@@ -24,7 +24,7 @@ var conventionalOverlayBeforeOpen func(component string)
 
 func placeConventionalOverlay(set *OverlaySet, pack *packload.Pack, file packload.OverlayFile,
 	owners map[manifest.SurfaceKey]string, known map[manifest.SurfaceKey]manifest.Surface,
-	autonomy bool, activeProfiles map[string][]string) {
+	autonomy bool, activeProfiles map[string][]string, gatedSlots map[manifest.SurfaceKey][]gatedSlot) {
 	identity, profile, format, err := conventionalIdentity(file.Name, known)
 	if err != nil {
 		set.Problems = append(set.Problems, fmt.Sprintf("pack %s: overlays/%s: %v", pack.Name, file.Name, err))
@@ -40,8 +40,12 @@ func placeConventionalOverlay(set *OverlaySet, pack *packload.Pack, file packloa
 			pack.Name, file.Name, identity.String(), surface.Codec, codecName(format)))
 		return
 	}
-	if profile != "" && !profileActive(activeProfiles[identity.Agent], profile) {
-		return
+	profIdx := -1
+	if profile != "" {
+		profIdx = profileIndex(activeProfiles[identity.Agent], profile)
+		if profIdx < 0 {
+			return
+		}
 	}
 	if _, owned := owners[identity]; !owned {
 		_, coreOwned := agentcfg.BuiltinManifest().Lookup(identity.Agent, identity.Name)
@@ -54,6 +58,11 @@ func placeConventionalOverlay(set *OverlaySet, pack *packload.Pack, file packloa
 	set.byTarget[identity] = append(set.byTarget[identity], agentcfg.Overlay{
 		Pack: pack.Name, Data: body, AppendArrays: true,
 	})
+	if profIdx >= 0 {
+		gatedSlots[identity] = append(gatedSlots[identity], gatedSlot{
+			slot: len(set.byTarget[identity]) - 1, profileIdx: profIdx,
+		})
+	}
 }
 
 func conventionalIdentity(filename string, known map[manifest.SurfaceKey]manifest.Surface) (manifest.SurfaceKey, string, string, error) {

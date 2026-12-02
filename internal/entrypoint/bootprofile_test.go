@@ -116,6 +116,57 @@ func TestBootRenderDeliversASecondaryProfileOverlay(t *testing.T) {
 	}
 }
 
+// AP-D20: when two active profiles overlay a shared key and pack order puts the secondary
+// pack AFTER the primary pack, the boot render still delivers the primary's value — and
+// reversing the active set flips the rendered value.
+func TestBootRenderDeliversPrimaryProfileOverlayOnSharedKeyRegardlessOfPackOrder(t *testing.T) {
+	overlayPack := func(name, profile, val string) *packload.Pack {
+		body, err := json.Marshal(map[string]any{
+			"managed": map[string]any{"shared": val},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &packload.Pack{Name: name, Decl: &packdecl.Manifest{
+			Contributes: []packdecl.Contribution{
+				{Kind: packdecl.KindConfigOverlay, Surface: "acme/settings", Profile: profile, Raw: body},
+			},
+		}}
+	}
+	render := func(profiles string) map[string]any {
+		var errw bytes.Buffer
+		e := &Env{Home: t.TempDir(), Workspace: t.TempDir(), Vars: map[string]string{
+			"YOLO_USE_PROFILES": profiles,
+		}, Stderr: &errw}
+		withCtxRoot(t, t.TempDir(), "acme")
+		// Pack order places openrouter AFTER zai.
+		ConfigurePackSurfaces(e, []*packload.Pack{
+			profileBootPack(t),
+			overlayPack("zai", "zai", "from-zai"),
+			overlayPack("openrouter", "openrouter", "from-openrouter"),
+		})
+		if fails := e.GenFailures(); len(fails) != 0 {
+			t.Fatalf("boot render failed: %v", fails)
+		}
+		data, err := os.ReadFile(filepath.Join(e.Home, ".acme", "settings.json"))
+		if err != nil {
+			t.Fatalf("read rendered surface: %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatalf("parse rendered surface: %v\n%s", err, data)
+		}
+		return got
+	}
+
+	if got := render(`{"acme":["zai","openrouter"]}`); got["shared"] != "from-zai" {
+		t.Errorf("zai primary must win shared key even when openrouter pack comes later, got %v", got["shared"])
+	}
+	if got := render(`{"acme":["openrouter","zai"]}`); got["shared"] != "from-openrouter" {
+		t.Errorf("openrouter primary must win shared key when reordered first, got %v", got["shared"])
+	}
+}
+
 // No selection (or a name this pack does not declare): the overlay is a clean skip, and a
 // launch that selected no profile must not render one.
 func TestBootRenderWithoutAProfileSelectionRendersNoOverlay(t *testing.T) {

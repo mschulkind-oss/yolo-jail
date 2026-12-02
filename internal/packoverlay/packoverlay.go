@@ -45,7 +45,9 @@ import (
 type OverlaySet struct {
 	// byTarget maps a surface identity to the overlay layers folding onto it, in
 	// pack-then-declaration order (later wins — the same "later pack wins" rule skills
-	// and launch flags already use).
+	// and launch flags already use), with profile-gated overlays reordered across their
+	// own slots by descending active-set index so the primary profile wins shared keys
+	// (docs/design/active-provider-sets.md AP-D20).
 	byTarget map[manifest.SurfaceKey][]agentcfg.Overlay
 
 	// listsByTarget maps a surface identity to the config-list contributions appending to
@@ -318,7 +320,10 @@ func Collect(packs []*packload.Pack, autonomy bool, activeProfiles map[string][]
 	// surface its own pack does not declare (OQ-3's ruling, "do it now. extension point.";
 	// docs/reference/pack-system.md NS-D19), which stands at its autonomy
 	// contribution's position, so "later wins" between the two is declaration order.
+	// Profile-gated overlays are tagged with their active-set index and slot-reordered at
+	// the end of Pass 2 so the primary profile wins shared keys (AP-D20).
 	selected := packdecl.PostureOf(autonomy)
+	gatedSlots := map[manifest.SurfaceKey][]gatedSlot{}
 	for _, p := range packs {
 		for _, ov := range p.Decl.OverlayContributions() {
 			kind := packdecl.KindConfigOverlay
@@ -386,8 +391,12 @@ func Collect(packs []*packload.Pack, autonomy bool, activeProfiles map[string][]
 			// and R2's report exists to name the remedy ("select that pack"), which here
 			// would be a remedy the user deliberately declined. (A posture overlay carries no
 			// profile: its one gate is the posture's, above.)
-			if ov.Profile != "" && !profileActive(activeProfiles[key.Agent], ov.Profile) {
-				continue
+			profIdx := -1
+			if ov.Profile != "" {
+				profIdx = profileIndex(activeProfiles[key.Agent], ov.Profile)
+				if profIdx < 0 {
+					continue
+				}
 			}
 			if _, owned := owners[key]; !owned {
 				// R2: inert and reported. Named by target, with the shipped owner when
@@ -421,11 +430,17 @@ func Collect(packs []*packload.Pack, autonomy bool, activeProfiles map[string][]
 			set.byTarget[key] = append(set.byTarget[key], agentcfg.Overlay{
 				Pack: p.Name, Data: data, AppendArrays: overlayAppendsArrays(ov),
 			})
+			if profIdx >= 0 {
+				gatedSlots[key] = append(gatedSlots[key], gatedSlot{
+					slot: len(set.byTarget[key]) - 1, profileIdx: profIdx,
+				})
+			}
 		}
 		for _, file := range p.OverlayFiles {
-			placeConventionalOverlay(set, p, file, owners, knownSurfaces, autonomy, activeProfiles)
+			placeConventionalOverlay(set, p, file, owners, knownSurfaces, autonomy, activeProfiles, gatedSlots)
 		}
 	}
+	reorderProfileGatedOverlays(set.byTarget, gatedSlots)
 
 	// Pass 3: place each list the same way — pack order, then declaration order, which is
 	// the order the entries append in (pack-system.md#config-list-order). Two declarations
@@ -531,15 +546,55 @@ func overlayAppendsArrays(overlay packdecl.ConfigOverlay) bool {
 	return overlay.Origin.Format == packdecl.ManifestFormatTOML && !overlay.Replace
 }
 
-// profileActive reports membership without changing the ordered set used by other profile
-// consumers; overlays need only the set-membership question.
-func profileActive(profiles []string, name string) bool {
-	for _, profile := range profiles {
-		if profile == name {
-			return true
+// gatedSlot records one profile-gated overlay's slot in OverlaySet.byTarget[key] and its
+// 0-based position in the target agent's active set (0 = primary).
+type gatedSlot struct {
+	slot       int
+	profileIdx int
+}
+
+// reorderProfileGatedOverlays implements AP-D20: within each surface's Pass 2 overlay slice,
+// profile-gated overlays are stable-sorted by descending active-set index so the primary
+// profile (index 0) lands last and wins in agentcfg.Compose, while ties on the same profile
+// preserve pack-then-declaration order and ungated overlays stay in their exact slots.
+func reorderProfileGatedOverlays(byTarget map[manifest.SurfaceKey][]agentcfg.Overlay, gated map[manifest.SurfaceKey][]gatedSlot) {
+	for key, slots := range gated {
+		if len(slots) < 2 {
+			continue
+		}
+		overlays := byTarget[key]
+		type indexedOverlay struct {
+			profileIdx int
+			overlay    agentcfg.Overlay
+		}
+		items := make([]indexedOverlay, len(slots))
+		for i, s := range slots {
+			items[i] = indexedOverlay{profileIdx: s.profileIdx, overlay: overlays[s.slot]}
+		}
+		sort.SliceStable(items, func(i, j int) bool {
+			return items[i].profileIdx > items[j].profileIdx
+		})
+		for i, s := range slots {
+			overlays[s.slot] = items[i].overlay
 		}
 	}
-	return false
+}
+
+// profileIndex returns the 0-based position of name in profiles, or -1 when absent.
+// If a synthetic caller passes duplicates, the first match wins.
+func profileIndex(profiles []string, name string) int {
+	for i, profile := range profiles {
+		if profile == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// profileActive reports membership without changing the ordered set used by other profile
+// consumers; config-list gates need only the set-membership question.
+func profileActive(profiles []string, name string) bool {
+	return profileIndex(profiles, name) >= 0
 }
 
 // placedRegistration is one registering slot's entry for one landed tree, ready to fold: the

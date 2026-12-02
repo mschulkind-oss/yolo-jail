@@ -322,7 +322,7 @@ func TestGatedOverlayResolvesForASecondaryActiveProfile(t *testing.T) {
 	}
 	got := set.For("claude", "settings")
 	if len(got) != 2 || got[0].Pack != "bedrock" || got[1].Pack != "zai" {
-		t.Fatalf("both active profiles should resolve in pack order with attribution, got %+v", got)
+		t.Fatalf("both active profiles should resolve with primary last (AP-D20) and attribution, got %+v", got)
 	}
 }
 
