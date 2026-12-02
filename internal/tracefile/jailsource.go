@@ -126,6 +126,23 @@ func (b *JailSourceBudget) Admitted() int {
 	return len(b.admitted)
 }
 
+// Restore records a previously admitted (instance, offset) occurrence from persisted host
+// bookkeeping so rereads remain free and the lifetime ceiling holds across refreshes.
+func (b *JailSourceBudget) Restore(instance JailSourceInstance, offset int64) bool {
+	if b == nil || offset < 0 {
+		return false
+	}
+	key := jailSourceOccurrence{instance: instance, offset: offset}
+	if _, seen := b.admitted[key]; seen {
+		return true
+	}
+	if len(b.admitted) >= b.limit {
+		return false
+	}
+	b.admitted[key] = struct{}{}
+	return true
+}
+
 // String exposes only bounded admission counts. It deliberately never formats the map or keys.
 func (b JailSourceBudget) String() string {
 	admitted := len(b.admitted)

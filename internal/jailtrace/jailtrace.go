@@ -28,8 +28,11 @@
 package jailtrace
 
 import (
+	"errors"
 	"io"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -46,6 +49,10 @@ const MaxEvents = 10000
 
 // maxNameBytes bounds a name, as the host's reader does (§5.3).
 const maxNameBytes = 64
+
+// TracesDirRel is the directory under the jail home where per-trace jail source files live,
+// using the existing writable workspace-backed .local surface.
+const TracesDirRel = ".local/state/yolo-jail-traces"
 
 // filePrefix and fileSuffix bracket the trace id in the jail-home file name. The generated
 // shell spells the same name (entrypoint's _yolo_trace); TestShellAndGoNameTheSameFile in the
@@ -70,8 +77,11 @@ func TraceID(traceparent string) (string, bool) {
 	return trace, true
 }
 
-// FileName is the jail-home file a trace's jail half is appended to.
+// FileName is the base file name a trace's jail half is appended to.
 func FileName(traceID string) string { return filePrefix + traceID + fileSuffix }
+
+// SourceRel is the jail-home relative path where a trace's jail half is appended.
+func SourceRel(traceID string) string { return TracesDirRel + "/" + FileName(traceID) }
 
 func lowerHex(s string) bool {
 	for i := 0; i < len(s); i++ {
@@ -106,17 +116,23 @@ type Writer struct {
 	buf    []byte
 }
 
-// Open returns the writer for the trace traceparent names, appending to its file under home,
-// or nil when there is no context (an empty or malformed traceparent), no home, or the file
-// cannot be opened. The file is created when absent: the first jail-side Go writer of a trace
-// creates it, and the shell writers append only to a file that exists. A link at the path is
-// refused (O_NOFOLLOW), so the writer never appends through one.
+// Open returns the writer for the trace traceparent names, appending to its file under
+// <home>/.local/state/yolo-jail-traces, or nil when there is no context (an empty or malformed
+// traceparent), no home, or the file cannot be opened safely. The file is created when absent:
+// the first jail-side Go writer of a trace creates it, and the shell writers append only to a
+// file that exists. Links at intermediate state directories or at the trace file itself are
+// refused descriptor-relative without following symlinks.
 func Open(home, traceparent string) *Writer {
 	id, ok := TraceID(traceparent)
 	if !ok || home == "" {
 		return nil
 	}
-	f, err := os.OpenFile(home+string(os.PathSeparator)+FileName(id),
+	tracesRoot, err := openJailTracesRoot(home)
+	if err != nil {
+		return nil
+	}
+	defer tracesRoot.Close()
+	f, err := tracesRoot.OpenFile(FileName(id),
 		os.O_WRONLY|os.O_APPEND|os.O_CREATE|syscall.O_NOFOLLOW, 0o644)
 	if err != nil {
 		return nil
@@ -128,6 +144,62 @@ func Open(home, traceparent string) *Writer {
 	w := NewWriter(f, os.Getpid(), time.Now)
 	w.closer = f
 	return w
+}
+
+func openJailTracesRoot(home string) (*os.Root, error) {
+	homeInfo, err := os.Stat(home)
+	if err != nil || !homeInfo.IsDir() {
+		return nil, os.ErrNotExist
+	}
+	localPath := filepath.Join(home, ".local")
+	localRoot, err := os.OpenRoot(localPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		homeRoot, herr := os.OpenRoot(home)
+		if herr != nil {
+			return nil, herr
+		}
+		_ = homeRoot.Mkdir(".local", 0o755)
+		_ = homeRoot.Close()
+		localRoot, err = os.OpenRoot(localPath)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer localRoot.Close()
+
+	stateRoot, err := openSubdirNoFollow(localRoot, "state")
+	if err != nil {
+		return nil, err
+	}
+	defer stateRoot.Close()
+
+	return openSubdirNoFollow(stateRoot, "yolo-jail-traces")
+}
+
+func openSubdirNoFollow(parent *os.Root, name string) (*os.Root, error) {
+	fi, err := parent.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		if merr := parent.Mkdir(name, 0o755); merr != nil && !errors.Is(merr, fs.ErrExist) {
+			return nil, merr
+		}
+		fi, err = parent.Lstat(name)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() {
+		return nil, syscall.ELOOP
+	}
+	r, err := parent.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	st, err := r.Stat(".")
+	if err != nil || !os.SameFile(fi, st) {
+		_ = r.Close()
+		return nil, syscall.ELOOP
+	}
+	return r, nil
 }
 
 // NewWriter returns a writer over w, stamping lines with pid and the times now returns. Tests

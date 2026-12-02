@@ -354,3 +354,42 @@ func (o *Options) initJoinedTrace(traceCtx, role string) {
 		s.warnOnce("trace joining declined: the joined lifetime could not start")
 	}
 }
+
+// registerJailSource registers one confined jail trace source in the host-private registry
+// under this trace's claim. Best-effort: a declined registration records a bounded diagnostic
+// category and never fails the launch.
+func (s *InvocationScope) registerJailSource(ws, setupName, backend, homeRel string, sameClock bool, waitParent *perf.Span, mountSources []string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.claim == nil || s.root == nil {
+		return
+	}
+	waitParentID := ""
+	if ctx, ok := waitParent.Context(); ok {
+		waitParentID = ctx.Span.String()
+	}
+	if _, diag := registerJailTraceSource(s.claim, s.claim.ID(), ws, setupName, backend, homeRel, sameClock, waitParentID, mountSources); diag != "" {
+		_ = s.claim.Diagnostic(diag)
+	}
+}
+
+// refreshJailSources ingests new rows from all registered jail sources into jail.jsonl and
+// persisted bookkeeping. Best-effort: unavailable or unsafe sources preserve the prior snapshot
+// and record a bounded diagnostic category.
+func (s *InvocationScope) refreshJailSources(hostReadyNS int64) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.claim == nil || s.root == nil {
+		return
+	}
+	res := refreshJailTraceSources(s.claim, s.claim.ID(), hostReadyNS)
+	if cat := res.primaryDiagnostic(); cat != "" {
+		_ = s.claim.Diagnostic(cat)
+	}
+}

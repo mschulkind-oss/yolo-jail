@@ -43,8 +43,10 @@ _yolo_trace() {
     [ -n "${HOME:-}" ] && [ -n "${YOLO_TRACEPARENT:-}" ] || return 0
     local _yolo_trace_pat='^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
     [[ "$YOLO_TRACEPARENT" =~ $_yolo_trace_pat ]] || return 0
-    _f="$HOME/.yolo-trace-${YOLO_TRACEPARENT:3:32}.jsonl"
-    [ -f "$_f" ] && [ ! -L "$_f" ] || return 0
+    _f="$HOME/.local/state/yolo-jail-traces/.yolo-trace-${YOLO_TRACEPARENT:3:32}.jsonl"
+    [ -d "$HOME/.local/state" ] && [ ! -L "$HOME/.local/state" ] &&
+        [ -d "$HOME/.local/state/yolo-jail-traces" ] && [ ! -L "$HOME/.local/state/yolo-jail-traces" ] &&
+        [ -f "$_f" ] && [ ! -L "$_f" ] || return 0
     if [ -n "${EPOCHREALTIME:-}" ]; then
         _t="${EPOCHREALTIME//[!0-9]/}000"
     else

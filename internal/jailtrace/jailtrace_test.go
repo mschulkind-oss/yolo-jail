@@ -112,7 +112,7 @@ func TestOpenCreatesTheFileNamedForTheTrace(t *testing.T) {
 	w.Mark("x")
 	w.Close()
 	w.Mark("after close")
-	b, err := os.ReadFile(filepath.Join(home, ".yolo-trace-0af7651916cd43dd8448eb211c80319c.jsonl"))
+	b, err := os.ReadFile(filepath.Join(home, filepath.FromSlash(SourceRel("0af7651916cd43dd8448eb211c80319c"))))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,11 @@ func TestOpenWithoutAContextOrThroughALinkWritesNoFile(t *testing.T) {
 	if err := os.WriteFile(target, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(target, filepath.Join(home, FileName("0af7651916cd43dd8448eb211c80319c"))); err != nil {
+	tracesDir := filepath.Join(home, filepath.FromSlash(TracesDirRel))
+	if err := os.MkdirAll(tracesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(tracesDir, FileName("0af7651916cd43dd8448eb211c80319c"))); err != nil {
 		t.Fatal(err)
 	}
 	if w := Open(home, goodParent); w != nil {
@@ -144,9 +148,22 @@ func TestOpenWithoutAContextOrThroughALinkWritesNoFile(t *testing.T) {
 	if b, _ := os.ReadFile(target); len(b) != 0 {
 		t.Errorf("the link's target was written: %q", b)
 	}
-	entries, _ := os.ReadDir(home)
-	if len(entries) != 2 {
-		t.Errorf("home holds %d entries, want the target and the link only", len(entries))
+	// A symlink at an intermediate state directory is also refused.
+	_ = os.RemoveAll(tracesDir)
+	targetDir := filepath.Join(home, "target-dir")
+	if err := os.MkdirAll(targetDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(targetDir, tracesDir); err != nil {
+		t.Fatal(err)
+	}
+	if w := Open(home, goodParent); w != nil {
+		w.Mark("through intermediate link")
+		w.Close()
+		t.Error("Open followed a link at yolo-jail-traces")
+	}
+	if entries, _ := os.ReadDir(targetDir); len(entries) != 0 {
+		t.Errorf("target-dir got entries through intermediate link: %v", entries)
 	}
 }
 

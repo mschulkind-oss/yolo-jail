@@ -1209,6 +1209,120 @@ func (c *TraceClaim) ReplacePrivate(name string, p []byte) error {
 	return c.replace(name, p, true)
 }
 
+// Read returns the contents of name from this trace's public directory, checking claim validity
+// and file ownership without following links.
+func (c *TraceClaim) Read(name string) ([]byte, error) {
+	return c.read(name, false)
+}
+
+// ReadPrivate returns the contents of name from this trace's host-private directory, checking
+// claim validity and file ownership without following links.
+func (c *TraceClaim) ReadPrivate(name string) ([]byte, error) {
+	return c.read(name, true)
+}
+
+func (c *TraceClaim) read(name string, private bool) ([]byte, error) {
+	if !c.mu.TryLock() {
+		return nil, traceDeclined()
+	}
+	defer c.mu.Unlock()
+	if !validStoreName(name) || c.validate() != nil {
+		return nil, traceDeclined()
+	}
+	r := c.dir
+	if private {
+		var err error
+		r, err = c.store.private.OpenRoot(c.id)
+		if err != nil {
+			return nil, err
+		}
+		defer r.Close()
+	}
+	if _, err := r.Lstat(name); err != nil {
+		return nil, err
+	}
+	f, err := safeStoreFile(r, name, os.O_RDONLY)
+	if err != nil {
+		return nil, err
+	}
+	info, se := f.Stat()
+	p, re := io.ReadAll(io.LimitReader(f, MaxTraceContentBytes+1))
+	ce := f.Close()
+	if se != nil || re != nil || ce != nil || int64(len(p)) > MaxTraceContentBytes || info.Size() != int64(len(p)) || !owned(info, false) {
+		return nil, traceDeclined()
+	}
+	return p, nil
+}
+
+// RemovePrivate removes name from this trace's host-private directory when it exists and is an
+// owned regular file, under admission and claim validation.
+func (c *TraceClaim) RemovePrivate(name string) error {
+	if !c.mu.TryLock() {
+		return traceDeclined()
+	}
+	defer c.mu.Unlock()
+	if !validStoreName(name) || c.validate() != nil {
+		return traceDeclined()
+	}
+	f, err := c.store.admission()
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	r, err := c.store.private.OpenRoot(c.id)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	defer r.Close()
+	info, err := r.Lstat(name)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if !owned(info, false) {
+		return traceDeclined()
+	}
+	return r.Remove(name)
+}
+
+// ListPrivate returns sorted regular file names in this trace's host-private directory
+// matching prefix. Missing private directory returns nil, nil.
+func (c *TraceClaim) ListPrivate(prefix string) ([]string, error) {
+	if !c.mu.TryLock() {
+		return nil, traceDeclined()
+	}
+	defer c.mu.Unlock()
+	if c.validate() != nil {
+		return nil, traceDeclined()
+	}
+	r, err := c.store.private.OpenRoot(c.id)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer r.Close()
+	entries, err := fs.ReadDir(r.FS(), ".")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, prefix) && e.Type().IsRegular() {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
 func (c *TraceClaim) replace(name string, p []byte, private bool) error {
 	if !c.mu.TryLock() {
 		return traceDeclined()

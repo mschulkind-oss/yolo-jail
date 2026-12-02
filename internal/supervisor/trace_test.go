@@ -70,7 +70,7 @@ func TestRunWritesIntoTheTraceItsEnvironmentNames(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("JAIL_HOME", home)
-	path := filepath.Join(home, jailtrace.FileName("0af7651916cd43dd8448eb211c80319c"))
+	path := filepath.Join(home, filepath.FromSlash(jailtrace.SourceRel("0af7651916cd43dd8448eb211c80319c")))
 
 	// The daemon says it ran on the readiness pipe (fd 3), which is the event the test waits on;
 	// stop is closed only after it, so the spawn happened, and Run returns only once every

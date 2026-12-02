@@ -2831,6 +2831,13 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	jailPerf := o.snapshotJailPerf(rt)
 	sp = o.Perf.Span("launch.run_with_proxy")
 	plan.TraceContext = o.keeperTraceContext(sp)
+	var mountSources []string
+	for _, m := range argvMounts(plan.RunCmd) {
+		if m.Source != "" {
+			mountSources = append(mountSources, m.Source)
+		}
+	}
+	o.InvocationScope.registerJailSource(o.Workspace, o.Setup.Name, rt, o.homeRel(), rt == "podman" && !o.IsMacOS, sp, mountSources)
 	kp, err := o.startKeeper(plan)
 	if errors.Is(err, errLaunchEnded) {
 		select {} // the launch guard is ending this launch, with what it made; never race it
@@ -2885,6 +2892,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		},
 		ready: func(int64, bool) {
 			jailPerf.recordBoot(o.Perf)
+			o.InvocationScope.refreshJailSources(o.Now().UnixNano())
 			if o.OnJailReady != nil {
 				o.OnJailReady()
 			}
@@ -2917,6 +2925,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			o.unwindUnspawned(cname, rt, packStaging, in.homeSkeleton)
 		}
 		jailPerf.recordBoot(o.Perf) // a refused boot wrote its block too
+		o.InvocationScope.refreshJailSources(0)
 		o.emitTimingReport(kp.exitCode, cname, rt)
 		return kp.exitCode
 	}
@@ -2963,6 +2972,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// last. The prompt comes back as soon as the agent is gone.
 	rc = o.endSession(cname, rt, rc, sessionStart, logFrom, true)
 	jailPerf.recordProvision(o.Perf)
+	o.InvocationScope.refreshJailSources(0)
 	o.emitTimingReport(rc, cname, rt)
 	return rc
 }
@@ -3726,9 +3736,11 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// returns, before the arm lets go.
 	o.registerHerdrAgent(view.staged.packs, o.Args)
 	sp := o.Perf.Span("attach.exec")
+	o.InvocationScope.registerJailSource(o.Workspace, o.Setup.Name, rt, o.homeRel(), rt == "podman" && !o.IsMacOS, sp, nil)
 	// THE ATTACH'S TRACE CARRIER: that actual span, or the explicit empty carrier (traceenv.go).
 	runCmd = o.withTraceEnv(runCmd, cname, o.keeperTraceContext(sp))
 	rc, err := runArmedSession(runCmd, arm, o)
+	o.InvocationScope.refreshJailSources(0)
 	sp.End()
 	o.releaseHerdrAgent()
 	if !arm.disarm() {

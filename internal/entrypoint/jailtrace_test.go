@@ -211,7 +211,7 @@ func runTraceShell(t *testing.T, home string, env []string, script string) strin
 	if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
 		t.Fatalf("the trace function changed the script's behavior: %v\n%s", err, out)
 	}
-	b, _ := os.ReadFile(filepath.Join(home, jailtrace.FileName("0af7651916cd43dd8448eb211c80319c")))
+	b, _ := os.ReadFile(filepath.Join(home, filepath.FromSlash(jailtrace.SourceRel("0af7651916cd43dd8448eb211c80319c"))))
 	return string(b)
 }
 
@@ -265,7 +265,10 @@ func TestTheShellTraceWriter(t *testing.T) {
 
 	t.Run("no context or a link", func(t *testing.T) {
 		home := t.TempDir()
-		path := filepath.Join(home, jailtrace.FileName("0af7651916cd43dd8448eb211c80319c"))
+		path := filepath.Join(home, filepath.FromSlash(jailtrace.SourceRel("0af7651916cd43dd8448eb211c80319c")))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		writeTestFile(t, path, "")
 		runTraceShell(t, home, nil, "_yolo_trace start x\n")
 		runTraceShell(t, home, []string{jailtrace.Env + "=00-0AF7651916CD43DD8448EB211C80319C-b7ad6b7169203331-01"}, "_yolo_trace start x\n")
@@ -282,6 +285,19 @@ func TestTheShellTraceWriter(t *testing.T) {
 		if b, _ := os.ReadFile(target); len(b) != 0 {
 			t.Fatalf("the shell wrote through a link: %q", b)
 		}
+		// A symlink at an intermediate state directory is also refused.
+		tracesDir := filepath.Dir(path)
+		_ = os.RemoveAll(tracesDir)
+		linkDir := filepath.Join(home, "link-dir")
+		linkFile := filepath.Join(linkDir, jailtrace.FileName("0af7651916cd43dd8448eb211c80319c"))
+		writeTestFile(t, linkFile, "")
+		if err := os.Symlink(linkDir, tracesDir); err != nil {
+			t.Fatal(err)
+		}
+		runTraceShell(t, home, ctx, "_yolo_trace start x\n")
+		if b, _ := os.ReadFile(linkFile); len(b) != 0 {
+			t.Fatalf("the shell wrote through an intermediate directory link: %q", b)
+		}
 	})
 }
 
@@ -290,12 +306,15 @@ func TestTheShellTraceWriter(t *testing.T) {
 // act's start and end sit inside it, and a script with no trace file writes nothing.
 func TestTheBootstrapWritesItsSpansAndEachProgramsReadiness(t *testing.T) {
 	h := newReadyHome(t, map[string]string{readyPack: readyManifest}, nil)
-	path := filepath.Join(h.e.Home, jailtrace.FileName("0af7651916cd43dd8448eb211c80319c"))
+	path := filepath.Join(h.e.Home, filepath.FromSlash(jailtrace.SourceRel("0af7651916cd43dd8448eb211c80319c")))
 	if rc, out, _ := h.run(t, jailtrace.Env+"="+testTraceparent); rc != 0 {
 		t.Fatalf("rc = %d:\n%s", rc, out)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("the bootstrap created the trace file (%v); only the Go writer may", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
 	}
 	writeTestFile(t, path, "")
 	if rc, out, _ := h.run(t, jailtrace.Env+"="+testTraceparent); rc != 0 {
