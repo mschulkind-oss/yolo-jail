@@ -1548,8 +1548,9 @@ oh-omp and opencode, and `openai-codex`, the first case. For such a provider:
 
 A list a `models` contribution narrows with `only` still narrows such a provider, through the
 channel each agent has for a list and never a catalog row: pi's extension registration, oh-omp's
-scope, and opencode's `whitelist` alone. Whether the ruling reaches those lists is
-[OQ-4](../design/pi-codex-provider-shadowing.md#OQ-4), open.
+scope, and opencode's `whitelist` alone ([BI-D15](../design/pi-codex-provider-shadowing.md#BI-D15) /
+[OQ-4](../design/pi-codex-provider-shadowing.md#OQ-4), settled as a designer decision reversible by
+the owner).
 
 The spellings are facts about each agent, source-verified and carried as provenance comments
 in the derives (pi 0.84.4's settings-manager keys and its ten-id api registry; opencode's

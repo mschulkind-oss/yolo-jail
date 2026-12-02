@@ -1,35 +1,42 @@
 ---
 title: "Why a bridge endpoint shadowed Pi's Codex provider — and how ambient keys took over"
 date: 2026-09-25
-status: in-review
-stage: DESIGN
-next: "Rule OQ-4: whether the ruling reaches a list a pack declares for a provider an agent has built in (the openai-codex list, a pack's Bedrock list, and a `models` only on zai and the like, which the 2026-10-05 build of OQ-3 left as they were). Pi's Converse route (wire-bridge-gateway.md WG-I36) is built off amazon-bedrock, under yolo's own provider key (WG-I49)"
+status: accepted
+stage: BUILT
+next: "Graduate docs/design/pi-codex-provider-shadowing.md into docs/reference/providers.md (which already carries the built-in provider contract); OQ-PR3's removal of the null/off plan is tracked in provider-reachability-and-model-names.md"
 tags: [providers, codex, pi, openai-auth, shadowing, credentials]
-summary: "Adding an openai-responses endpoint to the openai-codex provider allowed wire-bridge to route to ChatGPT, but caused Pi's derive to shadow its built-in subscription provider with a third-party models.json row. When Pi treated openai-codex as a generic OpenAI platform endpoint, it picked up the workspace's ambient OPENAI_API_KEY, resulting in 401 errors against the Codex backend. On 2026-10-05 the maintainer ruled that the rule this led to covers every provider an agent has built in: yolo writes no model entry over any of them and keeps only their names. That is built: pi's, omp's and opencode's packs declare their own providers, and their derives write no row under one."
+summary: "Adding an openai-responses endpoint to the openai-codex provider allowed wire-bridge to route to ChatGPT, but caused Pi's derive to shadow its built-in subscription provider with a third-party models.json row. When Pi treated openai-codex as a generic OpenAI platform endpoint, it picked up the workspace's ambient OPENAI_API_KEY, resulting in 401 errors against the Codex backend. On 2026-10-05 the maintainer ruled that the rule covers every provider an agent has built in: yolo writes no model entry over any of them and keeps only their names. That is built for pi, oh-omp, opencode, and codex. On 2026-12-02 OQ-4 was settled as designer decision BI-D15 (option (B), reversible by the owner): the ban covers catalog/endpoint rows under built-in keys and leaves pack-declared lists (openai-codex via yolo_lists, Bedrock/only lists via each agent's list/override channel) in place as built."
 ---
 
 # Why a bridge endpoint shadowed Pi's Codex provider — and how ambient keys took over
 
-**Status:** 2026-10-09 — [OQ-3](#10-decision-ledger) is ruled, the broad reading: yolo writes no model entry
-over any provider an agent has built in, and the agent uses its own list. Built 2026-10-05
-([§6.5](#65-what-the-build-decided), [BI-D1](#BI-D1) to [BI-D10](#BI-D10)): pi, omp and
-opencode declare their own providers in `built_in_providers`, their derives write no row under
-one, via rows included, and opencode reaches z.ai's coding plan through its own `zai-coding-plan`.
-BI-D9 is now built for Codex: its pack declares the five native provider-map keys verified in
-public tags `rust-v0.158.0` and `rust-v0.159.2`, maps the `openai-codex` plan to native `openai`,
-and marks that subscription list as yolo-owned. Unit tests render the shipped Codex derive through
-boot and host selection and run the actual via-pointer scan; **no Codex CLI session, authentication,
-or provider request was run**. These tags are a source baseline, not a claim about the latest
-published release. [OQ-4](#OQ-4) remains open and unchanged: it holds the `openai-codex` and Bedrock lists,
-and models-only narrowing on a built-in provider.
-The 2026-10-05 [OQ-3](#10-decision-ledger) work was measured by unit tests through the boot render and integration
-launches; no pi, omp or opencode session was run. The `openai-codex` exclusion is built,
-2026-09-26, at `92c20cc6` (pi) and `4ed48212` (omp); codex already excluded it. Measured through
-the boot render by the catalog tests, which compose each agent's `needs` closure since 2026-09-27
-([§6.2](#62-test-composition-alignment)), and for pi through a `-p codex` integration launch since
-2026-10-01, whose rendered `models.json` holds no `openai-codex` row ([the integration
-test](../../integration/codex_model_list_test.go)); no live pi or omp has run it.
-Evidence verified at `c5bab09b`; pi's and claude's codex handling re-verified at `4dcebd18`.
+**Status:** 2026-12-02 (audited at `7ca419f9b`, MEASURED: unit tests below; no live agent session). Every decision in this doc is built.
+[OQ-3](#10-decision-ledger) was ruled by the maintainer on 2026-10-05 (the broad reading: yolo writes
+no model entry over any provider an agent has built in, and the agent uses its own list) and built
+2026-10-05 ([§6.5](#65-what-the-build-decided), [BI-D1](#BI-D1) to [BI-D12](#BI-D12)): `pi`, `omp`
+and `opencode` declare their own providers in `built_in_providers` (`packs/*/pack.toml`), their
+derives write no row under one, via rows included, and `opencode` reaches z.ai's coding plan through
+its own `zai-coding-plan`. [BI-D9](#BI-D9) was built 2026-10-09 for Codex (five native provider-map
+keys verified in public tags `rust-v0.158.0` and `rust-v0.159.2`, `openai-codex` mapped to `openai`
+and listed in `yolo_lists`). [BI-D13](#BI-D13) and [BI-D14](#BI-D14) landed 2026-10-29 for GitHub
+Copilot (now `packs/copilot-auth/pack.toml` with profile `copilot` after `OQ-PE3`).
+[OQ-4](#OQ-4) is settled 2026-12-02 as designer decision [BI-D15](#BI-D15) (option (B), reversible by
+the owner): the ban covers catalog/endpoint rows under built-in keys and does not forbid
+pack-declared lists (`openai-codex` via `yolo_lists`, or a pack's Bedrock/`only` list via each
+agent's list/override channel), matching the live tree.
+Measured 2026-12-02 at `7ca419f9b`: targeted `internal/packdecl` (`TestBuiltInProviders*`,
+`TestYoloLists*`), `internal/packload` (`TestBuiltInProviders*`, `TestTheCodexListStaysYolos*`,
+`TestTheGateRelaysThePlansKey*`, `TestARepointedKey*`, `TestALiteralKey*`, `TestTheProfileLine*`),
+`internal/wirebridged` (`TestShippedViaOverABuiltInProviderRepointsNothing`), and
+`internal/entrypoint` (`TestPiCodexProfile*`, `TestNoAgentCataloguesAProviderItHasBuiltIn`,
+`TestPiTakesItsOwnZai*`, `TestOpencodeTakesZaisPlan*`, `TestOmpOnZai*`, `TestShippedDerivesHonor*`,
+`TestOpencodeWhitelistsANarrowedList`, `TestPiGetsANarrowedListToRegister`,
+`TestPiNarrowedOpenRouterListNamesItsRowsOneAPI`, `TestTheUnnarrowedMenuLineAgreesWithOpencodesWhitelist`,
+`TestCodex*`) all pass; no live pi, omp, opencode, or Codex CLI session was run.
+The `openai-codex` exclusion was built 2026-09-26 at `92c20cc6` (pi) and `4ed48212` (omp), and
+verified for pi through a `-p codex` integration launch since 2026-10-01
+([`integration/codex_model_list_test.go`](../../integration/codex_model_list_test.go)).
+Originally verified at `c5bab09b` and `4dcebd18`.
 
 > **In short.** A pack-level endpoint added for wire-bridge adaptation caused Pi's derive
 > to generate a `models.json` entry for `openai-codex`, overriding Pi's built-in subscription
@@ -55,9 +62,8 @@ and a profile routing one of them through the wire bridge stops doing so in that
 
 **Start at [§3](#3-the-mechanism-of-shadowing-how-modelsjson-overrode-pis-native-client)** — how the shadow happened. The rest falls out of it.
 
-**Needs your ruling:** [OQ-4](#OQ-4) (**new**, 2026-10-05): does the ruling reach a list a pack
-declares for a provider an agent has built in? [OQ-3](#10-decision-ledger) was ruled in review on 2026-10-05:
-the rule covers every provider an agent has built in.
+**Needs your ruling:** None. ([BI-D15](#BI-D15) is settled as a designer decision
+that the owner may overturn.)
 
 **Released:** pi's Converse route through the wire bridge. [OQ-WG8](wire-bridge-gateway.md#decision-ledger)
 was decided on 2026-09-30 as [WG-I36](wire-bridge-gateway.md#WG-I36), which left where pi's
@@ -136,8 +142,9 @@ Three principles govern the fix:
 Codex CLI speaks `openai-responses` natively. It connects to ChatGPT's backend using OAuth tokens
 stored in `~/.codex/auth.json`.
 
-In `packs/codex/derive.lua` ([lines 136–140](../../packs/codex/derive.lua#L136-L140)), Codex's derive
-specifically excludes `openai-codex` from the generated `model_providers` table:
+In `packs/codex/derive.lua`, Codex's derive originally excluded `openai-codex` by name from the
+generated `model_providers` table (since [BI-D9](#BI-D9) generalized to `codexOwn` reading
+`ctx.built_in_providers` with `openai-codex` as legacy fallback):
 
 ```lua
 -- openai-codex is Codex's native subscription provider backed by OAuth
@@ -148,7 +155,8 @@ if name ~= "openai-codex" then
 ```
 
 When a user selects the `codex` profile (`yolo -p codex -- codex`), Codex sets `model` to the first
-id of the provider's declared list (`gpt-6-sol` as shipped;
+id of the provider's declared list (`gpt-6.1-sol` as shipped in
+[`packs/codex-auth/pack.toml`](../../packs/codex-auth/pack.toml);
 [ML-D1](model-lists-and-pickers.md#ML-D1)) in `~/.codex/config.toml` without setting `model_provider`. Codex CLI defaults to its native first-party
 backend and uses its internal OAuth mechanism.
 
@@ -175,8 +183,9 @@ provider, not only the login:
   ([ML-D3](model-lists-and-pickers.md#ML-D3)). It is the GPT-6 models with a `[1m]` variant
   beside each; the GPT-5.x ids a hand copy of pi's catalog carried until then are gone
   ([ML-D4](model-lists-and-pickers.md#ML-D4)). With no file it registers no models, and pi keeps
-  its built-in catalog, which is what `yolo host apply` leaves on the host
-  ([ML-D8](model-lists-and-pickers.md#ML-D8));
+  its built-in catalog (`yolo host apply` also renders this file at the host since
+  [OQ-HC1](../reference/host-agent-environment.md#oq-hc1), superseding
+  [ML-D8](model-lists-and-pickers.md#ML-D8));
 - a `before_provider_request` hook that strips the `[1m]` suffix from the model id before the
   request leaves.
 
@@ -408,8 +417,10 @@ embedded official set. No profile is selected at closure time, so the via half a
 matches the launch for every profile these fixtures render, since only a via profile adds a pack.
 `TestTestPacksForAgentResolvesTheNeedsClosure` pins it against the shipped manifests' `needs`.
 
-`TestPiCodexProfileSelectsBuiltInProviderAndExplicitModel` composes `testPacksForAgent(t, "pi")`,
-which is pi and `openai-auth`, and first asserts that the composed table holds `openai-codex`, so
+`TestPiCodexProfileSelectsBuiltInProviderAndExplicitModel` composes `testPacksForAgent(t, "pi", "codex-auth")`
+(originally `testPacksForAgent(t, "pi")` when `packs/pi` declared `needs: ["openai-auth"]`; since
+[OQ-PE2](provider-enablement.md#OQ-PE2) moved the unconditional `needs` to `packs/codex` alone, the
+test passes `"codex-auth"` explicitly), and first asserts that the composed table holds `openai-codex`, so
 the shadow assertion cannot pass vacuously again. The other pi and omp fixtures that composed a
 hand-listed pack set use the helper too. **Revert-checked:** with the exclusion removed from
 `packs/pi/derive.lua`, the edited test fails with `models.json shadows Pi's built-in openai-codex
@@ -506,16 +517,20 @@ Read 2026-10-05 from the copies installed in this jail, not run: pi 1.0.1 and op
 - **The name list goes stale** when an agent adds a provider: until its pack's list names the new
   one, yolo writes over it, which is the original failure, only rarer
   ([R3](#8-risks-and-invariants)).
-- **Two lists already land on a built-in provider, and the ruling's words conflict with what
-  placed them**, so [OQ-4](#OQ-4) asks:
+- **Two lists already land on a built-in provider**, settled on 2026-12-02 as designer decision
+  [BI-D15](#BI-D15) ([OQ-4](#OQ-4), option (B), reversible by the owner: `OQ-3` forbids catalog/endpoint
+  rows under built-in keys and does not forbid pack-declared model lists delivered through an agent's
+  list/override channel):
   - the `openai-codex` list, the one list every consumer renders
-    ([ML-D1](model-lists-and-pickers.md#ML-D1)). In pi, yolo's extension registers it over pi's
-    built-in `openai-codex`, and opencode gets it as model rows of its built-in `openai`
-    ([OQ-2](#10-decision-ledger)'s ledger row);
-  - a pack's own Bedrock list on pi's built-in `amazon-bedrock` (pi's native Bedrock row, models
-    only), which [MM-D32](model-lists-and-pickers.md#MM-D32), ruled the same day, allows: *"a pack
+    ([ML-D1](model-lists-and-pickers.md#ML-D1)), opted into per agent via
+    `built_in_providers.yolo_lists` ([BI-D9](#BI-D9), [BI-D11](#BI-D11)). In pi, yolo's extension
+    registers it over pi's built-in `openai-codex`, and opencode gets it as model rows of its
+    built-in `openai` ([OQ-2](#10-decision-ledger)'s ledger row);
+  - a pack's own Bedrock list on pi's built-in `amazon-bedrock` (pi's native Bedrock `modelOverrides`
+    / `keep_catalog` registration, [ML-D12](model-lists-and-pickers.md#ML-D12)–[ML-D17](model-lists-and-pickers.md#ML-D17)),
+    which [MM-D32](model-lists-and-pickers.md#MM-D32), ruled the same day, allows: *"a pack
     may narrow or replace"* an agent's own Bedrock catalog. yolo ships no Bedrock list since
-    MM-D32, so the row is written only when a pack supplies one.
+    MM-D32, so the list is written only when a pack or user supplies one.
 
 ### 6.5 What the build decided
 
@@ -528,12 +543,13 @@ installed in the jail, and oh-omp 0.15.3's linux-x64 binary fetched with `npm pa
 - **The declaration** ([BI-D1](#BI-D1), [BI-D2](#BI-D2)). A program's `built_in_providers` holds
   `names`, every provider id the agent's own code registers, and `plans`, which maps a yolo
   provider to the agent's own provider for its plan, with the variable that provider reads, or to
-  `null` when the agent has none of its own for it. Shipped: pi 43 names, oh-omp 49, opencode 225;
+  `null` (`"off"` in TOML) when the agent has none of its own for it. Shipped (`packs/*/pack.toml`,
+  counts re-verified 2026-12-02): pi 43 names, oh-omp 49, opencode 225, codex 5;
   opencode's `plans` map yolo's zai to `zai-coding-plan` (reading `ZHIPU_API_KEY`) and
-  `openai-codex` to its own `openai`. ⚠ **The `null` plan is removed** as of 2026-10-12
+  `openai-codex` to its own `openai`. ⚠ **The `null` / `"off"` plan is removed** as of 2026-10-12
   ([provider-reachability-and-model-names.md OQ-PR3](provider-reachability-and-model-names.md#9-decision-ledger)):
   a `plans` entry must resolve to a concrete provider, and this build record and the code still
-  carry `null` until that is built.
+  carry `null` / `"off"` until that is built.
 - **Who reads it** ([BI-D3](#BI-D3)). Core, three ways: every derive's `ctx.built_in_providers`,
   the launch's profile line, and the agent's environment. The derives check membership where they
   checked `openai-codex` by name, which stays as a fallback for a ctx without the table.
@@ -542,9 +558,10 @@ installed in the jail, and oh-omp 0.15.3's linux-x64 binary fetched with `npm pa
   role variable; and the provider's key under the agent's own variable name, a re-pointed one
   included ([BI-D12](#BI-D12)). `openai-codex` on pi and opencode, which run yolo's list on their
   own client, keeps its tiers and its endpoint line (`yolo_lists`, [BI-D11](#BI-D11)).
-- **What waits on [OQ-4](#OQ-4)** ([BI-D8](#BI-D8)). The two lists named there are as they were, and
-  so is a list a `models` contribution narrows with `only` on a built-in provider, which still
-  narrows through each agent's list channel without a catalog row.
+- **Pack-declared lists on built-in providers** ([BI-D8](#BI-D8), settled by [BI-D15](#BI-D15) /
+  [OQ-4](#OQ-4)). The `openai-codex` list (`yolo_lists`), a pack's Bedrock list, and a list a
+  `models` contribution narrows with `only` on a built-in provider stay in place, delivered through
+  each agent's list/override channel and never a shadowing catalog row.
 - **What is built for BI-D9.** Codex's program pack declares the five provider IDs in its native
   map at the checked `rust-v0.158.0` and `rust-v0.159.2` tags: `openai`, `amazon-bedrock`,
   `amazon-bedrock-runtime`, `ollama` and `lmstudio`. Its derive emits no generic row or via row
@@ -557,9 +574,6 @@ installed in the jail, and oh-omp 0.15.3's linux-x64 binary fetched with `npm pa
   Boot, host selection and via-pointer tests cover these call sites; no Codex CLI/auth/session was
   run, and the tag pair is not a latest-release claim. No updater keeps this list synchronized with
   future Codex releases, so a new native name requires a pack update (R3).
-- **What remains held by [OQ-4](#OQ-4).** The `openai-codex` list, the native Bedrock list, and
-  a `models`-only narrowing on a built-in provider remain as they were; BI-D9 does not settle or
-  alter that question.
 
 
 ---
@@ -589,30 +603,8 @@ installed in the jail, and oh-omp 0.15.3's linux-x64 binary fetched with `npm pa
 
 ## 9. Open Questions
 
-1. 💬 <a id="OQ-4"></a>**OQ-4: Does the ruling reach a list a pack declares for a provider an agent
-   has built in?** Filed 2026-10-05 by ruling [OQ-3](#10-decision-ledger). The two lists and what placed them:
-   [what the ruling settles](#what-the-ruling-settles).
-
-   - **(A) Yes, every list.** pi and opencode show their own codex catalogs; a pack's Bedrock
-     list reaches only an agent with no Bedrock catalog. *Cost:* amends
-     [ML-D1](model-lists-and-pickers.md#ML-D1), and narrows
-     [MM-D32](model-lists-and-pickers.md#MM-D32)'s *"a pack may narrow or replace"*.
-   - **(B) No, only a yolo provider's row under a built-in key.** *Cost:* yolo keeps maintaining
-     the `openai-codex` list.
-   - **(C) Only a list a pack declares as an override.** The `openai-codex` list stops, as in (A).
-     *Cost:* the composed provider entry must record whether a list is an override.
-
-   <!-- vantage: question id=OQ-4 leaning="(C): it keeps both of the maintainer's 2026-10-05 sentences as said, 'we don't want to maintain model catalogs' (OQ-3) and 'allow packs to override that if needed' (MM-D32), where (A) narrows the second to agents without a catalog and (B) gives up the first. The openai-codex list's loss costs pi only the [1m] variants, since pi 1.0.1's own catalog lists the three GPT-6 ids." -->
-
-   _Leaning:_ **(C)** — it keeps both of the maintainer's 2026-10-05 sentences as said: *"we don't
-   want to maintain model catalogs"* ([OQ-3](#10-decision-ledger)) and *"allow packs to override that if
-   needed"* ([MM-D32](model-lists-and-pickers.md#MM-D32)), where (A) narrows the second to agents
-   without a catalog and (B) gives up the first. The `openai-codex` list's loss costs pi only
-   yolo's `[1m]` variants, since pi 1.0.1's own catalog lists the three GPT-6 ids. ⚠ What
-   opencode's own `openai` catalog lists for the subscription is unread.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision Ledger](#10-decision-ledger)
+([BI-D15](#BI-D15) / [OQ-4](#OQ-4) is settled as a designer decision that the owner may overturn).
 
 ---
 
@@ -624,7 +616,7 @@ installed in the jail, and oh-omp 0.15.3's linux-x64 binary fetched with `npm pa
 | OQ-2 | **Keep the `openai-responses` endpoint on `openai-codex`**, and the rule: an agent never derives catalog entries from providers it natively implements (*"Keep the endpoint on openai-codex in packs/codex-auth, but establish the rule that an agent never derives catalog entries from providers it natively implements."*). omp had the same defect and was fixed; claude, copilot, agy and opencode catalog nothing that shadows a native subscription client. How far that reaches past `openai-codex` is [OQ-3](#10-decision-ledger) | 2026-09-26 | [§1](#1-verdict-and-core-principles) P1 | for `openai-codex`, 2026-09-26 (omp `4ed48212`; the other derives needed nothing). opencode, which had no route to the subscription then, gained one 2026-10-01 under the rule: no row for `openai-codex`, a via row included, and its own built-in `openai` client, with the list as model rows of that provider and no `npm` or `baseURL` (`TestOpencodeOnCodexRendersItsOwnOpenAIProvider`) |
 | OQ-3 | **Ruled in review, the broad reading, against the leaning** (the maintainer: *"why wouldn't it cover all? we don't want to maintain model catalogs."*, then *"168 A"* on the restated question): yolo writes no model entry over any provider an agent has built in (pi, omp and opencode included), and the agent uses its own list. A profile whose plan needs another address selects the agent's own provider for that plan when it has one, and the launch says when it has none. Each agent pack declares its built-in provider names; yolo keeps names, never models. Routing those providers through the wire bridge stops for them, and [WG-I36](wire-bridge-gateway.md#WG-I36)'s row may not sit on pi's `amazon-bedrock`. Widens [OQ-1](#10-decision-ledger)'s name check into the packs' lists. The two pack-declared lists on a built-in provider are [OQ-4](#OQ-4)'s | 2026-10-05 | [what the ruling settles](#what-the-ruling-settles) | yes, 2026-10-05, as [BI-D1](#BI-D1) to [BI-D10](#BI-D10) ([§6.5](#65-what-the-build-decided)): `TestNoAgentCataloguesAProviderItHasBuiltIn`, `TestPiTakesItsOwnZaiWithNothingFromYolosList`, `TestOpencodeTakesZaisPlanThroughItsOwnCodingPlanProvider`, `TestOmpOnZaiRunsItsOwnZai` (boot render), `TestShippedDerivesHonorTheAgentsOwnProviders` (the derives' `false` branch), `TestAProfileOnAPlanTheAgentHasNoProviderOfItsOwnForSaysSo` (the launch line), `TestTheGateRelaysThePlansKeyAndNoTierOnABuiltInProvider`, `TestShippedViaOverABuiltInProviderRepointsNothing`; at a launch, `TestPiAndOpencodeSelectionFollowTheActiveProfile` |
 | <a id="BI-D1"></a>BI-D1 | *Implementation decision, building [OQ-3](#10-decision-ledger).* **The declaration is a program's `built_in_providers` field** (`internal/packdecl/builtinproviders.go`), not the provider/profile machinery: which providers a binary implements is that binary's fact, as `platform_switches` and `exact_menu_refuses` are, and core must read it for the launch line, which a derive cannot print. A provider-level flag would have yolo's provider state facts about agents. It holds `names` and `plans`: a plan maps a yolo provider name to the agent's own provider for that plan, with `api_key_env_name` when that provider reads another variable, or to `null` when the agent has the name built in for another plan and none of its own for this one. A plan's provider must be one of the names; the field is refused on any other kind and on a fork, whose base keeps it. ⚠ Amended 2026-10-12: the `null` plan is removed ([provider-reachability-and-model-names.md OQ-PR3](provider-reachability-and-model-names.md#9-decision-ledger)) — a `plans` entry must resolve to a concrete provider; the code still carries `null` until built | 2026-10-05 | [§6.5](#65-what-the-build-decided) | ✅ `TestBuiltInProvidersIsAProgramsFact`, `TestBuiltInProvidersIsRefusedWhereNothingCouldReadIt` |
-| <a id="BI-D2"></a>BI-D2 | *Implementation decision.* **Each list holds every provider id the agent's own code registers**, not only the ones a shipped provider shares, so a user's provider of such a name is caught too, as the plan's step 1 offered. Read 2026-10-05, never run: pi 1.0.1's `builtinProviders()` and its `llama.cpp` extension (43), oh-omp 0.15.3's bundled `models.json` and key map (49), and the models snapshot in opencode 1.18.34's binary (225; opencode also fetches models.dev at run time). Each `pack.json` says where its list came from. The cost is three lists to refresh with each agent's releases; a stale one misses only a collision ([R3](#8-risks-and-invariants)) | 2026-10-05 | [§6.5](#65-what-the-build-decided) | ✅ `packs/pi/pack.json`, `packs/omp/pack.json`, `packs/opencode/pack.json`; the shipped names [§6.4](#64-what-each-reading-of-the-rule-changes)'s table lists are pinned by `TestNoAgentCataloguesAProviderItHasBuiltIn`, which fails when one is dropped |
+| <a id="BI-D2"></a>BI-D2 | *Implementation decision.* **Each list holds every provider id the agent's own code registers**, not only the ones a shipped provider shares, so a user's provider of such a name is caught too, as the plan's step 1 offered. Read 2026-10-05, never run: pi 1.0.1's `builtinProviders()` and its `llama.cpp` extension (43), oh-omp 0.15.3's bundled `models.json` and key map (49), and the models snapshot in opencode 1.18.34's binary (225; opencode also fetches models.dev at run time). Each `pack.toml` (converted from `pack.json`) says where its list came from. The cost is three lists to refresh with each agent's releases; a stale one misses only a collision ([R3](#8-risks-and-invariants)) | 2026-10-05 | [§6.5](#65-what-the-build-decided) | ✅ `packs/pi/pack.toml`, `packs/omp/pack.toml`, `packs/opencode/pack.toml` (counts re-verified 2026-12-02: 43, 49, 225); the shipped names [§6.4](#64-what-each-reading-of-the-rule-changes)'s table lists are pinned by `TestNoAgentCataloguesAProviderItHasBuiltIn`, which fails when one is dropped |
 | <a id="BI-D3"></a>BI-D3 | *Implementation decision.* **Core reads the declaration by bin ownership and hands each derive the answer** as `ctx.built_in_providers`, keyed by yolo provider name (`{ id, api_key_env_name }`, or `false` for a `null` plan), on every path that runs a derive: the boot and `yolo check` (`surfaceSelectionFor`), the via-pointer scan (`DerivedViaPointers`), and the env derive. The derives test membership where they tested `openai-codex` by name, and keep that name as a fallback, so an entrypoint older than the table still keeps the subscription client unshadowed | 2026-10-05 | [§6.5](#65-what-the-build-decided) | ✅ revert-checked: deleting the boot's or the scan's call site, or a derive's check, fails the tests the [OQ-3](#10-decision-ledger) row names |
 | <a id="BI-D4"></a>BI-D4 | *Implementation decision.* **From yolo's list, only the profile's `model` option reaches a built-in provider, as the agent's own id**, never resolved through yolo's alias table, so `default` and any other alias name nothing. pi gets `defaultProvider` and that `defaultModel`, `enabledModels` of `<id>/**` and a pi-subagents scope of `<id>/*` (the two spellings differ because pi matches `enabledModels` with minimatch, whose `*` stops at `/`, so `openrouter/*` matched none of OpenRouter's `vendor/model` ids, while pi-subagents turns `*` into `.*`): pi takes the saved pair only whole (`findInitialModel`, pi 1.0.1), and with nothing it starts on the first provider it finds a login for, which may be another; the scope keeps a fresh session on the provider, its first model when the pair does not resolve. opencode gets `model` and `small_model` only from the profile's own options, and `enabled_providers` naming its own id; oh-omp nothing, as before. ⚠ So the shipped zai profile still names `glm-5.3`, packs/zai's declared default, which pi's own zai lists; cerebras's declared `default` names nothing, and pi starts on its own cerebras scope. Whether even that one id should go is the maintainer's to say | 2026-10-05 | [§6.5](#65-what-the-build-decided) | ✅ `TestPiTakesItsOwnZaiWithNothingFromYolosList`, `TestOpencodeTakesZaisPlanThroughItsOwnCodingPlanProvider`, `TestPiSubagentsBlockFollowsEveryProvidersProfile`, `TestPiScopesItsOwnSlashedProviderWithGlobstar` |
 | <a id="BI-D5"></a>BI-D5 | *Implementation decision, the ruling's "the agent's own provider for that plan".* **opencode's yolo zai is its own `zai-coding-plan`, and the launch delivers zai's key to it as `ZHIPU_API_KEY`**, the variable that provider reads (opencode's own `zai` is the metered `api.z.ai/api/paas/v4`). Core composes it from the plan's `api_key_env_name` in `AgentEnv`, so it rides the agent's own env file through the credential gate, for every entry of an active set; the agent's own derive still wins a name it sets. It counts as a relay for the launch-shell pre-flight, so a zai key left only in the launching shell now reaches opencode. pi's own zai already calls the coding plan, and oh-omp's speaks Anthropic Messages at `api.z.ai/api/anthropic`, the plan's Anthropic route ([`packs/zai/README.md`](../../packs/zai/README.md)), both reading `ZAI_API_KEY`, so neither needs a plan | 2026-10-05 | [§6.5](#65-what-the-build-decided) | ✅ `TestTheGateRelaysThePlansKeyAndNoTierOnABuiltInProvider`, `TestAKeyOnlyInTheLaunchShellCountsOnlyForAnAgentWhoseDeriveRelaysIt`; at a launch, `TestOpencodeRunsOnEveryProviderOfItsSet` |
@@ -636,4 +628,5 @@ installed in the jail, and oh-omp 0.15.3's linux-x64 binary fetched with `npm pa
 | <a id="BI-D11"></a>BI-D11 | *Implementation decision, correcting [BI-D6](#BI-D6) and [BI-D7](#BI-D7).* **A built-in provider whose list the agent's pack renders from yolo's declaration is named in `built_in_providers.yolo_lists`, and keeps its tiers and its endpoint line.** pi and opencode run `openai-codex` on their own client, but on the one list `packs/codex-auth` declares ([ML-D1](model-lists-and-pickers.md#ML-D1)): pi's extension registers it, and opencode's `opencodeCodexRow` writes it as the models and whitelist of its own `openai`. So BI-D6's reason, a model from yolo's list the agent's own may lack, does not hold there, and BI-D7's "with its own model list" was untrue. Both packs list `openai-codex` there; omp, on its own list, does not. The derives are unchanged | 2026-10-06 | [§6.5](#65-what-the-build-decided) | ✅ `TestTheCodexListStaysYolosForAnAgentThatRendersIt`, `TestYoloListsNamesTheBuiltInProvidersOnYolosList` |
 | <a id="BI-D12"></a>BI-D12 | *Implementation decision, extending [BI-D5](#BI-D5).* **A key the user re-points is relayed under the variable the agent's own provider reads**: the plan's `api_key_env_name`, else the one variable the shipped provider declares. With no row written there is no `${OR_KEY}` reference left, so `providers.openrouter.api_key_env_name = "OR_KEY"` would otherwise leave pi's own openrouter, which reads only `OPENROUTER_API_KEY`, with no key. A literal `api_key` or `options.api_key` is not relayed, a literal key in the table being the drift [providers.md](../reference/providers.md) names; the profile line warns that it reaches no client and names `api_key_env_name` | 2026-10-06 | [§6.5](#65-what-the-build-decided) | ✅ `TestARepointedKeyReachesTheAgentsOwnClient`, `TestALiteralKeyOnABuiltInProviderWarns` |
 | <a id="BI-D13"></a>BI-D13 | *Implementation decisions, building the maintainer's ruling of 2026-10-29 (option A: a shipped pack declares a `github-copilot` provider and a profile over it, the way `packs/codex-auth` ships `openai-codex` and `codex`). **Superseded in part by [BI-D14](#BI-D14)**: the declaring pack is now `packs/copilot-auth`, not `packs/pi`, and the Copilot CLI runs the profile on its own client.* **`packs/pi` ships both, and the profile is named `github-copilot`.** pi is the declaring pack, so selecting pi alone is enough; `copilot` would read as the Copilot CLI agent in `-p copilot=…`. The provider names no endpoint and no key: it is in pi's `built_in_providers`, so pi runs it on its own client, list and `/login` (pi's own, not the Copilot CLI's). It names the platform `github-copilot`, the one fact an endpoint-less provider offers about itself (`packdecl.ProviderContribution.Platform`), so a bare `-p github-copilot` takes the existing rules and no new code: opencode and oh-omp, which have the provider built in, run it on their own clients; an agent with no client of its own (claude, codex, the Copilot CLI) gets the profile line's "reaches nothing" warning naming `-p <agent>=`, as `openai-codex` does on an agent that cannot use it, rather than staying on its own login as if the profile re-pointed it. In the mixed set `"profile": {"pi": ["bedrock", "github-copilot"]}` the entry is answered by the built-in branch, so `enabledModels` gains `github-copilot/**`, pi-subagents' `modelScope.allow` gains `github-copilot/*`, and the provider policy allows `github-copilot` beside `amazon-bedrock`. The same ruling amended [ES-D27](credential-sources-separation.md#10-decision-ledger) and [PP-D12](providers-and-profiles-redesign.md#PP-D12): `yolo host -p pi= -- pi` selects no profile for pi | 2026-10-29 | [providers.md](../reference/providers.md#a-provider-the-agent-has-built-in) | ✅ 2026-10-29: `TestPiRunsOnItsOwnGitHubCopilotWithNoDeclaration`, `TestPiOnBedrockAndGitHubCopilotKeepsCopilotsModelsInScope` (boot render), `TestSelectingPiAloneDeclaresTheGitHubCopilotProfile`, `TestABareGitHubCopilotProfileReachesOnlyTheAgentsThatHaveIt`, `TestPiOnBedrockAndGitHubCopilotAllowsBothProviders`; no pi session or Copilot login was run |
-| <a id="BI-D14"></a>BI-D14 | *Implementation decisions, building the maintainer's ruling of 2026-10-29, superseding [BI-D13](#BI-D13)'s declaring pack: "I want the github-copilot stuff to be a pack that copilot brings in by default, but that you could include without copilot to use it directly in places like pi."* **`packs/copilot-auth` declares the `github-copilot` provider and profile, and `packs/pi` no longer does.** (1) **`packs/copilot` brings it by an unconditional `needs`**, the existing mechanism ([wire-bridge.md](../reference/wire-bridge.md#needs--a-conditional-pack-dependency)): `needs` already names non-service packs (`packs/bedrock` needs `aws-auth`), so nothing was extended, and the launch and `yolo check` print `+ github-copilot (needed by copilot)`. (2) **The Copilot CLI runs the profile on its own GitHub login, with no warning**, by the existing platform rule and no new code: a pack binds a platform by needing a pack that ships a provider of it (`bindsPlatform`), so copilot's need is also its binding; claude and codex keep BI-D13's "reaches nothing" line. (3) **Opting out**: no grammar drops a pack another pack needs, for any need (`bedrock` → `aws-auth` is the same), and none was added: user config carries no `needs` key (WB-D11), and the pack is declaration-only, installing, running and granting nothing, so its joining changes nothing until its profile is selected. Not selecting `github-copilot` is the opt-out; a user's own `profiles`/`providers` entry of that name overrides the shipped one per field, as for every shipped profile. (4) **With pi and neither pack selected, `-p pi=github-copilot` is refused as undeclared, and the refusal names the pack to add**: `UndeclaredProfileMessage` now appends, when a pack yolo ships declares the name, "the `<pack>` pack yolo ships declares it: add `"<pack>"` to your config's `packs` list" (`ShippedProfileDeclarers` over `packload.Embedded()`; a read for a hint, not a name reservation), at the launch and at `yolo host` alike. The mixed set and provider policy are BI-D13's, unchanged | 2026-10-29 | [providers.md](../reference/providers.md#a-provider-the-agent-has-built-in) | ✅ 2026-10-29: `TestSelectingCopilotBringsTheGitHubCopilotPack`, `TestPiAloneNoLongerDeclaresTheGitHubCopilotProfile`, `TestTheGitHubCopilotPackDeclaresTheProfileWithoutCopilot`, `TestAnUndeclaredShippedProfileNamesThePackThatShipsIt`, `TestABareGitHubCopilotProfileReachesOnlyTheAgentsThatHaveIt`, `TestCopilotOnGitHubCopilotStaysOnItsOwnLogin`, `TestPiOnBedrockAndGitHubCopilotAllowsBothProviders`, `TestAnUndeclaredGitHubCopilotProfileNamesItsPack`, `TestHostUndeclaredGitHubCopilotProfileNamesItsPack`, and BI-D13's two boot-render tests over pi with the new pack; no agent session or Copilot login was run |
+| <a id="BI-D14"></a>BI-D14 | *Implementation decisions, building the maintainer's ruling of 2026-10-29, superseding [BI-D13](#BI-D13)'s declaring pack: "I want the github-copilot stuff to be a pack that copilot brings in by default, but that you could include without copilot to use it directly in places like pi."* **`packs/copilot-auth` declares the `github-copilot` provider and profile (profile subsequently renamed from `github-copilot` to `copilot` under [OQ-PE3](provider-enablement.md#OQ-PE3)), and `packs/pi` no longer does.** (1) **`packs/copilot` brings it by an unconditional `needs`**, the existing mechanism ([wire-bridge.md](../reference/wire-bridge.md#needs--a-conditional-pack-dependency)): `needs` already names non-service packs (`packs/bedrock` needs `aws-auth`), so nothing was extended, and the launch and `yolo check` print `+ copilot-auth (needed by copilot)`. (2) **The Copilot CLI runs the profile on its own GitHub login, with no warning**, by the existing platform rule and no new code: a pack binds a platform by needing a pack that ships a provider of it (`bindsPlatform`), so copilot's need is also its binding; claude and codex keep BI-D13's "reaches nothing" line. (3) **Opting out**: no grammar drops a pack another pack needs, for any need (`bedrock` → `aws-auth` is the same), and none was added: user config carries no `needs` key (WB-D11), and the pack is declaration-only, installing, running and granting nothing, so its joining changes nothing until its profile is selected. Not selecting the profile is the opt-out; a user's own `profiles`/`providers` entry of that name overrides the shipped one per field, as for every shipped profile. (4) **With pi and neither pack selected, `-p pi=copilot` is refused as undeclared, and the refusal names the pack to add**: `UndeclaredProfileMessage` now appends, when a pack yolo ships declares the name, "the `<pack>` pack yolo ships declares it: add `"<pack>"` to your config's `packs` list" (`ShippedProfileDeclarers` over `packload.Embedded()`; a read for a hint, not a name reservation), at the launch and at `yolo host` alike. The mixed set and provider policy are BI-D13's, unchanged | 2026-10-29 | [providers.md](../reference/providers.md#a-provider-the-agent-has-built-in) | ✅ 2026-10-29: `TestSelectingCopilotBringsTheGitHubCopilotPack`, `TestPiAloneNoLongerDeclaresTheGitHubCopilotProfile`, `TestTheGitHubCopilotPackDeclaresTheProfileWithoutCopilot`, `TestAnUndeclaredShippedProfileNamesThePackThatShipsIt`, `TestABareGitHubCopilotProfileReachesOnlyTheAgentsThatHaveIt`, `TestCopilotOnGitHubCopilotStaysOnItsOwnLogin`, `TestPiOnBedrockAndGitHubCopilotAllowsBothProviders`, `TestAnUndeclaredGitHubCopilotProfileNamesItsPack`, `TestHostUndeclaredGitHubCopilotProfileNamesItsPack`, and BI-D13's two boot-render tests over pi with the new pack; no agent session or Copilot login was run |
+| <a id="BI-D15"></a><a id="OQ-4"></a>BI-D15 ([OQ-4](#OQ-4)) | *Designer decision (2026-12-02, reversible by the owner).* **(B) — [OQ-3](#10-decision-ledger)'s ban applies only to a yolo provider's catalog/endpoint row under a built-in key; it does not forbid a pack-declared model list on a built-in provider.** (1) `packs/codex-auth/pack.toml`'s one `openai-codex` list ([ML-D1](model-lists-and-pickers.md#ML-D1)) stays active for agents whose pack opts into `built_in_providers.yolo_lists` (`pi`, `opencode`, `codex`; [BI-D9](#BI-D9), [BI-D11](#BI-D11)), preserving pi's `[1m]` variants and the one-list invariant across all four consumers (which [OQ-MM3](model-lists-and-pickers.md#OQ-MM3) also relies on for refusal on `openai-codex`). (2) A pack's or user's `models` contribution (`add` or `only`) or Bedrock list on a built-in provider (`amazon-bedrock`, `openrouter`, `zai`, `github-copilot`, etc.) continues to reach each agent through its list/override channel (`yolo-model-lists.js`, `modelOverrides`, oh-omp scope, opencode `whitelist`) and never a shadowing catalog row ([BI-D8](#BI-D8)), consistent with [MM-D32](model-lists-and-pickers.md#MM-D32), [OQ-MM1](model-lists-and-pickers.md#OQ-MM1), [OQ-MM3](model-lists-and-pickers.md#OQ-MM3), and [OQ-ML4](model-lists-and-pickers.md#OQ-ML4)/[ML-D12](model-lists-and-pickers.md#ML-D12)–[ML-D17](model-lists-and-pickers.md#ML-D17). (3) yolo still maintains no shipped model catalog for any third-party built-in provider (`packs/bedrock` ships no list per `MM-D32`; `zai`/`cerebras`/`openrouter`/`kilo` emit no catalog row in agents that have them built in per `OQ-3`). **Rejected:** **(A)** (ban every list) contradicts `MM-D32`, `OQ-MM1`, `OQ-MM3`, and `OQ-ML4`; **(C)** (only lists marked as overrides, dropping `openai-codex`) would strip pi's `[1m]` variants, break `ML-D1`/`BI-D9`/`BI-D11`/`OQ-MM3`, add override-provenance schema to composed provider entries, and expose opencode's unverified `openai` catalog. **Reversible by the owner:** dropping `openai-codex` from built-in agents later removes `openai-codex` from `built_in_providers.yolo_lists` and the `pi/codex-models` / `opencodeCodexRow` list paths | 2026-12-02 | [what the ruling settles](#what-the-ruling-settles), [§6.5](#65-what-the-build-decided) | ✅ built (matches the live tree): `packs/codex-auth/pack.toml`, `built_in_providers.yolo_lists` (`packs/pi/pack.toml`, `packs/opencode/pack.toml`, `packs/codex/pack.toml`), and [BI-D8](#BI-D8)'s list channels; pinned by `TestTheCodexListStaysYolosForAnAgentThatRendersIt`, `TestYoloListsNamesTheBuiltInProvidersOnYolosList`, `TestOpencodeWhitelistsANarrowedList`, `TestPiGetsANarrowedListToRegister`, `TestPiNarrowedOpenRouterListNamesItsRowsOneAPI`, and `TestTheUnnarrowedMenuLineAgreesWithOpencodesWhitelist` |
