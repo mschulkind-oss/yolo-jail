@@ -910,6 +910,7 @@ func decodeTolerantWithIndexes(data []byte) (m *Manifest, problems, skipped []st
 	// silence here, which rendered a contribution with half its declaration, and that half could
 	// be one validation refuses, which failed the boot.
 	fields, skipped := unknownFields(clean)
+	skipped = append(skipped, stripDirectoryEntryUnknownFields(man.Contributes)...)
 	problems = append(man.validateAgent(), man.validateSkillsTier()...)
 	problems = append(problems, man.validateSupersedes()...)
 	problems = append(problems, man.validateNeeds()...)
@@ -1112,6 +1113,7 @@ func (m *Manifest) Validate() []string {
 	problems = append(problems, m.validateHostKeychainEnv()...)
 	problems = append(problems, m.validateUpdateProbes()...)
 	problems = append(problems, m.validateAdvisoryMinVersions()...)
+	problems = append(problems, m.validateDirectoryCredentials()...)
 	return append(problems, m.validateMCP()...)
 }
 

@@ -637,6 +637,12 @@ func summarizePackFootprintForApproval(m *packdecl.Manifest) string {
 			add(fmt.Sprintf("hook %s", c.Hook))
 		case packdecl.KindState:
 			add(fmt.Sprintf("workspace state %s", c.At))
+		case packdecl.KindDirectory:
+			if c.At != "" {
+				add(fmt.Sprintf("directory map %s", c.At))
+			} else if c.AddsTo != "" {
+				add(fmt.Sprintf("directory map additions to %s", c.AddsTo))
+			}
 		case packdecl.KindBlockedTool:
 			add(fmt.Sprintf("blocked-tool shim %s", c.Bin))
 		case packdecl.KindSkills:

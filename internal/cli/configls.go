@@ -166,6 +166,7 @@ func configLs(t configTarget, args []string, out, errw io.Writer, color bool) (r
 		pr.Printf("")
 	}
 	writeOverlayContributions(pr, overlaid)
+	writeConfigLSDirMapFooter(pr, t)
 	return 0
 }
 

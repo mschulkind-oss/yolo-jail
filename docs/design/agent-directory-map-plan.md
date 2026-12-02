@@ -1,21 +1,24 @@
 ---
 title: "Agent directory map — implementation sketch"
 date: 2026-09-28
-status: draft
-tags: [plan, sketch, packs, agent-directories, pi]
-summary: "The parking lot for the agent directory map's implementation-level material: where the kind, the evaluator, the reporting and pi's map probably land, what each derived status reads, and the traps to check before relying on anything here. Not a hand-off; nobody builds from it while it is a sketch."
-stage: SKETCH
-next: "Complete this implementation plan against the current tree (design accepted 2026-12-02; OQ-AM1..OQ-AM10 settled as designer decisions AM-D21..AM-D30)"
+status: accepted
+tags: [plan, packs, agent-directories, pi]
+summary: "Implementation record for the agent directory map pi slice: where KindDirectory, the shared basehome projection, the read-only evaluator, the five CLI call sites, pi's map and tests landed."
+stage: BUILT
+next: "Roll out opencode, claude, codex, copilot, agy and omp slices (AM-D30)"
 depends-on:
   - agent-directory-map.md
 ---
 
-# Agent directory map — implementation sketch
+# Agent directory map — implementation plan
 
-**Status:** 2026-12-02 — seeded during design; not a hand-off, and still a seed until a planner
-completes it against the tree. All ten open questions are now settled as designer decisions
-([AM-D21](agent-directory-map.md#AM-D21)–[AM-D30](agent-directory-map.md#AM-D30), reversible by
-the owner). Nothing here may be built from while this file is a seed.
+**Status:** BUILT (pi slice, 2026-12-02). All six items of the pi slice ([§6.4](agent-directory-map.md#64-exactly-what-ships-in-the-pi-slice)) are implemented:
+
+- **Kind & validation:** `internal/packdecl/directory.go` (`KindDirectory`, `DirectoryEntry`, closed class validation, root restrictions, same-pack `credential` declared-twice refusal, tolerant decode unknown-field skip), `internal/packload/footprint.go`, `internal/render/fieldset.go`, `internal/setupcensus/kinds.go`, `userguide/reference/settings-per-setup.md`.
+- **Shared projection & evaluator:** `internal/basehome/projection.go` (`ProjectPacks`), `internal/entrypoint/hostbrokenlink.go` (`LinkChainEnd`), `internal/dirmap/` (`dirmap.go`, `eval.go`, `format.go`, `seen.go`).
+- **CLI call sites:** `internal/cli/check/section_dirmap.go` (`yolo check` host and in-jail), `internal/cli/packmap.go` (`yolo pack map <pack>`), `internal/cli/hostdirmap.go` (`yolo host apply` post-verdict group + `--format json`, `yolo host -- <agent>` 250 ms preflight, `yolo surface ls` footer & shadow notice).
+- **Pi's map:** `packs/pi/pack.toml` (`[[directory]]` for `.pi` and jail-only `.pi-shared-credentials/`).
+- **Tests:** `internal/packdecl/directory_test.go`, `internal/dirmap/dirmap_test.go`, `internal/cli/check/section_dirmap_test.go`, `internal/cli/hostdirmap_test.go`.
 
 **The design wins on behavior.** This file holds material that surfaced while writing
 [`agent-directory-map.md`](agent-directory-map.md) and that needs no ruling. Where it disagrees with

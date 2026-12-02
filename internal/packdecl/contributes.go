@@ -1374,6 +1374,18 @@ type Contribution struct {
 	// so packdecl stays free of an engine dependency (same reason Manifest.Surfaces
 	// is RawMessage).
 	Raw json.RawMessage `json:"config,omitempty"`
+
+	// --- directory: read-only agent directory map (docs/design/agent-directory-map.md) ---
+	// At (declared above) names an owned home-relative root; AddsTo adds entries under
+	// another pack's owned root. MeasuredAgainst records the vendor version the map was
+	// surveyed against. DirectoryClass/DirectoryCredential/DirectoryNote apply to an opaque
+	// or single-file root; DirectoryEntries maps root-relative paths/globs to DirectoryEntry.
+	AddsTo              string                    `json:"adds_to,omitempty"`
+	MeasuredAgainst     string                    `json:"measured_against,omitempty"`
+	DirectoryClass      string                    `json:"class,omitempty"`
+	DirectoryCredential bool                      `json:"credential,omitempty"`
+	DirectoryNote       string                    `json:"note,omitempty"`
+	DirectoryEntries    map[string]DirectoryEntry `json:"entries,omitempty"`
 }
 
 // viaDelivery is one value of the closed `via` enum: the name a pack author writes on
@@ -4589,9 +4601,9 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	// on a content kind is a declaration that silently governs nothing.
 	// `served_by` is env's alone, refused in `profile`'s position and for its reason: the only
 	// consumer is the env fold's served-at-this-notch filter.
-	if c.JailOnly && c.Kind != KindEnv {
+	if c.JailOnly && c.Kind != KindEnv && c.Kind != KindDirectory {
 		problems = append(problems, fmt.Sprintf(
-			"%s: kind %q does not take \"jail_only\" — declare it on an \"env\" contribution instead",
+			"%s: kind %q does not take \"jail_only\" — declare it on an \"env\" or \"directory\" contribution instead",
 			label, c.Kind))
 	}
 	if c.ServedBy != "" && c.Kind != KindEnv {
@@ -5397,6 +5409,8 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 				"that reads the host is a kind \"loophole\" declaration, with the per-crossing "+
 				"review that kind carries")
 		}
+	case KindDirectory:
+		problems = append(problems, validateDirectoryContribution(label, c)...)
 	}
 	return problems
 }

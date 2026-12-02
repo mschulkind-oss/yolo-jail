@@ -315,6 +315,9 @@ func Check(opts Options) int {
 	// --- Host retired surface files: leftover retireIfMatchesRender siblings in the real home ---
 	o.sectionHostRetiredFiles(r)
 
+	// --- Agent directories: read-only pack-declared directory maps (host and in-jail) ---
+	o.sectionAgentDirectories(r)
+
 	// --- Host launch PATH: what `yolo host` searches, as read from this shell, plus host_path ---
 	o.sectionHostLaunchPath(r)
 

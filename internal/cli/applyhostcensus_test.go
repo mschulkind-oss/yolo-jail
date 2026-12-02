@@ -173,6 +173,7 @@ func writeCensusPack(t *testing.T, dir string) {
 			`"config":{"command":"/bin/sh","args":["~/.census/files/marker.txt"]}}`,
 		packdecl.KindMCPAuth: `{"kind":"mcp-auth","store":".census/auth.json","format":"json",` +
 			`"empty_store":"delete","lock":{"protocol":"none"}}`,
+		packdecl.KindDirectory: `{"kind":"directory","at":".census","entries":{"settings.json":"yours"}}`,
 	}
 
 	var entries []string

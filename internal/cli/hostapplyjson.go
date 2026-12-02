@@ -42,6 +42,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/dirmap"
 	"github.com/mschulkind-oss/yolo-jail/internal/outfmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
@@ -98,6 +99,9 @@ type hostApplyDoc struct {
 	// report prints for it: every program the selected packs declare, with its disposition and
 	// what an --assert would do about it, and every entry an --assert would remove.
 	HostFloor []hostApplyDocFloorEntry `json:"host_floor"`
+	// AgentDirectories carries visible directory-map findings from the post-verdict pass
+	// (docs/design/agent-directory-map.md §4.2). Never alters the verdict or exit code.
+	AgentDirectories []dirmap.Finding `json:"agent_directories,omitempty"`
 }
 
 // hostApplyDocFloorEntry is one host agent floor row.
@@ -263,6 +267,9 @@ func buildHostApplyDoc(s *hostApplySurvey) hostApplyDoc {
 			Items: emptyIfNil(g.Items), Remedy: g.Remedy, Alt: g.Alt, NoRemedy: g.NoRemedy,
 			Miss: g.Miss,
 		})
+	}
+	if len(s.AgentDirectoryFindings) > 0 {
+		doc.AgentDirectories = append([]dirmap.Finding(nil), s.AgentDirectoryFindings...)
 	}
 	return doc
 }

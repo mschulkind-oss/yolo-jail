@@ -136,6 +136,15 @@ func firstLinkOnPath(path string) (link string, info os.FileInfo, found, hadLoop
 	}
 }
 
+// LinkChainEnd follows the symlink chain starting at link to the first path that is not itself an
+// existing symlink, resolving relative targets against each link's directory. ok is false for a
+// proven loop, an unreadable chain, or a chain longer than this bounded inspection permits.
+// Exported so internal/dirmap shares this one chain walker rather than keeping a second copy
+// (docs/design/agent-directory-map.md AM-D5).
+func LinkChainEnd(link string) (string, bool) {
+	return linkChainEnd(link)
+}
+
 // linkChainEnd follows the symlink chain starting at link to the first path that is not itself an
 // existing symlink, resolving relative targets against each link's directory. ok is false for a
 // proven loop, an unreadable chain, or a chain longer than this bounded inspection permits.

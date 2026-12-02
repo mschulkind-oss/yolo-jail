@@ -66,6 +66,13 @@ var kinds = map[packdecl.Kind]Entry{
 		MacosUser: honoredBy("BuildRunPlanWithDaemons (internal/macosuser runplan.go) composes " +
 			"them for the sandbox account's home through MCPServersAt (mcp.go)"),
 	},
+	packdecl.KindDirectory: {
+		PodmanLinux:    honored("evaluated read-only inside the jail by in-jail `yolo check` and `yolo pack map` (internal/dirmap)"),
+		PodmanMac:      honored("the same in-jail evaluation (internal/dirmap)"),
+		AppleContainer: honored("the same in-jail evaluation (internal/dirmap)"),
+		MacosUser:      honored("evaluated read-only against the sandbox account's home (internal/dirmap)"),
+		Guide:          []string{"`directory` — a read-only map classifying an agent's directory"},
+	},
 	packdecl.KindProvider: everywhere(honored("packload.ComposeProvidersAt composes it into " +
 		"the channel above the dispatch (composedProviders, internal/cli/run assemble.go)")),
 	packdecl.KindProfile: {

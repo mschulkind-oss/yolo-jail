@@ -852,6 +852,10 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 			}
 		}
 	}
+	// Directory-map preflight runs BEFORE the launch gate and independently of it (§4.2, AM-D11):
+	// prints structural findings and new unexplained entries, bounded by hostDirMapBudget,
+	// and never refuses or blocks.
+	hostDirMapPreflight(errw, filepath.Base(cmd[0]))
 	step := trace.span("host.apply_gate.render")
 	gated := hostApplyGate(errw, stdin, cmd[0])
 	step.End()

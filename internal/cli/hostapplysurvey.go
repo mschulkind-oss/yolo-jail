@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
+	"github.com/mschulkind-oss/yolo-jail/internal/dirmap"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostpath"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -119,6 +120,11 @@ type hostApplySurvey struct {
 	// the changed set instead would make a launch gate stop on a condition applying cannot fix
 	// — a prompt whose remedy does not exist (the remedy contract's cannot-determine class).
 	InSync int
+
+	// AgentDirectoryFindings holds visible findings from the post-verdict directory-map pass
+	// (docs/design/agent-directory-map.md §4.2), carried for `--format json`. Never an input
+	// to the verdict or exit code (AM-D24).
+	AgentDirectoryFindings []dirmap.Finding
 	// Changed lists the destinations the render would alter, in report order.
 	Changed []hostChange
 

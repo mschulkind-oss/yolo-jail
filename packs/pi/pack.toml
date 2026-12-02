@@ -264,3 +264,71 @@ hook = "unshare_directory"
 at = ".pi-shared-git"
 from = ".pi/agent/git"
 hook = "unshare_directory"
+
+# Pi's agent directory map (docs/design/agent-directory-map.md §6.2, AM-D29).
+# Derived statuses (composed, laid, retired) and agent/auth.json's credential mark are
+# derived from the contributions above, never restated here.
+[[directory]]
+at = ".pi"
+measured_against = "pi 0.99.2"
+
+[directory.entries]
+"agent/" = { relocated_by = ["PI_CODING_AGENT_DIR"] }
+"agent/settings.json" = "yours"
+"agent/models.json" = "yours"
+"agent/yolo-openai-codex-models.json" = "cache"
+"agent/yolo-model-lists.json" = "cache"
+"agent/yolo-packs/" = "cache"
+"agent/mcp.json" = { class = "yours", note = "pi's own MCP client reads it (pi 0.99.0 and later), and pi mcp add and /mcp write it" }
+"agent/mcp-auth.json" = { class = "state", credential = true, note = "pi's OAuth tokens for remote MCP servers, mode 0600" }
+"agent/mcp.log" = "cache"
+"agent/mcp.log.1" = "cache"
+"agent/mcp-adapter.json" = { class = "yours", note = "pi-mcp-adapter's own config" }
+"agent/AGENTS.md" = "yours"
+"agent/AGENTS.override.md" = { class = "yours", shadows = "agent/AGENTS.md" }
+"agent/AGENTS.MD" = { class = "yours", note = "pi reads only the first of AGENTS.override.md, AGENTS.md, AGENTS.MD, CLAUDE.md, CLAUDE.MD" }
+"agent/CLAUDE.md" = { class = "yours", note = "pi reads only the first of AGENTS.override.md, AGENTS.md, AGENTS.MD, CLAUDE.md, CLAUDE.MD" }
+"agent/CLAUDE.MD" = { class = "yours", note = "pi reads only the first of AGENTS.override.md, AGENTS.md, AGENTS.MD, CLAUDE.md, CLAUDE.MD" }
+"agent/SYSTEM.md" = "yours"
+"agent/APPEND_SYSTEM.md" = "yours"
+"agent/auth.json" = "state"
+"agent/oauth.json" = { class = "state", credential = true, note = "legacy — pi migrates it" }
+"agent/oauth.json.migrated" = { class = "state", credential = true, note = "legacy — pi migrates it" }
+"agent/models-store.json" = "cache"
+"agent/trust.json" = "state"
+"agent/keybindings.json" = "yours"
+"agent/crashes.json" = "cache"
+"agent/pi-debug.log" = "cache"
+"agent/pi-tui-crash.log" = "cache"
+"agent/pi-tui-debug.log" = "cache"
+"agent/sessions/" = { class = "state", relocated_by = ["PI_CODING_AGENT_SESSION_DIR"] }
+"agent/*.jsonl" = { class = "state", note = "legacy sessions — pi migrates them" }
+"agent/extensions/" = { executes = true }
+"agent/skills/" = "yours"
+"agent/prompts/" = "yours"
+"agent/themes/" = "yours"
+"agent/npm/" = "cache"
+"agent/git/" = "cache"
+"agent/tmp/" = "cache"
+"agent/bin/" = { class = "cache", executes = true }
+"agent/tools/" = { class = "yours", note = "legacy — pi migrates or warns" }
+"agent/hooks/" = { class = "yours", note = "legacy — pi migrates or warns" }
+"agent/commands/" = { class = "yours", note = "legacy — pi migrates or warns" }
+"agent/*.lock/" = { class = "state", transient = true }
+"agent/.auth.json.*" = { class = "state", transient = true }
+"settings.json" = { class = "yours", note = "pi's project scope when run from $HOME" }
+"extensions/" = { class = "yours", note = "pi's project scope when run from $HOME" }
+"skills/" = { class = "yours", note = "pi's project scope when run from $HOME" }
+"prompts/" = { class = "yours", note = "pi's project scope when run from $HOME" }
+"themes/" = { class = "yours", note = "pi's project scope when run from $HOME" }
+"SYSTEM.md" = { class = "yours", note = "pi's project scope when run from $HOME" }
+"APPEND_SYSTEM.md" = { class = "yours", note = "pi's project scope when run from $HOME" }
+"npm/" = { class = "cache", note = "pi's project scope when run from $HOME" }
+"git/" = { class = "cache", note = "pi's project scope when run from $HOME" }
+
+[[directory]]
+at = ".pi-shared-credentials/"
+class = "state"
+credential = true
+jail_only = true
+note = "machine-scope credential store shared across every workspace on the machine"

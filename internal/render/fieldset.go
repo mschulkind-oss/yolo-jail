@@ -472,6 +472,10 @@ func HostFields() FieldSet {
 		// maintain", and off-container the way to honor that is a real copy. Ownership does
 		// NOT carry over though — see internal/entrypoint/hostfilestree.go.
 		packdecl.KindFiles: true,
+		// directory is a read-only map of an agent's home-relative directory
+		// (docs/design/agent-directory-map.md). It writes nothing and grants nothing, and
+		// is evaluated at every notch (check, host apply, host launch preflight, pack map).
+		packdecl.KindDirectory: true,
 	}
 	// The config-key census rides the same FieldSet (configkeys.go, OQ-DP5's second half), so
 	// the one value the apply's survey reads answers for kinds and keys alike.

@@ -681,6 +681,23 @@ func FootprintOf(p *Pack) Footprint {
 			declaration := c.MCPAuthDeclaration()
 			add(packdecl.KindMCPAuth, p.Name,
 				"agent-neutral MCP sign-in store declaration at "+declaration.Store+" (format "+declaration.Format+")", false)
+		case packdecl.KindDirectory:
+			if c.At != "" {
+				detail := fmt.Sprintf("%d entries", len(c.DirectoryEntries))
+				if c.DirectoryClass != "" {
+					detail = c.DirectoryClass
+					if c.DirectoryCredential {
+						detail += " [credential]"
+					}
+				}
+				if c.MeasuredAgainst != "" {
+					detail += " (measured against " + c.MeasuredAgainst + ")"
+				}
+				add(packdecl.KindDirectory, c.At, detail, false)
+			} else if c.AddsTo != "" {
+				detail := fmt.Sprintf("adds %d entries to %s", len(c.DirectoryEntries), c.AddsTo)
+				add(packdecl.KindDirectory, c.AddsTo+" ("+p.Name+")", detail, false)
+			}
 		case packdecl.KindAutonomy:
 			// The posture PAIR, then the flags each posture injects. Naming the flags is not
 			// decoration: a permission-bypass flag declared here used to be declared as a

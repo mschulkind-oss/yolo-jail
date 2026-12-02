@@ -262,6 +262,9 @@ var disclosureClasses = map[packdecl.Kind]disclosureClass{
 	// actual broker/plugin crossings are disclosed by the loophole/skills claims.
 	packdecl.KindMCPAuth:         disclosureSkip,
 	packdecl.KindMCPSignInBundle: disclosureSkip,
+	// directory is a read-only classification map: grants nothing, mounts nothing, reads no
+	// host file contents, and runs nothing.
+	packdecl.KindDirectory: disclosureSkip,
 
 	// service is the anti-loophole (wire-bridge.md §2.1): it binds the JAIL's own
 	// loopback, reads no host state, and crosses nothing — the same call as provider,

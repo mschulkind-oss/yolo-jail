@@ -3,7 +3,6 @@ package basehome
 import (
 	"sort"
 
-	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg" // registers the embedded packs with packload
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -60,69 +59,31 @@ func ShippedDecls() Decls { return DeclsFromPacks(packload.Embedded()) }
 //     so the next reader does not copy surfaceManifest's posture bug: the autonomy fold
 //     patches a surface's Managed layer and never its Path, and Path is all we read.
 func DeclsFromPacks(packs []*packload.Pack) Decls {
+	proj := ProjectPacks(packs)
 	d := Decls{
-		Redirects:            redirects(),
+		Redirects:            proj.Redirects,
 		NonPackDirs:          nonPackDirs(),
 		SweepUnknownTopLevel: true,
+		Problems:             append([]string(nil), proj.Problems...),
 	}
 	d.StateDirs = packload.WritableDirs(packs)
 	d.SharedDirs = packload.SharedDirs(packs)
 
-	// ResolveDestinations is called for the destinations a pack did NOT declare: a local
-	// or zero-ceremony pack inherits an agent pack's. Over the shipped set it infers
-	// nothing, which is why its result is read through the returned PACKS.
-	resolved, _ := packload.ResolveDestinations(packs)
-	for _, p := range resolved {
-		if p == nil || p.Decl == nil {
+	for _, h := range proj.Hooks {
+		if h.Name == hookUnshareDirectory && h.SharedDir != "" {
+			d.RetiredSharedDirs = append(d.RetiredSharedDirs, h.SharedDir)
 			continue
 		}
-		for _, h := range p.Decl.HookContributions() {
-			if h.Name == hookUnshareDirectory && h.SharedDir != "" {
-				if rel, ok := HomeRel(h.SharedDir); ok {
-					d.RetiredSharedDirs = append(d.RetiredSharedDirs, rel)
-				}
-				continue
-			}
-			if h.Name != hookSharedCredentials || h.File == "" {
-				continue
-			}
-			if rel, ok := HomeRel(h.File); ok {
-				d.CredentialFiles = append(d.CredentialFiles, rel)
-			}
-		}
-		for _, s := range p.Decl.Slots() {
-			if s.Into == "" {
-				continue
-			}
-			if rel, ok := HomeRel(s.Into); ok {
-				d.ContentDests = append(d.ContentDests, rel)
-			}
-		}
-		for _, c := range p.Decl.Contributions() {
-			switch c.Kind {
-			case packdecl.KindSkills, packdecl.KindBriefing, packdecl.KindFiles:
-				if c.Into == "" {
-					continue
-				}
-				if rel, ok := HomeRel(c.Into); ok {
-					d.ContentDests = append(d.ContentDests, rel)
-				}
-			}
-		}
-		surfaces, problems := p.Surfaces()
-		if len(problems) > 0 {
-			// A pack whose surfaces will not decode has no CONFIG paths, so its config
-			// files would classify RUNTIME. That is a misclassification the disclosure has
-			// to carry rather than a detail to swallow.
-			d.Problems = append(d.Problems,
-				"pack "+p.Name+" declares config surfaces that could not be read, so its config files are not recognised")
+		if h.Name != hookSharedCredentials || h.File == "" {
 			continue
 		}
-		for _, s := range surfaces {
-			if rel, ok := HomeRel(s.Path); ok {
-				d.ConfigSurfaces = append(d.ConfigSurfaces, rel)
-			}
-		}
+		d.CredentialFiles = append(d.CredentialFiles, h.File)
+	}
+	for _, cd := range proj.ContentDests {
+		d.ContentDests = append(d.ContentDests, cd.Into)
+	}
+	for _, s := range proj.Surfaces {
+		d.ConfigSurfaces = append(d.ConfigSurfaces, s.Path)
 	}
 
 	d.CredentialFiles = dedupe(d.CredentialFiles)

@@ -143,6 +143,7 @@ one file's audience never stops another file from shipping:
   mcp-sign-in-bundle  declare retained native sign-in content (TOML only); the selected
                    skills layer places it, without adding a server or starting a login
   mcp-auth         declare the agent's MCP sign-in store shape for credential sharing
+  directory        read-only map of an agent's directory: classifies paths as state, cache or yours
 
 loophole is the sharpest kind: its module may declare a daemon that runs ON YOUR MACHINE,
 TLS intercepts (a CA every client in the jail trusts), host bind mounts and host devices.
@@ -250,6 +251,7 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               do not resolve a configured handle's scope.
   yolo pack footprint [ref]   what packs claim on the environment + collisions;
                               [ref] = an embedded name OR a local path / file:// pack
+  yolo pack map <pack>        inspect a selected pack's directory map at this notch and what wiping it loses
   yolo pack install           fetch every configured git pack NOW — tags and commit pins
                               included — write the lockfile and prune entries for packs
                               that left the config. Optional: a launch fetches a missing
@@ -365,6 +367,8 @@ func packMain(args []string, out, errw io.Writer, color bool) int {
 		return packExplain(args[1:], out, errw, color)
 	case "footprint":
 		return packFootprint(args[1:], out, errw, color)
+	case "map":
+		return packMap(args[1:], out, errw)
 	// install and update are two ACTS, not two spellings of one. Only update may
 	// resolve a new version for a pack's npm-declared program — docs/design/
 	// trust-paths.md §1 row 1, and see packupdate.go for the whole of the difference.

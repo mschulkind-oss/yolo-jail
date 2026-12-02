@@ -15,7 +15,7 @@ func TestKnownKindsCoverEveryConstant(t *testing.T) {
 		KindConfigOverlay, KindState, KindReadsHost, KindMount, KindEnv,
 		KindHook, KindAutonomy, KindProfile, KindProvider, KindLoophole,
 		KindService, KindAdapter, KindConfigList, KindModels, KindMCP,
-		KindMCPAuth, KindMCPSignInBundle, KindInstructions,
+		KindMCPAuth, KindMCPSignInBundle, KindInstructions, KindDirectory,
 	} {
 		fp, ok := FootprintOf(k)
 		if !ok {
@@ -29,8 +29,8 @@ func TestKnownKindsCoverEveryConstant(t *testing.T) {
 			t.Errorf("kind %q has an empty Claims description", k)
 		}
 	}
-	if got := len(KnownKinds()); got != 25 {
-		t.Errorf("KnownKinds() has %d entries, want 25 — a kind was added/removed without updating the test", got)
+	if got := len(KnownKinds()); got != 26 {
+		t.Errorf("KnownKinds() has %d entries, want 26 — a kind was added/removed without updating the test", got)
 	}
 }
 
@@ -119,7 +119,8 @@ func TestCombineRulesMatchDesign(t *testing.T) {
 		// shipped bridge declares two), which is why the key is the pair and not the pack.
 		// Written here although Exclusive is the zero value, for the reason the three rows
 		// above are: a row absent from this map is a combine rule nobody pinned.
-		KindAdapter: CombineExclusive,
+		KindAdapter:   CombineExclusive,
+		KindDirectory: CombineExclusive,
 	}
 	for k, c := range want {
 		fp, _ := FootprintOf(k)

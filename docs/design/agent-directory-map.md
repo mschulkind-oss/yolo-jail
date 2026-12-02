@@ -6,26 +6,13 @@ tags: [design, packs, agent-directories, host, check, dotfiles, credentials, pi]
 summary: "yolo manages an agent's directory only where some pack happens to name a path, so a dotfiles manager's dangling links in ~/.pi/agent crashed pi without yolo noticing, and 'can I wipe ~/.pi?' took a code read. Each agent pack should declare its agent's directory whole: every path is state, cache or yours, and yolo's own writes (composed files, links it lays, names it deletes) are derived from the declarations that already cause them rather than declared a second time. One read-only evaluator, run where the agent runs, names dangling links, shadowing files and unexplained entries, and it never deletes or refuses anything. Pi ships first, with a full measured map; claude, codex, opencode, copilot, agy and omp follow, each with its own hard parts. OQ-AM1 to OQ-AM10 are settled 2026-12-02 as designer decisions AM-D21 to AM-D30 (reversible by the owner)."
 vantage:
   status-chip: true
-stage: DECIDED
-next: "Complete docs/design/agent-directory-map-plan.md against the current tree, then build the pi slice (§6.4 items 1–4 and 6; item 5 is built as AM-D19)"
+stage: BUILT
+next: "Roll out agent directory maps for opencode, claude, codex, copilot, agy and omp (AM-D30), then graduate into docs/reference/pack-system.md"
 ---
 
 # Every path in an agent's directory gets a class, and yolo names the ones that fit none
 
-**Status:** 2026-12-02 (audited at `f1e7b6617`). The map is not built (`internal/packdecl/kinds.go`
-has no `directory`, `traps` or `self_check` kind). [OQ-AM1](#OQ-AM1) to [OQ-AM10](#OQ-AM10) are
-settled 2026-12-02 as designer decisions [AM-D21](#AM-D21) to [AM-D30](#AM-D30) (reversible by the
-owner). Two rulings on pi's MCP files that the surveys raised are built, in `a4cc690b`
-([AM-R1, AM-R2](#13-decision-ledger)); on 2026-10-01 `pi/mcp` moved to pi's own `mcp.json`, and
-AM-R1's match-guarded retire now names `mcp-adapter.json` ([AM-D20](#AM-D20)). The jail-launch line
-([§6.4](#64-exactly-what-ships-in-the-pi-slice) item 5) is **built** (2026-09-30,
-[AM-D19](#AM-D19)): a jail launch names a `readsHost`, `reads-host` or `after: host:` source that
-is there and cannot be read, a dangling link above all, on podman, Apple Container and macos-user,
-and still starts. Tree audit on 2026-12-02 updated the pi facts for `packs/pi/pack.toml`: `npm/` is
-now unshared (`unshare_directory`), `auth.json` now uses `shared_credentials` into
-`.pi-shared-credentials`, `session_homes` exports `PI_CODING_AGENT_DIR`, and `pi/model-lists` and
-`yolo-packs/` landed. Pi, claude, codex, opencode, copilot, agy and omp were originally surveyed
-read-only on 2026-09-28 ([Appendix A](#appendix-a-evidence)).
+**Status:** BUILT (pi slice, 2026-12-02). The `directory` contribution kind (`internal/packdecl/directory.go`, `packdecl.KindDirectory`), shared manifest projection (`internal/basehome/projection.go`, `basehome.ProjectPacks`), read-only evaluator, wipe-answer formatter and print-when-new seen record (`internal/dirmap`), all five CLI call sites (`yolo check` host and in-jail in `internal/cli/check/section_dirmap.go`, `yolo pack map <pack>` in `internal/cli/packmap.go`, `yolo host apply` post-verdict group and `--format json` plus `yolo host -- <agent>` 250 ms preflight and `yolo surface ls` footer/shadow notice in `internal/cli/hostdirmap.go`), and pi's measured map (`packs/pi/pack.toml`, `~/.pi` and jail-only `~/.pi-shared-credentials/`) are built and pinned by unit and call-site tests. [OQ-AM1](#OQ-AM1) to [OQ-AM10](#OQ-AM10) were settled 2026-12-02 as designer decisions [AM-D21](#AM-D21) to [AM-D30](#AM-D30) (reversible by the owner). The jail-launch line ([§6.4](#64-exactly-what-ships-in-the-pi-slice) item 5) was built earlier ([AM-D19](#AM-D19)). Follow-on agent maps (`opencode`, `claude`, `codex`, `copilot`, `agy`, `omp`) remain per [AM-D30](#AM-D30).
 
 > **In short.** yolo should own each agent directory's **map**, meaning what every path in it is,
 > and not its contents. When the directory is declared whole, and yolo's own writes are derived from

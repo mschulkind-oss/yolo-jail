@@ -1127,6 +1127,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// posture, and the block above used to be the whole tail: an --assert therefore ended
 	// with no summary at all, having just written into a real home.
 	printHostApplyVerdict(pr, survey, write)
+	reportHostApplyAgentDirectories(pr, home, loaded, survey)
 	return rc
 }
 

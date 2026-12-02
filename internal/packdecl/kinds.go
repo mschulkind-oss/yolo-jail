@@ -394,6 +394,11 @@ const (
 	// install behind it, where there is one, is the `program` beside it, which carries its own
 	// review.
 	KindMCP Kind = "mcp"
+	// KindDirectory: a read-only map of an agent's home-relative directory (or single file),
+	// classifying its vendor paths as state, cache or yours (docs/design/agent-directory-map.md).
+	// Exclusive per owned root (`at`); another pack may add entries under an owned root via
+	// `adds_to`. Grants nothing, reads no file contents, mounts nothing, and runs nothing.
+	KindDirectory Kind = "directory"
 )
 
 // Combine names how two claims on the SAME target resolve — the conflict-rule
@@ -689,6 +694,16 @@ var footprints = map[Kind]Footprint{
 		WorkspaceAdmitted:    true,
 		WorkspaceReason:      "an in-jail daemon (jail_daemon) and its endpoint file cross no boundary",
 		WorkspacePerInstance: "host_daemon is refused (spawns a host process outside the sandbox)",
+	},
+	KindDirectory: {
+		// Exclusive per owned root (`at`); `adds_to` carries a per-pack target so multiple
+		// packs can contribute entries under one root without colliding. Never review-worthy:
+		// a directory map observes only (ReadDir/Lstat), reads no file contents, mounts nothing
+		// and runs nothing (docs/design/agent-directory-map.md §5.1).
+		Kind: KindDirectory, Combine: CombineExclusive,
+		Claims:            "a read-only directory map classifying an agent's paths (state, cache, yours)",
+		WorkspaceAdmitted: true,
+		WorkspaceReason:   "read-only directory classification; reads no file contents, mounts nothing and runs nothing",
 	},
 }
 
