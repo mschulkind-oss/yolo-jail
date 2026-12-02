@@ -10,7 +10,7 @@ summary: "When the provisioning stage is interrupted, the log writer is signalle
 
 # A Ctrl-C during provisioning is reported as an unwritable log
 
-**Status:** 2026-11-06, re-read against main 2026-11-23: nothing built (`logFailure` in
+**Status:** 2026-12-02 (audited against `9b0d46ea8`): nothing built (`logFailure` in
 `internal/provision/provision.go` still names both causes). Measured on a Mac on 2026-10-19: the
 log was 6637 bytes, owned by the user, with 67 GiB free, and its last line was
 `PROVISIONING FAILED (exit 141)`.
@@ -32,25 +32,94 @@ and the same run then wrote its failure line into the log it had just called unw
 
 ## 1. How the stage decides the log failed
 
-The **provisioning stage** is the shell script `provision.Script` (in `internal/provision`)
-generates: it runs the setup steps with their output piped through `yolo internal log-append --tee`
-into `<workspace>/.yolo/startup.log`, then reads the exit status of both sides of that pipe. The
-**log writer** is that `log-append` process. When the writer's status is non-zero, the script prints
-*"Provisioning log could not be written: … — repair workspace .yolo permissions or free disk space,
-then retry yolo."* and exits with `provision.StageLogFailedStatus`. The macos-user backend reads that
-status and prints its own line with the same two causes (`runProvisionStage` in
-`internal/macosuser`).
+The **provisioning stage** is the shell script `provision.Script` (in `internal/provision/provision.go`)
+generates: it resets `<workspace>/.yolo/logs/startup.log` (`provision.StartupLog`), runs the setup
+steps piped through `yolo internal log-append <ws> startup.log --tee`, and captures both sides of
+that pipe (`PIPESTATUS`). The **log writer** is that `log-append` process (`internal/cli/logsink.go`).
+When the setup exits non-zero, the script appends `PROVISIONING FAILED (exit $_prc)` through
+`log-append`, checks for a Node-floor refusal (`RefusedStatus`, `78` → exits `StageRefusedStatus`,
+`79`), and then checks whether the writer's status (`_plog`) was non-zero — never clearing `_plog`
+even when that append succeeded. Any non-zero `_plog` prints *"Provisioning log could not be written:
+… — repair workspace .yolo permissions or free disk space, then retry yolo."* to stderr and exits
+with `provision.StageLogFailedStatus` (`81`).
 
-A `Ctrl-C` signals the whole foreground process group, so the writer is killed too and its status is
-non-zero. In the measured run the setup's status was 141 (SIGPIPE, because the writer had gone), the
-script's next append of its failure line into the same log succeeded, and then the writer's non-zero
-status sent it to the unwritable-log message anyway.
+A `Ctrl-C` signals the foreground process group, so the writer is killed too and `_plog` is non-zero.
+In the measured run the setup's status was `141` (SIGPIPE, because the writer had gone), the script's
+next append of `PROVISIONING FAILED (exit 141)` into the same log succeeded, and `_plog` still sent
+the script to `logFailure`.
+
+How each backend handles that exit:
+
+- **macos-user** (`runProvisionStage` in `internal/macosuser/orchestrator.go`): when host `yolo` also
+  received the `SIGINT` (the normal `Ctrl-C` path under `MacosUserArm` in
+  `internal/cli/run/macosuserarm.go`), `deps.sayFailed` suppresses `runProvisionStage`'s own second
+  unwritable-log line and `RunMacosUser` returns `130`. The user still sees `provision.Script`'s
+  stderr `logFailure` line printed before the guest shell exited `81`. When `Deps.Ending` is not set
+  (for example, the writer was signalled without host `yolo` seeing the signal), `runProvisionStage`
+  checks `guestBinGoneStop` (to rule out a missing staged `yolo` binary) and then prints its own
+  permissions-and-disk line for `StageLogFailedStatus`.
+- **Container backends** (`runProvisionStage` and `sessionGate.provision` in
+  `internal/entrypoint/jailmain.go`): `yolo-entrypoint` catches and drops `SIGINT` for the stage's
+  lifetime so the stage decides what `Ctrl-C` means, then records any non-zero stage status as
+  `refused <rc>` in `/run/yolo/main/provision.outcome` and returns it as the session's exit status.
+  The user sees `provision.Script`'s stderr `logFailure` line directly.
 
 ## 2. What does not change
 
-A writer that really cannot write, such as a full disk or a `.yolo` the user cannot write, still
-stops the launch, because without the log the stage cannot prove whether provisioning refused the
-launch (`provision.StageLogFailedStatus`'s comment says why). Only the report of an interrupt changes.
+- **Genuine log failures still stop the launch.** A writer that really cannot write — a full disk, an
+  unwritable `.yolo`, or a missing guest `yolo` binary — still exits `StageLogFailedStatus` (`81`),
+  because without the log the stage cannot prove whether provisioning refused the launch
+  (`provision.StageLogFailedStatus`'s comment says why).
+- **Refusals still win.** A pack Node-floor refusal (`RefusedStatus`, `78`) still exits
+  `StageRefusedStatus` (`79`) ahead of any log or writer failure and never prompts.
+- **Interrupts still stop without prompting.** An interrupted provisioning stage must never reach the
+  `"Provisioning failed — continue anyway? [Y/n]"` prompt or start the agent.
+- **Container multi-session outcome handling is unchanged.** `sessionGate.provision`
+  (`internal/entrypoint/jailmain.go`) continues to record any non-zero stage status as
+  `outcomeRefused` and end the session; multi-session provisioning takeover is out of scope here.
+
+## 3. Behavior contract once ruled
+
+The mechanics below are designer-specified (reversible by the owner) so whichever option
+[OQ-PLW1](#OQ-PLW1) chooses can be built without silent guesses across `internal/provision` and
+`internal/macosuser`.
+
+- **Bounded exit-status contract.** Under Option A or B, an interrupted writer exits with a new
+  bounded status (`StageInterruptedStatus = 83`, extending the reserved `79–82` range in
+  `internal/provision/provision.go`) rather than reusing `StageLogFailedStatus` (`81`) or returning
+  an unrecognized code:
+  - Reusing `81` sends `macosuser.runProvisionStage` (when `Deps.Ending` is false) straight back to
+    its permissions-and-disk message.
+  - Returning an unrecognized code when `FailedMarker` was not written trips
+    `macosuser.runProvisionStage`'s legacy *"never ran — launching anyway"* branch, starting the
+    agent after an interrupt.
+  - Handling `StageInterruptedStatus` in `macosuser.runProvisionStage` stops the launch without
+    printing permissions-and-disk guidance (while `Deps.Ending` still wins and suppresses `sayFailed`
+    when host `yolo` was signalled). Under Option C, `StageLogFailedStatus` (`81`) remains the single
+    status and `macosuser.runProvisionStage`'s wording matches `provision.Script`'s revised line.
+- **Option B probe edge cases** (applicable if Option B is chosen):
+  - *Failed setup (`_prc != 0`):* the existing `PROVISIONING FAILED (exit $_prc)` append already
+    tests writability; its exit status decides directly without a second write.
+  - *Succeeded setup (`_prc == 0`) with non-zero writer (`_plog != 0`):* append a non-empty line
+    distinct from `FailedMarker` (for example, `PROVISIONING INTERRUPTED (writer exit $_plog)\n`) —
+    non-empty because a zero-byte write can succeed on a full disk (`ENOSPC`), and distinct from
+    `PROVISIONING FAILED` so it does not trip `jailcontent.ReadProvisioningFailed`.
+  - *Initial `--reset` failure:* stays `StageLogFailedStatus` (runs before setup starts).
+  - *Missing guest `yolo` (`exit 127`):* the probe append also fails with `127`, preserving
+    `StageLogFailedStatus` and `macos-user`'s `guestBinGoneStop`.
+  - *Near-full disk trade-off:* `log-append --tee` writes 32 KiB chunks (`internal/cli/logsink.go`),
+    so a disk that fills mid-stream leaving a few dozen bytes free could allow a one-line probe to
+    succeed after `--tee` failed with `ENOSPC`; `log-append --tee` still prints the underlying OS
+    error to stderr in that case.
+- **Observable done conditions.**
+  - Pressing `Ctrl-C` during provisioning on `macos-user` or a container backend stops the launch
+    without prompting `[Y/n]`, without starting the agent, and without printing *"Provisioning log
+    could not be written"* or naming `.yolo` permissions or disk space.
+  - A genuinely unwritable `.yolo` directory or full disk still stops with `StageLogFailedStatus`
+    and the permissions-and-disk guidance (and a missing guest `yolo` on `macos-user` still prints
+    `guestBinGoneStop`).
+  - A pack Node-floor refusal (`RefusedStatus`, `78`) still exits `StageRefusedStatus` (`79`)
+    regardless of log writability.
 
 ## Open Questions
 
@@ -82,3 +151,25 @@ launch (`provision.StageLogFailedStatus`'s comment says why). Only the report of
 
    **Answer:**
    > _(empty — fill in when decided)_
+
+## Appendix A: Evidence
+
+Audited at `9b0d46ea8` (2026-12-02) in the source; nothing was run.
+
+- `internal/provision/provision.go`: `StageRefusedStatus` (`79`), `StageAbortedStatus` (`80`),
+  `StageLogFailedStatus` (`81`), `StageYoloMissingStatus` (`82`), `StartupLog`
+  (`<workspace>/.yolo/logs/startup.log`), `Script`, and `logFailure`.
+- `internal/cli/logsink.go`: `runInternalLogAppend` (`--tee` writes 32 KiB chunks, prints write
+  errors to stderr, and exits `1` on read/write error or `2` on usage error; killed by a signal it
+  exits `128+N`).
+- `internal/macosuser/orchestrator.go`: `Deps.sayFailed` (suppresses output when `Deps.Ending` is
+  true), `RunMacosUser` (returns `deps.ending()` after `runProvisionStage`), and `runProvisionStage`
+  (`StageLogFailedStatus` checks `guestBinGoneStop`, then prints the permissions-and-disk line;
+  unrecognized non-zero statuses without `FailedMarker` in the log fall through to *"never ran —
+  launching anyway"*).
+- `internal/cli/run/macosuserarm.go`: `MacosUserArm` catches `SIGINT` during setup and reports `130`
+  through `Ending`.
+- `internal/entrypoint/jailmain.go`: `runProvisionStage` catches and drops `SIGINT` while the stage
+  runs; `sessionGate.provision` records any non-zero status as `outcomeRefused`.
+- Goldens embedding `provision.Script` verbatim: `internal/cli/run/testdata/final_cmd_bash.txt` and
+  `internal/macosuser/testdata/runas_account_argvs.golden.json`.
