@@ -1827,7 +1827,7 @@ session setup. Provider-only handoff therefore no longer independently sets pi's
 synthetic `--model` is added, and the native settings file is not edited by a host launch. This
 closes only the transport question: it does not decide that a profile locks resumed or saved
 sessions to its provider, and it restricts no calls (an active profile's call restriction is
-[the provider-policy extension](simultaneous-auth-and-pack-isolation.md)'s).
+[the provider-policy extension](../reference/simultaneous-auth-and-pack-isolation.md)'s).
 
 **The flag-presence rule.** `yolo host -p` composes a pack's selection and, only when it differs
 from the configured profile's selection, hands it through the pack's declared `launch_selection`

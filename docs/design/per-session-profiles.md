@@ -64,7 +64,7 @@ may overturn.)
 handoff; host boundary and owned-session capture are built),
 [`attach-daemon-activation.md`](attach-daemon-activation.md) (coins the entry snapshot this design
 builds on, and leaves rendered config out of its scope),
-[`simultaneous-auth-and-pack-isolation.md`](simultaneous-auth-and-pack-isolation.md) (the
+[`simultaneous-auth-and-pack-isolation.md`](../reference/simultaneous-auth-and-pack-isolation.md) (the
 process-local provider policy), [`model-lists-and-pickers.md`](model-lists-and-pickers.md) (the host's
 per-process `-p` and its pi-subagents gap).
 
@@ -149,7 +149,7 @@ shared default back.
 
 ### 2.4 What is already process-local
 
-- **The provider policy**, in the environment ([§3.1 of the isolation design](simultaneous-auth-and-pack-isolation.md#31-the-request-boundary)).
+- **The provider policy**, in the environment ([the request boundary](../reference/simultaneous-auth-and-pack-isolation.md#the-request-boundary)).
 - **Each session's own wire tables**: the session pass `os.Setenv`s what it hydrated
   ([`boot.go:234`](../../internal/entrypoint/boot.go#L234)), so a session's shell holds its entry's
   `YOLO_USE_PROFILES`; a nested interactive shell sources the session's snapshot when present, else
@@ -167,8 +167,8 @@ No ruling covers two profiles in one jail. These bound the design:
 | [OQ-MM5 / MM-D30](model-lists-and-pickers.md#MM-D30) (ruled 2026-10-05) | *"The vehicle is per-process flags, never a file, so the user's own config files are untouched and concurrent host launches cannot collide."* | the goal (no collision); its letter is host-only, and in a jail MM-D30 *"does nothing"* |
 | [MM-D42](model-lists-and-pickers.md#MM-D42) (2026-10-09, amended 2026-10-16) | a host `-p` must govern pi-subagents' defaults and scope; *"yolo shouldn't depend on my custom pi fork in any way, or even know it exists."* | the fork-free constraint |
 | [roadmap](../plans/roadmap.md) (since reconciled away) | *"Do not invent a yolo settings overlay or rewrite shared settings."* | written about the host's pi-subagents gap; [OQ-SP1](#decision-ledger) asks whether it covers this |
-| [isolation §3.1](simultaneous-auth-and-pack-isolation.md#31-the-request-boundary) (PAS-D2) | *"The policy belongs to the process invocation … A launch does not change another process already running."* | P1 extends this from the policy to the config |
-| [isolation §3.1](simultaneous-auth-and-pack-isolation.md#31-the-request-boundary) | *"Do not infer one from … a previous invocation's persistent selection."* | the deadlock is exactly that inference |
+| [isolation: request boundary](../reference/simultaneous-auth-and-pack-isolation.md#the-request-boundary) ([PAS-D2](../reference/simultaneous-auth-and-pack-isolation.md#PAS-D2)) | *"The policy belongs to the process invocation … A launch does not change another process already running."* | P1 extends this from the policy to the config |
+| [isolation: request boundary](../reference/simultaneous-auth-and-pack-isolation.md#the-request-boundary) | *"Do not infer one from … a previous invocation's persistent selection."* | the deadlock is exactly that inference |
 | [attach-daemon-activation §4.2](attach-daemon-activation.md#42-publication-and-concurrent-attaches) and [§6](attach-daemon-activation.md#6-the-jail-owns-daemons-sessions-own-commands) (unbuilt) | entry snapshots so launchers read *"its files, not whichever attach last rewrote the shared files"*; *"Shared pack-rendered configuration remains the existing system's limitation, explicitly outside this proposal."* | this design is that missing half |
 | [OQ-ES5](credential-sources-separation.md#10-decision-ledger) (ruled 2026-10-05) | an attach `-p` still delivers its profile's key into the jail | unchanged: a snapshot is readable by the jail's uid, like H2 |
 | [active-provider-sets §4.10](active-provider-sets.md#410-state-that-already-exists) | *"an attach rewrites the agent's env file whole"* | replaced for snapshot-aware jails |

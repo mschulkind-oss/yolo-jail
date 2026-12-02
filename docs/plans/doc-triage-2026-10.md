@@ -110,7 +110,7 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 
 ### D. Questions the graduations turned up
 
-#### 16. Are the pi extension's known gaps acceptable for the active provider set? ([§3.4](../design/simultaneous-auth-and-pack-isolation.md#34-what-the-extension-cannot-close))
+#### 16. Are the pi extension's known gaps acceptable for the active provider set? ([What the extension cannot close](../reference/simultaneous-auth-and-pack-isolation.md#what-the-extension-cannot-close))
 - **Why:** the doc's own `next` asks for your review before it graduates. The extension that keeps pi on the selected providers cannot stop: pi reading (and refreshing) a blocked provider's saved login; a `models.json` row's `!command` running before the block; `pi --no-extensions` and pi-subagents' external runners; `pi auth …` and `pi update models`; a pi older than 0.81.0.
 - **What changes:** "acceptable" means these are written down as known gaps and the doc graduates into [`providers.md`](../reference/providers.md). "Must close" means patching pi itself.
 - **My opinion:** acceptable. It is a policy about which provider is used, never a security boundary.

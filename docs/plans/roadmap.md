@@ -113,15 +113,6 @@ needs a ruling or a Mac sits in the others.
      netns, and corrects the briefing; on `seatbelt-yolo-account`, `DarwinHomeLayout` links each new
      top-level `host_files` folder per workspace into `<sidecar>/writable-home/<top>`, and
      `setupcensus` is updated to match.
-   - [Pi active profile set limits and upstream `pi-subagents` ask (`PAS-D8`, `PAS-D9`)](../design/simultaneous-auth-and-pack-isolation.md#35-settled-limits-and-upstream-follow-up-pas-d8-pas-d9):
-     [OQ-PAS3](../design/simultaneous-auth-and-pack-isolation.md#OQ-PAS3) and
-     [OQ-PAS4](../design/simultaneous-auth-and-pack-isolation.md#OQ-PAS4) are settled as designer
-     decisions [PAS-D8](../design/simultaneous-auth-and-pack-isolation.md#PAS-D8) and
-     [PAS-D9](../design/simultaneous-auth-and-pack-isolation.md#PAS-D9) (reversible by the owner):
-     document the extension's [§3.4](../design/simultaneous-auth-and-pack-isolation.md#34-what-the-extension-cannot-close)
-     limits in `userguide/guides/providers-and-models.md` and graduate the design doc to
-     `docs/reference/`; maintainer files a small upstream `pi-subagents` issue for a multi-owner
-     required-child-extension registry.
    - [Open-source hygiene (`OS-D1`–`OS-D4`)](open-source-hygiene.md#settled-decisions-os-d1-to-os-d4):
      [OQ-OS1](open-source-hygiene.md#OQ-OS1)–[OQ-OS4](open-source-hygiene.md#OQ-OS4) are settled as
      designer decisions [OS-D1](open-source-hygiene.md#OS-D1)–[OS-D4](open-source-hygiene.md#OS-D4)
@@ -374,7 +365,7 @@ agent runs its witnesses on main; no branch or real account probe is implied.
    macos-user](../reference/mcp-configuration.md#the-chrome-devtools-pack), [codex, opencode and pi on
    Bedrock](../design/bedrock-plumbing.md#8-behaviour-this-design-fixes) under SSO, the Claude and Copilot unlocks of
    per-session profiles, [Pi launch selection](../design/model-lists-and-pickers.md#1411-pis-provider-flag-travels-only-with-an-explicit-model-built-2026-10-07)
-   and [simultaneous native authentication](../design/simultaneous-auth-and-pack-isolation.md); launch arguments and
+   and [simultaneous native authentication](../reference/simultaneous-auth-and-pack-isolation.md); launch arguments and
    source inspection do not establish authentication isolation.
 
 8. A human with the cloud account clears [an SSO lapse mid-turn](../reference/agent-credentials.md#sso-chain-order),
@@ -399,10 +390,11 @@ agent runs its witnesses on main; no branch or real account probe is implied.
 12. Nix dropping Intel Macs, when nixpkgs 26.05's security fixes stop on 2026-12-31, brings back [what replaces the
     Intel macOS runner](../research/macos-support-matrix.md#OQ-MX1), deferred until then.
 
-13. The maintainer files [VZ's memory request](../research/macos-vm-runtime-comparison.md#43-draft-feedback-assistant-request)
-    and the upstream reports drafted with the VM-local design, on [VZ's virtio-fs cache policy](../research/apple-container-file-cost.md#21-per-file-cost-not-bandwidth)
-    and [VZ keeping freed guest memory](../research/macos-vm-runtime-comparison.md#42-adding-a-balloon-to-apple-container-ourselves)
-    — last, since only Apple can ship either fix.
+13. The maintainer files [VZ's memory request](../research/macos-vm-runtime-comparison.md#43-draft-feedback-assistant-request),
+    the upstream reports drafted with the VM-local design on [VZ's virtio-fs cache policy](../research/apple-container-file-cost.md#21-per-file-cost-not-bandwidth)
+    and [VZ keeping freed guest memory](../research/macos-vm-runtime-comparison.md#42-adding-a-balloon-to-apple-container-ourselves),
+    and the upstream `pi-subagents` issue for a multi-owner required-child-extension registry
+    ([PAS-D9](../reference/simultaneous-auth-and-pack-isolation.md#PAS-D9)).
 
 15. The owner's Mac clears [repository instruction files' macOS cells](../reference/workspace-instruction-files.md#unverified-on-macos):
     the `repo_instructions` mode rendering at macos-user and Apple Container, `yolo host -- claude` reading `--settings` on a Mac,

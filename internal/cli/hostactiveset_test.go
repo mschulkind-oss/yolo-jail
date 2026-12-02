@@ -926,8 +926,8 @@ func TestHostLeavesASubcommandWhereTheUserTypedIt(t *testing.T) {
 	}
 }
 
-// THE PROVIDER POLICY AT THE HOST (docs/design/simultaneous-auth-and-pack-isolation.md
-// §3.1): every `yolo host -- pi` with an active set hands pi the set's provider IDs in
+// THE PROVIDER POLICY AT THE HOST (docs/reference/simultaneous-auth-and-pack-isolation.md,
+// "The request boundary"): every `yolo host -- pi` with an active set hands pi the set's provider IDs in
 // YOLO_PI_PROVIDER_POLICY, a -p's set rather than the file's, the configured set without one;
 // and a launch with no profile hands none, so pi keeps its native behavior. Nothing is written.
 func TestHostHandsPiItsSetsProviderRequestPolicy(t *testing.T) {

@@ -3,7 +3,7 @@ package packload
 import "testing"
 
 // pi's env derive hands the launch's active set to yolo's pi extension as its provider policy
-// (docs/design/simultaneous-auth-and-pack-isolation.md §3.1): the set's pi provider IDs,
+// (docs/reference/simultaneous-auth-and-pack-isolation.md, "The request boundary"): the set's pi provider IDs,
 // deduplicated and sorted, a built-in mapped to pi's own ID, and nothing at all without a
 // profile, so pi keeps its native behavior. The shipped pi pack, through the gate that runs it.
 func TestPiHandsItsActiveSetAsAProviderRequestPolicy(t *testing.T) {

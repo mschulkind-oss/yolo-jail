@@ -1,7 +1,7 @@
 package entrypoint
 
 // pi_provider_policy_extension_test.go pins the active set's provider policy
-// (docs/design/simultaneous-auth-and-pack-isolation.md §3) from the shipped declaration to what
+// (docs/reference/simultaneous-auth-and-pack-isolation.md) from the shipped declaration to what
 // pi does: the pi pack delivers yolo-provider-policy.js into pi's extension discovery directory;
 // pi's env derive, run through the same credential scope a launch runs, hands it the policy; and
 // the extension, given that environment, puts a blocking provider in place of every provider

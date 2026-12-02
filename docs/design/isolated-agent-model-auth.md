@@ -45,7 +45,7 @@ the decline ([§9](#9-decision-ledger)).
 credential channel that exists),
 [`claude-login-without-interception.md`](claude-login-without-interception.md) (the Claude
 credential view),
-[`simultaneous-auth-and-pack-isolation.md`](simultaneous-auth-and-pack-isolation.md) (what
+[`simultaneous-auth-and-pack-isolation.md`](../reference/simultaneous-auth-and-pack-isolation.md) (what
 a Pi extension cannot confine), and [`wire-bridge.md`](../reference/wire-bridge.md) (the
 proxy that already injects upstream auth). No implementation sketch was opened, and none will be.
 
@@ -129,7 +129,7 @@ file and every caller token are readable by any process running as the jail's us
 
 It follows that an isolated process in the same jail, as the same user, can already read
 the live auth store and every endpoint file. Pi's extension policy has the same limit:
-[`simultaneous-auth-and-pack-isolation.md` §3.4](simultaneous-auth-and-pack-isolation.md#34-what-the-extension-cannot-close).
+[`simultaneous-auth-and-pack-isolation.md`](../reference/simultaneous-auth-and-pack-isolation.md#what-the-extension-cannot-close).
 So **"never exposing refresh material" is a property of what yolo hands the process, not
 something yolo can enforce against same-user candidate code**. Enforcing it would take a
 different user ID, a nested jail, or a separate jail with no live auth store mounted.
@@ -258,7 +258,7 @@ key, rather than any part of the subscription login.
 The isolated process runs with a stand-in provider that returns canned responses, and
 never makes a live call. A Pi extension can register a provider in place of a real one;
 yolo's own policy extension already does this with its blocking provider
-([`simultaneous-auth-and-pack-isolation.md`](simultaneous-auth-and-pack-isolation.md)).
+([`simultaneous-auth-and-pack-isolation.md`](../reference/simultaneous-auth-and-pack-isolation.md)).
 
 - **Revocation, audit, blast radius:** nothing to revoke, because there is no credential.
 - **Providers:** all of them, because none are used.

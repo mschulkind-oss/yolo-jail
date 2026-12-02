@@ -203,8 +203,8 @@ expects = ["extensions", "themes", "skills", "prompts", "package.json"]
 into = ".pi/agent/yolo-packs"
 register = { path = "/packages", surface = "pi/settings" }
 
-# The active profile set's provider policy (docs/design/simultaneous-auth-and-pack-isolation.md
-# §3): reads YOLO_PI_PROVIDER_POLICY, which the env derive sets only with a profile.
+# The active profile set's provider policy (docs/reference/simultaneous-auth-and-pack-isolation.md):
+# reads YOLO_PI_PROVIDER_POLICY, which the env derive sets only with a profile.
 [[config]]
 config = [
   { agent = "pi", defaults = { theme = "light/dark" }, name = "settings", path = "~/.pi/agent/settings.json", readsHost = true, retireOnFirstRender = ["yolo-host-synced-settings.json"] },

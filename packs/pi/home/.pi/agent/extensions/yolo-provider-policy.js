@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// THE ACTIVE SET'S PROVIDER POLICY (docs/design/simultaneous-auth-and-pack-isolation.md §3). With
+// THE ACTIVE SET'S PROVIDER POLICY (docs/reference/simultaneous-auth-and-pack-isolation.md). With
 // an active profile set, pi may call only the set's providers, even where pi holds a saved login
 // for another. yolo hands the set's pi provider IDs in this variable (packs/pi/derive.lua's
 // yolo.env, for a jail boot and for every `yolo host -- pi` launch alike); with no profile it is

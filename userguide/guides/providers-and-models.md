@@ -440,6 +440,46 @@ opencode = ["zai", "openrouter"]
   pi`, in `yolo host env --agent pi -p zai,openrouter`, on the Seatbelt setups, and in the files
   `yolo host apply` writes, for opencode as for pi.
 
+### What a pi active profile set blocks, and its limits
+
+When pi runs with an active profile or profile list (from `-p` or `[active_provider]`), a
+yolo-shipped pi extension blocks normal supported model calls to every provider outside that set,
+even when pi already holds a saved native or broker-seeded login for it. Saved login files are
+never deleted, rewritten, or revoked. With no active profile for pi, yolo adds no provider
+restriction and pi keeps its native behavior.
+
+The block applies at request dispatch across interactive turns, compaction, summary and cache-warm
+calls, resumed sessions, `--model` selections, virtual-model routes (checked at the physical
+provider), extension and SDK calls through pi's model runtime, and child agents started by
+`pi-subagents` (even when a child disables extensions). Out-of-set providers are hidden from
+`/model` and cannot be logged into or saved as `defaultProvider` during that launch.
+
+Because enforcement lives in a pi extension rather than a forked pi binary or filesystem sandbox,
+some paths sit outside what it can close:
+
+- **Not a filesystem or network boundary.** Any same-UID process that can read pi's auth files,
+  direct `pi-ai` calls, in-process SDK runtimes created without loading extensions, and arbitrary
+  HTTP clients are outside this guarantee.
+- **Credential reads and startup discovery.** Before refusing a blocked provider, pi still reads
+  its saved credential to pick an auth method (and takes its credential-store lock for an expired
+  OAuth login), though nothing is written, refreshed, or sent. Pi's first startup availability pass
+  runs before extensions load and checks built-in providers read-only once.
+- **`models.json` key commands.** A `models.json` row whose `apiKey` is a `!command` runs that
+  command before the extension refuses; yolo itself writes only `${VAR}` references and literals
+  there.
+- **Disabled extensions and pi CLI subcommands.** Running `pi --no-extensions` by hand skips the
+  extension. Pi's non-model CLI subcommands (`pi auth print-api-key`, `pi auth print-bearer-token`,
+  `pi auth check --credentials`, `pi update models`) do not load extensions, so they can still read
+  or refresh saved credentials and update catalogs.
+- **`pi-subagents` edges.** External runners launched by `pi-subagents` are not covered by its
+  required-child-extension registry, and an older `pi-subagents` without that registry ignores the
+  entry. Another extension in the same session that also registers required child extensions can
+  conflict with yolo's registration.
+- **Late extension registrations and older pi builds.** Another trusted extension that registers a
+  provider after startup wins until the next session or turn re-check. A pi build older than
+  `0.81.0` (without native provider registration) cannot take the block and prints a warning at
+  session start.
+
 ## The wire bridge
 
 Agents and providers speak different request formats, and not every pair matches. Claude Code, for

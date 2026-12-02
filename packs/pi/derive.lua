@@ -2068,7 +2068,7 @@ local function piSetHas(ctx, provider)
   return false
 end
 
--- THE PROVIDER POLICY (docs/design/simultaneous-auth-and-pack-isolation.md §3): with an active
+-- THE PROVIDER POLICY (docs/reference/simultaneous-auth-and-pack-isolation.md): with an active
 -- profile set, pi may call only the set's providers, saved logins or not. yolo's own pi extension
 -- enforces it (extensions/yolo-provider-policy.js), reading this document from
 -- YOLO_PI_PROVIDER_POLICY. Each entry's pi provider ID is the one pi dispatches its requests to:

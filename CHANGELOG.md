@@ -461,7 +461,7 @@ releases them.
 See [In-jail Nix roots](docs/reference/in-jail-nix-roots.md).
 
 **Pi keeps to the active profile set.** With a profile set active, Pi refuses and hides every provider
-outside it, saved logins included, and names the set to relaunch with. See [the provider policy](docs/design/simultaneous-auth-and-pack-isolation.md#3-accepted-provider-use-policy).
+outside it, saved logins included, and names the set to relaunch with. See [the provider policy](docs/reference/simultaneous-auth-and-pack-isolation.md#accepted-provider-use-policy).
 
 **Pi reaches Bedrock through the wire bridge.** On the `bedrock-bridge` profile, with a Bedrock
 model list, Pi speaks Bedrock's own API through the bridge, which signs each request. See [the wire bridge](docs/reference/wire-bridge.md#converse-on-a-via-route).
