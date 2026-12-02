@@ -147,6 +147,17 @@ needs a ruling or a Mac sits in the others.
      erroring in `yolo config check` / `yolo check`; and leave workspace packs out of
      `yolo host --` with a one-line notice naming `yolo pack add <name>`. [Workspace Git skill
      imports](../reference/workspace-git-skills/README.md) remain separate.
+   - [VM-local side disks for per-side paths (`VL-D1`–`VL-D12`)](../design/vm-local-volumes.md#decision-ledger):
+     [OQ-VL1](../design/vm-local-volumes.md#OQ-VL1)–[OQ-VL4](../design/vm-local-volumes.md#OQ-VL4)
+     are settled as designer decisions [VL-D9](../design/vm-local-volumes.md#VL-D9)–[VL-D12](../design/vm-local-volumes.md#VL-D12)
+     (reversible by the owner): labelled named volumes per workspace+setup (`<cname>.side.<hash>`)
+     are the default on both Apple Container and Podman Machine on macOS with no new opt-in key;
+     `~/.cache` stays host-managed rather than moving to a VM-local disk; database data folders opt
+     in via `per_side_paths`; and each new side disk starts empty while naming any non-empty old
+     `venv-shadows/<rel>` folder once for removal. Pre-build gate: run
+     `.github/workflows/ac-volume-probe.yml` on `container` 1.5.0 to verify P3 (volume nested
+     inside virtiofs `/workspace`), `lost+found`, and the per-VM volume ceiling, then complete
+     [vm-local-volumes-plan.md](../design/vm-local-volumes-plan.md).
 
 ## Independent design review
 
@@ -193,11 +204,8 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); and [the boundary broker's write kinds for every
    workspace](../design/boundary-broker.md#OQ-BB23).
 
-11. [The VM-local disks](../design/vm-local-volumes.md): [default or opt-in](../design/vm-local-volumes.md#OQ-VL1),
-   [`~/.cache`](../design/vm-local-volumes.md#OQ-VL2), [database folders](../design/vm-local-volumes.md#OQ-VL3) and
-   [how a new disk fills](../design/vm-local-volumes.md#OQ-VL4) — the largest Mac speedup measured waits on it. Beside
-   it, the maintainer's 2026-10-08 request for [tools from a private Homebrew tap in every jail](../design/private-tap-programs.md),
-   [OQ-PT1](../design/private-tap-programs.md#OQ-PT1) to [OQ-PT5](../design/private-tap-programs.md#OQ-PT5).
+11. The maintainer's 2026-10-08 request for [tools from a private Homebrew tap in every jail](../design/private-tap-programs.md),
+    [OQ-PT1](../design/private-tap-programs.md#OQ-PT1) to [OQ-PT5](../design/private-tap-programs.md#OQ-PT5).
 
 12. Provider rulings later work builds on: [whether the natively-implements rule reaches a list a pack
    declares](../design/pi-codex-provider-shadowing.md#OQ-4); [what `-p` names](../design/providers-and-profiles-redesign.md#OQ-PP1),
