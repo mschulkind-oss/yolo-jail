@@ -16,6 +16,9 @@ import tempfile
 import time
 import uuid
 
+WRAPPER_START_ENV = "YOLO_WRAPPER_START_NS"
+_WRAPPER_START_NS = time.time_ns()
+
 INPUT_FILES = {"go.mod", "go.sum", "flake.nix", "flake.lock", "Justfile",
                "scripts/build-go.sh", "scripts/stage-source-bundle.sh",
                "scripts/matched-bundle.py", "scripts/dev-wrapper.sh"}
@@ -583,7 +586,8 @@ def _resolved_path(path: str | Path) -> str:
 
 def command(repo: Path, mode: str, *, home: Path, gobin: Path | None = None,
             name: str = "yolo", args: list[str] | None = None, builder=assemble, runner=subprocess.run,
-            execer=os.execvpe, argv0: str | None = None):
+            execer=os.execvpe, argv0: str | None = None, wrapper_start_ns: int | None = None):
+    started_ns = wrapper_start_ns if wrapper_start_ns is not None else time.time_ns()
     if mode in ("build-dev", "dev"):
         try:
             launcher = build_dev_bundle(repo, home, builder=builder, runner=runner)
@@ -609,6 +613,7 @@ def command(repo: Path, mode: str, *, home: Path, gobin: Path | None = None,
             print("Ignoring obsolete YOLO_REPO_ROOT; remove that export and invoke the matched bundle by path.", file=sys.stderr)
         child_env = os.environ.copy()
         child_env.pop("YOLO_REPO_ROOT", None)
+        child_env[WRAPPER_START_ENV] = str(started_ns)
         # stderr, flushed: stdout belongs to the launcher, and an exec discards Python's buffers.
         print(notice, file=sys.stderr, flush=True)
         # The launcher runs under the name it was invoked as (a `just deploy-dev yolo-dev` link), so
@@ -686,7 +691,8 @@ def main() -> int:
             raise ValueError(f"--name {args.name!r} ends in .test, which yolo reads as a Go test binary; "
                              "pick another name, such as yolo-dev")
         result = command(args.repo, args.mode, home=args.home, gobin=args.gobin, name=args.name,
-                         args=forwarded, execer=os.execvpe, argv0=args.argv0)
+                         args=forwarded, execer=os.execvpe, argv0=args.argv0,
+                         wrapper_start_ns=_WRAPPER_START_NS)
         if args.mode == "build-dev":
             print(result)
         return result if isinstance(result, int) else 0

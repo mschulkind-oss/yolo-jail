@@ -522,6 +522,29 @@ class PackageTests(unittest.TestCase):
             self.assertIn("Ignoring obsolete YOLO_REPO_ROOT",stderr.getvalue())
             self.assertNotIn(secret,stderr.getvalue())
 
+    def test_dev_command_carries_wrapper_start_time_and_does_not_mutate_parent_env(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        import time
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td:
+            repo=repo_fixture(Path(td)); home=Path(td)/"home"; launcher=Path(td)/"matched/yolo"
+            launcher.parent.mkdir(); launcher.write_text("launcher")
+            executed=[]; stderr=StringIO()
+            before_ns = time.time_ns()
+            with mock.patch.dict(os.environ, {}, clear=False), \
+                 mock.patch.object(mb,"build_dev_bundle",return_value=launcher), \
+                 redirect_stderr(stderr):
+                os.environ.pop(mb.WRAPPER_START_ENV, None)
+                mb.command(repo,"dev",home=home,execer=lambda path,argv,env: executed.append((path,argv,env)))
+                self.assertNotIn(mb.WRAPPER_START_ENV, os.environ)
+            after_ns = time.time_ns()
+            raw = executed[0][2].get(mb.WRAPPER_START_ENV)
+            self.assertIsNotNone(raw)
+            carried = int(raw)
+            self.assertGreaterEqual(carried, before_ns)
+            self.assertLessEqual(carried, after_ns)
+
     def test_a_launcher_name_ending_in_test_is_refused_before_anything_runs(self):
         from contextlib import redirect_stderr
         from io import StringIO

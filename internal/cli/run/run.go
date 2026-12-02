@@ -185,6 +185,7 @@ func Run(opts Options) (rc int) {
 		o.initJoinedTrace(o.TraceContext, "fork-build")
 	default:
 		o.initLauncherTrace()
+		o.recordPreCollectorSpans()
 	}
 
 	// --- Phase 1: probes (repo root, storage, config, runtime) ---
@@ -209,9 +210,14 @@ func Run(opts Options) (rc int) {
 	// there is no exemption: every macos-user launch builds the non-container FLOOR
 	// (docs/reference/macos-user-provisioning.md, OQ-P1), so every macos-user launch
 	// needs the flake. --dry-run stays exempt because it materializes nothing.
+	repoRootSp := o.Perf.Span("launch.probe.repo_root")
 	repoRes, repoRootOK := o.RepoRoot()
+	repoRootSp.End()
 	repoRoot := repoRes.Root
-	if err := o.ensureStorage(); err != nil {
+	storageSp := o.Perf.Span("launch.probe.ensure_storage")
+	err := o.ensureStorage()
+	storageSp.End()
+	if err != nil {
 		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
 		return 1
 	}
@@ -229,7 +235,10 @@ func Run(opts Options) (rc int) {
 	// Never on an attach to a running jail (launchWillAttach): that jail booted on the old files.
 	// A `y` whose conversion fails stops the launch, on unchanged files (RC-D35).
 	// Pinned by TestLaunchOfferYesConvertsThenLaunches.
-	if !o.offerConfigMigration() {
+	migrateSp := o.Perf.Span("launch.probe.config_migration")
+	migrated := o.offerConfigMigration()
+	migrateSp.End()
+	if !migrated {
 		return 1
 	}
 	// A conversion's ceiling lines stand only for a launch whose config-change gate passes: any
@@ -240,16 +249,23 @@ func Run(opts Options) (rc int) {
 		}
 	}()
 	o.refreshPacks()
+	cfgSp := o.Perf.Span("launch.probe.config")
 	cfg, ok := o.loadAndValidateConfig()
+	cfgSp.End()
 	if !ok {
 		return 1
 	}
-	if o.placeOrRefuseResourceGroup(cfg) {
+	rgSp := o.Perf.Span("launch.probe.resource_group")
+	refusedRG := o.placeOrRefuseResourceGroup(cfg)
+	rgSp.End()
+	if refusedRG {
 		return 1
 	}
 	// Load the exclusion policy directly from user scope before either backend stages or
 	// reads host configuration bytes. The merged launch config is not an authority for it.
+	exclSp := o.Perf.Span("launch.probe.host_import_exclusions")
 	hostImportExclusions, err := config.LoadHostImportExclusions()
+	exclSp.End()
 	if err != nil {
 		o.pr(o.Stderr).printf("[bold red]Refusing host import exclusions: %s[/bold red]", err)
 		userFile, _ := config.UserConfigFile()
@@ -260,7 +276,10 @@ func Run(opts Options) (rc int) {
 	// THE SETUP GATE (setupgate.go), above the backend dispatch and above the repo-root gate,
 	// because which setup this is decides whether there is a launch at all — before which
 	// mechanism would run it, and before anything is built for it. The backend is the setup's.
-	if rc, refused := o.resolveSetup(cfg); refused {
+	setupSp := o.Perf.Span("launch.probe.setup")
+	rc, refused := o.resolveSetup(cfg)
+	setupSp.End()
+	if refused {
 		return rc
 	}
 	// The launch line names the jail this launch keys its state by, now that the setup is known.
@@ -268,10 +287,15 @@ func Run(opts Options) (rc int) {
 	o.InvocationScope.recordResolvedJail(o.jailName())
 	// THE NETWORK REFUSAL (networkrefusal.go): a network mode this setup's technology cannot
 	// hold, from the setup alone, before its runtime is asked anything.
-	if o.refuseNetworkMode(cfg) {
+	netSp := o.Perf.Span("launch.probe.network_refusal")
+	refusedNet := o.refuseNetworkMode(cfg)
+	netSp.End()
+	if refusedNet {
 		return 1
 	}
+	rtSp := o.Perf.Span("launch.probe.runtime")
 	rt, ok := o.resolveRuntime(cfg)
+	rtSp.End()
 	if !ok {
 		if o.readinessInterrupted() {
 			return 130 // a Ctrl-C during the podman readiness wait (podmanready.go)
@@ -328,7 +352,10 @@ func Run(opts Options) (rc int) {
 		// host half never does, so a commit that moves a host↔jail contract leaves
 		// the machine skewed by default — see refuseOnSourceSkew for what that
 		// costs when it is discovered at boot instead of here.
-		if o.refuseOnSourceSkew(repoRoot) {
+		skewSp := o.Perf.Span("launch.source_skew")
+		skewed := o.refuseOnSourceSkew(repoRoot)
+		skewSp.End()
+		if skewed {
 			return 1
 		}
 	} else if !repoRootOK && !o.DryRun {
@@ -370,14 +397,19 @@ func Run(opts Options) (rc int) {
 	// too (PH-D7). A launch with no host yolo in its bundle refuses naming the reinstall step. A dry
 	// run starts no helper and resolves none; a missing repo root was refused above.
 	if repoRootOK && !o.DryRun {
-		if err := o.resolveHelperPin(repoRoot); err != nil {
+		pinSp := o.Perf.Span("launch.pin_helper")
+		err := o.resolveHelperPin(repoRoot)
+		pinSp.End()
+		if err != nil {
 			o.pr(o.Stderr).print("[bold red]Cannot pin this launch's host yolo.[/bold red]\n" + richtext.Escape(err.Error()))
 			return 1
 		}
 	} else if repoRootOK && o.MacosUserArm != nil {
 		// A macos-user dry run starts nothing, but its plan names the yolo it would stage (the pin's
 		// file), so it pins best effort; one it cannot pin shows in the plan as the missing source.
+		pinSp := o.Perf.Span("launch.pin_helper")
 		_ = o.resolveHelperPin(repoRoot)
+		pinSp.End()
 	}
 
 	// --- Phase 2: pack staging, BEFORE the backend dispatch ---
@@ -416,12 +448,15 @@ func Run(opts Options) (rc int) {
 	// A JAIL UNDER THE LEGACY NAME refuses the launch first (legacyjail.go, SUP-D10): it holds the
 	// legacy home, and this launch's jail name is not its name, so nothing below would find it. A
 	// fresh-home launch is refused too, since it would start a second jail of the project beside it.
+	homeSp := o.Perf.Span("launch.select_home")
 	if !o.DryRun && o.refuseLegacyJail() {
+		homeSp.End()
 		return 1
 	}
 	switch {
 	case o.FreshHome:
 		if !o.selectFreshHome() {
+			homeSp.End()
 			return 1
 		}
 	case o.DryRun:
@@ -432,9 +467,11 @@ func Run(opts Options) (rc int) {
 	// The no-link check the chosen home is bound by pathname after (SUP-D30): a link the jail left
 	// at `.yolo/setups`, the setup's directory or its home is refused as one at `.yolo` is above.
 	if linked := linkedWorkspaceState(o.Workspace, o.homeDir()); linked != "" {
+		homeSp.End()
 		o.refuseLinkedState(linked)
 		return 1
 	}
+	homeSp.End()
 	// THE JAIL NAME (jailname.go, SUP-D2): the setup-qualified name every per-run key below is
 	// keyed by, so two setups of one project never share a container, keeper or pack tree.
 	cname := o.jailName()
@@ -471,7 +508,9 @@ func Run(opts Options) (rc int) {
 	staged.hostImportExclusions = selectedHostImportExclusions(hostImportExclusions, staged.packs)
 	// THE repo_instructions MODE, resolved once and handed to every staged pack, above the dispatch so
 	// the argv rewrite below and both arms read one selection (repoinstructions.go).
+	pinsSp := o.Perf.Span("launch.prepare_pack_pins")
 	if !o.applyRepoInstructions(cfg, rt, staged.packs) {
+		pinsSp.End()
 		return 1
 	}
 	o.launchMCPSelection = o.snapshotLaunchMCPSelection(cfg, rt)
@@ -499,6 +538,7 @@ func Run(opts Options) (rc int) {
 	// THE DEV OVERRIDES (programoverrides.go) build a pack-tree program from the user's checkout, with
 	// those pins; one naming any other program is refused here, before anything is built (BG-D19).
 	if o.refuseNonPackTreeOverrides(staged.packs) {
+		pinsSp.End()
 		return 1
 	}
 	// THE PATCHED EXTENSIONS' block, above the dispatch beside the forks', and for its reason: every
@@ -506,6 +546,7 @@ func Run(opts Options) (rc int) {
 	o.patchedTrees = o.notePatchedTrees(staged.packs)
 	// Cached-good recovery covers forks and extensions alike, so it reads both sets.
 	if !o.selectCachedGood(rt) {
+		pinsSp.End()
 		return 1
 	}
 
@@ -515,8 +556,10 @@ func Run(opts Options) (rc int) {
 	// doorways' addresses and its launch-owned services, so every session of the workspace points
 	// its agents at the one set. An unkept key refuses here, before anything is asked or started.
 	if !o.arriveMacosUser(rt, cname) {
+		pinsSp.End()
 		return 1
 	}
+	pinsSp.End()
 	// PACK LAUNCH FLAGS, ABOVE THE DISPATCH — the same B-0 move pack staging made, for
 	// the same reason. The injection used to sit inside runContainer, which the
 	// macos-user arm returns before reaching, so on that backend a pack's declared
@@ -555,7 +598,9 @@ func Run(opts Options) (rc int) {
 	// is that both arms below consume THIS value, so `yolo -p zai -- claude` composes the
 	// same environment on a container and on a native sandbox instead of composing it
 	// twice (or, on one of them, not at all).
+	chanSp := o.Perf.Span("launch.channel")
 	channel, err := o.launchChannel(cfg, staged.packs)
+	chanSp.End()
 	if err != nil {
 		// The composed provider table is the one thing a launch cannot disagree with
 		// itself about, so a composition that refuses refuses HERE — above the backend
@@ -568,7 +613,10 @@ func Run(opts Options) (rc int) {
 	// half): above the dispatch, so an unknown provider refuses at every backend before either arm
 	// starts a thing, in the words the host refuses it with, and an attach below compares the same
 	// resolution against what the running jail holds.
-	if err := o.resolveJailGrant(channel); err != nil {
+	grantSp := o.Perf.Span("launch.jail_grant")
+	err = o.resolveJailGrant(channel)
+	grantSp.End()
+	if err != nil {
 		o.printProviderRefusal([]string{"Refusing to launch: " + err.Error()})
 		return 1
 	}
@@ -604,11 +652,13 @@ func Run(opts Options) (rc int) {
 	// `-e YOLO_JAIL_DAEMONS=` (assembleInput.jailDaemons), and the native arm splits it
 	// (loopholes.JailDaemonsRunIn) into the daemons its Seatbelt guest runs — handed to the
 	// guest's supervisor, OQ-DP8/OQ-DP9 — and the ones it declines BY NAME.
+	daemonsSp := o.Perf.Span("launch.jail_daemons")
 	jailDaemons := o.jailDaemonsFor(cfg, rt, staged.packs)
 	// None under the seal (seal.go): a fork build runs no loophole and no pack service.
 	if o.Sealed {
 		jailDaemons = nil
 	}
+	daemonsSp.End()
 
 	// macos-user native branch: route to the injected handler,
 	// which wires internal/macosuser (SBPL sandbox, dscl provisioning, the

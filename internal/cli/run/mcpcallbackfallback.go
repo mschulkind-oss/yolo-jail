@@ -59,8 +59,31 @@ func callbackBindConflicts(text string, leases []mcpsignin.CallbackLease) []int 
 
 var keeperStartJailMain = startJailMain
 
+type firstWriteWriter struct {
+	w       io.Writer
+	onFirst func()
+}
+
+func (f firstWriteWriter) Write(p []byte) (int, error) {
+	if len(p) > 0 && f.onFirst != nil {
+		f.onFirst()
+	}
+	return f.w.Write(p)
+}
+
+func (k *keeper) endCreateSpan() {
+	if k.createSpan != nil {
+		k.createSpan.End()
+	}
+}
+
 func (k *keeper) startMCPCallbackAttempt(argv []string) (*jailMain, error) {
-	return keeperStartJailMain(argv, keeperStream{k.sink, frameJailStdout}, keeperStream{k.sink, frameJailStderr}, func() { k.o.Perf.Mark("jail_main.exited") })
+	return keeperStartJailMain(
+		argv,
+		firstWriteWriter{w: keeperStream{k.sink, frameJailStdout}, onFirst: k.endCreateSpan},
+		firstWriteWriter{w: keeperStream{k.sink, frameJailStderr}, onFirst: k.endCreateSpan},
+		func() { k.o.Perf.Mark("jail_main.exited") },
+	)
 }
 
 // retryMCPCallbackFailure requires both an observed optional bind conflict and

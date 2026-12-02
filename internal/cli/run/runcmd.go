@@ -498,6 +498,8 @@ type Options struct {
 	// without one allocates and finalizes its own. Copies of Options share the one pointer, so
 	// close ownership is never copied.
 	InvocationScope *InvocationScope
+	// ProcessStartTime overrides the OS process start-time probe for tests.
+	ProcessStartTime func() (time.Time, string)
 	// MacosUserArm is the macos-user launch's signal arm (macosuserarm.go), made by the front door
 	// so the handler it injects (MacosUserRun) can hand the arm's session runner, Ending and
 	// AgentStarting to the backend, and installed by Run's macos-user arm. A pointer for PerfRef's

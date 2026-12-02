@@ -60,6 +60,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
@@ -233,6 +234,7 @@ type keeper struct {
 	socat                   []*forwardProc
 	handles                 []loopholeDaemon
 	jm                      *jailMain
+	createSpan              *perf.Span
 	callbackRunCmd          []string
 	callbackPreserveRuntime bool
 	running                 chan struct{} // closed once the container was seen running, or the wait gave up
@@ -569,9 +571,12 @@ func (k *keeper) run() int {
 	// starts again (traceenv.go).
 	runCmd = o.withTraceEnv(runCmd, p.ImageRef, o.keeperLifetimeContext())
 	k.callbackRunCmd = runCmd
+	k.createSpan = o.Perf.Span("container.create")
+	defer k.endCreateSpan()
 	jm, err := k.startMCPCallbackAttempt(runCmd)
 	if err != nil {
 		if !k.retryMCPCallbackFailure(callbackBindConflicts(err.Error(), p.CallbackLeases), "start") {
+			k.endCreateSpan()
 			reportRuntimeStartError(o.pr(o.Stderr), p.Runtime, err)
 			return k.unwindUnstarted(1)
 		}
@@ -586,9 +591,11 @@ func (k *keeper) run() int {
 	for {
 		ready, rc, ended := k.beforeReady()
 		if ended {
+			k.endCreateSpan()
 			return rc
 		}
 		if ready {
+			k.endCreateSpan()
 			k.confirmMCPCallbackPublications()
 			break
 		}
