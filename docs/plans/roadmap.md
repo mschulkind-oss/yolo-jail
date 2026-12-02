@@ -198,6 +198,19 @@ needs a ruling or a Mac sits in the others.
      background calls, with a launch/`yolo check` note naming both fixes). Next step: complete
      [model-allowlist-plan.md](../design/model-allowlist-plan.md) against the tree, build, and run
      the live Bedrock measurements ([§9](../design/model-allowlist.md#9-how-it-is-tested-and-what-done-looks-like)).
+   - [Provider reachability and model display names (`OQ-PR1`–`OQ-PR5`, `OQ-MN1`–`OQ-MN4`, `PR-D1`–`PR-D2`)](../design/provider-reachability-and-model-names.md#9-decision-ledger):
+     [OQ-PR6](../design/provider-reachability-and-model-names.md#OQ-PR6) and
+     [OQ-PR7](../design/provider-reachability-and-model-names.md#OQ-PR7) are settled as designer
+     decisions [PR-D1](../design/provider-reachability-and-model-names.md#PR-D1) and
+     [PR-D2](../design/provider-reachability-and-model-names.md#PR-D2) (reversible by the owner):
+     `refuseUnspeakableProvider` admits any built-in name in `built_in_providers.names` or `plans`
+     without a composed `providers` entry or a second per-plan gate (and `profileReach` checks
+     `BuiltInProviderFor` before returning on a table-absent provider); `built_in_providers.plans`
+     holds strictly concrete entries (`null` / `"off"` removed per `OQ-PR3`), with optional
+     `built_in_providers.unserved` causing a fatal startup refusal for plan-mismatched built-in
+     names (replacing `BI-D7`'s warning-and-launch); and display `name` rides built-in providers'
+     list/override channels per entry without requiring `models_only` or routing/compat facts.
+     Ready for its companion implementation plan and build.
 
 ## Independent design review
 
@@ -243,9 +256,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 8. Rulings holding other builds:
    [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); and [the boundary broker's write kinds for every
    workspace](../design/boundary-broker.md#OQ-BB23).
-
-12. Provider rulings later work builds on: [the provider gate's narrow form and the removed `null`
-   plan's case](../design/provider-reachability-and-model-names.md).
 
 13. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
