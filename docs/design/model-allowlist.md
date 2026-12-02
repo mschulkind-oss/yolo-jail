@@ -1,20 +1,22 @@
 ---
 title: "A model outside the list cannot be called: enforcing the model list where the provider checks it"
 date: 2026-11-06
-status: in-review
-stage: DESIGN
-next: "Rule OQ-MA1 (how the user marks a list as the allowed set); OQ-MA2 and OQ-MA3 decide the two degenerate launches"
+status: accepted
+stage: DECIDED
+next: "Complete docs/design/model-allowlist-plan.md against the current tree, then build MA-D1..MA-D15 and run the live Bedrock measurements (§9)"
 tags: [models, allowlist, bedrock, aws-auth, sts, session-policy, providers, wire-bridge, enforcement]
-summary: "The list a picker shows becomes the set of models the jail's credential may call. For Bedrock, the aws-auth service appends a deny statement to the session policy it already attaches when it mints, naming every model ARN outside the narrowed list, so AWS refuses an off-list model however the agent learned its id. Other providers get the strongest enforcement point they offer, and none matches this one yet."
+summary: "The list a picker shows becomes the set of models the jail's credential may call. For Bedrock, the aws-auth service appends a deny statement to the session policy it already attaches when it mints, naming every model ARN outside the narrowed list, so AWS refuses an off-list model however the agent learned its id. Other providers get the strongest enforcement point they offer, and none matches this one yet. OQ-MA1 to OQ-MA3 are settled 2026-12-02 as designer decisions MA-D13 to MA-D15 (reversible by the owner)."
 vantage:
   status-chip: true
 ---
 
 # A model outside the list cannot be called
 
-**Status:** 2026-11-06. Nothing built. Code claims verified at `8987ad733`; AWS behavior SOURCED
-from AWS's documentation the same day, and not yet measured against an account
-([§9](#9-how-it-is-tested-and-what-done-looks-like)).
+**Status:** 2026-12-02 (audited at `8f4b36aba`). Nothing built. Code claims re-verified at
+`8f4b36aba`; AWS behavior SOURCED from AWS's documentation on 2026-11-06 and not yet measured
+against an account ([§9](#9-how-it-is-tested-and-what-done-looks-like)). [OQ-MA1](#OQ-MA1) to
+[OQ-MA3](#OQ-MA3) are settled 2026-12-02 as designer decisions [MA-D13](#MA-D13) to
+[MA-D15](#MA-D15) (reversible by the owner).
 
 > **In short.** The only enforcement that holds "however the agent learned the id" is one the
 > provider applies to the credential itself. For Bedrock that already exists: the `aws-auth`
@@ -38,10 +40,11 @@ not fit AWS's 2,048-character session-policy limit and is refused rather than wi
 
 **Start at [§3](#3-the-enforced-set-one-list)**, the set itself; the ARNs and the mint follow from it.
 
-**Needs your ruling:** [OQ-MA1](#OQ-MA1), [OQ-MA2](#OQ-MA2), [OQ-MA3](#OQ-MA3).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#14-decision-ledger));
+[MA-D13](#MA-D13) to [MA-D15](#MA-D15) are designer decisions that the owner may overturn.
 
 **Reads with:** [`model-allowlist-plan.md`](model-allowlist-plan.md) (the implementation plan's
-seed, incomplete while the questions are open),
+seed, ready for a planner to complete against the tree),
 [`model-lists-and-pickers.md`](model-lists-and-pickers.md) (where the list comes from and how each
 picker renders it), [`wire-bridge-gateway.md`](wire-bridge-gateway.md) (the bridge's allowlist,
 which this design does not change), [`agent-credentials.md`](../reference/agent-credentials.md#sso-backed-bedrock-credentials-aws-auth)
@@ -119,9 +122,19 @@ adding one more refusal under the switch that governs every refusal
 ruling stands, and this design adds no second trigger for a refusal.
 
 Today only a pack can write an `only`: a user's `providers.<name>` has no key for it
-([`providerschema.go`](../../internal/config/providerschema.go)). The owner's own menu is a user
-list, which therefore enforces nothing. How a user marks a list as the allowed set, with a config
-verb, is [OQ-MA1](#OQ-MA1).
+([`providerschema.go`](../../internal/config/providerschema.go)). Under designer decision
+[MA-D13](#MA-D13) (2026-12-02, reversible by the owner), a user marks their composed list as the
+allowed set with `providers.<name>.models_only = true` (user-scope boolean, default `false`;
+refused at workspace scope, matching `providers.<name>.models`). Setting `models_only = true`
+sets the same composed `models_only` mark (`packload.ModelsOnlyKey`) that a pack's `only` sets,
+so every consumer — exact menus, the wire bridge, and the Bedrock credential — enforces that one
+list. Setting `models_only = false` (or leaving it absent) never clears a pack's `only` mark
+(P1; turning enforcement off for a variant uses `enforce_models = false` per
+[MM-D5](model-lists-and-pickers.md#MM-D5)). Because selected packs' `add` contributions compose
+into the same `models` table, a pack that adds models to `<name>` widens the allowed set too,
+and the launch disclosure names every contributing pack alongside `providers.<name>.models`. If
+`models_only = true` is set on a provider whose composed model list is empty, the enforced set
+is empty ([MA-D7](#MA-D7)).
 
 ### 3.2 One credential, every agent in the launch
 
@@ -144,7 +157,12 @@ applied to the shared credential: refuse only what every sharer would refuse.
 
 An agent whose pack declares `unlisted_background_models` (codex and copilot,
 [WG-I41](wire-bridge-gateway.md#WG-I41)) sends background requests that may name off-list models.
-The bridge admits those; whether the credential does is [OQ-MA3](#OQ-MA3).
+The bridge admits those; under designer decision [MA-D15](#MA-D15) (2026-12-02, reversible by
+the owner), the Bedrock credential **enforces the set anyway** and never lifts the restriction
+for the launch. AWS refuses off-list background requests with `AccessDeniedException`, and the
+launch disclosure and `yolo check` warn that `<agent>` declares unlisted background models,
+naming both fixes: add the background model(s) to the list, or turn `enforce_models` off on that
+agent's variant / run it in its own jail.
 
 ### 3.3 Degenerate sets
 
@@ -153,8 +171,8 @@ The bridge admits those; whether the credential does is [OQ-MA3](#OQ-MA3).
 | No Bedrock provider reached | no pointer at all, as today | nothing new |
 | Reached, nothing enforced | no model statement; today's credential | nothing new; `yolo check` notes it |
 | Enforced, one or more ids | the statement of [§4](#4-from-ids-to-arns) | one disclosure line naming the count and source |
-| Enforced, and the set is empty (an `only` intersection left nothing) | a statement that denies every model (P3) | a warning: every model call will be refused, with the verb that widens the list |
-| Enforced, but the permission mode cannot carry a policy (`unnarrowed`) | [OQ-MA2](#OQ-MA2) | [OQ-MA2](#OQ-MA2) |
+| Enforced, and the set is empty (an `only` intersection or `models_only = true` left nothing) | a statement that denies every model (P3) | a warning: every model call will be refused, with the verb that widens the list |
+| Enforced, but the permission mode cannot carry a policy (`unnarrowed`) | no model statement: profile's own credentials (`NarrowNone`, [MA-D14](#MA-D14)) | proceeds with an unsuppressible warning on every launch and in `yolo check` that AWS does not enforce the list, naming `allow.aws-auth.role_arn`; menus and the bridge still refuse |
 
 An empty enforced set is not "unset": the user asked for only these, and these are none.
 
@@ -275,7 +293,7 @@ The policy rides the `AssumeRole` the service already makes
 | :--- | :--- | :--- |
 | `role_arn` and `session_policy` | `AssumeRole` with the user's policy | the user's statements, then the model statements appended |
 | `role_arn` | `AssumeRole`, no policy | `AssumeRole` with the allow-all statement and the model statements |
-| `unnarrowed` | no `AssumeRole`: the profile's own credentials | no call carries a policy: [OQ-MA2](#OQ-MA2) |
+| `unnarrowed` | no `AssumeRole`: the profile's own credentials | no policy attached (`NarrowNone`); launch proceeds with an unsuppressible warning naming `allow.aws-auth.role_arn` ([MA-D14](#MA-D14)) |
 
 The user's session policy is user-scope only, because the workspace config is writable from
 inside a jail ([OQ-SSO4](../reference/agent-credentials.md#sso-decision-ledger)). That ruling still
@@ -316,19 +334,21 @@ as it does today, and yolo cannot see that.
 
 ## 6. What the user writes
 
-Every step is a config verb. Today, with a pack:
+Every step is a config verb. In user config ([MA-D13](#MA-D13)):
 
 ```console
-$ yolo pack add local/models          # a pack whose `models` contribution says `only`
+$ yolo config set providers.bedrock.models_only true
 $ yolo config set allow.aws-auth.role_arn arn:aws:iam::123456789012:role/BedrockInvoke
 ```
 
-The first line needs a pack file written by hand, which the verb rule exists to avoid; the user
-spelling is [OQ-MA1](#OQ-MA1). Turning the credential statement off for a profile is the
-existing switch:
+(A pack whose `models` contribution says `only` — added with `yolo pack add local/models` —
+produces the same `models_only` mark.) Turning the credential statement off for a variant uses
+the existing switch (in TOML, `providers.<provider>.variants.<variant>.enforce_models`,
+[`schema.go`](../../internal/config/schema.go); legacy JSONC `profiles.<name>.enforce_models`
+still migrates):
 
 ```console
-$ yolo config set profiles.bedrock.enforce_models false
+$ yolo config set providers.bedrock.variants.<variant>.enforce_models false
 ```
 
 `yolo check` prints the credential's set beside the menus it already reports: the count, the ids,
@@ -352,17 +372,20 @@ reach lifted it.
   outside this jail's allowed set, listing the set, and saying the user changes it on the host.
   Listing the set needs the computed-briefing producer of
   [`computed-briefings.md`](computed-briefings.md); until it is built, the line names
-  `yolo check` instead of the ids.
+  `yolo check` instead of the ids. Under `unnarrowed` ([MA-D14](#MA-D14)), this line is omitted
+  because AWS will not issue a session-policy denial.
 
 ### 7.2 What the user sees
 
 | When | Line | Next step it names |
 | :--- | :--- | :--- |
-| Every launch with a statement | `aws-auth: the Bedrock credential admits 4 models (us.openai.gpt-6.1-sol, …), from providers.bedrock's list` | the verb that changes the list |
+| Every launch with a statement | `aws-auth: the Bedrock credential admits 4 models (us.openai.gpt-6.1-sol, …), from providers.bedrock's list` (also naming any pack whose `add` widened a `models_only = true` list, [MA-D13](#MA-D13)) | the verb that changes the list |
 | A reach lifted it | `aws-auth: the Bedrock credential admits every model — codex's profile codex-bedrock has enforce_models off` | the switch, or the profile |
+| `unnarrowed` with an enforced set ([MA-D14](#MA-D14)) | an unsuppressible warning on every launch and in `yolo check` that AWS does not enforce the list because `allow.aws-auth.unnarrowed = true` skips `AssumeRole` (menus and bridge still refuse) | `yolo config set allow.aws-auth.role_arn <arn> --user` (and unsetting `unnarrowed`) |
+| Selected Bedrock agent declares `unlisted_background_models` ([MA-D15](#MA-D15)) | a note on the launch disclosure and in `yolo check` that `<agent>`'s unlisted background requests will be refused by AWS | add the background model(s) to the list, or turn `enforce_models` off on `<agent>`'s variant / run it in its own jail |
 | Empty set | a warning that every model call will be refused | the verb that widens the list |
 | An id AWS does not list in the region | the existing currency warning ([MM-D16](model-lists-and-pickers.md#MM-D16)) | the list entry |
-| Mint refused (too large, no list, `unnarrowed` under [OQ-MA2](#OQ-MA2)'s A) | the refusal, in the launch check and in each agent's AWS error | the fix, as [§4.4](#44-the-size-limit) and [§5.3](#53-at-the-mint) state |
+| Mint refused (too large, no list) | the refusal, in the launch check and in each agent's AWS error | the fix, as [§4.4](#44-the-size-limit) and [§5.3](#53-at-the-mint) state |
 
 The host never sees a refused model call made from an agent's own client: the request goes from
 the jail to AWS. The record of such refusals is AWS's CloudTrail, under the same `yolo-jail`
@@ -401,9 +424,11 @@ reached only through the existing `Runner` seam ([`mint.go`](../../internal/awsa
 - **The mint's argv** carries the composed policy under each permission mode, through the `Runner`
   seam; a refusal runs no `aws`.
 - **The producer** is tested through the launch's production call site, so the test fails when the
-  call site is deleted: a launch over the shipped packs and a fixture pack's `only` writes the set,
-  a second agent on an unenforced profile lifts it, and `unlisted_background_models` behaves as
-  [OQ-MA3](#OQ-MA3) rules.
+  call site is deleted: a launch over the shipped packs and a fixture pack's `only` (or user
+  `providers.bedrock.models_only = true`, [MA-D13](#MA-D13)) writes the set, a second agent on an
+  unenforced profile lifts it, `unnarrowed` proceeds with the unsuppressible warning
+  ([MA-D14](#MA-D14)), and `unlisted_background_models` does not lift the credential's set
+  ([MA-D15](#MA-D15)).
 - **The cache** keeps two digests for one profile side by side.
 
 **Done**, observably:
@@ -446,7 +471,7 @@ reached only through the existing `Runner` seam ([`mint.go`](../../internal/awsa
 
 | Risk | Mitigation |
 | :--- | :--- |
-| **R1.** An agent's background request names an off-list model and fails mid-session | [OQ-MA3](#OQ-MA3) decides; either way the launch line names the agents that declare such traffic |
+| **R1.** An agent's background request names an off-list model and fails mid-session | Under [MA-D15](#MA-D15) the credential enforces anyway; the launch line and `yolo check` name every selected agent declaring `unlisted_background_models` and both fixes |
 | **R2.** AWS adds a model-invoking action outside `bedrock:*` and `bedrock-mantle:*` | The statement is regenerated per mint; adding a prefix is one composer change. Recorded as a check in the seed |
 | **R3.** The wildcard region does not match the region-less global ARN | The composer writes that ARN explicitly until [§9](#9-how-it-is-tested-and-what-done-looks-like)'s measurement says otherwise |
 | **R4.** A company's existing `only`, written to shape menus, now also narrows the credential | Intended by P2 and [MM-D5](model-lists-and-pickers.md#MM-D5)'s one switch; the launch line discloses it, and `enforce_models` turns it off |
@@ -456,95 +481,15 @@ reached only through the existing `Runner` seam ([`mint.go`](../../internal/awsa
 
 ## 13. Open Questions
 
-### Background to [OQ-MA1](#OQ-MA1)
-
-A pack's `models` contribution has two verbs, `add` and `only`, and every `only` intersects
-([§7.2 of the list design](model-lists-and-pickers.md#72-composition-rules)). A user's own
-`providers.<name>.models` composes last, per alias, and carries no `only`. The owner ruled on
-2026-10-15 that an `only` *"can be from the users config, the companies config, wherever"*
-([OQ-MM3](model-lists-and-pickers.md#OQ-MM3)), but no user key spells one yet. Option A mirrors the
-pack verb. Option B marks the composed list itself as the allowed set, so a model added to the
-menu by any layer is allowed too, and a company's `only` still intersects with it. Under B the
-key's name is `models_only`, the name the composed table already uses for this state.
-
-### Background to [OQ-MA2](#OQ-MA2)
-
-`unnarrowed` is a supported, user-only mode in which the service runs no `AssumeRole` and serves
-the profile's own credentials ([`settings.go`](../../internal/awsauth/settings.go)). A session
-policy is an argument to `AssumeRole`, and an AWS IAM Identity Center role cannot be assumed again
-from itself without a trust policy the user cannot edit, so this mode has no place to put the
-statement. Which company packs already ship an `only` to `unnarrowed` users is unsurveyed.
-
-### Background to [OQ-MA3](#OQ-MA3)
-
-codex's review and memories requests name models outside the picker, and which ids copilot's
-background requests carry is unmeasured; both packs declare `unlisted_background_models`
-([WG-I41](wire-bridge-gateway.md#WG-I41)), and the bridge admits whatever they send. The
-credential is shared by the whole launch ([§3.2](#32-one-credential-every-agent-in-the-launch)).
-
-1. 💬 **OQ-MA1: How do I say "only these Bedrock models" in my own config?**
-
-   Matt's menu lists GPT-6.1 Sol through his own `providers.bedrock.models`. He wants that list
-   enforced and runs a config verb on the host. Today no user key does it; only a pack's `only`
-   enforces.
-
-   - **A — A list of allowed ids.** `yolo config add providers.bedrock.only us.openai.gpt-6.1-sol`.
-     Matt keeps two lists: the menu and the allowed ids. An id in one and not the other is dropped,
-     and `yolo check` names it.
-   - **B — A switch that makes the menu the allowed set.**
-     `yolo config set providers.bedrock.models_only true`. One list: adding a model to the menu
-     allows it. A pack that adds models to that provider widens the allowed set too, and the
-     launch line names the pack.
-
-   <!-- vantage: question id=OQ-MA1 leaning="B — one list is what was asked for, and two lists drift the way the subagent's did." -->
-
-   _Leaning:_ B — one list is what was asked for, and two lists drift the way the subagent's did.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-MA2: What happens when the AWS credential cannot carry the restriction?**
-
-   Priya's user config sets `allow.aws-auth.unnarrowed = true`, and her company's pack narrows
-   Bedrock with an `only`. She runs `yolo -p bedrock -- pi`. With no role to assume, yolo has no
-   way to make AWS refuse other models.
-
-   - **A — Refuse the launch.** She reads: the Bedrock credential cannot enforce the model list
-     without a role; set `allow.aws-auth.role_arn`, or turn `enforce_models` off. Nothing runs
-     until she does one.
-   - **B — Launch, and say so every time.** She reads, on every launch and in `yolo check`, that
-     AWS does not enforce the list and why. Menus and the bridge still refuse.
-
-   <!-- vantage: question id=OQ-MA2 leaning="B — unnarrowed is a supported mode, and refusing would stop launches that worked yesterday over a list written for menus." -->
-
-   _Leaning:_ B — unnarrowed is a supported mode, and refusing would stop launches that worked
-   yesterday over a list written for menus.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 **OQ-MA3: Should codex's background requests be refused when they name an unlisted model?**
-
-   Matt runs codex and pi in one jail on Bedrock, with GPT-6.1 Sol as the only allowed model.
-   codex sends its review step to a model he did not list. Today the bridge lets that through,
-   because codex's pack declares it.
-
-   - **A — Lift the restriction for the whole launch.** codex's review works. The launch line
-     says the credential admits every model because codex is in the jail, so pi is unrestricted too.
-   - **B — Enforce anyway.** codex's review fails with AWS's access-denied error. Matt adds the
-     review model to the list, or runs codex in a jail of its own.
-
-   <!-- vantage: question id=OQ-MA3 leaning="B — the ask is that no model outside the set can be called, and A silently gives that up whenever codex is present." -->
-
-   _Leaning:_ B — the ask is that no model outside the set can be called, and A silently gives
-   that up whenever codex is present.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision Ledger](#14-decision-ledger)
+([OQ-MA1](#OQ-MA1) / [MA-D13](#MA-D13), [OQ-MA2](#OQ-MA2) / [MA-D14](#MA-D14), and
+[OQ-MA3](#OQ-MA3) / [MA-D15](#MA-D15) are designer decisions from 2026-12-02 that the owner may
+overturn).
 
 ## 14. Decision Ledger
 
-Implementation decisions with one right answer, made in this design:
+Implementation decisions with one right answer, plus designer decisions settling
+[OQ-MA1](#OQ-MA1) to [OQ-MA3](#OQ-MA3) (marked below as reversible by the owner):
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -560,3 +505,6 @@ Implementation decisions with one right answer, made in this design:
 | <a id="MA-D10"></a>MA-D10 | With no region list at any age, the mint refuses with the fetch's own failure and fix | 2026-11-06 | [§5.3](#53-at-the-mint) | — |
 | <a id="MA-D11"></a>MA-D11 | The role session name stays `yolo-jail` | 2026-11-06 | [§11](#11-alternatives-considered) | — |
 | <a id="MA-D12"></a>MA-D12 | A running jail keeps the set it launched with; a changed list applies at the next launch | 2026-11-06 | [§3.4](#34-what-a-running-jail-sees-when-the-list-changes) | — |
+| <a id="MA-D13"></a><a id="OQ-MA1"></a>**MA-D13 ([OQ-MA1](#OQ-MA1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option B — `providers.<name>.models_only = true` makes the composed menu the allowed set.** User-scope boolean (default `false`, refused at workspace scope, matching `providers.<name>.models`). Sets the same composed `models_only` mark (`packload.ModelsOnlyKey`) as a pack's `only` contribution, so menus, the wire bridge and the Bedrock credential enforce one list (P2). `models_only = false` (or absent) never clears a pack's `only` (P1); an empty composed list triggers [MA-D7](#MA-D7); any pack whose `add` widens the list is named in the launch disclosure. Rejected alternative: **A** (`providers.<name>.only` list) — maintains two separate lists that drift | 2026-12-02 | [§3.1](#31-which-list), [§6](#6-what-the-user-writes), [§7.2](#72-what-the-user-sees) | — |
+| <a id="MA-D14"></a><a id="OQ-MA2"></a>**MA-D14 ([OQ-MA2](#OQ-MA2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option B — launch proceeds under `unnarrowed`, with an unsuppressible warning every time.** When an enforced set is active and `allow.aws-auth.unnarrowed = true`, the daemon serves the profile's own credentials (`NarrowNone`, no `AssumeRole`), menus and the wire bridge still enforce the set, the session-policy briefing line is omitted, and every launch plus `yolo check` warns that AWS does not enforce the list and names `allow.aws-auth.role_arn` as the fix. Rejected alternative: **A** (refuse the launch) — breaks existing `unnarrowed` setups whenever a pack ships an `only` for menus | 2026-12-02 | [§3.3](#33-degenerate-sets), [§5.1](#51-permission-modes), [§7.1](#71-what-the-agent-sees), [§7.2](#72-what-the-user-sees) | — |
+| <a id="MA-D15"></a><a id="OQ-MA3"></a>**MA-D15 ([OQ-MA3](#OQ-MA3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option B — enforce anyway when an agent declares `unlisted_background_models`.** `codex` and `copilot`'s `unlisted_background_models = true` does not lift the Bedrock credential's session-policy allowlist; the wire bridge's exemption ([WG-I41](wire-bridge-gateway.md#WG-I41)) stays as built, AWS refuses off-list background calls with `AccessDeniedException`, and the launch disclosure plus `yolo check` warn naming the agent and both remedies (add the background model(s) to the list, or turn `enforce_models` off on that agent's variant / run it in its own jail). Rejected alternative: **A** (lift the credential restriction for the whole launch) — silently disables credential enforcement for every co-launched agent (including `pi` subagents) whenever `codex` or `copilot` is present | 2026-12-02 | [§3.2](#32-one-credential-every-agent-in-the-launch), [§7.2](#72-what-the-user-sees), [§12](#12-risks) | — |

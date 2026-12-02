@@ -3,7 +3,7 @@ title: "Model allowlist: implementation plan (seed)"
 date: 2026-11-06
 status: draft
 stage: SKETCH
-next: "Wait for the design's open questions; then a planner completes this against the tree"
+next: "Complete this implementation plan against the current tree (design accepted 2026-12-02; OQ-MA1..OQ-MA3 settled as designer decisions MA-D13..MA-D15)"
 depends-on: [model-allowlist.md#OQ-MA1, model-allowlist.md#OQ-MA2, model-allowlist.md#OQ-MA3]
 tags: [models, allowlist, bedrock, aws-auth, plan]
 summary: "Seed of the implementation plan for the model allowlist: notes the design surfaced, parked here for the planner. Not a hand-off."
@@ -11,8 +11,10 @@ summary: "Seed of the implementation plan for the model allowlist: notes the des
 
 # Model allowlist: implementation plan (seed)
 
-**Status:** 2026-11-06. Seeded during design; not a hand-off, and incomplete until the design is
-accepted. Nothing here may be built from while this file is a seed.
+**Status:** 2026-12-02. Seeded during design; not a hand-off, and still a seed until a planner
+completes it against the tree. All three open questions are now settled as designer decisions
+([MA-D13](model-allowlist.md#MA-D13)–[MA-D15](model-allowlist.md#MA-D15), reversible by the
+owner). Nothing here may be built from while this file is a seed.
 
 The design is [`model-allowlist.md`](model-allowlist.md), and it wins on behavior wherever the two
 disagree.
@@ -38,12 +40,21 @@ Each is a note from the design work, not a survey of the tree:
 - **A changed list mid-session.** The design applies a change at the next launch
   ([MA-D12](model-allowlist.md#MA-D12)); check whether [`live-config-apply.md`](live-config-apply.md)
   has since given launch inputs a reload path.
-- **Quoting a model id as a config key.** Ids contain dots (`us.openai.gpt-6.1-sol`); check how
-  `yolo config add` and `yolo config set` handle a value or key segment with dots before writing
-  the user-facing examples for [OQ-MA1](model-allowlist.md#OQ-MA1)'s ruling.
+- **The `ModelList` cache shape.** `BedrockModel` in `internal/awsauth/modellist.go` currently
+  stores `ID`, `Vendor`, `Name`, `Legacy`, and `Created`; it does not yet persist whether an
+  entry is a foundation model vs. inference profile or its backing foundation model IDs from
+  `ListInferenceProfiles` ([MA-D5](model-allowlist.md#MA-D5)). Check cache compatibility when
+  adding those fields so stale cached lists either upgrade or re-fetch cleanly.
+- **The user `models_only` key and TOML `enforce_models` spelling.** [MA-D13](model-allowlist.md#MA-D13)
+  adds user-scope boolean `providers.<name>.models_only` (`internal/config/schema.go` and
+  `knownProviderKeys`), lifting into `packload.ModelsOnlyKey` without clearing pack `only` marks.
+  Note that TOML spells the per-variant switch `providers.<provider>.variants.<variant>.enforce_models`
+  (legacy JSONC `profiles.<name>.enforce_models` migrates).
 - **The cache key.** The shared credential cache is keyed by profile alone today; check every
   reader of it when adding the digest ([MA-D9](model-allowlist.md#MA-D9)).
 
-Blocked on [OQ-MA1](model-allowlist.md#OQ-MA1), [OQ-MA2](model-allowlist.md#OQ-MA2) and
-[OQ-MA3](model-allowlist.md#OQ-MA3): the user key, the `unnarrowed` behavior and the background
-traffic rule each shape a producer or refusal path above.
+All three open questions ([OQ-MA1](model-allowlist.md#14-decision-ledger)–[OQ-MA3](model-allowlist.md#14-decision-ledger))
+are settled as designer decisions ([MA-D13](model-allowlist.md#MA-D13)–[MA-D15](model-allowlist.md#MA-D15),
+reversible by the owner): `providers.<name>.models_only = true`, launch-with-warning under
+`unnarrowed`, and enforce-anyway when `unlisted_background_models` is declared. Ready for a
+planner to complete against the tree.

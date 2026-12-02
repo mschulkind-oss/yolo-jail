@@ -187,6 +187,17 @@ needs a ruling or a Mac sits in the others.
      preset supersedes other `provides = "web_search"` MCP servers with a notice (opt out via
      `mcp_servers.agentcore-web-search = "off"`). Ready for its companion implementation plan and
      build.
+   - [Bedrock credential model allowlist (`MA-D1`–`MA-D15`)](../design/model-allowlist.md#14-decision-ledger):
+     [OQ-MA1](../design/model-allowlist.md#OQ-MA1)–[OQ-MA3](../design/model-allowlist.md#OQ-MA3)
+     are settled as designer decisions [MA-D13](../design/model-allowlist.md#MA-D13)–[MA-D15](../design/model-allowlist.md#MA-D15)
+     (reversible by the owner): user-scope boolean `providers.<name>.models_only = true` marks the
+     composed menu as the allowed set (never clearing a pack's `only`); `allow.aws-auth.unnarrowed = true`
+     launches with an unsuppressible warning on every launch and in `yolo check` naming
+     `allow.aws-auth.role_arn` (menus and wire bridge still refuse); and `unlisted_background_models`
+     (`codex`, `copilot`) does not lift the Bedrock credential's session policy (AWS refuses off-list
+     background calls, with a launch/`yolo check` note naming both fixes). Next step: complete
+     [model-allowlist-plan.md](../design/model-allowlist-plan.md) against the tree, build, and run
+     the live Bedrock measurements ([§9](../design/model-allowlist.md#9-how-it-is-tested-and-what-done-looks-like)).
 
 ## Independent design review
 
@@ -234,9 +245,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    workspace](../design/boundary-broker.md#OQ-BB23).
 
 12. Provider rulings later work builds on: [the provider gate's narrow form and the removed `null`
-   plan's case](../design/provider-reachability-and-model-names.md); and
-   [making the narrowed list the only models a Bedrock credential can call](../design/model-allowlist.md) — a pi
-   subagent called a model its menu no longer offered, and only the credential refuses every path.
+   plan's case](../design/provider-reachability-and-model-names.md).
 
 13. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
