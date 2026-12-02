@@ -884,6 +884,9 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	// --- workspace-readonly overlays ---
 	runCmd = append(runCmd, o.workspaceReadonlyMountArgs(cfg, rt)...)
 
+	// --- linked-worktree common .git mount + checkout host-path bind guard (HR-D12) ---
+	runCmd = append(runCmd, o.worktreeGitMountArgs(in.sealed)...)
+
 	// --- per-side venv shadows ---
 	runCmd = append(runCmd, o.venvShadowMountArgs(cfg, in.wsState)...)
 

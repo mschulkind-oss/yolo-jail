@@ -1377,6 +1377,12 @@ func RunMacosUser(deps Deps, opts Options) int {
 			out.printf("[bold red]Could not write Seatbelt profile %s", plan.ProfilePath)
 			return 1
 		}
+		if plan.WorktreeGitRefusal != "" {
+			out.print("[yellow]" + richtext.Escape(plan.WorktreeGitRefusal) + "[/yellow]")
+		} else if plan.WorktreeGitDir != "" {
+			out.print("[dim]git worktree: granted Seatbelt read-write access to common .git directory " +
+				richtext.Escape(plan.WorktreeGitDir) + "[/dim]")
+		}
 	}
 	// 2.1 ONE REAL WRITE PER CACHE RELOCATION, under the profile just installed
 	// (CacheRelocationWriteProbe): what the DAC preflight cannot ask — whether the profile's allow

@@ -560,7 +560,9 @@ type Options struct {
 	// herdr is this launch's registration with the herdr pane it runs in (herdragent.go). Run
 	// makes it before any signal arm, whose teardown releases it; nil registers nothing. A
 	// pointer for linger's reason.
-	herdr *herdrPane
+	herdr           *herdrPane
+	herdrSessionKey string        // per-session key (YOLO_SESSION_ID / launchID) for Option 3 resume (herdrresume.go)
+	herdrResumePoll time.Duration // test seam for watcher interval; 0 => herdrResumePollInterval
 
 	// Now is the clock seam. nil => time.Now.
 	Now func() time.Time

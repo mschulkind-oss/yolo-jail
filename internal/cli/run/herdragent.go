@@ -77,10 +77,17 @@ const herdrTimeout = 2 * time.Second
 // everything the two goroutines share is under mu. The registration holds mu while it talks to
 // herdr, so a teardown that starts meanwhile waits for it and releases what it reported.
 type herdrPane struct {
-	mu          sync.Mutex
-	pane, agent string
-	reported    bool // herdr took the report: the release owes it a clear and a release
-	closed      bool // released, or a teardown ran first: nothing more is said to herdr
+	mu             sync.Mutex
+	pane, agent    string
+	bin            string
+	resumeTemplate []string
+	sessionKey     string
+	resumeSeq      int
+	lastResumeID   string
+	resumeStop     chan struct{}
+	resumeDone     chan struct{}
+	reported       bool // herdr took the report: the release owes it a clear and a release
+	closed         bool // released, or a teardown ran first: nothing more is said to herdr
 }
 
 // registerHerdrAgent sets the agent hint for the runtime client, reports the launching agent
@@ -101,16 +108,22 @@ func (o *Options) registerHerdrAgent(packs []*packload.Pack, argv []string) {
 	if pane == "" {
 		return
 	}
-	agent, ok := selectedPacksHerdrAgent(packs, filepath.Base(argv[0]))
+	bin := filepath.Base(argv[0])
+	agent, ok := selectedPacksHerdrAgent(packs, bin)
 	if !ok {
 		return
 	}
+	resumeTmpl, _ := selectedPacksResumeArgs(packs, bin)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed || h.pane != "" {
 		return
 	}
-	h.pane, h.agent = pane, agent
+	h.pane, h.agent, h.bin = pane, agent, bin
+	h.resumeTemplate = resumeTmpl
+	if ValidHerdrSessionKey(o.herdrSessionKey) {
+		h.sessionKey = o.herdrSessionKey
+	}
 	o.runtimeClientEnv = append(o.runtimeClientEnv, "HERDR_AGENT="+agent)
 
 	res := o.herdrCall(h, "report-agent", "--state", "unknown")
@@ -125,6 +138,9 @@ func (o *Options) registerHerdrAgent(packs []*packload.Pack, argv []string) {
 	o.herdrCall(h, "report-metadata", "--applies-to-source", herdrSource, "--title", "🔒 JAIL "+o.herdrProject())
 	o.pr(o.Stderr).print("[dim]herdr: pane " + richtext.Escape(pane) + " registered as " + richtext.Escape(agent) +
 		" (jailed, source " + herdrSource + ")[/dim]")
+	// Option 3 (HR-D11): watch for a per-session conversation id written by the jail so the
+	// host can report a host-built resume command while the session is live.
+	o.startHerdrResumeWatcherLocked(h)
 }
 
 // releaseHerdrAgent clears the label and releases the agent this launch reported, at most once
@@ -136,16 +152,31 @@ func (o *Options) releaseHerdrAgent() {
 		return
 	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	if h.closed {
+		h.mu.Unlock()
 		return
+	}
+	stop := h.resumeStop
+	done := h.resumeDone
+	h.resumeStop = nil
+	h.resumeDone = nil
+	sessionKey := h.sessionKey
+	if h.reported {
+		o.syncHerdrResumeLocked(h)
 	}
 	h.closed = true
-	if !h.reported {
-		return
+	if h.reported {
+		o.herdrCall(h, "report-metadata", "--clear-title")
+		o.herdrCall(h, "release-agent")
 	}
-	o.herdrCall(h, "report-metadata", "--clear-title")
-	o.herdrCall(h, "release-agent")
+	h.mu.Unlock()
+	if stop != nil {
+		close(stop)
+		<-done
+	}
+	if sessionKey != "" {
+		removeHerdrSessionIDFile(o.Workspace, sessionKey)
+	}
 }
 
 // herdrCall runs one `herdr pane <verb>` for the registered pane, bounded by herdrTimeout.

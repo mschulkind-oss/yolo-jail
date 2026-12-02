@@ -62,3 +62,55 @@ func TestHerdrAgentRefusals(t *testing.T) {
 		t.Errorf("a valid herdr_agent was refused: %v", probs)
 	}
 }
+
+func TestResumeArgsSurvivesTheProjection(t *testing.T) {
+	m, probs := Decode([]byte(`{"name":"x","contributes":[
+	  {"kind":"program","bin":"claude","via":"npm","package":"x","resume_args":["--resume","{id}"]},
+	  {"kind":"program","bin":"other","via":"npm","package":"y"}]}`))
+	if len(probs) != 0 {
+		t.Fatalf("the declarations should decode cleanly, got: %v", probs)
+	}
+	byBin := map[string]Install{}
+	for _, in := range m.InstallContributions() {
+		byBin[in.Bin] = in
+	}
+	got := byBin["claude"].ResumeArgs
+	if len(got) != 2 || got[0] != "--resume" || got[1] != "{id}" {
+		t.Errorf("claude's resume_args arrived as %q, want [--resume {id}]", got)
+	}
+	if len(byBin["other"].ResumeArgs) != 0 {
+		t.Errorf("a program declaring none must project none, got %q", byBin["other"].ResumeArgs)
+	}
+}
+
+func TestResumeArgsRefusals(t *testing.T) {
+	program := Contribution{Kind: KindProgram, Bin: "claude", Via: "npm", Package: "x"}
+	for _, tc := range []struct {
+		name string
+		edit func(*Contribution)
+		want string
+	}{
+		{"empty list", func(c *Contribution) { c.ResumeArgs = []string{} }, "resume_args: an empty list"},
+		{"missing placeholder", func(c *Contribution) { c.ResumeArgs = []string{"--continue"} }, "must contain the {id} placeholder"},
+		{"empty element", func(c *Contribution) { c.ResumeArgs = []string{"", "{id}"} }, "empty argument"},
+		{"apostrophe", func(c *Contribution) { c.ResumeArgs = []string{"--resume='", "{id}"} }, "control character or apostrophe"},
+		{"control char", func(c *Contribution) { c.ResumeArgs = []string{"--resume\n", "{id}"} }, "control character or apostrophe"},
+		{"off a program", func(c *Contribution) {
+			*c = Contribution{Kind: KindConfig, ResumeArgs: []string{"--resume", "{id}"}}
+		}, `does not take "resume_args"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := program
+			tc.edit(&c)
+			joined := strings.Join(validateContribution("contributes[0]", c), "\n")
+			if !strings.Contains(joined, tc.want) {
+				t.Errorf("want a problem containing %q, got:\n%s", tc.want, joined)
+			}
+		})
+	}
+	ok := program
+	ok.ResumeArgs = []string{"--resume", "{id}"}
+	if probs := validateContribution("contributes[0]", ok); len(probs) != 0 {
+		t.Errorf("a valid resume_args was refused: %v", probs)
+	}
+}

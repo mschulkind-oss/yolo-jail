@@ -99,6 +99,7 @@ platform_switches = [{ platform = "aws-bedrock", pointer = "/env/CLAUDE_CODE_USE
 # A version probe answers at once (pi-extension-store-builds.md XB-D24, XB-D51): the
 # word the per-pack install matrix runs (integration/agents_test.go).
 probe_args = ["--version"]
+resume_args = ["--resume", "{id}"]
 sandbox_tmpdir_env = ["CLAUDE_CODE_TMPDIR"]
 protocols = ["anthropic"]
 update = ["install"]

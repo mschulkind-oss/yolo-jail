@@ -1435,6 +1435,7 @@ func Run(opts Options) (rc int) {
 		o.releaseReservedPorts()
 		// THE HERDR PANE, registered as late as this arm can (herdragent.go), under its signal arm:
 		// a registration made before its config prompt, where no arm runs, outlived a Ctrl-C there.
+		o.herdrSessionKey = o.launchID()
 		o.registerHerdrAgent(staged.packs, injectedArgs)
 		// A SIGNAL BEFORE THE DISPATCH ends the launch here, through every defer above, and the
 		// backend never starts (the arm's Ending; RunMacosUser asks the same at each of its steps).
@@ -2970,6 +2971,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	}
 	// THE HERDR PANE, registered now that the arm covers it (herdragent.go): every teardown the
 	// arm runs releases it, and so does this launch before each disarm below.
+	o.herdrSessionKey = sessionID
 	o.registerHerdrAgent(loadedPacks, injectedArgs)
 	keeperStarted := false
 	// The jail's own lines go to its writers (JailStdout, JailStderr): this process's, unless the
@@ -3843,6 +3845,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// THE HERDR PANE, registered under the arm (herdragent.go), against the packs the running jail
 	// booted from, as every host-side reader on an attach reads them; released once the exec
 	// returns, before the arm lets go.
+	o.herdrSessionKey = sessionID
 	o.registerHerdrAgent(view.staged.packs, o.Args)
 	sp := o.Perf.Span("attach.exec")
 	o.InvocationScope.registerJailSource(o.Workspace, o.Setup.Name, rt, o.homeRel(), rt == "podman" && !o.IsMacOS, sp, nil)

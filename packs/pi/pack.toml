@@ -60,6 +60,7 @@ advisory_min_versions = { pi = { reason = "older pi releases have no built-in MC
 #   dnf: https://packages.fedoraproject.org/pkgs/pi-coding-agent/pi-coding-agent/fedora-rawhide.html#files (/usr/bin/pi; only in Fedora 45, unreleased on 2026-10-02, and Rawhide, so dnf finds no such package on Fedora 43 or 44)
 [[program]]
 bin = "pi"
+resume_args = ["--session", "{id}"]
 # pi's own providers, read from pi 1.0.1's installed code on 2026-10-05, never run: the ids
 # pi-ai's builtinProviders() registers (dist/providers/all.js) and the `llama.cpp` its own
 # extension adds (dist/extensions/llama/provider.js). yolo writes no model entry over one

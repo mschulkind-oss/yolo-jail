@@ -112,8 +112,15 @@ type RunPlan struct {
 	CacheRelocationProbes    []CacheRelocationProbe
 	// CacheAliases are the host package caches shared in the run-as-you mode
 	// (HostContext.CacheAliases, cachealias.go). Empty in the account mode.
-	CacheAliases  []CacheAlias
-	BootstrapArgv []string
+	CacheAliases []CacheAlias
+	// WorktreeGitDir is the resolved outside common `.git` directory granted read-write in
+	// Seatbelt for a linked git worktree workspace (HR-D12). Empty for normal repos or when
+	// WorktreeGitRefusal is set.
+	WorktreeGitDir string
+	// WorktreeGitRefusal is the actionable warning when a linked worktree's common `.git`
+	// directory breaches the credential boundary (HR-D12).
+	WorktreeGitRefusal string
+	BootstrapArgv      []string
 	// ProvisionArgv is the CONFINED provisioning stage, run between the bootstrap and
 	// the agent — nil when this config gives it nothing to do (ProvisionNeeded), which
 	// is what makes `yolo -- bash` in a tool-less workspace pay nothing for it.
@@ -1143,6 +1150,18 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	// (slice 7). Which user runs it is a parameter (denyDefaultProfileParams).
 	// THE SESSION'S HOST-SERVICES DIRS, read off the endpoint variables the sandbox and its jail
 	// daemons are told (sessionServicesDirs), each granted by exact path (MMP-D15).
+	var worktreeGitDir, worktreeGitRefusal string
+	if wt := paths.DiscoverLinkedWorktreeGit(workspace); wt != nil {
+		if wt.ScopeBreach != nil {
+			worktreeGitRefusal = "git worktree: refusing to grant Seatbelt write access to common .git directory " +
+				wt.CommonDir + " because " + wt.ScopeBreach.WhatFor("the common .git directory") +
+				"; git inside the jail will not find its repository. " +
+				"Run with `yolo host` or create the worktree under $YOLO_DURABLE_DIR instead."
+		} else {
+			worktreeGitDir = wt.CommonDir
+		}
+	}
+
 	var seatbelt string
 	if !session.Unconfined {
 		params := denyDefaultProfileParams(workspace, homes, hostPackRoot, session,
@@ -1154,6 +1173,7 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 			entrypoint.InheritedDeliveryRecordPath(homeOverlay), ctxRoot, contextDir,
 			capturesRoot, envFile, daemonEnvFile, caBundleFile, caExtrasFile, fontsFile}
 		params.FontReads = session.Fonts.SeatbeltReads()
+		params.WorktreeGitDir = worktreeGitDir
 		seatbelt = DenyDefaultProfile(params)
 	}
 	envDirCommands := SandboxEnvDirCommands(envFile, "")
@@ -1219,6 +1239,8 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 		CacheRelocationPreflight: CacheRelocationPreflight(runAs, relocs),
 		CacheRelocationProbes:    relocationProbes,
 		CacheAliases:             append([]CacheAlias(nil), hostCtx.CacheAliases...),
+		WorktreeGitDir:           worktreeGitDir,
+		WorktreeGitRefusal:       worktreeGitRefusal,
 		BootstrapArgv:            bootstrapArgv,
 		ProvisionArgv:            provisionArgv,
 		ProvisionScriptPath:      provisionScriptPath,

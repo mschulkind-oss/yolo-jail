@@ -249,6 +249,12 @@ type Contribution struct {
 	// value is refused rather than read as absent. The value is a lower-case word of letters,
 	// digits, `.`, `_` and `-`, which is what herdr accepts for an agent name.
 	HerdrAgent *string `json:"herdr_agent,omitempty"`
+	// ResumeArgs is the argument template a host-built herdr resume command passes to this
+	// program after substituting `{id}` with a validated session id
+	// (docs/research/herdr-integration.md §4.4, HR-D11, HR-D7): e.g. `["--resume", "{id}"]`
+	// for claude, `["resume", "{id}"]` for codex, `["--session", "{id}"]` for pi.
+	// Read only on `program`; refused elsewhere.
+	ResumeArgs []string `json:"resume_args,omitempty"`
 	// TempCaches names directories the program keeps COMPILED CODE in under its temporary
 	// directory, Node's os.tmpdir() (`$TMPDIR`, else `$TMP`, `$TEMP`, `/tmp`): `"temp_caches":
 	// ["jiti"]` for pi, whose extension loader writes each extension it compiles to
@@ -1610,6 +1616,9 @@ func (m *Manifest) InstallContributions() []Install {
 		}
 		if c.HerdrAgent != nil {
 			in.HerdrAgent = *c.HerdrAgent
+		}
+		if len(c.ResumeArgs) > 0 {
+			in.ResumeArgs = append([]string(nil), c.ResumeArgs...)
 		}
 		if len(c.TempCaches) > 0 {
 			in.TempCaches = append([]string(nil), c.TempCaches...)
@@ -4730,6 +4739,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	}
 	problems = append(problems, probeArgsProblems(label, c)...)
 	problems = append(problems, herdrAgentProblems(label, c)...)
+	problems = append(problems, resumeArgsProblems(label, c)...)
 	problems = append(problems, tempCachesProblems(label, c)...)
 	problems = append(problems, sandboxTmpdirEnvProblems(label, c)...)
 	problems = append(problems, versionsDirProblems(label, c)...)

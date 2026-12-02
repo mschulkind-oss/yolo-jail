@@ -287,6 +287,19 @@ var knownReleaseBreaks = []knownReleaseBreak{
 	{release: "v0.20.1", pack: "omp", problem: `unknown field "herdr_agent"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
 		repair: dropKey("herdr_agent")},
+	// Measured against v0.20.1 on 2026-12-02: claude, codex, and pi declare `resume_args` on their
+	// program contribution for host-built herdr resume commands (HR-D11). v0.20.1's strict program
+	// decoder skips a program carrying a field it does not know; an old jail keeps its staged tree
+	// on attach, and a fresh launch uses this tree's binaries, which read the key.
+	{release: "v0.20.1", pack: "claude", problem: `unknown field "resume_args"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("resume_args")},
+	{release: "v0.20.1", pack: "codex", problem: `unknown field "resume_args"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("resume_args")},
+	{release: "v0.20.1", pack: "pi", problem: `unknown field "resume_args"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("resume_args")},
 	// Measured against v0.20.1 on 2026-11-26: claude declares the pack-wide `update_probes`, the host a
 	// failed `claude install` is probed at (internal/packdecl/updateprobe.go). Top-level, so v0.20.1 ignores
 	// it and keeps Claude's program; an old jail handed the tree probes the installer's URL, as it did before

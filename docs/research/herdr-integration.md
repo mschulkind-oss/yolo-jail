@@ -3,18 +3,21 @@ title: "herdr: a terminal multiplexer for coding agents, and how yolo fits insid
 date: 2026-09-29
 status: accepted
 tags: [research, herdr, terminal, multiplexer, sessions, lifecycle, worktrees, host, notches, integration]
-summary: "herdr is a terminal multiplexer built for coding agents. A background server owns every pane's terminal, so agents keep running when the window closes, and herdr shows which agent is working, blocked or done. It sits beside yolo rather than competing with it: herdr is where the terminals live, and yolo is the environment each agent runs in. `yolo host -- <agent>` in a herdr pane already gets everything herdr offers. Option 2 (`herdragent.go`, ruled in core by OQ-HR1 on 2026-10-01) and `herdr_agent` (`packs/omp/pack.toml`, 2026-11-26) are built: when the launcher runs in a herdr pane and its command is a program a selected pack installs, it tells herdr which agent is inside and labels the pane as a jail. The keeper (`jail-lifetime-last-session-wins.md`, BUILT) now isolates container jails from pane-close signal forwarding (`--sig-proxy=false`). On 2026-12-02, OQ-HR2..OQ-HR4 were settled as designer decisions HR-D11..HR-D13 (reversible by the owner): host-built per-pane resume after Option 2, read-write mount of a linked worktree's common `.git` directory with a checkout host-path bind guard against `git worktree prune`, and no herdr handle or orchestration door into a jail. OQ-HR5..OQ-HR7 live in `herdr-agent-integration.md`, and OQ-HR8 was closed by owner ruling HR-D10."
-stage: DECIDED
-next: "Build Option 4 (linked-worktree common `.git` mount + checkout host-path bind guard, HR-D12) and Option 3 (host-built per-pane resume, HR-D11); complete the remaining §6 real-host, rootless podman, and Mac measurements. Option 2 (OQ-HR1) and `herdr_agent` are built; OQ-HR5..OQ-HR7 and OQ-HR9 are tracked in docs/design/herdr-agent-integration.md"
+summary: "herdr is a terminal multiplexer built for coding agents. A background server owns every pane's terminal, so agents keep running when the window closes, and herdr shows which agent is working, blocked or done. It sits beside yolo rather than competing with it: herdr is where the terminals live, and yolo is the environment each agent runs in. `yolo host -- <agent>` in a herdr pane already gets everything herdr offers. Option 2 (`herdragent.go`, ruled in core by OQ-HR1 on 2026-10-01), `herdr_agent` (`packs/omp/pack.toml`, 2026-11-26), Option 3 (host-built per-pane resume in `herdrresume.go` + `resume_args` on `claude`/`codex`/`pi` packs, HR-D11), and Option 4 (linked-worktree common `.git` mount + checkout host-path bind guard in `internal/paths/worktreegit.go`, `internal/cli/run/worktreegit.go`, and `internal/macosuser/seatbeltdeny.go`, HR-D12) are built. The keeper (`jail-lifetime-last-session-wins.md`, BUILT) isolates container jails from pane-close signal forwarding (`--sig-proxy=false`), and HR-D13 keeps herdr's socket and orchestration door out of jails. OQ-HR5..OQ-HR7 live in `herdr-agent-integration.md`, and OQ-HR8 was closed by owner ruling HR-D10."
+stage: BUILT
+next: "Complete the remaining §6 real-host, rootless podman, and Mac measurements. Option 2 (OQ-HR1), `herdr_agent`, Option 3 (HR-D11), and Option 4 (HR-D12) are built; OQ-HR5..OQ-HR7 and OQ-HR9 are tracked in docs/design/herdr-agent-integration.md"
 vantage:
   status-chip: true
 ---
 
 # herdr: a terminal multiplexer for coding agents, and how yolo fits inside its panes
 
-**Status:** 2026-12-02; research and settled integration decisions. Option 2 (`herdragent.go`,
-ruled in core by [OQ-HR1](#7-decision-ledger) on 2026-10-01; [built note](#built-2026-09-30)) and
-`herdr_agent` (`packs/omp/pack.toml`, 2026-11-26) are built; the keeper
+**Status:** 2026-12-02; `BUILT`. Option 2 (`herdragent.go`,
+ruled in core by [OQ-HR1](#7-decision-ledger) on 2026-10-01; [built note](#built-2026-09-30)),
+`herdr_agent` (`packs/omp/pack.toml`, 2026-11-26), Option 3 (host-built per-pane resume in
+`herdrresume.go` + `resume_args` on `claude`/`codex`/`pi`, [HR-D11](#HR-D11)), and Option 4
+(linked-worktree common `.git` mount + checkout host-path bind guard in `worktreegit.go` and
+Seatbelt `worktree-git-allow`, [HR-D12](#HR-D12)) are built; the keeper
 ([`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md)) is `BUILT`.
 Audited against `c7afd343a` on 2026-12-02: [OQ-HR2](#OQ-HR2)–[OQ-HR4](#OQ-HR4) are settled as
 designer decisions [HR-D11](#HR-D11)–[HR-D13](#HR-D13) (reversible by the owner),
@@ -156,9 +159,12 @@ channel, and the slice passes nothing of herdr's into the jail.
   [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md)) now runs
   one `setsid` background process per container jail with `--sig-proxy=false` on pid 1, so no pane
   close reaches it.
-- After a herdr restart, jail panes come back as empty shells until Option 3 ships
-  ([HR-D11](#HR-D11)).
-- herdr's worktrees break git inside a container jail until Option 4 ships ([HR-D12](#HR-D12)).
+- Option 3 ([HR-D11](#HR-D11), built 2026-12-02) reports host-built per-pane resume commands via
+  `herdr pane report-agent-session` when a jailed agent writes a validated session id to
+  `<workspace>/.yolo/herdr-resume/<YOLO_SESSION_ID>`.
+- Option 4 ([HR-D12](#HR-D12), built 2026-12-02) mounts a linked worktree's outside common `.git`
+  directory read-write (with a non-colliding host-path checkout bind guard in container jails and
+  a matching Seatbelt allowance on macos-user).
 
 > [!CAUTION]
 > **Never hand a jail herdr's socket.** Its only lock is the socket file's `0600` mode. Anything
@@ -1117,15 +1123,17 @@ and whether the status came from the hint or from the self-report.
     recent conversation in the workspace, is wrong.
 - **You see:** after a reboot, each jail pane starts again in its own conversation, 100 ms apart.
   The first pane launches the jail fresh and the rest attach.
-- **Cost: medium.** **Settled ([HR-D11](#HR-D11), designer decision 2026-12-02, reversible by the
-  owner):** Option C — report `yolo <flags> -- <program> <resume-args> <id>`, built on the host per
-  [HR-D7](#HR-D7), as the next slice after Option 2 (which is now built), keeping Option A (report
-  nothing) until built and never Option B. Pure vs. effectful split: validating the session id
-  against a strict character set and assembling the resume argv from the pack's declared template
-  are pure functions; reading the per-session file (`O_NOFOLLOW`) and calling
-  `herdr pane report-agent-session` (using `herdr` on `PATH`, bounded by `herdrTimeout`, never
-  failing the launch) are effectful host steps. Missing, unreadable, or invalid session ids report
-  nothing.
+- **Cost: medium.** **Built 2026-12-02 ([HR-D11](#HR-D11)):**
+  [`internal/packdecl/herdragent.go`](../../internal/packdecl/herdragent.go) (`resume_args`
+  validation with `{id}` placeholder), [`internal/packload/packload.go`](../../internal/packload/packload.go)
+  (`Pack.ResumeArgsFor`), `resume_args` declared on `packs/claude/pack.toml`,
+  `packs/codex/pack.toml`, and `packs/pi/pack.toml`, and
+  [`internal/cli/run/herdrresume.go`](../../internal/cli/run/herdrresume.go) (pure
+  `ValidHerdrSessionID` + `BuildHerdrResumeArgv`; effectful `O_NOFOLLOW` reader on
+  `<workspace>/.yolo/herdr-resume/<sessionKey>`, background watcher started under `herdrPane` and
+  stopped/cleaned up on `releaseHerdrAgent`, calling `herdr pane report-agent-session` on `PATH`
+  bounded by `herdrTimeout`, never failing the launch). Missing, unreadable, symlinked, or invalid
+  session ids report nothing.
 
 #### Four panes after a reboot: the scenario and each answer
 
@@ -1158,23 +1166,19 @@ cheap variant has a cost.
     ([`workspacescope.go`](../../internal/paths/workspacescope.go)).
 - **You see:** git works in a herdr worktree jail, and the launch prints one line naming the extra
   mount.
-- **Cost: small to medium.** **Settled ([HR-D12](#HR-D12), designer decision 2026-12-02,
-  reversible by the owner):** Option A — when the workspace is a linked git worktree whose common
-  `.git` directory lies outside the workspace, mount that common `.git` directory at its host path
-  read-write and disclose the extra mount at launch, paired with the **second-bind guard** below
-  (bind the worktree checkout read-write at its host path beside `/workspace` whenever that host
-  path does not collide with a reserved container path such as `/workspace`, `/home/agent`,
-  `/opt/yolo-jail`, `/run`, `/tmp`, `/etc`, `/usr`, `/bin`, `/lib`, `/var`, `/proc`, `/sys`, or
-  `/dev`). That clears `prunable` without mutating host git lock files or interfering with
-  `herdr worktree remove`, and grants no host path beyond what `/workspace` already mounts.
-  Pure vs. effectful split: parsing `.git` / `gitdir` / `commondir`, checking the credential
-  boundary (`paths.WritableSourceScopeBreach`), and checking container-path collisions are pure
-  decisions; emitting the bind-mount args, Seatbelt profile allowance, and launch disclosure line
-  are effectful. If the common `.git` directory breaches the credential boundary, the extra mount
-  is refused and the launch emits Option B's actionable warning naming `yolo host` or a worktree
-  under `$YOLO_DURABLE_DIR`. On macos-user (`seatbelt-self` and `seatbelt-yolo-account`), the
-  Seatbelt profile gets the matching read-write allowance (the checkout is already at its host path
-  there, so no second bind is needed). Safehouse ships the same read-write common-directory grant
+- **Cost: small to medium.** **Built 2026-12-02 ([HR-D12](#HR-D12)):**
+  [`internal/paths/worktreegit.go`](../../internal/paths/worktreegit.go) (pure `ParseGitFileDir`,
+  `ResolveWorktreeCommonDir`, `ContainerPathCollidesReserved`, and `DiscoverLinkedWorktreeGit`
+  with `WritableSourceScopeBreach`), [`internal/cli/run/worktreegit.go`](../../internal/cli/run/worktreegit.go)
+  (wired into `assemble.go`: mounts the outside common `.git` directory read-write, binds the
+  worktree checkout at its host path beside `/workspace` whenever it does not collide with
+  reserved container paths, discloses the mount at launch, and refuses credential-boundary paths
+  with Option B's actionable warning naming `yolo host` or `$YOLO_DURABLE_DIR`), and
+  [`internal/macosuser/seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go) +
+  [`internal/macosuser/runplan.go`](../../internal/macosuser/runplan.go) +
+  [`internal/macosuser/orchestrator.go`](../../internal/macosuser/orchestrator.go) (Seatbelt
+  `worktree-git-allow` read-write grant + ancestor metadata traversal and disclosure/refusal).
+  Safehouse ships the same read-write common-directory grant
   ([`sandvault-safehouse-compat.md`](../design/sandvault-safehouse-compat.md#9-what-yolo-should-adopt-from-each-tool)). Rootless
   podman uid-mapping / `safe.directory` behavior remains to be verified on a real rootless host
   ([§6](#6-what-is-unmeasured) item 8).
@@ -1576,10 +1580,12 @@ a real herdr must still confirm the pane is identified.
   2026-11-26: the jail this research ran in was started from a herdr pane, and its environment has
   `TERM_PROGRAM=herdr` and no `HERDR_*` variable.
 - **What does cross is host-side.** The launcher itself runs `herdr pane report-agent` and
-  `report-metadata` from the host ([`herdragent.go:117`](../../internal/cli/run/herdragent.go)), and
-  `HERDR_AGENT` rides only the runtime client's environment (`herdragent.go:115`). That is a
-  working identity-and-label channel. It carries no agent-originated state, and it reports no
-  resume command: `rg 'resume_argv|report-agent-session' internal` finds no non-test hit.
+  `report-metadata` from the host ([`herdragent.go`](../../internal/cli/run/herdragent.go)),
+  `HERDR_AGENT` rides only the runtime client's environment, and (since 2026-12-02,
+  [HR-D11](#HR-D11)) `herdrresume.go` reports host-built resume commands via
+  `herdr pane report-agent-session` when a jailed agent writes a validated session id. That is a
+  working host-side identity, label, and resume channel; it carries no agent-originated state
+  reports.
 - **A Unix socket could not cross on every backend anyway.** On macOS with podman or Apple
   Container a socket's inode crosses a virtiofs share but the connection does not
   ([`loophole-transport.md:56`](../reference/loophole-transport.md)). yolo's answer is

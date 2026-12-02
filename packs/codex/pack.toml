@@ -36,6 +36,7 @@ login_hint = "codex mcp login {name}"
 #   pacman: https://archlinux.org/packages/extra/x86_64/openai-codex/files/ (usr/bin/codex)
 [[program]]
 bin = "codex"
+resume_args = ["resume", "{id}"]
 install = { default = false, brew-cask = "codex", pacman = "openai-codex" }
 # Codex's native provider map in both checked public tags (read 2026-10-09):
 # https://github.com/openai/codex/blob/rust-v0.158.0/codex-rs/model-provider-info/src/lib.rs#L643-L675

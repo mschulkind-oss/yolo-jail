@@ -426,6 +426,9 @@ type Install struct {
 	// HerdrAgent is the name herdr knows the program by, "" when it declares none (the launcher
 	// then reports Bin). The Contribution field of the same name carries the reasoning.
 	HerdrAgent string `json:"herdr_agent,omitempty"`
+	// ResumeArgs is the argument template for host-built herdr resume commands (HR-D11),
+	// containing `{id}` where the validated session id is substituted.
+	ResumeArgs []string `json:"resume_args,omitempty"`
 	// VersionCompatibility is populated from pack-owned compatibility data when the selected
 	// program's launcher is generated. It is not a program manifest field.
 	VersionCompatibility *VersionCompatibility `json:"-"`

@@ -1215,6 +1215,21 @@ func (p *Pack) HerdrAgentFor(bin string) (string, bool) {
 	return "", false
 }
 
+// ResumeArgsFor reports whether this pack installs bin and declares a `resume_args` template
+// for host-built herdr resume commands (HR-D11, packdecl.Contribution.ResumeArgs).
+func (p *Pack) ResumeArgsFor(bin string) ([]string, bool) {
+	for _, in := range p.Decl.InstallContributions() {
+		if in.Bin == "" || in.Bin != bin {
+			continue
+		}
+		if len(in.ResumeArgs) == 0 {
+			return nil, false
+		}
+		return append([]string(nil), in.ResumeArgs...), true
+	}
+	return nil, false
+}
+
 // LoadDir reads a pack from a directory. A missing pack.json is fine and yields an
 // empty declaration.
 //

@@ -146,6 +146,37 @@ type ProfileParams struct {
 	// HostSoftware are the host install trees the sandbox may read (and so run from):
 	// install trees such as /opt/homebrew, never a parent such as /opt (OQ-MM2).
 	HostSoftware []string
+	// WorktreeGitDir is the resolved host path of a linked git worktree's outside common
+	// `.git` directory (docs/research/herdr-integration.md §4.5, HR-D12), opened read-write
+	// with metadata-only traversal on its ancestors. Empty for normal repositories and for
+	// any common directory that breaches the credential boundary.
+	WorktreeGitDir string
+}
+
+// WorktreeGitAllowID is the profile id of the block worktreeGitAllow renders.
+const WorktreeGitAllowID = "worktree-git-allow"
+
+// worktreeGitAllow renders the Seatbelt read-write grant for a linked worktree's outside
+// common `.git` directory plus metadata-only traversal on its ancestors, or "" when empty.
+func worktreeGitAllow(dir string) string {
+	clean := absClean(dir)
+	if clean == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n;; [yolo] Linked git worktree's outside common .git directory (HR-D12), read-write.\n" +
+		";; #seatbelt-test-id:" + WorktreeGitAllowID + "#\n" +
+		"(allow file-read* file-write*\n" +
+		"    (subpath " + sbplStr(clean) + "))\n")
+	var meta strings.Builder
+	for anc := path.Dir(clean); anc != "/"; anc = path.Dir(anc) {
+		meta.WriteString("    (literal " + sbplStr(anc) + ")\n")
+	}
+	if meta.Len() > 0 {
+		b.WriteString(";; [yolo] Metadata-only traversal on the common .git directory's ancestors.\n" +
+			form("allow file-read-metadata", meta.String()))
+	}
+	return b.String()
 }
 
 // WithProductionRulings returns p with the two pending rulings set to their production values
@@ -323,6 +354,8 @@ func DenyDefaultProfile(p ProfileParams) string {
 	// The shared package caches (MMP-D12), read-write: with the other write allows, so the
 	// write carve-outs below stay terminal, and before the closing denies, which still beat it.
 	b.WriteString(CacheAliasAllow(p.CacheAliases))
+	// A linked git worktree's outside common `.git` directory (HR-D12), read-write.
+	b.WriteString(worktreeGitAllow(p.WorktreeGitDir))
 	if ws != "" {
 		b.WriteString(readonlyDenies(ws, p.ReadonlyRels, p.ReadonlyTargets))
 	}

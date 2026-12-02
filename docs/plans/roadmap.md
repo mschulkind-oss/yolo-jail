@@ -331,17 +331,17 @@ needs a ruling or a Mac sits in the others.
      pane; once confirmed, add the mount recipe to
      [`userguide/guides/image-paste.md`](../../userguide/guides/image-paste.md).
    - [herdr integration (`OQ-HR1`, `HR-D1`–`HR-D13`)](../research/herdr-integration.md#7-decision-ledger):
-     Option 2 (`internal/cli/run/herdragent.go`, ruled in core by [OQ-HR1](../research/herdr-integration.md#7-decision-ledger)), `herdr_agent = "omp"`
-     (`packs/omp/pack.toml`), and the keeper (`jail-lifetime-last-session-wins.md`, `--sig-proxy=false`)
-     are built; [OQ-HR2](../research/herdr-integration.md#OQ-HR2)–[OQ-HR4](../research/herdr-integration.md#OQ-HR4)
-     are settled 2026-12-02 as designer decisions
-     [HR-D11](../research/herdr-integration.md#HR-D11)–[HR-D13](../research/herdr-integration.md#HR-D13)
-     (reversible by the owner): Option 3 host-built per-pane resume per `HR-D7` (report nothing until
-     built), Option 4 read-write mount of a linked worktree's outside common `.git` directory with a
-     checkout host-path bind guard against `git worktree prune` (refusing credential-boundary paths
-     with Option B's warning), and no herdr handle or orchestration door into a jail (`HR-D2` stands).
-     Next step: build Option 4 (worktree `.git` mount) and Option 3 (host-built resume), and run the
-     remaining [§6](../research/herdr-integration.md#6-what-is-unmeasured) real-host, rootless podman, and Mac measurements.
+     `BUILT`. Option 2 (`internal/cli/run/herdragent.go`, ruled in core by [OQ-HR1](../research/herdr-integration.md#7-decision-ledger)),
+     `herdr_agent = "omp"` (`packs/omp/pack.toml`), the keeper (`jail-lifetime-last-session-wins.md`,
+     `--sig-proxy=false`), Option 3 (host-built per-pane resume in `internal/cli/run/herdrresume.go`
+     and `resume_args` on `claude`/`codex`/`pi` packs, [HR-D11](../research/herdr-integration.md#HR-D11)),
+     and Option 4 (linked-worktree outside common `.git` read-write mount + checkout host-path bind
+     guard in `internal/paths/worktreegit.go`, `internal/cli/run/worktreegit.go`, and Seatbelt
+     `worktree-git-allow`, refusing credential-boundary paths with Option B's warning,
+     [HR-D12](../research/herdr-integration.md#HR-D12)) are built; no herdr handle or orchestration
+     door crosses into a jail ([HR-D13](../research/herdr-integration.md#HR-D13), `HR-D2` stands).
+     Next step: run the remaining [§6](../research/herdr-integration.md#6-what-is-unmeasured)
+     real-host, rootless podman, and Mac measurements.
    - [herdr per-agent integration (`HAI-D1`–`HAI-D12`)](../design/herdr-agent-integration.md#13-decision-ledger):
      Nothing built yet; [OQ-HR5](../design/herdr-agent-integration.md#OQ-HR5),
      [OQ-HR6](../design/herdr-agent-integration.md#OQ-HR6),
