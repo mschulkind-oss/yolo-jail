@@ -393,9 +393,8 @@ needs a ruling or a Mac sits in the others.
      ordinary Linux rootless Podman (`podman-self`) with nested `/mise` and sealed builds
      preserved, fail-closed live-container `/mise` cutover refusal on fresh launch (disclosure
      warning on attach), and external-store / inactive-default exclusion from
-     `yolo prune --dedup-global`. Next step: a planner completes
-     [the companion plan sketch](shared-tool-store-relocation.md) against the current tree and
-     implements `STR-D1`–`STR-D6`.
+     `yolo prune --dedup-global`. Next step: implement `STR-D1`–`STR-D6` following
+     [the completed implementation plan](shared-tool-store-relocation.md).
 
 ## Independent design review
 

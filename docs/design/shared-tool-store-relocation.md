@@ -2,7 +2,7 @@
 title: "One configured home for jail tools — without moving the host's mise"
 status: accepted
 stage: DECIDED
-next: "Complete the companion plan sketch (docs/plans/shared-tool-store-relocation.md) against the current tree and implement STR-D1–STR-D6"
+next: "Implement STR-D1–STR-D6 following docs/plans/shared-tool-store-relocation.md"
 tags: [design, storage, mise, relocation]
 summary: "Design for selecting one trusted host directory (`mise_store`) as the shared Linux rootless-Podman jail mise/Rust/Cargo store, while preserving /mise and leaving host mise untouched. Designer decisions STR-D1–STR-D6 (2026-12-02) settle OQ-STR1–OQ-STR6 and are reversible by the owner."
 ---
@@ -23,7 +23,7 @@ summary: "Design for selecting one trusted host directory (`mise_store`) as the 
 
 **Needs your ruling:** None. Every question is settled ([Decision Ledger](#7-decision-ledger)); [STR-D1](#STR-D1)–[STR-D6](#STR-D6) are designer decisions that the owner may overturn.
 
-**Reads with:** [`../plans/shared-tool-store-relocation.md`](../plans/shared-tool-store-relocation.md) (companion plan sketch — incomplete until a planner completes it against the tree), [`../reference/storage-and-config.md`](../reference/storage-and-config.md) (scope and current path contracts), [`../plans/cache-relocation.md`](../plans/cache-relocation.md) (the distinct `cache_relocations` map), [`storage-tiers.md`](storage-tiers.md) (workspace-tier storage design and Linux mountinfo measurements).
+**Reads with:** [`../plans/shared-tool-store-relocation.md`](../plans/shared-tool-store-relocation.md) (completed implementation plan against `07ff6c6f5ba9`), [`../reference/storage-and-config.md`](../reference/storage-and-config.md) (scope and current path contracts), [`../plans/cache-relocation.md`](../plans/cache-relocation.md) (the distinct `cache_relocations` map), [`storage-tiers.md`](storage-tiers.md) (workspace-tier storage design and Linux mountinfo measurements).
 
 ---
 
