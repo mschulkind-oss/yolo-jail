@@ -1,38 +1,16 @@
 ---
 title: "CLI visual polish — color to guide the eye"
-status: accepted
+status: in-review
 stage: DESIGN
-next: "Everything but the frozen `yolo run` progress lines is done; those wait on OQ-VP1"
+next: "Rule OQ-VP1 (whether the frozen `yolo run` progress lines may change bytes to take color); everything else in this plan is built"
 tags: [plan, cli, color, polish]
 ---
 
 # Plan: CLI visual polish — color to guide the eye
 
-**Status:** in progress; only the frozen run progress lines remain. **Group A is done as of 2026-10-01**: `yolo loopholes
-status` and then `yolo loopholes list` color through `Deps.Color` and a `richtext.Printer` now,
-`ps` having landed earlier. Before 2026-10-01 no item had moved since 2026-07-21 (re-checked
-2026-09-24, when this doc's line-number anchors were replaced by symbol names because they had
-drifted, and again 2026-09-30). `broker status` below is now `yolo host-daemon status`; the `broker` spelling
-survives as an alias for the Claude broker (2026-09-20). One item in
-the "remaining" list below is now unbuildable as written: `builder` polish, because `yolo builder`
-and `internal/builder` were **deleted** on 2026-07-23 when the container builder became the sole
-builder. Audit complete (2026-07-20); top surfaces landed
-(2026-07-21): the richtext palette gained blue+magenta; `yolo --help` routes
-through the renderer (bold headers, cyan command names); `config render
---explain` is syntax-highlighted provenance (one hue per layer); `yolo ps` is
-colored (dim/red/yellow, bold header, TTY-gated, byte-parity locked). `check`
-keeps its own richer private ANSI (background/inverse badges richtext lacks) —
-left as-is per the palette-gaps note. Config help and `init`/`init-user-config`
-status lines are now colored additively (2026-10-08), the Group C color halves (2026-11-12), and Group C's glyphs and status column (2026-11-13); the one remaining candidate
-is the run-boot frozen lines, still needing sign-off. The invariant's `NO_COLOR` clause, unbuilt until then, is
-enforced by one gate since 2026-09-26 — see
-[Implementation decisions](#implementation-decisions--no_color-2026-09-26), which also names
-the one gap left. This is the *content* follow-on to the color-*rendering*
-mechanism, which [cli-color.md](../reference/cli-color.md) describes (rich
-markup renders to ANSI on a terminal via `internal/richtext` instead of being
-stripped unconditionally); this plan spends that capability by
-making every `yolo` CLI surface actually colorful, scannable, and eye-friendly
-(a syntax-highlighting feel). Jail-testable end-to-end (no host needed).
+**Status:** 2026-12-02 (audited against `1a8f86dda`). Everything except the frozen `yolo run` progress lines is built: palette extension (`6be7884`), `--help` and `surface render --explain` (`59568e4`), `yolo ps` (`d71dba3`), `NO_COLOR` gate unification (2026-09-26), `loopholes status` and `loopholes list` (2026-10-01), config help and `init`/`init-user-config` status lines (2026-10-08), startup/launch banners (`eb9697b77`), Group C colors (2026-11-12), and Group C glyphs and status column (2026-11-13). `check` keeps its own richer private ANSI (background/inverse badges richtext lacks) — left as-is per the palette-gaps note. `yolo builder` and `internal/builder` were deleted on 2026-07-23 when the container builder became the sole builder, so builder polish is dropped. `broker status` is now `yolo host-daemon status` (with `broker` surviving as an alias for the Claude broker). The invariant's `NO_COLOR` clause is enforced by one gate — see [Implementation decisions](#implementation-decisions--no_color-2026-09-26), which also names the one terminal-half gap left. This is the *content* follow-on to the color-*rendering* mechanism in [cli-color.md](../reference/cli-color.md).
+
+**Needs your ruling:** [OQ-VP1](#OQ-VP1).
 
 ## Goal
 
@@ -83,14 +61,14 @@ made the ruled behavior work. None is a product ruling.
 
 | # | Decision | Why |
 | :--- | :--- | :--- |
-| 1 | **One gate.** `tty.Color(getenv, requested, terminal)` decides every stream yolo writes. `tty.NoColor(getenv)` is the only reader of the variable, and `Color` is built on it. In package `cli`, `colorForWriter` is the one color decision, and every entry point writing to stdout asks it. `yolo config` asks it once, in its dispatch, and hands the answer to all seven verbs that color. | "Honor `NO_COLOR`" is one rule. Written into each gate separately, one gets missed — and before this, every one was. |
+| 1 | **One gate.** `tty.Color(getenv, requested, terminal)` decides every stream yolo writes. `tty.NoColor(getenv)` is the only reader of the variable, and `Color` is built on it. In package `cli`, `colorForWriter` is the one color decision, and every entry point writing to stdout asks it. `yolo config` (`configColorVerbs`: `drift`, `apply`, with `apply` receiving ungated `true` so its stderr and stdout printers gate themselves independently) and `yolo surface` (`surfaceColorVerbs`: `render`, `ls`, `diff`, `reset`, `capture`, `promote`) each resolve color once in their dispatch. | "Honor `NO_COLOR`" is one rule. Written into each gate separately, one gets missed — and before this, every one was. |
 | 2 | **An empty value counts as unset.** `NO_COLOR= yolo check` colors. | The convention's own definition of "set". |
 | 3 | **The environment read is the one the command already reads.** The run pipeline and `check` read `NO_COLOR` through their injected `Options.Getenv`, and macos-user through `Deps.Getenv`; its provisioning stage's line reads the env the sandbox will run in. Everything else reads the process environment. | One invocation reads one environment, and a test's fake environment decides color the way it decides everything else. |
 | 4 | **Text another process prints takes only the `NoColor` half.** That is the generated container script's three lines (`📦 Provisioning tools...`, the provisioning failure line, `⚡ Executing`), the macos-user provisioning stage's failure line, and the entrypoint's exec-into `⚡ Executing` line. With `NO_COLOR` unset their bytes are unchanged, so `internal/cli/run/testdata/final_cmd_bash.txt` did not move. | They print from a stream the deciding process cannot probe, and they were never terminal-gated. `provision.Script` therefore takes the decision as a parameter rather than making it. |
 | 5 | **`NO_COLOR` crosses into the jail**, beside `TERM` and `COLORTERM`: as `-e NO_COLOR=<value>` on a container launch and on an attach's `exec`, and in the session env file on macos-user. It crosses only when non-empty. **An attach decides for its own session.** When the attaching `yolo` has no `NO_COLOR` but the running container's environment shows a non-empty one, the `exec` passes `-e NO_COLOR=`. | The in-jail `yolo`, the entrypoint and the prompt read it there. A running container keeps its launch environment, so the attach carries it too. Without the empty pair, a jail launched with `NO_COLOR` would stay colorless on every later attach while the host half of that attach colored, so one invocation would read two environments (decision 3). The value is empty because the convention counts empty as unset and `podman exec` cannot remove a variable. A jail launched without `NO_COLOR` never gets the empty pair, and neither does an attach whose inspect returned nothing, which proves nothing. The consequence is deliberate: an agent CLI that honors the convention also sees it, which is what setting it asks. |
 | 6 | **The jail's shell honors it at start.** The generated `.bashrc` defines the prompt colors and the `ls --color=auto` alias only when `NO_COLOR` is unset or empty. | The prompt is color yolo adds. GNU `ls` does not read the variable, so the alias is what has to be withheld. |
 | 7 | **`NO_COLOR` changes color and nothing else.** It never changes whether yolo is interactive (the run's `-t` flag, its prompts), never touches JSON output (already colorless), and never suppresses ttyproxy's terminal reset. | `isTTYStdout` stays the interaction probe. The reset *clears* attributes a child left set; the convention is about adding them. |
-| 8 | **Enforced by an inventory and by driven tests**, not by review. `TestEveryColorEmitterIsInventoried` (in `internal/tty`) lists every file whose string literals hold an ANSI escape, together with the gate that governs it, and fails on an unlisted one. `TestNoPrivateTerminalProbe` fails on a terminal probe outside `internal/tty`. Each gate has a test that drives it with and without `NO_COLOR`, and so does each place a command decides color: `TestEveryCommandHonorsNoColor` runs package `cli`'s entry points, and `TestEveryConfigVerbTakesTheOneColorDecision` covers the `yolo config` verbs. The unset run is the control, so the veto cannot pass on output that never colored. | Two private copies of the probe, `prune`'s and ttyproxy's, survived the color audit's record that the probe was unified (`cli-color-audit.md`, retired 2026-09-27; `git log -- docs/plans/cli-color-audit.md`). A gate's own test pins only the gate. A review on 2026-09-26 found six `yolo config` verbs and the set-wide `yolo host-daemon status` report each deciding color at a call site no test drove, so the verbs now share one decision and the report has its own test. The inventory reads string literals, so it cannot see color that another program draws (decision 9). |
+| 8 | **Enforced by an inventory and by driven tests**, not by review. `TestEveryColorEmitterIsInventoried` (in `internal/tty`) lists every file whose string literals hold an ANSI escape, together with the gate that governs it, and fails on an unlisted one. `TestNoPrivateTerminalProbe` fails on a terminal probe outside `internal/tty`. Each gate has a test that drives it with and without `NO_COLOR`, and so does each place a command decides color: `TestEveryCommandHonorsNoColor` runs package `cli`'s entry points, `TestConfigAndSurfaceVerbTakesTheOneColorDecision` covers `configColorVerbs` and `surfaceColorVerbs`, and `TestConfigApplyDispatchPassesUngatedColorIntent` pins `config apply`'s ungated intent. The unset run is the control, so the veto cannot pass on output that never colored. | Two private copies of the probe, `prune`'s and ttyproxy's, survived the color audit's record that the probe was unified (`cli-color-audit.md`, retired 2026-09-27; `git log -- docs/plans/cli-color-audit.md`). A gate's own test pins only the gate. A review on 2026-09-26 found six `yolo config` verbs and the set-wide `yolo host-daemon status` report each deciding color at a call site no test drove, so the verbs now share one decision and the report has its own test. The inventory reads string literals, so it cannot see color that another program draws (decision 9). |
 | 9 | **The terminal jail indicator's red honors it.** The red kitty tab and the red tmux pane border that `SetupJailIndicator` sets around a launch take `tty.NoColor` over the process environment. Under `NO_COLOR` the tab keeps its `🔒 JAIL <project>` title and the pane its border line and text. Kitty's restore then skips its color reset. The tmux style options are still captured and restored. | kitty or tmux draws the indicator, so yolo writes no ANSI escape and the inventory cannot see it. The red is still color yolo adds, so it goes through the gate. The words carry the jail signal and the red only repeats it, so withholding the red loses nothing. A reset to `none` would clear a tab color the user chose. Restoring the tmux styles still heals a red border that an earlier colored launch left behind. |
 
 Two defects surfaced on the way and are fixed by the same routing: `yolo capture` and the
@@ -127,15 +105,15 @@ scan target (e.g. `--help` command names).
 `blue`, `magenta`, `cyan` (`ansiForTag`, `internal/richtext/richtext.go`) — 6 true hues plus 2
 modifiers, no background/inverse. One audited surface still wants more than that:
 
-1. **`config render --explain` — one hue per provenance layer. RESOLVED.**
+1. **`surface render --explain` (formerly `config render --explain`) — one hue per provenance layer. RESOLVED.**
    Option (a) shipped: richtext gained `magenta` (ANSI 35) + `blue` (ANSI 34) in
-   6be7884, and `--explain` took the one-hue-per-layer route in 59568e4 —
-   `colorLayer` (config.go) maps `defaults`→`[dim]`, `host`→`[blue]`,
-   `workspace`→`[cyan]`, `overlay`→`[magenta]`, `managed`→`[green]`, so the
-   closed layer set gets one distinct color each. (It was six layers and six
-   hues when this was written; `transform`→`[yellow]` went with the Lua
-   transform on 2026-09-11 — [`OQ-LT1`](../reference/pack-system.md#oq-lt1) — so the palette now has a
-   hue to spare rather than a gap.)
+   `6be7884`, and `--explain` took the one-hue-per-layer route in `59568e4` —
+   `colorLayer` (`internal/cli/config.go`) maps `defaults`→`[dim]`,
+   `host`→`[blue]`, `workspace`→`[cyan]`, `overlay`→`[magenta]`,
+   `managed`→`[green]`, and pack contributions (`config-overlay`, `config-list`)→`[yellow]`,
+   so every provenance layer gets a distinct hue. (The earlier `transform`→`[yellow]`
+   layer was removed with the Lua transform on 2026-09-11 — [`OQ-LT1`](../reference/pack-system.md#oq-lt1) —
+   and pack contributions now use `[yellow]`.)
 2. **`check` badges use background/inverse video. (still open.)**
    `internal/cli/check/reporter.go` renders `[FAIL]` white-on-red and `[WARN]` black-on-yellow
    via its own ANSI constants — backgrounds richtext cannot express. This is only
@@ -152,10 +130,10 @@ fits the existing 8 tags.
 ## The one structural change — `yolo --help` (DONE)
 
 Unlike the other items (which just wrap existing tags around existing text),
-`yolo --help` needed a **mechanism** change, now landed in 59568e4. `usageText()`
-(`help.go`) emits rich tags (`[bold]` section headers, `[cyan]` command
+`yolo --help` needed a **mechanism** change, now landed in `59568e4`. `usageText()`
+(`internal/cli/help.go`) emits rich tags (`[bold]` section headers, `[cyan]` command
 names) and is rendered at the print site via
-`richtext.Render(usageText(), isTTY(os.Stdout))` (cli.go, in the
+`richtext.Render(usageText(), colorForWriter(os.Stdout))` (`internal/cli/cli.go`, in the
 `wantsTopLevelHelp` branch) — the plain path strips the tags so `help_test.go`'s
 substring assertions keep passing.
 
@@ -204,31 +182,31 @@ Highest value, low risk (text stays byte-identical after strip).
   `TestListEmptyStateColorsItsSourceLabels` does the same for the empty state, and the
   `loopholes list` row in `TestEveryCommandHonorsNoColor` drives the front door's decision for
   this verb.
-- [x] **`yolo ps`** (ps.go + runtime/display.go RenderPsTable) — **DONE
-  (d71dba3), listed in the Status header.** A color gate + `richtext.Printer`
-  are now wired into `psDeps` (ps.go: `richtext.Printer{W: deps.Out, Color:
-  deps.Color}`), TTY-resolved via `colorForWriter(os.Stdout)`. The framing lines
-  are colored — bold header row, `[dim]No running jails.[/dim]`, the
-  `[yellow]⚠  %d problem jail(s):[/yellow]` block with `[red]` reason rows, the
-  `[dim]Run 'yolo doctor' to clean up[/dim]` hint, and the `[red]Could not
-  query…[/red]` runtime-error line. `TestPsColorParity` (ps_test.go) locks the
-  additive-color/byte-parity contract.
+- [x] **`yolo ps`** (`internal/cli/ps.go` + `internal/runtime/display.go` `RenderPsTable`) — **DONE
+  (`d71dba3`), listed in the Status header.** A color gate + `richtext.Printer`
+  are wired into `psDeps` (`richtext.Printer{W: deps.Out, Color: deps.Color}`),
+  resolved via `colorForWriter(os.Stdout)`. The framing lines are colored — bold
+  header row, `[dim]` empty-state and unknown-setup/unanswered-runtime notes,
+  `[yellow]%d problem(s):[/yellow]` with `[red]` problem rows, and `[red]`
+  unconfirmed/unlisted runtime-error lines. `TestPsProblemsNameTheirNextStep`
+  (`internal/cli/ps_test.go`) locks the additive-color/byte-parity contract, and
+  `TestPsRealDepsHonorsNoColor` (`internal/cli/nocolor_test.go`) pins the `NO_COLOR` gate.
 
 ### Group B — YELLOW: partial or plain, mostly additive
 
-- [x] **`config render --explain` layer column** (`renderSurface` and
-  `colorLayer` in `config.go`, plus `ProvenanceLines` in `agentcfg/compose.go`) —
-  **DONE (59568e4).** `renderSurface` builds a `richtext.Printer{W: out, Color:
+- [x] **`surface render --explain` (formerly `config render --explain`) layer column** (`renderSurface` and
+  `colorLayer` in `internal/cli/config.go`, plus `ProvenanceLines` in `internal/agentcfg/compose.go`) —
+  **DONE (`59568e4`).** `renderSurface` builds a `richtext.Printer{W: out, Color:
   color}`, cyans each key, and runs the LAYER token through `colorLayer`, which
   gives one hue per layer (palette gap #1 resolved via the extended palette). The
   output now scans like syntax highlighting — which keys `managed` clobbered vs
-  came from `host`/`workspace`.
-- [x] **`yolo --help`** (`usageText` in `help.go`, rendered at cli.go via
-  `richtext.Render(usageText(), isTTY(os.Stdout))`) — **DONE (59568e4).**
+  came from `host`/`workspace`/pack contributions.
+- [x] **`yolo --help`** (`usageText` in `internal/cli/help.go`, rendered at `internal/cli/cli.go` via
+  `richtext.Render(usageText(), colorForWriter(os.Stdout))`) — **DONE (`59568e4`).**
   `usageText` emits `[bold]` headers (`Usage:`/`Commands:`), `[cyan]` on each
   command NAME (the scan target), the literal `yolo --`/subcommand usage
   tokens, and the trailing `yolo <subcommand> --help` pointer. The
-  print site is TTY-gated so stripped output stays byte-identical.
+  print site is gated on `colorForWriter(os.Stdout)` so stripped output stays byte-identical.
 - [x] **`config --help` / `configUsage`** (`config.go`) — **DONE
   (2026-10-08).** `writeConfigUsage` colors the existing headers, command tokens
   and flags on a terminal; `TestConfigHelpColorsWithoutChangingItsPlainBytes`
@@ -237,7 +215,7 @@ Highest value, low risk (text stays byte-identical after strip).
   **DONE (2026-10-08).** Created lines are green, `already exists` is yellow and
   errors are bold red. The richtext tags are rendered around trusted style text,
   leaving paths and filesystem errors literal and preserving stripped bytes.
-- [ ] **`yolo run` progress sub-steps** (`provision.Script` in `internal/provision/provision.go`) —
+- [ ] **`yolo run` progress sub-steps** (`StepAnnounceMiseInstall` and `StepAnnounceBootstrap`, wrapped by `provision.Script` in `internal/provision/provision.go`) —
   **Impact: med · Effort: med, FROZEN BYTES.** The `↳ mise install` and
   `↳ bootstrap` phase lines render as flat plain text against mise's own
   chatter; give them `[cyan]` or `[bold]` so each phase boundary reads as a
