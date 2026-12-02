@@ -143,6 +143,18 @@ needs a ruling or a Mac sits in the others.
      expose many uniquely named slots while keeping the one-`files`-tree-per-pack-per-slot rule.
      Unblocks the companion implementation plan, slices 1–4, and
      [the pi extension-tree rework](../design/pi-pack-extensions.md).
+   - [Workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../design/workspace-packs.md#decision-ledger):
+     [OQ-WP1](../design/workspace-packs.md#OQ-WP1)–[OQ-WP5](../design/workspace-packs.md#OQ-WP5)
+     are settled as designer decisions [WP-D1](../design/workspace-packs.md#WP-D1)–[WP-D5](../design/workspace-packs.md#WP-D5)
+     (reversible by the owner): admit shipped packs by bare name whose contributions (and `needs`
+     closure) stay inside the jail (default-refused verdicts on `packdecl.footprints` and
+     `KnownHooks`, plus `host_keychain_env` and `host_daemon` refusals; admits `guardrails`,
+     `muse-planner`, `chrome-devtools`, `omp`, and `opencode` today); show a labeled Workspace
+     packs footprint block in the approval presentation; add a user-scope `workspace_packs`
+     boolean/map veto in `host_floor`'s shape; skip unadmittable bare names loudly at launch while
+     erroring in `yolo config check` / `yolo check`; and leave workspace packs out of
+     `yolo host --` with a one-line notice naming `yolo pack add <name>`. [Workspace Git skill
+     imports](../reference/workspace-git-skills/README.md) remain separate.
 
 ## Independent design review
 
@@ -188,12 +200,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 8. Rulings holding other builds:
    [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); and [the boundary broker's write kinds for every
    workspace](../design/boundary-broker.md#OQ-BB23).
-
-10. [Which packs a workspace config may select](../design/workspace-packs.md#OQ-WP1), then
-   [what a collaborator sees and can refuse](../design/workspace-packs.md) — `mcp_presets` is retired, so until this lands a repository cannot
-   give its collaborators the browser, which the presets did. [Workspace Git skill
-   imports](../reference/workspace-git-skills/README.md) select instruction files only and keep
-   workspace-pack selection distinct.
 
 11. [The VM-local disks](../design/vm-local-volumes.md): [default or opt-in](../design/vm-local-volumes.md#OQ-VL1),
    [`~/.cache`](../design/vm-local-volumes.md#OQ-VL2), [database folders](../design/vm-local-volumes.md#OQ-VL3) and
