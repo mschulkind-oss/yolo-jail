@@ -1,19 +1,19 @@
 ---
 title: "An active Pi profile must constrain supported model calls, not saved logins"
 date: 2026-10-06
-status: accepted
+status: in-review
 stage: DESIGN
 next: "Rule OQ-PAS3 (the maintainer's review of the extension's leaks in §3.4) and OQ-PAS4 (whether to ask pi-subagents for a registry several extensions can share); then graduate to a reference doc"
-tags: [pi, profiles, credentials, openai-auth, packs]
+tags: [pi, profiles, credentials, codex-auth, packs]
 summary: "An active Pi profile set is enforced by a Pi extension yolo ships, which puts a blocking provider in place of every provider outside the set; rendered selection, pack closure, broker preparation and Pi's saved logins are separate authorities."
 ---
 
 # An active Pi profile must constrain supported model calls, not saved logins
 
-**Status:** 2026-10-08. Owner policy is settled ([OQ-PAS1](#decision-ledger)); the enforcement point
+**Status:** 2026-12-02. Owner policy is settled ([OQ-PAS1](#decision-ledger)); the enforcement point
 is ruled ([OQ-PAS2](#decision-ledger): an extension yolo ships, never a Pi fork) and built as
-[`yolo-provider-policy.js`](../../packs/pi/home/.pi/agent/extensions/yolo-provider-policy.js) ([PAS-D1](#decision-ledger)).
-MEASURED: inside stock npm Pi 1.0.1's own runtime and yolo's Pi 1.0.4 build, offline, with no model called.
+[`yolo-provider-policy.js`](../../packs/pi/home/.pi/agent/extensions/yolo-provider-policy.js) ([PAS-D1](#decision-ledger), [PAS-D7](#decision-ledger)).
+MEASURED: inside stock npm Pi 1.0.1's own runtime (re-verified 2026-12-02 at `f9d9d839e36a`) and yolo's Pi 1.0.4 build, offline, with no model called.
 The [startup flag repair](model-lists-and-pickers.md#1411-pis-provider-flag-travels-only-with-an-explicit-model-built-2026-10-07) remains separate and does not restrict calls.
 
 > **In short.** An active profile set must deny normal supported Pi calls to other providers even
@@ -55,9 +55,9 @@ Yolo may render profile-specific default models, lists, and model-level enforcem
 
 ### 1.2 Pack closure describes selected contributions, not per-launch authorization
 
-The workspace's configured packs are selected and their declared dependencies are closed. The Pi pack itself unconditionally needs `bedrock` and `openai-auth` ([`packs/pi/pack.toml`](../../packs/pi/pack.toml)); selecting Pi therefore includes those dependencies without Claude. Claude can add dependencies of its own, but removing Claude does not remove Pi's `openai-auth` or Bedrock needs. Pi does not declare `wire-bridge` as a need.
+The workspace's configured packs are selected and their declared dependencies are closed. The Pi pack itself declares no `needs` ([`packs/pi/pack.toml`](../../packs/pi/pack.toml)) — neither `bedrock`, `codex-auth` (formerly `openai-auth`), nor `wire-bridge`. `codex-auth` enters the pack closure when selected directly or through [`packs/codex/pack.toml`](../../packs/codex/pack.toml)'s `needs`.
 
-The presence of `openai-auth` in the selected pack closure means its declared contributions participate. It does not by itself establish that this Pi launch received a fresh broker-backed login or made a broker request.
+The presence of `codex-auth` in the selected pack closure means its declared contributions participate. It does not by itself establish that this Pi launch received a fresh broker-backed login or made a broker request, and removing `codex-auth` or another agent pack from selection does not disable Pi's saved native logins.
 
 ### 1.3 Broker preparation is launch-scoped; a service route is a separate doorway
 
@@ -75,8 +75,8 @@ Pi retains built-in providers independently of yolo's provider override. In the 
 
 ## 2. What this design does not claim
 
-- Removing Claude is not a fix for Pi's OpenAI authority: Pi itself needs `openai-auth`.
-- Joining `openai-auth` does not prove host Pi received a new broker login view. The host prelaunch is gated by Pi's active provider set.
+- Removing Claude (or removing `codex-auth` from pack selection) is not a fix for Pi's OpenAI authority: Pi's saved native logins remain usable independently of pack closure.
+- Joining `codex-auth` does not prove host Pi received a new broker login view. The host prelaunch is gated by Pi's active provider set.
 - A profile's picker selection, rendered model list, or model-level enforcement is not a general provider access-control boundary.
 - Masking `YOLO_SERVICE_OPENAI_AUTH_BROKER_ENDPOINT` or `YOLO_OPENAI_AUTH_HOST_SOCKET` can affect yolo's broker client route. It does not erase saved credentials, disable Pi's native provider, or confine arbitrary same-UID code. Clearing one route alone also does not establish the other is absent.
 - No claim here establishes which path the other machine's Pi used. This is a source/design audit, not an inspection of the incident's environment, Pi settings, auth files, credential store, process state, or network traffic.
@@ -143,8 +143,9 @@ it calls any provider method. Pi's preflights (`AgentSession._getRequiredRequest
   the cause in the message.
 - Its OAuth method exists so a saved OAuth login also reaches the denial: pi-ai hands a stored
   OAuth credential only to an OAuth method. `toAuth` and `refresh` both refuse.
-- Its key `check` reports the provider configured. Pi therefore gets as far as the denial instead
-  of its own "No API key found … /login".
+- Its key `check` reports unconfigured auth (`undefined`). Pi therefore does not default to a
+  blocked provider during startup/clear model selection and `Ctrl+S` in `/model` cannot save it as
+  `defaultProvider` in `settings.json` ([PAS-D7](#decision-ledger)).
 - `filterModels` returns nothing, so `/model` and the available list hide the provider. The
   catalog stays, so a resumed or `--model` selection meets the denial instead of an unknown model.
 - Both login methods refuse, so `/login` stores nothing for a blocked provider.
@@ -206,8 +207,6 @@ Measured in stock Pi 1.0.1 or read in upstream `70759f48`:
 - **Another extension's late registration.** It wins until the next re-check event above.
   Trusted extension code is outside the guarantee ([§3.3](#33-explicit-exclusions)).
 - **In-process SDK runtimes** created without loading extensions, and direct `pi-ai` calls.
-- **Auth status.** Pi's auth status shows a blocked provider as configured
-  ("blocked by yolo's profile set").
 - **An old Pi** without `registerNativeProvider` (before 0.81.0) cannot take the block, and is warned.
 
 ## Open Questions
@@ -260,8 +259,18 @@ Measured in stock Pi 1.0.1 or read in upstream `70759f48`:
 | PAS-D4 | Agent: `model_select` warns only; launch-time credential filtering (option A) is not built | 2026-10-08 | [§3.2](#32-how-the-extension-holds-the-boundary) | ✅ |
 | PAS-D5 | Agent: a Pi too old for provider objects is warned at session start, not refused; an extension cannot refuse a launch | 2026-10-08 | [§3.1](#31-the-request-boundary) | ✅ |
 | PAS-D6 | Agent: the extension writes itself into pi-subagents' required child extension registry each session (keeping other hosts' entries, removed at shutdown), so children with extensions off still load the block; it conflicts with a second host using pi-subagents' one-per-session API ([§3.4](#34-what-the-extension-cannot-close)) | 2026-10-08 | [§3.4](#34-what-the-extension-cannot-close) | ✅ |
+| PAS-D7 | Agent (supersedes the configured-check half of PAS-D3): a blocked provider's key `check` reports unconfigured (`undefined`) instead of configured, preventing Pi's startup/clear pass from defaulting to a blocked provider and `Ctrl+S` in `/model` from saving it as `defaultProvider` (`5e5c9d2af`) | 2026-10-12 | [§3.2](#32-how-the-extension-holds-the-boundary) | ✅ |
 
 ## 4. Evidence checked
+
+**2026-12-02, audit at `f9d9d839e36a`.** Re-verified
+[`yolo-provider-policy.js`](../../packs/pi/home/.pi/agent/extensions/yolo-provider-policy.js),
+[`packs/pi/pack.toml`](../../packs/pi/pack.toml), [`packs/pi/derive.lua`](../../packs/pi/derive.lua),
+[`yolo-openai-auth.js`](../../packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js), and
+[`loophole.toml`](../../packs/codex-auth/loopholes/openai-auth-broker/loophole.toml).
+Ran [`pi_provider_policy_extension_test.go`](../../internal/entrypoint/pi_provider_policy_extension_test.go)
+(`TestShippedPiPackDeliversTheProviderPolicyExtension` and `TestPiProviderPolicy*`, including
+`TestPiProviderPolicyUnderPisOwnRuntime` under stock npm Pi 1.0.1), all green.
 
 **2026-10-08, the extension.** Upstream Pi `70759f48` was read for `ModelRuntime`
 (`composeProvider`, `prepareRequest`, `registerNativeProvider`), pi-ai's `resolveProviderAuth`,
