@@ -158,3 +158,34 @@ func TestAuditWithNoLog(t *testing.T) {
 		t.Fatalf("rc %d out %q", rc, out)
 	}
 }
+
+func TestAuditEventFilter(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_NO_BANNER", "1")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	l := brokeraudit.Open(filepath.Join(home, ".local", "share", "yolo-jail", "broker", "audit.jsonl"), nil)
+	zero := 0
+	l.Append(brokeraudit.Event{Event: "call", Service: "github", Jail: "j", Argv: []string{"pr", "list"},
+		Set: "read-only", Outcome: "ran", Exit: &zero})
+	l.Append(brokeraudit.Event{Event: "evaluate", Service: "github", Jail: "j", Argv: []string{"pr", "merge", "1"},
+		Set: "evaluate", Outcome: "asks"})
+	l.Append(brokeraudit.Event{Event: "prediction-diverged", Service: "github", Jail: "j", Argv: []string{"pr", "merge", "1"},
+		Set: "prediction-diverged", Outcome: "runs", Reason: "predicted asks, act runs"})
+
+	rc, out, errOut := runMainCaptured(t, "audit", "--event", "evaluate", "--json")
+	if rc != 0 || errOut != "" {
+		t.Fatalf("rc %d err %q out %q", rc, errOut, out)
+	}
+	if !strings.Contains(out, `"event":"evaluate"`) || strings.Contains(out, `"event":"call"`) || strings.Contains(out, `"event":"prediction-diverged"`) {
+		t.Fatalf("unexpected evaluate filter output: %q", out)
+	}
+
+	rc, out, errOut = runMainCaptured(t, "audit", "--event", "prediction-diverged", "--json")
+	if rc != 0 || errOut != "" {
+		t.Fatalf("rc %d err %q out %q", rc, errOut, out)
+	}
+	if !strings.Contains(out, `"event":"prediction-diverged"`) || strings.Contains(out, `"event":"evaluate"`) || strings.Contains(out, `"event":"call"`) {
+		t.Fatalf("unexpected prediction-diverged filter output: %q", out)
+	}
+}

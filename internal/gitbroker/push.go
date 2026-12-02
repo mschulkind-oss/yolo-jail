@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokercore"
@@ -153,6 +154,7 @@ func (b *Broker) readPush(ctx context.Context, in io.Reader, ev *brokeraudit.Eve
 	for _, r := range reasons {
 		p.refused = p.refused || r != ""
 	}
+	b.checkPushPredictionDivergence(ctx, ev.Jail, ev.Repo, cmds, opts, reasons, p.refused)
 	if needs := approvable(cmds, reasons); p.refused && needs != nil {
 		g, why, allowed := b.askForPush(ctx, ev.Repo, cmds, opts, needs, cover, ev)
 		for i := range reasons {
@@ -344,4 +346,62 @@ func firstPacket(teed []byte) []byte {
 			return p.Data
 		}
 	}
+}
+
+func (b *Broker) checkPushPredictionDivergence(ctx context.Context, jail, repo string, cmds []gitproto.Command, opts, reasons []string, refused bool) {
+	if b == nil || b.store == nil || b.audit == nil || len(cmds) == 0 || b.scopeFile == "" {
+		return
+	}
+	f, err := brokercore.Live(Source, b.scopeFile, b.bound, b.start)
+	if err != nil {
+		return
+	}
+	q := b.pushRequest(repo, cmds, opts)
+	inspected, inspectErr := b.store.InspectExactGrantContext(ctx, q, b.revalidate)
+	actVerdict := "runs"
+	if refused {
+		actVerdict = "refused"
+		outside := false
+		for _, r := range reasons {
+			if r == reasonOutsideRefs {
+				outside = true
+				break
+			}
+		}
+		if !outside && len(approvable(cmds, reasons)) > 0 {
+			if inspectErr == nil && inspected.EligibilityErr == nil {
+				if inspected.Eligible {
+					actVerdict = "runs"
+				} else {
+					actVerdict = "asks"
+					pending := 0
+					duplicatePending := false
+					cooldown := false
+					for _, prior := range inspected.Requests {
+						if prior.Jail != q.Jail {
+							continue
+						}
+						state, decided := prior.State, prior.Decided
+						if state == "pending" && !inspected.Now.Before(prior.Expires()) {
+							state, decided = "expired", prior.Expires()
+						}
+						if state == "pending" {
+							pending++
+							if prior.Digest == q.Digest && prior.Start == q.Start && prior.Set == q.Set {
+								duplicatePending = true
+							}
+						}
+						if !duplicatePending && inspected.LapsedRequest == "" && prior.Digest == q.Digest && (state == "denied" || state == "expired") && inspected.Now.Before(decided.Add(10*time.Minute)) {
+							cooldown = true
+						}
+					}
+					if cooldown || (inspected.LapsedRequest != "" && !duplicatePending) || (!duplicatePending && pending >= 3) {
+						actVerdict = "refused"
+					}
+				}
+			}
+		}
+	}
+	inputsDigest := gitPushInputsDigest(b.bound.Workspace, q.Jail, repo, cmds, opts, f.Grants, f.LiveScope, q.Digest, q.Start, q.Set, inspected, inspectErr)
+	b.checkPredictionDivergence(ctx, jail, repo, q.Argv, q.Digest, inputsDigest, actVerdict)
 }

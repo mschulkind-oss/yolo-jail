@@ -67,6 +67,10 @@ func (b *Broker) exactGrantGate(ctx context.Context, invocation brokerstore.Requ
 }
 
 func (b *Broker) window(ctx context.Context, req Request, jail string, stdout, stderr func([]byte), ev *brokeraudit.Event) (int, string) {
+	return b.windowWithScope(ctx, req, jail, b.scope, stdout, stderr, ev)
+}
+
+func (b *Broker) windowWithScope(ctx context.Context, req Request, jail string, scope Scope, stdout, stderr func([]byte), ev *brokeraudit.Event) (int, string) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if b.delivery == nil || !b.delivery.Ready() {
@@ -82,6 +86,8 @@ func (b *Broker) window(ctx context.Context, req Request, jail string, stdout, s
 	// Both act and evaluate enter the same pre-effect decision function. The effectful
 	// transaction below still revalidates the live launch and exact request before dispatch.
 	assessment := b.evaluateWrite(ctx, req, jail, d, p)
+	inputsDigest := ghInputsDigest(jail, d, p, scope, req.Stdin, b.runner != nil, false, assessment.facts)
+	b.checkPredictionDivergence(ctx, jail, d.Argv, d.Repos, d.Set, req.Stdin, inputsDigest, assessment.Verdict)
 	if assessment.Verdict == "refused" && strings.Contains(assessment.Rule, "unavailable") {
 		return ExitUnavailable, assessment.Rule + "; restart the host broker"
 	}

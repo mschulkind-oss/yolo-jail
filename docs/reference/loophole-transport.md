@@ -399,6 +399,7 @@ startup-reason channel's version, limits and classes are documented above.
 | A macos-user session's published-endpoint directory, one per session | `/tmp/yolo-host-services-<8hex>-<random>` | `internal/cli/run/servicessession.go` ([`HSD-4`](jail-home.md#why-its-this-way)) |
 | Jail-side services directory | `/run/yolo-services` | `paths.JailHostServicesDir` |
 | Advertised-host override | `YOLO_SVC_ADVERTISE_HOST` | `svcendpoint.AdvertiseHostEnv` |
+| `yolo access` broker operations | `status`, `evaluate`, `ask` (`version: 1`) over framed `loopback-tls` | `internal/ghbroker/access.go`, `internal/gitbroker/access.go`, `internal/mcpauthdaemon/statushandler.go` |
 
 ## Why it's this way
 

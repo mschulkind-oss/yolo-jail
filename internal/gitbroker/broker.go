@@ -119,6 +119,47 @@ type Broker struct {
 	// this fetch actually sent a host HTTPS credential, rather than merely having authority.
 	trackImportAccess    bool
 	importUsedCredential atomic.Bool
+	predictions          brokercore.PredictionTracker
+	// actVerdictOverrideForTest is a test-only seam to simulate a divergent act
+	// verdict on equal inputs_digest through the real Serve path.
+	actVerdictOverrideForTest func(string) string
+}
+
+func (b *Broker) currentTime() time.Time {
+	if b.now != nil {
+		return b.now()
+	}
+	return time.Now()
+}
+
+func (b *Broker) checkPredictionDivergence(ctx context.Context, jail, repo string, argv []string, cmdDigest, inputsDigest, actVerdict string) {
+	if b == nil || b.audit == nil || cmdDigest == "" || inputsDigest == "" || actVerdict == "" {
+		return
+	}
+	if b.actVerdictOverrideForTest != nil {
+		actVerdict = b.actVerdictOverrideForTest(actVerdict)
+	}
+	diverged, predicted := b.predictions.CheckAct(b.currentTime(), b.bound.Workspace, cmdDigest, inputsDigest, actVerdict)
+	if !diverged {
+		return
+	}
+	auditCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+	b.audit.AppendContext(auditCtx, brokeraudit.Event{
+		Event:            "prediction-diverged",
+		Service:          Source,
+		Jail:             jail,
+		Workspace:        b.bound.Workspace,
+		Argv:             argv,
+		Repo:             repo,
+		CommandDigest:    cmdDigest,
+		InputsDigest:     inputsDigest,
+		PredictedVerdict: predicted,
+		ActVerdict:       actVerdict,
+		Set:              "prediction-diverged",
+		Outcome:          actVerdict,
+		Reason:           fmt.Sprintf("predicted %s, act %s", predicted, actVerdict),
+	})
 }
 
 // Main is `yolo internal daemon git-broker`: the core's daemon around this source's broker.
@@ -340,11 +381,12 @@ func (b *Broker) Handle(s *hostservice.Session) {
 		var verdict struct {
 			Verdict       string `json:"verdict"`
 			CommandDigest string `json:"command_digest"`
+			InputsDigest  string `json:"inputs_digest"`
 		}
 		_ = json.Unmarshal(answer, &verdict)
 		b.audit.AppendContext(bounded, brokeraudit.Event{Event: "evaluate", Service: Source, Jail: s.JailID,
 			Workspace: b.bound.Workspace, Remote: req.Proposal.URL, Outcome: verdict.Verdict,
-			CommandDigest: verdict.CommandDigest})
+			CommandDigest: verdict.CommandDigest, InputsDigest: verdict.InputsDigest})
 		s.StdoutBytes(answer)
 		s.Exit(0)
 		_ = s.Conn().SetReadDeadline(time.Now())

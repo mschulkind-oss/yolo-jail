@@ -165,6 +165,9 @@ type Options struct {
 	AllowFacts  func(listed []string) config.AllowPackFacts
 	// Machine is platform.machine() (x86_64 / aarch64). "" => derived.
 	Machine string
+	// BrokerAuditLog overrides the host broker audit log path for prediction-divergence
+	// reporting. nil/"" => paths.BrokerAuditLog() when SkipEnsureStorage is false.
+	BrokerAuditLog string
 	// Workspace is the directory whose yolo-jail.jsonc is validated. "" => cwd.
 	Workspace string
 	// RepoRoot resolves the yolo-jail repo root. nil => default resolver.
@@ -275,6 +278,9 @@ func fillDefaults(o *Options) {
 	}
 	if o.UpdateStatePath == "" {
 		o.UpdateStatePath = selfupdate.StatePath()
+	}
+	if o.BrokerAuditLog == "" && !o.SkipEnsureStorage {
+		o.BrokerAuditLog = paths.BrokerAuditLog()
 	}
 	if o.UpdateCheckEnabled == nil {
 		o.UpdateCheckEnabled = config.UpdateCheckEnabled

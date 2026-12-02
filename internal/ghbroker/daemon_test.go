@@ -741,3 +741,101 @@ func TestBrokerTeardownReportsStoreFailureAndRetries(t *testing.T) {
 		t.Fatal("finished teardown still tracked")
 	}
 }
+
+func TestPredictionDivergenceOnlyForEqualInputs(t *testing.T) {
+	b, _ := windowFixture(t)
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	b.now = func() time.Time { return now }
+	b.waitLimit = 10 * time.Millisecond
+	env, _ := frontedEndpoint(t, b, productionEndpointDirs(authorityContainer)["container"])
+
+	countDiverged := func() []brokeraudit.Event {
+		evs, _, err := brokeraudit.Read(paths.BrokerAuditLog())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []brokeraudit.Event
+		for _, ev := range evs {
+			if ev.Event == "prediction-diverged" {
+				out = append(out, ev)
+			}
+		}
+		return out
+	}
+
+	// 1. Evaluate then act with identical inputs and equal verdict ("asks"): no divergence.
+	resp, code := ForwardAccess("evaluate", []string{"gh", "pr", "merge", "40", "-R", "o/r"}, env)
+	if code != 0 {
+		t.Fatalf("evaluate exit=%d resp=%s", code, resp)
+	}
+	var pred evaluation
+	if err := json.Unmarshal(resp, &pred); err != nil {
+		t.Fatal(err)
+	}
+	if pred.Verdict != "asks" || pred.InputsDigest == "" || pred.CommandDigest == "" {
+		t.Fatalf("unexpected prediction: %+v", pred)
+	}
+	Forward([]string{"pr", "merge", "40", "-R", "o/r"}, env) // asks & times out waiting (non-running) -> verdict "asks", same as evaluate
+	if got := countDiverged(); len(got) != 0 {
+		t.Fatalf("equal verdict emitted prediction-diverged: %+v", got)
+	}
+
+	// 2. Different inputs (e.g. removing read grant changes standing) + different verdict: no divergence.
+	now = now.Add(time.Minute)
+	if err := brokerscope.ReplaceScopeContext(context.Background(), b.authority.path, b.authority.scope, b.authority.scope.Repos, nil); err != nil {
+		t.Fatal(err)
+	}
+	Forward([]string{"pr", "merge", "40", "-R", "o/r"}, env) // now "refused", but inputs_digest differs from pred
+	if got := countDiverged(); len(got) != 0 {
+		t.Fatalf("different inputs emitted prediction-diverged: %+v", got)
+	}
+	if err := brokerscope.ReplaceScopeContext(context.Background(), b.authority.path, b.authority.scope, b.authority.scope.Repos, readAll); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Equal inputs + divergent verdict -> emits non-blocking prediction-diverged.
+	now = now.Add(time.Minute)
+	resp, code = ForwardAccess("evaluate", []string{"gh", "pr", "merge", "41", "-R", "o/r"}, env)
+	if code != 0 {
+		t.Fatalf("evaluate exit=%d resp=%s", code, resp)
+	}
+	var pred2 evaluation
+	if err := json.Unmarshal(resp, &pred2); err != nil {
+		t.Fatal(err)
+	}
+	b.actVerdictOverrideForTest = func(v string) string {
+		if v == "runs" {
+			return "asks"
+		}
+		return "runs"
+	}
+	actCode := Forward([]string{"pr", "merge", "41", "-R", "o/r"}, env)
+	if actCode != ExitTempFail {
+		t.Fatalf("prediction-diverged must not block or alter act; got exit=%d want=%d", actCode, ExitTempFail)
+	}
+	diverged := countDiverged()
+	if len(diverged) != 1 {
+		t.Fatalf("expected 1 prediction-diverged event, got %d: %+v", len(diverged), diverged)
+	}
+	if diverged[0].InputsDigest != pred2.InputsDigest || diverged[0].CommandDigest != pred2.CommandDigest {
+		t.Fatalf("diverged event digests mismatch: %+v vs pred %+v", diverged[0], pred2)
+	}
+
+	// 4. After 15-minute window expiry, equal inputs + divergent verdict does not emit.
+	b.actVerdictOverrideForTest = nil
+	resp, code = ForwardAccess("evaluate", []string{"gh", "pr", "merge", "42", "-R", "o/r"}, env)
+	if code != 0 {
+		t.Fatalf("evaluate exit=%d resp=%s", code, resp)
+	}
+	now = now.Add(15*time.Minute + time.Second)
+	b.actVerdictOverrideForTest = func(v string) string {
+		if v == "runs" {
+			return "asks"
+		}
+		return "runs"
+	}
+	Forward([]string{"pr", "merge", "42", "-R", "o/r"}, env)
+	if got := countDiverged(); len(got) != 1 {
+		t.Fatalf("expired prediction should not emit prediction-diverged, got %d", len(got))
+	}
+}

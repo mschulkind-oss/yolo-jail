@@ -77,8 +77,11 @@ type Event struct {
 	Stdin *Stdin   `json:"stdin,omitempty"`
 	// CommandDigest binds a request or grant-use event to the canonical argv/repository/stdin
 	// action digest held by the broker store. StdinDigest names the exact stdin bytes' digest.
-	CommandDigest string `json:"command_digest,omitempty"`
-	StdinDigest   string `json:"stdin_digest,omitempty"`
+	CommandDigest    string `json:"command_digest,omitempty"`
+	StdinDigest      string `json:"stdin_digest,omitempty"`
+	InputsDigest     string `json:"inputs_digest,omitempty"`
+	PredictedVerdict string `json:"predicted_verdict,omitempty"`
+	ActVerdict       string `json:"act_verdict,omitempty"`
 	// Repo is the repository the command touched, when it names one. For git it is the
 	// repository identity (host/path, docs/reference/git-broker.md ID-3).
 	Repo string `json:"repo,omitempty"`

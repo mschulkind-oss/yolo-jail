@@ -2,12 +2,17 @@ package check
 
 import (
 	"encoding/binary"
+	"fmt"
 	"net"
+	"sort"
+	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
 // brokerLoopholeName is the Claude broker's loophole name. Where its copies run is DERIVED
@@ -128,4 +133,44 @@ func (o *Options) brokerEndpointVisibleInJail(rt, cname string) *bool {
 		// 125/126/127…: exec-level failure, not a probe answer.
 		return nil
 	}
+}
+
+// sectionPredictionDivergence reports any recorded `prediction-diverged` audit
+// events as a defect finding naming `yolo audit --event prediction-diverged`
+// (docs/design/access-introspection.md §8.3). Silent when none exist or in-jail.
+func (o *Options) sectionPredictionDivergence(r *reporter) {
+	if o.inJail() || o.BrokerAuditLog == "" {
+		return
+	}
+	events, _, err := brokeraudit.Read(o.BrokerAuditLog)
+	if err != nil {
+		return
+	}
+	var count int
+	servicesMap := make(map[string]bool)
+	for _, ev := range events {
+		if ev.Event != "prediction-diverged" {
+			continue
+		}
+		count++
+		if ev.Service != "" {
+			servicesMap[termsafe.Visible(ev.Service)] = true
+		}
+	}
+	if count == 0 {
+		return
+	}
+	var services []string
+	for s := range servicesMap {
+		services = append(services, s)
+	}
+	sort.Strings(services)
+	sourceList := strings.Join(services, ", ")
+	if sourceList == "" {
+		sourceList = "broker"
+	}
+	r.fail(
+		fmt.Sprintf("broker prediction diverged %d time(s) on equal inputs (%s)", count, sourceList),
+		"this is a yolo defect (or the pack's, for a pack source). Inspect both lines with:\n  yolo audit --event prediction-diverged",
+	)
 }

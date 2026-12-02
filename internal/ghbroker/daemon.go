@@ -89,6 +89,56 @@ type Broker struct {
 	audit       *brokeraudit.Log
 	log         io.Writer
 	now         func() time.Time
+	predictions brokercore.PredictionTracker
+	// actVerdictOverrideForTest is a test-only seam to simulate a divergent act
+	// verdict on equal inputs_digest through the real Handle path.
+	actVerdictOverrideForTest func(string) string
+}
+
+func (b *Broker) currentTime() time.Time {
+	if b.now != nil {
+		return b.now()
+	}
+	return time.Now()
+}
+
+func (b *Broker) checkPredictionDivergence(ctx context.Context, holder string, argv, repos []string, set string, stdin []byte, inputsDigest, actVerdict string) {
+	if b == nil || b.audit == nil || inputsDigest == "" || actVerdict == "" {
+		return
+	}
+	if b.actVerdictOverrideForTest != nil {
+		actVerdict = b.actVerdictOverrideForTest(actVerdict)
+	}
+	sum := sha256.Sum256(stdin)
+	stdinDigest := hex.EncodeToString(sum[:])
+	cmdDigest := brokerstore.CommandDigest(brokerstore.Request{
+		Argv:        argv,
+		Repo:        strings.Join(repos, ","),
+		StdinDigest: stdinDigest,
+		Set:         set,
+	})
+	diverged, predicted := b.predictions.CheckAct(b.currentTime(), b.workspace, cmdDigest, inputsDigest, actVerdict)
+	if !diverged {
+		return
+	}
+	auditCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+	b.audit.AppendContext(auditCtx, brokeraudit.Event{
+		Event:            "prediction-diverged",
+		Service:          Source,
+		Jail:             holder,
+		Workspace:        b.workspace,
+		Argv:             argv,
+		Repo:             strings.Join(repos, ","),
+		CommandDigest:    cmdDigest,
+		StdinDigest:      stdinDigest,
+		InputsDigest:     inputsDigest,
+		PredictedVerdict: predicted,
+		ActVerdict:       actVerdict,
+		Set:              "prediction-diverged",
+		Outcome:          actVerdict,
+		Reason:           fmt.Sprintf("predicted %s, act %s", predicted, actVerdict),
+	})
 }
 
 // Main is `yolo internal daemon github-broker`: the core's daemon (brokercore.Daemon) around
@@ -429,14 +479,22 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 		return code
 	}
 	var responseDecision Decision
+	var responsePolicy brokerstore.Policy
+	var responseScope Scope
+	var responseAuthInvalid bool
 	answerEvaluation := func(v evaluation) int {
 		if req.Mode == "evaluate" || req.Mode == "ask" {
 			if v.Canonical == nil {
 				v.Canonical = req.Argv
 			}
+			if v.InputsDigest == "" {
+				v.InputsDigest = ghInputsDigest(b.holder(jail), responseDecision, responsePolicy, responseScope, req.Stdin, b.runner != nil, responseAuthInvalid, v.facts)
+			}
 			v = newPrediction(req, responseDecision, v)
+			b.predictions.Record(b.currentTime(), b.workspace, v.CommandDigest, v.InputsDigest, v.Verdict)
 		}
 		ev.Event, ev.Set, ev.Outcome, ev.Reason = "evaluate", "evaluate", v.Verdict, v.Rule
+		ev.CommandDigest, ev.InputsDigest = v.CommandDigest, v.InputsDigest
 		stdout(writeEvaluationJSON(v))
 		return finish(0)
 	}
@@ -530,6 +588,7 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 	}
 	d := Classify(req.Argv, req.Repo, scope)
 	responseDecision = d
+	responseScope = scope
 	// READ IS THE FLOOR (docs/design/boundary-broker.md BB-D108): a selected pack's broker
 	// grants nothing until a read grant covers the repository, so a command that would run, a
 	// read or a write, is refused here, naming the grant. With no read grant at all, every
@@ -563,6 +622,8 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 		// standing reads keep their original path and windowed writes stay request-gated.
 		d = current
 		policy = resolved
+		responseDecision = d
+		responsePolicy = policy
 	}
 	ev.Repo = strings.Join(d.Repos, ",")
 	if d.Argv != nil {
@@ -581,6 +642,7 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 			} else if d.Path == "auth status" && !slices.Contains(d.Argv, "--help") {
 				_, invalid := authStatusJSONField(d.Argv)
 				if invalid != nil {
+					responseAuthInvalid = true
 					v = evaluation{Verdict: "refused", Rule: "auth status: unknown JSON field " + fmt.Sprintf("%q", *invalid), Canonical: d.Argv}
 				}
 			}
@@ -612,10 +674,14 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 	}
 	switch d.Outcome {
 	case OutcomeRefused:
+		inputsDigest := ghInputsDigest(holder, d, policy, scope, req.Stdin, b.runner != nil, false, writeDecisionFacts{})
+		b.checkPredictionDivergence(ctx, holder, d.Argv, d.Repos, d.Set, req.Stdin, inputsDigest, "refused")
 		ev.Set, ev.Outcome, ev.Reason = "refused", "refused", d.Reason
 		say("refused: " + d.Reason)
 		return finish(ExitUsage)
 	case OutcomeOutOfScope:
+		inputsDigest := ghInputsDigest(holder, d, policy, scope, req.Stdin, b.runner != nil, false, writeDecisionFacts{})
+		b.checkPredictionDivergence(ctx, holder, d.Argv, d.Repos, d.Set, req.Stdin, inputsDigest, "refused")
 		ev.Set, ev.Outcome, ev.Reason = "out-of-scope", "refused", d.Reason
 		say("out of scope: " + d.Reason)
 		return finish(ExitUsage)
@@ -623,7 +689,7 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 		bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		ctx = bounded
-		code, msg := b.window(ctx, req, b.holder(jail), stdout, stderr, &ev)
+		code, msg := b.windowWithScope(ctx, req, b.holder(jail), scope, stdout, stderr, &ev)
 		if ev.Set == "" {
 			// A write a user grant, working-set entry or timed grant covered names that set.
 			ev.Set = d.Set
@@ -644,6 +710,8 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 	// A standing read.
 	ev.Set = d.Set
 	if b.runner == nil {
+		inputsDigest := ghInputsDigest(holder, d, policy, scope, req.Stdin, false, false, writeDecisionFacts{})
+		b.checkPredictionDivergence(ctx, holder, d.Argv, d.Repos, d.Set, req.Stdin, inputsDigest, "refused")
 		ev.Outcome, ev.Reason = "unavailable", "no gh on the host"
 		msg := "the host has no gh on its PATH; install the GitHub CLI on the host and run `gh auth login` there"
 		if b.unavailable != "" {
@@ -653,8 +721,17 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 		return finish(ExitUnavailable)
 	}
 	if d.Path == "auth status" && !slices.Contains(d.Argv, "--help") {
+		_, invalid := authStatusJSONField(d.Argv)
+		actVerdict := "runs"
+		if invalid != nil {
+			actVerdict = "refused"
+		}
+		inputsDigest := ghInputsDigest(holder, d, policy, scope, req.Stdin, true, invalid != nil, writeDecisionFacts{})
+		b.checkPredictionDivergence(ctx, holder, d.Argv, d.Repos, d.Set, req.Stdin, inputsDigest, actVerdict)
 		return finish(b.answerAuthStatus(d.Argv, scope, &ev, stdout, stderr, say))
 	}
+	inputsDigest := ghInputsDigest(holder, d, policy, scope, req.Stdin, true, false, writeDecisionFacts{})
+	b.checkPredictionDivergence(ctx, holder, d.Argv, d.Repos, d.Set, req.Stdin, inputsDigest, "runs")
 	var stdin []byte
 	if d.ReadsStdin {
 		stdin = req.Stdin

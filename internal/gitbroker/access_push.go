@@ -353,13 +353,84 @@ func uniformCoveredBy(refs []brokeraudit.RefUpdate) string {
 	return by
 }
 
+type gitPushInputsEnvelope struct {
+	Repo          string
+	Commands      []gitproto.Command
+	PushOptions   []string
+	Grants        []brokerscope.Grant
+	LiveScope     bool
+	InspectOK     bool
+	Eligible      bool
+	EligibilityOK bool
+	LapsedRequest string
+	Working       []string
+	PriorPending  int
+	DuplicatePend bool
+	Cooldown      bool
+}
+
+func gitPushInputsDigest(workspace, jail, repo string, cmds []gitproto.Command, opts []string, grants []brokerscope.Grant, liveScope bool, qDigest, qStart, qSet string, inspected brokerstore.ExactInspection, inspectErr error) string {
+	env := gitPushInputsEnvelope{
+		Repo:          repo,
+		Commands:      cmds,
+		PushOptions:   opts,
+		Grants:        grants,
+		LiveScope:     liveScope,
+		InspectOK:     inspectErr == nil,
+		Eligible:      inspected.Eligible,
+		EligibilityOK: inspected.EligibilityErr == nil,
+		LapsedRequest: inspected.LapsedRequest,
+	}
+	for _, entry := range inspected.Working {
+		if brokerstore.SameWorkspace(entry.Workspace, workspace) && entry.Repo == repo && entry.LiveAt(inspected.Now) {
+			var exp int64
+			if !entry.Expires.IsZero() {
+				exp = entry.Expires.UTC().UnixNano()
+			}
+			env.Working = append(env.Working, fmt.Sprintf("%s:%s:%s:%d", entry.ID, entry.Kind, entry.Resource, exp))
+		}
+	}
+	for _, prior := range inspected.Requests {
+		if prior.Jail != jail {
+			continue
+		}
+		state, decided := prior.State, prior.Decided
+		if state == "pending" && !inspected.Now.Before(prior.Expires()) {
+			state, decided = "expired", prior.Expires()
+		}
+		if state == "pending" {
+			env.PriorPending++
+			if prior.Digest == qDigest && prior.Start == qStart && prior.Set == qSet {
+				env.DuplicatePend = true
+			}
+		}
+		if prior.Digest == qDigest && (state == "denied" || state == "expired") && inspected.Now.Before(decided.Add(10*time.Minute)) {
+			env.Cooldown = true
+		}
+	}
+	raw, _ := json.Marshal(env)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
 func (b *Broker) evaluatePush(ctx context.Context, jail, op string, p gitproto.PushProposal) []byte {
 	answer := map[string]any{"schema": "yolo.access.prediction/1", "source": Source, "source_status": "not-read", "verdict": "refused", "rule": "candidate not verified; retry with an explicit refspec or push from the host", "next": []gitPushNext{{Who: "agent", Where: "jail", Detail: "Retry git push with an explicit source:refs/heads/name through the yolo helper."}}}
 	evidence := []any{p.Service, p.Commands, p.PushOptions}
+	var computedInputsDigest string
+	var computedCmdDigest string
 	finish := func() []byte {
-		serialized, _ := json.Marshal(append(evidence, answer["rule"], answer["verdict"], answer["classified"], answer["covered_by"], answer["relies_on_until"]))
-		sum := sha256.Sum256(serialized)
-		answer["inputs_digest"] = hex.EncodeToString(sum[:])
+		if computedInputsDigest != "" {
+			answer["inputs_digest"] = computedInputsDigest
+		} else {
+			serialized, _ := json.Marshal(append(evidence, answer["rule"], answer["verdict"], answer["classified"], answer["covered_by"], answer["relies_on_until"]))
+			sum := sha256.Sum256(serialized)
+			answer["inputs_digest"] = hex.EncodeToString(sum[:])
+		}
+		if computedCmdDigest != "" {
+			if v, ok := answer["verdict"].(string); ok && v != "" {
+				b.predictions.Record(b.currentTime(), b.bound.Workspace, computedCmdDigest, answer["inputs_digest"].(string), v)
+			}
+		}
 		if _, ok := answer["call"]; !ok {
 			answer["call_unavailable"] = "no verified Git command; retry the preflight"
 		}
@@ -417,9 +488,11 @@ func (b *Broker) evaluatePush(ctx context.Context, jail, op string, p gitproto.P
 	}
 	answer["source_status"] = "verified"
 	q := b.pushRequest(repo, p.Commands, p.PushOptions)
+	computedCmdDigest = q.Digest
 	answer["command_digest"] = q.Digest
 	answer["call"] = map[string]any{"source": Source, "canonical": q.Argv, "digest": q.Digest}
 	inspected, err := b.store.InspectExactGrantContext(ctx, q, b.revalidate)
+	computedInputsDigest = gitPushInputsDigest(b.bound.Workspace, q.Jail, repo, p.Commands, p.PushOptions, f.Grants, f.LiveScope, q.Digest, q.Start, q.Set, inspected, err)
 	evidence = append(evidence, inspected.Now, inspected.Eligible, inspected.LapsedRequest, inspected.EligibilityErr == nil)
 	for _, entry := range inspected.Working {
 		if brokerstore.SameWorkspace(entry.Workspace, b.bound.Workspace) && entry.Repo == repo && entry.LiveAt(inspected.Now) {

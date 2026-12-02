@@ -148,11 +148,21 @@ has the per-loophole detail.
 ## See what a project holds, and check it
 
 ```bash
+yolo access                  # inside a jail: every source's live grants, working set, and standing
+yolo access --json           # machine-readable readout (`yolo.access/1`)
+yolo access -- gh pr merge 40        # predict whether a call will run, ask, or be refused
+yolo access --ask -- gh pr merge 40  # file the approval request without running the command
 yolo loopholes list      # every loophole your config selects, and what this project holds
 yolo loopholes status    # on the host: run each loophole's own self-check
 yolo host-daemon status  # the host services each running jail started, and whether each answers
 yolo pack footprint serial   # what a pack's loophole touches, before you select it
 ```
+
+Inside a jail, `yolo access` asks the running brokers directly for their live workspace readout
+and evaluates proposed `gh` or `git push` commands without running any write or pushing any bytes.
+Use `--ask` to file an approval request ahead of time and wait on the returned request ID with
+`yolo wait <id>`. On the host, `yolo audit --event evaluate` lists predictions and
+`yolo audit --event prediction-diverged` lists any equal-input prediction/act mismatches.
 
 Every launch also prints what each pack reads from your machine, names each host service just
 before it starts it, and says for each loophole that has grants what this project holds or the

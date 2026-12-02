@@ -158,6 +158,7 @@ func Check(opts Options) int {
 	if exit := o.sectionMergedConfig(r, merged, workspace, userConfig, workspaceConfig, src, runtimeFailReported); exit {
 		r.setScopeNotReached([]string{"packs and subsequent readiness checks"})
 		o.sectionScope(r)
+		o.sectionPredictionDivergence(r)
 		r.summaryFailWarn()
 		return finish(o.Stdout, os.Stderr, o.Format, r, 1)
 	}
@@ -173,6 +174,7 @@ func Check(opts Options) int {
 	if r.failed > 0 {
 		r.setScopeNotReached([]string{"packs and subsequent readiness checks"})
 		o.sectionScope(r)
+		o.sectionPredictionDivergence(r)
 		r.summaryFailWarn()
 		return finish(o.Stdout, os.Stderr, o.Format, r, 1)
 	}
@@ -273,6 +275,7 @@ func Check(opts Options) int {
 		o.loopholeRuntime = o.configuredRuntimeName(merged)
 	}
 	o.checkLoopholes(r)
+	o.sectionPredictionDivergence(r)
 	r.blank()
 
 	// --- Per-jail host-service liveness ---

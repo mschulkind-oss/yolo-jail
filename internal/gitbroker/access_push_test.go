@@ -11,10 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/gitproto"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 )
 
@@ -829,5 +831,80 @@ func TestGitAccessPushLateWorkingCoverageRunsWithoutOnceLabelOrSpend(t *testing.
 	f.mustPush("origin", "HEAD:main")
 	if f.upstreamRef("refs/heads/main") != head {
 		t.Fatal("ACT did not recognize working coverage")
+	}
+}
+
+func TestGitPredictionDivergenceOnlyForEqualInputs(t *testing.T) {
+	f := newFixture(t, "tee")
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	f.broker.now = func() time.Time { return now }
+	f.broker.waitLimit = 10 * time.Millisecond
+
+	countDiverged := func() []brokeraudit.Event {
+		evs, _, err := brokeraudit.Read(paths.BrokerAuditLog())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []brokeraudit.Event
+		for _, ev := range evs {
+			if ev.Event == "prediction-diverged" {
+				out = append(out, ev)
+			}
+		}
+		return out
+	}
+
+	old := f.upstreamRef("refs/heads/main")
+	f.commit("git divergence check")
+	head := mustGit(t, f.ws, "rev-parse", "HEAD")
+	p := gitproto.PushProposal{Service: serviceReceivePack, URL: f.broker.bound.Repos[0], Commands: []gitproto.Command{{Old: old, New: head, Ref: "refs/heads/main"}}, PushOptions: []string{}}
+
+	// 1. Evaluate then act with equal inputs and equal verdict ("asks"): no divergence.
+	pred := hostProposal(t, f, "evaluate", p)
+	if pred["verdict"] != "asks" || pred["inputs_digest"] == "" || pred["command_digest"] == "" {
+		t.Fatalf("unexpected prediction: %+v", pred)
+	}
+	_, _ = f.git("push", "origin", "HEAD:main")
+	if got := countDiverged(); len(got) != 0 {
+		t.Fatalf("equal verdict emitted prediction-diverged: %+v", got)
+	}
+
+	// 2. Equal inputs + divergent verdict -> emits non-blocking prediction-diverged.
+	now = now.Add(time.Minute)
+	f.commit("git divergence forced")
+	head2 := mustGit(t, f.ws, "rev-parse", "HEAD")
+	p2 := gitproto.PushProposal{Service: serviceReceivePack, URL: f.broker.bound.Repos[0], Commands: []gitproto.Command{{Old: old, New: head2, Ref: "refs/heads/main"}}, PushOptions: []string{}}
+	pred2 := hostProposal(t, f, "evaluate", p2)
+	f.broker.actVerdictOverrideForTest = func(v string) string {
+		if v == "runs" {
+			return "asks"
+		}
+		return "runs"
+	}
+	_, _ = f.git("push", "origin", "HEAD:main")
+	diverged := countDiverged()
+	if len(diverged) != 1 {
+		t.Fatalf("expected 1 prediction-diverged event, got %d: %+v", len(diverged), diverged)
+	}
+	if diverged[0].InputsDigest != pred2["inputs_digest"] || diverged[0].CommandDigest != pred2["command_digest"] {
+		t.Fatalf("diverged event digests mismatch: %+v vs pred %+v", diverged[0], pred2)
+	}
+
+	// 3. After 15-minute window expiry, equal inputs + divergent verdict does not emit.
+	f.broker.actVerdictOverrideForTest = nil
+	f.commit("git divergence expired")
+	head3 := mustGit(t, f.ws, "rev-parse", "HEAD")
+	p3 := gitproto.PushProposal{Service: serviceReceivePack, URL: f.broker.bound.Repos[0], Commands: []gitproto.Command{{Old: old, New: head3, Ref: "refs/heads/main"}}, PushOptions: []string{}}
+	_ = hostProposal(t, f, "evaluate", p3)
+	now = now.Add(15*time.Minute + time.Second)
+	f.broker.actVerdictOverrideForTest = func(v string) string {
+		if v == "runs" {
+			return "asks"
+		}
+		return "runs"
+	}
+	_, _ = f.git("push", "origin", "HEAD:main")
+	if got := countDiverged(); len(got) != 1 {
+		t.Fatalf("expired prediction should not emit prediction-diverged, got %d", len(got))
 	}
 }

@@ -281,3 +281,96 @@ func writeEvaluationJSON(v evaluation) []byte {
 	data, _ := json.Marshal(v)
 	return append(data, '\n')
 }
+
+type ghInputsEnvelope struct {
+	Holder            string
+	Outcome           Outcome
+	Set               string
+	Path              string
+	Argv              []string
+	Repos             []string
+	Reason            string
+	StdinDigest       string
+	ScopeLive         bool
+	ScopeGrants       []string
+	Policy            brokerstore.Policy
+	RunnerAvailable   bool
+	AuthStatusInvalid bool
+	CoveredBy         string
+	Failed            string
+	Unavailable       bool
+	Merged            bool
+	MergedItem        bool
+	Limit             string
+	Lapsed            string
+	Pinned            []string
+	UserKind          string
+	UserGrant         bool
+	Actor             string
+	RunsTried         bool
+	WorkingFound      bool
+	WorkingID         string
+	WorkingKind       string
+	WorkingResource   string
+	WorkingExpires    int64
+	ReliesOnUntil     int64
+	IssueRead         bool
+	IssueMerged       bool
+	IssuePR           bool
+	Cell              string
+}
+
+func ghInputsDigest(holder string, d Decision, policy brokerstore.Policy, scope Scope, stdin []byte, runnerAvailable, authStatusInvalid bool, facts writeDecisionFacts) string {
+	sum := sha256.Sum256(stdin)
+	grants := make([]string, 0, len(scope.grants))
+	for _, g := range scope.grants {
+		grants = append(grants, g.Kind+":"+g.Repo+":"+g.Branch+":"+g.Tag+":"+g.Workflow+":"+g.Actor)
+	}
+	var workingExpires, reliesOnUntil int64
+	if !facts.workingEntry.Expires.IsZero() {
+		workingExpires = facts.workingEntry.Expires.UTC().UnixNano()
+	}
+	if !facts.reliesOnUntil.IsZero() {
+		reliesOnUntil = facts.reliesOnUntil.UTC().UnixNano()
+	}
+	env := ghInputsEnvelope{
+		Holder:            holder,
+		Outcome:           d.Outcome,
+		Set:               d.Set,
+		Path:              d.Path,
+		Argv:              d.Argv,
+		Repos:             d.Repos,
+		Reason:            d.Reason,
+		StdinDigest:       hex.EncodeToString(sum[:]),
+		ScopeLive:         scope.live,
+		ScopeGrants:       grants,
+		Policy:            policy,
+		RunnerAvailable:   runnerAvailable,
+		AuthStatusInvalid: authStatusInvalid,
+		CoveredBy:         facts.coveredBy,
+		Failed:            facts.failed,
+		Unavailable:       facts.unavailable,
+		Merged:            facts.merged,
+		MergedItem:        facts.mergedItem,
+		Limit:             facts.limit,
+		Lapsed:            facts.lapsed,
+		Pinned:            facts.pinned,
+		UserKind:          facts.userKind,
+		UserGrant:         facts.userGrant,
+		Actor:             facts.actor,
+		RunsTried:         facts.runsTried,
+		WorkingFound:      facts.workingFound,
+		WorkingID:         facts.workingEntry.ID,
+		WorkingKind:       facts.workingEntry.Kind,
+		WorkingResource:   facts.workingEntry.Resource,
+		WorkingExpires:    workingExpires,
+		ReliesOnUntil:     reliesOnUntil,
+		IssueRead:         facts.issueRead,
+		IssueMerged:       facts.issueState.Merged,
+		IssuePR:           facts.issueState.PR,
+		Cell:              facts.cell,
+	}
+	raw, _ := json.Marshal(env)
+	h := sha256.Sum256(raw)
+	return hex.EncodeToString(h[:])
+}

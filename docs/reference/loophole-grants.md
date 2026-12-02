@@ -398,6 +398,14 @@ is only whether the machinery can run, said in the inert report's words.
 | `yolo host` (no jail) | Doorways only; every other loophole does not apply, since its only client is a container | Grants are accepted in config and reported as not applying |
 | A nested jail | The outer jail's config is the inner jail's user scope ([OQ-LP9](loophole-system.md#oq-lp9)) | `yolo allow` inside the outer jail writes the outer jail's own config |
 
+### In-jail readout (`yolo access`)
+
+Inside a jail, `yolo access` (and `yolo access --json`) aggregates live broker readouts (`github`,
+`git`, and `mcp-auth` when its endpoint is present) with the sanitized per-launch grant snapshot
+at `<workspace>/.yolo/access/<launch-id>.json` for non-broker loopholes. Launch publishes that
+snapshot from the approved grant block, and live apply rewrites it atomically so in-jail
+readouts stay current without exposing host config or secret values.
+
 ## 8. What this does not license
 
 - **No per-call doorbell for these loopholes.** A journal unit the grant does not cover is refused,

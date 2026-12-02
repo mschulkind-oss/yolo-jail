@@ -34,6 +34,8 @@ Refuses inside a jail: the log is on the host, and yolo mounts it into no jail.
 Flags:
   --since <when>      Only events at or after <when>: a duration back from now
                       (30m, 2h, 7d) or an RFC 3339 time.
+  --event <name>      Only events of this kind, such as call, evaluate, or
+                      prediction-diverged.
   --service <source>  Only calls/events to this broker source, such as github or mcp-auth.
   --jail <id>         Only calls from this jail id.
   --workspace <path>  Only calls from this workspace.
@@ -48,6 +50,8 @@ Examples:
   yolo audit                          # everything the log holds
   yolo audit --since 1h --set refused # the last hour's commands the broker never runs
   yolo audit --set out-of-scope       # commands that reached outside the workspace's repositories
+  yolo audit --event evaluate         # predictions made by yolo access
+  yolo audit --event prediction-diverged # equal-input prediction/act mismatches
   yolo audit --service mcp-auth       # MCP sign-in events`
 
 func runAudit(args []string) int {
@@ -59,10 +63,10 @@ func runAudit(args []string) int {
 }
 
 type auditFilter struct {
-	since                         time.Time
-	service, jail, workspace, set string
-	grant                         string
-	json                          bool
+	since                                time.Time
+	event, service, jail, workspace, set string
+	grant                                string
+	json                                 bool
 }
 
 func auditMain(args []string, inJail bool, logPath string, now time.Time, stdout, stderr io.Writer) int {
@@ -98,12 +102,14 @@ func auditMain(args []string, inJail bool, logPath string, now time.Time, stdout
 				return 2
 			}
 			f.since = t
-		case "--service", "--jail", "--workspace", "--set", "--grant":
+		case "--event", "--service", "--jail", "--workspace", "--set", "--grant":
 			v, ok := value()
 			if !ok {
 				return 2
 			}
 			switch name {
+			case "--event":
+				f.event = v
 			case "--service":
 				f.service = v
 			case "--jail":
@@ -162,7 +168,8 @@ func (f auditFilter) match(e brokeraudit.Event) bool {
 			return false
 		}
 	}
-	return (f.service == "" || e.Service == f.service) &&
+	return (f.event == "" || e.Event == f.event) &&
+		(f.service == "" || e.Service == f.service) &&
 		(f.jail == "" || e.Jail == f.jail) &&
 		(f.workspace == "" || e.Workspace == f.workspace) &&
 		(f.set == "" || e.Set == f.set) &&
@@ -196,6 +203,9 @@ func auditLine(e brokeraudit.Event) string {
 		line = fmt.Sprintf("%s  %-12s  %-12s  %-11s  %4s  %s: %s", termsafe.Visible(e.Time),
 			termsafe.Visible(e.Jail), termsafe.Visible(e.Set), termsafe.Visible(e.Outcome), exit,
 			termsafe.Visible(e.Service), shquote.JoinDisplay(e.Argv))
+	}
+	if e.Event == "prediction-diverged" && (e.PredictedVerdict != "" || e.ActVerdict != "") {
+		line += fmt.Sprintf("  (predicted %s, act %s)", termsafe.Visible(e.PredictedVerdict), termsafe.Visible(e.ActVerdict))
 	}
 	if e.Workspace != "" {
 		line += "  [" + termsafe.Visible(e.Workspace) + "]"
