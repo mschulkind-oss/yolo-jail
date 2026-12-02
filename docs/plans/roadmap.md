@@ -103,6 +103,12 @@ needs a ruling or a Mac sits in the others.
      `1048576` context window for Kilo `deepseek/` ids in `packs/pi/derive.lua`, and add provenance comments
      (Kilo catalog, 2026-09-20) to the `deepseek-` rewrite in `packs/pi/derive.lua`, `packs/claude/derive.lua`,
      and `internal/wirebridge/request.go`.
+   - [Per-session profiles for codex (SP-D40)](../design/per-session-profiles.md#decision-ledger):
+     [OQ-SP6](../design/per-session-profiles.md#decision-ledger) is settled as designer decision
+     [SP-D40](../design/per-session-profiles.md#SP-D40) (reversible by the owner) to allow a declared
+     directory equal to a pack's state dir and nest container session homes at
+     `<dir>/.yolo-sessions/<id>/<base>`; build `SP-D40`, verify in codex's source (without running it)
+     that unknown top-level entries are ignored, list codex's shared names, and declare codex.
 
 ## Independent design review
 
@@ -133,8 +139,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 
 4. Calls filed 2026-11-12, each holding a build: [OQ-GW16](../design/github-write-scopes.md#OQ-GW16), on REST deletes,
    holds [the GitHub work-kinds plan](../design/github-write-scopes-plan.md)'s Task 2 (Task 1 is built);
-   [OQ-SP6](../design/per-session-profiles.md#OQ-SP6), where codex's session homes live, holds the rest of the codex
-   unlock of per-session profiles, whose model-menu half is built; and [OQ-KH1](../design/claude-keychain-at-host.md#OQ-KH1)
+   and [OQ-KH1](../design/claude-keychain-at-host.md#OQ-KH1)
    with [OQ-KH2](../design/claude-keychain-at-host.md#OQ-KH2) hold [Claude's sign-ins in the macOS Keychain at
    `yolo host`](../design/claude-keychain-at-host.md), so a Mac's `yolo host` has no one MCP sign-in until they are
    ruled; its Mac checks size the second.
