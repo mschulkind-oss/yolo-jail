@@ -362,6 +362,10 @@ var stateReclaimers = map[string]Reclaimer{
 	// selected pack delivers (hostfloor.Floor.Reconcile) — so prune's reach is only what a killed
 	// install left, lock-gated.
 	"host-floor": {Func: "PruneHostFloor", Detail: "interrupted installs, lock-gated; each program keeps current + previous, deselected ones go at `yolo host apply --assert` under host_management \"own\", and by hand under \"none\" (`yolo check` names the command)", Trigger: "yolo prune --apply"},
+	// The Homebrew tap programs store (paths.TapProgramsDir; docs/design/private-tap-programs.md PT-D3, PT-D6):
+	// content-addressed binaries fetched host-side via the user's brew. Keeps current + previous per
+	// (formula, platform) plus every digest recorded beside a live jail's `.live` marker.
+	"tap-programs": {Func: "tapprograms.Reap", Detail: "keeps current + previous per (formula, platform) and every digest mounted by a live jail; tri-state liveness-gated", Trigger: "tap-store retention"},
 	// The model menus `yolo host --` hands the programs it runs (paths.HostModelMenusDir;
 	// docs/design/model-lists-and-pickers.md MM-D27). Self-bounded, collected by liveness: a launch
 	// that writes a new menu removes a program's others once no program holding one runs

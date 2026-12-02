@@ -819,6 +819,9 @@ func versionSuffix(f hostLoopbackFacts) string {
 // as "do nothing".
 type podmanInfo struct {
 	Host struct {
+		// Arch is the podman machine / host architecture (`amd64`/`arm64`/`x86_64`/`aarch64`),
+		// checked against the launcher's arch before fetching Homebrew tap programs (PT-D12).
+		Arch               string `json:"arch"`
 		RootlessNetworkCmd string `json:"rootlessNetworkCmd"`
 		// Kernel is the endpoint's kernel release, read for one fact only: whether the
 		// endpoint is an OrbStack machine (isOrbStackPodman).

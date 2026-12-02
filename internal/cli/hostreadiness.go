@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -18,7 +19,15 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
+	"github.com/mschulkind-oss/yolo-jail/internal/tapprograms"
 )
+
+// hostBrewTapFetcher is the host-side Homebrew tap fetcher used by hostReadinessAct for
+// `via = "brew"` programs (PT-D14). Tests replace it to inject a fake brew.
+var hostBrewTapFetcher = func() *tapprograms.Fetcher { return &tapprograms.Fetcher{} }
+
+// hostBrewTapLookPath looks up a tap program binary on the host launch PATH. Tests replace it.
+var hostBrewTapLookPath = exec.LookPath
 
 // hostreadiness.go is the host notch's READINESS ACT (docs/reference/host-agent-environment.md,
 // HNR-D1), the host's copy of the jail's (internal/entrypoint/readiness.go, OQ-JR1): every
@@ -218,10 +227,16 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 	// which is the user's own copy of it (HP-DIR4) and keys its composition the same way.
 	cmd0 := filepath.Base(cmd[0])
 	progs := floorPrograms(packs)
-	var todo, patched []hostfloor.Program
+	var todo, patched, brewTap []hostfloor.Program
 	for _, p := range progs {
 		switch p.Install.Kind {
 		case "npm", "native", packdecl.InstallKindSource:
+		case packdecl.InstallKindBrew:
+			// PT-D14: at the host notch, a tap program runs brew's own copy; when absent on the
+			// launch PATH, the host readiness act runs `brew install <formula>` (even when p is
+			// cmd0, because Outranking hands it to brew instead of the host floor).
+			brewTap = append(brewTap, p)
+			continue
 		default:
 			continue
 		}
@@ -241,13 +256,33 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 		todo = append(todo, p)
 	}
 	todo = append(patched, todo...)
-	if len(todo) == 0 {
+	if len(todo) == 0 && len(brewTap) == 0 {
 		return r, 0
 	}
 	floor := newHostFloor(errw, progs)
 	floor.PatchBypassCommand = "yolo host -- " + shquote.Quote(cmd0)
 	ctx := withActInterrupt(context.Background(), act)
 	var failed []hostReadinessFailure
+	// Host-notch Homebrew tap programs (PT-D14): when absent on the launch PATH, run
+	// `brew install <formula>` through the same sensitive host-only output boundary as tap fetch.
+	if len(brewTap) > 0 {
+		fetcher := hostBrewTapFetcher()
+		for _, p := range brewTap {
+			if _, err := hostBrewTapLookPath(p.Bin()); err == nil {
+				r.settled[p.Bin()] = true
+				continue
+			}
+			if err := fetcher.InstallHost(ctx, p.Install.Formula); err != nil {
+				failed = append(failed, hostReadinessFailure{
+					who:  "program " + p.Bin() + " (pack " + p.Pack + ")",
+					pack: p.Pack,
+					err:  err,
+				})
+				continue
+			}
+			r.settled[p.Bin()] = true
+		}
+	}
 	// patchFailure is a patch failure the missing-program hatch does not waive (PF-D83).
 	patchFailure := false
 	// patchSeries is set when one of them is a series that does not apply, rather than only a newer

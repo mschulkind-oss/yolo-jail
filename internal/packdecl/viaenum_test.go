@@ -90,14 +90,14 @@ func TestViaVocabularyIsOneSet(t *testing.T) {
 // curl-to-shell ones), so dropping either from the vocabulary uninstalls agents.
 func TestKnownViasCoversTheShippedMechanisms(t *testing.T) {
 	got := KnownVias()
-	for _, want := range []string{"npm", "installer", ViaSource} {
+	for _, want := range []string{"npm", "installer", ViaSource, ViaPack, ViaBrew} {
 		if !slices.Contains(got, want) {
 			t.Errorf("KnownVias() = %v, missing %q — every pack declaring it stops installing", got, want)
 		}
 	}
 	// The diagnostics quote the set; a validator naming values it no longer accepts is
 	// the drift in the other direction.
-	if viaList() != "npm, installer, source or pack" {
+	if viaList() != "npm, installer, source, pack or brew" {
 		t.Errorf("viaList() = %q, want the set as the error messages name it", viaList())
 	}
 }
@@ -121,6 +121,12 @@ func viaProbe(via string) (declared, projected Contribution) {
 		// A pack-tree program takes its own payload (from, run) and refuses the npm and installer
 		// fields, so it gets its own probe, as a fork does.
 		declared = Contribution{Kind: KindProgram, Bin: "x", Via: via, From: "tool", Run: "dist/x.js"}
+		return declared, declared
+	}
+	if via == ViaBrew {
+		// A Homebrew tap program takes its own payload (formula, optional path) and refuses other
+		// vias' fields.
+		declared = Contribution{Kind: KindProgram, Bin: "x", Via: via, Formula: "org/tap/x"}
 		return declared, declared
 	}
 	declared = Contribution{

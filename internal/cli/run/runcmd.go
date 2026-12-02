@@ -44,6 +44,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/tapprograms"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
 
@@ -74,6 +75,8 @@ type Options struct {
 	mcpCallbackGeneration  string
 	mcpTeardownID          string
 	mcpOutcomeReader       *os.File
+	// TapFetcher overrides the host-side Homebrew tap fetcher for unit tests (PT-D1..PT-D17).
+	TapFetcher *tapprograms.Fetcher
 	// --- CLI surface (typer options + ctx.args) ---
 	//
 	// Network is `--network <mode>` as typed on THIS launch, and it beats the config's

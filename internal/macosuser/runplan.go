@@ -88,6 +88,9 @@ type RunPlan struct {
 	// sealed tree as CtxRoot, but set on EVERY launch and staged every launch, empty when
 	// nothing was composed (docs/reference/context-mounts.md#CX-D4).
 	ContextDir string
+	// TapProgramsDir is the read-only staged directory under StagingRoot holding this session's
+	// admitted Homebrew tap program binaries (PT-D5), "" when none are selected.
+	TapProgramsDir string
 	// ContextLinks are the context mounts this launch delivers, each a host-owned link in
 	// ContextDir with the profile deciding access to its source (ctxlinks.go); ContextPreflight
 	// is the DAC preflight the launch asks before the sandbox starts, and ContextOccupied the
@@ -360,6 +363,10 @@ type HostContext struct {
 	// handed (internal/cli/run's HandedForkKeys), so CapturesKept may lack a key one of them has yet
 	// to materialize: the launch then prunes no staged entry (StageCaptureCommands' keepAll).
 	CapturesKeepAll bool
+	// TapPrograms maps each admitted Homebrew tap program's bin name to its host tap-store
+	// binary path (docs/design/private-tap-programs.md PT-D5). Staged read-only under
+	// StagingRoot and granted via params.StagedReads.
+	TapPrograms map[string]string
 }
 
 // GlobalGitignoreEnv names the global gitignore's staged path to the bootstrap, whose git step
@@ -479,6 +486,10 @@ type PlanSession struct {
 	CATrust        CATrust
 	// Fonts is the session's composed fonts (fontsconf.go; the zero value composes none).
 	Fonts FontSetup
+	// TapPrograms maps each admitted Homebrew tap program's bin name to its host tap-store
+	// binary path (docs/design/private-tap-programs.md PT-D5). Staged read-only under
+	// StagingRoot and granted via params.StagedReads; empty when no tap program is selected.
+	TapPrograms map[string]string
 	// Mode is who the sandbox runs as (mode.go, MMP-D2); the zero value is the second account,
 	// whose plan reads none of the fields below. It reaches the plan as RunAs, the crossing every
 	// argv is built through. The run-as-you mode also reads:
@@ -783,6 +794,15 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	// argv's `env -i` list is closed (sandboxEnvPairs).
 	contextDir := StagedCtxRoot(cname, "")
 	sandboxEnv = withEnvVar(sandboxEnv, paths.ContextDirEnv, contextDir)
+	tapPrograms := session.TapPrograms
+	if len(tapPrograms) == 0 {
+		tapPrograms = hostCtx.TapPrograms
+	}
+	tapProgramsRoot := ""
+	if len(tapPrograms) > 0 {
+		tapProgramsRoot = filepath.Join(stateDir, "tap-programs", sessionID)
+		sandboxEnv = withEnvVar(sandboxEnv, paths.TapProgramDirEnv, tapProgramsRoot)
+	}
 	// THE HOST-LOOPBACK DISPOSITION (paths.HostLoopbackEnvVar), which every container launch
 	// emits and this backend did not: `shared`, BY CONSTRUCTION. The sandbox is an ordinary child
 	// of the launcher on the Mac's own network stack, which is why internal/cli/run's
@@ -888,6 +908,9 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 		darwinPrefix, blockedTools, launchMiseTools)
 	bootstrapEnv.Set(entrypoint.DarwinLoginPathEnv, sandboxPathForHomes(homes, darwinPrefix, sessionGuestBinDir))
 	bootstrapEnv.Set(paths.ContextDirEnv, contextDir)
+	if tapProgramsRoot != "" {
+		bootstrapEnv.Set(paths.TapProgramDirEnv, tapProgramsRoot)
+	}
 	// The one tree yolo's own ~/ctx link may point into (entrypoint.ContextLinkOwnerEnv): the
 	// sandbox home is shared by every workspace, and each workspace's context dir is a child of
 	// this one.
@@ -1070,6 +1093,9 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	// tree, so a mount dropped from the config stops being named on the next launch.
 	ctxLinks := append([]ContextLink(nil), hostCtx.Links...)
 	stageStep("context_dir", StageContextDirCommands(hostCtx.Tree, ctxLinks, cname, ""))
+	if tapProgramsRoot != "" {
+		stageStep("tap_programs", stageTapProgramsCommands(tapProgramsRoot, tapPrograms))
+	}
 	stageStep("endpoint_grants", endpointGrantCommands(sandboxEnv))
 	stageStep("session_tmp", SessionTmpCreateCommands(sessionTmp))
 
@@ -1171,7 +1197,7 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 		// other session's env file and every other workspace's context copy.
 		params.StagedReads = []string{sessionGuestBinDir, packRoot, homeOverlay,
 			entrypoint.InheritedDeliveryRecordPath(homeOverlay), ctxRoot, contextDir,
-			capturesRoot, envFile, daemonEnvFile, caBundleFile, caExtrasFile, fontsFile}
+			capturesRoot, tapProgramsRoot, envFile, daemonEnvFile, caBundleFile, caExtrasFile, fontsFile}
 		params.FontReads = session.Fonts.SeatbeltReads()
 		params.WorktreeGitDir = worktreeGitDir
 		seatbelt = DenyDefaultProfile(params)
@@ -1200,6 +1226,9 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	if profilePath != "" {
 		profileRemove = [][]string{{rmBin, "-f", profilePath}}
 	}
+	if tapProgramsRoot != "" {
+		profileRemove = append(profileRemove, []string{rmBin, "-rf", tapProgramsRoot})
+	}
 	return RunPlan{
 		RunAs:                 runAs,
 		Workspace:             workspace,
@@ -1226,6 +1255,7 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 		PackRoot:          packRoot,
 		CtxRoot:           ctxRoot,
 		ContextDir:        contextDir,
+		TapProgramsDir:    tapProgramsRoot,
 		ContextLinks:      ctxLinks,
 		ContextPreflight:  ContextPreflight(runAs, ctxLinks),
 		// A copied pack `mount` occupies its path as a copied host file does, so the plan's own

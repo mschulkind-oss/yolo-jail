@@ -581,8 +581,21 @@ func FootprintOf(p *Pack) Footprint {
 					detail += ", or a prebuilt download"
 					review = true
 				}
+			case packdecl.ViaBrew:
+				// A HOMEBREW TAP program (PT-D8): runs the user's `brew` on the host to fetch
+				// from the named tap, so it is a review-worthy host-execution crossing.
+				tap := packdecl.BrewFormulaTap(c.Formula)
+				if tap != "" {
+					detail = fmt.Sprintf("brew (host execution): %s (tap %s)", c.Formula, tap)
+				} else {
+					detail = "brew (host execution): " + c.Formula
+				}
+				review = true
 			}
 			add(packdecl.KindProgram, c.Bin, detail, review)
+			if c.Via == packdecl.ViaBrew && len(fp.Claims) > 0 {
+				fp.Claims[len(fp.Claims)-1].RunsHostCode = true
+			}
 			if c.Via == packdecl.ViaPack {
 				withBuildLine(p.Name+"/"+c.Bin, c.Build)
 			}

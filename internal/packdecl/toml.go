@@ -786,6 +786,12 @@ func normalizeProgramDefaults(fields map[string]any) error {
 		}
 		return nil
 	}
+	if fields["via"] == ViaBrew {
+		if hasInstall {
+			return fmt.Errorf("install is not available on a via = \"brew\" program — formula is the one spelling (PT-D11)")
+		}
+		return nil
+	}
 
 	// A manager mapped to "" gets no hint (installHintPackage reads false as "").
 	packages := make(map[string]string, len(installManagers)+1)

@@ -35,6 +35,11 @@ func Outranking(orderFor func(bin string) []string, look depcheck.Lookup) func(P
 		if p.Install.Kind == packdecl.InstallKindSource {
 			return "", ""
 		}
+		if p.Install.Kind == packdecl.InstallKindBrew {
+			// A Homebrew tap program always runs brew's own copy at the host notch (PT-D14):
+			// the floor keeps no entry, and `brew install <formula>` is the remedy.
+			return packdecl.ViaBrew, "brew install " + p.Install.Formula
+		}
 		order := orderFor(p.Bin())
 		if len(order) == 0 {
 			return "", ""

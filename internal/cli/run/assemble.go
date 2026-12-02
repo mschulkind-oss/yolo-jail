@@ -73,8 +73,9 @@ type assembleInput struct {
 	// which argv assembly must stay free of, and the container command names
 	// JailEntrypointPath inside it. An empty binDir emits a mount with an empty
 	// source; every construction that leaves it empty is a test.
-	jailPrefix jailPrefix
-	agentsPath string // AGENTS_DIR/<cname> (briefings + skills staging)
+	jailPrefix  jailPrefix
+	tapPrograms []tapProgramDelivery // host-fetched Homebrew tap binaries (:ro single-file binds, PT-D5)
+	agentsPath  string               // AGENTS_DIR/<cname> (briefings + skills staging)
 	// scratchID is this launch's half of its scratch volumes' names (newScratchLaunchID,
 	// ScratchMountArgs). INPUT because the teardown must remove exactly the volumes the
 	// argv mounted: runContainer mints it once and hands the same value to both.
@@ -455,9 +456,11 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 		// — the backend copies files rather than binding them
 		// (helpers.go:acMaterialize) only for single FILES, which these are not.
 		runCmd = append(runCmd, jailPrefixMountArgs(in.jailPrefix)...)
+		runCmd = append(runCmd, tapProgramMountArgs(in.tapPrograms)...)
 	} else {
 		runCmd = podmanBaseMounts(rt, runFlags, o.Workspace, in, o.IsMacOS)
 		runCmd = append(runCmd, jailPrefixMountArgs(in.jailPrefix)...)
+		runCmd = append(runCmd, tapProgramMountArgs(in.tapPrograms)...)
 		// Ephemeral scratch dirs.
 		runCmd = append(runCmd, ScratchMountArgs(cfgStr(cfg, "ephemeral_storage"), in.cname, in.scratchID)...)
 		// PACK-DECLARED writable dirs, backed per-workspace. Core does not know these

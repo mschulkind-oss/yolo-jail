@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/storage"
+	"github.com/mschulkind-oss/yolo-jail/internal/tapprograms"
 	"github.com/mschulkind-oss/yolo-jail/internal/ttyproxy"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
@@ -1398,6 +1400,15 @@ func Run(opts Options) (rc int) {
 		// selected installer program's darwin entry, after the auto-capture above may have made it,
 		// for the backend to stage root-owned and name to its launchers.
 		ctxDelivery.ctx.Captures, ctxDelivery.ctx.CapturesKept, ctxDelivery.ctx.CapturesKeepAll = o.macosUserCaptures(staged.packs)
+		// HOMEBREW TAP PROGRAMS (docs/design/private-tap-programs.md PT-D1, PT-D5): fetch darwin
+		// builds host-side into the tap store and hand them to macos-user for read-only staging.
+		if !o.DryRun {
+			tapDeliveries, tapOK := o.prepareTapPrograms(context.Background(), staged.packs, macosUserJailPlatform(), rt, "")
+			if !tapOK {
+				return 1
+			}
+			ctxDelivery.ctx.TapPrograms = tapProgramHostMap(tapDeliveries)
+		}
 		o.noteMacosUserRWMounts(cname, ctxLinks)
 		// And the cache relocations, which the backend discloses by link and target
 		// (macosuser.printCacheRelocations) and stages, probes and opens in the profile.
@@ -2174,6 +2185,19 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		o.autoCaptureInstallerPrograms(staged.packs, containerJailPlatform(), sp)
 		return true
 	})
+	// HOMEBREW TAP PROGRAMS (docs/design/private-tap-programs.md PT-D1..PT-D8, PT-D12):
+	// runs host-side on the fresh-container branch ONLY (after every attach decision), checks
+	// podman VM arch before invoking brew, admits verified bytes into the tap store, and binds
+	// one read-only file per program into /run/yolo/tap-programs/<bin>.
+	var tapDeliveries []tapProgramDelivery
+	if !o.Sealed {
+		var tapOK bool
+		tapDeliveries, tapOK = o.prepareTapPrograms(context.Background(), staged.packs, containerJailPlatform(), rt, o.podmanVMArch())
+		if !tapOK {
+			lock.Close()
+			return 1
+		}
+	}
 
 	// THE FORK BUILDS (forkbuild.go; OQ-FP4, eager at the notch's readiness act): every selected
 	// fork this machine holds no build of at its pin is built now, in a sealed jail of its own, and
@@ -2558,6 +2582,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		scratchID:            scratchID,
 		imageRef:             loadedImage.Ref,
 		jailPrefix:           jailPrefix,
+		tapPrograms:          tapDeliveries,
 		packs:                loadedPacks,
 		jailDaemons:          jailDaemons,
 		agentsPath:           agentsPath,
@@ -2792,6 +2817,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		if err := writeLivePackTree(cname, packStaging); err != nil {
 			out.printf("[yellow]Warning: could not record the pack tree this jail boots from (%s); "+
 				"an attach to it will compose from the configured packs instead[/yellow]", err.Error())
+		}
+		if digests := tapProgramDigests(tapDeliveries); len(digests) > 0 {
+			_ = tapprograms.WriteLiveDigests(packStaging, digests)
 		}
 		writeLiveLaunchID(cname, o.launchID())
 	}) {

@@ -947,7 +947,20 @@ func closingDenies(hostHome string) string {
 		"    (regex #\"^/dev/r?disk\")\n" +
 		"    (regex #\"^/private/dev/r?disk\")\n" +
 		"    (regex #\"^/dev/bpf\"))\n" +
-		"\n" + macosLogDenies())
+		"\n" + macosLogDenies() +
+		"\n;; [yolo] Homebrew tap clones and prefix etc/homebrew directories (PT-D9): static\n" +
+		";; closing read-denies after productionHostSoftware's /opt/homebrew and /usr/local allows,\n" +
+		";; emitted unconditionally on every macos-user launch with zero brew invocations.\n" +
+		";; #seatbelt-test-id:homebrew-taps-deny#\n" +
+		"(deny file-read* file-write*\n" +
+		"    (subpath \"/opt/homebrew/Library/Taps\")\n" +
+		"    (subpath \"/usr/local/Homebrew/Library/Taps\"))\n" +
+		";; #seatbelt-test-id:homebrew-etc-deny#\n" +
+		"(deny file-read* file-write*\n" +
+		"    (subpath \"/opt/homebrew/etc/homebrew\")\n" +
+		"    (subpath \"/usr/local/etc/homebrew\")\n" +
+		"    (subpath \"/etc/homebrew\")\n" +
+		"    (subpath \"/private/etc/homebrew\"))\n")
 
 	b.WriteString("\n;; [10-runtime] launchd's per-user listener sockets (ssh agent, pasteboard and others).\n" +
 		";; #seatbelt-test-id:launchd-listener-deny#\n" +

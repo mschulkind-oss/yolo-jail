@@ -186,7 +186,7 @@ func selectedReadyPrograms(e *Env, packs []*packload.Pack, probePath, goos, goar
 				continue
 			}
 			switch inst.Kind {
-			case "npm", "native", packdecl.InstallKindSource:
+			case "npm", "native", packdecl.InstallKindSource, packdecl.InstallKindBrew:
 			default:
 				continue
 			}
@@ -246,7 +246,7 @@ func readinessChecks(e *Env) string {
 	lines := make([]string, 0, len(progs))
 	for _, p := range progs {
 		mode := "0"
-		if e.Getenv(paths.LaunchUpdateEnv) == "1" && p.inst.Kind != packdecl.InstallKindSource {
+		if e.Getenv(paths.LaunchUpdateEnv) == "1" && p.inst.Kind != packdecl.InstallKindSource && p.inst.Kind != packdecl.InstallKindBrew {
 			mode = "1"
 		}
 		lines = append(lines, "_yolo_ready "+shquote.Quote(p.Bin)+" "+shquote.Quote(p.Who)+" "+mode)

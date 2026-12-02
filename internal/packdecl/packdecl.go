@@ -491,6 +491,12 @@ type Install struct {
 	PackFrom string                   `json:"pack_from,omitempty"`
 	PackRun  string                   `json:"pack_run,omitempty"`
 	Prebuilt map[string]PrebuiltBuild `json:"prebuilt,omitempty"`
+	// Formula and BrewPath are a HOMEBREW TAP PROGRAM's delivery (brew.go, `via: "brew"`):
+	// Formula is the fully-qualified `owner/tap/name` formula and BrewPath is the optional clean
+	// relative path inside the downloaded archive when the executable is not the unique file named
+	// Bin (docs/design/private-tap-programs.md PT-D13).
+	Formula  string `json:"formula,omitempty"`
+	BrewPath string `json:"brew_path,omitempty"`
 	// PackRoot is a pack-tree program's pack root as loaded (packload's HonoredInstalls fills it),
 	// which PackFrom is relative to: the host floor asks whether the source directory is there
 	// without digesting it. "" for every other program, and when no loader filled it. Never

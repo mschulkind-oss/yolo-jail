@@ -173,8 +173,8 @@ func CheckWorkspaceAdmission(m *Manifest, pk *ProviderKeyIndex) []WorkspaceProbl
 				add(fmt.Sprintf("hook %q", c.Hook), hv.Reason)
 			}
 		case KindProgram:
-			// Check 3: via = "brew" is refused.
-			if c.Via == "brew" {
+			// Check 3: via = "brew" is refused (PT-D10, WP-D1).
+			if c.Via == ViaBrew {
 				add(fmt.Sprintf("program %q (via %q)", c.Bin, c.Via), "makes the host run brew")
 			}
 		case KindService:

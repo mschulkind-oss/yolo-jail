@@ -1032,6 +1032,41 @@ func PackBinariesDirUnder(home string) string {
 	return filepath.Join(GlobalStorageUnder(home), packBinariesLeaf)
 }
 
+// tapProgramsLeaf is the state-dir child holding the HOMEBREW TAP PROGRAMS store
+// (internal/tapprograms, docs/design/private-tap-programs.md PT-D3).
+const tapProgramsLeaf = "tap-programs"
+
+// TapProgramContainerDir is the container-side mount parent where each admitted tap program
+// binary is bind-mounted read-only as a single file (<TapProgramContainerDir>/<bin>, PT-D5).
+const TapProgramContainerDir = "/run/yolo/tap-programs"
+
+// TapProgramDirEnv overrides TapProgramContainerDir in the generated tap-program launcher
+// (used by macos-user, which stages binaries read-only under StagingRoot instead of bind
+// mounting at /run/yolo/tap-programs, PT-D5).
+const TapProgramDirEnv = "YOLO_TAP_PROGRAMS_DIR"
+
+// TapProgramsDir returns $HOME/.local/share/yolo-jail/tap-programs — the content-addressed
+// store of host-fetched Homebrew tap programs (`blobs/<sha256>/<bin>`, mode 0555) and their
+// last-good records (docs/design/private-tap-programs.md PT-D3).
+//
+// ⚠ NEVER UNDER GlobalCache() (which every jail mounts read-write) AND NEVER MOUNTED WHOLE:
+// a jail receives only one read-only file bind (or read-only staged copy) per admitted binary.
+func TapProgramsDir() string { return TapProgramsDirUnder(home()) }
+
+// TapProgramsDirUnder is TapProgramsDir under an EXPLICIT home.
+func TapProgramsDirUnder(home string) string {
+	return filepath.Join(GlobalStorageUnder(home), tapProgramsLeaf)
+}
+
+// TapProgramsLogDir returns $HOME/.local/share/yolo-jail/tap-programs/logs — the sensitive
+// host-only directory (mode 0700) holding raw `brew` stdout/stderr logs (mode 0600, PT-D2).
+func TapProgramsLogDir() string { return TapProgramsLogDirUnder(home()) }
+
+// TapProgramsLogDirUnder is TapProgramsLogDir under an EXPLICIT home.
+func TapProgramsLogDirUnder(home string) string {
+	return filepath.Join(TapProgramsDirUnder(home), "logs")
+}
+
 // hostFloorLeaf is the state-dir child holding the HOST AGENT FLOOR (internal/hostfloor).
 const hostFloorLeaf = "host-floor"
 

@@ -109,6 +109,8 @@ var denyDefaultRules = []seatbeltRule{
 	{id: "host-secrets-deny"},
 	{id: "library-keychains-deny"},
 	{id: "system-keychains-deny"},
+	{id: "homebrew-taps-deny"},
+	{id: "homebrew-etc-deny"},
 	{id: "raw-device-deny"},
 	{id: "macos-log-deny", unproven: denyDefaultBeltAndBraces(
 		"no allow names the unified log's stores under /private/var/db", "macos_log_store_read_refused")},
@@ -1148,6 +1150,26 @@ _posixshmem.shm_unlink(n)' ` + sh("/yolo-dd-shm-"+f.nonce)
 			why:    "/System/Library/Keychains is under the /System/Library read root; the closing deny re-closes it.",
 			script: func(denyDefaultFixtures) string { return "ls /System/Library/Keychains" },
 			want:   wantRefused,
+		},
+		{
+			name:  "homebrew_taps_refused",
+			id:    "homebrew-taps-deny",
+			why:   "PT-D9: productionHostSoftware re-allows /opt/homebrew and /usr/local; the closing deny re-closes Library/Taps.",
+			needs: needsPath("/opt/homebrew/Library/Taps", "/opt/homebrew/Library/Taps"),
+			script: func(denyDefaultFixtures) string {
+				return "ls /opt/homebrew/Library/Taps"
+			},
+			want: wantRefused,
+		},
+		{
+			name:  "homebrew_etc_refused",
+			id:    "homebrew-etc-deny",
+			why:   "PT-D9: closing read-denies block Homebrew etc/homebrew directories under /opt/homebrew, /usr/local, and /etc.",
+			needs: needsPath("/opt/homebrew/etc/homebrew", "/opt/homebrew/etc/homebrew"),
+			script: func(denyDefaultFixtures) string {
+				return "ls /opt/homebrew/etc/homebrew"
+			},
+			want: wantRefused,
 		},
 		{
 			name:   "raw_device_metadata_refused",

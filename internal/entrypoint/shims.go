@@ -695,6 +695,16 @@ func GenerateAgentLaunchers(e *Env) error {
 						return err
 					}
 				}
+			case packdecl.InstallKindBrew:
+				// A HOMEBREW TAP program (docs/design/private-tap-programs.md PT-D5): the host
+				// fetched and verified the binary and delivered it read-only (bind mount at
+				// /run/yolo/tap-programs/<bin> on containers, or staged copy under
+				// YOLO_TAP_PROGRAMS_DIR on macos-user). The launcher never fetches (PT-P4).
+				var brewFlags []string
+				if inj := launchFlagsFor(e, packs, inst.Bin); inj != nil {
+					brewFlags = inj.Flags
+				}
+				launcher = brewTapLauncher(inst, brewFlags)
 			default:
 				// UNREACHABLE from the boot path: LoadJailPacks reads manifests tolerantly,
 				// and DecodeTolerant drops a `program` whose `via` this build does not know

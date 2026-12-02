@@ -174,6 +174,10 @@ type Contribution struct {
 	// (`run` and `prebuilt` are read by nothing but a pack-tree program; packTreeFieldPlacementProblems.)
 	Run      string                   `json:"run,omitempty"`
 	Prebuilt map[string]PrebuiltBuild `json:"prebuilt,omitempty"`
+	// Formula is the fully-qualified Homebrew tap formula (`owner/tap/name`) for a `program`
+	// delivered `via: "brew"` (brew.go, docs/design/private-tap-programs.md PT-D13). Required on
+	// `via: "brew"` and refused everywhere else.
+	Formula string `json:"formula,omitempty"`
 	// ForkedBy is NOT a manifest field, and no manifest can set it: the fork rewrite
 	// (packload.ApplyForks) sets it on the copy of the BASE's program it rewrites, naming the
 	// fork pack, so a reader of the base's program can say whose bytes it runs.
@@ -1426,6 +1430,10 @@ var knownVias = []viaDelivery{
 	// A program built from its pack's own tree (packtree.go, BG-D1): the source launcher delivers
 	// it as it delivers a fork, but its bytes are the pack's, not a pinned address's.
 	{name: ViaPack, installKind: InstallKindSource},
+	// A program fetched host-side from a Homebrew tap (brew.go, PT-D13): the host runs the user's
+	// brew and admits verified bytes into the tap store; jails receive them read-only, and
+	// `yolo host` runs brew's own copy.
+	{name: ViaBrew, installKind: InstallKindBrew},
 }
 
 // KnownVia reports whether v names a delivery mechanism this build knows. An empty
@@ -1715,6 +1723,14 @@ func (m *Manifest) InstallContributions() []Install {
 					in.Prebuilt[k] = v
 				}
 			}
+		case ViaBrew:
+			// A HOMEBREW TAP program (brew.go, PT-D11, PT-D13): `formula` is the one spelling,
+			// and the brew install hint is derived from it automatically.
+			in.Formula = c.Formula
+			in.BrewPath = c.Path
+			if c.Formula != "" {
+				in.InstallHints = map[string]string{"brew": c.Formula}
+			}
 		}
 		out = append(out, in)
 	}
@@ -1793,6 +1809,11 @@ func selfInstallCommand(c Contribution) string {
 		// A fork has no command a user could run on the host: it is built in a capture jail
 		// and never on the host (§12), and the host notch's copy is not built yet.
 		return ""
+	case ViaBrew:
+		if c.Formula == "" {
+			return ""
+		}
+		return "brew install " + c.Formula
 	}
 	return ""
 }
@@ -1852,7 +1873,11 @@ func (m *Manifest) DepRequirements() []DepRequirement {
 		if c.Bin == "" || c.IsFork() {
 			continue
 		}
-		d := DepRequirement{Bin: c.Bin, Hints: c.InstallHints, SelfInstall: selfInstallCommand(c)}
+		hints := c.InstallHints
+		if c.Via == ViaBrew && c.Formula != "" {
+			hints = map[string]string{"brew": c.Formula}
+		}
+		d := DepRequirement{Bin: c.Bin, Hints: hints, SelfInstall: selfInstallCommand(c)}
 		if d.SelfInstall != "" {
 			d.SelfInstallVia = c.Via
 		}
@@ -4749,6 +4774,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	problems = append(problems, forkFieldPlacementProblems(label, c)...)
 	problems = append(problems, sourcedSkillProblems(label, c)...)
 	problems = append(problems, packTreeFieldPlacementProblems(label, c)...)
+	problems = append(problems, brewFieldPlacementProblems(label, c)...)
 	problems = append(problems, fallbackPlacementProblems(label, c)...)
 	problems = append(problems, platformsProblems(label, c)...)
 	problems = append(problems, capabilitiesProblems(label, c)...)
@@ -4804,7 +4830,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		for _, f := range []struct {
 			name string
 			set  bool
-		}{{"path", c.Path != ""}, {"add", len(c.Add) > 0 && c.Kind != KindModels},
+		}{{"path", c.Path != "" && !(c.Kind == KindProgram && c.Via == ViaBrew)}, {"add", len(c.Add) > 0 && c.Kind != KindModels},
 			{"remove", len(c.Remove) > 0}} {
 			if !f.set {
 				continue
@@ -4944,6 +4970,10 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 			// `prebuilt` checked when present, and the other vias' delivery fields refused
 			// (packtree.go says which, and why).
 			problems = append(problems, packTreeProblems(label, c)...)
+		case c.Via == ViaBrew:
+			// A HOMEBREW TAP PROGRAM: `formula` required and fully qualified, optional clean
+			// relative `path`, and other vias' delivery fields refused (brew.go, PT-D11, PT-D13).
+			problems = append(problems, brewProblems(label, c)...)
 		}
 	case KindSkills, KindBriefing, KindFiles:
 		// A contribution of these three kinds is ONE OF TWO THINGS, and which one is decided by
