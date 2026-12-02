@@ -278,6 +278,20 @@ needs a ruling or a Mac sits in the others.
      (`pi`/`muse-code`) left out of scope. Next step: complete
      [universal-login-sharing-plan.md](../design/universal-login-sharing-plan.md) against the tree
      and build `ULS-D1`–`ULS-D3`.
+   - [Automatic store maintenance (`GC-D1`–`GC-D4`)](../design/automatic-store-gc.md#decision-ledger):
+     Nothing built yet; the owner requires automatic store maintenance with no routine manual
+     pruning ([GC-D1](../design/automatic-store-gc.md#GC-D1)), and
+     [OQ-GC1](../design/automatic-store-gc.md#OQ-GC1)–[OQ-GC3](../design/automatic-store-gc.md#OQ-GC3)
+     are settled as designer decisions
+     [GC-D2](../design/automatic-store-gc.md#GC-D2)–[GC-D4](../design/automatic-store-gc.md#GC-D4)
+     (reversible by the owner): hourly user-level host scheduling enabled by yolo with opt-out
+     (`launchd` / `systemd` user timer, no privilege widening), initial 8 GiB / 6 GiB capture
+     bounds with global 1,000 / 750 key limits and pressure-overridable age windows, and explicit
+     durable pins for lasting historical exact-key availability after live obligations release.
+     Next step: a planner completes [the companion seed](../design/automatic-store-gc-plan.md)
+     against the current tree and resolves the reader/publication/retirement safety contracts
+     before any build. [The independent advice](../research/automatic-store-gc-advisory-20261028.md)
+     keeps the frozen evidence.
 
 ## Independent design review
 
@@ -326,10 +340,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 
 13. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
-
-18. [Store cleanup that runs even after the last launch](../design/automatic-store-gc.md) — the owner wants no routine
-    manual pruning. [Its seed](../design/automatic-store-gc-plan.md) and
-    [the independent advice](../research/automatic-store-gc-advisory-20261028.md) keep the evidence.
 
 19. [What the environment manager promises at each notch](../design/environment-manager-user-stories.md) — Q7 decides
     the Linux guest, now [a reserved setup](../design/named-setups.md#decision-ledger).
