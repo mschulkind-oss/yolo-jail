@@ -1,9 +1,9 @@
 ---
 title: "One keyed build for every pi extension: in parallel, published by rename, read without a lock, and updated at launch or for the next one"
 date: 2026-10-05
-status: in-review
-stage: DESIGN
-next: "Rule OQ-XB2; the scheduler/freshness slices are source-built in the ongoing-preparation candidate, whose runtime and platform acceptance remain"
+status: accepted
+stage: DECIDED
+next: "Implement OQ-XB2 in internal/cli/applebuildcapability.go (count a yolo- container as a jail only when tri-state container inspect confirms it binds /opt/yolo-jail/bin); complete rootless Podman and native macOS runtime acceptance for ongoing preparation"
 tags: [pi, extensions, packs, builds, parallelism, locks, updates, startup]
 summary: "A record of the maintainer's request for parallel pi extension builds and the implemented capture route: unmodified extensions use the patched-tree pipeline with an empty patch series, per-key locks and read-only per-launch copies. It records the built-tree next-launch behavior implemented in Podman's source-built slice 1, runtime-checked only on Linux rootful nested Podman, and what remains unbuilt or unmeasured; it does not imply native/performance/migration slice 2. It also records the startup measurements."
 vantage:
@@ -12,10 +12,7 @@ vantage:
 
 # One keyed build for every pi extension: in parallel, published by rename, read without a lock, and updated at launch or for the next one
 
-**Status:** amended 2026-10-13 against `99f36da2e`: the Podman built-tree detached slice is in main,
-not awaiting landing. [Ongoing preparation](launch-update-preparation.md) owns its extension to
-between-launch scheduling, host/platform/program timing and connected ordinary CLI/MCP capture
-in the combined candidate through its [implementation map](launch-update-preparation-plan.md).
+**Status:** amended 2026-12-02 against `d72cde4d7`: [OQ-XB1](#decision-ledger) (owner ruling, 2026-10-05) is compacted into [§7.5](#75-what-stays-in-front) and [XB-D28](#XB-D28), and [OQ-XB2](#decision-ledger) is settled by designer decision (2026-12-02, reversible by the owner) to count a `yolo-*` container on Apple Container as a jail only when tri-state `container inspect` confirms it binds `/opt/yolo-jail/bin` (`internal/cli/applebuildcapability.go`, unbuilt). The Podman built-tree detached slice and [ongoing preparation](launch-update-preparation.md)'s Apple Container check-only scheduling, owner-scoped HOST delivery and patched-fork/captured-program timing are in `main` (see its [implementation map](launch-update-preparation-plan.md)).
 The capture architecture is settled, not an open question. Native/rootless
 runtime, controlled performance, real loading and migration acceptance remain outstanding.
 Built: [XB-D14](#XB-D14), the unshared npm prefix with the refresh's
@@ -61,7 +58,7 @@ and, under [OQ-6](#OQ-6)'s leaning, the held in-jail store not landing.
 **Start at [§2](#2-the-verdict-and-five-principles)**: the comparison that decides [OQ-6](#OQ-6). Everything
 after it holds under either answer unless it says otherwise.
 
-**Needs your ruling:** [OQ-XB2](#OQ-XB2), whether yolo's own image builder blocks Apple Container builds. The ordinary warm-program capture architecture is
+**Needs your ruling:** None. ([OQ-XB2](#decision-ledger) is settled as a designer decision that the owner may overturn.) The ordinary warm-program capture architecture is
 settled by [OQ-PD23](program-delivery.md#decision-ledger). The extension/capture timing rulings and build evidence
 remain in this document's ledger.
 
@@ -72,8 +69,8 @@ remain in this document's ledger.
 - [`pi-extensions.md`](../reference/pi-extensions.md) and [`patched-forks.md`](../reference/patched-forks.md): the
   build, admit, delivery and locks this reuses. Every PPX and PF term and row cited here is theirs.
 - [`pi-extensions.md`](../reference/pi-extensions.md#17-the-pre-launch-refresh): the pre-launch refresh this changes.
-- [`program-delivery.md`](program-delivery.md): the agent CLI's own update, which
-  [OQ-XB1](#OQ-XB1) leaves in front until the settled [OQ-PD23](program-delivery.md#decision-ledger) replacement is built.
+- [`program-delivery.md`](program-delivery.md): the agent CLI's own update, which joins the background under
+  [XB-D28](#XB-D28) once delivered by [OQ-PD23](program-delivery.md#decision-ledger)'s machine-level capture.
 - [`launch-update-preparation-plan.md`](launch-update-preparation-plan.md): the implementation
   map for the slices still to build.
 
@@ -485,8 +482,8 @@ else changes: a launch still runs only an admitted build or the author's fallbac
 | Update | Runs at | Default (at launch) | Option (for the next launch) |
 | :--- | :--- | :--- | :--- |
 | A built tree's check and advance (patched or unmodified) | A fresh jail launch, on the host | Waits, bounded ([§7.3](#73-at-launch-the-default)) | A background advance ([§7.4](#74-for-the-next-launch-the-option)) |
-| pi's refresh of raw entries | Every pi exec in a jail, hourly per workspace | Waits, 60 s bound | Stays in front under [OQ-XB1](#OQ-XB1)'s leaning ([§7.5](#75-what-stays-in-front)) |
-| pi's own CLI, and its MCP servers | Every pi exec, hourly per machine ([§6.1](#61-every-lock-in-pis-path)) | Waits, as today | Stays in front under the same leaning |
+| pi's refresh of raw entries | Every pi exec in a jail, hourly per workspace | Waits, 60 s bound | Stays in front ([§7.5](#75-what-stays-in-front), [XB-D28](#XB-D28)) |
+| pi's own CLI, and its MCP servers | Every pi exec, hourly per machine ([§6.1](#61-every-lock-in-pis-path)) | Waits, as today | Background once delivered by machine-level capture ([OQ-PD23](program-delivery.md#decision-ledger), [XB-D28](#XB-D28)); stays in front where not yet captured |
 
 ### 7.3 At launch (the default)
 
@@ -555,46 +552,31 @@ its line names `yolo capture <pack>/<name>` as the step that builds it once the 
 the at-launch wait whenever a build happens at all; it saves only the checks. macos-user and a macOS
 host build nothing, so they start none.
 
-> [!WARNING]
-> **That liveness question answers "could not ask" on every Mac with a container running, so the
-> Apple arm builds nothing at all. MEASURED 2026-10-19** by feeding this machine's real
-> `container ls` into `appleContainerBuildDecision`
-> ([`internal/cli/applebuildcapability.go`](../../internal/cli/applebuildcapability.go)); the
-> symptom is one `⚠ … left it pending because `container ls` returned an unrecognized listing`
-> per fork and extension, then a launch refusing with *"no build on this machine"*.
->
-> **Two independent causes, and the second outlives a fix to the first:**
->
-> 1. **The listing parser requires `len(fields) == len(header)` over whitespace-split rows, and
->    `MEMORY` renders as two tokens.** Real output here: header `ID IMAGE OS ARCH STATE IP CPUS
->    MEMORY STARTED` is **9** fields, while every data row is **10** — `12288 MB`. So any
->    non-empty listing is rejected. Header-only output (no containers at all) parses and returns
->    safe, which is why no runner has ever seen this: a fresh runner has no containers, and the
->    unit fixtures are a synthetic **5-column** table (`ID IMAGE OS ARCH STATE` /
->    `yolo-live image linux arm64 running`, `preparationapple_test.go`) that the CLI never emits.
->    ⚠ The sibling parser for the same command,
->    [`runtime.ParseContainerLsLive`](../../internal/runtime/probe.go), takes `parts[0]` and
->    checks no column count, so it reads the real table correctly — two parsers for one command,
->    and only the strict one is wrong. Apple Container 1.1.0 already offers
->    `container ls --format json` and `--quiet`, so neither parser needs to guess at columns.
-> 2. **The `yolo-` prefix counts yolo's own Linux image builder as a running jail.** With the
->    space removed from the same row the decision becomes *"Apple Container has running yolo
->    jail(s): yolo-ac-builder"* — still no build. That container is created by
->    [`scripts/mac-ac-linux-builder.sh`](../../scripts/mac-ac-linux-builder.sh) as
->    `${YOLO_AC_BUILDER_NAME:-yolo-ac-builder}` and is not a jail; nothing excludes it, in either
->    parser. **So a Mac that builds yolo's own image the supported way can never build a patched
->    fork on Apple Container**, whatever the listing parses to. Whether the builder is exempt by
->    name, by label, or by being asked a different question is a ruling, not a repair:
->    [OQ-XB2](#OQ-XB2).
->
-> The gate is `if a.o.runtime == "container"`
-> ([`patchedadvance.go`](../../internal/cli/patchedadvance.go)), so **podman is unaffected** and
-> is the working path on such a host.
->
-> **Re-measured 2026-10-20 at `94989f129`**, after the parse fix: the same host's real listing
-> (Apple Container 1.1.0, with the `yolo-ac-builder` row and its `12288 MB`) now returns
-> `valid=true`, and the decision is *"Apple Container has running yolo jail(s):
-> yolo-ac-builder"*. Cause 1 is closed. Cause 2 is unchanged and waits on [OQ-XB2](#OQ-XB2).
+**Distinguishing a running yolo jail from a helper container on Apple Container** ([OQ-XB2](#decision-ledger),
+designer decision 2026-12-02, reversible by the owner). `appleContainerCanBuildNow`
+([`internal/cli/applebuildcapability.go`](../../internal/cli/applebuildcapability.go)) reads running
+containers from `container ls` (normalizing Apple Container 1.1.0's two-token `MEMORY` cell such as
+`12288 MB`, fixed at `94989f129`). When zero `yolo-*` containers are running, no inspect runs and
+the build may proceed. For each running container whose ID starts with `yolo-`, the gate runs a
+bounded `container inspect <id>` and reads its mounts with `runtime.MountsFromContainerInspectJSON`
+([`internal/runtime/acmounts.go`](../../internal/runtime/acmounts.go)), matching the store reapers'
+tri-state `inspectMountSourceKnown` ([`internal/prune/probes.go`](../../internal/prune/probes.go)):
+
+1. **Binds `/opt/yolo-jail/bin`** (`prune.PrefixBinMountDest`) with a non-empty source — counts as
+   a running yolo jail and blocks the build, naming the container.
+2. **Known no mount at `/opt/yolo-jail/bin`** — not a jail (such as `yolo-ac-builder` from
+   [`scripts/mac-ac-linux-builder.sh`](../../scripts/mac-ac-linux-builder.sh), `yolo-linux-builder`,
+   or a custom `YOLO_AC_BUILDER_NAME` helper) and skipped.
+3. **Inspect failed, timed out, or returned unparseable JSON** (including a container that vanished
+   between `container ls` and `container inspect`) — fails closed as unknown liveness and refuses to
+   start the build child, naming the container and cause.
+
+Any single known jail or unknown `yolo-*` container blocks the build; non-`yolo-*` containers are
+never inspected. A jail launched by an old yolo before `/opt/yolo-jail/bin` was bind-mounted has no
+such mount and would not be counted; if Apple Container rejects the concurrent build jail,
+[PF-D92](../reference/patched-forks.md#PF-D92) handles that refusal cleanly. This exemption is not
+yet implemented in `internal/cli/applebuildcapability.go`: until it lands, a running
+`yolo-ac-builder` still blocks Apple Container patched-fork and extension builds.
 
 Under (a) or (b), the same option is the held store's prefetch: a detached in-jail run that fetches,
 resolves and builds trees but never repoints, so the next pi exec repoints with no network
@@ -616,9 +598,12 @@ jail reads:
 - **The MCP servers' refresh** must complete before the exec, by ruling
   ([OQ-PD12a](program-delivery.md#decision-ledger)).
 
-Whether the option moves them too is [OQ-XB1](#OQ-XB1). Under its leaning they stay in front, and
-pi's CLI joins the background once it is delivered once per machine, which is
-[OQ-PD23](program-delivery.md#decision-ledger)'s ruling. The candidate connects the supported npm producer and consumers; final runtime acceptance remains pending.
+By the owner's 2026-10-05 ruling ([XB-D28](#XB-D28)), in the background mode everything yolo builds
+or captures — extension trees, patched forks and extensions, and captured programs — updates in the
+background; only pi's refresh of hand-installed raw entries, and anything not yet delivered by a
+build or capture, stays in front. pi's CLI and supported MCP servers join the background through
+[OQ-PD23](program-delivery.md#decision-ledger)'s machine-level capture, whose supported npm producer
+and consumers are in `main` with final runtime acceptance pending.
 
 ### 7.6 The setting
 
@@ -669,7 +654,7 @@ build at 0.99.1, whose package manager is byte-identical to 1.0.1's.
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | Compiling extensions with jiti's cache empty | `pi --help` 7.0 s wall, 10.2 s CPU (n=5), against 0.68 s and 0.88 s warm (n=10) | The first pi start after every jail start: the cache is `/tmp/jiti`, which a restart empties | Keep the cache per workspace across restarts, never machine-wide | Built: [XB-D52](#XB-D52), [XB-D54](#XB-D54) |
 | 2 | The pre-launch refresh, when due | At least 8.4 s wall in one real run (INFERRED from file times), 60 s bound; 131 ms wall, 161 ms CPU offline | Hourly per machine, and on new settings content | The background mode; skip it when nothing is raw, and for a version probe | Here: [§7](#7-when-updates-run), [XB-D23](#XB-D23), [XB-D24](#XB-D24) |
-| 3 | The MCP server refresh, when stale, and the agent CLI's own update, when due | An `npm install` per server, and one for the CLI, each with a 60 s bound; not timed | Hourly per machine | Stays in front ([OQ-XB1](#OQ-XB1)); a version probe skips both | Here: [XB-D24](#XB-D24) |
+| 3 | The MCP server refresh, when stale, and the agent CLI's own update, when due | An `npm install` per server, and one for the CLI, each with a 60 s bound; not timed | Hourly per machine | Background once captured ([OQ-PD23](program-delivery.md#decision-ledger), [XB-D28](#XB-D28)), else in front; a version probe skips both | Here: [XB-D24](#XB-D24) |
 | 4 | A nix build with nothing to do, at a fresh launch | 1.69 s median wall (n=15 spans in the host perf log; wall only) | Every fresh launch declaring `packages:` ([`autoload.go`](../../internal/image/autoload.go)) | The stock-image skip for a launch with `packages:` | Already on the [roadmap](../plans/roadmap.md) |
 | 5 | The durable-directory walk | 0.30 s and 0.95 s for the two passes of one launch (one launch, wall only); 2.0 s where it hit its cap ([`report.go`](../../internal/durable/report.go)) | Twice per fresh launch | Walk once, in the jail's own boot | Already on the [roadmap](../plans/roadmap.md) |
 | 6 | Extensions loading with a warm cache | 473 ms wall, 596 ms CPU for 23 extensions (n=5) | Every start | One shared jiti instance with its module cache on (pi gives each extension its own, with `moduleCache: false`, READ `loader.js:478`) | pi upstream, not yolo work |
@@ -776,18 +761,18 @@ jiti's path-and-hash cache key). A machine-wide one is ruled out by
    nothing to install. Built 2026-10-05 for extensions ([XB-D39](#XB-D39)), and measured
    ([XB-D40](#XB-D40)); patched forks keep their serial advance.
 3. **The update-timing value and the background advance** ([XB-D17](#XB-D17)–[XB-D22](#XB-D22)), as
-   [OQ-XB1](#OQ-XB1) rules; it serves the patched pipeline already built. A seam only, 2026-10-05
+   [XB-D28](#XB-D28) rules; it serves the patched pipeline already built. A seam only, 2026-10-05
    ([XB-D42](#XB-D42)); its source-built slice 1 passed runtime checks on 2026-10-08 only in Linux,
    rootful, nested Podman: the timing reader, detached background advance and next-launch outcome for
    built trees ([XB-D58](#XB-D58) to [XB-D65](#XB-D65)). Rootless Podman and native macOS runtime
    behavior remain UNMEASURED; Darwin evidence is static vet/compile only. This does not imply
    native/performance/migration slice 2. Apple Container's check-only advance, the host's update/report,
-   and patched-fork and captured-program timing are now source-built in the combined
-   [ongoing-preparation](launch-update-preparation.md) candidate, pinned by
+   and patched-fork and captured-program timing are now in `main` under
+   [ongoing preparation](launch-update-preparation.md), pinned by
    `TestPreparationAppleSchedulerChecksLinuxWithoutBuild`, `TestHostPreparationTimingThroughLaunchAndApply`
    and `TestPreparationProgramTimerAdvancesWithoutAnotherLaunch`; their runtime and platform
-   acceptance is that design's, and no further slice here is buildable on Linux before
-   [OQ-XB2](#OQ-XB2) is ruled.
+   acceptance is that design's, and the remaining unbuilt slice here is [OQ-XB2](#decision-ledger)'s
+   `/opt/yolo-jail/bin` mount-inspect exemption in `internal/cli/applebuildcapability.go`.
 4. **Under (c)**: the unmodified git source and the fallback ([XB-D1](#XB-D1)–[XB-D3](#XB-D3),
    [XB-D7](#XB-D7), [XB-D8](#XB-D8)), then the npm source ([XB-D5](#XB-D5), [XB-D6](#XB-D6),
    [XB-D11](#XB-D11)), then the maintainer's five migrated, each keeping its old string as its
@@ -798,74 +783,6 @@ jiti's path-and-hash cache key). A machine-wide one is ruled out by
 Every call site gets a test that fails when the call site is deleted: the pool's use in the slot, the
 spawn of the background advance, the fallback's substitution, the stamp's path and each launcher
 template's order.
-
-## Open Questions
-
-[OQ-6](#OQ-6), which way pack-declared extensions are built and whether
-anything rewrites pi's list, is restated in the store's design.
-
-1. ✅ <a id="OQ-XB1"></a>**OQ-XB1: When an extension updates in the background, do pi's own CLI update, its MCP servers' refresh and its refresh of entries no pack declares move out of the launch too?**
-
-   Each rewrites in place files a running pi in the same jail reads ([§7.5](#75-what-stays-in-front)),
-   so the background mode covers safely only what yolo builds and hands as a copy.
-
-   - **A — Only what yolo builds.** The three stay in front, hourly and bounded as today; pi's CLI
-     joins the background once it is delivered once per machine
-     ([OQ-PD23](program-delivery.md#decision-ledger)).
-   - **B — All of them.** Each runs detached after pi starts; a running session can find its files
-     replaced underneath it, and pi's startup install can race the refresh.
-
-
-   _Leaning:_ A — only what yolo builds moves to the background. B takes the three steps out of the
-   launch when they are due: the refresh, at least 8.4 s in the one real run timed
-   ([§9](#9-the-startup-profile) #2), hourly per workspace once [XB-D14](#XB-D14) lands, and the
-   CLI's update and the servers' refresh, not timed and hourly per machine, each of the three
-   bounded at 60 s. It buys that with the in-place breakage the trees exist to end, and pi's CLI
-   joins once [OQ-PD23](program-delivery.md#decision-ledger)'s implementation delivers it once per machine.
-
-   **Answer:**
-   > **Ruled in review 2026-10-05, A, widened to everything yolo captures:** *"only what YOLO builds, I
-   > guess, unless by, if there are things that we capture, then I think yes, the answer is we should count
-   > that as being built, and I think that covers most everything, because it would be nice to be as
-   > consistent as possible, so there's only one simplified mental model."* In the background mode,
-   > whatever yolo builds or captures (extension trees, patched forks and extensions, captured programs)
-   > is updated in the background; only pi's refresh of hand-installed extensions, and anything not yet
-   > delivered by a build or capture, stays in front.
-
-2. 💬 **OQ-XB2: Should yolo's own image builder stop a patched fork from building on Apple Container?**
-
-   Matt builds yolo's image on his Mac the supported way, with
-   [`scripts/mac-ac-linux-builder.sh`](../../scripts/mac-ac-linux-builder.sh), which leaves a
-   long-lived Apple Container named `yolo-ac-builder` running. He then launches a jail whose pack
-   declares a patched fork. The launch checks that no yolo jail is running before it starts a build
-   jail, counts every running container whose name starts `yolo-`, and stops: *"Apple Container has
-   running yolo jail(s): yolo-ac-builder"*. The builder is not a jail; `yolo ps` already lists it
-   with workspace `unknown`, as it does podman's `yolo-linux-builder`. So on every Mac that builds
-   yolo's image this way, no patched fork or extension builds on Apple Container
-   ([§7.4](#74-for-the-next-launch-the-option), cause 2).
-
-   - **A — By name.** The check skips `yolo-ac-builder` and `yolo-linux-builder`. Matt's launch
-     builds. A builder started under another name (the script reads `YOLO_AC_BUILDER_NAME`) still
-     stops it, and each new helper container needs its name added.
-   - **B — By label.** The builder script and yolo's own builder start their containers with a
-     yolo label, and the check skips labeled containers. A builder already running from an older
-     script still stops the build until it is restarted, and whether `container run` on the
-     installed Apple Container takes a label needs a Mac to check.
-   - **C — Ask whether it is a jail.** The check counts a `yolo-` container only when it binds
-     yolo's mounted prefix, which every jail launch binds and neither builder does; the store
-     reapers already tell a jail from `yolo-linux-builder` this way. Matt's launch builds whatever
-     the builder is called, and a jail an old yolo started before the prefix was mounted would not
-     count. A container whose inspect fails still counts as unknown, so the
-     launch still refuses rather than guessing.
-
-   <!-- vantage: question id=OQ-XB2 leaning="C — ask whether the container is a jail. It needs no list of names or labels to keep current, and it is the same question the store reapers already ask to tell a jail from yolo's builder." -->
-
-   _Leaning:_ C — ask whether the container is a jail. It needs no list of names or labels to keep
-   current, and it is the same question the store reapers already ask to tell a jail from yolo's
-   builder.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
 
 ## The held store
 
@@ -933,17 +850,17 @@ step 2 for a jail launch's forks and extensions in one pool. [XB-D58](#XB-D58) t
 | <a id="XB-D15"></a>XB-D15 | **[§6.2](#62-the-rules)'s six rules bind every lock this design adds** | 2026-10-05 | [§6.2](#62-the-rules) | — |
 | <a id="XB-D16"></a>XB-D16 | *Under (a) or (b) only.* **The held store lands with [§8](#8-if-the-held-store-lands-instead)'s fixes: pi 1.0.1's per-manager dependency argv, packsrc's blob prefetch and `storeGitConfig`, one ref lookup per pointer, at most 4 pointers at once with Node probed once, a 5 s heartbeat and 60 s staleness, a reaper that drops the marker before the tree, and its prefetch as the background mode** | 2026-10-05 | [§8](#8-if-the-held-store-lands-instead) | — |
 | <a id="XB-D17"></a>XB-D17 | **`agent_updates` takes `true`, `false`, `"launch"` and `"next-launch"`, at its top level or per pack, user scope only; `true` is `"launch"`. "May it move" reads both strings as yes; a separate reader answers "when"; `host_floor` stays boolean** | 2026-10-05 | [§7.6](#76-the-setting) | the shape and the "may it move" reader 2026-10-06 ([OQ-PD30](program-delivery.md#decision-ledger)); the "when" reader for built trees 2026-10-08, slice 1 of [XB-D42](#XB-D42): `config.PackTimingDecision`, read by `cli.treeUpdateTiming` |
-| <a id="XB-D18"></a>XB-D18 | **`false` from a tree's contributing or owning agent pack holds it; otherwise the owning agent pack's value picks its timing, else the contributing pack's; a patched fork's is its own pack's** | 2026-10-05 | [§7.6](#76-the-setting) | the hold, `run.PatchedForkHold`; the timing 2026-10-08 for built trees, with [XB-D58](#XB-D58)'s precedence: `cli.treeUpdateTiming`, pinned by `TestTreeUpdateTimingReadsOwnerThenContributingPack` and `config.TestPackTimingDecisionPrecedence`. A patched fork's is not read yet ([XB-D61](#XB-D61)) |
-| <a id="XB-D19"></a>XB-D19 | **In the next-launch mode a fresh launch hands each key its good build or its fallback at once, builds in front only a key with neither, and starts one background advance when any check is due, any candidate pending or any key took its fallback for want of a build: a detached host process in its own session, at normal priority, its streams on a log, resolving the selection itself, taking each lock once and skipping a held key, moving good builds by the record's compare-and-swap and never a running jail's copy or the host's link. On SIGTERM or SIGHUP it kills its builds' process groups and removes each build jail by name; and every build, in either mode, asks whether a container of its name is running before it clears its staging, clearing it only on a known "no"** and otherwise leaving the candidate pending with a line. Normal priority because a deprioritized holder of a lock a foreground launch waits on stretches that wait, and an unprivileged process cannot raise its priority back | 2026-10-05 | [§7.4](#74-for-the-next-launch-the-option) | 2026-10-08 on podman, slice 1 of [XB-D42](#XB-D42), with [XB-D58](#XB-D58) to [XB-D65](#XB-D65): `cli/backgroundadvance.go` (`yolo internal background-advance`), the spawn condition `advance.wantsBackground`; pinned by `TestANextLaunchKeyDueForACheckStartsOneBackgroundAdvance`, `TestANextLaunchKeyWithNothingDueRegistersWithoutActs`, `TestAFallbackKeyStartsTheBackgroundAdvance`, `TestABackgroundCheckSkipsAHeldRecordLock`, `TestABackgroundBuildSkipsAHeldBuildLock`, `TestAnUnknownRunningBuildJailKeepsItsStagingAndTheCandidatePending` and `TestASIGTERMEndsTheBackgroundAdvancesBuildsAndRemovesEachJail`. Not on Apple Container or macos-user, nor at the host ([XB-D61](#XB-D61)) |
-| <a id="XB-D20"></a>XB-D20 | **A background advance is said at its spawn, naming its keys and log, and its outcome at the next launch: the move line, or the failure with the log and its retry time** | 2026-10-05 | [§7.4](#74-for-the-next-launch-the-option) | 2026-10-08 for a jail launch: the spawn line, and `cli.noteBackgroundOutcome` at the next launch ([XB-D64](#XB-D64)); pinned by `TestTheNextLaunchReportsTheBackgroundMoveOnce`, `TestTheNextLaunchReportsAFailureWithItsLogAndRetry` and `TestAnUnfinishedBackgroundAdvanceIsSaidAndStartedAgain`. The host's report is slice 2 |
-| <a id="XB-D21"></a>XB-D21 | **On Apple Container the background advance checks but builds nothing, and the next fresh launch builds a pending candidate in front, before its own jail starts, only when no other jail is running; while one is, it starts on the good build and its line names `yolo capture <pack>/<name>`. So there the next-launch option is the at-launch wait whenever a build happens.** A build jail cannot start beside a running jail there (INFERRED, [PF §9](../reference/patched-forks.md#9-notch-coverage)) | 2026-10-05 | [§7.4](#74-for-the-next-launch-the-option) | — |
-| <a id="XB-D22"></a>XB-D22 | **At the Linux host, `yolo host -- <bin>` of an owning agent in the next-launch mode starts the same background advance; the next host render swaps the link** | 2026-10-05 | [§7.4](#74-for-the-next-launch-the-option) | — |
+| <a id="XB-D18"></a>XB-D18 | **`false` from a tree's contributing or owning agent pack holds it; otherwise the owning agent pack's value picks its timing, else the contributing pack's; a patched fork's is its own pack's** | 2026-10-05 | [§7.6](#76-the-setting) | the hold, `run.PatchedForkHold`; tree timing 2026-10-08 with [XB-D58](#XB-D58)'s precedence (`cli.treeUpdateTiming`, `config.PackTimingDecision`); patched-fork timing in `main` (`internal/cli/preparationforks.go`: `forkUpdateTiming`) |
+| <a id="XB-D19"></a>XB-D19 | **In the next-launch mode a fresh launch hands each key its good build or its fallback at once, builds in front only a key with neither, and starts one background advance when any check is due, any candidate pending or any key took its fallback for want of a build: a detached host process in its own session, at normal priority, its streams on a log, resolving the selection itself, taking each lock once and skipping a held key, moving good builds by the record's compare-and-swap and never a running jail's copy or the host's link. On SIGTERM or SIGHUP it kills its builds' process groups and removes each build jail by name; and every build, in either mode, asks whether a container of its name is running before it clears its staging, clearing it only on a known "no"** and otherwise leaving the candidate pending with a line. Normal priority because a deprioritized holder of a lock a foreground launch waits on stretches that wait, and an unprivileged process cannot raise its priority back | 2026-10-05 | [§7.4](#74-for-the-next-launch-the-option) | 2026-10-08 on podman, slice 1 of [XB-D42](#XB-D42), with [XB-D58](#XB-D58) to [XB-D65](#XB-D65): `cli/backgroundadvance.go` (`yolo internal background-advance`), the spawn condition `advance.wantsBackground`; extended in `main` by [ongoing preparation](launch-update-preparation.md) (`internal/cli/preparationscheduler.go`) |
+| <a id="XB-D20"></a>XB-D20 | **A background advance is said at its spawn, naming its keys and log, and its outcome at the next launch: the move line, or the failure with the log and its retry time** | 2026-10-05 | [§7.4](#74-for-the-next-launch-the-option) | 2026-10-08 for a jail launch: the spawn line, and `cli.noteBackgroundOutcome` at the next launch ([XB-D64](#XB-D64)); host timing/report in `main` (`internal/cli/hostpreparationtiming_test.go`: `TestHostPreparationTimingThroughLaunchAndApply`) |
+| <a id="XB-D21"></a>XB-D21 | **On Apple Container the background advance checks but builds nothing, and the next fresh launch builds a pending candidate in front, before its own jail starts, only when no other jail is running; while one is, it starts on the good build and its line names `yolo capture <pack>/<name>`. So there the next-launch option is the at-launch wait whenever a build happens.** A build jail cannot start beside a running jail there (INFERRED, [PF §9](../reference/patched-forks.md#9-notch-coverage)) | 2026-10-05 | [§7.4](#74-for-the-next-launch-the-option) | source-built in `main` (`internal/cli/preparationapple.go`, `internal/cli/applebuildcapability.go`, `TestPreparationAppleSchedulerChecksLinuxWithoutBuild`); [OQ-XB2](#decision-ledger)'s `/opt/yolo-jail/bin` mount-inspect exemption and native macOS runtime acceptance remain |
+| <a id="XB-D22"></a>XB-D22 | **At the Linux host, `yolo host -- <bin>` of an owning agent in the next-launch mode starts the same background advance; the next host render swaps the link** | 2026-10-05 | [§7.4](#74-for-the-next-launch-the-option) | source-built in `main` (`internal/cli/hostfloor.go`, `internal/cli/hostpreparationtiming_test.go`: `TestHostPreparationTimingThroughLaunchAndApply`) |
 | <a id="XB-D23"></a>XB-D23 | **A pack's refresh may declare the files, home-relative or relative to the directory the program starts in, and the fixed strings that make it worth running; the launcher skips the refresh, and the second program process it costs, when none of those files holds any of those strings. pi declares `~/.pi/agent/settings.json` and `.pi/settings.json` in the starting directory, which is where pi 1.0.1 reads its project settings (READ `settings-manager.js:100`), and `"npm:`, `"git:`, `"http://`, `"https://` and `"ssh://`**: the prefixes pi parses as a remote source, `"git:` covering `git://` too (READ `package-manager.js:1170-1192`, `utils/git.js:150-156`). Not a bare `"http`, which pi's own keys such as `"httpIdleTimeoutMs"` match, and not `"git@`, which pi reads as a local path | 2026-10-05 | [§9](#9-the-startup-profile) | yes, 2026-10-05 ([XB-D41](#XB-D41)) |
 | <a id="XB-D24"></a>XB-D24 | **A program may declare probe arguments; an invocation whose first argument is one runs no hourly update of the program, no MCP server refresh, no pre-launch refresh, no tree gate and no tree step. A cold install still runs, since without it nothing answers. pi declares `--version` and `-v`, which pi 1.0.1 answers right after parsing its arguments, before it resolves a package or loads an extension (READ `dist/main.js:500-503`).** Not `--help` or `-h`: pi answers those only after building the whole runtime, which resolves every package, installs a missing one with no lock and loads every extension (READ `main.js:697-715`, `core/resource-loader.js:363`, `core/package-manager.js:1014-1019`), so skipping the refresh for them would hand a first install to that unlocked path, and skipping the gate would let pi's loader try a tree that was not handed (INFERRED) | 2026-10-05 | [§9](#9-the-startup-profile) | yes, 2026-10-05, as [XB-D51](#XB-D51): `probe_args`. [XB-D41](#XB-D41)'s `probe`, built beside it, was folded into it when the two were merged on 2026-10-06 |
 | <a id="XB-D25"></a>XB-D25 | **The tree gate runs first in every launcher template, right after the update mode's exit and before any install, update or refresh**, amending [PPX-D24](../reference/pi-extensions.md#PPX-D24)'s "after the install and the refresh": a launch the gate stops pays for nothing | 2026-10-05 | [§3](#3-what-exists-today-precisely) | yes, 2026-10-05 ([XB-D41](#XB-D41)) |
 | <a id="XB-D26"></a>XB-D26 | **A refresh that fails on new settings content records when it failed; that content is due again only once the failure is older than `UPDATE_INTERVAL`** *(⚠ superseded 2026-11-23 by [LU-D1](launcher-update-per-jail-start.md#decision-ledger): it is due again at the next jail start, the marker being `<key>.failed.<id>`)* | 2026-10-05 | [§3](#3-what-exists-today-precisely) | yes, 2026-10-05 ([XB-D41](#XB-D41)) |
 | <a id="XB-D27"></a>XB-D27 | *Confirmed by the maintainer 2026-10-05:* *"I'm ok with this, it's kinda like caching but not quite. it's incidental and approaches the same state."* **For a pack set to `"next-launch"`, the update-timing ruling amends [OQ-2](#OQ-2)'s "what you get in a launch should not depend on the state of other launches": which admitted build a launch gets may depend on what an earlier launch's background advance finished.** Once confirmed, [OQ-2](#OQ-2)'s row in [the held store](#the-held-store) notes the amendment | 2026-10-05 | [§7.1](#71-the-ruling) | — |
-| <a id="XB-D28"></a>XB-D28 | **Ruled in review ([OQ-XB1](#OQ-XB1) A, widened):** in the background update mode, everything yolo builds or captures updates in the background; only what neither delivers (pi's refresh of hand-installed extensions) stays in front | 2026-10-05 | [OQ-XB1](#OQ-XB1) | a seam only, 2026-10-05 ([XB-D42](#XB-D42)); 2026-10-08, slice 1: built trees at a podman jail launch. Patched forks and captured programs are slice 2 |
+| <a id="XB-D28"></a><a id="OQ-XB1"></a>XB-D28 / [OQ-XB1](#OQ-XB1) | **Owner ruling (2026-10-05, A widened to everything yolo captures):** *"only what YOLO builds, I guess, unless by, if there are things that we capture, then I think yes, the answer is we should count that as being built, and I think that covers most everything, because it would be nice to be as consistent as possible, so there's only one simplified mental model."* In the background update mode, everything yolo builds or captures (extension trees, patched forks and extensions, captured programs) updates in the background; only what neither delivers (pi's refresh of hand-installed raw entries, and anything not yet delivered by a build or capture) stays in front | 2026-10-05 | [§7.5](#75-what-stays-in-front) | slice 1 (built trees on podman) 2026-10-08; patched forks (`internal/cli/preparationforks.go`) and supported captured programs (`internal/cli/preparationprogram.go`, `TestPreparationProgramTimerAdvancesWithoutAnotherLaunch`) source-built in `main` under [ongoing preparation](launch-update-preparation.md); rootless Podman and native macOS runtime acceptance remain |
 | <a id="XB-D29"></a>XB-D29 | *Building [XB-D14](#XB-D14).* **A pre-launch refresh's stamp and seen markers live in `<store>/.yolo-refresh/<bin>.stamp` and `<bin>.seen/`, the store being its lock's parent; for pi, `~/.pi/.yolo-refresh/`. The directory's name is one Go constant (`entrypoint.RefreshStateDirName`) spliced into every launcher template, and writing either never creates the store.** One directory, so a store gains one bookkeeping entry; its `.yolo-` prefix keeps a store's emptiness test from counting it as content, as the lock's does; the bin in each name keeps two programs locking one store apart | 2026-10-05 | [§6.3](#63-what-replaces-the-machine-wide-lock-now) | yes, 2026-10-05 |
 | <a id="XB-D30"></a>XB-D30 | *Building [XB-D14](#XB-D14).* **A refresh whose store is missing or refuses writes says so at every launch, where it said so once an hour.** Its stamp lives in that store now, and keeping one anywhere else would be the machine-wide throttle that let one jail's failed mount silence another's refresh ([`pi-extensions.md` §17.2](../reference/pi-extensions.md#172-the-execution-tier)'s caveat). For pi the store is the workspace's `.pi`, which every pi jail mounts, so only a broken jail says it | 2026-10-05 | [§6.3](#63-what-replaces-the-machine-wide-lock-now) | yes, 2026-10-05 |
 | <a id="XB-D31"></a>XB-D31 | *Building [XB-D14](#XB-D14).* **A fresh launch on podman or Apple Container, other than a sealed build, prints one line for each `at` of a selected pack's `unshare_directory` hook that is a real directory in the machine store and that no selected pack still declares shared, naming the pack and the exact `rm -rf`, to run once every jail started before the update has stopped. Absent, unreadable, a link or a file prints nothing, and nothing deletes the folder.** Read from the hook, so `.pi-shared-git` is covered too and core learns nothing about pi; not deleted, by the move-over-delete rule, since a jail an older yolo launched still mounts it. Not on macos-user, whose machine tier is the sandbox account's home, which the launching user may not be able to list or delete in without sudo, and which no Mac has run this against | 2026-10-05 | [§6.3](#63-what-replaces-the-machine-wide-lock-now) | yes, 2026-10-05 |
@@ -957,7 +874,7 @@ step 2 for a jail launch's forks and extensions in one pool. [XB-D58](#XB-D58) t
 | <a id="XB-D39"></a>XB-D39 | *Building [XB-D10](#XB-D10), reversible.* **The parallel advance runs a fresh launch's tree arm and a host act's tree advances (`cli.runTreesInParallel`): at most 8 checks and min(4, max(1, CPUs/2)) builds at once, 1 where `run.BuildJailsSideBySide` says a second capture jail cannot start beside a running one (Apple Container). The whole pool runs under ONE interrupt scope, so one Ctrl-C cancels every key's check, lock wait and build at once, a first build's included — which then hands no tree, so the key takes its fallback or [PPX-D18](../reference/pi-extensions.md#PPX-D18)'s stop, where an extension's first advance used to end the launch — and every pooled build runs as a child process (forkbuildchild.go), since two in-process build jails would share this process's signal arms. Lines print in declaration order (`cli.orderedOutput`); a held key's build says at once that it started, naming `<logs>/tree-build-<slug>.log`, which receives its lines as they come ([XB-D50](#XB-D50): from the build's start, appended to).** Patched forks keep their serial advance in the slot before it: a launch carries one or two, its extensions are the many, and their one-Ctrl-C contract (PF-D57) is pinned key by key. One scope per concurrent advance would hand the Ctrl-C to the innermost alone | 2026-10-05 | [§5.2](#52-the-pipeline), [§5.4](#54-output-interrupts-and-bounds) | yes, 2026-10-05; at a jail launch superseded 2026-10-06 by [XB-D56](#XB-D56), whose pool holds the patched forks too and shows one progress line, so this pool runs a host act's tree advances alone |
 | <a id="XB-D40"></a>XB-D40 | *Measuring [XB-D13](#XB-D13).* **MEASURED 2026-10-05, n=3, in a nested jail at a one-minute load of 27 to 37 on 32 CPUs: a fresh launch that built `npm:is-number@7.0.0` (no dependencies, no install script) in its build jail took 2.7, 2.9 and 5.0 s, against 1.2, 1.3 and 1.7 s for the launch right after it, so the build jail's start with its install cost about 1.5 to 3.3 s — under XB-D13's 5 s, so batching a pack's keys into one build jail is not built.** Wall time only, from the integration cell's own launches | 2026-10-05 | [§10](#10-alternatives) | — |
 | <a id="XB-D41"></a>XB-D41 | *Building [XB-D23](#XB-D23) to [XB-D26](#XB-D26), reversible.* **XB-D23 is `refresh.only_if`, `{files, project_files, contains}`, read by the launcher with the shell alone, so no shim and no missing tool can change its answer (true since [XB-D46](#XB-D46)); XB-D24 is `probe` on a `program`, tested once, at each template's header, against the launcher's first argument (*merged 2026-10-06 into [XB-D51](#XB-D51)'s `probe_args`, which also skips the authentication step and the model menu; this row's probe cells now run `probe_args`*); XB-D25 moves the tree gate above the cold install in all three templates, the source launcher's materialize included; XB-D26 is a `<key>.failed` marker beside the seen markers, which a success removes.** `pi --help` still refreshes and still passes the gate, since pi answers it only after loading every extension | 2026-10-05 | [§9](#9-the-startup-profile) | yes, 2026-10-05: `entrypoint.probeArgsDeclShell` ([XB-D51](#XB-D51)), `onlyIfSplices`, `_refresh_record_failed`; `packs/pi` declares both |
-| <a id="XB-D42"></a>XB-D42 | *Building [XB-D28](#XB-D28), reversible.* **The Podman next-launch mode for built trees reads their timing and starts a detached background advance; a fresh launch serves its last good build or fallback, and the new build can be used by a later launch.** A key with neither build nor fallback is built in front. | 2026-10-05 | [§7.4](#74-for-the-next-launch-the-option) | Source-built slice 1, runtime-checked 2026-10-08 only on Linux, rootful, nested Podman ([XB-D58](#XB-D58) to [XB-D65](#XB-D65)); rootless Podman and native macOS runtime behavior remain UNMEASURED; Darwin evidence is static vet/compile only. This does not imply native/performance/migration slice 2. Independent source and documentation review is complete. Apple Container check-only advance, host update/report, and patched-fork/captured-program timing are not built |
+| <a id="XB-D42"></a>XB-D42 | *Building [XB-D28](#XB-D28), reversible.* **The Podman next-launch mode for built trees reads their timing and starts a detached background advance; a fresh launch serves its last good build or fallback, and the new build can be used by a later launch.** A key with neither build nor fallback is built in front. | 2026-10-05 | [§7.4](#74-for-the-next-launch-the-option) | Podman slice 1 in `main` (runtime-checked 2026-10-08 only on Linux, rootful, nested Podman: [XB-D58](#XB-D58) to [XB-D65](#XB-D65)); Apple Container check-only advance, host timing/report, and patched-fork/captured-program timing are now source-built in `main` under [ongoing preparation](launch-update-preparation.md); [OQ-XB2](#decision-ledger) and rootless Podman / native macOS runtime acceptance remain |
 | <a id="XB-D43"></a>XB-D43 | *In review of [XB-D34](#XB-D34), reversible.* **The native template's installer run and the package-manager launcher's `npm install -g` send their whole output to stderr (`>&2`, in place of `2>&1`), as the npm template's install does.** The first reaches a piped launch on every cold install of an installer-delivered agent (claude, codex, agy), and `~/.local` is per workspace, so every new workspace's first launch is one; it also runs on the hourly update of an installer pack declaring no update verb. The second reaches a cold pnpm run piped into another command. Each is pinned by a cell that runs the launcher with its two streams apart behind an installer writing to both | 2026-10-05 | [§9](#9-the-startup-profile) | yes, 2026-10-05 |
 | <a id="XB-D44"></a>XB-D44 | *In review of [XB-D31](#XB-D31), reversible.* **The launch line never names a directory any SHIPPED pack declares shared (`packload.EmbeddedSharedDirs`), whatever the workspace selects.** `storage.EnsureGlobalStorage` makes each of those on every machine for any workspace's jails to mount, so it is live by construction, the same shipped-set exception AGENTS.md names for that function; and a configured pack's `unshare_directory` may name any directory, so without this a hook naming `.claude-shared-credentials`, in a workspace not selecting claude, printed the `rm -rf` that logs every claude jail out. Not refused in the manifest instead: a configured pack retiring its own old shared directory is the hook's purpose, and a name a shipped pack later adds would turn a working manifest into an error | 2026-10-05 | [§6.3](#63-what-replaces-the-machine-wide-lock-now) | yes, 2026-10-05 |
 | <a id="XB-D45"></a>XB-D45 | *In review of [XB-D30](#XB-D30), reversible.* **A refresh lock that cannot be taken says its next step, by cause: a missing store says this jail did not mount it and to restart the jail (`yolo stop` on the host, then launch again); a store that is there says the write was refused or something not a directory holds the lock's path, and names `ls -ld` of both paths, `printf %q`-quoted, to tell which.** XB-D30 made the line print at every launch, so a line naming no step became a stop at every launch; the causes are told apart by the store's own existence, which the launcher reads anyway | 2026-10-05 | [§6.3](#63-what-replaces-the-machine-wide-lock-now) | yes, 2026-10-05 |
@@ -976,8 +893,9 @@ step 2 for a jail launch's forks and extensions in one pool. [XB-D58](#XB-D58) t
 | <a id="XB-D58"></a>XB-D58 | *Implementation decision, building [XB-D18](#XB-D18) as the lead approved it (1a), reversible.* **A built tree's timing is read from the owning agent pack's own `agent_updates` entry, then the contributing pack's, then `"*"`, then a top-level value, then at the launch; a `false` counts as at the launch, since whether it moves is the hold's reader's.** It extends [OQ-PD31](program-delivery.md#decision-ledger)'s "a pack's own entry beats `*` whole" to a tree's second governing pack | 2026-10-08 | [§7.6](#76-the-setting) | 2026-10-08: `config.PackTimingDecision` |
 | <a id="XB-D59"></a>XB-D59 | *Implementation decision, building [§6.2](#62-the-rules)'s rule 5 as the lead approved it (1b), reversible.* **The background advance tries once, never waiting, the check's record and mirror locks, the walk's mirror lock and the build's lock, skipping the key when one is held; only a completed build's settle record write waits (rule 1), and [PF §6.6](../reference/patched-forks.md#66-locks-and-their-order)'s order keeps that wait from closing a cycle.** A held lock is no failure: nothing is recorded for it and its outcome is "skipped", which no launch says. A check that meets a held mirror lock puts the attempt's stamp back, so the record reads as it did | 2026-10-08 | [§6.2](#62-the-rules) | 2026-10-08: `packsrc.Store.NoWait`, `packsrc.ErrLockHeld`, `advance.lockHeldSkip` |
 | <a id="XB-D60"></a>XB-D60 | *Implementation decision, building [XB-D19](#XB-D19) as the lead approved it (1c), reversible.* **The background advance resolves its keys from the user config, as `yolo capture <pack>/<name>` does; its resolver passes the background context, NoWait and detached-git posture through fetched-pack resolution too, so a busy incomplete checkout defers and a cancellation interrupts instead of waiting before the keyed advance. A key it cannot find there gets the outcome "unresolved", which the next launch says, naming `yolo capture`.** The child reads no staged launch tree and never renders or replaces a running jail's copy | 2026-10-08 | [§7.4](#74-for-the-next-launch-the-option) | 2026-10-08: `cli.runBackgroundAdvanceUnder`, `config.ResolvePackSpec`; pinned by `TestTheBackgroundAdvanceResolvesItsKeysFromTheUserSelection`, `TestBackgroundSelectionDefersAFetchedPackWhoseCheckoutLockIsHeld` and `TestBackgroundSelectionCancelsItsDetachedGit` |
-| <a id="XB-D61"></a>XB-D61 | *Implementation decision, slice 1 of [XB-D42](#XB-D42) as the lead approved it, reversible.* **On Apple Container a next-launch key updates at the launch, with one dim line saying so; macos-user builds no tree: [XB-D21](#XB-D21) makes the option the at-launch wait there whenever a build happens, and its check-only advance is slice 2. `yolo host -- <bin>` keeps updating its owner's trees at its launch, with one dim line that the next-launch mode applies to jail launches. Patched forks and captured programs read no timing yet.** None of the three can strand a key: each updates as the default timing does | 2026-10-08 | [§7.4](#74-for-the-next-launch-the-option) | 2026-10-08: `run.BackgroundBuildsOn`; pinned by `TestOnAppleContainerANextLaunchKeyUpdatesAtTheLaunch` and `TestAHostLaunchSaysTheNextLaunchModeIsAJailLaunchs` |
+| <a id="XB-D61"></a>XB-D61 | *Implementation decision, slice 1 of [XB-D42](#XB-D42) as the lead approved it, reversible.* **On Apple Container a next-launch key updates at the launch, with one dim line saying so; macos-user builds no tree: [XB-D21](#XB-D21) makes the option the at-launch wait there whenever a build happens, and its check-only advance is slice 2. `yolo host -- <bin>` keeps updating its owner's trees at its launch, with one dim line that the next-launch mode applies to jail launches. Patched forks and captured programs read no timing yet.** None of the three can strand a key: each updates as the default timing does | 2026-10-08 | [§7.4](#74-for-the-next-launch-the-option) | 2026-10-08 (`run.BackgroundBuildsOn`); superseded in `main` by [ongoing preparation](launch-update-preparation.md) (`preparationapple.go`, `hostfloor.go`, `preparationforks.go`, `preparationprogram.go`) |
 | <a id="XB-D62"></a>XB-D62 | *Implementation constraint under [XB-D59](#XB-D59).* **A background key skips a held sibling mirror lock in its own process too.** There is no process mutex wait: the pending sibling retries at a later launch. Independent repositories still build in parallel under the pool bound | 2026-10-08 | [§6.2](#62-the-rules) | `packsrc.flockTry`; pinned by `packsrc.TestANoWaitTrySkipsItsOwnProcessesSibling` and `cli.TestBackgroundAdvancesBuildIndependentKeysInParallel` |
 | <a id="XB-D63"></a>XB-D63 | *Implementation constraint under [XB-D59](#XB-D59).* **Only the completed build's settle may wait for its record lock.** Initialization, legacy re-key, replay bookkeeping, interrupted-check stamp cleanup and an advance with no completed build use the NoWait store; a busy key defers to the next launch | 2026-10-08 | [§6.2](#62-the-rules) | `advance.records`, `advance.loadOrRecover`, `run.RekeyLegacyGood`; pinned by `TestABackgroundRecoverySkipsABusyRecord`, `TestBackgroundReplayAndFinishSkipABusyRecord` and `run.TestANoWaitLegacyReKeyLeavesABusyRecordAndReceipt` |
 | <a id="XB-D64"></a>XB-D64 | *Implementation decision, building [XB-D20](#XB-D20), reversible.* **Each key's outcome is a record under `~/.local/share/yolo-jail/background-advance/`, never under `cache/`, written by rename, beside the lock its advance holds; the next fresh launch claims it into a unique temporary file by rename, so one launch says it and a newer outcome cannot overwrite the bytes it reads. A move says what it built and from what, not that this jail necessarily runs it; a failed build its error, the log and its back-off's end; a check, start or replay that failed its concrete one-line cause, even while last-good delivery succeeds, and a retry an hour after the advance; a build jail not known gone the candidate left pending. A record still running while its lock is held is said as running and left; one running with its lock free, or stopped by a signal, is said as unfinished and makes a next-launch-mode launch retry; an at-launch or held launch promises no background spawn. A lost swap, nothing to do and a skip say nothing.** One log, `~/.local/share/yolo-jail/logs/background-advance.log`, moved aside past a MiB, holds every background advance's lines; a build's own output stays in its key's tree build log | 2026-10-08 | [§7.4](#74-for-the-next-launch-the-option) | 2026-10-08: `cli.noteBackgroundOutcome`, `paths.BackgroundAdvanceDir`; the replay cause is pinned by `TestBackgroundReplayFailureReportsItsCauseWhileLastGoodServes` |
 | <a id="XB-D65"></a>XB-D65 | *Implementation decision, building [XB-D19](#XB-D19), reversible.* **A build child that returns under the background advance's cancelled context has its build jail removed by name at once, on the runtime the build recorded, before the build's staging is looked at, so no list of running jails is kept; a background build keeps `forkBuildWaitBound`; and its lines name the next fresh launch as what runs a build and the next background advance as what tries again.** The spawn leaves out a key whose background lock is held, since that advance's outcome reaches the next launch | 2026-10-08 | [§7.4](#74-for-the-next-launch-the-option) | 2026-10-08: `advance.removeBuildJailOf`, `run.ForceRemoveContainer` |
+| <a id="OQ-XB2"></a>[OQ-XB2](#OQ-XB2) | *Designer decision (reversible; the owner may overturn), Option C — tier 1 structural fix.* **On Apple Container, `appleContainerCanBuildNow` (`internal/cli/applebuildcapability.go`) counts a running `yolo-*` container as a running yolo jail only when a bounded `container inspect <id>` (`runtime.MountsFromContainerInspectJSON`) confirms it binds `/opt/yolo-jail/bin` (`prune.PrefixBinMountDest`) with a non-empty source — matching the store reapers' tri-state `inspectMountSourceKnown` (`internal/prune/probes.go`).** A `yolo-*` container with no mount at `/opt/yolo-jail/bin` (such as `yolo-ac-builder`, `yolo-linux-builder`, or a custom `YOLO_AC_BUILDER_NAME` helper) is skipped; any inspect failure, timeout, or parse error fails closed as unknown liveness and refuses the build child. Rejected alternatives: A (hardcoded name list breaks under `YOLO_AC_BUILDER_NAME` and future helpers), B (labels do not cover already-running builders and require Mac verification for `container run`) | 2026-12-02 | [§7.4](#74-for-the-next-launch-the-option) | — |

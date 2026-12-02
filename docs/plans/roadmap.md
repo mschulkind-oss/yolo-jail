@@ -93,6 +93,10 @@ needs a ruling or a Mac sits in the others.
      N7 sourced-skill payload-read measurement ran on Linux (`1e5b07c83`); Mac witnesses W-GSS1–3 remain.
    - [The color pass](cli-visual-polish.md): only the frozen run progress lines remain, waiting on
      [OQ-VP1](cli-visual-polish.md#OQ-VP1).
+   - [Apple Container build-gate exemption](../design/pi-extension-store-builds.md#decision-ledger):
+     [OQ-XB2](../design/pi-extension-store-builds.md#decision-ledger) is settled as a designer decision
+     (reversible by the owner) to count a `yolo-*` container as a jail only when tri-state `container inspect`
+     confirms it binds `/opt/yolo-jail/bin`, unblocking patched-fork builds beside `yolo-ac-builder`.
 
 ## Independent design review
 
@@ -111,8 +115,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    ([OQ-HF1](../design/host-floor-update-cadence.md#OQ-HF1) and [OQ-HF2](../design/host-floor-update-cadence.md#OQ-HF2))
    carries the owner's "once per start, no hourly throttle" rule to `yolo host`.
 
-1. Launch defects measured 2026-10-19: Apple Container builds no patched fork while yolo's own image builder runs
-   ([OQ-XB2](../design/pi-extension-store-builds.md#OQ-XB2)); a `Ctrl-C` during provisioning is reported as an
+1. Launch defects measured 2026-10-19: a `Ctrl-C` during provisioning is reported as an
    unwritable log ([OQ-PLW1](../design/provisioning-interrupt.md#OQ-PLW1)); a podman launch on a Mac cannot use a
    workspace reached through a symlink ([OQ-SWB1](../design/symlinked-workspace-binds.md#OQ-SWB1)), and its
    verification needs podman on a Mac.
