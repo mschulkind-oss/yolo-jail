@@ -35,9 +35,11 @@ real AWS, account/grant change or upstream execution is authorized by this entry
 
 
 **Status:** The single entry point for *what to build next* on the composed-config /
-packs cluster, and **seven questions are live** in its stages. Created 2026-07-26; **restamped
+packs cluster, and **six questions are live** in its stages. Created 2026-07-26; **restamped
 2026-08-23** (header + Stage E + Stage G); **re-checked 2026-09-24** against the tree and the
-designs it points at (E5's trigger fired, `file:line` anchors replaced by symbols).
+designs it points at (E5's trigger fired, `file:line` anchors replaced by symbols); **re-checked
+2026-12-02** (S5 compacted, [the saved-model upgrade gap](#OQ-MM3-upgrade) recategorized to `🔧`,
+`E5` and `OQ-CO` re-verified against `packs/*/pack.toml`).
 
 **Added 2026-10-16:** [Ideas from deleted docs](#ideas-from-deleted-docs), the deferred ideas
 that docs deleted that day held and no live doc tracked.
@@ -81,10 +83,11 @@ Spot-checked against the tree, re-checked 2026-09-24:
   than design-blocked: the `KindGuest` row in `internal/render/modes.go` still answers
   `UndecidedModes(...)`, whose reason string names Phase 7 as the one to state the mode policy.
 
-**So the one substantive open stage left in this file is Stage E**, which as of today holds
-**seven open questions** — the parked `host_files` follow-ups plus four questions
-(`S5`, `OQ-CO`, [`OQ-S4`](#OQ-S4), [`OQ-E4`](#OQ-E4)) that until now had no doc home anywhere and were being
-restated in [roadmap.md](roadmap.md) instead of linked from it.
+**So the one substantive open stage left in this file is Stage E**, which holds
+**six open questions** — the parked `host_files` follow-ups (`E1`, `E2`, `E5`) plus three questions
+(`OQ-CO`, [`OQ-S4`](#OQ-S4), [`OQ-E4`](#OQ-E4)) that had no doc home anywhere and were being
+restated in [roadmap.md](roadmap.md) instead of linked from it (`S5` was answered 2026-09-28 and
+compacted into [Settled, kept for the record](#settled-kept-for-the-record)).
 
 ---
 
@@ -287,8 +290,8 @@ restating them. **This section is their doc.**
 > `internal/cli/run/packskillsdelivery_test.go`. `S5` in particular is an S-series pack ID,
 > not an E-series backlog ID, and re-spelling it would silently orphan those references.
 
-**Index.** The 💬 glyph lives on the section heading below, once per question, so
-`rg -n '^### 💬' docs/plans/BACKLOG.md` counts this stage exactly — **seven open**. This table
+**Index.** The 💬 glyph lives on the section heading below, once per open question, so
+`rg -n '^### (<a id="[^"]*"></a>)?💬' docs/plans/BACKLOG.md` counts this stage exactly — **six open**. This table
 carries none, deliberately.
 
 | ID | Question | State |
@@ -297,9 +300,9 @@ carries none, deliberately.
 | **E2** | `readonly` as a real `:ro` mount instead of `0o444` | **open** — one decision with E1 + OQ-B |
 | ✅ E3 | Capture timing | **SHIPPED 2026-08-15** — both halves. See below |
 | ✅ E4 | Comment preservation on `json`/`toml` surfaces | **mostly shipped 2026-08-12**; the one live residue is [`OQ-E4`](#OQ-E4) |
-| **E5** | `managed`/`defaults` array-append pinning | **open** — surveyed 2026-10-01: no surface needs the append, so the call is whether E5 closes |
-| ✅ S5 | A jail resolves a skill-name collision silently | **ANSWERED 2026-09-28 by [OQ-NC11](notch-convergence.md#7-decision-ledger)** — a launch refusal, built. See below |
-| **OQ-CO** | Two packs writing one `config-overlay` key | **open** — nothing blocked; no shipped pack collides |
+| **E5** | `managed`/`defaults` array-append pinning | **open** — surveyed 2026-10-01 (re-checked 2026-12-02): no surface needs the append, so the call is whether E5 closes |
+| ✅ [S5](#S5) | A jail resolves a skill-name collision silently | **ANSWERED 2026-09-28 by [OQ-NC11](notch-convergence.md#7-decision-ledger)** — a launch refusal, built; compacted to [Settled, kept for the record](#S5) |
+| **OQ-CO** | Two packs writing one `config-overlay` key | **open** — nothing blocked; no shipped pack declares a `config-overlay` |
 | **OQ-S4** | Should the jail narrow its skills fan-out to match the host? | **open** — a product call about what `into` promises |
 | **OQ-E4** | Do `stateful` surfaces get comment preservation too? | **open** — `rmw` shipped, `computed`/`json` ruled out |
 
@@ -451,7 +454,8 @@ from `packs/*/pack.json`, by walking every `managed` and `defaults` object):
 | `claude/settings`, guarded posture, `managed` | `permissions.additionalDirectories: []`, **removed 2026-10-01** | was the **opposite of an append**. The guarded posture is what the host notch renders, and RFC 7386 replaces the array, so every `yolo host apply` emptied the user's own `additionalDirectories` in the real `~/.claude/settings.json`, under `host_management` `assert` and `own` alike, and emptied a directory added back by hand at the next apply (MEASURED 2026-10-01 through `applyHost` in a temp home: `TestHostApplyKeepsTheUsersOwnAdditionalDirectories` and `TestHostApplyKeepsADirectoryAddedAfterAnApply` failed before the removal). Its commit, `9a7b4d88`, says the posture *"resets defaultMode/additionalDirectories/skipDangerous to prompts-on (leaving allow/deny alone — no clobber)"*: the intent was to take out the jail's `/` grant, a per-entry **removal** no declarative op makes ([OQ-LT2](../reference/pack-system.md#oq-lt2)). The removal needed no ruling. The environment-manager plan gives claude's guarded block `defaultMode` alone and asks of every guarded block *"prompts on, no allow/deny clobber"* ([§9.0 and step 9.4](environment-manager-plan.md#90-the-sketch-that-resolved-oq-11-two-encodings-vs-the-real-packs)), and no published version wrote `/` into a host file: `yolo host apply` first shipped in v0.8.0, whose guarded posture already held the empty list, so the list only ever removed the user's own entries |
 | `opencode/tui`, `defaults` | `plugin: ["./yolo/footer.js"]` | an append, and `config-list` is its shape rather than this one: a `defaults` value only fills an absent key, so a user who has a `plugin` list of their own gets no yolo footer (READ, not run) |
 
-So E5's `managed`/`defaults` subject is empty, and the survey left two facts for other homes. The
+So E5's `managed`/`defaults` subject is empty (re-checked 2026-12-02 against `packs/*/pack.toml`,
+including `packs/muse-code`: the table above is unchanged), and the survey left two facts for other homes. The
 guarded posture's empty array was a removal with no declarative form, [OQ-LT2](../reference/pack-system.md#oq-lt2)'s
 accepted gap, but no published state needed the removal, so the array was deleted rather than
 given a new op, and [OQ-LT2](../reference/pack-system.md#oq-lt2) is left with no shipped case. `TestNoShippedHostPostureReplacesAList`
@@ -461,60 +465,6 @@ is one call: whether E5 closes.
 
 **Answer:**
 > _(empty — fill in when decided)_
-
-### <a id="S5"></a>✅ **S5 — a jail resolves a skill-name collision SILENTLY**
-
-**Context for a reader who has never seen the roadmap.** Two selected packs can each ship a
-skill directory with the same name aimed at the same destination (`~/.claude/skills/review`
-from both). The two notches answer that differently, and only one of them says anything:
-
-- **Host (`yolo host apply`) — FATAL, before anything is written.**
-  `hostskills.RenderHostSkills` calls `Collisions(dests)` first and returns `CollisionError`
-  with every collision named, so one run tells the user every rename to make
-  (`internal/hostskills/compose.go`). This is the S1 ruling.
-- **Jail — silent last-one-wins** (the state this entry was filed against, until 2026-09-28; the
-  Answer below records what replaced it). `jailcontent.PrepareSkills` looped `packSkillDirs` in config
-  order and `copySkillSubdirs` does `os.RemoveAll(target)` then copy
-  (`internal/jailcontent/skills.go`). There is no collision concept on any jail path: every
-  caller of `hostskills.Collisions` is host-side — `RenderHostSkills`, and
-  `reportSkillCollisions` (`internal/cli/applyhostskills.go`). `RenderHostSkills` is reached only
-  from `internal/cli/applyhostskills.go`. **Verified 2026-08-23, re-checked 2026-09-24.**
-
-**Measured 2026-08-05**, on the same two-pack set `apply --host` refuses: the jail came up,
-`~/.codex/skills/mine` held the local pack's copy, the other pack's skill was absent, and
-nothing said so.
-
-**Stakes.** Not a regression — S1's ruling is explicit that the collision is fatal *at apply
-time* — but this is now the **only** place the silent loss the ruling exists to remove still
-survives, and it is the notch a user is in every day. It is a decision rather than a port
-because refusing to **start a jail** is much heavier than refusing to write a real home, and
-A12's fatal-generator policy would make it exactly that. Three options, ascending:
-
-1. **A warning at launch** naming both packs. Closes the "nothing said so" half; strands nobody.
-2. **A `yolo check` failure.** Loud where the user is already asking; non-fatal at launch.
-3. **A boot refusal.** Consistent with the host, and the one that can strand someone mid-task.
-
-_Leaning:_ **do (1) now, regardless of what you pick for (2)/(3).** The destinations and layers
-are already computed and `hostskills.Collisions` is a pure function of them, so the cheap half
-is small. Against (3): A12 makes a generator failure halt the jail, so a boot refusal here is
-not "consistent with the host" in cost — the host user re-runs a command, the jail user loses
-a session.
-
-*(2026-09-28: notch-convergence item 25 raises this again as
-[OQ-NC11](notch-convergence.md#7-decision-ledger). That entry adds that the jail ignores `skills_tier`, and
-leans toward a refusal at launch, run on the host before any container starts, rather than an A12
-boot failure. Answering either question answers both.)*
-
-**Answer:**
-> **Answered 2026-09-28 by [OQ-NC11](notch-convergence.md#7-decision-ledger)** (the maintainer, ruling
-> by parity: *"yes, NC as parity for sure"*), which takes neither option (1) nor option (3) as
-> written: a skill-name collision is **fatal at the launch, host-side, before the container
-> exists**, and on an attach too. It is a launch pre-flight beside the agent-name one, not an A12
-> boot failure, so the cost this entry weighed against (3) does not apply: the user re-runs a
-> command, as at the host. The warning in option (1) is superseded. The jail also composes
-> through the host's layer plan now, so `skills_tier` is honored and the message's namespacing
-> remedy works in a jail. **Built** ([NC-D52](notch-convergence.md#NC-D52) to
-> [NC-D56](notch-convergence.md#NC-D56)).
 
 ### <a id="OQ-CO"></a>💬 **OQ-CO — two packs writing one `config-overlay` key is silent last-one-wins**
 
@@ -536,13 +486,10 @@ HOST notch the annotation is *inferred rather than measured*:
 Option 2"* measures it printing `fileSuggestion contributed by fzf-overlay but managed won`
 when the overlay's value is the one that actually landed and no `managed` value existed.
 
-**Stakes.** Nothing is blocked. No shipped pack collides — all declare disjoint identities
-([§9](../reference/pack-system.md#config-surfaces-and-the-compose-engine) *"What it did NOT change"*). *(Freshness note 2026-09-02: the kind stopped being hypothetical —
-`packs/zai` is the first shipped `config-overlay` contributor (`980aed71`, targeting
-`claude/settings`, gated on its profile), and it is that surface's sole contributor, so the
-no-collision fact still holds. `568d5a3a`'s `profile` gate changes *whether* an overlay
-participates, not what happens when two active overlays share a key — last-one-wins is unchanged,
-re-verified in `internal/packoverlay` which has no collision logic.)* *(2026-09-24: the new
+**Stakes.** Nothing is blocked. No shipped pack collides — as of 2026-12-02, zero shipped packs
+in `packs/*/pack.toml` declare a `config-overlay` (`packs/zai` dropped its `claude/settings`
+overlay; `packs/zai/README.md` notes *"This pack ships no per-agent config-overlay and no claude
+special case"*), and `internal/packoverlay` still has no same-key collision logic. *(2026-09-24: the new
 `config-list` kind is the list-shaped half of this question answered the other way on purpose —
 two packs adding to one array both land, deduplicated, with no collision
 ([`pack-system.md`](../reference/pack-system.md#config-list-equality)). It does not touch same-KEY
@@ -665,7 +612,7 @@ entries, which get `raw` by auto-detect and keep their bytes exactly.
 **Answer:**
 > _(empty — fill in when decided)_
 
-### <a id="OQ-MM3-upgrade"></a>💬 **Claude's saved `model` survives the first launch after upgrading (gap in [OQ-MM3](../design/model-lists-and-pickers.md#OQ-MM3))**
+### <a id="OQ-MM3-upgrade"></a>🔧 **Claude's saved `model` survives the first launch after upgrading (gap in [OQ-MM3](../design/model-lists-and-pickers.md#OQ-MM3))**
 
 On the first launch after upgrading, a stale `model` saved from the user's own Claude login, with no tier word in it (a full model id, for example), is not cleared. With no selection record yolo keeps a value that differs from its own last write as the user's, and the fix is unbuilt; see [OQ-MM3](../design/model-lists-and-pickers.md#OQ-MM3).
 
@@ -779,12 +726,13 @@ machine-wide copy" (`internal/cli/run/launchcheck_test.go`), then passed alone t
 the next full run. The fixture's stand-in copy is probably not answering yet under load. Found
 2026-10-18.
 
-### <a id="mount-table-test-race"></a>🔧 **`TestIsMountPointReadsTheProcessMountTable` races a changing mount table**
+### <a id="mount-table-test-race"></a><a id="mountinfo-reread-flake"></a>🔧 **`TestIsMountPointReadsTheProcessMountTable` races a changing mount table**
 
-It reads the jail's live mount table, picks a line, then asks `IsMountPoint`, which reads the table
-again. It failed once on `/var/lib/containers/storage/overlay` while integration tests in the same
-jail were adding and removing podman mounts (`internal/entrypoint/fsx_test.go`). A fixture mount
-table instead of the live one would remove the race. Found 2026-10-18.
+It reads `/proc/self/mountinfo`, picks each mount point, then asks `IsMountPoint`, which reads the
+table again. It failed on `/var/lib/containers/storage/overlay` (2026-10-18) and again under
+`/var/lib/containers/storage` (2026-10-29) while podman runs in the same jail were adding and
+removing mounts (`internal/entrypoint/fsx_test.go`), passing alone each time. Comparing against a
+fixture mount table — or against the same table it read — would remove the race.
 
 ### <a id="approvalnotify-decision-flake"></a>🔧 **`TestDecisionInterruptsAnInFlightCLIRatherThanKillingIt` fails once under load**
 
@@ -969,15 +917,6 @@ and passed three times alone. The keeper logged that the test's pid held the ses
 logged its "keeping the jail" decision without naming that pid. So the holder lookup at decision
 time can come back empty when the earlier one did not. Found by the capture record-platform lane,
 which touched nothing in `internal/cli/run`.
-
-### <a id="mountinfo-reread-flake"></a>🔧 **The mount-table test races a podman that unmounts between two reads**
-
-`TestIsMountPointReadsTheProcessMountTable` (`internal/entrypoint/fsx_test.go`) reads
-`/proc/self/mountinfo`, then asks `IsMountPoint` about each mount point, and `IsMountPoint` reads the
-table again. On 2026-10-29, during a `just check-ci` with podman running in the jail, an overlay
-mount under `/var/lib/containers/storage` was gone by the second read. The test failed on it, then
-passed three times alone. The test should compare against the same table it read, or skip mount
-points that vanished in between.
 
 ### <a id="landing-gate-flakes-2026-11-09"></a>🔧 **Tests that failed once in a loaded landing gate and passed alone**
 
@@ -1248,6 +1187,7 @@ about 39 without it, the next longest 37), and it asks for a second scheduled ru
 
 | # | Item | Disposition |
 |---|---|---|
+| <a id="S5"></a>✅ S5 | A jail resolves a skill-name collision silently | **Answered 2026-09-28 by [OQ-NC11](notch-convergence.md#7-decision-ledger)** (the maintainer, ruling by parity: *"yes, NC as parity for sure"*): a skill-name collision is **fatal at the launch, host-side, before the container exists**, and on an attach too — a launch pre-flight beside the agent-name one, not an A12 boot failure. The jail composes through the host's layer plan so `skills_tier` is honored. **Built** (`45c53ed1`, [NC-D52](notch-convergence.md#NC-D52) to [NC-D56](notch-convergence.md#NC-D56)) |
 | ✅ E6 | ~~Non-agent prism ports (MCP/LSP/identity)~~ | **premise stale.** MCP and LSP *are* ported — they ride the **computed layer** into per-agent surfaces (`copilot/mcp`, `copilot/lsp`, `agy/mcp`), which is the right model: a standalone `mcp` surface would have no file of its own to write. `identity` is deliberately **host-composed and `:ro`-mounted** (`gitIdentityMountArgs`), settled by the identity-prism decision. `config render mcp` reporting "no surfaces" is therefore correct, not a gap |
 | ✅ E7 | Renaming the recovered state | **done** — three live terms are NOT synonyms (act / state / layer); vocabulary defined rather than flattened |
 | ✅ E8 | ~~Nightly-macOS builder arch mismatch~~ — **DONE 2026-08-03**. The original entry called this "a maintainer decision, not a fix"; that framing was wrong — `nightly-macos.yml:44` documents the Intel runner as the only hosted one with nested virt, testing the macOS *code paths* rather than Intel as a target, so it always had a technical answer. **(1)** `7cc54a0`: `publish.yml` pushes per-arch builder tags plus a multi-arch index, so `:latest` resolves on both arches. **(2)** `BuildersLine`'s advertised system was hardcoded `aarch64-linux` — *"the arch a Mac needs"* — so an x86_64 host connected to a working builder, was told it serves aarch64-linux, and nix declined to offload while the builder looked healthy. Now `BuilderSystem()` derives it from GOARCH. **(3+4) Two MORE instances of the same assumption, found by grepping the literal rather than trusting the entry's scope** — `nixdiag.HasLinuxBuilderFromConfig` decided "is a builder configured?" by matching `aarch64-linux`, so on x86_64 it reported *no builder* while one ran (and, with (2) fixed, would have accepted an arm64-only builder for an x86_64 build); and `DiagnoseNixBuildFailure` keyed its cross-build branch on the same literal, dropping x86_64 hosts to a raw stderr dump instead of the Linux-builder remedy. Both now take/match the wanted system. All four mutation-tested. **Remaining caveat, not a defect:** `publish.yml` is tag-triggered, so the multi-arch image does not reach GHCR until the next release — the nightly stays red until then, and that first nightly is the real proof | ✅ done, verified by the next release's nightly |
@@ -1459,11 +1399,15 @@ topic now. They are listed by area, in no priority order; nothing here is ranked
   container ... its --rm left behind` line, so `confirmGone` (`internal/cli/run/keeper.go`) never
   saw the container stopped and then removed. The 37 s is the stop (`-t 5`, 10 s exec bound) plus
   `confirmGone`'s `keeperGoneAttempts` (75) polls, a TIMED budget, not an event. The keeper log the
-  run named lived in the test's temp dir and was deleted. Ranked hypotheses: (1) `podman stop`
-  returned or timed out with the container still running or stopping (slow conmon exit file),
-  and the poll budget ran out first; (2) the container was seen stopped but `rm --force` plus the
-  existence probe did not answer "gone" once (JL-D82 allows one try); (3) probes returned
-  unknown (10 s timeouts) so no iteration could act. The diagnostics now exist, so the next red
+  run named lived in the test's temp dir and was deleted. Ranked hypotheses:
+
+  1. `podman stop` returned or timed out with the container still running or stopping (slow conmon
+     exit file), and the poll budget ran out first.
+  2. The container was seen stopped, but `rm --force` plus the existence probe did not answer
+     "gone" once (JL-D82 allows one try).
+  3. Probes returned unknown (10 s timeouts), so no iteration could act.
+
+  The diagnostics now exist, so the next red
   names which: when `confirmGone` gives up the keeper log carries `what it saw of <name> over N
   probes: Kx [running=<id|none>(known=<bool>) existing=<id|none>(known=<bool>)], then ...` (runs
   of identical answers collapse, at most six runs) and `the commands it ran: stop: rc=<n>;
