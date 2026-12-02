@@ -2031,8 +2031,11 @@ also the whole of the `profile` kind. A fact of the PROVIDER keys on the provide
 own derive or on a `platform` gate, never on the profile's name
 ([`OQ-BR8`](../design/providers-and-profiles-redesign.md#8-decision-ledger), ruled 2026-09-29), so a second
 profile over one provider gets what the first gets; a variant that really is a name may still be
-gated by name ([the `profile` modifier](#the-profile-modifier)). What `-p <name>` should name at
-all is open in [`providers-and-profiles-redesign.md`](../design/providers-and-profiles-redesign.md).
+gated by name ([the `profile` modifier](#the-profile-modifier)). What `-p <name>` names is settled in
+[`providers-and-profiles-redesign.md`](../design/providers-and-profiles-redesign.md#8-decision-ledger)
+([`OQ-PP1`](../design/providers-and-profiles-redesign.md#8-decision-ledger) /
+[`OQ-RC3`](config/rulings.md#OQ-RC3): providers are selectable directly by name, with variants under
+`[providers.<id>.variants.<v>]`).
 
 ### Declaring and selecting a profile
 

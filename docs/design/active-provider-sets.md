@@ -57,7 +57,8 @@ finding it rests on.
 [OQ-ML2](model-lists-and-pickers.md#16-decision-ledger) rule picks the start model),
 [`providers.md`](../reference/providers.md) (the as-built selection, gate and derives this
 extends), [`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md) (what `-p`
-names, [OQ-PP1](providers-and-profiles-redesign.md#OQ-PP1), which this doc survives either way).
+names, [OQ-PP1](providers-and-profiles-redesign.md#8-decision-ledger), settled by
+[OQ-RC3](../reference/config/rulings.md#OQ-RC3), which this doc survives either way).
 No implementation sketch is open. The first slice ([§8](#8-what-i-would-build-in-order)) is small
 enough to plan cold once the questions rule.
 
@@ -373,7 +374,7 @@ and [declaration parity](declaration-parity.md#1-the-principle-and-what-it-does-
 
 | Alternative | Verdict |
 | :--- | :--- |
-| Name providers in the list, not profiles | **Rejected for now.** It loses a profile's options, the start model among them, and forks `-p` into two nouns. [OQ-PP1](providers-and-profiles-redesign.md#OQ-PP1) may still rename what `-p` names; this design follows whatever it names |
+| Name providers in the list, not profiles | **Rejected for now.** It loses a profile's options, the start model among them, and forks `-p` into two nouns. [OQ-PP1](providers-and-profiles-redesign.md#8-decision-ledger) (settled by [OQ-RC3](../reference/config/rulings.md#OQ-RC3)) made providers selectable directly with variants for overrides; this design follows whatever `-p` names |
 | A declared group (`"profile_sets": {"work": ["zai", "openrouter"]}`), selected by one name | **Rejected.** A second declaration kind for what a list says in place. A user wanting a short name can declare it later without changing the set's semantics |
 | First entry wins for an agent that cannot hold a set, with no message | **Rejected.** It is the silent drop of [§2](#2-what-exists-today), which [AP-P2](#AP-P2) forbids |
 | Let each derive refuse a set it cannot read | **Rejected.** A derive older than sets would not refuse; it would read `ctx.selected_provider` and run the primary silently. The declaration fails closed where the derive would fail open |
@@ -411,7 +412,7 @@ and [declaration parity](declaration-parity.md#1-the-principle-and-what-it-does-
   ([OQ-CS5](../reference/providers.md#oq-cs5)).
 - **Several via routes per agent** (`/agent/<agent>/<provider>/`), and a bridge that holds a set
   for claude. The first is a later wire-bridge change. The second is [OQ-AP2](#11-decision-ledger) option C.
-- **What `-p` names at all**, [OQ-PP1](providers-and-profiles-redesign.md#OQ-PP1).
+- **What `-p` names at all**, [OQ-PP1](providers-and-profiles-redesign.md#8-decision-ledger) (settled by [OQ-RC3](../reference/config/rulings.md#OQ-RC3)).
 - **The `guest` notch**, which has no launch path.
 
 ## 8. What I would build, in order
@@ -506,7 +507,7 @@ made in this doc, and every one yields to a ruling on the questions above.
 | [`model-lists-and-pickers.md`](model-lists-and-pickers.md) | [OQ-ML1](model-lists-and-pickers.md#16-decision-ledger) split this doc off and layers the per-provider default; [OQ-ML2](model-lists-and-pickers.md#16-decision-ledger) is the start-model rule [§4.4](#44-models-the-union-and-the-start-model) reads over the union |
 | [`providers.md`'s credential gate](../reference/providers.md#the-credential-gate) | the gate [§4.5](#45-credentials) widens from one provider to the set, and [OQ-CN4](../reference/providers.md#oq-cn4)'s menu half |
 | [`providers.md`'s extension-model rulings](../reference/providers.md#the-extension-model-rulings) | [OQ-XM3](../reference/providers.md#oq-xm3), the child-agent rule [§4.6](#46-child-agents) reads for a set, and [XM-D1](../reference/providers.md#XM-D1)'s helper |
-| [`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md) | [OQ-PP1](providers-and-profiles-redesign.md#OQ-PP1), what `-p` names, and [OQ-PP3](providers-and-profiles-redesign.md#8-decision-ledger), which [OQ-AP3](#11-decision-ledger) meets |
+| [`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md) | [OQ-PP1](providers-and-profiles-redesign.md#8-decision-ledger), what `-p` names (settled by [OQ-RC3](../reference/config/rulings.md#OQ-RC3)), and [OQ-PP3](providers-and-profiles-redesign.md#8-decision-ledger), which [OQ-AP3](#11-decision-ledger) meets |
 | [`wire-bridge-gateway.md`](wire-bridge-gateway.md#3-part-2--routing-by-model-id-for-claudes-everything-profile-ruled) | the model-id routing [OQ-AP2](#11-decision-ledger)'s option C generalizes |
 | [`host-notch-services.md`](host-notch-services.md) | the launch-owned service a bridged entry starts at the host, and its "zero or one" |
 

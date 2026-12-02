@@ -218,8 +218,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
    workspace](../design/boundary-broker.md#OQ-BB23).
 
 12. Provider rulings later work builds on: [whether the natively-implements rule reaches a list a pack
-   declares](../design/pi-codex-provider-shadowing.md#OQ-4); [what `-p` names](../design/providers-and-profiles-redesign.md#OQ-PP1),
-   which the provider reference's rewrite waits on; [the provider gate's narrow form and the removed `null`
+   declares](../design/pi-codex-provider-shadowing.md#OQ-4); [the provider gate's narrow form and the removed `null`
    plan's case](../design/provider-reachability-and-model-names.md); [which set member's overlay wins a shared key](../design/active-provider-sets.md#OQ-AP4);
    [web search on Bedrock](../design/bedrock-web-search.md), since no agent gets search from Bedrock on runtime; and
    [making the narrowed list the only models a Bedrock credential can call](../design/model-allowlist.md) — a pi

@@ -1,30 +1,45 @@
 ---
 title: "Providers and profiles, redesigned: what `-p <name>` should mean"
 date: 2026-09-25
-status: in-review
-stage: DESIGN
-next: "Rule OQ-PP1 — what -p names; the plain-words rewrite of providers.md waits on it"
+status: accepted
+stage: BUILT
+next: "Fold the settled provider/profile model into docs/reference/providers.md (plain-words rewrite) and retire this doc"
 tags: [providers, profiles, selection, gates, derives, wire-bridge, bedrock]
-summary: "A provider is a place models are served from; a profile is the name you type after `-p`, picking one provider plus options. Today pack facts gated on a profile NAME and derives keyed on the PROVIDER disagree, so a second profile over one provider silently loses facts, the transport (an agent's own client or the wire bridge) has nowhere to live, and a bare `-p X` does nothing for an agent that cannot reach X without saying so. This doc owns the marker that tells a derive what a provider is (OQ-BR2), whether a gate keys on the name or the provider (OQ-BR8), and three new questions about what `-p` names."
+summary: "A provider is a place models are served from, selectable directly by its own name and starting on its `model`; a variant (`providers.<id>.variants.<v>`) is a second configuration of one provider. Every shipped provider fact keys on the provider (recognized by its `platform` field), transport is derived per agent with `via` forcing the wire bridge, and a bare `-p X` warns on one line for every agent it cannot reach. All rulings are settled and built; ready to graduate into docs/reference/providers.md."
 vantage:
   status-chip: true
 ---
 
 # Providers and profiles, redesigned: what `-p <name>` should mean
 
-**Status:** 2026-09-25. [PP-D13](#PP-D13) to [PP-D15](#PP-D15) ruled and built 2026-10-11: in a jail a profile choice overrides the imported host settings, every launcher makes an agent's provider variables the selection's, and no capture records an edit at a provider key. [OQ-BR8](#8-decision-ledger) and [OQ-BR2](#8-decision-ledger) ruled 2026-09-29 (key facts on the provider, recognized by its `platform` field), and [PP-D1](#PP-D1) the same day; all three **built 2026-09-29** ([§8](#8-decision-ledger) has how), with the review's fixes the same day: a user's own provider of a platform co-claims its credential names ([PP-D9](#PP-D9)), a switch `yolo host apply` wrote is yolo's to clear and to name ([PP-D1](#PP-D1)), and a via no route carries claude through is disclosed ([PP-D4](#PP-D4)). Trap D5 is closed. [PP-D10](#PP-D10), the `profile` config key that mirrors `-p` and replaces `use_profiles`, was ruled and built the same day ([PP-D11](#PP-D11) has how). Triaged 2026-09-30: [OQ-PP2](#8-decision-ledger) is answered by [OQ-BR1](bedrock-plumbing.md#decision-ledger) with [OQ-WG2](wire-bridge-gateway.md#decision-ledger), and [OQ-PP3](#8-decision-ledger) by [OQ-AP3](active-provider-sets.md#11-decision-ledger), whose launch line is built (2026-10-16) as one warning line naming every agent the selection reaches nothing for. [OQ-PP1](#OQ-PP1) stays open, restated against what those rulings built.
-BUILT AND MEASURED BY TESTS ONLY: each moved fact is pinned where it is delivered, through the
-credential gate and the shipped derives, for the shipped profile, a user's own profile over
-`bedrock` and a user's own provider declaring `"platform": "aws-bedrock"`; no launch was run, no
-agent was started and no request reached AWS.
-MEASURED: the split between name-keyed gates and provider-keyed derives
-([§2.2](#22-gates-key-on-the-name-derives-key-on-the-provider)), read at `7ad8358c`, re-read
-at `f491d192`, and re-checked by grep at `ee8154f2` on 2026-09-24; the three copies of the
-credential adapter's port and the test pinning all three against each other; every schema fact in
-[§4](#4-the-marker-how-a-derive-recognizes-what-a-pick-is).
-UNMEASURED: no launch was run for this doc. The loss a second profile suffers
-([§2.1](#21-d5-a-second-profile-over-one-provider-silently-loses-every-gated-fact)) was measured
-by a 2026-09-23 triage and re-derived here by reading the gates, not re-run.
+**Status:** 2026-12-02 (`5d2499271`). Every question in this doc is ruled and built; ready to
+graduate into [`providers.md`](../reference/providers.md).
+- [OQ-PP1](#8-decision-ledger) was ruled 2026-10-25 by the owner as
+  [OQ-RC3](../reference/config/rulings.md#OQ-RC3) (a provider is selectable directly by its own
+  name and starts on its `model`; a variant is a second configuration of one provider; built in
+  `4d96756cb`), and extended 2026-11-03 by [RC-D68](../reference/config/rulings.md#RC-D68) and
+  [RC-D69](../reference/config/rulings.md#RC-D69) (`5d2499271`: `providers.*.name`,
+  `variants.*.name`/`.alias`, `[providers.<id>]` in packs, `[[profile]]` retired to legacy-read).
+  [PP-D10](#PP-D10)'s persistent selection key was renamed `active_provider` by
+  [OQ-RC14](../reference/config/rulings.md#OQ-RC14).
+- [PP-D13](#PP-D13) to [PP-D15](#PP-D15) ruled and built 2026-10-11: in a jail a profile choice
+  overrides the imported host settings, every launcher makes an agent's provider variables the
+  selection's, and no capture records an edit at a provider key.
+- [OQ-BR8](#8-decision-ledger), [OQ-BR2](#8-decision-ledger), [PP-D1](#PP-D1) and
+  [PP-D10](#PP-D10) ruled and built 2026-09-29 ([§8](#8-decision-ledger) has how), closing trap
+  [D5](#D5). [OQ-PP2](#8-decision-ledger) is answered by
+  [OQ-BR1](bedrock-plumbing.md#decision-ledger) with
+  [OQ-WG2](wire-bridge-gateway.md#decision-ledger), and [OQ-PP3](#8-decision-ledger) by
+  [OQ-AP3](active-provider-sets.md#11-decision-ledger) (built 2026-10-16).
+
+MEASURED (by unit tests only): each ruling is pinned in the tree — `config.SelectableProfiles`
+(`TestActiveProviderSelectsProviderVariantAndAlias`), `packdecl.PlatformProblem`,
+`packload.credentialClaims`, `packload.PlatformSwitchConflicts`, `agentcfg.DropHostProviderKeys`,
+`TestNoShippedPackKeysAFactOnAProfileName`, `TestABareProfileNamesEveryAgentItDoesNotReachOnOneLine`,
+and `TestAProfileChoiceOverridesTheImportedHostSettingsInAJail` (re-verified against HEAD on
+2026-12-02).
+UNMEASURED: no live launch was run for this doc, no agent was started, and no request reached AWS
+or an upstream provider.
 
 **The question this doc answers.** When you type `yolo -p bedrock -- codex`, what did you
 name? Today the answer is "a profile, which points at a provider, which some packs recognize by
@@ -45,30 +60,36 @@ maintainer did not rule it:
 
 **Where things stand.**
 
-- **Built:** the provider system as [`providers.md`](../reference/providers.md) describes it —
-  one composed provider table, profiles of exactly `{name, provider}`, and provider-keyed
-  derives. Since 2026-09-29 a provider declares its `platform` ([OQ-BR2](#8-decision-ledger)), every
-  shipped provider fact keys on the provider ([OQ-BR8](#8-decision-ledger)): packs/claude's
-  endpoint-less `bedrock` provider declares `"platform": "aws-bedrock"`, claude's derive sets its
+- **Built:** the provider system as [`providers.md`](../reference/providers.md) and
+  [`config/user-config.md`](../reference/config/user-config.md#which-provider-each-agent-runs-on)
+  describe it. A provider declares its `platform` ([OQ-BR2](#8-decision-ledger)), every shipped
+  provider fact keys on the provider ([OQ-BR8](#8-decision-ledger)): `packs/bedrock`'s
+  endpoint-less `bedrock` provider declares `platform = "aws-bedrock"`, claude's derive sets its
   Bedrock switch from that, and `packs/aws-auth`'s credential pointer gates on the platform. The
   name-keyed `profile` gate on `env` and `config-overlay` stays for a variant that really is a
-  name; no shipped pack uses it.
+  name; no shipped pack uses it. A provider is selectable directly by its own name (or `name` /
+  `alias`) and starts on its `model`, and a variant (`[providers.<id>.variants.<v>]`) is a second
+  configuration of one provider ([OQ-PP1](#8-decision-ledger), settled by
+  [OQ-RC3](../reference/config/rulings.md#OQ-RC3), [RC-D68](../reference/config/rulings.md#RC-D68)
+  and [RC-D69](../reference/config/rulings.md#RC-D69)); `[active_provider]` is the TOML selection
+  key ([OQ-RC14](../reference/config/rulings.md#OQ-RC14)).
 - **Ruled, and binding here:** [OQ-BR4](../reference/providers.md#oq-br4) (2026-09-25): a
   profile's env must not leak to other agents, *"as specific as possible"*.
   [OQ-BR11](bedrock-plumbing.md#decision-ledger) (2026-09-24): claude gets a native Bedrock profile
   and an everything profile. [DIR-BR3](bedrock-plumbing.md#decision-ledger) (2026-09-25): yolo
   ships `bedrock-runtime` only. [OQ-BR5](bedrock-plumbing.md#decision-ledger) (2026-09-25): pi is
   supported both through its native Converse client and through the bridge.
-- **Not ruled:** [OQ-PP1](#OQ-PP1), what `-p` names.
 
-**Needs your ruling:** [OQ-PP1](#OQ-PP1), what is the one thing `-p` names? Its leaning, added
-2026-09-30, is (a): keep the profile over a provider as built, since every ruling since has built
-on the profile. The other four are settled, in the
-[Decision Ledger](#8-decision-ledger): [OQ-BR2](#8-decision-ledger) (the marker is a `platform`
-field), [OQ-BR8](#8-decision-ledger) (gates key on the provider, in each agent's own derive),
-[OQ-PP2](#8-decision-ledger) (the transport is derived per agent, and a profile's `via` forces
-the bridge) and [OQ-PP3](#8-decision-ledger) (one launch line naming the agents a bare `-p X`
-does not reach, never a refusal).
+**Needs your ruling:** None — all five questions are settled and built, in the
+[Decision Ledger](#8-decision-ledger): [OQ-PP1](#8-decision-ledger) (a provider is selectable by
+its own name and starts on its `model`; a variant is a second configuration of one provider,
+settled by [OQ-RC3](../reference/config/rulings.md#OQ-RC3) and extended by
+[RC-D68](../reference/config/rulings.md#RC-D68) and [RC-D69](../reference/config/rulings.md#RC-D69)),
+[OQ-BR2](#8-decision-ledger) (the marker is a `platform` field), [OQ-BR8](#8-decision-ledger)
+(gates key on the provider, in each agent's own derive), [OQ-PP2](#8-decision-ledger) (the
+transport is derived per agent, and a profile's `via` forces the bridge) and
+[OQ-PP3](#8-decision-ledger) (one launch line naming the agents a bare `-p X` does not reach,
+never a refusal). Ready to graduate into [`providers.md`](../reference/providers.md).
 
 **Out of scope, and where it lives.** The credential delivery gate:
 [`providers.md`'s credential gate](../reference/providers.md#the-credential-gate), whose
@@ -297,96 +318,43 @@ The three candidates, and what the tree says about each:
 what a pick means. The other half is "by which transport does *this* agent reach it?"
 ([§2.3](#23-the-transport-has-nowhere-to-live)). Adding the marker without deciding the
 transport's home leaves the everything profile distinguished only by its name. That is why
-[OQ-BR2](#8-decision-ledger) is asked beside [OQ-PP1](#OQ-PP1) and [OQ-PP2](#8-decision-ledger), not after them.
+[OQ-BR2](#8-decision-ledger) was decided beside [OQ-PP1](#8-decision-ledger) and
+[OQ-PP2](#8-decision-ledger), not in isolation.
 
 ---
 
-## 5. What waits on this doc
+## 5. What waited on this doc
 
-- **First deliverable: the marker ruling, or its replacement.** Then the field lands in
-  `internal/packdecl` and `knownProviderKeys` with its tolerance behavior. This was
-  bedrock-plumbing's build step 2. **Built 2026-09-29** (`packdecl.PlatformProblem`): a derive reads it as
-  `ctx.selected_platform`, and claude's derive and aws-auth's pointer already key on it.
-- **Built after it:** bedrock-plumbing's native derives (codex, opencode, pi), and
-  [OQ-BR22](bedrock-web-search.md#decision-ledger)'s Bedrock gate on the search preset.
-- **Not gated on it:** the bridge's SigV4 signer.
-  [OQ-WG1](wire-bridge-gateway.md#decision-ledger) leans toward keying the signer on the upstream host
-  rather than on a provider marker, so the signer does not wait here.
-- **Built with [OQ-BR8](#8-decision-ledger):** closing D5, together with D2's fix under
-  [OQ-BR4](../reference/providers.md#oq-br4), each with a test that fails when the call site
-  is deleted. **Built 2026-09-29** ([PP-D2](#PP-D2) to [PP-D6](#PP-D6)).
+Every code deliverable in this doc is built:
+
+- **The marker (`platform`):** built 2026-09-29 (`packdecl.PlatformProblem`); a derive reads it
+  as `ctx.selected_platform`, and claude's derive and `aws-auth`'s pointer key on it.
+- **Provider-keyed gates and closing D5:** built 2026-09-29 ([PP-D2](#PP-D2) to [PP-D6](#PP-D6)),
+  together with D2's fix under [OQ-BR4](../reference/providers.md#oq-br4).
+- **Bedrock native derives and the bridge:** bedrock-plumbing's native derives (codex, opencode,
+  pi) and `wire-bridge`'s Bedrock routing are built; [OQ-BR22](bedrock-web-search.md#decision-ledger)'s
+  Bedrock search preset remains unbuilt on its own design.
+- **Selecting providers and variants directly (`-p` / `active_provider`):** built 2026-10-30 in
+  `4d96756cb` and extended 2026-11-03 in `5d2499271` ([OQ-PP1](#8-decision-ledger)).
+- **Remaining documentation work:** fold the settled model into a plain-words rewrite of
+  [`providers.md`](../reference/providers.md) and retire this design doc.
 
 ---
 
-## 6. Rulings this doc may reopen
+## 6. Rulings this doc touched
 
-| Ruling | What it settled | How this doc touches it |
+| Ruling | What it settled | How this doc settled it |
 | :--- | :--- | :--- |
-| [OQ-CS9](../reference/providers.md#oq-cs9) | Profiles point at a provider; no `extends` | Rules out `bedrock-sso extends bedrock` ([OQ-BR8](#8-decision-ledger)). Under [OQ-PP1](#OQ-PP1) (b) or (c) it is moot for profiles, but may reappear as a provider-level `extends` |
-| [OQ-PT8](../reference/providers.md#oq-pt8), 2026-09-01 | A profile is `{name, provider}`; its body moved onto name-keyed `profile:` contributions | Does **not** answer [OQ-BR8](#8-decision-ledger): name versus provider was a consequence, never a choice. [OQ-PP1](#OQ-PP1) (b) would make the `profile` kind an alias or delete it |
-| [OQ-PT3](../reference/providers.md#oq-pt3) | A provider's fact is composed from the provider, not restated in a gated overlay | The precedent [OQ-BR8](#8-decision-ledger)'s leaning follows |
-| [OQ-ES8](credential-sources-separation.md#OQ-ES8) | Still open: AWS's two-part credential has no declarative home | Same question as [OQ-CN1](../reference/providers.md#oq-cn1) from the credential side; a transport or marker field may give it one |
+| [OQ-CS9](../reference/providers.md#oq-cs9) | Profiles point at a provider; no `extends` | Stands. [OQ-BR8](#8-decision-ledger) closed D5 without `extends`, and [OQ-PP1](#8-decision-ledger) ([OQ-RC3](../reference/config/rulings.md#OQ-RC3)) kept variants inside their provider's table (`[providers.<id>.variants.<v>]`) so no provider-level `extends` is needed |
+| [OQ-PT8](../reference/providers.md#oq-pt8), 2026-09-01 | A profile is `{name, provider}`; its body moved onto name-keyed `profile:` contributions | Superseded for `pack.toml` by [OQ-PP1](#8-decision-ledger) ([RC-D69](../reference/config/rulings.md#RC-D69)): packs declare `[providers.<id>]` with aliases and `variants`, and `[[profile]]` is retired to legacy-read |
+| [OQ-PT3](../reference/providers.md#oq-pt3) | A provider's fact is composed from the provider, not restated in a gated overlay | Followed by [OQ-BR8](#8-decision-ledger) |
+| [OQ-ES8](credential-sources-separation.md#OQ-ES8) | Still open: AWS's two-part credential has no declarative home | Same question as [OQ-CN1](../reference/providers.md#oq-cn1) from the credential side; remains tracked in [`credential-sources-separation.md`](credential-sources-separation.md) |
 
 ---
 
 ## 7. Open Questions
 
-<a id="oq-pp1-background"></a>**Background to [OQ-PP1](#OQ-PP1), below: its options as filed, and as restated
-2026-09-30.**
-
-| Option | What `-p bedrock` names | Costs |
-| :--- | :--- | :--- |
-| **(a)** Today's indirection | a profile, which points at a provider | D5 survives unless [OQ-BR8](#8-decision-ledger) moves every fact to the provider; two names for one thing remain to explain. The cheapest path is (a) plus [OQ-BR8](#8-decision-ledger)'s leaning, which removes D5's harm without removing the indirection |
-| **(b)** A provider directly, plus options | the provider `bedrock`; options ride the flag or `use_profiles` | D5 cannot exist. The `profile` kind of [OQ-PT8](../reference/providers.md#oq-pt8) becomes an alias or goes. A variant must be a second provider, and without inheritance it restates the first's facts — so [OQ-CS9](../reference/providers.md#oq-cs9)'s "no `extends`" returns as a question about providers. Pack profiles whose name differs from their provider (`codex` → `openai-codex`) need a migration |
-| **(c)** A provider plus an explicit transport | the provider, and `native` or `bridge` per agent | D5 cannot exist, and the everything profile is spelled, not named. Every user must know what a transport is, and the flag grammar grows. Overlaps [OQ-PP2](#8-decision-ledger) |
-
-> [!WARNING]
-> **⚠ Restated 2026-09-30, same letters.** The rulings made around this question since it was
-> filed have each built on the profile. [OQ-BR8](#8-decision-ledger) is built, so D5 is closed: a renamed profile over a
-> shipped provider gets every fact. [OQ-AP1](active-provider-sets.md#11-decision-ledger) chose a list of
-> PROFILES per agent over a list of providers, because a provider loses a profile's options
-> (the start model among them). [PP-D10](#PP-D10) made `profile` the config key that mirrors
-> `-p`. [OQ-BR1](bedrock-plumbing.md#decision-ledger) and [OQ-WG2](wire-bridge-gateway.md#decision-ledger) put
-> the force-the-bridge switch on the profile (*"this should be a property of the profile"*).
-> The options now cost this:
->
-> - **(a) Keep the profile, pointing at one provider.** Nothing moves. What is left of the
->   complaint is two nouns to explain, and that is a rewrite of
->   [`providers.md`](../reference/providers.md) in plain words, which this doc already defers
->   until it rules.
-> - **(b) `-p` names a provider, and options ride the flag.** Everything since has to be
->   respelled: the `-p` list grammar and the `profile` key ([AP-D13](active-provider-sets.md#AP-D13),
->   [PP-D11](#PP-D11)), `bedrock-bridge` and a user profile's `via` as provider options, and
->   `-p codex` (today the profile `codex` over the provider `openai-codex`), which needs a
->   migration. A variant becomes a second provider that restates the first, so a provider-level
->   `extends` comes back as a question ([OQ-CS9](../reference/providers.md#oq-cs9)).
-> - **(c) A provider plus a transport the user types.** Overtaken:
->   [OQ-BR1](bedrock-plumbing.md#decision-ledger) ruled the transport native by default and forced only
->   by configuration (*"by default we should pick the right thing, the native by default, but
->   we should allow configurations to force the bridge"*), and [OQ-PP2](#8-decision-ledger) is answered
->   the same way.
-
-1. 💬 <a id="OQ-PP1"></a>**[OQ-PP1](#OQ-PP1): What is the one thing a user names with `-p`?**
-   The redesign's core. Each option, [as filed and as restated 2026-09-30](#oq-pp1-background),
-   in brief:
-
-   - **(a) Keep the profile, pointing at one provider.**
-   - **(b) `-p` names a provider, and options ride the flag.**
-   - **(c) A provider plus a transport the user types.** Overtaken:
-     [OQ-BR1](bedrock-plumbing.md#decision-ledger) ruled the transport native by default and forced only
-     by configuration.
-
-   <!-- vantage: question id=OQ-PP1 leaning="(a), keep what is built: -p names a profile, and a profile points at one provider plus its options. D5 is closed (OQ-BR8), and every ruling since built on the profile (OQ-AP1's lists, PP-D10's profile key, OQ-WG2's via). The remaining cost is two nouns to explain, which is a plain-words rewrite of providers.md, not a schema change. (c) is overtaken by OQ-BR1." -->
-
-   _Leaning (⚠ added 2026-09-30):_ **(a), keep what is built.** The doc first had no leaning,
-   deliberately, so as not to steer the redesign. Since then [OQ-BR8](#8-decision-ledger) has closed D5 and
-   the rulings above have steered it: each built on the profile. What the maintainer *"already
-   doesn't love"* is having two nouns, and that is now a documentation problem. (b) would reopen
-   the shipped rulings above to remove it. The first strawman was (b), because it deleted the layer D5
-   lived in, and that reason went when D5 was closed.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None — every question is settled and built, in [§8](#8-decision-ledger).
 
 ---
 
@@ -405,18 +373,23 @@ transport's home leaves the everything profile distinguished only by its name. T
 | <a id="PP-D7"></a>PP-D7 | *Implementation decision.* **`platform` is shape-checked and user-scope only.** One token, no whitespace (`packdecl.PlatformProblem`, shared by the manifest and config validators). A workspace `providers.<name>.platform` is refused like `api_key_env_name`, because the platform gate decides which agents receive aws-auth's pointer. Exposed to a derive as `ctx.selected_platform`, read off the selected provider's composed row | 2026-09-29 | ✅ `packdecl.PlatformProblem` |
 | <a id="PP-D8"></a>PP-D8 | *Implementation decision.* **The switch is the agent pack's declaration.** Core names no agent's file or variable, so a program declares `platform_switches` (`{platform, surface, pointer}`); packs/claude declares `aws-bedrock` at `/env/CLAUDE_CODE_USE_BEDROCK` in `claude/settings`. `packload.PlatformSwitchConflicts` reads it from the user's own copy of that `readsHost` surface, on when true, 1, yes or on. The line prints before the provider pre-flight on every jail arm (fresh container launch, attach, macos-user) and at `yolo host --`; it offers a declared profile over a provider of the platform with no via. It says what yolo delivers, not that the launch fails: at `yolo host` the user's own credentials may still serve claude. Not read: a switch captured from an in-jail edit of the settings file, and the process environment | 2026-09-29 | ✅ `packdecl.PlatformSwitch` |
 | <a id="PP-D9"></a>PP-D9 | *Implementation decision, revised by the review the same day.* **The credential claims follow the platform.** A composed provider that declares a `platform` and no `api_key_env_name` of its own co-claims every name a same-platform provider in the composed table lists (`packload.credentialClaims`); one that lists its own keeps exactly those, and only a provider's own list is inherited. So a user's `"platform": "aws-bedrock"` provider keeps the six AWS names the shipped `bedrock` claims ([CN-D2](../reference/providers.md#CN-D2)) to its agents, like the region variables, which are a platform fact too ([BR-D1](bedrock-plumbing.md#BR-D1)). The first build left the claims out and said such a key "reaches every process"; the review measured the opposite: the shipped `bedrock`, always in the table beside it, still claimed the names, so the gate withheld them from every process, the agent on the user's provider included, and claude started in Bedrock mode with no AWS credential and no word of it. The claim model still reads the composed table alone: the platform is a field of the composed entry, and the pre-flight, which asks for exactly one named key, is unchanged | 2026-09-29 | ✅ `packload.credentialClaims` |
-| <a id="PP-D10"></a>PP-D10 | **Maintainer ruling** (in chat): *"yes, let's go with your profile proposal. fire that off now."* The proposal it accepted: the persistent selection becomes the `profile` key, mirroring `-p`/`--profile` exactly. `"profile": "bedrock"` is `-p bedrock` (every agent); `"profile": { "pi": "codex", "claude": "bedrock" }` is `-p pi=codex,claude=bedrock`; `"profile": { "*": "bedrock", "pi": "codex" }` is `-p bedrock -p pi=codex`, *"`"*"` is every agent not named"*; and a list value (`{ "pi": ["zai", "openrouter"] }`) once the provider-list build lands (built 2026-09-30 as [AP-D13](active-provider-sets.md#AP-D13): `{ "pi": ["zai", "openrouter"] }` is `-p pi=zai,openrouter`, and the list form and a list under `"*"` are `-p zai,openrouter`). *"`"*"` can't collide with an agent, because agents are named by the program they install and no program is called `*`."* `use_profiles` is *"refused by name, with the new spelling in the message"*. It *"stays user-scope only, as today: a repo's committed config can't pick where your credentials go."* The key follows whatever [OQ-PP1](#OQ-PP1) decides `-p` names. The cost the maintainer accepted: `profile` (which to use) and `profiles` (the declarations) differ by one letter | 2026-09-29 | ✅ [PP-D11](#PP-D11); the list value ✅ 2026-09-30 ([AP-D13](active-provider-sets.md#AP-D13)) |
+| <a id="PP-D10"></a>PP-D10 | **Maintainer ruling** (in chat): *"yes, let's go with your profile proposal. fire that off now."* The proposal it accepted: the persistent selection becomes the `profile` key, mirroring `-p`/`--profile` exactly. `"profile": "bedrock"` is `-p bedrock` (every agent); `"profile": { "pi": "codex", "claude": "bedrock" }` is `-p pi=codex,claude=bedrock`; `"profile": { "*": "bedrock", "pi": "codex" }` is `-p bedrock -p pi=codex`, *"`"*"` is every agent not named"*; and a list value (`{ "pi": ["zai", "openrouter"] }`) once the provider-list build lands (built 2026-09-30 as [AP-D13](active-provider-sets.md#AP-D13): `{ "pi": ["zai", "openrouter"] }` is `-p pi=zai,openrouter`, and the list form and a list under `"*"` are `-p zai,openrouter`). *"`"*"` can't collide with an agent, because agents are named by the program they install and no program is called `*`."* `use_profiles` is *"refused by name, with the new spelling in the message"*. It *"stays user-scope only, as today: a repo's committed config can't pick where your credentials go."* The key follows whatever [OQ-PP1](#8-decision-ledger) decides `-p` names (later renamed `active_provider` by [OQ-RC14](../reference/config/rulings.md#OQ-RC14)). The cost the maintainer accepted: `profile` (which to use) and `profiles` (the declarations) differ by one letter | 2026-09-29 | ✅ [PP-D11](#PP-D11); the list value ✅ 2026-09-30 ([AP-D13](active-provider-sets.md#AP-D13)) |
 | <a id="PP-D11"></a>PP-D11 | *Implementation decision.* **One shape and one fold for both spellings, and a pair keeps its CLI beside a bare `-p`.** The key and every `-p` value lower to `config.ProfileSelection` (a default and per-CLI entries), and `config.ProfileTableFor` is the one function that turns selections into the CLI-keyed table, at the jail launch, `yolo host --` and `yolo host env`, `yolo host apply`, the host footer, the overlay gate, `yolo check` and the selection closure. The precedence between the two sources is kept: every `-p` form beats every key form for each CLI it reaches. Within one source a named CLI keeps its entry and the default reaches every other CLI the selected packs install, never the command after `--`. That is a change to `-p`, which the ruling's equation requires: a bare `-p` was folded last and overwrote a pair typed beside it, so `-p bedrock -p pi=codex` ran pi on bedrock. A null entry keeps `"*"` off its agent; an empty name is refused, null being the spelling of none. At `yolo host` the default reaches the one command only when a selected pack installs it, so an ad-hoc command is neither refused nor handed a profile. `use_profiles` is an error on the host, respelling the user's own entries under the new key, at every host reader of the selection: `yolo host --` and `yolo host env`, `yolo host apply` in both postures, the automatic apply a wrapped launch runs (asked before its observe pass) and `yolo config render --at host` each run the provider and profile section of validation over user scope. The review found the first build refusing it at the two launch verbs alone: `yolo host apply --assert` read the selection off the new key, ignored the old one, and deselected the profile an earlier apply had written into the real home. It is a warning in-jail, where a snapshot an older launcher wrote carries it (the `agent_profiles` precedent); a workspace carrying it gets the rename and the user-scope refusal together. What crosses into a jail is unchanged: `YOLO_USE_PROFILES` is the folded table, the derive still reads it as `ctx.use_profiles`, and the inherited snapshots carry `profile` verbatim, `"*"` included. The list value landed where this row said it would, in the two fields of `ProfileSelection`, which are now ordered lists ([AP-D13](active-provider-sets.md#AP-D13), 2026-09-30): `config.ParseProfileFlag` reads -p's comma continuation, `ProfileSelectionOf` a JSON array, `validateProfile` checks both shapes, and the fold (`config.FoldProfiles`, whose table `ProfileTableFor` returns) emits a set and narrows a list naming no agent (the key's list form, a list under `"*"`, a bare `-p`) to its first entry for an agent whose pack declares no `provider_sets`, saying so at launch. The precedence and the pair-beside-a-bare-`-p` rule above are unchanged | 2026-09-29 | ✅ `config.ProfileSelection`, `config.FoldProfiles` and `config.ProfileTableFor`; pinned by `internal/cli/profilekeyflag_test.go` (its list rows included), `internal/cli/run/profilekey_test.go`, `internal/cli/hostprofilekey_test.go` and `internal/config/profileselection_test.go` |
 | <a id="PP-D12"></a>PP-D12 | *Implementation decision.* **The "reaches nothing" warning names the source of the selection and the spelling that undoes it there.** Where a selection reaches nothing for an agent (its provider names only a platform no selected pack binds for it), the warning used to end "Select a profile whose provider agy reaches (`-p agy=<name>`), or none for agy", so a selection the `profile` key made repeated on every launch naming only a flag. It now says which of [PP-D11](#PP-D11)'s two sources reached the agent, -p beating the key: for the key, its file, line and column (the user scope's record, read only on this path) and the key respelled with a null for the agent, ``write `"profile": {"*": "bedrock", "agy": null}` there``, or `-p agy=` for one launch; for -p, the `-p agy=` pair alone, since nothing persistent wrote it. `config.ProfileDeselection` words it, and the jail launch hands it to `packload.ProfileDisclosureInput.Deselect`. `yolo host --` gets the key half unchanged, since it folds the key through the same `FoldProfiles` and a null deselects there too, and since 2026-10-29 the -p half too (⚠ amended by maintainer ruling with [ES-D27](credential-sources-separation.md#10-decision-ledger)): its `-p agy=` selects none for its one command, so a key-made selection names `-p agy=` for one command after the key's fix, and a typed `-p` is undone by leaving it out, or by making it `-p agy=` when the key selects for the command as well, followed by the key's fix (`config.HostProfileDeselection`). Until then the host's `-p` refused `-p agy=` and the clause never offered it. In a jail the user config is a read-only copy the host generated, so the key's spelling is to be written in the host's user config; a `--user-layer` file, which the jail's own caller writes, keeps the plain "there" | 2026-10-05 | ✅ `config.ProfileDeselection` and `config.HostProfileDeselection`; pinned by `internal/cli/run/profiledeselect_test.go` and `internal/cli/hostprofiledeselect_test.go`, which write the printed spelling back and find the warning gone, and `internal/config/profileselection_test.go` for the in-jail form |
 | <a id="PP-D13"></a>PP-D13 | **Maintainer ruling** (in chat): *"Inside of JAIL, if we're not already managing the host config, I would say a profile choice does override the host settings file being imported."* At a jail, a [provider key](../reference/providers.md#provider-keys-the-selection-decides-them) that the user's own host copy sets (folded in as the host layer, which happens only while host management is off) is taken out of the bytes the jail composes. The selection alone decides the key there: its value lands when it sets one, and otherwise the key is absent. The boot names each key it took out, with the host file. Narrows [PP-D1](#PP-D1) at the jail only: yolo still never edits the user's real file, and nothing changes where the host copy is yolo's own render (a baseline, never a layer) or at `yolo host`. *Implementation:* the launcher's PP-D1 line at a jail now says the jail leaves the switch out, and offers the profile that would use it there | 2026-10-11 | ✅ `agentcfg.DropHostProviderKeys`, called by `entrypoint.renderPlannedSurface`, and `PlatformSwitchConflict.InJail`; pinned by `TestAProfileChoiceOverridesTheImportedHostSettingsInAJail` and `internal/cli/run/platformswitch_test.go` |
 | <a id="PP-D14"></a>PP-D14 | **Maintainer ruling** (in chat): *"Yes, a Claude started from a Claude shell needs to follow the same auth path everywhere."* Every launcher of an agent, at every notch (a container jail, macos-user, `yolo host`), makes the agent's provider variables exactly what its profile selection says. A value the selection sets is exported as is, never as a default an inherited value beats. A variable it does not set is removed, unless the selected provider itself reads it from the environment (a credential it claims, a region of its platform). A Bedrock-only model id is removed only while the agent is off Bedrock. The launch names what it replaced or cleared. **This narrows [OQ-CN8](../reference/providers.md#oq-cn8)** (2026-09-28, "the user's explicit value wins"), the rule the env file's `${VAR:-…}` form exists for: it now holds only for a variable that is not a provider key, so `ANTHROPIC_MODEL=opus claude` still works and `export ANTHROPIC_BASE_URL=…` before `claude` no longer does. *Implementation decisions:* the variables are the pack's provider keys under the object its new top-level `provider_env` names (`claude/settings` at `/env`), so core lists none. In a jail they go in a second per-agent file, `~/.config/yolo-agent-env/provider-keys/<agent>.sh`, sourced after the env file and written for every agent whose pack declares them, a profile-less one included, because the env file's grammar is read back by the macos-user MCP view and the wire bridge | 2026-10-11 | ✅ `packdecl.Manifest.ProviderEnv`, `packload.CredentialScope.ProviderEnv`, `run.providerEnvFileContent` (through `writeAgentEnvFiles`), `entrypoint.agentEnvShellFn`, `hostComposition.environ`; pinned by `TestAClaudeStartedFromAnotherClaudesShellFollowsItsOwnSelection`, `TestTheLaunchersSourceTheProviderKeysFileLast`, `TestAnImageProvidedAgentWithOnlyAProviderKeysFileGetsACarrier` and `TestHostLaunchMakesClaudesProviderVariablesTheSelections` |
 | <a id="PP-D15"></a>PP-D15 | **Maintainer ruling** (in chat, lightly cleaned up from dictation): *"we should in fact overwrite that. That's just the way precedence works… the profile should [win]… you can set your profile if you want and restarting the jail shouldn't change that… it would then be put back after the jail restart but it would persist while the jail is running and that seems more dangerous."* A provider key behaves like a managed key. The boot re-asserts the selection at every render (it drops a captured value at one), and a capture (`yolo config capture`, the fold at a jail's teardown) never records an in-jail edit at one. It refuses the edit, logs it in the capture log, and names it in one line pointing at the profile. An edit made while the agent runs is not blocked, since Claude Code rereads its settings file: it lasts until the next boot, which renders the selection's value and names the edit. *Implementation decision:* the capture drops only the unconditional keys, because a value-conditional key's verdict needs the selection, which the capture does not read; the boot decides those | 2026-10-11 | ✅ `cli.captureProviderKeys` in `captureSurfaceAt`; pinned by `TestTheCaptureVerbNeverRecordsAProviderKey` and `TestTheTeardownCaptureNeverRecordsAProviderKey` |
+| OQ-PP1 | **Answered by [OQ-RC3](../reference/config/rulings.md#OQ-RC3)'s ruling** (2026-10-25, the owner taking the leaning: *"B: the common case is one name, and the rare case keeps the profile that already works"*) **and extended by [RC-D68](../reference/config/rulings.md#RC-D68) and [RC-D69](../reference/config/rulings.md#RC-D69)** (2026-11-03). A provider is selectable directly by its own name (or its `name` / `alias`) and starts on its `model`; a variant (`[providers.<id>.variants.<v>]`) is a second configuration of one provider (different model or `via`), selected as `<provider>/<variant>` or its own top-level `name`; every collision is fatal; `native` leaves an agent to its own login. Packs declare `[providers.<id>]`, same-named shipped profiles are deleted, `[[profile]]` in `pack.toml` is retired (read as legacy spelling for the migration window), and `active_provider` replaces `profile` ([OQ-RC14](../reference/config/rulings.md#OQ-RC14)) | 2026-10-25 | ✅ `4d96756cb` (`config.SelectableProfiles`, `TestActiveProviderSelectsProviderVariantAndAlias`); extended 2026-11-03 in `5d2499271` (`providers.*.name`, `variants.*.name`/`.alias`, `[providers.<id>]` in packs, `[[profile]]` retired) |
 | OQ-PP2 | **Answered by [OQ-BR1](bedrock-plumbing.md#decision-ledger)'s ruling** (2026-09-29, the maintainer: *"by default we should pick the right thing, the native by default, but we should allow configurations to force the bridge"*) **and [OQ-WG2](wire-bridge-gateway.md#decision-ledger)'s** (2026-09-25: *"this should be a property of the profile"*). The transport is derived per agent (a native client for the provider's `platform` or endpoints, else the bridge), and a profile's `via` forces the bridge. No provider declares a per-agent table, which also keeps agent knowledge out of providers ([OQ-CS8](../reference/providers.md#oq-cs8)) | 2026-09-30 | ✅ the native half for Bedrock ([BR-D9](bedrock-plumbing.md#BR-D9) to [BR-D14](bedrock-plumbing.md#BR-D14)); the forcing half, `bedrock-bridge` ([BR-D16](bedrock-plumbing.md#BR-D16)), carries every agent since the bridge reached Bedrock by region on 2026-09-30 ([`wire-bridge-gateway.md` WG-I39](wire-bridge-gateway.md#WG-I39)) |
 | OQ-PP3 | **Answered by [OQ-AP3](active-provider-sets.md#11-decision-ledger)'s ruling** (2026-09-29, the maintainer: *"if you don't direct it at a specific agent, then we should print out a message showing you … these will only get the first one and the others will be ignored"*). A bare `-p X` names, on one launch line, each agent it does not reach, and never refuses, so a jail with several agents still launches | 2026-09-30 | ✅ built 2026-10-16 as one line: the profile line's warnings (`packload.ProfileDisclosure.Warnings`) name every agent a profile reaches nothing for on one `Warning:` line, each with its reason and its `-p <agent>=<name>` next step, where it was one line per agent; pinned by `TestABareProfileNamesEveryAgentItDoesNotReachOnOneLine` (through `run.noteUseProfiles`), `TestTheUnreachedAgentsOfOneProfileShareOneLine` and `TestNoteUseProfilesWarnsWhereTheSelectionReachesNothing` |
 
 ## Appendix: Evidence, and how to re-check it
 
-Repo claims re-checked at `ee8154f2` on 2026-09-24. Re-run these rather than trusting the text.
+Historical pre-redesign diagnosis claims, re-checked at `ee8154f2` on 2026-09-24 (before
+[OQ-BR8](#8-decision-ledger), [OQ-BR2](#8-decision-ledger), [BR-D15](bedrock-plumbing.md#BR-D15)
+and [RC-D69](../reference/config/rulings.md#RC-D69) moved manifests to `pack.toml`, moved `bedrock`
+into `packs/bedrock`, and keyed provider facts on `platform`). Re-run against `ee8154f2` for the
+pre-redesign baseline, or against HEAD for the built state.
 
 | Claim | Label | Re-check |
 | :--- | :--- | :--- |
