@@ -547,13 +547,15 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 	// The env-set refusals and lines the launch prints, over the same gate (docs/reference/providers.md#the-two-env-sets-public-and-private
 	// §3.5-§3.7). The hydration is read again on r.configWarn, which prints a message once, so a
 	// file overrideScope already reported unreadable is not reported twice.
-	secretFails, secretWarns := secretEnvGap(scope, config.ResolveEnv(o.Workspace, merged, r.configWarn), o.Workspace)
+	hydratedEnv := config.ResolveEnv(o.Workspace, merged, r.configWarn)
+	secretFails, secretWarns := secretEnvGap(scope, hydratedEnv, o.Workspace)
 	for _, f := range secretFails {
 		r.fail(f.msg, f.note)
 	}
 	for _, w := range secretWarns {
 		r.warn(w.msg, w.note)
 	}
+	o.agentCoreWebSearchReport(r, loaded, merged, hydratedEnv)
 
 	// Drift last, so it reads as a summary rather than interleaving with per-pack
 	// results. It is a WARNING, not a failure: the jail will still start, using the

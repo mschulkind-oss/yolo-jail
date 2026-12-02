@@ -1548,6 +1548,12 @@ func noteDroppedManagedEntries(e *Env, surface manifest.Surface, key string, des
 		if _, isRemoteWithheld := e.remoteMCPWithheld[surface.Agent][name]; isRemoteWithheld {
 			continue // the remote-form notice names this declared server once after all surfaces render
 		}
+		if _, isPlatformWithheld := e.mcpPlatformWithheld[surface.Key()][name]; isPlatformWithheld {
+			continue // gated on another provider platform (OQ-BR22)
+		}
+		if _, isSuperseded := e.mcpSuperseded[surface.Agent][name]; isSuperseded {
+			continue // the superseded notice names this declared server once after all surfaces render (BWS-D3)
+		}
 		if _, isHeld := withheld.servers[name]; isHeld {
 			held = append(held, name)
 		} else if _, isGated := gatedVars[name]; isGated {

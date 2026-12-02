@@ -786,7 +786,15 @@ yolo.derive("claude", "config", function(ctx)
       end
       servers[name] = remote
     else
-      servers[name] = cfg
+      if cfg.env_vars ~= nil then
+        local copy = {}
+        for k, v in pairs(cfg) do
+          if k ~= "env_vars" then copy[k] = v end
+        end
+        servers[name] = copy
+      else
+        servers[name] = cfg
+      end
     end
   end
   return { mcpServers = in_full(ctx, servers) }

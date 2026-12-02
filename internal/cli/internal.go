@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/agentcoremcp"
 	"github.com/mschulkind-oss/yolo-jail/internal/approvalnotify"
 	"github.com/mschulkind-oss/yolo-jail/internal/awsclassify"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbroker"
@@ -53,6 +54,9 @@ func runInternal(args []string) int {
 	switch args[0] {
 	case "approval-notify":
 		return approvalnotify.Main(args[1:])
+	case agentcoremcp.Verb:
+		// The Bedrock pack's AgentCore Web Search MCP signing proxy (docs/design/bedrock-web-search.md, OQ-BR21).
+		return agentcoremcp.Main(args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr)
 	case claudesecurity.Verb:
 		// The selected Claude launcher's write-only Keychain compatibility adapter.
 		return claudesecurity.Main(args[1:])

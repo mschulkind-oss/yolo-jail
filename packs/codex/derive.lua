@@ -430,6 +430,8 @@ yolo.derive("codex", "config", function(ctx)
         e.args = s.args or ctx.empty_array
         -- copy env, omitEmpty: only when non-empty.
         if s.env ~= nil and next(s.env) ~= nil then e.env = s.env end
+        -- copy env_vars, omitEmpty: forward named variables through codex's scrubbed MCP env (BWS-D1).
+        if s.env_vars ~= nil and next(s.env_vars) ~= nil then e.env_vars = s.env_vars end
       end
       out[name] = e
     end

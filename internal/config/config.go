@@ -189,7 +189,7 @@ var (
 	knownBlockedToolKeys = set("name", "message", "suggestion", "block_flags")
 	knownPackageKeys     = set("name", "nixpkgs", "version", "url", "hash", "outputs", "platforms")
 	knownLSPServerKeys   = set("command", "args", "fileExtensions")
-	knownMCPServerKeys   = set("command", "args", "env", "requires_env", "provides", "url", "transport", "headers", "oauth", "sign_in")
+	knownMCPServerKeys   = set("command", "args", "env", "env_vars", "requires_env", "provides", "url", "transport", "headers", "oauth", "sign_in")
 	// userOnlyMCPServerKeys are the mcp_servers keys only the user's own config may set:
 	// `sign_in` moves a sign-in into the machine-wide tier (MA-D11,
 	// docs/design/mcp-auth-sharing.md), so neither a project nor a pack carries it.

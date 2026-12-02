@@ -214,6 +214,42 @@ been sent one. See
 [the first live requests](../../docs/design/wire-bridge-gateway.md#24-the-first-live-requests-measured-2026-10-01)
 and [the wire bridge](../../docs/reference/wire-bridge.md#which-upstream-is-bedrocks).
 
+## Web search (`agentcore-web-search`)
+
+Because `bedrock-runtime` does not serve built-in web search for any agent, this pack ships an
+`[[mcp]]` preset, `agentcore-web-search`, gated on `platform = "aws-bedrock"`. On every Bedrock
+profile (`bedrock`, `bedrock-bridge`, `bedrock-key`, `bedrock-key-bridge`), yolo runs an in-jail
+SigV4 signing proxy (`yolo internal mcp-agentcore-web-search`) that forwards MCP requests to your
+organization's Amazon Bedrock AgentCore gateway.
+
+- **Configure the gateway URL once** in `AGENTCORE_WEB_SEARCH_GATEWAY` (via a company pack's
+  `[[env]]`, `~/.config/yolo-jail/local/pack.toml`, or user `[env]` / `env_sources`):
+  `https://<gateway-id>.gateway.bedrock-agentcore.<region>.amazonaws.com/mcp`. When unset, the
+  preset is skipped and `yolo check` notes its absence.
+- **IAM permissions:** the caller credential needs `bedrock-agentcore:InvokeGateway` on the
+  gateway ARN (in addition to `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`
+  for chat). A Bedrock API key (`AWS_BEARER_TOKEN_BEDROCK`) cannot sign SigV4 requests; use
+  `aws-auth` or static IAM keys for web search.
+- **Precedence and opt-out:** when `agentcore-web-search` is delivered on a Bedrock render, any
+  other `provides = "web_search"` MCP server (such as a personal Tavily entry) is dropped for that
+  render target with a notice so MCP searches stay inside AWS. To opt out and keep your own search
+  MCP on Bedrock, run `yolo config set mcp_servers.agentcore-web-search off --user`.
+
+yolo never creates or modifies AWS resources. An administrator creates the gateway once per
+account in one of AgentCore Web Search's supported Regions (`us-east-1`, `eu-west-1`,
+`ap-northeast-1`):
+
+1. **Create the gateway's IAM service role** trusting `bedrock-agentcore.amazonaws.com` with
+   `bedrock-agentcore:InvokeWebSearch` on
+   `arn:aws:bedrock-agentcore:<region>:aws:tool/web-search.v1`.
+2. **Create the AgentCore gateway** (`bedrock-agentcore-control create-gateway`) with
+   `--protocol-type MCP`, `--authorizer-type AWS_IAM`, and `--role-arn <service-role-arn>`.
+3. **Add the Web Search connector target** (`bedrock-agentcore-control create-gateway-target`) on
+   that gateway with `connectorId: "web-search"` and `credentialProviderType: "GATEWAY_IAM_ROLE"`,
+   then distribute the resulting gateway URL via `AGENTCORE_WEB_SEARCH_GATEWAY`.
+
+Design: [`bedrock-web-search.md`](../../docs/design/bedrock-web-search.md).
+
 ## Why it needs `aws-auth`
 
 [`aws-auth`](../aws-auth/README.md) turns a host `aws sso login` into a narrowed credential a

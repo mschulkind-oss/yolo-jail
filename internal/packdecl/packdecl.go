@@ -1557,18 +1557,20 @@ const MCPHomePrefix = "~/"
 // import, and TestTheMCPKindCarriesEveryMCPServerKey there pins the two together), so a pack's
 // server is never second-class to a hand-written one, nor able to say what one cannot
 // (docs/reference/mcp-configuration.md MP-D6).
-var mcpEntryKeys = []string{"args", "command", "env", "headers", "oauth", "provides", "requires_env", "transport", "url"}
+var mcpEntryKeys = []string{"args", "command", "env", "env_vars", "headers", "oauth", "provides", "requires_env", "transport", "url"}
 
 // MCPEntryKeys returns mcpEntryKeys, sorted, for the test that pins it against the config's set.
 func MCPEntryKeys() []string { return append([]string(nil), mcpEntryKeys...) }
 
 // MCPContribution is one `mcp` contribution: the server's name, the program it runs (Bin, "" for
-// none named), and its entry as declared (Entry, a JSON object in mcp_servers' shape, `~/` words
-// not yet joined to any home).
+// none named), the optional provider platform gate (Platform, "" for unconditional; OQ-BR22),
+// and its entry as declared (Entry, a JSON object in mcp_servers' shape, `~/` words not yet
+// joined to any home).
 type MCPContribution struct {
-	Name  string
-	Bin   string
-	Entry json.RawMessage
+	Name     string
+	Bin      string
+	Platform string
+	Entry    json.RawMessage
 }
 
 // MCPContributions returns every `mcp` contribution, in declaration order.
@@ -1578,7 +1580,7 @@ func (m *Manifest) MCPContributions() []MCPContribution {
 		if c.Kind != KindMCP {
 			continue
 		}
-		out = append(out, MCPContribution{Name: c.Name, Bin: c.Bin,
+		out = append(out, MCPContribution{Name: c.Name, Bin: c.Bin, Platform: c.Platform,
 			Entry: append(json.RawMessage(nil), c.Raw...)})
 	}
 	return out
@@ -1672,6 +1674,9 @@ func mcpContributionProblems(label string, c Contribution) []string {
 		if _, present := entry["env"]; present {
 			add("\"config\".\"env\" applies only to a local server")
 		}
+		if _, present := entry["env_vars"]; present {
+			add("\"config\".\"env_vars\" applies only to a local server")
+		}
 	}
 	if raw, ok := entry["args"]; ok {
 		var args []string
@@ -1690,6 +1695,18 @@ func mcpContributionProblems(label string, c Contribution) []string {
 		for _, k := range sortedKeys(env) {
 			if !ValidEnvName(k) {
 				add("\"config\".\"env\" key %q is not a variable name (must match [A-Za-z_][A-Za-z0-9_]*)", k)
+			}
+		}
+	}
+	if raw, ok := entry["env_vars"]; ok {
+		var names []string
+		if err := json.Unmarshal(raw, &names); err != nil {
+			add("\"config\".\"env_vars\" must be a list of variable names")
+		}
+		for i, n := range names {
+			if !ValidEnvName(n) {
+				add("\"config\".\"env_vars\"[%d] %q is not a variable name (must match "+
+					"[A-Za-z_][A-Za-z0-9_]*)", i, n)
 			}
 		}
 	}

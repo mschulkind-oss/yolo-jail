@@ -23,7 +23,15 @@ end
 yolo.derive("agy", "mcp", function(ctx)
   local servers = {}
   for name, cfg in pairs(ctx.mcp_servers or {}) do
-    servers[name] = cfg
+    if type(cfg) == "table" and cfg.env_vars ~= nil then
+      local copy = {}
+      for k, v in pairs(cfg) do
+        if k ~= "env_vars" then copy[k] = v end
+      end
+      servers[name] = copy
+    else
+      servers[name] = cfg
+    end
   end
   return { mcpServers = in_full(ctx, servers) }
 end)

@@ -13,9 +13,21 @@ local function in_full(ctx, t)
   return t
 end
 
--- mcp: passthrough — canonical mcp_servers lands verbatim under mcpServers.
+-- mcp: passthrough — canonical mcp_servers lands under mcpServers (stripping codex-only env_vars).
 yolo.derive("copilot", "mcp", function(ctx)
-  return { mcpServers = in_full(ctx, ctx.mcp_servers) }
+  local servers = {}
+  for name, cfg in pairs(ctx.mcp_servers or {}) do
+    if type(cfg) == "table" and cfg.env_vars ~= nil then
+      local copy = {}
+      for k, v in pairs(cfg) do
+        if k ~= "env_vars" then copy[k] = v end
+      end
+      servers[name] = copy
+    else
+      servers[name] = cfg
+    end
+  end
+  return { mcpServers = in_full(ctx, servers) }
 end)
 
 -- lsp: project each lsp_servers entry into copilot's dialect. Was computed[]

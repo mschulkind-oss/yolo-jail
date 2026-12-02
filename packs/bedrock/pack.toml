@@ -40,3 +40,22 @@ api_key_env_name = ["AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET
 [providers.bedrock-key.variants.bridge]
 name = "bedrock-key-bridge"
 via = "wire-bridge"
+
+# AgentCore Web Search MCP preset (docs/design/bedrock-web-search.md, DIR-BR4, OQ-BR21, OQ-BR22,
+# BWS-D1, BWS-D3): delivered to every render target whose selected provider declares
+# platform = "aws-bedrock" when AGENTCORE_WEB_SEARCH_GATEWAY is set.
+[[mcp]]
+name = "agentcore-web-search"
+platform = "aws-bedrock"
+config.command = "yolo"
+config.args = ["internal", "mcp-agentcore-web-search"]
+config.requires_env = ["AGENTCORE_WEB_SEARCH_GATEWAY"]
+config.env_vars = [
+  "AGENTCORE_WEB_SEARCH_GATEWAY",
+  "AWS_ACCESS_KEY_ID",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_SESSION_TOKEN",
+  "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+  "AWS_CONTAINER_AUTHORIZATION_TOKEN",
+]
+config.provides = "web_search"

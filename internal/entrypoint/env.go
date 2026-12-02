@@ -170,6 +170,13 @@ type Env struct {
 	// set of declared remote entries present in the resulting per-agent config layers.
 	remoteMCPWithheld map[string]map[string]string
 	remoteMCPRendered map[string][]string
+	// mcpPlatformWithheld records per-surface platform-gate exclusions (OQ-BR22),
+	// mcpSuperseded records per-agent BWS-D3 precedence drops (dropped -> preset), and
+	// mcpPlatformDelivered records which agents received each platform-gated preset for
+	// launch disclosure (§7).
+	mcpPlatformWithheld  map[manifest.SurfaceKey]map[string]string
+	mcpSuperseded        map[string]map[string]string
+	mcpPlatformDelivered map[string][]string
 	// mcpGated records, per agent, the MCP servers the requires_env gate removed from the table
 	// that agent's surfaces are handed, each mapped to the variables it lacked (loadMCPTables,
 	// recordMCPGated), so the drop notice can tell a declared server whose variable is unset

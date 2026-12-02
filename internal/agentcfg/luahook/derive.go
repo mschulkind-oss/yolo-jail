@@ -814,7 +814,15 @@ func buildDeriveCtxTable(L *lua.LState, ctx *DeriveCtx, sentinel, emptyArr *lua.
 			table = map[string]any{}
 		}
 		if src == sourceMCPServers {
-			eligible := eligibleMCPServers(eligibleRemoteMCPServers(table, ctx.RemoteMCPTransports), have)
+			eligible := precedenceMCPServers(
+				eligibleMCPServers(
+					eligibleRemoteMCPServers(
+						eligiblePlatformMCPServers(table, selectedPlatform(ctx)),
+						ctx.RemoteMCPTransports,
+					),
+					have,
+				),
+			)
 			// Read before withoutProvidesKey strips `sign_in` (DeriveCtx.MCPHeaderRoute).
 			oneSignIn, err := goToLua(L, mcpOneSignIn(eligible, ctx))
 			if err != nil {
@@ -1004,6 +1012,167 @@ func WithheldRemoteMCPServers(ctx *DeriveCtx) map[string]string {
 	return withheldRemoteMCPServers(ctx.Tables[sourceMCPServers], ctx.RemoteMCPTransports)
 }
 
+// eligiblePlatformMCPServers enforces a pack-contributed `[[mcp]]` entry's `platform` gate
+// (docs/design/bedrock-web-search.md, OQ-BR22): an entry that declares `platform` is delivered
+// only when the render target's selected provider declares that exact platform. Entries with no
+// `platform` pass unconditionally.
+func eligiblePlatformMCPServers(servers map[string]any, platform string) map[string]any {
+	withheld := platformWithheldMCPServers(servers, platform)
+	if len(withheld) == 0 {
+		return servers
+	}
+	out := make(map[string]any, len(servers))
+	for name, v := range servers {
+		if _, gone := withheld[name]; !gone {
+			out[name] = v
+		}
+	}
+	return out
+}
+
+func platformWithheldMCPServers(servers map[string]any, platform string) map[string]string {
+	if len(servers) == 0 {
+		return nil
+	}
+	var out map[string]string
+	for name, v := range servers {
+		cfg, ok := v.(map[string]any)
+		if !ok {
+			continue
+		}
+		if req, ok := cfg["platform"].(string); ok && req != "" && req != platform {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[name] = req
+		}
+	}
+	return out
+}
+
+// PlatformWithheldMCPServers returns the MCP servers excluded by their `platform` gate for ctx,
+// mapped to the platform each requires. nil when nothing is excluded.
+func PlatformWithheldMCPServers(ctx *DeriveCtx) map[string]string {
+	if ctx == nil {
+		return nil
+	}
+	return platformWithheldMCPServers(ctx.Tables[sourceMCPServers], selectedPlatform(ctx))
+}
+
+// precedenceMCPServers applies BWS-D3 (docs/design/bedrock-web-search.md): on any render target
+// where a platform-gated `[[mcp]]` entry declaring `provides = "<cap>"` survives into the table,
+// any non-platform-gated MCP server declaring the same `provides` is dropped for that render target.
+func precedenceMCPServers(servers map[string]any) map[string]any {
+	superseded := supersededMCPServers(servers)
+	if len(superseded) == 0 {
+		return servers
+	}
+	out := make(map[string]any, len(servers))
+	for name, v := range servers {
+		if _, gone := superseded[name]; !gone {
+			out[name] = v
+		}
+	}
+	return out
+}
+
+func supersededMCPServers(servers map[string]any) map[string]string {
+	if len(servers) < 2 {
+		return nil
+	}
+	// Collect deterministic platform-gated winners per `provides` capability.
+	names := make([]string, 0, len(servers))
+	for name := range servers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	winners := map[string]string{} // provides -> platform-gated server name
+	for _, name := range names {
+		cfg, ok := servers[name].(map[string]any)
+		if !ok {
+			continue
+		}
+		plat, _ := cfg["platform"].(string)
+		prov, _ := cfg["provides"].(string)
+		if plat != "" && prov != "" {
+			if _, exists := winners[prov]; !exists {
+				winners[prov] = name
+			}
+		}
+	}
+	if len(winners) == 0 {
+		return nil
+	}
+	var out map[string]string
+	for _, name := range names {
+		cfg, ok := servers[name].(map[string]any)
+		if !ok {
+			continue
+		}
+		plat, _ := cfg["platform"].(string)
+		prov, _ := cfg["provides"].(string)
+		if plat != "" || prov == "" {
+			continue
+		}
+		if winner, ok := winners[prov]; ok {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[name] = winner
+		}
+	}
+	return out
+}
+
+// SupersededMCPServers returns the non-platform-gated MCP servers dropped by BWS-D3 for ctx
+// because a platform-gated preset providing the same capability survived, mapped from dropped
+// server name to superseding preset name. nil when nothing is superseded.
+func SupersededMCPServers(ctx *DeriveCtx) map[string]string {
+	if ctx == nil {
+		return nil
+	}
+	eligible := eligibleMCPServers(
+		eligibleRemoteMCPServers(
+			eligiblePlatformMCPServers(ctx.Tables[sourceMCPServers], selectedPlatform(ctx)),
+			ctx.RemoteMCPTransports,
+		),
+		sourceCapabilities(ctx),
+	)
+	return supersededMCPServers(eligible)
+}
+
+// DeliveredPlatformMCPServers returns the platform-gated MCP servers that survive into ctx's
+// rendered table, mapped from server name to its declared platform. nil when none survive.
+func DeliveredPlatformMCPServers(ctx *DeriveCtx) map[string]string {
+	if ctx == nil {
+		return nil
+	}
+	eligible := precedenceMCPServers(
+		eligibleMCPServers(
+			eligibleRemoteMCPServers(
+				eligiblePlatformMCPServers(ctx.Tables[sourceMCPServers], selectedPlatform(ctx)),
+				ctx.RemoteMCPTransports,
+			),
+			sourceCapabilities(ctx),
+		),
+	)
+	var out map[string]string
+	for name, v := range eligible {
+		cfg, ok := v.(map[string]any)
+		if !ok {
+			continue
+		}
+		if plat, _ := cfg["platform"].(string); plat != "" {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[name] = plat
+		}
+	}
+	return out
+}
+
 // eligibleMCPServers is capability-driven MCP delivery: the configured servers minus the
 // ones whose declared job the active source already does.
 //
@@ -1076,7 +1245,10 @@ func WithheldMCPServers(ctx *DeriveCtx) map[string]string {
 	if ctx == nil {
 		return nil
 	}
-	return withheldMCPServers(ctx.Tables[sourceMCPServers], sourceCapabilities(ctx))
+	return withheldMCPServers(
+		eligiblePlatformMCPServers(ctx.Tables[sourceMCPServers], selectedPlatform(ctx)),
+		sourceCapabilities(ctx),
+	)
 }
 
 // MCPHeaderCommand is the command an agent runs for a one-sign-in server's Authorization header
@@ -1153,13 +1325,14 @@ func withoutProvidesKey(servers map[string]any) map[string]any {
 		}
 		_, hasProvides := cfg["provides"]
 		_, hasSignIn := cfg["sign_in"]
-		if !hasProvides && !hasSignIn {
+		_, hasPlatform := cfg["platform"]
+		if !hasProvides && !hasSignIn && !hasPlatform {
 			out[name] = v
 			continue
 		}
 		stripped := make(map[string]any, len(cfg))
 		for k, kv := range cfg {
-			if k == "provides" || k == "sign_in" {
+			if k == "provides" || k == "sign_in" || k == "platform" {
 				continue
 			}
 			stripped[k] = kv

@@ -279,6 +279,12 @@ func ConfigurePackSurfaces(e *Env, packs []*packload.Pack) {
 		for _, line := range remoteMCPNotices(e.remoteMCPWithheld, e.remoteMCPRendered) {
 			fmt.Fprintln(e.Stderr, line)
 		}
+		for _, line := range supersededMCPNotices(e.mcpSuperseded) {
+			fmt.Fprintln(e.Stderr, line)
+		}
+		if line := agentCoreGatewayDisclosure(e, e.mcpPlatformDelivered); line != "" {
+			fmt.Fprintln(e.Stderr, line)
+		}
 	}
 	// What the rendered files name a model by, read back once they are written (MM-D45, MM-D46).
 	reportModelReferences(e, packs)
@@ -800,6 +806,7 @@ func renderPlannedSurface(e *Env, pl surfacePlan, src jailLayerSource) error {
 		// not an entry "not in config", and needs another remedy (noteDroppedManagedEntries).
 		e.recordMCPWithheld(surface, ctx)
 		e.recordRemoteMCP(surface.Agent, ctx, computed)
+		e.recordPlatformAndSupersededMCP(surface, ctx)
 	}
 	layers := surfaceLayers{computed: computed, inFull: inFull}
 	// THE RESERVED SELECTION NAMESPACE is applied by the stateful writer alone; the two

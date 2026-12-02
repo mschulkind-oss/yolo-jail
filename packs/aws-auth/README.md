@@ -77,6 +77,14 @@ the pointer as a credential; so do opencode and, by its AWS SDK's chain, codex a
 | `session_policy` | an inline IAM session policy attached to that AssumeRole, narrowing **inside** Bedrock. Needs `role_arn` |
 | `unnarrowed` | explicitly use the configured profile's permission set as-is, without an extra AssumeRole or session policy. This is a valid choice when that assigned permission set is the intended policy boundary |
 
+When narrowing with `role_arn` or `session_policy`, grant the actions for each Bedrock capability
+the jail uses (remember a session policy narrows only as far as the role allows):
+
+| Use | Actions the jail's credential needs |
+|---|---|
+| `bedrock-runtime` chat (every native client and the wire bridge) | `bedrock:InvokeModel`, `bedrock:InvokeModelWithResponseStream` |
+| Web search via [`bedrock`](../bedrock/README.md#web-search-agentcore-web-search)'s AgentCore gateway | `bedrock-agentcore:InvokeGateway` on the gateway ARN |
+
 **A permission mode must be selected, and absence never selects the profile-as-configured route.** With neither `role_arn` nor `unnarrowed` set the daemon refuses at spawn and names both; the explicit user-only setting defaults to false. An assigned Identity Center permission set used as configured is a supported, expected mode, and the role/session-policy arms remain optional additional restrictions.
 
 The credential is available to processes in the jail, and AWS enforces the permissions attached to the configured profile/session. In organizations that activate IAM-principal cost allocation, AWS supports using federated session attributes to distinguish users who share a role. Using the profile's current session without an extra role hop can preserve that existing attribution context; verify role/tag propagation for any assumed-role route rather than assuming it is lost or retained. See AWS's [Bedrock IAM-principal tracking guidance](https://docs.aws.amazon.com/bedrock/latest/userguide/cost-mgmt-iam-principal-tracking.html) and [IAM-principal cost-allocation dimensions](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/iam-principal-cost-allocation.html).

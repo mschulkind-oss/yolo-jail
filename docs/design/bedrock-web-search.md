@@ -2,25 +2,25 @@
 title: "Web search on every Bedrock profile: the AgentCore MCP preset"
 date: 2026-09-25
 status: accepted
-stage: DECIDED
-next: "Write the companion implementation plan (bedrock-web-search-plan.md) and implement §13 steps 9.2–9.4 (signing proxy, [[mcp]] platform gate, env_vars forwarding key, capability-precedence drop, packs/bedrock entry, and README updates), then run done-condition 12 against a live AgentCore gateway"
+stage: BUILT
+next: "Run manual live runbook (done-condition 12) against a real AgentCore gateway, then graduate settled MCP rules into docs/reference/mcp-configuration.md"
 depends-on:
   - ../reference/mcp-configuration.md
 tags: [bedrock, aws, agentcore, mcp, web-search, tavily, packs, providers]
-summary: "No agent has native web search on bedrock-runtime, the one Bedrock endpoint family yolo ships. So every Bedrock profile gets one MCP search tool served by an AgentCore gateway the company creates once, reached through an in-jail signing proxy, shipped by the Bedrock pack, on by default and keyed the way a user's Tavily server is keyed. Audited against the 2026-12-02 tree and settled: the direction is ruled (DIR-BR4), the Bedrock gate is answered by rulings (OQ-BR22), and the proxy shape (OQ-BR21) plus the three remaining questions (OQ-BR19, OQ-BR20, OQ-BR23) are settled as designer decisions (BWS-D1 to BWS-D3, reversible by the owner)."
+summary: "No agent has native web search on bedrock-runtime, the one Bedrock endpoint family yolo ships. So every Bedrock profile gets one MCP search tool served by an AgentCore gateway the company creates once, reached through an in-jail signing proxy, shipped by the Bedrock pack, on by default and keyed the way a user's Tavily server is keyed. Built 2026-12-02: signing proxy (internal/agentcoremcp, yolo internal mcp-agentcore-web-search), [[mcp]] platform gate (OQ-BR22), env_vars forwarding key and codex projection (BWS-D1), capability-precedence drop with notice and gateway-host disclosure (BWS-D3), yolo check validation, packs/bedrock entry, and README updates (D6, BWS-D2)."
 ---
 
 # Web search on every Bedrock profile: the AgentCore MCP preset
 
-**Status:** 2026-12-02. Audited against `d520a9e3b`. The direction is an owner ruling
+**Status:** BUILT, 2026-12-02. The direction is an owner ruling
 ([DIR-BR4](#DIR-BR4), 2026-09-25); [OQ-BR22](#decision-ledger) is answered by rulings
 (2026-09-29); [OQ-BR21](#decision-ledger) (2026-09-29) and the three remaining questions
 ([OQ-BR19](#OQ-BR19), [OQ-BR20](#OQ-BR20), [OQ-BR23](#OQ-BR23)) are settled as **designer
 decisions (reversible by the owner)** ([BWS-D1](#BWS-D1)–[BWS-D3](#BWS-D3)) in the
-[Decision Ledger](#decision-ledger). None of the search feature itself is built; its
-prerequisites — `internal/sigv4`, `packs/bedrock/pack.toml` with `platform = "aws-bedrock"`,
-the `[[mcp]]` contribution kind (`KindMCP`), and the retirement of `mcp_presets` — are all in
-the tree. Split out of [`bedrock-plumbing.md`](bedrock-plumbing.md) on 2026-09-25, where it
+[Decision Ledger](#decision-ledger). All code and documentation steps (§13 steps 9.2–9.4) are
+built and pinned by unit and boot-render tests (`internal/agentcoremcp/proxy_test.go`,
+`internal/entrypoint/bedrockwebsearch_test.go`, `internal/cli/check/agentcorewebsearch_test.go`).
+Split out of [`bedrock-plumbing.md`](bedrock-plumbing.md) on 2026-09-25, where it
 was section 6.9; question ids are unchanged. **MEASURED:** yolo's MCP pipeline, re-verified at
 `d520a9e3b` ([§3](#3-what-yolos-mcp-pipeline-does-today)); the bridge refusing Claude's search
 server tool on its translating route, and the `${VAR}` references this jail's own agent configs
@@ -28,7 +28,8 @@ carry (D7). **MEASURED live, 2026-10-01:** runtime's Messages route answers Clau
 server tool with a 400, *"tool type 'web_search_20250305' is not supported for this model"*,
 whether it is sent directly or through the bridge, which relays the 400 unchanged
 ([D7](#measured-live-2026-10-01-runtime-refuses-claudes-search-tool)). **UNMEASURED:** no one
-has called an AgentCore gateway or started an agent. Every per-agent fact in D7 is read from
+has called a live AgentCore gateway or started an agent (manual runbook, done-condition 12).
+Every per-agent fact in D7 is read from
 shipped code, not run, and what runtime answers to codex's hosted `web_search` tool on its
 Responses route is undocumented and unsent. Every AWS fact is SOURCED from AWS's pages on the
 date given in the [evidence appendix](#evidence-and-how-to-re-check-it).
@@ -61,9 +62,16 @@ and when a user's own Tavily search server is also eligible, which one does it g
   creates AWS resources ([BWS-D2](#BWS-D2)); and on a Bedrock render where the preset is
   delivered, other `provides = "web_search"` MCP servers are dropped with a notice
   ([BWS-D3](#BWS-D3)).
-- **Unbuilt:** the signing proxy subcommand, the `platform` gate on `[[mcp]]`, the `env_vars`
-  forwarding key and codex projection, the `provides` precedence drop at the derive boundary,
-  the `agentcore-web-search` entry in `packs/bedrock/pack.toml`, and the README updates.
+- **Built (2026-12-02):** the signing proxy (`internal/agentcoremcp`, `yolo internal
+  mcp-agentcore-web-search`), `yolo check` validation of `AGENTCORE_WEB_SEARCH_GATEWAY`
+  (`internal/cli/check/agentcorewebsearch.go`), the `platform` gate on `[[mcp]]`
+  (`internal/packdecl`, `internal/packload`, `internal/agentcfg/luahook`), the `env_vars`
+  forwarding key and codex projection (`packs/codex/derive.lua`, stripped in verbatim-copying
+  derives), the `provides` precedence drop with notice and gateway-host disclosure
+  (`internal/entrypoint/platformmcpnotice.go`), the `agentcore-web-search` entry in
+  `packs/bedrock/pack.toml`, and the README updates (`packs/bedrock/README.md`,
+  `packs/aws-auth/README.md`). Only done-condition 12's live check against a real AgentCore
+  gateway remains as a manual runbook.
 - **Read 2026-10-01** ([D7](#d7-read-2026-10-01-two-search-traps-a-derive-can-walk-into)): on
   `-p bedrock-bridge`, claude and codex each offer a search that runtime cannot serve, and
   runtime refuses claude's with a 400 (MEASURED the same day); codex and opencode pass a
@@ -584,27 +592,30 @@ INFERRED from the two tables.
 
 ## 13. What I would build, in order
 
-9. **Search (ready to plan and build; all decisions settled 2026-12-02).** Its prerequisites —
-   `internal/sigv4`, `packs/bedrock/pack.toml` with `platform = "aws-bedrock"`, and `KindMCP`
-   (`[[mcp]]`) — are all in the tree:
+9. **Search (built 2026-12-02; live runbook remains manual).**
    1. ~~measure [D7](#d7-read-2026-10-01-two-search-traps-a-derive-can-walk-into) first: which
       agents offer a native search tool on a Bedrock profile, and which pass `${VAR}` references in
       an MCP `env`~~ — read 2026-10-01 from the shipped packages, not run. Both traps are real, and
       [BWS-D1](#BWS-D1) / [BWS-D3](#BWS-D3) settle how steps 2 and 3 handle them. Watching a real
       search run is still done-condition 12's job;
-   2. the signing proxy ([OQ-BR21](#decision-ledger)), a hidden `yolo internal
+   2. ~~the signing proxy ([OQ-BR21](#decision-ledger)), a hidden `yolo internal
       mcp-agentcore-web-search` subcommand on `internal/sigv4`, plus `yolo check` validation of
-      `AGENTCORE_WEB_SEARCH_GATEWAY` when a Bedrock provider is configured;
-   3. the `[[mcp]]` `platform` gate ([OQ-BR22](#decision-ledger)), the `env_vars` key on
+      `AGENTCORE_WEB_SEARCH_GATEWAY` when a Bedrock provider is configured~~ — built 2026-12-02
+      (`internal/agentcoremcp`, `internal/cli/internal.go`, `internal/cli/check/agentcorewebsearch.go`);
+   3. ~~the `[[mcp]]` `platform` gate ([OQ-BR22](#decision-ledger)), the `env_vars` key on
       `knownMCPServerKeys`/`mcpEntryKeys` with `packs/codex/derive.lua` projection
       ([BWS-D1](#BWS-D1)), the `provides` precedence drop at the derive boundary
       ([BWS-D3](#BWS-D3)), and the `agentcore-web-search` entry in `packs/bedrock/pack.toml`, with
       a boot-render test that fails when the gate's call site is deleted and covers `-p bedrock`,
       `-p bedrock-bridge`, `-p bedrock-key`, `-p bedrock-key-bridge`, Kilo, and a native-search
-      source;
-   4. document `bedrock-agentcore:InvokeGateway` in `packs/aws-auth/README.md`
+      source~~ — built 2026-12-02 (`internal/packdecl`, `internal/config`, `internal/packload`,
+      `internal/agentcfg/luahook`, `internal/entrypoint/platformmcpnotice.go`,
+      `internal/entrypoint/bedrockwebsearch_test.go`, `packs/bedrock/pack.toml`,
+      `packs/codex/derive.lua`);
+   4. ~~document `bedrock-agentcore:InvokeGateway` in `packs/aws-auth/README.md`
       ([D6](#d6-live-in-docs-the-aws-auth-readme-does-not-yet-document-search-iam-actions)) and the
-      three AWS calls that create the gateway in `packs/bedrock/README.md` ([BWS-D2](#BWS-D2)).
+      three AWS calls that create the gateway in `packs/bedrock/README.md` ([BWS-D2](#BWS-D2))~~ —
+      built 2026-12-02.
 
 ## 14. Open questions
 
@@ -618,11 +629,11 @@ None. All filed questions ([OQ-BR19](#OQ-BR19)–[OQ-BR23](#OQ-BR23)) are settle
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
 | DIR-BR4 | **Owner direction ruling.** **Every Bedrock profile, in every agent and for every model, gets web search as an MCP tool served by an AgentCore gateway the company creates once.** *"we could also integrate search for agent core and get search for all models?"*, then *"let's skip mantle"*, refined: *"it'll probably just be a mcp preconfig like devtools, and easy to include with bedrock by default just like we can include tavily optionally by capability."* So the tool is an MCP preset the Bedrock pack contributes, on by default on Bedrock profiles and keyed the way Tavily is keyed, reached through an in-jail signing proxy. A direction, so no question id | 2026-09-25 | [§4](#4-the-shape) (was [`bedrock-plumbing.md`](bedrock-plumbing.md) section 6.9) | — |
-| OQ-BR21 | *Designer / implementation decision (reversible by the owner).* **A: the signing proxy is a stdio MCP server that is a hidden `yolo` subcommand (`yolo internal mcp-agentcore-web-search`), signing with `internal/sigv4` (`AgentCoreService`, `AgentCoreGatewayRegion`, `Chain`).** No config schema change. Rejected alternatives: B (a wire-bridge loopback route, kept as a later upgrade path) and C (running third-party `mcp-proxy-for-aws` code holding the jail's AWS credentials). The proxy never sends the chain's unsigned bearer | 2026-09-29 | [§4](#4-the-shape), [§7](#7-behavior-of-the-preset-and-the-proxy) | — (the signer, `internal/sigv4`, is built; the proxy subcommand is not) |
-| OQ-BR22 | **Answered by owner rulings** [DIR-BR4](#DIR-BR4), [OQ-MP3](../reference/mcp-configuration.md#OQ-MP3), [OQ-MP6](../reference/mcp-configuration.md#OQ-MP6), [OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger) and [OQ-BR8](providers-and-profiles-redesign.md#8-decision-ledger): **A, `packs/bedrock/pack.toml` ships `agentcore-web-search` as a `[[mcp]]` entry delivered to a render target whose selected provider declares `platform = "aws-bedrock"`.** Gated on `platform` alone, so `-p bedrock-bridge`, `-p bedrock-key` and `-p bedrock-key-bridge` get it too | 2026-09-29 | [§4](#4-the-shape), [§5](#5-keyed-the-way-tavily-is-keyed-gated-to-bedrock) | — (`platform`, `packs/bedrock`, and `KindMCP` are built; the `platform` gate on `[[mcp]]` and the preset entry are not) |
-| <a id="BWS-D1"></a><a id="OQ-BR19"></a>BWS-D1 ([OQ-BR19](#OQ-BR19)) | *Designer decision (reversible by the owner).* **Option A: the gateway URL lives in the environment variable `AGENTCORE_WEB_SEARCH_GATEWAY`, listed in the preset's `requires_env`, with no `config.env` `${VAR}` map and a new `env_vars` key projected by `packs/codex/derive.lua`.** A company pack sets the variable with `[[env]]`; a user sets it via `~/.config/yolo-jail/local/pack.toml` or user-scope `[env]` / `env_sources`. `requires_env` already drops the entry with a notice when unset, and the launch discloses the gateway host when delivered. Omitting `config.env` avoids D7(b)'s `${VAR}` literal-overwrite break on opencode while letting claude, copilot, opencode, pi and oh-omp inherit the URL and AWS credential variables directly; adding `env_vars` to `knownMCPServerKeys`/`mcpEntryKeys` lets codex (and oh-omp reading codex's file) forward those exact variable names through codex's scrubbed MCP environment. Rejected alternatives: **B** (`options.web_search_gateway` on the Bedrock provider — hits the sole-ownership wall for company packs and needs a separate absence gate); **C** (a new top-level config key — teaches core an AWS service by name) | 2026-12-02 | [§4](#4-the-shape), [§7](#7-behavior-of-the-preset-and-the-proxy) | — (unbuilt) |
-| <a id="BWS-D2"></a><a id="OQ-BR20"></a>BWS-D2 ([OQ-BR20](#OQ-BR20)) | *Designer decision (reversible by the owner).* **No: yolo never creates or modifies an AgentCore gateway, target, or IAM role.** Those are an organization's AWS resources, created once per company; yolo consumes AWS rather than administering it and holds no `bedrock-agentcore-control` permission. `packs/bedrock/README.md` documents the three AWS calls that create the gateway, `packs/aws-auth/README.md` documents `bedrock-agentcore:InvokeGateway` for narrowed roles/`session_policy`, and `yolo check` reports when `AGENTCORE_WEB_SEARCH_GATEWAY` is missing or malformed. Rejected alternative: **yolo provisioning the gateway** (requires control-plane IAM permissions and writes into an organization's AWS account) | 2026-12-02 | [§4](#4-the-shape), [§7](#7-behavior-of-the-preset-and-the-proxy), [§10](#10-non-goals) | — (unbuilt) |
-| <a id="BWS-D3"></a><a id="OQ-BR23"></a>BWS-D3 ([OQ-BR23](#OQ-BR23)) | *Designer decision (reversible by the owner).* **Option A: on any render target where a platform-gated `[[mcp]]` preset with `provides = "<cap>"` is delivered, other MCP servers declaring the same `provides` (such as a user's Tavily entry with `provides = "web_search"`) are dropped for that render target, with a notice naming both servers.** Keeps one MCP search tool per render target (matching `validate.go`'s one-server-per-`provides` rule across user entries) and keeps MCP queries inside AWS on Bedrock profiles by default. A user who prefers Tavily on Bedrock removes the preset by name (`mcp_servers.agentcore-web-search = "off"` in `config.toml`, or `null` in legacy JSONC). Acts on yolo's MCP table alone; per-agent non-MCP search paths from D7(a) are out of scope. Rejected alternatives: **B** (deliver both — two search tools, queries leave AWS unpredictably); **C** (user's Tavily wins — silently undoes "search stays in AWS" on Bedrock profiles) | 2026-12-02 | [§5](#5-keyed-the-way-tavily-is-keyed-gated-to-bedrock), [§7](#7-behavior-of-the-preset-and-the-proxy) | — (unbuilt) |
+| OQ-BR21 | *Designer / implementation decision (reversible by the owner).* **A: the signing proxy is a stdio MCP server that is a hidden `yolo` subcommand (`yolo internal mcp-agentcore-web-search`), signing with `internal/sigv4` (`AgentCoreService`, `AgentCoreGatewayRegion`, `Chain`).** No config schema change. Rejected alternatives: B (a wire-bridge loopback route, kept as a later upgrade path) and C (running third-party `mcp-proxy-for-aws` code holding the jail's AWS credentials). The proxy never sends the chain's unsigned bearer | 2026-09-29 | [§4](#4-the-shape), [§7](#7-behavior-of-the-preset-and-the-proxy) | 2026-12-02 (`internal/agentcoremcp`, `internal/cli/internal.go`) |
+| OQ-BR22 | **Answered by owner rulings** [DIR-BR4](#DIR-BR4), [OQ-MP3](../reference/mcp-configuration.md#OQ-MP3), [OQ-MP6](../reference/mcp-configuration.md#OQ-MP6), [OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger) and [OQ-BR8](providers-and-profiles-redesign.md#8-decision-ledger): **A, `packs/bedrock/pack.toml` ships `agentcore-web-search` as a `[[mcp]]` entry delivered to a render target whose selected provider declares `platform = "aws-bedrock"`.** Gated on `platform` alone, so `-p bedrock-bridge`, `-p bedrock-key` and `-p bedrock-key-bridge` get it too | 2026-09-29 | [§4](#4-the-shape), [§5](#5-keyed-the-way-tavily-is-keyed-gated-to-bedrock) | 2026-12-02 (`internal/packdecl`, `internal/packload`, `internal/agentcfg/luahook`, `packs/bedrock/pack.toml`) |
+| <a id="BWS-D1"></a><a id="OQ-BR19"></a>BWS-D1 ([OQ-BR19](#OQ-BR19)) | *Designer decision (reversible by the owner).* **Option A: the gateway URL lives in the environment variable `AGENTCORE_WEB_SEARCH_GATEWAY`, listed in the preset's `requires_env`, with no `config.env` `${VAR}` map and a new `env_vars` key projected by `packs/codex/derive.lua`.** A company pack sets the variable with `[[env]]`; a user sets it via `~/.config/yolo-jail/local/pack.toml` or user-scope `[env]` / `env_sources`. `requires_env` already drops the entry with a notice when unset, and the launch discloses the gateway host when delivered. Omitting `config.env` avoids D7(b)'s `${VAR}` literal-overwrite break on opencode while letting claude, copilot, opencode, pi and oh-omp inherit the URL and AWS credential variables directly; adding `env_vars` to `knownMCPServerKeys`/`mcpEntryKeys` lets codex (and oh-omp reading codex's file) forward those exact variable names through codex's scrubbed MCP environment. Rejected alternatives: **B** (`options.web_search_gateway` on the Bedrock provider — hits the sole-ownership wall for company packs and needs a separate absence gate); **C** (a new top-level config key — teaches core an AWS service by name) | 2026-12-02 | [§4](#4-the-shape), [§7](#7-behavior-of-the-preset-and-the-proxy) | 2026-12-02 (`internal/config`, `internal/packdecl`, `packs/codex/derive.lua`, `internal/entrypoint/platformmcpnotice.go`) |
+| <a id="BWS-D2"></a><a id="OQ-BR20"></a>BWS-D2 ([OQ-BR20](#OQ-BR20)) | *Designer decision (reversible by the owner).* **No: yolo never creates or modifies an AgentCore gateway, target, or IAM role.** Those are an organization's AWS resources, created once per company; yolo consumes AWS rather than administering it and holds no `bedrock-agentcore-control` permission. `packs/bedrock/README.md` documents the three AWS calls that create the gateway, `packs/aws-auth/README.md` documents `bedrock-agentcore:InvokeGateway` for narrowed roles/`session_policy`, and `yolo check` reports when `AGENTCORE_WEB_SEARCH_GATEWAY` is missing or malformed. Rejected alternative: **yolo provisioning the gateway** (requires control-plane IAM permissions and writes into an organization's AWS account) | 2026-12-02 | [§4](#4-the-shape), [§7](#7-behavior-of-the-preset-and-the-proxy), [§10](#10-non-goals) | 2026-12-02 (`packs/bedrock/README.md`, `packs/aws-auth/README.md`, `internal/cli/check/agentcorewebsearch.go`) |
+| <a id="BWS-D3"></a><a id="OQ-BR23"></a>BWS-D3 ([OQ-BR23](#OQ-BR23)) | *Designer decision (reversible by the owner).* **Option A: on any render target where a platform-gated `[[mcp]]` preset with `provides = "<cap>"` is delivered, other MCP servers declaring the same `provides` (such as a user's Tavily entry with `provides = "web_search"`) are dropped for that render target, with a notice naming both servers.** Keeps one MCP search tool per render target (matching `validate.go`'s one-server-per-`provides` rule across user entries) and keeps MCP queries inside AWS on Bedrock profiles by default. A user who prefers Tavily on Bedrock removes the preset by name (`mcp_servers.agentcore-web-search = "off"` in `config.toml`, or `null` in legacy JSONC). Acts on yolo's MCP table alone; per-agent non-MCP search paths from D7(a) are out of scope. Rejected alternatives: **B** (deliver both — two search tools, queries leave AWS unpredictably); **C** (user's Tavily wins — silently undoes "search stays in AWS" on Bedrock profiles) | 2026-12-02 | [§5](#5-keyed-the-way-tavily-is-keyed-gated-to-bedrock), [§7](#7-behavior-of-the-preset-and-the-proxy) | 2026-12-02 (`internal/agentcfg/luahook/derive.go`, `internal/entrypoint/platformmcpnotice.go`) |
 
 ---
 

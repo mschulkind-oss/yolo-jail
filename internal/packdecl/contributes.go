@@ -4609,12 +4609,12 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 			"%s: \"served_by\" %q has surrounding whitespace, so it could never name a daemon",
 			label, c.ServedBy))
 	}
-	// `platform` is provider's DECLARATION (OQ-BR2) and env's GATE (OQ-BR8), refused in
-	// `profile`'s position and for its reason: on any other kind no consumer reads it.
-	if c.Platform != "" && c.Kind != KindProvider && c.Kind != KindEnv {
+	// `platform` is provider's DECLARATION (OQ-BR2) and env's / mcp's GATE (OQ-BR8, OQ-BR22),
+	// refused in `profile`'s position and for its reason: on any other kind no consumer reads it.
+	if c.Platform != "" && c.Kind != KindProvider && c.Kind != KindEnv && c.Kind != KindMCP {
 		problems = append(problems, fmt.Sprintf(
 			"%s: kind %q does not take \"platform\" — it says what service a PROVIDER is, and on "+
-				"\"env\" gates the variables on the selected provider being that service; no "+
+				"\"env\" or \"mcp\" gates the contribution on the selected provider being that service; no "+
 				"consumer reads it on this kind", label, c.Kind))
 	}
 	if c.ProviderInherits != "" && c.Kind != KindProvider {

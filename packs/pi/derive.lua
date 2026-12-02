@@ -1974,7 +1974,15 @@ local function pi_mcp_servers(ctx)
   local one = ctx.mcp_one_sign_in or {}
   for name, s in pairs(ctx.mcp_servers or {}) do
     if s.url == nil then
-      out[name] = s
+      if s.env_vars ~= nil then
+        local copy = {}
+        for k, v in pairs(s) do
+          if k ~= "env_vars" then copy[k] = v end
+        end
+        out[name] = copy
+      else
+        out[name] = s
+      end
     elseif one[name] ~= nil then
       local headers = {}
       for k, v in pairs(s.headers or {}) do

@@ -1368,6 +1368,9 @@ func validateMCPServers(config *jsonx.OrderedMap, errs *[]string) {
 			if _, ok := cfg.Get("env"); ok {
 				add(errs, path+".env: applies only to a local server (command); remove it, or replace url with command")
 			}
+			if _, ok := cfg.Get("env_vars"); ok {
+				add(errs, path+".env_vars: applies only to a local server (command); remove it, or replace url with command")
+			}
 		}
 		if argsV, ok := cfg.Get("args"); ok {
 			validateStringList(argsV, path+".args", errs)
@@ -1382,6 +1385,21 @@ func validateMCPServers(config *jsonx.OrderedMap, errs *[]string) {
 					if !isStr(val) {
 						add(errs, path+".env."+k+": expected string keys and values")
 						break
+					}
+				}
+			}
+		}
+		if evV, ok := cfg.Get("env_vars"); ok {
+			ev, ok := asList(evV)
+			if !ok {
+				add(errs, path+".env_vars: expected a list of env var names")
+			} else {
+				for eIdx, varV := range ev {
+					varName, ok := asStr(varV)
+					if !ok || !envVarNameRe.MatchString(varName) {
+						add(errs, fmt.Sprintf("%s.env_vars[%d]: invalid env var "+
+							"name %s (must match [A-Za-z_][A-Za-z0-9_]*)",
+							path, eIdx, pyReprValue(varV)))
 					}
 				}
 			}

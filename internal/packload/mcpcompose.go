@@ -186,6 +186,9 @@ func DecodeMCPEntry(s packdecl.MCPContribution, home string) (*jsonx.OrderedMap,
 			}
 		}
 	}
+	if s.Platform != "" {
+		entry.Set("platform", s.Platform)
+	}
 	return entry, true
 }
 
