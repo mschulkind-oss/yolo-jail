@@ -11,20 +11,20 @@ import (
 	"strings"
 )
 
-// ProjectSkillDirs is every project-scope skills directory this manifest's `skills` destinations
+// ProjectSkillDirs is every project-scope skills directory this manifest's `skills` slots
 // declare, in declaration order, each spelled once.
 //
 // ONE accessor, for the reason SkillsSource is one: the launcher reads it twice (the source set
-// and the skip rule), and two hand-rolled loops over Contributions() are how one of them comes to
+// and the skip rule), and two hand-rolled loops over Slots() are how one of them comes to
 // stop honoring a field the other still reads.
 func (m *Manifest) ProjectSkillDirs() []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, c := range m.Contributions() {
-		if c.Kind != KindSkills {
+	for _, s := range m.Slots() {
+		if s.Accepts != AcceptsSkills {
 			continue
 		}
-		for _, d := range c.ProjectDirs {
+		for _, d := range s.ProjectDirs {
 			if !seen[d] {
 				seen[d] = true
 				out = append(out, d)
@@ -60,8 +60,13 @@ func projectDirsProblems(label string, c Contribution) []string {
 				"\"into\") — it states where THAT agent reads skills in a workspace, which content "+
 				"a pack ships has no agent to be true of", label))
 	}
+	return projectDirsListProblems(label, c.ProjectDirs)
+}
+
+func projectDirsListProblems(label string, dirs []string) []string {
+	var problems []string
 	seen := map[string]bool{}
-	for i, d := range c.ProjectDirs {
+	for i, d := range dirs {
 		field := fmt.Sprintf("%s.project_dirs[%d]", label, i)
 		switch {
 		case d == "":

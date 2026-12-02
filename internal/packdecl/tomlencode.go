@@ -293,7 +293,7 @@ func jsonTreeValue(value any) (any, error) {
 func encodeGroupedLines(tree *jsonx.OrderedMap, meta []contributionMeta, opts EncodeOptions) ([]TOMLLine, error) {
 	var lines []TOMLLine
 	for _, key := range tree.Keys() {
-		if key == "contributes" {
+		if key == "contributes" || key == "exposes" {
 			continue
 		}
 		value, _ := tree.Get(key)
@@ -303,6 +303,31 @@ func encodeGroupedLines(tree *jsonx.OrderedMap, meta []contributionMeta, opts En
 			return nil, err
 		}
 		lines = append(lines, emitted...)
+	}
+	if rawExposes, _ := tree.Get("exposes"); rawExposes != nil {
+		slots, ok := rawExposes.([]any)
+		if !ok {
+			return nil, &UnrepresentableError{Path: "exposes", Reason: "is not an array"}
+		}
+		for i, item := range slots {
+			fields, ok := item.(*jsonx.OrderedMap)
+			if !ok {
+				return nil, &UnrepresentableError{Path: fmt.Sprintf("exposes[%d]", i), Reason: "is not an object"}
+			}
+			base := []configdoc.Step{{Key: "exposes"}, {Index: i, IsIndex: true}}
+			if len(lines) > 0 {
+				lines = append(lines, TOMLLine{})
+			}
+			lines = append(lines, TOMLLine{Text: "[[exposes]]", Source: base})
+			for _, key := range fields.Keys() {
+				value, _ := fields.Get(key)
+				emitted, err := encodeMember(key, value, append(append([]configdoc.Step(nil), base...), configdoc.Step{Key: key}), false)
+				if err != nil {
+					return nil, err
+				}
+				lines = append(lines, emitted...)
+			}
+		}
 	}
 	raw, _ := tree.Get("contributes")
 	if raw == nil {

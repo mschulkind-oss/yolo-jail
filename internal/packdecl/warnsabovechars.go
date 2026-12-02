@@ -23,10 +23,17 @@ func warnsAboveCharsProblems(label string, c Contribution) []string {
 				"states when the agent reading THAT file warns, which content a pack ships has no file "+
 				"to be true of; move it to the destination's entry", label)}
 	case *c.WarnsAboveChars <= 0:
-		return []string{fmt.Sprintf(
-			"%s: \"warns_above_chars\" is %d; write a positive character count, the length the agent "+
-				"was measured to warn above, or remove the field if no limit was measured",
-			label, *c.WarnsAboveChars)}
+		return warnsAboveCharsValueProblem(label, c.WarnsAboveChars)
 	}
 	return nil
+}
+
+func warnsAboveCharsValueProblem(label string, n *int) []string {
+	if n == nil || *n > 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf(
+		"%s: \"warns_above_chars\" is %d; write a positive character count, the length the agent "+
+			"was measured to warn above, or remove the field if no limit was measured",
+		label, *n)}
 }

@@ -56,6 +56,19 @@ func decodeForUseWithIndexes(data []byte) (m *Manifest, problems, skipped []stri
 	}
 	man.setLegacyOrigin()
 	fields, skipped := unknownFields(clean)
+	if len(man.Exposes) > 0 {
+		keptSlots := make([]Slot, 0, len(man.Exposes))
+		for i, s := range man.Exposes {
+			if note := unknownAcceptsSkip(i, s); note != "" {
+				skipped = append(skipped, note)
+				continue
+			}
+			keptSlots = append(keptSlots, s)
+		}
+		if len(keptSlots) != len(man.Exposes) {
+			man.Exposes = keptSlots
+		}
+	}
 	kept := make([]Contribution, 0, len(man.Contributes))
 	index := make([]int, 0, len(man.Contributes))
 	skippedService := -1

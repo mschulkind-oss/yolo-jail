@@ -605,6 +605,9 @@ type Contribution struct {
 	// source). `models` also accepts an audience, but only on `only`, where it scopes a model-menu
 	// view rather than routing content; models.go owns those constraints.
 	Agents []string `json:"agents,omitempty"`
+	// To addresses one or more named slots (`"<agent>/<slot>"`), replacing `agents`
+	// (docs/design/slots-and-contributions.md SC-D5). Scalar string or non-empty list.
+	To SlotTargets `json:"to,omitempty"`
 	// Describes names the KINDS OF THIS PACK'S OWN CONTRIBUTIONS that a `briefing` content
 	// contribution's prose is about, and delivers that prose at the host only where, for every
 	// one of them, some contribution of that kind the pack declares applies there
@@ -3297,6 +3300,7 @@ func (m *Manifest) validateContributions() []string {
 	problems = append(problems, m.validateAdapterPairs()...)
 	problems = append(problems, m.validateFilesDestinations()...)
 	problems = append(problems, m.validateAddressedFiles()...)
+	problems = append(problems, m.validateToAuthoring()...)
 	problems = append(problems, m.validateDuplicateContentSources()...)
 	problems = append(problems, m.validateSingleAutonomy()...)
 	problems = append(problems, m.validateSingleInstructions()...)
@@ -3598,8 +3602,9 @@ func (m *Manifest) validateAddressedFiles() []string {
 	}
 	var problems []string
 	seen := map[string]int{}
+	seenTo := map[string]int{}
 	for i, c := range m.Contributes {
-		if c.Kind != KindFiles || len(c.Agents) == 0 {
+		if c.Kind != KindFiles || (len(c.Agents) == 0 && len(c.To) == 0) {
 			continue
 		}
 		for _, a := range c.Agents {
@@ -3617,6 +3622,48 @@ func (m *Manifest) validateAddressedFiles() []string {
 				continue
 			}
 			seen[a] = i
+		}
+		for _, target := range c.To {
+			if target == "" {
+				continue
+			}
+			if first, dup := seenTo[target]; dup {
+				problems = append(problems, fmt.Sprintf(
+					"contributes[%d]: a second addressed \"files\" tree for slot %q (first at "+
+						"contributes[%d]) — an addressed tree lands at <%s>/%s, one "+
+						"directory per contributing pack, so both of these name ONE path: the jail "+
+						"refuses the duplicate mount and the host would silently merge them. Put "+
+						"both trees under a single \"from\" directory",
+					i, target, first, target, pack))
+				continue
+			}
+			seenTo[target] = i
+		}
+	}
+	return problems
+}
+
+// validateToAuthoring enforces authoring-only `to` rules (SC-D5): empty `to = []` and duplicate
+// entries in a single `to` list are refused on the strict path, while DecodeTolerant deduplicates.
+func (m *Manifest) validateToAuthoring() []string {
+	var problems []string
+	for i, c := range m.Contributes {
+		if c.To == nil {
+			continue
+		}
+		if len(c.To) == 0 {
+			problems = append(problems, fmt.Sprintf(
+				"contributes[%d]: \"to\" must name at least one slot address (omit \"to\" to broadcast, or name \"<agent>/<slot>\")", i))
+			continue
+		}
+		seen := map[string]bool{}
+		for j, addr := range c.To {
+			if seen[addr] {
+				problems = append(problems, fmt.Sprintf(
+					"contributes[%d].to[%d]: duplicate slot address %q", i, j, addr))
+				continue
+			}
+			seen[addr] = true
 		}
 	}
 	return problems
@@ -4555,33 +4602,7 @@ func validateContribution(label string, c Contribution) []string {
 			"%s: kind %q does not take \"reserved\" — it fences CHILDREN of a skills "+
 				"destination, so only \"skills\" has a tree to fence", label, c.Kind))
 	}
-	for name, note := range c.ReservedNotes {
-		reserved := false
-		for _, r := range c.Reserved {
-			reserved = reserved || r == name
-		}
-		switch {
-		case !reserved:
-			problems = append(problems, fmt.Sprintf(
-				"%s: \"reserved_notes\" names %q, which is not in \"reserved\" — a note describes "+
-					"a fenced child, so it would describe nothing", label, name))
-		case strings.TrimSpace(note) == "" || strings.ContainsAny(note, "\r\n"):
-			problems = append(problems, fmt.Sprintf(
-				"%s: \"reserved_notes\" entry %q must be one non-empty line — it is printed "+
-					"inside a single report line", label, name))
-		}
-	}
-	for _, r := range c.Reserved {
-		// A reserved entry is matched against a single directory ENTRY name, so anything
-		// carrying path structure could never match and would read as protection that is not
-		// there — the worst failure available for a fence.
-		if r == "" || r == "." || r == ".." || strings.ContainsAny(r, `/\`) {
-			problems = append(problems, fmt.Sprintf(
-				"%s: \"reserved\" entry %q must be a bare child name — it is compared against "+
-					"one directory entry, so a path could never match and the fence would "+
-					"silently protect nothing", label, r))
-		}
-	}
+	problems = append(problems, reservedProblems(label, c.Reserved, c.ReservedNotes)...)
 	problems = append(problems, projectDirsProblems(label, c)...)
 	problems = append(problems, warnsAboveCharsProblems(label, c)...)
 	problems = append(problems, describesProblems(label, c)...)
@@ -4713,6 +4734,11 @@ func validateContribution(label string, c Contribution) []string {
 						"consumer reads either on this kind", label, c.Kind, f.name))
 			}
 		}
+		if c.To != nil {
+			problems = append(problems, fmt.Sprintf(
+				"%s: kind %q does not take \"to\" — slot addressing is read for \"briefing\", "+
+					"\"skills\" and \"files\" only; no consumer reads it on this kind", label, c.Kind))
+		}
 	}
 	// `reads`, `ignore` and `redeliver` are the `instructions` kind's whole body, refused elsewhere
 	// for `forward`'s reason: nothing reads them on another kind.
@@ -4841,6 +4867,11 @@ func validateContribution(label string, c Contribution) []string {
 			// (docs/design/pi-extension-store-builds.md §4.1), landing at the `into` it names.
 			problems = append(problems, builtTreeProblems(label, c)...)
 		case c.Agent != "":
+			if c.To != nil {
+				problems = append(problems, fmt.Sprintf(
+					"%s: a %s DESTINATION (agent %q) takes no \"to\" — it declares where addressed "+
+						"content lands; drop \"to\"", label, c.Kind, c.Agent))
+			}
 			if c.Into == "" && len(c.Agents) > 0 {
 				// `agent` beside `agents` validated before P5 (an audience made `into` optional
 				// whatever else the entry carried), so the one shape this switch newly refuses
@@ -4863,12 +4894,12 @@ func validateContribution(label string, c Contribution) []string {
 			}
 		case c.Kind == KindFiles:
 			req("from", c.From)
-			if c.Into == "" && len(c.Agents) == 0 {
+			if c.Into == "" && len(c.Agents) == 0 && c.To == nil {
 				problems = append(problems, fmt.Sprintf(
-					"%s: kind \"files\" needs \"into\" or \"agents\" — unlike briefing and "+
+					"%s: kind \"files\" needs \"into\" or \"agents\" (or \"to\") — unlike briefing and "+
 						"skills it cannot broadcast: it has no conventional source, and its "+
 						"destinations are agent-specific slot types, so \"every agent\" means "+
-						"nothing for it. Name the audience: {\"kind\":\"files\",\"agents\":[\"<agent>\"],\"from\":%q}",
+						"nothing for it. Name the audience: {\"kind\":\"files\",\"agents\":[\"<agent>\"],\"from\":%q} (or \"to\":\"<agent>/<slot>\")",
 					label, orPlaceholder(c.From, "<tree>")))
 			}
 		case c.Kind == KindBriefing && c.From != "" && RepositoryInstructionFile(c.From):
@@ -4887,6 +4918,22 @@ func validateContribution(label string, c Contribution) []string {
 					"names its audience has its destination inferred from the pack that owns "+
 					"that agent, and must not name a path it cannot keep current",
 				label, c.Kind))
+		}
+		if len(c.To) > 0 && c.Into != "" && !c.IsBuiltTree() {
+			problems = append(problems, fmt.Sprintf(
+				"%s: kind %q takes \"into\" or \"to\", not both — a contribution addressing a "+
+					"slot has its landing path owned by the agent pack",
+				label, c.Kind))
+		}
+		if len(c.To) > 0 && len(c.Agents) > 0 {
+			problems = append(problems, fmt.Sprintf(
+				"%s: kind %q takes \"to\" or \"agents\", not both — use \"to\" for slot addressing",
+				label, c.Kind))
+		}
+		for i, addr := range c.To {
+			if prob := SlotAddressProblem(addr); prob != "" {
+				problems = append(problems, fmt.Sprintf("%s.to[%d]: %s", label, i, prob))
+			}
 		}
 		// The audience namespace IS the bin namespace (OQ-BA1), so it gets the bin
 		// namespace's guard — reusing binProblem is what stops the two drifting apart.

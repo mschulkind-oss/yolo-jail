@@ -214,6 +214,13 @@ type Manifest struct {
 	// reason `session_homes` is. Read it through PerSetupState().
 	PerSetupStateDecls []PerSetupState `json:"per_setup_state,omitempty"`
 
+	// Agent is the pack-scope agent identity (`agent = "pi"`) that owns the pack's `exposes`
+	// slots (docs/design/slots-and-contributions.md OQ-D5).
+	Agent string `json:"agent,omitempty"`
+
+	// Exposes declares the named slots this pack accepts content into (`[[exposes]]`).
+	Exposes []Slot `json:"exposes,omitempty"`
+
 	// Contributes is the pack's effects: one list of typed contributions, each with
 	// an explicit `kind` from the closed set (see contributes.go / kinds.go). It
 	// each with an explicit kind from the closed core-owned set
@@ -903,9 +910,24 @@ func decodeTolerantWithIndexes(data []byte) (m *Manifest, problems, skipped []st
 	// silence here, which rendered a contribution with half its declaration, and that half could
 	// be one validation refuses, which failed the boot.
 	fields, skipped := unknownFields(clean)
-	problems = append(man.validateSkillsTier(), man.validateSupersedes()...)
+	problems = append(man.validateAgent(), man.validateSkillsTier()...)
+	problems = append(problems, man.validateSupersedes()...)
 	problems = append(problems, man.validateNeeds()...)
 	problems = append(problems, man.validateMCPRemoteTransports()...)
+	if len(man.Exposes) > 0 {
+		keptSlots := make([]Slot, 0, len(man.Exposes))
+		for i, s := range man.Exposes {
+			if note := unknownAcceptsSkip(i, s); note != "" {
+				skipped = append(skipped, note)
+				continue
+			}
+			problems = append(problems, validateSlot(fmt.Sprintf("exposes[%d]", i), s)...)
+			keptSlots = append(keptSlots, s)
+		}
+		if len(keptSlots) != len(man.Exposes) {
+			man.Exposes = keptSlots
+		}
+	}
 	kept := make([]Contribution, 0, len(man.Contributes))
 	index := make([]int, 0, len(man.Contributes))
 	skippedService := -1
@@ -971,6 +993,15 @@ func decodeTolerantWithIndexes(data []byte) (m *Manifest, problems, skipped []st
 		}
 		if c.Kind == KindMCPAuth {
 			firstMCPAuth = i
+		}
+		if slot, shadowed := man.legacySlotShadowed(c); shadowed {
+			skipped = append(skipped, fmt.Sprintf(
+				"contributes[%d]: skipping legacy %s destination for agent %q — shadowed by exposes slot %q",
+				i, c.Kind, c.Agent, slot.Name))
+			continue
+		}
+		if len(c.To) > 1 {
+			c.To = deduplicateSlotTargets(c.To)
 		}
 		problems = append(problems, validateContributionAt(i, c)...)
 		problems = append(problems, mcpContributionProblems(fmt.Sprintf("contributes[%d]", i), c)...)
@@ -1064,11 +1095,13 @@ func unknownWireAPISkip(i int, c Contribution) (Contribution, []string) {
 // Validate reports every structural problem — the pack-level fields, then per-kind over
 // contributes[].
 func (m *Manifest) Validate() []string {
-	problems := m.validateSkillsTier()
+	problems := m.validateAgent()
+	problems = append(problems, m.validateSkillsTier()...)
 	problems = append(problems, m.validateSupersedes()...)
 	problems = append(problems, m.validateNeeds()...)
 	problems = append(problems, m.validateMCPRemoteTransports()...)
 	problems = append(problems, m.validateFormerly()...)
+	problems = append(problems, m.validateExposes()...)
 	problems = append(problems, m.validateContributions()...)
 	problems = append(problems, m.validateModelListChecks()...)
 	problems = append(problems, m.validateLaunchComputed()...)

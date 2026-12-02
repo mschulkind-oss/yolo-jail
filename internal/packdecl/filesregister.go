@@ -79,7 +79,12 @@ func filesSlotProblems(label string, c Contribution) []string {
 	if !slot {
 		return problems
 	}
-	if r := c.Register; r != nil {
+	return append(problems, filesRegisterAndExpectsProblems(label, c.Register, c.Expects)...)
+}
+
+func filesRegisterAndExpectsProblems(label string, r *FilesRegister, expects []string) []string {
+	var problems []string
+	if r != nil {
 		for _, f := range []struct{ name, val string }{{"surface", r.Surface}, {"path", r.Path}} {
 			if f.val == "" {
 				problems = append(problems, fmt.Sprintf("%s.register: needs %q — the surface and "+
@@ -105,7 +110,7 @@ func filesSlotProblems(label string, c Contribution) []string {
 			}
 		}
 	}
-	for i, name := range c.Expects {
+	for i, name := range expects {
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
 			problems = append(problems, fmt.Sprintf("%s.expects[%d] %q: must be a bare top-level "+
 				"name — it is compared against the entries directly inside a landed tree, so a "+
