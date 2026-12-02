@@ -367,6 +367,114 @@ func TestStagePacksJoinsTheBridgeForCopilot(t *testing.T) {
 	}
 }
 
+// TestStagePacksJoinsTheBridgeForBedrockWithCopilotAndOmp pins BR-D27
+// (docs/design/bedrock-plumbing.md): packs/bedrock declares a conditional need on wire-bridge
+// when copilot or oh-omp is selected, so `packs = ["copilot", "bedrock"]` and
+// `packs = ["omp", "bedrock"]` join wire-bridge and reach Bedrock on plain `-p bedrock` without
+// listing wire-bridge, while native-client agents (codex, opencode, pi) and bedrock alone do not
+// join wire-bridge, and copilot/omp without bedrock join none of them.
+func TestStagePacksJoinsTheBridgeForBedrockWithCopilotAndOmp(t *testing.T) {
+	for _, tc := range []struct {
+		pack       string
+		bin        string
+		checkRoute func(t *testing.T, la assembled, crossed *entrypoint.Env)
+	}{
+		{
+			pack: "copilot",
+			bin:  "copilot",
+			checkRoute: func(t *testing.T, la assembled, _ *entrypoint.Env) {
+				if v := la.channelEnv(t, "COPILOT_PROVIDER_BASE_URL"); len(v) != 1 ||
+					v[0] != "COPILOT_PROVIDER_BASE_URL=http://127.0.0.1:8214" {
+					t.Errorf("copilot on plain -p bedrock must route at the bridge adapter: %q", v)
+				}
+			},
+		},
+		{
+			pack: "omp",
+			bin:  "oh-omp",
+			checkRoute: func(t *testing.T, _ assembled, crossed *entrypoint.Env) {
+				if via := packload.ViaURLFor(crossed.LoadProfiles()["bedrock"], "oh-omp"); via != "http://127.0.0.1:8216/agent/oh-omp" {
+					t.Errorf("oh-omp via URL on plain -p bedrock = %q, want its route on the bridge", via)
+				}
+			},
+		},
+	} {
+		t.Run(tc.pack+"+bedrock", func(t *testing.T) {
+			home := packHome(t)
+			writeUserPacks(t, home, `["`+tc.pack+`", "bedrock"]`)
+
+			var errBuf bytes.Buffer
+			o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &errBuf}
+			_, loaded, _, err := o.stagePacks("yolo-test-bedrock-bridge-" + tc.pack)
+			if err != nil {
+				t.Fatalf("stagePacks: %v", err)
+			}
+			joined := false
+			for _, p := range loaded {
+				if p.Name == "wire-bridge" {
+					joined = true
+				}
+			}
+			if !joined {
+				t.Fatalf("packs = [%q, bedrock] did not join wire-bridge", tc.pack)
+			}
+			wantCause := "+ wire-bridge (needed by bedrock: " + tc.bin + " selected)"
+			if got := errBuf.String(); !strings.Contains(got, wantCause) {
+				t.Errorf("stderr missing %q:\n%s", wantCause, got)
+			}
+
+			cfg := bareConfig()
+			withBedrockRegion(cfg)
+			la := zaiLaunchAssembled(t, loaded, cfg,
+				userEnvWith(map[string]string{"AWS_ACCESS_KEY_ID": "AKIDTEST", "AWS_SECRET_ACCESS_KEY": "secret"}),
+				func(o *Options) { o.ProfileName = "bedrock" })
+			crossed := entrypoint.NewEnv(la.in.envChannel(la.o).wireTableValues())
+			tc.checkRoute(t, la, crossed)
+			if !wirebridged.WillServe(crossed.LoadProviders(), crossed.LoadUseProfiles(), crossed.LoadProfiles()) {
+				t.Errorf("wire-bridge idles on plain -p bedrock for %s", tc.pack)
+			}
+			if v := envArgValues(la.argv, "YOLO_SERVICE_WIRE_BRIDGE_ENDPOINT"); len(v) != 1 {
+				t.Errorf("plain -p bedrock for %s must register wire-bridge with the witness: %q", tc.pack, v)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name      string
+		packsJSON string
+		forbid    []string
+	}{
+		{"codex+bedrock", `["codex", "bedrock"]`, []string{"wire-bridge"}},
+		{"opencode+bedrock", `["opencode", "bedrock"]`, []string{"wire-bridge"}},
+		{"pi+bedrock", `["pi", "bedrock"]`, []string{"wire-bridge"}},
+		{"bedrock-alone", `["bedrock"]`, []string{"wire-bridge"}},
+		{"copilot-alone", `["copilot"]`, []string{"bedrock", "aws-auth", "wire-bridge"}},
+		{"omp-alone", `["omp"]`, []string{"bedrock", "aws-auth", "wire-bridge"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := packHome(t)
+			writeUserPacks(t, home, tc.packsJSON)
+
+			var errBuf bytes.Buffer
+			o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &errBuf}
+			_, loaded, _, err := o.stagePacks("yolo-test-bedrock-nobridge-" + tc.name)
+			if err != nil {
+				t.Fatalf("stagePacks: %v", err)
+			}
+			for _, p := range loaded {
+				for _, bad := range tc.forbid {
+					if p.Name == bad {
+						t.Errorf("packs = %s must not join %q", tc.packsJSON, bad)
+					}
+				}
+			}
+			if got := errBuf.String(); strings.Contains(got, "+ wire-bridge") {
+				t.Errorf("packs = %s must print no wire-bridge cause line:\n%s", tc.packsJSON, got)
+			}
+		})
+	}
+}
+
 // TestShippedWireBridgePackIsServiceOnly: the pack's whole manifest is ONE
 // service contribution — the first kind:service instance, no grants, no
 // provider facts of its own (the provider half lives on cerebras). Pinned

@@ -35,7 +35,8 @@ what rots. Two structural facts, not guessable from a manifest:
   nowhere else ([ML-D1](docs/design/model-lists-and-pickers.md#ML-D1)).
 - `wire-bridge` is the only `kind: "service"` pack — one in-jail daemon and its endpoint file, joined to a
   launch by any SELECTED pack whose `needs` names it. `packs/claude` names it UNCONDITIONALLY; `cerebras`
-  and `kilo` only when their `when_bins` lists `claude` or `copilot`
+  and `kilo` when their `when_bins` lists `claude` or `copilot`, and `bedrock` when its `when_bins` lists
+  `copilot` or `oh-omp`
   ([`needs`](docs/reference/wire-bridge.md#needs--a-conditional-pack-dependency)).
 
 **Every loophole yolo ships is a pack's, and there is no other channel**

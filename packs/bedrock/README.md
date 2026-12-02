@@ -108,9 +108,10 @@ list its entries in their menus (pi's in place of its own catalog). claude pins 
 a profile names one, or the list names a `default` alias, that Claude can call.
 
 copilot and oh-omp have no Bedrock client of their own, and reach Bedrock only through yolo's
-wire bridge: under `-p bedrock-bridge` (below), which brings the bridge in, and under `-p bedrock`
-whenever the bridge is already in the jail, as it is beside claude. A jail of them alone lists
-this pack in `packs` to have either profile, and `wire-bridge` too for `-p bedrock`. agy has no
+wire bridge: under `-p bedrock-bridge` (below) and under plain `-p bedrock` (or `-p bedrock-key`)
+alike, because `packs/bedrock` joins `wire-bridge` conditionally when `copilot` or `oh-omp` is
+selected (`packs = ["copilot", "bedrock"]` or `packs = ["omp", "bedrock"]` is enough, with no
+separate `wire-bridge` entry needed). agy has no
 way to reach Bedrock at all. With a list, copilot in a jail shows the whole of it in its model
 picker, beside GitHub's own models when copilot is signed in to GitHub; a GitHub model you pick
 there is served by GitHub, not Bedrock.

@@ -69,7 +69,7 @@ var bedrockBinders = []string{"claude", "codex", "opencode", "pi"}
 // Bedrock is an independent subscription/provider pack that a user selects when they use it.
 func TestAgentPacksDoNotNeedBedrock(t *testing.T) {
 	byName := shippedByName(t)
-	for _, agent := range bedrockBinders {
+	for _, agent := range append(slices.Clone(bedrockBinders), "copilot", "omp") {
 		p := byName[agent]
 		if p == nil {
 			t.Fatalf("no shipped %s pack", agent)
@@ -79,6 +79,140 @@ func TestAgentPacksDoNotNeedBedrock(t *testing.T) {
 				t.Errorf("packs/%s must not need bedrock — provider packs are selected explicitly", agent)
 			}
 		}
+	}
+}
+
+// TestBedrockNeedsWireBridgeForClientlessAgents pins BR-D27 (docs/design/bedrock-plumbing.md):
+// packs/bedrock declares a conditional need on wire-bridge when copilot or oh-omp is selected, so
+// `packs = ["copilot", "bedrock"]` and `["omp", "bedrock"]` reach Bedrock on plain `-p bedrock`
+// (and `-p bedrock-key`) through the bridge without listing wire-bridge, while copilot/omp alone
+// pull in neither bedrock nor wire-bridge, and native-client agents (codex, opencode, pi) or
+// bedrock alone do not pull in wire-bridge.
+func TestBedrockNeedsWireBridgeForClientlessAgents(t *testing.T) {
+	byName := shippedByName(t)
+	embedded := func(name string) (*Pack, bool) {
+		p, ok := byName[name]
+		return p, ok
+	}
+	bedrock := byName["bedrock"]
+	if bedrock == nil {
+		t.Fatal("no shipped bedrock pack")
+	}
+
+	foundBridge := false
+	for _, n := range bedrock.Decl.DeclaredNeeds() {
+		if n.Pack == "wire-bridge" {
+			foundBridge = true
+			if !slices.Equal(n.WhenBins, []string{"copilot", "oh-omp"}) {
+				t.Errorf("bedrock's wire-bridge need has when_bins = %v, want [copilot oh-omp]", n.WhenBins)
+			}
+		}
+	}
+	if !foundBridge {
+		t.Fatalf("packs/bedrock declares no conditional need on wire-bridge (needs = %+v) — "+
+			"docs/design/bedrock-plumbing.md BR-D27", bedrock.Decl.DeclaredNeeds())
+	}
+
+	// Clientless agents paired with bedrock join wire-bridge and carry both bedrock and bedrock-key.
+	for _, tc := range []struct {
+		pack string
+		bin  string
+	}{
+		{"copilot", "copilot"},
+		{"omp", "oh-omp"},
+	} {
+		t.Run(tc.pack+"+bedrock", func(t *testing.T) {
+			agent := byName[tc.pack]
+			if agent == nil {
+				t.Fatalf("no shipped %s pack", tc.pack)
+			}
+			added, causes, err := Selection{Embedded: embedded}.Close([]*Pack{agent, bedrock})
+			if err != nil {
+				t.Fatal(err)
+			}
+			set := append([]*Pack{agent, bedrock}, added...)
+			var names []string
+			for _, q := range set {
+				names = append(names, q.Name)
+			}
+			for _, want := range []string{"aws-auth", "wire-bridge"} {
+				if !slices.Contains(names, want) {
+					t.Errorf(`packs = [%q, "bedrock"] closes over %v, want %q`, tc.pack, names, want)
+				}
+			}
+			wantCause := "wire-bridge (needed by bedrock: " + tc.bin + " selected)"
+			if !strings.Contains(strings.Join(causes, "\n"), wantCause) {
+				t.Errorf("closure causes missing %q:\n%s", wantCause, strings.Join(causes, "\n"))
+			}
+
+			providers, err := ComposeProviders(nil, set)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resolved, err := ResolveProfiles(set, withShippedProviderProfiles(nil, providers), providers)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, profile := range []string{"bedrock", "bedrock-key"} {
+				r, ok := resolved[profile]
+				if !ok {
+					t.Fatalf("resolved profiles missing %q: %v", profile, resolved)
+				}
+				if r.Carrier != "wire-bridge" {
+					t.Errorf("profile %q Carrier = %q, want wire-bridge", profile, r.Carrier)
+				}
+				if via, _ := r.ViaFor(tc.bin); via != "wire-bridge" {
+					t.Errorf("profile %q ViaFor(%q) = %q, want wire-bridge", profile, tc.bin, via)
+				}
+			}
+		})
+	}
+
+	// Clientless agents without bedrock join neither bedrock, aws-auth, nor wire-bridge.
+	for _, pack := range []string{"copilot", "omp"} {
+		t.Run(pack+"-alone", func(t *testing.T) {
+			agent := byName[pack]
+			added, _, err := Selection{Embedded: embedded}.Close([]*Pack{agent})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, q := range added {
+				if q.Name == "bedrock" || q.Name == "aws-auth" || q.Name == "wire-bridge" {
+					t.Errorf("packs = [%q] unexpectedly joined %q", pack, q.Name)
+				}
+			}
+		})
+	}
+
+	// Native-client agents (codex, opencode, pi) and bedrock alone do NOT join wire-bridge.
+	for _, tc := range []struct {
+		name  string
+		packs []string
+	}{
+		{"codex+bedrock", []string{"codex", "bedrock"}},
+		{"opencode+bedrock", []string{"opencode", "bedrock"}},
+		{"pi+bedrock", []string{"pi", "bedrock"}},
+		{"bedrock-alone", []string{"bedrock"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var roots []*Pack
+			for _, name := range tc.packs {
+				p := byName[name]
+				if p == nil {
+					t.Fatalf("no shipped %s pack", name)
+				}
+				roots = append(roots, p)
+			}
+			added, _, err := Selection{Embedded: embedded}.Close(roots)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, q := range added {
+				if q.Name == "wire-bridge" {
+					t.Errorf("packs = %v must not join wire-bridge on plain bedrock", tc.packs)
+				}
+			}
+		})
 	}
 }
 

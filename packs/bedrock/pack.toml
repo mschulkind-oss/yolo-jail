@@ -1,6 +1,9 @@
 description = "Amazon Bedrock's bedrock-runtime endpoint as one provider every agent reads. It ships no model list: each agent starts on its own Bedrock default, and a pack or your config may add one."
 name = "bedrock"
-needs = [{ pack = "aws-auth" }]
+needs = [
+  { pack = "aws-auth" },
+  { pack = "wire-bridge", when_bins = ["copilot", "oh-omp"] },
+]
 
 [providers.bedrock]
 api_key_env_name = [

@@ -111,14 +111,6 @@ needs a ruling or a Mac sits in the others.
      conflicting late wire-bridge plans in this first slice rather than adding independent listeners,
      unblocking the companion implementation plan and additive container daemon activation over the
      existing entry snapshots.
-   - [Conditional `wire-bridge` need on `packs/bedrock` (`BR-D27`)](../design/bedrock-plumbing.md#BR-D27):
-     [OQ-BR24](../design/bedrock-plumbing.md#OQ-BR24) is settled as designer decision
-     [BR-D27](../design/bedrock-plumbing.md#BR-D27) (reversible by the owner): keep `bedrock`
-     decoupled from agent packs (`e32bfe427`) and add
-     `{ pack = "wire-bridge", when_bins = ["copilot", "oh-omp"] }` to `packs/bedrock/pack.toml`'s
-     `needs`, so `packs = ["copilot", "bedrock"]` and `["omp", "bedrock"]` carry plain `-p bedrock`
-     (and `-p bedrock-key`) through the bridge without adding `bedrock` or an idle bridge to
-     non-Bedrock jails.
    - [Mac fork build `node_floor` parity (`FP-D26`)](../design/forked-programs-as-packs.md#FP-D26):
      [OQ-FP11](../design/forked-programs-as-packs.md#OQ-FP11) is settled as designer decision
      [FP-D26](../design/forked-programs-as-packs.md#FP-D26) (reversible by the owner): when a fork's
