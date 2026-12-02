@@ -292,6 +292,18 @@ needs a ruling or a Mac sits in the others.
      against the current tree and resolves the reader/publication/retirement safety contracts
      before any build. [The independent advice](../research/automatic-store-gc-advisory-20261028.md)
      keeps the frozen evidence.
+   - [Image paste in a jail (`PA-D1`–`PA-D16`)](../design/image-paste.md#11-decision-ledger):
+     Steps 1 and 2 (`internal/clipimage` and host `yolo paste`) shipped 2026-11-06;
+     [OQ-PA1](../design/image-paste.md#OQ-PA1)–[OQ-PA3](../design/image-paste.md#OQ-PA3) are
+     settled 2026-12-02 as designer decisions
+     [PA-D14](../design/image-paste.md#PA-D14)–[PA-D16](../design/image-paste.md#PA-D16)
+     (reversible by the owner): close `seatbelt-yolo-account`'s pasteboard at once if M1 finds it
+     open (`seatbelt-self` already denies `com.apple.pasteboard.1`), consume Ctrl+V in bash/vim
+     when bracketed paste is on and an image is on the clipboard, and enable the paste arm by
+     default with a user-scope-only `image_paste = false` toggle. Next step: build §10 steps 3
+     and 4 (Linux paste arm in `internal/ttyproxy`, run-pipeline wiring, `image_paste` toggle,
+     and housekeeping/prune sweep), then run M1–M4 before step 5 (darwin proxy port and
+     `seatbelt-yolo-account` pasteboard deny per `PA-D14`).
 
 ## Independent design review
 
@@ -344,14 +356,12 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 19. [What the environment manager promises at each notch](../design/environment-manager-user-stories.md) — Q7 decides
     the Linux guest, now [a reserved setup](../design/named-setups.md#decision-ledger).
 
-20. Ask-driven designs: [image paste](../design/image-paste.md#OQ-PA2), asked for on 2026-10-09, where how far Ctrl+V
-    is consumed shapes the key handling, with [OQ-PA1](../design/image-paste.md#OQ-PA1) and
-    [OQ-PA3](../design/image-paste.md#OQ-PA3); [whether yolo may hold an editor preference](../design/baked-editor-preference.md),
+20. Ask-driven designs: [whether yolo may hold an editor preference](../design/baked-editor-preference.md),
     asked for by the maintainer, whose first ruling decides an image change every jail pays; and
     [how a SandVault or Safehouse user tries yolo](../design/sandvault-safehouse-compat.md#OQ-NB1), then
     [which backend a SandVault setup gets](../design/sandvault-safehouse-compat.md#OQ-NB2), with
     [credentials](../design/sandvault-safehouse-compat.md#OQ-NB3) and [the trial's `.yolo/`](../design/sandvault-safehouse-compat.md#OQ-NB5).
-    Beside image paste, [herdr's image paste in a jail](../research/herdr-image-paste.md#OQ-HIP1): herdr types a host
+    Beside [image paste](../design/image-paste.md) (now `DECIDED`), [herdr's image paste in a jail](../research/herdr-image-paste.md#OQ-HIP1): herdr types a host
     path the jail cannot see; a read-only mount of its folder fixes it, and the question is who adds that mount.
 
 21. [How a jail reaches a worktree's `.git` outside it](../research/herdr-integration.md#OQ-HR2), with [the other herdr
