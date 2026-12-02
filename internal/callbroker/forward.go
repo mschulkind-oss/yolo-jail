@@ -30,19 +30,65 @@ func ForwardCLI(name, op string, argv []string, stdin io.Reader, stdout, stderr 
 		fmt.Fprintln(stderr, "invalid call broker arguments; use the selected pack's CLI forwarder")
 		return 64
 	}
+	return forwardCall(name, op, argv, stdin, stdout, stderr, getenv, refuse)
+}
+
+// ForwardAccess reads live standing or evaluates/files a call-broker request
+// through a selected pack's endpoint for `yolo access`.
+func ForwardAccess(name, op string, argv []string, stdin io.Reader, getenv func(string) string, stderr io.Writer) ([]byte, int) {
+	refuse := func() int {
+		fmt.Fprintln(stderr, "call broker unavailable; select the pack, run `yolo check` on the host, and relaunch")
+		return 69
+	}
+	if !loopholedecl.ValidBrokerSourceName(name) || (op != "status" && op != "evaluate" && op != "ask") || (op != "status" && len(argv) == 0) {
+		fmt.Fprintln(stderr, "invalid call broker arguments; use `yolo access` with a selected broker source")
+		return nil, 64
+	}
+	var out limitedBuffer
+	out.limit = 1 << 20
+	code := forwardCall(name, op, argv, stdin, &out, stderr, getenv, refuse)
+	if code != 0 {
+		return nil, code
+	}
+	if out.overflow {
+		fmt.Fprintln(stderr, "call broker status or verdict is oversized; run `yolo check` on the host")
+		return nil, 69
+	}
+	return out.buf, 0
+}
+
+type limitedBuffer struct {
+	buf      []byte
+	limit    int
+	overflow bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if len(b.buf)+len(p) > b.limit {
+		b.overflow = true
+		return len(p), nil
+	}
+	b.buf = append(b.buf, p...)
+	return len(p), nil
+}
+
+func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string, refuse func() int) int {
 	endpoint := getenv(paths.ServiceEnvVarPrefix + paths.ServiceEnvSlug(name) + paths.ServiceEnvVarSuffix)
 	if endpoint == "" {
 		return refuse()
 	}
-	// The handler caps base64 stdin at 4 MiB. Never silently truncate canonical bytes.
-	body := map[string]any{"op": op, "argv": argv}
-	if stdin != nil {
-		data, err := io.ReadAll(io.LimitReader(stdin, 3<<20+1))
-		if err != nil || len(data) > 3<<20 {
-			fmt.Fprintln(stderr, "call broker stdin exceeds 3 MiB; narrow the call and retry")
-			return 64
+	body := map[string]any{"op": op}
+	if op != "status" {
+		body["argv"] = argv
+		// The handler caps base64 stdin at 4 MiB. Never silently truncate canonical bytes.
+		if stdin != nil {
+			data, err := io.ReadAll(io.LimitReader(stdin, 3<<20+1))
+			if err != nil || len(data) > 3<<20 {
+				fmt.Fprintln(stderr, "call broker stdin exceeds 3 MiB; narrow the call and retry")
+				return 64
+			}
+			body["stdin"] = base64.StdEncoding.EncodeToString(data)
 		}
-		body["stdin"] = base64.StdEncoding.EncodeToString(data)
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {

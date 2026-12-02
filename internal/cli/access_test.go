@@ -29,6 +29,7 @@ func accessFiles(t *testing.T) (*os.File, *os.File) {
 	t.Cleanup(func() { out.Close(); errOut.Close() })
 	return out, errOut
 }
+
 func accessEndpoint(key string) string {
 	if key == ghbroker.EndpointEnv {
 		return "/endpoint"
@@ -36,7 +37,53 @@ func accessEndpoint(key string) string {
 	return ""
 }
 
+func setAccessTestUserPacks(t *testing.T, packs ...string) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	quoted := make([]string, len(packs))
+	for i, p := range packs {
+		b, _ := json.Marshal(p)
+		quoted[i] = string(b)
+	}
+	content := "packs = [" + strings.Join(quoted, ", ") + "]\n"
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+func writeCustomCallBrokerPack(t *testing.T, home, loopholeName, source, program, interceptBin string) {
+	t.Helper()
+	packDir := filepath.Join(home, ".config", "yolo-jail", "local")
+	modDir := filepath.Join(packDir, "loopholes", loopholeName)
+	if err := os.MkdirAll(modDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	packToml := "name = \"local\"\n\n[[loophole]]\nfrom = " + strconvQuote("loopholes/"+loopholeName) + "\n"
+	if interceptBin != "" {
+		packToml += "\n[[intercept]]\nbin = " + strconvQuote(interceptBin) + "\nforward = [\"yolo\", \"internal\", \"call-broker-forward\", " + strconvQuote(loopholeName) + ", \"--\"]\n"
+	}
+	if err := os.WriteFile(filepath.Join(packDir, "pack.toml"), []byte(packToml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loopholeToml := "name = " + strconvQuote(loopholeName) + "\ndescription = \"test call broker\"\nversion = 1\ntransport = \"loopback-tls\"\nlifecycle = \"spawned\"\naccess = \"test call broker\"\n\n[[grants]]\nkind = \"read\"\ntext = \"read test\"\n\n[call_broker]\nsource = " + strconvQuote(source) + "\nfront = \"cli\"\nprogram = " + strconvQuote(program) + "\nclassifier = [\"{program:classifier}\"]\nexecutor = \"core\"\n\n[call_broker.scope]\nroots = \"declared\"\n\n[[call_broker.resource]]\ntype = \"project\"\n\n[[call_broker.cell]]\nname = \"update\"\ntables = [\"all\"]\n"
+	if err := os.WriteFile(filepath.Join(modDir, "loophole.toml"), []byte(loopholeToml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func strconvQuote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
 func TestAccessAskFilesWithoutMerging(t *testing.T) {
+	setAccessTestUserPacks(t, "github")
 	out, stderr := accessFiles(t)
 	var called int
 	call := func(op string, argv []string, _ io.Reader) ([]byte, int) {
@@ -64,6 +111,7 @@ func TestAccessAskFilesWithoutMerging(t *testing.T) {
 }
 
 func TestAccessStdinBinding(t *testing.T) {
+	setAccessTestUserPacks(t, "github")
 	for i, body := range []string{"first bytes\x00\xff", "different exact bytes"} {
 		out, stderr := accessFiles(t)
 		calls := 0
@@ -85,6 +133,7 @@ func TestAccessStdinBinding(t *testing.T) {
 }
 
 func TestAccessGitCommandDoesNotFallThroughToGitHub(t *testing.T) {
+	setAccessTestUserPacks(t, "github", "git")
 	for _, args := range [][]string{{"--", "git", "push", "origin", "HEAD"}, {"--ask", "--", "git", "push", "origin", "HEAD"}, {"git"}} {
 		out, stderr := accessFiles(t)
 		calledGH := false
@@ -118,6 +167,7 @@ func TestAccessGitCommandDoesNotFallThroughToGitHub(t *testing.T) {
 }
 
 func TestAccessNoJailNamesHostReadout(t *testing.T) {
+	setAccessTestUserPacks(t, "github")
 	out, errOut := accessFiles(t)
 	called := false
 	code := runAccessWith(nil, func(string, []string, io.Reader) ([]byte, int) { called = true; return nil, 0 }, func(string) string { return "" }, strings.NewReader(""), out, errOut)
@@ -131,6 +181,148 @@ func TestAccessNoJailNamesHostReadout(t *testing.T) {
 	n, _ := errOut.Read(buf)
 	if !strings.Contains(string(buf[:n]), "yolo approve --json") {
 		t.Fatalf("host advice %q", buf[:n])
+	}
+}
+
+func TestAccessDispatchesSelectedPackBrokersSourceNeutrally(t *testing.T) {
+	home := setAccessTestUserPacks(t, "circleci")
+	writeCustomCallBrokerPack(t, home, "tasks", "local-tasks", "tasks", "tasks")
+
+	tasksEnv := paths.ServiceEnvVarPrefix + paths.ServiceEnvSlug("tasks") + paths.ServiceEnvVarSuffix
+	circleEnv := paths.ServiceEnvVarPrefix + paths.ServiceEnvSlug("circleci-broker") + paths.ServiceEnvVarSuffix
+	env := func(key string) string {
+		switch key {
+		case "YOLO_HOST_DIR":
+			return "/synthetic-workspace"
+		case tasksEnv:
+			return "/tasks.endpoint"
+		case circleEnv:
+			return "/circleci.endpoint"
+		default:
+			return ""
+		}
+	}
+
+	// 1. yolo access <source>
+	out, errOut := accessFiles(t)
+	var seen []string
+	call := func(op string, argv []string, _ io.Reader) ([]byte, int) {
+		seen = append(seen, op+":"+strings.Join(argv, " "))
+		if op == "status" {
+			return []byte(`{"schema":"yolo.access/1","source":"local-tasks","state":"running","read":"granted","repositories":["team:alpha"],"scope_grants":[],"requests":[],"grants":[],"working_set":[],"limits":{"pending":0,"pending_cap":3}}`), 0
+		}
+		return []byte(`{"verdict":"asks","rule":"needs approval","next":"Ask a human","request_id":"r-123"}`), 0
+	}
+	if code := runAccessWith([]string{"local-tasks"}, call, env, strings.NewReader(""), out, errOut); code != 0 {
+		_, _ = errOut.Seek(0, 0)
+		eb, _ := io.ReadAll(errOut)
+		t.Fatalf("status exit=%d stderr=%q", code, string(eb))
+	}
+	if _, err := out.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	textBytes, _ := io.ReadAll(out)
+	if !strings.Contains(string(textBytes), "local-tasks broker: running; read: granted") {
+		t.Fatalf("unexpected status text: %q", string(textBytes))
+	}
+
+	// 2. yolo access -- <cmd>
+	out2, errOut2 := accessFiles(t)
+	if code := runAccessWith([]string{"--", "tasks", "update", "a1"}, call, env, strings.NewReader(""), out2, errOut2); code != 0 {
+		t.Fatalf("evaluate exit=%d", code)
+	}
+	if _, err := out2.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	evalBytes, _ := io.ReadAll(out2)
+	if !strings.Contains(string(evalBytes), "tasks update a1 → asks") || !strings.Contains(string(evalBytes), "next: Ask a human") {
+		t.Fatalf("unexpected eval text: %q", string(evalBytes))
+	}
+
+	// 3. yolo access --ask -- <cmd>
+	out3, errOut3 := accessFiles(t)
+	if code := runAccessWith([]string{"--ask", "--", "circleci", "run", "list"}, call, env, strings.NewReader(""), out3, errOut3); code != 0 {
+		t.Fatalf("ask exit=%d", code)
+	}
+	if len(seen) != 3 || seen[0] != "status:" || seen[1] != "evaluate:tasks update a1" || seen[2] != "ask:circleci run list" {
+		t.Fatalf("seen calls = %v", seen)
+	}
+
+	// 4. yolo access --json (no source) aggregates all selected pack brokers
+	out4, errOut4 := accessFiles(t)
+	if code := runAccessWith([]string{"--json"}, call, env, strings.NewReader(""), out4, errOut4); code != 0 {
+		t.Fatalf("aggregate json exit=%d", code)
+	}
+	if _, err := out4.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	var agg struct {
+		Schema  string                     `json:"schema"`
+		Sources map[string]json.RawMessage `json:"sources"`
+	}
+	if err := json.NewDecoder(out4).Decode(&agg); err != nil || agg.Schema != "yolo.access/1" || agg.Sources["local-tasks"] == nil || agg.Sources["circleci"] == nil {
+		t.Fatalf("aggregate=%+v err=%v", agg, err)
+	}
+}
+
+func TestAccessAppleContainerEmitsUnreachableReadout(t *testing.T) {
+	setAccessTestUserPacks(t, "circleci")
+	env := func(key string) string {
+		switch key {
+		case "YOLO_HOST_DIR":
+			return "/synthetic-workspace"
+		case paths.JailBackendEnv:
+			return "container"
+		default:
+			return ""
+		}
+	}
+
+	// Text status
+	out, errOut := accessFiles(t)
+	code := runAccessWith([]string{"circleci"}, nil, env, strings.NewReader(""), out, errOut)
+	if code != 0 {
+		t.Fatalf("Apple Container text status exit=%d", code)
+	}
+	if _, err := out.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	textBytes, _ := io.ReadAll(out)
+	if !strings.Contains(string(textBytes), "circleci broker: unreachable") || !strings.Contains(string(textBytes), "Apple Container") {
+		t.Fatalf("unexpected Apple Container text: %q", string(textBytes))
+	}
+
+	// JSON status
+	outJSON, errOutJSON := accessFiles(t)
+	code = runAccessWith([]string{"--json", "circleci"}, nil, env, strings.NewReader(""), outJSON, errOutJSON)
+	if code != 0 {
+		t.Fatalf("Apple Container json status exit=%d", code)
+	}
+	if _, err := outJSON.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	var st struct {
+		Schema string `json:"schema"`
+		Source string `json:"source"`
+		State  string `json:"state"`
+		Next   string `json:"next"`
+	}
+	if err := json.NewDecoder(outJSON).Decode(&st); err != nil || st.Schema != "yolo.access/1" || st.Source != "circleci" || st.State != "unreachable" || !strings.Contains(st.Next, "Apple Container") {
+		t.Fatalf("unexpected Apple Container JSON: %+v err=%v", st, err)
+	}
+
+	// Command prediction on Apple Container refuses with ExitUnavailable
+	outCmd, errCmd := accessFiles(t)
+	code = runAccessWith([]string{"--", "circleci", "run", "list"}, nil, env, strings.NewReader(""), outCmd, errCmd)
+	if code != ghbroker.ExitUnavailable {
+		t.Fatalf("Apple Container command exit=%d, want %d", code, ghbroker.ExitUnavailable)
+	}
+	if _, err := errCmd.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	errBytes, _ := io.ReadAll(errCmd)
+	if !strings.Contains(string(errBytes), "Apple Container") {
+		t.Fatalf("unexpected Apple Container command stderr: %q", string(errBytes))
 	}
 }
 
@@ -153,16 +345,17 @@ func TestAccessStatusSpellsAPatternGrantApartFromALegacyOne(t *testing.T) {
 	}
 	text := string(data)
 	for _, want := range []string{
-		"approved runs grant for github.com/o/* legacy.yml",
-		"approved runs grant for pattern:github.com/o/* live.yml",
+		"approved runs grant for github.com/o/* legacy.yml\n",
+		"approved runs grant for pattern:github.com/o/* live.yml\n",
 	} {
 		if !strings.Contains(text, want) {
-			t.Errorf("the readout lacks %q:\n%s", want, text)
+			t.Errorf("readout missing %q:\n%s", want, text)
 		}
 	}
 }
 
 func TestAccessReadoutUsesLiveBrokerAndApprovedSnapshot(t *testing.T) {
+	setAccessTestUserPacks(t, "github", "git")
 	ws, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -282,8 +475,8 @@ func TestAccessReadoutUsesLiveBrokerAndApprovedSnapshot(t *testing.T) {
 		"git broker: running",
 		"mcp-auth broker: running",
 		"linear: shared",
-		"host-processes:",
-		"view: granted (postgres)",
+		"host-processes (host-processes):",
+		"view: granted [postgres]",
 	} {
 		if !strings.Contains(textStr, want) {
 			t.Errorf("aggregate text lacks %q:\n%s", want, textStr)

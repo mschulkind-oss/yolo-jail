@@ -27,6 +27,16 @@ func validateHTTPBrokerFrame(data []byte) error {
 			return err
 		}
 	}
+	if op == "status" {
+		top, err := exactHTTPObject(data, []string{"op"}, "jail_id")
+		if err != nil {
+			return err
+		}
+		if !httpJSONString(top["op"]) || top["jail_id"] != nil && !httpJSONString(top["jail_id"]) {
+			return errors.New("HTTP broker status operation or jail hint has the wrong type")
+		}
+		return nil
+	}
 	if op == httpFrontSealOp {
 		top, err := exactHTTPObject(data, []string{"op", "front_generation", "front"}, "jail_id")
 		if err != nil {

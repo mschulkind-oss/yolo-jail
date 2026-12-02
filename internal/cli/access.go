@@ -7,21 +7,27 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
+	"github.com/mschulkind-oss/yolo-jail/internal/callbroker"
+	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/ghbroker"
+	"github.com/mschulkind-oss/yolo-jail/internal/gitbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/gitremote"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
-const accessUsage = `Usage: yolo access [--json] [github|git|mcp-auth|loopholes] [-- <command>]
+const accessUsage = `Usage: yolo access [--json] [<source>|mcp-auth|loopholes] [-- <command>]
        yolo access [--json] --ask -- <command>
 
 Read this jail's broker and loophole standing, or predict a brokered command.
@@ -43,51 +49,155 @@ type accessDeps struct {
 	sourceTimeout time.Duration
 	ghCall        func(ctx context.Context, op string, args []string, stdin io.Reader) ([]byte, int)
 	gitCall       func(ctx context.Context, op string, args []string, getenv func(string) string) ([]byte, int)
+	callBroker    func(ctx context.Context, loophole, op string, args []string, stdin io.Reader, getenv func(string) string) ([]byte, int)
 	mcpCall       func(ctx context.Context, endpoint string) ([]byte, error)
 }
 
-func defaultAccessDeps(gh accessCallFunc, stderr *os.File) accessDeps {
-	return accessDeps{
+type accessSource struct {
+	name        string
+	loophole    string
+	endpointEnv string
+	missingStep string
+	commands    []string
+	forward     func(ctx context.Context, op string, command []string, stdin io.Reader, getenv func(string) string, stderr io.Writer) ([]byte, int)
+	postRender  func(out *os.File, body []byte, command []string)
+}
+
+func defaultAccessDeps(call accessCallFunc, stderr *os.File) accessDeps {
+	deps := accessDeps{
 		sourceTimeout: accessSourceTimeout,
-		ghCall: func(_ context.Context, op string, args []string, stdin io.Reader) ([]byte, int) {
-			return gh(op, args, stdin)
-		},
-		gitCall: func(_ context.Context, op string, args []string, getenv func(string) string) ([]byte, int) {
-			return gitremote.ForwardAccess(op, args, gitremote.Env{Getenv: getenv, Stderr: stderr})
-		},
-		mcpCall: queryMCPAuthStatus,
+		mcpCall:       queryMCPAuthStatus,
 	}
+	if call != nil {
+		deps.ghCall = func(_ context.Context, op string, args []string, stdin io.Reader) ([]byte, int) {
+			return call(op, args, stdin)
+		}
+		deps.callBroker = func(_ context.Context, _ string, op string, args []string, stdin io.Reader, _ func(string) string) ([]byte, int) {
+			return call(op, args, stdin)
+		}
+	}
+	deps.gitCall = func(_ context.Context, op string, args []string, getenv func(string) string) ([]byte, int) {
+		return gitremote.ForwardAccess(op, args, gitremote.Env{Getenv: getenv, Stderr: stderr})
+	}
+	return deps
 }
 
 func runAccessVerb(args []string) int { return runAccess(args[1:]) }
 
 func runAccess(args []string) int {
-	return runAccessWith(args, func(op string, call []string, stdin io.Reader) ([]byte, int) {
-		return ghbroker.ForwardAccess(op, call, ghbroker.ForwardEnv{
-			Getenv: os.Getenv, Stdin: stdin, Stdout: os.Stdout, Stderr: os.Stderr,
-		})
-	}, os.Getenv, os.Stdin, os.Stdout, os.Stderr)
+	return runAccessWith(args, nil, os.Getenv, os.Stdin, os.Stdout, os.Stderr)
 }
 
 func runAccessWith(args []string, call accessCallFunc, getenv func(string) string, stdin io.Reader, stdout, stderr *os.File) int {
 	return runAccessWithDeps(args, defaultAccessDeps(call, stderr), getenv, stdin, stdout, stderr)
 }
 
+func discoverAccessSources(deps accessDeps, stdout, stderr *os.File) []accessSource {
+	packs, _, _, _ := config.UserScopeSelectedPacksWithNotes()
+	defer packload.ReleaseEmbedded()
+	var sources []accessSource
+	seen := map[string]bool{}
+	for _, pack := range packs {
+		intercepts := packload.Intercepts([]*packload.Pack{pack})
+		modules, refusals, warnings, err := packload.ReadableLoopholeModules(pack)
+		if err != nil || len(refusals) != 0 || len(warnings) != 0 {
+			continue
+		}
+		for _, module := range modules {
+			if module.Decl == nil || (module.Decl.CallBroker == nil && module.Decl.Brokered == nil) {
+				continue
+			}
+			var srcName, program string
+			if module.Decl.CallBroker != nil {
+				srcName = module.Decl.CallBroker.Source
+				program = module.Decl.CallBroker.Program
+			} else {
+				srcName = module.Decl.Brokered.Source
+			}
+			if srcName == "" || seen[srcName] {
+				continue
+			}
+			seen[srcName] = true
+			cmds := []string{srcName}
+			if program != "" && !slices.Contains(cmds, program) {
+				cmds = append(cmds, program)
+			}
+			for _, ic := range intercepts {
+				if ic.Name != "" && !slices.Contains(cmds, ic.Name) {
+					cmds = append(cmds, ic.Name)
+				}
+			}
+			loophole := module.Name
+			endpointEnv := paths.ServiceEnvVarPrefix + paths.ServiceEnvSlug(loophole) + paths.ServiceEnvVarSuffix
+			src := accessSource{
+				name:        srcName,
+				loophole:    loophole,
+				endpointEnv: endpointEnv,
+				missingStep: "ask the human to run `yolo check` on the host, then relaunch",
+				commands:    cmds,
+			}
+			switch {
+			case module.Decl.CallBroker != nil:
+				src.forward = func(ctx context.Context, op string, command []string, stdin io.Reader, getenv func(string) string, errOut io.Writer) ([]byte, int) {
+					if deps.callBroker != nil {
+						return deps.callBroker(ctx, loophole, op, command, stdin, getenv)
+					}
+					return callbroker.ForwardAccess(loophole, op, command, stdin, getenv, errOut)
+				}
+			case pack.Official && pack.Name == ghbroker.Source && srcName == ghbroker.Source:
+				src.missingStep = "if GitHub access is intended, ask the human to run `yolo pack add github` on the host"
+				src.forward = func(ctx context.Context, op string, command []string, stdin io.Reader, getenv func(string) string, errOut io.Writer) ([]byte, int) {
+					if deps.ghCall != nil {
+						return deps.ghCall(ctx, op, command, stdin)
+					}
+					return ghbroker.ForwardAccess(op, command, ghbroker.ForwardEnv{
+						Getenv: getenv, Stdin: stdin, Stdout: stdout, Stderr: errOut,
+					})
+				}
+			case pack.Official && pack.Name == gitbroker.Source && srcName == gitbroker.Source:
+				src.forward = func(ctx context.Context, op string, command []string, _ io.Reader, getenv func(string) string, errOut io.Writer) ([]byte, int) {
+					if deps.gitCall != nil {
+						return deps.gitCall(ctx, op, command, getenv)
+					}
+					return gitremote.ForwardAccess(op, command, gitremote.Env{Getenv: getenv, Stderr: errOut})
+				}
+				src.postRender = func(out *os.File, body []byte, command []string) {
+					renderGitPreAsk(out, body, command)
+				}
+			default:
+				continue
+			}
+			sources = append(sources, src)
+		}
+	}
+	return sources
+}
+
+func findAccessSourceByName(sources []accessSource, name string) (accessSource, bool) {
+	for _, s := range sources {
+		if s.name == name {
+			return s, true
+		}
+	}
+	return accessSource{}, false
+}
+
+func findAccessSourceByCommand(sources []accessSource, cmd string) (accessSource, bool) {
+	for _, s := range sources {
+		if slices.Contains(s.commands, cmd) {
+			return s, true
+		}
+	}
+	return accessSource{}, false
+}
+
+func isAppleContainerUnadmitted(getenv func(string) string, loophole string) bool {
+	return getenv(paths.JailBackendEnv) == "container" && !run.HostServiceAdmittedOn("container", loophole, false)
+}
+
 func runAccessWithDeps(args []string, deps accessDeps, getenv func(string) string, stdin io.Reader, stdout, stderr *os.File) int {
 	if deps.sourceTimeout <= 0 {
 		deps.sourceTimeout = accessSourceTimeout
-	}
-	if deps.ghCall == nil {
-		deps.ghCall = func(_ context.Context, op string, call []string, in io.Reader) ([]byte, int) {
-			return ghbroker.ForwardAccess(op, call, ghbroker.ForwardEnv{
-				Getenv: getenv, Stdin: in, Stdout: stdout, Stderr: stderr,
-			})
-		}
-	}
-	if deps.gitCall == nil {
-		deps.gitCall = func(_ context.Context, op string, call []string, ge func(string) string) ([]byte, int) {
-			return gitremote.ForwardAccess(op, call, gitremote.Env{Getenv: ge, Stderr: stderr})
-		}
 	}
 	if deps.mcpCall == nil {
 		deps.mcpCall = queryMCPAuthStatus
@@ -127,55 +237,28 @@ func runAccessWithDeps(args []string, deps accessDeps, getenv func(string) strin
 		fmt.Fprintln(stderr, "yolo access: --ask requires a command after --")
 		return ghbroker.ExitUsage
 	}
+
+	sources := discoverAccessSources(deps, stdout, stderr)
 	if len(command) == 0 && source == "" {
-		if getenv("YOLO_HOST_DIR") == "" &&
-			getenv(ghbroker.EndpointEnv) == "" &&
-			getenv(gitremote.EndpointEnv) == "" &&
-			getenv(mcpAuthEndpointEnv) == "" {
+		hasAnyEndpoint := getenv(mcpAuthEndpointEnv) != ""
+		for _, s := range sources {
+			if getenv(s.endpointEnv) != "" {
+				hasAnyEndpoint = true
+				break
+			}
+		}
+		if getenv("YOLO_HOST_DIR") == "" && !hasAnyEndpoint {
 			fmt.Fprintln(stderr, "yolo access: no broker serves this shell; run `yolo approve --json` on the host for the host-wide view")
 			return ghbroker.ExitUnavailable
 		}
-		return runAccessAggregate(deps, getenv, stdin, stdout, jsonMode)
+		return runAccessAggregate(sources, deps, getenv, stdin, stdout, stderr, jsonMode)
 	}
-	if source == "" {
-		source = "github"
-		if len(command) > 0 && command[0] == "git" {
-			source = "git"
-		}
+
+	if len(command) > 0 {
+		return runAccessCommand(sources, source, ask, jsonMode, command, getenv, stdin, stdout, stderr)
 	}
-	if source == "git" {
-		if getenv(gitremote.EndpointEnv) == "" {
-			if getenv("YOLO_HOST_DIR") == "" {
-				fmt.Fprintln(stderr, "yolo access: no broker serves this shell; run `yolo approve --json` on the host for the host-wide view")
-			} else {
-				fmt.Fprintln(stderr, "yolo access: no git-broker endpoint serves this jail; ask the human to run `yolo check` on the host, then relaunch")
-			}
-			return ghbroker.ExitUnavailable
-		}
-		op := "status"
-		if len(command) > 0 {
-			op = "evaluate"
-			if ask {
-				op = "ask"
-			}
-		}
-		body, code := deps.gitCall(context.Background(), op, command, getenv)
-		if code != 0 {
-			return code
-		}
-		if jsonMode {
-			_, _ = stdout.Write(body)
-		} else if op == "status" {
-			renderAccessStatus(stdout, body)
-		} else {
-			renderAccessPrediction(stdout, body)
-			if op == "evaluate" {
-				renderGitPreAsk(stdout, body, command)
-			}
-		}
-		return 0
-	}
-	if source == "mcp-auth" && len(command) == 0 {
+
+	if source == "mcp-auth" {
 		endpoint := getenv(mcpAuthEndpointEnv)
 		if endpoint == "" {
 			if getenv("YOLO_HOST_DIR") == "" {
@@ -203,7 +286,7 @@ func runAccessWithDeps(args []string, deps accessDeps, getenv func(string) strin
 		renderMCPAuthSection(stdout, body)
 		return 0
 	}
-	if source == "loopholes" && len(command) == 0 {
+	if source == "loopholes" {
 		snapSection := readLoopholeSnapshotSection(getenv)
 		if jsonMode {
 			enc := json.NewEncoder(stdout)
@@ -213,26 +296,35 @@ func runAccessWithDeps(args []string, deps accessDeps, getenv func(string) strin
 		renderLoopholeSnapshotSection(stdout, snapSection)
 		return 0
 	}
-	if source != "github" {
-		fmt.Fprintf(stderr, "yolo access: %s status is not available in this jail; use `yolo check` on the host to inspect selected broker packs\n", termsafe.Visible(source))
-		return ghbroker.ExitUnavailable
-	}
-	if getenv(ghbroker.EndpointEnv) == "" {
-		if getenv("YOLO_HOST_DIR") != "" {
-			fmt.Fprintln(stderr, "yolo access: no github-broker endpoint serves this jail; if GitHub access is intended, ask the human to run `yolo pack add github` on the host")
-		} else {
+
+	src, found := findAccessSourceByName(sources, source)
+	if !found {
+		if getenv("YOLO_HOST_DIR") == "" {
 			fmt.Fprintln(stderr, "yolo access: no broker serves this shell; run `yolo approve --json` on the host for the host-wide view")
+		} else {
+			fmt.Fprintf(stderr, "yolo access: %s status is not available in this jail; use `yolo check` on the host to inspect selected broker packs\n", termsafe.Visible(source))
 		}
 		return ghbroker.ExitUnavailable
 	}
-	op := "status"
-	if len(command) > 0 {
-		op = "evaluate"
-		if ask {
-			op = "ask"
+	if getenv(src.endpointEnv) == "" {
+		if getenv("YOLO_HOST_DIR") == "" {
+			fmt.Fprintln(stderr, "yolo access: no broker serves this shell; run `yolo approve --json` on the host for the host-wide view")
+			return ghbroker.ExitUnavailable
 		}
+		if isAppleContainerUnadmitted(getenv, src.loophole) {
+			body := degradedBrokerJSON(src.name, "host daemons are not admitted on Apple Container; use `yolo --setup podman-self` or run on the host")
+			if jsonMode {
+				_, _ = stdout.Write(body)
+				_, _ = stdout.Write([]byte("\n"))
+				return 0
+			}
+			renderAccessStatus(stdout, body)
+			return 0
+		}
+		fmt.Fprintf(stderr, "yolo access: no %s endpoint serves this jail; %s\n", termsafe.Visible(src.loophole), src.missingStep)
+		return ghbroker.ExitUnavailable
 	}
-	body, code := deps.ghCall(context.Background(), op, command, stdin)
+	body, code := src.forward(context.Background(), "status", nil, stdin, getenv, stderr)
 	if code != 0 {
 		return code
 	}
@@ -240,10 +332,53 @@ func runAccessWithDeps(args []string, deps accessDeps, getenv func(string) strin
 		_, _ = stdout.Write(body)
 		return 0
 	}
-	if op == "status" {
-		renderAccessStatus(stdout, body)
+	renderAccessStatus(stdout, body)
+	return 0
+}
+
+func runAccessCommand(sources []accessSource, source string, ask, jsonMode bool, command []string, getenv func(string) string, stdin io.Reader, stdout, stderr *os.File) int {
+	var src accessSource
+	var found bool
+	if source != "" {
+		src, found = findAccessSourceByName(sources, source)
 	} else {
-		renderAccessPrediction(stdout, body)
+		src, found = findAccessSourceByCommand(sources, command[0])
+	}
+	if !found {
+		if getenv("YOLO_HOST_DIR") == "" {
+			fmt.Fprintln(stderr, "yolo access: no broker serves this shell; run `yolo approve --json` on the host for the host-wide view")
+		} else if source != "" {
+			fmt.Fprintf(stderr, "yolo access: %s is not a selected broker in this jail; use `yolo check` on the host to inspect selected broker packs\n", termsafe.Visible(source))
+		} else {
+			fmt.Fprintf(stderr, "yolo access: no selected broker handles %q; use `yolo check` on the host to inspect selected broker packs\n", termsafe.Visible(command[0]))
+		}
+		return ghbroker.ExitUnavailable
+	}
+	if getenv(src.endpointEnv) == "" {
+		if getenv("YOLO_HOST_DIR") == "" {
+			fmt.Fprintln(stderr, "yolo access: no broker serves this shell; run `yolo approve --json` on the host for the host-wide view")
+		} else if isAppleContainerUnadmitted(getenv, src.loophole) {
+			fmt.Fprintf(stderr, "yolo access: %s is unreachable on Apple Container (host daemons are not admitted); use `yolo --setup podman-self` or run on the host\n", termsafe.Visible(src.loophole))
+		} else {
+			fmt.Fprintf(stderr, "yolo access: no %s endpoint serves this jail; %s\n", termsafe.Visible(src.loophole), src.missingStep)
+		}
+		return ghbroker.ExitUnavailable
+	}
+	op := "evaluate"
+	if ask {
+		op = "ask"
+	}
+	body, code := src.forward(context.Background(), op, command, stdin, getenv, stderr)
+	if code != 0 {
+		return code
+	}
+	if jsonMode {
+		_, _ = stdout.Write(body)
+		return 0
+	}
+	renderAccessPrediction(stdout, body, command...)
+	if op == "evaluate" && src.postRender != nil {
+		src.postRender(stdout, body, command)
 	}
 	return 0
 }
@@ -317,7 +452,7 @@ func renderAccessStatus(out *os.File, body []byte) {
 	}
 }
 
-func renderAccessPrediction(out *os.File, body []byte) {
+func renderAccessPrediction(out *os.File, body []byte, command ...string) {
 	var r struct {
 		Source          string `json:"source"`
 		CallUnavailable string `json:"call_unavailable"`
@@ -330,13 +465,13 @@ func renderAccessPrediction(out *os.File, body []byte) {
 			Ref       string `json:"ref"`
 			CoveredBy string `json:"covered_by"`
 		} `json:"classified"`
-		CoveredBy     string                                     `json:"covered_by"`
-		ReliesOnUntil *string                                    `json:"relies_on_until"`
-		InputsDigest  string                                     `json:"inputs_digest"`
-		Verdict       string                                     `json:"verdict"`
-		Rule          string                                     `json:"rule"`
-		RequestID     string                                     `json:"request_id"`
-		Next          []struct{ Who, Where, Run, Detail string } `json:"next"`
+		CoveredBy     string          `json:"covered_by"`
+		ReliesOnUntil *string         `json:"relies_on_until"`
+		InputsDigest  string          `json:"inputs_digest"`
+		Verdict       string          `json:"verdict"`
+		Rule          string          `json:"rule"`
+		RequestID     string          `json:"request_id"`
+		Next          json.RawMessage `json:"next"`
 	}
 	if json.Unmarshal(body, &r) != nil {
 		fmt.Fprintln(out, "Access prediction unavailable: unsupported response")
@@ -345,6 +480,9 @@ func renderAccessPrediction(out *os.File, body []byte) {
 	argv := r.Call.Canonical
 	if argv == nil {
 		argv = r.Canonical
+	}
+	if len(argv) == 0 {
+		argv = command
 	}
 	quoted := termsafe.Visible(shquote.Join(argv))
 	if r.Call.Source == "git" || r.Source == "git" {
@@ -379,11 +517,21 @@ func renderAccessPrediction(out *os.File, body []byte) {
 	if r.RequestID != "" {
 		fmt.Fprintf(out, "  request: %s (pending; nothing ran)\n", termsafe.Visible(r.RequestID))
 	}
-	for _, n := range r.Next {
-		if n.Run != "" {
-			fmt.Fprintf(out, "  next (%s, %s): %s\n", termsafe.Visible(n.Who), termsafe.Visible(n.Where), termsafe.Visible(n.Run))
-		} else if n.Detail != "" {
-			fmt.Fprintf(out, "  next (%s, %s): %s\n", termsafe.Visible(n.Who), termsafe.Visible(n.Where), termsafe.Visible(n.Detail))
+	if len(r.Next) > 0 {
+		var nextList []struct{ Who, Where, Run, Detail string }
+		if json.Unmarshal(r.Next, &nextList) == nil {
+			for _, n := range nextList {
+				if n.Run != "" {
+					fmt.Fprintf(out, "  next (%s, %s): %s\n", termsafe.Visible(n.Who), termsafe.Visible(n.Where), termsafe.Visible(n.Run))
+				} else if n.Detail != "" {
+					fmt.Fprintf(out, "  next (%s, %s): %s\n", termsafe.Visible(n.Who), termsafe.Visible(n.Where), termsafe.Visible(n.Detail))
+				}
+			}
+		} else {
+			var nextText string
+			if json.Unmarshal(r.Next, &nextText) == nil && nextText != "" {
+				fmt.Fprintf(out, "  next: %s\n", termsafe.Visible(nextText))
+			}
 		}
 	}
 }
@@ -428,12 +576,22 @@ type accessLoopholeSection struct {
 	Items    []accessLoopholeItem `json:"items"`
 }
 
-func runAccessAggregate(deps accessDeps, getenv func(string) string, stdin io.Reader, stdout *os.File, jsonMode bool) int {
-	sources := map[string]json.RawMessage{
-		"github":   fetchBrokerSourceStatus(deps.sourceTimeout, getenv(ghbroker.EndpointEnv), "github", "if GitHub access is intended, ask the human to run `yolo pack add github` on the host", func(ctx context.Context) ([]byte, int) { return deps.ghCall(ctx, "status", nil, stdin) }),
-		"git":      fetchBrokerSourceStatus(deps.sourceTimeout, getenv(gitremote.EndpointEnv), "git", "ask the human to run `yolo check` on the host, then relaunch", func(ctx context.Context) ([]byte, int) { return deps.gitCall(ctx, "status", nil, getenv) }),
-		"mcp-auth": fetchMCPAuthSourceStatus(deps.sourceTimeout, getenv(mcpAuthEndpointEnv), deps.mcpCall),
+func runAccessAggregate(discovered []accessSource, deps accessDeps, getenv func(string) string, stdin io.Reader, stdout, stderr *os.File, jsonMode bool) int {
+	sources := map[string]json.RawMessage{}
+	orderedNames := make([]string, 0, len(discovered))
+	for _, s := range discovered {
+		src := s
+		orderedNames = append(orderedNames, src.name)
+		endpoint := getenv(src.endpointEnv)
+		if endpoint == "" && isAppleContainerUnadmitted(getenv, src.loophole) {
+			sources[src.name] = degradedBrokerJSON(src.name, "host daemons are not admitted on Apple Container; use `yolo --setup podman-self` or run on the host")
+			continue
+		}
+		sources[src.name] = fetchBrokerSourceStatus(deps.sourceTimeout, endpoint, src.name, src.missingStep, func(ctx context.Context) ([]byte, int) {
+			return src.forward(ctx, "status", nil, stdin, getenv, stderr)
+		})
 	}
+	sources["mcp-auth"] = fetchMCPAuthSourceStatus(deps.sourceTimeout, getenv(mcpAuthEndpointEnv), deps.mcpCall)
 	loopholesSection := readLoopholeSnapshotSection(getenv)
 	if jsonMode {
 		payload := struct {
@@ -448,7 +606,7 @@ func runAccessAggregate(deps accessDeps, getenv func(string) string, stdin io.Re
 		_ = json.NewEncoder(stdout).Encode(payload)
 		return 0
 	}
-	for _, name := range []string{"github", "git"} {
+	for _, name := range orderedNames {
 		renderAccessStatus(stdout, sources[name])
 	}
 	renderMCPAuthSection(stdout, sources["mcp-auth"])
@@ -701,52 +859,49 @@ func renderMCPAuthSection(out *os.File, raw []byte) {
 			wrapper.State = "running"
 		}
 	}
-	fmt.Fprintf(out, "mcp-auth broker: %s\n", termsafe.Visible(wrapper.State))
-	for _, row := range wrapper.Status.Once {
-		fmt.Fprintf(out, "  %s: %s\n", termsafe.Visible(row.Name), termsafe.Visible(row.State))
-		if row.NextStep != "" {
-			fmt.Fprintf(out, "    next: %s\n", termsafe.Visible(row.NextStep))
+	if wrapper.State != "running" {
+		fmt.Fprintf(out, "mcp-auth broker: %s\n", termsafe.Visible(wrapper.State))
+		if wrapper.Next != "" {
+			fmt.Fprintf(out, "  next: %s\n", termsafe.Visible(wrapper.Next))
 		}
+		return
 	}
-	if wrapper.Next != "" {
-		fmt.Fprintf(out, "  next: %s\n", termsafe.Visible(wrapper.Next))
+	fmt.Fprintln(out, "mcp-auth broker: running")
+	for _, entry := range wrapper.Status.Once {
+		line := fmt.Sprintf("  %s: %s", termsafe.Visible(entry.Name), termsafe.Visible(entry.State))
+		if entry.NextStep != "" {
+			line += " (next: " + termsafe.Visible(entry.NextStep) + ")"
+		}
+		fmt.Fprintln(out, line)
 	}
 }
 
-func renderLoopholeSnapshotSection(out *os.File, s accessLoopholeSection) {
-	if s.State != "present" {
-		fmt.Fprintf(out, "loopholes: %s\n", termsafe.Visible(s.State))
-		if s.Next != "" {
-			fmt.Fprintf(out, "  next: %s\n", termsafe.Visible(s.Next))
+func renderLoopholeSnapshotSection(out *os.File, section accessLoopholeSection) {
+	if section.State != "present" {
+		fmt.Fprintf(out, "loopholes: %s\n", termsafe.Visible(section.State))
+		if section.Next != "" {
+			fmt.Fprintf(out, "  next: %s\n", termsafe.Visible(section.Next))
 		}
 		return
 	}
-	if len(s.Items) == 0 {
-		fmt.Fprintln(out, "loopholes: none")
-		return
-	}
-	fmt.Fprintln(out, "loopholes:")
-	for _, item := range s.Items {
-		fmt.Fprintf(out, "  %s:\n", termsafe.Visible(item.Loophole))
-		names := make([]string, 0, len(item.Kinds))
+	fmt.Fprintln(out, "loopholes: present")
+	for _, item := range section.Items {
+		fmt.Fprintf(out, "  %s (%s):\n", termsafe.Visible(item.Loophole), termsafe.Visible(item.Pack))
+		kindNames := make([]string, 0, len(item.Kinds))
 		for k := range item.Kinds {
-			names = append(names, k)
+			kindNames = append(kindNames, k)
 		}
-		sort.Strings(names)
-		for _, k := range names {
+		sort.Strings(kindNames)
+		for _, k := range kindNames {
 			kind := item.Kinds[k]
 			line := fmt.Sprintf("    %s: %s", termsafe.Visible(k), termsafe.Visible(string(kind.Standing)))
 			if len(kind.Values) > 0 {
-				vals := make([]string, len(kind.Values))
-				for i, v := range kind.Values {
-					vals[i] = termsafe.Visible(v)
-				}
-				line += " (" + strings.Join(vals, ", ") + ")"
+				line += " [" + termsafe.Visible(strings.Join(kind.Values, ", ")) + "]"
+			}
+			if next := item.Next[k]; next != "" {
+				line += " (next: " + termsafe.Visible(next) + ")"
 			}
 			fmt.Fprintln(out, line)
-			if next := item.Next[k]; next != "" {
-				fmt.Fprintf(out, "      next: %s\n", termsafe.Visible(next))
-			}
 		}
 	}
 }

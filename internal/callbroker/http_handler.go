@@ -240,6 +240,31 @@ func (h *HTTPHandler) Handle(s *hostservice.Session) {
 		return
 	}
 	op, ok := mode.(string)
+	if ok && op == "status" {
+		if h.start != "" && h.input.FrontJailID != "" && s.JailID != h.input.FrontJailID {
+			s.Stderr("HTTP broker status requires this launch's authenticated jail.\n")
+			s.Exit(64)
+			return
+		}
+		h.lifetimes.Track(s.JailID)
+		ctx, cancel := h.budget(h.shutdown, decideBudget)
+		defer cancel()
+		status, err := h.accessStatus(ctx, s.JailID)
+		if err != nil {
+			s.Stderr("HTTP broker status unavailable: " + err.Error() + "\n")
+			s.Exit(64)
+			return
+		}
+		data, err := json.Marshal(status)
+		if err != nil {
+			s.Stderr("Cannot encode HTTP broker status; check the selected pack and retry.\n")
+			s.Exit(64)
+			return
+		}
+		s.Stdout(string(data) + "\n")
+		s.Exit(0)
+		return
+	}
 	generationValue, generationPresent := s.Get("front_generation")
 	generation, generationOK := generationValue.(string)
 	if generationPresent && !generationOK {
