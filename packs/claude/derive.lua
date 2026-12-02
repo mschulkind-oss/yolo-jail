@@ -337,11 +337,12 @@ end
 
 -- routedSpelling returns the function that spells a provider's wire id the way claude sends it
 -- on that provider, the rule the env derive below applies to its tier pins: Kilo's bare
--- `deepseek-` ids gain their `deepseek/` vendor prefix, and every id gains `[1m]` when the
--- provider's context window (the profile's, else the provider's) is 1,000,000 tokens or more,
--- claude's own spelling for the 1M-context beta. No window declared means no suffix, on Kilo
--- too (docs/design/gateway-provider-packs.md §6). A picker row spelled differently from the
--- tier pins would be a second model to claude.
+-- On Kilo, bare `deepseek-` ids gain their `deepseek/` vendor prefix (Kilo's gateway catalog,
+-- https://api.kilo.ai/api/gateway/models, verified 2026-09-20; docs/design/gateway-provider-packs.md
+-- GP-D4), and every id gains `[1m]` when the provider's context window (the profile's, else the
+-- provider's) is 1,000,000 tokens or more, claude's own spelling for the 1M-context beta. No
+-- window declared means no suffix, on Kilo too (docs/design/gateway-provider-packs.md §6). A
+-- picker row spelled differently from the tier pins would be a second model to claude.
 local function routedSpelling(ctx, p)
   local provOpts = (type(p) == "table" and type(p.options) == "table" and p.options) or {}
   local profileOpts = (type(ctx.profile) == "table" and ctx.profile) or {}
@@ -1170,6 +1171,9 @@ yolo.env("claude", function(ctx)
   --     turns run long, plus CLAUDE_STREAM_IDLE_TIMEOUT_MS to prevent streaming drops.
   local isKilo = (ctx.selected_provider == "kilo" or (type(p) == "table" and type(p.endpoints) == "table" and type(p.endpoints.openai) == "table" and string.find(p.endpoints.openai.base_url or "", "api%.kilo%.ai") ~= nil))
 
+  -- Kilo's gateway catalog (https://api.kilo.ai/api/gateway/models, verified 2026-09-20) spells
+  -- DeepSeek ids with the `deepseek/` vendor prefix; bare `deepseek-` ids from user configs are
+  -- rewritten to match (docs/design/gateway-provider-packs.md GP-D4).
   local function normalizeKiloModel(modelId)
     if type(modelId) ~= "string" or modelId == "" then return modelId end
     if string.find(modelId, "^deepseek%-") and not string.find(modelId, "/") then

@@ -97,12 +97,6 @@ needs a ruling or a Mac sits in the others.
      [OQ-XB2](../design/pi-extension-store-builds.md#decision-ledger) is settled as a designer decision
      (reversible by the owner) to count a `yolo-*` container as a jail only when tri-state `container inspect`
      confirms it binds `/opt/yolo-jail/bin`, unblocking patched-fork builds beside `yolo-ac-builder`.
-   - [Kilo derive cleanup (GP-D4)](../design/gateway-provider-packs.md#decision-ledger):
-     [OQ-GP4](../design/gateway-provider-packs.md#decision-ledger) is settled as designer decision
-     [GP-D4](../design/gateway-provider-packs.md#GP-D4) (reversible by the owner): remove pi's hard-coded
-     `1048576` context window for Kilo `deepseek/` ids in `packs/pi/derive.lua`, and add provenance comments
-     (Kilo catalog, 2026-09-20) to the `deepseek-` rewrite in `packs/pi/derive.lua`, `packs/claude/derive.lua`,
-     and `internal/wirebridge/request.go`.
    - [Per-session profiles for codex (SP-D40)](../design/per-session-profiles.md#decision-ledger):
      [OQ-SP6](../design/per-session-profiles.md#decision-ledger) is settled as designer decision
      [SP-D40](../design/per-session-profiles.md#SP-D40) (reversible by the owner) to allow a declared

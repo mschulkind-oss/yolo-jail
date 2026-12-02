@@ -507,6 +507,9 @@ local function isKiloEndpoint(url)
   return string.find(url, "api%.kilo%.ai") ~= nil
 end
 
+-- Kilo's gateway catalog (https://api.kilo.ai/api/gateway/models, verified 2026-09-20) spells
+-- DeepSeek ids with the `deepseek/` vendor prefix; bare `deepseek-` ids from user configs are
+-- rewritten to match (docs/design/gateway-provider-packs.md GP-D4).
 local function normalizeKiloModel(modelId)
   if type(modelId) ~= "string" or modelId == "" then return modelId end
   if string.find(modelId, "^deepseek%-") and not string.find(modelId, "/") then
@@ -895,9 +898,6 @@ yolo.derive("pi", "models", function(ctx)
             modelCw = tonumber(mopts.context_window or mopts.max_context_tokens) or modelCw
             modelMaxTokens = tonumber(mopts.max_tokens or mopts.max_output_tokens) or modelMaxTokens
           end
-          if not modelCw and isKilo and (modelId == "deepseek/deepseek-v4.1-flash" or string.find(modelId, "^deepseek/")) then
-            modelCw = 1048576
-          end
           if modelCw then
             m.contextWindow = modelCw
           end
@@ -929,13 +929,9 @@ yolo.derive("pi", "models", function(ctx)
       end
       if #modelList == 0 and isKilo and entryProfile and entryProfile.model then
         local modelId = normalizeKiloModel(entryProfile.model)
-        local modelCw = cw
-        if not modelCw and (modelId == "deepseek/deepseek-v4.1-flash" or string.find(modelId, "^deepseek/")) then
-          modelCw = 1048576
-        end
         local m = { id = modelId, name = entryProfile.model }
-        if modelCw then
-          m.contextWindow = modelCw
+        if cw then
+          m.contextWindow = cw
         end
         if maxTokens then
           m.maxTokens = maxTokens

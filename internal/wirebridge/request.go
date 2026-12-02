@@ -28,6 +28,9 @@ import (
 // closed with an error naming it (WB-D5) — except the text-only system message
 // form Claude Code emits in its conversation, which maps to the equivalent
 // OpenAI role and keeps its position.
+// normalizeModel strips Claude Code's `[1m]` suffix and prefixes bare `deepseek-` ids with
+// `deepseek/` to match Kilo's gateway catalog (https://api.kilo.ai/api/gateway/models, verified
+// 2026-09-20; docs/design/gateway-provider-packs.md GP-D4).
 func normalizeModel(model string) string {
 	model = strings.TrimSuffix(model, "[1m]")
 	if strings.HasPrefix(model, "deepseek-") && !strings.Contains(model, "/") {
@@ -38,9 +41,11 @@ func normalizeModel(model string) string {
 
 // NormalizeModel is the model id a translated request carries upstream for the id the agent
 // sent: Claude Code's `[1m]` client suffix trimmed, and a bare `deepseek-` id given its
-// `deepseek/` vendor prefix. The wire bridge's model allowlist compares ids under it on a route
-// that translates (docs/design/wire-bridge-gateway.md WG-I40), so a model the translation sends
-// upstream as a listed id is that listed model, however the agent spelled it.
+// `deepseek/` vendor prefix (Kilo's gateway catalog, https://api.kilo.ai/api/gateway/models,
+// verified 2026-09-20; docs/design/gateway-provider-packs.md GP-D4). The wire bridge's model
+// allowlist compares ids under it on a route that translates
+// (docs/design/wire-bridge-gateway.md WG-I40), so a model the translation sends upstream as a
+// listed id is that listed model, however the agent spelled it.
 func NormalizeModel(model string) string { return normalizeModel(model) }
 
 func TranslateRequest(body []byte) ([]byte, error) {

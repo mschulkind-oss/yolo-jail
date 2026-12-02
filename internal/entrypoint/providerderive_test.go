@@ -772,9 +772,10 @@ func TestProviderDerivesSkipAProviderWithNoURLForThem(t *testing.T) {
 	}
 }
 
-// TestPiDeriveHandlesKiloGatewayNormalizationAndContextWindow pins that Kilo gateway model IDs
-// (e.g. deepseek-v4.1-flash) are normalized to deepseek/deepseek-v4.1-flash, the context window
-// defaults to 1,048,576 for DeepSeek models, and settings.json selection matches the normalized ID.
+// TestPiDeriveHandlesKiloGatewayNormalizationAndContextWindow pins GP-D4: Kilo gateway model IDs
+// (e.g. deepseek-v4.1-flash) are normalized to deepseek/deepseek-v4.1-flash, no context window is
+// assumed when none is declared (on declared or synthesized rows), an explicit context_window is
+// emitted, and settings.json selection matches the normalized ID.
 func TestPiDeriveHandlesKiloGatewayNormalizationAndContextWindow(t *testing.T) {
 	scriptModels, sModels := deriveSurface(t, "pi", "pi/models")
 	gotModels, _, err := deriveComputedLayer(&Env{Vars: map[string]string{}}, sModels, scriptModels, surfaceSelection{
@@ -802,8 +803,59 @@ func TestPiDeriveHandlesKiloGatewayNormalizationAndContextWindow(t *testing.T) {
 	if model["id"] != "deepseek/deepseek-v4.1-flash" {
 		t.Errorf("model id = %v, want deepseek/deepseek-v4.1-flash", model["id"])
 	}
-	if model["contextWindow"] != float64(1048576) && model["contextWindow"] != int64(1048576) && model["contextWindow"] != 1048576 {
-		t.Errorf("contextWindow = %v, want 1048576", model["contextWindow"])
+	if _, hasCW := model["contextWindow"]; hasCW {
+		t.Errorf("contextWindow = %v, want omitted when no context_window is declared (GP-D4)", model["contextWindow"])
+	}
+
+	// Synthesized row (empty models map, literal profile model) must also omit contextWindow
+	// when no window is declared, and emit it when declared on the profile.
+	gotSynth, _, err := deriveComputedLayer(&Env{Vars: map[string]string{
+		"YOLO_PROFILES": `{"kilo":{"provider":"kilo","model":"deepseek-v4.1-flash"}}`,
+	}}, sModels, scriptModels, surfaceSelection{
+		Profile:  "kilo",
+		Provider: "kilo",
+	}, map[string]map[string]any{
+		manifest.SourceProviders: {
+			"kilo": map[string]any{
+				"endpoints": map[string]any{"openai": map[string]any{
+					"base_url": "https://api.kilo.ai/api/gateway"}},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	synthModels := gotSynth["providers"].(map[string]any)["kilo"].(map[string]any)["models"].([]any)
+	if len(synthModels) != 1 {
+		t.Fatalf("synthesized models = %v, want 1 row", synthModels)
+	}
+	synthModel := synthModels[0].(map[string]any)
+	if synthModel["id"] != "deepseek/deepseek-v4.1-flash" {
+		t.Errorf("synthesized model id = %v, want deepseek/deepseek-v4.1-flash", synthModel["id"])
+	}
+	if _, hasCW := synthModel["contextWindow"]; hasCW {
+		t.Errorf("synthesized contextWindow = %v, want omitted when no context_window is declared (GP-D4)", synthModel["contextWindow"])
+	}
+
+	gotExplicit, _, err := deriveComputedLayer(&Env{Vars: map[string]string{
+		"YOLO_PROFILES": `{"kilo":{"provider":"kilo","model":"deepseek-v4.1-flash","context_window":"131072"}}`,
+	}}, sModels, scriptModels, surfaceSelection{
+		Profile:  "kilo",
+		Provider: "kilo",
+	}, map[string]map[string]any{
+		manifest.SourceProviders: {
+			"kilo": map[string]any{
+				"endpoints": map[string]any{"openai": map[string]any{
+					"base_url": "https://api.kilo.ai/api/gateway"}},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	explicitModel := gotExplicit["providers"].(map[string]any)["kilo"].(map[string]any)["models"].([]any)[0].(map[string]any)
+	if explicitModel["contextWindow"] != float64(131072) && explicitModel["contextWindow"] != int64(131072) && explicitModel["contextWindow"] != 131072 {
+		t.Errorf("explicit contextWindow = %v, want 131072", explicitModel["contextWindow"])
 	}
 
 	scriptSettings, sSettings := deriveSurface(t, "pi", "pi/settings")
