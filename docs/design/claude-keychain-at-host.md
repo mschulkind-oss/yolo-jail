@@ -3,7 +3,7 @@ title: "Claude's sign-ins in a Mac's Keychain at yolo host: edit one entry of Cl
 date: 2026-11-12
 status: in-review
 stage: DESIGN
-next: "Rule OQ-KH1 and OQ-KH2; the owner's Mac agent runs W-KH1 to W-KH3, which size OQ-KH2"
+next: "Rule OQ-KH1 and OQ-KH2; on the Mac, finish W-KH1 (with host Claude signed in to Slack, which sizes OQ-KH2) and W-KH2 step 2"
 depends-on: []
 tags: [design, macos, keychain, claude, mcp, oauth, credentials, yolo-host]
 summary: "On a Mac, host Claude keeps its login and its MCP sign-ins in one login-Keychain item, so the one MCP sign-in that Linux yolo host adopts from ~/.claude/.credentials.json has nothing to adopt from there. This design keeps the Linux mechanism and changes only the store adapter: the launcher reads Claude's own Keychain item through /usr/bin/security, which the item already trusts, and writes back one mcpOAuth entry with the same command Claude itself uses, under Claude's own write lock. The write is bounded by what security takes on stdin, about 4 KB, and yolo never puts a secret on an argv. Two rulings are owed: whether yolo may edit Claude's own Keychain item at all, and what happens when the item is too large to write that way."
@@ -13,11 +13,12 @@ vantage:
 
 # Claude's sign-ins in a Mac's Keychain at `yolo host`
 
-**Status:** 2026-11-12. Nothing built. Claude's storage code read from the Claude Code 2.1.323
-bundle installed in this jail (its JavaScript is the same on every platform; [KE3](#KE3)); the
-Keychain item's facts come from the [2026-10-25 Mac session](../plans/runbooks/mac-claude-login-session.md#what-the-table-abbreviates-the-2026-10-25-lab-report-retired-into-this-section)
-and the sources in [Appendix A](#appendix-a--evidence). No Claude was run and no Keychain was
-touched for this design.
+**Status:** 2026-12-02 (audited against `fbc32399f`). Nothing built; [OQ-KH1](#OQ-KH1) and
+[OQ-KH2](#OQ-KH2) await owner ruling. Claude's storage code was read from the Claude Code
+2.1.323/2.1.325 bundles installed in this jail (its JavaScript is the same on every platform;
+[KE3](#KE3)); Keychain facts come from the
+[2026-10-25 Mac session](../plans/runbooks/mac-claude-login-session.md#what-the-table-abbreviates-the-2026-10-25-lab-report-retired-into-this-section),
+the 2026-11-13 Mac lab runs below, and [Appendix A](#appendix-a--evidence).
 
 > **In short.** The one MCP sign-in at a Mac's `yolo host` is the Linux mechanism with a second
 > store adapter: Claude keeps its MCP sign-ins in one Keychain item that already trusts
@@ -100,7 +101,9 @@ Read from the 2.1.323 bundle unless marked; [W-KH1](#w-kh1) to [W-KH3](#w-kh3) c
    (SOURCED, [KE5](#KE5)).
 4. **It writes through `security -i`, then the argv.** `add-generic-password -U -a … -s … -X <hex>`
    goes on stdin when the command is at most 4032 bytes, and on the argv otherwise ([KE4](#KE4)).
-   Hex doubles the JSON, so stdin carries a store of at most about 1.9 KB.
+   Hex doubles the JSON, so stdin carries a store of at most about 1.9 KB. [W-KH3](#w-kh3)
+   measured that `security -i` cuts a command line at 4,095 characters and **silently stores the
+   truncated value** while exiting 1.
 5. **Every write takes the file lock, Keychain or not.** Each read-modify-write runs inside one
    wrapper that takes `<storage dir>/.storage-write.lock` (proper-lockfile, ten retries, stale
    after 15 s), skipped only for a diskless launch ([KE2](#KE2); confirmed on Linux, where 2.1.325
@@ -142,10 +145,10 @@ writes leave it.
 
 | `security` result | Meaning to the broker |
 | :--- | :--- |
-| exit 0, JSON object | a clean read |
-| exit 0, not a JSON object | unparsed: never written, never a sign-out ([ID-12](mcp-auth-sharing-plan.md#id-12)) |
-| exit 44, item not found | a clean, empty store: entries adopted from this item are signed out ([OQ-MA4](mcp-auth-sharing.md#decision-ledger)), as for an absent file |
-| exit 36 (no dialog allowed), 51, 128, timeout, anything else | unreadable: never a sign-out, and the session stops reading the Keychain ([§3.3](#33-failure-paths)) |
+| exit 0, JSON object | a clean read (`SourceParsed`): an entry missing from `mcpOAuth` (or an absent `mcpOAuth` member) signs that server out everywhere ([OQ-MA4](mcp-auth-sharing.md#decision-ledger)) |
+| exit 0, not a JSON object | unparsed (`SourceMalformed`): never written, never a sign-out ([ID-12](mcp-auth-sharing-plan.md#id-12)) |
+| exit 44, item not found | absent (`SourceAbsent`): never a sign-out (matching an absent file under [OQ-MA4](mcp-auth-sharing.md#decision-ledger), [KE6](#KE6)), and not a Keychain failure — polling keeps checking in case Claude later creates the item |
+| exit 36 (no dialog allowed), 51, 128, timeout, anything else | unreadable (`SourceUnavailable`): never a sign-out, and the session stops reading the Keychain ([§3.3](#33-failure-paths)) |
 
 ### 3.3 Failure paths
 
@@ -160,8 +163,11 @@ writes leave it.
 
 - **Lock held.** Claude's lock is taken as [ID-12](mcp-auth-sharing-plan.md#id-12) takes it; a pass
   that cannot take it skips the write and retries at the next poll.
-- **Item too large.** A write whose command would exceed the stdin cap is not sent. What happens
-  next is [OQ-KH2](#OQ-KH2).
+- **Item too large.** yolo checks the exact command bytes (newline included) against the 4,032-byte
+  stdin cap *before* invoking `security -i`: a write that would exceed the cap is never sent
+  (never relying on `security -i` to fail cleanly, because [W-KH3](#w-kh3) proved it silently
+  stores truncated bytes past 4,095 characters while exiting 1). What happens next is
+  [OQ-KH2](#OQ-KH2).
 - **Item disappears between read and write.** `-U` would recreate it; the write therefore re-reads
   under the lock and writes only when the item is still present.
 - **Claude's config dir changed mid-session.** Not possible: the identity is fixed from the
@@ -180,10 +186,10 @@ writes leave it.
 
 ### 3.5 Disclosure
 
-The ID-21 start line is reused with the store named, never a value:
+The ID-21 start line (`internal/cli/hostmcponce.go`) is reused with the store named, never a value:
 
 ```text
-yolo host: MCP one sign-in: slack, adopted from Claude Code in your login keychain (Claude Code-credentials). yolo refreshes it while this session runs.
+yolo host: MCP one sign-in: slack signs in once for every jail and host session on this machine. yolo takes claude's sign-in over from Claude Code in your login keychain (Claude Code-credentials) and refreshes it while claude runs, and once more when it ends, writing only that server's entry, under claude's own lock; so this launch stays resident instead of exec'ing claude. Follow it with `yolo audit --service mcp-auth`
 ```
 
 ### 3.6 Existing state
@@ -395,9 +401,10 @@ shorter. **Report:** both lines and the read-back counts. **Decides:** the stdin
 
 | ID | Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="KH-D1"></a>KH-D1 | *Implementation decision.* The Keychain source reuses ID-21's session and the broker's code; only the store adapter is new | 2026-11-12 | [§3.1](#31-the-component) | — |
-| <a id="KH-D2"></a>KH-D2 | *Implementation decision.* An absent item is a clean, empty store; every other failed read is unreadable, never a sign-out, and stops Keychain reads for the session | 2026-11-12 | [§3.2](#32-reads-outcomes-and-sign-out) | — |
-| <a id="KH-D3"></a>KH-D3 | *Implementation decision.* A write re-reads under Claude's lock and never recreates an absent item | 2026-11-12 | [§3.3](#33-failure-paths) | — |
+| <a id="KH-D1"></a>KH-D1 | *Designer decision (owner may overturn).* The Keychain source reuses ID-21's session (`run.HostOnceSession`) and the broker's code; only the store adapter is new | 2026-11-12 | [§3.1](#31-the-component) | — |
+| <a id="KH-D2"></a>KH-D2 | *Designer decision (owner may overturn).* An absent item (exit 44) is `SourceAbsent` — never a sign-out (matching an absent file under [OQ-MA4](mcp-auth-sharing.md#decision-ledger), [KE6](#KE6)) and not a Keychain failure; only a cleanly parsed JSON object proves an entry disappeared. Every other failed read (exit 36, 51, 128, timeout) is unreadable, never a sign-out, and stops Keychain reads for the session | 2026-12-02 | [§3.2](#32-reads-outcomes-and-sign-out) | — |
+| <a id="KH-D3"></a>KH-D3 | *Designer decision (owner may overturn).* A write re-reads under Claude's lock and never recreates an absent item | 2026-11-12 | [§3.3](#33-failure-paths) | — |
+| <a id="KH-D4"></a>KH-D4 | *Designer decision (owner may overturn).* The 4,032-byte stdin cap is enforced on the exact command bytes (newline included) before invoking `security -i`, because [W-KH3](#w-kh3) measured `security -i` silently storing truncated bytes past 4,095 characters while exiting 1 | 2026-12-02 | [§3.3](#33-failure-paths) | — |
 
 ## Appendix A — Evidence
 
@@ -406,5 +413,6 @@ shorter. **Report:** both lines and the read-back counts. **Decides:** the stdin
 | <a id="KE1"></a>KE1 | SOURCED | Service and account naming | Claude Code 2.1.323 bundle, `var hzr="-credentials"` at byte 300148478: `GOe` and `SY` |
 | <a id="KE2"></a>KE2 | SOURCED | One store object; the lock wrapper around every write, skipped only for a diskless launch (confirmed on Linux; the Mac's minified names differ, so the Mac's [W-KH2](#w-kh2) step 2 confirms its own); the 30 s read cache | 2.1.323 bundle at byte 300186544 (`fgn`, `Re`), and `var TTa=30000` before it; the diskless check in 2.1.325, read in [W-KH2](#w-kh2)'s Linux half |
 | <a id="KE3"></a>KE3 | INFERRED | The bundle's storage JavaScript is the same on macOS | The macOS branches (`security`, `O()==="macos"`) are present in the Linux build; [W-KH2](#w-kh2) checks the darwin binary |
-| <a id="KE4"></a>KE4 | SOURCED, MEASURED | `security -i` with hex on stdin up to 4032 bytes, the argv beyond | [keychain-from-a-jail E10](keychain-from-a-jail.md#E10); [Mac session, C1](../plans/runbooks/mac-claude-login-session.md#what-the-table-abbreviates-the-2026-10-25-lab-report-retired-into-this-section) |
+| <a id="KE4"></a>KE4 | SOURCED, MEASURED | `security -i` with hex on stdin up to 4032 bytes, the argv beyond; `security -i` truncates at 4,095 chars and silently stores truncated bytes while exiting 1 | [keychain-from-a-jail E10](keychain-from-a-jail.md#E10); [Mac session, C1](../plans/runbooks/mac-claude-login-session.md#what-the-table-abbreviates-the-2026-10-25-lab-report-retired-into-this-section); 2026-11-13 [W-KH3](#w-kh3) run |
 | <a id="KE5"></a>KE5 | SOURCED | The item's access list holds only `/usr/bin/security` | [`macos-keychain-exposure-by-program.md`](../research/macos-keychain-exposure-by-program.md#table) |
+| <a id="KE6"></a>KE6 | SOURCED | An absent source file (`SourceAbsent`, `parsed=false`) never signs out; only a cleanly parsed store (`SourceParsed`) does | `internal/mcpauth/source.go` (`SourceStore.Read`, `sourceReadFailure`), `internal/mcpauth/outcome_test.go` (`TestOutcomeMalformedUnsafeAndMissingSourcesNeverSignOut`), audited at `fbc32399f` |
