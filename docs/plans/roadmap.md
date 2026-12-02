@@ -267,6 +267,20 @@ needs a ruling or a Mac sits in the others.
      disclosure line. Next step: build `MOD-D1` (G3 + G4), verify a relocated read-only seed in one
      live Claude session then build `MOD-D2` (G5), and build `MOD-D3` (overlay disclosure + guide
      update). G6 waits on building [agent-directory-map.md](../design/agent-directory-map.md#AM-D28).
+   - [One login per machine — sharing credentials between the host and every jail (`ULS-D1`–`ULS-D3`)](../design/universal-login-sharing.md#9-decision-ledger):
+     [OQ-ULS1](../design/universal-login-sharing.md#OQ-ULS1)–[OQ-ULS3](../design/universal-login-sharing.md#OQ-ULS3)
+     are settled as designer decisions
+     [ULS-D1](../design/universal-login-sharing.md#ULS-D1)–[ULS-D3](../design/universal-login-sharing.md#ULS-D3)
+     (reversible by the owner): `yolo host -- <agent>` reaches machine-shared agent-native logins
+     through a managed host view under `paths.HostAgentStoreDir(<pack>)` (`0700`, never mounted by
+     any jail, never mutating `$HOME`) with launch-boundary seed/harvest under a host-only `flock`
+     for non-brokered packs (`pi` first via `session_home` binding) and live broker views for
+     Claude, keeping machine-scope credential stores excluded from `yolo prune` / state resets;
+     opt-in twice via pack-declared `host_view` plus user-scope boolean `host_shared_credentials`
+     (default `false`, refused in workspace config); and cross-agent model-login translation
+     (`pi`/`muse-code`) left out of scope. Next step: complete
+     [universal-login-sharing-plan.md](../design/universal-login-sharing-plan.md) against the tree
+     and build `ULS-D1`–`ULS-D3`.
 
 ## Independent design review
 
@@ -315,10 +329,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 
 13. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
-
-17. [How far one login is shared](../design/universal-login-sharing.md) — with the host, and between two agents of one
-    provider; [its sketch](../design/universal-login-sharing-plan.md) waits on all three questions. Rule the canonical
-    copy's location with it, so a `yolo` state reset cannot destroy a login.
 
 18. [Store cleanup that runs even after the last launch](../design/automatic-store-gc.md) — the owner wants no routine
     manual pruning. [Its seed](../design/automatic-store-gc-plan.md) and
