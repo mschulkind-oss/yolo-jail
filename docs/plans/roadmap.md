@@ -242,6 +242,18 @@ needs a ruling or a Mac sits in the others.
      `opencode`, `claude`, `codex`, `copilot`, `agy`, `omp`. Next step: complete
      [agent-directory-map-plan.md](../design/agent-directory-map-plan.md) against the tree, then
      build the pi slice ([§6.4](../design/agent-directory-map.md#64-exactly-what-ships-in-the-pi-slice) items 1–4 and 6; item 5 is built as `AM-D19`).
+   - [Claude Code's hooks modules: moving yolo's Claude footer into an extension (`CM-D1`–`CM-D3`)](../research/claude-code-extensions-footer.md#decision-ledger):
+     Step 1 (default-location plugin disclosure `465de3b48`, hooks-module launch clause `043f8e08b`)
+     is built; [OQ-CM1](../research/claude-code-extensions-footer.md#OQ-CM1)–[OQ-CM3](../research/claude-code-extensions-footer.md#OQ-CM3)
+     are settled as designer decisions
+     [CM-D1](../research/claude-code-extensions-footer.md#CM-D1)–[CM-D3](../research/claude-code-extensions-footer.md#CM-D3)
+     (reversible by the owner): plugin-only default once step 3's human live look passes (yielding
+     to any frozen `yolo internal footer` `statusLine` and printing a deletion hint in `yolo host
+     apply`), showing yolo's status entry beside a user's own `statusLine`, and allowing offline
+     `claude plugin validate --strict` and `claude plugin test` in CI with non-essential traffic
+     disabled. Next step: build step 2 (ship `packs/claude/skills/yolo/` with `skills_tier =
+     "namespaced"` in `packs/claude/pack.toml` and `{yolo.setup}` in `FOOTER_ARGS`, plus adapter
+     tests), then take step 3's human live look before step 4 drops the `statusLine` default.
 
 ## Independent design review
 
@@ -291,8 +303,10 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 13. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
 
-16. [How the Claude footer moves into a Claude Code plugin](../research/claude-code-extensions-footer.md), with
-    [how yolo manages Claude Code mods](../research/claude-code-mods-management.md), whose later build steps wait on it.
+16. [How yolo manages Claude Code mods](../research/claude-code-mods-management.md)
+    ([OQ-MOD1](../research/claude-code-mods-management.md#OQ-MOD1)–[OQ-MOD3](../research/claude-code-mods-management.md#OQ-MOD3)),
+    whose later build steps wait on its rulings; [the Claude footer extension](../research/claude-code-extensions-footer.md)
+    is now `DECIDED` (`CM-D1`–`CM-D3`, reversible by the owner).
 
 17. [How far one login is shared](../design/universal-login-sharing.md) — with the host, and between two agents of one
     provider; [its sketch](../design/universal-login-sharing-plan.md) waits on all three questions. Rule the canonical
