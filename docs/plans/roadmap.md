@@ -419,6 +419,17 @@ needs a ruling or a Mac sits in the others.
      reversible by the owner. Next step: a planner completes
      [`cache-isolation-plan.md`](../design/cache-isolation-plan.md) against the current tree and
      implements slices S1–S5 (then S6 after Mac checks N1–N4 and A1–A5).
+   - [Composed-file postures — the three questions left open (`CFP-D1`–`CFP-D3`)](../design/composed-file-permissions.md#decision-ledger):
+     [CFP-1](../design/composed-file-permissions.md#CFP-1)–[CFP-3](../design/composed-file-permissions.md#CFP-3)
+     are settled 2026-12-02 as designer decisions
+     [CFP-D1](../design/composed-file-permissions.md#CFP-D1)–[CFP-D3](../design/composed-file-permissions.md#CFP-D3)
+     (reversible by the owner): per-surface host-side composition for any Derived surface adopting
+     `:ro` (never blanket; conditional on `E2`), the audited per-Derived-surface `:ro` degradation
+     table documented in [`composed-file-permissions.md`](../reference/composed-file-permissions.md)
+     (no second code registry), and jail capture overlay sidecars kept per-workspace under
+     `<workspace>/.yolo/prism/`. Next step: fold the audited degradation table and settled
+     consequences into [`../reference/composed-file-permissions.md`](../reference/composed-file-permissions.md)
+     and retire the stub once the owner confirms `CFP-D1`–`CFP-D3`.
 
 ## Independent design review
 
@@ -474,7 +485,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     [image paste](../design/image-paste.md), and
     [herdr's image paste in a jail](../research/herdr-image-paste.md) are all now `DECIDED`.
 
-23. Calls left at one decision each, each with its facts and a leaning: [the `:ro` degradation rows](../design/composed-file-permissions.md),
+23. Calls left at one decision each, each with its facts and a leaning:
     [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3), [the wording style of yolo's messages](../design/message-style.md),
     [the macOS nix build sandbox](../design/macos-user-build-step-threat-model.md#Q2), [array-append pinning](BACKLOG.md#E5),
     [the pack system's other calls](../reference/pack-system.md), [relocating `.yolo` by a link](../reference/jail-home.md#OQ-JH1), [where the workspace layer's links are
@@ -633,7 +644,7 @@ agent runs its witnesses on main; no branch or real account probe is implied.
   [a central host watcher](../research/central-yolo-watcher.md#7-what-would-have-to-be-true-before-building-one) (a
   duty that must hold a listener across launches).
 - **Ids Vantage cannot index**, reached here by name:
-  [9.2 and 9.6](../design/host-render-target.md#9.2), [CFP-1 to CFP-3](../design/composed-file-permissions.md#CFP-1),
+  [9.2 and 9.6](../design/host-render-target.md#9.2),
   [Q2 and Q3](../design/macos-user-build-step-threat-model.md#Q2), [SS-6](../design/jail-state-separation-design.md#ss-6),
   [E1, E2, E5 and CO](BACKLOG.md#E1), [the host-files mode](pack-host-management-plan.md#open-questions), and two
   outside this queue: [OQ-SH1](../research/macos-support-matrix.md#OQ-SH1), which blocks nothing, and
