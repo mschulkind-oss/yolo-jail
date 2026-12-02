@@ -253,3 +253,66 @@ func TestALockIsNeverAStray(t *testing.T) {
 		t.Errorf("Strays = %v, %v; a lock is the program's, never a stray", strays, err)
 	}
 }
+
+// SP-D40: a state-root declaration nests its homes at `<shared>/.yolo-sessions/<id>/<base>`.
+// Build must never link `.yolo-sessions` into the session home (no symlink loop), Strays must
+// ignore `.yolo-sessions`, and Fate/Repatriate must never move it.
+func TestNestedHomeSkipsSessionsDirAndAvoidsSymlinkLoop(t *testing.T) {
+	got, err := NestedHome("/h/.codex", "abc12345")
+	if err != nil || got != "/h/.codex/.yolo-sessions/abc12345/.codex" {
+		t.Fatalf("NestedHome = %q, %v", got, err)
+	}
+	if NestedSessionsRoot("/h/.codex") != "/h/.codex/.yolo-sessions" {
+		t.Errorf("NestedSessionsRoot = %q", NestedSessionsRoot("/h/.codex"))
+	}
+	for _, bad := range []string{"", ".", "..", "a/b"} {
+		if _, err := NestedHome("/h/.codex", bad); err == nil {
+			t.Errorf("NestedHome accepted session id %q", bad)
+		}
+	}
+
+	shared := filepath.Join(t.TempDir(), ".codex")
+	if err := os.MkdirAll(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(shared, "auth.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	home, err := NestedHome(shared, "0123456789abcdef0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Spec{Shared: shared, Home: home, Names: []string{"auth.json", "sessions/"}, Rendered: []string{"config.toml"}}
+	if err := Build(s); err != nil {
+		t.Fatal(err)
+	}
+	// Sibling files are linked, rendered files are not, and `.yolo-sessions` is never linked.
+	if target, err := os.Readlink(filepath.Join(home, "auth.json")); err != nil || target != filepath.Join(shared, "auth.json") {
+		t.Errorf("auth.json -> %q (%v), want %s", target, err, filepath.Join(shared, "auth.json"))
+	}
+	if _, err := os.Lstat(filepath.Join(home, SessionsDirName)); !os.IsNotExist(err) {
+		t.Errorf("%s was linked into the nested home (symlink loop!): %v", SessionsDirName, err)
+	}
+	// Idempotent rebuild after `.yolo-sessions` already exists inside shared still creates no loop.
+	if err := Build(s); err != nil {
+		t.Fatalf("second Build: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(home, SessionsDirName)); !os.IsNotExist(err) {
+		t.Errorf("%s appeared on rebuild: %v", SessionsDirName, err)
+	}
+	// Strays ignores `.yolo-sessions` even if created inside the home, and Fate/Repatriate never moves it.
+	if err := os.Mkdir(filepath.Join(home, SessionsDirName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if strays, err := Strays(s); err != nil || len(strays) != 0 {
+		t.Errorf("Strays = %v, %v; %s must never be a stray", strays, err, SessionsDirName)
+	}
+	to, kept, err := Fate(s, SessionsDirName)
+	if err != nil || to != "" || kept == "" {
+		t.Errorf("Fate(%s) = (%q, %q, %v), want kept", SessionsDirName, to, kept, err)
+	}
+	outcomes, err := Repatriate(s, []string{SessionsDirName})
+	if err != nil || len(outcomes) != 1 || outcomes[0].To != "" || outcomes[0].Kept == "" {
+		t.Errorf("Repatriate(%s) = (%+v, %v), want kept", SessionsDirName, outcomes, err)
+	}
+}

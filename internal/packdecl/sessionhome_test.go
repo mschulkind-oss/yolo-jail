@@ -35,6 +35,36 @@ func TestASessionHomeDeclarationDecodes(t *testing.T) {
 	if m.SessionHomes()[0].Shared[0] != "auth.json" {
 		t.Error("SessionHomes() aliases the manifest")
 	}
+	if m.SessionHomeNested(got[0]) {
+		t.Error("dir strictly under a state dir must use sibling layout, not nested")
+	}
+}
+
+// SP-D40: a declared directory equal to a pack's state dir is accepted and classified as nested;
+// when it is also strictly under another state dir of the same pack, it stays sibling.
+func TestASessionHomeEqualToAStateDirUsesNestedLayout(t *testing.T) {
+	m, problems := decodeSessionHomes(t, `[{"dir":".tool","env":"TOOL_DIR"}]`)
+	if len(problems) != 0 {
+		t.Fatalf("dir equal to state dir refused: %v", problems)
+	}
+	homes := m.SessionHomes()
+	if len(homes) != 1 || !m.SessionHomeNested(homes[0]) {
+		t.Fatalf("SessionHomeNested(%+v) = false, want true", homes)
+	}
+
+	// Both outer (.tool) and inner (.tool/sub) state dirs: .tool/sub stays sibling regardless of order.
+	for _, contribs := range []string{
+		`{"kind":"state","at":".tool","scope":"workspace"},{"kind":"state","at":".tool/sub","scope":"workspace"}`,
+		`{"kind":"state","at":".tool/sub","scope":"workspace"},{"kind":"state","at":".tool","scope":"workspace"}`,
+	} {
+		both, probs := Decode([]byte(`{"session_homes":[{"dir":".tool/sub","env":"TOOL_DIR"}],"contributes":[` + contribs + `]}`))
+		if len(probs) != 0 {
+			t.Fatalf("decode(%s): %v", contribs, probs)
+		}
+		if both.SessionHomeNested(both.SessionHomes()[0]) {
+			t.Errorf("dir strictly under another state dir must stay sibling (%s)", contribs)
+		}
+	}
 }
 
 func TestASessionHomeDeclarationRefuses(t *testing.T) {
@@ -43,17 +73,19 @@ func TestASessionHomeDeclarationRefuses(t *testing.T) {
 		{"dotdot dir", `[{"dir":".tool/../x","env":"TOOL_DIR"}]`, "session_homes[0].dir: must not contain"},
 		{"empty dir", `[{"env":"TOOL_DIR"}]`, "session_homes[0].dir: is required"},
 		{"dir not under a state dir", `[{"dir":".other/agent","env":"TOOL_DIR"}]`, "session_homes[0].dir: \".other/agent\" is not under"},
-		{"dir equal to the state dir", `[{"dir":".tool","env":"TOOL_DIR"}]`, "session_homes[0].dir: \".tool\" is not under"},
 		{"bad env", `[{"dir":".tool/agent","env":"1BAD"}]`, "session_homes[0].env: \"1BAD\" is not a valid"},
 		{"missing env", `[{"dir":".tool/agent"}]`, "session_homes[0].env: \"\" is not a valid"},
 		{"nested shared name", `[{"dir":".tool/agent","env":"T","shared":["a/b"]}]`, "session_homes[0].shared[0]: \"a/b\" must be one name"},
 		{"lock shared name", `[{"dir":".tool/agent","env":"T","shared":["auth.json.lock"]}]`, "session_homes[0].shared[0]: \"auth.json.lock\" is a lock"},
 		{"lock dir shared name", `[{"dir":".tool/agent","env":"T","shared":["x.lock/"]}]`, "is a lock"},
+		{"reserved sessions dir file", `[{"dir":".tool","env":"T","shared":[".yolo-sessions"]}]`, "is reserved for yolo's session homes"},
+		{"reserved sessions dir slash", `[{"dir":".tool","env":"T","shared":[".yolo-sessions/"]}]`, "is reserved for yolo's session homes"},
 		{"dotdot shared name", `[{"dir":".tool/agent","env":"T","shared":[".."]}]`, "must be one name"},
 		{"empty shared name", `[{"dir":".tool/agent","env":"T","shared":[""]}]`, "must be one name"},
 		{"prefer outside the home", `[{"dir":".tool/agent","env":"T","prefer":{"agents/":"/etc"}}]`, "session_homes[0].prefer[\"agents/\"]: \"/etc\" must start with ~/"},
 		{"prefer dotdot", `[{"dir":".tool/agent","env":"T","prefer":{"agents/":"~/../x"}}]`, "must not contain"},
 		{"prefer lock name", `[{"dir":".tool/agent","env":"T","prefer":{"a.lock":"~/.a"}}]`, "is a lock"},
+		{"prefer reserved sessions dir", `[{"dir":".tool","env":"T","prefer":{".yolo-sessions":"~/.x"}}]`, "is reserved for yolo's session homes"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -113,5 +145,39 @@ func TestTheShippedOmpPackDeclaresOneSessionHome(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("omp's shared names %v lack its login store agent.db", h.Shared)
+	}
+}
+
+// The shipped codex pack declares one state-root session home on CODEX_HOME (SP-D40, SP-D41):
+// nested under `.codex`, sharing its auth, MCP credentials, lock dirs, packages, and state,
+// with no `*.lock` name (SP-D10) and no `.yolo-sessions` (SP-D40).
+func TestTheShippedCodexPackDeclaresOneSessionHome(t *testing.T) {
+	m := decodeShippedPack(t, officialpacks.FS, "codex")
+	homes := m.SessionHomes()
+	if len(homes) != 1 {
+		t.Fatalf("codex declares %d session homes, want 1: %+v", len(homes), homes)
+	}
+	h := homes[0]
+	if h.Dir != ".codex" || h.Env != "CODEX_HOME" {
+		t.Errorf("codex's session home = %+v, want dir=.codex env=CODEX_HOME", h)
+	}
+	if !m.SessionHomeNested(h) {
+		t.Error("codex's state-root session home must use the nested layout (SP-D40)")
+	}
+	have := map[string]bool{}
+	for _, s := range h.Shared {
+		have[s] = true
+		bare := strings.TrimSuffix(s, "/")
+		if strings.HasSuffix(bare, ".lock") {
+			t.Errorf("codex shares lock name %q (SP-D10)", s)
+		}
+		if bare == SessionHomesDirName {
+			t.Errorf("codex shares reserved %q (SP-D40)", s)
+		}
+	}
+	for _, want := range []string{"auth.json", ".credentials.json", "mcp-oauth-locks/", "packages/", "sessions/", "state_5.sqlite"} {
+		if !have[want] {
+			t.Errorf("codex's shared names %v lack %q", h.Shared, want)
+		}
 	}
 }

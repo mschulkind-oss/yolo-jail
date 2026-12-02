@@ -7,6 +7,18 @@ mcp_remote_transports = ["http"]
 # by a second jail, and the env above gated on it is served.
 needs = [{ pack = "codex-auth" }, { pack = "mcp-auth" }]
 
+# EACH SESSION'S OWN CONFIG DIRECTORY (docs/design/per-session-profiles.md §7, SP-D40, SP-D41):
+# codex reads `CODEX_HOME` for its config and state. Audited against openai/codex tag
+# rust-v0.172.0 (commit 3d86e43b075adeba2193ec5c22ac92f55afd82e6, read 2026-12-02, never run):
+# codex never enumerates top-level entries of `CODEX_HOME`, so an unknown top-level directory
+# (`.yolo-sessions`, SP-D40) is ignored. Shared names below are the top-level files and
+# directories codex reads/writes under `CODEX_HOME`, excluding rendered surfaces (`config.toml`,
+# `yolo-model-list.json`, `yolo-model-menu.json`, `AGENTS.md`, `skills/`), top-level `*.lock`
+# files (`session_index.jsonl.lock`, `.sqlite-maintenance.lock`, SP-D10), and `.yolo-sessions`
+# (SP-D40). `mcp-oauth-locks/` and `thread-writer-locks/` are linked as directories so their
+# lock files guard the shared stores.
+session_homes = [{ dir = ".codex", env = "CODEX_HOME", shared = ["auth.json", ".credentials.json", ".env", "history.jsonl", "session_index.jsonl", "models_cache.json", "version.json", "installation_id", "mention_usage.json", "cloud-config-bundle-cache.json", "environments.toml", "hooks.json", "external_agent_session_imports.json", ".sandbox_migration", "AGENTS.override.md", "state_5.sqlite", "logs_2.sqlite", "goals_1.sqlite", "memories_1.sqlite", "memories_v2_1.sqlite", "queue_1.sqlite", "thread_history_1.sqlite", "sessions/", "archived_sessions/", "packages/", "mcp-oauth-locks/", "thread-writer-locks/", "secrets/", "log/", "memories/", "memories_v2/", "memories_extensions/", "plugins/", "rules/", "shell_snapshots/", "agents/", "worktrees/", "app-server-daemon/", "rollout-migrations/", "db-backups/", "proxy/", "ipc/", "cache/", "themes/", "tmp/", ".tmp/"] }]
+
 [[mcp_auth]]
 store = ".codex/.credentials.json"
 format = "json"

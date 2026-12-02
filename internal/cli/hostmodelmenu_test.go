@@ -271,10 +271,11 @@ func TestHostCodexMovesOntoAPOverAnotherProviderAndGetsItsMenu(t *testing.T) {
 			if got, _ := os.ReadFile(filepath.Join(home, ".codex", "config.toml")); string(got) != own {
 				t.Errorf("~/.codex/config.toml changed:\n%s", got)
 			}
-			// The menu names the model, the stub's catalog and the launch log's disclosure do too;
-			// nothing else may.
+			// The menu names the model, the stub's catalog, the throwaway host session home
+			// (SP-D21, SP-D41), and the launch log's disclosure do too; nothing else may.
 			assertNoFileNames(t, home, "gpt-6.1-sol", filepath.Dir(menu), filepath.Join(home, "catalog.json"),
-				filepath.Join(home, ".local", "share", "yolo-jail", "logs"))
+				filepath.Join(home, ".local", "share", "yolo-jail", "logs"),
+				filepath.Join(home, ".local", "share", "yolo-jail", "host-session-homes"))
 		})
 	}
 }

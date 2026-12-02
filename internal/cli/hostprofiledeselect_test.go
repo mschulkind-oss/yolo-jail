@@ -165,15 +165,16 @@ func TestHostEmptyPairRunsPiOnItsOwnSettings(t *testing.T) {
 }
 
 // A PROGRAM WITH NO SESSION HOME keeps what its own file holds, which `yolo host apply` wrote for
-// the configured profile and no launch word takes away, so `-p codex=` says so and names the
-// config's way to select none.
+// the configured profile and no launch word takes away, so `-p opencode=` says so and names the
+// config's way to select none. (Uses opencode, which declares launch_selection and no session_homes;
+// codex now declares session_homes, SP-D41.)
 func TestHostEmptyPairNamesTheFileAProgramWithNoSessionHomeKeeps(t *testing.T) {
-	const cfg = `{"packs": ["codex", "bedrock"], "providers": {"bedrock": {"region": "eu-west-1"}}, "profile": "bedrock"}`
-	_, errs := hostGateLaunchWith(t, cfg, nil, []string{"-p", "codex="}, "codex")
-	if want := "-p codex= selects no profile for codex, but codex starts on the selection its own config holds"; !strings.Contains(errs, want) {
-		t.Errorf("yolo host -p codex= -- codex does not say %q:\n%s", want, errs)
+	const cfg = `{"packs": ["opencode", "bedrock"], "providers": {"bedrock": {"region": "eu-west-1"}}, "profile": "bedrock"}`
+	_, errs := hostGateLaunchWith(t, cfg, nil, []string{"-p", "opencode="}, "opencode")
+	if want := "-p opencode= selects no profile for opencode, but opencode starts on the selection its own config holds"; !strings.Contains(errs, want) {
+		t.Errorf("yolo host -p opencode= -- opencode does not say %q:\n%s", want, errs)
 	}
 	if strings.Contains(errs, "composes no selection") {
-		t.Errorf("yolo host -p codex= -- codex reads the deselection as a profile:\n%s", errs)
+		t.Errorf("yolo host -p opencode= -- opencode reads the deselection as a profile:\n%s", errs)
 	}
 }

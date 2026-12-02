@@ -8,12 +8,15 @@ package packdecl
 // # What core does with it
 //
 // A session's boot pass (not the jail's own boot) builds a SESSION HOME for each declaration: a
-// per-session directory, `<parent(dir)>/.yolo-sessions/<session id>/<base(dir)>`, holding that
-// session's render of every surface whose path lies in the declared directory, and a symbolic
-// link to everything else (internal/sessionhome). The pass exports the declared variable,
-// pointing at the session home, so every process of the session reads its own config while
-// logins, history and installed packages stay one shared copy (SP-D2..D4). Core reads the
-// declaration generically: it never knows which agent declared it (P4).
+// per-session directory, `<parent(dir)>/.yolo-sessions/<session id>/<base(dir)>` when `dir` is
+// strictly under one of the pack's `state` dirs (SP-D7), or
+// `<dir>/.yolo-sessions/<session id>/<base(dir)>` when `dir` equals a `state` dir and is not
+// strictly under another (SP-D40). It holds that session's render of every surface whose path
+// lies in the declared directory, and a symbolic link to everything else (internal/sessionhome).
+// The pass exports the declared variable, pointing at the session home, so every process of the
+// session reads its own config while logins, history and installed packages stay one shared copy
+// (SP-D2..D4). Core reads the declaration generically: it never knows which agent declared it
+// (P4).
 //
 // # Why it is a TOP-LEVEL key
 //
@@ -27,10 +30,15 @@ import (
 	"strings"
 )
 
+// SessionHomesDirName is the directory holding a pack's container session homes (SP-D7, SP-D40).
+// Reserved so a nested layout (`<dir>/.yolo-sessions/<id>/<base>`) never links `.yolo-sessions`
+// into a session home or treats it as a stray or declared shared name.
+const SessionHomesDirName = ".yolo-sessions"
+
 // SessionHome is one session-home declaration.
 //
 //	"session_homes": [{
-//	  "dir": ".tool/config",           // home-relative, strictly under one of this pack's state dirs
+//	  "dir": ".tool/config",           // home-relative, at or under one of this pack's state dirs
 //	  "env": "TOOL_CONFIG_DIR",        // the variable the program reads its config dir from
 //	  "shared": ["auth.json", "sessions/"],
 //	  "prefer": {"agents/": "~/.agents"}
@@ -38,11 +46,12 @@ import (
 //
 // A trailing "/" on a name marks a DIRECTORY.
 type SessionHome struct {
-	// Dir is the program's config directory, home-relative ("~/" is not written), and
-	// strictly under the `at` of one of this pack's `state` contributions: the session homes
-	// live beside it, in `<parent(dir)>/.yolo-sessions/`, which must be the pack's own writable
-	// state for the homes to survive a container restart until the next boot captures them
-	// (SP-D7). Required.
+	// Dir is the program's config directory, home-relative ("~/" is not written), and at or
+	// under the `at` of one of this pack's `state` contributions: container session homes live
+	// beside it in `<parent(dir)>/.yolo-sessions/` when strictly under a state dir (SP-D7), or
+	// inside it in `<dir>/.yolo-sessions/` when equal to a state dir and not strictly under
+	// another (SP-D40), so the homes always sit in the pack's own writable state and survive a
+	// container restart until the next boot captures them. Required.
 	Dir string `json:"dir"`
 	// Env is the environment variable that relocates the program's config directory (the
 	// shipped pi pack names stock pi's own). The session's pass exports it, pointing at the session home
@@ -91,6 +100,31 @@ func (m *Manifest) SessionHomes() []SessionHome {
 	return out
 }
 
+// SessionHomeNested reports whether h uses the nested container session-home layout
+// (`<dir>/.yolo-sessions/<id>/<base(dir)>`, SP-D40) rather than the sibling layout
+// (`<parent(dir)>/.yolo-sessions/<id>/<base(dir)>`, SP-D7). It is true iff h.Dir equals one of
+// m's `state` dirs and is not strictly under any other `state` dir of m.
+func (m *Manifest) SessionHomeNested(h SessionHome) bool {
+	dir := strings.TrimSuffix(h.Dir, "/")
+	if dir == "" {
+		return false
+	}
+	equal := false
+	for _, c := range m.Contributions() {
+		if c.Kind != KindState || c.At == "" {
+			continue
+		}
+		root := strings.TrimSuffix(c.At, "/")
+		if strings.HasPrefix(dir, root+"/") {
+			return false
+		}
+		if dir == root {
+			equal = true
+		}
+	}
+	return equal
+}
+
 // SessionHomeNameProblem is "" when name is a valid shared or prefer name (one entry of the
 // declared directory, an optional trailing "/" marking a directory), else why not. Exported so
 // the link builder (internal/sessionhome) refuses exactly what validation refuses.
@@ -98,6 +132,9 @@ func SessionHomeNameProblem(name string) string {
 	bare := strings.TrimSuffix(name, "/")
 	if bare == "" || bare == "." || bare == ".." || strings.Contains(bare, "/") {
 		return fmt.Sprintf("%q must be one name in the declared directory (a trailing / marks a directory)", name)
+	}
+	if bare == SessionHomesDirName {
+		return fmt.Sprintf("%q is reserved for yolo's session homes (SP-D40) and cannot be linked or declared", name)
 	}
 	if strings.HasSuffix(bare, ".lock") {
 		return fmt.Sprintf("%q is a lock name: a lock a program takes by mkdir reads as held forever "+
@@ -126,10 +163,10 @@ func (m *Manifest) validateSessionHomes() []string {
 		default:
 			before := len(problems)
 			problems = appendPathProblems(problems, label+".dir", dir)
-			if len(problems) == before && !underAny(dir, stateDirs) {
-				problems = append(problems, fmt.Sprintf("%s.dir: %q is not under one of this pack's "+
+			if len(problems) == before && !atOrUnderAny(dir, stateDirs) {
+				problems = append(problems, fmt.Sprintf("%s.dir: %q is not under or equal to one of this pack's "+
 					"state dirs %v — declare the `state` contribution that holds it, since the session "+
-					"homes live beside it and must survive a restart", label, dir, stateDirs))
+					"homes must live in the pack's writable state and survive a restart", label, dir, stateDirs))
 			}
 		}
 		if !ValidEnvName(h.Env) {
@@ -158,10 +195,10 @@ func (m *Manifest) validateSessionHomes() []string {
 	return problems
 }
 
-// underAny reports whether dir is strictly beneath one of roots (slash-separated, relative).
-func underAny(dir string, roots []string) bool {
+// atOrUnderAny reports whether dir equals or is strictly beneath one of roots (slash-separated, relative).
+func atOrUnderAny(dir string, roots []string) bool {
 	for _, r := range roots {
-		if strings.HasPrefix(dir, r+"/") {
+		if dir == r || strings.HasPrefix(dir, r+"/") {
 			return true
 		}
 	}

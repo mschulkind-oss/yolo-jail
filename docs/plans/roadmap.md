@@ -93,12 +93,6 @@ needs a ruling or a Mac sits in the others.
      N7 sourced-skill payload-read measurement ran on Linux (`1e5b07c83`); Mac witnesses W-GSS1–3 remain.
    - [The color pass](cli-visual-polish.md): only the frozen run progress lines remain, waiting on
      [OQ-VP1](cli-visual-polish.md#OQ-VP1).
-   - [Per-session profiles for codex (SP-D40)](../design/per-session-profiles.md#decision-ledger):
-     [OQ-SP6](../design/per-session-profiles.md#decision-ledger) is settled as designer decision
-     [SP-D40](../design/per-session-profiles.md#SP-D40) (reversible by the owner) to allow a declared
-     directory equal to a pack's state dir and nest container session homes at
-     `<dir>/.yolo-sessions/<id>/<base>`; build `SP-D40`, verify in codex's source (without running it)
-     that unknown top-level entries are ignored, list codex's shared names, and declare codex.
    - [Host `yolo check` warnings for old `pi` and leftover `mcp-adapter.json` (MC-D1)](../reference/mcp-configuration.md#MC-D1):
      [OQ-MC2](../reference/mcp-configuration.md#OQ-MC2) is settled as designer decision
      [MC-D1](../reference/mcp-configuration.md#MC-D1) (reversible by the owner): no hard version floor

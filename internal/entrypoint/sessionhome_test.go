@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/sessionhome"
 )
@@ -412,4 +413,132 @@ func jsonKey(t *testing.T, p, key string) any {
 		t.Fatalf("%s: %v", p, err)
 	}
 	return m[key]
+}
+
+// SP-D40: a pack whose declared session_homes dir equals its state root (`.tool`) nests
+// container homes at `<home>/.tool/.yolo-sessions/<id>/.tool`, isolates sessions with no
+// `.yolo-sessions` symlink loop or stray warning, captures edits across sessions, reaps
+// leftovers on pid1 boot without removing `<home>/.tool`, and names the nested root on refusal.
+func TestNestedStateRootSessionHomesIsolateCaptureReapAndRefuse(t *testing.T) {
+	manifest, probs := packdecl.Decode([]byte(`{
+		"name": "tool",
+		"session_homes": [{"dir": ".tool", "env": "TOOL_HOME", "shared": ["auth.json"]}],
+		"contributes": [
+			{"kind": "state", "at": ".tool", "scope": "workspace"},
+			{"kind": "config", "config": [
+				{"agent": "tool", "name": "settings", "path": "~/.tool/settings.json", "codec": "json", "managed": {"managedKey": "from-pack"}}
+			]}
+		]
+	}`))
+	if len(probs) != 0 {
+		t.Fatalf("fixture manifest problems: %v", probs)
+	}
+	if !manifest.SessionHomeNested(manifest.SessionHomes()[0]) {
+		t.Fatal("fixture manifest did not classify .tool as nested")
+	}
+	pack := &packload.Pack{Name: "tool", Decl: manifest}
+
+	home := t.TempDir()
+	workspace := t.TempDir()
+	sharedDir := filepath.Join(home, ".tool")
+	if err := os.MkdirAll(sharedDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sharedDir, "auth.json"), []byte(`{"token":"shared"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TOOL_HOME", "")
+	t.Setenv(SessionIDEnv, "")
+
+	runNestedPass := func(id string, sessionPass bool, vars ...string) (*Env, *bytes.Buffer) {
+		t.Helper()
+		_ = os.Unsetenv("TOOL_HOME")
+		if id == "" {
+			_ = os.Unsetenv(SessionIDEnv)
+		} else {
+			_ = os.Setenv(SessionIDEnv, id)
+		}
+		errw := &bytes.Buffer{}
+		e := &Env{Home: home, Workspace: workspace, Stderr: errw, Vars: map[string]string{}}
+		for i := 0; i+1 < len(vars); i += 2 {
+			e.Vars[vars[i]] = vars[i+1]
+		}
+		runSteps(&bootRun{e: e, target: bootContainer, sessionPass: sessionPass, packsLoaded: true, packs: []*packload.Pack{pack}},
+			bootStepsNamed(t, "prepare_session_homes", "configure_pack_surfaces"))
+		return e, errw
+	}
+
+	// 1. Initial jail boot renders shared settings.
+	e, errw := runNestedPass("", false)
+	mustBootClean(t, e, errw)
+
+	// 2. Session A gets nested home `<home>/.tool/.yolo-sessions/<sessionA>/.tool`.
+	eA, errwA := runNestedPass(sessionA, true)
+	mustBootClean(t, eA, errwA)
+	homeA, err := sessionhome.NestedHome(sharedDir, sessionA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := eA.Vars["TOOL_HOME"]; got != homeA {
+		t.Fatalf("session A TOOL_HOME = %q, want %q", got, homeA)
+	}
+	if _, err := os.Lstat(filepath.Join(homeA, sessionhome.SessionsDirName)); !os.IsNotExist(err) {
+		t.Errorf("session A nested home has %s link (symlink loop): %v", sessionhome.SessionsDirName, err)
+	}
+	if target, err := os.Readlink(filepath.Join(homeA, "auth.json")); err != nil || target != filepath.Join(sharedDir, "auth.json") {
+		t.Errorf("session A auth.json -> %q (%v), want %s", target, err, filepath.Join(sharedDir, "auth.json"))
+	}
+
+	// 3. Edit settings in session A, then enter session B: B isolates, has no loop/stray warning, and captures A's edit.
+	setJSONKey(t, filepath.Join(homeA, "settings.json"), "userPref", "from-session-a")
+	eB, errwB := runNestedPass(sessionB, true)
+	mustBootClean(t, eB, errwB)
+	if strings.Contains(errwB.String(), sessionhome.SessionsDirName) {
+		t.Errorf("session B warned about %s: %s", sessionhome.SessionsDirName, errwB.String())
+	}
+	homeB, err := sessionhome.NestedHome(sharedDir, sessionB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := eB.Vars["TOOL_HOME"]; got != homeB {
+		t.Fatalf("session B TOOL_HOME = %q, want %q", got, homeB)
+	}
+	if _, err := os.Lstat(filepath.Join(homeB, sessionhome.SessionsDirName)); !os.IsNotExist(err) {
+		t.Errorf("session B nested home has %s link (symlink loop): %v", sessionhome.SessionsDirName, err)
+	}
+	if got := jsonKey(t, filepath.Join(homeB, "settings.json"), "userPref"); got != "from-session-a" {
+		t.Errorf("session B settings.json userPref = %v, want from-session-a (captured from session A)", got)
+	}
+
+	// 4. Pid1 fresh boot captures and reaps leftover nested homes and removes empty `.yolo-sessions`, leaving `.tool` intact.
+	setJSONKey(t, filepath.Join(homeB, "settings.json"), "userPref", "from-session-b")
+	eBoot, errwBoot := runNestedPass("", false, JailMainEnv, JailMainHold)
+	mustBootClean(t, eBoot, errwBoot)
+	if got := jsonKey(t, filepath.Join(sharedDir, "settings.json"), "userPref"); got != "from-session-b" {
+		t.Errorf("shared settings.json userPref = %v, want from-session-b", got)
+	}
+	nestedRoot := sessionhome.NestedSessionsRoot(sharedDir)
+	if _, err := os.Lstat(nestedRoot); !os.IsNotExist(err) {
+		t.Errorf("leftover nested sessions root %s was not removed: %v", nestedRoot, err)
+	}
+	if _, err := os.Stat(filepath.Join(sharedDir, "auth.json")); err != nil {
+		t.Errorf("pid1 cleanup damaged shared state dir %s: %v", sharedDir, err)
+	}
+
+	// 5. Blocking `<home>/.tool/.yolo-sessions` refuses the session naming the nested root (not sibling `~/.yolo-sessions`).
+	if err := os.WriteFile(nestedRoot, []byte("blocked"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	eFail, _ := runNestedPass(sessionA, true)
+	genErr := genFailuresError(eFail)
+	if genErr == nil {
+		t.Fatal("expected session refusal when nested .yolo-sessions root is blocked")
+	}
+	if !strings.Contains(genErr.Error(), nestedRoot) {
+		t.Errorf("refusal did not name nested root %q:\n%v", nestedRoot, genErr)
+	}
+	siblingRoot := sessionhome.SessionsRoot(sharedDir)
+	if strings.Contains(genErr.Error(), " "+siblingRoot) {
+		t.Errorf("refusal mistakenly named sibling root %q:\n%v", siblingRoot, genErr)
+	}
 }

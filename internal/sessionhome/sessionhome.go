@@ -36,25 +36,41 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
 
-// SessionsDirName is the directory, beside a declared directory, that holds its session homes:
-// `<parent(dir)>/.yolo-sessions/<session id>/<base(dir)>` (SP-D7). Beside it rather than inside
-// it, so the program never lists yolo's homes as its own config, and in the parent so a home
-// lives in the same writable state the declared directory does.
-const SessionsDirName = ".yolo-sessions"
+// SessionsDirName is the directory holding a declared directory's container session homes:
+// `<parent(dir)>/.yolo-sessions/<session id>/<base(dir)>` in the sibling layout (SP-D7), or
+// `<dir>/.yolo-sessions/<session id>/<base(dir)>` in the nested layout when `dir` equals a
+// pack's state root (SP-D40).
+const SessionsDirName = packdecl.SessionHomesDirName
 
-// SessionsRoot is the directory holding every session home of sharedDir.
+// SessionsRoot is the sibling directory holding every session home of sharedDir (SP-D7).
 func SessionsRoot(sharedDir string) string {
 	return filepath.Join(filepath.Dir(filepath.Clean(sharedDir)), SessionsDirName)
 }
 
-// Home is the session home of sharedDir for the session named id. id must be one path
-// segment; the caller validates its shape (the jail's session ids are lowercase hex).
+// NestedSessionsRoot is the nested directory holding every session home of sharedDir when
+// sharedDir equals the pack's own state root: `<sharedDir>/.yolo-sessions` (SP-D40).
+func NestedSessionsRoot(sharedDir string) string {
+	return filepath.Join(filepath.Clean(sharedDir), SessionsDirName)
+}
+
+// Home is the sibling session home of sharedDir for the session named id (SP-D7). id must be
+// one path segment; the caller validates its shape (the jail's session ids are lowercase hex).
 func Home(sharedDir, id string) (string, error) {
 	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\`) {
 		return "", fmt.Errorf("session id %q is not one path segment", id)
 	}
 	clean := filepath.Clean(sharedDir)
 	return filepath.Join(SessionsRoot(clean), id, filepath.Base(clean)), nil
+}
+
+// NestedHome is the nested session home of sharedDir for the session named id:
+// `<sharedDir>/.yolo-sessions/<id>/<base(sharedDir)>` (SP-D40).
+func NestedHome(sharedDir, id string) (string, error) {
+	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\`) {
+		return "", fmt.Errorf("session id %q is not one path segment", id)
+	}
+	clean := filepath.Clean(sharedDir)
+	return filepath.Join(NestedSessionsRoot(clean), id, filepath.Base(clean)), nil
 }
 
 // Spec is one session home to build. Every path is absolute.
@@ -366,6 +382,9 @@ type RepatriateOutcome struct {
 //   - anything nested — it lies inside a directory the session rendered into, where the two trees
 //     cannot be reconciled without knowing which side is newer.
 func Fate(s Spec, name string) (to, kept string, err error) {
+	if bare(name) == SessionsDirName {
+		return "", "it is reserved for yolo's session homes (SP-D40)", nil
+	}
 	if strings.Contains(name, "/") {
 		return "", "it lies inside a directory the session rendered into, so the two trees cannot be reconciled automatically", nil
 	}

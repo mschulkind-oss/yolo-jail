@@ -134,6 +134,9 @@ type sessionDecl struct {
 	bins []string
 	// shared is the declared directory, absolute.
 	shared string
+	// nested is true when dir equals a pack state dir and is not strictly under another (SP-D40),
+	// placing container homes at `<shared>/.yolo-sessions/<id>/<base(shared)>`.
+	nested bool
 	// nativeRoot is workspace-qualified; empty keeps the container layout.
 	nativeRoot string
 	nativeRel  string
@@ -158,6 +161,9 @@ func (d sessionDecl) root() string {
 	if d.nativeRoot != "" {
 		return d.nativeRoot
 	}
+	if d.nested {
+		return sessionhome.NestedSessionsRoot(d.shared)
+	}
 	return sessionhome.SessionsRoot(d.shared)
 }
 func (d sessionDecl) home(id string) (string, error) {
@@ -166,6 +172,9 @@ func (d sessionDecl) home(id string) (string, error) {
 			return "", fmt.Errorf("invalid native session ID %q", id)
 		}
 		return filepath.Join(d.nativeRoot, id, d.nativeRel), nil
+	}
+	if d.nested {
+		return sessionhome.NestedHome(d.shared, id)
 	}
 	return sessionhome.Home(d.shared, id)
 }
@@ -193,7 +202,8 @@ func declaredSessionHomes(e *Env, packs []*packload.Pack) []sessionDecl {
 	for _, p := range packs {
 		for _, decl := range p.Decl.SessionHomes() {
 			d := sessionDecl{pack: p.Name, env: decl.Env, names: decl.Shared, bins: programBins(p),
-				shared: filepath.Join(e.Home, filepath.FromSlash(strings.TrimSuffix(decl.Dir, "/")))}
+				shared: filepath.Join(e.Home, filepath.FromSlash(strings.TrimSuffix(decl.Dir, "/"))),
+				nested: p.Decl.SessionHomeNested(decl)}
 			if len(decl.Prefer) > 0 {
 				d.prefer = map[string]string{}
 				for name, target := range decl.Prefer {
@@ -401,7 +411,7 @@ func seedRMWSurfaces(base render.Target, pl sessionHomePlan) error {
 
 // sessionHomeRefusal is SP-D6's message: headline, the facts, then what to run.
 func sessionHomeRefusal(pl sessionHomePlan, err error) error {
-	root := sessionhome.SessionsRoot(pl.spec.Shared)
+	root := pl.root()
 	return fmt.Errorf("cannot make this session's own config directory %s for pack %s: %v\n\n"+
 		"Without it the session would read the shared %s, which another session's profile "+
 		"rewrites, so the session does not start.\n\n"+

@@ -2,8 +2,8 @@
 title: "One jail, several profiles: each session reads its own agent config"
 date: 2026-10-18
 status: accepted
-stage: DECIDED
-next: "Build SP-D40 (allow a session_homes dir equal to a pack's state dir, nesting container homes at <dir>/.yolo-sessions/<id>/<base> and excluding .yolo-sessions from linking, strays, and declared names), then verify in codex's source (without running it) that an unknown top-level entry is ignored, list codex's shared names from its binary/source, and declare codex; claude, copilot and opencode wait on their §7 unlocks"
+stage: BUILT
+next: "Graduate to docs/reference/ once SP-D40 and codex's nested session home are observed in a live jail; claude, copilot and opencode remain out of scope until their §7 unlocks"
 tags: [design, profiles, attach, sessions, pi, pi-subagents, providers, concurrency]
 summary: "An attach renders the attaching entry's profile into files every running pi session reads later, so a second session on another provider (or a bare attach of an unrelated agent on the default profile) changes what the first session's pi-subagents children run on, while the first session's provider policy still forbids that provider. The fix keys every profile-dependent read on the session: each exec already carries a session id that its whole process tree inherits, so the attach writes its environment into a per-session entry snapshot, and the session's own boot pass renders a pack's profile-dependent files into a per-session copy of the program's config dir, which stock pi follows through PI_CODING_AGENT_DIR. Shared state (logins, session history, packages, caches) stays one copy, linked into every session's dir."
 ---
@@ -31,12 +31,15 @@ MEASURED on a Mac (2026-11-07, `4b26d1dfc`, under `seatbelt-self`): the bindings
 2026-11-12 (`5c6248461`): a model menu now follows its pack's session homes ([SP-D39](#SP-D39)),
 the first half of codex's unlock.
 
-2026-12-02 (audited against `91915f8d2`): [OQ-SP6](#decision-ledger) is settled as designer
-decision [SP-D40](#SP-D40) (reversible by the owner): allow a declared directory that equals a
-pack's state dir, nesting container session homes at `<dir>/.yolo-sessions/<id>/<base>` and
-excluding `.yolo-sessions` from linking, strays, and declared names. Building [SP-D40](#SP-D40)
-and declaring codex (after verifying in codex's source, without running it, that unknown top-level
-entries are ignored and listing its shared names) remain unbuilt.
+2026-12-02: [SP-D40](#SP-D40) (settling [OQ-SP6](#OQ-SP6), reversible by the owner) and
+[SP-D41](#SP-D41) are built in the tree: state-root `session_homes` declarations now nest
+container homes at `<dir>/.yolo-sessions/<id>/<base(dir)>` with `.yolo-sessions` excluded from
+linking, stray detection, repatriation, and declared names; `openai/codex` `rust-v0.172.0`
+(`3d86e43b075adeba2193ec5c22ac92f55afd82e6`) was audited (read-only, never run) confirming unknown
+top-level entries in `CODEX_HOME` are ignored, and `packs/codex/pack.toml` now declares
+`session_homes` on `CODEX_HOME`. MEASURED in unit tests (`internal/packdecl`,
+`internal/sessionhome`, `internal/entrypoint`, `internal/cli`, `packs`). Claude, Copilot and
+opencode remain undeclared, each waiting on its [§7](#7-what-this-does-not-cover) unlock.
 
 > **In short.** A profile is a property of a session's process tree, not of the jail. A pi session's
 > profile breaks today because every later entry re-renders the files its children read. Key each
@@ -363,31 +366,11 @@ introduced.
 
 ## 7. What this does not cover
 
-- **Agents other than pi and omp.** omp declares its directory ([SP-D37](#SP-D37)). The packs
-  below declare nothing, so their profile-dependent files stay last-writer
-  ([SP-D38](#SP-D38)). Each entry gives the reason it is not declared and the smallest unlock:
-  - **Codex** (`CODEX_HOME`):
-    - `~/.codex` is the pack's whole state root. [SP-D40](#SP-D40) (designer decision, 2026-12-02,
-      reversible by the owner) settles the container layout: allow a declared directory equal to a
-      pack's state dir and nest container homes at `~/.codex/.yolo-sessions/<id>/.codex`, skipping
-      `.yolo-sessions` in link building, stray detection, and repatriation (unbuilt).
-    - It keeps version-dependent state at its top level, which no one has listed yet. Before
-      declaring codex, verify in codex's source (without running it) that an unknown top-level
-      entry in `CODEX_HOME` is ignored, and read codex's binary/source for the names it writes, as
-      [SP-D37](#SP-D37) did for omp.
-    - Its MCP login lock is `mcp-oauth-locks/file-store.lock`, a file in a **subdirectory**. A
-      declaration links the directory `mcp-oauth-locks/`: SP-D10 refuses only a name ending in
-      `.lock`, and a lock taken through the linked directory is the one shared file, so the
-      shared login stays guarded. (This entry used to say any link of it would break SP-D10.)
-      A lock codex keeps at its top level, if any, is unlisted, like the rest of that state.
-    - **Built:** the model menu follows the variable ([SP-D39](#SP-D39)). It used to be read
-      and written only at the fixed paths `.codex/yolo-model-list.json` and
-      `.codex/yolo-model-menu.json`.
-    - At the host, the managed `CODEX_HOME` would be the user's own value, so SP-D5 would give it
-      no home.
-    - Unlock: build [SP-D40](#SP-D40), verify in codex's source (without running it) that an
-      unknown top-level entry in `CODEX_HOME` is ignored, list codex's shared names from its
-      binary/source, and add codex's declaration.
+- **Agents other than pi, omp and codex.** pi, omp ([SP-D37](#SP-D37)) and codex
+  ([SP-D40](#SP-D40), [SP-D41](#SP-D41)) declare their directories. Note for **codex** at the host:
+  if the user's environment already sets `CODEX_HOME`, [SP-D5](#SP-D5) gives it no home. The packs
+  below declare nothing, so their profile-dependent files stay last-writer ([SP-D38](#SP-D38)). Each
+  entry gives the reason it is not declared and the smallest unlock:
   - **Claude** (`CLAUDE_CONFIG_DIR`): the variable also moves `~/.claude.json`, the login and
     project file at the home root, into the directory. `~/.claude` is also the state root. Unlock:
     measure how Claude Code writes `.claude.json` under the variable, then use a state dir above
@@ -426,10 +409,9 @@ introduced.
 4. macos-user's per-launch id; then other agents' declarations, one measured agent at a time.
    **Built:** the id in `29e298ca5`; omp's declaration and the bindings it needs
    ([SP-D36](#SP-D36), [SP-D37](#SP-D37)); model-menu session-home resolution in `5c6248461`
-   ([SP-D39](#SP-D39)). **Decided (unbuilt):** [SP-D40](#SP-D40) settles the nested container
-   layout for state-root declared directories; codex's declaration still waits on building it,
-   checking unknown top-level entries in codex's source, and listing codex's shared names. The
-   other agents wait on [§7](#7-what-this-does-not-cover)'s unlocks.
+   ([SP-D39](#SP-D39)); nested container layout for state-root declarations ([SP-D40](#SP-D40))
+   and codex's `CODEX_HOME` declaration ([SP-D41](#SP-D41)). Claude, Copilot and opencode remain
+   out of scope until [§7](#7-what-this-does-not-cover)'s unlocks.
 
 ## 10. Open questions
 
@@ -488,9 +470,10 @@ The maintainer's rulings, then implementation decisions (reversible, made while 
 | <a id="SP-D35"></a>SP-D35 | The jail's own boot keeps a leftover home whose file it could not capture | 2026-10-18 | [§4.5](#45-pis-own-writes) | `54b97baed` |
 | <a id="SP-D36"></a>SP-D36 | **Session-home bindings.** When two selected packs declare one variable, each still gets its own home. The pass exports `YOLO_SESSION_HOMES` (one `<program>\t<variable>\t<home>` line per program), and macos-user carries it into the native command environment. Every agent launcher binds the variables on its own program's lines before the agent env file, which still wins. The host keeps one home per variable: the launched program's pack's, else the first in pack order. It names each dropped declaration in one line. Found building SP-D37: with pi and omp selected, oh-omp read pi's home | 2026-11-06 | [§4.6](#46-lifetime-and-failure) | `839c23f6f` |
 | <a id="SP-D37"></a>SP-D37 | omp declares `.oh-omp/agent` on `PI_CODING_AGENT_DIR`. The shared names are every agent-dir entry the oh-omp 0.15.3 linux-x64 binary's text names (read, never run), and no lock. Its SQLite stores are linked: bun:sqlite 3.53.0 opening a database through a dangling link creates the target and puts `-wal`/`-shm` beside the target (measured 2026-11-06) | 2026-11-06 | [§7](#7-what-this-does-not-cover) | `839c23f6f` |
-| <a id="SP-D38"></a>SP-D38 | Codex, Claude, Copilot and opencode declare nothing yet. Each has a measured blocker and a named unlock in [§7](#7-what-this-does-not-cover), and a guessed declaration would break SP-D10 or SP-D5 | 2026-11-06 | [§7](#7-what-this-does-not-cover) | yes (no declaration) |
-| <a id="SP-D39"></a>SP-D39 | **A program's model menu follows its pack's session homes.** The pack's declarations ride the projected `model_menu` (`ModelMenu.SessionHomes`, as they ride the refresh), the launcher hands each to `yolo internal model-menu` as `--session-home=<dir>=<variable>`, and a list or menu path under a declared directory resolves under the variable when the session set it, else under the home. So the session reads its own rendered list and writes its own menu. The first half of codex's unlock in [§7](#7-what-this-does-not-cover); codex still declares nothing until [SP-D40](#SP-D40) and its shared-names list land | 2026-11-12 | [§7](#7-what-this-does-not-cover) | `5c6248461` |
-| <a id="SP-D40"></a><a id="OQ-SP6"></a>SP-D40 ([OQ-SP6](#OQ-SP6)) | *Designer decision (reversible by the owner).* **Allow a declared directory that equals a pack's state dir, nesting container session homes inside it (`<dir>/.yolo-sessions/<id>/<base(dir)>`, e.g. `~/.codex/.yolo-sessions/<id>/.codex`).** When a declared directory is strictly under any of the pack's `state` dirs, it keeps the sibling layout (`<parent(dir)>/.yolo-sessions/<id>/<base(dir)>`, [SP-D7](#SP-D7)); when it equals a `state` dir and is not strictly under another, it uses the nested layout with no new manifest field ([SP-D13](#SP-D13)). `.yolo-sessions` is excluded from link building, stray detection, and repatriation, and refused as a declared `shared`/`prefer` name, preventing symlink loops. macos-user (`~/.yolo-native-sessions/…`) and `yolo host` (`<state>/host-session-homes/…`) already store homes outside the declared directory and are unchanged. Rejected alternatives: moving codex under a new parent state dir such as `~/.codex-yolo/codex/` (forces a one-time migration of every existing jail's codex state and login) and leaving codex without per-session homes (keeps last-writer clobbering of `~/.codex/config.toml`). Before declaring codex, verify in codex's source (without running it) that unknown top-level entries in `CODEX_HOME` are ignored and list its shared names | 2026-12-02 | [§4.4](#44-what-a-session-home-holds), [§4.6](#46-lifetime-and-failure), [§7](#7-what-this-does-not-cover) | unbuilt |
+| <a id="SP-D38"></a>SP-D38 | Claude, Copilot and opencode declare nothing yet (codex moved to [SP-D41](#SP-D41)). Each has a measured blocker and a named unlock in [§7](#7-what-this-does-not-cover), and a guessed declaration would break SP-D10 or SP-D5 | 2026-11-06 | [§7](#7-what-this-does-not-cover) | yes (no declaration) |
+| <a id="SP-D39"></a>SP-D39 | **A program's model menu follows its pack's session homes.** The pack's declarations ride the projected `model_menu` (`ModelMenu.SessionHomes`, as they ride the refresh), the launcher hands each to `yolo internal model-menu` as `--session-home=<dir>=<variable>`, and a list or menu path under a declared directory resolves under the variable when the session set it, else under the home. So the session reads its own rendered list and writes its own menu. The first half of codex's unlock | 2026-11-12 | [§7](#7-what-this-does-not-cover) | `5c6248461` |
+| <a id="SP-D40"></a><a id="OQ-SP6"></a>SP-D40 ([OQ-SP6](#OQ-SP6)) | *Designer decision (reversible by the owner).* **Allow a declared directory that equals a pack's state dir, nesting container session homes inside it (`<dir>/.yolo-sessions/<id>/<base(dir)>`, e.g. `~/.codex/.yolo-sessions/<id>/.codex`).** When a declared directory is strictly under any of the pack's `state` dirs, it keeps the sibling layout (`<parent(dir)>/.yolo-sessions/<id>/<base(dir)>`, [SP-D7](#SP-D7)); when it equals a `state` dir and is not strictly under another, it uses the nested layout with no new manifest field ([SP-D13](#SP-D13)). `.yolo-sessions` is excluded from link building, stray detection, and repatriation, and refused as a declared `shared`/`prefer` name, preventing symlink loops. macos-user (`~/.yolo-native-sessions/…`) and `yolo host` (`<state>/host-session-homes/…`) already store homes outside the declared directory and are unchanged. Rejected alternatives: moving codex under a new parent state dir such as `~/.codex-yolo/codex/` (forces a one-time migration of every existing jail's codex state and login) and leaving codex without per-session homes (keeps last-writer clobbering of `~/.codex/config.toml`) | 2026-12-02 | [§4.4](#44-what-a-session-home-holds), [§4.6](#46-lifetime-and-failure), [§7](#7-what-this-does-not-cover) | yes |
+| <a id="SP-D41"></a>SP-D41 | **codex declares `.codex` on `CODEX_HOME` (nested layout, [SP-D40](#SP-D40)).** Audited against `openai/codex` tag `rust-v0.172.0` (commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`, read 2026-12-02, never run): codex never enumerates top-level entries of `CODEX_HOME`, so `.yolo-sessions` is ignored. Shared names list codex's top-level auth, MCP credentials, lock directories (`mcp-oauth-locks/`, `thread-writer-locks/`), packages, SQLite stores, and state directories, excluding rendered surfaces, top-level `*.lock` files (`session_index.jsonl.lock`, `.sqlite-maintenance.lock`, [SP-D10](#SP-D10)), and `.yolo-sessions` ([SP-D40](#SP-D40)) | 2026-12-02 | [§7](#7-what-this-does-not-cover), [`packs/codex/pack.toml`](../../packs/codex/pack.toml) | yes |
 
 ## 12. What done looks like
 

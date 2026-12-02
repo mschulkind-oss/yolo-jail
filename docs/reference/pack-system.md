@@ -942,14 +942,18 @@ coins) is a per-session directory holding that session's render of the pack's su
 declared directory, plus a symbolic link to every other entry of the shared directory. Each entry
 is `{"dir", "env", "shared", "prefer"}`:
 
-- `dir` is home-relative and lies under one of the pack's own `state` directories.
+- `dir` is home-relative and lies at or under one of the pack's own `state` directories.
 - `env` is the variable that relocates the program to another directory. Each session pass in a
   jail (every attach, and the first session of a fresh launch) exports it, pointing at
-  `<parent of dir>/.yolo-sessions/<session id>/<last part of dir>`.
+  `<parent of dir>/.yolo-sessions/<session id>/<last part of dir>` when `dir` is strictly under a
+  `state` directory (sibling layout, [SP-D7](../design/per-session-profiles.md#SP-D7)), or at
+  `<dir>/.yolo-sessions/<session id>/<last part of dir>` when `dir` equals a `state` directory and
+  is not strictly under another (nested layout, [SP-D40](../design/per-session-profiles.md#SP-D40)).
 - `shared` names entries that are linked even when the shared directory lacks them. A trailing `/`
   marks a directory, which is created in the shared directory first; a file is linked dangling, so
   its first write creates the shared file. A `*.lock` name is refused, because a linked lock reads
-  as held forever.
+  as held forever, and `.yolo-sessions` is reserved and excluded from linking, stray detection,
+  repatriation, and `shared`/`prefer` declarations to prevent symlink loops in nested layouts.
 - `prefer` maps a name to a home path to link instead whenever that path exists.
 
 A session whose environment already sets `env` gets no session home, and the pass says so. A
@@ -957,7 +961,9 @@ session home that cannot be made refuses the session. Settings a program saves i
 are captured into the shared overlay by the next entry, so sessions entered later have them. The
 jail's own boot renders the shared copies, then captures and deletes the homes a previous
 container left. It is top-level, not on the `program`, so an older yolo ignores it rather than
-skipping the program. `packs/pi` declares `.pi/agent` with `PI_CODING_AGENT_DIR`.
+skipping the program. `packs/pi` declares `.pi/agent` with `PI_CODING_AGENT_DIR`, `packs/omp`
+declares `.oh-omp/agent` with `PI_CODING_AGENT_DIR`, and `packs/codex` declares `.codex` with
+`CODEX_HOME` (nested layout).
 
 <a id="exact_menu_refuses"></a>`exact_menu_refuses` says the program's model menu can show
 exactly a list only through a filter that also refuses every model off it, so its pack's derive

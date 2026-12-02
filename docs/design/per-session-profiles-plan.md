@@ -2,28 +2,26 @@
 title: "Per-session profiles: implementation plan"
 date: 2026-10-18
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Task 8: allow state-root session_homes with nested .yolo-sessions layout (SP-D40); then Task 9: audit codex's CODEX_HOME handling (without running it) and declare codex's session_homes"
+next: "None — Tasks 1–9 are built; claude, copilot and opencode wait on their §7 unlocks in per-session-profiles.md"
 depends-on: [per-session-profiles.md]
 tags: [plan, profiles, attach, sessions, pi, codex]
-summary: "Tree-grounded implementation handoff for per-session-profiles.md: Tasks 1-7 and step 4 (macos-user id, omp bindings, model-menu session homes) are built on main; Tasks 8-9 build SP-D40 (nested container session homes for state-root declarations) and codex's session_homes declaration."
+summary: "Tree-grounded implementation handoff for per-session-profiles.md: Tasks 1–9 (including SP-D40 nested state-root container homes and SP-D41 codex's CODEX_HOME declaration) are built."
 ---
 
 # Per-session profiles: implementation plan
 
 **Design stamped at:** dac9785176148444ca082814f34d80926277faa6
 
-**Status:** 2026-12-02. Grounded against `20d110fbe`. Tasks 1–7 (`6bbb48f15`, `83f3be77e`,
-`d40f68ced`, `dd60df26d`, `bc70acb54`, `0f930c32c`, `a81e048f2`) and step 4's macos-user id
-(`29e298ca5`), omp declaration and session-home bindings (`839c23f6f`,
-[SP-D36](per-session-profiles.md#SP-D36), [SP-D37](per-session-profiles.md#SP-D37)), and
-model-menu session-home resolution (`5c6248461`, [SP-D39](per-session-profiles.md#SP-D39)) are
-built on `main`. Tasks 8–9 remain unbuilt: [SP-D40](per-session-profiles.md#SP-D40) (nested
-container session homes for state-root declarations) and codex's `session_homes` unlock.
-**Design:** [`per-session-profiles.md`](per-session-profiles.md) (all filed rulings settled;
-[OQ-SP6](per-session-profiles.md#OQ-SP6) settled as designer decision
-[SP-D40](per-session-profiles.md#SP-D40)).
+**Status:** 2026-12-02. Tasks 1–7 (`6bbb48f15`, `83f3be77e`, `d40f68ced`, `dd60df26d`,
+`bc70acb54`, `0f930c32c`, `a81e048f2`), step 4's macos-user id (`29e298ca5`), omp declaration and
+session-home bindings (`839c23f6f`, [SP-D36](per-session-profiles.md#SP-D36),
+[SP-D37](per-session-profiles.md#SP-D37)), model-menu session-home resolution (`5c6248461`,
+[SP-D39](per-session-profiles.md#SP-D39)), and Tasks 8–9 ([SP-D40](per-session-profiles.md#SP-D40)
+nested container session homes for state-root declarations and
+[SP-D41](per-session-profiles.md#SP-D41) codex's `CODEX_HOME` declaration) are built.
+**Design:** [`per-session-profiles.md`](per-session-profiles.md) (`stage: BUILT`).
 
 Precedence: the design wins on behavior, the tree wins on fact (cosmetic drift only: follow the
 tree and say so in the report), this file is advice and the first thing to be wrong. **Stop and
