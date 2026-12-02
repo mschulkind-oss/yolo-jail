@@ -36,6 +36,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
+	"github.com/mschulkind-oss/yolo-jail/internal/providerallowlist"
 	"github.com/mschulkind-oss/yolo-jail/internal/repoinstr"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 	"github.com/mschulkind-oss/yolo-jail/internal/resourcegroups"
@@ -460,7 +461,8 @@ type Options struct {
 	// Deferred disclosure runs only after this launch's selected daemon is ready.
 	launchInputReports map[string]func()
 	// launchInputProducers is a closed core registry; non-nil only in synthetic runtime fixtures.
-	launchInputProducers map[string]LaunchInputProducer
+	launchInputProducers  map[string]LaunchInputProducer
+	launchInputAllowlists map[string]*providerallowlist.LaunchInput
 	// The actual assembled container argv is transferred to the keeper before any
 	// host daemon runs; only endpoint environment pairs may change before spawn.
 	launchInputMountArgv []string

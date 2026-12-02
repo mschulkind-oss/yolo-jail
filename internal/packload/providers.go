@@ -236,6 +236,11 @@ func mergeUserEntry(out *jsonx.OrderedMap, name string, value any, pinned map[st
 		out.Set(name, value)
 		return nil
 	}
+	// MA-D13 (P1): user `models_only = true` sets the composed `models_only` mark; `false` or
+	// absent never clears a pack's `only` mark (turning enforcement off uses `enforce_models`).
+	if mo, has := override.Get(ModelsOnlyKey); has && mo != true {
+		override.Delete(ModelsOnlyKey)
+	}
 	current, exists := out.Get(name)
 	if !exists {
 		out.Set(name, override)

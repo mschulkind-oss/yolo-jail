@@ -256,6 +256,9 @@ func (o *Options) composePackChannel(cfg *jsonx.OrderedMap, packs []*packload.Pa
 					return nil, gerr
 				}
 			}
+			if err == nil && c != nil {
+				o.launchInputAllowlists = freezeLaunchInputAllowlists(cfg, packs, c)
+			}
 			return c, err
 		}
 		added, perr := o.planMacosUserService(err, packs)

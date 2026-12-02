@@ -151,6 +151,18 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 		availableSwitches := mechanicsLoopholeSwitches(loopholes.LaunchBlock(cfg), staged.packs)
 		for i := range loops {
 			loops[i].SwitchAvailable = availableSwitches[loops[i].Name]
+			if snap := o.launchInputAllowlists[loops[i].Name]; snap != nil && snap.Enforced {
+				settings := loopholes.SettingsFromConfig(loopholes.LaunchBlock(cfg), loops[i].Name)
+				var unnarrowed bool
+				if settings != nil {
+					if v, ok := settings.Get("unnarrowed"); ok {
+						unnarrowed, _ = v.(bool)
+					}
+				}
+				if !unnarrowed {
+					loops[i].Desc += " An access-denied answer naming a session policy means the model is outside this jail's allowed set (run `yolo check` on the host to inspect the list; the user changes it on the host)."
+				}
+			}
 		}
 	}
 

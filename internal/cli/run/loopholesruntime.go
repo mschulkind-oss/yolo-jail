@@ -455,6 +455,9 @@ func (o *Options) prepareLoopholeSettingsForStart(set loopholes.Set, cfg *jsonx.
 
 func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cfg *jsonx.OrderedMap,
 	allow func(string) bool) []loopholeDaemon {
+	if o.runtime == "" && rt != "" {
+		o.runtime = rt
+	}
 	o.startupOutcomes = nil
 	o.startupAttempt = 0
 	o.crossingLabel = crossingLabelFor(cname, rt)

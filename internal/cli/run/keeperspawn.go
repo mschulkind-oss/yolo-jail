@@ -266,7 +266,7 @@ func (o *Options) keeperPlanFor(cfg *jsonx.OrderedMap, rt, cname string, staged 
 		ApprovedScopes: o.approvedScopes, CallBrokerCells: cloneCallBrokerCells(o.callBrokerCells), CallBrokerDelivered: cloneDeliveredAsks(o.callBrokerDelivered), ApprovedHTTPBindings: cloneHTTPBindings(o.approvedHTTPBindings), PrivateClientEntrypoints: slices.Clone(o.privateClientEntrypoints), ApprovedGrants: o.approvedGrants, ReadWithoutScope: o.readWithoutScope,
 		ApprovedLoopholeGrants: o.approvedLoopholeGrants, Forwards: forwards, ForwardDir: forwardDir,
 		SocketsDir: socketsDir, RunCmd: runCmd, ImageRef: in.imageRef, Skeleton: in.homeSkeleton,
-		LaunchInputMCP: o.frozenLaunchMCPForKeeper(), MCPTeardownID: teardownID,
+		LaunchInputMCP: o.frozenLaunchMCPForKeeper(), LaunchInputAllowlists: cloneLaunchInputAllowlists(o.launchInputAllowlists), MCPTeardownID: teardownID,
 		CallbackLeases: slices.Clone(o.mcpCallbackLeases),
 		ScratchVolumes: o.scratchVolumes, PerfRecording: o.frozenRecording(), Sealed: o.Sealed,
 		// THE JAIL'S GRANT (jailgrant.go): its NAMES, for the start record an attach reads. Its

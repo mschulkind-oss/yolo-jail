@@ -1,23 +1,47 @@
 ---
-title: "Model allowlist: implementation plan (seed)"
+title: "Model allowlist: implementation plan"
 date: 2026-11-06
-status: draft
-stage: SKETCH
-next: "Complete this implementation plan against the current tree (design accepted 2026-12-02; OQ-MA1..OQ-MA3 settled as designer decisions MA-D13..MA-D15)"
-depends-on: [model-allowlist.md#OQ-MA1, model-allowlist.md#OQ-MA2, model-allowlist.md#OQ-MA3]
+status: built
+stage: BUILT
+next: "Run the live Bedrock measurements (§9 of model-allowlist.md) against a real AWS account"
+depends-on: [model-allowlist.md]
 tags: [models, allowlist, bedrock, aws-auth, plan]
-summary: "Seed of the implementation plan for the model allowlist: notes the design surfaced, parked here for the planner. Not a hand-off."
+summary: "Implementation record for MA-D1..MA-D15 of model-allowlist.md."
 ---
 
-# Model allowlist: implementation plan (seed)
+# Model allowlist: implementation plan
 
-**Status:** 2026-12-02. Seeded during design; not a hand-off, and still a seed until a planner
-completes it against the tree. All three open questions are now settled as designer decisions
-([MA-D13](model-allowlist.md#MA-D13)–[MA-D15](model-allowlist.md#MA-D15), reversible by the
-owner). Nothing here may be built from while this file is a seed.
+**Status:** Built (MA-D1–MA-D15 implemented in Go and unit-tested). The live AWS account
+measurements ([§9](model-allowlist.md#9-how-it-is-tested-and-what-done-looks-like)) remain for the
+maintainer against a real Bedrock account.
 
 The design is [`model-allowlist.md`](model-allowlist.md), and it wins on behavior wherever the two
 disagree.
+
+## Built implementation
+
+- **Policy composer & model-list metadata** (`internal/awsauth/allowlist.go`,
+  `internal/awsauth/modellist.go`, `internal/awsauth/awsconfig.go`): `ComposeModelAllowlistPolicy`
+  emits the minified STS session policy (`YoloModelAllowlist`, `YoloDenyBedrockMantle`,
+  `project/default`, global region-less foundation-model ARN, empty-set deny-all, user policy
+  preservation, and 2,048-byte refusal). `JoinModels` records `Kind` and `BackingModels`.
+- **Cache keying & broker mint hook** (`internal/awsauth/broker.go`): shared credential cache keyed
+  by `profile#digest` (`CacheKey`); `ResolveConfig`/`CachedConfig` hooks resolve the policy before
+  cache lookup or `sts assume-role`.
+- **Core provider allowlist computation** (`internal/providerallowlist/allowlist.go`): cloud-agnostic
+  union over `served_by` targets, lift detection (`enforce_models_off`), empty-set preservation,
+  source attribution, and `UnlistedBackgroundAgents` without lifting (MA-D15).
+- **User-scope `providers.<name>.models_only`** (`internal/config/providerschema.go`,
+  `internal/config/schema.go`, `internal/config/validateproviders.go`, `internal/packload/providers.go`):
+  user-scope boolean setting `packload.ModelsOnlyKey` without clearing a pack's `only` (MA-D13).
+- **`aws-auth` daemon wiring** (`internal/awsauthdaemon/allowlist.go`, `internal/awsauthdaemon/main.go`,
+  `packs/aws-auth/loopholes/aws-auth/loophole.toml`): `--launch-input {launch_input}`, cache-first
+  model-list lookup of any age with one-shot fetch and refusal on failure (MA-D10), daemon-lifetime
+  pinning (MA-D12), and `unnarrowed` passthrough (MA-D14).
+- **Launch producer, disclosures, briefing, and `yolo check`** (`internal/cli/run/launchinput.go`,
+  `internal/cli/run/launchinputallowlist.go`, `internal/cli/run/profilechannel.go`,
+  `internal/cli/run/keeperplan.go`, `internal/cli/run/keeperspawn.go`, `internal/cli/run/keeper.go`,
+  `internal/cli/run/prepare.go`, `internal/cli/check/modelallowlist.go`, `internal/cli/check/packs.go`).
 
 ## Checks for the planner
 

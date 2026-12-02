@@ -167,6 +167,11 @@ func validateProviderEntries(config *jsonx.OrderedMap, errs, warns *[]string, fr
 				}
 			}
 		}
+		if mo, ok := cfg.Get("models_only"); ok && mo != nil {
+			if _, isBool := mo.(bool); !isBool {
+				add(errs, path+".models_only: expected true or false — set it to true to enforce this provider's composed model list as an allowlist")
+			}
+		}
 		if o, ok := cfg.Get("options"); ok && o != nil {
 			validateProviderOptions(o, path+".options", errs)
 		}
@@ -537,6 +542,12 @@ func validateProviderCredentialScopeConfig(wsCfg *jsonx.OrderedMap, errs *[]stri
 				"goes, so a workspace value could repoint a provider at another provider's "+
 				"address or platform; and \"\" could withhold a platform the provider's pack "+
 				"gives it."))
+		}
+		if _, has := entry.Get("models_only"); has {
+			add(errs, providerCredentialScopeMessage(path+".models_only", "it marks this "+
+				"provider's composed model list as the enforced allowlist (for menus, the wire "+
+				"bridge, and the Bedrock credential), so a workspace file cannot change it; set it "+
+				"in user config with `yolo config set providers."+name+".models_only true --user`."))
 		}
 		if _, has := entry.Get("api_key_env_name"); has {
 			add(errs, providerCredentialScopeMessage(path+".api_key_env_name", "it names the "+

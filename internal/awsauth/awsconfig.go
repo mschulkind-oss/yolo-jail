@@ -147,3 +147,45 @@ func DetectForm(configPath, profile string) (ConfigForm, error) {
 		return FormNonSSO, nil
 	}
 }
+
+// ProfileRegion returns the `region` declared for profile in configPath, or "" when absent or
+// unreadable.
+func ProfileRegion(configPath, profile string) string {
+	if configPath == "" || profile == "" {
+		return ""
+	}
+	file, err := os.Open(configPath)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+
+	want := "profile " + profile
+	if profile == "default" {
+		want = "default"
+	}
+	inSection := false
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			name := strings.Join(strings.Fields(line[1:len(line)-1]), " ")
+			inSection = name == want
+			continue
+		}
+		if !inSection {
+			continue
+		}
+		if key, val, ok := strings.Cut(line, "="); ok && strings.EqualFold(strings.TrimSpace(key), "region") {
+			region := strings.TrimSpace(val)
+			if validRegion(region) {
+				return region
+			}
+			return ""
+		}
+	}
+	return ""
+}

@@ -23,6 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/providerallowlist"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
@@ -54,6 +55,9 @@ type LaunchInputContext struct {
 	// shared home, which in the account mode is the sandbox account's (ID-20).
 	SharedCredentialHome string
 	CallBroker           *CallBrokerLaunchInput
+	LoopholeName         string
+	ProviderAllowlist    *providerallowlist.LaunchInput
+	UnnarrowedService    bool
 }
 
 // CallBrokerLaunchInput is the shared private launch-input contract consumed
@@ -189,6 +193,16 @@ func launchInputProducers() map[string]LaunchInputProducer {
 			StateDir: func(LaunchInputContext) string { return loopholes.StateDirFor("mcp-auth-broker") },
 			Report:   (*Options).noteMCPAuthShare,
 		},
+		providerallowlist.ProducerName: {
+			Produce: produceProviderModelAllowlist,
+			StateDir: func(ctx LaunchInputContext) string {
+				if ctx.LoopholeName == "" {
+					return ""
+				}
+				return loopholes.StateDirFor(ctx.LoopholeName)
+			},
+			Report: (*Options).reportProviderModelAllowlist,
+		},
 		"call-broker-scope": {
 			Produce: func(ctx LaunchInputContext) ([]byte, error) {
 				if ctx.CallBroker == nil || ctx.CallBroker.Version != "yolo.call-broker-launch/2" {
@@ -245,7 +259,17 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 			launchInput + "'; it was not started. Use a yolo build that registers this core-owned producer, then retry.[/red]")
 		return false
 	}
-	frozen := LaunchInputContext{Container: cname, Workspace: o.Workspace, Home: o.homeDir(), Runtime: o.runtime, PackTree: o.packTree, ApprovedScopes: cloneApprovedScopes(o.approvedScopes)}
+	frozen := LaunchInputContext{
+		Container:         cname,
+		Workspace:         o.Workspace,
+		Home:              o.homeDir(),
+		Runtime:           o.runtime,
+		PackTree:          o.packTree,
+		ApprovedScopes:    cloneApprovedScopes(o.approvedScopes),
+		LoopholeName:      lp.Name,
+		ProviderAllowlist: o.launchInputAllowlists[lp.Name],
+		UnnarrowedService: snapshotSettingBool(o.settingsSnapshots[lp.Name], "unnarrowed"),
+	}
 	if launchInput == "call-broker-scope" {
 		input, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, o.approvedHTTPBindings)
 		if err != nil {
@@ -294,7 +318,8 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 		frozen.SharedCredentialDir = o.launchInputMCP.SharedCredentialDir
 		frozen.SharedCredentialHome = o.launchInputMCP.SharedCredentialHome
 	}
-	if producer.Produce == nil || producer.StateDir == nil || len(o.launchInputMountArgv) == 0 {
+	requiresMountProof := o.runtime != hostNotchRuntime && o.runtime != "macos-user"
+	if producer.Produce == nil || producer.StateDir == nil || (requiresMountProof && len(o.launchInputMountArgv) == 0) {
 		o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' has no verified private launch-input destination and complete jail mount argv; it was not started. Wire the core producer and full assembled mount topology before retrying.[/red]")
 		return false
 	}
@@ -328,11 +353,13 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 	if deferPreparedHTTPProducer {
 		pathsToProve = append(pathsToProve, dest+".prepared")
 	}
-	for _, privatePath := range pathsToProve {
-		if err := launchInputOutsideJail(privatePath, o.launchInputMountArgv); err != nil {
-			o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' cannot prove its private launch input " + richtext.Escape(privatePath) +
-				" is outside every jail mount (" + richtext.Escape(err.Error()) + "); it was not started. Remove the overlapping mount, or create the missing path, and retry.[/red]")
-			return false
+	if requiresMountProof {
+		for _, privatePath := range pathsToProve {
+			if err := launchInputOutsideJail(privatePath, o.launchInputMountArgv); err != nil {
+				o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' cannot prove its private launch input " + richtext.Escape(privatePath) +
+					" is outside every jail mount (" + richtext.Escape(err.Error()) + "); it was not started. Remove the overlapping mount, or create the missing path, and retry.[/red]")
+				return false
+			}
 		}
 	}
 	if !deferPreparedHTTPProducer {

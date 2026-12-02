@@ -517,6 +517,7 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 	// (docs/design/model-lists-and-pickers.md MM-D5, MM-D29): over the same selected set and the
 	// same composition, with the profiles resolved as the launch resolves them.
 	unnarrowedMenuReport(r, loaded, merged, userProfiles)
+	providerModelAllowlistReport(r, prediction, merged)
 	// Which per-model OpenRouter pins no request to their provider can carry, over the same
 	// composition, so a pin that does nothing is named rather than silently accepted.
 	inertRoutingReport(r, loaded, merged)

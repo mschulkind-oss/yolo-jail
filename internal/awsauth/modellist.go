@@ -43,6 +43,12 @@ import (
 // LEGACY (its `modelLifecycle`), on its own entry and on every profile it backs, and a profile's
 // creation time (`createdAt`, normalized to UTC). An id callable on demand has no date.
 
+// Model kind values persisted on BedrockModel (MA-D5).
+const (
+	ModelKindFoundationModel  = "foundation-model"
+	ModelKindInferenceProfile = "inference-profile"
+)
+
 // BedrockModel is one entry of a fetched Bedrock list.
 type BedrockModel struct {
 	// ID is the id an agent sends: a foundation model id, or an inference profile id.
@@ -56,6 +62,12 @@ type BedrockModel struct {
 	// Created is an inference profile's creation time as AWS gives it, in RFC 3339 at UTC to the
 	// second (createdTime), "" for an id callable on demand or a time that did not parse.
 	Created string `json:"created,omitempty"`
+	// Kind is ModelKindFoundationModel or ModelKindInferenceProfile (MA-D5). Empty on cache
+	// entries written before this field existed.
+	Kind string `json:"kind,omitempty"`
+	// BackingModels lists the distinct, sorted foundation-model IDs that AWS's
+	// ListInferenceProfiles declares back an inference-profile entry (MA-D5).
+	BackingModels []string `json:"backing_models,omitempty"`
 }
 
 // ModelList is one region's fetched list, as fetched and as cached.
@@ -64,6 +76,20 @@ type ModelList struct {
 	Region      string         `json:"region"`
 	FetchedAtMS int64          `json:"fetched_at_ms"`
 	Models      []BedrockModel `json:"models"`
+}
+
+// HasKindMetadata reports whether every entry in l carries its Kind (and for inference profiles,
+// its BackingModels), distinguishing fresh-schema caches from legacy entries written before MA-D5.
+func (l ModelList) HasKindMetadata() bool {
+	for _, m := range l.Models {
+		if m.Kind == "" {
+			return false
+		}
+		if m.Kind == ModelKindInferenceProfile && len(m.BackingModels) == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // FetchedAt is when the list was fetched.
@@ -288,7 +314,8 @@ func JoinModels(models []FoundationModel, profiles []InferenceProfile) []Bedrock
 			text[m.ModelArn] = m
 		}
 		if hasFold(m.InferenceTypesSupported, "ON_DEMAND") {
-			add(BedrockModel{ID: m.ModelID, Vendor: vendorOf(m), Name: m.ModelName, Legacy: m.legacy()})
+			add(BedrockModel{ID: m.ModelID, Vendor: vendorOf(m), Name: m.ModelName, Legacy: m.legacy(),
+				Kind: ModelKindFoundationModel})
 		}
 	}
 	for _, p := range profiles {
@@ -296,6 +323,10 @@ func JoinModels(models []FoundationModel, profiles []InferenceProfile) []Bedrock
 			(p.Status != "" && !strings.EqualFold(p.Status, "ACTIVE")) {
 			continue
 		}
+		var primary FoundationModel
+		var matched bool
+		backingSeen := map[string]bool{}
+		var backingIDs []string
 		for _, backing := range p.Models {
 			m, ok := text[backing.ModelArn]
 			if !ok {
@@ -304,14 +335,30 @@ func JoinModels(models []FoundationModel, profiles []InferenceProfile) []Bedrock
 			if !ok {
 				continue
 			}
-			name := p.InferenceProfileName
-			if name == "" {
-				name = m.ModelName
+			if !matched {
+				primary = m
+				matched = true
 			}
-			add(BedrockModel{ID: p.InferenceProfileID, Vendor: vendorOf(m), Name: name, Legacy: m.legacy(),
-				Created: createdTime(p.CreatedAt)})
-			break
+			bid := m.ModelID
+			if bid == "" {
+				bid = foundationModelID(backing.ModelArn)
+			}
+			if bid != "" && !backingSeen[bid] {
+				backingSeen[bid] = true
+				backingIDs = append(backingIDs, bid)
+			}
 		}
+		if !matched {
+			continue
+		}
+		sort.Strings(backingIDs)
+		name := p.InferenceProfileName
+		if name == "" {
+			name = primary.ModelName
+		}
+		add(BedrockModel{ID: p.InferenceProfileID, Vendor: vendorOf(primary), Name: name,
+			Legacy: primary.legacy(), Created: createdTime(p.CreatedAt),
+			Kind: ModelKindInferenceProfile, BackingModels: backingIDs})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Vendor != out[j].Vendor {

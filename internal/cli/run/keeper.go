@@ -341,6 +341,7 @@ func newKeeper(plan *keeperPlan, seams KeeperSeams, progress, lifeline, lock *os
 			o.mcpCallbackGeneration = plan.LaunchInputMCP.SignIn.CallbackGeneration
 		}
 	}
+	o.launchInputAllowlists = cloneLaunchInputAllowlists(plan.LaunchInputAllowlists)
 	o.mcpCallbackLeases = append([]mcpsignin.CallbackLease(nil), plan.CallbackLeases...)
 	o.settingsPrepared = plan.SettingsPrepared
 	o.settingsFrozen = plan.Settings

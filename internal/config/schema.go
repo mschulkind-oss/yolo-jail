@@ -495,6 +495,7 @@ func ReadableSchemaKeys() []SchemaKey {
 		{Path: "providers.*.api_key_env_name", Scope: user, Type: SchemaTypeMixed},
 		{Path: "providers.*.platform", Scope: user, Type: SchemaTypeString},
 		{Path: "providers.*.inherits", Scope: user, Type: SchemaTypeString},
+		{Path: "providers.*.models_only", Scope: user, Type: SchemaTypeBoolean},
 		{Path: "providers.*.capabilities", Scope: user, Type: SchemaTypeList},
 		{Path: "providers.*.capabilities.*", Scope: user, Type: SchemaTypeString},
 		{Path: "providers.*.wire_api", Scope: user, Type: SchemaTypeString},
@@ -567,6 +568,7 @@ func readableProviderScope(path string) SchemaScope {
 		"providers.*.name", "providers.*.alias", "providers.*.model", "providers.*.via",
 		"providers.*.base_url", "providers.*.wire_api", "providers.*.api_key_env_name",
 		"providers.*.platform", "providers.*.endpoints", "providers.*.variants", "providers.*.inherits",
+		"providers.*.models_only",
 	} {
 		if path == prefix || strings.HasPrefix(path, prefix+".") {
 			return SchemaScopeUserOnly
@@ -643,7 +645,7 @@ func legacySchemaType(path string) SchemaType {
 		"devices", "packages.*.outputs", "packages.*.platforms", "host_path", "host_files":
 		return SchemaTypeList
 	case "mounts.*.optional", "programs.autoprune", "programs.overrides.*.prebuilt", "profiles.*.enforce_models",
-		"gpu.enabled", "gpu.seccomp_unconfined", "gpu.vaapi", "providers.*.models.*.reasoning", "loopholes.*.enabled",
+		"gpu.enabled", "gpu.seccomp_unconfined", "gpu.vaapi", "providers.*.models_only", "providers.*.models.*.reasoning", "loopholes.*.enabled",
 		"host_floor.*", "workspace_packs.*":
 		return SchemaTypeBoolean
 	case "providers.*.models.*.context_window", "providers.*.models.*.max_tokens",

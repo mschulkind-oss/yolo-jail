@@ -374,8 +374,8 @@ func TestTheCacheIsKeyedByProfile(t *testing.T) {
 	if len(state.Credentials) != 2 {
 		t.Fatalf("cache holds %d entries, want 2: %v", len(state.Credentials), state.Credentials)
 	}
-	if state.Credentials["alpha"].AccessKeyID != "ASIAALPHA" ||
-		state.Credentials["beta"].AccessKeyID != "ASIABETA" {
+	if state.Credentials[CacheKey("alpha", a.Config.Narrowing)].AccessKeyID != "ASIAALPHA" ||
+		state.Credentials[CacheKey("beta", beta.Config.Narrowing)].AccessKeyID != "ASIABETA" {
 		t.Errorf("entries crossed: %v", state.Credentials)
 	}
 	// And alpha still serves warm without a third mint.
@@ -385,6 +385,55 @@ func TestTheCacheIsKeyedByProfile(t *testing.T) {
 	}
 	if got.Decision != DecisionCached || calls.Load() != 2 {
 		t.Errorf("decision = %q after %d mints, want cached after 2", got.Decision, calls.Load())
+	}
+}
+
+// TestTheCacheKeepsTwoDigestsForOneProfileSideBySide pins MA-D9: two jails on the same AWS
+// profile with different session policies (e.g. different model allowlists) keep their minted
+// credentials side by side in the shared cache without evicting each other.
+func TestTheCacheKeepsTwoDigestsForOneProfileSideBySide(t *testing.T) {
+	var calls atomic.Int32
+	polA := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*","Resource":"*"},{"Sid":"YoloModelAllowlist","Effect":"Deny","Action":"bedrock:*","NotResource":["arn:aws:bedrock:*::foundation-model/a"]}]}`
+	polB := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*","Resource":"*"},{"Sid":"YoloModelAllowlist","Effect":"Deny","Action":"bedrock:*","NotResource":["arn:aws:bedrock:*::foundation-model/b"]}]}`
+	cfgA := Config{Profile: "shared", Narrowing: Narrowing{Kind: NarrowSessionPolicy, RoleARN: "arn:aws:iam::123456789012:role/R", SessionPolicy: polA}}
+	cfgB := Config{Profile: "shared", Narrowing: Narrowing{Kind: NarrowSessionPolicy, RoleARN: "arn:aws:iam::123456789012:role/R", SessionPolicy: polB}}
+	assumeBody := func(key string, exp time.Time) string {
+		return `{"Credentials":{"AccessKeyId":"` + key + `","SecretAccessKey":"S","SessionToken":"T","Expiration":"` + exp.UTC().Format(time.RFC3339) + `"}}`
+	}
+	a, now := testBroker(t, cfgA, nil)
+	a.Minter.Run = func(_ context.Context, _ []string) Output {
+		calls.Add(1)
+		return Output{Stdout: assumeBody("ASIAPOLA", now.Add(time.Hour)), Spawned: true}
+	}
+	b := a
+	b.Config = cfgB
+	b.Minter.Run = func(_ context.Context, _ []string) Output {
+		calls.Add(1)
+		return Output{Stdout: assumeBody("ASIAPOLB", now.Add(time.Hour)), Spawned: true}
+	}
+	if _, err := a.Fetch(context.Background(), "jail-a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Fetch(context.Background(), "jail-b"); err != nil {
+		t.Fatal(err)
+	}
+	state, err := loadState(a.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Credentials) != 2 {
+		t.Fatalf("cache holds %d entries, want 2: %v", len(state.Credentials), state.Credentials)
+	}
+	gotA, err := a.Fetch(context.Background(), "jail-a")
+	if err != nil || gotA.Decision != DecisionCached || gotA.Credential.AccessKeyID != "ASIAPOLA" {
+		t.Fatalf("jail-a second fetch = (%+v, %v), want cached ASIAPOLA", gotA, err)
+	}
+	gotB, err := b.Fetch(context.Background(), "jail-b")
+	if err != nil || gotB.Decision != DecisionCached || gotB.Credential.AccessKeyID != "ASIAPOLB" {
+		t.Fatalf("jail-b second fetch = (%+v, %v), want cached ASIAPOLB", gotB, err)
+	}
+	if calls.Load() != 2 {
+		t.Errorf("total mints = %d, want 2 (no eviction between digests)", calls.Load())
 	}
 }
 

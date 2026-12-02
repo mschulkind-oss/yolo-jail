@@ -50,6 +50,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/awsauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/providerallowlist"
 )
 
 // LoopholeName is the name the shipped pack gives this loophole, so a refusal can
@@ -79,6 +80,8 @@ func Main(argv []string) int {
 	socket := fs.String("socket", "", "Unix socket to bind (behind yolo's front)")
 	settingsPath := fs.String("settings", "",
 		"Resolved settings file written by yolo (the manifest's {settings} token)")
+	launchInputPath := fs.String("launch-input", "",
+		"Private per-launch model allowlist file written by yolo (the manifest's {launch_input} token)")
 	statePath := fs.String("state-file", defaultStatePath(), "Minted-credential cache")
 	noBackground := fs.Bool("no-background-refresh", false, "Disable the proactive minter")
 	refreshInterval := fs.Duration("refresh-interval", 0,
@@ -123,8 +126,8 @@ func Main(argv []string) int {
 	// prepare runs `aws --version`, and released once nothing is left to refuse.
 	hostservice.ProtectStartupReason()
 	broker, rc := prepare(spawnOptions{
-		SettingsPath: *settingsPath, StatePath: *statePath, AWSBinary: *awsBinary,
-		ConfigPath: awsauth.DefaultConfigPath(), Runner: runner,
+		SettingsPath: *settingsPath, LaunchInputPath: *launchInputPath, StatePath: *statePath,
+		AWSBinary: *awsBinary, ConfigPath: awsauth.DefaultConfigPath(), Runner: runner,
 	}, os.Stderr)
 	if rc != 0 {
 		return rc
@@ -287,11 +290,12 @@ func writeSettingsCheckRefusal(out io.Writer, reason, remedy string) int {
 
 // spawnOptions is what prepare needs, named rather than passed as six strings.
 type spawnOptions struct {
-	SettingsPath string
-	StatePath    string
-	AWSBinary    string
-	ConfigPath   string
-	Runner       awsauth.Runner
+	SettingsPath    string
+	LaunchInputPath string
+	StatePath       string
+	AWSBinary       string
+	ConfigPath      string
+	Runner          awsauth.Runner
 }
 
 // prepare makes every SPAWN DECISION and returns the broker to serve with, or a
@@ -344,13 +348,34 @@ func prepare(opts spawnOptions, log io.Writer) (awsauth.Broker, int) {
 		return awsauth.Broker{}, 1
 	}
 
+	var allowlist *providerallowlist.LaunchInput
+	if opts.LaunchInputPath != "" {
+		allowlist, err = providerallowlist.ReadFile(opts.LaunchInputPath)
+		if err != nil {
+			refuseStartup(log, "configuration", "The per-launch model allowlist file could not be read.",
+				"Retry the launch so yolo regenerates the private launch input.")
+			return awsauth.Broker{}, 2
+		}
+	}
+
 	reportStartup(log, config, opts.ConfigPath)
-	return awsauth.Broker{
+	broker := awsauth.Broker{
 		StatePath: opts.StatePath,
 		LockPath:  filepath.Join(filepath.Dir(opts.StatePath), awsauth.LockFileName),
 		Config:    config,
 		Minter:    awsauth.Minter{Run: opts.Runner, Binary: opts.AWSBinary},
-	}, 0
+	}
+	if allowlist != nil && allowlist.Enforced {
+		if config.Narrowing.Kind == awsauth.NarrowNone {
+			// MA-D14: unnarrowed skips AssumeRole so no session policy can be attached.
+			fmt.Fprintln(log, "aws-auth: model allowlist is active, but allow.aws-auth.unnarrowed is true (no AssumeRole) — AWS does not enforce the model list")
+		} else {
+			resolver := newAllowlistResolver(allowlist, opts.StatePath, opts.ConfigPath, opts.Runner, opts.AWSBinary, log)
+			broker.ResolveConfig = resolver.Resolve
+			broker.CachedConfig = resolver.Cached
+		}
+	}
+	return broker, 0
 }
 
 func refuseStartup(log io.Writer, class, reason, remedy string) {

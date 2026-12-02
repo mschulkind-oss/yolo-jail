@@ -43,6 +43,13 @@ type Event struct {
 	ErrorCode   string
 }
 
+// CacheKey keys the shared credential cache by profile AND narrowing digest (MA-D9), so two
+// jails sharing a profile with different session policies (e.g. different model allowlists)
+// keep their minted entries side by side instead of evicting each other.
+func CacheKey(profile string, narrowing Narrowing) string {
+	return profile + "#" + narrowing.Digest()
+}
+
 // Broker owns the cache and serializes every mint through LockPath. Several
 // Broker values and several processes coordinate when they name the same paths.
 type Broker struct {
@@ -50,6 +57,13 @@ type Broker struct {
 	LockPath  string
 	Config    Config
 	Minter    Minter
+	// ResolveConfig, when non-nil, computes the effective Config (such as composing a
+	// per-launch model allowlist session policy) before looking up the cache or minting.
+	// A refusal is returned without running `aws sts assume-role` (MA-D8, MA-D10).
+	ResolveConfig func(ctx context.Context, base Config) (Config, error)
+	// CachedConfig, when non-nil beside ResolveConfig, returns the already-resolved Config
+	// without blocking or contacting AWS, for lock-free RemintDue/Current/Status checks.
+	CachedConfig func() (Config, bool)
 	// RemintLead overrides the package default. A cached credential with less than
 	// this remaining is re-minted.
 	RemintLead time.Duration
@@ -90,13 +104,27 @@ func (b Broker) TickInterval() time.Duration { return b.lead() / 2 }
 // narrower configuration, and the reverse must not silently serve something narrower
 // than asked for either.
 func (b Broker) warm(cred Credential) bool {
+	return b.warmFor(b.Config, cred)
+}
+
+func (b Broker) warmFor(cfg Config, cred Credential) bool {
 	if !cred.Complete() {
 		return false
 	}
-	if cred.NarrowingDigest != b.Config.Narrowing.Digest() {
+	if cred.NarrowingDigest != cfg.Narrowing.Digest() {
 		return false
 	}
 	return cred.ExpiresAt().Sub(b.now()) > b.lead()
+}
+
+func (b Broker) snapshotConfig() (Config, bool) {
+	if b.ResolveConfig != nil {
+		if b.CachedConfig != nil {
+			return b.CachedConfig()
+		}
+		return Config{}, false
+	}
+	return b.Config, true
 }
 
 // RemintDue is the PROACTIVE MINTER'S DECISION FUNCTION: true when the ticker
@@ -110,12 +138,16 @@ func (b Broker) RemintDue() bool {
 	if b.Config.Profile == "" {
 		return false
 	}
+	cfg, resolved := b.snapshotConfig()
+	if !resolved {
+		return true
+	}
 	state, _ := loadState(b.StatePath)
-	cred, ok := state.Credentials[b.Config.Profile]
+	cred, ok := state.Credentials[CacheKey(cfg.Profile, cfg.Narrowing)]
 	if !ok {
 		return true
 	}
-	return !b.warm(cred)
+	return !b.warmFor(cfg, cred)
 }
 
 // Fetch returns a servable credential, minting at most once.
@@ -145,8 +177,18 @@ func (b Broker) Fetch(ctx context.Context, caller string) (Result, error) {
 		return Result{}, &MintError{Kind: FailureUnavailable, Code: "NotConfigured",
 			Message: "the aws-auth service has no resolved profile and narrowing"}
 	}
+	cfg := b.Config
+	if b.ResolveConfig != nil {
+		var err error
+		cfg, err = b.ResolveConfig(ctx, b.Config)
+		if err != nil {
+			b.emit(caller, Result{}, err)
+			return Result{}, err
+		}
+	}
+	key := CacheKey(cfg.Profile, cfg.Narrowing)
 	if state, err := loadState(b.StatePath); err == nil {
-		if cred, ok := state.Credentials[b.Config.Profile]; ok && b.warm(cred) {
+		if cred, ok := state.Credentials[key]; ok && b.warmFor(cfg, cred) {
 			result := Result{Credential: cred, Decision: DecisionCached}
 			b.emit(caller, result, nil)
 			return result, nil
@@ -156,12 +198,12 @@ func (b Broker) Fetch(ctx context.Context, caller string) (Result, error) {
 	var result Result
 	err := b.withLock(func() error {
 		state, _ := loadState(b.StatePath)
-		if cred, ok := state.Credentials[b.Config.Profile]; ok && b.warm(cred) {
+		if cred, ok := state.Credentials[key]; ok && b.warmFor(cfg, cred) {
 			result = Result{Credential: cred, Decision: DecisionWaited}
 			return nil
 		}
 		minter := b.Minter
-		minter.Config = b.Config
+		minter.Config = cfg
 		if minter.Now == nil {
 			minter.Now = b.Now
 		}
@@ -169,7 +211,7 @@ func (b Broker) Fetch(ctx context.Context, caller string) (Result, error) {
 		if err != nil {
 			return err
 		}
-		state.Credentials[b.Config.Profile] = cred
+		state.Credentials[key] = cred
 		if err := writeState(b.StatePath, state, !b.NoCreateDir); err != nil {
 			return err
 		}
@@ -184,13 +226,17 @@ func (b Broker) Fetch(ctx context.Context, caller string) (Result, error) {
 }
 
 // Current is a lock-free snapshot of the cached credential for the configured
-// profile, WITHOUT minting. The status view and the self-check read it.
+// profile and narrowing digest, WITHOUT minting. The status view and the self-check read it.
 func (b Broker) Current() (Credential, bool) {
+	cfg, resolved := b.snapshotConfig()
+	if !resolved {
+		return Credential{}, false
+	}
 	state, err := loadState(b.StatePath)
 	if err != nil {
 		return Credential{}, false
 	}
-	cred, ok := state.Credentials[b.Config.Profile]
+	cred, ok := state.Credentials[CacheKey(cfg.Profile, cfg.Narrowing)]
 	return cred, ok
 }
 
@@ -199,9 +245,13 @@ func (b Broker) Current() (Credential, bool) {
 // `yolo check` line and an audit record are built from, and neither has any use for
 // the secret.
 func (b Broker) Status() map[string]any {
+	cfg, _ := b.snapshotConfig()
+	if cfg.Profile == "" {
+		cfg = b.Config
+	}
 	view := map[string]any{
-		"profile":   b.Config.Profile,
-		"narrowing": string(b.Config.Narrowing.Kind),
+		"profile":   cfg.Profile,
+		"narrowing": string(cfg.Narrowing.Kind),
 		"cached":    false,
 	}
 	cred, ok := b.Current()
@@ -213,7 +263,7 @@ func (b Broker) Status() map[string]any {
 	view["expires_at"] = cred.ExpiresAtMS
 	view["minted_at"] = cred.MintedAtMS
 	view["remaining_seconds"] = int64(cred.ExpiresAt().Sub(b.now()) / time.Second)
-	view["remint_due"] = !b.warm(cred)
+	view["remint_due"] = !b.warmFor(cfg, cred)
 	return view
 }
 

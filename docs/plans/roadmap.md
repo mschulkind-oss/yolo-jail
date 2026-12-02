@@ -188,16 +188,14 @@ needs a ruling or a Mac sits in the others.
      `mcp_servers.agentcore-web-search = "off"`). Ready for its companion implementation plan and
      build.
    - [Bedrock credential model allowlist (`MA-D1`–`MA-D15`)](../design/model-allowlist.md#14-decision-ledger):
-     [OQ-MA1](../design/model-allowlist.md#OQ-MA1)–[OQ-MA3](../design/model-allowlist.md#OQ-MA3)
-     are settled as designer decisions [MA-D13](../design/model-allowlist.md#MA-D13)–[MA-D15](../design/model-allowlist.md#MA-D15)
-     (reversible by the owner): user-scope boolean `providers.<name>.models_only = true` marks the
-     composed menu as the allowed set (never clearing a pack's `only`); `allow.aws-auth.unnarrowed = true`
-     launches with an unsuppressible warning on every launch and in `yolo check` naming
-     `allow.aws-auth.role_arn` (menus and wire bridge still refuse); and `unlisted_background_models`
-     (`codex`, `copilot`) does not lift the Bedrock credential's session policy (AWS refuses off-list
-     background calls, with a launch/`yolo check` note naming both fixes). Next step: complete
-     [model-allowlist-plan.md](../design/model-allowlist-plan.md) against the tree, build, and run
-     the live Bedrock measurements ([§9](../design/model-allowlist.md#9-how-it-is-tested-and-what-done-looks-like)).
+     **BUILT** (`MA-D1`–`MA-D15`, including designer decisions
+     [MA-D13](../design/model-allowlist.md#MA-D13)–[MA-D15](../design/model-allowlist.md#MA-D15)):
+     STS session-policy composer, digest-keyed shared cache, user-scope
+     `providers.<name>.models_only`, core `provider-model-allowlist` launch-input producer,
+     `aws-auth` daemon `--launch-input` wiring, launch/briefing/`yolo check` reporting, and
+     unit tests. Remaining: run the live Bedrock measurements
+     ([§9](../design/model-allowlist.md#9-how-it-is-tested-and-what-done-looks-like)) against a
+     real AWS account.
    - [Provider reachability and model display names (`OQ-PR1`–`OQ-PR5`, `OQ-MN1`–`OQ-MN4`, `PR-D1`–`PR-D2`)](../design/provider-reachability-and-model-names.md#9-decision-ledger):
      **BUILT 2026-12-02** — `refuseUnspeakableProvider` admits any built-in name in
      `built_in_providers.names` or `plans` without a composed `providers` entry (`PR-D1`),

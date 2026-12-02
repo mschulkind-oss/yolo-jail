@@ -103,9 +103,11 @@ cmd = [
   "--socket", "{socket}",
   "--state-file", "{state}/credentials.json",
   "--settings", "{settings}",
+  "--launch-input", "{launch_input}",
 ]
 settings_check = ["yolo", "internal", "daemon", "aws-auth", "--settings-check", "--settings", "{settings}"]
 publishes = "socket"
+launch_input = "provider-model-allowlist"
 launch_check = true
 startup_reason = true
 # A jail's end SIGTERMs this daemon alone and leaves it to finish a mint in flight, whose `aws`
