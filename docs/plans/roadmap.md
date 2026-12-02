@@ -239,16 +239,16 @@ needs a ruling or a Mac sits in the others.
      build the pi slice ([§6.4](../design/agent-directory-map.md#64-exactly-what-ships-in-the-pi-slice) items 1–4 and 6; item 5 is built as `AM-D19`).
    - [Claude Code's hooks modules: moving yolo's Claude footer into an extension (`CM-D1`–`CM-D3`)](../research/claude-code-extensions-footer.md#decision-ledger):
      Step 1 (default-location plugin disclosure `465de3b48`, hooks-module launch clause `043f8e08b`)
-     is built; [OQ-CM1](../research/claude-code-extensions-footer.md#OQ-CM1)–[OQ-CM3](../research/claude-code-extensions-footer.md#OQ-CM3)
+     and step 2 (dormant `packs/claude/skills/yolo/` plugin with `skills_tier = "namespaced"` in
+     `packs/claude/pack.toml`, `{yolo.setup}` in `FOOTER_ARGS`, adapter tests, and offline `claude
+     plugin validate --strict` + `claude plugin test` per `CM-D3`) are built;
+     [OQ-CM1](../research/claude-code-extensions-footer.md#OQ-CM1)–[OQ-CM3](../research/claude-code-extensions-footer.md#OQ-CM3)
      are settled as designer decisions
      [CM-D1](../research/claude-code-extensions-footer.md#CM-D1)–[CM-D3](../research/claude-code-extensions-footer.md#CM-D3)
-     (reversible by the owner): plugin-only default once step 3's human live look passes (yielding
-     to any frozen `yolo internal footer` `statusLine` and printing a deletion hint in `yolo host
-     apply`), showing yolo's status entry beside a user's own `statusLine`, and allowing offline
-     `claude plugin validate --strict` and `claude plugin test` in CI with non-essential traffic
-     disabled. Next step: build step 2 (ship `packs/claude/skills/yolo/` with `skills_tier =
-     "namespaced"` in `packs/claude/pack.toml` and `{yolo.setup}` in `FOOTER_ARGS`, plus adapter
-     tests), then take step 3's human live look before step 4 drops the `statusLine` default.
+     (reversible by the owner). Next step: take step 3's human live look (checking status-entry
+     placement, warning style, keyboard hints, model-id readability, and effort level after the
+     first request) before step 4 drops the `statusLine` default and adds the `yolo host apply`
+     deletion hint.
    - [Installing and managing Claude Code mods (`MOD-D1`–`MOD-D3`)](../research/claude-code-mods-management.md#5-decision-ledger):
      Steps 1–3 (G1 hooks-module disclosure `043f8e08b`, G2 user-guide page `976dfff32`, G10 jail
      root-plugin delivery `8d0e86bf5`) are built;

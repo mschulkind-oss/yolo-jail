@@ -52,6 +52,9 @@ provider_keys.claude = [
 provider_env = { claude = { surface = "claude/settings", pointer = "/env" } }
 agent = "claude"
 name = "claude"
+# Deliver the wrapped footer plugin in skills/yolo/ whole (docs/research/claude-code-extensions-footer.md,
+# CM-D1..CM-D3). Regular pack skills (skills/yolo-claude/) stay flat per PN-D9.
+skills_tier = "namespaced"
 mcp_remote_transports = ["http", "sse"]
 mcp_header_form = "json"
 mcp_sign_in_paste = true

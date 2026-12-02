@@ -954,6 +954,10 @@ func TestBridgedRoutesAreMarked(t *testing.T) {
 		args := extensionArgs(t, extensionSource(t, packNamed(t, packs, a.pack), a.into))
 		return func(env map[string]string) string { return runFooterArgv(t, args, env) }
 	}
+	claudePlugin := func() func(map[string]string) string {
+		args := extensionArgs(t, claudePluginSource(t, packNamed(t, packs, "claude")))
+		return func(env map[string]string) string { return runFooterArgv(t, args, env) }
+	}
 
 	for _, agent := range []struct {
 		bin, pack string
@@ -964,6 +968,7 @@ func TestBridgedRoutesAreMarked(t *testing.T) {
 		expectBridged bool
 	}{
 		{"claude", "claude", statusLine("claude", "settings", t.TempDir()), true},
+		{"claude", "claude", claudePlugin(), true},
 		{"copilot", "copilot", statusLine("copilot", "settings", copilotHome), true},
 		{"pi", "pi", extension(extensionAdapters[0]), false},
 		{"oh-omp", "omp", extension(extensionAdapters[1]), true},
@@ -1069,4 +1074,122 @@ func walkHasKey(v any, key string) bool {
 		}
 	}
 	return false
+}
+
+// claudePluginSource reads the claude pack's shipped hooks module (`skills/yolo/hooks/register.ts`).
+func claudePluginSource(t *testing.T, p *packload.Pack) []byte {
+	t.Helper()
+	src, err := os.ReadFile(filepath.Join(p.Root, "skills", "yolo", "hooks", "register.ts"))
+	if err != nil {
+		t.Fatalf("reading claude footer plugin hooks/register.ts: %v", err)
+	}
+	return src
+}
+
+// TestClaudePluginAdapter pins build step 2 of docs/research/claude-code-extensions-footer.md:
+// the claude pack opts into `skills_tier = "namespaced"` so DeliverPlugin lands its wrapped
+// `yolo` plugin whole, embeds the plugin manifest, hooks manifest, and hooks module, and its
+// `FOOTER_ARGS` renders `{yolo.billing} · {yolo.setup}` through the real renderer.
+func TestClaudePluginAdapter(t *testing.T) {
+	p := packNamed(t, shippedPacks(t), "claude")
+	if !p.Decl.WantsNamespacedSkills() {
+		t.Fatalf("claude pack skills_tier = %q, want \"namespaced\" so DeliverPlugin delivers skills/yolo/ whole", p.Decl.SkillsTier)
+	}
+	for _, rel := range []string{
+		filepath.Join("skills", "yolo", ".claude-plugin", "plugin.json"),
+		filepath.Join("skills", "yolo", "hooks", "hooks.json"),
+		filepath.Join("skills", "yolo", "hooks", "register.ts"),
+		filepath.Join("skills", "yolo", "tests", "footer.test.ts"),
+	} {
+		if _, err := os.Stat(filepath.Join(p.Root, rel)); err != nil {
+			t.Fatalf("claude pack missing %s: %v", rel, err)
+		}
+	}
+	args := extensionArgs(t, claudePluginSource(t, p))
+	cases := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"a bedrock profile in a jail", with(bedrockTables("claude"), "YOLO_VERSION", "0.10.0", "YOLO_SETUP", "podman-self", "CLAUDE_CODE_USE_BEDROCK", "1"),
+			"Bedrock · podman-self"},
+		{"Bedrock switched on outside yolo's profiles", with(bedrockTables("pi"), "YOLO_VERSION", "0.10.0", "YOLO_SETUP", "podman-self", "CLAUDE_CODE_USE_BEDROCK", "1"),
+			"Bedrock (env) · podman-self"},
+		{"the codex profile, which claude reaches through the bridge", with(bedrockTables("x"), "YOLO_USE_PROFILES", `{"claude": "codex"}`, "YOLO_VERSION", "0.10.0", "YOLO_SETUP", "podman-self"),
+			"codex (bridge) · podman-self"},
+		{"no profile and no switch, on the host", map[string]string{},
+			"Claude subscription · host-self"},
+		{"a switch Claude counts as off", with(bedrockTables("pi"), "YOLO_VERSION", "1", "YOLO_SETUP", "podman-self", "CLAUDE_CODE_USE_BEDROCK", "0"),
+			"Claude subscription · podman-self"},
+		{"Claude's own switch order decides between two", with(bedrockTables("pi"), "YOLO_VERSION", "1", "YOLO_SETUP", "podman-self",
+			"CLAUDE_CODE_USE_VERTEX", "true", "CLAUDE_CODE_USE_FOUNDRY", "1"),
+			"Microsoft Foundry (env) · podman-self"},
+		{"a switch yolo has no provider for is still named", with(bedrockTables("pi"), "YOLO_VERSION", "1", "YOLO_SETUP", "podman-self",
+			"CLAUDE_CODE_USE_VERTEX", "yes"),
+			"Vertex AI (env) · podman-self"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := runFooterArgv(t, args, c.env); got != c.want {
+				t.Errorf("claude plugin footer = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// findRealClaude locates the real `claude` binary on PATH, skipping yolo's own lazy launcher
+// under `/.yolo/bin/launch` (whose prepended `--dangerously-skip-permissions` flag `claude
+// plugin test` refuses, and which would try to materialize into a test's blank HOME).
+func findRealClaude() (string, bool) {
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" {
+			continue
+		}
+		if strings.HasSuffix(filepath.ToSlash(filepath.Clean(dir)), "/.yolo/bin/launch") {
+			continue
+		}
+		candidate := filepath.Join(dir, "claude")
+		info, err := os.Stat(candidate)
+		if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
+			continue
+		}
+		return candidate, true
+	}
+	return "", false
+}
+
+// TestClaudeFooterPluginValidateAndTest runs Claude Code's own offline validator and mod test
+// runner against the materialized `packs/claude/skills/yolo` source tree (CM-D3). Skips when
+// `claude` is not installed on the machine; runs offline with non-essential traffic and
+// telemetry disabled and a private HOME and TMPDIR.
+func TestClaudeFooterPluginValidateAndTest(t *testing.T) {
+	claudeBin, ok := findRealClaude()
+	if !ok {
+		t.Skip("real claude binary is not on PATH; skipping offline claude plugin validate/test (CM-D3)")
+	}
+	pluginDir := filepath.Join(packNamed(t, shippedPacks(t), "claude").Root, "skills", "yolo")
+	env := []string{
+		"PATH=/usr/bin:/bin",
+		"HOME=" + t.TempDir(),
+		"TMPDIR=" + t.TempDir(),
+		"YOLO_NO_LAUNCH_FLAGS=1",
+		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+		"DISABLE_TELEMETRY=1",
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"validate --strict", []string{"plugin", "validate", "--strict", pluginDir}},
+		{"test", []string{"plugin", "test", pluginDir}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command(claudeBin, tc.args...)
+			cmd.Env = env
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("claude %v failed: %v\n%s", tc.args, err, out)
+			}
+		})
+	}
 }

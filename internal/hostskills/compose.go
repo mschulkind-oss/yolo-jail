@@ -294,7 +294,12 @@ func ComposeHostSkillsFor(packs []*packload.Pack, homeDir string, delivers Deliv
 				byDir[dir] = d
 				order = append(order, dir)
 			}
-			d.Layers = append(d.Layers, base)
+			// A slot exposes the destination, not a skills source: wrapped plugins belong to
+			// the [[skills]] contributions below, or a pack that both exposes a slot and
+			// contributes a wrapped plugin to it would claim its own plugin name twice.
+			slotLayer := base
+			slotLayer.Plugins = nil
+			d.Layers = append(d.Layers, slotLayer)
 			for _, r := range s.Reserved {
 				if !d.IsReserved(r) {
 					d.Reserved = append(d.Reserved, r)

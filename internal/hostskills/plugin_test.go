@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/pluginpack"
 )
 
@@ -647,4 +648,55 @@ func treeListing(t *testing.T, root string) string {
 		return nil
 	})
 	return strings.Join(out, "\n")
+}
+
+// TestComposeHostSkillsSlotAndPluginDoNotDoubleDeliver pins that a pack both exposing a
+// skills slot (`[[exposes]]`) and contributing a wrapped plugin to that slot (`[[skills]]`)
+// under `skills_tier = "namespaced"` delivers the plugin once rather than claiming its own
+// plugin name twice and self-colliding.
+func TestComposeHostSkillsSlotAndPluginDoNotDoubleDeliver(t *testing.T) {
+	packRoot := filepath.Join(t.TempDir(), "agent")
+	for rel, body := range map[string]string{
+		"pack.toml": `name = "agent"
+agent = "agent"
+skills_tier = "namespaced"
+
+[[exposes]]
+name = "skills"
+into = ".agent/skills"
+
+[[skills]]
+to = "agent/skills"
+`,
+		"skills/yolo/.claude-plugin/plugin.json": `{"name":"yolo","version":"0.1.0"}`,
+		"skills/yolo/hooks/hooks.json":           `{"modules":["./register.ts"]}`,
+		"skills/yolo/hooks/register.ts":          "export const register = () => {};\n",
+	} {
+		p := filepath.Join(packRoot, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, problems := packload.LoadDir(packRoot, "agent")
+	if len(problems) > 0 {
+		t.Fatalf("LoadDir problems: %v", problems)
+	}
+	packs, _ := packload.ResolveDestinations([]*packload.Pack{p})
+	home := t.TempDir()
+	dests := ComposeHostSkills(packs, home)
+	results, err := RenderHostSkills(dests, composeReq(t), false)
+	if err != nil {
+		t.Fatalf("RenderHostSkills: %v", err)
+	}
+	for _, r := range results {
+		if r.Action == ActionRefused {
+			t.Fatalf("plugin delivery refused (self-collision): %+v", r)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, ".agent", "skills", "yolo", "hooks", "register.ts")); err != nil {
+		t.Fatalf("wrapped plugin was not delivered: %v", err)
+	}
 }

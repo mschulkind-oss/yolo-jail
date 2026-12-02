@@ -231,7 +231,10 @@ The mechanics behind each of these are in
   `mkdir -p /tmp/real && ln -sfn /tmp/real /tmp/link && TMPDIR=/tmp/link go test -short ./...`; fix by
   handing out `EvalSymlinks(t.TempDir())` where the path is MINTED.
 - **No agent tests.** Automated tests must never start `claude`/`copilot`/`codex`/etc. interactively or make
-  API calls. `--version` probes only.
+  API calls. `--version` probes only, with one offline carve-out: `claude plugin validate --strict` and
+  `claude plugin test` against the real `claude` binary with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`,
+  `DISABLE_TELEMETRY=1`, and `YOLO_NO_LAUNCH_FLAGS=1` ([CM-D3](docs/research/claude-code-extensions-footer.md#CM-D3);
+  `footer.TestClaudeFooterPluginValidateAndTest`).
 - **Nested-jail verification is mandatory** for `cmd/` and `internal/` changes ([Workflow](#workflow)
   step 2), **except for two classes it gives a FREE GREEN however broken the change is.** Podman-in-podman
   forces `--net=host` and `--userns=host`, so a nested jail can verify neither **reachability**

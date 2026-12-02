@@ -1,0 +1,8 @@
+{
+  "name": "yolo",
+  "version": "0.1.0",
+  "description": "Shows yolo-jail's billing route, setup, model, and effort level in Claude Code's footer.",
+  "author": {
+    "name": "yolo-jail"
+  }
+}
