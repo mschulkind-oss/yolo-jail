@@ -1,0 +1,9 @@
+{
+  "id": "test-fast",
+  "label": "just test-fast passes under tmp-leak-gate",
+  "command": ["just", "test-fast"],
+  "scope": "tree",
+  "tier": "heavy",
+  "timeout_ms": 900000,
+  "reads": ["cmd/", "internal/", "packs/", "integration/", "scripts/", "go.mod", "go.sum", "vendor/"]
+}

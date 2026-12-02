@@ -1,0 +1,10 @@
+{
+  "id": "vantage-docs",
+  "label": "Vantage documentation checks pass",
+  "command": ["sh", "scripts/vantage-check.sh"],
+  "scope": "tree",
+  "tier": "fast",
+  "budget_ms": 3000,
+  "tools": ["uvx"],
+  "reads": ["docs/", ".vantage.toml"]
+}
