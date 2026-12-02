@@ -2,7 +2,7 @@
 title: "Managed MCP sign-in: synthetic acceptance coverage"
 date: 2026-11-18
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Complete candidate gates and independent review, then obtain separate native/rootless/Mac/provider witnesses before claiming runtime success"
 depends-on: [managed-mcp-sign-in.md, managed-mcp-sign-in-plan.md]
 tags: [mcp, testing, acceptance, verification]
