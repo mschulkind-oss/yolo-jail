@@ -2,6 +2,7 @@
 title: "Implementation plan: scoped operation-broker policy"
 status: accepted
 stage: DECIDED
+planning-actions: none
 next: "U7 and U8 are built for the generic CLI and HTTP fronts (bundle decisions, hold, lifecycle through the real Main, 100 s connection budget); U9 (declaration-owned contexts and AWS routes) is built for the CLI front; declaration-owned scope rows (H1–H5, H8, H12, A2d) and the scoped-ask producer that lets a real-Main process carry scoped asks remain (U12), as do the GitHub-dependent rows (C7c, C7i–C7k, H17, H18a, H18b, with U11); next unit is U10"
 depends-on:
   - scoped-broker-policy.md
@@ -16,6 +17,7 @@ summary: "Source-grounded implementation units for the common Git, GitHub, AWS a
 
 **Written against:** `62c2f84aa6b294cae0272e73007b2871a83de5db`, 2026-11-17. The publication baseline has the same runtime trees as the planner's `15da1299ffe8c65db4a3f2beef9f8421dabbb99c` source-read baseline.
 **Design:** [Scoped broker policy](scoped-broker-policy.md), accepted but unbuilt; [SBP-D1–D37](scoped-broker-policy.md#decision-ledger) and closed [OQ-SBP1=B](scoped-broker-policy.md#OQ-SBP1) are binding. **Designer:** the original design author. **Planner:** this source-read/artifact-only pass. **Implementer:** a future independently materialized candidate writer, not this session.
+**Design stamped at:** 64b36154fe3e5645e7b10336a8615fdc6dc54dd8
 
 **Readiness:** complete, focused-reviewed build hand-off; accepted and unbuilt. This revision incorporates all six major findings and R1–R7 of the accepted author repair, its fixed V6/V7 fallbacks, all 144 acceptance IDs and the five focused-review publication corrections. Candidate admission and U1 remain the first implementation steps. Publication is not code authorization, runtime acceptance or reference graduation; fresh independent code review and applicable final-tree gates remain required.
 
@@ -113,6 +115,49 @@ Existing paths below were inspected by source read; new paths are explicitly mar
 | Classifier protocol | Step CLI/HTTP classifier version together; typed ordered read cells/descriptions | Zero declared read cells use the derived implicit read only if the existing read grant kind exists; one absorbs an uncelled read; many require a named declared read cell. Zero with no grant kind has no read authority. Cell/description additions are optional; old protocol remains valid except withheld lookup must refuse. Native Git/GH wire versions are not rewritten; generic classifier /1 normal compatibility, the observed-advertisement /2 upgrade for typed reads, and /2 withheld fact behavior are explicit below ([SBP-D37](scoped-broker-policy.md#SBP-D37)). Reject unknown/duplicate JSON and incompatible frontend/input versions. |
 
 **Compatibility assertions, do not reopen:** broad read grants, native branch/tag/repository rights, working-set defaults and historical Add entries keep their meanings. With no new form, decisions/digests stay baseline except the specifically accepted hold/deadline, fresh-holder, placement, selector and cell-apply corrections. A legacy record without a source read grant retains the old all-call refusal; its latent writes become explicitly added gate lines before the new model marker is approved. A marked record with later read removal retains independent write rights, and inspection names `[allow.<pack>] off = true` as the whole-source stop.
+
+## Tasks
+
+Remaining unbuilt work from [Scoped broker policy](scoped-broker-policy.md) (units U1–U9 are built on main, U9 in `c8a1f4d0c`):
+
+### Task u10: Native Git credentialed fetch and independent push
+
+- **After:** none
+- **Waits on questions:** none
+- **Criteria:**
+  - **c1:** Enforce fetch policy through the common evaluator at every `credentialPolicy` boundary, before SSH resolution/spawn, and in `DecideImportAccess`/`FetchImport`, holding the first credential-needed ask for 30 s after acknowledgement outside the source lock and revalidating before send/host git.
+  - **c2:** Preserve public HTTPS anonymous fetch/import under [`OQ-SBP1`](scoped-broker-policy.md#OQ-SBP1)=B (no-line/`never`/`false` succeeds anonymously, private 401 fails without helper fill/send, SSH `never`/`false` has zero spawn, import `ask` uses anonymous HTTPS or refuses SSH with no pending request) and preserve `cacheAccessAllows` so formerly credentialed cached bytes are not silently relabeled public.
+  - **c3:** Evaluate marked gate push grants independently of fetch while preserving legacy-record old on-switch behavior and native exact URL/equivalent-endpoint matching (normalized repository identity alone never admits credential fill/send).
+  - **c4:** Pass the `G15a` live timed fetch import witness driving `DecideImportAccess` → `FetchImport` → skill resolver and fake HTTPS credential-helper path (credentialed while active, then anonymous HTTPS / refused SSH with no request once expired or withdrawn).
+  - **c5:** `go test -short ./internal/gitbroker ./internal/gitremote ./internal/skillimports ./internal/cli/run` passes.
+
+Implement per [U10](#u10--native-git-credentialed-fetch-and-independent-push-after-u4u5u6u8-46-h) across `internal/gitbroker/`, `internal/skillimports/`, `internal/cli/run/workspaceskills.go`, `internal/gitbroker/fetchpolicy.go` (new), `internal/gitbroker/scopedfetch_test.go` (new), and `internal/skillimports/scopedaccess_test.go` (new).
+
+### Task u11: Native GitHub read adapter and bound fact matrix
+
+- **After:** none
+- **Waits on questions:** none
+- **Criteria:**
+  - **c1:** Route the single repository read cell and all fact callsites (`evaluateWrite`, `fileAsk`, `coveredWrite`, `readIssue`, `readRun`, `readRunHead`, `defaultBranch`, `runsCovered`, `onDefaultBranch`) through common policy with one call-local assessment/counter capped at 4 fact sends (refusing at fact 5, never raising the cap).
+  - **c2:** Handle withheld-fact working-set items as nonmembers when `read` is `ask` or `refuse` (send no provider read before or after a `once` answer, apply the ≤15 m timed role, spend at first fact with no refund on a refusing real cell, and record unresolved candidates in audit when no fact was sent).
+  - **c3:** Pin `never` tokens to `read`, `create_pr`, `create_issue`, `runs`, `approve_runs` (refusing `all`, `working_set`, and cell paths), and use a fresh 30 s post-answer execution budget without nested remainder deadline while keeping the decide budget.
+  - **c4:** Keep `yolo access` read-only (files/spends/dispatches nothing, reads only run-authorized facts) and cover `C7c`, `C7i`, `C7j`, `C7l`, `C7m`, `H18a`, and `H18b` as producer tests plus injected adapter-boundary tests for differing-candidate cases.
+  - **c5:** `go test -short ./internal/ghbroker ./internal/brokerstore ./internal/cli` passes.
+
+Implement per [U11](#u11--native-github-read-adapter-and-bound-fact-matrix-after-u4u5u6u8-46-h) across `internal/ghbroker/`, `internal/brokerstore/`, `internal/cli/`, `internal/ghbroker/factpolicy.go` (new), `internal/ghbroker/scopedread_test.go` (new), `internal/ghbroker/factpolicy_test.go` (new), `internal/ghbroker/operationholder_test.go` (new), and `internal/ghbroker/holdbudget_test.go` (new).
+
+### Task u12: Common conformance, remaining scope rows, inspection, integrations, and docs
+
+- **After:** u10, u11
+- **Waits on questions:** none
+- **Criteria:**
+  - **c1:** Complete the remaining declaration-owned scope rows (`H1`–`H5`, `H8`, `H12`, `A2d`) and the scoped-ask producer that lets a real-Main process carry scoped asks.
+  - **c2:** Extend `internal/callbrokerconformance/` fixtures and `CheckSteps` plus native adapter fixtures so all four sources (`git`, `github`, `aws`, `circleci`) pass the common state assertions including unsupported/inert cases and legacy-vs-marked expectations.
+  - **c3:** Ship observable inspection and config surfaces with selected-source coverage in `internal/cli/configwhy.go`, `internal/cli/check/`, `internal/cli/approve.go`, `internal/cli/approvesources.go`, `internal/changetiming/changetiming.go`, and `internal/cli/config_ref.txt` (reporting source/rule/ceiling/ask/read/write/context name, inert scopes, declared-unimplemented cells, writes remaining after read removal, and editing-verb/apply/relaunch next steps without leaking profile or provider data).
+  - **c4:** Add fake-executable launch/apply/front integration coverage in `integration/scoped_broker_policy_test.go` (new) alongside existing broker integration tests, and update overlapping reference documentation without prematurely graduating the design.
+  - **c5:** Regenerate `scripts/completion-readers.json` once on the final feature tree and pass `just check-ci` (plus reached integration tests).
+
+Implement per [U12](#u12--common-conformance-integrations-inspection-and-final-gates-after-all-units-59-h-plus-gates) and [the build plan](scoped-broker-policy-plan.md) across `internal/callbrokerconformance/`, `internal/cli/`, `internal/changetiming/changetiming.go`, `integration/`, `integration/scoped_broker_policy_test.go` (new), `scripts/completion-readers.json`, and overlapping reference docs.
 
 ## Build units
 
