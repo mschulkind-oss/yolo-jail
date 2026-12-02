@@ -322,6 +322,14 @@ needs a ruling or a Mac sits in the others.
      and ratify no top-level `diff` verb. Next step: build the unbuilt slices (`US-D2`–`US-D4`,
      `US-D6`–`US-D8`, `US-D10`) and fix `applySealed` calling legacy-only
      `ResolveWorkspaceConfigPath` so `yolo-jail.local.toml` is caught.
+   - [herdr image paste in a jail (`HIP-D1`)](../research/herdr-image-paste.md#4-decision-ledger):
+     [OQ-HIP1](../research/herdr-image-paste.md#OQ-HIP1) is settled 2026-12-02 as designer
+     decision [HIP-D1](../research/herdr-image-paste.md#HIP-D1) (reversible by the owner):
+     Option B — the user adds the read-only `/tmp/herdr-clipboard-images-<uid>` mount via
+     `yolo config add mounts … --user` (no yolo or herdr code change), keeping 24-hour
+     cross-project paste visibility an explicit opt-in. Next step: run M1–M3 in a real herdr
+     pane; once confirmed, add the mount recipe to
+     [`userguide/guides/image-paste.md`](../../userguide/guides/image-paste.md).
 
 ## Independent design review
 
@@ -376,8 +384,8 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     [how a SandVault or Safehouse user tries yolo](../design/sandvault-safehouse-compat.md#OQ-NB1), then
     [which backend a SandVault setup gets](../design/sandvault-safehouse-compat.md#OQ-NB2), with
     [credentials](../design/sandvault-safehouse-compat.md#OQ-NB3) and [the trial's `.yolo/`](../design/sandvault-safehouse-compat.md#OQ-NB5).
-    Beside [image paste](../design/image-paste.md) (now `DECIDED`), [herdr's image paste in a jail](../research/herdr-image-paste.md#OQ-HIP1): herdr types a host
-    path the jail cannot see; a read-only mount of its folder fixes it, and the question is who adds that mount.
+    Both [image paste](../design/image-paste.md) and [herdr's image paste in a jail](../research/herdr-image-paste.md)
+    are now `DECIDED`.
 
 21. [How a jail reaches a worktree's `.git` outside it](../research/herdr-integration.md#OQ-HR2), with [the other herdr
     calls](../research/herdr-integration.md) — measured: a read-only bind refuses every commit, a read-write one lets a jail prune the worktree. Beside

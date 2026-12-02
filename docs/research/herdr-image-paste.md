@@ -1,28 +1,34 @@
 ---
 title: "herdr image paste in a jail: herdr types a host path the jail cannot see"
 date: 2026-11-30
-status: in-review
-stage: DESIGN
+status: accepted
+stage: DECIDED
 tags: [research, herdr, paste, images, mounts]
-summary: "When herdr bridges an image paste, its server saves the image to its own temporary folder on the host and types that file's path into the pane. A jailed agent gets a path to a folder the jail cannot see, so the paste does nothing. Herdr has no clipboard protocol that reaches the program in the pane, and the agents read images with host clipboard tools a jail cannot reach, so the kitty protocol is not a way through. The smallest fix is a read-only mount of herdr's folder at the same path in the jail. One ruling is owed: who adds that mount."
-next: "Measure M1 (which program writes the /tmp file the owner sees), then rule OQ-HIP1"
+summary: "When herdr bridges an image paste, its server saves the image to its own temporary folder on the host and types that file's path into the pane. A jailed agent gets a path to a folder the jail cannot see, so the paste does nothing. Herdr has no clipboard protocol that reaches the program in the pane, and the agents read images with host clipboard tools a jail cannot reach, so the kitty protocol is not a way through. The smallest fix is a read-only mount of herdr's folder at the same path in the jail. Designer decision HIP-D1 (2026-12-02, reversible by the owner) settles OQ-HIP1 for Option B: the user adds the mount via user config and the user guide documents it once M1–M3 confirm it, with no yolo or herdr code change."
+next: "Run M1–M3 in a real herdr pane; once confirmed, add the herdr mount recipe to userguide/guides/image-paste.md per HIP-D1"
 ---
 
 # herdr image paste in a jail: herdr types a host path the jail cannot see
 
-**Status:** 2026-11-30. Research; nothing here is built. herdr evidence was read from its source at
-commit `e8d7d97` (2026-11-20). The owner reported the symptom: pasting an image into a jailed agent
-in a herdr pane "keeps adding the image in /tmp on the host". Nothing has been run in a herdr pane
-for this doc ([§5](#5-what-is-unmeasured)).
+**Status:** 2026-12-02 (audited at `4f93d09c7`). Research and settled decision; nothing built.
+herdr evidence was read from its source at commit `e8d7d97` (2026-11-20).
+[OQ-HIP1](#OQ-HIP1) is settled 2026-12-02 as designer decision [HIP-D1](#HIP-D1) (reversible by
+the owner). The owner reported the symptom: pasting an image into a jailed agent in a herdr pane
+"keeps adding the image in /tmp on the host". Nothing has been run in a herdr pane for this doc
+([§6](#6-what-is-unmeasured)).
 
 > **In short.** herdr saves a pasted image to a file on the host and types its path. The jail cannot
 > see that folder. Mounting the folder read-only at the same path in the jail makes the typed path
-> work, with no change to yolo or herdr.
+> work, with no change to yolo or herdr; the user adds that mount in user config ([HIP-D1](#HIP-D1)).
 
-**Needs your ruling:** [OQ-HIP1](#OQ-HIP1).
+**Needs your ruling:** None. [OQ-HIP1](#OQ-HIP1) is settled in the
+[Decision Ledger](#4-decision-ledger) as designer decision [HIP-D1](#HIP-D1) (reversible by the
+owner).
 
-**Reads with:** [image paste in a jail](../design/image-paste.md) (yolo's own design for the same
-problem, and `yolo paste`, which works today), [herdr integration](herdr-integration.md).
+**Reads with:** [image paste in a jail](../design/image-paste.md) (`DECIDED`; yolo's own design for
+the same problem, and `yolo paste`, which works today),
+[herdr agent integration](../design/herdr-agent-integration.md) (the proposed `herdr` pack),
+[herdr integration](herdr-integration.md).
 
 ## 1. What herdr does with a pasted image
 
@@ -72,15 +78,40 @@ So a path to a file the jail can read is the only form in which an image reaches
 
 A read-only mount of the staging folder at its own path makes the path herdr types resolve inside
 the jail. It needs no change to yolo or herdr. A read-only mount may land outside `/ctx`; only a
-read-write one must land under it (`yolo config-ref`, `mounts`).
+read-write one must land under `/ctx/` (`internal/config/mounts.go`, `ParseMountElement`;
+`yolo config-ref`, `mounts`).
 
-With uid 1000 and herdr's server on the default `/tmp`, the entry in the user config is:
+With uid 1000 and herdr's server on the default `/tmp`, the user adds the entry to user config with:
+
+```bash
+yolo config add mounts '{ host = "/tmp/herdr-clipboard-images-1000", at = "/tmp/herdr-clipboard-images-1000", mode = "ro", optional = true }' --user
+```
+
+which writes:
 
 ```toml
 mounts = [
   { host = "/tmp/herdr-clipboard-images-1000", at = "/tmp/herdr-clipboard-images-1000", mode = "ro", optional = true },
 ]
 ```
+
+**Who adds the mount ([HIP-D1](#HIP-D1)).** The user adds this entry; yolo ships no pack mount or
+host `/tmp` directory creation for it. Once [M1–M3](#6-what-is-unmeasured) confirm the path and
+attach behavior in a real herdr pane, [`userguide/guides/image-paste.md`](../../userguide/guides/image-paste.md)
+documents the `yolo config add mounts` command, the login `mkdir -m 700 -p` gap-closer, the
+`TMPDIR` caveat, and the cross-project visibility trade-off. Putting the mount in a `herdr` pack
+instead is rejected for now: no `herdr` pack ships yet
+([herdr agent integration](../design/herdr-agent-integration.md#OQ-HR6)), pack `reads-host` and
+`mount` contributions only accept host-home-relative sources landing under `/ctx`
+(`internal/packdecl/contributes.go:751, 2749`) rather than absolute `/tmp` paths with UID/`TMPDIR`
+expansion or host `/tmp` `mkdir`, M1 is still unmeasured, and cross-project visibility of pasted
+images is better left as an explicit user opt-in.
+
+**Per-setup behavior.** On `podman-self` and `apple-container-self` (1.1.0+, and podman-on-macOS
+when the VM shares `/tmp`), the read-only bind mounts the staging folder at the same path inside
+the jail. On Seatbelt setups (`seatbelt-self`, `seatbelt-yolo-account`), `mounts` links into
+`$YOLO_CONTEXT_DIR` and skips an `optional = true` entry whose `at` is outside `/ctx` or overlaps
+`/tmp`. `yolo host` is unconfined and already sees the host `/tmp`.
 
 **What it costs.**
 
@@ -101,32 +132,22 @@ each jail only its own pastes. But it is new code, and it reverses a non-goal of
 [image paste design](../design/image-paste.md) ("Drag-and-drop of a host file … a different
 feature"). The owner called it "too fancy" on 2026-11-28, so it is recorded here and not proposed.
 
-## 4. Open question
+## 4. Decision Ledger
 
-1. 💬 <a id="OQ-HIP1"></a>**OQ-HIP1: Who adds the mount of herdr's staging folder?**
+| ID | Decision | Date | Section |
+| :--- | :--- | :--- | :--- |
+| <a id="HIP-D1"></a><a id="OQ-HIP1"></a>**HIP-D1 ([OQ-HIP1](#OQ-HIP1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option B — the user adds the read-only mount in user config, and the user guide documents it once M1–M3 confirm the symptom.** Works today with no yolo or herdr code change (`internal/config/mounts.go` already allows read-only mounts outside `/ctx`), keeps 24-hour cross-project paste visibility an explicit user opt-in, and avoids inventing pack-manifest support for absolute `/tmp` mounts, UID/`TMPDIR` expansion, and host `/tmp` `mkdir` for an unmeasured case. Rejected alternative: **A** (a `herdr` pack declares the mount and creates the folder at launch — no `herdr` pack ships yet, pack manifests only support host-home-relative `/ctx` mounts, M1 is unmeasured, and it would silently expose every herdr paste across jails). | 2026-12-02 | [§3](#3-the-fix-mount-herdrs-staging-folder-at-the-same-path) |
 
-   The mount in [§3](#3-the-fix-mount-herdrs-staging-folder-at-the-same-path) works for anyone who
-   writes it. The question is whether yolo writes it.
+## 5. Open questions
 
-   - **A — A `herdr` pack declares it.** No such pack ships yet; one is proposed in
-     [herdr agent integration](../design/herdr-agent-integration.md#OQ-HR6). Whoever selects it gets image paste in herdr
-     panes with nothing to write. The pack also creates the folder at launch, so it always exists.
-     The cost is that every jail sees the last day's herdr pastes.
-   - **B — The user adds it.** The user guide documents the mount entry, and yolo ships nothing. Each
-     user who wants it decides about the cross-project visibility.
+None. Every filed question is settled in the [Decision Ledger](#4-decision-ledger)
+([OQ-HIP1](#OQ-HIP1) / [HIP-D1](#HIP-D1) is a designer decision from 2026-12-02 that the owner may
+overturn).
 
-   <!-- vantage: oq id=OQ-HIP1 leaning="B until M1 confirms herdr is what writes the file; then A, since a herdr user wants paste to work." -->
-
-   _Leaning:_ B until M1 confirms herdr is what writes the file; then A, since a herdr user wants
-   paste to work.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-## 5. What is unmeasured
+## 6. What is unmeasured
 
 | # | Measurement | Decides |
 | :--- | :--- | :--- |
 | M1 | Paste an image into a jailed agent in a herdr pane and read the path it receives. A path under `herdr-clipboard-images-<uid>` confirms herdr wrote it; anything else means another program did, most likely the terminal | Whether [§3](#3-the-fix-mount-herdrs-staging-folder-at-the-same-path) fixes the reported case at all |
 | M2 | Whether the owner's herdr client counts as attached to a server that is not local. [§1](#1-what-herdr-does-with-a-pasted-image) step 2 says the bridge does not run otherwise | Why the bridge runs in the owner's setup |
-| M3 | Launch a jail with the mount and paste an image | That the agent attaches the image |
+| M3 | Launch a jail with the mount and paste an image | That the agent attaches the image, unblocking the user-guide entry in [`userguide/guides/image-paste.md`](../../userguide/guides/image-paste.md) ([HIP-D1](#HIP-D1)) |
