@@ -344,7 +344,7 @@ func TestALaunchWiresTheAutoCaptureTrigger(t *testing.T) {
 	for _, platform := range []string{capturedPlatform, "darwin/arm64"} {
 		output += captureStdout(t, func() {
 			processStderr += captureStderr(t, func() {
-				seen.AutoCapture([]string{"probetool"}, platform, presentation, false)
+				seen.AutoCapture([]string{"probetool"}, platform, presentation, false, nil, nil)
 			})
 		})
 	}

@@ -27,6 +27,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg" // registers the embedded packs with packload
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
@@ -52,12 +53,14 @@ var _ = macosCtxDelivery{}.undeliveredDirs
 // function actually returns, from any of its many exits, rather than the one the
 // happy path was about to produce.
 func Run(opts Options) (rc int) {
+	reusedPerf := opts.Perf != nil
 	fillDefaults(&opts)
 	o := &opts
 
 	// THE INVOCATION'S TRACE SCOPE (invocationtrace.go): the front door's, borrowed, or a direct
 	// Run's own, finalized when this returns. Allocation only: nothing is read or written here.
-	if o.InvocationScope == nil {
+	// An in-process sub-launch reusing the parent's collector owns no separate trace scope.
+	if o.InvocationScope == nil && !reusedPerf {
 		o.InvocationScope = NewInvocationScope()
 		defer o.InvocationScope.Finalize()
 	}
@@ -156,13 +159,33 @@ func Run(opts Options) (rc int) {
 	releasePackRecords := packRecordScope()
 	defer releasePackRecords()
 
+	joinedTrace := false
+	if !reusedPerf && o.TraceContext != "" {
+		if ctx, ok := perf.ParseContext(o.TraceContext); ok {
+			o.TraceContext = ctx.String()
+			o.recordingPinned, o.recordingPin = true, true
+			joinedTrace = true
+		} else {
+			o.TraceContext = ""
+		}
+	}
+
 	// The timing collector starts here — after the live-overlay refusal has had
 	// its say (a refused launch writes no file), before Phase 1, so the probes
 	// are spanned too. cname derives from the workspace alone
 	// (runtime.FromWorkspace), which is what makes it knowable this early.
 	o.initPerf(runtime.FromWorkspace(o.Workspace))
 	// The trace beside it, before the first ordinary event; nothing at all when recording is off.
-	o.initLauncherTrace()
+	switch {
+	case reusedPerf:
+		if subSpan := o.ParentSpan.Child("capture.jail"); subSpan != nil {
+			defer subSpan.End()
+		}
+	case joinedTrace:
+		o.initJoinedTrace(o.TraceContext, "fork-build")
+	default:
+		o.initLauncherTrace()
+	}
 
 	// --- Phase 1: probes (repo root, storage, config, runtime) ---
 	// Repo-root resolution is a HARD GATE for the container backends: without a
@@ -744,7 +767,7 @@ func Run(opts Options) (rc int) {
 		// (autoCaptureMacosUser). It cannot fail this launch.
 		if !o.DryRun {
 			captureSpan := o.Perf.Span("launch.auto_capture")
-			o.autoCaptureMacosUser(staged.packs)
+			o.autoCaptureMacosUser(staged.packs, captureSpan)
 			captureSpan.End()
 		}
 		// THE FORK BUILDS AND THE PATCHED EXTENSIONS, ON THIS ARM TOO (docs/reference/patched-forks.md
@@ -2041,8 +2064,8 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	if !o.Sealed {
 		jailDaemons = append(slices.Clone(jailDaemons), privateHTTPFrontDaemons(o.privateClientEntrypoints)...)
 	}
-	o.withPhase("launch.auto_capture", "Capturing installer programs", func() bool {
-		o.autoCaptureInstallerPrograms(staged.packs, containerJailPlatform())
+	o.withPhaseSpan("launch.auto_capture", "Capturing installer programs", func(sp *perf.Span) bool {
+		o.autoCaptureInstallerPrograms(staged.packs, containerJailPlatform(), sp)
 		return true
 	})
 

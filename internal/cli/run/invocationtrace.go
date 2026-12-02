@@ -140,6 +140,9 @@ func (s *InvocationScope) recordResolvedJail(cname string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.keeper {
+		return
+	}
 	s.jail = cname
 }
 
@@ -153,7 +156,7 @@ func (s *InvocationScope) commitBranch(kind, cname string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.claim == nil || s.root == nil {
+	if s.keeper || s.claim == nil || s.root == nil {
 		return
 	}
 	if cname == "" {
@@ -245,6 +248,12 @@ func (s *InvocationScope) releaseLocked() {
 // trace was acquired and the span has a valid context. "" says the keeper records no trace: never
 // a guessed root, an ambient carrier or a span that has not started.
 func (o *Options) keeperTraceContext(sp *perf.Span) string {
+	if o.ParentSpan != nil && o.Perf != nil && !o.Perf.TraceID().IsZero() {
+		if ctx, ok := sp.Context(); ok {
+			return ctx.String()
+		}
+		return ""
+	}
 	s := o.InvocationScope
 	if s == nil {
 		return ""
@@ -287,8 +296,17 @@ func (o *Options) frozenRecording() bool { return o.Perf != nil }
 // other case leaves the keeper recording no trace, with no mint, no fallback and no ambient
 // adoption. It never publishes and never borrows the launcher's claim.
 func (o *Options) initKeeperTrace(plan *keeperPlan) {
+	o.initJoinedTrace(plan.TraceContext, "keeper")
+}
+
+// initJoinedTrace joins an existing trace for a separate child process (keeper or fork-build),
+// after initPerf and before its first ordinary event. It acts only when the child's collector
+// exists, traceCtx parses as a valid W3C traceparent, and the store admits an independent claim on
+// that trace; every other case leaves the child recording no trace, with no mint, no replacement
+// trace, and no ambient adoption.
+func (o *Options) initJoinedTrace(traceCtx, role string) {
 	s := o.InvocationScope
-	if s == nil || o.Perf == nil || plan.TraceContext == "" {
+	if s == nil || o.Perf == nil || traceCtx == "" {
 		return
 	}
 	s.mu.Lock()
@@ -298,9 +316,9 @@ func (o *Options) initKeeperTrace(plan *keeperPlan) {
 	}
 	s.attempted, s.keeper = true, true
 	s.warn = func(msg string) { o.pr(o.Stderr).printf("[dim]yolo: %s[/dim]", richtext.Escape(msg)) }
-	ctx, ok := perf.ParseContext(plan.TraceContext)
+	ctx, ok := perf.ParseContext(traceCtx)
 	if !ok {
-		s.warnOnce("trace joining declined: the launch handed the keeper no valid trace context")
+		s.warnOnce("trace joining declined: the launch handed no valid trace context")
 		return
 	}
 	store, err := perf.OpenTraceStore(paths.TracesDir(), paths.TraceSourcesDir())
@@ -315,7 +333,7 @@ func (o *Options) initKeeperTrace(plan *keeperPlan) {
 		return
 	}
 	tr := ctx.Join()
-	sink, writer, err := perf.AdmittedTraceSink(claim, "keeper", tr, s.warnOnce)
+	sink, writer, err := perf.AdmittedTraceSink(claim, role, tr, s.warnOnce)
 	if err != nil {
 		_ = claim.Close()
 		_ = store.Close()
@@ -326,13 +344,13 @@ func (o *Options) initKeeperTrace(plan *keeperPlan) {
 		_ = writer.Close()
 		_ = claim.Close()
 		_ = store.Close()
-		s.warnOnce("trace joining declined: the keeper's collector could not install the trace sink")
+		s.warnOnce("trace joining declined: the collector could not install the trace sink")
 		return
 	}
-	root := o.Perf.IndependentProcessSpan("keeper")
+	root := o.Perf.IndependentProcessSpan(role)
 	s.store, s.claim, s.writer, s.root = store, claim, writer, root
 	if root == nil {
 		s.releaseLocked()
-		s.warnOnce("trace joining declined: the keeper lifetime could not start")
+		s.warnOnce("trace joining declined: the joined lifetime could not start")
 	}
 }

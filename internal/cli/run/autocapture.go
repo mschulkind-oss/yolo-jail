@@ -51,6 +51,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 // autoCaptureInstallerPrograms fires the trigger for one launch.
@@ -70,9 +71,9 @@ import (
 //
 // platform is the JAIL's (containerJailPlatform or macosUserJailPlatform), named by the arm that
 // calls it, because only the arm knows which kind of jail is about to run.
-func (o *Options) autoCaptureInstallerPrograms(packs []*packload.Pack, platform string) {
+func (o *Options) autoCaptureInstallerPrograms(packs []*packload.Pack, platform string, parent *perf.Span) {
 	if bins := o.autoCaptureBins(packs); len(bins) > 0 {
-		o.AutoCapture(bins, platform, o.launchStderr(), o.streamColor())
+		o.AutoCapture(bins, platform, o.launchStderr(), o.streamColor(), o.Perf, parent)
 	}
 }
 
@@ -103,7 +104,7 @@ func (o *Options) autoCaptureBins(packs []*packload.Pack) []string {
 // It skips the capture SILENTLY: the launch's own refusal follows at once and names the next
 // step. The probes are Options.MacosUserLaunchProbes, nil meaning the launch's own
 // (macosuser.RealLaunchProbes).
-func (o *Options) autoCaptureMacosUser(packs []*packload.Pack) {
+func (o *Options) autoCaptureMacosUser(packs []*packload.Pack, parent *perf.Span) {
 	bins := o.autoCaptureBins(packs)
 	if len(bins) == 0 {
 		return
@@ -111,7 +112,7 @@ func (o *Options) autoCaptureMacosUser(packs []*packload.Pack) {
 	if !o.macosUserPreflight() {
 		return
 	}
-	o.AutoCapture(bins, macosUserJailPlatform(), o.launchStderr(), o.streamColor())
+	o.AutoCapture(bins, macosUserJailPlatform(), o.launchStderr(), o.streamColor(), o.Perf, parent)
 }
 
 // macosUserPreflight asks the macos-user backend's own first step for this launch

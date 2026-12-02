@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 // autocapture_test.go pins the auto-capture TRIGGER at the call site, from Run's own
@@ -63,7 +64,7 @@ func TestALaunchAutoCapturesAnUncapturedInstallerProgram(t *testing.T) {
 	called := 0
 	ws := t.TempDir()
 	_, printed := fakePodmanLaunchIn(t, ws, "", func(o *Options) {
-		o.AutoCapture = func(bins []string, platform string, stderr io.Writer, _ bool) {
+		o.AutoCapture = func(bins []string, platform string, stderr io.Writer, _ bool, _ *perf.Log, _ *perf.Span) {
 			called++
 			gotBins, gotPlatform = bins, platform
 			if _, err := io.WriteString(stderr, "AUTO-CAPTURE-STREAM-TEST\n"); err != nil {
@@ -123,7 +124,7 @@ func TestAutoCaptureColorFollowsLaunchStderr(t *testing.T) {
 				}
 				o.IsTTYStdout = func() bool { return false }
 				o.IsTTYStderr = func() bool { return true }
-				o.AutoCapture = func(_ []string, _ string, _ io.Writer, color bool) {
+				o.AutoCapture = func(_ []string, _ string, _ io.Writer, color bool, _ *perf.Log, _ *perf.Span) {
 					gotColor = color
 				}
 			})
@@ -158,7 +159,7 @@ func TestAnAttachTriggersNoAutoCapture(t *testing.T) {
 			}
 			return ExecResult{Ran: true, RC: 0}
 		}
-		o.AutoCapture = func([]string, string, io.Writer, bool) { called++ }
+		o.AutoCapture = func([]string, string, io.Writer, bool, *perf.Log, *perf.Span) { called++ }
 	})
 	if !strings.Contains(printed, "Attaching to existing jail") {
 		t.Fatalf("the fixture did not attach, so the attach path is unexercised:\n%s", printed)
@@ -182,7 +183,7 @@ func TestACaptureJailDoesNotAutoCapture(t *testing.T) {
 	_, printed := fakePodmanLaunch(t, func(o *Options) {
 		// Exactly what internal/cli/capturehost.go's runCaptureJail sets.
 		o.CapturesDir = func() string { return "" }
-		o.AutoCapture = func([]string, string, io.Writer, bool) { called++ }
+		o.AutoCapture = func([]string, string, io.Writer, bool, *perf.Log, *perf.Span) { called++ }
 	})
 
 	if called != 0 {
@@ -205,7 +206,10 @@ func TestAJailWithNoInstallerProgramsTriggersNothing(t *testing.T) {
 	var gotBins []string
 	called := 0
 	_, printed := fakePodmanLaunch(t, func(o *Options) {
-		o.AutoCapture = func(bins []string, _ string, _ io.Writer, _ bool) { called++; gotBins = bins }
+		o.AutoCapture = func(bins []string, _ string, _ io.Writer, _ bool, _ *perf.Log, _ *perf.Span) {
+			called++
+			gotBins = bins
+		}
 	})
 
 	if called != 0 {
@@ -265,7 +269,7 @@ func macosUserCaptureSeams(rec *macosUserCaptureCalls) func(*Options) {
 		// this test on Linux has no macOS to ask).
 		o.MacosUserLaunchProbes = setUpMacProbes
 		o.CapturesDir = func() string { return "/Users/matt/.local/share/yolo-jail/captures" }
-		o.AutoCapture = func(bins []string, platform string, _ io.Writer, _ bool) {
+		o.AutoCapture = func(bins []string, platform string, _ io.Writer, _ bool, _ *perf.Log, _ *perf.Span) {
 			rec.order = append(rec.order, "capture")
 			rec.captureBins, rec.capturePlatform = bins, platform
 		}

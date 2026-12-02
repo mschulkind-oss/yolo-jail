@@ -14,6 +14,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 // The real Run emits the boot wire; execution stops at its keeper. The consumer
@@ -60,7 +61,7 @@ func TestRunManagedMCPRouteReachesProductionBootConsumer(t *testing.T) {
 			o.autoLoad = func(image.AutoLoadOptions) image.LoadResult { return image.LoadResult{OK: true, Ref: goldenImageRef} }
 			captures := 0
 			o.CapturesDir = func() string { return "" }
-			o.AutoCapture = func([]string, string, io.Writer, bool) { captures++ }
+			o.AutoCapture = func([]string, string, io.Writer, bool, *perf.Log, *perf.Span) { captures++ }
 			var plan *keeperPlan
 			previous := defaultKeeperSpawner
 			t.Cleanup(func() { defaultKeeperSpawner = previous })

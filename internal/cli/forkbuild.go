@@ -623,6 +623,11 @@ type captureStreams struct {
 	// runtime is the runtime the build jail boots with (buildMode.runtime), "" for the one a launch
 	// resolves: what a build run as a child names to it (forkBuildChildArgv's --runtime).
 	runtime string
+	// traceContext is the canonical W3C traceparent passed deliberately to fork-build-jail.
+	traceContext string
+	// perf and parentSpan are set for an in-process build jail reusing the parent's collector.
+	perf       *perf.Log
+	parentSpan *perf.Span
 }
 
 // notStartedLines are the lines that say why a build jail stopped before its build line, each
@@ -1112,6 +1117,21 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	tail := &jailTail{}
 	streams = tail.tee(streams)
 	streams.runtime = mode.runtime
+	if mode.run != nil {
+		if mode.run.r != nil && streams.perf == nil {
+			streams.perf = mode.run.r.perf
+		}
+		if sp := mode.run.it.currentBuildSpan(); sp != nil {
+			if streams.parentSpan == nil {
+				streams.parentSpan = sp
+			}
+			if streams.traceContext == "" {
+				if ctx, ok := sp.Context(); ok {
+					streams.traceContext = ctx.String()
+				}
+			}
+		}
+	}
 	// THE BUILD'S OWN WORKSPACE, as the build saw it: a link into it dangles once the build ends.
 	workspace := forkBuildWorkspace(mode.runtime, b.id())
 	ownershipUnproven := false
@@ -1681,6 +1701,10 @@ func forkBuildRunJail(workspace string, b forkBuild, s captureStreams, color boo
 	}
 	line := b.buildLineFor(rt)
 	seal := &captureSeal{only: sealPacks(b.Fork), tree: sealTree(b.Fork), build: line, id: b.id()}
+	if s.perf != nil {
+		act := captureAct{runtime: rt, perf: s.perf, parentSpan: s.parentSpan}
+		return runCaptureJail(workspace, b.Fork.Bin, buildJailArgv(b.Fork, line), seal, s, color, act)
+	}
 	return runCaptureJail(workspace, b.Fork.Bin, buildJailArgv(b.Fork, line), seal, s, color, on...)
 }
 

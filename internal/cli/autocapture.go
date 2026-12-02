@@ -9,6 +9,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
@@ -132,6 +133,10 @@ func autoCaptureBackedOff(store *capture.Store, bin, platform string) bool {
 // It returns nothing. There is no outcome a launch could act on: a capture that worked
 // changes nothing about the launch, and one that failed has already said so.
 func autoCapture(bins []string, platform string, out, errw io.Writer, color bool) {
+	autoCaptureWith(bins, platform, out, errw, color, nil, nil)
+}
+
+func autoCaptureWith(bins []string, platform string, out, errw io.Writer, color bool, perfLog *perf.Log, parent *perf.Span) {
 	store := &capture.Store{Dir: paths.CapturesDir()}
 	var missing []string
 	for _, bin := range bins {
@@ -183,6 +188,8 @@ func autoCapture(bins []string, platform string, out, errw io.Writer, color bool
 		"installer download\n  per program. Set %s=1 to skip.[/dim]", NoAutoCaptureEnv)
 
 	act := autoCaptureActFor(platform)
+	act.perf = perfLog
+	act.parentSpan = parent
 	// The capture command's stdout and stderr are launch output too. Keep both on the same
 	// stable teed stderr, including the entrypoint readiness script's stdout-to-stderr relay.
 	// Only automatic capture gets the redirect; explicit `yolo capture` keeps its named stdout

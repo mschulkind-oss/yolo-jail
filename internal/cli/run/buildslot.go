@@ -26,9 +26,11 @@ import (
 // sealed build jails the act runs at once.
 type BuildSlotRequest struct {
 	// Perf is the launch collector; nil keeps preparation phase timing disabled.
-	Perf  *perf.Log
-	Forks *ForkBuildRequest
-	Trees *TreeBuildRequest
+	Perf *perf.Log
+	// Parent is the launch's waiting span (launch.fork_builds), if any.
+	Parent *perf.Span
+	Forks  *ForkBuildRequest
+	Trees  *TreeBuildRequest
 	// MaxChecks and MaxBuilds bound the pool (SlotChecks, SlotBuildJails); 0 takes those.
 	MaxChecks, MaxBuilds int
 }
@@ -70,7 +72,7 @@ var handedForksMu sync.Mutex
 // docs/reference/pi-extensions.md §11): there a fork and a patched extension are each built for the
 // sandbox's darwin platform (jailPlatform), and a delivered extension's per-launch copy reaches the
 // sandbox home through the home overlay (buildMacosHomeOverlayWith) rather than a mount.
-func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string) {
+func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string, parent *perf.Span) {
 	// Every pack-tree program delivered from a prebuilt artifact is said, once the slot has answered.
 	defer o.notePrebuiltDeliveries()
 	// And every one built, or reused, from the user's checkout (programoverrides.go, OQ-BG3).
@@ -86,7 +88,7 @@ func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string) {
 		// THE IMAGE'S OWN BUILD, BESIDE THE POOL: nothing the slot does feeds it, so it starts now
 		// rather than once the slowest key has ended.
 		o.startImagePrewarm(cfg, rt, repoRoot)
-		fAns, tAns := o.BuildSlot(BuildSlotRequest{Forks: fReq, Trees: tReq, Perf: o.Perf, MaxChecks: SlotChecks,
+		fAns, tAns := o.BuildSlot(BuildSlotRequest{Forks: fReq, Trees: tReq, Perf: o.Perf, Parent: parent, MaxChecks: SlotChecks,
 			MaxBuilds: SlotBuildJails(rt)})
 		if fReq != nil {
 			o.finishForkDeliveries(forks, fReq, fAns)
@@ -113,7 +115,7 @@ func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string) {
 func (o *Options) runForkBuildSlotAndRefusals(cfg *jsonx.OrderedMap, rt, repoRoot string) bool {
 	forkSpan := o.Perf.Span("launch.fork_builds")
 	o.noteRecoveryHatches(rt, false) // recoveryscope.go: what each set recovery hatch reaches, once
-	o.runForkBuildSlot(cfg, rt, repoRoot)
+	o.runForkBuildSlot(cfg, rt, repoRoot, forkSpan)
 	// A PATCH SERIES THAT DOES NOT APPLY IS FATAL: its error block first, before any line about what
 	// the slot delivered, then the refusal when an intact older build would otherwise run in silence;
 	// YOLO_ALLOW_PATCH_FAILURES=1 runs that build for this launch.

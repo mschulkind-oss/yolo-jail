@@ -92,7 +92,8 @@ const (
 
 // buildReport is one jail launch's build report.
 type buildReport struct {
-	perf *perf.Log
+	perf   *perf.Log
+	parent *perf.Span
 	// log is the launch stream's launch.log alone (run.LaunchLogOnly), io.Discard with no log.
 	log io.Writer
 	// workspace is the launch's, whose .yolo holds each build's own log; "" for none.
@@ -588,11 +589,21 @@ func childJail(ctx context.Context, color bool, bound *bool) func(string, forkBu
 
 // preparationSpan records an actual phase attempt, not a success claim.
 func (r *buildReport) preparationSpan(name string) *perf.Span {
-	var log *perf.Log
-	if r != nil {
-		log = r.perf
+	return r.preparationSpanFor(name, "")
+}
+
+func (r *buildReport) preparationSpanFor(name, key string) *perf.Span {
+	if r == nil {
+		return nil
 	}
-	return log.Span(name)
+	var attrs []perf.Attr
+	if key != "" {
+		attrs = []perf.Attr{{Key: "key", Value: key}}
+	}
+	if r.parent != nil {
+		return r.parent.Child(name, attrs...)
+	}
+	return r.perf.SpanWith(name, attrs...)
 }
 
 func (r *buildReport) preparationOutcome(name, key string, err error) {

@@ -85,10 +85,11 @@ type poolItem struct {
 	label string
 	work  func(it *poolItem)
 
-	buf   keyBuffer // the key's lines (out and errw both), printed in declaration order
-	phase string    // "checking", "building" or "", under pool.mu
-	note  string    // what a building key waits for, which the pool's line adds, under pool.mu
-	ended bool      // under pool.mu
+	buf       keyBuffer  // the key's lines (out and errw both), printed in declaration order
+	phase     string     // "checking", "building" or "", under pool.mu
+	note      string     // what a building key waits for, which the pool's line adds, under pool.mu
+	ended     bool       // under pool.mu
+	buildSpan *perf.Span // active preparation.build span, under pool.mu
 }
 
 // newBuildPool is the pool of a launch whose stream is w, running at most maxChecks checks and
@@ -306,11 +307,29 @@ func (it *poolItem) check(fn func()) bool {
 // the key: the slot's keys run at once, so launch.fork_builds alone could not say which of them,
 // or which phase, its time went to.
 func (it *poolItem) phaseSpan(name string) *perf.Span {
-	sp := it.pool.report.preparationSpan(name)
+	sp := it.pool.report.preparationSpanFor(name, it.label)
 	if sp != nil {
 		it.pool.report.perf.Note(name, it.label)
 	}
 	return sp
+}
+
+func (it *poolItem) setBuildSpan(sp *perf.Span) {
+	if it == nil {
+		return
+	}
+	it.pool.mu.Lock()
+	defer it.pool.mu.Unlock()
+	it.buildSpan = sp
+}
+
+func (it *poolItem) currentBuildSpan() *perf.Span {
+	if it == nil {
+		return nil
+	}
+	it.pool.mu.Lock()
+	defer it.pool.mu.Unlock()
+	return it.buildSpan
 }
 
 // build takes a build slot for the key's walk, replay and build, waiting for one, and returns its
@@ -324,7 +343,9 @@ func (it *poolItem) build() (release func(), ok bool) {
 	}
 	it.setPhase("building")
 	sp := it.phaseSpan("preparation.build")
+	it.setBuildSpan(sp)
 	return func() {
+		it.setBuildSpan(nil)
 		sp.End()
 		it.setPhase("")
 		it.pool.builds.release()
@@ -445,6 +466,7 @@ func runBuildSlot(req run.BuildSlotRequest, stream io.Writer, color bool) (map[s
 	}
 	pool := newBuildPool(stream, cfg, color, workspace, rt, req.MaxChecks, req.MaxBuilds, act)
 	pool.report.perf = req.Perf
+	pool.report.parent = req.Parent
 	if req.Forks != nil && req.Forks.FreshUpdate || req.Trees != nil && req.Trees.FreshUpdate {
 		pool.start = func(ctx context.Context) {
 			local := *patchedAdvanceStore(true)

@@ -26,6 +26,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/patchrecovery"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
@@ -141,6 +142,13 @@ type captureAct struct {
 	// jailStderr is where the capture jail's own stderr goes, as jailStdout is for its stdout: nil is this
 	// process's stderr, raw; the host floor names it through progress.Guard (hostJailStdout).
 	jailStderr io.Writer
+	// perf and parentSpan, when set by an in-process sub-launch (such as auto-capture), reuse the
+	// parent's collector and sink and start an explicit child of parentSpan without opening a duplicate sink.
+	perf       *perf.Log
+	parentSpan *perf.Span
+	// traceContext, when set by a separate child entrypoint (such as fork-build-jail), carries a
+	// validated canonical W3C traceparent to join without minting a replacement trace.
+	traceContext string
 }
 
 // captureBusyStatus is `yolo capture`'s status when another capture of the program holds its lock:
@@ -264,7 +272,7 @@ func captureHostWith(args []string, out, errw io.Writer, color bool, act capture
 		return runCaptureJail(staging, bin, captureJailArgv(bin), &captureSeal{installer: true},
 			captureStreams{out: out, errw: errw, jailOut: act.jailStdout, jailErr: act.jailStderr,
 				sessionOut: act.jailStdout, sessionErr: act.sessionStderr}, color,
-			captureAct{runtime: arm.runtime})
+			captureAct{runtime: arm.runtime, perf: act.perf, parentSpan: act.parentSpan})
 	}
 	if arm.host() {
 		pr.Printf("[dim]pack %s → this host, its installer confined by Landlock (ABI %d) to a throwaway home; "+
@@ -781,9 +789,17 @@ func runCaptureJail(workspace, bin string, argv []string, seal *captureSeal, s c
 	// The outer launch's recovery hatches are not this jail's (patchrecovery.WithoutScoped).
 	opts.Getenv = patchrecovery.GetenvWithoutScoped(nil)
 	actRT := ""
-	if len(on) > 0 && on[0].runtime != "" {
-		actRT = on[0].runtime
-		opts.SetupName = actSetup(actRT).Name
+	if len(on) > 0 {
+		if on[0].runtime != "" {
+			actRT = on[0].runtime
+			opts.SetupName = actSetup(actRT).Name
+		}
+		if on[0].perf != nil {
+			opts.Perf = on[0].perf
+			opts.ParentSpan = on[0].parentSpan
+		} else if on[0].traceContext != "" {
+			opts.TraceContext = on[0].traceContext
+		}
 	}
 	if seal != nil {
 		opts.Sealed = true

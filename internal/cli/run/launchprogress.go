@@ -109,13 +109,17 @@ const abandonLine = "\x00abandon"
 // shown once the phase runs a second, with o.Stderr routed through the line as
 // withStderrProgress does. step reports success.
 func (o *Options) withPhase(span, label string, step func() bool) bool {
+	return o.withPhaseSpan(span, label, func(*perf.Span) bool { return step() })
+}
+
+func (o *Options) withPhaseSpan(span, label string, step func(*perf.Span) bool) bool {
 	sp := o.Perf.Span(span)
 	defer sp.End()
 	return o.withProgressLineCfg(o.phaseProgressConfig(span), label, func(line *progress.Line) (bool, string) {
 		prev := o.phaseLine
 		o.phaseLine = line
 		defer func() { o.phaseLine = prev }()
-		if step() {
+		if step(sp) {
 			return true, "done"
 		}
 		return false, abandonLine

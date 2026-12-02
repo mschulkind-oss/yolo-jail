@@ -488,6 +488,11 @@ type Options struct {
 	// macosUserRun), whose steps are spanned on it.
 	// Pointer for the reason above; nil is fine and means "no caller is asking".
 	PerfRef *PerfRef
+	// ParentSpan is the explicit waiting-span parent for an in-process sub-launch reusing Perf.
+	ParentSpan *perf.Span
+	// TraceContext is an explicit W3C traceparent handed to a separate child process (such as
+	// fork-build-jail), parsed with perf.ParseContext.
+	TraceContext string
 	// InvocationScope owns this launcher invocation's trace (invocationtrace.go). The front door
 	// supplies it and finalizes it after its title restore; Run borrows it, and a direct Run
 	// without one allocates and finalizes its own. Copies of Options share the one pointer, so
@@ -824,7 +829,7 @@ type Options struct {
 	// one answer that looks right and is wrong is the host's own (containerJailPlatform).
 	// The presentation writer is the stable, teed launch stderr, and color is the launch
 	// stream's stderr-gated decision; capture's notices and build output stay off command stdout.
-	AutoCapture func(bins []string, platform string, stderr io.Writer, color bool)
+	AutoCapture func(bins []string, platform string, stderr io.Writer, color bool, perfLog *perf.Log, parent *perf.Span)
 	// PreparePrograms supplies exact ordinary compatibility decisions before a fresh
 	// container starts. Capture jails and attaches never call it.
 	PreparePrograms func(ProgramCaptureRequest) (map[string]entrypoint.ProgramCaptureDelivery, error)
@@ -1101,6 +1106,12 @@ type PerfRef struct{ Log *perf.Log }
 // the sinks; call once, after the early refusals have had their say — a
 // refused launch writes no file.
 func (o *Options) initPerf(cname string) {
+	if o.Perf != nil {
+		if o.PerfRef != nil {
+			o.PerfRef.Log = o.Perf
+		}
+		return
+	}
 	notice := func(msg string) { o.pr(o.Stderr).printf("[dim]yolo: %s[/dim]", msg) }
 	slow := notice
 	if o.subLaunch() {

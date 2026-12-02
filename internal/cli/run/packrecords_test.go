@@ -13,6 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 // packrecords_test.go pins the launch SCOPE of the process-wide pack records, from Run's
@@ -59,7 +60,7 @@ func TestASubLaunchLeavesTheParentLaunchsPackRecordsAlone(t *testing.T) {
 		// The parent's own pack tree is one of those under its pack-tree root, and the only
 		// launch staging there is the parent's.
 		parentRoot = paths.PackTreeRoot(o.jailName())
-		o.AutoCapture = func([]string, string, io.Writer, bool) {
+		o.AutoCapture = func([]string, string, io.Writer, bool, *perf.Log, *perf.Span) {
 			beforeMods, beforeSkills = loopholes.PackModules(), jailcontent.PackSkillDirs()
 			subs++
 			// EXACTLY what runCaptureJail configures: the ordinary pipeline, a throwaway

@@ -17,6 +17,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 func TestMCPProducerCarriesExpectedClientNotJustItsDigest(t *testing.T) {
@@ -198,7 +199,7 @@ sign_in="once"
 			o.autoLoad = func(image.AutoLoadOptions) image.LoadResult { return image.LoadResult{OK: true, Ref: goldenImageRef} }
 			captures := 0
 			o.CapturesDir = func() string { return "" }
-			o.AutoCapture = func([]string, string, io.Writer, bool) { captures++ }
+			o.AutoCapture = func([]string, string, io.Writer, bool, *perf.Log, *perf.Span) { captures++ }
 			var plan *keeperPlan
 			before := defaultKeeperSpawner
 			t.Cleanup(func() { defaultKeeperSpawner = before })

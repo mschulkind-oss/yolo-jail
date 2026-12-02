@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
@@ -229,7 +231,7 @@ func (f *callbackFixture) Start(name string, foreignRace, unrelated, retain bool
 	o.Exec = f.exec
 	o.autoLoad = func(image.AutoLoadOptions) image.LoadResult { return image.LoadResult{OK: true, Ref: goldenImageRef} }
 	o.CapturesDir = func() string { return "" }
-	o.AutoCapture = func([]string, string, io.Writer, bool) { f.t.Error("unexpected auto-capture") }
+	o.AutoCapture = func([]string, string, io.Writer, bool, *perf.Log, *perf.Span) { f.t.Error("unexpected auto-capture") }
 	if foreignRace {
 		if err := os.WriteFile(filepath.Join(record.root, "conflict"), nil, 0600); err != nil {
 			f.t.Fatal(err)

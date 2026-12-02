@@ -45,6 +45,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/patchrecovery"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 // forkBuildJailVerb is the hidden subcommand: `yolo internal fork-build-jail`.
@@ -67,6 +68,9 @@ var childJailFDs = []int{childJailStdoutFD, childJailStderrFD, childJailReadyFD}
 
 // forkBuildJailStreamsFlag tells the child that fds 3 to 5 carry its jail's (childJailFDs).
 const forkBuildJailStreamsFlag = "--jail-streams"
+
+// forkBuildTraceContextFlag is the hidden self-exec argument carrying a canonical W3C traceparent.
+const forkBuildTraceContextFlag = "--trace-context"
 
 // forkBuildChild runs b's build jail in a child process: a var so a test can stand in for the
 // child.
@@ -96,7 +100,7 @@ var errForkBuildChildFromTest = errors.New("a test binary does not self-exec the
 // (--build-id), which the macos-user arm hands the fork-build act with the build line, as
 // forkBuildRunJail seals it in this process (FP-D24, PF-D97, PPX-D5); and a known runtime is named (--runtime) rather than left to the child's
 // environment, so the child's build jail boots on the runtime its build is filed under.
-func forkBuildChildArgv(staging string, b forkBuild, color bool, rt string) []string {
+func forkBuildChildArgv(staging string, b forkBuild, color bool, rt string, traceContext ...string) []string {
 	argv := []string{"internal", forkBuildJailVerb, "--workspace=" + staging, "--bin=" + b.Fork.Bin}
 	if b.Fork.IsTree() {
 		// A PATCHED EXTENSION's build jail: the tree's final copy, and the seal narrowed to the
@@ -113,6 +117,11 @@ func forkBuildChildArgv(staging string, b forkBuild, color bool, rt string) []st
 	if color {
 		argv = append(argv, "--color")
 	}
+	if len(traceContext) > 0 && traceContext[0] != "" {
+		if ctx, ok := perf.ParseContext(traceContext[0]); ok {
+			argv = append(argv, forkBuildTraceContextFlag, ctx.String())
+		}
+	}
 	// runForkBuildChild hands every child its jail's descriptors, fds 3 to 5.
 	argv = append(argv, forkBuildJailStreamsFlag)
 	return append(argv, "--", b.buildLineFor(rt))
@@ -128,7 +137,7 @@ func forkBuildChildArgv(staging string, b forkBuild, color bool, rt string) []st
 // done (childJailPipes).
 func runForkBuildChild(ctx context.Context, bound time.Duration, staging string, b forkBuild, s captureStreams,
 	color bool) (int, bool) {
-	return runCaptureChild(ctx, bound, staging, b.Fork.Key(), forkBuildChildArgv(staging, b, color, s.runtime), s)
+	return runCaptureChild(ctx, bound, staging, b.Fork.Key(), forkBuildChildArgv(staging, b, color, s.runtime, s.traceContext), s)
 }
 
 // runCaptureChild retains the existing owned process-group, stream and runtime-witness
@@ -476,7 +485,7 @@ func exitStatus(err error) int {
 // jail's own lines to fds 3 and 4 and its boot's end to fd 5 with --jail-streams. Hidden: its
 // caller is the advance.
 func runForkBuildJail(args []string, out, errw io.Writer) int {
-	var workspace, bin, build, tree, buildID, rt string
+	var workspace, bin, build, tree, buildID, rt, traceContext string
 	var only []string
 	color, jailStreams := false, false
 	for i := 0; i < len(args); i++ {
@@ -497,6 +506,17 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 			rt = strings.TrimPrefix(a, "--runtime=")
 		case strings.HasPrefix(a, "--only="):
 			only = append(only, strings.TrimPrefix(a, "--only="))
+		case strings.HasPrefix(a, forkBuildTraceContextFlag+"="):
+			if ctx, ok := perf.ParseContext(strings.TrimPrefix(a, forkBuildTraceContextFlag+"=")); ok {
+				traceContext = ctx.String()
+			}
+		case a == forkBuildTraceContextFlag:
+			if i+1 < len(args) && args[i+1] != "--" {
+				i++
+				if ctx, ok := perf.ParseContext(args[i]); ok {
+					traceContext = ctx.String()
+				}
+			}
 		case a == "--color":
 			color = true
 		case a == forkBuildJailStreamsFlag:
@@ -532,9 +552,15 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 	// carries its line and id for the macos-user arm, as forkBuildRunJail's seal does in this process
 	// (FP-D24, PF-D97, PPX-D5).
 	seal := &captureSeal{only: only, tree: tree, build: build, id: buildID}
-	var on []captureAct
+	var act captureAct
 	if rt != "" {
-		on = append(on, captureAct{runtime: rt})
+		act.runtime = rt
 	}
-	return runCaptureJail(workspace, bin, argv, seal, s, color, on...)
+	if traceContext != "" {
+		act.traceContext = traceContext
+	}
+	if act.runtime != "" || act.traceContext != "" {
+		return runCaptureJail(workspace, bin, argv, seal, s, color, act)
+	}
+	return runCaptureJail(workspace, bin, argv, seal, s, color)
 }
