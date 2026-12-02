@@ -1,15 +1,15 @@
 ---
 title: "A later profile can start its daemon without restarting the jail"
-status: in-review
-stage: DESIGN
-next: "Rule OQ-AD1 on the wire-bridge scope, then prepare the implementation plan against this design"
+status: accepted
+stage: DECIDED
+next: "Write the companion implementation plan (docs/design/attach-daemon-activation-plan.md) against this design, then implement AD-D1 to AD-D7"
 tags: [attach, profiles, daemons, lifetime]
 summary: "Add profile-served daemons to a running jail through its existing supervisor, without changing its packs, grants, mounts or serving routes."
 ---
 
 # A later profile can start its daemon without restarting the jail
 
-**Status:** 2026-10-08. Nothing built. Source inspected at `d50a833d9`; no runtime measurement.
+**Status:** 2026-12-02. Daemon activation is unbuilt; per-session entry snapshots shipped separately ([`sessionsnapshot.go`](../../internal/cli/run/sessionsnapshot.go), `6d86ce955`). Source audited at `a83d17091`; no runtime measurement. [OQ-AD1](#decision-ledger) is settled as designer decision [AD-D7](#AD-D7) (reversible by the owner).
 
 > **In short.** Yolo manages the environment a session enters: choosing a profile later should start an already-authorized daemon, not end the other sessions sharing that environment.
 
@@ -17,13 +17,13 @@ summary: "Add profile-served daemons to a running jail through its existing supe
 
 **The shape.** The existing supervisor admits named additions from a launch-frozen declaration set; the launcher publishes their identities before requesting startup.
 
-**Cost.** A new host–jail contract, a bounded attach transaction and entry-specific environment files; old running binaries cannot acquire this capability in place.
+**Cost.** A new host–jail contract, a bounded attach transaction, and canonical daemon records over the existing entry snapshots; old running binaries cannot acquire this capability in place.
 
 **Start at [§3](#3-admit-an-addition-not-a-new-environment)** — the authorization boundary.
 
-**Needs your ruling:** [OQ-AD1](#OQ-AD1).
+**Needs your ruling:** None. ([AD-D7](#AD-D7) is settled as a designer decision that the owner may overturn.)
 
-**Reads with:** [providers](../reference/providers.md#the-credential-gate) (selection and credential scope), [wire bridge](../reference/wire-bridge.md) (route ownership), [jail lifetime](jail-lifetime-last-session-wins.md) (sessions and keeper), [attach guardrails](../reference/attach-skew.md) (older contracts).
+**Reads with:** [providers](../reference/providers.md#the-credential-gate) (selection and credential scope), [wire bridge](../reference/wire-bridge.md) (route ownership), [per-session profiles](per-session-profiles.md) (built entry snapshots and per-session rendered config homes), [jail lifetime](jail-lifetime-last-session-wins.md) (sessions and keeper), [attach guardrails](../reference/attach-skew.md) (older contracts).
 
 ---
 
@@ -44,27 +44,27 @@ The owner request changes the *fresh-launch-only* implementation of [OQ-CN7](../
 - No pack re-staging, mounting into a running jail, host-daemon startup/restart, changed narrowing settings, new host-file grant or credential widening.
 - No native keeper additions: a missing `macos-user` host doorway retains its existing refusal/skew behavior; container activation cannot supply it.
 - No unconditional startup of every dormant adapter, runtime agent/API test, account-wide termination or automatic restart to repair activation.
-- No hot replacement of an existing wire-bridge route. Broader bridge coexistence is [OQ-AD1](#OQ-AD1), not an implicit part of daemon activation.
+- No hot replacement of an existing wire-bridge route, and no second wire-bridge listener for a conflicting late plan in this slice ([AD-D7](#AD-D7)).
 - No claim of same-uid credential isolation: owner-only files are still readable by other processes of that jail's uid, as the [credential gate](../reference/providers.md#the-credential-gate) already states.
-- No general isolation of agent homes or pack-rendered configuration files. This design isolates entry environments and daemon identities, not every file an agent may re-read.
+- No general isolation of agent homes or pack-rendered configuration files beyond what [per-session profiles](per-session-profiles.md) already provides. This design isolates daemon activation inputs and daemon identities, not every file an agent may re-read.
 
 ## 2. What exists, and exactly where it stops
 
-Verified on 2026-10-08 against the source, rather than the earlier research's line numbers:
+Verified on 2026-12-02 against `a83d17091`:
 
 | Existing behavior | Evidence |
 | :--- | :--- |
-| A daemon is profile-served when every pack env contribution naming it through `served_by` is gated by profile or provider platform. Any ungated contribution removes that classification. Selection decides its inclusion, not an AWS spelling in core. | [`profileserved.go`](../../internal/packload/profileserved.go), `profileServedDaemons`, `UnselectedProfileServedDaemons`; [`packservices.go`](../../internal/cli/run/packservices.go), `jailDaemonsFor` |
-| Attach composes over the running pack tree. It compares desired profile-served daemons with frozen `YOLO_JAIL_DAEMONS`; a missing name takes the restart/refuse/acknowledge disposition. | [`run.go`](../../internal/cli/run/run.go#L2688-L2802), `attachExisting`; [`profiledaemons.go`](../../internal/cli/run/profiledaemons.go); [`contracttags.go`](../../internal/cli/run/contracttags.go#L375-L475) |
-| Attach adopts running tokens and addresses. Tokens not selected by this entry remain unexported records, so a later selection can reuse them. It never allocates a new attach address today. | [`callertokens.go`](../../internal/cli/run/callertokens.go), `rekeyChannelForAttach`; [`servedaddresses.go`](../../internal/cli/run/servedaddresses.go) |
-| Shared channel and per-agent env files are live-mounted and rewritten together by one composition. The launcher currently releases the launch lock **before** this delivery; another attach can overwrite them before the first entry reads them. | [`run.go`](../../internal/cli/run/run.go#L2850-L3015); [`agentenvfiles.go`](../../internal/cli/run/agentenvfiles.go), `deliverChannel` |
-| An entrypoint reuses any live supervisor without extending its daemon set. `supervise` reads its environment once; no add/status control protocol exists in its dispatch. | [`runtime.go`](../../internal/entrypoint/runtime.go), `startJailDaemonSupervisor`; [`supervisorcmd.go`](../../internal/supervisor/supervisorcmd.go); [`main.go`](../../cmd/yolo-jaild/main.go) |
-| AWS's adapter captures its scoped token at startup, then binds its listener. It does **not** emit the existing daemon-ready pipe message. | [`handler.go`](../../internal/awscredadapter/handler.go), `callerTokenLookup`, `Main` |
-| A live idle wire bridge polls the entry channel and can wake on attach. Once serving, its plan stays fixed; it does not reload its routes. | [`boot.go`](../../internal/wirebridged/boot.go#L140-L230), `run`, `waitForActivePlan` |
+| A daemon is profile-served when every pack env contribution naming it through `served_by` is gated by profile or provider platform (and for platform gates, claimed by a provider's declared variables). Any ungated contribution removes that classification. Selection decides its inclusion, not an AWS spelling in core. | [`profileserved.go`](../../internal/packload/profileserved.go), `profileServedDaemons`, `UnselectedProfileServedDaemons`; [`packservices.go`](../../internal/cli/run/packservices.go), `jailDaemonsFor` |
+| Attach composes over the running pack tree. It compares desired profile-served daemons with frozen `YOLO_JAIL_DAEMONS`; a missing name takes the restart/refuse/acknowledge disposition. | [`run.go`](../../internal/cli/run/run.go#L3343-L3790), `attachExisting` (`L3533`); [`profiledaemons.go`](../../internal/cli/run/profiledaemons.go); [`contracttags.go`](../../internal/cli/run/contracttags.go#L378-L450) |
+| Attach adopts running tokens and addresses from the shared channel. Tokens not selected by this entry remain unexported records (`carriedTokens`), so a later selection can reuse them. It never allocates a new attach address today, and there is no separate canonical daemon record. | [`callertokens.go`](../../internal/cli/run/callertokens.go#L168), `rekeyChannelForAttach`; [`servedaddresses.go`](../../internal/cli/run/servedaddresses.go) |
+| Per-session entry snapshots are already built under `contractSessionHomes` (`session-homes`): `deliverChannel` atomically writes `~/.config/yolo-agent-env/sessions/<id>/` before updating the shared files, and the session's hydrate, launchers and `.bashrc` read it. However, `attachExisting` still releases the launch lock (`L3676`) **before** `deliverChannelOnAttach` (`L3748`), and neither the supervisor nor in-jail daemons read a session snapshot yet. | [`sessionsnapshot.go`](../../internal/cli/run/sessionsnapshot.go), `writeSessionSnapshot`; [`agentenvfiles.go`](../../internal/cli/run/agentenvfiles.go), `deliverChannel`; [`run.go`](../../internal/cli/run/run.go#L3676-L3755) |
+| An entrypoint reuses any live supervisor without extending its daemon set. `supervise` reads its environment once; no add/status control protocol exists in its dispatch. | [`runtime.go`](../../internal/entrypoint/runtime.go#L245), `startJailDaemonSupervisor`; [`supervisorcmd.go`](../../internal/supervisor/supervisorcmd.go); [`main.go`](../../cmd/yolo-jaild/main.go) |
+| AWS's adapter captures its scoped token at startup from the shared channel, then binds its listener. It does **not** emit the existing daemon-ready pipe message. | [`handler.go`](../../internal/awscredadapter/handler.go#L322), `callerTokenLookup`, `Main` |
+| A live idle wire bridge polls the shared entry channel and can wake on attach. Once serving, its plan stays fixed; it does not reload its routes. | [`boot.go`](../../internal/wirebridged/boot.go#L147-L235), `run`, `waitForActivePlan` |
 | The session is counted under the launch lock before exec. Hangup targets that session's process tree and Unix session; daemons created as its descendants would therefore be the wrong lifetime. | [`sessionlock.go`](../../internal/cli/run/sessionlock.go); [`sessionhangup.go`](../../internal/entrypoint/sessionhangup.go) |
-| At `macos-user`, confined guest supervision remains per invocation, but the workspace keeper starts and rosters host services and doorways, then holds them until the last session leaves. A joining launch starts none; a missing roster doorway takes the existing refusal/skew disposition. | [`run.go`](../../internal/cli/run/run.go#L698-L735); [`keeper.go`](../../internal/cli/run/keeper.go#L1030-L1126), `holdKey`; [`keeperspawn.go`](../../internal/cli/run/keeperspawn.go#L1368-L1444), `joinMacosUserKeeper`, `macosUserKeeperLacks`, `judgeKeeperLacks`; [`jaildaemon.go`](../../internal/macosuser/jaildaemon.go#L515-L597), `startJailDaemons` |
+| At `seatbelt-self` / `seatbelt-yolo-account` (`macos-user`), confined guest supervision remains per invocation, but the workspace keeper starts and rosters host services and doorways, then holds them until the last session leaves. A joining launch starts none; a missing roster doorway takes the existing refusal/skew disposition. | [`run.go`](../../internal/cli/run/run.go#L1002-L1030); [`keeper.go`](../../internal/cli/run/keeper.go#L1263), `holdKey`; [`keeperspawn.go`](../../internal/cli/run/keeperspawn.go#L1588-L1660), `joinMacosUserKeeper`, `macosUserKeeperLacks`, `judgeKeeperLacks`; [`jaildaemon.go`](../../internal/macosuser/jaildaemon.go#L673), `startJailDaemons` |
 
-For the motivating AWS case **on a container backend admitting AWS**, the enabled loophole's host service/front is already independent of the profile gate. The profile gate omits the jail adapter, not the host half: compare `jailDaemonsFor` above with [`startPlannedLoopholes`](../../internal/cli/run/packloopholes.go) and [the AWS manifest](../../packs/aws-auth/loopholes/aws-auth/loophole.toml). If that front was never admitted, has died or is inaccessible, this proposal cannot create or repair it. That distinction does not authorize a later native doorway: its separate shared-keeper constraint remains as [§8](#8-support-and-old-running-jails) describes.
+For the motivating AWS case **on a container backend admitting AWS**, the selected pack's loophole host service/front is already independent of the profile gate. The profile gate omits the jail adapter, not the host half: compare `jailDaemonsFor` above with [`startPlannedLoopholes`](../../internal/cli/run/packloopholes.go#L996) and [the AWS manifest](../../packs/aws-auth/loopholes/aws-auth/loophole.toml). If that front was never admitted, has died or is inaccessible, this proposal cannot create or repair it. That distinction does not authorize a later native doorway: its separate shared-keeper constraint remains as [§8](#8-support-and-old-running-jails) describes.
 
 ### Terms used below
 
@@ -72,7 +72,7 @@ For the motivating AWS case **on a container backend admitting AWS**, the enable
 - **Profile-served daemon** follows the selection behavior in [the credential gate](../reference/providers.md#oq-cn7); the structural classification above was coined in the pack loader. It is not every pack service or every daemon of a selected pack.
 - **Scoped caller token** follows [the credential gate](../reference/providers.md#the-credential-gate): the daemon's authentication secret exported only to selecting agents, not a cloud credential or a new grant.
 - **Served address** follows [the address contract](../plans/notch-convergence.md#24-the-addresses-those-secrets-protect-are-composed-not-literal): the loopback host and port actually used for this jail, not necessarily the manifest's declared port.
-- **Entry snapshot** *(coined here)* is one immutable set of this entry's shared channel and per-agent env/files. It is not a copy of the pack tree or a private agent home.
+- **Entry snapshot** *(coined here; built in [`sessionsnapshot.go`](../../internal/cli/run/sessionsnapshot.go) under [per-session profiles](per-session-profiles.md))* is one immutable set of this entry's shared channel and per-agent env/files under `~/.config/yolo-agent-env/sessions/<id>/`. It is not a copy of the pack tree or a private agent home.
 
 ## 3. Admit an addition, not a new environment
 
@@ -111,15 +111,15 @@ All runtime control operations together have a **30-second monotonic deadline**,
 
 ### 4.2 Publication and concurrent attaches
 
-The existing shared channel remains the compatibility/discovery channel, with **inode-preserving writes** where it is a file bind. The entry snapshot lives below the already directory-mounted agent-env area (or the Apple Container home), with the existing owner-only modes and no new mount. It is published complete before its identifier is handed to the supervisor or entrypoint. Partial writes are errors, not today's best-effort success.
+The existing shared channel remains the compatibility/discovery channel, with **inode-preserving writes** where it is a file bind. Entry snapshots already live below the directory-mounted agent-env area (or the Apple Container home) via [`sessionsnapshot.go`](../../internal/cli/run/sessionsnapshot.go), with owner-only modes, atomic rename publication, and fail-closed refusal before touching the shared files. Daemon activation reuses that existing snapshot mechanism rather than inventing a second layout, and extends it so the supervisor and newly started daemons read the committed snapshot directly instead of the mutable shared channel.
 
 A separate canonical daemon record in that same mounted area retains tokens and served addresses for **every daemon ever admitted in this jail instance**, including after deselection. The host is its only writer under the launch lock. It is data parsed with the existing restricted channel grammar, never host-sourced shell code. A fresh launch creates a new instance record and pins its first session's snapshot by the same protocol; stale workspace records cannot authorize an addition.
 
 Two attaches are serialized through readiness and publication, but not for their command lifetimes. The second re-reads status and the canonical record after acquiring the lock: the first addition is then ready, failed or still definitively supervised, not missing merely because the container's boot env lacks it. Same name and identity reuse one child; different names add independently. Requests with no additions are no-ops; retry after a lost response queries status rather than spawning blindly.
 
-**Why both the longer lock and the snapshot?** Extending the lock through channel delivery fixes two writers racing, but release-before-exec still lets another writer win before the first boot reads. Pinning the snapshot closes that gap. Already-running processes keep their environments; later agent invocations within a snapshot-aware session use that session's agent files. Legacy sessions keep their existing last-written-file behavior; this contract cannot retrofit old processes.
+**Why both the longer lock and the snapshot?** Entry snapshots already protect a session's own boot, launchers, and shells from a later attach's shared-file rewrite, and extending the launch lock through activation, publication, and readiness closes the remaining race between concurrent attaches mutating shared files, canonical daemon records, and supervisor state. Already-running processes keep their environments; later agent invocations within a snapshot-aware session use that session's agent files. Legacy sessions keep their existing last-written-file behavior; this contract cannot retrofit old processes.
 
-Snapshots are retained until the jail is known gone, like its pack tree. Do not delete one when its launcher exits: a descendant may outlive that session. This costs small credential-bearing files for the jail lifetime; normal known-gone credential cleanup must include them, without an age-based sweep of live state.
+Snapshots are retained until the jail is known gone, like its pack tree (already implemented in [`sessionsnapshot.go`](../../internal/cli/run/sessionsnapshot.go) and `clearAgentEnvFiles`). Do not delete one when its launcher exits: a descendant may outlive that session. This costs small credential-bearing files for the jail lifetime; normal known-gone credential cleanup must include them and the canonical daemon record, without an age-based sweep of live state.
 
 ### 4.3 Addresses are settled in the namespace that will bind
 
@@ -178,7 +178,7 @@ For this proposal's baseline:
 - A different upstream, credential source, model policy or missing per-agent route conflicts with a serving plan. Refuse the *new entry* before its pointer is delivered; leave the old plan byte-for-byte intact. Name the conflicting selection and offer a supported profile or a fresh jail after siblings finish.
 - Do not depend on an uncontrolled idle poll of a partially rewritten channel. For snapshot-aware jails the first-plan handshake pins what the bridge will consume; it must not freeze a second attach's plan while the first awaits readiness.
 
-This adds a route-status/first-plan acknowledgment inside the bridge, not provider-specific routing in core. The generic supervisor transports the daemon's readiness; the bridge itself knows whether its plan serves the selection. Changing that compatibility algorithm or adding separate listeners for later plans is the scope choice in [OQ-AD1](#OQ-AD1).
+This adds a route-status/first-plan acknowledgment inside the bridge, not provider-specific routing in core. The generic supervisor transports the daemon's readiness; the bridge itself knows whether its plan serves the selection. Under [AD-D7](#AD-D7) (designer decision, reversible by the owner), this first slice **refuses conflicting late wire-bridge plans** rather than adding independent listeners for later plans: it solves eligible container adapter startup and idle-bridge first activation without multiplying listeners or expanding bridge routing ownership. Multi-listener bridge coexistence remains future work requiring its own per-plan address composition, identity, and lifetime rules.
 
 ## 8. Support and old running jails
 
@@ -186,11 +186,11 @@ Support below is the **proposed target**, not a runtime result.
 
 | Setup | Activation target and honest fallback |
 | :--- | :--- |
-| Podman on Linux, private namespace | Supported with the new contract, frozen prerequisites and ready protocol. The motivating Pi/Bedrock adapter addition needs no change to another session or bridge plan |
-| Podman on Linux, host/shared namespace, including nested | Same protocol; reserve inside the actual jail namespace and authenticate every pointer. A nested result cannot validate rootless host-loopback forwarding |
-| Podman Machine on macOS | Same container control protocol; reservations occur in the VM, not on the Mac. Host-front reachability still requires its own proof; no claim of macOS validation here |
-| Apple Container | Generic in-jail-only additions can use the protocol and whole-home snapshot delivery. **The AWS motivating case is not supported by this change:** the current host-service start excludes AWS, and its missing front is not something attach may add. Say so before handing out a dead pointer; use an already-supported profile or a fresh Podman/native launch. A fresh Apple Container launch alone does not fix that backend limitation |
-| `macos-user` | No container attach. Confined guest supervision is per invocation, but the workspace keeper owns host services and doorways, including AWS, until the last session leaves; joining starts nothing outside the sandbox. A missing roster doorway still refuses, or joins without it under `YOLO_ALLOW_ATTACH_SKEW=1`. Finish sibling sessions, then launch fresh for that doorway. This container-only design cannot add it or reuse another invocation's Seatbelt supervisor |
+| `podman-self` on Linux, private namespace | Supported with the new contract, frozen prerequisites and ready protocol. The motivating Pi/Bedrock adapter addition needs no change to another session or bridge plan |
+| `podman-self` on Linux, host/shared namespace, including nested | Same protocol; reserve inside the actual jail namespace and authenticate every pointer. A nested result cannot validate rootless host-loopback forwarding |
+| `podman-self` on macOS (Podman Machine) | Same container control protocol; reservations occur in the VM, not on the Mac. Host-front reachability still requires its own proof; no claim of macOS validation here |
+| `apple-container-self` | Generic in-jail-only additions can use the protocol and whole-home snapshot delivery. **The AWS motivating case is not supported by this change:** the current host-service start excludes AWS, and its missing front is not something attach may add. Say so before handing out a dead pointer; use an already-supported profile or a fresh Podman/native launch. A fresh Apple Container launch alone does not fix that backend limitation |
+| `seatbelt-self` / `seatbelt-yolo-account` (`macos-user`) | No container attach. Confined guest supervision is per invocation, but the workspace keeper owns host services and doorways, including AWS, until the last session leaves; joining starts nothing outside the sandbox. A missing roster doorway still refuses, or joins without it under `YOLO_ALLOW_ATTACH_SKEW=1`. Finish sibling sessions, then launch fresh for that doorway. This container-only design cannot add it or reuse another invocation's Seatbelt supervisor |
 | `yolo host` | Not a jail backend or a container attach. Retain its per-invocation doorway/service lifecycle; this design adds no shared daemon manager there |
 
 The native keeper is [built, with Mac verification still owed](jail-lifetime-last-session-wins.md#7-what-i-would-build-in-order). Its missing-doorway constraint is established by the source above, not merely an unmeasured support claim. Native activation is outside this proposal; neither refusal nor the skew hatch starts the missing doorway or ends siblings automatically.
@@ -218,37 +218,27 @@ An older jail remains older: no hot-swapping its mounted binaries, changing `YOL
 | Snapshot files retain secrets longer | Owner-only storage in existing mounts; known-gone cleanup, no live-state age pruning |
 | Runtime support mistaken for credential-path support | Backend/prerequisite checks before activation, and separate real-host reachability evidence |
 
-I would first settle the bridge scope, then make the generic addition and snapshot protocol work with a credential-free fixture daemon, then bring AWS's adapter into that existing readiness protocol. Only then exercise idle-bridge first-plan acknowledgment and old-jail refusal. A companion implementation plan must be written against the tree before code work; this document is not that handoff.
+I would first make the generic addition, canonical daemon record, extended launch lock, and supervisor snapshot-reading protocol work with a credential-free fixture daemon, then bring AWS's adapter into that existing readiness protocol, and finally exercise idle-bridge first-plan acknowledgment, conflicting-plan refusal ([AD-D7](#AD-D7)), and old-jail refusal. A companion implementation plan (`docs/design/attach-daemon-activation-plan.md`) must be written against the tree before code work; this document is not that handoff.
 
 ## 10. Open questions
 
-1. 💬 <a id="OQ-AD1"></a>**OQ-AD1: Should this first slice also serve a new wire-bridge plan beside one already serving?**
+None. Every filed question is settled in the [Decision Ledger](#decision-ledger) ([OQ-AD1](#OQ-AD1) / [AD-D7](#AD-D7) is settled as a designer decision that the owner may overturn).
 
-   Existing routes must stay immutable. The request establishes late daemon startup, but not whether a conflicting late bridge profile must work too; see [§7](#7-an-existing-wire-bridge-route-is-immutable).
-
-   - **A — Refuse conflicting late plans in this slice.** Fix the direct Pi/Bedrock adapter case on supported container backends and idle-bridge first activation without multiplying listeners.
-   - **B — Add independent listeners for later plans.** Cover more profile switches, but require per-plan address composition, identity and lifetime rules before implementation.
-
-   <!-- vantage: oq id=OQ-AD1 leaning="A — refuse conflicting late plans in this slice; it solves eligible container adapter startup without expanding bridge routing ownership." -->
-
-   _Leaning:_ A — refuse conflicting late plans in this slice; it solves eligible container adapter startup without expanding bridge routing ownership.
-
-   **Answer:**
-
-   > _(empty — fill in when decided)_
+<a id="decision-ledger"></a>
 
 ## 11. Engineering decision ledger
 
-These are reversible engineering choices for the proposed design, **not fabricated owner rulings**. All are unbuilt.
+These are reversible engineering/designer choices for the proposed design, **not owner rulings**. All are unbuilt except the entry-snapshot foundation that shipped separately in `6d86ce955`.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| AD-D1 | Generic named additions from a launch-frozen eligible set; no new pack manifest field or AWS switch | 2026-10-08 | [§3](#3-admit-an-addition-not-a-new-environment) | — |
-| AD-D2 | Launch lock through readiness; session counted before activation; immutable entry snapshots close release-before-exec race | 2026-10-08 | [§4.1](#41-attach-ordering), [§4.2](#42-publication-and-concurrent-attaches) | — |
-| AD-D3 | Host publishes token/served-address identities before startup; existing identities never rotate; new reservations occur in the jail namespace | 2026-10-08 | [§4.2](#42-publication-and-concurrent-attaches), [§4.3](#43-addresses-are-settled-in-the-namespace-that-will-bind) | — |
-| AD-D4 | Thirty-second control/readiness budget; generation-specific child-ready protocol; bounded cleanup of only never-ready new children | 2026-10-08 | [§5](#5-readiness-failure-and-recovery) | — |
-| AD-D5 | Daemons belong to the original supervisor and jail lifetime, not activating session; deselection revokes delivery, not the listener | 2026-10-08 | [§6](#6-the-jail-owns-daemons-sessions-own-commands) | — |
-| AD-D6 | Versioned contract and live handshake; no old-jail bootstrap shim or activation-time automatic restart | 2026-10-08 | [§8](#8-support-and-old-running-jails) | — |
+| <a id="AD-D1"></a>AD-D1 | *Designer decision (reversible by the owner).* Generic named additions from a launch-frozen eligible set; no new pack manifest field or AWS switch | 2026-10-08 | [§3](#3-admit-an-addition-not-a-new-environment) | — |
+| <a id="AD-D2"></a>AD-D2 | *Designer decision (reversible by the owner).* Launch lock through readiness; session counted before activation; reuse immutable entry snapshots (`6d86ce955`) for supervisor/daemon startup as well as session boot | 2026-10-08 (audited 2026-12-02) | [§4.1](#41-attach-ordering), [§4.2](#42-publication-and-concurrent-attaches) | partial (entry snapshots in `6d86ce955`; lock extension and supervisor snapshot reads unbuilt) |
+| <a id="AD-D3"></a>AD-D3 | *Designer decision (reversible by the owner).* Host publishes token/served-address identities in a canonical daemon record before startup; existing identities never rotate; new reservations occur in the jail namespace | 2026-10-08 | [§4.2](#42-publication-and-concurrent-attaches), [§4.3](#43-addresses-are-settled-in-the-namespace-that-will-bind) | — |
+| <a id="AD-D4"></a>AD-D4 | *Designer decision (reversible by the owner).* Thirty-second control/readiness budget; generation-specific child-ready protocol; bounded cleanup of only never-ready new children | 2026-10-08 | [§5](#5-readiness-failure-and-recovery) | — |
+| <a id="AD-D5"></a>AD-D5 | *Designer decision (reversible by the owner).* Daemons belong to the original supervisor and jail lifetime, not activating session; deselection revokes delivery, not the listener | 2026-10-08 | [§6](#6-the-jail-owns-daemons-sessions-own-commands) | — |
+| <a id="AD-D6"></a>AD-D6 | *Designer decision (reversible by the owner).* Versioned contract and live handshake; no old-jail bootstrap shim or activation-time automatic restart | 2026-10-08 | [§8](#8-support-and-old-running-jails) | — |
+| <a id="AD-D7"></a><a id="OQ-AD1"></a>AD-D7 ([OQ-AD1](#OQ-AD1)) | *Designer decision (reversible by the owner).* **Refuse conflicting late wire-bridge plans in this first slice** rather than adding independent listeners for later plans. Fixes eligible container adapter startup (including the direct Pi/Bedrock case) and idle-bridge first activation without multiplying listeners or expanding bridge routing ownership. Rejected alternative: adding independent listeners for later plans (requires separate per-plan address composition, identity, and lifetime rules) | 2026-12-02 | [§1](#1-recommendation-and-unchanged-authority), [§7](#7-an-existing-wire-bridge-route-is-immutable) | — |
 
 ## 12. Observable acceptance and remaining evidence
 
@@ -260,7 +250,7 @@ Implementation is done only when credential-free fixtures demonstrate:
 - An empty initial set with eligible additions has one main-boot supervisor, and its added child is outside the attaching session's hangup targets.
 - Missing packs/fronts/grants, unknown names, stale instances, conflicting identities, failed writes, spawn/bind failures, unresponsive children and lost control replies refuse or take the named hatch without ending siblings.
 - A still-live but restarted child is not ready on the strength of its predecessor's answer. A nonparticipating custom command reaches the deadline, not a false green.
-- An existing bridge plan is never replaced; idle first activation reads one committed snapshot, and a conflicting late plan follows the owner-approved scope.
+- An existing bridge plan is never replaced; idle first activation reads one committed snapshot, and a conflicting late plan is refused before pointer delivery ([AD-D7](#AD-D7)).
 - Old-contract jails cannot be repaired by a new host's imagination; their ordinary attach and explicit skew paths remain usable.
 
 **Evidence still owed:** focused source/fixture checks after implementation; serialized container lifetime/concurrency tests; a real rootless host or CI for the host-front reachability path; Mac runs for Podman Machine and Apple Container. No automated agent turn or cloud credential is necessary to validate daemon activation. The owner may later try the original Pi command with their existing login; that is not a prerequisite for a fixture test or an authorization to change their account.

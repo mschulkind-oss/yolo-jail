@@ -133,6 +133,12 @@ needs a ruling or a Mac sits in the others.
      [TP-D1](../design/trust-paths.md#TP-D1) (reversible by the owner): include pack service
      `jail_daemon`s from `inJail` (`loopholes.JailDaemonsRunIn`) on their later-wins holding pack's
      (`packload.HeldServices`) spawn-boundary disclosure line in `packJailCodeLines`.
+   - [Enable profile-served daemons on attach without ending sibling sessions (`AD-D7`)](../design/attach-daemon-activation.md#decision-ledger):
+     [OQ-AD1](../design/attach-daemon-activation.md#OQ-AD1) is settled as designer decision
+     [AD-D7](../design/attach-daemon-activation.md#AD-D7) (reversible by the owner) to refuse
+     conflicting late wire-bridge plans in this first slice rather than adding independent listeners,
+     unblocking the companion implementation plan and additive container daemon activation over the
+     existing entry snapshots.
 
 ## Independent design review
 
@@ -170,9 +176,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 5. Calls that had no filed home until 2026-11-12: [the color pass's frozen `yolo run`
    progress golden](cli-visual-polish.md#OQ-VP1); [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2); and
    [whether a successful `yolo host apply --assert` names a next command](../reference/report-tiers.md#OQ-RO10).
-
-6. [Enable profile-served daemons on attach without ending sibling sessions](../design/attach-daemon-activation.md#OQ-AD1)
-   — the reported late Bedrock selection reaches a restart prompt.
 
 7. [Computed briefings](../design/computed-briefings-plan.md), [OQ-CBP1](../design/computed-briefings-plan.md#OQ-CBP1)
    and [OQ-CBP2](../design/computed-briefings-plan.md#OQ-CBP2) — the maintainer, 2026-10-24: a pack's briefing should
