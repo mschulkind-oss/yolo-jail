@@ -36,11 +36,20 @@ type Grant struct {
 	// triggered workflow runs, held at action_required, the broker may approve unasked, or
 	// AnyActor for every actor. A run from a fork is never covered, whatever the actor.
 	Actor string `json:"actor,omitempty"`
+	// Cell is a `cell` grant's cell path (`working_set.merge_prs`, `all.comment_issues`;
+	// docs/design/github-write-scopes.md GW-D81).
+	Cell string `json:"cell,omitempty"`
+	// Value is a `cell` grant's value (`true`, `ask`, or `false`).
+	Value string `json:"value,omitempty"`
 	// RepoPattern says Repo is a pattern repository, `<host>/<owner>/<repo>` with the whole-segment
 	// wildcard in its owner or repository segment (GW-D80). Without it Repo is compared exactly,
 	// so a `*` in a grant written before this field matches nothing.
 	RepoPattern bool `json:"repo_pattern,omitempty"`
 }
+
+// KindCell is the grant kind that lowers a workspace cell or user `always` cell token into the
+// scope file (docs/design/github-write-scopes.md GW-D81): `cell <repo> <table>.<cell>=<value>`.
+const KindCell = "cell"
 
 // PatternRepoPrefix marks a pattern grant's repository in Grant.String and the approval record.
 // ValidGrantRepo refuses a repository that starts with it, so no grant an older gate recorded
@@ -346,12 +355,15 @@ func approveRunNote(g Grant) string {
 }
 
 // String is the grant as the gate's block and the approval record spell it: `<kind> <repo>`,
-// then ` <name>` for a kind that names something (GrantTakesName). No part can hold a space (ValidGrant), so the
-// spelling parses back (ParseGrant).
+// then ` <name>` for a kind that names something (GrantTakesName), or ` <cell>=<value>` for
+// KindCell. No part can hold a space (ValidGrant), so the spelling parses back (ParseGrant).
 func (g Grant) String() string {
 	repo := g.Repo
 	if g.RepoPattern {
 		repo = PatternRepoPrefix + repo
+	}
+	if g.Kind == KindCell {
+		return g.Kind + " " + repo + " " + g.Cell + "=" + g.Value
 	}
 	if name := g.Name(); name != "" {
 		return g.Kind + " " + repo + " " + name
@@ -368,12 +380,45 @@ func ParseGrant(s string) (Grant, bool) {
 	if marked, ok := strings.CutPrefix(repo, PatternRepoPrefix); ok {
 		repo, pattern = marked, true
 	}
+	if kind == KindCell {
+		cell, value, hasEq := strings.Cut(name, "=")
+		if !hasEq {
+			return Grant{}, false
+		}
+		g := Grant{Kind: kind, Repo: repo, Cell: cell, Value: value, RepoPattern: pattern}
+		return g, found && ValidGrant(g)
+	}
 	g := Grant{Kind: kind, Repo: repo, Branch: name, RepoPattern: pattern}
 	if kind == KindTag || kind == KindRuns || kind == KindApproveRun {
 		g = RefGrant(kind, repo, name)
 		g.RepoPattern = pattern
 	}
 	return g, found && ValidGrant(g)
+}
+
+// ValidGrantCell reports whether s is a cell path a `cell` grant can carry:
+// `working_set.<cell>` or `all.<cell>`, where `<cell>` is a lowercase identifier (`[a-z][a-z0-9_-]*`).
+func ValidGrantCell(s string) bool {
+	table, cell, ok := strings.Cut(s, ".")
+	if !ok || (table != "working_set" && table != "all") || cell == "" || len(cell) > 64 {
+		return false
+	}
+	if cell[0] < 'a' || cell[0] > 'z' {
+		return false
+	}
+	for i := 1; i < len(cell); i++ {
+		c := cell[i]
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidGrantCellValue reports whether s is a cell value a `cell` grant can carry:
+// `"true"`, `"ask"`, or `"false"`.
+func ValidGrantCellValue(s string) bool {
+	return s == "true" || s == "ask" || s == "false"
 }
 
 // ValidGrant reports whether g is well formed: a grant-kind name, a repository the grant can
@@ -385,15 +430,17 @@ func ValidGrant(g Grant) bool {
 	}
 	switch g.Kind {
 	case KindBranch:
-		return g.Tag == "" && g.Workflow == "" && g.Actor == "" && ValidGrantRefPattern(g.Branch)
+		return g.Tag == "" && g.Workflow == "" && g.Actor == "" && g.Cell == "" && g.Value == "" && ValidGrantRefPattern(g.Branch)
 	case KindTag:
-		return g.Branch == "" && g.Workflow == "" && g.Actor == "" && ValidGrantRefPattern(g.Tag)
+		return g.Branch == "" && g.Workflow == "" && g.Actor == "" && g.Cell == "" && g.Value == "" && ValidGrantRefPattern(g.Tag)
 	case KindRuns:
-		return g.Branch == "" && g.Tag == "" && g.Actor == "" && ValidGrantWorkflow(g.Workflow)
+		return g.Branch == "" && g.Tag == "" && g.Actor == "" && g.Cell == "" && g.Value == "" && ValidGrantWorkflow(g.Workflow)
 	case KindApproveRun:
-		return g.Branch == "" && g.Tag == "" && g.Workflow == "" && ValidGrantActor(g.Actor)
+		return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Cell == "" && g.Value == "" && ValidGrantActor(g.Actor)
+	case KindCell:
+		return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Actor == "" && ValidGrantCell(g.Cell) && ValidGrantCellValue(g.Value)
 	}
-	return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Actor == ""
+	return g.Branch == "" && g.Tag == "" && g.Workflow == "" && g.Actor == "" && g.Cell == "" && g.Value == ""
 }
 
 // ValidGrantBranch reports whether s is one ref's short name a grant can name: one name git

@@ -74,6 +74,8 @@ type Brokered struct {
 	UnqualifiedRequests string
 	// Optional TOML declaration metadata only; absent keeps the shared timed default.
 	ReadMaxFor string `json:",omitempty"`
+	// Cells declares the working_set/all policy cells for a brokered source (GW-D42, GW-D58).
+	Cells []CallBrokerCell `json:",omitempty"`
 }
 
 // BrokeredDeclarationHash binds native declaration metadata, not authority.
@@ -133,7 +135,7 @@ func parseBrokered(manifestPath string, raw any, legacy ...bool) (*Brokered, err
 	}
 	keys := brokeredKeys
 	if len(legacy) == 0 || !legacy[0] {
-		keys = append(append([]string(nil), keys...), "read_max_for")
+		keys = append(append([]string(nil), keys...), "read_max_for", "cell")
 	}
 	for _, k := range m.Keys() {
 		if !inList(k, keys) {
@@ -206,6 +208,13 @@ func parseBrokered(manifestPath string, raw any, legacy ...bool) (*Brokered, err
 			}
 			b.Grants = append(b.Grants, k)
 		}
+	}
+	if rawCells, has := m.Get("cell"); has {
+		cells, err := parseCellsWithPrefix(manifestPath, "brokered", rawCells, legacy...)
+		if err != nil {
+			return nil, err
+		}
+		b.Cells = cells
 	}
 	if err := parseBrokeredCapabilityMetadata(manifestPath, m, b); err != nil {
 		return nil, err

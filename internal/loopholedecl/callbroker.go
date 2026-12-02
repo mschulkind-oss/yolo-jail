@@ -503,9 +503,13 @@ func parseCallBrokerResources(path string, raw any) ([]CallBrokerResource, error
 	return out, nil
 }
 func parseCallBrokerCells(path string, raw any, legacy ...bool) ([]CallBrokerCell, error) {
+	return parseCellsWithPrefix(path, "call_broker", raw, legacy...)
+}
+
+func parseCellsWithPrefix(path, prefix string, raw any, legacy ...bool) ([]CallBrokerCell, error) {
 	list, ok := raw.([]any)
 	if !ok || len(list) == 0 {
-		return nil, Errorf("%s: 'call_broker.cell' must be a non-empty list", path)
+		return nil, Errorf("%s: '%s.cell' must be a non-empty list", path, prefix)
 	}
 	var out []CallBrokerCell
 	seen := map[string]bool{}
@@ -520,14 +524,14 @@ func parseCallBrokerCells(path string, raw any, legacy ...bool) ([]CallBrokerCel
 		}
 		name, _ := getOrNil(m, "name").(string)
 		if !validCallName(name) || name == "read" || seen[name] {
-			return nil, Errorf("%s: 'call_broker.cell[%d].name' must be unique and must not be 'read'", path, i)
+			return nil, Errorf("%s: '%s.cell[%d].name' must be unique and must not be 'read'", path, prefix, i)
 		}
 		seen[name] = true
 		kind := ""
 		if raw, has := m.Get("kind"); has {
 			value, ok := raw.(string)
 			if !ok || (value != "read" && value != "write") {
-				return nil, Errorf("%s: call_broker.cell[%d].kind must be read or write; repair the declaration", path, i)
+				return nil, Errorf("%s: %s.cell[%d].kind must be read or write; repair the declaration", path, prefix, i)
 			}
 			kind = value
 		}
@@ -550,12 +554,12 @@ func parseCallBrokerCells(path string, raw any, legacy ...bool) ([]CallBrokerCel
 		}
 		tables, ok := stringSliceField(m, "tables")
 		if !ok || len(tables) == 0 {
-			return nil, Errorf("%s: 'call_broker.cell[%d].tables' must list working_set and/or all", path, i)
+			return nil, Errorf("%s: '%s.cell[%d].tables' must list working_set and/or all", path, prefix, i)
 		}
 		tableSet := map[string]bool{}
 		for _, t := range tables {
 			if (t != "working_set" && t != "all") || tableSet[t] {
-				return nil, Errorf("%s: 'call_broker.cell[%d].tables' has unknown or duplicate table %q", path, i, t)
+				return nil, Errorf("%s: '%s.cell[%d].tables' has unknown or duplicate table %q", path, prefix, i, t)
 			}
 			tableSet[t] = true
 		}
@@ -563,33 +567,33 @@ func parseCallBrokerCells(path string, raw any, legacy ...bool) ([]CallBrokerCel
 		if dv := getOrNil(m, "default"); dv != nil {
 			dm, ok := dv.(*jsonx.OrderedMap)
 			if !ok {
-				return nil, Errorf("%s: 'call_broker.cell[%d].default' must be a mapping", path, i)
+				return nil, Errorf("%s: '%s.cell[%d].default' must be a mapping", path, prefix, i)
 			}
-			if e := rejectUnknownCallKeys(path, fmt.Sprintf("call_broker.cell[%d].default", i), dm, callCellTables); e != nil {
+			if e := rejectUnknownCallKeys(path, fmt.Sprintf("%s.cell[%d].default", prefix, i), dm, callCellTables); e != nil {
 				return nil, e
 			}
 			for _, k := range dm.Keys() {
 				v, _ := dm.Get(k)
 				b, ok := v.(bool)
 				if !ok || !tableSet[k] {
-					return nil, Errorf("%s: 'call_broker.cell[%d].default.%s' must be a boolean for a declared table", path, i, k)
+					return nil, Errorf("%s: '%s.cell[%d].default.%s' must be a boolean for a declared table", path, prefix, i, k)
 				}
 				defaults[k] = b
 			}
 		}
 		if defaults["all"] && !defaults["working_set"] {
-			return nil, Errorf("%s: 'call_broker.cell[%d].default' violates working_set >= all", path, i)
+			return nil, Errorf("%s: '%s.cell[%d].default' violates working_set >= all", path, prefix, i)
 		}
 		maxFor := ""
 		if rawMaxFor, present := m.Get("max_for"); present {
 			var ok bool
 			maxFor, ok = rawMaxFor.(string)
 			if !ok {
-				return nil, Errorf("%s: 'call_broker.cell[%d].max_for' must be a duration string such as 8h", path, i)
+				return nil, Errorf("%s: '%s.cell[%d].max_for' must be a duration string such as 8h", path, prefix, i)
 			}
 		}
 		if maxFor != "" && !validDuration(maxFor) {
-			return nil, Errorf("%s: 'call_broker.cell[%d].max_for' must be a duration such as 8h", path, i)
+			return nil, Errorf("%s: '%s.cell[%d].max_for' must be a duration such as 8h", path, prefix, i)
 		}
 		out = append(out, CallBrokerCell{Name: name, Tables: tables, Default: defaults, MaxFor: maxFor, Kind: kind})
 	}

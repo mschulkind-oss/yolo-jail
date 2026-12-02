@@ -135,6 +135,7 @@ type ReadableBrokerPolicy struct {
 	Source              string
 	RemoteHost          string
 	CallBroker          *loopholedecl.CallBroker
+	Cells               []loopholedecl.CallBrokerCell
 	ReadCapability      string
 	Ambiguous           bool
 	KindCapabilities    map[string]string
@@ -572,9 +573,16 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		if err := validateNativeReadAliases("requests."+name, table, policy, input.WorkspaceOrigins, false); err != nil {
 			return plan, err
 		}
+		cellValues := map[string]map[string]string{}
 		for _, key := range table.Keys() {
 			path := "requests." + name + "." + key
 			value := readableValue(table, key)
+			if len(policy.Cells) > 0 && (key == "working_set" || key == "all") {
+				if err := validateBrokerCellTable(path, name, key, value, policy, input.WorkspaceOrigins, input.User, selected[policy.Pack], "", "", "", cellValues, &plan); err != nil {
+					return plan, err
+				}
+				continue
+			}
 			if key == "read" && policy.ReadCapability != "read" || key == policy.ReadCapability && value == "ask" {
 				if err := nativeReadRequest(&plan, "", "", path, value, policy, input.WorkspaceOrigins); err != nil {
 					return plan, err
@@ -611,6 +619,9 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 				}
 			}
 			if !known {
+				if err := refuseNakedOrAsymmetricCellKey(path, name, key, policy.Cells); err != nil {
+					return plan, err
+				}
 				return plan, fmt.Errorf("%s is not a canonical request; declared capabilities are %s", path, strings.Join(readableCapabilities(policy), ", "))
 			}
 			if err := readableRequestType(value, shape); err != nil {
@@ -642,6 +653,11 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 				status, reason = ReadableRequestPending, "declared semantic action; H runtime delivery remains pending and use is not activated"
 			}
 			plan.Requests = append(plan.Requests, ReadableRequestResult{Path: path, Files: cloneOrigins(input.WorkspaceOrigins[path]), Capability: key, Value: value, Status: status, Reason: reason})
+		}
+		if len(policy.Cells) > 0 {
+			if err := checkBrokerCellInvariant("requests."+name, name, policy.Cells, cellValues); err != nil {
+				return plan, err
+			}
 		}
 		if selected[policy.Pack] {
 			if i := readableBrokerIndex(plan.Sources, name); i >= 0 {
@@ -832,6 +848,10 @@ func produceReadableGateInput(workspace string, plan ReadableAllowancePlan, inde
 				decisions = appendReadableGrant(decisions, brokerscope.Grant{Kind: brokerscope.KindRead, Repo: target.RemoteHost + "/" + target.Repository, RepoPattern: target.Pattern}, origin, files)
 			}
 		}
+		var explicitCells map[string]bool
+		if len(policy.Cells) > 0 {
+			explicitCells = lowerBrokerCellRequests(&plan, policy, requestTargets, namedRequests, input.Requests, &decisions)
+		}
 		for _, capability := range policy.Always {
 			if capability == policy.ReadCapability || slices.Contains(policy.PendingCapabilities, capability) {
 				continue
@@ -845,6 +865,20 @@ func produceReadableGateInput(workspace string, plan ReadableAllowancePlan, inde
 					continue
 				}
 				decisions = appendReadableGrant(decisions, brokerscope.Grant{Kind: kind, Repo: target.RemoteHost + "/" + target.Repository}, "allow."+policy.Source+".always."+capability, append(cloneOrigins(policy.AlwaysOrigins), target.Files...))
+			}
+		}
+		if len(policy.Cells) > 0 {
+			for _, cellPath := range expandCellAlwaysTokens(policy.Cells, policy.Always) {
+				for _, target := range targets {
+					repo := target.RemoteHost + "/" + target.Repository
+					if explicitCells[strings.ToLower(repo)+"\x00"+cellPath] {
+						continue
+					}
+					if _, refused := narrowerNeverCellLine(&plan, policy.Source, target, cellPath, policy.ReadCapability); refused {
+						continue
+					}
+					decisions = appendReadableGrant(decisions, brokerscope.Grant{Kind: brokerscope.KindCell, Repo: repo, RepoPattern: target.Pattern, Cell: cellPath, Value: "true"}, "allow."+policy.Source+".always", append(cloneOrigins(policy.AlwaysOrigins), target.Files...))
+				}
 			}
 		}
 		// A scoped always token lowers on each target in this workspace's scope that its repo line admits
@@ -868,10 +902,27 @@ func produceReadableGateInput(workspace string, plan ReadableAllowancePlan, inde
 					}
 				}
 			}
+			if len(policy.Cells) > 0 {
+				for _, cellPath := range expandCellAlwaysTokens(policy.Cells, c.Always) {
+					for _, target := range targets {
+						repo := target.RemoteHost + "/" + target.Repository
+						if explicitCells[strings.ToLower(repo)+"\x00"+cellPath] {
+							continue
+						}
+						if scopedCeilingAdmits(c, target) {
+							if _, refused := narrowerNeverCellLine(&plan, policy.Source, target, cellPath, policy.ReadCapability); refused {
+								continue
+							}
+							decisions = appendReadableGrant(decisions, brokerscope.Grant{Kind: brokerscope.KindCell, Repo: repo, RepoPattern: target.Pattern, Cell: cellPath, Value: "true"},
+								"repos."+c.Name+".allow."+policy.Source+".always", cloneOrigins(target.Files))
+						}
+					}
+				}
+			}
 		}
 		for i := range input.Requests {
 			request := input.Requests[i]
-			if request.Status != ReadableRequestGranted || !readableRequestOfSource(request, policy.Source) || request.Capability == policy.ReadCapability || slices.Contains(policy.PendingCapabilities, request.Capability) {
+			if request.Status != ReadableRequestGranted || !readableRequestOfSource(request, policy.Source) || request.Capability == policy.ReadCapability || slices.Contains(policy.PendingCapabilities, request.Capability) || isCellCapability(request.Capability) {
 				continue
 			}
 			placeOn := requestTargets
@@ -1546,6 +1597,7 @@ func readableDeclarations(input ReadableAllowanceInput) (map[string][]loopholede
 		}
 		settings[declaration.Pack] = append(settings[declaration.Pack], declaration.Settings...)
 		policy := ReadableBrokerPolicy{Pack: declaration.Pack, Label: declaration.Label, Source: b.Source, RemoteHost: b.RemoteHost,
+			Cells:          cloneReadableCells(b.Cells),
 			ReadCapability: declaration.ReadCapability, KindCapabilities: mapping, PendingCapabilities: pending,
 			UnqualifiedRequests: b.UnqualifiedRequests, ReadAvailable: true, ReadMaxFor: b.ReadMaxFor}
 		if previous, found := brokers[b.Source]; found {
@@ -1747,6 +1799,9 @@ func validateReadableCapabilities(source, field string, values []string, policy 
 		if strings.HasPrefix(capability, "read.") {
 			return nil, fmt.Errorf("allow.%s.%s[%d]: use the native read word %s, not %s", source, field, i, policy.ReadCapability, capability)
 		}
+		if err := refuseNakedOrAsymmetricCellKey(fmt.Sprintf("allow.%s.%s[%d]", source, field, i), source, capability, policy.Cells); err != nil {
+			return nil, err
+		}
 		if !readableHasCapability(policy, capability) {
 			return nil, fmt.Errorf("allow.%s.%s[%d]: %q is not declared; declared capabilities: %s", source, field, i, capability, strings.Join(readableCapabilities(policy), ", "))
 		}
@@ -1785,6 +1840,9 @@ func readableHasCapability(policy ReadableBrokerPolicy, name string) bool {
 	if name == policy.ReadCapability {
 		return true
 	}
+	if isBrokerCellToken(policy.Cells, name) {
+		return true
+	}
 	for _, cap := range policy.KindCapabilities {
 		if cap == name {
 			return true
@@ -1810,6 +1868,15 @@ func readableCapabilities(policy ReadableBrokerPolicy) []string {
 		if !seen[cap] {
 			seen[cap] = true
 			rest = append(rest, cap)
+		}
+	}
+	for _, cell := range policy.Cells {
+		for _, table := range cell.Tables {
+			token := table + "." + cell.Name
+			if !seen[token] {
+				seen[token] = true
+				rest = append(rest, token)
+			}
 		}
 	}
 	sort.Strings(rest)
@@ -2093,7 +2160,7 @@ func readableLowersAnUnqualifiedGrant(policy ReadableBrokerPolicy, requests []Re
 	for _, request := range requests {
 		if request.Status == ReadableRequestGranted && strings.HasPrefix(request.Path, "requests."+policy.Source+".") &&
 			request.Capability != policy.ReadCapability && !slices.Contains(policy.PendingCapabilities, request.Capability) &&
-			legacyKind(policy, request.Capability) != "" {
+			(legacyKind(policy, request.Capability) != "" || isCellCapability(request.Capability)) {
 			return true
 		}
 	}

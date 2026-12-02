@@ -82,16 +82,7 @@ func cloneReadableCallBroker(broker *loopholedecl.CallBroker) *loopholedecl.Call
 		cloned.Context = &context
 	}
 	cloned.Resources = append([]loopholedecl.CallBrokerResource(nil), broker.Resources...)
-	cloned.Cells = append([]loopholedecl.CallBrokerCell(nil), broker.Cells...)
-	for i := range cloned.Cells {
-		cloned.Cells[i].Tables = append([]string(nil), broker.Cells[i].Tables...)
-		if broker.Cells[i].Default != nil {
-			cloned.Cells[i].Default = make(map[string]bool, len(broker.Cells[i].Default))
-			for table, enabled := range broker.Cells[i].Default {
-				cloned.Cells[i].Default[table] = enabled
-			}
-		}
-	}
+	cloned.Cells = cloneReadableCells(broker.Cells)
 	cloned.Lookups = append([]loopholedecl.CallBrokerLookup(nil), broker.Lookups...)
 	for i := range cloned.Lookups {
 		cloned.Lookups[i].CLI = append([]string(nil), broker.Lookups[i].CLI...)
@@ -129,6 +120,7 @@ func readableBrokerDeclaration(pack, label string, brokered loopholedecl.Brokere
 	declaration.Brokered.Grants = append([]string(nil), brokered.Grants...)
 	declaration.Brokered.PendingCapabilities = append([]string(nil), brokered.PendingCapabilities...)
 	declaration.Brokered.KindCapabilities = cloneStringMap(brokered.KindCapabilities)
+	declaration.Brokered.Cells = cloneReadableCells(brokered.Cells)
 	pending := make(map[string]bool, len(brokered.PendingCapabilities))
 	for _, capability := range brokered.PendingCapabilities {
 		pending[capability] = true
@@ -142,4 +134,21 @@ func readableBrokerDeclaration(pack, label string, brokered loopholedecl.Brokere
 	sort.Strings(pendingOnlyKinds)
 	declaration.Brokered.Grants = append(declaration.Brokered.Grants, pendingOnlyKinds...)
 	return declaration
+}
+
+func cloneReadableCells(cells []loopholedecl.CallBrokerCell) []loopholedecl.CallBrokerCell {
+	if len(cells) == 0 {
+		return nil
+	}
+	cloned := append([]loopholedecl.CallBrokerCell(nil), cells...)
+	for i := range cloned {
+		cloned[i].Tables = append([]string(nil), cells[i].Tables...)
+		if cells[i].Default != nil {
+			cloned[i].Default = make(map[string]bool, len(cells[i].Default))
+			for table, enabled := range cells[i].Default {
+				cloned[i].Default[table] = enabled
+			}
+		}
+	}
+	return cloned
 }

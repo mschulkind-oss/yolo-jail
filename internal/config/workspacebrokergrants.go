@@ -117,6 +117,22 @@ func workspaceBrokerGrants(cfg *jsonx.OrderedMap, workspace string, declarations
 		}
 		if table != nil {
 			for _, capability := range table.Keys() {
+				if len(d.Brokered.Cells) > 0 && (capability == "working_set" || capability == "all") {
+					if cellMap, ok := asMap(readableValue(table, capability)); ok {
+						for _, cellName := range cellMap.Keys() {
+							if valStr, ok := cellGrantValueString(readableValue(cellMap, cellName)); ok {
+								if originReason != "" && len(targets) > 0 {
+									got.Unplaced = appendReadableDifference(got.Unplaced, source+" "+capability+"."+cellName+": "+originReason)
+									continue
+								}
+								for _, target := range requestTargets {
+									add(brokerscope.Grant{Kind: brokerscope.KindCell, Repo: target.RemoteHost + "/" + target.Repository, RepoPattern: target.Pattern, Cell: capability + "." + cellName, Value: valStr})
+								}
+							}
+						}
+					}
+					continue
+				}
 				if capability == "repos" || capability == d.ReadCapability || inList(d.PendingCapabilities, capability) {
 					continue
 				}
@@ -157,6 +173,16 @@ func workspaceBrokerGrants(cfg *jsonx.OrderedMap, workspace string, declarations
 					continue
 				}
 				for _, capability := range asked.Keys() {
+					if len(d.Brokered.Cells) > 0 && (capability == "working_set" || capability == "all") {
+						if cellMap, ok := asMap(readableValue(asked, capability)); ok {
+							for _, cellName := range cellMap.Keys() {
+								if valStr, ok := cellGrantValueString(readableValue(cellMap, cellName)); ok {
+									add(brokerscope.Grant{Kind: brokerscope.KindCell, Repo: target.RemoteHost + "/" + target.Repository, RepoPattern: target.Pattern, Cell: capability + "." + cellName, Value: valStr})
+								}
+							}
+						}
+						continue
+					}
 					kind := legacyKind(policy, capability)
 					if capability == d.ReadCapability || inList(d.PendingCapabilities, capability) || kind == "" {
 						continue

@@ -87,6 +87,14 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 					t.Fatal("the github broker's legacy fixture has no brokered block")
 				}
 				want.Brokered.UnqualifiedRequests = loopholedecl.UnqualifiedRequestsOrigin
+				want.Brokered.Cells = []loopholedecl.CallBrokerCell{
+					{Name: "comment_prs", Tables: []string{"working_set", "all"}, Default: map[string]bool{"working_set": true}},
+					{Name: "comment_issues", Tables: []string{"working_set", "all"}, Default: map[string]bool{"working_set": true}},
+					{Name: "edit_prs", Tables: []string{"working_set", "all"}, Default: map[string]bool{"working_set": true}},
+					{Name: "edit_issues", Tables: []string{"working_set", "all"}, Default: map[string]bool{"working_set": true}},
+					{Name: "approve_prs", Tables: []string{"working_set", "all"}, Default: map[string]bool{}},
+					{Name: "merge_prs", Tables: []string{"working_set", "all"}, Default: map[string]bool{}},
+				}
 			}
 			got, err := loopholedecl.LoadDir(dir)
 			if err != nil {

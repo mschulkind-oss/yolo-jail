@@ -444,14 +444,25 @@ func readableNamedRequests(plan *ReadableAllowancePlan, input ReadableAllowanceI
 			continue
 		}
 		policy := plan.Sources[index]
+		cellValues := map[string]map[string]string{}
+		userRepo := userNamedRepository(input.User, name)
 		for _, capability := range table.Keys() {
 			reqPath := path + "." + capability
 			capValue := readableValue(table, capability)
+			if len(policy.Cells) > 0 && (capability == "working_set" || capability == "all") {
+				if err := validateBrokerCellTable(reqPath, source, capability, capValue, policy, input.WorkspaceOrigins, input.User, selected[policy.Pack], name, named.Repository, userRepo, cellValues, plan); err != nil {
+					return err
+				}
+				continue
+			}
 			if capability == broker.ReadCapability {
 				return fmt.Errorf("%s: a repository named here is read already; to read it, add %s to [allow.%s] always", reqPath, capability, source)
 			}
 			shape, known := readableRequestShape(policy, capability)
 			if !known {
+				if err := refuseNakedOrAsymmetricCellKey(reqPath, "repos."+name+"."+source, capability, policy.Cells); err != nil {
+					return err
+				}
 				return fmt.Errorf("%s is not a canonical request; declared capabilities are %s", reqPath, strings.Join(readableCapabilities(policy), ", "))
 			}
 			if !readableHasCapability(policy, capability) {
@@ -478,6 +489,11 @@ func readableNamedRequests(plan *ReadableAllowancePlan, input ReadableAllowanceI
 				result.Status = ReadableRequestGranted
 			}
 			plan.Requests = append(plan.Requests, result)
+		}
+		if len(policy.Cells) > 0 {
+			if err := checkBrokerCellInvariant(path, "repos."+name+"."+source, policy.Cells, cellValues); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -611,6 +627,12 @@ func readableNamedOrigins(origins map[string][]string, config *jsonx.OrderedMap,
 				for _, capability := range values.Keys() {
 					path := []string{"repos", name, "requests", source, capability}
 					origins[strings.Join(path, ".")] = scopeSourceFiles(sources, path...)
+					if nested, ok := asMap(readableValue(values, capability)); ok {
+						for _, cell := range nested.Keys() {
+							cellPath := []string{"repos", name, "requests", source, capability, cell}
+							origins[strings.Join(cellPath, ".")] = scopeSourceFiles(sources, cellPath...)
+						}
+					}
 				}
 			}
 		}
