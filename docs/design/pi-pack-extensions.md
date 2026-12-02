@@ -3,9 +3,9 @@ title: "Extension delivery: files into agent-declared aliases"
 date: 2026-09-19
 status: accepted
 stage: DECIDED
-next: "Rework slices 1-3 onto exposes and build slice 4, the derive's addressed-content source, once slots-and-contributions.md rules its migration window"
+next: "Rework slices 1-3 onto exposes once slots-and-contributions.md slices 1-4 land, and build slice 4, the derive's addressed-content source"
 depends-on:
-  - slots-and-contributions.md#OQ-D6
+  - slots-and-contributions.md
 tags: [pi, extensions, plugins, packs, architecture, audience, agent-plugins]
 summary: "Where this landed: contributes a file tree to an agent by name (Architecture D), against the Agent Plugins 1.0 portable standard, with YOLO as the placer and no vendor install verb. Core parses nothing because the standard namespaces client-specific components. `claude_plugins` is retired. ⚠ The field-level encoding (`files` + `agent`/`agents`) is superseded by `slots-and-contributions.md`; the architecture — a slot an agent declares — stands."
 vantage:
@@ -14,11 +14,16 @@ vantage:
 
 # Extension delivery: files into agent-declared aliases
 
-**Status:** 2026-09-19 — the architecture; **encoding superseded** 2026-09-20. The architecture below
-stands; only its field-level encoding is under revision. Unbuilt: the rework of slices 1–3 onto
-`exposes` and slice 4, the derive source ([§5](#5-how-d-ran--the-superseded-implementation)), both
-waiting on [`OQ-D6`](slots-and-contributions.md#OQ-D6). Audited 2026-12-02 against the tree:
-nothing of `exposes` is in `packdecl`, and `internal/agentcfg/luahook/derive.go` has no
+**Status:** 2026-12-02 — architecture accepted (2026-09-19); **encoding superseded** 2026-09-20.
+The architecture below stands; only its field-level encoding is under revision. Unbuilt: the rework
+of slices 1–3 onto `exposes` and slice 4, the derive source
+([§5](#5-how-d-ran--the-superseded-implementation)). [`slots-and-contributions.md`](slots-and-contributions.md)
+settled [`OQ-D6`](slots-and-contributions.md#OQ-D6), [`OQ-D9`](slots-and-contributions.md#OQ-D9),
+[`OQ-D10`](slots-and-contributions.md#OQ-D10) and [`OQ-D12`](slots-and-contributions.md#OQ-D12) as
+[`SC-D4`](slots-and-contributions.md#SC-D4)–[`SC-D7`](slots-and-contributions.md#SC-D7) on 2026-12-02
+and advanced to `DECIDED`, so design is unblocked and both unbuilt pieces now await building
+[`slots-and-contributions.md`](slots-and-contributions.md) slices 1–4. Audited 2026-12-02 against
+the tree: nothing of `exposes` is in `packdecl`, and `internal/agentcfg/luahook/derive.go` has no
 addressed-content derive source. Meanwhile, `packs/pi/pack.toml` now ships a live registering
 `files` slot (`into = ".pi/agent/yolo-packs"`, `register = { path = "/packages", surface = "pi/settings" }`,
 backed by `internal/packdecl/filesregister.go` and `internal/packload/registration.go`) on the
@@ -33,8 +38,10 @@ superseded `agent` encoding.
 > singular/plural flag is exactly what [`slots-and-contributions.md`](slots-and-contributions.md) retires: a destination is a
 > **second axis** (`exposes`), addressed by the **agent `bin` name**. Slices 1–3 landed the
 > superseded shape and are pending rework ([§5](#5-how-d-ran--the-superseded-implementation)).
-> That rework has not started: nothing of `exposes` is built, and its build is blocked on
-> [`OQ-D6`](slots-and-contributions.md#OQ-D6), the migration window.
+> That rework has not started: nothing of `exposes` is built yet. [`slots-and-contributions.md`](slots-and-contributions.md)
+> settled [`OQ-D6`](slots-and-contributions.md#OQ-D6) (as [`SC-D4`](slots-and-contributions.md#SC-D4))
+> and its remaining questions on 2026-12-02, so the design is unblocked and the rework awaits
+> building [`slots-and-contributions.md`](slots-and-contributions.md) slices 1–4.
 
 > **In short.** A pack contributes a **tree of files to an agent by name** — the mechanism
 > `briefing` and `skills` already use — and YOLO mounts it read-only into a directory the
@@ -93,11 +100,15 @@ found. Measured statically against Claude Code 2.1.278
 - **Determinism depends on ordering.** The addressed-content source must be ordered and
   declared, or a derive stops being a pure function of the manifests.
 
-**Needs your ruling:** **None *here*** — all six questions are ruled ([decision ledger](#10-decision-ledger)).
-The live questions have moved to the role model and the surface. In the role model,
-[`OQ-D1`–`OQ-D5`](slots-and-contributions.md#7-decision-ledger) were ruled 2026-09-20; what is open there
-is [`OQ-D6`–`OQ-D12`](slots-and-contributions.md#OQ-D6), filed 2026-09-21 when a build attempt
-stopped, with [`OQ-D6`](slots-and-contributions.md#OQ-D6) the blocker. The surface questions,
+**Needs your ruling:** **None.** All six questions here are ruled ([decision ledger](#10-decision-ledger)).
+In the role model ([`slots-and-contributions.md`](slots-and-contributions.md)),
+[`OQ-D1`–`OQ-D5`](slots-and-contributions.md#7-decision-ledger) were ruled 2026-09-20,
+[`OQ-D7`](slots-and-contributions.md#7-decision-ledger)/[`OQ-D8`](slots-and-contributions.md#7-decision-ledger)/[`OQ-D11`](slots-and-contributions.md#7-decision-ledger) were decided as implementation choices
+[`SC-D1`](slots-and-contributions.md#SC-D1)–[`SC-D3`](slots-and-contributions.md#SC-D3) on 2026-09-30,
+and [`OQ-D6`](slots-and-contributions.md#OQ-D6), [`OQ-D9`](slots-and-contributions.md#OQ-D9),
+[`OQ-D10`](slots-and-contributions.md#OQ-D10) and [`OQ-D12`](slots-and-contributions.md#OQ-D12) were
+settled as designer decisions [`SC-D4`](slots-and-contributions.md#SC-D4)–[`SC-D7`](slots-and-contributions.md#SC-D7)
+on 2026-12-02 (reversible by the owner). The surface questions,
 [`OQ-M1`–`OQ-M4`](pack-manifests.md#OQ-M1), were ruled or closed on 2026-10-25.
 
 **Reads with:** [`slots-and-contributions.md`](slots-and-contributions.md) (**supersedes this
@@ -326,7 +337,9 @@ and is measured, but it reproduces the vendor cache layout, which is the thing
 
 ## 8. Invariants and failure modes
 
-1. One files destination per agent; a second is a load error.
+1. One files destination per agent; a second is a load error. (Explicitly retired once `exposes`
+   lands by [`SC-D7`](slots-and-contributions.md#SC-D7), 2026-12-02: an agent may expose many
+   uniquely named slots.)
 2. Namespacing is the contributing pack's name; collisions are impossible.
 
    ⚠ Invariants 1 and 2 were UNBUILT until 2026-09-21, and invariant 2 was violated at the host
@@ -341,27 +354,32 @@ and is measured, but it reproduces the vendor cache layout, which is the thing
    say. Within one pack, two addressed trees aimed at one agent resolve to the same
    `<alias>/<pack>` — measured 2026-09-21, and the notches disagreed (the jail emitted a duplicate
    mount podman refuses; the host merged both trees silently). Refused at the manifest as of the
-   same day, with the remedy being one `from`; whether it should instead MERGE is
-   [`slots-and-contributions.md`](slots-and-contributions.md)'s
-   [`OQ-D12`](slots-and-contributions.md#OQ-D12).
+   same day, with the remedy being one `from`; settled on 2026-12-02 by
+   [`SC-D7`](slots-and-contributions.md#SC-D7) ([`OQ-D12`](slots-and-contributions.md#OQ-D12)): the
+   refusal stays for `files` under `exposes`, generalized from `(pack, agent)` to `(pack, to)`,
+   with no host-side tree merging.
 3. Delivery is read-only and non-fatal; a missing source warns and skips.
 4. The owner's derive is pure — it reads the addressed set and returns config.
 
 | Failure mode | Response |
 | :--- | :--- |
 | Source tree missing | warning, skip |
-| `agents` name not in the claim set | **fatal**, naming the addressee |
+| `agents` name not in the claim set | **fatal**, naming the addressee *(superseded: skipped and disclosed under [`FS-D6`](pack-files-for-agent-state.md#FS-D6) / [`SC-D6`](slots-and-contributions.md#SC-D6))* |
 | Agent selected but declares no alias | reported orphan with the fix |
 | Extension syntax error | the agent's loader reports it; boot continues |
 
 ## 9. Open questions
 
-**None *here*** — but the six below are now **moot**, not settled: they were ruled against the
-field shape [`slots-and-contributions.md`](slots-and-contributions.md) supersedes. The live questions are the role model's
-[`OQ-D6`](slots-and-contributions.md#OQ-D6), [`OQ-D9`](slots-and-contributions.md#OQ-D9),
-[`OQ-D10`](slots-and-contributions.md#OQ-D10) and [`OQ-D12`](slots-and-contributions.md#OQ-D12)
-(its [`OQ-D1`–`OQ-D5`](slots-and-contributions.md#7-decision-ledger) are ruled, and D7, D8 and D11
-were decided as implementation choices on 2026-09-30). The surface questions,
+**None** — here or in the role model. The six below are **moot**, not settled against the new
+encoding: they were ruled against the field shape
+[`slots-and-contributions.md`](slots-and-contributions.md) supersedes. Every question in the role
+model is now settled too: [`OQ-D1`–`OQ-D5`](slots-and-contributions.md#7-decision-ledger) are ruled,
+[`OQ-D7`](slots-and-contributions.md#7-decision-ledger)/[`OQ-D8`](slots-and-contributions.md#7-decision-ledger)/[`OQ-D11`](slots-and-contributions.md#7-decision-ledger) were decided as implementation choices
+[`SC-D1`](slots-and-contributions.md#SC-D1)–[`SC-D3`](slots-and-contributions.md#SC-D3) on 2026-09-30,
+and [`OQ-D6`](slots-and-contributions.md#OQ-D6), [`OQ-D9`](slots-and-contributions.md#OQ-D9),
+[`OQ-D10`](slots-and-contributions.md#OQ-D10) and [`OQ-D12`](slots-and-contributions.md#OQ-D12) were
+settled as designer decisions [`SC-D4`](slots-and-contributions.md#SC-D4)–[`SC-D7`](slots-and-contributions.md#SC-D7)
+on 2026-12-02 ([`slots-and-contributions.md`](slots-and-contributions.md) is `DECIDED`). The surface questions,
 [`OQ-M1`–`OQ-M4`](pack-manifests.md#OQ-M1), were ruled or closed on 2026-10-25 and built by
 2026-10-30 ([`pack-manifests.md`](pack-manifests.md) is `BUILT`).
 
@@ -380,9 +398,9 @@ addressed, so nothing mounts at the slot root. See [§3](#3-the-candidate-archit
 | **Standard** | Agent Plugins 1.0 is the portable convention (skills + MCP); client-specific components stay namespaced, so YOLO parses nothing | 2026-09-19 | [§1.2](#12-the-standard-under-this-agent-plugins-10) | — |
 | **Placer** | YOLO places; no vendor install verb runs in a jail | 2026-09-19 | [§2](#2-principles) | — |
 | **Derive sources** | A declared source may be another pack's addressed content | 2026-09-19 | [§6](#6-what-a-derive-may-read--the-rule-being-sharpened) | — |
-| **OQ-1** | No `target` axis — one files destination per agent; a second is a load error | 2026-09-19 | this doc | **yes, 2026-09-21** — `packdecl.validateFilesDestinations`, authoring path only. It had shipped unimplemented: a manifest declaring two loaded clean, and the jail then honored the LAST while the host honored BOTH |
+| **OQ-1** | No `target` axis — one files destination per agent; a second is a load error | 2026-09-19 | this doc | **yes, 2026-09-21** — `packdecl.validateFilesDestinations`, authoring path only. It had shipped unimplemented: a manifest declaring two loaded clean, and the jail then honored the LAST while the host honored BOTH; retired once `exposes` lands by [`SC-D7`](slots-and-contributions.md#SC-D7) (many uniquely named slots per agent) |
 | **OQ-2** | Retire `claude_plugins`, and add nothing like it (no agent-named hook). Deliver plugin trees locally — decompose, or author one YOLO-owned Agent Plugins 1.0 plugin | 2026-09-19 | [§7](#7-reopening-claude_plugins) | **yes, 2026-09-20** — the hook and `installClaudePlugins` deleted, `packdecl` refusing the name with the migration. Its one consumer landed 2026-09-22 on the author-one-plugin route ([`mcp-configuration.md`](../reference/mcp-configuration.md#lsp-claudes-route-is-a-generated-plugin)) |
 | **OQ-3** | `pi-extensions/` is the recommended source directory | 2026-09-19 | this doc | — |
 | **OQ-4** | Subdirectory per pack inside the alias | 2026-09-19 | this doc | **yes, 2026-09-21** — `packload.SlotLanding`, the one resolver both notches call. The jail had joined since the day it shipped; destination borrowing never did, so the HOST wrote a contributor's tree at the alias ROOT, which is the layout this ruling exists to prevent |
-| **OQ-5** | Support Agent Plugins 1.0 directly; a `.claude-plugin/` manifest beside the portable root is acceptable for Claude | 2026-09-19 | this doc | **partial** — `internal/pluginpack/pluginpack.go` recognizes root `plugin.json`, `.plugin/plugin.json`, `.github/plugin/plugin.json` and `.claude-plugin/plugin.json` (plus Copilot's `com.github.copilot/hooks/hooks.json` namespace for Agent Plugins `$schema` plugins), and `yolo pack init --from-plugin` scaffolds `pack.toml`; `exposes` rework and slice 4 wait on [`OQ-D6`](slots-and-contributions.md#OQ-D6) |
+| **OQ-5** | Support Agent Plugins 1.0 directly; a `.claude-plugin/` manifest beside the portable root is acceptable for Claude | 2026-09-19 | this doc | **partial** — `internal/pluginpack/pluginpack.go` recognizes root `plugin.json`, `.plugin/plugin.json`, `.github/plugin/plugin.json` and `.claude-plugin/plugin.json` (plus Copilot's `com.github.copilot/hooks/hooks.json` namespace for Agent Plugins `$schema` plugins), and `yolo pack init --from-plugin` scaffolds `pack.toml`; `exposes` rework and slice 4 await [`slots-and-contributions.md`](slots-and-contributions.md) slices 1–4 (now `DECIDED` under [`SC-D4`](slots-and-contributions.md#SC-D4)–[`SC-D7`](slots-and-contributions.md#SC-D7)) |
 | **OQ-6** | A `files` **destination** is a bare slot (`agent`+`into`, **no `from`**); all files content is addressed (`agents`+`from`), the owner's own included, so nothing mounts at the slot root | 2026-09-20 | [§3](#3-the-candidate-architectures) | — |
