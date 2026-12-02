@@ -17,8 +17,12 @@ vantage:
 **Status:** 2026-09-19 — the architecture; **encoding superseded** 2026-09-20. The architecture below
 stands; only its field-level encoding is under revision. Unbuilt: the rework of slices 1–3 onto
 `exposes` and slice 4, the derive source ([§5](#5-how-d-ran--the-superseded-implementation)), both
-waiting on [`OQ-D6`](slots-and-contributions.md#OQ-D6); re-checked 2026-09-30, nothing of `exposes`
-is in `packdecl`.
+waiting on [`OQ-D6`](slots-and-contributions.md#OQ-D6). Audited 2026-12-02 against the tree:
+nothing of `exposes` is in `packdecl`, and `internal/agentcfg/luahook/derive.go` has no
+addressed-content derive source. Meanwhile, `packs/pi/pack.toml` now ships a live registering
+`files` slot (`into = ".pi/agent/yolo-packs"`, `register = { path = "/packages", surface = "pi/settings" }`,
+backed by `internal/packdecl/filesregister.go` and `internal/packload/registration.go`) on the
+superseded `agent` encoding.
 
 > [!WARNING]
 > **The encoding is superseded — read [`slots-and-contributions.md`](slots-and-contributions.md).**
@@ -161,11 +165,14 @@ union to lower, no hook to police. The `.claude-plugin/` layout is a payload con
 may carry, never core's internal model.
 
 **A pack can be a plugin.** A pack root may carry a root `plugin.json` (the portable artifact
-any consumer reads) *and* `pack.json` (the YOLO-only contributions). A non-YOLO consumer
-installs the same repo as a plugin and ignores `pack.json`.
-[`yolo pack init --from-plugin`](../../internal/cli/pack.go) already wraps a `.claude-plugin/`
-tree as a pack, reading only the name and which components are declared so the footprint can
-say `⚠ RUNS CODE`.
+any consumer reads) *and* `pack.toml` (the YOLO-only contributions; legacy `pack.json` is still
+read). A non-YOLO consumer installs the same repo as a plugin and ignores `pack.toml`.
+[`yolo pack init --from-plugin`](../../internal/cli/packinitplugin.go) already wraps a plugin
+tree as a `pack.toml` pack, and [`internal/pluginpack/pluginpack.go`](../../internal/pluginpack/pluginpack.go)
+recognizes manifests in `.plugin/`, root `.`, `.github/plugin/`, and `.claude-plugin/` (reading
+only the name and which components are declared, including Copilot's
+`com.github.copilot/hooks/hooks.json` namespace for Agent Plugins `$schema` plugins, so the
+footprint can say `⚠ RUNS CODE`).
 
 **On hooks.** A hook is shell the host runs at a lifecycle event; a skill is prose the model
 may obey. The capability is the same class and the difference is determinism, so the response
@@ -325,8 +332,10 @@ and is measured, but it reproduces the vendor cache layout, which is the thing
    ⚠ Invariants 1 and 2 were UNBUILT until 2026-09-21, and invariant 2 was violated at the host
    notch, where a contributor's tree was written at the alias root. Both are now enforced and
    pinned — see the ledger rows for [OQ-1](#10-decision-ledger) and [OQ-4](#10-decision-ledger).
-   Neither could fire on the shipped set, because no manifest in the corpus declares a files slot
-   at all; that is why the gate stayed green through both.
+   Neither could fire on the shipped set then, because no shipped manifest declared a files slot
+   at the time; that is why the gate stayed green through both. (`packs/pi/pack.toml` now
+   declares a registering `files` slot at `.pi/agent/yolo-packs` on the superseded `agent`
+   encoding.)
 
    ⚠ **And invariant 2's "collisions are impossible" holds ACROSS packs only**, which it does not
    say. Within one pack, two addressed trees aimed at one agent resolve to the same
@@ -352,8 +361,9 @@ field shape [`slots-and-contributions.md`](slots-and-contributions.md) supersede
 [`OQ-D6`](slots-and-contributions.md#OQ-D6), [`OQ-D9`](slots-and-contributions.md#OQ-D9),
 [`OQ-D10`](slots-and-contributions.md#OQ-D10) and [`OQ-D12`](slots-and-contributions.md#OQ-D12)
 (its [`OQ-D1`–`OQ-D5`](slots-and-contributions.md#7-decision-ledger) are ruled, and D7, D8 and D11
-were decided as implementation choices on 2026-09-30) and the surface's
-[`OQ-M1`–`OQ-M3`](pack-manifests.md#OQ-M1) ([`OQ-M4`](pack-manifests.md#OQ-M4) is decided).
+were decided as implementation choices on 2026-09-30). The surface questions,
+[`OQ-M1`–`OQ-M4`](pack-manifests.md#OQ-M1), were ruled or closed on 2026-10-25 and built by
+2026-10-30 ([`pack-manifests.md`](pack-manifests.md) is `BUILT`).
 
 The five earlier questions were ruled in review on 2026-09-19, and this review resolved
 the sixth — the alias-root layout — by **removing the overload that created it**. A `files`
@@ -374,5 +384,5 @@ addressed, so nothing mounts at the slot root. See [§3](#3-the-candidate-archit
 | **OQ-2** | Retire `claude_plugins`, and add nothing like it (no agent-named hook). Deliver plugin trees locally — decompose, or author one YOLO-owned Agent Plugins 1.0 plugin | 2026-09-19 | [§7](#7-reopening-claude_plugins) | **yes, 2026-09-20** — the hook and `installClaudePlugins` deleted, `packdecl` refusing the name with the migration. Its one consumer landed 2026-09-22 on the author-one-plugin route ([`mcp-configuration.md`](../reference/mcp-configuration.md#lsp-claudes-route-is-a-generated-plugin)) |
 | **OQ-3** | `pi-extensions/` is the recommended source directory | 2026-09-19 | this doc | — |
 | **OQ-4** | Subdirectory per pack inside the alias | 2026-09-19 | this doc | **yes, 2026-09-21** — `packload.SlotLanding`, the one resolver both notches call. The jail had joined since the day it shipped; destination borrowing never did, so the HOST wrote a contributor's tree at the alias ROOT, which is the layout this ruling exists to prevent |
-| **OQ-5** | Support Agent Plugins 1.0 directly; a `.claude-plugin/` manifest beside the portable root is acceptable for Claude | 2026-09-19 | this doc | build |
+| **OQ-5** | Support Agent Plugins 1.0 directly; a `.claude-plugin/` manifest beside the portable root is acceptable for Claude | 2026-09-19 | this doc | **partial** — `internal/pluginpack/pluginpack.go` recognizes root `plugin.json`, `.plugin/plugin.json`, `.github/plugin/plugin.json` and `.claude-plugin/plugin.json` (plus Copilot's `com.github.copilot/hooks/hooks.json` namespace for Agent Plugins `$schema` plugins), and `yolo pack init --from-plugin` scaffolds `pack.toml`; `exposes` rework and slice 4 wait on [`OQ-D6`](slots-and-contributions.md#OQ-D6) |
 | **OQ-6** | A `files` **destination** is a bare slot (`agent`+`into`, **no `from`**); all files content is addressed (`agents`+`from`), the owner's own included, so nothing mounts at the slot root | 2026-09-20 | [§3](#3-the-candidate-architectures) | — |
