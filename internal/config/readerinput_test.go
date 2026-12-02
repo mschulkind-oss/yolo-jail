@@ -181,7 +181,7 @@ func TestLoadConfigWithReadInputRetainsWorkspaceScopeChecks(t *testing.T) {
 	ws := t.TempDir()
 	path := filepath.Join(ws, WorkspaceTOMLConfigName)
 	write(t, path, "[install]\nnix = ['ordinary']\n")
-	input, err := NewConfigReadInput(path, []byte("packs = ['ordinary']\n[install]\nnix = ['ordinary']\n"))
+	input, err := NewConfigReadInput(path, []byte("workspace_packs = false\n[install]\nnix = ['ordinary']\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -228,11 +228,15 @@ func firstHomeSegment(p string) string {
 // packs are the selected packs whose directories an entry may not claim
 // (reservedHomeSegments). Each caller brings its own copy of the one selection: the
 // launch its staged set, validation resolveSelectedPacks.
-func checkWritableHomeDirs(v any, packs []*packload.Pack) (entries []string, problems []string) {
+func checkWritableHomeDirs(v any, packs []*packload.Pack, wsFiles ...map[string]string) (entries []string, problems []string) {
 	prefix := "config." + writableHomeDirsKey
 	list, ok := asList(v)
 	if !ok {
 		return nil, []string{prefix + ": expected a list of home-relative path strings"}
+	}
+	var packWSFile map[string]string
+	if len(wsFiles) > 0 {
+		packWSFile = wsFiles[0]
 	}
 	reserved := reservedHomeSegments(packs)
 	seen := make(map[string]struct{}, len(list))
@@ -243,7 +247,7 @@ func checkWritableHomeDirs(v any, packs []*packload.Pack) (entries []string, pro
 			problems = append(problems, itemPath+": expected a home-relative path string")
 			continue
 		}
-		if msg := checkWritableHomeDir(s, reserved); msg != "" {
+		if msg := checkWritableHomeDir(s, reserved, packWSFile); msg != "" {
 			problems = append(problems, fmt.Sprintf("%s: %s: %s", itemPath, pytext.Repr(s), msg))
 			continue
 		}
@@ -264,7 +268,7 @@ func checkWritableHomeDirs(v any, packs []*packload.Pack) (entries []string, pro
 // option, not part of the path — the same footgun cache_relocations guards),
 // and whose first segment is not one yolo already manages. reserved maps each
 // managed segment to the selected pack that declares it ("" for core's own).
-func checkWritableHomeDir(s string, reserved map[string]string) string {
+func checkWritableHomeDir(s string, reserved map[string]string, packWSFile map[string]string) string {
 	if s == "" {
 		return "must not be empty"
 	}
@@ -286,12 +290,15 @@ func checkWritableHomeDir(s string, reserved map[string]string) string {
 	}
 	seg := firstHomeSegment(clean)
 	if owner, bad := reserved[seg]; bad {
-		// Name the pack: under OQ-BH14 this refusal can arrive the day a pack is
-		// selected, in a workspace whose config never changed, and the pack is the
-		// only thing that did.
+		// Name the pack (and workspace file if workspace-selected): under OQ-BH14 and WP-D1
+		// this refusal can arrive when a pack is selected by the user or the repository.
 		by := ""
 		if owner != "" {
-			by = fmt.Sprintf(" (the selected pack %s declares it)", owner)
+			if wsFile := packWSFile[owner]; wsFile != "" {
+				by = fmt.Sprintf(" (the selected pack %s declares it, selected by %s)", owner, wsFile)
+			} else {
+				by = fmt.Sprintf(" (the selected pack %s declares it)", owner)
+			}
 		}
 		return fmt.Sprintf("first path segment %s is already managed read-write by yolo%s — "+
 			"paths under it are writable without this key", pytext.Repr(seg), by)
@@ -306,18 +313,19 @@ func checkWritableHomeDir(s string, reserved map[string]string) string {
 // The selection is resolved only when the key is present, so a config without it costs no
 // pack resolution. A selection that resolves only partly still reserves what it could
 // read; resolveSelectedPacks says why that is the right answer.
-func validateWritableHomeDirs(config *jsonx.OrderedMap, errs *[]string, selectedPacks ...[]*packload.Pack) {
+func validateWritableHomeDirs(config *jsonx.OrderedMap, workspace string, errs *[]string, selectedPacks ...[]*packload.Pack) {
 	v, present := config.Get(writableHomeDirsKey)
 	if !present || v == nil {
 		return
 	}
 	var selected []*packload.Pack
+	var wsFiles map[string]string
 	if len(selectedPacks) != 0 {
 		selected = selectedPacks[0]
 	} else {
-		selected, _ = resolveSelectedPacks()
+		selected, wsFiles, _ = resolveSelectedPacksForWorkspace(workspace)
 	}
-	_, problems := checkWritableHomeDirs(v, selected)
+	_, problems := checkWritableHomeDirs(v, selected, wsFiles)
 	for _, p := range problems {
 		add(errs, p)
 	}

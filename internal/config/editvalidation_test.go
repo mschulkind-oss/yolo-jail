@@ -95,8 +95,8 @@ func TestExplicitContextNilUserMapsDoNotFallBackToOrdinaryConfig(t *testing.T) {
 	if sources := validationUserSources(ctx); sources != nil {
 		t.Fatalf("explicit nil source fell back to ordinary user sources: %#v", sources)
 	}
-	var errs []string
-	validatePacks(workspace, &errs, ctx)
+	var errs, warns []string
+	validatePacks(workspace, &errs, &warns, false, ctx)
 	if len(errs) != 0 {
 		t.Fatalf("explicit nil raw-user map fell back to ordinary pack entries: %v", errs)
 	}

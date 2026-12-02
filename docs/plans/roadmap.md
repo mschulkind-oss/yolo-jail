@@ -138,8 +138,8 @@ needs a ruling or a Mac sits in the others.
      Unblocks the companion implementation plan, slices 1–4, and
      [the pi extension-tree rework](../design/pi-pack-extensions.md).
    - [Workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../design/workspace-packs.md#decision-ledger):
-     [OQ-WP1](../design/workspace-packs.md#OQ-WP1)–[OQ-WP5](../design/workspace-packs.md#OQ-WP5)
-     are settled as designer decisions [WP-D1](../design/workspace-packs.md#WP-D1)–[WP-D5](../design/workspace-packs.md#WP-D5)
+     **built** (unit-verified; nested-jail end-to-end integration verification pending) per
+     designer decisions [WP-D1](../design/workspace-packs.md#WP-D1)–[WP-D5](../design/workspace-packs.md#WP-D5)
      (reversible by the owner): admit shipped packs by bare name whose contributions (and `needs`
      closure) stay inside the jail (default-refused verdicts on `packdecl.footprints` and
      `KnownHooks`, plus `host_keychain_env` and `host_daemon` refusals; admits `guardrails`,

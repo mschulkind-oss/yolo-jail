@@ -449,6 +449,19 @@ type Footprint struct {
 	// only marks the kinds where that check applies at all, so `yolo pack
 	// footprint` knows where to look.
 	MayBeReviewWorthy bool
+	// WorkspaceAdmitted reports whether a workspace-selected shipped pack may carry
+	// this kind (docs/design/workspace-packs.md WP-D1, §3 & §7). Zero value is false
+	// (refused), so a kind added later is refused at workspace scope until its author
+	// argues an admission here.
+	WorkspaceAdmitted bool
+	// WorkspaceReason argues the workspace verdict for this kind. Required (non-empty)
+	// whenever WorkspaceAdmitted is true, pinned by a test; for refused kinds it explains
+	// why a workspace-selected pack cannot carry this kind.
+	WorkspaceReason string
+	// WorkspacePerInstance names the per-instance check that further restricts an
+	// admitted kind (docs/design/workspace-packs.md §3.2), or "" when every instance
+	// of the kind is admitted.
+	WorkspacePerInstance string
 }
 
 // footprints is the registry: every known kind, its combine rule, and its claim
@@ -464,7 +477,9 @@ var footprints = map[Kind]Footprint{
 		// jail and crosses no boundary. A fetched pack blocking a tool can make a jail
 		// less useful; it cannot make it less contained.
 		Kind: KindBlockedTool, Combine: CombineExclusive,
-		Claims: "a refusing shim at ~/.yolo/bin/block/<bin>, ahead of the real tool on PATH",
+		Claims:            "a refusing shim at ~/.yolo/bin/block/<bin>, ahead of the real tool on PATH",
+		WorkspaceAdmitted: true,
+		WorkspaceReason:   "a refusing or path-guarding shim inside the jail",
 	},
 	KindIntercept: {
 		// EXCLUSIVE for blocked-tool's reason: the shim is ONE FILE at
@@ -473,7 +488,8 @@ var footprints = map[Kind]Footprint{
 		// host. What the forwarder then reaches is its own declaration's question — for the
 		// github pack a loophole, which is reviewed as one.
 		Kind: KindIntercept, Combine: CombineExclusive,
-		Claims: "a forwarding shim at ~/.yolo/bin/block/<bin>, ahead of the real tool on PATH",
+		Claims:          "a forwarding shim at ~/.yolo/bin/block/<bin>, ahead of the real tool on PATH",
+		WorkspaceReason: "a forwarder into a loophole",
 	},
 	KindProgram: {
 		// EXCLUSIVE for an entry with a recipe, which owns a launcher filename. A recipe-less
@@ -482,29 +498,45 @@ var footprints = map[Kind]Footprint{
 		Kind: KindProgram, Combine: CombineExclusive, MayBeReviewWorthy: true,
 		Claims: "with a recipe, a name on PATH and a launcher in ~/.yolo/bin/launch/; " +
 			"without one, a name another selected pack provides or that is already on PATH",
+		WorkspaceAdmitted:    true,
+		WorkspaceReason:      "recipe-less needs assert PATH presence; non-brew recipes install into the jail prefix through a launcher",
+		WorkspacePerInstance: "via = \"brew\" is refused (makes the host run brew)",
 	},
 	KindSkills: {
 		Kind: KindSkills, Combine: CombineMerge,
-		Claims: "a skills tree merged into an agent's skills dir (workspace < built-in < packs < your local pack)",
+		Claims:            "a skills tree merged into an agent's skills dir (workspace < built-in < packs < your local pack)",
+		WorkspaceAdmitted: true,
+		WorkspaceReason:   "shipped content in the jail home",
 	},
 	KindBriefing: {
 		Kind: KindBriefing, Combine: CombineConcat,
-		Claims: "briefing prose concatenated at a path",
+		Claims:            "briefing prose concatenated at a path",
+		WorkspaceAdmitted: true,
+		WorkspaceReason:   "shipped content in the jail home",
 	},
 	KindFiles: {
 		// REVIEW-WORTHY only as a PATCHED EXTENSION (docs/reference/pi-extensions.md PPX-D15): a
 		// tree built from an upstream's code with a series replayed, which the agent that loads it
 		// runs. A plain tree is the pack's own content, and reaches nothing on the host.
 		Kind: KindFiles, Combine: CombineExclusive, MayBeReviewWorthy: true,
-		Claims: "exclusive ownership of a file/dir tree at a path",
+		Claims:               "exclusive ownership of a file/dir tree at a path",
+		WorkspaceAdmitted:    true,
+		WorkspaceReason:      "a plain tree is shipped content in the jail home",
+		WorkspacePerInstance: "a patched extension is refused (puts a host-driven fetch and build into the launch)",
 	},
 	KindConfig: {
 		Kind: KindConfig, Combine: CombineExclusive,
-		Claims: "a composed config surface (path + codec + layers)",
+		Claims:               "a composed config surface (path + codec + layers)",
+		WorkspaceAdmitted:    true,
+		WorkspaceReason:      "writes jail-side config surfaces",
+		WorkspacePerInstance: "writing a credential-steering provider_keys pointer is refused",
 	},
 	KindConfigOverlay: {
 		Kind: KindConfigOverlay, Combine: CombineOverlay,
-		Claims: "a contribution to a config surface owned by another pack",
+		Claims:               "a contribution to a config surface owned by another pack",
+		WorkspaceAdmitted:    true,
+		WorkspaceReason:      "writes jail-side config surfaces",
+		WorkspacePerInstance: "writing a credential-steering provider_keys pointer is refused",
 	},
 	KindConfigList: {
 		// CombineOverlay, config-overlay's rule: ordered after the target's owner (pack
@@ -515,37 +547,56 @@ var footprints = map[Kind]Footprint{
 		Kind: KindConfigList, Combine: CombineOverlay,
 		Claims: "entries appended to one array of a pack-owned config surface " +
 			"(after its overlays; never a replacement)",
+		WorkspaceAdmitted:    true,
+		WorkspaceReason:      "writes jail-side config surfaces",
+		WorkspacePerInstance: "writing a credential-steering provider_keys pointer is refused",
 	},
 	KindState: {
 		Kind: KindState, Combine: CombineScoped, MayBeReviewWorthy: true,
-		Claims: "a writable home subtree at a scope (workspace | machine)",
+		Claims:               "a writable home subtree at a scope (workspace | machine)",
+		WorkspaceAdmitted:    true,
+		WorkspaceReason:      "workspace-scoped state stays inside this workspace",
+		WorkspacePerInstance: "machine scope is refused (cross-workspace state)",
 	},
 	KindReadsHost: {
 		Kind: KindReadsHost, Combine: CombineShared, MayBeReviewWorthy: true,
-		Claims: "a host-home file mounted read-only (the credential boundary)",
+		Claims:          "a host-home file mounted read-only (the credential boundary)",
+		WorkspaceReason: "mounts a host file into the jail",
 	},
 	KindMount: {
 		Kind: KindMount, Combine: CombineShared, MayBeReviewWorthy: true,
-		Claims: "a host-home dir/file mounted read-only at a /ctx path",
+		Claims:          "a host-home dir/file mounted read-only at a /ctx path",
+		WorkspaceReason: "mounts a host directory or file into the jail",
 	},
 	KindEnv: {
 		Kind: KindEnv, Combine: CombineMerge,
-		Claims: "static environment variables set in the jail",
+		Claims:               "static environment variables set in the jail",
+		WorkspaceAdmitted:    true,
+		WorkspaceReason:      "literal strings in the jail",
+		WorkspacePerInstance: "setting a credential-steering provider_keys env var is refused",
 	},
 	KindHook: {
 		Kind: KindHook, Combine: CombinePerHook,
-		Claims: "a named imperative capability from core's closed hook set",
+		Claims:               "a named imperative capability from core's closed hook set",
+		WorkspaceAdmitted:    true,
+		WorkspaceReason:      "only in-jail hooks (per_jail_history, unshare_directory, boot_check) are admitted",
+		WorkspacePerInstance: "hook must be explicitly admitted in KnownHookWorkspaceVerdicts",
 	},
 	KindAutonomy: {
 		Kind: KindAutonomy, Combine: CombineExclusive,
-		Claims: "the agent's autonomous/guarded permission postures (notch-selected)",
+		Claims:               "the agent's autonomous/guarded permission postures (notch-selected)",
+		WorkspaceAdmitted:    true,
+		WorkspaceReason:      "the pack's own postures; the setup picks one",
+		WorkspacePerInstance: "writing a credential-steering provider_keys pointer in posture config is refused",
 	},
 	KindInstructions: {
 		// CombineShared: two packs may each declare an agent; one agent in one pack is the
 		// single-declaration rule (validateSingleInstructions). Not review-worthy: it renders a
 		// setting inside the agent's own config or hands a flag to the agent's own program.
 		Kind: KindInstructions, Combine: CombineShared,
-		Claims: "which repository instruction files the agent reads, and the setting or flag that stops it",
+		Claims:            "which repository instruction files the agent reads, and the setting or flag that stops it",
+		WorkspaceAdmitted: true,
+		WorkspaceReason:   "declares which repo instruction files an agent reads and the flag/setting that stops it; no host read or mount",
 	},
 	KindProfile: {
 		// Exclusive by (pack, name), and the target carries both — the pack prefix is what
@@ -556,6 +607,7 @@ var footprints = map[Kind]Footprint{
 		Kind: KindProfile, Combine: CombineExclusive,
 		Claims: "a named variant of the pack's own surfaces, launch flags and env, " +
 			"selected at launch",
+		WorkspaceReason: "credential steering (user-scope only)",
 	},
 	KindProvider: {
 		// Exclusive by provider NAME, not by pack: one pack shipping two providers is the
@@ -566,6 +618,7 @@ var footprints = map[Kind]Footprint{
 		Kind: KindProvider, Combine: CombineExclusive,
 		Claims: "a named provider's endpoints, wire protocols and model aliases; " +
 			"the credential is supplied by user config",
+		WorkspaceReason: "credential steering (user-scope only)",
 	},
 	KindModels: {
 		// CombineOverlay: ordered after the provider's owner and never a collision (the const
@@ -574,6 +627,8 @@ var footprints = map[Kind]Footprint{
 		Kind: KindModels, Combine: CombineOverlay,
 		Claims: "model entries added to, or a narrowing of, a named provider's model list " +
 			"(your own providers.<name>.models still writes last)",
+		WorkspaceAdmitted: true,
+		WorkspaceReason:   "model entries are facts about a service the user already declared",
 	},
 	KindLoophole: {
 		// Exclusive by loophole NAME (the module dir's basename). MayBeReviewWorthy is
@@ -583,7 +638,8 @@ var footprints = map[Kind]Footprint{
 		// a socket bind, a device — emits its own review-worthy claim. A loophole
 		// declaring none of them crosses nothing and is a manifest with no effect.
 		Kind: KindLoophole, Combine: CombineExclusive, MayBeReviewWorthy: true,
-		Claims: "a loophole module: a host daemon, TLS intercepts, host binds and devices",
+		Claims:          "a loophole module: a host daemon, TLS intercepts, host binds and devices",
+		WorkspaceReason: "host reach (host daemon, intercepts, binds, or devices)",
 	},
 	KindAdapter: {
 		// Exclusive by the PAIR, and the claim target carries both halves, so the generic
@@ -596,14 +652,18 @@ var footprints = map[Kind]Footprint{
 		Kind: KindAdapter, Combine: CombineExclusive,
 		Claims: "a protocol conversion (<from> → <to>) served at an address; " +
 			"nothing about who runs it",
+		WorkspaceAdmitted: true,
+		WorkspaceReason:   "a protocol conversion address; runs nothing on the host",
 	},
 	KindMCPSignInBundle: {
 		Kind: KindMCPSignInBundle, Combine: CombineShared,
-		Claims: "retained native sign-in bundle metadata; no server or operation authority",
+		Claims:          "retained native sign-in bundle metadata; no server or operation authority",
+		WorkspaceReason: "declares MCP native sign-in material",
 	},
 	KindMCPAuth: {
 		Kind: KindMCPAuth, Combine: CombineExclusive,
-		Claims: "a pack-level declaration of its agent-neutral MCP sign-in store; no runtime consumer in core",
+		Claims:          "a pack-level declaration of its agent-neutral MCP sign-in store; no runtime consumer in core",
+		WorkspaceReason: "declares an MCP credential store",
 	},
 	KindMCP: {
 		// Exclusive by server NAME, the bare name as the target, so the generic exclusive loop in
@@ -612,6 +672,8 @@ var footprints = map[Kind]Footprint{
 		Kind: KindMCP, Combine: CombineExclusive,
 		Claims: "a named MCP server entry composed into mcp_servers " +
 			"(your own mcp_servers entry merges over it; null removes it)",
+		WorkspaceAdmitted: true,
+		WorkspaceReason:   "an entry in the agent's config file; its command runs inside the jail",
 	},
 	KindService: {
 		// Exclusive by service NAME (the const block's comment carries the reasoning:
@@ -624,6 +686,9 @@ var footprints = map[Kind]Footprint{
 		Kind: KindService, Combine: CombineExclusive,
 		Claims: "a jail or host daemon with an endpoint file under /run/yolo-services/ — " +
 			"no host grant, no boundary crossing",
+		WorkspaceAdmitted:    true,
+		WorkspaceReason:      "an in-jail daemon (jail_daemon) and its endpoint file cross no boundary",
+		WorkspacePerInstance: "host_daemon is refused (spawns a host process outside the sandbox)",
 	},
 }
 

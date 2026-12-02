@@ -200,9 +200,14 @@ func selectedReadyPrograms(e *Env, packs []*packload.Pack, probePath, goos, goar
 				continue
 			}
 			seen[inst.Bin] = true
+			who := "program " + inst.Bin + " (pack " + p.Name + ")"
+			if p.WorkspaceFile != "" {
+				who = fmt.Sprintf("program %s (pack %s, selected by %s — veto with `yolo config set workspace_packs.%s false --user`)",
+					inst.Bin, p.Name, p.WorkspaceFile, p.Name)
+			}
 			out = append(out, readyProgram{
 				Bin:  inst.Bin,
-				Who:  "program " + inst.Bin + " (pack " + p.Name + ")",
+				Who:  who,
 				Pack: p.Name,
 				inst: inst,
 			})

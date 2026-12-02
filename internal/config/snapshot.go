@@ -151,6 +151,10 @@ type ChangedNonInteractiveError struct {
 	GrantCounts   []string
 	GrantsPath    string
 
+	// WorkspacePacksBlock is ChangeReport.WorkspacePacksBlock: the labeled footprint block
+	// for newly added (or removed) admitted workspace packs (docs/design/workspace-packs.md WP-D2).
+	WorkspacePacksBlock []string
+
 	// Apply says the refusal is `yolo config apply`'s, not a launch's: that command has no launch
 	// to re-run with AcceptConfigChangesFlag, so the headline speaks of the command and the advice
 	// names running it again where it can ask (ApplyRetryStep).
@@ -301,6 +305,10 @@ func (e *ChangedNonInteractiveError) Error() string {
 		b.WriteString(line)
 		b.WriteString("\n")
 	}
+	for _, line := range e.WorkspacePacksBlock {
+		b.WriteString(line)
+		b.WriteString("\n")
+	}
 	for _, line := range e.DiffLines {
 		b.WriteString(line)
 		b.WriteString("\n")
@@ -377,6 +385,9 @@ type ChangeReport struct {
 	GrantsChanged bool
 	GrantBlock    []string
 	GrantCounts   []string
+	// WorkspacePacksBlock is the labeled footprint disclosure block for admitted workspace
+	// packs added or removed in this workspace config change (docs/design/workspace-packs.md WP-D2).
+	WorkspacePacksBlock []string
 }
 
 // ChangedParts names the parts of the approval record a gate is asking about, for a heading:
@@ -599,6 +610,8 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 		report.WritableMounts = mountLines(mounts, true)
 		// oq-cx-symlink: and every read-only one, at the destination its source resolves to.
 		report.MountSources = mountLines(mounts, false)
+		// WP-D2: labeled footprint block for added/removed admitted workspace packs.
+		report.WorkspacePacksBlock = WorkspacePacksApprovalBlock(oldJSON, currentJSON)
 		if changes := buildApprovalChangeSetFromJSON(oldJSON, currentJSON, oldRecordPresent,
 			len(report.WritableMounts)+len(report.MountSources) > 0); changes != nil {
 			report.ApprovalChanges = changes
@@ -627,6 +640,7 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 				GrantsChanged:        report.GrantsChanged,
 				GrantBlock:           report.GrantBlock,
 				GrantCounts:          report.GrantCounts,
+				WorkspacePacksBlock:  report.WorkspacePacksBlock,
 			}
 			e.EntryEdits = report.EntryEdits
 			if sc.changed {
@@ -656,7 +670,11 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 	if rp, ok := prompter.(ReportPrompter); ok {
 		accepted = rp.PromptReport(report)
 	} else {
-		accepted = prompter.Prompt(append(append(append([]string(nil), report.ScopeBlock...), report.GrantBlock...), diffLines...))
+		lines := append([]string(nil), report.ScopeBlock...)
+		lines = append(lines, report.GrantBlock...)
+		lines = append(lines, report.WorkspacePacksBlock...)
+		lines = append(lines, diffLines...)
+		accepted = prompter.Prompt(lines)
 	}
 	if !accepted {
 		return false, nil, nil

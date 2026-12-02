@@ -470,7 +470,7 @@ func TestReadableTOMLWorkspaceScopeRefusesUserLeversButAllowsModelFacts(t *testi
 	cases := []struct {
 		name, document, want string
 	}{
-		{"packs", `packs = ['claude']
+		{"workspace_packs", `workspace_packs = false
 `, "user-scope only"},
 		{"provider routing", `[providers.zai]
 api_key_env_name = 'ZAI_KEY'

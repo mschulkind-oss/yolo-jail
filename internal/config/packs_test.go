@@ -58,7 +58,7 @@ func TestValidatePacksRejectsWorkspaceScope(t *testing.T) {
 	if found == "" {
 		t.Fatalf("no config.packs error; got %v", errs)
 	}
-	for _, want := range []string{"user-scope only", "`yolo pack add <name>` on the host"} {
+	for _, want := range []string{"bare shipped pack names only", "`yolo pack add` on the host"} {
 		if !strings.Contains(found, want) {
 			t.Errorf("error %q missing %q", found, want)
 		}

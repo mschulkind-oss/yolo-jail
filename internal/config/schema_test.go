@@ -72,7 +72,7 @@ func TestSchemaKeysCensusEveryLegacyLiveAndNestedField(t *testing.T) {
 			t.Errorf("legacy config field census omits %q", path)
 		}
 	}
-	for _, path := range []string{"providers", "mounts", "loopholes", "brokered", "host_files"} {
+	for _, path := range []string{"providers", "mounts", "loopholes", "brokered", "host_files", "packs"} {
 		key := got[path]
 		if key.Scope != SchemaScopeFieldSensitive {
 			t.Errorf("%s scope = %v, want field-sensitive", path, key.Scope)
@@ -90,8 +90,8 @@ func TestSchemaKeysCensusEveryLegacyLiveAndNestedField(t *testing.T) {
 			got["providers.*.models.*.cost.cache_read"].Type, got["resources.memory"].Type,
 			got["resources.cpus"].Type, got["gpu.enabled"].Type, got["profiles.*.model"].Type)
 	}
-	if got["packs"].Scope != SchemaScopeUserOnly || got["runtime"].Scope != SchemaScopeBoth {
-		t.Errorf("scope census lost whole-key distinctions: packs=%v runtime=%v", got["packs"].Scope, got["runtime"].Scope)
+	if got["workspace_packs"].Scope != SchemaScopeUserOnly || got["runtime"].Scope != SchemaScopeBoth {
+		t.Errorf("scope census lost whole-key distinctions: workspace_packs=%v runtime=%v", got["workspace_packs"].Scope, got["runtime"].Scope)
 	}
 }
 
@@ -547,12 +547,12 @@ func TestReadableSchemaRemovalPoliciesCoverAcceptedEmptyListsAndNativeSelection(
 }
 
 func TestReadableSchemaScopeAdapterIsNotWholeKeyAuthorization(t *testing.T) {
-	for _, key := range []string{"providers", "mounts", "loopholes", "brokered", "host_files"} {
+	for _, key := range []string{"providers", "mounts", "loopholes", "brokered", "host_files", "packs"} {
 		if WorkspaceUserScopeOnlyKey(key) {
 			t.Errorf("mixed key %q was authorized as wholly user-only", key)
 		}
 	}
-	if !WorkspaceUserScopeOnlyKey("packs") || !WorkspaceUserScopeOnlyKey("workspace_skill_imports") || WorkspaceUserScopeOnlyKey("runtime") {
+	if !WorkspaceUserScopeOnlyKey("workspace_packs") || !WorkspaceUserScopeOnlyKey("workspace_skill_imports") || WorkspaceUserScopeOnlyKey("runtime") {
 		t.Fatal("whole-key scope adapter did not retain its narrow result")
 	}
 }

@@ -112,6 +112,10 @@ type Pack struct {
 	// KeepNamesStep; BareStep is the one command that lists this entry bare, set whenever Namespace
 	// is (packsrc.PackReference).
 	AcceptNamesStep, BareStep string
+	// WorkspaceFile is the workspace config filename (e.g. "yolo-jail.toml") that selected
+	// this pack when it entered the selection from workspace scope (docs/design/workspace-packs.md
+	// WP-D1). Empty for user-scope, default-selected, and local packs.
+	WorkspaceFile string
 	// Instructions is what this launch resolved about repo_instructions
 	// (docs/reference/workspace-instruction-files.md), handed to every loaded pack by whoever loads
 	// the set (ApplyInstructions). nil, like the mode "keep", means the launch does nothing about

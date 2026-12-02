@@ -68,6 +68,7 @@ type PackTreeEntry struct {
 	// refuses two of the pack's names delivered alike prints the command the launch would.
 	// Absent from an older tree, whose refusal names the step in words.
 	BareStep              string           `json:"bare_step,omitempty"`
+	WorkspaceFile         string           `json:"workspace_file,omitempty"`
 	Projection            *SkillProjection `json:"projection,omitempty"`
 	SkillRows             []SkillTreeRow   `json:"skill_rows,omitempty"`
 	SourcedSkillsWithheld string           `json:"sourced_skills_withheld,omitempty"`
@@ -82,6 +83,7 @@ func (e PackTreeEntry) ApplyNaming(p *Pack) {
 	}
 	p.ImportIdentity = e.ImportIdentity
 	p.Namespace, p.NamespaceOwner, p.Landing, p.BareStep = e.Namespace, e.NamespaceOwner, e.Landing, e.BareStep
+	p.WorkspaceFile = e.WorkspaceFile
 }
 
 type packTreeRecord struct {
@@ -107,7 +109,8 @@ func WritePackTreeRecordForWorkspace(root string, packs []*Pack, workspace strin
 			return fmt.Errorf("packs: pack %s was loaded from %s, outside its tree %s", p.Name, p.Root, root)
 		}
 		entry := PackTreeEntry{Name: p.Name, Dir: filepath.ToSlash(rel),
-			Namespace: p.Namespace, NamespaceOwner: p.NamespaceOwner, Landing: p.Landing, BareStep: p.BareStep}
+			Namespace: p.Namespace, NamespaceOwner: p.NamespaceOwner, Landing: p.Landing, BareStep: p.BareStep,
+			WorkspaceFile: p.WorkspaceFile}
 		for _, note := range p.SkewNotes {
 			entry.Skipped = append(entry.Skipped, strings.TrimPrefix(note, "pack "+p.Name+": "))
 		}

@@ -69,10 +69,12 @@ type LoopholeResolver interface {
 }
 
 // ValidationOptions adjusts only environment facts that are not available to a config-only
-// check. The full check uses the default options and retains its existing host validation.
+// check, plus LaunchMode for the launch-time disposition of unadmittable bare-name workspace
+// packs (WP-D4: skip with warning at launch, error in check).
 type ValidationOptions struct {
 	SkipLocalCloneGit bool
 	SkipHostPathFacts bool
+	LaunchMode        bool
 }
 
 // ValidateConfig returns (errors, warnings) in a fixed append order (a frozen
@@ -81,6 +83,13 @@ type ValidationOptions struct {
 // (nil => none).
 func ValidateConfig(config *jsonx.OrderedMap, workspace string, resolver LoopholeResolver) (errors []string, warnings []string) {
 	return validateConfigWithEditContext(config, workspace, resolver, nil)
+}
+
+// ValidateConfigForLaunch is ValidateConfig with LaunchMode enabled (WP-D4: unadmittable
+// bare-name workspace packs warn and skip rather than refusing the launch, while structural
+// and source-form violations remain hard errors).
+func ValidateConfigForLaunch(config *jsonx.OrderedMap, workspace string, resolver LoopholeResolver) (errors []string, warnings []string) {
+	return validateConfigWithEditContext(config, workspace, resolver, nil, ValidationOptions{LaunchMode: true})
 }
 
 // ValidateConfigWithOptions is the same shared validator with explicitly omitted host-only facts
@@ -156,7 +165,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateLSPServers(config, errs)
 	validateMCPPresetsRetired(config, errs, warns)
 	validateMCPServers(config, errs)
-	validatePackMCPServers(errs, edit)
+	validatePackMCPServers(workspace, errs, edit)
 	if edit == nil {
 		validateProviders(config, workspace, errs, warns)
 	} else {
@@ -197,9 +206,9 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	}
 	validateCacheRelocations(config, workspace, errs, warns, edit)
 	if edit == nil {
-		validateWritableHomeDirs(config, errs)
+		validateWritableHomeDirs(config, workspace, errs)
 	} else {
-		validateWritableHomeDirs(config, errs, edit.packs)
+		validateWritableHomeDirs(config, workspace, errs, edit.packs)
 	}
 	validateHostFiles(config, workspace, errs, edit)
 	validateHostWrappers(config, workspace, errs, edit)
@@ -211,6 +220,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateHostImportExclusions(config, workspace, errs, edit)
 	validateAgentUpdates(config, workspace, errs, edit)
 	validateHostFloor(config, workspace, errs, edit)
+	validateWorkspacePacksPolicy(config, workspace, errs, edit)
 	validateHostPath(config, workspace, errs, edit)
 	validateProvisioners(config, workspace, errs, warns, edit)
 	validatePerfLogging(config, workspace, errs, edit)
@@ -220,7 +230,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateUpdateCheck(config, workspace, errs, edit)
 	validatePromotionTarget(config, workspace, errs, edit)
 	validateShippedSkillPrefix(config, workspace, errs, edit)
-	validatePacks(workspace, errs, edit)
+	validatePacks(workspace, errs, warns, validationOptions.LaunchMode, edit)
 	validatePrograms(config, workspace, errs, edit)
 
 	errors = *errs
@@ -1273,12 +1283,14 @@ func validateLSPServers(config *jsonx.OrderedMap, errs *[]string) {
 }
 
 // MCPPresetsRetiredMessage is the refusal of the retired `mcp_presets` key, with both next
-// steps (docs/reference/mcp-configuration.md, the retired mcp_presets key). `yolo host apply`, which runs no full
-// validation, names it too (composeHostInputs).
+// steps (docs/reference/mcp-configuration.md, the retired mcp_presets key; amended by
+// docs/design/workspace-packs.md §11). `yolo host apply`, which runs no full validation, names
+// it too (composeHostInputs).
 const MCPPresetsRetiredMessage = "config.mcp_presets: REMOVED — yolo no longer keeps its own list of MCP servers. " +
-	"Delete the key. For the browser (`chrome-devtools`), run `yolo pack add chrome-devtools` on " +
-	"the host; a workspace file cannot select it. For `sequential-thinking`, which was deleted, " +
-	"add the server yourself: `yolo config set mcp_servers.sequential-thinking.command " +
+	"Delete the key. For the browser (`chrome-devtools`), add `packs = [\"chrome-devtools\"]` " +
+	"in the workspace file or run `yolo pack add chrome-devtools` on the host. For " +
+	"`sequential-thinking`, which was deleted, add the server yourself: " +
+	"`yolo config set mcp_servers.sequential-thinking.command " +
 	`'["npx", "-y", "@modelcontextprotocol/server-sequential-thinking"]'` + "`. Then run `yolo check`."
 
 // validateMCPPresetsRetired reports the DELETED top-level `mcp_presets` key (2026-10-23,
@@ -1480,12 +1492,12 @@ func loopbackMCPHost(host string) bool {
 // claims, with nothing said. The selection is the user scope's (resolveSelectedPacks, the one
 // validation reserves names for), so the launch and `yolo check` refuse alike; a selection that
 // cannot be read refuses nothing here, its own failure being louder elsewhere.
-func validatePackMCPServers(errs *[]string, edit ...*editValidationContext) {
+func validatePackMCPServers(workspace string, errs *[]string, edit ...*editValidationContext) {
 	var packs []*packload.Pack
 	if len(edit) != 0 && edit[0] != nil {
 		packs = edit[0].packs
 	} else {
-		packs, _ = resolveSelectedPacks()
+		packs, _, _ = resolveSelectedPacksForWorkspace(workspace)
 	}
 	for _, msg := range packload.MCPNameCollisions(packs) {
 		add(errs, "config.packs: "+msg)

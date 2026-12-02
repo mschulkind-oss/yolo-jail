@@ -121,12 +121,13 @@ func touchAgentStagingDir(cname string) {
 // Sets jailcontent.SetPackSkillDirs as a side effect, which PrepareSkills consumes on the
 // next call. Ordering is therefore load-bearing: stagePacks runs first.
 func (o *Options) stagePacks(cname string) (string, []*packload.Pack, []jailcontent.PackBriefing, error) {
-	entries, err := config.LoadPacks(func(msg string) {
+	entries, wsRes, err := config.LoadEffectivePacks(o.Workspace, func(msg string) {
 		o.pr(o.Stderr).print("[yellow]Warning: packs: " + msg + "[/yellow]")
 	})
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("packs: %w", err)
 	}
+	o.noteWorkspacePacks(wsRes)
 	// A fork BUILD's narrowed selection (Options.OnlyPacks, seal.go): the fork and its configured
 	// base, and whatever those two join.
 	entries = o.narrowedPackEntries(entries)
@@ -144,6 +145,25 @@ func (o *Options) stagePacks(cname string) (string, []*packload.Pack, []jailcont
 		return "", nil, nil, err
 	}
 	return tree, loaded, briefings, nil
+}
+
+// noteWorkspacePacks prints one non-suppressible provenance line per workspace-selected pack
+// on every launch (docs/design/workspace-packs.md §5, WP-D2, WP-D3).
+func (o *Options) noteWorkspacePacks(wsRes config.WorkspacePacksResult) {
+	out := o.pr(o.Stderr)
+	for _, outcome := range wsRes.Outcomes {
+		switch outcome.Status {
+		case config.WorkspacePackAdmitted:
+			out.print(fmt.Sprintf("[dim]pack %s: selected by %s (the workspace)[/dim]",
+				richtext.Escape(outcome.Name), richtext.Escape(outcome.File)))
+		case config.WorkspacePackAlsoUser:
+			out.print(fmt.Sprintf("[dim]pack %s: selected by user config (also named by the workspace in %s)[/dim]",
+				richtext.Escape(outcome.Name), richtext.Escape(outcome.File)))
+		case config.WorkspacePackVetoed:
+			out.print(fmt.Sprintf("[yellow]pack %s (from %s): skipped — vetoed by user-scope `workspace_packs`[/yellow]",
+				richtext.Escape(outcome.Name), richtext.Escape(outcome.File)))
+		}
+	}
 }
 
 // stagePacksInto is stagePacks' body: it stages the selected packs into stagingRoot, a tree
@@ -975,6 +995,7 @@ func (o *Options) stagePackEntry(entry config.PackEntry, dest string) (*packload
 	if res.Pack == nil {
 		return nil, fmt.Errorf("packs: %s: could not be loaded", entry.Name)
 	}
+	res.Pack.WorkspaceFile = entry.WorkspaceFile
 	o.noteSkippedContributions(res.Pack)
 	return res.Pack, nil
 }

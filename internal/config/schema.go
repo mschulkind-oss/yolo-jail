@@ -91,6 +91,9 @@ func SchemaKeys() []SchemaKey {
 		// The per-pack `host_floor` opt-out, so `yolo config set host_floor.<pack> false --user`
 		// can write the step the floor refusals name.
 		"host_floor.*",
+		// The per-pack `workspace_packs` veto, so `yolo config set workspace_packs.<pack> false --user`
+		// can write the step the workspace-packs notices name (docs/design/workspace-packs.md WP-D3).
+		"workspace_packs.*",
 	} {
 		add(path)
 	}
@@ -160,8 +163,8 @@ func ReadableSchemaKeys() []SchemaKey {
 		{Path: "devices.*.usb", Scope: both, Type: SchemaTypeString},
 		{Path: "devices.*.description", Scope: both, Type: SchemaTypeString},
 		{Path: "devices.*.cgroup_rule", Scope: both, Type: SchemaTypeString},
-		{Path: "packs", Scope: user, Type: SchemaTypeList},
-		{Path: "packs.*", Scope: user, Type: SchemaTypeMixed},
+		{Path: "packs", Scope: SchemaScopeFieldSensitive, Type: SchemaTypeList},
+		{Path: "packs.*", Scope: SchemaScopeFieldSensitive, Type: SchemaTypeMixed},
 		{Path: "packs.*.git", Scope: user, Type: SchemaTypeString},
 		{Path: "packs.*.ref", Scope: user, Type: SchemaTypeString},
 		{Path: "packs.*.pack", Scope: user, Type: SchemaTypeString},
@@ -594,7 +597,7 @@ func legacySchemaScope(path string) SchemaScope {
 }
 
 func fieldSensitivePath(path string) bool {
-	for _, root := range []string{"providers", "mounts", "loopholes", "brokered", "host_files"} {
+	for _, root := range []string{"providers", "mounts", "loopholes", "brokered", "host_files", "packs"} {
 		if path == root || strings.HasPrefix(path, root+".") {
 			return true
 		}
@@ -641,7 +644,7 @@ func legacySchemaType(path string) SchemaType {
 		return SchemaTypeList
 	case "mounts.*.optional", "programs.autoprune", "programs.overrides.*.prebuilt", "profiles.*.enforce_models",
 		"gpu.enabled", "gpu.seccomp_unconfined", "gpu.vaapi", "providers.*.models.*.reasoning", "loopholes.*.enabled",
-		"host_floor.*":
+		"host_floor.*", "workspace_packs.*":
 		return SchemaTypeBoolean
 	case "providers.*.models.*.context_window", "providers.*.models.*.max_tokens",
 		"providers.*.models.*.cost.input", "providers.*.models.*.cost.output",

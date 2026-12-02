@@ -188,9 +188,11 @@ var configKeys = map[string]Entry{
 	"host_wrappers":        hostSideKey("`yolo host apply`, which writes the wrappers"),
 	"host_apply_on_launch": hostSideKey("a wrapped `yolo host -- <agent>` (hostapplygate.go)"),
 	"host_floor":           hostSideKey("the host floor (config.HostFloorWire)"),
-	"host_path":            hostSideKey("`yolo host`'s tool lookup (internal/hostpath)"),
-	"provisioners":         hostSideKey("`yolo check-deps`, `yolo host apply` and the host floor (config.ProvisionerOrder)"),
-	"promotion_target":     hostSideKey("`yolo config promote`"),
+	"workspace_packs": everywhere(honored("read from user scope by the host when evaluating workspace-selected packs "+
+		"(config.WorkspacePacksWire, config.EvaluateWorkspacePacks, docs/design/workspace-packs.md WP-D3)"), "`workspace_packs`"),
+	"host_path":        hostSideKey("`yolo host`'s tool lookup (internal/hostpath)"),
+	"provisioners":     hostSideKey("`yolo check-deps`, `yolo host apply` and the host floor (config.ProvisionerOrder)"),
+	"promotion_target": hostSideKey("`yolo config promote`"),
 	"shipped_skill_prefix": everywhere(honored("read from user scope by the host when it stages "+
 		"skills (config.ShippedSkillPrefix, in hostskills.PackLayer and jailcontent's built-in "+
 		"suite), above the backend's delivery of them"), "`shipped_skill_prefix`"),

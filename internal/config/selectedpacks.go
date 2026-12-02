@@ -58,6 +58,22 @@ func resolveSelectedPacks() (packs []*packload.Pack, complete bool) {
 	return resolved.Packs(), resolved.Complete()
 }
 
+// resolveSelectedPacksForWorkspace resolves the effective pack union for workspace: admitted,
+// non-vetoed workspace-selected packs plus user-scope packs (docs/design/workspace-packs.md §6).
+// Validation's name reservation and MCP collision checks call this so they agree with the launch.
+func resolveSelectedPacksForWorkspace(workspace string) (packs []*packload.Pack, wsFiles map[string]string, complete bool) {
+	if workspace == "" {
+		p, ok := resolveSelectedPacks()
+		return p, nil, ok
+	}
+	entries, wsRes, err := LoadEffectivePacks(workspace, func(string) {})
+	if err != nil {
+		return nil, nil, false
+	}
+	resolved := SelectedPackDeclarationsDetailed(entries, UserScopeSelection(), nil, packload.EmbeddedFS())
+	return resolved.Packs(), wsRes.WorkspaceFileByPack(), resolved.Complete()
+}
+
 // UserScopeSelectedPacks is resolveSelectedPacks for a reader outside this package: the
 // selection config validation reserves names for, which `yolo check` also hands the capability
 // census (UnmetCapabilities), so the prediction counts the packs validation does.

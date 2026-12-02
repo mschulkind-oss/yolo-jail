@@ -1667,7 +1667,7 @@ func (o *Options) discardUnheldPackTree(cname string) {
 // carry a value only this notice consumes.
 func (o *Options) warnIfNoPacks() {
 	problems := 0
-	entries, err := config.LoadPacks(func(string) { problems++ })
+	entries, _, err := config.LoadEffectivePacks(o.Workspace, func(string) { problems++ })
 	// HasConfiguredPack, not len(entries): the conventional local pack is included with no
 	// config line (config.localPackEntry), and it is CONTENT — a jail whose only pack is
 	// ~/.config/yolo-jail/local has skills and prose and still nothing to run them. Counting

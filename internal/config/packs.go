@@ -173,6 +173,17 @@ type PackEntry struct {
 	// the local pack, it is not a CONFIGURED pack: HasConfiguredPack skips it, so a jail whose
 	// only packs are default ones still hears that it has no coding agent.
 	ByDefault bool `json:"-"`
+
+	// WorkspaceFile is the workspace config filename (e.g. "yolo-jail.toml") that selected
+	// this pack when it entered the selection from workspace scope (docs/design/workspace-packs.md
+	// WP-D1). Empty for user-scope, default-selected, and local packs. Serialized in YOLO_PACKS
+	// so in-jail program readiness refusals can name the workspace file and veto command.
+	WorkspaceFile string `json:"workspaceFile,omitempty"`
+
+	// AlsoNamedByWorkspaceFile is set on a user-scope entry when the workspace config also
+	// named the same pack (WP-D1 rule 2: user entry wins, launch prints "also named by the
+	// workspace"). Never serialized.
+	AlsoNamedByWorkspaceFile string `json:"-"`
 }
 
 // Identity is the pack's identity (packsrc.PackIdentity; docs/reference/pack-system.md#pack-identity): where
@@ -803,26 +814,36 @@ func checkPackName(name, itemPath string) string {
 	return ""
 }
 
-// validatePacks reports `packs` problems for `yolo check`.
+// validatePacks reports `packs` problems for `yolo check`, `yolo config check`, and launch.
 //
-// It reads the USER config, not the merged map, for the same reason LoadPacks does.
-// A `packs` key found in the WORKSPACE config is a hard error naming the fix: it is
-// not merely ignored, because a silently-inert key looks exactly like a broken
-// feature.
-func validatePacks(workspace string, errs *[]string, edit ...*editValidationContext) {
+// User-scope `packs` are validated from the user config directly. Workspace-scope `packs` are
+// evaluated against WP-D1, WP-D3, and WP-D4: structural/source-form violations are hard errors
+// everywhere; unadmittable bare names are errors in check (launchMode=false) and loud warnings
+// at launch (launchMode=true).
+func validatePacks(workspace string, errs, warns *[]string, launchMode bool, edit ...*editValidationContext) {
+	var userEntries []PackEntry
+	embeddedFS := packload.EmbeddedFS()
+	embeddedNames := packload.EmbeddedNames()
+	policyWire := WorkspacePacksWire()
+
 	if len(edit) != 0 && edit[0] != nil {
 		if edit[0].rawUser != nil {
+			policyWire = workspacePacksWire(edit[0].rawUser)
 			if edit[0].embeddedNamesErr != nil {
 				add(errs, "config.packs: cannot enumerate the captured embedded pack source: "+edit[0].embeddedNamesErr.Error()+" — rerun with a complete yolo build")
 			} else {
-				_, problems := lowerReadablePackEntriesFromEmbeddedNames(edit[0].rawUser, edit[0].userOrigins, edit[0].embeddedNames)
+				embeddedNames = edit[0].embeddedNames
+				var problems []string
+				userEntries, problems = lowerReadablePackEntriesFromEmbeddedNames(edit[0].rawUser, edit[0].userOrigins, edit[0].embeddedNames)
 				for _, problem := range problems {
 					add(errs, problem)
 				}
 			}
 		}
 	} else {
-		_, problems, err := LoadPackEntries()
+		var problems []string
+		var err error
+		userEntries, problems, err = LoadPackEntries()
 		if err != nil {
 			add(errs, "config.packs: "+err.Error())
 		} else {
@@ -831,15 +852,22 @@ func validatePacks(workspace string, errs *[]string, edit ...*editValidationCont
 			}
 		}
 	}
-	wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...)
-	if err != nil || wsCfg == nil {
+
+	wsRes := EvaluateWorkspacePacks(workspace, userEntries, policyWire, embeddedFS, embeddedNames, edit...)
+	for _, w := range wsRes.DuplicateWarnings {
+		add(warns, w)
+	}
+	if launchMode {
+		for _, e := range wsRes.StructuralErrors {
+			add(errs, e)
+		}
+		for _, w := range wsRes.LaunchWarnings() {
+			add(warns, w)
+		}
 		return
 	}
-	if _, atWorkspace := wsCfg.Get(packsKey); atWorkspace && WorkspaceUserScopeOnlyKey(packsKey) {
-		add(errs, "config."+packsKey+": user-scope only — remove it here and run "+
-			"`yolo pack add <name>` on the host, which writes it to your user config. A workspace config travels with the repo "+"and is agent-editable, so it cannot decide which packs stage content "+
-			"(skills and briefing prose an agent then follows) into the jail. A repo "+
-			"that wants to configure its own agents can just commit the files.")
+	for _, e := range wsRes.CheckErrors() {
+		add(errs, e)
 	}
 }
 

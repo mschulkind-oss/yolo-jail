@@ -811,6 +811,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	// extension's advance inside the first one step by step (advanceSpan): the gate measured 90 s on
 	// a real launch with 20 s of it after the last build ended and nothing saying where.
 	noteHostRecoveryHatches(errw, selectConfiguredHostPacks().packs) // hostrecoveryscope.go: unmatched hatch names, once
+	noteHostOmittedWorkspacePacks(errw)                              // WP-D5: workspace packs stay off the host floor
 	sp = trace.span("host.apply_gate")
 	act := &run.ActInterrupt{}
 	if flags.update {
@@ -4402,4 +4403,40 @@ func getList(env *jsonx.OrderedMap, key string) ([]any, bool) {
 	}
 	list, ok := value.([]any)
 	return list, ok
+}
+
+// noteHostOmittedWorkspacePacks prints one line per workspace-only pack named in the current
+// working directory's workspace config (docs/design/workspace-packs.md WP-D5). `yolo host --`
+// preserves the standing host-floor rule and never honors workspace packs, but tells the user
+// what was omitted and how to add it to user scope.
+func noteHostOmittedWorkspacePacks(errw io.Writer) {
+	cwd, err := os.Getwd()
+	if err != nil || cwd == "" {
+		return
+	}
+	refs := config.ReadWorkspacePackRefs(cwd)
+	if len(refs) == 0 {
+		return
+	}
+	userNames := map[string]bool{}
+	if entries, err := config.LoadPacks(func(string) {}); err == nil {
+		for _, e := range entries {
+			if e.Implicit || e.ByDefault {
+				continue
+			}
+			if e.Name != "" {
+				userNames[e.Name] = true
+			}
+			if e.EmbeddedName != "" {
+				userNames[e.EmbeddedName] = true
+			}
+		}
+	}
+	for _, ref := range refs {
+		if userNames[ref.Name] {
+			continue
+		}
+		fmt.Fprintf(errw, "yolo host: pack %s (from %s) is omitted at the host — run `yolo pack add %s` to add it to your user config\n",
+			ref.Name, ref.File, ref.Name)
+	}
 }

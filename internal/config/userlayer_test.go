@@ -118,8 +118,8 @@ func TestUserLayerDoesNotMakeWorkspaceScopeExpressible(t *testing.T) {
 			t.Error("a WORKSPACE `packs` entry was honored — the direct-read boundary broke")
 		}
 	}
-	var errs []string
-	validatePacks(ws, &errs)
+	var errs, warns []string
+	validatePacks(ws, &errs, &warns, false)
 	if len(errs) == 0 {
 		t.Error("a workspace `packs` key must still be a `yolo check` error")
 	}

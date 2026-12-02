@@ -33,6 +33,7 @@ var legacyNullAcceptedWholeWorkspaceScopeKeys = map[string]struct{}{
 	"share_host_fonts":      {},
 	"shipped_skill_prefix":  {},
 	"update_check":          {},
+	"workspace_packs":       {},
 }
 
 // legacyMixedWorkspaceScopeRestrictions records the existing value-sensitive legacy rules
@@ -47,6 +48,7 @@ var legacyMixedWorkspaceScopeRestrictions = []WorkspaceScopeRestriction{
 	{Path: "config.loopholes.*.env"},
 	{Path: "config.loopholes.*.settings.*", When: "manifest declares the setting user-scope"},
 	{Path: "config.mounts[*]", When: "mount is read-write"},
+	{Path: "config.packs[*]", When: "entry is not an admitted shipped bare name"},
 	{Path: "config.providers", When: "providers value is null"},
 	{Path: "config.providers.*", When: "provider value is null"},
 	{Path: "config.providers.*.api_key_env_name"},

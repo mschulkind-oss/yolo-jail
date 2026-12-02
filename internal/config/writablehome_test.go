@@ -71,7 +71,7 @@ func TestValidateWritableHomeDirsReportsEachProblem(t *testing.T) {
 	var errs []string
 	validateWritableHomeDirs(whdConfig([]any{
 		"/etc", "../x", ".cache/z", "ok:bad", "", ".pi-lens",
-	}), &errs)
+	}), "", &errs)
 	// 5 bad entries → 5 errors; the one good entry produces none.
 	if len(errs) != 5 {
 		t.Fatalf("expected 5 errors, got %d: %v", len(errs), errs)
@@ -90,7 +90,7 @@ func TestValidateWritableHomeDirsReportsEachProblem(t *testing.T) {
 
 func TestValidateWritableHomeDirsNotAList(t *testing.T) {
 	var errs []string
-	validateWritableHomeDirs(whdConfig("just-a-string"), &errs)
+	validateWritableHomeDirs(whdConfig("just-a-string"), "", &errs)
 	if len(errs) != 1 || !strings.Contains(errs[0], "expected a list") {
 		t.Errorf("expected one 'expected a list' error, got %v", errs)
 	}

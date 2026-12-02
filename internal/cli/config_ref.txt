@@ -1592,6 +1592,20 @@
     Example (~/.config/yolo-jail/config.toml):
       host_floor = { "*" = true, claude = false }
 
+  [bold]workspace_packs[/bold] (boolean, or object of pack name -> boolean): Control which
+    workspace-selected packs your machine allows.  Default: true (allow all
+    admitted workspace packs).
+    A workspace config may select shipped packs by bare name when every
+    contribution in the pack (and its `needs` closure) stays inside the jail.
+    This key lets you veto individual or all workspace-only packs machine-wide
+    without refusing the launch (`yolo config set workspace_packs.<name> false
+    --user`).  A pack you also selected in your user-scope `packs` is unaffected.
+    USER SCOPE ONLY.  A workspace value is a `yolo check` error and is never read.
+    Example (~/.config/yolo-jail/config.toml):
+      workspace_packs = false
+    Example (~/.config/yolo-jail/config.toml):
+      workspace_packs = { "*" = true, omp = false }
+
   [bold]host_path[/bold] (list of folders): Folders `yolo host` searches after the PATH it was
     started with.  Default: none.
     yolo looks for the programs your packs need (`rg` for the guardrails pack, a

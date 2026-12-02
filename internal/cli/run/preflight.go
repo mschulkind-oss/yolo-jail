@@ -36,7 +36,7 @@ func (o *Options) loadAndValidateConfig() (*jsonx.OrderedMap, bool) {
 	}
 
 	resolver := loopholeResolver()
-	configErrors, configWarnings := config.ValidateConfig(cfg, o.Workspace, resolver)
+	configErrors, configWarnings := config.ValidateConfigForLaunch(cfg, o.Workspace, resolver)
 	configErrors = src.Annotate(configErrors)
 	configWarnings = src.Annotate(configWarnings)
 	// The pack switch: an `allow.<pack>` table naming a pack `packs` does not list selects
@@ -101,7 +101,7 @@ const AllowUnmetCapabilitiesEnv = config.AllowUnmetCapabilitiesEnv
 func (o *Options) capabilityLaunch(cfg *jsonx.OrderedMap) *config.CapabilityLaunch {
 	return &config.CapabilityLaunch{
 		Packs: func() ([]*packload.Pack, bool) {
-			entries, err := config.LoadPacks(func(string) {})
+			entries, _, err := config.LoadEffectivePacks(o.Workspace, func(string) {})
 			if err != nil {
 				return nil, false
 			}
@@ -451,6 +451,7 @@ func (o *Options) printChangeRefusal(e *config.ChangedNonInteractiveError) {
 	printWritableMounts(out, e.WritableMounts, e.MountSources)
 	printScopeBlock(out, e.ScopeBlock)
 	printScopeBlock(out, e.GrantBlock)
+	printScopeBlock(out, e.WorkspacePacksBlock)
 	printApprovalPresentation(out, e.ApprovalChanges, e.ConfigChanged, false, e.DiffLines, approvalPresentationWidth(o))
 	printScopeCounts(out, e.ScopeCounts)
 	printScopeCounts(out, e.GrantCounts)
@@ -671,6 +672,7 @@ func (p *changePrompter) PromptReport(r config.ChangeReport) bool {
 	printWritableMounts(out, r.WritableMounts, r.MountSources)
 	printScopeBlock(out, r.ScopeBlock)
 	printScopeBlock(out, r.GrantBlock)
+	printScopeBlock(out, r.WorkspacePacksBlock)
 	printApprovalPresentation(out, r.ApprovalChanges, r.ConfigChanged, false, r.DiffLines, approvalPresentationWidth(p.o))
 	printScopeCounts(out, r.ScopeCounts)
 	printScopeCounts(out, r.GrantCounts)
@@ -736,6 +738,7 @@ func (p *changePrompter) ReportAccepted(r config.ChangeReport) {
 	printScopeCounts(out, r.ScopeCounts)
 	printScopeBlock(out, r.GrantBlock)
 	printScopeCounts(out, r.GrantCounts)
+	printScopeBlock(out, r.WorkspacePacksBlock)
 	printApprovalPresentation(out, r.ApprovalChanges, r.ConfigChanged, true, r.DiffLines, approvalPresentationWidth(p.o))
 }
 
