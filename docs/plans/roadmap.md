@@ -275,9 +275,9 @@ needs a ruling or a Mac sits in the others.
      Claude, keeping machine-scope credential stores excluded from `yolo prune` / state resets;
      opt-in twice via pack-declared `host_view` plus user-scope boolean `host_shared_credentials`
      (default `false`, refused in workspace config); and cross-agent model-login translation
-     (`pi`/`muse-code`) left out of scope. Next step: complete
-     [universal-login-sharing-plan.md](../design/universal-login-sharing-plan.md) against the tree
-     and build `ULS-D1`–`ULS-D3`.
+     (`pi`/`muse-code`) left out of scope. **Built 2026-12-02** (`host_shared_credentials`,
+     `packdecl` `host_view`, `packs/pi/pack.toml`, `hostcredview.go`, `hostclaudeview.go`,
+     `section_hostsharedcreds.go`, unit-tested; live `yolo host -- pi` turn unmeasured).
    - [Automatic store maintenance (`GC-D1`–`GC-D4`)](../design/automatic-store-gc.md#decision-ledger):
      Nothing built yet; the owner requires automatic store maintenance with no routine manual
      pruning ([GC-D1](../design/automatic-store-gc.md#GC-D1)), and

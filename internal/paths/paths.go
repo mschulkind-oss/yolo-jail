@@ -942,6 +942,18 @@ func HostAgentStoreDir(pack string) string {
 	return filepath.Join(GlobalStorage(), hostAgentsLeaf, pack)
 }
 
+// hostCredLocksLeaf is the host-only lock directory for non-brokered host credential views
+// (docs/design/universal-login-sharing.md §4.2, ULS-D1). Never mounted by any jail, and a
+// dedicated leaf under GlobalStorage rather than state/ (which is the loophole state root).
+const hostCredLocksLeaf = "host-cred-locks"
+
+// HostCredLockPath returns $HOME/.local/share/yolo-jail/host-cred-locks/<pack>.lock — the
+// host-only flock file serializing launch-boundary seed and exit-boundary harvest for a pack's
+// managed host credential view.
+func HostCredLockPath(pack string) string {
+	return filepath.Join(GlobalStorage(), hostCredLocksLeaf, pack+".lock")
+}
+
 // GlobalMise returns the shared mise data dir.
 func GlobalMise() string { return filepath.Join(GlobalStorage(), "mise") }
 

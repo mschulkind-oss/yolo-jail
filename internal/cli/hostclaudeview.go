@@ -137,18 +137,26 @@ func startHostViewBroker(pin *helperpin.Pin, jail string, errw io.Writer) (strin
 // for, run.ClaudeSharedCredentialDir); and the claude-oauth-broker loophole is active with a pack
 // that may run host code (run.PromisedEndpoints, the jail launch's own predicate).
 func hostClaudeView(launch *hostComposition, environ []string, errw io.Writer) []string {
-	if config.InJail() || !claudeview.Selected(claudeview.HostRuntime, os.Getenv) {
+	viaEnv := claudeview.Selected(claudeview.HostRuntime, os.Getenv)
+	viaConfig := !viaEnv && strings.TrimSpace(os.Getenv(claudeview.SwitchEnv)) == "" && config.HostSharedCredentialsEnabled()
+	if config.InJail() || (!viaEnv && !viaConfig) {
 		return environ
+	}
+	triggerLabel := claudeview.SwitchEnv + "=1"
+	disableHint := "unset " + claudeview.SwitchEnv
+	if viaConfig {
+		triggerLabel = "host_shared_credentials = true"
+		disableHint = "run `yolo config set host_shared_credentials false --user`"
 	}
 	pack := hostInstallingPack(launch.packs, launch.agent)
 	if pack == nil || run.ClaudeSharedCredentialDir([]*packload.Pack{pack}) == "" {
 		return environ
 	}
 	if !slices.Contains(run.PromisedEndpoints(claudeview.HostRuntime, launch.cfg), broker.BrokerLoopholeName) {
-		fmt.Fprintf(errw, "yolo host: %s=1 asks for the machine's shared Claude login, and the "+
+		fmt.Fprintf(errw, "yolo host: %s asks for the machine's shared Claude login, and the "+
 			"%s loophole is not active here (disabled in your config, or its pack may not run host "+
 			"code), so %s starts on its own login in ~/.claude; `yolo loopholes status` says "+
-			"which\n", claudeview.SwitchEnv, broker.BrokerLoopholeName, launch.agent)
+			"which\n", triggerLabel, broker.BrokerLoopholeName, launch.agent)
 		return environ
 	}
 	loc := claudeview.HostLocation(pack.Name)
@@ -156,7 +164,7 @@ func hostClaudeView(launch *hostComposition, environ []string, errw io.Writer) [
 	if err != nil {
 		fmt.Fprintf(errw, "yolo host: Warning: could not give %s the machine's shared Claude "+
 			"login (%v), so it starts on its own login in ~/.claude. `yolo claude-auth status` "+
-			"shows the broker's store; unset %s to stop asking\n", launch.agent, err, claudeview.SwitchEnv)
+			"shows the broker's store; %s to stop asking\n", launch.agent, err, disableHint)
 		return environ
 	}
 	if hostClaudeViewGOOS == "darwin" {
@@ -166,15 +174,15 @@ func hostClaudeView(launch *hostComposition, environ []string, errw io.Writer) [
 		if shimErr != nil {
 			fmt.Fprintf(errw, "yolo host: could not prepare the scoped security adapter (%v), so %s "+
 				"keeps its own login and no credential view is handed off; resolve the security shim conflict, "+
-				"make %s writable and retry, or unset %s\n",
-				shimErr, launch.agent, homeTilde(paths.HostBlockDir()), claudeview.SwitchEnv)
+				"make %s writable and retry, or %s\n",
+				shimErr, launch.agent, homeTilde(paths.HostBlockDir()), disableHint)
 			return environ
 		}
 		environ = setEnviron(environ, "PATH", blockDirFirst(shimDir, paths.HostBlockDir(), path))
 	}
 	fmt.Fprintf(errw, "yolo host: %s reads the machine's shared Claude login from a store yolo "+
-		"manages, %s, which the host broker keeps current (%s=1); your own ~/.claude is not "+
-		"touched\n", launch.agent, homeTilde(loc.Dir), claudeview.SwitchEnv)
+		"manages, %s, which the host broker keeps current (%s); your own ~/.claude is not "+
+		"touched\n", launch.agent, homeTilde(loc.Dir), triggerLabel)
 	if hostClaudeViewGOOS == "darwin" {
 		fmt.Fprintln(errw, "yolo host: the PATH security adapter passes other Keychain operations through, "+
 			"and blocks reads, writes and deletion only for this managed Claude credential service")

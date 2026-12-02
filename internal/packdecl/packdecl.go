@@ -254,6 +254,26 @@ type Hook struct {
 	// `flags` in a manifest, the field `program` and `blocked-tool` already use for a list of
 	// argv words; boot_check is the one hook that takes it.
 	Args []string `json:"args,omitempty"`
+	// HostView declares how `yolo host -- <agent>` points the agent at its managed host view
+	// under paths.HostAgentStoreDir(<pack>) when host_shared_credentials is enabled (ULS-D1).
+	// Spelled `host_view` in a manifest; valid only on `shared_credentials` hooks.
+	HostView *HostViewDecl `json:"hostView,omitempty"`
+}
+
+// HostViewMode values for HostViewDecl.Mode (docs/design/universal-login-sharing.md §4.1, ULS-D1).
+const (
+	// HostViewModeSessionHome redirects the credential file inside the pack's declared
+	// session_homes entry to paths.HostAgentStoreDir(<pack>)/<basename>.
+	HostViewModeSessionHome = "session_home"
+	// HostViewModeEnv exports HostViewDecl.Env set to paths.HostAgentStoreDir(<pack>).
+	HostViewModeEnv = "env"
+)
+
+// HostViewDecl declares how `yolo host -- <agent>` redirects an agent to its managed host
+// credential view under paths.HostAgentStoreDir(<pack>) (ULS-D1).
+type HostViewDecl struct {
+	Mode string `json:"mode"`
+	Env  string `json:"env,omitempty"`
 }
 
 // KnownHooks is the closed set of hook names, so a manifest can be validated on the HOST

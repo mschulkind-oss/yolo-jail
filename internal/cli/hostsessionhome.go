@@ -338,7 +338,11 @@ func hostSessionHomesRoot() string {
 // when there are none, and in a jail, whose own session pass made them: SP-D25) and the child's
 // environment. An error is SP-D6's refusal: the launch does not start, since a program falling
 // back to the real directory would read another launch's profile.
-func prepareHostSessionHomes(launch *hostComposition, environ []string, errw io.Writer) (*hostSessionHomes, []string, error) {
+func prepareHostSessionHomes(launch *hostComposition, environ []string, errw io.Writer, credViews ...*hostCredViews) (*hostSessionHomes, []string, error) {
+	var activeCredViews *hostCredViews
+	if len(credViews) > 0 {
+		activeCredViews = credViews[0]
+	}
 	if config.InJail() {
 		return nil, environ, nil
 	}
@@ -407,7 +411,8 @@ func prepareHostSessionHomes(launch *hostComposition, environ []string, errw io.
 		scratch := filepath.Join(dir, hostScratchHomeName)
 		sessionHome := filepath.Join(scratch, d.rel)
 		spec := sessionhome.Spec{Shared: d.shared, Home: sessionHome, Names: d.names,
-			Prefer: d.prefer, Rendered: d.rendered}
+			Prefer: d.prefer, Overrides: activeCredViews.SessionHomeOverrides(d.pack, d.rel),
+			Rendered: d.rendered}
 		if err := sessionhome.Build(spec); err != nil {
 			return fail(d, sessionHome, err)
 		}

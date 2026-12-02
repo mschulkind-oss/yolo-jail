@@ -2,8 +2,8 @@
 title: "One login per machine — sharing credentials between the host and every jail"
 date: 2026-10-13
 status: accepted
-stage: DECIDED
-next: "Complete docs/design/universal-login-sharing-plan.md against the current tree, then build ULS-D1..ULS-D3 (host_shared_credentials user switch, pack host_view declaration, launch-boundary seed/harvest for non-brokered packs starting with pi)"
+stage: BUILT
+next: "Measure a live yolo host -- pi login/refresh cycle with host_shared_credentials = true on a real host; graduate into docs/reference/agent-credentials.md"
 tags: [credentials, auth, host, jails, shared-credentials, pi, muse, oauth, subscription]
 summary: "yolo already shares an agent's login across every jail on a machine through a pack-declared machine-scope state dir plus the shared_credentials hook. This design extends that sharing to yolo host -- <agent> via managed host views (never mutating real-home credential files), behind a user-scope opt-in switch (host_shared_credentials, default false) paired with pack-declared redirection, and leaves cross-agent model-login translation (pi/Muse) out of scope. OQ-ULS1 to OQ-ULS3 are settled 2026-12-02 as designer decisions ULS-D1 to ULS-D3 (reversible by the owner)."
 vantage:
@@ -12,15 +12,20 @@ vantage:
 
 # One login per machine — sharing credentials between the host and every jail
 
-**Status:** 2026-12-02 (audited at `9895349f7`). Nothing built by this design beyond the existing
-Claude host view (`hostClaudeView`, [CL-D27](claude-login-without-interception.md#CL-D27)). Current
-state re-verified at `9895349f7`: the pack-declared machine-share mechanism exists and is in use by
-four packs ([`packs/claude`](../../packs/claude/pack.toml),
-[`packs/agy`](../../packs/agy/pack.toml), [`packs/pi`](../../packs/pi/pack.toml),
-[`packs/muse-code`](../../packs/muse-code/pack.toml)), and
-[`../reference/agent-credentials.md`](../reference/agent-credentials.md) is the authority for what
-is built. [OQ-ULS1](#OQ-ULS1) to [OQ-ULS3](#OQ-ULS3) are settled 2026-12-02 as designer decisions
-[ULS-D1](#ULS-D1) to [ULS-D3](#ULS-D3) (reversible by the owner).
+**Status:** 2026-12-02. Built for [ULS-D1](#ULS-D1)–[ULS-D3](#ULS-D3) (designer decisions,
+reversible by the owner): user-scope `host_shared_credentials` (`internal/config/hostsharedcredentials.go`,
+`internal/config/validate.go`, `internal/cli/config_ref.txt`), pack `host_view` declaration on
+`shared_credentials` hooks (`internal/packdecl/hostview.go`, declared `mode = "session_home"` on
+`packs/pi/pack.toml`), `sessionhome.Spec.Overrides` (`internal/sessionhome/sessionhome.go`),
+host-only `flock` + bounded seed/harvest + resident-parent wiring (`internal/cli/hostcredview.go`,
+`internal/cli/host.go`, `internal/cli/hostsessionhome.go`, `internal/paths/paths.go`),
+`hostClaudeView` config opt-in (`internal/cli/hostclaudeview.go`), and `yolo check` reporting
+(`internal/cli/check/section_hostsharedcreds.go`). **MEASURED:** unit tests covering config scope
+refusal, `packdecl` `host_view` validation, `sessionhome.Spec.Overrides`, launch-boundary seed and
+exit-boundary harvest, concurrent mtime conflict resolution, symlink/oversize/lock-timeout
+non-fatal degradation, skipped-pack disclosure, `hostClaudeView` config opt-in, `yolo prune`
+preservation, and `yolo check` reporting. **UNMEASURED:** no live `yolo host -- pi` or
+`yolo host -- claude` login/refresh turn against a real provider on a real host.
 
 > **In short.** The machine store already makes one login serve every jail; `yolo host -- <agent>`
 > reaches it through a yolo-managed host view — never by mutating real-home credential files —
@@ -208,8 +213,9 @@ mutates `$HOME`, a state reset also cannot destroy the user's own real-home logi
 ### 4.2 Boundary validation, concurrency, and failure paths
 
 Every non-brokered seed and harvest runs under a host-only lock file at
-`<GlobalStorage>/state/host-cred-locks/<pack>.lock` (never mounted into any jail, so a confined
-process cannot hold or unlink the host lock), with a **`5s` lock timeout**:
+`paths.HostCredLockPath(<pack>)` (`<GlobalStorage>/host-cred-locks/<pack>.lock`, a dedicated leaf
+outside the loophole `state/` namespace and never mounted into any jail, so a confined process
+cannot hold or unlink the host lock), with a **`5s` lock timeout**:
 
 - **Boundary checks (on both seed and harvest).** Open with `O_NOFOLLOW` (refusing symlinks on the
   source path), verify regular file, enforce a **`1 MiB` (`1048576` bytes) size cap**, and write
@@ -417,6 +423,6 @@ Prior ruling extended here, plus designer decisions settling [OQ-ULS1](#OQ-ULS1)
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
 | [OQ-PR2](provider-reachability-and-model-names.md#9-decision-ledger) | Sharing an agent-obtained credential across jails is pack-declared only, and providers are adopted incrementally. Extended here to the host notch. | 2026-10-12 | [§4](#4-how-the-host-reaches-the-store) | machine-share for four packs; host view for Claude only |
-| <a id="ULS-D1"></a><a id="OQ-ULS1"></a>**ULS-D1 ([OQ-ULS1](#OQ-ULS1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — Managed host view (`paths.HostAgentStoreDir(<pack>)`, `0700`, never mounted by any jail), never mutating `$HOME`.** Brokered packs (`claude`) keep their live broker view ([CL-D27](claude-login-without-interception.md#CL-D27)); non-brokered `shared_credentials` packs that declare `host_view` (`pi` first, via `session_home` binding) use launch-boundary seed and exit-boundary harvest under a host-only `flock` (`5s` timeout, `O_NOFOLLOW`, `1 MiB` cap, atomic `0600` writes, resident parent, non-fatal fallback to real-home login). Packs without a narrow redirection knob (`agy`, `muse-code`) decline host sharing with a disclosure and run on their own real-home login. Machine-scope credential directories (`paths.GlobalHome()/<shared-dir>`) and broker canonical stores are durable user credential state and excluded from `yolo prune` / state resets. Rejected alternatives: **B** (symlinking `$HOME` into the machine store — violates [OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) and real-home isolation); **C** (a host credential daemon per provider — unnecessary machinery for non-brokered files) | 2026-12-02 | [§4.1](#41-the-managed-host-view-contract-uls-d1), [§4.2](#42-boundary-validation-concurrency-and-failure-paths), [§4.4](#44-alternatives-considered) | Claude host view only (`hostClaudeView`); generic `host_view` + seed/harvest — |
-| <a id="ULS-D2"></a><a id="OQ-ULS2"></a>**ULS-D2 ([OQ-ULS2](#OQ-ULS2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — Opt-in twice: pack declares `host_view` capability, and user config sets `host_shared_credentials = true` (boolean, default `false`, user-scope only).** Workspace/project config is refused naming `yolo config set host_shared_credentials true --user`, and workspace packs cannot declare `shared_credentials` or `host_view`. `YOLO_CLAUDE_CREDENTIAL_VIEW=1` stays honored until [CL-D7](claude-login-without-interception.md#CL-D7) retires it, after which Claude reads only `host_shared_credentials`. Rejected alternatives: **B** (on by default on landing — overturns [`agent-credentials.md`](../reference/agent-credentials.md)'s standing warning without a real-machine measurement; owner may flip the default later); **C** (per-provider user config — premature complexity for four packs) | 2026-12-02 | [§4.3](#43-activation-and-disclosure-uls-d2), [§4.4](#44-alternatives-considered) | — |
+| <a id="ULS-D1"></a><a id="OQ-ULS1"></a>**ULS-D1 ([OQ-ULS1](#OQ-ULS1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — Managed host view (`paths.HostAgentStoreDir(<pack>)`, `0700`, never mounted by any jail), never mutating `$HOME`.** Brokered packs (`claude`) keep their live broker view ([CL-D27](claude-login-without-interception.md#CL-D27)); non-brokered `shared_credentials` packs that declare `host_view` (`pi` first, via `session_home` binding) use launch-boundary seed and exit-boundary harvest under a host-only `flock` (`5s` timeout, `O_NOFOLLOW`, `1 MiB` cap, atomic `0600` writes, resident parent, non-fatal fallback to real-home login). Packs without a narrow redirection knob (`agy`, `muse-code`) decline host sharing with a disclosure and run on their own real-home login. Machine-scope credential directories (`paths.GlobalHome()/<shared-dir>`) and broker canonical stores are durable user credential state and excluded from `yolo prune` / state resets. Rejected alternatives: **B** (symlinking `$HOME` into the machine store — violates [OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) and real-home isolation); **C** (a host credential daemon per provider — unnecessary machinery for non-brokered files) | 2026-12-02 | [§4.1](#41-the-managed-host-view-contract-uls-d1), [§4.2](#42-boundary-validation-concurrency-and-failure-paths), [§4.4](#44-alternatives-considered) | ✅ `hostClaudeView`, `internal/packdecl/hostview.go`, `packs/pi/pack.toml`, `internal/sessionhome/sessionhome.go`, `internal/cli/hostcredview.go` |
+| <a id="ULS-D2"></a><a id="OQ-ULS2"></a>**ULS-D2 ([OQ-ULS2](#OQ-ULS2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — Opt-in twice: pack declares `host_view` capability, and user config sets `host_shared_credentials = true` (boolean, default `false`, user-scope only).** Workspace/project config is refused naming `yolo config set host_shared_credentials true --user`, and workspace packs cannot declare `shared_credentials` or `host_view`. `YOLO_CLAUDE_CREDENTIAL_VIEW=1` stays honored until [CL-D7](claude-login-without-interception.md#CL-D7) retires it, after which Claude reads only `host_shared_credentials`. Rejected alternatives: **B** (on by default on landing — overturns [`agent-credentials.md`](../reference/agent-credentials.md)'s standing warning without a real-machine measurement; owner may flip the default later); **C** (per-provider user config — premature complexity for four packs) | 2026-12-02 | [§4.3](#43-activation-and-disclosure-uls-d2), [§4.4](#44-alternatives-considered) | ✅ `internal/config/hostsharedcredentials.go`, `internal/config/validate.go`, `internal/cli/hostclaudeview.go`, `internal/cli/check/section_hostsharedcreds.go` |
 | <a id="ULS-D3"></a><a id="OQ-ULS3"></a>**ULS-D3 ([OQ-ULS3](#OQ-ULS3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option C — Cross-agent model-login translation (`pi`/`muse-code`) is out of scope; leave two stores.** Each pack keeps its own machine-scope store (`.pi-shared-credentials/auth.json` and `.muse-shared-credentials/auth.json`). Reopen only if a second concrete agent pair needs model-login translation or upstream schemas/refresh ownership converge. Rejected alternatives: **A** (one file, dual-parse — disproved by the 2026-10-13 spike: pi's `ReadOnlyAuthStorage.load()` rejects both candidate shapes, and the packs declare different `at` dirs); **B** (general derive/transform framework — disproportionate core complexity and two-way refresh-race risk for one vendor-specific pair) | 2026-12-02 | [§5](#5-the-pimuse-translation-layer) | ✅ two stores already separate |

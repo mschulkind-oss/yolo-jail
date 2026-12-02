@@ -254,6 +254,7 @@ scope = "machine"
 at = ".pi-shared-credentials"
 from = ".pi/agent/auth.json"
 hook = "shared_credentials"
+host_view = { mode = "session_home" }
 
 [[hook]]
 at = ".pi-shared-npm"

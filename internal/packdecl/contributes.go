@@ -792,7 +792,8 @@ type Contribution struct {
 	RegionProfileSetting string `json:"region_profile_setting,omitempty"`
 
 	// --- hook ---
-	Hook string `json:"hook,omitempty"` // hook: the named capability from KnownHooks
+	Hook     string        `json:"hook,omitempty"`      // hook: the named capability from KnownHooks
+	HostView *HostViewDecl `json:"host_view,omitempty"` // hook (shared_credentials): host-view redirection (ULS-D1)
 
 	// blocked-tool: the refusal text, the alternative to print, and the binary that
 	// alternative NAMES. `bin` carries the tool being blocked and `flags` the argv
@@ -3269,8 +3270,13 @@ func (m *Manifest) HookContributions() []Hook {
 	var out []Hook
 	for _, c := range m.Contributions() {
 		if c.Kind == KindHook {
+			var hv *HostViewDecl
+			if c.HostView != nil {
+				cp := *c.HostView
+				hv = &cp
+			}
 			out = append(out, Hook{Name: c.Hook, File: c.From, SharedDir: c.At,
-				Args: append([]string(nil), c.Flags...)})
+				Args: append([]string(nil), c.Flags...), HostView: hv})
 		}
 	}
 	return out
@@ -3327,6 +3333,7 @@ func (m *Manifest) validateContributions() []string {
 	problems = append(problems, m.validateDescribes()...)
 	problems = append(problems, m.validateStateScopes()...)
 	problems = append(problems, m.validateHookStates()...)
+	problems = append(problems, m.validateHookHostViews()...)
 	problems = append(problems, m.validatePackAgentConsistency()...)
 	return problems
 }
@@ -5194,6 +5201,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 				}
 			}
 			problems = append(problems, hookFlagsProblems(label, c)...)
+			problems = append(problems, hostViewProblems(label, c)...)
 		}
 	case KindMCPSignInBundle:
 		problems = append(problems, signInBundleProblems(label, c.MCPSignInBundle)...)

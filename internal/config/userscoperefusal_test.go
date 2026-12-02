@@ -15,7 +15,7 @@ func TestAUserScopeOnlyWorkspaceValueSaysItRefusesTheLaunch(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("YOLO_VERSION", "")
 	for key, value := range map[string]string{
-		"host_wrappers": `false`, "host_apply_on_launch": `false`, "host_management": `"own"`,
+		"host_wrappers": `false`, "host_apply_on_launch": `false`, "host_shared_credentials": `false`, "host_management": `"own"`,
 		"agent_updates": `"off"`, "host_floor": `false`, "host_path": `[]`,
 		"promotion_target": `"pack:workspace"`, "share_host_fonts": `false`,
 		"shipped_skill_prefix": `"x"`,

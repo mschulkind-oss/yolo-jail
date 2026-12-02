@@ -1062,6 +1062,12 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	// switch and off by default: set in environ here, so the exec and the resident path below
 	// both carry it.
 	environ = hostClaudeView(launch, environ, errw)
+	// NON-BROKERED MANAGED HOST CREDENTIAL VIEWS (docs/design/universal-login-sharing.md ULS-D1,
+	// ULS-D2; hostcredview.go): opt-in via user-scope `host_shared_credentials = true`. Seeded
+	// before session homes (so `mode = "session_home"` overrides auth.json) and harvested on
+	// exit, keeping this process resident while any non-brokered view is active.
+	credViews, environ := prepareHostCredViews(launch, environ, errw)
+	defer credViews.Harvest(errw)
 	// THE ONE-SIGN-IN TIER (hostmcponce.go, OQ-MA10, ID-21): on Linux, a session over the real
 	// home's store, started just before the hand-over below and stopped (one last pass) when the
 	// program exits, so a launch that keeps it stays resident; on a Mac, or under the credential
@@ -1077,7 +1083,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	// the launch (SP-D6). Removed when this function returns, unless the exec below hands it to
 	// the program.
 	sp = trace.span("host.session_homes")
-	sessionHomes, environ, err := prepareHostSessionHomes(launch, environ, errw)
+	sessionHomes, environ, err := prepareHostSessionHomes(launch, environ, errw, credViews)
 	sp.End()
 	if err != nil {
 		fmt.Fprintf(errw, "yolo host: refusing to launch: %v\n", err)
@@ -1230,7 +1236,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 			return rc
 		}
 	}
-	if onceSession != nil {
+	if onceSession != nil || credViews.Active() {
 		trace.log.HandedOver("resident")
 		return launchservice.RunAgent(target, argv, environ, stdin, out, rawErrw, nil,
 			hostServiceSignals, "yolo host: ")

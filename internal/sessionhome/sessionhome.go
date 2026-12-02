@@ -86,6 +86,11 @@ type Spec struct {
 	// Prefer maps a name (trailing "/" for a directory) to the absolute path its link points at
 	// when that path exists (packdecl.SessionHome.Prefer, "~/" already expanded).
 	Prefer map[string]string
+	// Overrides maps a top-level entry name to an unconditional absolute target path, even when
+	// the target does not exist yet (e.g., a host-managed credential view file that the agent's
+	// first login will create; docs/design/universal-login-sharing.md ULS-D1). Applied after
+	// Names and Prefer, and skipped if the entry is in Rendered.
+	Overrides map[string]string
 	// Rendered are the files the caller renders itself, as slash-separated paths relative to
 	// Home: never linked. A path with a directory in it makes each directory on the way a real
 	// directory of the home whose other entries are still linked (a MERGED directory), so one
@@ -179,6 +184,24 @@ func (s Spec) targets(create bool) (map[string]string, error) {
 		}
 		if err := shared(name); err != nil {
 			return nil, err
+		}
+	}
+	overrideNames := make([]string, 0, len(s.Overrides))
+	for name := range s.Overrides {
+		overrideNames = append(overrideNames, name)
+	}
+	sort.Strings(overrideNames)
+	for _, name := range overrideNames {
+		if p := packdecl.SessionHomeNameProblem(name); p != "" {
+			return nil, fmt.Errorf("override name %s", p)
+		}
+		target := s.Overrides[name]
+		if !filepath.IsAbs(target) {
+			return nil, fmt.Errorf("override target for %q must be absolute (got %q)", name, target)
+		}
+		b := bare(name)
+		if !rendered[b] {
+			out[b] = target
 		}
 	}
 	return out, nil

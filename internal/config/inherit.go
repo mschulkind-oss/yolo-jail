@@ -303,6 +303,11 @@ var inheritCensus = map[string]keyDisposition{
 	// standing licence to write a home the key was never about.
 	"host_apply_on_launch": {reason: "gates a re-render of the HOST's real home at a wrapped " +
 		"host launch — a jail has neither the home nor the launch"},
+	// `host_shared_credentials`: controls whether `yolo host -- <agent>` shares machine-scope
+	// credentials through yolo-managed host views (ULS-D2). Jails already share through the
+	// machine store and have no host launch.
+	"host_shared_credentials": {reason: "gates managed host credential views at `yolo host` — " +
+		"a jail already shares through the machine store and has no host launch"},
 	// `host_management`: the same class as the three above, and it is the one whose words
 	// survive the boundary most convincingly — which is exactly why it must not be inherited.
 	// "Who owns the config files in the home yolo renders into" is a sentence a jail can read

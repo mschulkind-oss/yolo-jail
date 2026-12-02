@@ -215,6 +215,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateShareHostFonts(config, workspace, errs, edit)
 	validateLocalClones(config, workspace, errs, validationOptions.SkipHostPathFacts, validationOptions.SkipLocalCloneGit, edit)
 	validateHostApplyOnLaunch(config, workspace, errs, edit)
+	validateHostSharedCredentials(config, workspace, errs, edit)
 	validateMCPSignInScope(config, workspace, errs, edit)
 	validateHostManagement(config, workspace, errs, edit)
 	validateHostImportExclusions(config, workspace, errs, edit)
@@ -682,6 +683,28 @@ func validateHostApplyOnLaunch(config *jsonx.OrderedMap, workspace string, errs 
 		add(errs, "config."+hostApplyOnLaunchKey+": user-scope only — it lets a wrapped agent "+
 			"launch write into your real home, so it is read from "+paths.UserConfigDisplayPath()+
 			" and a workspace value refuses the launch. Move it there, or remove it.")
+	}
+}
+
+// validateHostSharedCredentials shape-checks the `host_shared_credentials` opt-in
+// (docs/design/universal-login-sharing.md §4.3, ULS-D2): boolean, user-scope only.
+func validateHostSharedCredentials(config *jsonx.OrderedMap, workspace string, errs *[]string, edit ...*editValidationContext) {
+	v, present := config.Get(HostSharedCredentialsKey)
+	if !present {
+		return
+	}
+	if v != nil && !isBool(v) {
+		add(errs, "config."+HostSharedCredentialsKey+": expected a boolean (got "+pyReprValue(v)+")")
+	}
+	wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...)
+	if err != nil || wsCfg == nil {
+		return
+	}
+	if wsValue, atWorkspace := wsCfg.Get(HostSharedCredentialsKey); atWorkspace && wsValue != nil {
+		add(errs, "config."+HostSharedCredentialsKey+": user-scope only — it lets `yolo host` "+
+			"read credentials a jail can write, so it is read from "+paths.UserConfigDisplayPath()+
+			" and a workspace value refuses the launch. Run `yolo config set "+HostSharedCredentialsKey+
+			" true --user`, or remove it from workspace config.")
 	}
 }
 

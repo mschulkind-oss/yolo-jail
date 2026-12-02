@@ -1,9 +1,9 @@
 ---
-title: "Universal login sharing — implementation plan (seed)"
+title: "Universal login sharing — implementation plan"
 date: 2026-10-13
-status: draft
-stage: SKETCH
-next: "Complete this implementation plan against the current tree (design accepted 2026-12-02; OQ-ULS1..OQ-ULS3 settled as designer decisions ULS-D1..ULS-D3)"
+status: accepted
+stage: BUILT
+next: "Measure a live yolo host -- pi login/refresh cycle with host_shared_credentials = true on a real host"
 depends-on:
   - universal-login-sharing.md#OQ-ULS1
   - universal-login-sharing.md#OQ-ULS2
@@ -12,12 +12,12 @@ tags: [credentials, auth, host, jails, shared-credentials, sketch]
 summary: "Seed of the implementation plan for universal login sharing: code paths surfaced during design for managed host views (ULS-D1), the user-scope opt-in switch (ULS-D2), and pi's session-home integration. Not a hand-off; a planner completes this against the tree."
 ---
 
-# Universal login sharing — implementation plan (seed)
+# Universal login sharing — implementation plan
 
-**Status:** 2026-12-02. Seeded during design; not a hand-off, and still a seed until a planner
-completes it against the tree. All three open questions are now settled as designer decisions
-([ULS-D1](universal-login-sharing.md#ULS-D1)–[ULS-D3](universal-login-sharing.md#ULS-D3),
-reversible by the owner). **Do not build from this while it is a seed.** The design wins on
+**Status:** 2026-12-02. Built for [ULS-D1](universal-login-sharing.md#ULS-D1)–[ULS-D3](universal-login-sharing.md#ULS-D3).
+**MEASURED:** unit tests across `internal/config`, `internal/packdecl`, `internal/sessionhome`,
+`internal/cli`, `internal/cli/check`, and `internal/setupcensus`. **UNMEASURED:** no live
+`yolo host -- pi` or `yolo host -- claude` login/refresh turn on a real host. The design wins on
 behavior: [`universal-login-sharing.md`](universal-login-sharing.md).
 
 ## What is already built (so the plan does not re-derive it)

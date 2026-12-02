@@ -1367,6 +1367,23 @@
     Example (~/.config/yolo-jail/config.toml):
       host_apply_on_launch = true
 
+  [bold]host_shared_credentials[/bold] (boolean): Share machine-scope agent credentials
+    with `yolo host -- <agent>` through yolo-managed host views under
+    ~/.local/share/yolo-jail/host-agents/<pack>.  Default [bold]false[/bold] -- host
+    agents keep their own real-home logins unless you opt in.
+
+    Your real-home credential file is never read, symlinked, or overwritten:
+    brokered packs (claude via claude-oauth-broker) use a live broker view, and
+    non-brokered packs whose `shared_credentials` hook declares `host_view` (pi)
+    seed the managed view at launch and harvest changes back to the machine
+    store on exit under a host-only lock.  Packs without a narrow redirection
+    knob (agy, muse-code) keep their real-home login and disclose why.
+
+    [bold yellow]Scope: user config only[/bold yellow] (~/.config/yolo-jail/config.toml).  A workspace
+    value is refused; set it with `yolo config set host_shared_credentials true --user`.
+    Example (~/.config/yolo-jail/config.toml):
+      host_shared_credentials = true
+
   [bold]host_management[/bold] ("none" | "own"): Who owns the config files yolo renders
     into your REAL home.  Default [bold]"none"[/bold] -- yolo writes nothing there until you
     write "own".

@@ -316,3 +316,34 @@ func TestNestedHomeSkipsSessionsDirAndAvoidsSymlinkLoop(t *testing.T) {
 		t.Errorf("Repatriate(%s) = (%+v, %v), want kept", SessionsDirName, outcomes, err)
 	}
 }
+
+func TestBuildAppliesOverridesEvenWhenTargetAbsent(t *testing.T) {
+	root := t.TempDir()
+	shared := filepath.Join(root, ".pi", "agent")
+	if err := os.MkdirAll(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(shared, "auth.json"), []byte(`{"real":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(shared, "trust.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	viewTarget := filepath.Join(root, "host-agents", "pi", "auth.json")
+	home := filepath.Join(root, "session", ".pi", "agent")
+	s := Spec{
+		Shared:    shared,
+		Home:      home,
+		Names:     []string{"auth.json", "trust.json"},
+		Overrides: map[string]string{"auth.json": viewTarget},
+	}
+	if err := Build(s); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if got, err := os.Readlink(filepath.Join(home, "auth.json")); err != nil || got != viewTarget {
+		t.Errorf("auth.json -> %q (%v), want override %q", got, err, viewTarget)
+	}
+	if got, err := os.Readlink(filepath.Join(home, "trust.json")); err != nil || got != filepath.Join(shared, "trust.json") {
+		t.Errorf("trust.json -> %q (%v), want shared target", got, err)
+	}
+}
