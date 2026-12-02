@@ -7,7 +7,7 @@ summary: "A `kind` names what a pack CONTRIBUTES. A destination names what an ag
 vantage:
   status-chip: true
 stage: DECIDED
-next: "Write the companion implementation plan and build slices 1-4 (schema, resolution, surfaces, shipped manifests), then rework pi-pack-extensions.md onto exposes"
+next: "Build Tasks 1-4 in slots-and-contributions-plan.md (schema, resolution, surfaces, shipped manifests), then rework pi-pack-extensions.md onto exposes"
 ---
 
 # Slots are not kinds: a pack accepts content through a named exposure, addressed by agent
@@ -52,7 +52,8 @@ makes a pack file hard to read is guessing which of several shapes a `kind` is i
 **Needs your ruling:** None. Every filed question is settled in [§7](#7-decision-ledger)
 ([SC-D4](#SC-D4)–[SC-D7](#SC-D7) are designer decisions that the owner may overturn).
 
-**Reads with:** [`pack-system.md`](../reference/pack-system.md) (the `contributes` vocabulary),
+**Reads with:** [`slots-and-contributions-plan.md`](slots-and-contributions-plan.md) (the tree-grounded implementation plan for Slices 1–4),
+[`pack-system.md`](../reference/pack-system.md) (the `contributes` vocabulary),
 [`agent-briefings.md`](../reference/agent-briefings.md#audiences-what-varies-per-destination) (the `agent`/`agents` mechanism this splits
 apart), [`stringly-typed-references-principle.md`](../reference/stringly-typed-references-principle.md)
 (what a name may reference), [`pi-pack-extensions.md`](pi-pack-extensions.md) (the concrete
