@@ -1,35 +1,31 @@
 ---
 title: "Pack-declared file diagnostics: detecting bypassed dotfiles without core agent knowledge"
 date: 2026-09-18
-status: in-review
+status: deprecated
 tags: [packs, diagnostics, check, dotfiles, isolation]
-summary: "When users or coding agents configure tool-specific dotfiles (such as ~/.pi/agent/APPEND_SYSTEM.md) that do not project into isolated jail environments, the configuration is silently inert in jails. This doc designs a generic, pack-declared diagnostic mechanism so yolo check can detect and warn about bypassed dotfiles without core knowing about individual agents."
+summary: "SUPERSEDED 2026-12-02 by agent-directory-map.md (AM-D28 / OQ-AM8, designer decision reversible by the owner). A trap is a map entry with a note (and shadows where applicable) in the directory contribution kind, evaluated at yolo check, yolo host apply and the yolo host -- preflight in the home where the agent runs."
 vantage:
   status-chip: true
-stage: DESIGN
-next: "Rule agent-directory-map.md's traps question (its AM8) first: its leaning supersedes this doc and answers OQ-1 to OQ-3 at once"
+stage: SUPERSEDED
+next: "Nothing: absorbed into agent-directory-map.md by designer decision AM-D28 (OQ-AM8, reversible by the owner)"
 depends-on:
   - agent-directory-map.md#OQ-AM8
 ---
 
 # Pack-declared file diagnostics: detecting bypassed dotfiles without core agent knowledge
 
-**Status:** 2026-12-02. Nothing built; verified at `a0a06bbeb` ([`internal/packdecl/kinds.go`](../../internal/packdecl/kinds.go) has 25 kinds in `footprints` and neither `traps` nor `self_check`). Three open questions need an owner ruling, and [`OQ-AM8`](agent-directory-map.md#OQ-AM8) may fold all three into the agent-directory map.
+**Status:** 2026-12-02. **Superseded** by [`agent-directory-map.md`](agent-directory-map.md) under
+designer decision [`AM-D28`](agent-directory-map.md#AM-D28) (settling
+[`OQ-AM8`](agent-directory-map.md#OQ-AM8), reversible by the owner). Nothing was built from this
+doc (`internal/packdecl/kinds.go` has neither `traps` nor `self_check`). Its three open questions
+([`OQ-1`](#oq-1)–[`OQ-3`](#oq-3)) are closed into [`agent-directory-map.md`](agent-directory-map.md).
 
 > **In short.** Packs should declare known bypassed or inert host dotfiles as pure data so `yolo check` can warn on them without core ever knowing an agent's name or dotfile layout.
 
-**Why it matters.** Host dotfiles under isolated agent directories (such as `~/.pi/agent/APPEND_SYSTEM.md`) are silently invisible inside jails, leaving users and agents debugging instructions that never load.
+**Needs your ruling:** None. Superseded by [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28).
 
-**The shape.** Selected packs declare `[[traps]]` rules in `pack.toml`; an observe-only `yolo check` section evaluates them with `os.Lstat` and prints a warning naming the bypassed path and its canonical replacement ([§3](#3-proposed-mechanism)).
-
-**Cost.** One new contribution kind in `packdecl` (unless [`OQ-AM8`](agent-directory-map.md#OQ-AM8) absorbs traps into `agent-directory-map`'s `directory` kind), plus per-pack maintenance of known trap paths. Nothing is deleted, modified, or refused.
-
-**Start at [§3](#3-proposed-mechanism)** for the declarative vs. executable trade-off, then [§5](#5-behavioral-specification) for the full evaluation contract.
-
-**Needs your ruling:** [`OQ-1`](#oq-1), [`OQ-2`](#oq-2), [`OQ-3`](#oq-3).
-
-**Reads with:** [`agent-directory-map.md`](agent-directory-map.md) (its [`OQ-AM8`](agent-directory-map.md#OQ-AM8) proposes folding traps into a map entry with a `note`, which supersedes this doc and closes all three questions here),
-[`pack-declared-file-diagnostics-plan.md`](pack-declared-file-diagnostics-plan.md) (the companion implementation seed — incomplete while questions are open),
+**Reads with:** [`agent-directory-map.md`](agent-directory-map.md) (the live authority, whose [`AM-D28`](agent-directory-map.md#AM-D28) absorbs traps as map entries with a `note`),
+[`pack-declared-file-diagnostics-plan.md`](pack-declared-file-diagnostics-plan.md) (the companion seed, superseded alongside this doc),
 [`../reference/pack-system.md`](../reference/pack-system.md) (what a pack declares),
 [`../reference/agent-briefings.md`](../reference/agent-briefings.md) (the supported paths for agent instructions),
 [`../reference/what-yolo-is.md`](../reference/what-yolo-is.md) (the core separation of concerns).
@@ -139,7 +135,7 @@ So the comparison in [§4](#4-evaluation-of-alternatives) is new-kind versus new
 
 ## 5. Behavioral Specification
 
-The contract below specifies Approach A (the designer's recommended mechanism; every choice below is a designer proposal that the owner may overturn, and [`OQ-1`](#oq-1)–[`OQ-3`](#oq-3) remain open for owner ruling).
+The contract below specifies Approach A (the designer's recommended mechanism; superseded by [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28)).
 
 ### 5.1 Pure Planning vs. Effectful Evaluation
 
@@ -178,47 +174,9 @@ If built as a standalone mechanism (i.e. if [`OQ-AM8`](agent-directory-map.md#OQ
 
 ## 6. Open Questions
 
-1. <a id="oq-1"></a>💬 **OQ-1: Should bypassed-dotfile diagnostics be declarative rules in `pack.toml` or executable pack scripts?**
-
-   A user deploys `~/.pi/agent/APPEND_SYSTEM.md` on the host and runs `yolo check` expecting to be told the file is ignored inside jails. Today `yolo check` says nothing, and core cannot hardcode Pi's path. Packs need a way to declare the check, and either choice adds a new pack contribution kind because existing loophole doctor checks only run when a loophole is enabled (and Pi ships no loophole). Currently one concrete trap is known (`~/.pi/agent/APPEND_SYSTEM.md`), with other agent packs not yet surveyed for standalone traps.
-
-   - **A — Declarative rules in `pack.toml`.** A pack lists path, condition, summary, and remedy as pure data. `yolo check` runs a fast `os.Lstat` with no subprocesses and no untrusted code execution, but cannot inspect file contents.
-   - **B — Executable pack scripts.** A pack ships a script that `yolo check` runs. Scripts can inspect file contents or run arbitrary checks, but add subprocess overhead and require a trust/origin gate for fetched packs.
-
-   <!-- vantage: question id=OQ-1 leaning="A (Declarative rules in pack.toml) — fast, safe to evaluate without running pack code, and sufficient for bypassed-dotfile detection." -->
-
-   _Leaning:_ A (Declarative rules in `pack.toml`) — fast, safe to evaluate without running pack code, and sufficient for bypassed-dotfile detection.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. <a id="oq-2"></a>💬 **OQ-2: Should bypassed-dotfile warnings appear only in `yolo check`, or also during `yolo host apply`?**
-
-   A user with `~/.pi/agent/APPEND_SYSTEM.md` on the host runs `yolo host apply` or `yolo check`. Today neither command warns that the file will be invisible inside jails. Warning in more places catches the mistake sooner, but adds noise to commands meant to apply configuration quickly.
-
-   - **A — `yolo check` only.** `yolo host apply` and jail launches stay focused and quiet on advisory diagnostics; the user sees the warning when running `yolo check`.
-   - **B — Both `yolo check` and `yolo host apply`.** `yolo host apply` prints the same advisory warning after applying host config, catching the mistake even if the user never runs `yolo check`, at the cost of extra output on every apply until the file is removed.
-
-   <!-- vantage: question id=OQ-2 leaning="A (yolo check only) — yolo check is the environment-health tool, and launches and applies stay fast and focused." -->
-
-   _Leaning:_ A (`yolo check` only) — `yolo check` is the environment-health tool, and launches and applies stay fast and focused.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. <a id="oq-3"></a>💬 **OQ-3: Should trap rules scan host `$HOME` only, or also inspect paths inside the active workspace?**
-
-   A user maintains a dotfiles repository whose workspace contains `pi/agent/APPEND_SYSTEM.md` as a source template, and deploys it to `~/.pi/agent/APPEND_SYSTEM.md` on the host. When they run `yolo check` from that repository, scanning only host `$HOME` catches the deployed file, while scanning the workspace as well would also flag source templates in a dotfiles repo.
-
-   - **A — Host `$HOME` only (`~/`).** Only deployed dotfiles in the user's home directory are checked, avoiding false positives on source templates in dotfiles repositories.
-   - **B — Both host `$HOME` and workspace paths.** Catches both deployed host dotfiles and inert workspace-local files, at the cost of false positives in repositories that store dotfile templates as source.
-
-   <!-- vantage: question id=OQ-3 leaning="A (Host $HOME only) — workspace copies in a dotfiles repository may be source templates, whereas $HOME holds deployed files." -->
-
-   _Leaning:_ A (Host `$HOME` only) — workspace copies in a dotfiles repository may be source templates, whereas `$HOME` holds deployed files.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. All three questions closed on 2026-12-02 into [`agent-directory-map.md`](agent-directory-map.md)
+under designer decision [`AM-D28`](agent-directory-map.md#AM-D28) (settling
+[`OQ-AM8`](agent-directory-map.md#OQ-AM8), reversible by the owner).
 
 ---
 
@@ -226,6 +184,6 @@ If built as a standalone mechanism (i.e. if [`OQ-AM8`](agent-directory-map.md#OQ
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="decision-ledger"></a>[`OQ-1`](#oq-1) | *Pending owner ruling* | — | — | — |
-| [`OQ-2`](#oq-2) | *Pending owner ruling* | — | — | — |
-| [`OQ-3`](#oq-3) | *Pending owner ruling* | — | — | — |
+| <a id="decision-ledger"></a><a id="oq-1"></a>[`OQ-1`](#oq-1) | *Closed into [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28) (designer decision, 2026-12-02, reversible by the owner).* Declarative data in `pack.toml`, as entries with a `note` under the `directory` kind (no separate `traps` or `self_check` kind) | 2026-12-02 | [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28) | — |
+| <a id="oq-2"></a>[`OQ-2`](#oq-2) | *Closed into [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28) (designer decision, 2026-12-02, reversible by the owner).* Evaluated in `yolo check` (host and in-jail), `yolo host apply`, `yolo host --` preflight, and `yolo pack map` | 2026-12-02 | [`agent-directory-map.md#42-each-verb`](agent-directory-map.md#42-each-verb) | — |
+| <a id="oq-3"></a>[`OQ-3`](#oq-3) | *Closed into [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28) (designer decision, 2026-12-02, reversible by the owner).* Evaluated in the home where the agent runs (host `$HOME`, macos-user sandbox home, or in-jail `/home/agent`), never host-side over a container jail's sidecar | 2026-12-02 | [`agent-directory-map.md#41-where-the-map-is-evaluated`](agent-directory-map.md#41-where-the-map-is-evaluated) | — |

@@ -229,6 +229,19 @@ needs a ruling or a Mac sits in the others.
      third built-in skill `explaining-what-happened` plus one briefing sentence and cross-links.
      Next step: complete [jail-history-plan.md](../design/jail-history-plan.md) against the tree
      and build Slices 2–6 (including unifying `YOLO_LAUNCH_ID` / `o.accessLaunchID`).
+   - [Agent directory map (`AM-D1`–`AM-D30`)](../design/agent-directory-map.md#13-decision-ledger):
+     [OQ-AM1](../design/agent-directory-map.md#OQ-AM1)–[OQ-AM10](../design/agent-directory-map.md#OQ-AM10)
+     are settled as designer decisions [AM-D21](../design/agent-directory-map.md#AM-D21)–[AM-D30](../design/agent-directory-map.md#AM-D30)
+     (reversible by the owner): three declared classes (`state`, `cache`, `yours`), marks
+     (`credential`, `transient`, `executes`), derived statuses (`composed`, `laid`, `retired`),
+     strict walk at every walked level with print-when-new, warnings only (never refusals), report-only
+     wipe answer (no deleting verb), in-jail `yolo check` (never host-side over sidecars),
+     `yolo prune` unchanged in the pi slice, traps absorbed from
+     [pack-declared-file-diagnostics.md](../design/pack-declared-file-diagnostics.md) (now
+     `SUPERSEDED`), pi rooted at `~/.pi` plus `~/.pi-shared-credentials`, and rollout order
+     `opencode`, `claude`, `codex`, `copilot`, `agy`, `omp`. Next step: complete
+     [agent-directory-map-plan.md](../design/agent-directory-map-plan.md) against the tree, then
+     build the pi slice ([§6.4](../design/agent-directory-map.md#64-exactly-what-ships-in-the-pi-slice) items 1–4 and 6; item 5 is built as `AM-D19`).
 
 ## Independent design review
 
@@ -277,10 +290,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
 
 13. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
-
-15. [Whether pack-declared traps fold into the agent directory map](../design/agent-directory-map.md#OQ-AM8) — the map
-    would supersede [the traps design](../design/pack-declared-file-diagnostics.md), so rule it before building either;
-    the rest of [the map's questions](../design/agent-directory-map.md) hold its pi slice.
 
 16. [How the Claude footer moves into a Claude Code plugin](../research/claude-code-extensions-footer.md), with
     [how yolo manages Claude Code mods](../research/claude-code-mods-management.md), whose later build steps wait on it.

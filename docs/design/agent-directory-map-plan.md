@@ -5,14 +5,17 @@ status: draft
 tags: [plan, sketch, packs, agent-directories, pi]
 summary: "The parking lot for the agent directory map's implementation-level material: where the kind, the evaluator, the reporting and pi's map probably land, what each derived status reads, and the traps to check before relying on anything here. Not a hand-off; nobody builds from it while it is a sketch."
 stage: SKETCH
-next: "Nothing to hand off yet: §4, the jail-launch line, is built (the design's AM-D19); the rest waits on the design's rulings"
+next: "Complete this implementation plan against the current tree (design accepted 2026-12-02; OQ-AM1..OQ-AM10 settled as designer decisions AM-D21..AM-D30)"
 depends-on:
   - agent-directory-map.md
 ---
 
 # Agent directory map — implementation sketch
 
-**Status:** 2026-09-28 — incomplete, and unstable while questions are open.
+**Status:** 2026-12-02 — seeded during design; not a hand-off, and still a seed until a planner
+completes it against the tree. All ten open questions are now settled as designer decisions
+([AM-D21](agent-directory-map.md#AM-D21)–[AM-D30](agent-directory-map.md#AM-D30), reversible by
+the owner). Nothing here may be built from while this file is a seed.
 
 **The design wins on behavior.** This file holds material that surfaced while writing
 [`agent-directory-map.md`](agent-directory-map.md) and that needs no ruling. Where it disagrees with
@@ -35,10 +38,10 @@ them**, because an `implementation-plan` pass owns turning this into a hand-off.
 - **Combine rule.** Nothing in the existing `Combine` enum means "exclusive per root, merged per
   entry". Either add a value, or model the root and the entries as two claim targets. Check how
   `internal/packload/footprint.go`'s collision loop groups on `(kind, target)` before choosing.
-  *Blocked on [OQ-AM1](agent-directory-map.md#OQ-AM1)* for whether non-owner packs may add entries
-  at all.
+  Settled by [AM-D21](agent-directory-map.md#AM-D21): non-owner packs add entries via `adds_to`.
 - **Validation** goes in `validateContribution`. It needs: the closed class set (`state`, `cache`,
-  `yours`), the closed marks (*blocked on [OQ-AM2](agent-directory-map.md#OQ-AM2)*), one-segment
+  `yours`), the closed marks (`credential`, `transient`, `executes`, settled by
+  [AM-D22](agent-directory-map.md#AM-D22)), one-segment
   globs only, the existing traversal guard for path-bearing fields, and refusal of a root that is
   `.`, `.config`, `.local`, `.cache` or `.yolo` whole.
 - **"Declared twice"** is one check: an entry's `credential: true` at a path the **same pack's**
@@ -60,10 +63,10 @@ them**, because an `implementation-plan` pass owns turning this into a hand-off.
   fixture that states what it assumes. One constructor reads the real selected packs.
 - **Share `DeclsFromPacks`' projection, not its result** (the design's
   [AM-D14](agent-directory-map.md#AM-D14)). `internal/basehome/decls.go` already walks
-  `HookContributions()` (with the load-bearing `shared_credentials` name filter), the content
-  `into` values and `Surfaces()` paths. Factor that loop so it takes the pack set as an argument;
-  `basehome` keeps passing the shipped set, the map passes the selected set and filters by the
-  notch's field set. Do not reuse `CredentialFiles`' basename match.
+  `HookContributions()` (with the load-bearing `shared_credentials` name filter), `Slots()`, the
+  content `into` values and `Surfaces()` paths. Factor that loop so it takes the pack set as an
+  argument; `basehome` keeps passing the shipped set, the map passes the selected set and filters
+  by the notch's field set. Do not reuse `CredentialFiles`' basename match.
 - **The derived-status inputs**, each with the symbol that owns it today:
 
   | Status | Read from |
@@ -90,15 +93,16 @@ them**, because an `implementation-plan` pass owns turning this into a hand-off.
   `TMPDIR=/tmp/link` as [AGENTS.md](../../AGENTS.md#testing) describes.
 - **Relocation** checks the environment the **agent** will see. At `yolo host --` that is the
   composed launch environment, not the caller's. See how `host.go` builds it. A variable the launch
-  itself set (`launch.vars["CODEX_HOME"]` in `internal/openaiauthhost/host.go`) is not a finding:
-  its value is a derived root ([AM-D13](agent-directory-map.md#AM-D13)), so the evaluator needs to
-  know which variables yolo set, not only the final environment.
+  itself set (`launch.vars["CODEX_HOME"]` in `internal/openaiauthhost/host.go`, or in-jail
+  `session_homes` setting `PI_CODING_AGENT_DIR` / `CODEX_HOME`) is not a finding: its value is a
+  derived root ([AM-D13](agent-directory-map.md#AM-D13)), so the evaluator needs to know which
+  variables yolo set, not only the final environment.
 
 ## 3. Reporting
 
 - **`yolo check`**: a new section following the `internal/cli/check/sections_*.go` pattern, with
-  JSON rows through `jsonreport.go`. An in-jail check reads the jail's own home.
-  *Blocked on [OQ-AM6](agent-directory-map.md#OQ-AM6).*
+  JSON rows through `jsonreport.go`. An in-jail check reads the jail's own home
+  ([AM-D26](agent-directory-map.md#AM-D26)).
 - **`yolo host apply`**: a group rendered after the verdict block. This amends
   [`report-tiers.md`](../reference/report-tiers.md#the-tiers), because a map finding renders like
   tier 3 and is excluded from the verdict. The candidate code is `hostapplyverdict.go` and
@@ -130,12 +134,15 @@ import-cycle worry in [§2](#2-the-evaluator) did not arise: `internal/cli/run` 
 
 ## 5. Pi's map
 
-- It goes in `packs/pi/pack.json` as a `directory` contribution, transcribed from the design's
-  [§6.2](agent-directory-map.md#62-the-map). *Blocked on [OQ-AM9](agent-directory-map.md#OQ-AM9)*
-  for the root.
+- It goes in `packs/pi/pack.toml` as a `[[directory]]` contribution, transcribed from the design's
+  [§6.2](agent-directory-map.md#62-the-map) (rooted at `~/.pi` with `~/.pi-shared-credentials` as
+  the jail-only second root, [AM-D29](agent-directory-map.md#AM-D29)). Note that `packs/pi/pack.toml`
+  now declares `shared_credentials` on `.pi/agent/auth.json` (so the map must not restate
+  `credential: true` on `agent/auth.json`, per [§5.2](agent-directory-map.md#52-what-the-map-derives-and-from-where)'s same-pack refusal) and `unshare_directory` on
+  `.pi/agent/npm`.
 - The ecosystem entries (pi-mcp-adapter, pi-subagents, pi-web-access, pi-automode,
-  pi-dynamic-workflows) go in the maintainer's personal content pack, outside this repository.
-  *Blocked on [OQ-AM1](agent-directory-map.md#OQ-AM1).*
+  pi-dynamic-workflows) go in the maintainer's personal content pack, outside this repository
+  ([AM-D21](agent-directory-map.md#AM-D21)).
 - Before transcribing, re-read pi's `dist/` for the version then current, and update
   `measured_against`.
 
@@ -161,8 +168,8 @@ import-cycle worry in [§2](#2-the-evaluator) did not arise: `internal/cli/run` 
   `directory` subsection. [`report-tiers.md`](../reference/report-tiers.md) gets the new group.
 - A `CHANGELOG.md` line: users can now see dangling links and unknown files in their agent
   directories, and ask what deleting one would lose.
-- [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md) is superseded if
-  [OQ-AM8](agent-directory-map.md#OQ-AM8) rules A.
+- [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md) is superseded by
+  [AM-D28](agent-directory-map.md#AM-D28).
 
 ## 8. Check before relying on it
 

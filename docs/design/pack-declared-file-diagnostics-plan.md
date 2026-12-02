@@ -1,13 +1,13 @@
 ---
 title: "Pack-declared file diagnostics — implementation seed"
 date: 2026-09-18
-status: draft
+status: deprecated
 tags: [sketch, packs, diagnostics, check, plan]
-summary: "Implementation seed for pack-declared traps and bypassed file diagnostics in yolo check."
+summary: "SUPERSEDED 2026-12-02 alongside pack-declared-file-diagnostics.md by agent-directory-map.md (AM-D28 / OQ-AM8)."
 vantage:
   status-chip: true
-stage: SKETCH
-next: "Nothing to build from here until the design's three questions are ruled; retire this seed if agent-directory-map.md absorbs traps"
+stage: SUPERSEDED
+next: "Nothing: superseded alongside pack-declared-file-diagnostics.md by agent-directory-map.md (AM-D28)"
 depends-on:
   - pack-declared-file-diagnostics.md
   - pack-declared-file-diagnostics.md#oq-1
@@ -17,7 +17,10 @@ depends-on:
 
 # Pack-declared file diagnostics — implementation seed
 
-**Status:** 2026-12-02 — seeded during design; not a hand-off, and incomplete until [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md) is accepted. Nothing is built.
+**Status:** 2026-12-02 — **superseded** alongside
+[`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md) by
+[`agent-directory-map.md`](agent-directory-map.md) ([`AM-D28`](agent-directory-map.md#AM-D28),
+designer decision reversible by the owner). Nothing is built.
 
 > **Precedence:** [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md) leads on all behavioral
 > and architectural decisions. A planner completes this seed against the tree only once the design is accepted
@@ -34,5 +37,4 @@ depends-on:
 
 ## 2. Blockers and Decisions
 
-- Blocked on [`OQ-AM8`](agent-directory-map.md#OQ-AM8) (if [`agent-directory-map.md`](agent-directory-map.md) absorbs traps, retire this seed).
-- Blocked on owner rulings for [`OQ-1`](pack-declared-file-diagnostics.md#oq-1), [`OQ-2`](pack-declared-file-diagnostics.md#oq-2), and [`OQ-3`](pack-declared-file-diagnostics.md#oq-3).
+- Closed 2026-12-02: [`OQ-1`](pack-declared-file-diagnostics.md#oq-1), [`OQ-2`](pack-declared-file-diagnostics.md#oq-2), and [`OQ-3`](pack-declared-file-diagnostics.md#oq-3) closed into [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28) (designer decision, reversible by the owner).

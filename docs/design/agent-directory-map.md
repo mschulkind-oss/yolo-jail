@@ -1,28 +1,31 @@
 ---
 title: "Every path in an agent's directory gets a class, and yolo names the ones that fit none"
 date: 2026-09-28
-status: in-review
+status: accepted
 tags: [design, packs, agent-directories, host, check, dotfiles, credentials, pi]
-summary: "yolo manages an agent's directory only where some pack happens to name a path, so a dotfiles manager's dangling links in ~/.pi/agent crashed pi without yolo noticing, and 'can I wipe ~/.pi?' took a code read. Each agent pack should declare its agent's directory whole: every path is state, cache or yours, and yolo's own writes (composed files, links it lays, names it deletes) are derived from the declarations that already cause them rather than declared a second time. One read-only evaluator, run where the agent runs, names dangling links, shadowing files and unexplained entries, and it never deletes or refuses anything. Pi ships first, with a full measured map; claude, codex, opencode, copilot, agy and omp follow, each with its own hard parts."
+summary: "yolo manages an agent's directory only where some pack happens to name a path, so a dotfiles manager's dangling links in ~/.pi/agent crashed pi without yolo noticing, and 'can I wipe ~/.pi?' took a code read. Each agent pack should declare its agent's directory whole: every path is state, cache or yours, and yolo's own writes (composed files, links it lays, names it deletes) are derived from the declarations that already cause them rather than declared a second time. One read-only evaluator, run where the agent runs, names dangling links, shadowing files and unexplained entries, and it never deletes or refuses anything. Pi ships first, with a full measured map; claude, codex, opencode, copilot, agy and omp follow, each with its own hard parts. OQ-AM1 to OQ-AM10 are settled 2026-12-02 as designer decisions AM-D21 to AM-D30 (reversible by the owner)."
 vantage:
   status-chip: true
-stage: DESIGN
-next: "Rule OQ-AM1 to OQ-AM10 (§12): the rest of the pi slice, §6.4 items 1 to 4 and 6, waits on them. The jail-launch line and Appendix B's core rows are built"
+stage: DECIDED
+next: "Complete docs/design/agent-directory-map-plan.md against the current tree, then build the pi slice (§6.4 items 1–4 and 6; item 5 is built as AM-D19)"
 ---
 
 # Every path in an agent's directory gets a class, and yolo names the ones that fit none
 
-**Status:** 2026-09-28. The map is not built (re-checked 2026-09-30: `packdecl` has no
-`directory` kind). Two rulings on pi's MCP files that the
-surveys raised are built, in `a4cc690b` ([AM-R1, AM-R2](#13-decision-ledger)). On 2026-10-01 pi/mcp
-moved to pi's own `mcp.json`, because pi 0.99.0 has an MCP client that reads it, and AM-R1's
-match-guarded retire now names `mcp-adapter.json` ([AM-D20](#AM-D20)). Evidence read at
-`daac6eb4`. The jail-launch line ([§6.4](#64-exactly-what-ships-in-the-pi-slice) item 5) is
-independent of the map and of every question below, and is **built** (2026-09-30,
+**Status:** 2026-12-02 (audited at `f1e7b6617`). The map is not built (`internal/packdecl/kinds.go`
+has no `directory`, `traps` or `self_check` kind). [OQ-AM1](#OQ-AM1) to [OQ-AM10](#OQ-AM10) are
+settled 2026-12-02 as designer decisions [AM-D21](#AM-D21) to [AM-D30](#AM-D30) (reversible by the
+owner). Two rulings on pi's MCP files that the surveys raised are built, in `a4cc690b`
+([AM-R1, AM-R2](#13-decision-ledger)); on 2026-10-01 `pi/mcp` moved to pi's own `mcp.json`, and
+AM-R1's match-guarded retire now names `mcp-adapter.json` ([AM-D20](#AM-D20)). The jail-launch line
+([§6.4](#64-exactly-what-ships-in-the-pi-slice) item 5) is **built** (2026-09-30,
 [AM-D19](#AM-D19)): a jail launch names a `readsHost`, `reads-host` or `after: host:` source that
 is there and cannot be read, a dangling link above all, on podman, Apple Container and macos-user,
-and still starts. Pi, claude, codex, opencode, copilot, agy and omp were surveyed read-only the same day
-([Appendix A](#appendix-a-evidence)).
+and still starts. Tree audit on 2026-12-02 updated the pi facts for `packs/pi/pack.toml`: `npm/` is
+now unshared (`unshare_directory`), `auth.json` now uses `shared_credentials` into
+`.pi-shared-credentials`, `session_homes` exports `PI_CODING_AGENT_DIR`, and `pi/model-lists` and
+`yolo-packs/` landed. Pi, claude, codex, opencode, copilot, agy and omp were originally surveyed
+read-only on 2026-09-28 ([Appendix A](#appendix-a-evidence)).
 
 > **In short.** yolo should own each agent directory's **map**, meaning what every path in it is,
 > and not its contents. When the directory is declared whole, and yolo's own writes are derived from
@@ -45,12 +48,13 @@ nothing is refused.
 
 **Start at [§3](#3-the-classes)**, the classes. Everything else falls out of them.
 
-**Needs your ruling:** [OQ-AM1](#OQ-AM1), [OQ-AM2](#OQ-AM2), [OQ-AM3](#OQ-AM3), [OQ-AM4](#OQ-AM4), [OQ-AM5](#OQ-AM5), [OQ-AM6](#OQ-AM6), [OQ-AM7](#OQ-AM7), [OQ-AM8](#OQ-AM8), [OQ-AM9](#OQ-AM9), [OQ-AM10](#OQ-AM10).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#13-decision-ledger));
+[AM-D21](#AM-D21) to [AM-D30](#AM-D30) are designer decisions that the owner may overturn.
 
 **Reads with:** [`agent-directory-map-plan.md`](agent-directory-map-plan.md) (the implementation
-sketch, incomplete while any question is open),
+sketch, ready for a planner to complete against the tree),
 [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md) (the `traps` proposal
-[OQ-AM8](#OQ-AM8) would absorb), and
+superseded by [AM-D28](#AM-D28)), and
 [`../reference/composed-file-permissions.md`](../reference/composed-file-permissions.md) (the
 Derived/Shared/State postures this doc reuses).
 
@@ -305,25 +309,25 @@ A mark adds rules to an entry's class. It does not change the class. The pi slic
 | :--- | :--- | :--- |
 | `credential` | holds login material or an API key | the wipe answer names it as a logout. No present or future verb copies, captures, archives or lists its contents. It is exempt from every reclaimer |
 | `transient` | a pattern of in-flight writes: lock directories, temp siblings | never reported, and never removed by any verb. Removing a live lock breaks mutual exclusion |
-| `executes` | the agent runs what sits here at startup (pi's `extensions/`) | an unexplained entry here gets its own louder line: *"runs at every pi start"* ([OQ-AM2](#OQ-AM2)) |
+| `executes` | the agent runs what sits here at startup (pi's `extensions/`) | an unexplained entry here gets its own louder line: *"runs at every pi start"* ([AM-D22](#AM-D22)) |
 | `shadows: <path>` | when present, the agent loads this file instead of `<path>` | a **shadow** finding |
 | `relocated_by: [VAR…]` | the vendor moves this entry when a variable is set | a **relocated** finding when the user sets it, and the entry is then not walked. When yolo's own launch sets it, no finding: the named directory is a derived root ([AM-D6](#AM-D6)) |
-| `note` | one sentence, in the vendor's terms, printed with the entry's line | how a trap from [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md) becomes a map entry ([OQ-AM8](#OQ-AM8)) |
+| `note` | one sentence, in the vendor's terms, printed with the entry's line | how a trap from [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md) becomes a map entry ([AM-D28](#AM-D28)) |
 
 ### 3.6 The hard cases
 
 | Case | Example | The map's answer |
 | :--- | :--- | :--- |
 | A composed file the agent rewrites | pi's `settings.json`. Pi rewrites `theme` and `defaultModel`, and pi-subagents writes profiles into it | composed (`stateful`), and pi's writes are captured as edits: the Shared posture. The entry says **yours**, which is what the file is under `host_management: "none"`. Whether an agent's own write should be captured at all is the config-ownership axis ([who is writing](../reference/composed-file-permissions.md#who-is-writing-program-operation-vs-directed-agent)), not the map's. The live `{"theme": null}` capture in this workspace is that question, found again |
-| A state file yolo merges one key into | pi's `auth.json`. The prelaunch writer merges `openai-codex` under the `codex` profile | state + `credential`. The merge is disclosed, derived from the pack's prelaunch declaration. The wipe answer loses **every other provider's** login |
+| A state file yolo merges one key into | pi's `auth.json`. The prelaunch writer merges `openai-codex` under the `codex` profile | state + `credential` (in `packs/pi`, the `credential` mark is derived from its `shared_credentials` hook, [§5.2](#52-what-the-map-derives-and-from-where)). The merge is disclosed, derived from the pack's prelaunch declaration. The wipe answer loses **every other provider's** login |
 | An `rmw` surface on a vendor state file | `~/.claude.json` | composed `rmw` over state, so its wipe answer is state's ([§3.2](#32-derived-statuses-what-yolo-does-to-the-path-at-this-notch)) |
 | One path, different class per notch | codex's `auth.json`: a view yolo rewrites every launch in a jail, and the user's only real login at the host | one declaration: state + `credential`. The notch difference is a derived fact (the jail's prelaunch writer), so the wipe answer differs per notch while the class does not |
-| A path an environment variable relocates | `PI_CODING_AGENT_DIR` moves `~/.pi/agent` | `relocated_by`. When the user sets it, a **relocated** finding names it and says yolo's surfaces still write the literal path. When yolo's own launch sets it (codex's `CODEX_HOME` under `yolo host --`), there is no finding, and the directory it names is a derived root ([AM-D6](#AM-D6)) |
-| A link yolo lays in a jail | `~/.pi/agent/npm` → `../../.pi-shared-npm` | laid, from the `shared_directory` hook, recognized by its exact target and never descended through. A laid link with the wrong target is the hook's to report, not the map's |
+| A path an environment variable relocates | `PI_CODING_AGENT_DIR` moves `~/.pi/agent` | `relocated_by`. When the user sets it, a **relocated** finding names it and says yolo's surfaces still write the literal path. When yolo's own launch sets it (codex's `CODEX_HOME` under `yolo host --`, or per-session `session_homes` setting `PI_CODING_AGENT_DIR` / `CODEX_HOME` in a jail), there is no finding, and the directory it names is a derived root ([AM-D6](#AM-D6)) |
+| A link yolo lays in a jail | `~/.pi/agent/auth.json` → `../../.pi-shared-credentials/auth.json` (and any pack's `shared_directory` link) | laid, from the `shared_credentials` / `shared_directory` hook, recognized by its exact target and never descended through. A laid link with the wrong target is the hook's to report, not the map's |
 | A laid link that dangles by design | agy's OAuth-token link before the first login, and claude's `.credentials.json` seen from the host side | laid, so not a finding even while dangling. [P3](#1-the-verdict-and-the-principles-it-rests-on) keeps the host-side view out anyway |
 | yolo's residue at a vendor name | the 0-byte, `0700` `APPEND_SYSTEM.md` in this workspace | yours, because the map classes by name. The map view prints its size. **This is an accepted limit**: residue at a declared name looks the same as the user's file |
 | A legacy layout the vendor migrates | pi's `tools/`, `commands/`, `oauth.json.migrated` | declared with the class of what it holds, plus `note: legacy — pi migrates it` |
-| A file an extension writes | `mcp-cache.json` from pi-mcp-adapter | declared by whoever adds the extension ([OQ-AM1](#OQ-AM1)). Otherwise it is unexplained, printed once |
+| A file an extension writes | `mcp-cache.json` from pi-mcp-adapter | declared by whoever adds the extension ([AM-D21](#AM-D21)). Otherwise it is unexplained, printed once |
 | Another pack delivers into a yours directory | `themes/` from a content pack | composed wherever that pack is selected, and yours everywhere else |
 | A yours file that defeats a composed one | `AGENTS.override.md` (pi, codex) | `shadows`. A finding every time it is present |
 
@@ -335,7 +339,7 @@ A mark adds rules to an entry's class. It does not change the class. The pi slic
 
 | Notch | The view that is walked | Why |
 | :--- | :--- | :--- |
-| Jail (podman, Apple Container) | the jail's own `/home/agent`, **from inside the jail**, by in-jail `yolo check` ([OQ-AM6](#OQ-AM6)) | [P3](#1-the-verdict-and-the-principles-it-rests-on). Host-side, `<ws>/.yolo/home/pi` shows 0-byte mountpoints where the jail sees delivered code, and yolo's absolute links dangle |
+| Jail (podman, Apple Container) | the jail's own `/home/agent`, **from inside the jail**, by in-jail `yolo check` ([AM-D26](#AM-D26)) | [P3](#1-the-verdict-and-the-principles-it-rests-on). Host-side, `<ws>/.yolo/home/pi` shows 0-byte mountpoints where the jail sees delivered code, and yolo's absolute links dangle |
 | macos-user | the sandbox account's home as its agent sees it, whether walked in the sandbox or by the launcher through the workspace sidecar the layout links point into | there is no mount namespace, so a link resolves the same from either side, and the sidecar holds real copies rather than mountpoints |
 | Host | the real `$HOME` | at **every** `host_management` value, `none` included ([AM-D7](#AM-D7)). Observing writes nothing, and the rcm case is precisely a home yolo does not manage |
 
@@ -350,12 +354,12 @@ rule: an unselected pack is treated as if it does not exist.
 | `yolo host apply` | Renders what it renders today. After the verdict block it adds one group, *"In your agent directories"*, itemizing dangling links, shadows and relocations, and **new** unexplained entries up to 5 per root, then *"and N more — `yolo check`"*. Its remedy is stated once, and the same findings appear in the `--format json` document | changes the verdict token or the exit code for a map finding. Map findings are not tier-3 blockers ([the tiers](../reference/report-tiers.md#the-tiers)) |
 | `yolo host -- <agent>` preflight | Evaluates only the roots of the pack whose program is `<agent>`, plus entries other selected packs add under them. It prints structural findings and new unexplained entries (capped as above) to stderr and the launch log, **before** the launch gate, so a dangling link it names can explain a refusal the gate goes on to make. It never depends on the gate's result. Budget: **250 ms**. On overrun it prints one line naming the skip ([AM-D11](#AM-D11)) | refuses, blocks, prompts, or sits inside the `host_apply_on_launch` gate's refusal path ([the gate](../reference/host-apply-staleness.md#the-launch-gate)) |
 | Jail launch (host side) | **One new line, independent of the map:** a `readsHost` or `after: host:` source that is a dangling link is named, saying the jail composes without it. ✅ Built ([AM-D19](#AM-D19)) | walks the host's agent directories: the jail uses nothing else from them |
-| Jail boot | nothing new ([OQ-AM6](#OQ-AM6)) | runs the walk as a `genStep`, which would turn a finding into a refused boot |
+| Jail boot | nothing new ([AM-D26](#AM-D26)) | runs the walk as a `genStep`, which would turn a finding into a refused boot |
 | `yolo pack map <pack>` (new, read-only) | The full evaluated map at this notch. Every present entry is listed with its class, marks, derived status and size, and the root ends with a **wipe answer** ([§4.4](#44-the-wipe-answer)). It also says which notch it evaluated ([AM-D9](#AM-D9)) | opens a file. Offers to delete anything |
 | `yolo config ls` | Unchanged per row, since it lists surfaces, which are all composed. A surface whose destination is shadowed says so. One footer line appears when the map has findings: *"~/.pi: 1 dangling link, 1 unexplained — `yolo pack map pi`"* | lists non-surface paths |
 | `yolo config reset` | Unchanged: it resets one surface's captured edits | touches a path of any declared class |
-| A wipe or reset of a whole root | **No verb exists, and this design builds none** ([OQ-AM5](#OQ-AM5)). The wipe answer is a report, and the user runs `rm` | — |
-| `yolo prune` | Unchanged in the pi slice ([OQ-AM7](#OQ-AM7)) | — |
+| A wipe or reset of a whole root | **No verb exists, and this design builds none** ([AM-D25](#AM-D25)). The wipe answer is a report, and the user runs `rm` | — |
+| `yolo prune` | Unchanged in the pi slice ([AM-D27](#AM-D27)) | — |
 
 ### 4.3 Each class, across the verbs
 
@@ -402,7 +406,7 @@ the existing host records. This is the same device as [ST-N2](../reference/pack-
   everything, and running one never marks anything seen. So [§6.5](#65-what-done-looks-like)
   item 6 holds with a `yolo check` in between.
 - **There is no in-jail record.** No in-jail verb prints-when-new: the boot adds nothing and in-jail
-  `yolo check` lists everything ([OQ-AM6](#OQ-AM6)).
+  `yolo check` lists everything ([AM-D26](#AM-D26)).
 - **First run on a home** (no record yet): the first of the two writing verbs prints one summary
   line per root with counts and the pointer, and marks every present entry seen. Dangling links,
   shadows and relocations are always itemized in full
@@ -424,7 +428,7 @@ like a host for it fails on a fact about that kind:
 | a field on `state` | `state` says **what the jail mounts and persists, at which scope**. The host refuses it ([`fieldset.go`](../../internal/render/fieldset.go)), and the map must run at the host. opencode has no `state` to hang a map on. Pi's second root (`.pi-shared-npm`) is a machine-scope `state` whose map means something only in a jail. And a map on `state` would make every map a mount decision |
 | config surfaces | a surface is **one file yolo renders**. The whole point is the paths no surface names |
 | `skills.reserved` | a fence for **one** composed directory's children. The map derives from it ([§3.2](#32-derived-statuses-what-yolo-does-to-the-path-at-this-notch)), and it cannot describe a directory yolo does not compose |
-| `traps` ([`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md)) | one diagnostic per path, with no classes. It becomes a map entry with a `note` ([OQ-AM8](#OQ-AM8)) |
+| `traps` ([`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md)) | one diagnostic per path, with no classes. It becomes a map entry with a `note` ([AM-D28](#AM-D28)) |
 
 The new kind **grants nothing**. It reads no host file contents, mounts nothing and runs nothing, so
 its footprint line is never review-worthy. At the host it lists directory entries the agent already
@@ -461,7 +465,7 @@ the path has when yolo does not render it. The shipped pi map has such entries a
 | excluded from composed | `skills.reserved` |
 | laid | `hook` declarations (`shared_credentials` and `shared_directory` give a relative `from`→`at` link; `per_jail_history` gives an absolute link into its history dir); the macos-user layout and overlay installer; core's home-file redirects; the `.yolo-` bookkeeping prefix |
 | retired | `retireOnFirstRender` per the surface's mode ([§3.2](#32-derived-statuses-what-yolo-does-to-the-path-at-this-notch)), and the `unshare_directory` hook's old link |
-| the `credential` mark | a `shared_credentials` hook's `from`, matched by **exact path**, never by basename ([AM-D14](#AM-D14)). The claude pack's `.claude/.credentials.json` and agy's OAuth token are credentials this way |
+| the `credential` mark | a `shared_credentials` hook's `from`, matched by **exact path**, never by basename ([AM-D14](#AM-D14)). The pi pack's `.pi/agent/auth.json`, the claude pack's `.claude/.credentials.json`, agy's OAuth token and `muse-code`'s login are credentials this way |
 | merged (disclosure only) | the pack's prelaunch declaration naming the file its credential writer merges into |
 
 **The one restatement a map can make is refused at load ("declared twice").** A mark is not a
@@ -482,7 +486,7 @@ twice.
   "entries": {
     "agent/":                  { "relocated_by": ["PI_CODING_AGENT_DIR"] },   // walked, strict
     "agent/settings.json":     "yours",
-    "agent/auth.json":         { "class": "state", "credential": true },
+    "agent/auth.json":         "state",                                       // credential derived from shared_credentials hook
     "agent/sessions/":         { "class": "state", "relocated_by": ["PI_CODING_AGENT_SESSION_DIR"] },
     "agent/npm/":              "cache",
     "agent/*.lock/":           { "class": "state", "transient": true },
@@ -518,7 +522,7 @@ The behavior is fixed here:
 
 The agent pack **owns** the root. Any other selected pack may add entries under it, and that is how a
 content pack that adds pi-subagents to pi's `packages` declares what pi-subagents writes
-([OQ-AM1](#OQ-AM1)). **A contribution that adds entries says so, and names the root it adds to**,
+([AM-D21](#AM-D21)). **A contribution that adds entries says so, and names the root it adds to**,
 the way a `config-overlay` names the surface it overlays. Without that, a contribution naming a root
 is a claim to own it. The rules:
 
@@ -551,13 +555,16 @@ agents.
 
 ### 6.1 The roots
 
-- **`~/.pi`**, walked strictly ([OQ-AM9](#OQ-AM9)). It is the parent of pi's `agentDir`, and it
+- **`~/.pi`**, walked strictly ([AM-D29](#AM-D29)). It is the parent of pi's `agentDir`, and it
   also holds pi's **project scope** whenever pi runs with its cwd at `$HOME`, plus a few files
-  extensions write regardless of cwd.
-- **`~/.pi-shared-npm`**, jail only. This is yolo's machine-scope store behind the `npm/` link:
-  cache, opaque, and shared by every workspace on the machine. Its `.yolo-` entries (the refresh
-  lock, the copy marker) are laid. At the host the store lives under yolo's state directory, not in
-  `$HOME`, so the root is simply absent there.
+  extensions write regardless of cwd. Its `.yolo-sessions/` subtree (per-session homes) and
+  `.yolo-update.lock` (`refresh.lock`) are laid by the `.yolo-` bookkeeping prefix.
+- **`~/.pi-shared-credentials`**, jail only (re-checked 2026-12-02: `packs/pi/pack.toml` now shares
+  `auth.json` via `shared_credentials` into `.pi-shared-credentials` and unshared `npm/` via
+  `unshare_directory`, retiring `.pi-shared-npm`). This is yolo's machine-scope credential store
+  behind the `agent/auth.json` link: state, `credential`, opaque, and shared by every workspace on
+  the machine. At the host the store lives under yolo's state directory, not in `$HOME`, so the
+  root is simply absent there.
 - **Outside every pi root**: `~/.pi-lens` belongs to whichever pack adds pi-lens, as a root of its
   own. `~/.agents/skills` is read by several agents and belongs to nobody's map in v1. Nor does
   `~/.config/mcp/mcp.json`, a cross-tool MCP file that pi-mcp-adapter and pi-subagents both read.
@@ -569,16 +576,19 @@ agents.
 
 Measured from pi 0.87.1's `dist/` and the live directory in this jail on 2026-09-28
 ([Appendix A](#appendix-a-evidence)); the `mcp` rows re-read from pi 0.99.2's `dist/` on
-2026-10-01. "—" means no derived status, so the declared class stands.
+2026-10-01; `packs/pi/pack.toml` contributions re-checked at `f1e7b6617` on 2026-12-02. "—" means
+no derived status, so the declared class stands.
 
 **Pi's own layout** (the pi pack declares these):
 
 | Entry (under `~/.pi`) | Declared | Jail | macos-user | Host | Wiping it costs |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `agent/` | walked strictly; `relocated_by: PI_CODING_AGENT_DIR` | — | — | — | — |
+| `agent/` | walked strictly; `relocated_by: PI_CODING_AGENT_DIR` | — (yolo's `session_homes` sets `PI_CODING_AGENT_DIR` to a derived root, never a relocated finding, [AM-D6](#AM-D6)) | — | — | — |
 | `agent/settings.json` | yours | composed (`stateful`, `pi/settings`) | composed (`stateful`) | composed (`rmw` under `assert`, `stateful` under `own`); yours under `none` | jail: nothing, since captured edits re-apply. Host: your settings |
 | `agent/models.json` | yours | composed (`computed`) | composed | composed (`rmw` under `assert`) | jail: nothing. Host: your custom providers |
 | `agent/yolo-openai-codex-models.json` | cache | composed (`computed`) | composed | composed under `assert` (`{}`) | nothing |
+| `agent/yolo-model-lists.json` | cache | composed (`computed`, `pi/model-lists`) | composed (`computed`) | — | nothing |
+| `agent/yolo-packs/` | cache | composed (`files`, opaque: pack-delivered pi packages registered in `settings.json` `/packages`) | composed (`files`) | composed (`files`) | nothing |
 | `agent/mcp.json` | yours; `note`: pi's own MCP client reads it (pi 0.99.0 and later), and `pi mcp add` and `/mcp` write it | composed (`stateful`, `pi/mcp`), adopting what is there ([AM-D20](#AM-D20)) | composed (`stateful`) | composed (`rmw` per key under `assert`, `stateful` under `own`) | jail: nothing, since captured edits re-apply. Host: the MCP servers you added |
 | `agent/mcp-auth.json` | state, `credential`; `note`: pi's OAuth tokens for remote MCP servers, mode `0600` | — | — | — | every remote MCP server's sign-in |
 | `agent/{mcp.log,mcp.log.1}` | cache | — | — | — | nothing |
@@ -588,7 +598,7 @@ Measured from pi 0.87.1's `dist/` and the live directory in this jail on 2026-09
 | `agent/AGENTS.override.md` | yours; `shadows: agent/AGENTS.md` | shadow finding | shadow finding | shadow finding | your override |
 | `agent/{AGENTS.MD,CLAUDE.md,CLAUDE.MD}` | yours; `note`: pi reads only the first of `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD`, so these are inert while yolo composes `AGENTS.md` | — | — | — | your prompts |
 | `agent/{SYSTEM.md,APPEND_SYSTEM.md}` | yours | — | — | — | your system-prompt replacement or addition |
-| `agent/auth.json` | state, `credential` | merged: `openai-codex` under the `codex` profile | merged (lands in the sidecar) | — (pi itself persists the broker's view that yolo's extension returns) | **every provider's login and API key** |
+| `agent/auth.json` | state (`credential` derived from `packs/pi`'s `shared_credentials` hook, [§5.2](#52-what-the-map-derives-and-from-where)) | **laid**: `../../.pi-shared-credentials/auth.json` (never follow it); merged: `openai-codex` under the `codex` profile | laid (resolves through the mirror); merged | — (pi itself persists the broker's view that yolo's extension returns) | jail: nothing of this workspace's, **and deleting through the link logs out every workspace on the machine**. Host: **every provider's login and API key** |
 | `agent/{oauth.json,oauth.json.migrated}` | state, `credential`; `note`: legacy, pi migrates it | — | — | — | a legacy login |
 | `agent/models-store.json` | cache (despite sharing `auth.json`'s `0600` mode and lock) | — | — | — | a catalog refresh |
 | `agent/trust.json` | state (written only under the guarded posture) | — | — | — | every project-trust decision |
@@ -600,7 +610,7 @@ Measured from pi 0.87.1's `dist/` and the live directory in this jail on 2026-09
 | `agent/skills/` | yours | composed (skills, `:ro`) | composed (a copy) | composed (per child, with adoption) | nothing |
 | `agent/prompts/` | yours | — | — | — | your prompt templates |
 | `agent/themes/` | yours | composed while a selected pack delivers there | same | same | your themes |
-| `agent/npm/` | cache, opaque | **laid**: `../../.pi-shared-npm`. Never follow it | laid (resolves through the mirror) | — (pi's own real directory) | jail: nothing of this workspace's, **and deleting through the link empties every workspace's store**. Host: a reinstall |
+| `agent/npm/` | cache, opaque | — (per workspace; `unshare_directory` turns the retired `../../.pi-shared-npm` link into a real directory) | — | — (pi's own real directory) | a reinstall |
 | `agent/git/` | cache, opaque | — (per workspace; the `unshare_directory` hook turns the retired shared link into a real directory) | — | — | a re-clone. Pi's updater resets it anyway |
 | `agent/{tmp/,bin/}` | cache, opaque; `bin/` is `executes` (pi prepends it to its bash tool's PATH) | — | — | — | a download |
 | `agent/{tools/,hooks/,commands/}` | yours; `note`: legacy, pi migrates or warns | — | — | — | your old customizations |
@@ -611,7 +621,7 @@ Measured from pi 0.87.1's `dist/` and the live directory in this jail on 2026-09
 
 **What pi's package ecosystem writes.** Measured from the installed packages in
 `~/.pi-shared-npm` (pi-mcp-adapter 3.1.0, pi-subagents 0.35.1). These are declared by whichever pack
-adds the package ([OQ-AM1](#OQ-AM1)); for the maintainer, that is the personal content pack:
+adds the package ([AM-D21](#AM-D21)); for the maintainer, that is the personal content pack:
 
 | Entry | Declared | Package |
 | :--- | :--- | :--- |
@@ -695,7 +705,7 @@ reading `credential` marks, the claude-only attributes ([§7.2](#72-claude)), an
 
 ## 7. Rollout after pi, and each agent's hard parts
 
-**The order, and why:** opencode, claude, codex, copilot, agy, omp ([OQ-AM10](#OQ-AM10)).
+**The order, and why:** opencode, claude, codex, copilot, agy, omp ([AM-D30](#AM-D30)).
 
 - **opencode** comes second because it has no `state` at all. That proves the root does not depend
   on one, and its vendor set is small and already self-classified (its `uninstall` sorts Data,
@@ -769,7 +779,7 @@ this doc's survey ([Appendix A](#appendix-a-evidence)).
 
 - **Program bytes inside the directory.** `packages/standalone/` is codex itself, and
   `~/.local/bin/codex` is an absolute link into it. The class is cache with a reinstall cost
-  ([OQ-AM2](#OQ-AM2)). The launcher's keep-two prune looked in `~/.local/share/codex/versions`, so it
+  ([AM-D22](#AM-D22)). The launcher's keep-two prune looked in `~/.local/share/codex/versions`, so it
   never pruned codex. This workspace held three releases, 1.2 GiB, one of them installed by this
   doc's own survey. Fixed in `b0cb2678`: the codex pack declares
   `versions_dir: ".codex/packages/standalone/releases"`, and the prune follows
@@ -883,7 +893,7 @@ this doc's survey ([Appendix A](#appendix-a-evidence)).
 | Risk | What goes wrong | Mitigation |
 | :--- | :--- | :--- |
 | **False positives on vendor releases** | Claude's recent releases added `routines/`, `rules/` and `storage-v2/`, and codex mints a new file name for each schema bump. A strict map warns on every release | Print-when-new: one line per new name, once. Opaque subtrees for everything the vendor churns inside. A default class on walked directories where extensions write freely. `measured_against` shown in the map view. Per-pack fixture tests |
-| **A reset deletes something precious** | "Can I wipe it" answered wrongly loses sessions, logins or memory. G36 on macos-user already shipped exactly this: the overlay install deleted pi's sign-in and sessions at every launch ([the overlay rule](../reference/macos-user-home-tiers.md#the-overlay-replaces-its-destinations-and-nothing-else)) | No deleting verb exists ([OQ-AM5](#OQ-AM5)). The wipe answer is a report. `credential` is named as a logout. A laid link is flagged "never follow". Anything unexplained is "look before deleting" |
+| **A reset deletes something precious** | "Can I wipe it" answered wrongly loses sessions, logins or memory. G36 on macos-user already shipped exactly this: the overlay install deleted pi's sign-in and sessions at every launch ([the overlay rule](../reference/macos-user-home-tiers.md#the-overlay-replaces-its-destinations-and-nothing-else)) | No deleting verb exists ([AM-D25](#AM-D25)). The wipe answer is a report. `credential` is named as a logout. A laid link is flagged "never follow". Anything unexplained is "look before deleting" |
 | **Credentials misclassified** | An MCP OAuth store, `oauth.json.migrated` or a search-API-key file classed as cache. Or `models-store.json` classed as a credential because of its mode | `credential` is **declared**, never inferred ([§8](#8-degenerate-inputs-failure-paths-and-forbidden-behavior)). The map reads no contents. `basehome`'s core basename floor stays until every agent has a map. The first mutating verb, if one is ever built, refuses any path whose class it cannot prove |
 | **Races with a running agent** | Pi writes `settings.json` and `auth.json` without atomic renames, lock directories survive `SIGKILL`, and codex's daemon outlives the TUI. A walk sees half-states | `Lstat`-only snapshots. A vanished entry is skipped. `transient` patterns are silent. Nothing acts on a snapshot. The wipe answer says to stop the agent first |
 | **Cross-notch divergence** | One path is a link in a jail, a real directory at the host, a copy on macos-user and composed only where a pack delivers | One declaration. The derived statuses are computed per notch. The walk runs in the agent's own namespace ([P3](#1-the-verdict-and-the-principles-it-rests-on)). The map view names the notch it evaluated |
@@ -892,7 +902,7 @@ this doc's survey ([Appendix A](#appendix-a-evidence)).
 | **Blast radius** | One agent's finding refuses a different agent's launch, which the incident already produced once through the launch gate | Warnings only ([P4](#1-the-verdict-and-the-principles-it-rests-on)). The preflight evaluates only the launching agent's roots and sits outside the gate |
 | **Noise teaches users to skip yolo's output** | A line every launch about a file nobody cares about | Only harm repeats ([P5](#1-the-verdict-and-the-principles-it-rests-on)). A first run prints a summary, not a flood |
 | **yolo is its own first finding** | Most of the unexplained entries the surveys found are yolo's own residue | That is the correct outcome, and each one prints once, as unexplained. No record today proves an entry is yolo's: an unclaimed `files` placeholder is removed and its record dropped before every launch, and briefing and skills placeholders are never recorded ([§3.2](#32-derived-statuses-what-yolo-does-to-the-path-at-this-notch)). Neither residue found here (`mantle/`, the 0-byte `APPEND_SYSTEM.md`) was ever recorded. A "yolo's leftover" line would need a record that outlives retirement, and none is proposed |
-| **Planted executable code** | In a jail the agent can write a new `*.js` into pi's `extensions/`, and it runs at every later launch in that workspace | `executes` gives an unexplained entry there its own line ([OQ-AM2](#OQ-AM2)) |
+| **Planted executable code** | In a jail the agent can write a new `*.js` into pi's `extensions/`, and it runs at every later launch in that workspace | `executes` gives an unexplained entry there its own line ([AM-D22](#AM-D22)) |
 
 ---
 
@@ -908,14 +918,14 @@ this doc's survey ([Appendix A](#appendix-a-evidence)).
 | **The proposal's four declared classes**, with composed written in the map | **Rejected.** It makes a second source for what a surface already says, and the two go out of step the first time a destination moves. Composed is derived ([P1](#1-the-verdict-and-the-principles-it-rests-on)) |
 | **Flag every foreign link** | **Rejected.** Every rcm or stow user's whole directory becomes a finding, while all three of the incident's links were **dangling**, which is already a finding ([AM-D4](#AM-D4)) |
 | **Unknown files default to yours**, so nothing is ever unexplained | **Rejected as the default**, because it gives up the signal that found `mantle/`. It is available per subtree as a walked directory's default class ([§5.3](#53-the-shape-at-altitude)) |
-| **Refuse a launch on a dangling link** | **Rejected by default** ([OQ-AM4](#OQ-AM4)) |
+| **Refuse a launch on a dangling link** | **Rejected** ([AM-D24](#AM-D24)) |
 
 ---
 
 ## 11. What this does not propose
 
 - **No verb that deletes, moves or resets a directory.** The wipe question gets a report
-  ([OQ-AM5](#OQ-AM5)).
+  ([AM-D25](#AM-D25)).
 - **No change to what yolo renders, mounts or links.** Every composed, laid or retired path keeps
   its current behavior, and the map only makes it visible.
 - **No capture policy for agent-written keys.** Whether pi's own `theme` write should outrank a pack
@@ -924,192 +934,15 @@ this doc's survey ([Appendix A](#appendix-a-evidence)).
   follow one ([AM-D6](#AM-D6)).
 - **No cross-agent directories in v1.** `~/.agents/skills`, and other agents' files that one agent
   reads (opencode reads `~/.claude/CLAUDE.md`), belong to nobody's map.
-- **No change to `yolo prune`** in the pi slice ([OQ-AM7](#OQ-AM7)).
+- **No change to `yolo prune`** in the pi slice ([AM-D27](#AM-D27)).
 
 ---
 
 ## 12. Open questions
 
-<a id="oq-am1-background"></a>**Background to [OQ-AM1](#OQ-AM1), below.** Pi's own layout is the pi pack's to
-declare. Pi's package ecosystem writes into the same directory, and the pi pack cannot know which
-packages a user installs.
-
-1. 💬 <a id="OQ-AM1"></a>**OQ-AM1: What "yours" means, and who declares it.** [Why the pi pack
-   cannot know](#oq-am1-background) is above. The answer decides whether the unknown-file signal survives
-   extensions.
-
-   - **A: The agent pack declares everything**, including the common third-party packages' names.
-     The shipped pi pack then names packages yolo does not ship, and goes stale with each of them.
-   - **B: The agent pack declares the vendor's names. The pack that adds a package** (through a
-     `config-list` into pi's `packages`) **declares what that package writes, and the local pack is
-     where a user explains their own files.** Every content-pack author has to learn the kind.
-   - **C: Unmatched children of `agent/` default to yours.** This is quiet, and it loses the signal
-     that found `mantle/`.
-
-   <!-- vantage: question id=OQ-AM1 leaning="B — the pack that adds a package declares what it writes, and the local pack explains the user's own files; yours means authored by the user, not untouched by the vendor." -->
-
-   _Leaning:_ B. "Yours" means the user authored it. It does not mean the vendor never touches it.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-<a id="oq-am2-background"></a>**Background to [OQ-AM2](#OQ-AM2), below.** The surveys asked for credential, transient, retired, legacy,
-program and view as classes of their own.
-
-2. 💬 <a id="OQ-AM2"></a>**OQ-AM2: The class set.** [What the surveys asked for](#oq-am2-background)
-   is above. This decides what every map entry can say, and what
-   every later verb has to handle.
-
-   - **A: Three declared classes** (state, cache, yours), **marks** (`credential`, `transient`,
-     `executes`), **derived statuses** (composed, laid, retired), and unexplained. Legacy is a note,
-     and program is cache with a reinstall cost. This is the smallest vocabulary, and the classes
-     answer exactly one question: whose bytes are these.
-   - **B: Promote credential, transient, program and retired to classes.** Each verb's rule table
-     grows by four columns, and a credential that is also state has to pick one class.
-   - **C: The proposal's four declared classes, including composed.** This rules out
-     [P1](#1-the-verdict-and-the-principles-it-rests-on).
-
-   <!-- vantage: question id=OQ-AM2 leaning="A — three declared classes plus credential, transient and executes marks, with composed, laid and retired derived; legacy is a note and program is cache." -->
-
-   _Leaning:_ A, with `executes` in the pi slice because pi's `extensions/` is the case.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 <a id="OQ-AM3"></a>**OQ-AM3: How strict the map is when a vendor adds files.** Claude and codex add names every
-   release. This decides how much a user hears on an upgrade.
-
-   - **A: Strict at every walked level, printed when new.** One line per new name, once.
-   - **B: Strict at the root's top level only.** Every subdirectory is opaque unless declared, so
-     there is less noise and less signal.
-   - **C: Structural findings only** at launch and apply. Unexplained entries appear only in
-     `yolo check` and the map view.
-
-   <!-- vantage: question id=OQ-AM3 leaning="A — strict at every walked level, with each new name printed once; opaque subtrees and walked-directory defaults are the per-agent volume control." -->
-
-   _Leaning:_ A. Opaque subtrees and per-directory defaults are the per-agent volume control.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 <a id="OQ-AM4"></a>**OQ-AM4: Is any finding ever refused?** Pi crashed on the dangling `npm` link, so refusing
-   `yolo host -- pi` would have been truthful. This decides whether the map can ever stop a launch.
-
-   - **A: Never, at any verb.** Every finding is a warning.
-   - **B: A dangling link under the launching agent's root refuses that launch**, with a hatch. This
-     meets the hatch criterion, since it is broken user config, but it refuses launches where the
-     link is harmless.
-   - **C: Never refused, but `yolo check` exits non-zero on a dangling link.**
-
-   <!-- vantage: question id=OQ-AM4 leaning="A — never refused anywhere; the agent's own failure is louder than any refusal yolo could add, and a vendor file must never break a launch." -->
-
-   _Leaning:_ A.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-5. 💬 <a id="OQ-AM5"></a>**OQ-AM5: Is there ever a wipe or reset verb, and may it touch state?** This decides whether
-   the map is only ever a report, or also the authority for a deletion.
-
-   - **A: Report only, permanently.** The wipe answer is printed, and the user runs `rm`.
-   - **B: A verb that removes cache entries only**, refuses while the agent runs, and never follows a
-     laid link.
-   - **C: A verb that resets a whole root**, moving state and yours into an archive the way host
-     adoption does.
-
-   <!-- vantage: question id=OQ-AM5 leaning="A for the pi slice; B later only if asked. No verb ever removes state, yours or a credential." -->
-
-   _Leaning:_ A for the pi slice, and B later only if asked for. No verb ever removes state, yours
-   or a credential.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-6. 💬 <a id="OQ-AM6"></a>**OQ-AM6: Does the map govern the jail's per-workspace copy?** yolo's own residue lives there
-   (`mantle/`), but a host-side view of it is wrong by construction
-   ([P3](#1-the-verdict-and-the-principles-it-rests-on)).
-
-   - **A: Yes, evaluated in-jail by `yolo check`.** Never host-side over `<ws>/.yolo/home`, and no
-     boot line.
-   - **B: Yes, host-side over the sidecar**, with enough knowledge of placeholders and laid links to
-     suppress the false findings.
-   - **C: No, host notch only in v1.**
-
-   <!-- vantage: question id=OQ-AM6 leaning="A — the jail's copy is walked from inside the jail by yolo check, never host-side, and the boot prints nothing new." -->
-
-   _Leaning:_ A.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-7. 💬 <a id="OQ-AM7"></a>**OQ-AM7: Does `yolo prune` reclaim the map's caches?** Prune keeps hand-written per-agent
-   lists today (`copilot/logs`, `gemini/tmp`), and those are exactly what a map replaces
-   ([`agentlogs.go`](../../internal/prune/agentlogs.go)).
-
-   - **A: No. Prune keeps its own lists.**
-   - **B: Later, once every agent has a map.** A cache entry marked reclaimable-by-age is purged by
-     `prune --apply` host-side, regular files only, never following a link. That is safe host-side
-     because it classifies nothing.
-   - **C: Prune reclaims every cache entry.**
-
-   <!-- vantage: question id=OQ-AM7 leaning="B, after every agent has a map — cache entries opt in to age-based reclaim, and prune's per-agent lists are deleted." -->
-
-   _Leaning:_ B, and never in the pi slice.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-8. 💬 <a id="OQ-AM8"></a>**OQ-AM8: Does the map absorb [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md)'s `traps`?**
-   Its three questions ([`OQ-1`](pack-declared-file-diagnostics.md#oq-1),
-   [`OQ-2`](pack-declared-file-diagnostics.md#oq-2), [`OQ-3`](pack-declared-file-diagnostics.md#oq-3))
-   ask for a declarative kind, where it runs, and which home it scans. This doc answers all three:
-   declarative, at check, apply and the preflight, and in the home where the agent runs.
-
-   - **A: Absorb it.** A trap is a map entry with a `note`, that doc is superseded, and its three
-     questions close into this one.
-   - **B: Keep both.** `traps` for "inert here" diagnostics, and the map for classification. That is
-     two kinds naming the same paths.
-
-   <!-- vantage: question id=OQ-AM8 leaning="A — a trap is a map entry with a note, and pack-declared-file-diagnostics.md is superseded by this doc." -->
-
-   _Leaning:_ A.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-9. 💬 <a id="OQ-AM9"></a>**OQ-AM9: Where pi's map is rooted.** `~/.pi` is the declared state directory, and
-   `~/.pi/agent` is pi's `agentDir`. This decides whether the project-scope and extension files
-   directly under `~/.pi` are seen at all.
-
-   - **A: `~/.pi`, walked strictly, with `agent/` as a walked child.** `~/.pi-shared-npm` is a
-     jail-only second root, `~/.pi-lens` belongs to whichever pack adds pi-lens, and
-     `~/.agents/skills` belongs to nobody.
-   - **B: `~/.pi/agent` only.** A smaller map, and `~/.pi/workflows`, `~/.pi/web-search.json` and
-     pi's `$HOME` project scope go unexamined.
-
-   <!-- vantage: question id=OQ-AM9 leaning="A — root at ~/.pi so the project scope and extension files beside agent/ are covered; ~/.pi-shared-npm is a jail-only second root." -->
-
-   _Leaning:_ A.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-10. 💬 <a id="OQ-AM10"></a>**OQ-AM10: The rollout order after pi.** This decides which agent's hard parts are faced
-    second, and whether claude's churn is met before or after the handling has been exercised on
-    smaller maps.
-
-    - **A: opencode, claude, codex, copilot, agy, omp** ([§7](#7-rollout-after-pi-and-each-agents-hard-parts)).
-    - **B: claude second**, because it is the most-used agent, accepting the largest map as the
-      second test of the model.
-    - **C: copilot second**, because its `config.json` loop may be a live defect.
-
-    <!-- vantage: question id=OQ-AM10 leaning="A — opencode proves the root needs no state kind on a small map, then claude, codex, copilot once measured, agy, omp." -->
-
-    _Leaning:_ A. Copilot's measurement should happen immediately either way, because it is a
-    measurement and not a map.
-
-    **Answer:**
-    > _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision Ledger](#13-decision-ledger)
+([OQ-AM1](#OQ-AM1) / [AM-D21](#AM-D21) through [OQ-AM10](#OQ-AM10) / [AM-D30](#AM-D30) are
+designer decisions from 2026-12-02 that the owner may overturn).
 
 ---
 
@@ -1147,6 +980,16 @@ first row and are independent of the map.
 | <a id="AM-D18"></a>AM-D18 | **At the host the surface is never rendered**, under every `host_management` value, and host apply prints the reason. Host apply renders no derive's content ([`host-agent-environment.md`'s computed layer at the host](../reference/host-agent-environment.md#what-yolo-host-apply-renders-into-a-derived-surface)), so the file could hold none of yolo's servers there. Measured before this field existed: with pi-subagents in the host's pi settings, both `assert` and `own` re-encoded the user's real `~/.config/mcp/mcp.json`. The mechanism is a generic surface field, `notAtHost`, carrying its reason. `mcp-adapter.json`'s host behavior is unchanged | 2026-09-28 | [Pi's MCP files](../reference/mcp-configuration.md#pis-mcp-files) | `a4cc690b` |
 | <a id="AM-D19"></a>AM-D19 | *Implementation decision.* The jail-launch line covers **every source a launch was declared to read and did not, except an absent one**: a dangling link, which is the file's own link or a link on a directory above it (a dotfiles manager that linked the whole directory leaves the file's path absent), named with the end of its chain; something that is not a regular file; and a stat or read that fails. An absent file stays silent, since it is the normal state. It covers a pack's `reads-host` grants and `readsHost` surfaces on podman and Apple Container (`hostFileArgs`) and macos-user (`buildMacosCtxTree`), and a briefing's `after: host:` file (`refreshJailBriefings`), which also reads only once that check passes, so a FIFO there can no longer stall the launch. `PrependHostBriefing` now returns a read error instead of swallowing it. The read-side predicate is `entrypoint.FindDanglingLink`, beside `FindBrokenLink` and on its chain walk, with no write-through exemption: a read through a link to a missing file fails whether or not the target's directory exists ([AM-D5](#AM-D5)). Never a refusal, and the user's own `host_files` config key is not covered (it has its own probe) | 2026-09-30 | [§4.2](#42-each-verb) | built: `run.unreadHostSource`, `run.prependHostBriefing`, `entrypoint.FindDanglingLink`, pinned by `TestAJailLaunchNamesADanglingHostSettingsLink`, `TestAJailLaunchNamesADanglingAncestorLink`, `TestAMacosUserLaunchNamesADanglingHostSettingsLink`, `TestAJailLaunchNamesADanglingHostBriefingLink` and `TestAJailLaunchNamesAHostBriefingThatIsNotAFile`, and in a launched jail by the integration test `TestAJailLaunchNamesADanglingHostSettingsLinkAndStarts` |
 | <a id="AM-D20"></a>AM-D20 | **pi/mcp renders pi's own `~/.pi/agent/mcp.json` again**, `stateful` and not declared in full, and retires `mcp-adapter.json` by [AM-D15](#AM-D15)'s match. pi 0.99.0 reads `mcp.json` with a client of its own and never reads `mcp-adapter.json` (`dist/extensions/mcp/config.js`), so yolo's servers reached pi only through a user-installed pi-mcp-adapter. pi writes the file itself (`pi mcp add`, `/mcp`), so it is adopted and merged into, never replaced, in a jail and at the host. This inverts [AM-D16](#AM-D16)'s reason for keeping off `mcp.json`: the adapter's notice and AM-R1's retire were both about a file that is now pi's live config. Whether [AM-R2](#AM-R2)'s `~/.config/mcp/mcp.json` is still needed is open ([pi's MCP files](../reference/mcp-configuration.md#unbuilt)) | 2026-10-01 | [pi's MCP files](../reference/mcp-configuration.md#pis-mcp-files) | the pi pack's `mcp` surface |
+| <a id="AM-D21"></a><a id="OQ-AM1"></a>**AM-D21 ([OQ-AM1](#OQ-AM1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option B — the agent pack declares the vendor's names; the pack that adds a third-party package declares what that package writes (via `adds_to` on `directory`), and the local pack (`~/.config/yolo-jail/local`) is where a user explains their own files.** "Yours" means authored by the user, not untouched by the vendor. Rejected alternatives: **A** (agent pack declares common third-party packages — names unshipped packages and drifts with them); **C** (unmatched children of `agent/` default to yours — loses the unexplained-file signal that caught `mantle/`) | 2026-12-02 | [§3.6](#36-the-hard-cases), [§5.4](#54-more-than-one-pack-under-one-root), [§6.2](#62-the-map) | — |
+| <a id="AM-D22"></a><a id="OQ-AM2"></a>**AM-D22 ([OQ-AM2](#OQ-AM2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — three declared classes (`state`, `cache`, `yours`), marks (`credential`, `transient`, `executes`, with `executes` in the pi slice), derived statuses (`composed`, `laid`, `retired`), and residual `unexplained`.** Legacy is a `note`, and program bytes are `cache` with a reinstall cost. Rejected alternatives: **B** (promote credential/transient/program/retired to classes — multiplies verb tables and forces a single class on multi-attribute files); **C** (four declared classes including `composed` — violates P1) | 2026-12-02 | [§3.5](#35-marks-and-attributes-on-an-entry), [§7.3](#73-codex), [§9](#9-risks) | — |
+| <a id="AM-D23"></a><a id="OQ-AM3"></a>**AM-D23 ([OQ-AM3](#OQ-AM3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — strict at every walked level, printed when new.** Opaque subtrees and walked-directory default classes are the per-agent volume control. Rejected alternatives: **B** (strict at top level only — misses unexplained entries inside `agent/`); **C** (structural findings only at launch/apply — hides new unexplained entries until a manual `yolo check`) | 2026-12-02 | [§4.5](#45-print-when-new), [§5.3](#53-the-shape-at-altitude) | — |
+| <a id="AM-D24"></a><a id="OQ-AM4"></a>**AM-D24 ([OQ-AM4](#OQ-AM4))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — never refused at any verb, and no map finding changes any exit code.** Every finding is a warning (P4); the existing host-apply broken-link refusal for a write destination stays unchanged. Rejected alternatives: **B** (refuse launch on a dangling link — stops launches where the link is harmless); **C** (`yolo check` exits non-zero on a dangling link — turns map observations into gate failures) | 2026-12-02 | [§4.2](#42-each-verb), [§10](#10-alternatives-considered) | — |
+| <a id="AM-D25"></a><a id="OQ-AM5"></a>**AM-D25 ([OQ-AM5](#OQ-AM5))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A for the pi slice (report only; no deleting verb); Option B (a cache-only reclaim verb that refuses while the agent runs and never follows a laid link) later only if explicitly asked for. No verb ever removes `state`, `yours` or `credential`.** The wipe answer is a report and the user runs `rm`. Rejected alternative: **C** (whole-root reset archiving state and yours — high blast radius; out of scope) | 2026-12-02 | [§4.2](#42-each-verb), [§9](#9-risks), [§11](#11-what-this-does-not-propose) | — |
+| <a id="AM-D26"></a><a id="OQ-AM6"></a>**AM-D26 ([OQ-AM6](#OQ-AM6))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — yes, evaluated from inside the jail by in-jail `yolo check` (and `yolo pack map`), never host-side over `<ws>/.yolo/home` (P3), and jail boot prints nothing new.** Rejected alternatives: **B** (host-side walk of the sidecar with placeholder suppression — fragile and wrong by construction); **C** (host notch only in v1 — leaves in-jail residue like `mantle/` invisible) | 2026-12-02 | [§4.1](#41-where-the-map-is-evaluated), [§4.2](#42-each-verb), [§4.5](#45-print-when-new) | — |
+| <a id="AM-D27"></a><a id="OQ-AM7"></a>**AM-D27 ([OQ-AM7](#OQ-AM7))** | *Designer decision (2026-12-02, reversible by the owner).* **Option B, deferred until every shipped agent has a map.** `yolo prune` is unchanged in the pi slice (keeps `internal/prune/agentlogs.go`). Once every shipped agent has a map, cache entries may opt in to age-based reclaim (`prune --apply`, regular files only, never following links) and `agentlogs.go`'s hand-written lists are retired. Rejected alternatives: **A** (keep hand-written lists permanently); **C** (reclaim every cache entry indiscriminately) | 2026-12-02 | [§4.2](#42-each-verb), [§11](#11-what-this-does-not-propose) | — |
+| <a id="AM-D28"></a><a id="OQ-AM8"></a>**AM-D28 ([OQ-AM8](#OQ-AM8))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — absorb [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md)'s `traps`.** A trap is a map entry with a `note` (and `shadows` where applicable). [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md) and its sketch are superseded, and its three questions ([`OQ-1`](pack-declared-file-diagnostics.md#oq-1)–[`OQ-3`](pack-declared-file-diagnostics.md#oq-3)) close into this design: declarative data in `pack.toml`, evaluated at check/apply/preflight, in the home where the agent runs. Rejected alternative: **B** (keep both `traps` and `directory` — two kinds naming the same paths) | 2026-12-02 | [§3.5](#35-marks-and-attributes-on-an-entry), [§5.1](#51-a-new-kind-not-an-extension-of-state) | — |
+| <a id="AM-D29"></a><a id="OQ-AM9"></a>**AM-D29 ([OQ-AM9](#OQ-AM9))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — root pi's map at `~/.pi`, walked strictly, with `agent/` as a walked child.** Covers pi's `$HOME` project scope and extension files beside `agent/`. `~/.pi-shared-credentials` is a jail-only second root (since `packs/pi/pack.toml` now shares `auth.json` via `shared_credentials` and unshared `npm/` via `unshare_directory`); `~/.pi-lens` belongs to whichever pack adds pi-lens; `~/.agents/skills` and `~/.config/mcp/mcp.json` belong to no map in v1. Rejected alternative: **B** (`~/.pi/agent` only — misses `~/.pi/workflows`, `~/.pi/web-search.json` and `$HOME` project scope) | 2026-12-02 | [§6.1](#61-the-roots) | — |
+| <a id="AM-D30"></a><a id="OQ-AM10"></a>**AM-D30 ([OQ-AM10](#OQ-AM10))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — rollout order after pi: `opencode`, `claude`, `codex`, `copilot` (once its `config.json` migration loop is measured), `agy`, `omp`.** `opencode` proves a root needs no `state` kind on a small map before tackling `claude`'s churn. Rejected alternatives: **B** (`claude` second — faces the largest churning map first); **C** (`copilot` second — waits on a measurement that can happen independently at any time) | 2026-12-02 | [§7](#7-rollout-after-pi-and-each-agents-hard-parts) | — |
 
 ---
 
@@ -1176,12 +1019,18 @@ first row and are independent of the map.
   every launch, removes each recorded `files` mountpoint that is no longer claimed and unchanged,
   and deletes its record either way.
 - `yolo host --` sets `CODEX_HOME` to the managed home itself (`launch.vars["CODEX_HOME"]` in
-  [`host.go`](../../internal/openaiauthhost/host.go)). No other relocation variable a surveyed
-  pack names (`PI_CODING_AGENT_DIR`, `CLAUDE_CONFIG_DIR`, `OPENCODE_CONFIG_DIR`) is set by yolo.
+  [`host.go`](../../internal/openaiauthhost/host.go)). Since the 2026-09-28 survey (re-checked
+  2026-12-02 at `f1e7b6617`), `session_homes` in `packs/pi/pack.toml`, `packs/codex/pack.toml` and
+  `packs/omp/pack.toml` also sets `PI_CODING_AGENT_DIR` and `CODEX_HOME` in-jail. Under
+  [AM-D6](#AM-D6) / [AM-D13](#AM-D13), a relocation variable yolo's own launch sets is never a
+  relocated finding and names a derived root.
 - `basehome.DeclsFromPacks` derives `CredentialFiles` from the `shared_credentials` hooks' `from`
   paths over the shipped set, and matches them by basename too
-  ([`decls.go`](../../internal/basehome/decls.go), [`classify.go`](../../internal/basehome/classify.go)).
-  `packs/claude` and `packs/agy` each declare one such hook; `packs/pi` declares none.
+  ([`decls.go`](../../internal/basehome/decls.go), [`classify.go`](../../internal/basehome/classify.go));
+  since the survey it also reads `p.Decl.Slots()` for `ContentDests`. Re-checked 2026-12-02:
+  `packs/claude`, `packs/agy`, `packs/pi` and `packs/muse-code` each declare a `shared_credentials`
+  hook (`packs/pi` added `.pi/agent/auth.json` → `.pi-shared-credentials` and switched
+  `.pi/agent/npm` to `unshare_directory`).
 - `WritePiAuth` breaks `auth.json.lock` after 10 s (`piLockStale` in [`pi.go`](../../internal/openauthclient/pi.go)),
   while pi's `acquireLockAsync` uses a 30 s stale window (pi 0.87.1 `dist/core/auth-storage.js`).
   `2559f559` fixed this after the survey ([Appendix B](#appendix-b-defects-the-surveys-found-that-the-map-does-not-fix)).
