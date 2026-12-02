@@ -2,8 +2,8 @@
 title: "Where the GitHub line is drawn: which writes run unasked, per user and per workspace"
 date: 2026-10-30
 status: accepted
-stage: DESIGN
-next: "Rule OQ-GW16; build the plan's Task 2, the cell tables in config"
+stage: DECIDED
+next: "Build github-write-scopes-plan.md Task 2: the cell tables in config, the invariant at load and the ceiling's cell tokens"
 depends-on:
   - boundary-broker.md
 tags: [design, github, gh, broker, grants, approvals, config, toml]
@@ -12,19 +12,31 @@ summary: "Which of the agent's gh writes run unasked is a 2x2: the user's config
 
 # Where the GitHub line is drawn: which writes run unasked, per user and per workspace
 
-**Status:** 2026-11-12 — one question is open, [OQ-GW16](#OQ-GW16), on REST deletes. The
-repository-binding slice is built (commit `28757f5a0` records it). The cell classifier and the
-working set's shipped defaults are built ([the plan](github-write-scopes-plan.md), Task 1): a
-working-set item's comments and edits run, its approval asks. The cell tables in config, the `all`
-table, the verbs, the hand-over request and Git lines under a repository name are not.
+**Status:** 2026-12-02 (audited against `6cce13081`) — zero open questions remain:
+[OQ-GW16](#decision-ledger), on REST deletes, is settled as Option A by designer decision
+(reversible by the owner). The repository-binding slice is built (the series ending `0121997f1`;
+commit `28757f5a0` records it). The cell classifier and the working set's shipped defaults are built
+([the plan](github-write-scopes-plan.md), Task 1, `12eee4656`): a working-set item's comments and
+edits run, its approval asks. [Scoped broker policy](scoped-broker-policy.md)'s config and GitHub
+read/fact-read mediation are built (`35524a7f4`, `1a8f86dda`), superseding [GW-D8](#GW-D8) and
+[GW-D80](#GW-D80)'s read bound in code. Not built: Tasks 2–8 of [the plan](github-write-scopes-plan.md)
+(the cell tables in config, the `all` table, cell verbs, the hand-over request, per-cell timed
+grants beyond `WorkingApprove`, cell gate/launch disclosure, [§7](#7-repository-level-grants-and-what-is-refused-outright) grants beyond `runs`/`approve_runs`,
+and [GW-D55](#GW-D55)'s hard refusals) and Git lines under a repository name.
 [Current support](#current-support-and-the-repository-only-first-slice) has the binding's detail.
 
-**Policy boundary (2026-11-17):** [Scoped broker policy](scoped-broker-policy.md) owns the accepted, unbuilt
-shared read/write policy. Its [SBP-D3](scoped-broker-policy.md#SBP-D3) records the owner's universal scoped-read
-ruling, superseding [GW-D8](#GW-D8) and only the WRITE-only read bound of [GW-D80](#GW-D80).
-[Fact reads](scoped-broker-policy.md#41-fact-reads) use candidate cells and never allow an exact or timed answer
-to pass a hard deny; [one table selector](scoped-broker-policy.md#SBP-D22) serves every effect boundary.
-The refusal below remains the shipped baseline, not the target contract; the revision is unbuilt.
+**Needs your ruling:** None. ([OQ-GW16](#decision-ledger) is settled as Option A by designer
+decision, reversible by the owner.)
+
+**Policy boundary (2026-11-17, updated 2026-12-02):** [Scoped broker policy](scoped-broker-policy.md)
+owns the shared read/write policy. Its [SBP-D3](scoped-broker-policy.md#SBP-D3) records the owner's
+universal scoped-read ruling, superseding [GW-D8](#GW-D8) and only the write-only read bound of
+[GW-D80](#GW-D80). Config support for `requests.github.read = "ask"` and scoped
+`[repos.<name>.allow.github]` / `[repos.<name>.requests.github]` reads (`35524a7f4`), plus GitHub
+read mediation and bounded [fact reads](scoped-broker-policy.md#41-fact-reads) (`1a8f86dda`,
+`internal/ghbroker/factpolicy.go`), are built on `main`: fact reads use candidate cells and never
+allow an exact or timed answer to pass a hard deny, and [one table selector](scoped-broker-policy.md#SBP-D22)
+serves every effect boundary.
 
 The GitHub broker runs some of the agent's `gh` writes unasked and holds the rest for a human.
 Where that line sits is four small tables: two files, two sets of items.
@@ -62,7 +74,7 @@ merge_prs = "ask"                   # a merge of anyone else's PR asks
 **Reads with:** [`boundary-broker.md` §5.7](boundary-broker.md#57-permission-sets) (the grant
 model this refines), [`config/user-config.md`](../reference/config/user-config.md#what-a-jail-may-do-with-your-logins)
 (the `allow` and `requests` tables), [`github-write-scopes-plan.md`](github-write-scopes-plan.md)
-(the plan's seed).
+(the build hand-off for the work-kind cells and §7 grants).
 
 ---
 
@@ -75,7 +87,7 @@ write's effect at run time.
 | Verb | `gh` commands | `gh api` writes | Cells |
 | :--- | :--- | :--- | :--- |
 | **comment**: says something, changes no field or state | `pr comment`, `issue comment`; `pr review` with `--comment` or no verdict flag | `POST pulls/{n}/comments`, `POST issues/{n}/comments`; `POST pulls/{n}/reviews` whose `event` is `COMMENT` or absent | `comment_prs`, `comment_issues` |
-| **edit**: changes fields, people, open or draft state, or blocks the item | `pr edit`, `issue edit` (without `--add-project`/`--remove-project`); `pr ready`, with or without `--undo`; `pr close`, `pr reopen`, `issue close`, `issue reopen`; `pr review --request-changes` | `PATCH pulls/{n}`, `PATCH issues/{n}`; writes under `pulls/{n}/requested_reviewers` and `issues/{n}/assignees`; a review or review event with `REQUEST_CHANGES` | `edit_prs`, `edit_issues` |
+| **edit**: changes fields, people, open or draft state, or blocks the item | `pr edit`, `issue edit` (without `--add-project`/`--remove-project`); `pr ready`, with or without `--undo`; `pr close`, `pr reopen`, `issue close`, `issue reopen`; `pr review --request-changes` | `PATCH pulls/{n}`, `PATCH issues/{n}`; `POST` writes under `pulls/{n}/requested_reviewers` and `issues/{n}/assignees`; a review or review event with `REQUEST_CHANGES` | `edit_prs`, `edit_issues` |
 | **approve**: says a PR may merge | `pr review --approve` | `POST pulls/{n}/reviews` or `…/reviews/{id}/events` with `event=APPROVE` | `approve_prs` |
 | **merge**: merges a PR, or arms or disarms its auto-merge | `pr merge`, every flag (`--auto`, `--disable-auto`) but `--delete-branch` | `PUT pulls/{n}/merge` | `merge_prs` |
 
@@ -84,7 +96,11 @@ write's effect at run time.
 - **A review's verdict is read from its flag or a plainly written `event` field** ([GW-D2](#GW-D2));
   `--input` or `-F event=@file` leaves it unreadable, and the write asks as a repository write.
 - **Ready and request-changes are edits** ([GW-D3](#GW-D3), [GW-D4](#GW-D4)); **all of `pr merge` is
-  merge** ([GW-D5](#GW-D5)). **No cell covers a delete** ([GW-D56](#GW-D56)): `--delete-branch` asks.
+  merge** ([GW-D5](#GW-D5)). **No cell covers a delete** ([GW-D56](#GW-D56), [OQ-GW16](#decision-ledger)):
+  `--delete-branch` asks, and every REST `DELETE` is refused under [GW-D55](#GW-D55), including
+  `DELETE` under `pulls/{n}/requested_reviewers` and `issues/{n}/assignees` (designer decision,
+  reversible by the owner; use `gh pr edit --remove-reviewer` or `gh issue edit --remove-assignee`,
+  which stay edits).
 - **Approve and merge have no `_issues` cell** ([GW-D41](#GW-D41)); **`working_set.approve_prs` exists**
   ([GW-D59](#GW-D59)): on the agent's own PR GitHub refuses the approval; on a handed-over one the
   hand-over line said `approve` before the human's `y`. **No naked verb**: `comment = true` alone is a
@@ -127,9 +143,10 @@ working-set merges to `working_set.merge_prs`, and "every merge asks" is both li
 
 The verbs: `yolo allow github [on_request] <path>` writes the ceiling, on the host;
 `yolo request github <table>.<cell> [--ask] [--local]` writes the ask, in a jail too ([GW-D46](#GW-D46)).
-At the shipped baseline, `read` takes no `"ask"`: that is a `yolo check` error naming `yolo pack remove github`
-([GW-D8](#GW-D8)). The proposed shared [read policy](scoped-broker-policy.md#3-the-policy-model-proposed)
-supersedes that restriction.
+[GW-D8](#GW-D8) originally refused `read = "ask"` as a `yolo check` error naming
+`yolo pack remove github`; [SBP-D3](scoped-broker-policy.md#SBP-D3) superseded that restriction,
+and `requests.github.read = "ask"` is now accepted in config (`35524a7f4`) and mediated by
+`github-broker` (`1a8f86dda`).
 
 ## 3. The working set
 
@@ -199,7 +216,8 @@ The last column is that line.
 | A cell set to `false` | `approving PR o/r#32 is refused here: yolo-jail.toml sets requests.github.all.approve_prs = false. To allow asking:` | `yolo config unset requests.github.all.approve_prs --project` |
 | `yolo check`: a `true` outside the ceiling | `yolo-jail.toml:4: this project requests all.approve_prs; your config does not allow it on request, so this project runs without it. To allow it:` | `yolo allow github on_request all.approve_prs` |
 | `yolo check`: a naked verb | `requests.github.approve: there is no approve on its own. To approve any PR:` | `yolo request github all.approve_prs` |
-| `yolo check`: `read = "ask"` | `requests.github.read: reads never ask. To keep your jails off GitHub:` | `yolo pack remove github` |
+| `yolo check`: `read = "ask"` *(superseded by [SBP-D3](scoped-broker-policy.md#SBP-D3), built in `35524a7f4` / `1a8f86dda`)* | Originally refused as `reads never ask` ([GW-D8](#GW-D8)); now accepted and mediated | — |
+| A REST `DELETE` under `pulls/{n}/requested_reviewers` or `issues/{n}/assignees` ([OQ-GW16](#decision-ledger), [GW-D55](#GW-D55)) | `REST DELETE is refused under every grant. To remove an assignee or requested reviewer as an edit:` | `gh issue edit <n> --remove-assignee <login>` or `gh pr edit <n> --remove-reviewer <login>` |
 | A merge with `--delete-branch` | `a merge that deletes its branch asks (r-7k2m): merge without --delete-branch, then delete the branch under a git push grant:` | `git push origin --delete <head>` |
 | A `gh api` review with an unreadable `event` | `this review's verdict is not on the command line (--input or @file), so it asks as a write to o/r (r-7k2m). Write the verdict plainly:` | `-f event=COMMENT` |
 | The launch disclosure, one line per repository | `github-broker: acme/app (origin): create_pr; working set: comment, edit run (shipped default), merge runs; all: comment_issues runs, merge asks; working set: 2 PRs, 1 issue` then `github-broker: acme/infra (repos.infra): dispatch deploy.yml runs; every other write asks` then `github-broker: mschulkind/dotfiles: read only (repos.dotfiles)` | — |
@@ -280,7 +298,8 @@ published release is public, notifies watchers and runs the release workflows.
 
 **Still refused under every grant** ([GW-D55](#GW-D55)): a repository's settings, secrets, variables,
 deploy keys, rulesets, branch protection and collaborators; archive, transfer and `repo delete`; any
-delete (`DELETE`, a `delete` verb, `--delete-last`, `--delete-branch`, `item-delete`); raw GraphQL.
+delete (`DELETE`, a `delete` verb, `--delete-last`, `--delete-branch`, `item-delete` — including REST
+`DELETE` under `assignees` or `requested_reviewers`, [OQ-GW16](#decision-ledger)); raw GraphQL.
 
 Not covered here: git's working set, whose line is the branch
 ([`git-broker.md` §5.1](../reference/git-broker.md#the-working-set)), though git takes the
@@ -631,9 +650,10 @@ identity and stay subject to the live scope and the read grant.
   broker does. Another named-host source keeps today's reach for unqualified lines; the
   `[repos.<name>]` tables serve every named-host source.
 - A pattern `repo` lowers one grant per line with the pattern as its repository, marked as a pattern, and the broker matches a marked grant by whole segments behind the scope and read floor. A grant an older gate recorded on a pattern matched no command and still matches none; a pattern grant covers only when the gate approved it as one, from a named table, and a new one shows at the gate as added and asks. A user `repo` is required.
-- At this shipped slice, a scoped ceiling lists write capabilities. Read stays in `[allow.<broker>] always`,
-  and is refused under a name, naming that line. This read bound is superseded in the proposed
-  [shared policy](scoped-broker-policy.md#SBP-D3), not yet in code.
+- In the 2026-11-12 slice, a scoped ceiling listed write capabilities only, with read staying in
+  `[allow.<broker>] always` and refused under a name. That read bound was superseded by
+  [SBP-D3](scoped-broker-policy.md#SBP-D3) and is now built in config (`35524a7f4`) and mediated by
+  `github-broker` (`1a8f86dda`).
 - Git lines under a name are refused, naming `yolo request git`.
 - The migration preserves the writes on listed repositories and on remotes other than `origin`,
   the latter as lines of a table named for the remote. A workspace with no old spelling is not
@@ -641,34 +661,7 @@ identity and stay subject to the live scope and the read grant.
 
 ## Open Questions
 
-<a id="OQ-GW16"></a>
-
-1. 💬 **OQ-GW16: Is a REST `DELETE` that removes an assignee or a requested reviewer an edit, or refused?**
-
-   Kurt's agent assigned itself to issue #70 and now wants off it. `gh issue edit 70
-   --remove-assignee @me` is an edit and runs on a working-set item. The same change through
-   `gh api -X DELETE repos/acme/app/issues/70/assignees -f assignees[]=agent` meets two rules that
-   disagree: [§1](#1-the-cells) lists "writes under `pulls/{n}/requested_reviewers` and
-   `issues/{n}/assignees`" as edits, and [GW-D55](#GW-D55) refuses "any delete (`DELETE`, …)" under
-   every grant. The built classifier makes such a `DELETE` ask, as a repository write, until this is
-   ruled; it deletes no object, only a person from a list.
-
-   - **A. Refused, as GW-D55 reads.** Every `DELETE` method is refused, whatever it removes; the
-     `gh issue edit` and `gh pr edit` spellings of the same change stay edits. One rule with no
-     exception, at the cost of one REST spelling.
-   - **B. An edit, as [§1](#1-the-cells) reads.** A `DELETE` of `assignees` or `requested_reviewers` under an item
-     is that item's `edit_*` cell; every other `DELETE` is refused. Both spellings of one change
-     mean the same, at the cost of an exception in GW-D55.
-
-   <!-- vantage: question id=OQ-GW16 leaning="A. Refused: the gh edit commands already make the same change as an edit, so the REST spelling buys nothing, and 'any delete is refused' stays a rule a reader can hold without a list of exceptions." -->
-
-   _Leaning:_ **A.** The `gh` edit commands already make the same change as an edit, so the REST
-   spelling buys nothing, and "any delete is refused" stays a rule with no list of exceptions.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-The ruled questions are in the [Decision Ledger](#decision-ledger).
+None. The ruled and designer-settled questions are in the [Decision Ledger](#decision-ledger).
 
 ## Decision Ledger
 
@@ -679,7 +672,7 @@ The ruled questions are in the [Decision Ledger](#decision-ledger).
 | <a id="GW-D4"></a>GW-D4 | `pr review --request-changes`, and the `REQUEST_CHANGES` event, are an edit; a comment changes nothing but adds words | 2026-10-30 | [§1](#1-the-cells) | built 2026-11-12 ([plan](github-write-scopes-plan.md) Task 1; `TestTargetOfNamesTheCellVerb`) |
 | <a id="GW-D5"></a>GW-D5 | Every `pr merge` invocation is merge, `--auto` and `--disable-auto` included; `--delete-branch` is excepted by [GW-D56](#GW-D56) | 2026-10-30 | [§1](#1-the-cells) | built 2026-11-12 ([plan](github-write-scopes-plan.md) Task 1; `TestTargetOfNamesTheCellVerb`) |
 | <a id="GW-D7"></a>GW-D7 | The local file merges after the project file for `requests.github`, as for every key; the last file wins per cell | 2026-10-30 | [§2](#2-the-ceiling-and-the-ask) | — |
-| <a id="GW-D8"></a>GW-D8 | **Superseded by [SBP-D3](scoped-broker-policy.md#SBP-D3), 2026-11-17; remains the shipped baseline.** `requests.github.read = "ask"` is a `yolo check` error naming `yolo pack remove github`; `packs` has no per-project form | 2026-10-30 | [§2](#2-the-ceiling-and-the-ask) | — |
+| <a id="GW-D8"></a>GW-D8 | **Superseded by [SBP-D3](scoped-broker-policy.md#SBP-D3), 2026-11-17; superseded in code 2026-12-02 (`35524a7f4`, `1a8f86dda`).** `requests.github.read = "ask"` was a `yolo check` error naming `yolo pack remove github`; `packs` has no per-project form | 2026-10-30 | [§2](#2-the-ceiling-and-the-ask) | superseded in code (`35524a7f4`, `1a8f86dda`) |
 | <a id="GW-D10"></a>GW-D10 | A timed grant (`--for`, at most 24 hours) covers the request's cell on its item and no other cell | 2026-10-30 | [§3](#3-the-working-set) | partly, 2026-11-12: a timed answer on an approval covers that approval alone (`TestAWorkingSetPRRunsItsShippedCellsAndAsksForAnApproval`); every other cell's is [plan](github-write-scopes-plan.md) Task 5 |
 | <a id="GW-D13"></a>GW-D13 | A covered write is audited with the covering cell's path and, for a working-set item, the entry's id; the launch disclosure names the cells that run and the cells that ask, marking shipped defaults | 2026-10-30 | [§5](#5-every-stop-names-its-next-step) | partly, 2026-11-12: a write a working-set cell covers is audited with the cell's path (`working_set.comment_prs`); the entry's id was already recorded. The launch disclosure is [plan](github-write-scopes-plan.md) Task 7 |
 | <a id="GW-D14"></a>GW-D14 | **Renamed and widened by [GW-D78](#GW-D78):** the kind is `runs`, which also covers reruns and cancels. **Maintainer's ask:** *"I want you to improve the broker so dispatch is possible. then we'll modify my config to allow it, relaunch, and have you dispatch it."* The `dispatch-workflow` grant names a repository and one workflow file name (or `*`); readable spelling `allow.github.on_request = ["dispatch_workflows"]`, `requests.github.dispatch_workflows = ["<file>"]`. It covers only `gh workflow run <file>` and `gh api` POST `repos/{o}/{r}/actions/workflows/{file}/dispatches` with no query or fragment, no `--input`, and exactly one field rooted at `ref`, on the repository's default branch only (`--ref` omitted, the branch's name, or `refs/heads/<name>`, read by the broker's own `gh api repos/{o}/{r}`); the argv that runs is pinned to `refs/heads/<default>`, so neither gh's own lookup nor a tag of the same name can change it. A workflow by id or display name, other refs (unless [GW-D49](#GW-D49)), `run rerun`, `run cancel`, `workflow enable`/`disable` ask. Authorized under the store's transaction lock with the grant re-read, audited under `dispatch-workflow`. Residual: the default-branch read is just before the transaction, and a workspace that may push the default branch can change the workflow it dispatches | 2026-10-31 | [§7](#7-repository-level-grants-and-what-is-refused-outright) | built |
@@ -744,5 +737,6 @@ The ruled questions are in the [Decision Ledger](#decision-ledger).
 | <a id="GW-D77"></a>GW-D77 | **The verbs and the refusals for [GW-D76](#GW-D76).** The first word after `yolo request` or `yolo allow` is the key path, `requests` or `allow` left out: `yolo request repos <name> <host>/<path> [--local]` declares; `yolo request repos.<name> <git key> [resource]` writes `[repos.<name>.requests]`; `yolo request repos.<name>.github <key> [resource]` writes `[repos.<name>.requests.github]`; `yolo allow repos <name> <host>/<path>` and `yolo allow repos.<name>.github on_request <token>` (or `always`, and `repos.<name>` for git) on the host. A line under a name neither declared nor a remote is refused naming `yolo request repos`; `repos` is a word of both verbs ahead of every source, so no pack may be named it. `requests.<source>.repos` is refused at load naming `[repos.<name>]` `repo = "github.com/OWNER/REPO"` and `yolo config migrate`, and `yolo request github repos` naming `yolo request repos`, through the rename table (`internal/config/renames.go`); the `repository`, `[repositories]` and `for` spellings were never built and need none. **`origin`'s GitHub lines have one home**, applying [GW-D69](#GW-D69): `[repos.origin.requests.github]` says what the unqualified `[requests.github]` says ([OQ-GW13](#OQ-GW13)) and is refused naming it; `[repos.origin.requests]` git lines mean `origin` alone, which unqualified `[requests.git]` (every remote) cannot say, and are accepted. Supersedes [GW-D74](#GW-D74) | 2026-11-03 | [§8](#8-which-repository-a-line-is-for) | partly, 2026-11-12 (`0121997f1`): `yolo request repos`, `yolo request repos.<name>.github`, `yolo allow repos`, `yolo allow repos.<name>.github` and the refusals are built (`TestRequestReposDeclaresANamedRepository`, `TestAllowReposDeclaresAUserNameAndItsScopedCeiling`). Not built: the Git-key forms |
 | <a id="GW-D78"></a>GW-D78 | **Owner, 2026-11-06:** *"Do we really need 'Cancel Run'? Is that really so different than starting a run? Can we just have 'Runs' be a category?"* The `dispatch-workflow` kind becomes **`runs`** (readable `allow.github.on_request = ["runs"]`, `requests.github.runs = ["<file>"]`, `yolo request github runs <file>`), and one grant naming a workflow file or `*` on a repository covers three things unasked: a dispatch on the default branch exactly as [GW-D14](#GW-D14) rules it; `gh run rerun <id>` (with `--failed`, `--debug`, or `--job <id>` in place of the id) of a run the broker reads (`repos/{o}/{r}/actions/runs/{id}`, through `actions/jobs/{id}` for `--job`) to have `head_repository` the repository itself, `head_branch` its default branch and `path` `.github/workflows/<file>` with a file the grant names, since a rerun executes its own commit's workflow file and that is the default branch's; and `gh run cancel <id>` of any run in the repository, under any `runs` grant on it, since cancelling executes no code. A rerun of another branch or a fork, `workflow enable`/`disable`, `run delete` and the `gh api` spellings of rerun and cancel still ask; `approve-run` stays its own kind. The former spellings `dispatch-workflow` and `dispatch_workflows` are read as `runs` wherever a file, a scope file or a verb writes them, so an existing grant keeps working and now also reruns and cancels, the widening the owner's question rules; nothing is rewritten. Supersedes [GW-D51](#GW-D51) | 2026-11-06 | [§7](#7-repository-level-grants-and-what-is-refused-outright) | built |
 | <a id="GW-D79"></a>GW-D79 | **Implementation decision: repository binding is the first buildable slice of the ruled contract.** Build the GitHub side of repository binding first, ahead of the work-kind cells and the Git tables: unqualified `[requests.github]` lines lower to origin's concrete identity only; other repositories enter by `[repos.<name>]`, read-only unless their own table asks; the user's `[repos.<name>.allow.github]` is additive; a scalar `repo` retargets a name behind a fresh identity gate; `requests.github.repos` migrates with grant equality, printing retained writes. Engineering sequencing of [OQ-GW13](#OQ-GW13), [OQ-GW15](#OQ-GW15) and [GW-D75](#GW-D75); no new policy. This workspace's boundary is `mschulkind-oss/yolo-jail` only (owner, 2026-11-12); the design changes no active grant or configuration file. | 2026-11-12 | [§8](#8-which-repository-a-line-is-for), [first slice](#current-support-and-the-repository-only-first-slice) | built 2026-11-12 (`0121997f1`); pinned by `TestUnqualifiedGitHubRequestsLowerToOriginOnly` and `TestANamedRepositoryIsApprovedAtTheGateAndReachesTheBroker`. This workspace's own files are unchanged |
-| <a id="GW-D80"></a>GW-D80 | **Read bound superseded by [SBP-D3](scoped-broker-policy.md#SBP-D3), 2026-11-17; other bounds stand and shipped code is unchanged.** **Implementation decision: the first slice's bounds**, found completing [the plan](github-repository-binding-plan.md) against the tree; each refuses or keeps today's behavior, and none widens. Origin-only lowering applies to a broker whose declaration opts in (`unqualified_requests = "origin"`, declared by the shipped `github` broker), so another named-host source keeps today's reach; a pattern `repo` lowers one grant per line with the pattern as its repository, marked as a pattern (`RepoPattern`) and matched by whole segments in the broker only when marked, since a grant on a pattern matched nothing before and a recorded one stays inert, so the gate asks once for a named table's pattern; a user `repo` is required; a scoped ceiling lists write capabilities only, read staying in `[allow.<broker>] always`; Git lines under a name are refused until the Git tables are built; the migration preserves the writes on listed repositories and on remotes other than `origin`, and leaves a workspace with no old spelling unwritten; a legacy `"*"` repository grant, and a legacy pattern entry or pattern grant, is not converted, its old file kept and still read (a correction of the premise that a pattern entry converts as read scope as before: the readable path refuses that read, and the record cannot make an inert grant equal to a live one). A stored approval is not effective once its request is no longer lowered: the record is a comparison baseline, and a running jail's scope changes only at a fresh launch or `yolo config apply` | 2026-11-12 | [first slice](#current-support-and-the-repository-only-first-slice) | built 2026-11-12 (`0121997f1`) |
+| <a id="GW-D80"></a>GW-D80 | **Read bound superseded by [SBP-D3](scoped-broker-policy.md#SBP-D3), 2026-11-17, and in code 2026-12-02 (`35524a7f4`, `1a8f86dda`); other bounds stand.** **Implementation decision: the first slice's bounds**, found completing [the plan](github-repository-binding-plan.md) against the tree; each refuses or keeps today's behavior, and none widens. Origin-only lowering applies to a broker whose declaration opts in (`unqualified_requests = "origin"`, declared by the shipped `github` broker), so another named-host source keeps today's reach; a pattern `repo` lowers one grant per line with the pattern as its repository, marked as a pattern (`RepoPattern`) and matched by whole segments in the broker only when marked, since a grant on a pattern matched nothing before and a recorded one stays inert, so the gate asks once for a named table's pattern; a user `repo` is required; a scoped ceiling listed write capabilities only until [SBP-D3](scoped-broker-policy.md#SBP-D3) landed; Git lines under a name are refused until the Git tables are built; the migration preserves the writes on listed repositories and on remotes other than `origin`, and leaves a workspace with no old spelling unwritten; a legacy `"*"` repository grant, and a legacy pattern entry or pattern grant, is not converted, its old file kept and still read (a correction of the premise that a pattern entry converts as read scope as before: the readable path refuses that read, and the record cannot make an inert grant equal to a live one). A stored approval is not effective once its request is no longer lowered: the record is a comparison baseline, and a running jail's scope changes only at a fresh launch or `yolo config apply` | 2026-11-12 | [first slice](#current-support-and-the-repository-only-first-slice) | built 2026-11-12 (`0121997f1`); read bound superseded 2026-12-02 (`35524a7f4`, `1a8f86dda`) |
 | <a id="GW-D81"></a>GW-D81 | **Implementation decision: the cells reach the broker through the scope file.** Each cell a workspace's merged tables set, `true`, `"ask"` or `false`, and each user `always` cell token, lowers to a `cell` grant in the launch's scope file on the repository identity its table names, beside the capability grants, with the cell's path and value; the gate shows a `true` and asks for its `y`, and shows the removal of an `"ask"` or a `false` as a widening. The broker reads the live scope file under the store lock, as it does `create_pr` ([§4](#4-how-one-call-resolves)). Chosen over a workspace fact the broker reads from config directly, which no other grant does and which would let a file edit change a running jail's writes without the gate. Shipped defaults are not lowered: the broker holds them, so an old scope file means today's defaults | 2026-11-12 | [§4](#4-how-one-call-resolves) | — |
+| <a id="OQ-GW16"></a>[OQ-GW16](#OQ-GW16) | *Designer decision (reversible; the owner may overturn), Option A.* **Every REST `DELETE` is refused under every grant ([GW-D55](#GW-D55)), with no exception for `pulls/{n}/requested_reviewers` or `issues/{n}/assignees`.** [§1](#1-the-cells)'s REST edit row covers `POST` writes under those sub-resources only; `gh issue edit --remove-assignee` and `gh pr edit --remove-reviewer` remain `edit_*` edits, and a refused REST `DELETE` on those sub-resources names those commands as its next step. Rejected alternative: Option B (treating `DELETE` of `assignees`/`requested_reviewers` as `edit_*`), rejected because the `gh` edit commands already cover the same change as edits and keeping "any delete is refused" exception-free is simpler to hold and audit | 2026-12-02 | [§1](#1-the-cells), [§5](#5-every-stop-names-its-next-step), [§7](#7-repository-level-grants-and-what-is-refused-outright) | partly (Task 1, `12eee4656`): REST `DELETE` currently asks as a repository write rather than running as `edit_*`; hard refusal lands with [GW-D55](#GW-D55) in [plan](github-write-scopes-plan.md) Task 8 |
