@@ -402,7 +402,14 @@ func LaunchPreconditions() []Precondition {
 // order, asking nothing after it — a later probe answers a question the refusal has already
 // made moot, and the ACL probe in particular is a subprocess.
 func unmetLaunchPrecondition(p LaunchProbes, workspace string) (Precondition, bool) {
+	return unmetLaunchPreconditionFor(p, workspace, false)
+}
+
+func unmetLaunchPreconditionFor(p LaunchProbes, workspace string, unconfined bool) (Precondition, bool) {
 	for _, c := range LaunchPreconditions() {
+		if unconfined && c.ID == PreconditionSeatbelt {
+			continue
+		}
 		if !c.Holds(p, workspace) {
 			return c, true
 		}

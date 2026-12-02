@@ -170,7 +170,9 @@ func ProvisionArgv(runAs RunAs, script, profilePath, envFile string,
 	// wrapping it in the env-file reader is not belt-and-braces — a stage that skipped the
 	// wrap would install against a different environment than the agent then runs in.
 	out = append(out, sandboxEnvPairs(runAs.homes(home), runAs.user(user), sandboxPathForHomes(runAs.homes(home), pathPrefix, guestBinDir), envFile)...)
-	out = append(out, "/usr/bin/sandbox-exec", "-f", profilePath, "--")
+	if profilePath != "" {
+		out = append(out, "/usr/bin/sandbox-exec", "-f", profilePath, "--")
+	}
 	if guestBinDir == "" {
 		guestBinDir = filepath.Dir(StagedYoloPath(""))
 	}

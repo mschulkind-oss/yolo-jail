@@ -1440,7 +1440,9 @@ func LaunchArgvWithGuard(runAs RunAs, agentArgv []string, profilePath, envFile s
 	// Homebrew's. PlanInvariants pins the absence on both argvs.
 	out := runAs.Argv(true, "-i")
 	out = append(out, envPairs...)
-	out = append(out, "/usr/bin/sandbox-exec", "-f", profilePath, "--")
+	if profilePath != "" {
+		out = append(out, "/usr/bin/sandbox-exec", "-f", profilePath, "--")
+	}
 	session := append(guard.Argv(stagedYolo), "/bin/zsh", "-c", inner)
 	out = append(out, ExecWithEnvFile(envFile, session)...)
 	return out

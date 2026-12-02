@@ -779,12 +779,13 @@ func CacheRelocationProbeFile(target, sessionID string) string {
 func CacheRelocationWriteProbe(runAs RunAs, r CacheRelocation, profilePath, sessionID, user string) CacheRelocationProbe {
 	user = runAs.user(user)
 	home := runAs.homes("").Home
-	return CacheRelocationProbe{Relocation: r, Access: cacheRelocationProfileAccess, Argv: runAs.Argv(false,
-		"-i", "HOME="+home, "USER="+user,
-		"PATH=/usr/bin:/bin", "/usr/bin/sandbox-exec", "-f", profilePath, "--",
-		"/bin/sh", "-c", `: > "$1" && exec `+rmBin+` -f "$1"`, "sh",
-		CacheRelocationProbeFile(r.Target, sessionID),
-	)}
+	args := []string{"-i", "HOME=" + home, "USER=" + user, "PATH=/usr/bin:/bin"}
+	if profilePath != "" {
+		args = append(args, "/usr/bin/sandbox-exec", "-f", profilePath, "--")
+	}
+	args = append(args, "/bin/sh", "-c", `: > "$1" && exec `+rmBin+` -f "$1"`, "sh",
+		CacheRelocationProbeFile(r.Target, sessionID))
+	return CacheRelocationProbe{Relocation: r, Access: cacheRelocationProfileAccess, Argv: runAs.Argv(false, args...)}
 }
 
 // CacheRelocationRefusalMessage is the launch's message for the relocation probes that failed,
@@ -883,13 +884,15 @@ func cacheRelocationProblems(plan RunPlan) []string {
 	for _, r := range plan.CacheRelocations {
 		name := "the cache relocation ~/.cache/" + r.Subdir + " (" + r.Target + ")"
 		clause := "(subpath " + sbplStr(r.Target) + ")"
-		if !strings.Contains(read, clause) {
-			problems = append(problems, name+" has no read allow in the Seatbelt profile; the "+
-				"agent would see the link and be refused everything behind it")
-		}
-		if !strings.Contains(write, clause) {
-			problems = append(problems, name+" has no write allow in the Seatbelt profile; "+
-				"every cache write through the link would be refused")
+		if !plan.Unconfined {
+			if !strings.Contains(read, clause) {
+				problems = append(problems, name+" has no read allow in the Seatbelt profile; the "+
+					"agent would see the link and be refused everything behind it")
+			}
+			if !strings.Contains(write, clause) {
+				problems = append(problems, name+" has no write allow in the Seatbelt profile; "+
+					"every cache write through the link would be refused")
+			}
 		}
 		if links[r.Subdir] != r.Target {
 			problems = append(problems, name+" is not named to the bootstrap ("+
@@ -1124,17 +1127,19 @@ func contextLinkProblems(plan RunPlan) []string {
 	for _, l := range plan.ContextLinks {
 		name := "the context mount at " + l.Dest + " (" + l.Source + ")"
 		clause := "(subpath " + sbplStr(l.Source) + ")"
-		if !strings.Contains(read, clause) {
-			problems = append(problems, name+" has no read allow in the Seatbelt profile; the "+
-				"agent would see the link and be refused everything behind it")
-		}
-		if l.RW && !strings.Contains(write, clause) {
-			problems = append(problems, name+" is read-write and the Seatbelt profile allows "+
-				"no write to its source")
-		}
-		if !l.RW && !strings.Contains(deny, clause) {
-			problems = append(problems, name+" is read-only and the Seatbelt profile does not "+
-				"deny writes to its source")
+		if !plan.Unconfined {
+			if !strings.Contains(read, clause) {
+				problems = append(problems, name+" has no read allow in the Seatbelt profile; the "+
+					"agent would see the link and be refused everything behind it")
+			}
+			if l.RW && !strings.Contains(write, clause) {
+				problems = append(problems, name+" is read-write and the Seatbelt profile allows "+
+					"no write to its source")
+			}
+			if !l.RW && !strings.Contains(deny, clause) {
+				problems = append(problems, name+" is read-only and the Seatbelt profile does not "+
+					"deny writes to its source")
+			}
 		}
 		if plan.ContextDir == "" || !stagesContextLink(plan.StageCommands, plan.ContextDir, l) {
 			problems = append(problems, name+" is not staged as a link in the context dir; "+

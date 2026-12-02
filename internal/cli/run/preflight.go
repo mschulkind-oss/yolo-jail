@@ -13,6 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
@@ -186,7 +187,11 @@ func (o *Options) resolveRuntime(cfg *jsonx.OrderedMap) (string, bool) {
 			return "", false
 		}
 	}
-	return o.validateExplicitRuntime(o.Setup.Backend(), "setup "+o.Setup.Name)
+	rt := o.Setup.Backend()
+	if rt == "" && o.Setup.Confinement == setup.ConfinementHost && o.Setup.RunAs == setup.RunAsYoloAccount {
+		rt = "macos-user"
+	}
+	return o.validateExplicitRuntime(rt, "setup "+o.Setup.Name)
 }
 
 // validateExplicitRuntime gates the setup's runtime (source names the setup). Native runtimes

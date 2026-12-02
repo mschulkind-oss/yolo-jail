@@ -104,6 +104,10 @@ type Options struct {
 	// door's macos-user handler (cli.runRun), which reads who the sandbox runs as from it. nil
 	// outside the front door.
 	SetupRef *SetupRef
+	// AllowHostSetup is set only by `yolo host` when dispatching `host-yolo-account` through
+	// the macos-user launch pipeline (SUP-D5). Never set by `yolo run`, so `yolo --setup
+	// host-yolo-account` continues to refuse.
+	AllowHostSetup bool
 	// setupOS overrides the OS the setup gate judges the built-ins for ("" = the platform's,
 	// from IsMacOS). A test seam only: a Linux test reaches the macos-user arm through a
 	// Seatbelt setup, judged as on a Mac.

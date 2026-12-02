@@ -1391,6 +1391,10 @@ func runRun(args []string) int {
 	// this field is what additionally makes the report PRINT, which an inherited
 	// YOLO_VERBOSE=1 must not do (D12, docs/reference/perf-logging.md).
 	opts.Verbose = explicitVerbose()
+	return wireAndLaunchRunPipeline(opts)
+}
+
+func wireAndLaunchRunPipeline(opts run.Options) int {
 	// The collector is built INSIDE the pipeline, and Options crosses that seam by value, so the
 	// front door is handed it through this ref (run.PerfRef): read by the title restore below,
 	// after Run returns, and by the macos-user handler while Run runs. Unconditional, since the
@@ -1645,6 +1649,7 @@ func macosUserRun(cfg *jsonx.OrderedMap, workspace string, agents, agentArgv []s
 			// Who the sandbox runs as (the setup's run_as), and the invoking user the run-as-you mode
 			// runs with; the account mode reads neither of the last two.
 			Mode:           who.Mode,
+			Unconfined:     who.Setup.Confinement == setup.ConfinementHost,
 			Setup:          who.Setup,
 			SetupSource:    who.SetupSource,
 			HostHome:       who.HostHome,

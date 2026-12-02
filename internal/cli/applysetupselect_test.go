@@ -2,11 +2,15 @@ package cli
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // applysetupselect_test.go pins `yolo apply`'s selection: with no --setup it acts for the setup a
@@ -53,33 +57,56 @@ func TestApplyWithoutSetupActsForTheSelectedSetup(t *testing.T) {
 	}
 }
 
-// TestHostYoloAccountIsRefusedAlikeByEveryVerb: `--setup host-yolo-account` is not built, and
-// apply and the config verbs refuse it with the words `yolo host` uses, instead of answering
-// for the real home as host-self would. On a Mac, where only the run_as stops it.
-func TestHostYoloAccountIsRefusedAlikeByEveryVerb(t *testing.T) {
-	home, _ := withHomeAndCwd(t)
+// TestHostYoloAccountOnLinuxAndDarwin: on Linux every verb refuses `host-yolo-account`
+// (no yolo account on Linux); on macOS `yolo host`, `yolo apply`, and `yolo config` all accept
+// it as workspace-scoped rather than touching the user's real home.
+func TestHostYoloAccountOnLinuxAndDarwin(t *testing.T) {
+	home, ws := withHomeAndCwd(t)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("YOLO_RUNTIME", "")
 	t.Setenv("YOLO_SETUP", "")
-	onPlatform(t, true) // on Linux every verb refuses it sooner: Linux has no yolo account
-	want := hostYoloAccountRefusal("host-yolo-account")
-
-	var hostErr bytes.Buffer
-	if _, rc := resolveHostSetup("host-yolo-account", func(string) string { return "" }, "darwin", &hostErr); rc == 0 ||
-		!strings.Contains(hostErr.String(), want) {
-		t.Fatalf("yolo host did not refuse host-yolo-account with the shared words (rc %d):\n%s", rc, hostErr.String())
+	if err := os.WriteFile(filepath.Join(ws, paths.WorkspaceConfigTOMLName), []byte(""), 0o644); err != nil {
+		t.Fatal(err)
 	}
 
-	var out, errw bytes.Buffer
-	if rc := applyMain([]string{"--setup", "host-yolo-account"}, &out, &errw, false, nil); rc != 2 ||
-		!strings.Contains(errw.String(), want) {
-		t.Errorf("apply --setup host-yolo-account rc=%d, want 2 and the shared refusal:\n%s%s", rc, out.String(), errw.String())
+	// Linux: refused everywhere.
+	onPlatform(t, false)
+	var linuxHostErr bytes.Buffer
+	if _, rc := resolveHostSetup("host-yolo-account", func(string) string { return "" }, "linux", &linuxHostErr); rc == 0 ||
+		!strings.Contains(linuxHostErr.String(), "is not built yet on Linux") {
+		t.Fatalf("linux yolo host did not refuse host-yolo-account (rc %d):\n%s", rc, linuxHostErr.String())
+	}
+	var linuxOut, linuxErr bytes.Buffer
+	if rc := applyMain([]string{"--setup", "host-yolo-account"}, &linuxOut, &linuxErr, false, nil); rc != 2 ||
+		!strings.Contains(linuxErr.String(), "is not built yet on Linux") {
+		t.Errorf("linux apply --setup host-yolo-account rc=%d, want 2:\n%s%s", rc, linuxOut.String(), linuxErr.String())
+	}
+	if _, refusal := resolveConfigTarget("host-yolo-account"); !strings.Contains(refusal, "is not built yet on Linux") {
+		t.Errorf("linux config --setup host-yolo-account refusal = %q", refusal)
 	}
 
-	if _, refusal := resolveConfigTarget("host-yolo-account"); refusal != want {
-		t.Errorf("config --setup host-yolo-account refusal = %q, want %q", refusal, want)
+	// Darwin: accepted by host, workspace-scoped by apply and config.
+	onPlatform(t, true)
+	var darwinHostErr bytes.Buffer
+	s, rc := resolveHostSetup("host-yolo-account", func(string) string { return "" }, "darwin", &darwinHostErr)
+	if rc != 0 || s.Name != "host-yolo-account" {
+		t.Fatalf("darwin resolveHostSetup = (%+v, %d), err:\n%s", s, rc, darwinHostErr.String())
 	}
-	if tgt, refusal := resolveConfigTarget("host-self"); refusal != "" || tgt.notch != render.KindHost {
-		t.Errorf("host-self is still the real home's target: %+v %q", tgt, refusal)
+
+	var darwinOut, darwinErr bytes.Buffer
+	if rc := applyMain([]string{"--setup", "host-yolo-account"}, &darwinOut, &darwinErr, false, nil); rc != 0 ||
+		!strings.Contains(darwinOut.String(), "yolo host --setup host-yolo-account") {
+		t.Errorf("darwin apply --setup host-yolo-account rc=%d, out=%q err=%q", rc, darwinOut.String(), darwinErr.String())
+	}
+
+	tgt, refusal := resolveConfigTarget("host-yolo-account")
+	if refusal != "" || tgt.notch != render.KindJail {
+		t.Errorf("darwin config --setup host-yolo-account = (%+v, %q), want KindJail", tgt, refusal)
+	}
+	if wantHome := run.HomeFor(ws, setup.MustBuiltIn("host-yolo-account")); tgt.home != wantHome {
+		t.Errorf("darwin config --setup host-yolo-account home = %q, want %q", tgt.home, wantHome)
+	}
+	if hostTgt, hostRefusal := resolveConfigTarget("host-self"); hostRefusal != "" || hostTgt.notch != render.KindHost {
+		t.Errorf("host-self is still the real home's target: %+v %q", hostTgt, hostRefusal)
 	}
 }

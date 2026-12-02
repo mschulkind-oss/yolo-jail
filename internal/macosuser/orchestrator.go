@@ -321,6 +321,9 @@ type Options struct {
 	// file and guest daemons; "" when tracing is off or not acquired.
 	TraceContext string
 	DryRun       bool
+	// Unconfined is true for host-yolo-account (SUP-D5): runs the account plan with no Seatbelt
+	// profile or `/usr/bin/sandbox-exec` prefix.
+	Unconfined bool
 	// SessionID is this session's id (sessionfiles.go), minted by RunMacosUser after a dry run
 	// has returned; "" plans with SessionPlaceholder. LaunchID is the unified launch id
 	// (L-<UTC>-<hash>, JH-D5/JH-D6). CATrust is the TLS trust RunMacosUser
@@ -786,7 +789,7 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 		selfExe, opts.HostPackRoot, overlay, opts.HostCtx, env, darwin,
 		opts.BlockedTools, opts.JailDaemons, floors, programs,
 		PlanSession{ID: opts.SessionID, LaunchID: opts.LaunchID, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
-			Fonts: opts.Fonts, Mode: opts.Mode, HostHome: opts.HostHome, HostUser: opts.HostUser,
+			Fonts: opts.Fonts, Mode: opts.Mode, Unconfined: opts.Unconfined, HostHome: opts.HostHome, HostUser: opts.HostUser,
 			DarwinUserTempDir: deps.darwinUserTempDir(opts.Mode), SharedTmp: opts.SharedTmp})
 }
 
@@ -1061,7 +1064,7 @@ func RunMacosUser(deps Deps, opts Options) int {
 			out.print(refusal)
 			return 1
 		}
-	} else if c, unmet := unmetLaunchPrecondition(deps.launchProbes(), opts.Workspace); unmet {
+	} else if c, unmet := unmetLaunchPreconditionFor(deps.launchProbes(), opts.Workspace, opts.Unconfined); unmet {
 		out.print(c.Refusal(opts.Workspace))
 		return 1
 	}
@@ -1364,14 +1367,16 @@ func RunMacosUser(deps Deps, opts Options) int {
 	// 2. Write the Seatbelt profile (0444, the host user's) + stage entrypoint. Its removal is
 	// deferred FIRST, so it runs whether the write succeeded or failed half-way: no launch
 	// used to remove its profile, and every one left a file behind.
-	defer func() { teardown.remove(plan.ProfileRemoveCommands) }()
-	steps.begin("install_profile")
-	if !deps.WriteHostFile(plan.ProfilePath, plan.Seatbelt, 0o444) {
-		if rc, ending := deps.ending(); ending {
-			return rc
+	if !plan.Unconfined && plan.ProfilePath != "" {
+		defer func() { teardown.remove(plan.ProfileRemoveCommands) }()
+		steps.begin("install_profile")
+		if !deps.WriteHostFile(plan.ProfilePath, plan.Seatbelt, 0o444) {
+			if rc, ending := deps.ending(); ending {
+				return rc
+			}
+			out.printf("[bold red]Could not write Seatbelt profile %s", plan.ProfilePath)
+			return 1
 		}
-		out.printf("[bold red]Could not write Seatbelt profile %s", plan.ProfilePath)
-		return 1
 	}
 	// 2.1 ONE REAL WRITE PER CACHE RELOCATION, under the profile just installed
 	// (CacheRelocationWriteProbe): what the DAC preflight cannot ask — whether the profile's allow
@@ -1575,6 +1580,9 @@ func loopbackDisclosure(plan RunPlan) string {
 // denies or allows by default, and its size; with verbose, the profile itself follows. The path
 // is the file sandbox-exec reads for this session, removed when the session ends.
 func seatbeltDisclosure(plan RunPlan, verbose bool) string {
+	if plan.Unconfined {
+		return "sandbox: host-yolo-account runs the agent as the yolo account with no Seatbelt"
+	}
 	posture := "allow-default with targeted denies"
 	if strings.Contains(plan.Seatbelt, "(deny default)") {
 		posture = "deny-default"
@@ -2103,7 +2111,11 @@ func PrintPlan(w io.Writer, plan RunPlan, problems []string) {
 		p.printf("  [dim]%s is the id each launch mints, so no two terminals in this workspace "+
 			"share a file below[/dim]", SessionPlaceholder)
 	}
-	p.printf("profile:     %s", plan.ProfilePath)
+	if plan.Unconfined {
+		p.print("profile:     [dim]none (unconfined — host-yolo-account)[/dim]")
+	} else {
+		p.printf("profile:     %s", plan.ProfilePath)
+	}
 	p.printf("staged yolo: %s", plan.StagedYolo)
 	// Named even when empty: "this launch renders no packs" is the state that used to be
 	// indistinguishable from "packs work here", so the dry run has to say which one it is.
@@ -2279,7 +2291,9 @@ func PrintPlan(w io.Writer, plan RunPlan, problems []string) {
 	// task 5): every per-launch file is written and removed by the host user in the staging root
 	// it owns, so nothing here can ask for a password.
 	p.print("[bold]── as you (no sudo) ──[/bold]")
-	p.printf("  write %s  [dim](0444, content never on argv)[/dim]", shquote.QuoteDisplay(plan.ProfilePath))
+	if !plan.Unconfined && plan.ProfilePath != "" {
+		p.printf("  write %s  [dim](0444, content never on argv)[/dim]", shquote.QuoteDisplay(plan.ProfilePath))
+	}
 	for _, cmd := range plan.StageCommands {
 		p.print("  " + shquote.JoinDisplay(cmd))
 	}
@@ -2354,7 +2368,9 @@ func PrintPlan(w io.Writer, plan RunPlan, problems []string) {
 		p.print(strings.TrimRight(body, "\n"))
 		p.print("")
 	}
-	section("Seatbelt profile", plan.Seatbelt)
+	if !plan.Unconfined {
+		section("Seatbelt profile", plan.Seatbelt)
+	}
 	p.print("[bold]── bootstrap argv (self-exec as sandbox) ──[/bold]")
 	p.print("  " + shquote.JoinDisplay(plan.BootstrapArgv))
 	p.print("")

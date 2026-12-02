@@ -61,7 +61,9 @@ func ProbeServicesArgv(runAs RunAs, stagedYolo, profilePath, envFile, user, home
 	}
 	out := runAs.Argv(false, "-i")
 	out = append(out, sandboxEnvPairs(runAs.homes(home), runAs.user(user), sandboxPathForYoloHomes(runAs.homes(home), pathPrefix, stagedYolo), envFile)...)
-	out = append(out, "/usr/bin/sandbox-exec", "-f", profilePath, "--")
+	if profilePath != "" {
+		out = append(out, "/usr/bin/sandbox-exec", "-f", profilePath, "--")
+	}
 	out = append(out, ExecWithEnvFile(envFile, []string{stagedYolo, "internal", ProbeServicesVerb})...)
 	return out
 }
@@ -116,7 +118,7 @@ func serviceProbeInvariants(plan RunPlan) []string {
 			"and the plan runs no witness stage; an endpoint the sandbox cannot use would reach "+
 			"the agent unannounced (docs/reference/loopback-tls-reachability.md, OQ-R2)")
 	}
-	if !containsArgPair(argv, "/usr/bin/sandbox-exec", "-f", plan.ProfilePath) {
+	if !plan.Unconfined && !containsArgPair(argv, "/usr/bin/sandbox-exec", "-f", plan.ProfilePath) {
 		problems = append(problems, "the host-service witness does not run under `sandbox-exec -f "+
 			plan.ProfilePath+"`; unconfined, it would pass for an endpoint the agent cannot open")
 	}

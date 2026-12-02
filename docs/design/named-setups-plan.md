@@ -2,8 +2,8 @@
 title: "Plan: build named setups — one name chooses every wall"
 date: 2026-11-03
 status: accepted
-stage: DECIDED
-next: "The owner's Mac agent runs W-SU4's TestAppleContainer step as the Mac checks state; items 1 to 3 of Found on the Mac are fixed and re-ran clean on 2026-11-09"
+stage: BUILT
+next: "All 11 slices built (slice 8 host-yolo-account built 2026-12-02); post-landing Mac witness W-SU3 remains per SUP-D50"
 tags: [plan, setups, confinement, macos-user, seatbelt, podman, apple-container]
 summary: "The build hand-off for named setups: eleven slices, in order, each with its files, its red test, its gates and its fences. A new stdlib-only package internal/setup holds the model; the launch resolves one setup and derives from it the three values the pipeline already consumes (the render Kind, the backend string, the macos-user Mode); the old keys, flag and env var are refused naming their replacements; homes and run state move under <project>/.yolo/setups/<name>/ keyed by a setup-qualified jail name; host-yolo-account runs the account plan with no Seatbelt. Mac-only checks are witnesses for the owner's Mac agent."
 vantage:

@@ -110,7 +110,6 @@ func TestHostVerbRefusesWhatItCannotHonorByName(t *testing.T) {
 			"setup \"seatbelt-self\" has walls, and `yolo host` runs only a setup without them. " +
 				"Run that one as a launch:\n    yolo --setup seatbelt-self -- claude\nOr on your own machine:\n    yolo host -- claude"},
 		{[]string{"host", "--setup", "nope", "--", "mytool"}, `--setup: setup "nope" is not defined.`},
-		{[]string{"host", "--setup", "host-yolo-account", "--", "mytool"}, `setup "host-yolo-account" is not built yet`},
 		// The removed --at, refused naming --setup, at the host verb and on a launch alike.
 		{[]string{"host", "--at", "gest", "--", "mytool"}, "`--at` is removed. Use `--setup <name>`"},
 		{[]string{"host", "--at", "host", "--", "mytool"}, "`--at` is removed. Use `--setup <name>`"},

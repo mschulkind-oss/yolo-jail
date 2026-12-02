@@ -450,7 +450,7 @@ func sessionFileInvariants(plan RunPlan) []string {
 				"by, another session of the same workspace")
 		}
 	}
-	if !removesFile(plan.ProfileRemoveCommands, plan.ProfilePath) {
+	if !plan.Unconfined && !removesFile(plan.ProfileRemoveCommands, plan.ProfilePath) {
 		problems = append(problems, "nothing removes the session's Seatbelt profile "+
 			plan.ProfilePath+" when the session ends; every launch would leave one behind")
 	}

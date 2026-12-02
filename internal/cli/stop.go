@@ -349,10 +349,13 @@ func stopSetupJail(stdout, stderr io.Writer, ws string, s setup.Setup, rt string
 // stopJailEndedHolding does.
 func stopSetupJailHolding(stdout, stderr io.Writer, ws string, s setup.Setup, rt string,
 	run stopCommandRunner, p *perf.Log, force bool, noJail *string) int {
-	if s.Kind() == setup.KindHost {
+	if s.Kind() == setup.KindHost && s.RunAs != setup.RunAsYoloAccount {
 		fmt.Fprintf(stdout, "%s runs no jail to stop: a `yolo host` session ends when the program it runs "+
 			"exits; end that program in its terminal.\n", s.Name)
 		return 0
+	}
+	if rt == "" && s.RunAs == setup.RunAsYoloAccount {
+		rt = "macos-user"
 	}
 	rc, ended := stopJailEndedHolding(stdout, stderr, ws, stopJailNameFor(ws, s), rt, run, p, force, noJail)
 	if ended {

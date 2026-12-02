@@ -127,9 +127,9 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 	}
 	selected := choice.Setup
 	notch := setupNotch(selected)
+	hostAccount := notch == config.ConfinementHost && selected.RunAs == setup.RunAsYoloAccount
 	// A guest on Linux is refused below with its own next steps (render.NotchUnbuilt); every
-	// other setup this machine cannot run, or a host one run as the yolo account, is refused
-	// here as `yolo host` refuses it.
+	// other setup this machine cannot run is refused here as `yolo host` refuses it.
 	if !(notch == config.ConfinementGuest && !paths.IsMacOS) {
 		if msg := verbSetupRefusal(selected, platformGOOS()); msg != "" {
 			fmt.Fprintf(errw, "yolo apply: %s\n", msg)
@@ -141,10 +141,10 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 	// THE FLAG BELONGS TO ONE ROUTE, and every other one refuses it rather than answering a
 	// request for data with prose — which is the failure the flag exists to prevent, and the
 	// shape `yolo broker` already uses for its acting verbs. `--sealed` is a refusal verb, the
-	// jail notch's apply is a launch (JR-D1), at a macOS guest this verb is a pointer at launch,
-	// and a Linux guest is unbuilt: none of them has a document to emit, and each would
-	// otherwise print a human report to something that asked for JSON.
-	if outfmt.IsJSON(format) && (sealed || notch != config.ConfinementHost) {
+	// jail notch's apply is a launch (JR-D1), at a macOS guest (or host-yolo-account) this verb
+	// is a pointer at launch, and a Linux guest is unbuilt: none of them has a document to emit,
+	// and each would otherwise print a human report to something that asked for JSON.
+	if outfmt.IsJSON(format) && (sealed || notch != config.ConfinementHost || hostAccount) {
 		fmt.Fprintln(errw, "yolo apply: --format json is the HOST notch's dry run "+
 			"(`yolo apply --setup host-self`, or `yolo host apply`). No other notch has a document "+
 			"to emit: at jail this verb is a launch, at guest on macOS it points at launch, "+
@@ -155,7 +155,7 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 	// flag's reasoning above: at jail this verb is a launch and at a macOS guest a pointer at
 	// one (the launch's own --timing is where that time goes), a Linux guest is unbuilt, and
 	// --sealed refuses rather than applies. Refused by name rather than silently ignored.
-	if timing && (sealed || notch != config.ConfinementHost) {
+	if timing && (sealed || notch != config.ConfinementHost || hostAccount) {
 		fmt.Fprintln(errw, "yolo apply: --timing times the HOST notch's apply (`yolo apply --setup "+
 			"host-self --timing`, or `yolo host apply --timing`). No other route here has a stage to "+
 			"time: --sealed only checks, guest has no backend on Linux, at jail this verb is a "+
@@ -167,7 +167,7 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 		return applySealed(out, errw, color)
 	}
 
-	if revert && notch != config.ConfinementHost {
+	if revert && (notch != config.ConfinementHost || hostAccount) {
 		// The verb consumes the HOST provenance record, which is the only notch that keeps
 		// one (render.Target.ProvenanceDir: jail sidecars live in the workspace and are
 		// removed by discarding the jail). Naming that beats silently reverting nothing.
@@ -179,6 +179,9 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 
 	switch notch {
 	case config.ConfinementHost:
+		if hostAccount {
+			return applyAtMacosGuest(pr, setupName, selected)
+		}
 		// IN A JAIL, NOTHING, at this spelling too (hostapplyinjail.go): `--setup host-self`, its
 		// --revert, and a config whose `confinement` is host all render into the home of whoever
 		// runs them, which in a jail is the jail's own.
@@ -276,6 +279,17 @@ var applyJailLaunch = func(setupName string) int {
 // setupName is the `--setup` the verb was given ("" when the notch came from the config), so
 // the launch it points at carries the same flag; a config at `confinement: "guest"` needs none.
 func applyAtMacosGuest(pr richtext.Printer, setupName string, s setup.Setup) int {
+	if s.Confinement == setup.ConfinementHost && s.RunAs == setup.RunAsYoloAccount {
+		launch := "`yolo host --setup " + s.Name + " -- <cmd>`"
+		pr.Printf("[bold]apply[/bold] for setup [cyan]%s[/cyan].", s.Name)
+		pr.Printf("[dim]For %s on macOS, `yolo apply` provisions nothing itself: that work happens "+
+			"when `yolo host` launches. %s runs <cmd> as the macos-user backend's sandbox account with "+
+			"no Seatbelt, after building its nix profile, staging the selected packs and rendering "+
+			"their config in that account's home. The programs those packs declare (agent CLIs "+
+			"included) install from their launchers the first time each is run there, not at launch.[/dim]",
+			s.Name, launch)
+		return 0
+	}
 	launch := "`yolo -- <cmd>`"
 	if setupName != "" {
 		launch = "`yolo --setup " + setupName + " -- <cmd>`"

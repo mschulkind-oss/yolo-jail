@@ -103,7 +103,7 @@ Exec flags (yolo host -- ...):
                                 is this verb, wherever --setup sits. A setup with walls is
                                 refused naming its launch, as is a jail-launch flag with no
                                 meaning here (--dry-run, --network, --accept-config-changes).
-                                host-yolo-account is not built yet. (--at is removed: use --setup.)
+                                host-yolo-account runs as the yolo account with no Seatbelt (macOS only). (--at is removed: use --setup.)
   --help, -h                    Show this help.
 
 With ` + "`host_apply_on_launch`" + ` enabled (defaulting to on when ` + "`host_wrappers: true`" + `),
@@ -359,10 +359,10 @@ const freshHomeAtHost = "  A host launch runs on your own home, not a jail home,
 // resolveHostSetup is `yolo host`'s setup, through the selection every verb shares
 // (config.SelectSetup, Verb SetupForHost): `--setup` must name a setup with no walls, a built-in
 // or a user's; a session's YOLO_SETUP counts only when it names one; else host-self. A setup
-// this machine cannot run is refused naming one it can, and one run as the yolo account is
-// refused as not built yet (named-setups-plan.md slice 8 builds host-yolo-account), so a user
-// setup run as you is host-self under its own name. Exit 2 for a refused --setup (misuse, as
-// the launch's), 1 for anything else.
+// this machine cannot run is refused naming one it can (Linux refuses host-yolo-account via
+// setup.Buildable), so a user setup run as you is host-self under its own name, and
+// host-yolo-account on macOS runs the macos-user account plan unconfined (SUP-D5). Exit 2 for a
+// refused --setup (misuse, as the launch's), 1 for anything else.
 func resolveHostSetup(flag string, getenv func(string) string, goos string, errw io.Writer) (setup.Setup, int) {
 	choice, err := config.SelectSetup(config.SetupInputs{
 		Verb:      config.SetupForHost,
@@ -388,10 +388,6 @@ func resolveHostSetup(flag string, getenv func(string) string, goos string, errw
 		return lerr == nil
 	}); err != nil {
 		fmt.Fprintf(errw, "yolo host: %v\n", err)
-		return setup.Setup{}, rc
-	}
-	if s.RunAs == setup.RunAsYoloAccount {
-		fmt.Fprintf(errw, "yolo host: %s\n", hostYoloAccountRefusal(s.Name))
 		return setup.Setup{}, rc
 	}
 	return s, 0
@@ -672,6 +668,30 @@ func hostExec(flagArgs, cmd []string, out, errw io.Writer, stdin io.Reader) int 
 		return rc
 	}
 	flags.resolved = hostSetup
+	if hostSetup.RunAs == setup.RunAsYoloAccount {
+		opts := run.NewDefaultOptions()
+		opts.Color = true
+		opts.Invocation = append([]string{}, os.Args[1:]...)
+		opts.Verbose = explicitVerbose()
+		opts.SetupName = hostSetup.Name
+		opts.AllowHostSetup = true
+		if flags.profile != "" {
+			if err := applyProfileValue(flags.profile, &opts); err != nil {
+				fmt.Fprintf(errw, "yolo host: %v\n", err)
+				return 2
+			}
+		}
+		opts.Timing = flags.timing
+		opts.Update = flags.update
+		if flags.grant != nil {
+			opts.WithCredentials = append([]string{}, flags.grant.names...)
+		}
+		opts.Args = cmd
+		opts.Stdout = out
+		opts.Stderr = errw
+		opts.Stdin = stdin
+		return wireAndLaunchRunPipeline(opts)
+	}
 	// SP-R1: decide whether this is an owned host launch before profile selection, the trace,
 	// pack refresh, environment/credential composition, readiness or any launch-owned writes.
 	if refuseHostCommandLaunch(errw) {

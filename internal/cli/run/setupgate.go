@@ -61,7 +61,7 @@ func (o *Options) resolveSetup(_ *jsonx.OrderedMap) (int, bool) {
 		return o.setupRefusalCode(choice, false), true
 	}
 	s := choice.Setup
-	if s.Kind() == setup.KindHost {
+	if s.Kind() == setup.KindHost && !(o.AllowHostSetup && s.RunAs == setup.RunAsYoloAccount) {
 		o.printSetupRefusal(setup.HostRefusal(s))
 		return o.setupRefusalCode(choice, false), true
 	}
@@ -89,6 +89,8 @@ func (o *Options) resolveSetup(_ *jsonx.OrderedMap) (int, bool) {
 	o.atNotch = config.ConfinementJail
 	if s.Kind() == setup.KindGuest {
 		o.atNotch = config.ConfinementGuest
+	} else if s.Kind() == setup.KindHost {
+		o.atNotch = config.ConfinementHost
 	}
 	o.MacosUserMode = macosuser.ModeFor(s.RunAs)
 	if o.SetupRef != nil {

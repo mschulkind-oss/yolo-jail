@@ -232,10 +232,23 @@ func resolveConfigTarget(setupName string) (configTarget, string) {
 	}
 	switch render.KindForSetup(s.Kind()) {
 	case render.KindHost:
-		// A host setup run as the yolo account is not built, and its home is that account's,
-		// not yours: answering for your real home would be answering for another setup.
 		if s.RunAs == setup.RunAsYoloAccount {
-			return configTarget{}, hostYoloAccountRefusal(s.Name)
+			if err := setup.Buildable(s, platformGOOS(), nil); err != nil {
+				return configTarget{}, err.Error()
+			}
+			ws, found := resolveWorkspaceRoot()
+			if !found {
+				return configTarget{}, "--setup " + s.Name + " needs a workspace, and " + describeCwd() +
+					" resolves none — no launch record under .yolo and no " +
+					paths.WorkspaceConfigTOMLName + " (or a legacy one) in it or above it. cd into the project you " +
+					"meant, or pass --setup host-self to ask about your real home."
+			}
+			t := jailConfigTarget(ws, "--setup "+s.Name)
+			if !t.local {
+				t.home = run.HomeFor(ws, s)
+				t.keyStores()
+			}
+			return t, ""
 		}
 		return hostConfigTarget("--setup " + s.Name), ""
 	case render.KindJail:

@@ -44,8 +44,11 @@ type RunPlan struct {
 	SessionID string
 	// SessionHomeDir is the account-owned config namespace, empty without declaring packs.
 	SessionHomeDir string
-	ProfilePath    string
-	Seatbelt       string
+	// Unconfined is true for host-yolo-account (SUP-D5): the account plan without a Seatbelt
+	// profile or `/usr/bin/sandbox-exec` prefix on any argv.
+	Unconfined  bool
+	ProfilePath string
+	Seatbelt    string
 	// ProfileRemoveCommands remove the session's Seatbelt profile when the session ends.
 	ProfileRemoveCommands [][]string
 	// SessionTmpDir is the run-as-you session's own TMPDIR (sessiontmp.go, MMP-D17), "" in the
@@ -483,6 +486,7 @@ type PlanSession struct {
 	// MMP-D36), which opens the shared /tmp the profile otherwise closes, and DarwinUserTempDir,
 	// which in the account mode is the ACCOUNT's own (MMP-D29).
 	Mode              Mode
+	Unconfined        bool
 	HostHome          string
 	HostUser          string
 	DarwinUserTempDir string
@@ -699,6 +703,9 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	}
 	sessionKey := SessionKey(cname, sessionID)
 	profilePath := SessionProfilePath(sessionKey, "")
+	if session.Unconfined {
+		profilePath = ""
+	}
 	bundleIdentity := session.BundleIdentity
 	if !validGuestBundleIdentity(bundleIdentity) {
 		sourceRoot := ""
@@ -1136,16 +1143,19 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	// (slice 7). Which user runs it is a parameter (denyDefaultProfileParams).
 	// THE SESSION'S HOST-SERVICES DIRS, read off the endpoint variables the sandbox and its jail
 	// daemons are told (sessionServicesDirs), each granted by exact path (MMP-D15).
-	params := denyDefaultProfileParams(workspace, homes, hostPackRoot, session,
-		readonlyRels, readonlyTargets, homeReadonly, ctxLinks, relocs, hostCtx.CacheAliases,
-		cfgStrList(cfg, "devices"), sessionTmp, sessionServicesDirs(sandboxEnv, jailDaemons.Env))
-	// THIS SESSION'S STAGED PATHS ALONE, not the whole staging root: the root also holds every
-	// other session's env file and every other workspace's context copy.
-	params.StagedReads = []string{sessionGuestBinDir, packRoot, homeOverlay,
-		entrypoint.InheritedDeliveryRecordPath(homeOverlay), ctxRoot, contextDir,
-		capturesRoot, envFile, daemonEnvFile, caBundleFile, caExtrasFile, fontsFile}
-	params.FontReads = session.Fonts.SeatbeltReads()
-	seatbelt := DenyDefaultProfile(params)
+	var seatbelt string
+	if !session.Unconfined {
+		params := denyDefaultProfileParams(workspace, homes, hostPackRoot, session,
+			readonlyRels, readonlyTargets, homeReadonly, ctxLinks, relocs, hostCtx.CacheAliases,
+			cfgStrList(cfg, "devices"), sessionTmp, sessionServicesDirs(sandboxEnv, jailDaemons.Env))
+		// THIS SESSION'S STAGED PATHS ALONE, not the whole staging root: the root also holds every
+		// other session's env file and every other workspace's context copy.
+		params.StagedReads = []string{sessionGuestBinDir, packRoot, homeOverlay,
+			entrypoint.InheritedDeliveryRecordPath(homeOverlay), ctxRoot, contextDir,
+			capturesRoot, envFile, daemonEnvFile, caBundleFile, caExtrasFile, fontsFile}
+		params.FontReads = session.Fonts.SeatbeltReads()
+		seatbelt = DenyDefaultProfile(params)
+	}
 	envDirCommands := SandboxEnvDirCommands(envFile, "")
 	envGrantCommands := SandboxEnvGrantCommands(envFile, "")
 	if self {
@@ -1166,14 +1176,19 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 			}
 		}
 	}
+	var profileRemove [][]string
+	if profilePath != "" {
+		profileRemove = [][]string{{rmBin, "-f", profilePath}}
+	}
 	return RunPlan{
 		RunAs:                 runAs,
 		Workspace:             workspace,
 		Cname:                 cname,
 		SessionID:             sessionID,
 		SessionHomeDir:        sessionHomeDir,
+		Unconfined:            session.Unconfined,
 		ProfilePath:           profilePath,
-		ProfileRemoveCommands: [][]string{{rmBin, "-f", profilePath}},
+		ProfileRemoveCommands: profileRemove,
 		// workspace_readonly and its config lock, each raw-path `devices` entry's ioctl
 		// carve-out (devices.go), and macos_log, whose "off" is a deny (SeatbeltProfile).
 		Seatbelt:                 seatbelt,
@@ -1978,7 +1993,31 @@ func PlanInvariants(plan RunPlan) []string {
 	//
 	// Silent for an EMPTY LaunchArgv, which is a plan that launches nothing (a capture's
 	// plan builder, a unit fixture); a launch that reaches the orchestrator always has one.
-	if len(plan.LaunchArgv) > 0 &&
+	if plan.Unconfined {
+		if plan.RunAs.Mode != ModeAccount {
+			problems = append(problems, "an unconfined plan must run in account mode (host-yolo-account), not as you")
+		}
+		if plan.ProfilePath != "" {
+			problems = append(problems, "an unconfined plan must have an empty ProfilePath, got "+plan.ProfilePath)
+		}
+		if plan.Seatbelt != "" {
+			problems = append(problems, "an unconfined plan must have an empty Seatbelt profile")
+		}
+		for _, argv := range [][]string{plan.LaunchArgv, plan.BootstrapArgv, plan.ProvisionArgv,
+			plan.JailDaemonArgv, plan.ProbeArgv} {
+			if containsArg(argv, "/usr/bin/sandbox-exec") {
+				problems = append(problems, "an unconfined plan argv must not invoke /usr/bin/sandbox-exec")
+				break
+			}
+		}
+		for _, p := range plan.CacheRelocationProbes {
+			if containsArg(p.Argv, "/usr/bin/sandbox-exec") {
+				problems = append(problems, "an unconfined plan relocation probe must not invoke /usr/bin/sandbox-exec")
+				break
+			}
+		}
+	}
+	if !plan.Unconfined && len(plan.LaunchArgv) > 0 &&
 		!containsArgPair(plan.LaunchArgv, "/usr/bin/sandbox-exec", "-f", plan.ProfilePath) {
 		problems = append(problems,
 			"the agent launch argv does not run under `sandbox-exec -f "+plan.ProfilePath+
@@ -2070,17 +2109,19 @@ func PlanInvariants(plan RunPlan) []string {
 		// bootstrap's unconfined argv is tolerable only because it runs yolo's own code
 		// (the design's P4). A stage that lost its sandbox-exec would be the one step
 		// running third-party installers on a naked macOS account.
-		if !containsArg(plan.ProvisionArgv, "/usr/bin/sandbox-exec") {
-			problems = append(problems,
-				"the provisioning stage is not run under sandbox-exec; it executes vendor "+
-					"install code (npm postinstall hooks, mise plugins) and would be the "+
-					"only unconfined step in the launch")
-		}
-		if !containsArg(plan.ProvisionArgv, plan.ProfilePath) {
-			problems = append(problems,
-				"the provisioning stage does not name this session's Seatbelt profile ("+
-					plan.ProfilePath+"); it would be confined by some other launch's policy "+
-					"or none")
+		if !plan.Unconfined {
+			if !containsArg(plan.ProvisionArgv, "/usr/bin/sandbox-exec") {
+				problems = append(problems,
+					"the provisioning stage is not run under sandbox-exec; it executes vendor "+
+						"install code (npm postinstall hooks, mise plugins) and would be the "+
+						"only unconfined step in the launch")
+			}
+			if !containsArg(plan.ProvisionArgv, plan.ProfilePath) {
+				problems = append(problems,
+					"the provisioning stage does not name this session's Seatbelt profile ("+
+						plan.ProfilePath+"); it would be confined by some other launch's policy "+
+						"or none")
+			}
 		}
 		// IT MUST EXEC THE SCRIPT THE BOOTSTRAP WRITES. Two halves, and either alone is
 		// silently useless: a stage naming a path nothing generates fails on its first
@@ -2295,15 +2336,17 @@ func accountModeProblems(plan RunPlan) []string {
 		problems = append(problems, "the account-mode launch argv does not set HOME="+want+
 			"; the agent would run in the account's shared home (MMP-D25)")
 	}
-	if !strings.Contains(plan.Seatbelt, "\n(deny default)\n") || strings.Contains(plan.Seatbelt, "(allow default)") {
-		problems = append(problems, "the account-mode plan does not install the deny-by-default "+
-			"Seatbelt profile (MMP-D25); the agent would run under a profile that allows by default")
-	}
-	if len(plan.BootstrapArgv) > 0 &&
-		!containsArgPair(plan.BootstrapArgv, "/usr/bin/sandbox-exec", "-f", plan.ProfilePath) {
-		problems = append(problems, "the account-mode bootstrap does not run under `sandbox-exec -f "+
-			plan.ProfilePath+"`; unconfined, a link the agent planted in its HOME would carry a "+
-			"bootstrap write out of what the agent may write (MMP-D9, MMP-D25)")
+	if !plan.Unconfined {
+		if !strings.Contains(plan.Seatbelt, "\n(deny default)\n") || strings.Contains(plan.Seatbelt, "(allow default)") {
+			problems = append(problems, "the account-mode plan does not install the deny-by-default "+
+				"Seatbelt profile (MMP-D25); the agent would run under a profile that allows by default")
+		}
+		if len(plan.BootstrapArgv) > 0 &&
+			!containsArgPair(plan.BootstrapArgv, "/usr/bin/sandbox-exec", "-f", plan.ProfilePath) {
+			problems = append(problems, "the account-mode bootstrap does not run under `sandbox-exec -f "+
+				plan.ProfilePath+"`; unconfined, a link the agent planted in its HOME would carry a "+
+				"bootstrap write out of what the agent may write (MMP-D9, MMP-D25)")
+		}
 	}
 	if plan.EnvFile != "" && len(plan.EnvFileGrantCommands) == 0 {
 		problems = append(problems, "the account-mode plan grants the sandbox account no read on "+
@@ -2531,13 +2574,13 @@ func jailDaemonInvariants(plan RunPlan) []string {
 		}
 	}
 	switch {
-	case confinedAt < 0:
+	case !plan.Unconfined && confinedAt < 0:
 		problems = append(problems, "the jail-daemon supervisor does not run under the "+
 			"session's Seatbelt profile ("+plan.ProfilePath+"); a pack-declared long-running "+
 			"process would sit outside the only confinement this backend has (OQ-DP9)")
 	case jaildAt < 0:
 		problems = append(problems, "the jail-daemon argv does not exec "+jaild+" supervise")
-	case jaildAt < confinedAt:
+	case !plan.Unconfined && jaildAt < confinedAt:
 		problems = append(problems, "the jail-daemon supervisor is started before "+
 			"sandbox-exec, outside the profile (OQ-DP9)")
 	}
@@ -2560,7 +2603,7 @@ func jailDaemonInvariants(plan RunPlan) []string {
 		problems = append(problems, "the jail-daemon supervisor's stdout and stderr do not go to "+
 			plan.SupervisorLog+"; a refusal of it would leave no trace, and the launch could not "+
 			"see it start")
-	case loggedAt < confinedAt || (jaildAt >= 0 && loggedAt > jaildAt):
+	case !plan.Unconfined && loggedAt < confinedAt || (jaildAt >= 0 && loggedAt > jaildAt):
 		problems = append(problems, "the jail-daemon supervisor's log redirect is not between "+
 			"sandbox-exec and "+JaildName+" supervise")
 	}

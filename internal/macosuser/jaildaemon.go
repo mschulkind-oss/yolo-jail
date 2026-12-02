@@ -494,7 +494,9 @@ func JailDaemonArgv(runAs RunAs, profilePath, envFile, logPath, user, home strin
 	}
 	out := runAs.Argv(true, "-i")
 	out = append(out, sandboxEnvPairs(runAs.homes(home), runAs.user(user), sandboxPathForYoloHomes(runAs.homes(home), pathPrefix, stagedYolo), envFile)...)
-	out = append(out, "/usr/bin/sandbox-exec", "-f", profilePath, "--")
+	if profilePath != "" {
+		out = append(out, "/usr/bin/sandbox-exec", "-f", profilePath, "--")
+	}
 	jaild := filepath.Join(filepath.Dir(stagedYolo), JaildName)
 	out = append(out, WithSupervisorLog(logPath,
 		ExecWithEnvFile(envFile, []string{jaild, "supervise"}))...)
