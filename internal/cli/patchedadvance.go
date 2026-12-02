@@ -87,6 +87,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -3459,7 +3460,7 @@ func dropBuildFailure(r *packsrc.CheckRecord, commit string) {
 
 // builtTree is the patched tree an admitted build's receipt records.
 func (a *advance) builtTree(e *capture.Entry) string {
-	recs, _ := captureRecords(e.Root)
+	recs, _ := capturerecords.Read(e.Root)
 	for i := len(recs) - 1; i >= 0; i-- {
 		if recs[i].Fork == a.f.Key() && recs[i].Tree != "" {
 			return recs[i].Tree
@@ -3508,7 +3509,7 @@ func (a *advance) reapOthers(keep string) {
 		a.dim("%s: kept every earlier build, since what running jails were handed cannot be read (%v)", a.f.Label(), err)
 		return
 	}
-	scan, err := capture.Scan(a.store, captureRecords)
+	scan, err := capture.Scan(a.store, capturerecords.Read)
 	if err != nil {
 		return
 	}
@@ -3516,7 +3517,9 @@ func (a *advance) reapOthers(keep string) {
 		if e.Key == keep || handed[e.Key] || !a.onlyThisFork(e.Records) || a.building(e.Records) {
 			continue
 		}
-		_ = a.store.ReapEntry(e.Key)
+		_, _ = a.store.RetireEntry(context.Background(), e.Key, capture.RetireOptions{
+			ProtectedKeys: a.handedKeys,
+		})
 	}
 }
 
@@ -3551,13 +3554,15 @@ func (a *advance) reapOne(key string) {
 	if err != nil || handed[key] {
 		return
 	}
-	scan, err := capture.Scan(a.store, captureRecords)
+	scan, err := capture.Scan(a.store, capturerecords.Read)
 	if err != nil {
 		return
 	}
 	for _, e := range scan {
 		if e.Key == key && a.onlyThisFork(e.Records) {
-			_ = a.store.ReapEntry(key)
+			_, _ = a.store.RetireEntry(context.Background(), key, capture.RetireOptions{
+				ProtectedKeys: a.handedKeys,
+			})
 		}
 	}
 }
@@ -3678,9 +3683,17 @@ func (a *advance) recoverGood() *packsrc.GoodBuild {
 // read (floorPatchedState) asks it too, so a machine whose check record is gone and which cannot
 // build still installs the build its store holds.
 func recoverGoodBuild(store *capture.Store, fork, platform, recipe string, patches int) *packsrc.GoodBuild {
-	scan, err := capture.Scan(store, captureRecords)
+	g, ob := recoverGoodBuildGuarded(store, fork, platform, recipe, patches)
+	if ob != nil {
+		_ = ob.Release()
+	}
+	return g
+}
+
+func recoverGoodBuildGuarded(store *capture.Store, fork, platform, recipe string, patches int) (*packsrc.GoodBuild, *capture.Obligation) {
+	scan, err := capture.Scan(store, capturerecords.Read)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var best *capture.Record
 	bestKey := ""
@@ -3696,10 +3709,14 @@ func recoverGoodBuild(store *capture.Store, fork, platform, recipe string, patch
 		}
 	}
 	if best == nil {
-		return nil
+		return nil, nil
+	}
+	ob, err := store.BeginRead(context.Background(), bestKey, "recover-good-build")
+	if err != nil {
+		return nil, nil
 	}
 	return &packsrc.GoodBuild{Commit: best.Revision, Tag: best.Tag, Version: best.Version, Series: best.Series,
-		Recipe: best.Recipe, Tree: best.Tree, Patches: patches, Entry: bestKey, At: best.Time.Unix()}
+		Recipe: best.Recipe, Tree: best.Tree, Patches: patches, Entry: bestKey, At: best.Time.Unix()}, ob
 }
 
 // resolvePatchedBuild is THE EXACT LOOKUP of a patched build (§6.3, PF-D7): among every admitted
@@ -3708,12 +3725,20 @@ func recoverGoodBuild(store *capture.Store, fork, platform, recipe string, patch
 // compared afterwards, which two forks of one upstream, a `yolo capture` of a candidate and a swap
 // a launch lost would each move.
 func resolvePatchedBuild(store *capture.Store, fork, bin, platform, source, commit, recipe string) (*capture.Entry, *capture.Record, error) {
-	if recipe == "" {
-		return nil, nil, fmt.Errorf("no build of fork %s is asked for with no series read", fork)
+	entry, rec, ob, err := resolvePatchedBuildGuarded(store, fork, bin, platform, source, commit, recipe)
+	if ob != nil {
+		_ = ob.Release()
 	}
-	scan, err := capture.Scan(store, captureRecords)
+	return entry, rec, err
+}
+
+func resolvePatchedBuildGuarded(store *capture.Store, fork, bin, platform, source, commit, recipe string) (*capture.Entry, *capture.Record, *capture.Obligation, error) {
+	if recipe == "" {
+		return nil, nil, nil, fmt.Errorf("no build of fork %s is asked for with no series read", fork)
+	}
+	scan, err := capture.Scan(store, capturerecords.Read)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var best *capture.Record
 	bestKey := ""
@@ -3730,13 +3755,18 @@ func resolvePatchedBuild(store *capture.Store, fork, bin, platform, source, comm
 		}
 	}
 	if best == nil {
-		return nil, nil, fmt.Errorf("nothing in %s records a build of fork %s at %s", store.Dir, fork, shortSHA(commit))
+		return nil, nil, nil, fmt.Errorf("nothing in %s records a build of fork %s at %s", store.Dir, fork, shortSHA(commit))
+	}
+	ob, err := store.BeginRead(context.Background(), bestKey, "resolve-patched-build")
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	entry, err := store.Resolve(bestKey)
 	if err != nil {
-		return nil, nil, err
+		_ = ob.Release()
+		return nil, nil, nil, err
 	}
-	return entry, best, nil
+	return entry, best, ob, nil
 }
 
 // goodEntry is a good build as a list entry: its commit, tag and version.

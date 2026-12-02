@@ -274,14 +274,14 @@ func TestCaptureIsIdempotentAndAppendsASecondReceipt(t *testing.T) {
 	}
 
 	store := &capture.Store{Dir: paths.CapturesDirUnder(home)}
-	keys, err := os.ReadDir(filepath.Join(store.Dir, "entries"))
+	keys, err := store.EntryKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(keys) != 1 {
 		t.Errorf("got %d entries, want 1 — identical bytes are one capture", len(keys))
 	}
-	entry, err := store.Resolve(keys[0].Name())
+	entry, err := store.Resolve(keys[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestCaptureRefusesAnEmptyDelta(t *testing.T) {
 	if !strings.Contains(errw.String(), "left nothing") {
 		t.Errorf("the refusal should say what was missing:\n%s", errw.String())
 	}
-	if _, err := os.Stat(filepath.Join(paths.CapturesDirUnder(home), "entries")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join((&capture.Store{Dir: paths.CapturesDirUnder(home)}).AutoDir(), "entries")); !os.IsNotExist(err) {
 		t.Error("nothing may be admitted for an empty delta")
 	}
 }
@@ -324,7 +324,7 @@ func TestCaptureStoresNothingWhenTheJailFails(t *testing.T) {
 	if rc := captureHost([]string{"probetool"}, &out, &errw, false); rc != 7 {
 		t.Errorf("rc = %d, want the jail's own 7", rc)
 	}
-	if _, err := os.Stat(filepath.Join(paths.CapturesDirUnder(home), "entries")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join((&capture.Store{Dir: paths.CapturesDirUnder(home)}).AutoDir(), "entries")); !os.IsNotExist(err) {
 		t.Error("a failed capture must admit nothing")
 	}
 }
@@ -491,14 +491,14 @@ func TestCaptureSurfaceRootOfIsTheSessionsHome(t *testing.T) {
 // captureKeyOf returns the single admitted entry's key.
 func captureKeyOf(t *testing.T, s *capture.Store) string {
 	t.Helper()
-	ents, err := os.ReadDir(filepath.Join(s.Dir, "entries"))
+	ents, err := s.EntryKeys()
 	if err != nil {
 		t.Fatalf("no entries dir: %v", err)
 	}
 	if len(ents) != 1 {
 		t.Fatalf("got %d entries, want 1", len(ents))
 	}
-	return ents[0].Name()
+	return ents[0]
 }
 
 // readOneCaptureReceipt reads the single receipt line as a generic JSON object, so the

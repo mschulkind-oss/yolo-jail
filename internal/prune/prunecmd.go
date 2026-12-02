@@ -22,6 +22,7 @@
 package prune
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -32,6 +33,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/execx"
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/outfmt"
@@ -144,6 +146,10 @@ type Options struct {
 	// reader every entry looks attributed to no program, and the complement of an empty
 	// selection is the entire store.
 	CaptureRecords capture.Records
+	// ProtectedCaptureKeys returns capture store keys currently protected by external
+	// consumer references (such as lazy handed fork keys), checked under the retirement
+	// fence. nil => no extra external keys.
+	ProtectedCaptureKeys func() (map[string]bool, error)
 	// CaptureHostSessionHome runs the CLI's ordinary owned-host capture for an ended session home
 	// before removal. nil leaves that section unable to capture, so an applying sweep retains the
 	// source and reports the per-entry error rather than silently losing user edits. A non-empty
@@ -369,6 +375,9 @@ const (
 
 // Run executes `yolo prune`, writing the report to Out, and returns the exit
 // code (always 0 — prune never fails the process).
+// DefaultCaptureRecords is the shared config-free capture receipt reader.
+var DefaultCaptureRecords capture.Records = capturerecords.Read
+
 func Run(opts Options) int {
 	// A SIGNAL SENT TO PRUNE ALONE STOPS ITS NIX (internal/nixchildren): the bounded store GC,
 	// which an applied prune lets run for up to half an hour, and each store delete. prune has no
@@ -889,7 +898,9 @@ func Run(opts Options) int {
 			// it. See Options.CaptureRecords.
 			p.line("  [dim]skipped — no capture-receipt reader wired (the CLI front door sets it)[/dim]")
 		} else {
-			reap, err := capture.PruneSupersededCaptures(joinPath(gs, capturesLeaf), opts.CaptureRecords, apply)
+			reap, err := capture.PruneSupersededCapturesWithOptions(context.Background(), joinPath(gs, capturesLeaf), opts.CaptureRecords, apply, capture.RetireOptions{
+				ProtectedKeys: opts.ProtectedCaptureKeys,
+			})
 			switch {
 			case err != nil:
 				p.line(fmt.Sprintf("  [dim]skipped — %v[/dim]", err))

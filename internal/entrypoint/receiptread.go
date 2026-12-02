@@ -19,11 +19,12 @@ package entrypoint
 // test going red. A hand-written fixture would pin this file against itself.
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 )
 
 // receipt is one parsed line of receipts.jsonl.
@@ -177,51 +178,17 @@ func readReceiptLog(e *Env) (recs []receipt, malformed []string, present bool) {
 // hazard (_resolved_version's comment: "a run with no jq on PATH") inside the READER too,
 // where its failure mode is a boot that reports no drift rather than an omitted field.
 func parseReceiptLine(line string) (receipt, error) {
-	var raw struct {
-		Schema   int    `json:"schema"`
-		Kind     string `json:"kind"`
-		Bin      string `json:"bin"`
-		Declared string `json:"declared"`
-		Spec     string `json:"spec"`
-		Resolved string `json:"resolved"`
-		SHA256   string `json:"sha256"`
-		// A POINTER so an omitted field is distinguishable from a written 0. `bytes` is the
-		// one numeric field, and 0 is a size a real file can have.
-		Bytes         *int64 `json:"bytes"`
-		Path          string `json:"path"`
-		Platform      string `json:"platform"`
-		Compatibility string `json:"compatibility"`
-		Revision      string `json:"revision"`
-		Recipe        string `json:"recipe"`
-		Toolchain     string `json:"toolchain"`
-		Fork          string `json:"fork"`
-		Series        string `json:"series"`
-		Tree          string `json:"tree"`
-		Tag           string `json:"tag"`
-		Version       string `json:"version"`
-		Act           string `json:"act"`
-		Time          string `json:"time"`
-	}
-	if err := json.Unmarshal([]byte(line), &raw); err != nil {
+	raw, err := capturerecords.ParseLine(line)
+	if err != nil {
 		return receipt{}, err
 	}
-	// A line that parses as JSON but carries no kind is not a receipt — it is some other
-	// JSON that ended up in this file. Reporting it as malformed is more useful than
-	// carrying an entry no comparison can key on.
-	if raw.Kind == "" {
-		return receipt{}, fmt.Errorf("no %q field", "kind")
-	}
-	r := receipt{
+	return receipt{
 		Schema: raw.Schema, Kind: raw.Kind, Bin: raw.Bin, Declared: raw.Declared,
 		Spec: raw.Spec, Resolved: raw.Resolved, SHA256: raw.SHA256, Path: raw.Path,
-		Platform: raw.Platform, Compatibility: raw.Compatibility, Act: raw.Act, Time: raw.Time, Bytes: -1,
+		Platform: raw.Platform, Compatibility: raw.Compatibility, Act: raw.Act, Time: raw.Time, Bytes: raw.Bytes,
 		Revision: raw.Revision, Recipe: raw.Recipe, Toolchain: raw.Toolchain,
 		Fork: raw.Fork, Series: raw.Series, Tree: raw.Tree, Tag: raw.Tag, Version: raw.Version,
-	}
-	if raw.Bytes != nil {
-		r.Bytes = *raw.Bytes
-	}
-	return r, nil
+	}, nil
 }
 
 // latestReceipts reduces an append-only log to the LAST receipt per program.

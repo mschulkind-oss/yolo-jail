@@ -130,10 +130,10 @@ func TestAuditedSemverPrivateClientIsVerifiedByTheSelectedProducer(t *testing.T)
 	if err != nil {
 		t.Fatalf("the bootstrap's check refuses the producer's binding: %v", err)
 	}
-	if abs != filepath.Join(paths.CapturesDir(), "entries", b.CaptureKey, "tree", filepath.FromSlash(b.Entrypoint)) {
+	if abs != filepath.Join((&capture.Store{Dir: paths.CapturesDir()}).AutoEntryDir(b.CaptureKey), "tree", filepath.FromSlash(b.Entrypoint)) {
 		t.Fatalf("verified entrypoint %q is not in the admitted entry", abs)
 	}
-	entry := filepath.Join(capture.TreeDir(filepath.Join(paths.CapturesDir(), "entries", b.CaptureKey)), filepath.FromSlash(b.Entrypoint))
+	entry := filepath.Join(capture.TreeDir((&capture.Store{Dir: paths.CapturesDir()}).AutoEntryDir(b.CaptureKey)), filepath.FromSlash(b.Entrypoint))
 	if err := os.Chmod(entry, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +268,7 @@ func TestPrivateClientBootstrapExecsOnlyTheBoundVerifiedEntrypoint(t *testing.T)
 	if rc := runInternal(append([]string{entrypoint.PrivateClientExecVerb}, args...)); rc != 0 {
 		t.Fatalf("bound bootstrap refused: rc=%d", rc)
 	}
-	want := filepath.Join(paths.CapturesDir(), "entries", b.CaptureKey, "tree", filepath.FromSlash(b.Entrypoint))
+	want := filepath.Join((&capture.Store{Dir: paths.CapturesDir()}).AutoEntryDir(b.CaptureKey), "tree", filepath.FromSlash(b.Entrypoint))
 	if len(execed) != 6 || !strings.HasPrefix(execed[0], "/proc/self/fd/") || execed[1] != "node" || execed[2] != want || strings.Join(execed[3:], " ") != "1.2.3 -r >1" {
 		t.Fatalf("bootstrap exec'd %q", execed)
 	}

@@ -62,7 +62,7 @@ func TestAdmitStoresTheTreeAndFreezesItsFiles(t *testing.T) {
 	entry, err := s.Admit(staged)
 	must(t, err)
 
-	if entry.Root != filepath.Join(s.Dir, "entries", entry.Key) || entry.Tree != filepath.Join(entry.Root, "tree") {
+	if entry.Root != s.AutoEntryDir(entry.Key) || entry.Tree != filepath.Join(entry.Root, "tree") {
 		t.Errorf("layout drifted: root=%q tree=%q", entry.Root, entry.Tree)
 	}
 	if _, err := os.Lstat(staged); !os.IsNotExist(err) {
@@ -207,8 +207,8 @@ func TestResolveIsOfflineAndNamesTheCaptureAct(t *testing.T) {
 	}
 	// A failed resolve is a pure read: it must not create the entry it did not find, or the
 	// next admit would see a torn entry it has to clear.
-	if _, statErr := os.Stat(filepath.Join(s.Dir, "entries")); statErr == nil {
-		t.Error("Resolve created entries/ — resolution must not write")
+	if _, statErr := os.Stat(filepath.Join(s.AutoDir(), "entries")); statErr == nil {
+		t.Error("Resolve created auto/entries/ — resolution must not write")
 	}
 }
 
@@ -227,8 +227,8 @@ func TestAdmitRefusesAStagedTreeOutsideTheStore(t *testing.T) {
 	if !strings.Contains(err.Error(), "os.Rename") {
 		t.Errorf("the refusal must say why, got %q", err)
 	}
-	if _, statErr := os.Stat(filepath.Join(s.Dir, "entries")); statErr == nil {
-		t.Error("the refused admit created entries/")
+	if _, statErr := os.Stat(filepath.Join(s.AutoDir(), "entries")); statErr == nil {
+		t.Error("the refused admit created auto/entries/")
 	}
 	if _, statErr := os.Stat(filepath.Join(outside, "f")); statErr != nil {
 		t.Error("the refused admit must leave the caller's tree alone")

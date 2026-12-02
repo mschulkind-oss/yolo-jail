@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 )
@@ -38,7 +39,7 @@ func prepareProgramCapture(ctx context.Context, store *capture.Store, inputs cap
 	}
 	defer lock.Release()
 	// Always reread the winner after the keyed wait; unchanged resolved inputs do not install again.
-	selected, err := capture.Select(store, captureRecords)
+	selected, err := capture.Select(store, capturerecords.Read)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +119,7 @@ func prepareProgramCapture(ctx context.Context, store *capture.Store, inputs cap
 	if err := validateProgramManifest(manifest, inputs.Platform, artifacts); err != nil {
 		return nil, err
 	}
-	entry, err = store.AdmitEntryValidated(ctx, filepath.Join(staging, captureOutLeaf), func(retained *capture.Manifest) error {
+	entry, pub, err := store.AdmitEntryWithPublication(ctx, filepath.Join(staging, captureOutLeaf), func(retained *capture.Manifest) error {
 		if err := validateProgramManifest(retained, inputs.Platform, artifacts); err != nil {
 			return err
 		}
@@ -140,6 +141,7 @@ func prepareProgramCapture(ctx context.Context, store *capture.Store, inputs cap
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = pub.Release() }()
 	// Admitted: the producer workspace (staging, its jail home and tracking, its owner records)
 	// is reclaimed under the known-gone proof still held above, as the fork-build path does.
 	// A workspace whose jail was not known gone never reaches here: it is retained above.

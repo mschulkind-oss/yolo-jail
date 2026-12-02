@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -124,7 +125,7 @@ func TestAnEntryRecordedForOnePlatformIsRefusedForAnotherAndNamesTheNextStep(t *
 		t.Fatal(err)
 	}
 	_, err = capture.Materialize(capture.MaterializeOptions{Entry: entry, Home: floortest.ResolvedTemp(t),
-		Platform: darwin, PlatformRecords: captureRecords})
+		Platform: darwin, PlatformRecords: capturerecords.Read})
 	if !errors.Is(err, capture.ErrWrongPlatform) {
 		t.Fatalf("Materialize for an unrecorded platform = %v, want ErrWrongPlatform", err)
 	}

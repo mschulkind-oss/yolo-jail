@@ -15,6 +15,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/agentenv"
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -67,10 +68,10 @@ var newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Flo
 		GOARCH: runtime.GOARCH,
 		// The identity ResolveCapture and floorForkBuild name, so the materialize checks the same.
 		CapturePlatform: hostFloorCapturePlatform(),
-		// The records that selection reads, a host capture's +host one included (floorCaptureRecords),
+		// The records that selection reads, a host capture's +host one included (capturerecords.FloorRead),
 		// so a materialize honors the platform a record names
 		// when the same bytes were admitted for another platform first.
-		CaptureRecords: floorCaptureRecords,
+		CaptureRecords: capturerecords.FloorRead,
 		NodeFloor:      hostfloor.HighestNodeFloor(progs),
 		Include:        func(pack string) bool { return entrypoint.PackPolicyAllows(floorWire, pack) },
 		// The user's provisioner order (PS-D12): a program it gives to a manager on the launch PATH
@@ -770,7 +771,7 @@ func floorPatchedBuild(p hostfloor.Program, g *packsrc.GoodBuild, receiptRecipe 
 		return nil, fmt.Errorf("selected Good entry %s is not complete: %w", g.Entry, err)
 	}
 	fork := floorForkBuild(p, "").Fork
-	records, err := captureRecords(entry.Root)
+	records, err := capturerecords.Read(entry.Root)
 	if err != nil {
 		return nil, fmt.Errorf("read selected Good entry %s receipts: %w", g.Entry, err)
 	}

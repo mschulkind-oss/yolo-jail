@@ -409,7 +409,8 @@ func pruneOptions(args []string) prune.Options {
 	// door hands over the one adapter the materialize path already uses — the same reader,
 	// so the resolver and the reaper cannot disagree about which lines are records. Without
 	// it the section declines and says so; see prune.Options.CaptureRecords.
-	opts.CaptureRecords = captureRecords
+	opts.CaptureRecords = prune.DefaultCaptureRecords
+	opts.ProtectedCaptureKeys = run.HandedForkKeys
 	// Host session-home reclamation must run the same owned-host capture before deletion. The
 	// callback returns any refusal through prune's per-entry result, which keeps the source.
 	opts.CaptureHostSessionHome = func(path string) (string, string, error) {

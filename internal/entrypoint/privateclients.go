@@ -266,9 +266,14 @@ func VerifyPrivateClient(store string, b PrivateClientBinding) (string, error) {
 	if !filepath.IsAbs(store) {
 		return "", errors.New("private client capture store is not absolute")
 	}
-	tree := filepath.Join(store, "entries", b.CaptureKey, "tree")
+	tree := filepath.Join(store, "auto", "entries", b.CaptureKey, "tree")
 	if info, err := os.Lstat(tree); err != nil || !info.IsDir() {
-		return "", fmt.Errorf("private client %s has no admitted capture %s", b.Bin, b.CaptureKey)
+		legacy := filepath.Join(store, "entries", b.CaptureKey, "tree")
+		if linfo, lerr := os.Lstat(legacy); lerr == nil && linfo.IsDir() {
+			tree = legacy
+		} else {
+			return "", fmt.Errorf("private client %s has no admitted capture %s", b.Bin, b.CaptureKey)
+		}
 	}
 	if err := noLinkComponents(tree, b.Entrypoint, true); err != nil {
 		return "", fmt.Errorf("private client %s entrypoint: %w", b.Bin, err)

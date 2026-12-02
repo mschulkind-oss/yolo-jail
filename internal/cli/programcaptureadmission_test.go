@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 )
 
 func programAdmissionFixture(t *testing.T) (*capture.Store, capture.ProgramInputs, []string, func(context.Context, string) error) {
@@ -178,7 +179,7 @@ func TestProgramCaptureAdmissionDifferentIdentitiesShareIdenticalCASBytes(t *tes
 			t.Fatal("identical content admission stalled")
 		}
 	}
-	selected, err := capture.Select(store, captureRecords)
+	selected, err := capture.Select(store, capturerecords.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +234,7 @@ func TestProgramCaptureAdmissionRejectsRetainedMetadataConflict(t *testing.T) {
 			if err == nil {
 				t.Fatal("incompatible canonical metadata published new identity")
 			}
-			selected, err := capture.Select(store, captureRecords)
+			selected, err := capture.Select(store, capturerecords.Read)
 			if err != nil || len(selected) != 0 {
 				t.Fatalf("invalid identity published: %v %v", selected, err)
 			}

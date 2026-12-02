@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
@@ -626,7 +627,7 @@ func admitBuildReceipt(t *testing.T, p hostfloor.Program, good *packsrc.GoodBuil
 	if len(admittedManifest.Entries) != len(manifest.Entries) {
 		t.Fatalf("neighbor manifest lost entries: got %d want %d", len(admittedManifest.Entries), len(manifest.Entries))
 	}
-	records, err := captureRecords(entry.Root)
+	records, err := capturerecords.Read(entry.Root)
 	if err != nil {
 		t.Fatalf("neighbor receipt is unreadable: %v", err)
 	}
@@ -657,7 +658,7 @@ func admitBuildReceipt(t *testing.T, p hostfloor.Program, good *packsrc.GoodBuil
 func assertNewerNeighborWinsCaptureSelection(t *testing.T, p hostfloor.Program, entry *capture.Entry) {
 	t.Helper()
 	fork := floorForkBuild(p, "").Fork
-	selected, err := capture.Select(&capture.Store{Dir: paths.CapturesDir()}, captureRecords)
+	selected, err := capture.Select(&capture.Store{Dir: paths.CapturesDir()}, capturerecords.Read)
 	if err != nil {
 		t.Fatal(err)
 	}

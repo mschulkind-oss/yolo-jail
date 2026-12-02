@@ -499,7 +499,7 @@ func removeStoreEntry(t *testing.T, key string) {
 	if key == "" || !storeEntryExists(key) {
 		t.Fatalf("the store holds no entry %q to remove", key)
 	}
-	if err := os.RemoveAll(filepath.Join(paths.CapturesDir(), "entries", key)); err != nil {
+	if err := os.RemoveAll((&capture.Store{Dir: paths.CapturesDir()}).EntryDir(key)); err != nil {
 		t.Fatal(err)
 	}
 }

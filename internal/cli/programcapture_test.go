@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 )
 
@@ -69,7 +70,7 @@ func TestProgramCaptureMaterializeExactCompatibilityAcrossWorkspaces(t *testing.
 	if _, err := os.Stat(filepath.Join(missing, ".local")); !os.IsNotExist(err) {
 		t.Fatal("miss wrote output")
 	}
-	if _, err := capture.PruneSupersededCaptures(store.Dir, captureRecords, true); err != nil {
+	if _, err := capture.PruneSupersededCaptures(store.Dir, capturerecords.Read, true); err != nil {
 		t.Fatal(err)
 	}
 	if !old.Complete() || !newer.Complete() {

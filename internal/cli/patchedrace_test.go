@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -235,7 +236,7 @@ func TestABuildThatLosesTheSwapIsReapedAndHandsTheWinner(t *testing.T) {
 	if !strings.Contains(aOut.String(), "another launch moved the good build meanwhile, from a newer check") {
 		t.Errorf("A does not say it lost the swap:\n%s", aOut.String())
 	}
-	scan, err := capture.Scan(&capture.Store{Dir: paths.CapturesDir()}, captureRecords)
+	scan, err := capture.Scan(&capture.Store{Dir: paths.CapturesDir()}, capturerecords.Read)
 	if err != nil {
 		t.Fatal(err)
 	}

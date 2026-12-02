@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -164,6 +165,12 @@ func materializeCapture(a materializeArgs, errw io.Writer) int {
 		fmt.Fprintf(errw, "  yolo: no capture for %s (%s): %v\n", a.bin, platform, err)
 		return 1
 	}
+	ob, oerr := store.BeginRead(context.Background(), entry.Key, "materialize")
+	if oerr != nil {
+		fmt.Fprintf(errw, "  yolo: no capture for %s (%s): %v\n", a.bin, platform, oerr)
+		return 1
+	}
+	defer func() { _ = ob.Release() }()
 	if a.programRuntime != "" {
 		var expected npmCaptureRuntime
 		if err := json.Unmarshal([]byte(a.programRuntime), &expected); err != nil {
@@ -210,7 +217,7 @@ func materializeCapture(a materializeArgs, errw io.Writer) int {
 		Stderr: errw,
 		// Selection chose this entry by its record for this platform; the manifest may name the
 		// platform the same bytes were captured for first (PlatformRecords).
-		PlatformRecords: captureRecords,
+		PlatformRecords: capturerecords.Read,
 	})
 	if err != nil {
 		// LOUD, unlike a miss. A miss means the store had nothing to offer; this means it
@@ -253,6 +260,7 @@ func materializeCapture(a materializeArgs, errw io.Writer) int {
 			fmt.Fprintf(errw, "  yolo: (the materialize receipt could not be written: %v)\n", err)
 		}
 	}
+	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 	fmt.Fprintf(errw, "  Materialized %s from capture %s by %s (%d files, %s)\n",
 		a.bin, entry.Key, res.Mechanism(), res.Files, humanBytes(res.Bytes))
 	// A RELOCATED materialize says so, and names both homes. The files it rewrote are this
@@ -286,17 +294,23 @@ func preparedNodeHasSameFilePATHBinding(node string) bool {
 // verifyForkBuild is the source launcher's warm-hit check. It deliberately writes nothing and
 // says nothing: a mismatch makes the launcher rematerialize from the admitted artifact.
 func verifyForkBuild(store *capture.Store, a materializeArgs, platform string) int {
+	ob, err := store.BeginRead(context.Background(), a.key, "verify-fork")
+	if err != nil {
+		return 1
+	}
+	defer func() { _ = ob.Release() }()
 	entry, err := store.Resolve(a.key)
 	if err != nil {
 		return 1
 	}
-	recs, err := captureRecords(entry.Root)
+	recs, err := capturerecords.Read(entry.Root)
 	if err != nil {
 		return 1
 	}
 	for _, rec := range recs {
 		if rec.Source != "" && rec.Bin == a.bin && rec.Platform == platform {
 			if capture.VerifyMaterialized(entry, a.home, a.programPath, a.produces) == nil {
+				_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 				return 0
 			}
 			return 1
@@ -311,13 +325,19 @@ func verifyForkBuild(store *capture.Store, a materializeArgs, platform string) i
 // records another bin or another platform is refused, because a key the launcher was handed by
 // mistake must not put some other program's bytes under this bin's name.
 func materializeForkBuild(store *capture.Store, a materializeArgs, platform string, errw io.Writer) int {
+	ob, err := store.BeginRead(context.Background(), a.key, "materialize-fork")
+	if err != nil {
+		fmt.Fprintf(errw, "  yolo: fork build %s for %s is not in the store: %v\n", a.key, a.bin, err)
+		return 1
+	}
+	defer func() { _ = ob.Release() }()
 	entry, err := store.Resolve(a.key)
 	if err != nil {
 		fmt.Fprintf(errw, "  yolo: fork build %s for %s is not in the store: %v\n", a.key, a.bin, err)
 		return 1
 	}
 	var rec *capture.Record
-	recs, _ := captureRecords(entry.Root)
+	recs, _ := capturerecords.Read(entry.Root)
 	for i := range recs {
 		if recs[i].Source != "" && recs[i].Bin == a.bin && recs[i].Platform == platform {
 			rec = &recs[i]
@@ -332,7 +352,7 @@ func materializeForkBuild(store *capture.Store, a materializeArgs, platform stri
 	// record just found licenses this platform even when the manifest names the platform the same
 	// bytes were admitted for first.
 	res, err := capture.Materialize(capture.MaterializeOptions{Entry: entry, Home: a.home, Stderr: errw,
-		Platform: platform, PlatformRecords: captureRecords})
+		Platform: platform, PlatformRecords: capturerecords.Read})
 	if err != nil {
 		fmt.Fprintf(errw, "  yolo: materializing fork build %s for %s FAILED: %v\n  (%s may hold a "+
 			"partial tree)\n", entry.Key, a.bin, err, a.home)
@@ -351,6 +371,7 @@ func materializeForkBuild(store *capture.Store, a materializeArgs, platform stri
 			fmt.Fprintf(errw, "  yolo: (the materialize receipt could not be written: %v)\n", err)
 		}
 	}
+	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 	fmt.Fprintf(errw, "  Materialized %s from fork build %s (commit %s) by %s (%d files, %s)\n",
 		a.bin, entry.Key, rec.Revision, res.Mechanism(), res.Files, humanBytes(res.Bytes))
 	return 0
@@ -389,7 +410,7 @@ func resolveCaptureFor(store *capture.Store, bin, platform string) (*capture.Ent
 }
 
 func resolveProgramCaptureFor(store *capture.Store, bin, platform, compatibility string) (*capture.Entry, *capture.Record, error) {
-	selected, err := capture.Select(store, captureRecords)
+	selected, err := capture.Select(store, capturerecords.Read)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -453,7 +474,7 @@ func macosUserCaptures(dir string, bins []string, platform string, forks map[str
 	if len(stage) == 0 {
 		return nil, nil
 	}
-	selected, err := capture.Select(store, captureRecords)
+	selected, err := capture.Select(store, capturerecords.Read)
 	if err != nil {
 		return stage, nil
 	}
@@ -477,31 +498,18 @@ func macosUserCaptures(dir string, bins []string, platform string, forks map[str
 // and the reap keeps the newest capture of each origin, so neither origin's capture is ever reaped
 // as superseded by the other's. The manifest beside the entry still records the driver's own
 // platform, which materialize checks against the machine it runs on.
-const hostOriginMark = "+host"
+const hostOriginMark = capturerecords.HostOriginMark
 
 // hostCapturePlatform is the platform a host capture's record receipt names for a capture whose
 // driver observed platform.
 func hostCapturePlatform(platform string) string { return platform + hostOriginMark }
-
-// floorCaptureRecords is the HOST FLOOR's record reader for its materializes' platform gate
-// (hostfloor.Floor.CaptureRecords): captureRecords, with a host capture's +host record read as the
-// platform it was captured on. The floor selects either origin (resolveFloorCapture), so it must
-// materialize what either selects; a jail's reader keeps the mark, since no jail selects a host
-// capture.
-func floorCaptureRecords(entryDir string) ([]capture.Record, error) {
-	recs, err := captureRecords(entryDir)
-	for i := range recs {
-		recs[i].Platform = strings.TrimSuffix(recs[i].Platform, hostOriginMark)
-	}
-	return recs, err
-}
 
 // resolveFloorCapture is the HOST FLOOR's question of the store: the newest capture of bin for
 // platform, of either origin — a capture jail's, or this host's own (hostCapturePlatform). A jail
 // never asks it: its launcher's materialize asks resolveCaptureFor, which a host capture cannot
 // answer.
 func resolveFloorCapture(store *capture.Store, bin, platform string) (*capture.Entry, *capture.Record, error) {
-	selected, err := capture.Select(store, captureRecords)
+	selected, err := capture.Select(store, capturerecords.Read)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -530,99 +538,47 @@ func newerSelection(a, b capture.Selected) bool {
 	return a.Key > b.Key
 }
 
-// captureRecords is THE ADAPTER between the receipt schema and the capture store's selection:
-// it reads one entry's `receipts.jsonl` with the schema's one reader and hands back the
-// `record` lines as capture.Records.
-//
-// ONE ADAPTER, TWO CALLERS — resolveCaptureFor above and `yolo prune`'s superseded-capture
-// sweep (internal/cli/commands.go wires it into prune.Options) — because the moment there were
-// two of these, the resolver and the reaper could disagree about which lines count as a
-// record.
-//
-// It lives at the CLI boundary rather than in internal/capture because the store must not
-// import internal/entrypoint: that is the jail provisioner, it sits above a content-addressed
-// directory rather than below it, and it pulls internal/config and with it the whole
-// config-validation graph. internal/prune, the sweep's other consumer, deliberately imports
-// neither. See capture.Records.
-//
-// FILTERING IS THE SELECTION'S PRECONDITION, NOT A SECOND RULE: only `act:"record"` lines
-// describe a capture that was made (the other act is `materialize`, written per workspace and
-// never beside an entry), so anything else is not a candidate for any question.
-//
-// BOTH RECEIPT KINDS, a vendor installer's capture and a fork's build
-// (docs/design/forked-programs-as-packs.md FP-D8), read in the same commit as the first build
-// receipt was written: the reap is this reader's complement, so a reader that kept only `capture`
-// lines would let `yolo prune --apply` delete every fork entry as unattributed. A build record
-// carries its source address, which selection keys on, so neither kind can answer a query for the
-// other.
-//
-// ONLY A LINE KEYED TO THIS ENTRY COUNTS (capture.Record.Key): every writer of a record names the
-// entry it sits beside, so a line naming another key — or none — was copied or planted, and it
-// attributes nothing, to selection, the reap or the materialize's platform gate.
-func captureRecords(entryDir string) ([]capture.Record, error) {
-	key := filepath.Base(entryDir)
-	path := capture.ReceiptsPath(entryDir)
-	recs, err := entrypoint.ReadCaptureReceipts(path)
-	if err != nil {
-		return nil, err
-	}
-	builds, err := entrypoint.ReadBuildReceipts(path)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]capture.Record, 0, len(recs)+len(builds))
-	for _, r := range recs {
-		if r.Act != entrypoint.ReceiptActRecord || r.Key != key {
-			continue
-		}
-		out = append(out, capture.Record{
-			Key: r.Key, Bin: r.Bin, Platform: r.Platform, Time: r.Time, Digest: r.Digest, Compatibility: r.Compatibility,
-		})
-	}
-	for _, r := range builds {
-		// An empty source is not a fork's build: selection would file it with the installer
-		// captures, which is the near-miss the kind exists to rule out.
-		if r.Act != entrypoint.ReceiptActRecord || r.Source == "" || r.Key != key {
-			continue
-		}
-		out = append(out, capture.Record{
-			Key: r.Key, Bin: r.Bin, Platform: r.Platform, Source: r.Source, Revision: r.Revision,
-			Recipe: r.Recipe, Time: r.Time, Digest: r.Digest,
-			// A PATCHED fork's build is selected by its fork, never its source (capture.Program.Fork).
-			Fork: r.Fork, Series: r.Series, Tree: r.Tree, Tag: r.Tag, Version: r.Version,
-		})
-	}
-	return out, nil
-}
-
 // resolveForkBuild answers a FORK's query of the store (FP-D8): the entry selection names for
 // (bin, platform, source) — newest wins, as for every program — and a HIT only when that entry was
 // built at the revision and from the recipe asked for. A newer entry of another revision is a miss,
 // not a substitution (§9: never serve a near-miss), and the error says which revision is there.
 func resolveForkBuild(store *capture.Store, bin, platform, source, revision, recipe string) (*capture.Entry, *capture.Record, error) {
+	entry, rec, ob, err := resolveForkBuildGuarded(store, bin, platform, source, revision, recipe)
+	if ob != nil {
+		_ = ob.Release()
+	}
+	return entry, rec, err
+}
+
+func resolveForkBuildGuarded(store *capture.Store, bin, platform, source, revision, recipe string) (*capture.Entry, *capture.Record, *capture.Obligation, error) {
 	if recipe == "" {
 		// NO RECIPE IS NO BUILD: a patched fork's recipe until step 2 gives it one (forkBuild.recipe),
 		// never a wildcard over a receipt that recorded none.
-		return nil, nil, fmt.Errorf("no build of %s from %s is asked for by a recipe this yolo reads", bin, source)
+		return nil, nil, nil, fmt.Errorf("no build of %s from %s is asked for by a recipe this yolo reads", bin, source)
 	}
-	selected, err := capture.Select(store, captureRecords)
+	selected, err := capture.Select(store, capturerecords.Read)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	best, ok := selected[capture.Program{Bin: bin, Platform: platform, Source: source}]
 	if !ok {
-		return nil, nil, fmt.Errorf("nothing in %s records a build of %s from %s", store.Dir, bin, source)
+		return nil, nil, nil, fmt.Errorf("nothing in %s records a build of %s from %s", store.Dir, bin, source)
 	}
 	if best.Record.Revision != revision {
-		return nil, nil, fmt.Errorf("the newest build of %s from %s is of commit %s, not the pinned %s",
+		return nil, nil, nil, fmt.Errorf("the newest build of %s from %s is of commit %s, not the pinned %s",
 			bin, source, best.Record.Revision, revision)
 	}
 	if best.Record.Recipe != recipe {
-		return nil, nil, fmt.Errorf("the newest build of %s at %s used another build recipe", bin, revision)
+		return nil, nil, nil, fmt.Errorf("the newest build of %s at %s used another build recipe", bin, revision)
+	}
+	ob, err := store.BeginRead(context.Background(), best.Key, "resolve-fork-build")
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	entry, err := store.Resolve(best.Key)
 	if err != nil {
-		return nil, nil, err
+		_ = ob.Release()
+		return nil, nil, nil, err
 	}
-	return entry, &best.Record, nil
+	return entry, &best.Record, ob, nil
 }

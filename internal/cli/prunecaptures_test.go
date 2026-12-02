@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -374,15 +375,15 @@ func TestCaptureRecordsReadsOnlyRecordActs(t *testing.T) {
 	if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(dir), line); err != nil {
 		t.Fatal(err)
 	}
-	recs, err := captureRecords(dir)
+	recs, err := capturerecords.Read(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(recs) != 1 || !recs[0].Time.Equal(when) || recs[0].Bin != "probetool" {
-		t.Errorf("captureRecords = %+v, want the one record line", recs)
+		t.Errorf("capturerecords.Read = %+v, want the one record line", recs)
 	}
 	// An entry with no log at all is attributed to nothing, not an error.
-	empty, err := captureRecords(t.TempDir())
+	empty, err := capturerecords.Read(t.TempDir())
 	if err != nil || len(empty) != 0 {
 		t.Errorf("an absent receipt log gave (%v, %v)", empty, err)
 	}

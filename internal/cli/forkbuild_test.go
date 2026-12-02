@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -648,7 +649,7 @@ func TestPruneKeepsTheNewestForkBuildPerSource(t *testing.T) {
 	old := admit("a", forkTestSource, "c1", t0)
 	newer := admit("b", forkTestSource, "c2", t0.Add(time.Minute))
 	other := admit("c", "git+https://example.invalid/other?ref=main", "c1", t0)
-	reap, err := capture.PruneSupersededCaptures(store.Dir, captureRecords, false)
+	reap, err := capture.PruneSupersededCaptures(store.Dir, capturerecords.Read, false)
 	if err != nil {
 		t.Fatal(err)
 	}

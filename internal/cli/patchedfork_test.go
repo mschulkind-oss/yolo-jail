@@ -23,6 +23,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
@@ -1074,7 +1076,7 @@ func TestCapturePatchFailureBypassRequiresCurrentGoodAndSuccessfulCheck(t *testi
 			if good == nil {
 				t.Fatal("fixture has no Good")
 			}
-			if err := os.RemoveAll(filepath.Join(paths.CapturesDir(), "entries", good.Entry)); err != nil {
+			if err := os.RemoveAll((&capture.Store{Dir: paths.CapturesDir()}).EntryDir(good.Entry)); err != nil {
 				t.Fatal(err)
 			}
 		}},

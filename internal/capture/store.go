@@ -66,9 +66,16 @@ import (
 )
 
 const (
-	entriesLeaf = "entries"
-	stagingLeaf = "staging"
-	treeLeaf    = "tree"
+	autoNamespaceLeaf = "auto"
+	entriesLeaf       = "entries"
+	stagingLeaf       = "staging"
+	treeLeaf          = "tree"
+	locksLeaf         = "locks"
+	gcLeaf            = "gc"
+	obligationsLeaf   = "obligations"
+	pinsLeaf          = "pins"
+	useLeaf           = "use"
+	retiringLeaf      = "retiring"
 
 	// completeMarker is the last thing Admit writes, and the only thing Resolve reads to
 	// decide an entry exists. Named after packsrc's .yolo-pack-complete, which does the same
@@ -153,11 +160,57 @@ func KeyForTree(root string) (string, error) {
 	return Key(d), nil
 }
 
-// EntryDir is the directory an entry with this key occupies, whether or not it exists.
-func (s *Store) EntryDir(key string) string { return filepath.Join(s.Dir, entriesLeaf, key) }
+// AutoDir is the root of the automatic-GC-managed namespace under s.Dir.
+// Older non-cooperating binaries only touch <s.Dir>/entries and <s.Dir>/staging,
+// so isolating new admissions here prevents uncoordinated access or mutation (P6).
+func (s *Store) AutoDir() string { return filepath.Join(s.Dir, autoNamespaceLeaf) }
+
+// AutoEntryDir is the automatic-namespace directory an entry with this key occupies.
+func (s *Store) AutoEntryDir(key string) string {
+	return filepath.Join(s.AutoDir(), entriesLeaf, key)
+}
+
+// LegacyEntryDir is the legacy-namespace directory an entry with this key occupies.
+func (s *Store) LegacyEntryDir(key string) string {
+	return filepath.Join(s.Dir, entriesLeaf, key)
+}
+
+// IsLegacyEntry reports whether key exists only as a legacy entry outside the
+// automatic-GC-managed namespace.
+func (s *Store) IsLegacyEntry(key string) bool {
+	if validSegment(key) != nil {
+		return false
+	}
+	if _, err := os.Stat(filepath.Join(s.AutoEntryDir(key), completeMarker)); err == nil {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(s.LegacyEntryDir(key), completeMarker))
+	return err == nil
+}
+
+// EntryDir is the directory an entry with this key occupies: the automatic namespace
+// by default, or the legacy namespace when a complete/existing legacy entry lives there
+// and none exists in the automatic namespace.
+func (s *Store) EntryDir(key string) string {
+	autoDir := s.AutoEntryDir(key)
+	if _, err := os.Stat(filepath.Join(autoDir, completeMarker)); err == nil {
+		return autoDir
+	}
+	legacyDir := s.LegacyEntryDir(key)
+	if _, err := os.Stat(filepath.Join(legacyDir, completeMarker)); err == nil {
+		return legacyDir
+	}
+	if _, err := os.Stat(autoDir); err == nil {
+		return autoDir
+	}
+	if _, err := os.Stat(legacyDir); err == nil {
+		return legacyDir
+	}
+	return autoDir
+}
 
 // StagingDir is the scratch directory for a capture in flight, whether or not it exists.
-func (s *Store) StagingDir(id string) string { return filepath.Join(s.Dir, stagingLeaf, id) }
+func (s *Store) StagingDir(id string) string { return filepath.Join(s.AutoDir(), stagingLeaf, id) }
 
 // clearStaging removes dir, or the refusal naming the command that does.
 //
@@ -221,7 +274,11 @@ func (s *Store) Stage(id string) (string, error) {
 // one of those inodes by hardlink and swapping it out would be a silent version change under a
 // running program.
 func (s *Store) Admit(staged string) (*Entry, error) {
-	return s.admit(context.Background(), staged, staged, false, nil, nil)
+	entry, pub, err := s.admit(context.Background(), staged, staged, false, nil, nil)
+	if pub != nil {
+		_ = pub.Release()
+	}
+	return entry, err
 }
 
 // AdmitEntry admits a whole ENTRY-SHAPED staging directory — `<staged>/tree` plus whatever
@@ -253,7 +310,11 @@ func (s *Store) AdmitEntryGuarded(ctx context.Context, staged string, guard func
 	} else if !fi.IsDir() {
 		return nil, fmt.Errorf("capture admit: %s is not a directory", tree)
 	}
-	return s.admit(ctx, staged, tree, true, guard, nil)
+	entry, pub, err := s.admit(ctx, staged, tree, true, guard, nil)
+	if pub != nil {
+		_ = pub.Release()
+	}
+	return entry, err
 }
 
 // AdmitEntryValidated checks the metadata that will actually survive admission under
@@ -263,7 +324,24 @@ func (s *Store) AdmitEntryValidated(ctx context.Context, staged string, validate
 	if validate == nil {
 		return nil, fmt.Errorf("capture admit: missing metadata contract — provide selected output validation")
 	}
-	return s.admit(ctx, staged, TreeDir(staged), true, guard, validate)
+	entry, pub, err := s.admit(ctx, staged, TreeDir(staged), true, guard, validate)
+	if pub != nil {
+		_ = pub.Release()
+	}
+	return entry, err
+}
+
+// AdmitEntryWithPublication admits an entry-shaped staged directory and returns
+// the active publication obligation so the caller can keep it held until receipt
+// append and consumer-reference establishment complete (P2).
+func (s *Store) AdmitEntryWithPublication(ctx context.Context, staged string, validate func(*Manifest) error, guard func(func() error) error) (*Entry, *Obligation, error) {
+	tree := TreeDir(staged)
+	if fi, err := os.Lstat(tree); err != nil {
+		return nil, nil, fmt.Errorf("capture admit: %s is not entry-shaped (no tree/): %w", staged, err)
+	} else if !fi.IsDir() {
+		return nil, nil, fmt.Errorf("capture admit: %s is not a directory", tree)
+	}
+	return s.admit(ctx, staged, tree, true, guard, validate)
 }
 
 // admit is the shared body of Admit and AdmitEntry.
@@ -273,21 +351,21 @@ func (s *Store) AdmitEntryValidated(ctx context.Context, staged string, validate
 // same path and the tree lands INSIDE a freshly-made entry dir; for AdmitEntry the staged
 // dir already IS the entry (tree plus metadata) and becomes the entry dir itself. That is
 // the whole difference between the two.
-func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, guard func(func() error) error, validate func(*Manifest) error) (*Entry, error) {
-	stagingRoot := filepath.Join(s.Dir, stagingLeaf)
+func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, guard func(func() error) error, validate func(*Manifest) error) (*Entry, *Obligation, error) {
+	stagingRoot := filepath.Join(s.AutoDir(), stagingLeaf)
 	if !within(stagingRoot, staged) {
-		return nil, fmt.Errorf("capture admit: staged tree %s is not under %s — admission is an "+
+		return nil, nil, fmt.Errorf("capture admit: staged tree %s is not under %s — admission is an "+
 			"os.Rename, so a scratch tree outside the store would silently become a full copy "+
 			"of the bytes the store exists to stop copying (use Store.Stage)", staged, stagingRoot)
 	}
 	if fi, err := os.Lstat(digestOf); err != nil {
-		return nil, fmt.Errorf("capture admit: %w", err)
+		return nil, nil, fmt.Errorf("capture admit: %w", err)
 	} else if !fi.IsDir() {
-		return nil, fmt.Errorf("capture admit: staged tree %s is not a directory", digestOf)
+		return nil, nil, fmt.Errorf("capture admit: staged tree %s is not a directory", digestOf)
 	}
 	if whole {
 		if err := refuseHostOwnedMetadata(staged); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	// The staging root is yolo's own, reached as the OS does, so a user's link to the store or the
@@ -295,20 +373,20 @@ func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, 
 	// (BG-D23).
 	digest, err := treedigest.OfBelow(stagingRoot, digestOf, nil)
 	if err != nil {
-		return nil, fmt.Errorf("capture admit: digesting %s: %w", digestOf, err)
+		return nil, nil, fmt.Errorf("capture admit: digesting %s: %w", digestOf, err)
 	}
 	key := Key(digest)
 	// Separate identities can produce identical bytes; serialize the CAS rename by
 	// content address too, without holding any selection guard while waiting.
-	lock, err := pidlock.Acquire(filepath.Join(s.Dir, "locks", "entry-"+key+".lock"), pidlock.Mode{Wait: true, Bound: 20 * time.Minute, Cancel: ctx.Done()}, nil)
+	lock, err := pidlock.Acquire(filepath.Join(s.locksDir(), "entry-"+key+".lock"), pidlock.Mode{Wait: true, Bound: 20 * time.Minute, Cancel: ctx.Done()}, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer lock.Release()
 	if err := freezeTree(digestOf); err != nil {
-		return nil, fmt.Errorf("capture admit: making staged tree read-only: %w", err)
+		return nil, nil, fmt.Errorf("capture admit: making staged tree read-only: %w", err)
 	}
-	entryPath := s.EntryDir(key)
+	entryPath := s.AutoEntryDir(key)
 	_, markerErr := os.Stat(filepath.Join(entryPath, completeMarker))
 	duplicate := markerErr == nil
 	if validate != nil {
@@ -318,24 +396,31 @@ func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, 
 		}
 		m, err := ReadManifest(canonical)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := validate(m); err != nil {
-			return nil, fmt.Errorf("capture admit: retained metadata is incompatible — use a compatible capture or the supported installer route: %w", err)
+			return nil, nil, fmt.Errorf("capture admit: retained metadata is incompatible — use a compatible capture or the supported installer route: %w", err)
 		}
 	}
 	if !duplicate {
 		if err := s.clearIncompleteEntry(entryPath); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := os.MkdirAll(filepath.Dir(entryPath), 0o755); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !whole {
 			if err := os.MkdirAll(entryPath, 0o755); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
+	}
+	// Register the publication obligation under the retirement fence before committing
+	// admission or running the caller's guard, so a paused admission before receipt
+	// attribution is protected against concurrent retirement (P2).
+	pub, err := s.BeginPublication(ctx, key, "admit")
+	if err != nil {
+		return nil, nil, err
 	}
 	var entry *Entry
 	commit := func() error {
@@ -356,17 +441,20 @@ func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, 
 		err = guard(commit)
 	}
 	if err != nil {
-		return nil, err
+		_ = pub.Release()
+		return nil, nil, err
 	}
 	if entry == nil {
-		return nil, errors.New("capture admit: input guard did not publish — retry preparation")
+		_ = pub.Release()
+		return nil, nil, errors.New("capture admit: input guard did not publish — retry preparation")
 	}
 	if duplicate {
 		if err := os.RemoveAll(staged); err != nil {
-			return nil, err
+			_ = pub.Release()
+			return nil, nil, err
 		}
 	}
-	return entry, nil
+	return entry, pub, nil
 }
 
 // hostOwnedNames are the names beside an entry's tree that only the HOST writes, after admission:
@@ -412,7 +500,7 @@ func (s *Store) clearIncompleteEntry(entry string) error {
 }
 
 func (s *Store) commitAdmission(staged, key, digest string, whole bool) (*Entry, error) {
-	entry := s.EntryDir(key)
+	entry := s.AutoEntryDir(key)
 	dest := entry
 	if !whole {
 		// A bare tree: the entry directory is ours to create, and the tree lands inside it.
@@ -440,12 +528,16 @@ func (s *Store) commitAdmission(staged, key, digest string, whole bool) (*Entry,
 // The marker is the ONLY thing checked. That is the point of writing it last: a second check
 // against the tree would quietly say the marker is not trusted, and then it would not be.
 func (s *Store) Resolve(key string) (*Entry, error) {
-	entry := s.EntryDir(key)
-	if _, err := os.Stat(filepath.Join(entry, completeMarker)); err != nil {
-		return nil, fmt.Errorf("capture %s is not in the store at %s — run `yolo capture <bin>` "+
-			"to make one: %w", key, s.Dir, ErrNotCaptured)
+	autoEntry := s.AutoEntryDir(key)
+	if _, err := os.Stat(filepath.Join(autoEntry, completeMarker)); err == nil {
+		return &Entry{Key: key, Root: autoEntry, Tree: TreeDir(autoEntry)}, nil
 	}
-	return &Entry{Key: key, Root: entry, Tree: TreeDir(entry)}, nil
+	legacyEntry := s.LegacyEntryDir(key)
+	if _, err := os.Stat(filepath.Join(legacyEntry, completeMarker)); err == nil {
+		return &Entry{Key: key, Root: legacyEntry, Tree: TreeDir(legacyEntry)}, nil
+	}
+	return nil, fmt.Errorf("capture %s is not in the store at %s — run `yolo capture <bin>` "+
+		"to make one: %w", key, s.Dir, ErrNotCaptured)
 }
 
 // Complete reports whether e's completion marker is still in place: whether the entry is still in
@@ -475,24 +567,34 @@ func (e *Entry) Complete() bool {
 // program, from a cold install branch, so a handful of small file reads is cheaper than an
 // index that GC and admit would both have to keep true.
 func (s *Store) EntryKeys() ([]string, error) {
-	ents, err := os.ReadDir(filepath.Join(s.Dir, entriesLeaf))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+	seen := map[string]bool{}
+	for _, entriesDir := range []string{
+		filepath.Join(s.AutoDir(), entriesLeaf),
+		filepath.Join(s.Dir, entriesLeaf),
+	} {
+		ents, err := os.ReadDir(entriesDir)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, err
 		}
-		return nil, err
+		for _, e := range ents {
+			if !e.IsDir() || seen[e.Name()] {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(entriesDir, e.Name(), completeMarker)); err != nil {
+				continue
+			}
+			seen[e.Name()] = true
+		}
 	}
-	var keys []string
-	for _, e := range ents {
-		if !e.IsDir() {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(s.EntryDir(e.Name()), completeMarker)); err != nil {
-			// Torn or in-flight. Resolve says the same thing about it, and saying it
-			// the same way here keeps "listed" and "resolvable" from disagreeing.
-			continue
-		}
-		keys = append(keys, e.Name())
+	if len(seen) == 0 {
+		return nil, nil
+	}
+	keys := make([]string, 0, len(seen))
+	for k := range seen {
+		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	return keys, nil

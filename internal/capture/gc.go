@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -158,6 +159,14 @@ type Reap struct {
 // An absent store is an empty one, not an error (Store.EntryKeys), which is the state of every
 // machine that has never run `yolo capture`.
 func PruneSupersededCaptures(root string, read Records, apply bool) (Reap, error) {
+	return PruneSupersededCapturesWithOptions(context.Background(), root, read, apply, RetireOptions{})
+}
+
+// PruneSupersededCapturesWithOptions reaps superseded/unattributed entries in the
+// automatic-GC-managed namespace under the retirement fence, while conservatively
+// retaining legacy entries (P6), durable pins (GC-D4), active publication/reader
+// obligations (P2/P3), and external ProtectedKeys.
+func PruneSupersededCapturesWithOptions(ctx context.Context, root string, read Records, apply bool, opts RetireOptions) (Reap, error) {
 	if read == nil {
 		return Reap{}, errors.New("capture prune: no receipt reader — refusing to treat " +
 			"every entry as unattributed (that would reap the whole store)")
@@ -175,16 +184,61 @@ func PruneSupersededCaptures(root string, read Records, apply bool) (Reap, error
 	for _, sel := range selected {
 		winners[sel.Key] = true
 	}
+	pinned, pinErr := s.PinnedKeys()
+	var extProtected map[string]bool
+	var extErr error
+	if opts.ProtectedKeys != nil {
+		extProtected, extErr = opts.ProtectedKeys()
+	}
 	out := Reap{Kept: len(winners)}
 	for _, er := range scan {
 		if winners[er.Key] {
 			continue
 		}
+		if s.IsLegacyEntry(er.Key) || pinErr != nil || pinned[er.Key] || extErr != nil || extProtected[er.Key] {
+			out.Kept++
+			continue
+		}
+		if active, oerr := s.activeObligationsFor(er.Key); oerr != nil || active {
+			out.Kept++
+			continue
+		}
 		reaped := ReapedEntry{Key: er.Key, Lost: lostBy(er, selected)}
-		dir := s.EntryDir(er.Key)
+		dir := s.AutoEntryDir(er.Key)
 		reaped.Bytes = treeBytes(TreeDir(dir))
 		if apply {
-			reaped.Err = reapEntry(dir)
+			retired, rerr := s.RetireEntry(ctx, er.Key, RetireOptions{
+				ProtectedKeys: func() (map[string]bool, error) {
+					// Re-check current winners + external protected keys under the fence.
+					curScan, serr := scanRecords(s, read)
+					if serr != nil {
+						return nil, serr
+					}
+					curSel := selectFrom(curScan)
+					prot := make(map[string]bool, len(curSel))
+					for _, sel := range curSel {
+						prot[sel.Key] = true
+					}
+					if opts.ProtectedKeys != nil {
+						ext, eerr := opts.ProtectedKeys()
+						if eerr != nil {
+							return nil, eerr
+						}
+						for k, v := range ext {
+							if v {
+								prot[k] = true
+							}
+						}
+					}
+					return prot, nil
+				},
+			})
+			if rerr != nil {
+				reaped.Err = rerr
+			} else if !retired {
+				out.Kept++
+				continue
+			}
 		}
 		if reaped.Err == nil {
 			out.Bytes += reaped.Bytes
@@ -226,7 +280,8 @@ func (s *Store) ReapEntry(key string) error {
 	if err := validSegment(key); err != nil {
 		return fmt.Errorf("capture reap: %w", err)
 	}
-	return reapEntry(s.EntryDir(key))
+	_, err := s.RetireEntry(context.Background(), key, RetireOptions{})
+	return err
 }
 
 // reapEntry drops one entry's tree and its claim to exist, keeping the metadata beside it.

@@ -20,6 +20,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/awsauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
+	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/clipimage"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -812,6 +814,9 @@ type Options struct {
 	// no fork or tree is built or delivered from inside one, and it is handed none of the
 	// user config's `mise_tools` (FP-D19).
 	CapturesDir func() string
+	// CaptureRecords reads the `record` receipts beside one install-capture entry.
+	// nil => capturerecords.Read.
+	CaptureRecords capture.Records
 	// MaterializeStorePackages realizes a `buildEnv` of the config's `packages:` for the
 	// JAIL's platform and returns (profile store path, names nix has no build for, error)
 	// — C4's host half. nil => realMaterializeStorePackages, which is
@@ -1418,6 +1423,9 @@ func fillDefaults(o *Options) {
 	}
 	if o.CapturesDir == nil {
 		o.CapturesDir = paths.CapturesDir
+	}
+	if o.CaptureRecords == nil {
+		o.CaptureRecords = capturerecords.Read
 	}
 }
 

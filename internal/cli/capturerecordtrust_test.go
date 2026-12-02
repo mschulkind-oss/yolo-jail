@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -37,7 +38,7 @@ func TestARecordKeyedToAnotherEntryIsIgnoredBySelectionAndMaterialize(t *testing
 		Bin: "x", Source: "pack:fx/tools/x", Key: "ffffffffffffffff", Digest: "sha256:forged", Path: entry.Root,
 		Platform: darwin, Revision: "r", Recipe: "q", Act: entrypoint.ReceiptActRecord, Time: time.Now().Add(time.Hour),
 	}.Line())
-	selected, err := capture.Select(store, captureRecords)
+	selected, err := capture.Select(store, capturerecords.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func TestTheProductionFloorMaterializesByAHostCapturesRecord(t *testing.T) {
 	}
 	// A jail's materialize never takes a host capture's record: no jail selects one.
 	if _, err := capture.Materialize(capture.MaterializeOptions{Entry: entry, Home: floortest.ResolvedTemp(t),
-		Platform: darwin, PlatformRecords: captureRecords}); err == nil {
+		Platform: darwin, PlatformRecords: capturerecords.Read}); err == nil {
 		t.Error("a jail's materialize took a host capture's +host record")
 	}
 }
