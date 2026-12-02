@@ -188,6 +188,7 @@ var configKeys = map[string]Entry{
 	"host_wrappers":           hostSideKey("`yolo host apply`, which writes the wrappers"),
 	"host_apply_on_launch":    hostSideKey("a wrapped `yolo host -- <agent>` (hostapplygate.go)"),
 	"host_shared_credentials": hostSideKey("a wrapped `yolo host -- <agent>` (hostcredview.go, hostclaudeview.go)"),
+	"forbid_host":             hostSideKey("`yolo host` and `yolo apply --setup host-self` (hostforbid.go)"),
 	"host_floor":              hostSideKey("the host floor (config.HostFloorWire)"),
 	"workspace_packs": everywhere(honored("read from user scope by the host when evaluating workspace-selected packs "+
 		"(config.WorkspacePacksWire, config.EvaluateWorkspacePacks, docs/design/workspace-packs.md WP-D3)"), "`workspace_packs`"),

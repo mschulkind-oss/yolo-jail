@@ -19,6 +19,7 @@ type WorkspaceScopeRestriction struct {
 // and WorkspaceUserScopeOnlyKey; this set only supplies descriptive When values.
 var legacyNullAcceptedWholeWorkspaceScopeKeys = map[string]struct{}{
 	"agent_updates":           {},
+	"forbid_host":             {},
 	"host_apply_on_launch":    {},
 	"host_floor":              {},
 	"host_management":         {},

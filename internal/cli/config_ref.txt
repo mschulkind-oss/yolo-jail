@@ -1384,6 +1384,17 @@
     Example (~/.config/yolo-jail/config.toml):
       host_shared_credentials = true
 
+  [bold]forbid_host[/bold] (boolean): Forbid `yolo host` (and `yolo apply --setup host-self`)
+    on this machine.  Default [bold]false[/bold].  When true, every `yolo host` command
+    refuses, naming this setting.  Documented as a policy/audit control rather than a
+    root-proof boundary; every `yolo host -- <cmd>` invocation also appends an audit
+    line to ~/.local/share/yolo-jail/host-runs.log.
+
+    [bold yellow]Scope: user config only[/bold yellow] (~/.config/yolo-jail/config.toml).  A workspace
+    value is refused; set it with `yolo config set forbid_host true --user`.
+    Example (~/.config/yolo-jail/config.toml):
+      forbid_host = true
+
   [bold]host_management[/bold] ("none" | "own"): Who owns the config files yolo renders
     into your REAL home.  Default [bold]"none"[/bold] -- yolo writes nothing there until you
     write "own".

@@ -319,9 +319,11 @@ needs a ruling or a Mac sits in the others.
      stamp/verification in yolo's launch/apply path, user-scope `forbid_host` + host-run audit
      log, `describe --exposure` + default `network` row, and setup-parameterized `yolo init`
      banner; keep `landlock-self`/`landlock-yolo-account` reserved and marked unbuilt (`MT-R2`);
-     and ratify no top-level `diff` verb. Next step: build the unbuilt slices (`US-D2`–`US-D4`,
-     `US-D6`–`US-D8`, `US-D10`) and fix `applySealed` calling legacy-only
-     `ResolveWorkspaceConfigPath` so `yolo-jail.local.toml` is caught.
+     and ratify no top-level `diff` verb. **Built 2026-12-02** (`applySealed` `yolo-jail.local.toml`
+     fix, unsealed `apply` open-closure summary, `readsHost` disclosure, `yolo check --setup`,
+     `surfacereconcile.go`, `briefingstamp.go`, `forbid_host` + `host-runs.log`,
+     `describe --exposure` + `network` row, setup-parameterized `yolo init` banner; unit-tested,
+     live host/jail launches unmeasured).
    - [herdr image paste in a jail (`HIP-D1`)](../research/herdr-image-paste.md#4-decision-ledger):
      [OQ-HIP1](../research/herdr-image-paste.md#OQ-HIP1) is settled 2026-12-02 as designer
      decision [HIP-D1](../research/herdr-image-paste.md#HIP-D1) (reversible by the owner):

@@ -300,7 +300,7 @@ This block is what the jail can see of your machine's filesystem, and what it ma
 | `host_files` destination: writable, and private per workspace | works | works | works — whole home is per-workspace | works — per workspace under `~/.config`, at the home root, and in new top-level folders (home root and new folders never run on a Mac)[^mutier] | fresh launch |
 | `host_files` entries with a `source:` come from your user config only | works | works | works | works | n/a — a repo's config cannot name host bytes |
 | `host_import_exclusions` — filter imported user host config | works | works | works | works | fresh launch |
-| `host_management`, `host_wrappers`, `host_apply_on_launch`, `host_shared_credentials`, `host_floor`, `host_path`, `provisioners`, `promotion_target` | works | works | works | works | any entry — host-side keys[^hostside][^wrappath] |
+| `host_management`, `host_wrappers`, `host_apply_on_launch`, `host_shared_credentials`, `forbid_host`, `host_floor`, `host_path`, `provisioners`, `promotion_target` | works | works | works | works | any entry — host-side keys[^hostside][^wrappath] |
 | Host-side verbs refuse when run **inside** the jail | works | works | works | works — unverified on a Mac[^muinjail] | any entry |
 | `programs: { autoprune: true }` | works[^prunetime] | works[^prunetime] | works[^prunetime] | works — unmeasured on a Mac[^prunetime] | fresh launch (switch)[^prunetime] |
 | `programs: { overrides: … }` — build a program from your own checkout | works[^override] | works[^override] | works — not yet run on a Mac[^override] | works — not yet run on a Mac[^override] | fresh launch, which rebuilds an edited checkout |

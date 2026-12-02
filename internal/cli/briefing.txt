@@ -2,18 +2,14 @@
 [bold green]✓ Config ready:[/bold green] {config_path}
 
 [bold]═══════════════════════════════════════════════════════════[/bold]
-[bold]  YOLO JAIL — AGENT BRIEFING                              [/bold]
+[bold]  {banner_heading}[/bold]
 [bold]═══════════════════════════════════════════════════════════[/bold]
 
-You are about to be launched inside a YOLO Jail — an isolated container
-that protects the host system from unintended changes. Here is what you
-need to know.
+{intro_paragraph}
 
 [bold cyan]WHAT YOU KEEP (shared with the host)[/bold cyan]
 
-  • [bold]Your workspace[/bold] is bind-mounted at [bold]/workspace[/bold] (read-write).
-    Every file edit you make is visible on the host immediately.
-    This is the SAME directory, not a copy.
+  • {workspace_bullet}
 
   • [bold]Internet access[/bold] is available (bridge networking by default).
     You can curl, pip install, npm install, go get, etc.
@@ -28,10 +24,7 @@ need to know.
 
 [bold cyan]WHAT CHANGES (different from the host)[/bold cyan]
 
-  • [bold]Home directory[/bold] is /home/agent. This is a [bold]shared home[/bold] — the same
-    across ALL jail workspaces. Auth tokens, tool caches, shell configs,
-    and installed tools all persist here across restarts. It is separate
-    from the host home directory.
+  • {isolation_bullet}
 
   • [bold]Per-workspace state[/bold]: Some things are isolated per-workspace
     (not shared across jails): SSH keys, bash history, copilot sessions,

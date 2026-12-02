@@ -1255,7 +1255,7 @@ func setupFlag(verb string, args []string, errw io.Writer) (rest []string, only 
 
 // checkKnownFlags is check/doctor's whole flag surface. `--format` is parsed by
 // parseOutputFormat above; it is listed here so the unknown-flag scan does not refuse it.
-var checkKnownFlags = []string{"--build", "--no-build", "--accept-config-changes", "--format",
+var checkKnownFlags = []string{"--build", "--no-build", "--accept-config-changes", "--setup", "--format",
 	"--json", "--help", "-h", "check", "doctor"}
 
 // checkOptions turns `yolo check`/`yolo doctor`'s argv into check's Options.
@@ -1295,6 +1295,15 @@ func checkOptions(args []string, errw io.Writer) (check.Options, bool) {
 		return opts, false
 	}
 	opts.Format = format
+	// Refuse retired --at naming --setup before the generic unknown-flag scan.
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == atFlag || hasPrefix(a, atFlag+"=") {
+			fl, _ := readValueFlag(args, i, atFlag)
+			fmt.Fprintf(errw, "yolo check: %v\n", atRemovedFor("check", fl.value))
+			return opts, false
+		}
+	}
 	// A stray flag is MISUSE, not noise (self-documenting-cli.md requirement 3). This scan used
 	// to ignore anything it did not recognise and return check's normal code, so `--no-buld`
 	// ran a full build and reported success — the operator asked for one thing, the machine did
@@ -1302,14 +1311,22 @@ func checkOptions(args []string, errw io.Writer) (check.Options, bool) {
 	if refuseUnknownFlags("check", args, checkKnownFlags, errw) {
 		return opts, false
 	}
-	for _, a := range args {
-		switch a {
-		case "--no-build":
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--no-build":
 			opts.Build = false
-		case "--build":
+		case a == "--build":
 			opts.Build = true
-		case "--accept-config-changes":
+		case a == "--accept-config-changes":
 			opts.AcceptConfigChanges = true
+		case a == "--setup" || hasPrefix(a, "--setup="):
+			fl, _ := readValueFlag(args, i, "--setup")
+			if fl.err != nil {
+				fmt.Fprintf(errw, "yolo check: %v (a setup's name; `yolo setup list` names them)\n", fl.err)
+				return opts, false
+			}
+			opts.Setup, i = fl.value, fl.last
 		}
 	}
 	return opts, true

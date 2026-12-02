@@ -286,6 +286,15 @@ func ConfigurePackSurfaces(e *Env, packs []*packload.Pack) {
 			fmt.Fprintln(e.Stderr, line)
 		}
 	}
+	// Reconcile declared vs. rendered surfaces (US-D4): fail loudly on any unexplained
+	// shortfall when no render error has already been recorded for this boot.
+	if len(e.GenFailures()) == 0 {
+		if shortfalls := ReconcileRenderedSurfaces(e, packs); len(shortfalls) > 0 {
+			genStep(e, "reconcile_pack_surfaces", func() error {
+				return fmt.Errorf("%s", formatSurfaceShortfalls(shortfalls))
+			})
+		}
+	}
 	// What the rendered files name a model by, read back once they are written (MM-D45, MM-D46).
 	reportModelReferences(e, packs)
 }

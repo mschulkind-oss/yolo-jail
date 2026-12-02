@@ -15,7 +15,9 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/render"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 //go:embed userconfig.toml
@@ -147,10 +149,50 @@ func printUserConfigNextSteps(out io.Writer) {
 // empty-packs notice gives (config.NoPacksGuidance).
 const nextStepPack = "claude"
 
-// printBriefing renders the post-init agent briefing with {config_path}
-// interpolated. Rich markup → ANSI when color, stripped otherwise (info-parity).
+// printBriefing renders the post-init agent briefing parameterized on the resolved
+// default setup (US-D10) with {config_path} interpolated. Rich markup → ANSI when color,
+// stripped otherwise (info-parity).
 func printBriefing(out io.Writer, configPath string, color bool) {
-	parts := strings.Split(briefingContent, "{config_path}")
+	choice, err := config.SelectSetup(config.SetupInputs{
+		Verb:      config.SetupForLaunch,
+		Getenv:    os.Getenv,
+		GOOS:      platformGOOS(),
+		InSession: os.Getenv("YOLO_VERSION") != "",
+	})
+	s := choice.Setup
+	if err != nil || s.Name == "" {
+		s = setup.Default(platformGOOS())
+	}
+	printBriefingForSetup(out, configPath, color, s)
+}
+
+func printBriefingForSetup(out io.Writer, configPath string, color bool, s setup.Setup) {
+	notch := render.KindForSetup(s.Kind())
+	heading := fmt.Sprintf("YOLO — %s (%s)", s.Name, setup.Describe(s))
+	var intro, wsBullet, isoBullet string
+	switch notch {
+	case render.KindHost:
+		intro = "You are configured for setup [bold]" + s.Name + "[/bold] — running directly on the real machine with NO confinement. Changes are NOT disposable; there is no container to restart."
+		wsBullet = "[bold]Your workspace[/bold] is the real directory on disk (no /workspace bind mount). Every edit changes files in place."
+		isoBullet = "[bold]Home directory[/bold] is your real host home — nothing is isolated from your host credentials or dotfiles."
+	case render.KindGuest:
+		intro = "You are configured for setup [bold]" + s.Name + "[/bold] — a native OS sandbox (" + setup.Describe(s) + ") with no container or VM. Here is what you need to know."
+		wsBullet = "[bold]Your workspace[/bold] is used at its real host path (no /workspace mount). Every file edit is visible on the host immediately."
+		isoBullet = "[bold]Home directory[/bold] is isolated from your real home by the guest setup, while running natively on the host OS without a container."
+	default: // jail
+		intro = "You are about to be launched under setup [bold]" + s.Name + "[/bold] — an isolated container (" + setup.Describe(s) + ") that protects the host system from unintended changes. Here is what you need to know."
+		wsBullet = "[bold]Your workspace[/bold] is bind-mounted at [bold]/workspace[/bold] (read-write).\n    Every file edit you make is visible on the host immediately.\n    This is the SAME directory, not a copy."
+		isoBullet = "[bold]Home directory[/bold] is /home/agent. This is a [bold]shared home[/bold] — the same\n    across ALL jail workspaces. Auth tokens, tool caches, shell configs,\n    and installed tools all persist here across restarts. It is separate\n    from the host home directory."
+	}
+
+	replacer := strings.NewReplacer(
+		"{banner_heading}", heading,
+		"{intro_paragraph}", intro,
+		"{workspace_bullet}", wsBullet,
+		"{isolation_bullet}", isoBullet,
+	)
+	expanded := replacer.Replace(briefingContent)
+	parts := strings.Split(expanded, "{config_path}")
 	for i, part := range parts {
 		io.WriteString(out, renderMarkup(part, color))
 		if i < len(parts)-1 {

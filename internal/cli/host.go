@@ -223,6 +223,9 @@ func hostMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) i
 	if len(args) > 0 && args[0] != "-h" && args[0] != "--help" && args[0] != "help" && refuseInterruptedMigration(errw) {
 		return 1
 	}
+	if len(args) > 0 && args[0] != "-h" && args[0] != "--help" && args[0] != "help" && refuseIfForbidHost("yolo host", errw) {
+		return 1
+	}
 	if i := indexOf(args, "--"); i >= 0 {
 		return hostExec(args[:i], args[i+1:], out, errw, stdin)
 	}
@@ -690,6 +693,7 @@ func hostExec(flagArgs, cmd []string, out, errw io.Writer, stdin io.Reader) int 
 		opts.Stdout = out
 		opts.Stderr = errw
 		opts.Stdin = stdin
+		appendHostRunAuditLog(workspaceRoot(), hostSetup.Name, cmd, errw)
 		return wireAndLaunchRunPipeline(opts)
 	}
 	// SP-R1: decide whether this is an owned host launch before profile selection, the trace,
@@ -702,6 +706,7 @@ func hostExec(flagArgs, cmd []string, out, errw io.Writer, stdin io.Reader) int 
 		fmt.Fprintf(errw, "yolo host: %v\n", err)
 		return 2
 	}
+	appendHostRunAuditLog(workspaceRoot(), hostSetup.Name, cmd, errw)
 	trace := startHostLaunchTrace(cmd[0], flags.timing, errw)
 	trace.recordInvocation()
 	rc = hostLaunch(flags, profile, cmd, out, trace.errw, errw, stdin, trace)

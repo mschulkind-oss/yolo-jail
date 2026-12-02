@@ -29,6 +29,7 @@ func (o *Options) checkGOOS() string {
 func (o *Options) checkSetup(_ *jsonx.OrderedMap) (config.SetupChoice, error) {
 	return config.SelectSetup(config.SetupInputs{
 		Verb:      config.SetupForLaunch,
+		Flag:      o.Setup,
 		Getenv:    o.Getenv,
 		GOOS:      o.checkGOOS(),
 		InSession: o.Getenv("YOLO_VERSION") != "",

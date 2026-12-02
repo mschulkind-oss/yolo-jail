@@ -35,7 +35,7 @@ func runDescribe(args []string) int {
 }
 
 func describeMain(args []string, out, errw io.Writer, color bool) int {
-	var asJSON, asHash bool
+	var asJSON, asHash, asExposure bool
 	var setupName string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -47,6 +47,8 @@ func describeMain(args []string, out, errw io.Writer, color bool) int {
 			asJSON = true
 		case a == "--hash":
 			asHash = true
+		case a == "--exposure":
+			asExposure = true
 		case a == "--setup" || hasPrefix(a, "--setup="):
 			fl, _ := readValueFlag(args, i, "--setup")
 			if fl.err != nil {
@@ -117,18 +119,25 @@ func describeMain(args []string, out, errw io.Writer, color bool) int {
 	// run here and names this OS's setup as the refusal does; nothing here would materialize its
 	// package profile, so the packages line never promises a run.
 	var unrunnable string
+	var setupLine string
 	if serr != nil {
-		pr.Printf("[bold]setup[/bold]        [red]none[/red] — a launch from here refuses: %s", richtext.Escape(serr.Error()))
+		setupLine = fmt.Sprintf("[red]none[/red] — a launch from here refuses: %s", richtext.Escape(serr.Error()))
 	} else {
 		notch = render.KindForSetup(choice.Setup.Kind())
 		if berr := setup.Buildable(choice.Setup, platformGOOS(), nil); berr != nil {
 			unrunnable = fmt.Sprintf("setup %s cannot run on %s", choice.Setup.Name, platformOSName())
-			pr.Printf("[bold]setup[/bold]        [cyan]%s[/cyan] [dim](from %s)[/dim] — [red]cannot run on %s[/red]: %s",
+			setupLine = fmt.Sprintf("[cyan]%s[/cyan] [dim](from %s)[/dim] — [red]cannot run on %s[/red]: %s",
 				choice.Setup.Name, richtext.Escape(choice.From()), platformOSName(), richtext.Escape(berr.Error()))
 		} else {
-			pr.Printf("[bold]setup[/bold]        [cyan]%s[/cyan] [dim](from %s)[/dim]", choice.Setup.Name, richtext.Escape(choice.From()))
+			setupLine = fmt.Sprintf("[cyan]%s[/cyan] [dim](from %s)[/dim]", choice.Setup.Name, richtext.Escape(choice.From()))
 		}
 	}
+	packs, perr := config.LoadPacks(nil)
+	if asExposure {
+		printDescribeExposure(pr, cfg, notch, setupLine, packs)
+		return 0
+	}
+	pr.Printf("[bold]setup[/bold]        %s", setupLine)
 	pr.Printf("[bold]environment[/bold]  confinement [cyan]%s[/cyan]", notch)
 	// jailcontent.ConfinementProfile, which is ALSO what the agent's briefing header
 	// reads (OQ-DP2, docs/design/declaration-parity.md §2.3). This was `confinementProfile`,
@@ -139,6 +148,7 @@ func describeMain(args []string, out, errw io.Writer, color bool) int {
 	// internal/render cannot host it (a render Target carries neither platform nor mechanism).
 	prof := jailcontent.ConfinementProfile(notch, resolvedMechanism(cfg), paths.IsMacOS)
 	printConfinementVector(pr, prof)
+	pr.Printf("[bold]network[/bold]      %s", richtext.Escape(describeNetworkSummary(cfg, notch)))
 	// Reports what THIS machine would get, so it filters on the running platform —
 	// a linux-only package listed on a Mac would be a description of someone else's
 	// jail.
@@ -151,12 +161,19 @@ func describeMain(args []string, out, errw io.Writer, color bool) int {
 			darwinpkg.ProfileRootLink(paths.Home()),
 			packagesMaterializeAt(notch, resolvedMechanism(cfg)))
 	}
-	if packs, perr := config.LoadPacks(nil); perr == nil && len(packs) > 0 {
+	if perr == nil && len(packs) > 0 {
 		names := make([]string, 0, len(packs))
 		for _, p := range packs {
 			names = append(names, p.Name)
 		}
 		pr.Printf("[bold]packs[/bold]        %s", joinComma(names))
+		if rh := declaredReadsHostSurfaces(packs); len(rh) > 0 {
+			parts := make([]string, 0, len(rh))
+			for _, d := range rh {
+				parts = append(parts, fmt.Sprintf("%s (%s)", d.Surface, d.Path))
+			}
+			pr.Printf("[bold]host reads[/bold]   %s [dim](declared readsHost)[/dim]", richtext.Escape(joinComma(parts)))
+		}
 	} else {
 		pr.Printf("[bold]packs[/bold]        [dim](none configured)[/dim]")
 	}
@@ -349,8 +366,13 @@ The description is the product: what tools, agents, config, and confinement leve
 environment resolves to. It is meant to be a thing you can hold and compare.
 
   yolo describe          human-readable summary (confinement — what enforces it and
-                         whether agent autonomy is on — the resolved package
-                         profile below the jail notch, packs, description hash)
+                         whether agent autonomy is on — network direction, the resolved
+                         package profile below the jail notch, packs, declared host
+                         reads, description hash)
+  yolo describe --exposure
+                         concrete noun-oriented reachability view (workspace/mounts,
+                         network outbound/inbound, omitted vs. brokered credentials,
+                         declared readsHost surfaces, and yolo host escalation)
   yolo describe --json   the full canonical computed config (supersedes 'config dump')
   yolo describe --hash   a sha256 pin over the canonical config, for CI / cache keys
   --setup <name>         describe for that setup instead of the one a launch from here

@@ -617,7 +617,11 @@ func hostRunSection() []string {
 // docs/reference/agent-briefings.md#what-a-composed-briefing-contains). isMacOS picks the platform's spelling of the (empty)
 // enforcement vector, as the jail's header does.
 func HostBriefingBase(isMacOS bool) string {
-	return BriefingContent(BriefingInput{Setup: setup.MustBuiltIn("host-self"), IsMacOS: isMacOS})
+	stamp := FormatBriefingStamp(BriefingStamp{
+		Setup:       "host-self",
+		Confinement: render.KindHost.String(),
+	})
+	return stamp + "\n" + BriefingContent(BriefingInput{Setup: setup.MustBuiltIn("host-self"), IsMacOS: isMacOS})
 }
 
 // BriefingParts is one destination's material, by whose it is (docs/reference/agent-briefings.md#what-a-composed-briefing-contains).
@@ -635,6 +639,9 @@ type BriefingParts struct {
 	Sections []BriefingSection
 	// Provenance labels each pack's section (BriefingProvenanceLabel).
 	Provenance bool
+	// Stamp, when non-nil, prepends a machine-readable header comment naming the setup,
+	// confinement tier, and workspace this briefing was rendered for (US-D6).
+	Stamp *BriefingStamp
 }
 
 // ComposeBriefingFile is THE TWO-BLOCK ORDER, at every notch (docs/reference/agent-briefings.md#what-a-composed-briefing-contains, the
@@ -668,13 +675,19 @@ func ComposeBriefingFile(p BriefingParts) string {
 	}
 	user = ComposeBriefingSections(user, mine, p.Provenance)
 	yolo := ComposeBriefingSections(p.Base, yolos, p.Provenance)
+	var body string
 	switch {
 	case user == "":
-		return yolo
+		body = yolo
 	case yolo == "":
-		return user
+		body = user
+	default:
+		body = strings.TrimRight(user, "\n") + "\n\n---\n\n" + yolo
 	}
-	return strings.TrimRight(user, "\n") + "\n\n---\n\n" + yolo
+	if p.Stamp != nil && body != "" {
+		return FormatBriefingStamp(*p.Stamp) + "\n" + body
+	}
+	return body
 }
 
 // ReadHostBriefing reads the user's host briefing file for the user block: "" when it is absent.

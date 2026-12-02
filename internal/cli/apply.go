@@ -179,6 +179,9 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 
 	switch notch {
 	case config.ConfinementHost:
+		if refuseIfForbidHost("yolo apply", errw) {
+			return 1
+		}
 		if hostAccount {
 			return applyAtMacosGuest(pr, setupName, selected)
 		}
@@ -188,12 +191,16 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 		if rc, refused := refuseHostApplyInJail("yolo apply", revert, errw); refused {
 			return rc
 		}
+		if !outfmt.IsJSON(format) {
+			printOpenClosureSummary(pr)
+		}
 		finish := startHostApplyTiming(timing, errw)
 		rc := applyAtHost(out, errw, color, assert && !dryRun, revert, stdin, format)
 		finish(rc)
 		return rc
 	case config.ConfinementGuest:
 		if paths.IsMacOS {
+			printOpenClosureSummary(pr)
 			return applyAtMacosGuest(pr, setupName, selected)
 		}
 		// render.NotchUnbuilt is the sentence, not a literal: `run.Run` refuses a Linux guest
@@ -229,6 +236,7 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 		return 1
 	default: // jail
 		pr.Printf("[bold]apply[/bold] at confinement [cyan]jail[/cyan].")
+		printOpenClosureSummary(pr)
 		if dryRun {
 			// The observe posture: what the act would stage, and nothing launched.
 			pr.Printf("[dim]--dry-run: nothing is launched. `yolo apply` runs the jail's readiness " +
@@ -1043,6 +1051,14 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 			rc = 1
 			continue
 		}
+		if shortfalls := entrypoint.ReconcileHostPackResults(p, render.Host(home, nil, hostOwnership()), results); len(shortfalls) > 0 {
+			msgs := make([]string, 0, len(shortfalls))
+			for _, sf := range shortfalls {
+				msgs = append(msgs, sf.String())
+			}
+			survey.noteRenderFailure(p.Name, "surface reconciliation shortfall: "+strings.Join(msgs, "; "))
+			rc = 1
+		}
 		for _, r := range results {
 			reportConfigResult(pr, survey, p.Name, r, home, write)
 		}
@@ -1723,12 +1739,11 @@ func applySealed(out, errw io.Writer, color bool) int {
 	ws := workspaceRoot()
 
 	var refusals []string
-	// (1) a local config present in the workspace root: yolo-jail.local.jsonc, or the
-	// yolo-jail.local.json the loader reads in its place (config.ResolveWorkspaceConfigPath).
-	// Checking the `.jsonc` name alone sealed a workspace whose `.json` local file merged.
-	localPath, localName := config.ResolveWorkspaceConfigPath(ws, config.WorkspaceLocalConfigName)
+	// (1) a local config present in the workspace root: yolo-jail.local.toml, or the legacy
+	// yolo-jail.local.jsonc / yolo-jail.local.json the loader reads (ResolveReadableWorkspaceConfigPath).
+	localPath, localName := config.ResolveReadableWorkspaceConfigPath(ws, config.WorkspaceLocalConfigName)
 	if _, err := os.Stat(localPath); err == nil {
-		_, wsName := config.ResolveWorkspaceConfigPath(ws, config.WorkspaceConfigName)
+		_, wsName := config.ResolveReadableWorkspaceConfigPath(ws, config.WorkspaceConfigName)
 		refusals = append(refusals,
 			localName+" is present and merges into the config, but "+
 				"nothing declares it (it is machine-local and conventionally untracked; yolo does not "+
@@ -1779,9 +1794,21 @@ func applySealed(out, errw io.Writer, color bool) int {
 		for _, r := range refusals {
 			pr.Printf("  [red]✗[/red] %s", r)
 		}
+		if packs, perr := config.LoadPacks(nil); perr == nil {
+			for _, rh := range declaredReadsHostSurfaces(packs) {
+				pr.Printf("  [green]✓[/green] declared readsHost: %s ← %s [dim](pack %s)[/dim]",
+					richtext.Escape(rh.Surface), richtext.Escape(rh.Path), richtext.Escape(rh.Pack))
+			}
+		}
 		return 1
 	}
 	pr.Printf("[green]sealed[/green] — the environment is assembled only from declared inputs.")
+	if packs, perr := config.LoadPacks(nil); perr == nil {
+		for _, rh := range declaredReadsHostSurfaces(packs) {
+			pr.Printf("  [green]✓[/green] declared readsHost: %s ← %s [dim](pack %s)[/dim]",
+				richtext.Escape(rh.Surface), richtext.Escape(rh.Path), richtext.Escape(rh.Pack))
+		}
+	}
 	pr.Printf("[dim]Its `describe --hash` is now a reproducibility pin, not just a cache key.[/dim]")
 	return 0
 }

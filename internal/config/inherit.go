@@ -311,6 +311,8 @@ var inheritCensus = map[string]keyDisposition{
 	// machine store and have no host launch.
 	"host_shared_credentials": {reason: "gates managed host credential views at `yolo host` — " +
 		"a jail already shares through the machine store and has no host launch"},
+	// `forbid_host`: user-scope policy switch forbidding `yolo host` on this machine (US-D7).
+	"forbid_host": {reason: "forbids `yolo host` on the host machine — a jail has no host launch"},
 	// `host_management`: the same class as the three above, and it is the one whose words
 	// survive the boundary most convincingly — which is exactly why it must not be inherited.
 	// "Who owns the config files in the home yolo renders into" is a sentence a jail can read

@@ -217,6 +217,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateLocalClones(config, workspace, errs, validationOptions.SkipHostPathFacts, validationOptions.SkipLocalCloneGit, edit)
 	validateHostApplyOnLaunch(config, workspace, errs, edit)
 	validateHostSharedCredentials(config, workspace, errs, edit)
+	validateForbidHost(config, workspace, errs, edit)
 	validateMCPSignInScope(config, workspace, errs, edit)
 	validateHostManagement(config, workspace, errs, edit)
 	validateHostImportExclusions(config, workspace, errs, edit)
@@ -705,6 +706,28 @@ func validateHostSharedCredentials(config *jsonx.OrderedMap, workspace string, e
 		add(errs, "config."+HostSharedCredentialsKey+": user-scope only — it lets `yolo host` "+
 			"read credentials a jail can write, so it is read from "+paths.UserConfigDisplayPath()+
 			" and a workspace value refuses the launch. Run `yolo config set "+HostSharedCredentialsKey+
+			" true --user`, or remove it from workspace config.")
+	}
+}
+
+// validateForbidHost shape-checks the `forbid_host` user-scope policy switch
+// (docs/design/environment-manager-user-stories.md US-D7): boolean, user-scope only.
+func validateForbidHost(config *jsonx.OrderedMap, workspace string, errs *[]string, edit ...*editValidationContext) {
+	v, present := config.Get(ForbidHostKey)
+	if !present {
+		return
+	}
+	if v != nil && !isBool(v) {
+		add(errs, "config."+ForbidHostKey+": expected a boolean (got "+pyReprValue(v)+")")
+	}
+	wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...)
+	if err != nil || wsCfg == nil {
+		return
+	}
+	if wsValue, atWorkspace := wsCfg.Get(ForbidHostKey); atWorkspace && wsValue != nil {
+		add(errs, "config."+ForbidHostKey+": user-scope only — it controls whether `yolo host` "+
+			"may run on this machine, so it is read from "+paths.UserConfigDisplayPath()+
+			" and a workspace value refuses the launch. Run `yolo config set "+ForbidHostKey+
 			" true --user`, or remove it from workspace config.")
 	}
 }

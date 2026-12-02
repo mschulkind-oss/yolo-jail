@@ -1057,6 +1057,16 @@ func RenderHostBriefings(packs []*packload.Pack, homeDir string, req HostBriefin
 		if err != nil {
 			return out, fmt.Errorf("%s: %w", id, err)
 		}
+		// Verify the written host briefing carries the expected stamp (US-D6).
+		if !observe {
+			if expectedStamp, hasStamp := jailcontent.ParseBriefingStamp(req.Base); hasStamp {
+				if written, rerr := os.ReadFile(d.Path); rerr != nil {
+					return out, fmt.Errorf("%s: verifying briefing stamp: %w", id, rerr)
+				} else if verr := jailcontent.VerifyBriefingStamp(string(written), expectedStamp); verr != nil {
+					return out, fmt.Errorf("%s: %w", id, verr)
+				}
+			}
+		}
 		if !observe && req.Manifest != nil {
 			// Recorded on every write, including an unchanged one: the record is what makes the
 			// NEXT apply's regeneration unprompted, and a home where the content happened to

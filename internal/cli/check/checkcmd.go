@@ -62,6 +62,9 @@ type ExecResult struct {
 type Options struct {
 	// Build mirrors the --build/--no-build flag (default true when wired).
 	Build bool
+	// Setup mirrors the --setup <name> flag (US-D3): previews inert keys and pack
+	// dependency probes for the named setup instead of the default/env selection.
+	Setup string
 	// AcceptConfigChanges pre-approves workspace config and writes the approval snapshot host-side (OQ-S2).
 	AcceptConfigChanges bool
 	// Now is the clock seam for time-dependent output: broker credential

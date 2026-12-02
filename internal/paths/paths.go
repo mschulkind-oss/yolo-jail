@@ -954,6 +954,12 @@ func HostCredLockPath(pack string) string {
 	return filepath.Join(GlobalStorage(), hostCredLocksLeaf, pack+".lock")
 }
 
+// HostRunsLogPath returns $HOME/.local/share/yolo-jail/host-runs.log — the persistent
+// audit log appended on every `yolo host -- <cmd>` invocation (US-D7).
+func HostRunsLogPath() string {
+	return filepath.Join(GlobalStorage(), "host-runs.log")
+}
+
 // GlobalMise returns the shared mise data dir.
 func GlobalMise() string { return filepath.Join(GlobalStorage(), "mise") }
 

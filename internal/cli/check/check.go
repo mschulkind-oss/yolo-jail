@@ -244,6 +244,7 @@ func Check(opts Options) int {
 	// absent — the predicate `describe` already uses — rather than this host being a Mac
 	// (provisioner-sets.md §9 step 2). It prints nothing when the notch has an image.
 	o.sectionPackageProfile(r, merged, runtimeSel)
+	o.sectionSetupPreview(r, merged)
 
 	// --- GPU graphics-driver tree (Linux only) ---
 	o.sectionGPUGraphics(r, merged)

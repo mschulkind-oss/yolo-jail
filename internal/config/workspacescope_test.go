@@ -101,7 +101,7 @@ func TestWorkspaceScopeFactsDescribeCurrentSchemaAndConditionalDeciders(t *testi
 		}
 	}
 	wantNonNull := map[string]bool{
-		"agent_updates": true, "host_apply_on_launch": true, "host_floor": true,
+		"agent_updates": true, "forbid_host": true, "host_apply_on_launch": true, "host_floor": true,
 		"host_management": true, "host_path": true, "host_shared_credentials": true, "host_wrappers": true,
 		"image_paste": true, "local_clones": true, "macos_user_mode": true, "macos_user_shared_tmp": true,
 		"perf_logging": true, "promotion_target": true, "setup": true, "setups": true, "share_host_fonts": true,

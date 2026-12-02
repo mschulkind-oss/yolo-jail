@@ -1,6 +1,7 @@
 package run
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/render"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
@@ -501,15 +503,34 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 				hostFile = o.readHostBriefing(src, hostOverlay, d.Into)
 			}
 		}
+		selSetup, _ := o.selectedSetup()
+		expectedStamp := jailcontent.BriefingStamp{
+			Setup:       selSetup.Name,
+			Confinement: render.KindForSetup(selSetup.Kind()).String(),
+			Workspace:   o.Workspace,
+		}
+		var stampPtr *jailcontent.BriefingStamp
+		if expectedStamp.Setup != "" {
+			stampPtr = &expectedStamp
+		}
 		content := jailcontent.ComposeBriefingFile(jailcontent.BriefingParts{
 			HostFile: hostFile, Extra: extra, Base: briefingBodyFor(d.Agent),
 			Sections:   jailcontent.PackBriefingSections(packBriefings, d.Agent),
 			Provenance: config.BriefingProvenance(cfg),
+			Stamp:      stampPtr,
 		})
 		o.noteBriefingSize(d, content, packBriefings)
-		if err := jailcontent.WriteBriefing(
-			filepath.Join(staging, briefingStagingName(d.Into)), content); err != nil {
+		stagingPath := filepath.Join(staging, briefingStagingName(d.Into))
+		if err := jailcontent.WriteBriefing(stagingPath, content); err != nil {
 			return "", err
+		}
+		// Verify the written briefing carries the expected stamp for this launch (US-D6).
+		if stampPtr != nil {
+			if written, rerr := os.ReadFile(stagingPath); rerr != nil {
+				return "", fmt.Errorf("verifying briefing %s: %w", stagingPath, rerr)
+			} else if verr := jailcontent.VerifyBriefingStamp(string(written), expectedStamp); verr != nil {
+				return "", fmt.Errorf("briefing %s: %w", stagingPath, verr)
+			}
 		}
 		briefingsWritten++
 	}
