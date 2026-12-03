@@ -541,7 +541,7 @@ func TestResolveTargetOwnJailRejectsGeneratedAndInheritedUserCopiesBothSourceFor
 				}
 				modes[path] = info.Mode().Perm()
 			}
-			mutation := Mutation{Action: Set, Path: matrixPath("packs"), Value: []any{"other"}}
+			mutation := Mutation{Action: Set, Path: matrixPath("host_wrappers"), Value: true}
 			for _, choice := range []struct {
 				name   string
 				choice config.EditTargetChoice

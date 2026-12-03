@@ -213,8 +213,15 @@ func TestNormalizeLegacyProviderModelsPreservesIdentityWirePresenceThroughShippe
 	ctx := luahook.DeriveCtx{BuiltInProviders: packload.BuiltInProvidersFor([]*packload.Pack{piPack}, "pi")}
 	ctx.Tables = toDeriveTables(t, map[string]any{"providers": jsonx.Plain(oldTable)})
 	oldOutput := runShippedPi(t, piPack, "model-lists", oldTable, ctx)
-	if registered, ok := oldOutput["providers"]; ok && registered != nil {
-		t.Errorf("old identity-only openai declaration unexpectedly registers model-lists: %#v", oldOutput)
+	if provs, ok := oldOutput["providers"].(map[string]any); ok {
+		if openai, ok := provs["openai"].(map[string]any); ok {
+			if enforce, _ := openai["enforce"].(bool); enforce {
+				t.Errorf("old identity-only openai declaration unexpectedly enforces model-lists: %#v", oldOutput)
+			}
+			if keep, _ := openai["keep_catalog"].(bool); !keep {
+				t.Errorf("old identity-only openai declaration should keep_catalog: %#v", oldOutput)
+			}
+		}
 	}
 
 	normalized := NormalizeLegacyProviderModels(provider, nil)

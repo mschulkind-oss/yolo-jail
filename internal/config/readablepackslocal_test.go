@@ -73,8 +73,8 @@ func TestLocalKeyScope(t *testing.T) {
 		write(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), `{}`)
 		write(t, filepath.Join(ws, WorkspaceConfigName), `{"packs": [{"git": "https://github.com/owner/tillr", "ref": "main", "local": "/srv/c"}]}`)
 		errs, _ := ValidateConfig(decode(t, `{}`), ws, nil)
-		if !strings.Contains(strings.Join(errs, "\n"), "config.packs: user-scope only") {
-			t.Fatalf("workspace packs with local not refused as user-scope: %v", errs)
+		if !strings.Contains(strings.Join(errs, "\n"), "workspace packs accepts bare shipped pack names only") {
+			t.Fatalf("workspace packs with local not refused: %v", errs)
 		}
 	})
 	t.Run("pack_sources", func(t *testing.T) {
