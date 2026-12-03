@@ -197,8 +197,13 @@ and `brokerstore`, with four concrete remaining couplings to `internal/config` a
      `config.OnRequest()` (reading ambient `yolo-jail.toml`).
    - `brokercore.BindLease` (`internal/brokercore/authority.go`) hardcodes
      `path == paths.BrokerScopeFile(source, sf.LaunchID)` and writes `.lifetime-<start>` under
-     `paths.BrokerSourceDir(source)`.
-   - `brokerscope.BindBroker` (`internal/brokerscope/file.go`) unconditionally sets
+     `paths.BrokerSourceDir(source)`; `brokercore.RunRoot` (`internal/brokercore/rundir.go`)
+     likewise hardcodes `paths.BrokerSourceDir(source)`.
+   - `brokerscope.Write`, `brokerscope.ReadFile`, `brokerscope.BindBroker`, `brokerscope.Sweep`,
+     and `brokerscope.ValidateCurrent` / `ValidateCurrentWithMatcher` (`internal/brokerscope/file.go`,
+     along with `policy.go`, `live.go`, `consumer.go`, and `delivered.go`) all hardcode
+     `paths.BrokerDir()`, `paths.BrokerSourceDir(...)`, and `paths.BrokerScopeFile(...)` (rejecting
+     any scope path outside `paths.BrokerDir()`), and `brokerscope.BindBroker` unconditionally sets
      `f.LiveScope = true`, which would force standalone brokers onto the live-config path.
    - `gitbroker.newBroker` and `ghbroker.newBroker` hardcode `paths.BrokerSourceDir(Source)` and
      `paths.BrokerAuditLog()` instead of taking an injected store/audit root.
@@ -211,9 +216,15 @@ and `brokerstore`, with four concrete remaining couplings to `internal/config` a
 3. **Refusal advice strings in `internal/gitbroker`, `internal/ghbroker`, and `internal/cli/approve.go`:**
    - `config.BrokerNoReadRefusal` and `approveFailure`'s `paths.UserConfigDisplayPath()` hint name
      `yolo allow` / `yolo config` / `yolo-jail.toml` verbs that do not apply to standalone runs.
-4. **Pack-selection authority gate in `internal/cli/approvesources.go`:**
+4. **Pack-selection authority gate and hardcoded approval-store paths (`internal/cli/approvesources.go`, `internal/brokercore/timed.go`, `internal/gitbroker/approvalauthority.go`, `internal/ghbroker/approvalstore.go`):**
    - `approvalStores()` requires `config.UserScopeSelectedPacksWithNotes()` to select the shipped
      `git`/`github` packs before granting approval authority.
+   - `gitbroker.ApprovalStore()` and `ghbroker.ApprovalStore()` hardcode
+     `paths.BrokerSourceDir(Source)`, `paths.BrokerAuditLog()`, `ApprovalAuthority` (which
+     hardcodes `paths.BrokerScopeFile(Source, q.LaunchID)` and live-config revalidation), and
+     `approvalTimedLimit` → `brokercore.SelectedTimedLimit` (`internal/brokercore/timed.go`), which
+     also calls `config.UserScopeSelectedPacksWithNotes()` and rejects `--for` approvals when no
+     `yolo-jail.toml` selects the pack.
 
 Before Slice 1 ships, extract a narrow `PolicySource` / `RefusalFormatter` + state-dir seam injected
 at daemon startup:
@@ -221,10 +232,12 @@ at daemon startup:
 - **Jailed launches (`LiveScope: true`, default state dir):** inject the existing
   `internal/config`-backed adapter and `paths.BrokerDir()` paths (behavior unchanged).
 - **Standalone runs (`LiveScope: false`, explicit `--state-dir`):** skip
-  `config.EnableMissingPackFetch` and ambient `config.OnRequest()`, preserve `LiveScope: false` in
-  `brokerscope.BindBroker`, bind leases and store/audit files under `--state-dir`, inject a static
-  scope-file-only `PolicySource` and standalone refusal formatter naming `--grant` / `--scope`, and
-  open `yolo approve --state-dir <dir>` with direct core authority for `git`/`github`.
+  `config.EnableMissingPackFetch` and ambient `config.OnRequest()`, resolve scope/lease/run/store/audit
+  paths under `--state-dir`, preserve `LiveScope: false` in `brokerscope.BindBroker`, inject a
+  static scope-file-only `PolicySource` and standalone refusal formatter naming `--grant` /
+  `--scope`, and open `yolo approve --state-dir <dir>` via state-dir-scoped `ApprovalStoreIn(dir)`
+  constructors with direct core authority for `git`/`github` and `brokerstore.RoleTimedLimit` /
+  `q.Policy.MaxWindow` bounds instead of `brokercore.SelectedTimedLimit`.
 - **`internal/cli/run/loopholesruntime.go` and `yolo brokers`** share the same host-daemon +
   `svcendpoint.ServeFrontWithOptions` lifecycle helper ([P1](#p1-orchestrator-eats-its-own-boundaries)),
   guaranteeing that the standalone runner and the full jail launcher cannot drift apart.
@@ -235,9 +248,9 @@ Slice 1 lands in five small, independently testable steps:
 
 | Step | Scope | Key files | Verification |
 | :--- | :--- | :--- | :--- |
-| **S1.1** | Configurable `--state-dir` and static-scope binding in `brokerscope` / `brokercore` | `internal/brokerscope/file.go`, `internal/brokercore/daemon.go`, `internal/brokercore/authority.go` | Unit tests verifying `BindLease` under a temp `--state-dir`, `LiveScope: false` preserved across `BindBroker`, and zero `config.OnRequest()` / pack-fetch side effects in standalone mode. |
+| **S1.1** | Configurable `--state-dir` and static-scope binding in `brokerscope` / `brokercore` | `internal/brokerscope/{file,live,policy,consumer,delivered}.go`, `internal/brokercore/{daemon,authority,rundir}.go` | Unit tests verifying scope write/read/validate and `BindLease` under a temp `--state-dir`, `LiveScope: false` preserved across `BindBroker`, and zero `config.OnRequest()` / pack-fetch side effects in standalone mode. |
 | **S1.2** | `PolicySource` / `RefusalFormatter` and store-dir injection in `gitbroker` / `ghbroker` | `internal/gitbroker/{broker,policy,fetchpolicy,menu,approvalauthority,access_push}.go`, `internal/ghbroker/{daemon,authority,factpolicy,workingset}.go` | Unit tests running both brokers with `LiveScope: false`, an explicit `--state-dir`, and an empty `HOME` (no `yolo-jail.toml`), asserting static grants apply and refusals name `--grant`/`--scope` instead of `yolo-jail.toml`. |
-| **S1.3** | `yolo approve --state-dir <dir>` standalone store mode | `internal/cli/approve.go`, `internal/cli/approvesources.go` | Unit tests filing a `git` push request and a `github` write request into a temp `--state-dir` with an empty `HOME` (no selected packs), then listing, approving (`Allow once` and `--for`), denying, and revoking via `yolo approve --state-dir <dir>`. |
+| **S1.3** | `yolo approve --state-dir <dir>` standalone store mode and state-dir `ApprovalStoreIn` | `internal/cli/approve.go`, `internal/cli/approvesources.go`, `internal/brokercore/timed.go`, `internal/gitbroker/approvalauthority.go`, `internal/ghbroker/approvalstore.go` | Unit tests filing a `git` push request and a `github` write request into a temp `--state-dir` with an empty `HOME` (no selected packs), then listing, approving (`Allow once` and `--for`), denying, and revoking via `yolo approve --state-dir <dir>`. |
 | **S1.4** | Shared front-lifecycle helper + `yolo brokers serve` / `yolo brokers run` | `internal/cli/run/loopholesruntime.go`, `internal/cli/brokers.go`, `internal/cli/dispatch.go`, `internal/cli/help.go` | Unit tests covering JSON readiness output, `YOLO_SERVICE_*_ENDPOINT` injection, `url.yolo::.insteadOf` output, signal handling, and clean teardown (endpoints, sockets, temp dir removed; no `TMPDIR` leaks under `scripts/tmp-leak-gate.py`). |
 | **S1.5** | End-to-end brokered `git` / `gh` run without `yolo-jail.toml` or a container | `internal/cli/brokers_test.go` | In-process E2E test with empty `HOME` and temp `--state-dir`: `yolo brokers run --only git,github --state-dir <dir> -- <cmd>` executes a brokered git fetch, files a pending push request, approves it via `yolo approve --state-dir <dir> <id>`, completes the push, and verifies clean exit and teardown. |
 
