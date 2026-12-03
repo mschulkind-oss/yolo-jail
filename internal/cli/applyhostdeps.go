@@ -1,7 +1,7 @@
 package cli
 
 // applyhostdeps.go resolves a pack's `program` contributions, with a recipe and without one, into the invoking
-// host's REAL dep state for `yolo host apply` (pack-host-management-plan.md Phase 8). It
+// host's REAL dep state for `yolo host apply` (docs/reference/pack-system.md, program install_hints). It
 // replaces a static line — "install below jail is confirm-gated; not run by apply --host yet" —
 // which was true and useless: the gate is real, but the line never said WHICH binary was
 // missing or what would fix it, and that is the only part the user can act on today.

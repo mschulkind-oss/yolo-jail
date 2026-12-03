@@ -59,7 +59,12 @@ skill trees rulings ([`OQ-ST2`](#oq-st2), [ST-P1](#st-p1), [ST-P3](#st-p3), [ST3
 [ST-N2](#st-n2), [ST-R](#st-r)) the same day, when the synced skill trees design graduated. Its
 measured account of [Claude Code's sync root](#claude-sync-root), its remaining ledger rows and the
 unruled half of [`OQ-ST2`](#OQ-ST2) moved in on 2026-10-16, when that design's stub was deleted. The [pi packages](#pi-packages) section and its
-`PR-D` rulings moved in the same day from the pi-resources design, checked against `8e65f3444`. UNMEASURED:
+`PR-D` rulings moved in the same day from the pi-resources design, checked against `8e65f3444`. The
+settled body of `pack-host-management-plan.md` (host `skills`/`briefing`/`files` delivery, `files`
+in the jail, `brew-cask` hints, plugin wrapping, and [the Copilot bundle lesson](#n6-copilot-bundle-lesson))
+graduated in on 2026-12-03, leaving a stub at
+[`../plans/pack-host-management-plan.md`](../plans/pack-host-management-plan.md#open-questions) for
+its one open question (`OQ-B`). UNMEASURED:
 no apply over a non-empty `synced/` bucket on a real host is recorded; the fence and the notice
 are pinned by tests that drive a real apply over fixtures.
 MEASURED in CI at `7ad8358c`
@@ -1654,9 +1659,8 @@ nothing about it is per-install.
 The layout facts were read out of the `claude` binary installed in yolo's development jail on
 2026-09-18 and re-checked against two later releases of it on 2026-09-22 — the bucket module is
 unchanged — and the ones in [the two sync roots](#sync-root-two-roots) were then measured on disk —
-never from vendor docs, following the lesson
-[`../plans/pack-host-management-plan.md`](../plans/pack-host-management-plan.md#n6-new--copilot-reads-claudes-plugin-manifests-and-namespaces-plugin-skills)
-records. It is a private layout with no compatibility promise; the cheap re-check on a version
+never from vendor docs, following
+[the Copilot bundle lesson](#n6-copilot-bundle-lesson). It is a private layout with no compatibility promise; the cheap re-check on a version
 bump is `grep -a -c '<org>_<account>' <bundle>` over the `claude` bundle under
 `~/.local/share/claude/versions/`: while that redaction template is in the binary, the naming has
 not moved.
@@ -5269,6 +5273,7 @@ in the config-overlay comments (R2, R3) it means the R1–R5 table below, never
 | <a id="OQ-M2"></a>[**OQ-M2**](#OQ-M2) (pack manifests, ruled 2026-10-25) — **TOML, with the model change** | Ruled by [OQ-RC2](config/rulings.md#OQ-RC2) for every file a person writes, manifests included. Weighed alternatives: restructured JSONC (kept its model change, moved to TOML); data-only Lua (rejected: makes manifests code executed to be read, changing the trust model); Starlark (rejected: new dependency, second language, still code); Jsonnet/CUE/Dhall (rejected: heaviest dependencies, overpowered for data); YAML/TOML alone without the model change (no fix on its own — moves the same repetition into another file). |
 | <a id="OQ-M3"></a>[**OQ-M3**](#OQ-M3) (pack manifests, 2026-10-25) — **moot: a manifest is a literal TOML file, so nothing is executed to be read** | Mattered only if [OQ-M2](#OQ-M2) picked a code syntax. A code syntax proposed again reopens it, with [M5](#manifest-principles-m1-m5) (pure, sandboxed, result validated and footprinted as literal data) as the condition. |
 | <a id="OQ-M4"></a>[**OQ-M4**](#OQ-M4) / <a id="MN-D1"></a>**MN-D1** (pack manifests, 2026-09-30; **reversed 2026-10-25**) — originally decided that user and workspace configs keep JSONC whatever [OQ-M2](#OQ-M2) rules for manifests | Reversed on 2026-10-25 by [OQ-RC2](config/rulings.md#OQ-RC2): user and workspace configs moved to TOML alongside manifests. |
+| <a id="n6-copilot-bundle-lesson"></a>**N6** (pack-host-management plan, 2026-08-02) — inspect the installed agent bundle and issue tracker rather than trusting vendor docs alone | A docs-only pass got three facts wrong about GitHub Copilot CLI (v1.0.48): whether it reads `.claude/skills`, whether plugin skills are namespaced, and whether `github/copilot-cli#1766` was closed. Grepping the installed bundle (`app.js`) showed `.claude-plugin/plugin.json` discovery, `pluginName:name` invocation namespacing, and bare-name collision deduplication. |
 
 ## Current values
 

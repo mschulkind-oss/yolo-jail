@@ -321,7 +321,7 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
     [the declaration-parity call](../design/declaration-parity.md#OQ-DP10).
 
 54. Rulings nothing shipped waits on. Gating one later step: [the host-file permission asymmetry](BACKLOG.md#E2) with
-    [its host-side twin](pack-host-management-plan.md), [the skills fan-out](BACKLOG.md#OQ-S4),
+    [its host-side twin](pack-host-management-plan.md#open-questions) (graduated stub), [the skills fan-out](BACKLOG.md#OQ-S4),
     [sharing a claimed generic name](../design/credential-sources-separation.md#OQ-ES6),
     [the pack-file conventions](../design/pack-conventions.md), [loophole env and guest fields](../design/loophole-packaging.md),
     [workspace MCP files](../design/workspace-mcp-sources.md#OQ-WM1), [host apply's posture](../design/host-render-target.md),

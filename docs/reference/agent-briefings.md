@@ -1077,7 +1077,7 @@ the line once. The leaning itself is unchanged.
 declarations and their probe rest on (moved here on 2026-10-16 from the deleted design). Every row
 was read from the bundle installed in yolo's development jail on 2026-09-17, by grepping its
 strings, unless the row says otherwise; the vendor docs were not trusted, following the lesson
-[`../plans/pack-host-management-plan.md`](../plans/pack-host-management-plan.md#n6-new--copilot-reads-claudes-plugin-manifests-and-namespaces-plugin-skills)
+[`pack-system.md`](pack-system.md#n6-copilot-bundle-lesson)
 records (a docs-only pass got three facts wrong about `copilot`). "Home scope" is the directory
 under `$HOME`; "project scope" is relative to the directory the agent is started in. Those are
 plain words, not terms — the vendors say *personal*, *user* and *global* for the first and

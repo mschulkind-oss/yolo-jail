@@ -92,7 +92,7 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 - **Example:** you hand-edit a pack-delivered file at the host after a `chmod`, and the next `yolo host apply` overwrites your edit.
 - **Leanings:** OQ-B keeps `0o444`; E1 keeps four modes; E2 keeps `0o444` and changes the wording from "read-only" to something like "advisory".
 - **My opinion:** take all three leanings as one ruling, so nothing changes in code, only words. A real read-only mount is real work on a live boot path and stops nothing a root agent can't get around.
-- **To graduate:** this also makes [CFP-1](../design/composed-file-permissions.md#CFP-1) moot, because it only arises if E2 is "yes". The plan then folds into [`pack-system.md`](../reference/pack-system.md).
+- **To graduate:** this also makes [CFP-1](../design/composed-file-permissions.md#CFP-1) moot, because it only arises if E2 is "yes". The plan's settled body graduated into [`pack-system.md`](../reference/pack-system.md) on 2026-12-03, leaving [`pack-host-management-plan.md`](pack-host-management-plan.md#open-questions) as a stub for `OQ-B`; delete that stub once the three are ruled.
 
 ### B. The merge row waiting on a ruling
 

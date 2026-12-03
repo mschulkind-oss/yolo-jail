@@ -205,8 +205,9 @@ This table is the single most consequential fact the provisioner work rests on �
 makes P4 and P5 ([`provisioner-sets.md`](provisioner-sets.md)) true rather than merely
 plausible, and it is the only reason *"prefer the system manager"* cannot be a rule. It was
 **measured 2026-08-02** in the retired
-`noncontainer-nix-environment.md`, sourced from the pack-host
-plan's [§8.3](../plans/pack-host-management-plan.md#phase-8--host-deps-for-the-fzf-case--scoped-closes-the-acceptance-test--shipped),
+`noncontainer-nix-environment.md`, sourced from the graduated pack-host
+plan's Phase 8.3 (`git log --follow -- docs/plans/pack-host-management-plan.md`; `brew-cask` now in
+[`pack-system.md`](../reference/pack-system.md#program)),
 and is **cited, not re-measured, here** — the two docs carried two copies of it and this is the
 survivor.
 

@@ -5,7 +5,7 @@ package run
 //
 // It shipped INERT. `files` parsed, validated, printed a footprint claim ("read-only
 // tree") and was refused by name at the host — but no boot-path code ever bound it, so
-// in a jail it was a silent drop (docs/plans/pack-host-management-plan.md N1). A kind
+// in a jail it was a silent drop (docs/reference/pack-system.md, files). A kind
 // that `pack lint` and `pack footprint` both report as working while it delivers nothing
 // is the exact failure mode the codebase refuses elsewhere (internal/render's FieldSet
 // exists so an inapplicable kind is REFUSED by name rather than skipped in silence).

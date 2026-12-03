@@ -4,10 +4,10 @@ A complete, verified example pack: it replaces Claude Code's built-in `@`-file
 completion with a custom `fd | fzf --filter` finder, at **both** the jail notch
 and the host notch, from one declaration.
 
-This is the concrete deliverable the pack/host-render work
-([`../plans/pack-host-management-plan.md`](../../plans/pack-host-management-plan.md))
-existed to enable, and the worked example behind
-[`../reference/pack-system.md`](../../reference/pack-system.md).
+This is the concrete deliverable the pack/host-render work existed to enable, and
+the worked example behind
+[`../reference/pack-system.md`](../../reference/pack-system.md) (see
+[`files`](../../reference/pack-system.md#files)).
 
 **It is an EXAMPLE, not something yolo ships.** It deliberately does not live in
 `packs/` — that directory holds the official packs baked into the binary, and

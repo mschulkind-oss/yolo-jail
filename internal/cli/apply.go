@@ -1030,7 +1030,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 			}
 			// program AND requires: resolved dep state, not a static "confirm-gated" line —
 			// which kind asked, which bin, present or missing
-			// (pack-host-management-plan.md Phase 8). A need (a `program` with no recipe)
+			// (docs/reference/pack-system.md, program install_hints). A need (a `program` with no recipe)
 			// shares this path because below the jail notch the two shapes ask the host the same question.
 			//
 			// The SURVEY is not fed here any more: the pre-flight above records every finding, because

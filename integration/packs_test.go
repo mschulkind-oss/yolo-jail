@@ -94,7 +94,7 @@ func TestPackWithNoMatchingFilesWarns(t *testing.T) {
 // the reason a unit test could not have caught — `pack lint` passed, `pack footprint`
 // printed a "read-only tree" claim, and the mount assembler never switched on the kind, so
 // every host-side signal said it worked and nothing in a jail did
-// (docs/plans/pack-host-management-plan.md N1). Only a started container proves delivery.
+// (docs/reference/pack-system.md, files). Only a started container proves delivery.
 //
 // Two assertions, both load-bearing:
 //
@@ -500,7 +500,7 @@ func userSymlink(target, link string) error {
 }
 
 // TestFzfAcceptanceCaseInJail is THE acceptance test for the pack/host-render work
-// (docs/plans/pack-host-management-plan.md): one pack delivering an executable script, the
+// (docs/reference/pack-system.md, files): one pack delivering an executable script, the
 // settings key that points at it, and briefing prose — all three reaching a real container.
 //
 // It is an integration test because every interesting failure in this cluster was invisible
