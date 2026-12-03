@@ -1,24 +1,24 @@
 ---
 title: "TCB fuzzing — property-based testing of untrusted inputs and security classifiers"
 date: 2026-12-03
-status: draft
-stage: DESIGN
-next: "Rule OQ-FZ1..OQ-FZ3, then land v0.22 Phase 1 fuzz harnesses, checked-in corpora, and nightly CI workflow"
+status: accepted
+stage: DECIDED
+next: "Implement v0.22 Phase 1 fuzz harnesses, checked-in corpora, Justfile fuzz recipe, and nightly CI workflow (.github/workflows/fuzz-nightly.yml); follow with v0.25 Phase 2 harnesses (FZ-D1–FZ-D3 are designer decisions, reversible by the owner)"
 tags: [security, testing, fuzzing, tcb, brokers, confinement, config, v0.22]
-summary: "Expands yolo-jail's six existing testing.F harnesses into systematic Trusted Computing Base (TCB) fuzzing across two phases: v0.22 covers broker boundary classifiers (ghbroker, gitbroker/gitproto/brokerscope, callbroker), confinement and shell quoting (paths, jailcontent, packstage, shquote), and untrusted TOML/pack/loophole inputs; v0.25 covers loopback HTTP, wire-bridge, and approval-queue parsers. Each harness asserts security invariants rather than panic freedom alone, replays checked-in testdata/fuzz/ corpora in every just test-fast run, and feeds a nightly CI fuzz workflow."
+summary: "Expands yolo-jail's six existing testing.F harnesses into systematic Trusted Computing Base (TCB) fuzzing across two phases: v0.22 covers broker boundary classifiers (ghbroker, gitbroker/gitproto/brokerscope, callbroker), confinement and shell quoting (paths, jailcontent, packstage, shquote), and untrusted TOML/pack/loophole inputs; v0.25 covers loopback HTTP, wire-bridge, and approval-queue parsers. Each harness asserts security invariants rather than panic freedom alone, replays checked-in testdata/fuzz/ corpora in every just test-fast run, and feeds a nightly CI fuzz workflow with weekly-rotated $GOCACHE/fuzz caching (FZ-D1), pure-lexical plus bounded real-FD confinement targets (FZ-D2), and shlex-compatible NUL handling (FZ-D3). Designer decisions FZ-D1–FZ-D3 (2026-12-03) are reversible by the owner."
 vantage:
   status-chip: true
 ---
 
 # TCB fuzzing — property-based testing of untrusted inputs and security classifiers
 
-**Status:** 2026-12-03. Draft design for `v0.22` (Phase 1, high priority) and `v0.25` (Phase 2). Six `testing.F` functions and one `testdata/fuzz/` corpus exist today; no CI fuzz workflow runs yet.
+**Status:** 2026-12-03 (audited at `c6980de71`). Settled design for `v0.22` (Phase 1, high priority) and `v0.25` (Phase 2). Six `testing.F` functions and one `testdata/fuzz/` corpus (`internal/ghbroker/testdata/fuzz/FuzzClassify/`, 5 files) exist today; no CI fuzz workflow runs yet. [OQ-FZ1](#OQ-FZ1)–[OQ-FZ3](#OQ-FZ3) are settled 2026-12-03 as designer decisions [FZ-D1](#FZ-D1)–[FZ-D3](#FZ-D3) (reversible by the owner).
 
 > **In short.** Use Go's built-in `testing.F` to hammer every parser and classifier sitting on a host trust boundary with security-invariant oracles, commit crash inputs as permanent `testdata/fuzz/` regression cases run by `just test-fast`, and run time-bounded `-fuzztime` mutation loops nightly in CI.
 
 **Why it matters.** Jail-side agents, cloned repositories, third-party packs, and local HTTP callers feed untrusted bytes directly into host-privileged parsers. Unit tests check examples developers thought of; coverage-guided fuzzing finds parser-differential, encoding, traversal, and type-confusion bypasses continuously at almost zero maintenance cost.
 
-**Needs your ruling:** [OQ-FZ1](#OQ-FZ1), [OQ-FZ2](#OQ-FZ2), [OQ-FZ3](#OQ-FZ3).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#7-decision-ledger)); [FZ-D1](#FZ-D1)–[FZ-D3](#FZ-D3) are designer decisions that the owner may overturn.
 
 **Reads with:** [boundary-broker.md](boundary-broker.md#BB-D62) (`FuzzClassify` origin), [workspace-packs.md](workspace-packs.md#WP-D1) (workspace verdict rules), [../reference/git-broker.md](../reference/git-broker.md) (SSH/HTTPS remote and pkt-line protocol boundaries), and [../reference/loophole-transport.md](../reference/loophole-transport.md) (loopback-TLS framing and endpoint files).
 
@@ -56,8 +56,8 @@ Fuzzing is not starting from zero, so new work extends rather than duplicates fo
 | **Git broker & scope** (`internal/gitbroker`, `internal/gitproto`, `internal/brokerscope`) | New `FuzzTransportAndSSH` (`gitproto.Identity`, `transportOf`, `splitSSH`, `sshArgv`), `FuzzEquivalentEndpoint` (`equivalentEndpoint`), `FuzzReadRemotes` (`ReadAllRemotes`, `worktreeConfig`), `FuzzJudgePush` (`judge`) | Note: `git` runs in-jail via `git-remote-yolo` rather than host CLI argv parsing; untrusted inputs are remote URLs, `.git/config` worktree pointers, and pkt-line refs: `-`-prefixed hosts/users/paths, `ext::`/`fd::` helpers, `%`-escapes, IPv6 brackets, symlinks | `sshArgv` never emits un-terminated options (`-`-prefixed host/user/path before `--`); `Identity`/`transportOf`/`splitSSH` reject `%`-escapes, queries, fragments, non-SSH/HTTPS schemes, and `ext::`; `equivalentEndpoint` never equates distinct hosts, ports, users, or `..` segments; `judge` rejects refs outside `refs/heads/` and `refs/tags/` and fails the entire push if any ref is refused; `worktreeConfig` never follows symlinks or resolves outside `commondir` |
 | **Pack call-broker** (`internal/callbroker`) | Keep existing JSON targets; add `FuzzCLIAndHTTPCallPrep` (`prepareHTTPCall`, `validateHTTPFields`, `validateHTTPBrokerFrame`, `normalizeOperations`) | Duplicate/case-folded JSON keys (`encoding/json` vs. `rejectDuplicateJSONFields`), blocked headers (`Host`, `Authorization`, `Cookie`, `Yolo-*`), CR/LF/NUL injection, undeclared cells/roots | Duplicate keys at any nesting fail; blocked headers never survive `prepareHTTPCall`; `validateHTTPFields` rejects NUL, CR/LF, opaque/absolute URLs, and paths containing `?`/`#`; validated operations never name undeclared cells or leave approved roots |
 | **Workspace scope** (`internal/paths`) | `FuzzWorkspaceScopeBreach` (`WorkspaceScopeBreach`, `WritableSourceScopeBreach`, `GuestRealHome`) | `..`, trailing slashes, NUL bytes, symlinked `$HOME`, capture-store exemption smuggling, spoofed `YOLO_DARWIN_REAL_HOME` | `WorkspaceScopeBreach` never returns `nil` when resolved input equals/contains `$HOME`, `~/.config/yolo-jail`, or `~/.local/share/yolo-jail` (or sits inside the latter two outside `CapturesDir`); `WritableSourceScopeBreach` never grants the capture-store exemption; `GuestRealHome` ignores non-absolute, non-dir, or non-UID-owned paths |
-| **Confined tree & pack stage** (`internal/jailcontent`, `internal/packstage`) | `FuzzConfinedTreeResolve` (`confinedTree.resolve`, `resolveEntry`), `FuzzPackStageSymlink` (`targetInsideRoot`, `Matches`) | Escaping symlinks, `Aliases` prefix ambiguity, `..` climbs after links, `> maxLinkHops` loops, `.git`/`.yolo`/per-side bypasses, NULs, `node_modules` | Resolved real path never escapes root or enters `.git`/`.yolo`/per-side; outside targets return `resolvedEscapes` without host `lstat`; dangling links and outside targets never pass `targetInsideRoot` |
-| **Shell quoting** (`internal/shquote`) | `FuzzQuoteJoin` (`Quote`, `Join`) | Quotes, `$()`, backticks, newlines, globbing, non-ASCII runes (`\w` ASCII rule), empty strings, NUL handling (see [OQ-FZ3](#OQ-FZ3)) | Independent pure-Go POSIX shell tokenizer parses `Join(args)` back to the exact `args` slice byte-for-byte over valid inputs; output never leaves unquoted whitespace or shell metacharacters |
+| **Confined tree & pack stage** (`internal/jailcontent`, `internal/packstage`) | `FuzzConfinedTreeLexical` (`underSpelling`, `excluded`, pure lexical steps) + bounded `FuzzConfinedTreeResolve` (`confinedTree.resolve`, `resolveEntry`, `<= 8` entries per iteration with explicit cleanup), `FuzzPackStageSymlink` (`targetInsideRoot`, `Matches`) ([FZ-D2](#FZ-D2)) | Escaping symlinks, `Aliases` prefix ambiguity, `..` climbs after links, `> maxLinkHops` loops, `.git`/`.yolo`/per-side bypasses, NULs, `node_modules` | Resolved real path never escapes root or enters `.git`/`.yolo`/per-side; outside targets return `resolvedEscapes` without host `lstat`; dangling links and outside targets never pass `targetInsideRoot` |
+| **Shell quoting** (`internal/shquote`) | `FuzzQuoteJoin` (`Quote`, `Join`) ([FZ-D3](#FZ-D3)) | Quotes, `$()`, backticks, newlines, globbing, non-ASCII runes (`\w` ASCII rule), empty strings, NUL bytes | Keep `Quote`/`Join` infallible (`shlex.quote`/`shlex.join` parity); independent pure-Go POSIX shell tokenizer parses `Join(args)` back to the exact `args` slice byte-for-byte over NUL-free inputs, and NUL-containing inputs never panic and stay single-quoted; output never leaves unquoted whitespace or shell metacharacters; NUL rejection is asserted at TCB caller boundaries |
 | **TOML & JSON5** (`internal/tomlx`, `internal/configdoc`, `internal/json5`) | `FuzzTOMLParse` (`tomlx.Decode`, `DecodeOrdered`, `configdoc.Parse`), extend `json5.FuzzDecode` | Deeply nested inline tables, invalid UTF-8, duplicate keys, float/date edge cases, malformed spans | Zero panics; `tomlx.Decode` and `DecodeOrdered` agree on success/error and key values; `configdoc.Index` byte spans stay within `0..len(data)` |
 | **Workspace config & verdicts** (`internal/config`, `internal/packdecl`, `internal/loopholedecl`) | `FuzzWorkspacePacks` (`EvaluateWorkspacePacks`, `validateWorkspacePacksPolicy`, `ReadWorkspacePackRefs`), `FuzzPackTOMLVerdict` (`DecodeTOML`, `DecodeTOMLTolerant`, `CheckWorkspaceAdmission`), `FuzzLoopholeDecl` (`Decode`, `DecodeTolerant`, `looksLikeTOML`) | Non-bare names (`../`, `file://`, `git+`, `~`, `:`, `\x00`), object entries, workspace `workspace_packs`, unknown kinds/hooks, `provider_keys` pointer writes, banned loophole keys | `EvaluateWorkspacePacks` never emits `WorkspacePackAdmitted` for non-bare, unshipped, vetoed, or `CheckWorkspaceAdmission`-failing packs (including transitive `needs`); `validateWorkspacePacksPolicy` refuses workspace-scope `workspace_packs`; `DecodeTOML` refuses unknown kinds/hooks; `loopholedecl.Decode` always rejects `publishes: "endpoint"`, `jail_env`, `host_daemon.scope = "host"`, and absolute `requires.file_exists` |
 
@@ -77,15 +77,16 @@ Fuzzing is not starting from zero, so new work extends rather than duplicates fo
 
 - **Checked-in seeds (`internal/<pkg>/testdata/fuzz/<FuzzTarget>/`).** Every Phase 1 target ships an initial checked-in corpus covering known edge cases (5–25 minimized files per target). Because `go test -short ./...` runs every `f.Add` and `testdata/fuzz/` entry as deterministic unit subtests, `just test-fast`, `just check-ci`, and `just done` automatically regress-test every checked-in crash forever at negligible cost.
 - **Keep corpora self-contained.** Fuzz tests read only within their own `<pkg>/testdata/fuzz/` (or embedded `packload.EmbeddedFS()`), avoiding cross-package disk reads tracked by `scripts/completion-census.py`.
-- **Local smoke (`just fuzz`).** Add a `Justfile` recipe `fuzz fuzztime="10s"` (separate from `check-ci`) that loops over active Go packages (`scripts/go_packages.py`), discovers targets with `go test -list '^Fuzz'`, and invokes `go test -short -run='^$' -fuzz="^${target}$" -fuzztime="{{fuzztime}}"` under `scripts/tmp-leak-gate.py`. Targeting one `^FuzzName$` per invocation avoids Go's refusal when `-fuzz` matches multiple functions in one package.
+- **Local smoke (`just fuzz`).** Add a `Justfile` recipe `fuzz fuzztime="10s"` (separate from `check-ci`) that loops over active Go packages (`python3 scripts/go_packages.py`), discovers targets by filtering `go test -short -list '^Fuzz' <pkg>` to lines matching `^Fuzz`, and invokes `go test -short -timeout=30m -run='^$' -fuzz="^${target}$" -fuzztime="{{fuzztime}}" <pkg>` under `scripts/tmp-leak-gate.py`. Targeting one `^FuzzName$` per invocation avoids Go's refusal when `-fuzz` matches multiple functions in one package, and `-timeout` acts solely as a generous hang guard.
 
 ### 3.2 Nightly CI fuzz workflow
 
 Add `.github/workflows/fuzz-nightly.yml` triggered on a nightly `schedule` (`cron`) plus `workflow_dispatch` (configurable `fuzztime` input, default `60s`) on `ubuntu-latest`:
 
-1. Enumerate packages via `python3 scripts/go_packages.py` and targets via `go test -short -list '^Fuzz'` (never a hand-maintained target list, matching `ci.yml`'s test-discovery rule).
-2. Run each target sequentially with `python3 scripts/tmp-leak-gate.py go test -short -run='^$' -fuzz="^${target}$" -fuzztime="${FUZZTIME}" <pkg>` (continuing across packages/targets or failing after collecting all crashes so one failure does not hide others).
-3. On any failure, upload `**/testdata/fuzz/**` as a workflow artifact (`retention-days: 14`) so maintainers can download the exact crashing input directly.
+1. Restore/save `$GOCACHE/fuzz` via `actions/cache` with weekly key rotation (e.g., `fuzz-${{ runner.os }}-go<version>-<YYYY-Www>` with restore-key fallback to the prior week) so coverage compounds across nights while bounding corpus staleness ([FZ-D1](#FZ-D1)). Checked-in `testdata/fuzz/` remains the deterministic floor.
+2. Enumerate packages via `python3 scripts/go_packages.py` and targets by filtering `go test -short -list '^Fuzz' <pkg>` to `^Fuzz` lines (never a hand-maintained target list, matching `ci.yml`'s test-discovery rule).
+3. Run each target sequentially with `python3 scripts/tmp-leak-gate.py go test -short -timeout=30m -run='^$' -fuzz="^${target}$" -fuzztime="${FUZZTIME}" <pkg>` (continuing across packages/targets and failing after collecting all crashes so one failure does not hide others).
+4. On any failure, upload `**/testdata/fuzz/**` as a workflow artifact (`retention-days: 14`) so maintainers can download and reproduce the exact crashing input directly without needing the cache.
 
 ### 3.3 Turning a fuzz crash into a permanent regression
 
@@ -101,53 +102,36 @@ Add `.github/workflows/fuzz-nightly.yml` triggered on a nightly `schedule` (`cro
 | Risk | Mitigation |
 | :--- | :--- |
 | **Fuzz tests pass on crashes because `testing.F` only checks panic-freedom** | Every target in [§2](#2-target-inventory-and-security-invariants) names a concrete security property or differential oracle; review new `Fuzz*` targets against that table |
-| **Temporary trees in filesystem targets (`confinedTree`, `WorkspaceScopeBreach`) trip `scripts/tmp-leak-gate.py` or stall throughput** | Clean per-iteration directories explicitly inside `f.Fuzz` and favor pure lexical helpers for hot loops ([OQ-FZ2](#OQ-FZ2)) |
+| **Temporary trees in filesystem targets (`confinedTree`, `WorkspaceScopeBreach`) trip `scripts/tmp-leak-gate.py` or stall throughput** | Clean per-iteration directories explicitly inside `f.Fuzz` and pair a high-rate pure lexical target with a bounded (`<= 8` entries) real-FD target ([FZ-D2](#FZ-D2)) |
 | **Corpus bloat slows `just test-fast`** | Keep checked-in `testdata/fuzz/` strictly to minimized seeds and crash regressions (`just fuzz` writes new discoveries only on failure unless `-fuzz` saves cache in `$GOCACHE/fuzz`) |
 
 **Non-goals:** Running `-fuzz` in `just check-ci` on every push; fuzzing real container boots, Nix image builds, or live external tools (`gh`, `ssh`, `claude`) inside `testing.F` loops; building custom external fuzzers (OSS-Fuzz / AFL) when Go's native `testing.F` integrates directly with `go test`.
 
 ---
 
-## 5. Open Questions
+## 5. Observable acceptance
 
-1. 💬 **OQ-FZ1: Should `.github/workflows/fuzz-nightly.yml` cache `$GOCACHE/fuzz` across nightly runs, or start fresh from checked-in `testdata/fuzz/` every night?**
+Phase 1 (`v0.22`) is complete when:
 
-   Go saves interesting generated inputs in `$GOCACHE/fuzz/<pkg>/<FuzzTarget>`. Caching that directory across nights accumulates deep grammar coverage over weeks within a 60s budget, whereas starting cold makes every nightly run strictly reproducible from git alone.
+- Every Phase 1 target in [§2.1](#21-phase-1-v022-brokers-confinement-and-workspace-inputs) exists, asserts its named security invariant(s) rather than panic-freedom alone, and ships a minimized checked-in seed corpus under `internal/<pkg>/testdata/fuzz/<FuzzTarget>/`.
+- `just check-ci` (including `just test-fast` under `scripts/tmp-leak-gate.py`) replays all checked-in `testdata/fuzz/` corpora deterministically with zero `$TMPDIR` leaks and no cross-package reads outside `<pkg>/testdata/fuzz/` or `packload.EmbeddedFS()`.
+- `just fuzz fuzztime=5s` discovers every `Fuzz*` target dynamically via `scripts/go_packages.py` and `go test -short -list '^Fuzz'`, runs each under `scripts/tmp-leak-gate.py`, and exits clean.
+- `.github/workflows/fuzz-nightly.yml` is checked in with weekly-rotated `$GOCACHE/fuzz` caching ([FZ-D1](#FZ-D1)), dynamic target discovery, per-target execution, and `**/testdata/fuzz/**` failure artifact upload.
 
-   - **A — Persist `$GOCACHE/fuzz` via `actions/cache` with weekly key rotation.** Preserves deep coverage across nights while bounding corpus staleness via weekly rotation; checked-in `testdata/fuzz/` remains the deterministic floor.
-   - **B — Cold start every night from checked-in `testdata/fuzz/` only.** Simplest workflow and 100% reproducible per commit, but spends most of each 60s budget re-discovering shallow parser paths.
+Phase 2 (`v0.25`) is complete when every target in [§2.2](#22-phase-2-v025-loopback-http-wire-bridge-and-approval-parsers) meets the same invariant, checked-in corpus, and leak-free smoke criteria and is automatically picked up by `just fuzz` and `fuzz-nightly.yml` with zero workflow edits.
 
-   <!-- vantage: question id=OQ-FZ1 leaning="A — weekly-rotated fuzz cache gives compounding coverage on complex grammars (ghbroker, TOML, wirebridge) without changing deterministic PR tests." -->
+---
 
-   _Leaning:_ A — weekly-rotated fuzz cache gives compounding coverage on complex grammars (`ghbroker`, TOML, `wirebridge`) without changing deterministic PR tests.
+## 6. Open Questions
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision Ledger](#7-decision-ledger) ([OQ-FZ1](#OQ-FZ1) / [FZ-D1](#FZ-D1), [OQ-FZ2](#OQ-FZ2) / [FZ-D2](#FZ-D2), and [OQ-FZ3](#OQ-FZ3) / [FZ-D3](#FZ-D3) are designer decisions from 2026-12-03 that the owner may overturn).
 
-2. 💬 **OQ-FZ2: For filesystem confinement (`confinedTree` in `internal/jailcontent/workspaceskills.go` and `packstage`), should Phase 1 refactor pure lexical resolution out for fast in-memory fuzzing beside a small real-FD target, or fuzz small on-disk symlink trees directly?**
+---
 
-   `confinedTree` combines lexical walk/alias logic (`resolve`, `underSpelling`, `excluded`) with real kernel `os.Root` + `O_NOFOLLOW` descriptor walks (`openDir`, `copyEntry`). Creating full temp trees on disk every iteration slows `-fuzz` throughput and risks disk churn, while mocking syscalls skips real kernel behavior.
+## 7. Decision Ledger
 
-   - **A — Split pure lexical step logic (`underSpelling`, `excluded`, path normalization) for high-rate pure-Go fuzzing, plus a bounded real-tree `FuzzConfinedTree` (`<= 8` entries, explicit cleanup per iteration) for `os.Root`/`O_NOFOLLOW` behavior.** Best coverage-per-second without losing real kernel symlink validation.
-   - **B — Fuzz small real temp trees directly with no production refactor.** Zero churn to `workspaceskills.go`, at lower executions per second.
-
-   <!-- vantage: question id=OQ-FZ2 leaning="A — splitting pure lexical checks keeps the fast loop at full speed while preserving a real-FD fuzz target for os.Root and O_NOFOLLOW." -->
-
-   _Leaning:_ A — splitting pure lexical checks keeps the fast loop at full speed while preserving a real-FD fuzz target for `os.Root` and `O_NOFOLLOW`.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 **OQ-FZ3: What invariant should `FuzzQuoteJoin` assert on NUL bytes (`\x00`) in `internal/shquote`?**
-
-   `internal/shquote.Quote` mirrors CPython `shlex.quote` (`string -> string` with no error return), wrapping `\x00` in single quotes. However, Linux/macOS `execve` truncates `argv` strings at the first NUL byte, so a shell-quoted NUL cannot round-trip through `bash -c`.
-
-   - **A — Keep `shquote.Quote` infallible (exact `shlex.quote` parity), restrict `FuzzQuoteJoin`'s POSIX round-trip oracle to NUL-free inputs, and assert NUL rejection at TCB caller boundaries (env/config/argv builders).** Matches `shquote.go`'s existing `shlex.quote` contract with zero API churn.
-   - **B — Add `QuoteChecked(string) (string, error)` rejecting `\x00` and move container `bash -c` callers to it.** Fails closed at the quoting utility itself, at the cost of migrating call sites.
-
-   <!-- vantage: question id=OQ-FZ3 leaning="A — preserves shlex.quote compatibility in internal/shquote while keeping NUL rejection at TCB input boundaries." -->
-
-   _Leaning:_ A — preserves `shlex.quote` compatibility in `internal/shquote` while keeping NUL rejection at TCB input boundaries.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="FZ-D1"></a><a id="OQ-FZ1"></a>**FZ-D1 ([OQ-FZ1](#OQ-FZ1))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — persist `$GOCACHE/fuzz` across nightly runs in `.github/workflows/fuzz-nightly.yml` via `actions/cache` with weekly key rotation**, keeping checked-in `testdata/fuzz/` as the deterministic floor for `just test-fast`/`just check-ci` and uploading `**/testdata/fuzz/**` on failure so any crash is reproducible without the cache. Rejected alternative: **B** (cold start every night from `testdata/fuzz/` spends most of each 60s budget re-discovering shallow parser paths on complex grammars such as `ghbroker`, TOML, and `wirebridge`). | 2026-12-03 | [§3.2](#32-nightly-ci-fuzz-workflow) | — |
+| <a id="FZ-D2"></a><a id="OQ-FZ2"></a>**FZ-D2 ([OQ-FZ2](#OQ-FZ2))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — pair high-rate pure lexical fuzzing (`confinedTree.underSpelling`, `confinedTree.excluded`, `packstage.Matches`, and any extracted pure path-step helpers) with a bounded real-FD/temp-tree target (`<= 8` entries per iteration, explicit cleanup inside `f.Fuzz`)** for real kernel `os.Root`/`O_NOFOLLOW` and `targetInsideRoot` behavior. (`underSpelling`, `excluded`, and `packstage.Matches` are already pure in the audited tree.) Rejected alternative: **B** (fuzzing real temp trees only, with no pure lexical target, caps executions per second on lexical rules). | 2026-12-03 | [§2.1](#21-phase-1-v022-brokers-confinement-and-workspace-inputs), [§4](#4-risks-and-non-goals) | — |
+| <a id="FZ-D3"></a><a id="OQ-FZ3"></a>**FZ-D3 ([OQ-FZ3](#OQ-FZ3))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — keep `internal/shquote.Quote` and `Join` infallible with exact CPython `shlex.quote`/`shlex.join` parity; restrict `FuzzQuoteJoin`'s POSIX round-trip oracle to NUL-free inputs (while still asserting panic-freedom and single-quote wrapping on NUL-containing inputs), and assert NUL rejection at TCB caller boundaries (env/config/argv/broker/path validators).** Rejected alternative: **B** (adding `QuoteChecked(string) (string, error)` and migrating all container `bash -c` call sites churns `internal/shquote`'s established `shlex.quote` contract without removing the need to reject NULs at TCB ingress boundaries). | 2026-12-03 | [§2.1](#21-phase-1-v022-brokers-confinement-and-workspace-inputs) | — |
