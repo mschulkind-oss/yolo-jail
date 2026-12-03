@@ -43,7 +43,7 @@ and whether to state a rule). [OQ-ED4](#8-decision-ledger) was decided as an imp
 **Reads with:** [`../reference/image-staging-vs-baking.md`](../reference/image-staging-vs-baking.md)
 (what baking costs and when the image moves),
 [`../reference/macos-user-provisioning.md`](../reference/macos-user-provisioning.md) (the
-non-container floor, and [`OQ-P1`](../reference/macos-user-provisioning.md#oq-p1)'s exclusion list), [`program-delivery.md`](program-delivery.md) (the delivery routes an editor would
+non-container floor, and [`OQ-P1`](../reference/macos-user-provisioning.md#oq-p1)'s exclusion list), [`program-delivery.md`](../reference/program-delivery/README.md) (the delivery routes an editor would
 use instead).
 
 ---

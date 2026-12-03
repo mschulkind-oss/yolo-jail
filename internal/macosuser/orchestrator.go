@@ -468,7 +468,7 @@ func MacosSandboxEnv(deps Deps, cfg *jsonx.OrderedMap) *jsonx.OrderedMap {
 	if v := deps.Getenv(paths.NoProgramReadinessEnv); v != "" {
 		env.Set(paths.NoProgramReadinessEnv, v)
 	}
-	// The launchers' update hatch (docs/design/program-delivery.md PD-NF2) crosses for the same
+	// The launchers' update hatch (docs/reference/program-delivery/rulings.md PD-NF2) crosses for the same
 	// reason, into the session's env file, which every sandboxed argv sources: the launcher that
 	// refuses to run an installed version after a failed update reads it at run time, from the
 	// environment of the command the user typed. Per session, so one command's hatch does not

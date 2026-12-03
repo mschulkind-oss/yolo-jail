@@ -68,7 +68,7 @@ func wireFloorOrdinaryCapture(f *hostfloor.Floor, store *capture.Store, out io.W
 		if err != nil || identity != record.Identity {
 			return nil, nil
 		}
-		// PD-NF1 (docs/design/program-delivery.md §3.6), by the jail launch's own rule
+		// PD-NF1 (docs/reference/program-delivery/no-fallback.md), by the jail launch's own rule
 		// (admittedServes, retriedAdmitted): a prepared generation whose last check found a newer
 		// version and failed to prepare it is not served in silence. Unless a hold, the hatch or a
 		// check that never resolved anything serves it, this act retries the newer version in front

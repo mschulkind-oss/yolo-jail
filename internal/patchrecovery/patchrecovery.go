@@ -48,7 +48,7 @@ const (
 	AllowMissingProgramsEnv = paths.AllowMissingProgramsEnv
 	// UseInstalledEnv runs the INSTALLED version of an unpatched program yolo manages (a launcher-
 	// or floor-installed program, a yolo-installed MCP server, a pre-launch refresh's content) when
-	// a newer version was found and installing it failed (docs/design/program-delivery.md PD-NF1,
+	// a newer version was found and installing it failed (docs/reference/program-delivery/rulings.md PD-NF1,
 	// PD-NF2). Scoped by Parse's grammar, a name matching the program's pack, bin or package.
 	UseInstalledEnv = "YOLO_USE_INSTALLED"
 )

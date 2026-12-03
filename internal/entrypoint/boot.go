@@ -579,7 +579,7 @@ func miseUninstallTools(e *Env, tools []string) {
 // export (shell.go) and AGENTS.md's "PATH order (exact)" line mirror.
 //
 // THE TWO GENERATED DIRS ARE NOW ADJACENT, AT THE FRONT, and that is B2
-// (docs/design/program-delivery.md §3.5, OQ-PD12a). They are still different mechanisms
+// (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12a). They are still different mechanisms
 // and their ORDER relative to each other is still the whole point:
 //
 //   - BlockDir FIRST — blockers (grep, find). Interception is their whole job, so they

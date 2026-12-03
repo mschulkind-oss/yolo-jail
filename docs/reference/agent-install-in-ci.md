@@ -57,7 +57,7 @@ and it fails like any other job.
 
 **Reads with:** [`image-staging-vs-baking.md`](image-staging-vs-baking.md#what-a-launch-delivers)
 (why agent CLIs are delivered by a launch and not baked into the image, which is the constraint
-everything here works inside), and [`program-delivery.md`](../design/program-delivery.md) (the
+everything here works inside), and [`program-delivery.md`](program-delivery/README.md) (the
 launchers, and the ruling that an agent CLI takes its vendor's installer wherever one exists).
 
 ---
@@ -171,7 +171,7 @@ yolo's own and has no coverage question in it. The fix is attribution
 ### What a launch does when a program is absent
 
 A pack's program reaches a jail through a lazy launcher in `~/.yolo/bin/launch`
-([`program-delivery.md`](../design/program-delivery.md)). Since 2026-10-05 the launch's readiness
+([`program-delivery.md`](program-delivery/README.md)). Since 2026-10-05 the launch's readiness
 act runs that launcher install-only in the provisioning stage, so the program is installed before
 the command ([`OQ-JR1`](program-readiness.md#OQ-JR1)); the suite turns the act off
 (see [The real-install gate](#the-real-install-gate)). On first use, when the real binary is

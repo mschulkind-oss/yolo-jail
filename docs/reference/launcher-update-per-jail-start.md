@@ -42,7 +42,7 @@ removes the old cross-workspace scope bug where a machine-wide stamp in `~/.cach
 workspace's per-workspace install prefix.
 
 **Reads with:**
-[`program-delivery.md`](../design/program-delivery.md#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)
+[`program-delivery.md`](program-delivery/evergreen-and-updates.md)
 (the evergreen ruling and the refusal rules this keeps),
 [`pi-extension-store-builds.md`](../design/pi-extension-store-builds.md#XB-D14) (the refresh's
 stamp scope), [`pi-extensions.md`](pi-extensions.md#17-the-pre-launch-refresh) (the refresh's
@@ -70,7 +70,7 @@ host, where there is no jail start).
   and are untouched), to the no-silent-fallback refusals, or to any bound (`UPDATE_TIMEOUT`,
   `UPDATE_GRACE`, `PROBE_TIMEOUT`, `STALE_LOCK`, `REFRESH_HEARTBEAT`, `ServerRefreshTimeout`).
 - No eager check at boot: updating every program on every start is the shape
-  [`OQ-PD12a`](../design/program-delivery.md#decision-ledger) deleted.
+  [`OQ-PD12a`](program-delivery/rulings.md#decision-ledger) deleted.
 - Host-side checks are out of scope here: pack branch refresh and the patched fork's upstream check
   belong to [`local-pack-clones.md`](local-pack-clones.md), and the host floor's
   evergreen poll and pre-launch refresh belong to
@@ -139,10 +139,10 @@ invocation of the same start can check. A verdict keeps it:
 | :--- | :--- | :--- |
 | Already current, or updated | kept | `is already current` / `Updating a → b` |
 | Registry did not answer, or check timed out | **kept** ([LU-D2](#LU-D2): no retry until the next start) | runs the installed version; line ends with the next step |
-| Newer version found and its install failed | **released** ([LU-D10](#LU-D10)) | refusal, exit 75 ([`PD-NF1`](../design/program-delivery.md#PD-NF1)) |
+| Newer version found and its install failed | **released** ([LU-D10](#LU-D10)) | refusal, exit 75 ([`PD-NF1`](program-delivery/rulings.md#PD-NF1)) |
 | `YOLO_USE_INSTALLED` covers the program | kept | existing line; choice lasts this start |
-| Install lock held by another jail | released | `another update is in progress — running the installed version` ([`PD-NF5`](../design/program-delivery.md#PD-NF5)) |
-| Ctrl-C at the act | kept | existing line ([`PD-NF4`](../design/program-delivery.md#PD-NF4)) |
+| Install lock held by another jail | released | `another update is in progress — running the installed version` ([`PD-NF5`](program-delivery/rulings.md#PD-NF5)) |
+| Ctrl-C at the act | kept | existing line ([`PD-NF4`](program-delivery/rulings.md#PD-NF4)) |
 | Launcher ended by `SIGTERM` or `SIGHUP` mid-act | released, by the shield's cleanup | none |
 | Launcher killed by `SIGKILL` mid-act | kept (accepted: no code runs) | none; a relaunch or `yolo pack update` checks |
 
@@ -241,7 +241,7 @@ and sibling docs.
 
 | ID | Ruling / Decision | Date |
 | :--- | :--- | :--- |
-| <a id="LU-D1"></a>LU-D1 | **Owner ruling.** The hourly throttle is dropped entirely; an unpinned program is checked once per jail start, at its first invocation, and relaunching is how a user picks up changes (quotes in [The ruling](#the-ruling)). Supersedes the "at most once per `UPDATE_INTERVAL`" clause of [`OQ-PD12`](../design/program-delivery.md#decision-ledger), the hourly stamp of [`XB-D14`](../design/pi-extension-store-builds.md#XB-D14)'s scope sentence, and [`XB-D26`](../design/pi-extension-store-builds.md#XB-D26)'s "older than `UPDATE_INTERVAL`". | 2026-11-23 |
+| <a id="LU-D1"></a>LU-D1 | **Owner ruling.** The hourly throttle is dropped entirely; an unpinned program is checked once per jail start, at its first invocation, and relaunching is how a user picks up changes (quotes in [The ruling](#the-ruling)). Supersedes the "at most once per `UPDATE_INTERVAL`" clause of [`OQ-PD12`](program-delivery/rulings.md#decision-ledger), the hourly stamp of [`XB-D14`](../design/pi-extension-store-builds.md#XB-D14)'s scope sentence, and [`XB-D26`](../design/pi-extension-store-builds.md#XB-D26)'s "older than `UPDATE_INTERVAL`". | 2026-11-23 |
 | <a id="LU-D2"></a>LU-D2 | **Owner ruling.** A failed or timed-out check runs the installed version and does not retry until the next start. | 2026-11-23 |
 | <a id="LU-D3"></a>LU-D3 | *Implementation decision, reversible.* A jail start is one run of the jail's own boot, never an attach; its observable is a record the boot step writes whole. | 2026-11-23 |
 | <a id="LU-D4"></a>LU-D4 | *Implementation decision, reversible.* The record is a file read with `$(<file)`, not an environment variable, so it survives `env -i`. | 2026-11-23 |

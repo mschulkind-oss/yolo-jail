@@ -12,7 +12,7 @@ import (
 )
 
 // refreshservers.go is `yolo internal refresh-servers` — the transitive half of evergreen
-// agent updates (docs/design/program-delivery.md §3.5, OQ-PD12a).
+// agent updates (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12a).
 //
 // # Who calls it, and from where
 //
@@ -36,7 +36,7 @@ import (
 // the launcher's established behavior. An explicit `--fresh` request returns non-zero on a failed
 // refresh, so the prelude never starts the target on bytes it cannot claim are fresh. A stale
 // server whose NEWER version was found and did not install exits entrypoint.UpdateRefusedStatus,
-// its refusal said (docs/design/program-delivery.md PD-NF1), and the launcher passes that status on
+// its refusal said (docs/reference/program-delivery/rulings.md PD-NF1), and the launcher passes that status on
 // instead of exec'ing its agent; `--bin` names that agent, the command the refusal says to retry.
 
 // There is no `--go` list any more: its only source was the deleted LSP recipe's go arm

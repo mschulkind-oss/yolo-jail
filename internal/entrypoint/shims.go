@@ -1281,7 +1281,7 @@ _stamp_mtime() {
 `
 
 // receiptsFile is where every install yolo itself runs appends its gap receipt
-// (docs/design/program-delivery.md §10 step one, OQ-PD1's "yolo-written receipts only
+// (docs/reference/program-delivery/receipts-and-removal.md, OQ-PD1's "yolo-written receipts only
 // where no native lock exists"). One JSON line per install: the npm and installer agent
 // launchers and the pnpm package-manager launcher. (The bootstrap's MCP-preset arm, kind
 // mcp-npm, went with the `mcp_presets` key; a receipts log from before then still holds it.)
@@ -1387,7 +1387,7 @@ func jsonStringLiteral(s string) string {
 // (bare, bare, after an "SHA2-256(path)=" prefix). The hex is therefore FOUND by shape, not
 // indexed by field, or a macOS run would record a filename as a digest.
 const receiptShellFns = `
-# --- gap receipts (docs/design/program-delivery.md §10) ---------------------------
+# --- gap receipts (docs/reference/program-delivery/receipts-and-removal.md) ---------------------------
 _yolo_scrub() {
     printf '%s' "${1:-}" | tr -cd '[:print:]' | tr -d '\\"' | cut -c 1-200
 }
@@ -2330,7 +2330,7 @@ YOLO_PRUNE_EOF
 
 
 # _try_materialize puts an already-captured install into this home instead of downloading it
-# (docs/design/program-delivery.md §6.3's *materialize*). Returns 0 only when $REAL_BIN
+# (docs/reference/install-capture.md's *materialize*). Returns 0 only when $REAL_BIN
 # exists afterwards; every other outcome falls through to the vendor installer below.
 #
 # THE FALLBACK IS NOT OPTIONAL. install-capture.md's Blockers say making a capture MANDATORY

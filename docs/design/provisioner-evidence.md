@@ -44,7 +44,7 @@ single fact that makes *"prefer the system manager"* impossible as a rule.
 questions — this doc is its evidence half),
 `noncontainer-nix-environment.md` (retired;
 [§3](#3-the-nix-resolver-in-depth) is its content, and the note there says why it must not be
-split back out), [`program-delivery.md`](program-delivery.md) (the jail's delivery classes and
+split back out), [`program-delivery.md`](../reference/program-delivery/README.md) (the jail's delivery classes and
 resolvers, named from the **record** side where this doc names the same mechanisms from the
 **environment** side), [`../reference/macos-user-provisioning.md`](../reference/macos-user-provisioning.md) (the guest's
 floor and its provisioning stage),
@@ -60,10 +60,10 @@ floor and its provisioning stage),
 
 **Three terms, coined here.** A **provisioner** is a mechanism that can make a binary present in
 an environment, together with whether yolo drives it there. Every resolver in
-[`program-delivery.md` §6](program-delivery.md#6-the-general-seam-one-ledger-many-resolvers) is one —
+[`program-delivery.md` §6](../reference/program-delivery/README.md#three-tiers-of-control-and-the-lifecycle) is one —
 that doc names them from the **record** side (who keeps the lockfile); this doc names the same
 mechanisms from the **environment** side (is it here, and does yolo run it). Two provisioners
-below are *not* [`program-delivery.md` §6](program-delivery.md#6-the-general-seam-one-ledger-many-resolvers) resolvers: the system package manager, which yolo hints, and the capture
+below are *not* [`program-delivery.md` §6](../reference/program-delivery/README.md#three-tiers-of-control-and-the-lifecycle) resolvers: the system package manager, which yolo hints, and the capture
 store, which yolo drives. An environment's **provisioner set** is the provisioners it offers. A
 provisioner's **disposition** at a notch is one of **drives** (yolo runs it), **hints** (yolo
 prints its command and stops) or **absent** (no code path). None of the three words appears in
@@ -500,7 +500,7 @@ That inversion is [`OQ-PS6`](provisioner-sets.md#decision-ledger)'s jail row.
 > (`opencode`, `pi`, `copilot`, `codex`), two installer (`claude`, `agy`)"* as of 2026-08-23.
 > **MEASURED 2026-09-11** (`rg -n '"via"' packs/*/pack.json`): **three npm** (`pi`, `copilot`,
 > `opencode`) and **three installer** (`claude`, `agy`, `codex`). `codex` flipped on 2026-09-04
-> under [`OQ-PD13`](program-delivery.md#decision-ledger) (`dc640752`). Still **zero nix**, which
+> under [`OQ-PD13`](../reference/program-delivery/rulings.md#decision-ledger) (`dc640752`). Still **zero nix**, which
 > is the part the argument rests on.
 
 ### 3.6 The `/lib` farm has no darwin analogue worth building

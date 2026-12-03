@@ -1,7 +1,7 @@
 package entrypoint
 
 // launchercollision.go is the generation-time half of B2
-// (docs/design/program-delivery.md §3.5, OQ-PD12a).
+// (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12a).
 //
 // THE TWO HALVES ARE ONE DECISION. Moving the launch dir ahead of the install prefixes is
 // what makes a launcher reachable past its own first install — that is the whole of the
@@ -123,7 +123,7 @@ func underJailHome(e *Env, dir string) bool {
 // shadowed project dependency.
 //
 // WHAT THIS WITHHOLDS, THE HOST MUST LEAVE MISE FREE TO DELIVER. Under OQ-PD19
-// (docs/design/program-delivery.md), config.MergeMiseDisabledTools no longer adds pnpm to
+// (docs/reference/program-delivery/rulings.md), config.MergeMiseDisabledTools no longer adds pnpm to
 // MISE_DISABLE_TOOLS by default, so mise stays free to deliver both a declared `mise_tools`
 // pnpm and a project's own mise.toml pnpm pin; internal/cli/run/misepnpm_test.go drives
 // both halves together.

@@ -1,6 +1,6 @@
 package entrypoint
 
-// catalog.go is OQ-PD4's INFORMATIONAL half (docs/design/program-delivery.md §10 step
+// catalog.go is OQ-PD4's INFORMATIONAL half (docs/reference/program-delivery/receipts-and-removal.md step
 // four): "dropping a pack does not auto-delete its program. Orphans are cataloged
 // informationally at boot; removal happens only on an explicit act; autoprune exists as an
 // option, default off." Nothing in this file decides to write, unlink or move anything — it

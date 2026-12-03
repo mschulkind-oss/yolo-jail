@@ -144,7 +144,7 @@ Defects and unbuilt work behind some of the numbers above:
 - **Apple Container's auto-capture retry**, 61 s of every fresh launch and 14 s of every attach
   as run. Auto-capture records an agent's install the first time a machine launches that agent,
   and on Apple Container it failed and ran again at every launch. Fixed on main on 2026-10-03
-  ([OQ-PD24 to OQ-PD26](../design/program-delivery.md#decision-ledger)), after release 0.11.1, and
+  ([OQ-PD24 to OQ-PD26](program-delivery/rulings.md#decision-ledger)), after release 0.11.1, and
   not re-measured on a Mac yet ([the launch run](../research/macos-backend-performance.md#launch-m1-to-m3)).
 - **Apple Container's no-op nix build at every launch**, 3.2 to 3.5 s of the 6.9 s (MEASURED). That
   backend never gets the

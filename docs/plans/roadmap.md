@@ -338,7 +338,7 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
 External hardware, runner, and real-account witnesses that cannot be run inside a nested Linux container.
 
 55. One session at a Mac, with `sudo`'s password and the runner stopped, completes [the benchmark](../research/macos-backend-performance.md#8-results)
-    — [auto-capture](../design/program-delivery.md#decision-ledger), Podman Machine on applehv and
+    — [auto-capture](../reference/program-delivery/rulings.md#decision-ledger), Podman Machine on applehv and
     [NFS from macOS's `nfsd`](../research/macos-vm-runtime-comparison.md#6-is-there-an-open-stack-with-faster-shared-folders)
     — first, as [the comparison's refresh](../reference/macos-no-vm-direction.md#when-to-refresh-this) waits on it. It
     also runs `yolo host -- claude` and `yolo host -- agy` for [the host floor's installer agents](../reference/host-agent-environment.md#HP-D2),

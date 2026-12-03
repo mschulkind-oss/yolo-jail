@@ -105,7 +105,7 @@ launch_selection.subcommands = [
   "update",
 ]
 launch_selection.surface = ".oh-omp/agent/config.yml"
-# Vendor-compatibility hold (docs/design/program-delivery.md OQ-PD21, P6 exception):
+# Vendor-compatibility hold (docs/reference/program-delivery/rulings.md#oq-pd21, P6 exception):
 # pinned to 0.15.3 because this pack couples directly to that release across four
 # surfaces — re-verify each before bumping or unpinning:
 #   - derive.lua (`models.yml` and `config.yml` schema)

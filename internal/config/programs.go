@@ -21,7 +21,7 @@ package config
 // which yolo never does on its own (OQ-BG2, ruled 2026-10-23). It names no path, so it is no dev
 // override, and ProgramPrebuiltOptIns is its one reader.
 //
-// It is OQ-PD4's third clause (docs/design/program-delivery.md §10 step four): "removal
+// It is OQ-PD4's third clause (docs/reference/program-delivery/receipts-and-removal.md): "removal
 // happens only on an explicit act; autoprune exists as an option, DEFAULT OFF". Turning it on
 // makes every launch remove what the boot catalog names — the explicit act
 // (`yolo programs remove --apply`), performed by the boot, with nobody present.

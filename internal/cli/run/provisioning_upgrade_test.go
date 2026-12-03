@@ -3,7 +3,7 @@ package run
 import "testing"
 
 // TestFinalInternalCmdNeverUpgrades pins design ruling OQ-PD3
-// (docs/design/program-delivery.md): a launch resolves tools on install only —
+// (docs/reference/program-delivery/rulings.md): a launch resolves tools on install only —
 // no `mise upgrade` runs per launch, in the provisioning stage or in either branch of the
 // first session's command. The golden in TestFirstSessionBytesAreTheGolden covers the
 // non-profile branch only; the profile branch composes the same stage and is otherwise

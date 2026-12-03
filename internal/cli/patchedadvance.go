@@ -2272,7 +2272,7 @@ func (a *advance) failedNewerBuild() *packsrc.PatchFailure {
 
 // stopsOnNewerFailure reports whether this act STOPS when a newer candidate's build comes to nothing
 // while a good build of the series as it stands serves (OQ-PPX3; PD-NF1 for yolo's own build steps,
-// the maintainer's ruling of 2026-10-16: docs/design/program-delivery.md): a foreground act that would
+// the maintainer's ruling of 2026-10-16: docs/reference/program-delivery/rulings.md): a foreground act that would
 // run the program — a jail launch, `yolo host -- <bin>`, `yolo host apply` — so the older build runs
 // only under a recovery hatch or an `agent_updates` hold, never on its own. Not `yolo capture` or a
 // fresh preparation, which fail on their own terms; not the background advance or a shared lane,

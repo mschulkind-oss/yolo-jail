@@ -46,7 +46,7 @@ func (o *Options) programReadinessArgs() []string {
 }
 
 // useInstalledArgs forwards patchrecovery.UseInstalledEnv from the host into the container when
-// the user set it (docs/design/program-delivery.md PD-NF2): `YOLO_USE_INSTALLED=claude yolo -- claude`
+// the user set it (docs/reference/program-delivery/rulings.md PD-NF2): `YOLO_USE_INSTALLED=claude yolo -- claude`
 // must reach the launcher that refuses to run the installed claude after a failed update, and a
 // container inherits nothing from the launcher's environment. The LAUNCHER reads it, at run time,
 // from the environment of the command the user typed, so it rides the container's environment on a

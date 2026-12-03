@@ -59,7 +59,7 @@ The machine-level preparation of ordinary CLI and yolo-installed MCP programs. T
 launchers, MCP refresh and HOST consumers through the independent shared-demand worker.
 Permanent synthetic producer/consumer tests are present. **Design:**
 [preparation boundary](launch-update-preparation.md) and
-[OQ-PD23](program-delivery.md#decision-ledger). No new owner ruling is needed.
+[OQ-PD23](../reference/program-delivery/rulings.md#decision-ledger). No new owner ruling is needed.
 
 ### Settled scope — do not reopen
 

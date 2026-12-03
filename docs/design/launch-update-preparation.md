@@ -17,7 +17,7 @@ next: "Real rootless and native Darwin evidence, then the runtime gaps the plan'
 
 **Start at:** [The policy boundary](#the-policy-boundary).
 
-**Needs your ruling:** None. [OQ-PD23](program-delivery.md#decision-ledger) includes ordinary CLI and yolo-installed MCP programs; remaining capture acceptance is agent engineering.
+**Needs your ruling:** None. [OQ-PD23](../reference/program-delivery/rulings.md#decision-ledger) includes ordinary CLI and yolo-installed MCP programs; remaining capture acceptance is agent engineering.
 
 **Reads with:** [ready independent implementation plan](launch-update-preparation-plan.md), [build timing authority](pi-extension-store-builds.md), [patched-fork safety](../reference/patched-forks.md).
 
@@ -29,7 +29,7 @@ My recommendation is to extend the existing detached act, not build a second del
 [XB-D28](pi-extension-store-builds.md#XB-D28) already covers everything yolo builds or captures;
 [XB-D21](pi-extension-store-builds.md#XB-D21) and [XB-D22](pi-extension-store-builds.md#XB-D22) retain their platform and host scope.
 The requested continuation adds ongoing preparation and an explicit update-and-wait launch option.
-It includes the settled [machine-level CLI/MCP capture architecture](program-delivery.md#machine-level-program-preparation).
+It includes the settled [machine-level CLI/MCP capture architecture](../reference/program-delivery/README.md#machine-level-program-preparation).
 
 - **P1 — Pack authority:** selected pack declarations define programs, sources, recipes, platforms and ownership. No tool-name switch or agent registry.
 - **P2 — Admission before delivery:** checks and candidate builds do not constitute a usable generation. Existing guarded admission, completion receipts and compare-and-swap remain authoritative.
@@ -52,7 +52,7 @@ the next applicable launch must enforce it.
 | Built extension trees, patched or empty-series | Keyed pool, copy and Podman launch-triggered detached advance exist. Add ongoing scheduling and shared visibility. |
 | Patched fork programs | Advance/admission exists; extend timing to `next-launch`, retaining fatal patch semantics and explicit historical recovery. |
 | Plain source forks | Timer may build a missing artifact at its recorded standing pin, never move that pin. Manual update reuses authorized manual pin resolution; explicit tag/commit constraints still apply. Unchanged admitted inputs reuse their artifact. |
-| Captured ordinary programs | Reuse host capture/floor machinery for immutable machine-level artifacts under [OQ-PD23](program-delivery.md#decision-ledger); supported warm-update producer and consumers are connected in the candidate, with final real-runtime acceptance outstanding. |
+| Captured ordinary programs | Reuse host capture/floor machinery for immutable machine-level artifacts under [OQ-PD23](../reference/program-delivery/rulings.md#decision-ledger); supported warm-update producer and consumers are connected in the candidate, with final real-runtime acceptance outstanding. |
 | Declared programs not capturable on a platform | Keep their supported installer/readiness route; say unsupported preparation explicitly. No timer executes an unsealed host installer. |
 | MCP server programs | Included in machine preparation for supported yolo-installed declarations; preserve bounded invocation refresh until its tested replacement lands. Raw npx or hand-installed servers are not silently captured. |
 | Raw or hand-installed extensions | Existing in-jail prelaunch refresh remains foreground; not a pack-built artifact. Explain this residual wait. |
@@ -253,7 +253,7 @@ loopback classes, and native Darwin for Apple Container/macOS limits. Static com
 | Launch-only background spawn | Insufficient: no progress between launches after that act exits. Add a scheduler around it. |
 | Native/macOS support by relabeling Linux entries | Rejected: platform/recipe receipt must match; retain unsupported routes explicitly. |
 | Persistent worker/resource pressure | Existing per-act bounds, keyed exclusion, due attempts and explicit lifecycle/status; consider global permits only after measured pressure. |
-| Ordinary CLI/MCP producer support | Architecture is settled by [OQ-PD23](program-delivery.md#decision-ledger); validate each producer's sealing, compatibility and launcher/readiness handoff before replacing its existing route. |
+| Ordinary CLI/MCP producer support | Architecture is settled by [OQ-PD23](../reference/program-delivery/rulings.md#decision-ledger); validate each producer's sealing, compatibility and launcher/readiness handoff before replacing its existing route. |
 
 This does not optimize agent startup internals, replace raw extension management, widen credentials,
 change confinement defaults, auto-install a host agent on a timer or prove shutdown performance.

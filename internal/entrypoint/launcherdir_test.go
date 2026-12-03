@@ -14,7 +14,7 @@ import (
 
 // launcherdir_test.go covers the BLOCKER/INSTALLER split: ~/.yolo/bin/block holds blockers,
 // ~/.yolo/bin/launch holds lazy installers/updaters, and both are at the FRONT of PATH with
-// the blockers first (B2, docs/design/program-delivery.md §3.5, OQ-PD12a).
+// the blockers first (B2, docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12a).
 //
 // TWO DEFECTS SHAPED THIS FILE AND THEY PULL IN OPPOSITE DIRECTIONS.
 //

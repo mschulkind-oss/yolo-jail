@@ -8,7 +8,7 @@ import (
 )
 
 // TestANextLaunchRefreshRunsBehindTheProgramInTheJail is the jail-side cell of the pre-launch
-// refresh's background arm (docs/design/program-delivery.md OQ-PD30, OQ-PD31): with
+// refresh's background arm (docs/reference/program-delivery/rulings.md OQ-PD30, OQ-PD31): with
 // `agent_updates` giving a pack "next-launch", the launcher starts the pack's declared refresh as a
 // detached job through the jail's own `yolo internal no-terminal --detach`, execs the program
 // without waiting, and the job finishes behind it — its act detached and under the bound, its

@@ -13,7 +13,7 @@ import (
 )
 
 // capture_test.go is the container-level cell for `yolo capture` (install-capture.md slice
-// 3, docs/design/program-delivery.md §6.3): one real jail, one installer, one admitted
+// 3, docs/reference/install-capture.md): one real jail, one installer, one admitted
 // entry.
 //
 // It exists because every interesting property of a capture is invisible below a container.

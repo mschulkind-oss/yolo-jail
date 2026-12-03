@@ -19,7 +19,7 @@ import (
 //
 // # The ruling this exists to satisfy
 //
-// docs/design/program-delivery.md OQ-PD18, 2026-09-04: *"(d), DEFAULT ON."* Auto-capture
+// docs/reference/program-delivery/rulings.md OQ-PD18, 2026-09-04: *"(d), DEFAULT ON."* Auto-capture
 // on first launch, host-side, in the throwaway jail, with no knob to turn it ON. Before
 // this, `yolo capture` was the store's only writer and no launch path called it — the
 // maintainer who commissioned the subsystem had never run it, so on every machine the
@@ -159,7 +159,7 @@ func autoCaptureWith(bins []string, platform string, out, errw io.Writer, color 
 		fmt.Fprintf(errw, "Warning: %s is set — NOT capturing %s for %s.\n"+
 			"  Each will be downloaded by the vendor installer in this workspace, and in\n"+
 			"  every other workspace on this machine. Unset it to fill the store instead.\n"+
-			"  docs/design/program-delivery.md §6.3\n",
+			"  docs/reference/install-capture.md\n",
 			NoAutoCaptureEnv, humanList(missing), platform)
 		return
 	}

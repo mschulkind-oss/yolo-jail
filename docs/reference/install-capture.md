@@ -46,11 +46,11 @@ rather than per workspace. It is not the disk fix for the version axis; that is
 [the V-axis prune](agent-cli-copies.md#the-v-axis-prune), and on ext4 a capture adds a copy
 ([`agent-cli-copies.md`](agent-cli-copies.md#the-ext4-inversion)).
 
-The behavior was designed in [`program-delivery.md` §6.3](../design/program-delivery.md#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package),
-whose rulings ([`OQ-PD17`](../design/program-delivery.md#decision-ledger),
-[`OQ-PD18`](../design/program-delivery.md#decision-ledger),
-[`OQ-PD25`](../design/program-delivery.md#decision-ledger),
-[`OQ-PD26`](../design/program-delivery.md#decision-ledger)) resolve in that doc's Decision Ledger.
+The behavior was designed in [`program-delivery.md` §6.3](program-delivery/rulings.md#OQ-PD10),
+whose rulings ([`OQ-PD17`](program-delivery/rulings.md#decision-ledger),
+[`OQ-PD18`](program-delivery/rulings.md#decision-ledger),
+[`OQ-PD25`](program-delivery/rulings.md#decision-ledger),
+[`OQ-PD26`](program-delivery/rulings.md#decision-ledger)) resolve in that doc's Decision Ledger.
 
 | Component | Lives in |
 | :--- | :--- |
@@ -84,7 +84,7 @@ sibling problem).
   (the per-workspace home binds plus codex's nested standalone payload).
 - **Entry**: one admitted capture, `entries/<key>/`, holding `tree/` (the delta, unpacked), its
   `capture-manifest.json`, its `receipts.jsonl` and the completion marker.
-- **Record** and **materialize**: [§6.3](../design/program-delivery.md#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package)'s
+- **Record** and **materialize**: [§6.3](program-delivery/rulings.md#OQ-PD10)'s
   two verbs, and the two `act` values of a capture receipt. Record is the capture; materialize is
   placing an entry into a home.
 - **Program**: what an entry is selected by, `capture.Program`: the binary and the platform the
@@ -100,7 +100,7 @@ sibling problem).
 1. <a id="blockers"></a>**Capture is additive, never mandatory.** Every path falls through to
    the vendor download when no entry resolves: a torn entry, an unreadable store, a refused
    relocation, a failed auto-capture. Making a capture required for the installer class is a
-   behavior change [`OQ-PD7`](../design/program-delivery.md#decision-ledger) ("report first; gate
+   behavior change [`OQ-PD7`](program-delivery/rulings.md#decision-ledger) ("report first; gate
    later") does not license, and it would make a first run on a machine with no capture fail.
    Stop and ask before crossing it. Default-on auto-capture does not cross it: a launch tries to
    fill the store, and every way that can fail ends where a miss always did.
@@ -315,7 +315,7 @@ dry-run by default like every other, with its bytes folded into the reclaim tota
 Two leaks are deliberate. A torn entry is invisible to the sweep (a torn entry and an in-flight
 admit are the same observation), so an admit killed before its marker leaks a tree until the next
 capture of the same content. A stale `staging/<id>` is never swept, because deleting a live one
-breaks its capture and telling the two apart needs the liveness or age rule [`OQ-PD17`](../design/program-delivery.md#decision-ledger) declined.
+breaks its capture and telling the two apart needs the liveness or age rule [`OQ-PD17`](program-delivery/rulings.md#decision-ledger) declined.
 Both are cleared by the next `Stage`/`Admit` of the same program.
 
 ## `macos-user`
@@ -448,8 +448,8 @@ there for a real installer that needs it.
 
 <a id="slice-7"></a>
 
-Ruled default on ([`OQ-PD18`](../design/program-delivery.md#decision-ledger)). A **fresh** launch,
-never an attach ([`OQ-PD25`](../design/program-delivery.md#decision-ledger)), enumerates the
+Ruled default on ([`OQ-PD18`](program-delivery/rulings.md#decision-ledger)). A **fresh** launch,
+never an attach ([`OQ-PD25`](program-delivery/rulings.md#decision-ledger)), enumerates the
 selected packs' `via: "installer"` programs through `HonoredInstalls`, asks `resolveCaptureFor`
 for each at the jail's platform, and captures each miss before its container starts: blocking, one
 program at a time, with a line stating the cost. The container arm passes `linux/<arch>`
@@ -461,7 +461,7 @@ program at a time, with a line stating the cost. The container arm passes `linux
 - **The lock is `captureHost`'s.** The trigger takes none of its own, since a second open of the
   same flock in one process would fail its own non-blocking acquire. A launch that loses the lock
   skips, and that is not a failure.
-- **Failure is never fatal, and it is remembered** ([`OQ-PD26`](../design/program-delivery.md#decision-ledger)):
+- **Failure is never fatal, and it is remembered** ([`OQ-PD26`](program-delivery/rulings.md#decision-ledger)):
   the launch warns once, naming the program, `yolo capture <bin>` and the hatch, and continues. A
   memo per program and platform backs the next launches off, doubling up to a cap; a different
   yolo version retries at once. Launches inside the back-off say nothing.
@@ -505,7 +505,7 @@ Their reaps follow the same complement rule, so a fork's newest build per source
 | Installer fails, or lands nothing | No manifest, or an empty delta refused; nothing is stored, the launch continues |
 | Two workspaces capture one program | The loser skips and installs lazily |
 | Auto-capture fails | Warns once, backs off per program and platform, the launch continues |
-| The host floor's evergreen recapture fails | The installer's URL unreachable: the installed copy runs, with a could-not-check line. Otherwise `yolo host` stops with [the refusal block](host-agent-environment.md#a-failed-update-stops-the-launch) unless `YOLO_USE_INSTALLED` names the program ([PD-NF1](../design/program-delivery.md#PD-NF1)) |
+| The host floor's evergreen recapture fails | The installer's URL unreachable: the installed copy runs, with a could-not-check line. Otherwise `yolo host` stops with [the refusal block](host-agent-environment.md#a-failed-update-stops-the-launch) unless `YOLO_USE_INSTALLED` names the program ([PD-NF1](program-delivery/rulings.md#PD-NF1)) |
 | `macos-user` staged copy fails | Warns once; that program installs the ordinary way; the next launch retries |
 | Move across a mount in the driver | Copies, counts, says so |
 | `macos-user` proto-entry move hits `EXDEV` | Refuses rather than copying |

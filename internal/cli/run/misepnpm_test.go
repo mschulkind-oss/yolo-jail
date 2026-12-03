@@ -1,7 +1,7 @@
 package run
 
 // misepnpm_test.go pins the one name two delivery classes contend for: pnpm
-// (docs/design/program-delivery.md §3.5, the "pnpm is a project dependency" note, and the
+// (docs/reference/program-delivery/evergreen-and-updates.md, the "pnpm is a project dependency" note, and the
 // OQ-PD12a ruling that "a `mise_tools` pnpm keeps its name").
 //
 // TWO HALVES DECIDE WHO DELIVERS PNPM, AND THEY LIVE ON OPPOSITE SIDES OF THE CONTAINER.

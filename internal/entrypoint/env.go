@@ -483,7 +483,7 @@ func (e *Env) GeneratedBinDir() string { return filepath.Join(e.Home, ".yolo", "
 func (e *Env) BlockDir() string { return filepath.Join(e.GeneratedBinDir(), "block") }
 
 // LaunchDir is HOME/.yolo/bin/launch — the lazy-INSTALLER/UPDATER dir, ordered SECOND on
-// PATH since B2 (docs/design/program-delivery.md §3.5, OQ-PD12a), immediately after
+// PATH since B2 (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12a), immediately after
 // BlockDir and AHEAD of every install prefix.
 //
 // Blockers and lazy installers used to share ~/.yolo-shims because both are "a script

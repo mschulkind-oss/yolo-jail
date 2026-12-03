@@ -15,7 +15,7 @@ package run
 //
 // # Why a launch does this at all
 //
-// docs/design/program-delivery.md OQ-PD18, ruled 2026-09-04: *"(d), DEFAULT ON."* Until
+// docs/reference/program-delivery/rulings.md OQ-PD18, ruled 2026-09-04: *"(d), DEFAULT ON."* Until
 // this slice `yolo capture` was the store's only writer, no launch path called it, and it
 // had never been run — so every machine's store was empty, `_try_materialize` had never
 // once hit, and slices 1-4 and 6 of install-capture.md were shipped and unreachable. The

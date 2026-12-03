@@ -10,7 +10,7 @@ import (
 )
 
 // agentupdates_test.go covers the HOST half of `agent_updates`
-// (docs/design/program-delivery.md §3.5, OQ-PD12). The jail half — the precedence rule and
+// (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12). The jail half — the precedence rule and
 // the launcher's baked flag — is internal/entrypoint's.
 
 // TestAgentUpdatesWireDefaultsToAbsent is trap 9, and it is the one thing about this key

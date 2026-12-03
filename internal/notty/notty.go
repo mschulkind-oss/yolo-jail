@@ -33,7 +33,7 @@
 // # The bound
 //
 // RunBounded adds a wall-clock bound, which is how the jail's launchers run an agent's update
-// (docs/design/program-delivery.md §3.5): SIGTERM once Bound.Timeout has passed, and SIGKILL once
+// (docs/reference/program-delivery/evergreen-and-updates.md): SIGTERM once Bound.Timeout has passed, and SIGKILL once
 // the child has outlived that, or a forwarded signal, by Bound.KillAfter. Both go to the child's
 // whole process group, each signal followed by a SIGCONT, because a STOPPED process acts on
 // nothing but SIGKILL and SIGCONT: its SIGTERM waits, pending, for something to continue it. The
@@ -310,7 +310,7 @@ func ExitCode(err error) int {
 // which for a detach must be files, never this process's pipes, or the job would hold open the
 // output of whatever started it.
 //
-// It is how a launcher's BACKGROUND pre-launch refresh starts (docs/design/program-delivery.md
+// It is how a launcher's BACKGROUND pre-launch refresh starts (docs/reference/program-delivery/rulings.md
 // OQ-PD31): the launcher execs the agent next, so the job must be no child the agent inherits a
 // signal from, and a stock macOS has no setsid(1) to make it one.
 func StartDetached(c *exec.Cmd) error {

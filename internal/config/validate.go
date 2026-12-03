@@ -771,7 +771,7 @@ func validateHostManagement(config *jsonx.OrderedMap, workspace string, errs *[]
 }
 
 // validateAgentUpdates shape-checks the `agent_updates` opt-out
-// (docs/design/program-delivery.md §3.5, OQ-PD12).
+// (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12).
 //
 // NOT a plain boolean, unlike its two neighbours, and the difference is real rather than
 // stylistic: `host_wrappers` and `host_apply_on_launch` each decide whether ONE mechanism

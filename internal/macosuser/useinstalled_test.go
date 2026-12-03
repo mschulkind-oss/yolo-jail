@@ -8,7 +8,7 @@ import (
 )
 
 // TestUseInstalledReachesTheSessionEnv: `YOLO_USE_INSTALLED=claude yolo -- claude` on a macos-user
-// host must reach the launcher that reads it at run time (docs/design/program-delivery.md PD-NF2).
+// host must reach the launcher that reads it at run time (docs/reference/program-delivery/rulings.md PD-NF2).
 // Every sandboxed argv sources the session's env file after `env -i`, so that file is the channel:
 // driven through buildPlan, so dropping the forwarding in MacosSandboxEnv fails this. Absent when
 // unset, so an ordinary session's file does not grow it.

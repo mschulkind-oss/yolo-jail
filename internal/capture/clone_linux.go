@@ -22,7 +22,7 @@ import (
 // compares the MOUNT — MEASURED in this jail 2026-09-04, a hardlink from the workspace
 // bind into the /home/agent/.local bind returns EXDEV even though both are one btrfs with
 // one st_dev — so the design's "unpack/hardlink" cannot be the primary mechanism here at
-// all (docs/design/program-delivery.md §6.3, amended).
+// all (docs/reference/install-capture.md, amended).
 //
 // FICLONE compares the FILESYSTEM instead: the kernel's clone path refuses only when
 // `inode_out->i_sb != inode_in->i_sb`, and every bind mount of one filesystem shares its

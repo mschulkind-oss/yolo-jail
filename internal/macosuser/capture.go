@@ -1,6 +1,6 @@
 package macosuser
 
-// capture.go is the macos-user half of INSTALL CAPTURE (docs/design/program-delivery.md §6.3,
+// capture.go is the macos-user half of INSTALL CAPTURE (docs/reference/install-capture.md,
 // docs/reference/install-capture.md slice 6): run a vendor installer once, against a throwaway home,
 // under the narrowed Seatbelt profile in seatbeltcapture.go, and leave an entry-shaped
 // proto-entry the host act admits into the machine store.

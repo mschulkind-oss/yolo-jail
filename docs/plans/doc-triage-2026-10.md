@@ -137,7 +137,6 @@ Checked against the files on 2026-10-16.
 - **`reference/pack-system.md` → split it.** It is about 4,200 lines. Its "The kinds" section, about 1,700 lines, becomes `reference/pack-kinds.md`. "Config surfaces and the compose engine" becomes its own doc. Move its seven open questions (ST2, AL3, AL4, DR1, PK1, ACP4, PK3) out to a design doc: a reference doc should not hold live questions, and its frontmatter still says `stage: DESIGN`. The cost is repointing many anchors. *Opinion: yes, as its own lane.*
 - **`design/jail-lifetime-last-session-wins.md` → move section 9, "The keeper" (about 1,200 lines, built), into a new `reference/jail-keeper.md`.** Keep the design doc only for [OQ-JL10](../design/jail-lifetime-last-session-wins.md#OQ-JL10) and the Mac reruns it still owes. *Opinion: yes.*
 - **`design/model-lists-and-pickers.md` → graduate it.** It has **no open questions left**; the triage row's "3 open" is stale. Move section 14 (about 900 lines of per-agent menu research) to `docs/research/`. Move the built rulings into [`providers.md`](../reference/providers.md). *Opinion: yes.*
-- **`design/program-delivery.md` → do not split yet.** Rule [OQ-PD19 to PD21](../design/program-delivery.md#oq-pd19) first, then graduate the built parts in one pass. Splitting now means moving its anchors twice. *Opinion: no for now.*
 - **`research/orbstack-as-a-podman-host-plan.md` → move it to `docs/plans/`**, or beside its design as the `-plan` companion. It is a build hand-off in the wrong directory. *Opinion: yes, trivial.*
 
 ## Needs you: hands-on steps

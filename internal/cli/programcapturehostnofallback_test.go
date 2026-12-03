@@ -12,7 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// PD-NF1 for the HOST floor's machine-prepared npm generation (docs/design/program-delivery.md
+// PD-NF1 for the HOST floor's machine-prepared npm generation (docs/reference/program-delivery/rulings.md
 // §3.6): `yolo host -- probe` over a generation whose newer version the scheduled check found and
 // failed to prepare. Every cell runs through hostMain, so the production floor wiring
 // (wireFloorOrdinaryCapture) is what decides.

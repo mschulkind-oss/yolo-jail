@@ -412,7 +412,7 @@ func TestAutopruneSaysNothingWhenThereIsNothingToRemove(t *testing.T) {
 	}
 }
 
-// OQ-PD20 (docs/design/program-delivery.md): programs.autoprune excludes OrphanGoBin so boot
+// OQ-PD20 (docs/reference/program-delivery/rulings.md): programs.autoprune excludes OrphanGoBin so boot
 // never deletes user-installed `go install` binaries, while InstalledOrphans and explicit
 // `yolo programs remove --apply` still catalog, plan and remove them by path.
 func TestAutopruneExcludesGoBinOrphansWhileExplicitRemoveStillRemovesThem(t *testing.T) {

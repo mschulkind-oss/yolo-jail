@@ -1,7 +1,7 @@
 package entrypoint
 
 // prelaunchrefreshtiming_test.go RUNS the pre-launch refresh's BACKGROUND arm
-// (REFRESH_TIMING=next-launch; docs/design/program-delivery.md OQ-PD30, OQ-PD31): the launch
+// (REFRESH_TIMING=next-launch; docs/reference/program-delivery/rulings.md OQ-PD30, OQ-PD31): the launch
 // starts the refresh as a detached job and execs the program without waiting, and the job runs
 // the act under the launch path's own lock, bound and stamp.
 //

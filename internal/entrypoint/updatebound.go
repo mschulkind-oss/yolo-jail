@@ -11,7 +11,7 @@ import (
 // updatebound.go is the launchers' UPDATE BOUND: how every UPDATE ACT — a pack's declared update
 // verb and its pre-launch refresh — is run, in all three launcher templates (npm, native and the
 // fork's source launcher), so that one cannot hang the command the user typed nor take the
-// user's terminal (docs/design/program-delivery.md §3.5, OQ-PD22). "Update act" and "update
+// user's terminal (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD22). "Update act" and "update
 // bound" are terms coined here for those two things; §3.5 states the bound's properties.
 //
 // # The hang it replaced
@@ -287,7 +287,7 @@ _yolo_refuse_failed() {
 `
 
 // UpdateRefusedStatus is the status a generated launcher exits with when it refuses to run the
-// installed version of a program whose newer version failed to install (docs/design/program-delivery.md
+// installed version of a program whose newer version failed to install (docs/reference/program-delivery/rulings.md
 // PD-NF1): EX_TEMPFAIL, distinct from the launchers' 1, 124 and 128+N. `yolo internal refresh-servers`
 // exits with it for an MCP server's refusal, and the launchers pass it through.
 const UpdateRefusedStatus = 75

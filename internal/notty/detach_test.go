@@ -1,7 +1,7 @@
 package notty
 
 // detach_test.go covers `yolo internal no-terminal --detach --log=FILE -- <command>`, the start a
-// launcher's BACKGROUND pre-launch refresh takes (docs/design/program-delivery.md OQ-PD31): the
+// launcher's BACKGROUND pre-launch refresh takes (docs/reference/program-delivery/rulings.md OQ-PD31): the
 // command runs on after the verb returns, in a session and process group of its own, reading
 // nothing and writing only to the log. Platform-neutral, so macOS's check runs it too; the
 // terminal half is in notty_linux_test.go, which has a pty to take away.

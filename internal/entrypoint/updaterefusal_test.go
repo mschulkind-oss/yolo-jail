@@ -1,6 +1,6 @@
 package entrypoint
 
-// updaterefusal_test.go RUNS the launchers' no-silent-fallback ruling (docs/design/program-delivery.md
+// updaterefusal_test.go RUNS the launchers' no-silent-fallback ruling (docs/reference/program-delivery/rulings.md
 // PD-NF1..PD-NF6) through the generated launchers themselves: when a launcher found a newer version
 // of its program and installing it failed, the command STOPS with the one refusal shape (ERROR, the
 // fact, Repair:, Start anyway:) and exits UpdateRefusedStatus without running the program. Only the

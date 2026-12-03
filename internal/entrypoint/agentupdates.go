@@ -1,7 +1,7 @@
 package entrypoint
 
 // agentupdates.go is the JAIL half of the `agent_updates` policy
-// (docs/design/program-delivery.md §3.5, OQ-PD12). The HOST half — the user-scope config
+// (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12). The HOST half — the user-scope config
 // key and the three sites that put it on the wire — is internal/config/agentupdates.go.
 //
 // The wire value is the config value verbatim: `true`, `false`, a TIMING ("launch" or

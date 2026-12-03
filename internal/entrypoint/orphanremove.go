@@ -2,7 +2,7 @@ package entrypoint
 
 // orphanremove.go is OQ-PD4's REMOVAL half — the clause the catalog left unbuilt:
 // "removal happens only on an explicit act; autoprune exists as an option, default off"
-// (docs/design/program-delivery.md §10 step four).
+// (docs/reference/program-delivery/receipts-and-removal.md).
 //
 // THE CANDIDATE SET IS THE BYTES, NEVER A RECORD, and that is the one design decision this
 // file exists to make. The system already had a removal loop keyed on a record — the LSP
@@ -139,7 +139,7 @@ func applyOrphanRemovals(fsys orphanFS, plan []OrphanRemoval) []OrphanRemoval {
 // the bytes, so a user who turned this on and regrets it can see exactly what went.
 //
 // It is deliberately the SAME two functions the explicit act calls, with one ruled
-// exclusion (OQ-PD20 in docs/design/program-delivery.md): OrphanGoBin ($GOPATH/bin) stays
+// exclusion (OQ-PD20 in docs/reference/program-delivery/rulings.md): OrphanGoBin ($GOPATH/bin) stays
 // in InstalledOrphans and explicit `yolo programs remove [--apply]`, and is filtered out
 // here so programs.autoprune never deletes user-installed `go install` binaries at boot.
 func autopruneOrphans(e *Env, orphans []Orphan) {

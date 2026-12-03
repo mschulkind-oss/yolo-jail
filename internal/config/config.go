@@ -284,7 +284,7 @@ var vaapiPackages = []string{"mesa", "libva-utils"}
 var defaultMiseToolsKeys = []string{}
 var defaultMiseToolsVals = map[string]string{}
 
-// Default mise disabled tools. DELIBERATELY EMPTY (OQ-PD19, docs/design/program-delivery.md):
+// Default mise disabled tools. DELIBERATELY EMPTY (OQ-PD19, docs/reference/program-delivery/rulings.md):
 // "pnpm" used to live here, which hid a project's own mise.toml pnpm pin. The fallback pnpm
 // launcher now delegates to mise when mise configures pnpm for $PWD, so mise stays free to
 // see pnpm on every launch; MergeMiseDisabledTools still forwards any user-explicit

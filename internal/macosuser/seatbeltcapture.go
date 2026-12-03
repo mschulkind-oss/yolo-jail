@@ -1,7 +1,7 @@
 package macosuser
 
 // seatbeltcapture.go is the narrowed Seatbelt profile an INSTALL CAPTURE runs under
-// (docs/design/program-delivery.md §6.3, docs/reference/install-capture.md slice 6).
+// (docs/reference/install-capture.md, docs/reference/install-capture.md slice 6).
 //
 // # Why this backend needs a second profile at all
 //
@@ -109,7 +109,7 @@ func SeatbeltCaptureProfile(stagingRoot string) string {
 		stagingClause = "    (subpath " + sbplStr(stagingRoot) + ")\n"
 	}
 	return "(version 1)\n" +
-		";; yolo-jail macOS-user INSTALL CAPTURE profile — program-delivery.md §6.3.\n" +
+		";; yolo-jail macOS-user INSTALL CAPTURE profile — docs/reference/install-capture.md.\n" +
 		";; One throwaway staging tree is writable; the shared sandbox home is not.\n" +
 		"(allow default)\n" +
 		"\n" +

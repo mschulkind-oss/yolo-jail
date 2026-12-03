@@ -343,7 +343,7 @@ The mechanics behind each of these are in
   ([`shell.go`](internal/entrypoint/shell.go)) and macos-user's `macosuser.SandboxPath` (head derived
   from `entrypoint.HomePathDirs`) are tested against it. `~/.yolo/bin/block` (blockers) is FIRST and
   `~/.yolo/bin/launch` (lazy installers) SECOND, **ahead of every install prefix** — after them, a
-  launcher becomes unreachable once it installs ([`OQ-PD12a`](docs/design/program-delivery.md#decision-ledger)).
+  launcher becomes unreachable once it installs ([`OQ-PD12a`](docs/reference/program-delivery/rulings.md#decision-ledger)).
   ⚠ **Do not add `/opt/yolo-jail/bin` to PATH** — the `/bin/<name>` symlinks reach it. ⚠ **The launcher
   collision check ([`launchercollision.go`](internal/entrypoint/launchercollision.go)) must never consider
   the install prefixes**, or no launcher is written after the first install. Both dirs share one
@@ -437,7 +437,7 @@ Five rules ([design §3](docs/design/security-audit-and-operating-principles.md#
 | Report tiers, the launch stream, why there is no quiet mode | [`report-tiers.md`](docs/reference/report-tiers.md) |
 | Workspace event record, launch id, `yolo history`, `explaining-what-happened` | [`jail-history.md`](docs/reference/jail-history.md) |
 | Terminal color: rich markup, the color gate, the terminal probe, `NO_COLOR` | [`cli-color.md`](docs/reference/cli-color.md) |
-| Program delivery: launchers, evergreen deps, the PATH ruling | [`program-delivery.md`](docs/design/program-delivery.md) |
+| Program delivery: launchers, evergreen deps, the PATH ruling | [`program-delivery/`](docs/reference/program-delivery/README.md) |
 | Disk footprint: the housekeeping slot, offered reclaim, `yolo stores`, host-cache aliasing | [`disk-footprint.md`](docs/reference/disk-footprint.md) |
 | In-jail nix roots: translated roots, the root watcher, `yolo nix-roots` | [`in-jail-nix-roots.md`](docs/reference/in-jail-nix-roots.md) |
 | Cgroup delegate security model | [`security-shim.md`](docs/reference/security-shim.md) |

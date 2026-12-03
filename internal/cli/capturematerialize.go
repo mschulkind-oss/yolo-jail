@@ -24,7 +24,7 @@ import (
 )
 
 // capturematerialize.go is `yolo internal capture-materialize` — the IN-JAIL half of
-// install-capture's second verb (docs/design/program-delivery.md §6.3, amended): put an
+// install-capture's second verb (docs/reference/install-capture.md, amended): put an
 // already-captured install into this home instead of downloading it.
 //
 // # Who calls it, and from where

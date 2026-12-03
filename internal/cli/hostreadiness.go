@@ -39,7 +39,7 @@ var hostBrewTapLookPath = exec.LookPath
 // hatch does not waive it and only paths.AllowPatchFailuresEnv goes on, running that build; when
 // nothing of the program would run (hostfloor.ErrPatchFailureNothingRuns), the missing-program hatch
 // waives it by launching without the program, as for any program that could not be installed. A failed
-// update past a newer version found (hostfloor.UpdateRefusal, PD-NF1 of docs/design/program-delivery.md)
+// update past a newer version found (hostfloor.UpdateRefusal, PD-NF1 of docs/reference/program-delivery/rulings.md)
 // is refused the same way: the installed version is still on the floor, so the missing-program hatch
 // would not start without it, and only patchrecovery.UseInstalledEnv, which the floor reads, runs it.
 //

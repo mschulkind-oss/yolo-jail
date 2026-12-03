@@ -1,7 +1,7 @@
 package entrypoint
 
 // updaterefusal_helpers_test.go holds the fakes the launchers' no-silent-fallback cells share
-// (docs/design/program-delivery.md PD-NF1..PD-NF6): a stand-in npm registry whose reachability a
+// (docs/reference/program-delivery/rulings.md PD-NF1..PD-NF6): a stand-in npm registry whose reachability a
 // cell decides, and installer hosts that answer or do not. Nothing here reaches a network.
 
 import (

@@ -115,7 +115,7 @@ tree replaces both: its digest is the revision, and staging the pack is the fetc
   program at other bytes, for the same reason `host_wrappers` is user scope only.
 - <a id="P5"></a>**P5. No silent substitution.** A source that was chosen and failed is a
   failure. It never falls through to a lower rung
-  ([PD-NF1](program-delivery.md#36-no-silent-fallback-to-an-older-version-pd-nf1)).
+  ([PD-NF1](../reference/program-delivery/no-fallback.md)).
 
 ## 2. Goals and non-goals
 

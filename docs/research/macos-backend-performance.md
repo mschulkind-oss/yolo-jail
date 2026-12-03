@@ -632,15 +632,15 @@ launch, not the VM** (MEASURED). Every launch, attach included, found claude, co
 `launch.auto_capture` took 61 s per fresh launch and 14 s per attach. That was a yolo defect in
 its own right, diagnosed from the code and fixed on main 2026-10-03; the fix is not yet measured
 on a Mac. The capture walked surface paths that exist only on podman
-([OQ-PD24](../design/program-delivery.md#decision-ledger)), an attach repeated the fresh launch's
-attempt ([OQ-PD25](../design/program-delivery.md#decision-ledger)), and a failure was never
-remembered ([OQ-PD26](../design/program-delivery.md#decision-ledger)). The next Mac run should see
+([OQ-PD24](../reference/program-delivery/rulings.md#decision-ledger)), an attach repeated the fresh launch's
+attempt ([OQ-PD25](../reference/program-delivery/rulings.md#decision-ledger)), and a failure was never
+remembered ([OQ-PD26](../reference/program-delivery/rulings.md#decision-ledger)). The next Mac run should see
 the first fresh launch store all three programs, and no later launch spend about 61 s in
 `launch.auto_capture`. An attach should not run it at all. If that first launch still stores
 nothing, it now says when it will try again and later launches skip the capture until then, a
 day after a first failure (INFERRED from `internal/cli/autocapture.go`, not run on a Mac), so the
 61 s stops either way; only the stored programs show that
-[OQ-PD24](../design/program-delivery.md#decision-ledger)'s fix works.
+[OQ-PD24](../reference/program-delivery/rulings.md#decision-ledger)'s fix works.
 Without the auto-capture, a fresh launch's 6.9 s is mostly two steps: `image.nix_build` at 3.2
 to 3.5 s (a no-op build that still runs at every launch, through the builder VM) and
 `launch.run_with_proxy` at 2.5 s (VM boot plus the boot script). The attach's own `attach.exec`

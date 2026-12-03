@@ -11,7 +11,7 @@ package entrypoint
 // boot.go's own call — so the cell goes red for either mutation: flipping a manifest back,
 // or teaching the generator to ignore the field.
 //
-// Why it is worth pinning at all (docs/design/program-delivery.md §3.5, OQ-PD13): an
+// Why it is worth pinning at all (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD13): an
 // npm-installed agent CLI could not self-update when this was written — copilot's updater
 // refused with "Update not supported when running js directly" behind a `node:sea.isSea()`
 // gate, measured in @github/copilot 1.0.48's app.js — while the vendors' own installers both

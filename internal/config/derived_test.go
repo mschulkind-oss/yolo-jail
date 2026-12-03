@@ -119,7 +119,7 @@ func TestUnknownPlatformIsAConfigError(t *testing.T) {
 }
 
 // TestMergeMiseDisabledToolsForwardsOnlyUserExplicitTools pins OQ-PD19
-// (docs/design/program-delivery.md): yolo no longer hides pnpm from mise by default, so a
+// (docs/reference/program-delivery/rulings.md): yolo no longer hides pnpm from mise by default, so a
 // project's own mise.toml pnpm pin is always visible to mise, while any user-explicit
 // MISE_DISABLE_TOOLS value is still forwarded unchanged (deduped, comma-joined). Both halves
 // driven through their call sites together are internal/cli/run/misepnpm_test.go.

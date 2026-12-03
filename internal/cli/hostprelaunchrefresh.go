@@ -8,7 +8,7 @@ import (
 )
 
 // refreshRefusalExit is the launch's exit status for a pre-launch refresh the floor refused
-// (hostfloor.RefreshResult.Refused, PD-NF1 of docs/design/program-delivery.md): one that reached its
+// (hostfloor.RefreshResult.Refused, PD-NF1 of docs/reference/program-delivery/rulings.md): one that reached its
 // upstream and then failed or timed out, with the user's YOLO_USE_INSTALLED not covering the program.
 // The floor has already printed the refusal block, its repair and its hatch; this adds the one line
 // that says the launch stops, and returns 1. It returns 0 for every other outcome, which the caller

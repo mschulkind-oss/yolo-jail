@@ -44,7 +44,7 @@ const jailWorkspace = "/workspace"
 // readers are named at provision.FailedMarker.
 // Tools resolve on install only; a workspace mise.lock, when present, governs
 // resolution (mise honors it by default), and upgrades happen only through an
-// explicit act — docs/design/program-delivery.md OQ-PD3.
+// explicit act — docs/reference/program-delivery/rulings.md OQ-PD3.
 var setupScript = provision.StageBypassingShims(
 	[]string{
 		provision.StepPruneStore,

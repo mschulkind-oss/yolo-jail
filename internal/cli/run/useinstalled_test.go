@@ -10,7 +10,7 @@ import (
 
 // TestAssembleRunCmdForwardsUseInstalled: `YOLO_USE_INSTALLED=claude yolo -- claude` is typed on the
 // HOST, and the launcher that reads it — the one refusing to run an installed version after a failed
-// update (docs/design/program-delivery.md PD-NF2) — runs in the container, which inherits nothing from
+// update (docs/reference/program-delivery/rulings.md PD-NF2) — runs in the container, which inherits nothing from
 // the launcher's environment. So the forwarding is the whole mechanism. Against the FULL assembled
 // argv, so deleting the call (programReadinessArgs → useInstalledArgs, appended in assemble.go) fails
 // this; and only when set, so an ordinary launch's frozen environment does not grow it.

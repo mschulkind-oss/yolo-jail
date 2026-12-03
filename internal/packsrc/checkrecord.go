@@ -54,7 +54,7 @@ type PatchFailure struct {
 	// names. Never recorded: a build failure is read from the record's outcomes, never kept here.
 	Retry string `json:"-"`
 	// Cause is, for a PatchFailureBuild, which of YOLO'S OWN BUILD STEPS stopped the newer build
-	// (PD-NF1, the maintainer's ruling of 2026-10-16: docs/design/program-delivery.md): one of the
+	// (PD-NF1, the maintainer's ruling of 2026-10-16: docs/reference/program-delivery/rulings.md): one of the
 	// BuildCause constants, "" when the build line ran and failed. It names the error block's head and
 	// its repair.
 	Cause string `json:"cause,omitempty"`

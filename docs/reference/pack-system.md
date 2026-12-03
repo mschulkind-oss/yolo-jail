@@ -155,7 +155,7 @@ block), [`wire-bridge.md`](wire-bridge.md) (`needs`, and the `service`
 kind), [`protocol-resolution.md`](protocol-resolution.md) (the `adapter` kind and `protocols`),
 [`agent-briefings.md`](agent-briefings.md) (what a composed briefing contains around the pack
 prose), [`trust-paths.md`](trust-paths.md) (the trust paths, and why
-there is no approval gate), [`../design/program-delivery.md`](../design/program-delivery.md)
+there is no approval gate), [`program-delivery/README.md`](program-delivery/README.md)
 (the launcher, its PATH position, and evergreen updates).
 
 For the `packs` config key, its precedence and its entry schema, run `yolo config-ref`. For
@@ -752,8 +752,8 @@ independently-written copy, compared to `BootPath` entry by entry by
 > it succeeds, so the lazy install runs exactly once per home and the update never runs
 > again. An **agent dependency** wants to be current, so the launcher has to mediate every
 > invocation, not just the first.
-> [`../design/program-delivery.md`](../design/program-delivery.md)
-> [§3.5](../design/program-delivery.md#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)
+> [`program-delivery/README.md`](program-delivery/README.md)
+> [§3.5](program-delivery/evergreen-and-updates.md)
 > (P6) is the standing account.
 
 What the old position bought is now bought by a check at generation time:
@@ -825,7 +825,7 @@ state. The launcher runs it right before the exec, once per jail start at the fi
 `agent_updates` lets the pack move. When `agent_updates` gives the pack `"next-launch"`, the
 launcher instead starts the same refresh as a detached job and execs at once, so what it installs
 is the next launch's; a launch whose `due_on_change` content is new still refreshes first
-([OQ-PD31](../design/program-delivery.md#decision-ledger)). On Podman the same value also controls
+([OQ-PD31](program-delivery/rulings.md#decision-ledger)). On Podman the same value also controls
 an extension tree a pack declares for yolo to build ([XB-D28](../design/pi-extension-store-builds.md#XB-D28)):
 with `"next-launch"`, a fresh jail launch serves its last good build or the declared fallback and,
 when an advance is due, starts it detached for a later launch. That later launch can use the new

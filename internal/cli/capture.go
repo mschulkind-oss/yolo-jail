@@ -22,7 +22,7 @@ const captureRunUsage = "usage: yolo internal capture-run --out=DIR [--home=DIR]
 	"[--artifact=HOME-RELATIVE-PATH ...] " +
 	"-- <installer argv...>"
 
-// runCaptureRun is the in-jail half of install-capture (docs/design/program-delivery.md
+// runCaptureRun is the in-jail half of install-capture (docs/reference/program-delivery/rulings.md
 // §6.3): baseline the capture surfaces, run the installer, move the delta into --out.
 //
 // THE OUT PATH IS AN ARGUMENT, NOT AN ENVIRONMENT VARIABLE, and the reason is

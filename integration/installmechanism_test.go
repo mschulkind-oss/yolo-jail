@@ -220,7 +220,7 @@ chmod +x "$HOME/.local/bin/` + bin + `"
 }
 
 // TestAnUpdateVerbRunsDetachedUnderTheBoundInTheJail is the update half of the mechanism cell
-// above (docs/design/program-delivery.md §3.5, OQ-PD22): a program due its update runs the
+// above (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD22): a program due its update runs the
 // pack's declared verb through the jail's own `yolo internal no-terminal`, under the bound, in a
 // session of its own with a /dev/null stdin. A verb run on the user's terminal under GNU
 // timeout(1) is what hung `claude install` on 2026-10-01. The unit tier runs the verb through a

@@ -5,7 +5,7 @@ package capture
 //
 // # Why the store keeps it
 //
-// A launch auto-captures a program on a MISS (docs/design/program-delivery.md OQ-PD18), and a
+// A launch auto-captures a program on a MISS (docs/reference/program-delivery/rulings.md OQ-PD18), and a
 // capture that fails stores nothing, so the next launch misses again. With nothing remembered,
 // a program whose capture fails every time — the measured case was every Apple Container launch
 // (docs/research/macos-backend-performance.md §8) — re-runs its installer on every launch. The

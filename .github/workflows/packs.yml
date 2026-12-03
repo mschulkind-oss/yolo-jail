@@ -165,8 +165,8 @@ jobs:
         # it here, in packMatrix and in macos-user.yml's install matrix, and `just check-ci`
         # names whichever was missed.
         #
-        # agy is the largest install here by a wide margin (docs/design/program-delivery.md
-        # records a 189 MB binary from https://antigravity.google/cli/install.sh), which is
+        # agy is the largest install here by a wide margin (docs/reference/program-delivery/evergreen-and-updates.md
+        # tracks the installer from https://antigravity.google/cli/install.sh), which is
         # precisely why it belongs on this workflow's triggers rather than on every push.
         pack: [claude, copilot, opencode, pi, codex, agy, omp, chrome-devtools, muse-code]
     runs-on: ${{ matrix.os }}

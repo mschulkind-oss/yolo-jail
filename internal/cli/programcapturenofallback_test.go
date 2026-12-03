@@ -18,7 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// PD-NF1 for ordinary preparation (docs/design/program-delivery.md §3.6): every test here launches
+// PD-NF1 for ordinary preparation (docs/reference/program-delivery/no-fallback.md): every test here launches
 // through the public run front door, so the production PreparePrograms wiring is what runs.
 
 type ordinaryNoFallback struct {

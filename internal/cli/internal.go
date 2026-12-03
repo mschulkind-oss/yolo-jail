@@ -815,7 +815,7 @@ const noTerminalVerb = entrypoint.NoTerminalVerb
 // the verb by that signal instead (notty.WrapperExit), so a Ctrl-C at an installer still stops the
 // launcher that ran it. With `--detach --log=FILE` it starts the command in a session of its own,
 // its output appended to FILE, and exits 0 without waiting: a launcher's background pre-launch
-// refresh (docs/design/program-delivery.md OQ-PD31).
+// refresh (docs/reference/program-delivery/rulings.md OQ-PD31).
 func runNoTerminal(args []string) int { return notty.Main(noTerminalVerb, args) }
 
 // runNodeFloorLaunchers is `yolo internal node-floor-launchers --pending=<dir> --launch=<dir>

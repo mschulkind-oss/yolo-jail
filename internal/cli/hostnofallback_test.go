@@ -1,6 +1,6 @@
 package cli
 
-// hostnofallback_test.go pins PD-NF1 (docs/design/program-delivery.md#PD-NF1) at `yolo host --`'s
+// hostnofallback_test.go pins PD-NF1 (docs/reference/program-delivery/rulings.md#PD-NF1) at `yolo host --`'s
 // readiness act, its call site: a declared program whose newer version fails to install stops the
 // launch with the floor's refusal block, YOLO_ALLOW_MISSING_PROGRAMS does not waive it (the installed
 // copy is still on the floor, so "start without it" would not), and YOLO_USE_INSTALLED runs it.

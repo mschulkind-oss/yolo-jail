@@ -16,7 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
-// nofallback.go is the floor's half of PD-NF1 (docs/design/program-delivery.md#PD-NF1): when the
+// nofallback.go is the floor's half of PD-NF1 (docs/reference/program-delivery/rulings.md#PD-NF1): when the
 // floor has found a newer version of a program it manages — a newer npm release, a newer capture,
 // a moved declaration, a pre-launch refresh it was about to run — and putting that version in place
 // fails, the act STOPS with one refusal block, and the installed version runs only under a hatch the

@@ -17,7 +17,7 @@ import (
 //
 // # The mechanism, and why it is not the one the design named
 //
-// docs/design/program-delivery.md §6.3 wrote the pipeline's second verb as
+// docs/reference/install-capture.md wrote the pipeline's second verb as
 // *"materialize (per jail, offline): unpack/hardlink the capture"*, and the hardlink half
 // of that cannot work from inside a jail. The store is a HOST directory; a jail reaches it
 // only through a bind mount; and `link(2)` compares the MOUNT, not the device — a hardlink

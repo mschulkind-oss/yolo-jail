@@ -144,7 +144,7 @@ func JailMiseTools(config *jsonx.OrderedMap, captureJail bool) (tools *jsonx.Ord
 }
 
 // MergeMiseDisabledTools combines defaultMiseDisabledTools (currently empty; OQ-PD19 in
-// docs/design/program-delivery.md dropped "pnpm" so a project's own mise.toml pnpm pin is
+// docs/reference/program-delivery/rulings.md dropped "pnpm" so a project's own mise.toml pnpm pin is
 // never hidden by yolo) with user-supplied tools (comma/space separated), deduped,
 // comma-joined. Non-string userValue is ignored.
 //

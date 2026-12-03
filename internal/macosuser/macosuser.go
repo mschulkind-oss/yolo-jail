@@ -579,7 +579,7 @@ func StageEmptyCtxCommands(cname, sd string) [][]string {
 
 // CaptureEntry is one install-capture store entry (internal/capture) a launch stages for the
 // sandbox, so the generated launcher of the program it holds materializes it instead of running
-// the vendor's installer (docs/design/program-delivery.md §6.3). The HOST CLI picks it, through
+// the vendor's installer (docs/reference/install-capture.md). The HOST CLI picks it, through
 // the resolver the launcher's own `capture-materialize` asks (internal/cli's resolveCaptureFor),
 // at this backend's platform; this package only stages what it is handed, for HostContext's
 // reason: finding it reads the invoking user's state dir.

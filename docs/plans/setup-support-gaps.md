@@ -84,7 +84,7 @@ they cluster in two shapes on `macos-user`:
   position. These read as genuinely structural (Mach-O resolves by absolute `install_name`; SIP strips `DYLD_*`),
   but nobody argued the other side. The PATH-position cell did surface a real defect while being written:
   `macosuser.SandboxPath` put `~/.local/bin` **third** where `BootPath` puts it **sixth**. **FIXED 2026-10-04**
-  ([program-delivery.md OQ-PD27](../design/program-delivery.md#decision-ledger)): its head is now
+  ([program-delivery.md OQ-PD27](../reference/program-delivery/rulings.md#decision-ledger)): its head is now
   `entrypoint.HomePathDirs`, the function `BootPath` is built from, and only the macOS tail differs, by decision.
 - **image-shaped and device rows** (8): `.#yoloImageExtras` on `macos-user`, `iptables`/DNAT on `macos-user`,
   `kvm` on `container` and on `macos-user`, `gpu: nvidia` on `macos-user`, the chrome-devtools/node/npx wrappers,

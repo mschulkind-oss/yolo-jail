@@ -20,7 +20,7 @@ import (
 )
 
 // serverrefresh.go is the TRANSITIVE half of evergreen agent updates — the MCP servers a
-// yolo-installed agent connects to (docs/design/program-delivery.md §3.5,
+// yolo-installed agent connects to (docs/reference/program-delivery/evergreen-and-updates.md,
 // OQ-PD12/OQ-PD12a). The agent CLIs went evergreen on 2026-09-04 and their servers did not:
 // a yolo-installed MCP server moved only when the bootstrap reinstalled it, which for a warm
 // home is never, because every install arm in the bootstrap is guarded by "is it missing?".

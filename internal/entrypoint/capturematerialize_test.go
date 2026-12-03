@@ -13,7 +13,7 @@ import (
 
 // capturematerialize_test.go pins the LAUNCHER half of install-capture's second verb: the
 // branch in nativeLauncherTemplate's _do_install that materializes an already-captured
-// install instead of downloading it (docs/design/program-delivery.md §6.3, amended;
+// install instead of downloading it (docs/reference/install-capture.md, amended;
 // install-capture.md slice 4).
 //
 // EVERY CASE GOES THROUGH GenerateAgentLaunchers, not through nativeAgentLauncher, and that

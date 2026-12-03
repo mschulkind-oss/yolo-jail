@@ -9,7 +9,7 @@ import (
 )
 
 // TestConfigRefDocumentsAgentUpdatesTiming: `agent_updates` takes two TIMING values beside a
-// boolean (docs/design/program-delivery.md OQ-PD30), and `yolo config-ref` is the authority for
+// boolean (docs/reference/program-delivery/rulings.md OQ-PD30), and `yolo config-ref` is the authority for
 // every config key, so its entry must name both, in the spellings the validator accepts, and say
 // what the background one does and does not move, where it writes, and what a jail that exits
 // under it leaves behind.

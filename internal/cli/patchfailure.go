@@ -53,7 +53,7 @@ func currentPatchFailure(f packload.Fork) *packsrc.PatchFailure {
 }
 
 // replayFailureOf is f's APPLY ERROR read as what stops its act (PD-NF1, the maintainer's ruling of
-// 2026-10-16, superseding PF-D45's serving: docs/design/program-delivery.md): the last check's
+// 2026-10-16, superseding PF-D45's serving: docs/reference/program-delivery/rulings.md): the last check's
 // replay of the series onto its newest candidate could not run to a verdict while a good build of
 // the series as it stands is here (packsrc.CheckRecord.CurrentReplayFailure), as a PatchFailure of
 // Kind packsrc.PatchFailureBuild and Cause packsrc.BuildCauseReplay. It holds until the next check

@@ -32,7 +32,7 @@ under the program's own lock. No clock decides anything.
 **Reads with:** [`launcher-update-per-jail-start.md`](../reference/launcher-update-per-jail-start.md) (the rule this carries to the host),
 [`local-pack-clones.md`](../reference/local-pack-clones.md) (the pack check, which owns the sibling branch refresh and the probe-and-deadline
 shape reused here), [`host-agent-environment.md`](../reference/host-agent-environment.md#HP-D13) (the floor and the rows this
-changes), [`program-delivery.md`](program-delivery.md#PD-NF3) (the failure rules).
+changes), [`program-delivery.md`](../reference/program-delivery/rulings.md#PD-NF3) (the failure rules).
 
 ---
 
@@ -45,7 +45,7 @@ check that finds nothing.
 
 - **The pack branch refresh and the patched-fork upstream check.** [`local-pack-clones.md`](../reference/local-pack-clones.md) owns them; the host launch
   already runs them at every invocation (`refreshHostPacks`, under its 5 s deadline).
-- **Pinned programs, `agent_updates` holds, the no-silent-fallback refusals ([PD-NF1](program-delivery.md#PD-NF1)) and a fork's
+- **Pinned programs, `agent_updates` holds, the no-silent-fallback refusals ([PD-NF1](../reference/program-delivery/rulings.md#PD-NF1)) and a fork's
   build.** None is a throttle; all are untouched.
 - **The jail's launchers.** Their rule is built; where a question below would change them too, it says so.
 
@@ -108,7 +108,7 @@ reads as could not check. The verdicts are kept for this launch, and the later `
 never polls again. If an earlier program's update fails and refuses the launch (PD-NF1), `Floor.HoldRefresh` still suppresses
 optional updates of later programs even when they already have a newer verdict.
 
-- The 8 s is the existing upstream-probe bound ([`UpstreamProbeTimeout`](program-delivery.md#PD-NF3)): an `npm view` starts
+- The 8 s is the existing upstream-probe bound ([`UpstreamProbeTimeout`](../reference/program-delivery/rulings.md#PD-NF3)): an `npm view` starts
   Node before it asks the registry, so it gets more than the pack check's 5 s.
 - An installer program's check is its offline read of the capture store, so it adds no network wait to the phase.
 - `yolo host --update` keeps the 60 s serial poll of the program it names ([`--update`](#--update-the-capture-age-and-what-stays)).
@@ -180,7 +180,7 @@ says nothing. A found update prints today's `updating …` and `updated …` lin
 
 2. 💬 **OQ-HF2: Should an offline start probe the upstream before it runs an expensive check, or after it fails?**
 
-   Sam is on a flaky tether when he runs `yolo host -- pi`. pi's refresh runs `pi update --extensions`, bounded at 60 s, and only after it fails does the floor probe the registry for 8 s and say "could not check" ([PD-NF3](program-delivery.md#PD-NF3) chose this order so a success makes no extra request). With the hourly stamp gone that is up to about 68 s at every start, instead of once an hour; typical offline time is NOT MEASURED, and a DNS failure returns at once. The same applies to claude: with its newest capture 3 days old and no network, each start would boot a capture jail that then fails.
+   Sam is on a flaky tether when he runs `yolo host -- pi`. pi's refresh runs `pi update --extensions`, bounded at 60 s, and only after it fails does the floor probe the registry for 8 s and say "could not check" ([PD-NF3](../reference/program-delivery/rulings.md#PD-NF3) chose this order so a success makes no extra request). With the hourly stamp gone that is up to about 68 s at every start, instead of once an hour; typical offline time is NOT MEASURED, and a DNS failure returns at once. The same applies to claude: with its newest capture 3 days old and no network, each start would boot a capture jail that then fails.
 
    - **A — Keep probing after the failure.** An online start makes no extra request; an offline one may wait about 68 s (pi) or a capture jail's run (claude), at every start.
    - **B — Probe first, then run the act.** An online start makes one extra 8 s-bounded request; an offline one waits 8 s and says "could not check", at every start. The jail's launchers have the same shape per jail start, so the same change would be owed there, in their doc.

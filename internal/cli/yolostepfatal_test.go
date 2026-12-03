@@ -1,7 +1,7 @@
 package cli
 
 // yolostepfatal_test.go drives PD-NF1 (the maintainer's ruling of 2026-10-16,
-// docs/design/program-delivery.md) through the advance's real call sites: when yolo has found a newer
+// docs/reference/program-delivery/rulings.md) through the advance's real call sites: when yolo has found a newer
 // candidate of a patched fork or extension and ONE OF YOLO'S OWN BUILD STEPS keeps it from building —
 // the runtime not starting a build jail, a lock wait that runs out, an error replaying the series —
 // the act STOPS with the one refusal shape, as for a failed build (OQ-PPX3), and never runs the older

@@ -14,7 +14,7 @@ import (
 // two workspaces, and count the downloads. One.
 //
 // It is the acceptance cell for install-capture.md slice 4 and for
-// docs/design/program-delivery.md §6.3's *materialize*, and nothing below a container can
+// docs/reference/install-capture.md's *materialize*, and nothing below a container can
 // stand in for it. Three separate facts have to line up and each of them is a property of a
 // real jail:
 //

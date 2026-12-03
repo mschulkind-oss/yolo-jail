@@ -78,7 +78,7 @@ widened: every jail takes the host's trust, the login keychain's included, built
 [`PS-D14`](#PS-D14) to [`PS-D16`](#PS-D16).**
 
 > **In short.** yolo already is a package manager — the corpus has held that position since
-> [`program-delivery.md` §6.3](program-delivery.md#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package)
+> [`program-delivery.md` §6.3](../reference/program-delivery/rulings.md#OQ-PD10)
 > adopted the AUR model — but it is one whose **backends differ per environment**, and the pack
 > contract had no way to say so: `program` named one backend (`via`) where it should declare a
 > need, so it worked only where that backend happened to exist. **The contract is now ruled the
@@ -132,14 +132,14 @@ rather than to follow it.
 > which is a move within one argument, **not** a re-separation of the two docs: the coverage
 > matrix still exists once, where the evidence is.
 >
-> **This is still a sibling of [`program-delivery.md`](program-delivery.md), not an extension.**
-> That doc is about the **jail**: its [§7](program-delivery.md#7-what-this-does-not-cover)
+> **This is still a sibling of [`program-delivery.md`](../reference/program-delivery/README.md), not an extension.**
+> That doc is about the **jail**: its [§7](../reference/program-delivery/README.md#what-this-reference-does-not-cover)
 > excludes `macos-user` package delivery by name. Its
-> [`OQ-PD16`](program-delivery.md#decision-ledger) routed the host notch to the merged doc and
+> [`OQ-PD16`](../reference/program-delivery/rulings.md#decision-ledger) routed the host notch to the merged doc and
 > was **amended 2026-09-11** to name this one instead. So this doc **cites** its four delivery
-> classes ([§3](program-delivery.md#3-four-delivery-classes-and-the-rule-that-falls-out)), its
-> agent/project axis ([§3.5](program-delivery.md#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03))
-> and its resolver seam ([§6](program-delivery.md#6-the-general-seam-one-ledger-many-resolvers))
+> classes ([§3](../reference/program-delivery/README.md#four-delivery-classes)), its
+> agent/project axis ([§3.5](../reference/program-delivery/evergreen-and-updates.md))
+> and its resolver seam ([§6](../reference/program-delivery/README.md#three-tiers-of-control-and-the-lifecycle))
 > as given and re-derives none of them. What it adds is the axis no sibling owns: **which
 > provisioners an environment has**, across all three notches at once.
 
@@ -150,7 +150,7 @@ the verified-facts tables — read it to check a claim, to add a row, or before 
 [§15](#15-what-a-mac-session-should-measure)
 summarizes the five Mac measurements M1–M5 of 2026-09-11 and what each decided — read
 it before citing one.
-Then: [`program-delivery.md`](program-delivery.md) (the jail's delivery classes and
+Then: [`program-delivery.md`](../reference/program-delivery/README.md) (the jail's delivery classes and
 resolvers — not restated here), [`../reference/macos-user-provisioning.md`](../reference/macos-user-provisioning.md) (the
 guest's missing floor and stage),
 [`what-yolo-is.md`, dependency provisioning](../reference/what-yolo-is.md#dependency-provisioning)
@@ -241,7 +241,7 @@ the table forces.
 
 **Three terms, coined here.** A **provisioner** is a mechanism that can make a binary present in
 an environment, together with whether yolo drives it there. Every resolver in
-[`program-delivery.md` §6](program-delivery.md#6-the-general-seam-one-ledger-many-resolvers) is one —
+[`program-delivery.md` §6](../reference/program-delivery/README.md#three-tiers-of-control-and-the-lifecycle) is one —
 that doc names them from the **record** side (who keeps the lockfile); this one names the same
 mechanisms from the **environment** side (is it here, and does yolo run it) — and two of the
 inventory's rows are not that doc's resolvers at all: the system package manager, which yolo
@@ -360,7 +360,7 @@ row by row, is
 
 *"Any way we look at it, we're building our own package manager, and we've already modeled this
 on AUR, so we should continue to draw inspiration from there if we need it."* (maintainer,
-2026-09-11.) The position is on record — [`program-delivery.md` §6.3](program-delivery.md#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package):
+2026-09-11.) The position is on record — [`program-delivery.md` §6.3](../reference/program-delivery/rulings.md#OQ-PD10):
 
 > The prior art is Arch's. An AUR `PKGBUILD` runs upstream's opaque payload in a clean chroot
 > (`makechrootpkg`), and the *output* is an ordinary pacman package with a file manifest — the
@@ -377,11 +377,11 @@ where it does not, it is left alone.
 - **The recipe is per-package; the installer is the system's.** An AUR helper builds from the
   `PKGBUILD` and hands the product to `pacman`. That separation **is P1**: the pack owns the
   recipe (what the binary is, how it can be produced), the environment owns installation. It is
-  also [§6](program-delivery.md#6-the-general-seam-one-ledger-many-resolvers)'s *"many resolvers, one
+  also [§6](../reference/program-delivery/README.md#three-tiers-of-control-and-the-lifecycle)'s *"many resolvers, one
   ledger"* seen from the other side — that section says every resolver keeps its own record under
   one reader; this says every environment picks its own resolver under one declaration.
 - **Never trust the build environment, only the captured product.** This is why capture exists
-  ([§6.3](program-delivery.md#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package)),
+  ([§6.3](../reference/program-delivery/rulings.md#OQ-PD10)),
   and it is why a **custom build** is expressible without widening trust
   ([§5.3](#53-a-custom-build-is-expressible-today-and-what-it-lacks)): a build script is exactly the
   *"installer that just does whatever"* the capture jail already contains.
@@ -427,7 +427,7 @@ know how to DELIVER a mechanism before a pack may name it."* Nothing in the sche
 build, because a build already fits the second value: the validator requires `via: installer` to
 carry a non-empty `url` and nothing more, and the class is defined as a program that
 *"runs arbitrary logic and leaves arbitrary state"*
-([§6.3](program-delivery.md#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package)).
+([§6.3](../reference/program-delivery/rulings.md#OQ-PD10)).
 A build script is that. The capture jail contains it and emits a package, exactly as it does for
 claude's installer. **So the capability exists; the vocabulary does not.** Three things it
 lacks:
@@ -443,7 +443,7 @@ lacks:
 2. **A pack-shipped recipe.** `url` is the only source field; I found no scheme check on it and
    also no pack-relative form, so whether a script inside the pack tree can be named is
    **NOT VERIFIED**.
-3. **A place in the vocabulary.** [§6.2](program-delivery.md#62-pay-the-enum-tolerance-before-the-next-mechanism-arrives)
+3. **A place in the vocabulary.** [§6.2](../reference/program-delivery/README.md#via-enum-tolerance)
    paid the enum tolerance so a third `via` value degrades to a skip on an older image rather than
    a refused boot — the tolerance is spent and waiting.
 
@@ -527,7 +527,7 @@ itself repair the host, because the host's problem is an empty provisioner set
 
 Here the maintainer is right, and the corpus already says so in its own words: *"from then on
 **the capture is the package**"*
-([§6.3](program-delivery.md#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package)).
+([§6.3](../reference/program-delivery/rulings.md#OQ-PD10)).
 Under the current vocabulary that sentence is a metaphor — a `program` is a launcher and a `via`,
 and the capture is a store entry the launcher tries first. Under the reframing it is literal: a
 `via: installer` recipe produces a package whose provisioner is the vendor's script, and capture
@@ -581,7 +581,7 @@ each; and any fetched pack. The pack **lockfile** records no kind names
 >   directly and needs no capture (`internal/cli/capturehost.go`).
 > - **`via: installer`** is the `curl | bash` case, and it is exactly the one `capture` exists for:
 >   the script runs **once, in a throwaway jail**, and what reaches any real environment is the
->   captured product. That is [`program-delivery.md`](program-delivery.md)'s AUR prior art — *"the
+>   captured product. That is [`program-delivery.md`](../reference/program-delivery/README.md)'s AUR prior art — *"the
 >   package manager never trusts the build script's environment, only its captured product"* — and
 >   under this rule it is the **requirement**, not an optimisation.
 >
@@ -690,7 +690,7 @@ the same way.
 
 > [!WARNING]
 > **This does not repeal the evergreen ruling; it scopes it.**
-> [`program-delivery.md` §3.5](program-delivery.md#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)
+> [`program-delivery.md` §3.5](../reference/program-delivery/evergreen-and-updates.md)
 > rules agent CLIs evergreen and never pinned. That is a **jail** policy, and P2 says a notch's
 > choice does not propagate — so a user pinning `claude` to brew's cadence on their own host is
 > not a violation of it. Do not read this ruling as licence to pin an agent CLI *inside a jail*
@@ -772,7 +772,7 @@ Three consequences, and none of them is a new field:
 > (`internal/packdecl/contributes.go`). Recipes are declarations the resolver ranks; a
 > recipe naming a mechanism this yolo cannot drive is **reported, never attempted**
 > ([§8](#8-the-shape-this-doc-leans-toward)). The
-> [§6.2](program-delivery.md#62-pay-the-enum-tolerance-before-the-next-mechanism-arrives)
+> [§6.2](../reference/program-delivery/README.md#via-enum-tolerance)
 > tolerance covers the older-image case — a recipe kind an older image does not know degrades to
 > a skip rather than a refused boot — and it is already paid.
 >
@@ -960,8 +960,8 @@ shipped status so nobody re-opens a settled fork.
 ## 12. What this does NOT cover
 
 - **The four delivery classes, the agent/project axis, and the resolver seam.**
-  [`program-delivery.md`](program-delivery.md) owns them and nothing here re-derives them.
-- **Records, lockfiles, receipts.** [§6](program-delivery.md#6-the-general-seam-one-ledger-many-resolvers)'s
+  [`program-delivery.md`](../reference/program-delivery/README.md) owns them and nothing here re-derives them.
+- **Records, lockfiles, receipts.** [§6](../reference/program-delivery/README.md#three-tiers-of-control-and-the-lifecycle)'s
   *one ledger, many resolvers* is taken as ruled; this doc adds no record format.
 - **Trust.** [`trust-paths.md`](../reference/trust-paths.md). A provisioner set says what *can* install; whether
   a fetched pack may name a recipe is that doc's.
@@ -988,7 +988,7 @@ shipped status so nobody re-opens a settled fork.
 
 | Doc | What it owns | What this doc takes from it, or hands to it |
 | :--- | :--- | :--- |
-| [`program-delivery.md`](program-delivery.md) | the jail's delivery classes, the evergreen ruling, resolvers, capture | Takes [§3](program-delivery.md#3-four-delivery-classes-and-the-rule-that-falls-out), [§3.5](program-delivery.md#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03), [§6](program-delivery.md#6-the-general-seam-one-ledger-many-resolvers), [§6.3](program-delivery.md#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package) as given. ⚠ **[`OQ-PD16`](program-delivery.md#decision-ledger) was amended 2026-09-11** to name this doc as the host notch's owner, replacing the retired one. |
+| [`program-delivery.md`](../reference/program-delivery/README.md) | the jail's delivery classes, the evergreen ruling, resolvers, capture | Takes [§3](../reference/program-delivery/README.md#four-delivery-classes), [§3.5](../reference/program-delivery/evergreen-and-updates.md), [§6](../reference/program-delivery/README.md#three-tiers-of-control-and-the-lifecycle), [§6.3](../reference/program-delivery/rulings.md#OQ-PD10) as given. ⚠ **[`OQ-PD16`](../reference/program-delivery/rulings.md#decision-ledger) was amended 2026-09-11** to name this doc as the host notch's owner, replacing the retired one. |
 | `noncontainer-nix-environment.md` | **RETIRED 2026-09-11** — merged into this doc | Its live material is the nix-resolver depth, which travelled on to [`provisioner-evidence.md`](provisioner-evidence.md#3-the-nix-resolver-in-depth) in the 2026-09-20 split; its questions are re-prefixed `NX` ([the id map](#question-id-map-old-spelling--new)); its settled rulings are ledger rows here. The file is a retirement stub. |
 | [`../reference/image-staging-vs-baking.md`](../reference/image-staging-vs-baking.md), [`../reference/macos-user-nix-and-features.md`](../reference/macos-user-nix-and-features.md#how-nix-works-here) | what each backend's nix path produces, as built | The evergreen references for the mechanism the evidence doc's [shipped-state table](provisioner-evidence.md#31-what-is-already-solved-stated-precisely) enumerates. ⚠ Most of that nix depth is shipped-system material that should eventually graduate into these references; not done in the split, and named as a follow-up. |
 | [`../reference/macos-user-provisioning.md`](../reference/macos-user-provisioning.md) | the guest's floor and stage | Takes its four-keys table as the guest column's basis, **corrected** in one cell: the agent launchers are generated *and run* there, failing for want of npm — not inert. |
@@ -1717,7 +1717,7 @@ workspace's runtime (*"we don't maintain the host development environment, the w
 runtime"*). `yoloNoncontainerPackages` is the declared `packages:` list and nothing else
 (`flake.nix`; its sibling `yoloNoncontainerProfile` adds the
 [macos-user package floor](../reference/macos-user-provisioning.md) to it, for a notch with no
-image). `packages:` is a [project dependency](program-delivery.md#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03),
+image). `packages:` is a [project dependency](../reference/program-delivery/evergreen-and-updates.md),
 and [`host-agent-environment.md`, what the host agent floor holds](../reference/host-agent-environment.md#what-the-floor-holds)
 and [what the host notch does not license](../reference/host-agent-environment.md#what-this-does-not-license) leave it out of the
 [host agent floor](../reference/host-agent-environment.md#host-floor-terms) for that reason. At a host launch the
@@ -1728,7 +1728,7 @@ not through a closure yolo builds. In a jail, including the macos-user account, 
 ([`OQ-NX8`](#OQ-NX8)).
 
 > [!WARNING]
-> [`program-delivery.md`'s `OQ-PD16`](program-delivery.md#decision-ledger) (2026-09-03) says the
+> [`program-delivery.md`'s `OQ-PD16`](../reference/program-delivery/rulings.md#decision-ledger) (2026-09-03) says the
 > host would be *"a third consumer"* of this attribute, for pinning project dependencies.
 > HP-DIR3 (2026-09-29) supersedes that premise.
 
@@ -1755,7 +1755,7 @@ extensibility point (`flags`) is npm-only. Detaching the terminal makes every in
 non-interactive **structurally**, needs no vocabulary and covers vendors yolo has never heard of;
 what it cannot express is the *positive* case, a variable an installer needs to succeed at all,
 copilot's `PREFIX` being the one on file. That becomes a field on the recipe when that flip is
-decided ([`program-delivery.md`'s `OQ-PD13`](program-delivery.md#decision-ledger)); it is not how
+decided ([`program-delivery.md`'s `OQ-PD13`](../reference/program-delivery/rulings.md#decision-ledger)); it is not how
 non-interactivity is achieved.
 
 > [!WARNING]
@@ -2469,19 +2469,19 @@ inherited from the retired doc with their rulings intact.
 | [`OQ-PS9`](#decision-ledger) | **Answered by the maintainer's reframe**, *"If we can help the user install nix, that sounds like a good idea. Not sure how tough that is, and not a huge blocker right now"*, **narrowed by [`OQ-PS1`](#decision-ledger)**: yes in principle, not now. The user's nix is never a default host provisioner, so an install yolo helped with would serve the nix `yolo check` already requires, not an agent need; when it is built is the roadmap's | 2026-09-30 (reframe 2026-09-11) | [§17.3](#173-helping-a-user-install-nix-yes-in-principle-not-now) |
 | `OQ-PS1` | **Ruled 2026-09-29, as leaned: (b). The user's nix serves an agent need only when the user's override ranks it up ([`OQ-PS7`](#decision-ledger)), never by default; the floor's default source is each agent's official installer, captured as the floor already does ([`OQ-HP3`](../reference/host-agent-environment.md#OQ-HP3)).** The maintainer: *"maybe we can allow you to use Nix here for where you get the host floor, but in general, I think if we're going to be capturing these in a way like the Arch AUR does it, it's actually desirable to use the official installer, so there's no additional things layered on top of that and we can manage that ourselves."* The `packages:` half was already answered no by [`HP-DIR3`](../reference/host-agent-environment.md#HP-DIR3) | 2026-09-29 | [§17.1](#171-the-users-nix-is-not-a-default-source-for-an-agent) |
 | `OQ-PS7` | **Ruled in review, as leaned (A): a per-environment ordered list is the advertised surface, with a per-package override that exists but is not advertised.** Per-environment, never global: a jail's list is not a host's. Recorded as [`PS-D9`](#PS-D9), built as [`PS-D11`](#PS-D11) | 2026-10-05 | [§8.3](#83-what-the-ruling-does-not-settle) |
-| `OQ-PS8` | **Decided as an implementation choice, [`PS-D1`](#PS-D1), reversible: core runs every vendor installer with no controlling terminal, and no per-recipe env field is added for it.** A variable an installer needs in order to *succeed* becomes a recipe field when [`OQ-PD13`](program-delivery.md#decision-ledger)'s flip is decided | 2026-09-30 | [§17.2](#172-a-vendor-installer-runs-with-no-terminal) |
+| `OQ-PS8` | **Decided as an implementation choice, [`PS-D1`](#PS-D1), reversible: core runs every vendor installer with no controlling terminal, and no per-recipe env field is added for it.** A variable an installer needs in order to *succeed* becomes a recipe field when [`OQ-PD13`](../reference/program-delivery/rulings.md#decision-ledger)'s flip is decided | 2026-09-30 | [§17.2](#172-a-vendor-installer-runs-with-no-terminal) |
 | `OQ-PS10` | **Decided as an implementation choice, [`PS-D2`](#PS-D2), reversible: (a), a closure pinned by yolo's own `flake.lock`, built into that program's floor entry and GC-rooted inside the host prefix, with no `nix profile`.** It survives only for a user whose override ranks their nix up, since [`OQ-PS1`](#decision-ledger) was ruled (b) | 2026-09-30 | [§17.4](#174-what-the-hosts-nix-provisioner-leaves-behind) |
 | `OQ-PS12` | **Decided as an implementation choice, [`PS-D3`](#PS-D3), reversible: the override re-ranks the recipes the selected packs declare, and refuses a recipe no selected pack ships, naming the route that already exists.** A user-named recipe is built when someone asks for it by name | 2026-09-30 | [§8.3](#83-what-the-ruling-does-not-settle) |
 | `OQ-PS13` | **Decided as an implementation choice, [`PS-D4`](#PS-D4), reversible: (b), the dependency gate prints and runs a download-check-run command for a `via: installer` remedy**, so the prompt still lists exactly what runs and a bad body is refused naming the URL | 2026-09-30 | [§17.7](#177-the-dependency-gates-installer-body-check) |
 | `OQ-NX5` | **Ruled 2026-09-29, as leaned: (a). The claim is "no undeclared pollution", and yolo builds no warner.** The maintainer: *"the warning is in principle useful, but seems like it's hard to implement, and yes, like you did this, so like this is what happens to you. We can't warn against everything like that."* | 2026-09-29 | [§17.5](#175-a-declared-package-that-shadows-a-system-command) |
 | `OQ-NX9` | **Decided as an implementation choice, [`PS-D5`](#PS-D5), reversible, once [`OQ-PS1`](#decision-ledger) was ruled: the daemon connectivity probe runs wherever `nix` is found, with that OS's restart remedy; the trusted-user verdict and the extra-platforms and Linux-builder block stay macOS-only.** The profile-report half shipped 2026-09-14 | 2026-09-30 | [§17.6](#176-yolo-checks-nix-probes-off-macos) |
-| <a id="PS-D1"></a>PS-D1 | *Implementation decision, reversible, answering [`OQ-PS8`](#decision-ledger):* every vendor installer yolo runs gets no controlling terminal and a `/dev/null` stdin: the capture jail (built 2026-09-09, `022defbb`), the jail launcher's `_run_installer` on first use and on update (built 2026-09-30, through `yolo internal no-terminal`), and a `via: installer` remedy the host dependency gate runs (built 2026-09-30). A system-manager hint the gate runs keeps the terminal, because its `sudo` asks for a password there. No per-recipe env field is added for non-interactivity; a variable an installer needs in order to succeed is added to the recipe when a flip needs one (copilot's `PREFIX`, [`OQ-PD13`](program-delivery.md#decision-ledger)). **Why:** having no terminal prevents *an installer waiting for a human* for every vendor, where a named variable covers only the vendors already met. The accepted cost is the leaning's: an installer that needs an answer fails instead of prompting | 2026-09-30 | [§17.2](#172-a-vendor-installer-runs-with-no-terminal) |
+| <a id="PS-D1"></a>PS-D1 | *Implementation decision, reversible, answering [`OQ-PS8`](#decision-ledger):* every vendor installer yolo runs gets no controlling terminal and a `/dev/null` stdin: the capture jail (built 2026-09-09, `022defbb`), the jail launcher's `_run_installer` on first use and on update (built 2026-09-30, through `yolo internal no-terminal`), and a `via: installer` remedy the host dependency gate runs (built 2026-09-30). A system-manager hint the gate runs keeps the terminal, because its `sudo` asks for a password there. No per-recipe env field is added for non-interactivity; a variable an installer needs in order to succeed is added to the recipe when a flip needs one (copilot's `PREFIX`, [`OQ-PD13`](../reference/program-delivery/rulings.md#decision-ledger)). **Why:** having no terminal prevents *an installer waiting for a human* for every vendor, where a named variable covers only the vendors already met. The accepted cost is the leaning's: an installer that needs an answer fails instead of prompting | 2026-09-30 | [§17.2](#172-a-vendor-installer-runs-with-no-terminal) |
 | <a id="PS-D2"></a>PS-D2 | *Implementation decision, reversible, answering [`OQ-PS10`](#decision-ledger):* (a). When a user's override ranks their nix up for an agent, yolo builds a closure pinned by its own `flake.lock` into that program's floor entry, GC-rooted inside the host prefix, and makes no `nix profile`. Nothing is built before [`OQ-PS7`](#decision-ledger)'s override exists. ⚠ *The override shipped 2026-10-06 and this build did not: until it does, an agent the order ranks to nix keeps the floor's entry ([`PS-D13`](#PS-D13)).* **Why:** the maintainer's *"maybe we can allow you to use Nix here for where you get the host floor"* ([`OQ-PS1`](#decision-ledger)) makes nix a source of the floor's entry; [`HP-D2`](../reference/host-agent-environment.md#HP-D2) gives the floor one materialization path; a launch-only prepend would add a folder the ruled child PATH lacks ([`OQ-HE10`](../reference/host-agent-environment.md#oq-he10)); and a profile's stable path and rollback are already covered by [`OQ-HP2`](../reference/host-agent-environment.md#OQ-HP2) and [`HP-D8`](../reference/host-agent-environment.md#HP-D8) | 2026-09-30 | [§17.4](#174-what-the-hosts-nix-provisioner-leaves-behind) |
 | <a id="PS-D3"></a>PS-D3 | *Implementation decision, reversible, answering [`OQ-PS12`](#decision-ledger):* the override re-ranks recipes the selected packs declare and refuses a recipe no selected pack ships. The refusal names the route that exists: leave the pack out of the floor with `host_floor` ([`HP-D5`](../reference/host-agent-environment.md#HP-D5)), install the program another way, and `yolo host` runs the copy on the launch PATH ([`OQ-HE11`](../reference/host-agent-environment.md#oq-he11), ruled (a)). **Why:** *"Claude from brew"* is a re-ranking of `packs/claude`'s `brew-cask` hint, and a user-named recipe would add only yolo running the user's own command, behind a new trust surface. Built when someone asks for that by name | 2026-09-30 | [§8.3](#83-what-the-ruling-does-not-settle) |
 | <a id="PS-D4"></a>PS-D4 | *Implementation decision, reversible, answering [`OQ-PS13`](#decision-ledger):* (b). A `via: installer` remedy is printed and run as a download-check-run command: fetch to a temporary file, refuse a web page, a binary or non-text bytes naming the URL, then run the file. **Why:** the prompt keeps listing the exact command ([`report-tiers.md`'s dependency rule](../reference/report-tiers.md#the-dependency-rule), point 3, unchanged), and the host refuses the same fault the jail's launcher refuses. Whether the two share one implementation of the check is the implementer's ([`PS-D6`](#PS-D6)). **Built 2026-09-30** (`packdecl.InstallerRemedy`, `yolo internal installer-check`) | 2026-09-30 | [§17.7](#177-the-dependency-gates-installer-body-check) |
 | <a id="PS-D5"></a>PS-D5 | *Implementation decision, reversible, answering [`OQ-NX9`](#decision-ledger) once [`OQ-PS1`](#decision-ledger) was ruled:* `yolo check`'s daemon connectivity probe (`nix store info`: its timeout, its failure) runs on every OS where `nix` is found, with the restart remedy for that OS's service manager, except in a container jail whose launch mounted no host nix daemon (no socket and no `NIX_REMOTE`): there it is a [SKIP] saying the jail has none, since nix there has only the image's read-only store and no daemon to restart (2026-10-02, found by the macOS podman nightly). The trusted-user verdict and the extra-platforms and Linux-builder block stay macOS-only. **Why:** a Linux container launch runs its image build through the host's nix and bind-mounts the daemon socket when it exists (`internal/cli/run/assemble.go`), which the leaning's *"no notch-shaped reason"* missed; the trusted-user and builder lines diagnose the macOS builder offload and would be noise on Linux. **Built 2026-09-30**: off macOS the restart is `sudo systemctl restart nix-daemon` where `systemctl` is on the PATH, and otherwise a sentence naming the service; a failed connection off macOS carries it beside nix's own first line | 2026-09-30 | [§17.6](#176-yolo-checks-nix-probes-off-macos) |
 | <a id="PS-D6"></a>PS-D6 | *Implementation decision, reversible, inside [`PS-D4`](#PS-D4)'s open choice:* **the body check keeps two implementations, held to one table.** The jail's launcher keeps its shell check (`_installer_body_kind`), and the host's remedy runs a Go one (`internal/installerbody`, through `yolo internal installer-check`). `installerbody.Fixtures` is the table both answer to, and a parity test cuts the shell function out of the rendered launcher and runs every fixture through both. **Why:** the launcher's check must work where no `yolo` is on the PATH and under macOS's stock bash 3.2, so a shell copy stays whatever the host does, and the host cannot use that copy, because the prompt prints the exact command and a forty-line shell function inside it is not a command anyone can read before answering. One table catches a rule changed in one copy and not the other, which is the drift a second implementation risks. The host remedy spells the check as bare `yolo`, found on the PATH the install runs with; where there is none, the `&&` chain runs nothing | 2026-09-30 | [§17.7](#177-the-dependency-gates-installer-body-check) |
-| <a id="PS-D7"></a>PS-D7 | *Implementation decision, reversible, inside [`PS-D1`](#PS-D1):* **the jail's launcher asks whether `yolo internal no-terminal` exists before running its installer through it**, by running `yolo internal no-terminal -- true`. Where no `yolo` has the verb, the installer keeps its `/dev/null` stdin, loses only the terminal half, and the launcher prints one line saying so. The verb forwards an interrupt, terminate or hangup to the installer while it waits, since a process in its own session no longer gets the terminal's Ctrl-C, and when the installer dies of one it forwarded, the verb dies of that signal too (`notty.WrapperExit`): bash abandons a script on a Ctrl-C only when the command it waits on died of SIGINT, so a verb that exited 130 instead let the launcher go on to its stamp, an update receipt and the agent. For the same reason the host's dependency gate stops the run at an install a forwarded signal ended (`notty.Stopped`), with that signal's status and nothing written, rather than re-probing and carrying on. **Why:** a shell cannot drop its controlling terminal itself, and `setsid(1)` is not on a stock Mac, so the detach is yolo's. The jail's own `yolo` is the launcher's build on both backends, so the probe costs one process start on a path that downloads a vendor script anyway, while a `yolo` older than the launcher (a test host, a skewed install) would otherwise leave the installer never run. ⚠ **Narrowed 2026-10-01 by [`OQ-PD22`](program-delivery.md#decision-ledger)** for an UPDATE on the jail's launch path: there a Ctrl-C ends the installer re-run (or the update verb) and the launcher runs the installed version, saying so, with no receipt for what the stopped installer left. A Ctrl-C at a cold install, which has nothing to run, still ends the launcher | 2026-09-30 · narrowed 2026-10-01 | [§17.2](#172-a-vendor-installer-runs-with-no-terminal) |
+| <a id="PS-D7"></a>PS-D7 | *Implementation decision, reversible, inside [`PS-D1`](#PS-D1):* **the jail's launcher asks whether `yolo internal no-terminal` exists before running its installer through it**, by running `yolo internal no-terminal -- true`. Where no `yolo` has the verb, the installer keeps its `/dev/null` stdin, loses only the terminal half, and the launcher prints one line saying so. The verb forwards an interrupt, terminate or hangup to the installer while it waits, since a process in its own session no longer gets the terminal's Ctrl-C, and when the installer dies of one it forwarded, the verb dies of that signal too (`notty.WrapperExit`): bash abandons a script on a Ctrl-C only when the command it waits on died of SIGINT, so a verb that exited 130 instead let the launcher go on to its stamp, an update receipt and the agent. For the same reason the host's dependency gate stops the run at an install a forwarded signal ended (`notty.Stopped`), with that signal's status and nothing written, rather than re-probing and carrying on. **Why:** a shell cannot drop its controlling terminal itself, and `setsid(1)` is not on a stock Mac, so the detach is yolo's. The jail's own `yolo` is the launcher's build on both backends, so the probe costs one process start on a path that downloads a vendor script anyway, while a `yolo` older than the launcher (a test host, a skewed install) would otherwise leave the installer never run. ⚠ **Narrowed 2026-10-01 by [`OQ-PD22`](../reference/program-delivery/rulings.md#decision-ledger)** for an UPDATE on the jail's launch path: there a Ctrl-C ends the installer re-run (or the update verb) and the launcher runs the installed version, saying so, with no receipt for what the stopped installer left. A Ctrl-C at a cold install, which has nothing to run, still ends the launcher | 2026-09-30 · narrowed 2026-10-01 | [§17.2](#172-a-vendor-installer-runs-with-no-terminal) |
 | <a id="PS-D8"></a>PS-D8 | *Implementation decision, reversible, fixing the defect [`OQ-PS9`](#decision-ledger)'s answer names:* **`detectManager` probes `nix` last, on the caller's lookup like every other manager, and returns no manager when it finds none.** It used to return `nix` by elimination, so on a host with none of brew, apt, dnf or pacman, `yolo check-deps` and `yolo host apply` offered `nix profile install` (as the remedy, or as the alternative beside a pack's own installer) while `yolo check` reported nix missing. With no manager, a hint is never the remedy: a pack's own installer still leads, with no package-manager alternative, and a binary with only hints is missing with no remedy, its line saying no package manager yolo knows is on the PATH (`depcheck.NoManager`, which both reports print). A binary declaring no hint at all keeps its no-hint line in both reports, since no manager would install it. The probe order is unchanged, so a host with another manager gets the same answer as before. **Why:** a remedy may not name a manager the host lacks, and that needs no ruling. Whether the no-manager line should go on to help install nix is [`OQ-PS9`](#decision-ledger)'s *yes in principle, not now*, so it says only what is missing. **Built 2026-09-30** (`internal/depcheck`; `TestApplyHostOffersNoManagerThePathLacks` and `TestCheckDepsOffersNoManagerThePathLacks` drive both reports) | 2026-09-30 | [§17.3](#173-helping-a-user-install-nix-yes-in-principle-not-now) |
 | <a id="PS-D9"></a>PS-D9 | **Ruled in review, as leaned ([`OQ-PS7`](#decision-ledger) A): one ordered provisioner list per environment is the advertised surface, plus an unadvertised per-package override** | 2026-10-05 | [§8.3](#83-what-the-ruling-does-not-settle) |
 | [`OQ-PS14`](#OQ-PS14) | Every jail trusts the host's certificate authorities: on macOS read from the keychains on the host at each launch and handed over as a bundle file, the keychain itself staying denied to the sandbox; on every backend, per "in general ... I do want to take the host set". | 2026-10-23 | [§16.3](#163-the-corporate-certificate-trap) | ✅ built: macos-user System keychain ([`PS-D10`](#PS-D10)), its run-as-you delivery ([`PS-D15`](#PS-D15)), the container half ([`PS-D16`](#PS-D16)) |

@@ -42,8 +42,8 @@ Keeping an installed program up to date stays where it was: the launcher refresh
 | Capture and build jails' exemption | `run.Options.NoProgramReadiness`, set by `runCaptureJail` (`internal/cli/capturehost.go`) |
 | macos-user's stage admission | `MissingProgramReadiness` (`internal/entrypoint`), `programReadinessStageFor` and `buildPlan` (`internal/macosuser`) |
 
-**Reads with:** [`program-delivery.md`](../design/program-delivery.md) (owns the launcher and
-[`OQ-PD12a`](../design/program-delivery.md#decision-ledger), the lazy currency ruling this must not
+**Reads with:** [`program-delivery.md`](program-delivery/README.md) (owns the launcher and
+[`OQ-PD12a`](program-delivery/rulings.md#decision-ledger), the lazy currency ruling this must not
 contradict); [`agent-program-runtimes.md`](agent-program-runtimes.md) (the same split, ruled for an
 interpreter); [`host-apply-staleness.md`](host-apply-staleness.md) (the host's launch gate, and what
 it deliberately does not answer).
@@ -57,9 +57,9 @@ This is the distinction the whole system rests on.
 | | Question | Answered | Ruled by |
 | :--- | :--- | :--- | :--- |
 | **Readiness** | Is the program installed at all? | Before the command, by the launch's readiness act | [OQ-JR1](#OQ-JR1), [OQ-JR2](#OQ-JR2), [JR-D2](#JR-D2) |
-| **Currency** | Is the installed program up to date? | At the program's first invocation of a jail start, by the launcher ([LU-D1](launcher-update-per-jail-start.md#LU-D1)) | [`OQ-PD12a`](../design/program-delivery.md#decision-ledger) |
+| **Currency** | Is the installed program up to date? | At the program's first invocation of a jail start, by the launcher ([LU-D1](launcher-update-per-jail-start.md#LU-D1)) | [`OQ-PD12a`](program-delivery/rulings.md#decision-ledger) |
 
-[`OQ-PD12a`](../design/program-delivery.md#decision-ledger) is about **currency**: what it deleted was a network round-trip per selected pack on
+[`OQ-PD12a`](program-delivery/rulings.md#decision-ledger) is about **currency**: what it deleted was a network round-trip per selected pack on
 every launch. Nothing in it decides when a program is first installed. Readiness came along with it
 only because, for a launcher-installed program, one mechanism does both jobs: the launcher's cold
 branch installs, and its warm branch refreshes.
@@ -73,11 +73,11 @@ branch installs, and its warm branch refreshes.
 
 **A failed update stops the command, not the launch.** The readiness act installs only what is
 absent and never refreshes, so the update refusal of
-[PD-NF1](../design/program-delivery.md#PD-NF1) never fires inside it, and `YOLO_USE_INSTALLED`
+[PD-NF1](program-delivery/rulings.md#PD-NF1) never fires inside it, and `YOLO_USE_INSTALLED`
 does not apply to it. That refusal belongs to the invocation: the first run of a program after a
 launch may stop with it when a newer version failed to install, naming
 `YOLO_USE_INSTALLED=<bin> <bin>` to run the installed version
-([§3.6](../design/program-delivery.md#36-no-silent-fallback-to-an-older-version-pd-nf1)). Under
+([§3.6](program-delivery/no-fallback.md)). Under
 `--update` the explicit refresh still fails loudly, and neither `YOLO_ALLOW_MISSING_PROGRAMS` nor
 `YOLO_USE_INSTALLED` bypasses it.
 
@@ -91,7 +91,7 @@ command runs.** Three properties follow:
   knowable. Every selected pack's programs, once per home, never narrowed to what the command might
   run ([OQ-JR2](#OQ-JR2)).
 - **Install-only, never refresh.** A program that is present is already ready; touching it would
-  re-incur exactly what [`OQ-PD12a`](../design/program-delivery.md#decision-ledger) deleted.
+  re-incur exactly what [`OQ-PD12a`](program-delivery/rulings.md#decision-ledger) deleted.
 - **A miss is work, a hit is nothing.** The rule "never rebuild on a timer or on every launch"
   survives, because a hit does no work: a second `yolo -- true` on the same home installs nothing
   and says nothing.
@@ -161,10 +161,10 @@ pack-tree build, its refusal naming the checkout as the source
 ([§5](../design/pack-buildable-programs.md#5-the-dev-override)).
 
 > [!NOTE]
-> **The launch's own install is the only one that refuses.** [`OQ-PD12`](../design/program-delivery.md#decision-ledger)'s *"No jail refuses to boot
+> **The launch's own install is the only one that refuses.** [`OQ-PD12`](program-delivery/rulings.md#decision-ledger)'s *"No jail refuses to boot
 > over this"* still governs the launcher's install at first use, which is unchanged: an absent
 > program whose first-use install fails makes that command fail, loudly, naming the network
-> ([`program-delivery.md`](../design/program-delivery.md#what-evergreen-means-precisely)).
+> ([`program-delivery.md`](program-delivery/evergreen-and-updates.md#how-evergreen-updates-work)).
 
 > [!WARNING]
 > **An offline npm install can be slow before it succeeds.** Offline, an npm program whose packages
@@ -173,7 +173,7 @@ pack-tree build, its refusal naming the checkout as the source
 > takes the cached copy, so the act can take many minutes and then succeed. With nothing cached it
 > fails after one such wait and the launch is refused. A bound on the install, or `--prefer-offline`
 > when the registry does not answer, is the launcher's to decide
-> ([`program-delivery.md` §3.5](../design/program-delivery.md#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)).
+> ([`program-delivery.md` §3.5](program-delivery/evergreen-and-updates.md)).
 
 ## Turning the act off
 
@@ -273,7 +273,7 @@ comments and sibling docs cite.
 
 | ID | Ruling |
 | :--- | :--- |
-| <a id="OQ-JR1"></a>[`OQ-JR1`](#OQ-JR1) | **Ruled in review 2026-10-05: always refuse, with a bypass.** A launch that cannot install a program a selected pack declares stops before your command runs, naming the pack, the program and the installer's error, offline included. The maintainer: *"we can have a bypass var or whatever, but by default, no."* Chosen over splitting by cause (refuse online, degrade offline) and over always degrading. It overrides [`OQ-PD12`](../design/program-delivery.md#decision-ledger)'s *"No jail refuses to boot over this"* for the launch's own install only. A missing patched build was ruled the same way the same day ([OQ-PPX3](pi-extensions.md#OQ-PPX3), [PPX-D40](pi-extensions.md#PPX-D40)) |
+| <a id="OQ-JR1"></a>[`OQ-JR1`](#OQ-JR1) | **Ruled in review 2026-10-05: always refuse, with a bypass.** A launch that cannot install a program a selected pack declares stops before your command runs, naming the pack, the program and the installer's error, offline included. The maintainer: *"we can have a bypass var or whatever, but by default, no."* Chosen over splitting by cause (refuse online, degrade offline) and over always degrading. It overrides [`OQ-PD12`](program-delivery/rulings.md#decision-ledger)'s *"No jail refuses to boot over this"* for the launch's own install only. A missing patched build was ruled the same way the same day ([OQ-PPX3](pi-extensions.md#OQ-PPX3), [PPX-D40](pi-extensions.md#PPX-D40)) |
 | <a id="OQ-JR2"></a>[`OQ-JR2`](#OQ-JR2) | **Answered by [HP-DIR2](host-agent-environment.md#HP-DIR2): every program a selected pack declares, once per home.** *"we construct an environment. We do not sniff the command line."* Narrowing readiness to what a launch might run needs exactly that signal, or the agent registry this project deleted |
 | <a id="OQ-JR3"></a>[`OQ-JR3`](#OQ-JR3) | **What `yolo apply --at jail` does**: decided as an implementation choice, [JR-D1](#JR-D1) |
 | <a id="JR-D1"></a>JR-D1 | *Implementation decision; reversible.* **`yolo apply --at jail` runs the launch's readiness act with no target command**, the same path `yolo -- true` takes. Delegating to the launch adds no second path to the same work, and makes `yolo apply` perform each notch's readiness act ([NC-D1](../plans/notch-convergence.md#7-decision-ledger): *"host is supposed to act like everywhere else"*), the meaning [`yolo-as-environment-manager.md` §3.1](what-yolo-is.md) gave the verb (`applyjailmessage_test.go`) |

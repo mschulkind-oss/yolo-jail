@@ -13,7 +13,7 @@ import (
 // resolution order a shell performs.
 //
 // TestPackProgramDoesNotShadowABakedBinary is the payoff, and under B2
-// (docs/design/program-delivery.md §3.5, OQ-PD12a) it is the cell that MATTERS MOST in
+// (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12a) it is the cell that MATTERS MOST in
 // this file: it used to pass by POSITION — the launch dir sat after /bin, so shadowing was
 // unrepresentable — and now it can only pass because the generation-time collision check
 // declined to write the launcher. It is the same assertion measuring a different mechanism.

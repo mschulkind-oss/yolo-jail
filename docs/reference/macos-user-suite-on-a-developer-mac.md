@@ -149,7 +149,7 @@ interactions that a clean GitHub runner never encounters.
 
 Per [OQ-DM3](#OQ-DM3), mise shims outrank the nix floor on `macosuser.SandboxPath`, matching
 `BootPath` in containers (`entrypoint.HomePathDirs`,
-[`OQ-PD27`](../design/program-delivery.md#decision-ledger)). Because the mise store is shared
+[`OQ-PD27`](program-delivery/rulings.md#decision-ledger)). Because the mise store is shared
 across workspaces on the Mac (`/Users/_yolojail/.yolo/mise` in separate-account mode), a shim left
 by another workspace's mise install shadows the floor's `node`, `npm`, or `jq` regardless of what
 the test workspace configures.

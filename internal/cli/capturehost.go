@@ -35,7 +35,7 @@ import (
 )
 
 // capturehost.go is `yolo capture <bin>` — the HOST act of install-capture
-// (docs/design/program-delivery.md §6.3): run a vendor installer once, in a jail that
+// (docs/reference/install-capture.md): run a vendor installer once, in a jail that
 // exists only for that purpose, and file what it left behind in the machine-wide store.
 //
 // # The shape, and why every step is where it is
@@ -358,7 +358,7 @@ func captureHostWith(args []string, out, errw io.Writer, color bool, act capture
 	}
 	// A REMEMBERED AUTO-CAPTURE FAILURE ENDS HERE, whichever act asked for this capture: a launch's
 	// auto-capture, the `yolo capture <bin>` its warning names as the retry, or the host floor's
-	// (docs/design/program-delivery.md OQ-PD26). The program is stored, so the memo has nothing
+	// (docs/reference/program-delivery/rulings.md OQ-PD26). The program is stored, so the memo has nothing
 	// left to say, and a launch that misses again later starts from the first wait. Best-effort:
 	// a memo that stays only holds off a capture of a program the store now holds.
 	_ = store.ClearAutoFailure(bin, platform)

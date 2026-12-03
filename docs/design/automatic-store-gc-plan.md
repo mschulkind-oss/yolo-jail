@@ -29,7 +29,7 @@ depends-on:
 | `internal/config/storemaintenance.go` (new), `config.go`, `validate.go`, `workspacescope.go`, `workspacescopefacts.go`, `writtendefaults.go`, `inherit.go`, `internal/changetiming/changetiming.go`, `internal/cli/config_ref.txt` | User-scope-only `store_maintenance` opt-out boolean (default `true`, refused in workspace scope), matching `update_check`'s exact registration points. |
 | `internal/cli/internal.go`, `internal/cli/capture.go`, `internal/cli/update.go`, `Justfile`, `scripts/` | Hidden `yolo internal store-gc` maintenance entrypoint; durable pin CLI (`yolo capture pin|unpin|pins`); managed host lifecycle scheduler install/repair/upgrade/opt-out/uninstall hooks. |
 | `internal/cli/stores/stores.go`, `inventory.go`, `walk.go`, `internal/cli/check/checkcmd.go`, `section_storegc.go` (new) | Inspection distinguishing candidate, protected, unknown, and deferred logical bytes, backlog age, scheduler health (including degraded event/launch-only mode), last/next attempt, root releases, and observed free-space changes; rate-limited health notices on changing pressure/admission/recovery failures while routine success stays quiet. |
-| `integration/storegc_test.go` (new), `docs/reference/disk-footprint.md`, `docs/design/program-delivery.md`, `docs/reference/image-retention.md`, `userguide/` | Offline/nested acceptance suite covering observable acceptance criteria; reference and userguide updates once built (no `CHANGELOG.md` edit). |
+| `integration/storegc_test.go` (new), `docs/reference/disk-footprint.md`, `docs/reference/program-delivery/README.md`, `docs/reference/image-retention.md`, `userguide/` | Offline/nested acceptance suite covering observable acceptance criteria; reference and userguide updates once built (no `CHANGELOG.md` edit). |
 
 ## Reuse and engineering choices
 
@@ -184,12 +184,12 @@ depends-on:
 - **Seat:** build
 - **After:** t6
 - **Waits on questions:** none
-- **Scope:** `integration/storegc_test.go` (new), `docs/reference/disk-footprint.md`, `docs/design/program-delivery.md`, `docs/reference/image-retention.md`, `docs/design/automatic-store-gc.md`, `userguide/`
+- **Scope:** `integration/storegc_test.go` (new), `docs/reference/disk-footprint.md`, `docs/reference/program-delivery/README.md`, `docs/reference/image-retention.md`, `docs/design/automatic-store-gc.md`, `userguide/`
 - **Verify:** `go test -count=1 -timeout 300s -run '^TestStoreGC' ./integration`
 - **Criteria:**
   - **c1:** `integration/storegc_test.go` exercises every observable acceptance behavior offline/nested: idle backlog drain with no new launches; thousands of changing ordinary `Compatibility` identities without perpetual winner pins; concurrent manual/writer/automatic retirement preserving paused admission, materialization, good-build recovery, and lazy handed readers; restart recovery after retirement/marker loss; mixed-version namespace exclusion; protected overage letting viable launches continue while failing required new builds safely; and `yolo stores` / `yolo check` inspection output.
   - **c2:** Any platform behavior a nested jail cannot verify (native macOS `launchd` user agent firing, real Linux `systemd --user` timer firing, real rootless subordinate-UID cleanup) is explicitly recorded as host/CI-only verification rather than claimed from nested tests.
-  - **c3:** Reference docs (`docs/reference/disk-footprint.md`, `docs/design/program-delivery.md`, `docs/reference/image-retention.md`), `userguide/`, and the `Built` column of `docs/design/automatic-store-gc.md` are updated to reflect the shipped behavior (with no `CHANGELOG.md` edit), and `python3 scripts/completion-census.py` is rerun and committed if new tests read outside their package.
+  - **c3:** Reference docs (`docs/reference/disk-footprint.md`, `docs/reference/program-delivery/README.md`, `docs/reference/image-retention.md`), `userguide/`, and the `Built` column of `docs/design/automatic-store-gc.md` are updated to reflect the shipped behavior (with no `CHANGELOG.md` edit), and `python3 scripts/completion-census.py` is rerun and committed if new tests read outside their package.
 
 - **Settled, do not re-open:** Observable acceptance in `automatic-store-gc.md#observable-acceptance`; no `CHANGELOG.md` entry before release; no agent/API calls in tests; no `t.Parallel()` in `integration/`.
 - **Tests first:** Write `integration/storegc_test.go` (`TestStoreGCIdleBacklogDrain`, `TestStoreGCCompatibilityIdentityCap`, `TestStoreGCConcurrentReaderAndAdmissionSafety`, `TestStoreGCCrashRestartAndProtectedOverage`, `TestStoreGCMixedVersionIsolationAndInspection`) driving the built `yolo` binary against isolated temp stores/workspaces.

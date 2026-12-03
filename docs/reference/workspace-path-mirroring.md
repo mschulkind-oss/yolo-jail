@@ -98,7 +98,7 @@ workspace under a user home. **Verdict: no — the "good idea, not worth the chu
 no**, with one confirmed problem worth fixing on its own terms today
 ([§3.1](#31-confirmed-jail-built-go-binaries-carry-workspace-source-paths)).
 
-**Evidence labelling**, following [`program-delivery.md`](../design/program-delivery.md)'s convention:
+**Evidence labelling**, following [`program-delivery.md`](program-delivery/README.md)'s convention:
 every fact below is **MEASURED** (observed running, in this development jail, 2026-09-04,
 podman 5.8.4 + crun 1.27.1), **READ FROM CODE** (traced to a `file:line` but not observed
 running), or **NOT MEASURED**.
@@ -1106,7 +1106,7 @@ machine-specific.
 Two consequences follow, and both are costs:
 
 - **A capture stops being structurally portable between machines.**
-  [`program-delivery.md`](../design/program-delivery.md) declines cross-machine distribution
+  [`program-delivery/README.md`](program-delivery/README.md) declines cross-machine distribution
   as *"a provenance question for [`trust-paths.md`](trust-paths.md)"* — a **trust** reason, not a path reason.
   Today the path half already works. Mirroring adds a second, harder blocker to a future the
   design deliberately left open.

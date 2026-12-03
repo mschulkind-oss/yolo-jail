@@ -448,7 +448,7 @@ directories, `.bashrc`, the MCP wrappers, the `ld.so.cache` and timezone files u
 and every pack surface. Agent CLIs install into the writable npm prefix, mise tools into `/mise`;
 only `mise` itself is baked. Which of these is in the image is documented in
 [`../reference/jail-home.md`](jail-home.md) and
-[`../design/program-delivery.md`](../design/program-delivery.md); this doc owns the two that are
+[`program-delivery/README.md`](program-delivery/README.md); this doc owns the two that are
 about the image itself — yolo's binaries, above, and `packages:`, below.
 
 **Nix inside a podman jail on Linux delegates to the host daemon.** When the host runs a nix

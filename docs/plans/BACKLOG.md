@@ -1312,7 +1312,7 @@ topic now. They are listed by area, in no priority order; nothing here is ranked
   no writable `.opencode` declared, so the move needs a writable directory and a way for the
   launcher to find a binary outside `~/.local/bin`. Whether `omp` has a native installer is also
   unchecked. From `native-installer-migration.md`, deleted 2026-10-16. Owner:
-  [the per-agent facts](../design/program-delivery.md#per-agent-facts-verified-2026-09-03).
+  [the per-agent facts](../reference/program-delivery/evergreen-and-updates.md#per-agent-delivery-and-vendor-compatibility-holds).
 - **A patched fork's host-floor install on a real host.** Replay and build a series in a real
   sealed jail, then run it from the floor with `yolo host -- <bin>`. Every floor test so far stands
   the build jail in. From `patched-forks-plan.md`, deleted 2026-10-16. Owner:

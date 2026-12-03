@@ -8,7 +8,7 @@ import (
 
 // misepnpm_test.go pins, on the IMAGE'S OWN mise, the fact OQ-PD19 rests on:
 // the host no longer puts `pnpm` in MISE_DISABLE_TOOLS by default
-// (config.MergeMiseDisabledTools, docs/design/program-delivery.md OQ-PD19), so a project's
+// (config.MergeMiseDisabledTools, docs/reference/program-delivery/rulings.md OQ-PD19), so a project's
 // own mise.toml pnpm pin (under any spelling) is visible to `mise ls --current` in a default
 // launch and the fallback pnpm launcher delegates to it.
 //

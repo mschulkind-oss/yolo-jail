@@ -5,7 +5,7 @@ import "github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 // PackPolicyDecision reads the shared boolean or refresh-timing policy for a pack:
 // a valid specific entry beats "*", which beats the open, at-launch default.
 // This is the common reader for host_floor and agent_updates; see
-// docs/reference/host-agent-environment.md and docs/design/program-delivery.md §3.5.
+// docs/reference/host-agent-environment.md and docs/reference/program-delivery/evergreen-and-updates.md.
 // Moving the read here lets configuration validation use the production rule
 // without importing entrypoint, which already depends on config.
 func PackPolicyDecision(wire, pack string) (allowed bool, timing string) {
@@ -59,7 +59,7 @@ func packPolicySetting(v any) (allowed bool, timing string, ok bool) {
 // the launch: whether anything moves at all is the hold's reader's (PackPolicyDecision,
 // run.PatchedForkHold), and a held tree checks nothing in either mode.
 //
-// It extends OQ-PD31's "a pack's own entry beats `*` whole" (docs/design/program-delivery.md) to a
+// It extends OQ-PD31's "a pack's own entry beats `*` whole" (docs/reference/program-delivery/rulings.md) to a
 // second governing pack: a tree's contributing pack's own entry beats `*` too, and its owner's beats
 // both.
 func PackTimingDecision(wire string, packs ...string) string {

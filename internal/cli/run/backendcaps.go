@@ -93,7 +93,7 @@ func (o *Options) roBindsUnsupported(rt string) string {
 
 // BuildJailsSideBySide reports whether a launch on rt may start a second capture jail while one
 // runs: false on Apple Container, where a capture jail cannot start beside a running jail (INFERRED,
-// docs/design/program-delivery.md OQ-PD25, patched-forks.md §9), and true elsewhere. Two readers
+// docs/reference/program-delivery/rulings.md OQ-PD25, patched-forks.md §9), and true elsewhere. Two readers
 // agree on it: the parallel advance's build bound, 1 here
 // (docs/design/pi-extension-store-builds.md XB-D10), and the background advance's "checks but
 // builds nothing" there (XB-D21).

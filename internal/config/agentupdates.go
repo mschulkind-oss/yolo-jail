@@ -5,14 +5,14 @@ import (
 )
 
 // agentupdates.go is the HOST half of the `agent_updates` policy
-// (docs/design/program-delivery.md §3.5, OQ-PD12). The JAIL half — the launcher generator
+// (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12). The JAIL half — the launcher generator
 // that reads YOLO_AGENT_UPDATES and bakes a 0/1 into each script — is
 // internal/entrypoint/agentupdates.go.
 
 // agentUpdatesKey is the top-level opt-OUT of evergreen agent dependencies.
 const agentUpdatesKey = "agent_updates"
 
-// The two TIMING values `agent_updates` takes beside a boolean (docs/design/program-delivery.md
+// The two TIMING values `agent_updates` takes beside a boolean (docs/reference/program-delivery/rulings.md
 // OQ-PD30, ruled 2026-10-05). Both let the pack move. AgentUpdatesAtLaunch is `true` spelled out:
 // a program's pre-launch refresh (packdecl.Refresh) runs before the launch, bounded and throttled,
 // which is the default. AgentUpdatesNextLaunch runs that refresh in the background instead, so the

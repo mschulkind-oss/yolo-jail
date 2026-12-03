@@ -515,7 +515,7 @@ decisions from 2026-12-02 that the owner may overturn).
 
 `BS-D` rows are implementation decisions made here: one-answer mechanism choices inside a design the
 owner asked for, taken as the maintainer delegated such choices on 2026-10-04 (see
-[OQ-PD27](program-delivery.md#decision-ledger)). Each can be reversed.
+[OQ-PD27](../reference/program-delivery/rulings.md#decision-ledger)). Each can be reversed.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |

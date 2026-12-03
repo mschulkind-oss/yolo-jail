@@ -189,7 +189,7 @@ history and the path pitfalls are in
 subsequent boots are fast. Neither of the two commands this line used to name is
 run any more: `mise trust` was removed once `MISE_TRUSTED_CONFIG_PATHS=/workspace`
 was verified sufficient on its own (`internal/entrypoint/boot.go`), and the
-per-launch `mise upgrade` was removed by ruling [OQ-PD3](../design/program-delivery.md#decision-ledger) — a launch resolves on
+per-launch `mise upgrade` was removed by ruling [OQ-PD3](program-delivery/rulings.md#decision-ledger) — a launch resolves on
 install only (`internal/cli/run/provisioning_upgrade_test.go` pins both branches).
 
 ### Layer 3 — npm globals (bootstrap + lazy launchers)
@@ -425,7 +425,7 @@ Key consequences of the ordering:
   head IS this order: it takes the six home entries from `entrypoint.HomePathDirs`, the
   function `BootPath` is built from, so a mise shim outranks a pipx-installed tool on that
   backend as it does in every container
-  ([OQ-PD27](../design/program-delivery.md#decision-ledger)). Until then it was a hand-written
+  ([OQ-PD27](program-delivery/rulings.md#decision-ledger)). Until then it was a hand-written
   copy with `$HOME/.local/bin` third. Only its tail differs, by decision: the darwin store
   prefix, the staged `yolo`'s directory, then macOS's own `/usr/bin:/bin:/usr/sbin:/sbin`.
   `internal/macosuser/sandboxpathorder_test.go` compares the head entry by entry.
