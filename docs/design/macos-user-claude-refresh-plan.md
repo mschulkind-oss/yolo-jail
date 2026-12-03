@@ -18,7 +18,7 @@ depends-on:
 | :--- | :--- |
 | [synthetic test harness](../../internal/claudeview/nativecoordination_test.go) | New: cooperating fake subprocess and production shared-file writer, fixed fake bytes only. |
 | [native layout harness](../../internal/cli/run/nativeclaudecoordination_test.go) | New: two scratch workspace mirrors reach the same machine-store file and lock inodes. |
-| [synthetic runbook](../plans/runbooks/macos-user-claude-synthetic-measures.md) | New: commands, evidence contract, limitations and deferred native trials. |
+| [synthetic native coordination checks](../reference/agent-credentials.md#synthetic-native-coordination-checks) | Commands, evidence contract, limitations and deferred native trials (graduated from the former synthetic runbook). |
 | [native design](macos-user-claude-refresh.md) and this plan | Record the authorized slice, evidence and remaining external work. |
 
 **Constraints:** reuse `UpdateSharedFile`, `StorageLockDir`, `StorageLockWait` and `SecureStorageEnv` from [the view writer](../../internal/claudeview/claudeview.go). Its timeout intentionally allows a write without the storage lock; do not change that contract or claim unconditional serialization. A directory lock survives participant death and is reclaimed by age, not automatically by the kernel. The fake refresh lock has no vendor heartbeat/retry/stale implementation.

@@ -13,7 +13,7 @@ summary: "One Mac session for the maintainer's Mac agent: the pending pack-tree 
 2026-10-24 so that their Mac agent runs it: *"write something up for my mac agent, it will do what
 it can then lead me through the rest."* That is the explicit authorization
 [the native refresh design](../../design/macos-user-claude-refresh.md) and
-[the synthetic runbook](macos-user-claude-synthetic-measures.md) say real-login trials need,
+[the synthetic native coordination checks](../../reference/agent-credentials.md#synthetic-native-coordination-checks) say real-login trials need,
 within the limits in [the rules](#rules-for-the-agent). It is not a test: no automated suite runs
 any of this ([`AGENTS.md`](../../../AGENTS.md#testing), "No agent tests").
 

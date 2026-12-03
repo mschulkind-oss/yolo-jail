@@ -382,7 +382,10 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
 
 59. A human with a subscription login finishes [the credential-view runbook](runbooks/claude-credential-view-measures.md)
     for [Claude's login without interception](../design/claude-login-without-interception.md): its Mac half ran on
-    2026-10-24 and 2026-10-25, and the Linux parts and the rootless day remain. That releases
+    2026-10-24 and 2026-10-25, and the Linux parts and the rootless day remain (the no-secret synthetic native
+    coordination checks graduated into
+    [`agent-credentials.md`](../reference/agent-credentials.md#synthetic-native-coordination-checks); native vendor
+    and real-login trials remain separately authorized external work). That releases
     [`yolo host -- claude` joining the shared login](../reference/claude-oauth-interposition.md), notch convergence's
     last held item, and records one browser login and one shared expiry for
     [the OpenAI service](../reference/agent-credentials.md#openai-measured).
