@@ -5,10 +5,10 @@
 through the `fileSuggestion` key of `~/.claude/settings.json`.
 
 **Do not edit either of those two paths in place.** In a jail
-`~/.claude/bin/` is a read-only bind mount of the pack's own tree, so an edit
-fails outright; and `fileSuggestion` is a *managed* key, so a value written into
-`settings.json` by hand is re-asserted on the next boot. Both are symptoms of the
-same thing: the pack is the source of truth.
+`~/.claude/bin/file-suggestion.sh` is a read-only bind mount of the pack's own
+file, so an edit fails outright; and `fileSuggestion` is a *managed* key, so a
+value written into `settings.json` by hand is re-asserted on the next boot. Both
+are symptoms of the same thing: the pack is the source of truth.
 
 To change the finder's behavior, edit the pack and re-apply:
 

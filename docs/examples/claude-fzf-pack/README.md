@@ -68,16 +68,16 @@ $ cp -r docs/examples/claude-fzf-pack ~/.dotfiles/claude-fzf
 $ chmod +x ~/.dotfiles/claude-fzf/bin/file-suggestion.sh
 ```
 
-**2. Add it to `~/.config/yolo-jail/config.jsonc`** — user scope only; a
-workspace config cannot name a pack:
+**2. Add it to `~/.config/yolo-jail/config.toml`** — user scope only (a
+workspace config can only name shipped packs by bare name, and `yolo pack add`
+takes a shipped name or `source/pack`, not a `file://` address; `yolo pack add claude`
+adds the shipped `claude` pack):
 
-```jsonc
-{
-  "packs": [
-    "claude",
-    "file:///home/matt/.dotfiles/claude-fzf"
-  ]
-}
+```toml
+packs = [
+  "claude",
+  "file:///home/matt/.dotfiles/claude-fzf",
+]
 ```
 
 **3. Nothing to opt into: a pack ships its tools.** The executable stages
@@ -141,12 +141,12 @@ binaries it asserts. What it buys is the two things silence cost:
   capability the old no-declaration workaround gave up:
 
 ```console
-$ yolo host apply
-  requires   ✓ fd               present at /usr/bin/fd
-  requires   ✗ fzf              MISSING → brew install fzf
+$ yolo check-deps --no-manifest
+✓ fd               /usr/bin/fd
+✗ fzf              MISSING → brew install fzf
 ```
 
-Note the `nix` hint is kept here and was **dropped** from the six shipped agent packs. That
+Note the `nix` hint is kept here and was **dropped** from the shipped agent packs. That
 asymmetry is the rule, not an inconsistency: an agent CLI ships its own installer *and*
 updater, so the pack's own `via` is the better remedy; `fd`/`fzf` are ordinary third-party
 deps where the user's package manager is right and nixpkgs is current.
@@ -194,8 +194,8 @@ That last one is the point. Confirm the owner's mode is untouched:
 ```console
 $ yolo pack lint <pack dir> | grep config
   config-overlay claude/settings  contributes keys (owner still wins)   # ← this pack
-$ yolo config ls claude | grep settings
-  claude/settings  stateful     # ← still the claude pack's, still capturing edits
+$ yolo surface ls --all | grep claude/settings
+claude/settings   ~/.claude/settings.json   json   capture  ...        # ← still the claude pack's, still capturing edits
 ```
 
 #### This pack used to declare `config`, and that is worth knowing
@@ -248,7 +248,7 @@ the launch; the rest of the pack assumes claude already, its `files` and
 `config-overlay` both acting on claude's own directory and settings.
 
 **Worth including, for one specific reason:** both paths this pack owns are
-*traps for an agent that does not know they are managed*. `~/.claude/bin/` is a
+*traps for an agent that does not know they are managed*. `~/.claude/bin/file-suggestion.sh` is a
 read-only mount (an edit fails outright), and `fileSuggestion` is a `managed` key
 (a hand-written value is re-asserted next boot). An agent that reaches for either
 wastes a turn discovering this. The prose says "the pack is the source of truth,
@@ -291,12 +291,14 @@ after fix 1, a two-binary pack could not be expressed. It returns a slice now an
 the generator writes N launchers.
 
 **3. `program` was the only kind that carried `install_hints`** — and `program`
-means *"yolo installs this"*, which is not what this pack wants. Fixed 2026-08-03
-by the **`requires`** kind: presence-not-install, generates nothing, hints reach
-the host notch. That is the declaration this pack now makes, and the gap it closes
-is the one the old workaround left open — the pack carried no dependency
-declaration at all, so `yolo host apply` could not tell a host user to install
-`fd`/`fzf`, and the omission was invisible to anyone who did not know why.
+originally meant *"yolo installs this"*, which is not what this pack wants.
+Fixed 2026-08-03 by the **`requires`** kind (presence-not-install, generates
+nothing, hints reach the host notch), which was then collapsed back into
+`program` with no `via` on 2026-10-23 ([OQ-PS11](../../design/provisioner-sets.md#OQ-PS11)).
+That is the declaration this pack now makes, and the gap it closes is the one
+the old workaround left open — the pack carried no dependency declaration at all,
+so `yolo host apply` could not tell a host user to install `fd`/`fzf`, and the
+omission was invisible to anyone who did not know why.
 
 For the **host notch**, where nothing is baked, the tools genuinely may be
 missing, and now yolo says so with the command for your manager. The finder also
@@ -308,7 +310,9 @@ the script's `2>/dev/null` keeps it from spraying errors into the UI.
 ## Verification performed
 
 Re-verified after the `config-overlay` conversion (2026-08-02), against a fresh
-`./dist-go/linux-amd64/yolo` — not the baked launcher:
+`./dist-go/linux-amd64/yolo` — not the baked launcher (`apply --host` and
+`YOLO_REPO_ROOT` were the spellings on that date; `yolo host apply` replaced
+`apply --host`, and `YOLO_REPO_ROOT` is now retired):
 
 | # | Check | Result |
 |---|---|---|
@@ -320,7 +324,8 @@ Re-verified after the `config-overlay` conversion (2026-08-02), against a fresh
 
 That last line is the whole difference the conversion makes. Under Layout B the same
 key showed as `fileSuggestion → managed` with no record of *which* pack asserted it;
-now the sidecar attributes it, which is what `yolo config diff claude` reads out.
+now the sidecar attributes it, which `yolo surface ls` and `yolo surface render --explain`
+read out (`yolo config diff` moved to `yolo surface diff`, which reports captured in-jail edits).
 
 The guarded-posture check also passes: at the host notch,
 `skipDangerousModePermissionPrompt` is `false` and `permissions.defaultMode` is
@@ -353,7 +358,8 @@ claude-fzf: "rmw").
 
 ## Product findings from building this
 
-Reported, not fixed (they live in files under concurrent development):
+Historical findings from building this pack — the first three are now fixed, and
+the fourth remains a known limit of the surface table:
 
 1. **A `program` contribution shadows an image-provided binary and breaks it.**
    ~~The generated `~/.yolo-shims/<bin>` launcher precedes `/bin` on PATH~~ —
@@ -377,8 +383,10 @@ Reported, not fixed (they live in files under concurrent development):
    moved with it — `HonoredInstalls()` applies it **per contribution**, so a pack
    mixing an npm install with a curl-to-shell installer loses only the second.
    (A separate gap this exposed: `install_hints` lived only on `program`, which
-   *implies* an install. That is what the new `requires` kind fixes, and it is why
-   this pack can finally declare its deps at all.)
+   then *implied* an install. That is what the `requires` kind fixed on 2026-08-03,
+   later collapsed into `program` with no `via` on 2026-10-23 per
+   [OQ-PS11](../../design/provisioner-sets.md#OQ-PS11), and it is why this pack
+   can finally declare its deps at all.)
 3. **A dropped pack's staged tree is never cleared, so it keeps rendering.**
    `stagePacks` clears only the `_official` subtree
    (`internal/cli/run/packs.go`); a *configured* pack's staging dir at
@@ -393,8 +401,10 @@ Reported, not fixed (they live in files under concurrent development):
    rewritten around this finding, and the shared staging dir is gone: each launch
    stages a new tree of its own, so a dropped pack is simply absent from the next
    launch's tree ([per-launch pack trees, OQ-PK2](../../reference/pack-system.md#oq-pk2)).
-4. **`yolo config ls` cannot show a configured pack's surface mode.** It merges
-   *embedded* packs only (documented in `internal/cli/surfaces.go`), so the
-   `stateful`-vs-`rmw` question this pack used to turn on is not answerable from
-   `config ls` for a `file://` pack — `pack lint` is the working check. Worth
-   knowing before pointing a user at `config ls` to verify R1.
+4. **`yolo surface ls` cannot show a configured pack's surface mode.** Its surface
+   table merges *embedded* packs only (documented in `internal/cli/surfaces.go`; the
+   command was formerly `yolo config ls`), so the `capture`-vs-`rmw` question this
+   pack used to turn on is not answerable from the surface table for a `file://`
+   pack — `pack lint` is the working check (though `yolo surface ls` does list
+   configured packs' `config-overlay` and `config-list` contributions below the
+   table). Worth knowing before pointing a user at `surface ls` to verify R1.
