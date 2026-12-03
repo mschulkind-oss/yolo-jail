@@ -142,6 +142,11 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 			// shipped text the `[repos.<name>]` table and `yolo allow github read`. The third is the
 			// working set's cells (github-write-scopes.md GW-D42): its members' comments and edits run
 			// unasked, an approval asks. Only those phrases may differ.
+			if key == "aws-auth__aws-auth" && want.HostDaemon != nil {
+				// aws-auth gained --launch-input {launch_input} and LaunchInput after the legacy JSON snapshot.
+				want.HostDaemon.Cmd = append(append([]string(nil), want.HostDaemon.Cmd...), "--launch-input", "{launch_input}")
+				want.HostDaemon.LaunchInput = "provider-model-allowlist"
+			}
 			if key == "github__github-broker" {
 				canonical := strings.NewReplacer(
 					"any its config lists under brokered.github.repos", "any its config names in a [repos.<name>] table",

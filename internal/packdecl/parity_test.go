@@ -543,9 +543,9 @@ func assertContributionParity(t *testing.T, reader string, old, got *Manifest) {
 			t.Errorf("%s MCPAuth declaration differs: legacy=%#v grouped=%#v", reader, old.MCPAuth, got.MCPAuth)
 		}
 	}
-	// Managed native bundles have deliberately no legacy JSON spelling. Their
-	// strict/use/tolerant TOML parity is pinned by mcpsigninbundle_test.go.
-	legacyKinds := len(KnownKinds()) - 1
+	// Managed native bundles and directory contributions have deliberately no legacy JSON
+	// spelling. Their TOML parity is pinned by their dedicated tests.
+	legacyKinds := len(KnownKinds()) - 2
 	if len(seen) != legacyKinds {
 		t.Errorf("fixture covers %d legacy kinds, current schema has %d: seen=%v", len(seen), legacyKinds, seen)
 	}

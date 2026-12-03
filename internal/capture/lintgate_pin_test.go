@@ -63,6 +63,8 @@ var unanalyzedFiles = map[string]string{
 		"publication instead of an unsafe overwrite or copy: only Linux and Darwin are " +
 		"shipped and linted. This is a refusal-only completeness arm, not an implementation " +
 		"for an unsupported target.",
+	"internal/cli/run/proxy_other.go": "`!linux && !darwin` is the completeness arm of the " +
+		"run-pipeline PTY proxy constraint set, not a shipped target.",
 }
 
 // repoRootDir locates the checkout from this test file's compile-time path.

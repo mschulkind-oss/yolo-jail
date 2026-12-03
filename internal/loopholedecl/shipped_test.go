@@ -642,6 +642,7 @@ func TestShippedAWSAuthFields(t *testing.T) {
 		"--socket", "{socket}",
 		"--state-file", "{state}/credentials.json",
 		"--settings", "{settings}",
+		"--launch-input", "{launch_input}",
 	}
 	if m.HostDaemon == nil || !reflect.DeepEqual(m.HostDaemon.Cmd, wantCmd) {
 		t.Fatalf("host_daemon = %+v, want cmd %v", m.HostDaemon, wantCmd)

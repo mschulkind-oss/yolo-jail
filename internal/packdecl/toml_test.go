@@ -521,8 +521,8 @@ compact_at = 200_000
 }
 
 func TestGroupedKindNamesCoverAllLiveKinds(t *testing.T) {
-	if got := len(KnownKinds()); got != 25 {
-		t.Fatalf("live kind count = %d, want 25", got)
+	if got := len(KnownKinds()); got != 26 {
+		t.Fatalf("live kind count = %d, want 26", got)
 	}
 	for _, kind := range KnownKinds() {
 		group := strings.ReplaceAll(string(kind), "-", "_")

@@ -84,9 +84,9 @@ func TestTheFetchJoinsTextModelsWithTheirProfilesAndAWSsMaker(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []BedrockModel{
-		{ID: "us.anthropic.claude-test-v1", Vendor: "anthropic", Name: "US Claude Test"},
-		{ID: "mistral.test-v1", Vendor: "mistral ai", Name: "Mistral Test"},
-		{ID: "openai.gpt-test-1:0", Vendor: "openai", Name: "gpt test"},
+		{ID: "us.anthropic.claude-test-v1", Vendor: "anthropic", Name: "US Claude Test", Kind: "inference-profile", BackingModels: []string{"anthropic.claude-test-v1"}},
+		{ID: "mistral.test-v1", Vendor: "mistral ai", Name: "Mistral Test", Kind: "foundation-model"},
+		{ID: "openai.gpt-test-1:0", Vendor: "openai", Name: "gpt test", Kind: "foundation-model"},
 	}
 	if !reflect.DeepEqual(list.Models, want) {
 		t.Errorf("models = %+v\nwant     %+v", list.Models, want)
@@ -220,11 +220,11 @@ func TestTheJoinCarriesAWSsLifecycleAndProfileDates(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []BedrockModel{
-		{ID: "anthropic.claude-3-haiku-20240307-v1:0", Vendor: "anthropic", Name: "Claude 3 Haiku", Legacy: true},
+		{ID: "anthropic.claude-3-haiku-20240307-v1:0", Vendor: "anthropic", Name: "Claude 3 Haiku", Legacy: true, Kind: "foundation-model"},
 		{ID: "us.anthropic.claude-3-haiku-20240307-v1:0", Vendor: "anthropic", Name: "US Claude 3 Haiku",
-			Legacy: true, Created: "2024-08-08T18:28:37Z"},
+			Legacy: true, Created: "2024-08-08T18:28:37Z", Kind: "inference-profile", BackingModels: []string{"anthropic.claude-3-haiku-20240307-v1:0"}},
 		{ID: "us.anthropic.claude-opus-5-5", Vendor: "anthropic", Name: "US Claude Opus 5.5",
-			Created: "2026-05-01T10:00:00Z"},
+			Created: "2026-05-01T10:00:00Z", Kind: "inference-profile", BackingModels: []string{"anthropic.claude-opus-5-5"}},
 	}
 	if !reflect.DeepEqual(list.Models, want) {
 		t.Errorf("models = %+v\nwant     %+v", list.Models, want)
