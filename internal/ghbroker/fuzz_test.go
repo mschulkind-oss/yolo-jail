@@ -161,6 +161,16 @@ func checkScopeDecision(t *testing.T, argv []string, field string) {
 	if len(d.Argv) == 0 {
 		t.Fatalf("gh %q: %s with nothing to run", argv, d.Outcome)
 	}
+	// A standing decision is a read-only one (SetReadOnly): the oracle's reading of what the call
+	// sends, from the argv as given and from the argv the broker would run, must be no write.
+	if d.Outcome == OutcomeStanding {
+		if d.Set != SetReadOnly {
+			t.Fatalf("gh %q: standing under the %q set, not %q", argv, d.Set, SetReadOnly)
+		}
+		if ghWrites(argv) || ghWrites(d.Argv) {
+			t.Fatalf("gh %q runs %q under the read-only set (%s), yet it writes", argv, d.Argv, d.Set)
+		}
+	}
 	r := ghReach(d.Argv)
 	switch {
 	case r.problem != "":
@@ -454,6 +464,118 @@ func ghReach(argv []string) reach {
 
 type flagValue struct{ long, value string }
 
+// oracleWriteVerbs are the last words of the gh commands that change something on GitHub, or
+// run code or open a channel through it, kept apart from the classifier's tables on purpose.
+var oracleWriteVerbs = map[string]bool{
+	"add": true, "archive": true, "cancel": true, "clear-cache": true, "close": true,
+	"comment": true, "copy": true, "cp": true, "create": true, "delete": true, "delete-asset": true,
+	"disable": true, "edit": true, "enable": true, "exec": true, "field-create": true,
+	"field-delete": true, "fork": true, "forward": true, "import": true, "install": true,
+	"item-add": true, "item-archive": true, "item-create": true, "item-delete": true,
+	"item-edit": true, "link": true, "lock": true, "login": true, "logout": true,
+	"mark-template": true, "merge": true, "pin": true, "publish": true, "ready": true,
+	"rebuild": true, "refresh": true, "remove": true, "rename": true, "reopen": true,
+	"rerun": true, "review": true, "revert": true, "run": true, "set": true, "set-default": true,
+	"setup-git": true, "stop": true, "switch": true, "sync": true, "transfer": true,
+	"unarchive": true, "unlink": true, "unlock": true, "unpin": true, "update": true,
+	"update-branch": true, "upgrade": true, "upload": true,
+}
+
+// ghWrites reads an argv as gh would, and says whether it changes something on GitHub. It reads
+// the argv as given as well as the canonical one, so it needs no canonical spelling: short
+// flags, bundles, `--` and every spelling of a method. A command it cannot resolve runs nothing.
+func ghWrites(argv []string) bool {
+	k := 0
+	path := ""
+	for k < len(argv) && !strings.HasPrefix(argv[k], "-") {
+		next := argv[k]
+		if path != "" {
+			next = path + " " + argv[k]
+		}
+		if grammar[next] == nil {
+			break
+		}
+		path = next
+		k++
+	}
+	if path == "" || isGroup(path) {
+		return false
+	}
+	words := strings.Fields(path)
+	verb := words[len(words)-1]
+	rest := argv[k:]
+	switch path {
+	case "api":
+		return apiWrites(rest)
+	case "label clone":
+		return true
+	case "issue develop":
+		for _, tok := range rest {
+			if tok == "--" {
+				break
+			}
+			if tok == "--list" || strings.HasPrefix(tok, "--list=") ||
+				(!strings.HasPrefix(tok, "--") && strings.HasPrefix(tok, "-") && strings.Contains(tok[1:], "l")) {
+				return false
+			}
+		}
+		return true
+	}
+	return oracleWriteVerbs[verb]
+}
+
+// apiWrites reads `gh api`'s flags: the last method wins, and a field or an --input makes gh send
+// a POST unless the method says GET or HEAD.
+func apiWrites(args []string) bool {
+	method := ""
+	body := false
+	for i := 0; i < len(args); i++ {
+		tok := args[i]
+		switch {
+		case tok == "--":
+			i = len(args)
+		case strings.HasPrefix(tok, "--"):
+			name, val, hasEq := strings.Cut(tok[2:], "=")
+			takes := map[string]bool{"method": true, "field": true, "raw-field": true, "input": true,
+				"header": true, "jq": true, "template": true, "preview": true, "hostname": true,
+				"cache": true}[name]
+			if takes && !hasEq && i+1 < len(args) {
+				i++
+				val = args[i]
+			}
+			switch name {
+			case "method":
+				method = strings.ToUpper(val)
+			case "field", "raw-field", "input":
+				body = true
+			}
+		case strings.HasPrefix(tok, "-") && tok != "-":
+			for j := 1; j < len(tok); j++ {
+				c := tok[j]
+				if !strings.ContainsRune("XfFHqtp", rune(c)) {
+					continue
+				}
+				val := strings.TrimPrefix(tok[j+1:], "=")
+				if j+1 == len(tok) && i+1 < len(args) {
+					i++
+					val = args[i]
+				}
+				switch c {
+				case 'X':
+					method = strings.ToUpper(val)
+				case 'f', 'F':
+					body = true
+				}
+				break
+			}
+		}
+	}
+	if method != "" {
+		return method != "GET" && method != "HEAD"
+	}
+	return body
+}
+
 // apiReach reads a `gh api` endpoint as gh builds its URL (https://api.github.com/ plus the
 // endpoint with one leading / trimmed; the endpoint used whole when it carries ://; `graphql`
 // sent to the GraphQL endpoint) and as a server might read the path gh sends: split then
@@ -679,6 +801,47 @@ func TestTheFuzzOracleCatchesWhatItIsFor(t *testing.T) {
 		r := ghReach(argv)
 		if r.problem != "" || r.account || (len(r.repos) == 0 && !r.scopeFree) {
 			t.Errorf("the oracle reads %q as out of scope (%+v)", argv, r)
+		}
+	}
+}
+
+// The write oracle is only worth something if it catches what it is for.
+func TestTheWriteOracleCatchesWhatItIsFor(t *testing.T) {
+	for _, argv := range [][]string{
+		{"pr", "comment", "--repo=o/r", "1"},
+		{"issue", "create", "--repo=o/r"},
+		{"issue", "develop", "--repo=o/r", "1"},
+		{"label", "clone", "--repo=o/r", "x/y"},
+		{"api", "repos/o/r/issues", "-X", "POST"},
+		{"api", "repos/o/r/issues", "-XDELETE"},
+		{"api", "repos/o/r/issues", "-iXPATCH"},
+		{"api", "repos/o/r/issues", "--method", "put"},
+		{"api", "repos/o/r/issues", "--method=GET", "--method=POST"},
+		{"api", "repos/o/r/issues", "-f", "a=b"},
+		{"api", "repos/o/r/issues", "-fa=b"},
+		{"api", "repos/o/r/issues", "--raw-field=a=b"},
+		{"api", "repos/o/r/issues", "--field", "a=b"},
+		{"api", "repos/o/r/issues", "--input=-"},
+		{"api", "graphql", "-f", "query=x"},
+	} {
+		if !ghWrites(argv) {
+			t.Errorf("the write oracle reads %q as a read", argv)
+		}
+	}
+	for _, argv := range [][]string{
+		{"pr", "view", "--repo=o/r", "1"},
+		{"issue", "develop", "--list", "--repo=o/r", "1"},
+		{"issue", "develop", "-l", "--repo=o/r", "1"},
+		{"api", "repos/o/r/issues"},
+		{"api", "repos/o/r/issues", "-X", "GET", "-f", "a=b"},
+		{"api", "repos/o/r/issues", "--method=head", "--input=-"},
+		{"api", "repos/o/r/issues", "-XGET", "-fa=b"},
+		{"api", "repos/o/r", "--", "-X", "POST"},
+		{"auth", "status"},
+		{"--version"},
+	} {
+		if ghWrites(argv) {
+			t.Errorf("the write oracle reads %q as a write", argv)
 		}
 	}
 }

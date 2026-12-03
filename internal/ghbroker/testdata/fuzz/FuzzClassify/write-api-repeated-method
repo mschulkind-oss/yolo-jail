@@ -1,0 +1,3 @@
+go test fuzz v1
+string("api\x00-X\x00GET\x00-X\x00POST\x00repos/o/r/issues")
+string("o/r")

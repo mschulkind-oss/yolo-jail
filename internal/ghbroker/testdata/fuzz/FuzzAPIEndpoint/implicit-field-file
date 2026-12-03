@@ -1,0 +1,4 @@
+go test fuzz v1
+string("repos/o/r/issues")
+string("")
+string("body=@/etc/passwd")
