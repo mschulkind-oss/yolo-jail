@@ -199,7 +199,7 @@ or opportunistic filler when higher-milestone lanes are idle.
     N7 ran on Linux; Mac witnesses W-GSS1–3 remain.
 
 27. [Host `yolo check` warnings for old `pi` and leftover `mcp-adapter.json` (`MC-D1`)](../reference/mcp-configuration.md#MC-D1) —
-    small advisory check; runs after milestone builds.
+    built and graduated (pinned by unit tests; live LSP, Chrome DevTools, and AgentCore gateway checks remain in items 61–62).
 
 28. [Enable profile-served daemons on attach (`AD-D7`)](../design/attach-daemon-activation.md#decision-ledger) —
     settled for additive container daemon activation without ending sibling sessions.
