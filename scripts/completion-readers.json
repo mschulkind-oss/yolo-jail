@@ -5947,7 +5947,6 @@
 "docs/design/pack-buildable-programs.md",
 "docs/design/pack-conventions.md",
 "docs/design/pack-files-for-agent-state.md",
-"docs/design/pack-manifests.md",
 "docs/design/per-session-profiles.md",
 "docs/design/pi-extension-store-builds.md",
 "docs/design/pi-host-openai-auth.md",

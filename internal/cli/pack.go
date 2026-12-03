@@ -512,7 +512,7 @@ func scaffoldBriefingRel(name string) string {
 
 // scaffoldManifestTOML is the pack.toml `pack init` writes: the pack's name and a description to
 // replace, and nothing a folder already says. The folders (briefing/, skills/) are the pack; the
-// manifest exists for what a folder cannot say (docs/design/pack-manifests.md §3). A string, not a
+// manifest exists for what a folder cannot say (docs/reference/pack-system.md#no-manifest-at-all). A string, not a
 // struct, so the comments reach the author; strict packdecl.DecodeTOML pins it.
 func scaffoldManifestTOML(name string) string {
 	quoted, _ := json.Marshal(name) // a JSON string is a valid TOML basic string, and a directory name may carry a quote

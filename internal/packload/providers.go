@@ -1635,7 +1635,7 @@ func shippedProviderEntry(prov packdecl.ProviderContribution) *jsonx.OrderedMap 
 		}
 		entry.Set("models", models)
 	}
-	// A `pack.toml`'s readable rows and its `every_model` (pack-manifests.md §4), in their own
+	// A `pack.toml`'s readable rows and its `every_model` (docs/reference/pack-system.md#grouped-pack-toml), in their own
 	// shape under the keys a user's entry spells them, so the user layer merges over them per
 	// field; lowerReadableModels lowers both once the layers are composed. A pack that writes
 	// neither (every shipped pack) composes exactly as before.

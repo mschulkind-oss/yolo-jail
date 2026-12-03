@@ -7,8 +7,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
 
-// everyModelKey is a provider's facts for every one of its models (docs/design/pack-manifests.md
-// §4, docs/reference/config/rulings.md#RC-D29).
+// everyModelKey is a provider's facts for every one of its models (docs/reference/pack-system.md#grouped-pack-toml,
+// docs/reference/config/rulings.md#RC-D29).
 const everyModelKey = "every_model"
 
 // legacyOnlyModelKeys are the object-form keys only the legacy model vocabulary spells

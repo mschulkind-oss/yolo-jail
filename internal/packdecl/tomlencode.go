@@ -11,7 +11,7 @@ import (
 )
 
 // The grouped-TOML ENCODER: the inverse of DecodeTOML, so `yolo pack migrate` can rewrite a
-// legacy pack.json as the grouped manifest docs/design/pack-manifests.md §2–§5 shows, and a
+// legacy pack.json as the grouped manifest docs/reference/pack-system.md#grouped-pack-toml shows, and a
 // test can pin DecodeTOML(EncodeTOML(m)) against m for every manifest yolo ships.
 //
 // The shape it writes, decided here rather than in the design (whose examples it follows):
@@ -23,7 +23,7 @@ import (
 //     instead of a `"kind"` key in every entry. It is NOT a re-sort by kind — declaration order
 //     is the fold's later-wins order (OverlayContributions), and DecodeTOML restores it from
 //     document position, so the encoder keeps it.
-//   - Obvious defaults unwritten (pack-manifests.md §6 principle 5): no install hint equal to
+//   - Obvious defaults unwritten (docs/reference/pack-system.md#manifest-principles-m1-m5): no install hint equal to
 //     the bin, `run` equal to `bin` on a pack-tree program, `scope = "workspace"`, and a
 //     `config` surface's codec when its path's extension implies it.
 //   - `replace = true` wherever a legacy contribution's REPLACING semantics would otherwise
@@ -58,7 +58,7 @@ type TOMLLine struct {
 type EncodeOptions struct {
 	// KeepInstallHints writes every manager a legacy install_hints names as its own `install`
 	// entry instead of folding the ones equal to the bin or a shared `default`. Shipped packs
-	// keep the per-manager form (pack-manifests.md §6 principle 5), because each hint's source
+	// keep the per-manager form (docs/reference/pack-system.md#manifest-principles-m1-m5), because each hint's source
 	// citation sits on its own manager's line.
 	KeepInstallHints bool
 }
@@ -533,7 +533,7 @@ func encodeProgramFields(label string, fields *jsonx.OrderedMap, sources map[str
 }
 
 // foldInstall returns the grouped `install` value for one program's hints, or nil when every
-// manager's package is the bin (the reader's default, pack-manifests.md §4, "default to the bin
+// manager's package is the bin (the reader's default, docs/reference/pack-system.md#grouped-pack-toml, "default to the bin
 // name"). A manager the legacy hints do not name has NO hint, and the grouped reader would give
 // it the bin, so it is written `false` — per manager, or as `default = false` when that is what
 // most managers share, or as `install = false` when no manager has one.

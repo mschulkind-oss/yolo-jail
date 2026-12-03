@@ -204,7 +204,7 @@ rebound. No roots are dropped or source identities migrated. See [RC-D73](ruling
 ## What the config is not
 
 - **Not a custom format, and not code.** TOML carries the shape; a manifest is data
-  ([`pack-manifests.md`](../../design/pack-manifests.md)).
+  ([`pack-system.md`](../pack-system.md#grouped-pack-toml)).
 - **Not a second approval path.** Which scope may hold which key, and what the config-change
   prompt approves, are the gate's ([`config-safety.md`](../config-safety.md)).
 - **Not migrated automatically.** A launch offers the conversion; a person answers.

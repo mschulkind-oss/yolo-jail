@@ -5,6 +5,7 @@ verified_commit: f491d192
 covers:
   - internal/packdecl/
   - internal/packload/
+  - internal/packmigrate/
   - internal/packstage/
   - internal/packoverlay/
   - internal/packsrc/
@@ -94,6 +95,12 @@ UNMEASURED: no real host has run a posture list.
 The compose-engine section's [`workspace` bullet](#config-surfaces-and-the-compose-engine)
 was added on 2026-10-01, read against `d4e435a3`; it describes a slot nothing fills, so there is
 nothing to observe running.
+The [conventional directories](#no-manifest-at-all), [grouped `pack.toml` shape](#grouped-pack-toml),
+[manifest migration](#pack-manifest-migration), [manifest principles](#manifest-principles-m1-m5),
+and rulings [`OQ-M1`](#OQ-M1)–[`OQ-M4`](#OQ-M4) and [`MN-D1`](#MN-D1) graduated from
+`docs/design/pack-manifests.md` on 2026-12-03, checked against `d6e0b8df6` (every shipped pack
+under `packs/` is `pack.toml` and every shipped loophole manifest is `loophole.toml`; no
+`pack.json` or loophole `manifest.jsonc` remains in `packs/`).
 
 A **pack** is a directory of jail configuration — skills, briefing prose, composed config
 files, environment variables, and optionally a tool to install — that yolo delivers into
@@ -268,18 +275,47 @@ A pack is a directory. Nothing in it is mandatory.
 
 ```
 my-pack/
-├── pack.toml      # optional — the manifest (a legacy pack.json is still read; `yolo pack migrate` converts it)
+├── home/          # optional — laid into $HOME file by file; merges with other packs' files
+├── overlays/      # optional — <surface>[@<profile>].<ext>, in the agent's own format
 ├── briefing/      # optional — every *.md directly inside is prose for every agent
 │   └── house-rules.md
+├── skills/        # optional — one dir per skill, each with a SKILL.md
+│   └── rust-review/
+│       └── SKILL.md
+├── patches/       # optional — patch series for a source fork or patched extension
 ├── derive.lua     # optional — Lua producers for config dynamic layers
-└── skills/        # optional — one dir per skill, each with a SKILL.md
-    └── rust-review/
-        └── SKILL.md
+├── README.md      # optional — its first line is the description when pack.toml omits one
+└── pack.toml      # optional — only what the folders above cannot say (legacy pack.json still read; `yolo pack migrate` converts it)
 ```
 
-The zero-ceremony pack — a `briefing/` directory plus a `skills/` tree, no manifest — is a
-complete, useful pack: house rules and a skill corpus applied in every jail. `yolo pack
-init` scaffolds exactly this.
+The zero-ceremony pack — a `briefing/` directory plus a `skills/` tree, or `home/` and `overlays/`
+alone, with no manifest — is a complete, useful pack: house rules, skills, home files, and agent
+settings applied in every jail. `yolo pack init` scaffolds the basic shape.
+
+<a id="no-manifest-at-all"></a>
+
+### No manifest at all: conventional directories
+
+Approved as convention C6 ([`config/user-config.md`](config/user-config.md#lines-you-never-write),
+[OQ-RC19](config/rulings.md#OQ-RC19)): a pack's folders say what it is, and `pack.toml` is only
+for what a folder cannot say — a program to install, a source to fetch and patch, a build, a
+provider or model declaration, or a loophole.
+
+- **`home/`** (`internal/packload/conventions.go`): every regular file under `home/` is laid into
+  `$HOME` file by file, lowering to per-file `files` contributions. Unlike a directory-level
+  `files` entry (which mounts read-only over its whole destination and collides if two packs claim
+  the same folder), `home/` merges file by file with other packs' files. Symlinks escaping the
+  pack root and non-regular entries are refused during discovery.
+- **`overlays/`** (`internal/packload/conventions.go`): direct regular files named
+  `<surface>[@<profile>].<ext>` (for example `pi-settings.jsonc` or
+  `claude-settings@bedrock.jsonc`), written in the agent's own format rather than wrapped in a
+  manifest object. An optional `@<profile>` suffix profile-gates the overlay. Subdirectories and
+  symlinks under `overlays/` are refused.
+- **`README.md`**: when the pack has no manifest (or its manifest omits `description`), the first
+  line of `README.md` supplies the pack's description (`internal/packload/conventions.go`).
+- **`briefing/`**, **`skills/`**, and **`patches/`**: conventional prose, skills, and patch
+  trees. For pi specifically, a pack can also deliver an extension/theme/prompt tree in one line
+  as a [pi package](#pi-packages) ([`OQ-PR1`](#oq-pr1)).
 
 <a id="briefing-directory"></a>**`briefing/` is the conventional prose source**
 (`packdecl.DefaultBriefingDir`), and it is a directory of files rather than one file
@@ -421,8 +457,10 @@ that merely leaves out a part it could ship never fails either check.
 
 ## The manifest
 
-`pack.toml` (or the legacy `pack.json`, still read) carries a handful of per-pack facts plus one list
-of typed contributions; `yolo pack migrate <path>` rewrites a local pack's `pack.json` as `pack.toml`.
+`pack.toml` (or the legacy `pack.json` / `pack.jsonc`, still read for the transition window)
+carries per-pack metadata plus typed contributions grouped by kind (`[[program]]`, `[[overlay]]`,
+`[providers.<id>]`, etc.); legacy manifests carry one flat `contributes` list of `{kind, …}`
+objects, and `yolo pack migrate <path>` converts them.
 Every field is optional; a pack with no manifest behaves as an empty manifest. The authoring decode
 is strict (`DisallowUnknownFields`) and reports *every* problem, not the first, so a typo in
 one contribution does not mask a second; a launch skips what this build cannot read instead
@@ -431,8 +469,8 @@ one contribution does not mask a second; a launch skips what this build cannot r
 | Top-level key | What it is |
 | :--- | :--- |
 | `name` | informational — **not** the pack's effective name (below) |
-| `description` | prose for `yolo pack ls` |
-| `contributes` | the pack's effects: one list of typed contributions, each with a `kind` |
+| `description` | prose for `yolo pack ls` (defaults to the first line of `README.md` when omitted) |
+| `[[<kind>]]` / `[providers.<id>]` | grouped TOML contributions (`contributes` in legacy `pack.json`), in declaration order |
 | `skills_tier` | `namespaced` delivers a wrapped plugin whole; at the default its skills arrive alone and its hooks and MCP servers are refused by name. It never changes a name ([pack names](#delivered-names), [PN-D9](#PN-D9), [PN-D14](#PN-D14)) |
 | `supersedes` | the pack's claim that a [capability](#capabilities-and-supersession)'s job no longer needs doing |
 | `needs` | [conditional pack dependency](#needs--conditional-pack-dependency): another pack joins the launch when a condition holds |
@@ -449,7 +487,7 @@ rejected as a kind by `TestSupersedesIsNotAContributionKind`.
 > `packs` entry that selected the pack (its explicit `name`, else the last segment of its
 > source address), or for a pack yolo ships, its directory under `packs/`. The effective
 > name is both what the staging directory derives from and the handle `yolo pack ls` prints
-> and `yolo pack explain` takes — fixed from the config line alone, before any `pack.json`
+> and `yolo pack explain` takes — fixed from the config line alone, before any manifest
 > is read and before a git source is fetched, so the manifest cannot supply it. The
 > **staging directory** is `PackEntry.Slug`'s escaping of that name, and it — not the name —
 > is what a `reads-host` grant with no `into` is mounted under, because it is the only
@@ -457,27 +495,130 @@ rejected as a kind by `TestSupersedesIsNotAContributionKind`.
 > equal to its directory so the two cannot drift
 > (`packload.TestEmbeddedPackManifestNamesMatchTheirDirs`).
 
-```jsonc
-{
-  "name": "claude",
-  "contributes": [
-    { "kind": "program", "bin": "claude", "via": "installer", "url": "https://claude.ai/install.sh" },
-    { "kind": "skills",  "from": "skills", "into": ".claude/skills" }
-    // ...
-  ]
-}
+```toml
+description = "Example pack with a program, an overlay, and a provider."
+
+[[program]]
+bin = "fd"
+install = { apt = "fd-find", dnf = "fd-find" }   # package defaults to bin name unless a manager differs
+
+[[overlay]]
+surface = "claude/settings"
+set.fileSuggestion = { type = "command", command = "~/.claude/bin/file-suggestion.sh" }
 ```
 
-Each contribution has a required `kind` drawn from a closed set core owns, plus the fields
-that kind uses. The struct is a flat superset — a contribution carries only the fields its
-kind reads, and a field belonging to another kind is **refused by name** rather than
-ignored, because a field that is silently never read is a declaration that does nothing
-with nothing to say why.
+Each contribution has a `kind` drawn from a closed set core owns (the `[[<kind>]]` table name in
+grouped `pack.toml`, or the `"kind"` field in legacy `pack.json`), plus the fields that kind uses.
+The struct is a flat superset — a contribution carries only the fields its kind reads, and a field
+belonging to another kind is **refused by name** rather than ignored, because a field that is
+silently never read is a declaration that does nothing with nothing to say why.
 
 **Every path is relative and points into `$HOME` or the pack.** Absolute paths, `..`
 segments, and `:` are rejected as a security property, not a style rule: a pack —
 especially a fetched one — naming `/etc/shadow` or `../../` must never validate. This check
 runs on every path-bearing field of every kind.
+
+<a id="grouped-pack-toml"></a>
+
+### Grouped `pack.toml`, defaults, and additive semantics
+
+Ruled on 2026-10-25 ([OQ-RC2](config/rulings.md#OQ-RC2), [OQ-RC19](config/rulings.md#OQ-RC19))
+and built by 2026-10-30 (`internal/packdecl/toml.go`, `tomlencode.go`, `internal/packload/modelrows.go`):
+
+- **Grouped by kind, in declaration order.** Each contribution is written under `[[<kind>]]`
+  (`[[program]]`, `[[overlay]]`, `[[files]]`, `[[autonomy]]`, etc.), and providers are keyed by
+  id under `[providers.<id>]` ([RC-D69](config/rulings.md#RC-D69); legacy `[[provider]] name =`
+  and `[[profile]]` are still read for the transition window). Declaration order is preserved from
+  document position so later-wins folds stay deterministic.
+- **Contributions state only what they change; `replace = true` opts into replacing.** In grouped
+  TOML, lists (such as launch flags) append and objects merge by default; writing `replace = true`
+  replaces the earlier list or value instead.
+- **Unwritten defaults and `false` / `unset`** ([OQ-RC19](config/rulings.md#OQ-RC19),
+  [RC-D25](config/rulings.md#RC-D25)):
+  - `install` on `[[program]]`: omitted defaults to the `bin` name for every package manager;
+    `install = "ripgrep"` sets one package name for every manager; a table names only managers
+    that differ, with `default` for the rest. `install = false`, `install = { default = false, … }`,
+    or `install.<manager> = false` declares no install hint for that manager. Shipped packs keep
+    the per-manager form so every hint cites its source (`installhintsources_test.go`).
+  - `codec` defaults from the surface path's extension; `scope` defaults to `"workspace"`; `run`
+    defaults to `bin` on pack-tree programs.
+  - `options.<name> = false` declares a provider option with no default (legacy JSON's `null`;
+    `""` remains a real default).
+  - `unset = ["/tui/notice"]` on a config surface row lists keys its `managed` patch deletes, as
+    RFC 6901 JSON Pointers.
+- **A model declared once, for every agent** ([OQ-RC19](config/rulings.md#OQ-RC19),
+  [RC-D29](config/rulings.md#RC-D29)):
+  `[providers.<id>.every_model]` carries provider-wide defaults (`api`, `thinking`, `accepts`,
+  `max_tokens`, etc.) and `[providers.<id>.models."<id>"]` declares each model row once. A twin
+  row (`twin_of = "<base>"`, optionally with `compact_at`) inherits every fact of the named base
+  row and sends the base's wire id, with `compact_at` setting the compaction window over
+  `context`. `packload.ComposeProviders` (`internal/packload/modelrows.go`, `readablemodels.go`)
+  lowers readable rows and `every_model` into the alias map and flat facts every derive reads
+  (layered catalog → `every_model` → row).
+- **Filtered `[[files]]` list form:** when a folder should not mirror `$HOME` under `home/`,
+  `[[files]]` accepts `only = [...]` so one entry selects specific files from a source directory.
+
+<a id="pack-manifest-migration"></a>
+
+### Migrating legacy manifests (`yolo pack migrate`)
+
+Ruled on 2026-10-25 ([OQ-RC5](config/rulings.md#OQ-RC5)): manifests move in the same transition
+window as configs, with `yolo pack migrate <path>` running beside `yolo config migrate`
+(`internal/packmigrate/`, `internal/cli/packmigrate.go`).
+
+- `yolo pack migrate <path>` rewrites a legacy `pack.json` / `pack.jsonc` to grouped `pack.toml`
+  (and rewrites legacy `[[provider]]` / `[[profile]]` spellings in an existing `pack.toml` in
+  place per [RC-D69](config/rulings.md#RC-D69)), preserves comments, moves plain-copy `files`
+  entries into `home/` or a pi package folder, and uses `git mv` inside a git checkout so history
+  follows.
+- Every shipped pack under `packs/` is `pack.toml` and every shipped loophole manifest is
+  `loophole.toml` ([RC-D28](config/rulings.md#RC-D28)).
+- Legacy `pack.json` / `pack.jsonc` and loophole `manifest.jsonc` remain readable during the
+  transition window, with `yolo check` advising `yolo pack migrate <path>`
+  (`internal/cli/check/packmigrateadvice.go`). Once the old reader retires, a local legacy pack is
+  refused naming `yolo pack migrate` and a fetched one naming the author's migration and the fork
+  ([OQ-RC8](config/rulings.md#OQ-RC8)).
+
+<a id="manifest-principles-m1-m5"></a>
+
+### Manifest principles (M1–M5 and authoring rules)
+
+Authoring principles for `pack.toml` and pack directories:
+
+1. **A folder is the declaration.** A manifest names only what a folder cannot.
+2. **Big content lives in its own file, in its owner's format.** An overlay body is pi's or
+   claude's settings, not yolo's.
+3. **A contribution states only what it changes.** Lists add and objects merge; `replace = true`
+   says otherwise.
+4. **A model is declared once, in yolo's shape, for every agent.**
+5. **The obvious is not written.** No install hint when the package is the bin name; `codec` from
+   the extension; `scope = "workspace"` and `run = bin` as defaults. Shipped packs keep the
+   per-manager form, which keeps the test that every shipped hint cites its source.
+6. **A pack is named by where it comes from**, never by its manifest
+   ([`config/user-config.md`](config/user-config.md#packs-and-naming-a-pack-that-is-not-shipped)).
+
+Manifest-language principles **M1–M5** (from the 2026-09-20 manifest-language analysis, kept intact
+under the 2026-10-25 TOML ruling):
+
+- **M1. A declaration is inert data, never an effect.** The origin gate rests on it
+  ([`trust-paths.md`](../design/trust-paths.md)): a pack that could run at boot would make
+  shipping content and executing code one grant.
+- **M2. The claim enumeration is total.** Compression removes repetition, never a distinct fact:
+  deriving a value a pack already states removes redundancy; dropping a `mount` because a pack
+  "conventionally" mounts something removes a claim and is forbidden in every syntax.
+- **M3. No bespoke language.** yolo does not invent a config language or maintain its parser.
+- **M4. Readable by someone who did not write it.** The audience for a pack file is a maintainer
+  and an agent, not the author alone.
+- **M5. Any computation is pure, sandboxed, and its RESULT is what is validated.** If a manifest
+  may ever compute, the value it produces is schema-checked and footprinted exactly as if it had
+  been written literally, so M2 survives by construction. This is the condition on which
+  [`OQ-M3`](#OQ-M3) reopens.
+
+**Agent identity is declared once, never derived.** A pack provides zero or one agents and names
+the one it provides, once per pack ([`OQ-D5`](../design/slots-and-contributions.md#7-decision-ledger),
+restating [`OQ-BA2`](agent-briefings.md#oq-ba2)). Neither the pack's `name` nor its `program.bin`
+can be the source: `packs/omp` is named `omp` with bin `oh-omp`, and `oh-omp` is the agent its
+briefings and skills declare.
 
 ### Unknown kinds across the version boundary
 
@@ -5124,6 +5265,10 @@ in the config-overlay comments (R2, R3) it means the R1–R5 table below, never
 | <a id="PN-D14"></a>**PN-D14** — a wrapper that does not set `skills_tier = "namespaced"` delivers its plugin's skills alone, with hooks and MCP servers refused; a whole plugin's inner skills are claimed under the name each agent shows them by; a bare pack is named exactly as before namespaces, with no character or length rule; a source key that is no namespace word loads and is refused only where a namespace is composed from it | Each keeps [PN-D7](#PN-D7)'s "nothing changes at conversion": retiring the tier outright would have silently changed what a wrapped plugin delivers, and applying the name rules to bare names would have refused configs that converted cleanly. |
 | <a id="PN-D15"></a>**PN-D15** — PN-D10 is met by an identity index beside the user config, not by re-keying the record files ([the identity index](#pack-identity)) | Every record writer and reader, the migration's record carry and `yolo pack status` stay handle-keyed; the cost is one index file and a read on every launch, and a once-per-race bounce when a launch and a rename overlap. |
 | <a id="ns-d26"></a>**NS-D26** — every vehicle takes posture overlays with no vehicle-specific code | Every boot runs `ConfigurePackSurfaces` and every host render runs `RenderHostPack`, both over `Collect`, so the render mark keeps a host-applied scalar out of a later jail (`TestAHostOnlyScalarReachesTheHostAndNoJailLaunchedAfterIt`). |
+| <a id="OQ-M1"></a>[**OQ-M1**](#OQ-M1) (pack manifests, ruled 2026-10-25) — **grouped by kind, the pack's identity stated once, in the same break as the configs** ([grouped `pack.toml`](#grouped-pack-toml)) | Ruled as lever P3 of [OQ-RC19](config/rulings.md#OQ-RC19), landing under [OQ-RC5](config/rulings.md#OQ-RC5) (not waiting for `exposes`). The syntax-independent model change (group by kind, state identity once, per-kind defaults for `into`/`path`/`codec`) carries the bulk of the gain. Because an older yolo reads a regrouped manifest as empty or refuses omission defaults, the new shape takes a new filename (`pack.toml`) with `yolo pack migrate` handling the move. Note from the 2026-09/10 measurements: gzip compression ratio is orthogonal to human readability (deleting predicted repetition moves the ratio *up*), so never re-derive a byte-ratio gate for manifest design. |
+| <a id="OQ-M2"></a>[**OQ-M2**](#OQ-M2) (pack manifests, ruled 2026-10-25) — **TOML, with the model change** | Ruled by [OQ-RC2](config/rulings.md#OQ-RC2) for every file a person writes, manifests included. Weighed alternatives: restructured JSONC (kept its model change, moved to TOML); data-only Lua (rejected: makes manifests code executed to be read, changing the trust model); Starlark (rejected: new dependency, second language, still code); Jsonnet/CUE/Dhall (rejected: heaviest dependencies, overpowered for data); YAML/TOML alone without the model change (no fix on its own — moves the same repetition into another file). |
+| <a id="OQ-M3"></a>[**OQ-M3**](#OQ-M3) (pack manifests, 2026-10-25) — **moot: a manifest is a literal TOML file, so nothing is executed to be read** | Mattered only if [OQ-M2](#OQ-M2) picked a code syntax. A code syntax proposed again reopens it, with [M5](#manifest-principles-m1-m5) (pure, sandboxed, result validated and footprinted as literal data) as the condition. |
+| <a id="OQ-M4"></a>[**OQ-M4**](#OQ-M4) / <a id="MN-D1"></a>**MN-D1** (pack manifests, 2026-09-30; **reversed 2026-10-25**) — originally decided that user and workspace configs keep JSONC whatever [OQ-M2](#OQ-M2) rules for manifests | Reversed on 2026-10-25 by [OQ-RC2](config/rulings.md#OQ-RC2): user and workspace configs moved to TOML alongside manifests. |
 
 ## Current values
 

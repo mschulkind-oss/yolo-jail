@@ -2,7 +2,7 @@ package cli
 
 // packmigrate.go is `yolo pack migrate <path>`: rewrite a local pack's legacy pack.json as the
 // grouped pack.toml and move its plain-copy `files` content into home/
-// (docs/design/pack-manifests.md §5). The work is internal/packmigrate's, which proves the
+// (docs/reference/pack-system.md#pack-manifest-migration). The work is internal/packmigrate's, which proves the
 // migrated pack delivers the same files, modes and posture or changes nothing; this verb shows
 // its plan, asks, and applies.
 //

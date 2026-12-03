@@ -109,10 +109,10 @@ and [`OQ-D6`](slots-and-contributions.md#OQ-D6), [`OQ-D9`](slots-and-contributio
 [`OQ-D10`](slots-and-contributions.md#OQ-D10) and [`OQ-D12`](slots-and-contributions.md#OQ-D12) were
 settled as designer decisions [`SC-D4`](slots-and-contributions.md#SC-D4)–[`SC-D7`](slots-and-contributions.md#SC-D7)
 on 2026-12-02 (reversible by the owner). The surface questions,
-[`OQ-M1`–`OQ-M4`](pack-manifests.md#OQ-M1), were ruled or closed on 2026-10-25.
+[`OQ-M1`–`OQ-M4`](../reference/pack-system.md#OQ-M1), were ruled or closed on 2026-10-25.
 
 **Reads with:** [`slots-and-contributions.md`](slots-and-contributions.md) (**supersedes this
-doc's encoding**), [`pack-manifests.md` §7](pack-manifests.md#7-the-manifest-language-principles-alternatives-and-rulings) (the surface),
+doc's encoding**), [`pack-system.md`](../reference/pack-system.md#manifest-principles-m1-m5) (the surface),
 [`agent-briefings.md`'s table of where each agent reads skills](../reference/agent-briefings.md#where-each-agent-reads-skills) (the measured
 formats), [`pi-extensions.md`](../reference/pi-extensions.md#17-the-pre-launch-refresh) (the fetch axis),
 [`mcp-configuration.md`](../reference/mcp-configuration.md#lsp-claudes-route-is-a-generated-plugin) (the one live consumer of the retired hook),
@@ -380,8 +380,8 @@ and [`OQ-D6`](slots-and-contributions.md#OQ-D6), [`OQ-D9`](slots-and-contributio
 [`OQ-D10`](slots-and-contributions.md#OQ-D10) and [`OQ-D12`](slots-and-contributions.md#OQ-D12) were
 settled as designer decisions [`SC-D4`](slots-and-contributions.md#SC-D4)–[`SC-D7`](slots-and-contributions.md#SC-D7)
 on 2026-12-02 ([`slots-and-contributions.md`](slots-and-contributions.md) is `DECIDED`). The surface questions,
-[`OQ-M1`–`OQ-M4`](pack-manifests.md#OQ-M1), were ruled or closed on 2026-10-25 and built by
-2026-10-30 ([`pack-manifests.md`](pack-manifests.md) is `BUILT`).
+[`OQ-M1`–`OQ-M4`](../reference/pack-system.md#OQ-M1), were ruled or closed on 2026-10-25 and built by
+2026-10-30 (graduated into [`pack-system.md`](../reference/pack-system.md#grouped-pack-toml)).
 
 The five earlier questions were ruled in review on 2026-09-19, and this review resolved
 the sixth — the alias-root layout — by **removing the overload that created it**. A `files`

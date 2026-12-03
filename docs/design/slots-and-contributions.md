@@ -71,7 +71,7 @@ makes a pack file hard to read is guessing which of several shapes a `kind` is i
 apart), [`stringly-typed-references-principle.md`](../reference/stringly-typed-references-principle.md)
 (what a name may reference), [`pi-pack-extensions.md`](pi-pack-extensions.md) (the concrete
 case, and the bug that forced this), [`pi-extensions.md`](../reference/pi-extensions.md#17-the-pre-launch-refresh) (the sibling fetch axis),
-[`pack-manifests.md` §7](pack-manifests.md#7-the-manifest-language-principles-alternatives-and-rulings) (the
+[`pack-system.md`](../reference/pack-system.md#manifest-principles-m1-m5) (the
 sibling concern — the manifest's *surface*, or how many bytes say one fact).
 
 ---

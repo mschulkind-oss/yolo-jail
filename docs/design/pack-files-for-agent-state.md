@@ -122,7 +122,7 @@ The slot split of [`slots-and-contributions.md`](slots-and-contributions.md)
 pack-scope `agent`, while legacy `[[files]] agents = [...]` and `pack.json` still decode for the
 migration window. The `home/` row is convention C6, ruled with
 [OQ-RC19](../reference/config/rulings.md#OQ-RC19) and built
-([`pack-manifests.md` §3](pack-manifests.md#3-no-manifest-at-all)): it lowers to the first row,
+([`pack-system.md`](../reference/pack-system.md#no-manifest-at-all)): it lowers to the first row,
 so everything below about a path-addressed destination holds for it. A folder spelling for the
 *addressed* row is [`pack-conventions.md`](pack-conventions.md)'s C2, still open as
 [OQ-PC1](pack-conventions.md#OQ-PC1).

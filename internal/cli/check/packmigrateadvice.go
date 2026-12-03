@@ -1,7 +1,7 @@
 package check
 
 // packmigrateadvice.go is the Packs section's one advice line for a local pack still on its legacy
-// manifest (docs/design/pack-manifests.md §5): this release reads pack.json and pack.jsonc, so the
+// manifest (docs/reference/pack-system.md#pack-manifest-migration): this release reads pack.json and pack.jsonc, so the
 // pack passes, and the migration is the author's act, taken when they choose. The line names the
 // verb that takes it. A pack.toml still writing a provider in a legacy spelling (`[[provider]]
 // name =`, or a `[[profile]]` that folds into its provider; docs/reference/config/rulings.md#RC-D69)

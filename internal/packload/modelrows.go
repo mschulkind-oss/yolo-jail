@@ -1,6 +1,6 @@
 package packload
 
-// modelrows.go composes a provider's readable model rows (docs/design/pack-manifests.md §4, "a
+// modelrows.go composes a provider's readable model rows (docs/reference/pack-system.md#grouped-pack-toml, "a
 // model said once"): catalog facts (docs/reference/config/user-config.md#lines-you-never-write C7), then `every_model`, then the row's
 // own, with `twin_of` inheriting a row whole and `compact_at` the window an agent compacts at.
 // It lives here, beside ComposeProviders, because the launch's one provider composition lowers
@@ -547,7 +547,7 @@ func ProjectProviderModelsForLegacyDerives(models ReadableModels) (LegacyDeriveP
 		setText("vendor", facts.Vendor)
 		// `context_window` is the window each derive compacts at (claude's
 		// CLAUDE_CODE_AUTO_COMPACT_WINDOW, pi's contextWindow), so a row's `compact_at` is
-		// lowered there, over its context: the compact twin of pack-manifests.md §4 is one model
+		// lowered there, over its context: the compact twin of docs/reference/pack-system.md#grouped-pack-toml is one model
 		// at a narrower window, which is how a legacy twin row says it too (RC-D29).
 		if model.CompactAt != 0 {
 			flat.Set("context_window", strconv.FormatInt(model.CompactAt, 10))

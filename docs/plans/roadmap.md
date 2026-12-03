@@ -43,6 +43,8 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
    tests, and docs; unblocks [the pi extension-tree rework](../design/pi-pack-extensions.md) and
    [pack files for agent state](../design/pack-files-for-agent-state.md#decision-ledger) (now `BUILT`;
    one manual `agy` `/agents` check left).
+   The grouped `pack.toml` manifest format, manifest-less directories (`home/`, `overlays/`), and
+   `yolo pack migrate` are graduated into [the pack-system reference](../reference/pack-system.md#grouped-pack-toml).
 
 4. [Scoped broker policy](../design/scoped-broker-policy.md) — finish final slice U12 in
    [the build hand-off](../design/scoped-broker-policy-plan.md): common conformance, remaining scope rows,

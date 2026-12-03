@@ -30,7 +30,7 @@ to [§5](#5-every-case) are approved. Nothing here is open; the rulings are in t
 
 **Reads with:** [`config/rulings.md`](../reference/config/rulings.md) (front door and ledger),
 [`config/user-config.md`](../reference/config/user-config.md) and [`config/project-config.md`](../reference/config/project-config.md) (what the files
-become), [`pack-manifests.md`](pack-manifests.md) (the pack half of the same move).
+become), [`pack-system.md`](../reference/pack-system.md#grouped-pack-toml) (the pack half of the same move).
 
 ---
 
@@ -358,7 +358,7 @@ that deletes a file it does not convert is code written for nobody.
   ([RC-D25](../reference/config/rulings.md#RC-D25)), and `yolo pack migrate`'s equality proof compares install
   hints as the readers produce them, so an invented hint is a difference.
 - **A local pack in the old format:** refused, naming `yolo pack migrate <path>`
-  ([`pack-manifests.md`](pack-manifests.md#5-the-migration)).
+  ([`pack-system.md`](../reference/pack-system.md#pack-manifest-migration)).
 - **A yolo older than the TOML release:** starts empty on a migrated file; nothing reaches it
   ([§3](#3-the-order-of-releases)).
 - **Files only yolo reads** stay JSON in the new vocabulary; a drift report says `allow.git.push`,

@@ -266,7 +266,7 @@ jail may do with a login.
 | C1 | `~/.config/yolo-jail/packs/<name>` is `local/<name>`. That directory, or a link in it, is a path like any other; a local pack follows symlinks wherever they point, a fetched one does not | a `[pack_sources]` entry for the folder |
 | C2 | `config.d/*.toml` is read after `config.toml`, in name order | an `include_if_found` line per machine file |
 | C5 | a project needs no file ([project-config.md](project-config.md#no-file-at-all)) | a template `yolo-jail.toml` |
-| C6 | a pack needs no manifest when its `home/` and overlay folders say everything ([`pack-manifests.md`](../../design/pack-manifests.md#3-no-manifest-at-all)) | a `pack.toml` |
+| C6 | a pack needs no manifest when its `home/` and overlay folders say everything ([`pack-system.md`](../pack-system.md#no-manifest-at-all)) | a `pack.toml` |
 | C7 | a model named without facts takes the catalog's | repeating context, price and limits |
 | C9 | a git source or pack with no `ref` follows the default branch, pinned by the lock | `ref = "main"` |
 

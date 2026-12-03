@@ -1,7 +1,7 @@
 package packload
 
 // readablemodels.go carries a model said once into the launch's provider table
-// (docs/design/pack-manifests.md §4, docs/reference/config/rulings.md#RC-D29): the readable rows a
+// (docs/reference/pack-system.md#grouped-pack-toml, docs/reference/config/rulings.md#RC-D29): the readable rows a
 // pack's `pack.toml` or a user's config writes (`models.<id>` tables with no `id` field), their
 // provider's `every_model`, `twin_of`, `compact_at`, and the catalog facts a row named without
 // them takes (docs/reference/config/user-config.md#lines-you-never-write C7). The derives read one vocabulary, the alias→wire
@@ -21,7 +21,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
 
-// everyModelKey is a provider's facts for every one of its models (pack-manifests.md §4).
+// everyModelKey is a provider's facts for every one of its models (docs/reference/pack-system.md#grouped-pack-toml).
 const everyModelKey = "every_model"
 
 // WithModelCatalog hands ComposeProviders the offline catalog's facts by model id: what a readable
