@@ -41,7 +41,7 @@ next: "Build the three independent tasks in pack-system-plan.md (pk-d2-host-list
 ([`OQ-ST2`](#OQ-ST2)'s user-config sub-question, [`OQ-AL3`](#oq-al3), [`OQ-AL4`](#oq-al4),
 [`OQ-DR1`](#oq-dr1), [`OQ-ACP4`](#oq-acp4), and [`OQ-PK3`](#oq-pk3)), which are settled as
 designer decisions [`PK-D1`](#PK-D1)–[`PK-D6`](#PK-D6) (reversible by the owner): `PK-D1`,
-`PK-D5`, and `PK-D6` require no code change; `PK-D2`, `PK-D3`, and `PK-D4` are unbuilt
+`PK-D5`, and `PK-D6` require no code change; `PK-D3` is built; `PK-D2` and `PK-D4` are unbuilt
 follow-ups. Previously verified as of 2026-09-24, in full against `7ad8358c` (2026-09-23); every
 commit since that touches a path this doc covers was re-checked against `f491d192`. The
 [fetch section](#fetch-refresh-lock) was rewritten on 2026-09-25 for the launch-time fetch
@@ -3301,8 +3301,8 @@ against the tree at `d4e435a3`:
 <a id="oq-al4-options"></a>**[`OQ-AL4`](#oq-al4)'s options in full**, as drafted 2026-10-01
 against the tree at `d4e435a3` and audited 2026-12-03 against `d6e0b8df6`. A list capture
 records per-entry additions and removals relative to the last render (`ListRecord`,
-`internal/agentcfg/listcontrib.go`), and promote's report names both kinds as not promotable
-(`promoteListNote`, `internal/cli/configpromote.go`).
+`internal/agentcfg/listcontrib.go`), and promote lifts both kinds as one `config-list`
+contribution (`classifyPromoteLists`, `internal/cli/configpromote.go`).
 
 - **(a) No: list captures stay in the workspace**, named by promote's report, as today.
   *You keep:* a `pi install` made in a jail reaches that workspace and no other, however many
@@ -3335,7 +3335,7 @@ records per-entry additions and removals relative to the last render (`ListRecor
   axis).
 
 - ✅ <a id="oq-al4"></a><a id="PK-D3"></a>**[`PK-D3`](#PK-D3) ([`OQ-AL4`](#oq-al4)) — should `yolo config promote` lift list
-  captures?** *Designer decision (2026-12-03, reversible by the owner; unbuilt).*
+  captures?** *Designer decision (2026-12-03, reversible by the owner; built).*
   **Option (c): lift both `add` and `remove` from `ListRecord` as one `config-list` contribution
   in the promotion target, and clear the promoted entries from `.list-capture.json` on write.**
   Because [`OQ-DA4`](#OQ-DA4) (2026-10-16) already added whole-value `remove` beside `add` on

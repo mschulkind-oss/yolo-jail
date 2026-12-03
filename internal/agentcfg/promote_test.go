@@ -154,3 +154,39 @@ func TestDeleteOverlayKeysRefusesASidecarWithNoKeys(t *testing.T) {
 		}
 	}
 }
+
+// DeleteListCaptureEntries removes exactly the promoted entries, drops a path record left
+// empty, writes `{}` when nothing remains, and returns the caller's bytes as the pre-image.
+func TestDeleteListCaptureEntries(t *testing.T) {
+	in := []byte(`{"/a":{"add":["x","y"],"remove":["z"]},"/b":{"add":["k"],"remove":[]}}`)
+	updated, pre, err := DeleteListCaptureEntries(in, map[string]ListRecord{
+		"/a": {Add: []any{"x"}},
+		"/b": {Add: []any{"k"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(pre) != string(in) {
+		t.Errorf("pre-image = %s, want the input verbatim", pre)
+	}
+	recs := ParseListCapture(updated)
+	if len(recs) != 1 || !reflect.DeepEqual(recs["/a"].Add, []any{"y"}) ||
+		!reflect.DeepEqual(recs["/a"].Remove, []any{"z"}) {
+		t.Errorf("after = %s", updated)
+	}
+	emptied, _, err := DeleteListCaptureEntries(updated, map[string]ListRecord{
+		"/a": {Add: []any{"y"}, Remove: []any{"z"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(emptied) != "{}" {
+		t.Errorf("emptied sidecar = %s, want {}", emptied)
+	}
+	if _, _, err := DeleteListCaptureEntries(nil, nil); err == nil {
+		t.Error("an empty sidecar is not an error")
+	}
+	if _, _, err := DeleteListCaptureEntries([]byte("nope"), nil); err == nil {
+		t.Error("an undecodable sidecar is not an error")
+	}
+}

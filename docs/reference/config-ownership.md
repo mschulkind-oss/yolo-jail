@@ -524,8 +524,9 @@ personal settings into a pack of its choosing.
 ### What promote does
 
 1. **Reads the surface's capture overlay** from `<workspace>/.yolo/prism/`. Per-entry list
-   captures are not keys: promote counts them, says they cannot be promoted yet, and points at
-   `yolo config diff` (`promoteListNote`).
+   captures (`.list-capture.json`) are read too: each path's `add`/`remove` entries are
+   classified like a key, shown exactly in the preview, and lifted as one `config-list`
+   contribution per `(surface, path)` (`classifyPromoteLists`, `PK-D3`).
 2. **Classifies every captured key** into one disposition — the JSON wire vocabulary and the
    text report's column alike:
 

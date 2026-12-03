@@ -465,25 +465,60 @@ func TestPromoteKeysNarrowsTheReportToTheSelection(t *testing.T) {
 }
 
 // A surface whose only captured edits are PER-ENTRY LIST EDITS (a config-list path; `pi
-// install` appending a package) has something captured, and promote must say what — and that
-// it cannot promote those — rather than report "no captured keys here" while `config diff`
-// lists the same edits.
-func TestPromoteNamesCapturedListEntriesItCannotPromote(t *testing.T) {
+// install` appending a package) has something captured: the plan must show the exact entries
+// and call them promotable rather than report "no captured keys here" while `config diff`
+// lists the same edits (PK-D3).
+func TestPromotePlanShowsCapturedListEntriesAsPromotable(t *testing.T) {
 	w := newPromoteWorld(t, `["claude"]`)
 	w.capture("claude", "settings", `{}`, `{}`)
 	writeFile(t, w.sidecar("claude", "settings", ".list-capture.json"),
-		`{"/permissions/allow":{"add":["Bash(ls)"],"remove":[]}}`)
+		`{"/permissions/allow":{"add":["Bash(ls)"],"remove":["Bash(rm)"]}}`)
 
-	out, errw, rc := w.run("claude")
+	out, errw, rc := w.run("claude", "--plan")
 	if rc != 0 {
 		t.Fatalf("rc=%d: %s", rc, errw)
 	}
-	if strings.Contains(out, "no captured keys here") {
-		t.Errorf("a list-only capture was reported as nothing captured:\n%s", out)
+	if strings.Contains(out, "no captured keys here") || strings.Contains(out, "not promotable") {
+		t.Errorf("a promotable list capture was reported as not promotable:\n%s", out)
 	}
-	for _, want := range []string{"1 captured list entry", "/permissions/allow", "not promotable"} {
+	for _, want := range []string{"/permissions/allow", promotionPromotable, `["Bash(ls)"]`, `["Bash(rm)"]`} {
 		if !strings.Contains(out, want) {
-			t.Errorf("the report does not name %q:\n%s", want, out)
+			t.Errorf("the plan does not show %q:\n%s", want, out)
 		}
+	}
+}
+
+// A list record on a surface no selected pack owns is refused like an overlay key.
+func TestPromoteRefusesListCaptureOnAnUnownedSurface(t *testing.T) {
+	w := newPromoteWorld(t, `["claude"]`)
+	w.capture("mise", "config", `{}`, "[tools]\n")
+	writeFile(t, w.sidecar("mise", "config", ".list-capture.json"),
+		`{"/tools/x":{"add":["a"],"remove":[]}}`)
+
+	out, _, rc := w.run("mise", "--plan")
+	if rc != 0 {
+		t.Fatalf("rc=%d", rc)
+	}
+	if got := dispositionOf(t, out, "/tools/x"); got != promotionNoPackOwner {
+		t.Errorf("/tools/x = %s, want %s:\n%s", got, promotionNoPackOwner, out)
+	}
+}
+
+// `--keys` matches a list record by its pointer's first token.
+func TestPromoteKeysFilterMatchesTheListPointersFirstToken(t *testing.T) {
+	w := newPromoteWorld(t, `["claude"]`)
+	w.capture("claude", "settings", `{}`, `{}`)
+	writeFile(t, w.sidecar("claude", "settings", ".list-capture.json"),
+		`{"/permissions/allow":{"add":["Bash(ls)"],"remove":[]},"/hooks/x":{"add":["h"],"remove":[]}}`)
+
+	out, errw, rc := w.run("claude", "--plan", "--keys", "permissions")
+	if rc != 0 {
+		t.Fatalf("rc=%d: %s", rc, errw)
+	}
+	if !strings.Contains(out, "/permissions/allow") || strings.Contains(out, "/hooks/x") {
+		t.Errorf("--keys permissions did not narrow to that pointer:\n%s", out)
+	}
+	if _, _, rc := w.run("claude", "--plan", "--keys", "nothere"); rc != 2 {
+		t.Errorf("a --keys naming nothing captured exits %d, want 2", rc)
 	}
 }

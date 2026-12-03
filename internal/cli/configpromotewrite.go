@@ -248,7 +248,7 @@ func applyPromotion(plan promotePlan, o promoteOptions, pr richtext.Printer, err
 		pr.Printf("[bold]%d %s would be declared in %s[/bold] [dim](%s)[/dim]",
 			moves, plural(moves, "key", "keys"), plan.Dest.label(), plan.Dest.path)
 		pr.Printf("Nothing was written. Re-run with [cyan]%s[/cyan] to write them and clear "+
-			"them from the capture overlay.", promoteFlagAccept)
+			"them from the capture overlay and list capture.", promoteFlagAccept)
 		return 0
 	}
 	set, err := buildPromoteWrite(plan)
@@ -265,6 +265,11 @@ func applyPromotion(plan promotePlan, o promoteOptions, pr richtext.Printer, err
 		for _, k := range ps.Keys {
 			if k.promotable() {
 				moved = append(moved, k.Key)
+			}
+		}
+		for _, l := range ps.Lists {
+			if l.promotable() {
+				moved = append(moved, l.Path)
 			}
 		}
 		if len(moved) == 0 {
@@ -294,12 +299,17 @@ func (plan promotePlan) destManifestProblems() []string {
 	return nil
 }
 
-// promotableCount is how many keys the plan would actually move.
+// promotableCount is how many keys and list records the plan would actually move.
 func promotableCount(plan promotePlan) int {
 	n := 0
 	for _, ps := range plan.Surfaces {
 		for _, k := range ps.Keys {
 			if k.promotable() {
+				n++
+			}
+		}
+		for _, l := range ps.Lists {
+			if l.promotable() {
 				n++
 			}
 		}
@@ -350,22 +360,45 @@ func buildPromoteWrite(plan promotePlan) (promoteWrite, error) {
 			keys[k.Key] = k.value
 			names = append(names, k.Key)
 		}
-		if len(names) == 0 {
-			continue
+		if len(names) > 0 {
+			if err := declareOverlayKeys(decl, ps.Surface.Agent+"/"+ps.Surface.Name, keys); err != nil {
+				return w, err
+			}
+			updated, pre, _, derr := agentcfg.DeleteOverlayKeys(ps.OverlayJSON, names)
+			if derr != nil {
+				return w, derr
+			}
+			w.files = append(w.files, promoteFileWrite{
+				dst:      ps.Overlay,
+				data:     append(updated, '\n'),
+				preImage: pre,
+				existed:  true,
+			})
 		}
-		if err := declareOverlayKeys(decl, ps.Surface.Agent+"/"+ps.Surface.Name, keys); err != nil {
-			return w, err
+		// PK-D3: one config-list contribution per (surface, path), and the lifted entries
+		// leave the list-capture sidecar in the same rollback transaction.
+		gone := map[string]agentcfg.ListRecord{}
+		for _, l := range ps.Lists {
+			if !l.promotable() {
+				continue
+			}
+			if err := declareListEdit(decl, ps.Surface.Agent+"/"+ps.Surface.Name, l); err != nil {
+				return w, err
+			}
+			gone[l.Path] = l.plain
 		}
-		updated, pre, _, derr := agentcfg.DeleteOverlayKeys(ps.OverlayJSON, names)
-		if derr != nil {
-			return w, derr
+		if len(gone) > 0 {
+			updated, pre, derr := agentcfg.DeleteListCaptureEntries(ps.ListJSON, gone)
+			if derr != nil {
+				return w, derr
+			}
+			w.files = append(w.files, promoteFileWrite{
+				dst:      ps.List,
+				data:     append(updated, '\n'),
+				preImage: pre,
+				existed:  true,
+			})
 		}
-		w.files = append(w.files, promoteFileWrite{
-			dst:      ps.Overlay,
-			data:     append(updated, '\n'),
-			preImage: pre,
-			existed:  true,
-		})
 	}
 	body, err := jsonx.DumpsIndent(decl, 2)
 	if err != nil {
@@ -576,4 +609,87 @@ func promoteMergeValue(dst, src any) any {
 		out.Set(k, v)
 	}
 	return out
+}
+
+// declareListEdit adds one captured list record to the manifest as a `config-list`
+// contribution for (surface, path): merged into an existing UNPROFILED contribution for the
+// same pair (new entries appended to its `add`/`remove`, entries already there kept once), or
+// appended as a new one. Like declareOverlayKeys it never targets a `profile`-gated
+// contribution, which would deliver the entries only while that profile is active.
+func declareListEdit(decl *jsonx.OrderedMap, surface string, l promoteList) error {
+	list, present := decl.Get("contributes")
+	items, isList := list.([]any)
+	if present && list != nil && !isList {
+		return fmt.Errorf("the destination manifest's `contributes` is not a list — fix it by "+
+			"hand rather than having promote overwrite it (%s)", surface)
+	}
+	for _, item := range items {
+		c, ok := item.(*jsonx.OrderedMap)
+		if !ok {
+			continue
+		}
+		if kind, _ := c.Get("kind"); kind != "config-list" {
+			continue
+		}
+		if target, _ := c.Get("surface"); target != surface {
+			continue
+		}
+		if path, _ := c.Get("path"); path != l.Path {
+			continue
+		}
+		if profile, present := c.Get("profile"); present && profile != "" {
+			continue
+		}
+		for _, f := range []struct {
+			field   string
+			entries []any
+		}{{"add", l.add}, {"remove", l.remove}} {
+			if len(f.entries) == 0 {
+				continue
+			}
+			merged, err := mergeListEntries(c, f.field, f.entries, surface)
+			if err != nil {
+				return err
+			}
+			c.Set(f.field, merged)
+		}
+		return nil
+	}
+	c := jsonx.NewOrderedMap()
+	c.Set("kind", "config-list")
+	c.Set("surface", surface)
+	c.Set("path", l.Path)
+	if len(l.add) > 0 {
+		c.Set("add", append([]any(nil), l.add...))
+	}
+	if len(l.remove) > 0 {
+		c.Set("remove", append([]any(nil), l.remove...))
+	}
+	decl.Set("contributes", append(items, c))
+	return nil
+}
+
+// mergeListEntries appends the entries an existing contribution's array does not already
+// hold, compared as whole JSON values.
+func mergeListEntries(c *jsonx.OrderedMap, field string, entries []any, surface string) ([]any, error) {
+	var out []any
+	if raw, present := c.Get(field); present && raw != nil {
+		arr, ok := raw.([]any)
+		if !ok {
+			return nil, fmt.Errorf("the existing config-list for %s has a non-array `%s` — fix "+
+				"it by hand rather than having promote rewrite it", surface, field)
+		}
+		out = append(out, arr...)
+	}
+	have := map[string]bool{}
+	for _, e := range out {
+		have[jsonx.MustDumpsCompact(e)] = true
+	}
+	for _, e := range entries {
+		if k := jsonx.MustDumpsCompact(e); !have[k] {
+			have[k] = true
+			out = append(out, e)
+		}
+	}
+	return out, nil
 }

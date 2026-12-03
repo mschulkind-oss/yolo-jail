@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -410,5 +411,179 @@ func TestPromotedKeyIsReadBackAsAPackContribution(t *testing.T) {
 	}
 	if !strings.Contains(report, "autoMemoryEnabled") {
 		t.Errorf("the promoted key is missing from the contribution report:\n%s", report)
+	}
+}
+
+// listCaptureOf reads a surface's list-capture sidecar back.
+func listCaptureOf(t *testing.T, w *promoteWorld, agent, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(w.sidecar(agent, name, ".list-capture.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// configLists is the manifest's config-list contributions.
+func configLists(t *testing.T, decl map[string]any) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	contributes, _ := decl["contributes"].([]any)
+	for _, c := range contributes {
+		if m, _ := c.(map[string]any); m["kind"] == "config-list" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func seedListCapture(t *testing.T, w *promoteWorld, body string) {
+	t.Helper()
+	w.capture("claude", "settings", `{}`, `{}`)
+	writeFile(t, w.sidecar("claude", "settings", ".list-capture.json"), body)
+}
+
+// PK-D3: add-only, remove-only and combined records each become ONE config-list contribution
+// per path, and leave the list-capture sidecar (emptied to `{}`) — a list-only surface is
+// promotable end to end.
+func TestPromoteLiftsListRecords(t *testing.T) {
+	w := newPromoteWorld(t, `["claude"]`)
+	seedListCapture(t, w, `{"/a/addonly":{"add":["x",1],"remove":[]},`+
+		`"/b/removeonly":{"add":[],"remove":["y"]},"/c/both":{"add":["p"],"remove":["q"]}}`)
+
+	out, errw, rc := w.run("claude", "--accept-promotion")
+	if rc != 0 {
+		t.Fatalf("rc=%d: %s%s", rc, out, errw)
+	}
+	lists := configLists(t, localPackManifest(t, w.home))
+	if len(lists) != 3 {
+		t.Fatalf("config-list contributions = %v, want 3", lists)
+	}
+	byPath := map[string]map[string]any{}
+	for _, l := range lists {
+		if l["surface"] != "claude/settings" {
+			t.Errorf("surface = %v", l["surface"])
+		}
+		byPath[l["path"].(string)] = l
+	}
+	if got := byPath["/a/addonly"]["add"]; !reflect.DeepEqual(got, []any{"x", float64(1)}) {
+		t.Errorf("add-only add = %v", got)
+	}
+	if _, has := byPath["/a/addonly"]["remove"]; has {
+		t.Errorf("add-only record gained a remove: %v", byPath["/a/addonly"])
+	}
+	if got := byPath["/b/removeonly"]["remove"]; !reflect.DeepEqual(got, []any{"y"}) {
+		t.Errorf("remove-only remove = %v", got)
+	}
+	if _, has := byPath["/b/removeonly"]["add"]; has {
+		t.Errorf("remove-only record gained an add: %v", byPath["/b/removeonly"])
+	}
+	both := byPath["/c/both"]
+	if !reflect.DeepEqual(both["add"], []any{"p"}) || !reflect.DeepEqual(both["remove"], []any{"q"}) {
+		t.Errorf("combined = %v", both)
+	}
+	if got := strings.TrimSpace(listCaptureOf(t, w, "claude", "settings")); got != "{}" {
+		t.Errorf("the sidecar still holds promoted entries: %s", got)
+	}
+}
+
+// Promoting alongside overlay keys: both land, both leave their sidecars, others stay.
+func TestPromoteListRecordsAlongsideOverlayKeys(t *testing.T) {
+	w := newPromoteWorld(t, `["claude"]`)
+	w.capture("claude", "settings", `{"autoMemoryEnabled":true}`, `{}`)
+	writeFile(t, w.sidecar("claude", "settings", ".list-capture.json"),
+		`{"/permissions/allow":{"add":["Bash(ls)"],"remove":[]}}`)
+
+	if out, errw, rc := w.run("claude", "--accept-promotion"); rc != 0 {
+		t.Fatalf("rc=%d: %s%s", rc, out, errw)
+	}
+	decl := localPackManifest(t, w.home)
+	if n := len(configLists(t, decl)); n != 1 {
+		t.Errorf("config-list contributions = %d, want 1", n)
+	}
+	contributes, _ := decl["contributes"].([]any)
+	if len(contributes) != 2 {
+		t.Errorf("contributes = %v, want an overlay and a list", contributes)
+	}
+	if _, still := overlayKeysOf(t, w, "claude", "settings")["autoMemoryEnabled"]; still {
+		t.Error("the overlay key is still captured")
+	}
+	if got := strings.TrimSpace(listCaptureOf(t, w, "claude", "settings")); got != "{}" {
+		t.Errorf("list capture not cleared: %s", got)
+	}
+}
+
+// Promoting merges into an existing config-list for the same (surface, path), and an
+// unpromoted path stays in the sidecar.
+func TestPromoteListRecordsMergeIntoAnExistingContribution(t *testing.T) {
+	w := newPromoteWorld(t, `["claude"]`)
+	seedListCapture(t, w, `{"/permissions/allow":{"add":["new","old"],"remove":["gone"]},`+
+		`"/hooks/x":{"add":["keep"],"remove":[]}}`)
+	writeFile(t, filepath.Join(w.home, ".config", "yolo-jail", "local", "pack.json"),
+		`{"name":"local","contributes":[{"kind":"config-list","surface":"claude/settings",`+
+			`"path":"/permissions/allow","add":["old"]}]}`)
+
+	if out, errw, rc := w.run("claude", "--keys", "permissions", "--accept-promotion"); rc != 0 {
+		t.Fatalf("rc=%d: %s%s", rc, out, errw)
+	}
+	lists := configLists(t, localPackManifest(t, w.home))
+	if len(lists) != 1 {
+		t.Fatalf("lists = %v, want the existing one merged", lists)
+	}
+	if !reflect.DeepEqual(lists[0]["add"], []any{"old", "new"}) ||
+		!reflect.DeepEqual(lists[0]["remove"], []any{"gone"}) {
+		t.Errorf("merged = %v", lists[0])
+	}
+	rest := listCaptureOf(t, w, "claude", "settings")
+	if !strings.Contains(rest, "/hooks/x") || strings.Contains(rest, "/permissions/allow") {
+		t.Errorf("sidecar after = %s", rest)
+	}
+}
+
+// Dry run shows the exact entries and writes nothing.
+func TestPromoteListRecordsDryRunWritesNothing(t *testing.T) {
+	w := newPromoteWorld(t, `["claude"]`)
+	body := `{"/permissions/allow":{"add":["Bash(ls)"],"remove":[]}}`
+	seedListCapture(t, w, body)
+
+	out, _, rc := w.run("claude")
+	if rc != 0 {
+		t.Fatalf("rc=%d", rc)
+	}
+	if !strings.Contains(out, `["Bash(ls)"]`) || !strings.Contains(out, "Nothing was written") {
+		t.Errorf("preview:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(w.home, ".config", "yolo-jail", "local", "pack.json")); !os.IsNotExist(err) {
+		t.Errorf("a dry run wrote the manifest (err=%v)", err)
+	}
+	if got := listCaptureOf(t, w, "claude", "settings"); got != body {
+		t.Errorf("a dry run changed the sidecar: %s", got)
+	}
+}
+
+// A failed write of the list sidecar rolls back the manifest and leaves the sidecar intact.
+func TestPromoteListRecordsRollBackOnWriteError(t *testing.T) {
+	w := newPromoteWorld(t, `["claude"]`)
+	body := `{"/permissions/allow":{"add":["Bash(ls)"],"remove":[]}}`
+	seedListCapture(t, w, body)
+
+	real := promoteWriteFile
+	promoteWriteFile = func(dst captureFile, data []byte) error {
+		if strings.HasSuffix(dst.path(), ".list-capture.json") {
+			return errors.New("injected: the list sidecar write failed")
+		}
+		return real(dst, data)
+	}
+	t.Cleanup(func() { promoteWriteFile = real })
+
+	_, errw, rc := w.run("claude", "--accept-promotion")
+	if rc == 0 || !strings.Contains(errw, "abandoned") {
+		t.Fatalf("rc=%d errw=%s", rc, errw)
+	}
+	if _, err := os.Stat(filepath.Join(w.home, ".config", "yolo-jail", "local", "pack.json")); !os.IsNotExist(err) {
+		t.Errorf("the manifest survived a failed promotion (err=%v)", err)
+	}
+	if got := listCaptureOf(t, w, "claude", "settings"); got != body {
+		t.Errorf("the sidecar changed on a failed promotion: %s", got)
 	}
 }

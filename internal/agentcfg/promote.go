@@ -141,3 +141,53 @@ func DeleteOverlayKeys(overlayJSON []byte, keys []string) (updated, preImage []b
 	}
 	return updated, append([]byte(nil), overlayJSON...), removed, nil
 }
+
+// DeleteListCaptureEntries is DeleteOverlayKeys' twin for the per-entry list-capture
+// sidecar: it removes the promoted `add` and `remove` entries from the records at each path
+// of `promoted` (pointer → the entries to drop), returning the new sidecar content and the
+// PRE-IMAGE that undoes it (the caller's own input bytes, verbatim).
+//
+// An entry is matched as a whole JSON value, the identity the fold compares by. A path
+// record left with no `add` and no `remove` is removed, and a sidecar left with no path
+// records is written as `{}` — the empty sidecar ParseListCapture reads as nothing
+// captured — so the next boot learns no list path from it. An entry or path the sidecar
+// does not hold is skipped. The sidecar is re-encoded by marshalListCapture, the encoding
+// the boot itself persists. An absent, empty or undecodable sidecar is an ERROR for the same
+// reason DeleteOverlayKeys' is: a write must not report removing what it never read.
+func DeleteListCaptureEntries(listJSON []byte, promoted map[string]ListRecord) (updated, preImage []byte, err error) {
+	if len(bytes.TrimSpace(listJSON)) == 0 {
+		return nil, nil, fmt.Errorf("agentcfg: list-capture sidecar is empty — there are no captured list entries to remove")
+	}
+	var raw map[string]json.RawMessage
+	if uerr := json.Unmarshal(listJSON, &raw); uerr != nil || raw == nil {
+		return nil, nil, fmt.Errorf("agentcfg: list-capture sidecar does not decode as an object: %v", uerr)
+	}
+	recs := ParseListCapture(listJSON)
+	for p, gone := range promoted {
+		rec, ok := recs[p]
+		if !ok {
+			continue
+		}
+		for _, e := range gone.Add {
+			rec.Add = withoutEntry(rec.Add, e)
+		}
+		for _, e := range gone.Remove {
+			rec.Remove = withoutEntry(rec.Remove, e)
+		}
+		if rec.empty() {
+			delete(recs, p)
+			continue
+		}
+		recs[p] = rec
+	}
+	paths := make([]string, 0, len(recs))
+	for p := range recs {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	updated, err = marshalListCapture(paths, recs)
+	if err != nil {
+		return nil, nil, fmt.Errorf("agentcfg: re-encoding the list-capture sidecar: %w", err)
+	}
+	return updated, append([]byte(nil), listJSON...), nil
+}

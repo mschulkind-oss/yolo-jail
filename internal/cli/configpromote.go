@@ -46,6 +46,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg"
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/manifest"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonptr"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/outfmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -339,11 +340,42 @@ type promoteSurface struct {
 	Keys    []promoteKey
 	// Note is a caveat about what this classification could not see, or "".
 	Note string
-	// ListNote names the per-entry list edits captured at this surface's config-list paths
-	// (the list-capture sidecar), which promote does not lift — or "" when there are none.
-	// Its own field so the report can say something WAS captured instead of "no captured
-	// keys here", which `yolo config diff` would contradict.
-	ListNote string
+	// Lists is the per-entry list edits captured at this surface's config-list paths (the
+	// list-capture sidecar), one per path. Their own field so the report can say something
+	// WAS captured instead of "no captured keys here", which `yolo config diff` would
+	// contradict.
+	Lists []promoteList
+	// ListJSON is the list-capture sidecar's bytes and List the file they came from, carried
+	// for the same pre-image contract as OverlayJSON/Overlay.
+	ListJSON []byte
+	List     captureFile
+}
+
+// promoteList is one config-list path's captured `add`/`remove` entries and what promote
+// decided about them. Both are lifted together as ONE config-list contribution (PK-D3).
+type promoteList struct {
+	// Path is the RFC 6901 pointer the sidecar keys the record by.
+	Path        string
+	Disposition string
+	Reason      string
+	// add and remove are the entries as the display reader decoded them (integers stay
+	// integers), written into the manifest; plain is the same record as the engine's reader
+	// decodes it, which is what DeleteListCaptureEntries matches against.
+	add, remove []any
+	plain       agentcfg.ListRecord
+}
+
+// promotable reports whether this list record would be written.
+func (l promoteList) promotable() bool { return l.Disposition == promotionPromotable }
+
+// firstToken is the pointer's first reference token, the name `--keys` matches a list
+// record by (its top-level key).
+func (l promoteList) firstToken() string {
+	tokens, err := jsonptr.Parse(l.Path)
+	if err != nil || len(tokens) == 0 {
+		return l.Path
+	}
+	return tokens[0]
 }
 
 // promoteKey is one captured key and what promote decided about it.
@@ -400,12 +432,17 @@ func buildPromotePlan(t configTarget, o promoteOptions, dest promoteDest, errw i
 		for _, k := range ps.Keys {
 			seen[k.Key] = true
 		}
+		for _, l := range ps.Lists {
+			seen[l.firstToken()] = true
+		}
 		if len(selected) > 0 {
 			// A surface where the filter selected nothing is DROPPED rather than reported
 			// empty: "no captured keys here" would be a false statement about a surface that
 			// has captures the user did not name. A key that matched no surface at all is
 			// caught below, so nothing selected goes unreported.
-			if ps.Keys = filterPromoteKeys(ps.Keys, selected); len(ps.Keys) == 0 {
+			ps.Keys = filterPromoteKeys(ps.Keys, selected)
+			ps.Lists = filterPromoteLists(ps.Lists, selected)
+			if len(ps.Keys) == 0 && len(ps.Lists) == 0 {
 				continue
 			}
 		}
@@ -441,6 +478,17 @@ func filterPromoteKeys(keys []promoteKey, selected map[string]bool) []promoteKey
 	return out
 }
 
+// filterPromoteLists keeps only the list records whose pointer's first token `--keys` named.
+func filterPromoteLists(lists []promoteList, selected map[string]bool) []promoteList {
+	var out []promoteList
+	for _, l := range lists {
+		if selected[l.firstToken()] {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 // promoteNonCaptureHint names the config-ownership.md#degenerate-inputs reason when the surface the user asked for EXISTS
 // but keeps no overlay — `rmw`, `computed` and `unrendered` surfaces write no sidecar, so
 // there is nothing to promote and "no capture surfaces" alone would read as a typo.
@@ -456,37 +504,72 @@ func promoteNonCaptureHint(agent, surface string) string {
 		"whole-file `capture` surface has an overlay to promote out of)", agent, surface, surfaceMode(s))
 }
 
-// promoteListNote is the report line for the per-entry list edits a surface's list-capture
-// sidecar holds, or "" for none (absent or corrupt reads as none, agentcfg.ParseListCapture).
-// Promote does not lift them — a list record is not a key, and promoting one is a separate
-// roadmap item (docs/reference/pack-system.md#list-records-stay-outside-the-overlay) — so the
-// line says so and points at the verb that shows them.
-func promoteListNote(f captureFile) string {
-	if f.name == "" {
-		return ""
+// classifyPromoteLists reads a surface's list-capture sidecar into one promoteList per path
+// holding entries (absent or corrupt reads as none, agentcfg.ParseListCapture). A surface no
+// selected pack owns gets the same no-pack-owner disposition an overlay key does: a
+// config-list naming it would be inert.
+func classifyPromoteLists(ps *promoteSurface, unowned bool, dest promoteDest) {
+	if ps.List.name == "" {
+		return
 	}
-	data, err := f.read()
+	data, err := ps.List.read()
 	if err != nil {
-		return ""
+		return
 	}
+	ps.ListJSON = data
 	paths, recs := agentcfg.ListCaptureRecords(data)
-	var named []string
-	n := 0
-	for _, p := range paths {
-		if c := len(recs[p].Add) + len(recs[p].Remove); c > 0 {
-			n += c
-			named = append(named, p)
+	// The display reader keeps integers integers, which matters because these entries are
+	// written back into a hand-readable pack.json.
+	display := map[string]*jsonx.OrderedMap{}
+	if v, derr := jsonx.Decode(data); derr == nil {
+		if m, ok := v.(*jsonx.OrderedMap); ok {
+			for _, p := range paths {
+				if raw, present := m.Get(p); present {
+					if rm, ok := raw.(*jsonx.OrderedMap); ok {
+						display[p] = rm
+					}
+				}
+			}
 		}
 	}
-	if n == 0 {
-		return ""
+	for _, p := range paths {
+		rec := recs[p]
+		if len(rec.Add)+len(rec.Remove) == 0 {
+			continue
+		}
+		l := promoteList{Path: p, plain: rec}
+		if rm := display[p]; rm != nil {
+			l.add = displayEntries(rm, "add")
+			l.remove = displayEntries(rm, "remove")
+		}
+		if len(l.add) != len(rec.Add) || len(l.remove) != len(rec.Remove) {
+			l.add, l.remove = rec.Add, rec.Remove
+		}
+		if unowned {
+			l.Disposition = promotionNoPackOwner
+			l.Reason = fmt.Sprintf("no selected pack owns %s/%s, so a config-list naming it "+
+				"would be inert — it is %s", ps.Surface.Agent, ps.Surface.Name,
+				unownedSurfaceReason(ps.Surface))
+		} else {
+			l.Disposition = promotionPromotable
+			l.Reason = "would be declared in " + dest.label() + " as one config-list contribution"
+		}
+		ps.Lists = append(ps.Lists, l)
 	}
-	unit := "entries"
-	if n == 1 {
-		unit = "entry"
+}
+
+// displayEntries is one array of a list-capture record as the display reader decoded it,
+// null elements dropped (ParseListCapture drops them too, so the counts stay comparable).
+func displayEntries(rec *jsonx.OrderedMap, field string) []any {
+	raw, _ := rec.Get(field)
+	arr, _ := raw.([]any)
+	var out []any
+	for _, e := range arr {
+		if e != nil {
+			out = append(out, e)
+		}
 	}
-	return fmt.Sprintf("%d captured list %s at %s: not promotable yet — per-entry edits at a "+
-		"config-list path are not keys; `yolo config diff` lists them", n, unit, strings.Join(named, ", "))
+	return out
 }
 
 // classifyPromoteSurface is steps 1-4 of config-ownership.md#what-promote-does for ONE surface.
@@ -498,13 +581,20 @@ func classifyPromoteSurface(t configTarget, s manifest.Surface, o promoteOptions
 	if ps.Overlay.name != "" {
 		ps.OverlayJSON, _ = ps.Overlay.read()
 	}
-	ps.ListNote = promoteListNote(t.wsListCaptureFile(s.Agent, s.Name))
+	ps.List = t.wsListCaptureFile(s.Agent, s.Name)
 
 	// The DISPLAY reader (jsonx, key order and integer literals preserved) is the one the
 	// captured values are taken from, because those values are written back into a
 	// hand-readable pack.json — encoding/json would turn a port number into a float.
 	// agentcfg's own reader is used where the ENGINE's answer is wanted (dead keys).
 	overlay := readOverlayValue(ps.Overlay)
+	// THE DESTINATION CHECK IS PER SURFACE, so it is asked once and answered on every key
+	// and list record rather than being rediscovered per entry. It is a fact about whether this
+	// surface can receive a contribution at all, not about any particular key: a surface no
+	// loaded pack declares cannot (ruling R2). Its twin, the `--to host` check on a surface
+	// with no host layer ([OQ-CO10]), went with that destination (refuseRetiredPromoteHost).
+	unowned := !fold.ownedByPack(s)
+	classifyPromoteLists(&ps, unowned, dest)
 	states, isObject := overlayKeyStates(overlay, readLastRenderKeys(t.wsLastRenderFile(s.Agent, s.Name), s))
 	if !isObject {
 		if !overlayIsEmpty(overlay) {
@@ -514,13 +604,6 @@ func classifyPromoteSurface(t configTarget, s manifest.Surface, o promoteOptions
 		return ps
 	}
 	m, _ := overlay.(*jsonx.OrderedMap)
-
-	// THE DESTINATION CHECK IS PER SURFACE, so it is asked once and answered on every key
-	// rather than being rediscovered per key. It is a fact about whether this surface can
-	// receive a config-overlay at all, not about any particular key: a surface no loaded pack
-	// declares cannot (ruling R2). Its twin, the `--to host` check on a surface with no host
-	// layer ([OQ-CO10]), went with that destination (refuseRetiredPromoteHost).
-	unowned := !fold.ownedByPack(s)
 
 	// The ENGINE's own narrowing, against today's declarations rather than the last boot's
 	// (agentcfg.DeadOverlayKeys). The computed layer is NOT available host-side — it is
@@ -723,7 +806,7 @@ func writePromoteReport(pr richtext.Printer, plan promotePlan) {
 	for _, ps := range plan.Surfaces {
 		pr.Printf("[bold]# %s/%s → %s[/bold]", ps.Surface.Agent, ps.Surface.Name,
 			surfacePathOrSidecar(ps.Surface))
-		if len(ps.Keys) == 0 && ps.ListNote == "" {
+		if len(ps.Keys) == 0 && len(ps.Lists) == 0 {
 			pr.Printf("  [dim]no captured keys here[/dim]")
 		}
 		width := 0
@@ -741,14 +824,31 @@ func writePromoteReport(pr richtext.Printer, plan promotePlan) {
 			pr.Printf("  [magenta]%s[/magenta]%s  %s  [dim]%s[/dim]%s",
 				k.Key, pad, promoteDispositionTag(k.Disposition), k.Reason, forced)
 		}
-		if ps.ListNote != "" {
-			pr.Printf("  [yellow]%s[/yellow]", ps.ListNote)
+		for _, l := range ps.Lists {
+			// The EXACT entries, unlike a key's value: a list entry has no key name for
+			// configpromotesensitive.go to judge, so the preview is where the user checks them.
+			pr.Printf("  [magenta]%s[/magenta]  %s  [dim]%s[/dim]", l.Path,
+				promoteDispositionTag(l.Disposition), l.Reason)
+			pr.Printf("      add:    %s", listEntriesText(l.add))
+			pr.Printf("      remove: %s", listEntriesText(l.remove))
 		}
 		if ps.Note != "" {
 			pr.Printf("  [dim]note: %s[/dim]", ps.Note)
 		}
 		pr.Printf("")
 	}
+}
+
+// listEntriesText is one record array as compact JSON, `[]` for none.
+func listEntriesText(entries []any) string {
+	if len(entries) == 0 {
+		return "[]"
+	}
+	text, err := jsonx.DumpsCompact(entries)
+	if err != nil {
+		return fmt.Sprintf("%v", entries)
+	}
+	return text
 }
 
 // promoteDispositionTag colours one disposition token — promotable green, the refusals
@@ -800,12 +900,22 @@ type promotePlanCounts struct {
 
 // promotePlanDocSfc is one surface in the document.
 type promotePlanDocSfc struct {
-	Surface string `json:"surface"`
-	Path    string `json:"path"`
-	Note    string `json:"note,omitempty"`
-	// ListNote is promoteSurface.ListNote: captured config-list entries promote does not lift.
-	ListNote string              `json:"list_note,omitempty"`
-	Keys     []promotePlanDocKey `json:"keys"`
+	Surface string              `json:"surface"`
+	Path    string              `json:"path"`
+	Note    string              `json:"note,omitempty"`
+	Keys    []promotePlanDocKey `json:"keys"`
+	// Lists is promoteSurface.Lists: captured config-list records, by path. It carries counts
+	// and not the entries, like a key carries no value; the text report shows the entries.
+	Lists []promotePlanDocList `json:"lists,omitempty"`
+}
+
+// promotePlanDocList is one config-list path's record in the document.
+type promotePlanDocList struct {
+	Path        string `json:"path"`
+	Disposition string `json:"disposition"`
+	Reason      string `json:"reason"`
+	Adds        int    `json:"adds"`
+	Removes     int    `json:"removes"`
 }
 
 // promotePlanDocKey is one classified key.
@@ -831,11 +941,10 @@ func buildPromotePlanDoc(plan promotePlan) promotePlanDoc {
 	}
 	for _, ps := range plan.Surfaces {
 		sfc := promotePlanDocSfc{
-			Surface:  ps.Surface.Agent + "/" + ps.Surface.Name,
-			Path:     surfacePathOrSidecar(ps.Surface),
-			Note:     ps.Note,
-			ListNote: ps.ListNote,
-			Keys:     []promotePlanDocKey{},
+			Surface: ps.Surface.Agent + "/" + ps.Surface.Name,
+			Path:    surfacePathOrSidecar(ps.Surface),
+			Note:    ps.Note,
+			Keys:    []promotePlanDocKey{},
 		}
 		for _, k := range ps.Keys {
 			if k.promotable() {
@@ -845,6 +954,17 @@ func buildPromotePlanDoc(plan promotePlan) promotePlanDoc {
 			}
 			sfc.Keys = append(sfc.Keys, promotePlanDocKey{
 				Key: k.Key, Disposition: k.Disposition, Reason: k.Reason, Forced: k.Forced,
+			})
+		}
+		for _, l := range ps.Lists {
+			if l.promotable() {
+				doc.Counts.Promotable++
+			} else {
+				doc.Counts.Held++
+			}
+			sfc.Lists = append(sfc.Lists, promotePlanDocList{
+				Path: l.Path, Disposition: l.Disposition, Reason: l.Reason,
+				Adds: len(l.add), Removes: len(l.remove),
 			})
 		}
 		doc.Surfaces = append(doc.Surfaces, sfc)
