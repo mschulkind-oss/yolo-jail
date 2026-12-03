@@ -1,0 +1,53 @@
+name: Fuzz nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: "-fuzztime for each Fuzz* target"
+        default: "60s"
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # FZ-D1: the fuzz cache compounds coverage across nights; the key rotates weekly so a
+      # stale corpus is bounded, and the prior week is the restore fallback.
+      - name: Week
+        id: week
+        run: |
+          echo "this=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+          echo "prior=$(date -u -d '7 days ago' +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - name: Fuzz cache path
+        id: gocache
+        run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ steps.gocache.outputs.dir }}
+          key: fuzz-${{ runner.os }}-go${{ hashFiles('go.mod') }}-${{ steps.week.outputs.this }}
+          restore-keys: |
+            fuzz-${{ runner.os }}-go${{ hashFiles('go.mod') }}-${{ steps.week.outputs.prior }}
+      - name: Fuzz
+        env:
+          FUZZTIME: ${{ inputs.fuzztime || '60s' }}
+        run: python3 scripts/run-fuzz.py --fuzztime "${FUZZTIME}"
+      - name: Upload crash inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes
+          path: "**/testdata/fuzz/**"
+          retention-days: 14

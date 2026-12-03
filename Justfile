@@ -268,6 +268,12 @@ test:
 test-fast:
     python3 scripts/tmp-leak-gate.py python3 scripts/go_packages.py run go test -short -timeout=3h
 
+# Mutation-fuzz every Fuzz* target for `fuzztime` each (scripts/run-fuzz.py). Deliberately NOT part
+# of check-ci or test-fast, which only replay the checked-in testdata/fuzz/ seeds. `just fuzz 2s`
+# and `just fuzz fuzztime=2s` both work (just passes the latter whole, so the prefix is trimmed).
+fuzz fuzztime="10s":
+    python3 scripts/run-fuzz.py --fuzztime {{trim_start_match(fuzztime, "fuzztime=")}}
+
 # Run linter (Go: vet + staticcheck) ONCE PER BUILD CONFIGURATION THIS TREE
 # TARGETS — not once per machine.
 #
@@ -362,6 +368,8 @@ lint-ci: lint
     python3 scripts/test-go-packages.py
     # The TMPDIR leak gate `test-fast` runs under, and that it still runs under it.
     python3 scripts/test-tmp-leak-gate.py
+    # The fuzz runner `just fuzz` and the nightly workflow share (a fake go, no real fuzz loop).
+    python3 scripts/test-run-fuzz.py
     python3 scripts/test-completion-check.py
     python3 scripts/test_completion_census.py
     # The matched launcher snapshot, install-publication and wrapper regressions are permanent
