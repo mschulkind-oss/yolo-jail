@@ -927,7 +927,7 @@ func Run(opts Options) (rc int) {
 		//
 		// ⚠ NEVER EXECUTED ON HARDWARE. Every line of this is pinned by unit tests and none
 		// of it has run on a Mac; the self-hosted arm64 runner
-		// (docs/plans/runbooks/mac-actions-runner.md) is where that changes.
+		// (docs/reference/mac-actions-runner.md) is where that changes.
 		// ONE AGENT'S LAUNCH ENV: this backend runs one command under one session env file,
 		// so the credential gate's per-agent half can reach only the program this invocation
 		// starts (launchEnv's doc; noteMacosUserCredentialScope says so on the terminal).

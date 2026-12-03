@@ -958,7 +958,7 @@ macos-user, the `nix` that backend already requires. It installs nothing.
 3. **Then stop the self-hosted runner and its dispatcher until the session ends,** and push
    nothing to `main` meanwhile: a CI job launches Apple Container jails, and the harness refuses
    while the runner is loaded (`BENCH_ALLOW_RUNNER=1` overrides). The commands come from
-   [the runner runbook](../plans/runbooks/mac-actions-runner.md); the last two restore both
+   [the runner reference](../reference/mac-actions-runner.md); the last two restore both
    afterwards.
 
    ```console

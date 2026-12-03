@@ -10,7 +10,7 @@ name: Apple Container parity
 # mounted, so no agent reached the jail at all).
 #
 # THE RUNNER EXISTS NOW, and this workflow is no longer inert: the maintainer registered a
-# Mac by docs/plans/runbooks/mac-actions-runner.md, and the first green run was
+# Mac by docs/reference/mac-actions-runner.md, and the first green run was
 # 2026-09-14T18:03Z on c72aeb6e, an hour and a half after the first red one. Measured
 # 2026-09-18: 69 runs, 52 green, every one a `workflow_dispatch` — which is what the
 # design below predicts, since the launchd dispatcher on the Mac is the only thing that

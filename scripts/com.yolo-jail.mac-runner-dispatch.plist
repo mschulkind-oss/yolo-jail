@@ -17,7 +17,7 @@
   `gh` credentials and whose actions-runner agent both live in that user's domain.
   A session-less account has no launchd domain at all, which is why this pattern
   cannot use the hidden service account the rest of this repo uses for _yolojail
-  (docs/plans/runbooks/mac-actions-runner.md §0).
+  (docs/reference/mac-actions-runner.md#the-account-decision-and-the-launchd-constraint).
 -->
 <plist version="1.0">
 <dict>

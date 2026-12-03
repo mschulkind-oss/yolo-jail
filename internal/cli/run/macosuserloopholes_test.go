@@ -14,7 +14,7 @@ package run
 // the host half of it on any platform, which is what a unit test can reach. What they cannot
 // see is anything the Seatbelt sandbox or the separate uid decides — above all whether the
 // sandboxed process can actually OPEN the 0600 endpoint file after macosuser's two `chmod +a`
-// ACEs. That needs the self-hosted arm64 runner (docs/plans/runbooks/mac-actions-runner.md).
+// ACEs. That needs the self-hosted arm64 runner (docs/reference/mac-actions-runner.md).
 
 import (
 	"bytes"

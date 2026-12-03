@@ -22,7 +22,7 @@ import (
 // (run.hostLayerIsRender → entrypoint.HostSurfaceRendered), and the entrypoint then
 // composes the surface WITHOUT it, by design: a key yolo wrote must not come back as the
 // user's. So on a machine whose real home was ever host-rendered, which the self-hosted Mac
-// runner is (it runs as the maintainer's own account, runbooks/mac-actions-runner.md §0),
+// runner is (it runs as the maintainer's own account, docs/reference/mac-actions-runner.md#the-account-decision-and-the-launchd-constraint),
 // the isolated home's hand-written settings.json is dropped for a mark that belongs to a
 // DIFFERENT file, and the experiment reports the defect it exists to rule out.
 

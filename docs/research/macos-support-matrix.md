@@ -298,7 +298,7 @@ is the collected list of what only a Mac can verify, and
    (Open Decision #3, 2026-07-23). No longer a documented fallback; the
    container builder is the sole builder. A user's own nix-darwin
    `linux-builder` remains only as a personal escape hatch (row above).
-8. 🔒 <a id="OQ-MX1"></a>**[OQ-MX1](#OQ-MX1): Decide what replaces `macos-26-intel` once Nix drops Intel Macs**
+8. 💬 <a id="OQ-MX1"></a>**[OQ-MX1](#OQ-MX1): Decide what replaces `macos-26-intel` once Nix drops Intel Macs**
 
    Waits on Nix's support for Intel Macs ending: nixpkgs 26.05, the last branch supporting
    them, is security-fixed only to 2026-12-31, and the maintainer deferred the choice until then. The
@@ -314,7 +314,7 @@ is the collected list of what only a Mac can verify, and
 
    _Leaning:_ **(A).** The runner exists and already carries one Mac backend. Podman stays a
    supported Mac runtime on Apple Silicon too, for the shared Claude login and published ports
-   Apple Container lacks ([`macos.md`](../../userguide/guides/macos.md#choosing-a-runtime)), so
+   Apple Container lacks ([`macos.md`](../../userguide/guides/macos.md#choosing-a-setup)), so
    its hardware coverage is worth keeping, and coverage shaped like the Mac's uptime is the trade
    already accepted for Apple Container. (B) is the cheap fallback if a full run on one machine
    proves too slow. Option C keeps covering Intel Macs, where the guide sends Intel users, but only
@@ -362,7 +362,7 @@ runner. One exists now: the maintainer registered a Mac on 2026-09-14 and it run
 [`apple-container.yml`](../../.github/workflows/apple-container.yml), dispatched by a
 launchd agent on the Mac while it is awake. That workflow's header measured what such a
 runner gives: coverage shaped like the Mac's uptime, not like a cron. And
-[`mac-actions-runner.md`](../plans/runbooks/mac-actions-runner.md) records that moving the
+[`mac-actions-runner.md`](../reference/mac-actions-runner.md) records that moving the
 podman suite there was considered and deferred on 2026-09-14. The options, lettered here
 for the first time:
 - **(A)** Move the podman macOS suite onto the self-hosted Mac, dispatched the way the

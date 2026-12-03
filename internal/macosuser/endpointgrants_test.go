@@ -13,7 +13,7 @@ package macosuser
 // ⚠ `chmod +a` IS A macOS ACL EXTENSION and nothing here runs it. These tests assert the
 // emitted argv, which is all a Linux unit test can reach; whether the sandbox account can then
 // open the 0600 file is a question only the self-hosted arm64 runner can answer
-// (docs/plans/runbooks/mac-actions-runner.md).
+// (docs/reference/mac-actions-runner.md).
 
 import (
 	"reflect"

@@ -438,7 +438,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [a dropped pack's host output](../reference/pack-system.md#retiring-a-dropped-packs-host-output),
     [the fzf pack](../examples/claude-fzf-pack/README.md#adopting-it), his pack's move to pi's package folder,
     [the listen-port fix where reported](../reference/wire-bridge.md#what-can-hold-the-listen-port-before-the-bridge-does)
-    and [the runner Mac's published-ports change](runbooks/mac-actions-runner.md).
+    and [the runner Mac's published-ports change](../reference/mac-actions-runner.md).
 
 64. A live `llama-server` and one manual turn per agent clear [the `llamacpp` provider](../../packs/llamacpp/README.md),
     whose spellings have never met a server; copilot is the one to try first.
