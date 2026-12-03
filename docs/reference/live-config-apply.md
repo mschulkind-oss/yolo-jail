@@ -3,7 +3,7 @@ title: "Live config apply — approving config changes once on the host"
 status: accepted
 stage: CURRENT
 verified: 2026-12-03
-verified_commit: 45fd1e409
+verified_commit: 0d001ad35
 covers:
   - internal/brokerscope/file.go
   - internal/brokerscope/live.go
@@ -37,18 +37,17 @@ summary: "How `yolo config apply` and interactive attaches run the launch's conf
 
 # Live config apply — approving config changes once on the host
 
-**Status:** Verified 2026-12-03 against `45fd1e409`. v1 (`yolo config apply`, the attach-time gate,
+**Status:** Verified 2026-12-03 against `0d001ad35`. v1 (`yolo config apply`, the attach-time gate,
 live GitHub broker scope, and Linux Podman `/ctx` mount injection) landed in `6f7c72a25` with its
 inspected-mount-record repair in `388ea8a1b`. Later slices built since:
 [LA-S4a](#LA-S4a) (next-session inputs: MCP, LSP, blocked tools, mise tools, 2026-11-06;
-[LA-D18](#LA-D18)–[LA-D22](#LA-D22)), [LA-S4c](#LA-S4c) (resources through `podman update`,
+[LA-D18](#LA-D18)–[LA-D22](#LA-D22)), [LA-S4b](#LA-S4b) (Apple Container briefing re-copy on
+attach, `089fd0111`, 2026-12-03), [LA-S4c](#LA-S4c) (resources through `podman update`,
 2026-11-12; [LA-D23](#LA-D23)–[LA-D25](#LA-D25)), and [LA-S4d](#LA-S4d) (host-port forwards
 through an in-jail `socat`, 2026-11-12; [LA-D26](#LA-D26)–[LA-D28](#LA-D28)). Grant-declaring
 loopholes joined `yolo config apply` via [`liveapplygrants.go`](../../internal/cli/run/liveapplygrants.go)
 ([`loophole-grants.md`](loophole-grants.md#LG-D7), `LG-D7`). Unbuilt: briefing re-render
-from the effective config rather than the current one ([LA-D7](#LA-D7)), [LA-S4b](#LA-S4b) (Apple
-Container briefing re-copy on attach, tracked in
-[`live-config-apply-plan.md`](../design/live-config-apply-plan.md)), and the macOS Podman Machine
+from the effective config rather than the current one ([LA-D7](#LA-D7)) and the macOS Podman Machine
 mount injector (M3). Iced: [LA-S5](#LA-S5) (an in-jail agent requesting an apply through the
 boundary broker). One open question — whether an attach that does not approve a change still
 delivers session inputs from the current config — stays in the retired design stub
@@ -71,8 +70,7 @@ Machine live mount injection (M3, unbuilt), and native-Mac execution of the sepa
 suite.
 
 **Reads with:** [`../design/live-config-apply.md`](../design/live-config-apply.md) (the retired design stub
-holding open question [`OQ-LA7`](../design/live-config-apply.md#OQ-LA7)), [`live-config-apply-plan.md`](../design/live-config-apply-plan.md)
-(remaining unbuilt slice `LA-S4b`), [`config-safety.md`](config-safety.md) (the approval gate
+holding open question [`OQ-LA7`](../design/live-config-apply.md#OQ-LA7)), [`config-safety.md`](config-safety.md) (the approval gate
 reused here), [`context-mounts.md`](context-mounts.md) (mount semantics),
 [`attach-skew.md`](attach-skew.md) (contract tags),
 [`loophole-grants.md`](loophole-grants.md) (live apply for grant-declaring loopholes),
@@ -253,7 +251,7 @@ Classes:
 | `brokered.github.repos`, and remotes changing scope | **B** | **B** | n/a (broker never starts) | **B**, for every live session's broker | Rewrite the scope file. The broker classifies against its re-read ([GitHub scope live](#github-scope-live)). |
 | Grant-declaring loopholes (`requests`) | **B** (mediated) / C (unmediated) | **B** (mediated) / C (unmediated) | C | **B** (mediated) / next (unmediated) | Mediated loophole daemons re-read their grant file ([`liveapplygrants.go`](../../internal/cli/run/liveapplygrants.go), [`loophole-grants.md`](loophole-grants.md#LG-D7)). |
 | `env_sources`, `providers`, `profiles`, `profile`, `model_facts`, `adapters`; pack `env`, `profile`, `provider`, `models`, `adapter` | A, next | A, next | A, next | next | An attach recomposes the per-entry channel. Running processes keep their environment. |
-| `agents_md_extra`, `briefing_provenance`; built-in, user and workspace skills | A | A | **B** (unbuilt: [LA-S4b](#LA-S4b); briefing copied once at launch) | next | Bind-mounted staging, which every attach re-renders ([LA-D7](#LA-D7)). |
+| `agents_md_extra`, `briefing_provenance`; built-in, user and workspace skills | A | A | A ([LA-S4b](#LA-S4b); attach re-copies into `.yolo/home`) | next | Bind-mounted staging on Podman, re-copied into `.yolo/home` on Apple Container (`materializeAppleContainerBriefings`), re-rendered on every attach ([LA-D7](#LA-D7)). |
 | `mcp_servers`, `mcp_presets`, `lsp_servers` | **B**, next ([LA-S4a](#LA-S4a)) | **B**, next | **B**, next | next | Boot regenerates them every session from the per-entry channel (`internal/cli/run/sessioninputs.go`, [LA-D18](#LA-D18)). Pack `mcp` changes the pack tree, which stays restart-only. |
 | `security.blocked_tools` | **B**, next ([LA-S4a](#LA-S4a)) | **B**, next | **B**, next | next | `YOLO_BLOCK_CONFIG` rides the per-entry channel ([LA-D18](#LA-D18)); shims regenerate per session. Pack `blocked-tool` / `intercept` change the pack tree, which stays restart-only. |
 | `mise_tools` (`install.mise`) | **B**, next ([LA-S4a](#LA-S4a)) | **B**, next | **B**, next | next | Channel input plus per-session `mise install` when the session's tools differ from `/run/yolo/main/mise-tools` (`internal/entrypoint/misereprovision.go`, [LA-D20](#LA-D20)). |
@@ -522,8 +520,10 @@ Implemented in [`internal/brokerscope/live.go`](../../internal/brokerscope/live.
     `security.blocked_tools`, `mise_tools` via the per-entry channel): **built 2026-11-06**
     ([LA-D18](#LA-D18)–[LA-D22](#LA-D22)). Open question [`OQ-LA7`](../design/live-config-apply.md#OQ-LA7) stays in the retired stub
     [`../design/live-config-apply.md`](../design/live-config-apply.md#OQ-LA7-question).
-  - <a id="LA-S4b"></a>**Apple Container briefing re-copy on attach:** **unbuilt**, tracked as
-    Task 5 in [`live-config-apply-plan.md`](../design/live-config-apply-plan.md).
+  - <a id="LA-S4b"></a>**Apple Container briefing re-copy on attach:** **built 2026-12-03**
+    (`089fd0111`): `attachExisting` re-copies the refreshed briefing into the workspace's
+    `.yolo/home` via `materializeAppleContainerBriefings`, and `changetiming.Classify` reports
+    `agents_md_extra` and `briefing_provenance` as `NextSession` on Apple Container too.
   - <a id="LA-S4c"></a>**Resources live** (`resources.cpus`, `.memory`, `.pids_limit` via
     `podman update` + cgroup v2 witness): **built 2026-11-12**
     ([LA-D23](#LA-D23)–[LA-D25](#LA-D25)); [M6](#LA-M6) owed.

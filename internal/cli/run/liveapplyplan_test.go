@@ -8,8 +8,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
 
-// The per-key, per-backend outcome table of docs/design/live-config-apply-plan.md (Task A,
-// "Outcome table"), row by row. A key not named in a row is restart-only, and on macos-user
+// The per-key, per-backend outcome table of docs/reference/live-config-apply.md ("Which changes
+// can reach a running jail"), row by row. A key not named in a row is restart-only, and on macos-user
 // every key reaches the next session, since each invocation there is a fresh sandbox.
 func TestTheKeyOutcomeTable(t *testing.T) {
 	for _, c := range []struct {

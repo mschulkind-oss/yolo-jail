@@ -13,11 +13,11 @@ summary: "A stub. The settled live-config-apply behavior, per-key matrix, Podman
 **Status:** 2026-12-03 — the settled body of this design graduated to
 [`../reference/live-config-apply.md`](../reference/live-config-apply.md) — read that for
 `yolo config apply`, the attach-time gate, the per-key/per-backend outcome table, Podman `/ctx`
-mount injection, live GitHub broker scope, next-session inputs (`LA-S4a`), live resources
-(`LA-S4c`), live host-port forwards (`LA-S4d`), owed measurements (`LA-M1`, `LA-M6`), and the
-[`OQ-LA1`](../reference/live-config-apply.md#OQ-LA1)–[`OQ-LA6`](../reference/live-config-apply.md#OQ-LA6) / `LA-D1`–`LA-D28` decision ledger. Remaining unbuilt slice `LA-S4b` (Apple
-Container briefing re-copy on attach) is tracked in
-[`live-config-apply-plan.md`](live-config-apply-plan.md).
+mount injection, live GitHub broker scope, next-session inputs (`LA-S4a`), Apple Container
+briefing re-copy on attach (`LA-S4b`), live resources (`LA-S4c`), live host-port forwards
+(`LA-S4d`), owed measurements (`LA-M1`, `LA-M6`), and the
+[`OQ-LA1`](../reference/live-config-apply.md#OQ-LA1)–[`OQ-LA6`](../reference/live-config-apply.md#OQ-LA6) / `LA-D1`–`LA-D28` decision ledger. The companion implementation plan
+(`docs/design/live-config-apply-plan.md`) was deleted once all planned slices landed.
 
 This file exists only to hold the one question that is still open, so that the graduated reference
 does not carry a live `💬`. Nothing else belongs here.
