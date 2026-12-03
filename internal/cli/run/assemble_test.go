@@ -669,7 +669,7 @@ func claudePackFixture(t *testing.T) []*packload.Pack {
 	}
 	// claude and the pack that ships the Bedrock provider it binds (claude `needs` bedrock):
 	// the fixture's Bedrock tests select it, and it left packs/claude on 2026-09-29
-	// (docs/design/bedrock-plumbing.md OQ-BR9).
+	// (docs/reference/providers.md OQ-BR9).
 	var out []*packload.Pack
 	for _, name := range []string{"claude", "bedrock"} {
 		for _, p := range loaded {

@@ -10,8 +10,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
-// bedrock_pi_test.go pins pi's native Bedrock binding (docs/design/bedrock-plumbing.md §6.2, the
-// native half of OQ-BR5; §12 step 5; OQ-BR1, ruled 2026-09-29): `-p pi=bedrock` selects pi's own
+// bedrock_pi_test.go pins pi's native Bedrock binding (docs/reference/providers.md OQ-BR5,
+// BR-D14, OQ-BR1, ruled 2026-09-29): `-p pi=bedrock` selects pi's own
 // built-in `amazon-bedrock` provider and hands pi a provider-declared region as AWS_REGION.
 // packs/bedrock ships no model list (docs/design/model-lists-and-pickers.md MM-D32), so with none
 // supplied pi keeps its own catalog and its own default; a list a pack or the user supplies is

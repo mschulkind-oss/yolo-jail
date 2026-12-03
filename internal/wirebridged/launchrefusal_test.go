@@ -451,7 +451,7 @@ func valueAt(layer map[string]any, path []string) map[string]any {
 }
 
 // TestTheShippedBedrockBridgeProfileMeetsEachAgentAsItCan pins the shipped `bedrock-bridge`
-// profile (docs/design/bedrock-plumbing.md OQ-BR1, ruled 2026-09-29: one profile forces the wire
+// profile (docs/reference/providers.md OQ-BR1, ruled 2026-09-29: one profile forces the wire
 // bridge) through the profile resolution a launch runs, then the launch's via gate and the
 // daemon's own plan over the same tables. The profile ships from packs/bedrock as
 // {provider: bedrock, via: wire-bridge}, and the provider names a region and no address, so

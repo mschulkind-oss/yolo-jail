@@ -1,6 +1,6 @@
 package packload
 
-// regionfill_test.go pins THE REGION FILL (regionfill.go; docs/design/bedrock-plumbing.md
+// regionfill_test.go pins THE REGION FILL (regionfill.go; docs/reference/providers.md
 // BR-DIR1 and BR-D20 to BR-D25) through the credential gate every vehicle reads
 // (ScopeCredentials), over the shipped packs, so the facts packs/bedrock and packs/aws-auth
 // declare are the ones under test: which profile's region an agent is given, in which variable,

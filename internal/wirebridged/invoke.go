@@ -31,7 +31,7 @@ package wirebridged
 // route's pass-through forwards Anthropic's request format unchanged, which only an Anthropic model
 // takes, so a GPT or Llama id is translated instead, exactly as /v1/messages translates it
 // (invoketranslate.go): that keeps claude's everything profile, every model on the list in one
-// session (docs/design/bedrock-plumbing.md OQ-BR11), on its own Bedrock mode. A model the list does
+// session (docs/reference/providers.md OQ-BR11), on its own Bedrock mode. A model the list does
 // not name is forwarded: the bridge only signs.
 
 import (

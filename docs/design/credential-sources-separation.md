@@ -253,7 +253,7 @@ The `bedrock` provider claims `AWS_BEARER_TOKEN_BEDROCK`, `AWS_ACCESS_KEY_ID`,
 `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE` and
 `AWS_CONTAINER_CREDENTIALS_FULL_URI` ([CN-D2](../reference/providers.md#CN-D2)).
 It was declared in `packs/claude` when this was measured; since 2026-09-29 it is `packs/bedrock`'s
-([`bedrock-plumbing.md` BR-D15](bedrock-plumbing.md#BR-D15)), which `packs/claude` names in its
+([`providers.md` BR-D15](../reference/providers.md#BR-D15)), which `packs/claude` names in its
 `needs` unconditionally, so the claude pack alone still selects it. With only `"packs": ["claude"]` and `AWS_PROFILE` plus an access key in `env_sources`,
 `yolo host -- terraform` receives neither, and the launch discloses
 `AWS_PROFILE, AWS_ACCESS_KEY_ID (provider bedrock): withheld from every process` (measured). The

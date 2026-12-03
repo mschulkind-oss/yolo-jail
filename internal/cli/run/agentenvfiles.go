@@ -358,7 +358,7 @@ func agentEnvFileContentWith(channel *packChannel, agent, extra string) string {
 		}
 		boot := true
 		if e.Origin == packload.FromProfileEnv && filledRegion(d, e) {
-			// THE REGION FILL'S VALUE (packload's regionfill.go, docs/design/bedrock-plumbing.md
+			// THE REGION FILL'S VALUE (packload's regionfill.go, docs/reference/providers.md
 			// BR-D23) is a FALLBACK: the gate found no region for this agent anywhere it composes.
 			// So it yields to the container's frozen environment, as the fresh launch's default
 			// does (a `loopholes.<name>.jail_env` region on the argv), rather than reading that

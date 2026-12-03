@@ -821,7 +821,7 @@ type Contribution struct {
 	// the credential these vars point at is minted for — aws-auth's `profile`. An agent this
 	// contribution reaches takes its region, when nothing else gives it one, from that profile's
 	// section of its platform's `region_file`, since that is the profile its credential comes
-	// from (docs/design/bedrock-plumbing.md BR-DIR1, BR-D21). `env` only, beside `served_by` and a
+	// from (docs/reference/providers.md BR-DIR1, BR-D21). `env` only, beside `served_by` and a
 	// `platform` gate (regionProfileSettingProblems).
 	RegionProfileSetting string `json:"region_profile_setting,omitempty"`
 
@@ -1004,7 +1004,7 @@ type Contribution struct {
 	// variable NAMES, and the pack never ships a value. A launch in which an agent's profile
 	// selects a provider of that platform refuses when the composed entry has no `region` and
 	// none of these variables reaches that agent (packload.ProviderRegionGaps;
-	// docs/design/bedrock-plumbing.md, OQ-BR6).
+	// docs/reference/providers.md, OQ-BR6).
 	//
 	// A FACT ABOUT THE PLATFORM, declared on a provider of it, so it REQUIRES `platform` beside
 	// it. The ruling refuses a launch of "the selected Bedrock provider" with no region, and
@@ -1024,7 +1024,7 @@ type Contribution struct {
 	// composed entry nor any of the `region_env_name` variables gives it one: a key in one
 	// profile's section of a configuration file on the machine yolo launches on. yolo reads it,
 	// delivers the region in the first variable the agent reads, and the region pre-flight then
-	// counts it, at every notch (packload's regionfill.go; docs/design/bedrock-plumbing.md
+	// counts it, at every notch (packload's regionfill.go; docs/reference/providers.md
 	// BR-DIR1). packs/bedrock declares ~/.aws/config's for "aws-bedrock". A FACT ABOUT THE
 	// PLATFORM like `region_env_name`, which it needs beside it, and a PACK FIELD ONLY. See
 	// RegionFile.
@@ -1148,7 +1148,7 @@ type Contribution struct {
 	// which opencode 1.18.32's Bedrock loader never consults (it falls back to "us-east-1"
 	// instead). The region pre-flight then asks this program for a region among its own list
 	// alone, so a launch that delivers opencode only AWS_DEFAULT_REGION is refused rather than
-	// sent to a region nobody chose (packload.ProviderRegionGaps; docs/design/bedrock-plumbing.md
+	// sent to a region nobody chose (packload.ProviderRegionGaps; docs/reference/providers.md
 	// BR-D18). See PlatformRegion.
 	//
 	// A PACK FACT for the reason `platform_switches` is one: which variable a binary reads is a
@@ -1354,7 +1354,7 @@ type Contribution struct {
 	// flags, an env map) was never a profile at all. Those are CONTRIBUTIONS GATED ON A
 	// PROFILE NAME, which is the `profile` modifier above; the decomposition table in
 	// §5.2 is the migration, and the `bedrock` profile is its one worked case (packs/claude's
-	// when the migration ran; packs/bedrock ships it since docs/design/bedrock-plumbing.md BR-D15).
+	// when the migration ran; packs/bedrock ships it since docs/reference/providers.md BR-D15).
 	//
 	// MANDATORY (§5.2 property 3): a profile naming no provider is the two-meanings
 	// problem the definition exists to end, and the mandatory declaration is what makes

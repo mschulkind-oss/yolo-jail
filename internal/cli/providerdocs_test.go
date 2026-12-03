@@ -264,7 +264,7 @@ func TestEveryUserProviderKeyIsDocumented(t *testing.T) {
 	}
 }
 
-// THE REGION FILE COUNTS, in config-ref as in the launch (docs/design/bedrock-plumbing.md
+// THE REGION FILE COUNTS, in config-ref as in the launch (docs/reference/providers.md
 // BR-DIR1, which revised BR-D5's "yolo does not read it"): the refusal offers the region file
 // as a third way to set a region, so neither the `provider` kind entry nor the user's
 // `providers.<name>.region` row may still say ~/.aws/config is not counted or name only two

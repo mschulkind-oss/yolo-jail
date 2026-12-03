@@ -425,7 +425,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [the restart prompt](../reference/attach-skew.md), [whether the plain agy slot delivers the agent](../design/pack-files-for-agent-state.md#52-the-one-check-that-settles-it-and-who-runs-it),
     [pi loading a pack's folder](../reference/pack-system.md#pi-packages), [host Chrome from `yolo host -- claude` and under
     macos-user](../reference/mcp-configuration.md#the-chrome-devtools-pack), [codex, opencode and pi on
-    Bedrock](../design/bedrock-plumbing.md#8-behaviour-this-design-fixes) under SSO, the Claude and Copilot unlocks of
+    Bedrock](../reference/providers.md#the-shipped-bedrock-provider) under SSO, the Claude and Copilot unlocks of
     per-session profiles, [Pi launch selection](../design/model-lists-and-pickers.md#1411-pis-provider-flag-travels-only-with-an-explicit-model-built-2026-10-07),
     [built-in provider reachability and display-name overrides](../reference/providers.md#a-provider-the-agent-has-built-in)
     and [simultaneous native authentication](../reference/simultaneous-auth-and-pack-isolation.md) (launch arguments and

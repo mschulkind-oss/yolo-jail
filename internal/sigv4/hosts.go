@@ -38,7 +38,7 @@ var regionShape = regexp.MustCompile(`^` + regionPattern + `$`)
 // and Claude Code's own, so it reads its region where they do, beside the credential variables
 // EnvVars names (docs/design/wire-bridge-gateway.md WG-I38). The shared-config file's region is
 // not read here: the credential gate's region fill delivers it in AWS_REGION
-// (docs/design/bedrock-plumbing.md BR-D20).
+// (docs/reference/providers.md BR-D20).
 var RegionVars = []string{"AWS_REGION", "AWS_DEFAULT_REGION"}
 
 // ValidRegion reports whether s has an AWS region's shape. The bridge composes a host from a

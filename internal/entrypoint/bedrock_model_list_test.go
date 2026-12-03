@@ -1,7 +1,7 @@
 package entrypoint
 
 // bedrock_model_list_test.go pins the Bedrock model list's two rulings: OQ-BR9's one helper
-// (docs/design/bedrock-plumbing.md, ruled 2026-09-29), through which each agent that binds Bedrock
+// (docs/reference/providers.md, ruled 2026-09-29), through which each agent that binds Bedrock
 // expands whatever list it is handed, filtered to what that agent's own client can call; and
 // MM-D32 (docs/design/model-lists-and-pickers.md, ruled 2026-10-05, amending ML-D9), which
 // withdrew the list packs/bedrock shipped: yolo ships none, every agent starts on its own Bedrock

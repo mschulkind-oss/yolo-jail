@@ -568,7 +568,7 @@ func TestValidateProviderModelObjects(t *testing.T) {
 		`{"kilo": {"models": {"default": {"id": "deepseek-v4.1-flash"}}}}`,
 		`{"kilo": {"models": {"default": {"id": "deepseek-v4.1-flash", "name": "DeepSeek V4.1 Flash", "reasoning": true, "input": ["text", "image"], "cost": {"input": 0.3, "output": 1.2, "cache_read": 0.006, "cache_write": 0}, "context_window": 1048576, "max_tokens": 384000}}}}`,
 		`{"kilo": {"models": {"fast": "glm-5.3-flash", "smart": {"id": "glm-5.3", "reasoning": false}}}}`,
-		// The maker (bedrock-plumbing.md OQ-BR9): one lowercase token, open vocabulary.
+		// The maker (docs/reference/providers.md OQ-BR9): one lowercase token, open vocabulary.
 		`{"bedrock": {"models": {"kimi": {"id": "moonshotai.kimi-k3", "vendor": "moonshotai"}}}}`,
 		`{"bedrock": {"models": {"x": {"id": "m", "vendor": "z.ai"}}}}`,
 		// `description`, the second line claude's picker shows (docs/design/

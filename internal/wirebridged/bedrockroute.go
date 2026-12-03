@@ -17,7 +17,7 @@ package wirebridged
 // region the launch delivers to the served agent, AWS_REGION then AWS_DEFAULT_REGION
 // (sigv4.RegionVars), read at boot from the key channel the credential comes from. The
 // credential gate's region fill puts the host's ~/.aws/config region in AWS_REGION
-// (docs/design/bedrock-plumbing.md BR-D20), so that region is read too. A value is used only
+// (docs/reference/providers.md BR-D20), so that region is read too. A value is used only
 // when it has a region's shape (sigv4.ValidRegion), so nothing a variable holds can name a
 // host (§7).
 //

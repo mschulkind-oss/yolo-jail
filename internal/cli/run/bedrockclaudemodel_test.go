@@ -9,7 +9,7 @@ import (
 )
 
 // bedrockclaudemodel_test.go pins claude's half of the one Bedrock provider
-// (docs/design/bedrock-plumbing.md OQ-BR9, ruled 2026-09-29): a Bedrock list a pack or the user
+// (docs/reference/providers.md OQ-BR9, ruled 2026-09-29): a Bedrock list a pack or the user
 // supplies may hold models of several makers (packs/bedrock ships none since
 // docs/design/model-lists-and-pickers.md MM-D32), and claude's own Bedrock client can call
 // Anthropic's alone, so claude's env derive picks among the entries whose `vendor` is anthropic.

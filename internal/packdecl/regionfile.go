@@ -11,7 +11,7 @@ import (
 // reaches it — one key in one section of a shared configuration file, the section chosen by a
 // profile name. packs/bedrock declares AWS's: the `region` key of `[profile NAME]`, or of
 // `[default]` for the profile named "default", in ~/.aws/config, relocated by AWS_CONFIG_FILE and
-// chosen by AWS_PROFILE (docs/design/bedrock-plumbing.md BR-DIR1, BR-D21). A PROFILE here is the
+// chosen by AWS_PROFILE (docs/reference/providers.md BR-DIR1, BR-D21). A PROFILE here is the
 // file's own word for the name choosing a section — an AWS profile, never a yolo profile.
 //
 // A PACK FACT, like `region_env_name` beside it, for the reason envoverride.go gives for the
@@ -59,7 +59,7 @@ func (f RegionFile) Section(profile string) string {
 // name, since that is how both AWS SDKs the shipped agents use read ~/.aws/config: Claude Code's
 // bundled JavaScript loader lets `[profile default]` replace `[default]`, and the aws-config
 // crate codex links says "profile `[default]` ignored because `[profile default]` was found
-// which takes priority" (docs/design/bedrock-plumbing.md BR-D21).
+// which takes priority" (docs/reference/providers.md BR-D21).
 func (f RegionFile) Sections(profile string) []string {
 	if profile == f.DefaultProfile {
 		return []string{f.Section(profile), f.DefaultProfile}

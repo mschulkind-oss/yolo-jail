@@ -3,7 +3,7 @@ package wirebridged
 // invoketranslate.go is the invoke route's TRANSLATION: Bedrock's own InvokeModel request for a
 // model the provider's list declares another maker's, carried through the route's Messages
 // translation to runtime's chat completions and answered in InvokeModel's own shapes. It is what
-// keeps claude's everything profile (docs/design/bedrock-plumbing.md OQ-BR11, ruled 2026-09-24:
+// keeps claude's everything profile (docs/reference/providers.md OQ-BR11, ruled 2026-09-24:
 // every model on the list, Claude and GPT, in one session) on Claude Code's own Bedrock mode at the
 // bridge (docs/design/model-lists-and-pickers.md OQ-MM6, ruled 2026-10-05): that mode sends
 // Anthropic's request format for any model, which only an Anthropic model takes, so another maker's

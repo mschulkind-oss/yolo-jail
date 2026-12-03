@@ -185,7 +185,7 @@ SOURCED from AWS's Bedrock User Guide (2026-11-06):
   region, and the region-less `arn:aws:bedrock:::foundation-model/<id>`.
 - **`bedrock-runtime` OpenAI-compatible and Messages routes**: `bedrock:InvokeModel` and
   `…WithResponseStream`, plus `arn:aws:bedrock:*:*:project/default`
-  ([`bedrock-plumbing.md` §6.6](../design/bedrock-plumbing.md#66-iam-per-use)).
+  ([`providers.md`](providers.md#bedrock-transports-credentials-and-agent-quirks)).
 - **`bedrock-mantle`**: authorizes under `bedrock-mantle:*` actions whose resource ARNs AWS does
   not document.
 
@@ -203,7 +203,7 @@ region's `ModelList` (built from `ListInferenceProfiles` and `ListFoundationMode
 | Not in the region list | both `arn:aws:bedrock:*:*:inference-profile/<id>` and `arn:aws:bedrock:*::foundation-model/<id>` (plus `arn:aws:bedrock:::foundation-model/<id>` if prefixed `global.`), and the daemon logs a warning |
 
 Backing models come strictly from AWS's `ListInferenceProfiles` response, never by stripping a
-`us.` prefix ([OQ-BR9](../design/bedrock-plumbing.md#decision-ledger)). The region wildcard keeps
+`us.` prefix ([OQ-BR9](providers.md#oq-br9)). The region wildcard keeps
 working if AWS adds a destination region to a profile, while geography stays enforced because a
 call through `global.<model>` is still authorized against `inference-profile/global.<model>`,
 which is not in `NotResource`. Two profiles sharing a backing foundation model emit that

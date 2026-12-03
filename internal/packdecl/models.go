@@ -37,7 +37,7 @@ type ModelEntry struct {
 	ID string `json:"id"`
 	// Vendor is the model's maker, one lowercase open-vocabulary token ("anthropic", "openai",
 	// "moonshot"), read by the derives that can call only some makers' models on a provider
-	// (docs/design/bedrock-plumbing.md OQ-BR9) and interpreted by no core code. REQUIRED on a
+	// (docs/reference/providers.md OQ-BR9) and interpreted by no core code. REQUIRED on a
 	// pack's entry (§7.2): an entry with no maker would be offered to every agent, which is the
 	// user's string-form shorthand, never a shareable declaration's.
 	Vendor string `json:"vendor"`

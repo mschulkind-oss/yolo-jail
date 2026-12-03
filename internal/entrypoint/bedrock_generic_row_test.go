@@ -3,7 +3,7 @@ package entrypoint
 import "testing"
 
 // bedrock_generic_row_test.go pins BR-D10's "a Bedrock provider never gets a generic row"
-// (docs/design/bedrock-plumbing.md) in the one case where the rule does work: a Bedrock provider
+// (docs/reference/providers.md) in the one case where the rule does work: a Bedrock provider
 // that NAMES an endpoint. The shipped provider names none, so an agent's generic-row gate drops it
 // before the Bedrock skip is ever asked, and a test over it alone passes with the skip deleted.
 // A user who gives `bedrock` an `openai` endpoint, or declares a second provider of the same

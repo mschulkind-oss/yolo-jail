@@ -13,8 +13,8 @@ packs = ["codex", "bedrock"]
 client, on its own default model, with nothing else listed but a region. No request to Bedrock has been measured from any
 agent yet: what each client sends was read from its shipped code, never run. The launch prints `+ aws-auth (needed by bedrock)`.
 
-Design: [`bedrock-plumbing.md`](../../docs/design/bedrock-plumbing.md) ([OQ-BR9](../../docs/design/bedrock-plumbing.md#decision-ledger),
-[OQ-BR1](../../docs/design/bedrock-plumbing.md#decision-ledger)); behavior:
+Reference: [`providers.md`](../../docs/reference/providers.md#the-shipped-bedrock-provider) ([OQ-BR9](../../docs/reference/providers.md#oq-br9),
+[OQ-BR1](../../docs/reference/providers.md#oq-br1)); behavior:
 [`providers.md`](../../docs/reference/providers.md).
 
 ## What the provider declares
@@ -175,8 +175,8 @@ copilot's starting model, read 2026-10-05:
 
 Until 2026-10-05 this section dated the three model ids the pack shipped, each read from its AWS
 model card on 2026-09-29; the list is recorded in
-[`bedrock-plumbing.md` BR-D7](../../docs/design/bedrock-plumbing.md#BR-D7) and
-[BR-D19](../../docs/design/bedrock-plumbing.md#BR-D19).
+[`providers.md` BR-D7](../../docs/reference/providers.md#BR-D7) and
+[BR-D19](../../docs/reference/providers.md#BR-D19).
 
 ## `bedrock-bridge`: the same provider through the wire bridge
 

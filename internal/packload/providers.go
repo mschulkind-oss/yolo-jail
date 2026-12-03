@@ -895,7 +895,7 @@ func flattenModelFacts(obj *jsonx.OrderedMap) *jsonx.OrderedMap {
 			facts.Set(key, v)
 		}
 	}
-	// The model's maker (docs/design/bedrock-plumbing.md OQ-BR9), lowered to the same flat key
+	// The model's maker (docs/reference/providers.md OQ-BR9), lowered to the same flat key
 	// a pack's model_options declares it under, so a user's entry and a shipped one are read by
 	// one helper in each derive that filters on it.
 	if v, ok := obj.Get("vendor"); ok {
@@ -933,7 +933,7 @@ func flattenModelFacts(obj *jsonx.OrderedMap) *jsonx.OrderedMap {
 // a maker only to the agents whose client can call that maker.
 //
 // The user's own entry is the one that can say whose model the new id is: an object-form
-// `models.<alias>` takes `vendor` (config.knownModelKeys, bedrock-plumbing.md OQ-BR9), and
+// `models.<alias>` takes `vendor` (config.knownModelKeys, docs/reference/providers.md OQ-BR9), and
 // liftModelFacts lowers it into model_options AFTER this drop, so a vendor the user declares
 // is the one the alias ends with. A string-form alias declares none, and the id then carries
 // no vendor at all: translated by the bridge, and offered to every agent.
@@ -1446,7 +1446,7 @@ func ProviderCredentialGapsIn(packs []*Pack, providers *jsonx.OrderedMap, scope 
 
 // ProviderCredentialGapsTo is ProviderCredentialGapsIn asked PER AGENT, the form a notch calls
 // whose agents do not inherit the environment yolo was launched from: the jail's, on a
-// container, an attach and macos-user alike (docs/design/bedrock-plumbing.md BR-D2, "the
+// container, an attach and macos-user alike (docs/reference/providers.md BR-D2, "the
 // composed jail environment is what reaches the agent"). Each agent whose active set holds a
 // provider must receive that provider's key: reaches answers whether the variable reaches the
 // agent through a channel of this notch, or its value does through the agent's own env derive

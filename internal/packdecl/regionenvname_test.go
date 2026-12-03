@@ -2,7 +2,7 @@ package packdecl
 
 // regionenvname_test.go pins a provider's `region_env_name` on the manifest decoder a launch
 // reads packs through: the field that makes a region a launch requirement (OQ-BR6,
-// docs/design/bedrock-plumbing.md §8) and names the variables an agent reads its region from.
+// docs/reference/providers.md) and names the variables an agent reads its region from.
 
 import (
 	"strings"

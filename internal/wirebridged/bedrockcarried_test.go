@@ -9,7 +9,7 @@ import (
 )
 
 // The wire bridge on plain `-p bedrock` for the agents with no Bedrock client of their own
-// (docs/design/bedrock-plumbing.md OQ-BR1, ruled 2026-09-29: "through its own Bedrock client
+// (docs/reference/providers.md OQ-BR1, ruled 2026-09-29: "through its own Bedrock client
 // where it has one, and through the wire bridge where it has none"; the carrier,
 // docs/design/wire-bridge-gateway.md WG-I44). claude, codex, opencode and pi keep their own
 // clients there, and copilot and oh-omp, which have none, are carried by the bridge exactly as

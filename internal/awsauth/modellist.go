@@ -34,7 +34,7 @@ import (
 // it is listed under the profile's id (`us.anthropic.…`), because recent Claude models are
 // callable on demand only through such a profile. Each entry's maker is the model's
 // `providerName`, lowercased: the maker is DECLARED by AWS, never parsed from the id
-// (bedrock-plumbing.md OQ-BR9). Entries are sorted by maker, then id, so the order is stable
+// (docs/reference/providers.md OQ-BR9). Entries are sorted by maker, then id, so the order is stable
 // from one fetch to the next.
 //
 // Two more of AWS's own facts ride each entry, for an agent with nothing else to start on to choose

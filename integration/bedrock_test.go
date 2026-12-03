@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// bedrock_test.go is the launch tier of the one Bedrock provider (docs/design/bedrock-plumbing.md
+// bedrock_test.go is the launch tier of the one Bedrock provider (docs/reference/providers.md
 // OQ-BR9 and OQ-BR1, ruled 2026-09-29): a real launch of codex, pi and opencode alone, with
 // `-p bedrock` and a region, renders each agent's OWN Bedrock client into its own file. yolo
 // ships no Bedrock model list (docs/design/model-lists-and-pickers.md MM-D32), so with none each
@@ -198,7 +198,7 @@ echo "CONVERSE=$conv"`
 	}
 }
 
-// PLAIN -p bedrock CARRIES oh-omp THROUGH THE BRIDGE, at a real launch (docs/design/bedrock-plumbing.md
+// PLAIN -p bedrock CARRIES oh-omp THROUGH THE BRIDGE, at a real launch (docs/reference/providers.md
 // OQ-BR1: "through the wire bridge where it has none"; wire-bridge-gateway.md WG-I44). Beside
 // claude, whose pack brings the wire bridge in, oh-omp, which has no Bedrock client yolo drives,
 // has its models.yml row for `bedrock` pointed at its via route on the bridge, and the profile line
@@ -248,7 +248,7 @@ echo "CODE=$code"`
 	}
 }
 
-// OPENCODE AND AWS_DEFAULT_REGION, at a real launch (docs/design/bedrock-plumbing.md BR-D18):
+// OPENCODE AND AWS_DEFAULT_REGION, at a real launch (docs/reference/providers.md BR-D18):
 // opencode's Bedrock loader never reads AWS_DEFAULT_REGION and falls back to us-east-1, so a
 // `-p bedrock` launch whose only region is an env_sources AWS_DEFAULT_REGION is refused before
 // the jail starts, naming opencode and the variable it would have ignored.
@@ -306,7 +306,7 @@ echo "CODE=$code"`
 	}
 }
 
-// THE HOST'S AWS CONFIG GIVES THE REGION, at a real launch (docs/design/bedrock-plumbing.md
+// THE HOST'S AWS CONFIG GIVES THE REGION, at a real launch (docs/reference/providers.md
 // BR-DIR1): opencode on `-p bedrock` with no region on the provider and none in env_sources is
 // given its default profile's region from the launcher's ~/.aws/config (an invented one, in the
 // isolated home), in opencode's own env file and nowhere else, and the launch says where it came

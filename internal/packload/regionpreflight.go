@@ -1,6 +1,6 @@
 package packload
 
-// regionpreflight.go is the REGION PRE-FLIGHT (docs/design/bedrock-plumbing.md §8, OQ-BR6,
+// regionpreflight.go is the REGION PRE-FLIGHT (docs/reference/providers.md OQ-BR6,
 // ruled 2026-09-25): a launch whose profile selects a provider that is reached through a
 // region, and in which yolo can see no region for that provider, is refused before anything
 // starts. Without it codex fails at its first request, and claude, opencode and pi silently
@@ -26,7 +26,7 @@ package packload
 // composed entry's `region` (the pack's fact under the user's `providers` entry, which may set
 // it from either config scope), and one of the declared variables set in what the launch
 // delivers to the agent — and, since the maintainer's direction of 2026-09-29
-// (bedrock-plumbing.md BR-DIR1, revising BR-D5's "yolo does not read it"), the region the
+// (docs/reference/providers.md BR-DIR1, revising BR-D5's "yolo does not read it"), the region the
 // platform's REGION FILE holds for the profile the agent's credential comes from: ~/.aws/config
 // for Bedrock. That one is not counted here but DELIVERED, by the credential gate's region fill
 // (regionfill.go), in the first variable the agent reads, so each notch's lookup finds it like
@@ -46,7 +46,7 @@ package packload
 // opencode 1.18.32 reads AWS_REGION and never AWS_DEFAULT_REGION, falling back to us-east-1, so
 // counting AWS_DEFAULT_REGION for it let exactly the launch this pre-flight exists to stop go
 // through. Such an agent is asked about its own list, and a platform variable that reached it
-// unread is named in the refusal (docs/design/bedrock-plumbing.md BR-D18).
+// unread is named in the refusal (docs/reference/providers.md BR-D18).
 //
 // SCOPED LIKE THE CREDENTIAL PRE-FLIGHT: a provider no agent's profile selects is no
 // requirement, and an entry the composed table does not hold (the user's `null`) is nobody's.

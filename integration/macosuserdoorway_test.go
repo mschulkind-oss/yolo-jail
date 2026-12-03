@@ -254,7 +254,7 @@ func firstField(line string) string {
 //
 // The user config is the container chain's own (awsAuthUserConfig), so it carries the provider
 // region a `bedrock` launch with none is refused for before the sandbox starts (OQ-BR6,
-// docs/design/bedrock-plumbing.md): written out here without one, this test was stopped by that
+// docs/reference/providers.md): written out here without one, this test was stopped by that
 // refusal in macos-user.yml run 36719581090 and never reached the doorway. No request reaches AWS,
 // so the region's value is never used.
 func TestMacosUserOpensTheAWSDoorwayOutsideTheSandbox(t *testing.T) {

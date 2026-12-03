@@ -89,7 +89,7 @@ end
 -- `models` and `model_options` (for Bedrock, the list a pack's `models` contribution or the
 -- user's `providers.<name>` supplies: packs/bedrock ships none, docs/design/model-lists-and-pickers.md
 -- MM-D32) into the ordered list of the entries this agent's own client can call
--- (docs/design/bedrock-plumbing.md OQ-BR9). Each entry declares its
+-- (docs/reference/providers.md OQ-BR9). Each entry declares its
 -- maker as the `vendor` fact, and the maker is never parsed out of the id. `makers` is the set
 -- of vendors this agent's client serves, nil meaning every one, and an entry that declares no
 -- vendor (a user's string-form alias) is offered to every agent.

@@ -108,7 +108,7 @@ end
 -- `models` and `model_options` (for Bedrock, the list a pack's `models` contribution or the
 -- user's `providers.<name>` supplies: packs/bedrock ships none, docs/design/model-lists-and-pickers.md
 -- MM-D32) into the ordered list of the entries this agent's own client can call
--- (docs/design/bedrock-plumbing.md OQ-BR9). Each entry declares its
+-- (docs/reference/providers.md OQ-BR9). Each entry declares its
 -- maker as the `vendor` fact, and the maker is never parsed out of the id. `makers` is the set
 -- of vendors this agent's client serves, nil meaning every one, and an entry that declares no
 -- vendor (a user's string-form alias) is offered to every agent.
@@ -297,7 +297,7 @@ end
 -- gateway settings (https://code.claude.com/docs/en/llm-gateway-connect, "Amazon Bedrock") then
 -- point its own Bedrock client at that address with its own signing skipped, so claude's own
 -- Bedrock defaults name the model and the bridge signs (internal/wirebridged's invoke.go). It is
--- still the everything profile (docs/design/bedrock-plumbing.md OQ-BR11): a model the list declares
+-- still the everything profile (docs/reference/providers.md OQ-BR11): a model the list declares
 -- another maker's is translated there (invoketranslate.go), so claude reaches every maker
 -- (claudeMakers). A Bedrock provider whose anthropic address is its own is routed at it as before.
 local function bridgedBedrock(ctx, p)
@@ -316,7 +316,7 @@ end
 -- claudeMakers is the set of makers whose models claude can call on the selected provider, the
 -- `makers` callableModels filters by, nil for every maker: natively claude's Bedrock client calls
 -- Anthropic's alone, since Bedrock's Messages API serves Claude only
--- (docs/design/bedrock-plumbing.md OQ-BR9); at the bridge it calls every maker on the list, the
+-- (docs/reference/providers.md OQ-BR9); at the bridge it calls every maker on the list, the
 -- bridge translating all but Anthropic's (bridgedBedrock).
 local function claudeMakers(ctx)
   if nativeBedrock(ctx) then return { anthropic = true } end
@@ -443,7 +443,7 @@ end
 
 -- onlyRows is the narrowed list as claude can use it: routedRows, less, where claude calls only
 -- some makers (claudeMakers: its own Bedrock client, natively), every entry whose `vendor` is not
--- one of them, since Bedrock's Messages API serves Claude alone (docs/design/bedrock-plumbing.md
+-- one of them, since Bedrock's Messages API serves Claude alone (docs/reference/providers.md
 -- OQ-BR9). An entry with no vendor is offered, as a user's string-form alias always is.
 local function onlyRows(ctx, p)
   local rows = routedRows(ctx, p)
@@ -1257,7 +1257,7 @@ yolo.env("claude", function(ctx)
   end
   -- A BEDROCK PROVIDER SERVES SEVERAL MAKERS' MODELS, and claude's own Bedrock client calls
   -- Anthropic's alone natively: Bedrock's Messages API serves Claude only
-  -- (docs/design/bedrock-plumbing.md §2, OQ-BR9). So on it the model comes from the entries
+  -- (docs/reference/providers.md OQ-BR9). So on it the model comes from the entries
   -- whose `vendor` claude can call (claudeMakers: anthropic natively, every maker at the bridge,
   -- which translates the rest), or that declare none, through callableModel: the profile's
   -- `model`, else the provider's `default` alias, and otherwise NOTHING. No first-callable

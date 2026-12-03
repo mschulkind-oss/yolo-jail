@@ -19,7 +19,7 @@ fail over when a subscription runs out, or refuse a model that is not on a list.
 **Status:** 2026-10-01 — the bridge's first live requests reached Bedrock from a jail
 ([§2.4](#24-the-first-live-requests-measured-2026-10-01)), and after the output-cap fix the same
 day its translating route carried GPT-6.1 Sol and GPT-6 Astra
-([the re-check](#re-check-after-the-fix-measured-2026-10-01)). Ruled 2026-09-25; the one question opened since, [OQ-WG8](#decision-ledger), was decided as an implementation choice on 2026-09-30 ([WG-I36](#WG-I36)) — the SigV4 signer, [OQ-WG6](#decision-ledger), [OQ-WG7](#decision-ledger) and Part 3's sign-only route are built, and the via route's Responses wire for codex is built (2026-09-26, [WG-I20](#WG-I20)). Split out of [`bedrock-plumbing.md`](bedrock-plumbing.md) that
+([the re-check](#re-check-after-the-fix-measured-2026-10-01)). Ruled 2026-09-25; the one question opened since, [OQ-WG8](#decision-ledger), was decided as an implementation choice on 2026-09-30 ([WG-I36](#WG-I36)) — the SigV4 signer, [OQ-WG6](#decision-ledger), [OQ-WG7](#decision-ledger) and Part 3's sign-only route are built, and the via route's Responses wire for codex is built (2026-09-26, [WG-I20](#WG-I20)). Split out of [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider) that
 day, carrying its bridge questions with their ids unchanged. **Part 1 (signing) is built,
 2026-09-25** ([§2](#2-part-1--the-bridge-signs-its-own-upstream-requests-ruled)), with the
 region-composed upstream URL and the re-key on the provider's platform marker built 2026-09-30
@@ -79,35 +79,35 @@ from their installed client sources, and oh-omp's from its published package
 ([OQ-BR2](../reference/providers.md#OQ-BR2)'s `platform`), is built 2026-09-30
 ([WG-I37](#WG-I37)), and so is [OQ-WG3](#decision-ledger)'s allowlist ([WG-I40](#WG-I40)). Part 2, which passes Claude models through
 untranslated so prompt caching survives, needed no ruling: it is
-[OQ-BR11](bedrock-plumbing.md#decision-ledger)'s, released for build as [WG-I25](#WG-I25) and built
+[OQ-BR11](../reference/providers.md#oq-br11)'s, released for build as [WG-I25](#WG-I25) and built
 2026-09-29 ([§3.1](#31-how-it-is-built)).
 
 **Where the provider split ended up**, in plain words, because every part below leans on it.
 Each agent reaches Bedrock in one of two ways. It either uses **its own native Bedrock client**
-(the **native arm**, coined in [`bedrock-plumbing.md`](bedrock-plumbing.md)), or it goes
+(the **native arm**, coined in [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider)), or it goes
 **through the wire bridge** (the **bridge arm**, coined there too). The **wire bridge** is the
 in-jail daemon that serves an Anthropic endpoint on the jail's loopback and forwards requests to
 one upstream ([`wire-bridge.md`](../reference/wire-bridge.md)). yolo ships one Bedrock endpoint
-family, `bedrock-runtime` ([DIR-BR3](bedrock-plumbing.md#DIR-BR3)). On it:
+family, `bedrock-runtime` ([DIR-BR3](../reference/providers.md#DIR-BR3)). On it:
 
 | Agent | Native arm | Bridge arm |
 | :--- | :--- | :--- |
-| claude | `-p bedrock`: Claude Code's own Bedrock mode, Anthropic models only | the **everything profile**: every model in one session ([OQ-BR11](bedrock-plumbing.md#decision-ledger)) |
+| claude | `-p bedrock`: Claude Code's own Bedrock mode, Anthropic models only | the **everything profile**: every model in one session ([OQ-BR11](../reference/providers.md#oq-br11)) |
 | codex, opencode | yes | only when the profile picks the bridge path ([OQ-WG5](#decision-ledger)) |
-| pi | Converse | also: Converse through the bridge, which signs it ([OQ-BR5](bedrock-plumbing.md#decision-ledger), ruled "both"; [WG-I49](#WG-I49)) |
+| pi | Converse | also: Converse through the bridge, which signs it ([OQ-BR5](../reference/providers.md#oq-br5), ruled "both"; [WG-I49](#WG-I49)) |
 | copilot | none | the only way in |
 | oh-omp | its own client speaks mantle, so it goes unused | the sign-only route |
 
-The **everything profile** is a term coined in [`bedrock-plumbing.md`](bedrock-plumbing.md). It
+The **everything profile** is a term coined in [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider). It
 is a claude profile that points claude at the bridge, so that one session can switch between
-Anthropic models and every other Bedrock model. [OQ-BR1](bedrock-plumbing.md#decision-ledger) named it
-`bedrock-bridge`, and [OQ-BR9](bedrock-plumbing.md#decision-ledger) put one provider, `bedrock`, behind
+Anthropic models and every other Bedrock model. [OQ-BR1](../reference/providers.md#oq-br1) named it
+`bedrock-bridge`, and [OQ-BR9](../reference/providers.md#oq-br9) put one provider, `bedrock`, behind
 both profiles (ruled and shipped 2026-09-29; the route itself reaches Bedrock since 2026-09-30, [WG-I39](#WG-I39)).
 What a provider and a profile mean is settled in
 [`providers.md`'s redesign rulings](../reference/providers.md#the-provider-and-profile-redesign-rulings).
 
 **Reads with:** [`wire-bridge.md`](../reference/wire-bridge.md) (the bridge as built),
-[`bedrock-plumbing.md`](bedrock-plumbing.md) (which transport each agent has),
+[`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider) (which transport each agent has),
 [`model-lists-and-pickers.md`](model-lists-and-pickers.md) (what a model list holds, what each
 picker shows, and the bridge's `/v1/models`), [`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles)
 (the AgentCore search proxy that shares the signer), [`agent-credentials.md`](../reference/agent-credentials.md#sso-backed-bedrock-credentials-aws-auth)
@@ -146,7 +146,7 @@ MEASURED from the code at `5e8e64f6`; the symbols named were re-checked present 
 is AWS's Bedrock-only credential, sent as-is as a bearer from `AWS_BEARER_TOKEN_BEDROCK`. It is
 one of the three credentials yolo supports; the others are a static key pair and an SSO session
 through `aws-auth` ([OQ-SSO7](../reference/agent-credentials.md#sso-decision-ledger);
-[`bedrock-plumbing.md`](bedrock-plumbing.md#64-the-credential-three-are-supported)). A user
+[`bedrock-plumbing.md`](../reference/providers.md#bedrock-transports-credentials-and-agent-quirks)). A user
 provider pointing `endpoints.openai` at runtime's `/openai/v1` with
 `wire_api: "openai-chat-completions"` and such a key should give claude and copilot every
 chat-completions model runtime serves. That is INFERRED; no request has been made. Nothing signs
@@ -280,16 +280,16 @@ plain `-p bedrock` and the fifth refusing a launch where the one adapter route i
    region. The environment's comes last and at boot, from the same key channel as the credential,
    because that is where the launch delivers it: to the agent the route serves, including the
    region the credential gate's region fill reads from `~/.aws/config`
-   ([BR-D20](bedrock-plumbing.md#BR-D20)), and never into the composed table, which is jail-wide.
+   ([BR-D20](../reference/providers.md#BR-D20)), and never into the composed table, which is jail-wide.
    The two variables and their order are the AWS SDK's, named in `sigv4.RegionVars` beside the
    credential variables: the bridge is an AWS client here, like codex's and Claude Code's own, and
    each of those reads the same two. A value without a region's shape is refused by name, never
    skipped and never used, so no variable can name a host ([§7](#7-what-the-bridge-still-refuses)).
    With no region the adapter route idles and a via route answers 503, each naming the variables
-   it read; the launch's region pre-flight ([OQ-BR6](bedrock-plumbing.md#decision-ledger)) refuses that
+   it read; the launch's region pre-flight ([OQ-BR6](../reference/providers.md#oq-br6)) refuses that
    launch first in the ordinary case. For an agent whose served via carries its primary profile,
    the pre-flight asks about the variables the bridge reads, the provider's whole list, not the
-   fewer the agent's own client reads ([BR-D18](bedrock-plumbing.md#BR-D18)'s `platform_regions`),
+   fewer the agent's own client reads ([BR-D18](../reference/providers.md#BR-D18)'s `platform_regions`),
    so opencode through the bridge on `AWS_DEFAULT_REGION` alone is not refused
    (`packload.RegionAsk.ThroughVia`). Lives in `wirebridged.envRegion` and `route.resolveRegion`.
 3. <a id="WG-I39"></a>**[WG-I39](#WG-I39)**: **a Bedrock provider that names no address is
@@ -311,7 +311,7 @@ plain `-p bedrock` and the fifth refusing a launch where the one adapter route i
    works today; and codex, opencode and pi, which speak no anthropic, would be refused `-p bedrock`
    over an address they never use. **Why not the via listener:** claude and copilot reach the
    bridge through the adapter routes by design ([§4.1](#41-how-it-is-built)'s table), and Part 2's
-   Messages pass-through is the adapter route's. **What this left:** [OQ-BR1](bedrock-plumbing.md#decision-ledger)'s
+   Messages pass-through is the adapter route's. **What this left:** [OQ-BR1](../reference/providers.md#oq-br1)'s
    ruling reads *"through the wire bridge where it has none"* for `-p bedrock` too, and copilot on
    `-p bedrock` still reached nothing, and said so on the profile line. Serving it there needed
    the serve decision to know which agents have their own Bedrock client, which the tables the
@@ -357,8 +357,8 @@ plain `-p bedrock` and the fifth refusing a launch where the one adapter route i
    do:** pull the bridge into a launch. A carrier exists only where the bridge already is (beside
    claude, which needs it, or listed in `packs`); `-p bedrock-bridge` still adds it through the via
    closure, and copilot and oh-omp still need neither `bedrock` nor `wire-bridge`
-   ([BR-D15](bedrock-plumbing.md#BR-D15)). An implementation decision: the behavior is
-   [OQ-BR1](bedrock-plumbing.md#decision-ledger)'s ruling. Lives in `packload.carrierFor`,
+   ([BR-D15](../reference/providers.md#BR-D15)). An implementation decision: the behavior is
+   [OQ-BR1](../reference/providers.md#oq-br1)'s ruling. Lives in `packload.carrierFor`,
    `packload.ResolvedProfile.ViaFor` and `packload.ViaServedAt`.
 5. <a id="WG-I45"></a>**[WG-I45](#WG-I45)**: **the via gate refuses an agent routed through the
    bridge whose adapter route the launch gives another agent's provider.** The daemon serves one
@@ -478,12 +478,12 @@ Still open, and not this reading's to close:
   like codex's, with no tool runtime refuses, was served
   ([§2.4](#24-the-first-live-requests-measured-2026-10-01)).
 - **GPT-6.1 Sol's card now lists a global id.** `global.openai.gpt-6.1-sol` appears where
-  [`bedrock-plumbing.md` BR-D7](bedrock-plumbing.md#BR-D7) read on 2026-09-29 that `us.` was the
+  [`bedrock-plumbing.md` BR-D7](../reference/providers.md#BR-D7) read on 2026-09-29 that `us.` was the
   only runtime id AWS offered. The pack ships `us.openai.gpt-6.1-sol` as codex's start model
-  ([BR-D19](bedrock-plumbing.md#BR-D19)), which serves only from a source Region the US profile
+  ([BR-D19](../reference/providers.md#BR-D19)), which serves only from a source Region the US profile
   covers. The `bedrock` pack's [README Sources list](../../packs/bedrock/README.md#sources)
   carries the same 2026-09-29 reading (*"no global or in-Region id"*). That premise is
-  [`bedrock-plumbing.md`](bedrock-plumbing.md)'s to take up, and the README's with it. ⚠ Moot
+  [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider)'s to take up, and the README's with it. ⚠ Moot
   since 2026-10-05: [`model-lists-and-pickers.md` MM-D32](model-lists-and-pickers.md#MM-D32)
   withdrew the list, so no start model ships for codex.
 
@@ -499,7 +499,7 @@ No agent was started. Eight calls are this doc's, below. The other three are rec
 belong: the web search tool, sent directly and through the bridge, in
 [`mcp-configuration.md`](../reference/mcp-configuration.md#measured-live-2026-10-01-runtime-refuses-claudes-search-tool),
 and ConverseStream in
-[`bedrock-plumbing.md`](bedrock-plumbing.md#the-live-requests-of-2026-10-01). botocore's default
+[`bedrock-plumbing.md`](../reference/providers.md#bedrock-transports-credentials-and-agent-quirks). botocore's default
 retry policy re-sends a 500 up to four times, and the attempt count was not captured, so at most
 fifteen HTTP requests reached AWS.
 
@@ -627,7 +627,7 @@ Responses requests 1 and 2 did with no reasoning effort set, since none of the f
 
 ## 3. Part 2 — routing by model id, for claude's everything profile (ruled)
 
-[OQ-BR11](bedrock-plumbing.md#decision-ledger), ruled in [`bedrock-plumbing.md`](bedrock-plumbing.md),
+[OQ-BR11](../reference/providers.md#oq-br11), ruled in [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider),
 gives claude both a native profile and an everything profile. That ruling is the authority; this
 part is the mechanism. One claude process has one transport, so the everything profile points
 claude at the bridge (`ANTHROPIC_BASE_URL`, never `CLAUDE_CODE_USE_BEDROCK`), and **the bridge
@@ -637,7 +637,7 @@ routes by model id**:
   signed like every request, so `cache_control`, `thinking` and `count_tokens` survive (as built,
   `count_tokens` does not: runtime documents none on that route, [WG-I35](#WG-I35)). The
   bridge knows an id is Anthropic's from the list entry's declared **vendor** (the model's
-  maker, coined in [`bedrock-plumbing.md`](bedrock-plumbing.md), defined now in
+  maker, coined in [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider), defined now in
   [`model-lists-and-pickers.md`](model-lists-and-pickers.md)), never by parsing the id.
 - **Every other id** is translated to chat-completions, as today.
 
@@ -657,7 +657,7 @@ not name, pass through signed, and one the list declares another maker's is tran
 the same chat-completions translation, with its answer re-framed as InvokeModel's
 ([WG-I47](#WG-I47)). The everything profile still reaches every model in one session. *Corrected
 after review the same day:* the first build refused another maker's model there, which dropped
-[OQ-BR11](bedrock-plumbing.md#decision-ledger).
+[OQ-BR11](../reference/providers.md#oq-br11).
 
 This **amends** the bridge's rule that it dials only the upstream selected at boot
 ([`wire-bridge.md`](../reference/wire-bridge.md#lifecycle-and-failure-behavior)): the everything
@@ -687,7 +687,7 @@ builder's first measurement, not a choice left to rule. It was read, and AWS was
 - **What the route does not serve.** No `count_tokens` is documented on runtime's Messages route.
   AWS's token-counting page says a Claude model offered only through cross-Region inference has
   no CountTokens on runtime at all, and points to the `bedrock-mantle` endpoint, which yolo does
-  not ship ([DIR-BR3](bedrock-plumbing.md#DIR-BR3)).
+  not ship ([DIR-BR3](../reference/providers.md#DIR-BR3)).
 
 A measurement read from documentation can still be wrong. So an answer framed as AWS's binary
 event stream is refused by name rather than relayed ([WG-I30](#WG-I30)), and the first real turn
@@ -704,8 +704,8 @@ model refuses ([§2.4](#24-the-first-live-requests-measured-2026-10-01), request
 translation sends `max_completion_tokens` since, and GPT-6.1 Sol and GPT-6 Astra answered it the
 same day ([the re-check](#re-check-after-the-fix-measured-2026-10-01)).
 
-**Done-condition** (carried from [`bedrock-plumbing.md`](bedrock-plumbing.md)'s done-condition
-6). It waited on [OQ-BR9](bedrock-plumbing.md#decision-ledger) and
+**Done-condition** (carried from [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider)'s done-condition
+6). It waited on [OQ-BR9](../reference/providers.md#oq-br9) and
 [OQ-BR12](model-lists-and-pickers.md#16-decision-ledger), both ruled 2026-09-29, and on
 [OQ-BR13](model-lists-and-pickers.md#16-decision-ledger), directed the same day, so nothing it waits on is
 open ([WG-I25](#WG-I25)). Claude's everything profile completes one
@@ -784,7 +784,7 @@ concurrent build numbered its own from WG-I26 on ([WG-I26](#WG-I26)):
    a listed id no alias declares a vendor for, are translated, so an Anthropic model reaches the
    pass-through only by being listed with `"vendor": "anthropic"`, by a pack's `model_options`
    or by a user's object-form entry (`vendor` joined the user's model entry in the
-   [OQ-BR9](bedrock-plumbing.md#decision-ledger) build). When a user's config points a pack's alias at
+   [OQ-BR9](../reference/providers.md#oq-br9) build). When a user's config points a pack's alias at
    another id, composition drops the pack's vendor for that alias
    (`packload.dropRepointedVendors`), because it named the maker of the pack's model; the vendor
    the user's own entry declares, if any, is the one the alias keeps.
@@ -834,14 +834,14 @@ The **sign-only route** *(coined here)* is a second bridge route beside the Anth
 OpenAI chat-completions endpoint on the jail's loopback that forwards the request unchanged and
 adds only the signature. It is the same signer at the same seam, with no translation step.
 **BUILT 2026-09-25** as the bridge's **via route** *(coined here: the route a profile's `via`
-selects)*; [§4.1](#41-how-it-is-built) says how. **Its authority is two rulings, not one:** [OQ-BR5](bedrock-plumbing.md#decision-ledger)
-(ruled 2026-09-25) for pi, and [DIR-BR2](bedrock-plumbing.md#DIR-BR2)'s whole-matrix direction
+selects)*; [§4.1](#41-how-it-is-built) says how. **Its authority is two rulings, not one:** [OQ-BR5](../reference/providers.md#oq-br5)
+(ruled 2026-09-25) for pi, and [DIR-BR2](../reference/providers.md#DIR-BR2)'s whole-matrix direction
 (2026-09-24) for oh-omp. No ruling names oh-omp's route directly: the matrix needs one, and
 oh-omp's own client cannot reach runtime. It serves:
 
 - **oh-omp**, whose own Bedrock provider takes a bearer only and speaks mantle, so it goes
   unused on runtime.
-- **pi's bridge version.** [OQ-BR5](bedrock-plumbing.md#decision-ledger) ruled both: *"native converse
+- **pi's bridge version.** [OQ-BR5](../reference/providers.md#oq-br5) ruled both: *"native converse
   is just basically the pi agent's native which we're supplying for all the others and then also
   there will be the bridge version because I'm sure there will be some different features we can
   offer and we're just going to want to support both as fully as possible."* So pi's native
@@ -1160,7 +1160,7 @@ concurrent track's:
   source; no pi turn has crossed it.
 - ~~A Bedrock provider named by region alone gets no via route.~~ It does since 2026-09-30: its one
   upstream is runtime's `/openai/v1` in the region ([WG-I39](#WG-I39)), so the shipped
-  `bedrock-bridge` profile ([`bedrock-plumbing.md` BR-D16](bedrock-plumbing.md#BR-D16)) carries
+  `bedrock-bridge` profile ([`bedrock-plumbing.md` BR-D16](../reference/providers.md#BR-D16)) carries
   codex, pi, opencode and oh-omp on their via routes, and claude on the adapter route. Before that,
   the four were refused ([WG-I13](#WG-I13)) and claude was warned ([WG-I26](#WG-I26)).
 - A via agent whose derive speaks a wire its provider does not declare is served, and each request
@@ -1187,7 +1187,7 @@ ids (`claude-opus-4-8`) or claude's tier aliases; Bedrock needs inference-profil
 session's model. The transport is chosen at launch, so Teams to Bedrock means a new claude
 process.
 
-The **subscription arm** *(coined in [`bedrock-plumbing.md`](bedrock-plumbing.md))* is claude's
+The **subscription arm** *(coined in [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider))* is claude's
 Teams login routed through the wire bridge like any other upstream: the bridge forwards claude's
 request untranslated, with the subscription's OAuth bearer it arrived with, to Anthropic. That
 claude sends that bearer to whatever `ANTHROPIC_BASE_URL` names is MEASURED
@@ -1196,7 +1196,7 @@ claude sends that bearer to whatever `ANTHROPIC_BASE_URL` names is MEASURED
 failover, and [OQ-BR18](#decision-ledger) clears the terms question. Then:
 
 - **One name per model, across sources.** An agent's **effective list** *(coined in
-  [`bedrock-plumbing.md`](bedrock-plumbing.md); owned now by
+  [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider); owned now by
   [`model-lists-and-pickers.md`](model-lists-and-pickers.md))* is the ordered list its picker
   offers for the selected provider. It names a model once, and each entry carries the id each
   upstream needs: Anthropic's for the subscription, the inference profile for Bedrock. claude
@@ -1287,7 +1287,7 @@ A launch-time check also cannot see a mid-session `/model` switch or a `--model`
 bridge sees every request. So the rejection stands as the *enforcement point*, while its intent
 moves here.
 
-**How it relates to [OQ-BR1](bedrock-plumbing.md#decision-ledger).** That question is restated around an
+**How it relates to [OQ-BR1](../reference/providers.md#oq-br1).** That question is restated around an
 agent's own native Bedrock client versus the wire bridge. A profile that forces the bridge for an
 agent with a native client is the Bedrock instance of this switch ([OQ-WG2](#decision-ledger)).
 
@@ -1375,8 +1375,8 @@ Three earlier non-licenses are reopened here by name:
   proxy, not a model router."* **Reopened** by [DIR-WG1](#DIR-WG1) for the in-jail bridge only.
   The non-goal still holds for the credential service that doc builds, and its option E, a
   *host-side* proxy, stays rejected.
-- [`bedrock-plumbing.md`](bedrock-plumbing.md)'s non-goal *"No bridge for an agent that has a
-  native arm"*, whose one exception was the everything profile. [OQ-BR5](bedrock-plumbing.md#decision-ledger)'s ruling puts pi through
+- [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider)'s non-goal *"No bridge for an agent that has a
+  native arm"*, whose one exception was the everything profile. [OQ-BR5](../reference/providers.md#oq-br5)'s ruling puts pi through
   the bridge, and DIR-WG1 offers it to every agent. **Revised** to "no bridge for an agent with a
   native arm **unless a profile asks for it**" ([OQ-WG5](#decision-ledger)).
 
@@ -1417,11 +1417,11 @@ Three earlier non-licenses are reopened here by name:
    ([§3](#3-part-2--routing-by-model-id-for-claudes-everything-profile-ruled)). (Build step 8.3.)
    <a id="WG-I25"></a>**[WG-I25](#WG-I25): released for build, 2026-09-29.** An implementation
    decision, numbered in the series [§4.1](#41-how-it-is-built)'s via build began; no ruling is
-   needed. The behavior is [OQ-BR11](bedrock-plumbing.md#decision-ledger)'s ruling (2026-09-24), and every ruling
+   needed. The behavior is [OQ-BR11](../reference/providers.md#oq-br11)'s ruling (2026-09-24), and every ruling
    [§3](#3-part-2--routing-by-model-id-for-claudes-everything-profile-ruled)'s done-condition
    waited on is in. Build it with, or right after, the `bedrock-bridge` profile: the one shipped
    profile that forces the bridge, which for claude is the everything profile
-   ([OQ-BR1](bedrock-plumbing.md#decision-ledger), ruled 2026-09-29). Until this step lands, a Claude
+   ([OQ-BR1](../reference/providers.md#oq-br1), ruled 2026-09-29). Until this step lands, a Claude
    model picked under `-p bedrock-bridge` goes through translation to chat-completions, which
    strips `cache_control` (so no prompt is cached) and omits `thinking`
    ([WB-D15](../reference/wire-bridge.md#wb-d15)), and `count_tokens` stays refused
@@ -1458,7 +1458,7 @@ Three earlier non-licenses are reopened here by name:
 | **Mint a Bedrock API key for the bridge** ([option D](../reference/agent-credentials.md#sso-options)) | **Superseded by [OQ-BR10](#decision-ledger).** At most an hour over the narrowed session, frozen for the launch, and refused where `CallWithBearerToken` is denied. |
 | **A host-side signing proxy** ([option E](../reference/agent-credentials.md#sso-options)) | **Not needed.** An in-jail signer gets the refresh and the policy resilience without the host seeing any prompt. |
 | **Vendor the AWS SDK's signer** ([OQ-BR10](#decision-ledger)'s option C) | **Not taken; the implementer's call**, to keep the hermetic build free of an AWS module. The test vectors pin the standard-library signer instead. |
-| **Two claude profiles, no routing by model** ([OQ-BR11](bedrock-plumbing.md#decision-ledger)'s leaning) | **Overruled**: one session could never switch between Claude and an OpenAI model. |
+| **Two claude profiles, no routing by model** ([OQ-BR11](../reference/providers.md#oq-br11)'s leaning) | **Overruled**: one session could never switch between Claude and an OpenAI model. |
 | **Refuse a launch on an id outside the provider's `models`** ([providers reference](../reference/providers.md#no-launch-time-model-id-refusal)) | **Still rejected as the enforcement point**; its intent moves to the bridge ([OQ-WG3](#decision-ledger)). |
 | **Sign on the provider's Bedrock marker** | **Taken, 2026-09-30 ([WG-I37](#WG-I37))**: [OQ-WG1](#decision-ledger)'s follow-up once [OQ-BR2](../reference/providers.md#OQ-BR2) gave providers a marker, because host patterns cannot know every configuration. The host rule stays for a provider that declares no Bedrock platform. |
 
@@ -1467,7 +1467,7 @@ Three earlier non-licenses are reopened here by name:
 ## 10. Open Questions
 
 None is open. Every ruling, with the questions moved here from
-[`bedrock-plumbing.md`](bedrock-plumbing.md), is in the [Decision Ledger](#decision-ledger).
+[`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider), is in the [Decision Ledger](#decision-ledger).
 
 ### 10.1 Background to the rulings
 
@@ -1564,7 +1564,7 @@ rather than as the agent encoded it, which is the same bytes for every id the ro
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| OQ-BR10 | **The bridge signs its own requests (option A: a standard-library signer pinned by AWS's test vectors).** Answered by DIR-BR2: SSO on the bridge route rules out option B, whose minted key lives at most an hour. A over C (vendoring the AWS SDK's signer) is the implementer's call, taken to keep the hermetic build free of an AWS module | 2026-09-24 | [§2](#2-part-1--the-bridge-signs-its-own-upstream-requests-ruled) (moved from [`bedrock-plumbing.md`](bedrock-plumbing.md)) | 2026-09-25: `internal/sigv4`, pinned by AWS's SigV4 test suite; the bridge signs through `internal/wirebridged/signing.go`. Accepted by live Bedrock on 2026-10-01, under the SSO credential ([§2.4](#24-the-first-live-requests-measured-2026-10-01)) |
+| OQ-BR10 | **The bridge signs its own requests (option A: a standard-library signer pinned by AWS's test vectors).** Answered by DIR-BR2: SSO on the bridge route rules out option B, whose minted key lives at most an hour. A over C (vendoring the AWS SDK's signer) is the implementer's call, taken to keep the hermetic build free of an AWS module | 2026-09-24 | [§2](#2-part-1--the-bridge-signs-its-own-upstream-requests-ruled) (moved from [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider)) | 2026-09-25: `internal/sigv4`, pinned by AWS's SigV4 test suite; the bridge signs through `internal/wirebridged/signing.go`. Accepted by live Bedrock on 2026-10-01, under the SSO credential ([§2.4](#24-the-first-live-requests-measured-2026-10-01)) |
 | OQ-BR18 | **Yes, the bridge may carry a Claude subscription.** The maintainer's call on Anthropic's terms and company policy | 2026-09-24 | [§5](#5-part-4--the-subscription-arm-and-opt-in-failover-ruled) (moved) | — |
 | OQ-BR16 | **The everything profile carries the subscription too**, forwarded untranslated with its own bearer, so one model list spans Teams and Bedrock. *"yes that would be amazing"* | 2026-09-24 | [§5](#5-part-4--the-subscription-arm-and-opt-in-failover-ruled) (moved) | — |
 | OQ-BR17 | **Opt-in automatic failover, per model, from the subscription to Bedrock** on the subscription's usage-limit response, every switch disclosed. *"yes, opt in"*. Supersedes the deleted agent-auth-modes.md's failover deferral for this path | 2026-09-24 | [§5](#5-part-4--the-subscription-arm-and-opt-in-failover-ruled) (moved) | — |
@@ -1592,8 +1592,8 @@ rather than as the agent encoded it, which is the same bytes for every id the ro
 | WG-I15 | **The via checks run the agent's own derives to see whether the via re-points it; a via that re-points nothing is disclosed as having no effect, never refused.** An implementation decision | 2026-09-26 | [WG-I15](#WG-I15) | 2026-09-26: `packload.DerivedViaPointers`, `wirebridged.ViaRouteGate` |
 | WG-I23 | **A via route forwards only a canonical path (no `.`, `..` or empty segment, no decoded `?` or `#`), and forwards it escaped; any other gets a 404.** An implementation decision, closing a bypass of WG-I20 | 2026-09-26 | [WG-I23](#WG-I23) | 2026-09-26: `wirebridged.canonicalViaTail`, `passthroughHandler.do` |
 | WG-I24 | **A stream the upstream cuts short aborts the agent's connection and is logged; only the wait for response headers is bounded.** An implementation decision | 2026-09-26 | [WG-I24](#WG-I24) | 2026-09-26: `passthroughHandler.ServeHTTP`, `wirebridged.viaHeaderTimeout` |
-| WG-I25 | **Part 2, routing by model id, is released for build: pass Anthropic ids untranslated to runtime's Messages route, built with or right after the `bedrock-bridge` profile.** Until then a Claude model on that profile is translated, losing `cache_control` and `thinking`. Whether runtime streams Anthropic SSE or AWS's binary event-stream is the builder's first measurement, not a choice. An implementation decision: the behavior is [OQ-BR11](bedrock-plumbing.md#decision-ledger)'s, and [OQ-BR9](bedrock-plumbing.md#decision-ledger), [OQ-BR12](model-lists-and-pickers.md#16-decision-ledger) and [OQ-BR13](model-lists-and-pickers.md#16-decision-ledger) have ruled or been directed | 2026-09-29 | [§8](#8-build-order) step 2 | 2026-09-29, [§3.1](#31-how-it-is-built): the adapter route on a `bedrock-runtime` upstream sends a model its list declares vendor `anthropic` for to `/anthropic/v1/messages` untranslated (`wirebridged.anthropicModelIDs`, `messagesPassthrough`); pinned through the production boot by `TestAnAnthropicModelGoesUntranslatedToBedrocksMessagesRoute` and `TestEveryOtherModelOnTheRouteIsStillTranslated`. Reached by `bedrock-bridge` since [§8](#8-build-order) step 1's region-composed URL, 2026-09-30 ([WG-I39](#WG-I39)) |
-| <a id="WG-I26"></a>WG-I26 | **codex's via row covers a Bedrock provider that names no endpoint**: under a profile with a `via`, the selected provider of platform `aws-bedrock` gets codex's via row (Responses at its via URL, the first OpenAI entry of the list), as pi's, opencode's and oh-omp's derives already give every selected provider, rather than no row. The bridge, not codex, reaches Bedrock on that route, and a row the route cannot serve is the launch's to refuse ([WG-I13](#WG-I13)) rather than the derive's to hide: with no row, WG-I15 disclosed "the via has no effect", which was false, since without the via codex runs its own Bedrock client ([`bedrock-plumbing.md` BR-D16](bedrock-plumbing.md#BR-D16)). Until the region-composed URL landed ([§8](#8-build-order), step 1; 2026-09-30, [WG-I39](#WG-I39)), the shipped `bedrock-bridge` therefore refused codex, pi, opencode and oh-omp and warned claude; since then the route serves the row. An implementation decision | 2026-09-29 | [§4.1](#41-how-it-is-built) | 2026-09-29: `packs/codex/derive.lua` (`codexViaBedrock`); pinned by `TestTheShippedBedrockBridgeProfileMeetsEachAgentAsItCan` and `TestCodexOnABridgedBedrockProfileRidesItsViaRoute` |
+| WG-I25 | **Part 2, routing by model id, is released for build: pass Anthropic ids untranslated to runtime's Messages route, built with or right after the `bedrock-bridge` profile.** Until then a Claude model on that profile is translated, losing `cache_control` and `thinking`. Whether runtime streams Anthropic SSE or AWS's binary event-stream is the builder's first measurement, not a choice. An implementation decision: the behavior is [OQ-BR11](../reference/providers.md#oq-br11)'s, and [OQ-BR9](../reference/providers.md#oq-br9), [OQ-BR12](model-lists-and-pickers.md#16-decision-ledger) and [OQ-BR13](model-lists-and-pickers.md#16-decision-ledger) have ruled or been directed | 2026-09-29 | [§8](#8-build-order) step 2 | 2026-09-29, [§3.1](#31-how-it-is-built): the adapter route on a `bedrock-runtime` upstream sends a model its list declares vendor `anthropic` for to `/anthropic/v1/messages` untranslated (`wirebridged.anthropicModelIDs`, `messagesPassthrough`); pinned through the production boot by `TestAnAnthropicModelGoesUntranslatedToBedrocksMessagesRoute` and `TestEveryOtherModelOnTheRouteIsStillTranslated`. Reached by `bedrock-bridge` since [§8](#8-build-order) step 1's region-composed URL, 2026-09-30 ([WG-I39](#WG-I39)) |
+| <a id="WG-I26"></a>WG-I26 | **codex's via row covers a Bedrock provider that names no endpoint**: under a profile with a `via`, the selected provider of platform `aws-bedrock` gets codex's via row (Responses at its via URL, the first OpenAI entry of the list), as pi's, opencode's and oh-omp's derives already give every selected provider, rather than no row. The bridge, not codex, reaches Bedrock on that route, and a row the route cannot serve is the launch's to refuse ([WG-I13](#WG-I13)) rather than the derive's to hide: with no row, WG-I15 disclosed "the via has no effect", which was false, since without the via codex runs its own Bedrock client ([`bedrock-plumbing.md` BR-D16](../reference/providers.md#BR-D16)). Until the region-composed URL landed ([§8](#8-build-order), step 1; 2026-09-30, [WG-I39](#WG-I39)), the shipped `bedrock-bridge` therefore refused codex, pi, opencode and oh-omp and warned claude; since then the route serves the row. An implementation decision | 2026-09-29 | [§4.1](#41-how-it-is-built) | 2026-09-29: `packs/codex/derive.lua` (`codexViaBedrock`); pinned by `TestTheShippedBedrockBridgeProfileMeetsEachAgentAsItCan` and `TestCodexOnABridgedBedrockProfileRidesItsViaRoute` |
 | WG-I30 | **Runtime's Messages stream is relayed byte for byte, and an answer framed as AWS's binary event stream is refused 502 by name.** The framing is SOURCED, not observed. An implementation decision | 2026-09-29 | [WG-I30](#WG-I30) | 2026-09-29: `messagesPassthrough.serve`; `TestAnEventStreamAnswerIsRefusedByName` |
 | WG-I31 | **The Messages upstream shares the route's signer and chain, and a Bedrock API key goes as `x-api-key` on it.** An implementation decision | 2026-09-29 | [WG-I31](#WG-I31) | 2026-09-29: `bedrockSigner.authorizeAs`, `messagesPassthrough.do`; `TestABedrockAPIKeyGoesAsXAPIKeyOnTheMessagesRoute`, `TestAnExpiredSignatureOnTheMessagesRouteIsRefreshedOnce`, and the 401 and 503 by `TestTheMessagesRouteKeepsTheSignersFailureStatuses` |
 | WG-I32 | **A refusal on the Messages route keeps its status; an Anthropic-shaped body is relayed as sent, any other is put into Anthropic's shape.** An implementation decision | 2026-09-29 | [WG-I32](#WG-I32) | 2026-09-29: `relayMessagesError`; `TestMessagesRefusalsKeepTheirStatusInAnthropicsShape`, which also pins `Retry-After`, `x-should-retry` and both request ids coming back |
@@ -1608,7 +1608,7 @@ rather than as the agent encoded it, which is the same bytes for every id the ro
 | WG-I41 | **A program whose background traffic is not on the list declares `unlisted_background_models`, and the bridge admits every model it sends, logging an off-list one; packs/codex and packs/copilot declare it.** An implementation decision, from [`model-lists-and-pickers.md` §14.3](model-lists-and-pickers.md#143-the-bridges-part-and-get-v1models)'s precondition | 2026-09-30 | [WG-I41](#WG-I41) | 2026-09-30: `packdecl.Contribution.UnlistedBackgroundModels`, `SendsUnlistedModels`; `TestUnlistedBackgroundModelsIsAProgramsFact`, `TestTheShippedAgentsSayWhoseBackgroundModelsAreOffTheList`, `TestAnAgentWhoseBackgroundModelsAreOffTheListIsAdmitted` |
 | WG-I42 | **The daemon reads that declaration from the jail's staged pack tree, only when a list is narrowed, and refuses no model when it cannot read one.** An implementation decision | 2026-09-30 | [WG-I42](#WG-I42) | 2026-09-30: `wirebridged.allowlistsFor` over `entrypoint.LoadJailPacks`; the no-tree half of `TestAnAgentWhoseBackgroundModelsAreOffTheListIsAdmitted` |
 | WG-I43 | **The refusal is a 400 `invalid_request_error` in the route's protocol naming the model, the provider, the list and the switch; a body naming `model` twice is refused.** An implementation decision | 2026-09-30 | [WG-I43](#WG-I43) | 2026-09-30: `modelAllowlist.checks`, `requestModel`; `TestAViaRouteRefusesAModelOffANarrowedList`, `TestTheAdapterRouteRefusesOnlyWhatEverySharerWouldBeRefused`, `TestAModelKeySpelledInAnotherCaseIsTheModel` |
-| WG-I44 | **On a profile naming no via, the service that fronts the provider's platform (its *carrier*, the pack the provider's `for_via` address names) carries every agent of the launch that declares a protocol and has no client of the platform, and `YOLO_PROFILES` says which (`_carrier`, `_carrier_base`, `_carried`).** Every reader asks `ResolvedProfile.ViaFor`, so the derives, the daemon's routes and allowlists, the witness, the region pre-flight, the via gate and the profile line agree; the via gate now runs on a launch with a fronting service, and the profile line's credential warning asks a carried agent too. It pulls no pack into a launch. [OQ-BR1](bedrock-plumbing.md#decision-ledger)'s *"through the wire bridge where it has none"*, closing what [WG-I39](#WG-I39) left. An implementation decision | 2026-09-30 | [WG-I44](#WG-I44) | 2026-09-30: `packload.carrierFor`, `packload.FrontsAPlatform`, `ResolvedProfile.ViaFor`, `packload.ViaServedAt`, `packload.profileReach`, `entrypoint.Env.LoadProfiles`, `wirebridged.routeFor`, `viaRoutesFor`, `adapterAllowlist`, `run.checkViaRoutes`; `TestPlainBedrockCarriesOnlyTheAgentsWithNoClientOfTheirOwn` and `TestPlainBedrockReachesRuntimeForCopilotAndOmp` (the boot over the tables as they cross), `TestANarrowedBedrockListGovernsTheCarriedAgents`, `TestCopilotReachesBedrockThroughTheBridgeOnEitherProfile`, `TestOmpReachesBedrockThroughTheBridgeOnPlainBedrock`, `TestTheCarrierCarriesOnlyTheAgentsWithNoClientOfThePlatform`, `TestNoCarrierWithoutAServiceThatFrontsThePlatform`, `TestTheProfileDisclosureReadsEachAgentsPlatformBinding`, `TestACarriedAgentIsToldWhenNoCredentialReachesIt`, `TestACarriedAgentAnswersAtTheBridgesServedAddress`, `TestACarriedAgentTheAdapterCannotServeIsToldToSelectAnotherProfile`, and at the launch `TestPlainBedrockCarriesTheClientlessAgentsThroughTheBridge` and `TestACarriedAgentWithNoRouteIsRefused` |
+| WG-I44 | **On a profile naming no via, the service that fronts the provider's platform (its *carrier*, the pack the provider's `for_via` address names) carries every agent of the launch that declares a protocol and has no client of the platform, and `YOLO_PROFILES` says which (`_carrier`, `_carrier_base`, `_carried`).** Every reader asks `ResolvedProfile.ViaFor`, so the derives, the daemon's routes and allowlists, the witness, the region pre-flight, the via gate and the profile line agree; the via gate now runs on a launch with a fronting service, and the profile line's credential warning asks a carried agent too. It pulls no pack into a launch. [OQ-BR1](../reference/providers.md#oq-br1)'s *"through the wire bridge where it has none"*, closing what [WG-I39](#WG-I39) left. An implementation decision | 2026-09-30 | [WG-I44](#WG-I44) | 2026-09-30: `packload.carrierFor`, `packload.FrontsAPlatform`, `ResolvedProfile.ViaFor`, `packload.ViaServedAt`, `packload.profileReach`, `entrypoint.Env.LoadProfiles`, `wirebridged.routeFor`, `viaRoutesFor`, `adapterAllowlist`, `run.checkViaRoutes`; `TestPlainBedrockCarriesOnlyTheAgentsWithNoClientOfTheirOwn` and `TestPlainBedrockReachesRuntimeForCopilotAndOmp` (the boot over the tables as they cross), `TestANarrowedBedrockListGovernsTheCarriedAgents`, `TestCopilotReachesBedrockThroughTheBridgeOnEitherProfile`, `TestOmpReachesBedrockThroughTheBridgeOnPlainBedrock`, `TestTheCarrierCarriesOnlyTheAgentsWithNoClientOfThePlatform`, `TestNoCarrierWithoutAServiceThatFrontsThePlatform`, `TestTheProfileDisclosureReadsEachAgentsPlatformBinding`, `TestACarriedAgentIsToldWhenNoCredentialReachesIt`, `TestACarriedAgentAnswersAtTheBridgesServedAddress`, `TestACarriedAgentTheAdapterCannotServeIsToldToSelectAnotherProfile`, and at the launch `TestPlainBedrockCarriesTheClientlessAgentsThroughTheBridge` and `TestACarriedAgentWithNoRouteIsRefused` |
 | WG-I45 | **The via gate refuses an agent routed through the bridge, by its profile's `via` or by the carrier, whose adapter route the launch gives another agent's provider**: the daemon serves one adapter route, so copilot carried on `-p bedrock` beside claude on cerebras would reach cerebras with claude's key, and beside claude on the Codex subscription nothing. The refusal names both agents and both providers. Two agents neither routed by a via nor a carrier are not reached. An implementation decision | 2026-09-30 | [WG-I45](#WG-I45) | 2026-09-30: `wirebridged.adapterTakenRefusal`, read by `ViaRouteGate`; `TestACarriedAgentWhoseAdapterRouteAnotherProviderHoldsIsRefused`, and at the launch `TestACarriedAgentWhoseAdapterRouteIsTakenIsRefused` |
 | WG-I46 | **A via is served wherever a launch runs its service: at `yolo host --` and on macos-user through the service's launch-owned host half, which a what-if over the served tables starts for a via or a carrier, on a port reserved for the service's via address.** Inert only at `yolo host env`, `yolo host apply`, the footer, and at `yolo host --` for an agent whose config file carries the via. Amends WG-I12 and narrows WG-I8. An implementation decision under the maintainer's 2026-10-04 delegation; reversible | 2026-10-05 | [WG-I46](#WG-I46) | 2026-10-05: `packload.ViaRoutedServices`, `packload.FileCarriedVia`, `launchservice.NewPlan`, `wirebridged.runHostHalf`, `cli.planHostViaService`, `run.planMacosUserViaServices`, `run.checkServedViaRoutes`; `packload.ViaRePoints`; [HS-D30](host-notch-services.md#HS-D30)–[HS-D33](host-notch-services.md#HS-D33) list the tests |
 | <a id="WG-I47"></a>WG-I47 | **On a Bedrock upstream the adapter route also signs and passes through Bedrock's own InvokeModel routes, `POST /model/{id}/invoke`, `/invoke-with-response-stream` and `/count-tokens`, for an agent in its own Bedrock mode pointed at the bridge**: claude on `-p bedrock-bridge` since [OQ-MM6](model-lists-and-pickers.md#16-decision-ledger). The body, the status and AWS's binary event stream go through byte for byte under their own `Content-Type`; the model id from the path is re-encoded as the AWS SDKs encode it (`:` as `%3A`), so the path the upstream receives is the one SigV4 covers; `X-Amzn-Bedrock-*` request headers are kept and no inbound credential is forwarded; a Bedrock API key goes as `Authorization: Bearer`, the form AWS documents for runtime. **Refused before any upstream:** a model off a narrowed, enforced list (Part 5's allowlist). **Translated:** a model the list declares another maker's, since the pass-through carries Anthropic's request format unchanged, which only an Anthropic model takes: the InvokeModel body becomes the Messages request it carries, translated to runtime's chat completions like any `/v1/messages` request, and the answer goes back as InvokeModel's, Anthropic's message JSON or AWS's event stream with one `chunk` message per Anthropic event (a failure inside the stream an exception message; count-tokens refused 404, as WB-D14 refuses it). A model the list does not name is forwarded. Any other path that is not `/v1/…` on such a route, the control-plane reads Claude Code sends at startup among them, is a 404 in AWS's error shape, and Claude Code falls back on its own model ids. A stream cut short aborts the agent's connection, as on the Messages route ([WG-I33](#WG-I33)). An implementation decision | 2026-10-05 | [Part 2](#3-part-2--routing-by-model-id-for-claudes-everything-profile-ruled) | 2026-10-05: `wirebridged`'s `invoke.go` (`invokePassthrough`, `parseInvokePath`, `awsEscape`) and `invoketranslate.go` (`serveInvokeTranslated`, `invokeTranscoder`, `eventStreamMessage`), routed from `bridgeHandler.ServeHTTP`, its makers from `route.ModelVendors`; `internal/wirebridged/invoke_test.go`, whose `TestTheBootHandsTheInvokeRouteTheListsMakers` runs the production boot. Not run against AWS |
@@ -1620,10 +1620,10 @@ rather than as the agent encoded it, which is the same bytes for every id the ro
 | OQ-WG5 | **Each profile picks one path, native or the bridge**; a bridged profile passes the native protocol through or translates it; every native wire gets a pass-through route, Converse included | 2026-09-25 | [§6](#6-part-5--all-traffic-through-the-bridge-new-direction-design), [§8](#8-build-order) | Partly: via routes pass through chat-completions, Responses (2026-09-26, [WG-I20](#WG-I20)) and Converse (2026-10-08, [WG-I48](#WG-I48)); a via route never translates, so a bridged profile's translated variant is not built |
 | DIR-WG1 | **An option to send every agent's model traffic through the wire bridge, so it can filter models and route each agent to its own upstream.** *"having an option to send all traffic through wire bridge or whatever for all endpoints so that we can do things like filter models — like when I'm using OpenRouter I'd want to set a specific set of models and not allow it to use other models … the only way to do that even if you're talking about pi … is through wire bridge … maybe we can identify specific agents so we can route them to different places … give them different endpoints … another design doc spawning out of this"*. Given in answer to [OQ-BR4](../reference/providers.md#oq-br4). Reverses [`wire-bridge.md`](../reference/wire-bridge.md#what-a-wire-bridge-is-not)'s "Not a gateway". Reopens, for the in-jail bridge only, the stance of [`agent-credentials.md`](../reference/agent-credentials.md#sso-non-goals) ("not a model router"), whose non-goal still holds for the credential service that doc builds; with [OQ-BR10](#decision-ledger), amends WB-D4. Built through [OQ-WG2](#decision-ledger)–[OQ-WG5](#decision-ledger). A direction, so no question id | 2026-09-25 | [§6](#6-part-5--all-traffic-through-the-bridge-new-direction-design) | — |
 
-Part 2 rests on [OQ-BR11](bedrock-plumbing.md#decision-ledger) (2026-09-24), and Part 3 on
-[OQ-BR5](bedrock-plumbing.md#decision-ledger) (2026-09-25) for pi and
-[DIR-BR2](bedrock-plumbing.md#DIR-BR2) (2026-09-24) for oh-omp; all three are recorded in
-[`bedrock-plumbing.md`'s Decision Ledger](bedrock-plumbing.md#decision-ledger), not here.
+Part 2 rests on [OQ-BR11](../reference/providers.md#oq-br11) (2026-09-24), and Part 3 on
+[OQ-BR5](../reference/providers.md#oq-br5) (2026-09-25) for pi and
+[DIR-BR2](../reference/providers.md#DIR-BR2) (2026-09-24) for oh-omp; all three are recorded in
+[`bedrock-plumbing.md`'s Decision Ledger](../reference/providers.md#the-bedrock-plumbing-rulings), not here.
 
 ---
 
@@ -1632,7 +1632,7 @@ Part 2 rests on [OQ-BR11](bedrock-plumbing.md#decision-ledger) (2026-09-24), and
 Every AWS row was read 2026-09-24 unless marked, and no request was made to AWS for any of them.
 The live requests of 2026-10-01 are [§2.4](#24-the-first-live-requests-measured-2026-10-01)'s,
 and how they were sent follows the table. Re-check instructions:
-[`bedrock-plumbing.md` §14](bedrock-plumbing.md#14-evidence-and-how-to-re-check-it).
+[`bedrock-plumbing.md` §14](../reference/providers.md#bedrock-transports-credentials-and-agent-quirks).
 
 | Claim | Source |
 | :--- | :--- |

@@ -41,7 +41,7 @@ func reachOf(t *testing.T, d ProfileDisclosure, agent string) ProfileReach {
 // (bindsPlatform): every shipped agent pack whose derive binds Bedrock needs packs/bedrock, which
 // ships a provider of that platform (awsauthneed_test.go pins that need to the derives). copilot's
 // needs no such pack, so it is reached only through the wire bridge, the carrier of an agent with
-// no client of the platform (carrier.go; bedrock-plumbing.md OQ-BR1), and the line says which.
+// no client of the platform (carrier.go; docs/reference/providers.md OQ-BR1), and the line says which.
 // With no bridge in the launch nothing carries copilot, so the selection reaches nothing for it
 // and the line says why, with the fix.
 func TestTheProfileDisclosureReadsEachAgentsPlatformBinding(t *testing.T) {

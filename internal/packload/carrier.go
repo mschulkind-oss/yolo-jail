@@ -2,7 +2,7 @@ package packload
 
 // carrier.go answers, for a profile that names no via, which service carries the agents that have
 // no client of its provider's platform, and which agents those are
-// (docs/design/bedrock-plumbing.md OQ-BR1, ruled 2026-09-29: `-p bedrock` puts an agent on Bedrock
+// (docs/reference/providers.md OQ-BR1, ruled 2026-09-29: `-p bedrock` puts an agent on Bedrock
 // "through its own Bedrock client where it has one, and through the wire bridge where it has
 // none"; docs/design/wire-bridge-gateway.md WG-I44).
 //

@@ -123,11 +123,19 @@ watched running, by area:
   `TestAProfileChoiceOverridesTheImportedHostSettingsInAJail`, through the credential gate, the
   shipped derives and each launch arm's call site. UNMEASURED: no live launch was run for the
   redesign, no agent was started, and no request reached AWS or an upstream provider.
-- **One Bedrock provider for every agent.** MEASURED BY TESTS ONLY: each binding through the boot
-  render, and claude's through the assembled launch channel; the agents' Bedrock clients were
-  read from their installed builds and never run. claude's Bedrock mode on real credentials is
-  MEASURED ([the note](#two-channels-split-by-payload-type)). UNMEASURED: a request from codex,
-  opencode or pi reaching Bedrock.
+- **One Bedrock provider for every agent** ([the shipped Bedrock provider](#the-shipped-bedrock-provider)).
+  Its design (`bedrock-plumbing.md`) graduated here on 2026-12-03: [the Bedrock-plumbing
+  rulings](#the-bedrock-plumbing-rulings) hold [`DIR-BR1`](#DIR-BR1)–[`DIR-BR3`](#DIR-BR3),
+  [`OQ-BR1`](#oq-br1), [`OQ-BR5`](#oq-br5)–[`OQ-BR7`](#oq-br7), [`OQ-BR9`](#oq-br9),
+  [`OQ-BR11`](#oq-br11) and [`BR-DIR1`](#BR-DIR1), beside [the Bedrock-plumbing build
+  ledger](#the-bedrock-plumbing-build-ledger) (`BR-D1` to `BR-D27`). MEASURED: each binding
+  through the boot render and claude's through the assembled launch channel by unit tests;
+  claude's Bedrock mode on real credentials ([the note](#two-channels-split-by-payload-type));
+  and on 2026-10-01 live `bedrock-runtime` Messages (Claude Opus 5.5) and Responses (GPT-6.1 Sol)
+  requests from a jail in `us-east-1` under `aws-auth` SSO directly and through the wire bridge
+  (a ConverseStream call for GPT-6.1 Sol answered 500 under a 16-token cap). UNMEASURED: live
+  agent turns from codex, opencode, or pi (native and Converse via route), and a Bedrock API key
+  or static key pair against AWS.
 - **Active sets.** MEASURED: the grammar, every refusal, the gate's delivery and pi's,
   opencode's and oh-omp's renders by unit tests, and integration launches in a real jail rendering
   pi's files and environment for `-p pi=zai,openrouter` and `-p pi=zai,bedrock`, opencode's file
@@ -435,13 +443,14 @@ the host OS/arch pairs a build exists for.
 
 One provider, `bedrock`, is Amazon Bedrock's `bedrock-runtime` endpoint for every agent, and it
 lives in its own pack, [`packs/bedrock`](../../packs/bedrock/README.md), which installs no program
-([`OQ-BR9`](../design/bedrock-plumbing.md#decision-ledger), ruled 2026-09-29). Every agent pack whose
-derive binds Bedrock `needs` that pack, so `"packs": ["codex"]` alone carries `-p bedrock`:
-claude, codex, opencode and pi. The pack in turn needs `aws-auth`. copilot, oh-omp and agy need
-neither, having no Bedrock client of their own, so a `-p bedrock` in a jail of them alone is
-refused as a profile nothing declares. Where the wire bridge is in the launch, as it is beside
-claude, `-p bedrock` sends copilot and oh-omp through it ([the carrier](#bedrock-through-the-bridge-on--p-bedrock)),
-and agy, whose transport takes no address, reaches nothing.
+([`OQ-BR9`](#oq-br9), ruled 2026-09-29). No agent pack needs `bedrock` (decoupled 2026-10-12 in
+`e32bfe427`; users select `bedrock` explicitly beside any agent, e.g. `packs = ["codex", "bedrock"]`).
+`packs/bedrock` needs `aws-auth` unconditionally and `wire-bridge` conditionally when `copilot` or
+`oh-omp` is selected (`when_bins = ["copilot", "oh-omp"]`, [`BR-D27`](#BR-D27), designer decision
+2026-12-02, reversible by the owner). So selecting `bedrock` with `copilot` or `omp` brings in the
+bridge automatically for plain `-p bedrock` (and `-p bedrock-key`); `claude`, `codex`, `opencode`
+and `pi` keep their native Bedrock clients with no bridge unless `-p bedrock-bridge` is selected;
+and `agy`, whose transport is a closed enum, reaches nothing.
 
 - **The provider** declares `"platform": "aws-bedrock"`, `region_env_name` `AWS_REGION` and
   `AWS_DEFAULT_REGION`, a `region_file` naming `~/.aws/config`, the five AWS credential names
@@ -458,8 +467,7 @@ and agy, whose transport takes no address, reaches nothing.
   which has no Bedrock catalog, starts on `openai.gpt-oss-120b-1:0`
   ([MM-D34](../design/model-lists-and-pickers.md#MM-D34)). A list a pack's `models` contribution
   or your `providers.bedrock.models` supplies is one list of every maker's models, each entry
-  naming its maker as `vendor`. *Vendor* is the model's maker, a term coined in
-  [`bedrock-plumbing.md`](../design/bedrock-plumbing.md#61-the-provider-shape-one-bedrock-provider-or-two):
+  naming its maker as `vendor`. *Vendor* is the model's maker ([`OQ-BR9`](#oq-br9), [`BR-D6`](#BR-D6)):
   one lowercase token, read by derives and interpreted by no core code, never parsed from the id.
   A user's object-form entry takes `vendor`
   (`"kimi": {"id": "global.moonshotai.kimi-k3", "vendor": "moonshotai"}`), and an entry with no
@@ -483,7 +491,7 @@ and agy, whose transport takes no address, reaches nothing.
 
 Each agent's binding, written only for the selected Bedrock provider and only on the agent's own
 transport. A Bedrock provider never gets an agent's generic catalog row, whose one credential is
-a key while Bedrock's is the AWS chain ([BR-D10](../design/bedrock-plumbing.md#BR-D10)):
+a key while Bedrock's is the AWS chain ([BR-D10](#BR-D10)):
 
 | Agent | Client | What the derive writes |
 | :--- | :--- | :--- |
@@ -495,16 +503,16 @@ a key while Bedrock's is the AWS chain ([BR-D10](../design/bedrock-plumbing.md#B
 opencode reads `AWS_REGION` and not `AWS_DEFAULT_REGION`, and falls back to `us-east-1`, so its
 pack says so under `platform_regions` and [the region preflight](#the-region-preflight) counts
 `AWS_REGION` alone for it: with only `AWS_DEFAULT_REGION` delivered and no `region` on the
-provider, an opencode launch is refused ([BR-D18](../design/bedrock-plumbing.md#BR-D18)). ⚠ A pi row replaces
+provider, an opencode launch is refused ([BR-D18](#BR-D18)). ⚠ A pi row replaces
 pi's own catalog entry of the same id, so pi takes the list's facts for it and loses its own cost
 and thinking levels.
 
 **`bedrock-bridge`** is the pack's second profile, `{provider: bedrock, via: wire-bridge}`, the
-one shipped way to force the wire bridge ([`OQ-BR1`](../design/bedrock-plumbing.md#decision-ledger)).
+one shipped way to force the wire bridge ([`OQ-BR1`](#oq-br1)).
 Under it every agent's traffic goes through the bridge: codex, opencode, pi and oh-omp get their
 via rows ([routing a profile through the bridge](#routing-a-profile-through-the-bridge-via)),
 copilot is routed at the bridge's adapter address, which composition gives `bedrock` for this
-profile alone ([BR-D16](../design/bedrock-plumbing.md#BR-D16),
+profile alone ([BR-D16](#BR-D16),
 [WG-I26](../design/wire-bridge-gateway.md#WG-I26)), and claude runs its own Bedrock client pointed
 at that address with its own signing skipped, the bridge passing a Claude model through and
 translating another maker's ([MM-D39](../design/model-lists-and-pickers.md#MM-D39)). The provider names no address, so the bridge
@@ -522,7 +530,7 @@ Claude model is translated like any other.
 <a id="bedrock-through-the-bridge-on--p-bedrock"></a>
 
 **On plain `-p bedrock` the bridge carries the agents with no Bedrock client**
-([`OQ-BR1`](../design/bedrock-plumbing.md#decision-ledger): *"through the wire bridge where it has none"*;
+([`OQ-BR1`](#oq-br1): *"through the wire bridge where it has none"*;
 [WG-I44](../design/wire-bridge-gateway.md#WG-I44)). The bridge is the profile's **carrier**, a term
 coined in that decision: the service an address of the provider is marked `for_via`, which carries
 every agent of the launch that declares a protocol and has no client of the provider's platform.
@@ -530,13 +538,86 @@ On `-p bedrock` beside the bridge that is copilot, routed at the adapter address
 `bedrock-bridge`, and oh-omp, on its via route; claude, codex, opencode and pi keep their own
 Bedrock clients. The profile line says so per agent (`copilot → provider "bedrock", through pack
 "wire-bridge", which carries an agent with no "aws-bedrock" client of its own`), and the bridge is
-then registered with the reachability witness. The carrier joins no pack to a launch: with
-`bedrock` selected and no bridge, as in `"packs": ["copilot", "bedrock"]`, copilot and oh-omp still
-reach nothing and the line warns, where `-p bedrock-bridge` brings the bridge in through its `via`.
+then registered with the reachability witness. The carrier itself joins no pack to a launch;
+`packs/bedrock` instead declares `{ pack = "wire-bridge", when_bins = ["copilot", "oh-omp"] }`
+([`BR-D27`](#BR-D27)), so selecting `bedrock` with `copilot` or `omp` brings `wire-bridge` into
+the launch automatically. A custom platform provider without that need still requires
+`wire-bridge` in the launch (or a `via` profile) to carry clientless agents.
 A notch that does not serve the bridge, such as `yolo host`, carries nobody. The bridge serves one
 adapter route, and claude takes it first, so a launch that puts claude on another provider the
 route serves, such as `-p claude=cerebras -p copilot=bedrock`, is refused, naming both agents and
 both providers, rather than sending copilot's requests to cerebras ([WG-I45](../design/wire-bridge-gateway.md#WG-I45)).
+
+#### Why `bedrock-runtime` ships, and the manual mantle recipe
+
+yolo ships one Bedrock endpoint family, **`bedrock-runtime`** ([DIR-BR3](#DIR-BR3)). AWS's other
+OpenAI-compatible endpoint, `bedrock-mantle`, is not shipped; a user who needs a model or
+capability only mantle serves declares a manual user-scope provider with mantle's URL and bare
+model IDs, documented in
+[the providers and models guide](../../userguide/guides/providers-and-models.md#use-a-manual-bedrock-api-key-provider).
+
+- **Model IDs move with the endpoint family.** On `bedrock-runtime`, closed OpenAI models require
+  cross-Region inference-profile spellings (`us.`/`global.`), whereas `bedrock-mantle` takes bare
+  IDs (`openai.gpt-5.6-sol`) and rejects cross-Region prefixes. Sending one family's ID to the
+  other endpoint surfaces as a request-time model error rather than an endpoint error, so an auth
+  mode is a bundle of credential channel, environment, and model IDs that moves together, and one
+  provider entry carries one model-ID spelling (never a family-switching option).
+- **Why runtime won.** AWS recommends `bedrock-runtime` for most new applications; runtime serves
+  every model family mantle does plus Converse (DeepSeek, Qwen3/Qwen3 Coder, Kimi, GLM, MiniMax,
+  Mistral/Devstral, Grok, Nemotron, Gemma 3, GPT-5.x/6, and Anthropic models on
+  `/openai/v1/chat/completions`, signed as service `bedrock`; Messages serves Claude only);
+  Global cross-Region inference is runtime-only and ≈10% cheaper; mantle's SigV4 service name is
+  undocumented and its base path disputed; and mantle requires a separate `bedrock-mantle:*` IAM
+  action set.
+
+#### Bedrock transports, credentials, and agent quirks
+
+Two transports reach `bedrock-runtime`: an agent's own **native client** (yolo supplies a region
+and optional model ID, never a URL) or yolo's **wire bridge** ([`wire-bridge.md`](wire-bridge.md),
+which signs SigV4 itself and routes or translates as needed).
+
+| Agent | `-p bedrock` | `-p bedrock-bridge` |
+| :--- | :--- | :--- |
+| **claude** | native (`CLAUDE_CODE_USE_BEDROCK=1`): Anthropic models only (Messages serves Claude only) | everything profile ([`OQ-BR11`](#oq-br11)): Claude Code's Bedrock client pointed at the bridge (`ANTHROPIC_BEDROCK_BASE_URL`, `CLAUDE_CODE_SKIP_BEDROCK_AUTH=1`), passing Anthropic IDs through and translating other makers ([MM-D39](../design/model-lists-and-pickers.md#MM-D39)) |
+| **codex** | native (`amazon-bedrock-runtime`, Responses): OpenAI models only until another family is measured | via row (Responses through the bridge to runtime's `/openai/v1/responses`) |
+| **opencode** | native (`amazon-bedrock`, routed per model): every model | via row through the bridge |
+| **pi** | native (`amazon-bedrock`, Converse): every model | via row keeping pi's Converse client through the bridge's signing ([`OQ-BR5`](#oq-br5), [Converse on a via route](wire-bridge.md#converse-on-a-via-route)) |
+| **copilot** | wire bridge (no native client; joined by `packs/bedrock` via [`BR-D27`](#BR-D27)): every model | the same |
+| **oh-omp** | wire bridge sign-only route (joined by `packs/bedrock` via [`BR-D27`](#BR-D27)) | the same |
+| **agy** | nothing (transport is a closed enum) | nothing |
+
+- **Three supported credentials** ([OQ-SSO7](agent-credentials.md#sso-decision-ledger)) — never
+  two at once: native clients prefer a bearer or env keys over the container pointer, so `aws-auth`
+  declares `overridden_by` to refuse the pair ([OQ-SSO8](agent-credentials.md#sso-decision-ledger)):
+  - a Bedrock API key (`AWS_BEARER_TOKEN_BEDROCK`, bearer, claimed by `bedrock-key`);
+  - a static access key and secret (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, chain);
+  - an SSO session through an assumed role served by `packs/aws-auth` over
+    `AWS_CONTAINER_CREDENTIALS_FULL_URI` (chain, primary, refreshes in a running jail).
+- **IAM actions per use:** runtime inference (native clients, chat completions, Messages) needs
+  `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`, plus
+  `arn:aws:bedrock:{region}:{account}:project/default`; web search through an AgentCore gateway
+  needs `bedrock-agentcore:InvokeGateway` on the gateway ARN ([`mcp-configuration.md`](mcp-configuration.md#agentcore-web-search-on-bedrock-profiles)).
+- **Agent constraints (read statically from installed artifacts, not run against AWS):**
+  - **codex** (codex-cli 0.156.1/0.158.0): `model_providers.amazon-bedrock-runtime` permits only
+    seven override keys (`base_url`, `auth`, `http_headers`, `aws.profile`, `aws.region`,
+    `aws.credential_export`, `aws.auth_refresh`), so the generic catalog row (`name`, `wire_api`,
+    `env_key`) cannot be reused. Pinning `model_provider` blocks `codex login` for Bedrock while
+    the profile is active. Runtime-spelled IDs absent from codex's built-in catalog work with
+    fallback model metadata (accepted cost).
+  - **opencode** (1.18.32): routes bare IDs to mantle and geo-prefixed IDs to runtime; setting a
+    provider-level `npm` or `options.endpoint`/`baseURL` overrides that per-model routing and drags
+    bare IDs onto runtime, so the derive omits both. Autoload requires one of six credential
+    signals (`options.region` alone does not enable it), and opencode reads `AWS_REGION` alone
+    ([BR-D18](#BR-D18)).
+  - **pi** (pi-ai 0.87.1 / pi 0.99.1): `amazon-bedrock` uses `bedrock-converse-stream` and takes
+    region from an inference-profile ARN, else `options.region`/`AWS_REGION`/`AWS_DEFAULT_REGION`,
+    else catalog default, else `us-east-1`.
+- **Live runtime probes (2026-10-01):** from a jail in `us-east-1` under `aws-auth` SSO, direct
+  and wire-bridge Messages (Claude Opus 5.5) and Responses (GPT-6.1 Sol) requests succeeded
+  ([`wire-bridge-gateway.md` §2.4](../design/wire-bridge-gateway.md#24-the-first-live-requests-measured-2026-10-01)).
+  A `converse_stream` call for `us.openai.gpt-6.1-sol` with a 16-token cap and no reasoning effort
+  returned `500 InternalServerException`; whether a live pi or opencode turn hits that without a
+  16-token cap is unmeasured.
 
 ## The credential preflight
 
@@ -569,7 +650,7 @@ given its profile's region as a primary one is (`AgentDelivery.RegionFileFor`).
 **In a jail the key must reach each agent on the provider**, through what that agent receives:
 `env_sources`, a selected pack's `env`, the profile's provider environment, or, on a container,
 the argv's `-e` pairs. The shell yolo was launched from reaches no process of a jail
-([BR-D2](../design/bedrock-plumbing.md#BR-D2)), so a key left only there counts for an agent
+([BR-D2](#BR-D2)), so a key left only there counts for an agent
 whose env derive copies its value into the agent's own environment (claude's
 `ANTHROPIC_AUTH_TOKEN`, copilot's `COPILOT_PROVIDER_API_KEY`) and for no other. opencode, pi and
 codex read the variable itself, so for them the refusal names the variable as left in that shell
@@ -603,7 +684,7 @@ static key pair refuse, and a `~/.aws` grant warns
 
 A launch refuses when an agent's profile **selects** a provider that is reached through a region
 and the launch can see no region reaching that agent
-([`OQ-BR6`](../design/bedrock-plumbing.md#decision-ledger), ruled 2026-09-25). Without it codex fails at
+([`OQ-BR6`](#oq-br6), ruled 2026-09-25). Without it codex fails at
 its first Bedrock request, and claude, opencode and pi silently use `us-east-1`.
 
 - **Which providers.** Every provider whose composed entry declares a `platform` that some
@@ -613,7 +694,7 @@ its first Bedrock request, and claude, opencode and pi silently use `us-east-1`.
   platform reads its region from. packdecl refuses the field without a `platform`. The bedrock
   pack's `bedrock` declares `AWS_REGION` and `AWS_DEFAULT_REGION` for `aws-bedrock`, so a
   provider you declare yourself with `"platform": "aws-bedrock"` is required a region from the
-  same two variables, with nothing restated ([BR-D1](../design/bedrock-plumbing.md#BR-D1)). A
+  same two variables, with nothing restated ([BR-D1](#BR-D1)). A
   provider with no platform, or one whose platform no selected pack declares variables for,
   requires nothing. Core names no provider, platform or variable.
 - **What counts as a region.** The composed entry's `region`, which a user's `providers` entry
@@ -622,21 +703,21 @@ its first Bedrock request, and claude, opencode and pi silently use `us-east-1`.
   the `env_sources` the credential gate delivers to it, a selected pack's shared `kind: "env"`,
   its own gated env and provider environment, and, on a container, the argv's `-e` pairs, which
   every process inherits. A value only another agent receives does not count
-  ([BR-D4](../design/bedrock-plumbing.md#BR-D4)). Nor does a variable the agent does not read:
+  ([BR-D4](#BR-D4)). Nor does a variable the agent does not read:
   an agent's own pack may list, under its program's `platform_regions`, the variables that
   agent reads on a platform, and the preflight then counts only those for it. packs/opencode
   lists `AWS_REGION` for `aws-bedrock`, so `AWS_DEFAULT_REGION` alone is no region for opencode,
   and the refusal says it reached opencode unread
-  ([BR-D18](../design/bedrock-plumbing.md#BR-D18)). Under a profile that routes the agent
+  ([BR-D18](#BR-D18)). Under a profile that routes the agent
   through the wire bridge (`bedrock-bridge`), the bridge reads the region in the agent's place,
   from every variable the provider lists, so there `AWS_DEFAULT_REGION` counts for opencode too
   ([WG-I38](../design/wire-bridge-gateway.md#WG-I38)). It is never the shell yolo was launched from,
   which no backend forwards; a region found only there is named in the refusal as not
   delivered. At `yolo host --` the exec'd environment includes that shell, so it counts
-  ([BR-D2](../design/bedrock-plumbing.md#BR-D2)).
+  ([BR-D2](#BR-D2)).
 - **The region file.** An agent that none of the above gives a region is given the one its
   platform's region file holds, before the preflight asks, in a jail and at `yolo host` alike
-  ([BR-DIR1](../design/bedrock-plumbing.md#BR-DIR1); see [the region file](#the-region-file)).
+  ([BR-DIR1](#BR-DIR1); see [the region file](#the-region-file)).
   The preflight then counts it as a delivered variable. When the file gives none, the refusal
   names the file, the profile and why, and offers the file as a third way to set a region.
 - **Scope.** As the credential preflight's: a provider nobody selects, and an entry a `null`
@@ -651,24 +732,24 @@ shared config for `aws-bedrock`: the `region` key of `[profile NAME]` in `~/.aws
 `AWS_CONFIG_FILE` relocates. The profile named `default` has two spellings, and `[profile
 default]` takes priority: `[default]` is read only in a file with no `[profile default]`, as the
 AWS SDKs claude and codex use read it. Core names no AWS file, section or variable
-([BR-D21](../design/bedrock-plumbing.md#BR-D21)).
+([BR-D21](#BR-D21)).
 
 - **When.** Only for an agent on a provider of that platform whose composed entry sets no
   `region` and to which none of the platform's region variables reaches (at `yolo host`,
   counting the invoking shell it inherits). One the agent does not read counts here too: opencode
   receiving only `AWS_DEFAULT_REGION` is not given the file's region in its place, which may
   differ, and is refused as the preflight says
-  ([BR-D23](../design/bedrock-plumbing.md#BR-D23)). The region is delivered in the first
+  ([BR-D23](#BR-D23)). The region is delivered in the first
   variable the agent reads: `AWS_REGION` for every shipped agent.
 - **Which profile.** The one the agent's credential comes from
-  ([BR-D21](../design/bedrock-plumbing.md#BR-D21)): when an `env` contribution declaring
+  ([BR-D21](#BR-D21)): when an `env` contribution declaring
   `region_profile_setting` reaches the agent, the setting it names of the loophole it is
   `served_by` (aws-auth's pointer names `loopholes.aws-auth.settings.profile`, the profile
   aws-auth mints for); otherwise the pack's `profile_env_name` (`AWS_PROFILE`) as the agent
   receives it; otherwise the `default_profile`. Only that profile's own section is read, so an
   `[sso-session]` block's `sso_region`, the SSO portal's region, never is.
 - **Left in the launching shell, in a jail.** The shell yolo was launched from reaches no
-  jail's agent ([BR-D2](../design/bedrock-plumbing.md#BR-D2)), so a region variable or an
+  jail's agent ([BR-D2](#BR-D2)), so a region variable or an
   `AWS_PROFILE` other than `default` set only there is a choice this launch does not carry. The
   file is not read in its place, since the default profile's region may not be the one meant, and
   the launch is refused, naming the variable and, for a profile, offering to deliver it through
@@ -677,9 +758,9 @@ AWS SDKs claude and codex use read it. Core names no AWS file, section or variab
 - **Where the file is.** `path_env_name` (`AWS_CONFIG_FILE`) in the environment yolo was
   launched from, with a leading `~` expanded, else `path` under that environment's `HOME`, which
   is where the host's own config is
-  ([BR-D24](../design/bedrock-plumbing.md#BR-D24)). It is read in Go, in AWS's documented INI
+  ([BR-D24](#BR-D24)). It is read in Go, in AWS's documented INI
   format, with no `aws` process on the launch path
-  ([BR-D22](../design/bedrock-plumbing.md#BR-D22)).
+  ([BR-D22](#BR-D22)).
 - **The value.** One DNS label, as a provider's `region` is ([below](#a-region-is-a-host-name-part));
   anything else is not delivered, and the refusal says so.
 - **A disclosed host read.** yolo reads the file on the host on the pack's word, so the
@@ -689,14 +770,14 @@ AWS SDKs claude and codex use read it. Core names no AWS file, section or variab
   declares a `region_file` for a platform is the one read for it.
 - **Delivery and disclosure.** The credential gate appends it to the agent's own environment,
   so it rides the agent's env file in a jail, the session on `macos-user` and the exec'd
-  environment at `yolo host` ([BR-D20](../design/bedrock-plumbing.md#BR-D20)); in a jail's env
+  environment at `yolo host` ([BR-D20](#BR-D20)); in a jail's env
   file it is a default, so a value exported at the agent's own launch wins, as does one the
   container's own environment carries, on an attach as on the fresh launch. Every notch prints
   one line: `Region: AWS_REGION=<region> for <agents> on provider "<name>", read from
   <file> [<section>] (profile "<profile>", <what chose it>): the provider sets no region, and no
-  region variable reaches <them>` ([BR-D25](../design/bedrock-plumbing.md#BR-D25)). At
+  region variable reaches <them>` ([BR-D25](#BR-D25)). At
   `yolo host` the agent could read the file itself, and is given it anyway, so the refusal and
-  the line are the same at every notch ([BR-D26](../design/bedrock-plumbing.md#BR-D26)).
+  the line are the same at every notch ([BR-D26](#BR-D26)).
 
 ### A region is a host-name part
 
@@ -716,7 +797,7 @@ The refusal names the pack, the provider and its platform, the agents on it that
 region, the region file and profile it read and why they gave none, every way to set a region
 and every channel consulted.
 It honors the credential preflight's hatch, `YOLO_ALLOW_MISSING_PROVIDERS=1`
-([BR-D3](../design/bedrock-plumbing.md#BR-D3)), and runs wherever that preflight runs: the jail
+([BR-D3](#BR-D3)), and runs wherever that preflight runs: the jail
 launcher's `checkProviderCredentials` asks both, so the fresh launch, the attach and every
 macos-user invocation do, and `yolo host --` asks it before resolving the target. The facts are
 `ProviderRegionGaps` in `internal/packload`, and the wording `ProviderRegionRefusal`.
@@ -3302,7 +3383,7 @@ says "Settled in", the link is where the behavior is now described.
 | <a id="CN-D22"></a>CN-D22 | *Implementation decision, for [OQ-CN7](#oq-cn7) (b).* A **profile-served daemon** (coined in `internal/packload/profileserved.go`) is a jail daemon that some selected pack's `env` contribution names `served_by`, where every such contribution carries a `profile` gate; aws-auth's adapter is the one shipped, and codex's OpenAI refresh adapter is not (its pointer is ungated). `jailDaemonsFor` drops one from the payload unless the credential gate's own per-agent rule (`gateFiresFor`, over `effectiveUseProfiles`) delivers one of its gates to some agent, so it gets no caller token and serves no address. Keyed on the profile NAME, as the pointer's gate was; since [`OQ-BR8`](#OQ-BR8) (built 2026-09-29) both key on the selected provider's `platform`, so the adapter starts for a user profile over `bedrock` and a user Bedrock provider too ([PP-D5](#PP-D5)). The fresh container launch and the macos-user arm print `Not started: the aws-auth jail daemon, because no agent's selected provider is on platform "aws-bedrock"…`. An attach starts no daemon, so an attach whose selection needs one the running jail's frozen `YOLO_JAIL_DAEMONS` lacks takes the attach-skew disposition (restart prompt at a terminal, refusal naming `yolo stop` elsewhere, `YOLO_ALLOW_ATTACH_SKEW=1`); an unreadable container environment claims nothing missing. The host half of aws-auth, machine-wide, is unchanged. The wire bridge's half of (b) already held: its daemon is selection-lazy and publishes a route only for a selected provider (`WillServe`), pinned through the assembly by `TestBridgedLaunchComposesTheWholeStory` and `TestBridgeStagedButUnroutedIdlesAndEmitsNothing` | 2026-09-28 | [`packs/aws-auth/README.md`](../../packs/aws-auth/README.md) | ✅ `7d0af878`; re-keyed on the platform by aws-auth's `env` `platform` gate ([PP-D3](#PP-D3)) |
 | <a id="CN-D23"></a>CN-D23 | *Implementation decision, for [OQ-CN7](#oq-cn7) (c).* The caller-token mechanism is reused (minted by `launchCallerTokens`, adopted on attach by `runningCallerTokens`, demanded by the daemon); only its delivery changes. A new env-value token `{caller_token}` (`loopholedecl.TokenCallerToken`) resolves to the `served_by` daemon's token; it is legal only as the whole value of a `profile`-gated contribution with `served_by`, because a client sends it verbatim and an ungated value reaches every process. A token some selected pack names this way is **scoped** (coined in the same file): it is exported only in the agent files its pointer reaches, as aws-auth's `AWS_CONTAINER_AUTHORIZATION_TOKEN`, and the shared file carries it as an unexported comment record in its channel section (`entrypoint.ScopedCallerTokenRecord`), which the adapter reads at boot when its environment carries none and an attach adopts. An attach that composes no use for a running token carries its record forward, so a later entry selecting `bedrock` again delivers the token the running adapter still demands. `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE` is gone from the pack: the AWS SDKs send `AWS_CONTAINER_AUTHORIZATION_TOKEN`'s value as the `Authorization` header, which "will only be used if `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE` is not set" (the AWS SDKs and Tools reference guide, container credential provider), and the boot writes no `/run/yolo/caller-tokens` file for a scoped token. What remains is a same-uid file read, as the ruling's question said | 2026-09-28 | [`packs/aws-auth/README.md`](../../packs/aws-auth/README.md) | ✅ `7d0af878` |
 | <a id="CN-D24"></a>CN-D24 | *Implementation decision, for [OQ-CN9](#oq-cn9).* The files are written by the launcher's macos-user arm, ahead of the bootstrap, through the container vehicle's own `writeAgentEnvFiles`, into `<workspace>/.yolo/home/config/yolo-agent-env/`: `entrypoint.AgentEnvDirRel` with its leading dot trimmed, which is where the bootstrap's home layout links the sandbox's `~/.config` (`DeriveDarwinHomeLayout`). "The bootstrap writes" is met by the arm that precedes it, because the writer lives in the launcher's binary and calling it from the bootstrap would need a second copy. Not on a dry run. `noteMacosUserCredentialScope` now says the other agents read theirs from their own files. NOT MEASURED on hardware: that the sandbox account reads a 0600 file the invoking user wrote relies on the workspace's inheriting ACL, as every other sidecar file does | 2026-09-28 | [the credential gate](#the-credential-gate) | ✅ `949d9430` |
-| <a id="CN-D25"></a>CN-D25 | *Implementation decision.* **The jail's credential pre-flight asks each agent whether its provider's key reaches it**, never whether the launch carries the key anywhere: the env_sources that agent receives, the shared and its own pack env, its own shape vars (`CredentialScope.DeliveredTo`, the question the region pre-flight already asked), and on a container the argv's `-e` pairs. The shell yolo was launched from reaches no process of a jail ([BR-D2](../design/bedrock-plumbing.md#BR-D2)), so a key left only there counts for an agent whose env derive copied its value into the agent's own environment (`CredentialScope.Relays`; claude's `ANTHROPIC_AUTH_TOKEN`, copilot's `COPILOT_PROVIDER_API_KEY`) and for no other, and the refusal names the variable as left in that shell and offers `env_sources`. opencode, pi and codex read the variable itself and relay nothing, so the launch-wide lookup this replaces passed a launch that started them with no key. Found by the review of opencode's active set, 2026-09-30; it predates sets. The host notch keeps the launch-wide lookup, since the agent it execs inherits that shell | 2026-09-30 | [the credential preflight](#the-credential-preflight) | ✅ `packload.ProviderCredentialGapsTo`, `checkProviderCredentials`; `TestTheJailsCredentialPreflightAsksEachAgent`, `TestAKeyOnlyInTheLaunchShellCountsOnlyForAnAgentWhoseDeriveRelaysIt`, `TestAKeyLeftInTheLaunchShellRefusesOpencodesLaunch` |
+| <a id="CN-D25"></a>CN-D25 | *Implementation decision.* **The jail's credential pre-flight asks each agent whether its provider's key reaches it**, never whether the launch carries the key anywhere: the env_sources that agent receives, the shared and its own pack env, its own shape vars (`CredentialScope.DeliveredTo`, the question the region pre-flight already asked), and on a container the argv's `-e` pairs. The shell yolo was launched from reaches no process of a jail ([BR-D2](#BR-D2)), so a key left only there counts for an agent whose env derive copied its value into the agent's own environment (`CredentialScope.Relays`; claude's `ANTHROPIC_AUTH_TOKEN`, copilot's `COPILOT_PROVIDER_API_KEY`) and for no other, and the refusal names the variable as left in that shell and offers `env_sources`. opencode, pi and codex read the variable itself and relay nothing, so the launch-wide lookup this replaces passed a launch that started them with no key. Found by the review of opencode's active set, 2026-09-30; it predates sets. The host notch keeps the launch-wide lookup, since the agent it execs inherits that shell | 2026-09-30 | [the credential preflight](#the-credential-preflight) | ✅ `packload.ProviderCredentialGapsTo`, `checkProviderCredentials`; `TestTheJailsCredentialPreflightAsksEachAgent`, `TestAKeyOnlyInTheLaunchShellCountsOnlyForAnAgentWhoseDeriveRelaysIt`, `TestAKeyLeftInTheLaunchShellRefusesOpencodesLaunch` |
 
 ### The secret-env rulings
 
@@ -3575,7 +3656,7 @@ decisions, `PP-D1` to `PP-D15`, are [below](#the-provider-and-profile-redesign-b
 | <a id="OQ-BR8"></a><a id="D5"></a>[OQ-BR8](#OQ-BR8) | **Maintainer ruling:** a provider fact keys on the provider, in each agent's derive, never on the profile's name. *"just because you have a differently named profile here doesn't mean that things should happen differently. So we need to fix this bug. Like you need to be able to define your own and get the same behavior."* Closes trap **D5**, where a second profile over one provider silently lost every name-gated fact. A user-defined provider gets the same behavior through [OQ-BR2](#OQ-BR2)'s marker | 2026-09-29 | ✅ [PP-D2](#PP-D2) to [PP-D6](#PP-D6) |
 | <a id="OQ-BR2"></a>[OQ-BR2](#OQ-BR2) | **Maintainer ruling:** the marker is a declared provider field, `platform` (for example `"platform": "aws-bedrock"`), open vocabulary, unknown values inert, accepted by both `internal/packdecl` and `knownProviderKeys`; a derive recognizes a provider by it, never by a name | 2026-09-29 | ✅ [PP-D7](#PP-D7) |
 | <a id="OQ-PP1"></a>[OQ-PP1](#OQ-PP1) | **Answered by [OQ-RC3](config/rulings.md#OQ-RC3)'s ruling** (2026-10-25, the owner taking the leaning: *"B: the common case is one name, and the rare case keeps the profile that already works"*) **and extended by [RC-D68](config/rulings.md#RC-D68) and [RC-D69](config/rulings.md#RC-D69)** (2026-11-03). A provider is selectable directly by its own name (or its `name` / `alias`) and starts on its `model`; a variant (`[providers.<id>.variants.<v>]`) is a second configuration of one provider (different model or `via`), selected as `<provider>/<variant>` or its own top-level `name`; every collision is fatal; `native` leaves an agent to its own login. Packs declare `[providers.<id>]`, same-named shipped profiles are deleted, `[[profile]]` in `pack.toml` is retired (read as legacy spelling for the migration window), and `active_provider` replaces `profile` ([OQ-RC14](config/rulings.md#OQ-RC14)) | 2026-10-25 | ✅ `4d96756cb` (`config.SelectableProfiles`, `TestActiveProviderSelectsProviderVariantAndAlias`); extended 2026-11-03 in `5d2499271` (`providers.*.name`, `variants.*.name`/`.alias`, `[providers.<id>]` in packs, `[[profile]]` retired) |
-| <a id="OQ-PP2"></a>[OQ-PP2](#OQ-PP2) | **Answered by [OQ-BR1](../design/bedrock-plumbing.md#decision-ledger)'s ruling** (2026-09-29, the maintainer: *"by default we should pick the right thing, the native by default, but we should allow configurations to force the bridge"*) **and [OQ-WG2](../design/wire-bridge-gateway.md#decision-ledger)'s** (2026-09-25: *"this should be a property of the profile"*). The transport is derived per agent (a native client for the provider's `platform` or endpoints, else the bridge), and a profile's or variant's `via` forces the bridge. No provider declares a per-agent table, which also keeps agent knowledge out of providers ([OQ-CS8](#oq-cs8)) | 2026-09-30 | ✅ native Bedrock derives ([BR-D9](../design/bedrock-plumbing.md#BR-D9) to [BR-D14](../design/bedrock-plumbing.md#BR-D14)); `bedrock-bridge` ([BR-D16](../design/bedrock-plumbing.md#BR-D16)), carrying every agent through the bridge ([WG-I39](../design/wire-bridge-gateway.md#WG-I39)) |
+| <a id="OQ-PP2"></a>[OQ-PP2](#OQ-PP2) | **Answered by [OQ-BR1](#oq-br1)'s ruling** (2026-09-29, the maintainer: *"by default we should pick the right thing, the native by default, but we should allow configurations to force the bridge"*) **and [OQ-WG2](../design/wire-bridge-gateway.md#decision-ledger)'s** (2026-09-25: *"this should be a property of the profile"*). The transport is derived per agent (a native client for the provider's `platform` or endpoints, else the bridge), and a profile's or variant's `via` forces the bridge. No provider declares a per-agent table, which also keeps agent knowledge out of providers ([OQ-CS8](#oq-cs8)) | 2026-09-30 | ✅ native Bedrock derives ([BR-D9](#BR-D9) to [BR-D14](#BR-D14)); `bedrock-bridge` ([BR-D16](#BR-D16)), carrying every agent through the bridge ([WG-I39](../design/wire-bridge-gateway.md#WG-I39)) |
 | <a id="OQ-PP3"></a>[OQ-PP3](#OQ-PP3) | **Answered by [OQ-AP3](../design/active-provider-sets.md#11-decision-ledger)'s ruling** (2026-09-29, the maintainer: *"if you don't direct it at a specific agent, then we should print out a message showing you … these will only get the first one and the others will be ignored"*). A bare `-p X` names, on one launch line, each agent it does not reach, and never refuses, so a jail with several agents still launches | 2026-09-30 | ✅ `packload.ProfileDisclosure.Warnings`, pinned by `TestABareProfileNamesEveryAgentItDoesNotReachOnOneLine`, `TestTheUnreachedAgentsOfOneProfileShareOneLine`, and `TestNoteUseProfilesWarnsWhereTheSelectionReachesNothing` |
 
 **Rejected, so nobody proposes them again:** matching providers by name in derives (stringly-typed;
@@ -3600,7 +3681,7 @@ because code comments and sibling docs cite them. Each is built.
 | <a id="PP-D6"></a>PP-D6 | *Implementation decision.* **The `profile` modifier stays; shipped packs stop using it.** A name gate still suits a variant that really is a name, and a user's local pack may carry one. `TestNoShippedPackKeysAFactOnAProfileName` fails if a shipped pack reintroduces one | 2026-09-29 | ✅ pinned by `TestNoShippedPackKeysAFactOnAProfileName` |
 | <a id="PP-D7"></a>PP-D7 | *Implementation decision.* **`platform` is shape-checked and user-scope only.** One token, no whitespace (`packdecl.PlatformProblem`, shared by the manifest and config validators). A workspace `providers.<name>.platform` is refused like `api_key_env_name`, because the platform gate decides which agents receive aws-auth's pointer. Exposed to a derive as `ctx.selected_platform`, read off the selected provider's composed row | 2026-09-29 | ✅ `packdecl.PlatformProblem` |
 | <a id="PP-D8"></a>PP-D8 | *Implementation decision.* **The switch is the agent pack's declaration.** Core names no agent's file or variable, so a program declares `platform_switches` (`{platform, surface, pointer}`); `packs/claude` declares `aws-bedrock` at `/env/CLAUDE_CODE_USE_BEDROCK` in `claude/settings`. `packload.PlatformSwitchConflicts` reads it from the user's own copy of that `readsHost` surface, on when `true`, `1`, `yes` or `on`. The line prints before the provider pre-flight on every jail arm (fresh container launch, attach, macos-user) and at `yolo host --`; it offers a declared profile over a provider of the platform with no via. It says what yolo delivers, not that the launch fails: at `yolo host` the user's own credentials may still serve claude | 2026-09-29 | ✅ `packdecl.PlatformSwitch` |
-| <a id="PP-D9"></a>PP-D9 | *Implementation decision, revised by the review the same day.* **The credential claims follow the platform.** A composed provider that declares a `platform` and no `api_key_env_name` of its own co-claims every name a same-platform provider in the composed table lists (`packload.credentialClaims`); one that lists its own keeps exactly those, and only a provider's own list is inherited. So a user's `"platform": "aws-bedrock"` provider keeps the AWS names the shipped `bedrock` claims ([CN-D2](#CN-D2)) to its agents, like the region variables, which are a platform fact too ([BR-D1](../design/bedrock-plumbing.md#BR-D1)) | 2026-09-29 | ✅ `packload.credentialClaims` |
+| <a id="PP-D9"></a>PP-D9 | *Implementation decision, revised by the review the same day.* **The credential claims follow the platform.** A composed provider that declares a `platform` and no `api_key_env_name` of its own co-claims every name a same-platform provider in the composed table lists (`packload.credentialClaims`); one that lists its own keeps exactly those, and only a provider's own list is inherited. So a user's `"platform": "aws-bedrock"` provider keeps the AWS names the shipped `bedrock` claims ([CN-D2](#CN-D2)) to its agents, like the region variables, which are a platform fact too ([BR-D1](#BR-D1)) | 2026-09-29 | ✅ `packload.credentialClaims` |
 | <a id="PP-D10"></a>PP-D10 | **Maintainer ruling** (in chat): *"yes, let's go with your profile proposal. fire that off now."* The persistent selection became the `profile` key, mirroring `-p`/`--profile` form for form (`"bedrock"`, `{"pi": "codex", "claude": "bedrock"}`, `{"*": "bedrock", "pi": "codex"}`, and list values once [AP-D13](../design/active-provider-sets.md#AP-D13) landed). `use_profiles` is refused by name with the replacement in the message; the key stays user-scope only. Renamed `active_provider` in TOML by [OQ-RC14](config/rulings.md#OQ-RC14) | 2026-09-29 | ✅ [PP-D11](#PP-D11); list value ✅ 2026-09-30 ([AP-D13](../design/active-provider-sets.md#AP-D13)) |
 | <a id="PP-D11"></a>PP-D11 | *Implementation decision.* **One shape and one fold for both spellings, and a pair keeps its CLI beside a bare `-p`.** The key and every `-p` value lower to `config.ProfileSelection` (default and per-CLI ordered lists), and `config.FoldProfiles` / `config.ProfileTableFor` turns selections into the CLI-keyed table at every reader (jail launch, `yolo host --`, `yolo host env`, `yolo host apply`, host footer, overlay gate, `yolo check`, selection closure). Every `-p` form beats every key form for each CLI it reaches; within one source a named CLI keeps its entry and the default reaches every other CLI the selected packs install, never the command after `--`. A bare list goes whole to set-capable agents and its first entry to every other, disclosing what was narrowed | 2026-09-29 | ✅ `config.ProfileSelection`, `config.FoldProfiles`, `config.ProfileTableFor` |
 | <a id="PP-D12"></a>PP-D12 | *Implementation decision.* **The "reaches nothing" warning names the source of the selection and the spelling that undoes it there.** Reports which of [PP-D11](#PP-D11)'s two sources reached the agent (`-p` beating the config key): for the key, its file, line and column and the respelled key selecting none for that agent (or `-p <agent>=` for one launch); for `-p`, `-p <agent>=` alone. Amended 2026-10-29 with [ES-D27](../design/credential-sources-separation.md#10-decision-ledger): `yolo host -p <agent>= -- <agent>` selects none for its one command (`config.HostProfileDeselection`). In a jail, whose user config is a read-only copy, the key's spelling goes in the host's user config | 2026-10-05 | ✅ `config.ProfileDeselection`, `config.HostProfileDeselection` |
@@ -3697,6 +3778,63 @@ them. Body: [Gateway provider packs: OpenRouter and Kilo](#gateway-provider-pack
 | <a id="oq-gp3"></a>[OQ-GP3](#oq-gp3) — Kilo is Chat Completions only until a documented, verified Responses route exists; Claude and Copilot reuse `wire-bridge` | Avoids emitting an undocumented Responses route to Codex or adding a second proxy. Ruled 2026-09-15; shipped. |
 | <a id="GP-D4"></a><a id="oq-gp4"></a>[GP-D4](#GP-D4) ([OQ-GP4](#oq-gp4)) — *Designer decision (2026-12-02, reversible by the owner).* Split the Kilo special-casing in `packs/pi/derive.lua`, `packs/claude/derive.lua`, and `internal/wirebridge/request.go` | (1) Keep the literal-id fallback for every provider (aligned with [OQ-ML2](../design/model-lists-and-pickers.md#16-decision-ledger)) and Pi's synthesized `models.json` row on Kilo when `models` is empty; (2) remove Pi's hard-coded `1048576`-token context window for Kilo `deepseek/` ids (matching Claude's `03db787fd` fix; users declare `context_window` per model or on the provider/profile); (3) keep the bare `deepseek-` → `deepseek/<id>` rewrite across `packs/pi/derive.lua`, `packs/claude/derive.lua`, `internal/wirebridge/request.go`, and `internal/wirebridged/allowlist.go` with provenance comments naming Kilo's catalog (`https://api.kilo.ai/api/gateway/models`, verified 2026-09-20). Rejected: keeping Pi's hard-coded 1M window (contradicts per-model facts and `03db787fd`), or removing all three behaviors (breaks literal-id selection and existing Kilo configs/allowlist matching). Shipped. |
 
+### The Bedrock-plumbing rulings
+
+These rows carry the rulings and directions from `bedrock-plumbing.md` (graduated 2026-12-03 and
+deleted; its implementation-decision ledger, `BR-D1` to `BR-D27`, is
+[below](#the-bedrock-plumbing-build-ledger)). Body:
+[the shipped Bedrock provider](#the-shipped-bedrock-provider),
+[the region preflight](#the-region-preflight), and
+[the region file](#the-region-file).
+
+| Ruling | Why it holds |
+| :--- | :--- |
+| <a id="DIR-BR1"></a>[DIR-BR1](#DIR-BR1) — **every agent reaches every Bedrock model its transport can carry, and every picker shows a current list an org can shape with one pack** (2026-09-24) | Owner direction: *"Claude should be able to use all of those models with basically no change."* |
+| <a id="DIR-BR2"></a>[DIR-BR2](#DIR-BR2) — **the whole matrix**: every agent, every model its transport carries, every supported credential including SSO, and every model one pick in the agent's menu (2026-09-24) | Owner direction: *"We need to support single sign on through all of the methods so I can use any model… So we got to support everything everywhere, the whole matrix."* `agy` is the one hole (closed transport enum). |
+| <a id="DIR-BR3"></a>[DIR-BR3](#DIR-BR3) — **yolo ships `bedrock-runtime` only; `bedrock-mantle` is a documented manual recipe** (2026-09-25) | Owner direction: *"let's skip mantle."* Runtime serves every model family mantle does plus Converse, offers ≈10% cheaper Global cross-Region inference, is AWS's recommended endpoint, and avoids mantle's undocumented SigV4 service name and separate IAM actions. Revisited when a needed model or feature is mantle-only. |
+| <a id="OQ-BR1"></a><a id="oq-br1"></a>[OQ-BR1](#oq-br1) — **`-p bedrock` picks native where available and the wire bridge where not; `bedrock-bridge` or a profile's `via` forces the bridge** (2026-09-29) | Owner ruling: *"we get to select it and point it at an agent just like everywhere else … by default we should pick the right thing, the native by default, but we should allow configurations to force the bridge."* No profile is named for an agent or a model maker. |
+| <a id="OQ-BR5"></a><a id="oq-br5"></a>[OQ-BR5](#oq-br5) — **pi gets both its native Converse client and a wire-bridge route** (2026-09-25) | Owner ruling: *"native converse is just basically the pi agent's native which we're supplying for all the others and then also there will be the bridge version because I'm sure there will be some different features we can offer and we're just going to want to support both as fully as possible."* No canonical Converse `wire_api` is coined; the bridge route speaks Converse directly since 2026-10-08 ([`wire-bridge-gateway.md` WG-I49](../design/wire-bridge-gateway.md#WG-I49)). |
+| <a id="OQ-BR6"></a><a id="oq-br6"></a>[OQ-BR6](#oq-br6) — **refuse a launch when a regional provider declares no region and no region variable reaches the agent** (2026-09-25) | Owner ruling: without it, codex fails at first request and claude, opencode and pi silently default to `us-east-1`. Amended on 2026-09-29 by [BR-DIR1](#BR-DIR1) to read the credential profile's region from `~/.aws/config` first at every notch. |
+| <a id="OQ-BR7"></a><a id="oq-br7"></a>[OQ-BR7](#oq-br7) — **moot under [DIR-BR3](#DIR-BR3): no `endpoint_family` field** (2026-09-25) | One shipped endpoint family means consumers compose `bedrock-runtime`'s host from `region`, and a manual mantle recipe supplies its own URL. |
+| <a id="OQ-BR9"></a><a id="oq-br9"></a>[OQ-BR9](#oq-br9) — **one `bedrock` provider holds every model family, each entry declaring its maker (`vendor`), never parsed from the ID** (2026-09-29) | Owner ruling: *"I guess we can split these into different packs if that's convenient, but I do still want one pack that pulls them all in."* Built as `packs/bedrock` (originally needed by binding agent packs, decoupled 2026-10-12 in `e32bfe427` so users select `bedrock` explicitly). |
+| <a id="OQ-BR11"></a><a id="oq-br11"></a>[OQ-BR11](#oq-br11) — **claude gets both a native Bedrock profile and an everything profile through the bridge** (2026-09-24) | Owner ruling: *"if you only do native or the rest, then you'll never be able to switch between Claude and, say, OpenAI in one Claude session, which I think we'll want. So I guess just both options."* The bridge passes Anthropic IDs untranslated and translates other makers. |
+| <a id="BR-DIR1"></a>[BR-DIR1](#BR-DIR1) — **read the credential profile's region from the host's `~/.aws/config` and deliver it at every notch** (2026-09-29) | Owner direction: *"I don't see why we can't wire this also in the jail. Like, we can provide this into the jail. Why wouldn't we? Should be the same on the host in the jail, and it should follow that."* Revises [BR-D5](#BR-D5)'s "yolo does not read it"; built as [BR-D20](#BR-D20)–[BR-D26](#BR-D26). |
+
+### The Bedrock-plumbing build ledger
+
+The implementation and designer decisions from `bedrock-plumbing.md`, `BR-D1` to `BR-D27`, kept
+with their IDs because code comments and sibling docs cite them.
+
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="BR-D1"></a>BR-D1 | *Implementation decision.* **The region requirement keys on the provider's `platform`; a pack declares the platform's region variables with `region_env_name`.** Every selected provider whose composed entry declares a platform some selected pack declares variables for requires a region from those variables. `packs/bedrock` declares `AWS_REGION` and `AWS_DEFAULT_REGION` for `aws-bedrock`, so a user's own `"platform": "aws-bedrock"` provider inherits the requirement without restating them. Core names no provider, platform, or AWS variable | 2026-09-29 | [the region preflight](#the-region-preflight) | ✅ `packload.regionRequirements`; `TestTheRegionRequirementKeysOnThePlatform` |
+| <a id="BR-D2"></a>BR-D2 | *Implementation decision.* **"The composed jail environment" is what reaches the agent.** In a jail that is `env_sources`, a selected pack's `env`, the profile's provider environment, and (on a container) the argv's `-e` pairs — never the launching shell, which no backend forwards. A region or non-default `AWS_PROFILE` left only in that shell is `RegionFileSource.Stranded`: the file is not read and the refusal names it. At `yolo host` the exec'd environment includes that shell, so it counts there | 2026-09-29 | [the region preflight](#the-region-preflight), [the region file](#the-region-file) | ✅ `RegionAsk` lookup; `TestARegionOnlyInTheLaunchShellIsNamedAndNotCounted`, `TestTheRegionFillLeavesTheLaunchShellsChoiceToTheRefusal`, `TestAJailLaunchDoesNotReplaceARegionOrProfileLeftInTheLaunchShell` |
+| <a id="BR-D3"></a>BR-D3 | *Implementation decision.* **The region refusal is the provider pre-flight's second half and honors `YOLO_ALLOW_MISSING_PROVIDERS=1`** as a loud continuation, running wherever the credential half runs | 2026-09-29 | [the region preflight](#the-region-preflight) | ✅ `ProviderRegionRefusal`; `TestTheRegionRefusalHonorsTheProviderHatch` |
+| <a id="BR-D4"></a>BR-D4 | *Implementation decision.* **The region is asked of each agent on the provider**, answered from what reaches that agent (`CredentialScope.DeliveredTo` plus container `-e` pairs), and the refusal names the agents that receive none | 2026-09-29 | [the region preflight](#the-region-preflight) | ✅ `packload.RegionAsk`; `TestTheRegionIsAskedOfEachAgentOnTheProvider` |
+| <a id="BR-D5"></a>BR-D5 | ⚠ **Revised 2026-09-29 by [BR-DIR1](#BR-DIR1)**: yolo reads `~/.aws/config` now and delivers its region ([BR-D20](#BR-D20)), so the refusal's "not counted" wording is gone. Originally corrected the premise that an `~/.aws/config` region was "unproven" (Claude Code reads `AWS_REGION`, `AWS_DEFAULT_REGION`, then the shared-config region for `AWS_PROFILE`, before falling back to `us-east-1`) | 2026-09-29 | [the region file](#the-region-file) | Revised: `TestProviderRegionRefusalWordsTheVerdictAndTheHatch` |
+| <a id="BR-D6"></a>BR-D6 | *Implementation decision.* **A model's vendor is a `model_options` fact on a pack's provider, and a `vendor` key on a user's object-form model entry.** Both layers check only the shape (`packdecl.ValidModelVendor`, one lowercase token); core interprets no value, and an entry with no vendor is offered to every agent | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | ✅ `packs/bedrock/pack.toml`, `config.validateModelEntry`, `packload.flattenModelFacts`; `TestComposeProvidersLowersAUserModelsVendor`, `TestAProviderModelVendorIsShapeChecked` |
+| <a id="BR-D7"></a>BR-D7 | ⚠ **Superseded 2026-10-05 by [MM-D32](../design/model-lists-and-pickers.md#MM-D32)** (and earlier by [BR-D19](#BR-D19)): yolo ships no Bedrock model list, so no start model ships for any agent except copilot ([MM-D34](../design/model-lists-and-pickers.md#MM-D34)). Originally shipped four AWS-card-verified IDs with no `default` alias | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | Superseded by MM-D32 |
+| <a id="BR-D8"></a>BR-D8 | *Implementation decision.* **One Lua helper (`callableModels` / `callableModel`) decides per agent which entries it can call and which it starts on**, copied verbatim into the four binding derives (`claude`, `codex`, `opencode`, `pi`). Orders by `order`, filters by declared `vendor`, passes unlisted IDs through as written, and skips listed entries the agent cannot call | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | ✅ `TestBedrockModelListHelperIsIdenticalInEveryDerive` |
+| <a id="BR-D9"></a>BR-D9 | *Implementation decision.* **claude on its own Bedrock client pins a model only when the profile or a user `default` alias names an Anthropic entry**, and otherwise none (leaving Claude Code on its own Anthropic default per [OQ-ML2](../design/model-lists-and-pickers.md#16-decision-ledger)). The native client ignores any bridge-composed anthropic endpoint | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | ✅ `packs/claude/derive.lua`; `TestClaudeOnBedrockStartsOnlyOnAnAnthropicModel`, `TestClaudeOnBedrockTakesNothingItsOwnClientCannotUse` |
+| <a id="BR-D10"></a>BR-D10 | *Implementation decision.* **A native row is written only for the selected Bedrock provider, only on the agent's own transport, and a Bedrock provider never gets a generic catalog row** (whose single credential is a key while Bedrock uses the AWS chain) | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | ✅ codex, opencode, pi derives; `TestABedrockProviderWithAnEndpointGetsNoGenericRow` |
+| <a id="BR-D11"></a>BR-D11 | *Implementation decision.* **Which makers each native client calls:** claude `anthropic` (Messages serves Claude only); codex `openai` (Responses); opencode and pi every maker (Converse) | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | ✅ the four derives |
+| <a id="BR-D12"></a>BR-D12 | *Implementation decision.* **codex's binding writes `model_provider = "amazon-bedrock-runtime"`, the model, and `[model_providers.amazon-bedrock-runtime.aws] region` only for a provider-declared region** (no `aws.profile`, no fields outside codex's 7-key override guard) | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | ✅ `packs/codex/derive.lua`; `TestCodexOnBedrockUsesItsOwnRuntimeClient` |
+| <a id="BR-D13"></a>BR-D13 | *Implementation decision (amended 2026-10-05 by [MM-D32](../design/model-lists-and-pickers.md#MM-D32) for empty lists).* **opencode's binding writes `provider["amazon-bedrock"]` with the supplied list's models and `options.region` only from the provider**, no `npm`, no endpoint, and `enabled_providers` naming `amazon-bedrock` | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | ✅ `packs/opencode/derive.lua`; `TestOpencodeOnBedrockUsesItsOwnClient` |
+| <a id="BR-D14"></a>BR-D14 | *Implementation decision (amended 2026-10-05 by [MM-D32](../design/model-lists-and-pickers.md#MM-D32) for empty lists).* **pi's binding lists supplied entries under built-in `amazon-bedrock` with `models` alone (keeping Converse) and hands pi a provider-declared region as `AWS_REGION`** | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | ✅ `packs/pi/derive.lua`; `TestPiOnBedrockUsesItsOwnConverseClient`, `TestPiOnBedrockReceivesTheProvidersRegion` |
+| <a id="BR-D15"></a>BR-D15 | *Implementation decision (agent-pack half superseded 2026-10-12 by `e32bfe427`).* **Moved the unconditional `aws-auth` need from `packs/claude` to `packs/bedrock`.** Originally binding agent packs needed `packs/bedrock`; since `e32bfe427` no agent pack needs `bedrock` (`TestAgentPacksDoNotNeedBedrock`), and users select `bedrock` explicitly. Conditional `wire-bridge` joining for `copilot`/`oh-omp` is [BR-D27](#BR-D27) | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | ✅ `TestBedrockNeedsAWSAuth`, `TestAgentPacksDoNotNeedBedrock`, `TestEveryBedrockAgentWithBedrockGetsTheBedrockProfile` |
+| <a id="BR-D16"></a>BR-D16 | *Implementation decision.* **`bedrock-bridge` ships as `{provider: bedrock, via: wire-bridge}`, and under it no agent runs its own Bedrock client.** Every agent routes through the bridge (never falling back to native) | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | ✅ `TestTheShippedBedrockBridgeProfileMeetsEachAgentAsItCan` |
+| <a id="BR-D17"></a>BR-D17 | ⚠ **Superseded 2026-09-29 by [BR-D19](#BR-D19)** (and then by [MM-D32](../design/model-lists-and-pickers.md#MM-D32)). Originally ordered `global.` entries ahead of `us.` entries so every agent started on a model callable from any Region | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | Superseded |
+| <a id="BR-D18"></a>BR-D18 | *Implementation decision.* **An agent is asked for a region among the variables it reads, and opencode reads `AWS_REGION` alone.** A `program` contribution may declare `platform_regions: [{platform, region_env_name}]` narrowing the platform's variables for that agent; `packs/opencode` declares `AWS_REGION` for `aws-bedrock`, so delivering only `AWS_DEFAULT_REGION` refuses an opencode launch naming the unread variable | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider), [the region preflight](#the-region-preflight) | ✅ `packdecl.PlatformRegion`, `packload.agentRegionVars`, `packs/opencode/pack.toml`; `TestOpencodeOnBedrockIsNotGivenARegionItDoesNotRead`, `TestAProgramIsAskedOnlyForTheRegionVariablesItReads`, `TestTheShippedOpencodeReadsOnlyAWSRegionOnBedrock` |
+| <a id="BR-D19"></a>BR-D19 | ⚠ **Superseded 2026-10-05 by [MM-D32](../design/model-lists-and-pickers.md#MM-D32)**: yolo ships no Bedrock model list. **Owner ruling** (2026-09-29): *"let's just use 6.1 everywhere. Let's not auto-detect anything…"* — started OpenAI-on-Bedrock agents on `us.openai.gpt-6.1-sol` with no Region detection, dropping GPT-6 Sol from the shipped list | 2026-09-29 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | Superseded by MM-D32 |
+| <a id="BR-D20"></a>BR-D20 | *Implementation decision, on [BR-DIR1](#BR-DIR1).* **The region fill is part of the credential gate's answer (`packload.ScopeCredentials`), not a vehicle's**, appending the filled region to the agent's shape vars so every vehicle (jail agent-env files, `macos-user`, `yolo host`) delivers it through one code path (`RegionFileSource`) | 2026-09-29 | [the region file](#the-region-file) | ✅ `packload.ScopeInput.RegionFiles`, `fillRegions`; `TestAJailLaunchDeliversTheRegionOfTheHostsAWSConfig`, `TestHostLaunchTakesTheRegionOfTheHostsAWSConfig` |
+| <a id="BR-D21"></a>BR-D21 | *Implementation decision.* **Which file, section, and key are pack facts (`region_file` on `packs/bedrock`), and the profile is the credential's** (`region_profile_setting` on `aws-auth`'s pointer, else `AWS_PROFILE`, else `default`, checking `[profile default]` before `[default]`). Core names no AWS file, section, or variable; `[sso-session]`'s `sso_region` is never read | 2026-09-29 | [the region file](#the-region-file) | ✅ `packdecl.RegionFile`, `packs/bedrock/pack.toml`, `packs/aws-auth/pack.toml`; `TestTheShippedPacksDeclareTheBedrockRegionFile`, `TestTheRegionFillReadsTheProfileTheCredentialComesFrom`, `TestTheRegionFillReadsProfileDefaultBeforeDefault`, `TestAJailLaunchReadsTheProfileAWSAuthMintsFor` |
+| <a id="BR-D22"></a>BR-D22 | *Implementation decision.* **yolo parses `~/.aws/config` itself in Go (`packload.iniValue`) and never invokes `aws`.** Follows AWS's INI format, strips inline `#`/`;` comments after whitespace, unquotes `[profile "name"]`, compares keys case-insensitively, and reads only the selected profile's own section | 2026-09-29 | [the region file](#the-region-file) | ✅ `packload.iniValue`; `TestIniValueReadsTheSharedConfigFormat` |
+| <a id="BR-D23"></a>BR-D23 | *Implementation decision.* **Precedence mirrors the SDKs (provider `region` → delivered region variable → region file), and the filled value goes in the first variable the agent reads (`AWS_REGION`) as a default**, never overriding an unread platform variable ([BR-D18](#BR-D18)), an inline export, or a container's frozen environment on attach (`run.filledRegion`), and validated as one DNS label (`packdecl.RegionProblem`) | 2026-09-29 | [the region file](#the-region-file) | ✅ `packload.fillRegion`; `TestTheRegionFillFillsOnlyAnAgentWithNoRegion`, `TestTheRegionFillDeliversInTheVariableTheAgentReads`, `TestTheRegionFillLeavesAnUnreadRegionToTheRefusal`, `TestAnAttachKeepsTheContainersRegionOverTheFilledOne` |
+| <a id="BR-D24"></a>BR-D24 | *Implementation decision.* **The region file is located on the launching machine from the launching environment** (`AWS_CONFIG_FILE` with `~` expanded, else `$HOME/.aws/config`). Empty `HOME` reads nothing; in a jail that shell locates the file and chooses nothing else ([BR-D2](#BR-D2)) | 2026-09-29 | [the region file](#the-region-file) | ✅ `RegionFileSource.Getenv`; `TestTheRegionFillReadsTheFileTheLaunchNames` |
+| <a id="BR-D25"></a>BR-D25 | *Implementation decision.* **Every notch prints one `Region:` disclosure line when the file supplies a region** (non-suppressible per [OQ-RO3](report-tiers.md#why-its-this-way)), **the declaration is a `reads-host` claim in `yolo pack footprint`**, and when the file gives none the refusal names the file, profile, and reason | 2026-09-29 | [the region file](#the-region-file) | ✅ `CredentialScope.RegionLines`, `packload.regionFileClaimDetail`; `TestARegionFileIsAHostReadInTheFootprint`, `TestTheRegionFillDisclosesTheRegionTheFileAndTheProfile`, `TestTheRegionPreflightCountsAFilledRegionAndNamesTheFileItRead` |
+| <a id="BR-D26"></a>BR-D26 | *Implementation decision.* **`yolo host` delivers the file's region too**, so the refusal, disclosure, and value match at every notch. Inherited shell values count at the host except names removed by an `env_sources` `null` (an `env_sources` `null` removing a region variable no longer removes a filled region since [NC-D72](../plans/notch-convergence.md#NC-D72)) | 2026-09-29 | [the region file](#the-region-file) | ✅ `cli.composeHostVarsWith`, `cli.inheritedExcept`; `TestHostLaunchTakesTheRegionOfTheHostsAWSConfig`, `TestHostRegionFillReadsNoProfileTheAgentDoesNotReceive` |
+| <a id="BR-D27"></a><a id="OQ-BR24"></a>**BR-D27 ([OQ-BR24](#OQ-BR24))** | *Designer decision (2026-12-02, reversible by the owner).* **No agent pack needs `bedrock`; `packs/bedrock/pack.toml` declares a conditional need `{ pack = "wire-bridge", when_bins = ["copilot", "oh-omp"] }` beside its unconditional `{ pack = "aws-auth" }`.** Matches `packs/cerebras` and `packs/kilo`, fulfills [OQ-BR1](#oq-br1)'s *"through the wire bridge where it has none"* for `packs = ["copilot", "bedrock"]` and `packs = ["omp", "bedrock"]` on plain `-p bedrock` (and `-p bedrock-key`), keeps `codex`/`opencode`/`pi` bridge-free on plain `-p bedrock`, and puts neither `bedrock`, `aws-auth` nor an idle bridge in a `copilot`-only or `omp`-only jail without `bedrock` | 2026-12-02 | [the shipped Bedrock provider](#the-shipped-bedrock-provider) | ✅ 2026-12-02: `packs/bedrock/pack.toml`; `TestBedrockNeedsWireBridgeForClientlessAgents` (`internal/packload`), `TestStagePacksJoinsTheBridgeForBedrockWithCopilotAndOmp` (`internal/cli/run`) |
+
 ## Current values
 
 Verified at `d4e435a3`. The prose
@@ -3722,8 +3860,8 @@ above explains what each is for; this table is the only place the exact spelling
 | Missing-provider hatch | `YOLO_ALLOW_MISSING_PROVIDERS=1`, for the credential and the region preflights | `internal/paths` |
 | Provider inheritance | `inherits = "<parent>"` (or `""` / `null` to opt out), one level only, user-scope only; copies everything from the parent's finished composed entry except `api_key_env_name`, `name`, `alias`, `variants` and `inherits`, stripped from every composed entry; shipped `bedrock-key` inherits `bedrock` | `internal/packload/providerinherits.go`, `internal/packdecl/contributes.go`, `internal/config/validateproviders.go`, `internal/cli/run/unknownlaunchenv.go`, `packs/bedrock/pack.toml` |
 | Provider platform | `platform`, one token, open vocabulary; `aws-bedrock` is the one value read today (the claude, codex, opencode and pi derives, aws-auth's gate, the region preflight); a derive reads the selected provider's as `ctx.selected_platform` | `packdecl.PlatformProblem`, `luahook` (`selectedPlatform`) |
-| The shipped Bedrock provider | `bedrock` in the bedrock pack: `"platform": "aws-bedrock"`, no endpoints, no region, no options, the five AWS credential names under `api_key_env_name`, plus `bedrock-key` claiming the Bedrock API key and the static key pair; needed by claude, codex, opencode and pi, and needing aws-auth | `packs/bedrock/pack.toml`, each agent pack's `needs` |
-| The Bedrock model list | none ships ([MM-D32](../design/model-lists-and-pickers.md#MM-D32), 2026-10-05, withdrawing [BR-D19](../design/bedrock-plumbing.md#BR-D19)'s three entries): each agent starts on its own Bedrock default; a pack's `models` contribution or the user's `providers.bedrock.models` supplies one | `packs/bedrock/pack.toml`, `packs/bedrock/README.md` |
+| The shipped Bedrock provider | `bedrock` in the bedrock pack: `"platform": "aws-bedrock"`, no endpoints, no region, no options, the five AWS credential names under `api_key_env_name`, plus `bedrock-key` claiming the Bedrock API key and the static key pair; selected explicitly (no agent pack needs it since `e32bfe427`), needing `aws-auth` unconditionally and `wire-bridge` when `copilot` or `oh-omp` is selected ([BR-D27](#BR-D27)) | `packs/bedrock/pack.toml` |
+| The Bedrock model list | none ships ([MM-D32](../design/model-lists-and-pickers.md#MM-D32), 2026-10-05, withdrawing [BR-D19](#BR-D19)'s three entries): each agent starts on its own Bedrock default; a pack's `models` contribution or the user's `providers.bedrock.models` supplies one | `packs/bedrock/pack.toml`, `packs/bedrock/README.md` |
 | copilot's Bedrock start model | `openai.gpt-oss-120b-1:0`, through the bridge, when no profile and no list names one ([MM-D34](../design/model-lists-and-pickers.md#MM-D34)) | `packs/copilot/derive.lua` (`bedrockStartModel`) |
 | Model vendor | `vendor`, one lowercase token (`[a-z0-9][a-z0-9._-]*`), in a pack's `model_options.<alias>` or a user's object-form `models.<alias>`; an entry with none is offered to every agent | `packdecl.ValidModelVendor`, `config.validateModelEntry`, `packload.flattenModelFacts` |
 | Per-model OpenRouter routing | `openrouter_routing`, an object sent verbatim as OpenRouter's request `provider` field, and `base`, the pi catalog model id a variant row inherits its facts from. Declared on a user's object-form `models.<alias>`; `openrouter_routing` also in a top-level `model_facts` entry, which every alias whose merged facts' `extends` names it inherits (a pack's `model_options.<alias>.extends` included) and a route's own object replaces whole. Both lower into the composed entry (`openrouter_routing` into the sibling `model_routing.<alias>`, `base` into `model_options.<alias>.base`) and reach pi through the `pi/model-lists` registration, whose extension lowers the routing into `compat.openRouterRouting`; with no `only` nothing refuses a model off the list ([OQ-MM3](../design/model-lists-and-pickers.md#OQ-MM3)) | `config.validateModelEntry`, `packload.liftModelFacts` (`laySharedRouting`), `packs/pi/derive.lua` (`model-lists`), `packs/pi/home/.pi/agent/extensions/yolo-model-lists.js` (`definition`); [§Per-model OpenRouter routing](#per-model-openrouter-routing) |

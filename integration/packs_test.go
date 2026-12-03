@@ -315,7 +315,7 @@ func isolateHome(t *testing.T, userConfig string) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
-	// THE REGION FILL reads the AWS config the launching shell names (docs/design/bedrock-plumbing.md
+	// THE REGION FILL reads the AWS config the launching shell names (docs/reference/providers.md
 	// BR-DIR1): a developer's own AWS_CONFIG_FILE would hand every Bedrock launch here their real
 	// region, so the isolated home's ~/.aws/config, absent unless a test writes one, is the file.
 	// And a region or profile left in that shell keeps the file unread in a jail (BR-D2), so the

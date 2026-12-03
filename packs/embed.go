@@ -47,7 +47,7 @@
 // llama-server, whose Anthropic endpoint is the server's own rather than a bridge's. `bedrock`
 // is the first one the AGENT packs need rather than the other way round: every agent pack
 // whose derive binds Amazon Bedrock needs it, so selecting that agent is what brings the
-// provider (docs/design/bedrock-plumbing.md OQ-BR9). `copilot-auth` is the same shape again,
+// provider (docs/reference/providers.md#oq-br9). `copilot-auth` is the same shape again,
 // a provider and profile with no endpoint and no key, which `copilot` needs and a user may
 // select without it (docs/reference/providers.md#BI-D14). The three
 // `<agent>-auth` packs are named for the agent whose login they carry

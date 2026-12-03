@@ -1,6 +1,6 @@
 package run
 
-// regionfilljail_test.go pins THE REGION FILL at the jail notch (docs/design/bedrock-plumbing.md
+// regionfilljail_test.go pins THE REGION FILL at the jail notch (docs/reference/providers.md
 // BR-DIR1): the channel every arm composes (composePackChannel, for the fresh container launch,
 // the attach and every macos-user invocation) hands the credential gate the launcher's region
 // file, so claude on `bedrock` with no region anywhere else is given the one the host's AWS

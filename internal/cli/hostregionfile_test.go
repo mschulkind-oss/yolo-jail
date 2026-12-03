@@ -1,6 +1,6 @@
 package cli
 
-// hostregionfile_test.go pins THE REGION FILL at the host notch (docs/design/bedrock-plumbing.md
+// hostregionfile_test.go pins THE REGION FILL at the host notch (docs/reference/providers.md
 // BR-DIR1, "the same on the host in the jail"): `yolo host -p bedrock -- claude` with no region
 // on the provider, in env_sources or in the invoking shell is given the region the host's AWS
 // config holds for its profile, as a jail launch is — so it is not refused, and it says where

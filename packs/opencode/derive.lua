@@ -252,7 +252,7 @@ end
 -- `models` and `model_options` (for Bedrock, the list a pack's `models` contribution or the
 -- user's `providers.<name>` supplies: packs/bedrock ships none, docs/design/model-lists-and-pickers.md
 -- MM-D32) into the ordered list of the entries this agent's own client can call
--- (docs/design/bedrock-plumbing.md OQ-BR9). Each entry declares its
+-- (docs/reference/providers.md OQ-BR9). Each entry declares its
 -- maker as the `vendor` fact, and the maker is never parsed out of the id. `makers` is the set
 -- of vendors this agent's client serves, nil meaning every one, and an entry that declares no
 -- vendor (a user's string-form alias) is offered to every agent.
@@ -345,7 +345,7 @@ local function callableModel(p, list, profile, pick)
   return nil
 end
 
--- THE NATIVE BEDROCK BINDING (docs/design/bedrock-plumbing.md §6.2, OQ-BR1: `-p bedrock` puts an
+-- THE NATIVE BEDROCK BINDING (docs/reference/providers.md OQ-BR1, BR-D13: `-p bedrock` puts an
 -- agent on Bedrock through its OWN Bedrock client where it has one). opencode has one: the
 -- built-in provider `amazon-bedrock` on @ai-sdk/amazon-bedrock. Every fact below was read from the
 -- strings of the opencode 1.18.32 binary the launcher installs (2026-09-29), never run:
@@ -359,7 +359,7 @@ end
 --   - its getModel sends an id with a cross-Region prefix (`global.`, `us.`, `eu.`, `jp.`,
 --     `apac.`, `au.`) to runtime unchanged, and routes a bare one by region;
 --   - `options.endpoint` or `options.baseURL`, and a provider-level `npm`, override the per-model
---     routing, dragging bare ids off mantle (the evidence in bedrock-plumbing.md §14), so the row
+--     routing, dragging bare ids off mantle (docs/reference/providers.md#bedrock-transports-credentials-and-agent-quirks), so the row
 --     carries neither.
 --
 -- So the row is `options.region` for a region the provider declares, and the models of the one

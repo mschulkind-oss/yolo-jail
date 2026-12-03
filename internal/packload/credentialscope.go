@@ -122,7 +122,7 @@ type ScopeInput struct {
 	// composing for a notch. Every launch passes one.
 	Served *ServedDaemons
 	// RegionFiles is where this notch reads a platform's region file (regionfill.go,
-	// docs/design/bedrock-plumbing.md BR-DIR1): an agent on a provider reached through a region
+	// docs/reference/providers.md BR-DIR1): an agent on a provider reached through a region
 	// that receives none is given the one the file holds for its credential's profile. Nil reads
 	// no file, the shape of a caller that is not composing a launch (`yolo check`, a test).
 	RegionFiles *RegionFileSource

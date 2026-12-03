@@ -783,7 +783,7 @@ func FootprintOf(p *Pack) Footprint {
 			add(packdecl.KindProvider, c.Name,
 				providerClaimDetail(c.Endpoints, c.Models, c.APIKeyEnvName), false)
 			// A REGION FILE is a host read on the pack's word (regionfill.go,
-			// docs/design/bedrock-plumbing.md BR-DIR1): yolo reads it on this machine, outside
+			// docs/reference/providers.md BR-DIR1): yolo reads it on this machine, outside
 			// any sandbox, and hands an agent one value from it. So it is claimed and disclosed
 			// as every other host read is, review-worthy, with a Detail saying that it is read
 			// rather than mounted and what crosses (regionFileClaimDetail).

@@ -1,7 +1,7 @@
 package packdecl
 
 // ValidModelVendor reports whether s is shaped like a model's VENDOR: its maker, a term
-// coined in docs/design/bedrock-plumbing.md (OQ-BR9) for the fact a provider that serves
+// coined in docs/reference/providers.md (OQ-BR9) for the fact a provider that serves
 // several makers' models declares per entry, so each agent's derive can offer only the
 // models its own client can call (claude's Bedrock client serves Anthropic models alone).
 //

@@ -111,7 +111,7 @@ func TestARepointedAliasDropsTheShippedVendor(t *testing.T) {
 
 // TestARepointedAliasKeepsTheVendorTheUserDeclares: the drop removes only the PACK's vendor.
 // A user's object-form entry names its own id's maker as `vendor` (config.knownModelKeys,
-// bedrock-plumbing.md OQ-BR9), and that declaration is the one the re-pointed alias ends
+// docs/reference/providers.md OQ-BR9), and that declaration is the one the re-pointed alias ends
 // with, whichever maker it names: another maker's (so the pack's anthropic is not merged back
 // under it) or anthropic itself for a newer Claude id. A new alias of the user's own keeps
 // its declared vendor beside the pack's entries. Fails if the drop ran after the user's facts
@@ -315,7 +315,7 @@ func TestComposeProvidersLowersModelObjects(t *testing.T) {
 	}
 }
 
-// A USER'S ENTRY NAMES ITS MAKER the way a pack's does (docs/design/bedrock-plumbing.md OQ-BR9):
+// A USER'S ENTRY NAMES ITS MAKER the way a pack's does (docs/reference/providers.md OQ-BR9):
 // the object form's `vendor` lowers to model_options.<alias>.vendor, which is the one key each
 // derive's callableModels reads, so a model the user adds is filtered for each agent exactly as a
 // pack's are. packs/bedrock ships no list of its own (docs/design/model-lists-and-pickers.md

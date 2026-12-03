@@ -170,7 +170,7 @@ func TestAnActiveSetWhosePrimaryRoutesAtTheBridgeRegistersIt(t *testing.T) {
 }
 
 // TestPlainBedrockCarriesTheClientlessAgentsThroughTheBridge is the launch tier of the carrier
-// (docs/design/wire-bridge-gateway.md WG-I44; bedrock-plumbing.md OQ-BR1: `-p bedrock` reaches an
+// (docs/design/wire-bridge-gateway.md WG-I44; docs/reference/providers.md OQ-BR1: `-p bedrock` reaches an
 // agent "through its own Bedrock client where it has one, and through the wire bridge where it has
 // none"). On plain `-p bedrock`, claude keeps its own Bedrock client, copilot is routed at the
 // bridge's adapter and oh-omp at its via route, the profile line says so with no warning, and the
@@ -368,7 +368,7 @@ func TestStagePacksJoinsTheBridgeForCopilot(t *testing.T) {
 }
 
 // TestStagePacksJoinsTheBridgeForBedrockWithCopilotAndOmp pins BR-D27
-// (docs/design/bedrock-plumbing.md): packs/bedrock declares a conditional need on wire-bridge
+// (docs/reference/providers.md): packs/bedrock declares a conditional need on wire-bridge
 // when copilot or oh-omp is selected, so `packs = ["copilot", "bedrock"]` and
 // `packs = ["omp", "bedrock"]` join wire-bridge and reach Bedrock on plain `-p bedrock` without
 // listing wire-bridge, while native-client agents (codex, opencode, pi) and bedrock alone do not

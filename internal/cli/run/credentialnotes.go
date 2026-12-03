@@ -28,7 +28,7 @@ func (o *Options) noteCredentialScope(channel *packChannel) {
 	}
 	o.noteUnserved(channel)
 	out := o.pr(o.Stderr)
-	// THE REGION FILL'S DISCLOSURE (docs/design/bedrock-plumbing.md BR-DIR1): a region the gate
+	// THE REGION FILL'S DISCLOSURE (docs/reference/providers.md BR-DIR1): a region the gate
 	// read from the host's region file for an agent is named, with the file and the profile, in
 	// the words the host notch prints (packload's RegionLines).
 	for _, l := range channel.scope.RegionLines() {

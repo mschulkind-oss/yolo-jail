@@ -85,7 +85,7 @@ func TestBedrocksInvokeRoutesAreSignedAndPassedThrough(t *testing.T) {
 }
 
 // TestTheInvokeRouteTranslatesAnotherMakersModel is the everything profile on claude's Bedrock
-// mode (docs/design/bedrock-plumbing.md OQ-BR11, as OQ-MM6 amended it): a model the list declares
+// mode (docs/reference/providers.md OQ-BR11, as OQ-MM6 amended it): a model the list declares
 // another maker's never reaches Bedrock in Anthropic's request format. Its InvokeModel body becomes
 // the Messages request it carries (the path's model, no `anthropic_version` or `anthropic_beta`),
 // which the route translates to runtime's chat completions as it does on /v1/messages, and the

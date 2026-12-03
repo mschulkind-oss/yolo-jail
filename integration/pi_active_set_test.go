@@ -18,7 +18,7 @@ func TestPiRunsOnEveryProviderOfItsSet(t *testing.T) {
 	requireJail(t)
 	// Both providers' keys, since the credential pre-flight demands every entry's (AP-D3).
 	// The keys ride [env.secrets], the channel the credential gate delivers into the agent's own
-	// env file: the shell yolo is launched from reaches no jail's agent (bedrock-plumbing.md BR-D2),
+	// env file: the shell yolo is launched from reaches no jail's agent (docs/reference/providers.md BR-D2),
 	// and the pre-flight refuses a key left only there for an agent nothing relays it to. The
 	// shell's own copies are blanked, so the launch cannot lean on them.
 	t.Setenv("ZAI_API_KEY", "")

@@ -1,7 +1,7 @@
 package cli
 
 // hostregion_test.go pins the REGION PRE-FLIGHT at the host notch
-// (docs/design/bedrock-plumbing.md §8, OQ-BR6): `yolo host -p bedrock -- claude` with no region
+// (docs/reference/providers.md OQ-BR6): `yolo host -p bedrock -- claude` with no region
 // on the provider and none in the environment it would exec is refused before the exec, with the
 // same facts and verdict a jail launch prints (packload.ProviderRegionRefusal). Driven through
 // hostMain to the exec (hostGateRun), so deleting the call in hostMain fails the refusal half.

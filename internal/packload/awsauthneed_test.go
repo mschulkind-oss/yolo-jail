@@ -10,11 +10,11 @@ import (
 )
 
 // awsauthneed_test.go pins who brings Amazon Bedrock into a launch
-// (docs/design/bedrock-plumbing.md OQ-BR9, ruled 2026-09-29: one `bedrock` pack pulls in the
+// (docs/reference/providers.md OQ-BR9, ruled 2026-09-29: one `bedrock` pack pulls in the
 // provider, and every agent pack that binds Bedrock `needs` it, so `"packs": ["codex"]` alone
 // gets `-p bedrock`). The `bedrock` pack in turn NEEDS aws-auth, unconditionally, the way it
 // was packs/claude's need when the provider was claude's (the SSO design's build
-// step 5, moved to packs/bedrock by bedrock-plumbing.md BR-D15): the credential service belongs
+// step 5, moved to packs/bedrock by docs/reference/providers.md BR-D15): the credential service belongs
 // with the provider it serves, so a codex-only selection gets it too. Selecting it changes
 // nothing observable on its own: the pointer is gated on the provider's platform and the
 // loophole ships disabled.
@@ -53,13 +53,13 @@ func TestBedrockNeedsAWSAuth(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("packs/bedrock declares no need on aws-auth (needs = %+v) — "+
-			"docs/design/bedrock-plumbing.md BR-D15, which moved the SSO design's §12 step 5 "+
+			"docs/reference/providers.md BR-D15, which moved the SSO design's §12 step 5 "+
 			"here", bedrock.Decl.DeclaredNeeds())
 	}
 }
 
 // bedrockBinders is the agent packs whose derives bind Amazon Bedrock — through the agent's own
-// Bedrock client (docs/design/bedrock-plumbing.md §6.2). copilot and oh-omp have no native
+// Bedrock client (docs/reference/providers.md#the-shipped-bedrock-provider). copilot and oh-omp have no native
 // client and reach Bedrock only through the wire bridge, under a via profile (`bedrock-bridge`)
 // or as the agents a plain profile's carrier carries (carrier.go, wire-bridge-gateway.md WG-I44),
 // and agy has no Bedrock transport at all, so none of the three binds it and none needs the pack.
@@ -82,7 +82,7 @@ func TestAgentPacksDoNotNeedBedrock(t *testing.T) {
 	}
 }
 
-// TestBedrockNeedsWireBridgeForClientlessAgents pins BR-D27 (docs/design/bedrock-plumbing.md):
+// TestBedrockNeedsWireBridgeForClientlessAgents pins BR-D27 (docs/reference/providers.md):
 // packs/bedrock declares a conditional need on wire-bridge when copilot or oh-omp is selected, so
 // `packs = ["copilot", "bedrock"]` and `["omp", "bedrock"]` reach Bedrock on plain `-p bedrock`
 // (and `-p bedrock-key`) through the bridge without listing wire-bridge, while copilot/omp alone
@@ -110,7 +110,7 @@ func TestBedrockNeedsWireBridgeForClientlessAgents(t *testing.T) {
 	}
 	if !foundBridge {
 		t.Fatalf("packs/bedrock declares no conditional need on wire-bridge (needs = %+v) — "+
-			"docs/design/bedrock-plumbing.md BR-D27", bedrock.Decl.DeclaredNeeds())
+			"docs/reference/providers.md BR-D27", bedrock.Decl.DeclaredNeeds())
 	}
 
 	// Clientless agents paired with bedrock join wire-bridge and carry both bedrock and bedrock-key.

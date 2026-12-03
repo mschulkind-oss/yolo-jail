@@ -1,7 +1,7 @@
 package wirebridged
 
 // messages.go is the adapter route's MESSAGES PASS-THROUGH for a Bedrock upstream
-// (docs/design/wire-bridge-gateway.md Part 2, the mechanism of bedrock-plumbing.md OQ-BR11;
+// (docs/design/wire-bridge-gateway.md Part 2, the mechanism of docs/reference/providers.md OQ-BR11;
 // released as WG-I25, built as WG-I30 to WG-I35). An agent speaking Anthropic Messages to the
 // bridge (claude, and copilot, whose derive prefers an anthropic endpoint) asks for a model
 // per request. When the provider's own model list declares that model's vendor "anthropic",

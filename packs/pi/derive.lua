@@ -654,7 +654,7 @@ end
 -- `models` and `model_options` (for Bedrock, the list a pack's `models` contribution or the
 -- user's `providers.<name>` supplies: packs/bedrock ships none, docs/design/model-lists-and-pickers.md
 -- MM-D32) into the ordered list of the entries this agent's own client can call
--- (docs/design/bedrock-plumbing.md OQ-BR9). Each entry declares its
+-- (docs/reference/providers.md OQ-BR9). Each entry declares its
 -- maker as the `vendor` fact, and the maker is never parsed out of the id. `makers` is the set
 -- of vendors this agent's client serves, nil meaning every one, and an entry that declares no
 -- vendor (a user's string-form alias) is offered to every agent.
@@ -747,7 +747,7 @@ local function callableModel(p, list, profile, pick)
   return nil
 end
 
--- THE NATIVE BEDROCK BINDING (docs/design/bedrock-plumbing.md §6.2, the native half of OQ-BR5;
+-- THE NATIVE BEDROCK BINDING (docs/reference/providers.md OQ-BR5, BR-D14;
 -- OQ-BR1: `-p bedrock` puts an agent on Bedrock through its OWN Bedrock client where it has one).
 -- pi has one: pi-ai's built-in provider `amazon-bedrock` on its `bedrock-converse-stream` API.
 -- Every fact below was read from pi 0.99.1, the copy the launcher installs, on 2026-09-29, and
@@ -1488,7 +1488,7 @@ local function piSettingsFor(ctx)
   -- children on this provider. packs/bedrock ships no list (docs/design/model-lists-and-pickers.md
   -- MM-D32), so with none supplied, or nothing on it pi can call, this names the provider alone
   -- and scopes all of it, and pi starts on its own catalog's default, even where that catalog
-  -- spells an id runtime refuses (bedrock-plumbing.md §4): an upstream fault the ruling leaves to
+  -- spells an id runtime refuses (docs/reference/providers.md#the-shipped-bedrock-provider): an upstream fault the ruling leaves to
   -- pi ("if their upstream is broken, that's fine").
   if piNativeBedrock(ctx) then
     local list = callableModels(p, nil)

@@ -63,7 +63,7 @@ func (o *Options) checkProviderCredentials(cfg *jsonx.OrderedMap, packs []*packl
 	// disagree about who gets a credential.
 	//
 	// PER AGENT, and the environment yolo was launched from only through a RELAY: no jail
-	// backend hands that environment to the jail's processes (bedrock-plumbing.md BR-D2), so a
+	// backend hands that environment to the jail's processes (docs/reference/providers.md BR-D2), so a
 	// key found only there reaches an agent when its env derive copied the value into the
 	// agent's own environment, as claude's does into ANTHROPIC_AUTH_TOKEN, and for no other.
 	// opencode, pi and codex read the variable itself, and counting the shell for them started
@@ -93,7 +93,7 @@ func (o *Options) checkProviderCredentials(cfg *jsonx.OrderedMap, packs []*packl
 }
 
 // checkProviderRegions is the region pre-flight at the jail notch (packload.ProviderRegionGaps;
-// docs/design/bedrock-plumbing.md §8, OQ-BR6): a provider some agent selected whose pack says it
+// docs/reference/providers.md OQ-BR6): a provider some agent selected whose pack says it
 // is reached through a region, whose composed entry has no `region`, and none of whose region
 // variables reaches the jail, refuses the launch.
 //

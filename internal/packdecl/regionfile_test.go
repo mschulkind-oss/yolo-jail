@@ -2,7 +2,7 @@ package packdecl
 
 // regionfile_test.go pins a provider's `region_file` and an env contribution's
 // `region_profile_setting` on the manifest decoder a launch reads packs through
-// (docs/design/bedrock-plumbing.md BR-DIR1, BR-D21): the pack facts that say where a platform's
+// (docs/reference/providers.md BR-DIR1, BR-D21): the pack facts that say where a platform's
 // agents keep a region, and which loophole setting names the profile a served credential is for.
 
 import (

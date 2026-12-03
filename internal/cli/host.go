@@ -1359,7 +1359,7 @@ func hostPreflight(launch *hostComposition, errw io.Writer) int {
 	held := os.Getenv(paths.AllowMissingProvidersEnv) != ""
 	lines, refuse := packload.ProviderCredentialRefusal(launch.credentialGaps(os.Getenv), held)
 	printHostLines(errw, lines)
-	// THE REGION HALF (OQ-BR6, docs/design/bedrock-plumbing.md §8), beside the credential half
+	// THE REGION HALF (OQ-BR6, docs/reference/providers.md), beside the credential half
 	// as the jail's checkProviderCredentials runs it: the same facts (packload.ProviderRegionGaps),
 	// the same renderer, the same hatch, answered against the environment this notch execs.
 	regionLines, regionRefuse := packload.ProviderRegionRefusal(launch.regionGaps(), held)
@@ -2078,7 +2078,7 @@ func (c *hostComposition) shadowLines() []string {
 }
 
 // regionLines is the region fill's disclosure for this launch (packload's RegionLines,
-// docs/design/bedrock-plumbing.md BR-DIR1): the region the gate read from the region file for
+// docs/reference/providers.md BR-DIR1): the region the gate read from the region file for
 // this agent, the file and the profile, in the words the jail prints. Nil when it read none.
 func (c *hostComposition) regionLines() []string {
 	return c.scope.RegionLines()
@@ -3074,7 +3074,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 		// through the same gate.
 		Served:       &hostServed,
 		CallerTokens: c.callerTokens(),
-		// THE REGION FILE, the jail's rule (docs/design/bedrock-plumbing.md BR-DIR1): this
+		// THE REGION FILE, the jail's rule (docs/reference/providers.md BR-DIR1): this
 		// agent could read ~/.aws/config itself, and is given its credential profile's region
 		// anyway, so the refusal and the disclosure are one at every notch. The invoking shell is
 		// Inherited here, since the exec'd agent receives it: a region or profile exported there

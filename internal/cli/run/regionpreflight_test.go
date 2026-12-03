@@ -1,7 +1,7 @@
 package run
 
 // regionpreflight_test.go pins the REGION PRE-FLIGHT at the jail notch
-// (docs/design/bedrock-plumbing.md §8, OQ-BR6): a launch whose profile selects the shipped
+// (docs/reference/providers.md OQ-BR6): a launch whose profile selects the shipped
 // `bedrock` provider, with no region on the provider and no AWS_REGION or AWS_DEFAULT_REGION
 // in what reaches the jail, is refused on every arm — the fresh container launch, the attach
 // delivery and every macos-user invocation — and only then.

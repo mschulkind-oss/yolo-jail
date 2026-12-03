@@ -7,8 +7,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
-// bedrock_codex_test.go pins codex's native Bedrock binding (docs/design/bedrock-plumbing.md
-// §6.2 and §12 step 4; OQ-BR1, ruled 2026-09-29): `-p codex=bedrock` selects codex's own
+// bedrock_codex_test.go pins codex's native Bedrock binding (docs/reference/providers.md
+// OQ-BR1, BR-D12, ruled 2026-09-29): `-p codex=bedrock` selects codex's own
 // built-in `amazon-bedrock-runtime` client and writes the built-in's override only for a region
 // the provider declares. packs/bedrock ships no model list (docs/design/model-lists-and-pickers.md
 // MM-D32), so with none supplied codex starts on its own Bedrock default and yolo writes no

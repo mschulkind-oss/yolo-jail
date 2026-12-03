@@ -85,7 +85,7 @@ func TestTheBridgeFrontsTheRegionNamedBedrockForAViaProfile(t *testing.T) {
 
 // TestCopilotReachesBedrockThroughTheBridgeOnEitherProfile: copilot has no Bedrock client of its
 // own, so the bridge is its only way in, and it takes it on plain `-p bedrock` as under
-// `bedrock-bridge` (docs/design/bedrock-plumbing.md OQ-BR1: "through the wire bridge where it has
+// `bedrock-bridge` (docs/reference/providers.md OQ-BR1: "through the wire bridge where it has
 // none"; the carrier, docs/design/wire-bridge-gateway.md WG-I44). On either it is pointed at the
 // bridge's adapter with the bridge's caller token. packs/bedrock ships no list
 // (docs/design/model-lists-and-pickers.md MM-D32) and copilot has no Bedrock catalog, while its

@@ -7,7 +7,7 @@ shape [`zai`](../zai/README.md) and [`cerebras`](../cerebras/README.md) ship. Th
 no `llm_endpoints` key, and there is deliberately never going to be one: a bare
 `{base_url, model}` pair splits a switch into halves that can land separately, which is
 the measured failure this project already paid for once
-([`bedrock-plumbing.md`'s P1](../../docs/design/bedrock-plumbing.md#1-verdict-and-principles);
+([`providers.md`](../../docs/reference/providers.md#why-bedrock-runtime-ships-and-the-manual-mantle-recipe);
 ruled as [OQ-LM1](../../docs/reference/providers.md#oq-lm1)). How the provider system treats a
 local server in general is
 [`providers.md`'s local-server section](../../docs/reference/providers.md#a-local-inference-server-is-a-provider);

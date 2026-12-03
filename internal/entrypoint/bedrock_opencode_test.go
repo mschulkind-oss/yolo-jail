@@ -7,8 +7,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
-// bedrock_opencode_test.go pins opencode's native Bedrock binding (docs/design/bedrock-plumbing.md
-// §6.2 and §12 step 5; OQ-BR1, ruled 2026-09-29): `-p opencode=bedrock` binds opencode's own
+// bedrock_opencode_test.go pins opencode's native Bedrock binding (docs/reference/providers.md
+// OQ-BR1, BR-D13, ruled 2026-09-29): `-p opencode=bedrock` binds opencode's own
 // built-in `amazon-bedrock` provider — no npm, no endpoint, `options.region` only for a region
 // the provider declares. packs/bedrock ships no model list (docs/design/model-lists-and-pickers.md
 // MM-D32), so with none supplied opencode lists its own catalog and starts on its own default,

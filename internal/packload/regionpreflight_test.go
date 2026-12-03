@@ -1,7 +1,7 @@
 package packload
 
 // regionpreflight_test.go pins the region pre-flight's FACTS and its RENDERER
-// (docs/design/bedrock-plumbing.md §8, OQ-BR6): which launches it refuses, and what it says.
+// (docs/reference/providers.md OQ-BR6): which launches it refuses, and what it says.
 // The call sites are pinned where they act — the jail's three arms in internal/cli/run
 // (regionpreflight_test.go there), the host notch in internal/cli (hostregion_test.go) — because
 // a test here would stay green with every caller deleted.

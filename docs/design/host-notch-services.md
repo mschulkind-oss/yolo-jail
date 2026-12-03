@@ -619,7 +619,7 @@ request was made.
 
 So yolo renders nothing more for pi: pi's own check accepts the pointer, and the models and
 default model its Bedrock row carries are the derive's already
-([`bedrock-plumbing.md` §6.2](bedrock-plumbing.md#62-what-each-derive-emits)). At the host that
+([`providers.md`](../reference/providers.md#the-shipped-bedrock-provider)). At the host that
 derive output reaches pi's own `~/.pi/agent` only through the host render: `yolo host apply`, or
 the [host launch gate](../reference/host-apply-staleness.md) when it is on. With the gate off,
 `yolo host -- pi` hands pi the pointer and writes none of pi's config.
@@ -655,10 +655,10 @@ pi's and claude's env derives set `AWS_REGION` from the provider's `region` (pin
 the provider's region at the host), and codex's and opencode's config derives write it into their
 own config. The region pre-flight asks the same question of the environment the exec hands the
 agent, which at the host includes the shell
-([BR-D2](bedrock-plumbing.md#BR-D2)), and before it asks, the region file fills a region the
+([BR-D2](../reference/providers.md#BR-D2)), and before it asks, the region file fills a region the
 agent otherwise lacks from the credential profile's `region` in `~/.aws/config`: aws-auth's
 configured `profile` when aws-auth serves, else the `AWS_PROFILE` the agent receives, else
-`default` ([BR-DIR1](bedrock-plumbing.md#BR-DIR1),
+`default` ([BR-DIR1](../reference/providers.md#BR-DIR1),
 [the region file](../reference/providers.md#the-region-file)). So the doorway brings its region
 with it: `yolo host -- claude` or `-- pi` on a Bedrock profile, with aws-auth on and no region
 anywhere else, is given its SSO profile's region and prints the `Region:` line saying where it
@@ -668,7 +668,7 @@ set only there. With aws-auth off and no region in the shell or the config, such
 `default`'s region, and is refused when `default` has none, until the provider's `region`, an
 exported `AWS_REGION` or `AWS_PROFILE`, or `[default]`'s `region` names one, or the launch sets
 `YOLO_ALLOW_MISSING_PROVIDERS=1`. That refusal is the region pre-flight's
-([OQ-BR6](bedrock-plumbing.md#decision-ledger)), independent of the doorway.
+([OQ-BR6](../reference/providers.md#oq-br6)), independent of the doorway.
 
 > [!NOTE]
 > **What the tests prove, and what they do not.** There is no network namespace at the host, so

@@ -6,7 +6,7 @@ import (
 )
 
 // modelvendor_test.go pins the SHAPE of a model's maker, the `vendor` fact a provider serving
-// several makers' models declares per entry (docs/design/bedrock-plumbing.md OQ-BR9). The
+// several makers' models declares per entry (docs/reference/providers.md OQ-BR9). The
 // vocabulary is open; only a value no derive could ever match by equality is refused.
 
 func TestValidModelVendor(t *testing.T) {

@@ -1,6 +1,6 @@
 package packload
 
-// regionfill.go is the REGION FILL (docs/design/bedrock-plumbing.md BR-DIR1, directed
+// regionfill.go is the REGION FILL (docs/reference/providers.md BR-DIR1, directed
 // 2026-09-29: *"Should be the same on the host in the jail, and it should follow that."*): an
 // agent on a provider reached through a region, which the composed entry names no region for and
 // to which none of the variables it reads its region from is delivered, is given the region its

@@ -404,7 +404,7 @@ func TestAUserLayerOverThePackListRoutesByTheDeclaredVendor(t *testing.T) {
 }
 
 // TestAVendorTheUserDeclaresRoutesTheirModel: a user's object-form entry declares its own
-// id's maker as `vendor` (config.knownModelKeys, bedrock-plumbing.md OQ-BR9), and the bridge
+// id's maker as `vendor` (config.knownModelKeys, docs/reference/providers.md OQ-BR9), and the bridge
 // reads it exactly as it reads a pack's, through the production ComposeProviders and routeFor:
 //   - a Claude id the user adds, declared anthropic, goes on the pass-through;
 //   - the pack's opus alias re-pointed at a DeepSeek id declared deepseek is translated, the
