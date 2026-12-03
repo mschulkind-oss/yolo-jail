@@ -1,0 +1,3 @@
+go test fuzz v1
+string("l:a:b\x00l:b:a")
+string("a")

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("/work/space/")
+string("/work//space/a")
+string("skills/x/y")
