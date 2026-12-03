@@ -687,6 +687,9 @@ func patchedForkStatusLines(f packload.Fork) []string {
 				goodBuildStored(f, rec.Good)))
 		}
 	}
+	if line := builtFromTipLine(f, rec.Good, series); line != "" {
+		lines = append(lines, "[yellow]  ⚠ "+richtext.Escape(line)+"[/yellow]")
+	}
 	if lag := rec.BaseLag(in, series.Digest); lag != nil {
 		label := "  base lag: "
 		if lag.PatchBranch {
@@ -699,6 +702,25 @@ func patchedForkStatusLines(f packload.Fork) []string {
 	}
 	lines = append(lines, candidateLines(f, rec, series, in)...)
 	return append(lines, nextCheckLine(f, rec, in)...)
+}
+
+// builtFromTipLine says the good build predates the series as it stands: its series digest (a patch
+// branch's is keyed on the branch's commit) differs from the digest of the series read now, so the
+// capture was built from an older tip. "" when they agree, there is no good build or series, or the
+// fork is an unmodified extension, which has no series.
+func builtFromTipLine(f packload.Fork, g *packsrc.GoodBuild, series *packsrc.Series) string {
+	if g == nil || f.Unmodified() || series.Digest == "" || g.Series == series.Digest {
+		return ""
+	}
+	built, tip := "series "+shortSHA(g.Series), "series "+series.ShortDigest()
+	if g.PatchBranch != "" {
+		built = "patch branch " + g.PatchBranch
+	}
+	if c := series.PatchBranch; c != nil {
+		tip = "patch branch " + c.Label()
+	}
+	return "built from " + built + " vs branch tip " + tip + ": the good build predates the current series — " +
+		"the next fresh launch builds the tip, or `yolo pack update` checks now"
 }
 
 // goodBuildStored says whether the capture store holds the good build, by the exact lookup (§6.3).
