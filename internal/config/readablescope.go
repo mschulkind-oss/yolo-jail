@@ -940,6 +940,12 @@ func scopeCheckFromReadableProjection(workspace string, brokers []ScopeBroker, i
 						source.GrantFiles = appendUniqueStrings(source.GrantFiles, decision.Files...)
 					}
 				}
+				if note := current.GrantNotes[decision.Grant.String()]; note != "" {
+					if source.GrantNotes == nil {
+						source.GrantNotes = map[string]string{}
+					}
+					source.GrantNotes[decision.Grant.String()] = note
+				}
 				fromUser, label := readableGrantProvenance(broker.Source, decision, input)
 				if fromUser && !containsGrant(source.UserGrants, decision.Grant) {
 					source.UserGrants = append(source.UserGrants, decision.Grant)
@@ -984,6 +990,7 @@ func scopeCheckFromReadableProjection(workspace string, brokers []ScopeBroker, i
 			source.GrantFiles = nil
 			source.UserGrants = nil
 			source.GrantOrigins = nil
+			source.GrantNotes = nil
 			// A record of a read grant over no repository approved nothing (recordHeldLiveScope):
 			// it shows no removal, as the legacy producer's does not (NewScopeCheck).
 			source.Dormant = !recordHeldLiveScope(rec, broker.Source)

@@ -2,6 +2,7 @@ package run
 
 import (
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
@@ -335,7 +336,114 @@ func (o *Options) writeScopeFiles(cname string, brokered []*loopholes.Loophole) 
 			}
 		}
 		out.printf("[dim]%s: scope for this workspace: %s[/dim]", lp.Name, richtext.Escape(strings.Join(shown, ", ")))
+		for _, line := range cellLaunchLines(lp.Name, lp.Brokered.Cells, approvedRepos, grants) {
+			out.printf("[dim]%s[/dim]", richtext.Escape(line))
+		}
 	}
+}
+
+// cellLaunchLines is GW-D13's launch disclosure, one line per repository of the scope
+// (github-write-scopes.md §5): the grants that run, then for each of the working_set and all
+// tables the cells that run (a shipped default marked as such), the cells that ask and the cells
+// refused. A working-set cell with no grant runs when the manifest ships it true and asks
+// otherwise (GW-D42); an `all` cell with none asks. It is nil for a source declaring no cells.
+// Every line is a disclosure and none is suppressible.
+func cellLaunchLines(label string, cells []loopholedecl.CallBrokerCell, repos []config.ScopeRepo, grants []brokerscope.Grant) []string {
+	if len(cells) == 0 {
+		return nil
+	}
+	repoKey := func(g brokerscope.Grant) string {
+		if g.RepoPattern {
+			return brokerscope.PatternRepoPrefix + g.Repo
+		}
+		return g.Repo
+	}
+	var order []string
+	seen := map[string]bool{}
+	sources := map[string][]string{}
+	for _, r := range repos {
+		key := strings.ToLower(r.Repo)
+		if !seen[key] {
+			seen[key] = true
+			order = append(order, r.Repo)
+			sources[key] = r.Sources
+		}
+	}
+	for _, g := range grants {
+		if g.Kind == brokerscope.KindRead || seen[strings.ToLower(repoKey(g))] {
+			continue
+		}
+		seen[strings.ToLower(repoKey(g))] = true
+		order = append(order, repoKey(g))
+	}
+	var lines []string
+	for _, repo := range order {
+		var kinds []string
+		values := map[string]string{}
+		for _, g := range grants {
+			if !strings.EqualFold(repoKey(g), repo) {
+				continue
+			}
+			switch g.Kind {
+			case brokerscope.KindRead:
+			case brokerscope.KindCell:
+				// The most restrictive value wins, as the broker's resolution does.
+				if old, ok := values[g.Cell]; !ok || cellValueRank(g.Value) < cellValueRank(old) {
+					values[g.Cell] = g.Value
+				}
+			default:
+				if !slices.Contains(kinds, g.Kind) {
+					kinds = append(kinds, g.Kind)
+				}
+			}
+		}
+		head := label + ": " + repo
+		if src := sources[strings.ToLower(repo)]; len(src) > 0 {
+			head += " (" + strings.Join(src, ", ") + ")"
+		}
+		parts := []string{}
+		if len(kinds) > 0 {
+			parts = append(parts, strings.Join(kinds, ", "))
+		}
+		for _, table := range []string{"working_set", "all"} {
+			var items []string
+			for _, cell := range cells {
+				if cell.IsRead() || !slices.Contains(cell.Tables, table) {
+					continue
+				}
+				path := table + "." + cell.Name
+				switch value, set := values[path]; {
+				case set && value == "true":
+					items = append(items, cell.Name+" runs")
+				case set && value == "ask":
+					items = append(items, cell.Name+" asks")
+				case set && value == "false":
+					items = append(items, cell.Name+" is refused")
+				case cell.Default[table]:
+					items = append(items, cell.Name+" runs (shipped default)")
+				case table == "working_set":
+					items = append(items, cell.Name+" asks")
+				}
+			}
+			if len(items) > 0 {
+				parts = append(parts, strings.ReplaceAll(table, "_", " ")+": "+strings.Join(items, ", "))
+			}
+		}
+		parts = append(parts, "every other write asks")
+		lines = append(lines, head+": "+strings.Join(parts, "; "))
+	}
+	return lines
+}
+
+// cellValueRank orders a cell grant's values most restrictive first.
+func cellValueRank(v string) int {
+	switch v {
+	case "false":
+		return 0
+	case "ask":
+		return 1
+	}
+	return 2
 }
 
 // scopeTokenArg substitutes a loophole's scope file into one argv word, reporting false

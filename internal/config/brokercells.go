@@ -408,3 +408,39 @@ func sliceContainsCellToken(list []string, table, cell string) bool {
 	}
 	return false
 }
+
+// CellGateNote is the gate's plain-words line for one cell grant, "" for any other grant
+// (github-write-scopes.md §1, §5). A cell that runs says what it lets the agent do and on which
+// items; one set to "ask" says it asks each time; one set to false says it is refused. An
+// approval or a ready that runs adds OQ-GW5's sentence: it is classified by its argv and is not a
+// merge, yet can complete an auto-merge a human armed.
+func CellGateNote(g brokerscope.Grant) string {
+	if g.Kind != brokerscope.KindCell {
+		return ""
+	}
+	table, cell, _ := strings.Cut(g.Cell, ".")
+	verb, noun := cellActionWords(cell)
+	what := verb + " " + noun
+	if table == "working_set" {
+		what += " in the working set"
+	} else {
+		what += " anywhere in the repository"
+	}
+	switch g.Value {
+	case "ask":
+		return what + " asks each time"
+	case "false":
+		return what + " is refused"
+	case "true":
+	default:
+		return ""
+	}
+	note := "may " + what + " unasked"
+	switch cell {
+	case "approve_prs":
+		note += "; an approval can complete an auto-merge a human armed and, where branch protection requires a review, is that review"
+	case "edit_prs":
+		note += "; readying a draft can complete an auto-merge a human armed"
+	}
+	return note
+}

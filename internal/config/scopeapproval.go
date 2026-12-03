@@ -100,6 +100,9 @@ type ScopeSource struct {
 	// config.toml: allow.github.always, for every workspace` for one the user config holds. A grant
 	// it does not name falls back to the UserGrants mark.
 	GrantOrigins map[string]string
+	// GrantNotes is, by grant, the plain-words line of a cell grant (CellGateNote), shown on its
+	// gate line beside the grant's other notes.
+	GrantNotes map[string]string
 	// Dormant is a source that holds no read grant now and held none at its last approval
 	// (BB-D110): its broker grants nothing, so it stays out of the gate: no block, no change, no
 	// refusal of a launch with no terminal, and nothing recorded. It approves an empty scope.
@@ -858,7 +861,14 @@ func grantBlock(s ScopeSource, prev []string) (lines []string, count string, cha
 	// repository row does, and so is colored with the line as other widenings are.
 	notes := map[string]string{}
 	for _, g := range s.Grants {
-		if n := brokerscope.GrantNote(g); n != "" {
+		n := brokerscope.GrantNote(g)
+		if cell := s.GrantNotes[g.String()]; cell != "" {
+			if n != "" {
+				n += "; "
+			}
+			n += cell
+		}
+		if n != "" {
 			notes[g.String()] = " (" + n + ")"
 		}
 	}

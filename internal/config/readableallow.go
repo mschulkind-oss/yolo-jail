@@ -182,6 +182,10 @@ type ReadableGateSource struct {
 	Targets    []ReadableRepository
 	Grants     []brokerscope.Grant
 	Decisions  []ReadableGrantDecision
+	// GrantNotes is, by grant (brokerscope.Grant.String), the plain-words gate line of each cell
+	// grant (github-write-scopes.md §1, §5; OQ-GW5): what the cell lets the agent do, or that it asks
+	// or is refused, and for an approval or a ready that it can complete an armed auto-merge.
+	GrantNotes map[string]string
 }
 
 // ReadableObservedSource is diagnostic/equality evidence only; it never creates a gate source,
@@ -1002,11 +1006,18 @@ func produceReadableGateInput(workspace string, plan ReadableAllowancePlan, inde
 			entries = appendReadableEntry(entries, EntryRepo{Repo: repo.Repository, Files: cloneOrigins(repo.Files)})
 		}
 		grants := make([]brokerscope.Grant, len(decisions))
+		var grantNotes map[string]string
 		for i := range decisions {
 			grants[i] = decisions[i].Grant
+			if note := CellGateNote(grants[i]); note != "" {
+				if grantNotes == nil {
+					grantNotes = map[string]string{}
+				}
+				grantNotes[grants[i].String()] = note
+			}
 		}
 		input.Sources = append(input.Sources, ReadableGateSource{Source: policy.Source, Label: policy.Label, RemoteHost: policy.RemoteHost,
-			Read: cloneBrokerScopeRead(remotes), Entry: entries, Targets: readTargets, Grants: grants, Decisions: decisions})
+			Read: cloneBrokerScopeRead(remotes), Entry: entries, Targets: readTargets, Grants: grants, Decisions: decisions, GrantNotes: grantNotes})
 	}
 	return input, nil
 }
