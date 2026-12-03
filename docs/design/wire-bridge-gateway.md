@@ -76,7 +76,7 @@ from their installed client sources, and oh-omp's from its published package
 
 [OQ-WG1](#decision-ledger)–[OQ-WG7](#decision-ledger) are settled ([Decision Ledger](#decision-ledger)); WG2, WG4, WG6 and WG7 are built, WG5 in part.
 [OQ-WG1](#decision-ledger)'s follow-up, re-keying the signer on the provider's Bedrock marker
-([OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger)'s `platform`), is built 2026-09-30
+([OQ-BR2](../reference/providers.md#OQ-BR2)'s `platform`), is built 2026-09-30
 ([WG-I37](#WG-I37)), and so is [OQ-WG3](#decision-ledger)'s allowlist ([WG-I40](#WG-I40)). Part 2, which passes Claude models through
 untranslated so prompt caching survives, needed no ruling: it is
 [OQ-BR11](bedrock-plumbing.md#decision-ledger)'s, released for build as [WG-I25](#WG-I25) and built
@@ -103,8 +103,8 @@ is a claude profile that points claude at the bridge, so that one session can sw
 Anthropic models and every other Bedrock model. [OQ-BR1](bedrock-plumbing.md#decision-ledger) named it
 `bedrock-bridge`, and [OQ-BR9](bedrock-plumbing.md#decision-ledger) put one provider, `bedrock`, behind
 both profiles (ruled and shipped 2026-09-29; the route itself reaches Bedrock since 2026-09-30, [WG-I39](#WG-I39)).
-What a provider and a profile should mean at all is
-[`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md)'s question.
+What a provider and a profile mean is settled in
+[`providers.md`'s redesign rulings](../reference/providers.md#the-provider-and-profile-redesign-rulings).
 
 **Reads with:** [`wire-bridge.md`](../reference/wire-bridge.md) (the bridge as built),
 [`bedrock-plumbing.md`](bedrock-plumbing.md) (which transport each agent has),
@@ -261,18 +261,18 @@ plain `-p bedrock` and the fifth refusing a launch where the one adapter route i
 
 1. <a id="WG-I37"></a>**[WG-I37](#WG-I37)**: **the signer keys on the provider's `platform`, and
    the host rule decides only for a provider that declares no Bedrock platform.** A provider whose
-   `platform` is `aws-bedrock` ([OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger)'s marker) is
+   `platform` is `aws-bedrock` ([OQ-BR2](../reference/providers.md#OQ-BR2)'s marker) is
    signed at whatever `https` address it names: a FIPS or VPC endpoint, or a corporate proxy, the
    configurations [OQ-WG1](#decision-ledger)'s ruling named (*"A is cheating and I have no idea what other people's
    configurations are"*). A provider declaring no platform, or one the bridge does not know, keeps
    the host rule, signed exactly at `bedrock-runtime.<region>.amazonaws.com`, because an unknown
-   platform is inert ([OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger)'s ruling) and dropping
+   platform is inert ([OQ-BR2](../reference/providers.md#OQ-BR2)'s ruling) and dropping
    the rule would stop signing a provider that works today. A Bedrock provider at a plain `http`
    address is not served: a SigV4 signature can be replayed for minutes by whoever sees it.
    **Why the union and not the marker alone:** the marker fixes every miss the ruling named, and
    the host rule matches nothing but AWS's own runtime host, so keeping it widens nothing. A
    provider's `platform` and its addresses are user-scope only
-   ([PP-D7](providers-and-profiles-redesign.md#PP-D7)), so a repository cannot send a signature
+   ([PP-D7](../reference/providers.md#PP-D7)), so a repository cannot send a signature
    anywhere. Lives in `wirebridged.bedrockSigning`.
 2. <a id="WG-I38"></a>**[WG-I38](#WG-I38)**: **the region is the runtime host's, else the
    provider's `region`, else the served agent's `AWS_REGION`, then `AWS_DEFAULT_REGION`, read at
@@ -1411,7 +1411,7 @@ Three earlier non-licenses are reopened here by name:
    re-key **BUILT 2026-09-30** ([§2.2](#22-how-the-bedrock-upstream-is-chosen-built-2026-09-30),
    [WG-I37](#WG-I37)–[WG-I39](#WG-I39)). It has no dependency on the model-list work, and on its
    own it closes the SSO gap for copilot and the everything profile. Keyed on the provider's
-   `platform` ([OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger)), and on the upstream host for a
+   `platform` ([OQ-BR2](../reference/providers.md#OQ-BR2)), and on the upstream host for a
    provider that declares none ([OQ-WG1](#decision-ledger)). (Build step 8.1 in the source.)
 2. **Routing by model id**, measuring runtime's Messages route first
    ([§3](#3-part-2--routing-by-model-id-for-claudes-everything-profile-ruled)). (Build step 8.3.)
@@ -1460,7 +1460,7 @@ Three earlier non-licenses are reopened here by name:
 | **Vendor the AWS SDK's signer** ([OQ-BR10](#decision-ledger)'s option C) | **Not taken; the implementer's call**, to keep the hermetic build free of an AWS module. The test vectors pin the standard-library signer instead. |
 | **Two claude profiles, no routing by model** ([OQ-BR11](bedrock-plumbing.md#decision-ledger)'s leaning) | **Overruled**: one session could never switch between Claude and an OpenAI model. |
 | **Refuse a launch on an id outside the provider's `models`** ([providers reference](../reference/providers.md#no-launch-time-model-id-refusal)) | **Still rejected as the enforcement point**; its intent moves to the bridge ([OQ-WG3](#decision-ledger)). |
-| **Sign on the provider's Bedrock marker** | **Taken, 2026-09-30 ([WG-I37](#WG-I37))**: [OQ-WG1](#decision-ledger)'s follow-up once [OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger) gave providers a marker, because host patterns cannot know every configuration. The host rule stays for a provider that declares no Bedrock platform. |
+| **Sign on the provider's Bedrock marker** | **Taken, 2026-09-30 ([WG-I37](#WG-I37))**: [OQ-WG1](#decision-ledger)'s follow-up once [OQ-BR2](../reference/providers.md#OQ-BR2) gave providers a marker, because host patterns cannot know every configuration. The host rule stays for a provider that declares no Bedrock platform. |
 
 ---
 
@@ -1568,7 +1568,7 @@ rather than as the agent encoded it, which is the same bytes for every id the ro
 | OQ-BR18 | **Yes, the bridge may carry a Claude subscription.** The maintainer's call on Anthropic's terms and company policy | 2026-09-24 | [§5](#5-part-4--the-subscription-arm-and-opt-in-failover-ruled) (moved) | — |
 | OQ-BR16 | **The everything profile carries the subscription too**, forwarded untranslated with its own bearer, so one model list spans Teams and Bedrock. *"yes that would be amazing"* | 2026-09-24 | [§5](#5-part-4--the-subscription-arm-and-opt-in-failover-ruled) (moved) | — |
 | OQ-BR17 | **Opt-in automatic failover, per model, from the subscription to Bedrock** on the subscription's usage-limit response, every switch disclosed. *"yes, opt in"*. Supersedes the deleted agent-auth-modes.md's failover deferral for this path | 2026-09-24 | [§5](#5-part-4--the-subscription-arm-and-opt-in-failover-ruled) (moved) | — |
-| OQ-WG1 | **The signer keys on the upstream host now** (`bedrock-runtime.<region>.amazonaws.com`, `*.gateway.bedrock-agentcore.<region>.amazonaws.com`), **and re-keys on the provider's Bedrock marker once [OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger) gives one** — host patterns cannot know other people's configurations | 2026-09-25 | [§2.1](#21-behavior-the-signer-fixes) | 2026-09-25, (a): `sigv4.BedrockRuntimeRegion` decides at boot (`route.SignRegion`). (b), the marker re-key, 2026-09-30 as [WG-I37](#WG-I37): `wirebridged.bedrockSigning` |
+| OQ-WG1 | **The signer keys on the upstream host now** (`bedrock-runtime.<region>.amazonaws.com`, `*.gateway.bedrock-agentcore.<region>.amazonaws.com`), **and re-keys on the provider's Bedrock marker once [OQ-BR2](../reference/providers.md#OQ-BR2) gives one** — host patterns cannot know other people's configurations | 2026-09-25 | [§2.1](#21-behavior-the-signer-fixes) | 2026-09-25, (a): `sigv4.BedrockRuntimeRegion` decides at boot (`route.SignRegion`). (b), the marker re-key, 2026-09-30 as [WG-I37](#WG-I37): `wirebridged.bedrockSigning` |
 | OQ-WG6 | **A profile field (`via: "bridge"`) puts its agent on the bridge path**: the derive writes the agent's base URL as the bridge's per-agent path (WG4), and `routeFor` takes the upstream from the provider's own `openai` endpoint; no new provider vocabulary | 2026-09-25 | [§4.1](#41-how-it-is-built) | 2026-09-25, [§4.1](#41-how-it-is-built) |
 | OQ-WG7 | **The multi-route bridge, as tabled**: existing adapter routes stay at their ports' roots; one new declared address carries every `via` route under `/agent/<name>/`; `via`'s value names the service pack, which selecting the profile adds like `needs`; a per-agent `ctx.via_url` derive input; credentials per route from the provider's `api_key_env_name`, Bedrock through the signer chain. An implementation decision, recorded as one | 2026-09-25 | [background](#background-to-oq-wg7) | 2026-09-25, [§4.1](#41-how-it-is-built) |
 | OQ-WG8 | **On pi's Converse pass-through, pi's client sends a placeholder bearer and only the bridge signs** (option b). Decided as an implementation choice, reversible: (c) would reverse [OQ-WG5](#decision-ledger)'s "Converse included", and (a) leaves pi's client signing with the credential where only the bridge needs it, against [OQ-BR4](../reference/providers.md#oq-br4)'s *"as specific as possible"* | 2026-09-30 | [WG-I36](#WG-I36) | 2026-10-08: [WG-I48](#WG-I48) and [WG-I49](#WG-I49); read from pi's source, not run |

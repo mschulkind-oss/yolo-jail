@@ -51,7 +51,7 @@ func AgentEnvFile(home, agent string) string {
 
 // ProviderKeysSubdir is the directory, inside the per-agent env directory, holding each agent's
 // PROVIDER-KEYS FILE (internal/cli/run's providerEnvFileContent): its provider variables made
-// exactly what its profile selection says (docs/design/providers-and-profiles-redesign.md
+// exactly what its profile selection says (docs/reference/providers.md
 // PP-D14). A directory of its own, so no reader of the env files (agentsWithEnvFiles, the wire
 // bridge, the macos-user MCP view) mistakes one for an agent's env file.
 const ProviderKeysSubdir = "provider-keys"

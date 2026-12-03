@@ -48,7 +48,7 @@ provider_keys.claude = [
 # /env is also a variable each launcher of claude makes exactly what claude's profile selection
 # says: exported with the selection's value, unset when the selection sets none, whatever the
 # launching shell held (a claude started from another claude's shell included). Ruled
-# 2026-10-11 (PP-D14, docs/design/providers-and-profiles-redesign.md).
+# 2026-10-11 (PP-D14, docs/reference/providers.md).
 provider_env = { claude = { surface = "claude/settings", pointer = "/env" } }
 agent = "claude"
 name = "claude"

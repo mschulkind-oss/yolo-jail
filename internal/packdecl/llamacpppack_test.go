@@ -163,7 +163,7 @@ func TestLlamacppDeclaresTheOptionsAProfileMayTune(t *testing.T) {
 // reads `process.env.CLAUDE_CODE_ATTRIBUTION_HEADER` and returns the empty block when it
 // is set falsey.
 //
-// A PROVIDER OPTION, since OQ-BR8 (docs/design/providers-and-profiles-redesign.md): the header
+// A PROVIDER OPTION, since OQ-BR8 (docs/reference/providers.md): the header
 // is a fact about the server, so the provider declares `attribution_header: "false"` and
 // claude's derive turns it into CLAUDE_CODE_ATTRIBUTION_HEADER=0 (pinned end to end in
 // internal/packload's providerfacts_test.go). It was an env gated on the profile's NAME, which

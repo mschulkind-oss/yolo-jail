@@ -3,7 +3,7 @@ package packload
 // providerenv.go resolves a program's PROVIDER ENVIRONMENT (packdecl.ProviderEnv) for one
 // launch: the variables of the agent's process environment that its provider selection decides,
 // which every launcher of the agent, at every notch, makes exactly what the selection says
-// (docs/design/providers-and-profiles-redesign.md PP-D14, the maintainer's 2026-10-11 ruling: "a
+// (docs/reference/providers.md PP-D14, the maintainer's 2026-10-11 ruling: "a
 // Claude started from a Claude shell needs to follow the same auth path everywhere").
 //
 // THREE CASES, per variable, against the environment the launcher was started with:

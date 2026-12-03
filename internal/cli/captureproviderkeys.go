@@ -2,7 +2,7 @@ package cli
 
 // captureproviderkeys.go keeps the PROVIDER KEYS out of every capture of in-jail edits — `yolo
 // config capture` and the fold at a jail's teardown, both through captureSurfaceAt — by the
-// maintainer's 2026-10-11 ruling PP-D15 (docs/design/providers-and-profiles-redesign.md): "we
+// maintainer's 2026-10-11 ruling PP-D15 (docs/reference/providers.md): "we
 // should in fact overwrite that. That's just the way precedence works… the profile should [win]
 // … you can set your profile if you want and restarting the jail shouldn't change that". A
 // provider key (packdecl.ProviderKey, declared by the agent's own pack) behaves like a managed

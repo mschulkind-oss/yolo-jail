@@ -6,7 +6,7 @@ package packload
 //
 // A PROFILE-SERVED DAEMON (coined here) is a jail daemon that some selected pack's `env`
 // contribution names `served_by`, where EVERY contribution naming it carries a gate — a
-// `profile` name or, since OQ-BR8 (docs/design/providers-and-profiles-redesign.md, ruled
+// `profile` name or, since OQ-BR8 (docs/reference/providers.md, ruled
 // 2026-09-29), a provider `platform`: its only clients are the agents whose selection satisfies
 // one of those gates. aws-auth's credential adapter is the one shipped today — its pointer is
 // gated on the platform "aws-bedrock", so it starts for `-p bedrock`, for a user's own

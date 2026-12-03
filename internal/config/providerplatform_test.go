@@ -1,7 +1,7 @@
 package config
 
 // providerplatform_test.go pins a user's own `providers.<name>.platform` (OQ-BR2,
-// docs/design/providers-and-profiles-redesign.md): a provider a user defines may say what
+// docs/reference/providers.md): a provider a user defines may say what
 // service it is, so it gets the behavior the shipped one does. Through ValidateConfig, the
 // validator every launch runs, and through the workspace-scope rule, since the value decides
 // which agents receive a pack's credential pointer.

@@ -5,7 +5,7 @@ package run
 // its profile selection says, sourced by the agent's launcher AFTER its env file
 // (entrypoint.agentEnvShellFn), at every container backend and on macos-user.
 //
-// WHY A SECOND FILE (docs/design/providers-and-profiles-redesign.md PP-D14, the maintainer's
+// WHY A SECOND FILE (docs/reference/providers.md PP-D14, the maintainer's
 // 2026-10-11 ruling: "a Claude started from a Claude shell needs to follow the same auth path
 // everywhere"). The env file writes every value against the launcher's incoming environment
 // (OQ-CN8, "the user's explicit value wins": a def-form `${K:-v}` or a `case` over the values

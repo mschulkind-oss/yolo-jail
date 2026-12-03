@@ -10,7 +10,7 @@ package packload
 // falls back to "us-east-1").
 //
 // WHICH PROVIDERS: every one whose composed entry declares a PLATFORM some selected pack says is
-// reached through a region — OQ-BR2's marker (docs/design/providers-and-profiles-redesign.md,
+// reached through a region — OQ-BR2's marker (docs/reference/providers.md,
 // ruled 2026-09-29): a provider is recognized by what it says it is, never by its name. A pack
 // says so by declaring `region_env_name` beside `platform` on a provider it ships
 // (packdecl.Contribution): the variables an agent on that platform reads its region from.

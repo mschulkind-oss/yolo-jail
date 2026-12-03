@@ -1022,7 +1022,7 @@ end)
 -- (src/auth/index.ts, opencode 1.18.34). An XDG_DATA_HOME of the user's own moves opencode's
 -- store away from the view, and the launch then writes a file opencode does not read.
 --
--- Keyed on the PROVIDER, never on the profile's name (docs/design/providers-and-profiles-redesign.md
+-- Keyed on the PROVIDER, never on the profile's name (docs/reference/providers.md
 -- OQ-BR8, PP-D2), and wanted when openai-codex is ANY entry of the active set (AP-P1), packs/pi's
 -- rule: opencode on [zai, codex] can switch to the subscription mid-session.
 yolo.env("opencode", function(ctx)

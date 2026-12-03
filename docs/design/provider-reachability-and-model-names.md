@@ -329,8 +329,8 @@ any entry carrying a display `name` triggers registration on its own).
 - **No model catalog in core.** Nothing here asks core to know a model name or an offering. Both
   topics store names a pack or the user declares; core reads a declaration. This is the maintainer's
   constraint and this doc's own.
-- **Not a redesign of `providers`/`profiles`.** The
-  [`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md) question is a sibling;
+- **Not a redesign of `providers`/`profiles`.** The provider/profile redesign (now graduated to
+  [`providers.md`](../reference/providers.md#the-provider-and-profile-redesign-rulings)) is a sibling;
   this doc uses the surfaces as they exist.
 - **Not [OQ-4](pi-codex-provider-shadowing.md#OQ-4).** Whether a list may land on a built-in
   provider is settled there ([BI-D15](pi-codex-provider-shadowing.md#BI-D15)), not reopened here.

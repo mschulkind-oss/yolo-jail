@@ -334,7 +334,7 @@ func packNeeding(packs []*Pack, target string) string {
 // with no provider surface included: agy declares no protocols and its one derive renders
 // ctx.mcp_servers, never ctx.providers. That binding is INAPPLICABLE — nothing this launch
 // composes is different with the provider's row than without it — and
-// docs/design/providers-and-profiles-redesign.md OQ-PP3 rules that a bare `-p X` for an
+// docs/reference/providers.md OQ-PP3 rules that a bare `-p X` for an
 // agent it does not reach is one launch line (packload.profileReach), never a refusal, so a
 // jail with several agents still launches. The refusal P1 keeps is the case where the agent
 // CAN consume the provider and this launch's table lacks it, so its derive would silently do

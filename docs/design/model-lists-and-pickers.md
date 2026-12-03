@@ -198,8 +198,8 @@ list. Which vendors each agent can call on Bedrock, and the per-agent filter tab
 [`bedrock-plumbing.md`](bedrock-plumbing.md#decision-ledger). Clearing a model id when you stop
 selecting a profile: [`OQ-PSW2`](../reference/providers.md#oq-psw2). Withholding a
 credential so that a menu shrinks: [`providers.md`'s OQ-CN4](../reference/providers.md#oq-cn4).
-What a provider and a profile should mean at all:
-[`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md).
+What a provider and a profile mean:
+[`providers.md`'s redesign rulings](../reference/providers.md#the-provider-and-profile-redesign-rulings).
 
 ---
 
@@ -208,8 +208,8 @@ What a provider and a profile should mean at all:
 - A **provider** is where model requests go, plus the model ids that place understands. It may
   name no URL when the agent's own client knows the service ([`providers.md`](../reference/providers.md)).
   A **profile** is the name you type after `-p`: it selects one provider and may set options,
-  such as the model to start on. Why the pair confuses, and what it might become, is
-  [`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md)'s question.
+  such as the model to start on. The settled provider/variant model lives in
+  [`providers.md`](../reference/providers.md#profiles-and-options).
 - A **model alias** is a word a provider maps to one of its ids (`default` →
   `global.openai.gpt-6-astra`). A **tier alias** *(coined here; it names the words of the shared tier
   vocabulary that the retired `provider-switching.md`'s 2026-09-24 version proposed,

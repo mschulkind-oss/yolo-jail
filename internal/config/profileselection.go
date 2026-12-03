@@ -1,7 +1,7 @@
 package config
 
 // profileselection.go is the `profile` config key and the one fold every notch reads a
-// profile selection through (docs/design/providers-and-profiles-redesign.md PP-D10, ruled
+// profile selection through (docs/reference/providers.md PP-D10, ruled
 // 2026-09-29). The key is the persistent spelling of `-p`/`--profile`, and it mirrors the
 // flag form for form:
 //
@@ -446,7 +446,7 @@ func ProfileKeySpelling(s ProfileSelection) string {
 // ProfileDeselection is the clause a launch appends where the profile selection that reached cli
 // reaches nothing for it (packload.ProfileDisclosureInput.Deselect): where that selection came
 // from, and the exact spelling that selects no profile for cli in that place (PP-D12 in
-// docs/design/providers-and-profiles-redesign.md).
+// docs/reference/providers.md).
 //
 // key is the config `profile` key's selection (ConfigActiveSelection) and flag the launch's -p
 // selection, which FoldProfiles folds above it, so a -p that reaches cli is the source. The

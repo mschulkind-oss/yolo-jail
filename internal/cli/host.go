@@ -1346,7 +1346,7 @@ func hostPreflight(launch *hostComposition, errw io.Writer) int {
 	// item 14): the verdict, the facts, the remedy, or the override notice that says what it is
 	// suppressing without re-offering the hatch it just honored. Only the "yolo host: " prefix
 	// is this notch's.
-	// PP-D1 (docs/design/providers-and-profiles-redesign.md, ruled 2026-09-29), before the
+	// PP-D1 (docs/reference/providers.md, ruled 2026-09-29), before the
 	// pre-flights as the jail's arms print it: the launched agent's own config switching it onto
 	// a platform its selection does not serve — CLAUDE_CODE_USE_BEDROCK in the real
 	// ~/.claude/settings.json while claude's provider is not Bedrock — is named in one line with
@@ -2450,7 +2450,7 @@ func remedyProfiles(resolved map[string]packload.ResolvedProfile, claimants []st
 // asked of.
 //
 // THE AGENT'S PROVIDER VARIABLES ARE THE SELECTION'S ALONE (PP-D14,
-// docs/design/providers-and-profiles-redesign.md, ruled 2026-10-11): a provider variable its pack
+// docs/reference/providers.md, ruled 2026-10-11): a provider variable its pack
 // declares (packload.ProviderEnv) that the composition neither sets nor removes is taken out of
 // the inherited environment, so `yolo host -- claude` run from a Bedrock claude's shell, or from
 // a shell that exported CLAUDE_CODE_USE_BEDROCK, follows the auth path its own profile names.

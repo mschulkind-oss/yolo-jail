@@ -1,7 +1,7 @@
 package run
 
 // platformswitchhostmgmt_test.go pins the jail notch's half of what a PP-D1 line says about a
-// switch yolo's host apply wrote (docs/design/providers-and-profiles-redesign.md, ruled
+// switch yolo's host apply wrote (docs/reference/providers.md, ruled
 // 2026-09-29). Since PP-D13 (2026-10-11) a jail leaves every provider key of the host copy out of
 // what it renders, in every host_management posture, so the jail's line sends the user to no
 // host-side removal at all — the host-side remedies (`yolo host apply`, `--revert`, removal by

@@ -1,7 +1,7 @@
 package packload
 
 // providerplatform_test.go pins how a provider's `platform` (OQ-BR2,
-// docs/design/providers-and-profiles-redesign.md) composes into the table every derive reads:
+// docs/reference/providers.md) composes into the table every derive reads:
 // under the key a user's own entry spells, pack default under user override, so a provider the
 // user defines carries the same fact the shipped one does.
 

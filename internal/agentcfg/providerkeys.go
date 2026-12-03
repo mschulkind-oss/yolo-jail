@@ -50,7 +50,7 @@ type OwnedDrop struct {
 
 // DropHostProviderKeys is the host layer's bytes without its values at owned, and what it
 // dropped, in pointer order: the JAIL's half of the maintainer's 2026-10-11 ruling PP-D13
-// (docs/design/providers-and-profiles-redesign.md: "Inside of JAIL, if we're not already
+// (docs/reference/providers.md: "Inside of JAIL, if we're not already
 // managing the host config, I would say a profile choice does override the host settings file
 // being imported"). The caller hands it the user's own host copy of a surface, folded into a
 // jail's render as its host layer, and composes the result instead, so at a provider key the

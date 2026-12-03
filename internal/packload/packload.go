@@ -767,7 +767,7 @@ func PointersAt(fold []EnvFoldEntry, daemon string) []string {
 // GateSelection is what a contribution's GATE asks about a launch's selection, per agent (CLI
 // name): the profile it selected, which a `profile` gate matches by name, and the platform of
 // the provider that profile resolves to, which a `platform` gate matches (OQ-BR8,
-// docs/design/providers-and-profiles-redesign.md, ruled 2026-09-29: a provider fact keys on the
+// docs/reference/providers.md, ruled 2026-09-29: a provider fact keys on the
 // provider, never on the profile's name). The zero value selects nothing, so no gate fires.
 //
 // ONE VALUE FOR EVERY GATE READER: the credential gate (ScopeCredentials) builds it from its own

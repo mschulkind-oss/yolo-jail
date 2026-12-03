@@ -336,7 +336,7 @@ func TestTheShippedClaudeCodexBranchComposesNothingWithoutAnAddress(t *testing.T
 // `{"agy": "codex"}` in the profile table; openai-auth is not selected, so the composed table
 // holds no openai-codex. agy declares no protocols and no built-in providers, and its one derive
 // renders ctx.mcp_servers, so no provider's row reaches anything it composes: the binding is
-// INAPPLICABLE. docs/design/providers-and-profiles-redesign.md OQ-PP3 rules that a bare `-p X`
+// INAPPLICABLE. docs/reference/providers.md OQ-PP3 rules that a bare `-p X`
 // for an agent it does not reach is one launch line, never a refusal, so a multi-agent jail still
 // launches — and the jail's line (packload.profileReach) discloses it, which is what keeps this
 // from being the silent no-op P1 forbids. Before this build both notches at AgentEnv answered

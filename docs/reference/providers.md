@@ -8,6 +8,8 @@ covers:
   - internal/packdecl/envnames.go
   - internal/packdecl/formerly.go
   - internal/packdecl/platform.go
+  - internal/packdecl/providerenv.go
+  - internal/packdecl/providerkeys.go
   - internal/packdecl/region.go
   - internal/packdecl/platformregion.go
   - internal/packdecl/regionfile.go
@@ -17,12 +19,15 @@ covers:
   - internal/packload/credentialscope.go
   - internal/packload/profileset.go
   - internal/cli/run/agentenvfiles.go
+  - internal/cli/run/providerenvfiles.go
+  - internal/cli/captureproviderkeys.go
   - internal/entrypoint/agentenv.go
   - internal/packload/providers.go
   - internal/packload/providerinherits.go
   - internal/packload/profiles.go
   - internal/packload/deriveenv.go
   - internal/packload/modelroles.go
+  - internal/agentcfg/providerkeys.go
   - internal/agentcfg/selection.go
   - internal/agentcfg/staterender.go
   - internal/agentcfg/luahook/derive.go
@@ -32,6 +37,7 @@ covers:
   - internal/entrypoint/packsurfaces.go
   - internal/entrypoint/prism.go
   - internal/config/profiles.go
+  - internal/config/providernamespace.go
   - internal/config/profileselection.go
   - internal/config/validateproviders.go
   - internal/packload/via.go
@@ -99,9 +105,19 @@ watched running, by area:
   `ComposeProviders`, `ComposeProviderDeclarations`, `ValidateConfig`, `yolo config set`, and the
   launch env reader by unit tests in `internal/packload`, `internal/packdecl`, `internal/config`,
   `internal/cli`, and `internal/cli/run`.
-- **The platform and the provider-keyed gates.** MEASURED BY TESTS ONLY: through the credential
-  gate, the shipped derives and each launch arm's call site. No launch was run and no agent
-  started.
+- **The platform, provider-keyed gates, and provider/profile redesign.** The redesign design
+  (`providers-and-profiles-redesign.md`) graduated here on 2026-12-03: its rulings
+  ([`OQ-BR2`](#OQ-BR2), [`OQ-BR8`](#OQ-BR8), [`OQ-PP1`](#OQ-PP1)–[`OQ-PP3`](#OQ-PP3)) and
+  implementation decisions ([`PP-D1`](#PP-D1)–[`PP-D15`](#PP-D15)) live in
+  [the provider-and-profile redesign rulings](#the-provider-and-profile-redesign-rulings) and
+  [build ledger](#the-provider-and-profile-redesign-build-ledger). MEASURED BY TESTS ONLY:
+  `config.SelectableProfiles` (`TestActiveProviderSelectsProviderVariantAndAlias`),
+  `packdecl.PlatformProblem`, `packload.credentialClaims`, `packload.PlatformSwitchConflicts`,
+  `agentcfg.DropHostProviderKeys`, `TestNoShippedPackKeysAFactOnAProfileName`,
+  `TestABareProfileNamesEveryAgentItDoesNotReachOnOneLine`, and
+  `TestAProfileChoiceOverridesTheImportedHostSettingsInAJail`, through the credential gate, the
+  shipped derives and each launch arm's call site. UNMEASURED: no live launch was run for the
+  redesign, no agent was started, and no request reached AWS or an upstream provider.
 - **One Bedrock provider for every agent.** MEASURED BY TESTS ONLY: each binding through the boot
   render, and claude's through the assembled launch channel; the agents' Bedrock clients were
   read from their installed builds and never run. claude's Bedrock mode on real credentials is
@@ -137,16 +153,23 @@ watched running, by area:
   refusal. UNMEASURED: no live AWS request was sent from `bedrock-key`, and attaching into a
   running jail with the other Bedrock provider is not promised.
 
-A **provider** is a declaration of a service's facts — where its endpoints are, which wire
-protocol each speaks, which model aliases it offers, which environment variable holds its
-credential, and which knobs ("options") a profile may tune. Providers compose into ONE table
-on the host at launch, cross into the jail, and reach each agent through that agent's own
-pack's derives — in that agent's own vocabulary. A **profile** is user-declared intent: a named
-selection over a provider. Whatever a pack does *differently* under a profile is not part of the
-profile: it is an ordinary contribution carrying the **`profile` modifier**, which gates it on
-that name being active. **Catalog** (an agent's directory of providers it *could* use) and
-**selection** (which one it *does* use) are two features with different triggers: catalog rides
-presence, selection is an explicit act.
+A **provider** is a place models are served from — its endpoints and wire protocols (if it has
+any), its `platform` and region, its model ids, the environment variable(s) holding its
+credential, its starting `model`, and any tunable knobs ("options"). Providers compose into ONE
+table on the host at launch, cross into the jail, and reach each agent through that agent's own
+pack's derives — in that agent's own vocabulary. A provider is selectable directly by its own
+name (or its `name` / `alias`) and starts on its `model`; a **variant**
+(`[providers.<id>.variants.<v>]`, or a legacy `profiles` entry) is a second configuration of one
+provider — a different starting model or a different route (`via`). `[active_provider]` (legacy
+`profile`) and `-p <name>` select what each agent runs on, with `native` leaving an agent to its
+own login ([`config/user-config.md`](config/user-config.md#which-provider-each-agent-runs-on)).
+Every shipped provider fact keys on the provider (recognized by its `platform` field), never on
+a profile's name, and transport (native client vs wire bridge) is derived per agent with `via`
+forcing the bridge. Whatever a user pack does *differently* under a named variant is an ordinary
+contribution carrying the **`profile` modifier**, which gates it on that name being active.
+**Catalog** (an agent's directory of providers it *could* use) and **selection** (which one it
+*does* use) are two features with different triggers: catalog rides presence, selection is an
+explicit act.
 
 | Component | Lives in |
 | :--- | :--- |
@@ -349,7 +372,7 @@ Showing where an inherited value came from in `yolo config why` or `yolo config 
 
 A provider declares what service it is in `platform`, an open vocabulary: `"aws-bedrock"` for
 Amazon Bedrock, the one value anything reads today
-([`OQ-BR2`](../design/providers-and-profiles-redesign.md#8-decision-ledger), ruled 2026-09-29). A pack sets
+([`OQ-BR2`](#OQ-BR2), ruled 2026-09-29). A pack sets
 it on its `kind: "provider"` contribution, and a user sets it on a `providers.<name>` entry,
 their own or a pack's, from user scope only: the platform decides which agents receive a pack's
 credential pointer, so a workspace file carrying it is refused. Only its shape is checked (one
@@ -375,7 +398,7 @@ on `aws-bedrock` today:
 So `"providers": {"bedrock-eu": {"platform": "aws-bedrock", "region": "eu-west-1"}}` with a profile
 over it, or a profile `bedrock-sso` over the shipped `bedrock`, gets all of them, as `-p bedrock`
 does. **The credential claims follow the platform too**
-([PP-D9](../design/providers-and-profiles-redesign.md#PP-D9)): a provider that declares a
+([PP-D9](#PP-D9)): a provider that declares a
 `platform` and no `api_key_env_name` of its own claims every variable a provider of the same
 platform in the composed table lists. So `bedrock-eu` claims the five AWS variables the shipped
 `bedrock` lists, and the [credential gate](#the-credential-gate) delivers a private AWS key
@@ -924,7 +947,7 @@ Three consequences to know:
   still replaces an empty one and one yolo itself set elsewhere (the shared file, the
   container's frozen environment, another agent's file), so a stale inherited value does not
   win. A derive's tombstone removes only such a value, too. This is the per-agent file's rule.
-  **It does not cover a provider variable** ([PP-D14](../design/providers-and-profiles-redesign.md#PP-D14),
+  **It does not cover a provider variable** ([PP-D14](#PP-D14),
   ruled 2026-10-11): `CLAUDE_CODE_USE_BEDROCK`, `ANTHROPIC_BASE_URL` and the others claude's pack
   declares are always the profile's, at every notch, so `export ANTHROPIC_BASE_URL=…` before
   `claude` no longer wins. Set them through a profile
@@ -2187,36 +2210,44 @@ profile named `-h` rather than answering help, deliberately.
 
 ## Profiles and options
 
-A **profile** is a named selection over one provider, and the name is what the user types. It is
-also the whole of the `profile` kind. A fact of the PROVIDER keys on the provider, in the agent's
-own derive or on a `platform` gate, never on the profile's name
-([`OQ-BR8`](../design/providers-and-profiles-redesign.md#8-decision-ledger), ruled 2026-09-29), so a second
-profile over one provider gets what the first gets; a variant that really is a name may still be
-gated by name ([the `profile` modifier](#the-profile-modifier)). What `-p <name>` names is settled in
-[`providers-and-profiles-redesign.md`](../design/providers-and-profiles-redesign.md#8-decision-ledger)
-([`OQ-PP1`](../design/providers-and-profiles-redesign.md#8-decision-ledger) /
-[`OQ-RC3`](config/rulings.md#OQ-RC3): providers are selectable directly by name, with variants under
-`[providers.<id>.variants.<v>]`).
+A **provider** is selectable directly by its own name (or its `name` / `alias`) and starts on
+its `model`, and a **variant** (`[providers.<id>.variants.<v>]`, selected as
+`<provider>/<variant>` or its own top-level `name`) is a second configuration of one provider —
+a different starting model or a different route (`via`) ([`OQ-PP1`](#OQ-PP1) /
+[`OQ-RC3`](config/rulings.md#OQ-RC3), extended by [`RC-D68`](config/rulings.md#RC-D68) and
+[`RC-D69`](config/rulings.md#RC-D69)). In TOML config, `[active_provider]` (and `-p <name>`)
+selects what each agent runs on, with `native` leaving an agent to its own login
+([`config/user-config.md`](config/user-config.md#which-provider-each-agent-runs-on)); internally
+both the TOML model and legacy `profiles` / `[[profile]]` lower into the same resolved profile
+table. A fact of the PROVIDER keys on the provider, in the agent's own derive or on a `platform`
+gate, never on the profile's name ([`OQ-BR8`](#OQ-BR8), ruled 2026-09-29), so a second variant
+or profile over one provider gets what the first gets; a variant that really is a name may still
+be gated by name ([the `profile` modifier](#the-profile-modifier)). Transport (native client vs
+wire bridge) is derived per agent, and a variant's or profile's `via` forces the bridge
+([`OQ-PP2`](#OQ-PP2)).
 
 ### Declaring and selecting a profile
 
-Two sources declare profiles. A pack ships `kind: "profile"` — `{name, provider}`, both
-required ([OQ-PT8](#oq-pt8)), plus an optional [`via`](#routing-a-profile-through-the-bridge-via); the user's `profiles` key declares more, or customizes a pack's by
-name. A pack-shipped profile is a **default the user overrides**, never a second schema: for a
-name both sides declare, the user's values win per option and the pack's provider stands unless
-the user names another. Profiles **point at** a provider; there is no `extends`
-([OQ-CS9](#oq-cs9)), because provider-declared option defaults already remove the duplication
-inheritance would.
+In TOML config and `pack.toml` ([`RC-D68`](config/rulings.md#RC-D68),
+[`RC-D69`](config/rulings.md#RC-D69)), packs declare `[providers.<id>]` with optional `alias`
+and `variants` (such as `bedrock`'s `bedrock-bridge` variant), users customize or declare
+providers and variants under `[providers.<id>]` / `[providers.<id>.variants.<v>]`, and
+`[active_provider]` (`default`, `<agent>`, `"native"`, or an array for an active set) selects
+them. Write it with `yolo active-provider <agent|default> <provider|provider/variant|native>`,
+user scope, effective at the next launch; `yolo config why active_provider.claude` names the
+file and line that set it. `yolo config migrate` converts the legacy keys
+([`config-migration.md`](../design/config-migration.md)). Every collision in the shared
+provider/variant namespace is fatal (`config.SelectableProfiles`).
 
-> [!NOTE]
-> **In a TOML config the user's side is spelled differently.** The profile a user declares is a
-> variant under `providers.<name>.variants.<variant>`, and the selection is the `[active_provider]`
-> table (`claude = "bedrock"`, `claude = "bedrock/opus"`, `default = "native"`), not `profile` or
-> `use_profiles`. Write it with `yolo active-provider <agent|default> <provider|provider/variant|native>`,
-> user scope, effective at the next launch; `yolo config why active_provider.claude` names the file
-> and line that set it. `yolo config migrate` converts the legacy keys
-> ([`config-migration.md`](../design/config-migration.md)). The rest of this section describes the
-> legacy spelling.
+In the legacy JSONC / `[[profile]]` spelling (still read during the migration window, and the
+internal shape everything lowers to), two sources declare profiles: a pack's `kind: "profile"` —
+`{name, provider}`, both required ([OQ-PT8](#oq-pt8)), plus an optional
+[`via`](#routing-a-profile-through-the-bridge-via) — and the user's `profiles` key, which
+declares more or customizes a pack's by name. A pack-shipped profile is a **default the user
+overrides**, never a second schema: for a name both sides declare, the user's values win per
+option and the pack's provider stands unless the user names another. Profiles and variants
+**point at** a provider; there is no `extends` ([OQ-CS9](#oq-cs9)), because provider-declared
+option defaults and nested `variants` already remove the duplication inheritance would.
 
 One word often does three jobs here, and they are separate things. Take `zai`:
 
@@ -2256,10 +2287,10 @@ checked, naming that pack and its problems, as a jail launch refuses the same co
 [NS-D18](pack-system.md#ns-d18)).
 
 The selection itself is a table keyed by **CLI name** — the bin a pack installs — mapping each
-CLI to the profile it runs. Two sources fill it: the `profile` key in user config, then `-p` on
-the command line ([the flag grammar](#per-agent-delivery)), and every `-p` form beats every key
-form for each CLI it reaches. The key mirrors the flag form for form
-([PP-D10](../design/providers-and-profiles-redesign.md#PP-D10)):
+CLI to the profile it runs. Two sources fill it: `[active_provider]` (legacy `profile`) in user
+config, then `-p` on the command line ([the flag grammar](#per-agent-delivery)), and every `-p`
+form beats every key form for each CLI it reaches. The key mirrors the flag form for form
+([PP-D10](#PP-D10), renamed `active_provider` by [`OQ-RC14`](config/rulings.md#OQ-RC14)):
 
 ```jsonc
 // ~/.config/yolo-jail/config.jsonc — one of:
@@ -2275,7 +2306,7 @@ entry, and the default (a bare `-p`, the string or list form, or `"*"`) reaches 
 the selected packs install, never the command after `--`. A list is an
 [active set](#an-active-set-several-profiles-for-one-agent). A null entry selects no profile for its
 CLI, so `"*"` does not reach it. Both spellings lower to one shape and one fold
-([PP-D11](../design/providers-and-profiles-redesign.md#PP-D11)), so a form cannot mean one
+([PP-D11](#PP-D11)), so a form cannot mean one
 thing in config and another on the command line. CLI names are the right key because the
 namespace is already exclusively owned — `program` is sole-owned by bin, so a CLI name resolves
 to at most one pack — and because a pack slug is not what a derive knows itself by; `"*"` cannot
@@ -2369,7 +2400,7 @@ A list of one is the plain name, byte for byte, so no existing config moves.
   the launch ([AP-D4](../design/active-provider-sets.md#AP-D4)). The key and the flag lower to one
   `config.ProfileSelection`, whose two fields are lists, and fold through one
   `config.FoldProfiles`, so a list means one thing in both spellings
-  ([PP-D11](../design/providers-and-profiles-redesign.md#PP-D11)). A bare element before any pair
+  ([PP-D11](#PP-D11)). A bare element before any pair
   (`-p zai,pi=openrouter`), an empty entry (`-p pi=zai,`) and a name after an empty pair
   (`-p pi=,openrouter`) are refused as misuse, exit 2; until this build the first was dropped in
   silence, so `-p pi=zai,openrouter` started pi on zai alone. An empty pair is not an empty
@@ -2489,7 +2520,7 @@ wire off the declared `protocols`, not off what the derive writes, and a pack yo
 can write either. An agent whose first protocol is neither, such as claude or copilot, is never
 refused: it gets the fourth row's warning when its config does not point at the via URL. That
 matters for claude on a Bedrock provider, because a via turns claude's own Bedrock client off
-([PP-D4](../design/providers-and-profiles-redesign.md#PP-D4)) while no via route carries claude,
+([PP-D4](#PP-D4)) while no via route carries claude,
 so claude starts on its own login. An agent that declares no protocols, such as agy, is not
 checked: nothing in its pack reads the via URL.
 
@@ -2635,11 +2666,11 @@ active; `env` also takes the provider-keyed gate, `platform: "<platform>"`. An i
 | :--- | :--- | :--- |
 | `profile` on `config-overlay` | the name is the profile active for the **target surface's owning agent** (the `agent` half of `agent/name`) | the surface names an agent, so the surface is what the gate asks |
 | `profile` on `env` | per AGENT: the name is the profile that agent selected, and the pack is either the one installing that agent's CLI or a pack installing no CLI at all | an env has no surface to name an agent, so the delivery names one: the agent's own env file ([the credential gate](#the-credential-gate)) |
-| `platform` on `env` | per AGENT: the provider that agent's profile resolves to declares that [`platform`](#the-platform-what-service-a-provider-is), and the pack is the agent's own or installs no CLI | a provider fact must reach every profile over the provider and every provider of the service, which a name gate misses (trap [D5](../design/providers-and-profiles-redesign.md#D5), [`OQ-BR8`](../design/providers-and-profiles-redesign.md#8-decision-ledger)). `packs/aws-auth` ships the CLI-less case: its pointer gates on `aws-bedrock` |
+| `platform` on `env` | per AGENT: the provider that agent's profile resolves to declares that [`platform`](#the-platform-what-service-a-provider-is), and the pack is the agent's own or installs no CLI | a provider fact must reach every profile over the provider and every provider of the service, which a name gate misses (trap [D5](#D5), [`OQ-BR8`](#OQ-BR8)). `packs/aws-auth` ships the CLI-less case: its pointer gates on `aws-bedrock` |
 
 A contribution carries one gate at most. **No shipped pack uses the `profile` gate** since
 2026-09-29: every use was a provider fact a second profile over the same provider lost, and each
-moved onto the provider ([PP-D2](../design/providers-and-profiles-redesign.md#PP-D2)). It stays
+moved onto the provider ([PP-D2](#PP-D2)). It stays
 for a pack of your own whose variant really is a name, and
 `TestNoShippedPackKeysAFactOnAProfileName` keeps the shipped packs off it.
 
@@ -2706,10 +2737,10 @@ process, beside `AWS_REGION` and any model id the profile names among the Anthro
 `packs/aws-auth` contributes its
 credentials pointer on a `platform` gate. All three key on the provider's platform, not on the
 profile's name, so a profile of your own over `bedrock`, or a Bedrock provider of your own, gets
-the same ([`OQ-BR8`](../design/providers-and-profiles-redesign.md#8-decision-ledger)). The switch also needs
+the same ([`OQ-BR8`](#OQ-BR8)). The switch also needs
 claude's own transport: a profile over the same provider that routes through the wire bridge
 (`via`) gets the pointer and not the switch
-([PP-D4](../design/providers-and-profiles-redesign.md#PP-D4)). claude speaks `anthropic`, which
+([PP-D4](#PP-D4)). claude speaks `anthropic`, which
 the via route does not pass, so on the shipped `bedrock` such a profile routes claude at the
 bridge's adapter address, composed for the via, and the bridge reaches Bedrock by region
 ([`wire-bridge-gateway.md` WG-I39](../design/wire-bridge-gateway.md#WG-I39)). On a Bedrock provider
@@ -2784,7 +2815,8 @@ the line, naming why and the fix, in two cases:
   At `yolo host`, a typed `-p` is undone by leaving it out, or by making it `-p copilot=` when the
   key selects for the command too; in a
   jail, whose user config is a read-only copy, the key's spelling goes in the host's user config
-  ([PP-D12](../design/providers-and-profiles-redesign.md#PP-D12));
+  ([PP-D12](#PP-D12); a bare `-p X` names every agent it cannot reach on one line and never
+  refuses, [`OQ-PP3`](#OQ-PP3));
 - the provider names no endpoint, so [the credential preflight](#the-credential-preflight) asks
   nothing of it, and none of the credential variables it claims reaches the agent at this notch.
   The warning names them, and names the withheld pointer that would carry one when there is one
@@ -2824,14 +2856,14 @@ when it stops asserting it (below). When the switch is on (JSON `true`, `1`, or
 `1`/`true`/`yes`/`on` in any case) and claude's selected provider is not of that
 platform, the credential gate sends claude none of that platform's credentials, so the launch
 prints one line naming the conflict and both fixes
-([PP-D1](../design/providers-and-profiles-redesign.md#PP-D1), ruled 2026-09-29):
+([PP-D1](#PP-D1), ruled 2026-09-29):
 
 ```text
 claude: ~/.claude/settings.json sets CLAUDE_CODE_USE_BEDROCK, which puts claude on its own "aws-bedrock" client, but no "aws-bedrock" provider is selected for claude, so yolo delivers it none of that platform's credentials: select one (-p bedrock), or remove CLAUDE_CODE_USE_BEDROCK from ~/.claude/settings.json (yolo leaves it alone).
 ```
 
 That line, and the two forms below, are `yolo host --`'s. **In a jail the switch never reaches
-claude** ([PP-D13](../design/providers-and-profiles-redesign.md#PP-D13), ruled 2026-10-11): the
+claude** ([PP-D13](#PP-D13), ruled 2026-10-11): the
 jail composes your host copy without its [provider keys](#provider-keys-the-selection-decides-them),
 so the profile selection decides them there. Your file is not edited. A jail launch says so instead:
 
@@ -2916,7 +2948,7 @@ Bedrock without credentials, and its first request timed out after thirteen minu
 change to a capture overlay is now logged
 ([the capture log](config-migration-to-prism.md#the-capture-log)).
 
-**A capture never records one** ([PP-D15](../design/providers-and-profiles-redesign.md#PP-D15),
+**A capture never records one** ([PP-D15](#PP-D15),
 ruled 2026-10-11). `yolo config capture` and the capture at a jail's teardown refuse an in-jail
 edit at a provider key, log it in the capture log, and say so:
 
@@ -2929,7 +2961,7 @@ takes effect at once and lasts until the next boot, which renders the selection'
 the edit. A capture refuses only the unconditional keys; the model keys depend on the selection,
 which a capture does not read, so the boot decides them.
 
-**Your host copy, in a jail** ([PP-D13](../design/providers-and-profiles-redesign.md#PP-D13),
+**Your host copy, in a jail** ([PP-D13](#PP-D13),
 ruled 2026-10-11). While host management is off, your own `~/.claude/settings.json` is folded into
 the jail's as its host layer. The jail composes it without its provider keys, and the boot names
 each one it left out, with your file:
@@ -2940,11 +2972,11 @@ claude/settings: your host ~/.claude/settings.json sets env.CLAUDE_CODE_USE_BEDR
 
 A key the selection sets to the same value is not named. Under host management the host copy is
 yolo's own render, which a jail never folds in, so nothing changes there. Not reached, by
-[PP-D1](../design/providers-and-profiles-redesign.md#PP-D1): your real file, which yolo never
+[PP-D1](#PP-D1): your real file, which yolo never
 edits, and `yolo host apply`'s render of it, which obeys your own keys.
 
 **The agent's process environment, at every notch**
-([PP-D14](../design/providers-and-profiles-redesign.md#PP-D14), ruled 2026-10-11). A pack's
+([PP-D14](#PP-D14), ruled 2026-10-11). A pack's
 top-level `provider_env` names, per program bin, the object in the program's own config whose
 members are its environment variables (packs/claude: `{"claude": {"surface": "claude/settings",
 "pointer": "/env"}}`). Every provider key directly under that object is then also a **provider
@@ -3066,7 +3098,7 @@ older links.
 | <a id="oq-pt3"></a>[OQ-PT3](#oq-pt3) — a profile-gated `config-overlay` composes the provider's fact rather than restating it | A URL literal in an overlay is a second copy of a provider fact, and the two drift; `packs/zai` ships the provider and the profile and no overlay. |
 | <a id="oq-pt4"></a>[OQ-PT4](#oq-pt4) — the credential requirement follows catalog membership | Pack presence means in the dictionary; a `null`-dropped provider leaves the dictionary and the requirement together. |
 | <a id="oq-pt5"></a>[OQ-PT5](#oq-pt5) — `--timing` takes the timing meaning; `-p`/`--profile` are name-only | The overloaded parse cost two fix commits; the heuristic is deleted, not made careful. |
-| <a id="oq-pt8"></a>[OQ-PT8](#oq-pt8) — `kind: "profile"` is `{name, provider}` and nothing else | A config patch, launch flags and an env map were never a profile; as contributions gated on a profile name they live in the kinds that own those channels, and the CLI-less reachability defect goes with the body rather than being guarded. A `config` on a profile is refused with the migration named. |
+| <a id="oq-pt8"></a>[OQ-PT8](#oq-pt8) — `kind: "profile"` is `{name, provider}` and nothing else | A config patch, launch flags and an env map were never a profile; as contributions gated on a profile name they live in the kinds that own those channels, and the CLI-less reachability defect goes with the body rather than being guarded. A `config` on a profile is refused with the migration named. Superseded for `pack.toml` by [OQ-PP1](#OQ-PP1) ([RC-D69](config/rulings.md#RC-D69)): packs declare `[providers.<id>]` with aliases and `variants`, and `[[profile]]` is retired to legacy-read. |
 | <a id="oq-pt9"></a>[OQ-PT9](#oq-pt9) — everything goes to the derive, credential included | The sandbox never was the boundary: a derive already controls `mcp_servers` commands, and a fetched pack's `env` is granted in-jail exec knowingly. |
 | <a id="oq-cs1"></a>[OQ-CS1](#oq-cs1) — selection written into each agent's own key | "Activating a profile should work for all." |
 | <a id="oq-cs2"></a>[OQ-CS2](#oq-cs2) — never write the selection key when no profile is active; narrowed by [OQ-PSW2](#oq-psw2) | An interactive in-agent choice must survive the next launch. It still binds the derive, which emits nothing selection-shaped with no profile active: no default, and no tombstone. What [OQ-PSW2](#oq-psw2) narrowed is the render's old never-clear. A value yolo wrote and nobody edited is now cleared on deselect, and a value the user wrote is still kept. |
@@ -3075,10 +3107,10 @@ older links.
 | <a id="oq-sw1"></a>[OQ-SW1](#oq-sw1) — a selection outranks a host-layer value | *"Just because they're the host files doesn't mean you want them that way in the jail."* An explicit `-p` is a more specific choice than a standing host default, and the hazard [OQ-CS2](#oq-cs2) protects, an in-jail edit, still wins because it differs from the host value ([the override](#a-selection-outranks-a-host-layer-value)). |
 | <a id="oq-cs3"></a>[OQ-CS3](#oq-cs3) — core resolves no model | The derive gets the active profile and the provider entry and picks its own agent's model and fallback; `default` is an ordinary alias, not a core concept. |
 | <a id="oq-cs4"></a>[OQ-CS4](#oq-cs4)/CS7 — provider-declared flat options; core checks the key census only | "Model can't be the only config we'll want"; a validated value set is the enum mistake one layer up. |
-| <a id="oq-cs5"></a>[OQ-CS5](#oq-cs5) — `profiles` and `use_profiles` are user-scope-only | A workspace config is agent-editable and travels with the repo; it cannot steer endpoints. `use_profiles` is the `profile` key since [PP-D10](../design/providers-and-profiles-redesign.md#PP-D10), and the rule holds for it. |
+| <a id="oq-cs5"></a>[OQ-CS5](#oq-cs5) — `profiles` and `use_profiles` are user-scope-only | A workspace config is agent-editable and travels with the repo; it cannot steer endpoints. `use_profiles` became `profile` ([PP-D10](#PP-D10)) and then `active_provider` ([OQ-RC14](config/rulings.md#OQ-RC14)), and the rule holds for each. |
 | <a id="oq-cs6"></a>[OQ-CS6](#oq-cs6) — declaration is mandatory | An undeclared name is diagnosable instead of silently inert; reverses the old free-form ruling deliberately. |
 | <a id="oq-cs8"></a>[OQ-CS8](#oq-cs8) — the agent pack composes the binding in its own derive | Core stops holding an agent→protocol table; each agent declares how a selection reaches it. |
-| <a id="oq-cs9"></a>[OQ-CS9](#oq-cs9) — profiles point at a provider; no `extends` | Provider-declared option defaults already remove the duplication inheritance would fix. |
+| <a id="oq-cs9"></a>[OQ-CS9](#oq-cs9) — profiles point at a provider; no `extends` | Provider-declared option defaults already remove the duplication inheritance would fix. [OQ-BR8](#OQ-BR8) closed trap [D5](#D5) without `extends`, and [OQ-PP1](#OQ-PP1) ([OQ-RC3](config/rulings.md#OQ-RC3)) kept variants inside their provider's table (`[providers.<id>.variants.<v>]`). |
 | <a id="oq-cs10"></a>[OQ-CS10](#oq-cs10) (withdrawn → constraint) — the host notch runs the env derive | `yolo host -- claude` composes the same environment; the composition is host-launch-time, so the derive is too. |
 
 ### The credential-gate rulings
@@ -3136,7 +3168,7 @@ says "Settled in", the link is where the behavior is now described.
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
 | <a id="CN-D1"></a>CN-D1 | *Implementation decision.* `api_key_env_name` is a string or a non-empty list of distinct valid names (`packdecl.EnvNames`, one rule for manifests and user `providers`). One name keeps the string spelling on every surface; a list of several points an agent at none of them (`KeyEnvName`), so the derives read a view with the one name or none (`ProvidersForDerive`) and the pre-flight and the wire bridge read `KeyEnvName`. Picking the first of several would, for Bedrock, compose a bearer into claude's `ANTHROPIC_AUTH_TOKEN`. In a manifest, `null` and `""` read as absent, as they did while the field was a plain unvalidated string (review found the first build refusing both, fatally at boot); a user config's `""` stays refused, as it always was. Manifest names are validated now, which a pack author can meet as a new refusal | 2026-09-26 | [the credential gate](#the-credential-gate) | ✅ `TestAProviderMayListItsCredentialVariables`, `TestACredentialVariableListIsValidated`; the manifest's `null` and `""`, `TestAnEmptyOrNullCredentialVariableReadsAsAbsent` |
-| <a id="CN-D2"></a>CN-D2 | *Implementation decision.* `bedrock` claimed `AWS_BEARER_TOKEN_BEDROCK`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE` and `AWS_CONTAINER_CREDENTIALS_FULL_URI`: [`OQ-SSO7`](agent-credentials.md#sso-decision-ledger)'s three routes as the clients spell them, plus the other two of pi's four spellings ([OQ-CN4](#oq-cn4)). Since [PP-D9](../design/providers-and-profiles-redesign.md#PP-D9) (2026-09-29) a provider declaring the same `platform` and no `api_key_env_name` of its own co-claims these six (the bearer has since moved to `bedrock-key`, [the bedrock-key rulings](#the-bedrock-key-rulings)), so a user's own Bedrock provider keeps them to its agents rather than having them withheld from every process | 2026-09-26 | [the credential gate](#the-credential-gate) | ✅ `TestTheShippedBedrockProviderClaimsItsCredentialRoutes`; the platform co-claim `packload.credentialClaims` ([PP-D9](../design/providers-and-profiles-redesign.md#PP-D9)) |
+| <a id="CN-D2"></a>CN-D2 | *Implementation decision.* `bedrock` claimed `AWS_BEARER_TOKEN_BEDROCK`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE` and `AWS_CONTAINER_CREDENTIALS_FULL_URI`: [`OQ-SSO7`](agent-credentials.md#sso-decision-ledger)'s three routes as the clients spell them, plus the other two of pi's four spellings ([OQ-CN4](#oq-cn4)). Since [PP-D9](#PP-D9) (2026-09-29) a provider declaring the same `platform` and no `api_key_env_name` of its own co-claims these six (the bearer has since moved to `bedrock-key`, [the bedrock-key rulings](#the-bedrock-key-rulings)), so a user's own Bedrock provider keeps them to its agents rather than having them withheld from every process | 2026-09-26 | [the credential gate](#the-credential-gate) | ✅ `TestTheShippedBedrockProviderClaimsItsCredentialRoutes`; the platform co-claim `packload.credentialClaims` ([PP-D9](#PP-D9)) |
 | <a id="CN-D3"></a>CN-D3 | *Implementation decision.* An `env_sources` value no provider claims stays shared, delivered to every process as before. The gate scopes provider credentials; a user's other variables (`GH_TOKEN`) are not a provider's. Since [the two env sets](#the-two-env-sets-public-and-private), true of the public set only: a private value nothing claims reaches nobody ([SE-D12](#SE-D12)) | 2026-09-26 | [the credential gate](#the-credential-gate) | ✅ `TestScopeCredentialsSplitsClaimedFromShared` |
 | <a id="CN-D4"></a>CN-D4 | *Implementation decision.* The per-agent env gate (`gateFiresFor`): an agent pack's gated env reaches its own agent when that agent selected the profile; a CLI-less pack's reaches every agent that selected it; a table key naming no CLI any selected pack installs activates nothing. So `-p codex=bedrock` gives codex nothing of claude's either — "as specific as possible" — and the override pre-flight asks the same rule (`gateDelivered`) | 2026-09-26 | [the done conditions](#the-credential-gate-done-conditions) | ✅ `TestAnAgentPacksGatedEnvReachesOnlyItsOwnAgent`, `TestGateDoneConditions2And3CodexOnBedrock` |
 | <a id="CN-D5"></a>CN-D5 | *Implementation decision.* One gate function, `packload.ScopeCredentials`, with two call sites: `composePackChannel` (the jail, whose result the container and macos-user vehicles read) and `composeHostVars` (the host notch, which composes from user scope only and never went through `composePackChannel`). The same arrangement `EnvFold` and `AgentEnv` already had | 2026-09-26 | [the credential gate](#the-credential-gate) | ✅ `TestGateDoneCondition1PiOnZaiSeesNoAWS` (the jail), `TestHostGatePiOnZaiSeesNoAWS` (the host notch) |
@@ -3156,7 +3188,7 @@ says "Settled in", the link is where the behavior is now described.
 | <a id="CN-D19"></a>CN-D19 | *Implementation decision, from review.* An MCP server's `requires_env` is asked PER AGENT at boot (`loadMCPTables`): the boot's environment plus that agent's own env file, read in the file's grammar. A claimed variable never reaches the boot's environment, so the jail-wide gate had skipped such a server on every launch, even for the agent holding the key. yolo writes the entry's `${VAR}` references verbatim for the agent's own process to resolve, so the agents that hold the variable are exactly the ones whose config should name the server. `yolo check`'s entrypoint preflight still renders every embedded pack with every hydrated value and no selection, so it configures such a server for every agent; that prediction is not per agent yet | 2026-09-26 | [mcp-configuration.md](mcp-configuration.md) | ✅ `TestRequiresEnvIsEvaluatedPerAgent` (boot); `yolo check` open |
 | <a id="CN-D20"></a>CN-D20 | *Implementation decision.* For `openai-codex` only, CN-D17's clause *"pi's `enabledModels` is unchanged"* is superseded: pi's settings derive writes no `enabledModels` for it, because the extension registers exactly the declared model list and pi's "all" view there already is that list. The menu half of [OQ-CN4](#oq-cn4) for `openai-codex` is therefore the registered catalog, not `enabledModels`. Recorded as [ML-D2](../design/model-lists-and-pickers.md#ML-D2), which owns the lists | 2026-09-27 | [ML-D2](../design/model-lists-and-pickers.md#ML-D2) | ✅ `2a34a176` |
 | <a id="CN-D21"></a>CN-D21 | *Implementation decision, for [OQ-CN8](#oq-cn8).* "The user set this" is told from "yolo set this" BY VALUE, not by name: a name alone cannot tell `ANTHROPIC_MODEL=x claude` from the shared file's own `ANTHROPIC_MODEL`. Each composed value in an agent's file (gated pack env, shape vars) is written against the launcher's incoming environment: def-form `export K=${K:-'v'}` when yolo set K nowhere else, else `case "${K-}" in ''\|'<inherited>'…) export K='v' ;; esac`, overriding only an empty value or one yolo put there. The inherited values (`inheritedValues`) are the shared file's (its channel section's plain lines and its env_sources default), the container's frozen environment (read off the running container on an attach; nil on a fresh launch, whose argv carries none of the channel's names), and every other agent's composed value for K this entry (an agent started by another inherits it). A derive's tombstone unsets only an inherited value, and is not written when yolo set K nowhere else. Not remembered: a value an entry older than the current one set, which a shell that outlived two changing attaches keeps as it would any exported value. Consequence found 2026-09-30 ([NC-D68](../plans/notch-convergence.md#NC-D68)): with every line deferring to a value already set, the file's first line wins, so inside one agent's file a claimed `env_sources` value and a gated pack env value now beat that agent's shape variable for the same name, where before the plain-form shape line won. Which of yolo's own sources should win is [OQ-NC12](../plans/notch-convergence.md#7-decision-ledger), and whether the host keeps the user's value is [OQ-NC13](../plans/notch-convergence.md#7-decision-ledger) | 2026-09-28 | [the credential gate](#the-credential-gate) | ✅ `cef51809` |
-| <a id="CN-D22"></a>CN-D22 | *Implementation decision, for [OQ-CN7](#oq-cn7) (b).* A **profile-served daemon** (coined in `internal/packload/profileserved.go`) is a jail daemon that some selected pack's `env` contribution names `served_by`, where every such contribution carries a `profile` gate; aws-auth's adapter is the one shipped, and codex's OpenAI refresh adapter is not (its pointer is ungated). `jailDaemonsFor` drops one from the payload unless the credential gate's own per-agent rule (`gateFiresFor`, over `effectiveUseProfiles`) delivers one of its gates to some agent, so it gets no caller token and serves no address. Keyed on the profile NAME, as the pointer's gate was; since [`OQ-BR8`](../design/providers-and-profiles-redesign.md#8-decision-ledger) (built 2026-09-29) both key on the selected provider's `platform`, so the adapter starts for a user profile over `bedrock` and a user Bedrock provider too ([PP-D5](../design/providers-and-profiles-redesign.md#PP-D5)). The fresh container launch and the macos-user arm print `Not started: the aws-auth jail daemon, because no agent's selected provider is on platform "aws-bedrock"…`. An attach starts no daemon, so an attach whose selection needs one the running jail's frozen `YOLO_JAIL_DAEMONS` lacks takes the attach-skew disposition (restart prompt at a terminal, refusal naming `yolo stop` elsewhere, `YOLO_ALLOW_ATTACH_SKEW=1`); an unreadable container environment claims nothing missing. The host half of aws-auth, machine-wide, is unchanged. The wire bridge's half of (b) already held: its daemon is selection-lazy and publishes a route only for a selected provider (`WillServe`), pinned through the assembly by `TestBridgedLaunchComposesTheWholeStory` and `TestBridgeStagedButUnroutedIdlesAndEmitsNothing` | 2026-09-28 | [`packs/aws-auth/README.md`](../../packs/aws-auth/README.md) | ✅ `7d0af878`; re-keyed on the platform by aws-auth's `env` `platform` gate ([PP-D3](../design/providers-and-profiles-redesign.md#PP-D3)) |
+| <a id="CN-D22"></a>CN-D22 | *Implementation decision, for [OQ-CN7](#oq-cn7) (b).* A **profile-served daemon** (coined in `internal/packload/profileserved.go`) is a jail daemon that some selected pack's `env` contribution names `served_by`, where every such contribution carries a `profile` gate; aws-auth's adapter is the one shipped, and codex's OpenAI refresh adapter is not (its pointer is ungated). `jailDaemonsFor` drops one from the payload unless the credential gate's own per-agent rule (`gateFiresFor`, over `effectiveUseProfiles`) delivers one of its gates to some agent, so it gets no caller token and serves no address. Keyed on the profile NAME, as the pointer's gate was; since [`OQ-BR8`](#OQ-BR8) (built 2026-09-29) both key on the selected provider's `platform`, so the adapter starts for a user profile over `bedrock` and a user Bedrock provider too ([PP-D5](#PP-D5)). The fresh container launch and the macos-user arm print `Not started: the aws-auth jail daemon, because no agent's selected provider is on platform "aws-bedrock"…`. An attach starts no daemon, so an attach whose selection needs one the running jail's frozen `YOLO_JAIL_DAEMONS` lacks takes the attach-skew disposition (restart prompt at a terminal, refusal naming `yolo stop` elsewhere, `YOLO_ALLOW_ATTACH_SKEW=1`); an unreadable container environment claims nothing missing. The host half of aws-auth, machine-wide, is unchanged. The wire bridge's half of (b) already held: its daemon is selection-lazy and publishes a route only for a selected provider (`WillServe`), pinned through the assembly by `TestBridgedLaunchComposesTheWholeStory` and `TestBridgeStagedButUnroutedIdlesAndEmitsNothing` | 2026-09-28 | [`packs/aws-auth/README.md`](../../packs/aws-auth/README.md) | ✅ `7d0af878`; re-keyed on the platform by aws-auth's `env` `platform` gate ([PP-D3](#PP-D3)) |
 | <a id="CN-D23"></a>CN-D23 | *Implementation decision, for [OQ-CN7](#oq-cn7) (c).* The caller-token mechanism is reused (minted by `launchCallerTokens`, adopted on attach by `runningCallerTokens`, demanded by the daemon); only its delivery changes. A new env-value token `{caller_token}` (`loopholedecl.TokenCallerToken`) resolves to the `served_by` daemon's token; it is legal only as the whole value of a `profile`-gated contribution with `served_by`, because a client sends it verbatim and an ungated value reaches every process. A token some selected pack names this way is **scoped** (coined in the same file): it is exported only in the agent files its pointer reaches, as aws-auth's `AWS_CONTAINER_AUTHORIZATION_TOKEN`, and the shared file carries it as an unexported comment record in its channel section (`entrypoint.ScopedCallerTokenRecord`), which the adapter reads at boot when its environment carries none and an attach adopts. An attach that composes no use for a running token carries its record forward, so a later entry selecting `bedrock` again delivers the token the running adapter still demands. `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE` is gone from the pack: the AWS SDKs send `AWS_CONTAINER_AUTHORIZATION_TOKEN`'s value as the `Authorization` header, which "will only be used if `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE` is not set" (the AWS SDKs and Tools reference guide, container credential provider), and the boot writes no `/run/yolo/caller-tokens` file for a scoped token. What remains is a same-uid file read, as the ruling's question said | 2026-09-28 | [`packs/aws-auth/README.md`](../../packs/aws-auth/README.md) | ✅ `7d0af878` |
 | <a id="CN-D24"></a>CN-D24 | *Implementation decision, for [OQ-CN9](#oq-cn9).* The files are written by the launcher's macos-user arm, ahead of the bootstrap, through the container vehicle's own `writeAgentEnvFiles`, into `<workspace>/.yolo/home/config/yolo-agent-env/`: `entrypoint.AgentEnvDirRel` with its leading dot trimmed, which is where the bootstrap's home layout links the sandbox's `~/.config` (`DeriveDarwinHomeLayout`). "The bootstrap writes" is met by the arm that precedes it, because the writer lives in the launcher's binary and calling it from the bootstrap would need a second copy. Not on a dry run. `noteMacosUserCredentialScope` now says the other agents read theirs from their own files. NOT MEASURED on hardware: that the sandbox account reads a 0600 file the invoking user wrote relies on the workspace's inheriting ACL, as every other sidecar file does | 2026-09-28 | [the credential gate](#the-credential-gate) | ✅ `949d9430` |
 | <a id="CN-D25"></a>CN-D25 | *Implementation decision.* **The jail's credential pre-flight asks each agent whether its provider's key reaches it**, never whether the launch carries the key anywhere: the env_sources that agent receives, the shared and its own pack env, its own shape vars (`CredentialScope.DeliveredTo`, the question the region pre-flight already asked), and on a container the argv's `-e` pairs. The shell yolo was launched from reaches no process of a jail ([BR-D2](../design/bedrock-plumbing.md#BR-D2)), so a key left only there counts for an agent whose env derive copied its value into the agent's own environment (`CredentialScope.Relays`; claude's `ANTHROPIC_AUTH_TOKEN`, copilot's `COPILOT_PROVIDER_API_KEY`) and for no other, and the refusal names the variable as left in that shell and offers `env_sources`. opencode, pi and codex read the variable itself and relay nothing, so the launch-wide lookup this replaces passed a launch that started them with no key. Found by the review of opencode's active set, 2026-09-30; it predates sets. The host notch keeps the launch-wide lookup, since the agent it execs inherits that shell | 2026-09-30 | [the credential preflight](#the-credential-preflight) | ✅ `packload.ProviderCredentialGapsTo`, `checkProviderCredentials`; `TestTheJailsCredentialPreflightAsksEachAgent`, `TestAKeyOnlyInTheLaunchShellCountsOnlyForAnAgentWhoseDeriveRelaysIt`, `TestAKeyLeftInTheLaunchShellRefusesOpencodesLaunch` |
@@ -3421,6 +3453,50 @@ decisions. Code comments and sibling docs cite these ids.
 | <a id="PI-D8"></a>PI-D8 | **Declaration readers that look a provider up by name follow the pack-layer `inherits`.** The region variables a selected provider reads are a declaration fact (`region_env_name`), not a composed one, so the reader that lists a selected provider's region variables (`unknownlaunchenv.go`) takes the parent's when the child declares none. The region pre-flight keys on platform and is unchanged. | 2026-11-10 | ✅ `inheritedRegionEnvName` in `internal/cli/run/unknownlaunchenv.go`; `TestAnInheritingProviderTakesItsParentsRegionVariables` |
 | <a id="PI-D9"></a>PI-D9 | **`yolo config why`/`dump` origin for inherited values is backlogged**, not built: those commands read config layers, not the composed table, so showing "inherited from bedrock" needs a composed-table origin trace they do not have. | 2026-11-10 | [BACKLOG](../plans/BACKLOG.md) |
 
+### The provider-and-profile redesign rulings
+
+These rows carry the rulings of the retired provider-and-profile redesign
+(`providers-and-profiles-redesign.md`, graduated 2026-12-03 and deleted; its implementation
+decisions, `PP-D1` to `PP-D15`, are [below](#the-provider-and-profile-redesign-build-ledger)).
+
+| ID | Ruling | Date | Built |
+| :--- | :--- | :--- | :--- |
+| <a id="OQ-BR8"></a><a id="D5"></a>[OQ-BR8](#OQ-BR8) | **Maintainer ruling:** a provider fact keys on the provider, in each agent's derive, never on the profile's name. *"just because you have a differently named profile here doesn't mean that things should happen differently. So we need to fix this bug. Like you need to be able to define your own and get the same behavior."* Closes trap **D5**, where a second profile over one provider silently lost every name-gated fact. A user-defined provider gets the same behavior through [OQ-BR2](#OQ-BR2)'s marker | 2026-09-29 | ✅ [PP-D2](#PP-D2) to [PP-D6](#PP-D6) |
+| <a id="OQ-BR2"></a>[OQ-BR2](#OQ-BR2) | **Maintainer ruling:** the marker is a declared provider field, `platform` (for example `"platform": "aws-bedrock"`), open vocabulary, unknown values inert, accepted by both `internal/packdecl` and `knownProviderKeys`; a derive recognizes a provider by it, never by a name | 2026-09-29 | ✅ [PP-D7](#PP-D7) |
+| <a id="OQ-PP1"></a>[OQ-PP1](#OQ-PP1) | **Answered by [OQ-RC3](config/rulings.md#OQ-RC3)'s ruling** (2026-10-25, the owner taking the leaning: *"B: the common case is one name, and the rare case keeps the profile that already works"*) **and extended by [RC-D68](config/rulings.md#RC-D68) and [RC-D69](config/rulings.md#RC-D69)** (2026-11-03). A provider is selectable directly by its own name (or its `name` / `alias`) and starts on its `model`; a variant (`[providers.<id>.variants.<v>]`) is a second configuration of one provider (different model or `via`), selected as `<provider>/<variant>` or its own top-level `name`; every collision is fatal; `native` leaves an agent to its own login. Packs declare `[providers.<id>]`, same-named shipped profiles are deleted, `[[profile]]` in `pack.toml` is retired (read as legacy spelling for the migration window), and `active_provider` replaces `profile` ([OQ-RC14](config/rulings.md#OQ-RC14)) | 2026-10-25 | ✅ `4d96756cb` (`config.SelectableProfiles`, `TestActiveProviderSelectsProviderVariantAndAlias`); extended 2026-11-03 in `5d2499271` (`providers.*.name`, `variants.*.name`/`.alias`, `[providers.<id>]` in packs, `[[profile]]` retired) |
+| <a id="OQ-PP2"></a>[OQ-PP2](#OQ-PP2) | **Answered by [OQ-BR1](../design/bedrock-plumbing.md#decision-ledger)'s ruling** (2026-09-29, the maintainer: *"by default we should pick the right thing, the native by default, but we should allow configurations to force the bridge"*) **and [OQ-WG2](../design/wire-bridge-gateway.md#decision-ledger)'s** (2026-09-25: *"this should be a property of the profile"*). The transport is derived per agent (a native client for the provider's `platform` or endpoints, else the bridge), and a profile's or variant's `via` forces the bridge. No provider declares a per-agent table, which also keeps agent knowledge out of providers ([OQ-CS8](#oq-cs8)) | 2026-09-30 | ✅ native Bedrock derives ([BR-D9](../design/bedrock-plumbing.md#BR-D9) to [BR-D14](../design/bedrock-plumbing.md#BR-D14)); `bedrock-bridge` ([BR-D16](../design/bedrock-plumbing.md#BR-D16)), carrying every agent through the bridge ([WG-I39](../design/wire-bridge-gateway.md#WG-I39)) |
+| <a id="OQ-PP3"></a>[OQ-PP3](#OQ-PP3) | **Answered by [OQ-AP3](../design/active-provider-sets.md#11-decision-ledger)'s ruling** (2026-09-29, the maintainer: *"if you don't direct it at a specific agent, then we should print out a message showing you … these will only get the first one and the others will be ignored"*). A bare `-p X` names, on one launch line, each agent it does not reach, and never refuses, so a jail with several agents still launches | 2026-09-30 | ✅ `packload.ProfileDisclosure.Warnings`, pinned by `TestABareProfileNamesEveryAgentItDoesNotReachOnOneLine`, `TestTheUnreachedAgentsOfOneProfileShareOneLine`, and `TestNoteUseProfilesWarnsWhereTheSelectionReachesNothing` |
+
+**Rejected, so nobody proposes them again:** matching providers by name in derives (stringly-typed;
+breaks for a user's own Bedrock provider under another name); inferring Bedrock from "has `region`
+and no `endpoints`" (fails when a provider declares neither); placing a service name in `wire_api`
+(Bedrock is a platform, not a wire protocol — [OQ-PT1](#oq-pt1)) or in `endpoints` (an endpoint
+requires a `base_url` that contains a region a pack does not know); and naming the provider field
+`service` (collides with `kind: "service"` in the manifest vocabulary).
+
+### The provider-and-profile redesign build ledger
+
+The rulings and implementation decisions of the redesign, `PP-D1` to `PP-D15`, kept with their ids
+because code comments and sibling docs cite them. Each is built.
+
+| ID | Ruling / Decision | Date | Built |
+| :--- | :--- | :--- | :--- |
+| <a id="PP-D1"></a>PP-D1 | **Maintainer ruling, from a rollout review:** yolo obeys a Bedrock switch (`CLAUDE_CODE_USE_BEDROCK`) that a user wrote in their own Claude settings, and when no Bedrock provider is selected for claude, so the credential gate sends it no AWS credential, the launch prints one line naming the conflict and both fixes (`-p bedrock`, or remove the key). yolo deletes nothing it did not write: the maintainer's *"there could be any uncountable number of environment variables … that we can just like never know about"* rules deletion out; the line exists because the gate is yolo's, so the failure is yolo's to name. **The same premise read from yolo's side** (review, 2026-09-29): a switch `yolo host apply` wrote into the real file for claude's host selection is yolo's, so the next apply that stops asserting it removes it ([HC-D25](host-agent-environment.md#HC-D25)), and while it is there the line names it as yolo's write, never as the user's | 2026-09-29 | ✅ [PP-D8](#PP-D8); yolo's own write [HC-D25](host-agent-environment.md#HC-D25) |
+| <a id="PP-D2"></a>PP-D2 | *Implementation decision.* **Where each name-gated fact went.** claude's `CLAUDE_CODE_USE_BEDROCK`, in env and in `claude/settings`, into claude's own derive, set when `ctx.selected_platform` is `aws-bedrock` and the profile routes through no via service. claude's and pi's OpenAI login prelaunch into their env derives (pi gained a `yolo.env` producer), keyed on the selected provider `openai-codex`: that provider is every agent's built-in subscription provider id, which the derives already match by name, so it takes no platform. llamacpp's `CLAUDE_CODE_ATTRIBUTION_HEADER` became the provider option `attribution_header: "false"`, which claude's derive translates; only claude receives it now. aws-auth's pointer: [PP-D3](#PP-D3) | 2026-09-29 | ✅ `nativeBedrock` in `packs/claude/derive.lua` |
+| <a id="PP-D3"></a>PP-D3 | *Implementation decision.* **aws-auth's pointer rides a `platform` gate on its `env` contribution, not a composed provider row.** The pointer carries a per-launch secret (`{caller_token}`) that no composed table may hold ([What this does not license](#what-this-does-not-license)), and its `served_by` and `overridden_by` declarations live on the contribution. So `env` takes a second gate, `platform: "<p>"`, which fires for each agent whose selected provider declares that platform: the recipients a row composed into every such provider would have had. One gate per contribution, `profile` or `platform` | 2026-09-29 | ✅ aws-auth's `env` `platform` gate |
+| <a id="PP-D4"></a>PP-D4 | *Implementation decision.* **The everything profile's split is a transport check.** claude's native switch requires `ctx.via_url` empty, so a profile over the Bedrock provider with `via: "wire-bridge"` gets aws-auth's pointer and not the switch. At `yolo host`, which serves no via, the same profile falls back to claude's own client and sets the switch. Since 2026-09-30 the everything profile carries claude through the bridge's adapter route instead, on an anthropic address composed for the via ([WG-I39](../design/wire-bridge-gateway.md#WG-I39)). The via-route gate still discloses a via that carries none of an agent's requests, naming the agent's own switch for the provider's platform (`unroutedViaNotice`), and never refuses it: a Bedrock provider whose anthropic address is its own is one | 2026-09-29 | ✅ `nativeBedrock`; `unroutedViaNotice` |
+| <a id="PP-D5"></a>PP-D5 | *Implementation decision.* **One selection answers every gate.** `packload.GateSelection` carries each agent's profile and the platform of the provider it resolves to (`SelectionOf`, over the launch's own table). The credential gate builds it and hands it out (`CredentialScope.Selection`); the fold, the env-override pre-flight at both notches and `yolo check` read that one. The jail-daemon payload is decided before the channel composes, so it builds the same selection itself (`daemonSelection`), and aws-auth's adapter starts for a user profile over `bedrock` and for a user Bedrock provider | 2026-09-29 | ✅ `packload.GateSelection` |
+| <a id="PP-D6"></a>PP-D6 | *Implementation decision.* **The `profile` modifier stays; shipped packs stop using it.** A name gate still suits a variant that really is a name, and a user's local pack may carry one. `TestNoShippedPackKeysAFactOnAProfileName` fails if a shipped pack reintroduces one | 2026-09-29 | ✅ pinned by `TestNoShippedPackKeysAFactOnAProfileName` |
+| <a id="PP-D7"></a>PP-D7 | *Implementation decision.* **`platform` is shape-checked and user-scope only.** One token, no whitespace (`packdecl.PlatformProblem`, shared by the manifest and config validators). A workspace `providers.<name>.platform` is refused like `api_key_env_name`, because the platform gate decides which agents receive aws-auth's pointer. Exposed to a derive as `ctx.selected_platform`, read off the selected provider's composed row | 2026-09-29 | ✅ `packdecl.PlatformProblem` |
+| <a id="PP-D8"></a>PP-D8 | *Implementation decision.* **The switch is the agent pack's declaration.** Core names no agent's file or variable, so a program declares `platform_switches` (`{platform, surface, pointer}`); `packs/claude` declares `aws-bedrock` at `/env/CLAUDE_CODE_USE_BEDROCK` in `claude/settings`. `packload.PlatformSwitchConflicts` reads it from the user's own copy of that `readsHost` surface, on when `true`, `1`, `yes` or `on`. The line prints before the provider pre-flight on every jail arm (fresh container launch, attach, macos-user) and at `yolo host --`; it offers a declared profile over a provider of the platform with no via. It says what yolo delivers, not that the launch fails: at `yolo host` the user's own credentials may still serve claude | 2026-09-29 | ✅ `packdecl.PlatformSwitch` |
+| <a id="PP-D9"></a>PP-D9 | *Implementation decision, revised by the review the same day.* **The credential claims follow the platform.** A composed provider that declares a `platform` and no `api_key_env_name` of its own co-claims every name a same-platform provider in the composed table lists (`packload.credentialClaims`); one that lists its own keeps exactly those, and only a provider's own list is inherited. So a user's `"platform": "aws-bedrock"` provider keeps the AWS names the shipped `bedrock` claims ([CN-D2](#CN-D2)) to its agents, like the region variables, which are a platform fact too ([BR-D1](../design/bedrock-plumbing.md#BR-D1)) | 2026-09-29 | ✅ `packload.credentialClaims` |
+| <a id="PP-D10"></a>PP-D10 | **Maintainer ruling** (in chat): *"yes, let's go with your profile proposal. fire that off now."* The persistent selection became the `profile` key, mirroring `-p`/`--profile` form for form (`"bedrock"`, `{"pi": "codex", "claude": "bedrock"}`, `{"*": "bedrock", "pi": "codex"}`, and list values once [AP-D13](../design/active-provider-sets.md#AP-D13) landed). `use_profiles` is refused by name with the replacement in the message; the key stays user-scope only. Renamed `active_provider` in TOML by [OQ-RC14](config/rulings.md#OQ-RC14) | 2026-09-29 | ✅ [PP-D11](#PP-D11); list value ✅ 2026-09-30 ([AP-D13](../design/active-provider-sets.md#AP-D13)) |
+| <a id="PP-D11"></a>PP-D11 | *Implementation decision.* **One shape and one fold for both spellings, and a pair keeps its CLI beside a bare `-p`.** The key and every `-p` value lower to `config.ProfileSelection` (default and per-CLI ordered lists), and `config.FoldProfiles` / `config.ProfileTableFor` turns selections into the CLI-keyed table at every reader (jail launch, `yolo host --`, `yolo host env`, `yolo host apply`, host footer, overlay gate, `yolo check`, selection closure). Every `-p` form beats every key form for each CLI it reaches; within one source a named CLI keeps its entry and the default reaches every other CLI the selected packs install, never the command after `--`. A bare list goes whole to set-capable agents and its first entry to every other, disclosing what was narrowed | 2026-09-29 | ✅ `config.ProfileSelection`, `config.FoldProfiles`, `config.ProfileTableFor` |
+| <a id="PP-D12"></a>PP-D12 | *Implementation decision.* **The "reaches nothing" warning names the source of the selection and the spelling that undoes it there.** Reports which of [PP-D11](#PP-D11)'s two sources reached the agent (`-p` beating the config key): for the key, its file, line and column and the respelled key selecting none for that agent (or `-p <agent>=` for one launch); for `-p`, `-p <agent>=` alone. Amended 2026-10-29 with [ES-D27](../design/credential-sources-separation.md#10-decision-ledger): `yolo host -p <agent>= -- <agent>` selects none for its one command (`config.HostProfileDeselection`). In a jail, whose user config is a read-only copy, the key's spelling goes in the host's user config | 2026-10-05 | ✅ `config.ProfileDeselection`, `config.HostProfileDeselection` |
+| <a id="PP-D13"></a>PP-D13 | **Maintainer ruling** (in chat): *"Inside of JAIL, if we're not already managing the host config, I would say a profile choice does override the host settings file being imported."* At a jail, a [provider key](#provider-keys-the-selection-decides-them) that the user's own host copy sets (folded in as the host layer while host management is off) is taken out of the bytes the jail composes. The selection alone decides the key there, and the boot names each key it left out with the host file. Narrows [PP-D1](#PP-D1) at the jail only: yolo still never edits the user's real file, and nothing changes under host management or at `yolo host` | 2026-10-11 | ✅ `agentcfg.DropHostProviderKeys`, `PlatformSwitchConflict.InJail`; pinned by `TestAProfileChoiceOverridesTheImportedHostSettingsInAJail` |
+| <a id="PP-D14"></a>PP-D14 | **Maintainer ruling** (in chat): *"Yes, a Claude started from a Claude shell needs to follow the same auth path everywhere."* Every launcher of an agent, at every notch (container jail, macos-user, `yolo host`), makes the agent's provider variables (the provider keys directly under the object named by top-level `provider_env`) exactly what its selection says: values set by the selection are exported as is, unset ones are removed unless read by the selected provider itself, and Bedrock-only model ids are removed only while off Bedrock. Narrows [OQ-CN8](#oq-cn8) to non-provider variables. In a jail, written to `~/.config/yolo-agent-env/provider-keys/<agent>.sh` and sourced after the agent's env file | 2026-10-11 | ✅ `packdecl.Manifest.ProviderEnv`, `packload.CredentialScope.ProviderEnv`, `run.providerEnvFileContent`, `entrypoint.agentEnvShellFn`, `hostComposition.environ` |
+| <a id="PP-D15"></a>PP-D15 | **Maintainer ruling** (in chat, lightly cleaned up from dictation): *"we should in fact overwrite that. That's just the way precedence works… the profile should [win]… you can set your profile if you want and restarting the jail shouldn't change that… it would then be put back after the jail restart but it would persist while the jail is running and that seems more dangerous."* A provider key behaves like a managed key: the boot re-asserts the selection at every render (dropping any captured value), and a capture (`yolo config capture` and teardown capture) never records an in-jail edit at an unconditional provider key, logging it in the capture log and naming it in one line pointing at the profile | 2026-10-11 | ✅ `cli.captureProviderKeys` in `captureSurfaceAt`; pinned by `TestTheCaptureVerbNeverRecordsAProviderKey` and `TestTheTeardownCaptureNeverRecordsAProviderKey` |
+
 ## Current values
 
 Verified at `d4e435a3`. The prose
@@ -3441,8 +3517,8 @@ above explains what each is for; this table is the only place the exact spelling
 | The `openai-codex` model list | ids `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-luna` in that order, each with a `[1m]` variant at 1,000,000 tokens after it; declared as `models` (alias = id) plus `model_options` facts `order`, `name`, `description`, `context_window`, `long_context_window` | `packs/codex-auth/pack.toml` |
 | pi's copy of that list | `~/.pi/agent/yolo-openai-codex-models.json`, the computed surface `pi/codex-models`: `{"models": [{"id", "base", "name", "contextWindow"}, …], "enforce": <bool>}`, `enforce` being the switch of the profile that governs `openai-codex` (`piEnforceFor`); `{}` for an empty list. Read by the openai-auth extension at load, which refuses an unlisted id only when `enforce` is `true`. `yolo host apply` renders it at the host notch too, over the configured profile ([OQ-HC1](host-agent-environment.md#oq-hc1)) | `packs/pi/pack.toml`, `packs/pi/derive.lua`, `packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js` |
 | opencode on `openai-codex` | `provider.openai` in `~/.config/opencode/opencode.json`: `models` keyed by each listed id (`name`; `limit` `{context, input}` at the declared window, `output` 0; `id` the base for a `[1m]` variant), `options.apiKey` the literal `yolo-chatgpt-subscription-needs-the-shared-login`, `whitelist` the ids while `enforce_models` is on; no `npm`, no `baseURL`; `model`/`small_model` `openai/<id>`, `enabled_providers` `openai`. The prelaunch `--opencode-auth` writes `{"openai": {"type": "oauth", "refresh": "yolo-broker:<n>", "access", "expires", "accountId"}}` into `~/.local/share/opencode/auth.json`, keeping every other key; the plugin `~/.config/opencode/plugins/yolo-openai-auth.js` serves requests on that credential | `packs/opencode/pack.toml`, `packs/opencode/derive.lua`, `packs/opencode/home/.config/opencode/plugins/yolo-openai-auth.js`, `internal/openauthclient/opencode.go` |
-| User config keys | `providers` (merged-scope — **except the ADDRESS**), `profiles` / `profile` (user-scope-only); `use_profiles` and `agent_profiles` refused by name as old spellings of `profile` | `internal/config` |
-| Provider credential-routing scope | Every provider field that decides where a credential goes is **USER-SCOPE ONLY**: a workspace `yolo-jail.jsonc` or `yolo-jail.local.jsonc` carrying one is a fatal config error naming the field and the user config. The address, `endpoints.<protocol>.base_url`, since 2026-09-17 ([`OQ-LM3`](#oq-lm3)). Since 2026-09-28 ([OQ-NC6](../plans/notch-convergence.md#7-decision-ledger), the field list [NC-D63](../plans/notch-convergence.md#NC-D63)) also the rest of `endpoints` in any form (a protocol with no URL, a `wire_api`, a null removing an endpoint or the map), `api_key_env_name` (a value re-points the claim, a null unclaims the key so every process receives it), and a null provider or null `providers`, which remove claims. Since 2026-09-29 also `platform`, which decides which agents a pack's credential pointer reaches ([PP-D7](../design/providers-and-profiles-redesign.md#PP-D7)). Since 2026-11-10 also `inherits` (`""` included), which can change `platform` and `endpoints` ([PI-D5](#PI-D5)). `models`, `options`, `region` and `capabilities` still merge from either scope, a `region` only as one DNS label ([a region is a host-name part](#a-region-is-a-host-name-part)). The reason is the workspace file is AGENT-EDITABLE, and these fields decide where a credential and the inference behind it go. The entry-level `base_url` shorthand is refused at any scope | `internal/config/validateproviders.go` (`validateProviderCredentialScope`, `validateProviderRegion`) |
+| User config keys | `providers` (merged-scope — **except credential-routing fields**; variants under `providers.<id>.variants.<v>`), `active_provider` (user-scope-only; legacy JSONC spellings `profiles` and `profile` are read during the migration window; `use_profiles` and `agent_profiles` are refused by name) | `internal/config` |
+| Provider credential-routing scope | Every provider field that decides where a credential goes is **USER-SCOPE ONLY**: a workspace config carrying one is a fatal config error naming the field and the user config. The address, `endpoints.<protocol>.base_url`, since 2026-09-17 ([`OQ-LM3`](#oq-lm3)). Since 2026-09-28 ([OQ-NC6](../plans/notch-convergence.md#7-decision-ledger), the field list [NC-D63](../plans/notch-convergence.md#NC-D63)) also the rest of `endpoints` in any form (a protocol with no URL, a `wire_api`, a null removing an endpoint or the map), `api_key_env_name` (a value re-points the claim, a null unclaims the key so every process receives it), and a null provider or null `providers`, which remove claims. Since 2026-09-29 also `platform`, which decides which agents a pack's credential pointer reaches ([PP-D7](#PP-D7)). Since 2026-11-10 also `inherits` (`""` included), which can change `platform` and `endpoints` ([PI-D5](#PI-D5)). `models`, `options`, `region` and `capabilities` still merge from either scope, a `region` only as one DNS label ([a region is a host-name part](#a-region-is-a-host-name-part)). The reason is the workspace file is AGENT-EDITABLE, and these fields decide where a credential and the inference behind it go. The entry-level `base_url` shorthand is refused at any scope | `internal/config/validateproviders.go` (`validateProviderCredentialScope`, `validateProviderRegion`) |
 | Missing-provider hatch | `YOLO_ALLOW_MISSING_PROVIDERS=1`, for the credential and the region preflights | `internal/paths` |
 | Provider inheritance | `inherits = "<parent>"` (or `""` / `null` to opt out), one level only, user-scope only; copies everything from the parent's finished composed entry except `api_key_env_name`, `name`, `alias`, `variants` and `inherits`, stripped from every composed entry; shipped `bedrock-key` inherits `bedrock` | `internal/packload/providerinherits.go`, `internal/packdecl/contributes.go`, `internal/config/validateproviders.go`, `internal/cli/run/unknownlaunchenv.go`, `packs/bedrock/pack.toml` |
 | Provider platform | `platform`, one token, open vocabulary; `aws-bedrock` is the one value read today (the claude, codex, opencode and pi derives, aws-auth's gate, the region preflight); a derive reads the selected provider's as `ctx.selected_platform` | `packdecl.PlatformProblem`, `luahook` (`selectedPlatform`) |

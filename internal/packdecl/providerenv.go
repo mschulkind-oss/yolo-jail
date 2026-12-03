@@ -5,7 +5,7 @@ package packdecl
 // program, at every notch, can make them exactly what the agent's provider selection says.
 //
 // THE FAULT IT CLOSES (maintainer ruling 2026-10-11, PP-D14 in
-// docs/design/providers-and-profiles-redesign.md: "a Claude started from a Claude shell needs to
+// docs/reference/providers.md: "a Claude started from a Claude shell needs to
 // follow the same auth path everywhere"). The per-agent env file set a provider variable only when
 // the incoming environment had none (`${VAR:-default}`, OQ-CN8's "the user's explicit value
 // wins") and said nothing about a variable the selection does not set, so a claude started from

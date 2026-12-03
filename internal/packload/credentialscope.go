@@ -722,7 +722,7 @@ func (s *CredentialScope) GrantedTo(agent string) []GrantedProvider {
 // name a provider's own `api_key_env_name` lists, and, for a provider that lists none but
 // declares a `platform`, every name a provider of the same platform lists.
 //
-// THE CLAIMS FOLLOW THE PLATFORM (PP-D9, docs/design/providers-and-profiles-redesign.md). Which
+// THE CLAIMS FOLLOW THE PLATFORM (PP-D9, docs/reference/providers.md). Which
 // variables carry a platform's credential is the platform's fact, like the region variables the
 // region pre-flight reads by platform (BR-D1): an AWS SDK reads AWS_PROFILE whichever provider
 // entry its agent was pointed at. Without this, a user's own `{"platform": "aws-bedrock"}`

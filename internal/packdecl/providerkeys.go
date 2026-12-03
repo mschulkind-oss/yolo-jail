@@ -22,7 +22,7 @@ package packdecl
 // (packs/releasedecode_test.go measures both). Every platform switch is a provider key too,
 // without being restated (PlatformSwitch.ProviderKey).
 //
-// WHERE IT REACHES (docs/design/providers-and-profiles-redesign.md). At a jail: the capture
+// WHERE IT REACHES (docs/reference/providers.md). At a jail: the capture
 // overlay, which is yolo's record of in-jail edits, and since PP-D13 (2026-10-11) the user's own
 // HOST copy as the jail imports it — the jail composes it without its provider keys, so the
 // selection decides them there; a capture never records one (PP-D15). And the program's process

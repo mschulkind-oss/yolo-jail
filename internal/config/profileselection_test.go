@@ -1,6 +1,6 @@
 package config
 
-// profileselection_test.go pins the `profile` key (docs/design/providers-and-profiles-redesign.md
+// profileselection_test.go pins the `profile` key (docs/reference/providers.md
 // PP-D10): its three forms, the one fold both it and -p go through, the precedence that fold
 // keeps, the refusal of the key it renamed, and its place in the inherited snapshots. The flag
 // half of "the key and -p say the same thing" is internal/cli's profilekeyflag_test.go, which

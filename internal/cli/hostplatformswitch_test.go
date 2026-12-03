@@ -1,6 +1,6 @@
 package cli
 
-// hostplatformswitch_test.go pins PP-D1 (docs/design/providers-and-profiles-redesign.md, ruled
+// hostplatformswitch_test.go pins PP-D1 (docs/reference/providers.md, ruled
 // 2026-09-29) at `yolo host --`: the real ~/.claude/settings.json turning on
 // CLAUDE_CODE_USE_BEDROCK while claude's selected provider is not Bedrock is named in one line
 // with both fixes, and the launch runs. Through hostMain to the exec, so deleting the call in

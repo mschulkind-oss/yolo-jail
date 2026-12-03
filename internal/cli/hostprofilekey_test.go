@@ -1,7 +1,7 @@
 package cli
 
 // hostprofilekey_test.go pins the HOST notch's call sites for the config `profile` key
-// (docs/design/providers-and-profiles-redesign.md PP-D10): `yolo host -- <cmd>` selects the
+// (docs/reference/providers.md PP-D10): `yolo host -- <cmd>` selects the
 // command's own entry, else "*" (or the string form) when a selected pack installs the command,
 // and a typed -p above both; `yolo host apply` folds "*" over every agent its packs install.
 // Each test drives the verb itself (hostMain), so deleting the key's read from

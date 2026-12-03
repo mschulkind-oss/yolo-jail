@@ -1,7 +1,7 @@
 package luahook
 
 // selectedplatform_test.go pins ctx.selected_platform (OQ-BR2,
-// docs/design/providers-and-profiles-redesign.md): the platform of the selected provider's row,
+// docs/reference/providers.md): the platform of the selected provider's row,
 // read off the table the derive is handed, so a derive recognizes Bedrock by what the provider
 // says it is rather than by its name.
 

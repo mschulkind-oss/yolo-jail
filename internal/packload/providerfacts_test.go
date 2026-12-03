@@ -1,6 +1,6 @@
 package packload
 
-// providerfacts_test.go pins OQ-BR8 (docs/design/providers-and-profiles-redesign.md, ruled
+// providerfacts_test.go pins OQ-BR8 (docs/reference/providers.md, ruled
 // 2026-09-29) end to end, through the credential gate every vehicle reads (ScopeCredentials),
 // which runs each agent's real env derive over the shipped packs: every provider fact that
 // used to be gated on a profile NAME keys on the PROVIDER now, so a second profile over a

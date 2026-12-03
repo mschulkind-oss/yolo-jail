@@ -142,8 +142,8 @@ func TestEveryShippedListenPointerNamesADaemonThatDeclaresOne(t *testing.T) {
 // (the SSO design's build step 4; [agent-credentials.md](../docs/reference/agent-credentials.md#sso-backed-bedrock-credentials-aws-auth)).
 //
 // The gate is the PROVIDER'S PLATFORM, "aws-bedrock"
-// ([`OQ-BR8`](../docs/design/providers-and-profiles-redesign.md#8-decision-ledger), ruled 2026-09-29,
-// with [`OQ-BR2`](../docs/design/providers-and-profiles-redesign.md#8-decision-ledger)'s marker), which is
+// ([`OQ-BR8`](../docs/reference/providers.md#OQ-BR8), ruled 2026-09-29,
+// with [`OQ-BR2`](../docs/reference/providers.md#OQ-BR2)'s marker), which is
 // what lets one pointer serve every consumer and every name: `-p bedrock`, a user's own profile
 // over that provider, and a user's own provider declaring the platform. It was the profile NAME
 // `bedrock`, which a second profile over the same provider lost (trap D5). An UNGATED

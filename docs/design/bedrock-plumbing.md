@@ -35,11 +35,11 @@ runtime directly and through the wire bridge (the MEASURED live line below). Rew
   2026-09-29, [BR-D20](#BR-D20) to [BR-D26](#BR-D26)) an agent with no region is first given its
   credential profile's region from the host's `~/.aws/config`, corrected the same day by a review
   in those rows and in [BR-D2](#BR-D2). Build step 2's marker
-  ([OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger), `packdecl.PlatformProblem` and
+  ([OQ-BR2](../reference/providers.md#OQ-BR2), `packdecl.PlatformProblem` and
   `ctx.selected_platform`): the `bedrock` provider declares `"platform": "aws-bedrock"`. Step 6's
-  D5 half ([OQ-BR8](providers-and-profiles-redesign.md#8-decision-ledger)): claude's switch and aws-auth's
+  D5 half ([OQ-BR8](../reference/providers.md#OQ-BR8)): claude's switch and aws-auth's
   pointer key on that platform, and a user's own Bedrock provider co-claims the AWS credential
-  names ([PP-D9](providers-and-profiles-redesign.md#PP-D9), `packload.credentialClaims`). The credential
+  names ([PP-D9](../reference/providers.md#PP-D9), `packload.credentialClaims`). The credential
   half, [`agent-credentials.md`](../reference/agent-credentials.md#sso-backed-bedrock-credentials-aws-auth), is built.
 - Built 2026-09-29, build step 2 ([OQ-BR9](#decision-ledger), [OQ-BR1](#decision-ledger); [§12](#12-what-i-would-build-in-order)
   steps 3 to 5 and 8.2): the provider moved into its own pack, `packs/bedrock`, which originally
@@ -105,7 +105,7 @@ names what is open there.
 | 1 | [`providers.md`](../reference/providers.md#deselection-clear-what-yolo-wrote-keep-what-the-user-wrote) | what happens to the model id yolo wrote when you drop a profile ([OQ-PSW2](../reference/providers.md#oq-psw2), [OQ-PSW4](../reference/providers.md#oq-psw4)) | 2026-09-25 |
 | 2 | this doc | one Bedrock provider, and what you type ([OQ-BR9](#decision-ledger) with [OQ-BR1](#decision-ledger)) | 2026-09-29, built |
 | 3 | [`providers.md`'s credential gate](../reference/providers.md#the-credential-gate) | which credentials and env a profile lets through to which agent ([OQ-CN6](../reference/providers.md#oq-cn6) with [OQ-CN2](../reference/providers.md#oq-cn2) first) | 2026-09-26 |
-| 4 | [`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md) | what a provider and a profile should mean ([OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger), then [OQ-BR8](providers-and-profiles-redesign.md#8-decision-ledger), then the PP questions) | all settled and built ([OQ-PP1](providers-and-profiles-redesign.md#8-decision-ledger) via [OQ-RC3](../reference/config/rulings.md#OQ-RC3)) |
+| 4 | [`providers.md`'s redesign rulings](../reference/providers.md#the-provider-and-profile-redesign-rulings) | what a provider and a profile should mean ([OQ-BR2](../reference/providers.md#OQ-BR2), then [OQ-BR8](../reference/providers.md#OQ-BR8), then the PP questions) | graduated 2026-12-03 ([OQ-PP1](../reference/providers.md#OQ-PP1) via [OQ-RC3](../reference/config/rulings.md#OQ-RC3)) |
 | 5 | [`model-lists-and-pickers.md`](model-lists-and-pickers.md) | which models each picker shows, and which yolo picks ([OQ-ML2](model-lists-and-pickers.md#16-decision-ledger) first) | [OQ-ML1](model-lists-and-pickers.md#16-decision-ledger), [OQ-ML2](model-lists-and-pickers.md#16-decision-ledger): 2026-09-29; the MM questions open |
 | 6 | [`wire-bridge-gateway.md`](wire-bridge-gateway.md) | how the bridge signs, and sending all traffic through it ([OQ-WG1](wire-bridge-gateway.md#decision-ledger) first) | 2026-09-25 |
 | 7 | [`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles) | web search on Bedrock profiles | GRADUATED, 2026-12-03 ([OQ-BR21](../reference/mcp-configuration.md#OQ-BR21), [OQ-BR22](../reference/mcp-configuration.md#OQ-BR22): 2026-09-29; [BWS-D1](../reference/mcp-configuration.md#BWS-D1)–[BWS-D3](../reference/mcp-configuration.md#BWS-D3): 2026-12-02, designer decisions) |
@@ -121,8 +121,8 @@ First, two words, as [`providers.md`](../reference/providers.md) defines them:
   the profile `bedrock` for every agent in the launch, and `-p codex=bedrock` picks it for codex
   alone.
 
-Whether yolo should keep both concepts is
-[`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md)'s question.
+Whether yolo should keep both concepts is settled in
+[`providers.md`'s redesign rulings](../reference/providers.md#the-provider-and-profile-redesign-rulings).
 
 1. **One endpoint family, `bedrock-runtime`** ([DIR-BR3](#DIR-BR3)). Mantle, AWS's other
    OpenAI-compatible endpoint, is not shipped, so no name has to say which one.
@@ -208,7 +208,7 @@ route, and for agy it writes nothing. claude's
 - how all-traffic mode is switched on, [OQ-WG2](wire-bridge-gateway.md#decision-ledger), and which
   native-client agents get a bridge route, [OQ-WG5](wire-bridge-gateway.md#decision-ledger);
 - whether transport becomes a first-class provider fact,
-  [OQ-PP2](providers-and-profiles-redesign.md#8-decision-ledger), which may later subsume this.
+  [OQ-PP2](../reference/providers.md#OQ-PP2), which may later subsume this.
 
 ---
 
@@ -295,13 +295,13 @@ Only the parts of the built provider system that Bedrock lands on. MEASURED at `
   bearer claimed by `bedrock-key`) and a profile `bedrock` selecting it. It is
   [the worked example](../reference/providers.md#two-channels-split-by-payload-type) in
   `providers.md`. ⚠ **Changed 2026-09-29**, after the measurements above: the provider declares
-  `"platform": "aws-bedrock"` ([OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger)) and
+  `"platform": "aws-bedrock"` ([OQ-BR2](../reference/providers.md#OQ-BR2)) and
   `region_env_name`, the region refusal's variables ([OQ-BR6](#decision-ledger), [BR-D1](#BR-D1)).
   `CLAUDE_CODE_USE_BEDROCK`, which a profile-gated `env` and `config-overlay` pair set, is now
   set by claude's own derive, in env and in `claude/settings`, whenever claude's provider
   declares that platform and routes through no via service; `packs/aws-auth` gates its
   credential pointer on the platform, not on the profile name `bedrock`
-  ([OQ-BR8](providers-and-profiles-redesign.md#8-decision-ledger), [PP-D2 to PP-D4](providers-and-profiles-redesign.md#PP-D2)).
+  ([OQ-BR8](../reference/providers.md#OQ-BR8), [PP-D2 to PP-D4](../reference/providers.md#PP-D2)).
   ⚠ **Changed again 2026-09-29, by build step 2**: the provider and its profile left packs/claude
   for `packs/bedrock`, which lists models ([BR-D6](#BR-D6), [BR-D15](#BR-D15)).
 - **Only the claude derive reads `region`**, mapping `p.region` to `AWS_REGION`. The `Region`
@@ -440,7 +440,7 @@ The shipped entries come from a built-in pack, ruled 2026-09-25
 ([OQ-BR3](model-lists-and-pickers.md#16-decision-ledger)). How a pack carries object-form entries with a
 `vendor` is [`model-lists-and-pickers.md`](model-lists-and-pickers.md)'s. A derive recognizes
 the provider as Bedrock without matching its name by its `platform`
-([OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger), ruled and built 2026-09-29: the derive reads
+([OQ-BR2](../reference/providers.md#OQ-BR2), ruled and built 2026-09-29: the derive reads
 `ctx.selected_platform`), so the native derives are unblocked.
 
 ```jsonc
@@ -482,7 +482,7 @@ It sets which ids the built-in pack targets ([OQ-BR3](model-lists-and-pickers.md
 makes `-p codex=bedrock` the ordinary gesture, which
 [OQ-BR4](../reference/providers.md#oq-br4)'s ruling (*"no I don't want it to leak"*) makes
 safe, and which is built (2026-09-26). The provider must not declare `web_search`, since on runtime that is false.
-[OQ-PP2](providers-and-profiles-redesign.md#8-decision-ledger) may later reshape providers, and does not
+[OQ-PP2](../reference/providers.md#OQ-PP2) may later reshape providers, and does not
 block this.
 
 ### 6.2 What each derive emits
@@ -867,7 +867,7 @@ R6 to R11 moved with the bridge, model-list and search designs.
 ## 12. What I would build, in order
 
 1. ~~Fix D1~~: done 2026-09-15.
-2. ~~**Rule [OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger)**, whose marker the native derives
+2. ~~**Rule [OQ-BR2](../reference/providers.md#OQ-BR2)**, whose marker the native derives
    key on~~: ruled and built 2026-09-29, the provider field `platform`, which a derive
    reads as `ctx.selected_platform`.
 3. ~~**The `bedrock` pack**~~: built 2026-09-29 ([BR-D6](#BR-D6), [BR-D7](#BR-D7),
@@ -875,14 +875,14 @@ R6 to R11 moved with the bridge, model-list and search designs.
    [MM-D32](model-lists-and-pickers.md#MM-D32)). The runtime provider,
    its two profiles, the model list and a README that dates each id's source. Its provider declares `"platform": "aws-bedrock"` and
    `region_env_name`, so claude's switch, aws-auth's pointer and the region refusal followed the
-   provider into the new pack ([BR-D1](#BR-D1), [PP-D2](providers-and-profiles-redesign.md#PP-D2)).
+   provider into the new pack ([BR-D1](#BR-D1), [PP-D2](../reference/providers.md#PP-D2)).
 4. ~~**The codex binding**~~: built 2026-09-29 ([BR-D12](#BR-D12)); `codex doctor` has not run it.
 5. ~~**The opencode and pi native bindings**~~: built 2026-09-29 ([BR-D13](#BR-D13),
    [BR-D14](#BR-D14)), each with a provenance comment naming the version read.
 6. **Close the gate leaks**, per [`providers.md`'s credential gate](../reference/providers.md#the-credential-gate) and
-   [`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md). The D2 half is
+   [redesign rulings](../reference/providers.md#the-provider-and-profile-redesign-rulings). The D2 half is
    BUILT (2026-09-26, the credential gate); the D5 half is BUILT too (2026-09-29,
-   [OQ-BR8](providers-and-profiles-redesign.md#8-decision-ledger)).
+   [OQ-BR8](../reference/providers.md#OQ-BR8)).
 7. ~~**The hand-written API-key provider and mantle recipes** in the user guide, with P1 stated where users hit it.~~ Documented in [the providers and models guide](../../userguide/guides/providers-and-models.md#use-a-manual-bedrock-api-key-provider), with the endpoint/model pairing, credential boundary and current route limits.
 8. **The direction**, once [OQ-BR9](#decision-ledger) rules:
    1. the signer ([`wire-bridge-gateway.md`](wire-bridge-gateway.md));
@@ -976,7 +976,7 @@ delivers [`OQ-BR1`](#decision-ledger)'s *"through the wire bridge where it has n
 | OQ-BR7 | **Moot under DIR-BR3**: one family, so no `endpoint_family` field. The leaning (its own field) had nothing left to decide | 2026-09-25 | [§6.1](#61-the-provider-shape-one-bedrock-provider-or-two) |Nothing to build: no such field exists |
 | OQ-BR5 | **Both: pi's native Converse, and a bridge version.** *"native converse is just basically the pi agent's native which we're supplying for all the others and then also there will be the bridge version because I'm sure there will be some different features we can offer and we're just going to want to support both as fully as possible."* Its premise: a hand-written API-key provider would leave pi needing a bearer because of yolo, not AWS (INFERRED); pi-ai 0.87.1 ships the built-in (SOURCED) | 2026-09-25 | [§6.2](#62-what-each-derive-emits) (native); [`wire-bridge-gateway.md`](wire-bridge-gateway.md) (bridge). Design consequence, not part of the ruling: no canonical Converse `wire_api` is coined, and the bridge version speaks OpenAI chat-completions ([§9](#9-non-goals)); since 2026-10-08 it speaks Converse instead, an implementation decision ([`wire-bridge-gateway.md` WG-I49](wire-bridge-gateway.md#WG-I49)) | The bridge version: 2026-10-08, [`wire-bridge-gateway.md` WG-I48](wire-bridge-gateway.md#WG-I48) and [WG-I49](wire-bridge-gateway.md#WG-I49), not run against AWS |
 | OQ-BR6 | **As its leaning:** *"Refuse only when the provider declares no region AND no AWS_REGION / AWS_DEFAULT_REGION is in the composed jail environment — both of which yolo can see at launch. Anything beyond that (an ~/.aws/config region) is unproven, and unproven emits nothing."* Its re-ask was answered by [BR-DIR1](#BR-DIR1) | 2026-09-25 | [§8](#8-behaviour-this-design-fixes) | ✅ 2026-09-29: `packload.ProviderRegionGaps` and `ProviderRegionRefusal`, called at every notch; the review's fixes [BR-D1](#BR-D1), [BR-D4](#BR-D4), [BR-D5](#BR-D5) and the config-ref entry (`TestEveryProviderContributionFieldIsDocumented`); pinned by `TestCheckProviderCredentialsAsksForTheRegion`. The `~/.aws/config` region counts since [BR-DIR1](#BR-DIR1) |
-| <a id="BR-D1"></a>BR-D1 | *Implementation decision, revised 2026-09-29 by the review.* **The requirement keys on the provider's `platform`; a pack declares the platform's region variables with `region_env_name`.** Every selected provider whose composed entry declares a platform some selected pack declares variables for (on a provider of that platform, which packdecl refuses without a `platform` beside it) requires a region from those variables. the `bedrock` provider declares `AWS_REGION` and `AWS_DEFAULT_REGION` for `aws-bedrock` (in packs/claude when this was built, in packs/bedrock since [BR-D15](#BR-D15)), so a user's own `providers.bedrock-eu` with `"platform": "aws-bedrock"` is required a region without restating them. Core names no provider, no platform and no AWS variable. The first build made the field a per-provider opt-in on the premise that the marker was [OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger)'s open question; [OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger) was ruled the same day, so a user's Bedrock provider got the credential and derive behavior and never the refusal, and the review found it. A user's `providers` entry declares a platform, not its variables, so a user provider whose platform no selected pack declares variables for carries none | 2026-09-29 | [§8](#8-behaviour-this-design-fixes) | ✅ `packload.regionRequirements`; pinned by `TestTheRegionRequirementKeysOnThePlatform` |
+| <a id="BR-D1"></a>BR-D1 | *Implementation decision, revised 2026-09-29 by the review.* **The requirement keys on the provider's `platform`; a pack declares the platform's region variables with `region_env_name`.** Every selected provider whose composed entry declares a platform some selected pack declares variables for (on a provider of that platform, which packdecl refuses without a `platform` beside it) requires a region from those variables. the `bedrock` provider declares `AWS_REGION` and `AWS_DEFAULT_REGION` for `aws-bedrock` (in packs/claude when this was built, in packs/bedrock since [BR-D15](#BR-D15)), so a user's own `providers.bedrock-eu` with `"platform": "aws-bedrock"` is required a region without restating them. Core names no provider, no platform and no AWS variable. The first build made the field a per-provider opt-in on the premise that the marker was [OQ-BR2](../reference/providers.md#OQ-BR2)'s open question; [OQ-BR2](../reference/providers.md#OQ-BR2) was ruled the same day, so a user's Bedrock provider got the credential and derive behavior and never the refusal, and the review found it. A user's `providers` entry declares a platform, not its variables, so a user provider whose platform no selected pack declares variables for carries none | 2026-09-29 | [§8](#8-behaviour-this-design-fixes) | ✅ `packload.regionRequirements`; pinned by `TestTheRegionRequirementKeysOnThePlatform` |
 | <a id="BR-D2"></a>BR-D2 | *Implementation decision.* **"The composed jail environment" is what reaches the agent.** In a jail that is env_sources, a selected pack's env, the profile's provider environment and, on a container, the argv's `-e` pairs, and never the shell yolo was launched from, which no backend forwards and nothing relays a region out of. A region found only in that shell is named in the refusal as not delivered. At `yolo host` the exec'd environment includes that shell, so it counts there, and an env_sources `null` removing `AWS_REGION` removes it. *Kept through the region fill, 2026-09-29, from the review:* the first build of [BR-DIR1](#BR-DIR1) gave the jail's agent the file's region over a region variable, or read the default profile over an `AWS_PROFILE`, left in that shell, so `AWS_REGION=ap-south-1 AWS_PROFILE=prod yolo -p bedrock -- claude` ran in the default profile's region, disclosed as chosen "since nothing names another". Such a variable is now `RegionFileSource.Stranded` at the jail notch: the file is not read, and the refusal names it, offering to deliver the profile through env_sources. Relaying the shell's value into the jail was the other option, and was not built: nothing relays that shell, by this row. `AWS_PROFILE=default` there names the profile read anyway, and a profile aws-auth serves decides first | 2026-09-29 | [§8](#8-behaviour-this-design-fixes) | ✅ each notch's `RegionAsk` lookup; per agent since [BR-D4](#BR-D4); pinned by `TestARegionOnlyInTheLaunchShellIsNamedAndNotCounted`, and through the fill by `TestTheRegionFillLeavesTheLaunchShellsChoiceToTheRefusal` and `TestAJailLaunchDoesNotReplaceARegionOrProfileLeftInTheLaunchShell` |
 | <a id="BR-D3"></a>BR-D3 | *Implementation decision.* **The refusal is the provider pre-flight's second half and honors its hatch**, `YOLO_ALLOW_MISSING_PROVIDERS=1`, as a loud continuation. It runs wherever the credential half runs, so no arm can ask one question without the other. The one launch that may need the hatch is an agent that does read a region the refusal cannot count, such as an `~/.aws/config` one | 2026-09-29 | [§8](#8-behaviour-this-design-fixes) | ✅ `ProviderRegionRefusal`; pinned by `TestTheRegionRefusalHonorsTheProviderHatch` |
 | <a id="BR-D4"></a>BR-D4 | *Implementation decision, from the review.* **The region is asked of each agent on the provider.** The first build answered "is a region delivered" through the launch-wide lookup, which counts a value reaching any process; since the credential gate, delivery is per agent, so claude on `bedrock` and codex on a profile whose gated env gives codex alone `AWS_REGION` passed, and claude started with none. `ProviderRegionGaps` takes one ask per agent whose profile selects a provider, each answered from what reaches that agent (the env_sources the gate delivers to it, the shared pack env, its own gated env and shape vars, `CredentialScope.DeliveredTo`, and on a container the argv's `-e` pairs), and the refusal names the agents that receive none | 2026-09-29 | [§8](#8-behaviour-this-design-fixes) | ✅ `packload.RegionAsk`; pinned by `TestTheRegionIsAskedOfEachAgentOnTheProvider` |
@@ -1018,8 +1018,8 @@ links.
 
 | Moved | Home | Notes |
 | :--- | :--- | :--- |
-| <a id="OQ-BR2"></a>[OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger), the Bedrock marker (the `service` field), and the former section 6.2 | [`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md) | ruled 2026-09-29 as the field `platform`, and built |
-| <a id="OQ-BR8"></a>[OQ-BR8](providers-and-profiles-redesign.md#8-decision-ledger), does a gate key on the name or the provider, and trap D5 | [`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md) | [OQ-BR4](../reference/providers.md#oq-br4)'s other direction |
+| <a id="OQ-BR2"></a>[OQ-BR2](../reference/providers.md#OQ-BR2), the Bedrock marker (the `service` field), and the former section 6.2 | [`providers.md`](../reference/providers.md#the-provider-and-profile-redesign-rulings) | ruled 2026-09-29 as the field `platform`, and built |
+| <a id="OQ-BR8"></a>[OQ-BR8](../reference/providers.md#OQ-BR8), does a gate key on the name or the provider, and trap D5 | [`providers.md`](../reference/providers.md#the-provider-and-profile-redesign-rulings) | [OQ-BR4](../reference/providers.md#oq-br4)'s other direction |
 | <a id="OQ-BR4"></a>[OQ-BR4](../reference/providers.md#oq-br4), the wide env gate, trap D2 and done-condition 3 | [`providers.md`'s credential gate](../reference/providers.md#the-credential-gate) | ruled 2026-09-25: no leak, *"as specific as possible"*; the all-traffic direction it spawned is [DIR-WG1](wire-bridge-gateway.md#DIR-WG1) |
 | <a id="OQ-BR3"></a>[OQ-BR3](model-lists-and-pickers.md#16-decision-ledger), <a id="OQ-BR12"></a>[OQ-BR12](model-lists-and-pickers.md#16-decision-ledger), <a id="OQ-BR13"></a>[OQ-BR13](model-lists-and-pickers.md#16-decision-ledger), <a id="OQ-BR14"></a>[OQ-BR14](model-lists-and-pickers.md#16-decision-ledger), <a id="OQ-BR15"></a>[OQ-BR15](model-lists-and-pickers.md#16-decision-ledger); parts 5 to 8 of the former section 6.6; done-conditions 8 to 10; R8 and R9; the "no model catalog" non-goal | [`model-lists-and-pickers.md`](model-lists-and-pickers.md) | [OQ-BR3](model-lists-and-pickers.md#16-decision-ledger) ruled 2026-09-25: a built-in pack picks the models |
 | <a id="OQ-BR10"></a>[OQ-BR10](wire-bridge-gateway.md#decision-ledger), <a id="OQ-BR16"></a>[OQ-BR16](wire-bridge-gateway.md#decision-ledger), <a id="OQ-BR17"></a>[OQ-BR17](wire-bridge-gateway.md#decision-ledger), <a id="OQ-BR18"></a>[OQ-BR18](wire-bridge-gateway.md#decision-ledger); the signer and everything-profile routing (parts 3 and 4 of the former section 6.6); the Claude-subscription route (former section 6.8); done-condition 6; R6 and R7 | [`wire-bridge-gateway.md`](wire-bridge-gateway.md) | all ruled 2026-09-24 |

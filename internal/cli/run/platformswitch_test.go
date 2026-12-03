@@ -1,6 +1,6 @@
 package run
 
-// platformswitch_test.go pins PP-D1 (docs/design/providers-and-profiles-redesign.md, ruled
+// platformswitch_test.go pins PP-D1 (docs/reference/providers.md, ruled
 // 2026-09-29) at the jail notch: when the user's own ~/.claude/settings.json turns on
 // CLAUDE_CODE_USE_BEDROCK and claude's selected provider is not Bedrock, so the credential gate
 // sends claude no Bedrock credential, every arm prints ONE line naming the conflict and both fixes,

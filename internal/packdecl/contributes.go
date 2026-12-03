@@ -958,7 +958,7 @@ type Contribution struct {
 	ProviderInherits string `json:"inherits,omitempty"`
 	// Platform is WHAT SERVICE this provider is — "aws-bedrock" for Amazon Bedrock — so a
 	// derive can recognize the service without matching the provider's NAME
-	// (docs/design/providers-and-profiles-redesign.md OQ-BR2, ruled 2026-09-29). It is the
+	// (docs/reference/providers.md OQ-BR2, ruled 2026-09-29). It is the
 	// one fact a provider with no endpoint can offer about itself: Bedrock's clients compose
 	// their own URL from a region, so there is no URL to recognize it by either.
 	//
@@ -975,7 +975,7 @@ type Contribution struct {
 	// and overrides a pack's (config.knownProviderKeys), so a provider a user defines gets
 	// the behavior the shipped one does. That includes the CREDENTIAL CLAIMS: a provider that
 	// declares a platform and no api_key_env_name co-claims every name a same-platform
-	// provider lists (packload.credentialClaims; providers-and-profiles-redesign.md PP-D9).
+	// provider lists (packload.credentialClaims; docs/reference/providers.md PP-D9).
 	//
 	// ⚠ NOT `platforms` (plural, on `program` and `service`), which lists the host OS/arch
 	// pairs a build exists for. The two share a word and nothing else.
@@ -1133,7 +1133,7 @@ type Contribution struct {
 	// not write; when the switch is on and the agent's selected provider is not of that
 	// platform, the credential gate sends the agent none of that platform's credentials, and the
 	// launch says so in one line naming both fixes (a `-p` over a provider of the platform, or
-	// removing the key; docs/design/providers-and-profiles-redesign.md PP-D1). A switch the
+	// removing the key; docs/reference/providers.md PP-D1). A switch the
 	// agent's own derive wrote there at `yolo host apply` is yolo's: the line says so, and the
 	// next apply that stops asserting it removes it (docs/reference/host-agent-environment.md HC-D25).
 	// See PlatformSwitch.
@@ -2830,7 +2830,7 @@ type EnvContribution struct {
 	// 3), so an unmatched name is inert rather than an error — the same skip the
 	// config-overlay gate applies, for the same reason.
 	Profile string
-	// Platform is the PROVIDER gate (docs/design/providers-and-profiles-redesign.md OQ-BR8,
+	// Platform is the PROVIDER gate (docs/reference/providers.md OQ-BR8,
 	// ruled 2026-09-29), "" when the contribution carries none: the contribution reaches each
 	// agent whose selected profile resolves to a provider declaring this platform, whatever
 	// that profile is named and whoever declared the provider. It is how a pack's provider

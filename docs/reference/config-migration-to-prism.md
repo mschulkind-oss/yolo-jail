@@ -383,7 +383,7 @@ adopting boot over the file, or an agent rewriting the file over a baseline that
 `internal/entrypoint/providerkeys_test.go` reproduces it.
 
 **A capture never records one either**
-([PP-D15](../design/providers-and-profiles-redesign.md#PP-D15), ruled 2026-10-11: provider keys
+([PP-D15](providers.md#PP-D15), ruled 2026-10-11: provider keys
 behave like managed keys). `captureSurfaceAt`, the one capture behind `yolo config capture` and
 the fold at a jail's teardown, hands the engine every unconditional provider key a shipped pack
 declares on the surface. An in-jail edit at one is dropped from the overlay, logged in the
@@ -393,11 +393,11 @@ read, so the boot decides it. An edit made while the agent runs is not blocked (
 rereads the file): it lasts until the next boot, which renders the selection's value and names it.
 
 **Nor does the host layer, at a jail**
-([PP-D13](../design/providers-and-profiles-redesign.md#PP-D13), ruled 2026-10-11). The user's own
+([PP-D13](providers.md#PP-D13), ruled 2026-10-11). The user's own
 host copy, folded in only while host management is off, is composed without its values at the
 provider keys (`agentcfg.DropHostProviderKeys`, before the compose), and the boot names each one.
 The user's real file is never written, and the host notch is not reached, by
-[PP-D1](../design/providers-and-profiles-redesign.md#PP-D1).
+[PP-D1](providers.md#PP-D1).
 
 ### The capture log
 

@@ -12,7 +12,7 @@ import (
 // the profiles resolved, so a `platform` gate and a derive keyed on the provider both answer.
 // No served set is passed, so a pointer comes back with its declared value unresolved
 // ({listen}, {caller_token}). Since OQ-BR8 moved the provider facts out of name-gated `env`
-// into the agents' derives (docs/design/providers-and-profiles-redesign.md), the fold alone is
+// into the agents' derives (docs/reference/providers.md), the fold alone is
 // not what an agent is launched with; this is.
 func launchEnvFor(t *testing.T, packs []*packload.Pack, profiles map[string]string, agent string) map[string]string {
 	t.Helper()

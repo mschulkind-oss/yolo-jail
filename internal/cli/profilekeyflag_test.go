@@ -1,6 +1,6 @@
 package cli
 
-// profilekeyflag_test.go pins PP-D10's equation (docs/design/providers-and-profiles-redesign.md):
+// profilekeyflag_test.go pins PP-D10's equation (docs/reference/providers.md):
 // the config `profile` key mirrors -p/--profile form for form. Each row is one form written
 // both ways; the key lowers through config.ProfileSelectionOf and the argv through the run
 // path's own parse (parseRunArgs → applyProfileValue → Options.ProfileFlags), and the two must

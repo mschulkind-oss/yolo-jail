@@ -361,7 +361,7 @@ sequenceDiagram
 - The host runs the one selection function notch-convergence's item 6 builds for every host
   verb ([§4 there](../plans/notch-convergence.md#4-the-ordered-build-list)), with the launched
   agent's selection table: its `profile` entry (the key was `use_profiles` until
-  [PP-D10](providers-and-profiles-redesign.md#PP-D10)), with a typed `-p` folded in. Added packs
+  [PP-D10](../reference/providers.md#PP-D10)), with a typed `-p` folded in. Added packs
   print the cause lines a jail launch prints ([WB-D12](../reference/wire-bridge.md#wb-d12)).
 - **It lands after notch-convergence item 2**, which drops an address nothing serves at this
   notch and names it ([NC-D4](../plans/notch-convergence.md#7-decision-ledger)). That is what
@@ -522,7 +522,7 @@ caller secret that outlives every launch, which NC-D3's per-launch secret is not
 | `yolo host -- <agent>`, `yolo -p <p> host -- <agent>`, `yolo --at host …` | starts the service |
 | the host wrappers (`exec yolo host -- <bin>`, [`hostwrap.go`](../../internal/hostwrap/hostwrap.go)) | the same front door, so the same result |
 | `yolo host env` | refuses a bridged profile, naming the `yolo host -p <p> -- <agent>` spelling: an env script cannot own a service's lifetime ([OQ-HS3](#11-decision-ledger)). For the same reason it opens no credential doorway: it exports no pointer at one and names the launch that opens it ([HS-D21](#HS-D21)), and it starts no pure worker, naming each one ([HS-D29](#HS-D29)) |
-| `yolo host apply` | renders no bridged address, since a per-launch address cannot sit in a file, and says a bridged `profile` selection takes effect only through `yolo host --` or the wrappers ([OQ-HS3](#11-decision-ledger), [OQ-HC3](../reference/host-agent-environment.md#oq-hc3)), and names each pure worker, which only `yolo host --` starts ([HS-D29](#HS-D29)). The key was `use_profiles` until [PP-D10](providers-and-profiles-redesign.md#PP-D10) |
+| `yolo host apply` | renders no bridged address, since a per-launch address cannot sit in a file, and says a bridged `profile` selection takes effect only through `yolo host --` or the wrappers ([OQ-HS3](#11-decision-ledger), [OQ-HC3](../reference/host-agent-environment.md#oq-hc3)), and names each pure worker, which only `yolo host --` starts ([HS-D29](#HS-D29)). The key was `use_profiles` until [PP-D10](../reference/providers.md#PP-D10) |
 | a direct launch (an IDE, cron, a shell with no wrappers) | gets only the rendered files, so it runs on the login. claude's host status line reads the config's selection ([OQ-FT6](../reference/agent-footer.md#OQ-FT6)). At `1baf1fd4` it says `codex (bridge) · host` there (row 3 of [§2](#2-what-the-host-does-today-measured)); FT-D1 leaves a selection the host refuses out of it, so it names the login. Once the host composes a bridged selection, the line would name the bridge again while a direct launch runs on its login. That is [`agent-footer.md`](../reference/agent-footer.md)'s to settle |
 | a container jail | the caller secret, by NC-D2 (the bridge part is built, [WB-D18](../reference/wire-bridge.md#wb-d18)) |
 | a `macos-user` jail | [§4.7](#47-macos-user) |

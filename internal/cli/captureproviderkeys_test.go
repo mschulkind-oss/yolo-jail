@@ -1,6 +1,6 @@
 package cli
 
-// captureproviderkeys_test.go pins PP-D15 (docs/design/providers-and-profiles-redesign.md, the
+// captureproviderkeys_test.go pins PP-D15 (docs/reference/providers.md, the
 // maintainer's 2026-10-11 ruling: "we should in fact overwrite that. That's just the way
 // precedence works… the profile should [win]"): a capture of in-jail edits never records one at
 // a provider key. Through the two production callers of captureSurfaceAt — `yolo config

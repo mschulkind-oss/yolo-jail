@@ -103,7 +103,7 @@ func validateProviderEntries(config *jsonx.OrderedMap, errs, warns *[]string, fr
 		if r, ok := cfg.Get("region"); ok && r != nil {
 			validateProviderRegion(r, path+".region", errs)
 		}
-		// What service the provider is (OQ-BR2, docs/design/providers-and-profiles-redesign.md):
+		// What service the provider is (OQ-BR2, docs/reference/providers.md):
 		// the shape rule is packdecl's, so a user's own provider and a pack's cannot accept
 		// different spellings of one field of one composed table. The vocabulary is open, and
 		// an unknown value is inert, which is why nothing here checks it against a list.

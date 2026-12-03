@@ -267,7 +267,7 @@ end
 
 -- nativeBedrock: claude reaches the selected provider through its OWN Bedrock client, which
 -- CLAUDE_CODE_USE_BEDROCK switches on. Two facts decide it, and neither is a profile's name
--- (docs/design/providers-and-profiles-redesign.md OQ-BR8, ruled 2026-09-29: "just because you
+-- (docs/reference/providers.md OQ-BR8, ruled 2026-09-29: "just because you
 -- have a differently named profile here doesn't mean that things should happen differently"):
 --
 --   - THE PROVIDER IS BEDROCK: its `platform` says so (ctx.selected_platform, OQ-BR2). So a

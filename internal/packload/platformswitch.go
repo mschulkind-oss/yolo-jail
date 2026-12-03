@@ -1,6 +1,6 @@
 package packload
 
-// platformswitch.go is PP-D1 (docs/design/providers-and-profiles-redesign.md, a maintainer
+// platformswitch.go is PP-D1 (docs/reference/providers.md, a maintainer
 // ruling of 2026-09-29): yolo obeys a switch a user wrote in their own agent config that puts the
 // agent on a provider platform by itself — CLAUDE_CODE_USE_BEDROCK in ~/.claude/settings.json —
 // and when the agent's selected provider is not of that platform, so the credential gate sends

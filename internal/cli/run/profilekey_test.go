@@ -1,7 +1,7 @@
 package run
 
 // profilekey_test.go pins the LAUNCH's call site for the config `profile` key
-// (docs/design/providers-and-profiles-redesign.md PP-D10): the key reaches the jail's table
+// (docs/reference/providers.md PP-D10): the key reaches the jail's table
 // (YOLO_USE_PROFILES) through effectiveUseProfiles, each form delivering exactly what its -p
 // twin delivers, and every -p beating the key. Asserted on the ASSEMBLED env, the launch's
 // contract with the jail, so a merge that stopped reading the key — or read it some other way

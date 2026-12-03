@@ -1,6 +1,6 @@
 package packdecl
 
-// platform_test.go pins a provider's `platform` (docs/design/providers-and-profiles-redesign.md
+// platform_test.go pins a provider's `platform` (docs/reference/providers.md
 // OQ-BR2, ruled 2026-09-29) on the manifest decoder a launch reads packs through: what service
 // a provider is, in an open vocabulary whose only rule is its shape.
 

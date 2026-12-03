@@ -1,7 +1,7 @@
 package cli
 
 // hostprofiledeselect_test.go pins the HOST notch's "reaches nothing" warning ending
-// (docs/design/providers-and-profiles-redesign.md PP-D12): where the selection came from and
+// (docs/reference/providers.md PP-D12): where the selection came from and
 // the spelling that selects none for the command there. The host's -p takes `-p <cli>=` as a
 // jail launch does, selecting no profile for that one command over the `profile` key, so the
 // warning offers it; the key's null works here as in a jail, because the host folds the key

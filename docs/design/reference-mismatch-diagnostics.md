@@ -25,7 +25,7 @@ hatch, as built; reversible by the owner). Re-audited
 against the tree 2026-09-19 and 2026-12-03, and step 1's second half landed 2026-09-25. **Shipped: steps 1–6.**
 Steps 2, 3 and 6 are all in the provider arc — the
 selection-key validation (`86a56f6b`, renamed to `use_profiles` in `43d24e9e` and to `profile`
-per [PP-D10](providers-and-profiles-redesign.md#PP-D10)), the `wire_api` closed enum (`2ced4944`,
+per [PP-D10](../reference/providers.md#PP-D10)), the `wire_api` closed enum (`2ced4944`,
 `0f04632d`) plus the `base_url` userinfo
 refusal (`0bc29bd5`), and the credential preflight (`c77cfd05`, **with a scope deviation this doc
 owns** — see [§7](#7-sequencing-by-user-visible-payoff) step 6). Step 1 shipped in two halves:
@@ -403,7 +403,7 @@ order.)*
    serves was graded as matching nothing; they apply it now, and
    `TestLazyResolversApplyTheNeedsClosure` (`internal/cli/run`) fails without it.
 2. **Selection-key validation.** *(Written as `pack_profiles`; the key was `use_profiles` from
-   `43d24e9e`, and is `profile` since [PP-D10](providers-and-profiles-redesign.md#PP-D10).)*
+   `43d24e9e`, and is `profile` since [PP-D10](../reference/providers.md#PP-D10).)*
    **SHIPPED** — `86a56f6b` (key-namespace check), `5124dee3` (shape-check survives an
    unresolvable pack); live at `validateProfile` (`internal/config/validateprofiles.go`, whose message
    is `unknownProfileCLIMessage`) with the CLI-flag preflight at `checkProfileTargets`

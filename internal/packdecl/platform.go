@@ -1,7 +1,7 @@
 package packdecl
 
-// platform.go is the SHAPE rule for a provider's `platform` (docs/design/
-// providers-and-profiles-redesign.md OQ-BR2, ruled 2026-09-29): the one statement of what a
+// platform.go is the SHAPE rule for a provider's `platform` (docs/reference/providers.md
+// OQ-BR2, ruled 2026-09-29): the one statement of what a
 // platform value may look like, read by the manifest validator and by internal/config's check
 // of a user's own `providers.<name>.platform`, so the two layers of one composed table cannot
 // accept different spellings of one field.

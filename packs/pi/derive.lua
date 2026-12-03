@@ -2066,7 +2066,7 @@ end)
 -- writes the shared OpenAI login's view into pi's auth file (the jail), or serves it from the
 -- host credential socket (`yolo host`), so pi's built-in openai-codex provider starts logged in.
 --
--- Keyed on the PROVIDER, not the profile's name (docs/design/providers-and-profiles-redesign.md
+-- Keyed on the PROVIDER, not the profile's name (docs/reference/providers.md
 -- OQ-BR8, ruled 2026-09-29). It was a `profile: "codex"` env gate in pack.json, so a user's own
 -- profile over openai-codex launched pi with no login. openai-codex is recognized by name
 -- because it is pi's own built-in provider id, the same test the settings derive above makes
