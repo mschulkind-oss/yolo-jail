@@ -519,7 +519,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     [replacing a pack-files directory yolo made](../design/pack-files-for-agent-state.md#OQ-FS3) with
     [macos-user's stale home-root file](../reference/macos-user-home-tiers.md), and [removing a layout link whose workspace is
     gone](../design/pack-files-for-agent-state.md#OQ-FS5). Only closing a document:
-    [an unmatched-reference hatch](../design/reference-mismatch-diagnostics.md#OQ-RM4),
     [pack telemetry](../reference/pack-system.md#oq-acp4), [AWS's key pair](../design/credential-sources-separation.md#OQ-ES8),
     [stateful-surface comments](BACKLOG.md#OQ-E4), and [the upstream mise issue](../design/jail-state-separation-design.md).
 

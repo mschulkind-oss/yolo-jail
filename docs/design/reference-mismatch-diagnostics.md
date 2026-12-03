@@ -1,27 +1,32 @@
 ---
 title: "What a mistyped name does to you today"
 date: 2026-08-30
-status: in-review
+status: accepted
 tags: [packs, config, validation, diagnostics, ux, principles]
-summary: "Closing the gap between what stringly-typed-references-principle.md asks for and what the code does, written from the user's side. Today a mistyped pack name, an invented wire_api, and a plaintext credential in a base_url all return [PASS]; a mistyped KEY one line away returns [FAIL]. And a whole class of diagnostic — the bare stderr warning — is structurally excluded from the summary line users actually read (measured: 5 warnings printed, summary says 2). This is what changes, what starts failing, and what each message becomes."
-stage: DESIGN
-next: "Rule OQ-RM4 — whether an unmatched reference gets an escape hatch; the build shipped the leaning, none"
+summary: "Closing the gap between what stringly-typed-references-principle.md asks for and what the code does, written from the user's side. Today a mistyped pack name, an invented wire_api, and a plaintext credential in a base_url all return [PASS]; a mistyped KEY one line away returns [FAIL]. And a whole class of diagnostic — the bare stderr warning — is structurally excluded from the summary line users actually read (measured: 5 warnings printed, summary says 2). All six steps shipped; OQ-RM4 is settled 2026-12-03 as designer decision RM-D6 (no escape hatch, as built; reversible by the owner)."
+stage: BUILT
+next: "Graduate docs/design/reference-mismatch-diagnostics.md into docs/reference/stringly-typed-references-principle.md as its as-built section"
 ---
 
 # What a mistyped name does to you today
 
-**Status:** 2026-09-25 — all six of [§7](#7-sequencing-by-user-visible-payoff)'s steps
-are shipped; steps 4 and 5 landed 2026-09-30. MEASURED: the real binary refuses an unmatched
-`supersedes` claim at launch and `yolo check` fails it (`TestLaunchRefusesAnUnmatchedSupersession`,
-`integration/supersession_test.go`), passing on both CI arches in `ci.yml` run 36734688583
-(2026-09-30, at `9003abf6`). Triaged 2026-09-30: [`OQ-RM2`](#decision-ledger) is
+**Status:** 2026-12-03 (audited at `d6e0b8df6ca2`) — all six of
+[§7](#7-sequencing-by-user-visible-payoff)'s steps are shipped; steps 4 and 5 landed 2026-09-30.
+MEASURED (unit tests, 2026-12-03, `d6e0b8df6ca2`): all cited unit tests in `internal/loopholes`,
+`internal/cli/check`, `internal/cli/run`, `internal/cli`, and `internal/config` pass; the real
+binary's refusal of an unmatched `supersedes` claim at launch and `yolo check` failure
+(`TestLaunchRefusesAnUnmatchedSupersession`, `integration/supersession_test.go`) passed on both
+CI arches in `ci.yml` run 36734688583 (2026-09-30, at `9003abf6`) and was not re-run in this
+audit pass. Triaged 2026-09-30: [`OQ-RM2`](#decision-ledger) is
 answered by [`OQ-TP6`](trust-paths.md#decision-ledger), [`OQ-RM1`](#decision-ledger) and
 [`OQ-RM3`](#decision-ledger) are decided as implementation choices ([RM-D1](#RM-D1), [RM-D2](#RM-D2)),
-and only [`OQ-RM4`](#OQ-RM4) is still open; the build shipped its leaning, no hatch. Re-audited
-against the tree 2026-09-19, and step 1's second half landed 2026-09-25. **Shipped: steps 1–6.**
+and [`OQ-RM4`](#OQ-RM4) is settled 2026-12-03 as designer decision [RM-D6](#RM-D6) (no escape
+hatch, as built; reversible by the owner). Re-audited
+against the tree 2026-09-19 and 2026-12-03, and step 1's second half landed 2026-09-25. **Shipped: steps 1–6.**
 Steps 2, 3 and 6 are all in the provider arc — the
-selection-key validation (`86a56f6b`, then renamed with everything else to `use_profiles` in
-`43d24e9e`), the `wire_api` closed enum (`2ced4944`, `0f04632d`) plus the `base_url` userinfo
+selection-key validation (`86a56f6b`, renamed to `use_profiles` in `43d24e9e` and to `profile`
+per [PP-D10](providers-and-profiles-redesign.md#PP-D10)), the `wire_api` closed enum (`2ced4944`,
+`0f04632d`) plus the `base_url` userinfo
 refusal (`0bc29bd5`), and the credential preflight (`c77cfd05`, **with a scope deviation this doc
 owns** — see [§7](#7-sequencing-by-user-visible-payoff) step 6). Step 1 shipped in two halves:
 its config-resolution half landed 2026-09-02 (`d6d8edc2`), which deleted `warningLine` — a test now
@@ -38,7 +43,8 @@ Executes the amended
 [`stringly-typed-references-principle.md`](../reference/stringly-typed-references-principle.md) — its [§7](../reference/stringly-typed-references-principle.md#the-shape-of-the-enforcement-mechanism-by-mechanism) census
 is the gap; this doc is how it closes, from the user's side.
 
-**Needs your ruling:** [`OQ-RM4`](#OQ-RM4).
+**Needs your ruling:** None. ([RM-D6](#RM-D6) / [OQ-RM4](#OQ-RM4) is settled as a designer
+decision that the owner may overturn.)
 
 > [!WARNING]
 > **Every `file:line` in this doc has drifted at least once, so the form is gone below the
@@ -74,9 +80,9 @@ Not an argument — a measurement, taken 2026-08-30 in this jail against `yolo` 
 
 > [!NOTE]
 > **This reproduction is DEAD as of 2026-09-02, which is the point of keeping it.** The
-> `agent_profiles` spelling below now refuses by name before any value is read
-> (a rename refusal in `internal/config/validate.go`, which names `use_profiles` in the message),
-> and rewritten with the current key (`use_profiles`) the same config
+> `agent_profiles` spelling below (and its interim `use_profiles` spelling) now refuses by name
+> before any value is read (a rename refusal in `internal/config/validateprofiles.go`, which names
+> `profile` in the message), and rewritten with the current key (`profile`) the same config
 > produces **three separate `[FAIL]` rows** — unknown CLI name `cloude`, unknown `wire_api` value,
 > `base_url` carrying userinfo — the exact opposite of the `[PASS]` measured here. The buried
 > supersession warning ([§3](#3-the-buried-warning-class-is-structural-not-stylistic)) was the
@@ -117,7 +123,7 @@ Three defects in four lines, all clean:
    find out from the agent, later, as a protocol error.
 3. **A plaintext credential sits in a git-tracked config file** and validation does not mind. The one
    field guarded against this is `api_key_env_name`
-   ([`internal/config/validate.go`](../../internal/config/validate.go)); `base_url` **was** wide
+   ([`internal/config/validateproviders.go`](../../internal/config/validateproviders.go)); `base_url` **was** wide
    open — `0bc29bd5` closed it (`providerURLProblem`, same file).
 
 Now move one typo, from a *value* to a *key*, in the same file:
@@ -210,7 +216,7 @@ existing check or gives an existing namespace the check its neighbours already h
 
 | | |
 | :--- | :--- |
-| **Today** | ~~`[PASS] Merged config is semantically valid`~~ **SHIPPED ([§7](#7-sequencing-by-user-visible-payoff) step 2)**: a mistyped `use_profiles` key now `[FAIL]`s naming every installed CLI (`unknownProfileCLIMessage`, `validate.go`) |
+| **Today** | ~~`[PASS] Merged config is semantically valid`~~ **SHIPPED ([§7](#7-sequencing-by-user-visible-payoff) step 2)**: a mistyped `profile` (formerly `use_profiles`) key now `[FAIL]`s naming every installed CLI (`unknownProfileCLIMessage`, `internal/config/validateprofiles.go`) |
 | **After (as proposed)** | `[FAIL] config.pack_profiles.cloude: no pack named 'cloude' is selected — did you mean 'claude'? Selected packs: [claude, pi, codex]. Add the pack to 'packs', or remove this entry.` — the shipped message differs in two honest ways: the key is `use_profiles`, and there is **no edit-distance did-you-mean**, only the full candidate list. Whether that residue is worth building is R3's call, not settled here. |
 | **Where** | `yolo check` **and** launch preflight. Both shipped. |
 | **Also fixed** | `-p <name> -- <bin>` resolves the binary to a pack slug and refuses when no pack owns that bin. Today it keys the profile by binary basename with no check; every shipped pack happens to have `bin == slug`, so it works by coincidence. |
@@ -249,7 +255,7 @@ existing check or gives an existing namespace the check its neighbours already h
 > the derives translate a value inside it. The one part of the mock-up that was ever load-bearing
 > can no longer go stale the way it just did: `validateWireAPI` renders its list by asking
 > `packdecl.KnownWireAPIs` rather than quoting a frozen literal
-> ([`validate.go`](../../internal/config/validate.go) `validateWireAPI`), so the message tracks
+> ([`validateproviders.go`](../../internal/config/validateproviders.go) `validateWireAPI`), so the message tracks
 > the vocabulary instead of outliving it.
 
 ### 4.3 A credential in a URL
@@ -399,14 +405,14 @@ order.)*
 2. **Selection-key validation.** *(Written as `pack_profiles`; the key was `use_profiles` from
    `43d24e9e`, and is `profile` since [PP-D10](providers-and-profiles-redesign.md#PP-D10).)*
    **SHIPPED** — `86a56f6b` (key-namespace check), `5124dee3` (shape-check survives an
-   unresolvable pack); live at `validateProfile` (`internal/config/validate.go`, whose message
+   unresolvable pack); live at `validateProfile` (`internal/config/validateprofiles.go`, whose message
    is `unknownProfileCLIMessage`) with the CLI-flag preflight at `checkProfileTargets`
    (`internal/cli/run/packs.go`), pinned by
    `internal/config/useprofilekeys_test.go`. One deviation from [§4.1](#41-a-profile-set-for-a-pack-that-does-not-exist)'s proposed message: the shipped
    refusal **lists every installed CLI name but computes no edit-distance did-you-mean**.
 3. **`wire_api` enum and `base_url` credential refusal.** **SHIPPED** — the canonical closed enum
-   (`2ced4944` + `0f04632d`, `validateWireAPI` in `validate.go`) and the userinfo refusal
-   (`0bc29bd5`, `providerURLProblem` in `validate.go`). Adjacent hardening from the same
+   (`2ced4944` + `0f04632d`, `validateWireAPI` in `internal/config/validateproviders.go`) and the userinfo refusal
+   (`0bc29bd5`, `providerURLProblem` in `internal/config/validateproviders.go`). Adjacent hardening from the same
    cluster: a composed `base_url`+`endpoints` pair is refused (`5d8bd1fe`, [`OQ-PT2`](../reference/providers.md#why-its-this-way)).
 4. **Relocate the supersession match to the launch path.** Message unchanged; disposition and
    surface change. [`OQ-RM2`](#decision-ledger) is answered (2026-09-30): the launch refuses, and
@@ -420,7 +426,7 @@ order.)*
    `status` keep only reporting, through `Discover`'s warning. The sentence is unchanged but for
    one punctuation defect it carried, *"did you mean …?. Served here"*, now the *"? Served here"*
    that [§3](#3-the-buried-warning-class-is-structural-not-stylistic) quotes. There is no hatch,
-   which is [`OQ-RM4`](#OQ-RM4)'s leaning while the question stays open. The host notch runs the
+   as settled by designer decision [RM-D6](#RM-D6) ([`OQ-RM4`](#OQ-RM4), reversible by the owner). The host notch runs the
    same gate, `run.UnmatchedSupersessionRefusal`, in its launch composition, so `yolo host --`
    and `yolo host env` refuse the claim too ([RM-D5](#RM-D5)). Pinned at the call sites:
    `TestLaunchRefusesAnUnmatchedSupersession` (`internal/cli/run`) fails if the pre-flight's call
@@ -479,23 +485,9 @@ day. Nothing in this section is left to build.
 
 ## 9. Open Questions
 
-[`OQ-RM1`](#decision-ledger) to [`OQ-RM3`](#decision-ledger) are settled and compacted into the
-[Decision Ledger](#decision-ledger). One question is open.
-
-1. 💬 🤷 <a id="OQ-RM4"></a>**OQ-RM4: Is there an escape hatch, and what is it called?** Every other fatal in this repo
-   has one — `YOLO_ALLOW_STALE_IMAGE`, `YOLO_ALLOW_UNREACHABLE_SERVICES`, `YOLO_NO_HOST_LOOPBACK` —
-   each loud, each naming itself in the refusal.
-
-   <!-- vantage: question id=OQ-RM4 leaning="No hatch, at least at first: the other three exist for conditions outside the user's config, and a mistyped name is always the config. If a real case turns up, YOLO_ALLOW_UNMATCHED_REFERENCES is the spelling that matches the family." -->
-
-   _Leaning:_ **No hatch, at least at first.** Those three exist because the condition can be true
-   through no fault of the user's config (an offline machine, a host that cannot forward loopback).
-   A mistyped name is always the config, and the fix is always shorter than the workaround. Add one
-   only if a real case turns up — and if it does, `YOLO_ALLOW_UNMATCHED_REFERENCES` is the spelling
-   that matches the family.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Every filed question ([`OQ-RM1`](#decision-ledger) to [`OQ-RM4`](#OQ-RM4)) is settled and
+compacted into the [Decision Ledger](#decision-ledger) ([RM-D6](#RM-D6) / [`OQ-RM4`](#OQ-RM4) is
+settled as a designer decision that the owner may overturn).
 
 ### 9.1 Background to the questions
 
@@ -520,3 +512,4 @@ bad enum or a credential in a URL already refuses.
 | <a id="RM-D5"></a>RM-D5 | *Implementation decision*, [§4.4](#44-a-supersession-that-matches-nothing)'s **Where** row, on [NC-D1](../plans/notch-convergence.md#7-decision-ledger). **`yolo host --` and `yolo host env` refuse an unmatched claim too, through the jail's gate.** `run.UnmatchedSupersessionRefusal` is the one gate: a jail launch calls it from `stagePacksInto` and prints it after *"Refusing to launch: "*, and the host composition calls it over its own selection, right after that selection's own refusal and before `run.PlanHostDoorways`, whose discovery would first print the same sentence as a bare warning. At the host a claim retires a loophole's doorway, so a mistyped one leaves the doorway open exactly as it leaves a jail's loophole running. The gate is in the composition rather than in `yolo host --` alone, so `yolo host env` refuses it as it refuses a selection that does not resolve ([NC-D5](../plans/notch-convergence.md#7-decision-ledger)). The skew clause reads the tree `reporoot.Resolve` answers, as `check`'s default resolver does. `yolo host apply` does not run it: that verb starts no loophole and opens no doorway, so a claim changes nothing it writes. *Reversed on review the day it was written*: this row first said `yolo host` was not covered, because a loophole runs there only as a doorway a profile asks for. That left two dispositions for one finding at two notches, which NC-D1 rules out, and `check`'s *"The launch refuses this."* false of `yolo host`. Why it has one answer: one code path per concern, the notch as an input | 2026-09-30 | [§4.4](#44-a-supersession-that-matches-nothing) |
 | `OQ-RM1` | *Decided as an implementation choice, reversible ([RM-D1](#RM-D1)).* **`yolo check`'s severity for a launch-only check is the launch's own:** where the launch refuses, `check` shows `[FAIL]` and exits non-zero, as it already does for the capability and protocol-pairing gates. So the supersession row turns `[FAIL]` in the change that makes the launch refuse it, and `yolo loopholes list` and `status` keep only reporting | 2026-09-30 | [§5](#5-where-each-check-lands-and-why-not-somewhere-else) |
 | `OQ-RM3` | *Decided as an implementation choice, reversible ([RM-D2](#RM-D2)).* **The skew clause takes its two hashes from the source-skew gate's own verdict, `version.SourceSkew` (the binary's commit and the checkout's `HEAD`, compared through git), asked only once a reference has failed to match; no nix eval runs.** The image no longer carries yolo, so its identity cannot explain an unmatched supersession; a host `yolo` older than its source can. Lazy, and off the happy path, as leaned | 2026-09-30 | [§4.6](#46-skew-your-image-is-older-than-your-tree) |
+| <a id="RM-D6"></a><a id="OQ-RM4"></a>RM-D6 ([OQ-RM4](#OQ-RM4)) | *Designer decision (2026-12-03, reversible by the owner).* **No escape hatch for an unmatched reference (as built).** `YOLO_ALLOW_STALE_IMAGE`, `YOLO_ALLOW_UNREACHABLE_SERVICES`, `YOLO_NO_HOST_LOOPBACK`, and `YOLO_ALLOW_SOURCE_SKEW` exist because their conditions can hold through no fault of the user's config (an offline machine, a host that cannot forward loopback, a stale installed binary). An unmatched reference is always a typo or stale name in the user's config or pack manifest, where fixing the name is shorter than any workaround — matching [RM-P1](#decision-ledger) (*fail closed*) and `paths.WorkspaceScopeBreach` (which likewise carries no `YOLO_ALLOW_*` hatch). Reversible by the owner: if a real non-config case ever turns up, `YOLO_ALLOW_UNMATCHED_REFERENCES` is the reserved spelling matching the family | 2026-12-03 | [§7](#7-sequencing-by-user-visible-payoff) step 4 |
