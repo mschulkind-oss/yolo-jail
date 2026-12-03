@@ -37,7 +37,11 @@ func TestMiseStoreSelectsExternalDirOnLinuxRootlessPodman(t *testing.T) {
 	}
 
 	dir := writeProject(t, `{}`)
-	isolateHome(t, `{"mise_store": `+strconv.Quote(extMise)+`}`)
+	home := withPrivateFixtureYoloStore(t)
+	if err := os.WriteFile(filepath.Join(home, ".config", "yolo-jail", "config.jsonc"),
+		[]byte(`{"mise_store": `+strconv.Quote(extMise)+`}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	r := runYolo(t, dir,
 		`cat /mise/seed-from-host.txt && echo written-in-jail > /mise/from-jail.txt`)

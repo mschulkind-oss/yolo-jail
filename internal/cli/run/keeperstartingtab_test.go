@@ -460,6 +460,19 @@ func TestKeeperPreReadyTeardownReleasesSessionLockBeforeLifelineAndReturnsPrompt
 			if !tc.wantStays && strings.Contains(got, "stays up") {
 				t.Errorf("expected silent teardown on SIGHUP, got:\n%s", got)
 			}
+			jail.mu.Lock()
+			var sawAbandon bool
+			for _, call := range jail.calls {
+				if strings.Contains(call, entrypoint.AbandonProvisioningArg) {
+					sawAbandon = true
+					break
+				}
+			}
+			jail.mu.Unlock()
+			if !sawAbandon {
+				t.Errorf("awaitKeeperUnwind did not invoke %s when leaving for a waiting session; calls: %v",
+					entrypoint.AbandonProvisioningArg, jail.calls)
+			}
 		})
 	}
 }

@@ -163,6 +163,11 @@ func CheckLiveMiseStoreCutover(rt, targetCanonical string, externalOrPinned bool
 		if !ok {
 			continue
 		}
+		// Sealed build jails mount their own private <ws>/.yolo/build-mise (seal.go),
+		// never the host's shared /mise store, so they must not block a normal launch's cutover.
+		if filepath.Base(src) == "build-mise" && filepath.Base(filepath.Dir(src)) == ".yolo" {
+			continue
+		}
 		if canonicalizePathBestEffort(src) != want {
 			mismatches = append(mismatches, LiveMiseStoreMismatch{
 				Container: name,

@@ -217,3 +217,26 @@ func TestLiveMiseStoreCutoverRefusalAndAttachWarning(t *testing.T) {
 		t.Fatalf("expected reverse cutover refusal when switching back to default, got %v", err)
 	}
 }
+
+func TestCheckLiveMiseStoreCutoverIgnoresSealedBuildMise(t *testing.T) {
+	ws, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealedMise := filepath.Join(ws, ".yolo", "build-mise")
+	o := NewDefaultOptions()
+	o.Exec = fakePodmanExec("yolo-npm-resolve-abc running\n", nil, map[string]string{
+		"yolo-npm-resolve-abc": `[{"Destination":"/mise","Source":"` + sealedMise + `","Type":"bind"}]`,
+	})
+	mismatches, err := CheckLiveMiseStoreCutover("podman", target, true, o.pruneRunFunc())
+	if err != nil {
+		t.Fatalf("CheckLiveMiseStoreCutover returned error for sealed build: %v", err)
+	}
+	if len(mismatches) != 0 {
+		t.Fatalf("expected sealed build /mise to be ignored, got %+v", mismatches)
+	}
+}

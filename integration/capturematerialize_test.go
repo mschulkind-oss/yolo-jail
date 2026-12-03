@@ -177,7 +177,7 @@ func TestCaptureMaterializesIntoTwoWorkspacesWithOneDownload(t *testing.T) {
 			// file a reader could not resolve. The record receipt BESIDE THE ENTRY carries
 			// the host path, because the host act writes it. `resolved` is the identity that
 			// crosses both coordinate systems, which is why it is asserted above.
-			{"path", "/ctx/captures/entries/" + key},
+			{"path", "/ctx/captures/auto/entries/" + key},
 		} {
 			if got := str(rec[c.field]); got != c.want {
 				t.Errorf("%s workspace: materialize receipt %s = %q, want %q",
