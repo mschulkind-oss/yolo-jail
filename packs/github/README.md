@@ -6,7 +6,7 @@ approved them at launch. The jail holds no GitHub credential. Every call
 the broker is sent is recorded on the host, and `yolo audit` lists them.
 
 Design: [`boundary-broker.md`](../../docs/design/boundary-broker.md), and for the repositories a
-project lists, [`workspace-widening.md`](../../docs/design/workspace-widening.md). See
+project lists, [`workspace-widening.md`](../../docs/reference/workspace-widening.md). See
 [§11](../../docs/design/boundary-broker.md#11-the-build-in-the-maintainers-five-steps) for its read and
 write paths, including exact host approval. A write files a pending request; `yolo approve <id>` on the host allows
 that canonical command, repository and stdin digest once, for up to 15 minutes, and

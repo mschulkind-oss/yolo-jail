@@ -96,7 +96,7 @@ func loadJSONCFile(path, label string, strict bool, warn Warn, record bool, at r
 }
 
 // handleParseFailure names the file by its label escaped (termsafe.Visible), since an include's
-// name is the agent's to choose (docs/design/workspace-widening.md WW-P3).
+// name is the agent's to choose (docs/reference/workspace-widening.md WW-P3).
 func handleParseFailure(label string, err error, strict bool, warn Warn) (*jsonx.OrderedMap, error) {
 	msg := "Failed to parse " + termsafe.Visible(label) + ": " + err.Error()
 	if strict {

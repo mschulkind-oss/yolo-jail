@@ -18,7 +18,7 @@ import (
 )
 
 // scopeapproval.go is the approval record's SCOPE PART (docs/design/boundary-broker.md
-// §5.6, BB-D30, BB-D31; docs/design/workspace-widening.md §3.2): the repository scope a
+// §5.6, BB-D30, BB-D31; docs/reference/workspace-widening.md, The config-change gate and sources record): the repository scope a
 // brokered loophole's daemon is fenced to, read at every fresh launch that starts one from the
 // workspace's two inputs, its remotes and its `brokered.<source>.repos` entry, and approved in
 // the same config-change gate and the same y/N as the workspace config.

@@ -14,7 +14,7 @@ import (
 )
 
 // brokeredscope.go is the launch's half of a brokered loophole's repository scope
-// (docs/design/boundary-broker.md §5.6; docs/design/workspace-widening.md; loopholedecl/brokered.go):
+// (docs/design/boundary-broker.md §5.6; docs/reference/workspace-widening.md; loopholedecl/brokered.go):
 // read the workspace's remotes and its `brokered.<source>.repos` entry at every FRESH launch that
 // starts the loophole, put them in front of a human in the config-change gate, and hand what the
 // gate approved to the daemon in this launch's scope file. An attach does none of it: it reads

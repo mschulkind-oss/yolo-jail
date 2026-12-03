@@ -80,7 +80,7 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 - **My opinion:** no override. The fix (correct the name) is always shorter than the workaround, and your rule that overrides are not for yolo's own bugs points the same way.
 - **To graduate:** fold the doc into [`stringly-typed-references-principle.md`](../reference/stringly-typed-references-principle.md) as its as-built section.
 
-#### 11. Should renaming a git remote ask for approval again? ([OQ-WW1](../design/workspace-widening.md#OQ-WW1))
+#### 11. Should renaming a git remote ask for approval again? ([OQ-WW1](../reference/workspace-widening.md#OQ-WW1))
 - **Why:** the GitHub broker's approval record now keys a repository by the remote it came from. So `git remote rename origin upstream` asks once at the next fresh launch, in every project where the broker runs.
 - **Options:** (a) keep it, as built: any change in where a repository comes from asks. (b) record remotes by kind only, so a rename asks nothing. Under (b), a second remote an agent added for the same repository keeps it in scope after you delete `origin`, and nobody sees it.
 - **My opinion:** (a). Renames are rare, and (b) reopens the case its record exists to catch.

@@ -3991,7 +3991,7 @@ ruling: **as long as they go through the config-change gating**. A project's
 `[requests.<pack>]` values (the process names a `host-processes` grant shows, the device globs a
 `serial` grant opens) and a workspace's `brokered.<source>.repos` list are such values, approved
 as lines at the gate ([`loophole-grants.md` §4.2](loophole-grants.md#42-the-approval-in-two-layers),
-[`workspace-widening.md`](../design/workspace-widening.md)). What closes the gap is that the
+[`workspace-widening.md`](workspace-widening.md)). What closes the gap is that the
 approval record lives in host-side state the jail never mounts, and a non-interactive launch
 does not auto-accept a changed config. **If either is ever reverted, this answer goes with
 it:** a workspace-supplied value reaching a host daemon is only as strong as the approval that

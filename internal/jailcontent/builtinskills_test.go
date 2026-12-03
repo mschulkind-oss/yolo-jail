@@ -239,7 +239,7 @@ func parseFrontmatter(t *testing.T, dir, content string) (name, desc string) {
 }
 
 // TestTheJailSkillTellsTheTruthAboutTheBrokeredKeysAndTheLocalFile pins two things the
-// configuring-the-jail skill tells every agent (docs/design/workspace-widening.md §3.4). A
+// configuring-the-jail skill tells every agent (docs/reference/workspace-widening.md, What the agent is told). A
 // brokered loophole's switch is the human's, but its `brokered.<source>.repos` list is a
 // workspace key the agent may write, approved at the next fresh launch. And the local file is
 // NOT git-ignored by yolo, which adds only `.yolo/` to a project's .gitignore: an agent told it

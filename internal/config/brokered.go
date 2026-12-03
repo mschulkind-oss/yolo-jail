@@ -18,7 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
-// brokered.go is the `brokered` key (docs/design/workspace-widening.md; boundary-broker.md §5.6):
+// brokered.go is the `brokered` key (docs/reference/workspace-widening.md; boundary-broker.md §5.6):
 // the repositories a brokered loophole's daemon may reach beyond the workspace's own remotes. A
 // brokered loophole is one whose manifest declares a `brokered` block (loopholedecl), and its
 // `source` names the key below. A workspace lists what it asks for in its own config:

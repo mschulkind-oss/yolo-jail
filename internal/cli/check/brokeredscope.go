@@ -100,7 +100,7 @@ func describeScope(s config.ScopeSource) string {
 }
 
 // printRetiredBrokeredMoves is host `yolo check`'s own section for the retired
-// `brokered.<source>.workspaces` form (docs/design/workspace-widening.md §3.6, WW-D21): every
+// `brokered.<source>.workspaces` form (docs/reference/workspace-widening.md, WW-D21): every
 // project's move, which the shared validator never prints, since a launch tees its messages
 // into a log that workspace's jail reads. This output is copied into no workspace. Nothing in a
 // jail, whose user scope is the host's.

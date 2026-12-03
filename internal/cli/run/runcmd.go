@@ -425,7 +425,7 @@ type Options struct {
 	// approvedScopes is the repository scope this fresh launch's config-change gate approved,
 	// per brokered loophole name, each repository with its sources: the remotes and the
 	// workspace's `brokered.<source>.repos` entry (brokeredscope.go,
-	// docs/design/workspace-widening.md WW-P2). Set only by a gate that passed, from its
+	// docs/reference/workspace-widening.md WW-P2). Set only by a gate that passed, from its
 	// in-memory result; the spawn writes each one to the launch's scope file.
 	approvedScopes map[string][]config.ScopeRepo
 	// approvedGrants are the user grants the same gate approved, per brokered loophole name

@@ -81,7 +81,7 @@ func (o *Options) loadAndValidateConfig() (*jsonx.OrderedMap, bool) {
 // configMessageText is a config message as the launch prints it, through markup. It names the
 // file its key was written in and can echo a key or a value, and the agent writes a workspace's
 // includes and names them, so every rune a terminal acts on is escaped and so is any markup,
-// while the newlines yolo wrote stay (docs/design/workspace-widening.md WW-D30).
+// while the newlines yolo wrote stay (docs/reference/workspace-widening.md WW-D30).
 func configMessageText(msg string) string {
 	return richtext.Escape(termsafe.VisibleLines(msg))
 }
@@ -317,7 +317,7 @@ func runtimeProbeFailure(command string, res ExecResult) string {
 // reads the workspace config, delegates to config.ApproveConfigAndScope with the diff-printing
 // prompter, and keeps what it approved for the spawn. Returns true to proceed, false to abort.
 //
-// THE READ IS HERE, STRICT AND ONCE (docs/design/workspace-widening.md WW-D18,
+// THE READ IS HERE, STRICT AND ONCE (docs/reference/workspace-widening.md WW-D18,
 // config.ReadWorkspaceForGate). It feeds both halves of the approval record: the config part,
 // with `brokered` projected out, and the repository scope's entry. A read this gate cannot make
 // refuses the launch, naming the file: the non-strict read it replaced returned `{}` for an

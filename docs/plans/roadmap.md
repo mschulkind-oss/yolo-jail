@@ -76,6 +76,7 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
    [BB-D71](../design/boundary-broker.md#BB-D71) per-user singleton remain unbuilt), and
    [managed MCP sign-in](../reference/managed-mcp-sign-in.md) (graduated to a reference, 2026-12-03;
    [synthetic coverage](../reference/managed-mcp-sign-in-coverage.md); independent review and native/rootless/Mac/provider witnesses remain owed).
+   [Workspace repository-scope widening (`WW-D1`–`WW-D32`)](../reference/workspace-widening.md) is built and graduated to a reference (2026-12-03).
 
 ## v0.23: First-class macOS non-VM, confinement strategies, startup perf, and anti-slop Layer 1
 

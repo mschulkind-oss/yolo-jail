@@ -289,7 +289,7 @@ var inheritCensus = map[string]keyDisposition{
 	// so an inherited host order would rank provisioners a container never runs.
 	"provisioners": {reason: "ranks the provisioners that install a program on the host, which a jail's own launchers never consult"},
 	// `brokered`: a workspace's own key, the repositories its broker may reach beyond its remotes,
-	// approved at that workspace's gate (docs/design/workspace-widening.md). In an inherited user
+	// approved at that workspace's gate (docs/reference/workspace-widening.md). In an inherited user
 	// scope it would apply to every workspace a launch inside the jail opens, and user scope now
 	// refuses it; a nested workspace's own config carries its own.
 	// `on_request` is a command the HOST's brokers run as the user; an inner launcher's

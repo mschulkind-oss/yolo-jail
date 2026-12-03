@@ -1134,7 +1134,7 @@ func cleanupCaptureWorkspace(workspace, cname string) {
 	runtime.CleanupContainerTracking(cname)
 	_ = packsrc.RemoveSealedSkillTree(paths.AgentsDir(), filepath.Join(paths.AgentsDir(), cname))
 	// Every part of the approval record (docs/design/boundary-broker.md BB-D30;
-	// workspace-widening.md WW-D11): a path that deletes the record deletes each part, and
+	// docs/reference/workspace-widening.md WW-D11): a path that deletes the record deletes each part, and
 	// deleting one alone fails safe. config.ApprovalRecordFiles is the one list of them. It is
 	// keyed by the project key, never the setup-qualified jail name (named-setups-plan.md SUP-D2).
 	for _, part := range config.ApprovalRecordFiles(projectKey) {

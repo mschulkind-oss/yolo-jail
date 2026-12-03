@@ -14,7 +14,7 @@ import (
 )
 
 // gateread.go is the config-change gate's ONE read of the workspace config
-// (docs/design/workspace-widening.md §3.2, WW-D18): strict, with its provenance, made once per
+// (docs/reference/workspace-widening.md, WW-D18): strict, with its provenance, made once per
 // gate and feeding both halves of the approval record. The config part is that read with
 // `brokered` projected out (approvalConfigPart), and the scope part's entry is that read's
 // `brokered.<source>.repos` (WorkspaceRead.Entry).

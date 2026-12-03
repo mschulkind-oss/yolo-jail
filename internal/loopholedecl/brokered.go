@@ -24,7 +24,7 @@ import (
 //  1. reads the workspace's remotes on `remote_host` (every remote URL, verbatim, for `*`) as
 //     text at every fresh launch that
 //     starts the daemon (BB-D19), and the workspace config's `brokered.<source>.repos` entry
-//     (docs/design/workspace-widening.md), and puts the union in front of a human as the
+//     (docs/reference/workspace-widening.md), and puts the union in front of a human as the
 //     labeled scope block at the head of the config-change diff (BB-D30, BB-D31), recorded in
 //     the approval record's scope part under `source`;
 //  2. writes the list that gate approved to that launch's scope file and hands its path to

@@ -819,7 +819,7 @@ func (o *Options) sectionMergedConfig(r *reporter, merged *jsonx.OrderedMap, wor
 	}()...)
 	// A `brokered` source no selected pack brokers: this check's warning alone, never a
 	// launch's, since a committed entry would print it at every launch of every contributor
-	// who selects no such pack (docs/design/workspace-widening.md WW-D22).
+	// who selects no such pack (docs/reference/workspace-widening.md WW-D22).
 	warnings = append(warnings, config.UnbrokeredSourceWarnings(merged, resolver)...)
 	// A selected pack's broker that the user config grants nothing: a legitimate choice, so a
 	// plain note naming the grant to add, never a warning (docs/design/boundary-broker.md BB-D109,
@@ -835,7 +835,7 @@ func (o *Options) sectionMergedConfig(r *reporter, merged *jsonx.OrderedMap, wor
 
 	// Each names the file its key was written in and can echo a key or a value, and the agent
 	// writes a workspace's includes and names them, so every rune a terminal acts on is escaped
-	// (docs/design/workspace-widening.md WW-D30).
+	// (docs/reference/workspace-widening.md WW-D30).
 	for _, msg := range warnings {
 		r.warn(termsafe.VisibleLines(msg), configNote(msg, workspace, configRecheck(r.mode)))
 	}
@@ -882,7 +882,7 @@ func (o *Options) sectionMergedConfig(r *reporter, merged *jsonx.OrderedMap, wor
 				// The approval record's scope part too, where a launch would start a
 				// brokered loophole: the check reads the remotes and the entry as the launch
 				// would, shows what changed, and every part lands together
-				// (docs/design/boundary-broker.md BB-D30; workspace-widening.md WW-D20).
+				// (docs/design/boundary-broker.md BB-D30; docs/reference/workspace-widening.md WW-D20).
 				scope := brokeredScopeForCheck(workspace, merged, runtimeSel, read)
 				if rep, err := config.ScopeChanges(workspace, scope); err == nil {
 					printRecordedGateChanges(r, rep)

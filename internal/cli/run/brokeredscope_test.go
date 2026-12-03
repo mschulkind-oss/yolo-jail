@@ -439,7 +439,7 @@ func readHandedScope(t *testing.T, marker string, out *strings.Builder) brokersc
 	return f
 }
 
-// The workspace entry, the launch's half (docs/design/workspace-widening.md §3.2, §3.3): a
+// The workspace entry, the launch's half (docs/reference/workspace-widening.md): a
 // `brokered.<source>.repos` entry in the workspace config is a row of the scope block, approved
 // by the gate exactly as a remote is, never a JSON line; the broker's scope file holds the
 // approved union in `repos`, with no `widened` list and the names of the two config files; and
@@ -866,7 +866,7 @@ func TestTheScopeTokenWithNoFileRefusesTheSpawn(t *testing.T) {
 }
 
 // An `N` to a changed workspace entry names the file the change is in, beside the step that
-// launches the project without the broker (docs/design/workspace-widening.md §3.2), and records
+// launches the project without the broker (docs/reference/workspace-widening.md, WW-D15), and records
 // nothing. Driven through the gate's real prompter.
 func TestADeclinedEntryNamesTheFileItIsIn(t *testing.T) {
 	o, buf, _ := brokeredFixture(t)

@@ -370,7 +370,7 @@ func TestNewScopeDropsMalformedAndDuplicates(t *testing.T) {
 
 // A wildcard scope entry admits the repositories it covers, and the jail can never widen a
 // scope by NAMING a wildcard: the repository a command names is checked by ValidRepo, which
-// refuses one (docs/design/workspace-widening.md, WW-D31).
+// refuses one (docs/reference/workspace-widening.md, WW-D31).
 func TestClassifyAWildcardScope(t *testing.T) {
 	all := NewScope([]string{"*/*"})
 	for _, argv := range []string{"pr view 1 -R anyone/anywhere", "repo view other/x"} {

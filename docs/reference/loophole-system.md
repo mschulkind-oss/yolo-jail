@@ -883,7 +883,7 @@ hostname from it and knows no tool; `packs/github`'s `github-broker` is the firs
   and the workspace config's `brokered.<source>.repos` list, whose `<source>` is the block's
   `source`, and puts their union through the config-change gate as the approval record's scope
   part ([`config-safety.md`](config-safety.md#the-repository-scope-the-records-second-part),
-  [`workspace-widening.md`](../design/workspace-widening.md)). A user-config `repos` list is
+  [`workspace-widening.md`](workspace-widening.md)). A user-config `repos` list is
   refused, since it would widen every workspace.
 - **At the spawn**, core writes the list that gate approved to that launch's scope file under
   `~/.local/share/yolo-jail/broker/<source>/scope/` and substitutes its path for the

@@ -555,7 +555,7 @@ func TestTheBrokersLogNamesNoWorkspaceRepositoryOrHostPath(t *testing.T) {
 	}
 }
 
-// The broker's half of the workspace entry (docs/design/workspace-widening.md §3.4), through
+// The broker's half of the workspace entry (docs/reference/workspace-widening.md, What the agent is told), through
 // newBroker from a launch's scope file: a repository the entry admitted runs like a remote's; one
 // outside the scope is refused telling the agent to add it to the `repos` list under
 // `brokered.github` in the exact files the scope file names, to check its edit, and to ask for

@@ -74,7 +74,7 @@ holding open question [`OQ-LA7`](../design/live-config-apply.md#OQ-LA7)), [`conf
 reused here), [`context-mounts.md`](context-mounts.md) (mount semantics),
 [`attach-skew.md`](attach-skew.md) (contract tags),
 [`loophole-grants.md`](loophole-grants.md) (live apply for grant-declaring loopholes),
-[`workspace-widening.md`](../design/workspace-widening.md) (GitHub scope entry and approval),
+[`workspace-widening.md`](workspace-widening.md) (GitHub scope entry and approval),
 [`attach-daemon-activation.md`](../design/attach-daemon-activation.md) (sibling adding daemons to
 a running jail).
 
@@ -393,7 +393,7 @@ gate live capabilities on older jails (the mechanism in
   - On `macos-user`, `.yolo/config-boot.json` is not written; each session's digest already says
     what that session has.
 - **The GitHub briefing and out-of-scope refusal** (`internal/ghbroker/scope.go`,
-  [WW-D5](../design/workspace-widening.md#WW-D5), [WW-D6](../design/workspace-widening.md#WW-D6))
+  [WW-D5](workspace-widening.md#WW-D5), [WW-D6](workspace-widening.md#WW-D6))
   advise *"ask the user to run `yolo config apply` on the host"* where the running broker accepts
   live scope, and keep *"restart"* where it cannot.
 - **An attach finding pending changes** runs the gate and applies when stdin is a terminal, and
@@ -425,7 +425,7 @@ Implemented in [`internal/brokerscope/live.go`](../../internal/brokerscope/live.
   [OQ-BB7](../design/boundary-broker.md#15-decision-ledger)'s approval half holds (scope changes
   only through the gate); its fresh-launch half was superseded by the maintainer's 2026-10-18
   request. [BB-D32](../design/boundary-broker.md#BB-D32) and
-  [WW-P2](../design/workspace-widening.md#33-what-the-broker-gets) are amended: nothing *but a
+  [WW-P2](workspace-widening.md#WW-P2) are amended: nothing *but a
   host-side approval* changes a running daemon's scope, and the scope file is still written only
   from a gate's in-memory result, never from re-reading the config.
 

@@ -1,7 +1,7 @@
 # The `github-broker` loophole, shipped by the OFFICIAL `github` pack: a host daemon that
 # runs the host's own `gh` login on one jail's behalf, only against the workspace's GitHub
 # repositories, its remotes and its approved `[repos.<name>]` tables
-# (docs/design/boundary-broker.md, step 1 of its §11; docs/design/workspace-widening.md). The
+# (docs/design/boundary-broker.md, step 1 of its §11; docs/reference/workspace-widening.md). The
 # daemon is internal/ghbroker, reached from the jail through `yolo gh`, which the pack's
 # `intercept` contribution puts in front of the image's own `gh`.
 #

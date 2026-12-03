@@ -10,7 +10,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
 
-// The workspace entry at the gate (docs/design/workspace-widening.md §3.2): the config part
+// The workspace entry at the gate (docs/reference/workspace-widening.md, The config-change gate and sources record): the config part
 // leaves `brokered` out, the scope part takes the entry in, and the sources record makes a
 // change of source a row and a prompt. Tested on the gate itself; the launch's call site is
 // pinned in internal/cli/run.

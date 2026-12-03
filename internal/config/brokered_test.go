@@ -11,7 +11,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// brokered_test.go covers the `brokered` key (docs/design/workspace-widening.md §3.1, §3.6): a
+// brokered_test.go covers the `brokered` key (docs/reference/workspace-widening.md): a
 // workspace's own `brokered.<source>.repos`, validated file by file through ValidateConfig, the
 // call site a launch and `yolo check` reach; the user-scope refusals; the retired form's message;
 // and the gate's one strict read (gateread.go). The gate's comparison is scopeapproval_test.go's,

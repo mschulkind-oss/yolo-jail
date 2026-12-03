@@ -632,7 +632,7 @@ func TestGitHubBrokerAnAttachKeepsTheRunningScope(t *testing.T) {
 }
 
 // writeWorkspaceEntry rewrites the fixture workspace's yolo-jail.jsonc with a legacy
-// `brokered.github.repos` entry listing repos (docs/design/workspace-widening.md §3.1). The
+// `brokered.github.repos` entry listing repos (docs/reference/workspace-widening.md, The workspace entry). The
 // fixture stays in that legacy JSONC spelling on purpose: it covers the compatibility window in
 // which the old list is still read, while the broker's advice names the `[repos.<name>]` table.
 // The pack selection and the loophole's switch are the user config's
@@ -648,7 +648,7 @@ func (fx githubBrokerFixture) writeWorkspaceEntry(t *testing.T, repos ...string)
 	}
 }
 
-// The workspace entry end to end (docs/design/workspace-widening.md §4; boundary-broker.md §12
+// The workspace entry end to end (docs/reference/workspace-widening.md; boundary-broker.md §12
 // done criterion 17): a `brokered.github.repos` entry in the workspace config is a scope change
 // the next fresh launch asks about, naming the config file as its source. With no terminal and
 // no flag the launch refuses; with --accept-config-changes it prints the scope block, records

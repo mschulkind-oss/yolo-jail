@@ -52,7 +52,7 @@ func resolvedDir(t *testing.T, dir string) string {
 
 // `yolo check --accept-config-changes` reads the workspace's entry through the gate's own helper,
 // shows the scope block and its count line before it records (WW-D20), records the union of the
-// remotes and the entry, and says so (docs/design/workspace-widening.md §3.2).
+// remotes and the entry, and says so (docs/reference/workspace-widening.md, The config-change gate and sources record).
 func TestCheckAcceptShowsAndRecordsTheWorkspaceEntry(t *testing.T) {
 	brokeredCheckHome(t)
 	var ws string

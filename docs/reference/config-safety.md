@@ -99,9 +99,9 @@ comments cite them by number.
   (`config.ReadWorkspaceForGate`), at both call sites, never `LoadConfig`'s merge. A
   user-config change cannot produce a config diff. A read the gate cannot make refuses the
   launch, naming the file; the non-strict read it replaced returned `{}` for an unparseable file
-  ([WW-D18](../design/workspace-widening.md#WW-D18)). The config part is that config with
+  ([WW-D18](workspace-widening.md#WW-D18)). The config part is that config with
   `brokered` left out (`approvalConfigPart`), since the entry is approved as scope rows
-  ([WW-D11](../design/workspace-widening.md#WW-D11)). The merged config is read for one thing,
+  ([WW-D11](workspace-widening.md#WW-D11)). The merged config is read for one thing,
   whether a brokered loophole starts, and a user edit that starts one therefore makes a
   workspace ask about its repository scope, P3's one exception. The scope block shows the
   workspace's remotes and its entry, never the user's edit.
@@ -161,11 +161,11 @@ A launch that starts a **brokered** loophole (one whose manifest declares `broke
 **repository scope**, the `owner/repo` of each remote on the declared forge, read from the
 workspace's git config as text, and each entry the workspace config lists under
 `brokered.<source>.repos` — a repository, or a wildcard (`*/*`, `OWNER/*`, `*/REPO`:
-[`workspace-widening.md` §3.1](../design/workspace-widening.md#31-the-entry)). Both are
+[`workspace-widening.md`](workspace-widening.md#the-workspace-entry)). Both are
 agent-editable workspace state, so they take this gate
 rather than a new one (designs:
 [`boundary-broker.md` §5.6](../design/boundary-broker.md#56-the-repository-scope),
-[`workspace-widening.md`](../design/workspace-widening.md)).
+[`workspace-widening.md`](workspace-widening.md)).
 
 - The gate is `CheckConfigAndScopeChanges`, which is `CheckConfigChanges` when no brokered
   loophole starts. Whether one starts is `loopholes.Set.BrokeredToStart` over the backend's
@@ -176,7 +176,7 @@ rather than a new one (designs:
   none and an empty one records silently, as `{}` does.
 - A third file, the **sources record**, holds where each approved repository came from: its
   remote names and the workspace files that list it. A change of source is a change too, a
-  remote's rename included ([OQ-WW1](../design/workspace-widening.md#OQ-WW1)). With no recorded
+  remote's rename included ([OQ-WW1](workspace-widening.md#OQ-WW1)). With no recorded
   sources for a repository, as for a record written before the sources record existed, the gate
   records them unasked when every one is a remote, and asks when an entry lists it.
 - A changed scope opens the prompt with a labeled block, before the config presentation, naming each

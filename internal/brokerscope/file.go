@@ -18,7 +18,7 @@ import (
 
 // file.go is the per-launch scope file (BB-D32): once the config-change gate passes, the
 // fresh launch writes the scope that gate approved, the workspace's remotes and its
-// `brokered.<source>.repos` entry alike (docs/design/workspace-widening.md WW-P2), to
+// `brokered.<source>.repos` entry alike (docs/reference/workspace-widening.md WW-P2), to
 // broker/<source>/scope/<launch-id>.json and only then spawns the daemon, handing it the
 // file's name. For repository authority the daemon reads that file alone — never the
 // remotes, approval record or config file (user-only permission-set policy is separate) —

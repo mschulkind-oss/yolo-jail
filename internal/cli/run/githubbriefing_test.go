@@ -42,7 +42,7 @@ func TestTheGitHubPackBriefsEveryAgentOnGHInTheJail(t *testing.T) {
 		"Raw `gh api graphql` is always refused; `gh`'s own commands",
 		"`repos/OWNER/REPO/branches/MS%2Fmain`",
 		"`gh auth status` names the login",
-		// The workspace entry (docs/design/workspace-widening.md WW-D6): where to add a
+		// The workspace entry (docs/reference/workspace-widening.md WW-D6): where to add a
 		// repository, that the user approves it with `yolo config apply`, and that nothing changes
 		// before then.
 		"A repository this workspace has no remote for stays out of scope until the user approves it.",

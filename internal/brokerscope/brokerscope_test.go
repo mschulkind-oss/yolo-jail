@@ -162,7 +162,7 @@ func TestReadRemotesRefusesAWorktreePointerAtAnotherProject(t *testing.T) {
 }
 
 // A scope entry may hold a whole-segment wildcard; a repository that NAMES one, a remote, and
-// every partial glob may not (docs/design/workspace-widening.md, WW-D31).
+// every partial glob may not (docs/reference/workspace-widening.md, WW-D31).
 func TestValidPatternAndAdmits(t *testing.T) {
 	for pattern, ok := range map[string]bool{
 		"o/r":       true,

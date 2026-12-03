@@ -10,7 +10,7 @@ import (
 )
 
 // wsroot.go confines a workspace config load's reads to the workspace, so the provenance record
-// can say which values came from inside it (docs/design/workspace-widening.md §3.1, WW-D17).
+// can say which values came from inside it (docs/reference/workspace-widening.md, WW-D17).
 //
 // THE OPEN DECIDES, NEVER A CHECK BEFORE IT. A `brokered` entry is honored only from the
 // workspace's own files: followed blindly, an include or a link would point the repository scope

@@ -578,7 +578,7 @@ func includeProblem(f *srcFile, label, problem string, steps ...json5.Step) stri
 
 // label is the file's path as a person types it, the home as ~, with every rune a terminal acts
 // on escaped (termsafe.Visible): an include's name is the agent's to choose, newlines included,
-// and every located message leads with it (docs/design/workspace-widening.md WW-P3).
+// and every located message leads with it (docs/reference/workspace-widening.md WW-P3).
 func (f *srcFile) label() string { return termsafe.Visible(tildePath(f.path)) }
 
 // tildePath writes a path under the home as ~/…, the spelling the config messages already use

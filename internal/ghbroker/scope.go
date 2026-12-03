@@ -10,7 +10,7 @@ import (
 
 // scope.go is the repository scope as the broker holds it: the scope entries its launch's
 // config-change gate approved, the workspace's remotes and its `brokered.github.repos` entry
-// alike (docs/design/boundary-broker.md §5.6, BB-D32; docs/design/workspace-widening.md). The
+// alike (docs/design/boundary-broker.md §5.6, BB-D32; docs/reference/workspace-widening.md). The
 // broker never reads a remote, an approval record or a config file; it is handed this list in
 // the launch's scope file and checks every command against it.
 
