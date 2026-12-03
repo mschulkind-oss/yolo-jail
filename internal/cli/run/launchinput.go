@@ -318,7 +318,7 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 		frozen.SharedCredentialDir = o.launchInputMCP.SharedCredentialDir
 		frozen.SharedCredentialHome = o.launchInputMCP.SharedCredentialHome
 	}
-	requiresMountProof := o.runtime != hostNotchRuntime && o.runtime != "macos-user"
+	requiresMountProof := o.runtime != hostNotchRuntime && o.runtime != "macos-user" // parity: NotApplicable — host and macos-user read the host launch-input dir directly with no container mount argv
 	if producer.Produce == nil || producer.StateDir == nil || (requiresMountProof && len(o.launchInputMountArgv) == 0) {
 		o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' has no verified private launch-input destination and complete jail mount argv; it was not started. Wire the core producer and full assembled mount topology before retrying.[/red]")
 		return false

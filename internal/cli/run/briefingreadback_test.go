@@ -51,10 +51,24 @@ func TestNestedJailBriefingDoesNotPrependTheOuterJailsBriefing(t *testing.T) {
 	}
 }
 
+// stripBriefingStamp asserts the leading <!-- yolo-briefing: ... --> stamp line
+// and returns the remainder of the composed briefing.
+func stripBriefingStamp(t *testing.T, body string) string {
+	t.Helper()
+	if !strings.HasPrefix(body, "<!-- yolo-briefing: ") {
+		t.Fatalf("missing yolo-briefing stamp:\n%s", body)
+	}
+	_, rest, ok := strings.Cut(body, "\n")
+	if !ok {
+		t.Fatalf("missing newline after yolo-briefing stamp:\n%s", body)
+	}
+	return rest
+}
+
 // (2) The same setup OUT of a jail is the user's own host file, and is still prepended.
 func TestHostLaunchStillPrependsTheSameDestinationFile(t *testing.T) {
 	body := briefingWithHostFileAt(t, false, "MY OWN RULES\n", false)
-	if !strings.HasPrefix(body, "MY OWN RULES\n\n---\n") {
+	if !strings.HasPrefix(stripBriefingStamp(t, body), "MY OWN RULES\n\n---\n") {
 		t.Errorf("out of a jail, the user's own host briefing was not prepended:\n%s", body)
 	}
 }
@@ -67,7 +81,7 @@ func TestNestedJailStillPrependsASourceThatIsNotADestination(t *testing.T) {
 		map[string]string{".config/mine/RULES.md": "MY OWN RULES\n"},
 		jailPack(t, "claude", nil, packdecl.Contribution{Kind: packdecl.KindBriefing,
 			Into: ".claude/CLAUDE.md", Agent: "claude", After: "host:.config/mine/RULES.md"}))
-	if !strings.HasPrefix(got[".claude/CLAUDE.md"], "MY OWN RULES\n\n---\n") {
+	if !strings.HasPrefix(stripBriefingStamp(t, got[".claude/CLAUDE.md"]), "MY OWN RULES\n\n---\n") {
 		t.Errorf("in a jail, a non-destination host file was not prepended:\n%s",
 			got[".claude/CLAUDE.md"])
 	}
@@ -141,7 +155,7 @@ func TestALinkedBriefingYoloDidNotComposeIsStillPrepended(t *testing.T) {
 		}
 	}, jailPack(t, "foo", nil, packdecl.Contribution{Kind: packdecl.KindBriefing,
 		Into: ".foo/AGENTS.md", Agent: "foo", After: "host:AGENTS.md"}))
-	if !strings.HasPrefix(got[".foo/AGENTS.md"], "MY OWN RULES\n\n---\n") {
+	if !strings.HasPrefix(stripBriefingStamp(t, got[".foo/AGENTS.md"]), "MY OWN RULES\n\n---\n") {
 		t.Errorf("the user's own linked briefing was not prepended:\n%s", got[".foo/AGENTS.md"])
 	}
 }

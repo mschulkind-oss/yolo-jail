@@ -10,6 +10,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/pluginpack"
 )
@@ -53,6 +54,35 @@ func jailSkillSources(p *packload.Pack, sources []packload.SkillsSource) []jailc
 	if len(rooted) > 0 {
 		out = append(out, record("", p.SkillsAudience(), rooted))
 	}
+	var governedSkills []packload.GovernedSource
+	governedLoaded := false
+	effectiveAgentsForDir := func(src packload.SkillsSource) []string {
+		if len(src.Agents) > 0 || p == nil {
+			return src.Agents
+		}
+		if !governedLoaded {
+			governedSkills, _ = p.GovernedSources(packdecl.KindSkills)
+			governedLoaded = true
+		}
+		var agents []string
+		seen := map[string]bool{}
+		for _, g := range governedSkills {
+			if g.Abs != src.Dir {
+				continue
+			}
+			eff := effectiveContributionAgents(g.By)
+			if len(eff) == 0 {
+				return nil
+			}
+			for _, a := range eff {
+				if !seen[a] {
+					seen[a] = true
+					agents = append(agents, a)
+				}
+			}
+		}
+		return agents
+	}
 	for _, src := range sources {
 		// A plugin inside a source belongs to it, so an addressed source's plugin reaches only
 		// that source's audience — the same rule its skills follow.
@@ -62,7 +92,7 @@ func jailSkillSources(p *packload.Pack, sources []packload.SkillsSource) []jailc
 				plugins = append(plugins, pl)
 			}
 		}
-		out = append(out, record(src.Dir, src.Agents, plugins))
+		out = append(out, record(src.Dir, effectiveAgentsForDir(src), plugins))
 	}
 	for _, row := range p.SourcedSkillRows() {
 		copy := row

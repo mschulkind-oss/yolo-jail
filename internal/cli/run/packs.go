@@ -1059,9 +1059,27 @@ func (o *Options) packBriefingProses(name string, p *packload.Pack) []jailconten
 	}
 	out := make([]jailcontent.PackBriefing, 0, len(sources))
 	for _, src := range sources {
-		out = append(out, jailcontent.PackBriefing{Name: name, Text: src.Text, Agents: src.By.Agents, Shipped: p.Official})
+		out = append(out, jailcontent.PackBriefing{Name: name, Text: src.Text, Agents: effectiveContributionAgents(src.By), Shipped: p.Official})
 	}
 	return out
+}
+
+func effectiveContributionAgents(c packdecl.Contribution) []string {
+	if len(c.Agents) > 0 {
+		return c.Agents
+	}
+	if len(c.To) == 0 {
+		return nil
+	}
+	var agents []string
+	seen := map[string]bool{}
+	for _, addr := range c.To {
+		if agent, _, err := packdecl.ParseSlotAddress(addr); err == nil && !seen[agent] {
+			seen[agent] = true
+			agents = append(agents, agent)
+		}
+	}
+	return agents
 }
 
 // packProviderNameConflicts is the launch half of provider-name exclusivity: one message

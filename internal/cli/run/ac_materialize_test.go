@@ -67,9 +67,9 @@ func TestAppleContainerLeavesBriefingsForThePostRefreshDelivery(t *testing.T) {
 	// off the declaration, so the test breaks if the pack moves it rather than asserting a
 	// path the assembler never looks at.
 	briefDest := ""
-	for _, c := range loadedPacks[0].Decl.Contributions() {
-		if c.Kind == packdecl.KindBriefing && c.Agent != "" { // the destination, not the pack's own prose
-			briefDest = c.Into
+	for _, s := range loadedPacks[0].Decl.Slots() {
+		if s.EffectiveAccepts() == packdecl.AcceptsBriefing && s.Agent != "" { // the destination, not the pack's own prose
+			briefDest = s.Into
 		}
 	}
 	if briefDest == "" {

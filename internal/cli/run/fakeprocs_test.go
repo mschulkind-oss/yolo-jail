@@ -71,8 +71,19 @@ func recordPID(dir string) string {
 // test binary. `kill -0` sends nothing; it only asks whether the process exists. All three checks are
 // shell builtins, so each poll still starts one process, its sleep.
 func holdUntil(file string) string {
-	return "while [ -d " + shquote.Quote(filepath.Dir(file)) + " ] && [ ! -e " + shquote.Quote(file) +
-		" ] && kill -0 " + strconv.Itoa(os.Getpid()) + " 2>/dev/null; do sleep 0.02; done"
+	return holdUntilAny(file)
+}
+
+// holdUntilAny is holdUntil for a hold that ends when any of files exists (or when the first
+// file's directory or this test process is gone).
+func holdUntilAny(files ...string) string {
+	conds := make([]string, 0, len(files)+2)
+	conds = append(conds, "[ -d "+shquote.Quote(filepath.Dir(files[0]))+" ]")
+	for _, f := range files {
+		conds = append(conds, "[ ! -e "+shquote.Quote(f)+" ]")
+	}
+	conds = append(conds, "kill -0 "+strconv.Itoa(os.Getpid())+" 2>/dev/null")
+	return "while " + strings.Join(conds, " && ") + "; do sleep 0.02; done"
 }
 
 // endHeld ends every process recorded in the held directory dir that still runs: a SIGKILL to its

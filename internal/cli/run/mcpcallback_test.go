@@ -701,7 +701,7 @@ func TestManagedMCPCallbackDisabledOrUndeliveredNeverAcquires(t *testing.T) {
 				return
 			}
 			if name == "workspace-only bundle" {
-				if record.rc != 1 || f.spawns != 0 || !strings.Contains(record.errs.String(), "user-scope only") {
+				if record.rc != 1 || f.spawns != 0 || !strings.Contains(record.errs.String(), "workspace packs accepts bare shipped pack names only") {
 					t.Fatal("workspace selection bypassed existing authority refusal", record.rc, record.errs.String())
 				}
 				return

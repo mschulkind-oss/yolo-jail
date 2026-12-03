@@ -262,7 +262,7 @@ func TestAReadableHostBriefingIsStillPrependedSilently(t *testing.T) {
 
 	body, printed := stagePiBriefing(t, home, t.TempDir())
 
-	if !strings.HasPrefix(body, "MY OWN PI RULES\n") {
+	if !strings.HasPrefix(stripBriefingStamp(t, body), "MY OWN PI RULES\n") {
 		t.Errorf("the user's own host briefing was not prepended:\n%s", body)
 	}
 	if got := linesMentioning(printed, "AGENTS.md"); len(got) != 0 {

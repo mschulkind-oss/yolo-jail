@@ -21,6 +21,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
 // gatedBootArgv returns a main-process shell command that prints a boot line, waits until either
@@ -29,8 +30,8 @@ func gatedBootArgv(dir, readyGate string) []string {
 	stopFile := filepath.Join(dir, "stop")
 	script := recordPID(dir) +
 		`echo "a boot line" >&2; ` +
-		`while [ ! -e "` + readyGate + `" ] && [ ! -e "` + stopFile + `" ]; do sleep 0.02; done; ` +
-		`if [ -e "` + readyGate + `" ]; then echo "` + entrypoint.BootReadyLine + `" >&2; fi; ` +
+		holdUntilAny(readyGate, stopFile) + `; ` +
+		`if [ -e ` + shquote.Quote(readyGate) + ` ]; then echo "` + entrypoint.BootReadyLine + `" >&2; fi; ` +
 		holdUntil(stopFile) + `; exit 143`
 	return []string{"sh", "-c", script}
 }

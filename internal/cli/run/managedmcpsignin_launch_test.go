@@ -235,7 +235,7 @@ sign_in="once"
 			}
 			rc := Run(*o)
 			if tc.workspaceOnly {
-				if rc == 0 || plan != nil || captures != 0 || !strings.Contains(errs.String(), "user-scope only") {
+				if rc == 0 || plan != nil || captures != 0 || !strings.Contains(errs.String(), "workspace packs accepts bare shipped pack names only") {
 					t.Fatalf("workspace pack authority was not refused: rc=%d plan=%v %s", rc, plan, errs.String())
 				}
 				return

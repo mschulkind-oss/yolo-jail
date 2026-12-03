@@ -132,7 +132,7 @@ func TestYolosBlockAloneHasNoRuleAndFitsItsBudget(t *testing.T) {
 	body := stagedClaudeBriefing(t, home, func(cfg map[string]any) {
 		cfg["network"] = newConfig("forward_host_ports", []any{8919})
 	})
-	if !strings.HasPrefix(body, "# YOLO Environment") {
+	if !strings.HasPrefix(stripBriefingStamp(t, body), "# YOLO Environment") {
 		t.Errorf("with no user prose the file opens with yolo's block:\n%s", body)
 	}
 	if strings.Contains(body, "\n---\n") {

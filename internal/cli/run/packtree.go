@@ -595,7 +595,7 @@ func quietPackBriefings(packs []*packload.Pack) []jailcontent.PackBriefing {
 	for _, p := range packs {
 		sources, _ := p.GovernedSources(packdecl.KindBriefing)
 		for _, src := range sources {
-			out = append(out, jailcontent.PackBriefing{Name: p.Name, Text: src.Text, Agents: src.By.Agents, Shipped: p.Official})
+			out = append(out, jailcontent.PackBriefing{Name: p.Name, Text: src.Text, Agents: effectiveContributionAgents(src.By), Shipped: p.Official})
 		}
 	}
 	return out
