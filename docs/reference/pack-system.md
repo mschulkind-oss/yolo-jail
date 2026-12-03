@@ -32,7 +32,7 @@ covers:
   - packs/
 tags: [packs, config, kinds, manifest, prism, trust, disclosure]
 stage: DECIDED
-next: "Build PK-D2 (withdraw inserted config-list entries in the host drop prune behind R3's prompt), PK-D3 (lift ListRecord add/remove in yolo config promote), and PK-D4 (strip Go pointer addresses from Lua sandbox tostring/string.format), then advance to CURRENT"
+next: "Build the three independent tasks in pack-system-plan.md (pk-d2-host-list-prune, pk-d3-promote-list-capture, pk-d4-lua-sandbox-pointer-strip), then advance to CURRENT"
 ---
 
 # The pack system — how a jail gets everything in it
@@ -135,7 +135,8 @@ reference owns their carriers, recorded replay and pure inspection boundary.
 | The packs yolo ships | `packs/` (each a directory; `packs/embed.go` is the embed) |
 | CLI surface | `internal/cli/pack.go` (`packMain`) |
 
-**Reads with:** [`providers.md`](providers.md) (the `provider` and `profile` kinds, the
+**Reads with:** [`pack-system-plan.md`](pack-system-plan.md) (the tree-grounded implementation
+plan for `PK-D2`–`PK-D4`), [`providers.md`](providers.md) (the `provider` and `profile` kinds, the
 `profile:` modifier, and everything a selection does — the authority for all of it),
 [`../guides/loopholes.md`](../../userguide/guides/loopholes.md) (what a loophole is, and its settings
 block), [`wire-bridge.md`](wire-bridge.md) (`needs`, and the `service`
