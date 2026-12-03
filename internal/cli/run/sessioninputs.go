@@ -9,7 +9,7 @@ import (
 )
 
 // sessionInput is one SESSION INPUT: a value every session's boot reads from its environment
-// and renders from on the session pass (docs/design/live-config-apply.md LA-S4a, LA-D18).
+// and renders from on the session pass (docs/reference/live-config-apply.md LA-S4a, LA-D18).
 type sessionInput struct{ name, value string }
 
 // sessionInputNames are the session inputs, in the order the channel section writes them: the

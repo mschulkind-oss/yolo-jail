@@ -106,7 +106,7 @@ legacy JSONC stays read-only). [OQ-BB24](#OQ-BB24) was ruled 2026-11-13 and its 
 
 **Reads with:** [`git-broker.md`](../reference/git-broker.md) (step 1's factoring of the broker core, and git
 as its second source), [`agent-event-watchers.md`](agent-event-watchers.md) (the `yolo notify` doorbell
-the answer rides back on), [`live-config-apply.md`](live-config-apply.md) (applying a scope
+the answer rides back on), [`../reference/live-config-apply.md`](../reference/live-config-apply.md) (applying a scope
 to a running jail), [`loophole-system.md`](../reference/loophole-system.md) and
 [`loophole-transport.md`](../reference/loophole-transport.md) (what the broker is and how a jail
 reaches it), [`config-safety.md`](../reference/config-safety.md) (the config-change gate the
@@ -404,7 +404,7 @@ are stable and the lines are not.
 | A request that outlives its connection, and grants | `internal/brokerstore`, one directory per source (`paths.BrokerSourceDir`) | **built**; production GitHub files requests and the exact-consume path ignores legacy empty-digest set grants |
 | A human in the answer path | `yolo approve` (`internal/cli/approve.go`): list, allow once, `--for` (other sources only), deny, revoke, JSON and watch | **built**; GitHub writes accept Allow once only, and deny remains available |
 | The audit log and its viewer | `internal/brokeraudit`, whose events carry a `service`; `yolo audit` with `--since`, `--jail`, `--workspace`, `--set`, `--grant` and `--json` | **shipped**, with `--service` |
-| A running jail's scope widened without a restart | `yolo config apply` ([`live-config-apply.md`](live-config-apply.md)) | **shipped** |
+| A running jail's scope widened without a restart | `yolo config apply` ([`../reference/live-config-apply.md`](../reference/live-config-apply.md)) | **shipped** |
 | An agent-agnostic doorbell into the session | `yolo notify` and the per-launch ping box ([`agent-event-watchers.md`](agent-event-watchers.md)) | **designed, not built**: no `notify` verb in `internal/cli` or `cmd/` |
 | Desktop notifications | — | **missing**: no D-Bus, `notify-send`, terminal-notifier or UserNotifications code in the tree; the `osascript` lines in `internal/macosuser` are not notifications |
 | Anything for git | — | **missing** ([`git-broker.md`](../reference/git-broker.md)) |
@@ -2136,7 +2136,7 @@ launch disclosure of a `GH_TOKEN` reaching the jail ([BB-D18](#BB-D18)), and the
 
 **Built: the widening entry, 2026-10-01**, rebuilt 2026-10-05 as the workspace's own
 `brokered.github.repos` ([`workspace-widening.md`](workspace-widening.md)), and since applied to
-a running jail by `yolo config apply` ([`live-config-apply.md`](live-config-apply.md)).
+a running jail by `yolo config apply` ([`../reference/live-config-apply.md`](../reference/live-config-apply.md)).
 
 **Built: the host store, `yolo approve` and the delivery-gated handler, 2026-10-13**
 ([§7](#7-grants-and-the-request-store)), without production enqueue or write execution.

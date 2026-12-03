@@ -4,13 +4,13 @@ status: accepted
 stage: BUILT
 planning-actions: none
 next: "Implement Task 5 (LA-S4b Apple Container briefing re-copy on attach); reconcile the open attach-session-inputs question once ruled; rootless M1, real-broker, remount-parity, M6, and native-Mac evidence remain outstanding"
-depends-on: [live-config-apply.md]
+depends-on: [../reference/live-config-apply.md, live-config-apply.md]
 tags: [plan, config, mounts, github, live-apply]
 ---
 
 # Live config apply: implementation plan
 
-**Status:** 2026-10-18. Live-apply code and its review repairs entered the integrated history in merge `6f7c72a25`; the inspected-mount-record repair followed in `388ea8a1b`, retaining the full `e80f3a2ae` branch history. The later `4e7b9b92b` commit changes only a documentation heading. The final bounded closure review accepted the last mount-record repair. Rootless, real-broker and `CAP_SYS_ADMIN` remount obligations below remain outstanding; this status records landed implementation, not proof of those runtime cases.
+**Status:** 2026-10-18 — MEASURED: nested rootful Podman mount add/remove/move and drift; UNMEASURED: rootless M1, real-broker scope widening, M6, live forward traffic, and native Mac. Live-apply code and its review repairs entered the integrated history in merge `6f7c72a25`; the inspected-mount-record repair followed in `388ea8a1b`, retaining the full `e80f3a2ae` branch history. The later `4e7b9b92b` commit changes only a documentation heading. The final bounded closure review accepted the last mount-record repair. Rootless, real-broker and `CAP_SYS_ADMIN` remount obligations below remain outstanding; this status records landed implementation, not proof of those runtime cases.
 **Review disposition for candidate `286d051ef`:** Four P1 findings were repaired on the isolated
 current-main branch without changing the gate, consent store, attach prompt, or backend policy.
 The repair is bounded to four failure paths:
@@ -128,7 +128,7 @@ real-broker widening, or remount resistance; rootless runs on both architectures
 The review dispositions are also summarized
 in [`october-18-integration.md`](../plans/october-18-integration.md).
 
-**Design:** [`live-config-apply.md`](live-config-apply.md), every question ruled except [`OQ-LA7`](live-config-apply.md#OQ-LA7) ([Decision Ledger](live-config-apply.md#decision-ledger)).
+**Reference:** [`../reference/live-config-apply.md`](../reference/live-config-apply.md) (graduated 2026-12-03; [Decision Ledger](../reference/live-config-apply.md#decision-ledger)). Open question [`OQ-LA7`](live-config-apply.md#OQ-LA7) stays in the retired design stub.
 **Design stamped at:** 2ad75816e0a1dc07faee5186e9bdb509e13ed15e
 
 Precedence: the design wins on behavior, the tree wins on fact (cosmetic drift only), this file is
@@ -141,8 +141,8 @@ scope.
 
 | Path | Lane | Change |
 | :--- | :--- | :--- |
-| `internal/cli/run/liveapply.go` | A | new: `ConfigApply` entry, the sequence of [design §3.2](live-config-apply.md#32-the-sequence), attach entry, report, exit codes |
-| `internal/cli/run/liveapplyplan.go` | A | new: per-key, per-backend outcome table ([design §4](live-config-apply.md#4-which-changes-can-reach-a-running-jail)), pure |
+| `internal/cli/run/liveapply.go` | A | new: `ConfigApply` entry, the sequence of [the sequence](../reference/live-config-apply.md#the-sequence), attach entry, report, exit codes |
+| `internal/cli/run/liveapplyplan.go` | A | new: per-key, per-backend outcome table ([which changes can reach a running jail](../reference/live-config-apply.md#which-changes-can-reach-a-running-jail)), pure |
 | `internal/cli/run/preflight.go` | A | `changePrompter` gains pre-question lines and an attach decline variant |
 | `internal/cli/run/run.go` | A | one call in `attachExisting`, after the session count, before `refreshJailBriefings` (~`:2955`) |
 | `internal/cli/config.go` | A | register `apply` in `configColorVerbs`, `notchlessVerbs`, `configHelpToken`, usage text |
@@ -234,7 +234,7 @@ These v1 tasks landed in merge `6f7c72a25` and its follow-up repairs (`388ea8a1b
 
 #### v1 Lane A: the command, the plan table and the attach gate (independent)
 
-- **Settled, do not re-open:** [design §3](live-config-apply.md#3-the-command) and [§6](live-config-apply.md#6-outcomes-and-what-each-party-sees). `yolo config apply [--record-only]
+- **Settled, do not re-open:** [the command](../reference/live-config-apply.md#the-command) and [outcomes](../reference/live-config-apply.md#outcomes-and-what-each-party-sees). `yolo config apply [--record-only]
   [--accept-config-changes]`, host only (in a jail: refuse naming the host command, exit 1). Lock
   for the whole run. Probe: not running → record only, say the next `yolo` launches with the
   changes; could not ask → record only, name the runtime error. Gate exactly the launch's. N →
@@ -267,7 +267,7 @@ These v1 tasks landed in merge `6f7c72a25` and its follow-up repairs (`388ea8a1b
 
 #### v1 Lane B: live GitHub scope (independent)
 
-- **Settled, do not re-open:** [design §7](live-config-apply.md#7-github-scope-live). The broker classifies every request against the scope
+- **Settled, do not re-open:** [GitHub scope live](../reference/live-config-apply.md#github-scope-live). The broker classifies every request against the scope
   file it re-reads; the apply rewrites `Repos` only under the broker transaction, keeping identity
   fields; the broker advertises the capability with a field written at bind. A removed repository
   is refused at its next request. The out-of-scope refusal says to ask the user to run
@@ -282,7 +282,7 @@ These v1 tasks landed in merge `6f7c72a25` and its follow-up repairs (`388ea8a1b
 
 #### v1 Lane C: mount injection on podman (independent)
 
-- **Settled, do not re-open:** [design §5](live-config-apply.md#5-mount-injection-per-backend). Five steps: `open_tree(source, CLONE|RECURSIVE)`,
+- **Settled, do not re-open:** [mount injection per backend](../reference/live-config-apply.md#mount-injection-per-backend). Five steps: `open_tree(source, CLONE|RECURSIVE)`,
   `mount_setattr(RECURSIVE, RDONLY)` unless read-write, `setns` into the jail's mount namespace,
   `mkdirat` through a private writable clone of `/ctx` after checking `/ctx` is tmpfs, `move_mount`.
   Destination opened with `RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS`. Removal: `setns`, `umount2

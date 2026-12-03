@@ -21,7 +21,7 @@ import (
 )
 
 // liveapply_test.go pins `yolo config apply` and the attach-time gate
-// (docs/design/live-config-apply.md §3, §6; the plan's Task A "Tests first").
+// (docs/reference/live-config-apply.md "The command", "Outcomes, and what each party sees"; the plan's Task A "Tests first").
 
 // applyJail is what the fake runtime answers about this workspace's jail.
 type applyJail struct {

@@ -227,7 +227,7 @@ var configColorVerbs = map[string]func(t configTarget, args []string, out, errw 
 		return configDrift(args, out, errw, color)
 	},
 	// apply acts on the cwd's workspace and its running jail, as `yolo` does, so it takes no
-	// target either (docs/design/live-config-apply.md §3.1).
+	// target either (docs/reference/live-config-apply.md "Surface").
 	"apply": func(_ configTarget, args []string, out, errw io.Writer, color bool) int {
 		return run.ConfigApply(args, out, errw, color)
 	},

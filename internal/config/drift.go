@@ -145,7 +145,7 @@ func WorkspaceConfigDrift(workspace, setupName string) (diffLines []string, hasD
 // none.
 //
 // THE RECORD IS THE CONFIG A RUNNING JAIL HAS, not only the one it booted with
-// (docs/design/live-config-apply.md LA-D8): `yolo config apply` folds each changed canonical path
+// (docs/reference/live-config-apply.md LA-D8): `yolo config apply` folds each changed canonical path
 // it applied live into it, one dotted path at a time (FoldBootBaselineKey), so drift against it is
 // exactly what is still pending. It stays a convenience in the agent-writable workspace; the
 // approval record is the trust, and nothing reads this one to decide what to admit.

@@ -444,7 +444,7 @@ otherwise. It clones the source mount, marks it read-only before the jail can se
 jail's mount namespace, and makes the mountpoint through a private writable clone of `/ctx`. The
 jail's own `/ctx` stays read-only. Apple Container, a macOS Podman Machine and a jail launched
 before this report the change as waiting for the next restart; macos-user takes it at the next
-session. Design and rulings: [`live-config-apply.md`](../design/live-config-apply.md).
+session. Reference and rulings: [`live-config-apply.md`](live-config-apply.md).
 
 ## Delivery on macos-user
 

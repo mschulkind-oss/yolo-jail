@@ -137,7 +137,7 @@ type File struct {
 	LocalFile  string `json:"local_file,omitempty"`
 	// LiveScope says the broker bound to this file classifies every request against the file
 	// as it reads it then, so a host `yolo config apply` that rewrites Repos (ReplaceRepos)
-	// reaches it at its next request (docs/design/live-config-apply.md §7, LA-D10, LA-D11).
+	// reaches it at its next request (docs/reference/live-config-apply.md "GitHub scope live", LA-D10, LA-D11).
 	// BindBroker writes it; a file a broker of an older build bound lacks it, and a scope
 	// change there waits for the next restart.
 	LiveScope bool `json:"live_scope,omitempty"`

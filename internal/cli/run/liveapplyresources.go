@@ -1,7 +1,7 @@
 package run
 
 // liveapplyresources.go is the resources slice of `yolo config apply`
-// (docs/design/live-config-apply.md LA-S4c, LA-D23 to LA-D25): a changed `resources.cpus`,
+// (docs/reference/live-config-apply.md LA-S4c, LA-D23 to LA-D25): a changed `resources.cpus`,
 // `resources.memory` or `resources.pids_limit` reaches a running podman jail through
 // `podman update`, which rewrites the container's cgroup limits in place. Everything else under
 // `resources` keeps the restart, each for its own reason.

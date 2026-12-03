@@ -371,8 +371,8 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
 60. A real rootless Linux host, which a nested jail is not, clears [a real reboot](../reference/podman-readiness.md),
     [a low-space collection with a jail up](../reference/image-retention.md#owed-host-steps),
     [the keeper's scope move and logout](../design/jail-lifetime-last-session-wins.md#8-what-done-looks-like),
-    [per-jail host daemons'](../design/host-daemon-ownership.md) first launch, [live config apply's](../design/live-config-apply.md)
-    rootless evidence, with [M6](../design/live-config-apply.md#LA-M6) and a live forward's traffic, [resource
+    [per-jail host daemons'](../design/host-daemon-ownership.md) first launch, [live config apply's](../reference/live-config-apply.md)
+    rootless evidence, with [M6](../reference/live-config-apply.md#LA-M6) and a live forward's traffic, [resource
     groups](../design/resource-groups-plan.md)' native delegation, child creation, placement and lifetime (the writer and the launcher placement are built under RG-R5 and unverified; the witness list is in the plan; the prototype's
     review is done; its creation step needs the owner's authorization), [launch preparation](../design/launch-update-preparation-plan.md#runtime-2026-11-13)'s
     rootless acceptance (Darwin's is the Mac's), [pack brokers](../design/pack-brokers-http-plan.md)' rootless per-cell
@@ -439,7 +439,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
 71. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
     **Iced**, with what would thaw each: [`yolo cache relocate`](cache-relocation.md) (someone wanting it),
     [in-jail nix on the container Macs](setup-support-gaps.md#2-ranked-gap-backlog) (a user for whom `packages:`, mise
-    and macos-user all fall short), [an in-jail agent's request for a live config apply](../design/live-config-apply.md#LA-S5)
+    and macos-user all fall short), [an in-jail agent's request for a live config apply](../reference/live-config-apply.md#LA-S5)
     (the boundary broker's request store and doorbell being ready) and
     [a central host watcher](../research/central-yolo-watcher.md#7-what-would-have-to-be-true-before-building-one) (a
     duty that must hold a listener across launches).

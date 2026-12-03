@@ -429,7 +429,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 		// every session (docs/design/jail-lifetime-last-session-wins.md JL-D15, §3.1).
 		// podman only: whether Apple Container's client can be told the same is unmeasured.
 		runFlags = append(runFlags, "--sig-proxy=false")
-		// /CTX IS A TMPFS, READ-ONLY TO THE JAIL (docs/design/live-config-apply.md LA-D5), so
+		// /CTX IS A TMPFS, READ-ONLY TO THE JAIL (docs/reference/live-config-apply.md LA-D5), so
 		// `yolo config apply` can make a mountpoint in it through a private writable clone and
 		// inject a context mount into the running jail (internal/ctxinject). podman still makes
 		// every launch-time /ctx mountpoint under it and copies up the image's baked /ctx dirs.

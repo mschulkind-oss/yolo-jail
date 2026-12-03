@@ -7,7 +7,7 @@ next: "Observe the multi-launch incident flow in a live jail and graduate the se
 depends-on:
   - diagnostics-past-the-boundary.md
   - boundary-broker.md
-  - live-config-apply.md
+  - ../reference/live-config-apply.md
 tags: [design, diagnostics, observability, approvals, broker, config, launch, skills, agent-briefings, happy-path]
 summary: "An agent in a jail is asked 'what just happened?' and today answers from guesses, because the facts are spread over a dozen files on two sides of the boundary, most of them host-only free text, and the one structured record the jail can read hid a request the moment it was answered and used. The design adds one per-workspace, append-only event record (<workspace>/.yolo/events.jsonl) every decider writes to at the moment it decides, a launch id that ties the host's and the jail's halves of one lifecycle together, a verb, yolo history, that reads the record from either side and answers the four questions the 2026-11-02 incident asked, and a built-in skill (explaining-what-happened) that tells the agent to read the record before saying 'I can't tell'. Slices 1–6 are built (JH-D1..JH-D21)."
 ---
@@ -56,7 +56,7 @@ Slice 1 is built; ready for the planner to complete against the tree for Slices 
 [`diagnostics-past-the-boundary.md`](diagnostics-past-the-boundary.md) (the jail-side *failure*
 tier this sits beside and does not replace, [§7](#7-position-relative-to-what-exists)),
 [`boundary-broker.md`](boundary-broker.md) (the request store, `on_request`, and the ruling that
-keeps the audit log host-only), [`live-config-apply.md`](live-config-apply.md) (what `yolo config
+keeps the audit log host-only), [`../reference/live-config-apply.md`](../reference/live-config-apply.md) (what `yolo config
 apply` compares), [`report-tiers.md`](../reference/report-tiers.md) (the no-quiet-mode ruling
 this must not dent), [`happy-path-principle.md`](../reference/happy-path-principle.md) (every
 stop names the next step, which is this verb's output contract).
@@ -153,7 +153,7 @@ read with no extra mount. `<ws>` is the workspace; `<state>` is
 | :--- | :--- | :--- | :---: | :---: |
 | **Broker request** (`gh` write, `git push`) | filed; `on_request` hook ran/failed; answered once/`--for`/`--add`/`--remember`/deny; spent; lapsed; expired; refused when the broker stopped; covered by a grant or the working set with no request | host store `<state>/broker/<source>/{requests,grants,working}/*.json`; audit `<state>/broker/audit.jsonl` (`request`, `decision`, `grant-used`, `call`, `covered-authorized` events); jail twin `<ws>/.yolo/approvals/r-*.json` (state, command, filed, expires, decided, used, lapsed, plus Slice 1's answer, via, until, jail, hook, spent_at, reason, denial_note) | twin only | yes |
 | **Brokered call** (the transport) | accepted, refused, bytes, elapsed | `<state>/logs/crossings.log` (one line per connection, no request id); `<state>/logs/host-service-<name>.log` (`jail=… keys=… rc=… elapsed_ms=…` is the transport's access line, `internal/frameproto`, `internal/hostservice`; it names the frame's *keys*, never the command or the request) | no | no |
-| **Config: requested → allowed → applied → taken** | `yolo request` writes the project file; `yolo allow` writes the user file (host only); a launch or `yolo config apply` runs the gate and applies what can go live; a request outside the ceiling is skipped with a warning (`yolo check`, the launch's gate block, `yolo request` itself) | the two config files; the gate's y/N on the terminal, its approved parts in the host's `<state>/approvals/<cname>.json`; the skip warning on the terminal (teed to `<ws>/.yolo/logs/launch.log`); `<ws>/.yolo/config-boot.json`, the jail's **effective** workspace config, folded per applied key by `yolo config apply` ([LA-D8](live-config-apply.md#LA-D8)) and overwritten in place with no time and no history; `<ws>/.yolo/last-launch-config.json`, and `launch.log`'s *"config: effective config changed since the previous launch"* diff, which is launch-to-launch only | the files and the tee | config-boot only; **when** it changed mid-session is recorded nowhere |
+| **Config: requested → allowed → applied → taken** | `yolo request` writes the project file; `yolo allow` writes the user file (host only); a launch or `yolo config apply` runs the gate and applies what can go live; a request outside the ceiling is skipped with a warning (`yolo check`, the launch's gate block, `yolo request` itself) | the two config files; the gate's y/N on the terminal, its approved parts in the host's `<state>/approvals/<cname>.json`; the skip warning on the terminal (teed to `<ws>/.yolo/logs/launch.log`); `<ws>/.yolo/config-boot.json`, the jail's **effective** workspace config, folded per applied key by `yolo config apply` ([LA-D8](../reference/live-config-apply.md#LA-D8)) and overwritten in place with no time and no history; `<ws>/.yolo/last-launch-config.json`, and `launch.log`'s *"config: effective config changed since the previous launch"* diff, which is launch-to-launch only | the files and the tee | config-boot only; **when** it changed mid-session is recorded nowhere |
 | **Launch, attach, relaunch** | invocation, version, source skew, image build or skip, pack-tree staging or the live tree, loophole startup, readiness, rc | `<ws>/.yolo/logs/launch.log` (everything printed, under `=== yolo launch <time> ===` … `=== launch done, rc=N ===`); `<ws>/.yolo/logs/boot.log` and `boot.session.log` (the entrypoint, with a `bootLogFacts` header); `<state>/logs/launches.log` (one machine-wide line per launch, keyed by the jail's short hash, `internal/cli/run/launchrecord.go`); `<ws>/.yolo/logs/host-perf.log` | the workspace ones | no |
 | **Jail end** | the keeper's "last session left"; a signal | `<ws>/.yolo/logs/launch.log` (*"keeper: the last session of … left; ending the jail"*), the broker log's *"signal received, shutting down"* | tee only | no |
 | **Host-run line** | requested, started, result | `<ws>/.yolo/host-run/<id>/{request,result}.json` + `stdout`, `stderr` (`internal/hostrun`) | yes | yes |
@@ -465,7 +465,7 @@ and this design keeps it so; what the jail gets is the subset the broker already
 refusal or a result, written down. [`herdr-approvals.md`](herdr-approvals.md) and
 [`agent-event-watchers.md`](agent-event-watchers.md) are about *delivering* an answer to the
 agent at the moment it arrives; this is about *reading* it afterwards, and the two meet at the
-request id. [`live-config-apply.md`](live-config-apply.md) defines what *applied* and *taken*
+request id. [`../reference/live-config-apply.md`](../reference/live-config-apply.md) defines what *applied* and *taken*
 mean; this records the result of each run of its gate.
 
 [`report-tiers.md`](../reference/report-tiers.md)'s [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way):

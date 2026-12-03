@@ -9,8 +9,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/ctxinject"
 )
 
-// ctxAttachVerb is `yolo internal ctx-attach`: the INJECTOR of docs/design/live-config-apply.md
-// §5.1, which adds one context mount to a running podman jail (or, with --remove, takes one
+// ctxAttachVerb is `yolo internal ctx-attach`: the INJECTOR of docs/reference/live-config-apply.md
+// "The mechanism", which adds one context mount to a running podman jail (or, with --remove, takes one
 // away). Hidden because its caller is the host driver (run's ctxinjectdrive.go), which runs it
 // directly on a rootful or nested podman and under `podman unshare` on a rootless one, where the
 // jail's user namespace is a child of podman's. Short-lived: it holds no secret and never runs as

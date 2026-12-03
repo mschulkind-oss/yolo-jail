@@ -1,7 +1,7 @@
 package run
 
 // liveapply.go is `yolo config apply` and the attach-time gate
-// (docs/design/live-config-apply.md §3, §6, §8): the launch's own config-change gate taken to a
+// (docs/reference/live-config-apply.md "The command", "Outcomes, and what each party sees", "Failure, concurrency and recovery"): the launch's own config-change gate taken to a
 // running jail, then each approved change the jail can take applied in place, and every other
 // one reported with the step that will apply it.
 //

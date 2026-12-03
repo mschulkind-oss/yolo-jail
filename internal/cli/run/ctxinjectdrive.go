@@ -1,7 +1,7 @@
 package run
 
-// ctxinjectdrive.go is the HOST DRIVER of live mount injection (docs/design/live-config-apply.md
-// §5, the plan's Task C): it decides whether a mount change can reach a running jail, and runs the
+// ctxinjectdrive.go is the HOST DRIVER of live mount injection (docs/reference/live-config-apply.md
+// "Mount injection per backend", the plan's Task C): it decides whether a mount change can reach a running jail, and runs the
 // injector, `yolo internal ctx-attach` (internalctxattach.go, internal/ctxinject), against it.
 //
 // WHERE THE INJECTOR RUNS (§5.3), decided from `podman info` BEFORE anything runs and never by

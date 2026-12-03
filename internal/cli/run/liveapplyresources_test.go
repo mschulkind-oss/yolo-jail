@@ -10,7 +10,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 )
 
-// liveapplyresources_test.go pins LA-S4c (docs/design/live-config-apply.md): a changed
+// liveapplyresources_test.go pins LA-S4c (docs/reference/live-config-apply.md): a changed
 // resources.cpus, .memory or .pids_limit reaches a running podman jail through `podman update`,
 // and everything else under resources keeps the restart, saying why.
 

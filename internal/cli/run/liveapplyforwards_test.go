@@ -12,7 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 )
 
-// liveapplyforwards_test.go pins LA-S4d (docs/design/live-config-apply.md): a changed
+// liveapplyforwards_test.go pins LA-S4d (docs/reference/live-config-apply.md): a changed
 // machine.forward reaches a running podman jail that reaches the host's loopback through an
 // in-jail socat started with `podman exec`, and waits for the restart everywhere else, saying why.
 // These drive argv only: whether the forward carries traffic is reachability-shaped, and only a

@@ -143,7 +143,7 @@ func TestAMediatedGrantIsLiveAndAnUnmediatedOneWaitsForRestart(t *testing.T) {
 	}
 }
 
-// LA-S4a (docs/design/live-config-apply.md): the MCP, LSP, blocked-tool and mise inputs ride the
+// LA-S4a (docs/reference/live-config-apply.md): the MCP, LSP, blocked-tool and mise inputs ride the
 // per-entry channel, so a jail that proves it reads them there takes a change at its next
 // session; one launched before that froze them and waits for its restart, saying why.
 func TestSessionInputsReachTheNextSessionOfAJailThatReadsThem(t *testing.T) {

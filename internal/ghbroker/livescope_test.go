@@ -13,7 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// livescope_test.go pins design §7 of docs/design/live-config-apply.md (LA-D10, LA-D11): a
+// livescope_test.go pins "GitHub scope live" of docs/reference/live-config-apply.md (LA-D10, LA-D11): a
 // bound broker classifies every request against the scope file it re-reads, so a `yolo config
 // apply` that rewrites the file's repositories widens or narrows a running broker at its next
 // request, and the bound file says the broker takes live scope.

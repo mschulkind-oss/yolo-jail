@@ -197,7 +197,7 @@ The check runs at every **fresh launch**, in **`yolo config apply`** on the host
 **attach a human is at** (stdin is a terminal, the same probe the launch uses). The last two take
 the approved changes a running jail can take into it without a restart, read-only and read-write
 `mounts` and the repository scope, and say per change what waits for the next session or restart
-([`live-config-apply.md`](../design/live-config-apply.md)). A non-interactive attach asks nothing
+([`live-config-apply.md`](live-config-apply.md)). A non-interactive attach asks nothing
 and prints one line naming `yolo config apply` and `yolo config drift`. An `N` at an attach records
 nothing and still starts the session. `yolo config drift` compares against the config the jail
 has, which a live apply moves forward key by key.

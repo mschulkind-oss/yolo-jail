@@ -1,7 +1,7 @@
 package integration
 
 // livectxmount_test.go is the live context-mount injector against a real podman jail
-// (docs/design/live-config-apply.md §5, M1). It is THE instrument for the rootless branch: a
+// (docs/reference/live-config-apply.md "Mount injection per backend", LA-M1). It is THE instrument for the rootless branch: a
 // nested jail runs podman with --userns host and reports rootful, so there it proves only the
 // direct branch (AGENTS.md's carve-out). CI's rootless jobs are where `podman unshare` is shown.
 

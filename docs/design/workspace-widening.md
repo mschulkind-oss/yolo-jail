@@ -24,7 +24,7 @@ targeted gate, source-tracking, retired-form, and broker tests pass (`internal/c
 (`TestGitHubBrokerAWideningEntryAdmitsARepositoryForOneWorkspace`) was not re-run in this audit
 pass. Subsequent landings layered TOML `[repos.<alias>]` (`yolo request repos`,
 [`github-write-scopes.md`](github-write-scopes.md) GW-D75), live scope reload
-(`yolo config apply`, [`live-config-apply.md`](live-config-apply.md)), and the `yolo-gh` skill
+(`yolo config apply`, [`../reference/live-config-apply.md`](../reference/live-config-apply.md)), and the `yolo-gh` skill
 (`packs/github/skills/yolo-gh/SKILL.md`) over this foundation; the legacy
 `brokered.<source>.repos` path and every gate/source-tracking invariant remain live. Originally
 verified at `aea26d196` and re-checked at `dd0cfeb53`.
@@ -547,7 +547,7 @@ flowchart LR
 > [!NOTE]
 > **Audit note (2026-12-02, `08d32b61d`):** With the move to TOML config,
 > [`github-write-scopes.md`](github-write-scopes.md) (GW-D75), and
-> [`live-config-apply.md`](live-config-apply.md), the live `ghbroker.Scope.widenAdvice`
+> [`../reference/live-config-apply.md`](../reference/live-config-apply.md), the live `ghbroker.Scope.widenAdvice`
 > (`internal/ghbroker/scope.go`) and the `yolo-gh` skill (`packs/github/skills/yolo-gh/SKILL.md`,
 > successor to `packs/github/briefing/gh.md`) now instruct the agent to run
 > `yolo request repos <alias> github.com/OWNER/REPO` (writing `[repos.<alias>]`), check it, and
@@ -616,7 +616,7 @@ flowchart LR
 
 - **The human ends the jail and launches it fresh.** Either quit every session (the last one out
   ends the jail) or run `yolo stop` on the host in the project. Then run `yolo` and answer y.
-- **A restart is no longer the only way in.** [`live-config-apply.md`](live-config-apply.md)
+- **A restart is no longer the only way in.** [`../reference/live-config-apply.md`](../reference/live-config-apply.md)
   amends this section: `yolo config apply` on the host, and a second terminal's attach when a human
   is at it, run this gate and rewrite the running broker's scope file, which the broker classifies
   against at its next call. A non-interactive attach asks nothing and prints one line naming

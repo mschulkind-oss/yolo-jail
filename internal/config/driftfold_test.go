@@ -9,7 +9,7 @@ import (
 )
 
 // The drift diff names its two sides by what they are now that a live apply folds changes into
-// the baseline (docs/design/live-config-apply.md LA-D8): the config this jail HAS, which is the
+// the baseline (docs/reference/live-config-apply.md LA-D8): the config this jail HAS, which is the
 // config it booted with plus every change applied since, against the file on disk.
 func TestTheDriftDiffNamesTheConfigThisJailHas(t *testing.T) {
 	ws := t.TempDir()

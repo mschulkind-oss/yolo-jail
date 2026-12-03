@@ -28,7 +28,7 @@ type Scope struct {
 	// live says the scope came from the scope file as the broker re-read it for this request,
 	// from a file a broker that takes live scope bound (brokerscope.File.LiveScope): a host
 	// `yolo config apply` then changes it with no restart, and the out-of-scope message says
-	// so (docs/design/live-config-apply.md §6, §7).
+	// so (docs/reference/live-config-apply.md "Outcomes, and what each party sees", "GitHub scope live").
 	live bool
 	// grants are the user grants the gate approved into the scope file (brokerscope.File.Grants):
 	// the read grant every call needs (docs/design/boundary-broker.md BB-D108) among them.
@@ -180,7 +180,7 @@ func (s Scope) describe() string {
 // runs `yolo request repos <alias> github.com/<owner/repo>`, which writes the project's config entry, runs
 // `yolo check` on it and names the host step; the user then approves the repository scope. Where
 // the broker takes live scope that is `yolo config apply` on the host, in this workspace, which
-// the running broker sees at its next request (docs/design/live-config-apply.md §6); elsewhere
+// the running broker sees at its next request (docs/reference/live-config-apply.md "Outcomes, and what each party sees"); elsewhere
 // it is a restart and the fresh launch's gate. No answer the jail gives and no notification
 // widens the scope.
 //

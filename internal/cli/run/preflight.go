@@ -337,7 +337,7 @@ func (o *Options) checkConfigChanges(merged *jsonx.OrderedMap, rt string) bool {
 }
 
 // gateHooks is what `yolo config apply` and the attach-time gate add to the launch's gate
-// (docs/design/live-config-apply.md §3.2, §3.3), and ALL they add: the read, the scope, the
+// (docs/reference/live-config-apply.md "The sequence", "The attach-time gate"), and ALL they add: the read, the scope, the
 // prompter, the record and the approved scope stay checkConfigChanges' own, because there is
 // one gate (LA-P1).
 type gateHooks struct {
@@ -670,7 +670,7 @@ func elementIsWritable(rest []string) bool {
 
 // changePrompter renders the config diff and reads the y/N answer.
 //
-// preQuestion is the apply's outcome block (docs/design/live-config-apply.md LA-P3), printed
+// preQuestion is the apply's outcome block (docs/reference/live-config-apply.md LA-P3), printed
 // after the diff and the count lines and directly above the question, so the reader answers
 // knowing what each change will do; nil for a fresh launch. attach selects the attach's
 // decline lines (declineLines).
@@ -784,7 +784,7 @@ func (p *changePrompter) ReportAccepted(r config.ChangeReport) {
 // repository scope names the command that launches this project without the loophole that reads
 // it, since that is the one way past the question that answers no to it.
 //
-// AN ATTACH'S DECLINE does not exit (docs/design/live-config-apply.md LA-D14): the session starts
+// AN ATTACH'S DECLINE does not exit (docs/reference/live-config-apply.md LA-D14): the session starts
 // in the jail as it is, so its lines say that instead of "Exiting.", and name `yolo config apply`
 // as the way to approve the change later without restarting anything.
 func declineLines(r config.ChangeReport, attach bool) []string {

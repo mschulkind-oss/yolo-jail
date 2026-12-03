@@ -1,7 +1,7 @@
 package integration
 
 // sessioninputs_test.go is the nested-jail regression for the session inputs
-// (docs/design/live-config-apply.md LA-S4a, LA-D18): a blocked-tools change approved by
+// (docs/reference/live-config-apply.md LA-S4a, LA-D18): a blocked-tools change approved by
 // `yolo config apply` reaches the next session of the running jail, through the per-entry
 // channel, and the container's frozen environment carries none of the inputs.
 

@@ -42,7 +42,7 @@ func overChannel(t *testing.T, vars map[string]string, body []byte) map[string]s
 	return vars
 }
 
-// sessionInputsConfig declares one of each session input (live-config-apply.md LA-S4a): a blocked
+// sessionInputsConfig declares one of each session input (docs/reference/live-config-apply.md LA-S4a): a blocked
 // tool, a mise tool, an LSP server and an MCP server.
 func sessionInputsConfig() *jsonx.OrderedMap {
 	cfg, err := jsonx.Decode([]byte(`{

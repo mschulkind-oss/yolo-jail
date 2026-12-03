@@ -103,7 +103,7 @@ const (
 	contractSessionHomes = "session-homes"
 	// contractLiveCtxMounts: the jail's /ctx is a tmpfs, read-only to the jail, and the host holds
 	// a record of the config mounts it bound (ctxmountrecord.go), so `yolo config apply` can add
-	// a context mount to it or take one away while it runs (docs/design/live-config-apply.md §5.5).
+	// a context mount to it or take one away while it runs (docs/reference/live-config-apply.md "Old jails and contract tags").
 	// Only a podman launch makes the tmpfs and the record; the apply decides the backend before it
 	// reads this tag, because every container backend freezes the same list. No legacy inference:
 	// a jail without the tag has /ctx on its read-only image rootfs, and every mount change waits
@@ -114,7 +114,7 @@ const (
 	// MISE_DISABLE_TOOLS; sessioninputs.go) from the per-entry channel rather than its frozen
 	// environment, and a session's pass installs what a changed mise table adds
 	// (entrypoint/misereprovision.go). So `yolo config apply` reports a change to one of them as
-	// reaching the next session (docs/design/live-config-apply.md LA-S4a). No attach NEEDS it:
+	// reaching the next session (docs/reference/live-config-apply.md LA-S4a). No attach NEEDS it:
 	// an older jail's boot applies every plain-form channel line too, and only its report and
 	// its mise install differ. No legacy inference.
 	contractSessionInputs = "session-inputs"

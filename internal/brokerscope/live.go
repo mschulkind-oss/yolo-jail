@@ -13,7 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// live.go is the host side of a live scope change (docs/design/live-config-apply.md §7): `yolo
+// live.go is the host side of a live scope change (docs/reference/live-config-apply.md "GitHub scope live"): `yolo
 // config apply` finds the scope files of the brokers serving a running jail (LiveFiles) and
 // rewrites only their repositories (ReplaceRepos), inside the source's lock transaction that
 // every broker decision already takes, so a broker sees the old scope or the new one and never

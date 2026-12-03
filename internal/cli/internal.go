@@ -225,7 +225,7 @@ func runInternal(args []string) int {
 		// launcher, and a shell has no way to drop its terminal itself.
 		return runNoTerminal(args[1:])
 	case ctxAttachVerb:
-		// The live context-mount injector (docs/design/live-config-apply.md §5.1), run by the
+		// The live context-mount injector (docs/reference/live-config-apply.md "The mechanism"), run by the
 		// host driver directly or under `podman unshare` (internalctxattach.go).
 		return runCtxAttach(args[1:])
 	case imageCopyVerb:

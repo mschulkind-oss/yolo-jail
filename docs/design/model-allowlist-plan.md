@@ -62,7 +62,7 @@ Each is a note from the design work, not a survey of the tree:
 - **The briefing line's list of ids** waits on the computed-briefing producer of
   [`computed-briefings.md`](computed-briefings.md); check whether it has been built.
 - **A changed list mid-session.** The design applies a change at the next launch
-  ([MA-D12](model-allowlist.md#MA-D12)); check whether [`live-config-apply.md`](live-config-apply.md)
+  ([MA-D12](model-allowlist.md#MA-D12)); check whether [`../reference/live-config-apply.md`](../reference/live-config-apply.md)
   has since given launch inputs a reload path.
 - **The `ModelList` cache shape.** `BedrockModel` in `internal/awsauth/modellist.go` currently
   stores `ID`, `Vendor`, `Name`, `Legacy`, and `Created`; it does not yet persist whether an

@@ -631,7 +631,7 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 		return finish(ExitUsage)
 	}
 	// A BOUND BROKER CLASSIFIES AGAINST THE SCOPE FILE AS IT READS IT NOW, not the copy it took
-	// at start (docs/design/live-config-apply.md §7, LA-D10): a host `yolo config apply` that
+	// at start (docs/reference/live-config-apply.md "GitHub scope live", LA-D10): a host `yolo config apply` that
 	// rewrote the file's repositories widens or narrows this broker at this request.
 	scope := b.scope
 	if b.authority != nil {

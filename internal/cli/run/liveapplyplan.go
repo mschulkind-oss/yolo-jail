@@ -1,7 +1,7 @@
 package run
 
-// liveapplyplan.go is the pure half of `yolo config apply` (docs/design/live-config-apply.md
-// §4): which changes a running jail can take, per key and per backend, and the plan, which is
+// liveapplyplan.go is the pure half of `yolo config apply` (docs/reference/live-config-apply.md
+// "Which changes can reach a running jail"): which changes a running jail can take, per key and per backend, and the plan, which is
 // one change per difference between what the jail has and what the config now asks for. It
 // runs nothing, and reads nothing but what the mountRefusal it is handed stats;
 // liveapply.go gathers its inputs and carries it out.
@@ -340,7 +340,7 @@ type applyPlanInput struct {
 	grants []grantDelta
 	// sessionInputs: the jail reads its MCP, LSP, blocked-tool and mise inputs from the per-entry
 	// channel and installs a changed mise table on a session's pass (jailTakesSessionInputs,
-	// docs/design/live-config-apply.md LA-S4a), so a change to one reaches its next session.
+	// docs/reference/live-config-apply.md LA-S4a), so a change to one reaches its next session.
 	sessionInputs bool
 	// resourcesLive says `podman update` can change this jail's limits (resourcesLiveFor),
 	// resourcesReason why not; resourceLimits are the flags the composed config would launch

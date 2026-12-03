@@ -62,12 +62,12 @@ type Context struct {
 	LiveGrants bool
 	// SessionInputs: the jail reads its next-session inputs (sessionInputKeys) from the per-entry
 	// channel every entry rewrites, and a session's pass installs what a changed `mise_tools`
-	// adds (docs/design/live-config-apply.md LA-S4a; the `session-inputs` contract tag). A
+	// adds (docs/reference/live-config-apply.md LA-S4a; the `session-inputs` contract tag). A
 	// container launched before that froze them into its environment, so a change waits for
 	// its restart.
 	SessionInputs bool
 	// LiveResources: the runtime can change this jail's cgroup limits in place (`podman update`;
-	// docs/design/live-config-apply.md LA-S4c). Only `cpus`, `memory` and `pids_limit` move so;
+	// docs/reference/live-config-apply.md LA-S4c). Only `cpus`, `memory` and `pids_limit` move so;
 	// the planner keeps `resources.io` and a dropped limit at the restart.
 	LiveResources bool
 }
@@ -129,7 +129,7 @@ var nextSessionKeys = map[string]bool{
 }
 
 // sessionInputKeys are the keys whose jail input left the launch's frozen environment for the
-// per-entry channel (docs/design/live-config-apply.md LA-S4a): every session's boot regenerates
+// per-entry channel (docs/reference/live-config-apply.md LA-S4a): every session's boot regenerates
 // the MCP and LSP config, the blocked-tool shims and the mise config from them, and a session's
 // pass installs what a changed `mise_tools` adds. Next session in a jail that proves it reads
 // them so (Context.SessionInputs).

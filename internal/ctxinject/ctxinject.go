@@ -1,5 +1,5 @@
 // Package ctxinject adds a context mount to a RUNNING jail, and takes one away, without a restart
-// (docs/design/live-config-apply.md §5, "Mount injection per backend").
+// (docs/reference/live-config-apply.md "Mount injection per backend").
 //
 // The INJECTOR (the design's word for this package's caller, the short-lived
 // `yolo internal ctx-attach`) runs in a namespace that sees the host source and does five things

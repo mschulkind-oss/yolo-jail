@@ -18,7 +18,7 @@ func miseSessionEnv(t *testing.T, tools, disabled string) *Env {
 	return e
 }
 
-// THE PROVISIONER RECORDS WHAT IT INSTALLED (live-config-apply.md LA-D20): the first session's
+// THE PROVISIONER RECORDS WHAT IT INSTALLED (docs/reference/live-config-apply.md LA-D20): the first session's
 // stage ran the jail's mise install from its own session inputs, so a later session with the same
 // inputs runs nothing. Deleting the record in provisionThisSession fails here, since the later
 // session then installs again.

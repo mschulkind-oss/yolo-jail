@@ -1,7 +1,7 @@
 package run
 
 // liveapplyforwards.go is the host-port forwards slice of `yolo config apply`
-// (docs/design/live-config-apply.md LA-S4d, LA-D26 to LA-D28): a changed `machine.forward`
+// (docs/reference/live-config-apply.md LA-S4d, LA-D26 to LA-D28): a changed `machine.forward`
 // (legacy `network.forward_host_ports`) reaches a running podman jail through an in-jail socat
 // that dials the host at host.containers.internal, the hop a launch already gives a jail whose
 // host loopback is forwarded. No host process is started, so nothing outlives the jail: a socat

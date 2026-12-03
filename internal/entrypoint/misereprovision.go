@@ -1,6 +1,6 @@
 package entrypoint
 
-// misereprovision.go is the SESSION'S MISE INSTALL (docs/design/live-config-apply.md LA-S4a,
+// misereprovision.go is the SESSION'S MISE INSTALL (docs/reference/live-config-apply.md LA-S4a,
 // LA-D20). Provisioning runs once per jail, in its first session (jailmain.go), and its stage is
 // what runs `mise install`. Since the mise tools became session inputs (they ride the per-entry
 // channel, so every session's pass renders the global mise config from its own entry's table), a

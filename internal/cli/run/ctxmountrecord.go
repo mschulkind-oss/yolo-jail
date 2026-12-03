@@ -1,7 +1,7 @@
 package run
 
 // ctxmountrecord.go is the host's record of the config `mounts` a running podman jail has
-// (docs/design/live-config-apply.md §5, the plan's Task C). It is the one source of mount state for
+// (docs/reference/live-config-apply.md "Mount injection per backend", the plan's Task C). It is the one source of mount state for
 // `yolo config apply`: the boot baseline (.yolo/config-boot.json) cannot be, because read-write
 // elements are read from user scope (config.LoadRWMounts) and never appear in it.
 //
