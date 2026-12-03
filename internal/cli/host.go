@@ -693,7 +693,7 @@ func hostExec(flagArgs, cmd []string, out, errw io.Writer, stdin io.Reader) int 
 		opts.Stdout = out
 		opts.Stderr = errw
 		opts.Stdin = stdin
-		appendHostRunAuditLog(workspaceRoot(), hostSetup.Name, cmd, errw)
+		appendHostRunAuditLog(hostAuditWorkspace(), hostSetup.Name, cmd, errw)
 		return wireAndLaunchRunPipeline(opts)
 	}
 	// SP-R1: decide whether this is an owned host launch before profile selection, the trace,
@@ -706,12 +706,22 @@ func hostExec(flagArgs, cmd []string, out, errw io.Writer, stdin io.Reader) int 
 		fmt.Fprintf(errw, "yolo host: %v\n", err)
 		return 2
 	}
-	appendHostRunAuditLog(workspaceRoot(), hostSetup.Name, cmd, errw)
+	appendHostRunAuditLog(hostAuditWorkspace(), hostSetup.Name, cmd, errw)
 	trace := startHostLaunchTrace(cmd[0], flags.timing, errw)
 	trace.recordInvocation()
 	rc = hostLaunch(flags, profile, cmd, out, trace.errw, errw, stdin, trace)
 	trace.end(rc)
 	return rc
+}
+
+func hostAuditWorkspace() string {
+	if ws, ok := resolveWorkspaceRoot(); ok {
+		return ws
+	}
+	if wd, err := os.Getwd(); err == nil {
+		return wd
+	}
+	return "."
 }
 
 // hostLaunchTrace is what one `yolo host -- <cmd>` leaves behind on this machine, whatever its

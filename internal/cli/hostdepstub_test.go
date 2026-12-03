@@ -116,6 +116,7 @@ func TestMain(m *testing.M) {
 	// package's host-notch tests would test the refusal instead of the apply, and stay green on
 	// CI, where it is unset. A test that is about the jail sets it itself (t.Setenv).
 	os.Unsetenv("YOLO_VERSION")
+	os.Unsetenv("YOLO_CAPTURES_DIR")
 	// NOR DOES A JAIL'S SETUP CHOOSE A TEST'S. This repo's jail exports YOLO_RUNTIME (removed: it
 	// refuses every host launch) and may export YOLO_SETUP; fixtures that build their environment
 	// from os.Environ would select the outer jail's setup instead of a host's

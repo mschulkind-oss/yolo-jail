@@ -192,7 +192,7 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 			return rc
 		}
 		if !outfmt.IsJSON(format) {
-			printOpenClosureSummary(pr)
+			printOpenClosureSummary(pr, workspaceRoot(), sealedConfigTarget())
 		}
 		finish := startHostApplyTiming(timing, errw)
 		rc := applyAtHost(out, errw, color, assert && !dryRun, revert, stdin, format)
@@ -200,7 +200,7 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 		return rc
 	case config.ConfinementGuest:
 		if paths.IsMacOS {
-			printOpenClosureSummary(pr)
+			printOpenClosureSummary(pr, workspaceRoot(), sealedConfigTarget())
 			return applyAtMacosGuest(pr, setupName, selected)
 		}
 		// render.NotchUnbuilt is the sentence, not a literal: `run.Run` refuses a Linux guest
@@ -236,7 +236,7 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 		return 1
 	default: // jail
 		pr.Printf("[bold]apply[/bold] at confinement [cyan]jail[/cyan].")
-		printOpenClosureSummary(pr)
+		printOpenClosureSummary(pr, workspaceRoot(), sealedConfigTarget())
 		if dryRun {
 			// The observe posture: what the act would stage, and nothing launched.
 			pr.Printf("[dim]--dry-run: nothing is launched. `yolo apply` runs the jail's readiness " +

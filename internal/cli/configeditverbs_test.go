@@ -270,7 +270,7 @@ func TestRunConfigEditJailedUserScopesPrintQuotedHostRunBeforeReadingTargets(t *
 		{"set dry-run", []string{"set", "packs", `["claude"]`, "--user", "--dry-run"}},
 		{"add", []string{"add", "packs", `"claude"`, "--user"}},
 		{"unset", []string{"unset", "packs", "--user"}},
-		{"automatic user-only", []string{"add", "packs", "\"claude\""}},
+		{"automatic user-only", []string{"add", "allow.github.always", "\"read\""}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rc, out, errw := runConfigEditCapture(t, workspace, tc.args)

@@ -144,7 +144,22 @@ func TestMacosUserRunWiresTheArmItWasHanded(t *testing.T) {
 	}
 
 	handed := false
-	ast.Inspect(decl("runRun"), func(n ast.Node) bool {
+	inspectFn := decl("runRun")
+	if w := decl("wireAndLaunchRunPipeline"); w != nil {
+		delegates := false
+		ast.Inspect(inspectFn, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "wireAndLaunchRunPipeline" {
+					delegates = true
+				}
+			}
+			return true
+		})
+		if delegates {
+			inspectFn = w
+		}
+	}
+	ast.Inspect(inspectFn, func(n ast.Node) bool {
 		if call, ok := n.(*ast.CallExpr); ok {
 			if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "macosUserRun" {
 				for _, a := range call.Args {

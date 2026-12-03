@@ -134,7 +134,13 @@ func describeMain(args []string, out, errw io.Writer, color bool) int {
 	}
 	packs, perr := config.LoadPacks(nil)
 	if asExposure {
-		printDescribeExposure(pr, cfg, notch, setupLine, packs)
+		ws, ok := resolveWorkspaceRoot()
+		if !ok {
+			if wd, err := os.Getwd(); err == nil {
+				ws = wd
+			}
+		}
+		printDescribeExposure(pr, ws, cfg, notch, setupLine, packs)
 		return 0
 	}
 	pr.Printf("[bold]setup[/bold]        %s", setupLine)

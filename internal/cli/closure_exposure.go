@@ -74,17 +74,16 @@ func declaredReadsHostSurfaces(entries []config.PackEntry) []readsHostDisclosure
 // openClosureSummary returns a one-line summary of undeclared inputs present in ws
 // (a machine-local workspace config or outstanding captured in-jail edits), or ""
 // when the closure has no undeclared inputs (US-D2).
-func openClosureSummary(ws string) string {
+func openClosureSummary(ws string, store configTarget) string {
 	var reasons []string
 	localPath, localName := config.ResolveReadableWorkspaceConfigPath(ws, config.WorkspaceLocalConfigName)
 	if _, err := os.Stat(localPath); err == nil {
 		reasons = append(reasons, localName+" present")
 	}
-	store := sealedConfigTarget()
 	capturedKeys := 0
 	capturedSurfaces := 0
 	for _, s := range surfaceManifest().Surfaces() {
-		if n := overlayKeyCount(store, s.Agent, s.Name); n > 0 {
+		if n := overlayKeyCountAt(store.overlayFile(s.Agent, s.Name)); n > 0 {
 			capturedKeys += n
 			capturedSurfaces++
 		}
@@ -100,8 +99,8 @@ func openClosureSummary(ws string) string {
 
 // printOpenClosureSummary prints the one-line open-closure notice on unsealed `yolo apply`
 // whenever undeclared inputs are present (US-D2).
-func printOpenClosureSummary(pr richtext.Printer) {
-	if summary := openClosureSummary(workspaceRoot()); summary != "" {
+func printOpenClosureSummary(pr richtext.Printer, ws string, store configTarget) {
+	if summary := openClosureSummary(ws, store); summary != "" {
 		pr.Printf("[yellow]open closure:[/yellow] %s [dim](run `yolo apply --sealed` to enforce closure)[/dim]",
 			richtext.Escape(summary))
 	}
@@ -163,12 +162,11 @@ func describeNetworkSummary(cfg *jsonx.OrderedMap, notch render.Kind) string {
 
 // printDescribeExposure renders `yolo describe --exposure` — a concrete, noun-oriented
 // reachability view for security reviewers and operators (US-D8).
-func printDescribeExposure(pr richtext.Printer, cfg *jsonx.OrderedMap, notch render.Kind, setupLine string, entries []config.PackEntry) {
+func printDescribeExposure(pr richtext.Printer, ws string, cfg *jsonx.OrderedMap, notch render.Kind, setupLine string, entries []config.PackEntry) {
 	pr.Printf("[bold]setup[/bold]        %s", setupLine)
 	pr.Printf("[bold]confinement[/bold]  [cyan]%s[/cyan]", notch)
 	pr.Printf("")
 
-	ws := workspaceRoot()
 	wsMode := "read-write (the workspace, live — not a copy)"
 	if ro, ok := cfg.Get("workspace_readonly"); ok {
 		if b, ok := ro.(bool); ok && b {

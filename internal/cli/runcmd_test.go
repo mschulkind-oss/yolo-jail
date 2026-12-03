@@ -303,7 +303,7 @@ func TestRunRunParsesArgvIntoTheOptionsItLaunches(t *testing.T) {
 	if !ok {
 		t.Fatal("runRun is gone — run's flags have no consumer")
 	}
-	parsed, launched := optionsFlow(runRun)
+	parsed, launched := optionsFlow(runRun, funcs)
 	// "_" counts as missing: an Options handed to the parser and thrown away is
 	// the subtler version of not consulting it at all.
 	if parsed == "" || parsed == "_" {
@@ -325,7 +325,7 @@ func TestRunRunParsesArgvIntoTheOptionsItLaunches(t *testing.T) {
 // on the first. "" where a call is absent or names anything but a plain
 // identifier — a composite literal, a selector, `_` — so the caller can tell
 // "pins a variable it never launched" from "pins nothing".
-func optionsFlow(fn *ast.FuncDecl) (parsed, launched string) {
+func optionsFlow(fn *ast.FuncDecl, funcs map[string]*ast.FuncDecl) (parsed, launched string) {
 	ast.Inspect(fn, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
@@ -343,6 +343,12 @@ func optionsFlow(fn *ast.FuncDecl) (parsed, launched string) {
 		case pkg == "run" && name == "Run" && len(call.Args) >= 1,
 			pkg == "" && name == "launchRunPipeline" && len(call.Args) >= 1:
 			launched = identArg(call.Args[0])
+		case pkg == "" && name == "wireAndLaunchRunPipeline" && len(call.Args) >= 1:
+			if helper, ok := funcs[name]; ok {
+				if _, helperLaunched := optionsFlow(helper, funcs); helperLaunched != "" {
+					launched = identArg(call.Args[0])
+				}
+			}
 		}
 		return true
 	})

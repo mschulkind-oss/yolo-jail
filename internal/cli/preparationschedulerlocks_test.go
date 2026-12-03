@@ -55,7 +55,7 @@ func TestPlainForkTimerAdmissionWaitsOnCASLockOutsideSchedulerStateLock(t *testi
 		t.Fatal(err)
 	}
 
-	entryLock := filepath.Join(store.Dir, "locks", "entry-"+key+".lock")
+	entryLock := filepath.Join(store.AutoDir(), "locks", "entry-"+key+".lock")
 	held, err := pidlock.Acquire(entryLock, pidlock.NoWait, nil)
 	if err != nil {
 		t.Fatal(err)

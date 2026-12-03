@@ -140,7 +140,8 @@ func TestEveryCaptureStopNamesItsNextStep(t *testing.T) {
 			"  Fix what it names in <config>, then: yolo capture probetool"},
 		{"a store it cannot stage in", func(t *testing.T) {
 			home := captureFixtureHome(t, captureFixtureInstaller)
-			writeFile(t, filepath.Join(paths.CapturesDirUnder(home), "staging"), "not a directory\n")
+			store := &capture.Store{Dir: paths.CapturesDirUnder(home)}
+			writeFile(t, filepath.Join(store.AutoDir(), "staging"), "not a directory\n")
 			noJail(t)
 		}, "probetool", "yolo capture: ",
 			"  Fix what it names, then run `yolo capture probetool` again."},
@@ -171,7 +172,7 @@ func TestEveryCaptureStopNamesItsNextStep(t *testing.T) {
 				// proto-entry may not hold it (install-capture.md#host-owned-metadata), so the same
 				// bytes are admitted first and the directory planted beside THAT entry, which this
 				// capture's admission then finds.
-				store := &capture.Store{Dir: filepath.Dir(filepath.Dir(o.Workspace))}
+				store := &capture.Store{Dir: paths.CapturesDir()}
 				pre, err := store.Stage("pre-admitted")
 				if err != nil {
 					t.Fatal(err)
