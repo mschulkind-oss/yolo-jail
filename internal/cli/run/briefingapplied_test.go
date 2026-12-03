@@ -1,7 +1,7 @@
 package run
 
 // The briefing is composed from what the launch APPLIED, not from the config map
-// (docs/design/backend-parity.md §6). Every test here drives BOTH consumers of one
+// (docs/reference/backend-parity.md#applied-state-briefings). Every test here drives BOTH consumers of one
 // backendcaps predicate — the argv and the written briefing — from a single config, so a
 // row fails if either half stops reading the shared answer.
 //

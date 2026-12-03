@@ -152,7 +152,7 @@ var kinds = map[packdecl.Kind]Entry{
 		PodmanMac: honored("the same binds (assembleRunCmd)"),
 		AppleContainer: honoredBy("the wsState bind at /home/agent holds the per-workspace tier, " +
 			"and machine-wide dirs bind from GlobalHome with a copy-if-missing rescue " +
-			"(appleContainerBaseMounts; backend-parity.md §5 #1, #2)"),
+			"(appleContainerBaseMounts; docs/reference/backend-parity.md#hardware-parity-test-matrix #1, #2)"),
 		MacosUser: honoredBy("InstallDarwinHomeLayout symlinks each scope:workspace dir into " +
 			"<workspace>/.yolo/home; scope:machine dirs stay in the sandbox account home"),
 	},
@@ -161,7 +161,7 @@ var kinds = map[packdecl.Kind]Entry{
 			"(internal/cli/run packhostgrants.go)"),
 		PodmanMac: honored("the same binds (packhostgrants.go)"),
 		AppleContainer: honoredBy("materialized into ws_state and named by YOLO_CTX_ROOT " +
-			"(acMaterialize; backend-parity.md §5 #3)"),
+			"(acMaterialize; docs/reference/backend-parity.md#hardware-parity-test-matrix #3)"),
 		MacosUser: honoredBy("copied into a host-owned read-only tree under /Users/Shared/yolo-staged " +
 			"(internal/cli/run macosctxtree.go, macosuser.StageCtxCommands)"),
 	},

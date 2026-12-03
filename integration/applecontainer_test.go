@@ -50,7 +50,7 @@ import (
 // possible answers PASS, and only a run that failed to conduct the experiment is red — which
 // is how a new test can arrive here without the "green on day one" property being a lie.
 // A second batch of experiments keeps the same rule in applecontainerparity_test.go: the
-// backend-parity §5 checks for fixes #2, #3, #4, #8 and #10, and OQ-WP5's
+// backend-parity.md#hardware-parity-test-matrix checks for fixes #2, #3, #4, #8 and #10, and OQ-WP5's
 // TestAppleContainerBindsADeepDestination. They are TestAppleContainer… too, so the same
 // `-run` selects them. A third batch, two home facts (the login seed, the storage-classes
 // section), keeps it in applecontainerhome_test.go. A fourth, the keeper's two measures and its
@@ -370,7 +370,7 @@ func TestAppleContainerBindsASingleFile(t *testing.T) {
 // roBindsUnsupported refuses four different host grants on this backend — config `mounts`, a
 // pack `mount`, the host nvim config, the capture store — on the stated ground that "Apple
 // Container accepts `-v src:dest:ro` and IGNORES the suffix". Nothing in this repo has ever
-// verified that. docs/design/backend-parity.md says outright that none of the AC fixes has
+// verified that. docs/reference/backend-parity.md recorded that none of the AC fixes had
 // run on a Mac, and its §4 residue 3 names this exact question as unknowable from Linux.
 //
 // If the premise holds, this passes and four refusals are justified. If Apple has fixed it,
@@ -456,7 +456,7 @@ func TestAppleContainerHonorsReadOnlyBinds(t *testing.T) {
 // TestAppleContainerReachesHostLoopback IS THE MEASUREMENT THE LOOPHOLE RULING WAITS ON, and
 // the only question in this file that neither a Linux test nor a nested jail can approximate.
 //
-// WHAT IT IS FOR. docs/design/backend-parity.md's OQ-BP-4 ruled 2026-09-14 that loopholes
+// WHAT IT IS FOR. docs/reference/backend-parity.md's OQ-BP-4 ruled 2026-09-14 that loopholes
 // should be supported as fully as possible on EVERY backend, and that the blanket Apple
 // Container skip in `startLoopholes` (loopholesruntime.go, *"no socket bind-mount there"*)
 // describes the unix-socket era: MOST shipped loopholes declare `transport: loopback-tls` —

@@ -616,7 +616,7 @@ launch's content to sit under a denied path with every directory above it anchor
 > staging directory, outside the workspace, so no session can. Reasoned, not measured.
 
 The launch no longer prints *"briefings and skills are delivered by COPY on macos-user … the agent
-can edit its own skills"*. In [`backend-parity.md`](../design/backend-parity.md)'s vocabulary the
+can edit its own skills"*. In [`backend-parity.md`](backend-parity.md)'s vocabulary the
 disposition moved from **Warned** to **HonoredBy**: the container's `:ro`, done by the policy
 instead of a mount, which [OQ-HT4](#oq-ht4) names as the target shape for this backend.
 

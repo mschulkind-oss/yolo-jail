@@ -440,7 +440,7 @@ func limitsTopic(in BriefingInput, v briefingView) []string {
 	return lines
 }
 
-// ioPriorityLines report what was emitted (backend-parity.md §6): the class the launch passed, in
+// ioPriorityLines report what was emitted (docs/reference/backend-parity.md#applied-state-briefings): the class the launch passed, in
 // words that claim neither enforcement nor effect. On macos-user the mechanism is the launcher's
 // macOS disk I/O policy, inherited by the session (docs/design/io-priority.md §5.5).
 func ioPriorityLines(in BriefingInput) []string {

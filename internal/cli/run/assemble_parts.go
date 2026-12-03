@@ -54,7 +54,7 @@ import (
 // because that is a different directory on the host and no bind here reaches it.
 func appleContainerBaseMounts(rt string, runFlags []string, workspace string, in *assembleInput, out printer) []string {
 	wsState := in.wsState
-	// The line is the setup census's notice for this cell (internal/setupcensus), backend-parity.md
+	// The line is the setup census's notice for this cell (internal/setupcensus), docs/reference/backend-parity.md
 	// §4's second call site beside the macos-user notice block.
 	if len(in.cacheRelocations) > 0 {
 		out.print(setupcensus.Warning(setupcensus.AppleContainer, "cache_relocations").
@@ -907,7 +907,7 @@ func hasKey(m *jsonx.OrderedMap, key string) bool {
 //
 // The DECISION — which flags this backend passes and with what values — is
 // appliedResourceLimits, because the briefing states the same list in prose and the two
-// must be one answer (backend-parity.md §6). This function is only its argv spelling.
+// must be one answer (docs/reference/backend-parity.md#applied-state-briefings). This function is only its argv spelling.
 func (o *Options) resourceArgs(cfg *jsonx.OrderedMap, rt string) []string {
 	var args []string
 	for _, lim := range appliedResourceLimits(rt, config.Resources(cfg), o.appleContainerDefaultMemory) {

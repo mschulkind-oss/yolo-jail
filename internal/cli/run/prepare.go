@@ -85,7 +85,7 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 
 	// WHAT THE LAUNCH APPLIES, not what the config asked for — the same predicate
 	// assembleRunCmd spells its `--net=` selector from, so the two cannot disagree
-	// (docs/design/backend-parity.md §6).
+	// (docs/reference/backend-parity.md#applied-state-briefings).
 	//
 	// NO HOST PROBE BELONGS IN THIS FUNCTION, and this is where the temptation arrives:
 	// the fuller truth about networking is hostLoopbackFactsFor's — which rootless stack
@@ -544,7 +544,7 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 	// `rt` reaches four fields now — loopholes, network, resources, mounts — where it was
 	// `_ = rt` for as long as this function took the runtime and ignored it, composing
 	// every field straight from cfg and so describing what was CONFIGURED rather than
-	// what was APPLIED (docs/design/backend-parity.md §6).
+	// what was APPLIED (docs/reference/backend-parity.md#applied-state-briefings).
 	//
 	// WHAT IS LEFT, stated so the next reader does not have to re-derive it:
 	//

@@ -32,7 +32,7 @@ import (
 // Virtualization.framework VM (userguide/guides/macos.md), which is the strongest possible
 // version of "not visible".
 //
-// This is backend-parity.md §4's residue 1 — "a census prevents SILENT; it cannot prevent
+// This is docs/reference/backend-parity.md#the-setup-census's limit 1 — "a census prevents SILENT; it cannot prevent
 // WRONG" — answered for the one shape where wrong is mechanically detectable.
 //
 // WHAT IT DOES NOT COVER: a host path that reaches the jail some other way (a generated
@@ -286,7 +286,7 @@ func TestTheHostPathRuleWouldHaveCaughtIssue44(t *testing.T) {
 	const ws = "/Users/someone/code/proj"
 	hostRoots := []string{home, ws, home + "/.local/share/yolo-jail"}
 
-	// The Apple Container destination set, which is the short list backend-parity.md §2's
+	// The Apple Container destination set, which is the short list docs/reference/backend-parity.md#two-structural-splits-in-the-run-pipeline's
 	// tell is really about: everything else is host-side and stays there.
 	acDests := []string{"/workspace", "/home/agent", "/home/agent/.cache", "/mise",
 		"/home/agent/.claude-shared-credentials", "/opt/yolo-jail/bin"}

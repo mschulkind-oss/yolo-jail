@@ -120,7 +120,7 @@ var configKeys = map[string]Entry{
 		PodmanMac: honored("ScratchMountArgs (runmount.go); the volumes sit on the VM's disk"),
 		AppleContainer: dropped("appleContainerBaseMounts mounts tmpfs scratch whatever the key " +
 			"says and prints nothing (run.go's scratch-volume branch is podman-only); ruled " +
-			"silent in backend-parity.md §5.1"),
+			"silent in docs/reference/backend-parity.md#deliberately-silent-drops"),
 		MacosUser: notApplicable("no container scratch to back: the sandbox writes the Mac's own " +
 			"/tmp and /var/folders (bootsteps.go's scratch_permissions is notDarwin); a tmpfs " +
 			"request, which asks for RAM-backed scratch, is warned by noteMacosUserPlatformGaps " +
@@ -277,7 +277,7 @@ var configKeys = map[string]Entry{
 					"--pids-limit, 32768 unless set"),
 				PodmanMac: honored("the same flag (appliedResourceLimits)"),
 				AppleContainer: dropped("appliedResourceLimits passes no pids limit for this " +
-					"backend and nothing says so; ruled silent in backend-parity.md §5.1"),
+					"backend and nothing says so; ruled silent in docs/reference/backend-parity.md#deliberately-silent-drops"),
 				MacosUser: warnedSaying("printResourceDispositions (macosuser orchestrator.go) prints "+
 					"the notice naming it, with any other key no mechanism here acts on "+
 					"(unenforcedResourceKeys)", Notice{
@@ -392,8 +392,8 @@ var configKeys = map[string]Entry{
 				PodmanMac: honored("the same -p; measured to answer the Mac for a 0.0.0.0 " +
 					"listener (guide's vm-limits)"),
 				AppleContainer: honored("assembleRunCmd passes -p ungated; measured 2026-10-03 " +
-					"(apple-container.yml run 37133569003, backend-parity.md §5.4 #10) answering " +
-					"the Mac on 127.0.0.1 in both modes. Earlier runs saw no data, which §5.4 " +
+					"(apple-container.yml run 37133569003, docs/reference/backend-parity.md#hardware-parity-test-matrix #10) answering " +
+					"the Mac on 127.0.0.1 in both modes. Earlier runs saw no data, which that matrix " +
 					"traces to macOS Local Network privacy for Apple's ad-hoc-signed helpers, and " +
 					"no launch line says so on a Mac where that recurs"),
 				MacosUser: honoredBy("the sandbox shares the launcher's stack, so a port it binds is " +

@@ -52,7 +52,7 @@ implemented as a container flag or a bind mount has no host to attach to.
 
 **Reads with:** [`image-staging-vs-baking.md`](image-staging-vs-baking.md) (the container
 backends' side of the same nix split: the image, its rebuild rule and the macOS Linux builder),
-[`../design/backend-parity.md`](../design/backend-parity.md) (the sweep this backend's
+[`backend-parity.md`](backend-parity.md) (the sweep this backend's
 warnings came out of, and the census that would make a silent drop unwritable),
 [`macos-no-vm-direction.md`](macos-no-vm-direction.md) (why the backend exists),
 [`../guides/macos.md`](../../userguide/guides/macos.md) (user-facing setup).
@@ -95,7 +95,7 @@ whole value:
 > select a pack whose entire purpose is a loophole, watch it install, and get a successful
 > launch that ran none of it. Anything new that a container implements with a flag or a mount
 > must either work here or say it does not, at the launch.
-> [`../design/backend-parity.md`](../design/backend-parity.md) calls the class a *silent drop*.
+> [`backend-parity.md`](backend-parity.md) calls the class a *silent drop*.
 
 > [!CAUTION]
 > **A Linux jail cannot verify this backend at all, and podman-in-podman cannot exercise it.**
@@ -627,7 +627,7 @@ warns that it is not delivered, and points at configuring the server directly.
 
 Grouped by *why*. This is not an inventory — the per-feature matrix this replaced drifted
 twice, and the authority for a full comparison is the per-backend census in
-[`../design/backend-parity.md`](../design/backend-parity.md).
+[`backend-parity.md`](backend-parity.md).
 
 ### No bind mounts
 
@@ -954,7 +954,7 @@ only place the values themselves are stated.
 ## Why it's this way
 
 Forward-facing rulings a maintainer would otherwise undo. The two `OQ-BP` questions below are
-**owned by [`../design/backend-parity.md`](../design/backend-parity.md)**, which is where their
+**owned by [`backend-parity.md`](backend-parity.md)**, which is where their
 stakes and any live answer live; they are linked rather than restated because a mirror that
 drifts from its owner is worse than no mirror.
 
@@ -980,5 +980,5 @@ drifts from its owner is worse than no mirror.
 | <a id="TM-D1"></a><a id="Q1"></a>`TM-D1` (`Q1`) | **Matched-bundle `repoRoot` only.** `reporoot.Resolve` never reads `cwd`, refuses `YOLO_REPO_ROOT`, and admits only a complete adjacent or installed bundle matching the launcher's `SnapshotIdentity`; `darwinpkg.materializeWithArgv` refuses an empty `repoRoot`. *Closed by events (`46655873`, 2026-08-31; strengthened by `YOLO_REPO_ROOT` retirement).* | Closes Vector B (`repoRoot` hijack) structurally, superseding earlier proposals to fence `repoRoot` under the workspace (H1), check a repo fingerprint (H2), or show `repoRoot` in the config-diff prompt (H3). |
 | <a id="TM-D2"></a><a id="Q2"></a>`TM-D2` (`Q2`) | **Keep `--accept-flake-config`** in `darwinpkg.nixFlags` and `image.NixFlakeFlags`. *Designer decision, 2026-12-03; reversible by the owner.* | With [`TM-D1`](#TM-D1) restricting `repoRoot` to yolo-jail's own `SnapshotIdentity`-matched flake, the flag accepts only `flake.nix`'s own Cachix config under the daemon's `trusted-users` gate. Dropping it and duplicating Cachix URL/key flags in Go (H4) adds drift risk with no security gain. |
 | <a id="TM-D3"></a><a id="Q3"></a>`TM-D3` (`Q3`) | **Do not pass `--option sandbox true` from `darwinpkg.Materialize`; leave macOS nix build sandboxing to host `/etc/nix/nix.conf`.** *Designer decision, 2026-12-03; reversible by the owner.* | `sandbox` is a restricted setting that spams warnings on untrusted-user hosts, risks breaking unmeasured user `packages:`, and cannot cover Vector C (direct in-sandbox daemon access). Only host `nix.conf` (`sandbox = true`) covers both Vector A and Vector C uniformly. |
-| [`OQ-BP-2`](../design/backend-parity.md#decision-ledger) | Briefings and skills **are delivered**, composed above the dispatch and copied into the sandbox home | Answered by code. The part of the leaning that did **not** hold is the hardware half: it asked to land with a Mac session, and it landed without one — so the ruling is answered and the verification is still owed. |
-| [`OQ-BP-3`](../design/backend-parity.md#decision-ledger) | Whether a warned disposition needs suppressing is owned there, not here | Several launch warnings exist now, most of them on this backend. A warning people learn to skip is worse than none, which is why the question is real — and why answering it per-backend rather than per-key would be the wrong shape. |
+| [`OQ-BP-2`](backend-parity.md#OQ-BP-2) | Briefings and skills **are delivered**, composed above the dispatch and copied into the sandbox home | Answered by code. The part of the leaning that did **not** hold is the hardware half: it asked to land with a Mac session, and it landed without one — so the ruling is answered and the verification is still owed. |
+| [`OQ-BP-3`](backend-parity.md#OQ-BP-3) | Whether a warned disposition needs suppressing is owned there, not here | Several launch warnings exist now, most of them on this backend. A warning people learn to skip is worse than none, which is why the question is real — and why answering it per-backend rather than per-key would be the wrong shape. |

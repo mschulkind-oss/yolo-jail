@@ -173,7 +173,7 @@ Two mounts rather than one, because no host layout holds the prefix shape: a sta
 the prefix shape would copy the binaries on every launch; two `-v` pairs leave the host layout
 alone, and the in-jail result is identical because the resolver only ever looks at
 `<exeDir>/../share/yolo-jail`. Both are emitted `:ro`, which Apple Container honors from
-`container` 1.1.0 and ignored below it ([`backend-parity.md` §5.3](../design/backend-parity.md#53-the-premise-under-defects-11-and-13-was-measured-and-inverted)).
+`container` 1.1.0 and ignored below it ([`backend-parity.md`](backend-parity.md#apple-container-read-only-and-single-file-binds)).
 
 The selected helper bundle is resolved **before** the image build. A launch uses the complete
 prebuilt set paired with its running launcher; it never compiles missing Linux helpers as part of

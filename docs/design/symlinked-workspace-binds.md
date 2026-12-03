@@ -56,7 +56,7 @@ Reading through a link is allowed. Resolving an argument yolo builds for podman 
 and writes nothing; resolving the workspace itself, so that every path yolo records and prints changes
 spelling, goes further, and is not offered below.
 
-Every container backend takes the same answer ([backend parity](backend-parity.md)):
+Every container backend takes the same answer ([backend parity](../reference/backend-parity.md)):
 a resolved spelling binds on Linux too, so no backend needs its own branch.
 
 ## Open Questions

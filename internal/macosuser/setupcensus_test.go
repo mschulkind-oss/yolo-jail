@@ -1,7 +1,7 @@
 package macosuser
 
 // setupcensus_test.go is the orchestrator's half of the macos-user notice block reading the setup
-// census (internal/setupcensus; docs/design/backend-parity.md OQ-BP-1, BP-D19). buildPlan reads
+// census (internal/setupcensus; docs/reference/backend-parity.md OQ-BP-1, BP-D19). buildPlan reads
 // its lines from the census (setupcensus.Warning), which the census's own test proves; this pins
 // the CALL SITE: every notice whose printer is this package's is driven through RunMacosUser's
 // dry run, rather than buildPlan alone, so deleting the call is as visible as deleting the line,

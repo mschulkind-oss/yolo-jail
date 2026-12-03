@@ -103,7 +103,7 @@ func backendInertReason(rt string) string {
 		// in a comment is one more thing to keep true every time a pack ships a loophole —
 		// AGENTS.md's rule for the cmd/ table, applied to the same failure one file over.
 		// `rg -l '^transport = "loopback-tls"' packs/*/loopholes/*/loophole.toml` is the list.
-		// OQ-BP-4's ledger entry in docs/design/backend-parity.md keeps the original four by
+		// OQ-BP-4's ledger entry in docs/reference/backend-parity.md keeps the original four by
 		// name, which is correct there: it records what was measured on 2026-09-14.
 		//
 		// The measurement CONFIRMED the skip and replaced its reason. On `container` 1.1.0

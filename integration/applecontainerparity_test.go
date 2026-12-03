@@ -26,7 +26,7 @@ import (
 // THE UNRUN APPLE CONTAINER FIXES AND ONE UNANSWERED QUESTION, ASKED ON THE HARDWARE AS
 // EXPERIMENTS — the second batch of the exception applecontainer_test.go's header names.
 //
-// WHAT IS HERE. docs/design/backend-parity.md §5 lists the macOS parity fixes shipped on
+// WHAT IS HERE. docs/reference/backend-parity.md#hardware-parity-test-matrix lists the macOS parity fixes shipped on
 // 2026-08-24. On Apple Container only fix #1 has a direct hardware test
 // (TestAppleContainerMachineWideTierArrives); the others were unit-tested and mutation-checked
 // and have never run on a Mac. This file asks each one's remaining question — the part an argv
@@ -54,7 +54,7 @@ import (
 // A recorded HOLDS is the evidence the file header asks for. The commit that cites it turns
 // that test's DOES-NOT-HOLD branch into a t.Errorf and moves the test out of this file's list
 // into the header's set of checks, so a regression after that is red. A recorded DOES NOT
-// HOLD is a defect in shipped code: file it against the fix in backend-parity.md §5, with the
+// HOLD is a defect in shipped code: file it against the fix in docs/reference/backend-parity.md#hardware-parity-test-matrix, with the
 // log line.
 //
 // THE FIXES THAT HAVE NO TEST HERE, and why: #1 is already a check; #5 is pinned at argv level
@@ -226,7 +226,7 @@ func TestAppleContainerBindsADeepDestination(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────
-// backend-parity.md §5 #2: the stranded machine-wide copy is rescued, and seen.
+// backend-parity.md#hardware-parity-test-matrix #2: the stranded machine-wide copy is rescued, and seen.
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
 // TestAppleContainerRescuesAStrandedSharedDir asks fix #2 (`db2e096c`) on the hardware.
@@ -314,7 +314,7 @@ func TestAppleContainerRescuesAStrandedSharedDir(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────
-// backend-parity.md §5 #3: a pack reads-host grant crosses.
+// backend-parity.md#hardware-parity-test-matrix #3: a pack reads-host grant crosses.
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
 // TestAppleContainerReadsHostGrantArrives asks fix #3 (`e3c995b6`) on the hardware.
@@ -387,7 +387,7 @@ func TestAppleContainerReadsHostGrantArrives(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────
-// backend-parity.md §5 #4: a host_files FILE source arrives, unmasked.
+// backend-parity.md#hardware-parity-test-matrix #4: a host_files FILE source arrives, unmasked.
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
 // TestAppleContainerHostFilesSourceArrivesUnmasked asks fix #4 (`c22e25b5`) on the hardware.
@@ -428,7 +428,7 @@ func TestAppleContainerHostFilesSourceArrivesUnmasked(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────
-// backend-parity.md §5 #8: the briefing advertises no loophole this backend never started.
+// backend-parity.md#hardware-parity-test-matrix #8: the briefing advertises no loophole this backend never started.
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
 // TestAppleContainerBriefingAdvertisesNoLoopholes asks fix #8 (`a639394d`) on the hardware.
@@ -467,7 +467,7 @@ func TestAppleContainerBriefingAdvertisesNoLoopholes(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────
-// backend-parity.md §5 #10: an explicit `network.mode: host` is refused; ports publish.
+// backend-parity.md#hardware-parity-test-matrix #10: an explicit `network.mode: host` is refused; ports publish.
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
 // TestAppleContainerExplicitHostModeIsRefused asks fix #10 (`8ab03d2e`) on the hardware, as it
@@ -583,7 +583,7 @@ type acPortResult struct {
 // Every dial, not the last one. The fourth Mac run's record (run 36193230191) kept only each
 // listener's last error, and the last loopback dials land after the jail has exited, so its
 // "refused" read as "nothing listens on the Mac's loopback" while `lsof` showed the `container`
-// process listening there (backend-parity.md §5.4). So each dial keeps its time, the jail's phase
+// process listening there (docs/reference/backend-parity.md#hardware-parity-test-matrix). So each dial keeps its time, the jail's phase
 // when it started, and the KIND of answer, and describe prints them run-length encoded:
 // "while the jail ran: 12× accepted, then reset", then "after the jail's script ended: 3×
 // refused".
@@ -714,7 +714,7 @@ func acPortFamilyFinding(runs ...acPortResult) string {
 //
 // The diagnosis is about THIS test process, which is the one binary whose dial is recorded; the
 // step to the container helpers behind the published port is inferred, and the text says so.
-// Measured on the runner's Mac on 2026-09-25 (backend-parity.md §5.4, `b4a48e99`): every
+// Measured on the runner's Mac on 2026-09-25 (docs/reference/backend-parity.md#hardware-parity-test-matrix, `b4a48e99`): every
 // non-Apple binary tried got EHOSTUNREACH to the container and to the LAN hosts dialed while a
 // route existed, and still reached the Mac's own vmnet address and the LAN gateway; Apple's own
 // binaries reached all of them. Both verdicts still pass: this is still an experiment.
@@ -741,7 +741,7 @@ func acLocalNetworkFinding(runs ...acPortResult) string {
 		strings.Join(where, "; ") + "). That is Local Network privacy's signature: macOS refuses a " +
 		"binary it has not granted Local Network access before any packet leaves the Mac " +
 		"(Apple TN3179), and the self-hosted runner's Mac measured exactly that for every " +
-		"non-Apple binary tried on 2026-09-25 (docs/design/backend-parity.md §5.4)."
+		"non-Apple binary tried on 2026-09-25 (docs/reference/backend-parity.md#hardware-parity-test-matrix)."
 	if published {
 		return head + " A published port DID answer, so whatever forwards it reaches the " +
 			"container: the denial is this test process's own and does not decide #10. For the " +

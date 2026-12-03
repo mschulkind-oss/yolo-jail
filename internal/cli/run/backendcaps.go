@@ -12,7 +12,7 @@ import (
 )
 
 // backendcaps.go holds the predicates that answer "can this backend do X?" for the
-// run pipeline — the thing docs/design/backend-parity.md is about.
+// run pipeline — the thing docs/reference/backend-parity.md is about.
 //
 // It exists because of a defect shape rather than a tidiness urge. The `:ro` rule
 // below spent its whole life as `ctxMountsUnsafe := rt == "container"`, a local
@@ -119,7 +119,7 @@ func BackgroundBuildsOn(rt string) bool {
 //
 // MEMOIZED because four call sites ask (the argv twice, the host-mount grants, and the
 // BRIEFING), and they must agree — a briefing composed from a different answer than the
-// argv applied is backend-parity.md §6's defect, a jail told something untrue. One probe,
+// argv applied is backend-parity.md#applied-state-briefings's defect, a jail told something untrue. One probe,
 // one answer, whatever order they run in.
 func (o *Options) appleContainerVersion() (string, bool) {
 	p := o.acVersionRun()
@@ -202,7 +202,7 @@ func versionAtLeast(have, floor string) bool {
 // the `--net=` selector, and refreshJailBriefings, which tells the agent what its own
 // `localhost` means.
 //
-// They disagreed in both directions, and that is backend-parity.md §6's first live case:
+// They disagreed in both directions, and that is backend-parity.md#applied-state-briefings's first live case:
 //
 //   - podman-in-podman is FORCED to host networking whatever `network.mode` says
 //     (netavark cannot create a netns without NET_ADMIN), so a nested jail — the repo's
@@ -279,7 +279,7 @@ type resourceLimit struct {
 // same list into prose, so "described as kernel-enforced" and "on the command line" are
 // one list rather than two beliefs about one config block.
 //
-// The ruling for the two readings of "applied" (backend-parity.md §6) is REPORT WHAT IS
+// The ruling for the two readings of "applied" (backend-parity.md#applied-state-briefings) is REPORT WHAT IS
 // EMITTED: an agent believing it is uncapped while capped is the worse lie, so Apple
 // Container's defaults-when-unconfigured are limits like any other — and `pids_limit`,
 // which that backend never passes, is absent from the list rather than described.
@@ -326,7 +326,7 @@ func appliedResourceLimits(rt string, resCfg *jsonx.OrderedMap, acDefaultMemory 
 	if haveCPUs {
 		out = append(out, resourceLimit{flag: "--cpus", key: "cpus", value: cpus, source: cpusSrc})
 	}
-	if rt != "container" { // parity: Dropped — AC passes no pids limit; backend-parity.md §5.1 rules the sub-key warning out as noise
+	if rt != "container" { // parity: Dropped — AC passes no pids limit; backend-parity.md#deliberately-silent-drops rules the sub-key warning out as noise
 		pids, pidsSrc := "32768", limitPipelineDefault
 		if resCfg != nil {
 			if v := mapGet(resCfg, "pids_limit"); v != nil {

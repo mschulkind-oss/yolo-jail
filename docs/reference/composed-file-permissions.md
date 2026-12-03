@@ -158,7 +158,7 @@ another. The three honest mechanisms, and what each actually buys:
 
 Apple Container **honors `:ro` from `container` 1.1.0** and ignored it below that
 ([apple/container#889](https://github.com/apple/container/issues/889), measured 2026-09-14 — see
-[`backend-parity.md` §5.3](../design/backend-parity.md#53-the-premise-under-defects-11-and-13-was-measured-and-inverted)); yolo reads the version per launch and declines when it
+[`backend-parity.md`](backend-parity.md#apple-container-read-only-and-single-file-binds)); yolo reads the version per launch and declines when it
 cannot. A **single-file** surface there is still a writable materialized copy, at every version,
 and that is now a choice rather than a limitation:
 [apple/container#1089](https://github.com/apple/container/issues/1089) does not hold on 1.1.0,

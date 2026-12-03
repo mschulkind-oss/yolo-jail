@@ -71,7 +71,7 @@ func discloseImplicitProviderForwards(warn func(string), declared []any, sources
 //
 // THERE IS NO FORWARD TO DELIVER THERE, so the choice was never between a forward and a warning.
 // The key asks for a path from the jail to a service on this Mac, and Apple Container 1.1.0
-// carries no traffic from a container back to the Mac (backend-parity.md §5.5); the one flag it
+// carries no traffic from a container back to the Mac (docs/reference/backend-parity.md#container-to-host-reachability-on-apple-container); the one flag it
 // has near this, `--publish-socket host:container`, forwards a HOST connection inward, the
 // opposite direction. Emitting it anyway failed the launch inside `container run`, after the
 // host-side socat had created the socket the flag names, with an error naming that socket and

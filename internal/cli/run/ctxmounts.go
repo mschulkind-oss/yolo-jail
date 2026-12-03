@@ -6,7 +6,7 @@ package run
 //
 // ONE READING, THREE CONSUMERS: the container argv (assembleRunCmd), the agent's briefing
 // (prepare) and the read-write disclosure. The briefing listing a mount the argv skipped is
-// backend-parity.md §6's defect — a jail told about a /ctx path that does not exist — so
+// docs/reference/backend-parity.md#applied-state-briefings's defect — a jail told about a /ctx path that does not exist — so
 // both call the same function rather than agreeing by construction.
 //
 // ⚠ READ-WRITE ELEMENTS COME FROM THE USER SCOPE (config.LoadRWMounts) AND FROM THE TOML

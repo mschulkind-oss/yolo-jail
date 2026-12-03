@@ -155,7 +155,7 @@ workaround that does not exist:
 > (`internal/macosuser/seatbelt.go`), so a symlink pointing at other storage resolves to a
 > path the sandbox cannot use. There is no user-side workaround on that backend today; the
 > launch now warns instead of implying one exists. Found by the backend-parity sweep —
-> 📄 [`../design/backend-parity.md`](../design/backend-parity.md).
+> 📄 [`../reference/backend-parity.md`](../reference/backend-parity.md).
 
 > [!NOTE]
 > **MEASURED 2026-09-13 (macOS 26.5, arm64) — the retraction above no longer rests on

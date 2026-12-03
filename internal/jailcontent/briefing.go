@@ -95,7 +95,7 @@ type BriefingInput struct {
 	// same one: podman-in-podman is forced to host networking whatever the config says,
 	// and Apple Container emits no network selector at all. When it is set it decides the
 	// network paragraph and the port sections; NetMode is the fallback for a caller that
-	// has not resolved the backend (docs/design/backend-parity.md §6).
+	// has not resolved the backend (docs/reference/backend-parity.md#applied-state-briefings).
 	//
 	// A SECOND FIELD rather than a retype of NetMode, deliberately. "host" is both a
 	// network mode and a confinement notch here, and the two are pinned apart by

@@ -737,7 +737,7 @@ Two conclusions follow, and they run in the same direction:
   Adopting mirroring on the container backends would make podman-on-macOS and macos-user
   disagree *more* than they do today, not less.
 
-[`backend-parity.md`](../design/backend-parity.md) does not record the workspace path as a parity gap,
+[`backend-parity.md`](backend-parity.md) does not record the workspace path as a parity gap,
 and structurally cannot: its census vocabulary is `packdecl.KnownKinds()` ∪
 `config.knownTopLevelConfigKeys`, and the workspace root is neither. The
 difference is documented in
@@ -1169,7 +1169,7 @@ Both, and the two halves point opposite ways. This is where P5 splits.
 It arrived as SandVault parity with no argument recorded, and it contradicts a stated
 must-keep in [`macos-no-vm-direction.md`](macos-no-vm-direction.md) (*"Per-workspace
 isolation … not one shared home"*). `SandboxHome()` is a one-line constant. The
-*"load-bearing"* framing in [`backend-parity.md`](../design/backend-parity.md) is a later
+*"load-bearing"* framing in [`backend-parity.md`](backend-parity.md) is a later
 justification on credential grounds — one login per machine — and it carries a documented
 isolation leak ([`macos-user-nix-and-features.md`](macos-user-nix-and-features.md),
 then: *"The denial and the leak are the same content reached two ways"*). A maximal proposal may
@@ -1181,7 +1181,7 @@ legitimately reopen it.
 > the machine tier and added a **workspace tier** of symlinks into `<workspace>/.yolo/home`, built
 > 2026-09-12 ([`../reference/macos-user-home-tiers.md`](macos-user-home-tiers.md)). The transcript
 > leak quoted above is closed by that layout, and the *"load-bearing"* credential framing is
-> retracted in [`backend-parity.md` §7](../design/backend-parity.md#7-what-this-does-not-propose). The
+> retracted in [`backend-parity.md`](backend-parity.md#non-goals). The
 > paragraph above is the 2026-09-04 reading, kept as the argument; [`OQ-WP12`](#decision-ledger) records
 > the outcome. The neutral-ground half below is untouched by it.
 

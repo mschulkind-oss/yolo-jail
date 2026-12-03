@@ -226,7 +226,7 @@ construction.
 **Shared.** A wrongly shared generated file costs one re-render at the next boot; a wrongly split transcript
 directory costs the user's sessions silently, which is the stranding bug this design ends. A list of shared names
 would rot as agents add directories and fetched packs would never join it. Every backend and pack then behaves the
-same with no per-pack work ([backend parity](backend-parity.md)).
+same with no per-pack work ([backend parity](../reference/backend-parity.md)).
 
 ### 6.3 The carve-out key
 

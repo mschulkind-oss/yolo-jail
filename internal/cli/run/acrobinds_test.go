@@ -94,7 +94,7 @@ func TestROBindsFloorIsFailClosed(t *testing.T) {
 //
 // The argv asks twice, the host-mount grants once and the BRIEFING once. If they could
 // get different answers, a jail would be TOLD something the launch did not do — which is
-// backend-parity.md §6's defect, and the reason roBindsUnsupported has one implementation
+// docs/reference/backend-parity.md#applied-state-briefings's defect, and the reason roBindsUnsupported has one implementation
 // at all. A failed probe is cached too: it must not be retried per call, and must not read
 // as a different answer the second time.
 func TestROBindsProbeIsMemoized(t *testing.T) {

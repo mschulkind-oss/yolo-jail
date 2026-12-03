@@ -1,7 +1,7 @@
 package jailcontent
 
 // The renderer half of "compose the briefing from what was APPLIED"
-// (docs/design/backend-parity.md §6). BriefingInput now carries the mode the launch
+// (docs/reference/backend-parity.md#applied-state-briefings). BriefingInput now carries the mode the launch
 // actually ran under beside the one the config asked for, and everything that describes
 // networking reads the first.
 //

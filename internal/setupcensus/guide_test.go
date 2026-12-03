@@ -2,7 +2,7 @@ package setupcensus
 
 // guide_test.go checks userguide/reference/settings-per-setup.md against the census (OQ-BP-1:
 // "checked against the table or generated from it"; checked, for the reason
-// docs/design/backend-parity.md's BP-D18 gives). The page is prose for a user, at a finer grain
+// docs/reference/backend-parity.md's BP-D18 gives). The page is prose for a user, at a finer grain
 // than the census and with footnotes the census does not hold, so it is not generated. What the
 // check pins is the part the two must agree on: every key's own census entry claims a row that
 // names it, every row naming a key or kind is claimed by the census, each claimed cell's answer

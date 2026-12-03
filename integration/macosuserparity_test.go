@@ -14,7 +14,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/setupcensus"
 )
 
-// THE macos-user BACKEND-PARITY FIXES, ASSERTED ON THE HARDWARE — docs/design/backend-parity.md
+// THE macos-user BACKEND-PARITY FIXES, ASSERTED ON THE HARDWARE — docs/reference/backend-parity.md
 // §5 rows #6, #7, #9 and #14, as the code states them TODAY.
 //
 // Every one of these was unit-tested and mutation-checked on Linux on 2026-08-24 and never ran
@@ -35,7 +35,7 @@ import (
 // on Linux (backendwarns_test.go, loopholeinert_test.go, jaildaemondecline_test.go,
 // internal/macosuser): the launch lines reaching a real launch's output, the platform gate
 // keeping a daemon from spawning on darwin, a 0600 endpoint file being readable by the sandbox
-// account through its ACL grant (never executed before — backend-parity.md OQ-BP-5), the limits
+// account through its ACL grant (never executed before — docs/reference/backend-parity.md#OQ-BP-5), the limits
 // a sandboxed process really has, and the bytes that arrive in the sandbox home.
 //
 // ONE LAUNCH PER TEST, for macosusertools_test.go's reason: every launch builds a native floor.
@@ -190,7 +190,7 @@ func TestMacosUserStartsAConfigDeclaredLoophole(t *testing.T) {
 	if !strings.Contains(ep, "READABLE") || strings.Contains(ep, "UNREADABLE") {
 		t.Errorf("the sandbox account cannot READ the endpoint file. It is 0600 and the "+
 			"publisher's, and the only thing that lets _yolojail read it is the ACL entry "+
-			"macosuser.EndpointGrantCommands stages (backend-parity.md OQ-BP-5) — so the grant "+
+			"macosuser.EndpointGrantCommands stages (docs/reference/backend-parity.md#OQ-BP-5) — so the grant "+
 			"did not take, and every loopback-TLS service on this backend is unreachable.\n%s", ep)
 	}
 	if !strings.Contains(ep, "DIAL-OK") {

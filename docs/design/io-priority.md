@@ -51,7 +51,7 @@ which scheduler. The rest follows from it.
 [OQ-IO4](#OQ-IO4), [OQ-IO6](#OQ-IO6) and [OQ-IO7](#OQ-IO7) on 2026-12-03) that the owner may
 overturn.
 
-**Reads with:** [`backend-parity.md`](backend-parity.md) (the disposition words
+**Reads with:** [`backend-parity.md`](../reference/backend-parity.md) (the disposition words
 [§5.2](#52-the-launcher-one-decision-per-backend-and-the-disk-it-lands-on) uses),
 [`declaration-parity.md`](declaration-parity.md) (P1, which decides the failure paths, and P4,
 which bounds who may declare it at the host notch).
@@ -74,7 +74,7 @@ which bounds who may declare it at the host notch).
   mount's source through device-mapper slaves and partitions. Only a parent disk has a scheduler:
   a LUKS or LVM device has no `queue/scheduler` file (measured).
 - **Honored, HonoredBy, Warned, Dropped, Refused** are the dispositions of
-  [`backend-parity.md` §3](backend-parity.md#3-the-dispositions--the-most-important-section).
+  [`backend-parity.md`](../reference/backend-parity.md#the-six-dispositions).
 
 ## 1. What happened
 
@@ -331,7 +331,7 @@ declaration doing nothing, and
 never legal is accepting a declaration and doing nothing"*.
 [OQ-DP5](declaration-parity.md#decision-ledger) (a) gives the shape: one disclosure line that can never
 refuse a launch. The argv and the briefing read the backend decision, as they read
-`appliedResourceLimits` ([`backend-parity.md` §6](backend-parity.md#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied)).
+`appliedResourceLimits` ([`backend-parity.md`](../reference/backend-parity.md#applied-state-briefings)).
 
 | Backend | Priority | Disposition | What the launch says |
 | :--- | :--- | :--- | :--- |
@@ -369,7 +369,7 @@ Every line in the table names the priority only when a priority other than `"nor
   does not document honoring it. That covers the VM's root and scratch space, never the workspace.
 
 The **briefing** states the class wherever it was passed, beside the other applied limits:
-[`backend-parity.md` §6](backend-parity.md#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied)'s
+[`backend-parity.md`](../reference/backend-parity.md#applied-state-briefings)'s
 ruling is *report what is emitted*, and
 [DP-D16](declaration-parity.md#7-ruled-divergent-and-the-ones-i-would-re-open) is one instance of
 it. Where it was not passed, the briefing says nothing about it.
@@ -661,7 +661,7 @@ None. All seven questions are settled in the [Decision Ledger](#11-decision-ledg
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
 | OQ-IO1 | *Implementation decision.* The whole jail or only the shell? The priority covers the whole jail: every thread and child of `yolo-entrypoint` holds it, so `ldconfig`, `mise`, `iptables`, the `socat` forwarders, the jail-daemon supervisor and its daemons, the shell and all descendants inherit it, and each attach does the same for its own entrypoint. With every thread covered no trade-off remains: daemon I/O is small and the setting is invisible to users. Its limits are the lever's, not the scope's: the agent can raise itself back, and writeback is not reached | 2026-09-27 | [§5.1](#51-the-entrypoint-one-pinned-thread-then-a-re-exec) | ✅ |
-| OQ-IO2 | *Answered by existing rulings, not ruled.* Refuse or warn when `io` is not delegated? A declared cgroup setting the host does not delegate is dropped, and the launch goes ahead with one line naming the key and the host change; the briefing omits it. [OQ-R3](../reference/loopback-tls-reachability.md#oq-r3): *"a host yolo cannot fix degrades and launches"*. [OQ-DP5](declaration-parity.md#decision-ledger) (a): a coded decline with one disclosure line that can never refuse a launch. [P1](declaration-parity.md#1-the-principle-and-what-it-does-not-say): never silence. The GPU precedent in [`assemble.go`](../../internal/cli/run/assemble.go) prints *"starting without GPU passthrough"*. [`backend-parity.md` §6](backend-parity.md#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied): the briefing reports what was emitted. [OQ-R4](../reference/loopback-tls-reachability.md#oq-r4)'s refusal covers an enabled jail-facing service and does not apply | 2026-09-27 | [§5.3](#53-the-cgroup-half-not-shipped-in-v1) | — |
+| OQ-IO2 | *Answered by existing rulings, not ruled.* Refuse or warn when `io` is not delegated? A declared cgroup setting the host does not delegate is dropped, and the launch goes ahead with one line naming the key and the host change; the briefing omits it. [OQ-R3](../reference/loopback-tls-reachability.md#oq-r3): *"a host yolo cannot fix degrades and launches"*. [OQ-DP5](declaration-parity.md#decision-ledger) (a): a coded decline with one disclosure line that can never refuse a launch. [P1](declaration-parity.md#1-the-principle-and-what-it-does-not-say): never silence. The GPU precedent in [`assemble.go`](../../internal/cli/run/assemble.go) prints *"starting without GPU passthrough"*. [`backend-parity.md`](../reference/backend-parity.md#applied-state-briefings): the briefing reports what was emitted. [OQ-R4](../reference/loopback-tls-reachability.md#oq-r4)'s refusal covers an enabled jail-facing service and does not apply | 2026-09-27 | [§5.3](#53-the-cgroup-half-not-shipped-in-v1) | — |
 | OQ-IO5 | *Answered by existing rulings, not ruled.* `[INFO]` or `[WARN]` for a disk that ignores the priority? `yolo check` has four levels, and [`reporter.go`](../../internal/cli/check/reporter.go) rules out another: *"a fifth level would be a vocabulary nobody could keep straight"*. `[WARN]` is *"the badge that means act on this"*, and a declared priority the disk ignores is a declaration doing nothing ([P1](declaration-parity.md#1-the-principle-and-what-it-does-not-say)). No row for an undeclared key ([OQ-DP5](declaration-parity.md#decision-ledger)). A host fact a podman jail cannot see is `hostFact`'s `[SKIP]`. A `[WARN]` never changes the exit code | 2026-09-27 | [§5.4](#54-yolo-check-the-disk-under-the-workspace) | ✅ |
 | IO-D1 | *Implementation decision.* [OQ-IO1](#11-decision-ledger)'s mechanism: the entrypoint pins its goroutine with `runtime.LockOSThread`, sets the class on that thread with `IOPRIO_WHO_PROCESS`, and re-executes itself with the same argv and environment plus a marker, which the new image removes and which stops a second re-exec. The new image starts with that one thread, and every later thread and child copies its class. Measured with Go 1.26 on a busy process: after the re-exec, every thread and 16 of 16 children started from other goroutines read `BE7`, in 5 of 5 runs. Chosen over a process-group call (`setpgid`, then `IOPRIO_WHO_PGRP`), which reaches other processes in a shared group and so needs a group of its own, a foreground-group guard, and an apply-nothing arm on an attach that cannot lead one; over walking `/proc/self/task`, which races thread creation; and over `LockOSThread` without the re-exec, which covers one thread | 2026-09-27 | [§5.1](#51-the-entrypoint-one-pinned-thread-then-a-re-exec) | ✅ |
 | IO-D2 | *Implementation decision.* The launcher decides per backend and passes the value in the container environment; the entrypoint never reads the config for it. The same decision feeds the briefing, as `appliedResourceLimits` does. Apple Container and podman on a macOS host get no value and a Warned line. Where it passes a value, the launch grades the workspace's parent disks with [IO-D5](#11-decision-ledger)'s resolver and grading and prints one line naming the key, each disk and its scheduler wherever the value has no effect ([P1](declaration-parity.md#1-the-principle-and-what-it-does-not-say); [OQ-DP5](declaration-parity.md#decision-ledger) (a)); an unresolvable disk prints nothing. An attach applies the value the jail was launched with and repeats the line for it | 2026-09-27 | [§5.2](#52-the-launcher-one-decision-per-backend-and-the-disk-it-lands-on) | ✅ |

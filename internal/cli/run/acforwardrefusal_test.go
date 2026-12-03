@@ -8,7 +8,7 @@ package run
 // note). That flag forwards a HOST connection inward, the opposite direction, and the backend
 // carries no traffic from a container back to the Mac at all, so there was never a forward to
 // deliver: the launch only failed later, in the backend's words. The setup census found the
-// cell answered none of its six dispositions honestly (docs/design/backend-parity.md §4.2), and
+// cell answered none of its six dispositions honestly (docs/reference/backend-parity.md#the-setup-census), and
 // this refusal is what makes its `Refused` true: the launch stops before anything starts, and
 // names the key, its entries and the two ways on.
 

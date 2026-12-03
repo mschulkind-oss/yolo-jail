@@ -1,7 +1,7 @@
 package run
 
 // setupcensusnotices_test.go is this package's half of the macos-user notice block reading the
-// setup census (internal/setupcensus; docs/design/backend-parity.md OQ-BP-1, BP-D19). A Warned
+// setup census (internal/setupcensus; docs/reference/backend-parity.md OQ-BP-1, BP-D19). A Warned
 // cell holds its launch line (setupcensus.Notice), and the printer reads it with
 // setupcensus.Warning; the census's own test proves each printer makes that read. What is pinned
 // here is the CALL SITE: every notice this package prints is driven through the launch path that

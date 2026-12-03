@@ -15,7 +15,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/setupcensus"
 )
 
-// THE CENSUS IN docs/design/backend-parity.md IS PROSE, AND PROSE CANNOT FAIL.
+// THE CENSUS IN docs/reference/backend-parity.md IS PROSE, AND PROSE CANNOT FAIL.
 //
 // Two issues eight months apart — #39 (pack SharedDirs never mounted on Apple Container)
 // and #44 (the staged pack tree never mounted there, so no agent reaches the jail at all
@@ -50,7 +50,7 @@ import (
 //     that Apple Container can read the host filesystem, and a census would have marked that
 //     Honored and been satisfied. (The arm now materializes the tree into ws_state and names
 //     an in-jail path, marked HonoredBy; the class did not go away with it.) This is
-//     backend-parity.md §4's residue 1, and it is why hostpathenv_test.go exists.
+//     backend-parity.md's limit 1 (the-setup-census), and it is why hostpathenv_test.go exists.
 //  3. **A fork on something other than the runtime.** `o.IsMacOS`, `runtime.GOOS`, a map
 //     keyed by backend, a capability probe. Those are HOST-PLATFORM questions, not backend
 //     questions — podman runs on macOS too — and folding them in would bury the real
@@ -66,12 +66,12 @@ import (
 // In one sentence: this test makes an UNCLASSIFIED branch impossible, not a WRONG one.
 const parityScope = "."
 
-// The dispositions, all six of them docs/design/backend-parity.md §3's — the census there is
-// per CONFIG KEY and pack kind (internal/setupcensus, built 2026-10-05), and these are the same
-// vocabulary applied to a code site. TestParityMarkersSpeakTheCensusVocabulary keeps the two
-// word lists one list.
+// The dispositions, all six of them docs/reference/backend-parity.md#the-six-dispositions —
+// the census there is per CONFIG KEY and pack kind (internal/setupcensus, built 2026-10-05),
+// and these are the same vocabulary applied to a code site. TestParityMarkersSpeakTheCensusVocabulary
+// keeps the two word lists one list.
 //
-// Dropped and NotApplicable are the two this census DROVE INTO §3, which had four: §3 classifies
+// Dropped and NotApplicable are the two this census drove into that vocabulary, which originally had four: it classifies
 // a mechanism a user asked for, and every one of those is in one of four states. A code site is a
 // smaller thing, and many of them are not answering a user-facing question at all —
 // `canNest(rt string) bool { return rt == "podman" }` is a fact about podman-in-podman, not a
@@ -111,7 +111,7 @@ func TestParityMarkersSpeakTheCensusVocabulary(t *testing.T) {
 	sort.Strings(census)
 	if got := sortedDispositions(); strings.Join(got, " ") != strings.Join(census, " ") {
 		t.Errorf("parityDispositions accepts %v and internal/setupcensus defines %v: they are "+
-			"backend-parity.md §3's one vocabulary, so change both or neither", got, census)
+			"backend-parity.md#the-six-dispositions's one vocabulary, so change both or neither", got, census)
 	}
 }
 
@@ -227,7 +227,7 @@ func TestEveryBackendBranchIsClassified(t *testing.T) {
 				"which one, as a trailing comment on the line:\n\n"+
 				"    if rt == \"container\" { // parity: Warned — AC takes no --net selector; "+
 				"assemble prints the skip\n\n"+
-				"Dispositions: %v (docs/design/backend-parity.md §3).\n"+
+				"Dispositions: %v (docs/reference/backend-parity.md#the-six-dispositions).\n"+
 				"If you are not ready to decide, add %q: %d to parityBacklog in this file — that "+
 				"is the honest state, and it is what the ratchet is for.",
 				file, got, siteLines(undeclared[file]), sortedDispositions(), file, got)
@@ -405,8 +405,8 @@ func sortedDispositions() []string {
 // agree, since the two parting is the pair-drift hazard loopholesruntime.go describes.
 //
 // ⚠ IT PINS THE SPELLING, NOT THE JUDGEMENT. That `unknown` is the right answer for Apple
-// Container is an open question — OQ-BP-4 in docs/design/backend-parity.md asks whether the
-// loophole skip on that backend is still justified, and if the answer is "run them", this
+// Container is ruled by OQ-BP-4 in docs/reference/backend-parity.md (confirmed by hardware
+// reachability measurements); if Apple Container later carries container-to-host traffic, this
 // row becomes wrong and this test is what says so.
 func TestEveryBackendDeclaresALoopbackDisposition(t *testing.T) {
 	// Every container backend, and what it tells the jail. One that is in

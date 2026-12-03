@@ -211,7 +211,7 @@ the values are stated.
 ## Why it's this way
 
 The rulings (OQ ids) and the implementation decisions under them (BP-D ids) a maintainer would
-otherwise undo. BP-D16 to BP-D20 belong to [`backend-parity.md`](../design/backend-parity.md),
+otherwise undo. BP-D16 to BP-D20 belong to [`backend-parity.md`](backend-parity.md),
 which numbered its own decisions in the gap.
 
 | ID | Ruling / decision | Why |

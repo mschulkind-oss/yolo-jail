@@ -345,7 +345,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 			// What has no declaration anywhere is NESTING: the config says bridge, the
 			// launch applies host, and the ports vanish for a reason nothing the user
 			// wrote can account for. Conditional on the declaration for the reason
-			// backend-parity.md OQ-BP-3 gives: a launch line that fires only when the user
+			// docs/reference/backend-parity.md#OQ-BP-3 gives: a launch line that fires only when the user
 			// declared the thing is the kind a reader does not learn to skip.
 			var dropped []string
 			if len(declaredPorts) > 0 {
@@ -629,7 +629,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	//
 	// Both emitting branches below spell the selector as `--net=` + appliedNetMode, so
 	// the argv IS the predicate's answer rather than a second computation of it. That is
-	// what the briefing reads (backend-parity.md §6): a jail forced onto host networking
+	// what the briefing reads (docs/reference/backend-parity.md#applied-state-briefings): a jail forced onto host networking
 	// by nesting used to be told it was bridged, because the forcing lived here as an
 	// inline `rt == "podman" && inContainer` and nothing else could see it.
 	//

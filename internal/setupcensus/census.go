@@ -1,16 +1,16 @@
 // Package setupcensus is the per-setup census: one table, in code, giving every live
 // top-level config key and every pack contribution kind a disposition and a reason on each
-// of the four setups a jail can run on (docs/design/backend-parity.md §4, built by the
-// OQ-BP-1 ruling of 2026-10-05).
+// of the four setups a jail can run on (docs/reference/backend-parity.md#the-setup-census,
+// built by the OQ-BP-1 ruling of 2026-10-05).
 //
-// THE WORDS. A CENSUS is backend-parity.md §4's term for this table. A SETUP is a backend
+// THE WORDS. A CENSUS is backend-parity.md's term for this table. A SETUP is a backend
 // paired with the host OS it runs on — the four columns of
 // userguide/reference/settings-per-setup.md, which is where the word comes from. A
-// DISPOSITION is one of backend-parity.md §3's six states (Honored, HonoredBy, Warned,
-// Dropped, Refused, NotApplicable). An ASPECT is a term coined for this package: a
-// sub-mechanism of one key or kind whose disposition differs from its parent's on at least
-// one setup — `resources.pids_limit` on Apple Container is the worked example, and §4's
-// residue 2 ("the vocabulary is per-key; these are per-sub-key") is why the shape needs it.
+// DISPOSITION is one of backend-parity.md#the-six-dispositions's six states (Honored,
+// HonoredBy, Warned, Dropped, Refused, NotApplicable). An ASPECT is a term coined for this
+// package: a sub-mechanism of one key or kind whose disposition differs from its parent's on
+// at least one setup — `resources.pids_limit` on Apple Container is the worked example, and
+// limit 2 ("unmodeled sub-keys") is why the shape needs it.
 //
 // THE SHAPE IS render.hostConfigKeys' (internal/render/configkeys.go), which answers the
 // same question for the host notch alone: one entry per key, each with a disposition AND a
@@ -87,8 +87,9 @@ func (s Setup) String() string {
 	return "unknown setup"
 }
 
-// Disposition is what a setup does with a key or kind: backend-parity.md §3's six states,
-// plus the zero value, which no entry may hold.
+// Disposition is what a setup does with a key or kind: backend-parity.md's six states
+// (docs/reference/backend-parity.md#the-six-dispositions), plus the zero value, which no
+// entry may hold.
 type Disposition int
 
 const (

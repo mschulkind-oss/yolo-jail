@@ -78,7 +78,7 @@ default layout is enough or needs the Branch B (`as`) follow-up.
 (the layout, the overlay, and the no-migration ruling this design narrows),
 [`pack-system.md`](../reference/pack-system.md#files) (the `files` kind and its slot mechanism),
 [`slots-and-contributions.md`](slots-and-contributions.md) (the slot shape this extends),
-[`backend-parity.md`](backend-parity.md) (the disposition vocabulary [§9](#9-parity-across-backends-and-notches) uses),
+[`backend-parity.md`](../reference/backend-parity.md) (the disposition vocabulary [§9](#9-parity-across-backends-and-notches) uses),
 [`happy-path-principle.md`](../reference/happy-path-principle.md) (every message in [§10](#10-the-messages) is written to it).
 
 ---
@@ -513,7 +513,7 @@ housekeeping is built.
 
 ## 9. Parity across backends and notches
 
-Dispositions are [`backend-parity.md`](backend-parity.md#3-the-dispositions--the-most-important-section)'s.
+Dispositions are [`backend-parity.md`](../reference/backend-parity.md#the-six-dispositions)'s.
 
 | Behavior | podman | Apple Container | macos-user (`seatbelt-self` / `seatbelt-yolo-account`) | `yolo host apply` / `yolo host --` |
 | :--- | :--- | :--- | :--- | :--- |

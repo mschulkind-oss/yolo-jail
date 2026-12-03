@@ -21,7 +21,7 @@ summary: "How a maintainer's arm64 Mac runs apple-container.yml as a self-hosted
 procedure on 2026-09-14: [`apple-container.yml`](../../.github/workflows/apple-container.yml) had
 its first green run on 2026-09-14T18:03Z (`c72aeb6e`), 69 runs (52 green) by 2026-09-18, and has
 run continuously since. One runner-side fact remains unrecorded: what changed on the runner Mac
-before [`backend-parity.md`](../design/backend-parity.md)'s #10 held on 2026-10-03
+before [`backend-parity.md`](backend-parity.md)'s #10 held on 2026-10-03
 (`apple-container.yml` run `37133569003`) — if it was a macOS Local Network permission grant, add
 that step here.
 
