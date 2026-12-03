@@ -159,8 +159,9 @@ principles plus a plain-English Security Policy and Threat Model in `userguide/`
     shards via [test suite speed](test-suite-speed.md), and resolve
     [landing-gate flakes](BACKLOG.md#landing-gate-flakes-2026-11-12).
 
-20. [Open-source hygiene (`OS-D1`–`OS-D4`)](open-source-hygiene.md#settled-decisions-os-d1-to-os-d4) — sweep
-    `docs/research/` for private names/paths, tidy `.gitignore`, and verify public-repo hygiene.
+20. [Open-source hygiene (`OS-D1`–`OS-D4`)](../reference/open-source-hygiene.md) — built and graduated to a
+    reference (2026-12-03): `docs/research/` swept (`OS-D1`), `.gitignore` tidied (`OS-D2`), `last-release`
+    omission recorded (`OS-D3`), and `internal/hostmigrate` kept until `v1.0.0` (`OS-D4`).
 
 ## v0.26: SandVault plugin and HN launch
 

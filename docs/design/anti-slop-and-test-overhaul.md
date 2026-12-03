@@ -31,7 +31,7 @@ vantage:
 [`startup-message-gallery.md`](startup-message-gallery.md),
 [`cli-visual-polish.md`](../plans/cli-visual-polish.md),
 [`test-suite-speed.md`](../plans/test-suite-speed.md), and
-[`open-source-hygiene.md`](../plans/open-source-hygiene.md).
+[`open-source-hygiene.md`](../reference/open-source-hygiene.md).
 
 ---
 
@@ -45,7 +45,7 @@ style docs or lint frameworks.
 | **CLI messages & style** | [`message-style.md`](message-style.md) (`S1`–`S13`, `MSG-D1`–`MSG-D5`), [`message-rewrites/`](../research/message-rewrites/README.md) (~1,100 messages), [`cli-visual-polish.md`](../plans/cli-visual-polish.md) | Wrong-today bugs landed, but the ~1,100 style rewrites did not. `--help`, usage text, briefings, and `README.md` were out of scope. Frozen `yolo run` lines still wait on [`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1). |
 | **Startup output** | [`report-tiers.md`](../reference/report-tiers.md) ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way): no quiet mode), [`diagnostics-past-the-boundary.md`](../reference/diagnostics-past-the-boundary.md) (`e.note`, `boot.log`), [`startup-message-gallery.md`](startup-message-gallery.md) | `startup-message-gallery` is unbuilt (`stage: DESIGN`), and nothing sets a line budget separating what belongs on stderr from what belongs in `launch.log`/`boot.log`. |
 | **Tests & speed** | [`test-suite-speed.md`](../plans/test-suite-speed.md), [`scripts/go_packages.py`](../../scripts/go_packages.py) (`SHORT_TEST_TIMEOUT = "3h"`), [`scripts/nightly-shard.py`](../../scripts/nightly-shard.py), [`AGENTS.md`](../../AGENTS.md#testing) | Clock sleeps were shortened, yet `internal/cli` (~2,347 tests, >20k `git` spawns; 1,127–1,574 s on Mac) and `internal/cli/run` (~1,471 tests) still dominate, `ci.yml` shards round-robin, and many tests pin prose or callees. |
-| **Public docs & hygiene** | [`open-source-hygiene.md`](../plans/open-source-hygiene.md) (`OS-D1`–`OS-D4` built), [`vantage-check.sh`](../../scripts/vantage-check.sh), [`check-userguide-closed-tree.py`](../../scripts/check-userguide-closed-tree.py) | Link checks pass while content rots: [`README.md`](../../README.md) still shows `config.jsonc`, JSON `packs`, and stale changelog rules; [`help.go`](../../internal/cli/help.go) still prints `"HOST notch"` and stale `pack` blurbs. |
+| **Public docs & hygiene** | [`open-source-hygiene.md`](../reference/open-source-hygiene.md) (`OS-D1`–`OS-D4` built), [`vantage-check.sh`](../../scripts/vantage-check.sh), [`check-userguide-closed-tree.py`](../../scripts/check-userguide-closed-tree.py) | Link checks pass while content rots: [`README.md`](../../README.md) still shows `config.jsonc`, JSON `packs`, and stale changelog rules; [`help.go`](../../internal/cli/help.go) still prints `"HOST notch"` and stale `pack` blurbs. |
 
 ---
 

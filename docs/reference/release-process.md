@@ -107,7 +107,7 @@ gh run view RUN_ID --repo OWNER/REPO
 gh release view vVERSION --repo OWNER/REPO
 ```
 
-`Justfile` intentionally omits a `last-release` wrapper recipe: yolo-jail's release flow is its own workflow-dispatched pre-tag gate driven by `CHANGELOG.md` and `just release` ([PTG-D3](#PTG-D3)), and read-only inspection uses the explicit `git`/`gh` commands above rather than a generic template wrapper ([OS-D3](../plans/open-source-hygiene.md#OS-D3)).
+`Justfile` intentionally omits a `last-release` wrapper recipe: yolo-jail's release flow is its own workflow-dispatched pre-tag gate driven by `CHANGELOG.md` and `just release` ([PTG-D3](#PTG-D3)), and read-only inspection uses the explicit `git`/`gh` commands above rather than a generic template wrapper ([OS-D3](open-source-hygiene.md#OS-D3)).
 
 There is no tag-push or release-event publisher trigger in the new workflow source. Human-created tags have already reserved a version and do not acquire normal publication authorization by object presence. The Homebrew-only route is the sole retained explicit backfill; there is no generic automatic publication recovery.
 
