@@ -19,6 +19,6 @@ fixer_gate = "tillr-loop fixer-gate"
 heavy_gate = "tillr-gate"
 
 [push]
-what = "green"
+what = "after-post-gate"
 remote = "origin"
 ref = "main"
