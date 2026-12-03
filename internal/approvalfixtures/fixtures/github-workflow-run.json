@@ -38,7 +38,12 @@
     "refs": [
       "feature/experiment"
     ],
-    "description": "run a workflow on example-org/app\ntitle: deploy.yml\nref: feature/experiment"
+    "description": "run a workflow on example-org/app\ntitle: deploy.yml\nref: feature/experiment",
+    "answers": [
+      "once",
+      "for",
+      "deny"
+    ]
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "workflow-dispatch",

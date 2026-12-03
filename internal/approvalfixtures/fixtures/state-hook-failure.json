@@ -40,7 +40,12 @@
     "refs": [
       "refs/heads/main"
     ],
-    "description": "push 1 ref to example.test/example-org/app\nref: refs/heads/main"
+    "description": "push 1 ref to example.test/example-org/app\nref: refs/heads/main",
+    "answers": [
+      "once",
+      "for",
+      "deny"
+    ]
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "push",

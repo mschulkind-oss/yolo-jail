@@ -33,7 +33,12 @@
     "target": "repository-level writes to example-org/app",
     "headline": "call the GitHub API on example-org/app",
     "title": "repos/example-org/app/actions/runs/9876543210/approve",
-    "description": "call the GitHub API on example-org/app\ntitle: repos/example-org/app/actions/runs/9876543210/approve"
+    "description": "call the GitHub API on example-org/app\ntitle: repos/example-org/app/actions/runs/9876543210/approve",
+    "answers": [
+      "once",
+      "for",
+      "deny"
+    ]
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "api",

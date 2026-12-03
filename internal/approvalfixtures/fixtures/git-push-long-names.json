@@ -41,7 +41,12 @@
       "refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1",
       "refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2"
     ],
-    "description": "push 2 refs to example.test/example-org/app\nref: refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1\nref: refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2"
+    "description": "push 2 refs to example.test/example-org/app\nref: refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1\nref: refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2",
+    "answers": [
+      "once",
+      "for",
+      "deny"
+    ]
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "push",

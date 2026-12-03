@@ -37,7 +37,12 @@
     "refs": [
       "refs/heads/agent/add-retry-queue"
     ],
-    "description": "push 1 ref to example.test/example-org/app\nref: refs/heads/agent/add-retry-queue"
+    "description": "push 1 ref to example.test/example-org/app\nref: refs/heads/agent/add-retry-queue",
+    "answers": [
+      "once",
+      "for",
+      "deny"
+    ]
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "push",

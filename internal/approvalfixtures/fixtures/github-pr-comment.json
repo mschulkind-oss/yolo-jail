@@ -34,7 +34,12 @@
     "action": "pr-write",
     "target": "PR example-org/app#42",
     "headline": "write to PR example-org/app#42",
-    "description": "write to PR example-org/app#42"
+    "description": "write to PR example-org/app#42",
+    "answers": [
+      "once",
+      "for",
+      "deny"
+    ]
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "pr-write",
