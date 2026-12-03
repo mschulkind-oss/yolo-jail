@@ -3,6 +3,8 @@
 package storage
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -124,4 +126,98 @@ func ensureMiseStoreMarkerNoFollow(canonicalDir string) (string, error) {
 		return "", err
 	}
 	return id, nil
+}
+
+func generateStoreID() (string, error) {
+	var buf [16]byte
+	if _, err := io.ReadFull(rand.Reader, buf[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf[:]), nil
+}
+
+// parseMountinfoForID finds the mountinfo entry matching mountID (primary) or,
+// when mountID == 0, the longest mount point covering targetPath.
+func parseMountinfoForID(data []byte, mountID uint64, targetPath string) (MiseStoreMountIdentity, bool) {
+	var best MiseStoreMountIdentity
+	bestLen := -1
+	for _, line := range strings.Split(string(data), "\n") {
+		if line == "" {
+			continue
+		}
+		sep := strings.Index(line, " - ")
+		if sep < 0 {
+			continue
+		}
+		pre := strings.Fields(line[:sep])
+		post := strings.Fields(line[sep+3:])
+		if len(pre) < 5 || len(post) < 1 {
+			continue
+		}
+		mp := unescapeMountinfoPath(pre[4])
+		fsType := post[0]
+		if mountID != 0 {
+			id, ok := parseUint64Decimal(pre[0])
+			if ok && id == mountID {
+				return MiseStoreMountIdentity{MountPoint: mp, FSType: fsType}, true
+			}
+			continue
+		}
+		if mountCoversPath(mp, targetPath) && len(mp) > bestLen {
+			best = MiseStoreMountIdentity{MountPoint: mp, FSType: fsType}
+			bestLen = len(mp)
+		}
+	}
+	return best, bestLen >= 0
+}
+
+func parseUint64Decimal(s string) (uint64, bool) {
+	if s == "" {
+		return 0, false
+	}
+	var v uint64
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		v = v*10 + uint64(c-'0')
+	}
+	return v, true
+}
+
+func mountCoversPath(mp, path string) bool {
+	if mp == "/" {
+		return strings.HasPrefix(path, "/")
+	}
+	return path == mp || strings.HasPrefix(path, mp+"/")
+}
+
+func unescapeMountinfoPath(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+3 < len(s) {
+			if v, ok := parseOctal3(s[i+1 : i+4]); ok {
+				b.WriteByte(v)
+				i += 3
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+func parseOctal3(s string) (byte, bool) {
+	v := 0
+	for _, c := range s {
+		if c < '0' || c > '7' {
+			return 0, false
+		}
+		v = v*8 + int(c-'0')
+	}
+	return byte(v), v < 256
 }
