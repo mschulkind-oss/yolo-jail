@@ -1,18 +1,22 @@
 ---
 title: "yolo as a toolbox — standalone Unix utilities that compose into the whole"
 date: 2026-12-03
-status: draft
-stage: DESIGN
-next: "Rule OQ-TB1..OQ-TB4, then pick the first subsystem to expose behind a clean standalone boundary"
+status: accepted
+stage: DECIDED
+next: "Write the implementation plan for Slice 1 (standalone `yolo brokers` runner over `svcendpoint` + `gitbroker`/`ghbroker` + `approvalqueue`), decouple the live-config fallback in `internal/gitbroker` and `internal/ghbroker`, and verify an end-to-end brokered git/gh run with no `yolo-jail.toml` or container"
 tags: [architecture, composability, unix, brokers, agentcfg, skills, capture, approvals, toolbox]
-summary: "Rather than keeping environment composition, credential brokers, skills/briefings maintenance, agent config capture, approval queues, and patched-tool builds fused inside one jail launcher, yolo can expose each as a focused, single-responsibility Unix utility with explicit file/protocol boundaries — while continuing to orchestrate all of them into the integrated `yolo` experience. Users can adopt any subset alongside SandVault, Safehouse, devcontainers, or bare host workflows, and yolo's own internal architecture becomes cleaner and easier to test."
+summary: "Rather than keeping environment composition, credential brokers, skills/briefings maintenance, agent config capture, approval queues, and patched-tool builds fused inside one jail launcher, yolo exposes each as a focused, single-responsibility Unix utility with explicit file/protocol boundaries — while continuing to orchestrate all of them into the integrated `yolo` experience. Audited against the 2026-12-03 tree and settled as designer decisions (TB-D1..TB-D6, reversible by the owner): standalone utilities ship as `yolo` subcommands first behind clean internal package boundaries, Brokers + Approvals is Slice 1, every standalone utility works without `yolo-jail.toml` or packs, and the Patched-Tool Builder is earmarked for extraction."
+vantage:
+  status-chip: true
 ---
 
 # yolo as a toolbox — standalone Unix utilities that compose into the whole
 
-**Status:** 2026-12-03. Initial design draft exploring the second half of the composable-ecosystem
-direction: turning yolo's own subsystems into standalone Unix-style utilities that yolo still
-orchestrates. Nothing built.
+**Status:** DECIDED, 2026-12-03. Audited against the 2026-12-03 tree; nothing built yet. All four
+open questions ([OQ-TB1](#OQ-TB1)–[OQ-TB4](#OQ-TB4)) are settled as **designer decisions
+(reversible by the owner)** ([TB-D1](#TB-D1)–[TB-D4](#TB-D4)) in the
+[Decision ledger](#8-decision-ledger), alongside the Slice 1 contract decisions
+([TB-D5](#TB-D5)–[TB-D6](#TB-D6)).
 
 > **In short.** Everything inside yolo that isn't the confinement wall is a useful Unix tool on
 > its own — credential brokers, skills and briefing distribution, agent config composition and
@@ -29,36 +33,46 @@ to do with containers accumulate in `internal/cli/run` simply because it is the 
 contracts, all still orchestrated by `yolo` as the integrated default experience: **Brokers +
 Approvals**, **Agent Config & Capture**, **Skills & Briefings**, **Patched-Tool Builder**, and
 **Confinement** (built-in or delegated per
-[`composable-sandbox-interface.md`](composable-sandbox-interface.md)).
+[`composable-sandbox-interface.md`](composable-sandbox-interface.md)). Standalone tools ship as
+`yolo` subcommands first ([TB-D1](#TB-D1)), starting with **Brokers + Approvals** ([TB-D2](#TB-D2)),
+with zero requirement for `yolo-jail.toml` or packs ([TB-D3](#TB-D3)).
 
 **Cost.** Every boundary that becomes public requires versioning discipline, documentation, and
-testing outside the full `yolo` launch path; premature repo splitting would add release and
-dependency churn.
+testing outside the full `yolo` launch path; deferring separate binaries and repositories until
+external adoption proves each contract avoids premature release and dependency churn ([TB-D1](#TB-D1)).
 
-**Start at [§2](#2-the-toolbox-map-five-utilities-and-their-boundaries)** — the five boundaries and
-what each owns.
+**Start at [§2](#2-the-toolbox-map-five-utilities-and-their-boundaries)** — the five boundaries
+grounded in the current package graph, and [§4](#4-slice-1-standalone-brokers--approvals) for the
+first concrete contract.
 
-**Needs your ruling:** [OQ-TB1](#OQ-TB1), [OQ-TB2](#OQ-TB2), [OQ-TB3](#OQ-TB3), [OQ-TB4](#OQ-TB4).
+**Needs your ruling:** None. All four questions are settled as designer decisions (reversible by
+the owner) in the [Decision ledger](#8-decision-ledger).
 
 **Reads with:** [`composable-sandbox-interface.md`](composable-sandbox-interface.md) (the
 companion design for delegating the confinement wall to an external sandbox like SandVault `sv2`),
 [`what-yolo-is.md`](../reference/what-yolo-is.md) (charter and the existing leaf proof for
-`internal/agentcfg`), and
-[`loophole-transport.md`](../reference/loophole-transport.md) (the loopback-TLS + `.endpoint`
-protocol that already decouples brokers from containers).
+`internal/agentcfg`), [`loophole-transport.md`](../reference/loophole-transport.md) (the
+loopback-TLS + `.endpoint` protocol that already decouples brokers from containers),
+[`git-broker.md`](../reference/git-broker.md) (the `git-broker` protocol and scope file), and
+[`patched-forks.md`](../reference/patched-forks.md) (the patch-series and patch-branch machinery
+in `internal/packsrc`).
 
 ---
 
 ## 1. Verdict and principles
 
-- **Decompose by contract first, by packaging second.** The hardest part of turning a monolith
-  into a Unix toolbox is not splitting git repositories — it is defining the narrow data/protocol
-  boundary between subsystems so each can run without the rest of the launcher. Start with clean
-  standalone entry points (subcommands or companion binaries built from this repo) before deciding
-  whether any tool deserves its own repository.
+- **Decompose by contract first, by packaging second ([TB-D1](#TB-D1)).** The hardest part of
+  turning a monolith into a Unix toolbox is not splitting git repositories — it is defining the
+  narrow data/protocol boundary between subsystems so each can run without the rest of the
+  launcher. Ship standalone entry points as `yolo` subcommands backed by decoupled internal
+  packages first; graduate a tool to its own `cmd/` binary or repository only once external
+  adoption justifies the release and version-skew cost.
 - **Keep `yolo` as the zero-friction orchestrator.** Users who want "one command, full batteries,
   jailed by default" keep `yolo -- claude` unchanged. The toolbox is *how* `yolo` is built
   underneath, not a manual assembly tax forced on ordinary users.
+- **No pack or `yolo-jail.toml` tax on standalone callers ([TB-D3](#TB-D3)).** Every standalone
+  utility accepts direct CLI flags or a minimal self-contained spec file. `yolo`'s orchestrator
+  translates resolved packs and `yolo-jail.toml` into those same inputs.
 - **Pair naturally with external sandboxes.** Together with
   [`composable-sandbox-interface.md`](composable-sandbox-interface.md), a user can combine
   SandVault `sv2` for the macOS wall with just yolo's brokers + approval queue, or use yolo's
@@ -89,14 +103,15 @@ payoff are highest, starting with the subsystems that are already closest to lea
 ## 2. The toolbox map: five utilities and their boundaries
 
 Each row below is a coherent single-responsibility tool that already exists *implicitly* inside
-yolo-jail today:
+yolo-jail today. The coupling notes reflect the 2026-12-03 Go import graph (`go list` over
+`internal/`):
 
-| Utility | Single responsibility | Inputs | Outputs / Boundary | Already decoupled? |
+| Utility | Single responsibility | Inputs | Outputs / Boundary | Measured decoupling (2026-12-03 tree) |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. Brokers + Approvals** (`loopholes`) | Run host-side credential brokers (`git`, `gh`, OAuth, AWS, MCP auth) and the one-off approval queue so untrusted processes never hold raw credentials. | Broker policy (scope, grants, approval mode), listen bind (`127.0.0.1:0`). | Read-only `.endpoint` dir + env vars + loopback port list; approval CLI/toast queue. | **Very close.** Transport is already cert-pinned loopback-TLS + `.endpoint` files (`loophole-transport.md`); needs a standalone host runner without `run.Run`. |
-| **2. Agent Config & Capture** (`agentcfg`) | Compose layered agent config files (defaults, managed, host read-in, Lua hooks) and capture/diff/promote mid-session edits back into config. | Surface definitions, layer inputs, target home dir, capture store dir. | Rendered config files + capture overlay diffs. | **Leaf package today.** `internal/agentcfg` already has zero jail dependencies (`what-yolo-is.md`). Capture still leans on workspace/pack plumbing. |
-| **3. Skills & Briefings** | Merge, budget-check, and distribute skills (`SKILL.md` trees) and agent briefings (`AGENTS.md`, `CLAUDE.md`, `copilot-instructions.md`) across multiple coding agents. | Skill sources (local dirs, git repos, built-ins), briefing fragments, target agent homes. | Merged skill directories + rendered briefing files per agent. | **Mostly decoupled.** Confined workspace-tree reader (`internal/jailcontent/workspaceskills.go`) is already isolated; target mapping currently lives in pack manifests. |
-| **4. Patched-Tool Builder** | Fetch an upstream tool or extension, apply a personal patch branch/set, build/cache it reproducibly, and expose the resulting binary/dir. | Upstream ref + patch branch/repo spec + build recipe + cache dir. | Immutable content-addressed build output path + provenance disclosure. | **Clean seam.** Currently hosted in `yolo` only for convenience (e.g. `pi-fork`, patched pi extensions); has zero semantic dependency on jails or agents. |
+| **1. Brokers + Approvals** (`yolo brokers`, `yolo approve`) | Run host-side credential brokers (`git-broker`, `github-broker`, and later OAuth/AWS/MCP) and the one-off approval queue so untrusted processes never hold raw credentials. | Self-contained scope file (`internal/brokerscope` schema) or CLI flags, listen bind (`127.0.0.1:0`), state dir. | Read-only `.endpoint` dir + `YOLO_SERVICE_*_ENDPOINT` env vars + loopback port list (JSON on stdout); approval CLI/web queue. | **Very close.** `internal/svcendpoint` is a stdlib-only leaf; `internal/approvalqueue` is self-contained (zero `internal/config`, `internal/paths`, or `internal/pack*` imports); `gitbroker`/`ghbroker` already run as self-exec daemons via `--socket` + `--scope-file` and their clients (`yolo git-remote`, `yolo gh`) dial purely from env. Only live-scope reads and refusal strings in `gitbroker`/`ghbroker` still import `internal/config` ([TB-D6](#TB-D6)). |
+| **2. Agent Config & Capture** (`agentcfg`, `capture`) | Compose layered agent config files (defaults, managed, host read-in, Lua hooks) and capture/diff/promote mid-session edits back into config. | Surface definitions, layer inputs, target home dir, capture store dir. | Rendered config files + capture overlay diffs. | **Leaf packages today.** `internal/agentcfg` imports only its own subpackages + `arraymerge`/`jsonptr`/`jsonx` (`what-yolo-is.md`); `internal/capture` imports zero `internal/config` or `internal/pack*` packages (only `paths`, `pidlock`, `treedigest`, `updatehint`). |
+| **3. Skills & Briefings** | Merge, budget-check, and distribute skills (`SKILL.md` trees) and agent briefings (`AGENTS.md`, `CLAUDE.md`, `copilot-instructions.md`) across multiple coding agents. | Skill sources (local dirs, git repos, built-ins), briefing fragments, target agent homes. | Merged skill directories + rendered briefing files per agent. | **Coupled to packs today.** The confined workspace-tree reader (`internal/jailcontent/workspaceskills.go`) is isolated in its read mechanics, but `internal/hostskills` and `internal/jailcontent` currently import `internal/config`, `internal/packdecl`, `internal/packload`, `internal/render`, and `internal/setup`. |
+| **4. Patched-Tool Builder** | Fetch an upstream tool or extension, apply a patch series or patch branch (`git merge-tree --write-tree`), build/cache it reproducibly, and expose the resulting binary/dir. | Upstream ref + patch series/branch spec + build recipe + cache dir. | Immutable content-addressed build output path + provenance disclosure. | **Clean seam, earmarked for extraction ([TB-D4](#TB-D4)).** `internal/packsrc` imports zero `internal/config` or `internal/cli/run`; `internal/pluginpack` is a stdlib-only leaf; `internal/tapprograms` imports only `internal/packdecl` and `internal/paths`. |
 | **5. Confinement Runner** | Enforce the OS boundary (container, Seatbelt, separate user, or delegated `sv2` / `safehouse`). | Workspace, home, ro/rw paths, env, loopback ports, argv. | Isolated child process + exit code. | Covered by [`composable-sandbox-interface.md`](composable-sandbox-interface.md). |
 
 ---
@@ -108,38 +123,118 @@ yolo-jail today:
    container or Seatbelt wall.
 2. **SandVault wall + yolo brokers + yolo skills ("3 from yolo, 2 from SandVault"):** A macOS user
    runs `sv2` for the Seatbelt + separate-user wall and `sv2`'s browser/agent setup, points yolo's
-   standalone skills tool at their repos to sync `SKILL.md` trees, and wraps `sv2` with yolo's
-   standalone broker runner so `git push` and `gh pr create` stay credential-free with approval
-   prompts.
+   standalone skills tool at their repos to sync `SKILL.md` trees, and wraps `sv2` with
+   `yolo brokers run` / `yolo brokers serve` so `git push` and `gh pr create` stay credential-free
+   with approval prompts.
 3. **Host-only config & skills ("zero sandbox"):** An engineer on a trusted machine uses just the
    skills/briefings distributor and agent-config capture (`diff` / `promote`) to keep Claude, Pi,
    Codex, and Copilot aligned across machines — without installing Podman, Nix, or SandVault.
 
 ---
 
-## 4. Recommended extraction order
+## 4. Slice 1: Standalone Brokers + Approvals
 
-1. **First — Brokers + Approvals (highest standalone pull, lowest protocol risk).** Nothing else in
-   the ecosystem offers credential-free loopback-TLS `git`/`gh` brokers with a one-off approval
-   queue. Exposing a standalone runner directly unlocks Seam 2 of
-   [`composable-sandbox-interface.md`](composable-sandbox-interface.md) and immediately benefits
-   SandVault/Safehouse/devcontainer users.
-2. **Second — Patched-Tool Builder (cleanest internal decoupling).** Moving fork/extension
-   patching out of the launch pipeline removes non-confinement complexity from `internal/cli/run`
-   and gives a clean standalone build-cache tool usable anywhere.
-3. **Third — Skills & Briefings / Agent Config & Capture.** `internal/agentcfg` is already a leaf;
-   exposing a pack-free CLI for distributing skills/briefings and capturing edits across agents
-   turns yolo's host-management half into a standalone *chezmoi for coding agents*.
+Brokers + Approvals is Slice 1 ([TB-D2](#TB-D2)). It ships under `yolo brokers` ([TB-D1](#TB-D1))
+with no `yolo-jail.toml` or pack manifest required ([TB-D3](#TB-D3)), starting with `git-broker`
+and `github-broker` — the two brokers that pair with `yolo approve` and carry the highest unique
+value for external sandboxes.
+
+### 4.1 CLI and artifact contract ([TB-D5](#TB-D5))
+
+Two subcommands cover both long-lived orchestrators (SandVault, devcontainers, scripts) and
+single-command wrappers:
+
+- **`yolo brokers serve --dir <endpoint-dir> [--only git,github] [--workspace <dir>] [--scope <file>] [--remote <url>...] [--repo <owner/name>...] [--grant <spec>...] [--state-dir <dir>] [--advertise-host <host>] [--json]`**
+  1. Validates inputs and builds a self-contained scope file (`internal/brokerscope` format,
+     `LiveScope: false`) when `--scope` is not supplied directly.
+  2. Starts each requested broker daemon (`yolo internal daemon git-broker|github-broker --socket
+     <unix-sock> --scope-file <scope-file>`) behind `svcendpoint.ServeFront`, writing each
+     cert-pinned `.endpoint` file atomically (`0600`) into `<endpoint-dir>`.
+  3. Emits one readiness record on stdout (JSON when `--json` is set; key=value summary otherwise)
+     naming each broker's `.endpoint` path, its client env var (`YOLO_SERVICE_GIT_BROKER_ENDPOINT`,
+     `YOLO_SERVICE_GITHUB_BROKER_ENDPOINT`), its bound `127.0.0.1:<port>`, and the `--state-dir`
+     for `yolo approve`.
+  4. Blocks until SIGINT/SIGTERM, then tears down fronts, broker daemons, sockets, and `.endpoint`
+     files cleanly.
+
+- **`yolo brokers run [serve flags] -- <cmd> [args...]`**
+  Convenience wrapper over `serve`: creates a private temporary endpoint dir, injects the
+  `YOLO_SERVICE_*_ENDPOINT` env vars into `<cmd>` (without copying host credentials or requiring a
+  container), forwards stdio and signals, returns `<cmd>`'s exit code, and tears down on exit.
+
+### 4.2 Client side and approvals (already decoupled)
+
+- **In-sandbox clients require zero changes.** `yolo git-remote` (`internal/cli/gitremote.go`,
+  reading `gitremote.EndpointEnv`) and `yolo gh` (`internal/cli/gh.go`, reading
+  `ghbroker.EndpointEnv`) already bypass yolo's front-door banner/flag parsing (`internal/cli/cli.go`)
+  and dial over `svcendpoint.Dial`. Any external sandbox needs only:
+  1. Read-only access to `<endpoint-dir>` (and cross-UID readability when running under a separate
+     sandbox account, matching `macosuser.EndpointGrantCommands`).
+  2. `YOLO_SERVICE_GIT_BROKER_ENDPOINT` / `YOLO_SERVICE_GITHUB_BROKER_ENDPOINT` in the child env
+     (plus git's `url.yolo::.insteadOf` rewrite for `git-broker`, emitted by `yolo brokers serve --json`).
+  3. Loopback TCP reachability to the advertised `127.0.0.1:<port>` listeners.
+  4. `yolo` on `PATH` (or thin `gh` / `git-remote-yolo` shims pointing at it).
+- **Approvals travel intact.** `internal/approvalqueue` has zero dependency on `internal/config`
+  or containers, and `yolo approve` reads pending requests and working sets from `internal/brokerstore`.
+  Passing `--state-dir` (defaulting to yolo's standard broker store) lets `yolo approve` serve
+  standalone broker runs identically to jailed launches.
+
+### 4.3 Required decoupling in `internal/gitbroker` and `internal/ghbroker` ([TB-D6](#TB-D6))
+
+Auditing the 2026-12-03 tree shows both brokers already execute from `--scope-file` (`brokerscope`)
+and `brokerstore`, with a narrow remaining import of `internal/config`:
+
+- **Live policy reads** (`config.UserScopeConfigWithSources`, `config.BrokeredGrantKindsWithNotes`,
+  `config.BrokeredGrantKindsForRepo`, `config.CurrentBrokeredSets`,
+  `config.NativeFetchPolicyRules`, `config.PolicyModelApproved`) used only when a jailed launch's
+  `LiveScope` is enabled so user-config edits take effect without relaunching.
+- **Refusal advice strings** (`config.BrokerNoReadRefusal`) naming `yolo allow` / `yolo config`
+  verbs.
+
+Before Slice 1 ships, extract a narrow `PolicySource` / `RefusalFormatter` seam injected at daemon
+startup:
+
+- **Jailed launches (`LiveScope: true`)** inject the existing `internal/config`-backed adapter
+  (behavior unchanged).
+- **Standalone runs (`LiveScope: false`)** inject a static scope-file-only adapter and standalone
+  refusal formatter naming the `--grant` / `--scope` flag instead of `yolo-jail.toml`.
+- **`internal/cli/run/loopholesruntime.go` and `yolo brokers`** share the same host-daemon +
+  `svcendpoint.ServeFront` lifecycle helper ([P1](#p1-orchestrator-eats-its-own-boundaries)),
+  guaranteeing that the standalone runner and the full jail launcher cannot drift apart.
 
 ---
 
-## 5. Risks and non-goals
+## 5. Extraction sequence and graduation criteria
+
+1. **Slice 1 — Brokers + Approvals (`yolo brokers`, [TB-D2](#TB-D2)).** Highest unique ecosystem
+   value, lowest protocol risk, directly unlocks Seam 2 of
+   [`composable-sandbox-interface.md`](composable-sandbox-interface.md).
+2. **Slice 2 — Patched-Tool Builder (`yolo patch-build` or equivalent, [TB-D4](#TB-D4)).**
+   `internal/packsrc` and `internal/pluginpack` are already free of `internal/config` and
+   `internal/cli/run`. Exposing a standalone build-cache subcommand removes non-confinement
+   complexity from the launch pipeline and prepares it for eventual extraction into its own binary
+   or repository.
+3. **Slice 3 — Skills & Briefings and Agent Config & Capture.** `internal/agentcfg` and
+   `internal/capture` are already leaf-level; decoupling `internal/hostskills` and
+   `internal/jailcontent` from `internal/packdecl`/`internal/config` via a plain target-mapping
+   struct turns yolo's host-management half into a standalone *chezmoi for coding agents*.
+
+**Graduation criteria ([TB-D1](#TB-D1)).** A `yolo <tool>` subcommand graduates to a separate
+`cmd/yolo-<tool>` binary (added to `flake.nix`'s `shippedBinaries` and
+`scripts/stage-source-bundle.sh`'s `SHIPPED_BINARIES`) only when external users request installing
+it without the full `yolo` CLI, and to a separate repository only after its CLI/file contract has
+survived real external consumers without breaking changes.
+
+---
+
+## 6. Risks and non-goals
 
 | Risk | Mitigation |
 | :--- | :--- |
-| **Premature repo explosion:** splitting into 5 git repos multiplies CI, release, and vendor maintenance before the interfaces stabilize. | Keep all tools in this repository initially (either as top-level `yolo <tool>` surfaces or separate `cmd/` binaries in the same module) until a boundary is proven stable by external users. |
-| **Two code paths drifting apart:** standalone CLI diverges from what `yolo -- <cmd>` actually executes. | [P1](#p1-orchestrator-eats-its-own-boundaries): `yolo`'s own launch path calls the exact same boundary/library or binary contract. |
-| **Config fragmentation:** every standalone tool invents its own config file. | Standalone tools accept explicit flags/JSON or a single focused config section; `yolo` continues to own the unified `yolo-jail.toml` / pack resolution and passes resolved inputs down. |
+| **Premature repo explosion:** splitting into 5 git repos multiplies CI, release, and vendor maintenance before interfaces stabilize. | [TB-D1](#TB-D1): ship as `yolo` subcommands first behind clean internal package boundaries; graduate only on proven external demand. |
+| **Two code paths drifting apart:** standalone `yolo brokers` diverges from what `yolo -- <cmd>` executes. | [P1](#p1-orchestrator-eats-its-own-boundaries): `internal/cli/run/loopholesruntime.go` and `yolo brokers` share the same broker-fronting lifecycle helper. |
+| **Hidden `internal/config` assumptions in brokers:** a standalone broker silently reads `~/.config/yolo-jail/config.toml` or prints `yolo config` advice that makes no sense to a non-yolo caller. | [TB-D6](#TB-D6): inject a static scope-file-only `PolicySource` and standalone refusal formatter when `LiveScope` is false, and pin with a unit test running `gitbroker`/`ghbroker` with an empty `HOME`. |
+| **Config fragmentation:** every standalone tool invents its own config file. | [TB-D3](#TB-D3): standalone tools accept explicit flags or a single focused JSON/TOML spec; `yolo` continues to own unified `yolo-jail.toml` / pack resolution and passes resolved inputs down. |
 
 ### Non-goals
 
@@ -147,89 +242,28 @@ yolo-jail today:
   exercised in real use.
 - Removing or weakening the integrated `yolo -- claude` single-command experience.
 - Designing a universal plugin manager or cross-project orchestrator ahead of real adoption.
+- Rewriting `svcendpoint`'s loopback-TLS wire protocol or adding an unauthenticated TCP mode.
 
 ---
 
-## 6. Open Questions
+## 7. Open Questions
 
-1. 💬 **OQ-TB1: Should standalone toolbox utilities ship as subcommands of `yolo`, separate binaries from this repo, or separate repositories?**
+None. All four filed questions ([OQ-TB1](#OQ-TB1)–[OQ-TB4](#OQ-TB4)) are settled as designer
+decisions (reversible by the owner) in the [Decision ledger](#8-decision-ledger).
 
-   A SandVault user wants to adopt yolo's credential-free `git`/`gh` brokers or its skills
-   distributor without feeling like they installed a rival container jail. Shipping as `yolo
-   brokers` / `yolo skills` reuses one binary and one release pipeline; shipping separate binaries
-   from this repo (e.g. `yolo-broker`, `yolo-skills`) feels more Unix-native while keeping one
-   codebase; separate repositories give true independence at the cost of multi-repo versioning.
+---
 
-   - **A — Subcommands of `yolo` first, with clean internal package boundaries.** Zero extra
-     release/install surface; easiest to prove the contracts while keeping `yolo` orchestrating
-     them directly.
-   - **B — Separate binaries built from this repo (like `yolo-ps` / `yolo-cglimit`).** Clear Unix
-     tool identity and independent CLI ergonomics, with single-repo CI and shared internal packages.
-   - **C — Extract into separate repositories immediately.** Maximum independence for external
-     contributors, but high CI/version-skew overhead before the interfaces settle.
+## 8. Decision ledger
 
-   <!-- vantage: question id=OQ-TB1 leaning="A first (prove the contracts with zero release overhead), graduating specific tools to B or C once external users adopt them." -->
+Decisions `TB-D1`–`TB-D6` were settled on 2026-12-03 as **designer decisions (reversible by the
+owner)** — none is an owner ruling, and the owner may overturn any of them before or after
+implementation.
 
-   _Leaning:_ A first (prove the contracts with zero release overhead), graduating specific tools to B or C once external users adopt them.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-TB2: Which subsystem should be the first standalone toolbox utility?**
-
-   All four non-confinement subsystems (Brokers + Approvals, Skills & Briefings, Agent Config &
-   Capture, Patched-Tool Builder) are plausible first cuts. Picking one focuses the prototype and
-   avoids abstracting five interfaces before validating one.
-
-   - **A — Brokers + Approvals.** Highest unique value for SandVault/Safehouse users (nobody else
-     ships credential-free `git`/`gh` brokers with one-off approvals), and the `.endpoint`
-     loopback-TLS transport already exists.
-   - **B — Skills & Briefings.** Useful even with no sandbox at all (bare host users juggling
-     Claude, Pi, Codex, and Copilot), and easy to demo in 30 seconds.
-   - **C — Patched-Tool Builder.** Cleanest internal cut for decluttering `yolo`'s launch path,
-     though narrower external audience than A or B.
-
-   <!-- vantage: question id=OQ-TB2 leaning="A (Brokers + Approvals) — highest synergy with SandVault sv2 and directly proves the loopback-TLS boundary." -->
-
-   _Leaning:_ A (Brokers + Approvals) — highest synergy with SandVault sv2 and directly proves the loopback-TLS boundary.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 **OQ-TB3: Must every standalone utility work without a `yolo-jail.toml` or pack manifest?**
-
-   Today, yolo's brokers, skills, briefings, and agent config surfaces are declared inside packs
-   and selected via `yolo-jail.toml`. A standalone user coming from SandVault or a bare host may
-   not want to learn yolo's pack format just to run a `git` broker or sync a folder of skills.
-
-   - **A — Yes: every standalone utility accepts direct CLI flags / a minimal standalone config
-     with no pack required.** Makes each tool genuinely self-contained and Unix-composable; `yolo`
-     translates pack declarations into those same inputs.
-   - **B — No: standalone utilities still read `yolo-jail.toml` and packs, just executing one
-     subsystem.** Smaller implementation lift, but keeps packs as a mandatory entry barrier for
-     external users.
-
-   <!-- vantage: question id=OQ-TB3 leaning="A — if a standalone tool requires yolo's pack system, external users will treat it as yolo-only." -->
-
-   _Leaning:_ A — if a standalone tool requires yolo's pack system, external users will treat it as yolo-only.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 **OQ-TB4: Should the Patched-Tool Builder remain part of yolo's long-term scope, or be explicitly earmarked for extraction?**
-
-   Building custom patched forks of `pi` and its extensions is valuable in day-to-day use, but as
-   noted in the SandVault discussion, it lives in yolo mostly because yolo was a convenient home
-   for it rather than because it is a confinement or agent-config concern.
-
-   - **A — Earmark for extraction into a standalone build/patch utility that yolo invokes.** Keeps
-     yolo's charter crisp (environment + confinement) while preserving the workflow.
-   - **B — Keep as a first-class yolo pack capability.** Avoids splitting a workflow that tightly
-     tracks agent packs and their mounted prefixes.
-
-   <!-- vantage: question id=OQ-TB4 leaning="A — decoupling it cleans up yolo's launch pipeline even if it stays in this repo initially." -->
-
-   _Leaning:_ A — decoupling it cleans up yolo's launch pipeline even if it stays in this repo initially.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="TB-D1"></a><a id="OQ-TB1"></a>TB-D1 ([OQ-TB1](#OQ-TB1)) | *Designer decision (reversible by the owner).* **Option A: ship standalone toolbox utilities as `yolo` subcommands first behind clean internal package boundaries, graduating specific tools to separate `cmd/` binaries or repositories only after external adoption stabilizes their contracts.** Adding top-level binaries up front multiplies `flake.nix` (`shippedBinaries`), `scripts/stage-source-bundle.sh` (`SHIPPED_BINARIES`), and release-pipeline surface before the boundary is proven, whereas `yolo` already exposes standalone host/client subcommands (`yolo approve`, `yolo capture`, `yolo git-remote`, `yolo gh`). Rejected alternatives: **B (separate `cmd/` binaries immediately)** (adds packaging/release churn before contracts settle); **C (separate repositories immediately)** (adds multi-repo CI and version-skew overhead before external consumers exist). | 2026-12-03 | [§1](#1-verdict-and-principles), [§5](#5-extraction-sequence-and-graduation-criteria) | — (unbuilt) |
+| <a id="TB-D2"></a><a id="OQ-TB2"></a>TB-D2 ([OQ-TB2](#OQ-TB2)) | *Designer decision (reversible by the owner).* **Option A: Brokers + Approvals (`yolo brokers`, starting with `git-broker` and `github-broker`) is Slice 1.** `internal/svcendpoint` (stdlib-only) and `internal/approvalqueue` (self-contained) are already decoupled, `gitbroker`/`ghbroker` already run via `--socket` + `--scope-file`, their clients (`yolo git-remote`, `yolo gh`) already dial purely from env, and this slice directly unlocks Seam 2 of [`composable-sandbox-interface.md`](composable-sandbox-interface.md) with the highest unique ecosystem pull. Rejected alternatives: **B (Skills & Briefings first)** (`internal/hostskills` and `internal/jailcontent` currently have deeper coupling to `internal/config`, `internal/packdecl`, `internal/packload`, `internal/render`, and `internal/setup`); **C (Patched-Tool Builder first)** (clean seam, but narrower external audience than credential-free git/GitHub brokers; sequenced as Slice 2). | 2026-12-03 | [§2](#2-the-toolbox-map-five-utilities-and-their-boundaries), [§4](#4-slice-1-standalone-brokers--approvals), [§5](#5-extraction-sequence-and-graduation-criteria) | — (unbuilt) |
+| <a id="TB-D3"></a><a id="OQ-TB3"></a>TB-D3 ([OQ-TB3](#OQ-TB3)) | *Designer decision (reversible by the owner).* **Option A: every standalone toolbox utility must work without a `yolo-jail.toml` or pack manifest, accepting direct CLI flags or a minimal self-contained spec file.** Requiring yolo's pack system violates [P2](#p2-no-hidden-global-state) and keeps external SandVault/Safehouse/bare-host users from adopting individual tools; `yolo`'s orchestrator translates resolved pack + config declarations into those same inputs ([P1](#p1-orchestrator-eats-its-own-boundaries)). Rejected alternative: **B (require `yolo-jail.toml` and packs)** (smaller initial lift, but preserves packs as an adoption barrier that makes the tools yolo-only in practice). | 2026-12-03 | [§1](#1-verdict-and-principles), [§4.1](#41-cli-and-artifact-contract-tb-d5) | — (unbuilt) |
+| <a id="TB-D4"></a><a id="OQ-TB4"></a>TB-D4 ([OQ-TB4](#OQ-TB4)) | *Designer decision (reversible by the owner).* **Option A: earmark the Patched-Tool Builder (`internal/packsrc`, `internal/pluginpack`, `internal/tapprograms`) for extraction behind a standalone build-cache boundary that `yolo` invokes (Slice 2).** Its Go packages already have zero dependency on `internal/cli/run` or `internal/config`, and decoupling it keeps yolo's charter focused on environment description and confinement while preserving the patched-fork workflow. Rejected alternative: **B (keep permanently fused as a pack-only capability)** (leaves non-confinement build/patch orchestration entangled with the launch pipeline). | 2026-12-03 | [§2](#2-the-toolbox-map-five-utilities-and-their-boundaries), [§5](#5-extraction-sequence-and-graduation-criteria) | — (unbuilt) |
+| <a id="TB-D5"></a>TB-D5 | *Designer decision (reversible by the owner).* Slice 1 exposes `yolo brokers serve` (writes `.endpoint` files into `--dir`, prints a JSON readiness record with env vars and loopback ports, exits cleanly on signal) and `yolo brokers run -- <cmd>` (temp endpoint dir + env injection + teardown), reusing `svcendpoint.ServeFront`, `brokerscope`, and `yolo approve --state-dir` unchanged on the wire. | 2026-12-03 | [§4.1](#41-cli-and-artifact-contract-tb-d5), [§4.2](#42-client-side-and-approvals-already-decoupled) | — (unbuilt) |
+| <a id="TB-D6"></a>TB-D6 | *Designer decision (reversible by the owner).* Extract a `PolicySource` / `RefusalFormatter` seam in `internal/gitbroker` and `internal/ghbroker` so `internal/config` is consulted only when `LiveScope` is true; standalone runs (`LiveScope: false`) evaluate strictly from the passed scope file and never read ambient `yolo-jail.toml`. | 2026-12-03 | [§4.3](#43-required-decoupling-in-internalgitbroker-and-internalghbroker-tb-d6), [§6](#6-risks-and-non-goals) | — (unbuilt) |
