@@ -7,7 +7,7 @@ package packload
 // list for, under its own key.
 //
 // Core knows no agent. The agent's own pack declares the names, and core answers every reader
-// from that one declaration (BI-D3, amended by docs/design/provider-reachability-and-model-names.md):
+// from that one declaration (BI-D3, amended by docs/reference/providers.md#a-provider-the-agent-has-built-in):
 // every derive's ctx.built_in_providers (BuiltInProvidersFor), the protocol gate
 // (refuseUnspeakableProvider and agentConsumesProvider), the launch's profile line (profileReach),
 // the agent's environment (BuiltInKeyVars / RunsOwnList), the via gate (wirebridged.ViaRouteGate),

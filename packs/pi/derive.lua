@@ -1850,8 +1850,8 @@ yolo.derive("pi", "model-lists", function(ctx)
       end
     end
     -- A display `name` on a provider pi has built in rides the same model-lists channel
-    -- without requiring `only` or routing/compat facts (docs/design/provider-reachability-and-
-    -- model-names.md OQ-MN2), with `keep_catalog = true` so pi's own catalog for the provider
+    -- without requiring `only` or routing/compat facts (docs/reference/providers.md OQ-MN2),
+    -- with `keep_catalog = true` so pi's own catalog for the provider
     -- stays intact and only the named entries are overridden.
     local hasName = false
     if not hasRouting and prov.models_only ~= true and type(own) == "table" and

@@ -316,7 +316,7 @@ func profileReach(in ProfileDisclosureInput, agent, profile string) ProfileReach
 	via, _ := in.Resolved[profile].ViaFor(agent)
 	entry := EndpointsForProfile(providerEntry(in.Providers, r.Provider), via)
 	// A PROVIDER THE AGENT HAS BUILT IN (BuiltInProviderFor; docs/design/pi-codex-provider-
-	// shadowing.md OQ-3, docs/design/provider-reachability-and-model-names.md OQ-PR1/PR-D1/PR-D2/OQ-PR4):
+	// shadowing.md OQ-3, docs/reference/providers.md OQ-PR1/PR-D1/PR-D2/OQ-PR4):
 	// checked BEFORE `entry == nil` so a table-absent built-in name still reaches the built-in
 	// branch rather than falsely saying the provider is unavailable. Its pack's derive writes it
 	// no model entry, so the agent reaches it through its own client and list, whatever the

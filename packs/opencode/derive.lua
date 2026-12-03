@@ -651,7 +651,7 @@ yolo.derive("opencode", "config", function(ctx)
         -- provider is opencode's own first-party API, which yolo never narrowed, and
         -- packload.UnnarrowedMenus says nothing of it (firstPartyOnly). Display names ride
         -- provider.<own.id>.models.<id>.name without requiring `only` and without writing
-        -- npm/options/baseURL/apiKey (docs/design/provider-reachability-and-model-names.md OQ-MN2).
+        -- npm/options/baseURL/apiKey (docs/reference/providers.md OQ-MN2).
         local hadRow = providerEndpoint(prov) ~= nil
         baseUrl = nil
         if type(own) == "table" and name ~= opencodeCodexProvider and type(prov) == "table" and

@@ -4,6 +4,7 @@ stage: CURRENT
 verified: 2026-10-01
 verified_commit: d4e435a3
 covers:
+  - internal/packdecl/builtinproviders.go
   - internal/packdecl/contributes.go
   - internal/packdecl/envnames.go
   - internal/packdecl/formerly.go
@@ -22,6 +23,7 @@ covers:
   - internal/cli/run/providerenvfiles.go
   - internal/cli/captureproviderkeys.go
   - internal/entrypoint/agentenv.go
+  - internal/packload/builtinproviders.go
   - internal/packload/providers.go
   - internal/packload/providerinherits.go
   - internal/packload/profiles.go
@@ -152,6 +154,15 @@ watched running, by area:
   `TestAWSAuthWithholdsItsPointerFromABedrockKeyHostAgent` pin the gate, claims and mixed-launch
   refusal. UNMEASURED: no live AWS request was sent from `bedrock-key`, and attaching into a
   running jail with the other Bedrock provider is not promised.
+- **Built-in provider reachability and model display names**
+  ([a provider the agent has built in](#a-provider-the-agent-has-built-in)). Its design
+  (`provider-reachability-and-model-names.md`) graduated here on 2026-12-03:
+  [the built-in provider reachability and model-name rulings](#the-built-in-provider-reachability-and-model-name-rulings)
+  hold [`OQ-PR1`](#oq-pr1)–[`OQ-PR5`](#oq-pr5), [`OQ-MN1`](#oq-mn1)–[`OQ-MN4`](#oq-mn4), and
+  designer decisions [`PR-D1`](#PR-D1) ([`OQ-PR6`](#oq-pr6)) and [`PR-D2`](#PR-D2)
+  ([`OQ-PR7`](#oq-pr7)). MEASURED: unit tests across `internal/packdecl`, `internal/packload`, and
+  `internal/entrypoint`. UNMEASURED: live agent picker sessions on a table-absent built-in provider
+  or display-name-only override.
 
 A **provider** is a place models are served from — its endpoints and wire protocols (if it has
 any), its `platform` and region, its model ids, the environment variable(s) holding its
@@ -1652,8 +1663,8 @@ shape, but the agent's built-in Bedrock provider ([the shipped Bedrock provider]
 <a id="a-provider-the-agent-has-built-in"></a>**A provider the agent has built in** is the normative
 rule for providers an agent ships its own client and model list for
 ([OQ-3](../design/pi-codex-provider-shadowing.md#10-decision-ledger), ruled 2026-10-05;
-[provider-reachability-and-model-names.md](../design/provider-reachability-and-model-names.md#9-decision-ledger),
-built 2026-12-02, [OQ-PR5](../design/provider-reachability-and-model-names.md#9-decision-ledger)):
+[built-in provider reachability and model-name rulings](#the-built-in-provider-reachability-and-model-name-rulings),
+built 2026-12-02, [OQ-PR5](#oq-pr5)):
 yolo writes no catalog row over a built-in provider, and the agent uses its own client, address and
 model list. Each agent pack declares the names in its program's `built_in_providers`
 ([`pack-system.md#built_in_providers`](pack-system.md#built_in_providers);
@@ -1666,8 +1677,8 @@ model list. Each agent pack declares the names in its program's `built_in_provid
   (`packload.BuiltInKeyVars` and `packload.RunsOwnList`), the via gate
   (`wirebridged.ViaRouteGate`), model references (`internal/packload/modelreferences.go`), and
   `yolo check`'s model-list check (`internal/cli/check/modellists.go`).
-- **Reachability without a provider-table row ([OQ-PR1](../design/provider-reachability-and-model-names.md#9-decision-ledger),
-  [PR-D1](../design/provider-reachability-and-model-names.md#PR-D1)):** a declared profile naming
+- **Reachability without a provider-table row ([OQ-PR1](#oq-pr1),
+  [PR-D1](#PR-D1)):** a declared profile naming
   any provider in `built_in_providers.names` or `built_in_providers.plans` passes
   `refuseUnspeakableProvider` even when the composed `providers` table does not hold that provider
   (and without demanding a protocol pairing on endpoints the derive does not use). An undeclared
@@ -1675,7 +1686,7 @@ model list. Each agent pack declares the names in its program's `built_in_provid
   [OQ-PE4](#OQ-PE4)). A stale `built_in_providers.names` list
   therefore decides **selectability** as well as shadowing
   ([R3](../design/pi-codex-provider-shadowing.md#8-risks-and-invariants), amended).
-- **Endpoint-less credential notice ([OQ-PR4](../design/provider-reachability-and-model-names.md#9-decision-ledger)):**
+- **Endpoint-less credential notice ([OQ-PR4](#oq-pr4)):**
   for a table-absent or endpoint-less built-in provider that declares no credential in yolo's
   provider table, `profileReach` checks `BuiltInProviderFor` before returning on an absent entry,
   prints the routing line, and emits a note stating that nothing this launch configures delivers a
@@ -1692,9 +1703,9 @@ model list. Each agent pack declares the names in its program's `built_in_provid
   yolo's zai, the coding plan, as its own `zai-coding-plan` (its own `zai` is the metered API), and
   that provider reads `ZHIPU_API_KEY`, so the launch delivers zai's key to opencode under that
   name too. Every `plans` entry must resolve to a concrete provider (`null` / `"off"` is removed,
-  [OQ-PR3](../design/provider-reachability-and-model-names.md#9-decision-ledger)).
+  [OQ-PR3](#oq-pr3)).
 - **A plan the agent has no provider of its own for (`built_in_providers.unserved`;
-  [PR-D2](../design/provider-reachability-and-model-names.md#PR-D2))** is a **fatal launch
+  [PR-D2](#PR-D2))** is a **fatal launch
   refusal** in `refuseUnspeakableProvider` (`UnservedBuiltInProviderError`), naming the agent,
   provider, why (the agent's built-in provider of that name serves a different plan and yolo does
   not shadow built-in providers), and the next step (`-p <agent>=<name>` or `-p <agent>=`). No
@@ -1730,7 +1741,7 @@ scope, and opencode's `whitelist` alone ([BI-D15](../design/pi-codex-provider-sh
 [OQ-4](../design/pi-codex-provider-shadowing.md#OQ-4), settled as a designer decision reversible by
 the owner). Likewise, a display `name` declared on a built-in provider's model entry rides each
 agent's list/override channel **without** requiring `models_only` or routing/compat facts
-([OQ-MN2](../design/provider-reachability-and-model-names.md#9-decision-ledger), amending
+([OQ-MN2](#oq-mn2), amending
 [MM-D7](../design/model-lists-and-pickers.md#MM-D7)): pi registers the named entries in
 `pi/model-lists` with `keep_catalog: true` (keeping pi's full built-in catalog intact), and
 opencode writes `provider.<own.id>.models.<id>.name` with no `npm`, `options`, or `whitelist`.
@@ -3496,6 +3507,30 @@ because code comments and sibling docs cite them. Each is built.
 | <a id="PP-D13"></a>PP-D13 | **Maintainer ruling** (in chat): *"Inside of JAIL, if we're not already managing the host config, I would say a profile choice does override the host settings file being imported."* At a jail, a [provider key](#provider-keys-the-selection-decides-them) that the user's own host copy sets (folded in as the host layer while host management is off) is taken out of the bytes the jail composes. The selection alone decides the key there, and the boot names each key it left out with the host file. Narrows [PP-D1](#PP-D1) at the jail only: yolo still never edits the user's real file, and nothing changes under host management or at `yolo host` | 2026-10-11 | ✅ `agentcfg.DropHostProviderKeys`, `PlatformSwitchConflict.InJail`; pinned by `TestAProfileChoiceOverridesTheImportedHostSettingsInAJail` |
 | <a id="PP-D14"></a>PP-D14 | **Maintainer ruling** (in chat): *"Yes, a Claude started from a Claude shell needs to follow the same auth path everywhere."* Every launcher of an agent, at every notch (container jail, macos-user, `yolo host`), makes the agent's provider variables (the provider keys directly under the object named by top-level `provider_env`) exactly what its selection says: values set by the selection are exported as is, unset ones are removed unless read by the selected provider itself, and Bedrock-only model ids are removed only while off Bedrock. Narrows [OQ-CN8](#oq-cn8) to non-provider variables. In a jail, written to `~/.config/yolo-agent-env/provider-keys/<agent>.sh` and sourced after the agent's env file | 2026-10-11 | ✅ `packdecl.Manifest.ProviderEnv`, `packload.CredentialScope.ProviderEnv`, `run.providerEnvFileContent`, `entrypoint.agentEnvShellFn`, `hostComposition.environ` |
 | <a id="PP-D15"></a>PP-D15 | **Maintainer ruling** (in chat, lightly cleaned up from dictation): *"we should in fact overwrite that. That's just the way precedence works… the profile should [win]… you can set your profile if you want and restarting the jail shouldn't change that… it would then be put back after the jail restart but it would persist while the jail is running and that seems more dangerous."* A provider key behaves like a managed key: the boot re-asserts the selection at every render (dropping any captured value), and a capture (`yolo config capture` and teardown capture) never records an in-jail edit at an unconditional provider key, logging it in the capture log and naming it in one line pointing at the profile | 2026-10-11 | ✅ `cli.captureProviderKeys` in `captureSurfaceAt`; pinned by `TestTheCaptureVerbNeverRecordsAProviderKey` and `TestTheTeardownCaptureNeverRecordsAProviderKey` |
+
+### The built-in provider reachability and model-name rulings
+
+These rows carry the [`OQ-PR1`](#oq-pr1)–[`OQ-PR5`](#oq-pr5),
+[`OQ-MN1`](#oq-mn1)–[`OQ-MN4`](#oq-mn4), and designer decision
+[`PR-D1`](#PR-D1)/[`OQ-PR6`](#oq-pr6) and [`PR-D2`](#PR-D2)/[`OQ-PR7`](#oq-pr7) ids of
+`provider-reachability-and-model-names.md` (ruled
+2026-10-12, completed and built 2026-12-02, graduated here 2026-12-03 and since deleted; its
+history is in `git log`). Body:
+[a provider the agent has built in](#a-provider-the-agent-has-built-in).
+
+| Ruling / Decision | Why it holds |
+| :--- | :--- |
+| <a id="oq-pr1"></a>[OQ-PR1](#oq-pr1) — **the provider-table gate reads the `built_in_providers` declaration** | A built-in name resolves even when the composed `providers` table lacks it, matching what each agent's derive already assumes so [OQ-3](../design/pi-codex-provider-shadowing.md#10-decision-ledger)'s "selects the agent's own provider" holds for a name no pack ships. Nothing is auto-detected: the pack declares, core reads. Amends [BI-D3](../design/pi-codex-provider-shadowing.md#BI-D3)'s reader list to one stated core reader set and [R3](../design/pi-codex-provider-shadowing.md#8-risks-and-invariants) (staleness also decides selectability). Plain reachability without a second per-plan gate is settled by [PR-D1](#PR-D1). |
+| <a id="oq-pr2"></a>[OQ-PR2](#oq-pr2) — **the concept is the "built-in provider"**, pack-declared credential sharing only, adopted incrementally | Keeps [`pi-codex-provider-shadowing.md`](../design/pi-codex-provider-shadowing.md#terms-in-plain-words)'s term. One agent may have multiple built-in providers; a credential is either an API key or agent-obtained. Sharing an agent-obtained credential across jails is an accepted gap that must not block, and is pack-declared only (a machine-scope `state` dir plus the `shared_credentials` hook; no config key and no read-write `mounts` outside `/ctx/`). User-supplied keys take `env_sources` (resolved on the host, conventionally `~/.config/yolo-jail/env` `0600`) gated by [the credential gate](#the-credential-gate). Providers are adopted incrementally. |
+| <a id="oq-pr3"></a>[OQ-PR3](#oq-pr3) — **the `null` / `"off"` plan is removed** | Every `built_in_providers.plans` entry must resolve to a concrete provider. Amends [BI-D1](../design/pi-codex-provider-shadowing.md#BI-D1) and [BI-D7](../design/pi-codex-provider-shadowing.md#BI-D7); `null` and TOML `"off"` plans are refused in `packdecl` naming `built_in_providers.unserved` ([PR-D2](#PR-D2)). |
+| <a id="oq-pr4"></a>[OQ-PR4](#oq-pr4) — **the launch line owns an endpoint-less built-in, and the refusal does not** | The launch proceeds; `profileReach` says the route is the agent's own client and nothing this launch configures delivers a credential (naming the login or variable the agent reads), moving a missing credential to the first request. A launch-time credential refusal is ruled out because it would require a per-agent name→credential map that [BI-D1](../design/pi-codex-provider-shadowing.md#BI-D1) keeps out of core. |
+| <a id="oq-pr5"></a>[OQ-PR5](#oq-pr5) — **the built-in rule is stated once, normatively, in `providers.md`** | Each mechanism (`pack-system.md#built_in_providers`, derives, gates) links to [a provider the agent has built in](#a-provider-the-agent-has-built-in) instead of duplicating the rule. |
+| <a id="oq-mn1"></a>[OQ-MN1](#oq-mn1) — **`name` is the display-name surface** | No new field; a display name stays a fact on a model entry (`ModelEntry.Name`, `model_options.<alias>.name`). |
+| <a id="oq-mn2"></a>[OQ-MN2](#oq-mn2) — **a display `name` attaches per entry, including on built-in providers** | Two entries for one model id with different context windows are named separately. Paired with [BI-D15](../design/pi-codex-provider-shadowing.md#BI-D15) ([OQ-4](../design/pi-codex-provider-shadowing.md#OQ-4)), a display `name` rides each agent's list/override channel without requiring `models_only` or routing/compat facts (pi registers with `keep_catalog: true`; opencode writes `provider.<own.id>.models.<id>.name` alone). Amends [MM-D7](../design/model-lists-and-pickers.md#MM-D7). |
+| <a id="oq-mn3"></a>[OQ-MN3](#oq-mn3) — **naming follows the existing layering** | A pack's `models` applies in pack order, then `only`, then the user's `providers.<name>.models` last; a later name wins, with no naming-specific precedence ([MM-D11](../design/model-lists-and-pickers.md#MM-D11)). |
+| <a id="oq-mn4"></a>[OQ-MN4](#oq-mn4) — **a display `name` is display-only, never a resolution key** | Only an alias or wire id selects ([ML-D6](../design/model-lists-and-pickers.md#ML-D6)). |
+| <a id="PR-D1"></a><a id="oq-pr6"></a>[PR-D1](#PR-D1) ([OQ-PR6](#oq-pr6)) — **plain reachability is enough; no second per-plan gate** | *Designer decision (2026-12-02, reversible by the owner).* `refuseUnspeakableProvider` reads `BuiltInProviderFor(packs, agent, selected)`: after refusing any `built_in_providers.unserved` name ([PR-D2](#PR-D2)), any name in `names` or `plans` passes even when absent from the composed `providers` table. `profileReach` checks `BuiltInProviderFor` before returning on `entry == nil`, emitting the routing + credential-gap line ([OQ-PR4](#oq-pr4)). Once [OQ-PR3](#oq-pr3) removes `null` plans, every `plans` entry resolves to a concrete `own.ID != ""`, so a second per-plan gate is redundant. |
+| <a id="PR-D2"></a><a id="oq-pr7"></a>[PR-D2](#PR-D2) ([OQ-PR7](#oq-pr7)) — **refuse `built_in_providers.unserved` at startup** | *Designer decision (2026-12-02, reversible by the owner).* Replaces the removed `null` / `"off"` plan ([OQ-PR3](#oq-pr3)) and [BI-D7](../design/pi-codex-provider-shadowing.md#BI-D7)'s warning-and-launch: `built_in_providers.unserved` (`[]string`, validated non-empty, deduplicated, disjoint from `plans` keys and `yolo_lists`; zero shipped packs populate it) names yolo providers whose name the agent uses for a different plan and has no built-in for yolo's. Selecting one is a fatal launch refusal (`UnservedBuiltInProviderError`) naming the agent, provider, why, and `-p <agent>=<name>` / `-p <agent>=`, rather than silently routing to another plan's metered endpoint. |
 
 ## Current values
 

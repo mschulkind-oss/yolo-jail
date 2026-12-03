@@ -375,8 +375,8 @@ func readsProviderTable(packs []*Pack, owner *Pack, agent, provider string, surf
 // pack's declarations alone: it declares the wire protocols a provider's endpoints are filed
 // under (docs/reference/protocol-resolution.md#the-three-declarations, "the agent half of the
 // resolver's three declarations"), or its program implements provider itself
-// (built_in_providers), which OQ-PR1's gate reads as reachable (docs/design/
-// provider-reachability-and-model-names.md#3-topic-a-the-consequence-of-closing-it). An agent
+// (built_in_providers), which OQ-PR1's gate reads as reachable (docs/reference/
+// providers.md#a-provider-the-agent-has-built-in). An agent
 // that declares neither — agy, muse-code — resolves direct for every provider: the
 // compatibility shape (docs/reference/protocol-resolution.md, "Absent means unconstrained"),
 // under which no provider's row reaches anything its derives compose.

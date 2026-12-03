@@ -130,7 +130,7 @@ func TestNoCatalogRowIsNamedAfterItsAlias(t *testing.T) {
 	}
 }
 
-// OQ-MN2 (docs/design/provider-reachability-and-model-names.md): a display `name` declared on a
+// OQ-MN2 (docs/reference/providers.md): a display `name` declared on a
 // provider an agent has built in (`openrouter` on pi and opencode) rides each agent's list/override
 // channel without requiring `models_only` or routing/compat facts, and without writing a catalog
 // row over the built-in provider. Two entries for one wire id (long_context_window variant or

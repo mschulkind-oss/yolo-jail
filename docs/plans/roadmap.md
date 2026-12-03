@@ -204,8 +204,8 @@ or opportunistic filler when higher-milestone lanes are idle.
 31. [Bedrock credential model allowlist (`MA-D1`–`MA-D15`)](../design/model-allowlist.md#14-decision-ledger) —
     built; live AWS measurements remain.
 
-32. [Provider reachability and model display names](../design/provider-reachability-and-model-names.md#9-decision-ledger) —
-    built; live picker verification remains.
+32. [Provider reachability and model display names](../reference/providers.md#the-built-in-provider-reachability-and-model-name-rulings) —
+    built and graduated; live picker verification remains.
 
 33. [Diagnostics past the boundary (`DB-D1`–`DB-D6`)](../design/diagnostics-past-the-boundary.md#decision-ledger) —
     steps 1–2 built; steps 3–5 ready for a companion plan.
@@ -402,7 +402,8 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [pi loading a pack's folder](../reference/pack-system.md#pi-packages), [host Chrome from `yolo host -- claude` and under
     macos-user](../reference/mcp-configuration.md#the-chrome-devtools-pack), [codex, opencode and pi on
     Bedrock](../design/bedrock-plumbing.md#8-behaviour-this-design-fixes) under SSO, the Claude and Copilot unlocks of
-    per-session profiles, [Pi launch selection](../design/model-lists-and-pickers.md#1411-pis-provider-flag-travels-only-with-an-explicit-model-built-2026-10-07)
+    per-session profiles, [Pi launch selection](../design/model-lists-and-pickers.md#1411-pis-provider-flag-travels-only-with-an-explicit-model-built-2026-10-07),
+    [built-in provider reachability and display-name overrides](../reference/providers.md#a-provider-the-agent-has-built-in)
     and [simultaneous native authentication](../reference/simultaneous-auth-and-pack-isolation.md) (launch arguments and
     source inspection do not establish authentication isolation), and
     [managed MCP sign-in's native Claude/provider witnesses](../reference/managed-mcp-sign-in.md#native-witnesses-owed)

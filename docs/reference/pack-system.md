@@ -1017,16 +1017,16 @@ empty list, an empty platform and a platform given twice.
 <a id="built_in_providers"></a>`built_in_providers` names the providers the program ships its own
 client and model list for, a **built-in provider** — see
 [`providers.md#a-provider-the-agent-has-built-in`](providers.md#a-provider-the-agent-has-built-in)
-for the normative rule ([OQ-PR5](../design/provider-reachability-and-model-names.md#9-decision-ledger)).
+for the normative rule ([OQ-PR5](providers.md#oq-pr5)).
 It is an object:
 
 - `names` (required): every provider id the program's own code registers.
 - `plans` (optional): maps a yolo provider name to a concrete `{"provider": …, "api_key_env_name": …}`
   table naming the program's own provider for that plan when the name alone gets it wrong (`null`
-  and TOML `"off"` plans are removed, [OQ-PR3](../design/provider-reachability-and-model-names.md#9-decision-ledger)).
+  and TOML `"off"` plans are removed, [OQ-PR3](providers.md#oq-pr3)).
 - `unserved` (optional): list of yolo provider names for which the program has a built-in provider
   of that name serving a different plan and none for yolo's; selecting one is a fatal startup
-  refusal ([PR-D2](../design/provider-reachability-and-model-names.md#PR-D2)). Validated non-empty,
+  refusal ([PR-D2](providers.md#PR-D2)). Validated non-empty,
   deduplicated, and disjoint from `plans` keys and `yolo_lists`.
 - `yolo_lists` (optional): built-in providers the program runs on its own client but on YOLO's
   model list, which its pack renders from yolo's declaration of the provider.
