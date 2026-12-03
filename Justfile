@@ -380,9 +380,23 @@ lint-ci: lint
     python3 scripts/check-answered-questions.py
     # The TCB-Audit trailer check's offline self-test; the check itself runs only in ci.yml (no hook).
     python3 scripts/test-check-tcb-audit.py
+    # The workflow action-pin lint and the govulncheck judge: offline self-tests, and the pin
+    # check itself. govulncheck RUNS only in ci.yml's `vulncheck` job and `just vulncheck`.
+    python3 scripts/test-check-action-pins.py
+    python3 scripts/check-action-pins.py
+    python3 scripts/test-check-govulncheck.py
     # The capture bridge's regressions need jq and GNU realpath; they run on Linux only, and say so
     # on darwin rather than passing there.
     if [ "$(uname -s)" = Linux ]; then bash scripts/approval-gallery/test-capture-bridge.sh; else echo "skip: scripts/approval-gallery/test-capture-bridge.sh is Linux-only (uname: $(uname -s))"; fi
+
+# Reachable-vulnerability scan, the same command ci.yml's `vulncheck` job runs. Needs the network
+# (vulnerability database), so it is NOT part of `check-ci` or `test-fast`.
+vulncheck:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="$(mktemp)"; trap 'rm -f "$out"' EXIT
+    go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -mode=source -format=json ./... > "$out"
+    python3 scripts/check-govulncheck.py "$out"
 
 # Format code (Go: gofmt on tracked files; vendor/ is upstream code and never reformatted)
 format:

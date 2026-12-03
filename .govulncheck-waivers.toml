@@ -1,0 +1,12 @@
+# Waivers for scripts/check-govulncheck.py (the CI `vulncheck` job, and `just vulncheck`).
+#
+# A reachable vulnerability fails the job unless it is waived here. Each waiver is a
+# [[waiver]] table with all three keys; one missing a key, or whose date has passed, FAILS the
+# job rather than being ignored:
+#
+#   [[waiver]]
+#   id = "GO-2026-0000"            # the OSV id, or one of its CVE/GHSA aliases
+#   reason = "why this is acceptable and what removes it"
+#   expires = "2027-01-31"         # ISO date, the last day the waiver holds
+#
+# None are active.

@@ -36,7 +36,7 @@ jobs:
   tcb-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: TCB-Audit trailer
@@ -55,13 +55,31 @@ jobs:
             python3 scripts/check-tcb-audit.py --base "$PUSH_BEFORE" --head "$PUSH_AFTER"
           fi
 
+  # Reachable vulnerabilities in the Go dependencies fail this job unless an unexpired waiver in
+  # .govulncheck-waivers.toml names them (scripts/check-govulncheck.py judges). It needs the network
+  # for the vulnerability database, so it is a CI job and `just vulncheck`, never part of
+  # `just check-ci` or `just test-fast`, which stay offline. The tool is pinned: a new release
+  # changes what it reports only when this line changes.
+  vulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: govulncheck
+        run: |
+          set -o pipefail
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -mode=source -format=json ./... > "$RUNNER_TEMP/govulncheck.json"
+          python3 scripts/check-govulncheck.py "$RUNNER_TEMP/govulncheck.json"
+
   secrets-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: trufflesecurity/trufflehog@main
+      - uses: trufflesecurity/trufflehog@8b570972cef51d425045781168f13dcc8687d1ef # main
         with:
           extra_args: --only-verified
 
@@ -92,17 +110,17 @@ jobs:
       # TestTheJudgeAcceptsWhatTheLastReleaseReportsOnABareMac builds the selected release's
       # `yolo check`, the one the tap carries, and runs it through the tap-install job's judge.
       # Under GitHub Actions a missing valid local tag is a failure, not a skip.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
       # The same `just check-ci` gate checks the published user guide with
       # the latest vantage-check via uvx. Keep CI and the local gate on one command.
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
 
       # `just check-ci` needs `just` itself plus staticcheck.  Installed
       # directly rather than through mise-action so this job doesn't also
@@ -147,7 +165,7 @@ jobs:
           }
           tar -xzf /tmp/just.tar.gz -C "$HOME/.local/bin" just
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          go install honnef.co/go/tools/cmd/staticcheck@latest
+          go install honnef.co/go/tools/cmd/staticcheck@2026.1
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # The short suite runs the JavaScript yolo ships for agents (the footer
@@ -182,7 +200,7 @@ jobs:
       # pipefail above keeps the original gate failure fatal even if tee succeeds.
       - name: Preserve failed quality-gate output
         if: ${{ failure() && steps.quality_gate.outcome == 'failure' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: check-go-output-attempt-${{ github.run_attempt }}
           path: |
@@ -212,11 +230,11 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository
     steps:
       # Tags too, for the same last-release tests check-go runs.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -272,7 +290,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     needs: check-go
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -293,7 +311,7 @@ jobs:
           df -h /
 
       - name: Install Nix
-        uses: cachix/install-nix-action@v31
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -328,7 +346,7 @@ jobs:
           ls -lh /tmp/jail-image.tar
 
       - name: Upload jail image
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jail-image-${{ matrix.os }}
           path: /tmp/jail-image.tar
@@ -365,7 +383,7 @@ jobs:
     env:
       INTEGRATION_SHARDS: 2
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -382,7 +400,7 @@ jobs:
           sudo apt-get clean
           df -h /
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -401,7 +419,7 @@ jobs:
       # when it misses and never changes what a test builds or asserts: the store
       # paths are the same either way. Reading the public cache needs no secret.
       - name: Install Nix
-        uses: cachix/install-nix-action@v31
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -453,7 +471,7 @@ jobs:
           PY
 
       - name: Download jail image
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: jail-image-${{ matrix.os }}
           path: /tmp
@@ -532,7 +550,7 @@ jobs:
           echo "ran $(wc -l < /tmp/shard/ran-tests | tr -d ' ') tests"
 
       - name: Upload this shard's test record
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: integration-shard-${{ matrix.os }}-${{ matrix.shard }}
           path: |
@@ -546,7 +564,7 @@ jobs:
       # neither an artifact upload nor partial test records can make the shard green.
       - name: Upload failed integration shard diagnostics
         if: ${{ always() && failure() && steps.integration.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: integration-failure-attempt-${{ github.run_attempt }}-${{ matrix.os }}-shard-${{ matrix.shard }}
           path: |
@@ -583,7 +601,7 @@ jobs:
           fi
 
       - name: Download every shard's test record
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: integration-shard-*
           path: /tmp/shards
