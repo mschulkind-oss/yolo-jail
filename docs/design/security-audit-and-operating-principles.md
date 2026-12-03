@@ -1,29 +1,31 @@
 ---
 title: "Pre-HN security audit, named TCB, and operating principles (v0.25)"
 date: 2026-12-03
-status: draft
-stage: DESIGN
-next: "Rule OQ-SA1..OQ-SA4, execute the v0.25 TCB audit and breakout tests, add supply-chain CI checks, and publish userguide/guides/security-and-threat-model.md"
+status: accepted
+stage: DECIDED
+next: "Execute the v0.25 implementation slices (§6): TCB CODEOWNERS + CI guard (SA-D1), ten-boundary code audit + live-jail adversarial breakout suites on Linux and macOS (SA-D3), supply-chain SHA-pinning + govulncheck CI gate (SA-D4), remaining TCB fuzz targets under tcb-fuzzing.md's workflow (SA-D2), AGENTS.md operating principles, and userguide/guides/security-and-threat-model.md + SECURITY.md"
 tags: [security, tcb, audit, red-team, fuzzing, supply-chain, principles, v0.25]
-summary: "Defines yolo-jail's ten-part Trusted Computing Base (TCB), a pre-HN v0.25 boundary audit and live-jail breakout suite, supply-chain hygiene (`govulncheck` and SHA-pinned Actions), concrete operating principles constraining AI-assisted development, and the plain-English Security Policy & Threat Model to publish in `userguide/`."
+summary: "Defines yolo-jail's ten-part Trusted Computing Base (TCB), a pre-HN v0.25 boundary audit and live-jail breakout suite, supply-chain hygiene (`govulncheck` and SHA-pinned Actions), concrete operating principles constraining AI-assisted development, and the plain-English Security Policy & Threat Model to publish in `userguide/`. Designer decisions SA-D1–SA-D4 (2026-12-03) settle OQ-SA1–OQ-SA4 and are reversible by the owner."
 vantage:
   status-chip: true
 ---
 
 # Pre-HN security audit, named TCB, and operating principles (v0.25)
 
-**Status:** 2026-12-03. Initial `v0.25` design draft ahead of Hacker News launch.
+**Status:** 2026-12-03 (audited at `c6980de71`). Nothing built yet. [OQ-SA1](#OQ-SA1)–[OQ-SA4](#OQ-SA4) are settled 2026-12-03 as designer decisions [SA-D1](#SA-D1)–[SA-D4](#SA-D4) (reversible by the owner).
 
-> **In short.** Much of `yolo-jail` was authored with AI assistance. Before asking public users to trust it with credentials and source trees, `v0.25` names the exact Trusted Computing Base (TCB), audits every boundary with live-jail breakout tests, closes supply-chain gaps, pins development rules against posture drift, and publishes an honest plain-English threat model in `userguide/`.
+> **In short.** Much of `yolo-jail` was authored with AI assistance. Before asking public users to trust it with credentials and source trees, `v0.25` names the exact Trusted Computing Base (TCB), audits every boundary with live-jail breakout tests on Linux and macOS, closes supply-chain gaps, pins development rules against posture drift, and publishes an honest plain-English threat model in `userguide/`.
 
-**Needs your ruling:** [OQ-SA1..OQ-SA4](#5-open-questions).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#decision-ledger)); [SA-D1](#SA-D1)–[SA-D4](#SA-D4) are designer decisions that the owner may overturn.
+
+**Reads with:** [`tcb-fuzzing.md`](tcb-fuzzing.md) (Phase 1/2 fuzz harnesses, `just fuzz`, and `.github/workflows/fuzz-nightly.yml`), [`security-shim.md`](../reference/security-shim.md) (original four-part TCB reference), [`misguided-agent-principle.md`](../reference/misguided-agent-principle.md), [`trust-paths.md`](trust-paths.md), [`macos-user-model.md`](macos-user-model.md), and [`report-tiers.md`](../reference/report-tiers.md).
 
 **Survey of what exists — and why it is not enough.** [`security-shim.md`](../reference/security-shim.md) already defines a four-part TCB (`internal/cli/run` container lifecycle and port forwarding, `internal/cgd`, and `internal/config/snapshot.go`) and explicitly warns it omits newer boundaries. Meanwhile `internal/ghbroker/fuzz_test.go`, `internal/gitproto/fuzz_test.go`, `internal/callbroker/scopedclassification_fuzz_test.go`, and `internal/json5/fuzz_test.go` define 6 fuzz targets, and `integration/` holds positive/negative tests (`isolation_test.go`, `workspaceskills_test.go`, `githubbroker_test.go`, `gitbroker_test.go`, `macosuserdenydefault_test.go`, `ptrace_test.go`). Four gaps block HN readiness:
 
 - `.github/` has no `CODEOWNERS` or CI guard on TCB changes.
-- `integration/` lacks a systematic live-jail adversarial breakout suite.
-- `.github/workflows/` (14 workflows) pins every `uses:` to mutable `@v*` or `@main` tags and runs zero `govulncheck`.
-- `userguide/` has no consolidated Threat Model & Security Policy page (and no root `SECURITY.md`).
+- `integration/` lacks a systematic live-jail adversarial breakout suite covering all ten boundaries.
+- `.github/workflows/` (14 workflows) pins every `uses:` to mutable `@v*` or `@main` tags (including `trufflesecurity/trufflehog@main`), runs `staticcheck@latest` (`ci.yml` and `mise.toml`), and runs zero `govulncheck`.
+- `userguide/` has no consolidated Threat Model & Security Policy page, and the repository root has no `SECURITY.md` (currently `README.md` points only to the organization-wide `mschulkind-oss/.github/SECURITY.md`).
 
 ---
 
@@ -46,7 +48,7 @@ Any code that decides what host resource enters a jail, what host code runs on a
 
 ### Stricter rules for touching TCB files
 
-1. **No silent edits.** Every PR or commit modifying a TCB package must explain the posture impact (what widened, what stayed closed, and why) and carry explicit human/TCB review before landing (see [OQ-SA1](#5-open-questions)).
+1. **No silent edits ([SA-D1](#SA-D1)).** Every PR or commit modifying a TCB path must explain the posture impact (what widened, what stayed closed, and why) and carry explicit human/TCB review via `.github/CODEOWNERS` plus a CI check requiring a `TCB-Audit:` commit/PR trailer (naming the invariant or breakout check run) on direct pushes and unreviewed PRs. In keeping with `AGENTS.md` (*no pre-commit hook, by ruling*), this gate runs in GitHub Actions and `CODEOWNERS`, never as a local pre-commit hook.
 2. **Call-site tests required.** A unit test on a helper alone is insufficient (`AGENTS.md`); TCB changes must include or preserve a test that fails if the production call site or argv/profile emission is removed.
 3. **Default-refuse registries.** New pack kinds, hooks, `gh` commands/flags, broker endpoints, and Seatbelt allowances must default to refused (`false` / blocked) unless explicitly argued and tested.
 4. **No unvetted hatches.** No TCB guard may gain a silent `YOLO_ALLOW_*` bypass (`workspacescope` keeps zero hatch) or suppress launch disclosures ([`report-tiers.md`](../reference/report-tiers.md)).
@@ -57,7 +59,7 @@ Any code that decides what host resource enters a jail, what host code runs on a
 
 ### 2.1 Systematic TCB boundary audit
 
-Before tagging `v0.25`, audit all ten boundaries line by line and record each finding (`fixed`, `accepted risk + non-claim`, or `blocked`):
+Before tagging `v0.25`, audit all ten boundaries line by line, update [`security-shim.md`](../reference/security-shim.md) to reference the full ten-part TCB, and record every finding in a checked-in audit ledger (`docs/reference/security-audit-v025.md`) with one of three verdicts: `fixed` (with commit SHA + regression test), `accepted-risk` (linked to an explicit non-claim in `userguide/guides/security-and-threat-model.md`), or `blocked` (holds the `v0.25` tag):
 
 - **Scope & workspace boundary (`1, 2, 6, 8`):** Verify `paths.WorkspaceScopeBreach` symlink resolution and `scopeExempt` capture scope; check `confinedTree` for path/alias/UTF-8 edge cases and `maxWorkspaceSkillBytes` enforcement; audit `packdecl.CheckWorkspaceAdmission` `needs` transitivity and `provider_keys` coverage across every shipped pack; confirm `hostcas` entries cover zero config/auth files on Linux and macOS.
 - **Brokers & approvals (`3, 4, 7`):** Audit `ghbroker` flag grammar against current `gh`, URL/path decoding (`%2f`, `%2e%2e`, `@`, `?`, `#`), stdin/file flags, and `dispatch.go` workflow ref checks; audit `gitproto` pkt-line parsing, push options, and `gitbroker` ref-matching/working-set expiry; verify `approvalqueue` (`--web` loopback bind/CSRF/auth) and `config.ReadWorkspaceForGate` error handling.
@@ -65,7 +67,7 @@ Before tagging `v0.25`, audit all ten boundaries line by line and record each fi
 
 ### 2.2 Automated adversarial breakout suite (`integration/`)
 
-Add a dedicated `integration/adversarial_breakout_test.go` (run inside real `podman-self` jails and expanded into `integration/macosuserdenydefault_test.go` for `seatbelt-self`) executing concrete exploit attempts from inside a running jail:
+Per [SA-D3](#SA-D3), `v0.25` gates HN readiness on live-jail adversarial breakout suites passing on **both** Linux `podman-self` (`integration/adversarial_breakout_test.go`) and macOS `seatbelt-self` (expanded `integration/macosuserdenydefault_test.go`, whose `TestMacosUser*` functions are already discovered automatically by `.github/workflows/macos-user.yml` and `.github/workflows/nightly-macos.yml`). Per `AGENTS.md`, reachability and rootless-only probes must be verified on a real rootless host or CI, never claimed from a nested jail.
 
 | Attack vector | Live-jail exploit probe | Expected defense |
 | :--- | :--- | :--- |
@@ -77,9 +79,9 @@ Add a dedicated `integration/adversarial_breakout_test.go` (run inside real `pod
 
 ### 2.3 Supply-chain hygiene
 
-- **Vulnerability scanning (`govulncheck`):** Add `govulncheck` to `Justfile` (`lint-ci` or dedicated `audit` recipe) and `.github/workflows/ci.yml` (`go tool` / pinned tool install) scanning `./...` before `v0.25` (see [OQ-SA4](#5-open-questions)).
-- **SHA-pinned GitHub Actions:** Replace all floating `@v*` and `@main` `uses:` references across all 14 workflows in `.github/workflows/` (including `actions/checkout`, `actions/setup-go`, `astral-sh/setup-uv`, `trufflesecurity/trufflehog@main`, and release/upload actions) with immutable 40-char commit SHAs plus `# vX.Y.Z` comments, kept fresh via Dependabot (`github-actions`) or `update-flake-lock`-style PRs.
-- **Tooling & vendor provenance:** Commit `vendor/` and `flake.lock` remain the hermetic build truth; pin `staticcheck` version in `ci.yml` (instead of `@latest` drift) while preserving intentional `vantage-check@latest` docs linting (`CAC-D16`).
+- **Vulnerability scanning (`govulncheck`, [SA-D4](#SA-D4)):** Add a dedicated blocking `vulncheck` job in `.github/workflows/ci.yml` running a pinned `golang.org/x/vuln/cmd/govulncheck@vX.Y.Z` (`-mode=source -format=json ./...`) checked by `scripts/check-govulncheck.py` against an optional `.govulncheck-waivers.toml` (each waiver requiring `id`, `reason`, and an ISO `expires` date; expired or malformed waivers fail closed). Expose a standalone `just vulncheck` recipe locally, while keeping `govulncheck` out of `just check-ci` / `just test-fast` so local checks remain offline-safe and hermetic. Because `go.mod` currently carries only three external modules (`github.com/BurntSushi/toml`, `github.com/yuin/gopher-lua`, `golang.org/x/sys`), reachable findings are low-noise and actionable.
+- **SHA-pinned GitHub Actions:** Replace all floating `@v*` and `@main` `uses:` references across all 14 workflows in `.github/workflows/` (including `actions/checkout`, `actions/setup-go`, `astral-sh/setup-uv`, `trufflesecurity/trufflehog@main`, and release/upload actions) with immutable 40-char commit SHAs plus `# vX.Y.Z` comments. `.github/dependabot.yml` already schedules weekly `github-actions` updates, so Dependabot keeps pinned SHAs fresh automatically. Add a lightweight `scripts/check-action-pins.py` check to `just lint-ci` so new workflows cannot reintroduce floating tags.
+- **Tooling & vendor provenance:** Commit `vendor/` and `flake.lock` remain the hermetic build truth; pin `staticcheck` to an explicit release tag in both `.github/workflows/ci.yml` and `mise.toml` (replacing `@latest` / `"latest"` drift) while preserving intentional `vantage-check@latest` docs linting (`CAC-D16`).
 
 ---
 
@@ -87,9 +89,9 @@ Add a dedicated `integration/adversarial_breakout_test.go` (run inside real `pod
 
 To address the reality of AI-assisted ("vibe-coded") engineering honestly, `AGENTS.md` and CI enforce five operational rules:
 
-1. **AI authors; tests and humans verify the TCB.** AI sessions may iterate rapidly in non-TCB UX/pack composition code, but TCB edits ([§1](#1-named-trusted-computing-base-tcb)) require human inspection against written invariants and passing adversarial probes.
+1. **AI authors; tests and humans verify the TCB.** AI sessions may iterate rapidly in non-TCB UX/pack composition code, but TCB edits ([§1](#1-named-trusted-computing-base-tcb)) require human inspection against written invariants, `.github/CODEOWNERS` / `TCB-Audit:` accountability ([SA-D1](#SA-D1)), and passing adversarial probes.
 2. **Pin call sites, not just helpers.** Whenever an AI change fixes a security bug or adds a gate, it must add an invariant test that exercises the real launcher/daemon call site (for example `TestNoStoreNamesAConfigOrCredentialPath`, `TestThePtraceGrantRidesOnAPrivateUserAndPidNamespace`, `run.TestCgroupDelegateServeLoopAuditsEveryPath`).
-3. **Fuzz every untrusted parser.** Expand `Fuzz*` coverage from the existing 4 packages (`ghbroker`, `gitproto`, `callbroker`, `json5`) to `seatbelt` SBPL string/path rendering (`macosuser`), `cgd.ParseRequest`, `svcendpoint.EndpointFile` / `ReadPreamble`, and `workspaceskills` path lexical resolution — replaying regression seeds on every `just check-ci` and running timed fuzzing in CI ([OQ-SA2](#5-open-questions)).
+3. **Fuzz every untrusted parser ([SA-D2](#SA-D2)).** Build on [`tcb-fuzzing.md`](tcb-fuzzing.md)'s unified harness, `just fuzz`, and `.github/workflows/fuzz-nightly.yml` (dynamic `go test -short -list '^Fuzz'` discovery) without creating a duplicate fuzz workflow. Alongside [`tcb-fuzzing.md`](tcb-fuzzing.md) Phase 1/2 (`ghbroker`, `gitbroker`/`gitproto`/`brokerscope`, `callbroker`, `paths`, `jailcontent`/`workspaceskills`, `packstage`, `shquote`, `tomlx`/`configdoc`/`json5`, `config`/`packdecl`/`loopholedecl`, `wirebridge`/`wirebridged`, `approvalqueue`, `frameproto`, `svcendpoint`), `v0.25` adds `macosuser` SBPL string/path rendering (`FuzzSeatbeltProfileRender`) and `cgd.ParseRequest` (`FuzzCGDParseRequest`), replaying checked-in `testdata/fuzz/` regression seeds on every `just check-ci`.
 4. **No silent security posture drift.** Every refusal, bypass hatch (`YOLO_ALLOW_*`), capability flag, and host crossing stays loud and non-suppressible; silent fallbacks to weaker confinement or host execution are forbidden.
 5. **Honest non-claims over security theatre.** Follow [`misguided-agent-principle.md`](../reference/misguided-agent-principle.md) and [`trust-paths.md`](trust-paths.md): delete or refuse to build gates that test actors who already hold greater authority, and state system limits plainly.
 
@@ -97,7 +99,7 @@ To address the reality of AI-assisted ("vibe-coded") engineering honestly, `AGEN
 
 ## 4. Plain-English Security Policy & Threat Model (`userguide/`)
 
-Before the HN post, publish **`userguide/guides/security-and-threat-model.md`** (linked from `userguide/README.md`, `userguide/guides/confinement.md`, and a root `SECURITY.md`) written for skeptical engineers in plain, non-marketing English:
+Before the HN post, publish **`userguide/guides/security-and-threat-model.md`** (linked from `userguide/README.md`, `userguide/guides/confinement.md`, and a new repository-root `SECURITY.md` that complements `mschulkind-oss/.github/SECURITY.md`) written for skeptical engineers in plain, non-marketing English:
 
 - **How isolation works:** Your host credentials (`~/.ssh`, `~/.aws`, cloud tokens, keychains, `~/.config/yolo-jail`) are **absent** from jails; narrow host access flows through scoped loopback-TLS brokers (`github`, `git`, `claude-auth`, `aws-auth`) with host-side approval records and non-suppressible startup disclosures.
 - **What `yolo-jail` protects against:**
@@ -113,58 +115,28 @@ Before the HN post, publish **`userguide/guides/security-and-threat-model.md`** 
 
 ## 5. Open Questions
 
-1. 💬 **OQ-SA1: How should review and sign-off be enforced on the 10 TCB packages?**
+None. Every question is settled in the [Decision Ledger](#decision-ledger) ([SA-D1](#SA-D1)–[SA-D4](#SA-D4) are designer decisions from 2026-12-03 that the owner may overturn).
 
-   Today `.github/` has no `CODEOWNERS`, so an AI-assisted commit or PR touching `internal/ghbroker/` or `internal/macosuser/` merges through the same CI gate as a typo fix in `userguide/`.
+---
 
-   - **A — `.github/CODEOWNERS` on all TCB paths + CI trailer/checklist check.** Requires explicit human review (or an explicit `TCB-Audit:` commit trailer for solo direct-to-`main` pushes) naming which invariant/breakout check ran.
-   - **B — Advisory CI warning + `AGENTS.md` rule only.** Zero merge friction for solo pushes, but relies on convention and cannot block accidental TCB edits.
+## 6. Implementation Slices and Verification Plan
 
-   <!-- vantage: question id=OQ-SA1 leaning="A — makes TCB drift visible in git history while staying ergonomic for a solo maintainer." -->
+| Slice | Deliverables | Primary files | Verification |
+| :--- | :--- | :--- | :--- |
+| **S1 — TCB governance & operating principles (`SA-D1`)** | Add `.github/CODEOWNERS` covering all 10 TCB paths; add TCB checklist to `.github/pull_request_template.md`; add `scripts/check-tcb-audit.py` + CI step in `.github/workflows/ci.yml`; add the 5 operating principles to `AGENTS.md`. | `.github/CODEOWNERS`, `.github/pull_request_template.md`, `scripts/check-tcb-audit.py`, `.github/workflows/ci.yml`, `AGENTS.md` | Unit tests for `scripts/check-tcb-audit.py` (TCB path match, trailer required, non-TCB pass); `just check-ci`. |
+| **S2 — Supply-chain hygiene (`SA-D4`)** | SHA-pin all `uses:` across all 14 `.github/workflows/*.yml`; add `scripts/check-action-pins.py` to `just lint-ci`; pin `staticcheck` in `.github/workflows/ci.yml` and `mise.toml`; add `vulncheck` CI job, `scripts/check-govulncheck.py`, `.govulncheck-waivers.toml`, and `just vulncheck`. | `.github/workflows/*.yml`, `scripts/check-action-pins.py`, `scripts/check-govulncheck.py`, `.govulncheck-waivers.toml`, `Justfile`, `mise.toml` | `python3 scripts/check-action-pins.py`; unit tests for `check-govulncheck.py` (reachable finding fails, active waiver passes, expired waiver fails); `just check-ci` + `just vulncheck`. |
+| **S3 — Ten-boundary audit & fixes** | Line-by-line audit of boundaries 1–10; land any boundary fixes with call-site regression tests; update `docs/reference/security-shim.md` and record findings in `docs/reference/security-audit-v025.md`. | `docs/reference/security-audit-v025.md`, `docs/reference/security-shim.md`, plus any TCB package fixes + tests | Targeted `go test` per audited boundary; `just check-ci`. |
+| **S4 — Remaining TCB fuzzers (`SA-D2`)** | Add `FuzzSeatbeltProfileRender` (`internal/macosuser`) and `FuzzCGDParseRequest` (`internal/cgd`) with checked-in `testdata/fuzz/` seeds, discovered automatically by [`tcb-fuzzing.md`](tcb-fuzzing.md)'s `just fuzz` and `.github/workflows/fuzz-nightly.yml`. | `internal/macosuser/seatbelt_fuzz_test.go`, `internal/cgd/fuzz_test.go`, `testdata/fuzz/...` | `go test -short ./internal/macosuser ./internal/cgd`; short `-fuzztime=10s` smoke run under `scripts/tmp-leak-gate.py`. |
+| **S5 — Live-jail adversarial breakout suites (`SA-D3`)** | Add `integration/adversarial_breakout_test.go` (Linux `podman-self` probes across all 5 attack vectors) and expand `integration/macosuserdenydefault_test.go` (`TestMacosUser*` live `sandbox-exec` secret/symlink/IPC probes). | `integration/adversarial_breakout_test.go`, `integration/macosuserdenydefault_test.go` | `go test -count=1 -timeout 0 -run 'TestAdversarialBreakout' ./integration` on Linux rootless `podman-self` / CI; `macos-user.yml` green on macOS runner. |
+| **S6 — Threat Model & `SECURITY.md`** | Publish `userguide/guides/security-and-threat-model.md`, link from `userguide/README.md` and `userguide/guides/confinement.md`, and add root `SECURITY.md` aligned with `mschulkind-oss/.github/SECURITY.md`. | `userguide/guides/security-and-threat-model.md`, `userguide/README.md`, `userguide/guides/confinement.md`, `SECURITY.md`, `README.md` | `scripts/vantage-check.sh userguide/`; `just check-ci`. |
 
-   _Leaning:_ A — makes TCB drift visible in git history while staying ergonomic for a solo maintainer.
+---
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+## Decision Ledger
 
-2. 💬 **OQ-SA2: Where should continuous fuzzing run beyond the fast seed replay in `just check-ci`?**
-
-   `go test -short ./...` replays only checked-in seeds, while new fuzzers for `seatbelt`, `cgd`, and `svcendpoint` need sustained CPU minutes to find parser edge cases.
-
-   - **A — Weekly scheduled GitHub Actions fuzz workflow (2–5 min per target) + `just fuzz` locally.** Uploads failing inputs as artifacts without slowing PR `ci.yml`.
-   - **B — Local `just fuzz` recipe run manually before releases.** Zero CI runner cost, but easy to omit before a patch release.
-
-   <!-- vantage: question id=OQ-SA2 leaning="A — scheduled weekly fuzzing turns fuzz targets into continuous coverage rather than one-off pre-HN scripts." -->
-
-   _Leaning:_ A — scheduled weekly fuzzing turns fuzz targets into continuous coverage rather than one-off pre-HN scripts.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 **OQ-SA3: Must live-jail adversarial tests pass on both Linux `podman-self` and macOS `seatbelt-self` before `v0.25` / HN?**
-
-   Linux probes run on standard CI/local Linux hosts, whereas `seatbelt-self` live `sandbox-exec` probes require macOS runners (`macos-user.yml` / `nightly-macos.yml`).
-
-   - **A — Gate `v0.25` HN launch on both Linux `podman-self` and macOS `seatbelt-self` breakout suites green.** Ensures our macOS Seatbelt threat-model claims are freshly measured before public scrutiny.
-   - **B — Gate `v0.25` on Linux `podman-self` + existing `macosuserdenydefault_test.go`, adding expanded macOS probes post-HN.** Unblocks earlier posting if macOS runner time is tight, at the cost of narrower pre-launch proof for `~/.aws` and symlink probes on macOS.
-
-   <!-- vantage: question id=OQ-SA3 leaning="A — HN readers on macOS will immediately probe Seatbelt confinement." -->
-
-   _Leaning:_ A — HN readers on macOS will immediately probe Seatbelt confinement.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 **OQ-SA4: Should `govulncheck` fail `ci.yml` on any reachable vulnerability, or run advisory-only?**
-
-   Neither `Justfile` nor `.github/workflows/` runs `govulncheck` today.
-
-   - **A — Fail CI on reachable `govulncheck` findings, backed by an explicit expiring waiver list.** Blocks shipping known reachable CVEs while keeping a documented escape hatch for unpatched upstream stdlib issues.
-   - **B — Advisory `govulncheck` step in CI only.** Never breaks PRs over upstream CVE timing, but lets vulnerable dependencies persist unless noticed manually.
-
-   <!-- vantage: question id=OQ-SA4 leaning="A — a strict gate with an expiring waiver prevents silent CVE accumulation." -->
-
-   _Leaning:_ A — a strict gate with an expiring waiver prevents silent CVE accumulation.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="SA-D1"></a><a id="OQ-SA1"></a>**SA-D1 ([OQ-SA1](#OQ-SA1))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — `.github/CODEOWNERS` on all 10 TCB paths + CI `TCB-Audit:` trailer check (`scripts/check-tcb-audit.py`) + PR template checklist, with no local pre-commit hook** (preserving `AGENTS.md`'s standing no-pre-commit-hook ruling). Makes TCB posture edits explicit in git history while staying ergonomic for a solo maintainer. Rejected alternative: **B** (advisory CI warning + `AGENTS.md` rule only — cannot block accidental TCB posture drift). | 2026-12-03 | [§1](#1-named-trusted-computing-base-tcb), [§6 (S1)](#6-implementation-slices-and-verification-plan) | — |
+| <a id="SA-D2"></a><a id="OQ-SA2"></a>**SA-D2 ([OQ-SA2](#OQ-SA2))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Scheduled CI fuzzing + local `just fuzz`, unified with [`tcb-fuzzing.md`](tcb-fuzzing.md)'s `.github/workflows/fuzz-nightly.yml` and dynamic `go test -short -list '^Fuzz'` discovery** (no second duplicate workflow). `just check-ci` replays checked-in `testdata/fuzz/` seeds deterministically; `v0.25` adds `macosuser` SBPL and `cgd.ParseRequest` fuzzers alongside [`tcb-fuzzing.md`](tcb-fuzzing.md) Phase 1/2. Rejected alternative: **B** (local `just fuzz` run manually before releases — easy to omit before patch releases). | 2026-12-03 | [§3](#3-concrete-development-operating-principles), [§6 (S4)](#6-implementation-slices-and-verification-plan) | — |
+| <a id="SA-D3"></a><a id="OQ-SA3"></a>**SA-D3 ([OQ-SA3](#OQ-SA3))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Gate `v0.25` HN launch on both Linux `podman-self` (`integration/adversarial_breakout_test.go`) and macOS `seatbelt-self` (expanded `integration/macosuserdenydefault_test.go` under `TestMacosUser*`) breakout suites green.** Ensures macOS Seatbelt threat-model claims (`~/.aws`, symlinks, keychains, IPC) are freshly measured before public HN scrutiny, using existing `macos-user.yml` / `nightly-macos.yml` discovery. Rejected alternative: **B** (gate `v0.25` on Linux only and defer expanded macOS probes post-HN — leaves published macOS claims under-measured). | 2026-12-03 | [§2.2](#22-automated-adversarial-breakout-suite-integration), [§6 (S5)](#6-implementation-slices-and-verification-plan) | — |
+| <a id="SA-D4"></a><a id="OQ-SA4"></a>**SA-D4 ([OQ-SA4](#OQ-SA4))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Fail `.github/workflows/ci.yml` on reachable `govulncheck` findings, backed by an explicit expiring `.govulncheck-waivers.toml` (`id`, `reason`, ISO `expires`; expired waivers fail closed), plus a standalone `just vulncheck` recipe.** Keeps `govulncheck` out of offline/hermetic `just check-ci` while blocking reachable CVEs in CI with minimal noise across the 3 external modules in `go.mod`. Rejected alternative: **B** (advisory-only `govulncheck` step — allows reachable CVEs to persist silently). | 2026-12-03 | [§2.3](#23-supply-chain-hygiene), [§6 (S2)](#6-implementation-slices-and-verification-plan) | — |
