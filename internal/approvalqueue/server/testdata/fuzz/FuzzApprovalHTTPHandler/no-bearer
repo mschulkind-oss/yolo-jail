@@ -1,0 +1,8 @@
+go test fuzz v1
+string("127.0.0.1:8123")
+string("")
+string("")
+string("")
+string("/api/state")
+string("GET")
+string("x")

@@ -1,0 +1,8 @@
+go test fuzz v1
+string("127.0.0.1:8123")
+string("http://evil.example")
+string("")
+string("Bearer LIVE")
+string("/api/stream")
+string("GET")
+string("x")
