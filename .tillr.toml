@@ -8,7 +8,7 @@ checks_dir = "tools/gate/checks"
 express = 2
 
 [drain]
-profile = "gemini"
+profile = "claude-mix"
 lanes = 5
 gate = "tillr-loop gate"
 land = "tillr-loop land"
