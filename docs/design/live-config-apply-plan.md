@@ -1,8 +1,9 @@
 ---
 title: "Live config apply: implementation plan"
 status: accepted
-stage: BUILT
-next: "Keep the plan with the design until graduation; rootless M1, real-broker, remount-parity and native-Mac evidence remain outstanding"
+stage: DECIDED
+planning-actions: none
+next: "Implement Task 5 (LA-S4b Apple Container briefing re-copy on attach); reconcile the open attach-session-inputs question once ruled; rootless M1, real-broker, remount-parity, M6, and native-Mac evidence remain outstanding"
 depends-on: [live-config-apply.md]
 tags: [plan, config, mounts, github, live-apply]
 ---
@@ -127,8 +128,8 @@ real-broker widening, or remount resistance; rootless runs on both architectures
 The review dispositions are also summarized
 in [`october-18-integration.md`](../plans/october-18-integration.md).
 
-**Design:** [`live-config-apply.md`](live-config-apply.md), every question ruled
-([Decision Ledger](live-config-apply.md#decision-ledger)).
+**Design:** [`live-config-apply.md`](live-config-apply.md), every question ruled except [`OQ-LA7`](live-config-apply.md#OQ-LA7) ([Decision Ledger](live-config-apply.md#decision-ledger)).
+**Design stamped at:** 2ad75816e0a1dc07faee5186e9bdb509e13ed15e
 
 Precedence: the design wins on behavior, the tree wins on fact (cosmetic drift only), this file is
 advice and is the first thing to be wrong. **Stop and report; do not commit** when a test does not
@@ -227,9 +228,11 @@ yet`.
   *at next restart* for mounts (the backend check comes before the tag).
 - `/ctx` must stay read-only to the jail after the tmpfs change: `ro=true` on the tmpfs.
 
-## Tasks
+## Landed v1 tasks (historical)
 
-### Task A: the command, the plan table and the attach gate (independent)
+These v1 tasks landed in merge `6f7c72a25` and its follow-up repairs (`388ea8a1b`) and are preserved for historical reference.
+
+#### v1 Lane A: the command, the plan table and the attach gate (independent)
 
 - **Settled, do not re-open:** [design §3](live-config-apply.md#3-the-command) and [§6](live-config-apply.md#6-outcomes-and-what-each-party-sees). `yolo config apply [--record-only]
   [--accept-config-changes]`, host only (in a jail: refuse naming the host command, exit 1). Lock
@@ -262,7 +265,7 @@ yet`.
   `assemble.go`, `contracttags.go`, `agentenvfiles.go`. In `run.go`, only the one hook.
 - **Commit:** `feat(config): yolo config apply and the attach-time gate`.
 
-### Task B: live GitHub scope (independent)
+#### v1 Lane B: live GitHub scope (independent)
 
 - **Settled, do not re-open:** [design §7](live-config-apply.md#7-github-scope-live). The broker classifies every request against the scope
   file it re-reads; the apply rewrites `Repos` only under the broker transaction, keeping identity
@@ -277,7 +280,7 @@ yet`.
 - **Fences:** only `internal/ghbroker`, `internal/brokerscope`.
 - **Commit:** `feat(ghbroker): classify against the live scope file`.
 
-### Task C: mount injection on podman (independent)
+#### v1 Lane C: mount injection on podman (independent)
 
 - **Settled, do not re-open:** [design §5](live-config-apply.md#5-mount-injection-per-backend). Five steps: `open_tree(source, CLONE|RECURSIVE)`,
   `mount_setattr(RECURSIVE, RDONLY)` unless read-write, `setns` into the jail's mount namespace,
@@ -305,12 +308,33 @@ yet`.
 - **Fences:** no `liveapply*.go`, `preflight.go`, `config.go`, `internal/ghbroker`.
 - **Commit:** `feat(run): inject context mounts into a running podman jail`.
 
-### Task 4: integration (after A, B, C; the lead)
+#### v1 Integration: integration (after A, B, C; the lead)
 
 Merge B, C, then A; replace A's stubs with the real functions; run `just check-ci`, the
 integration tests the change reaches, a nested-jail launch and attach from `/tmp`; update
 `CHANGELOG.md`, `docs/reference/config-safety.md` ("An attached session's config is frozen until
 restart" is now false), `docs/reference/context-mounts.md`, the design's Built column.
+
+## Tasks
+
+v1 (`LA-S1`–`LA-S3`) and later slices `LA-S4a` (next-session moves), `LA-S4c` (resources via `podman update`), and `LA-S4d` (host-port forwards via in-jail `socat`) are already integrated in `main`, so only the remaining ready unbuilt slice (`LA-S4b`) is listed below.
+
+### Task 5: Apple Container briefing re-copy on attach (LA-S4b)
+
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/run.go`, `internal/cli/run/attachskewbriefing.go`, `internal/changetiming/changetiming.go`, `internal/cli/run/applecontainerbriefingdelivery_test.go`, `internal/cli/run/attachskewbriefing_test.go`, `internal/cli/run/liveapplyplan_test.go`, `internal/changetiming/changetiming_test.go`
+- **Verify:** `go test -short -timeout 60s ./internal/cli/run ./internal/changetiming`
+- **Criteria:**
+  - **c1:** `attachExisting` in `internal/cli/run/run.go` captures `agentsPath` from `refreshJailBriefings` / `refreshLegacyJailBriefings` and calls `materializeAppleContainerBriefings(view.staged.packs, agentsPath, o.homeDir())` when `rt == "container"` and `refreshErr == nil`.
+  - **c2:** `internal/changetiming/changetiming.go` classifies `agents_md_extra` and `briefing_provenance` as `NextSession` on `AppleContainer` instead of `AtNextRestart`.
+  - **c3:** `noteAttachSkewBriefing` in `internal/cli/run/attachskewbriefing.go` no longer emits the Apple Container launch-time-copy warning when `rt == "container"` and instead reports that the refreshed briefing records the difference.
+- **Tests first:** add red-first tests in `internal/cli/run/applecontainerbriefingdelivery_test.go` and `internal/changetiming/changetiming_test.go` verifying `attachExisting` materializes refreshed briefings for `rt == "container"`, `changetiming` returns `NextSession` for `agents_md_extra` and `briefing_provenance` on `AppleContainer`, and `noteAttachSkewBriefing` reports the refreshed briefing for `rt == "container"`; update existing expectations in `internal/cli/run/liveapplyplan_test.go` (`TestTheKeyOutcomeTable`) and `internal/cli/run/attachskewbriefing_test.go` (`TestAnAcknowledgedAttachSaysWhenNoBriefingCarriesTheSkew`).
+- **Change:** capture `agentsPath` from `refreshJailBriefings` / `refreshLegacyJailBriefings` in `attachExisting` (`internal/cli/run/run.go`) and call `materializeAppleContainerBriefings(view.staged.packs, agentsPath, o.homeDir())` when `rt == "container"` and `refreshErr == nil`; update `internal/changetiming/changetiming.go` so `agents_md_extra` and `briefing_provenance` return `NextSession` on `AppleContainer`; update `noteAttachSkewBriefing` (`internal/cli/run/attachskewbriefing.go`).
+
+## Deferred reconciliation
+
+Once [`OQ-LA7`](live-config-apply.md#OQ-LA7) is ruled (option A: keep delivering session inputs from current config; option B: read `.yolo/config-boot.json` when a change is not approved), a follow-up reconciliation pass will append a task touching `internal/cli/run/run.go`, `internal/cli/run/profilechannel.go`, `internal/cli/run/sessioninputs.go`, and `internal/cli/run/liveapply_test.go`.
 
 ## Ships with
 
@@ -325,6 +349,4 @@ restart" is now false), `docs/reference/context-mounts.md`, the design's Built c
 
 - Don't add a second approval path or a second consent store. The record is the approval snapshot.
 - Don't read anything from inside the jail to decide a source (design P5).
-- Don't build the later slices (`LA-S4b` to `LA-S4d`) or the macOS Podman Machine injector in this
-  plan's scope. `LA-S4a` was built on its own, 2026-11-06 (design [LA-D18](live-config-apply.md#LA-D18)
-  to [LA-D22](live-config-apply.md#LA-D22)).
+- Don't build LA-S5 (iced) or the macOS Podman Machine injector in this plan's scope. LA-S4a (2026-11-06), LA-S4c (2026-11-12), and LA-S4d (2026-11-12) are already landed; LA-S4b is Task 5 above.
