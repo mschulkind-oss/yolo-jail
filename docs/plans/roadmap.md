@@ -509,10 +509,6 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     [the dry run's exit](../reference/report-tiers.md), which the code sets to 1 where the ruling says 0, and
     [the declaration-parity call](../design/declaration-parity.md#OQ-DP10).
 
-24. [The macos-user workspace root](../design/configurable-workspace-root.md), [its whitelist](../design/configurable-workspace-root.md#OQ-CW2)
-    first — on hold in its own doc until the
-    second-account mode's plan reaches it, since the default mode allows a workspace anywhere.
-
 25. Rulings nothing shipped waits on. Gating one later step: [the host-file permission asymmetry](BACKLOG.md#E2) with
     [its host-side twin](pack-host-management-plan.md), [the skills fan-out](BACKLOG.md#OQ-S4),
     [sharing a claimed generic name](../design/credential-sources-separation.md#OQ-ES6),

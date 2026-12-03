@@ -1,31 +1,63 @@
 ---
 title: "The configurable workspace root, and why the root is a deny prefix"
 date: 2026-09-16
-status: in-review
+status: deprecated
 tags: [macos-user, seatbelt, workspace, isolation, config, design]
-summary: "macos-user hardcodes /Users/Shared/yolo as the only place a workspace may live, and the obvious relaxation — let the user configure the root — silently removes the sandbox's only protection against reading their OTHER projects. The reason is that the Seatbelt profile's read policy is (allow default) with a deny on /Users, so sibling projects are hidden by WHERE they sit rather than by anything the root does. The proposal is to derive a second read-deny from the configured root, which makes an arbitrary root safe and also closes a hole that exists under today's default. Includes the four lexical bypasses the neutral-ground check had, three of which it now refuses, and the whitelist that closes all four."
-stage: DESIGN
-next: "Rule OQ-CW2 — the §5 whitelist waits on it, and should land before anyone relies on today's lexical home check"
+summary: "SUPERSEDED 2026-12-03 by macos-user-model.md (OQ-MM1, MM-R1, MM-R2, and slices 12a/12b of macos-user-model-plan.md; closed by designer decision, reversible by the owner). Every macos-user launch in both seatbelt-self and seatbelt-yolo-account now runs under DenyDefaultProfile ((deny default) with arbitrary-path ancestorLiteralsAll), so sibling projects are unreadable regardless of location and §4's derived deny is moot. Under MM-R1 and slice 12b neither mode requires a mandatory projects folder, so §5's closed whitelist would contradict the ruled model. §5.1's case-folding and firmlink hardening in HomeContaining stays built as the interim account-mode check until slice 12b removes the in-home refusal."
+stage: SUPERSEDED
+next: "Nothing: superseded by macos-user-model.md (DenyDefaultProfile in both modes and slice 12b's removal of the in-home refusal); reopen only if a configurable shared-root feature is separately requested"
 vantage:
   status-chip: true
 ---
 
 # The configurable workspace root, and why the root is a deny prefix
 
-> [!WARNING]
-> **On hold.** Under [macos-user's ruled model](macos-user-model.md#7-the-ruled-model-two-modes-one-profile) (2026-10-22) the default mode has no projects folder and allows a workspace anywhere; these questions apply only to the optional second-account mode and wait on its plan.
+> [!NOTE]
+> **Superseded (2026-12-03, designer closure, reversible by the owner).** Verified against the tree
+> at `d6e0b8df6`:
+>
+> - **Both modes run `DenyDefaultProfile`.** Since [slice 12a](macos-user-model-plan.md#MMP-D25)
+>   (2026-11-03), `BuildRunPlanWithStages` ([`internal/macosuser/runplan.go`](../../internal/macosuser/runplan.go))
+>   emits `DenyDefaultProfile` ([`internal/macosuser/seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go))
+>   for both `seatbelt-self` and `seatbelt-yolo-account`. Reads are `(deny default)` with
+>   `ancestorLiteralsAll` walking from `/` for any path, so sibling projects are already unreadable
+>   wherever the workspace lives. The old `(allow default)` `SeatbeltProfile`
+>   ([`internal/macosuser/seatbelt.go`](../../internal/macosuser/seatbelt.go)) has zero production
+>   launch callers (pending deletion in slice 13); only account-mode install capture
+>   (`SeatbeltCaptureProfile`, [`internal/macosuser/capture.go`](../../internal/macosuser/capture.go))
+>   still uses `(allow default)` over its throwaway staging root (`/Users/Shared/yolo-captures`),
+>   not user workspaces. [§3](#3-the-finding-reads-are-allow-default)'s read-leak and
+>   [§4](#4-the-proposal-derive-a-second-deny-from-the-root)'s derived deny are therefore moot.
+> - **Neither mode requires a mandatory projects folder.** Under
+>   [macos-user's ruled model](macos-user-model.md#7-the-ruled-model-two-modes-one-profile)
+>   ([OQ-MM1](macos-user-model.md#OQ-MM1), `MM-R1`, `MM-R2`, owner rulings 2026-10-22),
+>   `seatbelt-self` has no projects folder and already skips `HomeContaining`
+>   (`runplan.go`), and [slice 12b](macos-user-model-plan.md) removes the `HomeContaining` refusal
+>   in `seatbelt-yolo-account` too so workspaces inside `~` launch with traverse-only ancestor ACLs.
+>   Replacing `HomeContaining` with [§5](#5-the-tightening-is-separable-and-cheaper)'s closed
+>   whitelist would contradict `MM-R1` and slice 12b, and would reject non-home workspaces that
+>   `DenyDefaultProfile` already confines.
+> - **What remains from this doc.** [§5.1](#51-built-the-two-spellings-the-blacklist-can-know)
+>   (built 2026-09-30: `HomeContaining` case-folding and the `/System/Volumes/Data/Users` firmlink
+>   in [`internal/macosuser/macosuser.go`](../../internal/macosuser/macosuser.go),
+>   `homespelling_test.go`, `homespelling_darwin_test.go`) stays in the tree as the interim
+>   account-mode check — and for `macos-fix-permissions` and capture staging — until slice 12b
+>   retires the launch-time in-home refusal. `/Users/Shared/yolo` (`macosuser.SharedRootDefault`)
+>   stays as the optional pre-shared default root provisioned by `yolo yolo-account create`.
+>
+> Sections [§1](#1-what-this-decides)–[§7](#7-what-this-does-not-propose) below are preserved as the
+> historical record of the pre-`DenyDefaultProfile` analysis.
 
-**Status:** 2026-09-16 — four questions open, all in [§8](#8-open-questions). The finding in
-[§3](#3-the-finding-reads-are-allow-default) is what makes this a design rather than a config-key
-ticket, and it is verified against the profile generator rather than reasoned from the docs.
-Neither [§4](#4-the-proposal-derive-a-second-deny-from-the-root)'s derived deny nor
-[§5](#5-the-tightening-is-separable-and-cheaper)'s whitelist is built (re-checked 2026-09-30): the
-launch check is still the blacklist, and `ancestorLiterals` still starts from the constant
-`/Users/Shared/`. The one part of [§5](#5-the-tightening-is-separable-and-cheaper) that no question gates is built: since 2026-09-30
-`HomeContaining` folds case and knows the `/Users` firmlink, so the first two rows of [§5](#5-the-tightening-is-separable-and-cheaper)'s table
-are refused and `/var/root` still passes ([what was built](#51-built-the-two-spellings-the-blacklist-can-know)).
+**Status:** 2026-12-03 — **Superseded** by [`macos-user-model.md`](macos-user-model.md) and
+[`macos-user-model-plan.md`](macos-user-model-plan.md) (designer closure, reversible by the owner).
+All four open questions ([OQ-CW1](#OQ-CW1)–[OQ-CW4](#OQ-CW4)) are closed in the
+[Decision ledger](#9-decision-ledger). Neither
+[§4](#4-the-proposal-derive-a-second-deny-from-the-root)'s derived deny nor
+[§5](#5-the-tightening-is-separable-and-cheaper)'s whitelist was built, and neither will be;
+[§5.1](#51-built-the-two-spellings-the-blacklist-can-know) remains built as the interim
+account-mode `HomeContaining` hardening.
 
-**Needs your ruling:** [OQ-CW1](#OQ-CW1), [OQ-CW2](#OQ-CW2), [OQ-CW3](#OQ-CW3), [OQ-CW4](#OQ-CW4).
+**Needs your ruling:** None. Closed as superseded (designer closure, 2026-12-03, reversible by the owner).
 
 **Scope: `macos-user` only.** The container backends bind the workspace at a fixed destination and
 place no restriction on where it lives on the host, so none of this applies to them. On `macos-user`
@@ -247,59 +279,25 @@ Collected so an implementer does not discover them one at a time.
 
 ## 8. Open questions
 
-1. <a id="OQ-CW1"></a>💬 **[`OQ-CW1`](#OQ-CW1) — Config key now, or a plumbed seam first?**
-
-   <!-- vantage: question id=OQ-CW1 leaning="Plumb the root through as a parameter and ship the derived deny plus the whitelist; hold the config key until someone needs a second root." -->
-
-   The security work in [§4](#4-the-proposal-derive-a-second-deny-from-the-root) and
-   [§5](#5-the-tightening-is-separable-and-cheaper) needs no config key — it needs the root to be a
-   *parameter* rather than a constant. The key adds schema, validation, user-scope enforcement, a
-   `yolo check` section, and a sweep of every fixture. `CaptureOptions.CaptureRoot` is the shipped
-   precedent for stopping at the seam, and its own docstring says so: *"a test seam and an escape
-   hatch, not a config key."*
-
-   _Leaning:_ seam first; key when a second root has a claimant.
-
-2. <a id="OQ-CW2"></a>💬 **[`OQ-CW2`](#OQ-CW2) — Is "outside any user home" enforced lexically or by enumerating real homes?**
-
-   <!-- vantage: question id=OQ-CW2 leaning="Lexically, against the configured root — a whitelist is what makes the four bypasses unreachable, and enumerating homes re-opens the blacklist it replaces." -->
-
-   A whitelist answers *"is this under the root?"* and needs no notion of a home at all, which is
-   what closes [§5](#5-the-tightening-is-separable-and-cheaper)'s four spellings. But a *configured*
-   root still has to be validated as not-inside-a-home when it is set, and that validation is the
-   blacklist again, now applied to one path at configuration time instead of every path at launch.
-   Open: does that validation enumerate real home directories (correct, needs the directory service)
-   or stay lexical (cheap, and wrong for an unusual home location)?
-
-   _Leaning:_ lexical for the launch check, and decide the root's own validation with the key.
-
-3. <a id="OQ-CW3"></a>💬 **[`OQ-CW3`](#OQ-CW3) — Does the derived deny cover the root, or the root's parent?**
-
-   <!-- vantage: question id=OQ-CW3 leaning="The root. Denying the parent protects unrelated neighbours the user did not ask yolo to hide and makes the rule harder to predict." -->
-
-   Denying `(subpath ROOT)` hides sibling projects. Denying the root's *parent* would also hide
-   whatever else lives beside the root — protective, but it extends yolo's policy over directories
-   the user never mentioned, and on a root like `/srv/projects` the parent is `/srv`.
-
-   _Leaning:_ the root, and say in the launch what became unreadable.
-
-4. <a id="OQ-CW4"></a>💬 **[`OQ-CW4`](#OQ-CW4) — Does a root outside `/Users` need its own ACL story, or does the existing one carry?**
-
-   <!-- vantage: question id=OQ-CW4 leaning="Unknown until measured on hardware; the inheriting-ACE mechanism is not obviously /Users-specific, but /Users/Shared's own permissions are unusual and nothing has been run anywhere else." -->
-
-   Workspace sharing is granted by inheriting `chmod +a` ACEs rather than ownership, and
-   `macos-fix-permissions` applies them to any resolved non-home target — implemented, never
-   measured for a non-default root. `/Users/Shared` has unusual stock permissions, so whether an
-   arbitrary root needs extra setup (or refuses on a filesystem without ACL support, such as some
-   `/Volumes` mounts) is unestablished.
-
-   _Leaning:_ measure one non-default root on hardware before the key ships.
+None. All four questions ([`OQ-CW1`](#OQ-CW1)–[`OQ-CW4`](#OQ-CW4)) were closed on 2026-12-03 as
+superseded by [`macos-user-model.md`](macos-user-model.md) and
+[`macos-user-model-plan.md`](macos-user-model-plan.md) (designer closure, reversible by the owner;
+see [§9](#9-decision-ledger)).
 
 ## 9. Decision ledger
 
-| Ruling | Why it stays |
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-CW1"></a>[`OQ-CW1`](#OQ-CW1) | *Closed as superseded (designer closure, 2026-12-03, reversible by the owner).* No `macos_shared_root` config key and no new root seam: under [`macos-user-model.md`](macos-user-model.md#7-the-ruled-model-two-modes-one-profile) and [slice 12b](macos-user-model-plan.md), neither Seatbelt mode requires a mandatory projects folder, `DenyDefaultProfile` confines reads to the workspace regardless of path, and `SharedRootProvisionCommands` / `CaptureOptions.CaptureRoot` already parameterize the root where needed. | 2026-12-03 | [`macos-user-model.md`](macos-user-model.md#7-the-ruled-model-two-modes-one-profile) | `DenyDefaultProfile` in both modes (slice 12a); `/Users/Shared/yolo` stays default |
+| <a id="OQ-CW2"></a>[`OQ-CW2`](#OQ-CW2) | *Closed as superseded (designer closure, 2026-12-03, reversible by the owner).* No closed whitelist replacing `HomeContaining`: doing so would contradict owner ruling `MM-R1` (2026-10-22) and [slice 12b](macos-user-model-plan.md) (which removes the `HomeContaining` launch refusal in account mode so `~/code/alpha` runs as `_yolojail`) and would reject non-home workspaces that `DenyDefaultProfile` already confines. [§5.1](#51-built-the-two-spellings-the-blacklist-can-know)'s lexical case-folding and firmlink hardening stays as the interim check until slice 12b lands. | 2026-12-03 | [`macos-user-model.md`](macos-user-model.md#decision-ledger) (`MM-R1`) | [§5.1](#51-built-the-two-spellings-the-blacklist-can-know) built (2026-09-30); slice 12b pending |
+| <a id="OQ-CW3"></a>[`OQ-CW3`](#OQ-CW3) | *Closed as moot (designer closure, 2026-12-03, reversible by the owner).* No derived `(deny file-read* (subpath ROOT))` rule: `BuildRunPlanWithStages` emits `DenyDefaultProfile` (`(deny default)` + arbitrary-path `ancestorLiteralsAll`) for both `seatbelt-self` and `seatbelt-yolo-account`, so sibling projects are already unreadable anywhere on disk without a root-derived deny. | 2026-12-03 | [`macos-user-model-plan.md#MMP-D25`](macos-user-model-plan.md#MMP-D25) | built (slice 12a, 2026-11-03) |
+| <a id="OQ-CW4"></a>[`OQ-CW4`](#OQ-CW4) | *Closed as superseded (designer closure, 2026-12-03, reversible by the owner).* No configurable projects root ships, so no non-`/Users` root ACL story gates this doc; hardware verification of inheriting/traverse ACLs outside `/Users/Shared/yolo` belongs to [slice 12b](macos-user-model-plan.md)'s Mac gate (`run-checks.sh --mode account` from a workspace inside a home). | 2026-12-03 | [`macos-user-model-plan.md`](macos-user-model-plan.md) (slice 12b) | pending Mac gate |
+
+### Prior baseline rulings recorded on 2026-09-16
+
+| Ruling | Status |
 |---|---|
-| **Neutral ground itself — a workspace never lives inside a user home** | `29b00697`'s reason is durable and independent of everything above: the alternative routes layered access control through the most sensitive directory on the machine. [§3](#3-the-finding-reads-are-allow-default) strengthens it rather than reopening it |
-| **`/Users/Shared/yolo` remains the default** | It is inside the denied region, `macos-setup` provisions it, and it is where every existing user's projects already are. Changing the default would be a migration for no gain |
-| **A3's 2026-07-23 drop of `macos_shared_root` is not a rejection of this design** | That decision removed a *dangling hint* — the error message advertised a key that was read nowhere — and its stated reason was *"`/Users/Shared/yolo` … covers the real need."* That is a judgement about demand, not about mechanism, and it is the judgement being revisited. Nothing in A3 argued the root should not be configurable |
-| **Writes are not part of this problem** | Boundary 1 is anchored at `/` and re-allows the workspace by path, so it holds for any root. Only the read boundary is coupled to `/Users`, and conflating the two is what made this look like a cosmetic setting |
+| **Neutral ground itself — a workspace never lives inside a user home** | **Overturned 2026-10-22** by owner ruling `MM-R1` and [`macos-user-model.md` §7](macos-user-model.md#7-the-ruled-model-two-modes-one-profile): the stray-grant risk is *"manageable, acceptable, not a blocker"*, `seatbelt-self` already skips `HomeContaining`, and [slice 12b](macos-user-model-plan.md) removes the refusal in `seatbelt-yolo-account`. |
+| **`/Users/Shared/yolo` remains the default** | Stands for `yolo yolo-account create` (`macosuser.SharedRootDefault`), as an optional pre-shared root rather than a mandatory one. |
+| **A3's 2026-07-23 drop of `macos_shared_root` is not a rejection of this design** | Historical note; no `macos_shared_root` key is added ([`OQ-CW1`](#OQ-CW1)). |
+| **Writes are not part of this problem** | Stands under `DenyDefaultProfile`: `(deny default)` + `(allow file-write* (subpath WS))` is root-agnostic. |
