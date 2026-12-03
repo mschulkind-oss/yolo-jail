@@ -324,6 +324,9 @@ func deliverPatchedFork(f packload.Fork, req run.ForkBuildRequest, report *build
 		return advancePatchedFork(f, o).forkDelivery()
 	}
 	r, a := servingPatchedFork(f, o)
+	if a != nil && a.rec != nil && a.rec.Read != a.in {
+		return advancePatchedFork(f, o).forkDelivery()
+	}
 	if r.delivery.PatchFailure == nil && r.delivery.Key != "" && req.Runtime == "container" && a.pendingBuild() {
 		return advancePatchedFork(f, o).forkDelivery()
 	}

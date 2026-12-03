@@ -284,3 +284,65 @@ func TestPackLintAcceptsAPatchBranch(t *testing.T) {
 		t.Errorf("lint of a fork naming both = %d, want a refusal naming the owner key\n%s%s", rc, out.String(), errw.String())
 	}
 }
+
+func TestAMovedPatchBranchOnAPinnedUpstreamTagRebuilds(t *testing.T) {
+	fx := newPatchBranchAdvanceFixture(t)
+	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "?ref=main", "?ref=v1.1.0", 1))
+	first, out, _ := fx.launch(t, "podman")
+	if len(fx.builds) != 1 || first.delivery.Key == "" {
+		t.Fatalf("the first launch built %d (%+v)\n%s", len(fx.builds), first.delivery, out)
+	}
+	moved := fx.patchBranchCommit(t, map[int]string{10: "ten", 12: "twelve", 20: "twenty"})
+	fx.later(2 * time.Hour)
+	r, out, _ := fx.launch(t, "podman")
+	if len(fx.builds) != 2 || r.delivery.Key == first.delivery.Key ||
+		fx.builds[1] != lines30(map[int]string{10: "ten", 12: "twelve", 14: "fourteen", 20: "twenty"}) {
+		t.Fatalf("after patch branch moved on pinned tag: builds=%d key=%s (prev %s)\n%s",
+			len(fx.builds), r.delivery.Key, first.delivery.Key, out)
+	}
+	if g := fx.record(t).Good; g == nil || g.Commit != v11 || g.Series != packsrc.PatchBranchDigest(moved) || g.Entry != r.delivery.Key {
+		t.Errorf("good build = %+v, want commit %s with series %s", g, v11, packsrc.PatchBranchDigest(moved))
+	}
+}
+
+func TestAMovedPatchBranchThatConflictsRefusesWithoutReusingOlderCapture(t *testing.T) {
+	fx := newPatchBranchAdvanceFixture(t)
+	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "?ref=main", "?ref=v1.1.0", 1))
+	first, out, _ := fx.launch(t, "podman")
+	if len(fx.builds) != 1 || first.delivery.Key == "" {
+		t.Fatalf("the first launch built %d (%+v)\n%s", len(fx.builds), first.delivery, out)
+	}
+	fx.patchBranchCommit(t, map[int]string{10: "ten", 12: "twelve", 14: "conflict"})
+	fx.later(2 * time.Hour)
+	r, out, _ := fx.launch(t, "podman")
+	if r.delivery.Key != "" || r.delivery.PatchFailure == nil {
+		t.Fatalf("moved conflicting patch branch delivered %+v, want refusal with no old capture reused\n%s",
+			r.delivery, out)
+	}
+}
+
+func TestNextLaunchWithMovedSourcePinAdvancesInsteadOfReusingOldCapture(t *testing.T) {
+	fx := newPatchBranchAdvanceFixture(t)
+	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+	v12 := fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 16: "sixteen"})
+	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "?ref=main", "?ref=v1.1.0", 1))
+	first, out, _ := fx.launch(t, "podman")
+	if len(fx.builds) != 1 || first.delivery.Key == "" {
+		t.Fatalf("the first launch built %d (%+v)\n%s", len(fx.builds), first.delivery, out)
+	}
+	prev := forkUpdateTiming
+	forkUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
+	t.Cleanup(func() { forkUpdateTiming = prev })
+
+	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "?ref=v1.1.0", "?ref=v1.2.0", 1))
+	r, out, _ := fx.launch(t, "podman")
+	if len(fx.builds) != 2 || r.delivery.Key == "" || r.delivery.Key == first.delivery.Key {
+		t.Fatalf("moved source pin in next-launch mode: builds=%d delivery=%+v (prev %s)\n%s",
+			len(fx.builds), r.delivery, first.delivery.Key, out)
+	}
+	if g := fx.record(t).Good; g == nil || g.Commit != v12 || g.Entry != r.delivery.Key {
+		t.Errorf("good build = %+v, want commit %s", g, v12)
+	}
+}

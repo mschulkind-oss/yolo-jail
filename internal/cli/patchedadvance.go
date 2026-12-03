@@ -652,7 +652,7 @@ func newAdvance(f packload.Fork, o advanceOptions) (*advance, *advanceResult) {
 		}
 		a.rec.PatchFailure = nil
 	}
-	if a.rec != nil && a.rec.Good != nil && a.rec.Good.Recipe == a.recipe {
+	if a.rec != nil && a.rec.Good != nil && a.rec.Good.Series == a.series.Digest && a.rec.Good.Recipe == a.recipe {
 		a.serving = a.exactGood(a.rec.Good)
 	}
 	if a.serving == nil && o.installed != nil && o.installed.recipe == a.recipe {
@@ -1200,7 +1200,7 @@ func (a *advance) patchBranchResolved() bool {
 	a.series = s
 	a.recipe = forkBuild{Fork: a.f, Series: s}.recipe()
 	a.serving, a.installed = nil, nil
-	if a.rec.Good != nil && a.rec.Good.Recipe == a.recipe {
+	if a.rec.Good != nil && a.rec.Good.Series == a.series.Digest && a.rec.Good.Recipe == a.recipe {
 		a.serving = a.exactGood(a.rec.Good)
 	}
 	if a.serving == nil && a.o.installed != nil && a.o.installed.recipe == a.recipe {
@@ -1316,7 +1316,7 @@ func (a *advance) goodLine() string {
 func (a *advance) run() advanceResult {
 	f := a.f
 	good := a.goodBuild()
-	edited := good != nil && good.Recipe != a.recipe
+	edited := good != nil && (good.Recipe != a.recipe || good.Series != a.series.Digest)
 	hold := run.PatchedForkHold(f)
 
 	var list []packsrc.ListEntry
@@ -1467,7 +1467,7 @@ func (a *advance) run() advanceResult {
 		}
 		if a.patchBranchResolved() {
 			// A MOVED OR NEWLY RESOLVED PATCH BRANCH is an edit of what is applied, as an edited series is.
-			edited = good != nil && good.Recipe != a.recipe
+			edited = good != nil && (good.Recipe != a.recipe || good.Series != a.series.Digest)
 		}
 		found := a.rec.Check
 		a.seq = found.Seq
@@ -1860,8 +1860,8 @@ func (a *advance) walkBackWouldTry() bool {
 
 // walkBackHolds reports whether the record's walk-back hold still holds and its good build serves.
 func (a *advance) walkBackHolds() bool {
-	return a.serves() && a.rec != nil && a.rec.Good != nil && a.rec.Good.Recipe == a.recipe &&
-		a.rec.WalkBackHolds(a.in, a.series.Digest) != nil
+	return a.serves() && a.rec != nil && a.rec.Good != nil && a.rec.Good.Series == a.series.Digest &&
+		a.rec.Good.Recipe == a.recipe && a.rec.WalkBackHolds(a.in, a.series.Digest) != nil
 }
 
 // failureAtGood is, under an `agent_updates` hold with nothing serving, a recorded failure that stops
@@ -3339,7 +3339,7 @@ func (a *advance) finish(built *capture.Entry, b forkBuild, seq int64, failure *
 			}
 			a.rec = r
 			h := run.HandedFork{Fork: f.Key()}
-			if g := r.Good; g != nil && g.Recipe == a.recipe {
+			if g := r.Good; g != nil && g.Series == a.series.Digest && g.Recipe == a.recipe {
 				if e := a.exactGood(g); e != nil {
 					h.Key, h.Commit, h.Tag, h.Patches, h.Series = e.Key, g.Commit, g.Tag, g.Patches, g.Series
 					good := *g

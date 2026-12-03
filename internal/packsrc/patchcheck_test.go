@@ -659,3 +659,21 @@ func TestABranchWithNoVersionTagIsAnEmptyListThatSaysWhy(t *testing.T) {
 		t.Errorf("once v2.0.0 is tagged the check = %+v, want it listed and no note", f)
 	}
 }
+
+func TestAPatchBranchIsNeverSettledEvenOnAPinnedTagOrCommit(t *testing.T) {
+	in := CheckInputs{Repo: "r", Ref: "v1.0.0", PatchBranch: "git+file:///pb?ref=patch/pi"}
+	for _, kind := range []string{"tag", "commit"} {
+		r := &CheckRecord{CheckedAt: 100, Read: in, Check: &CheckFound{RefKind: kind}}
+		if r.Settled(in) {
+			t.Errorf("Settled(%q) = true for patch branch %q, want false so a moved patch branch is checked", kind, in.PatchBranch)
+		}
+		if due, _ := launchCheckDue(r, in); !due {
+			t.Errorf("launchCheckDue(%q) = false for patch branch %q, want true", kind, in.PatchBranch)
+		}
+	}
+	plain := CheckInputs{Repo: "r", Ref: "v1.0.0"}
+	r := &CheckRecord{CheckedAt: 100, Read: plain, Check: &CheckFound{RefKind: "tag"}}
+	if !r.Settled(plain) {
+		t.Errorf("Settled(tag) = false for unmodified fixed ref, want true")
+	}
+}
