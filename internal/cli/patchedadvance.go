@@ -1262,8 +1262,8 @@ func (a *advance) pendingBuild() bool {
 // LPC-D3, LPC-D6). A var only so a test can hand the check a context it controls; nothing in production assigns it.
 var patchedCheckStart = packsrc.NewPackCheck
 
-// checkFailedLine is the one warning for an upstream check that gave no answer while a build runs (§4.3 of
-// docs/design/local-pack-clones.md): the cause as the check recorded it, what runs, and the next step.
+// checkFailedLine is the one warning for an upstream check that gave no answer while a build runs
+// (docs/reference/local-pack-clones.md#deadline-failure-and-what-runs): the cause as the check recorded it, what runs, and the next step.
 func checkFailedLine(label, ref, fetchErr, runs, next string) string {
 	origin := "its upstream"
 	if ref != "" {
@@ -1434,8 +1434,8 @@ func (a *advance) run() advanceResult {
 		}
 		if res.Unchecked != "" {
 			// THE LAUNCH'S DEADLINE ENDED ON THE MIRROR LOCK: nothing was asked of the upstream and the record
-			// still holds the last check's list, so what runs is what the held copy answers (§4.3 of
-			// docs/design/local-pack-clones.md). Never a refusal while something serves.
+			// still holds the last check's list, so what runs is what the held copy answers
+			// (docs/reference/local-pack-clones.md#deadline-failure-and-what-runs). Never a refusal while something serves.
 			a.rec = res.Record
 			a.seq = a.rec.Seq
 			a.warn("%s", checkFailedLine(f.Label(), a.in.Ref, res.Unchecked, a.runsNow(), packsrc.LockWaitNext))

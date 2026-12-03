@@ -103,7 +103,7 @@ type ResolvedPack struct {
 	// clone's working tree was staged: it is no commit, and the lockfile does not pin it.
 	Commit string
 	// WorkingTree is set when the pack was staged from its `local` clone's working tree
-	// (docs/design/local-pack-clones.md §6.4); nil for origin's copy.
+	// (docs/reference/local-pack-clones.md#what-is-staged); nil for origin's copy.
 	WorkingTree *packsrc.WorkingTree
 	// WorkingTreeFallback is why a clone that was to run was not staged and origin's held copy runs instead
 	// (§6.5); "" when nothing fell back. A launch prints it as a warning.

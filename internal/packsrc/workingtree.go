@@ -1,7 +1,7 @@
 package packsrc
 
-// workingtree.go is the WORKING-TREE STAGING of a `local` pack (docs/design/local-pack-clones.md §6.4-§6.5,
-// LPC-D12..LPC-D14, slice 6): when the launch's decision (localcopy.go) says the clone runs, the bytes the
+// workingtree.go is the WORKING-TREE STAGING of a `local` pack (docs/reference/local-pack-clones.md#what-is-staged,
+// LPC-D12..LPC-D14): when the launch's decision (localcopy.go) says the clone runs, the bytes the
 // pack stages from are the clone's files as they are on disk.
 //
 //   - THE FILE SET is what git would add (LPC-D12): `git ls-files` tracked plus untracked-not-ignored, limited

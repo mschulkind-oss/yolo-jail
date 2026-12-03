@@ -30,7 +30,7 @@ under the program's own lock. No clock decides anything.
 **Needs your ruling:** [OQ-HF1](#OQ-HF1), [OQ-HF2](#OQ-HF2).
 
 **Reads with:** [`launcher-update-per-jail-start.md`](launcher-update-per-jail-start.md) (the rule this carries to the host),
-[`local-pack-clones.md`](local-pack-clones.md) (the pack check, which owns the sibling branch refresh and the probe-and-deadline
+[`local-pack-clones.md`](../reference/local-pack-clones.md) (the pack check, which owns the sibling branch refresh and the probe-and-deadline
 shape reused here), [`host-agent-environment.md`](../reference/host-agent-environment.md#HP-D13) (the floor and the rows this
 changes), [`program-delivery.md`](program-delivery.md#PD-NF3) (the failure rules).
 
@@ -43,7 +43,7 @@ check that finds nothing.
 
 **Non-goals.**
 
-- **The pack branch refresh and the patched-fork upstream check.** [`local-pack-clones.md`](local-pack-clones.md) owns them; the host launch
+- **The pack branch refresh and the patched-fork upstream check.** [`local-pack-clones.md`](../reference/local-pack-clones.md) owns them; the host launch
   already runs them at every invocation (`refreshHostPacks`, under its 5 s deadline).
 - **Pinned programs, `agent_updates` holds, the no-silent-fallback refusals ([PD-NF1](program-delivery.md#PD-NF1)) and a fork's
   build.** None is a throttle; all are untouched.
@@ -219,7 +219,7 @@ Every row must fail if its production call site is deleted, and none waits on a 
 | HF-D7 | *Designer decision, reversible (owner may overturn).* `--update` bypasses the start rule, `agent_updates` and the capture age, keeps pins, and keeps the 60 s serial bound | 2026-11-27 | [`--update`…](#--update-the-capture-age-and-what-stays) | no |
 | HF-D8 | *Designer decision, reversible (owner may overturn).* The pre-launch refresh follows the start rule; its stamp file is deleted; a refresh failing on changed content is retried at the next start only | 2026-11-27 | [The pre-launch refresh](#the-pre-launch-refresh) | no |
 | HF-D9 | *Designer decision, reversible (owner may overturn).* The progress line is one per phase, printed only when a registry poll is in it | 2026-11-27 | [Disclosures](#disclosures) | no |
-| HF-D10 | *Designer decision, reversible (owner may overturn).* `yolo host apply --assert` is a start; the pack branch refresh stays [`local-pack-clones.md`](local-pack-clones.md)'s | 2026-11-27 | [`--update`…](#--update-the-capture-age-and-what-stays) | no |
+| HF-D10 | *Designer decision, reversible (owner may overturn).* `yolo host apply --assert` is a start; the pack branch refresh stays [`local-pack-clones.md`](../reference/local-pack-clones.md)'s | 2026-11-27 | [`--update`…](#--update-the-capture-age-and-what-stays) | no |
 | HF-D11 | *Designer decision, reversible (owner may overturn).* Refuse-early (`Floor.HoldRefresh`, `15eb2abc1`) is preserved: source/patched checks run before the concurrent check phase starts, and an update refusal suppresses later programs' optional updates even with a newer verdict | 2026-12-02 | [The check phase](#the-check-phase) | no |
 
 ## Appendix A: Evidence

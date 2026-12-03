@@ -1,6 +1,6 @@
 package packsrc
 
-// unrelatedhistory_test.go pins the ruling of 2026-12-01 (docs/design/local-pack-clones.md, LPC-D18): a clone or
+// unrelatedhistory_test.go pins the ruling of 2026-12-01 (docs/reference/local-pack-clones.md#LPC-D18): a clone or
 // patch branch that shares NO history with its remote's tip (the remote's history was replaced) keeps today's
 // copy choice, but its line says so and names the update, never the force-push.
 

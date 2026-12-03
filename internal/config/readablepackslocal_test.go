@@ -11,7 +11,7 @@ import (
 
 const localTestRepo = `git = "https://github.com/owner/tillr"`
 
-// The `local` key of a git pack entry (docs/design/local-pack-clones.md §6.1, LPC-D7): every accepted and
+// The `local` key of a git pack entry (docs/reference/local-pack-clones.md#the-key, LPC-D7): every accepted and
 // refused spelling, read through the real loader so a validation that stops being called fails here.
 func TestLoadPackEntriesLocalKey(t *testing.T) {
 	for _, tc := range []struct {
@@ -99,7 +99,7 @@ func TestLocalKeyScope(t *testing.T) {
 	})
 }
 
-// THE HOP TO THE STORE (docs/design/local-pack-clones.md slice 5): the launch hands the store its packs through
+// THE HOP TO THE STORE (docs/reference/local-pack-clones.md#the-copy-rule): the launch hands the store its packs through
 // RefreshSpec, and the store decides a copy only for a pack whose spec carries the clone. A spec that drops
 // `local` leaves every clone unconsulted with no other test failing.
 func TestRefreshSpecCarriesTheLocalClone(t *testing.T) {

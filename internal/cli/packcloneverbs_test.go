@@ -14,7 +14,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
-// A `local` pack's verbs (docs/design/local-pack-clones.md §8, slice 7), over real git repositories and no
+// A `local` pack's verbs (docs/reference/local-pack-clones.md#the-verbs), over real git repositories and no
 // network: origin is a bare repository on disk, the pack's published address is a github.com URL as a direct git
 // pack requires, and a git shim answers for that URL with the bare repository.
 const cloneVerbURL = "https://github.com/owner/tillr"

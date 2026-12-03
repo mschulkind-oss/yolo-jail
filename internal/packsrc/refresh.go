@@ -71,7 +71,7 @@ import (
 // (backgroundadvance.go, preparationforks.go), the schedule CheckDue gives the background advance and
 // the status lines, and the skill_imports resolver's refreshDue (until its slice). It no longer throttles a
 // branch pack's or a patched fork's launch-time check: every launch probes the remote instead (fetchStep,
-// probeMoved; docs/design/local-pack-clones.md LPC-D1, LPC-D6).
+// probeMoved; docs/reference/local-pack-clones.md#LPC-D1, LPC-D6).
 const BranchRefreshInterval = 3600 * time.Second
 
 // LaunchFetchTimeout bounds each LAUNCH-TIME fetch, through the store's own Timeout: one
@@ -91,8 +91,8 @@ func LaunchStore(dir string) *Store {
 	return &Store{Dir: dir, Timeout: LaunchFetchTimeout, Detached: true}
 }
 
-// PackCheckDeadline is the ONE deadline of a launch's pack-check phase (docs/design/local-pack-clones.md
-// LPC-D3): it covers every mirror's lock wait, probe and fetch together, because the mirrors are checked
+// PackCheckDeadline is the ONE deadline of a launch's pack-check phase (docs/reference/local-pack-clones.md#LPC-D3):
+// it covers every mirror's lock wait, probe and fetch together, because the mirrors are checked
 // at the same time. A pack with no held copy is exempt (LaunchFetchTimeout), since nothing can stand in
 // for it.
 const PackCheckDeadline = 5 * time.Second

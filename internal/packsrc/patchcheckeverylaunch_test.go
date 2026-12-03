@@ -1,7 +1,7 @@
 package packsrc
 
 // patchcheckeverylaunch_test.go pins the patched fork's upstream check at EVERY FRESH LAUNCH
-// (docs/design/local-pack-clones.md §5, LPC-D6): no hourly throttle, one ls-remote that fetches only a
+// (docs/reference/local-pack-clones.md#patched-fork-upstream-checks, LPC-D6): no hourly throttle, one ls-remote that fetches only a
 // moved upstream, the stamp kept as the last attempt, and the launch's own 5-second deadline whose
 // expiry leaves the held list and a failed-check record, never an error. A recording git shim and
 // injected contexts stand in for the network and the clock.

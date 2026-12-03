@@ -284,7 +284,7 @@ func cacheAccessAllows(stored, current string) bool {
 }
 
 // refreshDue reports whether a fresh launch checks the record: every branch import is checked at
-// every fresh launch (docs/design/local-pack-clones.md LPC-D16), with no age throttle. A pinned
+// every fresh launch (docs/reference/local-pack-clones.md#LPC-D16), with no age throttle. A pinned
 // rev and a tag never move, so they never refresh. The transport is the git broker's fetch:
 // the check is FetchImport with UnchangedIf set to the recorded commit, so an unmoved branch costs
 // one ref listing and a moved one fetches, under the pack-check deadline.

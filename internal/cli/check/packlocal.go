@@ -1,6 +1,6 @@
 package check
 
-// packlocal.go reports a `local` pack's clone (docs/design/local-pack-clones.md §8, slice 7): every §6.2
+// packlocal.go reports a `local` pack's clone (docs/reference/local-pack-clones.md#the-verbs): every usability
 // condition the clone alone decides, as a finding with its next step. Read-only and network-free: it runs
 // read-only git against the clone, probes no origin and writes no launch record. What a launch then decides
 // (working tree or origin) is `yolo pack status`'s, from the record the launch wrote.

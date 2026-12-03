@@ -4356,7 +4356,7 @@ and never beside the pack's; at the host either name is refused as a clash.
   | a branch (`refs/heads/<ref>`) | asks the remote with one `git ls-remote` at every fresh launch, and fetches only when the branch moved. Every pack's check runs concurrently under one 5-second deadline (`PackCheckDeadline`); a check that does not finish uses the mirror as it is, with a warning |
   | unreadable: git gave no answer about it (the lookup timed out, or git failed, as on a damaged mirror) | fetches nothing for it, since whether the ref moves is what could not be read, and reports the failure as a failed fetch is reported (below). Only git's own answer that the mirror lacks the ref counts as "not in the store" |
 
-  There is no hourly throttle ([LPC-D1](../design/local-pack-clones.md)). A refresh time is
+  There is no hourly throttle ([LPC-D1](local-pack-clones.md#LPC-D1)). A refresh time is
   recorded in the pack store only when a fetch succeeds. **A
   launch's fetch never moves a tag**, even one no pack in this launch is pinned to: the fetch
   updates every ref, so the launch puts back every tag it moved or pruned, and a tag pack of
@@ -4433,7 +4433,7 @@ saying the next launch fetches it, and a commit the store holds but has not chec
 already came back without stays a `[FAIL]`, because every launch fails on it.
 
 **A pack's own clone (`local`).** A direct git entry with a branch `ref` may name the user's clone of its
-repository with `local` ([LPC-D7](../design/local-pack-clones.md)). The launch's check decides, per pack, which copy
+repository with `local` ([LPC-D7](local-pack-clones.md#LPC-D7)). The launch's check decides, per pack, which copy
 runs, and writes the decision as the pack's launch record, `checks/local-<slug>.json` in the pack store
 (`packsrc.LoadLocalCopyRecord`); `config.ResolvePack` reads that record, so every host surface agrees.
 
@@ -4446,7 +4446,7 @@ runs, and writes the decision as the pack's launch record, `checks/local-<slug>.
 
 - **The line** is `<pack>  local ~/src/tillr (working tree, …; N files)` or `<pack>  origin main <short> (…)`. The path
   is written with `~` for the home directory (`packsrc.TildePath`), also inside the commands the line names. **Every
-  working-tree line ends its parenthetical with `; N files`**, the pack's file set ([§6.4](../design/local-pack-clones.md#64-what-is-staged)), and a dirty tree
+  working-tree line ends its parenthetical with `; N files`**, the pack's file set ([What is staged](local-pack-clones.md#what-is-staged)), and a dirty tree
   adds `N files uncommitted` and, when any are new, `(M untracked)`. A launch, `yolo pack update` and `yolo pack
   install` print it, a warning to stderr with the `Warning:` prefix.
 - **`yolo pack update` never writes to the clone**, never pulls, and claims no pin for a working-tree copy: the lockfile

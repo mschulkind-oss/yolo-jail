@@ -4,7 +4,7 @@ package packsrc
 // reads the upstream for a newer candidate, keyed by the OWNER KEY (PF-D22) so a patched extension
 // runs the same one.
 //
-// # No throttle for a git source (docs/design/local-pack-clones.md LPC-D6)
+// # No throttle for a git source (docs/reference/local-pack-clones.md#LPC-D6)
 //
 // Every fresh launch checks: one ls-remote asks the followed refs, and only a moved upstream fetches
 // (fetchStep, probeTags). The record's stamp is the LAST ATTEMPT, written before the probe for display and
@@ -379,7 +379,7 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 	// order (holding the upstream's while asking for the others could deadlock with a walk that takes them
 	// sorted). The upstream's ref is read afresh below, so a fetch another process ran in between is simply
 	// seen. This wait is not the upstream's probe or fetch, so the store's own context bounds it, as the
-	// patch branch's fetch and a replay's locks are bounded (LPC-D3, docs/design/local-pack-clones.md §4.2).
+	// patch branch's fetch and a replay's locks are bounded (LPC-D3, docs/reference/local-pack-clones.md#parallelism-and-the-deadline).
 	if all := mirrorsOf(a.Repo, patchBranch, plan); len(all) > 1 {
 		unlock()
 		if unlock, err = s.lockMirrors(all, waiting); err != nil {

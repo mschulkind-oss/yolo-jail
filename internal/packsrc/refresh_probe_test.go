@@ -1,7 +1,7 @@
 package packsrc
 
 // refresh_probe_test.go pins the launch-time PROBE that replaced the hourly stamp test in fetchStep
-// (docs/design/local-pack-clones.md, LPC-D1/LPC-D2): a branch pack is asked of its remote with one
+// (docs/reference/local-pack-clones.md#LPC-D1, LPC-D2): a branch pack is asked of its remote with one
 // ls-remote at every launch, an unmoved branch runs no fetch, a moved one fetches once, and the
 // stamp is a display of "last fetched" that no decision reads. A recording git stands between the
 // store and the real one, so "no fetch ran" is read from what git was asked, not from timing.

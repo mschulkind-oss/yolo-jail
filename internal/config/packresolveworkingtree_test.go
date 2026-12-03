@@ -1,7 +1,7 @@
 package config
 
 // packresolveworkingtree_test.go pins the CALL SITE of the working-tree staging
-// (docs/design/local-pack-clones.md §6.4-§6.5, LPC-D14, slice 6): config.ResolvePack, the one resolver every
+// (docs/reference/local-pack-clones.md#where-the-decision-lives, LPC-D14): config.ResolvePack, the one resolver every
 // notch and verb stages through, reads a `local` pack's launch record and stages the clone's files. The record is
 // left by a real packsrc.Store.Refresh; deleting ResolvePack's consultation of it, or the record, fails these.
 

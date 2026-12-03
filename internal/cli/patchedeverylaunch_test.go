@@ -1,9 +1,9 @@
 package cli
 
 // patchedeverylaunch_test.go pins the patched fork's upstream check at EVERY FRESH LAUNCH, through the
-// production fork-build slot (patchedadvance.go; docs/design/local-pack-clones.md §4.3, §5, LPC-D6): a
+// production fork-build slot (patchedadvance.go; docs/reference/local-pack-clones.md#patched-fork-upstream-checks, LPC-D6): a
 // launch inside the old hour probes with one ls-remote; an unmoved upstream replays and builds nothing; a
-// moved one advances as before; a check that cannot finish runs the good build with the §4.3 warning and
+// moved one advances as before; a check that cannot finish runs the good build with the deadline-failure warning and
 // never refuses; and an `agent_updates` hold, which runs no check, still runs none.
 
 import (

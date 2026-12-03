@@ -1,7 +1,7 @@
 package cli
 
 // patchedlockwait_test.go pins a launch whose 5-second deadline ends while the check waits on the mirror lock
-// (docs/design/local-pack-clones.md §4.3, LPC-D6): nothing was asked of the upstream, so the record keeps its
+// (docs/reference/local-pack-clones.md#deadline-failure-and-what-runs, LPC-D6): nothing was asked of the upstream, so the record keeps its
 // prior list, the good build runs, and the warning says why.
 
 import (

@@ -1,6 +1,6 @@
 package packsrc
 
-// refreshcheck_test.go pins the LAUNCH'S PACK-CHECK PHASE (docs/design/local-pack-clones.md §4.2-§4.3,
+// refreshcheck_test.go pins the LAUNCH'S PACK-CHECK PHASE (docs/reference/local-pack-clones.md#parallelism-and-the-deadline,
 // LPC-D3/LPC-D4): mirrors are checked at the same time, under one deadline that covers lock wait, probe
 // and fetch; a check that does not finish runs the held copy with the design's warning; a pack with no
 // held copy keeps its long first fetch. A git shim blocks each ls-remote on a FIFO the test controls, so

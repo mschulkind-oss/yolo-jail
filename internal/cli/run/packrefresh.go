@@ -97,7 +97,7 @@ func refreshConfiguredPacks(say, warn func(string), during func() (waiting func(
 
 // sayOutcomes prints what a launch's refresh did: each pack's disclosure and warning, and, for a pack with a
 // `local` clone, the line that says which copy runs, always, since its bytes may be uncommitted work, which is a
-// disclosure (docs/design/local-pack-clones.md §4.4). A line that is a warning goes to warn.
+// disclosure (docs/reference/local-pack-clones.md#which-lines-a-launch-prints). A line that is a warning goes to warn.
 func sayOutcomes(outcomes []packsrc.Outcome, say, warn func(string)) {
 	for _, o := range outcomes {
 		if line := o.Disclosure(); line != "" {
@@ -117,8 +117,8 @@ func sayOutcomes(outcomes []packsrc.Outcome, say, warn func(string)) {
 }
 
 // packCheckStart opens the launch's pack-check phase: one packsrc.PackCheckDeadline for every held
-// mirror's lock wait, probe and fetch, checked at the same time (docs/design/local-pack-clones.md
-// LPC-D3). A var only so a test can hand the phase a context it controls; nothing in production assigns it.
+// mirror's lock wait, probe and fetch, checked at the same time (docs/reference/local-pack-clones.md#LPC-D3).
+// A var only so a test can hand the phase a context it controls; nothing in production assigns it.
 var packCheckStart = packsrc.NewPackCheck
 
 // launchStore is the pack store a launch-time refresh fetches through: the launch's

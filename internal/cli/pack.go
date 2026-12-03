@@ -2239,7 +2239,7 @@ func localCopyRecord(e config.PackEntry) *packsrc.LocalCopyDecision {
 	return rec
 }
 
-// printLocalCopyStatus is `pack status`'s line for a `local` pack (docs/design/local-pack-clones.md §8): which
+// printLocalCopyStatus is `pack status`'s line for a `local` pack (docs/reference/local-pack-clones.md#the-verbs): which
 // copy the last launch ran and why, how long ago, and that the next launch decides again. It reads the launch
 // record and runs no git, so it is what the last launch saw, not what the clone is now.
 func printLocalCopyStatus(pr richtext.Printer, e config.PackEntry) {

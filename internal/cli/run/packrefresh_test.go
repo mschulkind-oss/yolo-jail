@@ -341,7 +341,7 @@ func TestRefreshPacksReportsNoPhaseForSkippedWork(t *testing.T) {
 	}
 }
 
-// A pack with a `local` clone ALWAYS says which copy runs (docs/design/local-pack-clones.md §4.4): its bytes may
+// A pack with a `local` clone ALWAYS says which copy runs (docs/reference/local-pack-clones.md#which-lines-a-launch-prints): its bytes may
 // be uncommitted work, which is a disclosure. A line that is a warning goes to warn, the rest to say; a pack with
 // no decision prints nothing of this kind. The decision itself is pinned in internal/packsrc/localcopy_test.go.
 func TestRefreshOutcomesSayWhichCopyOfALocalPackRuns(t *testing.T) {

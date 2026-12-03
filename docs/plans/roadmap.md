@@ -569,7 +569,7 @@ agent runs its witnesses on main; no branch or real account probe is implied.
    on 2026-11-13);
    [secret env scoping](../reference/providers.md#the-two-env-sets-public-and-private)'s macos-user rows;
    [the Bedrock key provider](../design/bedrock-key-provider.md)'s W-BK2 rerun with a static pair;
-   [every launch checks the latest / local pack clones](../design/local-pack-clones.md#9-backends)'s Mac witnesses
+   [every launch checks the latest / local pack clones](../reference/local-pack-clones.md#unverified-on-macos)'s Mac witnesses
    (all code slices 1–7 and Nov 27–Dec 1 follow-ups are built);
    [launcher updates once per jail start](../design/launcher-update-per-jail-start.md)'s Slice 7 Mac witnesses
    (all code slices 0–6 are built); and

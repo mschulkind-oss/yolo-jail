@@ -160,7 +160,7 @@ rulings ([LU-D10](#decision-ledger), [LU-D11](#decision-ledger)):
 - **A refused install retries on the next invocation.** The refusal releases the marker, because the registry
   answered (no dead-network stall), and keeping it would run the old version that the refusal rule exists to stop.
 - **The host-side checks follow the ruling too, through other changes.** The pack branch refresh and the patched
-  fork's upstream check are [`local-pack-clones.md`](local-pack-clones.md)'s. The host floor's evergreen poll
+  fork's upstream check are [`local-pack-clones.md`](../reference/local-pack-clones.md)'s. The host floor's evergreen poll
   and pre-launch refresh are designed in [`host-floor-update-cadence.md`](host-floor-update-cadence.md), because
   `yolo host` has no jail start and needs its own observable.
 
@@ -221,7 +221,7 @@ touches the network, and never starts an agent.
 | LU-D8 | *Implementation decision, reversible.* The refresh keeps its lock and end-of-act marker; its markers are per id | 2026-11-23 | [Consumers](#where-each-consumer-lands) | yes, `01c300fec` |
 | LU-D9 | *Implementation decision, reversible.* Old stamps are ignored, never deleted | 2026-11-23 | [Consumers](#where-each-consumer-lands) | yes (the new markers live at new paths; an old stamp is never read) |
 | LU-D10 | *Coordinator decision.* A refused install (exit 75) releases the marker, so the next invocation retries | 2026-11-23 | [Open questions](#open-questions) | yes, `4218ebc13`, `b916d8cf0` |
-| LU-D11 | *Coordinator decision.* This change covers the in-jail launchers only; pack refresh and the patch check are [`local-pack-clones.md`](./local-pack-clones.md)'s, and the host floor's poll is [`host-floor-update-cadence.md`](host-floor-update-cadence.md)'s, under the same ruling | 2026-11-23 | [Open questions](#open-questions) | no |
+| LU-D11 | *Coordinator decision.* This change covers the in-jail launchers only; pack refresh and the patch check are [`local-pack-clones.md`](../reference/local-pack-clones.md)'s, and the host floor's poll is [`host-floor-update-cadence.md`](host-floor-update-cadence.md)'s, under the same ruling | 2026-11-23 | [Open questions](#open-questions) | no |
 
 ## Appendix A: Evidence
 

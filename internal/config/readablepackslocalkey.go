@@ -1,7 +1,7 @@
 package config
 
 // readablepackslocalkey.go validates the `local` key of a `packs` entry: the user's clone of a branch-following
-// git pack (docs/design/local-pack-clones.md §6.1, LPC-D7). The key is TOML-only (the legacy JSONC entry form
+// git pack (docs/reference/local-pack-clones.md#the-key, LPC-D7). The key is TOML-only (the legacy JSONC entry form
 // keeps refusing it as an unknown key) and user-scope by construction, because `packs` is refused in a workspace
 // config. packsrc.ParsePackReference does not know the key, so it is read and removed here before the rest of the
 // entry goes there. A missing clone is NOT an error (LPC-D8) and is not checked here; only a malformed value is.

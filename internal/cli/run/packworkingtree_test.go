@@ -1,7 +1,7 @@
 package run
 
-// packworkingtree_test.go pins the LAUNCH's side of the working-tree staging (docs/design/local-pack-clones.md
-// §6.4-§6.5, slice 6): stagePackEntry stages a `local` pack from its clone's working tree, and says on stderr,
+// packworkingtree_test.go pins the LAUNCH's side of the working-tree staging (docs/reference/local-pack-clones.md#what-is-staged):
+// stagePackEntry stages a `local` pack from its clone's working tree, and says on stderr,
 // as a disclosure, when the clone was to run and origin's held copy runs instead.
 
 import (

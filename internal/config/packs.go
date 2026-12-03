@@ -126,7 +126,7 @@ type PackEntry struct {
 	BareStep        string `json:"bareStep,omitempty"`
 
 	// Local is the entry's `local` key: the user's clone of this repository, `~` expanded and absolute
-	// (docs/design/local-pack-clones.md §6.1, LPC-D7). Empty when unset. The per-launch copy rule
+	// (docs/reference/local-pack-clones.md#the-key, LPC-D7). Empty when unset. The per-launch copy rule
 	// (packsrc decideLocalCopy) reads it. json:"-": a host path never crosses into the jail through YOLO_PACKS.
 	Local string `json:"-"`
 

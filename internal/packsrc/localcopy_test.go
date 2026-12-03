@@ -1,8 +1,8 @@
 package packsrc
 
 // localcopy_test.go pins the LAUNCH'S COPY DECISION for a pack with a `local` clone
-// (docs/design/local-pack-clones.md §6.2-§6.3, LPC-D8..LPC-D11) against REAL repositories: a bare origin, the
-// store's own mirror of it, the user's clone, and a second clone that pushes. Every row of the §6.3 table, and
+// (docs/reference/local-pack-clones.md#the-copy-rule, LPC-D8..LPC-D11) against REAL repositories: a bare origin, the
+// store's own mirror of it, the user's clone, and a second clone that pushes. Every row of the copy-rule table, and
 // each way a clone is not usable, is one case. The decision is read from the Outcome a real Store.Refresh
 // returns, so a refresh that stops consulting decideLocalCopy leaves Outcome.Local nil and fails every case.
 // Nothing sleeps and nothing touches the network.

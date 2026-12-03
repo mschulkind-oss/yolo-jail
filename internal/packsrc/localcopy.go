@@ -1,7 +1,7 @@
 package packsrc
 
 // localcopy.go is the LAUNCH-TIME COPY DECISION for a git pack that names a clone with `local`
-// (docs/design/local-pack-clones.md §6.2-§6.3, LPC-D8..LPC-D11, slice 5): which copy of the branch a
+// (docs/reference/local-pack-clones.md#the-copy-rule, LPC-D8..LPC-D11): which copy of the branch a
 // launch runs, the clone's working tree or origin's tip, and the one line that says so.
 //
 //   - THE DECISION ONLY. It stages nothing. Where it says CopyWorkingTree, the working-tree staging

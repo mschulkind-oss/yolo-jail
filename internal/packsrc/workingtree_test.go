@@ -1,7 +1,7 @@
 package packsrc
 
-// workingtree_test.go pins the WORKING-TREE STAGING of a `local` pack (docs/design/local-pack-clones.md §6.4-§6.5,
-// LPC-D12..LPC-D14, slice 6) over real temp repositories: the file set, what never reaches a jail, a link that
+// workingtree_test.go pins the WORKING-TREE STAGING of a `local` pack (docs/reference/local-pack-clones.md#what-is-staged,
+// LPC-D12..LPC-D14) over real temp repositories: the file set, what never reaches a jail, a link that
 // leaves the pack, an edit reaching the next launch, the lockfile, and a launch record that cannot be written.
 // Each reads the decision from a real Store.Refresh, so a refresh that stops leaving the record fails them all.
 

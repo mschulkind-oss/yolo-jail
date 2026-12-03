@@ -1,7 +1,7 @@
 package packsrc
 
 // sharedpatchrepo_test.go pins that FORKS WHOSE PATCH BRANCHES SHARE ONE REPOSITORY do not queue behind each
-// other's upstream probe at a launch (docs/design/local-pack-clones.md §4.2: concurrent across mirrors, one
+// other's upstream probe at a launch (docs/reference/local-pack-clones.md#parallelism-and-the-deadline: concurrent across mirrors, one
 // deadline covering only the upstream's lock wait, probe and fetch). A launch with several patched forks whose
 // patch branches all live in one dotfiles repository once timed every check but the first out on "waiting for
 // the mirror lock", because each check held the shared patch-branch mirror's lock across its own upstream's

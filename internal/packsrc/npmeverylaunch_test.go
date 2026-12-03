@@ -1,7 +1,7 @@
 package packsrc
 
-// npmeverylaunch_test.go pins an npm patched source's check at EVERY FRESH LAUNCH (docs/design/local-pack-clones.md
-// LPC-D6, extended to npm by the owner's ruling that the hourly throttle is dropped wherever the check is cheap):
+// npmeverylaunch_test.go pins an npm patched source's check at EVERY FRESH LAUNCH (docs/reference/local-pack-clones.md#LPC-D6,
+// extended to npm by the owner's ruling that the hourly throttle is dropped wherever the check is cheap):
 // a registry metadata read is cheap, so a dist-tag checked minutes ago is read again, and the launch's own deadline
 // bounds the read, a miss being a failed check and never a refusal.
 
