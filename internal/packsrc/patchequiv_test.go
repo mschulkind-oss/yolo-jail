@@ -151,7 +151,7 @@ func TestPatchEquivalenceReadsEachSideOfADivergence(t *testing.T) {
 		t.Errorf("stale local: %+v, want the local side covered only", pe)
 	}
 	l = branch("l2", [2]string{"x.txt", "x\n"}, [2]string{"x.txt", "xx\n"})
-	r = branch("r2", [2]string{"x.txt", "x\n"})
+	_ = branch("r2", [2]string{"x.txt", "x\n"})
 	gitIn(t, repo, "commit", "-q", "--amend", "-m", "the same change, reworded") // else the commit is l2's own first
 	r = gitIn(t, repo, "rev-parse", "HEAD")
 	pe := compare(l, r)
