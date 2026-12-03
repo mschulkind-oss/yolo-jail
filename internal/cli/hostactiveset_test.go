@@ -601,7 +601,7 @@ set = { ZAI_API_KEY = "tok-zai", OPENROUTER_API_KEY = "tok-router" }
 		t.Fatalf("OPENCODE_CONFIG_CONTENT is not a document: %q (%v)\n%s", run.env["OPENCODE_CONFIG_CONTENT"],
 			err, run.errs)
 	}
-	// Both providers are opencode's own (pi-codex-provider-shadowing.md OQ-3): named by its own ids,
+	// Both providers are opencode's own (docs/reference/providers.md#bi-oq-3): named by its own ids,
 	// zai as `zai-coding-plan`, with no row of yolo's over either.
 	if !reflect.DeepEqual(doc["enabled_providers"], []any{"zai-coding-plan", "openrouter"}) || doc["theme"] != "mine" {
 		t.Errorf("OPENCODE_CONFIG_CONTENT = %v, want the set's providers over the user's own theme", doc)
@@ -670,7 +670,7 @@ func TestHostApplyRendersOpencodesSet(t *testing.T) {
 		t.Fatalf("yolo host apply --assert rc=%d\n%s%s", rc, out.String(), errw.String())
 	}
 	// Both are opencode's own providers, zai's plan its zai-coding-plan, so each is named by
-	// opencode's own id (docs/design/pi-codex-provider-shadowing.md OQ-3).
+	// opencode's own id (docs/reference/providers.md#bi-oq-3).
 	cfg := readJSONAt(t, home, ".config/opencode/opencode.json")
 	if m, _ := cfg["model"].(string); !strings.HasPrefix(m, "zai-coding-plan/") {
 		t.Errorf("the start model must be the primary's: model = %v", cfg["model"])

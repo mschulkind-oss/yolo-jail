@@ -168,7 +168,7 @@ func viaRoutesFor(providers *jsonx.OrderedMap, useProfiles map[string]string,
 			// The ChatGPT subscription's credential is openai-auth's access-token view, which
 			// a via route does not carry (it carries a declared key or SigV4, WG7 (e)), and
 			// every agent that speaks it implements it natively, so no derive points one at
-			// this route (pi-codex-provider-shadowing.md OQ-2). Serving it would forward
+			// this route (docs/reference/providers.md#bi-oq-2). Serving it would forward
 			// unauthenticated requests to the subscription backend (WG-I21).
 			plan.Skipped = append(plan.Skipped, "provider "+r.Provider+" (via for "+agent+
 				") is the ChatGPT subscription, whose credential a via route does not carry — "+

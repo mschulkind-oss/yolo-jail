@@ -289,7 +289,7 @@ local function codexReachable(prov)
   return nil
 end
 
--- CODEX'S OWN PROVIDERS (docs/design/pi-codex-provider-shadowing.md OQ-3): pack.json declares
+-- CODEX'S OWN PROVIDERS (docs/reference/providers.md#bi-oq-3): pack.toml declares
 -- the native IDs read from `built_in_model_providers` in tagged Codex source. Core hands that
 -- selected-pack metadata here as ctx.built_in_providers: `{ id = <Codex provider ID> }` for a
 -- usable native plan, false for a native name with no provider for this plan, and nil for a

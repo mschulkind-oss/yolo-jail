@@ -116,7 +116,7 @@ func TestUndeclaredProfileNameRefusesTheLaunch(t *testing.T) {
 //
 // ⚠ AND THE PROVIDER MUST BE ONE PI HAS NONE OF ITS OWN FOR, which is why pi's half now runs on
 // llamacpp (`models: {default: llama}`, the user-config row codexProbeProvider declares). cerebras
-// is one of pi's own providers since docs/design/pi-codex-provider-shadowing.md OQ-3 (2026-10-05):
+// is one of pi's own providers since docs/reference/providers.md#bi-oq-3 (2026-10-05):
 // pi runs it on its own list and takes a profile's `model` as its own id, so the alias `default`
 // lowers to nothing there, which is the ruling and not this test's subject.
 //

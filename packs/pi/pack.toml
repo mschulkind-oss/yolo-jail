@@ -64,7 +64,7 @@ resume_args = ["--session", "{id}"]
 # pi's own providers, read from pi 1.0.1's installed code on 2026-10-05, never run: the ids
 # pi-ai's builtinProviders() registers (dist/providers/all.js) and the `llama.cpp` its own
 # extension adds (dist/extensions/llama/provider.js). yolo writes no model entry over one
-# (docs/design/pi-codex-provider-shadowing.md OQ-3). pi's own zai already calls the coding
+# (docs/reference/providers.md#bi-oq-3). pi's own zai already calls the coding
 # plan (api.z.ai/api/coding/paas/v4, reading ZAI_API_KEY), so yolo's zai needs no plan.
 built_in_providers.names = [
   "amazon-bedrock",

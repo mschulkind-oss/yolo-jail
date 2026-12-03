@@ -531,7 +531,7 @@ local function in_full(ctx, t)
   return t
 end
 
--- PI'S OWN PROVIDERS (docs/design/pi-codex-provider-shadowing.md OQ-3, ruled 2026-10-05: yolo
+-- PI'S OWN PROVIDERS (docs/reference/providers.md#bi-oq-3, ruled 2026-10-05: yolo
 -- writes no model entry over any provider an agent has built in, and the agent uses its own
 -- list). packs/pi/pack.json's `built_in_providers` names them, and core hands the answer here as
 -- ctx.built_in_providers, keyed by yolo provider name: `{ id = <pi's own id> }` where pi reaches
@@ -832,7 +832,7 @@ yolo.derive("pi", "models", function(ctx)
   local sharedModels = {}
   for name, prov in pairs(ctx.providers) do
     -- A PROVIDER PI HAS BUILT IN IS NEVER CATALOGUED HERE (piOwn;
-    -- docs/design/pi-codex-provider-shadowing.md OQ-3): pi uses its own client, address and model
+    -- docs/reference/providers.md#bi-oq-3): pi uses its own client, address and model
     -- list for it, and a row written from yolo's declaration replaces them. That is how
     -- openai-codex was shadowed first (OQ-1, OQ-2): packs/codex-auth declares a Responses
     -- address on it, and the row sent the ambient OPENAI_API_KEY to the subscription's backend.
@@ -1445,7 +1445,7 @@ local function piSettingsFor(ctx)
   end
   local p = ctx.providers and ctx.providers[ctx.selected_provider] or nil
   -- openai-codex is Pi's built-in subscription provider, so the catalog above writes NO
-  -- row for it (docs/design/pi-codex-provider-shadowing.md OQ-1). Its address, wire and
+  -- row for it (docs/reference/providers.md#bi-oq-1). Its address, wire and
   -- model definitions are the ones packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js registers: the
   -- broker-backed OAuth login, the openai-codex-responses client at chatgpt.com/backend-api,
   -- and the model list — the ONE declared list (codexModelList above), which that extension
@@ -1516,7 +1516,7 @@ local function piSettingsFor(ctx)
       selection = sel,
     }
   end
-  -- A PROVIDER PI HAS BUILT IN (piOwn; docs/design/pi-codex-provider-shadowing.md OQ-3): the
+  -- A PROVIDER PI HAS BUILT IN (piOwn; docs/reference/providers.md#bi-oq-3): the
   -- catalog above writes it no row, so pi runs it on its own client, address and model list, and
   -- the selection names nothing from yolo's list.
   --
@@ -1733,7 +1733,7 @@ end
 -- one channel that reaches it (docs/design/model-lists-and-pickers.md ML-D3): an env var
 -- composes nothing without a profile while the extension registers the provider always, a
 -- models.json row for openai-codex is the shadow OQ-1/OQ-2 of
--- docs/design/pi-codex-provider-shadowing.md forbid, and parsing YOLO_PROVIDERS in the
+-- docs/reference/providers.md#the-built-in-provider-rulings forbid, and parsing YOLO_PROVIDERS in the
 -- extension would be a second copy of codexModelList.
 --
 -- In a jail it renders WHETHER OR NOT a profile is active, because the extension registers

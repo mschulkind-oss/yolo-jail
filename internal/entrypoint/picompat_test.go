@@ -248,7 +248,7 @@ func TestPiDeriveCompatFallsBackToTheActiveProfile(t *testing.T) {
 // kilo rides along as the selectivity half, and it too is a shipped manifest: it declares
 // none of these options, so its catalog row must carry no compat key while llamacpp's
 // carries the whole block. One render, both answers. It was zai until zai became one of pi's
-// own providers, which gets no row at all (docs/design/pi-codex-provider-shadowing.md OQ-3).
+// own providers, which gets no row at all (docs/reference/providers.md#bi-oq-3).
 func TestShippedLlamacppCompatFactsReachPiModelsJSON(t *testing.T) {
 	llamacpp, err := embeddedPack("llamacpp")
 	if err != nil {

@@ -16,7 +16,7 @@ import (
 // second answer to "which packs does this launch carry", so a manifest change could move
 // the launch and leave the fixtures behind.
 //
-// It exists for docs/design/pi-codex-provider-shadowing.md P3 (R2): a derive invariant
+// It exists for docs/reference/providers.md#bi-p3 (R2): a derive invariant
 // asserted over the agent pack alone passes vacuously when the provider it guards against
 // arrives through a dependency. pi's `needs` joins openai-auth unconditionally, and
 // openai-auth is the pack that declares openai-codex, so a pi fixture without it never

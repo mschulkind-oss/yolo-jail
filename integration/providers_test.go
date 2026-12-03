@@ -94,7 +94,7 @@ func renderedSurface(t *testing.T, dir string, rel ...string) []byte {
 //
 // THE CATALOGUED PROVIDER IS THE USER'S `glm`, z.ai's coding plan under a name no agent has a
 // provider of its own for. zai and cerebras are pi's and opencode's own providers, which their
-// derives write no row for (docs/design/pi-codex-provider-shadowing.md OQ-3, ruled 2026-10-05),
+// derives write no row for (docs/reference/providers.md#bi-oq-3, ruled 2026-10-05),
 // so no shipped provider with a key is catalogued in both; the subtest that says so is the
 // ruling's launch tier.
 func TestProvidersRenderInTheAgentsOwnVocabulary(t *testing.T) {
@@ -244,7 +244,7 @@ func TestProvidersRenderInTheAgentsOwnVocabulary(t *testing.T) {
 		}
 	})
 
-	// THE RULING AT A LAUNCH (docs/design/pi-codex-provider-shadowing.md OQ-3): zai and cerebras
+	// THE RULING AT A LAUNCH (docs/reference/providers.md#bi-oq-3): zai and cerebras
 	// are pi's and opencode's own providers, so neither agent's model file has a row for either
 	// (nor for opencode's own zai-coding-plan, its provider for zai's plan), and each agent runs
 	// them on its own client and list. The glm rows above prove the table reached both derives.

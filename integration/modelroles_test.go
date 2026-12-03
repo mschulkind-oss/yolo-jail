@@ -22,7 +22,7 @@ func TestEachAgentReadsItsOwnProvidersTiersInTheJail(t *testing.T) {
 	dir := writeProject(t, `{}`)
 	// kilo ships no tier alias, so the user names `fast`; llamacpp ships `default`. Neither is a
 	// provider pi or opencode has built in: on one it has (zai, cerebras) an agent runs its own
-	// list, so no tier is composed for it (docs/design/pi-codex-provider-shadowing.md OQ-3).
+	// list, so no tier is composed for it (docs/reference/providers.md#bi-oq-3).
 	writeUserTOML(t, `packs = ["pi", "opencode", "kilo", "llamacpp"]
 
 [active_provider]

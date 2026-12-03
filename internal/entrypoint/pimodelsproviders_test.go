@@ -78,7 +78,7 @@ func TestAPiOnlyJailWritesAModelsFileWithProviders(t *testing.T) {
 	bootPiOnlyJail(t, home)
 	if providers := requireObjectProviders(t, piModelsPath(home), "pi-only jail"); len(providers) != 0 {
 		t.Errorf("a pi-only jail catalogued %v — openai-codex is pi's built-in provider and "+
-			"must never get a models.json row (pi-codex-provider-shadowing OQ-1/OQ-2)", providers)
+			"must never get a models.json row (docs/reference/providers.md#bi-oq-1, #bi-oq-2)", providers)
 	}
 }
 

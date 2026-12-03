@@ -182,7 +182,7 @@ func TestAnEntryLeavingOpencodesSetLeavesTheFilter(t *testing.T) {
 // one opencode can call. Before the set learned the native row (opencodeNativeBedrockEntry), the
 // Bedrock entry had no row at all: the generic one is never written for a Bedrock provider. zai is
 // z.ai's coding plan, which opencode serves as its own zai-coding-plan, so the primary has no row
-// and is named by that id (docs/design/pi-codex-provider-shadowing.md OQ-3).
+// and is named by that id (docs/reference/providers.md#bi-oq-3).
 func TestOpencodeOnASetWithBedrockSecondBindsItNatively(t *testing.T) {
 	const opus, own = "global.anthropic.claude-opus-5-5", "zai-coding-plan"
 	providersJSON, wire := bedrockListTables(t, "opencode", `{"bedrock":{"region":"eu-west-1"}}`, nil, "zai")

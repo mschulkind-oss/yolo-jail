@@ -42,7 +42,7 @@ const credentialListJSON = `{
 
 // Done condition 1's models.json half: `-p zai` for pi renders a catalog that names no AWS
 // variable, and each provider's key reference is its ONE variable or nothing. zai itself is one of
-// pi's own providers, so it gets no row at all (docs/design/pi-codex-provider-shadowing.md OQ-3),
+// pi's own providers, so it gets no row at all (docs/reference/providers.md#bi-oq-3),
 // and `solo` stands for a provider naming its one variable as a string.
 func TestPiModelsJSONCarriesNoMultiRouteCredential(t *testing.T) {
 	r := newPioencodeRender(t, credentialListJSON)

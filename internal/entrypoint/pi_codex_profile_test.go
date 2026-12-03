@@ -32,7 +32,7 @@ var piCodexExactAllow = []any{
 // The set is pi's selection CLOSURE (testPacksForAgent), not the pi pack alone: pi's
 // `needs` joins openai-auth, the pack that declares openai-codex with a Responses address.
 // Composed from pi alone, openai-codex never reached the catalog derive and the shadow
-// assertion below passed vacuously (docs/design/pi-codex-provider-shadowing.md §5, P3).
+// assertion below passed vacuously (docs/reference/providers.md#bi-p3).
 func TestPiCodexProfileSelectsBuiltInProviderAndExplicitModel(t *testing.T) {
 	packs := testPacksForAgent(t, "pi", "codex-auth")
 	providers, err := packload.ComposeProviders(nil, packs)
@@ -191,7 +191,7 @@ func TestPiCatalogNeverWritesAModelsMapWhereAnArrayBelongs(t *testing.T) {
 
 func TestPiExplicitProfileScopesModelsAndNoProfilePreservesUserScope(t *testing.T) {
 	// zaiReachableJSON's provider is named `zhipu`, which pi has none of its own for, so it is
-	// catalogued (zai itself is pi's own: docs/design/pi-codex-provider-shadowing.md OQ-3).
+	// catalogued (zai itself is pi's own: docs/reference/providers.md#bi-oq-3).
 	r := newPioencodeRender(t, zaiReachableJSON)
 	r.render(t, `{"pi":"zhipu"}`)
 	settings := r.piSettings(t)

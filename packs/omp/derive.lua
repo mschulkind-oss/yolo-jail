@@ -71,7 +71,7 @@ local function modelDisplayName(prov, id)
   return nil
 end
 
--- OMP'S OWN PROVIDERS (docs/design/pi-codex-provider-shadowing.md OQ-3, ruled 2026-10-05: yolo
+-- OMP'S OWN PROVIDERS (docs/reference/providers.md#bi-oq-3, ruled 2026-10-05: yolo
 -- writes no model entry over any provider an agent has built in, and the agent uses its own
 -- list). packs/omp/pack.json's `built_in_providers` names them, and core hands the answer here as
 -- ctx.built_in_providers, keyed by yolo provider name: `{ id = <omp's own id> }` where omp reaches

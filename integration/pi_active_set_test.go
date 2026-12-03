@@ -42,7 +42,7 @@ func TestPiRunsOnEveryProviderOfItsSet(t *testing.T) {
 	}
 	// The scoped list is the union, the primary's first (§4.4). Both are pi's own providers, so
 	// each contributes every model pi has for it, and none of yolo's list
-	// (docs/design/pi-codex-provider-shadowing.md OQ-3).
+	// (docs/reference/providers.md#bi-oq-3).
 	enabled, _ := settings.raw["enabledModels"].([]any)
 	if len(enabled) == 0 || enabled[0] != "zai/**" {
 		t.Fatalf("pi's enabledModels = %v, want zai's run, pi's own list, first", enabled)

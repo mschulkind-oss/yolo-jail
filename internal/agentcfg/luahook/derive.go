@@ -211,7 +211,7 @@ type DeriveCtx struct {
 	// and `false` for a name the agent has built in for another plan with none of its own for
 	// this one. A name absent from the table is not built in, and the derive writes its row.
 	//
-	// THE RULING IT CARRIES (docs/design/pi-codex-provider-shadowing.md OQ-3, 2026-10-05): a
+	// THE RULING IT CARRIES (docs/reference/providers.md#bi-oq-3, 2026-10-05): a
 	// derive writes no model entry under a name present here, a via row included, and selects
 	// the agent's own provider instead; under `false` it writes nothing for the provider, and
 	// the launch's profile line says the agent cannot reach it. Nil is no declaration, and an

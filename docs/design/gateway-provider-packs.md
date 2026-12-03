@@ -51,7 +51,7 @@ Also [`wire-bridge-gateway.md`](wire-bridge-gateway.md), whose direction
 bridge) names OpenRouter model filtering as its motivating case, and whose
 [OQ-WG3](wire-bridge-gateway.md#decision-ledger) (ruled 2026-09-25, built 2026-09-30) makes a
 narrowed list an enforced allowlist on bridge routes while `enforce_models` is on. Also
-[`pi-codex-provider-shadowing.md`](pi-codex-provider-shadowing.md#10-decision-ledger) ([OQ-3](pi-codex-provider-shadowing.md#10-decision-ledger),
+[`providers.md`](../reference/providers.md#a-provider-the-agent-has-built-in) ([OQ-3](../reference/providers.md#bi-oq-3),
 built 2026-10-05), under which `pi`, `opencode`, and `oh-omp` use their own built-in clients and
 catalogs for built-in gateway providers rather than yolo-written catalog rows.
 
@@ -78,7 +78,7 @@ and `pin_model` with no default (`kilo` also declares `api_timeout_ms`, `context
 either provider does not silently select or invent a model.
 
 The provider table's existing per-agent gates determine reachability (`built-in` means the agent
-uses its own client and catalog under [OQ-3](pi-codex-provider-shadowing.md#10-decision-ledger)):
+uses its own client and catalog under [OQ-3](../reference/providers.md#bi-oq-3)):
 
 | Pack | Claude | Codex | Pi | OpenCode | oh-omp | Copilot |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |

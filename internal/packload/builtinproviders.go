@@ -1,7 +1,7 @@
 package packload
 
 // builtinproviders.go is core's reading of `built_in_providers` (packdecl.BuiltInProviders;
-// docs/design/pi-codex-provider-shadowing.md OQ-3, ruled 2026-10-05): which providers an agent
+// docs/reference/providers.md#bi-oq-3, ruled 2026-10-05): which providers an agent
 // implements itself, so yolo writes no model entry over one and the agent uses its own list. A
 // BUILT-IN PROVIDER is that design's term: a provider an agent ships its own client and model
 // list for, under its own key.

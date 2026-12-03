@@ -1,7 +1,7 @@
 package packload
 
 // builtinproviders_test.go pins core's three readings of `built_in_providers`
-// (docs/design/pi-codex-provider-shadowing.md OQ-3, ruled 2026-10-05: yolo writes no model entry
+// (docs/reference/providers.md#bi-oq-3, ruled 2026-10-05: yolo writes no model entry
 // over any provider an agent has built in, and the agent uses its own list): the per-agent view
 // every derive's ctx carries (BuiltInProvidersFor), the launch's profile line (profileReach), and
 // the agent environment (AgentEnv, through the credential gate every vehicle delivers from).

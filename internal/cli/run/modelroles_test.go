@@ -20,7 +20,7 @@ func TestEachAgentsEnvFileCarriesItsOwnProvidersTiers(t *testing.T) {
 	o := goldenOptions(t.TempDir(), home)
 	// kilo and llamacpp, providers neither agent has built in: on one an agent has built in (zai,
 	// cerebras) it uses its own list, so its provider names no tier for it
-	// (docs/design/pi-codex-provider-shadowing.md OQ-3; packload's builtinproviders_test.go).
+	// (docs/reference/providers.md#bi-oq-3; packload's builtinproviders_test.go).
 	packs := []*packload.Pack{officialPack(t, "pi"), officialPack(t, "opencode"),
 		officialPack(t, "kilo"), officialPack(t, "llamacpp")}
 	o.UseProfiles = map[string]string{"pi": "kilo", "opencode": "llamacpp"}

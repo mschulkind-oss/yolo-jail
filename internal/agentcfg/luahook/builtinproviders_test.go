@@ -1,7 +1,7 @@
 package luahook
 
 // builtinproviders_test.go pins ctx.built_in_providers (DeriveCtx.BuiltInProviders;
-// docs/design/pi-codex-provider-shadowing.md OQ-3) through the shipped derives that read it, run
+// docs/reference/providers.md#bi-oq-3) through the shipped derives that read it, run
 // in the real VM: a provider the agent has a provider of its own for gets no row and is selected
 // under the agent's own id, and one the agent has built in for another plan with none for this
 // one (`false` in Lua, a BuiltInProvider with no ID here) gets no row and no selection, the case

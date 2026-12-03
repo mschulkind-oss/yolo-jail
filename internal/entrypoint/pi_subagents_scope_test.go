@@ -62,7 +62,7 @@ func shippedScopeRender(t *testing.T) *pioencodeRender {
 // wantPiSubagents is the block each shipped profile renders. The codex one is unchanged by
 // the ruling (the exact declared ids, ML-D5). zai and openrouter are pi's own providers, so pi
 // uses its own list and their scope is the whole provider, the default being the profile's
-// `model` as pi's own id (docs/design/pi-codex-provider-shadowing.md OQ-3); kilo declares no
+// `model` as pi's own id (docs/reference/providers.md#bi-oq-3); kilo declares no
 // model list, so its scope is the whole provider and nothing else.
 func wantPiSubagents(profile string) map[string]any {
 	scope := func(allow ...any) map[string]any {

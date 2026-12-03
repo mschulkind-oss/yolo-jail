@@ -22,7 +22,7 @@ herdr_agent = "omp"
 # omp's own providers, read from the oh-omp 0.15.3 linux-x64 binary's strings on 2026-10-05,
 # never run: every provider its bundled packages/ai/src/models.json lists, and the local and
 # gateway ones its key map (serviceProviderMap) adds. yolo writes no model entry over one
-# (docs/design/pi-codex-provider-shadowing.md OQ-3). omp's own zai speaks Anthropic Messages
+# (docs/reference/providers.md#bi-oq-3). omp's own zai speaks Anthropic Messages
 # at api.z.ai/api/anthropic, the coding plan's Anthropic route (packs/zai/README.md),
 # reading ZAI_API_KEY, so yolo's zai needs no plan.
 built_in_providers.names = [

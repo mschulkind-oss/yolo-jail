@@ -7,7 +7,7 @@ package entrypoint
 //
 //   - the boot render (ConfigurePackSurfaces over the real embedded packs): `provider.openai`
 //     carries the one list (docs/design/model-lists-and-pickers.md ML-D1) and no `npm`, `baseURL`
-//     or yolo row for openai-codex (docs/design/pi-codex-provider-shadowing.md OQ-2), and the
+//     or yolo row for openai-codex (docs/reference/providers.md#bi-oq-2), and the
 //     selection names `openai/<id>`;
 //   - the launch env (packload.ScopeCredentials, the gate a launch composes): the OpenAI login
 //     prelaunch, keyed on the provider;
@@ -116,7 +116,7 @@ func TestOpencodeOnCodexWithEnforcementOffWritesNoWhitelist(t *testing.T) {
 // A LATER ENTRY ON THE SUBSCRIPTION (AP-P1): opencode on [zai, codex] starts on zai, enables both
 // zai's provider and its own `openai`, and carries the subscription's row, so a switch mid-session
 // reaches the subscription through opencode's own client. zai's plan is opencode's own
-// zai-coding-plan, which gets no row (docs/design/pi-codex-provider-shadowing.md OQ-3).
+// zai-coding-plan, which gets no row (docs/reference/providers.md#bi-oq-3).
 func TestOpencodeOnASetWithCodexSecondKeepsTheSubscription(t *testing.T) {
 	cfg := renderOpencodeCodex(t, `{"opencode":["zai","codex"]}`, "", "zai")
 	if got := strs(cfg["enabled_providers"]); !reflect.DeepEqual(got, []string{"zai-coding-plan", "openai"}) {

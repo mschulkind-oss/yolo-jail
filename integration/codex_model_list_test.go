@@ -96,7 +96,7 @@ func TestCodexProfileRendersOneModelListForEveryAgent(t *testing.T) {
 	}
 
 	// pi's catalog never shadows its built-in openai-codex provider
-	// (docs/design/pi-codex-provider-shadowing.md OQ-1, OQ-2): a models.json row written from the
+	// (docs/reference/providers.md#bi-oq-1, #bi-oq-2): a models.json row written from the
 	// Responses address packs/codex-auth declares replaces pi's own subscription client, which
 	// then authenticates with the ambient OPENAI_API_KEY. This launch composes openai-codex and no
 	// other provider, so with the exclusion in place pi's catalog is empty (`"providers": {}`,
@@ -138,7 +138,7 @@ func TestCodexProfileRendersOneModelListForEveryAgent(t *testing.T) {
 	// opencode runs the subscription on its own built-in `openai` provider: the list as rows of
 	// that provider (each 1M variant sending its base id), the menu exactly the list, the start
 	// model the list's default, and no yolo row for openai-codex, which would replace opencode's
-	// own client (docs/design/pi-codex-provider-shadowing.md OQ-2).
+	// own client (docs/reference/providers.md#bi-oq-2).
 	oc := decode("opencode.json", renderedSurface(t, dir, "config", "opencode", "opencode.json"))
 	if oc["model"] != "openai/"+first {
 		t.Errorf("opencode model = %v, want openai/%s", oc["model"], first)

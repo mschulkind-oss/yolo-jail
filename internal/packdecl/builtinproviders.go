@@ -1,7 +1,7 @@
 package packdecl
 
 // builtinproviders.go is the `built_in_providers` field (Contribution.BuiltInProviders carries
-// the reasoning; docs/design/pi-codex-provider-shadowing.md OQ-3 the ruling): the providers a
+// the reasoning; docs/reference/providers.md#bi-oq-3 the ruling): the providers a
 // PROGRAM ships its own client and model list for. A BUILT-IN PROVIDER is that doc's term: a
 // provider an agent implements itself, under its own key. yolo writes no model entry over one,
 // and the agent uses its own list.

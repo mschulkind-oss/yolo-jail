@@ -155,7 +155,7 @@ func TestTheHostRendersEachDerivedSurfaceClass(t *testing.T) {
 		check                    func(t *testing.T, home string)
 	}{
 		// llamacpp, because pi has no provider of that name: cerebras, which this used, is one of
-		// pi's own and gets no row (docs/design/pi-codex-provider-shadowing.md OQ-3).
+		// pi's own and gets no row (docs/reference/providers.md#bi-oq-3).
 		{name: "pi/models carries the provider table", pack: "pi", surface: "pi/models",
 			rel: ".pi/agent/models.json", extra: []string{"llamacpp"},
 			check: func(t *testing.T, home string) {
@@ -671,7 +671,7 @@ func TestAProviderCatalogNewlyYolosInAHomeIsAFirstApply(t *testing.T) {
 	models := filepath.Join(home, ".pi", "agent", "models.json")
 	writeTestFile(t, models, `{"providers": {"mine": {"baseUrl": "http://127.0.0.1:9/v1", "api": "openai-completions"}}}`)
 	// llamacpp, a provider pi has none of its own for, so the host composes a row for it
-	// (cerebras, which this used, is pi's own: docs/design/pi-codex-provider-shadowing.md OQ-3).
+	// (cerebras, which this used, is pi's own: docs/reference/providers.md#bi-oq-3).
 	packs := testPacksForAgent(t, "pi", "llamacpp")
 	pi := packs[0]
 	// A record from an apply that owned no table here: the key is the user's (`host`).

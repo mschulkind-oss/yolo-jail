@@ -286,7 +286,7 @@ func shippedGate(t *testing.T, provider string, agents ...string) ([]error, []st
 // opencode each implement the subscription natively (opencode through its own `openai` client
 // and ChatGPT login), so no derive re-points it: the via has no effect on any of them, every
 // launch starts, and each is told so. opencode was the one refused until its derive stopped
-// cataloguing openai-codex (docs/design/pi-codex-provider-shadowing.md OQ-2), because a via row
+// cataloguing openai-codex (docs/reference/providers.md#bi-oq-2), because a via row
 // sent it to a prefix nothing serves.
 func TestShippedSubscriptionViaRepointsNoAgent(t *testing.T) {
 	refusals, notices := shippedGate(t, "openai-codex", "pi", "oh-omp", "codex", "opencode")
@@ -363,7 +363,7 @@ func TestShippedCodexOnAChatOnlyProviderIsNotRepointed(t *testing.T) {
 }
 
 // TestShippedViaOverABuiltInProviderRepointsNothing: a via over a provider the agent has built in
-// (docs/design/pi-codex-provider-shadowing.md OQ-3) gets no via row, so the via has no effect, and
+// (docs/reference/providers.md#bi-oq-3) gets no via row, so the via has no effect, and
 // the notice says which rule that is and the one way to route it anyway. It was a wire notice for
 // pi on openrouter until the ruling, when pi's derive still re-pointed its openrouter row. opencode
 // names its own provider for yolo's zai, the coding plan's.

@@ -1,6 +1,6 @@
 package entrypoint
 
-// builtinproviders_test.go pins docs/design/pi-codex-provider-shadowing.md OQ-3, ruled 2026-10-05
+// builtinproviders_test.go pins docs/reference/providers.md#bi-oq-3, ruled 2026-10-05
 // (the broad reading): yolo writes no model entry over any provider an agent has built in, and
 // the agent uses its own list. A BUILT-IN PROVIDER is that design's term: one an agent ships its
 // own client and model list for, under its own key. Each agent pack names its own in

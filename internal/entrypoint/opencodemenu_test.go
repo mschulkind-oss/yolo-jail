@@ -11,7 +11,7 @@ import "testing"
 // ONLY that provider is enabled, so opencode's menu stops offering the providers whose
 // credentials the gate now withholds from it. It rides the selection beside `model`, so a
 // deselect clears it with the model, and nothing selected writes none. zai's plan is opencode's
-// own zai-coding-plan (docs/design/pi-codex-provider-shadowing.md OQ-3), so that is the one
+// own zai-coding-plan (docs/reference/providers.md#bi-oq-3), so that is the one
 // provider enabled: the menu follows the selection to the provider opencode reaches it through.
 func TestOpencodeMenuFollowsTheSelectedProvider(t *testing.T) {
 	r := newPioencodeRender(t, credentialListJSON)

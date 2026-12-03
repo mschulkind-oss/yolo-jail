@@ -187,7 +187,7 @@ func TestHostCodexNativeSelectionUsesTheSelectedPackMetadata(t *testing.T) {
 // OPENCODE: one document in its variable, the selection's keys and the rows enabled_providers
 // names, merged over a value the user already set there, whose other keys are kept; a value that is
 // not a document is refused, never overwritten. A provider opencode has built in is named by its
-// own id and gets no row (pi-codex-provider-shadowing.md OQ-3): zai is its `zai-coding-plan`, and
+// own id and gets no row (docs/reference/providers.md#bi-oq-3): zai is its `zai-coding-plan`, and
 // llamacpp, which it has not built in, carries the row the merge is about.
 func TestHostLaunchSelectionHandsOpencodeOneDocumentMergedOverTheUsersOwn(t *testing.T) {
 	f := newSelectionFixture(t, "opencode", nil, nil, "llamacpp", "zai")

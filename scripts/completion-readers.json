@@ -5954,7 +5954,6 @@
 "docs/design/pack-files-for-agent-state.md",
 "docs/design/pack-manifests.md",
 "docs/design/per-session-profiles.md",
-"docs/design/pi-codex-provider-shadowing.md",
 "docs/design/pi-extension-store-builds.md",
 "docs/design/pi-host-openai-auth.md",
 "docs/design/pi-pack-extensions.md",

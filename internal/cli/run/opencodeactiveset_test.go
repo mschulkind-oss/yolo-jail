@@ -142,7 +142,7 @@ func TestOpencodesFlagAndKeyListRenderTheSame(t *testing.T) {
 		t.Fatalf("opencode.json is not JSON: %v\n%s", err, fromKey)
 	}
 	// Both are opencode's own providers, zai's plan its zai-coding-plan, so each is named by
-	// opencode's own id (docs/design/pi-codex-provider-shadowing.md OQ-3).
+	// opencode's own id (docs/reference/providers.md#bi-oq-3).
 	if got, _ := rendered["enabled_providers"].([]any); !reflect.DeepEqual(got, []any{"zai-coding-plan", "openrouter"}) {
 		t.Errorf("enabled_providers = %v, want [zai-coding-plan openrouter]\n%s", got, fromKey)
 	}

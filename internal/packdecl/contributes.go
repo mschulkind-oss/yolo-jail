@@ -1214,7 +1214,7 @@ type Contribution struct {
 	NeedsModelList []string `json:"needs_model_list,omitempty"`
 	// BuiltInProviders names the providers this program ships its own client and model list
 	// for, and which of them serves a yolo provider's plan where the name alone gets it wrong
-	// (docs/design/pi-codex-provider-shadowing.md OQ-3, ruled 2026-10-05: yolo writes no model
+	// (docs/reference/providers.md#bi-oq-3, ruled 2026-10-05: yolo writes no model
 	// entry over any provider an agent has built in, and the agent uses its own list). Core reads
 	// it for each derive's ctx.built_in_providers (packload.BuiltInProvidersFor), for the launch's
 	// profile line, which says the agent reaches the provider through its own client or cannot

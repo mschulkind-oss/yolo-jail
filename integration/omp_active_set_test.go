@@ -50,7 +50,7 @@ func TestOmpRunsOnEveryProviderOfItsSet(t *testing.T) {
 
 	// Both entries are omp's own providers, which it runs on its own client reading the same
 	// variables the keys above arrive in, so neither is a catalog row
-	// (docs/design/pi-codex-provider-shadowing.md OQ-3).
+	// (docs/reference/providers.md#bi-oq-3).
 	decoded, err := (codec.YAML{}).Decode(renderedSurface(t, dir, "oh-omp", "agent", "models.yml"))
 	if err != nil {
 		t.Fatalf("omp's models.yml is not YAML: %v", err)

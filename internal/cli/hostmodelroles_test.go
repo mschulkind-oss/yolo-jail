@@ -9,7 +9,7 @@ package cli
 import "testing"
 
 // kilo, a provider pi has none of its own for: on one pi has built in (zai, cerebras) pi uses its
-// own list, so its provider names no tier for it (docs/design/pi-codex-provider-shadowing.md OQ-3;
+// own list, so its provider names no tier for it (docs/reference/providers.md#bi-oq-3;
 // packload's builtinproviders_test.go pins that half).
 func TestHostLaunchCarriesTheAgentsOwnTiers(t *testing.T) {
 	// KILO_API_KEY is the kilo provider's key, so it lives in the private set (docs/reference/providers.md#the-two-env-sets-public-and-private).

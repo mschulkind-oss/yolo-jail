@@ -8,7 +8,7 @@ import (
 )
 
 // openai-codex is pi's BUILT-IN subscription provider, so pi's models.json must never carry a
-// row for it (docs/design/pi-codex-provider-shadowing.md OQ-1, OQ-2). packs/codex-auth declares
+// row for it (docs/reference/providers.md#bi-oq-1, #bi-oq-2). packs/codex-auth declares
 // an openai-responses endpoint on openai-codex, and a row written from it shadows pi's own
 // client, which then authenticates with the workspace's ambient OPENAI_API_KEY and gets 401s.
 // The exclusion is by NAME, as packs/codex/derive.lua does; every other reachable provider is

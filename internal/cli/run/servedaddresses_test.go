@@ -116,7 +116,7 @@ func TestMacosUserServesCodexsRefreshPointerAtThePortItsAdapterBinds(t *testing.
 
 // viaFixture is pi routed through the wire bridge by a user profile: pi, kilo and the bridge
 // selected, `pz` = kilo via wire-bridge, active for pi. userEnv carries kilo's key. kilo, not zai:
-// pi has zai built in (pi-codex-provider-shadowing.md OQ-3), so a via over it re-points nothing.
+// pi has zai built in (docs/reference/providers.md#bi-oq-3), so a via over it re-points nothing.
 func viaFixture(t *testing.T) ([]*packload.Pack, *jsonx.OrderedMap, func(*Options, *jsonx.OrderedMap)) {
 	t.Helper()
 	packs := []*packload.Pack{officialPack(t, "pi"), officialPack(t, "kilo"), officialPack(t, "wire-bridge")}

@@ -15,7 +15,7 @@ import (
 
 // openrouter, which opencode runs on its own client reading OPENROUTER_API_KEY itself. zai is not
 // the case any more: opencode serves zai's plan as its own zai-coding-plan, whose key the launch
-// relays as ZHIPU_API_KEY (docs/design/pi-codex-provider-shadowing.md OQ-3), so a key in the
+// relays as ZHIPU_API_KEY (docs/reference/providers.md#bi-oq-3), so a key in the
 // launching shell reaches it.
 func TestAKeyLeftInTheLaunchShellRefusesOpencodesLaunch(t *testing.T) {
 	requireJail(t)

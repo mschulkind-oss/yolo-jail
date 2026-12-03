@@ -19,7 +19,7 @@ import (
 
 // opencodeRowOf is the opencode provider id the derive writes yolo's provider under. zai's plan
 // is opencode's own zai-coding-plan, whose only row is a narrowed list's whitelist
-// (docs/design/pi-codex-provider-shadowing.md OQ-3).
+// (docs/reference/providers.md#bi-oq-3).
 var opencodeRowOf = map[string]string{"zai": "zai-coding-plan", "bedrock": "amazon-bedrock",
 	"openai-codex": "openai", "anthropic": "anthropic", "llamacpp": "llamacpp"}
 

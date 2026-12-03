@@ -210,7 +210,7 @@ func zaiNarrowedTo(t *testing.T, agent string, user map[string]packload.UserProf
 // catalog entry of the same id, so config rows add beside its models and cannot narrow; its
 // `whitelist` is the one lever, and it refuses every other model too, so it renders only while
 // the profile's switch is on (MM-D5). Off, the menu is not narrowed. zai's plan is opencode's own
-// zai-coding-plan (docs/design/pi-codex-provider-shadowing.md OQ-3), so the narrowed list is that
+// zai-coding-plan (docs/reference/providers.md#bi-oq-3), so the narrowed list is that
 // provider's whitelist alone, with no model entries and no row under zai; whether the ruling
 // reaches such a list at all is OQ-4's, open, and until it rules the narrowing stays.
 func TestOpencodeWhitelistsANarrowedList(t *testing.T) {
@@ -544,7 +544,7 @@ func TestPiNarrowedKiloListRegistersTheIdsItsRowSends(t *testing.T) {
 // not have built in through a models.json row, whose one api every registered model takes (the
 // extension's listApi reads the derive's before any catalog). kilo is such a provider.
 //
-// OPENROUTER IS ONE OF PI'S OWN (docs/design/pi-codex-provider-shadowing.md OQ-3), so it has no row
+// OPENROUTER IS ONE OF PI'S OWN (docs/reference/providers.md#bi-oq-3), so it has no row
 // and its narrowed list names no api: the extension takes each listed model's api from pi's own
 // catalog, which serves OpenRouter's Anthropic models on anthropic-messages and the rest on
 // openai-completions (pi 1.0.1's data/openrouter.json), so a list mixing the two is registered as

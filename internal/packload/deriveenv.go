@@ -164,7 +164,7 @@ func AgentEnv(packs []*Pack, providers *jsonx.OrderedMap, useProfiles map[string
 	// no yolo.env producer is still an agent whose children want its provider's tiers.
 	//
 	// A PROVIDER THE AGENT RUNS ON ITS OWN LIST NAMES NO MODEL FROM YOLO'S (RunsOwnList;
-	// docs/design/pi-codex-provider-shadowing.md OQ-3): the agent has it built in, so
+	// docs/reference/providers.md#bi-oq-3): the agent has it built in, so
 	// each role variable is composed as if the selection named no tier at all, which removes the
 	// ones another provider of the table names. A child reading YOLO_MODEL_FAST would otherwise
 	// be handed `<yolo name>/<yolo's id>`, which names a provider the agent may know by another

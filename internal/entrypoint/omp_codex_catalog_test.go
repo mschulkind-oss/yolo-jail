@@ -10,7 +10,7 @@ import (
 
 // openai-codex is one of oh-omp's BUILT-IN providers (its ChatGPT subscription client, with
 // its own OAuth login), so ~/.oh-omp/agent/models.yml must never carry a row for it
-// (docs/design/pi-codex-provider-shadowing.md OQ-1, OQ-2: an agent never derives catalog
+// (docs/reference/providers.md#bi-oq-1, #bi-oq-2: an agent never derives catalog
 // entries from a provider it natively implements). omp applies a models.yml row's baseUrl
 // and headers to the built-in provider's models of the same name, so a row redirects the
 // subscription client — pi's failure, in the fork that inherited pi's catalog.

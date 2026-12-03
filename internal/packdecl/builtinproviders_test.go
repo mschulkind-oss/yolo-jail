@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// `built_in_providers` is a program's fact (docs/design/pi-codex-provider-shadowing.md OQ-3,
+// `built_in_providers` is a program's fact (docs/reference/providers.md#bi-oq-3,
 // amended by docs/reference/providers.md OQ-PR3 / PR-D2): the names
 // decode as written, a plan names the program's own provider and the key it reads, `unserved`
 // names the yolo providers the program has a built-in name for on another plan and none for

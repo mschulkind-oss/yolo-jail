@@ -34,14 +34,14 @@ local opencodeSDK = {
 -- `openai-codex` (packs/codex-auth); opencode's is its own built-in `openai`, which its
 -- built-in ChatGPT login (CodexAuthPlugin, opencode 1.18.34) puts on the subscription whenever
 -- an `oauth` credential is stored under `openai`. That is opencode's NATIVE client for the
--- provider, so it is never catalogued as a yolo row (docs/design/pi-codex-provider-shadowing.md
--- OQ-1, OQ-2: recognized by name, as packs/pi and packs/codex do): no `npm`, no `baseURL`, no
+-- provider, so it is never catalogued as a yolo row (docs/reference/providers.md#bi-oq-1,
+-- #bi-oq-2: recognized by name, as packs/pi and packs/codex do): no `npm`, no `baseURL`, no
 -- via row. yolo's own opencode plugin (plugins/yolo-openai-auth.js) hands that client the
 -- broker's access token, so opencode never refreshes the token itself.
 local opencodeCodexProvider = "openai-codex"
 local opencodeOpenAIProvider = "openai"
 
--- OPENCODE'S OWN PROVIDERS (docs/design/pi-codex-provider-shadowing.md OQ-3, ruled 2026-10-05:
+-- OPENCODE'S OWN PROVIDERS (docs/reference/providers.md#bi-oq-3, ruled 2026-10-05:
 -- yolo writes no model entry over any provider an agent has built in, and the agent uses its own
 -- list). packs/opencode/pack.json's `built_in_providers` names them, and core hands the answer
 -- here as ctx.built_in_providers, keyed by yolo provider name: `{ id = <opencode's own id> }`
@@ -505,7 +505,7 @@ end
 -- said so and continued), opencode's `openai` provider would otherwise take an ambient
 -- OPENAI_API_KEY from the environment and send a ChatGPT-subscription request to the metered
 -- platform API on it, the subscription/platform-key crossing
--- docs/design/pi-codex-provider-shadowing.md §1 forbids. A config `options.apiKey` outranks the
+-- docs/reference/providers.md#the-built-in-provider-rulings (P1) forbids. A config `options.apiKey` outranks the
 -- environment's key in opencode's SDK options (provider.ts resolveSDK, 1.18.34), so the request
 -- fails instead, and the variable stays in the environment for every tool opencode runs.
 local opencodeCodexNoKey = "yolo-chatgpt-subscription-needs-the-shared-login"

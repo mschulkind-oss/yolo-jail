@@ -42,7 +42,7 @@ import (
 //
 // It is NAMED `zhipu`, a name neither agent has a provider of, because `zai` is one of
 // pi's and opencode's own providers, which their derives write no row for
-// (docs/design/pi-codex-provider-shadowing.md OQ-3; builtinproviders_test.go pins that).
+// (docs/reference/providers.md#bi-oq-3; builtinproviders_test.go pins that).
 // These cases pin the selection a catalogued provider gets, so the provider must be one
 // the derives catalogue. The same rename holds for the set and menu fixtures beside it.
 const zaiReachableJSON = `{"zhipu":{

@@ -112,8 +112,8 @@ func ViaRouteGate(packs []*packload.Pack, providers *jsonx.OrderedMap,
 		if len(pointers) == 0 {
 			why := ""
 			// A provider the agent has built in gets no via row by the ruling, so say which rule
-			// it is and the one way to route it anyway (docs/design/pi-codex-provider-shadowing.md
-			// OQ-3: yolo writes no model entry over a provider an agent has built in).
+			// it is and the one way to route it anyway (docs/reference/providers.md#bi-oq-3:
+			// yolo writes no model entry over a provider an agent has built in).
 			if own, builtIn := packload.BuiltInProviderFor(packs, agent, r.Provider); builtIn {
 				why = fmt.Sprintf(". %q is one of %s's own providers, and yolo writes no model "+
 					"entry over a provider an agent has built in, a via row included, so %s runs it "+

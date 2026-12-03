@@ -49,7 +49,7 @@
 // whose derive binds Amazon Bedrock needs it, so selecting that agent is what brings the
 // provider (docs/design/bedrock-plumbing.md OQ-BR9). `copilot-auth` is the same shape again,
 // a provider and profile with no endpoint and no key, which `copilot` needs and a user may
-// select without it (docs/design/pi-codex-provider-shadowing.md BI-D14). The three
+// select without it (docs/reference/providers.md#BI-D14). The three
 // `<agent>-auth` packs are named for the agent whose login they carry
 // (docs/reference/providers.md OQ-PE1). `guardrails` ships neither either: blocked-tool refusals and install
 // requirements (9caba669 moved the blocked tools out of core — core blocks nothing by

@@ -58,7 +58,7 @@ func TestOpencodeRunsOnEveryProviderOfItsSet(t *testing.T) {
 		t.Errorf("the launch must name opencode's set in order:\n%s", r.combined())
 	}
 	// zai's key also reaches opencode as ZHIPU_API_KEY, the name its own zai-coding-plan reads
-	// (docs/design/pi-codex-provider-shadowing.md OQ-3).
+	// (docs/reference/providers.md#bi-oq-3).
 	if !strings.Contains(r.stdout, "opencode zai=set router=set zhipu=set\n") {
 		t.Errorf("opencode's own environment must carry both entries' keys:\n%s", r.combined())
 	}

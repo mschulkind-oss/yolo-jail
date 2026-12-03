@@ -181,7 +181,7 @@ func TestPiOnASetWithBedrockSecondCatalogsItNatively(t *testing.T) {
 
 	rows, _ := r.piModels(t)["providers"].(map[string]any)
 	// zai is one of pi's own providers, so the primary gets no row and pi uses its own list
-	// (docs/design/pi-codex-provider-shadowing.md OQ-3).
+	// (docs/reference/providers.md#bi-oq-3).
 	if rows["zai"] != nil {
 		t.Errorf("the primary, pi's own zai, got a row: %v", rows["zai"])
 	}

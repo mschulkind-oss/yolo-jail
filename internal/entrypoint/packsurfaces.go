@@ -399,7 +399,7 @@ type surfaceSelection struct {
 	// BuiltInProviders is the providers this surface's agent implements itself, keyed by yolo
 	// provider name (packload.BuiltInProvidersFor, from the agent's own pack, by bin ownership)
 	// — ctx.built_in_providers. A derive writes no model entry under one of them
-	// (docs/design/pi-codex-provider-shadowing.md OQ-3).
+	// (docs/reference/providers.md#bi-oq-3).
 	BuiltInProviders map[string]luahook.BuiltInProvider
 	// ReadsSharedModels is whether this surface's agent reads a model file's shared form
 	// (packload.ReadsSharedModels, from the agent's own pack, by bin ownership) —

@@ -12,7 +12,7 @@ package integration
 //
 // zai is the provider under test because it is the shipped pairing both agents serve (it is the
 // one codex cannot speak — codex_selection_test.go), and since
-// docs/design/pi-codex-provider-shadowing.md OQ-3 (ruled 2026-10-05) both serve it through their
+// docs/reference/providers.md#bi-oq-3 (ruled 2026-10-05) both serve it through their
 // OWN provider: yolo writes no model entry over a provider an agent has built in. pi's own zai
 // already calls the coding plan; opencode's own `zai` is the metered API, so yolo's zai is its
 // own zai-coding-plan, which reads ZHIPU_API_KEY. This is that ruling's launch tier: pi's
@@ -132,7 +132,7 @@ func TestPiAndOpencodeSelectionFollowTheActiveProfile(t *testing.T) {
 		// models.json holds the providers table, settings.json holds the pair pi reads
 		// (packs/pi declares the two surfaces separately), so the guard reads the file the
 		// catalog actually lands in. zai is pi's own, so its catalog has NO zai row
-		// (docs/design/pi-codex-provider-shadowing.md OQ-3); llamacpp's row is the proof the
+		// (docs/reference/providers.md#bi-oq-3); llamacpp's row is the proof the
 		// composed table reached the derive.
 		piModels := readPioencodeSurface(t, dir, "pi", "agent", "models.json")
 		requireNotCataloged(t, piModels.raw, "providers", "zai", "pi models.json")
@@ -228,7 +228,7 @@ func TestPiAndOpencodeSelectionFollowTheActiveProfile(t *testing.T) {
 }
 
 // requireNotCataloged asserts the agent's model file has no row under id: a provider the agent
-// has built in gets none (docs/design/pi-codex-provider-shadowing.md OQ-3). A file with no table
+// has built in gets none (docs/reference/providers.md#bi-oq-3). A file with no table
 // at all holds no row.
 func requireNotCataloged(t *testing.T, raw map[string]any, tableKey, id string, what string) {
 	t.Helper()
