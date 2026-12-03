@@ -244,7 +244,8 @@ one is refused naming `yolo request repos <alias> github.com/OWNER/REPO`.
 
 The user config may name a repository too, `yolo allow repos infra github.com/acme/infra`, and
 give it a ceiling of its own, `[repos.infra.allow.github]`, which adds to the broad
-`[allow.github]` for that repository only.
+`[allow.github]` for every repository its `repo` line admits (exact identity or whole-segment
+wildcard) and is checked live in the broker ([project-config.md](project-config.md#named-repositories)).
 
 **Writable mounts.** `[allow.mounts] on_request = ["write"]` lets a project request a read-write
 mount; without it such a request is refused naming this line

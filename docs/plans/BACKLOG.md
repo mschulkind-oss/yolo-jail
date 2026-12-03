@@ -8,6 +8,39 @@ tags: [backlog, packs, composed-config]
 
 # Backlog — the one implementable list
 
+## Repository binding follow-ups
+
+Known non-widening gaps carried over when the repository-binding plan graduated into
+[`docs/reference/config/project-config.md`](../reference/config/project-config.md#named-repositories):
+
+- **Unsetting a named table's `repo` line ignores another file's `repo` line and the user target.**
+  `namedRepoLineUnsetRefusal` in `internal/cli/configeditverbs.go` refuses
+  `yolo config unset repos.<name>.repo` when the composed config holds requests under the name and
+  the clone has no remote of that name, without checking whether another workspace file still writes
+  `repos.<name>.repo` or handling a user-config target.
+- **The advice for an entry kept in a legacy JSONC file loops.** `notPlainRepoReason` in
+  `internal/configmigrate/reposbinding.go` offers `yolo request repos <alias> <host>/<path>` for a
+  pattern entry left in a JSONC file's `brokered` table, which `requestConvertFirst` refuses naming
+  `yolo config migrate`.
+- **The advice for a retired `requests.<source>.repos` entry stops one step short.**
+  `notPlainRepoReason` and `noHostReason` name `yolo config unset 'requests.<source>.repos[<n>]'`,
+  leaving the key present and still refused by `internal/config/readableallow.go` until
+  `yolo config migrate` runs again.
+- **An unqualified list written twice in one file is refused, not merged.** `place` in
+  `internal/configmigrate/lower.go` merges two writes of one key only for a named table's request
+  line; a legacy grant and a `requests.<source>.<capability>` list lowering to the same unqualified
+  key are reported as not converted (fails closed).
+- **A copied line can be credited to the wrong file.** Across multiple JSONC files, `place` records
+  the old key as written in the file being converted before `lowerRetainedRequests` adds the actual
+  writers.
+- **The named-request unset is TOML only.** `namedRepoUnset` returns early for any other format, so
+  `yolo config unset repos.<name>.requests.<source>.<capability>` on a JSONC file takes the generic
+  path.
+- **The read-withdrawal TLS test still passes on a time budget.**
+  `TestSelectedHTTPReadWithdrawalDuringPinnedTLSHandshakeCannotSend` in
+  `internal/callbroker/http_host_test.go` bounds both waits with 5 seconds and has no positive TLS
+  handshake witness (unlike its write counterpart).
+
 ## Restart readiness test waits on a time budget
 
 `TestARestartThatNeverBecomesReadyCountsAsADeath` (`internal/cli/run/hostdaemonsupervise_test.go`)

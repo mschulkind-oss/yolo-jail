@@ -7,7 +7,6 @@ planning-actions: none
 next: "Task 2: the cell tables in config, the invariant at load and the ceiling's cell tokens"
 depends-on:
   - github-write-scopes.md
-  - github-repository-binding-plan.md
 tags: [plan, github, broker, grants, config]
 summary: "Hand-off for the work kinds of github-write-scopes.md, after the repository-binding slice: Task 1 (the cell classifier and the working set's shipped defaults in the broker) is built; Tasks 2 to 7 build the cell tables, their resolution, the verbs, the hand-over request, the per-cell timed grant and the disclosure; Task 8 the repository-level grants of §7 and GW-D55's hard refusals (including OQ-GW16, settled as Option A by designer decision)."
 ---
@@ -26,7 +25,7 @@ the ceiling and the ask ([§2](github-write-scopes.md#2-the-ceiling-and-the-ask)
 ([§3](github-write-scopes.md#3-the-working-set)), the resolution ([§4](github-write-scopes.md#4-how-one-call-resolves)),
 the stops ([§5](github-write-scopes.md#5-every-stop-names-its-next-step)) and the repository-level grants
 ([§7](github-write-scopes.md#7-repository-level-grants-and-what-is-refused-outright)). Repository binding,
-the first slice, is built from [`github-repository-binding-plan.md`](github-repository-binding-plan.md).
+the first slice, is built and graduated into [Named repositories](../reference/config/project-config.md#named-repositories).
 
 **Precedence.** The design wins on behavior. The tree wins on fact, for cosmetic drift only. This
 file is advice and is the first thing to be wrong. **Stop and report, do not commit**, when: a red
@@ -87,7 +86,7 @@ seed names still pin the old line. Dropped or corrected:
 - **Timed entries per cell:** pack call brokers already key a timed entry by cell
   (`brokerstore.WorkingCallPrefix`, `IsCallKind`). Task 5 mirrors that.
 - **Repository resolution:** the cells of a named repository come through the same lowering as
-  its capability lines ([the binding plan](github-repository-binding-plan.md)); `BrokeredGrantKindsForRepo`
+  its capability lines ([Named repositories](../reference/config/project-config.md#named-repositories)); `BrokeredGrantKindsForRepo`
   is the scoped-ceiling read.
 - **Broker fixtures:** `workingSetBroker`, `serveGH`, `pending`, `hostGHFake` (with `issue` for an
   issue read) in `internal/ghbroker/workingset_test.go`, and `lastAudit` in `daemon_test.go`.

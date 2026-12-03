@@ -388,7 +388,8 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     review is done; its creation step needs the owner's authorization), [launch preparation](../design/launch-update-preparation-plan.md#runtime-2026-11-13)'s
     rootless acceptance (Darwin's is the Mac's), [pack brokers](../design/pack-brokers-http-plan.md)' rootless per-cell
     proof once a client is listed, the patched fork's rootless check, [forked programs' host-notch measurement](../reference/forked-programs-as-packs.md#host-notch-measurement) (rerun once the maintainer names the motivating fork and a native-addon build), [the in-jail nix root watcher](../reference/in-jail-nix-roots.md)'s
-    host-side observation and [the approval queue's real-host checks](../design/approval-experience/browser-trust-boundary.md).
+    host-side observation, [repository binding's rootless reachability and live GitHub authority](../reference/config/project-config.md#named-repositories)
+    (native macOS and agent delivery remain unmeasured there too), and [the approval queue's real-host checks](../design/approval-experience/browser-trust-boundary.md).
     A real Linux GPU host verifies [the graphics-driver tree](../reference/gpu-graphics.md#unverified-on-a-real-gpu-host) and tests Mesa 26.2.5 with it present.
 
 61. One live agent session per check, which no test may start: [the footer](../reference/agent-footer.md#what-has-and-has-not-been-observed),

@@ -3,7 +3,7 @@ package cli
 // requestrepos.go is the repository form of `yolo request` (GW-D77): `yolo request repos <alias>
 // <host>/<path> [--local]` declares a named repository for the project, and
 // `yolo request repos.<alias>.<broker> <capability> [resource]` requests a capability of a broker
-// on that repository (docs/design/github-repository-binding-plan.md, Task 5). `repos` is a word of
+// on that repository (docs/reference/config/project-config.md#named-repositories). `repos` is a word of
 // its own, read ahead of every source and pack, so it never reaches the broker lookup.
 
 import (

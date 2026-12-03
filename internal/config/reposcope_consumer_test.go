@@ -11,7 +11,7 @@ import (
 )
 
 // reposcope_consumer_test.go pins the consumers of a `[repos.<name>]` table that are not the
-// gate's producer (docs/design/github-repository-binding-plan.md, Task 2): the composed-config
+// gate's producer (docs/reference/config/project-config.md#named-repositories): the composed-config
 // census, the raw-scope roots of an edit's semantic check, the outside-writer refusal, and the
 // skip report, which names the scoped allow of a request under a name.
 
