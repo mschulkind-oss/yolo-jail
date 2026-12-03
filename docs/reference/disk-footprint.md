@@ -238,11 +238,12 @@ label's value is `yolo`, proving the image is yolo-built rather than identifying
 probe passes no `-a`, which would surface build intermediates the ruling does not cover.
 
 Apple Container uses `container image list --format json` and considers exact yolo-jail repository
-references only; optional owner-label widening is intentionally absent. It joins native
+references only; optional owner-label widening is intentionally absent
+([`image-retention.md`](image-retention.md#apple-container-image-pruning)). It joins native
 all-container JSON by the full image descriptor digest and, before each deletion, re-reads inventory
 and liveness and inspects the stored reference to verify its exact name and digest. Apple Container
 has no proven in-use delete veto, so any failed or ambiguous check skips deletion; the interval
-between the final check and deletion remains an unverified native-runtime race.
+between the final check and deletion remains an inherent native-runtime race.
 
 > [!WARNING]
 > **A label says "ours". It never says "not in use", and a removal needs both.** Podman's liveness
@@ -971,9 +972,13 @@ number; each is now one of the mechanisms above.
 - **Workspace-local bytes are in no inventory row.** Agent worktrees under
   `<workspace>/.claude/worktrees/` are on the same device and appear nowhere in `yolo stores`;
   whether that belongs to `yolo stores` or to nothing is undecided.
-- **Apple Container's image store now has a bounded native JSON/reference selector**, but its emitted
-  fixture shape and the reference-resolution race have not been verified on native hardware.
-  Optional owner-label widening is intentionally absent; only repository references are candidates.
+- **Apple Container's image store has a bounded native JSON/reference selector**
+  ([`image-retention.md`](image-retention.md#apple-container-image-pruning)). Apple Container
+  1.1.0's `image list`, `ls --all`, and `image delete` behavior was measured natively on
+  2026-10-29 ([`OQ-MT10`](../design/macos-native-tls.md#OQ-MT10)); `container image inspect`, the
+  external check-to-delete race, and a post-prune launch dropping a stale
+  `image-delivery/<id>.delivered.json` record remain unverified on native hardware. Optional
+  owner-label widening is intentionally absent; only repository references are candidates.
 - **Host wrappers written from a dev launcher name a reapable bundle.** `hostwrap.Running` falls
   back to the running executable when no PATH entry names it, which for a dev launcher is
   `dev-bundles/<bundle>/bin/yolo` ([development bundles](#development-bundles)). The fix is for

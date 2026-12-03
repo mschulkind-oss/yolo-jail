@@ -10,7 +10,7 @@ vantage:
 
 # Roadmap
 
-**Reconciled:** 2026-12-02.
+**Reconciled:** 2026-12-03.
 
 This page owns the order in which open work is taken up, and why. Each linked document owns its state, next step and
 gates; read it before starting, because a place on this list is not permission to build.
@@ -570,8 +570,10 @@ agent runs its witnesses on main; no branch or real account probe is implied.
    probe](../research/apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner).
    [The two-jail check](../research/macos-backend-performance.md#7-found-on-the-way-two-apple-container-jails-may-mount-one-ext4-disk)
    holds; the next `apple-container.yml` dispatch re-asks [the keeper's remaining Apple Container
-   runs](../design/jail-lifetime-last-session-wins.md#7-what-i-would-build-in-order), and someone at the runner Mac
-   upgrades `container` to 1.5.0 (its kernel prompt is interactive) before the VM-local probe.
+   runs](../design/jail-lifetime-last-session-wins.md#7-what-i-would-build-in-order), someone at the runner Mac
+   upgrades `container` to 1.5.0 (its kernel prompt is interactive) before the VM-local probe, and a native
+   post-prune launch clears [Apple Container image pruning](../reference/image-retention.md#apple-container-image-pruning)'s
+   owed reload witness (dropping a stale `image-delivery/<id>.delivered.json` record).
 
 4. The next `macos-user.yml` run confirms in CI what [a developer Mac ran](../design/macos-user-suite-on-a-developer-mac.md):
    the macos-user suite, [the bounded privilege lifecycle](../design/macos-user-privilege-lifecycle.md)'s narrow-sudo

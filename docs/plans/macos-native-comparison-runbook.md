@@ -339,7 +339,7 @@ yolo claude-auth status >"$W/status-off.txt" 2>&1; cat "$W/status-off.txt"
 
 ### Apple Container JSON and image prune
 
-Answers [OQ-MT10](../design/macos-native-tls.md#OQ-MT10), the native half of the [Apple Container image prune plan](../design/apple-container-image-prune-plan.md). Needs Apple Container started for the disposable account (`container system start`) with only yolo images in its store.
+Answers [OQ-MT10](../design/macos-native-tls.md#OQ-MT10), the native half of [Apple Container image pruning](../reference/image-retention.md#apple-container-image-pruning). Needs Apple Container started for the disposable account (`container system start`) with only yolo images in its store.
 
 ```zsh
 container --version

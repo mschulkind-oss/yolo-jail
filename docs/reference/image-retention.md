@@ -9,6 +9,7 @@ covers:
   - internal/prune/currentimages.go
   - internal/prune/autoreap.go
   - internal/prune/probes.go
+  - internal/prune/appleimages.go
   - internal/prune/prunecmd.go
   - internal/cli/run/currentimage.go
   - internal/image/image.go
@@ -26,10 +27,16 @@ summary: "What a reap may delete, and on what evidence. A container image's reap
 **Status:** CURRENT as of 2026-09-24, verified against `f491d192`. The sections from
 [a GC is safe at any moment](#a-gc-is-safe-at-any-moment) to [owed host steps](#owed-host-steps)
 were graduated from the plan `storage-lifecycle.md` on 2026-10-16 and checked against
-`8e65f3444`. MEASURED 2026-09-30, from a jail on the maintainer's host: the store path behind
-the jail's `/bin/git` listed two `build/roots/<sha16>` image roots. UNMEASURED: the bounded store
-GC against a real host store, and a forced low-space GC with a jail up ([owed host
-steps](#owed-host-steps)).
+`8e65f3444`. [Apple Container image pruning](#apple-container-image-pruning) was graduated from
+`apple-container-image-prune-plan.md` on 2026-12-03 and checked against `d6e0b8df6`. MEASURED
+2026-09-30, from a jail on the maintainer's host: the store path behind the jail's `/bin/git`
+listed two `build/roots/<sha16>` image roots. MEASURED 2026-10-29 natively on Apple Container
+1.1.0: `image list`, `ls --all`, and `image delete` parsed and removed three superseded `yolo-jail`
+tags while keeping `latest`, the running container's image, and non-yolo images
+([`OQ-MT10`](../design/macos-native-tls.md#OQ-MT10)). UNMEASURED: the bounded store GC against a
+real host store, a forced low-space GC with a jail up ([owed host steps](#owed-host-steps)),
+independent native `container image inspect`, and a post-prune Apple Container launch dropping a
+stale `image-delivery/<id>.delivered.json` record and reloading.
 
 yolo reclaims two different kinds of bytes, and confusing them once destroyed four running
 jails. A **container image** in the runtime's own storage backs running containers: removing one
@@ -53,7 +60,7 @@ So the reapers ask two questions, and the whole of this document follows from th
 | The GC-root reaper and its retention horizon | `internal/prune` (`PruneOrphanImageRoots`, `ImageRootRetention`) |
 | Mapping a running container's image to its GC root, and the store GC's refusal | `internal/prune` (`liveimageroots.go`) |
 | The stock record: which store path a stock tag names | `internal/image` (`stockimage.go`) |
-| The image reaper, its liveness veto and its decline vocabulary | `internal/prune` (`PruneOldImages`, `ImageReapDecline`, `probes.go`) |
+| The image reaper, its liveness veto and its decline vocabulary | `internal/prune` (`PruneOldImages`, `ImageReapDecline`, `probes.go`, `appleimages.go`) |
 | The per-workspace current-image pointers | `internal/prune` (`currentimages.go`), `internal/cli/run` (`currentimage.go`) |
 | The debounced automatic pass | `internal/prune` (`AutoReapOldImages`, `DueForAutoImageReap`) |
 | The load sentinel itself — writer, reader, cap | `internal/image` (`AddLoadedPath`, `ReadLoadedPaths`) |
@@ -152,12 +159,55 @@ Four properties of the pointers, each of which a plausible change would get wron
   every kept image also holds the base in place.
 
 **Liveness comes from the runtime, and removal does not force.** On Podman the container listing yields
-image IDs and the plain `rmi` is a second in-use veto. Apple Container uses its native JSON image and
-all-container listings, joins on the full descriptor digest, and deletes by the stored reference.
-Because Apple Container does not provide a proven in-use deletion veto, every Apple delete re-reads
-both listings and inspects the exact reference immediately before applying it; an unreadable or
-changed binding skips that delete. The remaining race between that check and the runtime delete is a
-native-runtime risk, not something source-derived fixtures settle.
+image IDs and the plain `rmi` is a second in-use veto. Apple Container uses its own native JSON
+protocol and guarded recheck, detailed below.
+
+### Apple Container image pruning
+
+<a id="apple-container-image-pruning"></a>
+
+Apple Container lacks Podman's `images --format`, `ps --format`, and `rmi` grammar, so
+`PruneOldImages` dispatches `container` to `pruneAppleOldImages` (`internal/prune/appleimages.go`),
+shared by both manual `yolo prune` (`RunPrune`) and automatic housekeeping
+(`AutoReapOldImagesGuarded`).
+
+- **Inventory and ownership:** `container image list --format json` returns a JSON array of records
+  carrying `configuration.name` (stored reference) and `configuration.descriptor.digest` (full
+  `sha256:` OCI digest). An empty JSON array (`[]`) is known empty; `null`, scalars, missing
+  identity fields, malformed digests, or duplicate references with conflicting digests are unknown
+  and decline the sweep (`DeclineImagesUnreadable`). Repository matching admits only exact
+  `yolo-jail`, `localhost/yolo-jail`, and Apple's normalized `docker.io/library/yolo-jail` — never
+  prefix or suffix lookalikes. Optional owner-label widening is intentionally absent.
+- **Liveness:** `container ls --all --format json` inspects every container (yolo and foreign) and
+  collects both `configuration.image.descriptor.digest` and `configuration.image.reference`.
+  Matching joins on the full descriptor digest (never platform `variants[].digest` or mutable tag
+  alone) and on the stored reference; any unreadable or malformed container list declines the sweep
+  (`DeclineRuntimeUnreachable`). Every alias sharing a protected or in-use digest is preserved.
+- **Guarded deletion:** Removal calls non-force `container image delete <stored-ref>` (never
+  `--all`). Unlike Podman's `rmi`, Apple Container's delete has no proven in-use backstop and runs
+  global orphan cleanup. Inside `Guard.Do` (preserving automatic pointer/load recheck), each apply
+  re-reads `container image list --format json`, re-reads `container ls --all --format json`, and
+  runs `container image inspect <stored-ref>` to confirm the single-element JSON still binds the
+  exact reference and digest. Any unreadable, unknown, or changed binding skips deletion; a failed
+  delete is not reported successful. The external race between that final check and the runtime
+  delete remains an inherent native-runtime risk, not something source-derived fixtures prove away.
+
+**Measured and owed:** Measured natively on Apple Container 1.1.0 on 2026-10-29
+([`OQ-MT10`](../design/macos-native-tls.md#OQ-MT10),
+[Mac evidence](../design/macos-native-tls.md#mac-evidence-witness-run)): `image list` and
+`ls --all` JSON parsed through the reader, and dry-run plus `--apply` removed three superseded
+`yolo-jail` tags while keeping `latest`, the running container's image, and every non-yolo image.
+Still owed:
+
+1. **Post-prune reload on Apple Container:** observe that a launch after a prune drops the stale
+   `image-delivery/<id>.delivered.json` record and reloads the image (pinned on Linux in
+   `6b0e53ed4`; not yet observed on Apple Container).
+2. **Native `container image inspect`:** 1.1.0 `image list`, `ls --all`, and `image delete` were
+   observed natively; `inspect` was not separately captured.
+3. **Reference-veto test backlog:** add independent production-caller cases in
+   `internal/prune/appleimages_test.go` where a live container retains the same stored image
+   reference with a different descriptor digest, for both initial selection and guarded fresh
+   recheck (existing tests protect via digest without independently exercising the reference veto).
 
 ## GC-root retention — age, except under a running image
 
