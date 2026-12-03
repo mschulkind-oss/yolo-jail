@@ -85,23 +85,13 @@ func packMap(args []string, out, errw io.Writer) int {
 }
 
 func loadSelectedPacksForDirMap(errw io.Writer) ([]*packload.Pack, error) {
-	entries, err := config.LoadPacks(func(msg string) {
-		if errw != nil {
-			fmt.Fprintf(errw, "Warning: %s\n", msg)
-		}
-	})
-	if err != nil {
-		return nil, err
+	sel := selectHostPacks(func(e config.PackEntry) (*packload.Pack, error) {
+		return resolveConfiguredPackWithSpec(e, hostPackResolveSpec(true))
+	}, config.UserScopeSelection())
+	if sel.loadErr != nil {
+		return nil, sel.loadErr
 	}
-	var packs []*packload.Pack
-	for _, e := range entries {
-		p, rerr := resolveConfiguredPackWithSpec(e, hostPackResolveSpec(true))
-		if rerr != nil || p == nil {
-			continue
-		}
-		packs = append(packs, p)
-	}
-	return packs, nil
+	return sel.packs, nil
 }
 
 func dirmapEnvFromOS(decls dirmap.Decls, packs []*packload.Pack) map[string]string {

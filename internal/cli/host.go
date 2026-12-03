@@ -4464,7 +4464,7 @@ func noteHostOmittedWorkspacePacks(errw io.Writer) {
 		return
 	}
 	userNames := map[string]bool{}
-	if entries, err := config.LoadPacks(func(string) {}); err == nil {
+	if entries, _, err := config.LoadPackEntries(); err == nil {
 		for _, e := range entries {
 			if e.Implicit || e.ByDefault {
 				continue

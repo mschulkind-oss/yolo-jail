@@ -1797,8 +1797,8 @@ func applySealed(out, errw io.Writer, color bool) int {
 		for _, r := range refusals {
 			pr.Printf("  [red]✗[/red] %s", r)
 		}
-		if packs, perr := config.LoadPacks(nil); perr == nil {
-			for _, rh := range declaredReadsHostSurfaces(packs) {
+		if entries, _, perr := config.LoadPackEntries(); perr == nil {
+			for _, rh := range declaredReadsHostSurfaces(entries) {
 				pr.Printf("  [green]✓[/green] declared readsHost: %s ← %s [dim](pack %s)[/dim]",
 					richtext.Escape(rh.Surface), richtext.Escape(rh.Path), richtext.Escape(rh.Pack))
 			}
@@ -1806,8 +1806,8 @@ func applySealed(out, errw io.Writer, color bool) int {
 		return 1
 	}
 	pr.Printf("[green]sealed[/green] — the environment is assembled only from declared inputs.")
-	if packs, perr := config.LoadPacks(nil); perr == nil {
-		for _, rh := range declaredReadsHostSurfaces(packs) {
+	if entries, _, perr := config.LoadPackEntries(); perr == nil {
+		for _, rh := range declaredReadsHostSurfaces(entries) {
 			pr.Printf("  [green]✓[/green] declared readsHost: %s ← %s [dim](pack %s)[/dim]",
 				richtext.Escape(rh.Surface), richtext.Escape(rh.Path), richtext.Escape(rh.Pack))
 		}

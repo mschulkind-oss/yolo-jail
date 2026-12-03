@@ -140,6 +140,9 @@ func hashTree(t *testing.T, root string) string {
 	// Nor is the previous host launch's record its launch log compares against
 	// (run.HostLaunchStateDir), which every `yolo host --` that composes rewrites.
 	launches := filepath.Join(paths.GlobalStorage(), "host-launches")
+	// Nor is the host-run audit log (US-D7), which every `yolo host --` appends to before
+	// launching or refusing.
+	hostRunsLog := paths.HostRunsLogPath()
 	var lines []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -147,6 +150,9 @@ func hashTree(t *testing.T, root string) string {
 		}
 		if (p == store || p == logs || p == launches) && d.IsDir() {
 			return filepath.SkipDir
+		}
+		if p == hostRunsLog {
+			return nil
 		}
 		rel, _ := filepath.Rel(root, p)
 		info, err := os.Lstat(p)
