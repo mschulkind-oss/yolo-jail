@@ -56,12 +56,12 @@ func TestTwoPacksClaimingOneAgentNameAcrossKindsIsACollision(t *testing.T) {
 		t.Errorf("Packs = %q, want both claimants sorted", got)
 	}
 	for _, want := range []string{
-		"claude-official (program)",         // which pack, through which field
-		"claude-matt-fork (briefing.agent)", // ditto, and the other field
-		"exactly ONE owning pack",           // the rule
-		"-p claude=<profile>",               // one consumer of the name
-		"agents: [\"claude\"]",              // the other
-		"cannot both be the claude pack",    // the remedy
+		"claude-official (program)",        // which pack, through which field
+		"claude-matt-fork (slot:briefing)", // ditto, and the other field
+		"exactly ONE owning pack",          // the rule
+		"-p claude=<profile>",              // one consumer of the name
+		"agents: [\"claude\"]",             // the other
+		"cannot both be the claude pack",   // the remedy
 	} {
 		if !strings.Contains(c.Reason, want) {
 			t.Errorf("reason missing %q — an author hitting this has four kinds and two\n"+

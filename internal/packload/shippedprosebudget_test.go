@@ -79,9 +79,9 @@ func TestEveryShippedPacksProseFitsItsBudgetPerDestination(t *testing.T) {
 	shipped := materializedShippedPacks(t)
 	var dests []briefingDest
 	for _, p := range shipped {
-		for _, c := range p.Decl.Contributions() {
-			if c.Kind == packdecl.KindBriefing && c.Agent != "" && c.Into != "" {
-				dests = append(dests, briefingDest{agent: c.Agent, into: c.Into})
+		for _, s := range p.Decl.Slots() {
+			if s.EffectiveAccepts() == packdecl.AcceptsBriefing && s.Agent != "" && s.Into != "" {
+				dests = append(dests, briefingDest{agent: s.Agent, into: s.Into})
 			}
 		}
 	}

@@ -53,8 +53,8 @@ func TestShippedAgentPacksDeclareTheirProjectSkillDirs(t *testing.T) {
 	seen := map[string]bool{}
 	for _, p := range packload.Embedded() {
 		dest := false
-		for _, c := range p.Decl.Contributions() {
-			if c.Kind == packdecl.KindSkills && c.Agent != "" {
+		for _, s := range p.Decl.Slots() {
+			if s.EffectiveAccepts() == packdecl.AcceptsSkills && s.Agent != "" {
 				dest = true
 			}
 		}

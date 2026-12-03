@@ -14,22 +14,22 @@ import (
 func TestOnlyTheClaudePackDeclaresAMeasuredBriefingLimit(t *testing.T) {
 	found := false
 	for _, p := range materializedShippedPacks(t) {
-		for _, c := range p.Decl.Contributions() {
-			if c.WarnsAboveChars == nil {
+		for _, s := range p.Decl.Slots() {
+			if s.WarnsAboveChars == nil {
 				continue
 			}
-			if p.Name == "claude" && c.Kind == packdecl.KindBriefing && c.Into == ".claude/CLAUDE.md" {
+			if p.Name == "claude" && s.EffectiveAccepts() == packdecl.AcceptsBriefing && s.Into == ".claude/CLAUDE.md" {
 				found = true
-				if *c.WarnsAboveChars != 40000 {
+				if *s.WarnsAboveChars != 40000 {
 					t.Errorf("the claude pack declares warns_above_chars = %d; Claude Code 2.1.323 was "+
 						"measured to warn above 40,000 characters (docs/reference/agent-briefings.md#budgets-and-the-size-line)",
-						*c.WarnsAboveChars)
+						*s.WarnsAboveChars)
 				}
 				continue
 			}
 			t.Errorf("shipped pack %s declares warns_above_chars = %d on %q; only a MEASURED limit is "+
 				"declared (docs/reference/agent-briefings.md BD-D10). Record the measurement in that "+
-				"document's table of what each agent does with a long file first, then allow it here", p.Name, *c.WarnsAboveChars, c.Into)
+				"document's table of what each agent does with a long file first, then allow it here", p.Name, *s.WarnsAboveChars, s.Into)
 		}
 	}
 	if !found {

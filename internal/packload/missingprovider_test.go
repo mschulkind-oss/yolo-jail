@@ -261,13 +261,14 @@ func TestAProviderNothingDeclaresRefuses(t *testing.T) {
 // null: the user took the provider out, and the profile selecting it would compose nothing.
 func TestAProviderTheUserDroppedRefuses(t *testing.T) {
 	user := jsonx.NewOrderedMap()
-	user.Set("openai-codex", nil)
-	_, err := agentEnvAt(t, notches[0], embeddedNamed(t, "codex", "codex-auth"), user, nil, "codex", "codex")
+	user.Set("zai", nil)
+	userProfiles := map[string]UserProfile{"zai": {Provider: "zai"}}
+	_, err := agentEnvAt(t, notches[0], embeddedNamed(t, "codex", "zai"), user, userProfiles, "codex", "zai")
 	var mp *MissingProviderError
-	if !errors.As(err, &mp) || mp.Dropped != "codex-auth" {
-		t.Fatalf("err = %v, want *MissingProviderError naming openai-auth as the dropped provider's pack", err)
+	if !errors.As(err, &mp) || mp.Dropped != "zai" {
+		t.Fatalf("err = %v, want *MissingProviderError naming zai as the dropped provider's pack", err)
 	}
-	if !strings.Contains(err.Error(), "Remove the `providers.openai-codex` null entry") {
+	if !strings.Contains(err.Error(), "Remove the `providers.zai` null entry") {
 		t.Errorf("the refusal must name the null: %v", err)
 	}
 }
