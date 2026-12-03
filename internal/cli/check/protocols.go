@@ -168,7 +168,7 @@ func protocolPairingGap(packs []*packload.Pack, merged *jsonx.OrderedMap, served
 		errs = append(errs, "This launch will be REFUSED: "+
 			strings.TrimSuffix(refusal.Error(), "\n"))
 	}
-	// THE ACTIVE SETS (docs/design/active-provider-sets.md): the set's own rules, then every
+	// THE ACTIVE SETS (docs/reference/providers.md): the set's own rules, then every
 	// entry after the primary pairing as the primary does, the launch's refusals predicted in
 	// its words.
 	sets := packload.ProfileSets(config.ConfigProfileSets(merged, packs))

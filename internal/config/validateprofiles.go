@@ -63,7 +63,7 @@ func validateUseProfilesRetired(config *jsonx.OrderedMap, errs, warns *[]string)
 // agent's), or an object of CLI name → profile name, list or null, with "*" for every agent it
 // does not name.
 //
-// A LIST is an agent's ACTIVE SET (docs/design/active-provider-sets.md OQ-AP1, ruled
+// A LIST is an agent's ACTIVE SET (docs/reference/providers.md OQ-AP1, ruled
 // 2026-09-29; the doc coins the term): the profiles it runs on, in order, its first entry where
 // a fresh session starts. A list NAMED at an agent whose pack does not declare provider_sets is
 // refused (OQ-AP2). The string form, the top-level list and "*" name no agent, so a list there

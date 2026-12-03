@@ -8,6 +8,17 @@ tags: [backlog, packs, composed-config]
 
 # Backlog — the one implementable list
 
+## Several via routes per agent
+
+Deferred on 2026-12-03 when `active-provider-sets.md` graduated into
+[`providers.md`](../reference/providers.md#an-active-set-several-profiles-for-one-agent). Today an
+active set allows a `via` or carried entry only as its first entry
+([AP-D7](../reference/providers.md#AP-D7), [AP-D9](../reference/providers.md#AP-D9),
+[AP-D18](../reference/providers.md#AP-D18)), because the wire bridge publishes one via route per
+agent (`/agent/<agent>/`) whose upstream is the primary's provider. Adding per-provider via routes
+(`/agent/<agent>/<provider>/`) waits on a user asking for two via or carried entries in one active
+set.
+
 ## Repository binding follow-ups
 
 Known non-widening gaps carried over when the repository-binding plan graduated into

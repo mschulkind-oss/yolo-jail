@@ -1432,7 +1432,7 @@ const notSetGap = "is not set in this launch's environment"
 
 // ProviderCredentialGapsIn is ProviderCredentialGaps over the credential gate's own answer: the
 // providers it demands are the gate's SelectedProviders — every entry of every active set
-// (docs/design/active-provider-sets.md §4.5) — and a fact about a provider that is a later entry
+// (docs/reference/providers.md §4.5) — and a fact about a provider that is a later entry
 // of some agent's set names that entry, its position and the agent (CredentialScope.SetPosition),
 // so `-p pi=zai,openrouter` with no OPENROUTER_API_KEY says openrouter is second in pi's set
 // rather than leaving the reader to wonder why a provider pi does not start on is required.

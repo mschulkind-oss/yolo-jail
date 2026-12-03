@@ -83,7 +83,7 @@ const (
 	// this list existed.
 	contractAgentEnvFiles = "agent-env-files"
 	// contractProfileSets: the jail's boot reads a YOLO_USE_PROFILES value that is a LIST, an
-	// agent's active set (docs/design/active-provider-sets.md AP-D8), and hands the whole set to
+	// agent's active set (docs/reference/providers.md AP-D8), and hands the whole set to
 	// its derives as ctx.active_set. An older boot lowers a list to no selection at all, so an
 	// agent on a set would start with none of it. No legacy inference: a jail that predates the
 	// tag list predates sets too.

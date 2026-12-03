@@ -181,7 +181,7 @@ func runKnownFlags() []string {
 // manifest), so a value containing "=" is unambiguously the pair grammar and a
 // name can never collide with it.
 //
-// A LIST (docs/design/active-provider-sets.md OQ-AP1) is carried into run.Options as the
+// A LIST (docs/reference/providers.md OQ-AP1) is carried into run.Options as the
 // comma-joined entries the parser checked — the value's own spelling, split back by
 // packload.SplitProfileList, the one reading a name without commas allows. A later pair for
 // the same CLI replaces its whole list, as a later pair always replaced its one name.

@@ -531,7 +531,7 @@ func parseHostExecFlags(args []string, errw io.Writer) (hostExecFlags, bool) {
 // pair's. envVerb says the value came from `yolo host env`, whose agent is --agent's, so the
 // refusal spells that verb's launch.
 //
-// A LIST (docs/design/active-provider-sets.md OQ-AP1) comes back comma-joined, the spelling
+// A LIST (docs/reference/providers.md OQ-AP1) comes back comma-joined, the spelling
 // run.Options carries it in: a bare `-p zai,openrouter` or a pair `-p pi=zai,openrouter`. Which
 // lists this one agent may hold is the composition's to decide (packload.ProfileSetProblems),
 // and a typed bare list is narrowed, for an agent whose pack declares no provider_sets, by
@@ -1745,7 +1745,7 @@ type hostComposition struct {
 	// command's entry in the config `profile` key — "" when none. The remedy says the -p it names replaces
 	// it (remedyAction). For an active set it is the set's primary.
 	profile string
-	// set is the command's whole active set (docs/design/active-provider-sets.md), profile
+	// set is the command's whole active set (docs/reference/providers.md), profile
 	// first; nil when profile is "".
 	set []string
 	// bareList is the config key's BARE list when it reached this command narrowed to its first
@@ -1871,7 +1871,7 @@ func (c *hostComposition) profileLines() []string {
 	deselect := func(agent, _ string) string {
 		return config.HostProfileDeselection(key, c.typedProfile != "", len(c.configuredSet) > 0, agent)
 	}
-	// Over the agent's whole ACTIVE SET (docs/design/active-provider-sets.md): every entry says
+	// Over the agent's whole ACTIVE SET (docs/reference/providers.md): every entry says
 	// where it landed, beside the set's own line and the key's bare-list note.
 	for _, d := range packload.ProfileDisclosures(packload.ProfileDisclosureInput{
 		Table: table, Sets: sets, Packs: c.packs, Resolved: c.resolved, Providers: c.providers,
@@ -2159,7 +2159,7 @@ func (c *hostComposition) processHolds() (inherited, composed func(string) bool)
 // one the named command can run on (runsOn, ES-D10), so the line never names a launch that
 // refuses.
 //
-// AN AGENT HOLDING AN ACTIVE SET keeps it (docs/design/active-provider-sets.md AP-D19): when
+// AN AGENT HOLDING AN ACTIVE SET keeps it (docs/reference/providers.md AP-D19): when
 // its pack declares provider_sets and this launch selected a profile, the remedy ADDS the first
 // candidate profile whose widened set composes (widenedSet, runsOnSet) — `yolo host -p
 // pi=zai,openrouter,cerebras -- pi`, the pair form, which replaces pi's set whole for the launch
@@ -2741,7 +2741,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 	// disagree. Over the packs because the config key's "*" (or its string form) reaches the
 	// agent only when a selected pack installs it, as a bare -p reaches a jail's CLIs.
 	//
-	// The agent's ACTIVE SET (docs/design/active-provider-sets.md §4.9): a typed -p list, or its
+	// The agent's ACTIVE SET (docs/reference/providers.md §4.9): a typed -p list, or its
 	// `profile` value, a name or a list. profileName is its primary, the one every fold written
 	// before sets reads. A BARE list in the key (its string or list form, or "*") reaches an agent
 	// whose pack declares no provider_sets as its first entry alone (OQ-AP3), said on the launch.
@@ -3006,7 +3006,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 	// (run.PlanHostDoorways). So the gate composes the pointer at that address and scopes the
 	// token to this agent, as a jail's gate does for its jail daemon. A front door that runs no
 	// process plans none, and its reason rides the served set into the "Not set" line.
-	// Over the agent's whole ACTIVE SET (docs/design/active-provider-sets.md AP-P1): a Bedrock
+	// Over the agent's whole ACTIVE SET (docs/reference/providers.md AP-P1): a Bedrock
 	// entry anywhere in pi's set asks for aws-auth's doorway as a Bedrock primary does.
 	// A clientless agent the via trigger's service carries is that doorway's client through the
 	// service (HS-D32), so its platform asks for the doorway as a client's would.
@@ -4017,7 +4017,7 @@ func hostAgentProfile(cfg *jsonx.OrderedMap, packs []*packload.Pack, agent, type
 // refused by the launch that composes it, never dropped here. With agent "" (a verb that
 // launches nothing: `yolo host apply`, the footer, the overlay gate) it is the key alone.
 //
-// A value is the agent's ACTIVE SET (docs/design/active-provider-sets.md): a typed list (the
+// A value is the agent's ACTIVE SET (docs/reference/providers.md): a typed list (the
 // comma-joined entries hostProfileFor checked) replaces the agent's whole set (AP-D4), and a
 // set of one crosses as the plain string it always did.
 func effectiveHostProfiles(cfg *jsonx.OrderedMap, packs []*packload.Pack, agent, typed string) *jsonx.OrderedMap {

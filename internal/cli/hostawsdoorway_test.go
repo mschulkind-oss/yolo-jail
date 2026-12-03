@@ -631,7 +631,7 @@ func TestHostRefusesWhenTheDoorwayCannotStart(t *testing.T) {
 	}
 }
 
-// OVER THE ACTIVE SET (docs/design/active-provider-sets.md AP-P1): pi on [zai, bedrock], Bedrock
+// OVER THE ACTIVE SET (docs/reference/providers.md AP-P1): pi on [zai, bedrock], Bedrock
 // its second entry, asks for the doorway as pi on bedrock does, so the launch opens it and pi
 // reaches the host service's credential through it. Planning the doorways over the primary
 // alone (zai, no platform) opens none, and pi's Bedrock entry starts with no credential.

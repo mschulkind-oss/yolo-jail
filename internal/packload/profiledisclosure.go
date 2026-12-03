@@ -6,7 +6,7 @@ package packload
 // DECLARE it and, for each agent the profile table keys to that name, the provider its selection
 // resolved to and HOW that agent reaches it at this notch; then ONE warning line naming every
 // agent the selection reaches nothing for, with why and the fix for each (OQ-PP3, answered by
-// docs/design/active-provider-sets.md OQ-AP3: a bare `-p X` names, on one launch line, each agent
+// docs/reference/providers.md OQ-AP3: a bare `-p X` names, on one launch line, each agent
 // it does not reach, and never refuses), and one line per agent it delivers no credential to.
 //
 // WHY PER AGENT. The line used to name every selected pack as having RECEIVED the name, which
@@ -36,7 +36,7 @@ import (
 // composed provider table the credential gate composed it against.
 type ProfileDisclosureInput struct {
 	Table map[string]string
-	// Sets is each agent's whole ACTIVE SET (ProfileSets; docs/design/active-provider-sets.md),
+	// Sets is each agent's whole ACTIVE SET (ProfileSets; docs/reference/providers.md),
 	// Table's values being their first entries. When given, every name ANY set lists gets its
 	// line and each agent holding it is answered for it, so a later entry says where it landed
 	// as the primary does (the design's §6: "the launch disclosure … print each agent's set in
@@ -548,7 +548,7 @@ func credentialWarning(in ProfileDisclosureInput, agent, profile, provider, carr
 }
 
 // ActiveSetLines is one line per agent holding an ACTIVE SET of more than one profile
-// (docs/design/active-provider-sets.md), agents in name order, naming the set in its order and
+// (docs/reference/providers.md), agents in name order, naming the set in its order and
 // which entry a fresh session starts on — the reading the risk table asks the launch to show
 // before anything runs, since `pi=zai,codex` names a CLI and a profile in one value. Nil when
 // every set has one entry, so a launch with none prints what it always printed.

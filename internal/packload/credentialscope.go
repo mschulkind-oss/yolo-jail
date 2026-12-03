@@ -57,7 +57,7 @@ type ScopeInput struct {
 	Providers *jsonx.OrderedMap
 	// Profiles is the CLI-keyed effective selection (ProfileTable): each agent's primary.
 	Profiles map[string]string
-	// Sets is each agent's whole ACTIVE SET (ProfileSets; docs/design/active-provider-sets.md
+	// Sets is each agent's whole ACTIVE SET (ProfileSets; docs/reference/providers.md
 	// §4.5), when the launch selects one: every entry's claimed key reaches that agent, and only
 	// that agent. Its first entry must be the agent's Profiles entry. Nil, or an agent it does
 	// not name, reads that agent's set as its one Profiles entry, which is every launch whose
@@ -222,7 +222,7 @@ type AgentDelivery struct {
 	Profile  string
 	Provider string
 	// Set is the agent's whole active set, the primary first, and Providers, index for index,
-	// the provider each entry resolves to (docs/design/active-provider-sets.md §4.5). A set of
+	// the provider each entry resolves to (docs/reference/providers.md §4.5). A set of
 	// one is Profile and Provider alone; a grant-only process has neither.
 	Set       []string
 	Providers []string
@@ -825,7 +825,7 @@ func (s *CredentialScope) receives(provider, name string) bool {
 }
 
 // receivesAny is receives over an active set: an agent may see a claimed name when ANY
-// provider of its set claims it (docs/design/active-provider-sets.md §4.5, "each entry's claimed
+// provider of its set claims it (docs/reference/providers.md §4.5, "each entry's claimed
 // key reaches that agent, and only that agent"). An empty set receives the unclaimed names only.
 func (s *CredentialScope) receivesAny(providers []string, name string) bool {
 	if len(providers) == 0 {
@@ -1347,7 +1347,7 @@ func (s *CredentialScope) DisclosureWith(notes DisclosureNotes) []string {
 	if len(order) == 0 && len(envSetLines) == 0 {
 		return nil
 	}
-	// IN SET ORDER (docs/design/active-provider-sets.md §4.5): when an agent holds a set of more
+	// IN SET ORDER (docs/reference/providers.md §4.5): when an agent holds a set of more
 	// than one, each entry's key is named in the order the set lists its provider, so pi's
 	// `zai, openrouter` discloses ZAI_API_KEY before OPENROUTER_API_KEY whatever order
 	// env_sources hydrated them in. Stable, so a launch with no such set keeps hydration order.

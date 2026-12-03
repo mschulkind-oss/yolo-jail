@@ -1,7 +1,7 @@
 package run
 
 // ompactiveset_test.go pins the jail notch's half of oh-omp holding an ACTIVE SET
-// (docs/design/active-provider-sets.md AP-D18; the active set, a term that doc coins, is the
+// (docs/reference/providers.md AP-D18; the active set, a term that doc coins, is the
 // ordered list of profiles one agent runs on for one launch) for a BARE list: since packs/omp
 // declares provider_sets, a list naming no agent reaches oh-omp whole (OQ-AP3), so the rule that a
 // carried entry sits only first (AP-D9, AP-D18) now refuses a bare list too, where oh-omp used to

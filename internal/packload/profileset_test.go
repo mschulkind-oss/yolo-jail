@@ -1,6 +1,6 @@
 package packload
 
-// profileset_test.go pins the ACTIVE SET's core half (docs/design/active-provider-sets.md, OQ-AP1
+// profileset_test.go pins the ACTIVE SET's core half (docs/reference/providers.md, OQ-AP1
 // to OQ-AP3): the lowering of a list to its primary and its whole set, the set's own refusals,
 // and the credential gate over a set (ScopeCredentials, the function both notches call). The
 // notches' call sites are pinned where they compose: internal/cli/run (the jail and macos-user),

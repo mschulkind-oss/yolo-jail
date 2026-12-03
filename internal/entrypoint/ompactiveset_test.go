@@ -1,6 +1,6 @@
 package entrypoint
 
-// ompactiveset_test.go pins oh-omp's ACTIVE SET render (docs/design/active-provider-sets.md §4.4
+// ompactiveset_test.go pins oh-omp's ACTIVE SET render (docs/reference/providers.md §4.4
 // and AP-D18; the active set, a term that doc coins, is the ordered list of profiles one agent
 // runs on for one launch): with YOLO_USE_PROFILES carrying `{"oh-omp": ["zai", "router"]}`, the
 // boot renders a models.yml row for each entry, keyed to its own credential, and, when an `only`

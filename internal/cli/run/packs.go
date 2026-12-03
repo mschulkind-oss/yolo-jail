@@ -561,7 +561,7 @@ func (o *Options) checkProfileTargets() error {
 		clis = append(clis, cli)
 	}
 	sort.Strings(clis)
-	// A LIST NAMED AT A SINGLE-PROVIDER CLI (docs/design/active-provider-sets.md OQ-AP2, ruled
+	// A LIST NAMED AT A SINGLE-PROVIDER CLI (docs/reference/providers.md OQ-AP2, ruled
 	// 2026-09-29) is refused over the same universe, whether or not this launch selects the
 	// CLI's pack: the user asked that agent for something it cannot do, which is a fact about
 	// the flag and the agent, and the config validator refuses the same list named in the

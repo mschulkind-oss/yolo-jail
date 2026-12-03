@@ -960,7 +960,7 @@ the `profile` key or a `-p <bin>=a,b` list of more than one profile may select f
 `program` alone. A program that declares nothing is single-provider, and a list named at its bin
 is refused before anything starts, because a derive written before sets would run the first
 entry and drop the rest in silence ([`providers.md`](providers.md#an-active-set-several-profiles-for-one-agent),
-[AP-D2](../design/active-provider-sets.md#AP-D2)). `packs/pi` declares it.
+[AP-D2](providers.md#AP-D2)). `packs/pi` declares it.
 
 <a id="model_catalog"></a>`model_catalog` names the files, inside the package an npm `program`
 installs, that hold its agent's own **model catalog**, meaning the model ids the agent knows with

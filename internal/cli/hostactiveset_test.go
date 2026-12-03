@@ -1,6 +1,6 @@
 package cli
 
-// hostactiveset_test.go pins the host notch's half of docs/design/active-provider-sets.md
+// hostactiveset_test.go pins the host notch's half of docs/reference/providers.md
 // (§4.9: `yolo host -- <agent>` and `yolo host env --agent <agent>`; the ACTIVE SET, a term that
 // doc coins, is the ordered list of profiles one agent runs on for one launch). Each cell runs
 // hostMain or hostEnv to the exec or the script, over the SHIPPED packs, so the grammar, the
@@ -551,7 +551,7 @@ func TestHostApplySaysWhatTheProfileKeysBareListNarrowed(t *testing.T) {
 	}
 }
 
-// opencode holds a set too (docs/design/active-provider-sets.md §8 step 3, AP-D15), at the host as
+// opencode holds a set too (docs/reference/providers.md §8 step 3, AP-D15), at the host as
 // in a jail: `yolo host -p opencode=zai,openrouter -- opencode` hands opencode both keys and names
 // the set before it runs, and the profile key's list does the same.
 func TestHostRunsOpencodeOnItsWholeSet(t *testing.T) {

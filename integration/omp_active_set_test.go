@@ -1,7 +1,7 @@
 package integration
 
 // omp_active_set_test.go is the integration tier of oh-omp holding an ACTIVE SET
-// (docs/design/active-provider-sets.md AP-D18; the active set, a term that doc coins, is the
+// (docs/reference/providers.md AP-D18; the active set, a term that doc coins, is the
 // ordered list of profiles one agent runs on for one launch): `-p oh-omp=zai,openrouter` reaches
 // omp's own files through a real launch — config resolution, the -p grammar, pack staging, the
 // credential gate and the jail's boot render. Until omp's pack declared provider_sets, the same

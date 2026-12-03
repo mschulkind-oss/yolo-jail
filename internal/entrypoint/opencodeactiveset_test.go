@@ -1,6 +1,6 @@
 package entrypoint
 
-// opencodeactiveset_test.go pins opencode's ACTIVE SET render (docs/design/active-provider-sets.md
+// opencodeactiveset_test.go pins opencode's ACTIVE SET render (docs/reference/providers.md
 // §4.4, §8 step 3 and AP-D15; the active set, a term that doc coins, is the ordered list of
 // profiles one agent runs on for one launch): with YOLO_USE_PROFILES carrying
 // `{"opencode": ["zai", "router"]}`, the boot renders a provider row for each entry,

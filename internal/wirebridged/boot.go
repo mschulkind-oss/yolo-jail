@@ -776,7 +776,7 @@ func resolveRoute(e *entrypoint.Env) (route, string) {
 // the "no profile active here" answer LoadUseProfiles' malformed-input path gives, so a corrupt
 // entry idles the bridge instead of guessing.
 //
-// AN ACTIVE SET's value is a list (docs/design/active-provider-sets.md), and it reads as its
+// AN ACTIVE SET's value is a list (docs/reference/providers.md), and it reads as its
 // first entry, the PRIMARY: an agent has one via route, whose upstream is the provider its
 // primary resolves to, which is why a via entry may sit in a set only first (AP-D9,
 // packload.ProfileSetProblems). The lowering is packload.ProfileSetValue's, so the bridge and

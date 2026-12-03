@@ -47,7 +47,7 @@ type OverlaySet struct {
 	// pack-then-declaration order (later wins — the same "later pack wins" rule skills
 	// and launch flags already use), with profile-gated overlays reordered across their
 	// own slots by descending active-set index so the primary profile wins shared keys
-	// (docs/design/active-provider-sets.md AP-D20).
+	// (docs/reference/providers.md AP-D20).
 	byTarget map[manifest.SurfaceKey][]agentcfg.Overlay
 
 	// listsByTarget maps a surface identity to the config-list contributions appending to

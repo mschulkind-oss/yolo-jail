@@ -506,7 +506,7 @@ func TestWillServeAndTheBootResolutionAreOneDecision(t *testing.T) {
 		{bridgedProviders, `{}`, `{"claude":"cerebras-fast"}`},
 		{`{"other":{"endpoints":{"anthropic":{"base_url":"http://127.0.0.1:8214"}}}}`,
 			`{"cerebras-fast":{"provider":"cerebras"}}`, `{"claude":"cerebras-fast"}`},
-		// An ACTIVE SET's list (docs/design/active-provider-sets.md) reads as its primary, the
+		// An ACTIVE SET's list (docs/reference/providers.md) reads as its primary, the
 		// entry the agent's one route serves.
 		{bridgedProviders, `{"cerebras-fast":{"provider":"cerebras"},"other":{"provider":"other"}}`,
 			`{"claude":["cerebras-fast","other"]}`},

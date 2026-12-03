@@ -281,7 +281,7 @@ func (o *Options) daemonSelection(cfg *jsonx.OrderedMap, packs []*packload.Pack)
 	if err != nil {
 		return packload.ProfilesOnly(profiles), nil, providers
 	}
-	// Over each agent's whole active set (docs/design/active-provider-sets.md AP-P1), as the
+	// Over each agent's whole active set (docs/reference/providers.md AP-P1), as the
 	// credential gate reads it, so a daemon a later entry's platform serves starts too.
 	return packload.SelectionOfSets(packload.ProfileSets(effective), resolved, providers), resolved, providers
 }

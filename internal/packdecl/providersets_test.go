@@ -1,6 +1,6 @@
 package packdecl
 
-// providersets_test.go pins the manifest half of docs/design/active-provider-sets.md: the
+// providersets_test.go pins the manifest half of docs/reference/providers.md: the
 // `provider_sets` declaration a program makes for the agent it installs (AP-D2), refused on
 // every other kind, read by bin; and a profile name without the comma the -p grammar
 // separates a list with (OQ-AP1). Through Decode and the real validator.

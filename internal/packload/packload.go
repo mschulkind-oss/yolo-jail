@@ -372,7 +372,7 @@ type FoldNote struct {
 // would arrive as "" and read as a selection of an empty name. Dropping the key here is
 // what keeps "no profile" and "profile removed" the same fact at every fold.
 //
-// A LIST VALUE LOWERS TO ITS FIRST ENTRY, the set's PRIMARY (docs/design/active-provider-sets.md
+// A LIST VALUE LOWERS TO ITS FIRST ENTRY, the set's PRIMARY (docs/reference/providers.md
 // AP-D1): every fold that predates active sets reads "the selected profile" as the one a fresh
 // session starts on, so a derive written before sets sees a one-entry set exactly as today
 // (AP-P1). The whole set is ProfileSets'; only a set-capable agent is ever handed one longer
@@ -780,7 +780,7 @@ type GateSelection struct {
 	// composed entry declares; an agent whose provider declares none has no entry.
 	Platforms map[string]string
 	// Sets is each agent's whole active set (ProfileSets), when the caller composed one: a gate
-	// is satisfied by ANY entry of the set (docs/design/active-provider-sets.md AP-P1, "each
+	// is satisfied by ANY entry of the set (docs/reference/providers.md AP-P1, "each
 	// provider in the set"), so a `platform` gate fires for pi on [zai, bedrock] as it would for
 	// pi on bedrock alone. Nil reads each agent's set as its one Profiles entry.
 	Sets map[string][]string

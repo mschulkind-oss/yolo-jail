@@ -374,7 +374,7 @@ local function opencodeNativeBedrock(ctx)
   return ctx.selected_platform == "aws-bedrock" and (ctx.via_url or "") == ""
 end
 
--- THE ACTIVE SET (docs/design/active-provider-sets.md, OQ-AP1 to OQ-AP3 ruled 2026-09-29; the
+-- THE ACTIVE SET (docs/reference/providers.md, OQ-AP1 to OQ-AP3 ruled 2026-09-29; the
 -- active set, a term that doc coins, is the ordered list of profiles one agent runs on for one
 -- launch). opencode is SET-CAPABLE (packs/opencode/pack.json's `provider_sets`, AP-D15):
 -- `-p opencode=zai,openrouter` or `"profile": {"opencode": ["zai", "openrouter"]}` makes every
@@ -488,7 +488,7 @@ end
 
 -- opencodeSetHas says whether provider is the primary or any later entry of the active set: an
 -- entry opencode can switch to mid-session needs its row and its login as much as the primary
--- does (docs/design/active-provider-sets.md AP-P1), the rule packs/pi's piSetHas states.
+-- does (docs/reference/providers.md AP-P1), the rule packs/pi's piSetHas states.
 local function opencodeSetHas(ctx, provider)
   if ctx.selected_provider == provider then return true end
   if type(ctx.active_set) == "table" then
@@ -838,7 +838,7 @@ yolo.derive("opencode", "config", function(ctx)
   -- else nothing — and with `model` being a single key, nothing means NO `model` at all,
   -- never a half one naming a provider with no model under it. The provider filter is written
   -- either way (enabled_providers, below): with no model yolo names the providers and opencode
-  -- chooses within them (docs/design/active-provider-sets.md §4.4, AP-D17). The one-model
+  -- chooses within them (docs/reference/providers.md §4.4, AP-D17). The one-model
   -- answer belongs to the DEFAULT ask only: a profile that named an alias the provider
   -- does not declare asked a question the table cannot answer, and "some other model
   -- that happened to be alone" is not the answer — that is the same honest degradation
@@ -988,7 +988,7 @@ yolo.derive("opencode", "config", function(ctx)
       -- will be enabled" — so this is the ergonomic half of the ruling, never a model list:
       -- it names the providers the profile selected and nothing else: the one provider of
       -- a single profile, and every provider of an active set, the primary first
-      -- (opencodeSetProviders; docs/design/active-provider-sets.md §4.4, "enabled_providers
+      -- (opencodeSetProviders; docs/reference/providers.md §4.4, "enabled_providers
       -- names every provider in the set, in order"). It rides the selection beside `model`,
       -- so a deselect clears it with the model (OQ-PSW2) and a set that loses an entry
       -- rewrites it whole (§4.10).

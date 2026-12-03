@@ -426,7 +426,7 @@ func TestOpencodeDeriveWritesTheSelectionKey(t *testing.T) {
 		wire  string
 		guard string // a provider that must still be cataloged; "" selects the only one
 		// wantProviders is enabled_providers, nil asserting it is ABSENT: the menu follows the
-		// selected provider whether or not a model resolves (OQ-CN4; active-provider-sets.md
+		// selected provider whether or not a model resolves (OQ-CN4; docs/reference/providers.md
 		// AP-D17), and nothing is written where no provider is selected.
 		wantProviders []string
 	}{

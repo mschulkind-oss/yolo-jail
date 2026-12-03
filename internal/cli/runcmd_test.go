@@ -603,7 +603,7 @@ func TestProfileFlagTakesBothGrammars(t *testing.T) {
 		{"short glued", []string{"-p=claude=zai"}, "", map[string]string{"claude": "zai"}},
 		{"pair list", []string{"-p", "claude=zai,pi=glm"}, "",
 			map[string]string{"claude": "zai", "pi": "glm"}},
-		// OQ-AP1 (docs/design/active-provider-sets.md, ruled 2026-09-29): a bare element in the
+		// OQ-AP1 (docs/reference/providers.md, ruled 2026-09-29): a bare element in the
 		// pair grammar CONTINUES the list of the CLI named before it. It used to be dropped, so
 		// `-p pi=zai,openrouter` started pi on zai alone and said nothing.
 		{"a bare element continues the previous pair's list",

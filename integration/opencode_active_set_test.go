@@ -1,7 +1,7 @@
 package integration
 
 // opencode_active_set_test.go is the integration tier of opencode holding an ACTIVE SET
-// (docs/design/active-provider-sets.md §8 step 3, AP-D15; the active set, a term that doc coins,
+// (docs/reference/providers.md §8 step 3, AP-D15; the active set, a term that doc coins,
 // is the ordered list of profiles one agent runs on for one launch): `-p opencode=zai,openrouter`
 // reaches opencode's own file through a real launch — config resolution, the -p grammar, pack
 // staging, the credential gate and the jail's boot render. Until opencode's pack declared

@@ -127,7 +127,7 @@ local piCompatFields = {
 }
 
 -- piProfileFor is the resolved option map of the profile pi's ACTIVE SET selects provName
--- through, or nil when the set holds no entry on it (docs/design/active-provider-sets.md §4.3:
+-- through, or nil when the set holds no entry on it (docs/reference/providers.md §4.3:
 -- the active set, a term that doc coins, is the ordered list of profiles one agent runs on). The
 -- primary is ctx.profile, as it always was; every later entry is its ctx.active_set row, so a
 -- profile option reaches its own provider's catalog row whichever position it holds. With a set
@@ -799,7 +799,7 @@ local function piNativeBedrock(ctx)
 end
 
 -- piNativeBedrockEntry is the provider name of the ACTIVE SET entry pi reaches through its own
--- Bedrock client, or nil (docs/design/active-provider-sets.md AP-P1: every entry is live, not
+-- Bedrock client, or nil (docs/reference/providers.md AP-P1: every entry is live, not
 -- only the primary). The primary when piNativeBedrock holds; else the first later entry on the
 -- aws-bedrock platform, which carries no via (a via entry may sit only first, AP-D9). A set names
 -- each platform once (AP-D12), so there is at most one: pi has ONE amazon-bedrock provider, one
@@ -1274,7 +1274,7 @@ local function piSubagents(ctx, provider, model, ids)
   return sub
 end
 
--- THE ACTIVE SET (docs/design/active-provider-sets.md, OQ-AP1 to OQ-AP3 ruled 2026-09-29). pi
+-- THE ACTIVE SET (docs/reference/providers.md, OQ-AP1 to OQ-AP3 ruled 2026-09-29). pi
 -- is SET-CAPABLE (packs/pi/pack.json's `provider_sets`): `-p pi=zai,openrouter` or
 -- `"profile": {"pi": ["zai", "openrouter"]}` makes every listed provider live in one
 -- session, and ctx.active_set carries the entries in order. The first entry, the PRIMARY, is
@@ -1712,7 +1712,7 @@ end)
 
 -- piEnforceFor is the model-list switch (enforce_models, MM-D5) that governs provName's list: the
 -- switch of the active-set entry on that provider, its own profile's, since every entry is live
--- (docs/design/active-provider-sets.md AP-P1); else the primary's, ctx.enforce_models, on unless
+-- (docs/reference/providers.md AP-P1); else the primary's, ctx.enforce_models, on unless
 -- the profile says false. The rule packs/opencode/derive.lua's opencodeEnforceFor reads its
 -- whitelist by, so one profile's switch means the same in both agents. An entrypoint older than
 -- the per-entry field hands nil there, and the list reads the primary's.
@@ -2073,7 +2073,7 @@ end)
 -- (PP-D2).
 --
 -- The login is wanted when openai-codex is ANY ENTRY OF THE ACTIVE SET
--- (docs/design/active-provider-sets.md AP-P1): pi on [zai, codex] can switch to its built-in
+-- (docs/reference/providers.md AP-P1): pi on [zai, codex] can switch to its built-in
 -- openai-codex provider mid-session, so it needs the login too.
 --
 -- And THE BEDROCK REGION, when pi's own Bedrock client is the transport (piNativeBedrock): a

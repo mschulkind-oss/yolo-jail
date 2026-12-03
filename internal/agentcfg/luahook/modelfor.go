@@ -83,7 +83,7 @@ func installModelFor(L *lua.LState, yolo *lua.LTable, ctx *DeriveCtx) {
 		if ctx != nil {
 			provider = ctx.SelectedProvider
 		}
-		// THE OPTIONAL PROVIDER (docs/design/active-provider-sets.md §4.3): a set-capable derive
+		// THE OPTIONAL PROVIDER (docs/reference/providers.md §4.3): a set-capable derive
 		// asks for one entry of its agent's active set by name. A provider outside the set
 		// answers nil, so XM-D1's "never borrow another provider's alias" holds for the set.
 		if L.GetTop() >= 2 && L.Get(2) != lua.LNil {

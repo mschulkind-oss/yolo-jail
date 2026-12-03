@@ -19,7 +19,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
-// The ACTIVE SET at the macos-user notch (docs/design/active-provider-sets.md §4.9), through Run:
+// The ACTIVE SET at the macos-user notch (docs/reference/providers.md §4.9), through Run:
 // `-p pi=zai,openrouter -- pi` puts both keys in the plan env of the one program the invocation
 // starts and in pi's own env file, and the bootstrap's YOLO_USE_PROFILES carries pi's list.
 func TestMacosUserLaunchDeliversPisWholeSet(t *testing.T) {

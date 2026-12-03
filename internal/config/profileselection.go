@@ -11,7 +11,7 @@ package config
 //	"profile": {"pi": ["zai", "openrouter"]}          = -p pi=zai,openrouter
 //	"profile": ["zai", "openrouter"]                  = -p zai,openrouter
 //
-// A LIST is an agent's ACTIVE SET (docs/design/active-provider-sets.md OQ-AP1 to OQ-AP3, ruled
+// A LIST is an agent's ACTIVE SET (docs/reference/providers.md OQ-AP1 to OQ-AP3, ruled
 // 2026-09-29; the doc coins the term): the profiles it runs on, in order, the first where a
 // fresh session starts. In config it is a JSON array; on the command line a comma continues the
 // list of the agent named before it. A list NAMED at an agent whose pack does not declare
@@ -59,7 +59,7 @@ const retiredUseProfilesKey = "use_profiles"
 // Precedence WITHIN a selection is fixed: a Named entry beats Default for the CLI it names.
 // Precedence BETWEEN selections is the order FoldProfiles is handed them.
 //
-// Both fields hold an ACTIVE SET (docs/design/active-provider-sets.md): an ordered list of
+// Both fields hold an ACTIVE SET (docs/reference/providers.md): an ordered list of
 // profile names, one entry for the one-profile selection every config before lists wrote.
 type ProfileSelection struct {
 	// Default is the set for every CLI the selection does not name: a bare `-p <name>` or

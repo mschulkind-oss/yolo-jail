@@ -31,7 +31,7 @@ func tableOf(m *jsonx.OrderedMap) map[string]any {
 
 // The key's forms, and null, lower to the two fields -p sets: the string, the list and "*" are
 // Default, every other key is Named. A list is an active set, in order
-// (docs/design/active-provider-sets.md OQ-AP1).
+// (docs/reference/providers.md OQ-AP1).
 func TestProfileSelectionOfLowersEveryForm(t *testing.T) {
 	for _, tc := range []struct {
 		name        string

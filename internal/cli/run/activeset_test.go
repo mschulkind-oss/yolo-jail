@@ -1,6 +1,6 @@
 package run
 
-// activeset_test.go pins the jail notch's half of docs/design/active-provider-sets.md (OQ-AP1 to
+// activeset_test.go pins the jail notch's half of docs/reference/providers.md (OQ-AP1 to
 // OQ-AP3, ruled 2026-09-29; the ACTIVE SET, a term that doc coins, is the ordered list of
 // profiles one agent runs on for one launch). Everything runs through the launch's own
 // composition — effectiveUseProfiles, composePackChannel, checkProviderCredentials,

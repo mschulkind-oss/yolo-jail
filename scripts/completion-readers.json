@@ -5906,7 +5906,6 @@
 "cmd/yolo-ps/*",
 "cmd/yolo-serial/*",
 "cmd/yolo/main.go",
-"docs/design/active-provider-sets.md",
 "docs/design/agent-directory-map.md",
 "docs/design/backend-parity.md",
 "docs/design/baked-editor-preference.md",

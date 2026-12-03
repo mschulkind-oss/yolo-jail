@@ -7,7 +7,7 @@ package cli
 // set the same two fields and fold to the same table. So a change to either spelling's reading
 // that the other does not share fails here.
 //
-// The list forms are rows too (docs/design/active-provider-sets.md OQ-AP1 to OQ-AP3): a JSON
+// The list forms are rows too (docs/reference/providers.md OQ-AP1 to OQ-AP3): a JSON
 // array in the key is the comma list on the command line, per agent and bare alike.
 
 import (

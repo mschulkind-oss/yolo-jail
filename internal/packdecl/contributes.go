@@ -486,7 +486,7 @@ type Contribution struct {
 	// pack's derives read the whole active set (ctx.active_set), so a list in the config `profile`
 	// key, or a `-p <bin>=a,b` list, of more than one profile may select for its bin. `program` only.
 	//
-	// An ACTIVE SET is a term docs/design/active-provider-sets.md coins: the ordered list of
+	// An ACTIVE SET is a term docs/reference/providers.md coins: the ordered list of
 	// profiles one agent runs on for one launch, the first of which is where a fresh session
 	// starts. A program that declares nothing is SINGLE-PROVIDER, and a list named at its bin is
 	// refused before anything starts (OQ-AP2), because a derive written before sets reads only
@@ -2359,7 +2359,7 @@ func (m *Manifest) NativeCapabilities(bin string) []string {
 }
 
 // HoldsProviderSets reports whether the program this pack installs at bin declares
-// `provider_sets` (docs/design/active-provider-sets.md AP-D2): whether its agent may be handed
+// `provider_sets` (docs/reference/providers.md AP-D2): whether its agent may be handed
 // an active set of more than one profile. Keyed by bin for NativeCapabilities' reason.
 func (m *Manifest) HoldsProviderSets(bin string) bool {
 	if bin == "" {
@@ -5417,7 +5417,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 				"(bare name = every selected pack; cli=name = one CLI)")
 		}
 		// Nor a comma, since a comma separates the entries of one agent's list
-		// (docs/design/active-provider-sets.md OQ-AP1): `-p pi=zai,openrouter`.
+		// (docs/reference/providers.md OQ-AP1): `-p pi=zai,openrouter`.
 		if strings.Contains(c.Name, ",") {
 			problems = append(problems, label+": kind \"profile\" name "+strconv.Quote(c.Name)+
 				" must not contain ',' — the -p/--profile value grammar separates the profiles "+

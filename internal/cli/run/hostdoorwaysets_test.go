@@ -1,7 +1,7 @@
 package run
 
 // hostdoorwaysets_test.go pins withoutClientlessPlatforms over an ACTIVE SET
-// (docs/design/active-provider-sets.md; the ordered list of profiles one agent runs on, a term
+// (docs/reference/providers.md; the ordered list of profiles one agent runs on, a term
 // that doc coins): the doorways a `yolo host` launch plans (PlanHostDoorways) are asked over the
 // agent's whole set, so an entry on a platform the agent has no client of is blanked, as a
 // primary on one is (HS-D23), and the entries it does have a client of keep asking.

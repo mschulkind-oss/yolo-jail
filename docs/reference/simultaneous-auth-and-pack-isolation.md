@@ -41,7 +41,7 @@ registers a **blocking provider** (a native provider object whose every auth met
 refuses) in place of each provider outside the set. Pi resolves a provider's auth before every
 request, so each out-of-set call ends with yolo's denial — with no Pi fork.
 
-**Reads with:** [`active-provider-sets.md`](../design/active-provider-sets.md) (active-set
+**Reads with:** [`providers.md`](providers.md#an-active-set-several-profiles-for-one-agent) (active-set
 semantics), [`providers.md`](providers.md) (credential delivery),
 [`pi-host-openai-auth.md`](../design/pi-host-openai-auth.md) (stored-login behavior),
 [`model-lists-and-pickers.md`](../design/model-lists-and-pickers.md#1411-pis-provider-flag-travels-only-with-an-explicit-model-built-2026-10-07)

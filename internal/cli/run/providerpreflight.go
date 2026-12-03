@@ -122,7 +122,7 @@ func (o *Options) checkProviderRegions(cfg *jsonx.OrderedMap, packs []*packload.
 		if d == nil || d.Provider == "" {
 			continue // a grant-only process selects no provider
 		}
-		// EACH ENTRY OF THE AGENT'S ACTIVE SET (docs/design/active-provider-sets.md AP-P1): a
+		// EACH ENTRY OF THE AGENT'S ACTIVE SET (docs/reference/providers.md AP-P1): a
 		// regional provider anywhere in pi's set needs its region delivered to pi. The region
 		// file's lookup is the one the fill read for that provider (AgentDelivery.RegionFile).
 		//

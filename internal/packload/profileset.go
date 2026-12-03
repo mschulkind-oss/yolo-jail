@@ -1,6 +1,6 @@
 package packload
 
-// profileset.go is the ACTIVE SET's core half (docs/design/active-provider-sets.md, OQ-AP1 to
+// profileset.go is the ACTIVE SET's core half (docs/reference/providers.md, OQ-AP1 to
 // OQ-AP3 ruled 2026-09-29): an agent's selection is an ordered list of profiles, not one.
 //
 // The terms are that doc's, and it coins all three:
@@ -125,7 +125,7 @@ func HoldsProviderSets(packs []*Pack, agent string) bool {
 // and which, taking one profile because their packs do not declare provider_sets, start on its
 // first entry and ignore the rest. It says what yolo can hand an agent, never what the agent can
 // hold: an agent whose format holds several providers takes one profile while its pack does not
-// declare provider_sets, as oh-omp did until AP-D18 (docs/design/active-provider-sets.md §3).
+// declare provider_sets, as oh-omp did until AP-D18 (docs/reference/providers.md §3).
 // "" when the list has one entry or no agent was narrowed, so a bare list every receiver holds
 // says nothing it has not already said in the profile lines. keyed says where the list was
 // written — the `profile` key's string, list or "*" form (true) or a bare `-p` (false) — so the
@@ -162,7 +162,7 @@ func BareListNote(list, whole, narrowed []string, keyed bool) string {
 // provider_sets, naming the agent, why, and the one-entry spellings that work. The why is the
 // declaration yolo reads, never a claim about the agent: claude, codex and copilot run one
 // provider per session, and an agent that can hold several but whose pack does not declare it
-// (oh-omp until AP-D18) is refused for the declaration alone (docs/design/active-provider-sets.md
+// (oh-omp until AP-D18) is refused for the declaration alone (docs/reference/providers.md
 // §3).
 func SingleProviderSetRefusal(agent string, set []string) string {
 	return fmt.Sprintf("profiles %s are selected for %s, whose pack does not declare "+
@@ -292,7 +292,7 @@ func ProfileSetProblems(packs []*Pack, providers *jsonx.OrderedMap, sets map[str
 }
 
 // ActiveSetFor is the derive input for one agent's set (ctx.active_set,
-// docs/design/active-provider-sets.md §4.3): each entry's profile name, the provider it resolves
+// docs/reference/providers.md §4.3): each entry's profile name, the provider it resolves
 // to, its resolved option map and its own model-list switch (ModelsEnforced), in set order. Nil
 // for no set. The option maps are the resolved table's own, never copied by a caller that edits
 // them.

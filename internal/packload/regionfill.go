@@ -87,7 +87,7 @@ type RegionFileSource struct {
 // chose, and either the region it delivered or why it delivered none.
 type RegionFileLookup struct {
 	// Provider is the provider the fill read the file for: the agent's primary, or the first
-	// entry of its active set that needed a region (docs/design/active-provider-sets.md AP-P1).
+	// entry of its active set that needed a region (docs/reference/providers.md AP-P1).
 	Provider string
 	// Var is the variable the region is delivered in: the first the agent reads.
 	Var string
@@ -145,7 +145,7 @@ func omapAt(m *jsonx.OrderedMap, key string) *jsonx.OrderedMap {
 // fillRegions runs the fill for every delivery, after the gate has composed each: an agent's
 // own delivery is what "a region variable already reaches it" is asked of.
 //
-// OVER THE AGENT'S ACTIVE SET (docs/design/active-provider-sets.md AP-P1): the first entry, in
+// OVER THE AGENT'S ACTIVE SET (docs/reference/providers.md AP-P1): the first entry, in
 // set order, whose provider needs a region from the file gets the fill, so a Bedrock entry after
 // the first reads its region as a primary one does. One lookup per agent: a set names a regional
 // platform once (AP-D12), and a second platform needing the file would be refused by the region

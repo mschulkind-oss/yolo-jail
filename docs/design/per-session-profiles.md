@@ -174,7 +174,7 @@ No ruling covers two profiles in one jail. These bound the design:
 | [isolation: request boundary](../reference/simultaneous-auth-and-pack-isolation.md#the-request-boundary) | *"Do not infer one from … a previous invocation's persistent selection."* | the deadlock is exactly that inference |
 | [attach-daemon-activation §4.2](attach-daemon-activation.md#42-publication-and-concurrent-attaches) and [§6](attach-daemon-activation.md#6-the-jail-owns-daemons-sessions-own-commands) (unbuilt) | entry snapshots so launchers read *"its files, not whichever attach last rewrote the shared files"*; *"Shared pack-rendered configuration remains the existing system's limitation, explicitly outside this proposal."* | this design is that missing half |
 | [OQ-ES5](credential-sources-separation.md#10-decision-ledger) (ruled 2026-10-05) | an attach `-p` still delivers its profile's key into the jail | unchanged: a snapshot is readable by the jail's uid, like H2 |
-| [active-provider-sets §4.10](active-provider-sets.md#410-state-that-already-exists) | *"an attach rewrites the agent's env file whole"* | replaced for snapshot-aware jails |
+| [providers.md active sets](../reference/providers.md#an-active-set-several-profiles-for-one-agent) | *"an attach rewrites the agent's env file whole"* | replaced for snapshot-aware jails |
 
 ## 4. The design: session homes over entry snapshots
 

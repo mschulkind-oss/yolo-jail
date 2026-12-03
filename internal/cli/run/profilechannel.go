@@ -287,7 +287,7 @@ func (o *Options) composePackChannelWith(cfg *jsonx.OrderedMap, packs []*packloa
 	if err != nil {
 		return nil, err
 	}
-	// THE ACTIVE SETS' OWN RULES (docs/design/active-provider-sets.md AP-D3, OQ-AP2, AP-D9),
+	// THE ACTIVE SETS' OWN RULES (docs/reference/providers.md AP-D3, OQ-AP2, AP-D9),
 	// once every name resolves and before anything is composed from them: a name listed twice,
 	// a list at an agent whose pack does not declare provider_sets, two entries on one provider,
 	// a via entry anywhere but first. The host notch refuses the same table in the same words.
@@ -434,7 +434,7 @@ func (o *Options) composePackChannelWith(cfg *jsonx.OrderedMap, packs []*packloa
 // "declared".
 func (o *Options) checkProfileDeclarations(fold config.ProfileFold,
 	userProfiles map[string]packload.UserProfile, replaced map[string]string, packs []*packload.Pack) error {
-	// EVERY ENTRY of each agent's active set (docs/design/active-provider-sets.md AP-D3), and
+	// EVERY ENTRY of each agent's active set (docs/reference/providers.md AP-D3), and
 	// every entry of a bare list whichever agents took it (OQ-AP3 read with AP-D3): one
 	// undeclared entry refuses the launch, and yolo never runs the declared rest. The one check
 	// `yolo check` predicts this refusal through (config.UndeclaredProfileProblems).

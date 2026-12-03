@@ -383,7 +383,7 @@ type surfaceSelection struct {
 	// variant is active.
 	Provider string
 	// ActiveSet is the agent's whole active set, Profile first — ctx.active_set
-	// (docs/design/active-provider-sets.md §4.3); nil when no variant is active.
+	// (docs/reference/providers.md §4.3); nil when no variant is active.
 	ActiveSet []luahook.SetEntry
 	// NativeCapabilities is what this surface's agent's BUILT-IN authentication source
 	// performs for itself (§6.1 clause 1's pack.json half). It belongs beside the other
@@ -441,7 +441,7 @@ type surfaceSelection struct {
 // statement of it is the manifest of the pack that installs the CLI (§6.1 clause 1).
 //
 // sets is the launch's active-set table (packload.ProfileSets over the same YOLO_USE_PROFILES
-// profiles was lowered from; docs/design/active-provider-sets.md §4.3): the agent's whole set
+// profiles was lowered from; docs/reference/providers.md §4.3): the agent's whole set
 // reaches the derive as ctx.active_set, its first entry being the Profile and Provider above.
 // Nil, or a set whose first entry is not profiles' primary, reads as the one profile.
 func surfaceSelectionFor(packs []*packload.Pack, resolved map[string]packload.ResolvedProfile,

@@ -1,7 +1,7 @@
 package run
 
 // opencodeactiveset_test.go pins the jail notch's half of opencode holding an ACTIVE SET
-// (docs/design/active-provider-sets.md §8 step 3, AP-D15; the active set, a term that doc coins,
+// (docs/reference/providers.md §8 step 3, AP-D15; the active set, a term that doc coins,
 // is the ordered list of profiles one agent runs on for one launch). Through the launch's own
 // composition — composePackChannel, checkProviderCredentials, noteUseProfiles, the channel's wire
 // tables — over the SHIPPED packs, so dropping `provider_sets` from packs/opencode/pack.json, or

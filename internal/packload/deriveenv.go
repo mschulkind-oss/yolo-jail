@@ -143,7 +143,7 @@ func AgentEnv(packs []*Pack, providers *jsonx.OrderedMap, useProfiles map[string
 	if err := refuseUnspeakableProvider(packs, owner, agent, profile, selected, providers, cfg.unserved); err != nil {
 		return nil, err
 	}
-	// EVERY LATER ENTRY OF THE ACTIVE SET PAIRS TOO (docs/design/active-provider-sets.md AP-P1):
+	// EVERY LATER ENTRY OF THE ACTIVE SET PAIRS TOO (docs/reference/providers.md AP-P1):
 	// each is a provider the agent's config points it at, so each is asked the gate's question.
 	// A pairing only an unserved adaptation would resolve is refused as a plain error naming the
 	// entry, never as *UnservedAdapterError: a notch plans at most one launch-owned service, for
@@ -310,7 +310,7 @@ type agentEnvOpts struct {
 	files *[]AgentFile
 }
 
-// WithActiveSet hands the runner the agent's whole active set (docs/design/active-provider-sets.md
+// WithActiveSet hands the runner the agent's whole active set (docs/reference/providers.md
 // §4.3), the primary first: the derive reads it as ctx.active_set, and every later entry is
 // asked the protocol gate's question. A set whose first entry is not the profile AgentEnv was
 // called for, or none, reads as the one profile, which is every caller composing no set.

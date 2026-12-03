@@ -1,6 +1,6 @@
 package entrypoint
 
-// piactiveset_test.go pins pi's ACTIVE SET render (docs/design/active-provider-sets.md §4.4 and
+// piactiveset_test.go pins pi's ACTIVE SET render (docs/reference/providers.md §4.4 and
 // §4.6; the active set, a term that doc coins, is the ordered list of profiles one agent runs on
 // for one launch): with YOLO_USE_PROFILES carrying `{"pi": ["zai", "router"]}`, the boot renders
 // both providers' catalog rows, a scoped picker list that is the union with the primary's default

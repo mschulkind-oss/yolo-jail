@@ -1411,7 +1411,7 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 // a short option whose meaning depends on a token further down the argv is the confusion the
 // ruling removed — name the CLI explicitly with -p <cli>=<name> when the distinction matters.
 //
-// A value is an agent's ACTIVE SET (docs/design/active-provider-sets.md): a string for a set
+// A value is an agent's ACTIVE SET (docs/reference/providers.md): a string for a set
 // of one, an array for more. A pair or a named key entry replaces that CLI's whole set, never
 // appending (AP-D4), and a BARE list (the key's string or list form, "*", or a -p naming no
 // agent) goes whole to every CLI whose pack declares provider_sets and its first entry to every

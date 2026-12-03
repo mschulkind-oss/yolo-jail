@@ -573,7 +573,7 @@ func TestSectionPacksWarnsForAnUncertainOverride(t *testing.T) {
 	}
 }
 
-// A PLATFORM GATE FIRES FOR A LATER ENTRY OF AN ACTIVE SET (docs/design/active-provider-sets.md
+// A PLATFORM GATE FIRES FOR A LATER ENTRY OF AN ACTIVE SET (docs/reference/providers.md
 // AP-P1), and check predicts it as the launch fires it: someagent holds [plain, anyname], the
 // second on a provider of the gated platform, with the override delivered, so the launch refuses
 // and `check` must FAIL. The check hands the gate every agent's whole set (ScopeInput.Sets);

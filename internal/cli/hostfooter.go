@@ -89,7 +89,7 @@ func hostFooterTables() footer.Tables {
 		return t
 	}
 	composed := jsonx.NewOrderedMap()
-	// A value is an agent's ACTIVE SET (docs/design/active-provider-sets.md), a name or a list;
+	// A value is an agent's ACTIVE SET (docs/reference/providers.md), a name or a list;
 	// the footer names its first entry (packload.ProfileTable), so that is the pairing asked.
 	sets := packload.ProfileSets(use)
 	for _, agent := range use.Keys() {

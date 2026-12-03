@@ -196,7 +196,7 @@ func TestAnAttachKeepsTheContainersRegionOverTheFilledOne(t *testing.T) {
 	}
 }
 
-// OVER THE ACTIVE SET (docs/design/active-provider-sets.md AP-P1): pi on [zai, bedrock] with no
+// OVER THE ACTIVE SET (docs/reference/providers.md AP-P1): pi on [zai, bedrock] with no
 // region anywhere else is given the host file's region for its Bedrock entry, in its own env file,
 // and a file giving none refuses naming it — the lookup the fill read for that entry crosses to
 // the ask the pre-flight makes for it (checkProviderRegions' RegionFileFor). Cutting the fill to

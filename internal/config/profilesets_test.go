@@ -1,7 +1,7 @@
 package config
 
 // profilesets_test.go pins the config half of OQ-AP1 to OQ-AP3
-// (docs/design/active-provider-sets.md, ruled 2026-09-29) on the `profile` key (PP-D10): a value
+// (docs/reference/providers.md, ruled 2026-09-29) on the `profile` key (PP-D10): a value
 // may be a list, the agent's ACTIVE SET in order (a term that doc coins); a list NAMED at an
 // agent whose pack declares no provider_sets is refused; a list naming no agent (the top-level
 // list, or one under "*") is not, since the launch narrows it for such an agent and says so; and

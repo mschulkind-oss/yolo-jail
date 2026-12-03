@@ -857,7 +857,7 @@ func PairingRefusals(packs []*Pack, providers *jsonx.OrderedMap,
 }
 
 // SetEntryPairingRefusals is PairingRefusals for the entries AFTER each agent's primary in an
-// active-set table (ProfileSets; docs/design/active-provider-sets.md AP-P1), agents in name
+// active-set table (ProfileSets; docs/reference/providers.md AP-P1), agents in name
 // order, each refusal naming the entry's position: what AgentEnv refuses at launch for a later
 // entry (refuseUnspeakableSetEntries), predicted from configuration. The primaries are
 // PairingRefusals' to ask, so a caller asks both.

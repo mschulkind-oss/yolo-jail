@@ -212,7 +212,7 @@ func renderPackSet(e *Env, packs []*packload.Pack,
 	// implementation of ResolveProfiles the one-composition rule forbids.
 	useProfiles := e.LoadUseProfiles()
 	profiles := packload.ProfileTable(useProfiles)
-	// Each agent's whole ACTIVE SET off the same table (docs/design/active-provider-sets.md
+	// Each agent's whole ACTIVE SET off the same table (docs/reference/providers.md
 	// §4.3): the primary is profiles' entry, and a set-capable derive reads the rest as
 	// ctx.active_set.
 	sets := packload.ProfileSets(useProfiles)

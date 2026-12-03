@@ -23,7 +23,7 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 
 "Graduate" means what [AGENTS.md](../../AGENTS.md#where-things-live) means by it: a built design's lasting content moves into a reference doc under `docs/reference/`, and the design doc is deleted.
 
-#### 1. When two profiles in one active set both set the same pi key, which one wins? ([OQ-AP4](../design/active-provider-sets.md#OQ-AP4))
+#### 1. When two profiles in one active set both set the same pi key, which one wins? ([OQ-AP4](../reference/providers.md#OQ-AP4))
 - **Why:** since 2026-10-08 a profile's config overlay applies for every member of the set, not only the first. So `-p pi=zai,openrouter`, with both packs setting `compaction.model`, now gives the value from whichever pack loads later. The order you typed plays no part. No shipped pack does this yet.
 - **Options:** (A) the first profile you listed wins, so reordering `-p` changes the value. (B) pack order wins, as built, so `-p` order never matters. (C) refuse the launch and name both packs and the key.
 - **My opinion:** A. You already read `-p` order as "this one first", and the change is one ordering rule plus a test.

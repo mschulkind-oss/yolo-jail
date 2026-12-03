@@ -280,7 +280,7 @@ func PlanHostDoorwaysFor(cfg *jsonx.OrderedMap, packs []*packload.Pack, sel pack
 
 // withoutClientlessPlatforms is sel less the platform of each agent that has no client of it
 // (packload.AgentBindsPlatform), and those agents' platforms by agent. Over each agent's whole
-// ACTIVE SET when sel carries one (docs/design/active-provider-sets.md AP-P1): an entry whose
+// ACTIVE SET when sel carries one (docs/reference/providers.md AP-P1): an entry whose
 // platform the agent has no client of is blanked, and the others keep asking.
 func withoutClientlessPlatforms(packs []*packload.Pack, sel packload.GateSelection) (packload.GateSelection,
 	map[string]string) {

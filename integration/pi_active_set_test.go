@@ -1,6 +1,6 @@
 package integration
 
-// pi_active_set_test.go is the integration tier of docs/design/active-provider-sets.md (OQ-AP1,
+// pi_active_set_test.go is the integration tier of docs/reference/providers.md (OQ-AP1,
 // ruled 2026-09-29; the ACTIVE SET, a term that doc coins, is the ordered list of profiles one
 // agent runs on for one launch): the maintainer's own spelling, `-p pi=zai,openrouter`, reaches
 // pi's files through a real launch — config resolution, the -p grammar, pack staging, the
@@ -114,7 +114,7 @@ func TestPiRunsOnABedrockEntryAfterItsFirst(t *testing.T) {
 	requireCataloged(t, models.raw, "providers", "amazon-bedrock", "pi models.json")
 }
 
-// THE PROFILE KEY'S LIST FORM (docs/design/active-provider-sets.md AP-D13, on the key PP-D10
+// THE PROFILE KEY'S LIST FORM (docs/reference/providers.md AP-D13, on the key PP-D10
 // renamed): `default = ["zai", "openrouter"]` under [active_provider] in the user config (the
 // legacy `"profile": ["zai", "openrouter"]`) names no agent, so a real
 // launch gives pi the whole list and claude its first entry, and says which agent ignores the

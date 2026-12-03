@@ -236,7 +236,7 @@ local function ompNarrowedRun(ctx, name, profile, via)
   return run
 end
 
--- THE ACTIVE SET (docs/design/active-provider-sets.md §4.4, AP-D18). oh-omp is SET-CAPABLE
+-- THE ACTIVE SET (docs/reference/providers.md §4.4, AP-D18). oh-omp is SET-CAPABLE
 -- (packs/omp/pack.json's `provider_sets`): `-p oh-omp=zai,openrouter` makes every listed provider
 -- live in one session, and ctx.active_set carries the entries in order, the first being
 -- ctx.selected_provider and ctx.profile as always. The catalog above already writes a row for

@@ -105,7 +105,7 @@ type DeriveCtx struct {
 	// model's equivalent when the provider or route did (model-lists-and-pickers.md MM-D44).
 	SavedTrigger string
 
-	// ActiveSet is the agent's whole ACTIVE SET (docs/design/active-provider-sets.md §4.3: the
+	// ActiveSet is the agent's whole ACTIVE SET (docs/reference/providers.md §4.3: the
 	// ordered list of profiles one agent runs on for one launch, a term that doc coins), exposed
 	// as ctx.active_set: one table per entry, in set order, with the entry's profile_name, the
 	// provider it resolves to, that provider's platform and the entry's resolved option map
@@ -321,7 +321,7 @@ type SetEntry struct {
 	// ModelsNotEnforced is THIS entry's profile's model-list switch turned off
 	// (enforce_models: false, MM-D5), exposed as the entry's `enforce_models`, its negation:
 	// DeriveCtx.ModelsNotEnforced's field for an entry after the primary. Every entry is live
-	// (docs/design/active-provider-sets.md AP-P1), so a derive rendering a refusal for a list
+	// (docs/reference/providers.md AP-P1), so a derive rendering a refusal for a list
 	// a `models` contribution narrowed (opencode's whitelist) renders it on that entry's
 	// provider by that entry's own switch, never by the primary's. The zero value is the
 	// default, on.

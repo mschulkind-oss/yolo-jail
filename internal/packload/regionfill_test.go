@@ -680,7 +680,7 @@ func TestARegionFileIsAHostReadInTheFootprint(t *testing.T) {
 	}
 }
 
-// OVER THE ACTIVE SET (docs/design/active-provider-sets.md AP-P1): a Bedrock entry after the
+// OVER THE ACTIVE SET (docs/reference/providers.md AP-P1): a Bedrock entry after the
 // first reads its region from the file as a primary one does, so pi on [zai, bedrock] with no
 // region set is given the default profile's, and the lookup names the entry it was read for, which
 // is the one the region pre-flight's ask for that provider carries (RegionFileFor).

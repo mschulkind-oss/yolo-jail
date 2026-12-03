@@ -1,6 +1,6 @@
 package luahook
 
-// activeset_test.go pins the derive side of the ACTIVE SET (docs/design/active-provider-sets.md
+// activeset_test.go pins the derive side of the ACTIVE SET (docs/reference/providers.md
 // §4.3): ctx.active_set exposes every entry of an agent's set in order, and yolo.model_for's
 // optional provider answers for an entry of the set and for nothing outside it. Each case runs
 // through the production VM, so removing the ctx field or the argument fails it.

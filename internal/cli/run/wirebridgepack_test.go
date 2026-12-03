@@ -110,7 +110,7 @@ func TestBridgeStagedButUnroutedIdlesAndEmitsNothing(t *testing.T) {
 }
 
 // TestAnActiveSetWhosePrimaryRoutesAtTheBridgeRegistersIt: an ACTIVE SET (the ordered list of
-// profiles one agent runs on, docs/design/active-provider-sets.md) crosses YOLO_USE_PROFILES as a
+// profiles one agent runs on, docs/reference/providers.md) crosses YOLO_USE_PROFILES as a
 // JSON list, and the daemon reads a list as its first entry, the PRIMARY (AP-D9: an agent has one
 // route, resolved from its primary). The witness registration must read the same entry. It used to
 // read a list as no selection at all, so a launch whose only bridged selection was a set's primary

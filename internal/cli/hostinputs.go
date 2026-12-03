@@ -146,7 +146,7 @@ func composeHostInputs(cfg *jsonx.OrderedMap, packs []*packload.Pack, home strin
 	use := jsonx.NewOrderedMap()
 	fold := hostProfileFold(cfg, packs, "", "")
 	selected := fold.Table
-	// Each agent's ACTIVE SET (docs/design/active-provider-sets.md §4.9): the value is a string or
+	// Each agent's ACTIVE SET (docs/reference/providers.md §4.9): the value is a string or
 	// a list, and profile below is its primary. A set is rendered whole or not at all (AP-P2).
 	sets := packload.ProfileSets(selected)
 	// The key's BARE list (its list form, or a list under "*") reaches an agent whose pack

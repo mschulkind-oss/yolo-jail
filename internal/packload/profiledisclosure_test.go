@@ -161,7 +161,7 @@ func TestTheProfileDisclosureSaysWhenNoCredentialReachesTheAgent(t *testing.T) {
 }
 
 // THE ACTIVE-SET LINE NAMES EACH SET OF MORE THAN ONE, in order, and says where a fresh session
-// starts in words true of every set-capable agent (docs/design/active-provider-sets.md AP-D15):
+// starts in words true of every set-capable agent (docs/reference/providers.md AP-D15):
 // pi keeps a pick of its own inside the set, and opencode keeps none past its session while yolo
 // writes its `model`, so "when yolo has to pick", which the line said before, was false for
 // opencode. A set of one prints nothing.

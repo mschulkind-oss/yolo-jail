@@ -559,7 +559,7 @@ With no row emitted, pi skips an unkeyed built-in silently (P5), so there is no 
 for the derive to strip `apiKey` from and no derive work left to build.
 
 The earlier options — filtering `models.json` by active profile (A, broken for host `-p` and jail
-attaches under [AP-D16](active-provider-sets.md#AP-D16)), accepting the warning (B), and omitting
+attaches under [AP-D16](../reference/providers.md#AP-D16)), accepting the warning (B), and omitting
 `apiKey` on built-in rows whose env var matched pi's own name (C, verified in P6) — are all
 superseded by [OQ-3](../reference/providers.md#bi-oq-3) removing those built-in rows outright.
 

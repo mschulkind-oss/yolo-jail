@@ -274,7 +274,7 @@ func TestHostFooterTablesFoldTheProfileKeysDefault(t *testing.T) {
 	}
 }
 
-// A LIST in the profile key (docs/design/active-provider-sets.md) reaches the footer's table as
+// A LIST in the profile key (docs/reference/providers.md) reaches the footer's table as
 // the list, whose first entry the footer names; its pairing is the first entry's, so a list the
 // host composes is kept like the name it starts with.
 func TestHostFooterTablesKeepAComposedList(t *testing.T) {

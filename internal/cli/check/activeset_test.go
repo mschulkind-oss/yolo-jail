@@ -1,7 +1,7 @@
 package check
 
 // activeset_test.go pins `yolo check`'s prediction of the ACTIVE SET refusals
-// (docs/design/active-provider-sets.md; the active set, a term that doc coins, is the ordered
+// (docs/reference/providers.md; the active set, a term that doc coins, is the ordered
 // list of profiles one agent runs on): a later entry the agent cannot speak, and two entries on
 // one provider, FAIL the check as the launch refuses them. Through sectionPacks, the call site,
 // as protocols_test.go drives the primary's pairing.

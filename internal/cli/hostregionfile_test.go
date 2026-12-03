@@ -129,7 +129,7 @@ func TestHostRegionFillReadsNoProfileTheAgentDoesNotReceive(t *testing.T) {
 	}
 }
 
-// OVER THE ACTIVE SET (docs/design/active-provider-sets.md AP-P1): `yolo host -p pi=zai,bedrock
+// OVER THE ACTIVE SET (docs/reference/providers.md AP-P1): `yolo host -p pi=zai,bedrock
 // -- pi` gives pi the file's region for its Bedrock entry, and a file giving none refuses, naming
 // it — the lookup the fill read for that entry is the one the host's region ask for it carries
 // (regionGaps' RegionFileFor).
