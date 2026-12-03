@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,6 +16,9 @@ import (
 )
 
 func TestCheckMiseStoreReadOnlyUnpinnedPinnedMismatchAndCutover(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("mise_store is supported only on Linux rootless Podman")
+	}
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

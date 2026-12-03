@@ -1439,6 +1439,9 @@ func fillDefaults(o *Options) {
 // YOLO_VERSION to a real (non-empty) version string inside a jail, so a
 // non-empty read is the test-injectable signal.
 func (o *Options) inJail() bool {
+	if o.Getenv == nil {
+		return os.Getenv("YOLO_VERSION") != ""
+	}
 	return o.Getenv("YOLO_VERSION") != ""
 }
 

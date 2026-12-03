@@ -248,7 +248,7 @@ func newHTTPSFixture(t *testing.T, o httpsOpts) *httpsFixture {
 				body = "printf 'username=" + httpsUser + "\\npassword=" + httpsPass + "\\n'"
 			}
 			writeExec(t, filepath.Join(credBin, "git"), `#!/bin/sh
-n=$(ls `+shquote.Quote(h.credRc)+` | wc -l)
+n=$(ls `+shquote.Quote(h.credRc)+` | wc -l | tr -d ' ')
 d=`+shquote.Quote(h.credRc)+`/$n-$2
 mkdir -p "$d"
 printf '%s\n' "$@" > "$d/argv"

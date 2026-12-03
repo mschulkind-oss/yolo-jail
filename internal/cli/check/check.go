@@ -557,7 +557,7 @@ func (o *Options) checkMiseStore(r *reporter, detectedRuntime string) {
 		ProbeMount:    o.MiseStoreMountProbe,
 	})
 	if err != nil {
-		r.fail("Mise (jail store): "+err.Error(), "")
+		r.fail("Mise (jail store): "+err.Error(), "Fix the mise_store setting or run `yolo config unset --user mise_store`")
 		return
 	}
 	if res.External {
