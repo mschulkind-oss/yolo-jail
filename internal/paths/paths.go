@@ -431,7 +431,7 @@ const TimingEnv = "YOLO_TIMING"
 const VerboseEnv = "YOLO_VERBOSE"
 
 // JailDiagEnv is the jail-side boolean diagnostic dial
-// (docs/design/diagnostics-past-the-boundary.md DB-D1, DB-D3): any non-empty
+// (docs/reference/diagnostics-past-the-boundary.md DB-D1, DB-D3): any non-empty
 // value enables opt-in verbose echoes in the jail (such as OQ-PSW4's
 // noteSelectionClears). Emitted by the host launcher only when `--verbose`/`-v`
 // is typed on the command line (explicitVerbose), never from an inherited

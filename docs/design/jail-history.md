@@ -5,7 +5,7 @@ status: accepted
 stage: BUILT
 next: "Observe the multi-launch incident flow in a live jail and graduate the settled contract to docs/reference/"
 depends-on:
-  - diagnostics-past-the-boundary.md
+  - ../reference/diagnostics-past-the-boundary.md
   - boundary-broker.md
   - ../reference/live-config-apply.md
 tags: [design, diagnostics, observability, approvals, broker, config, launch, skills, agent-briefings, happy-path]
@@ -53,7 +53,7 @@ overturn.
 
 **Reads with:** [`jail-history-plan.md`](jail-history-plan.md) (the implementation plan's seed:
 Slice 1 is built; ready for the planner to complete against the tree for Slices 2–6),
-[`diagnostics-past-the-boundary.md`](diagnostics-past-the-boundary.md) (the jail-side *failure*
+[`diagnostics-past-the-boundary.md`](../reference/diagnostics-past-the-boundary.md) (the jail-side *failure*
 tier this sits beside and does not replace, [§7](#7-position-relative-to-what-exists)),
 [`boundary-broker.md`](boundary-broker.md) (the request store, `on_request`, and the ruling that
 keeps the audit log host-only), [`../reference/live-config-apply.md`](../reference/live-config-apply.md) (what `yolo config
@@ -72,7 +72,7 @@ and the answer names what to do next.
 ### Non-goals
 
 - **Not a failure diagnostic.** "Why did the boot refuse" is
-  [`diagnostics-past-the-boundary.md`](diagnostics-past-the-boundary.md)'s question, answered by
+  [`diagnostics-past-the-boundary.md`](../reference/diagnostics-past-the-boundary.md)'s question, answered by
   `boot.log` and a snapshot at give-up. This design records *decisions and outcomes*, not state at
   a failure. [§7](#7-position-relative-to-what-exists) draws the line.
 - **Not a mount of any host-only store.** The brokers' audit log, request store and grants stay
@@ -212,7 +212,7 @@ applied to a record). No collector, no daemon, no second pass over logs.
    (`entrypoint.AppendReceiptLine`'s shape: confined open beneath `.yolo`, never following a
    link, one lock), so two deciders at once interleave whole lines, never bytes.
 2. **Bounded in bytes, not events:** 4 MiB active plus one archive, `logcap`'s model
-   ([`diagnostics-past-the-boundary.md` §2.4](diagnostics-past-the-boundary.md#24-the-sinks-and-who-owns-each)),
+   ([`diagnostics-past-the-boundary.md`](../reference/diagnostics-past-the-boundary.md#the-sinks-and-who-owns-each)),
    trimmed at append. A line over 8 KiB has its string fields cut and `truncated: true` set,
    because a record that silently loses a line is this design's own failure mode.
 3. **Never fatal, never waited on.** A failed append costs the event and nothing else; the
@@ -440,22 +440,22 @@ wrong turns, named so they are not re-derived.
 
 ## 7. Position relative to what exists
 
-[`diagnostics-past-the-boundary.md`](diagnostics-past-the-boundary.md) and this design share a
+[`diagnostics-past-the-boundary.md`](../reference/diagnostics-past-the-boundary.md) and this design share a
 sink table and nothing else, and the line between them is worth drawing once:
 
-| | That design | This design |
+| | That reference | This design |
 | :--- | :--- | :--- |
 | Question | why did the jail *fail* | what *happened*, failed or not |
 | Fact | state at a give-up (listeners, a daemon roster) | a decision and its outcome |
 | Reader | a human reading a file after a refused boot | a program, `yolo history`, read by an agent mid-session |
-| Sink | `boot.log` (one generation) and supervisor-owned `yolo-jaild.log` ([DB-D5](diagnostics-past-the-boundary.md#DB-D5) / [OQ-DB5](diagnostics-past-the-boundary.md#oq-db5)) | the workspace event record |
+| Sink | `boot.log` (one generation) and supervisor-owned `yolo-jaild.log` ([DB-D5](../reference/diagnostics-past-the-boundary.md#DB-D5) / [OQ-DB5](../reference/diagnostics-past-the-boundary.md#oq-db5)) | the workspace event record |
 | Boundary | one dial crosses, deliberately | one *fact* crosses, the launch id |
 
-That design rejected *"a structured event stream (JSON lines, one schema)"* as premature because
+That reference rejected *"a structured event stream (JSON lines, one schema)"* as premature because
 *"nothing consumes it"*. The verdict stands for `boot.log`: this design does not touch the tee,
 and the record is not a replacement for any log. What changed is that there is now a consumer,
 with a measured need, and the record carries decisions rather than the stream. Its
-[DB-D5](diagnostics-past-the-boundary.md#DB-D5) ([OQ-DB5](diagnostics-past-the-boundary.md#oq-db5),
+[DB-D5](../reference/diagnostics-past-the-boundary.md#DB-D5) ([OQ-DB5](../reference/diagnostics-past-the-boundary.md#oq-db5),
 settled 2026-12-02) puts the supervisor's own diagnostic/lifecycle failure sink in
 `yolo-jaild.log`; the event record carries the supervisor's *decision* when it gives up
 (`daemon.failed`), and does not carry the diagnostic tier's volume or replace `yolo-jaild.log`.

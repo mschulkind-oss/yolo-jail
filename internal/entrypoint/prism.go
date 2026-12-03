@@ -1523,7 +1523,7 @@ const envFileAddCommand = "yolo config add env.files <file> --user"
 // remedy-contract form the host gives the same loss class
 // (docs/reference/report-tiers.md, the remedy contract; HC-D20). It used to hardcode
 // `mcp_servers` whatever table it named, which keeps nothing for an LSP or provider table
-// (docs/design/diagnostics-past-the-boundary.md §3.1).
+// (docs/reference/diagnostics-past-the-boundary.md#dropped-managed-table-entry-remedy).
 //
 // Unlike the host's, it offers no `config-overlay` alternative, because in a jail one does
 // not keep the entry: an rmw render asserts overlays FIRST and the regeneration below then

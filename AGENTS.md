@@ -289,7 +289,7 @@ The mechanics behind each of these are in
   `YOLO_JAIL_DIAG=1` (`paths.JailDiagEnv`, emitted only from a typed `--verbose`/`-v`, never from an
   inherited `YOLO_VERBOSE`) adds opt-in verbose echoes such as `noteSelectionClears`
   (`TestJailDiagEnvFollowsExplicitVerboseOnly`, `TestEnumeratedLifecycleBoundedWaitsReportOnGiveUp`;
-  [`diagnostics-past-the-boundary.md`](docs/design/diagnostics-past-the-boundary.md)).
+  [`diagnostics-past-the-boundary.md`](docs/reference/diagnostics-past-the-boundary.md)).
 - **Podman-in-podman**: inside a container the CLI uses `--userns=host` and forces `--net=host`; inner
   containers also need `--cgroups=disabled` — both are image defaults in
   `/etc/containers/containers.conf`, and the required keys are repeated in
@@ -427,6 +427,7 @@ Five rules ([design §3](docs/design/security-audit-and-operating-principles.md#
 | The wire-bridge service pack and `needs` | [`wire-bridge.md`](docs/reference/wire-bridge.md) |
 | Config-change confirmation flow | [`config-safety.md`](docs/reference/config-safety.md) |
 | `--timing`, `perf_logging`, the host perf log | [`perf-logging.md`](docs/reference/perf-logging.md) |
+| Jail-side diagnostic tier, boot snapshot, `yolo-jaild.log`, `YOLO_JAIL_DIAG` | [`diagnostics-past-the-boundary.md`](docs/reference/diagnostics-past-the-boundary.md) |
 | Storage paths and state separation | [`storage-and-config.md`](docs/reference/storage-and-config.md) |
 | What the image bakes vs. what a launch delivers; the mounted prefix; the rebuild/reload cost model | [`image-staging-vs-baking.md`](docs/reference/image-staging-vs-baking.md) |
 | Image and GC-root retention, the reapers | [`image-retention.md`](docs/reference/image-retention.md) |

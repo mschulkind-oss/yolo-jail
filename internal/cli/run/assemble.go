@@ -1116,7 +1116,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 		// only an explicit --timing/--verbose puts it on the argv.
 		runCmd = append(runCmd, "-e", "YOLO_JAIL_TIMING=1")
 	}
-	// DB-D1, DB-D3 (docs/design/diagnostics-past-the-boundary.md): a typed --verbose / -v
+	// DB-D1, DB-D3 (docs/reference/diagnostics-past-the-boundary.md): a typed --verbose / -v
 	// translates to the jail-side boolean dial YOLO_JAIL_DIAG=1. An inherited YOLO_VERBOSE=1
 	// leaves o.Verbose false and never crosses the boundary (preserving P5).
 	if o.Verbose {

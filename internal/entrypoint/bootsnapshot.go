@@ -16,7 +16,7 @@ import (
 
 const (
 	// bootSnapshotMaxBytes is the hard ceiling for one boot snapshot (64 KiB,
-	// docs/design/diagnostics-past-the-boundary.md §4.2, DB-D2).
+	// docs/reference/diagnostics-past-the-boundary.md DB-D2).
 	bootSnapshotMaxBytes = 65536
 
 	// bootSnapshotLogTailLines is the number of trailing lines included from each daemon
@@ -34,7 +34,7 @@ const (
 
 // writeBootSnapshot writes an always-on, bounded diagnostic snapshot to boot.log (e.LogOnly,
 // never the terminal) right before blog.finish(err) closes it on a refused boot or readiness
-// failure (docs/design/diagnostics-past-the-boundary.md DB-D2).
+// failure (docs/reference/diagnostics-past-the-boundary.md DB-D2).
 //
 // Non-fatal by construction: every component degrades to one explanatory line on error, takes
 // no locks, performs no retries, and spawns no subprocesses.

@@ -34,8 +34,9 @@ import (
 // The package Logger (listen.go), which is a *log.Logger on stderr with no level and
 // no dial — a host daemon's stderr is its log file, and the entrypoint's is boot.log.
 // Nothing here is gated, and nothing may become gated: OQ-RO3 (report-tiers.md)
-// forbids suppressing a disclosure, and the jail diagnostic TIER is an unbuilt design
-// awaiting a ruling (docs/design/diagnostics-past-the-boundary.md).
+// forbids suppressing a disclosure, and the jail diagnostic tier
+// (docs/reference/diagnostics-past-the-boundary.md) is additive to files rather than
+// gating any existing logger.
 
 // waitForLog polls the captured log for want, because most of these lines are
 // emitted by the accept loop's goroutine rather than by the call under test.

@@ -4,7 +4,7 @@ package entrypoint
 // (noteDroppedManagedEntries), through the boot loop a jail runs (ConfigurePackSurfaces), so
 // deleting the notice's call in regenerateManagedTables fails these as surely as rewording it.
 //
-// The defect (docs/design/diagnostics-past-the-boundary.md §3.1): the notice interpolated the
+// The defect (docs/reference/diagnostics-past-the-boundary.md#dropped-managed-table-entry-remedy): the notice interpolated the
 // dropped table's name into its subject and then hardcoded `mcp_servers` in its remedy, so an
 // entry dropped from any table but an MCP one was handed advice that cannot keep it. The only
 // shipped table that reaches the notice is claude/config's `mcpServers`, so the fixture here

@@ -41,7 +41,7 @@ func (w *notifyWriter) String() string {
 }
 
 // TestEnumeratedLifecycleBoundedWaitsReportOnGiveUp is the DB-D4 enumerated-list
-// call-site regression gate (docs/design/diagnostics-past-the-boundary.md §4.4, DB-D4).
+// call-site regression gate (docs/reference/diagnostics-past-the-boundary.md DB-D4).
 // Every bounded wait in lifecycle and teardown paths is listed here and exercised through
 // its production call site so deleting a report fails this test.
 //

@@ -207,8 +207,8 @@ or opportunistic filler when higher-milestone lanes are idle.
 32. [Provider reachability and model display names](../reference/providers.md#the-built-in-provider-reachability-and-model-name-rulings) —
     built and graduated; live picker verification remains.
 
-33. [Diagnostics past the boundary (`DB-D1`–`DB-D6`)](../design/diagnostics-past-the-boundary.md#decision-ledger) —
-    steps 1–2 built; steps 3–5 ready for a companion plan.
+33. [Diagnostics past the boundary (`DB-D1`–`DB-D6`)](../reference/diagnostics-past-the-boundary.md#decision-ledger) —
+    built and graduated; live container and `macos-user` runs remain unmeasured.
 
 34. [What just happened in this jail (`JH-D1`–`JH-D21`)](../design/jail-history.md#decision-ledger) —
     built; live multi-launch observation remains.
@@ -389,7 +389,9 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     host-side observation, [repository binding's rootless reachability and live GitHub authority](../reference/config/project-config.md#named-repositories)
     (native macOS and agent delivery remain unmeasured there too), [GitHub write approval](../reference/github-write-approval.md#unverified-outside-local-tests)'s
     rootless/macOS/live-GitHub checks, [the approval queue's real-host checks](../design/approval-experience/browser-trust-boundary.md),
-    and [managed MCP sign-in's rootless callback-route witness](../reference/managed-mcp-sign-in.md#native-witnesses-owed).
+    [managed MCP sign-in's rootless callback-route witness](../reference/managed-mcp-sign-in.md#native-witnesses-owed),
+    and [jail-side diagnostics' real-container and `macos-user` checks](../reference/diagnostics-past-the-boundary.md#unmeasured)
+    (boot snapshot on refusal, `yolo-jaild.log`, `YOLO_JAIL_DIAG=1`, and generated-shell retention).
     A real Linux GPU host verifies [the graphics-driver tree](../reference/gpu-graphics.md#unverified-on-a-real-gpu-host) and tests Mesa 26.2.5 with it present.
 
 61. One live agent session per check, which no test may start: [the footer](../reference/agent-footer.md#what-has-and-has-not-been-observed),

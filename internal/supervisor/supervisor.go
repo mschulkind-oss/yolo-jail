@@ -54,7 +54,7 @@ const (
 var logMaxBytes int64 = 5 * 1024 * 1024
 
 // SupervisorLogName is the supervisor-owned lifecycle log file under LogDir()
-// (docs/design/diagnostics-past-the-boundary.md DB-D5). Written only by yolo-jaild behind a
+// (docs/reference/diagnostics-past-the-boundary.md DB-D5). Written only by yolo-jaild behind a
 // single mutex, never inherited by child daemons, and capped via logcap (4 MiB + 1 archive).
 const SupervisorLogName = "yolo-jaild.log"
 

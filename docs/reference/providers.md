@@ -1437,10 +1437,10 @@ and never a credential. A kept user edit records nothing. The clear is decided o
 the file, from the render's own report of which cleared values left it
 (`StatefulOutput.SelectionCleared`), so the log and the file cannot disagree. A clear the file
 still shows, because the host layer supplies the very value yolo wrote, records nothing. The host notch
-runs the same apply, but it has no boot log, so a clear there is recorded nowhere. When the jail
-gets its `YOLO_JAIL_DIAG=1` dial ([DB-D1](../design/diagnostics-past-the-boundary.md#DB-D1) /
-[`OQ-DB1`](../design/diagnostics-past-the-boundary.md#oq-db1), designer decision, unbuilt),
-promoting the line to the terminal is a change at `noteSelectionClears` alone.
+runs the same apply, but it has no boot log, so a clear there is recorded nowhere. Under
+`YOLO_JAIL_DIAG=1` ([DB-D1](diagnostics-past-the-boundary.md#DB-D1) /
+[`OQ-DB1`](diagnostics-past-the-boundary.md#oq-db1), designer decision), `noteSelectionClears`
+echoes each cleared key to stderr as well as `boot.log`.
 
 > [!IMPORTANT]
 > **Claude's saved `model` is written once per provider change, and cleared like any selection.**
@@ -3120,7 +3120,7 @@ older links.
 | <a id="oq-cs1"></a>[OQ-CS1](#oq-cs1) — selection written into each agent's own key | "Activating a profile should work for all." |
 | <a id="oq-cs2"></a>[OQ-CS2](#oq-cs2) — never write the selection key when no profile is active; narrowed by [OQ-PSW2](#oq-psw2) | An interactive in-agent choice must survive the next launch. It still binds the derive, which emits nothing selection-shaped with no profile active: no default, and no tombstone. What [OQ-PSW2](#oq-psw2) narrowed is the render's old never-clear. A value yolo wrote and nobody edited is now cleared on deselect, and a value the user wrote is still kept. |
 | <a id="oq-psw2"></a>[OQ-PSW2](#oq-psw2) — deselecting clears what yolo wrote, by omission, and forgets it | A value only yolo's stale record protects is residue: the next launch asks a new endpoint for the old provider's model. Omission rather than a tombstone, so the host layer's value returns and holds ([the tombstone warning](#deselection-clear-what-yolo-wrote-keep-what-the-user-wrote)); forgetting the record entry means a later hand-typed identical id is the user's. |
-| <a id="oq-psw4"></a>[OQ-PSW4](#oq-psw4) — the clear is silent on the terminal and recorded in `boot.log` | Ruled *"no print, except in verbose mode"*: a deselect is a routine path, and a line on every one is noise; the log makes a changed file explainable afterward. The verbose half waits on the jail's `YOLO_JAIL_DIAG=1` dial ([DB-D1](../design/diagnostics-past-the-boundary.md#DB-D1) / [`OQ-DB1`](../design/diagnostics-past-the-boundary.md#oq-db1), designer decision, unbuilt) and is then one call site ([where a clear is recorded](#where-a-clear-is-recorded)). |
+| <a id="oq-psw4"></a>[OQ-PSW4](#oq-psw4) — the clear is silent on the terminal and recorded in `boot.log` | Ruled *"no print, except in verbose mode"*: a deselect is a routine path, and a line on every one is noise; the log makes a changed file explainable afterward. The verbose half is wired to `YOLO_JAIL_DIAG=1` ([DB-D1](diagnostics-past-the-boundary.md#DB-D1) / [`OQ-DB1`](diagnostics-past-the-boundary.md#oq-db1), designer decision) at `noteSelectionClears` ([where a clear is recorded](#where-a-clear-is-recorded)). |
 | <a id="oq-sw1"></a>[OQ-SW1](#oq-sw1) — a selection outranks a host-layer value | *"Just because they're the host files doesn't mean you want them that way in the jail."* An explicit `-p` is a more specific choice than a standing host default, and the hazard [OQ-CS2](#oq-cs2) protects, an in-jail edit, still wins because it differs from the host value ([the override](#a-selection-outranks-a-host-layer-value)). |
 | <a id="oq-cs3"></a>[OQ-CS3](#oq-cs3) — core resolves no model | The derive gets the active profile and the provider entry and picks its own agent's model and fallback; `default` is an ordinary alias, not a core concept. |
 | <a id="oq-cs4"></a>[OQ-CS4](#oq-cs4)/CS7 — provider-declared flat options; core checks the key census only | "Model can't be the only config we'll want"; a validated value set is the enum mistake one layer up. |
