@@ -21,9 +21,9 @@ name: darwin floor cache
 # paying the build. `workflow_dispatch` re-runs it by hand, for a cache that was
 # unconfigured or failed when the change landed.
 #
-# PUSHED FROM A PLAIN BUILD. The Q3 steps in `macos-user.yml` build the same attribute
-# with `--option sandbox true` as a MEASUREMENT; this workflow never runs them, so what it
-# pushes is what a user's own unsandboxed launch would build.
+# PUSHED FROM A PLAIN BUILD. Per TM-D3 (docs/reference/macos-user-nix-and-features.md#TM-D3),
+# macos-user launches do not pass `--option sandbox true`, so this workflow builds with no
+# sandbox override either and pushes what a user's own launch would build.
 #
 # A RELEASE REQUIRES THIS PUSH. The release request's darwin floor cache gate
 # (tools/release-wiring/darwin-floor-gate.sh, docs/reference/release-process.md#PTG-D5)

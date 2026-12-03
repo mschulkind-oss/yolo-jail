@@ -377,7 +377,7 @@ func Run(opts Options) (rc int) {
 		// missing. Worse than the confusing message: if the workspace HAPPENS to be a
 		// flake, nix evaluates THAT one — an unrelated project's flake, on the one
 		// backend whose build step runs unconfined as the invoking user
-		// (docs/design/macos-user-build-step-threat-model.md Vector A).
+		// (docs/reference/macos-user-nix-and-features.md, TM-D1 / Vector B).
 		//
 		// --dry-run stays exempt because it materializes nothing (RunMacosUser
 		// returns before the nix build, with darwin=nil), and refusing a plan render

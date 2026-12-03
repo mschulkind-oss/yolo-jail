@@ -25,7 +25,9 @@ summary: "The macos-user backend as built: nix materializing packages: natively 
 2026-10-08. Its native macOS behavior is partly MEASURED: `macos-user.yml` run 43120634525
 (2026-11-11) passed `TestMacosUserJailDaemonRunsConfinedInTheGuest` and
 `TestMacosUserRunsAModuleDirJailDaemonInTheGuest`, and the cases that section names as still
-**UNMEASURED** remain so. The rest of this reference was not re-verified.
+**UNMEASURED** remain so. The [nix trust boundary section](#the-build-step-is-the-unconfined-step)
+and its `TM-D1`–`TM-D3` rows graduated from `docs/design/macos-user-build-step-threat-model.md`
+on 2026-12-03 (audited at `d6e0b8df6ca2`). The rest of this reference was not re-verified.
 
 `macos-user` runs the agent as a **real macOS process** — the hidden `_yolojail` account,
 confined by an Apple Seatbelt profile — with **no container, no VM and no OCI image**. nix's
@@ -53,8 +55,6 @@ backends' side of the same nix split: the image, its rebuild rule and the macOS 
 [`../design/backend-parity.md`](../design/backend-parity.md) (the sweep this backend's
 warnings came out of, and the census that would make a silent drop unwritable),
 [`macos-no-vm-direction.md`](macos-no-vm-direction.md) (why the backend exists),
-[`../design/macos-user-build-step-threat-model.md`](../design/macos-user-build-step-threat-model.md)
-(the host-side nix build as an attack surface),
 [`../guides/macos.md`](../../userguide/guides/macos.md) (user-facing setup).
 
 ---
@@ -323,13 +323,76 @@ from under it; the next launch resolves the new one.
 
 ### The build step is the unconfined step
 
-The host-side nix build runs as the invoking user, with inputs — the declared package list and
-the flake directory — that a prior agent session could have written. That trust-boundary
-inversion is analyzed in
-[`../design/macos-user-build-step-threat-model.md`](../design/macos-user-build-step-threat-model.md)
-and is not restated here. **Read it before touching the repo-root resolution or the darwin nix
-flags.** The config-change approval prompt is the mitigation for a poisoned package edit, and
-it is gated on this backend's own arm.
+On `macos-user` (both `seatbelt-yolo-account` and `seatbelt-self`), provisioning runs an
+unconfined host-side `nix build` before entering Seatbelt, and the sandboxed agent also connects
+directly to the host nix daemon.
+
+| Component | Runs as | Confinement |
+| :--- | :--- | :--- |
+| Agent session (writes workspace) | `_yolojail` (`seatbelt-yolo-account`) or invoking user (`seatbelt-self`) | Seatbelt deny-by-default profile (`DenyDefaultProfile`), workspace ACL in account mode |
+| **Host-side `nix` client (eval)** | **Invoking host user** | **None** |
+| Derivation realization (build) | `_nixbld*` (host nix daemon) | macOS nix build sandbox — **off by default** |
+| Resulting binaries on next agent's PATH | Agent user (`_yolojail` or invoking user) | Seatbelt profile |
+
+The trust-boundary inversion is that inputs to the unconfined host-side `nix` step (`packages:`
+in workspace config) live in a directory a prior sandboxed agent could write, and the sandboxed
+agent itself is a live client of the host nix daemon. Arbitrary host-user code execution during
+eval is not reachable through intended inputs (nix evaluation has no shell-out unless
+`allow-unsafe-native-code-during-evaluation` is enabled, and `yolo` never executes the build
+output host-side), and root execution is not reachable (`macos-user` refuses UID 0 and never
+runs `nix` under `sudo`). Two outcomes remain reachable: `_nixbld*`-level code execution outside
+Seatbelt (when the host's macOS nix build sandbox is off) and, in `seatbelt-self`, inheriting
+the host user's `trusted-users` daemon privileges.
+
+#### Reachable vectors and settled posture
+
+1. **Vector A — workspace `packages:` via `YOLO_EXTRA_PACKAGES`.** `packages:` from workspace
+   config (`yolo-jail.toml`, or legacy `yolo-jail.jsonc`) is serialized into
+   `YOLO_EXTRA_PACKAGES` and read by `flake.nix` via `builtins.getEnv`. The object form accepts
+   `{"nixpkgs": "<commit>"}` and source overrides bypassing `flake.lock`, so the daemon builds
+   that derivation as `_nixbld*` and the output lands on the next agent's PATH. *Mitigation:*
+   every `packages:` edit is surfaced in the startup y/N config-diff prompt
+   ([`config-safety.md`](config-safety.md)), which is gated on this backend's own arm (`A1`).
+   `YOLO_EXTRA_PACKAGES` cannot inject `nixConfig` substituters or trusted public keys.
+2. **Vector B — `repoRoot` hijack (eliminated; [`TM-D1`](#TM-D1)).** `reporoot.Resolve` never
+   reads `cwd`, refuses `YOLO_REPO_ROOT`, and admits only a complete adjacent or installed
+   bundle matching the launcher's `SnapshotIdentity` and `BuildKind` (`internal/reporoot/reporoot.go`).
+   `run.go` gates `!repoRootOK` before `macos-user` dispatch, and `darwinpkg.materializeWithArgv`
+   refuses an empty `repoRoot` so `exec.Cmd.Dir` can never inherit the caller's working
+   directory. Because `repoRoot` is locked to yolo-jail's own verified flake, `--impure` is safe
+   against workspace flake tampering and `--accept-flake-config` stays on `darwinpkg.nixFlags`
+   and `image.NixFlakeFlags` ([`TM-D2`](#TM-D2)).
+3. **Vector C — direct in-sandbox nix daemon access.** Both `macos-user` modes put the host's
+   `nix` client on the sandbox PATH with `NIX_REMOTE=daemon` and allow Seatbelt `network-outbound`
+   to `/nix/var/nix/daemon-socket/socket`. An agent can submit an arbitrary derivation to the
+   host nix daemon during its own session with no host-side materialization step and no
+   config-diff prompt. Daemon trust differs by mode:
+
+   | Mode | Sandbox UID | Nix daemon trust status |
+   | :--- | :--- | :--- |
+   | `seatbelt-yolo-account` | `_yolojail` | Not expected to be in `trusted-users`; restricted settings (`substituters`, `trusted-public-keys`, `sandbox`) are ignored by the daemon (inferred — `_yolojail`'s trust level is not probed). |
+   | `seatbelt-self` | Invoking host user | **Inherits the host user's `trusted-users` status** via daemon peer-credential checks (inferred from nix's `LOCAL_PEERCRED` model, unmeasured on hardware). On a host where the user is trusted (which `yolo check` advises), the sandboxed agent can pass `--option substituters`, `--option trusted-public-keys`, or `--option sandbox false` directly to the daemon. |
+
+> [!WARNING]
+> **Do not reintroduce cwd discovery, env-var flake selection, or an empty `cmd.Dir` fallback in
+> `reporoot` or `darwinpkg`.** Any path that lets a workspace-controlled directory become
+> `repoRoot` immediately reopens host-env exfiltration via `--impure` and substituter poisoning
+> via `--accept-flake-config` without triggering the config-diff prompt.
+
+**Host `nix.conf` guidance ([`TM-D3`](#TM-D3)).** `darwinpkg.Materialize` does **not** pass
+`--option sandbox true` on yolo-triggered builds. Passing a restricted setting in yolo's argv
+spams warnings on untrusted-user hosts, risks breaking unmeasured user `packages:`, and cannot
+confine derivations submitted directly over the daemon socket (Vector C). Operators who want
+`_nixbld*` confinement for both `packages:` builds and in-sandbox `nix` builds should enable
+`sandbox = true` in `/etc/nix/nix.conf` on the host.
+
+*Measurements before `TM-D3` was settled:* six CI runs on `macos-latest` built the floor
+`yoloNoncontainerProfile` (`buildEnv`) with `--option sandbox true` cleanly (0 refusals, 79
+paths substituted), and both a developer Mac (macOS 26.5, `aarch64-darwin`, 91 s) and CI run
+`37121866798` (66 s) rebuilt `nixpkgs#jq^*` from source under `--option sandbox true` with 0
+sandbox policy refusals. Rebuilding the rest of the floor closure from source, arbitrary
+workspace `packages:`, and `seatbelt-self` daemon behavior under `trusted-users` remained
+unmeasured.
 
 ## What the native bootstrap carries
 
@@ -914,5 +977,8 @@ drifts from its owner is worse than no mirror.
 | <a id="jd-10"></a>`JD-10` | **The sandbox resolves each `{jail_loophole_dir}` into the host-owned guest copy of that launch's staged pack tree.** The destination is keyed by the workspace name and supplied host tree's unique directory leaf; the run/capture environment and module-dir argv share it. Staging reserves the destination exclusively, fills it before guest consumers start, and never replaces a collision. An exact-path collision is left untouched; the refusal recommends a fresh invocation and `ls -la -- <path>`, not removal. The tree is removed once no sandbox-account process may still hold it ([JD-12](macos-user-provisioning.md#JD-12)). The legacy workspace-keyed tree is left untouched. **Source behavior is implemented; Seatbelt execution from the copy passed natively in `macos-user.yml` run 43120634525 (2026-11-11); native ownership, modes, overlapping-session/restart and capture behavior remain UNMEASURED.** | This preserves the first guest's restart target when later launches change or drop a module. The workspace keeper, privileges, keychain behavior and daemon-decline rules are unchanged; see [the provisioning reference](macos-user-provisioning.md#JD-10) for the decision's scope. |
 | <a id="jd-11"></a>`JD-11` | **The reachability witness runs as a confined stage of the launch**, after the jail daemons and before the agent: `yolo internal probe-services` as the sandbox account, under the session profile, reading the session env file, with plain `sudo`. Status 78 refuses; any other status warns and launches. *Implementation decision, taken under the maintainer's 2026-10-04 delegation; reversible.* (`JD-9` and `JD-10` are [the provisioning reference's](macos-user-provisioning.md#JD-9).) | The bootstrap runs outside the profile, so a probe there could pass where the agent's client is refused. Plain `sudo`, unlike the supervisor's `-n`, because the stage is in the foreground and a long provisioning stage can outlive sudo's credential cache. A stage that never answered learned nothing about the services, so it cannot refuse (provisioning's rule). See [loopback-tls-reachability.md, On macos-user](loopback-tls-reachability.md#on-macos-user). |
 | <a id="cd-1"></a>`CD-1` | **The home overlay copies a symbolic link as the same link, never reads through one, and writes only inside the overlay**, for skills, pack `files` trees and patched extension trees alike; a FIFO, socket or device is refused. *Implementation decision, 2026-10-17; reversible.* | The copy runs as the host user, so reading through a link would put a host file's bytes where the sandbox account reads them. A link kept as a link is resolved later by the sandbox account with its own rights, so it reaches nothing that account could not open by path, and `cp -R` carries it into the staged root unchanged. That is the container behavior's security property, not its exact resolution: a container resolves an absolute link inside the jail, here it resolves on the Mac. Kept links make the write half necessary: a patched extension's tree keeps its upstream's links, absolute ones included, so a later `files` destination nested under one would otherwise write, truncate and chmod the host file it names. Refusing escaping links instead would break those trees and buys nothing for the rest: a fetched or embedded pack's escaping link is refused at staging (`packstage`), an in-tree one is staged as the file it names, and a local pack's links are followed at staging by ruling ([`OQ-NC9`](../plans/notch-convergence.md#7-decision-ledger)). |
+| <a id="TM-D1"></a><a id="Q1"></a>`TM-D1` (`Q1`) | **Matched-bundle `repoRoot` only.** `reporoot.Resolve` never reads `cwd`, refuses `YOLO_REPO_ROOT`, and admits only a complete adjacent or installed bundle matching the launcher's `SnapshotIdentity`; `darwinpkg.materializeWithArgv` refuses an empty `repoRoot`. *Closed by events (`46655873`, 2026-08-31; strengthened by `YOLO_REPO_ROOT` retirement).* | Closes Vector B (`repoRoot` hijack) structurally, superseding earlier proposals to fence `repoRoot` under the workspace (H1), check a repo fingerprint (H2), or show `repoRoot` in the config-diff prompt (H3). |
+| <a id="TM-D2"></a><a id="Q2"></a>`TM-D2` (`Q2`) | **Keep `--accept-flake-config`** in `darwinpkg.nixFlags` and `image.NixFlakeFlags`. *Designer decision, 2026-12-03; reversible by the owner.* | With [`TM-D1`](#TM-D1) restricting `repoRoot` to yolo-jail's own `SnapshotIdentity`-matched flake, the flag accepts only `flake.nix`'s own Cachix config under the daemon's `trusted-users` gate. Dropping it and duplicating Cachix URL/key flags in Go (H4) adds drift risk with no security gain. |
+| <a id="TM-D3"></a><a id="Q3"></a>`TM-D3` (`Q3`) | **Do not pass `--option sandbox true` from `darwinpkg.Materialize`; leave macOS nix build sandboxing to host `/etc/nix/nix.conf`.** *Designer decision, 2026-12-03; reversible by the owner.* | `sandbox` is a restricted setting that spams warnings on untrusted-user hosts, risks breaking unmeasured user `packages:`, and cannot cover Vector C (direct in-sandbox daemon access). Only host `nix.conf` (`sandbox = true`) covers both Vector A and Vector C uniformly. |
 | [`OQ-BP-2`](../design/backend-parity.md#decision-ledger) | Briefings and skills **are delivered**, composed above the dispatch and copied into the sandbox home | Answered by code. The part of the leaning that did **not** hold is the hardware half: it asked to land with a Mac session, and it landed without one — so the ruling is answered and the verification is still owed. |
 | [`OQ-BP-3`](../design/backend-parity.md#decision-ledger) | Whether a warned disposition needs suppressing is owned there, not here | Several launch warnings exist now, most of them on this backend. A warning people learn to skip is worse than none, which is why the question is real — and why answering it per-backend rather than per-key would be the wrong shape. |

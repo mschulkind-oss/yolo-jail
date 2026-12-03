@@ -116,7 +116,7 @@ land), [`git-identity.md`](git-identity.md) (the identity allowlist and its mech
 [`loophole-system.md`](loophole-system.md) and
 [`loophole-transport.md`](loophole-transport.md) (the endpoint file, the front, and why
 loopback-TLS is the only hop), [`storage-and-config.md`](storage-and-config.md) (state
-separation), [`../design/macos-user-build-step-threat-model.md`](../design/macos-user-build-step-threat-model.md)
+separation), [`macos-user-nix-and-features.md`](macos-user-nix-and-features.md#the-build-step-is-the-unconfined-step)
 (the one place a prior session's bytes flow back to a more privileged context).
 
 For `env_sources`, `host_files` and `host_services` as config keys — schema, precedence,
@@ -1666,7 +1666,7 @@ The sharper question than "what can a live session reach."
   could have written. This is the one place a prior session's bytes flow back to a *more*
   privileged context. Container backends never trigger a host-user build and so do not have the
   inversion. Full analysis in
-  [`../design/macos-user-build-step-threat-model.md`](../design/macos-user-build-step-threat-model.md).
+  [`macos-user-nix-and-features.md`](macos-user-nix-and-features.md#the-build-step-is-the-unconfined-step).
 
 > [!NOTE]
 > **The launch-time config-change approval does reach `macos-user`** — since 2026-08-18 (`bb825486`),

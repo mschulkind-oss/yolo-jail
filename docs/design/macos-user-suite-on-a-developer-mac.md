@@ -47,8 +47,8 @@ of it.
 **Needs your ruling:** None.
 
 **Reads with:** [`macos-user-privilege-lifecycle.md`](macos-user-privilege-lifecycle.md) (what
-privilege the backend itself takes, and when), [`macos-user-build-step-threat-model.md`](macos-user-build-step-threat-model.md)
-(Q3, answered on hardware for the first time in [§7](#7-measurements-this-run-produced)),
+privilege the backend itself takes, and when), [`macos-user-nix-and-features.md`](../reference/macos-user-nix-and-features.md#the-build-step-is-the-unconfined-step)
+(Q3 / `TM-D3`, answered on hardware for the first time in [§7](#7-measurements-this-run-produced)),
 [`install-capture.md`](../reference/install-capture.md) (hand-off H4, whose landing made this
 run possible).
 
@@ -332,7 +332,7 @@ installs.
 > test, and worth a look on its own: a declaration no bundle backs is a surface yolo renders for
 > nobody.
 
-**Q3, answered for the first time** ([`macos-user-build-step-threat-model.md`](macos-user-build-step-threat-model.md)):
+**Q3, answered for the first time** ([`macos-user-nix-and-features.md`](../reference/macos-user-nix-and-features.md#TM-D3)):
 `nixpkgs#jq^*` rebuilt with `--option sandbox true` **built under the sandbox** in 91 s;
 nothing was refused by the sandbox policy; the output differs from the substituted one
 (`may not be deterministic`), which that doc's own classification calls a reproducibility

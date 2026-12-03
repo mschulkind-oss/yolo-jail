@@ -421,20 +421,6 @@ needs a ruling or a Mac sits in the others.
      [`plain-language-principle.md`](../reference/plain-language-principle.md), delete
      `message-style.md`, and apply the rules across
      [the message audit](../research/message-rewrites/README.md).
-   - [Threat model: the macos-user host-side nix build step (`TM-D1`–`TM-D3`)](../design/macos-user-build-step-threat-model.md#7-decision-ledger):
-     Runtime posture is in the tree; [Q1](../design/macos-user-build-step-threat-model.md#Q1) is
-     closed by matched-bundle resolution ([TM-D1](../design/macos-user-build-step-threat-model.md#TM-D1)),
-     and [Q2](../design/macos-user-build-step-threat-model.md#Q2) and
-     [Q3](../design/macos-user-build-step-threat-model.md#Q3) are settled 2026-12-03 as designer
-     decisions [TM-D2](../design/macos-user-build-step-threat-model.md#TM-D2) (keep
-     `--accept-flake-config` on yolo's own verified flake) and
-     [TM-D3](../design/macos-user-build-step-threat-model.md#TM-D3) (leave macOS nix build
-     sandboxing to host `/etc/nix/nix.conf` rather than forcing `--option sandbox true` in yolo's
-     argv, reversible by the owner). Next step: retire the Q3 measurement steps in
-     [`.github/workflows/macos-user.yml`](../../.github/workflows/macos-user.yml) and
-     [`integration/macosusersandboxstep_test.go`](../../integration/macosusersandboxstep_test.go),
-     and fold the settled nix trust boundary into
-     [`macos-user-nix-and-features.md`](../reference/macos-user-nix-and-features.md) on graduation.
 
 ## Independent design review
 

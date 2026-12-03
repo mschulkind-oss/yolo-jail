@@ -135,144 +135,6 @@ jobs:
           uname -m
           sudo -n true && echo "sudo -n: passwordless" || echo "sudo -n: WOULD PROMPT"
 
-      # Q3 (docs/design/macos-user-build-step-threat-model.md): WHICH PARTS OF THE macOS FLOOR
-      # ASSUME AN UNSANDBOXED DARWIN BUILD? A MEASUREMENT, and it can never fail this job.
-      #
-      # WHAT IT BUILDS is what every macos-user launch realizes before the workspace declares
-      # anything: `.#packages.<system>.yoloNoncontainerProfile` with YOLO_EXTRA_PACKAGES unset,
-      # i.e. the floor alone (darwinpkg.BuildFloorProfileArgv). The attribute name is VERIFIED
-      # three ways rather than trusted: it is `darwinpkg.FloorProfileAttr` in Go, flake.nix
-      # binds `packages.yoloNoncontainerProfile` (internal/darwinpkg/floor_drift_test.go fails
-      # if that binding goes), integration/macosusersandboxstep_test.go fails if this step stops
-      # naming the Go constant's value, and the step itself evaluates `<attr>.name` before it
-      # builds, so a renamed attr is a named error here rather than an empty "nothing failed".
-      #
-      # WHY IT RUNS FIRST. Only a derivation this runner BUILDS says anything about the
-      # sandbox; a path substituted from a binary cache was built elsewhere. "Build the macOS
-      # floor" below realizes this same floor unsandboxed, so after it there would be nothing
-      # left to build. A derivation that fails here is simply built again, unsandboxed, there.
-      #
-      # `continue-on-error` because the answer is a LIST, and a failure is part of the list.
-      # `--keep-going` so one refusal does not hide the rest. `timeout-minutes` is a ceiling on
-      # waste inside the job's own: it is the floor build the step below would otherwise pay,
-      # not an extra one, except for whatever the sandbox refuses.
-      #
-      # ⚠ `--option sandbox true` IS A RESTRICTED SETTING: the daemon honors it only from a
-      # trusted user and otherwise ignores it with a warning. The step greps for that warning
-      # and says VOID rather than reporting an unsandboxed build as a clean result.
-      - name: Q3 — build the macOS floor with the nix build sandbox ON (measurement only)
-        continue-on-error: true
-        timeout-minutes: 45
-        run: |
-          set -uo pipefail
-          sys="$(nix eval --impure --raw --expr builtins.currentSystem)"
-          attr=".#packages.${sys}.yoloNoncontainerProfile"
-          summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
-          echo "Q3: attr=${attr}"
-          grep -E '^(trusted-users|sandbox|build-users-group)' /etc/nix/nix.conf || true
-          if ! name="$(env -u YOLO_EXTRA_PACKAGES nix eval --impure --accept-flake-config --raw "${attr}.name" 2>&1)"; then
-            echo "::error::Q3: ${attr} does not evaluate, so nothing was measured: ${name}"
-            exit 1
-          fi
-          echo "Q3: ${attr}.name = ${name}"
-          rc=0
-          env -u YOLO_EXTRA_PACKAGES nix build --impure --accept-flake-config \
-            --option sandbox true --keep-going --no-link --print-out-paths \
-            "${attr}" > /tmp/q3.out 2> /tmp/q3.err || rc=$?
-          tail -n 80 /tmp/q3.err
-          # Each list is captured before it is printed, so an empty one says so instead of
-          # printing nothing (grep exits 1 on no match; `|| true` keeps that from being a fault).
-          built="$(grep -m1 -oE '(these [0-9]+ derivations|this derivation) will be built' /tmp/q3.err || true)"
-          failed="$(grep -oE "(builder for|Cannot build) '/nix/store/[^']+[.]drv'" /tmp/q3.err | grep -oE "/nix/store/[^']+" | sort -u || true)"
-          refused="$(grep -E "not allowed when 'sandbox'" /tmp/q3.err | sort -u || true)"
-          {
-            echo "### Q3: the macOS floor built with \`--option sandbox true\` (measurement only)"
-            echo ""
-            echo "- attr: \`${attr}\` (\`${name}\`), nix build rc=${rc}"
-            if grep -q "ignoring the client-specified setting 'sandbox'" /tmp/q3.err; then
-              echo "- ⚠ **VOID**: the daemon ignored \`sandbox\` (a restricted setting, and this user is not trusted), so this build ran UNSANDBOXED and says nothing about Q3."
-            fi
-            echo "- built here: ${built:-nothing — every path was substituted, so nothing was sandboxed and this run answers nothing}"
-            echo "- builds that failed under the sandbox:"
-            if [ -n "$failed" ]; then printf '  - `%s`\n' $failed; else echo "  - none"; fi
-            echo "- derivations the sandbox policy refused outright (e.g. \`__noChroot\`):"
-            if [ -n "$refused" ]; then printf '%s\n' "$refused" | sed 's/^/  - /'; else echo "  - none"; fi
-            echo ""
-          } | tee -a "$summary"
-          exit "$rc"
-
-      # Q3, THE CACHE-MISS HALF (docs/design/macos-user-build-step-threat-model.md#Q3). ALSO A
-      # MEASUREMENT, and it can never fail this job either.
-      #
-      # THE STEP ABOVE HAS NEVER BUILT A FLOOR PACKAGE. Every run so far substituted every path
-      # from cache.nixos.org and built only the profile's buildEnv, so it cannot say whether a
-      # package's own builder works under the sandbox. This step makes one do so: `nix build
-      # --rebuild` builds an ALREADY-VALID derivation again, here, and compares the result with
-      # the copy it has. Its inputs stay substituted, so the one package's builder is the only
-      # thing that runs, under `--option sandbox true`.
-      #
-      # THE PACKAGE is jq: a floor entry (darwinpkg.FloorNames();
-      # integration/macosusersandboxstep_test.go fails if the name below stops being one), small,
-      # and a real compile (a C build against oniguruma) rather than a wrapper. It is spelled
-      # `nixpkgs#jq` with `--inputs-from .`, i.e. against THIS flake's locked `nixpkgs` input,
-      # which is the package set the floor reads on aarch64-darwin (flake.nix: hostNixpkgs). On
-      # any other system the floor reads a different input, so the step says VOID instead of
-      # measuring a package no launch here uses.
-      #
-      # `^*`, because --rebuild checks EVERY output of the derivation and refuses when one is not
-      # valid yet, so the first build realizes them all. A "may not be deterministic" error is a
-      # build that RAN and finished under the sandbox with output differing from the cache's,
-      # which is a reproducibility fact rather than a sandbox refusal, and the summary says so.
-      - name: Q3 — rebuild one floor package from source with the nix build sandbox ON (measurement only)
-        continue-on-error: true
-        timeout-minutes: 30
-        run: |
-          set -uo pipefail
-          pkg=jq
-          inst="nixpkgs#${pkg}^*"
-          sys="$(nix eval --impure --raw --expr builtins.currentSystem)"
-          summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
-          echo "### Q3 (cache miss): \`${pkg}\` rebuilt from source with \`--option sandbox true\` (measurement only)" | tee -a "$summary"
-          echo "" | tee -a "$summary"
-          if [ "$sys" != "aarch64-darwin" ]; then
-            echo "- ⚠ **VOID** on ${sys}: the floor reads this flake's \`nixpkgs\` input only on aarch64-darwin, so this would rebuild a package no launch here uses." | tee -a "$summary"
-            exit 0
-          fi
-          if ! nix build --inputs-from . --accept-flake-config --no-link "$inst" 2> /tmp/q3m-fetch.err; then
-            tail -n 40 /tmp/q3m-fetch.err
-            echo "- could not realize \`${inst}\` to rebuild it, so nothing was measured." | tee -a "$summary"
-            exit 1
-          fi
-          start=$(date +%s)
-          rc=0
-          nix build --inputs-from . --accept-flake-config --no-link --rebuild \
-            --option sandbox true --keep-going "$inst" 2> /tmp/q3m.err || rc=$?
-          took=$(( $(date +%s) - start ))
-          tail -n 80 /tmp/q3m.err
-          ran="$(grep -oE "(checking outputs of|building) '/nix/store/[^']+[.]drv'" /tmp/q3m.err | sort -u || true)"
-          {
-            echo "- installable: \`${inst}\` (this flake's locked \`nixpkgs\`), --rebuild rc=${rc}, ${took}s"
-            if grep -q "ignoring the client-specified setting 'sandbox'" /tmp/q3m.err; then
-              echo "- ⚠ **VOID**: the daemon ignored \`sandbox\` (a restricted setting, and this user is not trusted), so this rebuild ran UNSANDBOXED and says nothing about Q3."
-            elif [ -z "$ran" ]; then
-              echo "- ⚠ **VOID**: nix printed no build of the derivation, so no builder ran here and this answers nothing."
-            elif [ "$rc" -eq 0 ]; then
-              echo "- **BUILT under the sandbox**, and the output is identical to the substituted one."
-            elif grep -q "may not be deterministic" /tmp/q3m.err; then
-              echo "- **BUILT under the sandbox**; the output differs from the substituted one (not reproducible here), which is not a sandbox refusal."
-            elif grep -q "not allowed when 'sandbox'" /tmp/q3m.err; then
-              echo "- **REFUSED by the sandbox policy**: $(grep -m1 "not allowed when 'sandbox'" /tmp/q3m.err)"
-            else
-              echo "- **FAILED under the sandbox**: $(grep -m1 -E "(builder for|Cannot build) '/nix/store/[^']+[.]drv'" /tmp/q3m.err || echo "see the log above")"
-            fi
-            echo "- what ran:"
-            if [ -n "$ran" ]; then printf '%s\n' "$ran" | sed 's/^/  - /'; else echo "  - nothing"; fi
-            echo ""
-          } | tee -a "$summary"
-          # A non-reproducible output is an ANSWER (it built), so it does not mark the step failed.
-          if [ -n "$ran" ] && grep -q "may not be deterministic" /tmp/q3m.err; then exit 0; fi
-          exit "$rc"
-
       # THE FLOOR, BUILT BEFORE ANY LAUNCH, with its own ceiling. Every macos-user launch
       # realizes `.#packages.<system>.yoloNoncontainerProfile` with YOLO_EXTRA_PACKAGES unset
       # (darwinpkg.BuildFloorProfileArgv), and the first launch used to pay for whatever of
@@ -282,9 +144,8 @@ jobs:
       # nothing, and the next test started the same build over. warmJail
       # (integration/harness_test.go) returns early on darwin, so nothing else warms it.
       #
-      # A PLAIN BUILD, never the Q3 steps above: those are measurements with
-      # `continue-on-error` and the sandbox on, and a refusal there must not leave the floor
-      # unbuilt. When Q3 already built everything this is a no-op. NOT `continue-on-error`:
+      # A PLAIN BUILD (no `--option sandbox`, per TM-D3 in
+      # docs/reference/macos-user-nix-and-features.md#TM-D3), NOT `continue-on-error`:
       # a floor that does not build fails every launch below, so this step's red is the one
       # place that names the real cause. The ceiling is this step's, not a test's;
       # integration/macosusersandboxstep_test.go pins the step, its attribute and its place.

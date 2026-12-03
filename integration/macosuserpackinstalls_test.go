@@ -319,7 +319,7 @@ func TestPackInstallsWorkflowMirrorsPackMatrix(t *testing.T) {
 // failing hard, declared as a macos-user job with real installs on, and selecting exactly its
 // own subtest; and no other job of the workflow turns real installs on.
 //
-// Carries the TestMacosUser prefix for the reason the Q3 step's pin does
+// Carries the TestMacosUser prefix for the reason the floor-build step's pin does
 // (macosusersandboxstep_test.go): the workflow that depends on the job also verifies it. It is
 // not behind requireMacosUser and needs no Mac.
 func TestMacosUserPackInstallsWorkflowMirrorsPackMatrix(t *testing.T) {
