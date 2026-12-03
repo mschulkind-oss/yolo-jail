@@ -31,13 +31,18 @@ covers:
   - internal/loopholedecl/capabilities.go
   - packs/
 tags: [packs, config, kinds, manifest, prism, trust, disclosure]
-stage: DESIGN
-next: "Rule the open questions OQ-ST2 (its unruled sub-question), OQ-AL3, OQ-AL4, OQ-DR1, OQ-ACP4 and OQ-PK3. OQ-PK1 was ruled on 2026-10-23 (no pack at workspace scope for now), and its workspace subset moved to design/workspace-packs.md"
+stage: DECIDED
+next: "Build PK-D2 (withdraw inserted config-list entries in the host drop prune behind R3's prompt), PK-D3 (lift ListRecord add/remove in yolo config promote), and PK-D4 (strip Go pointer addresses from Lua sandbox tostring/string.format), then advance to CURRENT"
 ---
 
 # The pack system — how a jail gets everything in it
 
-**Status:** verified as of 2026-09-24, in full against `7ad8358c` (2026-09-23); every
+**Status:** audited 2026-12-03 against `d6e0b8df6` for the six remaining open questions
+([`OQ-ST2`](#OQ-ST2)'s user-config sub-question, [`OQ-AL3`](#oq-al3), [`OQ-AL4`](#oq-al4),
+[`OQ-DR1`](#oq-dr1), [`OQ-ACP4`](#oq-acp4), and [`OQ-PK3`](#oq-pk3)), which are settled as
+designer decisions [`PK-D1`](#PK-D1)–[`PK-D6`](#PK-D6) (reversible by the owner): `PK-D1`,
+`PK-D5`, and `PK-D6` require no code change; `PK-D2`, `PK-D3`, and `PK-D4` are unbuilt
+follow-ups. Previously verified as of 2026-09-24, in full against `7ad8358c` (2026-09-23); every
 commit since that touches a path this doc covers was re-checked against `f491d192`. The
 [fetch section](#fetch-refresh-lock) was rewritten on 2026-09-25 for the launch-time fetch
 ([`OQ-PF1`](#oq-pf1)), in the same change that builds it, so no commit has verified it yet. The
@@ -1605,20 +1610,17 @@ not moved.
   process could not create `synced` under it whatever it wanted to do — its absence in a jail is
   explained by the mount and proves nothing about the vendor's behavior.
 
-The one part of the fence's ruling still open:
+The user-config sub-question of the fence's ruling is settled:
 
-- 💬 **[`OQ-ST2`](#OQ-ST2) (its unruled sub-question) — may a *user* add reserved children in
-  their own config?** The ruled half, that the shipped fence is pack-declared, is
-  [the why-appendix row](#oq-st2). A user-settable escape hatch is a different question from
-  where the shipped name is declared, and nothing in that ruling forecloses it. It gates nothing
-  either way: the fence shipped without it.
-
-  <!-- vantage: question id=OQ-ST2 -->
-
-  No leaning has been stated.
-
-  **Answer:**
-  > _(empty — fill in when decided)_
+- ✅ <a id="OQ-ST2"></a><a id="PK-D1"></a>**[`PK-D1`](#PK-D1) ([`OQ-ST2`](#oq-st2) sub-question) — may a *user* add reserved children in
+  their own config?** *Designer decision (2026-12-03, reversible by the owner; shipped, no code change).*
+  **No user-config key for reserved skill children.** `reserved` and `reserved_notes` stay
+  pack-declared only on the `skills` destination contribution (`packs/claude/pack.toml` declares
+  `synced`), keeping one owner and one declaration channel per destination. A reserved child is a
+  property of a tool's vendor-synced skills tree, not a per-user preference; a third-party agent
+  pack declares its own `reserved` names, and a user's own skills belong in the conventional local
+  pack. Rejected alternative: adding a user-config escape hatch naming raw destination paths or
+  pack/destination pairs (duplicates the pack declaration channel for zero observed cases).
 
 <a id="skills-collision"></a>
 
@@ -3270,10 +3272,11 @@ would read as that one pack's list — so the per-entry account is printed separ
 > deletes the whole key; it is not a request to remove one package. Deliberate empty arrays and
 > every overlay that exists to replace a list depend on RFC 7386 staying as it is.
 
-The first two limits above are open questions, not rulings: nothing records either as accepted,
-the way [OQ-LT2](#oq-lt2) accepts the third. Their ids continue the additive config-lists
-design's numbering ([`OQ-AL1`](#oq-al1), [`OQ-AL2`](#oq-al2)), because both are that design's
-residue.
+The first two limits above are settled as designer decisions [`PK-D2`](#PK-D2)
+([`OQ-AL3`](#oq-al3)) and [`PK-D3`](#PK-D3) ([`OQ-AL4`](#oq-al4)), both unbuilt as of
+`d6e0b8df6`; the third remains accepted under [OQ-LT2](#oq-lt2). Their original question ids
+continue the additive config-lists design's numbering ([`OQ-AL1`](#oq-al1),
+[`OQ-AL2`](#oq-al2)).
 
 <a id="oq-al3-options"></a>**[`OQ-AL3`](#oq-al3)'s options in full**, as drafted 2026-10-01
 against the tree at `d4e435a3`:
@@ -3295,7 +3298,7 @@ against the tree at `d4e435a3`:
   half retired.
 
 <a id="oq-al4-options"></a>**[`OQ-AL4`](#oq-al4)'s options in full**, as drafted 2026-10-01
-against the tree at `d4e435a3`. A list capture
+against the tree at `d4e435a3` and audited 2026-12-03 against `d6e0b8df6`. A list capture
 records per-entry additions and removals relative to the last render (`ListRecord`,
 `internal/agentcfg/listcontrib.go`), and promote's report names both kinds as not promotable
 (`promoteListNote`, `internal/cli/configpromote.go`).
@@ -3304,73 +3307,43 @@ records per-entry additions and removals relative to the last render (`ListRecor
   *You keep:* a `pi install` made in a jail reaches that workspace and no other, however many
   times it is promoted.
 - **(b) Lift the additions, as one `config-list` contribution in the promotion target; leave
-  the removals.** An addition is exactly a `config-list` `add`: the same whole-value equality,
-  and a fold that keeps the user's existing entries. A removal has no pack form, since a list
-  contribution only appends ([OQ-LT2](#oq-lt2) accepts that; this draft predates `remove`,
-  [OQ-DA4](#OQ-DA4), which now gives a removal a pack form too), so removals stay in the workspace
-  capture and the report keeps naming them. *You pay:* one surface's list edits then live in two
-  places, and a lifted entry may land at another position in the array, because a contribution
-  appends after every overlay. The sensitive check reads key names
-  (`internal/cli/configpromotesensitive.go`), so a string entry, which is what pi's `packages`
-  holds, gives it nothing to read: a URL carrying a token would pass it.
-- **(c) Lift both.** It needs a per-entry removal on the pack side, which `config-list` lacks
-  on purpose, so it reopens [OQ-LT2](#oq-lt2).
+  the removals.** Written before [`OQ-DA4`](#OQ-DA4) (2026-10-16) gave `config-list` a
+  first-class whole-value `remove` field (`internal/packdecl/contributes.go`). Leaving removals
+  behind would split one surface's list edits across two places unnecessarily.
+- **(c) Lift both `add` and `remove`.** Now that [`OQ-DA4`](#OQ-DA4) gave `config-list` a
+  first-class `remove` field beside `add` (with `remove` applying before `add` within one
+  contribution), lifting both maps directly onto one `config-list` contribution and does **not**
+  reopen [`OQ-LT2`](#oq-lt2) (which only accepts the lack of in-place entry rewriting or
+  predicate filtering). *You pay:* a lifted entry may land at another position in the array
+  because a contribution applies after overlays, and `configpromotesensitive.go` inspects key
+  names rather than list values, so promote's preview must show the exact entries before write.
 
-**The two questions, each option in brief:**
+**Settled decisions:**
 
-- 💬 <a id="oq-al3"></a>**[`OQ-AL3`](#oq-al3) — should dropping the owner and every contributor
-  withdraw the entries yolo inserted?** Today they stay in the host file: the drop prune in
-  `yolo host apply` retires `config-overlay` keys only, and no render reaches a surface whose owner
-  is not loaded. `yolo host apply --revert` is the one path that removes them, and only for an
-  owner yolo ships.
+- ✅ <a id="oq-al3"></a><a id="PK-D2"></a>**[`PK-D2`](#PK-D2) ([`OQ-AL3`](#oq-al3)) — should dropping the owner and every contributor
+  withdraw the entries yolo inserted?** *Designer decision (2026-12-03, reversible by the owner; unbuilt).*
+  **Option (b): withdraw them in the host drop prune, behind [R3 (pack drop)](#pd-r3)'s
+  confirmation prompt, using `agentcfg.ListInsertRecord`.** Walk the same candidate set
+  (`resolved ∪ shipped`) as `entrypoint.PruneHostOverlayKeys`, report the entries grouped by
+  surface in the observe preview and prompt, remove them on confirmation (reusing the
+  `revertListEntries` mechanics in `internal/entrypoint/hostrevert.go`), and clear/update the
+  insert record so a subsequent apply has nothing left to prompt on. Non-shipped dropped owners
+  stay out of reach, matching `--revert`. Rejected alternatives: (a) leaving stale entries in
+  host files (causes pi to keep loading dropped packages on host runs); (c) coupling list-entry
+  withdrawal to retiring the owner's own `managed` keys (`retired:managed` remains a separate
+  axis).
 
-  Options and a leaning drafted 2026-10-01, against the tree at `d4e435a3`, each
-  [in full above](#oq-al3-options):
-
-  - **(a) Leave them, and record that as accepted**, the way [OQ-LT2](#oq-lt2) records its gap.
-  - **(b) Withdraw them in the drop prune, behind the same prompt as overlay keys**
-    ([R3 (pack drop)](#pd-r3)).
-  - **(c) Rule it together with the owner's own keys.**
-
-  <!-- vantage: question id=OQ-AL3 leaning="(b): withdraw them in the drop prune, behind R3 (pack drop)'s prompt, from the insert record. The prune already removes a dropped contributor's overlay keys from a surface whose owner is gone too, and a list entry is the list-shaped twin of an overlay key." -->
-
-  _Leaning:_ **(b).** [R3 (pack drop)](#pd-r3) already removes a dropped contributor's overlay
-  keys from a surface whose owner is gone too. That is why the prune reads the shipped set: *"the
-  owner may itself have been dropped, in which case only the embedded set still knows where the
-  file is"* (`PruneHostOverlayKeys`). A list entry is the list-shaped twin of an overlay key, so
-  under (a) one edit to `packs` would remove a pack's overlay key and keep its list entry. The
-  entry is also the leftover with the larger effect, since pi's `packages` makes pi load code.
-  (c) is the right sitting if the owner's own keys are to be retired too, and nothing here
-  forces that.
-
-  **Answer:**
-  > _(empty — fill in when decided)_
-
-- 💬 <a id="oq-al4"></a>**[`OQ-AL4`](#oq-al4) — should `yolo config promote` lift list
-  captures?** Today it leaves them in the workspace and names how many captured list entries a
-  surface holds, and at which paths ([the list above](#config-list-visibility)).
-
-  Options and a leaning drafted 2026-10-01, against the tree at `d4e435a3`, each
-  [in full above](#oq-al4-options):
-
-  - **(a) No: list captures stay in the workspace**, named by promote's report, as today.
-  - **(b) Lift the additions, as one `config-list` contribution in the promotion target; leave
-    the removals.**
-  - **(c) Lift both.** It needs a per-entry removal on the pack side, which `config-list` lacks
-    on purpose, so it reopens [OQ-LT2](#oq-lt2).
-
-  <!-- vantage: question id=OQ-AL4 leaning="(b): lift the additions as one config-list contribution in the promotion target and leave the removals, named, in the workspace. An addition is exactly a config-list add, and promote is the step the assert retirement relies on to bring a captured edit under declaration." -->
-
-  _Leaning:_ **(b).** An addition maps onto `config-list` with nothing new to design, and
-  promote is the step the retirement of `host_management: "assert"` relies on: the maintainer's
-  reason for that ruling was *"shouldn't they just be a single promote away from having their
-  configs managed correctly?"*
-  ([`config-ownership.md`](config-ownership.md#the-retired-assert)).
-  Under (a), a user whose only edits are `pi install`s is never one promote away. Not (c), which
-  reopens a ruling to cover the rarer half.
-
-  **Answer:**
-  > _(empty — fill in when decided)_
+- ✅ <a id="oq-al4"></a><a id="PK-D3"></a>**[`PK-D3`](#PK-D3) ([`OQ-AL4`](#oq-al4)) — should `yolo config promote` lift list
+  captures?** *Designer decision (2026-12-03, reversible by the owner; unbuilt).*
+  **Option (c): lift both `add` and `remove` from `ListRecord` as one `config-list` contribution
+  in the promotion target, and clear the promoted entries from `.list-capture.json` on write.**
+  Because [`OQ-DA4`](#OQ-DA4) (2026-10-16) already added whole-value `remove` beside `add` on
+  `config-list`, lifting both requires no schema change, does not reopen [`OQ-LT2`](#oq-lt2),
+  keeps a surface's promoted list edits in one place, and closes the gap where a `pi install`
+  user was not one promote away from managed config. Promote's preview displays the exact list
+  entries before writing because `configpromotesensitive.go` checks key names, not string list
+  values. Rejected alternatives: (a) leaving list captures unpromotable; (b) lifting `add` only
+  and stranding `remove` in the workspace (made obsolete by [`OQ-DA4`](#OQ-DA4)).
 
 ### Provenance, and what `config diff` can say
 
@@ -3683,24 +3656,18 @@ the prefix is new with this question. The options, each with its cost:
   it doubles derive time on every boot, or covers only the shipped packs if it runs only in
   `TestEveryShippedPackDeriveStillRuns`.
 
-**The question, each option in brief:**
+**Settled decision:**
 
-- 💬 <a id="oq-dr1"></a>**[`OQ-DR1`](#oq-dr1) — should the sandbox enforce reference identity too?**
-
-  Each option, with its cost, is [in full above](#oq-dr1-options):
-
-  - **(a) Leave it a requirement on the script.**
-  - **(b) Close it in the sandbox, as the randomness half was closed.**
-  - **(c) Detect it at the output instead.**
-
-  <!-- vantage: question id=OQ-DR1 leaning="(b), with a test that renders a table through every path gopher-lua offers and asserts no 0x appears. It matches how the randomness half was closed: take the nondeterministic source out of the sandbox, so the script cannot reach it at all." -->
-
-  _Leaning:_ **(b)**, pinned by a test that renders a table and a function through every path
-  gopher-lua offers and asserts that no pointer appears. That is how the randomness half was
-  closed: the nondeterministic source is taken out of the sandbox, so no script can reach it.
-
-  **Answer:**
-  > _(empty — fill in when decided)_
+- ✅ <a id="oq-dr1"></a><a id="PK-D4"></a>**[`PK-D4`](#PK-D4) ([`OQ-DR1`](#oq-dr1)) — should the sandbox enforce reference identity too?**
+  *Designer decision (2026-12-03, reversible by the owner; unbuilt).*
+  **Option (b): close reference-identity leakage in the Lua sandbox**
+  (`internal/agentcfg/luahook/vm.go`), replacing `tostring` (and ensuring `string.format`
+  routes through it rather than gopher-lua's `LValue.String()`) so a table, function, userdata,
+  or thread without a `__tostring` metamethod renders as its type name alone (`"table"`,
+  `"function"`, `"userdata"`, `"thread"`), pinned by a test exercising every formatting path
+  gopher-lua exposes and asserting no `0x` pointer appears. Matches how `math.random` and
+  `math.randomseed` were closed. Rejected alternatives: (a) leaving non-determinism as an
+  unenforced script convention; (c) double-executing every derive on every boot.
 
 The **canonical MCP-server type** lives in core: `name → {command, args, env}`, open and
 additively versioned, so a new transport is a new optional field that never breaks an
@@ -4040,20 +4007,15 @@ Whichever is ruled, R5's *"install is user-scope"* in
   > "lose it until the workspace-packs design lands". That design is
   > [`workspace-packs.md`](../design/workspace-packs.md).
 
-- 💬 <a id="oq-acp4"></a>**[`OQ-ACP4`](#oq-acp4) — does pruning a shared pack need usage data to be anybody's job?**
-  A shared corpus of skills rots: it accumulates, quality drops, and people go back to their own
-  config. Claude Code can emit OpenTelemetry that includes skill names (`OTEL_LOG_TOOL_DETAILS`),
-  so a `yolo pack usage` view is possible for at least one agent. Moved here on 2026-10-16 from the
-  deleted `agent-config-packs.md` proposal (*ACP*: agent config packs), which kept the id.
-
-  <!-- vantage: question id=OQ-ACP4 leaning="Out of scope: no usage telemetry. Name pruning as a human responsibility in the user docs, and show an owner in yolo pack ls so there is someone to ask." -->
-
-  _Leaning:_ Out of scope: no usage telemetry. Name pruning as a human responsibility in the user
-  docs, and show an owner in `yolo pack ls` so there is someone to ask. Reading agent telemetry is
-  a much larger surface than this feature should open.
-
-  **Answer:**
-  > _(empty — fill in when decided)_
+- ✅ <a id="oq-acp4"></a><a id="PK-D5"></a>**[`PK-D5`](#PK-D5) ([`OQ-ACP4`](#oq-acp4)) — does pruning a shared pack need usage data to be anybody's job?**
+  *Designer decision (2026-12-03, reversible by the owner; no code change).*
+  **Out of scope: no usage telemetry (`yolo pack usage`) and no speculative `owner` manifest
+  field.** Reading agent OpenTelemetry streams (`OTEL_LOG_TOOL_DETAILS`) would couple core to
+  vendor-specific telemetry formats (violating Principle 2) and open a large observability
+  surface for a human curation problem. Pruning a shared pack stays a human/team responsibility;
+  a pack's git repository and `description` (already shown by `yolo pack ls`) identify its
+  maintainer without adding an unused manifest key. Moved here on 2026-10-16 from the deleted
+  `agent-config-packs.md` proposal (*ACP*: agent config packs), which kept the id.
 
 ### Pack names: handle, identity, namespace
 
@@ -4669,23 +4631,16 @@ longer waits for the other launch's staging.
   which outlives its launch's tree by at most its upstream deadline. No shipped pack is affected
   either way: the shipped credential daemons self-exec `yolo internal daemon …`, and the one shipped
   `{loophole_dir}`, the audio pack's, is a per-jail bind.
-- 💬 <a id="oq-pk3"></a>**[`OQ-PK3`](#oq-pk3) — a host daemon that names `{loophole_dir}` in its
-  `host_daemon.cmd` resolves it inside the launch's own tree**, and that tree goes once the
-  launch's container is known gone. Since HD-R1 no daemon outlives its launch except a `detach`
-  straggler, briefly; [the background above](#oq-pk3-background) has the detail.
-
-  **Needs a ruling**, now on whether anything is left to decide. The remedies first proposed were:
-
-  - keep a tree while a daemon spawned from it lives (which
-    also needs the orphan-staging reaper to honour that veto);
-  - resolve the token against a stable content-addressed copy with its own liveness collection;
-  - or refuse the token in a daemon's `cmd` and say why.
-
-  <!-- vantage: question id=OQ-PK3 leaning="Close it as dissolved by HD-R1: no host daemon outlives its launch any more except a detach straggler finishing one request, and no shipped pack names {loophole_dir} in a host daemon's cmd." -->
-
-  _Leaning:_ close it as dissolved by HD-R1: no daemon outlives its launch any more except a
-  `detach` straggler finishing one request, and no shipped pack names `{loophole_dir}` in a host
-  daemon's `cmd`.
+- ✅ <a id="oq-pk3"></a><a id="PK-D6"></a>**[`PK-D6`](#PK-D6) ([`OQ-PK3`](#oq-pk3)) — a host daemon that names `{loophole_dir}` in its
+  `host_daemon.cmd` resolves it inside the launch's own tree.** *Designer decision (2026-12-03,
+  reversible by the owner; no code change).* **Closed as dissolved by
+  [`HD-R1`](../design/host-daemon-ownership.md#HD-R1).** Since `HD-R1` retired host-scoped
+  singletons (2026-10-06), no host daemon outlives its launch except a `detach` straggler
+  briefly finishing one in-flight request (whose executable is already loaded), and no shipped
+  pack names `{loophole_dir}` in a `host_daemon.cmd` ([the background above](#oq-pk3-background)).
+  Rejected alternatives (now unnecessary): tree-retention veto in the orphan-staging reaper, a
+  separate content-addressed copy of module dirs, or refusing `{loophole_dir}` in
+  `host_daemon.cmd`.
 
 - **Not verified on the macOS backends.** The unit and integration tests run on Linux podman.
   Whether `TestMacosUserTwoConcurrentLaunchesOfOneWorkspace` reaches its sessions, and whether an
@@ -5075,6 +5030,11 @@ in the config-overlay comments (R2, R3) it means the R1–R5 table below, never
 | <a id="batch-7"></a>[**§7**](#batch-7) (pack batch) — `yolo pack lint` asks "does this pack do anything?" and "does it stage content nothing reads?" as separate questions ([its checks](#pack-lint-questions)) | The rule it replaced used "ships `skills/` or `AGENTS.md`" as a proxy for "does anything read this pack". That rejected every shipped pack and a working config-only pack, and gave a pack that did nothing the same message, so it was useless in the one case it existed for. Maintainer framing, 2026-08-04: *"a pack that does absolutely nothing should be warned about, but not one that leaves out a part it could ship."* What shipped is stricter than the word "warned": both checks fail lint. |
 | <a id="oq-al1"></a>[**OQ-AL1**](#oq-al1) — a `config-list` path captures PER ENTRY — relative to the last render on `stateful`, to yolo's insert record on `rmw` — and a mechanism that cannot is refused at launch ([capture per entry](#config-list-capture)) | A whole-array capture of one `pi install` would hold every pack's entries, outrank every contribution and freeze the list: later additions masked, a dropped pack's entries never removed. The obvious shortcuts each fail: limiting the kind to `computed` surfaces does not reach pi's `settings`, making the path `computed` wipes every `pi install`, and an owner opt-in per path protects nothing, since any pack's `config-overlay` can already replace the key. |
 | <a id="oq-al2"></a>[**OQ-AL2**](#oq-al2) — list contributions apply after every ordinary overlay; only capture, `computed` and `managed` replace the final array ([order](#config-list-order)) | An overlay has no per-entry veto to express, so folding lists below overlays would let any overlay silently erase them. |
+| [**PK-D2**](#PK-D2) ([`OQ-AL3`](#oq-al3)) — *designer decision (2026-12-03, reversible by the owner; unbuilt)*: **withdraw inserted `config-list` entries in the host drop prune, behind [R3 (pack drop)](#pd-r3)'s confirmation prompt, from `agentcfg.ListInsertRecord`** | A list entry is the list-shaped twin of a `config-overlay` key, and leaving dropped entries in pi's `packages` makes pi keep loading dropped code on host runs. Walks the same `resolved ∪ shipped` candidate set as `PruneHostOverlayKeys`. |
+| [**PK-D3**](#PK-D3) ([`OQ-AL4`](#oq-al4)) — *designer decision (2026-12-03, reversible by the owner; unbuilt)*: **`yolo config promote` lifts both `add` and `remove` from `ListRecord` as one `config-list` contribution** and clears the promoted entries from `.list-capture.json` | With [`OQ-DA4`](#OQ-DA4) providing whole-value `remove` on `config-list`, lifting both requires no schema change, does not reopen [`OQ-LT2`](#oq-lt2), and keeps a surface's promoted list edits in one place; promote previews exact entries since list items have no key names for `configpromotesensitive.go`. |
+| [**PK-D4**](#PK-D4) ([`OQ-DR1`](#oq-dr1)) — *designer decision (2026-12-03, reversible by the owner; unbuilt)*: **strip Go pointer addresses from Lua sandbox `tostring` / `string.format`** so references without `__tostring` render as their type name alone | Matches how `math.random` / `math.randomseed` were closed: removes the nondeterministic source from the sandbox rather than relying on script discipline or doubling derive time at boot. |
+| [**PK-D5**](#PK-D5) ([`OQ-ACP4`](#oq-acp4)) — *designer decision (2026-12-03, reversible by the owner; no code change)*: **no pack usage telemetry (`yolo pack usage`) and no speculative `owner` manifest field** | Reading agent OTEL streams would couple core to vendor-specific telemetry formats (Principle 2); pruning shared packs stays a human responsibility, with git source and `description` in `yolo pack ls` identifying the maintainer. |
+| [**PK-D6**](#PK-D6) ([`OQ-PK3`](#oq-pk3)) — *designer decision (2026-12-03, reversible by the owner; no code change)*: **[`OQ-PK3`](#oq-pk3) closed as dissolved by [`HD-R1`](../design/host-daemon-ownership.md#HD-R1)** | Host-scoped singletons are retired; no host daemon outlives its launch except a `detach` straggler finishing one request, and no shipped pack names `{loophole_dir}` in a `host_daemon.cmd`. |
 | <a id="OQ-DA4"></a>[**OQ-DA4**](#OQ-DA4) — a `config-list` takes `remove` beside `add` ([remove](#config-list-remove)) | Without it, an array-targeting overlay is the only way to drop one element, and it replaces the whole array, silently owning every sibling's entries. The owner, ratifying what was built (2026-10-16): *"of course we can say remove an entry. It seems super useful ... why would we not have this?"* |
 | <a id="OQ-DA1"></a>[**OQ-DA1**](#OQ-DA1) — a pack declares no minimum yolo version, and `yolo pack lint` has no `--for-version` | The owner (2026-10-15): *"Nobody's running old versions."* A pack ahead of its yolo is covered already: a launch skips, with a warning, a contribution holding a field its yolo does not know, and a host `yolo` older than the source it launches refuses (`version.SourceSkew`). |
 | <a id="OQ-DA3"></a>[**OQ-DA3**](#OQ-DA3) — `yolo check` warns about no individual host file an agent reads that reaches no jail (for example pi's `~/.pi/agent/APPEND_SYSTEM.md`) | The owner (2026-10-16): *"how could you warn about every single possible thing that could go wrong?"* A host file reaches a jail only when something composes it: `host_files` (which the shipped `configuring-the-jail` skill names as the route) or a pack's [`briefing`](#briefing). |
@@ -5092,7 +5052,7 @@ in the config-overlay comments (R2, R3) it means the R1–R5 table below, never
 | <a id="q2-1"></a>**Q2.1** — several `program` contributions per pack, each with its own launcher | Exclusivity is per `bin`; `shellcheck` + `shfmt` in one pack is ordinary, and there is no case for constricting packs. |
 | <a id="q3-1"></a>**Q3.1** — prune only unconfigured slugs, contents-only; keep the unresolvable. **Superseded by [OQ-PK2](#oq-pk2)**: each launch stages a tree of its own, so there is no shared tree to prune | Clear-then-restage would discard a pack the user still wants because it could not be fetched; the staging root's inode is captured by a live jail's bind. Both still hold, and per-launch trees meet them by construction: no launch writes another's tree. |
 | <a id="two-provenance-derivations-row"></a>[**Two provenance derivations**](#two-provenance-derivations) (findings index #8, ruled 2026-08-02) — `agentcfg.Compose`'s fold and `entrypoint.rmwProvenance`'s write-order replay both answer "which layer won", and stay two until a third derivation exists | They answer one question about different mechanisms: a fold has every layer in hand, and an `rmw` write has no fold, its precedence being write order. One implementation would need a synthetic layer stack for `rmw` or a simulated write order for the fold. Maintainer ruling: *"yes, wait for 3 to unify."* The shared-corpus parity table is what holds the two to one answer meanwhile. |
-| <a id="oq-st2"></a>[**OQ-ST2**](#oq-st2) (synced skill trees, ruled 2026-09-20) — **the fence is pack-declared** (`reserved` on a `skills` contribution; `packs/claude` declares `synced`), never a name core knows | Hardcoding `synced` into core is how core learns what an agent is, one string at a time, which `internal/hostskills`' tier comment already refuses. ⚠ Whether a USER may add reserved children in their own config is not ruled; it gates nothing, and is [an open question in the `skills` section](#OQ-ST2). |
+| <a id="oq-st2"></a>[**OQ-ST2**](#oq-st2) / [**PK-D1**](#PK-D1) (synced skill trees, ruled 2026-09-20; sub-question settled 2026-12-03) — **the fence is pack-declared** (`reserved` on a `skills` contribution; `packs/claude` declares `synced`), never a name core knows; **no user-config key for reserved skill children** (*PK-D1*, designer decision, reversible by the owner; shipped, no code change) | Hardcoding `synced` into core is how core learns what an agent is, one string at a time, which `internal/hostskills`' tier comment already refuses. Keeping `reserved` pack-declared only avoids a second declaration channel for a tool-owned directory property ([`PK-D1`](#PK-D1)). |
 | <a id="st-p1"></a>[**ST-P1**](#st-p1) (synced skill trees: that design's P1, prefixed here because this doc has P ids of its own) — **a tree another tool writes continuously is fenced, not adopted** | Adopting it moved the tree into the local pack and composed a byte-identical copy back, which looked like success and lost the user's edits at the vendor's next sync (measured: a second apply deleted a newly synced skill and reverted an edited one, reporting one composed skill). |
 | <a id="st-p3"></a>[**ST-P3**](#st-p3) (synced skill trees: its P3) — **a jail never reads a host skills tree**, because that is a host read | Host material crosses only by the host notch composing it into a pack, or by a declared `host_files` grant the launch discloses; a skills layer reading `~/.<agent>/skills` would be a second, undisclosed channel. The older reason, that the tree is yolo's own output, holds only where yolo composes it, so it is not the reason. |
 | <a id="st3"></a><a id="oq-st3"></a>[**ST3**](#st3) (synced skill trees) — **a sync root is announced at `yolo host apply` only**, never at launch | The apply is where yolo is about to take the folder over. The launch stream discloses what yolo did to a jail, and by [`OQ-RO3`](report-tiers.md#why-its-this-way) a line added there is permanent. |
