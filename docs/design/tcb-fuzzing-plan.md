@@ -4,11 +4,11 @@ date: 2026-12-03
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Task 1: the shared fuzz runner, the just fuzz recipe and the nightly fuzz workflow"
+next: "Task 11: isolate internal/config's TMPDIR so a mutation run of FuzzWorkspacePacks leaves nothing behind; then stamp both documents BUILT"
 depends-on:
   - tcb-fuzzing.md
 tags: [plan, security, testing, fuzzing, tcb, brokers, confinement, config]
-summary: "Hand-off for tcb-fuzzing.md: Task 1 builds the shared scripts/run-fuzz.py runner, the just fuzz recipe and .github/workflows/fuzz-nightly.yml; Tasks 2 to 7 add the Phase 1 (v0.22) broker, confinement, shell-quoting, TOML and workspace-config fuzz targets with checked-in seed corpora (the design's P1.1 to P1.7); Tasks 8 to 10 add the Phase 2 (v0.25) wire-bridge, call-broker HTTP front and approval/framing targets. No task waits on a question."
+summary: "Hand-off for tcb-fuzzing.md: Task 1 builds the shared scripts/run-fuzz.py runner, the just fuzz recipe and .github/workflows/fuzz-nightly.yml; Tasks 2 to 7 add the Phase 1 (v0.22) broker, confinement, shell-quoting, TOML and workspace-config fuzz targets with checked-in seed corpora (the design's P1.1 to P1.7); Tasks 8 to 10 add the Phase 2 (v0.25) wire-bridge, call-broker HTTP front and approval/framing targets; Task 11 isolates internal/config's TMPDIR so a mutation run leaves nothing behind. No task waits on a question."
 ---
 
 # Plan: TCB fuzzing, Phase 1 (v0.22) and Phase 2 (v0.25)
@@ -20,7 +20,7 @@ workflow ([§3](tcb-fuzzing.md#3-corpora-ci-workflow-and-crash-workflow)), the l
 ([§5](tcb-fuzzing.md#5-observable-acceptance)). Decisions [FZ-D1](tcb-fuzzing.md#FZ-D1) to
 [FZ-D3](tcb-fuzzing.md#FZ-D3) are settled; do not re-open them.
 
-**Status:** 2026-12-03, written against `a364a8c74`. Nothing in this plan is built.
+**Status:** 2026-12-03, written against `a364a8c74`; re-checked at `5c635deb9`. Tasks 1 to 10 are built: Task 1 `bc6b23d10`, Task 2 `dd94497a5`, Task 3 `3e589dbb4`, Task 4 `da3724683`, Task 5 `541da36a4`, Task 6 `86977b6c7`, Task 7 `9a96ab1c2`, Task 8 `94adecc0d`, Task 9 `34a15fb36`, Task 10 `5d51ec27a`. Task 11, added on the re-check, is not built: a 2-second mutation run of every target passed its oracles, but `FuzzWorkspacePacks` left three empty `yolo-config-tests-home-*` directories in the leak gate's TMPDIR, so the [design's §5](tcb-fuzzing.md#5-observable-acceptance) clause that `just fuzz` exits clean does not hold yet.
 
 **Precedence.** The design wins on behavior. The tree wins on fact, for cosmetic drift only. This
 file is advice and is the first thing to be wrong. **Stop and report, do not commit**, when: a new
@@ -69,6 +69,7 @@ Checked against `a364a8c74`:
 | `internal/wirebridge/`, `internal/wirebridged/` fuzz tests + corpora | 8 | `FuzzWireBridgeTranslate`, `FuzzViaRoutingAndAllowlist` |
 | `internal/callbroker/httpfront_fuzz_test.go` + corpus | 9 | `FuzzHTTPFrontRequest` |
 | `internal/approvalqueue/server/`, `internal/frameproto/`, `internal/svcendpoint/` fuzz tests + corpora | 10 | `FuzzApprovalHTTPHandler`, `FuzzFrameAndEndpoint` |
+| `internal/config/testmain_test.go`, this plan and the design | 11 | `testtmp.Isolate` in `TestMain` so fuzz workers leave no TMPDIR entries; stamp both docs `BUILT` |
 
 ## Rules every harness task follows
 
@@ -220,3 +221,32 @@ Checked against `a364a8c74`:
   - **c1:** `FuzzApprovalHTTPHandler` asserts that a non-loopback `Host`, a cross-origin `Sec-Fetch-Site` or a missing `Bearer` token never reaches `/api/state` or `/api/stream`, and that an exchange code is never accepted twice.
   - **c2:** `FuzzFrameAndEndpoint` asserts `ReadRequestBytesBounded` and `ReadFrameBounded` reject an oversized length prefix before allocating it, and that `svcendpoint.Parse` and `ReadPreamble` accept only exactly three fields with a valid DER certificate and a valid token.
   - **c3:** Each target has a minimized checked-in corpus under its package's `testdata/fuzz/`, and with Tasks 8 to 10 landed `just fuzz fuzztime=5s` runs every Phase 2 target, including the existing `FuzzCGDParseRequest` and `FuzzSeatbeltProfileRender`, with no workflow edit.
+
+### Task 11: Isolate internal/config's TMPDIR so mutation fuzzing leaves nothing behind
+
+- **Seat:** build
+- **After:** 10
+- **Waits on questions:** none
+- **Paths:** `internal/config/testmain_test.go`, `docs/design/tcb-fuzzing.md`, `docs/design/tcb-fuzzing-plan.md`
+- **Why:** under `-fuzz`, `go test` starts fuzz worker processes from the same test binary. Each
+  worker runs `TestMain`, which makes a `yolo-config-tests-home-*` directory with `os.MkdirTemp`,
+  and the coordinator stops the workers when `-fuzztime` ends, so the `os.RemoveAll(home)` after
+  `m.Run()` never runs in them. Measured 2026-12-03 at `5c635deb9`:
+  `python3 scripts/tmp-leak-gate.py go test -short -timeout=5m -run '^FuzzWorkspacePacks$' -fuzz '^FuzzWorkspacePacks$' -fuzztime 2s ./internal/config`
+  passed the target and then failed the leak gate on three such directories. Every other target
+  passed the same command with no leak. Seed replay (`just test-fast`) is not affected; only a
+  mutation run is, which is what `just fuzz` and `fuzz-nightly.yml` do.
+- **Change:** use the existing remedy, as `internal/cli/check/testmain_test.go` does: call
+  `release := testtmp.Isolate()` at the start of `TestMain` (before `testsupport.UsePhysicalTempDir()`,
+  so the physical-path resolution applies to the private TMPDIR), end with `os.Exit(release(code))`,
+  and pin the call with `func TestThisPackageIsolatesTMPDIR(t *testing.T) { testtmp.RequireIsolated(t) }`.
+  Keep the existing `os.RemoveAll(home)`.
+- **Verify:** `python3 scripts/tmp-leak-gate.py go test -short -timeout=5m -run '^FuzzWorkspacePacks$' -fuzz '^FuzzWorkspacePacks$' -fuzztime 5s ./internal/config`,
+  then `python3 scripts/tmp-leak-gate.py go test -short -count=1 -timeout=10m ./internal/config`. In a tillr
+  lane, a whole-package `go test` and `scripts/run-fuzz.py` (which passes `-run='^$'`) are refused by the
+  lane's test shim; narrow `-run` to the target as above, and leave the full `just fuzz` run to a
+  checkout outside the lane.
+- **Criteria:**
+  - **c1:** A mutation run of `FuzzWorkspacePacks` under `scripts/tmp-leak-gate.py` passes and leaves nothing in TMPDIR.
+  - **c2:** `TestThisPackageIsolatesTMPDIR` in `internal/config` fails if `TestMain` stops calling `testtmp.Isolate`.
+  - **c3:** In the same commit, `docs/design/tcb-fuzzing.md` and this plan move to `stage: BUILT`, each with a status line naming the commit and the measurement (the 2-second mutation run of every target, now leak-free) and stating that `fuzz-nightly.yml` has not yet been watched running in CI; the design's Decision Ledger `Built` column names `bc6b23d10` for FZ-D1, `86977b6c7` for FZ-D2 and `541da36a4` for FZ-D3.

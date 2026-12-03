@@ -3,7 +3,7 @@ title: "TCB fuzzing — property-based testing of untrusted inputs and security 
 date: 2026-12-03
 status: accepted
 stage: DECIDED
-next: "Implement v0.22 Phase 1 (P1.1–P1.7: shared scripts/run-fuzz.py + Justfile fuzz recipe + .github/workflows/fuzz-nightly.yml, then broker/confinement/shquote/TOML/config fuzz harnesses and checked-in testdata/fuzz/ corpora); follow with v0.25 Phase 2 harnesses (FZ-D1–FZ-D3 are designer decisions, reversible by the owner)"
+next: "Task 11 of tcb-fuzzing-plan.md (internal/config TMPDIR isolation so FuzzWorkspacePacks mutation runs leave nothing behind), then stamp BUILT; FZ-D1–FZ-D3 stay reversible by the owner"
 tags: [security, testing, fuzzing, tcb, brokers, confinement, config, v0.22]
 summary: "Expands yolo-jail's six existing testing.F harnesses into systematic Trusted Computing Base (TCB) fuzzing across two phases: v0.22 covers broker boundary classifiers (ghbroker, gitbroker/gitproto/brokerscope, callbroker), confinement and shell quoting (paths, jailcontent, packstage, shquote), and untrusted TOML/pack/loophole inputs; v0.25 covers loopback HTTP, wire-bridge, and approval-queue parsers. Each harness asserts security invariants rather than panic freedom alone, replays checked-in testdata/fuzz/ corpora in every just test-fast run, and feeds a nightly CI fuzz workflow with weekly-rotated $GOCACHE/fuzz caching (FZ-D1), pure-lexical plus bounded real-FD confinement targets (FZ-D2), and shlex-compatible NUL handling (FZ-D3). Designer decisions FZ-D1–FZ-D3 (2026-12-03) are reversible by the owner; audited against the live tree with a concrete Phase 1 implementation plan (P1.1–P1.7)."
 vantage:
@@ -12,7 +12,7 @@ vantage:
 
 # TCB fuzzing — property-based testing of untrusted inputs and security classifiers
 
-**Status:** DECIDED, 2026-12-03 (audited at `b1718bd46`). Settled and planned design for `v0.22` (Phase 1, high priority) and `v0.25` (Phase 2). Six `testing.F` functions and one `testdata/fuzz/` corpus (`internal/ghbroker/testdata/fuzz/FuzzClassify/`, 5 files) exist today; no CI fuzz workflow runs yet. [OQ-FZ1](#OQ-FZ1)–[OQ-FZ3](#OQ-FZ3) are settled 2026-12-03 as designer decisions [FZ-D1](#FZ-D1)–[FZ-D3](#FZ-D3) (reversible by the owner).
+**Status:** DECIDED, 2026-12-03 (audited at `b1718bd46`; re-checked at `5c635deb9`). Every Phase 1 and Phase 2 target in [§2](#2-target-inventory-and-security-invariants) now exists with a checked-in `testdata/fuzz/` corpus, and `scripts/run-fuzz.py`, `just fuzz` and `.github/workflows/fuzz-nightly.yml` are in the tree: Tasks 1 to 10 of [tcb-fuzzing-plan.md](tcb-fuzzing-plan.md) are built. One [§5](#5-observable-acceptance) clause is not met: a 2-second mutation run of `FuzzWorkspacePacks` leaves empty `yolo-config-tests-home-*` directories in TMPDIR, so `just fuzz` does not exit clean; the plan's Task 11 fixes it. `fuzz-nightly.yml` has no recorded run yet. Sections 1.1 and 3.4 describe the tree as audited before the build. [OQ-FZ1](#OQ-FZ1)–[OQ-FZ3](#OQ-FZ3) are settled 2026-12-03 as designer decisions [FZ-D1](#FZ-D1)–[FZ-D3](#FZ-D3) (reversible by the owner).
 
 > **In short.** Use Go's built-in `testing.F` to hammer every parser and classifier sitting on a host trust boundary with security-invariant oracles, commit crash inputs as permanent `testdata/fuzz/` regression cases run by `just test-fast`, and run time-bounded `-fuzztime` mutation loops nightly in CI.
 
