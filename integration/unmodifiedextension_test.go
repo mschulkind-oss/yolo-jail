@@ -65,7 +65,7 @@ func TestAnUnmodifiedNpmExtensionIsBuiltOnTheHostAndMountedReadOnly(t *testing.T
 	withPrivateFixtureYoloStore(t)
 
 	state := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail")
-	store := filepath.Join(state, "captures")
+	store := filepath.Join(state, "captures", "auto")
 	before := captureEntryNames(t, store)
 	owner := npmTreeExtPack + "/" + npmTreeName
 	record := (&packsrc.Store{Dir: filepath.Join(state, "packs")}).CheckRecordPath(owner)

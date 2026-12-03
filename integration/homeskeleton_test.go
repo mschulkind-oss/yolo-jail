@@ -176,7 +176,18 @@ echo "SEARCH done"
 			t.Fatalf("the probe's search of ~ did not finish, so its silence proves nothing:\n%s", out)
 		}
 		for l := range lines {
-			if strings.HasPrefix(l, "CREDFILE ") || strings.HasPrefix(l, "LEAK ") {
+			if strings.HasPrefix(l, "CREDFILE ") {
+				// Codex declares its own .codex/.credentials.json MCP auth store
+				// (packs/codex/pack.toml session_homes); ignore paths inside ~/.codex/
+				// while still checking every file under ~ for leaked Claude bytes below.
+				credPath := strings.TrimPrefix(l, "CREDFILE ")
+				if strings.HasPrefix(credPath, "/home/agent/.codex/") {
+					continue
+				}
+				t.Errorf("a jail that selected neither claude nor agy can read the machine's "+
+					"Claude login: %s\n%s", l, out)
+			}
+			if strings.HasPrefix(l, "LEAK ") {
 				t.Errorf("a jail that selected neither claude nor agy can read the machine's "+
 					"Claude login: %s\n%s", l, out)
 			}

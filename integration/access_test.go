@@ -45,7 +45,7 @@ func TestAccessEndToEnd(t *testing.T) {
 
 	var readout struct {
 		Schema  string `json:"schema"`
-		Sources []struct {
+		Sources map[string]struct {
 			Source string `json:"source"`
 			State  string `json:"state"`
 			Read   string `json:"read"`
@@ -57,17 +57,12 @@ func TestAccessEndToEnd(t *testing.T) {
 	if readout.Schema != "yolo.access/1" {
 		t.Fatalf("unexpected readout schema: %+v", readout)
 	}
-	foundGH := false
-	for _, s := range readout.Sources {
-		if s.Source == "github" {
-			foundGH = true
-			if s.State != "running" || s.Read != "granted" {
-				t.Fatalf("unexpected github readout source: %+v", s)
-			}
-		}
-	}
+	gh, foundGH := readout.Sources["github"]
 	if !foundGH {
 		t.Fatalf("github source missing from readout: %+v", readout)
+	}
+	if gh.Source != "github" || gh.State != "running" || gh.Read != "granted" {
+		t.Fatalf("unexpected github readout source: %+v", gh)
 	}
 
 	var pred, ask struct {

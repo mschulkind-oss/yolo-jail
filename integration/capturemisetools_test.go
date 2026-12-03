@@ -41,7 +41,7 @@ func miseFixturePacks(t *testing.T, packs string) {
 func miseFixtureCapture(t *testing.T, bin, what string) string {
 	t.Helper()
 	withPrivateFixtureYoloStore(t)
-	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures")
+	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures", "auto")
 	before := captureEntryNames(t, store)
 	t.Cleanup(func() { removeNewCaptureEntries(t, store, before, bin) })
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Join(store, "staging", bin)) })
@@ -71,7 +71,7 @@ func TestAnInstallerAutoCaptureRunsForAChildThatOptsIn(t *testing.T) {
 	}
 	packHome(t, `{"packs": [{"source": "file://`+pack+`", "name": "`+packName+`"}]}`)
 	withPrivateFixtureYoloStore(t)
-	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures")
+	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures", "auto")
 	before := captureEntryNames(t, store)
 	t.Cleanup(func() { removeNewCaptureEntries(t, store, before, bin) })
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Join(store, "staging", bin)) })

@@ -55,7 +55,7 @@ func overrideFixture(t *testing.T) (checkout, store string) {
 		`"programs": {"overrides": {"`+overrideFixtureBin+`": {"path": "`+checkout+`"}}}}`)
 	withPrivateFixtureYoloStore(t)
 	t.Setenv(paths.AllowMissingProgramsEnv, "")
-	store = filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures")
+	store = filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures", "auto")
 	before := captureEntryNames(t, store)
 	t.Cleanup(func() { removeNewCaptureEntries(t, store, before, overrideFixtureBin) })
 	return checkout, store

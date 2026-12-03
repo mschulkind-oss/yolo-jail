@@ -107,7 +107,7 @@ func TestForkBuildDeliversTheForkInPlaceOfItsBase(t *testing.T) {
 		}
 	})
 
-	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures")
+	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures", "auto")
 	before := captureEntryNames(t, store)
 	t.Cleanup(func() { removeNewCaptureEntries(t, store, before, forkFixtureBin) })
 

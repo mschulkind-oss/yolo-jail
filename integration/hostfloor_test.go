@@ -321,8 +321,9 @@ func TestHostFloorRunsARealCaptureOfAnInstallerFixture(t *testing.T) {
 	packHome(t, `{"packs": [{"source": "file://`+pack+`", "name": "`+captureFixturePack+`"}], "host_management": "own"}`)
 	home := os.Getenv("HOME")
 	floor := paths.HostFloorDirUnder(home)
-	store := paths.CapturesDirUnder(home)
-	privateStateEntries(t, home, filepath.Base(floor), filepath.Base(store))
+	capturesRoot := paths.CapturesDirUnder(home)
+	store := filepath.Join(capturesRoot, "auto")
+	privateStateEntries(t, home, filepath.Base(floor), filepath.Base(capturesRoot))
 	if have := captureEntryNames(t, store); len(have) != 0 {
 		t.Fatalf("precondition: the private capture store already holds %v", have)
 	}

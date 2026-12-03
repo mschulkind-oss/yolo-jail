@@ -38,7 +38,7 @@ func TestPackBuildPrebuildsWhatALaunchThenHits(t *testing.T) {
 	if privateSuite.armed {
 		usePrivateNativeFixture(t, packBuildNativeFixture(home, root))
 	}
-	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures")
+	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures", "auto")
 	before := captureEntryNames(t, store)
 	t.Cleanup(func() { removeNewCaptureEntries(t, store, before, bin) })
 

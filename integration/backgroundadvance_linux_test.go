@@ -143,7 +143,7 @@ func newXBFixture(t *testing.T) *xbFixture {
 	home := withPrivateFixtureYoloStore(t)
 	usePrivateNativeFixture(t, xbNativeFixture(home, userConfig, agent, ext, up.dir))
 	state := paths.GlobalStorage()
-	f := &xbFixture{store: paths.CapturesDir(), outcome: filepath.Join(paths.BackgroundAdvanceDir(), run.PatchedCopySlug(xbKey)+".json"), log: filepath.Join(state, "logs", "background-advance.log")}
+	f := &xbFixture{store: filepath.Join(paths.CapturesDir(), "auto"), outcome: filepath.Join(paths.BackgroundAdvanceDir(), run.PatchedCopySlug(xbKey)+".json"), log: filepath.Join(state, "logs", "background-advance.log")}
 	// Registered after the private HOME, before any launch. The fixture stops only its own
 	// process identities and private staging containers before that HOME's cleanup can run.
 	t.Cleanup(func() {

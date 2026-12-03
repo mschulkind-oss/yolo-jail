@@ -66,7 +66,7 @@ func TestPatchBranchForkMergesItsBranchAndRefusesAConflict(t *testing.T) {
 	withPrivateFixtureYoloStore(t)
 
 	state := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail")
-	store := filepath.Join(state, "captures")
+	store := filepath.Join(state, "captures", "auto")
 	before := captureEntryNames(t, store)
 	owner := patchFixtureForkPack + "/" + patchFixtureBin
 	record := (&packsrc.Store{Dir: filepath.Join(state, "packs")}).CheckRecordPath(owner)

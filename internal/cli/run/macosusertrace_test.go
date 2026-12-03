@@ -21,7 +21,10 @@ import (
 func TestMacosUserRunPropagatesTraceAndIngestsStreamingSource(t *testing.T) {
 	home := packHome(t)
 	writeUserPacks(t, home, `[]`)
-	ws := t.TempDir()
+	ws, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out, errOut bytes.Buffer
 	o := dispatchOptions(t, ws, "macos-user", &out, &errOut, nil)
 	recordingOn(o)
@@ -108,7 +111,10 @@ func TestMacosUserRunStripsAmbientAndConfigTraceparentWhenRecordingOff(t *testin
 	}
 	t.Setenv(jailtrace.Env, ambient)
 
-	ws := t.TempDir()
+	ws, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out, errOut bytes.Buffer
 	o := dispatchOptions(t, ws, "macos-user", &out, &errOut, nil)
 	var seenEnv *jsonx.OrderedMap
@@ -134,7 +140,10 @@ func TestMacosUserStreamingSourceAccountUIDAndMissingMappingDegradation(t *testi
 	t.Run("missing streaming trace file degrades cleanly without failing launch", func(t *testing.T) {
 		home := packHome(t)
 		writeUserPacks(t, home, `[]`)
-		ws := t.TempDir()
+		ws, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
 		var out, errOut bytes.Buffer
 		o := dispatchOptions(t, ws, "macos-user", &out, &errOut, nil)
 		recordingOn(o)

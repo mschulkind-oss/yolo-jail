@@ -68,7 +68,7 @@ func TestCaptureMaterializesIntoTwoWorkspacesWithOneDownload(t *testing.T) {
 	}
 	packHome(t, `{"packs": [{"source": "file://`+pack+`", "name": "`+captureFixturePack+`"}]}`)
 
-	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures")
+	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures", "auto")
 	before := captureEntryNames(t, store)
 	t.Cleanup(func() { removeNewCaptureEntries(t, store, before, captureFixtureBin) })
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Join(store, "staging", captureFixtureBin)) })

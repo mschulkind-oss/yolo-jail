@@ -60,7 +60,7 @@ func TestPackTreeProgramBuildsOnceAndRebuildsOnChange(t *testing.T) {
 	if privateSuite.armed {
 		usePrivateNativeFixture(t, packTreeNativeFixture(home, pack))
 	}
-	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures")
+	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures", "auto")
 	before := captureEntryNames(t, store)
 	t.Cleanup(func() { removeNewCaptureEntries(t, store, before, packTreeFixtureBin) })
 
@@ -234,7 +234,7 @@ func TestPackTreeProgramUsesThePrebuiltWithoutSources(t *testing.T) {
 		usePrivateNativeFixture(t, packPrebuiltNativeFixture(home, pack, certFile, srv, tcpListener, script, false))
 	}
 	t.Setenv(paths.AllowMissingProgramsEnv, "")
-	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures")
+	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures", "auto")
 	before := captureEntryNames(t, store)
 	t.Cleanup(func() { removeNewCaptureEntries(t, store, before, pbBin) })
 	dir := t.TempDir()
@@ -329,7 +329,7 @@ func TestPackTreeProgramUsesThePrebuiltOverItsSourceOnlyWithTheOptIn(t *testing.
 		usePrivateNativeFixture(t, packPrebuiltNativeFixture(home, pack, certFile, srv, tcpListener, script, true))
 	}
 	t.Setenv(paths.AllowMissingProgramsEnv, "")
-	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures")
+	store := filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail", "captures", "auto")
 	before := captureEntryNames(t, store)
 	t.Cleanup(func() { removeNewCaptureEntries(t, store, before, pbBin) })
 
