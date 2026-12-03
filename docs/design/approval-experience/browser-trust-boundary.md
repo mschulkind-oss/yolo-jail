@@ -50,7 +50,7 @@ under a pipe, a redirect or `yolo host-run` is refused.
 
 **Reads with:** [`README.md`](README.md) (the umbrella: rulings AE-R1 to AE-R6 and the five rules
 this doc implements), [`web-request-queue.md`](web-request-queue.md) (the queue this boundary
-protects; its live channel moves from `EventSource` to `fetch` under this doc), and [`request-history-and-privacy.md`](request-history-and-privacy.md), which
+protects; its live channel moves from `EventSource` to `fetch` under this doc), and [`request-history-and-privacy.md`](../../reference/request-history-and-privacy.md), which
 decides *what* a view may show while this doc decides *who* may connect and act.
 
 ---
@@ -85,7 +85,7 @@ authorize building any mutation route.
   ([BB-D17](../boundary-broker.md#BB-D17)). The queue may run as a viewer; the boundary protects
   nothing at that notch.
 - **Remote, phone or multi-user approval.** Not proposed ([README §1.2](README.md#12-non-goals-and-privacy)).
-- **What a view may display.** [`request-history-and-privacy.md`](request-history-and-privacy.md) rules it; this doc only
+- **What a view may display.** [`request-history-and-privacy.md`](../../reference/request-history-and-privacy.md) rules it; this doc only
   guarantees that nobody without the token sees anything.
 - **Availability against a jail.** A jail that floods the port can deny the view; it can never read
   or decide through it. Connection caps are hygiene, not a guarantee.
@@ -434,7 +434,7 @@ in item 12. It has no mutation route: no handler for `/api/decision`, no code pa
 10. **Rendering:** `textContent` only; no request-derived link, attribute, style or URL; controls and
     bidirectional characters shown as markers; agent words labeled; nothing elided; secret-bearing
     argv values masked behind a per-value Show, as
-    [`request-history-and-privacy.md` §6](request-history-and-privacy.md#6-what-a-read-only-view-may-show) rules.
+    [`request-history-and-privacy.md`](../../reference/request-history-and-privacy.md#what-a-read-only-view-may-show) rules.
 11. **Logging:** peer address may be logged; code, token and `Authorization` never.
 12. **Tests:** T1 to T13 and L1 to L5. Unit/static coverage exists for T3, T4, T6–T13 and
     L1–L3/L5, but not every browser or mounted-view portion of those tests has run. T1/T2 require

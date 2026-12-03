@@ -282,7 +282,7 @@ func TestHistoryIsCappedAt200(t *testing.T) {
 }
 
 // TestHistoryCountsEvictionsAndPublishesThem is RH-D3's "N older entries dropped"
-// (request-history-and-privacy.md §5, §7): the 201st distinct entry evicts one and the
+// (docs/reference/request-history-and-privacy.md, "Retention" and "Honest completeness claims"): the 201st distinct entry evicts one and the
 // published history says so; an update to a kept entry evicts nothing.
 func TestHistoryCountsEvictionsAndPublishesThem(t *testing.T) {
 	m := snap(New(t0), at(1), nil, nil)

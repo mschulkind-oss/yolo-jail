@@ -119,7 +119,7 @@ func TestWebWithoutEndedRunsPlainSnapshots(t *testing.T) {
 }
 
 // TestServeForBrowserWitness serves the queue on the fixtures for a human or a browser driver
-// (request-history-and-privacy.md, "Real-browser witness"). It is skipped unless
+// (docs/reference/request-history-and-privacy.md, "Evidence and unverified checks"). It is skipped unless
 // YOLO_QUEUE_WITNESS_DIR names a directory; it writes the link there and runs until the file
 // "stop" appears in it. Not a pass/fail test.
 func TestServeForBrowserWitness(t *testing.T) {

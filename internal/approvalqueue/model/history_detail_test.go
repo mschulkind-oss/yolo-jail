@@ -7,7 +7,7 @@ import (
 )
 
 // secretReq is a GitHub write whose --body carries a fake token, the case
-// request-history-and-privacy.md §6.1 masks.
+// docs/reference/request-history-and-privacy.md (RH-D2, "Masking secret-bearing values") masks.
 func secretReq(id, state string) RequestView {
 	r := req(id, state)
 	r.Source, r.Workspace, r.Jail = "github", "/home/example/code/app", "jail1"

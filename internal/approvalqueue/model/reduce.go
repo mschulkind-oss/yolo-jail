@@ -60,7 +60,7 @@ type HistoryEntry struct {
 	Observed  bool // an event said it; false for a disappearance
 	Time      time.Time
 	// Request is a request entry's request as last seen, from the newest event or snapshot
-	// that carried it (request-history-and-privacy.md §6.2); nil for a grant. It is
+	// that carried it (docs/reference/request-history-and-privacy.md, RH-D6, "Other display rules"); nil for a grant. It is
 	// published with the same masking as a pending request.
 	Request *RequestView
 }
@@ -91,7 +91,7 @@ type Model struct {
 
 	History []HistoryEntry
 	// Dropped counts the history entries evicted, oldest first, to keep HistoryCap
-	// (request-history-and-privacy.md RH-D3).
+	// (docs/reference/request-history-and-privacy.md, RH-D3).
 	Dropped int
 	Gaps    []Gap
 	// Horizon is the store's own statement of how far back an --ended listing reaches

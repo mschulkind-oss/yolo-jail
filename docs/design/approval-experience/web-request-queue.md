@@ -1,13 +1,13 @@
 ---
 title: "A read-only browser queue over a lossy watch stream: snapshot is truth, events are hints"
 date: 2026-11-09
-status: in-review
+status: accepted
 stage: DECIDED
 next: "Run the experiment's one command against a real host store with fixture requests filed (AE-E2), and record what the page showed"
 depends-on:
   - README.md
   - browser-trust-boundary.md
-  - request-history-and-privacy.md
+  - ../../reference/request-history-and-privacy.md
 tags: [design, approvals, queue, browser, sse, watch]
 summary: "The optional web request queue (W2) as a host command, `yolo approve --web`, that runs the current `yolo` as a child for yolo approve --json and --watch --json. Every full snapshot replaces the queue's state wholesale; watch events only update it between snapshots and can never outlive the next one. Freshness is a visible, computed state. The browser receives whole state over server-sent events, so a reconnect is a fresh copy, never a replay."
 ---
@@ -40,7 +40,7 @@ a localhost HTTP server, and a static page fed by server-sent events.
 
 **Reads with:** [`README.md`](README.md) (the umbrella: rulings AE-R1 to AE-R6 and the five rules
 this obeys), [`browser-trust-boundary.md`](browser-trust-boundary.md) (who may connect; this doc
-implements its read-only slice requirements), [`request-history-and-privacy.md`](request-history-and-privacy.md)
+implements its read-only slice requirements), [`request-history-and-privacy.md`](../../reference/request-history-and-privacy.md)
 (what the page may show, and which history claims are honest).
 
 ---
@@ -62,7 +62,7 @@ host-derived detail, updates live, survives reconnects with correct state, and s
   [`boundary-broker.md`](../boundary-broker.md) is needed.
 - **No arrival design.** How the engineer reaches the page stays open by owner ruling AE-R3; the
   command prints a URL and nothing else.
-- **No complete history.** Only what [`request-history-and-privacy.md`](request-history-and-privacy.md)
+- **No complete history.** Only what [`request-history-and-privacy.md`](../../reference/request-history-and-privacy.md)
   allows, labeled with its gaps.
 
 **Terms.**
@@ -212,7 +212,7 @@ summary redaction list (`--body`, `--header`, `--field` and the rest, in every s
 its length and a short hash with a Show button that reveals that one value, re-masked when the page
 is hidden or reloaded; the command and stdin digests stay visible. The masking and the rest of what
 a read-only view may expose are
-[`request-history-and-privacy.md` §6](request-history-and-privacy.md#6-what-a-read-only-view-may-show)'s
+[`request-history-and-privacy.md`](../../reference/request-history-and-privacy.md#what-a-read-only-view-may-show)'s
 rulings.
 
 ## 8. Failure handling

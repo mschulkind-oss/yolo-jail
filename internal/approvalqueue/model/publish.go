@@ -146,7 +146,7 @@ type HistoryOut struct {
 	Observed  bool   `json:"observed"`
 	Time      string `json:"time"`
 	// Request is a request entry's request as last seen, masked exactly as a pending request
-	// is (request-history-and-privacy.md §6.2); absent for a grant.
+	// is (docs/reference/request-history-and-privacy.md, RH-D6, "Other display rules"); absent for a grant.
 	Request *PendingOut `json:"request,omitempty"`
 }
 
@@ -250,7 +250,8 @@ func horizonNote(h string) string {
 	return " Past records come from yolo's store: " + h
 }
 
-// droppedNote is the history's eviction claim (request-history-and-privacy.md §7): nothing
+// droppedNote is the history's eviction claim (docs/reference/request-history-and-privacy.md,
+// "Honest completeness claims"): nothing
 // when no entry was evicted, else "; N older entries dropped".
 func droppedNote(n int) string {
 	switch {

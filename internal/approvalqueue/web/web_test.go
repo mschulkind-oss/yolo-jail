@@ -109,7 +109,8 @@ func TestTheRaceMessageSendsThePersonToEnterNotToANewLink(t *testing.T) {
 	}
 }
 
-// History's last-seen requests (request-history-and-privacy.md §6.2) are drawn by the same
+// History's last-seen requests (docs/reference/request-history-and-privacy.md, RH-D6,
+// "Other display rules") are drawn by the same
 // card as pending ones, so they take the same per-value masking, and under their own reveal
 // keys, so a Show on a pending value never reveals the same value in history.
 func TestHistoryRequestsUseThePendingCardAndTheirOwnRevealKeys(t *testing.T) {
