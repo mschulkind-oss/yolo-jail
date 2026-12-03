@@ -40,3 +40,29 @@ func TestPackLintSkipsNodeModulesAndNamesIt(t *testing.T) {
 		t.Fatalf("a broken link outside node_modules passed lint:\n%s%s", out.String(), errw.String())
 	}
 }
+
+func TestPackSeriesCheckSkipsNodeModulesAndNamesIt(t *testing.T) {
+	f := newPatchedFixture(t, "")
+	nm := filepath.Join(f.forkDir, "sub", "node_modules", ".pnpm", "pkg")
+	if err := os.MkdirAll(nm, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(f.forkDir, "nowhere"), filepath.Join(nm, "broken")); err != nil {
+		t.Fatal(err)
+	}
+
+	rc, out, errw := seriesVerb(t, "check", f.forkDir)
+	got := out + errw
+	if rc != 0 || !strings.Contains(got, "takes the series") || !strings.Contains(got, "sub/node_modules") {
+		t.Fatalf("series check = %d, want ok naming the skipped sub/node_modules:\n%s", rc, got)
+	}
+
+	if err := os.Symlink(filepath.Join(f.forkDir, "nowhere"), filepath.Join(f.forkDir, "sub", "broken")); err != nil {
+		t.Fatal(err)
+	}
+	rc, out, errw = seriesVerb(t, "check", f.forkDir)
+	got = out + errw
+	if rc == 0 || !strings.Contains(got, "sub/broken") || !strings.Contains(got, "symlink") {
+		t.Fatalf("a broken link outside node_modules did not refuse series check (rc=%d):\n%s", rc, got)
+	}
+}
