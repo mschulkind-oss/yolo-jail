@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("{\"name\":\"x\",\"description\":\"d\",\"requires\":{\"file_exists\":\"/etc/passwd\"}}")
+string("etc")
+uint8(1)

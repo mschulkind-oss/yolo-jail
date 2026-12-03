@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("name = \"x\"\ndescription = \"d\"\n[jail_env]\nA = \"b\"\n")
+string("a")
+uint8(0)

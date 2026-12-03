@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("{\"name\":\"x\",\"description\":\"d\",\"host_daemon\":{\"cmd\":[\"a\"],\"publishes\":\"endpoint\"}}")
+string("a")
+uint8(2)

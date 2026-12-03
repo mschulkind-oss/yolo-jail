@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("{\"name\":\"x\",\"description\":\"d\",\"jail_env\":{\"A\":\"b\"}}")
+string("a")
+uint8(0)
