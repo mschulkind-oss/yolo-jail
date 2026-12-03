@@ -92,7 +92,7 @@ func SchemaKeys() []SchemaKey {
 		// can write the step the floor refusals name.
 		"host_floor.*",
 		// The per-pack `workspace_packs` veto, so `yolo config set workspace_packs.<pack> false --user`
-		// can write the step the workspace-packs notices name (docs/design/workspace-packs.md WP-D3).
+		// can write the step the workspace-packs notices name (docs/reference/workspace-packs.md WP-D3).
 		"workspace_packs.*",
 	} {
 		add(path)

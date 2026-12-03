@@ -1,6 +1,6 @@
 package config
 
-// workspacepacks.go implements workspace-selected packs (docs/design/workspace-packs.md,
+// workspacepacks.go implements workspace-selected packs (docs/reference/workspace-packs.md,
 // WP-D1 through WP-D5):
 //
 //   - WP-D1: a workspace config may name shipped packs, by bare name only, when every
@@ -515,7 +515,7 @@ func mergeEffectivePackEntries(userEntries []PackEntry, wsRes WorkspacePacksResu
 }
 
 // WorkspacePacksApprovalBlock builds the labeled "Workspace packs" disclosure block for the
-// config-change approval presentation (docs/design/workspace-packs.md WP-D2). When a workspace
+// config-change approval presentation (docs/reference/workspace-packs.md WP-D2). When a workspace
 // config change adds admitted workspace packs, each newly added pack is summarized with its
 // footprint (programs, MCP servers, postures, boot checks, workspace state, shims, skills, etc.)
 // so the collaborator sees what a bare name actually installs and configures before answering y/N.

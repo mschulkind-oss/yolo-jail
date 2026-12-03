@@ -10,8 +10,9 @@ import (
 )
 
 // HookWorkspaceVerdict is the workspace-scope admission verdict for one hook in KnownHooks
-// (docs/design/workspace-packs.md WP-D1, §3.1, §7). Its zero value is Admitted=false (refused),
-// so any hook added to KnownHooks later defaults to refused until its author argues an admission.
+// (docs/reference/workspace-packs.md WP-D1, "Per-kind and per-instance verdicts"). Its zero value
+// is Admitted=false (refused), so any hook added to KnownHooks later defaults to refused until its
+// author argues an admission.
 type HookWorkspaceVerdict struct {
 	Admitted bool
 	Reason   string
@@ -70,7 +71,7 @@ func (p WorkspaceProblem) String() string {
 
 // ProviderKeyIndex indexes all credential-steering provider keys and env vars declared by a set
 // of manifests, so CheckWorkspaceAdmission can refuse any workspace-selected pack that writes one
-// (docs/design/workspace-packs.md §3.2 check 5).
+// (docs/reference/workspace-packs.md, "Per-instance and pack-level checks" check 5).
 type ProviderKeyIndex struct {
 	bySurface map[string][]string // surface -> sorted unique RFC 6901 JSON pointers
 	envVars   map[string]bool     // env var names from ProviderEnv
@@ -122,8 +123,9 @@ func BuildProviderKeyIndex(manifests []*Manifest) *ProviderKeyIndex {
 }
 
 // CheckWorkspaceAdmission evaluates m against WP-D1's per-kind, per-instance, and pack-level
-// workspace rules (docs/design/workspace-packs.md §3 & §7). An empty slice means the manifest is
-// admitted at workspace scope. pk may be nil when no selected pack declares provider_keys.
+// workspace rules (docs/reference/workspace-packs.md, "Per-kind and per-instance verdicts"). An
+// empty slice means the manifest is admitted at workspace scope. pk may be nil when no selected
+// pack declares provider_keys.
 func CheckWorkspaceAdmission(m *Manifest, pk *ProviderKeyIndex) []WorkspaceProblem {
 	if m == nil {
 		return nil

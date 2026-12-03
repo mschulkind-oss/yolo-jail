@@ -411,6 +411,7 @@ Five rules ([design §3](docs/design/security-audit-and-operating-principles.md#
 | Config files, scopes, merge order, the editing verbs, `yolo config check`, and the rulings | [`docs/reference/config/`](docs/reference/config/README.md) |
 | Pack manifest schema | [`internal/packdecl/packdecl.go`](internal/packdecl/packdecl.go) (the doc comments ARE the reference) |
 | Pack authoring + the `packs` key | `yolo pack --help`, [`pack-system.md`](docs/reference/pack-system.md) |
+| Workspace-selected shipped packs, per-kind verdicts, `workspace_packs` veto | [`workspace-packs.md`](docs/reference/workspace-packs.md) |
 | CLI surface | `yolo --help` |
 | End-user usage, devices/GPU, mise tools, `yolo-cglimit` | [User guide](userguide/README.md), published at [docs.yolo-jail.mschulkind.dev](https://docs.yolo-jail.mschulkind.dev) |
 | Every config key and pack contribution kind, per setup (backend × host OS) | [`settings-per-setup.md`](userguide/reference/settings-per-setup.md) |

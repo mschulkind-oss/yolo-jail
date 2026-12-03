@@ -98,8 +98,10 @@ missing should fail loudly at spawn, not vanish silently from a list.
 grant kind a manifest marks *requestable by default* is only askable: a project still requests
 it and a human still answers y ([§4.2](loophole-grants.md#42-the-approval-in-two-layers)).
 
-**R5. Install is user scope; access is a grant in two layers.** `packs` is read from the user
-config only, and install-shaped keys are refused in workspace scope. Access is the user's
+**R5. Host-reaching install is user scope; access is a grant in two layers.** Any pack with host
+reach, credential steering, or cross-workspace state (including every loophole pack) is user-scope
+only; a workspace config may select only shipped packs whose every contribution stays inside the
+jail ([`workspace-packs.md`](workspace-packs.md)). Access is the user's
 ceiling (`[allow.<pack>]`: what every project gets, and what one may ask for) and the project's
 request (`[requests.<pack>]`), approved at the config-change gate and recorded per workspace
 ([`loophole-grants.md`](loophole-grants.md)). So the weak, agent-editable scope can ask, and

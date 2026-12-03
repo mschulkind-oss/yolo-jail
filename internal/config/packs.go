@@ -175,7 +175,7 @@ type PackEntry struct {
 	ByDefault bool `json:"-"`
 
 	// WorkspaceFile is the workspace config filename (e.g. "yolo-jail.toml") that selected
-	// this pack when it entered the selection from workspace scope (docs/design/workspace-packs.md
+	// this pack when it entered the selection from workspace scope (docs/reference/workspace-packs.md
 	// WP-D1). Empty for user-scope, default-selected, and local packs. Serialized in YOLO_PACKS
 	// so in-jail program readiness refusals can name the workspace file and veto command.
 	WorkspaceFile string `json:"workspaceFile,omitempty"`

@@ -455,17 +455,17 @@ type Footprint struct {
 	// footprint` knows where to look.
 	MayBeReviewWorthy bool
 	// WorkspaceAdmitted reports whether a workspace-selected shipped pack may carry
-	// this kind (docs/design/workspace-packs.md WP-D1, §3 & §7). Zero value is false
-	// (refused), so a kind added later is refused at workspace scope until its author
-	// argues an admission here.
+	// this kind (docs/reference/workspace-packs.md WP-D1, "Per-kind and per-instance verdicts").
+	// Zero value is false (refused), so a kind added later is refused at workspace scope until
+	// its author argues an admission here.
 	WorkspaceAdmitted bool
 	// WorkspaceReason argues the workspace verdict for this kind. Required (non-empty)
 	// whenever WorkspaceAdmitted is true, pinned by a test; for refused kinds it explains
 	// why a workspace-selected pack cannot carry this kind.
 	WorkspaceReason string
 	// WorkspacePerInstance names the per-instance check that further restricts an
-	// admitted kind (docs/design/workspace-packs.md §3.2), or "" when every instance
-	// of the kind is admitted.
+	// admitted kind (docs/reference/workspace-packs.md, "Per-instance and pack-level checks"),
+	// or "" when every instance of the kind is admitted.
 	WorkspacePerInstance string
 }
 

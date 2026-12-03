@@ -113,7 +113,7 @@ type Pack struct {
 	// is (packsrc.PackReference).
 	AcceptNamesStep, BareStep string
 	// WorkspaceFile is the workspace config filename (e.g. "yolo-jail.toml") that selected
-	// this pack when it entered the selection from workspace scope (docs/design/workspace-packs.md
+	// this pack when it entered the selection from workspace scope (docs/reference/workspace-packs.md
 	// WP-D1). Empty for user-scope, default-selected, and local packs.
 	WorkspaceFile string
 	// Instructions is what this launch resolved about repo_instructions

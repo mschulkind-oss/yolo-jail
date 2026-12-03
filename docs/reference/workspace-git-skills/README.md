@@ -70,8 +70,8 @@ only and never refreshes a record. `yolo host` receives no workspace-derived imp
 
 [The workspace skill layer](../agent-briefings.md#the-workspace-layer) owns existing
 workspace delivery and priority. [The Git broker](../git-broker.md) owns its access
-filter; imports reuse that policy. [Pack selection](../pack-system.md#oq-pk1) remains
-user-scope. The [workspace-pack proposal](../../design/workspace-packs.md) is separate.
+filter; imports reuse that policy. [Workspace-selected shipped packs](../workspace-packs.md)
+are separate.
 
 ## Declaration shape
 

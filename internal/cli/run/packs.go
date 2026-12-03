@@ -148,7 +148,7 @@ func (o *Options) stagePacks(cname string) (string, []*packload.Pack, []jailcont
 }
 
 // noteWorkspacePacks prints one non-suppressible provenance line per workspace-selected pack
-// on every launch (docs/design/workspace-packs.md §5, WP-D2, WP-D3).
+// on every launch (docs/reference/workspace-packs.md, "Collaborator visibility and approval", WP-D2, WP-D3).
 func (o *Options) noteWorkspacePacks(wsRes config.WorkspacePacksResult) {
 	out := o.pr(o.Stderr)
 	for _, outcome := range wsRes.Outcomes {

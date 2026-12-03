@@ -4455,7 +4455,7 @@ func getList(env *jsonx.OrderedMap, key string) ([]any, bool) {
 }
 
 // noteHostOmittedWorkspacePacks prints one line per workspace-only pack named in the current
-// working directory's workspace config (docs/design/workspace-packs.md WP-D5). `yolo host --`
+// working directory's workspace config (docs/reference/workspace-packs.md WP-D5). `yolo host --`
 // preserves the standing host-floor rule and never honors workspace packs, but tells the user
 // what was omitted and how to add it to user scope.
 func noteHostOmittedWorkspacePacks(errw io.Writer) {

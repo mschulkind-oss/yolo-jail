@@ -20,7 +20,7 @@ vantage:
 
 **Needs your ruling:** None. Every question is settled ([Decision Ledger](#7-decision-ledger)); [FZ-D1](#FZ-D1)–[FZ-D3](#FZ-D3) are designer decisions that the owner may overturn.
 
-**Reads with:** [boundary-broker.md](boundary-broker.md#BB-D62) (`FuzzClassify` origin), [workspace-packs.md](workspace-packs.md#WP-D1) (workspace verdict rules), [security-audit-and-operating-principles.md](security-audit-and-operating-principles.md#SA-D2) (`v0.25` TCB fuzzers unified on this workflow), [../reference/git-broker.md](../reference/git-broker.md) (SSH/HTTPS remote and pkt-line protocol boundaries), and [../reference/loophole-transport.md](../reference/loophole-transport.md) (loopback-TLS framing and endpoint files).
+**Reads with:** [boundary-broker.md](boundary-broker.md#BB-D62) (`FuzzClassify` origin), [../reference/workspace-packs.md](../reference/workspace-packs.md#WP-D1) (workspace verdict rules), [security-audit-and-operating-principles.md](security-audit-and-operating-principles.md#SA-D2) (`v0.25` TCB fuzzers unified on this workflow), [../reference/git-broker.md](../reference/git-broker.md) (SSH/HTTPS remote and pkt-line protocol boundaries), and [../reference/loophole-transport.md](../reference/loophole-transport.md) (loopback-TLS framing and endpoint files).
 
 ---
 

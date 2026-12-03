@@ -152,7 +152,7 @@ type ChangedNonInteractiveError struct {
 	GrantsPath    string
 
 	// WorkspacePacksBlock is ChangeReport.WorkspacePacksBlock: the labeled footprint block
-	// for newly added (or removed) admitted workspace packs (docs/design/workspace-packs.md WP-D2).
+	// for newly added (or removed) admitted workspace packs (docs/reference/workspace-packs.md WP-D2).
 	WorkspacePacksBlock []string
 
 	// Apply says the refusal is `yolo config apply`'s, not a launch's: that command has no launch
@@ -386,7 +386,7 @@ type ChangeReport struct {
 	GrantBlock    []string
 	GrantCounts   []string
 	// WorkspacePacksBlock is the labeled footprint disclosure block for admitted workspace
-	// packs added or removed in this workspace config change (docs/design/workspace-packs.md WP-D2).
+	// packs added or removed in this workspace config change (docs/reference/workspace-packs.md WP-D2).
 	WorkspacePacksBlock []string
 }
 

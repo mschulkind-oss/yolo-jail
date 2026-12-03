@@ -59,7 +59,8 @@ func resolveSelectedPacks() (packs []*packload.Pack, complete bool) {
 }
 
 // resolveSelectedPacksForWorkspace resolves the effective pack union for workspace: admitted,
-// non-vetoed workspace-selected packs plus user-scope packs (docs/design/workspace-packs.md §6).
+// non-vetoed workspace-selected packs plus user-scope packs (docs/reference/workspace-packs.md,
+// "Reservation, staging, and attach").
 // Validation's name reservation and MCP collision checks call this so they agree with the launch.
 func resolveSelectedPacksForWorkspace(workspace string) (packs []*packload.Pack, wsFiles map[string]string, complete bool) {
 	if workspace == "" {

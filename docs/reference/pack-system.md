@@ -2871,15 +2871,15 @@ defaults < host < workspace < config-overlay < config-list < capture-overlay < l
   the layer for keys a user declares on an agent's file for one workspace's jail,
   and nothing else gives a workspace that today. A `host_files` entry may not write a selected
   pack's surface path (`selectedSurfacePaths` in [`hostfiles.go`](../../internal/config/hostfiles.go),
-  [`OQ-BH15`](jail-home.md#oq-bh15)), and a `config-overlay` comes only from
-  a pack, which a workspace config may not select (`validatePacks` in
-  [`packs.go`](../../internal/config/packs.go)). What a workspace can do instead is commit the
+  [`OQ-BH15`](jail-home.md#oq-bh15)), and a `config-overlay` comes only from a pack (workspace
+  configs may select only shipped jail-local packs under [`workspace-packs.md`](workspace-packs.md)).
+  What a workspace can do instead is commit the
   agent's own project-scope file, which the agent also reads outside the jail, or edit a
   `stateful` surface inside the jail, which the capture overlay keeps for that workspace without
   any config declaring it. The slot is kept rather than deleted because
-  [`OQ-PK1`](#oq-pk1), which packs a workspace config may declare, was ruled on 2026-10-23 as
-  "none for now", and [`workspace-packs.md`](../design/workspace-packs.md) now owns the open
-  question that decides whether a workspace may declare such keys at all. Whoever gives it a producer also owns
+  [`OQ-PK1`](#oq-pk1) originally left workspace-scope pack selection open, and
+  [`workspace-packs.md`](workspace-packs.md) keeps this slot empty (workspace-selected packs
+  contribute at their pack's own layers). Whoever gives it a producer also owns
   [`OQ-CO8`](config-ownership.md#oq-co8)'s condition: a
   workspace config is writable from inside the jail, so this layer must never reach a real home.
 - **`config-overlay`** carries the keys OTHER packs contribute to a surface this one owns, in
@@ -4005,8 +4005,8 @@ Whichever is ruled, R5's *"install is user-scope"* in
   > is getting deleted that way we can take the design doc and implementation in time."* This
   > released the retirement of the key ([MP-D10](mcp-configuration.md#MP-D10)) and narrows
   > [OQ-MP7](mcp-configuration.md#OQ-MP7)'s "do not just lose it" to
-  > "lose it until the workspace-packs design lands". That design is
-  > [`workspace-packs.md`](../design/workspace-packs.md).
+  > "lose it until the workspace-packs design lands". That system is now built and documented in
+  > [`workspace-packs.md`](workspace-packs.md).
 
 - ✅ <a id="oq-acp4"></a><a id="PK-D5"></a>**[`PK-D5`](#PK-D5) ([`OQ-ACP4`](#oq-acp4)) — does pruning a shared pack need usage data to be anybody's job?**
   *Designer decision (2026-12-03, reversible by the owner; no code change).*

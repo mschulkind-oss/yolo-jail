@@ -120,7 +120,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [implemented reference](../reference/toml-scoped-pack-imports/README.md).
 
 15. [Workspace MCP files and workspace packs](../design/workspace-mcp-sources.md) — make repo `.mcp.json`
-    and [workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../design/workspace-packs.md#decision-ledger)
+    and [workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../reference/workspace-packs.md#decision-ledger)
     work smoothly out of the box (keeping
     [workspace Git skill imports](../reference/workspace-git-skills/README.md) separate), pairing team-pack
     defaults with `v0.22` brokered approval gates for external tools.
@@ -448,9 +448,13 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     process census deferring and then retiring detached descendants, crash/relaunch capture and cleanup, and
     real multi-provider Pi subagent sessions.
 
+71. Live nested-jail end-to-end and macOS runs clear [workspace-selected packs' unverified cells](../reference/workspace-packs.md#unverified):
+    fresh launch approval prompt with the Workspace packs footprint block, attach, `workspace_packs` veto, `yolo host --`
+    omission notice, and macOS setups (`seatbelt-self`, `seatbelt-yolo-account`, `apple-container-self`).
+
 ## Boundaries
 
-71. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
+72. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
     **Iced**, with what would thaw each: [`yolo cache relocate`](cache-relocation.md) (someone wanting it),
     [in-jail nix on the container Macs](setup-support-gaps.md#2-ranked-gap-backlog) (a user for whom `packages:`, mise
     and macos-user all fall short), [an in-jail agent's request for a live config apply](../reference/live-config-apply.md#LA-S5)
@@ -458,14 +462,14 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [a central host watcher](../research/central-yolo-watcher.md#7-what-would-have-to-be-true-before-building-one) (a
     duty that must hold a listener across launches).
 
-72. **Ids Vantage cannot index**, reached here by name:
+73. **Ids Vantage cannot index**, reached here by name:
     [9.2 and 9.6](../design/host-render-target.md#9.2),
     [SS-6](../design/jail-state-separation-design.md#ss-6),
     [E1, E2, E5 and CO](BACKLOG.md#E1), [the host-files mode](pack-host-management-plan.md#open-questions), and two
     outside this queue: [OQ-SH1](../research/macos-support-matrix.md#OQ-SH1), which blocks nothing, and
     [JD-4](../reference/macos-user-provisioning.md#JD-4), a maintainer follow-up.
 
-73. **With no id at all:** [Go comments citing sections by number](README.md#the-dangling-n-citations-in-go-comments),
+74. **With no id at all:** [Go comments citing sections by number](README.md#the-dangling-n-citations-in-go-comments),
     [check 2's two marker conventions](README.md#check-2-has-two-known-errors-and-a-convention-question-under-each),
     [the storage lifecycle's `min-free` values](../reference/image-retention.md#owed-host-steps), the unruled half of
     [OQ-ST2](../reference/pack-system.md#oq-st2) on user-reserved skill children, and whether a bare `-p` whose packs

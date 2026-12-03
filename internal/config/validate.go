@@ -1332,8 +1332,8 @@ func validateLSPServers(config *jsonx.OrderedMap, errs *[]string) {
 
 // MCPPresetsRetiredMessage is the refusal of the retired `mcp_presets` key, with both next
 // steps (docs/reference/mcp-configuration.md, the retired mcp_presets key; amended by
-// docs/design/workspace-packs.md §11). `yolo host apply`, which runs no full validation, names
-// it too (composeHostInputs).
+// docs/reference/workspace-packs.md, "Threat boundary and operational limits"). `yolo host apply`,
+// which runs no full validation, names it too (composeHostInputs).
 const MCPPresetsRetiredMessage = "config.mcp_presets: REMOVED — yolo no longer keeps its own list of MCP servers. " +
 	"Delete the key. For the browser (`chrome-devtools`), add `packs = [\"chrome-devtools\"]` " +
 	"in the workspace file or run `yolo pack add chrome-devtools` on the host. For " +

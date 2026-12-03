@@ -889,7 +889,9 @@ their own beside [the audience principles](#the-audience-principles) above:
   in project-scope skills directories to a path an agent reads. It never fetches or names a source
   outside the tree. The separate `skill_imports` declaration explicitly selects third-party Git
   content; a host resolver fetches it through the existing broker after the config gate, and the
-  jail staging reader receives only projected commit files. No workspace config selects a pack.
+  jail staging reader receives only projected commit files. The skills layer selects no pack
+  (workspace-selected shipped packs are governed separately by
+  [`workspace-packs.md`](workspace-packs.md)).
 - <a id="ws-p4"></a>**P4. What lands in the repo is visible in a diff, or is not written.** So in
   a container and on macos-user nothing is ever written into the workspace.
 - <a id="ws-p5"></a>**P5. A cloned repo can never reach the host through this.** The staging runs

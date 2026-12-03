@@ -203,7 +203,7 @@ var configKeys = map[string]Entry{
 	"forbid_host":             hostSideKey("`yolo host` and `yolo apply --setup host-self` (hostforbid.go)"),
 	"host_floor":              hostSideKey("the host floor (config.HostFloorWire)"),
 	"workspace_packs": everywhere(honored("read from user scope by the host when evaluating workspace-selected packs "+
-		"(config.WorkspacePacksWire, config.EvaluateWorkspacePacks, docs/design/workspace-packs.md WP-D3)"), "`workspace_packs`"),
+		"(config.WorkspacePacksWire, config.EvaluateWorkspacePacks, docs/reference/workspace-packs.md WP-D3)"), "`workspace_packs`"),
 	"host_path":        hostSideKey("`yolo host`'s tool lookup (internal/hostpath)"),
 	"provisioners":     hostSideKey("`yolo check-deps`, `yolo host apply` and the host floor (config.ProvisionerOrder)"),
 	"promotion_target": hostSideKey("`yolo config promote`"),

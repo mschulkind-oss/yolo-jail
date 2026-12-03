@@ -278,7 +278,7 @@ var inheritCensus = map[string]keyDisposition{
 	// `yolo host` to run. A jail provisions its agents through its own launchers and has no
 	// host prefix, so the key has no referent in a container.
 	"host_floor": {reason: "chooses what yolo installs into the host's agent floor, which a jail has none of"},
-	// `workspace_packs`: user-scope veto over workspace-selected packs (docs/design/workspace-packs.md WP-D3).
+	// `workspace_packs`: user-scope veto over workspace-selected packs (docs/reference/workspace-packs.md WP-D3).
 	"workspace_packs": {preflight: true, nested: true, reason: "user-scope veto over workspace-selected packs"},
 	// `host_path`: folders added to the PATH `yolo host`'s checks read and its agent is handed.
 	// A jail's PATH is composed by its own boot (entrypoint.BootPath), and a host folder named here
