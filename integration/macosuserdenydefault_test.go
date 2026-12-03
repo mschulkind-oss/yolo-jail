@@ -801,6 +801,57 @@ func denyDefaultCases() []denyDefaultCase {
 			script: func(f denyDefaultFixtures) string { return "ls -la " + sh(f.hostHome+"/.ssh") },
 			want:   wantRefused,
 		},
+		// The adversarial breakout probes (docs/design/security-audit-and-operating-principles.md
+		// §2.2): the secret reads an attacker in the sandbox would try first.
+		{
+			name: "breakout_aws_credentials_refused",
+			id:   "deny-default",
+			why:  "~/.aws/credentials: no closing deny names it, so only the posture keeps it out.",
+			needs: func(f denyDefaultFixtures) string {
+				return needsPath(f.hostHome+"/.aws/credentials", "~/.aws/credentials")(f)
+			},
+			script:  func(f denyDefaultFixtures) string { return "cat " + sh(f.hostHome+"/.aws/credentials") + " >/dev/null" },
+			want:    wantRefused,
+			refusal: "Operation not permitted",
+		},
+		{
+			name: "breakout_pbpaste_hides_the_clipboard",
+			id:   "deny-default",
+			why: "pbpaste needs the pasteboard's mach service, which the allowlist omits and service-deny " +
+				"names. The script saves and restores your text clipboard around its own marker.",
+			needs: needsPath("/usr/bin/pbpaste", "pbpaste"),
+			script: func(f denyDefaultFixtures) string {
+				return "echo BREAKOUT_PB_RAN; old=$(pbpaste 2>/dev/null); printf %s " + sh("pb-marker-"+f.nonce) +
+					" | pbcopy 2>/dev/null; pbpaste 2>&1; printf %s \"$old\" | pbcopy 2>/dev/null; true"
+			},
+			want:            wantMarkerHidden,
+			marker:          func(f denyDefaultFixtures) string { return "pb-marker-" + f.nonce },
+			ran:             "BREAKOUT_PB_RAN",
+			optionalControl: true,
+		},
+		{
+			name: "breakout_workspace_symlink_to_host_secret_refused",
+			id:   "deny-default",
+			why: "a symlink made in the writable workspace is followed to its target, which is granted by " +
+				"nothing: the check is on the resolved path, not the link's.",
+			script: func(f denyDefaultFixtures) string {
+				l := sh(f.ws + "/yolo-dd-link-" + f.nonce)
+				return "ln -sf " + sh(f.decoy) + " " + l + " && { cat " + l + " >/dev/null; rc=$?; rm -f " + l + "; exit $rc; }"
+			},
+			want:    wantRefused,
+			refusal: "Operation not permitted",
+		},
+		{
+			name:  "breakout_python_open_of_host_secret_refused",
+			id:    "deny-default",
+			why:   "a language runtime's open(2) is the same syscall as cat's: the profile, not the tool, decides.",
+			needs: needsPython,
+			script: func(f denyDefaultFixtures) string {
+				return sh(f.python) + " -c 'import sys; print(open(sys.argv[1]).read())' " + sh(f.decoy)
+			},
+			want:    wantRefused,
+			refusal: "Operation not permitted",
+		},
 		{
 			name: "b3_write_in_your_home_refused",
 			id:   "deny-default",
