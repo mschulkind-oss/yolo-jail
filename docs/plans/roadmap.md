@@ -28,34 +28,38 @@ graduations run opportunistically only when higher-milestone lanes are idle.
 Finish every currently in-flight multi-slice build so nothing lingers half-migrated, and start Go `testing.F`
 fuzzing on the Trusted Computing Base (TCB) immediately.
 
-1. [TCB fuzzing — property-based testing of untrusted inputs and security classifiers](../design/tcb-fuzzing.md) —
+1. [v0.22 request rulings (Req #34 and Req #25)](../design/v0.22-request-rulings.md) —
+   owner rulings needed on two queued `v0.22` requests: diverged `patch/<name>` patch-equivalence vs `PF-D99`
+   (`OQ-R34`) and closing or scoping convergent pack `files` retirement (`OQ-R25`).
+
+2. [TCB fuzzing — property-based testing of untrusted inputs and security classifiers](../design/tcb-fuzzing.md) —
    owner high-priority addition (2026-12-03): expand Go `testing.F` fuzzing across broker classifiers,
    confinement/quoting, and untrusted workspace/pack TOML parsers, with checked-in corpora and nightly CI.
 
-2. [Slots and contributions](../design/slots-and-contributions.md#decision-ledger) — finish Slice 4 in
+3. [Slots and contributions](../design/slots-and-contributions.md#decision-ledger) — finish Slice 4 in
    [the plan](../design/slots-and-contributions-plan.md): migrate
    shipped agent packs under [`OQ-PK2`](../reference/pack-system.md#oq-pk2), ship `yolo pack migrate`, skew
    tests, and docs; unblocks [the pi extension-tree rework](../design/pi-pack-extensions.md) and
    [pack files for agent state](../design/pack-files-for-agent-state.md#decision-ledger) (now `BUILT`;
    one manual `agy` `/agents` check left).
 
-3. [Scoped broker policy](../design/scoped-broker-policy.md) — finish final slice U12 in
+4. [Scoped broker policy](../design/scoped-broker-policy.md) — finish final slice U12 in
    [the build hand-off](../design/scoped-broker-policy-plan.md): common conformance, remaining scope rows,
    inspection, integrations, and docs.
 
-4. [Per-session profiles](../design/per-session-profiles.md) — finish nested `.yolo-sessions` state-root
+5. [Per-session profiles](../design/per-session-profiles.md) — finish nested `.yolo-sessions` state-root
    layout (`SP-D40`) and Codex `CODEX_HOME` audit/declaration in
    [the plan](../design/per-session-profiles-plan.md).
 
-5. [GitHub write scopes](../design/github-write-scopes.md) — finish Tasks 3–7 in
+6. [GitHub write scopes](../design/github-write-scopes.md) — finish Tasks 3–7 in
    [the plan](../design/github-write-scopes-plan.md): cell resolution in the broker, request/allow verbs,
    timed grants, working-set verbs, and gate/launch disclosure.
 
-6. [Pack brokers](../design/pack-brokers.md) — finish remaining slices in
+7. [Pack brokers](../design/pack-brokers.md) — finish remaining slices in
    [the HTTP plan](../design/pack-brokers-http-plan.md) (working-set extraction, CircleCI CLI classifier
    surface, nested-jail CLI/HTTP fixture proofs), which provide the substrate for gating third-party tools.
 
-7. [The approval and broker foundation](../design/boundary-broker.md#11-the-build-in-the-maintainers-five-steps) —
+8. [The approval and broker foundation](../design/boundary-broker.md#11-the-build-in-the-maintainers-five-steps) —
    close out remaining verification for
    [request history and privacy](../design/approval-experience/request-history-and-privacy.md),
    [access introspection](../design/access-introspection.md), and
