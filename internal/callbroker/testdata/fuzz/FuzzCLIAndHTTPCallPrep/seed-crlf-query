@@ -1,0 +1,11 @@
+go test fuzz v1
+string("GET")
+string("/a")
+string("q\r\nX: y")
+string("yolo-verdict")
+string("Yolo-Request")
+byte(2)
+byte(2)
+string("get")
+string("project")
+string("team:alpha")

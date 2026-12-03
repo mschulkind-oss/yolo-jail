@@ -1,0 +1,11 @@
+go test fuzz v1
+string("GE T")
+string("*")
+string("#frag")
+string("COOKIE")
+string("cookie")
+byte(1)
+byte(3)
+string("")
+string("")
+string("")

@@ -1,0 +1,11 @@
+go test fuzz v1
+string("GET")
+string("/a\u0000b?c")
+string("")
+string("Yolo-Anything")
+string("x-ok")
+byte(0)
+byte(1)
+string("create")
+string("team:alpha")
+string("team:alpha")

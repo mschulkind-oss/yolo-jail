@@ -1,0 +1,11 @@
+go test fuzz v1
+string("POST")
+string("http://evil/x")
+string("")
+string("Host")
+string("x-ok")
+byte(1)
+byte(1)
+string("create")
+string("task")
+string("team:beta")
