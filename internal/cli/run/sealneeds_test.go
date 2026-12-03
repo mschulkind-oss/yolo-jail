@@ -1,6 +1,6 @@
 package run
 
-// sealneeds_test.go pins THE SEAL (seal.go, docs/design/forked-programs-as-packs.md FP-D9) for
+// sealneeds_test.go pins THE SEAL (seal.go, docs/reference/forked-programs-as-packs.md FP-D9) for
 // the packs a fork's BASE brings in. A build jail's selection is narrowed to the fork and its base
 // (Options.OnlyPacks), and the base's `needs` still join under it: pi on Bedrock needs bedrock,
 // openai-auth and, through bedrock, aws-auth, each of which declares env, host reads or a

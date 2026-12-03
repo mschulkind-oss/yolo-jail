@@ -578,7 +578,7 @@ func TestAnInstallerProgramOnAMacIsItsCaptureMaterialized(t *testing.T) {
 // but can capture an installer another way (CaptureActUnavailable "" — the Landlock host capture,
 // HP-D18), the installer program is missing and its install captures it, while a fork's program,
 // whose build only a jail runs, stays no floor entry naming the runtime: a pack may not build on the
-// host (forked-programs-as-packs.md §12).
+// host (forked-programs-as-packs.md, "Invariants").
 func TestAMachineThatCapturesWithoutAJailStillCannotBuildAFork(t *testing.T) {
 	const noRuntime = "no container runtime (podman) is on PATH"
 	w := newLinuxWorld(t)

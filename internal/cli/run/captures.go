@@ -114,7 +114,7 @@ func (o *Options) capturesArgs(rt, dir string) []string {
 		// user who wonders why the vendor installer downloads again gets the answer at the
 		// launch instead of from this comment.
 		//
-		// A FORK'S BUILD LIVES IN THE SAME STORE (docs/design/forked-programs-as-packs.md), and
+		// A FORK'S BUILD LIVES IN THE SAME STORE (docs/reference/forked-programs-as-packs.md), and
 		// has no download to fall back to, so the line says what that costs too: the forked
 		// program's launcher names this same reason in the jail (forkDeliveriesFor).
 		o.pr(o.Stderr).print("[yellow]Vendor-installer captures and fork builds are not mounted " +

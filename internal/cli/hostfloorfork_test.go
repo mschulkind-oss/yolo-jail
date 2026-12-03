@@ -1,7 +1,7 @@
 package cli
 
 // hostfloorfork_test.go drives the host floor's FORK recipe (internal/hostfloor/built.go;
-// docs/design/forked-programs-as-packs.md FP-D4, the plan's step 7) through the call sites a user
+// docs/reference/forked-programs-as-packs.md FP-D4, the plan's step 7) through the call sites a user
 // reaches: `yolo pack install` pins a REAL local git repository standing in for the fork's remote,
 // `yolo host -- <forked bin>` builds the pinned commit through the build act (buildFork: the lock,
 // the checkout out of the pack store, the sealed capture jail, the admit and the build receipt) and

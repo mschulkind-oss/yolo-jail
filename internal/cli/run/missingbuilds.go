@@ -99,7 +99,7 @@ func (o *Options) missingBuilds(rt string) []missingBuild {
 	if o.BuildForks != nil || o.BuildSlot != nil {
 		for _, p := range o.forkPinned {
 			if !p.Fork.Patched() {
-				continue // a plain fork's failed build is the fork route's (forked-programs-as-packs.md §9)
+				continue // a plain fork's failed build is the fork route's (forked-programs-as-packs.md, "Failure modes")
 			}
 			if forkUnpublishedHere(p.Fork, rt) != "" {
 				continue // built for none of this jail's platform: no build was tried, so none failed

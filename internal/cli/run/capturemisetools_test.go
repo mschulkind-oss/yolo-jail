@@ -1,6 +1,6 @@
 package run
 
-// capturemisetools_test.go pins FP-D19 (docs/design/forked-programs-as-packs.md, OQ-FP10 ruled
+// capturemisetools_test.go pins FP-D19 (docs/reference/forked-programs-as-packs.md, OQ-FP10 ruled
 // 2026-10-05; seal.go's jailMiseTools) from Run's own entry point: project `install.mise` values
 // reach an ordinary jail, but not a sealed build's (a fork's, a patched extension tree's) or an installer
 // program's `yolo capture` jail alike — while the pack's own toolchain, the base's `node_floor`,

@@ -1,7 +1,7 @@
 package config
 
 // forkselection_test.go pins the fork rewrite's CALL SITE in the one selection function
-// (docs/design/forked-programs-as-packs.md FP-D5): every verb that reads a selection sees a fork's
+// (docs/reference/forked-programs-as-packs.md FP-D5): every verb that reads a selection sees a fork's
 // base carrying the fork's delivery, and a fork the rewrite refuses is the selection's refusal.
 
 import (

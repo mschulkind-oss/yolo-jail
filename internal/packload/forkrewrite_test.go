@@ -1,7 +1,7 @@
 package packload
 
 // forkrewrite_test.go pins ApplyForks, the rewrite that gives a fork's base its delivery
-// (docs/design/forked-programs-as-packs.md FP-D5, FP-D6), and the closure's join of a shipped base.
+// (docs/reference/forked-programs-as-packs.md FP-D5, FP-D6), and the closure's join of a shipped base.
 
 import (
 	"strings"

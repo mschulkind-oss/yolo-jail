@@ -1,7 +1,7 @@
 package cli
 
-// forkpin.go is the verbs' half of the fork PIN (docs/design/forked-programs-as-packs.md §4 step 2,
-// FP-D7, FP-D18): `yolo pack install` pins every selected fork the fork lock does not already pin
+// forkpin.go is the verbs' half of the fork PIN (docs/reference/forked-programs-as-packs.md,
+// "Pinning a revision", FP-D7, FP-D18): `yolo pack install` pins every selected fork the fork lock does not already pin
 // for its declared source, and `yolo pack update` re-resolves every one. The lock is forks.lock.json
 // beside packs.lock.json (packsrc.ForkLock).
 //

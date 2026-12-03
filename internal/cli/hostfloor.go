@@ -109,7 +109,7 @@ var newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Flo
 			}
 			return ""
 		},
-		// A FORK's program (docs/design/forked-programs-as-packs.md FP-D4): the fork lock's pin, read
+		// A FORK's program (docs/reference/forked-programs-as-packs.md FP-D4): the fork lock's pin, read
 		// once for this floor, or made by its install (FP-D18, below); the store's build at that pin,
 		// by the hit check a jail launch makes;
 		// and the build act a jail launch runs on a miss — the sealed capture jail, waiting, bounded,

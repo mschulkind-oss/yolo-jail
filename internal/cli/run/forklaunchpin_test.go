@@ -1,7 +1,7 @@
 package run
 
 // forklaunchpin_test.go pins THE LAUNCH'S PIN at its call site, Run's own entry point
-// (docs/design/forked-programs-as-packs.md FP-D18, applying the maintainer's OQ-PF1: "yolo pack
+// (docs/reference/forked-programs-as-packs.md FP-D18, applying the maintainer's OQ-PF1: "yolo pack
 // install and update still exist, but neither is required"). A launch that carries a fork the fork
 // lock does not pin for its declared source pins it, once, says so, and builds that commit; a
 // STANDING pin never moves at launch, however far its branch has moved; a pin a launch cannot make

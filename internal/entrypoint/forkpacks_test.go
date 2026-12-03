@@ -1,7 +1,7 @@
 package entrypoint
 
 // forkpacks_test.go pins the fork rewrite's IN-JAIL call site (loadPackRoot, under LoadJailPacks;
-// docs/design/forked-programs-as-packs.md FP-D5): the staged tree holds the base pack's pack.json
+// docs/reference/forked-programs-as-packs.md FP-D5): the staged tree holds the base pack's pack.json
 // as its author wrote it, so without the rewrite every reader here sees the base's upstream
 // delivery for a program a fork builds.
 

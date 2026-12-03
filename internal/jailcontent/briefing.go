@@ -104,7 +104,7 @@ type BriefingInput struct {
 	NetMode        string
 	AppliedNetMode string
 	// Sealed is true for a fork's or a patched extension's BUILD jail: THE SEAL, a term coined
-	// by docs/design/forked-programs-as-packs.md (FP-D9), for a launch handed no credential and
+	// by docs/reference/forked-programs-as-packs.md (FP-D9), for a launch handed no credential and
 	// no host file. Its bridge is the runtime's own, with no forwarding of the host's loopback
 	// asked for (FP-D13), so the bridge paragraph says that instead of telling the build that
 	// host services are forwarded in. The caller leaves out the rest the seal withholds itself:

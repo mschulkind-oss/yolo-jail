@@ -2087,7 +2087,7 @@ func packInstallPins(out, errw io.Writer, color, repinForks bool) int {
 	if n := installPackBinaries(pr, errw); n != 0 {
 		rc = n
 	}
-	// THE FORK PINS (docs/design/forked-programs-as-packs.md FP-D7), after the fetched packs are in
+	// THE FORK PINS (docs/reference/forked-programs-as-packs.md FP-D7), after the fetched packs are in
 	// the store so a fork pack fetched just now is in the selection: install pins what is not pinned
 	// yet, update re-resolves every pin. A launch only reads them.
 	if n := pinForks(pr, errw, repinForks); n != 0 {

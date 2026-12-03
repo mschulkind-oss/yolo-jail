@@ -1,6 +1,6 @@
 package run
 
-// forkpins_test.go pins the launch's disclosure of the fork PIN (docs/design/forked-programs-as-packs.md
+// forkpins_test.go pins the launch's disclosure of the fork PIN (docs/reference/forked-programs-as-packs.md
 // OQ-FP6): a launch names the revision each fork is pinned to, or why it has none, and leaves a
 // standing pin's lock entry alone. The pin a launch MAKES is forklaunchpin_test.go's (FP-D18).
 

@@ -1,7 +1,7 @@
 package check
 
 // forkdeps_test.go: `yolo check`'s launch-PATH section never names a fork pack as a declarer of its
-// base's bin (docs/design/forked-programs-as-packs.md FP-D5) — the base's program is the one
+// base's bin (docs/reference/forked-programs-as-packs.md FP-D5) — the base's program is the one
 // declaration of it.
 
 import (

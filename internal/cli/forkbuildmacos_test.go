@@ -1,7 +1,7 @@
 package cli
 
 // forkbuildmacos_test.go pins what the build act reads differently of a macos-user build
-// (docs/design/forked-programs-as-packs.md FP-D24): the workspace a link must not point into is the
+// (docs/reference/forked-programs-as-packs.md FP-D24): the workspace a link must not point into is the
 // build's staging tree, whose home is inside it, and the platform its build is filed under is darwin.
 
 import (

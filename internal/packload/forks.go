@@ -1,6 +1,6 @@
 package packload
 
-// forks.go is the pack-set half of the fork route (docs/design/forked-programs-as-packs.md): which
+// forks.go is the pack-set half of the fork route (docs/reference/forked-programs-as-packs.md): which
 // forks a selection carries, the REWRITE that gives each fork's base its delivery, and how a fork
 // appears in a footprint.
 //

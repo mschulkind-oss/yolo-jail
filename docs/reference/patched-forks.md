@@ -69,7 +69,7 @@ rules they amend were verified 2026-10-16 against `15c739590`, and `YOLO_SKIP_PA
 `4a02ccfc5`, from the code and its unit tests.
 
 A **patched fork** is a forked program (the fork route of
-[`forked-programs-as-packs.md`](../design/forked-programs-as-packs.md)) whose pack names the
+[`forked-programs-as-packs.md`](forked-programs-as-packs.md)) whose pack names the
 **upstream** repository and carries a patch series. What runs follows the upstream for as long as
 the series applies and builds: a **check** at every fresh launch finds a newer upstream version, the **advance**
 replays the series on the host and builds the result in the sealed capture jail, and this
@@ -79,7 +79,7 @@ the two share one implementation through the **owner key** ([PF-D22](#PF-D22)).
 
 The terms in bold are defined in [§1](#1-principles) and where each is first explained below.
 
-**Reads with:** [`forked-programs-as-packs.md`](../design/forked-programs-as-packs.md) (the fork
+**Reads with:** [`forked-programs-as-packs.md`](forked-programs-as-packs.md) (the fork
 route this extends; every FP-D id cited here is its), [`pi-extensions.md`](pi-extensions.md) (the
 same mode over a `files` tree), [`program-delivery.md`](../design/program-delivery.md) (the
 agent-dependency rule this mode brings forks under), and the user guide's
@@ -92,17 +92,17 @@ agent-dependency rule this mode brings forks under), and the user guide's
 The maintainer asked for this mode on 2026-10-03: *"I want another mode where you can specify a
 set of patches that will then get applied to the latest of the upstream. So we can essentially have
 an evergreen build as long as these patches clean apply."* It amends the fork route's
-[patch-set non-goal](../design/forked-programs-as-packs.md#1-goal-and-non-goals) for this mode
+[patch-set non-goal](forked-programs-as-packs.md#scope-and-non-goals) for this mode
 only, and it is a field on the existing route, not a new route: a patched fork is a `program` with
-`via: "source"` and `fork_of`, exactly as a fork is ([FP-D5](../design/forked-programs-as-packs.md#FP-D5)),
-plus `patches` or `patch_branch`. The sealed build ([FP-D9](../design/forked-programs-as-packs.md#FP-D9):
+`via: "source"` and `fork_of`, exactly as a fork is ([FP-D5](forked-programs-as-packs.md#FP-D5)),
+plus `patches` or `patch_branch`. The sealed build ([FP-D9](forked-programs-as-packs.md#FP-D9):
 a build jail handed no credential and nothing that writes outside its own workspace), the capture
 store, the `build` receipt and the jail's delivery are the fork route's.
 
 Two terms, both coined for this mode:
 
 - A **plain fork** is the fork route without this mode: a `source` pinned at one commit in the
-  fork lock, moved only by `yolo pack update` ([FP-D18](../design/forked-programs-as-packs.md#FP-D18)).
+  fork lock, moved only by `yolo pack update` ([FP-D18](forked-programs-as-packs.md#FP-D18)).
 - A **patched fork** is a fork that declares `patches` or `patch_branch`: its `source` is the
   upstream, its bytes are the upstream at a commit with the series applied, and what runs follows
   the upstream. It is not a rebase of a fork branch (no fork repository is involved), and not a
@@ -114,7 +114,7 @@ whose ruled policy is *latest*, refreshed at every launch (LPC-D6; no hourly thr
 ([OQ-PD11, OQ-PD12](../design/program-delivery.md#decision-ledger)). A patched fork takes that rule
 whole, except that its trigger is the notch's readiness act (a fresh jail launch, or the host
 floor's install) rather than the agent's own invocation, because a jail mounts the capture store
-read-only and reads its fork decisions once at boot ([FP-D14](../design/forked-programs-as-packs.md#FP-D14)).
+read-only and reads its fork decisions once at boot ([FP-D14](forked-programs-as-packs.md#FP-D14)).
 
 The five principles, numbered so other documents can cite them:
 
@@ -427,12 +427,12 @@ local builds ([PF-D103](#PF-D103)).
 ### 4.1 Where the check runs
 
 The **check** *(coined here)* is the act that reads the upstream for a newer candidate. It runs at
-the acts that ready a fork's program ([OQ-FP4](../design/forked-programs-as-packs.md#14-decision-ledger):
+the acts that ready a fork's program ([OQ-FP4](forked-programs-as-packs.md#OQ-FP4):
 eager, at the notch's readiness act) and at the explicit acts, through one implementation
 ([PF-D5](#PF-D5)):
 
 - a **fresh jail launch**, in the fork-build slot, below every attach decision and under the launch
-  lock ([FP-D14](../design/forked-programs-as-packs.md#FP-D14));
+  lock ([FP-D14](forked-programs-as-packs.md#FP-D14));
 - the host floor's install act: `yolo host -- <bin>` and `yolo host apply --assert`
   ([§9](#9-notch-coverage), [PF-D50](#PF-D50));
 - `yolo capture <forked bin>`, `yolo pack update` and `yolo pack install`, each forcing it
@@ -637,14 +637,14 @@ flag hides ([`OQ-RO3`](report-tiers.md#why-its-this-way)).
 
 **What this overrides, for a manifest that declares a series, and only there** ([PF-D8](#PF-D8)): the
 fork route's *"never rebuild on a timer or on every launch"*
-([§9](../design/forked-programs-as-packs.md#9-failure-modes)); its *"never serve an entry whose key
+([invariants](forked-programs-as-packs.md#invariants)); its *"never serve an entry whose key
 does not match"*, for the upstream commit only; *"a fork that drifts from its lock is reported,
-never silently refreshed"* ([§12](../design/forked-programs-as-packs.md#12-what-this-does-not-license));
-[FP-D18](../design/forked-programs-as-packs.md#FP-D18)'s standing pin moved only by `yolo pack update`;
-[FP-D16](../design/forked-programs-as-packs.md#FP-D16)'s floor entry that is never polled;
-[FP-D17](../design/forked-programs-as-packs.md#FP-D17)'s failed-reinstall removal, for a newer
+never silently refreshed"* ([invariants](forked-programs-as-packs.md#invariants));
+[FP-D18](forked-programs-as-packs.md#FP-D18)'s standing pin moved only by `yolo pack update`;
+[FP-D16](forked-programs-as-packs.md#FP-D16)'s floor entry that is never polled;
+[FP-D17](forked-programs-as-packs.md#FP-D17)'s failed-reinstall removal, for a newer
 upstream only; and the done condition that a second machine runs the same binary
-([§11](../design/forked-programs-as-packs.md#11-sequencing)): a second machine runs the newest
+([scope](forked-programs-as-packs.md#scope-and-non-goals)): a second machine runs the newest
 upstream the series fits there. Every other rule of the fork route stands: a plain fork never moves
 at launch, a hit builds nothing, and nothing is built on the host.
 
@@ -817,7 +817,7 @@ candidate again.
 - **Never writes a patched file into the user's tree**, nor any file into the fork pack.
 - **Never falls back to the base's own delivery** when a patched fork has no build, which the fork
   route's failure modes already forbid for a plain fork
-  ([`forked-programs-as-packs.md` §9](../design/forked-programs-as-packs.md#9-failure-modes)).
+  ([`forked-programs-as-packs.md`](forked-programs-as-packs.md#failure-modes)).
 - **Never silently turns a patch failure into a warning** ([PF-D81](#PF-D81)). It refuses a launch
   over a series that does not apply, even while a good build serves, unless the bypass is set; and
   with nothing to serve, a fresh launch at a notch that builds forks refuses before booting
@@ -895,7 +895,7 @@ Waiting for this launch's builds: done (41.4s)
 **Every fork line names the series**, at launch and in the footprint's claim line: *"pi-fork/pi:
 v1.0.1 (3f2a9c1e) + 3 patches (series 5d1c09ab), patched fork of pi"*. The upstream commit alone is
 not *"the commit that produced the binary on your PATH"*
-([OQ-FP6](../design/forked-programs-as-packs.md#14-decision-ledger)). The launch's disclosure also
+([OQ-FP6](forked-programs-as-packs.md#OQ-FP6)). The launch's disclosure also
 names the whole build line by its recipe digest and `yolo pack status <key>`
 ([`report-tiers.md` OQ-RO9](report-tiers.md#why-its-this-way)), a digest distinct from the series
 digest.
@@ -1261,13 +1261,13 @@ one `Continuing with …` line follows it instead.
 ## 9. Notch coverage
 
 A notch is where an agent runs: a jail, the host through `yolo host`, or the unbuilt guest
-([the fork route's §8](../design/forked-programs-as-packs.md#8-notch-coverage-and-the-one-that-does-not-exist)).
+([the fork route's notch coverage](forked-programs-as-packs.md#notch-coverage)).
 
 | Notch / backend | Patched fork |
 | :--- | :--- |
 | **jail, podman (Linux or a macOS VM)** | yes: the check, the host replay and the sealed build run at a fresh launch |
 | **jail, Apple Container** | as a plain fork: above the read-only bind floor, yes; below it, no store is mounted and the fork's reason says so. A capture jail cannot start beside a running jail (INFERRED), so while another workspace's jail runs an advance cannot build: nothing is recorded, the candidate stays pending, and the launch stops, naming `yolo capture <bin>` once the other jails stop and the hatches that run the good build meanwhile ([PF-D92](#PF-D92)). With no good build, the launch refuses with that line |
-| **jail, macos-user** | yes ([PF-D97](#PF-D97)): the check and the host replay run at a fresh launch as on podman, the build is the sealed darwin build of the macos-user act ([FP-D24](../design/forked-programs-as-packs.md#FP-D24)), one at a time, and the launch stages the build into the sandbox's capture store, whose source launcher materializes it. With no build the launch refuses, naming `YOLO_RUNTIME=container yolo`, `YOLO_RUNTIME=podman yolo` and `YOLO_ALLOW_MISSING_PROGRAMS=1 yolo` ([JR-D6](program-readiness.md#JR-D6)). A dry run builds nothing. A patched extension is built for darwin by the same act and copied into the sandbox home ([`pi-extensions.md` PPX-D45](pi-extensions.md#PPX-D45)). Both MEASURED on a GitHub-hosted Mac on 2026-11-11 ([§14](#14-unbuilt-and-unmeasured)) |
+| **jail, macos-user** | yes ([PF-D97](#PF-D97)): the check and the host replay run at a fresh launch as on podman, the build is the sealed darwin build of the macos-user act ([FP-D24](forked-programs-as-packs.md#FP-D24)), one at a time, and the launch stages the build into the sandbox's capture store, whose source launcher materializes it. With no build the launch refuses, naming `YOLO_RUNTIME=container yolo`, `YOLO_RUNTIME=podman yolo` and `YOLO_ALLOW_MISSING_PROGRAMS=1 yolo` ([JR-D6](program-readiness.md#JR-D6)). A dry run builds nothing. A patched extension is built for darwin by the same act and copied into the sandbox home ([`pi-extensions.md` PPX-D45](pi-extensions.md#PPX-D45)). Both MEASURED on a GitHub-hosted Mac on 2026-11-11 ([§14](#14-unbuilt-and-unmeasured)) |
 | **`yolo host`, Linux** | yes ([PF-D14](#PF-D14), [PF-D50](#PF-D50)–[PF-D53](#PF-D53), [PF-D55](#PF-D55)): the floor's install act runs the advance first, outside the floor's own lock and the render gate's budget, honoring `agent_updates` for the fork pack and its base. Its readers of the recipe read the good build's. A newer upstream that fails, or that one of yolo's own steps keeps from building, keeps the installed copy, which `yolo host -- <bin>` then runs only under a recovery hatch or a hold ([OQ-PPX3](pi-extensions.md#OQ-PPX3), [PD-NF1](../design/program-delivery.md#PD-NF1)); an upstream it cannot reach runs the installed copy, said ([PF-D95](#PF-D95)); the user's own edit that does not build removes it. The floor's installed copy serves while the good build's store entry is gone |
 | **`yolo host`, macOS** | yes ([PF-D97](#PF-D97)): the floor's advance runs as on Linux, its build the macos-user act's darwin build; a Mac whose act cannot run (no sandbox account, root, no `sandbox-exec`) gets no entry, the reason naming the act's step, as for a plain fork |
 | **guest** | unbuilt, as every verb there is |
@@ -1363,7 +1363,7 @@ keeps the plain-fork manifest where older users point and publishes the patched 
 - **Writing the series.** No verb writes the fork pack's files.
 - **Plain forks.** Their behavior, lock entries and store keys do not change.
 - **A good build shared across machines**, or a remote build cache, cross-compilation or reproducible
-  builds: the fork route's [non-goals](../design/forked-programs-as-packs.md#1-goal-and-non-goals) stand.
+  builds: the fork route's [non-goals](forked-programs-as-packs.md#scope-and-non-goals) stand.
 - **A major-version constraint on `follow: "release"`.** A user who wants to stay on one line holds.
 - **Notification outside a launch.** A held fork is said in the launch stream and `yolo pack status`;
   nothing polls when no act runs.
@@ -1383,7 +1383,7 @@ keeps the plain-fork manifest where older users point and publishes the patched 
 - **The host floor with a real sealed build.** Every floor test stands the build jail in; a series
   replayed and built in a real sealed jail, then run with `yolo host -- <bin>`, has not been observed.
 - **The migration kit against the maintainer's own series**: the fork route's
-  [host-notch measurement](../design/forked-programs-as-packs.md#host-notch-measurement), rerun on
+  [host-notch measurement](forked-programs-as-packs.md#host-notch-measurement), rerun on
   his series against a newer upstream, is not run, and no user series was substituted.
 - **Native final acceptance of launch-update preparation's combined boundary**
   ([its implementation map](../design/launch-update-preparation-plan.md#remaining-acceptance)).
@@ -1539,7 +1539,7 @@ adjust later."*), and remain his to overrule.
 | <a id="PF-D57"></a>PF-D57 | One Ctrl-C ends an act's whole wait: an **act interrupt** is shared by every advance of one act, and an advance that begins after a Ctrl-C runs no check, replay or build; the bound stays per build, so a healthy later build is never stopped early and recorded failed |
 | <a id="PF-D58"></a>PF-D58 | A host git older than 2.40 is its own error (`packsrc.GitTooOldError`), and every line that meets it names updating git rather than a retry. While a good build serves it is an apply error that stops the act, whose repair names git first ([PF-D93](#PF-D93)) |
 | <a id="PF-D59"></a>PF-D59 | ([OQ-PFK5](#why-its-this-way).) A patched fork reaches macos-user only with the fork route's own macos-user step, after install-capture H4; until then the launch names a container backend . **Superseded by [PF-D97](#PF-D97), 2026-10-16** |
-| <a id="PF-D97"></a>PF-D97 | The maintainer's ruling, 2026-10-16, overruling [OQ-PFK5](#why-its-this-way)'s *"defer"*: *"Patched forks definitely need to work on macOS user. Sure, we can refuse until then, but let's fix it now ASAP."* **A patched fork gets a darwin build on macos-user**: its advance (the upstream check, the replay of its series or the merge of its `patch_branch`, the recorded failures and the recovery hatches) runs at a macos-user launch with the sealed darwin build act of [FP-D24](../design/forked-programs-as-packs.md#FP-D24) as its builder. The good build's commit stays one per fork, and each platform serves its own build of it (the exact lookup is per platform, [§6.3](#63-what-is-served-and-the-store-key)), so a Mac that launches on podman and on macos-user builds that commit once for each. **Until a darwin build exists, the launch keeps refusing** ([JR-D6](program-readiness.md#JR-D6) stands, not amended into a [JR-D5](program-readiness.md#JR-D5) skip), and the refusal names `YOLO_RUNTIME=container yolo`, `YOLO_RUNTIME=podman yolo` and `YOLO_ALLOW_MISSING_PROGRAMS=1 yolo`. A patched pi extension follows the same ruling ([`pi-extensions.md` PPX-D45](pi-extensions.md#PPX-D45)) |
+| <a id="PF-D97"></a>PF-D97 | The maintainer's ruling, 2026-10-16, overruling [OQ-PFK5](#why-its-this-way)'s *"defer"*: *"Patched forks definitely need to work on macOS user. Sure, we can refuse until then, but let's fix it now ASAP."* **A patched fork gets a darwin build on macos-user**: its advance (the upstream check, the replay of its series or the merge of its `patch_branch`, the recorded failures and the recovery hatches) runs at a macos-user launch with the sealed darwin build act of [FP-D24](forked-programs-as-packs.md#FP-D24) as its builder. The good build's commit stays one per fork, and each platform serves its own build of it (the exact lookup is per platform, [§6.3](#63-what-is-served-and-the-store-key)), so a Mac that launches on podman and on macos-user builds that commit once for each. **Until a darwin build exists, the launch keeps refusing** ([JR-D6](program-readiness.md#JR-D6) stands, not amended into a [JR-D5](program-readiness.md#JR-D5) skip), and the refusal names `YOLO_RUNTIME=container yolo`, `YOLO_RUNTIME=podman yolo` and `YOLO_ALLOW_MISSING_PROGRAMS=1 yolo`. A patched pi extension follows the same ruling ([`pi-extensions.md` PPX-D45](pi-extensions.md#PPX-D45)) |
 | <a id="PF-D60"></a>PF-D60 | Under a release rule, a branch with no version tag at all is the same empty list as one whose versions predate the base: the base is built and a good build keeps running; the check records a note, never a problem, said once at a launch and every time by the explicit acts, naming `follow: "head"` |
 | <a id="PF-D61"></a>PF-D61 | The series digest is taken over each file's **digested bytes**, less the mbox `From` line and git's own version signature, so a re-export of the same patches is no edit |
 | <a id="PF-D62"></a>PF-D62 | A good build recorded under the **legacy digest** is the build of the series as it stands: every reader that loads the record with the series re-keys it once under the record lock (`run.LoadPatchedRecord`), appending a receipt under the new recipe; a good build of another recipe is an edit |

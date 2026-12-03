@@ -269,5 +269,5 @@ explains what each of these is for; this table is the only place the values them
 > into the staged context tree (`run.buildMacosCtxTree`, through the same `hostGlobalGitignore`
 > lookup the container launch uses) and the plan sets the variable to the copy's path
 > (`macosuser.buildBootstrapEnv`), which `PlanInvariants` requires to be inside the root-owned
-> tree. Not on a [sealed](../design/forked-programs-as-packs.md#FP-D11) launch, as on every
+> tree. Not on a [sealed](forked-programs-as-packs.md#FP-D11) launch, as on every
 > backend.

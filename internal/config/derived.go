@@ -118,7 +118,7 @@ func MergeMiseTools(config *jsonx.OrderedMap) *jsonx.OrderedMap {
 // MergeMiseDisabledTools reads beside it — and the keys of config's own table that it withholds,
 // in declaration order (nil when none is withheld).
 //
-// A CAPTURE JAIL GETS NONE OF THE CONFIG'S OWN (docs/design/forked-programs-as-packs.md FP-D19,
+// A CAPTURE JAIL GETS NONE OF THE CONFIG'S OWN (docs/reference/forked-programs-as-packs.md FP-D19,
 // ruling OQ-FP10 on 2026-10-05): a sealed build's jail, a fork's or a patched extension tree's, and
 // the jail `yolo capture` runs an installer program in. A capture jail's workspace is a scratch
 // directory with no config of its own, so the table is the user's, and a build's /mise is deleted

@@ -1,6 +1,6 @@
 package run
 
-// forkbuild.go is the launch's half of the fork route (docs/design/forked-programs-as-packs.md):
+// forkbuild.go is the launch's half of the fork route (docs/reference/forked-programs-as-packs.md):
 // which forks this launch's packs carry, what each is pinned to, and the build trigger.
 //
 // THE LAUNCH PINS AN UNPINNED FORK, AND NEVER MOVES A PIN (FP-D18, which supersedes FP-D7 under the

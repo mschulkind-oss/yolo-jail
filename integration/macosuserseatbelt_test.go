@@ -1640,7 +1640,7 @@ func TestMacosUserMacosLogAsTheSandboxAccountMeasurement(t *testing.T) {
 	}
 }
 
-// THE SEALED BUILD PROFILE (macosuser.SeatbeltSealedCaptureProfile; docs/design/forked-programs-as-packs.md
+// THE SEALED BUILD PROFILE (macosuser.SeatbeltSealedCaptureProfile; docs/reference/forked-programs-as-packs.md
 // FP-D24): the profile a fork's build runs under on this backend, which shares the host's network
 // stack, so the seal a container build gets from its own network namespace is two Seatbelt denies
 // here. Each case connects bare first, where it must succeed, then under the profile, where the

@@ -1,7 +1,7 @@
 package run
 
 // forkdelivery_test.go pins the fork build TRIGGER at its call site, from Run's own entry point
-// (docs/design/forked-programs-as-packs.md OQ-FP4, FP-D8, FP-D3), as autocapture_test.go pins
+// (docs/reference/forked-programs-as-packs.md OQ-FP4, FP-D8, FP-D3), as autocapture_test.go pins
 // auto-capture's: a launch carrying a pinned fork asks the injected build act for it, hands the
 // jail the answer beside the store, and does neither in a capture or build jail; a macos-user
 // launch says it delivers no program.

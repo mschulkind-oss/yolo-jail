@@ -404,7 +404,7 @@ func buildCapturePlanAt(opts CaptureOptions, stagingRoot string) CapturePlan {
 	// 4(f); internal/cli's runCaptureJail suppresses the container's store mount for the same
 	// reason).
 	//
-	// AND NONE OF THE CONFIG'S OWN mise_tools (docs/design/forked-programs-as-packs.md FP-D19): a
+	// AND NONE OF THE CONFIG'S OWN mise_tools (docs/reference/forked-programs-as-packs.md FP-D19): a
 	// capture jail is handed only yolo's defaults, as the container arm's is, so the staging home's
 	// mise config names no tool of the user's for the installer to set off.
 	captureMiseTools, _ := config.JailMiseTools(opts.Config, true)
@@ -1492,7 +1492,7 @@ func (p CapturePlan) envFileCommands() ([][]string, [][]string) {
 }
 
 // ---------------------------------------------------------------------------
-// A FORK'S BUILD on this backend (docs/design/forked-programs-as-packs.md FP-D24)
+// A FORK'S BUILD on this backend (docs/reference/forked-programs-as-packs.md FP-D24)
 // ---------------------------------------------------------------------------
 //
 // The capture act above, run for a fork's build line instead of an installer, under the SEALED

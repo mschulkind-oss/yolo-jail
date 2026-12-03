@@ -1,6 +1,6 @@
 package packdecl
 
-// fork_test.go pins the manifest half of the fork route (docs/design/forked-programs-as-packs.md,
+// fork_test.go pins the manifest half of the fork route (docs/reference/forked-programs-as-packs.md,
 // FP-D5 and FP-D6): what a `via: "source"` program must carry, what it may not, and that a fork's
 // own contribution installs nothing by itself.
 

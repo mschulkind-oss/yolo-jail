@@ -1,7 +1,7 @@
 package cli
 
 // forkdecline_test.go pins the host verbs that meet a FORK's program they cannot deliver
-// (docs/design/forked-programs-as-packs.md): each says, by name, that the program is built from a
+// (docs/reference/forked-programs-as-packs.md): each says, by name, that the program is built from a
 // fork's source, and none of them runs the base's upstream delivery in its place. The host floor's
 // delivery of a pinned fork is hostfloorfork_test.go's.
 

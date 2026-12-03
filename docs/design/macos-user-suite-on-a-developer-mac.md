@@ -300,8 +300,8 @@ confirmed them.
 
 | Test | Claim it clears |
 | :--- | :--- |
-| `TestMacosUserSeatbeltSealedBuildProfileDeniesTheLoopbackAndTheNixDaemon` | [FP-D24](forked-programs-as-packs.md#FP-D24) |
-| `TestMacosUserHostFloorBuildsAForkFixtureForTheMac` | [FP-D24](forked-programs-as-packs.md#FP-D24) |
+| `TestMacosUserSeatbeltSealedBuildProfileDeniesTheLoopbackAndTheNixDaemon` | [FP-D24](../reference/forked-programs-as-packs.md#FP-D24) |
+| `TestMacosUserHostFloorBuildsAForkFixtureForTheMac` | [FP-D24](../reference/forked-programs-as-packs.md#FP-D24) |
 | `TestMacosUserLaunchBuildsAndRunsAPatchedFork` | [`macosuserpatchedfork_test.go`](../../integration/macosuserpatchedfork_test.go), [§9](../reference/patched-forks.md) |
 | `TestMacosUserLaunchRefusesAConflictingSeriesAndNamesTheHatches` | as above |
 | `TestMacosUserCachedGoodServesTheDarwinGoodBuild` | as above |

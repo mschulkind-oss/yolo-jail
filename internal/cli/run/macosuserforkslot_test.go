@@ -1,7 +1,7 @@
 package run
 
 // macosuserforkslot_test.go pins THE FORK HALF OF THE BUILD SLOT ON macos-user
-// (docs/reference/patched-forks.md PF-D97, docs/design/forked-programs-as-packs.md FP-D25), from
+// (docs/reference/patched-forks.md PF-D97, docs/reference/forked-programs-as-packs.md FP-D25), from
 // Run's own entry point: a fresh macos-user launch hands its forks to the build act for the
 // sandbox's darwin platform, never the tree half, hands the sandbox the act's keys, stages each
 // delivered key into the sandbox's capture store, and refuses as a container launch does when a

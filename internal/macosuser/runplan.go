@@ -1466,7 +1466,7 @@ func LauncherOwnedEnvNames() []string {
 //
 // `miseTools` is the `mise_tools` table the caller hands this jail (config.JailMiseTools): a
 // launch's is the config's, and a capture's is none of the config's own (FP-D19,
-// docs/design/forked-programs-as-packs.md). A PARAMETER, for hostCtx's reason: which tools cross
+// docs/reference/forked-programs-as-packs.md). A PARAMETER, for hostCtx's reason: which tools cross
 // is the caller's statement about delivery, and cfg alone cannot say which caller it is.
 func buildBootstrapEnv(workspace string, cfg, gitIdentity, sandboxEnv *jsonx.OrderedMap,
 	packRoot, homeOverlay, ctxRoot, capturesRoot string, hostCtx HostContext, homeSidecar, home string,
@@ -1522,7 +1522,7 @@ func buildBootstrapEnv(workspace string, cfg, gitIdentity, sandboxEnv *jsonx.Ord
 		}
 		// THE FORK DECISIONS, relayed the same way (entrypoint.ForkBuildsEnv): the bootstrap generates
 		// the sandbox's launcher for a forked program, which bakes its bin's decision in. This backend
-		// delivers no fork's build (docs/design/forked-programs-as-packs.md FP-D3), and the launch says
+		// delivers no fork's build (docs/reference/forked-programs-as-packs.md FP-D3), and the launch says
 		// why per fork; relayed, the launcher repeats that reason and its next step when the program is
 		// typed, rather than blaming a launch that never meant to build it.
 		if v, ok := sandboxEnv.Get(entrypoint.ForkBuildsEnv); ok {

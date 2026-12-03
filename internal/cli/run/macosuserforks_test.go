@@ -1,7 +1,7 @@
 package run
 
 // macosuserforks_test.go pins what a macos-user launch says and hands its sandbox for a fork, plain
-// or PATCHED, that it has NO darwin build of (docs/design/forked-programs-as-packs.md FP-D3, FP-D25;
+// or PATCHED, that it has NO darwin build of (docs/reference/forked-programs-as-packs.md FP-D3, FP-D25;
 // docs/reference/patched-forks.md PF-D97): here, a launch with no build act wired, so the slot
 // readies nothing. The launch says so with the ways out (a container backend, or starting without
 // it), and the sandbox's own launcher for the program repeats that reason. A launch whose slot does

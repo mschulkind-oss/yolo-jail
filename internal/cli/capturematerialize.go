@@ -141,7 +141,7 @@ type materializeArgs struct {
 	// receipts is the workspace receipt log to append to. Empty writes none.
 	receipts string
 	// key, when set, is the ENTRY to materialize — a fork's build, decided on the host
-	// (docs/design/forked-programs-as-packs.md FP-D8) — instead of the one selection names for
+	// (docs/reference/forked-programs-as-packs.md FP-D8) — instead of the one selection names for
 	// bin. The entry must record a build of bin for this platform, or it is refused.
 	key string
 }

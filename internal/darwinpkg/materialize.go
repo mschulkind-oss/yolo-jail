@@ -119,7 +119,7 @@ func MaterializeAt(repoRoot string, packages []any, system, outLink string, errS
 // out-link named by the caller, for a build that runs on the floor but is not the launch whose
 // closure ProfileRootLink roots.
 //
-// Its caller is a macos-user FORK BUILD (docs/design/forked-programs-as-packs.md FP-D24), whose
+// Its caller is a macos-user FORK BUILD (docs/reference/forked-programs-as-packs.md FP-D24), whose
 // package list is the sealed build's own (the user scope's alone) rather than a launch's merged
 // one. Rooted at the home's fixed link, a build would retarget the link a RUNNING macos-user
 // session's closure hangs from, which a `nix store gc` could then collect under it, and

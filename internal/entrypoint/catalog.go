@@ -427,7 +427,7 @@ func forkOutputsUnder(in packdecl.Install, dir string, scoped bool) []string {
 // the only thing in yolo that ever ran `go install` into this directory, and the launcher
 // templates land under the npm prefix and ~/.local/bin. The one declaration that can own a
 // $GOBIN file now is a fork whose `produces` names `go/bin/<name>`
-// (docs/design/forked-programs-as-packs.md) — a forked Go program built with `go install`. The
+// (docs/reference/forked-programs-as-packs.md) — a forked Go program built with `go install`. The
 // finder stays for what the LSP arm left behind too: a gopls installed before the deletion has no
 // record anywhere now (the ~/.yolo-installed-lsps sentinel went with the table), and without this
 // class it would be invisible to the catalog and to `yolo programs remove` for the life of the

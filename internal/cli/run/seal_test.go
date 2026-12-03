@@ -1,6 +1,6 @@
 package run
 
-// seal_test.go pins THE SEAL (docs/design/forked-programs-as-packs.md FP-D9, seal.go) at the one
+// seal_test.go pins THE SEAL (docs/reference/forked-programs-as-packs.md FP-D9, seal.go) at the one
 // place it can be seen whole: the container argv a sealed launch actually hands its runtime. The
 // launch runs end to end through Run, with a fake `podman` on PATH recording what it is handed, under
 // a user config declaring every crossing FP-D9 names — env_sources, host_files, mounts, a loophole

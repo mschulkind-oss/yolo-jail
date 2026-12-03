@@ -1,6 +1,6 @@
 package packsrc
 
-// forkpin_test.go pins THE LAUNCH'S FORK PIN (forkpin.go; docs/design/forked-programs-as-packs.md
+// forkpin_test.go pins THE LAUNCH'S FORK PIN (forkpin.go; docs/reference/forked-programs-as-packs.md
 // FP-D18) against real git repositories: an unpinned fork is pinned once, a standing pin never moves
 // and costs no git run, a pin that cannot be made writes nothing, and concurrent pinners of one fork
 // agree on one entry — including the one that waited for the other's lock.

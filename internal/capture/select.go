@@ -47,7 +47,7 @@ type Program struct {
 	// the capture jail), not the host's.
 	Platform string
 	// Source is a FORK's source address for an entry its build made (a `build` receipt;
-	// docs/design/forked-programs-as-packs.md FP-D8), and "" for an installer capture. It is part
+	// docs/reference/forked-programs-as-packs.md FP-D8), and "" for an installer capture. It is part
 	// of what selection keys on, so an installer query of a bin never selects a fork's build of
 	// it, and a query for one fork never selects another's: an installer capture's is empty.
 	Source string

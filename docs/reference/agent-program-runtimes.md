@@ -125,7 +125,7 @@ would break it.
 The field is projected onto `packdecl.Install` for every `via`, because it describes the
 program's entrypoint rather than how the program arrived. Two launchers consume it: the npm
 launcher, and the **source launcher** of a fork's program (a `program` delivered `via: "source"`,
-built from a pinned source address; [`../design/forked-programs-as-packs.md`](../design/forked-programs-as-packs.md)),
+built from a pinned source address; [`forked-programs-as-packs.md`](forked-programs-as-packs.md)),
 which execs the built program through the same prefix. A native installer's binary is not run
 through an interpreter.
 

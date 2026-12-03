@@ -1,7 +1,7 @@
 package cli
 
 // patchedforkmac_test.go pins the call sites of a PATCHED fork's build on a Mac
-// (docs/reference/patched-forks.md PF-D97, docs/design/forked-programs-as-packs.md FP-D25): the seal
+// (docs/reference/patched-forks.md PF-D97, docs/reference/forked-programs-as-packs.md FP-D25): the seal
 // forkBuildRunJail gives it, the sealed macos-user arm that runs it through the fork-build act as a
 // plain fork's (FP-D24) — a patched extension's too, with its tree's reserved directory (PPX-D5) —
 // and the platform and runtime `yolo capture <patched bin>` names to its advance.

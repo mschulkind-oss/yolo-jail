@@ -13,7 +13,7 @@ import (
 )
 
 // capturemisetools_test.go is the container-level cell for FP-D19
-// (docs/design/forked-programs-as-packs.md, OQ-FP10 ruled 2026-10-05): the user config's
+// (docs/reference/forked-programs-as-packs.md, OQ-FP10 ruled 2026-10-05): the user config's
 // a mise tool no registry has, a fork's build (a sealed jail) and an installer's explicit capture
 // (an unsealed one). Each jail's command refuses when its global mise config, the file `mise install`
 // installs from, is missing or names that tool, so a capture fails if the tool crossed. These two

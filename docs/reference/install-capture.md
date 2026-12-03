@@ -238,7 +238,7 @@ proto-entry, and appends a `kind:"capture"`, `act:"record"` receipt beside the e
 - **The capture receipt is written from Go** (`entrypoint.CaptureReceipt`), on the same head as
   the shell-written receipts, escaped by Go, and its append can fail the capture, because the
   receipt is half the deliverable. A fork's build is recorded under a second kind, `kind:"build"`
-  ([`FP-D8`](../design/forked-programs-as-packs.md#FP-D8)).
+  ([`FP-D8`](forked-programs-as-packs.md#FP-D8)).
 
 On a Linux machine with no container runtime, `yolo capture` runs the installer on the host
 instead, confined by Landlock to a throwaway home under the same staging directory, and its
@@ -437,7 +437,7 @@ change.
   every staged tree needs, already covers it.
 - **The fork launcher reads the same baked store**, but the copy carries installer captures only,
   so a fork's build still reaches no `macos-user` launch
-  ([`FP-D3`](../design/forked-programs-as-packs.md#FP-D3)).
+  ([`FP-D3`](forked-programs-as-packs.md#FP-D3)).
 
 <a id="h3"></a>**A capture does not provide `packages:`.** `CaptureOptions.Darwin` exists and the
 caller passes nil, so an installer that needs a `packages:`-declared tool fails inside the
@@ -486,7 +486,7 @@ The store also holds entries other acts admit, selected through the same `captur
 extra fields of `capture.Program`:
 
 - a fork's build (`kind:"build"` receipts with revision, recipe and toolchain;
-  [`forked-programs-as-packs.md`](../design/forked-programs-as-packs.md#FP-D8));
+  [`forked-programs-as-packs.md`](forked-programs-as-packs.md#FP-D8));
 - a patched fork's build, keyed by its fork ([`patched-forks.md`](patched-forks.md));
 - an ordinary program's sealed preparation, keyed by a compatibility identity
   ([`launch-update-preparation-plan.md`](../design/launch-update-preparation-plan.md)).

@@ -1,7 +1,7 @@
 package macosuser
 
 // forkbuildact_test.go pins RunForkBuildAct's call sites that capture_test.go's plan tests do not
-// reach (docs/design/forked-programs-as-packs.md FP-D24): the TLS trust a launch composes, the two
+// reach (docs/reference/forked-programs-as-packs.md FP-D24): the TLS trust a launch composes, the two
 // refusals of its toolchain step, and the stop a signal sent to yolo alone makes while that step's
 // nix runs. Each test fails if its call site is deleted.
 

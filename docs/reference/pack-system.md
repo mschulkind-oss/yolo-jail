@@ -50,7 +50,7 @@ commit since that touches a path this doc covers was re-checked against `f491d19
 the change that fixes the staging race it describes, and rewritten the same day with
 [`OQ-PK2`](#oq-pk2), in the change that builds one pack tree per launch; neither is verified by a
 later commit. The [fork pin paragraph](#program-via-source) was rewritten on 2026-10-02 for a
-launch that pins a fork itself ([FP-D18](../design/forked-programs-as-packs.md#FP-D18)), in the
+launch that pins a fork itself ([FP-D18](forked-programs-as-packs.md#FP-D18)), in the
 change that builds it. The [two provenance derivations](#two-provenance-derivations) warning and its
 ruling were added on 2026-10-01 from the retired findings index, checked against `d4e435a3`, and
 the reserved-children rules (the withheld shipped name, the recovery report) and the synced
@@ -1076,7 +1076,7 @@ has (an implementation choice, recorded 2026-10-01 by the maintainer's orchestra
 
 <a id="program-via-source"></a>**`via: "source"` is a fork**: a program built from a pinned source
 address instead of a registry or a vendor installer
-([`forked-programs-as-packs.md`](../design/forked-programs-as-packs.md)). A fork is declared as a
+([`forked-programs-as-packs.md`](forked-programs-as-packs.md)). A fork is declared as a
 fork OF a base pack and claims no name of its own:
 
 ```json
@@ -1088,7 +1088,7 @@ fork OF a base pack and claims no name of its own:
 
 - **`fork_of`** names the base pack. The base keeps the bin, so its launch flags, autonomy
   posture, profiles, briefing and skills stay its own
-  ([FP-D2](../design/forked-programs-as-packs.md#FP-D2)).
+  ([FP-D2](forked-programs-as-packs.md#FP-D2)).
 - **`source`** is a pack source address, git transports only. A `file://` directory is refused,
   because a directory has no revision to key a build on. `git+file://` names a local repository and
   is accepted.
@@ -1102,7 +1102,7 @@ fork OF a base pack and claims no name of its own:
 
 Beside those four, a fork may declare `platforms` (where it builds) and `node_floor`. `packdecl`
 refuses every other program field on a fork by name, because each belongs to the base
-([FP-D6](../design/forked-programs-as-packs.md#FP-D6)). An inherited `update` verb or
+([FP-D6](forked-programs-as-packs.md#FP-D6)). An inherited `update` verb or
 `install_hints` would replace the pinned build with the vendor's release. The four fork fields are
 refused on every other kind and every other `via`.
 
@@ -1250,8 +1250,8 @@ absent, a base that declares no program by the fork's bin, a pack forking itself
 one program.
 
 **The pin is `forks.lock.json`**, beside `packs.lock.json` in `~/.config/yolo-jail`, keyed
-`<fork pack>/<bin>` ([FP-D7](../design/forked-programs-as-packs.md#FP-D7)). **A launch pins a fork
-itself, so no `yolo pack install` is needed** ([FP-D18](../design/forked-programs-as-packs.md#FP-D18),
+`<fork pack>/<bin>` ([FP-D7](forked-programs-as-packs.md#FP-D7)). **A launch pins a fork
+itself, so no `yolo pack install` is needed** ([FP-D18](forked-programs-as-packs.md#FP-D18),
 applying [`OQ-PF1`](#oq-pf1)). A host launch that carries a fork the lock does not pin for its
 declared `source` resolves the ref to a commit once, by the launch's ref rule
 ([fetch, refresh, lock](#fetch-refresh-lock)), records it, and builds that commit, printing
@@ -1279,25 +1279,25 @@ or why it has none. A fork's source never goes through the launch's hourly pack 
 would move a branch-following pin.
 
 **The build runs in a sealed capture jail**
-([FP-D9](../design/forked-programs-as-packs.md#FP-D9)). The pinned commit is checked out of the
+([FP-D9](forked-programs-as-packs.md#FP-D9)). The pinned commit is checked out of the
 pack store's mirror and copied into a workspace inside the capture store. The ordinary run pipeline
 then runs the fork's `build` there under the seal (`run.Options.Sealed`), which withholds every
 crossing of the host into the jail: `env_sources`, pack `env`, provider credentials, `host_files`,
 `mounts`, pack `mount` and reads-host layers, loopholes and host services, machine-scope pack
 directories, the host-cache alias and the nix daemon socket. The workspace's copy of the merged
 config is an empty object, and the jail gets no MCP or LSP server and no MCP preset
-([FP-D20](../design/forked-programs-as-packs.md#FP-D20)). Its briefing describes only what crosses,
+([FP-D20](forked-programs-as-packs.md#FP-D20)). Its briefing describes only what crosses,
 with no `agents_md_extra`, context mount, port, loophole or host nix daemon
-([FP-D23](../design/forked-programs-as-packs.md#FP-D23)). It also withholds the host's network:
+([FP-D23](forked-programs-as-packs.md#FP-D23)). It also withholds the host's network:
 the build runs on the runtime's own bridge whatever `network.mode` says, with no host-loopback
 forwarding, so no service the host binds to 127.0.0.1 is in its reach
-([FP-D13](../design/forked-programs-as-packs.md#FP-D13)). `~/.cache` and `/mise` are private
+([FP-D13](forked-programs-as-packs.md#FP-D13)). `~/.cache` and `/mise` are private
 directories of the build's workspace. No capture jail, sealed or not, is handed the user config's
-`mise_tools` ([FP-D19](../design/forked-programs-as-packs.md#FP-D19)): a build has the image,
+`mise_tools` ([FP-D19](forked-programs-as-packs.md#FP-D19)): a build has the image,
 `packages` and its base's `node_floor`, and fetches any other tool in its build line. The build jail still has its
 [keeper](../design/jail-lifetime-last-session-wins.md#11-terms), which holds the container and
 nothing else and ends the jail when the build exits
-([FP-D15](../design/forked-programs-as-packs.md#FP-D15)). The selection is narrowed to the fork and
+([FP-D15](forked-programs-as-packs.md#FP-D15)). The selection is narrowed to the fork and
 its configured base, and to the base of any other fork the fork's pack declares and, in turn, any
 base those bases fork, and the packs those bases `needs` still join. The launch gates
 that ask whether another selected pack provides what one pack names (an `agents` selector, a
@@ -1307,23 +1307,23 @@ runs is reported with the last lines it printed
 ([PPX-D39](pi-extensions.md#PPX-D39)). The build launch's pack disclosure
 lists only what the build fetches or runs, and counts every other claim in one line,
 `Sealed build: … declared by <packs> are withheld`
-([FP-D21](../design/forked-programs-as-packs.md#FP-D21)), which counts the user's withheld
+([FP-D21](forked-programs-as-packs.md#FP-D21)), which counts the user's withheld
 `mise_tools` too (`…, as are 2 of your mise_tools`). A build whose result misses a `produces` path stores nothing, and so does one that leaves a
 link into its own workspace, which is deleted when the build ends: `npm install -g .` is the common
 cause, npm installing a folder as a link to it, and the refusal names the copy-installing spelling
 (`npm install -g "$(npm pack --silent)"`). An admitted build is
 recorded under a `kind: "build"` receipt carrying the commit, the recipe hash and the jail's image
-identity ([FP-D8](../design/forked-programs-as-packs.md#FP-D8)). Selection keys a fork's entry on
+identity ([FP-D8](forked-programs-as-packs.md#FP-D8)). Selection keys a fork's entry on
 its bin, platform and source address, so an installer capture never answers for a fork or the
 reverse. `yolo capture <bin>` of a forked program is the explicit rebuild, and refuses while another
 build of the same commit holds its lock.
 
 **A launch delivers the fork in place of its base's program**
-([OQ-FP4](../design/forked-programs-as-packs.md#14-decision-ledger),
-[FP-D3](../design/forked-programs-as-packs.md#FP-D3)). A container launch carrying a pinned fork
+([OQ-FP4](forked-programs-as-packs.md#OQ-FP4),
+[FP-D3](forked-programs-as-packs.md#FP-D3)). A container launch carrying a pinned fork
 looks up the build of that commit in the capture store and, on a miss, builds it before the jail
 starts, saying so. An attach to a running jail builds nothing, because that jail read its decisions
-when it booted ([FP-D14](../design/forked-programs-as-packs.md#FP-D14)). A launch that finds another process building the same commit waits for it, at
+when it booted ([FP-D14](forked-programs-as-packs.md#FP-D14)). A launch that finds another process building the same commit waits for it, at
 most 20 minutes (`forkBuildWaitBound`), and then uses its entry. A failed build or an expired wait
 never fails the launch: it is that fork's reason. The launch hands the jail each forked bin's store
 key, or the reason it has none, in `YOLO_FORK_BUILDS`. Neither the lookup nor the build runs in a
@@ -1342,14 +1342,14 @@ home, and has no update step: `yolo pack update` in the jail says the pin moves 
 
 Two backends deliver no fork yet. A `macos-user` launch carrying one says that its program is not
 delivered there and names the ways out: a container backend, or starting without it
-([FP-D3](../design/forked-programs-as-packs.md#FP-D3)). What keeps a fork off this backend is that
+([FP-D3](forked-programs-as-packs.md#FP-D3)). What keeps a fork off this backend is that
 the launch's fork-build slot sits below its return, and a patched fork has no darwin build at all
-([FP-D24](../design/forked-programs-as-packs.md#FP-D24) builds only a plain fork, for the host
+([FP-D24](forked-programs-as-packs.md#FP-D24) builds only a plain fork, for the host
 floor). Apple Container below its read-only floor
 mounts no capture store, so the launch builds nothing and each fork's launcher says why.
 
 **`yolo host` runs the same build, on Linux**
-([FP-D16](../design/forked-programs-as-packs.md#FP-D16)). The
+([FP-D16](forked-programs-as-packs.md#FP-D16)). The
 [host agent floor](host-agent-environment.md#the-host-agent-floor) holds a forked program as the capture
 store's build of its pinned commit, found by the same hit check a launch makes, built on a miss by
 the same build act, and materialized into the floor's own install directory by the confined,
@@ -1359,7 +1359,7 @@ floor entry, and `yolo host` runs the copy on PATH with one line saying why, whe
 pin, when its build's manifest says it cannot move out of the jail's home (the reason names that
 home), when the store has no build at the pin and no container runtime is on PATH to make one
 (a moved pin included), and on any macOS host. `yolo host` never runs a build the fork lock does
-not name ([FP-D17](../design/forked-programs-as-packs.md#FP-D17)): a moved pin or an edited `build`
+not name ([FP-D17](forked-programs-as-packs.md#FP-D17)): a moved pin or an edited `build`
 or `produces` reinstalls, and a failed reinstall takes the older build's launcher out of the floor
 rather than keeping it running, so a host agent's PATH does not find it either. The same holds for
 the base's own program installed before the fork was selected, and for a fork's build once the fork

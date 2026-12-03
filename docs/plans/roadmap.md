@@ -111,17 +111,6 @@ needs a ruling or a Mac sits in the others.
      conflicting late wire-bridge plans in this first slice rather than adding independent listeners,
      unblocking the companion implementation plan and additive container daemon activation over the
      existing entry snapshots.
-   - [Mac fork build `node_floor` parity (`FP-D26`)](../design/forked-programs-as-packs.md#FP-D26):
-     built 2026-12-02 ([`forked-programs-as-packs.md`](../design/forked-programs-as-packs.md) is
-     now `BUILT`; [FP-D26](../design/forked-programs-as-packs.md#FP-D26) remains reversible by the
-     owner): when a fork's resolved `node_floor` exceeds the darwin floor's Node, the build script
-     installs it via `mise` into a sibling `<capture root>/fork-<id>/mise` directory outside the
-     capture before running the build line (no `mise` run when the darwin floor already satisfies
-     `node_floor`; user `mise_tools` remain excluded under
-     [FP-D19](../design/forked-programs-as-packs.md#FP-D19)). Still owed: Mac measurement of
-     [FP-D26](../design/forked-programs-as-packs.md#FP-D26)'s sealed-profile `mise` install, and
-     rerunning the Linux [host-notch measurement](../design/forked-programs-as-packs.md#host-notch-measurement)
-     once the maintainer names the motivating fork (and a native-addon build).
    - [Slots and contributions (`SC-D4`–`SC-D7`)](../design/slots-and-contributions.md#decision-ledger):
      [OQ-D6](../design/slots-and-contributions.md#OQ-D6),
      [OQ-D9](../design/slots-and-contributions.md#OQ-D9),
@@ -552,7 +541,8 @@ agent runs its witnesses on main; no branch or real account probe is implied.
    [every launch checks the latest / local pack clones](../reference/local-pack-clones.md#unverified-on-macos)'s Mac witnesses
    (all code slices 1–7 and Nov 27–Dec 1 follow-ups are built);
    [launcher updates once per jail start](../design/launcher-update-per-jail-start.md)'s Slice 7 Mac witnesses
-   (all code slices 0–6 are built); and
+   (all code slices 0–6 are built);
+   [Mac fork build `node_floor` parity (`FP-D26`)](../reference/forked-programs-as-packs.md#FP-D26)'s sealed-profile `mise` install (reversible by the owner); and
    [the patched fork's remaining verification](../reference/patched-forks.md#14-unbuilt-and-unmeasured), with the
    maintainer's test of the migration kit.
 
@@ -591,7 +581,7 @@ agent runs its witnesses on main; no branch or real account probe is implied.
    groups](../design/resource-groups-plan.md)' native delegation, child creation, placement and lifetime (the writer and the launcher placement are built under RG-R5 and unverified; the witness list is in the plan; the prototype's
    review is done; its creation step needs the owner's authorization), [launch preparation](../design/launch-update-preparation-plan.md#runtime-2026-11-13)'s
    rootless acceptance (Darwin's is the Mac's), [pack brokers](../design/pack-brokers-http-plan.md)' rootless per-cell
-   proof once a client is listed, the patched fork's rootless check, [the in-jail nix root watcher](../reference/in-jail-nix-roots.md)'s
+   proof once a client is listed, the patched fork's rootless check, [forked programs' host-notch measurement](../reference/forked-programs-as-packs.md#host-notch-measurement) (rerun once the maintainer names the motivating fork and a native-addon build), [the in-jail nix root watcher](../reference/in-jail-nix-roots.md)'s
    host-side observation and [the approval queue's real-host checks](../design/approval-experience/browser-trust-boundary.md).
    A real Linux GPU host verifies [the graphics-driver tree](../reference/gpu-graphics.md#unverified-on-a-real-gpu-host) and tests Mesa 26.2.5 with it present.
 

@@ -1,7 +1,7 @@
 package cli
 
 // forkdelivery_test.go pins the launch's half of the fork route in this package
-// (docs/design/forked-programs-as-packs.md OQ-FP4, FP-D8): `yolo run` wires the build trigger, the
+// (docs/reference/forked-programs-as-packs.md OQ-FP4, FP-D8): `yolo run` wires the build trigger, the
 // trigger builds on a miss and not on a hit, and `capture-materialize --key` puts only a build of
 // the asking bin and platform in place.
 

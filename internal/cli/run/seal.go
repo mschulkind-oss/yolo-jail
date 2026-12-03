@@ -1,6 +1,6 @@
 package run
 
-// seal.go is THE SEAL (docs/design/forked-programs-as-packs.md FP-D9): the launch shape a fork's
+// seal.go is THE SEAL (docs/reference/forked-programs-as-packs.md FP-D9): the launch shape a fork's
 // BUILD runs in. A fork's build is arbitrary code from a repository a pack named, so the build
 // jail is handed no credential and nothing that writes outside its own workspace and home. The
 // word and the next one are this file's own:

@@ -16,7 +16,7 @@ import (
 
 // macosuserpatchedfork_test.go is the macos-user cell for a PATCHED fork (docs/reference/patched-forks.md
 // PF-D97): a macos-user launch runs the patched-fork advance — the upstream check, the series replay on
-// the host, the sealed darwin build of docs/design/forked-programs-as-packs.md FP-D24, the recorded
+// the host, the sealed darwin build of docs/reference/forked-programs-as-packs.md FP-D24, the recorded
 // failures and the recovery hatches (§8.5) — and the sandbox session runs the good build its source
 // launcher materializes from the store, as a container jail's does.
 //

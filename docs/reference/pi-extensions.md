@@ -257,7 +257,7 @@ It is a fork's build act ([`patched-forks.md` §7](patched-forks.md#7-the-build-
 two changes ([PPX-D5](#PPX-D5), [PPX-D20](#PPX-D20)):
 
 - **The seal is narrowed to the contributing pack**, where a fork's is narrowed to the fork and its
-  base ([FP-D9](../design/forked-programs-as-packs.md#FP-D9)), and carries the base of every fork
+  base ([FP-D9](forked-programs-as-packs.md#FP-D9)), and carries the base of every fork
   that pack declares, and in turn every base those bases fork ([PPX-D39](#PPX-D39)). The launch gates
   that ask whether another selected pack provides what one names do not run there, since the
   narrowing is what dropped that pack, and its boot renders no pack-declared surface and runs no pack
@@ -276,7 +276,7 @@ which extension it builds (`YOLO_TREE_BUILD`, [PPX-D30](#PPX-D30)).
 **On macos-user, and at a Mac's host, the build is darwin's** ([PPX-D45](#PPX-D45)): the act is the
 sealed macos-user build act a patched fork's darwin build runs in
 ([`patched-forks.md` PF-D97](patched-forks.md#PF-D97),
-[FP-D24](../design/forked-programs-as-packs.md#FP-D24)), as the sandbox account under the sealed
+[FP-D24](forked-programs-as-packs.md#FP-D24)), as the sandbox account under the sealed
 Seatbelt profile, in a staging tree keyed by the build. Its script is the tree's: the toolchain record
 (the yolo, the darwin floor, the macOS release, and the floor's own `node` and `npm`), the optional
 build line in a subshell in the checkout, then the same fixed copy into the reserved directory, with

@@ -678,7 +678,7 @@ func GenerateAgentLaunchers(e *Env) error {
 				launcher = nativeAgentLauncherWithTmpdir(p.Name, inst, stampDir, receiptsFile(e), capturesDir(e),
 					updates, launcherSet, launchFlagsFor(e, packs, inst.Bin), sandboxContext, sandboxNative)
 			case packdecl.InstallKindSource:
-				// A FORK's program (docs/design/forked-programs-as-packs.md): built from source
+				// A FORK's program (docs/reference/forked-programs-as-packs.md): built from source
 				// in a sealed capture jail on the host, and materialized here from the store key
 				// the host handed over (forklauncher.go). The base's upstream delivery is NOT a
 				// fallback, because a jail that ran the upstream program under the fork's name

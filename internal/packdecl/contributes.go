@@ -60,7 +60,7 @@ type Contribution struct {
 	// declared once, in the service block below, because the two kinds ask one question
 	// of one grammar; read its doc there rather than adding a second spelling here.
 
-	// --- program via source: a FORK (docs/design/forked-programs-as-packs.md) ---
+	// --- program via source: a FORK (docs/reference/forked-programs-as-packs.md) ---
 	// A FORK is a `program` delivered `via: "source"`: a pinned source address and one build
 	// command, built once per platform in a sealed capture jail and delivered from the capture
 	// store (FP-D5). IT CLAIMS NO NAME. The pack ForkOf names keeps the bin, and with it the

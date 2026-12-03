@@ -2,7 +2,7 @@ package packdecl
 
 // fork.go is the vocabulary of a FORK: a `program` delivered `via: "source"`, whose bytes come
 // from a pinned source address and one build command instead of a registry or a vendor
-// installer (docs/design/forked-programs-as-packs.md, OQ-FP3 and FP-D5).
+// installer (docs/reference/forked-programs-as-packs.md, OQ-FP3 and FP-D5).
 //
 // A fork is declared as a fork OF a base pack and claims no name of its own (§4.1, OQ-FP5): the
 // base keeps the bin, and the selection rewrites a copy of the base's program with the fork's
@@ -464,7 +464,8 @@ func (in Install) ProgramPath() string {
 	return ForkProgramPath(in.Bin, in.Produces)
 }
 
-// ForkRecipe is a fork build's RECIPE HASH (docs/design/forked-programs-as-packs.md §6, FP-D8): the
+// ForkRecipe is a fork build's RECIPE HASH (docs/reference/forked-programs-as-packs.md,
+// "Build receipt identity and selection", FP-D8): the
 // sha256, in hex, of a canonical form of everything besides the revision that could change the
 // bytes a build leaves — its command line, the paths it must leave, and the source subdirectory it
 // runs in. Editing any of them is a different recipe, so an entry built from the old one is a miss.

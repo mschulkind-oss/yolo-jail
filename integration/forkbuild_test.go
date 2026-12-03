@@ -12,7 +12,7 @@ import (
 )
 
 // forkbuild_test.go is the container-level cell for the fork route
-// (docs/design/forked-programs-as-packs.md, the plan's step 6): a fork pinned by its first launch
+// (docs/reference/forked-programs-as-packs.md, the plan's step 6): a fork pinned by its first launch
 // (FP-D18 — no `yolo pack install`), built by that launch in a sealed capture jail of its own, and
 // delivered into the jail in place of its base's program.
 //

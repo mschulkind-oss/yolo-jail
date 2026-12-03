@@ -109,7 +109,7 @@ var hostApplyFromPackUpdate = func(args []string, out, errw io.Writer, color boo
 // stopped after the first error would leave the user unable to tell which half ran.
 func packUpdate(out, errw io.Writer, color bool) int {
 	// Install's whole act, with every fork's pin re-resolved: update is the act that moves a pin
-	// (docs/design/forked-programs-as-packs.md FP-D7), as it is the act that moves an npm version.
+	// (docs/reference/forked-programs-as-packs.md FP-D7), as it is the act that moves an npm version.
 	rc := packInstallPins(out, errw, color, true)
 	if n := programRefresh(richtext.Printer{W: out, Color: color}, errw); n != 0 && rc == 0 {
 		rc = n
@@ -290,7 +290,7 @@ func refreshPrograms(e *entrypoint.Env, pr richtext.Printer, errw io.Writer, run
 				continue
 			}
 			if inst.Kind == packdecl.InstallKindSource {
-				// A FORK HAS NO UPDATE MODE (docs/design/forked-programs-as-packs.md): what moves
+				// A FORK HAS NO UPDATE MODE (docs/reference/forked-programs-as-packs.md): what moves
 				// it is its PIN, which `yolo pack update` moves on the host, and the next launch
 				// builds the new revision. Its launcher is not run here, because there is no
 				// vendor updater behind it and nothing for a jail-side refresh to resolve.

@@ -176,7 +176,7 @@ const imagePresenceBound = 10 * time.Second
 // still holds that image, with no nix evaluation of its own.
 //
 // It exists for the launches a fork's or a patched extension's BUILD runs in-process (the
-// sealed capture jail, docs/design/forked-programs-as-packs.md FP-D9; this is FP-D22): a launch
+// sealed capture jail, docs/reference/forked-programs-as-packs.md FP-D9; this is FP-D22): a launch
 // with N builds to run is N+1 launches, and each evaluated the flake to name an image the first
 // had already made ready. The seal keeps `packages` (toolchain, FP-D9), so a build jail asks for
 // the parent launch's own image. Only a ready image is remembered: a failed load ends its launch

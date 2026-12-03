@@ -1,7 +1,7 @@
 package cli
 
 // forkdeps_test.go: a fork pack is never a declarer of its base's bin in the host dependency
-// reports (docs/design/forked-programs-as-packs.md FP-D5). The base's program — rewritten with the
+// reports (docs/reference/forked-programs-as-packs.md FP-D5). The base's program — rewritten with the
 // fork's delivery — is the one declaration, so a miss line names the base alone.
 
 import (

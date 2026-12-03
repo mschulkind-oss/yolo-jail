@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// buildreceipt.go is the receipt of a FORK'S BUILD (docs/design/forked-programs-as-packs.md
+// buildreceipt.go is the receipt of a FORK'S BUILD (docs/reference/forked-programs-as-packs.md
 // FP-D8): the `record` line written beside a fork's store entry, and the `materialize` line a jail
 // appends when it puts that entry into its home.
 //

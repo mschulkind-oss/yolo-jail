@@ -86,7 +86,7 @@ type receipt struct {
 	// Time is the writer's 20-char UTC ISO stamp.
 	Time string
 	// Revision, Recipe and Toolchain are written by the BUILD kind alone — a fork's store entry
-	// (docs/design/forked-programs-as-packs.md FP-D8): the full commit the source was built at,
+	// (docs/reference/forked-programs-as-packs.md FP-D8): the full commit the source was built at,
 	// the sha256 of the build recipe, and the capture jail's image identity. Every other kind
 	// omits them.
 	Revision  string

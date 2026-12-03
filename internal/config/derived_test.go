@@ -160,7 +160,7 @@ func TestMergeMiseDisabledToolsForwardsOnlyUserExplicitTools(t *testing.T) {
 }
 
 // TestACaptureJailIsHandedNoneOfTheConfigsMiseTools pins FP-D19's rule
-// (docs/design/forked-programs-as-packs.md): a launch is handed the config's mise_tools, and a
+// (docs/reference/forked-programs-as-packs.md): a launch is handed the config's mise_tools, and a
 // capture jail — a sealed build's or an installer capture's — none of them, with the withheld
 // keys named in declaration order for the sealed launch's disclosure. The rule's readers are
 // pinned at their call sites: internal/cli/run/capturemisetools_test.go and

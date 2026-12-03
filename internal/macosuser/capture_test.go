@@ -183,7 +183,7 @@ func TestCapturePlanCarriesThePacksBlockedTools(t *testing.T) {
 	}
 }
 
-// THE MISE-TOOLS CALL SITE (docs/design/forked-programs-as-packs.md FP-D19): a capture jail is
+// THE MISE-TOOLS CALL SITE (docs/reference/forked-programs-as-packs.md FP-D19): a capture jail is
 // handed none of the config's own `mise_tools`, so the staging home's mise config names no tool of
 // the user's for an installer's shim to install. The launch of the same config is the control: it
 // carries them, so the capture's withholding is the capture's.

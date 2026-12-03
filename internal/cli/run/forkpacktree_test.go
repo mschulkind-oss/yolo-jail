@@ -2,7 +2,7 @@ package run
 
 // forkpacktree_test.go pins the fork rewrite at the HOST-side reader of a running jail's pack tree
 // (loadPackTree, which an attach reads), so the host sees the programs that jail was given
-// (docs/design/forked-programs-as-packs.md FP-D5).
+// (docs/reference/forked-programs-as-packs.md FP-D5).
 
 import (
 	"os"

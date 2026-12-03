@@ -174,7 +174,7 @@ func selectPacksWithEmbeddedLookup(entries []PackEntry, spec PackSelectSpec, emb
 		sel.Added = append(sel.Added, joined)
 		sel.Causes = append(sel.Causes, causes[i])
 	}
-	// THE FORK REWRITE, once the set is final (docs/design/forked-programs-as-packs.md FP-D5):
+	// THE FORK REWRITE, once the set is final (docs/reference/forked-programs-as-packs.md FP-D5):
 	// every base a selected fork names is replaced by a copy whose program carries the fork's
 	// delivery, so every reader of the selection sees one program per bin. A refusal is the
 	// closure's kind of error — this selection cannot run — and is reported as one.

@@ -1,7 +1,7 @@
 package run
 
 // sealmacosuser_test.go pins the seal on the macos-user arm (seal.go's runSealedMacosUser;
-// docs/design/forked-programs-as-packs.md FP-D24): a sealed launch there is a fork's build, and it
+// docs/reference/forked-programs-as-packs.md FP-D24): a sealed launch there is a fork's build, and it
 // hands its backend nothing of the host's — no context mount, host service, doorway, credential view,
 // jail daemon or host bytes — by leaving the arm above its first crossing site.
 

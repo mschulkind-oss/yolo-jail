@@ -1,6 +1,6 @@
 package packsrc
 
-// forklock.go is the FORK LOCK, forks.lock.json (docs/design/forked-programs-as-packs.md FP-D7,
+// forklock.go is the FORK LOCK, forks.lock.json (docs/reference/forked-programs-as-packs.md FP-D7,
 // FP-D18): the revision each fork's source is pinned to, keyed "<fork pack>/<bin>".
 //
 // # Why a file of its own, beside packs.lock.json

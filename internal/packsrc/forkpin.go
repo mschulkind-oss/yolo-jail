@@ -1,6 +1,6 @@
 package packsrc
 
-// forkpin.go is THE LAUNCH'S FORK PIN (docs/design/forked-programs-as-packs.md FP-D18, applying the
+// forkpin.go is THE LAUNCH'S FORK PIN (docs/reference/forked-programs-as-packs.md FP-D18, applying the
 // maintainer's OQ-PF1 ruling of 2026-09-25: "yolo pack install and update still exist, but neither
 // is required"): a launch that carries a fork the fork lock does not pin for its declared source
 // resolves the fork's ref once and records the commit, and a launch that finds a fork pinned leaves

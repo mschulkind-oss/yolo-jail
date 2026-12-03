@@ -1,7 +1,7 @@
 package hostfloor
 
 // built_test.go is the floor's third recipe, a FORK's build (built.go;
-// docs/design/forked-programs-as-packs.md FP-D4, the plan's step 7): the capture store's build of
+// docs/reference/forked-programs-as-packs.md FP-D4, the plan's step 7): the capture store's build of
 // the fork's pinned commit, relocated into the floor, over floortest's fake Node and a fake store
 // whose entries are shaped like the 2026-10-01 stand-in's (a Node package under ~/.npm-global, its
 // bin a RELATIVE link into it). No build runs anywhere: Build is a stand-in that files an entry.

@@ -13,7 +13,7 @@ import (
 
 // MaterializeFloorAt builds the FLOOR profile and roots it at the caller's link, never the home's
 // ProfileRootLink: a macos-user fork build that retargeted the home's link would unroot the closure
-// a running session executes from (docs/design/forked-programs-as-packs.md FP-D24). Asserted on the
+// a running session executes from (docs/reference/forked-programs-as-packs.md FP-D24). Asserted on the
 // argv a stand-in nix receives, since the function runs nix.
 func TestMaterializeFloorAtBuildsTheFloorRootedAtTheCallersLink(t *testing.T) {
 	nixchildren.Isolate(t)

@@ -1489,7 +1489,7 @@ func wireAndLaunchRunPipeline(opts run.Options) int {
 	// in THIS package. On the launch path only, for AutoCapture's reason; a capture's own jail
 	// has no store to stage from either way (its CapturesDir is "").
 	opts.MacosUserCaptures = macosUserCaptures
-	// Wire the fork build trigger (docs/design/forked-programs-as-packs.md OQ-FP4, FP-D1): every
+	// Wire the fork build trigger (docs/reference/forked-programs-as-packs.md OQ-FP4, FP-D1): every
 	// selected fork the store holds no build of at its pin is built now, in a sealed jail, and the
 	// jail is handed each fork's store key; a patched fork's advance runs here too
 	// (docs/reference/patched-forks.md §7). Fourth seam of the same shape, and on the launch path

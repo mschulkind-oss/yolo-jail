@@ -164,7 +164,7 @@ func (f *Floor) ensure(ctx context.Context, p Program) (Status, Outcome, error) 
 		}
 		if st.Disposition == Provisioned {
 			// A FORK'S BUILD IS NEVER KEPT PAST ITS PIN (servesANearMiss): the installed copy is not
-			// the build the pack now asks for, which is a near-miss (forked-programs-as-packs.md §9),
+			// the build the pack now asks for, which is a near-miss (forked-programs-as-packs.md, "Invariants"),
 			// so it does not serve while that build is missing — the jail's source launcher refuses
 			// an older build in its home for the same reason. Not serving means its launcher LEAVES
 			// bin/, which ends every host agent's PATH (HE-D16): `yolo host` would not exec it, and an
@@ -193,8 +193,8 @@ func (f *Floor) ensure(ctx context.Context, p Program) (Status, Outcome, error) 
 }
 
 // servesANearMiss reports whether rec, provisioned for p, would serve a fork's build the pack does
-// not now ask for, were a failed reinstall to keep it (forked-programs-as-packs.md FP-D17, from §9's
-// "never serve a near-miss"): for a fork's program, an installed copy that is not its build at the
+// not now ask for, were a failed reinstall to keep it (forked-programs-as-packs.md FP-D17,
+// "Invariants" / "never serve a near-miss"): for a fork's program, an installed copy that is not its build at the
 // pin and the current recipe — another commit, another recipe, or the base's own upstream program
 // from before the fork was selected; and for any other program, an installed fork's build, left
 // from when a fork delivered it. A fork's build at the pin that is pending only for a raised
@@ -250,7 +250,7 @@ func (f *Floor) describeRecipe(p Program) string {
 //
 // A FORK'S BUILD IS NEVER POLLED: its pin moves it (`yolo pack update`, on the host), which
 // Status reports as Pending, and a poll of anything would be the rebuild on a timer
-// forked-programs-as-packs.md §9 forbids. So no lock, no stamp, no store read. A PATCHED fork's
+// forked-programs-as-packs.md ("Invariants") forbids. So no lock, no stamp, no store read. A PATCHED fork's
 // refresh is its advance, under UpdatesAllowed, which its own arm runs and which never comes here
 // (ensurePatched, advances).
 func (f *Floor) refresh(ctx context.Context, p Program, st Status) (Status, Outcome, error) {

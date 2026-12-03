@@ -1,7 +1,7 @@
 package run
 
 // narrowselection_test.go pins a fork build's NARROWED SELECTION (Options.OnlyPacks, seal.go;
-// docs/design/forked-programs-as-packs.md FP-D9): the launch stages only the named entries and
+// docs/reference/forked-programs-as-packs.md FP-D9): the launch stages only the named entries and
 // what they join, and — because it carries a subset of what the user selected — never runs the
 // loophole retirement pass, which would read every other selected pack as one that LEFT `packs`.
 

@@ -9,7 +9,7 @@ import (
 // each other; two launches of one program produce one install.
 //
 // THE LOCK IS internal/pidlock, which this file's own implementation was lifted into so the fork
-// build's lock is the same one (docs/design/forked-programs-as-packs.md FP-D1): a flock, released
+// build's lock is the same one (docs/reference/forked-programs-as-packs.md FP-D1): a flock, released
 // by the kernel when its holder dies, with the holder's pid written into the file for the one line
 // a waiting launch prints ("waiting for pid N") and for `yolo check`.
 

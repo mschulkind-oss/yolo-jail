@@ -12,7 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
 
-// built.go is the floor's third recipe: a FORK's program (docs/design/forked-programs-as-packs.md,
+// built.go is the floor's third recipe: a FORK's program (docs/reference/forked-programs-as-packs.md,
 // `via: "source"`), whose host copy is the capture store's build of the fork's PINNED commit,
 // relocated into the floor (FP-D4: build once per platform, in the capture jail, and relocate at
 // materialize).

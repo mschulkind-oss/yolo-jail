@@ -161,7 +161,7 @@ func SeatbeltCaptureProfile(stagingRoot string) string {
 		"(allow sysctl-read)\n"
 }
 
-// THE SEALED CAPTURE PROFILE, a fork's build's (docs/design/forked-programs-as-packs.md FP-D24,
+// THE SEALED CAPTURE PROFILE, a fork's build's (docs/reference/forked-programs-as-packs.md FP-D24,
 // carrying FP-D9 and FP-D13 to this backend).
 //
 // A fork's build is arbitrary code from a repository a pack named, so on the container backends it

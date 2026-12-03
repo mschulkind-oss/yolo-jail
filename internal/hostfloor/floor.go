@@ -693,7 +693,7 @@ func (f *Floor) recipeNoEntryReason(p Program) string {
 			// A PACK-TREE program (packtree.go): no fork pin and no fork build — its own arm.
 			return f.packTreeRecipeNoEntry(p)
 		}
-		// A FORK (docs/design/forked-programs-as-packs.md): its host copy is the capture store's
+		// A FORK (docs/reference/forked-programs-as-packs.md): its host copy is the capture store's
 		// build of the fork's PINNED commit, relocated into the floor (FP-D4). A notch gets a build
 		// made for its own platform or none (§1: no cross-compilation): on Linux the capture jail's,
 		// and on a Mac a darwin build of the macos-user fork-build act (FP-D24; a patched fork's too,

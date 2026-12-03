@@ -1,6 +1,6 @@
 package cli
 
-// forkbuild_test.go drives the fork BUILD ACT (forkbuild.go; docs/design/forked-programs-as-packs.md
+// forkbuild_test.go drives the fork BUILD ACT (forkbuild.go; docs/reference/forked-programs-as-packs.md
 // FP-D1, FP-D8, FP-D9) with the run pipeline substituted, as capturehost_test.go drives `yolo
 // capture`: every assertion below is downstream of the act composing the build jail's options and
 // calling captureRunPipeline with them.

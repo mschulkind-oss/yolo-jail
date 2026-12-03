@@ -75,7 +75,7 @@ func ForkPins(forks []Fork, lock *packsrc.ForkLock) []ForkPin {
 // rather than a lock it already holds and must not fetch: `yolo pack status`, a dry run, a launch
 // inside a jail, and the host floor's status. A lock that cannot be read pins NOTHING, and every
 // fork carries the read error as its reason — a broken lock is a missing tool, never a refused
-// launch (forked-programs-as-packs.md §9). One spelling, so the host and a jail can never disagree
+// launch (forked-programs-as-packs.md, "Failure modes"). One spelling, so the host and a jail can never disagree
 // about which forks a broken lock pins.
 func LoadForkPins(forks []Fork, lockPath string) []ForkPin {
 	if len(forks) == 0 {

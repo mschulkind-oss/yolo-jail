@@ -37,7 +37,7 @@ func TestMacosUserHostForkFixtureConfigOwnsHostFiles(t *testing.T) {
 	}
 }
 
-// THE MAC'S HOST FLOOR, from a FORK'S BUILD (docs/design/forked-programs-as-packs.md FP-D24): on a
+// THE MAC'S HOST FLOOR, from a FORK'S BUILD (docs/reference/forked-programs-as-packs.md FP-D24): on a
 // Mac `yolo host -- <forked bin>` builds the fork's pinned commit for darwin through the macos-user
 // fork-build act — the build line run once as the sandbox account under the sealed capture profile,
 // in a throwaway staging home, on the darwin floor's tools — and runs the floor's copy of that build,

@@ -1,6 +1,6 @@
 package macosuser
 
-// forknodefloor_test.go pins FP-D26 (docs/design/forked-programs-as-packs.md): on a Mac fork
+// forknodefloor_test.go pins FP-D26 (docs/reference/forked-programs-as-packs.md): on a Mac fork
 // build, honor the resolved program's node_floor before the build line by installing node@<floor>
 // via mise into a sibling mise/ directory outside home/ whenever the darwin floor's Node does not
 // already satisfy it, prepending its bin ahead of the darwin floor on PATH, and failing before the

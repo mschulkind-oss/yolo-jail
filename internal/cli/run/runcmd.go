@@ -891,7 +891,7 @@ type Options struct {
 	MacosUserLaunchProbes func() macosuser.LaunchProbes
 	// BuildForks builds, for every pinned fork in the request, the store entry the jail needs at
 	// its platform when the machine holds none, and returns per bin the entry's key or why there is
-	// none (docs/design/forked-programs-as-packs.md OQ-FP4, FP-D1, FP-D8); for a PATCHED fork it
+	// none (docs/reference/forked-programs-as-packs.md OQ-FP4, FP-D1, FP-D8); for a PATCHED fork it
 	// runs the advance (docs/reference/patched-forks.md §6, §7), which the request's Hand records. It
 	// blocks while it works — waiting, bounded, for a build another launch is already running — and
 	// never fails the launch.
@@ -919,7 +919,7 @@ type Options struct {
 	imageIdentity *identityMemo
 	// prewarmStop ends the prewarm startImagePrewarm started (stopImagePrewarm); nil when none did.
 	prewarmStop func()
-	// Sealed is THE SEAL (docs/design/forked-programs-as-packs.md FP-D9; seal.go): this launch is
+	// Sealed is THE SEAL (docs/reference/forked-programs-as-packs.md FP-D9; seal.go): this launch is
 	// a fork BUILD, whose command is arbitrary code from a repository a pack named, so the jail is
 	// handed no credential and nothing that writes outside its own workspace and home. Every
 	// CROSSING SITE — a place in this pipeline that hands the jail something of the host's: an env

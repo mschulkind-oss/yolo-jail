@@ -1,6 +1,6 @@
 package entrypoint
 
-// forklauncher.go is the jail's half of a FORK's delivery (docs/design/forked-programs-as-packs.md
+// forklauncher.go is the jail's half of a FORK's delivery (docs/reference/forked-programs-as-packs.md
 // FP-D8, the plan's step 6): the SOURCE LAUNCHER, generated for a program a fork builds, which
 // materializes the store entry the host decided on and execs it.
 //

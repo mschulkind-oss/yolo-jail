@@ -1,6 +1,6 @@
 package packload
 
-// forks_test.go pins the pack-set half of the fork route (docs/design/forked-programs-as-packs.md):
+// forks_test.go pins the pack-set half of the fork route (docs/reference/forked-programs-as-packs.md):
 // a fork claims no name, and its footprint keys apart from its base's.
 
 import (

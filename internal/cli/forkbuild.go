@@ -1,7 +1,7 @@
 package cli
 
-// forkbuild.go is the BUILD ACT of the fork route (docs/design/forked-programs-as-packs.md §4 steps
-// 3–4, FP-D1, FP-D8, FP-D9): build one fork's pinned revision in a sealed capture jail, check that
+// forkbuild.go is the BUILD ACT of the fork route (docs/reference/forked-programs-as-packs.md,
+// "The sealed build", FP-D1, FP-D8, FP-D9): build one fork's pinned revision in a sealed capture jail, check that
 // it left what the fork declares, and admit the result into the capture store under a `build`
 // receipt. It is `yolo capture <forked bin>` (the explicit rebuild) and, from step 6, a launch's
 // build of a fork its jail needs.

@@ -221,7 +221,7 @@ func captureHostWith(args []string, out, errw io.Writer, color bool, act capture
 	}
 	// WHICH ARM (host-agent-environment.md HP-D18): a capture jail, or — on Linux, with no runtime
 	// selected and none on PATH — this host, the installer confined by Landlock. A fork's build above
-	// never comes here: it builds in a sealed jail or not at all (forked-programs-as-packs.md §12).
+	// never comes here: it builds in a sealed jail or not at all (forked-programs-as-packs.md, "Invariants").
 	arm := chooseCaptureArm(captureHostGOOS, act.runtime)
 	if arm.hostWhy != "" {
 		// Said before the jail arm's own refusal of the missing runtime, which names that runtime's
@@ -368,7 +368,7 @@ func captureHostWith(args []string, out, errw io.Writer, color bool, act capture
 }
 
 // captureFork is `yolo capture <forked bin>`: the explicit REBUILD of a fork at its pinned commit
-// (docs/design/forked-programs-as-packs.md §9 "no implicit rebuilds", OQ-FP2's forced rebuild). It
+// (docs/reference/forked-programs-as-packs.md, "Invariants" / "no implicit rebuilds", OQ-FP2's forced rebuild). It
 // builds even when the store holds this build, and REFUSES on contention, as a capture does: a human
 // who typed it can re-run it, where a launch waits (FP-D1).
 func captureFork(f packload.Fork, out, errw io.Writer, color bool) int {
@@ -655,7 +655,7 @@ func resolveCaptureTarget(bin string) (*captureTarget, error) {
 			}
 			if in.Kind == packdecl.InstallKindSource {
 				// A FORK's program: its capture is its BUILD, from the pinned source rather than a
-				// vendor installer (docs/design/forked-programs-as-packs.md). Never filed with the
+				// vendor installer (docs/reference/forked-programs-as-packs.md). Never filed with the
 				// npm programs below, which would tell the user it "names a registry version".
 				for _, f := range packload.Forks(sel.packs) {
 					if f.Bin == bin && f.Pack == in.ForkedBy {
@@ -758,14 +758,14 @@ func captureJailArgv(bin string) []string {
 // The ORDINARY pipeline, deliberately: a capture jail must be the same jail a launch
 // produces, or the bytes it records are not the bytes a launch would have installed. The
 // only thing this changes is the workspace and the command — argv, captureJailArgv(bin) for an
-// installer — and, for a FORK'S BUILD, the seal (docs/design/forked-programs-as-packs.md FP-D9):
+// installer — and, for a FORK'S BUILD, the seal (docs/reference/forked-programs-as-packs.md FP-D9):
 // the pipeline withholds every host crossing (run.Options.Sealed) and narrows the pack selection to
 // the packs the seal names. An INSTALLER capture's seal (captureSeal.installer) is the same seal over
 // the whole selection: the script it runs is unpinned, so its jail gets no credential, host service
 // or host file. seal nil is no seal at all, which no production caller asks for.
 //
 // ONE WITHHOLDING REACHES BOTH KINDS, sealed or not: the user config's `mise_tools`
-// (docs/design/forked-programs-as-packs.md FP-D19). The pipeline reads the suppressed store below
+// (docs/reference/forked-programs-as-packs.md FP-D19). The pipeline reads the suppressed store below
 // as this jail's mark (run.Options.CapturesDir returning ""), and hands such a jail none of them,
 // on the container arm (run's jailMiseTools) and the macos-user one (macosuser.BuildCapturePlan)
 // alike, through one rule (config.JailMiseTools). A pack's `node_floor` still installs.

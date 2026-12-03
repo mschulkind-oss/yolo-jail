@@ -40,7 +40,7 @@ each rung gets its bytes.
 
 **Reads with:** [`pack-buildable-programs-plan.md`](pack-buildable-programs-plan.md) (the
 implementation plan; only its Mac task is still owed);
-[`forked-programs-as-packs.md`](forked-programs-as-packs.md) (the build act, the seal and the
+[`forked-programs-as-packs.md`](../reference/forked-programs-as-packs.md) (the build act, the seal and the
 store identity this reuses);
 [`program-readiness.md`](../reference/program-readiness.md) (the launch's install act this joins);
 [`pack-binaries.md`](../reference/pack-binaries.md) (the verified download this reuses).
@@ -63,7 +63,7 @@ store identity this reuses);
   which is a loophole's ([`pack-binaries.md`](../reference/pack-binaries.md)), though it is
   fetched and verified the same way.
 - **Build act**, **sealed**, **store key**, **capture store**: the fork route's, defined in
-  [`forked-programs-as-packs.md`](forked-programs-as-packs.md) and
+  [`forked-programs-as-packs.md`](../reference/forked-programs-as-packs.md) and
   [`install-capture.md`](../reference/install-capture.md#defined-terms).
 - **Notch**: where an agent runs (a jail, `yolo host`, or the unbuilt guest), from
   [the patched-fork notch table](../reference/patched-forks.md#9-notch-coverage).
@@ -136,7 +136,7 @@ that can run a source-built program today ([§9](#9-notch-and-backend-coverage))
   ([BG-D15](#BG-D15)).
 - **A pack-declared toolchain beyond what a fork's build gets.** The build has the image, the
   program's `node_floor` and the network, and fetches anything else in its build line
-  ([FP-D19](forked-programs-as-packs.md#FP-D19)).
+  ([FP-D19](../reference/forked-programs-as-packs.md#FP-D19)).
 - **Picking up an override's change in a running jail.** A change to `programs.overrides`, or an
   edit inside the checkout, takes effect at the next fresh launch, which builds it
   ([§5](#5-the-dev-override)).
@@ -284,7 +284,7 @@ naming any other program a selected pack declares (an npm agent, a vendor script
 the launch, `yolo host` and `yolo check`, naming the key and the next step: a fork pack, which is
 how yolo builds a program from a checkout it has no build line for (`via: "source"`, `fork_of`, and
 a `git+file://` source naming the checkout,
-[`forked-programs-as-packs.md`](forked-programs-as-packs.md)). An override naming a `bin` that no
+[`forked-programs-as-packs.md`](../reference/forked-programs-as-packs.md)). An override naming a `bin` that no
 selected pack declares does nothing, because the user config spans every workspace; `yolo check`
 lists it as information, not as a failure.
 
@@ -352,7 +352,7 @@ launch. `yolo host` and `yolo pack build` name the checkout the same way.
 - **The build identity** is the fork route's own formula: source, revision, recipe and platform.
   The source string is `pack:<pack>/<from>`, so two packs that ship the same tree build apart.
 - **Not in the key, and recorded instead:** the toolchain (the image identity, or the darwin
-  floor's store path), exactly as [OQ-FP2](forked-programs-as-packs.md#14-decision-ledger) rules
+  floor's store path), exactly as [OQ-FP2](../reference/forked-programs-as-packs.md#OQ-FP2) rules
   for a fork. The pack's commit is not in the key either: the digest covers every byte that
   reaches the build, which is what makes an edit to a `file://` pack rebuild once and no more.
 
@@ -383,7 +383,7 @@ relocation covers.
 
 Everything below is the fork route's, and the pack-tree program takes it as is:
 
-- **The seal** ([FP-D9](forked-programs-as-packs.md#FP-D9)): no credential, host file,
+- **The seal** ([FP-D9](../reference/forked-programs-as-packs.md#FP-D9)): no credential, host file,
   `env_sources`, loophole or nix socket, and private `~/.cache` and `/mise`. The network beyond
   loopback stays open for dependency fetches. The build never runs on the host.
 - **The per-build lock and its bounded wait**, `forkBuildWaitBound` (20 minutes). The hit is
@@ -504,8 +504,8 @@ difference below is one the fork route already has, for the reason given.
 | :--- | :--- | :--- | :--- |
 | **jail, podman** (Linux, or a macOS VM) | Sealed build jail at a fresh launch, in the pool | Admitted on the host, delivered from the store | Built from the checkout, as the Build column says |
 | **jail, Apple Container** | One build at a time. Refused while another jail runs (the existing gate). Below the read-only bind floor no store is mounted, so nothing store-delivered works, and the reason says so | Same store, so the same floor applies | Built from the checkout, so the same gate and floor apply |
-| **jail, macos-user** | The sealed darwin act as the sandbox account ([FP-D24](forked-programs-as-packs.md#FP-D24)); the key is staged into the sandbox's capture store | darwin artifact, staged the same way | Built from the checkout by the darwin act |
-| **`yolo host`, Linux** | The floor's build through the sealed capture jail, materialized into the floor prefix when relocatable ([FP-D16](forked-programs-as-packs.md#FP-D16)) | Linux artifact into the floor | Built from the checkout into the floor at each `yolo host` launch |
+| **jail, macos-user** | The sealed darwin act as the sandbox account ([FP-D24](../reference/forked-programs-as-packs.md#FP-D24)); the key is staged into the sandbox's capture store | darwin artifact, staged the same way | Built from the checkout by the darwin act |
+| **`yolo host`, Linux** | The floor's build through the sealed capture jail, materialized into the floor prefix when relocatable ([FP-D16](../reference/forked-programs-as-packs.md#FP-D16)) | Linux artifact into the floor | Built from the checkout into the floor at each `yolo host` launch |
 | **`yolo host`, macOS** | The darwin act. With no sandbox account the build is refused, naming `yolo macos-setup` and the prebuilt opt-in when a darwin artifact is declared ([OQ-BG2](#decision-ledger)) | darwin artifact into the floor, where the source is absent or the user opted in | Built from the checkout by the darwin act, refused the same way with no sandbox account |
 | **guest** | Unbuilt, as every verb there is. Nothing here is keyed on there being two notches | | |
 
