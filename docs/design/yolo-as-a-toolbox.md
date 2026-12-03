@@ -3,7 +3,7 @@ title: "yolo as a toolbox — standalone Unix utilities that compose into the wh
 date: 2026-12-03
 status: accepted
 stage: DECIDED
-next: "Write the implementation plan for Slice 1 (standalone `yolo brokers` runner over `svcendpoint` + `gitbroker`/`ghbroker` + `approvalqueue`), decouple the live-config fallback in `internal/gitbroker` and `internal/ghbroker`, and verify an end-to-end brokered git/gh run with no `yolo-jail.toml` or container"
+next: "Implement Slice 1 (S1.1–S1.5: brokercore/brokerscope state-dir & non-live binding, gitbroker/ghbroker PolicySource decoupling, yolo approve --state-dir, and yolo brokers serve|run) and verify end-to-end with an empty HOME and no container"
 tags: [architecture, composability, unix, brokers, agentcfg, skills, capture, approvals, toolbox]
 summary: "Rather than keeping environment composition, credential brokers, skills/briefings maintenance, agent config capture, approval queues, and patched-tool builds fused inside one jail launcher, yolo exposes each as a focused, single-responsibility Unix utility with explicit file/protocol boundaries — while continuing to orchestrate all of them into the integrated `yolo` experience. Audited against the 2026-12-03 tree and settled as designer decisions (TB-D1..TB-D6, reversible by the owner): standalone utilities ship as `yolo` subcommands first behind clean internal package boundaries, Brokers + Approvals is Slice 1, every standalone utility works without `yolo-jail.toml` or packs, and the Patched-Tool Builder is earmarked for extraction."
 vantage:
@@ -108,7 +108,7 @@ yolo-jail today. The coupling notes reflect the 2026-12-03 Go import graph (`go 
 
 | Utility | Single responsibility | Inputs | Outputs / Boundary | Measured decoupling (2026-12-03 tree) |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. Brokers + Approvals** (`yolo brokers`, `yolo approve`) | Run host-side credential brokers (`git-broker`, `github-broker`, and later OAuth/AWS/MCP) and the one-off approval queue so untrusted processes never hold raw credentials. | Self-contained scope file (`internal/brokerscope` schema) or CLI flags, listen bind (`127.0.0.1:0`), state dir. | Read-only `.endpoint` dir + `YOLO_SERVICE_*_ENDPOINT` env vars + loopback port list (JSON on stdout); approval CLI/web queue. | **Very close.** `internal/svcendpoint` is a stdlib-only leaf; `internal/approvalqueue` is self-contained (zero `internal/config`, `internal/paths`, or `internal/pack*` imports); `gitbroker`/`ghbroker` already run as self-exec daemons via `--socket` + `--scope-file` and their clients (`yolo git-remote`, `yolo gh`) dial purely from env. Only live-scope reads and refusal strings in `gitbroker`/`ghbroker` still import `internal/config` ([TB-D6](#TB-D6)). |
+| **1. Brokers + Approvals** (`yolo brokers`, `yolo approve`) | Run host-side credential brokers (`git-broker`, `github-broker`, and later OAuth/AWS/MCP) and the one-off approval queue so untrusted processes never hold raw credentials. | Self-contained scope file (`internal/brokerscope` schema) or CLI flags, listen bind (`127.0.0.1:0`), state dir. | Read-only `.endpoint` dir + `YOLO_SERVICE_*_ENDPOINT` env vars + loopback port list (JSON on stdout); approval CLI/web queue. | **Very close.** `internal/svcendpoint` is a stdlib-only leaf; `internal/approvalqueue` is self-contained (zero `internal/config`, `internal/paths`, or `internal/pack*` imports); `gitbroker`/`ghbroker` already run as self-exec daemons via `--socket` + `--scope-file` and their clients (`yolo git-remote`, `yolo gh`) dial purely from env. Remaining `internal/config` and hardcoded `paths.BrokerDir()` coupling is concentrated in `brokercore`/`brokerscope` binding, `gitbroker`/`ghbroker` live-scope reads and refusal strings, and `internal/cli/approvesources.go` pack-selection gating ([TB-D6](#TB-D6)). |
 | **2. Agent Config & Capture** (`agentcfg`, `capture`) | Compose layered agent config files (defaults, managed, host read-in, Lua hooks) and capture/diff/promote mid-session edits back into config. | Surface definitions, layer inputs, target home dir, capture store dir. | Rendered config files + capture overlay diffs. | **Leaf packages today.** `internal/agentcfg` imports only its own subpackages + `arraymerge`/`jsonptr`/`jsonx` (`what-yolo-is.md`); `internal/capture` imports zero `internal/config` or `internal/pack*` packages (only `paths`, `pidlock`, `treedigest`, `updatehint`). |
 | **3. Skills & Briefings** | Merge, budget-check, and distribute skills (`SKILL.md` trees) and agent briefings (`AGENTS.md`, `CLAUDE.md`, `copilot-instructions.md`) across multiple coding agents. | Skill sources (local dirs, git repos, built-ins), briefing fragments, target agent homes. | Merged skill directories + rendered briefing files per agent. | **Coupled to packs today.** The confined workspace-tree reader (`internal/jailcontent/workspaceskills.go`) is isolated in its read mechanics, but `internal/hostskills` and `internal/jailcontent` currently import `internal/config`, `internal/packdecl`, `internal/packload`, `internal/render`, and `internal/setup`. |
 | **4. Patched-Tool Builder** | Fetch an upstream tool or extension, apply a patch series or patch branch (`git merge-tree --write-tree`), build/cache it reproducibly, and expose the resulting binary/dir. | Upstream ref + patch series/branch spec + build recipe + cache dir. | Immutable content-addressed build output path + provenance disclosure. | **Clean seam, earmarked for extraction ([TB-D4](#TB-D4)).** `internal/packsrc` imports zero `internal/config` or `internal/cli/run`; `internal/pluginpack` is a stdlib-only leaf; `internal/tapprograms` imports only `internal/packdecl` and `internal/paths`. |
@@ -148,8 +148,9 @@ single-command wrappers:
   1. Validates inputs and builds a self-contained scope file (`internal/brokerscope` format,
      `LiveScope: false`) when `--scope` is not supplied directly.
   2. Starts each requested broker daemon (`yolo internal daemon git-broker|github-broker --socket
-     <unix-sock> --scope-file <scope-file>`) behind `svcendpoint.ServeFront`, writing each
-     cert-pinned `.endpoint` file atomically (`0600`) into `<endpoint-dir>`.
+     <unix-sock> --scope-file <scope-file> --state-dir <state-dir>`) behind
+     `svcendpoint.ServeFrontWithOptions`, writing each cert-pinned `.endpoint` file atomically
+     (`0600`) into `<endpoint-dir>`.
   3. Emits one readiness record on stdout (JSON when `--json` is set; key=value summary otherwise)
      naming each broker's `.endpoint` path, its client env var (`YOLO_SERVICE_GIT_BROKER_ENDPOINT`,
      `YOLO_SERVICE_GITHUB_BROKER_ENDPOINT`), its bound `127.0.0.1:<port>`, and the `--state-dir`
@@ -162,7 +163,7 @@ single-command wrappers:
   `YOLO_SERVICE_*_ENDPOINT` env vars into `<cmd>` (without copying host credentials or requiring a
   container), forwards stdio and signals, returns `<cmd>`'s exit code, and tears down on exit.
 
-### 4.2 Client side and approvals (already decoupled)
+### 4.2 Client side and approvals
 
 - **In-sandbox clients require zero changes.** `yolo git-remote` (`internal/cli/gitremote.go`,
   reading `gitremote.EndpointEnv`) and `yolo gh` (`internal/cli/gh.go`, reading
@@ -174,33 +175,71 @@ single-command wrappers:
      (plus git's `url.yolo::.insteadOf` rewrite for `git-broker`, emitted by `yolo brokers serve --json`).
   3. Loopback TCP reachability to the advertised `127.0.0.1:<port>` listeners.
   4. `yolo` on `PATH` (or thin `gh` / `git-remote-yolo` shims pointing at it).
-- **Approvals travel intact.** `internal/approvalqueue` has zero dependency on `internal/config`
-  or containers, and `yolo approve` reads pending requests and working sets from `internal/brokerstore`.
-  Passing `--state-dir` (defaulting to yolo's standard broker store) lets `yolo approve` serve
-  standalone broker runs identically to jailed launches.
+- **Approvals travel intact once `--state-dir` is wired.** `internal/approvalqueue` already has
+  zero dependency on `internal/config` or containers, and `internal/brokerstore` has zero
+  dependency on `internal/config` or `internal/paths`. Today, however, `yolo approve`
+  (`internal/cli/approve.go`, `internal/cli/approvesources.go`) has no `--state-dir` flag and
+  `approvalStores()` calls `config.UserScopeSelectedPacksWithNotes()`, treating `git`/`github`
+  stores as deny-only unless the user's `yolo-jail.toml` selects the shipped `git`/`github` packs.
+  Slice 1 adds `--state-dir <dir>` to `yolo approve` (opening standalone `git`/`github` stores
+  under `<dir>` with direct core authority and no pack-selection lookup, while keeping the default
+  jailed path unchanged).
 
-### 4.3 Required decoupling in `internal/gitbroker` and `internal/ghbroker` ([TB-D6](#TB-D6))
+### 4.3 Required decoupling in `brokercore`, `brokerscope`, `gitbroker`, `ghbroker`, and `approve` ([TB-D6](#TB-D6))
 
 Auditing the 2026-12-03 tree shows both brokers already execute from `--scope-file` (`brokerscope`)
-and `brokerstore`, with a narrow remaining import of `internal/config`:
+and `brokerstore`, with four concrete remaining couplings to `internal/config` and `paths.BrokerDir()`:
 
-- **Live policy reads** (`config.UserScopeConfigWithSources`, `config.BrokeredGrantKindsWithNotes`,
-  `config.BrokeredGrantKindsForRepo`, `config.CurrentBrokeredSets`,
-  `config.NativeFetchPolicyRules`, `config.PolicyModelApproved`) used only when a jailed launch's
-  `LiveScope` is enabled so user-config edits take effect without relaunching.
-- **Refusal advice strings** (`config.BrokerNoReadRefusal`) naming `yolo allow` / `yolo config`
-  verbs.
+1. **`internal/brokercore` and `internal/brokerscope`:**
+   - `brokercore.Daemon.Main` (`internal/brokercore/daemon.go`) currently accepts only `--socket`,
+     `--scope-file`, and `--self-check`, hardcodes `paths.BrokerSourceDir(d.Source)` as its `Chdir`
+     target, and unconditionally calls `config.EnableMissingPackFetch(os.Stderr)` and
+     `config.OnRequest()` (reading ambient `yolo-jail.toml`).
+   - `brokercore.BindLease` (`internal/brokercore/authority.go`) hardcodes
+     `path == paths.BrokerScopeFile(source, sf.LaunchID)` and writes `.lifetime-<start>` under
+     `paths.BrokerSourceDir(source)`.
+   - `brokerscope.BindBroker` (`internal/brokerscope/file.go`) unconditionally sets
+     `f.LiveScope = true`, which would force standalone brokers onto the live-config path.
+   - `gitbroker.newBroker` and `ghbroker.newBroker` hardcode `paths.BrokerSourceDir(Source)` and
+     `paths.BrokerAuditLog()` instead of taking an injected store/audit root.
+2. **Live policy reads in `internal/gitbroker` and `internal/ghbroker`:**
+   - `config.UserScopeConfigWithSources`, `config.BrokeredGrantKindsWithNotes`,
+     `config.BrokeredGrantKindsForRepo`, `config.CurrentBrokeredSets`,
+     `config.NativeFetchPolicyRules`, `config.PolicyModelApproved`, and `config.UserConfigFile`
+     are needed only when a jailed launch's `LiveScope` is enabled so user-config edits take effect
+     without relaunching.
+3. **Refusal advice strings in `internal/gitbroker`, `internal/ghbroker`, and `internal/cli/approve.go`:**
+   - `config.BrokerNoReadRefusal` and `approveFailure`'s `paths.UserConfigDisplayPath()` hint name
+     `yolo allow` / `yolo config` / `yolo-jail.toml` verbs that do not apply to standalone runs.
+4. **Pack-selection authority gate in `internal/cli/approvesources.go`:**
+   - `approvalStores()` requires `config.UserScopeSelectedPacksWithNotes()` to select the shipped
+     `git`/`github` packs before granting approval authority.
 
-Before Slice 1 ships, extract a narrow `PolicySource` / `RefusalFormatter` seam injected at daemon
-startup:
+Before Slice 1 ships, extract a narrow `PolicySource` / `RefusalFormatter` + state-dir seam injected
+at daemon startup:
 
-- **Jailed launches (`LiveScope: true`)** inject the existing `internal/config`-backed adapter
-  (behavior unchanged).
-- **Standalone runs (`LiveScope: false`)** inject a static scope-file-only adapter and standalone
-  refusal formatter naming the `--grant` / `--scope` flag instead of `yolo-jail.toml`.
+- **Jailed launches (`LiveScope: true`, default state dir):** inject the existing
+  `internal/config`-backed adapter and `paths.BrokerDir()` paths (behavior unchanged).
+- **Standalone runs (`LiveScope: false`, explicit `--state-dir`):** skip
+  `config.EnableMissingPackFetch` and ambient `config.OnRequest()`, preserve `LiveScope: false` in
+  `brokerscope.BindBroker`, bind leases and store/audit files under `--state-dir`, inject a static
+  scope-file-only `PolicySource` and standalone refusal formatter naming `--grant` / `--scope`, and
+  open `yolo approve --state-dir <dir>` with direct core authority for `git`/`github`.
 - **`internal/cli/run/loopholesruntime.go` and `yolo brokers`** share the same host-daemon +
-  `svcendpoint.ServeFront` lifecycle helper ([P1](#p1-orchestrator-eats-its-own-boundaries)),
+  `svcendpoint.ServeFrontWithOptions` lifecycle helper ([P1](#p1-orchestrator-eats-its-own-boundaries)),
   guaranteeing that the standalone runner and the full jail launcher cannot drift apart.
+
+### 4.4 Slice 1 implementation plan and verification
+
+Slice 1 lands in five small, independently testable steps:
+
+| Step | Scope | Key files | Verification |
+| :--- | :--- | :--- | :--- |
+| **S1.1** | Configurable `--state-dir` and static-scope binding in `brokerscope` / `brokercore` | `internal/brokerscope/file.go`, `internal/brokercore/daemon.go`, `internal/brokercore/authority.go` | Unit tests verifying `BindLease` under a temp `--state-dir`, `LiveScope: false` preserved across `BindBroker`, and zero `config.OnRequest()` / pack-fetch side effects in standalone mode. |
+| **S1.2** | `PolicySource` / `RefusalFormatter` and store-dir injection in `gitbroker` / `ghbroker` | `internal/gitbroker/{broker,policy,fetchpolicy,menu,approvalauthority,access_push}.go`, `internal/ghbroker/{daemon,authority,factpolicy,workingset}.go` | Unit tests running both brokers with `LiveScope: false`, an explicit `--state-dir`, and an empty `HOME` (no `yolo-jail.toml`), asserting static grants apply and refusals name `--grant`/`--scope` instead of `yolo-jail.toml`. |
+| **S1.3** | `yolo approve --state-dir <dir>` standalone store mode | `internal/cli/approve.go`, `internal/cli/approvesources.go` | Unit tests filing a `git` push request and a `github` write request into a temp `--state-dir` with an empty `HOME` (no selected packs), then listing, approving (`Allow once` and `--for`), denying, and revoking via `yolo approve --state-dir <dir>`. |
+| **S1.4** | Shared front-lifecycle helper + `yolo brokers serve` / `yolo brokers run` | `internal/cli/run/loopholesruntime.go`, `internal/cli/brokers.go`, `internal/cli/dispatch.go`, `internal/cli/help.go` | Unit tests covering JSON readiness output, `YOLO_SERVICE_*_ENDPOINT` injection, `url.yolo::.insteadOf` output, signal handling, and clean teardown (endpoints, sockets, temp dir removed; no `TMPDIR` leaks under `scripts/tmp-leak-gate.py`). |
+| **S1.5** | End-to-end brokered `git` / `gh` run without `yolo-jail.toml` or a container | `internal/cli/brokers_test.go` | In-process E2E test with empty `HOME` and temp `--state-dir`: `yolo brokers run --only git,github --state-dir <dir> -- <cmd>` executes a brokered git fetch, files a pending push request, approves it via `yolo approve --state-dir <dir> <id>`, completes the push, and verifies clean exit and teardown. |
 
 ---
 
@@ -265,5 +304,5 @@ implementation.
 | <a id="TB-D2"></a><a id="OQ-TB2"></a>TB-D2 ([OQ-TB2](#OQ-TB2)) | *Designer decision (reversible by the owner).* **Option A: Brokers + Approvals (`yolo brokers`, starting with `git-broker` and `github-broker`) is Slice 1.** `internal/svcendpoint` (stdlib-only) and `internal/approvalqueue` (self-contained) are already decoupled, `gitbroker`/`ghbroker` already run via `--socket` + `--scope-file`, their clients (`yolo git-remote`, `yolo gh`) already dial purely from env, and this slice directly unlocks Seam 2 of [`composable-sandbox-interface.md`](composable-sandbox-interface.md) with the highest unique ecosystem pull. Rejected alternatives: **B (Skills & Briefings first)** (`internal/hostskills` and `internal/jailcontent` currently have deeper coupling to `internal/config`, `internal/packdecl`, `internal/packload`, `internal/render`, and `internal/setup`); **C (Patched-Tool Builder first)** (clean seam, but narrower external audience than credential-free git/GitHub brokers; sequenced as Slice 2). | 2026-12-03 | [§2](#2-the-toolbox-map-five-utilities-and-their-boundaries), [§4](#4-slice-1-standalone-brokers--approvals), [§5](#5-extraction-sequence-and-graduation-criteria) | — (unbuilt) |
 | <a id="TB-D3"></a><a id="OQ-TB3"></a>TB-D3 ([OQ-TB3](#OQ-TB3)) | *Designer decision (reversible by the owner).* **Option A: every standalone toolbox utility must work without a `yolo-jail.toml` or pack manifest, accepting direct CLI flags or a minimal self-contained spec file.** Requiring yolo's pack system violates [P2](#p2-no-hidden-global-state) and keeps external SandVault/Safehouse/bare-host users from adopting individual tools; `yolo`'s orchestrator translates resolved pack + config declarations into those same inputs ([P1](#p1-orchestrator-eats-its-own-boundaries)). Rejected alternative: **B (require `yolo-jail.toml` and packs)** (smaller initial lift, but preserves packs as an adoption barrier that makes the tools yolo-only in practice). | 2026-12-03 | [§1](#1-verdict-and-principles), [§4.1](#41-cli-and-artifact-contract-tb-d5) | — (unbuilt) |
 | <a id="TB-D4"></a><a id="OQ-TB4"></a>TB-D4 ([OQ-TB4](#OQ-TB4)) | *Designer decision (reversible by the owner).* **Option A: earmark the Patched-Tool Builder (`internal/packsrc`, `internal/pluginpack`, `internal/tapprograms`) for extraction behind a standalone build-cache boundary that `yolo` invokes (Slice 2).** Its Go packages already have zero dependency on `internal/cli/run` or `internal/config`, and decoupling it keeps yolo's charter focused on environment description and confinement while preserving the patched-fork workflow. Rejected alternative: **B (keep permanently fused as a pack-only capability)** (leaves non-confinement build/patch orchestration entangled with the launch pipeline). | 2026-12-03 | [§2](#2-the-toolbox-map-five-utilities-and-their-boundaries), [§5](#5-extraction-sequence-and-graduation-criteria) | — (unbuilt) |
-| <a id="TB-D5"></a>TB-D5 | *Designer decision (reversible by the owner).* Slice 1 exposes `yolo brokers serve` (writes `.endpoint` files into `--dir`, prints a JSON readiness record with env vars and loopback ports, exits cleanly on signal) and `yolo brokers run -- <cmd>` (temp endpoint dir + env injection + teardown), reusing `svcendpoint.ServeFront`, `brokerscope`, and `yolo approve --state-dir` unchanged on the wire. | 2026-12-03 | [§4.1](#41-cli-and-artifact-contract-tb-d5), [§4.2](#42-client-side-and-approvals-already-decoupled) | — (unbuilt) |
-| <a id="TB-D6"></a>TB-D6 | *Designer decision (reversible by the owner).* Extract a `PolicySource` / `RefusalFormatter` seam in `internal/gitbroker` and `internal/ghbroker` so `internal/config` is consulted only when `LiveScope` is true; standalone runs (`LiveScope: false`) evaluate strictly from the passed scope file and never read ambient `yolo-jail.toml`. | 2026-12-03 | [§4.3](#43-required-decoupling-in-internalgitbroker-and-internalghbroker-tb-d6), [§6](#6-risks-and-non-goals) | — (unbuilt) |
+| <a id="TB-D5"></a>TB-D5 | *Designer decision (reversible by the owner).* Slice 1 exposes `yolo brokers serve` (writes `.endpoint` files into `--dir`, prints a JSON readiness record with env vars and loopback ports, exits cleanly on signal) and `yolo brokers run -- <cmd>` (temp endpoint dir + env injection + teardown), reusing `svcendpoint.ServeFrontWithOptions` and `brokerscope` unchanged on the wire while adding `--state-dir` to `brokercore.Daemon` and `yolo approve`. | 2026-12-03 | [§4.1](#41-cli-and-artifact-contract-tb-d5), [§4.2](#42-client-side-and-approvals), [§4.4](#44-slice-1-implementation-plan-and-verification) | — (unbuilt) |
+| <a id="TB-D6"></a>TB-D6 | *Designer decision (reversible by the owner).* Extract a `PolicySource` / `RefusalFormatter` and `--state-dir` seam across `internal/brokercore`, `internal/brokerscope`, `internal/gitbroker`, `internal/ghbroker`, and `internal/cli/approvesources.go` so `internal/config` and `paths.BrokerDir()` are consulted only on jailed (`LiveScope: true`) launches; standalone runs (`LiveScope: false`, explicit `--state-dir`) evaluate strictly from the passed scope file and never read ambient `yolo-jail.toml` or pack selection. | 2026-12-03 | [§4.3](#43-required-decoupling-in-brokercore-brokerscope-gitbroker-ghbroker-and-approve-tb-d6), [§4.4](#44-slice-1-implementation-plan-and-verification), [§6](#6-risks-and-non-goals) | — (unbuilt) |
