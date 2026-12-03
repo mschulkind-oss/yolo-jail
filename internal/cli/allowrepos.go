@@ -101,9 +101,9 @@ func allowReposNamed(positionals []string, dryRun bool, out, errw io.Writer) int
 	}
 	capability = config.CanonicalCapability(broker, capability)
 	declared := declaredCapabilities(decl)
-	if !slices.Contains(declared, capability) {
-		fmt.Fprintf(errw, "yolo allow: %s declares no capability %q. Declared: %s.\n  For example:  yolo allow repos.%s.%s on_request %s\n",
-			broker, capability, strings.Join(declared, ", "), alias, broker, declared[0])
+	if !slices.Contains(declared, capability) && !brokerCellToken(decl, capability) {
+		fmt.Fprintf(errw, "yolo allow: %s declares no capability %q. Declared: %s%s.\n  For example:  yolo allow repos.%s.%s on_request %s\n",
+			broker, capability, strings.Join(declared, ", "), cellDeclaredNote(decl), alias, broker, declared[0])
 		return 1
 	}
 	if capability == decl.ReadCapability {

@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 )
 
 func TestRequestWritesProjectThenChecks(t *testing.T) {
@@ -238,5 +241,82 @@ func TestRequestRefusesAnUndeclaredKind(t *testing.T) {
 	}
 	if readFile(t, fx.project) != before {
 		t.Fatal("a refused request wrote the project file")
+	}
+}
+
+// A cell request writes requests.github.<table>.<cell> (GW-D46): true, "ask" with --ask, and the
+// local file with --local. A true above the ceiling is written and reported skipped; an ask never is.
+func TestRequestGitHubCellWritesTheCellLine(t *testing.T) {
+	fx := newNamedVerbFixture(t, "", "[allow.github]\nalways = [\"read\"]\non_request = [\"all.comment_prs\"]\n")
+
+	rc, out, errs := captureStd(t, func() int { return Main([]string{"yolo", "request", "github", "all.comment_prs"}) })
+	assertPublicPostWriteCheck(t, rc, out, errs)
+	if strings.Contains(out, "runs without it") {
+		t.Fatalf("a cell the ceiling lists was reported skipped: %q", out)
+	}
+	rc, out, errs = captureStd(t, func() int { return Main([]string{"yolo", "request", "github", "working_set.merge_prs", "--ask"}) })
+	assertPublicPostWriteCheck(t, rc, out, errs)
+	if strings.Contains(out, "runs without it") {
+		t.Fatalf("an ask was reported skipped: %q", out)
+	}
+	got := readFile(t, fx.project)
+	for _, want := range []string{"[requests.github.all]", "comment_prs = true", "[requests.github.working_set]", `merge_prs = "ask"`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("project file lacks %q:\n%s", want, got)
+		}
+	}
+
+	rc, out, errs = captureStd(t, func() int {
+		return Main([]string{"yolo", "request", "github", "working_set.edit_prs", "--ask", "--local"})
+	})
+	assertPublicPostWriteCheck(t, rc, out, errs)
+	if l := readFile(t, filepath.Join(fx.workspace, config.WorkspaceLocalTOMLConfigName)); !strings.Contains(l, `edit_prs = "ask"`) {
+		t.Fatalf("--local did not write the local file:\n%s", l)
+	}
+	if strings.Contains(readFile(t, fx.project), "edit_prs") {
+		t.Fatal("--local wrote the project file")
+	}
+}
+
+func TestRequestGitHubCellOutsideTheCeilingIsSkippedNotFatal(t *testing.T) {
+	fx := newNamedVerbFixture(t, "", "[allow.github]\nalways = [\"read\"]\n")
+	rc, out, errs := captureStd(t, func() int { return Main([]string{"yolo", "request", "github", "all.comment_prs"}) })
+	assertPublicPostWriteCheck(t, rc, out, errs)
+	if !strings.Contains(readFile(t, fx.project), "comment_prs = true") {
+		t.Fatalf("the request was not written:\n%s", readFile(t, fx.project))
+	}
+	for _, want := range []string{"all.comment_prs", "yolo allow github on_request all.comment_prs"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("the skip report lacks %q: %q", want, out)
+		}
+	}
+}
+
+func TestRequestGitHubCellRefusals(t *testing.T) {
+	fx := newNamedVerbFixture(t, "", "[allow.github]\nalways = [\"read\"]\n")
+	for _, tc := range []struct {
+		args []string
+		rc   int
+		want []string
+	}{
+		{[]string{"yolo", "request", "github", "all.nope"}, 1, []string{"declares no capability", "cells:", "all.merge_prs"}},
+		{[]string{"yolo", "request", "github", "everything.merge_prs"}, 1, []string{"declares no capability"}},
+		{[]string{"yolo", "request", "github", "all.merge_prs", "x"}, 2, []string{"usage: yolo request"}},
+		{[]string{"yolo", "request", "github", "create_pr", "--ask"}, 2, []string{"--ask applies to a GitHub cell only"}},
+		{[]string{"yolo", "request", "github", "create_pr", "--local"}, 2, []string{"--local applies to"}},
+	} {
+		before := readFile(t, fx.project)
+		rc, out, errs := captureStd(t, func() int { return Main(tc.args) })
+		if rc != tc.rc {
+			t.Fatalf("%v rc=%d, want %d; stdout=%q stderr=%q", tc.args, rc, tc.rc, out, errs)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(errs, want) {
+				t.Fatalf("%v refusal lacks %q: %q", tc.args, want, errs)
+			}
+		}
+		if readFile(t, fx.project) != before {
+			t.Fatalf("%v was refused and still wrote the project file", tc.args)
+		}
 	}
 }

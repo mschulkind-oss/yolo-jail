@@ -129,3 +129,52 @@ func TestAllowReposRefusesAScopedReadWithoutWriting(t *testing.T) {
 		t.Fatal("the broad read was not written")
 	}
 }
+
+// A cell path or a table alone is a ceiling token (GW-D44): `yolo allow github [on_request]
+// <path>` writes the broad list, `yolo allow repos.<name>.github` the scoped one.
+func TestAllowGitHubCellTokens(t *testing.T) {
+	fx := newNamedVerbFixture(t, "", "[allow.github]\nalways = [\"read\"]\n")
+	recordAllowGate(t, false)
+	user := func() string { return readFile(t, fx.userConfig) + "\n" + readFile(t, fx.fragment) }
+
+	for _, args := range [][]string{
+		{"yolo", "allow", "github", "on_request", "all.merge_prs"},
+		{"yolo", "allow", "github", "working_set"},
+		{"yolo", "allow", "repos", "mine", "github.com/mschulkind/*"},
+		{"yolo", "allow", "repos.mine.github", "on_request", "all"},
+	} {
+		rc, out, errs := captureStd(t, func() int { return Main(args) })
+		if rc != 0 {
+			t.Fatalf("%v rc=%d stdout=%q stderr=%q", args, rc, out, errs)
+		}
+	}
+	got := user()
+	for _, want := range []string{`on_request = ["all.merge_prs"]`, `"working_set"`, "[repos.mine.allow.github]", `on_request = ["all"]`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("the user config lacks %q:\n%s", want, got)
+		}
+	}
+
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"yolo", "allow", "github", "on_request", "all.nope"}, []string{"declares no capability", "cells:", "all.merge_prs"}},
+		{[]string{"yolo", "allow", "github", "on_request", "nothing"}, []string{"declares no capability", "working_set"}},
+		{[]string{"yolo", "allow", "repos.mine.github", "on_request", "all.nope"}, []string{"declares no capability", "cells:"}},
+	} {
+		before := user()
+		rc, out, errs := captureStd(t, func() int { return Main(tc.args) })
+		if rc != 1 {
+			t.Fatalf("%v rc=%d, want 1; stdout=%q stderr=%q", tc.args, rc, out, errs)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(errs, want) {
+				t.Fatalf("%v refusal lacks %q: %q", tc.args, want, errs)
+			}
+		}
+		if user() != before {
+			t.Fatalf("%v was refused and still wrote the user config", tc.args)
+		}
+	}
+}

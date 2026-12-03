@@ -217,3 +217,37 @@ func TestRequestReposAliasCeilingMatchesTheRepositoryNotTheName(t *testing.T) {
 		})
 	}
 }
+
+// A cell request under a name writes [repos.<name>.requests.github.<table>] (GW-D77), and an
+// above-ceiling true names the scoped allow.
+func TestRequestReposAliasWritesACellLine(t *testing.T) {
+	fx := newNamedVerbFixture(t, "[repos.infra]\nrepo = \"github.com/acme/infra\"\n", requestReposAllow)
+
+	rc, out, errs := captureStd(t, func() int {
+		return Main([]string{"yolo", "request", "repos.infra.github", "all.comment_issues", "--ask"})
+	})
+	assertPublicPostWriteCheck(t, rc, out, errs)
+	rc, out, errs = captureStd(t, func() int {
+		return Main([]string{"yolo", "request", "repos.infra.github", "working_set.merge_prs"})
+	})
+	assertPublicPostWriteCheck(t, rc, out, errs)
+	got := readFile(t, fx.project)
+	for _, want := range []string{"[repos.infra.requests.github.all]", `comment_issues = "ask"`, "[repos.infra.requests.github.working_set]", "merge_prs = true"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("project file lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "[requests.github") {
+		t.Fatalf("a qualified cell request wrote the unqualified table:\n%s", got)
+	}
+	if !strings.Contains(out, "yolo allow repos.<alias>.github on_request working_set.merge_prs") {
+		t.Fatalf("the skipped true did not name the scoped allow: %q", out)
+	}
+
+	rc, out, errs = captureStd(t, func() int {
+		return Main([]string{"yolo", "request", "repos.nope.github", "all.merge_prs"})
+	})
+	if rc != 1 || !strings.Contains(errs, "yolo request repos nope <host>/<path>") {
+		t.Fatalf("an undeclared name rc=%d stdout=%q stderr=%q", rc, out, errs)
+	}
+}

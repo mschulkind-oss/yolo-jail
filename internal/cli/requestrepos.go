@@ -73,15 +73,15 @@ func namedRepoLine(value, example string) (line, refusal string) {
 
 // requestReposRun dispatches the repository form: the declaration `repos <alias> <line>`, or a
 // request under `repos.<alias>.<broker>`.
-func requestReposRun(workspace string, positionals []string, local, dryRun bool, out, errw io.Writer) int {
+func requestReposRun(workspace string, positionals []string, local, ask, dryRun bool, out, errw io.Writer) int {
 	if positionals[0] == "repos" {
+		if ask {
+			fmt.Fprintf(errw, "yolo request: --ask applies to a GitHub cell only, such as working_set.merge_prs.\n\n%s\n", requestUsage)
+			return 2
+		}
 		return requestReposDeclare(workspace, positionals[1:], local, dryRun, out, errw)
 	}
-	if local {
-		fmt.Fprintf(errw, "yolo request: --local applies to `yolo request repos <alias> <host>/<path>` only.\n\n%s\n", requestUsage)
-		return 2
-	}
-	return requestReposNamed(workspace, positionals, dryRun, out, errw)
+	return requestReposNamed(workspace, positionals, local, ask, dryRun, out, errw)
 }
 
 // requestReposDeclare writes `[repos.<alias>] repo = "<host>/<path>"` into the project file, or
@@ -125,7 +125,7 @@ func requestReposDeclare(workspace string, args []string, local, dryRun bool, ou
 // requestReposNamed writes one request under `repos.<alias>.requests.<broker>`, after checking it
 // the way the unqualified request is checked. Its capability above the user's ceiling is written
 // and reported skipped, naming the scoped allow first.
-func requestReposNamed(workspace string, positionals []string, dryRun bool, out, errw io.Writer) int {
+func requestReposNamed(workspace string, positionals []string, local, ask, dryRun bool, out, errw io.Writer) int {
 	word := positionals[0]
 	alias, source := splitReposWord(word)
 	if len(positionals) > 3 {
@@ -175,6 +175,17 @@ func requestReposNamed(workspace string, positionals []string, dryRun bool, out,
 		return 1
 	}
 
+	if _, _, ok := brokerCellPath(decl, capability); ok {
+		if len(positionals) != 2 {
+			fmt.Fprintln(errw, requestUsage)
+			return 2
+		}
+		return requestCell(workspace, alias, source, decl, capability, ask, local, dryRun, out, errw)
+	}
+	if local || ask {
+		fmt.Fprintf(errw, "yolo request: --local and --ask apply to a GitHub cell only, such as %s all.comment_issues.\n\n%s\n", subject, requestUsage)
+		return 2
+	}
 	verb, value, refusal := requestCapabilityEdit(decl, subject, capability, resource)
 	if refusal != "" {
 		fmt.Fprint(errw, refusal)

@@ -39,6 +39,7 @@ file that already holds [allow], then offer this workspace's approval of it thro
 
 Examples:
   yolo allow git fetch
+  yolo allow github on_request all.merge_prs   a GitHub write cell, or a table alone (all, working_set)
   yolo allow repos infra github.com/acme/infra   name a repository in your config (the user's own name)
   yolo allow repos.infra.github on_request runs   allow github runs on that repository only
   yolo allow git on_request push
@@ -161,9 +162,9 @@ func allowRunW(args []string, out, errw io.Writer) int {
 			return rc
 		}
 		declared := declaredCapabilities(decl)
-		if !slices.Contains(declared, capability) {
-			fmt.Fprintf(errw, "yolo allow: %s declares no capability %q. Declared: %s.\n  For example:  yolo allow %s %s %s\n",
-				source, capability, strings.Join(declared, ", "), source, list, declared[0])
+		if !slices.Contains(declared, capability) && !brokerCellToken(decl, capability) {
+			fmt.Fprintf(errw, "yolo allow: %s declares no capability %q. Declared: %s%s.\n  For example:  yolo allow %s %s %s\n",
+				source, capability, strings.Join(declared, ", "), cellDeclaredNote(decl), source, list, declared[0])
 			return 1
 		}
 	}

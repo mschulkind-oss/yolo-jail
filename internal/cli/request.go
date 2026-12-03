@@ -23,6 +23,7 @@ import (
 )
 
 const requestUsage = `usage: yolo request <source> <capability> [resource] [--dry-run]
+       yolo request github <table>.<cell> [--ask] [--local]
        yolo request <pack> <kind> [value...] [--dry-run]
 
 Request a broker capability, or a grant kind a loophole pack declares, in this project's config,
@@ -33,6 +34,9 @@ Examples:
   yolo request git push main            a branch the jail may push
   yolo request git new_branches         the jail may create branches
   yolo request github create_pr
+  yolo request github working_set.merge_prs   a GitHub write cell: it runs unasked here (--ask: it asks;
+                                       --local: this workspace's local file, not the project file)
+  yolo request repos.infra.github all.comment_issues --ask   the same, on the repository named infra
   yolo request github runs nightly.yml  a workflow the jail may run and re-run on the default branch,
                                        and cancel any run
   yolo request github approve_runs 'github-actions[bot]'  an actor whose held runs the jail may approve
@@ -58,7 +62,7 @@ func requestRunW(args []string, out, errw io.Writer) int {
 // requestRunIn is the verb against a named workspace; "" is the one the verb resolves from where
 // it runs.
 func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
-	dryRun, local := false, false
+	dryRun, local, ask := false, false, false
 	var positionals []string
 	for _, a := range args {
 		switch {
@@ -69,6 +73,8 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 			dryRun = true
 		case a == "--local":
 			local = true
+		case a == "--ask":
+			ask = true
 		case strings.HasPrefix(a, "-"):
 			fmt.Fprintf(errw, "yolo request: unknown flag %q\n\n%s\n", a, requestUsage)
 			return 2
@@ -82,11 +88,7 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 	}
 	// `repos` is the repository form, read ahead of every source and pack (GW-D77).
 	if isReposWord(positionals[0]) {
-		return requestReposRun(workspace, positionals, local, dryRun, out, errw)
-	}
-	if local {
-		fmt.Fprintf(errw, "yolo request: --local applies to `yolo request repos` only.\n\n%s\n", requestUsage)
-		return 2
+		return requestReposRun(workspace, positionals, local, ask, dryRun, out, errw)
 	}
 	source, capability := positionals[0], positionals[1]
 	// A former spelling (`dispatch_workflows`) requests the capability that replaced it.
@@ -97,6 +99,27 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 		fmt.Fprintf(errw, "yolo request: cannot read what the selected packs declare: %v\n"+
 			"  Run `yolo check` to see which pack is broken.\n", err)
 		return 1
+	}
+	// A cell path (GW-D46): `<table>.<cell>`, written under requests.<source>, with --ask and --local.
+	for _, b := range brokers {
+		if b.Brokered.Source == source {
+			if _, _, ok := brokerCellPath(b, capability); ok {
+				if len(positionals) != 2 {
+					fmt.Fprintln(errw, requestUsage)
+					return 2
+				}
+				return requestCell(workspace, "", source, b, capability, ask, local, dryRun, out, errw)
+			}
+			break
+		}
+	}
+	if local {
+		fmt.Fprintf(errw, "yolo request: --local applies to `yolo request repos` and a GitHub cell only.\n\n%s\n", requestUsage)
+		return 2
+	}
+	if ask {
+		fmt.Fprintf(errw, "yolo request: --ask applies to a GitHub cell only, such as working_set.merge_prs.\n\n%s\n", requestUsage)
+		return 2
 	}
 	if grants, ok := findGrantDeclaringPack(source, packSettings); ok {
 		return requestLoopholeKind(workspace, grants, capability, positionals[2:], dryRun, out, errw)
@@ -197,8 +220,8 @@ func requestCapabilityEdit(decl config.ReadableBrokerDeclaration, subject, capab
 		if subject == source {
 			hint = ", and repos for a repository"
 		}
-		return "", "", fmt.Sprintf("yolo request: %s declares no capability %q. Declared: %s%s.\n"+
-			"  For example:  %s %s\n", subject, capability, strings.Join(declared, ", "), hint, cmd, declared[len(declared)-1])
+		return "", "", fmt.Sprintf("yolo request: %s declares no capability %q. Declared: %s%s%s.\n"+
+			"  For example:  %s %s\n", subject, capability, strings.Join(declared, ", "), cellDeclaredNote(decl), hint, cmd, declared[len(declared)-1])
 	case capability == decl.ReadCapability:
 		// The readable schema has no requests.<source>.<read capability> key: the read is the
 		// user's to allow for every project, so the step is the user's verb, on the host.
