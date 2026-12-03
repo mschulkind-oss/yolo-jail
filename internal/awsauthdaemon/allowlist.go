@@ -11,7 +11,7 @@ import (
 )
 
 // allowlistResolver turns a launch's enforced model set into a composed STS session policy at
-// mint time (docs/design/model-allowlist.md §5.3, MA-D1, MA-D5, MA-D8, MA-D10, MA-D12).
+// mint time (docs/reference/model-allowlist.md, MA-D1, MA-D5, MA-D8, MA-D10, MA-D12).
 //
 // Once resolved for a launch, the composed Config is held in memory for the daemon's lifetime
 // so every re-mint keeps the set the jail launched with (MA-D12). A failed list fetch is NOT

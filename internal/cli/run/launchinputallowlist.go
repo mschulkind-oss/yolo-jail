@@ -15,7 +15,7 @@ import (
 
 // freezeLaunchInputAllowlists computes the per-launch provider model allowlist snapshot for
 // every selected loophole whose host_daemon declares `launch_input = "provider-model-allowlist"`
-// (docs/design/model-allowlist.md MA-D4). Core names no cloud or provider brand here.
+// (docs/reference/model-allowlist.md#MA-D4). Core names no cloud or provider brand here.
 func freezeLaunchInputAllowlists(cfg *jsonx.OrderedMap, packs []*packload.Pack, ch *packChannel) map[string]*providerallowlist.LaunchInput {
 	if ch == nil || len(packs) == 0 {
 		return nil

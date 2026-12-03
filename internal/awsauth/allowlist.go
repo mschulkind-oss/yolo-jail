@@ -9,7 +9,7 @@ import (
 )
 
 // MaxSessionPolicyBytes is AWS STS's plaintext limit on the inline `--policy` parameter of
-// `AssumeRole` (docs/design/model-allowlist.md §4.4, MA-D8).
+// `AssumeRole` (docs/reference/model-allowlist.md#MA-D8).
 const MaxSessionPolicyBytes = 2048
 
 const (
@@ -18,7 +18,7 @@ const (
 	// MantleDenyStatementSID is the Sid of the deny statement blocking bedrock-mantle:* (MA-D6).
 	MantleDenyStatementSID = "YoloDenyBedrockMantle"
 	// BedrockProjectDefaultARN is authorized by bedrock-runtime's OpenAI-compatible and Messages
-	// routes beside the model ARN (docs/design/model-allowlist.md §4.2, §4.3).
+	// routes beside the model ARN (docs/reference/model-allowlist.md#MA-D6).
 	BedrockProjectDefaultARN = "arn:aws:bedrock:*:*:project/default"
 )
 

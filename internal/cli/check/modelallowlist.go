@@ -14,7 +14,7 @@ import (
 
 // providerModelAllowlistReport reports the credential-level model allowlist state for every
 // selected loophole whose host_daemon declares `launch_input = "provider-model-allowlist"`
-// (docs/design/model-allowlist.md §6, §7.2).
+// (docs/reference/model-allowlist.md#configuration-disclosures-and-yolo-check).
 func providerModelAllowlistReport(r *reporter, prediction protocolPrediction, merged *jsonx.OrderedMap) {
 	if !prediction.Ready || merged == nil {
 		return

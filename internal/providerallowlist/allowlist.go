@@ -1,5 +1,5 @@
 // Package providerallowlist computes the per-launch enforced model set for any host service
-// whose pack env contributions declare `served_by` it (docs/design/model-allowlist.md MA-D2..D4,
+// whose pack env contributions declare `served_by` it (docs/reference/model-allowlist.md MA-D2..D4,
 // MA-D7, MA-D13, MA-D15).
 //
 // Core names no cloud or provider brand here: the mapping from a service to the providers it

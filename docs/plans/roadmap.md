@@ -201,8 +201,8 @@ or opportunistic filler when higher-milestone lanes are idle.
 30. [Private-tap programs (`PT-D1`–`PT-D17`)](../design/private-tap-programs.md#decision-ledger) —
     first build step waits on the Mac `brew fetch` measurement.
 
-31. [Bedrock credential model allowlist (`MA-D1`–`MA-D15`)](../design/model-allowlist.md#14-decision-ledger) —
-    built; live AWS measurements remain.
+31. [Bedrock credential model allowlist (`MA-D1`–`MA-D15`)](../reference/model-allowlist.md#why-its-this-way) —
+    built and graduated; live AWS measurements remain.
 
 32. [Provider reachability and model display names](../reference/providers.md#the-built-in-provider-reachability-and-model-name-rulings) —
     built and graduated; live picker verification remains.
@@ -413,6 +413,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
 
 62. A human with the cloud account clears [an SSO lapse mid-turn](../reference/agent-credentials.md#sso-chain-order),
     [settings-only Bedrock mode](../reference/providers.md#two-channels-split-by-payload-type),
+    [the Bedrock credential model allowlist's live measurements](../reference/model-allowlist.md#unmeasured-against-live-aws),
     [an AgentCore gateway](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles) and
     [a Claude usage-limit response](../design/wire-bridge-gateway.md#5-part-4--the-subscription-arm-and-opt-in-failover-ruled),
     which the failover build waits on.
