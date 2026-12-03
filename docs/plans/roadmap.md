@@ -539,8 +539,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     gone](../design/pack-files-for-agent-state.md#OQ-FS5). Only closing a document:
     [an unmatched-reference hatch](../design/reference-mismatch-diagnostics.md#OQ-RM4),
     [pack telemetry](../reference/pack-system.md#oq-acp4), [AWS's key pair](../design/credential-sources-separation.md#OQ-ES8),
-    [stateful-surface comments](BACKLOG.md#OQ-E4), [the upstream mise issue](../design/jail-state-separation-design.md),
-    and [the `cache_relocations` level](cache-relocation.md#OQ-CR1).
+    [stateful-surface comments](BACKLOG.md#OQ-E4), and [the upstream mise issue](../design/jail-state-separation-design.md).
 
 ## Waiting on a Mac, CI, a rootless host or an outside account
 

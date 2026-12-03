@@ -1,35 +1,30 @@
 ---
 title: "Cache relocation — let a cache subdir live on other storage"
-status: in-review
-stage: DESIGN
-next: "Rule OQ-CR1 (with OQ-CR2, which resolves with it): whether cache_relocations is the right level, which is what item 11 (yolo cache relocate) waits on"
+status: accepted
+stage: BUILT
+next: "Close the remaining Mac measurements (ownership-on APFS volume, scheduled macos-user.yml confirmation, and a real USB/network-share target), then graduate into docs/reference/"
 tags: [plan, storage, cache]
 ---
 
 # Cache relocation — let a cache subdir live on other storage
 
-**Status:** 2026-07-21 — work items 1–10 landed and three questions are still live. Re-read in
-the tree 2026-09-30: `LoadCacheRelocations`, `EnsureCacheRelocations`, `validateCacheRelocations`
-and prune's `CacheRelocated` section are all there. MEASURED on podman on 2026-10-01 at
-`d4e435a3`: `TestACacheRelocationReceivesTheJailsWrites`
-(`integration/cacherelocation_test.go`) reads a host-seeded file and writes one through the
-relocated subdir of a launched jail, and both are the target's
-([Test plan](#test-plan)). The host-gated
-acceptance step is now **done**: a real cross-filesystem HuggingFace-cache move
-to cold storage was verified on the maintainer's host (2026-07-22). Item 11
-(`yolo cache relocate`) is **held pending a design question, not merely
-deferred** — the maintainer flagged a worry that the whole `cache_relocations`
-mechanism may sit at the wrong level of abstraction. Do not build item 11 until
-that is resolved; see [Is `cache_relocations` the right
-level? — **OQ-CR1**](#OQ-CR1) under Open Questions.
-**macos-user, 2026-10-05:** the key is delivered there too, as a link the bootstrap lays at the
-sandbox home's `~/.cache/<subdir>` plus Seatbelt rules on the target and two launch-time probes
-([below](#macos-user-a-link-plus-seatbelt-rules)); written and unit-tested on Linux, **not yet run
-on a Mac**. That delivery is not item 11 and answers none of the open questions:
-[OQ-CR1](#OQ-CR1) gates `yolo cache relocate` alone.
-**Filed:** 2026-07-21. Code citations re-checked 2026-09-24 and given by file or symbol, not line.
+**Status:** 2026-12-03 (audited against `d6e0b8df6ca2`) — work items 1–10 and macos-user delivery
+are all in the tree, and [OQ-CR1](#OQ-CR1)–[OQ-CR3](#OQ-CR3) are settled as designer decisions
+[CR-D9](#CR-D9)–[CR-D10](#CR-D10) (reversible by the owner), declining/icing item 11
+(`yolo cache relocate`).
+**MEASURED:** podman integration (`TestACacheRelocationReceivesTheJailsWrites` in
+`integration/cacherelocation_test.go`, measured 2026-10-01 at `d4e435a3`: reads a host-seeded file
+and writes one through the relocated subdir of a launched jail, and both are the target's); host
+acceptance (real cross-filesystem HuggingFace-cache move to cold storage verified on the
+maintainer's host, 2026-07-22); macos-user delivery on a developer Mac (macOS 26.5, arm64,
+2026-10-18) with ownership-off APFS and exFAT images attached under `/Volumes`.
+**UNMEASURED:** macos-user ownership-on APFS (`diskutil enableOwnership` needs root `sudo`),
+scheduled `macos-user.yml` CI confirmation, and a real USB drive or network share target.
+**Filed:** 2026-07-21. Code citations re-checked 2026-12-03 and given by file or symbol, not line.
 
-**Needs your ruling:** [OQ-CR1](#OQ-CR1), [OQ-CR2](#OQ-CR2), [OQ-CR3](#OQ-CR3) — all three HELD; CR1 and CR2 resolve together.
+**Needs your ruling:** None. Every question is settled ([Decision ledger](#decision-ledger));
+[CR-D9](#CR-D9) and [CR-D10](#CR-D10) are designer decisions (settling
+[OQ-CR1](#OQ-CR1)–[OQ-CR3](#OQ-CR3) on 2026-12-03) that the owner may overturn.
 
 ## The problem
 
@@ -122,13 +117,10 @@ missing target must be an **error**, never a warning (work item 2).
 A **user-scope-only** `cache_relocations` map: cache subdir name → absolute host
 path, mounted read-write nested inside the existing `.cache` mount.
 
-```jsonc
-// ~/.config/yolo-jail/config.jsonc — user scope ONLY
-{
-  "cache_relocations": {
-    "huggingface": "/data/relocated/yolo-jail/cache/huggingface"
-  }
-}
+```toml
+# ~/.config/yolo-jail/config.toml — user scope ONLY (legacy config.jsonc still read)
+[cache_relocations]
+huggingface = "/data/relocated/yolo-jail/cache/huggingface"
 ```
 
 Assembly appends, adjacent to the base `.cache` mount:
@@ -196,7 +188,8 @@ workaround that does not exist:
 
 Built 2026-10-05 under the maintainer's 2026-10-04 delegation, by the context-mount
 machinery's own three gates ([`context-mounts.md`](../reference/context-mounts.md#delivery-on-macos-user)),
-and **not yet run on a Mac**. Every choice it needed is in the [decision ledger](#decision-ledger).
+and **measured 2026-10-18 on a developer Mac** for ownership-off APFS and exFAT volumes (see
+[Test plan](#test-plan)). Every choice it needed is in the [decision ledger](#decision-ledger).
 
 1. **The same user-scope read.** The macos-user arm calls `config.LoadCacheRelocations` itself,
    before the approval prompt, and never reads the key from the merged config
@@ -222,9 +215,10 @@ and **not yet run on a Mac**. Every choice it needed is in the [decision ledger]
    search and write on each target (`macosuser.CacheRelocationPreflight`); once the session's
    profile is installed, it creates and removes one file there under that profile
    (`macosuser.CacheRelocationWriteProbe`). A failure refuses the launch before the agent, naming
-   `yolo macos-fix-permissions <target>`, another folder, and `runtime: "podman"`
-   ([CR-D4](#CR-D4)); for a target yolo made and could not grant, it names a folder on an APFS or
-   Mac OS Extended volume instead of `yolo macos-fix-permissions`, which would fail the same way.
+   `yolo yolo-account share <target>` (formerly `yolo macos-fix-permissions`), another folder, and
+   `yolo --setup podman-self` ([CR-D4](#CR-D4)); for a target yolo made and could not grant, it
+   names a folder on an APFS or Mac OS Extended volume instead of `yolo yolo-account share`, which
+   would fail the same way.
 5. **The profile opens the target**: a write allow beside the read-write context sources', and a
    read allow after the `/Volumes` and `/Users` read denies, which it re-opens, with the
    directory entries on the way as literals (`#seatbelt-test-id:cache-relocation-write-allow#`,
@@ -267,9 +261,9 @@ locations could carry the key; two are jail-writable:
 
 | Source | Jail-writable? | Verdict |
 |---|---|---|
-| Workspace `yolo-jail.jsonc` / `.local.jsonc` | **Yes** — `/workspace` is bind-mounted rw | Rejected as a validation error |
+| Workspace `yolo-jail.toml` / `.local.toml` (and legacy `.jsonc`) | **Yes** — `/workspace` is bind-mounted rw | Rejected as a validation error |
 | `<workspace>/.yolo/config-assembled.json` (was `config-snapshot.json` when this was written) | **Yes** — same mount; read verbatim in-jail (`config.WorkspaceAssembledConfigPath`, `LoadConfig`) | Never consulted for this key |
-| Host `~/.config/yolo-jail/config.jsonc` | **No** — mounted into the jail **read-only** (`userConfigMountArgs`, `assemble_parts.go`) | **The only source** |
+| Host `~/.config/yolo-jail/config.toml` (and legacy `config.jsonc`) | **No** — mounted into the jail **read-only** (`userConfigMountArgs`, `assemble_parts.go`) | **The only source** |
 
 Hence: **`cache_relocations` is read directly from `paths.UserConfigPath()` at
 assemble time and never from the merged config.** Workspace scope becomes
@@ -362,14 +356,15 @@ stub. So prune does not over-report freed bytes — it goes **blind**.
    walks the direct children of `GlobalCache()` and *skips symlinks*, so
    after relocation the 185 GiB entry simply disappears from the `cache/ top 5`
    panel (`prunecmd.go`) — the largest consumer becomes invisible in the
-   tool whose job is finding it. Add a `CacheRelocated map[string]int64` sourced
-   by stat'ing the real targets, print it as its own labelled section with the
-   backing filesystem, and keep it out of the primary `GlobalStorage` total
-   (those bytes are on another device).
-8. **Purge.** `PurgeCacheByAge` (`cachepurge.go`) joins `cacheRoot/sub` — and
-   `huggingface` is in `CachePurgeHeavySubdirs`. Post-relocation, the
-   heavy purge silently no-ops on it while reporting success. Resolve each
-   subdir through the relocation map before walking.
+   tool whose job is finding it. Add a `CacheRelocated` section (landed as
+   `[]RelocatedCache` in `internal/prune/report.go`) sourced by stat'ing the
+   real targets, print it as its own labelled section with the backing
+   filesystem, and keep it out of the primary `GlobalStorage` total (those
+   bytes are on another device).
+8. **Purge.** `PurgeCacheByAge` / `PurgeCacheByAgeFrom` (`cachepurge.go`)
+   joins `cacheRoot/sub` — and `huggingface` is in `CachePurgeHeavySubdirs`.
+   Post-relocation, the heavy purge silently no-ops on it while reporting
+   success. Resolve each subdir through the relocation map before walking.
 9. **Fix the hint** (`prunecmd.go`): point at `cache_relocations`, and
    stop implying the symlink trick generalizes.
 
@@ -382,19 +377,21 @@ stub. So prune does not over-report freed bytes — it goes **blind**.
     latency-sensitive), and the **manual migration procedure** — stop all jails,
     `rsync -aH --remove-source-files`, verify, then set the config.
 
-### Deferred (held pending a design question — do not build yet)
+### Declined / iced ([CR-D9](#CR-D9))
 
 11. `yolo cache relocate <subdir> <target>` — copy-verify-swap as one command,
     refusing to run while any jail is up and naming the offenders. The manual
-    procedure has now been walked (host acceptance done 2026-07-22), which would
-    normally clear this to build. **It is held instead:** the maintainer is not
-    sure `cache_relocations` sits at the right level of abstraction, and does not
-    want a command locked around it until that resolves — see [Is
-    `cache_relocations` the right level? — **OQ-CR1**](#OQ-CR1).
-    (Design note for whenever it does land: a jail left running across a
-    relocation keeps its old empty mount until restart — podman bind mounts are
-    `rprivate` — which reads exactly like cache corruption, so the command must
-    refuse while any jail is up.)
+    procedure was verified end to end (host acceptance done 2026-07-22).
+    **Declined from this plan's scope under [CR-D9](#CR-D9)** (designer
+    decision 2026-12-03, reversible by the owner; remains iced in
+    [`roadmap.md`](roadmap.md#boundaries) unless someone asks for it): the
+    documented manual `rsync` move + `yolo config set cache_relocations.<subdir>
+    '"/absolute/path"' --user` suffices for a rare one-time migration without
+    locking a bespoke CLI command around it.
+    (Design note if ever thawed: a jail left running across a relocation keeps
+    its old empty mount until restart — podman bind mounts are `rprivate` —
+    which reads exactly like cache corruption, so the command must refuse
+    while any jail is up.)
 
 ## Test plan
 
@@ -485,20 +482,23 @@ stub. So prune does not over-report freed bytes — it goes **blind**.
 
 ## Decision ledger
 
-Each row is an *implementation decision, taken under the maintainer's 2026-10-04 delegation
-("make them and build it … adjust later"); reversible.* All are the macos-user delivery's
-(2026-10-05).
+Rows `CR-D1`–`CR-D8` are *implementation decisions, taken under the maintainer's 2026-10-04
+delegation ("make them and build it … adjust later"); reversible.* They are the macos-user
+delivery's (2026-10-05). Rows `CR-D9`–`CR-D10` are *designer decisions from 2026-12-03
+(reversible by the owner)* settling [OQ-CR1](#OQ-CR1)–[OQ-CR3](#OQ-CR3); none is an owner ruling.
 
 | ID | Decision | Why |
 | :--- | :--- | :--- |
 | <a id="CR-D1"></a>**CR-D1** | On macos-user a user-scope `cache_relocations` entry is delivered as a link at the sandbox account home's `~/.cache/<subdir>` to the resolved target, with Seatbelt read and write allows on the target, reusing the context-mount machinery's siting, DAC preflight and profile shape, rather than warned about. The link is in the sandbox home, not a name in `$YOLO_CONTEXT_DIR` | `~/.cache/<subdir>` is the path every tool already uses, and the key fixes it. [`declaration-parity.md`](../design/declaration-parity.md)'s DP-D3 ruled the *user's* symlink workaround out, which stays true; it carried no maintainer ruling against delivery and predates [OQ-DP4](../design/declaration-parity.md#decision-ledger)'s "however we can make it work" and [OQ-CX5](../reference/context-mounts.md#oq-cx5)'s link-plus-Seatbelt delivery, so its correction is recorded there |
 | <a id="CR-D2"></a>**CR-D2** | A target on another volume under `/Volumes` is admitted, narrowing [CX-D5](../reference/context-mounts.md#CX-D5) for this key alone; `/Volumes` itself, and anything containing it, is refused | A relocation exists to put a cache on another disk, so refusing every volume until measured would refuse the feature's purpose. [DP-D15](../design/declaration-parity.md#7-ruled-divergent-and-the-ones-i-would-re-open)'s *"a fatal error … rather than having it be surprisingly not there"* is met by the launch-time write probe ([CR-D4](#CR-D4)), which refuses a volume the sandbox account cannot write before the agent starts. The CI job records what an owned and an unowned APFS volume do |
-| <a id="CR-D3"></a>**CR-D3** | The target need not be under the shared root. When the host CLI makes a missing target, it adds the shared root's two inheriting entries (`macosuser.WorkspaceACLAces`' `dir` and `file_inherit`) with `chmod +a`, as you; a target that already existed is never changed | A cache is the sandbox's own bytes, so the shared root's rule for a read-write context source (what the sandbox makes there stays changeable by you) is met by the same entries, on the folder itself. Changing the access of a folder you already had, which may hold your files, is a mutation nobody asked for; the preflight refuses it instead and names `yolo macos-fix-permissions <target>`, which applies the entries to the whole tree |
-| <a id="CR-D4"></a>**CR-D4** | Two probes, each FATAL on any failure: the DAC preflight (read, search, write as `_yolojail`) before the nix build, and one create-and-remove of `<target>/.yolo-relocation-probe-<session>` under the session's installed profile, before anything is staged. The refusal names `yolo macos-fix-permissions`, another folder and `runtime: "podman"`, except for a target whose grant failed ([CR-D7](#CR-D7)) | The preflight cannot see the profile or the volume; the write can. Unlike the service witness, an exec-layer failure is not let through: a relocated cache that cannot be written fails at the agent's first download otherwise, which is the outcome DP-D15 ruled out |
+| <a id="CR-D3"></a>**CR-D3** | The target need not be under the shared root. When the host CLI makes a missing target, it adds the shared root's two inheriting entries (`macosuser.WorkspaceACLAces`' `dir` and `file_inherit`) with `chmod +a`, as you; a target that already existed is never changed | A cache is the sandbox's own bytes, so the shared root's rule for a read-write context source (what the sandbox makes there stays changeable by you) is met by the same entries, on the folder itself. Changing the access of a folder you already had, which may hold your files, is a mutation nobody asked for; the preflight refuses it instead and names `yolo yolo-account share <target>` (formerly `yolo macos-fix-permissions`), which applies the entries to the whole tree |
+| <a id="CR-D4"></a>**CR-D4** | Two probes, each FATAL on any failure: the DAC preflight (read, search, write as `_yolojail`) before the nix build, and one create-and-remove of `<target>/.yolo-relocation-probe-<session>` under the session's installed profile, before anything is staged. The refusal names `yolo yolo-account share` (formerly `yolo macos-fix-permissions`), another folder and `yolo --setup podman-self`, except for a target whose grant failed ([CR-D7](#CR-D7)) | The preflight cannot see the profile or the volume; the write can. Unlike the service witness, an exec-layer failure is not let through: a relocated cache that cannot be written fails at the agent's first download otherwise, which is the outcome DP-D15 ruled out |
 | <a id="CR-D5"></a>**CR-D5** | The siting refuses a target overlapping a context mount's source too, as well as one overlapping the workspace | A read-only source's write deny comes after the relocation's write allow and wins, so part of the cache would be silently read-only; one path carries one mode here, as for context mounts |
-| <a id="CR-D7"></a>**CR-D7** | A `chmod +a` that fails on a target yolo just made is a WARNING naming the folder and the error, not a refusal; the launch goes on to the [CR-D4](#CR-D4) probes, which decide. When one of them then refuses, the message names a folder on an APFS or Mac OS Extended volume for that target rather than `yolo macos-fix-permissions` (found in review, 2026-10-05) | The usual cause is a volume that takes no access entries, an exFAT or FAT drive, where `yolo macos-fix-permissions` runs the same `chmod +a` and fails the same way, so naming it was a wrong fix. Such a volume usually ignores ownership, so the sandbox can write the folder anyway: the next launch, finding the folder made and granting nothing, would be let through by the same probes, so refusing the first was unnecessary. Not measured on a Mac; the exFAT image in `macos-user.yml` records it. A `pathconf(_PC_EXTENDED_SECURITY_NP)` check before granting was the alternative, and adds a darwin-only call for the same outcome |
-| <a id="CR-D8"></a>**CR-D8** | The run arm names each target it makes, and whether it opened it to the sandbox account, the moment it exists: before the approval prompt, the preconditions, the account-home hold and the nix build. The backend's per-launch line ([CR-D6](#CR-D6)) is kept. When a later entry's target cannot be made, every target made before it is still granted and named first (found in review, 2026-10-05) | The backend's line comes only after the nix build, and any stop between (a declined approval, an unmet precondition, another workspace holding the account home, a failed preflight or build) left a new folder, opened to another account, on your disk unsaid. Making the target later, after every one of those stops, would move the host act into the backend, which [`HostContext`](../../internal/macosuser/runplan.go) keeps out of it |
 | <a id="CR-D6"></a>**CR-D6** | The disclosure is one line per relocation, every launch and dry run, from the run pipeline's record, never from the merged config; it replaces the "NOT implemented" warning, and states the `~/.cache`-only caveat | The sandbox writes your disk there, which a launch says ([`report-tiers.md` OQ-RO3](../reference/report-tiers.md#why-its-this-way)); reading the record means a workspace-scope entry, which the agent could write, is never disclosed as delivered |
+| <a id="CR-D7"></a>**CR-D7** | A `chmod +a` that fails on a target yolo just made is a WARNING naming the folder and the error, not a refusal; the launch goes on to the [CR-D4](#CR-D4) probes, which decide. When one of them then refuses, the message names a folder on an APFS or Mac OS Extended volume for that target rather than `yolo yolo-account share` (found in review, 2026-10-05) | The usual cause is a volume that takes no access entries, an exFAT or FAT drive, where `yolo yolo-account share` runs the same `chmod +a` and fails the same way, so naming it was a wrong fix. Such a volume usually ignores ownership, so the sandbox can write the folder anyway: the next launch, finding the folder made and granting nothing, would be let through by the same probes, so refusing the first was unnecessary. Measured on a developer Mac on 2026-10-18 with an exFAT image (passed). A `pathconf(_PC_EXTENDED_SECURITY_NP)` check before granting was the alternative, and adds a darwin-only call for the same outcome |
+| <a id="CR-D8"></a>**CR-D8** | The run arm names each target it makes, and whether it opened it to the sandbox account, the moment it exists: before the approval prompt, the preconditions, the account-home hold and the nix build. The backend's per-launch line ([CR-D6](#CR-D6)) is kept. When a later entry's target cannot be made, every target made before it is still granted and named first (found in review, 2026-10-05) | The backend's line comes only after the nix build, and any stop between (a declined approval, an unmet precondition, another workspace holding the account home, a failed preflight or build) left a new folder, opened to another account, on your disk unsaid. Making the target later, after every one of those stops, would move the host act into the backend, which [`HostContext`](../../internal/macosuser/runplan.go) keeps out of it |
+| <a id="CR-D9"></a><a id="OQ-CR1"></a><a id="OQ-CR2"></a>**CR-D9 ([OQ-CR1](#OQ-CR1), [OQ-CR2](#OQ-CR2))** | *Designer decision (2026-12-03, reversible by the owner).* Keep `cache_relocations` as the shipped user-scope, container/sandbox-side mechanism (`~/.config/yolo-jail/config.toml` → nested rw bind on Podman, link + Seatbelt rules on `seatbelt-self`/`seatbelt-yolo-account`), with **no host-side reflection** (no host symlink, no yolo-managed host mount unit; `yolo prune` and `yolo stores` report relocated targets, matching [`cache-isolation.md` §7](../design/cache-isolation.md#7-migration-and-sharing-exceptions)), and **decline item 11 (`yolo cache relocate`)** from this plan's scope (remains iced in [`roadmap.md`](roadmap.md#boundaries) unless demanded; the documented manual `rsync` move + `yolo config set cache_relocations.<subdir> '"/absolute/path"' --user` suffices) | Every alternative level fails a standing constraint: (a) *following host-side symlinks in `GlobalCache()`* fails the read-write cache threat model (an in-jail agent controls `GlobalCache()` and could plant `~/.cache/evil -> /etc`) and fails on macOS Seatbelt (measured 2026-09-13: Seatbelt evaluates the target, so a user-laid symlink opens nothing); (b) *yolo-managed host bind-mount units* adds privileged host mount lifecycle across reboots/uninstalls and does not exist on macOS; (c) *per-tool env vars (`HF_HOME`, `UV_CACHE_DIR`, `GOCACHE`, `PIP_CACHE_DIR`)* breaks the generic, tool-agnostic core and loses the single `~/.cache` story; (d) *building `yolo cache relocate` now* locks a bespoke CLI migration command around a rare one-time operation nobody has requested since the 2026-07-22 host acceptance |
+| <a id="CR-D10"></a><a id="OQ-CR3"></a>**CR-D10 ([OQ-CR3](#OQ-CR3))** | *Designer decision (2026-12-03, reversible by the owner).* Keep `cache_relocations` user-scope only and a bare `subdir -> path` map; do **not** add a per-workspace override or a `mode` field for read-only NFS sharing | Workspace config is agent-writable, so admitting `cache_relocations` there contradicts the threat model; shared read-only NFS caches are an unrequested, separate feature (with lock-file contention such as `huggingface_hub`'s). Extending values from string to string-or-table later at user scope stays backwards-compatible if ever needed |
 
 ## Answered
 
@@ -564,94 +564,6 @@ _Leaning was:_ refuse to relocate while jails are up.
 
 ## Open Questions
 
-All three are **HELD** rather than merely unscheduled, because what is undecided is whether we want
-the feature, not when. **[OQ-CR1](#OQ-CR1) gates item 11**, and [OQ-CR2](#OQ-CR2) is
-the same decision seen from the host side (the doc says so below); answering CR1 without CR2 is
-answering half of one question.
-
-### <a id="OQ-CR1"></a>💬 [OQ-CR1](#OQ-CR1) — is `cache_relocations` the right level? (HELD)
-
-**This one gates item 11 — do not build `yolo cache relocate` until it is
-answered.** The maintainer is not yet convinced the mechanism sits at the right
-level of abstraction, and would rather sit with that than lock a command around
-it.
-
-The unease: `cache_relocations` is a yolo-specific, per-subdir map that only the
-container knows about. It solves the immediate problem (get `huggingface` off the
-root filesystem — done, verified 2026-07-22), but it does so by teaching *yolo*
-about storage layout rather than letting the host's own storage layer express
-it. Plausible "lower" levels the same need might be better served at:
-
-- **Filesystem / mount level on the host.** The subdir is just a directory; a
-  host-side bind mount or a dataset/subvolume (ZFS/btrfs) at
-  `cache/<subdir>` would move the bytes with zero yolo involvement, and every
-  host tool (`du`, backups, the container runtime) would see one truth. This is
-  the same fork as [the host-side-reflection
-  question — **OQ-CR2**](#OQ-CR2) below —
-  the two are really one decision. The blocker is the [threat
-  model](#threat-model-why-user-scope-is-the-whole-design): a *yolo-managed*
-  host symlink is the rejected arbitrary-path primitive, and a *yolo-managed*
-  host mount unit is a lifecycle yolo would then own. But a symlink/mount the
-  **human** creates and yolo merely consumes sidesteps both — which suggests the
-  real primitive might be "yolo follows whatever `cache/<subdir>` already is"
-  rather than "yolo relocates it."
-- **Cache-tool level.** `HF_HOME` / `HUGGINGFACE_HUB_CACHE`, `UV_CACHE_DIR`,
-  `GOCACHE`, `PIP_CACHE_DIR` are all env-addressable. Pointing the tool at cold
-  storage directly (and mounting that path) would not need a bespoke relocation
-  map at all — though it fragments across tools and loses the single `.cache`
-  story.
-
-Nothing here is decided. The immediate win is already banked (the manual move
-works and is documented, work items 1–10), so there is no pressure to pick. The
-open question is whether item 11 should exist *as designed* — a yolo command
-that owns the copy-verify-swap — or whether the honest primitive is one level
-down (host filesystem) or one level out (per-tool env), in which case yolo's job
-shrinks to *consuming* a host-declared layout rather than *managing* one.
-
-<!-- vantage: question id=OQ-CR1 -->
-
-_Leaning:_ genuinely undecided — this is a real fork, not a formality. Revisit
-alongside the host-side-reflection question; they resolve together.
-
-**Answer:**
-> _(empty — held for further consideration; see above)_
-
-### <a id="OQ-CR2"></a>💬 [OQ-CR2](#OQ-CR2) — whether the relocation should also be reflected host-side
-
-Today's design is container-only: host `cache/<subdir>` is an empty stub and
-`yolo prune` learns about the real bytes from the config (work items 7–8). The
-alternative is to make the host agree physically — a bind mount or symlink at
-`cache/<subdir>` — so `du`, backup tools, and anything else that walks the cache
-see one truth without knowing about yolo.
-
-<!-- vantage: question id=OQ-CR2 leaning="No: keep relocation container-side and teach prune. A host symlink is the primitive the threat model rejects, and a host bind mount would make yolo own a mount unit's lifecycle; it resolves together with OQ-CR1." -->
-
-_Leaning:_ No. A symlink there is the primitive the [threat
-model](#threat-model-why-user-scope-is-the-whole-design) rejects, and a host bind
-mount means yolo owns a mount unit with a lifecycle (survive reboot? unmount on
-uninstall?) — a large step up in responsibility for a cosmetic gain. Teaching
-prune is ~30 lines. But it does mean third-party tools stay wrong, so this is a
-real fork rather than an obvious call. **Now folded into the larger held
-question** — [Is `cache_relocations` the right
-level? — **OQ-CR1**](#OQ-CR1) — because "yolo consumes a
-host-declared layout" is exactly this reflection done by the human instead of by
-yolo. They resolve together.
-
-**Answer:**
-> _(empty — held; resolves with the level-of-abstraction question above)_
-
-### <a id="OQ-CR3"></a>💬 [OQ-CR3](#OQ-CR3) — whether `cache_relocations` should accept a per-workspace override for read-only sharing
-
-A plausible follow-on: point several machines' jails at one NFS-mounted model
-cache. That is a different feature (shared, possibly read-only, contention on
-`huggingface_hub`'s lock files) and might argue for a `mode` field rather than a
-bare path.
-
-<!-- vantage: question id=OQ-CR3 leaning="Out of scope for v1: ship the bare subdir-to-path map, since a value struct can be added later compatibly and a second top-level key cannot." -->
-
-_Leaning:_ Out of scope for v1 — ship the bare `subdir → path` map. Adding a
-value struct later is a compatible change (string or object); adding a second
-top-level key is not. Worth confirming nobody wants NFS on day one.
-
-**Answer:**
-> _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision ledger](#decision-ledger)
+([OQ-CR1](#OQ-CR1) and [OQ-CR2](#OQ-CR2) as [CR-D9](#CR-D9), and [OQ-CR3](#OQ-CR3) as
+[CR-D10](#CR-D10) — designer decisions from 2026-12-03 that the owner may overturn).

@@ -536,9 +536,9 @@ and its original anchor, because they are cited from code comments across `inter
 `internal/cli/run` and `internal/entrypoint`, and this table is where they resolve.
 
 > [!NOTE]
-> [`OQ-CR1`](../plans/cache-relocation.md#-oq-cr1--is-cache_relocations-the-right-level-held)
+> [`OQ-CR1`](../plans/cache-relocation.md#OQ-CR1)
 > and
-> [`OQ-CR2`](../plans/cache-relocation.md#-oq-cr2--whether-the-relocation-should-also-be-reflected-host-side)
+> [`OQ-CR2`](../plans/cache-relocation.md#OQ-CR2)
 > are **also** the ids of two unrelated `cache_relocations` questions in
 > [`../plans/cache-relocation.md`](../plans/cache-relocation.md). Link every citation with its
 > file.
