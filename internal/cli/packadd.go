@@ -171,8 +171,19 @@ func packRemove(args []string, out, errw io.Writer) int {
 			"packs a launch reads and where each is listed\n", handle, paths.UserConfigDisplayPath())
 		return 1
 	}
-	mutation := configedit.Mutation{Action: configedit.Remove, Path: []configdoc.Step{{Key: "packs"}, {Index: at, IsIndex: true}}}
-	target, err := configedit.ResolveTarget(workspace, mutation, config.EditTargetChoice{Kind: config.EditTargetAutomatic})
+	choice := config.EditTargetChoice{Kind: config.EditTargetUser}
+	targetIndex := at
+	if originFile, ok := packEntryFile(entries[at]); ok {
+		choice = config.EditTargetChoice{Kind: config.EditTargetFile, File: originFile}
+		targetIndex = 0
+		for i := 0; i < at; i++ {
+			if f, fok := packEntryFile(entries[i]); fok && f == originFile {
+				targetIndex++
+			}
+		}
+	}
+	mutation := configedit.Mutation{Action: configedit.Remove, Path: []configdoc.Step{{Key: "packs"}, {Index: targetIndex, IsIndex: true}}}
+	target, err := configedit.ResolveTarget(workspace, mutation, choice)
 	if err != nil {
 		fmt.Fprintf(errw, "yolo pack remove: cannot edit the user config: %v\n", err)
 		return 1
@@ -244,4 +255,37 @@ func packAddInProcess(handle string) error {
 		return fmt.Errorf("%s", strings.TrimSpace(errw.String()))
 	}
 	return nil
+}
+
+// packEntryFile extracts the user-scope file path from a PackEntry's ConfigOrigin
+// ("packs[i] (<loc>)"), expanding "~/" against paths.Home(). Returns ("", false)
+// for legacy JSONC entries whose ConfigOrigin is empty.
+func packEntryFile(entry config.PackEntry) (string, bool) {
+	open := strings.LastIndexByte(entry.ConfigOrigin, '(')
+	close := strings.LastIndexByte(entry.ConfigOrigin, ')')
+	if open < 0 || close <= open+1 {
+		return "", false
+	}
+	loc := entry.ConfigOrigin[open+1 : close]
+	for range 2 {
+		i := strings.LastIndexByte(loc, ':')
+		if i <= 0 || i == len(loc)-1 {
+			break
+		}
+		allDigits := true
+		for _, c := range loc[i+1:] {
+			if c < '0' || c > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if !allDigits {
+			break
+		}
+		loc = loc[:i]
+	}
+	if strings.HasPrefix(loc, "~/") {
+		loc = filepath.Join(paths.Home(), loc[2:])
+	}
+	return filepath.Clean(loc), true
 }
