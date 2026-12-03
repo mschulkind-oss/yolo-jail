@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// history_test.go pins the thin first slice of docs/design/jail-history.md (JH-D10, JH-D11,
+// history_test.go pins the thin first slice of docs/reference/jail-history.md (JH-D10, JH-D11,
 // JH-D16): bare `yolo wait` says what it left out, a `--for` or `--add` answer is not sent back
 // to run its command again, and `yolo history` reports how each request was answered.
 

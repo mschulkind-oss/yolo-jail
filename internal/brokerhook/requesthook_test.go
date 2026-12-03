@@ -508,7 +508,7 @@ func TestTheHookRunsInItsDirectory(t *testing.T) {
 }
 
 // A hook that started is recorded on its request, so the jail-readable record can say the user
-// was asked (docs/design/jail-history.md JH-D11); one that exits 0 records no failure.
+// was asked (docs/reference/jail-history.md JH-D11); one that exits 0 records no failure.
 func TestAHookThatRanIsRecordedOnItsRequest(t *testing.T) {
 	f := newFixture(t)
 	var log syncBuffer

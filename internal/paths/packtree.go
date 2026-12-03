@@ -36,7 +36,7 @@ func LivePackTreeRecord(cname string) string {
 }
 
 // LiveLaunchIDRecord returns the file naming the launch id of the RUNNING container of cname
-// (docs/design/jail-history.md §5.2, JH-D5). Written beside LivePackTreeRecord by a fresh
+// (docs/reference/jail-history.md, The launch id; JH-D5). Written beside LivePackTreeRecord by a fresh
 // container launch and read by an attach so its launch.attached event names the running launch.
 func LiveLaunchIDRecord(cname string) string {
 	return filepath.Join(PackTreeRoot(cname), ".live-launch")

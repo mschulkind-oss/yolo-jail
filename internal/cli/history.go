@@ -20,7 +20,7 @@ import (
 )
 
 // history.go is `yolo history`, the verb that answers "what just happened in this jail"
-// (docs/design/jail-history.md §5.3, JH-D7..JH-D9). MAIN ROUTES IT BEFORE THE FRONT DOOR
+// (docs/reference/jail-history.md, yolo history; JH-D7..JH-D9). MAIN ROUTES IT BEFORE THE FRONT DOOR
 // (cli.go), as it does `yolo wait`: an agent reads its output, and the banner or an update
 // notice would be noise in it.
 

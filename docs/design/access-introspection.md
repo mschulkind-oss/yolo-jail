@@ -47,7 +47,7 @@ verb, one new request kind per broker, one host-written snapshot file per launch
 **Reads with:** [`pack-brokers.md`](pack-brokers.md) (the extension point that lets a pack's broker
 answer the same two requests; its decision function is this doc's),
 [`access-introspection-plan.md`](access-introspection-plan.md) (the completed build hand-off),
-[`jail-history.md`](jail-history.md) (what already happened; this doc is what
+[`jail-history.md`](../reference/jail-history.md) (what already happened; this doc is what
 holds now and what would happen next).
 
 ---
@@ -107,7 +107,7 @@ Existing terms used as defined elsewhere: **broker**, **request**, **grant**, **
 | :--- | :--- |
 | A jail reads a request's answer from `<workspace>/.yolo/approvals/<id>.json`, a record the host writes and never reads back | `internal/approvalwait` (`record.go`) |
 | `yolo wait` with no argument lists this workspace's requests that are pending or answered and not acted on | `internal/cli/wait.go` |
-| `yolo history` reads what already happened to this workspace's requests (its first slice) | `internal/cli/history.go`, [`jail-history.md`](jail-history.md) |
+| `yolo history` reads what already happened to this workspace (event record and requests) | `internal/cli/history.go`, [`jail-history.md`](../reference/jail-history.md) |
 | A grant-declaring loophole's standing per kind reaches the daemon in a launch-written grant file that is never mounted into the jail; the client learns it only from a refusal | [`loophole-grants.md` §4.6](../reference/loophole-grants.md#46-how-a-grant-reaches-the-machinery) |
 | The briefing and the launch disclosure state each loophole's standing in one line | [`loophole-grants.md` §5](../reference/loophole-grants.md#5-every-stop-and-its-next-step) |
 | The store, the working set and every grant live in a host directory no jail mounts | `internal/brokerstore` |

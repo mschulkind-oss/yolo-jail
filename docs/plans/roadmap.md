@@ -210,8 +210,8 @@ or opportunistic filler when higher-milestone lanes are idle.
 33. [Diagnostics past the boundary (`DB-D1`–`DB-D6`)](../reference/diagnostics-past-the-boundary.md#decision-ledger) —
     built and graduated; live container and `macos-user` runs remain unmeasured.
 
-34. [What just happened in this jail (`JH-D1`–`JH-D21`)](../design/jail-history.md#decision-ledger) —
-    built; live multi-launch observation remains.
+34. [What just happened in this jail (`JH-D1`–`JH-D21`)](../reference/jail-history.md#why-its-this-way) —
+    built and graduated; live multi-launch observation remains.
 
 35. [Agent directory map (`AM-D1`–`AM-D30`)](../design/agent-directory-map.md#13-decision-ledger) —
     complete [agent-directory-map-plan.md](../design/agent-directory-map-plan.md) (absorbs superseded
@@ -390,8 +390,9 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     (native macOS and agent delivery remain unmeasured there too), [GitHub write approval](../reference/github-write-approval.md#unverified-outside-local-tests)'s
     rootless/macOS/live-GitHub checks, [the approval queue's real-host checks](../design/approval-experience/browser-trust-boundary.md),
     [managed MCP sign-in's rootless callback-route witness](../reference/managed-mcp-sign-in.md#native-witnesses-owed),
-    and [jail-side diagnostics' real-container and `macos-user` checks](../reference/diagnostics-past-the-boundary.md#unmeasured)
-    (boot snapshot on refusal, `yolo-jaild.log`, `YOLO_JAIL_DIAG=1`, and generated-shell retention).
+    [jail-side diagnostics' real-container and `macos-user` checks](../reference/diagnostics-past-the-boundary.md#unmeasured)
+    (boot snapshot on refusal, `yolo-jaild.log`, `YOLO_JAIL_DIAG=1`, and generated-shell retention),
+    and [the workspace event record's live multi-launch incident flow](../reference/jail-history.md#unmeasured).
     A real Linux GPU host verifies [the graphics-driver tree](../reference/gpu-graphics.md#unverified-on-a-real-gpu-host) and tests Mesa 26.2.5 with it present.
 
 61. One live agent session per check, which no test may start: [the footer](../reference/agent-footer.md#what-has-and-has-not-been-observed),
@@ -409,7 +410,9 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     and [simultaneous native authentication](../reference/simultaneous-auth-and-pack-isolation.md) (launch arguments and
     source inspection do not establish authentication isolation), and
     [managed MCP sign-in's native Claude/provider witnesses](../reference/managed-mcp-sign-in.md#native-witnesses-owed)
-    (plugin loading, paste fallback, `headersHelper` reconnect/401 rerun and OAuth suppression, writeback, and provider refresh acceptance).
+    (plugin loading, paste fallback, `headersHelper` reconnect/401 rerun and OAuth suppression, writeback, and provider refresh acceptance),
+    and a live agent transcript exercising the `explaining-what-happened` skill and `yolo history`
+    ([workspace event record](../reference/jail-history.md#unmeasured)).
 
 62. A human with the cloud account clears [an SSO lapse mid-turn](../reference/agent-credentials.md#sso-chain-order),
     [settings-only Bedrock mode](../reference/providers.md#two-channels-split-by-payload-type),

@@ -34,7 +34,7 @@ func (s *Store) publish(q Request) {
 }
 
 // emitRequestEvent appends one request-lifecycle event to q.Workspace/.yolo/events.jsonl
-// (docs/design/jail-history.md §5.5, JH-D1/JH-D4/JH-D18). Redacted display argv only, never
+// (docs/reference/jail-history.md, Event catalogue; JH-D1/JH-D4/JH-D18). Redacted display argv only, never
 // full argv or secrets. Only fires when PublishRecords is enabled (matching publish).
 func (s *Store) emitRequestEvent(q Request, kind, outcome, reason, next string) {
 	if !s.PublishRecords || q.Workspace == "" {

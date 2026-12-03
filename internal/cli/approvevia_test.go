@@ -9,7 +9,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 )
 
-// `yolo approve` records who answered (docs/design/jail-history.md JH-D11): the request's own
+// `yolo approve` records who answered (docs/reference/jail-history.md JH-D11): the request's own
 // on_request hook when its environment names that request (brokerhook.Env sets
 // YOLO_REQUEST_ID), the human at the host otherwise, a hook for ANOTHER request included.
 func TestApproveRecordsWhetherTheOnRequestHookAnswered(t *testing.T) {

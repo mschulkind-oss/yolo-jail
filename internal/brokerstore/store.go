@@ -135,7 +135,7 @@ type Request struct {
 	// Answer is how the host answered it (AnswerOnce, AnswerFor, AnswerAdd, AnswerRemember,
 	// AnswerDeny), and Via who ran the `yolo approve` that did (ViaOnRequest, ViaHost); Until
 	// is when an AnswerFor stops covering its commands. All three are the decision's, empty
-	// while pending and in a request an older yolo decided (docs/design/jail-history.md
+	// while pending and in a request an older yolo decided (docs/reference/jail-history.md
 	// JH-D11). None is part of Digest.
 	Answer string    `json:",omitempty"`
 	Via    string    `json:",omitempty"`

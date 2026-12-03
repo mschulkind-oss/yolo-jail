@@ -64,7 +64,7 @@ the no-quiet-mode ruling this preserves),
 the motivating `127.0.0.1:8214` investigation graduated; its [`OQ-PC2`](wire-bridge.md#oq-pc2)
 owns terminal *disclosure* rather than file *recording*),
 [`loopback-tls-reachability.md`](loopback-tls-reachability.md) (the reachability witness whose
-failure triggers the boot snapshot), and [`jail-history.md`](../design/jail-history.md) (the
+failure triggers the boot snapshot), and [`jail-history.md`](jail-history.md) (the
 structured per-workspace decision record that sits beside these failure sinks).
 
 | Part | Lives in |
@@ -350,7 +350,7 @@ Three real failures drove this design:
 | :--- | :--- |
 | **Forward `YOLO_VERBOSE` into the container** | Rejected by [`perf-logging.md`](perf-logging.md) P5: host and jail deploy on different cadences, and one variable name across both halves causes deploy-skew and grep conflation (as `YOLO_PROFILE` → `YOLO_JAIL_TIMING` already demonstrated). |
 | **Numeric log levels (`-v`, `-vv`, `-vvv`)** | Rejected ([DB-D1](#DB-D1)): re-introduces per-call-site density decisions where [`report-tiers.md`](report-tiers.md) assigns tier to the fact. |
-| **Structured JSONL event stream for `boot.log`** | Rejected for `boot.log`: nothing consumes `boot.log` programmatically, and a schema would cost the raw stderr tee. Structured decision events live separately in `<workspace>/.yolo/events.jsonl` ([`jail-history.md`](../design/jail-history.md)). |
+| **Structured JSONL event stream for `boot.log`** | Rejected for `boot.log`: nothing consumes `boot.log` programmatically, and a schema would cost the raw stderr tee. Structured decision events live separately in `<workspace>/.yolo/events.jsonl` ([`jail-history.md`](jail-history.md)). |
 | **Shelling out to `ss` / `lsof`** | Rejected: minimal jails and `macos-user` bake neither. |
 | **Keep container alive on refusal instead of snapshot** | Complementary, not alternative (`internal/entrypoint/hold.go` already ships for interactive humans; the snapshot serves unattended runs and CI). |
 | **More host-side verbosity** | Rejected as primary answer: the missing facts lived inside the jail namespace. |

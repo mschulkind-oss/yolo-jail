@@ -55,7 +55,7 @@ type Record struct {
 	// Lapsed is an Allow once whose window closed before any command spent it.
 	Lapsed bool `json:"lapsed,omitempty"`
 
-	// How it was answered, and by whom (docs/design/jail-history.md JH-D11). Every field is
+	// How it was answered, and by whom (docs/reference/jail-history.md JH-D11). Every field is
 	// additive: a record an older yolo wrote has none and reads as before.
 
 	// Answer is the decision's kind: AnswerOnce, AnswerFor, AnswerAdd, AnswerRemember or

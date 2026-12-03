@@ -15,7 +15,7 @@ import (
 )
 
 // history.go is `yolo history requests` and `yolo history r-<id>` over the records alone
-// (docs/design/jail-history.md §5.3, the thin first slice JH-D16): every request of this
+// (docs/reference/jail-history.md, yolo history; thin first slice JH-D16): every request of this
 // workspace, filed, answered how, spent or closed, and the next step. It reads the same
 // directory in a jail and on the host; nothing here decides anything (JH-D2).
 

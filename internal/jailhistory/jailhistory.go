@@ -1,5 +1,5 @@
 // Package jailhistory implements the per-workspace event record (<workspace>/.yolo/events.jsonl)
-// and launch-id formatting specified by docs/design/jail-history.md (JH-D1..JH-D6, JH-D14, JH-D18).
+// and launch-id formatting specified by docs/reference/jail-history.md (JH-D1..JH-D6, JH-D14, JH-D18).
 //
 // Every decider appends one JSONL event at the moment it decides, beside what it already prints
 // or logs. Nothing in yolo reads this record to make a decision (JH-D2); it is read only to
@@ -46,7 +46,7 @@ const (
 	TimeFormat = "2006-01-02T15:04:05.000Z"
 )
 
-// Closed event-kind catalogue (docs/design/jail-history.md §5.5, JH-D14).
+// Closed event-kind catalogue (docs/reference/jail-history.md, Event catalogue; JH-D14).
 const (
 	// Launch lifecycle.
 	KindLaunchStarted  = "launch.started"

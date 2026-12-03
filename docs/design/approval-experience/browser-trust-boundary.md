@@ -346,7 +346,7 @@ store's lock guards the decision (AE-E3 in [README §10](README.md#10-observable
 
 `yolo approve` records `via: on_request` when its environment's `YOLO_REQUEST_ID` names the request,
 and `via: host` otherwise ([`approveVia`](../../../internal/cli/approve.go#L178),
-[JH-D11](../jail-history.md#JH-D11)). The queue runs `yolo approve` as a host process on the host
+[JH-D11](../../reference/jail-history.md#JH-D11)). The queue runs `yolo approve` as a host process on the host
 user's click, so `host` is true. Clearing `YOLO_REQUEST_ID` from the child keeps it from ever being
 mislabeled as the hook.
 

@@ -214,7 +214,7 @@ func approveFailure(err error, errs io.Writer) int {
 	return code
 }
 
-// approveVia is who is answering request id, as its record keeps it (docs/design/jail-history.md
+// approveVia is who is answering request id, as its record keeps it (docs/reference/jail-history.md
 // JH-D11): the request's own on_request hook, whose environment names that request
 // (brokerhook.Env sets YOLO_REQUEST_ID, and nothing else does), or the human at a host terminal.
 func approveVia(id string, getenv func(string) string) string {

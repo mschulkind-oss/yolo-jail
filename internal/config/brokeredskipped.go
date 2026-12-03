@@ -158,7 +158,7 @@ func brokeredSkippedRequestMessage(s BrokeredSkippedRequest) string {
 const brokeredSkippedHeading = "Broker requests this project makes that your config skips:"
 
 // BrokeredSkippedFromScope returns the project broker requests in scope that the user's
-// ceiling leaves out (docs/design/jail-history.md JH-D20). Each carries only the skip as
+// ceiling leaves out (docs/reference/jail-history.md JH-D20). Each carries only the skip as
 // printed (source, capability, values, AllowCommand), never the user's ceiling lists.
 func BrokeredSkippedFromScope(scope *ScopeCheck) []BrokeredSkippedRequest {
 	if scope == nil || scope.ReadableInput == nil {

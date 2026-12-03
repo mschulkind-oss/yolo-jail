@@ -223,7 +223,7 @@ func (o Opts) lock() (unlock func(), held bool, err error) {
 // one, and each answered within the last day whose answer no command has acted on yet. One
 // answered for a time or into the working set is listed as waiting on nothing. It ends naming
 // how many answered requests of the last day it left out, and the verb that lists them
-// (docs/design/jail-history.md JH-D10).
+// (docs/reference/jail-history.md JH-D10).
 func List(o Opts) int {
 	o = o.withDefaults()
 	dir, err := openDir(o.Workspace)

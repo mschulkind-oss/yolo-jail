@@ -403,7 +403,7 @@ func (r *Runner) fire(ctx context.Context, q brokerstore.Request) {
 	waited := make(chan error, 1)
 	go func() { waited <- cmd.Wait() }()
 	// Started: the request's record says a hook ran for it, so whoever reads it later knows
-	// the user was asked (docs/design/jail-history.md section 5.4). A failure below overrides
+	// the user was asked (docs/reference/jail-history.md, Concrete gaps closed alongside the record). A failure below overrides
 	// it in the record. Like a failure, it is not audited.
 	if err := r.Store.NoteHookRan(q.ID); err != nil {
 		r.logf("could not record the hook's run on %s: %s", q.ID, termsafe.Visible(err.Error()))

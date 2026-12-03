@@ -363,7 +363,8 @@ The mechanics behind each of these are in
   ⚠ **`LD_LIBRARY_PATH` never names `/lib` or `/usr/lib`** (their glibc crashes older nix binaries with
   `GLIBC_PRIVATE`); FHS libraries reach binaries through nix-ld's path instead
   ([`mise-node-dynamic-linking.md`](docs/reference/mise-node-dynamic-linking.md)).
-- **Skills.** The built-in skills (`configuring-the-jail`, `diagnosing-the-jail`, and the generated
+- **Skills.** The built-in skills (`configuring-the-jail`, `diagnosing-the-jail`,
+  `explaining-what-happened`, and the generated
   `jail-mechanics`, whose `topics/` hold what the briefing's budgeted core points at,
   [`jail-mechanics-skill.md`](docs/reference/jail-mechanics-skill.md#topic-files)) are injected into every
   jail. Priority: **the workspace** < built-in < shared packs < **the conventional local pack**
@@ -434,6 +435,7 @@ Five rules ([design §3](docs/design/security-audit-and-operating-principles.md#
 | Host self-update channels, checks, state and trust boundary | [`self-update.md`](docs/reference/self-update.md) |
 | Loopback-TLS reachability, the witness, its severity rule | [`loopback-tls-reachability.md`](docs/reference/loopback-tls-reachability.md) |
 | Report tiers, the launch stream, why there is no quiet mode | [`report-tiers.md`](docs/reference/report-tiers.md) |
+| Workspace event record, launch id, `yolo history`, `explaining-what-happened` | [`jail-history.md`](docs/reference/jail-history.md) |
 | Terminal color: rich markup, the color gate, the terminal probe, `NO_COLOR` | [`cli-color.md`](docs/reference/cli-color.md) |
 | Program delivery: launchers, evergreen deps, the PATH ruling | [`program-delivery.md`](docs/design/program-delivery.md) |
 | Disk footprint: the housekeeping slot, offered reclaim, `yolo stores`, host-cache aliasing | [`disk-footprint.md`](docs/reference/disk-footprint.md) |

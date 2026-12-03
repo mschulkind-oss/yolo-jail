@@ -49,7 +49,7 @@ was ruled in its owning document ([§8.3](#83-routed-to-boundary-brokermd)).
 **Reads with:** [`README.md`](README.md) (the umbrella and its five rules),
 [`web-request-queue.md`](web-request-queue.md) (the queue whose history and display this bounds),
 [`browser-trust-boundary.md`](browser-trust-boundary.md) (who may connect; this doc decides what
-they see), [`jail-history.md`](../jail-history.md) (the approvals twin and `yolo history`).
+they see), [`jail-history.md`](../../reference/jail-history.md) (the approvals twin and `yolo history`).
 
 ---
 
@@ -79,7 +79,7 @@ redaction and retention, and which completeness claims are honest. It changes no
    [§8.3](#83-routed-to-boundary-brokermd)) and exposed by the queue as `yolo approve --web --ended`.
 
 **Non-goals.** Mutation (the trust boundary's), the jail-side history verb
-([`jail-history.md`](../jail-history.md) owns it), changing audit retention, and any remote or
+([`jail-history.md`](../../reference/jail-history.md) owns it), changing audit retention, and any remote or
 multi-user view.
 
 ## 2. Terms
@@ -89,7 +89,7 @@ multi-user view.
 - **Audit line**: one JSON line in the host's broker audit log, `audit.jsonl` under the same
   directory ([boundary-broker §8](../boundary-broker.md#8-audit)). Evidence, not authority.
 - **Approvals twin**: the jail-readable copy of each request at `<workspace>/.yolo/approvals/<id>.json`
-  ([`jail-history.md`](../jail-history.md)'s term). A wake hint the jail can edit; never authority.
+  ([`jail-history.md`](../../reference/jail-history.md)'s term). A wake hint the jail can edit; never authority.
 - **Observed history**: the queue's in-memory list of what its own snapshots and watch events
   showed ([`web-request-queue.md` §4](web-request-queue.md#4-the-reconcile-rule)).
 - **Push surface** *(coined here)*: one that puts request text in front of a person without that
@@ -120,7 +120,7 @@ ended grants and ended working entries for those 7 days. Default
 [`StateViewWithEnded`](../../../internal/brokerstore/watch.go#L385) (behind `yolo approve --json --ended`)
 includes ended records within that 7-day window along with the store's horizon note.
 `yolo history requests` reads the twin, per workspace, and is not a host authority
-([JH-D2](../jail-history.md#JH-D2)).
+([JH-D2](../../reference/jail-history.md#JH-D2)).
 
 ## 4. Fields per adapter
 
@@ -272,7 +272,7 @@ more.
 **Cross-workspace.** `yolo approve --json` lists every workspace's requests, and the host user may
 see all of them; workspaces are not a privacy boundary between the host user and themselves. They
 are one toward jails: nothing the queue holds is written anywhere a jail can read, which is
-[JH-D4](../jail-history.md#JH-D4)'s rule for the twin.
+[JH-D4](../../reference/jail-history.md#JH-D4)'s rule for the twin.
 
 ## 7. Honest completeness claims
 
@@ -323,7 +323,7 @@ shown here; `yolo audit` on the host has it".
 | **A. `yolo approve --json --ended`** (spelling the owner's): the same state object plus records ended within the store's 7 days, with `answer`, `via`, `until`, `spent_at`, `reason`, `denial_note` added to schema 1 | a week of complete, authoritative store history for every source, from records that exist today | **ruled first ([BB-D113](../boundary-broker.md#BB-D113)) and built** (CLI `848810707`, queue `--web --ended` `744f0845f`): opt-in, additive, no new storage, the store already reads them |
 | **B. Audit events** for grant end, revoke, expiry and working-set changes, and the answer fields on `decision` | history beyond 7 days, bounded by size | **ruled second**, a separate audit-completeness item in [`boundary-broker.md`](../boundary-broker.md) that does not block A; it also makes [boundary-broker §8](../boundary-broker.md#8-audit) true |
 | C. The queue reads `audit.jsonl` itself | everything the audit has | rejected: a second reader of private host state ([`web-request-queue.md` §1](web-request-queue.md#1-scope)) |
-| D. The queue reads the twin | answer and note per workspace | rejected: jail-editable, never authority ([JH-D2](../jail-history.md#JH-D2)) |
+| D. The queue reads the twin | answer and note per workspace | rejected: jail-editable, never authority ([JH-D2](../../reference/jail-history.md#JH-D2)) |
 | E. `yolo audit --json` as the history source, unchanged | full argv for 40 MiB of every workspace | not alone: no ends, revokes or expiries; a later slice may add it behind [§6.1](#61-the-display-ruling-tested)'s masking |
 
 ### 8.3 Routed to boundary-broker.md
@@ -358,7 +358,7 @@ retention ([`store.go`](../../../internal/brokerstore/store.go#L465)).
 The audit is one file for the machine; `--workspace` filters by exact path only. A host view that
 reads it must filter to one workspace by default, label every line with its workspace, and say the
 log is size-bounded ("the oldest line here is from T"). It must never copy lines toward a jail; a
-per-workspace record is the broker writing a new, redacted event ([`jail-history.md` §5.6](../jail-history.md#56-the-trust-boundary)).
+per-workspace record is the broker writing a new, redacted event ([`jail-history.md`](../../reference/jail-history.md#the-trust-boundary)).
 
 ## 9. Privacy notes
 

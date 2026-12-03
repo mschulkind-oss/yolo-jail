@@ -10,7 +10,7 @@ import (
 )
 
 // answer_test.go pins the jail-readable record's account of HOW a request was answered
-// (docs/design/jail-history.md JH-D11): each decision path names its kind and who ran it, a spend
+// (docs/reference/jail-history.md JH-D11): each decision path names its kind and who ran it, a spend
 // says when, a broker's stop says why, and the hook's run is recorded.
 
 // answerFixture is a publishing store on a fresh workspace, at a fixed clock, with an Entries

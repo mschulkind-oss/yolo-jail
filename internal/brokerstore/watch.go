@@ -479,7 +479,7 @@ func (s *Store) RequestSummary(q Request) string {
 }
 
 // SummaryArgv hides option values that commonly carry request bodies, headers, or input paths
-// (docs/design/jail-history.md JH-D4). Exported so broker call events use the exact same
+// (docs/reference/jail-history.md JH-D4). Exported so broker call events use the exact same
 // redactor as the approvals twin.
 func SummaryArgv(argv []string) []string { return summaryArgv(argv) }
 
