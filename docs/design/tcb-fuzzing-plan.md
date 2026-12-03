@@ -2,9 +2,9 @@
 title: "Plan: TCB fuzzing, Phase 1 (v0.22) and Phase 2 (v0.25)"
 date: 2026-12-03
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Task 11: isolate internal/config's TMPDIR so a mutation run of FuzzWorkspacePacks leaves nothing behind; then stamp both documents BUILT"
+next: "Watch fuzz-nightly.yml run in CI once"
 depends-on:
   - tcb-fuzzing.md
 tags: [plan, security, testing, fuzzing, tcb, brokers, confinement, config]
@@ -20,7 +20,7 @@ workflow ([§3](tcb-fuzzing.md#3-corpora-ci-workflow-and-crash-workflow)), the l
 ([§5](tcb-fuzzing.md#5-observable-acceptance)). Decisions [FZ-D1](tcb-fuzzing.md#FZ-D1) to
 [FZ-D3](tcb-fuzzing.md#FZ-D3) are settled; do not re-open them.
 
-**Status:** 2026-12-03, written against `a364a8c74`; re-checked at `5c635deb9`. Tasks 1 to 10 are built: Task 1 `bc6b23d10`, Task 2 `dd94497a5`, Task 3 `3e589dbb4`, Task 4 `da3724683`, Task 5 `541da36a4`, Task 6 `86977b6c7`, Task 7 `9a96ab1c2`, Task 8 `94adecc0d`, Task 9 `34a15fb36`, Task 10 `5d51ec27a`. Task 11, added on the re-check, is not built: a 2-second mutation run of every target passed its oracles, but `FuzzWorkspacePacks` left three empty `yolo-config-tests-home-*` directories in the leak gate's TMPDIR, so the [design's §5](tcb-fuzzing.md#5-observable-acceptance) clause that `just fuzz` exits clean does not hold yet.
+**Status:** BUILT, 2026-12-03, by the commit `test: isolate internal/config's TMPDIR so mutation fuzzing leaves nothing behind`. The 2-second mutation run of every target is now leak-free under `scripts/tmp-leak-gate.py`. `fuzz-nightly.yml` has not yet been watched running in CI.
 
 **Precedence.** The design wins on behavior. The tree wins on fact, for cosmetic drift only. This
 file is advice and is the first thing to be wrong. **Stop and report, do not commit**, when: a new

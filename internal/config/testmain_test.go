@@ -7,6 +7,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
+	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
 // TestMain points HOME at an empty directory for the whole package.
@@ -27,11 +28,16 @@ import (
 // os.Setenv rather than t.Setenv because TestMain has no *testing.T, and the value is
 // process-wide by design: the point is that NO test in this package inherits the real one.
 //
+// It then gives the binary one private TMPDIR (testtmp.Isolate), so a mutation-fuzz worker
+// or helper child that exits or is killed before its own cleanup leaves nothing in the
+// machine's TMPDIR; the parent removes the directory at exit.
+//
 // It also resolves TMPDIR (testsupport.UsePhysicalTempDir) first: the edit-target resolver
 // binds the workspace through filepath.EvalSymlinks, so a fixture minted under macOS's /var
 // (a link to /private/var) never equals the path it reports.
 func TestMain(m *testing.M) {
 	testsupport.UsePhysicalTempDir()
+	release := testtmp.Isolate()
 	home, err := os.MkdirTemp("", "yolo-config-tests-home-")
 	if err != nil {
 		panic("config tests: creating an isolated HOME: " + err.Error())
@@ -48,7 +54,7 @@ func TestMain(m *testing.M) {
 	// (testmainrelease_test.go).
 	packload.ReleaseEmbedded()
 	os.RemoveAll(home)
-	os.Exit(code)
+	os.Exit(release(code))
 }
 
 // TestGitConfigTripwireIsArmedHere pins the TestMain call above: without it a fixture that
@@ -71,3 +77,7 @@ func TestTempDirIsPhysicalHere(t *testing.T) {
 		t.Fatalf("t.TempDir() = %q resolves to %q; this package's TestMain must call testsupport.UsePhysicalTempDir", dir, resolved)
 	}
 }
+
+// TestThisPackageIsolatesTMPDIR fails if TestMain stops calling testtmp.Isolate, which would
+// put every helper child's leftovers back in the machine's TMPDIR.
+func TestThisPackageIsolatesTMPDIR(t *testing.T) { testtmp.RequireIsolated(t) }
