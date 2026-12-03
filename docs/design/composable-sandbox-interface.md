@@ -10,7 +10,7 @@ summary: "Rather than standardizing a cross-project sandbox configuration format
 
 # Composable sandbox boundaries — delegating the wall without unifying the config
 
-**Status:** DECIDED, 2026-12-03 (audited at `1b74a708a`). Design settled and planned against the live tree
+**Status:** 2026-12-03 (audited at `b1718bd46`). Design settled and planned against the live tree
 following correspondence with SandVault's maintainer (Patrick Wyatt) and inspection of SandVault
 `sv2` (`sv2/crates/common/src/policy.rs`, `sv2/agents/claude/agent.toml`, `sv2/browsers/`). Nothing
 built. [OQ-SI1](#OQ-SI1)–[OQ-SI4](#OQ-SI4) are settled 2026-12-03 as designer decisions
@@ -184,10 +184,10 @@ four concrete seams the prototype must check against `sv2`:
 
 ### 3.3 Live-tree seams and couplings to address (2026-12-03 audit)
 
-Auditing the live Go tree (`1b74a708a`) against [SI-D1](#SI-D1)–[SI-D3](#SI-D3) identifies four
+Auditing the live Go tree (`b1718bd46`) against [SI-D1](#SI-D1)–[SI-D3](#SI-D3) identifies four
 concrete seams where external confinement providers currently meet fixed assumptions:
 
-1. **Two-field setup schema (`internal/setup`, `internal/config/setups.go`, `internal/cli/setupcmd.go`):**
+1. **Two-field setup schema and network/runtime registries (`internal/setup`, `internal/setup/network.go`, `internal/config/setups.go`, `internal/cli/setupcmd.go`, `internal/paths/paths.go`):**
    - `setup.Setup` carries only `Confinement` (`podman`, `apple-container`, `seatbelt`, `landlock`,
      `host`) and `RunAs` (`self`, `yolo-account`), and `setup.Decode` refuses any other field.
      `internal/setup` is stdlib-only by design (imported by both `internal/config` and
@@ -196,7 +196,9 @@ concrete seams where external confinement providers currently meet fixed assumpt
      `"external"`) plus optional `Provider` (e.g. `"sandvault"`) and `ProviderBin` string fields
      keeps `internal/setup` stdlib-only while letting `[setups.<name>]` declare an external
      confinement provider cleanly (`setup.Buildable` checks OS support and binary presence on
-     `PATH`).
+     `PATH`). `internal/setup/network.go` (`networkPhrase`, `networkHeadline` /
+     `NetworkModeProblem`) also switches on `Confinement` and needs an explicit `ConfinementExternal`
+     case; `"external"` stays out of `paths.SupportedRuntimes` (container runtimes).
 2. **Unconditional `AgentAutonomy` on `KindGuest` (`internal/render/confinement.go`, `internal/jailcontent/briefing.go`):**
    - `render.ProfileFor(render.KindGuest)` and `jailcontent.ConfinementProfile` / `LaunchProfile`
      (read by both `yolo describe` and the agent briefing header) currently return
@@ -205,10 +207,15 @@ concrete seams where external confinement providers currently meet fixed assumpt
      `AgentAutonomy: true` unless its `Capabilities` descriptor explicitly declares both
      filesystem confinement and credential omission; otherwise the launch refuses autonomous
      posture (or fails closed before rendering/launching).
-3. **Backend dispatch, unified-home gating, and macOS host-side preparation (`internal/cli/run/run.go`, `internal/cli/run/setupgate.go`, `internal/cli/run/macosuserarm.go`, `internal/cli/run/unifyhome.go`):**
+3. **Pre-dispatch container guards, backend dispatch, unified-home gating, and macOS host-side preparation (`internal/cli/run/run.go`, `internal/cli/run/srcskew.go`, `internal/cli/run/setupgate.go`, `internal/cli/run/macosuserarm.go`, `internal/cli/run/unifyhome.go`):**
    - `internal/cli/run/run.go` dispatches on `rt := o.Setup.Backend()` between `"macos-user"` and
      container runtimes (`"podman"` / `"container"`), while `internal/macosuser` couples host-side
-     preparation to `sandbox-exec` / `dscl` execution.
+     preparation to `sandbox-exec` / `dscl` execution. Several pre-dispatch `rt != "macos-user"`
+     guards in `run.go` (`!repoRootOK` flake-root refusal, `--dry-run` refusal, container
+     source-skew check in `srcskew.go`, `cname`-keyed `armLaunchGuard`, plus `o.Update` handling)
+     treat every non-`"macos-user"` backend as a container runtime and must gate on container
+     backends (not `rt != "macos-user"`) so `"external"` reaches its arm cleanly without requiring
+     a container flake root.
    - `unifyHome` gates cross-account sharing on `isYoloAccountSetup(o.Setup)` (currently
      `ConfinementSeatbelt && RunAsYoloAccount`). Because `sv2` runs under a separate sandbox user
      account on macOS, an external `KindGuest` setup must either defer `unifyHome` like
@@ -240,10 +247,10 @@ steps:
 | Step | Scope | Key files | Verification |
 | :--- | :--- | :--- | :--- |
 | **P0** | macOS host prototype against real `sv2` measuring [§3.2](#32-friction-points-to-verify-in-the-sv2-prototype)'s four friction points | Throwaway prototype script + recorded findings in [§3.2](#32-friction-points-to-verify-in-the-sv2-prototype) | Confirm raw exec mode (no double flag injection), per-launch loopback port grant, `<workspace>/.yolo/setups/<name>/home/` (+ `unified-home` if shared) + `.endpoint` ACL crossing, and ephemeral policy/CLI flags; record `sv2` minimum version or upstream requests. |
-| **S1.1** | External setup schema and `yolo setup` / `config` support | `internal/setup/{setup,builtins,select}.go`, `internal/config/setups.go`, `internal/cli/setupcmd.go`, `internal/cli/run/setupgate.go` | Unit tests for `setup.Decode` (`confinement = "external"`, `provider`, optional `provider_bin`), `Kind() == KindGuest`, `Backend() == "external"`, `setup.Buildable` OS/binary refusals, project-scope refusal of `[setups.*]`, and `yolo setup list`/`show`. |
+| **S1.1** | External setup schema and `yolo setup` / `config` support | `internal/setup/{setup,builtins,select,network}.go`, `internal/config/setups.go`, `internal/cli/setupcmd.go`, `internal/cli/run/setupgate.go` | Unit tests for `setup.Decode` (`confinement = "external"`, `provider`, optional `provider_bin`), `Kind() == KindGuest`, `Backend() == "external"`, `network.go` handling, `setup.Buildable` OS/binary refusals, project-scope refusal of `[setups.*]`, and `yolo setup list`/`show`. |
 | **S1.2** | Provider-neutral confinement contract and fail-closed capability gate | `internal/extconfinement/{provider,capabilities,validate,mock}.go` | Unit tests verifying `ValidateGrants` fails closed when a provider omits `FilesystemConfinement` or `CredentialOmission` (refusing `AgentAutonomy`), or omits `ReadOnlyPaths`, `CustomHome`, `CustomEnv`, or `LoopbackPorts` when requested by config/packs. |
 | **S1.3** | Concrete `sv2` driver adapter | `internal/extconfinement/sandvault/adapter.go` | Unit tests with fake `sv2` binary checking `--version` floor refusal, CLI flag + ephemeral env-file assembly (asserting zero secrets/tokens on argv per [SI-D2](#SI-D2)), and exit-code/signal propagation. |
-| **S1.4** | `internal/cli/run` external arm + loophole routing + `yolo describe` / `yolo check` integration | `internal/cli/run/{run,externalarm,unifyhome}.go`, `internal/jailcontent/briefing.go`, `internal/loopholes/{guestrun,runtime}.go`, `internal/cli/describe.go`, `internal/cli/check/{probes,served}.go` | Unit tests using the mock provider verifying config-change approval, pack staging, `<workspace>/.yolo/setups/<name>/home/` + `unifyHome` gating, broker startup + `.endpoint` delivery, non-container loophole routing (`MountsNothing`), `setup.LaunchDisclosure`, capability refusals, and clean broker teardown (zero `TMPDIR` leaks under `scripts/tmp-leak-gate.py`). |
+| **S1.4** | `internal/cli/run` external arm + loophole routing + `yolo describe` / `yolo check` integration | `internal/cli/run/{run,externalarm,unifyhome}.go`, `internal/jailcontent/briefing.go`, `internal/loopholes/{guestrun,runtime}.go`, `internal/cli/describe.go`, `internal/cli/check/{probes,served}.go` | Unit tests using the mock provider verifying pre-dispatch container-only guards skip `"external"` (no flake-root requirement), config-change approval, pack staging, `<workspace>/.yolo/setups/<name>/home/` + `unifyHome` gating, broker startup + `.endpoint` delivery, non-container loophole routing (`MountsNothing`), `setup.LaunchDisclosure`, capability refusals, and clean broker teardown (zero `TMPDIR` leaks under `scripts/tmp-leak-gate.py`). |
 | **S1.5** | End-to-end macOS verification with real `sv2` | `internal/extconfinement/sandvault/` + manual/CI macOS run | End-to-end launch on macOS delegating confinement to `sv2`: verifies brokered `git`/`gh` loopback reachability via `.endpoint` ACLs, per-setup home isolation, and truthful briefing/autonomy posture. |
 
 ---
