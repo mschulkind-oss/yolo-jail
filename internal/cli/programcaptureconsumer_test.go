@@ -157,7 +157,7 @@ func TestSelectedNPMGeneratedLegacyConsumerClaimsItsJailStartCheck(t *testing.T)
 	}
 	// No ProgramCapturesEnv: this is the real generated launcher’s ordinary installer
 	// route, so what that route records stays covered by an actual consumer. It records the per-start
-	// claim marker (docs/design/launcher-update-per-jail-start.md LU-D1, LU-D9), not an hourly stamp; the
+	// claim marker (docs/reference/launcher-update-per-jail-start.md LU-D1, LU-D9), not an hourly stamp; the
 	// boot's jail-start record, which only the boot writes, is the fixture's.
 	const startID = "0123456789abcdef0123456789abcdef"
 	startRecord := filepath.Join(home, filepath.FromSlash(entrypoint.JailStartRel))

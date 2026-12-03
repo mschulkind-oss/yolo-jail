@@ -144,7 +144,7 @@ chmod +x "$HOME/.local/bin/` + bin + `"
 		t.Fatal(err)
 	}
 
-	// The check is once per jail start (docs/design/launcher-update-per-jail-start.md): the first
+	// The check is once per jail start (docs/reference/launcher-update-per-jail-start.md): the first
 	// run installs, and removing the check marker it may have claimed makes the second run, the
 	// same start's first CHECK, the update. The boot's jail-start record is left alone, since a
 	// launcher that finds none checks nothing.

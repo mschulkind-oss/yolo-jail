@@ -11,7 +11,7 @@ import (
 
 // npmlauncherjailstart_test.go pins the npm launcher's update rule: an UNPINNED program is
 // checked ONCE PER JAIL START, at its first invocation, and never by a clock
-// (docs/design/launcher-update-per-jail-start.md, LU-D1..D10).
+// (docs/reference/launcher-update-per-jail-start.md, LU-D1..D10).
 //
 // The check is a CLAIM: the launcher creates <state>/launch-checks/<bin>.<id> with noclobber
 // (O_EXCL), where <id> is the jail-start record the boot wrote. The creator checks; every other

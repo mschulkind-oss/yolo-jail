@@ -97,7 +97,7 @@ up surface prose and verbose launch logs.
     establish one predictable update matrix across `yolo`, Nix/OCI image, `mise`, pack programs/`host_floor`,
     and git packs/extensions, paired with trace-driven cold/warm startup caching building on
     [startup tracing](../design/startup-tracing.md) ([plan](../design/startup-tracing-plan.md)),
-    [launcher updates per jail start](../design/launcher-update-per-jail-start.md), and
+    [launcher updates per jail start](../reference/launcher-update-per-jail-start.md), and
     [host floor update cadence](../design/host-floor-update-cadence.md).
 
 12. [Anti-slop Layer 1 — surface UX, prose, and launch logging](../design/anti-slop-and-test-overhaul.md) —
@@ -345,8 +345,8 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [secret env scoping](../reference/providers.md#the-two-env-sets-public-and-private)'s macos-user rows;
     [every launch checks the latest / local pack clones](../reference/local-pack-clones.md#unverified-on-macos)'s Mac witnesses
     (all code slices 1–7 and Nov 27–Dec 1 follow-ups are built);
-    [launcher updates once per jail start](../design/launcher-update-per-jail-start.md)'s Slice 7 Mac witnesses
-    (all code slices 0–6 are built);
+    [launcher updates once per jail start](../reference/launcher-update-per-jail-start.md#unverified-on-macos)'s
+    Mac witnesses (graduated to reference; all code slices built);
     [Mac fork build `node_floor` parity (`FP-D26`)](../reference/forked-programs-as-packs.md#FP-D26)'s sealed-profile `mise` install (reversible by the owner); and
     [the patched fork's remaining verification](../reference/patched-forks.md#14-unbuilt-and-unmeasured), with the
     maintainer's test of the migration kit.

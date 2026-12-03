@@ -632,7 +632,7 @@ declines to exist.
 
 Version selectors decide whether the launcher polls. **No selector means `@latest`**, which
 the launcher re-checks against the registry once per jail start, at the program's first
-invocation ([why](../design/launcher-update-per-jail-start.md)) — so an unversioned declaration changes what runs with nobody present. **A selector turns that poll off**: the registry's
+invocation ([why](launcher-update-per-jail-start.md)) — so an unversioned declaration changes what runs with nobody present. **A selector turns that poll off**: the registry's
 `latest` is not an answer to a declaration that named its own version, and for a tag or a
 range it would never compare equal, so polling would reinstall at every jail start forever. A pinned
 launcher compares the recorded spec against the declared one, offline, so moving a pack from
@@ -675,7 +675,7 @@ It is an object: `argv`, the program's own argv with the bin omitted, and `lock`
 home-relative lock directory whose parent is the store the refresh writes. Pi declares
 `{"argv": ["update", "--extensions"], "lock": ".pi/.yolo-update.lock"}`, its workspace's own
 state. The launcher runs it right before the exec, once per jail start at the first invocation
-([why](../design/launcher-update-per-jail-start.md)), and only when
+([why](launcher-update-per-jail-start.md)), and only when
 `agent_updates` lets the pack move. When `agent_updates` gives the pack `"next-launch"`, the
 launcher instead starts the same refresh as a detached job and execs at once, so what it installs
 is the next launch's; a launch whose `due_on_change` content is new still refreshes first
@@ -695,7 +695,7 @@ excludes, which for pi are one workspace's
 `~/.cache`, before 2026-10-05). A relaunch writes a new id and so makes the refresh due again.
 `yolo host -- <bin>` runs it too, before its own exec, against whichever copy it starts (the
 floor's, one on the launch PATH, or a path given), under the host floor's own hourly rule
-(a host has no jail start; [LU-D11](../design/launcher-update-per-jail-start.md#decision-ledger)), `due_on_change` and
+(a host has no jail start; [LU-D11](launcher-update-per-jail-start.md#LU-D11)), `due_on_change` and
 `agent_updates`. Its stamp and its lock there are the host floor's own, a `flock` under the floor
 prefix, never `lock`: that names the jails' store, which a host program does not write
 ([HP-D19](host-agent-environment.md#HP-D19)). A `yolo host` inside a jail leaves it to

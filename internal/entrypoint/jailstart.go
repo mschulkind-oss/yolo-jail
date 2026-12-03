@@ -1,6 +1,6 @@
 package entrypoint
 
-// jailstart.go is the boot's JAIL-START RECORD (docs/design/launcher-update-per-jail-start.md,
+// jailstart.go is the boot's JAIL-START RECORD (docs/reference/launcher-update-per-jail-start.md,
 // LU-D3, LU-D4, LU-D6): one random id, written whole by the boot step write_jail_start, that the
 // launchers read to decide whether a program has had its update check "since this jail started".
 //

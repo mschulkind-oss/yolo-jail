@@ -1,7 +1,7 @@
 package entrypoint
 
 // prelaunchrefreshstart_test.go runs the pre-launch refresh's PER-JAIL-START due rule
-// (docs/design/launcher-update-per-jail-start.md, LU-D8): the refresh is due when watched content
+// (docs/reference/launcher-update-per-jail-start.md, LU-D8): the refresh is due when watched content
 // is unseen, or when this jail start has no <bin>.stamp.<id>. No wall clock decides anything.
 // Same fake program and probe as prelaunchrefresh_test.go: no network, no agent.
 

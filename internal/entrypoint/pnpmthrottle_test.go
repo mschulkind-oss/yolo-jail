@@ -10,7 +10,7 @@ import (
 )
 
 // pnpmthrottle_test.go pins what the pnpm launcher's retry marker (pnpm.failed.<id>, one per jail
-// start; docs/design/launcher-update-per-jail-start.md LU-D7) records: a failed install, and
+// start; docs/reference/launcher-update-per-jail-start.md LU-D7) records: a failed install, and
 // nothing else. It touched its stamp after a successful install too, so a pnpm removed after its
 // install was not installed again, and the run said its install had failed, which was false. A
 // failed install is retried at the next jail start, never on a clock.

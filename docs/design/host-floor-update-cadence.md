@@ -13,12 +13,12 @@ next: "Rule OQ-HF1 and OQ-HF2; the clock-free part (delete the hourly gate, chec
 **Status:** 2026-12-02 (audited against `d72cde4d7`). Nothing built; [OQ-HF1](#OQ-HF1) and [OQ-HF2](#OQ-HF2) await owner ruling ([Appendix A](#appendix-a-evidence)); no timing here is measured.
 
 > **In short.** The owner's rule for launchers is "check once per start; relaunching is how you pick up a new
-> version" ([LU-D1](launcher-update-per-jail-start.md#decision-ledger)). The host has no jail start, so its start is the
+> version" ([LU-D1](../reference/launcher-update-per-jail-start.md#LU-D1)). The host has no jail start, so its start is the
 > top-level `yolo host --` launch: it asks every program once, all at once under one short deadline, and a launch
 > nested inside it asks nothing.
 
 **Why it matters.** `yolo host -- claude` right after a release still runs the old version for up to an hour, while a jail
-launcher and the pack check already follow the ruling ([LU-D11](launcher-update-per-jail-start.md#decision-ledger)).
+launcher and the pack check already follow the ruling ([LU-D11](../reference/launcher-update-per-jail-start.md#LU-D11)).
 
 **The shape.** A **host start** ([Vocabulary](#vocabulary)) gates one **check phase**; what the phase finds is acted on
 under the program's own lock. No clock decides anything.
@@ -29,7 +29,7 @@ under the program's own lock. No clock decides anything.
 
 **Needs your ruling:** [OQ-HF1](#OQ-HF1), [OQ-HF2](#OQ-HF2).
 
-**Reads with:** [`launcher-update-per-jail-start.md`](launcher-update-per-jail-start.md) (the rule this carries to the host),
+**Reads with:** [`launcher-update-per-jail-start.md`](../reference/launcher-update-per-jail-start.md) (the rule this carries to the host),
 [`local-pack-clones.md`](../reference/local-pack-clones.md) (the pack check, which owns the sibling branch refresh and the probe-and-deadline
 shape reused here), [`host-agent-environment.md`](../reference/host-agent-environment.md#HP-D13) (the floor and the rows this
 changes), [`program-delivery.md`](program-delivery.md#PD-NF3) (the failure rules).
@@ -70,7 +70,7 @@ puts a wrapper first is NOT MEASURED.
 ## Vocabulary
 
 - **Host start** *(coined here)*: a `yolo host --` launch, or a `yolo host apply --assert`, that is not nested in another.
-  It is the host's counterpart of a [jail start](launcher-update-per-jail-start.md#vocabulary).
+  It is the host's counterpart of a [jail start](../reference/launcher-update-per-jail-start.md#vocabulary).
 - **Nested launch** *(coined here)*: a `yolo host --` run by a process that descends from a host start still running
   ([OQ-HF1](#OQ-HF1) decides whether the distinction exists).
 - **Check phase** *(coined here)*: the one step of a host start in which every evergreen-eligible program is asked
@@ -135,7 +135,7 @@ Today's wording lacks the next step on the first row ([happy-path-principle.md](
 
 ### The pre-launch refresh
 
-`pi update --extensions` follows the same start rule, so the host and the jail agree ([LU-D8](launcher-update-per-jail-start.md#decision-ledger)).
+`pi update --extensions` follows the same start rule, so the host and the jail agree ([LU-D8](../reference/launcher-update-per-jail-start.md#LU-D8)).
 It is due at a start; it is also due when a watched file holds content no refresh has succeeded with, **at a start only**: a
 nested launch never refreshes, so a refresh that fails on new content is retried at the next start and not at every launch, as
 [XB-D26](pi-extension-store-builds.md#XB-D26) rules for the jail. Its `refresh/<bin>.stamp` file has no reader and goes; `<bin>.seen/`
@@ -210,7 +210,7 @@ Every row must fail if its production call site is deleted, and none waits on a 
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| HF-D1 | **Owner ruling (standing).** The owner, 2026-11-23 ([`launcher-update-per-jail-start.md`](launcher-update-per-jail-start.md#the-ruling)): *"We drop the hourly throttle entirely… We want the updates when the updates come out as long as the check is not expensive."* And: *"yes, only update at first jail launch. relaunch is how you pick up changes."* The host floor's evergreen poll and pre-launch refresh are the part not yet built ([LU-D11](launcher-update-per-jail-start.md#decision-ledger)) | 2026-11-23 | [What exists today](#what-exists-today) | no |
+| HF-D1 | **Owner ruling (standing).** The owner, 2026-11-23 ([`launcher-update-per-jail-start.md`](../reference/launcher-update-per-jail-start.md#the-ruling)): *"We drop the hourly throttle entirely… We want the updates when the updates come out as long as the check is not expensive."* And: *"yes, only update at first jail launch. relaunch is how you pick up changes."* The host floor's evergreen poll and pre-launch refresh are the part not yet built ([LU-D11](../reference/launcher-update-per-jail-start.md#LU-D11)) | 2026-11-23 | [What exists today](#what-exists-today) | no |
 | HF-D2 | *Designer decision, reversible (owner may overturn).* `DefaultUpdateInterval`, `Floor.UpdateInterval`, the gate on `checked` and `refreshDue`'s age test are deleted, and no constant replaces them. `checked` stays in record schema 1, written by the install only and read by nothing: no schema bump, and an older yolo that still gates on it only polls more | 2026-11-27 | [The failure rule](#the-failure-rule) | no |
 | HF-D3 | *Designer decision, reversible (owner may overturn).* The poll takes no lock; the act takes it without waiting and re-reads the record under it. The stamp-first rule and its two take-backs are deleted | 2026-11-27 | [The act](#the-act-under-the-lock) | no |
 | HF-D4 | *Designer decision, reversible (owner may overturn).* One concurrent check phase under one 8 s deadline (`FloorCheckDeadline`); a launch's later `Ensure` consumes the verdict. Without it, deleting the gate makes a launch run every poll serially at up to 60 s each | 2026-11-27 | [The check phase](#the-check-phase) | no |

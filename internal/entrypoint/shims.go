@@ -1142,8 +1142,8 @@ const (
 )
 
 // checkClaimDeclShell is the declarations both launcher templates share for the per-jail-start
-// check claim (docs/design/launcher-update-per-jail-start.md).
-const checkClaimDeclShell = `# THE CHECK IS ONCE PER JAIL START, not once an hour (docs/design/launcher-update-per-jail-start.md).
+// check claim (docs/reference/launcher-update-per-jail-start.md).
+const checkClaimDeclShell = `# THE CHECK IS ONCE PER JAIL START, not once an hour (docs/reference/launcher-update-per-jail-start.md).
 # JAIL_START_FILE holds the id the boot's write_jail_start wrote; the check is CLAIMED by creating
 # CHECK_DIR/<bin>.<id> with noclobber (O_EXCL), so the creator checks and every other invocation of
 # this start runs the installed version at once. Read with "$(<file)": a bash builtin that works

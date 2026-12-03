@@ -15,7 +15,7 @@ import (
 
 // nativelauncherjailstart_test.go pins the NATIVE launcher's update rule: an unfrozen program is
 // checked ONCE PER JAIL START, at its first invocation, and never by a clock
-// (docs/design/launcher-update-per-jail-start.md, LU-D1..D10, slice 2). It is the native twin of
+// (docs/reference/launcher-update-per-jail-start.md, LU-D1..D10, slice 2). It is the native twin of
 // npmlauncherjailstart_test.go and takes the same table of cases over the pack's update verb and
 // the vendor installer re-run, the two acts a native launcher has.
 //

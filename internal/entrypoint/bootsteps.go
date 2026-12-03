@@ -273,7 +273,7 @@ func bootSteps() []bootStep {
 			notContainer: "the container's home tiers are the launcher's bind mounts",
 		},
 		{
-			// THE JAIL-START RECORD (jailstart.go, docs/design/launcher-update-per-jail-start.md):
+			// THE JAIL-START RECORD (jailstart.go, docs/reference/launcher-update-per-jail-start.md):
 			// one fresh id per run of the jail's own boot, which the launchers key their
 			// once-per-start update check on. Above every generator and every program install, and AFTER darwin_home_layout (which
 			// refuses a real ~/.local it did not lay: the record lives under it), so no launcher invocation of this start can meet the previous start's id. Not a

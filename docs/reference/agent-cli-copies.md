@@ -221,7 +221,7 @@ it, so the two cannot drift — a change to newest-wins moves the reap set in th
 > materialize is a *miss* and a miss falls through to the installer. A rollback target in the store
 > has nowhere to be used: the store is not a version history, and a materialized older version is
 > updated by evergreen at the next jail start anyway (the launcher checks once per jail start,
-> [LU-D1](../design/launcher-update-per-jail-start.md#decision-ledger)).
+> [LU-D1](launcher-update-per-jail-start.md#LU-D1)).
 
 Each reaped entry's capture manifest is kept — it sits beside the tree, not in it — so drift
 comparison survives a reap for kilobytes.

@@ -660,7 +660,7 @@ The refresh runs inside the generated launcher, strictly before the exec:
    update-check marker. A relaunch of the jail writes a new id, so the next first pi invocation
    refreshes again; no decision reads a clock. A changed package list is due at once: the refresh
    declares `due_on_change` on `.pi/agent/settings.json`, keyed on content. With no jail-start record
-   (an older boot, a failed write) only changed content refreshes. Why: [the per-jail-start design](../design/launcher-update-per-jail-start.md).
+   (an older boot, a failed write) only changed content refreshes. Why: [the per-jail-start reference](launcher-update-per-jail-start.md).
 2. **The policy gate.** `agent_updates` off for `pi` skips it unconditionally (PE8). Under
    `"agent_updates": { "pi": "next-launch" }` the once-per-start refresh runs as a detached job behind pi, so
    pi does not wait and the next launch runs what it installed; a launch whose settings content is
