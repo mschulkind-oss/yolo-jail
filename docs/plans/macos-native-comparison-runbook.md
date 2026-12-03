@@ -303,7 +303,7 @@ The `config.jsonc` written above is the disposable account's; remove it after th
 
 ### Capture compatibility context
 
-Answers [OQ-MT8](../design/macos-native-tls.md#OQ-MT8), the native half of the [capture context plan](../design/native-capture-compatibility-context-plan.md). The capture runs Copilot's vendor installer once against an empty home; no login, prompt or API request follows.
+Answers [OQ-MT8](../design/macos-native-tls.md#OQ-MT8), the native half of the [capture compatibility context](../reference/install-capture.md#capture-compatibility-context). The capture runs Copilot's vendor installer once against an empty home; no login, prompt or API request follows.
 
 ```zsh
 printf '{"runtime": "macos-user", "packs": ["copilot"]}\n' >"$W/yolo-jail.jsonc"

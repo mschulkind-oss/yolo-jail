@@ -30,7 +30,10 @@ Linux only, against temp directories standing in for the two macOS homes. UNMEAS
 `macos-user` launch materializing from the staged store ([H4](#h4)), the Seatbelt denial probe
 during a capture ([the Mac checks](#mac-checks)), and uid mapping on a real rootless host. Graduated
 from `docs/plans/install-capture.md`, deleted in `dffa38006`, whose own status line called it "not a graduation candidate
-until a Mac has run H4"; that run is carried here as an owed check rather than a gate.
+until a Mac has run H4"; that run is carried here as an owed check rather than a gate. The
+[`macos-user` capture compatibility context](#capture-compatibility-context) was folded in from
+`docs/design/native-capture-compatibility-context-plan.md` (verified against `d6e0b8df6`;
+measured natively on macOS 2026-10-29 in [`macos-native-tls.md`](../design/macos-native-tls.md#OQ-MT8)).
 
 **Install capture** runs a vendor installer once, in a throwaway jail, records what it left in
 the home (the **delta**), and files that delta in a machine-wide content-addressed store. From then
@@ -341,6 +344,22 @@ shared sandbox home is denied for the duration.
   takes the home as a parameter), because the generated launcher exists only in a home the darwin
   bootstrap rendered. `TestCapturePlanRefusesTheSharedHome` fails if a capture plan points at the
   shared home.
+- <a id="capture-compatibility-context"></a>**The capture owns its resolved compatibility context.**
+  Before calling `buildBootstrapEnv`, `buildCapturePlanAt` strips any incoming
+  `YOLO_MACOS_USER_TMPDIR_CONTEXT` (`paths.MacosUserTmpdirContextEnv`) from a copy of
+  `opts.SandboxEnv` (leaving the caller's map untouched) and composes a capture-owned
+  `SandboxTmpdirValidationContext` using the launch's existing JSON carrier
+  (`MarshalSandboxTmpdirValidationContext`), with `Workspace` set to `stagingRoot` and `Home` set
+  to `stagingHome`. The same JSON value rides both `BootstrapArgv` (so the generated launcher
+  evaluates this capture's policy) and the driver's `EnvFileContent`. Self mode carries its
+  resolved `DarwinUserTempDir` and `SharedTmp` profile grants; account mode names
+  `accountCaptureTempRoot` (`/private/var/folders`) and `SharedTmp: true` matching
+  `SeatbeltCaptureProfile`'s `(allow default)` grants, never the owner's temp dir
+  ([`MMP-D36`](../design/macos-user-model-plan.md#MMP-D36)). Unknown capture modes are not
+  defaulted through `captureRunAs`'s account fallback, and a marshal failure omits the variable,
+  so either fails closed with `invalid macos-user launch context`. Pinned by
+  `TestCapturePlanCompatibilityOwnsItsResolvedContext`
+  (`internal/macosuser/capturecompatibility_test.go`).
 
 ### The relocation record and the rewrite
 
@@ -518,6 +537,10 @@ Their reaps follow the same complement rule, so a fork's newest build per source
   one absolute reference, the launcher symlink, and no reference to the home in any file.
   INFERRED for the Mac: the darwin binary is also downloaded, so it cannot carry the staging home
   unless the installer writes it into a file.
+- **Native `macos-user` capture compatibility context** (2026-10-29, macOS,
+  [`OQ-MT8`](../design/macos-native-tls.md#OQ-MT8), `662d9103b` and `f44d66d64`): a native
+  `yolo capture copilot` carried a valid launch context (no `invalid macos-user launch context`)
+  and reached the intended 1.0.93+ compatibility refusal rather than a version-probe parse error.
 - **Uid mapping is owed one confirmation on a real rootless host.** A nested jail runs
   `--userns=host`, so mode bits, `nlink` and the admit rename are unseen there (see AGENTS.md's
   carve-outs). No part of capture falls into the host-loopback carve-out: a capture needs egress,
@@ -594,3 +617,4 @@ Verified at `8e65f3444`. The prose above explains what each is for.
 | Host-capture origin mark | `+host` suffix on the platform | `cli.hostOriginMark` |
 | `macos-user` capture staging | `/Users/Shared/yolo-captures` | `macosuser.CaptureRootDefault` |
 | `macos-user` staged store | `/Users/Shared/yolo-staged/captures` | `macosuser.StagedCapturesRoot`, `macosuser.StagingRoot` |
+| `macos-user` capture compatibility context | `YOLO_MACOS_USER_TMPDIR_CONTEXT`; account temp root `/private/var/folders` | `paths.MacosUserTmpdirContextEnv`, `macosuser.accountCaptureTempRoot` |
