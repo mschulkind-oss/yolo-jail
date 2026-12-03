@@ -88,7 +88,7 @@ type Spec struct {
 	Prefer map[string]string
 	// Overrides maps a top-level entry name to an unconditional absolute target path, even when
 	// the target does not exist yet (e.g., a host-managed credential view file that the agent's
-	// first login will create; docs/design/universal-login-sharing.md ULS-D1). Applied after
+	// first login will create; docs/reference/agent-credentials.md, ULS-D1). Applied after
 	// Names and Prefer, and skipped if the entry is in Rendered.
 	Overrides map[string]string
 	// Rendered are the files the caller renders itself, as slash-separated paths relative to

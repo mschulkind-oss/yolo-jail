@@ -318,7 +318,7 @@ var knownReleaseBreaks = []knownReleaseBreak{
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
 		repair: dropKey("update_probes")},
 	// Measured against v0.20.1 on 2026-12-02: pi declares `host_view` on its
-	// `shared_credentials` hook (docs/design/universal-login-sharing.md ULS-D1) and
+	// `shared_credentials` hook (docs/reference/agent-credentials.md, ULS-D1) and
 	// `[[directory]]` entries for its agent directory map (docs/design/agent-directory-map.md
 	// AM-D29). v0.20.1's reader skips the hook with an unknown field and skips the unknown
 	// `directory` kind; an old jail keeps its staged tree on attach, and a fresh launch uses

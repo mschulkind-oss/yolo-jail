@@ -943,7 +943,7 @@ func HostAgentStoreDir(pack string) string {
 }
 
 // hostCredLocksLeaf is the host-only lock directory for non-brokered host credential views
-// (docs/design/universal-login-sharing.md §4.2, ULS-D1). Never mounted by any jail, and a
+// (docs/reference/agent-credentials.md, ULS-D1). Never mounted by any jail, and a
 // dedicated leaf under GlobalStorage rather than state/ (which is the loophole state root).
 const hostCredLocksLeaf = "host-cred-locks"
 

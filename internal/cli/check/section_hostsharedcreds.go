@@ -14,7 +14,7 @@ import (
 
 // sectionHostSharedCredentials reports `host_shared_credentials` and which selected packs
 // declare a `host_view` (or use the brokered Claude host view) versus `shared_credentials`
-// packs that do not yet declare a `host_view` (docs/design/universal-login-sharing.md §4.3, ULS-D2).
+// packs that do not yet declare a `host_view` (docs/reference/agent-credentials.md, ULS-D2).
 func (o *Options) sectionHostSharedCredentials(r *reporter) {
 	if o.inJail() || !o.selectedPacksKnown {
 		return

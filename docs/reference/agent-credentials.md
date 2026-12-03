@@ -19,6 +19,15 @@ covers:
   - internal/config/userlayer.go
   - internal/cli/host.go
   - internal/config/hostfiles.go
+  - internal/config/hostsharedcredentials.go
+  - internal/config/validate.go
+  - internal/cli/hostcredview.go
+  - internal/cli/hostclaudeview.go
+  - internal/cli/hostsessionhome.go
+  - internal/cli/check/section_hostsharedcreds.go
+  - internal/packdecl/hostview.go
+  - internal/sessionhome/sessionhome.go
+  - packs/pi/pack.toml
   - internal/entrypoint/sharedlink.go
   - internal/entrypoint/identity.go
   - internal/broker/
@@ -66,7 +75,13 @@ ledger moved whole into [the SSO-backed Bedrock section](#sso-backed-bedrock-cre
 with short entries for [the options weighed](#sso-options) and
 [the credential-chain order](#sso-chain-order). The same day the rule for
 [relative `env_sources` paths](#where-a-relative-env_sources-path-resolves) moved in from its own
-reference, re-verified against the current source.
+reference, re-verified against the current source. On 2026-12-03 (verified against `d6e0b8df6`),
+the universal login sharing design (`universal-login-sharing.md`) graduated into
+[Managed host credential views](#managed-host-credential-views-host_shared_credentials) and
+[Why it's this way](#why-its-this-way) ([`ULS-D1`](#ULS-D1)–[`ULS-D3`](#ULS-D3) /
+[`OQ-ULS1`](#OQ-ULS1)–[`OQ-ULS3`](#OQ-ULS3)): unit tests are
+MEASURED; live `yolo host -- pi` and `yolo host -- claude` login/refresh turns against a real
+provider on a real host remain UNMEASURED.
 
 yolo-jail's credential story is **structural, not a policy one**: host credentials are
 *physically absent* from the jail, and the only credentials an agent can reach are ones a human
@@ -89,6 +104,7 @@ enumeration of those channels and of what each one does and does not carry.
 | The AWS credential service and its jail adapter | `internal/awsauth` (mint, cache, lock, narrowing), `internal/awsauthdaemon`, `internal/awscredadapter`; the pack is `packs/aws-auth` |
 | The pack-declared override rule the AWS pointer uses | `internal/packdecl` (`EnvOverride`), `internal/packload` (`EnvOverrideFindings`) |
 | The shared-credentials symlink | `internal/entrypoint` (`linkThroughShared`, applied through the `shared_credentials` hook) |
+| Managed host credential views (`host_shared_credentials`, `host_view`) | `internal/config/hostsharedcredentials.go`, `internal/config/validate.go`, `internal/packdecl/hostview.go`, `internal/sessionhome/sessionhome.go`, `internal/cli/hostcredview.go`, `internal/cli/hostclaudeview.go`, `internal/cli/hostsessionhome.go`, `internal/cli/check/section_hostsharedcreds.go` |
 | The jail-facing hop for a host daemon | `internal/svcendpoint` (`ServeFrontWithOptions`) |
 | The `macos-user` Seatbelt profile | `internal/macosuser` (`seatbelt.go`) |
 | Which jail daemons the `macos-user` guest runs | `internal/loopholes` (`JailDaemonsRunIn`) |
@@ -1390,6 +1406,132 @@ Every ruling and implementation decision behind this section, moved whole from t
 | <a id="SSO-D4"></a>SSO-D4 | *Implementation decision.* **The region comes with the credential.** A nested agent whose pointer is inherited, whose provider names no region and to which no region variable is delivered, gets the first of its platform's region variables (`AWS_REGION`, `AWS_DEFAULT_REGION`) set in the launching environment, before the region file is read, and the launch prints a `Region:` line naming the launching jail's variable. It is the region fill's own rule, that a credential's region is the one belonging to where the credential came from ([`bedrock-plumbing.md` BR-D21](../design/bedrock-plumbing.md#BR-D21)), applied to an inherited credential; without it, a launching jail's `AWS_REGION` reached the nested agent by no channel and refused the launch. A provider's own region, or one delivered another way, still wins | 2026-10-06 | SSO-D2 | 2026-10-06: pinned by `TestANestedPodmanLaunchInheritsTheLaunchingJailsPointer`; the nested shell smoke did not exercise a credential fetch or verify a live AWS region. |
 | <a id="SSO-D5"></a>SSO-D5 | *Implementation decision.* **A nested launch's fetched model list fails as a real fetch failure does.** The [fetched list](../design/model-lists-and-pickers.md#16-decision-ledger) is listed with the host service's own credential, which no jail may spend, and the inherited credential is narrowed to invoking models and carries no permission to list them; the launch starts no service to ask. So the launch does not ask: the answer is `the fetch failed: this nested launch takes its aws-auth credentials from the launching jail, narrowed by the host, which carry no permission to list models, ...`, and every consequence is a real failure's: an agent with nothing else to start on is refused with the ways to supply a list, and the bridge's note is printed | 2026-10-06 | SSO-D2 | 2026-10-06: `composeFetchedLists`, pinned by `TestANestedLaunchsModelListFetchFailsAsARealFetchFailure` |
 
+### Managed host credential views (`host_shared_credentials`)
+
+Four shipped packs share an agent-native model credential across every jail on a machine through a
+pack-declared `scope = "machine"` `state` directory (`paths.GlobalHome()`,
+`<GlobalStorage>/home/<shared-dir>`) plus a `shared_credentials` hook
+(`packs/claude/pack.toml`: `.claude-shared-credentials` ← `.claude/.credentials.json`;
+`packs/agy/pack.toml`: `.gemini-shared-credentials` ← `.gemini/antigravity-cli/antigravity-oauth-token`;
+`packs/pi/pack.toml`: `.pi-shared-credentials` ← `.pi/agent/auth.json`;
+`packs/muse-code/pack.toml`: `.muse-shared-credentials` ← `.config/muse/auth.json`).
+
+`yolo host -- <agent>` extends that sharing to the host notch through a yolo-managed **host view**
+under `paths.HostAgentStoreDir(<pack>)` (`~/.local/share/yolo-jail/host-agents/<pack>`, `0700`,
+never mounted by any jail), without reading, symlinking, or overwriting the user's real-home
+credential files ([ULS-D1](#ULS-D1)). Because `yolo host apply` runs no pack hooks (`hook` is in
+`render.hostUnimplemented`) and starts no agent process, host credential sharing lives on
+`yolo host -- <agent>`, never in `yolo host apply`.
+
+Two sync modes cover all four packs, chosen by what the pack declares:
+
+| Sync mode | Applies to | How the view stays current | One writer |
+| :--- | :--- | :--- | :--- |
+| **Brokered live view** | Packs with a credential broker (`claude` via `claude-oauth-broker`) | Launch-owned private broker writes the view live (`CLAUDE_SECURESTORAGE_CONFIG_DIR`, plus scoped `security` PATH adapter on macOS) and adopts `/login` into the canonical store ([CL-D27](../design/claude-login-without-interception.md#CL-D27)) | `claude-oauth-broker` owns both the canonical store and the host view |
+| **Launch-boundary seed & harvest** | Non-brokered `shared_credentials` packs that declare `host_view` (`pi` first) | Host launcher copies the machine store file into the host view before launching the agent, stays resident, and copies a changed view back into the machine store on child exit | Host launcher (under a host-only `flock`) at launch/exit boundaries; the agent writes only the host view during its run; jails write the machine store via `linkThroughShared` |
+
+#### Pack-declared redirection (`host_view`)
+
+A pack declaring a `shared_credentials` hook may declare an optional `host_view` table alongside it
+(`internal/packdecl/hostview.go`), so core never switches on agent names:
+
+- **`mode = "session_home"`** (for packs that already declare `session_homes`, starting with
+  [`packs/pi/pack.toml`](../../packs/pi/pack.toml)): `prepareHostSessionHomes` uses
+  `sessionhome.Spec.Overrides` to link the declared credential entry (`auth.json`) inside the
+  per-launch session home to `paths.HostAgentStoreDir(<pack>)/<basename>` instead of the user's
+  real `~/.pi/agent/auth.json`. Every other entry in `session_homes.shared` still links to the
+  user's real directory.
+- **`mode = "env"`** with `env = "<VAR>"` (for standalone credential-dir env vars): the launcher
+  exports `<VAR>=<paths.HostAgentStoreDir(pack)>` into the child environment.
+
+A pack declaring `shared_credentials` without `host_view` (today `agy` and `muse-code`, until a
+narrow redirection knob is verified that does not redirect unrelated `$XDG_CONFIG_HOME` state) is
+not redirected at `yolo host`: the agent runs on its own real-home login and, when
+`host_shared_credentials = true`, `yolo host -- <agent>` prints a one-line disclosure naming why
+host sharing was skipped for that pack.
+
+#### Activation and disclosure
+
+Host credential sharing is **opt-in twice** ([ULS-D2](#ULS-D2)):
+
+1. The selected pack declares `host_view` alongside its `shared_credentials` hook (workspace packs
+   are refused `shared_credentials` by `internal/packdecl/workspaceverdict.go`, and `host_view`
+   inherits that refusal).
+2. User config sets **`host_shared_credentials = true`** (boolean, **default `false`**, user-scope
+   only — read directly from user scope in `internal/config/hostsharedcredentials.go`, and refused in
+   workspace/project config by `validateHostSharedCredentials` naming
+   `yolo config set host_shared_credentials true --user`).
+
+While Claude's interception-replacement measures remain in progress
+([CL-D10](../design/claude-login-without-interception.md#CL-D10),
+[CL-D27](../design/claude-login-without-interception.md#CL-D27)), `YOLO_CLAUDE_CREDENTIAL_VIEW=1`
+continues to opt `yolo host -- claude` into its host view; setting `host_shared_credentials = true`
+also enables Claude's host view when `claude-oauth-broker` is active (`internal/cli/hostclaudeview.go`).
+Once [CL-D7](../design/claude-login-without-interception.md#CL-D7) retires
+`YOLO_CLAUDE_CREDENTIAL_VIEW`, Claude reads only `host_shared_credentials`.
+
+Every `yolo host -- <agent>` launch that activates a host view prints one line on stderr naming the
+managed view path and store (never token or credential bytes). When `host_shared_credentials` is
+`false`, `yolo host -- <agent>` stays silent and uses the user's real-home login. `yolo check`
+(`internal/cli/check/section_hostsharedcreds.go`) reports `host_shared_credentials`'s current value
+and lists which selected packs declare a `host_view` (and which `shared_credentials` packs do not),
+naming `yolo config set host_shared_credentials true --user`.
+
+#### Boundary validation, concurrency, durability, and failure paths
+
+Every non-brokered seed and harvest runs under a host-only `flock` at
+`paths.HostCredLockPath(<pack>)` (`<GlobalStorage>/host-cred-locks/<pack>.lock`, a dedicated leaf
+outside the loophole `state/` namespace and never mounted into any jail), with a **`5s` lock
+timeout** (`internal/cli/hostcredview.go`):
+
+- **Boundary checks (seed and harvest).** Open with `O_NOFOLLOW` (refusing symlinks on the source
+  path), verify regular file, enforce a **`1 MiB` (`1048576` bytes) size cap**, and write
+  atomically (`temp` + `fsync` + `rename`, mode `0600`) inside a `0700` directory.
+- **Seed (once at launch start).** Under lock: an absent or 0-byte machine store clears any stale
+  view file and records an empty launch snapshot so the agent runs its normal login flow; a valid
+  machine store is atomically copied into `paths.HostAgentStoreDir(<pack>)/<basename>` and its
+  `(sha256, mtime)` snapshot recorded. Any lock timeout, boundary-check refusal, or copy failure is
+  **never fatal**: the launch degrades to the user's real-home login with a warning naming the cause
+  and `yolo config set host_shared_credentials false --user`.
+- **Resident parent and harvest (once on child exit).** While any non-brokered host view is active,
+  `yolo host -- <agent>` stays resident rather than `exec`-replacing itself so harvest runs on child
+  exit. Under lock: an absent, 0-byte, or unchanged (`sha256` equal to launch snapshot) host view is
+  a no-op; a changed, valid host view is atomically written to the machine store (`0600`) when the
+  machine store is unchanged since launch, or resolved **last-writer-wins by mtime** when a
+  concurrent jail also updated the machine store (keeping the machine store on equal mtimes with a
+  stderr warning naming both paths). Harvest failure warns on stderr naming the retained host view
+  path and exits with the child's exit code.
+- **Pre-existing state and durability.** Real-home credential files (`~/.claude/.credentials.json`,
+  `~/.pi/agent/auth.json`, `~/.config/muse/auth.json`,
+  `~/.gemini/antigravity-cli/antigravity-oauth-token`) are never read, migrated, linked, or deleted.
+  Machine-scope credential directories (`paths.GlobalHome()/<shared-dir>`) and broker canonical
+  stores are durable user credential state: `yolo prune` (`PruneShadowedHome` sweeps only the
+  five-entry `ShadowedHomePaths`) and any future state-reset verb must never delete them without an
+  explicit credential-logout or `--include-credentials` flag.
+
+#### Cross-agent model-login stores (`pi` and `muse-code`)
+
+Cross-agent model-login translation is out of scope ([ULS-D3](#ULS-D3)): `pi` and `muse-code` keep
+separate machine-scope stores (`.pi-shared-credentials/auth.json` and
+`.muse-shared-credentials/auth.json`). A read-only spike on 2026-10-13 confirmed that pi's
+`ReadOnlyAuthStorage.load()` rejects Muse's `{schema_version, providers: {meta: ...}}` shape on the
+`schema_version` key and also rejects a flat pi map with an added `providers` key; the two packs
+also declare distinct `at` directories.
+
+> [!NOTE]
+> **Precedence asymmetry (retained warning if [ULS-D3](#ULS-D3) is ever reopened).** A stored pi
+> credential wins over `META_API_KEY`, while Muse lets `META_API_KEY` override its login. Any
+> future cross-agent translation must settle which source is authoritative before sharing one store.
+
+#### What has been watched running (managed host views)
+
+**MEASURED:** unit tests covering `host_shared_credentials` scope refusal, `packdecl` `host_view`
+validation, `sessionhome.Spec.Overrides`, launch-boundary seed and exit-boundary harvest, concurrent
+mtime conflict resolution, symlink/oversize/lock-timeout non-fatal degradation, skipped-pack
+disclosure, `hostClaudeView` config opt-in, `yolo prune` preservation, and `yolo check` reporting.
+**UNMEASURED:** no live `yolo host -- pi` or `yolo host -- claude` login/refresh turn against a real
+provider on a real host.
+
 ### Git-identity composition
 
 Git identity is a **two-key allowlist** — `user.name` and `user.email`, plus an in-jail
@@ -1556,6 +1698,12 @@ The sharper question than "what can a live session reach."
   the decision.
 - **Not per-session isolation on `macos-user`.** One account home, whose machine tier holds the
   credentials, for every session, by construction.
+- **Not `$HOME` mutation or workspace-enabled host sharing.** Host sharing uses a managed host view
+  under `paths.HostAgentStoreDir(<pack>)`, never symlinks or overwrites `$HOME`; workspace config
+  can never enable `host_shared_credentials`; no `yolo prune` or state-reset path may delete
+  machine-scope credential stores without an explicit credential-logout / `--include-credentials`
+  action; and subscription-only providers (such as Muse Code) are never solved with a static
+  `env_sources` API key.
 
 ## Why it's this way
 
@@ -1586,6 +1734,9 @@ Rulings a future change would otherwise undo, kept with their original IDs.
 | **[OQ-SSO3](#sso-decision-ledger), [OQ-SSO6](#sso-decision-ledger)**: the service refreshes inside a live session and never runs a login; a lapsed session is a message, not a request | Refreshing is what every AWS client on the machine already does against the same cache. Starting a session is a browser flow and the human's. A jail able to trigger a host login would be half an approval mechanism, which belongs to [`boundary-broker.md`](../design/boundary-broker.md) rather than to a credential pack. |
 | **[OQ-SSO8](#sso-decision-ledger)**: the override rule is declared by the pack, fatal only when the override is certain, and never a false positive | Core names no AWS variable, so the next pack with the same shape needs no core change. A certain override is a silent wrong answer, so it refuses with no hatch. A possible one is only a warning, because refusing a working jail is worse than a false negative. |
 | **[OQ-SSO9](#sso-decision-ledger)**: yolo mints no Bedrock API key | A bearer minted from the narrowed, role-chained session would die within an hour of launch, and every shipped agent reaches Bedrock with a chain credential, natively or through the signing wire bridge. A user who wants a bearer mints it on the host and delivers it through `env_sources`. |
+| <a id="ULS-D1"></a><a id="OQ-ULS1"></a>**ULS-D1 ([OQ-ULS1](#OQ-ULS1))** (*designer decision, 2026-12-02, reversible by the owner*): **managed host views under `paths.HostAgentStoreDir(<pack>)` (`0700`, never mounted by any jail), never mutating `$HOME`** | Brokered packs (`claude`) keep their live broker view ([CL-D27](../design/claude-login-without-interception.md#CL-D27)); non-brokered `shared_credentials` packs declaring `host_view` (`pi` first, via `session_home`) use launch-boundary seed and exit-boundary harvest under a host-only `flock` (`5s` timeout, `O_NOFOLLOW`, `1 MiB` cap, atomic `0600` writes, resident parent, non-fatal fallback to real-home login). Packs without a narrow redirection knob (`agy`, `muse-code`) decline with a disclosure. Machine-scope credential dirs and broker canonical stores are durable user credential state excluded from `yolo prune` / state resets. Rejected: **B** (symlinking `$HOME` into the machine store — violates [OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) and real-home isolation); **C** (a host credential daemon per provider — unnecessary machinery for non-brokered files). |
+| <a id="ULS-D2"></a><a id="OQ-ULS2"></a>**ULS-D2 ([OQ-ULS2](#OQ-ULS2))** (*designer decision, 2026-12-02, reversible by the owner*): **opt-in twice — pack-declared `host_view` plus user-scope `host_shared_credentials = true` (default `false`)** | Workspace/project config is refused naming `yolo config set host_shared_credentials true --user`, and workspace packs cannot declare `shared_credentials` or `host_view`. `YOLO_CLAUDE_CREDENTIAL_VIEW=1` stays honored until [CL-D7](../design/claude-login-without-interception.md#CL-D7) retires it. Rejected: **B** (on by default on landing — overturns the standing credential-boundary warning without a real-machine measurement; owner may flip the default later); **C** (per-provider user config — premature complexity for four packs). |
+| <a id="ULS-D3"></a><a id="OQ-ULS3"></a>**ULS-D3 ([OQ-ULS3](#OQ-ULS3))** (*designer decision, 2026-12-02, reversible by the owner*): **cross-agent model-login translation (`pi`/`muse-code`) is out of scope; leave two stores** | Each pack keeps its own machine-scope store (`.pi-shared-credentials/auth.json` and `.muse-shared-credentials/auth.json`). Reopen only if a second concrete agent pair needs model-login translation or upstream schemas/refresh ownership converge. Rejected: **A** (one file, dual-parse — disproved 2026-10-13: pi's `ReadOnlyAuthStorage.load()` rejects both candidate shapes, and the packs declare different `at` dirs); **B** (general derive/transform framework — disproportionate core complexity and two-way refresh-race risk for one vendor-specific pair). |
 
 ## Current values
 
@@ -1642,4 +1793,8 @@ $ rg -n '^detach = true' packs/*/loopholes/*/loophole.toml
 | Codex refresh adapter | `http://{listen}/oauth/token`: `127.0.0.1:1460` on a jail with its own network namespace, a port the launch picked on one sharing its launcher's (`network.mode: "host"`, or nested) | `internal/openaiauthadapter`; the pointer in `packs/codex/pack.json`, the port as `jail_daemon.listen` in `packs/codex-auth/loopholes/openai-auth-broker/loophole.toml` |
 | Git identity keys carried | `user.name`, `user.email`, plus an in-jail `core.excludesFile` | `internal/cli/run` (`composeGitconfig`), `internal/entrypoint/identity.go` |
 | `macos-user` identity replay vars | `YOLO_GIT_NAME`, `YOLO_GIT_EMAIL`, from the launch env; `YOLO_GLOBAL_GITIGNORE`, the staged copy of the global gitignore, set on the bootstrap by the plan | `internal/macosuser` (`MacosSandboxEnv`, `buildBootstrapEnv`), `internal/entrypoint/identity.go` |
-| Config keys in this story | `env_sources`, `host_files`, `host_services`, `loopholes` | `yolo config-ref` |
+| Host shared credentials opt-in | `host_shared_credentials` (boolean, default `false`, user-scope only; workspace/project config refused naming `yolo config set host_shared_credentials true --user`) | `internal/config/hostsharedcredentials.go`, `internal/config/validate.go`, `internal/cli/check/section_hostsharedcreds.go` |
+| Managed host credential view dir | `paths.HostAgentStoreDir(<pack>)` (`~/.local/share/yolo-jail/host-agents/<pack>`, `0700`, never mounted by any jail) | `internal/paths/paths.go`, `internal/cli/hostcredview.go`, `internal/cli/hostclaudeview.go` |
+| Host credential view lock & bounds | `paths.HostCredLockPath(<pack>)` (`<GlobalStorage>/host-cred-locks/<pack>.lock`), `5s` `flock` timeout, `O_NOFOLLOW`, regular file, `1 MiB` (`1048576` B) cap, atomic `0600` writes | `internal/paths/paths.go`, `internal/cli/hostcredview.go` (`hostCredLockTimeout`, `maxHostCredBytes`) |
+| Pack `host_view` declaration | optional `host_view` table on `shared_credentials` hook (`mode = "session_home"` on `packs/pi/pack.toml`, or `mode = "env"` with `env = "<VAR>"`) | `internal/packdecl/packdecl.go` (`HostViewDecl`), `internal/packdecl/hostview.go`, `packs/pi/pack.toml` |
+| Config keys in this story | `env_sources`, `host_files`, `host_services`, `host_shared_credentials`, `loopholes` | `yolo config-ref` |

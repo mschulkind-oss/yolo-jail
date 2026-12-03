@@ -689,7 +689,7 @@ server into agy's computed `mcp_config.json`.
   settings and trust.
 - MCP OAuth records live **in that same `auth.json`**. The evidence: the file is
   `AuthFile{schema_version, providers}` (2 fields; shape confirmed in
-  `docs/design/universal-login-sharing.md:174-176`), and the MCP record struct `McpOAuthRecordV1`
+  [`docs/reference/agent-credentials.md`](../reference/agent-credentials.md#cross-agent-model-login-stores-pi-and-muse-code)), and the MCP record struct `McpOAuthRecordV1`
   (14 fields) starts with `mechanism, record_version, server_name, resource_url_sha256, issuer,
   client_id, registered_redirect_path, access_token, refresh_token, expires_at_unix_s, token_type,
   scopes, login_nonce…`. That is the same `mechanism`-tagged shape as the `providers.meta` login.

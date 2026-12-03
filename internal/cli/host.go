@@ -1077,7 +1077,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	// switch and off by default: set in environ here, so the exec and the resident path below
 	// both carry it.
 	environ = hostClaudeView(launch, environ, errw)
-	// NON-BROKERED MANAGED HOST CREDENTIAL VIEWS (docs/design/universal-login-sharing.md ULS-D1,
+	// NON-BROKERED MANAGED HOST CREDENTIAL VIEWS (docs/reference/agent-credentials.md, ULS-D1,
 	// ULS-D2; hostcredview.go): opt-in via user-scope `host_shared_credentials = true`. Seeded
 	// before session homes (so `mode = "session_home"` overrides auth.json) and harvested on
 	// exit, keeping this process resident while any non-brokered view is active.

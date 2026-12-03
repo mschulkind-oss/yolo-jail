@@ -689,7 +689,7 @@ func validateHostApplyOnLaunch(config *jsonx.OrderedMap, workspace string, errs 
 }
 
 // validateHostSharedCredentials shape-checks the `host_shared_credentials` opt-in
-// (docs/design/universal-login-sharing.md §4.3, ULS-D2): boolean, user-scope only.
+// (docs/reference/agent-credentials.md, ULS-D2): boolean, user-scope only.
 func validateHostSharedCredentials(config *jsonx.OrderedMap, workspace string, errs *[]string, edit ...*editValidationContext) {
 	v, present := config.Get(HostSharedCredentialsKey)
 	if !present {

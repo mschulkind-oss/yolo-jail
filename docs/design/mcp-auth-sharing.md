@@ -58,7 +58,7 @@ For Slack, every agent then appears to Slack as Claude Code's Slack app, with th
 **Reads with:** [`mcp-auth-stores.md`](../research/mcp-auth-stores.md) (the per-agent store research),
 [`mcp-configuration.md`](../reference/mcp-configuration.md) (how the MCP table is composed),
 [`claude-login-without-interception.md`](claude-login-without-interception.md) (the broker this one
-is modeled on), [`universal-login-sharing.md`](universal-login-sharing.md) (model logins; reconciled
+is modeled on), [`agent-credentials.md` (managed host credential views)](../reference/agent-credentials.md#managed-host-credential-views-host_shared_credentials) (model logins; reconciled
 in [§9.8](#98-how-this-sits-with-one-model-login-for-several-agents)),
 [`pack-brokers.md`](pack-brokers.md) (the host-broker framework this broker sits on, and its
 [§13](pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker)), and the build hand-off,
@@ -674,10 +674,11 @@ plan's [ID-22](mcp-auth-sharing-plan.md#id-22) and [ID-23](mcp-auth-sharing-plan
 
 ### 9.8 How this sits with one model login for several agents
 
-[`universal-login-sharing.md`](universal-login-sharing.md) asks the same question of *model*
-logins, and its third question chooses between one file both agents parse, a derive from one
-canonical store into each agent's schema, and two stores. Three things differ here, and they are
-why this can be built without waiting for that ruling:
+[`agent-credentials.md`'s managed host views section](../reference/agent-credentials.md#managed-host-credential-views-host_shared_credentials)
+(graduated from `universal-login-sharing.md`, [ULS-D3](../reference/agent-credentials.md#ULS-D3))
+asks the same question of *model* logins, and settled on two stores rather than one file both
+agents parse or a derive from one canonical store into each agent's schema. Three things differ
+here, and they are why this can be built without waiting for that ruling:
 
 - **The canonical record is protocol-defined.** Every remote MCP server speaks OAuth 2.1 by
   specification, so the broker's record has the same fields whatever the agent; model logins are

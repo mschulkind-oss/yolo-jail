@@ -264,10 +264,10 @@ needs a ruling or a Mac sits in the others.
      disclosure line. Next step: build `MOD-D1` (G3 + G4), verify a relocated read-only seed in one
      live Claude session then build `MOD-D2` (G5), and build `MOD-D3` (overlay disclosure + guide
      update). G6 waits on building [agent-directory-map.md](../design/agent-directory-map.md#AM-D28).
-   - [One login per machine — sharing credentials between the host and every jail (`ULS-D1`–`ULS-D3`)](../design/universal-login-sharing.md#9-decision-ledger):
-     [OQ-ULS1](../design/universal-login-sharing.md#OQ-ULS1)–[OQ-ULS3](../design/universal-login-sharing.md#OQ-ULS3)
+   - [One login per machine — sharing credentials between the host and every jail (`ULS-D1`–`ULS-D3`)](../reference/agent-credentials.md#managed-host-credential-views-host_shared_credentials):
+     [OQ-ULS1](../reference/agent-credentials.md#OQ-ULS1)–[OQ-ULS3](../reference/agent-credentials.md#OQ-ULS3)
      are settled as designer decisions
-     [ULS-D1](../design/universal-login-sharing.md#ULS-D1)–[ULS-D3](../design/universal-login-sharing.md#ULS-D3)
+     [ULS-D1](../reference/agent-credentials.md#ULS-D1)–[ULS-D3](../reference/agent-credentials.md#ULS-D3)
      (reversible by the owner): `yolo host -- <agent>` reaches machine-shared agent-native logins
      through a managed host view under `paths.HostAgentStoreDir(<pack>)` (`0700`, never mounted by
      any jail, never mutating `$HOME`) with launch-boundary seed/harvest under a host-only `flock`
@@ -275,9 +275,11 @@ needs a ruling or a Mac sits in the others.
      Claude, keeping machine-scope credential stores excluded from `yolo prune` / state resets;
      opt-in twice via pack-declared `host_view` plus user-scope boolean `host_shared_credentials`
      (default `false`, refused in workspace config); and cross-agent model-login translation
-     (`pi`/`muse-code`) left out of scope. **Built 2026-12-02** (`host_shared_credentials`,
-     `packdecl` `host_view`, `packs/pi/pack.toml`, `hostcredview.go`, `hostclaudeview.go`,
-     `section_hostsharedcreds.go`, unit-tested; live `yolo host -- pi` turn unmeasured).
+     (`pi`/`muse-code`) left out of scope. **Built 2026-12-02 and graduated 2026-12-03 into
+     [`agent-credentials.md`](../reference/agent-credentials.md#managed-host-credential-views-host_shared_credentials)**
+     (`host_shared_credentials`, `packdecl` `host_view`, `packs/pi/pack.toml`, `hostcredview.go`,
+     `hostclaudeview.go`, `section_hostsharedcreds.go`, unit-tested; live `yolo host -- pi` and
+     `yolo host -- claude` login/refresh turns remain unmeasured).
    - [Automatic store maintenance (`GC-D1`–`GC-D4`)](../design/automatic-store-gc.md#decision-ledger):
      Nothing built yet; the owner requires automatic store maintenance with no routine manual
      pruning ([GC-D1](../design/automatic-store-gc.md#GC-D1)), and

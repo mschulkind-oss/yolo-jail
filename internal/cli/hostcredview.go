@@ -1,7 +1,7 @@
 package cli
 
 // hostcredview.go implements managed host credential views for non-brokered `shared_credentials`
-// packs at `yolo host -- <agent>` (docs/design/universal-login-sharing.md §4.1–§4.3, ULS-D1, ULS-D2).
+// packs at `yolo host -- <agent>` (docs/reference/agent-credentials.md, ULS-D1, ULS-D2).
 //
 // When user config sets `host_shared_credentials = true` (default false, user-scope only), a
 // selected pack whose `shared_credentials` hook declares `host_view` gets a yolo-managed host
@@ -48,11 +48,11 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// hostCredLockTimeout bounds waiting on the host-only flock during seed and harvest (ULS-D1 §4.2).
+// hostCredLockTimeout bounds waiting on the host-only flock during seed and harvest (ULS-D1).
 // A var so tests can exercise timeout degradation deterministically without waiting 5 seconds.
 var hostCredLockTimeout = 5 * time.Second
 
-// maxHostCredBytes is the 1 MiB boundary validation cap on credential files (ULS-D1 §4.2).
+// maxHostCredBytes is the 1 MiB boundary validation cap on credential files (ULS-D1).
 const maxHostCredBytes = 1 << 20
 
 // hostCredViewEntry is one active non-brokered managed host credential view for this launch.

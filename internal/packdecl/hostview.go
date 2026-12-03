@@ -7,7 +7,7 @@ import (
 )
 
 // hostViewProblems validates the optional `host_view` table on a `[[hook]]` contribution
-// (docs/design/universal-login-sharing.md §4.1, ULS-D1).
+// (docs/reference/agent-credentials.md, ULS-D1).
 func hostViewProblems(label string, c Contribution) []string {
 	if c.HostView == nil {
 		return nil

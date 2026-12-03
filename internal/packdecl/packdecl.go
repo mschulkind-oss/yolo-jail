@@ -260,7 +260,7 @@ type Hook struct {
 	HostView *HostViewDecl `json:"hostView,omitempty"`
 }
 
-// HostViewMode values for HostViewDecl.Mode (docs/design/universal-login-sharing.md §4.1, ULS-D1).
+// HostViewMode values for HostViewDecl.Mode (docs/reference/agent-credentials.md, ULS-D1).
 const (
 	// HostViewModeSessionHome redirects the credential file inside the pack's declared
 	// session_homes entry to paths.HostAgentStoreDir(<pack>)/<basename>.
