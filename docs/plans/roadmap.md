@@ -613,7 +613,7 @@ agent runs its witnesses on main; no branch or real account probe is implied.
    rootless acceptance (Darwin's is the Mac's), [pack brokers](../design/pack-brokers-http-plan.md)' rootless per-cell
    proof once a client is listed, the patched fork's rootless check, [the in-jail nix root watcher](../reference/in-jail-nix-roots.md)'s
    host-side observation and [the approval queue's real-host checks](../design/approval-experience/browser-trust-boundary.md).
-   A real Linux GPU host verifies [the graphics-driver tree](../design/gpu-graphics.md) before it graduates.
+   A real Linux GPU host verifies [the graphics-driver tree](../reference/gpu-graphics.md#unverified-on-a-real-gpu-host) and tests Mesa 26.2.5 with it present.
 
 7. One live agent session per check, which no test may start: [the footer](../reference/agent-footer.md#what-has-and-has-not-been-observed),
    [Claude's LSP plugin](../reference/mcp-configuration.md#lsp-claudes-route-is-a-generated-plugin),
