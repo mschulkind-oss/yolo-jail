@@ -317,6 +317,26 @@ var knownReleaseBreaks = []knownReleaseBreak{
 	{release: "v0.20.1", pack: "claude", problem: `unknown field "update_probes"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
 		repair: dropKey("update_probes")},
+	// Measured against v0.20.1 on 2026-12-02: pi declares `host_view` on its
+	// `shared_credentials` hook (docs/design/universal-login-sharing.md ULS-D1) and
+	// `[[directory]]` entries for its agent directory map (docs/design/agent-directory-map.md
+	// AM-D29). v0.20.1's reader skips the hook with an unknown field and skips the unknown
+	// `directory` kind; an old jail keeps its staged tree on attach, and a fresh launch uses
+	// this tree's binaries.
+	{release: "v0.20.1", pack: "pi", problem: `unknown field "host_view"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("host_view")},
+	{release: "v0.20.1", pack: "pi", problem: `unknown kind "directory"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropContributionKind("directory")},
+	// Measured against v0.20.1 on 2026-12-02: bedrock declares the `agentcore-web-search`
+	// `[[mcp]]` preset with `platform = "aws-bedrock"` and `config.env_vars`
+	// (docs/design/bedrock-web-search.md BWS-D1..BWS-D3), both unknown to v0.20.1's validator.
+	// An old jail keeps its staged tree on attach, and a fresh launch uses this tree's binaries.
+	{release: "v0.20.1", pack: "bedrock", problem: `[[mcp]] does not take "platform"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
+	{release: "v0.20.1", pack: "bedrock", problem: `"config" has "env_vars"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
 	// Measured against v0.20.1 on 2026-12-02: pi declares the pack-wide `advisory_min_versions`,
 	// read only by host-side `yolo check` (docs/reference/mcp-configuration.md MC-D1). Top-level,
 	// so v0.20.1 ignores it and keeps pi's program intact; an old jail keeps its staged tree on
@@ -665,6 +685,7 @@ func TestNativeSignInTablePreservesLastReleaseClaudeProgram(t *testing.T) {
 	probe := buildReleaseProbe(t, goBin, old, release)
 	shipped := filepath.Join(t.TempDir(), "packs")
 	materialize(t, shipped)
+	isolateClaudeNativeSignInFixture(t, shipped)
 	claude := runReleaseProbe(t, probe, shipped, release)["claude"]
 	if len(claude["problems"]) != 0 || strings.Join(claude["programs"], ",") != "claude" {
 		t.Fatalf("%s lost the shipped Claude program or contributions: %v", release, claude)
@@ -704,6 +725,7 @@ func TestV018NativeSignInMetadataIsHarmlesslyIgnoredWithoutLosingClaude(t *testi
 	probe := buildReleaseProbe(t, goBin, old, release)
 	shipped := filepath.Join(t.TempDir(), "packs")
 	materialize(t, shipped)
+	isolateClaudeNativeSignInFixture(t, shipped)
 	claude := runReleaseProbe(t, probe, shipped, release)["claude"]
 	if len(claude["problems"]) != 0 || strings.Join(claude["programs"], ",") != "claude" {
 		t.Fatalf("%s lost the shipped Claude program or contributions: %v", release, claude)
@@ -711,6 +733,67 @@ func TestV018NativeSignInMetadataIsHarmlesslyIgnoredWithoutLosingClaude(t *testi
 	if !strings.Contains(strings.Join(claude["skipped"], "\n"), `unknown field "native_sign_in" is ignored`) {
 		t.Fatalf("%s did not harmlessly ignore the new metadata table: %v", release, claude["skipped"])
 	}
+}
+
+// isolateClaudeNativeSignInFixture rewrites the materialized claude pack copy so unrelated
+// post-v0.20.1 schema additions (pack-scope `agent`, `exposes`, `to`, `resume_args`) do not mask
+// the `native_sign_in` compatibility assertion against v0.18.0 and v0.20.1.
+func isolateClaudeNativeSignInFixture(t *testing.T, shipped string) {
+	t.Helper()
+	manifest := shippedManifest(t, "claude")
+	repairManifest(t, filepath.Join(shipped, "claude"), func(v any) any {
+		top, ok := v.(map[string]any)
+		if !ok {
+			return v
+		}
+		delete(top, "agent")
+		delete(top, "exposes")
+		if len(manifest.MCPSignInFormats) > 0 {
+			top["native_sign_in"] = map[string]any{"formats": manifest.MCPSignInFormats}
+		}
+		contributes, _ := top["contributes"].([]any)
+		kept := make([]any, 0, len(contributes))
+		for _, raw := range contributes {
+			c, ok := raw.(map[string]any)
+			if !ok {
+				kept = append(kept, raw)
+				continue
+			}
+			switch c["kind"] {
+			case "exposes":
+				continue
+			case "program":
+				delete(c, "resume_args")
+			case "briefing", "skills":
+				delete(c, "to")
+			case "instructions":
+				c["agent"] = "claude"
+			case "config":
+				if list, ok := c["config"].([]any); ok {
+					for _, item := range list {
+						if m, ok := item.(map[string]any); ok {
+							m["agent"] = "claude"
+						}
+					}
+				}
+			case "autonomy":
+				for _, posture := range []string{"autonomous", "guarded"} {
+					if p, ok := c[posture].(map[string]any); ok {
+						if list, ok := p["config"].([]any); ok {
+							for _, item := range list {
+								if m, ok := item.(map[string]any); ok {
+									m["agent"] = "claude"
+								}
+							}
+						}
+					}
+				}
+			}
+			kept = append(kept, c)
+		}
+		top["contributes"] = kept
+		return top
+	})
 }
 
 func TestCurrentClaudeNativeSignInFormatIsRecognized(t *testing.T) {
@@ -1095,6 +1178,8 @@ func knownSkippedBreakFor(release, pack, skipped string) int {
 		strings.Contains(skipped, "keeping the autonomy contribution without its unknown field") ||
 		strings.Contains(skipped, "keeping the blocked-tool contribution") ||
 		strings.Contains(skipped, "skipping the env contribution") ||
+		strings.Contains(skipped, "skipping the files contribution") ||
+		strings.Contains(skipped, "skipping the hook contribution") ||
 		strings.Contains(skipped, "skipping the briefing contribution") ||
 		strings.Contains(skipped, "skipping the skills contribution")
 	kindSkip := strings.Contains(skipped, "skipping unknown kind")
