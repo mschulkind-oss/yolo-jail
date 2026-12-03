@@ -939,7 +939,7 @@ type Contribution struct {
 	// stays a string and why several point an agent at none of them.
 	APIKeyEnvName EnvNames `json:"api_key_env_name,omitempty"`
 	// ProviderInherits is the provider whose composed settings this one starts from
-	// (`inherits`, docs/design/provider-inherits.md): models, default model, region, options,
+	// (`inherits`, docs/reference/providers.md#a-provider-may-inherit-anothers-settings): models, default model, region, options,
 	// platform and the rest, never the credential, the names or the variants (PI-D2). Empty
 	// inherits nothing. packload.composeProviderTable resolves it; a declaration reader that
 	// looks a provider up by name follows it where the fact it reads is a declaration fact.
@@ -5311,7 +5311,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		if c.ProviderInherits != "" && c.ProviderInherits == c.Name {
 			problems = append(problems, fmt.Sprintf("%s: \"inherits\" names the provider itself (%q) — "+
 				"name the provider whose settings it starts from, or drop the key "+
-				"(docs/design/provider-inherits.md)", label, c.Name))
+				"(docs/reference/providers.md#a-provider-may-inherit-anothers-settings)", label, c.Name))
 		}
 		// An agent builds its service's host name from the region (RegionProblem), so a pack's
 		// is held to one DNS label as a user's is.

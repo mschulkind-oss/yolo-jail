@@ -256,7 +256,7 @@ func TestProviderSurfacesAreReservedAgainstHostFiles(t *testing.T) {
 	}
 }
 
-// PI-D5 (docs/design/provider-inherits.md): `inherits` takes another provider's platform and
+// PI-D5 (docs/reference/providers.md#PI-D5): `inherits` takes another provider's platform and
 // endpoints, so it is user-scope only, "" (the opt-out) included. Through ValidateConfig, so
 // deleting the call from the scope pass fails it.
 func TestWorkspaceProviderInheritsIsRefused(t *testing.T) {

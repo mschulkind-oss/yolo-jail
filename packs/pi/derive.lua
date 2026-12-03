@@ -1803,7 +1803,7 @@ yolo.derive("pi", "model-lists", function(ctx)
   local lists = {}
   -- WHICH BEDROCK PROVIDER IS pi's `amazon-bedrock`. pi has one, and the composed table may hold
   -- several aws-bedrock providers (bedrock-key inherits bedrock's list and its `only`,
-  -- docs/design/provider-inherits.md), each of which would otherwise write the one id in table
+  -- docs/reference/providers.md#a-provider-may-inherit-anothers-settings), each of which would otherwise write the one id in table
   -- order. The active set's native Bedrock entry owns it (piNativeBedrockEntry); a set whose
   -- Bedrock entry rides a via row leaves it to none; a set with no Bedrock entry leaves it to the
   -- first aws-bedrock provider by name, so the list is the same at every render.

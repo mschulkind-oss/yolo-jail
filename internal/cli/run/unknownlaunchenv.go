@@ -201,7 +201,7 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 }
 
 // inheritedRegionEnvName is the region variables a provider reads: its own declaration's, or, when
-// it declares none and inherits (PI-D8, docs/design/provider-inherits.md), its parent's — the
+// it declares none and inherits (PI-D8, docs/reference/providers.md#PI-D8), its parent's — the
 // parent found among the same packs. The region variables are a declaration fact, not a composed
 // one, so the composed table's inheritance does not reach this reader by itself. One level only,
 // as the composition allows.

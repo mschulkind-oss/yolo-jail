@@ -2,8 +2,8 @@ package packload
 
 // providerinherits.go resolves a provider's `inherits` key while the providers table composes:
 // the child starts from its parent's finished entry, then its own pack declaration, its `models`
-// contributions and its user entry lay over it. The design, every ruling and the refusals' next
-// steps are in docs/design/provider-inherits.md (PI-D1..PI-D9); this file is the mechanism.
+// contributions and its user entry lay over it. The specification, every ruling and the refusals' next
+// steps are in docs/reference/providers.md#the-provider-inherits-rulings (PI-D1..PI-D9); this file is the mechanism.
 //
 // THE KEY NEVER LEAVES THIS FILE'S REACH: it is read off the pack layer and the user layer, and
 // stripInherits deletes it from every composed entry, so no consumer of the table learns it.

@@ -115,7 +115,7 @@ func validateProviderEntries(config *jsonx.OrderedMap, errs, warns *[]string, fr
 			}
 		}
 		// A provider NAME (or "" to opt out): which provider's composed settings this one
-		// starts from (docs/design/provider-inherits.md). Whether the name exists and is not
+		// starts from (docs/reference/providers.md#a-provider-may-inherit-anothers-settings). Whether the name exists and is not
 		// itself an inheritor is the composition's refusal, not a shape rule.
 		if in, ok := cfg.Get("inherits"); ok && in != nil {
 			if _, isString := asStr(in); !isString {

@@ -321,7 +321,7 @@ func TestRecognizedYOLORuntimeStillSelectsPodman(t *testing.T) {
 	}
 }
 
-// PI-D8 (docs/design/provider-inherits.md): the region variables are a declaration fact, so a
+// PI-D8 (docs/reference/providers.md#PI-D8): the region variables are a declaration fact, so a
 // selected provider that declares none and inherits takes its parent's, found among the same
 // packs. Over the launch's own channel for `-p bedrock-key` and the shipped packs, with the region
 // variables renamed YOLO_-prefixed on a copy of the bedrock pack, because this list recognizes

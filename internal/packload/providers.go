@@ -182,7 +182,7 @@ func composeProviderTable(user *jsonx.OrderedMap, packs []*Pack, cfg composeOpts
 		providerSupplied[selected.prov.Name] = selected.prov.Models != nil || selected.prov.ModelRows != nil
 	}
 	// A provider that inherits is composed AFTER everything else (providerinherits.go,
-	// docs/design/provider-inherits.md), so it starts from its parent's finished entry.
+	// docs/reference/providers.md#a-provider-may-inherit-anothers-settings), so it starts from its parent's finished entry.
 	inh, err := resolveInherits(out, user)
 	if err != nil {
 		return nil, nil, nil, err

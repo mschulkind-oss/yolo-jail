@@ -1,6 +1,6 @@
 package packload
 
-// providerinherits_test.go pins `inherits` (docs/design/provider-inherits.md) through the
+// providerinherits_test.go pins `inherits` (docs/reference/providers.md#a-provider-may-inherit-anothers-settings) through the
 // compositions every consumer runs, ComposeProviders and ComposeProviderDeclarations, so each test
 // fails when the resolver's call site in composeProviderTable is deleted, not only the helper.
 

@@ -18,6 +18,7 @@ covers:
   - internal/cli/run/agentenvfiles.go
   - internal/entrypoint/agentenv.go
   - internal/packload/providers.go
+  - internal/packload/providerinherits.go
   - internal/packload/profiles.go
   - internal/packload/deriveenv.go
   - internal/packload/modelroles.go
@@ -26,10 +27,12 @@ covers:
   - internal/agentcfg/luahook/derive.go
   - internal/agentcfg/luahook/modelfor.go
   - internal/cli/run/providerlocal.go
+  - internal/cli/run/unknownlaunchenv.go
   - internal/entrypoint/packsurfaces.go
   - internal/entrypoint/prism.go
   - internal/config/profiles.go
   - internal/config/profileselection.go
+  - internal/config/validateproviders.go
   - internal/packload/via.go
   - internal/packload/profiledisclosure.go
   - internal/packoverlay/packoverlay.go
@@ -60,7 +63,7 @@ tags: [providers, profiles, packs, derives, selection, deselection, zai, cerebra
 # The provider system — catalog, composition, and selection
 
 **Status:** verified 2026-10-01 against `d4e435a3`, the whole doc as it stood then. Sections
-added since, such as the bedrock-key provider (`983fa1073`) and provider `inherits`, were written
+added since, such as the bedrock-key provider (`983fa1073`), were written
 with their changes and are not covered by that verification. It is also the as-built home
 of the profile-variant design (`profiles-as-pack-variants.md`, retired): its surviving rulings
 are [the profile-variant rows](#the-profile-variant-rulings) of the appendix. What has been
@@ -85,6 +88,13 @@ watched running, by area:
   [the build ledger](#the-credential-gate-build-ledger).
   UNMEASURED: macos-user, Apple Container and `yolo host` on a real machine, and whether the
   per-agent file reaches every way an agent is started.
+- **Provider inheritance** ([a provider may inherit another's settings](#a-provider-may-inherit-anothers-settings)).
+  Its design (`provider-inherits.md`, built 2026-11-10) graduated here on 2026-12-03:
+  [the provider-inherits rulings](#the-provider-inherits-rulings) hold [`OQ-PI1`](#OQ-PI1)–[`OQ-PI3`](#OQ-PI3)
+  and [`PI-D1`](#PI-D1)–[`PI-D9`](#PI-D9). MEASURED BY TESTS ONLY: pinned through
+  `ComposeProviders`, `ComposeProviderDeclarations`, `ValidateConfig`, `yolo config set`, and the
+  launch env reader by unit tests in `internal/packload`, `internal/packdecl`, `internal/config`,
+  `internal/cli`, and `internal/cli/run`.
 - **The platform and the provider-keyed gates.** MEASURED BY TESTS ONLY: through the credential
   gate, the shipped derives and each launch arm's call site. No launch was run and no agent
   started.
@@ -244,39 +254,64 @@ through a region, its region is [the region preflight](#the-region-preflight)'s.
 
 ### A provider may inherit another's settings
 
-`providers.<child>.inherits = "<parent>"` makes the child start from the **parent**'s composed
-entry (the parent is the provider the key names; the child is the one that carries it, both words
-coined in [the design](../design/provider-inherits.md)). The parent's entry is the finished one:
-its pack declaration, the `models` contributions aimed at it and your own `providers.<parent>`
-entry. The child's own pack declaration, its `models` contributions and your `providers.<child>`
-entry then lay over it, per field and per model alias, in that order. A provider that nothing
-inherits from composes as before.
+`providers.<child>.inherits = "<parent>"` is a provider-level string, legal in a pack's
+`pack.toml` and in the user's config, that makes the **child** (the provider carrying the key)
+start from the **parent**'s (the provider the key names) composed entry. Composition resolves
+inheritance inside `composeProviderTable` (which both `ComposeProviders` and
+`ComposeProviderDeclarations` call), before readable model rows are lowered and before the adapter
+pass, and strips `inherits` from every composed entry so no downstream consumer ever sees the key
+([PI-D1](#PI-D1)). The child's composed entry is built in four layers:
 
-- **Carries over:** `models`, `model_options`, `every_model`, the default `model`, `region`,
-  `options`, `platform`, `endpoints`, `capabilities`, `via`, and the mark that an `only`
-  narrowed the model list.
-- **Never carries over:** `api_key_env_name` (the credential is what makes the child a different
-  route), `name`, `alias` and `variants` (all selection names, owned by one provider each).
-- **`inherits = ""` opts out**, which is how you undo an inheritance a pack declares. The child
-  then has only what it declares itself: opting the shipped `bedrock-key` out leaves it with no
-  `platform`, so also run `yolo config set providers.bedrock-key.platform '"aws-bedrock"' --user`.
+1. the parent's finished entry — after the parent's own pack declaration, its `models`
+   contributions and your `providers.<parent>` entry — minus the keys that never carry over
+   ([PI-D2](#PI-D2));
+2. the child's own pack declaration, merged over it per field (and per alias inside `models` and
+   `model_options`);
+3. the `models` contributions aimed at the child, every `add` and then every `only`
+   ([PI-D3](#PI-D3)), so a child `only` narrows the inherited list and a child row may `twin_of`
+   an inherited row;
+4. your `providers.<child>` entry, last, as always.
+
+A provider that nothing inherits from composes as before.
+
+- **Carries over ([OQ-PI1](#OQ-PI1)):** `models`, `model_options`, `every_model`, the default
+  `model`, `region`, `options`, `platform`, `endpoints`, `capabilities`, `via`, and the
+  `models_only` mark that an `only` narrowed the model list.
+- **Never carries over ([PI-D2](#PI-D2), [OQ-PI3](#OQ-PI3)):** `api_key_env_name` (the credential
+  is what makes the child a different route), `name`, `alias`, `variants` (all selection names,
+  owned by one provider each — the parent's variants stay its own), and `inherits` itself.
+- **`inherits = ""` (or `null`) opts out ([PI-D6](#PI-D6))**, which is how you undo an inheritance
+  a pack declares. The child then has only what it declares itself: opting the shipped
+  `bedrock-key` out leaves it with no `platform`, so also run
+  `yolo config set providers.bedrock-key.platform '"aws-bedrock"' --user`.
 - **A child that lists no `api_key_env_name` of its own** still claims, through its inherited
   `platform`, every name that platform's providers list, exactly as a provider of yours that
-  writes the `platform` itself does. Give it its own `api_key_env_name` to narrow it.
+  writes the `platform` itself does ([PI-D2](#PI-D2)). Give it its own `api_key_env_name` to
+  narrow it.
 - **A pack's child declares only what it states whole.** A `pack.toml` cannot set
   `model_options` for an alias it does not list itself, nor `region_env_name` without a
-  `platform`; your own config's `providers.<child>` entry can override per alias.
-- **One level only.** A parent that itself inherits (a chain, a cycle), a provider naming itself,
-  or a parent that no selected pack or config declares refuses the launch and `yolo check`, naming
-  the fix. A parent you disabled with `providers.<parent> = null` still lends its entry.
-- **User scope only.** `inherits` can change a provider's `platform` and `endpoints`, which decide
-  where a credential goes, so a workspace `yolo-jail.toml` or `yolo-jail.local.toml` that carries
-  it, `""` included, is refused. Set it with
-  `yolo config set providers.<name>.inherits '""' --user`.
+  `platform`; your own config's `providers.<child>` entry can override per alias. Declaration
+  readers that look a provider up by name follow the pack-layer `inherits` where the fact is a
+  declaration fact: the launch env reader (`internal/cli/run/unknownlaunchenv.go`) takes the
+  parent's `region_env_name` when a selected child declares none ([PI-D8](#PI-D8)).
+- **A disabled parent still lends its entry ([PI-D7](#PI-D7)).** When you set
+  `providers.<parent> = null`, the child inherits the parent's entry as the packs composed it (the
+  user's null leaves no user layer to include), and only then is the parent dropped. Disabling the
+  SSO route does not break the key route.
+- **One level only, and user scope only ([PI-D4](#PI-D4), [PI-D5](#PI-D5)).** Each refusal stops
+  the launch and `yolo check`, names the provider and the key, and gives the next step:
 
-It composes on the host, so a jail, `macos-user` and `yolo host` all get the same table.
-The shipped `bedrock-key` inherits `bedrock` ([the shipped Bedrock provider](#the-shipped-bedrock-provider)),
-so a model list written once reaches both routes:
+| Case | Next step the message names |
+| :--- | :--- |
+| The parent is not in the table: no selected pack ships it and config does not declare it | `yolo pack add <pack>`, declare `providers.<parent>`, or `yolo config set providers.<child>.inherits '""' --user` |
+| The parent itself inherits (a chain, including a cycle or a disabled pack parent that inherits) | point the child at the root parent (`yolo config set providers.<child>.inherits '"<root>"' --user`), or opt the parent out (`yolo config set providers.<parent>.inherits '""' --user`) |
+| The child names itself | `yolo config set providers.<child>.inherits '""' --user` (and a pack manifest naming itself is a manifest validation problem) |
+| `inherits` in a workspace `yolo-jail.toml` or `yolo-jail.local.toml` (`""` included) | move it to the user config (`yolo config set providers.<name>.inherits … --user`), because `inherits` can change `platform` and `endpoints` |
+
+It composes on the host, so a jail, `macos-user` and `yolo host` all get the same table
+([PI-D1](#PI-D1)). The shipped `bedrock-key` inherits `bedrock`
+([OQ-PI2](#OQ-PI2), [the shipped Bedrock provider](#the-shipped-bedrock-provider)), so a model
+list written once reaches both routes:
 
 ```toml
 # your user config
@@ -288,9 +323,9 @@ sonnet = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
 haiku = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
 ```
 
-Showing where an inherited value came from in `yolo config why` is
-[backlogged](../plans/BACKLOG.md). The design, with its decision ledger, is
-[`provider-inherits.md`](../design/provider-inherits.md).
+Showing where an inherited value came from in `yolo config why` or `yolo config dump` is
+[backlogged](../plans/BACKLOG.md) ([PI-D9](#PI-D9)). The rulings and decision ledger are in
+[the provider-inherits rulings](#the-provider-inherits-rulings).
 
 ### The platform: what service a provider is
 
@@ -350,7 +385,7 @@ and agy, whose transport takes no address, reaches nothing.
   no endpoint, no region and no `options`. A region is the user's to
   set, on the provider, in the environment or in the profile's section of `~/.aws/config`
   ([the region preflight](#the-region-preflight), [the region file](#the-region-file)).
-- **`bedrock-key` inherits `bedrock`** ([provider inherits](../design/provider-inherits.md)), so a
+- **`bedrock-key` inherits `bedrock`** ([a provider may inherit another's settings](#a-provider-may-inherit-anothers-settings)), so a
   model list, region or options you write under `providers.bedrock` reach it too, and it keeps its
   own credential names and its own `bridge` variant.
 - **No model list ships** ([MM-D32](../design/model-lists-and-pickers.md#MM-D32), ruled
@@ -3140,6 +3175,29 @@ per-agent and `llama-server` findings. Code comments cite them. Body:
 | <a id="oq-lm5"></a>[OQ-LM5](#oq-lm5) — the recipe and the build were not sequenced | Both landed. The manual smoke turn per agent against a live server is still owed and recorded as UNMEASURED in the body. |
 | <a id="oq-lm6"></a>[OQ-LM6](#oq-lm6) — two writers for one path are a fatal error, not a merge or a precedence rule | *"I don't want weird recursive loops or anything in our resolution. I don't see a use case for this."* A pack surface and a `host_files` entry at one destination cannot both be satisfied, so the launch refuses instead of choosing a winner; this is what stops a pack-managed, read-only file being corrupted by a second writer. |
 
+### The provider-inherits rulings
+
+The rulings and decisions behind
+[a provider may inherit another's settings](#a-provider-may-inherit-anothers-settings), carrying the
+ids of `provider-inherits.md` (built 2026-11-10, graduated here 2026-12-03, since deleted). The
+owner ruled [`OQ-PI1`](#OQ-PI1)–[`OQ-PI3`](#OQ-PI3) on 2026-11-10; `PI-D1`–`PI-D9` were lead
+decisions. Code comments and sibling docs cite these ids.
+
+| ID | Ruling / Decision | Date | Evidence |
+| :--- | :--- | :--- | :--- |
+| <a id="OQ-PI1"></a>[OQ-PI1](#OQ-PI1) | **What is inherited: A — everything except credentials, names and variants: models, default model, region, options.** The owner: *"1 eys."* (the lead's framing: "bedrock-key is bedrock with a different credential.") | 2026-11-10 | ✅ `TestAChildTakesItsParentsUserSettings`, `TestAChildInheritsThePackLayerDefaultModelInTheDeclarations` |
+| <a id="OQ-PI2"></a>[OQ-PI2](#OQ-PI2) | **The shipped `bedrock-key` inherits by default: A — yes.** The owner: *"2. yes."* | 2026-11-10 | ✅ `packs/bedrock/pack.toml`; `TestTheShippedBedrockKeyInheritsTheUsersBedrockSettings` |
+| <a id="OQ-PI3"></a>[OQ-PI3](#OQ-PI3) | **The parent's user-added variants do not follow: A — no.** The owner: *"3. A"* | 2026-11-10 | ✅ `TestTheCredentialTheNamesAndTheVariantsNeverCarryOver` |
+| <a id="PI-D1"></a>PI-D1 | **Materialize in the composed table, after the user layer.** The child starts from the parent's finished entry, so the user's `providers.<parent>` edits flow through; consumers read only composed entries ([ML-D1](../design/model-lists-and-pickers.md#ML-D1)), so no derive learns the key. The key is stripped from every composed entry. | 2026-11-10 | ✅ `internal/packload/providerinherits.go` (`compose`, `stripInherits`); `TestTheComposedTableNeverHoldsInherits`, `TestAUserMayDeclareAChildAndNameItsParent` |
+| <a id="PI-D2"></a>PI-D2 | **Never carried over: `api_key_env_name`, `name`, `alias`, `variants`, `inherits`.** A credential is the one thing that makes the child a different route; a name or variant name is a sole-owned selection name. A user child with no `api_key_env_name` and an inherited `platform` co-claims that platform's names, exactly as a user provider that writes the `platform` itself does. | 2026-11-10 | ✅ `notInherited` in `internal/packload/providerinherits.go`; `TestTheCredentialTheNamesAndTheVariantsNeverCarryOver` |
+| <a id="PI-D3"></a>PI-D3 | **A child's `models` contributions apply after it inherits.** Otherwise a pack's `only` aimed at the child narrows an empty list and the inherited list then escapes it. The child's contributions keep [MM-D11](../design/model-lists-and-pickers.md#MM-D11)'s two passes (every `add`, then every `only`), and the child's user entry still writes last. A child's row may `twin_of` an inherited row, because twins are validated on the composed entry. | 2026-11-10 | ✅ `TestAChildOnlyContributionNarrowsTheInheritedList`, `TestAChildRowMayTwinAnInheritedRow`, `TestScopedModelViewsFollowInheritanceAndIntersectChildScope` |
+| <a id="PI-D4"></a>PI-D4 | **One level only; a chain, a cycle, a self-reference or a missing parent refuses.** A chain would make the composed result depend on resolution order, and one level covers the case in hand. Each refusal names the verb that fixes it. | 2026-11-10 | ✅ `resolveInherits` in `internal/packload/providerinherits.go`; `TestInheritsRefusalsNameTheNextStep` |
+| <a id="PI-D5"></a>PI-D5 | **`inherits` is user-scope only.** It can change a provider's `platform` and `endpoints`, which are user-scope only because they decide where a credential goes; a workspace file could otherwise point a provider at another provider's address or platform. `inherits = ""` is refused in a workspace too, since it can withhold a platform. | 2026-11-10 | ✅ `internal/config/validateproviders.go`; `TestWorkspaceProviderInheritsIsRefused`, `TestConfigSetWritesProviderInheritsAtUserScopeOnly` |
+| <a id="PI-D6"></a>PI-D6 | **`inherits = ""` (or a null) opts out.** The user's value replaces the pack's, as every scalar does. | 2026-11-10 | ✅ `effectiveInherits` in `internal/packload/providerinherits.go`; `TestAnEmptyInheritsInTheUserLayerOptsOut`, `TestConfigSetWritesProviderInheritsAtUserScopeOnly` |
+| <a id="PI-D7"></a>PI-D7 | **A disabled parent still lends its entry.** When the user sets `providers.<parent>` to null, the child inherits the parent's entry as the packs composed it (the user's null leaves no user layer to include), and only then is the parent dropped. Disabling the SSO route must not break the key route, which is what a machine with no SSO does. | 2026-11-10 | ✅ `inheritsPlan.snapshot` in `internal/packload/providerinherits.go`; `TestANulledParentStillLendsAndIsGone` |
+| <a id="PI-D8"></a>PI-D8 | **Declaration readers that look a provider up by name follow the pack-layer `inherits`.** The region variables a selected provider reads are a declaration fact (`region_env_name`), not a composed one, so the reader that lists a selected provider's region variables (`unknownlaunchenv.go`) takes the parent's when the child declares none. The region pre-flight keys on platform and is unchanged. | 2026-11-10 | ✅ `inheritedRegionEnvName` in `internal/cli/run/unknownlaunchenv.go`; `TestAnInheritingProviderTakesItsParentsRegionVariables` |
+| <a id="PI-D9"></a>PI-D9 | **`yolo config why`/`dump` origin for inherited values is backlogged**, not built: those commands read config layers, not the composed table, so showing "inherited from bedrock" needs a composed-table origin trace they do not have. | 2026-11-10 | [BACKLOG](../plans/BACKLOG.md) |
+
 ## Current values
 
 Verified at `d4e435a3`. The prose
@@ -3161,8 +3219,9 @@ above explains what each is for; this table is the only place the exact spelling
 | pi's copy of that list | `~/.pi/agent/yolo-openai-codex-models.json`, the computed surface `pi/codex-models`: `{"models": [{"id", "base", "name", "contextWindow"}, …], "enforce": <bool>}`, `enforce` being the switch of the profile that governs `openai-codex` (`piEnforceFor`); `{}` for an empty list. Read by the openai-auth extension at load, which refuses an unlisted id only when `enforce` is `true`. `yolo host apply` renders it at the host notch too, over the configured profile ([OQ-HC1](host-agent-environment.md#oq-hc1)) | `packs/pi/pack.toml`, `packs/pi/derive.lua`, `packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js` |
 | opencode on `openai-codex` | `provider.openai` in `~/.config/opencode/opencode.json`: `models` keyed by each listed id (`name`; `limit` `{context, input}` at the declared window, `output` 0; `id` the base for a `[1m]` variant), `options.apiKey` the literal `yolo-chatgpt-subscription-needs-the-shared-login`, `whitelist` the ids while `enforce_models` is on; no `npm`, no `baseURL`; `model`/`small_model` `openai/<id>`, `enabled_providers` `openai`. The prelaunch `--opencode-auth` writes `{"openai": {"type": "oauth", "refresh": "yolo-broker:<n>", "access", "expires", "accountId"}}` into `~/.local/share/opencode/auth.json`, keeping every other key; the plugin `~/.config/opencode/plugins/yolo-openai-auth.js` serves requests on that credential | `packs/opencode/pack.toml`, `packs/opencode/derive.lua`, `packs/opencode/home/.config/opencode/plugins/yolo-openai-auth.js`, `internal/openauthclient/opencode.go` |
 | User config keys | `providers` (merged-scope — **except the ADDRESS**), `profiles` / `profile` (user-scope-only); `use_profiles` and `agent_profiles` refused by name as old spellings of `profile` | `internal/config` |
-| Provider credential-routing scope | Every provider field that decides where a credential goes is **USER-SCOPE ONLY**: a workspace `yolo-jail.jsonc` or `yolo-jail.local.jsonc` carrying one is a fatal config error naming the field and the user config. The address, `endpoints.<protocol>.base_url`, since 2026-09-17 ([`OQ-LM3`](#oq-lm3)). Since 2026-09-28 ([OQ-NC6](../plans/notch-convergence.md#7-decision-ledger), the field list [NC-D63](../plans/notch-convergence.md#NC-D63)) also the rest of `endpoints` in any form (a protocol with no URL, a `wire_api`, a null removing an endpoint or the map), `api_key_env_name` (a value re-points the claim, a null unclaims the key so every process receives it), and a null provider or null `providers`, which remove claims. Since 2026-09-29 also `platform`, which decides which agents a pack's credential pointer reaches ([PP-D7](../design/providers-and-profiles-redesign.md#PP-D7)). `models`, `options`, `region` and `capabilities` still merge from either scope, a `region` only as one DNS label ([a region is a host-name part](#a-region-is-a-host-name-part)). The reason is the workspace file is AGENT-EDITABLE, and these fields decide where a credential and the inference behind it go. The entry-level `base_url` shorthand is refused at any scope | `internal/config/validate.go` (`validateProviderCredentialScope`, `validateProviderRegion`) |
+| Provider credential-routing scope | Every provider field that decides where a credential goes is **USER-SCOPE ONLY**: a workspace `yolo-jail.jsonc` or `yolo-jail.local.jsonc` carrying one is a fatal config error naming the field and the user config. The address, `endpoints.<protocol>.base_url`, since 2026-09-17 ([`OQ-LM3`](#oq-lm3)). Since 2026-09-28 ([OQ-NC6](../plans/notch-convergence.md#7-decision-ledger), the field list [NC-D63](../plans/notch-convergence.md#NC-D63)) also the rest of `endpoints` in any form (a protocol with no URL, a `wire_api`, a null removing an endpoint or the map), `api_key_env_name` (a value re-points the claim, a null unclaims the key so every process receives it), and a null provider or null `providers`, which remove claims. Since 2026-09-29 also `platform`, which decides which agents a pack's credential pointer reaches ([PP-D7](../design/providers-and-profiles-redesign.md#PP-D7)). Since 2026-11-10 also `inherits` (`""` included), which can change `platform` and `endpoints` ([PI-D5](#PI-D5)). `models`, `options`, `region` and `capabilities` still merge from either scope, a `region` only as one DNS label ([a region is a host-name part](#a-region-is-a-host-name-part)). The reason is the workspace file is AGENT-EDITABLE, and these fields decide where a credential and the inference behind it go. The entry-level `base_url` shorthand is refused at any scope | `internal/config/validateproviders.go` (`validateProviderCredentialScope`, `validateProviderRegion`) |
 | Missing-provider hatch | `YOLO_ALLOW_MISSING_PROVIDERS=1`, for the credential and the region preflights | `internal/paths` |
+| Provider inheritance | `inherits = "<parent>"` (or `""` / `null` to opt out), one level only, user-scope only; copies everything from the parent's finished composed entry except `api_key_env_name`, `name`, `alias`, `variants` and `inherits`, stripped from every composed entry; shipped `bedrock-key` inherits `bedrock` | `internal/packload/providerinherits.go`, `internal/packdecl/contributes.go`, `internal/config/validateproviders.go`, `internal/cli/run/unknownlaunchenv.go`, `packs/bedrock/pack.toml` |
 | Provider platform | `platform`, one token, open vocabulary; `aws-bedrock` is the one value read today (the claude, codex, opencode and pi derives, aws-auth's gate, the region preflight); a derive reads the selected provider's as `ctx.selected_platform` | `packdecl.PlatformProblem`, `luahook` (`selectedPlatform`) |
 | The shipped Bedrock provider | `bedrock` in the bedrock pack: `"platform": "aws-bedrock"`, no endpoints, no region, no options, the five AWS credential names under `api_key_env_name`, plus `bedrock-key` claiming the Bedrock API key and the static key pair; needed by claude, codex, opencode and pi, and needing aws-auth | `packs/bedrock/pack.toml`, each agent pack's `needs` |
 | The Bedrock model list | none ships ([MM-D32](../design/model-lists-and-pickers.md#MM-D32), 2026-10-05, withdrawing [BR-D19](../design/bedrock-plumbing.md#BR-D19)'s three entries): each agent starts on its own Bedrock default; a pack's `models` contribution or the user's `providers.bedrock.models` supplies one | `packs/bedrock/pack.toml`, `packs/bedrock/README.md` |
