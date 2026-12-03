@@ -1,16 +1,20 @@
 ---
 title: "Composable sandbox boundaries — delegating the wall without unifying the config"
 date: 2026-12-03
-status: draft
-stage: DESIGN
-next: "Rule OQ-SI1..OQ-SI4, then run a thin prototype delegating macOS confinement from yolo to SandVault sv2"
+status: accepted
+stage: DECIDED
+next: "Run the thin Seam 1 prototype delegating macOS confinement from yolo to SandVault sv2 (measuring §3.2's four friction points), then write the implementation plan before building the provider-neutral setup adapter"
 tags: [architecture, sandvault, confinement, composability, brokers, setups, interface]
-summary: "Rather than standardizing a cross-project sandbox configuration format, yolo-jail and neighboring tools like SandVault sv2 can compose through two thin runtime seams: a pluggable confinement-provider interface (so yolo can delegate the wall to sv2 while keeping packs, config composition, brokers, and approvals) and a standalone broker-endpoint contract (so sv2 users can adopt yolo's credential brokers and approval queue without yolo's environment layer). Standardizing policy DSLs or agent manifest formats is explicitly deferred."
+summary: "Rather than standardizing a cross-project sandbox configuration format, yolo-jail and neighboring tools like SandVault sv2 compose through two thin runtime seams: a pluggable confinement-provider interface plugged into yolo as a named `setup` (so yolo delegates the wall to sv2 via CLI flags while owning the per-workspace `$HOME`, packs, config composition, brokers, and approvals) and a Phase 2 standalone broker-endpoint contract (so sv2 users can adopt yolo's credential brokers and approval queue without yolo's environment layer). Standardizing policy DSLs or agent manifest formats is explicitly deferred. Designer decisions SI-D1–SI-D4 (2026-12-03, reversible by the owner) settle OQ-SI1–OQ-SI4."
 ---
 
 # Composable sandbox boundaries — delegating the wall without unifying the config
 
-**Status:** 2026-12-03. Initial design draft following correspondence with SandVault's maintainer (Patrick Wyatt) and inspection of SandVault `sv2` (`sv2/crates/common/src/policy.rs`, `sv2/agents/claude/agent.toml`, `sv2/browsers/`). Nothing built.
+**Status:** 2026-12-03 (audited at `887115a21`). Initial design draft following correspondence with
+SandVault's maintainer (Patrick Wyatt) and inspection of SandVault `sv2`
+(`sv2/crates/common/src/policy.rs`, `sv2/agents/claude/agent.toml`, `sv2/browsers/`). Nothing
+built. [OQ-SI1](#OQ-SI1)–[OQ-SI4](#OQ-SI4) are settled 2026-12-03 as designer decisions
+[SI-D1](#SI-D1)–[SI-D4](#SI-D4) (reversible by the owner).
 
 > **In short.** Don't try to standardize a universal sandbox config file across tools; standardize
 > two thin runtime boundaries instead — a *confinement-provider* interface so yolo can hand the
@@ -35,7 +39,9 @@ enables autonomous agent flags under an unverified wall.
 **Start at [§3](#3-seam-1-pluggable-confinement-provider)** — the prototype seam that unlocks
 mixing yolo's environment with SandVault's wall.
 
-**Needs your ruling:** [OQ-SI1](#OQ-SI1), [OQ-SI2](#OQ-SI2), [OQ-SI3](#OQ-SI3), [OQ-SI4](#OQ-SI4).
+**Needs your ruling:** None. All former open questions are settled in the
+[Decision ledger](#8-decision-ledger) as designer decisions [SI-D1](#SI-D1)–[SI-D4](#SI-D4)
+(2026-12-03, reversible by the owner).
 
 **Reads with:** [`yolo-as-a-toolbox.md`](yolo-as-a-toolbox.md) (the companion design for
 decomposing yolo's own subsystems into standalone Unix utilities that yolo still orchestrates),
@@ -102,7 +108,7 @@ plus lightweight externalized agent/browser definitions:
 | :--- | :--- | :--- | :--- |
 | **1. Environment & config composition** | `internal/agentcfg` (already a leaf), packs, skills, briefings, MCP/LSP rendering, capture overlays | Deliberately out of scope ("users utilize their own configuration & setup scripts") | Remains yolo's core; usable host-side or in-sandbox |
 | **2. Confinement wall** | `podman-self`, `apple-container-self`, `seatbelt-self`, `seatbelt-yolo-account` | Core product: macOS limited user + composable Seatbelt `policies/` & `components/` (`sv2/crates/common/src/policy.rs`) | **Seam 1:** Pluggable confinement provider |
-| **3. Host-side credential brokers (loopholes)** | `git-broker`, `gh-broker`, `claude-oauth-broker`, `aws-auth`, `mcp-auth` over loopback-TLS + `.endpoint` files | Not built | **Seam 2:** Standalone broker bundle + `.endpoint` dir |
+| **3. Host-side credential brokers (loopholes)** | `git-broker`, `github-broker`, `claude-oauth-broker`, `aws-auth`, `mcp-auth-broker` (plus `openai-auth-broker`, `call-broker`) over loopback-TLS + `.endpoint` files | Not built | **Seam 2:** Standalone broker bundle + `.endpoint` dir |
 | **4. Approval queue** | `yolo approve` / `herdr` approval front end for one-off broker and host-run requests | Not built | Travels with Seam 2 (brokers emit requests into the queue) |
 | **5. Program & toolchain delivery** | Nix image, mise, lazy launchers, custom patched forks/extensions (e.g. `pi-fork`) | Lightweight `sv2/agents/*/agent.toml` (`install.host` brew cask + `install.guest` script) & `sv2/browsers/` | Later/optional: extract patched-tool builder or align agent metadata |
 
@@ -120,17 +126,22 @@ Two observations fall directly out of this table:
 ## 3. Seam 1: Pluggable confinement provider
 
 A **confinement provider** *(coined here)* is an external executable (or thin adapter over one,
-such as `sv2`) that a yolo `setup` invokes to run a prepared command inside an OS sandbox. It is
-*not* a pack, and it is *not* a config translator (unlike
+such as `sv2`) that a yolo named `setup` invokes to run a prepared command inside an OS sandbox
+([SI-D1](#SI-D1)). It plugs into `internal/setup` as a `KindGuest` setup (a rule-based OS wall
+over the real machine, alongside Seatbelt and Landlock) so `yolo check`, `yolo describe`,
+`yolo setup list`, `setup.LaunchDisclosure`, and `render.Profile.AgentAutonomy` gating stay
+truthful and integrated. It is *not* a pack, and it is *not* a config translator (unlike
 [`sandvault-safehouse-compat.md`](sandvault-safehouse-compat.md), which reads an existing SandVault
 setup once and translates it into a yolo container config).
 
 ### 3.1 Lifecycle of a delegated launch
 
 1. **Orchestrator prepares (host-side, unchanged).** `yolo` resolves config and packs, stages the
-   pack tree, composes agent configs/skills/briefings into the workspace's staged home, starts any
-   selected host-side brokers (writing `.endpoint` files to a run-scoped read-only dir), and
-   builds the final agent argv + environment map.
+   pack tree, composes agent configs/skills/briefings into `<workspace>/.yolo/home/`
+   ([SI-D3](#SI-D3)), starts any selected host-side brokers (writing mode-`0600` `.endpoint` files
+   to a run-scoped read-only dir, with per-user `chmod +a` ACLs on macOS separate-user setups
+   reusing `internal/macosuser.EndpointGrantCommands`), and builds the final agent argv +
+   environment map.
 2. **Capability check.** `yolo` reads the provider's declared capability descriptor (static adapter
    metadata for v1, or a `--yolo-capabilities` JSON probe if upstream adopts it) and verifies:
    - Whether the wall enforces filesystem confinement and credential omission (gates
@@ -138,10 +149,13 @@ setup once and translates it into a yolo container config).
    - Whether arbitrary read-only mounts/paths, custom `HOME`, custom env vars, and host-loopback
      TCP reachability are supported (gates loopholes and `mounts`).
    - Any unsupported grant or pack kind fails closed with a named refusal ([P2](#p2-fail-closed-capabilities)).
-3. **Provider execs the confined command.** `yolo` invokes the provider with the resolved boundary
-   inputs:
+3. **Provider execs the confined command.** In the v1 prototype, `yolo` passes the resolved
+   boundary inputs via CLI flags (plus an ephemeral env file where needed; never placing secrets or
+   bearer tokens on argv, since broker tokens live in `.endpoint` files on disk), evolving to a
+   JSON launch-spec file only if argv/quoting limits prove awkward ([SI-D2](#SI-D2)):
    - `workspace`: the read-write workspace root.
-   - `home`: the staged home directory (or provider-owned home into which yolo renders).
+   - `home`: `<workspace>/.yolo/home/`, owned and rendered by `yolo` so per-workspace isolation and
+     cross-setup session portability remain intact ([SI-D3](#SI-D3)).
    - `ro_paths`: read-only directories the sandbox must allow reading (staged packs, `.endpoint`
      files, yolo client binaries like `yolo-ps` / `yolo-log` / `yolo`).
    - `rw_paths`: any explicitly granted writable directories (caches, shared state).
@@ -176,8 +190,8 @@ approval queue — without adopting packs, nix images, or config composition.
 
 Because yolo's loopholes already follow [`loophole-transport.md`](../reference/loophole-transport.md):
 
-- Every host broker listens on `127.0.0.1:<ephemeral-port>` with mutual cert-pinning and a
-  per-launch bearer token.
+- Every host broker listens on `127.0.0.1:<ephemeral-port>` with a pinned throwaway server
+  certificate (private key kept in memory) and a per-launch bearer token.
 - Its connection coordinates live in a single read-only `.endpoint` file on disk.
 - In-jail/in-sandbox clients (`yolo` broker shims, `yolo-ps`, `yolo-log`, `yolo-serial`) need
   only the `.endpoint` directory path and the matching binary on `PATH` — they do not require
@@ -191,9 +205,10 @@ A minimal standalone invocation (`yolo brokers run --only git,github -- <sandbox
    list (JSON on stdout or env-file) that any outer sandbox runner can pass into its wall.
 3. Keep running until the wrapped command exits (or SIGTERM), then clean up tokens and sockets.
 
-This seam is intentionally sequenced **after** Seam 1's prototype: Seam 1 proves the `sv2` ↔
-broker loopback + `.endpoint` path crossing in one direction first, giving exact requirements for
-Seam 2.
+Seam 2 is in scope as **Phase 2**, sequenced strictly after Seam 1's prototype proves the `sv2` ↔
+broker loopback + `.endpoint` path crossing ([SI-D4](#SI-D4)). Keeping Phase 1's broker/endpoint
+wiring free of container- or `sv2`-specific shortcuts ensures Seam 2 follows directly from what
+Seam 1 proves.
 
 ---
 
@@ -221,7 +236,7 @@ Seam 2.
 | **Silent security downgrade:** an external provider ignores a mount/env restriction and yolo still enables `--dangerously-skip-permissions`. | [P2](#p2-fail-closed-capabilities): `AgentAutonomy` is granted only when the provider explicitly declares filesystem + credential confinement, and the briefing header names the external provider honestly. |
 | **Upstream CLI churn in `sv2`:** `sv2` is evolving rapidly and flags/formats may change. | Keep the `sv2` driver behind a thin version-checked adapter in yolo; probe `sv2 --version` / capability output and fail with a clear upgrade/mismatch message. |
 | **Leaky abstraction / lowest-common-denominator UX:** trying to make every yolo feature work through every external provider complicates core launch code. | Reuse yolo's existing per-setup capability matrix (`render.FieldSet` / `settings-per-setup.md`): unsupported features are refused or reported by name, never emulated. |
-| **Account/UID friction on macOS:** `sv2` runs as a separate user while yolo's brokers run as the host user. | Verify `.endpoint` file permissions (0640/ACL or broker-owned group) and `$HOME` staging explicitly in the prototype before designing any permanent schema. |
+| **Account/UID friction on macOS:** `sv2` runs as a separate user while yolo's brokers run as the host user. | Verify per-user `chmod +a` ACL grants (reusing the pattern in `internal/macosuser.EndpointGrantCommands`, never group-widening `chmod`) and `<workspace>/.yolo/home/` access explicitly in the prototype before designing any permanent schema. |
 
 ### Non-goals
 
@@ -234,93 +249,20 @@ Seam 2.
 
 ## 7. Open Questions
 
-1. 💬 **OQ-SI1: Should an external confinement provider like `sv2` plug in as a named `setup` (e.g. `--setup sandvault`), or as a separate outer wrapper?**
+None. Every filed question is settled in the [Decision ledger](#8-decision-ledger)
+([OQ-SI1](#OQ-SI1) / [SI-D1](#SI-D1), [OQ-SI2](#OQ-SI2) / [SI-D2](#SI-D2),
+[OQ-SI3](#OQ-SI3) / [SI-D3](#SI-D3), and [OQ-SI4](#OQ-SI4) / [SI-D4](#SI-D4) are designer
+decisions from 2026-12-03 that the owner may overturn).
 
-   A Mac user already has SandVault `sv2` installed and wants yolo's packs, skills, and git/gh
-   brokers inside `sv2`'s Seatbelt + separate-user wall. Today yolo only runs its four built-in
-   setups (`podman-self`, `apple-container-self`, `seatbelt-self`, `seatbelt-yolo-account`).
-   Putting `sv2` behind yolo's existing `setup` abstraction makes `yolo --setup sandvault -- claude`
-   work with every existing yolo verb and capability matrix; keeping it outside means users invoke
-   a wrapper script that calls `yolo` and `sv2` separately.
+---
 
-   - **A — Named `setup` (`--setup sandvault` / `[setups.<name>]` with external provider).** Fits
-     yolo's existing `DESCRIPTION × SETUP` charter, reuses `yolo check` / `yolo describe` /
-     `AgentAutonomy` gating, and requires no wrapper scripts. Costs adding an external-provider
-     confinement kind to `internal/setup`.
-   - **B — External wrapper / subcommand (`yolo export-env | sv2 ...`).** Keeps `internal/setup`
-     untouched and treats yolo purely as an environment preparer, but loses integrated lifecycle
-     management (broker startup/teardown, exit-code forwarding, and `yolo describe` truthfulness).
+## 8. Decision ledger
 
-   <!-- vantage: question id=OQ-SI1 leaning="A (Named setup) — matches yolo's charter directly and keeps broker lifecycle and autonomy gating truthful." -->
+Designer decisions (`SI-D1`–`SI-D4`), made here and reversible by the owner.
 
-   _Leaning:_ A (Named setup) — matches yolo's charter directly and keeps broker lifecycle and autonomy gating truthful.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-SI2: How should the prototype pass yolo's dynamic runtime inputs (extra read-only paths, loopback broker ports, env vars) to `sv2`?**
-
-   During a launch, yolo starts host brokers on ephemeral `127.0.0.1:<port>` ports and stages a
-   run-scoped pack tree and `.endpoint` directory. `sv2` currently loads named policies from
-   `~/.config/sandvault2/policies/` and expands `$HOME` / `$WORKSPACE`. To avoid mutating the
-   user's persistent `sv2` config on every launch, yolo needs a clean way to hand `sv2` these
-   per-launch grants.
-
-   - **A — CLI flags on `sv2` (prototype with what exists, propose missing flags to Pat).** Clean,
-     stateless, no temp files in `~/.config/sandvault2/`; easy to document as a small generic CLI
-     contract any runner can adopt. Depends on `sv2` accepting per-run ro-paths, env, and loopback
-     port flags.
-   - **B — Standard JSON launch-spec file (`--spec <path>` or stdin).** Scales cleanly to many
-     mounts, env vars, and ports without long argv lines, and avoids shell-quoting hazards, but
-     requires upstream `sv2` to parse a new spec schema before even a minimal prototype runs.
-
-   <!-- vantage: question id=OQ-SI2 leaning="A for the first prototype (zero schema ceremony), evolving to B only if argv/env passing proves awkward." -->
-
-   _Leaning:_ A for the first prototype (zero schema ceremony), evolving to B only if argv/env passing proves awkward.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 **OQ-SI3: When `yolo` delegates to `sv2`, who owns the sandbox's `$HOME` layout?**
-
-   `sv2` creates and manages a dedicated macOS user account with its own `$HOME`, while yolo's
-   unified workspace home renders composed agent configs, skills, and session symlinks into a
-   workspace-scoped home directory. If both tools manage `$HOME` independently, agent configs and
-   sessions either split across two directories or collide.
-
-   - **A — `yolo` renders into the workspace home and points `sv2` at it (or mounts/overlays it as
-     the sandbox `$HOME`).** Preserves yolo's per-workspace isolation and unified session history
-     across setups (`podman-self` ↔ `sandvault`), at the cost of checking how `sv2`'s separate user
-     account accesses a workspace-owned directory.
-   - **B — `sv2` owns `$HOME` and `yolo` applies composed files into it (like `yolo host apply`).**
-     Matches `sv2`'s native account model with fewer permission hurdles, but shares one `$HOME`
-     across workspaces unless `sv2` isolates profiles per workspace.
-
-   <!-- vantage: question id=OQ-SI3 leaning="A — per-workspace home isolation is core to yolo; verify the macOS separate-user permission mechanics in the prototype." -->
-
-   _Leaning:_ A — per-workspace home isolation is core to yolo; verify the macOS separate-user permission mechanics in the prototype.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 **OQ-SI4: Is Seam 2 (standalone `yolo brokers` for non-yolo SandVault users) in scope after the Seam 1 prototype, or out of scope for now?**
-
-   The conversation with Pat started from wanting Unix-style composability in *both* directions:
-   using SandVault's wall from yolo, and using yolo's credential brokers + approval queue from
-   SandVault without adopting yolo's pack/config engine. Seam 2 reuses the existing loopback-TLS
-   `.endpoint` protocol, so the engineering lift is modest, but it creates a new public CLI
-   contract to maintain and document.
-
-   - **A — In scope as Phase 2 (after Seam 1 proves the `sv2` ↔ broker crossing).** Delivers true
-     two-way composability ("3 features from yolo, 2 from sandvault") and validates that yolo's
-     brokers are genuinely decoupled from the container/pack runtime.
-   - **B — Defer indefinitely; focus only on Seam 1 (`yolo` wrapping `sv2`).** Keeps yolo's public
-     CLI surface smaller and solves macOS confinement parity faster, at the cost of one-way
-     composition only.
-
-   <!-- vantage: question id=OQ-SI4 leaning="A (Phase 2) — it is the cleanest proof of Unix composability and reuses the existing loopback-TLS contract." -->
-
-   _Leaning:_ A (Phase 2) — it is the cleanest proof of Unix composability and reuses the existing loopback-TLS contract.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="SI-D1"></a><a id="OQ-SI1"></a>**SI-D1 ([OQ-SI1](#OQ-SI1))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Named `setup` (`--setup sandvault` / `[setups.<name>]` with an external confinement provider).** Plugs into `internal/setup` as a `KindGuest` setup so `yolo check`, `yolo describe`, `yolo setup list`, `setup.LaunchDisclosure`, broker startup/teardown, exit-code forwarding, and `render.Profile.AgentAutonomy` gating all work through the existing `DESCRIPTION × SETUP` charter ([P3](#p3-no-privilege-blur), [P4](#p4-zero-vendor-lock)). Rejected alternative: **B** (external wrapper / `yolo export-env \| sv2 ...` — breaks integrated broker lifecycle and `yolo describe` / `AgentAutonomy` truthfulness). | 2026-12-03 | [§3](#3-seam-1-pluggable-confinement-provider) | — |
+| <a id="SI-D2"></a><a id="OQ-SI2"></a>**SI-D2 ([OQ-SI2](#OQ-SI2))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — CLI flags (plus an ephemeral env file where needed) for the v1 prototype, evolving to a JSON launch-spec file only if argv/quoting limits prove awkward.** Matches [P5](#p5-unilateral-prototype-first) by exercising `sv2` as it exists today with zero upfront schema ceremony, then proposing only measured missing flags upstream. Secrets and bearer tokens never appear on argv; they remain inside mode-`0600` (ACL-granted) `.endpoint` files on disk. Rejected alternative: **B** (standard JSON launch-spec file up front — blocks even a minimal prototype until upstream `sv2` implements a new parser). | 2026-12-03 | [§3.1](#31-lifecycle-of-a-delegated-launch), [§3.2](#32-friction-points-to-verify-in-the-sv2-prototype) | — |
+| <a id="SI-D3"></a><a id="OQ-SI3"></a>**SI-D3 ([OQ-SI3](#OQ-SI3))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — `yolo` owns and renders the per-workspace home (`<workspace>/.yolo/home/`) and passes it to `sv2` as the sandbox `$HOME`.** Preserves per-workspace isolation and cross-setup session portability (`podman-self` ↔ `apple-container-self` ↔ `sandvault`). The prototype verifies macOS separate-user ACL access (reusing the `chmod +a` pattern in `internal/macosuser.EndpointGrantCommands`); if `sv2` cannot yet accept an external `$HOME`, that becomes the first concrete upstream request ([P5](#p5-unilateral-prototype-first)), never a silent fallback to a shared global `$HOME` ([P2](#p2-fail-closed-capabilities)). Rejected alternative: **B** (`sv2` owns `$HOME` and `yolo` applies into it — shares one `$HOME` across workspaces and collides sessions). | 2026-12-03 | [§3.1](#31-lifecycle-of-a-delegated-launch), [§3.2](#32-friction-points-to-verify-in-the-sv2-prototype) | — |
+| <a id="SI-D4"></a><a id="OQ-SI4"></a>**SI-D4 ([OQ-SI4](#OQ-SI4))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Seam 2 (standalone `yolo brokers` for non-yolo SandVault/Safehouse users) is in scope as Phase 2, sequenced strictly after Seam 1's prototype proves the `sv2` ↔ broker loopback + `.endpoint` path crossing.** Delivers two-way Unix composability aligned with [`yolo-as-a-toolbox.md`](yolo-as-a-toolbox.md) while keeping Phase 1 focused and ensuring Seam 1's broker wiring stays decoupled from container/pack assumptions. Rejected alternative: **B** (defer indefinitely — leaves composition one-way and strands yolo's highest-leverage standalone capability). | 2026-12-03 | [§4](#4-seam-2-standalone-brokers-and-endpoint-contract) | — |
