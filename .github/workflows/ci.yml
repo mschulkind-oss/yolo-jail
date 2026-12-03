@@ -31,6 +31,30 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
+  # A commit touching a path listed in .github/CODEOWNERS (the TCB) needs a `TCB-Audit:` trailer,
+  # or the pull request body carries one. CI only: there is no pre-commit hook, by ruling.
+  tcb-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: TCB-Audit trailer
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.txt"
+            python3 scripts/check-tcb-audit.py --base "$PR_BASE" --head "$PR_HEAD" --pr-body-file "$RUNNER_TEMP/pr-body.txt"
+          else
+            python3 scripts/check-tcb-audit.py --base "$PUSH_BEFORE" --head "$PUSH_AFTER"
+          fi
+
   secrets-scan:
     runs-on: ubuntu-latest
     steps:

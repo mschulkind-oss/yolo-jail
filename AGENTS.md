@@ -379,6 +379,30 @@ The mechanics behind each of these are in
   [`OQ-ST2`](docs/reference/pack-system.md#oq-st2)). The host→jail handoff (`.yolo/handover.md`) is a
   briefing section, not a skill ([`host-to-jail-handoff.md`](docs/reference/host-to-jail-handoff.md)).
 
+## Operating principles (the TCB)
+
+The trusted computing base is the path list in [`.github/CODEOWNERS`](.github/CODEOWNERS), the one
+list ([design §1](docs/design/security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb)).
+Five rules ([design §3](docs/design/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)):
+
+1. **AI authors; tests and humans verify the TCB.** A commit touching a CODEOWNERS path carries a
+   `TCB-Audit:` trailer naming the invariant or breakout check run (a pull request body may carry it
+   for the range). Enforced by [`check-tcb-audit.py`](scripts/check-tcb-audit.py) in `ci.yml`, never
+   a local hook; hatch: none.
+2. **Pin call sites, not just helpers.** A security fix or new gate adds a test that fails when the
+   production call site goes (`run.TestCgroupDelegateServeLoopAuditsEveryPath`,
+   `TestThePtraceGrantRidesOnAPrivateUserAndPidNamespace`); the check is the
+   [Testing](#testing) rule on call sites.
+3. **Fuzz every untrusted parser.** Checked-in `testdata/fuzz/` seeds replay under `just check-ci`;
+   the plan is [`tcb-fuzzing.md`](docs/design/tcb-fuzzing.md).
+4. **No silent security posture drift.** A refusal, `YOLO_ALLOW_*` hatch, capability flag or host
+   crossing stays loud and non-suppressible; a TCB guard gains no silent bypass
+   (`TestTheLaunchHasNoQuietFlag`).
+5. **Honest non-claims over security theatre.** Delete or refuse a gate that tests an actor already
+   holding greater authority, and state limits plainly
+   ([`misguided-agent-principle.md`](docs/reference/misguided-agent-principle.md),
+   [`trust-paths.md`](docs/design/trust-paths.md)).
+
 ## Where things live
 
 | Topic | Authority |

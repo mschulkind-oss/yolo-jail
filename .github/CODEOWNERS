@@ -1,0 +1,62 @@
+# The trusted computing base (TCB): the ONE list of paths whose change needs a TCB review.
+# scripts/check-tcb-audit.py reads this file and carries no second list, so a path is added here
+# and nowhere else. One boundary per group; the design is
+# docs/design/security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb
+
+# 1 workspacescope
+/internal/paths/workspacescope.go @mschulkind
+/internal/cli/run/workspacescopeguard.go @mschulkind
+/internal/config/workspacescope.go @mschulkind
+
+# 2 workspaceskills
+/internal/jailcontent/workspaceskills.go @mschulkind
+/internal/nofollow/ @mschulkind
+
+# 3 ghbroker
+/internal/ghbroker/ @mschulkind
+
+# 4 gitbroker
+/internal/gitbroker/ @mschulkind
+/internal/gitproto/ @mschulkind
+
+# 5 seatbelt
+/internal/macosuser/ @mschulkind
+
+# 6 workspacepacks
+/internal/packdecl/workspaceverdict.go @mschulkind
+/internal/config/workspacepacks.go @mschulkind
+/internal/cli/run/packs.go @mschulkind
+/internal/cli/run/preflight.go @mschulkind
+
+# 7 approval
+/internal/config/snapshot.go @mschulkind
+/internal/config/gateread.go @mschulkind
+/internal/cli/run/approvalpresentation.go @mschulkind
+/internal/approvalqueue/ @mschulkind
+/internal/brokercore/ @mschulkind
+/internal/brokerpolicy/ @mschulkind
+/internal/brokerstore/ @mschulkind
+/internal/brokerscope/ @mschulkind
+/internal/callbroker/ @mschulkind
+/internal/cli/approve.go @mschulkind
+/internal/cli/approvesources.go @mschulkind
+
+# 8 hostcas
+/internal/hostcas/ @mschulkind
+/internal/cli/run/hostcasalias.go @mschulkind
+
+# 9 hostloopback
+/internal/cli/run/hostloopback.go @mschulkind
+/internal/entrypoint/reachability.go @mschulkind
+
+# 10 loophole transport and shim core
+/internal/svcendpoint/ @mschulkind
+/internal/frameproto/ @mschulkind
+/internal/peercaller/ @mschulkind
+/internal/loopholegrant/ @mschulkind
+/internal/loopholes/ @mschulkind
+/internal/cli/run/loopholesruntime.go @mschulkind
+/internal/cli/run/cgddaemon_linux.go @mschulkind
+/internal/cgd/ @mschulkind
+/internal/cli/run/assemble_parts.go @mschulkind
+/internal/cli/run/network.go @mschulkind
