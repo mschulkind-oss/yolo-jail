@@ -42,6 +42,10 @@ var colorEmitters = map[string]string{
 		"rows: emitted only when the caller set Live, and the dim SGR only when Plain is unset, " +
 		"which the run pipeline sets from tty.NoColor; Live already requires a terminal " +
 		"(run.progressConfig)",
+	"internal/cli/approvepick.go": "interactive approval picker terminal control sequences; " +
+		"runs only on an interactive TTY",
+	"internal/ttyproxy/pastekey.go": "bracketed-paste escape sequences written to the child PTY; " +
+		"protocol framing, not color, so no color gate applies",
 }
 
 // TestEveryColorEmitterIsInventoried fails when a file starts emitting ANSI without being

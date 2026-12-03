@@ -128,7 +128,7 @@ func TestEveryDiscoverCallSiteIsConverged(t *testing.T) {
 			return nil // an unreadable subtree is not this test's business
 		}
 		if d.IsDir() {
-			if isSkippedTopLevelDir(root, path) {
+			if d.Name() == ".tillr" || isSkippedTopLevelDir(root, path) {
 				return filepath.SkipDir
 			}
 			return nil

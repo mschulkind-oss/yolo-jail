@@ -30,7 +30,7 @@ func (o *Options) sectionPackAudiences(r *reporter) {
 		r.skip(s.Line(), s.NextStep())
 	}
 	for _, m := range missing {
-		r.warn(m.Line(), "")
+		r.warn(m.Line(), "update the pack's `to` selector or select the pack providing that slot")
 	}
 }
 

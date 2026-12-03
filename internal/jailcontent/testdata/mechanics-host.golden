@@ -35,7 +35,7 @@ Run `yolo host apply` from `/home/test/project` and read its report for the exac
 ===== explaining-what-happened/SKILL.md =====
 ---
 name: explaining-what-happened
-description: "Explain what happened: how a request was answered, why a config change did or did not take, what a relaunch changed, or what refused a push/gh call. Use before answering \"what happened\", \"did that work\", or \"what did I approve\", and before saying you cannot tell."
+description: "Explain what happened: how a request was answered, why a config change took or did not, what a relaunch changed, or what refused a push/gh call. Use before saying you cannot tell."
 ---
 
 # Explaining what happened

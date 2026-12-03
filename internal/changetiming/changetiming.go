@@ -105,7 +105,7 @@ var schemaRows = map[string]Outcome{
 	"include_if_found": AtNextRestart, "agents_md_extra": AtNextRestart, "repo_instructions": AtNextRestart,
 	"briefing_provenance": AtNextRestart, "cache_relocations": AtNextRestart,
 	"writable_home_dirs": AtNextRestart, "host_files": AtNextRestart,
-	"host_wrappers": AtNextRestart, "share_host_fonts": AtNextRestart, "image_paste": AtNextRestart,
+	"host_wrappers": AtNextRestart, "forbid_host": AtNextRestart, "host_shared_credentials": AtNextRestart, "workspace_packs": AtNextRestart, "share_host_fonts": AtNextRestart, "image_paste": AtNextRestart,
 	"local_clones": AtNextRestart, "host_apply_on_launch": AtNextRestart,
 	"host_management": AtNextRestart, "host_import_exclusions": AtNextRestart,
 	"agent_updates": AtNextRestart, "host_floor": AtNextRestart, "host_path": AtNextRestart,

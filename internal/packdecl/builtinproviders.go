@@ -150,7 +150,7 @@ func builtInProvidersProblems(label string, c Contribution) []string {
 			problems = append(problems, fmt.Sprintf("%s: \"built_in_providers.plans.%s\" is null, "+
 				"which has been removed (OQ-PR3) — list %q in \"built_in_providers.unserved\" when "+
 				"the program has no provider of its own for that plan, or map it to a concrete "+
-				"{\"provider\": \"...\"} entry", label, k, k))
+				"provider table entry", label, k, k))
 			continue
 		}
 		switch {

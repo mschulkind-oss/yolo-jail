@@ -320,7 +320,7 @@ func TestTheFrameIsStatedAndFollowsInJail(t *testing.T) {
 // the thing that looks after their gigabytes.
 func TestEveryNamedReclaimerExists(t *testing.T) {
 	exported := map[string]bool{}
-	for _, pkg := range []string{"../../prune", "../../capture"} {
+	for _, pkg := range []string{"../../prune", "../../capture", "../../tapprograms"} {
 		short := filepath.Base(pkg)
 		for _, f := range parsePackageFiles(t, pkg) {
 			for _, decl := range f.Decls {

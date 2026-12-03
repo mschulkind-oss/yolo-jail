@@ -54,7 +54,7 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		"YOLO_TEST_REBUILD_IMAGE", WrapperStartNSEnv,
 		// Host settings a launch obeys, read outside this package's literal Getenv calls.
 		claudeview.SwitchEnv, paths.HoldOnRefusalEnv, selfupdate.DisableEnv,
-		patchrecovery.UseInstalledEnv,
+		patchrecovery.UseInstalledEnv, paths.TapProgramDirEnv,
 		// The setup selection (named-setups-plan.md SUP-D4); slice 4a reads it at launch.
 		setup.EnvVar,
 		// The home the launch bound, told to the session (named-setups-plan.md SUP-D35).

@@ -75,7 +75,7 @@ func (o *Options) sectionSetupPreview(r *reporter, merged *jsonx.OrderedMap) {
 	}
 
 	// Probe pack-declared install_hints via the shared internal/depcheck engine.
-	reqs := o.previewDepRequirements()
+	reqs := o.previewDepRequirements(r)
 	if len(reqs) == 0 {
 		return
 	}
@@ -103,8 +103,8 @@ func (o *Options) sectionSetupPreview(r *reporter, merged *jsonx.OrderedMap) {
 	}
 }
 
-func (o *Options) previewDepRequirements() []depcheck.Requirement {
-	entries, err := config.LoadPacks(nil)
+func (o *Options) previewDepRequirements(r *reporter) []depcheck.Requirement {
+	entries, err := config.LoadPacks(r.configWarn)
 	if err != nil || len(entries) == 0 {
 		return nil
 	}

@@ -157,7 +157,7 @@ func (o *Options) prepareTapPrograms(ctx context.Context, packs []*packload.Pack
 	}
 
 	// PT-D12: check podman info host.arch against launcher arch before running brew.
-	if rt == "podman" && vmArch != "" {
+	if rt == "podman" && vmArch != "" { // parity: Deliberate — podman's Linux VM arch can differ from the host; other backends match host arch
 		if err := podmanVMArchProblem(goruntime.GOARCH, vmArch); err != nil {
 			out.printf("[red]REFUSING to launch: %s[/red]", err.Error())
 			return nil, false

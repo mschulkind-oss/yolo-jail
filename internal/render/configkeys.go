@@ -120,6 +120,12 @@ var hostConfigKeys = map[string]keyCensusEntry{
 		"home under (hostOwnership)"},
 	"host_apply_on_launch": {KeyHonored, "gates the apply a wrapped `yolo host -- <agent>` runs " +
 		"before it execs (hostapplygate.go)"},
+	"forbid_host": {KeyHonored, "user-scope switch forbidding `yolo host` on this machine " +
+		"(internal/config/forbidhost.go)"},
+	"host_shared_credentials": {KeyHonored, "gates managed host credential views at `yolo host` " +
+		"(internal/cli/host.go)"},
+	"workspace_packs": {KeyHonored, "user-scope veto over workspace-selected packs " +
+		"(internal/config/validate.go)"},
 	"host_wrappers": {KeyHonored, "the launch wrappers `yolo host apply` writes for the host's PATH"},
 	"host_floor": {KeyHonored, "which selected packs' programs the host floor installs " +
 		"(HostFloorWire)"},
