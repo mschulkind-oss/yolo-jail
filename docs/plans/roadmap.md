@@ -271,8 +271,8 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
     progress golden](cli-visual-polish.md#OQ-VP1); [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2); and
     [whether a successful `yolo host apply --assert` names a next command](../reference/report-tiers.md#OQ-RO10).
 
-49. [Computed briefings](../design/computed-briefings-plan.md), [OQ-CBP1](../design/computed-briefings-plan.md#OQ-CBP1)
-    and [OQ-CBP2](../design/computed-briefings-plan.md#OQ-CBP2) — the maintainer, 2026-10-24: a pack's briefing should
+49. [Computed briefings](../design/computed-briefings-plan.md), [OQ-CBP1](../design/computed-briefings.md#OQ-CBP1)
+    and [OQ-CBP2](../design/computed-briefings.md#OQ-CBP2) — the maintainer, 2026-10-24: a pack's briefing should
     tell each workspace's agent exactly how to finish a change according to the grants that workspace was approved.
 
 50. Rulings holding other builds:
