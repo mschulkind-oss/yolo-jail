@@ -349,7 +349,7 @@ per-agent table anywhere.
   key and no env var listing them: which host files cross into the jail is a credential
   boundary fixed in yolo-shipped code. **The protection is DISCLOSURE, not a gate** —
   `HonoredHostFiles` refuses nothing since
-  [`OQ-TP9`](../design/trust-paths.md#decision-ledger) retired the fetched-pack origin check
+  [`OQ-TP9`](trust-paths.md#OQ-TP9) retired the fetched-pack origin check
   (2026-09-04); what keeps a hostile declaration
   out is that selecting a pack means writing user-scope config as the host user, and every
   grant is named on the launch banner. The

@@ -148,7 +148,7 @@ func TestCodeRunningComponentsAreIdentified(t *testing.T) {
 		t.Error("a plugin declaring hooks and MCP servers must report RunsCode")
 	}
 	// THE APPROVAL STRINGS ARE GONE with the prompt and the lockfile that consumed them
-	// (docs/design/trust-paths.md OQ-TP9, 2026-09-04). Plugin.HostAccessClaims rendered one
+	// (docs/reference/trust-paths.md OQ-TP9, 2026-09-04). Plugin.HostAccessClaims rendered one
 	// per code-running component, naming the plugin; what a user sees now is the pack
 	// footprint's ⚠ RUNS CODE line, built from Components() by packload.FootprintOf and
 	// pinned there (packload/plugins_test.go). Components() and RunsCode(), asserted above,

@@ -3,7 +3,7 @@ package packload
 // plugins.go is the packload side of a pack that WRAPS an existing agent plugin: finding
 // the plugin trees in the pack's skills sources, and reporting what they run.
 //
-// IT WAS AN ORIGIN GATE until OQ-TP9 (docs/design/trust-paths.md, 2026-09-04). A plugin
+// IT WAS AN ORIGIN GATE until OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04). A plugin
 // manifest can declare `hooks`/`mcpServers`/`lspServers` — PROCESSES THAT RUN on the user's
 // behalf — and a FETCHED pack's were stripped, with a printed refusal, until the user
 // approved them at `yolo pack install`. The ruling deleted that: the person who put a git

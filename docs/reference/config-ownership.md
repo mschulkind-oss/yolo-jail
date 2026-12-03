@@ -632,7 +632,7 @@ delivered nothing reports `unsupported` and is not refused ([`OQ-CO10`](#oq-co10
 stays rather than being retired ([`OQ-CO11`](#oq-co11)).
 
 - **It is a disclosure, not a gate.** A declared grant is honored unconditionally — the
-  fetched-pack origin gate was deleted ([OQ-TP9](../design/trust-paths.md#decision-ledger)) — and
+  fetched-pack origin gate was deleted ([OQ-TP9](trust-paths.md#OQ-TP9)) — and
   it is review-worthy in the footprint, which puts it on the startup banner.
 - **Coverage is a visible per-surface yes/no.** `mise/config` is a deliberate no.
 - **The `reads-host` contribution kind stays** for the user's `host_files`, which carry

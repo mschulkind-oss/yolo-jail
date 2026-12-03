@@ -582,7 +582,7 @@ Three disagreements, not vocabulary differences.
 **A. Disclosure versus consent, and it is a real inversion.**
 
 yolo's position is settled: the fetched-pack approval prompt was deleted as theatre by
-[OQ-TP9](../design/trust-paths.md#decision-ledger), and the rule is *"the boundary today is
+[OQ-TP9](../reference/trust-paths.md#OQ-TP9), and the rule is *"the boundary today is
 DISCLOSURE, not consent"* — with the launch banner as the whole trust surface, and
 [`gate-placement-principle.md`](../reference/gate-placement-principle.md) exempting visibility
 from the test that killed the gate: *"Visibility is not a gate … Do not delete a message
@@ -602,7 +602,7 @@ someone who never had access to your machine, and it can widen the sandbox that 
 their code. The authority genuinely changes hands at that file. yolo's nearest analogue,
 `yolo-jail.jsonc` in the repo, *is* honoured — with the config-change confirmation prompt as the
 only thing standing between a cloned repo's `mounts` or `env_sources` and the next launch, a
-gap [`trust-paths.md`](../design/trust-paths.md) already records as unscoped.
+gap [`trust-paths.md`](../reference/trust-paths.md) already records as unscoped.
 
 **B. Whether a launch may be quiet.** yolo rules that it may not — `TestTheLaunchHasNoQuietFlag`
 fails if a flag appears, and `YOLO_NO_BANNER` covers the version line and nothing else.
@@ -829,7 +829,7 @@ the fix consistent with [`gate-placement-principle.md`](../reference/gate-placem
 is a **scope rule** — the class that survived the placement test — making the widening keys
 (`mounts`, `env_sources`) user-scope-only the way source-bearing `host_files` already is, so the
 repo's choice is *inexpressible* rather than *prompted*. That is a change to
-[`trust-paths.md`](../design/trust-paths.md)'s subject, not a new gate.
+[`trust-paths.md`](../reference/trust-paths.md)'s subject, not a new gate.
 
 **2. Granting the agent the host's SCM credentials.** `scm-clis.sb` giving read **and write** on
 `~/.config/gh` by default is the single largest divergence from yolo's premise. It is coherent
@@ -890,7 +890,7 @@ because it carries host bytes into the jail, and `env_sources` reaches the same 
 file by another name — the shipped example is `~/.config/claude/env`.
 
 The counter-argument is real and should be answered rather than assumed away: yolo's stated
-boundary is DISCLOSURE, not consent ([`OQ-TP9`](../design/trust-paths.md#decision-ledger)),
+boundary is DISCLOSURE, not consent ([`OQ-TP9`](../reference/trust-paths.md#OQ-TP9)),
 and the config-change prompt does disclose. The question is whether these two keys belong in
 the set where disclosure was already judged insufficient.
 
@@ -984,8 +984,8 @@ All read 2026-09-18.
   and the sentence that frames this whole document.
 - [`agent-credentials.md`](../reference/agent-credentials.md) — the credential boundary, stated
   as a structural property and enumerated channel by channel.
-- [`trust-paths.md`](../design/trust-paths.md) — the inbound census and
-  [OQ-TP9](../design/trust-paths.md#decision-ledger), which deleted the approval gate.
+- [`trust-paths.md`](../reference/trust-paths.md) — the inbound census and
+  [OQ-TP9](../reference/trust-paths.md#OQ-TP9), which deleted the approval gate.
 - [`host-execution-from-the-workspace.md`](../reference/host-execution-from-the-workspace.md) —
   the outbound mirror, and the one threat both projects mostly decline.
 - [`gate-placement-principle.md`](../reference/gate-placement-principle.md) — the test that

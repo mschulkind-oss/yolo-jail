@@ -1,6 +1,6 @@
 package run
 
-// loopholenoorigingate_test.go pins OQ-TP9 (docs/design/trust-paths.md, 2026-09-04) for the
+// loopholenoorigingate_test.go pins OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04) for the
 // SHARPEST kind: a FETCHED pack's loophole, never approved, spawns its host daemon and gets
 // every crossing it declares into the container argv.
 //

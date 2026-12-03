@@ -288,7 +288,7 @@ func decodeAny(t *testing.T, s string) any {
 //
 // It was TestMayGrantHostFilesDependsOnOrigin, pinning D4: fetched content could never name a
 // host file, because installing a third-party pack was not consent to hand that repository
-// your ~/.claude/settings.json. The predicate is deleted (docs/design/trust-paths.md,
+// your ~/.claude/settings.json. The predicate is deleted (docs/reference/trust-paths.md,
 // 2026-09-04) — to install that pack at all you edited `packs` in your own user config as the
 // host user, which is strictly more authority than it withheld.
 //

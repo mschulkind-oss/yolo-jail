@@ -3,7 +3,7 @@ package run
 // jaildaemondisclosure_test.go pins the JAIL_DAEMON half of trust-paths.md OQ-TP10 (loopholes)
 // and TP-D1 (pack services): a loophole or pack service that declares a `jail_daemon` runs a
 // supervised process inside the jail, and produces no host-crossing claim or footprint line, so
-// the spawn-boundary jail-code line is where the user learns it runs (trust-paths.md §3.2,
+// the spawn-boundary jail-code line is where the user learns it runs (docs/reference/trust-paths.md,
 // inventory rows 19 and 27).
 //
 // Every test reads the launch's OWN answer to "will it run": the payload jailDaemonsFor
@@ -94,7 +94,7 @@ func TestALoopholeJailDaemonIsDisclosedAtTheSpawnBoundary(t *testing.T) {
 	want := "acme: 1 jail daemon runs in the jail — acme-relay"
 	if !strings.Contains(got, want) {
 		t.Fatalf("a loophole whose only declaration is a jail_daemon reached the jail's "+
-			"supervisor with no launch line naming it (trust-paths.md §3.2). OQ-TP9 deleted the "+
+			"supervisor with no launch line naming it (docs/reference/trust-paths.md OQ-TP10). OQ-TP9 deleted the "+
 			"approval gate and kept the disclosure as the whole boundary, so a daemon nobody is "+
 			"told about is outside it. Want %q in:\n%s", want, got)
 	}

@@ -129,7 +129,7 @@ type Layer struct {
 	//
 	// THERE WAS A Refusals BESIDE IT, the per-component refusals a FETCHED pack's origin
 	// denied, rendered as ActionRefused rows below. OQ-TP9 deleted the gate that produced
-	// them (docs/design/trust-paths.md, 2026-09-04), so a wrapped plugin is delivered whole
+	// them (docs/reference/trust-paths.md, 2026-09-04), so a wrapped plugin is delivered whole
 	// whoever shipped it.
 	Plugins []*pluginpack.Plugin
 	// SignInFormats binds selected bundle declarations to their source plugin root.

@@ -19,7 +19,7 @@ skills ([§6a-2](../reference/pack-system.md#batch-6a-2)/[§6a-7](../reference/p
 host briefings ([§6a](../reference/pack-system.md#batch-6a)), install prompts
 ([`report-tiers.md`](../reference/report-tiers.md#the-dependency-rule)), the retired `allow_exec`
 gate ([`pack-system.md`](../reference/pack-system.md#the-exec-bit)), and fetched-pack disclosure
-([`OQ-TP9`](../design/trust-paths.md#decision-ledger)). The `host_files` exec-bit posture lives in
+([`OQ-TP9`](../reference/trust-paths.md#OQ-TP9)). The `host_files` exec-bit posture lives in
 [`../reference/composed-file-permissions.md`](../reference/composed-file-permissions.md) and the
 2026-08-02 package-manager coverage matrix in
 [`../design/provisioner-evidence.md`](../design/provisioner-evidence.md#2-the-coverage-matrix-which-manager-covers-what).

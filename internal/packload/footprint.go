@@ -90,7 +90,7 @@ type Footprint struct {
 // to it and matters more than it did.
 //
 // [`pack-execution-trust.md`]: ../../docs/reference/pack-system.md
-// [`trust-paths.md`]: ../../docs/design/trust-paths.md
+// [`trust-paths.md`]: ../../docs/reference/trust-paths.md
 //
 // # The `loophole` kind is passed through on purpose
 //

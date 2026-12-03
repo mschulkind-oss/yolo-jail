@@ -230,7 +230,7 @@ func (p PackEntry) IsLocal() bool {
 
 // Origin classifies where a pack's CONTENT came from.
 //
-// IT DECIDES NOTHING ABOUT TRUST any more. Until OQ-TP9 (docs/design/trust-paths.md,
+// IT DECIDES NOTHING ABOUT TRUST any more. Until OQ-TP9 (docs/reference/trust-paths.md,
 // 2026-09-04) this was the input to MayGrantHostFiles and through it to every host-access
 // gate in the product; that whole chain is deleted, and a pack's declarations are honored
 // the same whoever shipped it. What origin still names is the DELIVERY ROUTE — a fetched
@@ -271,7 +271,7 @@ func (p PackEntry) Origin() Origin {
 // THERE IS NO MayGrantHostFiles PREDICATE ANY MORE. It answered "may this pack's content
 // name a HOST FILE to cross into the jail", returning false for a FETCHED pack, and it was
 // the input to every host-access gate in the product. OQ-TP9 deleted those gates on
-// 2026-09-04 (docs/design/trust-paths.md), so every caller wanted `true` and an
+// 2026-09-04 (docs/reference/trust-paths.md), so every caller wanted `true` and an
 // always-true predicate is worse than none — a reader sees a gate and stops looking
 // (gate-placement-principle.md, "The artifact form").
 //
@@ -483,7 +483,7 @@ const LocalPackName = "local"
 // own copy wins. Moving it earlier would silently invert that.
 //
 // TRUST: the local pack MAY read the host, exactly like every other pack since OQ-TP9
-// (docs/design/trust-paths.md, 2026-09-04) — but it was the one origin nobody ever argued
+// (docs/reference/trust-paths.md, 2026-09-04) — but it was the one origin nobody ever argued
 // about, and the reason is worth keeping: it is a directory the user created, inside the
 // config dir yolo already reads their config from, holding files only they can write. A
 // pack cannot gain access its author already has, and the author is the user. Gating it

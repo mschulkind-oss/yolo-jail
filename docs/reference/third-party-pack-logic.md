@@ -139,7 +139,7 @@ launch banner says what each loaded pack actually reaches.
 > **Do not add an install-time approval gate for a pack that ships logic.** There was one, and it
 > was deleted as theatre: selecting the pack already required strictly more authority than the gate
 > withheld ([`gate-placement-principle.md`](gate-placement-principle.md#test-1--the-authority-test-could-this-actor-already-do-it),
-> [`OQ-TP9`](../design/trust-paths.md#decision-ledger)). What replaces it is disclosure.
+> [`OQ-TP9`](trust-paths.md#OQ-TP9)). What replaces it is disclosure.
 > Any argument for re-adding one has to name an actor who has *less* authority than "can write the
 > user config as the host user" — and if it can, that is a different, smaller, structural gate.
 

@@ -943,7 +943,7 @@ launch passed `--accept-config-changes`. The scope joins that one decision:
 - **An exception to P3, and why it holds.**
   [`config-safety.md`](../reference/config-safety.md#principles)'s P3 is *"Adding a pack, a
   package, or a loophole at user scope applies to every workspace instantly, with no prompt
-  anywhere."* `packs` is user-scope-only ([OQ-TP9](trust-paths.md#decision-ledger)), so selecting
+  anywhere."* `packs` is user-scope-only ([OQ-TP9](../reference/trust-paths.md#OQ-TP9)), so selecting
   the github pack makes the next launch of every workspace with a GitHub remote ask once. That
   prompt is not about the user's pack edit, which P3 rightly never re-confirms. It is about the
   remotes, which the agent can edit, and P1 (the gate goes where the authority changes) and P2

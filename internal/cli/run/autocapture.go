@@ -134,7 +134,7 @@ func (o *Options) macosUserPreflight() bool {
 // THROUGH HonoredInstalls, never the manifest, so this trigger and `yolo capture`
 // (resolveCaptureTarget) read one accessor. It refuses nothing now: a fetched pack's
 // installerUrl used to be refused by an origin gate, and OQ-TP9
-// (docs/design/trust-paths.md, 2026-09-04) deleted that gate, because `npm install -g`
+// (docs/reference/trust-paths.md, 2026-09-04) deleted that gate, because `npm install -g`
 // from the same fetched tree runs `postinstall` ungated. Its `refused` return is always
 // nil, so there is nothing to report here; the launch banner is what discloses a
 // `via: installer` program.

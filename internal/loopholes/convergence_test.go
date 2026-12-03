@@ -367,7 +367,7 @@ func TestValidateLoopholesReportsAMissingPackModule(t *testing.T) {
 // §5.1).
 //
 // WHAT `HostExecApproved: false` MEANS NOW is narrower than when this test was written.
-// OQ-TP9 (docs/design/trust-paths.md, 2026-09-04) deleted the fetched-pack origin gate, so no
+// OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04) deleted the fetched-pack origin gate, so no
 // production caller passes false — it means the caller assembled records WITHOUT resolving
 // packs at all, which is a programming error rather than a user's unapproved pack.
 //

@@ -89,7 +89,7 @@ func TestSkillsOnlyPluginIsNotReviewWorthy(t *testing.T) {
 // gate: a fetched pack's code-running components were stripped and named in a refusal while
 // its skills came along. TestPluginHostAccessClaimsAreSpecific pinned the approval strings
 // those components contributed to the install prompt and the lockfile. OQ-TP9
-// (docs/design/trust-paths.md, 2026-09-04) deleted the gate, the prompt and the lockfile
+// (docs/reference/trust-paths.md, 2026-09-04) deleted the gate, the prompt and the lockfile
 // record, so both are replaced by this — the assertion that goes red if any of it returns.
 //
 // WHAT THE RULING KEPT is the DISCLOSURE, and it is asserted here beside the delivery,

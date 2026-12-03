@@ -517,7 +517,7 @@ as they serve a fork ([OQ-PBR6](patched-forks.md#why-its-this-way)), named by th
   held at 6f1027f7 (the series' base) + 7 patches; upstream v0.75.0 does not take 0001-….patch —
   `yolo pack status` prints the git commands that rebase it"*.
 - **Stated, not gated.** A fetched pack's pin fixes its series and the upstream's address, not the
-  upstream's bytes, which move hourly. Under [`OQ-TP9`](../design/trust-paths.md#decision-ledger)
+  upstream's bytes, which move hourly. Under [`OQ-TP9`](trust-paths.md#OQ-TP9)
   the boundary is disclosure.
 
 ## 11. Notch coverage

@@ -10,7 +10,7 @@ import (
 
 // pk builds a *Pack with a manifest for testing the footprint shim.
 //
-// IT TOOK A mayHost BOOL until OQ-TP9 (docs/design/trust-paths.md, 2026-09-04): a pack's
+// IT TOOK A mayHost BOOL until OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04): a pack's
 // origin decided whether its reads-host and mount claims were honored, and FootprintOf
 // withheld the ones that would be refused. With the gate deleted every declared crossing
 // happens, so there is nothing for a fixture to vary.
@@ -80,7 +80,7 @@ func TestFootprintMapsCurrentFields(t *testing.T) {
 }
 
 // A mount and a reads-host are HONORED AND DISCLOSED for every pack, and this is the
-// packload-level half of OQ-TP9 (docs/design/trust-paths.md, 2026-09-04).
+// packload-level half of OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04).
 //
 // It used to be TestMountOriginGateAndEnvUngated, asserting the opposite for a fetched
 // pack: its mount came back refused with a printed notice, and FootprintOf dropped the

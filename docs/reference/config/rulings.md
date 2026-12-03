@@ -321,7 +321,7 @@ structural reason, which it cannot:
 | <a id="WT-D4"></a>[WT-D4](#WT-D4) | One edit is consented to once: the config part and the grant part are written together, or neither | 2026-09-30 | kept: the prompt is the one consent |
 | <a id="WT-D5"></a>[WT-D5](#WT-D5) | Version 1 admits one grant, the writable mount; every other key in [the table above](#what-else-a-workspace-grant-could-unlock) keeps its refusal, and moving one is its own question | 2026-09-30 | kept |
 | <a id="WT-D6"></a>[WT-D6](#WT-D6) | The design paired with [OQ-AS3](../../research/agent-safehouse.md#OQ-AS3) and did not absorb it; AS3 stays the question of whether ro `mounts` and `env_sources` leave workspace scope | 2026-09-30 | kept |
-| <a id="WT-D7"></a>[WT-D7](#WT-D7) | Inside a jail, consent for the jail's own workspace is refused naming the host; for another workspace it governs only the launches that jail makes ([P1](../../design/trust-paths.md#p1-trust-flows-downward-and-a-parent-controlling-its-child-is-not-a-finding), [Test 2](../gate-placement-principle.md#test-2--the-blast-radius-test-trusted-relative-to-what)) | 2026-09-30 | kept: in-jail `yolo check` disables `--accept-config-changes` as host-only |
+| <a id="WT-D7"></a>[WT-D7](#WT-D7) | Inside a jail, consent for the jail's own workspace is refused naming the host; for another workspace it governs only the launches that jail makes ([P1](../trust-paths.md#p1-trust-flows-downward-and-a-parent-controlling-its-child-is-not-a-finding), [Test 2](../gate-placement-principle.md#test-2--the-blast-radius-test-trusted-relative-to-what)) | 2026-09-30 | kept: in-jail `yolo check` disables `--accept-config-changes` as host-only |
 
 ## How it was built
 

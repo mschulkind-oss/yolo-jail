@@ -1,6 +1,6 @@
 package run
 
-// packnohostgate_test.go pins OQ-TP9 (docs/design/trust-paths.md, 2026-09-04) AT THE LAUNCH:
+// packnohostgate_test.go pins OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04) AT THE LAUNCH:
 // a FETCHED pack that was never approved gets every host claim it declares, and the launch
 // goes ahead.
 //
@@ -120,7 +120,7 @@ func TestFetchedPackHostClaimsAreHonoredWithNoApproval(t *testing.T) {
 		t.Fatalf("a fetched pack that was never approved REFUSED THE LAUNCH:\n%v\n\n"+
 			"OQ-TP9 deleted that gate: naming the pack in `packs` means editing the user "+
 			"config as the host user, which already grants more than the gate withheld. If "+
-			"this refusal is deliberate, rule on it in docs/design/trust-paths.md first.\n%s",
+			"this refusal is deliberate, rule on it in docs/reference/trust-paths.md first.\n%s",
 			err, out.String())
 	}
 	if root == "" || len(chosenPacks(loaded)) != 1 {

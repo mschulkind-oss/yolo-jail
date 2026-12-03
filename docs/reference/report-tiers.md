@@ -96,7 +96,7 @@ is numbered last so the existing P1–P6 citations keep resolving, not because i
 - **P4 — Disclosures are never suppressible.** Progress and provenance may be compressed to a line,
   but the decision they report stays visible on every launch. A quiet mode that could hide the
   host-access banner would delete the one thing
-  [`OQ-TP9`](../design/trust-paths.md#decision-ledger) kept when it deleted the approval gate.
+  [`OQ-TP9`](trust-paths.md#OQ-TP9) kept when it deleted the approval gate.
 - **P5 — No silent skip survives this.** The census invariant is *named*, not *itemized*: a kind
   the host notch refuses appears in the report, and appearing once is appearing.
 - **P6 — Counts count what the reader cares about.** Files, keys, servers, skills — not the
@@ -442,7 +442,7 @@ routing does not include ordinary session output.
 > **A launch has no quiet mode, and no flag may be added that could acquire one.** The compression
 > above is the whole density control. A flag that could hide a disclosure is refused by P4 — the
 > pack read/exec banners are the entire trust boundary, so hiding one deletes what
-> [`OQ-TP9`](../design/trust-paths.md#decision-ledger) kept when it deleted the approval gate — and
+> [`OQ-TP9`](trust-paths.md#OQ-TP9) kept when it deleted the approval gate — and
 > a flag that could hide only progress would save four
 > lines. `TestTheLaunchHasNoQuietFlag` is P4 as a gate: it fails if such a flag appears on
 > `runFlags`, the list an author would reach for. `YOLO_NO_BANNER` is the one hatch and it is

@@ -21,7 +21,7 @@
 //     started, or JavaScript run, on the user's behalf. Those are what the footprint's
 //     ⚠ RUNS CODE line reports (packload.FootprintOf), and a component yolo failed to notice
 //     would be hooks nobody was told about. They were an APPROVAL question until OQ-TP9 deleted
-//     the prompt (docs/design/trust-paths.md, 2026-09-04); they are a DISCLOSURE question now.
+//     the prompt (docs/reference/trust-paths.md, 2026-09-04); they are a DISCLOSURE question now.
 //
 // "Carries" is every manifest AND the filesystem. Claude Code gives every component a default
 // location it loads when the manifest is silent (hooks/hooks.json, .mcp.json, .lsp.json,

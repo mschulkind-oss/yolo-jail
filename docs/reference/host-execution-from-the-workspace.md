@@ -36,9 +36,9 @@ files the host executes without looking**.
 | The "this backend cannot honor that" warnings | `internal/macosuser` (`orchestrator.go`) |
 | Entry validation (relative, `..`-free, inside the workspace) | `internal/config` (`validate.go`), `internal/cli/run/mounts.go` |
 
-**Reads with:** [`../design/trust-paths.md`](../design/trust-paths.md) — the **inbound** mirror
+**Reads with:** [`trust-paths.md`](trust-paths.md) — the **inbound** mirror
 of this document: the paths by which *someone else's* content runs in *your jail*. Same shape,
-opposite direction, and it is still a live question there.
+opposite direction.
 [`security-shim.md`](security-shim.md) is the privilege-separation model this sits *outside* of;
 [`composed-file-permissions.md`](composed-file-permissions.md) is what `:ro` does and does not
 buy. For the config keys, run `yolo config-ref`.
@@ -171,7 +171,7 @@ yolo is the thing that turned a directory you trust into a directory an agent wr
 
 > [!NOTE]
 > **The same shape as the inbound analysis, rotated 180°.**
-> [`../design/trust-paths.md`](../design/trust-paths.md) found that every inbound gate keys on a
+> [`trust-paths.md`](trust-paths.md) found that every inbound gate keys on a
 > *declaration* and none on *content*. Here the two outbound guardrails key on *ownership* and
 > *path* — and again, neither on content. A jail session changes content and nothing else, which
 > is precisely the axis nothing measures.

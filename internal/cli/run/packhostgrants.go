@@ -27,7 +27,7 @@ import (
 // config (which is what retiring host_claude_files/host_pi_files bought). It then became a
 // pack declaration gated on the pack's content ORIGIN — embedded yes, fetched refused.
 //
-// THAT ORIGIN GATE NO LONGER EXISTS. OQ-TP9 (docs/design/trust-paths.md) deleted it on
+// THAT ORIGIN GATE NO LONGER EXISTS. OQ-TP9 (docs/reference/trust-paths.md) deleted it on
 // 2026-09-04 as theatre: selecting a pack means writing user-scope config as the host user,
 // and `packs` is inexpressible at workspace scope by construction, so the gate refused an
 // actor who had already passed a stronger one — gate-placement-principle.md's Test 1.

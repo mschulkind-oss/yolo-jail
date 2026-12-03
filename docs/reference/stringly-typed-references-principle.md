@@ -218,7 +218,7 @@ decides it, so a reader can re-measure rather than trust a tally.
 > **The supersession match departed from R1–R5 until 2026-09-30, and no longer does.** It was
 > reported, not refused, while where its refusal should land was
 > [`OQ-RM2`](../design/reference-mismatch-diagnostics.md#decision-ledger) (refuse the launch, or refuse
-> the pack?). [`OQ-TP6`](../design/trust-paths.md#decision-ledger) answered it (refuse the
+> the pack?). [`OQ-TP6`](trust-paths.md#OQ-TP6) answered it (refuse the
 > launch), and
 > [`reference-mismatch-diagnostics.md`](../design/reference-mismatch-diagnostics.md) moved the
 > check to the host launch with its sentence intact. Do not read the table above as a to-do list:

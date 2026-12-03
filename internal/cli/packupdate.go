@@ -7,7 +7,7 @@ package cli
 // WHY THE TWO VERBS HAD TO SPLIT. They were one case arm (`case "install", "update":`)
 // for as long as both meant "sync the git mirror and write the lockfile", and that was
 // honest while nothing else could move. It stopped being honest the moment the ruling in
-// docs/design/trust-paths.md §1 row 1 took the npm launcher's hourly reinstall away: the
+// docs/reference/trust-paths.md (OQ-TP5) took the npm launcher's hourly reinstall away: the
 // launcher used to be the thing that made an agent CLI current, on a timer, with nobody
 // present. Delete that and a user needs SOME act that resolves a new version — and the
 // ruling names which one:

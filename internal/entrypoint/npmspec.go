@@ -9,7 +9,7 @@ import "github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 // They were the same value until 2026-08-17, and that is the whole defect: the launcher
 // template appended a literal `@latest` to the declared string, so `foo@1.2.3` became
 // `foo@1.2.3@latest` and npm resolved nothing. A version was therefore not merely
-// unpinnable but INEXPRESSIBLE — which is why docs/design/trust-paths.md §1 lists
+// unpinnable but INEXPRESSIBLE — which is why docs/reference/trust-paths.md ("Where a pin would change the outcome") lists
 // "program via npm" as the top row where a pin would change an outcome and then notes the
 // row cannot even be attempted until this parsing exists.
 //

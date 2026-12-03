@@ -227,7 +227,7 @@ func applySupersessions(records []*Loophole, claims []PackSupersession) {
 //
 // REFUSED AT THE LAUNCH, NOT AT LOAD, and reported everywhere else
 // (docs/design/reference-mismatch-diagnostics.md §7 step 4; OQ-RM2, answered by
-// docs/design/trust-paths.md's OQ-TP6: a refused claim refuses the launch). §5's
+// docs/reference/trust-paths.md's OQ-TP6: a refused claim refuses the launch). §5's
 // wording was "a supersession matching no served capability is REFUSED AT LOAD", on
 // the premise that "the namespace is closed by the loopholes present, so this is
 // decidable". That is true of the SET, and the set exists at one place only. So each

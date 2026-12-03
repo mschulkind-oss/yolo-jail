@@ -163,7 +163,7 @@ func TestLockPathSitsBesideUserConfig(t *testing.T) {
 // the claim set grew" rule the whole approval model turned on), TestApprovalFieldsRoundTrip
 // (approve once, trusted until the pin moves) and TestHostAccessApprovedComparesClaimStringsOnly
 // (§4.3 G2b's gap, pinned as an assertion because an `ApprovedAt` field had already been
-// deleted for asserting an anchoring nothing enforced). OQ-TP9 (docs/design/trust-paths.md,
+// deleted for asserting an anchoring nothing enforced). OQ-TP9 (docs/reference/trust-paths.md,
 // 2026-09-04) deleted the prompt that wrote the record and the launch gate that read it, so
 // all three are replaced by this one — the assertion that goes red if any of it comes back.
 //

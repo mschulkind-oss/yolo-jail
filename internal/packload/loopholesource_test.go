@@ -10,7 +10,7 @@ package packload_test
 // fetched-pack approval prompt showed and the lockfile stored. The blocker was that
 // `packMayAccessHost` returned TRUE on an EMPTY set, so a loophole declaring only
 // `host_bind_mounts` + `host_devices` and emitting no claims crossed unprompted. OQ-TP9
-// (docs/design/trust-paths.md) deleted the prompt, the lockfile record and the gate — and
+// (docs/reference/trust-paths.md) deleted the prompt, the lockfile record and the gate — and
 // left the footprint as the ONLY place a user learns a pack reaches their machine. So a
 // crossing that emits no claim is no longer "waved through a gate"; it is a crossing
 // NOBODY IS TOLD ABOUT. Every test below that asserts a claim EXISTS is asserting that.

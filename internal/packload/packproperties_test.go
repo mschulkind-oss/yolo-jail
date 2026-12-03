@@ -180,7 +180,7 @@ func TestHostFileGrantsAreExactlyTwoSettingsFiles(t *testing.T) {
 
 // TestEveryShippedPacksHostFilesAreHonored is what is left of TestFetchedPacksGetNoHostAccess,
 // which asserted that the identical declaration was HONORED for an embedded pack and REFUSED
-// for one reached as fetched content. OQ-TP9 (docs/design/trust-paths.md, 2026-09-04) deleted
+// for one reached as fetched content. OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04) deleted
 // that split — origin no longer decides anything — so what remains is the half that was never
 // about origin: a shipped pack's declared host files must actually be delivered.
 //

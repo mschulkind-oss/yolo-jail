@@ -153,6 +153,7 @@ principles plus a plain-English Security Policy and Threat Model in `userguide/`
     audit the ten-part TCB, add automated live-jail adversarial breakout tests, wire `govulncheck` and
     SHA-pinned Actions, land Phase 2 loopback HTTP/wire-bridge/approval fuzzing, and publish concrete
     development operating principles plus `userguide/guides/security-and-threat-model.md`.
+    The 27-path inbound trust inventory is graduated into [the trust-paths reference](../reference/trust-paths.md).
 
 19. [Anti-slop Layer 2 and test suite overhaul](../design/anti-slop-and-test-overhaul.md) — prune dead or
     over-abstracted critical-layer code, remove redundant or prose-pinning unit tests, speed up integration

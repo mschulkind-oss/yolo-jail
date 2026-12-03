@@ -560,7 +560,7 @@ func GenerateAgentLaunchers(e *Env) error {
 		// HonoredInstalls refuses NOTHING, and the discarded second return is always nil.
 		// It used to apply an origin gate per contribution — a fetched pack kept its npm
 		// install and lost only its curl-piped installer — and OQ-TP9
-		// (docs/design/trust-paths.md, 2026-09-04) deleted that, because `npm install -g`
+		// (docs/reference/trust-paths.md, 2026-09-04) deleted that, because `npm install -g`
 		// from the same fetched tree runs `postinstall` ungated: the set refused one path
 		// to arbitrary in-jail execution while permitting another. So there is no staging-
 		// time refusal to have been reported either; what replaced the gate is disclosure
@@ -1581,7 +1581,7 @@ _refresh_agent_auth() {
 //
 // THE LAUNCHER RESOLVES A NEW VERSION FOR AN UNPINNED PACKAGE, at most once per
 // jail start, when the jail's agent_updates policy allows it (program-delivery.md
-// §3.5, OQ-PD12). It used to only REPORT: trust-paths.md §1 row 1 ("no magical evergreen
+// §3.5, OQ-PD12). It used to only REPORT: docs/reference/trust-paths.md OQ-TP5 ("no magical evergreen
 // npm packages", 2026-08-18) took the hourly reinstall away, and OQ-PD3 was narrowed on
 // 2026-09-03 to say that ruling covers PROJECT dependencies and not the agent class.
 // A PINNED package is untouched by any of it — a declared selector already IS the answer
@@ -1978,7 +1978,7 @@ elif [ "$PINNED" = "1" ]; then
 elif _update_due; then
     # EVERGREEN (§3.5, OQ-PD12). This branch used to be _poll_and_report: an hourly
     # "npm view" that printed "x -> y is available. Run yolo pack update" and installed
-    # nothing. The ruling it implemented (trust-paths.md §1 row 1, "no magical evergreen
+    # nothing. The ruling it implemented (docs/reference/trust-paths.md OQ-TP5, "no magical evergreen
     # npm packages") is NARROWED by OQ-PD3/PD11: it holds for PROJECT dependencies and
     # does not reach the agent class, whose members want to be current and have no pin to
     # be reproducible against.

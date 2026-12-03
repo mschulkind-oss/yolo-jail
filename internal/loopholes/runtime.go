@@ -403,7 +403,7 @@ func gateAdmitsCrossing(m *Loophole, gate *Set, what string) bool {
 	// MayRunHostCode is the one decision, and it governs the READS as well as the
 	// execution. ⚠ It used to be `p.MayAccessHost`, decided per pack by
 	// `packMayAccessHost` — BOTH were deleted on 2026-09-04 with the fetched-pack
-	// approval gate (docs/design/trust-paths.md OQ-TP9), because selecting a pack means
+	// approval gate (docs/reference/trust-paths.md OQ-TP9), because selecting a pack means
 	// writing user-scope config as the host user, which already exceeds what the gate
 	// withheld. `HostExecApproved` is now always true from production, and its false arm
 	// means "the caller assembled a []*Loophole without resolving packs" — API misuse,

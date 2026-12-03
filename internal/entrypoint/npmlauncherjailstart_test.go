@@ -21,7 +21,7 @@ import (
 // pipe, so no pass condition is a sleep or an elapsed time.
 //
 // History of this cell, kept because the defended behaviour has been inverted before: the hourly
-// check REINSTALLED (until 2026-08-17), then only REPORTED (2026-08-18, trust-paths.md §1), then
+// check REINSTALLED (until 2026-08-17), then only REPORTED (2026-08-18, docs/reference/trust-paths.md OQ-TP5), then
 // UPDATED again once OQ-PD3 was narrowed to project dependencies (2026-09-03, OQ-PD12). The hour
 // itself was dropped on 2026-11-23 (LU-D1). The first install is untouched by any of it.
 

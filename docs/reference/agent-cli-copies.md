@@ -271,7 +271,7 @@ first.
   tiers. The three program surfaces are the only ones in scope here — explicitly not pack `state`
   dirs, credentials, `~/.config` or `~/.ssh`, whose per-workspace scope is load-bearing.
 - **Trust and provenance.** A capture records what you got, not that a publisher signed it;
-  [`../design/trust-paths.md`](../design/trust-paths.md) owns that.
+  [`trust-paths.md`](trust-paths.md) owns that.
 - **Any claim about the population of filesystems.** The table above says what happens on each; it
   does not say how many users are on which.
 

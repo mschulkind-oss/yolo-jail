@@ -412,7 +412,7 @@ type PackModule struct {
 	// selected in their own config, and so vouches for running its host code.
 	//
 	// EVERY PRODUCTION CALLER PASSES TRUE, and that is the state OQ-TP9 left behind
-	// (docs/design/trust-paths.md, 2026-09-04). The field used to carry a per-pack ORIGIN
+	// (docs/reference/trust-paths.md, 2026-09-04). The field used to carry a per-pack ORIGIN
 	// GATE — a fetched pack's loophole ran nothing until the user approved its claims at
 	// `yolo pack install` — and that gate is deleted, because naming the pack in `packs`
 	// already required more authority than the approval withheld.

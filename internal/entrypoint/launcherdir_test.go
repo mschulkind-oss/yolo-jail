@@ -437,7 +437,7 @@ func TestPackWithTwoProgramsGetsTwoLaunchers(t *testing.T) {
 //
 // It was TestFetchedPackKeepsNpmInstallAndLosesOnlyTheInstaller, pinning the PER-CONTRIBUTION
 // origin gate: a fetched pack's npm install survived and only its installer URL was refused,
-// so an installer could not be smuggled through beside one. OQ-TP9 (docs/design/trust-paths.md,
+// so an installer could not be smuggled through beside one. OQ-TP9 (docs/reference/trust-paths.md,
 // 2026-09-04) deleted the gate — `npm install -g` from the same fetched tree runs
 // `postinstall` ungated, so the set refused one path to arbitrary in-jail execution while
 // permitting another (pack-execution-trust.md §2).

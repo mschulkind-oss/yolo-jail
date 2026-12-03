@@ -331,7 +331,7 @@ func runPack(args []string) int {
 //
 // IT TAKES NO STDIN, except `source rename`, which asks before renaming a namespace agents
 // invoke (docs/reference/pack-system.md#renaming-a-source) and reads packSourceStdin. It used to, for one reason: the install-time host-access approval
-// prompt, which OQ-TP9 deleted (docs/design/trust-paths.md, 2026-09-04). No `yolo pack`
+// prompt, which OQ-TP9 deleted (docs/reference/trust-paths.md, 2026-09-04). No `yolo pack`
 // verb asks a question now — `install`/`update` fetch and report, `series check` fetches patch series
 // and explicit `--online` patch branches into scratch copies it deletes, `init` scaffolds a pack, and everything else inspects — so there is no
 // reader to thread.
@@ -371,7 +371,7 @@ func packMain(args []string, out, errw io.Writer, color bool) int {
 		return packMap(args[1:], out, errw)
 	// install and update are two ACTS, not two spellings of one. Only update may
 	// resolve a new version for a pack's npm-declared program — docs/design/
-	// trust-paths.md §1 row 1, and see packupdate.go for the whole of the difference.
+	// docs/reference/trust-paths.md ("Where a pin would change the outcome"), and see packupdate.go for the whole of the difference.
 	case "install":
 		return packInstall(out, errw, color)
 	case "update":
@@ -2002,7 +2002,7 @@ func packInstallPins(out, errw io.Writer, color, repinForks bool) int {
 
 	// NO HOST-ACCESS PROMPT. There was one here — it printed every claim the fetched pack
 	// made and asked y/N, recording the answer in the lockfile. OQ-TP9 deleted it as
-	// theatre on 2026-09-04 (docs/design/trust-paths.md): to reach this command with this
+	// theatre on 2026-09-04 (docs/reference/trust-paths.md): to reach this command with this
 	// pack configured you edited `packs` in ~/.config/yolo-jail/config.jsonc as the host
 	// user, which is strictly more authority than the prompt withheld, so it refused an
 	// actor who had already passed a stronger gate. What a user gets instead is `yolo pack

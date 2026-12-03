@@ -211,7 +211,7 @@ func (m *Manifest) packBindMountProblems(manifestPath string) []string {
 // read-write-IPC class), and a FETCHED pack cannot cross without the user having seen
 // and approved that exact string. What a path is worth is a content question, and a
 // rule keyed on the declaration's SPELLING cannot answer one — see
-// docs/design/trust-paths.md for the inventory that shows why.
+// docs/reference/trust-paths.md for the inventory that shows why.
 //
 // # What survives, and why it is a correctness rule rather than a gate
 //

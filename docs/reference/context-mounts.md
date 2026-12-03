@@ -379,10 +379,10 @@ last-writer-wins, the same as two host processes; tools that need exclusion brin
 A pack `mount` is **read-only**: `-v ~/<from>:/ctx/<into>:ro` for a directory, `ROFileMountArg`
 for a single file, a missing source skipped, the read disclosed on the launch banner and in
 `yolo pack footprint`, and no approval gate
-([`OQ-TP9`](../design/trust-paths.md#decision-ledger)). **No rw form is built until a pack needs
+([`OQ-TP9`](trust-paths.md#OQ-TP9)). **No rw form is built until a pack needs
 one** ([CX-D3](#CX-D3)); no shipped pack declares a `mount` at all. What such a pack would need
 is a footprint sentence ("WRITES to a path in YOUR HOME"), the argv and the refusal set on its
-source. It would need no new gate: [`OQ-TP9`](../design/trust-paths.md#decision-ledger) made
+source. It would need no new gate: [`OQ-TP9`](trust-paths.md#OQ-TP9) made
 disclosure the boundary for what a selected pack reaches on the host, and selecting the pack is
 the consent.
 

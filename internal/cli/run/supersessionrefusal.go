@@ -28,7 +28,7 @@ const unmatchedSupersessionHeader = "Refusing to launch: " + unmatchedSupersessi
 //
 // A typo supersedes nothing, silently, and the author believes it worked: the loophole keeps
 // running and nothing the jail shows says why. OQ-RM2 is answered by OQ-TP6
-// (docs/design/trust-paths.md): a refused claim refuses the launch, never the pack alone, so
+// (docs/reference/trust-paths.md): a refused claim refuses the launch, never the pack alone, so
 // nothing runs with part of a pack disabled by a refusal. It used to be a stderr warning, the
 // one reference check that reported where the others refuse.
 //

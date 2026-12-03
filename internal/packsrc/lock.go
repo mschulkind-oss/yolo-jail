@@ -50,7 +50,7 @@ type LockEntry struct {
 	// to at `yolo pack install` ("mount X -> /ctx/Y", "reads-host Z", a loophole's daemon
 	// argv), and `HostAccessApproved` was the launch gate's superset check over it. Both
 	// were deleted on 2026-09-04 with the prompt that wrote them
-	// (docs/design/trust-paths.md OQ-TP9): selecting a pack means writing `packs` in the
+	// (docs/reference/trust-paths.md OQ-TP9): selecting a pack means writing `packs` in the
 	// user config as the host user, which is strictly more authority than the gate
 	// withheld, so it refused an actor who had already passed a stronger one
 	// (gate-placement-principle.md Test 1). An `ApprovedAt` alongside it had gone the same

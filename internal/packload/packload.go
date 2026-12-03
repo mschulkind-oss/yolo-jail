@@ -8,7 +8,7 @@
 //
 // ONE DISCOVERY PATH for embedded and configured packs, deliberately: a user pack and
 // an official pack must be the same kind of thing, or "official packs are structurally
-// identical" is marketing. Since OQ-TP9 (docs/design/trust-paths.md, 2026-09-04) ORIGIN
+// identical" is marketing. Since OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04) ORIGIN
 // decides NOTHING here: it names the delivery route — a fetched pack must be `yolo pack
 // install`ed to reach the store — and a pack's host-crossing declarations are honored the
 // same whoever shipped it, because selecting a pack means writing `packs` in the user
@@ -686,7 +686,7 @@ func (p *Pack) HostFileConflicts() []string {
 
 // HonoredHostFiles returns this pack's host-file grants. Nothing is refused.
 //
-// THE ORIGIN REFUSAL IS GONE (OQ-TP9, docs/design/trust-paths.md, 2026-09-04). A fetched
+// THE ORIGIN REFUSAL IS GONE (OQ-TP9, docs/reference/trust-paths.md, 2026-09-04). A fetched
 // pack's grants used to be withheld with a printed notice; the gate refused an actor who
 // had already passed a stronger one, since naming the pack at all means writing `packs` in
 // the user config as the host user. What replaced it is DISCLOSURE, not consent: the launch
@@ -1158,7 +1158,7 @@ func EnvVarsFor(packs []*Pack, sel GateSelection, agent string) map[string]strin
 //
 // A `program via installer` — a URL whose contents run as a shell script in the jail — used
 // to be refused for a FETCHED pack, on the ground that a git ref must not execute arbitrary
-// code there. OQ-TP9 deleted that (docs/design/trust-paths.md, 2026-09-04), and the
+// code there. OQ-TP9 deleted that (docs/reference/trust-paths.md, 2026-09-04), and the
 // in-house refutation came first: `npm install -g` from the very same fetched tree runs
 // `postinstall`, ungated, so the set refused one path to arbitrary in-jail execution while
 // permitting another (pack-execution-trust.md §2). Two cases that should be treated alike,

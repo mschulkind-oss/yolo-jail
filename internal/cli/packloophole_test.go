@@ -227,7 +227,7 @@ func TestLintReportsATypoInTheLoopholeManifest(t *testing.T) {
 // SPECIFIC ENOUGH TO CHECK: the raw argv, unelided and unexpanded, and one line per crossing.
 //
 // It was TestLoopholeReachesTheApprovalGate, over resolveHostApproval — the prompt OQ-TP9
-// deleted (docs/design/trust-paths.md, 2026-09-04). Two properties it pinned survive the
+// deleted (docs/reference/trust-paths.md, 2026-09-04). Two properties it pinned survive the
 // deletion and matter MORE without a prompt in front of them:
 //
 //   - a crossing with no line is a crossing nobody is told about. Under the gate that was a

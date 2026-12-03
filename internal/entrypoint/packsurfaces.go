@@ -58,7 +58,7 @@ import (
 //
 // THERE USED TO BE A THIRD ARGUMENT HERE, a `mayAccessHost` the jail had to answer `true`
 // to because it had no way to compute the real value — a named constant with a long
-// apology attached. OQ-TP9 (docs/design/trust-paths.md, 2026-09-04) deleted the parameter
+// apology attached. OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04) deleted the parameter
 // along with the gate it fed, so the awkward half-answer has no question left to answer:
 // the host honors every pack's declarations, and so does this side.
 //

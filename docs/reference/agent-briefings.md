@@ -847,7 +847,7 @@ behavior:
   namespaced pack; at the flat default only the plugin's skills, with every other component
   Claude Code loads, prose and code alike, named as refused
   ([`pluginpack.Components`](../../internal/pluginpack/pluginpack.go), the table
-  [trust-paths.md](../design/trust-paths.md#where-a-pin-would-change-the-outcome) mirrors). Each
+  [trust-paths.md](trust-paths.md#where-a-pin-would-change-the-outcome) mirrors). Each
   refusal names the fix, setting `skills_tier` to `namespaced` in the pack's
   `pack.json`, or, when a namespaced delivery was downgraded, the folder in its way. A plugin at
   the pack's root is delivered the same way whether or not the pack has a `skills/` folder. That

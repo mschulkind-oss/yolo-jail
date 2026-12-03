@@ -11,7 +11,7 @@ package packload_test
 // `internal/cli/run/packs.go`'s packMayAccessHost (which checked the lockfile at launch) —
 // both built their claim set through one merged helper, so they could not disagree about
 // what a pack asked of the host. That invariant was real and the drift it caught was real.
-// It is also moot: OQ-TP9 (docs/design/trust-paths.md, 2026-09-04) deleted BOTH gates as
+// It is also moot: OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04) deleted BOTH gates as
 // theatre, on gate-placement-principle.md's Test 1 — selecting a pack means writing `packs`
 // in ~/.config/yolo-jail/config.jsonc as the host user, which is strictly more authority
 // than the gate withheld, so it refused an actor who had already passed a stronger one.
@@ -78,7 +78,7 @@ var retiredGateIdents = map[string]string{
 // retired gate identifiers in CODE.
 //
 // A hit is not automatically a bug — it is a claim that the ruling was reversed, and that
-// belongs in docs/design/trust-paths.md before it belongs in a .go file.
+// belongs in docs/reference/trust-paths.md before it belongs in a .go file.
 func TestNoFetchedPackHostAccessGateExists(t *testing.T) {
 	root := repoRootFor(t)
 	var hits []string
@@ -100,7 +100,7 @@ func TestNoFetchedPackHostAccessGateExists(t *testing.T) {
 		return
 	}
 	t.Errorf("a fetched-pack host-access gate is back in production code:\n  %s\n\n"+
-		"OQ-TP9 (docs/design/trust-paths.md, 2026-09-04) deleted every one of these as "+
+		"OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04) deleted every one of these as "+
 		"THEATRE: naming a pack in `packs` means editing ~/.config/yolo-jail/config.jsonc "+
 		"as the host user, which already grants strictly more than any of them withheld, so "+
 		"a gate here refuses an actor who has already passed a stronger one "+

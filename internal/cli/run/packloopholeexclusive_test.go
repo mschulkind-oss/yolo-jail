@@ -233,7 +233,7 @@ func TestPackLoopholeDeclsResolveAgainstStagedRoot(t *testing.T) {
 //
 // It was TestPackLoopholeModulesCarryTheOriginGate, asserting the split: a pack whose origin
 // permitted host access got HostExecApproved, an unapproved fetched one did not. OQ-TP9
-// (docs/design/trust-paths.md, 2026-09-04) deleted the origin gate, so both packs here get
+// (docs/reference/trust-paths.md, 2026-09-04) deleted the origin gate, so both packs here get
 // the same answer and the field means something narrower — see PackModule.HostExecApproved.
 //
 // FALSE STILL MEANS SOMETHING, and it is why the field survives rather than being deleted

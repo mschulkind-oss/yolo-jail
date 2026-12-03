@@ -89,14 +89,14 @@ hangs on. [§4](#4-how-two-jails-diverge-today-measured) is the evidence; [§6](
 mechanism comes along we can't control?"*
 
 **Scope note — this is a UNIFORMITY doc, not a security doc.** The trust half is already ruled:
-[`trust-paths.md`](trust-paths.md) [`OQ-TP5`](trust-paths.md#decision-ledger) killed silent evergreen updates, [`OQ-TP6`](../reference/pack-system.md#why-its-this-way) made a refused
-contribution a refused launch, and [`OQ-TP2`](trust-paths.md#decision-ledger) ruled that regenerated agent context needs no gate.
+[`trust-paths.md`](../reference/trust-paths.md) [`OQ-TP5`](../reference/trust-paths.md#OQ-TP5) killed silent evergreen updates, [`OQ-TP6`](../reference/pack-system.md#why-its-this-way) made a refused
+contribution a refused launch, and [`OQ-TP2`](../reference/trust-paths.md#OQ-TP2) ruled that regenerated agent context needs no gate.
 Nothing here re-argues any of that, and nothing here claims supply-chain integrity — a receipt that
 records *what you got* is not an attestation that it is *what someone published*.
 [§8](#8-where-this-sits-against-the-sibling-docs) says exactly which sibling questions this
 supersedes.
 
-**Reads with:** [`trust-paths.md`](trust-paths.md) (the trust half, and the two questions this doc
+**Reads with:** [`trust-paths.md`](../reference/trust-paths.md) (the trust half, and the two questions this doc
 supersedes), [`program-readiness.md`](../reference/program-readiness.md) (an open design that would install
 declared programs eagerly at launch while leaving [OQ-PD12a](#decision-ledger)'s lazy *refresh*
 untouched), [`../reference/agent-program-runtimes.md`](../reference/agent-program-runtimes.md) (a declared Node floor per
@@ -210,7 +210,7 @@ nothing ever compares the lockfile to the disk.
 
 > [!NOTE]
 > **Class 2 is the existence proof that regeneration works, and it was ruled from the other
-> direction.** [`trust-paths.md`](trust-paths.md) [`OQ-TP2`](trust-paths.md#decision-ledger) decided that skills and briefing prose need
+> direction.** [`trust-paths.md`](../reference/trust-paths.md) [`OQ-TP2`](../reference/trust-paths.md#OQ-TP2) decided that skills and briefing prose need
 > no gate because the commit pin closes over them. The uniformity reading is different and reaches
 > the same place: they need no pin because they are **rebuilt**, not installed. **MEASURED:** over
 > 1,600 per-workspace staging dirs exist under `~/.local/share/yolo-jail/agents/`, and every one of
@@ -1077,7 +1077,7 @@ The stamp/spec split is the shape of the bug this causes, already in production:
 whose homes hold four npm-installed agent CLIs. That is not a missing
 *field* — it is a missing *row*: `LockEntry` (`internal/packsrc/lock.go:33-42`) exists per
 **fetched** pack, `Commit` is documented *"empty for a local pack"*, and every npm-declaring pack is
-**embedded**. The file is also, per [`trust-paths.md`](trust-paths.md) [§1](trust-paths.md#1-the-verdict), display-only: its
+**embedded**. The file is also, per [`trust-paths.md`](../reference/trust-paths.md) [The verdict](../reference/trust-paths.md#the-verdict), display-only: its
 `Commit`/`Ref` readers all print and none gate.
 
 `<workspace>/.yolo/boot.log` records the yolo version, runtime, loopback disposition and surface
@@ -1110,7 +1110,7 @@ full `podman load`. [One image per distinct `packages:` list](../reference/image
 workspaces with different lists **reloaded the whole image on every alternation, forever**. Adding
 agent CLIs to that set means every CLI bump is an image rebuild and a multi-gigabyte reload for
 everyone on the machine — and it couples an agent vendor's release cadence to yolo's, which is
-exactly the cost [`trust-paths.md`](trust-paths.md) [`OQ-TP4`](trust-paths.md#decision-ledger) option (a) named.
+exactly the cost [`trust-paths.md`](../reference/trust-paths.md) [`OQ-TP4`](../reference/trust-paths.md#OQ-TP4) option (a) named.
 
 **The download problem inverts rather than disappears.** **MEASURED:** the npm download cache is
 already machine-global and holds **672 MB** (`~/.cache/npm/_cacache`, plus an `_npx` tree — so
@@ -1296,7 +1296,7 @@ the nix model, generalised.
 > **The trust surface narrows rather than widens.** A cloned repo's `mise.toml` already drives
 > installs into the shared `/mise` at every launch today; under a lock, nothing resolves through
 > the shared mutable aliases and a checksum bounds what a URL may deliver. Whether a lock should
-> *gate* anything stays [`trust-paths.md`](trust-paths.md)'s question, not this doc's.
+> *gate* anything stays [`trust-paths.md`](../reference/trust-paths.md)'s question, not this doc's.
 
 Two costs A3 did not have: the guarantee becomes a function of each ecosystem's lockfile quality
 (R7, generalised — **NOT MEASURED**: whether `mise.lock`'s format survives mise's own upgrades, and
@@ -1663,13 +1663,13 @@ auto-captures, stages a sealed copy of the selected entries, and its launchers m
 
 Distributing captures between machines is deliberately out of scope ([§7](#7-what-this-does-not-cover)): a capture made
 here is used here, and publishing one is a provenance question for
-[`trust-paths.md`](trust-paths.md).
+[`trust-paths.md`](../reference/trust-paths.md).
 
 ---
 
 ## 7. What this does NOT cover
 
-- **Security and trust.** [`trust-paths.md`](trust-paths.md) owns it. This doc does not re-argue
+- **Security and trust.** [`trust-paths.md`](../reference/trust-paths.md) owns it. This doc does not re-argue
   [`OQ-TP5`](../reference/pack-system.md#why-its-this-way) (no evergreen npm), does not propose new gates, and **does not claim integrity**: a receipt
   records what you got, not that it is what a publisher signed. No digests of yolo's own, no
   attestation, no SBOM — a borrowed lockfile may carry its ecosystem's checksums (`mise.lock` does,
@@ -1681,14 +1681,14 @@ here is used here, and publishing one is a provenance question for
 - **Whether `packages:` should stay workspace-scope.** Ruled 2026-08-25 — it does (`image-staging`
   [`OQ-4`](../reference/image-staging-vs-baking.md#why-its-this-way), *"yes, has to be"*); fix the cost, not the scope.
 - **Agent context** — skills, briefings, config surfaces. Regenerated every launch (class 2), ruled
-  by [`OQ-TP2`](trust-paths.md#decision-ledger), and out of scope here for the same reason.
+  by [`OQ-TP2`](../reference/trust-paths.md#OQ-TP2), and out of scope here for the same reason.
 - **Offline or air-gapped operation as a goal.** Reconcile must work offline; *first* resolve need
   not.
 - **Reproducible builds of the agents themselves.** We record what a registry served; we do not
   rebuild it.
 - **Distribution of captured installer artifacts** ([§6.3](#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package))
   between machines or people. A capture made here is used here; publishing one is a provenance
-  question for [`trust-paths.md`](trust-paths.md).
+  question for [`trust-paths.md`](../reference/trust-paths.md).
 - **`macos-user` package delivery.** It has no image and already resolves `packages:` as a store
   `buildEnv`.
 - **Which provisioners an ENVIRONMENT has, across the three notches** — and whether a pack
@@ -1703,13 +1703,13 @@ here is used here, and publishing one is a provenance question for
 
 ## 8. Where this sits against the sibling docs
 
-### 8.1 [`trust-paths.md`](trust-paths.md) — what this RETIRES and what it INHERITS
+### 8.1 [`trust-paths.md`](../reference/trust-paths.md) — what this RETIRES and what it INHERITS
 
 > [!IMPORTANT]
-> This document does not edit [`trust-paths.md`](trust-paths.md). The dispositions below are proposed here and are
+> This document does not edit [`trust-paths.md`](../reference/trust-paths.md). The dispositions below are proposed here and are
 > applied there by whoever lands this.
 
-- **RETIRES [OQ-TP4](trust-paths.md#decision-ledger) — *"where does an EMBEDDED pack's npm version get pinned?"*** —
+- **RETIRES [OQ-TP4](../reference/trust-paths.md#OQ-TP4) — *"where does an EMBEDDED pack's npm version get pinned?"*** —
   as posed. All three of its options (manifest / lockfile / user config) are venues *inside the pack
   system*, and the measurement says the question is not the pack system's alone: the identical
   question is live for mise (no pack) and the LSP recipes (no pack) — and was live for claude plugins (no
@@ -1720,7 +1720,7 @@ here is used here, and publishing one is a provenance question for
   not be re-derived:** TP4's cost analysis of option (a) — pinning in the manifest makes yolo's
   release cadence the ceiling on agent-CLI freshness — is the same objection A1 hits in [§5.1](#51-a1--bake-everything-into-the-image), and
   TP4's leaning toward the lockfile is preserved in A3's shape.
-- **INHERITS [OQ-TP3](trust-paths.md#decision-ledger)'s still-open half** — *is yolo's own embedded pack required to
+- **INHERITS [OQ-TP3](../reference/trust-paths.md#OQ-TP3)'s still-open half** — *is yolo's own embedded pack required to
   pin, and is a fetched pack required or merely permitted?* Restated at wider scope and **ruled** as
   [OQ-PD6](#decision-ledger): once a receipt exists, a declaration need not carry a pin, because
   the receipt is the pin — which is what answers TP3's inherited half.
@@ -1739,10 +1739,10 @@ here is used here, and publishing one is a provenance question for
 > [OQ-PD12](#decision-ledger)). [`OQ-TP6`](../reference/pack-system.md#why-its-this-way)'s fatal is genuinely untouched — it is about consent, not
 > cadence.
 >
-> **The dispositions this section proposed have now been applied in [`trust-paths.md`](trust-paths.md)** (2026-09-03),
-> which is what the note at the head of [§8.1](#81-trust-pathsmd--what-this-retires-and-what-it-inherits) asked whoever landed this to do. [`OQ-TP3`](trust-paths.md#decision-ledger) and [`OQ-TP4`](trust-paths.md#decision-ledger) are
+> **The dispositions this section proposed have now been applied in [`trust-paths.md`](../reference/trust-paths.md)** (2026-09-03),
+> which is what the note at the head of [§8.1](#81-trust-pathsmd--what-this-retires-and-what-it-inherits) asked whoever landed this to do. [`OQ-TP3`](../reference/trust-paths.md#OQ-TP3) and [`OQ-TP4`](../reference/trust-paths.md#OQ-TP4) are
 > retired there into its Decision Ledger with pointers here; [`OQ-TP5`](../reference/pack-system.md#why-its-this-way)'s row is marked superseded
-> rather than deleted, and its [`§1 row 1`](trust-paths.md#1-the-verdict) anchor is preserved with a superseding note **because
+> rather than deleted, and its [Where a pin would change the outcome](../reference/trust-paths.md#where-a-pin-would-change-the-outcome) anchor is preserved with a superseding note **because
 > code comments cite it** (`internal/cli/pack.go`, `internal/cli/packupdate.go`, both launcher
 > templates in `internal/entrypoint/shims.go`, and their tests). Those comments described code that
 > behaved as written until evergreen landed; the 2026-09-04 commits rewrote them to record the
@@ -1769,7 +1769,7 @@ one) before this document's uniformity argument is even reached.
 
 | # | Risk | Mitigation |
 | :--- | :--- | :--- |
-| R1 | **A receipt that nothing enforces becomes another display-only field.** The precedent is exact: `LockEntry.Commit` has four readers and all of them print ([`trust-paths.md`](trust-paths.md) [§1](trust-paths.md#1-the-verdict)). | **Ruled** ([OQ-PD7](#decision-ledger)): reports only, on purpose — and the record names where a gate would live if the reports ever justify one. |
+| R1 | **A receipt that nothing enforces becomes another display-only field.** The precedent is exact: `LockEntry.Commit` has four readers and all of them print ([`trust-paths.md`](../reference/trust-paths.md) [The verdict](../reference/trust-paths.md#the-verdict)). | **Ruled** ([OQ-PD7](#decision-ledger)): reports only, on purpose — and the record names where a gate would live if the reports ever justify one. |
 | R2 | **A ledger in the wrong scope is worse than none.** The stamp/spec split is the live proof: a machine-global record describing a per-workspace install already produces cross-workspace throttle bleed ([§4.4](#44-the-scope-mismatch-the-maintainers-premise-corrected)). | **Ruled** ([OQ-PD1](#decision-ledger)): the record follows the declaration's scope, and the bytes are content-addressed so their scope stops mattering ([§5.6](#56-a6--borrow-the-ecosystems-lockfiles)). |
 | R3 | **Removal is destructive and the bytes are large.** Uninstalling on pack-drop can delete a 189 MB binary a user still runs from another workspace's muscle memory. | **Ruled** ([OQ-PD4](#decision-ledger)) and shipped in that shape ([§10](#10-what-i-would-build-in-order) step four): boot catalogs orphans informationally; removal only on an explicit act; autoprune ships as an option, default off. The LSP sentinel's silent uninstall is the pattern *not* to copy at this size. |
 | R4 | **An unbounded artifact cache.** 404 GiB of image tars accrued in 24 days with a hint firing and nothing pruning (`image-staging` [the tar history](../reference/image-staging-vs-baking.md#the-tars-that-are-no-longer-written)); npm's cacache is at 672 MB and grew 27 MB in six days of observation with nothing pruning; claude keeps 4 versions (just over 1 GB) per workspace. | Retention landed with the caches that are yolo's: `yolo prune` reaps superseded capture entries (`46874f2d`) and A7 prunes the vendors' version dirs at the act that creates one (`5fe5ba5c`); `yolo prune`'s cache purge names `npm` among the caches it can clear (`internal/prune/cachepurge.go`). The image-tar side is `image-staging`'s. |
@@ -1962,7 +1962,7 @@ needed it, which was the point.
 | OQ-PD3 | **No-evergreen extends to mise.** The per-launch `mise upgrade --yes` was a stopgap; whatever pins mise ships as **part of the general seam** (a tier-2 resolver whose *obey* goes through mise's own pinning), never as a standalone lockfile flip ahead of it. ✅ Shipped `a16403e2`: the launch installs from a committed `mise.lock`. ⚠ **NARROWED 2026-09-03:** the mise half stands, but *"it is a principle, not an npm fix"* does not — it does not reach **agent dependencies**, which are evergreen ([§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03), [`OQ-PD11`](#decision-ledger)/PD12). | 2026-08-24 · amended 2026-09-03 | [§4.2](#42-drift-mise-is-machine-global-evergreen-every-launch-and-repoints-aliases-in-place), [§6.1](#61-three-tiers-of-control--the-answer-to-what-about-a-mechanism-we-cant-control), [§10](#10-what-i-would-build-in-order), **[§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)** |
 | OQ-PD4 | **Dropping a pack does not auto-delete its program.** Orphans are cataloged informationally at boot; removal happens only on an explicit act; autoprune exists as an option, **default off**. ✅ **SHIPPED 2026-09-04** in exactly that shape: the catalog (`af46c9b4`), the act (`3a4f1bbf`), `yolo programs ls`/`remove [--apply]` (`c127f4ad`), and `programs.autoprune` (`3ac165e4` — user scope only, off on every malformed config). The candidate set is the bytes minus the declarations, never a record. | 2026-08-24 · shipped 2026-09-04 | [§4.3](#43-history-a-jail-is-the-union-of-every-pack-ever-selected-not-the-current-pack-set), [§9](#9-risks) R3, [§10](#10-what-i-would-build-in-order) |
 | OQ-PD5 | **One lifecycle, N resolvers, N native records under ONE READER** — no ledger-as-store of opaque identities; only a resolver parses its own record; the tiers stay explicit. | 2026-08-24 | [§6](#6-the-general-seam-one-ledger-many-resolvers) |
-| OQ-PD6 | **The receipt is the pin.** A declaration may carry a version and is not required to; install obeys the record. Also answers [`OQ-TP3`](trust-paths.md#decision-ledger)'s inherited half. ⚠ **SCOPED 2026-09-03** to **project** dependencies. An agent dependency has no pin to obey; its receipt answers *what did I run*, never *what must I run* ([§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)). Its gap-receipt enforcement ([§10](#10-what-i-would-build-in-order) step five) was retired by [OQ-PD19](#oq-pd19) (2026-12-02, designer decision, reversible by owner). | 2026-08-24 · amended 2026-09-03 | [§6](#6-the-general-seam-one-ledger-many-resolvers), [§8.1](#81-trust-pathsmd--what-this-retires-and-what-it-inherits), **[§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)** |
+| OQ-PD6 | **The receipt is the pin.** A declaration may carry a version and is not required to; install obeys the record. Also answers [`OQ-TP3`](../reference/trust-paths.md#OQ-TP3)'s inherited half. ⚠ **SCOPED 2026-09-03** to **project** dependencies. An agent dependency has no pin to obey; its receipt answers *what did I run*, never *what must I run* ([§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)). Its gap-receipt enforcement ([§10](#10-what-i-would-build-in-order) step five) was retired by [OQ-PD19](#oq-pd19) (2026-12-02, designer decision, reversible by owner). | 2026-08-24 · amended 2026-09-03 | [§6](#6-the-general-seam-one-ledger-many-resolvers), [§8.1](#81-trust-pathsmd--what-this-retires-and-what-it-inherits), **[§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)** |
 | OQ-PD7 | **Report first; gate later only if the reports justify it** — and the record names where a gate would live. It is also why a capture materialize falls through to the vendor installer on a miss rather than refusing ([§6.3](#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package)). | 2026-08-24 | [§6](#6-the-general-seam-one-ledger-many-resolvers), [§9](#9-risks) R1 |
 | OQ-PD8 | **The launcher's informational poll is unreachable in steady state** (nineteen days of unmoved stamps); the "newer version available" channel moves to the boot catalog and the update verb / reconcile. ✅ The catalog and the offline reconcile shipped (`af46c9b4`, `43f28ce8`, on demand as `yolo programs ls` `c127f4ad`); the poll itself was deleted 2026-09-04, when B2 made the launcher reachable and evergreen made it an updater ([§3.5](#35-the-second-axis-who-the-dependency-serves-amendment-2026-09-03)). | 2026-08-24 | [§4.4](#44-the-scope-mismatch-the-maintainers-premise-corrected), [§10](#10-what-i-would-build-in-order) |
 | OQ-PD9 | **Native lockfile formats whenever one exists; a yolo-own repo lockfile only when the work demonstrates the need** — permitted, never preemptive. | 2026-08-24 | [§5.6](#56-a6--borrow-the-ecosystems-lockfiles), [§6.3](#63-installers-that-just-do-whatever-capture-the-install-then-treat-the-capture-as-the-package) |

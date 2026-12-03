@@ -816,7 +816,7 @@ func TestPackInstallPrunesRemovedPacks(t *testing.T) {
 // TestResolveHostApprovalRefusesNonTerminalStdin, TestPackInstallRefusesPipedApproval and
 // TestPackInstallRefusesAnOSPipeWithBytesWaiting (the `yes | yolo pack install` shape, in
 // both branches of the deleted approvalStdinFrom). Every one pinned the gate OQ-TP9 deleted
-// as theatre (docs/design/trust-paths.md, 2026-09-04): to reach this command with this pack
+// as theatre (docs/reference/trust-paths.md, 2026-09-04): to reach this command with this pack
 // configured you edited `packs` in ~/.config/yolo-jail/config.jsonc as the host user, which
 // is strictly more authority than the prompt withheld.
 //

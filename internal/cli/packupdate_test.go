@@ -18,7 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
-// packupdate_test.go pins the INSTALL/UPDATE split (docs/design/trust-paths.md §1 row 1).
+// packupdate_test.go pins the INSTALL/UPDATE split (docs/reference/trust-paths.md, "Where a pin would change the outcome").
 //
 // The ruling is about which ACT may resolve a new npm version, so the thing worth testing
 // is not that the refresh works — it is that `install` never reaches it. Those two verbs
@@ -195,7 +195,7 @@ func TestInstallAndUpdateAreDifferentActs(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Errorf("`pack install` resolved an npm version — install installs what is "+
-			"recorded and NEVER asks a registry what is latest (trust-paths.md §1 row 1); "+
+			"recorded and NEVER asks a registry what is latest (docs/reference/trust-paths.md OQ-TP5); "+
 			"got %d refresh calls", calls)
 	}
 
@@ -301,7 +301,7 @@ func TestUpdateReachesTheLauncherInUpdateMode(t *testing.T) {
 	}
 	if _, err := os.Stat(record); err == nil {
 		t.Error("`pack install` ran the npm launcher — install installs what is recorded and " +
-			"NEVER asks a registry what is latest (trust-paths.md §1 row 1)")
+			"NEVER asks a registry what is latest (docs/reference/trust-paths.md OQ-TP5)")
 	}
 
 	out.Reset()

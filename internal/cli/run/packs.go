@@ -223,7 +223,7 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	//     installer URLs, host-prepended briefings, wrapped plugin hooks and shipped loopholes —
 	//     are honored whoever shipped it, because naming the pack in `packs` means editing
 	//     ~/.config/yolo-jail/config.jsonc as the host user, which already grants strictly more
-	//     than any gate here could withhold (OQ-TP9, docs/design/trust-paths.md, 2026-09-04).
+	//     than any gate here could withhold (OQ-TP9, docs/reference/trust-paths.md, 2026-09-04).
 	//     What the user gets instead is DISCLOSURE: notePackHostAccess prints what each pack reads
 	//     at every launch, and startLoopholesDisclosed prints host EXECUTION before it happens.
 	//
@@ -776,7 +776,7 @@ func packLoopholeDecls(loaded []*packload.Pack) []PackLoopholeDecl {
 // HostExecApproved IS UNCONDITIONALLY TRUE, and that is a ruling rather than a shortcut.
 // It used to carry p.MayAccessHost — a fetched pack's loophole ran nothing on the host
 // until the user approved its claims at `yolo pack install`. OQ-TP9 deleted that gate
-// (docs/design/trust-paths.md, 2026-09-04), so every pack whose module reaches this
+// (docs/reference/trust-paths.md, 2026-09-04), so every pack whose module reaches this
 // function is one the host user selected in their own config, which is the authority the
 // approval was standing in for.
 //

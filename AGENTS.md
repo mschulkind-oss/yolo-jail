@@ -402,7 +402,7 @@ Five rules ([design §3](docs/design/security-audit-and-operating-principles.md#
 5. **Honest non-claims over security theatre.** Delete or refuse a gate that tests an actor already
    holding greater authority, and state limits plainly
    ([`misguided-agent-principle.md`](docs/reference/misguided-agent-principle.md),
-   [`trust-paths.md`](docs/design/trust-paths.md)).
+   [`trust-paths.md`](docs/reference/trust-paths.md)).
 
 ## Where things live
 

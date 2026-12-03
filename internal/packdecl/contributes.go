@@ -554,7 +554,7 @@ type Contribution struct {
 	// It is still a HOST CROSSING either way — declaring it means reading the host home, so
 	// FootprintOf marks it ReviewWorthy and the launch banner discloses it, whether or not
 	// this launch is in a jail. (It was also an approval claim until OQ-TP9 deleted the
-	// fetched-pack prompt — docs/design/trust-paths.md, 2026-09-04.)
+	// fetched-pack prompt — docs/reference/trust-paths.md, 2026-09-04.)
 	After string `json:"after,omitempty"`
 	// WarnsAboveChars is the length, in characters, above which the agent reading this briefing
 	// DESTINATION warns that the file is too long. `briefing` destinations only (an entry with

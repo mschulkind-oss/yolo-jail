@@ -40,7 +40,7 @@ type briefingDest struct {
 	//
 	// THERE WAS A MayAccessHost BESIDE IT, the declaring pack's origin gate, deciding
 	// whether the `after` host file could be read at all. OQ-TP9 deleted it
-	// (docs/design/trust-paths.md, 2026-09-04): a fetched pack's `after: "host:AGENTS.md"`
+	// (docs/reference/trust-paths.md, 2026-09-04): a fetched pack's `after: "host:AGENTS.md"`
 	// is honored like anyone else's, so the destination carries only what it declares.
 	After string
 	// WarnsAbove is the declaring contribution's `warns_above_chars`, or 0 when it declared

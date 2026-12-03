@@ -963,7 +963,7 @@ shipped status so nobody re-opens a settled fork.
   [`program-delivery.md`](program-delivery.md) owns them and nothing here re-derives them.
 - **Records, lockfiles, receipts.** [§6](program-delivery.md#6-the-general-seam-one-ledger-many-resolvers)'s
   *one ledger, many resolvers* is taken as ruled; this doc adds no record format.
-- **Trust.** [`trust-paths.md`](trust-paths.md). A provisioner set says what *can* install; whether
+- **Trust.** [`trust-paths.md`](../reference/trust-paths.md). A provisioner set says what *can* install; whether
   a fetched pack may name a recipe is that doc's.
 - **How large the guest floor is, and GNU or BSD** — [`OQ-P1`](../reference/macos-user-provisioning.md#why-it-is-this-way),
   [`OQ-P2`](../reference/macos-user-provisioning.md#why-it-is-this-way). This doc needs the guest to have a *stage*; it does

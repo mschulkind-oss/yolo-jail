@@ -154,7 +154,7 @@ plan for `PK-D2`–`PK-D4`), [`providers.md`](providers.md) (the `provider` and 
 block), [`wire-bridge.md`](wire-bridge.md) (`needs`, and the `service`
 kind), [`protocol-resolution.md`](protocol-resolution.md) (the `adapter` kind and `protocols`),
 [`agent-briefings.md`](agent-briefings.md) (what a composed briefing contains around the pack
-prose), [`../design/trust-paths.md`](../design/trust-paths.md) (the 25 trust paths, and why
+prose), [`trust-paths.md`](trust-paths.md) (the trust paths, and why
 there is no approval gate), [`../design/program-delivery.md`](../design/program-delivery.md)
 (the launcher, its PATH position, and evergreen updates).
 
@@ -606,7 +606,7 @@ Manifest-language principles **M1–M5** (from the 2026-09-20 manifest-language 
 under the 2026-10-25 TOML ruling):
 
 - **M1. A declaration is inert data, never an effect.** The origin gate rests on it
-  ([`trust-paths.md`](../design/trust-paths.md)): a pack that could run at boot would make
+  ([`trust-paths.md`](trust-paths.md)): a pack that could run at boot would make
   shipping content and executing code one grant.
 - **M2. The claim enumeration is total.** Compression removes repetition, never a distinct fact:
   deriving a value a pack already states removes redundancy; dropping a `mount` because a pack
@@ -4974,7 +4974,7 @@ theatre — and `internal/config/userlayer.go` already applied the same test, th
 > deleted). Its sibling `TestTheDisclosureThatReplacedTheGateIsStillWired` fails if the
 > disclosure that replaced it goes missing, and `internal/cli/run/packnohostgate_test.go` is
 > the behavioural half. **A hit in any of them is a claim that the ruling was reversed, and
-> that belongs in [`../design/trust-paths.md`](../design/trust-paths.md) before it belongs in a
+> that belongs in [`trust-paths.md`](trust-paths.md) before it belongs in a
 > `.go` file.** Deleting a row from the list to get green is the specific failure the test was
 > rewritten to prevent: its predecessor enumerated the two gates *by name*, so a third gate
 > copied into `yolo check` would have satisfied it vacuously. A scan for zero gates has no such
@@ -5046,7 +5046,7 @@ other two ([`OQ-RO3`](report-tiers.md#why-its-this-way): a launch has no quiet m
 > the row down — correct at runtime, loud in review.
 
 **A wrapped plugin's code is disclosed as JAIL code**, a fourth class beside read, exec and skip
-([`OQ-TP10`](../design/trust-paths.md#decision-ledger)).
+([`OQ-TP10`](trust-paths.md#OQ-TP10)).
 The claim is reported under the `skills` kind, which stays skip, and is reclassified per claim
 when the plugin runs code. What counts as code is a plugin's hooks, MCP and LSP servers,
 monitors, `bin/` executables, a `subagentStatusLine` setting, workflow scripts and the
@@ -5062,7 +5062,7 @@ those files. Every manifest is read, not
 only the first found, because Copilot takes the first that parses while Claude Code reads
 `.claude-plugin/plugin.json`. One component found more than one way counts once
 ([`pluginpack.Components`](../../internal/pluginpack/pluginpack.go); the table is
-[trust-paths.md's](../design/trust-paths.md#where-a-pin-would-change-the-outcome)). That one reading feeds every report:
+[trust-paths.md's](trust-paths.md#where-a-pin-would-change-the-outcome)). That one reading feeds every report:
 
 | Where | What it says |
 | :--- | :--- |
@@ -5189,9 +5189,9 @@ in the config-overlay comments (R2, R3) it means the R1–R5 table below, never
 | **[OQ-K3](#why-its-this-way)** — freeze the host-processes visibility list | Live re-read of the workspace file is indistinguishable from the hole: the same property that lets you widen without restarting lets an agent widen its own, mid-session, with no approval gate. |
 | **[OQ-K4](#why-its-this-way)** — a loophole with a top-level core config key becomes an ordinary pack | The scope rule arrives for free by making it ordinary; leaving the key in core is separation in appearance only. |
 | **[OQ-CAP](#why-its-this-way)** — `supersedes` is a top-level manifest key, not a kind | A contribution that contributes nothing is a category error; the thing that IS a contribution is the loophole. Pinned rejected by `TestSupersedesIsNotAContributionKind`. |
-| **[OQ-TP6](../design/trust-paths.md#decision-ledger)** — a refused pack contribution refuses the launch | Withheld-with-a-notice let a jail come up missing what it was told to load. |
-| **[OQ-TP9](../design/trust-paths.md#decision-ledger)** — no fetched-pack host-access approval gate; disclosure replaces it | The gate refused an actor who had already passed a stronger one, and its containment rationale was refuted by `npm install -g` running `postinstall` ungated. |
-| <a id="oq-pf1"></a>[**OQ-PF1**](#oq-pf1) — a launch fetches and refreshes git packs itself, and the ref decides what moves: a pack not in the store is fetched, a commit or tag is never re-fetched, a branch is re-fetched at every fresh launch (LPC-D1 retired the hourly throttle), and every move is disclosed ([fetch, refresh, lock](#fetch-refresh-lock)). Maintainer ruling, 2026-09-25: *"yes, I want this"* | Both reasons for keeping the fetch in `yolo pack install` were gone. The approval prompt that had to run there was deleted by [`OQ-TP9`](../design/trust-paths.md#decision-ledger). The claim that a launch is offline was false: every launch already reaches the network for the nix build, the bootstrap npm installs and the agent launchers' evergreen updates. What the old rule really protected is that host-side content (loophole daemons, `reads-host` reads, `yolo host apply` renders into the real home) never moves silently. The ref rule keeps that: a tag or commit pin still does not move until an explicit `yolo pack install` or `yolo pack update`. The `Fetched pack` and `Updated pack` lines say when anything did. |
+| **[OQ-TP6](trust-paths.md#OQ-TP6)** — a refused pack contribution refuses the launch | Withheld-with-a-notice let a jail come up missing what it was told to load. |
+| **[OQ-TP9](trust-paths.md#OQ-TP9)** — no fetched-pack host-access approval gate; disclosure replaces it | The gate refused an actor who had already passed a stronger one, and its containment rationale was refuted by `npm install -g` running `postinstall` ungated. |
+| <a id="oq-pf1"></a>[**OQ-PF1**](#oq-pf1) — a launch fetches and refreshes git packs itself, and the ref decides what moves: a pack not in the store is fetched, a commit or tag is never re-fetched, a branch is re-fetched at every fresh launch (LPC-D1 retired the hourly throttle), and every move is disclosed ([fetch, refresh, lock](#fetch-refresh-lock)). Maintainer ruling, 2026-09-25: *"yes, I want this"* | Both reasons for keeping the fetch in `yolo pack install` were gone. The approval prompt that had to run there was deleted by [`OQ-TP9`](trust-paths.md#OQ-TP9). The claim that a launch is offline was false: every launch already reaches the network for the nix build, the bootstrap npm installs and the agent launchers' evergreen updates. What the old rule really protected is that host-side content (loophole daemons, `reads-host` reads, `yolo host apply` renders into the real home) never moves silently. The ref rule keeps that: a tag or commit pin still does not move until an explicit `yolo pack install` or `yolo pack update`. The `Fetched pack` and `Updated pack` lines say when anything did. |
 | **[OQ-1](providers.md#pv-oq-1)** (profiles) — `autonomy` and `profile` stay two kinds | The confinement-conditional keys live in `autonomy` "and nowhere else", and the selectors are asymmetric: autonomy keys off the constructor-only fail-closed notch, profile names arrive through a merge an agent can edit. |
 | **[OQ-16](providers.md#pv-oq-16)/[OQ-17](providers.md#pv-oq-17)** (profiles) — the `profile` gate on `config-overlay` reads user-scope config at the HOST notch | A gated overlay rewrites real-home keys and a workspace config is agent-editable; inside a jail the blast radius is the disposable home, so the jail notch uses the full effective table. |
 | <a id="q1-3"></a>**Q1.3** — presence is its own claim, CombineShared. **Superseded in form by [OQ-PS11](../design/provisioner-sets.md#OQ-PS11)** (2026-10-23): the claim is now a `program` with no recipe, and the `requires` kind is refused | Install and presence are different claims; conflating them made a pack either lie about a baked binary or lose its `install_hints` entirely. A need owns no path, so many packs needing one binary is not a collision. |

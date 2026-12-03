@@ -1,7 +1,7 @@
 package run
 
 // loopholedisclosure_test.go pins what a user is TOLD about a pack-shipped loophole, which
-// since OQ-TP9 (docs/design/trust-paths.md, 2026-09-04) is the only thing standing between
+// since OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04) is the only thing standing between
 // them and a daemon running on their machine.
 //
 // # What this file used to be

@@ -9,7 +9,7 @@ package packload
 //
 // Until 2026-09-04 every crossing rendered twice: a display string for
 // `yolo pack footprint` and a raw comparison key the fetched-pack approval prompt showed
-// and the lockfile stored. OQ-TP9 (docs/design/trust-paths.md) deleted the prompt, the
+// and the lockfile stored. OQ-TP9 (docs/reference/trust-paths.md) deleted the prompt, the
 // lockfile record and the launch gate as theatre, so only the display rendering remains —
 // but the ENUMERATION RULE survives the deletion unchanged and is still total: a crossing
 // that emits no claim is a crossing nobody is told about, and the footprint is now the ONLY
@@ -184,7 +184,7 @@ func (p *Pack) loopholeModules(root string, moduleDir func(string) (string, bool
 
 // HonoredLoopholes returns the loophole modules this pack ships. Nothing is refused.
 //
-// THE ORIGIN REFUSAL IS GONE (OQ-TP9, docs/design/trust-paths.md, 2026-09-04). A FETCHED
+// THE ORIGIN REFUSAL IS GONE (OQ-TP9, docs/reference/trust-paths.md, 2026-09-04). A FETCHED
 // pack's loophole used to be withheld whole — no daemon, no binds, no devices, no CA, no
 // jail env — until the user approved its claims at `yolo pack install`. That gate refused an
 // actor who had already passed a stronger one: naming the pack means writing `packs` in

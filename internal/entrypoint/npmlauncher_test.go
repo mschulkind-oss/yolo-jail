@@ -18,7 +18,7 @@ import (
 // The defect it exists for: the template appended a literal `@latest` to the declared
 // package string, so `foo@1.2.3` was installed as `foo@1.2.3@latest` — npm resolves
 // nothing for that, and a version was therefore inexpressible rather than merely
-// unpinned (docs/design/trust-paths.md §1, top row).
+// unpinned (docs/reference/trust-paths.md, "Where a pin would change the outcome").
 //
 // Two halves, deliberately separate: a table over the PARSER (npm's scoped-package rule is
 // the whole subtlety), and behavioural runs of the generated launcher against a fake `npm`

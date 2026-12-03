@@ -28,7 +28,7 @@ package packsrc
 //
 // WHY A LAUNCH MAY FETCH AT ALL, when it used to be deliberately offline. The two reasons
 // that kept it offline are gone: the y/N host-access approval at install was deleted by
-// OQ-TP9 (docs/design/trust-paths.md), and "a launch is offline" was never true (the nix
+// OQ-TP9 (docs/reference/trust-paths.md), and "a launch is offline" was never true (the nix
 // build, bootstrap npm and the evergreen agent launchers all use the network). What stays
 // is the reason content was frozen — a pack can run HOST code — and that is kept by the
 // ref rule above and by the disclosure lines a launch prints (Outcome.Disclosure), which

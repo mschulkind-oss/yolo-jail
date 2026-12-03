@@ -621,7 +621,7 @@ type captureTarget struct {
 //
 // THROUGH HonoredInstalls, NEVER THE MANIFEST, so a capture and the launch's auto-capture
 // trigger (installerBins) read one accessor. A fetched pack's installerUrl used to be refused
-// by an origin gate there; OQ-TP9 (docs/design/trust-paths.md, 2026-09-04) deleted it, so
+// by an origin gate there; OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04) deleted it, so
 // HonoredInstalls refuses nothing today and the refusals this function would attach to its
 // error are always empty. The plumbing that would attach them is still here.
 func resolveCaptureTarget(bin string) (*captureTarget, error) {

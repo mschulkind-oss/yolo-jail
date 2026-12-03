@@ -129,7 +129,7 @@ const (
 	// would print the line-per-hook shape the ruling costed out and rejected.
 	//
 	// A LOOPHOLE'S OR PACK SERVICE'S `jail_daemon` IS CARRIED TOO, and NOT AS A CLAIM.
-	// trust-paths.md §3.2 measured that a loophole declaring only a `jail_daemon` produces
+	// docs/reference/trust-paths.md (OQ-TP10) measured that a loophole declaring only a `jail_daemon` produces
 	// ZERO claims, so a supervised process in the jail was named nowhere; OQ-TP10 says this
 	// class covers it, and TP-D1 extends the same line to a pack `service`'s `jail_daemon`
 	// (attributed to its single later-wins holder from packload.HeldServices), because a class

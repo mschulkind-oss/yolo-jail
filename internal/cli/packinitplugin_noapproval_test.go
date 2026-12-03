@@ -11,7 +11,7 @@ import (
 //
 // Its code-running-components notice used to end "If this pack is ever consumed from a git
 // address, `yolo pack install` will ask you to approve them." OQ-TP9
-// (docs/design/trust-paths.md) deleted that prompt, and since the launch-time pack refresh
+// (docs/reference/trust-paths.md) deleted that prompt, and since the launch-time pack refresh
 // (maintainer ruling, 2026-09-25) a git pack may never pass through `yolo pack install` at
 // all. So the notice now says nothing asks later, and names where to review instead.
 func TestInitFromPluginPromisesNoLaterApproval(t *testing.T) {

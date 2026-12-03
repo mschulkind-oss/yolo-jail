@@ -1027,7 +1027,7 @@ func TestNothingToInheritDeliversNoFile(t *testing.T) {
 // Pinned in the NEGATIVE, with the file actually present, because that is the direction
 // the mistake runs: nothing in the jail reads it any more, so re-adding the mount would be
 // a host path crossing into a jail for no reader — the ungated-crossing row this removal
-// closes (docs/design/trust-paths.md row 13).
+// closes (docs/reference/trust-paths.md, inventory row 13).
 func TestUserConfigLuaNoLongerCrosses(t *testing.T) {
 	home, wsState := inheritHome(t, `{"packs": ["claude"]}`)
 	lua := filepath.Join(home, ".config", "yolo-jail", "config.lua")

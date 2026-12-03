@@ -64,7 +64,7 @@ func TestProjectionsFromContributes(t *testing.T) {
 //
 // IT IS A TEST HELPER AND USED TO BE PRODUCTION CODE: packdecl.Manifest.HostAccessClaims,
 // the specific set `yolo pack install` prompted on and the lockfile stored, plus its display
-// twin NeedsHostAccess. OQ-TP9 (docs/design/trust-paths.md, 2026-09-04) deleted the prompt,
+// twin NeedsHostAccess. OQ-TP9 (docs/reference/trust-paths.md, 2026-09-04) deleted the prompt,
 // the lockfile record and the launch gate, and with them both functions — a pack's
 // declarations are honored whoever shipped it.
 //

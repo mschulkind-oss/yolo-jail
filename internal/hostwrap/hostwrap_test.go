@@ -347,7 +347,7 @@ func TestBinsIsSortedDedupedAndSkipsProgramlessPacks(t *testing.T) {
 //
 // It was TestBinsSkipsRefusedInstaller, pinning the other half of the deleted origin gate — a
 // fetched pack's curl-piped installer was refused, so advertising a wrapper for a program
-// yolo would not install was a wrapper that could only fail. OQ-TP9 (docs/design/trust-paths.md,
+// yolo would not install was a wrapper that could only fail. OQ-TP9 (docs/reference/trust-paths.md,
 // 2026-09-04) deleted the refusal; the program installs, so the wrapper is correct.
 //
 // Bins reads HonoredInstalls rather than InstallContributions, which is why this test lives

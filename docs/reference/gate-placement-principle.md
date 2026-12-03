@@ -112,8 +112,8 @@ without one. A gate that cannot tell a human from a pipe is not asking a human.
 > [!IMPORTANT]
 > **That criticism was true and too small, and the lesson is about reading rather than about packs.**
 > The prompt was deleted outright
-> ([`OQ-TP9`](../design/trust-paths.md#decision-ledger) in
-> [`../design/trust-paths.md`](../design/trust-paths.md)), because it fails **Test 1** at the top of this document: selecting a pack means writing
+> ([`OQ-TP9`](trust-paths.md#OQ-TP9) in
+> [`trust-paths.md`](trust-paths.md)), because it fails **Test 1** at the top of this document: selecting a pack means writing
 > `packs` in the user config as the host user, which already exceeds everything the prompt withheld.
 > The *pipe* objection is a narrow ground, and a gate criticized on a narrow ground looks
 > **examined** — which stops the next reader from asking the authority question at all. When a gate

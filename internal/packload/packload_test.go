@@ -74,7 +74,7 @@ func TestEmbeddedPackSurfacesDecode(t *testing.T) {
 //
 // THREE TESTS USED TO LIVE HERE, all asserting the opposite for a fetched pack:
 // TestFetchedPackHostFilesRefusedAndReported, TestFetchedPackNativeInstallerRefusedButNpmAllowed
-// and TestOriginGateIsPerInstallContribution. OQ-TP9 (docs/design/trust-paths.md,
+// and TestOriginGateIsPerInstallContribution. OQ-TP9 (docs/reference/trust-paths.md,
 // 2026-09-04) deleted the gate all three pinned — it refused an actor who had already
 // passed a stronger one, since naming the pack means editing the user config as the host
 // user — so they are replaced by their inverse, which is what goes red if a gate returns.

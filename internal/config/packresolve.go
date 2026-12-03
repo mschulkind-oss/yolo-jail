@@ -411,7 +411,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 //   - A LOCAL pack (a file:// entry, the conventional local pack included) is FOLLOWED, filtered
 //     or not. It is a directory the user named in their own user config, which `packs` alone can
 //     say (workspace scope is inexpressible, packs.go's header), and OQ-TP9
-//     (docs/design/trust-paths.md) already gives that act full trust. A dotfile manager (rcm,
+//     (docs/reference/trust-paths.md) already gives that act full trust. A dotfile manager (rcm,
 //     stow, chezmoi) deploys exactly this shape: the pack's files, or whole directories of it, are
 //     links into the dotfiles repo. The launch refused such a pack while `yolo host apply`
 //     delivered it; the jail's staged copy holds the links' targets as plain files.

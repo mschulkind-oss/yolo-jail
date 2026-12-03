@@ -159,7 +159,7 @@ func TestLocalPackNonDirectoryIsAbsent(t *testing.T) {
 // so Origin() is OriginLocal and Embedded() is false.
 //
 // It used to assert MayGrantHostFiles() too, and that predicate is deleted — OQ-TP9
-// (docs/design/trust-paths.md, 2026-09-04) ruled the fetched-pack host-access gate theatre,
+// (docs/reference/trust-paths.md, 2026-09-04) ruled the fetched-pack host-access gate theatre,
 // so origin decides nothing about host access and every caller wanted `true`. The argument
 // that made this pack's TRUE obvious is the one that generalised: the author IS the user, and
 // anything the directory could declare they could declare in config.jsonc one level up. What

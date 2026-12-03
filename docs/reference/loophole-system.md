@@ -659,7 +659,7 @@ other reason still leaves its doorway answering with the reason
   The loophole `requires` is **path-scoped** instead, because the answer is readable even though nothing
   crosses. A jail daemon is still **named at launch**: each one the launch's jail runs appears on
   its pack's line in the block for pack code that runs inside the jail
-  ([`OQ-TP10`](../design/trust-paths.md#decision-ledger)),
+  ([`OQ-TP10`](trust-paths.md#OQ-TP10)),
   which is a launch line, not a claim, so `yolo pack footprint` still shows nothing for it.
 
 > [!WARNING]
@@ -730,7 +730,7 @@ the text and in the marker: the footprint's review tail counts executions separa
 > — so every consumer (`yolo pack footprint`, the launch disclosure) reads the same union. The
 > merged-claims helper that used to sit between them, deduplicating a string set for the
 > approval prompt and the lockfile, was deleted with those two consumers by
-> [`OQ-TP9`](../design/trust-paths.md#decision-ledger).
+> [`OQ-TP9`](trust-paths.md#OQ-TP9).
 
 A test that only pinned *"the consumer calls the merged helper"* could not see a post-hoc
 filter dropping claims after the call, so the invariant is **behavioural** and per producer:

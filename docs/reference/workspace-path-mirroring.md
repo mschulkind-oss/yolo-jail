@@ -466,7 +466,7 @@ I expected to find a security control resting on the paths differing. There is n
 - The user-scope-only boundaries (`packs`, `host_files`, `host_wrappers`,
   `host_apply_on_launch`) are enforced by **which file is read**
   (`internal/config/hostwrappers.go`, `internal/config/hostapplyonlaunch.go`),
-  not by classifying path strings. [`trust-paths.md`](../design/trust-paths.md) treats *workspace
+  not by classifying path strings. [`trust-paths.md`](trust-paths.md) treats *workspace
   scope*, never the literal `/workspace`, as the untrusted marker.
 - [`host-execution-from-the-workspace.md`](host-execution-from-the-workspace.md)'s outbound
   threat model nowhere relies on a jail-written path failing to resolve on the host; its
@@ -475,7 +475,7 @@ I expected to find a security control resting on the paths differing. There is n
 
 **The one accidental mitigation.** `internal/config/validate.go` skips a `mounts`
 entry whose host path does not exist. Workspace-scope `mounts` has no scope rule
-([`trust-paths.md`](../design/trust-paths.md)), so an agent editing the workspace config can
+([`trust-paths.md`](trust-paths.md)), so an agent editing the workspace config can
 declare one today — and a `/workspace/...` entry is silently skipped host-side because that
 path is not there. Mirrored, it would resolve and be mounted at `/ctx/<basename>`
 (`internal/cli/run/assemble.go`). **MEASURED:** the worst shape I could construct — a
@@ -1049,7 +1049,7 @@ names.** A reviewer does not have to know the mount table to see it.
 The concrete case, and it is live rather than invented:
 
 - Workspace `mounts` is **agent-editable and not scope-ruled**
-  ([`trust-paths.md`](../design/trust-paths.md) classifies it *"host read … implicit at the config
+  ([`trust-paths.md`](trust-paths.md) classifies it *"host read … implicit at the config
   diff; **never on a fresh clone** … yes — `git pull`, the agent's own edit"*). Entries are
   host paths, mounted `:ro` at `/ctx/<basename>` (`internal/cli/run/assemble.go`).
 - Today, `"mounts": ["/home/matt/.ssh"]` appearing in a jail's workspace config is
@@ -1107,7 +1107,7 @@ Two consequences follow, and both are costs:
 
 - **A capture stops being structurally portable between machines.**
   [`program-delivery.md`](../design/program-delivery.md) declines cross-machine distribution
-  as *"a provenance question for [`trust-paths.md`](../design/trust-paths.md)"* — a **trust** reason, not a path reason.
+  as *"a provenance question for [`trust-paths.md`](trust-paths.md)"* — a **trust** reason, not a path reason.
   Today the path half already works. Mirroring adds a second, harder blocker to a future the
   design deliberately left open.
 - **Mirroring would make slice 6 necessary on the container backends too**, the day anyone
@@ -1257,7 +1257,7 @@ a behaviour someone will otherwise choose silently:
 
 1. **The flag and its scope.** A user-scope config key, never workspace-scope — a workspace
    config is agent-editable and this key changes where every path points, which is precisely
-   the `packs`-class reasoning in [`trust-paths.md`](../design/trust-paths.md).
+   the `packs`-class reasoning in [`trust-paths.md`](trust-paths.md).
 2. **Defaults per stage.** Stage 1 off by default, opt-in per machine. Stage 2 on by default
    with an opt-out. Stage 3 removed. Say the dates or the conditions, not "eventually".
 3. **What happens to existing state.** `<ws>/.yolo` and the home overlay are keyed host-side by

@@ -133,7 +133,7 @@ const (
 	// the destination is an arbitrary /ctx path (mount just makes the tree visible).
 	// Reads the host home, so it is review-worthy exactly like reads-host — and, like
 	// reads-host, NO LONGER ORIGIN-GATED: a fetched pack's mount used to be refused
-	// until OQ-TP9 (docs/design/trust-paths.md) deleted the gate on 2026-09-04, since
+	// until OQ-TP9 (docs/reference/trust-paths.md) deleted the gate on 2026-09-04, since
 	// naming a pack at all means writing user-scope config as the host user, which is
 	// the stronger authority the refusal was standing in for. packload.HonoredMounts
 	// refuses nothing now; what bounds the grant is DISCLOSURE — every mount is named
