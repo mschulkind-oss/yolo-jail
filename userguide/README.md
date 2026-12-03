@@ -82,6 +82,7 @@ The **[feature index](features.md)** links every feature to the page that covers
 | [Getting Started](getting-started.md) | Installing Nix, a runtime and yolo on macOS and Linux; the first launch |
 | [macOS](guides/macos.md) | Apple Container, Podman and the Seatbelt setups, and what each can do |
 | [Where Agents Run](guides/confinement.md) | Named setups, their boundaries, and the user-only selection rule |
+| [Security and Threat Model](guides/security-and-threat-model.md) | How isolation works, what yolo protects against and what it does not, and how to report a vulnerability |
 | [Packs and Skills](guides/packs-and-skills.md) | Choosing packs, checking them, sharing skills, keeping agents updated |
 | [Claude Code Plugins and Mods](guides/claude-plugins-and-mods.md) | Bringing a Claude Code plugin or mod into a jail, and what the launch shows about it |
 | [Settings Across Agents](guides/agent-settings.md) | How yolo writes each agent's settings, and how to inspect them |

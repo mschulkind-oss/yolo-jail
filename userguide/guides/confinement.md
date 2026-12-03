@@ -51,7 +51,8 @@ On Linux, the default `podman-self` runs rootless Podman containers. On an Apple
 macOS 26 or later, the default `apple-container-self` runs each container in its own small Linux
 virtual machine. Podman also works on macOS inside one Linux virtual machine (the Podman Machine),
 and supports features Apple Container may not. [Getting Started](../getting-started.md) installs
-the container setup for your platform.
+the container setup for your platform. [Security and threat model](security-and-threat-model.md)
+states what the boundary does and does not protect against.
 
 ### Seatbelt setups
 

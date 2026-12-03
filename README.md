@@ -135,7 +135,9 @@ The gate also needs `python3` on your `PATH`, for the user-guide checks. Commit 
 described under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md), which becomes the release notes.
 
 The organization's [code of conduct](https://github.com/mschulkind-oss/.github/blob/main/CODE_OF_CONDUCT.md)
-and [security policy](https://github.com/mschulkind-oss/.github/blob/main/SECURITY.md) apply here. Its
+and [security policy](https://github.com/mschulkind-oss/.github/blob/main/SECURITY.md) apply here; this
+repository's own [SECURITY.md](SECURITY.md) says how to report a vulnerability, and the
+[threat model](userguide/guides/security-and-threat-model.md) says what yolo does and does not protect against. Its
 [contributing guide](https://github.com/mschulkind-oss/.github/blob/main/CONTRIBUTING.md) describes the
 pull-request process; its toolchain and code-quality sections are written for the organization's Python
 projects and do not apply to this one.
