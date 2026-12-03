@@ -7,6 +7,7 @@ covers:
   - internal/entrypoint/darwinhomelayout.go
   - internal/entrypoint/darwin.go
   - internal/entrypoint/darwinoverlay.go
+  - internal/entrypoint/inheriteddelivery.go
   - internal/entrypoint/hostfiles.go
   - internal/entrypoint/packhooks.go
   - internal/macosuser/macosuser.go
@@ -20,6 +21,7 @@ covers:
   - internal/cli/run/assemble.go
   - internal/cli/run/assemble_parts.go
   - internal/cli/run/macoshomeoverlay.go
+  - internal/cli/run/inheritscope.go
   - internal/cli/run/backendlimits.go
   - internal/cli/run/loopholeinert.go
   - internal/cli/run/flock.go
@@ -41,6 +43,13 @@ from a claim that is still an argument.
 moved that home under `<workspace>/.yolo/setups/<name>/home` (`paths.SetupHomeState`). The title,
 the summary below and the passages that name `<workspace>/.yolo/home` or a constant account
 `HOME` describe the pre-12a layout and are owed a re-verification.
+
+The [inherited user config delivery and relaunch admission](#inherited-user-config-delivery-and-relaunch-admission)
+section and its rulings were graduated here on 2026-12-03, checked against `d6e0b8df6`, from
+`docs/design/inherited-relaunch-plan.md` (since deleted). The native account-mode relaunch
+witnesses passed on 2026-10-29 (`6f651f8c4`, `3cad08c6a`); the sealed delivery record (issue #70,
+owner ruling 2026-11-02) and legacy-named record fallback (`SUP-D51`) are covered by Linux
+synthetic Run-caller and installer regressions.
 
 > **In short.** Today, `HOME` on `macos-user` is the constant `/Users/_yolojail`, and it is the
 > **machine** tier. The **workspace** tier is inside it, as symlinks: every directory the podman
@@ -65,6 +74,7 @@ the summary below and the passages that name `<workspace>/.yolo/home` or a const
 | The confinement primitive | `internal/macosuser/seatbelt.go` (`SeatbeltProfile`) |
 | The write-protection of the staged skills and briefings | `internal/macosuser/homereadonly.go` (`ResolveHomeReadonly`), rendered by `internal/macosuser/seatbelt.go` (`homeReadonlyDenies`) |
 | Content delivery over the layout | `internal/cli/run/macoshomeoverlay.go` (`buildMacosHomeOverlay`), `internal/entrypoint/darwin.go` (`InstallHomeOverlay`), `internal/entrypoint/darwinoverlay.go` (`WriteHomeOverlayManifest`, `overlayLinks.route`, `installOverlayDestination`) |
+| Inherited user config relaunch admission and sealed delivery record | `internal/cli/run/inheritscope.go` (`macosUserInheritedScope`, `admitPriorInheritedDelivery`, `openInheritedStaging`, `recordInheritedDelivery`), `internal/entrypoint/inheriteddelivery.go` (`InheritedDeliveryRecordPath`, `admitRecordedInheritedDelivery`, `recordedInheritedDelivery.stillAt`), `internal/entrypoint/darwinoverlay.go` (`inheritedCoreConfigDestination`) |
 
 **Reads with:** [`macos-user-nix-and-features.md`](macos-user-nix-and-features.md) (the backend,
 and the current global-`HOME` implementation), [`../design/macos-user-model.md`](../design/macos-user-model.md#7-the-ruled-model-two-modes-one-profile)
@@ -380,6 +390,65 @@ The choices behind those rules, made while fixing G36:
    name, a swapped-in link included, is written through. The overlay itself is read by path,
    because it is sealed read-only under `/Users/Shared/yolo-staged` and the sandbox account cannot
    write it.
+
+### Inherited user config delivery and relaunch admission
+
+Four overlay destinations carry the jail's generated inherited user scope rather than skills or
+briefings (`entrypoint.inheritedCoreConfigDestination` in `internal/entrypoint/darwinoverlay.go`):
+`.config/yolo-jail/config.toml`, `.config/yolo-jail/config.jsonc`,
+`.config/yolo-jail/inherited-launch.toml`, and `.config/yolo-jail/inherited-launch.jsonc`. Because
+an existing file at one of those paths may be an owner-created config file, neither the host
+launcher (`internal/cli/run/inheritscope.go`) nor the overlay installer replaces an unverified
+occupant. Generic overlay destinations (skills, briefings, and other files) keep the replace-whole
+policy above.
+
+**Host-side admission (`macosUserInheritedScope`, `admitPriorInheritedDelivery`).** Before staging,
+the host evaluates each inherited destination at the path this launch's home keeps it
+(`macosUserInheritedStorage`: `<sidecar>/config` in account mode, `<sidecar>/.config` in
+run-as-you mode) after clearing empty Podman bind placeholders (issue #66). It validates the
+host-owned staging root through `Options.MacosUserLaunchProbes`, `StagingRootFacts`, and
+`macosuser.JudgeStagingRoot` against the caller's euid; a missing, foreign, unsafe, or unknown root
+fails closed and never infers trust from Run preflight. An existing file is admitted only when it
+is:
+
+- **A recorded delivery (`recordedInheritedDelivery`)**: a regular, sealed `0444` file owned by the
+  host user (a hard link or run-as-you copy) or, in account mode, by the sandbox account, whose
+  sha256 content digest is listed for that home-relative destination in the host-owned **delivery
+  record** at `<staging root>/inherited-delivered/<cname>.json`
+  (`entrypoint.InheritedDeliveryRecordPath`). The record is a regular, sealed `0444` JSON file
+  owned by the host user in a `0755` host-owned directory beside the staged overlay — never under
+  the agent-writable sidecar. When no record exists at the setup-qualified jail name, `readRecord`
+  falls back to the legacy jail name (`SUP-D51`) with the same checks, and the launch then writes
+  its own record under its own name.
+- **An unchanged prior hardlink (`priorInheritedDelivery`)**: a regular, sealed `0444` file with
+  `os.SameFile` identity to the sealed staged source (from an earlier yolo) whose freshly read
+  bytes match the rendered unstamped body. If no delivery record lists those bytes, an unchanged
+  hardlink is kept, while a changed body is refused.
+
+Independent matching user inodes or copies with no record, matching headers alone, edited bodies or
+modes, symlinks (at the destination or any parent), and ambiguous JSON/JSONC/TOML siblings are all
+refused and preserved untouched. Before staging, the host writes the sealed `0444` delivery record
+(`recordInheritedDelivery`) listing the digests of the newly rendered files plus any admitted
+previous delivery being replaced; if writing the record fails when a replacement is needed, the
+launch refuses before dispatch.
+
+**Installer effect-boundary enforcement (`installOverlayDestination`,
+`admitRecordedInheritedDelivery`).** The installer requires the staged source to be a regular,
+sealed `0444` file and stages every replacement as a copy (`copyFileStrictBeneath`, never a hard
+link, `MMP-D35`). At an existing inherited destination, it admits only a regular, sealed `0444`
+file owned by the installer's account or the staged source's owner that either matches a digest in
+the host-owned `0444` delivery record or is `os.SameFile` with the staged source (a legacy
+hardlink, which the installer replaces with a copy of its own). When the destination already holds
+the current recorded delivery's bytes, no write occurs and the inode stays. Otherwise, installs and
+replacements use `renameNoReplaceBetweenAt` on checked directory handles (`dir.Open(".")`):
+
+- **Absent destination:** atomic no-replace rename from the staged sibling into place; a late
+  occupant appearing after inspection makes the rename fail without touching it.
+- **Replacing a recorded previous delivery:** moves the existing file to the aside sibling with
+  `renameNoReplaceBetweenAt`, verifies `recordedInheritedDelivery.stillAt` (same inode, mode, and
+  sha256 digest), then installs the staged copy with `renameNoReplaceBetweenAt` and removes the
+  aside copy. If the file changed mid-install or a late occupant appeared, the aside file is put
+  back and the install refuses without overwriting the occupant.
 
 ## Isolation: the Seatbelt profile needs no change
 
@@ -733,7 +802,8 @@ more than usual.
 | The pack-load poisoning route | **Not measured, deliberately, and must stay that way** (see the caution above) |
 | The overlay install leaves the state beside and above every destination, for every shipped pack | Linux unit gate driving `RunDarwinBootstrap` with each pack's real manifest (`TestDarwinOverlayInstallKeepsAgentStateBesideAndAboveEveryDestination`); the install's own rules by `internal/entrypoint/darwinoverlay_test.go`; the host builder's list read by the real install in `internal/cli/run/macoshomeoverlay_test.go` |
 | A directory swapped for a link during the install cannot carry it outside the home and the sidecar | Linux unit gate (`TestOverlayInstallStaysInsideTheJailWhenADirectoryIsSwappedMidInstall`): a test hook makes the swap at each of four points, from just after the layout check passed the path to just before the new copy is swapped into place, and the test fails on the install that checked a path. **Not measured against a real concurrent agent on a Mac** |
-| The same on a Mac: the list survives the root-owned staging, and the containment check accepts the real `/Users` paths | `integration/TestMacosUserOverlayInstallKeepsTheAgentStateBesideItsSkills`, two launches with the omp pack. **Written 2026-09-27 and not yet run on hardware or in the nightly** |
+| The same on a Mac: the list survives the root-owned staging, and the containment check accepts the real `/Users` paths | **Measured natively 2026-10-29** (`3cad08c6a`, [OQ-MT7](../design/macos-native-tls.md#OQ-MT7)): `integration/TestMacosUserOverlayInstallKeepsTheAgentStateBesideItsSkills` and `integration/TestMacosUserInheritedUserScopeArrivesReadOnly` (probing the delivered path since `14c00e994`) both passed natively |
+| Inherited user config relaunch admission, sealed delivery record (issue #70), and installer no-replace effect boundary | Native account-mode relaunch (two launches reusing delivered read-only inherited config with no `refusing` line): **measured natively 2026-10-29** (`6f651f8c4`, [OQ-MT7](../design/macos-native-tls.md#OQ-MT7)). Host admission, sealed `0444` delivery record, run-as-you path resolution, legacy-named record fallback (`SUP-D51`), and installer no-replace / late-replacement races: Linux synthetic Run-caller and installer regressions (`internal/cli/run/inheritscope_relaunch_test.go`, `inheritscope_copied_test.go`, `inheritscope_selfmode_test.go`, `inheritscope_legacyrecord_test.go`; `internal/entrypoint/inheritedrelaunch_overlay_test.go`, `inheriteddelivery_test.go`). Copied-delivery replacement and legacy-named fallback are not separately measured on Mac hardware |
 
 The nightly job is [`.github/workflows/macos-user.yml`](../../.github/workflows/macos-user.yml) —
 `macos-latest`, no jail image, `-run '^TestMacosUser'`. It sets `YOLO_TEST_MACOS_USER=1`, which
@@ -845,6 +915,7 @@ documents cite.
 | <a id="ht-d14"></a>[**HT-D14**](#ht-d14) — *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* The host_files walk follows the links the selected packs' hooks lay — claude's shared credential and per-workspace history, agy's shared credential, pi's shared npm store — each only while it points at the target its hook computes (`packHookLinks`), and walks that target by the same rules, the sidecar's mirror included | [HT-D10](#ht-d10) refused them as links the layout did not lay, and named `sudo rm <link>`; the hook runs before the host_files step and laid the link again on every launch, so a valid config (validation reserves none of those paths) was refused forever, where podman, and this backend before HT-D10, wrote through the link. Following only the hook's own target keeps HT-D10's guarantee: a link at that path to anywhere else is still refused, and so is a mirror that is not the layout's link or a link in place of the account home's shared directory. The targets are restated in `darwinhomelayout.go` because the hooks' file was outside the change; `TestPackHookLinksAreTheLinksTheHooksLay` runs every shipped pack's hooks and fails when the two disagree. A `yolo check` finding for such an entry was the alternative, and is not needed once the entry works (found in review; decided 2026-10-05) |
 | <a id="ht-d15"></a>[**HT-D15**](#ht-d15) — *Superseded 2026-11-03 by [MMP-D25](../design/macos-user-model-plan.md#MMP-D25) (slice 12a), which deletes the hold; kept as the record of what shipped before it. Was an implementation decision, taken under the maintainer's 2026-10-04 delegation.* A macos-user launch takes a hold on the account home for its session, and one of ANOTHER workspace is refused while a session holds it: before the nix build and before any `sudo` (ahead of the context-mount preflight), naming the live workspace, with "quit that session" and "a container runtime for this project" as the next steps, and no override. The hold is a `LOCK_SH` per workspace under `<global storage>/locks/macos-user-home/`, taken under a bounded `.mutex` while the others are probed with `LOCK_EX|LOCK_NB`; an answer the probe cannot read counts as live, and no hold file is ever unlinked | This protects the mutable global-home layout that ships today, whose next workspace would otherwise repoint links used by a running session. Same-workspace sharing follows [OQ-HT3](#oq-ht3); an unreadable holder remains live. The hold is not the selected concurrency policy: [OQ-HT6](#decision-ledger) selects private workspace homes under one UID, and the hold stays until that replacement is implemented and verified. The host-user lock also cannot prove a sandbox child is gone after a SIGKILLed launcher, or coordinate launches by another macOS user. |
 | <a id="ht-d16"></a>[**HT-D16**](#ht-d16) — *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* A user-scope `cache_relocations` entry is a link at the account home's `~/.cache/<subdir>` to the resolved target, laid by the bootstrap in the layout's own step (`InstallDarwinCacheRelocations`, named by `YOLO_DARWIN_CACHE_RELOCATIONS`), never a name in the context dir. A real file or directory at the link's path refuses the launch, naming a copy into the target as you and `sudo rm -rf` of the old directory; a link there is replaced; `~/.cache` itself must be a real directory, and every write is beneath an `os.Root` on it. A launch that relocates nothing ignores a `~/.cache` that is not a real directory, laying, sweeping and reading nothing (found in review, 2026-10-05). `~/.cache/.yolo-cache-relocations.json` records what was laid, and a later launch removes a recorded link for a subdir no longer relocated only while it still points at the recorded target | The key is the user's, so its link is machine tier, beside the cache it replaces part of, and `~/.cache/<subdir>` is the path every tool already uses, which a `$YOLO_CONTEXT_DIR` name would not be. [OQ-HT2](#oq-ht2)'s no-migration rule decides the occupied case, as for every other layout path: what the sandbox cached there before the relocation was configured is the user's to move. Every session's sandbox may make `~/.cache` a link or a file, so refusing that on a launch with nothing to lay would stop every later launch of every workspace until somebody ran `sudo rm`; with a relocation configured the refusal stands, since laying through the link would put the relocations' links wherever it points. The record exists so a dropped relocation stops, as an unmounted bind does, without the step removing a link somebody else made; it sits in a directory every session's sandbox may write, so it can only make the step remove a link in `~/.cache`, which that sandbox could remove itself. The mechanism, the siting and the probes are [`cache-relocation.md`](../plans/cache-relocation.md#decision-ledger)'s (2026-10-05) |
+| <a id="ht-d17"></a>[**HT-D17**](#ht-d17) — *Owner ruling (2026-10-29, amended 2026-11-02 for issue #70).* Inherited core config relaunch admission never trusts a writable receipt, generated header, or unrecorded digest match; an existing destination is admitted only via a host-owned sealed `0444` delivery record beside the staged overlay (`<staging root>/inherited-delivered/<cname>.json`) or an unchanged prior-delivered hardlink, and the installer never displaces a late occupant at the effect boundary | The 2026-10-29 slice admitted only an unchanged hardlink snapshot (`os.SameFile` to the sealed staged source) to prevent overwriting an owner-created config file while preserving relaunches. When the installer copied the file instead of hardlinking (as in run-as-you Seatbelt and now unconditionally under `MMP-D35`), the copy had an inode of its own and every relaunch refused. The 2026-11-02 owner ruling added the sealed `0444` host-owned delivery record in the staging root (which the agent cannot write) listing each destination's sha256 content digests, allowing both unchanged reuse and verified replacement of a changed body while still refusing unrecorded copies, header-only matches, and late occupants |
 | <a id="p1"></a>[**P1**](#p1) — a split must restore every tier it breaks, **explicitly** | Colocation is not a mechanism. The machine tier's *backing* works here by accident — the shared dir is a plain directory because there is only one home to put it in — so any change separating the directories has to replace that accident with something stated. A fix that repairs the workspace tier and leaves the machine tier to luck has moved the bug. |
 | <a id="p2"></a>[**P2**](#p2) — the tier of a path is what the pack declares, and there is no second list of "which dirs are per-workspace" | The list is the podman mount table, and adding a directory to one without the other is the drift this layout exists to end. Applied to home-root files it also decides the redirect rule: the layout manages what THIS launch declares. |
 | <a id="retraction"></a>[**Retracted**](#retraction) — *"the single home IS this backend's shared-credentials mechanism"* | It stood in this doc's first draft, in `run.go`, in `seatbeltcapture.go`, in the backend reference and in the roadmap, and it is wrong in the one way that mattered: the mechanism is the `shared_credentials` **hook**, which runs on every backend, and the home only ever supplied the *backing* of the pack-declared `scope: machine` directory. A carve-out whose stated reason was wrong survived for months because the reason sounded structural ([`declaration-parity.md` DP-D15](../design/declaration-parity.md#7-ruled-divergent-and-the-ones-i-would-re-open)). What actually refuses a per-workspace home is parity. |
@@ -876,5 +947,7 @@ against the stamp at the top.
 | A link where the layout lays a directory | refused before anything is laid, at `<workspace>/.yolo`, the sidecar and every link target's chain; remedy `sudo rm <link>` | `internal/entrypoint/darwinhomelayout.go` (`linkedSidecarPaths`, `LinkedSidecarError`), checked by `Apply` and `internal/entrypoint/darwin.go` (`InstallHomeOverlay`) |
 | The content tree's destination list | `.yolo-home-overlay.json` at the tree's root, one `destinations` array of home-relative paths; never copied into the home | `internal/entrypoint/darwinoverlay.go` (`HomeOverlayManifestName`, `WriteHomeOverlayManifest`), written by `internal/cli/run/macoshomeoverlay.go` (`buildMacosHomeOverlayFor`) |
 | An install's working copies | `.<name>.yolo-overlay-new` and `.<name>.yolo-overlay-old`, beside each destination, gone once the install finishes | `internal/entrypoint/darwinoverlay.go` (`overlayStagedSuffix`, `overlayAsideSuffix`) |
+| Inherited core config destinations | `.config/yolo-jail/{config,inherited-launch}.{toml,jsonc}` — admitted only via the delivery record or prior hardlink, installed with no-replace semantics | `internal/entrypoint/darwinoverlay.go` (`inheritedCoreConfigDestination`), `internal/cli/run/inheritscope.go` (`macosUserInheritedScope`) |
+| Inherited delivery record | `/Users/Shared/yolo-staged/inherited-delivered/<cname>.json`, host-owned sealed `0444`, listing sha256 content digests per destination | `internal/entrypoint/inheriteddelivery.go` (`InheritedDeliveryRecordPath`), written by `internal/cli/run/inheritscope.go` (`recordInheritedDelivery`) |
 | Per-workspace launch lock | `<global storage>/locks/<cname>.lock`, held from the content staging (skills, briefings, the overlay and context trees) through the bootstrap and stage, released before the agent; not at pack staging, whose tree is per launch | `internal/cli/run/flock.go` (`AcquireWorkspaceLockFor`), seam `internal/macosuser/orchestrator.go` (`Deps.LockWorkspace`) |
 | The supported reset | `sudo rm -rf /Users/_yolojail && yolo macos-setup` | no single site prints both halves: the `rm -rf` by `occupiedLayoutError` (`internal/entrypoint/darwinhomelayout.go`), the reprovision by the missing-home refusal (`internal/macosuser/orchestrator.go`, which is what makes the second half necessary), and the two joined only in [runbook item 5](../plans/runbooks/macos-user-manual-checks.md#5-the-per-workspace-home-layout--new-2026-09-12-never-run) |

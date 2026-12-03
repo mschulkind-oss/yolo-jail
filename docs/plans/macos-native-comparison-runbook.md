@@ -279,7 +279,7 @@ yolo -- mise ls-remote node 2>&1 | tail -1
 
 ### Inherited account relaunch
 
-Answers [OQ-MT7](../design/macos-native-tls.md#OQ-MT7), the native half of the [inherited account relaunch plan](../design/inherited-relaunch-plan.md). Account mode is the default `macos_user_mode`; the disposable account must pass the macos-user integration gate. `YOLO_SRC` is a checkout at the commit under test.
+Answers [OQ-MT7](../design/macos-native-tls.md#OQ-MT7), the native half of [inherited user config relaunch admission](../reference/macos-user-home-tiers.md#inherited-user-config-delivery-and-relaunch-admission). Account mode is the default `macos_user_mode`; the disposable account must pass the macos-user integration gate. `YOLO_SRC` is a checkout at the commit under test.
 
 ```zsh
 git -C "$YOLO_SRC" rev-parse HEAD
