@@ -34,8 +34,9 @@ const traceKindIncomplete = "incomplete"
 // read, path lookup, mint or file effect. Options carries it by pointer, so every copy shares the
 // one scope and its once-only close.
 type InvocationScope struct {
-	mu   sync.Mutex
-	done sync.Once
+	mu      sync.Mutex
+	storeMu sync.Mutex // leaf lock serializing in-process TraceStore/TraceClaim .admission operations against concurrent sink writes
+	done    sync.Once
 
 	// attempted: acquisition has been tried (whatever it came to), so a second Run borrowing
 	// this scope never re-acquires.
@@ -107,7 +108,7 @@ func (o *Options) initLauncherTrace() {
 		s.warnOnce(err.Error())
 		return
 	}
-	if !o.Perf.InstallIndependentTrace(tr, serializedSink(sink)) {
+	if !o.Perf.InstallIndependentTrace(tr, s.serializedSink(sink)) {
 		_ = writer.Close()
 		_ = claim.Close()
 		_ = store.Close()
@@ -185,7 +186,9 @@ func (s *InvocationScope) publishLocked(kind, jail string) {
 		Jail: jail, Workspace: s.workspace, Version: version.Baked(), Commit: version.GitCommit,
 	}
 	s.frozen = true
+	s.storeMu.Lock()
 	res, err := s.claim.PublishPending(meta)
+	s.storeMu.Unlock()
 	if err != nil || res.State != perf.TracePublished {
 		msg := "trace metadata unavailable; the trace stays unpublished and the legacy timing log is unchanged"
 		if err != nil {
@@ -229,6 +232,8 @@ func (s *InvocationScope) Finalize() {
 
 // releaseLocked closes what was acquired, in close order, and forgets it.
 func (s *InvocationScope) releaseLocked() {
+	s.storeMu.Lock()
+	defer s.storeMu.Unlock()
 	if s.writer != nil {
 		_ = s.writer.Close()
 		s.writer = nil
@@ -271,16 +276,15 @@ func (o *Options) keeperTraceContext(sp *perf.Span) string {
 	return ctx.String()
 }
 
-// serializedSink makes an admitted trace sink safe for the process's concurrent spans. The
-// collector calls its sinks from whatever goroutine ends a span, and the admitted writer answers
-// a concurrent call by disabling its lane for good (TryLock): a keeper, whose service and session
-// goroutines all record, lost its lane's tail, End included. The caller serializes instead of the
-// writer refusing.
-func serializedSink(sink perf.Sink) perf.Sink {
-	var mu sync.Mutex
+// serializedSink makes an admitted trace sink safe for the process's concurrent spans and
+// serializes its TraceStore .admission writes against InvocationScope's own TraceClaim operations
+// (publish, jail-source registration/refresh, and release). The collector calls its sinks from
+// whatever goroutine ends a span, and both TraceWriter (TryLock) and TraceStore.admission
+// (LOCK_EX|LOCK_NB) decline concurrent in-process calls instead of blocking.
+func (s *InvocationScope) serializedSink(sink perf.Sink) perf.Sink {
 	return func(e perf.Event) {
-		mu.Lock()
-		defer mu.Unlock()
+		s.storeMu.Lock()
+		defer s.storeMu.Unlock()
 		sink(e)
 	}
 }
@@ -340,7 +344,7 @@ func (o *Options) initJoinedTrace(traceCtx, role string) {
 		s.warnOnce(err.Error())
 		return
 	}
-	if !o.Perf.InstallIndependentTrace(tr, serializedSink(sink)) {
+	if !o.Perf.InstallIndependentTrace(tr, s.serializedSink(sink)) {
 		_ = writer.Close()
 		_ = claim.Close()
 		_ = store.Close()
@@ -371,6 +375,8 @@ func (s *InvocationScope) registerJailSource(ws, setupName, backend, homeRel str
 	if ctx, ok := waitParent.Context(); ok {
 		waitParentID = ctx.Span.String()
 	}
+	s.storeMu.Lock()
+	defer s.storeMu.Unlock()
 	if _, diag := registerJailTraceSource(s.claim, s.claim.ID(), ws, setupName, backend, homeRel, sameClock, waitParentID, mountSources); diag != "" {
 		_ = s.claim.Diagnostic(diag)
 	}
@@ -388,6 +394,8 @@ func (s *InvocationScope) refreshJailSources(hostReadyNS int64) {
 	if s.claim == nil || s.root == nil {
 		return
 	}
+	s.storeMu.Lock()
+	defer s.storeMu.Unlock()
 	res := refreshJailTraceSources(s.claim, s.claim.ID(), hostReadyNS)
 	if cat := res.primaryDiagnostic(); cat != "" {
 		_ = s.claim.Diagnostic(cat)

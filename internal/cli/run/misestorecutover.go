@@ -77,12 +77,12 @@ func (o *Options) resolveLaunchMiseStore(rt string, out printer) (storage.MiseSt
 	if explicit {
 		if o.IsMacOS {
 			label := "podman-self (macOS Podman Machine)"
-			if rt == "container" {
+			if rt == "container" { // parity: Refused — mise_store is Linux rootless Podman only (STR-D1..STR-D6)
 				label = "apple-container-self"
 			}
 			return storage.MiseStoreResolution{}, fmt.Errorf("%s", unsupportedMiseStoreMessage(label))
 		}
-		if rt != "podman" {
+		if rt != "podman" { // parity: Refused — mise_store is Linux rootless Podman only (STR-D1..STR-D6)
 			return storage.MiseStoreResolution{}, fmt.Errorf("%s", unsupportedMiseStoreMessage(rt))
 		}
 		if o.hostCASOwnership(rt) != hostcas.OwnershipYours {
@@ -98,7 +98,7 @@ func (o *Options) resolveLaunchMiseStore(rt string, out printer) (storage.MiseSt
 		InJail:        false,
 		Workspace:     o.Workspace,
 		Enroll:        !o.DryRun,
-		EnsureDefault: !o.DryRun && rt == "podman" && !o.IsMacOS,
+		EnsureDefault: !o.DryRun && rt == "podman" && !o.IsMacOS, // parity: NotApplicable — default mise store enrollment applies only to Linux Podman (STR-D1..STR-D6)
 		Warn: func(msg string) {
 			if out != (printer{}) {
 				out.printf("[yellow]Warning: %s[/yellow]", msg)
@@ -111,7 +111,7 @@ func (o *Options) resolveLaunchMiseStore(rt string, out printer) (storage.MiseSt
 	}
 
 	// STR-D5: live-container cutover check on Linux Podman.
-	if rt == "podman" && !o.IsMacOS {
+	if rt == "podman" && !o.IsMacOS { // parity: NotApplicable — live-container /mise cutover check applies only to Linux Podman (STR-D5)
 		externalOrPinned := res.External || storage.HasMiseStoreIdentityPin()
 		mismatches, cerr := CheckLiveMiseStoreCutover(rt, res.Path, externalOrPinned, o.pruneRunFunc())
 		if cerr != nil {
@@ -129,7 +129,7 @@ func (o *Options) resolveLaunchMiseStore(rt string, out printer) (storage.MiseSt
 // container whose /mise bind source differs from targetCanonical. When
 // externalOrPinned is true and Podman cannot be queried, it fails closed with an error.
 func CheckLiveMiseStoreCutover(rt, targetCanonical string, externalOrPinned bool, runFn prune.RunFunc) ([]LiveMiseStoreMismatch, error) {
-	if rt != "podman" || runFn == nil {
+	if rt != "podman" || runFn == nil { // parity: NotApplicable — live-container /mise cutover check applies only to Linux Podman (STR-D5)
 		return nil, nil
 	}
 	live := prune.LiveYoloContainers(rt, runFn)
@@ -211,7 +211,7 @@ func formatLiveMiseStoreCutoverError(target string, mismatches []LiveMiseStoreMi
 // running container's /mise source differs from the currently configured
 // mise_store, without switching mounts (STR-D5).
 func (o *Options) warnAttachMiseStoreMismatch(rt, cname string, out printer) {
-	if o.inJail() || o.IsMacOS || rt != "podman" || out == (printer{}) {
+	if o.inJail() || o.IsMacOS || rt != "podman" || out == (printer{}) { // parity: NotApplicable — live-container /mise attach mismatch warning applies only to Linux Podman (STR-D5)
 		return
 	}
 	liveSrc, ok, err := inspectContainerMiseSource(rt, cname, o.pruneRunFunc())

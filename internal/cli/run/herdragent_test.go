@@ -502,7 +502,7 @@ func TestAFailedHerdrReportNeverBlocksTheLaunch(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			o, rec, stderr := herdrOptions(tc.res)
-			o.registerHerdrAgent([]*packload.Pack{officialPack(t, "claude")}, []string{"claude"})
+			o.registerHerdrAgent([]*packload.Pack{officialPack(t, "claude"), officialPack(t, "herdr")}, []string{"claude"})
 			o.releaseHerdrAgent()
 			if got := herdrCalls(*rec); len(got) != 1 {
 				t.Errorf("herdr calls = %q, want the one failed report and no label or release", got)
