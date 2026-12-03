@@ -191,7 +191,7 @@ func EnvOverrideFindings(packs []*Pack, sel GateSelection, look OriginLookup,
 					continue
 				}
 				lines := overrideFindingLines(p.Name, d, o, facts, removals)
-				// ONE LAUNCH, ONE ROUTE (docs/design/bedrock-key-provider.md OQ-BK5): when the
+				// ONE LAUNCH, ONE ROUTE (docs/reference/providers.md OQ-BK5): when the
 				// contribution and what overrides it reach DIFFERENT agents, the launch mixes two
 				// providers, and emptying the login's profile would break the agent that uses it.
 				// The remedy names a launch on either alone instead.

@@ -468,7 +468,7 @@ func TestPrintProviderRefusalBoldsEveryFindingsVerdict(t *testing.T) {
 	o.IsTTYStderr = func() bool { return true }
 	o.Getenv = shellWith(nil)
 	// A user's own Bedrock provider claiming the bearer, the static pair and the pointer: the
-	// shipped bedrock no longer claims the bearer (docs/design/bedrock-key-provider.md OQ-BK4).
+	// shipped bedrock no longer claims the bearer (docs/reference/providers.md OQ-BK4).
 	o.ProfileName = "both"
 	selected := awsAuthSelected(t)
 	cfg := awsAuthServedConfig(t, selected)

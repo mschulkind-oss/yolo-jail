@@ -196,7 +196,7 @@ func TestTheShippedBedrockProviderClaimsItsCredentialRoutes(t *testing.T) {
 	// reopened through that one name.
 	got := append([]string(nil), CredentialEnvNames(providerEntry(table, "bedrock"))...)
 	sort.Strings(got)
-	// The bearer is NOT bedrock's: it is bedrock-key's alone (docs/design/bedrock-key-provider.md
+	// The bearer is NOT bedrock's: it is bedrock-key's alone (docs/reference/providers.md
 	// OQ-BK1, OQ-BK4), so an SSO agent never receives it and a bedrock-key agent never receives
 	// the pointer.
 	want := []string{"AWS_ACCESS_KEY_ID",

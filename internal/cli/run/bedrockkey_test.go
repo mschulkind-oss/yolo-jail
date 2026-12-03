@@ -9,7 +9,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 )
 
-// bedrockkey_test.go is docs/design/bedrock-key-provider.md at the launch's own call sites, over
+// bedrockkey_test.go is docs/reference/providers.md at the launch's own call sites, over
 // the shipped claude, aws-auth and bedrock packs with aws-auth's SSO profile configured: the key
 // rides the private set, and the selection alone decides which credential an agent gets.
 

@@ -7,7 +7,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
 
-// bedrockkey_test.go pins THE SERVED-POINTER RULE (docs/design/bedrock-key-provider.md OQ-BK2,
+// bedrockkey_test.go pins THE SERVED-POINTER RULE (docs/reference/providers.md OQ-BK2,
 // BK-D3) where it lives, in the one per-agent gate: aws-auth's pointer reaches an agent only when
 // its provider claims a variable the pointer sets. Over the shipped claude, aws-auth and bedrock
 // packs, so the pointer contribution and the claims are the real ones.

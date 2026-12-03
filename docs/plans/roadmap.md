@@ -343,7 +343,6 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [MCP sign-in sharing](../design/mcp-auth-sharing-plan.md)'s Mac witnesses (the owner checked Linux `yolo host`
     on 2026-11-13);
     [secret env scoping](../reference/providers.md#the-two-env-sets-public-and-private)'s macos-user rows;
-    [the Bedrock key provider](../design/bedrock-key-provider.md)'s W-BK2 rerun with a static pair;
     [every launch checks the latest / local pack clones](../reference/local-pack-clones.md#unverified-on-macos)'s Mac witnesses
     (all code slices 1–7 and Nov 27–Dec 1 follow-ups are built);
     [launcher updates once per jail start](../design/launcher-update-per-jail-start.md)'s Slice 7 Mac witnesses

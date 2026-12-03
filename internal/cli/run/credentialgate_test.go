@@ -550,7 +550,7 @@ func TestMacosUserLaunchOmitsAnotherAgentsGatedEnv(t *testing.T) {
 // while its env file, which is the wire bridge's key channel for claude's route
 // (wirebridged's keyfile.go, which reads a name's first assignment), still carries it for the
 // bridge to sign with. On `-p bedrock-key` claude's own client signs with the key, so it keeps
-// it. The key's provider is bedrock-key since docs/design/bedrock-key-provider.md (OQ-BK4): the
+// it. The key's provider is bedrock-key since docs/reference/providers.md (OQ-BK4): the
 // shipped bedrock no longer claims the bearer.
 func TestClaudeAtTheBridgeNeverHoldsABedrockAPIKey(t *testing.T) {
 	const key = "real-bedrock-api-key"

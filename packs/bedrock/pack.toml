@@ -26,7 +26,7 @@ region_file.profile_section = "profile {profile}"
 name = "bedrock-bridge"
 via = "wire-bridge"
 
-# A static Bedrock key (docs/design/bedrock-key-provider.md): `bedrock` with a different credential.
+# A static Bedrock key (docs/reference/providers.md#the-bedrock-key-provider-and-the-served-pointer-rule): `bedrock` with a different credential.
 # It inherits everything but the credential and the names (docs/reference/providers.md#a-provider-may-inherit-anothers-settings) — the
 # platform, so every agent starts in Bedrock mode and the region pre-flight applies, the region
 # variables and file, and any model list, default model or region you set under providers.bedrock.

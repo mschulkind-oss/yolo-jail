@@ -73,8 +73,8 @@ An agent on `bedrock-key` is never given `aws-auth`'s credential pointer, so the
 pointer cannot collide, and when every Bedrock agent is on `bedrock-key` the `aws-auth` daemon does
 not start. Your `aws-auth` profile setting stays configured for a later `bedrock` launch.
 One launch cannot mix an agent on `bedrock` with an agent on `bedrock-key`; it is refused and the
-message names `yolo -p bedrock-key` or `yolo -p bedrock`. Separate launches may use either. Design:
-[bedrock-key-provider.md](../../docs/design/bedrock-key-provider.md).
+message names `yolo -p bedrock-key` or `yolo -p bedrock`. Separate launches may use either. Reference:
+[providers.md](../../docs/reference/providers.md#the-bedrock-key-provider-and-the-served-pointer-rule).
 
 ## No model list
 

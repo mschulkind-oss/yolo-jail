@@ -242,7 +242,7 @@ func TestAUserBedrockProviderReceivesTheAWSCredentialsItsPlatformClaims(t *testi
 	for _, profile := range []string{"eu", "bedrock"} {
 		s := scope(map[string]string{"claude": profile, "pi": "codex"})
 		for _, k := range awsNames {
-			// The shipped bedrock is SSO and only SSO (docs/design/bedrock-key-provider.md
+			// The shipped bedrock is SSO and only SSO (docs/reference/providers.md
 			// OQ-BK4): the bearer is bedrock-key's, which a list-less sibling co-claims and the
 			// narrowed bedrock does not.
 			if want := profile == "eu" || k != "AWS_BEARER_TOKEN_BEDROCK"; has(s.EnvSourcesFor("claude"), k) != want {

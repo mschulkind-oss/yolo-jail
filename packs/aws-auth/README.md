@@ -113,7 +113,7 @@ visible conflict, which is why the launch refuses it. The pointer reaches only a
 provider claims it. For a Bedrock API key, select the `bedrock-key` provider
 (`yolo -p bedrock-key`): its agents never receive the pointer, and the daemon does not start when
 every Bedrock agent is on it. One launch cannot mix an agent on `bedrock` with one on
-`bedrock-key`. See [bedrock-key-provider.md](../../docs/design/bedrock-key-provider.md#how-g2-holds-a-served-pointer-reaches-only-a-provider-that-claims-it).
+`bedrock-key`. See [providers.md](../../docs/reference/providers.md#the-bedrock-key-provider-and-the-served-pointer-rule).
 
 **Nor a static key pair.** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` together are
 what the chain's environment provider answers with, and it runs *before* the

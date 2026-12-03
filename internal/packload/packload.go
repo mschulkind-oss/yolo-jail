@@ -827,7 +827,7 @@ func providerClaims(providers *jsonx.OrderedMap) map[string][]string {
 	return out
 }
 
-// servedClaimed is THE SERVED-POINTER RULE (docs/design/bedrock-key-provider.md OQ-BK2, BK-D3):
+// servedClaimed is THE SERVED-POINTER RULE (docs/reference/providers.md OQ-BK2, BK-D3):
 // a served contribution whose platform gate fires for agent reaches it only when an entry of
 // agent's set on that platform resolves to a provider that claims at least one variable the
 // contribution sets. So aws-auth's pointer reaches an agent on `bedrock`, which claims

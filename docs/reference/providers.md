@@ -118,6 +118,20 @@ watched running, by area:
   against a stand-in `opencode`. opencode's own behavior was read from the installed 1.18.34
   binary and upstream source, never run. UNMEASURED: no opencode session has sent a request on
   the subscription, and no login was made.
+- **The `bedrock-key` provider and the served-pointer rule**
+  ([the bedrock-key provider](#the-bedrock-key-provider-and-the-served-pointer-rule)). Its design
+  (`bedrock-key-provider.md`) and plan graduated here on 2026-12-03, and both were deleted; its
+  rulings live in [the bedrock-key rulings](#the-bedrock-key-rulings) ([`OQ-BK1`](#OQ-BK1)–[`OQ-BK5`](#OQ-BK5),
+  [BK-D1](#BK-D1)–[BK-D7](#BK-D7)). MEASURED: on `macos-user` at `5a69dd0b4` (2026-11-10), `bedrock-key` opened
+  no `aws-auth` doorway and printed the not-started notice, `bedrock` opened it, and
+  `-p claude=bedrock-key,codex=bedrock` refused naming a launch on either alone; on `macos-user`
+  at `b1d255ded` (2026-11-13), the synthetic static-pair refusal follow-up passed with redacted
+  TOML diffs, `Written.`, and refusal text naming `TOML [env.secrets].set`, scoped `unset` and
+  `allow.aws-auth.profile ""`, with no sentinel printed. Unit tests in `internal/packload` and
+  `internal/cli/run` (`bedrockkey_test.go`) and the host-notch integration test
+  `TestAWSAuthWithholdsItsPointerFromABedrockKeyHostAgent` pin the gate, claims and mixed-launch
+  refusal. UNMEASURED: no live AWS request was sent from `bedrock-key`, and attaching into a
+  running jail with the other Bedrock provider is not promised.
 
 A **provider** is a declaration of a service's facts — where its endpoints are, which wire
 protocol each speaks, which model aliases it offers, which environment variable holds its
@@ -744,7 +758,7 @@ A profile's credentials and gated env reach **only the agent that selected it**
 `packs/bedrock`'s `bedrock` provider claims `AWS_ACCESS_KEY_ID`,
 `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE` and
 `AWS_CONTAINER_CREDENTIALS_FULL_URI`, and its sibling `bedrock-key` claims
-`AWS_BEARER_TOKEN_BEDROCK`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` ([the design](../design/bedrock-key-provider.md)), so an AWS pair hydrated for one agent's Bedrock profile no
+`AWS_BEARER_TOKEN_BEDROCK`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` ([the bedrock-key provider](#the-bedrock-key-provider-and-the-served-pointer-rule)), so an AWS pair hydrated for one agent's Bedrock profile no
 longer reaches pi's Bedrock support (or any shell) unless pi selected Bedrock. A provider with
 ONE variable keeps the string spelling; a derive sees `api_key_env_name` only when it names
 exactly one variable (`packload.ProvidersForDerive`), so a multi-route provider points an agent
@@ -757,8 +771,8 @@ least one variable the contribution sets. A provider that claims nothing at all 
 `platform = "aws-bedrock"` provider with no `api_key_env_name`, where no other provider of the
 platform lists names) is not narrowed. So an agent on `bedrock-key` never receives the pointer;
 when every Bedrock agent is on `bedrock-key` the aws-auth daemon does not start and the
-env-override check has nothing to evaluate, the same at a jail, `macos-user` and `yolo host`. The
-rule is [how G2 holds](../design/bedrock-key-provider.md#how-g2-holds-a-served-pointer-reaches-only-a-provider-that-claims-it).
+env-override check has nothing to evaluate, the same at a jail, `macos-user` and `yolo host`. See
+[the bedrock-key provider and the served-pointer rule](#the-bedrock-key-provider-and-the-served-pointer-rule).
 
 Where each answer lands is the **delivery vehicle**'s, a term the gate's design coined for the code
 that writes a launch's environment for one notch or backend. There are three:
@@ -1080,6 +1094,81 @@ the hand-off):
   neither `--user` nor a `yolo host-run` line.
 - Inline public `env.sources` values reach the assembled config copy unredacted; the redaction
   covers the private set only. This predates the two sets.
+
+### The bedrock-key provider and the served-pointer rule
+
+A Bedrock API key (`AWS_BEARER_TOKEN_BEDROCK`) or static IAM key pair is selected as a provider
+named `bedrock-key` (`yolo -p bedrock-key`, or `yolo active-provider claude bedrock-key`), rather
+than through a per-launch `--user-layer` file. `packs/bedrock/pack.toml` ships both `bedrock` and
+`bedrock-key` together ([OQ-BK1](#OQ-BK1), [BK-D2](#BK-D2)): `bedrock-key` inherits `bedrock`'s
+platform (`aws-bedrock`), region settings, models, default model and options, keeps its own
+`bedrock-key-bridge` variant, and declares its own credential claims:
+
+| Provider | Claims |
+| :--- | :--- |
+| `bedrock` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE`, `AWS_CONTAINER_CREDENTIALS_FULL_URI` |
+| `bedrock-key` | `AWS_BEARER_TOKEN_BEDROCK`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` |
+
+**Selecting `bedrock` never uses the bearer** ([OQ-BK4](#OQ-BK4)): `AWS_BEARER_TOKEN_BEDROCK` is
+not in `bedrock`'s claim list, so the credential gate withholds it from an agent on `bedrock` and
+names it in the disclosure. There is no alias from `bedrock` to `bedrock-key` and no migration
+path. `bedrock` still claims the static AWS key pair; when `aws-auth` is configured to serve its
+pointer, delivering a static pair in the same launch is a certain override and refuses before the
+session ([OQ-SSO8](agent-credentials.md#sso-decision-ledger)), whereas `bedrock-key` accepts
+either the bearer or the static pair without claiming `AWS_PROFILE` or the pointer ([BK-D5](#BK-D5)).
+
+**Where the key lives.** Put the key file in the user config's private set (`[env.secrets]`),
+matching every other provider's key ([OQ-BK3](#OQ-BK3) / [BK-D6](#BK-D6)):
+
+```console
+yolo config add env.secrets.files '"~/.config/yolo-jail/bedrock-key.env"' --user
+yolo -p bedrock-key
+```
+
+The credential gate delivers `AWS_BEARER_TOKEN_BEDROCK` only to agents whose selection resolves
+to a claiming provider; on a `bedrock` (SSO) launch, the file is read and the bearer is withheld
+from every process. Both pack-declared providers and user-declared `[providers]` entries resolve
+through `-p` and `yolo active-provider` ([BK-D1](#BK-D1)). The legacy `--user-layer` recipe
+carrying `[env] sources` and `[allow.aws-auth] profile = ""` is neither removed nor warned about
+([BK-D7](#BK-D7)); `bedrock-key` makes both lines unnecessary.
+
+**The served-pointer rule** ([OQ-BK2](#OQ-BK2), [BK-D3](#BK-D3)): a served (`served_by`) env
+contribution whose platform gate fires for an agent reaches that agent only when a provider in
+the agent's active set on that platform claims at least one variable the contribution sets
+(`servedClaimed` inside `gateFiresFor`, `internal/packload/packload.go`). A provider that claims
+nothing at all — a user's `platform = "aws-bedrock"` provider with no `api_key_env_name` where no
+same-platform provider lists names — is not narrowed
+(`TestAClaimlessBedrockProviderStillReceivesThePointer`). Because the rule lives in the shared
+per-agent gate, container jails, `macos-user` and `yolo host` give one answer:
+
+- No pointer reaches an agent on `bedrock-key`, so the override pre-flight has nothing to evaluate.
+- When every Bedrock agent is on `bedrock-key`, the `aws-auth` daemon or doorway does not start
+  ([CN-D22](#CN-D22)), and the not-started notice explains that no selected provider is on platform
+  `"aws-bedrock"` and claims a variable its pointer sets.
+- `[allow.aws-auth] profile` stays configured in user scope and is never emptied.
+- No new provider key (`login = "none"` or `aws_auth = false`) expresses this: the gate reads the
+  declared claims directly.
+
+**One launch, one route; separate launches in one workspace** ([OQ-BK5](#OQ-BK5)). One launch may
+not mix an agent on `bedrock` with one on `bedrock-key` (`-p claude=bedrock-key,codex=bedrock`):
+the launch-wide override check refuses before starting, saying `One launch cannot mix them` and
+naming `yolo -p bedrock-key` or `yolo -p bedrock` (never `profile = ""`). Separate launches in
+the same workspace may each use a different route when their credential inputs do not conflict:
+a shared bearer file works for both, whereas a shared static IAM key pair delivered beside an
+active `aws-auth` pointer on `bedrock` refuses under
+[OQ-SSO8](agent-credentials.md#sso-decision-ledger) with source-matched `[env.secrets].set` /
+`.files` removal guidance (and redacted diffs on `yolo config set`/`unset`) beside
+`yolo config set allow.aws-auth.profile "" --user`. Attaching into a running jail with the other
+Bedrock provider is not promised: an attach composes against the daemons started at boot and
+never starts one (`internal/cli/run/servedaddresses.go`).
+
+| Situation | What the user sees (values are never printed, [BK-D4](#BK-D4)) |
+| :--- | :--- |
+| `-p bedrock-key` with no key file loaded | credential pre-flight refusal naming `AWS_BEARER_TOKEN_BEDROCK` and the sources consulted |
+| bearer in `[env.secrets]`, `-p bedrock` (SSO) | launch runs on SSO; the bearer is withheld from every process and named in the disclosure |
+| static key pair and an active `aws-auth` pointer in a `bedrock` launch | **refused** by the certain-override rule ([OQ-SSO8](agent-credentials.md#sso-decision-ledger)), naming the private source and `yolo config set allow.aws-auth.profile "" --user` |
+| `-p claude=bedrock-key,codex=bedrock` in one launch | **refused** by the launch-wide override check; remedy says one launch cannot mix them and names `yolo -p bedrock-key` or `yolo -p bedrock` |
+| `-p bedrock` with a bearer and no SSO credential | ordinary credential pre-flight refusal naming `bedrock`'s five claimed variables |
 
 ## The canonical wire_api vocabulary
 
@@ -2979,7 +3068,7 @@ says "Settled in", the link is where the behavior is now described.
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
 | <a id="CN-D1"></a>CN-D1 | *Implementation decision.* `api_key_env_name` is a string or a non-empty list of distinct valid names (`packdecl.EnvNames`, one rule for manifests and user `providers`). One name keeps the string spelling on every surface; a list of several points an agent at none of them (`KeyEnvName`), so the derives read a view with the one name or none (`ProvidersForDerive`) and the pre-flight and the wire bridge read `KeyEnvName`. Picking the first of several would, for Bedrock, compose a bearer into claude's `ANTHROPIC_AUTH_TOKEN`. In a manifest, `null` and `""` read as absent, as they did while the field was a plain unvalidated string (review found the first build refusing both, fatally at boot); a user config's `""` stays refused, as it always was. Manifest names are validated now, which a pack author can meet as a new refusal | 2026-09-26 | [the credential gate](#the-credential-gate) | ✅ `TestAProviderMayListItsCredentialVariables`, `TestACredentialVariableListIsValidated`; the manifest's `null` and `""`, `TestAnEmptyOrNullCredentialVariableReadsAsAbsent` |
-| <a id="CN-D2"></a>CN-D2 | *Implementation decision.* `bedrock` claimed `AWS_BEARER_TOKEN_BEDROCK`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE` and `AWS_CONTAINER_CREDENTIALS_FULL_URI`: [`OQ-SSO7`](agent-credentials.md#sso-decision-ledger)'s three routes as the clients spell them, plus the other two of pi's four spellings ([OQ-CN4](#oq-cn4)). Since [PP-D9](../design/providers-and-profiles-redesign.md#PP-D9) (2026-09-29) a provider declaring the same `platform` and no `api_key_env_name` of its own co-claims these six (the bearer has since moved to `bedrock-key`, [the design](../design/bedrock-key-provider.md)), so a user's own Bedrock provider keeps them to its agents rather than having them withheld from every process | 2026-09-26 | [the credential gate](#the-credential-gate) | ✅ `TestTheShippedBedrockProviderClaimsItsCredentialRoutes`; the platform co-claim `packload.credentialClaims` ([PP-D9](../design/providers-and-profiles-redesign.md#PP-D9)) |
+| <a id="CN-D2"></a>CN-D2 | *Implementation decision.* `bedrock` claimed `AWS_BEARER_TOKEN_BEDROCK`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE` and `AWS_CONTAINER_CREDENTIALS_FULL_URI`: [`OQ-SSO7`](agent-credentials.md#sso-decision-ledger)'s three routes as the clients spell them, plus the other two of pi's four spellings ([OQ-CN4](#oq-cn4)). Since [PP-D9](../design/providers-and-profiles-redesign.md#PP-D9) (2026-09-29) a provider declaring the same `platform` and no `api_key_env_name` of its own co-claims these six (the bearer has since moved to `bedrock-key`, [the bedrock-key rulings](#the-bedrock-key-rulings)), so a user's own Bedrock provider keeps them to its agents rather than having them withheld from every process | 2026-09-26 | [the credential gate](#the-credential-gate) | ✅ `TestTheShippedBedrockProviderClaimsItsCredentialRoutes`; the platform co-claim `packload.credentialClaims` ([PP-D9](../design/providers-and-profiles-redesign.md#PP-D9)) |
 | <a id="CN-D3"></a>CN-D3 | *Implementation decision.* An `env_sources` value no provider claims stays shared, delivered to every process as before. The gate scopes provider credentials; a user's other variables (`GH_TOKEN`) are not a provider's. Since [the two env sets](#the-two-env-sets-public-and-private), true of the public set only: a private value nothing claims reaches nobody ([SE-D12](#SE-D12)) | 2026-09-26 | [the credential gate](#the-credential-gate) | ✅ `TestScopeCredentialsSplitsClaimedFromShared` |
 | <a id="CN-D4"></a>CN-D4 | *Implementation decision.* The per-agent env gate (`gateFiresFor`): an agent pack's gated env reaches its own agent when that agent selected the profile; a CLI-less pack's reaches every agent that selected it; a table key naming no CLI any selected pack installs activates nothing. So `-p codex=bedrock` gives codex nothing of claude's either — "as specific as possible" — and the override pre-flight asks the same rule (`gateDelivered`) | 2026-09-26 | [the done conditions](#the-credential-gate-done-conditions) | ✅ `TestAnAgentPacksGatedEnvReachesOnlyItsOwnAgent`, `TestGateDoneConditions2And3CodexOnBedrock` |
 | <a id="CN-D5"></a>CN-D5 | *Implementation decision.* One gate function, `packload.ScopeCredentials`, with two call sites: `composePackChannel` (the jail, whose result the container and macos-user vehicles read) and `composeHostVars` (the host notch, which composes from user scope only and never went through `composePackChannel`). The same arrangement `EnvFold` and `AgentEnv` already had | 2026-09-26 | [the credential gate](#the-credential-gate) | ✅ `TestGateDoneCondition1PiOnZaiSeesNoAWS` (the jail), `TestHostGatePiOnZaiSeesNoAWS` (the host notch) |
@@ -3063,6 +3152,38 @@ The decisions the two sets were built with, kept with their ids because code com
 | <a id="SEP-D16"></a>SEP-D16 | **Superseded by [SE-D16](#SE-D16).** `InheritNested` used to carry `env.secrets`, for parity | The owner ruled nested jails get no privilege the outer jail lacks |
 | <a id="SEP-D17"></a>SEP-D17 | One dotenv file listed in both sets is **one refusal**, naming `yolo config secret --dotenv <path>` (or `unsecret --dotenv`), checked before the per-name both-sets check | Every name in it is in both sets, and a per-name `--drop` would delete the one line both read. Spelled `--dotenv` because `--file` is the generic verbs' config-file flag |
 | <a id="SEP-D18"></a>SEP-D18 | A legacy JSONC **workspace** config holding a provider key gets `yolo config migrate`, then the verb with `--project` | Parity with [SE-D6](#SE-D6) across scopes |
+
+### The bedrock-key rulings
+
+The rulings and decisions behind
+[the bedrock-key provider and the served-pointer rule](#the-bedrock-key-provider-and-the-served-pointer-rule),
+kept with the ids of the retired design (`bedrock-key-provider.md`, built and graduated
+2026-12-03, since deleted along with its plan). The owner ruled [OQ-BK1](#OQ-BK1) to
+[OQ-BK5](#OQ-BK5) on 2026-11-09 and [BK-D5](#BK-D5) on 2026-11-10; the rest were the design
+seat's choices.
+
+| ID | Ruling / Decision | Date | Built |
+| :--- | :--- | :--- | :--- |
+| <a id="OQ-BK1"></a>[OQ-BK1](#OQ-BK1) | **`bedrock-key` ships in `packs/bedrock`, beside the narrowed `bedrock`.** The owner: *"the narrowing is the half nobody would guess, and shipping both halves is the only way it is always present together."* | 2026-11-09 | ✅ `d95b06451` (`packs/bedrock/pack.toml`) |
+| <a id="OQ-BK2"></a>[OQ-BK2](#OQ-BK2) | **A served pointer reaches only an agent whose provider claims a variable it sets; the gate reads the declared claims, and no new provider key expresses it.** The owner: *"the pointer variable is already in bedrock's claim list and absent from bedrock-key's; the gate only has to read what is declared."* | 2026-11-09 | ✅ `d95b06451` (`internal/packload/packload.go`, `servedClaimed`) |
+| <a id="BK-D6"></a><a id="OQ-BK3"></a>BK-D6 ([OQ-BK3](#OQ-BK3)) | **The key file goes in the user config's `[env.secrets]`, its reach decided by the claim**, the same pattern as every provider in [the two env sets](#the-two-env-sets-public-and-private); `yolo -p bedrock-key` and `yolo active-provider` are the whole recipe, and no layer or flag is needed. The owner: *"obviously A. that's the point of the design, no?"* | 2026-11-09 | ✅ `983fa1073` (user guide recipe) |
+| <a id="OQ-BK4"></a>[OQ-BK4](#OQ-BK4) | **Narrow, with no migration path from the bearer.** Selecting `bedrock` never uses `AWS_BEARER_TOKEN_BEDROCK`; the ordinary credential pre-flight stands when its claimed credentials are absent. The retained static AWS pair claim is stated separately in [BK-D5](#BK-D5), and a pair delivered beside the `aws-auth` pointer is refused under [OQ-SSO8](agent-credentials.md#sso-decision-ledger). No alias or special bearer refusal line is added. The owner: *"We don't need any happy path here … for migrating configs, because nobody has any configs."* | 2026-11-09 | ✅ `d95b06451` |
+| <a id="OQ-BK5"></a>[OQ-BK5](#OQ-BK5) | **Not in one launch; yes in one jail or workspace.** One launch may not mix an agent on `bedrock` with one on `bedrock-key` (refused as today, with the corrected remedy sentence); separate launches in the same workspace may each use a different one, by stop and relaunch. An attach with the other provider is not promised until its pre-flight placement is verified. The owner: *"in the same jail/workspace? yes, in the same launch? no."* | 2026-11-09 | ✅ `d95b06451` (`internal/packload/envoverride.go`) |
+| <a id="BK-D1"></a>BK-D1 | **User-declared providers are selectable, and the help says so.** The launch, `yolo active-provider` and `yolo check` already resolve a user's `providers` entry by name; the help strings that said "one a selected pack declares" were corrected to include `providers` | 2026-11-07 | ✅ `983fa1073` (`internal/cli/config_ref.txt`) |
+| <a id="BK-D2"></a>BK-D2 | **`bedrock-key` is on platform `aws-bedrock`.** Every Bedrock fact keys on the platform; a second value would duplicate them to switch off one pointer | 2026-11-07 | ✅ `d95b06451` |
+| <a id="BK-D3"></a>BK-D3 | **The pointer rule ([OQ-BK2](#OQ-BK2)) lives in the per-agent gate every notch shares** (`gateFiresFor`), never in a notch's composition, so jail, `macos-user` and host give one answer | 2026-11-07 | ✅ `d95b06451` |
+| <a id="BK-D4"></a>BK-D4 | **No message this design adds prints a credential value.** Refusals and disclosures name variables and files, as the existing ones do | 2026-11-07 | ✅ `d95b06451`, `851c1be0e` |
+| <a id="BK-D5"></a>BK-D5 | **`bedrock-key` also takes a static key pair.** It claims `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` beside the bearer, so a key file holding an IAM key pair works with `-p bedrock-key`; it still claims neither `AWS_PROFILE` nor the pointer, so `aws-auth` stays out of a `bedrock-key` launch and the pair does not override anything there. `bedrock` retains its claim on the pair; where that pair is delivered beside `aws-auth`'s pointer, the existing certain-override refusal applies ([OQ-SSO8](agent-credentials.md#sso-decision-ledger)). The owner: *"why don't swe suport access/secret? I want to"* | 2026-11-10 | ✅ `TestBedrockKeyReceivesAStaticKeyPair`, `TestABedrockKeyLaunchWithAKeyPairTripsNoOverride` |
+| <a id="BK-D7"></a>BK-D7 | **The `--user-layer` recipe is not removed or warned about.** It stays a working spelling; the owner retires it by deleting a file | 2026-11-07 | nothing to build |
+
+**Rejected, so nobody proposes them again:** a distinct platform (`platform = "aws-bedrock-key"`,
+which would duplicate every Bedrock binding and the region pre-flight just to suppress one
+pointer); a new provider key (`login = "none"` or `aws_auth = false`, a second spelling of what
+the claim list already says and capable of contradicting it, [OQ-BK2](#OQ-BK2)); an alias from
+`bedrock` to `bedrock-key` when only a bearer is delivered ([OQ-BK4](#OQ-BK4)); a per-agent
+override pre-flight to mix both routes in one launch ([OQ-BK5](#OQ-BK5)); a `bedrock/key` variant
+(claims belong on a provider entry, not a variant); and dynamic claims that depend on another
+pack's state (undebuggable from config and unpredictable in `yolo check`).
 
 ### The profile-variant rulings
 

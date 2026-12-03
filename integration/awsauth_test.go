@@ -555,7 +555,7 @@ echo "POINTER=${AWS_CONTAINER_CREDENTIALS_FULL_URI:-}"
 if [ -n "${AWS_BEARER_TOKEN_BEDROCK:-}" ]; then echo "BEARER=present"; else echo "BEARER=absent"; fi
 `
 
-// TestAWSAuthWithholdsItsPointerFromABedrockKeyHostAgent is docs/design/bedrock-key-provider.md
+// TestAWSAuthWithholdsItsPointerFromABedrockKeyHostAgent is docs/reference/providers.md
 // end to end at `yolo host`, with the real built `yolo`: aws-auth enabled with an SSO profile, and
 // pi on `bedrock-key` with the Bedrock API key in the private set. The key reaches pi; aws-auth's
 // pointer does not, since bedrock-key claims only the key (OQ-BK2); and no aws-auth doorway is

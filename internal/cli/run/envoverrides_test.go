@@ -116,7 +116,7 @@ func withBedrockRegion(cfg *jsonx.OrderedMap) {
 }
 
 // withBedrockKeyRegion is withBedrockRegion for the Bedrock API key's provider too: the bearer is
-// bedrock-key's, not bedrock's (docs/design/bedrock-key-provider.md OQ-BK4).
+// bedrock-key's, not bedrock's (docs/reference/providers.md OQ-BK4).
 func withBedrockKeyRegion(cfg *jsonx.OrderedMap) {
 	cfg.Set("providers", newConfig("bedrock", newConfig("region", testBedrockRegion),
 		"bedrock-key", newConfig("region", testBedrockRegion)))
@@ -684,7 +684,7 @@ func userEnvWith(vars map[string]string) *jsonx.OrderedMap {
 // is byte-for-byte what the previous entry left: the first cut refused after writing, so a
 // refused attach had already put the overriding credential beside the pointer in the live jail.
 // The credential is the static pair: `bedrock` claims it, and since
-// docs/design/bedrock-key-provider.md no longer claims the bearer, which it would not deliver.
+// docs/reference/providers.md no longer claims the bearer, which it would not deliver.
 func TestAttachRefusesAnOverriddenContribution(t *testing.T) {
 	packs := []*packload.Pack{officialPack(t, "claude"), officialPack(t, "aws-auth"), officialPack(t, "bedrock")}
 	o, cfg, channel, stderr := attachFixture(t, awsAdapterJailEnv,
@@ -834,7 +834,7 @@ func TestEnvOverrideNamesThePackContributionAndTheSecretChannel(t *testing.T) {
 	o.Getenv = shellWith(nil)
 	o.ProfileName = "bedrock"
 	// The static pair, which `bedrock` claims; it no longer claims the bearer
-	// (docs/design/bedrock-key-provider.md OQ-BK4), so a bearer would not be delivered here.
+	// (docs/reference/providers.md OQ-BK4), so a bearer would not be delivered here.
 	userEnv := userEnvWith(map[string]string{"AWS_ACCESS_KEY_ID": "AKIAEXAMPLE", "AWS_SECRET_ACCESS_KEY": "sk-bedrock-frozen"})
 	selected := awsAuthSelected(t)
 	cfg := awsAuthServedConfig(t, selected)
