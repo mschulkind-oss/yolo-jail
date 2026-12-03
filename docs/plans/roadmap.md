@@ -36,7 +36,8 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
    [the plan](../design/slots-and-contributions-plan.md): migrate
    shipped agent packs under [`OQ-PK2`](../reference/pack-system.md#oq-pk2), ship `yolo pack migrate`, skew
    tests, and docs; unblocks [the pi extension-tree rework](../design/pi-pack-extensions.md) and
-   [pack files for agent state](../design/pack-files-for-agent-state.md#FS-D6).
+   [pack files for agent state](../design/pack-files-for-agent-state.md#decision-ledger) (now `DECIDED`,
+   `FS-D7`–`FS-D11`; 3 remaining slices).
 
 3. [Scoped broker policy](../design/scoped-broker-policy.md) — finish final slice U12 in
    [the build hand-off](../design/scoped-broker-policy-plan.md): common conformance, remaining scope rows,
@@ -303,11 +304,7 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
     [sharing a claimed generic name](../design/credential-sources-separation.md#OQ-ES6),
     [the pack-file conventions](../design/pack-conventions.md), [loophole env and guest fields](../design/loophole-packaging.md),
     [workspace MCP files](../design/workspace-mcp-sources.md#OQ-WM1), [host apply's posture](../design/host-render-target.md),
-    [warning on a folder another pack keeps state in](../design/pack-files-for-agent-state.md#OQ-FS2),
-    [whether a Mac bootstrap stops at a failed home layout](../design/pack-files-for-agent-state.md#OQ-FS4),
-    [replacing a pack-files directory yolo made](../design/pack-files-for-agent-state.md#OQ-FS3) with
-    [macos-user's stale home-root file](../reference/macos-user-home-tiers.md), and [removing a layout link whose workspace is
-    gone](../design/pack-files-for-agent-state.md#OQ-FS5). Only closing a document:
+    and [macos-user's stale home-root file](../reference/macos-user-home-tiers.md). Only closing a document:
     [pack telemetry](../reference/pack-system.md#oq-acp4), [AWS's key pair](../design/credential-sources-separation.md#OQ-ES8),
     [stateful-surface comments](BACKLOG.md#OQ-E4), and [the upstream mise issue](../design/jail-state-separation-design.md).
 
@@ -388,7 +385,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [menus under a model list](../design/model-lists-and-pickers.md#13-build-order-and-what-done-looks-like),
     [a switch in a provider set](../design/active-provider-sets.md#9-what-done-looks-like),
     [Copilot's config migration](../design/agent-directory-map.md#74-copilot), [a Kilo session](../design/gateway-provider-packs.md),
-    [the restart prompt](../reference/attach-skew.md), [whether the plain agy slot delivers the agent](../design/pack-files-for-agent-state.md#OQ-FS1),
+    [the restart prompt](../reference/attach-skew.md), [whether the plain agy slot delivers the agent](../design/pack-files-for-agent-state.md#52-the-one-check-that-settles-it-and-who-runs-it),
     [pi loading a pack's folder](../reference/pack-system.md#pi-packages), [host Chrome from `yolo host -- claude` and under
     macos-user](../reference/mcp-configuration.md#the-chrome-devtools-pack), [codex, opencode and pi on
     Bedrock](../design/bedrock-plumbing.md#8-behaviour-this-design-fixes) under SSO, the Claude and Copilot unlocks of
