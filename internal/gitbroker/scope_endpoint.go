@@ -31,7 +31,7 @@ func equivalentGitHubHTTPS(approved, request string) bool {
 	if !strings.HasPrefix(approved, prefix) || !strings.HasPrefix(request, prefix) {
 		return false
 	}
-	return githubRelativeAbsolutePath(strings.TrimSuffix(approved, "/")[len(prefix):], strings.TrimSuffix(request, "/")[len(prefix):])
+	return githubRelativeAbsolutePath(strings.TrimSuffix(approved[len(prefix):], "/"), strings.TrimSuffix(request[len(prefix):], "/"))
 }
 
 // equivalentSSHEndpoint compares the SSH target Git will use, without equating aliases,

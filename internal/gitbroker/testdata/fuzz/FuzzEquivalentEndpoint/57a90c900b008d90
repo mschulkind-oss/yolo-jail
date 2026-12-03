@@ -1,0 +1,3 @@
+go test fuzz v1
+string("ssh://git@github.com/o/r")
+string("ssh://root@github.com/o/r")

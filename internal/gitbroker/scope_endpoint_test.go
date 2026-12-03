@@ -205,3 +205,14 @@ func assertNoNewSSH(t *testing.T, f *fixture, before []byte) {
 		t.Fatalf("a refused request started another host SSH process:\nbefore %q\nafter  %q", before, after)
 	}
 }
+
+// A bare https://github.com/ is shorter than the prefix once its slash is trimmed; the comparison
+// must say "not equivalent", not slice past the end (found by FuzzEquivalentEndpoint).
+func TestEquivalentEndpointBareGitHubHTTPSRootDoesNotPanic(t *testing.T) {
+	if equivalentEndpoint("https://github.com/", "https://github.com/0") {
+		t.Fatal("a bare host root equated a repository")
+	}
+	if equivalentEndpoint("https://github.com/o/r", "https://github.com/") {
+		t.Fatal("a repository equated a bare host root")
+	}
+}

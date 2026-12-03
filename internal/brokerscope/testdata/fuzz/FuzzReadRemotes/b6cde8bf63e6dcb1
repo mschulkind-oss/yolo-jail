@@ -1,0 +1,6 @@
+go test fuzz v1
+[]byte("\x03\x00\x01\x01\x02\x01\x01")
+string("gitdir: @WS@/c/worktrees/g\n")
+string("@WS@/.git\n")
+string("../..\n")
+string("[remote \"origin\"]\n\turl = git@github.com:o/r.git\n")

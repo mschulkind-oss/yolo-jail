@@ -1,0 +1,6 @@
+go test fuzz v1
+string("refs/heads/a")
+string("refs/notes/x")
+string("refs/heads/b")
+uint8(7)
+bool(true)
