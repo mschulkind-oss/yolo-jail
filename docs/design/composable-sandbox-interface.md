@@ -37,7 +37,9 @@ mixing yolo's environment with SandVault's wall.
 
 **Needs your ruling:** [OQ-SI1](#OQ-SI1), [OQ-SI2](#OQ-SI2), [OQ-SI3](#OQ-SI3), [OQ-SI4](#OQ-SI4).
 
-**Reads with:** [`what-yolo-is.md`](../reference/what-yolo-is.md) (charter, named setups, and the
+**Reads with:** [`yolo-as-a-toolbox.md`](yolo-as-a-toolbox.md) (the companion design for
+decomposing yolo's own subsystems into standalone Unix utilities that yolo still orchestrates),
+[`what-yolo-is.md`](../reference/what-yolo-is.md) (charter, named setups, and the
 separability of `internal/agentcfg`),
 [`sandvault-safehouse-compat.md`](sandvault-safehouse-compat.md) (one-time config import/try —
 orthogonal to delegating the wall at runtime), and
