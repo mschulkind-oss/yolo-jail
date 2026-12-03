@@ -1030,7 +1030,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		default:
 			mode.run.phase("replaying the series")
 		}
-		if tree, err = replayIntoSource(mode.packs, b, src, mode.replaySpent, mode.sourceReplay); err != nil {
+		if tree, err = forkReplayIntoSource(mode.packs, b, src, mode.replaySpent, mode.sourceReplay); err != nil {
 			what := "replaying the series onto"
 			switch {
 			case b.Series.PatchBranch != nil:
@@ -1573,6 +1573,9 @@ func checkOutForkSourceWithStores(source, commit, dst string, checkoutStore, fet
 
 // forkFetchCommit fetches commit of a's repository by its id, through the launch's store policy. A
 // package var so a test can stand in for the network and inspect the timer's context/nonwaiting policy.
+// forkReplayIntoSource is replayIntoSource, replaceable by a test that must not run git.
+var forkReplayIntoSource = replayIntoSource
+
 var forkFetchCommit = func(store *packsrc.Store, a packsrc.Addr, commit string) error {
 	return store.FetchForkCommit(a, commit, nil)
 }
