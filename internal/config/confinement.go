@@ -1,7 +1,7 @@
 package config
 
 // confinement.go is what is left of the retired `confinement` dial (the notch: jail, guest,
-// host) once named setups replaced it (docs/design/named-setups.md; named-setups-plan.md slice 5).
+// host) once named setups replaced it (docs/reference/named-setups.md; named-setups-plan.md slice 5).
 // The config key itself is refused (setupsretired.go); a setup's notch is setup.Setup.Kind. What
 // stays here is the notch VOCABULARY its last readers still speak, each of which slice 9 of that
 // plan moves to the setup name: the briefing's Confinement input (internal/cli/run's notchConfig

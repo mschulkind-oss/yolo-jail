@@ -1,5 +1,5 @@
 // ps.go implements `yolo ps`: one list of every running jail on this machine, whatever its
-// setup (docs/design/named-setups.md §12, ruled as OQ-SU6; plan slices 11d and 11e). Every
+// setup (docs/reference/named-setups.md#listing-what-runs-yolo-ps-and-yolo-stores, ruled as OQ-SU6; plan slices 11d and 11e). Every
 // source of this OS is asked at once, each ends in one state (SU-D9), each row is filled from its
 // launch record and then the runtime (§12.2), and the rows are printed as one table or one JSON
 // document (SU-D13). Every subprocess and clock is behind an injectable seam.

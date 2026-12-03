@@ -20,7 +20,7 @@ type Share struct {
 	Jail      string `json:"jail"`
 	Workspace string `json:"workspace"`
 	// Home is the launch's workspace home relative to <workspace>/.yolo (paths.HomeStateRel):
-	// "setups/<setup>/home", or "" for the legacy "home" (docs/design/named-setups.md §9). Each
+	// "setups/<setup>/home", or "" for the legacy "home" (docs/reference/named-setups.md#state-per-setup). Each
 	// replica's Root[0] "home" names this directory.
 	Home      string    `json:"home,omitempty"`
 	WrittenAt time.Time `json:"written_at"`

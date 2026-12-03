@@ -32,7 +32,7 @@ import (
 // daemon that declared it.
 type LaunchInputContext struct {
 	Workspace string
-	// Home is the launch's workspace home (Options.homeDir; docs/design/named-setups.md §9).
+	// Home is the launch's workspace home (Options.homeDir; docs/reference/named-setups.md#state-per-setup).
 	Home                string
 	Runtime             string
 	PackTree            string

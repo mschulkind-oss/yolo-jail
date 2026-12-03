@@ -9,7 +9,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
 
-// setupsretired.go refuses the three config keys named setups replace (docs/design/named-setups.md
+// setupsretired.go refuses the three config keys named setups replace (docs/reference/named-setups.md
 // §10; named-setups-plan.md slice 5): `confinement`, `runtime` and `macos_user_mode`. Each is
 // refused naming the setup its value meant and the verbs that move it, never aliased (MT-R3, the
 // owner's: "we can break current"). `yolo config migrate` converts the values that name exactly

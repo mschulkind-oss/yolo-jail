@@ -22,7 +22,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
-// setupcmd.go is `yolo setup list | show | new` (docs/design/named-setups.md §6; plan slice 3).
+// setupcmd.go is `yolo setup list | show | new` (docs/reference/named-setups.md, User setups and CLI surface; plan slice 3).
 // A setup is a named pair of values, `confinement` (the technology that draws the walls) and
 // `run_as` (the account the agent runs as); the model and every refusal text are
 // internal/setup's, and where `setup` and `[setups.*]` may be written is internal/config's.
@@ -65,14 +65,14 @@ var setupGOOS = goruntime.GOOS
 // need not start a jail.
 var setupDiscover = func() []*psSource { return psDiscover(psDefaults(psRealDeps("", nil))) }
 
-// setupRunningNotes is `list`'s running column ([§12.6] of named-setups.md): `yolo ps`'s discovery,
+// setupRunningNotes is `list`'s running column ([Narrowing with --setup] of named-setups.md): `yolo ps`'s discovery,
 // narrowed to this workspace, so the two never disagree. A setup with state in this workspace's
 // .yolo/setups is "running" when a listed row of this workspace names it, and "may be running"
 // when its technology's source could not answer. A setup with no state here has never launched
 // here and is never marked. Inside a jail nothing is asked: the sources that answer are the
 // host's, which `yolo setup list` on the host reads.
 //
-// [§12.6]: docs/design/named-setups.md#126-narrowing-with---setup
+// [Narrowing with --setup]: docs/reference/named-setups.md#narrowing-with---setup
 func setupRunningNotes(user map[string]setup.Setup) map[string]string {
 	notes := map[string]string{}
 	if config.InJail() {

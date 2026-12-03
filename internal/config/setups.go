@@ -8,7 +8,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
-// setups.go is the config half of named setups (docs/design/named-setups.md; plan slice 2):
+// setups.go is the config half of named setups (docs/reference/named-setups.md; plan slice 2):
 // `setup` names your default setup and `[setups.<name>]` defines one of your own. Both are
 // user scope only, defined and chosen (design §8, OQ-MT5): a project file holding either is an
 // error naming the fix, never ignored. The model — the fields, the built-ins, the refusal

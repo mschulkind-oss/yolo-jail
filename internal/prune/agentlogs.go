@@ -67,7 +67,7 @@ func PurgeAgentLogsGuarded(workspaces []string, globalCache string, olderThanDay
 		// would aim this purge at a host directory of the jail's choosing. Such a workspace,
 		// like one with no overlay, has nothing of its own to purge.
 		// Every home the workspace holds is swept: the legacy one and each setup's
-		// (paths.WorkspaceHomeStates; docs/design/named-setups.md §9), each opened refusing a link
+		// (paths.WorkspaceHomeStates; docs/reference/named-setups.md#state-per-setup), each opened refusing a link
 		// at every component below `.yolo`.
 		for _, dir := range paths.WorkspaceHomeStates(ws) {
 			home, err := paths.OpenWorkspaceHomeRoot(ws, dir)

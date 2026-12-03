@@ -81,7 +81,7 @@ type HomeOverlay struct {
 	// (HomeOverlayStagedCurrent), so the plan stages nothing for it. Decided by the
 	// orchestrator, which may read the staging root, because the plan builder is pure.
 	StagedCurrent bool
-	// Sidecar is the workspace home the launch selected (docs/design/named-setups.md §9):
+	// Sidecar is the workspace home the launch selected (docs/reference/named-setups.md#state-per-setup):
 	// <workspace>/.yolo/setups/<setup>/home, or the legacy <workspace>/.yolo/home while that
 	// is still attributed to the setup (SUP-D21). It is HOME in both modes and where every
 	// WorkspaceDirs link lands, so it rides with them. Set by the run pipeline (its homeDir)

@@ -12,7 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
-// Per-setup state (docs/design/named-setups.md §9, SU-D6): each setup in a project keeps its
+// Per-setup state (docs/reference/named-setups.md#state-per-setup, SU-D6): each setup in a project keeps its
 // home and run state under <workspace>/.yolo/setups/<name>/; approvals, grants, .yolo/durable,
 // handover.md and launch.log stay directly under .yolo. These three are path arithmetic and
 // create nothing; EnsureSetupStateDir creates.

@@ -1,7 +1,7 @@
 package run
 
 // legacyhome.go moves a project's legacy home, <ws>/.yolo/home, to the home of the setup that
-// owns it, <ws>/.yolo/setups/<name>/home (docs/design/named-setups.md §9, OQ-SU5;
+// owns it, <ws>/.yolo/setups/<name>/home (docs/reference/named-setups.md#state-per-setup, OQ-SU5;
 // named-setups-plan.md SUP-D9, SUP-D20, SUP-D21).
 //
 // The move is silent: no prompt, one informational line. It moves only a real directory (lstat,

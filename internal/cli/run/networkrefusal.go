@@ -8,7 +8,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
-// networkrefusal.go is THE NETWORK REFUSAL (docs/design/named-setups.md SU-R5; plan slice 4b): a
+// networkrefusal.go is THE NETWORK REFUSAL (docs/reference/named-setups.md SU-R5; plan slice 4b): a
 // network mode the setup's technology cannot hold — `host` under Apple Container, `bridge` under
 // Seatbelt or host — is refused before anything is built, in a launch (Run, right after the setup
 // gate) and in `yolo check` (internal/cli/check's section_network.go), through this one function.

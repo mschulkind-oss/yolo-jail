@@ -1,6 +1,6 @@
 package cli
 
-// atremoved.go is THE ONE REFUSAL of the removed `--at` flag (docs/design/named-setups.md §10,
+// atremoved.go is THE ONE REFUSAL of the removed `--at` flag (docs/reference/named-setups.md#removed-spellings,
 // named-setups-plan.md slice 4a): where an agent runs is a named setup now, chosen with
 // `--setup <name>`, so every parser that met `--at` (the launch, `yolo host`, `yolo apply`, the
 // `yolo config` and `yolo surface` read verbs, `yolo pack build`) refuses it here, in one set of

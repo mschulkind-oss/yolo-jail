@@ -70,7 +70,7 @@ func (o *Options) claudeCredentialViewLocation(rt string) claudeview.Location {
 		// without env overrides.
 		subdir = filepath.Base(filepath.Join(homes.Home, filepath.Dir(claudeview.ViewRel)))
 	}
-	// Under the launch's own home (docs/design/named-setups.md §9): "" names the legacy one.
+	// Under the launch's own home (docs/reference/named-setups.md#state-per-setup): "" names the legacy one.
 	home, _ := paths.HomeStateRel(o.Workspace, o.homeDir())
 	if home == "home" {
 		home = ""

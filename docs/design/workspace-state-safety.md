@@ -2,10 +2,10 @@
 title: "The agent's own session lives in .yolo, and nothing tells it so"
 date: 2026-11-07
 status: accepted
-stage: DESIGN
+stage: DECIDED
 next: "Move the three top-level locks under .yolo/run/ once no supported older yolo takes them at the old path (SD-D15)"
 depends-on:
-  - named-setups.md
+  - ../reference/named-setups.md
 tags: [design, storage, workspace-state, briefing, guardrails, recovery, setups]
 summary: "An agent moved a workspace's .yolo to /tmp to rule it out while bisecting, and lost every Pi session of that workspace when the jail restarted, because the agents' homes are bind-mounted from .yolo and /tmp dies with the jail. No single guard reaches every setup, so this design layers five: a README and a current .gitignore inside .yolo, three sentences in every briefing, a refusing mv/rm guard in the guardrails pack, boot-stamped identity checks that notice a vanished .yolo, and an automatic rescue of the still-mounted homes before the jail exits. A --fresh-home launch is the supported way to do what the agent wanted."
 ---
@@ -43,8 +43,8 @@ supported fresh start, and the logs and locks leave the top level. Nothing is bu
 
 **Reads with:** [`jail-home.md`](../reference/jail-home.md) (the storage classes the briefing
 renders, and [OQ-JH1](../reference/jail-home.md#OQ-JH1) on relocating `.yolo` by a link),
-[`named-setups.md`](named-setups.md) (per-setup homes under `.yolo/setups/<name>/`,
-[§9](named-setups.md#9-state-per-setup)),
+[`named-setups.md`](../reference/named-setups.md) (per-setup homes under `.yolo/setups/<name>/`,
+[State per setup](../reference/named-setups.md#state-per-setup)),
 [`disk-footprint.md`](../reference/disk-footprint.md) (`yolo stores`, where a fresh home and a
 rescue would be listed).
 
@@ -128,7 +128,7 @@ reads one and humans and agents read the other.
 
 **The top level reads as build output because it is half build output.** Twenty-odd logs and
 locks sit beside the five irreplaceable directories. The named-setups work already moves each
-setup's run state under `setups/<name>/` ([§9](named-setups.md#9-state-per-setup)); in the same slice
+setup's run state under `setups/<name>/` ([State per setup](../reference/named-setups.md#state-per-setup)); in the same slice
 the project-level logs move under `logs/` and the locks and pids under `run/`, leaving a top level
 of `setups/ durable/ approvals/ archive/ README.md` ([SD-D15](#SD-D15)).
 
@@ -271,7 +271,7 @@ jail running; no launch reads it and no reaper deletes it ([SD-D9](#SD-D9)).
 ### 3.6 A supported way to do what the agent wanted
 
 The agent wanted to run without the workspace's state. Today that means a user-defined setup,
-whose home is its own ([§9](named-setups.md#9-state-per-setup)), but a setup is a choice of walls,
+whose home is its own ([State per setup](../reference/named-setups.md#state-per-setup)), but a setup is a choice of walls,
 not a diagnosis, its definition lives in user config a jail cannot write, and the per-setup home
 is designed, not built.
 
@@ -339,7 +339,7 @@ Verified 2026-11-07 at `024b59206`.
 | `.yolo` is "the per-workspace directory yolo owns inside a user's project (boot log, assembled config, the receipt log, the home overlay)" | [`paths.go:665-670`](../../internal/paths/paths.go) |
 | The `.gitignore` text names `home/`, and the bare `*` is the mechanism keeping `launch.log`'s argv and `archive/` out of commits | [`paths.go:675-702`](../../internal/paths/paths.go) |
 | An existing `.gitignore` is never touched; the write is best-effort | [`paths.go:713-718`](../../internal/paths/paths.go) |
-| Per-setup home and run state under `.yolo/setups/<name>/`; approvals, grants and `durable` stay at the top | [`setupstate.go:13-15`](../../internal/paths/setupstate.go); [`named-setups.md` §9](named-setups.md#9-state-per-setup) |
+| Per-setup home and run state under `.yolo/setups/<name>/`; approvals, grants and `durable` stay at the top | [`setupstate.go:13-15`](../../internal/paths/setupstate.go); [`named-setups.md`](../reference/named-setups.md#state-per-setup) |
 | The home's workspace-side path shares a mount with `/workspace`, which `yolo capture` uses for `rename(2)` | [`paths.go:760-762`](../../internal/paths/paths.go); [`capture.go:76`](../../internal/cli/capture.go) |
 | The briefing's per-workspace line lists the home dirs and never their location | [`persistencesection.go:153-155`](../../internal/jailcontent/persistencesection.go) |
 | The briefing's `/tmp` line: "Throwaway files only, never a worktree" | [`persistencesection.go:100-102`](../../internal/jailcontent/persistencesection.go) |

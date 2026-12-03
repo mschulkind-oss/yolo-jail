@@ -16,7 +16,7 @@ vantage:
 ([Appendix A](#appendix-a-evidence)). What only the Mac can answer is UNMEASURED and named in
 [§13.3](#mac-checks).
 
-> **In short.** The per-setup home of [named setups](named-setups.md#9-state-per-setup) makes switching from Apple
+> **In short.** The per-setup home of [named setups](../reference/named-setups.md#state-per-setup) makes switching from Apple
 > Container to Podman look like losing every session. The fix is not one shared directory but one **unified home**
 > holding everything a setup can safely share, plus a small **slice** per setup holding only what must differ, joined
 > by links yolo lays at launch.
@@ -35,7 +35,7 @@ workspace; a guest and a container resume each other's sessions only through a p
 
 **Ruled 2026-11-24:** [OQ-UH1](#OQ-UH1) to [OQ-UH5](#OQ-UH5), each as leaned; no question remains open.
 
-**Reads with:** [`named-setups.md`](named-setups.md) (its section 9 and SU-D6 are what this amends),
+**Reads with:** [`named-setups.md`](../reference/named-setups.md) (its `State per setup` section and SU-D6 are what this amends),
 [`named-setups-plan.md`](named-setups-plan.md) (SUP-D9 to SUP-D36, the move this generalizes),
 [`jail-home.md`](../reference/jail-home.md) (mount stack and the layout split),
 [`happy-path-principle.md`](../reference/happy-path-principle.md) (every refusal here names a next step),
@@ -63,8 +63,8 @@ The owner's words are the only rulings behind this document (chat, 2026-11-23):
 
 ("Container and Podman" is Apple Container and Podman, from speech-to-text; the five rulings are rows UH-R1 to UH-R5
 of the [ledger](#decision-ledger).) Earlier owner words still bind: the move is silent and waits for stopped jails
-([OQ-SU5](named-setups.md#OQ-SU5)); the swap race under `.yolo` is an accepted risk
-([OQ-SU7](named-setups.md#OQ-SU7)); and on 2026-11-06, *"right now basically all storage is in the workspace"*, which
+([OQ-SU5](../reference/named-setups.md#OQ-SU5)); the swap race under `.yolo` is an accepted risk
+([OQ-SU7](../reference/named-setups.md#OQ-SU7)); and on 2026-11-06, *"right now basically all storage is in the workspace"*, which
 is why the unified home sits under `.yolo` and not in a machine directory.
 
 **Non-goals.**
@@ -78,7 +78,7 @@ is why the unified home sits under `.yolo` and not in a machine directory.
 
 ## 2. Words used here
 
-- **Setup** — a named set of walls and run-as account ([named setups](named-setups.md#3-the-noun)). A **container
+- **Setup** — a named set of walls and run-as account ([named setups](../reference/named-setups.md#terms-of-art)). A **container
   setup** runs in Podman or Apple Container. A **guest** runs as a macOS user under Seatbelt (`seatbelt-self`,
   `seatbelt-yolo-account`), no container. `yolo host` is neither and has no home of its own.
 - **Unified home** *(coined here)* — the one directory per workspace, `<workspace>/.yolo/unified-home`, holding
@@ -250,7 +250,7 @@ a macOS process crosses two kernels and a virtual filesystem, where lock behavio
 bound whole, as on Apple Container and the guest, would show packs the setup did not select. The unified home is never
 bound or used as a home, and composition lays links only for the **selected** packs' directories. An unselected pack's
 directory there is reachable only by the path any workspace file is, `/workspace/.yolo/unified-home/…`, as other
-setups' slices are today ([OQ-SU7](named-setups.md#OQ-SU7)); it has no impact on the jail's home. Name reservation
+setups' slices are today ([OQ-SU7](../reference/named-setups.md#OQ-SU7)); it has no impact on the jail's home. Name reservation
 still follows the selection ([`OQ-BH14`](../reference/jail-home.md#oq-bh14)). `DIR-BH2` rejected a machine-wide base
 home shared across workspaces; this is per workspace and is no base.
 
@@ -405,7 +405,7 @@ Per child of `D`, walking beneath `paths.OpenWorkspaceHomeRoot` (which refuses a
 - **Silent at launch**, through the plan and commit split of [`commitHome`](named-setups-plan.md#SUP-D9) (`09ba35cd9`):
   `selectHome` plans and mutates nothing, each arm commits after its last refusal and before its first write, so a
   declined or failed launch moves nothing. One informational line, also in `launch.log`, names counts per source and any
-  `.from-` copies; no prompt ([OQ-SU5](named-setups.md#OQ-SU5)).
+  `.from-` copies; no prompt ([OQ-SU5](../reference/named-setups.md#OQ-SU5)).
 - **Refused while any jail runs** for the legacy home and every *other* setup's slice; "could not ask" counts as
   running and the line names `yolo stop`. The launching setup's *own* slice is composed on every launch: it is stopped
   and the merge only adds to the unified home. A deferral loses nothing; the sessions appear at the next launch with
@@ -480,8 +480,8 @@ The owner's bonus needs nothing from the core except that a link's target is a v
 
 | Ruling | Who | This design |
 | :--- | :--- | :--- |
-| [SU-D6](named-setups.md#SU-D6) and the "two setups never share a home; run side by side" of its section 9 | Agent; no owner quote, and the owner's goal was config (2026-11-04) | **Superseded**; section 9 gets a pointer |
-| [OQ-SU5](named-setups.md#OQ-SU5), [OQ-SU7](named-setups.md#OQ-SU7) | **Owner** | **Stand.** Only the destination changes; the owner is asked to note it, not re-argue |
+| [SU-D6](../reference/named-setups.md#SU-D6) and the "two setups never share a home; run side by side" of its `State per setup` section | Agent; no owner quote, and the owner's goal was config (2026-11-04) | **Superseded**; `State per setup` gets a pointer |
+| [OQ-SU5](../reference/named-setups.md#OQ-SU5), [OQ-SU7](../reference/named-setups.md#OQ-SU7) | **Owner** | **Stand.** Only the destination changes; the owner is asked to note it, not re-argue |
 | [DIR-BH1](../reference/jail-home.md#dir-bh1), [OQ-BH14](../reference/jail-home.md#oq-bh14), [OQ-BH15](../reference/jail-home.md#oq-bh15), [DIR-BH2](../reference/jail-home.md#dir-bh2) | **Owner** | **Stand**, satisfied ([§6.4](#64-dir-bh1-no-tension)) |
 | [SUP-D31](named-setups-plan.md#SUP-D31) | **Owner** ("yes, A") | **Stands** for the owner check on sources |
 | [OQ-WP8](../reference/workspace-path-mirroring.md#OQ-WP8), no mirroring | **Owner** | **Stands**; the alias avoids mirroring |
@@ -562,7 +562,7 @@ Generated settings files stay per setup ([OQ-UH5](#OQ-UH5)); no slice moves them
 | <a id="UH-D5"></a>UH-D5 | **At most one container setup per workspace; container plus guest allowed; same-setup attach unchanged.** The owner's UH-R5 words, built on `jailRuns` with the witness class and the project lock for every fresh launch; no lock file in `.yolo`. | 2026-11-23 | [§7.1](#71-the-rule), [§7.2](#72-where-it-runs) | Built (slices 1 and 2): `refusePeer`; a running guest does not refuse a container launch, and a guest launch composes its slice |
 | <a id="UH-D6"></a>UH-D6 | **A peer that cannot be asked refuses the launch, naming the command that settles it.** A design decision, relaxed by [OQ-UH3](#OQ-UH3) for a runtime that cannot be asked when the keeper evidence says not running. | 2026-11-23 | [§7.2](#72-where-it-runs) | Built (slice 1): `decidePeers` |
 | <a id="UH-D7"></a>UH-D7 | **A database is carved out until a measurement shows two kernels can share it.** A design decision: a SQLite store across a VM boundary has unmeasured lock behavior. | 2026-11-23 | [§6.3](#63-the-carve-out-key) | Built (slice 1): the `per_setup_state` pack key; `pi`, `copilot` and `omp` declare it |
-| <a id="UH-D8"></a>UH-D8 | **Migration is composition applied to every home on disk:** a rename that refuses to replace, keep-both `.from-<setup>`, links moved as links, nothing deleted, silent through the plan and commit split, refused while any jail runs for other homes. A design decision under [OQ-SU5](named-setups.md#OQ-SU5). | 2026-11-23 | [§9](#9-migration-one-merge-for-every-home-on-disk) | Built (slice 1): `unifiedhome.Merge`, called by `unifyHome` |
+| <a id="UH-D8"></a>UH-D8 | **Migration is composition applied to every home on disk:** a rename that refuses to replace, keep-both `.from-<setup>`, links moved as links, nothing deleted, silent through the plan and commit split, refused while any jail runs for other homes. A design decision under [OQ-SU5](../reference/named-setups.md#OQ-SU5). | 2026-11-23 | [§9](#9-migration-one-merge-for-every-home-on-disk) | Built (slice 1): `unifiedhome.Merge`, called by `unifyHome` |
 | <a id="UH-D9"></a>UH-D9 | **No table of shipped directory names:** a source is read by the selected packs' declarations only. A design decision: it keeps `packload.Embedded*` out of name reservation and an unselected pack's directory untouched. | 2026-11-23 | [§9.1](#91-what-exists-and-what-the-merge-reads) | Built (slice 1) |
 | <a id="UH-D10"></a>UH-D10 | **The guest's session names alias the container's `-workspace` entries by links in the shared store, opt-in per pack and gated on measurement.** A design decision: `/workspace` is the same on every machine and the real path is not. [OQ-UH4](#OQ-UH4) ruled the principle. | 2026-11-23 | [§8](#8-the-guests-path-to-the-workspace) | — |
 | <a id="UH-D11"></a>UH-D11 | **Host and jail are separated by construction and a test:** one path function, link targets confined to the unified home, an import test on the host renderer. | 2026-11-23 | [§10](#10-host-and-jail-never-share) | Built (slice 1) |

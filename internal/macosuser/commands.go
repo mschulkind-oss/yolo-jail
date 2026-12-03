@@ -16,7 +16,7 @@ import (
 )
 
 // refuseOffMacOS is each `yolo yolo-account` verb's answer on any system but macOS, where
-// the yolo account is not built yet (MT-R2 of docs/design/named-setups.md): agents there run
+// the yolo account is not built yet (MT-R2 of docs/reference/named-setups.md): agents there run
 // as you, so the next step is the launch itself.
 func refuseOffMacOS(out printer, verb string) {
 	out.printf("[bold red]yolo yolo-account %s requires macOS.[/bold red] The yolo account is "+

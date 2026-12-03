@@ -58,7 +58,7 @@ var registry = map[string]func(args []string) int{
 	// The yolo account's verbs (commands.go). The four macos-* verbs they replaced are not
 	// keys: the front door refuses them naming these (renamedVerbs).
 	"yolo-account": runYoloAccount,
-	// The named setups: list, show and copy one (setupcmd.go; docs/design/named-setups.md §6).
+	// The named setups: list, show and copy one (setupcmd.go; docs/reference/named-setups.md#user-setups-and-cli-surface).
 	"setup":  runSetup,
 	"update": runUpdate,
 	// The github-broker's two ends: `gh` is the jail side (Main routes it before the

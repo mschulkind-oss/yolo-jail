@@ -384,7 +384,7 @@ var inheritCensus = map[string]keyDisposition{
 	// `mcp_presets` joined them on 2026-10-23 (docs/reference/mcp-configuration.md, the retired mcp_presets key):
 	// the browser is the chrome-devtools pack, and sequential-thinking is deleted.
 	"mcp_presets": {reason: "RETIRED — the browser is the chrome-devtools pack; emitting it would re-trigger the retirement error"},
-	// The three keys named setups replace joined them (docs/design/named-setups.md §10): the
+	// The three keys named setups replace joined them (docs/reference/named-setups.md#removed-spellings): the
 	// host refuses each, so none reaches a crossing it accepted.
 	"runtime":         {reason: "RETIRED — where an agent runs is a setup now; emitting it would re-trigger the retirement error"},
 	"confinement":     {reason: "RETIRED — where an agent runs is a setup now; emitting it would re-trigger the retirement error"},
@@ -403,7 +403,7 @@ var inheritCensus = map[string]keyDisposition{
 	"use_profiles": {reason: "RETIRED — renamed to profile, which mirrors -p/--profile; emitting it would re-trigger the retirement error"},
 
 	// `setup` and `setups` choose and define where an agent runs on the host
-	// (docs/design/named-setups.md); a nested jail is one setup's inside, and its own
+	// (docs/reference/named-setups.md); a nested jail is one setup's inside, and its own
 	// launches take the inner OS's default.
 	"setup":           {reason: "chooses where the agent runs on the host; a nested jail is one setup's inside"},
 	"setups":          {reason: "defines where an agent may run on the host; a nested jail is one setup's inside"},

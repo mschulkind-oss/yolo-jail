@@ -89,7 +89,7 @@ var configRenames = []RenameDescriptor{
 	{OldPath: "loopholes.*.enabled", Replacements: []string{"off"}, Scope: SchemaScopeFieldSensitive, Transform: RenameValueRewrite},
 	{OldPath: "loopholes.*.settings.*", Replacements: []string{"allow.*.*"}, Scope: SchemaScopeFieldSensitive, Transform: RenameValueRewrite},
 	{OldPath: "journal", Replacements: []string{"packs"}, Scope: SchemaScopeUserOnly, Transform: RenameUnrepresentable, TOMLRefusal: "Journal access is now supplied by the journal pack. Select that pack in user-scope packs; the old mode is not a TOML alias."},
-	// The keys named setups replace (docs/design/named-setups.md §10). `yolo config migrate`
+	// The keys named setups replace (docs/reference/named-setups.md#removed-spellings). `yolo config migrate`
 	// writes `setup` for a user-file `runtime` naming one setup and drops `confinement = "jail"`,
 	// the default (configmigrate's lowerRemovedSetupKey), from a JSONC or a TOML file alike; every
 	// other value is not converted, and its reason is config.RemovedSetupKeyMessage. They carry no

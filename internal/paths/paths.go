@@ -764,7 +764,7 @@ func EnsureWorkspaceStateDir(workspace string) (string, error) {
 }
 
 // LegacyHomeState returns <workspace>/.yolo/home, the one home every setup of a project shared
-// before each setup got its own (docs/design/named-setups.md §9; SetupHomeState is the
+// before each setup got its own (docs/reference/named-setups.md#state-per-setup; SetupHomeState is the
 // successor). A launch binds it only while it is still in place and attributed to the selected
 // setup (named-setups-plan.md SUP-D21); internal/cli/run's adoptLegacyHome moves it, and
 // WorkspaceHomeStates still lists it. No launch creates it.

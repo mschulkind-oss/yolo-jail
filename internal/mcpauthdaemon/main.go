@@ -247,7 +247,7 @@ func (b *broker) auditEvents(events []mcpauth.Event) {
 
 func (b *broker) root(replica mcpauth.Replica) (*os.Root, error) {
 	// The launch's home (Share.HomeRel: the selected setup's, or the legacy one), opened refusing a
-	// link at every component below .yolo (docs/design/named-setups.md §9).
+	// link at every component below .yolo (docs/reference/named-setups.md#state-per-setup).
 	homePath := filepath.Join(paths.WorkspaceStateDir(b.share.Workspace), b.share.HomeRel())
 	home, err := paths.OpenWorkspaceHomeRoot(b.share.Workspace, homePath)
 	if err != nil {

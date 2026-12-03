@@ -9,7 +9,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// A WORKSPACE'S SETUP HOMES ARE ITS HOMES TOO (docs/design/named-setups.md §9): once a launch has
+// A WORKSPACE'S SETUP HOMES ARE ITS HOMES TOO (docs/reference/named-setups.md#state-per-setup): once a launch has
 // moved the legacy home to .yolo/setups/<setup>/home, the agent-log purge and the dedup walk find
 // what the jail left there, as well as in a legacy home still in place. Red if either stops
 // iterating paths.WorkspaceHomeStates.

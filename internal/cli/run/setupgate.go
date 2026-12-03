@@ -11,7 +11,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
-// setupgate.go is THE SETUP GATE (docs/design/named-setups.md; plan slice 4a): a launch runs one
+// setupgate.go is THE SETUP GATE (docs/reference/named-setups.md; plan slice 4a): a launch runs one
 // named setup, chosen by config.SelectSetup — the selection `yolo host`, `yolo setup list` and
 // `yolo check` call too — and refused here, before anything is built for it, when it cannot run:
 // a name nothing defines, a technology this OS does not have or that is not installed, a setup

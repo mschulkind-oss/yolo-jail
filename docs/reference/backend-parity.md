@@ -169,7 +169,7 @@ folder on `macos-user` (`DP-D15`), an unbuildable `packages` entry on every setu
 `appleContainerForwardRefusal` in `internal/cli/run/hostports.go` before starting socat; a
 localhost provider's implicit forward takes `mergeHostForwards` / `forwardHostPortsArgs` and is
 not refused), a written `network.mode` the setup's technology cannot hold
-([`SU-R5`](../design/named-setups.md#SU-R5): `host` on Apple Container, `bridge` on
+([`SU-R5`](named-setups.md#SU-R5): `host` on Apple Container, `bridge` on
 `macos-user`), and `resource_groups` on non-Linux setups
 ([`OQ-RG1`](../design/resource-groups.md#decision-ledger)).
 

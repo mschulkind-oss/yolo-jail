@@ -350,7 +350,7 @@ func parseRunArgs(args []string, opts *run.Options) runArgv {
 			}
 			continue
 		}
-		// THE SETUP (docs/design/named-setups.md): the name is not judged here. run's setup
+		// THE SETUP (docs/reference/named-setups.md): the name is not judged here. run's setup
 		// gate (setupgate.go) is the one place a setup is selected and refused, so `--setup`,
 		// YOLO_SETUP and the config's `setup` key cannot disagree about what is launchable.
 		if f, ok := readValueFlag(args, i, "--setup"); ok {

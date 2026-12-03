@@ -1943,7 +1943,7 @@ func PlanInvariants(plan RunPlan) []string {
 	// rather than "some value", because a layout pointed at another workspace's sidecar is
 	// the collapse with extra steps. The sidecar is the plan's HOME (homes.Home), which must
 	// be one of THIS workspace's homes (paths.IsWorkspaceHomeState): the selected setup's, or the
-	// legacy one while it is still attributed to it (docs/design/named-setups.md §9, SUP-D21).
+	// legacy one while it is still attributed to it (docs/reference/named-setups.md#state-per-setup, SUP-D21).
 	if !paths.IsWorkspaceHomeState(plan.Workspace, plan.RunAs.Homes.Home) {
 		problems = append(problems, "the plan's workspace home "+quoteOrNone(plan.RunAs.Homes.Home)+
 			" is none of "+plan.Workspace+"'s homes (.yolo/home or .yolo/setups/<setup>/home); "+

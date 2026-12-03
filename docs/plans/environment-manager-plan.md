@@ -2,7 +2,7 @@
 title: "Environment-manager implementation plan"
 status: deprecated
 stage: SUPERSEDED
-next: "Nothing owed here: Phase 7 and the confinement key were replaced by named setups (docs/design/named-setups.md); the Linux guest is its reserved landlock-yolo-account setup (MT-R2) and user-stories Q7"
+next: "Nothing owed here: Phase 7 and the confinement key were replaced by named setups (docs/reference/named-setups.md); the Linux guest is its reserved landlock-yolo-account setup (MT-R2) and user-stories Q7"
 depends-on:
   - ../design/environment-manager-user-stories.md
 ---
@@ -10,7 +10,7 @@ depends-on:
 # Environment-manager implementation plan
 
 **Status:** 2026-11-12 — superseded in part by
-[named setups](../design/named-setups.md), and kept for its phase record and its
+[named setups](../reference/named-setups.md), and kept for its phase record and its
 [ledger](#decision-ledger), which [`what-yolo-is.md`](../reference/what-yolo-is.md) cites. Build
 status was re-verified against the tree 2026-08-23, rows corrected 2026-09-24, re-checked
 2026-09-30. Phases 0–6 and 9 are built and 8 is built but for 8.2, which is moot. **Phase 7, the
@@ -20,7 +20,7 @@ measured on a Mac (`TestMacosUserGuestNotchLaunchesTheSandbox` passed on the sch
 and `8b83df228` the `confinement` key, each naming setups instead, so the Mac half is now the `seatbelt-self` and
 `seatbelt-yolo-account` setups and [EMP-D1](#EMP-D1) to [EMP-D5](#EMP-D5) describe retired
 spellings. 7.2, Linux `guest`, has no code; named setups reserve it as `landlock-yolo-account`
-([MT-R2](../design/named-setups.md#decision-ledger)), and it still waits on
+([MT-R2](../reference/named-setups.md#MT-R2)), and it still waits on
 [user-stories Q7](../design/environment-manager-user-stories.md#Q7), whether a Linux guest stays a
 promise. The body below is the record as of 2026-10-04 and is not re-verified against named setups. Sequences the environment-manager design (the vision — finalized, the maintainer is happy with it;
 graduated 2026-10-16 into [`what-yolo-is.md`](../reference/what-yolo-is.md)) into buildable phases.

@@ -73,7 +73,7 @@ recorded HOLDS in [run 37133569003](https://github.com/mschulkind-oss/yolo-jail/
 `<workspace>/.yolo/setups/<name>/home` (`paths.SetupHomeState`), and `<workspace>/.yolo/home` is
 only the legacy home a launch moves from (`paths.LegacyHomeState`). The passages below that name
 `.yolo/home` as the per-workspace overlay source are owed a re-verification against
-[named setups](../design/named-setups.md).
+[named setups](named-setups.md).
 
 **Since the unified home's first two slices:** on Podman, Apple Container and `seatbelt-self` a launch also composes
 the setup's agent-state directories into `<workspace>/.yolo/unified-home`, one real copy that every

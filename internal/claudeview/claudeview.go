@@ -189,7 +189,7 @@ type Location struct {
 	// Home is the workspace home the view's Subdir is under, relative to <Workspace>/.yolo
 	// (paths.HomeStateRel): "setups/<setup>/home" for the launch's setup, or "" for the legacy
 	// "home", which every registration written before setups had homes of their own names
-	// (docs/design/named-setups.md §9).
+	// (docs/reference/named-setups.md#state-per-setup).
 	Home   string `json:"home,omitempty"`
 	Subdir string `json:"subdir,omitempty"`
 	// Dir is the absolute directory of a host-notch view, which Claude reads through

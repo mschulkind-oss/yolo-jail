@@ -1477,7 +1477,7 @@ func Run(opts Options) (rc int) {
 		if !o.DryRun {
 			guest.OnLaunch = o.macosUserRelaysAt(portPlan.relays)
 		}
-		// The selected setup's home (docs/design/named-setups.md §9) is HOME in both modes and
+		// The selected setup's home (docs/reference/named-setups.md#state-per-setup) is HOME in both modes and
 		// where the layout links land; it crosses with the overlay that lays them
 		// (TestMacosUserLaunchCarriesTheSetupsHome).
 		homeOverlay.Sidecar = o.homeDir()

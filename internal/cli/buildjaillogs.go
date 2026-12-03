@@ -72,7 +72,7 @@ func buildJailLogSources(workspace string) []buildJailLogSource {
 }
 
 // buildJailPerfLogSources are the jail half's checkpoints, yolo-perf.log at the top of the home the
-// build jail ran with (docs/design/named-setups.md §9): every built-in setup's home and the legacy
+// build jail ran with (docs/reference/named-setups.md#state-per-setup): every built-in setup's home and the legacy
 // one, which the rewriter needs before the jail has made any, plus every other home the workspace
 // holds now (paths.WorkspaceHomeStates), for a build jail run under a user-defined setup.
 func buildJailPerfLogSources(workspace string) []buildJailLogSource {

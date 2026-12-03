@@ -876,7 +876,7 @@ func FinishStop(stdout, stderr io.Writer, workspace, cname, rt string, logFrom i
 	// and the credential cleanup runs only for that name (forgetGoneCredentials; review M3).
 	o.keeperJailName = cname
 	// The home the jail bound, from its keeper's start record (keeperRecord.Home), so the reap of
-	// an unkept jail captures its config edits from that home (docs/design/named-setups.md §9). A
+	// an unkept jail captures its config edits from that home (docs/reference/named-setups.md#state-per-setup). A
 	// record from before setups had homes names none: homeDir then answers the legacy home, the
 	// only one such a jail could bind. With no record, the home is the one its name says: a
 	// setup's own home when that is there, else the legacy home.

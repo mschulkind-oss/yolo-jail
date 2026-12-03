@@ -415,6 +415,7 @@ Five rules ([design §3](docs/design/security-audit-and-operating-principles.md#
 | Workspace-selected shipped packs, per-kind verdicts, `workspace_packs` veto | [`workspace-packs.md`](docs/reference/workspace-packs.md) |
 | CLI surface | `yolo --help` |
 | End-user usage, devices/GPU, mise tools, `yolo-cglimit` | [User guide](userguide/README.md), published at [docs.yolo-jail.mschulkind.dev](https://docs.yolo-jail.mschulkind.dev) |
+| Named setups: fields, built-ins, selection, security ceiling, retired spellings, unified `yolo ps` and `yolo stores` | [`named-setups.md`](docs/reference/named-setups.md) |
 | Every config key and pack contribution kind, per setup (backend × host OS) | [`settings-per-setup.md`](userguide/reference/settings-per-setup.md) |
 | Mounts, overlays, home layout | [`jail-home.md`](docs/reference/jail-home.md) |
 | Workspace-selected Git skills, authority and delivery | [`workspace-git-skills/README.md`](docs/reference/workspace-git-skills/README.md) |

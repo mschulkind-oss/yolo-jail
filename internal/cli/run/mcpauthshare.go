@@ -319,7 +319,7 @@ func mcpIdentity(url, transport string, headers map[string]string, clientID stri
 
 // shareHomeRel is the share's Home: the launch's workspace home relative to <workspace>/.yolo, ""
 // for the legacy home, so the broker reconciles the replicas of the home this launch binds
-// (docs/design/named-setups.md §9; TestMCPAuthShareNamesTheLaunchsHome).
+// (docs/reference/named-setups.md#state-per-setup; TestMCPAuthShareNamesTheLaunchsHome).
 func shareHomeRel(in LaunchInputContext) string {
 	rel, ok := paths.HomeStateRel(in.Workspace, in.Home)
 	if !ok || rel == "home" {

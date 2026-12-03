@@ -60,7 +60,7 @@ type viewRegistration struct {
 func registrationFile(loc claudeview.Location) string {
 	key := loc.Workspace + "\x00" + loc.Subdir
 	if loc.Home != "" {
-		// A setup's own home (docs/design/named-setups.md §9) is its own view: two setups of one
+		// A setup's own home (docs/reference/named-setups.md#state-per-setup) is its own view: two setups of one
 		// workspace run with one subdir each and must not overwrite each other's registration. The
 		// legacy home keeps the key every registration before it was written under.
 		key += "\x00" + loc.Home

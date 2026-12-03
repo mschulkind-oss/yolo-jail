@@ -75,7 +75,7 @@ func runCaptureRun(args []string) int {
 			surfaceRoot = strings.TrimPrefix(a, "--surface-root=")
 		case strings.HasPrefix(a, "--surface-root-of="):
 			// The same door, named by the workspace bind it is under: the home is the session's
-			// setup's (docs/design/named-setups.md §9), which the host act does not choose, so it
+			// setup's (docs/reference/named-setups.md#state-per-setup), which the host act does not choose, so it
 			// is resolved here from the home the session's launch bound (captureSurfaceRootOf).
 			surfaceRoot = captureSurfaceRootOf(strings.TrimPrefix(a, "--surface-root-of="),
 				os.Getenv(paths.HomeStateEnv), os.Getenv(setup.EnvVar))

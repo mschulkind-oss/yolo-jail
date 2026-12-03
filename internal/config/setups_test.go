@@ -1,6 +1,6 @@
 package config
 
-// The config half of named setups (docs/design/named-setups.md, plan slice 2): `setup` chooses
+// The config half of named setups (docs/reference/named-setups.md, plan slice 2): `setup` chooses
 // your default and `[setups.<name>]` defines one, both in your user config alone (OQ-MT5,
 // design §8). Each test fails if its call site is deleted: the reader, the validator's wiring
 // in ValidateConfig, and the readable walk's per-key advice.

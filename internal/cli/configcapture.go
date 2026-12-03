@@ -60,7 +60,7 @@ import (
 // captureOnTerminateIn folds this session's in-jail edits into the overlay sidecars of the jail
 // launched from workspace, which has just been torn down. homeDir is the workspace home that jail
 // bound (the selected setup's, or the legacy one while it was attributed to it;
-// docs/design/named-setups.md §9), which every production hook passes: the launch's, its keeper's
+// docs/reference/named-setups.md#state-per-setup), which every production hook passes: the launch's, its keeper's
 // and `yolo stop`'s reap of an unkept jail. The capture store is the one beside that home
 // (paths.PrismStateRel; named-setups-plan.md SUP-D35), so a home is only ever diffed against the
 // baseline rendered into it. A homeDir that is none of the workspace's homes captures nothing.

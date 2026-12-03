@@ -55,7 +55,7 @@ type keeperPlan struct {
 	Runtime   string `json:"runtime"`
 	// Setup is the selected launch setup, frozen so host service input producers do not infer it.
 	Setup string `json:"setup,omitempty"`
-	// Home is the workspace home the launch binds (Options.homeDir; docs/design/named-setups.md §9):
+	// Home is the workspace home the launch binds (Options.homeDir; docs/reference/named-setups.md#state-per-setup):
 	// the keeper captures config edits from it and records it for a later reap.
 	Home string `json:"home,omitempty"`
 	// MacosUserMode is the resolved mode of a macos-user launch. The keeper carries the launch's

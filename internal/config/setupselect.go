@@ -9,7 +9,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
-// setupselect.go is THE selection of a setup (docs/design/named-setups.md §2; plan slice 4a):
+// setupselect.go is THE selection of a setup (docs/reference/named-setups.md#selection-order-and-per-os-defaults; plan slice 4a):
 // the one function the launch, `yolo host`, `yolo setup list`, `yolo check` and the listing
 // verbs (stop, ps, prune) call, so no two of them can name different setups for the same
 // inputs. The order is the design's: --setup, then YOLO_SETUP, then the user config's `setup`,

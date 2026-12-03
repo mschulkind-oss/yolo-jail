@@ -36,7 +36,7 @@ import (
 
 // yoloAccountUsage is what `yolo yolo-account --help` prints. "The yolo account" is
 // `_yolojail`, the macOS account the `seatbelt-yolo-account` setup runs agents as
-// (docs/design/named-setups.md, OQ-MT4); each verb answers its own `--help` too
+// (docs/reference/named-setups.md, OQ-MT4); each verb answers its own `--help` too
 // (yoloAccountVerbUsage).
 const yoloAccountUsage = `Usage: yolo yolo-account <create|remove|share|unshare> [path]
 
@@ -156,7 +156,7 @@ type yoloAccountActs struct {
 }
 
 // runYoloAccount is `yolo yolo-account`, the yolo account's verbs (OQ-MT8 of
-// docs/design/named-setups.md). The verbs' behavior is the macos-* commands' they replace.
+// docs/reference/named-setups.md). The verbs' behavior is the macos-* commands' they replace.
 func runYoloAccount(args []string) int {
 	deps := func() macosuser.Deps { return macosuser.RealDeps(nil, nil, colorForWriter(os.Stdout)) }
 	return yoloAccountMain(args, yoloAccountActs{
@@ -232,7 +232,7 @@ func yoloAccountMain(args []string, acts yoloAccountActs, out, errw io.Writer) i
 }
 
 // renamedVerbs maps each removed top-level verb to the `yolo-account` verb that replaced
-// it. They are refused, never aliased (MT-R3 and §10 of docs/design/named-setups.md), and
+// it. They are refused, never aliased (MT-R3 and docs/reference/named-setups.md#removed-spellings), and
 // they are not registry keys, so `yolo --help` does not list them; the front door answers
 // one with refuseRenamedVerb instead of "unknown command".
 var renamedVerbs = map[string]string{

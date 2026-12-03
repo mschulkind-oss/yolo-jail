@@ -67,7 +67,7 @@ readiness designs graduated into them, with both ledgers moved here; what only a
 still confirm is [listed](#host-floor-unmeasured), UNMEASURED.
 **Stale since 2026-11-04:** `--at` is refused on every parser since `f678594a5`
 (`internal/cli/atremoved.go`), and the `confinement` key since `8b83df228`, both replaced by
-[named setups](../design/named-setups.md). [The command surface](#the-command-surface) and the
+[named setups](named-setups.md). [The command surface](#the-command-surface) and the
 other passages that spell `--at host` or `confinement: host` describe retired spellings and are
 owed a re-verification.
 

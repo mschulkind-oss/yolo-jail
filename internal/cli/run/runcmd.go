@@ -89,7 +89,7 @@ type Options struct {
 	// filled-in default is indistinguishable from a typed `--network bridge` (G25).
 	Network string
 	// SetupName is `--setup <name>` as typed on THIS launch, "" when not given: the first input
-	// of the setup selection (docs/design/named-setups.md §2), above YOLO_SETUP and the user
+	// of the setup selection (docs/reference/named-setups.md#selection-order-and-per-os-defaults), above YOLO_SETUP and the user
 	// config's `setup`. config.SelectSetup is the one reader; resolveSetup (setupgate.go) runs it.
 	// `yolo --setup host-self -- cmd` never reaches here from the CLI: the front door
 	// (cli.routeArgv) routes a host setup to the `host` verb, as design §8 has it.

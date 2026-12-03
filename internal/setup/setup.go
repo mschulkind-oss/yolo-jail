@@ -1,4 +1,4 @@
-// Package setup is the named-setup model (docs/design/named-setups.md): where an agent runs is
+// Package setup is the named-setup model (docs/reference/named-setups.md): where an agent runs is
 // chosen by naming a setup, a set of values for two independent fields, `confinement` (the
 // technology that draws the walls) and `run_as` (the account the agent runs as).
 //

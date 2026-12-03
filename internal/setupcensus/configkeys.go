@@ -18,7 +18,7 @@ func hostSideKey(reader string) Entry {
 
 var configKeys = map[string]Entry{
 	// ---- Choosing the setup ------------------------------------------------------------------
-	// Named setups (docs/design/named-setups.md): user scope only, read before any backend runs.
+	// Named setups (docs/reference/named-setups.md): user scope only, read before any backend runs.
 	"setup": everywhere(honored("validateSetups (setups.go) checks it at every launch and `yolo check`, "+
 		"refusing it in a project file and refusing a host setup; config.SelectSetup reads it from the "+
 		"user config alone, after --setup and YOLO_SETUP and before the OS default"), "`setup`"),

@@ -107,7 +107,7 @@ type configTarget struct {
 	// mapping cannot arise.
 	runtime string
 	// home is the workspace home a non-local workspace target's jail binds (run.HomeFor of the
-	// setup the verb resolved; docs/design/named-setups.md §9), the directory the surfaces are read
+	// setup the verb resolved; docs/reference/named-setups.md#state-per-setup), the directory the surfaces are read
 	// from. Empty where runtime is: the legacy home is then named.
 	home string
 }
