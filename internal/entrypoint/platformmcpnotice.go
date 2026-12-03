@@ -44,7 +44,7 @@ func (e *Env) recordPlatformAndSupersededMCP(surface manifest.Surface, ctx *luah
 }
 
 // supersededMCPNotices builds one deduplicated notice per (dropped server, superseding preset)
-// pair across all rendered agents (docs/design/bedrock-web-search.md, BWS-D3).
+// pair across all rendered agents (docs/reference/mcp-configuration.md, BWS-D3).
 func supersededMCPNotices(superseded map[string]map[string]string) []string {
 	type pair struct{ dropped, preset string }
 	byPair := map[pair]map[string]bool{}

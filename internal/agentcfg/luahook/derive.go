@@ -1017,7 +1017,7 @@ func WithheldRemoteMCPServers(ctx *DeriveCtx) map[string]string {
 }
 
 // eligiblePlatformMCPServers enforces a pack-contributed `[[mcp]]` entry's `platform` gate
-// (docs/design/bedrock-web-search.md, OQ-BR22): an entry that declares `platform` is delivered
+// (docs/reference/mcp-configuration.md, OQ-BR22): an entry that declares `platform` is delivered
 // only when the render target's selected provider declares that exact platform. Entries with no
 // `platform` pass unconditionally.
 func eligiblePlatformMCPServers(servers map[string]any, platform string) map[string]any {
@@ -1063,7 +1063,7 @@ func PlatformWithheldMCPServers(ctx *DeriveCtx) map[string]string {
 	return platformWithheldMCPServers(ctx.Tables[sourceMCPServers], selectedPlatform(ctx))
 }
 
-// precedenceMCPServers applies BWS-D3 (docs/design/bedrock-web-search.md): on any render target
+// precedenceMCPServers applies BWS-D3 (docs/reference/mcp-configuration.md): on any render target
 // where a platform-gated `[[mcp]]` entry declaring `provides = "<cap>"` survives into the table,
 // any non-platform-gated MCP server declaring the same `provides` is dropped for that render target.
 func precedenceMCPServers(servers map[string]any) map[string]any {

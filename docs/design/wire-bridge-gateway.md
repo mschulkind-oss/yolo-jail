@@ -109,8 +109,8 @@ What a provider and a profile should mean at all is
 **Reads with:** [`wire-bridge.md`](../reference/wire-bridge.md) (the bridge as built),
 [`bedrock-plumbing.md`](bedrock-plumbing.md) (which transport each agent has),
 [`model-lists-and-pickers.md`](model-lists-and-pickers.md) (what a model list holds, what each
-picker shows, and the bridge's `/v1/models`), [`bedrock-web-search.md`](bedrock-web-search.md)
-(the search proxy that shares the signer), [`agent-credentials.md`](../reference/agent-credentials.md#sso-backed-bedrock-credentials-aws-auth)
+picker shows, and the bridge's `/v1/models`), [`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles)
+(the AgentCore search proxy that shares the signer), [`agent-credentials.md`](../reference/agent-credentials.md#sso-backed-bedrock-credentials-aws-auth)
 (where the bridge's credential comes from), and
 [`gateway-provider-packs.md`](gateway-provider-packs.md) (OpenRouter and Kilo).
 
@@ -223,9 +223,9 @@ the `aws-auth` pointer, the signer runs in the jail, and the host sees no prompt
 [WB-D4](../reference/wire-bridge.md#wb-d4), whose outbound credential is today one key file read
 at boot.
 
-**One signer package, two users.** The search proxy in
-[`bedrock-web-search.md`](bedrock-web-search.md) signs calls to an AgentCore gateway with the
-same package ([OQ-BR21](bedrock-web-search.md#decision-ledger)). This doc names that proxy and does not
+**One signer package, two users.** The AgentCore search proxy in
+[`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles) signs calls to an AgentCore gateway with the
+same package ([OQ-BR21](../reference/mcp-configuration.md#OQ-BR21)). This doc names that proxy and does not
 build it. [OQ-WG1](#decision-ledger) lets one signer serve both without waiting on the provider redesign.
 
 ### 2.1 Behavior the signer fixes
@@ -497,7 +497,7 @@ unmeasured. Each call had a one-line prompt and an output cap of 16 tokens. Ever
 request carried `store: false`, so nothing was stored, and no AWS resource was created or changed.
 No agent was started. Eight calls are this doc's, below. The other three are recorded where they
 belong: the web search tool, sent directly and through the bridge, in
-[`bedrock-web-search.md`](bedrock-web-search.md#measured-live-2026-10-01-runtime-refuses-claudes-search-tool),
+[`mcp-configuration.md`](../reference/mcp-configuration.md#measured-live-2026-10-01-runtime-refuses-claudes-search-tool),
 and ConverseStream in
 [`bedrock-plumbing.md`](bedrock-plumbing.md#the-live-requests-of-2026-10-01). botocore's default
 retry policy re-sends a 500 up to four times, and the attempt count was not captured, so at most
@@ -526,7 +526,7 @@ body was not captured from codex. It carried `instructions`, `input` as one `mes
 `include: ["reasoning.encrypted_content"]` and a `prompt_cache_key`. It also carried
 `max_output_tokens: 16`, which codex does not send. It carried no `web_search` tool, which codex
 adds under `-p bedrock-bridge`
-([`bedrock-web-search.md` D7](bedrock-web-search.md#d7-read-2026-10-01-two-search-traps-a-derive-can-walk-into)).
+([`mcp-configuration.md`](../reference/mcp-configuration.md#bedrock-search-traps)).
 
 The prompt was *"Reply with the one word: pong"*. Times are UTC, and the commands are under
 [§11](#11-evidence).
@@ -815,7 +815,7 @@ concurrent build numbered its own from WG-I26 on ([WG-I26](#WG-I26)):
   Claude Opus 5.5 request, served and relayed as Anthropic server-sent events, and one carrying
   the web search server tool, which runtime refused with a 400 that the bridge relayed unchanged
   ([§2.4](#24-the-first-live-requests-measured-2026-10-01);
-  [`bedrock-web-search.md`](bedrock-web-search.md#measured-live-2026-10-01-runtime-refuses-claudes-search-tool)).
+  [`mcp-configuration.md`](../reference/mcp-configuration.md#measured-live-2026-10-01-runtime-refuses-claudes-search-tool)).
   The tests run the production boot, handler, signer and relay against a fake upstream that serves
   the documented format.
 - ~~**GPT-6.1 Sol on the translating route fails at its first request**~~ (MEASURED 2026-10-01).

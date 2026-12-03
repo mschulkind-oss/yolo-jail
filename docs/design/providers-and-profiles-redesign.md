@@ -283,7 +283,7 @@ An endpoint-less provider needs a declared fact, because every derive but claude
 reachability on a URL. With a marker, codex's derive can say "this provider is Bedrock, select
 my `amazon-bedrock-runtime` built-in and write `aws.region`" without a URL. The marker has
 consumers queued behind it: bedrock-plumbing's native derives, the bridge's decision to sign,
-and [OQ-BR22](bedrock-web-search.md#decision-ledger)'s search-preset gate.
+and [OQ-BR22](../reference/mcp-configuration.md#OQ-BR22)'s search-preset gate.
 
 The three candidates, and what the tree says about each:
 
@@ -332,8 +332,8 @@ Every code deliverable in this doc is built:
 - **Provider-keyed gates and closing D5:** built 2026-09-29 ([PP-D2](#PP-D2) to [PP-D6](#PP-D6)),
   together with D2's fix under [OQ-BR4](../reference/providers.md#oq-br4).
 - **Bedrock native derives and the bridge:** bedrock-plumbing's native derives (codex, opencode,
-  pi) and `wire-bridge`'s Bedrock routing are built; [OQ-BR22](bedrock-web-search.md#decision-ledger)'s
-  Bedrock search preset remains unbuilt on its own design.
+  pi) and `wire-bridge`'s Bedrock routing are built; [OQ-BR22](../reference/mcp-configuration.md#OQ-BR22)'s
+  Bedrock search preset is built and graduated into [`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles).
 - **Selecting providers and variants directly (`-p` / `active_provider`):** built 2026-10-30 in
   `4d96756cb` and extended 2026-11-03 in `5d2499271` ([OQ-PP1](#8-decision-ledger)).
 - **Remaining documentation work:** fold the settled model into a plain-words rewrite of

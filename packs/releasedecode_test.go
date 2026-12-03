@@ -331,7 +331,7 @@ var knownReleaseBreaks = []knownReleaseBreak{
 		repair: dropContributionKind("directory")},
 	// Measured against v0.20.1 on 2026-12-02: bedrock declares the `agentcore-web-search`
 	// `[[mcp]]` preset with `platform = "aws-bedrock"` and `config.env_vars`
-	// (docs/design/bedrock-web-search.md BWS-D1..BWS-D3), both unknown to v0.20.1's validator.
+	// (docs/reference/mcp-configuration.md BWS-D1..BWS-D3), both unknown to v0.20.1's validator.
 	// An old jail keeps its staged tree on attach, and a fresh launch uses this tree's binaries.
 	{release: "v0.20.1", pack: "bedrock", problem: `[[mcp]] does not take "platform"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},

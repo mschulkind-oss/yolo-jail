@@ -1,12 +1,15 @@
 ---
 status: current
 stage: CURRENT
-verified: 2026-12-02
-verified_commit: a83d17091
+verified: 2026-12-03
+verified_commit: d6e0b8df6
 covers:
   - internal/entrypoint/mcp.go
+  - internal/entrypoint/platformmcpnotice.go
   - internal/packload/mcpcompose.go
+  - internal/agentcoremcp/proxy.go
   - packs/chrome-devtools/pack.toml
+  - packs/bedrock/pack.toml
   - packs/pi/pack.toml
   - internal/entrypoint/packbootchecks.go
   - internal/packdecl/hookflags.go
@@ -14,6 +17,7 @@ covers:
   - packs/chrome-devtools/home/.local/share/yolo-chrome-devtools/chrome-devtools-mcp-wrapper
   - internal/jailcontent/lspplugin.go
   - internal/cli/applyhostlspplugin.go
+  - internal/cli/check/agentcorewebsearch.go
   - internal/cli/check/section_hostfloor.go
   - internal/cli/check/section_hostretiredfiles.go
   - internal/cli/run/prepare.go
@@ -29,14 +33,20 @@ covers:
   - packs/opencode/derive.lua
   - packs/agy/derive.lua
   - packs/pi/derive.lua
-tags: [mcp, lsp, packs, prism, config, wrappers]
-summary: "How MCP and LSP server config reaches an agent: one canonical server table built from config and each selected pack's `mcp` entries (composed on the host for the notch's home; \"off\" or legacy null removes, requires_env gates, no ${VAR} interpolation), filtered by the active source's capabilities, and published as a source that each pack's derive.lua projects into its own tool's dialect — except Claude's LSP, which core renders host-side as one generated yolo-lsp plugin in every skills destination, at every launch and by `yolo host apply`. Plus the node/npx wrappers, what is left of their job now that nix-ld covers the loader, and the gap where a custom server bypasses them."
+tags: [mcp, lsp, packs, prism, config, wrappers, bedrock, agentcore]
+summary: "How MCP and LSP server config reaches an agent: one canonical server table built from config and each selected pack's `mcp` entries (composed on the host for the notch's home; \"off\" or legacy null removes, requires_env gates, env_vars forwards named variables for codex, no ${VAR} interpolation), filtered at the derive boundary by provider `platform`, active-source capabilities, and platform-preset `provides` precedence, and published as a source that each pack's derive.lua projects into its own tool's dialect — including the Bedrock pack's `agentcore-web-search` preset and its in-jail SigV4 signing proxy (`yolo internal mcp-agentcore-web-search`), and Claude's LSP, which core renders host-side as one generated yolo-lsp plugin in every skills destination, at every launch and by `yolo host apply`. Plus the node/npx wrappers, what is left of their job now that nix-ld covers the loader, and the gap where a custom server bypasses them."
 ---
 
 # MCP and LSP configuration — one table, projected per tool
 
-**Status:** Verified 2026-12-02 against `a83d17091`.
+**Status:** Verified 2026-12-03 against `d6e0b8df6`.
 [MC-D1](#MC-D1) is built (2026-12-02) and MEASURED by unit tests: `internal/packdecl/advisoryminversion_test.go`, `internal/cli/check/section_hostfloor_advisory_test.go`, `internal/cli/check/section_hostretiredfiles_test.go`, and `packs/releasedecode_test.go` (`TestShippedPacksDecodeUnderTheLastRelease`).
+[AgentCore web search on Bedrock profiles](#agentcore-web-search-on-bedrock-profiles)
+([DIR-BR4](#DIR-BR4), [OQ-BR21](#OQ-BR21), [OQ-BR22](#OQ-BR22), [BWS-D1](#BWS-D1)–[BWS-D3](#BWS-D3))
+is built (2026-12-02, `87bca6aac`) and MEASURED by unit and boot-render tests:
+`internal/agentcoremcp/proxy_test.go`, `internal/entrypoint/bedrockwebsearch_test.go`, and
+`internal/cli/check/agentcorewebsearch_test.go`. UNMEASURED: no one has called a live AgentCore
+gateway or started an agent against `agentcore-web-search` (manual runbook).
 UNMEASURED: no `claude` session has been started against the generated LSP plugin — the facts
 about Claude's plugin loader were read statically from its bundle, and by the no-agent-tests
 rule a live check is a human's ([Claude's LSP route](#lsp-claudes-route-is-a-generated-plugin)).
@@ -60,7 +70,7 @@ posture's flags by hand (no launcher in that home), and the server answered `ini
 `list_pages` call with `about:blank`. UNMEASURED: no agent has been started against an entry the
 pack composed, at any notch, and nothing has run on a Mac; unit tests run the wrapper against
 stand-ins and `yolo host apply --assert` against a fake Node distribution.
-**Needs your ruling:** None. ([MC-D1](#MC-D1) is settled as a designer decision that the owner may overturn.)
+**Needs your ruling:** None. ([MC-D1](#MC-D1), [OQ-BR21](#OQ-BR21), and [BWS-D1](#BWS-D1)–[BWS-D3](#BWS-D3) are settled as designer decisions that the owner may overturn.)
 
 MCP config is **pack-declarative**. Core builds **one** canonical server table from the
 user's config and the selected packs' `mcp` entries — pack entries under the user's, custom
@@ -81,7 +91,8 @@ Alongside that, two tiny wrapper scripts sit in front of `node` and `npx`.
 | :--- | :--- |
 | Building the canonical table, and the LSP table beside it | `internal/entrypoint` (`Env.LoadMCPServers`, `LoadLSPServers`) |
 | Publishing it as a composition source | `internal/entrypoint` (`packsurfaces.go`), `internal/agentcfg/manifest` (`SourceMCPServers`, `SourceLSPServers`) |
-| Capability-driven MCP filtering at the derive boundary | `internal/agentcfg/luahook` (`eligibleMCPServers`, `eligibleRemoteMCPServers`, `withoutProvidesKey`, `sourceCapabilities`) |
+| Capability, platform, and precedence filtering at the derive boundary | `internal/agentcfg/luahook` (`eligibleMCPServers`, `eligibleRemoteMCPServers`, `eligiblePlatformMCPServers`, `precedenceMCPServers`, `withoutProvidesKey`, `sourceCapabilities`), `internal/entrypoint/platformmcpnotice.go` |
+| AgentCore web search signing proxy and `yolo check` validation | `internal/agentcoremcp` (`yolo internal mcp-agentcore-web-search`), `internal/cli/check/agentcorewebsearch.go`, `packs/bedrock/pack.toml` |
 | The per-tool projection | each pack's `derive.lua`, run in `internal/agentcfg/luahook` |
 | Claude's generated LSP plugin | `internal/jailcontent` (`RenderLSPPlugin`, `writeLSPPlugin`, `IsLSPPlugin`, `SetLSPServers`, `LSPPluginDir`), called from `PrepareSkills`; the table is injected by `internal/cli/run` (`refreshJailBriefings`, `prepare.go`). At the host, `internal/cli` (`applyHostLSPPlugin`, called from `applyHostSkills`) |
 | The wrapper scripts | `internal/entrypoint` (`GenerateMCPWrappers`, `nodeWrapper`, `npxWrapper`) |
@@ -91,8 +102,9 @@ Alongside that, two tiny wrapper scripts sit in front of `node` and `npx`.
 principle that core knows the domain and never the tool),
 [`mise-node-dynamic-linking.md`](mise-node-dynamic-linking.md) (the loader story the wrappers
 used to carry), `yolo config-ref` (the authority for `mcp_servers` and `lsp_servers`, and
-for the retired `mcp_presets` key's refusal). A pack-shipped AgentCore web-search entry for every Bedrock profile is proposed,
-unbuilt, in [`bedrock-web-search.md`](../design/bedrock-web-search.md).
+for the retired `mcp_presets` key's refusal), and
+[`agent-credentials.md`](agent-credentials.md#sso-backed-bedrock-credentials-aws-auth) (where
+the AWS credential for `agentcore-web-search` comes from).
 
 ---
 
@@ -115,8 +127,9 @@ config.toml (or legacy yolo-jail.jsonc): mcp_servers, lsp_servers
   → in-jail LoadMCPServers(): the composed table → apply the requires_env gate
       [NO ${VAR} interpolation, at any notch]
   → published once as the canonical source tables (SourceMCPServers, SourceLSPServers)
-  → at the derive boundary: drop MCP servers whose `provides` the active
-      source already performs, then strip `provides` and `sign_in` from the survivors
+  → at the derive boundary: filter by provider `platform`, drop MCP servers whose
+      `provides` the active source already performs, apply platform-preset `provides`
+      precedence, then strip `provides`, `sign_in`, and `platform` from the survivors
   → each pack's derive.lua PROJECTS those tables into its tool's format
 ```
 
@@ -220,7 +233,8 @@ left out of both.
 
 A pack contributes a server the way it contributes a provider: one `[[mcp]]` entry per
 server, composed into the table under the user's own (`packload.ComposeMCPServers`,
-[OQ-MP3](#OQ-MP3)). Its shape is `name`, an optional `bin`, and `config`, which is the entry
+[OQ-MP3](#OQ-MP3)). Its shape is `name`, an optional `bin`, an optional `platform` gate
+([OQ-BR22](#OQ-BR22)), and `config`, which is the entry
 in exactly the shape a user writes one under `mcp_servers`, its keys pinned by test to the ones
 config validation knows ([MP-D6](#MP-D6)):
 
@@ -251,6 +265,14 @@ config.args = ["~/.local/share/yolo-chrome-devtools/chrome-devtools-mcp-wrapper"
   declaring a name twice is refused when the pack is read.
 - **`bin`**, optional, names the `program` the server runs. Only the host reads it
   ([above](#at-the-host-notch)).
+- **`platform`**, optional, gates the entry per render target to providers declaring that exact
+  `platform` (for example, `platform = "aws-bedrock"` on `packs/bedrock`'s
+  `agentcore-web-search`, [OQ-BR22](#OQ-BR22)). Entries without `platform` are unconditional.
+- **`env_vars`**, optional on any stdio `mcp_servers` or `[[mcp]]` entry, is a list of valid
+  environment-variable names (`[A-Za-z_][A-Za-z0-9_]*`, [BWS-D1](#BWS-D1)). `packs/codex/derive.lua`
+  projects it to codex's `env_vars` array so codex forwards those variables through its scrubbed
+  MCP environment without using `${VAR}` in `env`; other derives omit it because their stdio
+  servers already inherit the agent's process environment.
 
 ### The rules the one loader enforces
 
@@ -316,6 +338,14 @@ file directly"* — advice to inline a live credential into a file a pack may ca
 surface-wide, so it flagged the `env` case, where a literal `${VAR}` is exactly the desired
 content, in the same words as the `url` case.
 
+**Per-agent `${VAR}` caveat (measured 2026-10-01; [below](#bedrock-search-traps)).** Claude,
+copilot, and pi resolve `${VAR}` in `env`, but **codex and opencode pass `${VAR}` through as
+literal text** — codex starts stdio servers with a scrubbed environment and forwards named
+variables via `env_vars`, while opencode inherits the process environment and overwrites any
+variable named in `environment` with the literal `${VAR}` string. Stdio servers that only need
+variables already present in the agent's environment (such as `agentcore-web-search`,
+[BWS-D1](#BWS-D1)) therefore omit `env` and declare `env_vars` instead.
+
 ### What the derive boundary removes
 
 One more cut happens after the loader and before any pack sees the table, where the derive
@@ -366,9 +396,30 @@ and a provider the user's own config declares capabilities for, whether or not a
 it. This rule chooses among things that already work. Config validation refuses
 two `mcp_servers` entries that declare the same `provides`, which keeps that choice unambiguous.
 
-Then `provides` (and `sign_in`, the sharing decision) are stripped from every surviving entry, unconditionally: both are yolo's
-own vocabulary, and a pack that copies an entry verbatim into its agent's file would otherwise
-leak them there.
+**Platform gating and `provides` precedence at the same boundary.** Two more per-render cuts run
+beside the capability filter in `buildDeriveCtxTable`:
+
+1. **`platform` gate ([OQ-BR22](#OQ-BR22)).** `eligiblePlatformMCPServers`
+   (`internal/agentcfg/luahook/derive.go`) keeps a `[[mcp]]` entry carrying `platform` only when
+   the render target's selected provider declares that exact `platform` (`selectedPlatform(ctx)`).
+   It keys on the provider's declared `platform`, never on a profile or provider name, and runs per
+   render target so one agent's selection never leaks to another ([OQ-BR4](providers.md#oq-br4)).
+   Excluded entries are recorded (`PlatformWithheldMCPServers`) so boot drop notices do not ask
+   the user to re-declare them.
+2. **Platform-preset `provides` precedence ([BWS-D3](#BWS-D3)).** `precedenceMCPServers`
+   (`internal/agentcfg/luahook/derive.go`) checks every surviving platform-gated entry that
+   declares `provides = "<cap>"`. When one is delivered on a render target, any non-platform-gated
+   MCP server declaring the same `provides` (for example, a user's Tavily entry with
+   `provides = "web_search"`) is dropped for that render target, keeping one MCP server per
+   capability. `supersededMCPNotices` (`internal/entrypoint/platformmcpnotice.go`) prints one
+   deduplicated notice naming both servers, and removing the preset by name
+   (`mcp_servers.<name> = "off"` in `config.toml`, or `null` in legacy JSONC) restores the user's
+   server unchanged.
+
+Then `provides`, `sign_in` (the sharing decision), and `platform` are stripped from every
+surviving entry, unconditionally: all three are yolo's own vocabulary, and a pack that copies an
+entry verbatim into its agent's file would otherwise leak them there. Verbatim-copying derives
+also strip `env_vars`, which only `packs/codex/derive.lua` projects.
 
 > [!WARNING]
 > **Do not move the `provides` strip beside the `requires_env` strip in the loader.** The
@@ -502,7 +553,9 @@ projection has to get right:
 
 - Most tools take a `{command, args, env}` object map for local stdio servers, under some
   spelling of `mcpServers`; remote servers use a URL and tool-specific transport fields.
-- One takes TOML tables instead of JSON objects.
+- One takes TOML tables instead of JSON objects (`packs/codex/derive.lua`), and projects
+  `env_vars` to codex's `env_vars` array so named environment variables cross codex's scrubbed
+  MCP environment ([BWS-D1](#BWS-D1)). Other derives strip `env_vars`.
 - One flattens `command` plus `args` into a single argv **array** and renames `env`.
 - One tool's MCP goes in a *different file* from its permissions, so its projection writes two
   surfaces.
@@ -899,6 +952,115 @@ rather than a whole list to paste over them ([MP-D10](#MP-D10)), and the
 `yolo config set mcp_servers.sequential-thinking.command …` line. Removing the key from a workspace config is an ordinary
 config change: one `config drift` entry and the launch's diff prompt.
 
+## AgentCore web search on Bedrock profiles
+
+`bedrock-runtime` — the one Bedrock endpoint family yolo ships — serves no built-in web search for
+any agent or model. So `packs/bedrock/pack.toml` ships an MCP preset, `agentcore-web-search`, on
+by default for every render target whose selected provider declares `platform = "aws-bedrock"`
+(`bedrock`, `bedrock-bridge`, `bedrock-key`, `bedrock-key-bridge`, or any user provider with
+`platform = "aws-bedrock"`), backed by an Amazon Bedrock AgentCore gateway the organization
+creates once ([DIR-BR4](#DIR-BR4), [OQ-BR22](#OQ-BR22)).
+
+```toml
+[[mcp]]
+name = "agentcore-web-search"
+platform = "aws-bedrock"
+config.command = "yolo"
+config.args = ["internal", "mcp-agentcore-web-search"]
+config.requires_env = ["AGENTCORE_WEB_SEARCH_GATEWAY"]
+config.env_vars = [
+  "AGENTCORE_WEB_SEARCH_GATEWAY",
+  "AWS_ACCESS_KEY_ID",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_SESSION_TOKEN",
+  "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+  "AWS_CONTAINER_AUTHORIZATION_TOKEN",
+]
+config.provides = "web_search"
+```
+
+### How the preset and signing proxy work
+
+- **Gateway URL (`AGENTCORE_WEB_SEARCH_GATEWAY`, [BWS-D1](#BWS-D1)).** Configured once via a
+  company pack's `[[env]]`, `~/.config/yolo-jail/local/pack.toml`, or user `[env]` /
+  `env_sources`, in the form
+  `https://<gateway-id>.gateway.bedrock-agentcore.<region>.amazonaws.com/mcp`. When unset or
+  empty, `requires_env` drops the preset with a notice. When delivered, the launch discloses the
+  gateway host once (`internal/entrypoint/platformmcpnotice.go`).
+- **Signing proxy (`yolo internal mcp-agentcore-web-search`, [OQ-BR21](#OQ-BR21)).** Agents' MCP
+  clients cannot sign AWS SigV4, so the entry spawns a hidden `yolo` stdio subcommand
+  (`internal/agentcoremcp/proxy.go`). Each agent spawns its own proxy process; the proxy speaks
+  newline-delimited JSON-RPC 2.0 on stdin/stdout and forwards each message over MCP streamable
+  HTTP to the gateway, signing with `internal/sigv4` (`sigv4.AgentCoreService` =
+  `"bedrock-agentcore"`, Region extracted from the gateway host via
+  `sigv4.AgentCoreGatewayRegion`). The Bedrock provider's `region` is not used because the
+  gateway's Region (`us-east-1`, `eu-west-1`, or `ap-northeast-1`) may differ.
+- **Credentials and failure paths.** Credentials resolve through `sigv4.Chain` (static
+  `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` first, then `aws-auth`'s
+  `AWS_CONTAINER_CREDENTIALS_FULL_URI` with optional `AWS_CONTAINER_AUTHORIZATION_TOKEN`, cached
+  until 5 minutes before expiry and fetched lazily with one in-flight fetch per proxy). A Bedrock
+  API key (`AWS_BEARER_TOKEN_BEDROCK`) cannot sign and is **never** sent; under a bearer-only
+  launch (such as `bedrock-key` with only `AWS_BEARER_TOKEN_BEDROCK`), `tools/list` and
+  `tools/call` return `agentcoremcp.ErrNoSigningCredential`. Each upstream call is bounded at
+  `CallTimeout` (30 s); an expired signature refreshes and retries once; a `401` carrying
+  `WWW-Authenticate` reports that the gateway is not IAM-authorized (JWT-authorized gateways are
+  out of scope); `AccessDenied` passes through naming `bedrock-agentcore:InvokeGateway`.
+- **`yolo check` validation (`internal/cli/check/agentcorewebsearch.go`).** Whenever a composed
+  provider declares `platform = "aws-bedrock"` and `agentcore-web-search` is not disabled,
+  `yolo check` notes when `AGENTCORE_WEB_SEARCH_GATEWAY` is unset, fails when it does not match
+  the AgentCore gateway URL pattern, and reports `ok` with the host and extracted Region when
+  valid.
+- **Precedence and opt-out ([BWS-D3](#BWS-D3)).** `packs/bedrock`'s providers declare no
+  `web_search` capability, so capability filtering keeps the preset on Bedrock renders while
+  native-search sources (claude's subscription, `openai-codex`, `zai`) suppress it. When
+  `agentcore-web-search` is delivered on a Bedrock render target, any non-platform-gated MCP
+  server declaring `provides = "web_search"` (such as a user's Tavily entry) is dropped for that
+  render target with a notice, keeping MCP searches inside AWS. Opting out with
+  `yolo config set mcp_servers.agentcore-web-search off --user` (legacy JSONC: `null`) restores
+  the user's search server on Bedrock.
+- **No AWS provisioning ([BWS-D2](#BWS-D2)).** yolo creates no AgentCore gateway, target, or IAM
+  role. `packs/bedrock/README.md` documents the three AWS calls that create the gateway, and
+  `packs/aws-auth/README.md` documents `bedrock-agentcore:InvokeGateway` alongside
+  `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` for narrowed roles and
+  `session_policy`.
+
+<a id="bedrock-search-traps"></a>
+### Known per-agent search and env traps (read 2026-10-01)
+
+Two traps read from shipped agent packages on 2026-10-01 shape the preset's boundaries:
+
+1. **Non-MCP search tools are outside this MCP-table rule.** On `-p bedrock-bridge`, claude
+   (2.1.286, running as `firstParty` via `ANTHROPIC_BASE_URL` without `CLAUDE_CODE_USE_BEDROCK`)
+   and codex (0.158.0, treating the via provider as a generic provider with `web_search: true`)
+   each still offer their own search tool, which `bedrock-runtime` cannot serve. Copilot (1.0.48)
+   connects GitHub's hosted `web_search` MCP server when it holds a GitHub login; oh-omp (0.15.3)
+   uses third-party search keys; opencode (1.18.34) uses Exa/Parallel only when opted in; pi
+   (0.99.2) ships no search tool. [BWS-D3](#BWS-D3) acts on yolo's MCP table alone and does not
+   suppress those per-agent non-MCP paths.
+2. **`${VAR}` in `env` is not portable across agents.** Claude (2.1.286), copilot (1.0.48), and
+   pi (0.99.2) resolve `${VAR}` in `env`, but codex (0.158.0) scrubs the child environment and
+   leaves `env` values literal (forwarding only names listed in `env_vars`), and opencode
+   (1.18.34) uses `{env:VAR}` syntax so `${VAR}` in `environment` overwrites the inherited value
+   with literal text. That is why `agentcore-web-search` omits `config.env` and uses `env_vars`
+   ([BWS-D1](#BWS-D1)).
+
+<a id="measured-live-2026-10-01-runtime-refuses-claudes-search-tool"></a>
+**Measured live, 2026-10-01: runtime refuses Claude's search tool.** Two requests carrying
+`{"type": "web_search_20250305", "name": "web_search", "max_uses": 1}` to
+`global.anthropic.claude-opus-5-5` in `us-east-1` (signed with `aws-auth`'s SSO credential, no
+agent started) — one sent directly to `bedrock-runtime.us-east-1.amazonaws.com/anthropic/v1/messages`
+and one through the wire bridge's adapter route — both returned HTTP 400:
+`tool type 'web_search_20250305' is not supported for this model` (the bridge relayed the 400
+unchanged, and on its translating route refuses `web_search_20250305` with its own named 400,
+[WB-D5](wire-bridge.md#wb-d5)).
+
+**Unmeasured (manual runbook).** Unit and boot-render tests pin the proxy, `platform` gate,
+`env_vars` projection, `BWS-D3` precedence/opt-out, gateway-host disclosure, and `yolo check`
+validation (`internal/agentcoremcp/proxy_test.go`, `internal/entrypoint/bedrockwebsearch_test.go`,
+`internal/cli/check/agentcorewebsearch_test.go`). End-to-end searches against a live AgentCore
+gateway across agents under static IAM keys and SSO, and observing the bearer-only error live,
+remain a manual runbook because automated tests never make API calls.
+
 ## The node/npx wrapper
 
 `GenerateMCPWrappers` writes two scripts at a container boot: `node` and `npx`, into a
@@ -973,6 +1135,9 @@ hunt.
   the case it exists for.
 - **Not** an absolute chromium path written into the `chrome-devtools` argv. Where chromium is
   depends on how the launch got its packages, so the entry resolves it.
+- **Not** signing for any host outside `*.gateway.bedrock-agentcore.<region>.amazonaws.com`,
+  sending a bearer token unsigned to an AgentCore gateway, logging AWS credentials, or creating
+  or modifying AWS resources ([OQ-BR21](#OQ-BR21), [BWS-D2](#BWS-D2)).
 
 ## Unbuilt
 
@@ -984,7 +1149,8 @@ hunt.
 `YOLO_MCP_SERVERS` from your config alone (`internal/cli/check/entrypoint.go`), so its preview of
 an agent's MCP file lacks a pack's server; and the capability census behind
 `required_capabilities` (`config.CapabilitySatisfiers`) counts a `provides` in your
-`mcp_servers` and not in a pack's entry. No shipped pack's entry declares `provides`.
+`mcp_servers` and not in a pack's `[[mcp]]` entry (including `packs/bedrock`'s
+`agentcore-web-search`).
 
 The companion call, [OQ-MC1](#OQ-MC1), dissolved once `host_management: "assert"` retired
 ([OQ-CO14](config-ownership.md#oq-co14)) and `--revert` moved to leaf-grain withdrawal (`CO-D12`).
@@ -995,7 +1161,7 @@ beyond saying the two clients duplicate each other.
 
 ## Current values
 
-Verified 2026-12-02 against `2f7d7c913`. The prose
+Verified 2026-12-03 against `d6e0b8df6`. The prose
 above explains what each of these is for; this table is the only place the values themselves
 are stated.
 
@@ -1004,7 +1170,7 @@ are stated.
 | Config keys | `mcp_servers`, `lsp_servers`; `mcp_presets` is refused | `yolo config-ref`, `config.MCPPresetsRetiredMessage` |
 | Wire form into the jail | one JSON env var per key | `internal/cli/run/assemble.go` |
 | Canonical source names | `mcp_servers`, `lsp_servers` | `manifest.SourceMCPServers`, `SourceLSPServers` |
-| Pack-shipped servers | the `mcp` kind; `chrome-devtools` is the shipped one | `packload.ComposeMCPServers`, `packs/chrome-devtools/pack.toml` |
+| Pack-shipped servers | the `mcp` kind; `chrome-devtools` and `agentcore-web-search` (`packs/bedrock`) are shipped | `packload.ComposeMCPServers`, `packs/chrome-devtools/pack.toml`, `packs/bedrock/pack.toml` |
 | The home word in an `mcp` entry | `~/` at the start of a `command` or `args` word | `packdecl.MCPHomePrefix` |
 | Where the composition is delivered | `YOLO_MCP_SERVERS` on the container argv; the macos-user bootstrap env; the host's derive inputs | `run.jailMCPServers`, `macosuser.BuildRunPlanWithDaemons` (`entrypoint.MCPServersAt`), `cli.composeHostInputs` |
 | Where the chrome-devtools wrapper lands | `~/.local/share/yolo-chrome-devtools/chrome-devtools-mcp-wrapper` | `packs/chrome-devtools/home/` (the pack's `home/` tree) |
@@ -1013,7 +1179,11 @@ are stated.
 | What a wrapper execs | the nix `/bin/node` / `/bin/npx` | `internal/entrypoint/mcp_wrappers.go` |
 | Retired sidecar name | `yolo-managed-mcp-servers.json`, deleted on first composed render | each pack's `retireOnFirstRender` |
 | Bootstrap-installed MCP packages | none: a pack server's program is installed by the agents' launchers | `BootstrapScript` |
-| MCP entry keys stripped at the derive boundary | `provides` (read by capability filter, then stripped) and `sign_in` | `luahook.eligibleMCPServers`, `withoutProvidesKey` |
+| MCP entry keys stripped at the derive boundary | `provides` (read by capability filter and precedence), `sign_in`, and `platform` (read by platform gate); `env_vars` is projected by codex and stripped by verbatim derives | `luahook.eligibleMCPServers`, `eligiblePlatformMCPServers`, `precedenceMCPServers`, `withoutProvidesKey`, `packs/codex/derive.lua` |
+| Platform-preset precedence and gateway-host notices | one deduplicated notice per `(dropped, preset)` pair; gateway host named once when `agentcore-web-search` is delivered | `internal/entrypoint/platformmcpnotice.go` |
+| AgentCore web search signing proxy | `yolo internal mcp-agentcore-web-search`, `AGENTCORE_WEB_SEARCH_GATEWAY`, `sigv4.AgentCoreService` (`"bedrock-agentcore"`), `CallTimeout = 30s` | `internal/agentcoremcp/proxy.go`, `internal/cli/internal.go`, `internal/sigv4/hosts.go` |
+| AgentCore web search check | validates `AGENTCORE_WEB_SEARCH_GATEWAY` when a composed provider declares `platform = "aws-bedrock"` | `internal/cli/check/agentcorewebsearch.go` |
+| Where AgentCore web search delivery is pinned | boot-render tests across all four Bedrock profiles, Kilo, native search, `env_vars`, and Tavily precedence/opt-out; proxy unit tests; `yolo check` tests | `internal/entrypoint/bedrockwebsearch_test.go`, `internal/agentcoremcp/proxy_test.go`, `internal/cli/check/agentcorewebsearch_test.go` |
 | Where a source's capabilities are declared | `providers.<name>.capabilities` for a selected provider (a pack default under the user's override); `capabilities` on a `kind: "program"` contribution for an agent's built-in login | `packdecl.Contribution.Capabilities`, `packdecl.Manifest.NativeCapabilities`; resolved by `luahook.sourceCapabilities` |
 | Where capability-driven delivery is pinned | the acceptance cells, each driving `ConfigurePackSurfaces` over the shipped packs and the launcher's composed wire tables | `internal/entrypoint/capabilitymcp_test.go` (re-checked at `ca86d945`) |
 | LSP plugin directory name | `yolo-lsp` | `jailcontent.LSPPluginDir` |
@@ -1070,3 +1240,9 @@ for the host half of Claude's plugin. The `OQ-MP` and `MP-D` rows came from the 
 | <a id="MP-D9"></a>[**MP-D9**](#MP-D9) | *As MP-D1, fixing a review defect.* A jail's and macos-user's **agent launchers install and refresh a pack server's program before they exec the agent**, and every launcher's install writes to **stderr** | A server takes the trigger of the agent that connects to it, since nothing may move at connect time ([OQ-PD12a](../design/program-delivery.md#decision-ledger)); install output on stdout went into the server's JSON-RPC channel ahead of its `initialize` response. |
 | <a id="MP-D10"></a>[**MP-D10**](#MP-D10) | *Implementation decision building the retirement after [OQ-PK1](pack-system.md#oq-pk1).* `mcp_presets` is **refused at either scope with every value**: an error on the host, a warning in a jail; the message names `yolo pack add chrome-devtools` rather than a whole `packs` list; `yolo host apply` names it in its report | A pasted list would replace the user's agents, and the host notch runs no full config validation, so it needs its own line. |
 | <a id="MP-D11"></a>[**MP-D11**](#MP-D11) | *Implementation decision building [OQ-MP9](#OQ-MP9).* A fifth hook, **`boot_check`** (`from`, plus `flags` as arguments), runs once per container boot (never on attach, in a sealed build jail or at `yolo host`) and prints each line as `⚠ <pack>: <line>`; stopped after 5 seconds; never stops a launch. **Not on macos-user** | A hook is already a named capability core runs at boot with a home-relative `from`. macos-user's bootstrap runs outside Seatbelt and may run only yolo's own code ([P4](macos-user-provisioning.md)), so the server start's line is the report there. |
+| <a id="DIR-BR4"></a>[**DIR-BR4**](#DIR-BR4) | **Owner direction ruling (2026-09-25).** Every Bedrock profile, in every agent and for every model, gets web search as an MCP tool served by an AgentCore gateway the company creates once: *"we could also integrate search for agent core and get search for all models?"*, then *"let's skip mantle"*, refined: *"it'll probably just be a mcp preconfig like devtools, and easy to include with bedrock by default just like we can include tavily optionally by capability."* | `bedrock-runtime` serves no native web search for any model, and Bedrock's own Web Search is mantle-only for five GPT models; an AgentCore MCP preset shipped by `packs/bedrock` works for every model and every MCP-capable agent while keeping queries in AWS. |
+| <a id="OQ-BR21"></a>[**OQ-BR21**](#OQ-BR21) | *Designer / implementation decision (2026-09-29, reversible by the owner; built 2026-12-02).* The signing proxy is a stdio MCP server shipped as a hidden `yolo` subcommand (`yolo internal mcp-agentcore-web-search`, `internal/agentcoremcp`), signing with `internal/sigv4` (`AgentCoreService`, `AgentCoreGatewayRegion`, `Chain`) and never sending a bearer token | Shares the wire bridge's SigV4 signer without changing config schemas or running third-party `mcp-proxy-for-aws` code holding the jail's AWS credentials; a wire-bridge loopback route remains a future upgrade path if needed. |
+| <a id="OQ-BR22"></a>[**OQ-BR22**](#OQ-BR22) | **Answered by owner rulings** [DIR-BR4](#DIR-BR4), [OQ-MP3](#OQ-MP3), [OQ-MP6](#OQ-MP6), [OQ-BR2](../design/providers-and-profiles-redesign.md#8-decision-ledger), and [OQ-BR8](../design/providers-and-profiles-redesign.md#8-decision-ledger) (2026-09-29; built 2026-12-02): `packs/bedrock/pack.toml` ships `agentcore-web-search` as a `[[mcp]]` entry gated on `platform = "aws-bedrock"`, evaluated per render target | Keying on the provider's declared `platform` delivers the preset to every Bedrock profile (`bedrock`, `bedrock-bridge`, `bedrock-key`, `bedrock-key-bridge`, and user Bedrock providers under other names) without leaking it to non-Bedrock providers such as Kilo or to other agents in the same jail. |
+| <a id="BWS-D1"></a><a id="OQ-BR19"></a>[**BWS-D1**](#BWS-D1) ([OQ-BR19](#OQ-BR19)) | *Designer decision (2026-12-02, reversible by the owner; built).* The gateway URL lives in `AGENTCORE_WEB_SEARCH_GATEWAY`, listed in `requires_env`, with no `config.env` `${VAR}` map and a new `env_vars` key projected by `packs/codex/derive.lua` | Reuses `requires_env`'s absent-with-notice gate without hitting provider sole-ownership or teaching core an AWS config key; omitting `config.env` avoids opencode's `${VAR}` literal-overwrite break while `env_vars` forwards the URL and AWS credential variables through codex's scrubbed MCP environment. |
+| <a id="BWS-D2"></a><a id="OQ-BR20"></a>[**BWS-D2**](#BWS-D2) ([OQ-BR20](#OQ-BR20)) | *Designer decision (2026-12-02, reversible by the owner; built).* yolo never creates or modifies an AgentCore gateway, target, or IAM role; `packs/bedrock/README.md` documents the three AWS calls, `packs/aws-auth/README.md` documents `bedrock-agentcore:InvokeGateway`, and `yolo check` validates `AGENTCORE_WEB_SEARCH_GATEWAY` | The gateway is an organization's AWS resource created once per account; yolo consumes AWS rather than administering it and holds no `bedrock-agentcore-control` permission. |
+| <a id="BWS-D3"></a><a id="OQ-BR23"></a>[**BWS-D3**](#BWS-D3) ([OQ-BR23](#OQ-BR23)) | *Designer decision (2026-12-02, reversible by the owner; built).* On any render target where a platform-gated `[[mcp]]` entry with `provides = "<cap>"` is delivered, non-platform-gated MCP servers declaring the same `provides` (such as a user's Tavily entry) are dropped for that render target with a notice; opt out via `mcp_servers.agentcore-web-search = "off"` (legacy JSONC: `null`) | Keeps one MCP search tool per render target (matching `validate.go`'s one-server-per-`provides` rule across user entries) and keeps MCP queries inside AWS on Bedrock profiles by default; acts on yolo's MCP table alone. |

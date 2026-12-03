@@ -248,7 +248,7 @@ account in one of AgentCore Web Search's supported Regions (`us-east-1`, `eu-wes
    that gateway with `connectorId: "web-search"` and `credentialProviderType: "GATEWAY_IAM_ROLE"`,
    then distribute the resulting gateway URL via `AGENTCORE_WEB_SEARCH_GATEWAY`.
 
-Design: [`bedrock-web-search.md`](../../docs/design/bedrock-web-search.md).
+Reference: [`mcp-configuration.md`](../../docs/reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles).
 
 ## Why it needs `aws-auth`
 

@@ -71,8 +71,8 @@ func BedrockRuntimeRegion(hostname string) (string, bool) {
 
 // AgentCoreGatewayRegion reports whether hostname is an AgentCore gateway,
 // <gateway-id>.gateway.bedrock-agentcore.<region>.amazonaws.com, and the region. It
-// is exported for the web-search signing proxy (docs/design/bedrock-web-search.md,
-// OQ-BR21), which signs with this package and is not built yet.
+// is exported for the web-search signing proxy (docs/reference/mcp-configuration.md,
+// OQ-BR21), which signs with this package.
 func AgentCoreGatewayRegion(hostname string) (string, bool) {
 	return matchRegion(agentCoreGateway, hostname)
 }

@@ -1,5 +1,5 @@
 // Package agentcoremcp implements the in-jail stdio-to-streamable-HTTP MCP signing
-// proxy for Amazon Bedrock AgentCore Web Search (docs/design/bedrock-web-search.md,
+// proxy for Amazon Bedrock AgentCore Web Search (docs/reference/mcp-configuration.md,
 // OQ-BR21).
 //
 // Agents' MCP clients cannot sign SigV4 requests, so the Bedrock pack's
@@ -33,7 +33,7 @@ import (
 )
 
 // GatewayEnvVar is the environment variable holding the AgentCore gateway's MCP URL
-// (docs/design/bedrock-web-search.md, BWS-D1).
+// (docs/reference/mcp-configuration.md, BWS-D1).
 const GatewayEnvVar = "AGENTCORE_WEB_SEARCH_GATEWAY"
 
 // Verb is the hidden `yolo internal` subcommand name (OQ-BR21).
@@ -42,7 +42,7 @@ const Verb = "mcp-agentcore-web-search"
 // GatewayURLPattern is the expected URL shape named in validation errors.
 const GatewayURLPattern = "https://<gateway-id>.gateway.bedrock-agentcore.<region>.amazonaws.com/mcp"
 
-// CallTimeout bounds each upstream HTTP call to the gateway (§7).
+// CallTimeout bounds each upstream HTTP call to the gateway.
 const CallTimeout = 30 * time.Second
 
 const maxResponseBytes = 16 << 20 // 16 MiB cap on one upstream response

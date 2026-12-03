@@ -171,22 +171,6 @@ needs a ruling or a Mac sits in the others.
      and never supply or inject `HOMEBREW_GITHUB_API_TOKEN`. First build step is the Mac
      `brew fetch --os/--arch` measurement against public `mschulkind-oss/homebrew-tap` `swarf`
      and `polyclav`.
-   - [Web search on every Bedrock profile (`BWS-D1`–`BWS-D3`)](../design/bedrock-web-search.md#decision-ledger):
-     [DIR-BR4](../design/bedrock-web-search.md#DIR-BR4) (owner ruling) and
-     [OQ-BR22](../design/bedrock-web-search.md#decision-ledger) (answered by rulings) stand beside
-     designer decisions [OQ-BR21](../design/bedrock-web-search.md#decision-ledger) and
-     [BWS-D1](../design/bedrock-web-search.md#BWS-D1)–[BWS-D3](../design/bedrock-web-search.md#BWS-D3)
-     (settling [OQ-BR19](../design/bedrock-web-search.md#OQ-BR19),
-     [OQ-BR20](../design/bedrock-web-search.md#OQ-BR20) and
-     [OQ-BR23](../design/bedrock-web-search.md#OQ-BR23), reversible by the owner):
-     `packs/bedrock/pack.toml` ships `agentcore-web-search` as a `[[mcp]]` entry gated on
-     `platform = "aws-bedrock"`, running hidden stdio proxy `yolo internal
-     mcp-agentcore-web-search` on `internal/sigv4`, keyed on `AGENTCORE_WEB_SEARCH_GATEWAY` via
-     `requires_env` with no `config.env` `${VAR}` map and a new `env_vars` forwarding list for
-     codex; yolo never creates AWS resources; and when delivered on a Bedrock render target, the
-     preset supersedes other `provides = "web_search"` MCP servers with a notice (opt out via
-     `mcp_servers.agentcore-web-search = "off"`). Ready for its companion implementation plan and
-     build.
    - [Bedrock credential model allowlist (`MA-D1`–`MA-D15`)](../design/model-allowlist.md#14-decision-ledger):
      **BUILT** (`MA-D1`–`MA-D15`, including designer decisions
      [MA-D13](../design/model-allowlist.md#MA-D13)–[MA-D15](../design/model-allowlist.md#MA-D15)):
@@ -632,7 +616,7 @@ agent runs its witnesses on main; no branch or real account probe is implied.
 
 8. A human with the cloud account clears [an SSO lapse mid-turn](../reference/agent-credentials.md#sso-chain-order),
    [settings-only Bedrock mode](../reference/providers.md#two-channels-split-by-payload-type),
-   [an AgentCore gateway](../design/bedrock-web-search.md) and
+   [an AgentCore gateway](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles) and
    [a Claude usage-limit response](../design/wire-bridge-gateway.md#5-part-4--the-subscription-arm-and-opt-in-failover-ruled),
    which the failover build waits on.
 

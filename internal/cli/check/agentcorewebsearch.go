@@ -10,7 +10,7 @@ import (
 )
 
 // agentCoreWebSearchReport validates AGENTCORE_WEB_SEARCH_GATEWAY whenever a composed
-// provider declares platform = "aws-bedrock" (docs/design/bedrock-web-search.md, §7, BWS-D1,
+// provider declares platform = "aws-bedrock" (docs/reference/mcp-configuration.md, BWS-D1,
 // BWS-D2). When unset, check notes that the preset will be absent; when set to a malformed
 // URL, check fails and names the expected AgentCore gateway host pattern.
 func (o *Options) agentCoreWebSearchReport(r *reporter, loaded []*packload.Pack, merged *jsonx.OrderedMap, hydrated *config.HydratedEnv) {

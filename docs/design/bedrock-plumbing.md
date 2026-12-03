@@ -108,7 +108,7 @@ names what is open there.
 | 4 | [`providers-and-profiles-redesign.md`](providers-and-profiles-redesign.md) | what a provider and a profile should mean ([OQ-BR2](providers-and-profiles-redesign.md#8-decision-ledger), then [OQ-BR8](providers-and-profiles-redesign.md#8-decision-ledger), then the PP questions) | all settled and built ([OQ-PP1](providers-and-profiles-redesign.md#8-decision-ledger) via [OQ-RC3](../reference/config/rulings.md#OQ-RC3)) |
 | 5 | [`model-lists-and-pickers.md`](model-lists-and-pickers.md) | which models each picker shows, and which yolo picks ([OQ-ML2](model-lists-and-pickers.md#16-decision-ledger) first) | [OQ-ML1](model-lists-and-pickers.md#16-decision-ledger), [OQ-ML2](model-lists-and-pickers.md#16-decision-ledger): 2026-09-29; the MM questions open |
 | 6 | [`wire-bridge-gateway.md`](wire-bridge-gateway.md) | how the bridge signs, and sending all traffic through it ([OQ-WG1](wire-bridge-gateway.md#decision-ledger) first) | 2026-09-25 |
-| 7 | [`bedrock-web-search.md`](bedrock-web-search.md) | web search on Bedrock profiles | DECIDED, 2026-12-02 ([OQ-BR21](bedrock-web-search.md#decision-ledger), [OQ-BR22](bedrock-web-search.md#decision-ledger): 2026-09-29; [BWS-D1](bedrock-web-search.md#BWS-D1)–[BWS-D3](bedrock-web-search.md#BWS-D3): 2026-12-02, designer decisions) |
+| 7 | [`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles) | web search on Bedrock profiles | GRADUATED, 2026-12-03 ([OQ-BR21](../reference/mcp-configuration.md#OQ-BR21), [OQ-BR22](../reference/mcp-configuration.md#OQ-BR22): 2026-09-29; [BWS-D1](../reference/mcp-configuration.md#BWS-D1)–[BWS-D3](../reference/mcp-configuration.md#BWS-D3): 2026-12-02, designer decisions) |
 | 8 | [`agent-credentials.md`](../reference/agent-credentials.md#sso-backed-bedrock-credentials-aws-auth) | the SSO credential's last two edges ([OQ-SSO8](../reference/agent-credentials.md#sso-decision-ledger), [OQ-SSO9](../reference/agent-credentials.md#sso-decision-ledger)) | 2026-09-25 |
 
 ## Where the split ended up
@@ -280,7 +280,7 @@ SOURCED from AWS's documentation on 2026-09-04, with some rows re-read 2026-09-2
 - **Runtime has no model-list endpoint and no search.** There is no `GET /openai/v1/models`, and
   Web Search is mantle-only. The replacements are in
   [`model-lists-and-pickers.md`](model-lists-and-pickers.md) and
-  [`bedrock-web-search.md`](bedrock-web-search.md).
+  [`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles).
 
 ---
 
@@ -381,7 +381,7 @@ The evidence for each is in [§14](#14-evidence-and-how-to-re-check-it).
 **What mantle alone offers:** server-side tools, background inference, and Projects and
 Workspaces. The one a coding agent would use is Web Search, which covers GPT-5.4 to 5.6 in three
 US Regions. The agents here drive client-side tools, which runtime serves, and search comes from
-AgentCore instead ([`bedrock-web-search.md`](bedrock-web-search.md)).
+AgentCore instead ([`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles)).
 
 **The mantle recipe** is [§6.3](#63-a-hand-written-api-key-provider-documentation-only)'s entry with mantle's
 base URL and bare ids, declared as its own provider (P3). It carries only a Bedrock API key,
@@ -642,7 +642,7 @@ SOURCED from AWS's endpoints, model API compatibility and AgentCore gateway page
 | web search through an AgentCore gateway | `bedrock-agentcore:InvokeGateway` on the gateway ARN; `InvokeWebSearch` belongs to the gateway's own role |
 
 The `aws-auth` README's example policy grants only the first row, and
-[`bedrock-web-search.md`](bedrock-web-search.md) carries that trap. Mantle's `bedrock-mantle:*`
+[`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles) carries that note. Mantle's `bedrock-mantle:*`
 actions are the recipe user's to grant.
 
 ### 6.7 The whole matrix — every agent, every model, every credential
@@ -664,7 +664,7 @@ the umbrella acceptance runbook.
 | **oh-omp** | the bridge's sign-only route | same | yes | needs that route | **none**: no MCP table | [`wire-bridge-gateway.md`](wire-bridge-gateway.md); unverified |
 | **agy** | no Bedrock transport | — | — | — | — | **the one hole** |
 
-The search column is [`bedrock-web-search.md`](bedrock-web-search.md)'s. Under an API key alone
+The search column is [`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles)'s. Under an API key alone
 there is no search, because a bearer cannot sign. **Done means the matrix, measured:** a cell counts
 as built only once a request has gone through it on a real host. That is checked by a manual
 runbook, not a test, because automated tests never make API calls (done-condition 11).
@@ -893,7 +893,7 @@ R6 to R11 moved with the bridge, model-list and search designs.
    5. ~~**conditional `wire-bridge` need on `packs/bedrock` for `copilot` and `oh-omp`**~~,
       built 2026-12-02 ([`BR-D27`](#BR-D27), designer decision settling [`OQ-BR24`](#OQ-BR24),
       reversible by the owner).
-9. **Search**: [`bedrock-web-search.md`](bedrock-web-search.md).
+9. **Search**: [`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles) (built and graduated).
 10. **Fold the settled parts into [`providers.md`](../reference/providers.md)**, and retire this doc
     via `system-doc`.
 
@@ -1007,7 +1007,7 @@ delivers [`OQ-BR1`](#decision-ledger)'s *"through the wire bridge where it has n
 | [OQ-BR16](#OQ-BR16) | Moved to [`wire-bridge-gateway.md`](wire-bridge-gateway.md#decision-ledger): the everything profile carries the subscription | 2026-09-24 | there | — |
 | [OQ-BR17](#OQ-BR17) | Moved to [`wire-bridge-gateway.md`](wire-bridge-gateway.md#decision-ledger): opt-in per-model failover | 2026-09-24 | there | — |
 | [OQ-BR18](#OQ-BR18) | Moved to [`wire-bridge-gateway.md`](wire-bridge-gateway.md#decision-ledger): the bridge may carry a Claude subscription | 2026-09-24 | there | — |
-| [DIR-BR4](#DIR-BR4) | Moved to [`bedrock-web-search.md`](bedrock-web-search.md#DIR-BR4): AgentCore web search on every Bedrock profile | 2026-09-25 | there | — |
+| [DIR-BR4](#DIR-BR4) | Moved to [`mcp-configuration.md`](../reference/mcp-configuration.md#DIR-BR4): AgentCore web search on every Bedrock profile | 2026-09-25 | there | — |
 
 ---
 
@@ -1023,7 +1023,7 @@ links.
 | <a id="OQ-BR4"></a>[OQ-BR4](../reference/providers.md#oq-br4), the wide env gate, trap D2 and done-condition 3 | [`providers.md`'s credential gate](../reference/providers.md#the-credential-gate) | ruled 2026-09-25: no leak, *"as specific as possible"*; the all-traffic direction it spawned is [DIR-WG1](wire-bridge-gateway.md#DIR-WG1) |
 | <a id="OQ-BR3"></a>[OQ-BR3](model-lists-and-pickers.md#16-decision-ledger), <a id="OQ-BR12"></a>[OQ-BR12](model-lists-and-pickers.md#16-decision-ledger), <a id="OQ-BR13"></a>[OQ-BR13](model-lists-and-pickers.md#16-decision-ledger), <a id="OQ-BR14"></a>[OQ-BR14](model-lists-and-pickers.md#16-decision-ledger), <a id="OQ-BR15"></a>[OQ-BR15](model-lists-and-pickers.md#16-decision-ledger); parts 5 to 8 of the former section 6.6; done-conditions 8 to 10; R8 and R9; the "no model catalog" non-goal | [`model-lists-and-pickers.md`](model-lists-and-pickers.md) | [OQ-BR3](model-lists-and-pickers.md#16-decision-ledger) ruled 2026-09-25: a built-in pack picks the models |
 | <a id="OQ-BR10"></a>[OQ-BR10](wire-bridge-gateway.md#decision-ledger), <a id="OQ-BR16"></a>[OQ-BR16](wire-bridge-gateway.md#decision-ledger), <a id="OQ-BR17"></a>[OQ-BR17](wire-bridge-gateway.md#decision-ledger), <a id="OQ-BR18"></a>[OQ-BR18](wire-bridge-gateway.md#decision-ledger); the signer and everything-profile routing (parts 3 and 4 of the former section 6.6); the Claude-subscription route (former section 6.8); done-condition 6; R6 and R7 | [`wire-bridge-gateway.md`](wire-bridge-gateway.md) | all ruled 2026-09-24 |
-| <a id="OQ-BR19"></a>[OQ-BR19](bedrock-web-search.md#OQ-BR19), <a id="OQ-BR20"></a>[OQ-BR20](bedrock-web-search.md#OQ-BR20), <a id="OQ-BR21"></a>[OQ-BR21](bedrock-web-search.md#decision-ledger), <a id="OQ-BR22"></a>[OQ-BR22](bedrock-web-search.md#decision-ledger), <a id="OQ-BR23"></a>[OQ-BR23](bedrock-web-search.md#OQ-BR23), <a id="DIR-BR4"></a>[DIR-BR4](bedrock-web-search.md#DIR-BR4); the former section 6.9; D6 and D7; done-condition 12; R10 and R11; the AgentCore evidence | [`bedrock-web-search.md`](bedrock-web-search.md) | DIR-BR4 ruled 2026-09-25 |
+| <a id="OQ-BR19"></a>[OQ-BR19](../reference/mcp-configuration.md#OQ-BR19), <a id="OQ-BR20"></a>[OQ-BR20](../reference/mcp-configuration.md#OQ-BR20), <a id="OQ-BR21"></a>[OQ-BR21](../reference/mcp-configuration.md#OQ-BR21), <a id="OQ-BR22"></a>[OQ-BR22](../reference/mcp-configuration.md#OQ-BR22), <a id="OQ-BR23"></a>[OQ-BR23](../reference/mcp-configuration.md#OQ-BR23), <a id="DIR-BR4"></a>[DIR-BR4](../reference/mcp-configuration.md#DIR-BR4); the former section 6.9; D6 and D7; done-condition 12; R10 and R11; the AgentCore evidence | [`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles) | DIR-BR4 ruled 2026-09-25; graduated 2026-12-03 |
 | static keys beside `aws-auth`'s pointer ([OQ-SSO8](../reference/agent-credentials.md#sso-decision-ledger)), option D's retirement ([OQ-SSO9](../reference/agent-credentials.md#sso-decision-ledger)), AWS's guidance on the three credentials | [`agent-credentials.md`](../reference/agent-credentials.md#sso-backed-bedrock-credentials-aws-auth) | ruled there |
 | deselection and the id a dropped profile leaves (P1's general form, done-condition 4) | [`providers.md`](../reference/providers.md#deselection-clear-what-yolo-wrote-keep-what-the-user-wrote) | — |
 
@@ -1142,7 +1142,7 @@ MEASURED from a jail in `us-east-1`, signed with the SSO credential `aws-auth` s
 container pointer was the jail's only AWS credential source; no Bedrock API key and no static key
 pair are set there. [`wire-bridge-gateway.md` §2.4](wire-bridge-gateway.md#24-the-first-live-requests-measured-2026-10-01)
 holds the method and the eight Responses and Messages requests, sent directly and through the
-wire bridge, and [`bedrock-web-search.md`](bedrock-web-search.md#measured-live-2026-10-01-runtime-refuses-claudes-search-tool)
+wire bridge, and [`mcp-configuration.md`](../reference/mcp-configuration.md#measured-live-2026-10-01-runtime-refuses-claudes-search-tool)
 the two that carried Claude's search tool. No agent was started.
 
 This doc's own request is the one Converse call, on the wire pi and opencode drive natively

@@ -41,7 +41,7 @@ api_key_env_name = ["AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET
 name = "bedrock-key-bridge"
 via = "wire-bridge"
 
-# AgentCore Web Search MCP preset (docs/design/bedrock-web-search.md, DIR-BR4, OQ-BR21, OQ-BR22,
+# AgentCore Web Search MCP preset (docs/reference/mcp-configuration.md, DIR-BR4, OQ-BR21, OQ-BR22,
 # BWS-D1, BWS-D3): delivered to every render target whose selected provider declares
 # platform = "aws-bedrock" when AGENTCORE_WEB_SEARCH_GATEWAY is set.
 [[mcp]]
