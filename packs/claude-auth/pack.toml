@@ -1,7 +1,7 @@
 description = "The Claude subscription as one provider and profile, and the machine-wide broker that serializes its OAuth refreshes. It installs nothing; the claude pack brings it, and you may select it without claude."
 name = "claude-auth"
 
-# THE CLAUDE SUBSCRIPTION AS A PROVIDER (docs/design/provider-enablement.md OQ-PE1, OQ-PE5):
+# THE CLAUDE SUBSCRIPTION AS A PROVIDER (docs/reference/providers.md OQ-PE1, OQ-PE5):
 # the provider and the profile named for the agent, `-p pi=claude`, and the credential broker
 # that keeps the subscription's single-use refresh token from being burnt by two jails at
 # once. packs/claude needs this pack, so selecting Claude Code brings it; a user may also

@@ -151,7 +151,7 @@ type Manifest struct {
 	MCPSignInPaste   bool     `json:"-"`
 
 	// Formerly records the names this pack and its profiles had before a rename, read only to
-	// word the refusal of an old name (formerly.go; docs/design/provider-enablement.md PE-D7).
+	// word the refusal of an old name (formerly.go; docs/reference/providers.md PE-D7).
 	Formerly *Formerly `json:"formerly,omitempty"`
 
 	// ModelListChecks is optional check-only metadata, keyed by this pack's own non-fork

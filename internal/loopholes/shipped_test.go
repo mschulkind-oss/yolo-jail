@@ -33,7 +33,7 @@ func repoRootDir(t *testing.T) string {
 //
 // The broker's row is the one to read twice: its pack is `claude-auth`, the provider pack
 // `claude` needs, not a `claude-oauth-broker` pack of its own (docs/reference/loophole-system.md#oq-a10).
-// It lived in the `claude` agent pack until 2026-10-29 (docs/design/provider-enablement.md
+// It lived in the `claude` agent pack until 2026-10-29 (docs/reference/providers.md
 // OQ-PE5); the dependency is still structural, through claude's `needs`, so selecting claude
 // still brings it and no second selection step exists.
 var shippedLoopholes = []struct{ name, pack string }{

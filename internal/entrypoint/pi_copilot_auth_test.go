@@ -8,7 +8,7 @@ import (
 // pi_copilot_auth_test.go pins pi on its own GitHub Copilot provider with NO user declaration:
 // packs/copilot-auth ships the `github-copilot` provider and the `copilot` profile over it, the
 // way packs/codex-auth ships `openai-codex` and `codex`, so selecting pi and that pack, with no
-// copilot, is enough (BI-D14, docs/design/provider-enablement.md OQ-PE3). pi has the
+// copilot, is enough (BI-D14, docs/reference/providers.md OQ-PE3). pi has the
 // provider built in (`built_in_providers`), so yolo writes it no models.json row and pi runs it on
 // its own client and its own `/login`. The case the shipped profile exists for is the MIXED set,
 // `"profile": {"pi": ["bedrock", "copilot"]}`: Bedrock's scoped list and pi-subagents'

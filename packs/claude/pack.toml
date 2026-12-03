@@ -58,7 +58,7 @@ skills_tier = "namespaced"
 mcp_remote_transports = ["http", "sse"]
 mcp_header_form = "json"
 mcp_sign_in_paste = true
-# CLAUDE CODE BRINGS ITS OWN PROVIDER (docs/design/provider-enablement.md OQ-PE1, OQ-PE5):
+# CLAUDE CODE BRINGS ITS OWN PROVIDER (docs/reference/providers.md OQ-PE1, OQ-PE5):
 # packs/claude-auth declares the `anthropic` provider and the `claude` profile and carries the
 # claude-oauth-broker loophole, so selecting claude makes `-p pi=claude` and an active set
 # holding the subscription nameable, binds the platform to Claude Code's own client, and keeps

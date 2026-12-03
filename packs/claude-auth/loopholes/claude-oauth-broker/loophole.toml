@@ -4,7 +4,7 @@
 # tree, mounted :ro.
 #
 # It is a contribution of `packs/claude-auth`, not a pack of its own (docs/reference/loophole-system.md
-# OQ-A10, docs/design/provider-enablement.md OQ-PE5): it exists to serve the Claude subscription, so
+# OQ-A10, docs/reference/providers.md OQ-PE5): it exists to serve the Claude subscription, so
 # it rides with the pack that declares that subscription's provider and profile, and `packs/claude`
 # needs that pack. Selecting the claude pack brings it, with no second selection step. A user who
 # does not want it (a Bedrock setup, where no OAuth token is ever refreshed) declares `supersedes`

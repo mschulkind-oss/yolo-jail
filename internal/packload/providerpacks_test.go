@@ -10,7 +10,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
 
-// providerpacks_test.go pins the provider packs of docs/design/provider-enablement.md: one pack per
+// providerpacks_test.go pins the provider packs of docs/reference/providers.md: one pack per
 // subscription provider, named `<agent>-auth` for the vendor's agent, holding the provider, a
 // profile named for the agent and any credential service (OQ-PE3, OQ-PE5); each vendor agent pack
 // needing its own (OQ-PE1, OQ-PE2, PE-D5); the old names refused naming the new ones (OQ-PE3,

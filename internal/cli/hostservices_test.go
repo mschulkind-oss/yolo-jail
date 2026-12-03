@@ -284,7 +284,7 @@ func codexConfig(t *testing.T, upstream string) string {
 
 // repointCodexUpstream moves the subscription's Responses endpoint to the fake upstream in the
 // table a launch-owned service is HANDED, never in config. No config may move it: codex-auth pins
-// the openai-codex addresses (docs/design/provider-enablement.md PE-D4), because whatever address
+// the openai-codex addresses (docs/reference/providers.md PE-D4), because whatever address
 // the bridge is given receives the subscription's access view, so a user-scope `endpoints` entry
 // is refused (packload.PinnedEndpointRefusal). The bridge still reads its upstream off the composed
 // entry (wirebridged's codex route), so rewriting the entry at the service's input is exactly the

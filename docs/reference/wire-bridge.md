@@ -375,7 +375,7 @@ Messages requests to this route, which calls the Codex Responses service. Claude
 its native protocol: the bridge translates only after claude has been routed to the loopback.
 Neither the profile nor the route changes a normal claude launch. Using the profile takes
 `codex-auth` in the user's `packs`, or `codex`, which `needs` it
-([OQ-PE2](../design/provider-enablement.md#OQ-PE2)); claude's own `needs` names `claude-auth` and
+([OQ-PE2](providers.md#OQ-PE2)); claude's own `needs` names `claude-auth` and
 `wire-bridge` ([`needs`](#needs--a-conditional-pack-dependency)).
 
 The route reads no provider key. It asks the OpenAI credential service for a **credential

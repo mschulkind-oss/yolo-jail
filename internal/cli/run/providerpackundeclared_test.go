@@ -10,7 +10,7 @@ import (
 
 // providerpackundeclared_test.go pins the launch's undeclared-profile refusal at the call site
 // (composePackChannel → checkProfileDeclarations), for the three answers
-// docs/design/provider-enablement.md gives: a profile only an UNSELECTED shipped pack declares
+// docs/reference/providers.md gives: a profile only an UNSELECTED shipped pack declares
 // names the pack to add (BI-D14); a former profile name names the new one (OQ-PE3, PE-D7); a name
 // a selected agent has built in types out the declaration (OQ-PE4).
 

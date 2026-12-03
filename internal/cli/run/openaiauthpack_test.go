@@ -22,7 +22,7 @@ import (
 
 const codexRefreshAdapterURL = "http://127.0.0.1:1460/oauth/token"
 
-// The vendor CLI brings its own subscription (docs/design/provider-enablement.md OQ-PE2): codex
+// The vendor CLI brings its own subscription (docs/reference/providers.md OQ-PE2): codex
 // needs codex-auth, so selecting codex runs the broker and makes the `codex` profile nameable.
 // It once asserted the opposite, when an agent pack needed no provider pack.
 func TestCodexPackNeedsCodexAuth(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// renamedpacks_test.go pins the refusal of a former pack name (docs/design/provider-enablement.md
+// renamedpacks_test.go pins the refusal of a former pack name (docs/reference/providers.md
 // OQ-PE3, PE-D7): a `packs` entry still naming `openai-auth` or `github-copilot` is refused naming
 // the pack that took the name over, read from that pack's `formerly` record, and nothing is
 // aliased. Through lowerPackSource, the one funnel every `packs` entry passes (packhome_test.go).

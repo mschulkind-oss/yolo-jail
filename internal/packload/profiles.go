@@ -504,7 +504,7 @@ func PackAddCommand(pack string) string {
 }
 
 // UndeclaredProfileHelp is THE refusal body for a selected profile name nothing declares, the one
-// every notch and `yolo check` print (docs/design/provider-enablement.md, Happy Path): selected is
+// every notch and `yolo check` print (docs/reference/providers.md, Enabling providers): selected is
 // the launch's packs and universe the shipped set (the caller passes Embedded()). It reads
 // manifests only, to word the message, and reserves nothing. In order of what it says:
 //

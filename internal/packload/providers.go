@@ -302,7 +302,7 @@ func addressesWithin(after, before map[string]bool) bool {
 }
 
 // PinnedEndpointRefusal is the launch's refusal of a user `providers` entry that adds or changes
-// the address of a provider whose pack pinned it (docs/design/provider-enablement.md PE-D4), with
+// the address of a provider whose pack pinned it (docs/reference/providers.md PE-D4), with
 // the next step: a provider under another name carries its own address and its own key.
 func PinnedEndpointRefusal(name, pack string) error {
 	return fmt.Errorf("providers.%s.endpoints: refused — %q is a subscription provider and its "+

@@ -63,7 +63,7 @@ that the owner may overturn.
 **Reads with:** [`pi-codex-provider-shadowing.md`](pi-codex-provider-shadowing.md) (the ruling this
 doc develops — its [OQ-4](pi-codex-provider-shadowing.md#OQ-4) is now settled as designer decision
 [BI-D15](pi-codex-provider-shadowing.md#BI-D15), adjacent to [§5](#5-topic-b-where-a-name-has-nowhere-to-live)),
-[`provider-enablement.md`](provider-enablement.md) (ruled and built 2026-10-29: establishes that selecting a provider still requires a pack or user declaration, and an undeclared built-in name refuses with the declaration typed out, [OQ-PE4](provider-enablement.md#OQ-PE4)),
+[`../reference/providers.md#enabling-providers-subscription-packs-vendor-agents-and-the-long-tail`](../reference/providers.md#enabling-providers-subscription-packs-vendor-agents-and-the-long-tail) (provider enablement, ruled and built 2026-10-29: establishes that selecting a provider still requires a pack or user declaration, and an undeclared built-in name refuses with the declaration typed out, [OQ-PE4](../reference/providers.md#OQ-PE4)),
 [`model-lists-and-pickers.md`](model-lists-and-pickers.md) (the aliases and display names this doc
 builds on), and [`../reference/providers.md`](../reference/providers.md) (the
 provider and profile reference).
@@ -147,11 +147,11 @@ it, and:
 That sentence is false for pi, and the fix it names — "declare this provider in `providers`" — is
 the exact boilerplate `packs/meta-provider/pack.toml` exists to work around.
 
-**Interaction with [`provider-enablement.md`](provider-enablement.md) (ruled and built 2026-10-29).**
+**Interaction with [provider enablement](../reference/providers.md#enabling-providers-subscription-packs-vendor-agents-and-the-long-tail) (ruled and built 2026-10-29).**
 An *undeclared* selection (such as `-p pi=groq` with neither a pack nor a user declaration) is
 refused earlier by `UndeclaredProfileHelp`
 ([`internal/packload/profiles.go:518`](../../internal/packload/profiles.go#L518)), which types out
-the user declaration ([OQ-PE4](provider-enablement.md#OQ-PE4)). That ruling keeps mandatory
+the user declaration ([OQ-PE4](../reference/providers.md#OQ-PE4)). That ruling keeps mandatory
 declaration intact: `built_in_providers` does not implicitly declare profiles. The gate here
 (`refuseUnspeakableProvider`) is downstream of declaration — it runs when a profile IS declared
 (for instance a pack profile or legacy `profiles` entry naming a built-in provider) and the

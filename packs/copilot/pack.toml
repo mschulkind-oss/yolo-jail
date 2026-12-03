@@ -1,7 +1,7 @@
 model_list_check = { copilot = {} }
 agent = "copilot"
 name = "copilot"
-# THE COPILOT CLI BRINGS ITS OWN PROVIDER (docs/design/provider-enablement.md OQ-PE3, PE-D5):
+# THE COPILOT CLI BRINGS ITS OWN PROVIDER (docs/reference/providers.md OQ-PE3, PE-D5):
 # packs/copilot-auth declares the `github-copilot` provider and the `copilot` profile, and
 # needing it unconditionally is what makes selecting copilot enough for `-p copilot` and what
 # binds the platform to copilot's own client (a pack binds a platform by needing a pack that

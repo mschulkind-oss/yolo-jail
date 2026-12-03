@@ -1,11 +1,11 @@
 description = "GitHub Copilot as one provider and profile: the Copilot CLI's own login, and the GitHub Copilot client pi, opencode and oh-omp have built in. It installs nothing; the copilot pack brings it, and you may select it without copilot."
-# The names this pack and its profile had before OQ-PE3 (docs/design/provider-enablement.md
+# The names this pack and its profile had before OQ-PE3 (docs/reference/providers.md
 # PE-D7): a config still naming either is refused naming the new one.
 formerly = { packs = ["github-copilot"], providers = { github-copilot = "copilot" } }
 name = "copilot-auth"
 
-# GITHUB COPILOT AS A PROVIDER, SELECTABLE WITH NO DECLARATION (providers.md, "A provider the
-# agent has built in"; docs/design/provider-enablement.md OQ-PE3, PE-D5): the provider and a
+# GITHUB COPILOT AS A PROVIDER, SELECTABLE WITH NO DECLARATION (docs/reference/providers.md,
+# "A provider the agent has built in", OQ-PE3, PE-D5): the provider and a
 # profile named for the agent, the way packs/codex-auth ships `openai-codex` and `codex`.
 # packs/copilot needs this pack, so selecting the Copilot CLI brings it; selected without
 # copilot, beside pi, it makes `-p pi=copilot` and the mixed set

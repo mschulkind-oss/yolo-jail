@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// formerly_test.go pins the manifest facts docs/design/provider-enablement.md adds to a pack: the
+// formerly_test.go pins the manifest facts docs/reference/providers.md adds to a pack: the
 // `formerly` record of a rename (OQ-PE3, PE-D7) and the provider's `pinned_endpoint` (PE-D4),
 // through Decode, the strict reader every shipped and local pack passes.
 

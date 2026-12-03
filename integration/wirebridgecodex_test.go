@@ -19,7 +19,7 @@ package integration
 // `openai-responses` endpoint at it (the route reads that endpoint, ES-D29) and
 // `network.forward_host_ports` forwards its port (wirebridge_test.go's header says why the stub
 // lives on the host). It used to be a user `providers` override; codex-auth pins that address
-// now (docs/design/provider-enablement.md PE-D4), so a user layer may not move it, and a fork —
+// now (docs/reference/providers.md PE-D4), so a user layer may not move it, and a fork —
 // the user's own pack, selected under the shipped name — is the one way left to. The access view is a FORGED LOGIN (openaiauth_test.go's term: a
 // Codex-shaped auth.json of random test strings whose access token is a JWT a day from expiry),
 // imported into a private credential state, so the broker serves it from cache and never calls

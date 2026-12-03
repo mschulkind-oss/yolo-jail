@@ -1044,7 +1044,7 @@ properties are not guessable from its manifest.
 **It is a contribution of `packs/claude-auth`**, declared as a `loophole` kind from
 `packs/claude-auth/loopholes/claude-oauth-broker/`, not a pack of its own ([`OQ-A10`](#oq-a10)).
 It was `packs/claude`'s own contribution until 2026-10-29, when it moved beside the provider it
-serves ([OQ-PE5](../design/provider-enablement.md#OQ-PE5)); `packs/claude` `needs` `claude-auth`,
+serves ([OQ-PE5](providers.md#OQ-PE5)); `packs/claude` `needs` `claude-auth`,
 so selecting the claude pack still brings it. Selecting the claude pack is the dependency the old `requires.command_on_path: "claude"` sniff
 approximated, so the manifest has no such sniff. It runs like every pack loophole: its host
 daemon publishes `socket` behind the framework front and is spawned by the launch that needs it

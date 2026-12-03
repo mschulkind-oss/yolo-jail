@@ -109,7 +109,7 @@ func TestHostLaunchNamesAnUnusablePackBeforeAnUndeclaredProfile(t *testing.T) {
 
 // AN UNSELECTED SHIPPED PACK'S PROFILE: with pi alone, `yolo host -p pi=copilot` refuses, and the
 // refusal names the copilot-auth pack to add (BI-D14, the Happy Path); the profile's former name,
-// `github-copilot`, is refused naming the new one (docs/design/provider-enablement.md OQ-PE3).
+// `github-copilot`, is refused naming the new one (docs/reference/providers.md OQ-PE3).
 func TestHostUndeclaredCopilotProfileNamesItsPack(t *testing.T) {
 	hostGateHomeRaw(t, `{"host_management":"none","packs":["pi"]}`, nil)
 	var out, errw bytes.Buffer

@@ -753,7 +753,7 @@ func lowerPackSourceWithNamesAndRename(source, name, itemPath string, embeddedNa
 		if name, ok := embeddedPackNameFromNames(source, available); ok {
 			return EmbeddedPackEntry(name), ""
 		}
-		// A FORMER NAME of a shipped pack (packdecl.Formerly; provider-enablement.md OQ-PE3) is
+		// A FORMER NAME of a shipped pack (packdecl.Formerly; docs/reference/providers.md OQ-PE3) is
 		// refused naming the pack that took it over, never aliased: the list of everything that
 		// ships would bury the one name that answers.
 		if now, renamed := renamedPack(source); renamed {

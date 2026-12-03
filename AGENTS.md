@@ -42,9 +42,9 @@ what rots. Two structural facts, not guessable from a manifest:
 **Every loophole yolo ships is a pack's, and there is no other channel**
 ([`OQ-A10`](docs/reference/loophole-system.md#oq-a10)). `claude-oauth-broker` is a contribution of
 `packs/claude-auth`, which `packs/claude` needs, not a pack of its own
-([OQ-PE5](docs/design/provider-enablement.md#OQ-PE5)). The subscription packs are named
+([OQ-PE5](docs/reference/providers.md#OQ-PE5)). The subscription packs are named
 `<agent>-auth` and their profiles for the agent; a former pack or profile name is refused naming
-the new one through the manifest's `formerly` key ([PE-D7](docs/design/provider-enablement.md#PE-D7)). Do not reintroduce `bundled_loopholes/`,
+the new one through the manifest's `formerly` key ([PE-D7](docs/reference/providers.md#PE-D7)). Do not reintroduce `bundled_loopholes/`,
 `paths.BuiltinLoopholeNames` or `loopholes.ReservedLoopholeNames`; the top-level `journal` and
 `host_processes` config keys are refusals naming their replacements, and `publishes: "endpoint"`,
 `jail_env` and an absolute `requires.file_exists` are refused for every manifest yolo reads.

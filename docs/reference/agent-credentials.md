@@ -471,7 +471,7 @@ It bundles two jobs.
 
 **Selecting the `claude` pack is the dependency.** The broker is a *contribution* of
 `packs/claude-auth`, which `packs/claude` needs, not a pack of its own, because the dependency is
-structural ([OQ-PE5](../design/provider-enablement.md#OQ-PE5) moved it there from `packs/claude`). Selecting the pack is
+structural ([OQ-PE5](providers.md#OQ-PE5) moved it there from `packs/claude`). Selecting the pack is
 *sufficient*: a loophole runs whenever its pack is selected, and this one declares no grant, so
 nothing further is asked. `openai-auth-broker` is the same. Every other loophole that reaches host
 data declares grants a project must be given

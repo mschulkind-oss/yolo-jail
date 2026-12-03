@@ -990,7 +990,7 @@ type Contribution struct {
 	// the provider lives, never who is calling, and the user's own `providers` entry
 	// overrides it like any other field.
 	Region string `json:"region,omitempty"`
-	// PinnedEndpoint pins the provider's address (docs/design/provider-enablement.md PE-D4): a
+	// PinnedEndpoint pins the provider's address (docs/reference/providers.md PE-D4): a
 	// user's `providers` entry over it may not add or change an `endpoints` entry or a
 	// `base_url`, and a launch that tries is refused naming the fix, because the agent sends a
 	// subscription's bearer token to whatever address it is given. A PACK FIELD ONLY: a user

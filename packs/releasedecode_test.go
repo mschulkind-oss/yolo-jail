@@ -459,7 +459,7 @@ var knownReleaseBreaks = []knownReleaseBreak{
 	{release: "v0.15.1", pack: "guardrails", problem: `program needs "via"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
 	// Measured against v0.15.1 on 2026-10-29: the provider packs of
-	// docs/design/provider-enablement.md declare `formerly` (PE-D7, the renamed packs' old names)
+	// docs/reference/providers.md declare `formerly` (PE-D7, the renamed packs' old names)
 	// and `pinned_endpoint` on their provider (PE-D4), which that reader does not know. It skips
 	// the field (`formerly`, pack-wide) or the provider contribution; neither stops the decode.
 	// The repair drops the field, so the rest is decoded. Those pack directories did not exist under

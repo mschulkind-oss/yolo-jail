@@ -51,7 +51,7 @@
 // a provider and profile with no endpoint and no key, which `copilot` needs and a user may
 // select without it (docs/design/pi-codex-provider-shadowing.md BI-D14). The three
 // `<agent>-auth` packs are named for the agent whose login they carry
-// (docs/design/provider-enablement.md OQ-PE1). `guardrails` ships neither either: blocked-tool refusals and install
+// (docs/reference/providers.md OQ-PE1). `guardrails` ships neither either: blocked-tool refusals and install
 // requirements (9caba669 moved the blocked tools out of core — core blocks nothing by
 // default), the third kind of CLI-less pack. `wire-bridge` is the fourth kind and the
 // first of it: a `kind: "service"` pack, one in-jail daemon and its endpoint file,
@@ -63,7 +63,7 @@
 //
 // NO AGENT PACK SHIPS A LOOPHOLE ANY MORE: `claude` did (`loopholes/claude-oauth-broker`)
 // until 2026-10-29, when the broker moved to `claude-auth`, which `claude` needs
-// (docs/design/provider-enablement.md OQ-PE5).
+// (docs/reference/providers.md OQ-PE5).
 //
 // THIS EMBED IS THE ONLY CHANNEL LEFT. There were two — `bundled_loopholes/embed.go`
 // carried the loophole manifests yolo shipped — and emptying it was the sprint's goal
@@ -85,7 +85,7 @@
 //	                                     step. Its move deleted the reserved namespace
 //	                                     entirely, since it was the last name in it. It moved
 //	                                     from `packs/claude` to `packs/claude-auth` on
-//	                                     2026-10-29 (provider-enablement.md OQ-PE5).
+//	                                     2026-10-29 (docs/reference/providers.md OQ-PE5).
 //
 // A reservation left standing over a pack-shipped name is not a warning: the name
 // pre-flight is fatal, so every launch that selects the pack fails.

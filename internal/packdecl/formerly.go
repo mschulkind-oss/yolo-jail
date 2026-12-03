@@ -2,7 +2,7 @@ package packdecl
 
 // formerly.go is the `formerly` key: the names a pack and its profiles were known by before a
 // rename, so a config still naming an old one is refused with the new name rather than with a
-// list of everything that exists (docs/design/provider-enablement.md OQ-PE3, PE-D7).
+// list of everything that exists (docs/reference/providers.md OQ-PE3, PE-D7).
 //
 // # Why it is a manifest fact and not a core table
 //

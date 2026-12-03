@@ -6,6 +6,7 @@ verified_commit: d4e435a3
 covers:
   - internal/packdecl/contributes.go
   - internal/packdecl/envnames.go
+  - internal/packdecl/formerly.go
   - internal/packdecl/platform.go
   - internal/packdecl/region.go
   - internal/packdecl/platformregion.go
@@ -53,8 +54,11 @@ covers:
   - packs/kilo/pack.toml
   - packs/llamacpp/pack.toml
   - packs/aws-auth/pack.toml
+  - packs/claude-auth/pack.toml
   - packs/codex-auth/pack.toml
   - packs/codex/pack.toml
+  - packs/copilot-auth/pack.toml
+  - packs/copilot/pack.toml
   - packs/opencode/pack.toml
   - packs/opencode/home/.config/opencode/plugins/yolo-openai-auth.js
 tags: [providers, profiles, packs, derives, selection, deselection, zai, cerebras, openrouter, kilo]
@@ -1645,7 +1649,7 @@ model list. Each agent pack declares the names in its program's `built_in_provid
   `refuseUnspeakableProvider` even when the composed `providers` table does not hold that provider
   (and without demanding a protocol pairing on endpoints the derive does not use). An undeclared
   selection still refuses earlier (`UndeclaredProfileHelp`,
-  [OQ-PE4](../design/provider-enablement.md#OQ-PE4)). A stale `built_in_providers.names` list
+  [OQ-PE4](#OQ-PE4)). A stale `built_in_providers.names` list
   therefore decides **selectability** as well as shadowing
   ([R3](../design/pi-codex-provider-shadowing.md#8-risks-and-invariants), amended).
 - **Endpoint-less credential notice ([OQ-PR4](../design/provider-reachability-and-model-names.md#9-decision-ledger)):**
@@ -1683,7 +1687,7 @@ model list. Each agent pack declares the names in its program's `built_in_provid
   profile line names its `openai-responses` endpoint. oh-omp runs it on its own list.
 - **`github-copilot` is the provider of the `copilot-auth` pack, whose profile is `copilot`, and
   `copilot` brings it** ([BI-D14](../design/pi-codex-provider-shadowing.md#BI-D14),
-  [OQ-PE3](../design/provider-enablement.md#OQ-PE3)). Selecting the `copilot` pack
+  [OQ-PE3](#OQ-PE3)). Selecting the `copilot` pack
   brings `packs/copilot-auth` by an unconditional `needs`; selecting it without `copilot`,
   beside pi, is enough for `-p pi=copilot`, or beside Bedrock for
   `"profile": {"pi": ["bedrock", "copilot"]}`, whose scoped list and pi-subagents scope
@@ -2283,6 +2287,70 @@ selector's earlier spellings, `use_profiles` (in every release from v0.9.0 throu
 `use_profiles` refusal respells the user's own entries under the new key; in a jail, where the
 config is a generated snapshot, each is a warning instead. Every derive receives the **whole**
 table, so a pack that installs no CLI — a provider pack — still reads any CLI's selected name.
+
+### Enabling providers: subscription packs, vendor agents, and the long tail
+
+One rule governs how providers become selectable:
+
+1. **A provider is usable only while a selected pack or the user's config declares it** (mandatory
+   declaration, [OQ-CS6](#oq-cs6)). Nothing is declared by an empty `packs` list.
+2. **Every subscription provider has exactly one shipped provider pack, named `<agent>-auth`** for
+   the vendor's agent ([OQ-PE3](#OQ-PE3)): `claude-auth`, `codex-auth` and `copilot-auth`. Each
+   declares its provider under the id the agents' own clients key it by — which is also its
+   `platform`: `anthropic`, `openai-codex` and `github-copilot` ([PE-D6](#PE-D6)) — with a
+   selection `alias` named for the agent (`claude`, `codex`, `copilot`), the provider's model list
+   where yolo owns one, and any credential loophole (`claude-oauth-broker` in `claude-auth`,
+   [OQ-PE5](#OQ-PE5); `openai-auth-broker` in `codex-auth`). None installs a program, so pi,
+   opencode or oh-omp users can select any of them alone.
+3. **Each vendor agent pack `needs` its own vendor's provider pack unconditionally**
+   ([OQ-PE1](#OQ-PE1), [OQ-PE2](#OQ-PE2), [PE-D5](#PE-D5)), printed as
+   `+ <pack> (needed by <agent>)`. No other provider pack is brought in by any agent pack. Where a
+   vendor CLI's derive would write a row for its own provider, its pack lists that provider in
+   `built_in_providers`; otherwise `needs` alone binds the platform (`bindsPlatform`,
+   [PE-D1](#PE-D1)) so the vendor CLI runs the profile on its own client and login with no warning.
+4. **No other built-in provider ships a pack** unless it needs special handling: a credential
+   service, a yolo-owned model list (`yolo_lists`), a plan mapping (`plans`), a pinned endpoint, or
+   a platform two agents must share ([PE-D2](#PE-D2)). Pi's, opencode's and oh-omp's remaining
+   built-ins stay one user-config declaration away ([PE-D8](#PE-D8)).
+5. **A subscription provider's endpoint is pinned** (`pinned_endpoint = true`, [PE-D4](#PE-D4)).
+   Because an agent sends a subscription bearer token to whatever address it is given, `packload`
+   refuses any user-layer `providers.<name>` entry that adds or changes a `base_url` on a pinned
+   provider (`PinnedEndpointRefusal`, naming the fix: drop `endpoints` and `base_url`, or declare a
+   provider under another name with its own `api_key_env_name`). Removing an endpoint
+   (`endpoints = null`) is permitted because it sends the token nowhere new ([PE-D9](#PE-D9)).
+
+Core switches on no pack or provider name in any of this: `needs`, `built_in_providers`,
+`platform`, `pinned_endpoint` and `formerly` are all manifest facts.
+
+| Vendor | Provider pack | Declares | Brought in by | Vendor CLI on its profile | Other agents |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| GitHub Copilot | `copilot-auth` (formerly `github-copilot`) | provider `github-copilot`, platform `github-copilot`, alias `copilot` (formerly `github-copilot`), no endpoint, no key, `pinned_endpoint = true` | `copilot` `needs` it | own client and login, no warning | pi, opencode, oh-omp: own clients and `/login`; claude, codex: *reaches nothing* |
+| Claude subscription | `claude-auth` | provider `anthropic`, platform `anthropic`, alias `claude`, no endpoint in v1 ([PE-D3](#PE-D3)), no key, `pinned_endpoint = true`; loophole `claude-oauth-broker` ([OQ-PE5](#OQ-PE5)) | `claude` `needs` it ([OQ-PE1](#OQ-PE1)); no `built_in_providers` entry ([PE-D1](#PE-D1)) | own client and login, no `ANTHROPIC_*` written | pi, opencode, oh-omp: own `anthropic` clients (pi's OAuth acceptance UNMEASURED); codex, copilot: *reaches nothing* |
+| OpenAI subscription | `codex-auth` (formerly `openai-auth`) | provider `openai-codex`, alias `codex`, pinned `openai-responses` endpoint and model list; loophole `openai-auth-broker` | `codex` `needs` it ([OQ-PE2](#OQ-PE2)) | own client and login (mapped through its `plans` and `yolo_lists`) | pi, opencode: own client, yolo's list; oh-omp: own list; claude: through the wire bridge |
+
+**Former names (`formerly`) and undeclared-profile help.** A renamed pack or selection name is
+recorded on the successor pack's top-level `formerly` key (`packdecl.Formerly`, [PE-D7](#PE-D7)) —
+`packs` for former pack names (`openai-auth`, `github-copilot`) and `providers` (legacy `profiles`)
+for former selection names (`github-copilot` → `copilot`). Nothing is aliased: a former pack name
+is refused by config validation naming the new pack (`"<old>" is now "<new>"; write "<new>"`), and
+a former selection name selects nothing even where it matches a provider id.
+
+`packload.UndeclaredProfileHelp` (printed by the launch, `yolo host`, and `yolo check` as a
+`[FAIL]`) checks an undeclared selection name in order, reading manifests only to word the message
+and reserving nothing:
+
+1. **Former selection name** (`formerly`): names the new name and, when its pack is not selected,
+   `yolo pack add <pack>` ([OQ-PE3](#OQ-PE3), [PE-D7](#PE-D7)).
+2. **Declared by an unselected shipped pack** (`ShippedProfileDeclarers`): names
+   `yolo pack add <pack>`.
+3. **Built into a selected agent** (`built_in_providers.names`): when a shipped pack declares that
+   provider under another profile name (such as `anthropic` → `claude` in `claude-auth`), names
+   that profile and `yolo pack add <pack>`; otherwise prints the exact user-config declaration
+   ([OQ-PE4](#OQ-PE4), [PE-D8](#PE-D8)) — for a TOML user config (or none yet),
+   `yolo config set providers.<name>.platform <name> --user` and
+   `yolo config set active_provider.<agent> <name> --user`; for a legacy JSONC user config, the two
+   `"providers"` and `"profiles"` entries.
+4. **Otherwise**: lists the declared profiles.
 
 ### An active set: several profiles for one agent
 
@@ -3185,6 +3253,40 @@ override pre-flight to mix both routes in one launch ([OQ-BK5](#OQ-BK5)); a `bed
 (claims belong on a provider entry, not a variant); and dynamic claims that depend on another
 pack's state (undebuggable from config and unpredictable in `yolo check`).
 
+### The provider-enablement rulings
+
+The rulings and decisions behind [enabling providers](#enabling-providers-subscription-packs-vendor-agents-and-the-long-tail),
+with the ids of the design they were built from (`provider-enablement.md`, ruled and built
+2026-10-29, graduated here and deleted). [OQ-PE1](#OQ-PE1) to [OQ-PE5](#OQ-PE5) were owner
+rulings; [PE-D1](#PE-D1) to [PE-D6](#PE-D6) were the design seat's mechanism choices; and
+[PE-D7](#PE-D7) to [PE-D9](#PE-D9) were design decisions made in the build (reversible by the
+owner). Every row is built; the last column names what pins it.
+
+| ID | Ruling / Decision | Date | Built |
+| :--- | :--- | :--- | :--- |
+| <a id="OQ-PE1"></a>[OQ-PE1](#OQ-PE1) | *Ruling.* **Selecting a vendor agent pack enables the one provider that agent defaults to**: the agent pack `needs` its vendor's provider pack, so `packs = ["claude", "pi"]` with `-p pi=bedrock,claude` works as written and the launch prints `+ claude-auth (needed by claude)`. Selecting Claude Code is already the decision to use the Claude subscription; the pack makes that default nameable and carries the credential broker along | 2026-10-29 | ✅ `packs/claude` and `packs/codex` gain `needs` (`TestEachVendorAgentBringsItsOwnProviderPack`, `TestABareClaudeProfileRunsClaudeCodeOnItsOwnLogin`) |
+| <a id="OQ-PE2"></a>[OQ-PE2](#OQ-PE2) | *Ruling.* **Every Codex launch runs the OpenAI credential broker**: `codex` `needs` `codex-auth`, revising the earlier stance that the pack joined only when selected. Parity with claude, and the broker exists for the two-jail logout; an idle daemon costs less than a lost login | 2026-10-29 | ✅ `TestEachVendorAgentBringsItsOwnProviderPack`, `TestCodexPackNeedsCodexAuth` |
+| <a id="OQ-PE3"></a>[OQ-PE3](#OQ-PE3) | *Ruling.* **Names key on the vendor's agent, not the company or service**: the packs are `claude-auth`, `codex-auth` and `copilot-auth` (`openai-auth` and the landed `github-copilot` renamed), and the selection name is the bare agent name (`claude`, `codex`, `copilot`). Old pack and selection names are refused naming the new one, never aliased | 2026-10-29 | ✅ `TestTheProviderPacksDeclareAProfileNamedForTheAgent`, `TestAFormerPackNameIsRefusedNamingTheNewOne`, `TestTheLaunchRefusesTheFormerCopilotProfileNamingTheNewOne`, `TestHostUndeclaredCopilotProfileNamesItsPack` |
+| <a id="OQ-PE4"></a>[OQ-PE4](#OQ-PE4) | *Ruling.* **The undeclared-profile refusal types out the user-config declaration** when the name is in a selected agent's `built_in_providers`, and names the shipped pack when one declares it (`UndeclaredProfileHelp` at launch, `yolo host` and `yolo check`) | 2026-10-29 | ✅ `ShippedProfileDeclarers`, `packload.UndeclaredProfileHelp` (`TestTheLaunchTypesOutTheDeclarationForABuiltInName`, `TestAnUndeclaredBuiltInNameTypesOutItsDeclaration`, `TestCheckTypesTheDeclarationForABuiltInName`) |
+| <a id="OQ-PE5"></a>[OQ-PE5](#OQ-PE5) | *Ruling.* **`claude-oauth-broker` moves into `claude-auth`**, beside its provider, as `openai-auth-broker` sits in `codex-auth`; `yolo loopholes list` attributes it there. The move changes no behavior | 2026-10-29 | ✅ `packs/claude-auth/loopholes/claude-oauth-broker` (`TestTheClaudeOAuthBrokerIsClaudeAuthsLoophole`, `TestEveryShippedLoopholeHasARow`, `TestEveryShippedLoopholePackSurvivesThePreflight`) |
+| <a id="PE-D1"></a>PE-D1 | *Design decision.* A vendor agent pack lists its vendor's provider in `built_in_providers` where its derive would write a row for it; otherwise `needs` alone binds the platform (`bindsPlatform`), covering the vendor CLI with no row, no env and no warning. Neither `codex` (already mapped through `plans` and `yolo_lists`) nor `claude` (derive writes nothing for `anthropic`) needed a new entry | 2026-10-29 | ✅ `TestClaudeOnTheClaudeProfileStaysOnItsOwnLogin`, `TestCopilotOnTheCopilotProfileStaysOnItsOwnLogin` |
+| <a id="PE-D2"></a>PE-D2 | *Design decision.* A long-tail built-in provider earns a pack only for special handling: a credential service, a yolo-owned list, a plan mapping, a pinned endpoint, or a platform two agents must share | 2026-10-29 | ✅ no long-tail pack shipped |
+| <a id="PE-D3"></a>PE-D3 | *Design decision.* The `anthropic` provider in `claude-auth` declares no endpoint in v1; a bridge-carried subscription arm ([OQ-BR18](../design/wire-bridge-gateway.md#decision-ledger)) adds one under the pin when built | 2026-10-29 | ✅ `packs/claude-auth/pack.toml` declares none |
+| <a id="PE-D4"></a>PE-D4 | *Design decision.* A boolean `pinned_endpoint` on the provider contribution refuses any user-layer endpoint add or change, naming the fix; all three subscription packs set it (the provider flag [OQ-BR2](../design/pi-codex-provider-shadowing.md#10-decision-ledger) deferred until more than one subscription provider existed) | 2026-10-29 | ✅ `packdecl.Contribution.PinnedEndpoint`, `packload.PinnedEndpointRefusal` (`TestASubscriptionProvidersEndpointIsPinned`, `TestPinnedEndpointIsAProviderKey`); scope per [PE-D9](#PE-D9) |
+| <a id="PE-D5"></a>PE-D5 | *Design decision.* The Copilot declaration lives in its own pack, brought in by `copilot` through `needs`; `packs/pi` keeps only the name in `built_in_providers` | 2026-10-29 | ✅ landed as `packs/github-copilot` ([BI-D14](../design/pi-codex-provider-shadowing.md#BI-D14)), renamed to `copilot-auth` under [OQ-PE3](#OQ-PE3) |
+| <a id="PE-D6"></a>PE-D6 | *Design decision.* The provider's name stays the id the agents' own clients key it by, which is also its `platform` (`anthropic`, `openai-codex`, `github-copilot`), because `built_in_providers.names` matches the yolo provider's name and an agent-named provider would require a `plans` remap in every agent pack; the agent's name is carried by the pack and the selection alias | 2026-10-29 | ✅ provider ids unchanged |
+| <a id="PE-D7"></a>PE-D7 | *Design decision, made in the build (reversible by the owner).* A former name is recorded by the pack that took it over, in a top-level manifest key `formerly` (`packs`, `providers`, and legacy `profiles`). The unknown-`packs`-entry refusal and the undeclared-profile refusal read it from the shipped manifests to name the new name; nothing is aliased. Top-level beside `needs` so an older reader skips it instead of dropping a contribution (`packs/releasedecode_test.go` lists it) | 2026-10-29 | ✅ `packdecl.Formerly` (`TestAFormerlyRecordRoundTrips`, `TestAFormerlyRecordNoRefusalCouldUseIsRefused`, `TestTheFormerPackNamesNameTheirNewPacks`) |
+| <a id="PE-D8"></a>PE-D8 | *Design decision, made in the build (reversible by the owner).* The typed declaration in `UndeclaredProfileHelp` names the user config (`~/.config/yolo-jail/config.toml`, or `~/.config/yolo-jail/config.jsonc` on a legacy user config), not a workspace file, because `profiles` and `active_provider` are user-scope-only ([OQ-CS5](#oq-cs5)) | 2026-10-29 | ✅ `TestAnUndeclaredBuiltInNameTypesOutItsDeclaration` |
+| <a id="PE-D9"></a>PE-D9 | *Design decision, made in the build (reversible by the owner).* `pinned_endpoint` guards **addresses**: after the user layer merges, every `base_url` the provider has must be one the pack declared, so adding or moving an address is refused while removing one (`endpoints = null`) is allowed because removing sends the token nowhere new | 2026-10-29 | ✅ `TestASubscriptionProvidersEndpointIsPinned` |
+
+**Rejected, so nobody proposes them again:** agent packs bringing no provider pack at all (Option A:
+`packs = ["claude"]` could not name the subscription Claude Code already defaults to, and `codex`
+users stayed one unknown pack away from the broker that prevents multi-jail logouts); implicitly
+declaring every agent-built-in provider (Option B: reverses mandatory declaration and gives
+nothing-by-default a 45-name exception while still needing packs for special handling); and a
+generic `enable_providers` config key (Option D: duplicates `packs` without being able to carry a
+loophole).
+
 ### The profile-variant rulings
 
 These rows carry the **bare** `OQ-N` ids of the retired profile-variant design
@@ -3384,7 +3486,10 @@ above explains what each is for; this table is the only place the exact spelling
 | Kilo reachability | Claude and Copilot use the wire bridge — through the adapter's composed `anthropic` address, not a Kilo-declared one; Pi and OpenCode use the direct OpenAI route; Codex has no documented Responses route and receives no entry | `packs/kilo/pack.toml`, `packs/wire-bridge/pack.toml`, `packs/{claude,codex,pi,opencode,copilot}/derive.lua` |
 | Kilo credential variable | `KILO_API_KEY` | `packs/kilo/pack.toml` |
 | Gateway model catalogs | Neither gateway pack declares a model or model default. The user supplies `providers.<gateway>.models`; profiles name an alias with their `model` option. | `packs/{openrouter,kilo}/pack.toml` |
-| The `codex` profile | `{"name": "codex", "provider": "openai-codex"}`, declared by the codex-auth pack alone, which `codex` needs; select `codex-auth` in `packs` to use it without `codex` | `packs/codex-auth/pack.toml` |
+| The `codex` profile | `codex-auth`'s `openai-codex` provider with `alias = "codex"`, `pinned_endpoint = true`, and `formerly.packs = ["openai-auth"]`; `codex` needs it, and you may select `codex-auth` without `codex` | `packs/codex-auth/pack.toml` |
+| The `claude` and `copilot` profiles | `claude-auth` (`anthropic`, `alias = "claude"`, `pinned_endpoint = true`, `claude-oauth-broker`) needed by `claude`; `copilot-auth` (`github-copilot`, `alias = "copilot"`, `pinned_endpoint = true`, `formerly = { packs = ["github-copilot"], providers = { github-copilot = "copilot" } }`) needed by `copilot`; each selectable without its vendor agent | `packs/claude-auth/pack.toml`, `packs/copilot-auth/pack.toml` |
+| Former-name record (`formerly`) | top-level manifest key `formerly = { packs = [...], providers = { <old> = <new> } }` (legacy `profiles` still read); refused naming the new name, never aliased | `internal/packdecl/formerly.go`, `internal/packload/profiles.go`, `internal/config/packs.go` |
+| Pinned provider endpoint (`pinned_endpoint`) | boolean on a pack's provider entry; refuses any user-layer `base_url` add or change, allowing removal | `internal/packdecl/contributes.go`, `internal/packload/providers.go` (`PinnedEndpointRefusal`) |
 | copilot BYOK variables | `COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_TYPE`, `COPILOT_PROVIDER_WIRE_API`, `COPILOT_MODEL`, `COPILOT_PROVIDER_API_KEY`, `COPILOT_PROVIDER_MAX_PROMPT_TOKENS` | `packs/copilot/derive.lua` |
 | copilot's placeholder credential | `local`, for a loopback base URL with no key, and for a bridge-served endpoint whose own credential is unhydrated | `packs/copilot/derive.lua` |
 | oh-omp program | executable `oh-omp`, npm package `@oh-labs/oh-omp@0.15.3` | `packs/omp/pack.toml` |
