@@ -12,7 +12,7 @@ vantage:
 
 # TCB fuzzing — property-based testing of untrusted inputs and security classifiers
 
-**Status:** 2026-12-03 (audited at `c6980de71`). Settled design for `v0.22` (Phase 1, high priority) and `v0.25` (Phase 2). Six `testing.F` functions and one `testdata/fuzz/` corpus (`internal/ghbroker/testdata/fuzz/FuzzClassify/`, 5 files) exist today; no CI fuzz workflow runs yet. [OQ-FZ1](#OQ-FZ1)–[OQ-FZ3](#OQ-FZ3) are settled 2026-12-03 as designer decisions [FZ-D1](#FZ-D1)–[FZ-D3](#FZ-D3) (reversible by the owner).
+**Status:** DECIDED, 2026-12-03 (audited at `e21c03ee4`). Settled design for `v0.22` (Phase 1, high priority) and `v0.25` (Phase 2). Six `testing.F` functions and one `testdata/fuzz/` corpus (`internal/ghbroker/testdata/fuzz/FuzzClassify/`, 5 files) exist today; no CI fuzz workflow runs yet. [OQ-FZ1](#OQ-FZ1)–[OQ-FZ3](#OQ-FZ3) are settled 2026-12-03 as designer decisions [FZ-D1](#FZ-D1)–[FZ-D3](#FZ-D3) (reversible by the owner).
 
 > **In short.** Use Go's built-in `testing.F` to hammer every parser and classifier sitting on a host trust boundary with security-invariant oracles, commit crash inputs as permanent `testdata/fuzz/` regression cases run by `just test-fast`, and run time-bounded `-fuzztime` mutation loops nightly in CI.
 
@@ -20,7 +20,7 @@ vantage:
 
 **Needs your ruling:** None. Every question is settled ([Decision Ledger](#7-decision-ledger)); [FZ-D1](#FZ-D1)–[FZ-D3](#FZ-D3) are designer decisions that the owner may overturn.
 
-**Reads with:** [boundary-broker.md](boundary-broker.md#BB-D62) (`FuzzClassify` origin), [workspace-packs.md](workspace-packs.md#WP-D1) (workspace verdict rules), [../reference/git-broker.md](../reference/git-broker.md) (SSH/HTTPS remote and pkt-line protocol boundaries), and [../reference/loophole-transport.md](../reference/loophole-transport.md) (loopback-TLS framing and endpoint files).
+**Reads with:** [boundary-broker.md](boundary-broker.md#BB-D62) (`FuzzClassify` origin), [workspace-packs.md](workspace-packs.md#WP-D1) (workspace verdict rules), [security-audit-and-operating-principles.md](security-audit-and-operating-principles.md#SA-D2) (`v0.25` TCB fuzzers unified on this workflow), [../reference/git-broker.md](../reference/git-broker.md) (SSH/HTTPS remote and pkt-line protocol boundaries), and [../reference/loophole-transport.md](../reference/loophole-transport.md) (loopback-TLS framing and endpoint files).
 
 ---
 
@@ -67,7 +67,7 @@ Fuzzing is not starting from zero, so new work extends rather than duplicates fo
 | :--- | :--- | :--- | :--- |
 | **Wire-bridge translation & gateway** (`internal/wirebridge`, `internal/wirebridged`) | `FuzzWireBridgeTranslate` (`TranslateRequestWith`, `TranslateResponsesRequest`, SSE `Chunk`), `FuzzViaRoutingAndAllowlist` (`viaMux.ServeHTTP`, `canonicalViaTail`, `requestModel`, `parseInvokePath`) | Path dot-segments/encoded `?`/`#` routing to wrong upstream wire, duplicate case-folded `model` keys (`"model"` + `"Model"`), `strict: true` / `thinking` / `reasoning_effort` smuggling | `canonicalViaTail` rejects every path whose `path.Clean` differs or contains decoded `?`/`#`; `requestModel` never accepts duplicate case-folded `model` keys; `TranslateRequestWith` drops unmapped fields and never emits `strict`; `viaMux` returns 404 for unknown `/agent/` prefixes |
 | **Call-broker HTTP front** (`internal/callbroker`) | `FuzzHTTPFrontRequest` (`HTTPFront.ServeHTTP`, `tokenOutsideField`, `lenientUnescape`) | Token leaked in malformed `%XX`/`+` query, `Host`, trailers, headers, or body; `CONNECT`/`PRI`; absolute-form targets; oversized header budgets | `tokenOutsideField` detects caller tokens across malformed escapes; requests lacking single exact `Header`/`Prefix` token return 401 before touching `callHost`; `CONNECT`/`PRI`/absolute URLs/trailers always fail closed |
-| **Approval web server & transport framing** (`internal/approvalqueue/server`, `internal/frameproto`, `internal/svcendpoint`) | `FuzzApprovalHTTPHandler` (`Server.Handler`, `Auth.ExchangeResult`), `FuzzFrameAndEndpoint` (`ReadRequestBytesBounded`, `ReadFrameBounded`, `EndpointFile` `Parse`, `ReadPreamble`) | `Host` spoofing, missing/cross-origin `Origin`/`Sec-Fetch-Site`, code-reuse race, huge 4-byte length prefixes, torn/malformed endpoint lines | Non-loopback `Host`, cross-origin `Sec-Fetch-Site`, or missing `Bearer` token never reaches `/api/state` or `/api/stream`; bounded frame readers reject oversized lengths before allocation; `EndpointFile` `Parse` requires exact 3 fields, valid DER cert, and valid token |
+| **Approval web server & transport framing** (`internal/approvalqueue/server`, `internal/frameproto`, `internal/svcendpoint`) | `FuzzApprovalHTTPHandler` (`Server.Handler`, `Auth.ExchangeResult`), `FuzzFrameAndEndpoint` (`ReadRequestBytesBounded`, `ReadFrameBounded`, `svcendpoint.Parse`, `ReadPreamble`) | `Host` spoofing, missing/cross-origin `Origin`/`Sec-Fetch-Site`, code-reuse race, huge 4-byte length prefixes, torn/malformed endpoint lines | Non-loopback `Host`, cross-origin `Sec-Fetch-Site`, or missing `Bearer` token never reaches `/api/state` or `/api/stream`; bounded frame readers reject oversized lengths before allocation; `svcendpoint.Parse` requires exact 3 fields, valid DER cert, and valid token |
 
 ---
 
