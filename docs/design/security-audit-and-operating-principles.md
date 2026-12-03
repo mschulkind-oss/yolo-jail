@@ -3,7 +3,7 @@ title: "Pre-HN security audit, named TCB, and operating principles (v0.25)"
 date: 2026-12-03
 status: accepted
 stage: DECIDED
-next: "Execute the v0.25 implementation slices (§6, S1–S6): TCB CODEOWNERS + CI trailer guard (SA-D1), supply-chain SHA-pinning + govulncheck CI gate (SA-D4), ten-boundary code audit + security-shim.md update, remaining cross-platform TCB fuzz targets under tcb-fuzzing.md's runner (SA-D2), live-jail adversarial breakout suites on Linux and macOS (SA-D3), and closed-tree userguide/guides/security-and-threat-model.md + root SECURITY.md"
+next: "Build the six tasks in security-audit-and-operating-principles-plan.md (S1 TCB governance first; S2, S4, S5 and S6 after it; the S3 audit ledger last)"
 tags: [security, tcb, audit, red-team, fuzzing, supply-chain, principles, v0.25]
 summary: "Defines yolo-jail's ten-part Trusted Computing Base (TCB), a pre-HN v0.25 boundary audit and live-jail breakout suite, supply-chain hygiene (`govulncheck` and SHA-pinned Actions), concrete operating principles constraining AI-assisted development, and the plain-English Security Policy & Threat Model to publish in `userguide/`. Designer decisions SA-D1–SA-D4 (2026-12-03) settle OQ-SA1–OQ-SA4 and are reversible by the owner; audited against the live tree with concrete S1–S6 implementation seams."
 vantage:
@@ -18,7 +18,7 @@ vantage:
 
 **Needs your ruling:** None. Every question is settled ([Decision Ledger](#decision-ledger)); [SA-D1](#SA-D1)–[SA-D4](#SA-D4) are designer decisions that the owner may overturn.
 
-**Reads with:** [`tcb-fuzzing.md`](tcb-fuzzing.md) (Phase 1/2 fuzz harnesses, `just fuzz`, and `.github/workflows/fuzz-nightly.yml`), [`security-shim.md`](../reference/security-shim.md) (original four-part TCB reference), [`misguided-agent-principle.md`](../reference/misguided-agent-principle.md), [`trust-paths.md`](trust-paths.md), [`macos-user-model.md`](macos-user-model.md), and [`report-tiers.md`](../reference/report-tiers.md).
+**Reads with:** [`security-audit-and-operating-principles-plan.md`](security-audit-and-operating-principles-plan.md) (the tree-grounded build plan for S1–S6), [`tcb-fuzzing.md`](tcb-fuzzing.md) (Phase 1/2 fuzz harnesses, `just fuzz`, and `.github/workflows/fuzz-nightly.yml`), [`security-shim.md`](../reference/security-shim.md) (original four-part TCB reference), [`misguided-agent-principle.md`](../reference/misguided-agent-principle.md), [`trust-paths.md`](trust-paths.md), [`macos-user-model.md`](macos-user-model.md), and [`report-tiers.md`](../reference/report-tiers.md).
 
 **Survey of what exists — and why it is not enough.** [`security-shim.md`](../reference/security-shim.md) already defines a four-part TCB (`internal/cli/run` container lifecycle and port forwarding, `internal/cgd`, and `internal/config/snapshot.go`) and explicitly warns it omits newer boundaries. Meanwhile `internal/ghbroker/fuzz_test.go`, `internal/gitproto/fuzz_test.go`, `internal/callbroker/scopedclassification_fuzz_test.go`, and `internal/json5/fuzz_test.go` define 6 fuzz targets, and `integration/` holds positive/negative tests (`isolation_test.go`, `workspaceskills_test.go`, `githubbroker_test.go`, `gitbroker_test.go`, `macosuserdenydefault_test.go`, `ptrace_test.go`). Four gaps block HN readiness:
 
