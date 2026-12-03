@@ -10,6 +10,13 @@ covers:
   - internal/cli/configls.go
   - internal/cli/configdiff.go
   - internal/cli/run/hostfiles.go
+  - internal/cli/run/backendcaps.go
+  - internal/cli/run/packfiles.go
+  - internal/cli/run/inheritscope.go
+  - internal/cli/run/agentenvfiles.go
+  - internal/cli/run/macoshomeoverlay.go
+  - internal/macosuser/homereadonly.go
+  - internal/render/target.go
 tags: [config, prism, permissions, postures, host_files, capture]
 summary: "Which files the composition engine produces are read-only, which are read-write, and how to tell: the Derived/Shared/State taxonomy, the host-linked axis that sharpens it, why `0o444` is not a posture and `:ro` buys non-persistence rather than immutability, the two classes of writer a posture has to serve, and how a `host_files` entry becomes a composed surface."
 ---
@@ -20,7 +27,11 @@ summary: "Which files the composition engine produces are read-only, which are r
 [`host_files` mechanism section](#how-a-host_files-entry-becomes-a-surface), its five rulings and
 its Current values rows were folded in on 2026-09-26 from the retired `host_files` planning doc
 and verified against `ba80c719`; so was the Apple Container single-file correction under
-[why `0o444` is not a posture](#why-0o444-is-not-a-posture). MEASURED: every mode was run end to
+[why `0o444` is not a posture](#why-0o444-is-not-a-posture). On 2026-12-03, the per-Derived-surface
+`:ro` degradation table ([`CFP-D2`](#CFP-D2)) and the settled consequence rules
+([`CFP-D1`](#CFP-D1), [`CFP-D3`](#CFP-D3) — designer decisions from 2026-12-02, reversible by the
+owner) were folded in from [`../design/composed-file-permissions.md`](../design/composed-file-permissions.md)
+and audited against `c9f43617d`. MEASURED: every mode was run end to
 end in a nested jail when `host_files` was built (2026-07-25), and real-container tests drive the
 source-less half (`integration/hostfiles_test.go`). The source-bearing half is covered by unit
 tests against a fake `/ctx/host-user` mount, because a test cannot write the user config.
@@ -64,8 +75,10 @@ There is no fourth answer, and "read-only-ish" is not one of the three: a `0o444
 the layer fold), [`config-migration-to-prism.md`](config-migration-to-prism.md) (the boot state
 machine and the capture sidecars), [`jail-home.md`](jail-home.md) (the mount stack these postures
 sit on), [`git-identity.md`](git-identity.md) (the worked Derived case),
-[`../design/composed-file-permissions.md`](../design/composed-file-permissions.md) (the three
-open questions this reference left behind).
+[`../design/composed-file-permissions.md`](../design/composed-file-permissions.md) (the stub
+holding designer decisions `CFP-D1`–`CFP-D3` pending owner confirmation),
+[`../../userguide/reference/settings-per-setup.md`](../../userguide/reference/settings-per-setup.md)
+(the code-pinned per-setup table for config keys and pack contribution kinds).
 
 ---
 
@@ -169,12 +182,56 @@ that translation is done for `workspace_readonly`.
 > mechanism that reaches root too — a header in the file, or a line in the briefing — rather than
 > a permission an agent running as root never sees.
 
+<a id="per-derived-surface-ro-degradation"></a>
+
+### Per-Derived-surface `:ro` degradation across backends
+
+Every Derived surface a Podman launch binds `:ro` into the jail home, and what Apple Container
+(`acROBindsFloor = "1.1.0"`, `internal/cli/run/backendcaps.go`) and `macos-user` (`seatbelt-self`,
+`seatbelt-yolo-account`) do with it (audited against `c9f43617d`, [`CFP-D2`](#CFP-D2)). **Read
+from code, not run on macOS:** every cell outside the `podman` column is a Mac runtime behavior
+derived from source inspection.
+
+| Derived surface | `podman` | Apple Container `< 1.1.0` | Apple Container `>= 1.1.0` | `macos-user` (`seatbelt-self` / `seatbelt-yolo-account`) |
+| :--- | :--- | :--- | :--- | :--- |
+| A `skills` destination | `:ro` bind of the launch's staging dir (`assemble.go`, `packSkillTargets` loop) | same `-v ...:ro` bind emitted (loop asks no `roBindsUnsupported` check), `:ro` ignored: writable onto the host's staging dir, which the next launch re-stages | `:ro` honored | copied in by the home overlay (`buildMacosHomeOverlayDelivering`, `macoshomeoverlay.go`); Seatbelt denies writes at the physical path and anchors every directory and layout link above it (`macosuser.ResolveHomeReadonly`, `homereadonly.go`) |
+| A `briefing` destination | `:ro` bind of the staged file (`assemble.go`, `briefingDestinations` loop) | copied into the writable home (`wsState`) after applied facts refresh staged bytes, rewritten each fresh launch | same writable copy on every version | home overlay and Seatbelt deny + anchors (`ResolveHomeReadonly`) |
+| A `files` directory | `:ro` bind of the directory in the launch's staged pack tree (`packFilesMountArgs`, `packfiles.go`) | same `-v ...:ro` bind emitted (`packFilesMountArgs` asks no `roBindsUnsupported` check), `:ro` ignored: writable into the staged pack tree an attach reads | `:ro` honored | home overlay and Seatbelt deny + anchors (`ResolveHomeReadonly`) |
+| A `files` single file | `:ro` bind (`packFilesMountArgs`, `packfiles.go`) | materialized copy into the writable home (`acMaterialize`), rewritten each fresh launch | same writable copy on every version | home overlay and Seatbelt deny + anchors (`ResolveHomeReadonly`) |
+| Inherited user scope (`~/.config/yolo-jail/config.toml`, etc.) | written into `wsState`, bound `:ro` as a single file (`userConfigMountArgsForHome`, `inheritscope.go`) | copied into the writable home (`writeFileBeneath`), rewritten each fresh launch | same writable copy on every version | delivered as a core `overlayFile` via `buildMacosHomeOverlayWith` (`macosUserInheritedScope`, `inheritscope.go`) and Seatbelt write-protected by `ResolveHomeReadonly`; stale files removed on launch (`removeStaleInheritedScope`) |
+| Git identity (`~/.config/git/config` and `~/.config/git/ignore`) | composed on the host into `wsState/yolo-gitconfig`, bound `:ro` at `/home/agent/.config/git/config`; host gitignore bound `:ro` at `/home/agent/.config/git/ignore` (`assemble_parts.go`) | written/materialized into the writable home (`wsState/.config/git/config` and `.config/git/ignore`), rewritten each fresh launch | same writable copies on every version | `~/.gitconfig` (via layout redirect to `.config/git/config`), written by `configureGit` (`internal/entrypoint/identity.go`) from `YOLO_GIT_NAME` and `YOLO_GIT_EMAIL`, with `core.excludesFile` pointed at the host's global gitignore copied into the root-owned context tree (read-only to the sandbox there): writable and kept, identity re-set each launch and host-cleared keys removed while still matching the forwarded value ([`git-identity.md`](git-identity.md#clearing-on-macos-user-remove-what-yolo-forwarded)); no Seatbelt deny |
+| Per-agent env files (`~/.config/yolo-agent-env/`) | `:ro` bind of a directory `deliverChannel` rewrites on every entry (`assemble.go`, `agentenvfiles.go`) | written into the writable home (`<wsState>/.config/yolo-agent-env`) on every entry (`deliverChannel`) | same writable directory on every version | written into `<sidecar>/.config/yolo-agent-env` (the sandbox's `HOME` in both setups, `MMP-D5`/`MMP-D25`) on every launch (`writeMacosUserAgentEnvFiles`, `agentenvfiles.go`); no Seatbelt deny |
+| The home root | per-jail skeleton, bound `:ro` at `/home/agent` (`podmanBaseMounts`, `assemble_parts.go`) | workspace state dir bound writable over the whole home | same writable whole-home bind | workspace home sidecar (`<workspace>/.yolo/setups/<setup>/home`, or legacy `<workspace>/.yolo/home`) is `HOME` in both setups, writable except where the Seatbelt profile denies (`ResolveHomeReadonly` + `workspace_readonly`); a home-root `host_files` file is the skeleton's own relative link into the workspace's `.config` ([`HT-D9`](macos-user-home-tiers.md#ht-d9)) |
+
+**Two rows worth tracking when those paths change:**
+
+1. **Apple Container `< 1.1.0` `files` directory:** the bind targets the same staged pack tree
+   that the pack-tree arm copies via `acMaterializeTree` specifically to prevent an in-jail write
+   into the tree an attach reads (`assemble.go`). A `files` directory holds no manifest, but it
+   sits inside that tree.
+2. **`macos-user` git identity and per-agent env files:** neither receives a Seatbelt deny. The
+   env files are rewritten on every launch, while `~/.gitconfig` persists whatever else is written
+   to it.
+
+This table stays here rather than becoming a second code registry:
+[`userguide/reference/settings-per-setup.md`](../../userguide/reference/settings-per-setup.md)
+(pinned by `internal/setupcensus/`) owns config keys and pack contribution kinds, and
+`internal/render/FieldSet` / `render.HostUnimplemented` (`internal/render/fieldset.go`) own the
+host-notch vs. jail-notch field split.
+
 ## The model, posture by posture
 
 ### Derived → read-only, and say so
 
 - **A `:ro` bind mount** where the content can be composed **host-side** and the backend supports
   it. Stage it *outside* the workspace so the inode is genuinely unreachable.
+- **Per-surface opt-in, never blanket ([`CFP-D1`](#CFP-D1)).** Because a jail cannot compose into
+  a `:ro` mount in-place, any Derived surface adopting `:ro` must be composed on the host and opted
+  in per-surface: eligible for pure-overwrite Derived surfaces with no `managed`/`defaults`
+  layering or capture overlay to lose (host-composed git identity, skills, briefings, pack `files`,
+  inherited user scope), and ineligible for any surface carrying `managed`/`defaults` layering or a
+  capture overlay. (Conditional on [`E2`](../plans/BACKLOG.md#E2) for `host_files`; standing rule
+  for any future Derived surface.)
 - **A header comment in the file itself** where the codec allows: a user who cannot write the
   file deserves to know why, and where to write instead. A structured JSON surface cannot carry
   one at all, which bounds how far this can go.
@@ -186,6 +243,16 @@ Read-write in an overlay, with capture — plus the three things that make captu
 rather than a hidden precedence layer: a per-surface listing (path, codec, posture, contributing
 layers, overlay key count), a boot notice when a surface renders with a non-empty overlay, and
 commands to inspect and discard (`yolo config diff` / `yolo config reset`).
+
+**Capture overlay sidecars stay per-workspace ([`CFP-D3`](#CFP-D3)).** Jail capture sidecars live
+under `<workspace>/.yolo/prism/` (`render.Target.SidecarDir()`, `internal/render/target.go`),
+whereas host provenance lives under `~/.local/share/yolo-jail/host-provenance/`
+(`render.Target.ProvenanceDir()`) because `yolo host apply` has no workspace and renders real
+`$HOME` from user config and packs alone. Keeping jail capture workspace-scoped preserves workspace
+isolation so an in-jail edit in one workspace cannot silently outrank the host layer in every other
+workspace; promoting a captured edit across workspaces remains an explicit user action
+(`yolo config promote` or user config). `KindGuest`'s sidecar/provenance scope (`ProvenanceDir()`
+returning `""`) remains Phase 7's decision (`internal/render/target.go`).
 
 > [!NOTE]
 > **Why a tool-version config is a composed surface at all.** The legitimate case for the
@@ -435,6 +502,9 @@ Class-2 guidance depends on this, and the boundary is sharper than it looks:
 | **The `host_files` slug is an injective escape, not a readable flatten** | Sidecars and the source mount derive from it. A flatten that maps separators to one character collides (`.config/a/b.json` and `.config/a.b.json`), and then one file's captured edit replays onto another. |
 | **A reserved destination matches exactly, or inside a reserved subtree** | A first-segment rule would refuse `~/.config/<tool>/…`, which is the key's central use. |
 | **No `config-overlay` crosses into a `host_files` surface** | The entry is the user's declaration for themselves. A pack asserting into it would reverse the consent direction every other pack claim runs in. |
+| <a id="CFP-D1"></a><a id="CFP-1"></a>**CFP-D1 (`CFP-1`) — Host-side `:ro` composition is per-surface, never blanket** *(designer decision 2026-12-02, reversible by the owner)* | A jail cannot compose into a `:ro` mount in-place, so any Derived surface adopting `:ro` must compose host-side (staged outside the workspace where possible). Opting in blanket would silently drop `managed`/`defaults` layering or break capture on layered/Shared surfaces, so only pure-overwrite Derived surfaces are eligible. Conditional on [`E2`](../plans/BACKLOG.md#E2) for `host_files`; standing rule for any future Derived surface. |
+| <a id="CFP-D2"></a><a id="CFP-2"></a>**CFP-D2 (`CFP-2`) — The per-Derived-surface `:ro` degradation table lives in this reference, not a second code registry** *(designer decision 2026-12-02, reversible by the owner)* | [`settings-per-setup.md`](../../userguide/reference/settings-per-setup.md) (`internal/setupcensus/`) already covers config keys and pack contribution kinds, and `render.FieldSet`/`HostUnimplemented` covers the host-vs-jail field split; adding a second code capability registry would duplicate both for a small posture-specific table. |
+| <a id="CFP-D3"></a><a id="CFP-3"></a>**CFP-D3 (`CFP-3`) — Jail capture overlay sidecars stay per-workspace (`<workspace>/.yolo/prism/`)** *(designer decision 2026-12-02, reversible by the owner)* | Host provenance is user-scoped (`~/.local/share/yolo-jail/host-provenance/`) because `yolo host apply` has no workspace; sharing jail capture sidecars machine-wide would let an in-jail edit in one workspace silently outrank host truth in every other workspace. Cross-workspace promotion stays explicit (`yolo config promote` or user config), and `KindGuest` remains Phase 7's call. |
 
 ## Current values
 

@@ -395,16 +395,18 @@ needs a ruling or a Mac sits in the others.
      [`cache-isolation-plan.md`](../design/cache-isolation-plan.md) against the current tree and
      implements slices S1–S5 (then S6 after Mac checks N1–N4 and A1–A5).
    - [Composed-file postures — the three questions left open (`CFP-D1`–`CFP-D3`)](../design/composed-file-permissions.md#decision-ledger):
+     **`BUILT` (2026-12-03)** —
      [CFP-1](../design/composed-file-permissions.md#CFP-1)–[CFP-3](../design/composed-file-permissions.md#CFP-3)
-     are settled 2026-12-02 as designer decisions
+     were settled 2026-12-02 as designer decisions
      [CFP-D1](../design/composed-file-permissions.md#CFP-D1)–[CFP-D3](../design/composed-file-permissions.md#CFP-D3)
-     (reversible by the owner): per-surface host-side composition for any Derived surface adopting
-     `:ro` (never blanket; conditional on `E2`), the audited per-Derived-surface `:ro` degradation
-     table documented in [`composed-file-permissions.md`](../reference/composed-file-permissions.md)
-     (no second code registry), and jail capture overlay sidecars kept per-workspace under
-     `<workspace>/.yolo/prism/`. Next step: fold the audited degradation table and settled
-     consequences into [`../reference/composed-file-permissions.md`](../reference/composed-file-permissions.md)
-     and retire the stub once the owner confirms `CFP-D1`–`CFP-D3`.
+     (reversible by the owner) and folded into
+     [`../reference/composed-file-permissions.md`](../reference/composed-file-permissions.md) on
+     2026-12-03: per-surface host-side composition for any Derived surface adopting `:ro` (never
+     blanket; conditional on `E2`), the audited [per-Derived-surface `:ro` degradation
+     table](../reference/composed-file-permissions.md#per-derived-surface-ro-degradation) (no
+     second code registry), and jail capture overlay sidecars kept per-workspace under
+     `<workspace>/.yolo/prism/`. Next step: retire the stub once the owner confirms
+     `CFP-D1`–`CFP-D3`.
    - [How a yolo message reads (`MSG-D1`–`MSG-D5`)](../design/message-style.md#decision-ledger):
      Nothing built yet;
      [OQ-MS1](../design/message-style.md#OQ-MS1)–[OQ-MS5](../design/message-style.md#OQ-MS5)
