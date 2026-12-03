@@ -312,7 +312,7 @@ func (b *Broker) Handle(s *hostservice.Session) {
 func (b *Broker) trackJail(jail string) { b.lifetimes.Track(jail) }
 
 // holder is the request holder for a connection whose host-asserted jail identity is crossing
-// (docs/design/github-write-approval.md GWA-D1). The holder the request store, Authority.Revalidate
+// (docs/reference/github-write-approval.md GWA-D1). The holder the request store, Authority.Revalidate
 // and the standing check compare is paths.JailShortHash of the launch's container, taken from
 // the scope file this broker bound; the crossing identity is the BASE NAME of the dir the
 // launch published its endpoint in (svcendpoint's crossingIdentity), which is never that hash.
