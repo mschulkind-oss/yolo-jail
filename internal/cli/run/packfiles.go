@@ -94,7 +94,7 @@ func packFilesTargets(packs []*packload.Pack, trees map[string]string) []packFil
 	var out []packFilesTarget
 	for _, p := range resolved {
 		for _, c := range p.Decl.Contributions() {
-			if c.Kind != packdecl.KindFiles {
+			if c.Kind != packdecl.KindFiles || c.HostOnly {
 				continue
 			}
 			// A DESTINATION is a bare slot: it ships no content, so it makes no mount. That is

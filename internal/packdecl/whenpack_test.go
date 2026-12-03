@@ -65,6 +65,26 @@ provenance = "provenance.json"
 			c:    Contribution{Kind: KindFiles, From: "f", Into: ".pi/f", Provenance: "../escape.json"},
 			want: `provenance`,
 		},
+		{
+			name: "host_only on non-supported kind",
+			c:    Contribution{Kind: KindSkills, From: "skills", Into: ".claude/skills", HostOnly: true},
+			want: `does not take "host_only"`,
+		},
+		{
+			name: "host_only and jail_only together",
+			c:    Contribution{Kind: KindConfigList, Surface: "claude/settings", Path: "/hooks/SessionStart", RemoveMatching: []string{"herdr"}, HostOnly: true, JailOnly: true},
+			want: `cannot both be true`,
+		},
+		{
+			name: "remove_matching empty pattern",
+			c:    Contribution{Kind: KindConfigList, Surface: "claude/settings", Path: "/hooks/SessionStart", RemoveMatching: []string{""}},
+			want: `must not be empty`,
+		},
+		{
+			name: "remove_matching on non-config-list",
+			c:    Contribution{Kind: KindConfigOverlay, Surface: "claude/settings", Raw: []byte(`{"managed":{"a":1}}`), RemoveMatching: []string{"x"}},
+			want: `does not take "remove_matching"`,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

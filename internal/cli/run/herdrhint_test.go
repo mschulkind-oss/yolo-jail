@@ -37,41 +37,55 @@ func TestHerdrActivationHint(t *testing.T) {
 	pi := officialPack(t, "pi")
 	herdr := officialPack(t, "herdr")
 	claude := officialPack(t, "claude")
+	muse := officialPack(t, "muse-code")
 
 	cases := []struct {
 		name     string
 		env      map[string]string
 		packs    []*packload.Pack
+		argv     []string
 		wantHint bool
 	}{
 		{
 			name:     "HERDR_ENV=1 with pi and no herdr pack prints hint",
 			env:      map[string]string{"HERDR_ENV": "1", "HERDR_PANE_ID": "w1:p1"},
 			packs:    []*packload.Pack{pi},
+			argv:     []string{"pi"},
+			wantHint: true,
+		},
+		{
+			name:     "HERDR_ENV=1 with claude and no herdr pack prints hint",
+			env:      map[string]string{"HERDR_ENV": "1", "HERDR_PANE_ID": "w1:p1"},
+			packs:    []*packload.Pack{claude},
+			argv:     []string{"claude"},
 			wantHint: true,
 		},
 		{
 			name:     "HERDR_ENV=1 with pi and herdr pack selected stays silent",
 			env:      map[string]string{"HERDR_ENV": "1", "HERDR_PANE_ID": "w1:p1"},
 			packs:    []*packload.Pack{pi, herdr},
+			argv:     []string{"pi"},
 			wantHint: false,
 		},
 		{
 			name:     "YOLO_NO_HERDR=1 silences hint",
 			env:      map[string]string{"HERDR_ENV": "1", "HERDR_PANE_ID": "w1:p1", herdrOptOutEnv: "1"},
 			packs:    []*packload.Pack{pi},
+			argv:     []string{"pi"},
 			wantHint: false,
 		},
 		{
 			name:     "outside herdr pane stays silent",
 			env:      map[string]string{},
 			packs:    []*packload.Pack{pi},
+			argv:     []string{"pi"},
 			wantHint: false,
 		},
 		{
-			name:     "uncovered agent pack stays silent in slice 1",
+			name:     "uncovered agent pack stays silent",
 			env:      map[string]string{"HERDR_ENV": "1", "HERDR_PANE_ID": "w1:p1"},
-			packs:    []*packload.Pack{claude},
+			packs:    []*packload.Pack{muse},
+			argv:     []string{"muse-code"},
 			wantHint: false,
 		},
 	}
@@ -88,7 +102,7 @@ func TestHerdrActivationHint(t *testing.T) {
 					return ExecResult{Ran: true, RC: 0}
 				},
 			}
-			o.registerHerdrAgent(tc.packs, []string{"pi"})
+			o.registerHerdrAgent(tc.packs, tc.argv)
 			got := strings.Contains(stderr.String(), herdrPackHintLine)
 			if got != tc.wantHint {
 				t.Errorf("hint printed = %v, want %v\nstderr:\n%s", got, tc.wantHint, stderr.String())
@@ -119,5 +133,46 @@ func TestHerdrPackFilesTargetsGatedByWhenPack(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected herdr files target for pi extension when pi is selected, got %+v", withPi)
+	}
+
+	// G6 (HAI-D11): with all 7 covered agent packs selected, state-authority extensions
+	// (pi, omp, opencode's 3 files) mount in jails while hook-only scripts (claude, codex,
+	// copilot, agy) are withheld from jails via host_only = true.
+	all := []*packload.Pack{
+		pi,
+		officialPack(t, "omp"),
+		officialPack(t, "opencode"),
+		officialPack(t, "claude"),
+		officialPack(t, "codex"),
+		officialPack(t, "copilot"),
+		officialPack(t, "agy"),
+		herdr,
+	}
+	gotDests := map[string]bool{}
+	for _, tgt := range packFilesTargets(all, nil) {
+		if tgt.Pack == "herdr" {
+			gotDests[tgt.Dest] = true
+		}
+	}
+	for _, want := range []string{
+		".pi/agent/extensions/herdr-agent-state.ts",
+		".oh-omp/agent/extensions/herdr-omp-agent-state.ts",
+		".config/opencode/plugins/herdr-agent-state.js",
+		".config/opencode/herdr-tui-session.js",
+		".config/opencode/herdr-opencode/tui.js",
+	} {
+		if !gotDests[want] {
+			t.Errorf("jail mounts missing state-authority file %s (got %v)", want, gotDests)
+		}
+	}
+	for _, forbidden := range []string{
+		".claude/hooks/herdr-agent-state.sh",
+		".codex/herdr-agent-state.sh",
+		".copilot/hooks/herdr-agent-state.sh",
+		".gemini/config/hooks/herdr-agent-state.sh",
+	} {
+		if gotDests[forbidden] {
+			t.Errorf("jail mounts must withhold host_only hook script %s", forbidden)
+		}
 	}
 }

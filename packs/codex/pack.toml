@@ -103,6 +103,7 @@ project_dirs = [".codex/skills", ".agents/skills"]
 [[config]]
 config = [
   { managed = { projects = { "${workspace}" = { trust_level = "trusted" } } }, unset = ["/tui/model_availability_nux"], name = "config", path = "~/.codex/config.toml", retireOnFirstRender = ["yolo-managed-mcp-servers.json"] },
+  { name = "hooks", path = "~/.codex/hooks.json" },
   { mode = "computed", name = "model-list", notAtHost = "`yolo host -- codex` composes this list for its own launch, in-process, and builds codex's model menu from it without the file, so at the host the file would name models nothing reads", path = "~/.codex/yolo-model-list.json" },
 ]
 

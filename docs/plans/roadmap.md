@@ -320,17 +320,20 @@ needs a ruling or a Mac sits in the others.
      Next step: run the remaining [§6](../research/herdr-integration.md#6-what-is-unmeasured)
      real-host, rootless podman, and Mac measurements.
    - [herdr per-agent integration (`HAI-D1`–`HAI-D12`)](../design/herdr-agent-integration.md#13-decision-ledger):
-     **Slice 1 built 2026-12-02** (`packs/herdr/` with pi's vendored v0.9.5 extension, G3
-     `when_pack` owner-gating, G4 adoption + pristine-older archive/replace + newer-marker
-     preservation, HAI-D10 activation hint, `scripts/refresh-herdr-pack.sh` + digest tripwire,
-     and `yolo check` install-over-ours probe; C4 jail resume also landed in `herdrresume.go`).
-     [OQ-HR5](../design/herdr-agent-integration.md#OQ-HR5),
+     **BUILT** (2026-12-03) — slices 1, 2, and 3 are built: shipped `herdr` pack with all 7
+     covered agents / 9 vendored `v0.9.5` assets (`pi`, `omp`, `opencode`, `claude`, `codex`,
+     `copilot`, `agy`), G1 `${home}`/`${home_sq}`, G2 `remove_matching`, G3 `when_pack`, G4
+     adoption + pristine-older archive/replace + newer-marker preservation, G5 `codex/hooks` +
+     `agy/hooks` + `opencode/cli`, G6 `host_only`/`jail_only` (withholding hook-only agents from
+     jails while stripping host-imported Claude herdr hooks), HAI-D10 activation hint, C4 jail
+     resume (`herdrresume.go`), `scripts/refresh-herdr-pack.sh` + digest tripwire, and
+     `yolo check` install-over-ours probe (verified 7/7 current with zero diff against real
+     `herdr 0.9.5`). [OQ-HR5](../design/herdr-agent-integration.md#OQ-HR5),
      [OQ-HR6](../design/herdr-agent-integration.md#OQ-HR6),
      [OQ-HR7](../design/herdr-agent-integration.md#OQ-HR7) and
-     [OQ-HR9](../design/herdr-agent-integration.md#OQ-HR9) are settled 2026-12-02 as designer
-     decisions [HAI-D9](../design/herdr-agent-integration.md#HAI-D9)–[HAI-D12](../design/herdr-agent-integration.md#HAI-D12)
-     (reversible by the owner). Next step: build slice 2 (hook agents on the host + G1/G2/G5/G6)
-     and slice 3 (omp and opencode).
+     [OQ-HR9](../design/herdr-agent-integration.md#OQ-HR9) are settled as designer decisions
+     [HAI-D9](../design/herdr-agent-integration.md#HAI-D9)–[HAI-D12](../design/herdr-agent-integration.md#HAI-D12)
+     (reversible by the owner). Slice 4 (C2) and harvest remain gated on real-herdr measurements.
    - [Approvals in herdr for a remote owner (`HA-D1`–`HA-D20`)](../design/herdr-approvals.md#decision-ledger):
      **BUILT** (2026-12-02) — slices 1, 2, and 3 are built alongside the hook-environment
      pane-identity strip (`brokerhook.paneIdentity`, `HA-D4`): `yolo herdr on-request` (with

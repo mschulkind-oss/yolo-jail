@@ -22,8 +22,14 @@ PROV_PATH="$PACK_DIR/provenance.json"
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 
-# Slice 1 covers pi; extend this list as later slices land.
-mkdir -p "$SCRATCH/.pi/agent"
+mkdir -p \
+  "$SCRATCH/.pi/agent" \
+  "$SCRATCH/.oh-omp/agent" \
+  "$SCRATCH/.claude" \
+  "$SCRATCH/.codex" \
+  "$SCRATCH/.copilot" \
+  "$SCRATCH/.config/opencode" \
+  "$SCRATCH/.gemini/config"
 
 HERDR_VERSION_RAW="$(env -i "$HERDR_BIN" --version)"
 HERDR_VERSION="$(printf '%s\n' "$HERDR_VERSION_RAW" | awk '{print $2}')"
@@ -32,11 +38,48 @@ if [[ -z "$HERDR_VERSION" ]]; then
   exit 1
 fi
 
-env -i HOME="$SCRATCH" "$HERDR_BIN" integration install pi >/dev/null
+for agent in pi claude codex copilot opencode antigravity-cli; do
+  env -i HOME="$SCRATCH" "$HERDR_BIN" integration install "$agent" >/dev/null
+done
+# omp reads ~/.oh-omp/agent in yolo, which herdr targets when PI_CONFIG_DIR=$HOME/.oh-omp.
+env -i HOME="$SCRATCH" PI_CONFIG_DIR="$SCRATCH/.oh-omp" "$HERDR_BIN" integration install omp >/dev/null
 
-mkdir -p "$PACK_DIR/files/pi"
+mkdir -p \
+  "$PACK_DIR/files/pi" \
+  "$PACK_DIR/files/omp" \
+  "$PACK_DIR/files/claude" \
+  "$PACK_DIR/files/codex" \
+  "$PACK_DIR/files/copilot" \
+  "$PACK_DIR/files/opencode/plugins" \
+  "$PACK_DIR/files/opencode/herdr-opencode" \
+  "$PACK_DIR/files/agy"
+
 cp "$SCRATCH/.pi/agent/extensions/herdr-agent-state.ts" "$PACK_DIR/files/pi/herdr-agent-state.ts"
 chmod 0644 "$PACK_DIR/files/pi/herdr-agent-state.ts"
+
+cp "$SCRATCH/.oh-omp/agent/extensions/herdr-omp-agent-state.ts" "$PACK_DIR/files/omp/herdr-omp-agent-state.ts"
+chmod 0644 "$PACK_DIR/files/omp/herdr-omp-agent-state.ts"
+
+cp "$SCRATCH/.claude/hooks/herdr-agent-state.sh" "$PACK_DIR/files/claude/herdr-agent-state.sh"
+chmod 0755 "$PACK_DIR/files/claude/herdr-agent-state.sh"
+
+cp "$SCRATCH/.codex/herdr-agent-state.sh" "$PACK_DIR/files/codex/herdr-agent-state.sh"
+chmod 0755 "$PACK_DIR/files/codex/herdr-agent-state.sh"
+
+cp "$SCRATCH/.copilot/hooks/herdr-agent-state.sh" "$PACK_DIR/files/copilot/herdr-agent-state.sh"
+chmod 0755 "$PACK_DIR/files/copilot/herdr-agent-state.sh"
+
+cp "$SCRATCH/.config/opencode/plugins/herdr-agent-state.js" "$PACK_DIR/files/opencode/plugins/herdr-agent-state.js"
+chmod 0644 "$PACK_DIR/files/opencode/plugins/herdr-agent-state.js"
+
+cp "$SCRATCH/.config/opencode/herdr-tui-session.js" "$PACK_DIR/files/opencode/herdr-tui-session.js"
+chmod 0644 "$PACK_DIR/files/opencode/herdr-tui-session.js"
+
+cp "$SCRATCH/.config/opencode/herdr-opencode/tui.js" "$PACK_DIR/files/opencode/herdr-opencode/tui.js"
+chmod 0644 "$PACK_DIR/files/opencode/herdr-opencode/tui.js"
+
+cp "$SCRATCH/.gemini/config/hooks/herdr-agent-state.sh" "$PACK_DIR/files/agy/herdr-agent-state.sh"
+chmod 0755 "$PACK_DIR/files/agy/herdr-agent-state.sh"
 
 python3 - "$PACK_DIR" "$PROV_PATH" "$HERDR_VERSION" <<'PY'
 import hashlib, json, os, re, sys
@@ -54,6 +97,14 @@ old_tag = existing.get("tag", "")
 
 entries = [
     ("files/pi/herdr-agent-state.ts", "pi", ".pi/agent/extensions/herdr-agent-state.ts"),
+    ("files/omp/herdr-omp-agent-state.ts", "omp", ".oh-omp/agent/extensions/herdr-omp-agent-state.ts"),
+    ("files/claude/herdr-agent-state.sh", "claude", ".claude/hooks/herdr-agent-state.sh"),
+    ("files/codex/herdr-agent-state.sh", "codex", ".codex/herdr-agent-state.sh"),
+    ("files/copilot/herdr-agent-state.sh", "copilot", ".copilot/hooks/herdr-agent-state.sh"),
+    ("files/opencode/plugins/herdr-agent-state.js", "opencode", ".config/opencode/plugins/herdr-agent-state.js"),
+    ("files/opencode/herdr-tui-session.js", "opencode", ".config/opencode/herdr-tui-session.js"),
+    ("files/opencode/herdr-opencode/tui.js", "opencode", ".config/opencode/herdr-opencode/tui.js"),
+    ("files/agy/herdr-agent-state.sh", "antigravity-cli", ".gemini/config/hooks/herdr-agent-state.sh"),
 ]
 
 files_out = {}

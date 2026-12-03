@@ -84,7 +84,13 @@ const herdrPackHintLine = "herdr detected: add the integration with yolo pack ad
 // herdrCoveredPacks lists the agent pack names covered by the shipped `herdr` pack.
 // Pinned against packs/herdr/pack.toml's `when_pack` targets by TestHerdrCoveredPacksMatchesManifest.
 var herdrCoveredPacks = map[string]bool{
-	"pi": true,
+	"agy":      true,
+	"claude":   true,
+	"codex":    true,
+	"copilot":  true,
+	"omp":      true,
+	"opencode": true,
+	"pi":       true,
 }
 
 type herdrPane struct {
@@ -116,7 +122,6 @@ func (o *Options) registerHerdrAgent(packs []*packload.Pack, argv []string) {
 	if o.Getenv("HERDR_ENV") != "1" || o.Getenv(herdrOptOutEnv) == "1" {
 		return
 	}
-	o.maybeHintHerdrPack(packs)
 	pane := o.Getenv("HERDR_PANE_ID")
 	if pane == "" {
 		return
@@ -126,6 +131,7 @@ func (o *Options) registerHerdrAgent(packs []*packload.Pack, argv []string) {
 	if !ok {
 		return
 	}
+	o.maybeHintHerdrPack(packs)
 	resumeTmpl, _ := selectedPacksResumeArgs(packs, bin)
 	h.mu.Lock()
 	defer h.mu.Unlock()

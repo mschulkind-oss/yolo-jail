@@ -192,4 +192,74 @@ esac
 			t.Fatalf("herdr-only: passed=%d warned=%d failed=%d\nout:\n%s", r.passed, r.warned, r.failed, out.String())
 		}
 	})
+
+	t.Run("all 7 agents render files and config surfaces into scratch", func(t *testing.T) {
+		allResolved := loadOfficialPacks(t, "pi", "omp", "opencode", "claude", "codex", "copilot", "agy", "herdr")
+		fake := writeFakeHerdr(t, `
+case "$1" in
+  --version) echo "herdr 0.9.5" ;;
+  integration)
+    case "$2" in
+      status)
+        for f in \
+          "$HOME/.pi/agent/extensions/herdr-agent-state.ts" \
+          "$PI_CONFIG_DIR/agent/extensions/herdr-omp-agent-state.ts" \
+          "$HOME/.claude/settings.json" \
+          "$HOME/.codex/hooks.json" \
+          "$HOME/.codex/config.toml" \
+          "$HOME/.copilot/settings.json" \
+          "$HOME/.config/opencode/tui.jsonc" \
+          "$HOME/.config/opencode/cli.json" \
+          "$HOME/.gemini/config/hooks.json"; do
+          if [ ! -f "$f" ]; then
+            echo "missing $f" >&2
+            exit 1
+          fi
+        done
+        echo "pi: current (v9)"
+        echo "omp: current (v10)"
+        echo "claude: current (v11)"
+        echo "codex: current (v10)"
+        echo "copilot: current (v4)"
+        echo "opencode: current (v13)"
+        echo "antigravity-cli: current (v4)"
+        ;;
+      install) exit 0 ;;
+    esac
+    ;;
+esac
+`)
+		var out bytes.Buffer
+		o := &Options{
+			Stdout:   &out,
+			Getenv:   func(string) string { return "" },
+			LookPath: func(name string) (string, bool) { return fake, name == "herdr" },
+			Exec:     realExec,
+		}
+		r := newReporter(&out, false)
+		o.herdrProbeReport(r, allResolved)
+		if r.failed != 0 || r.warned != 0 || r.passed != 7 {
+			t.Fatalf("passed=%d warned=%d failed=%d\nout:\n%s", r.passed, r.warned, r.failed, out.String())
+		}
+	})
+
+	t.Run("real herdr binary probe when YOLO_TEST_REAL_HERDR is set", func(t *testing.T) {
+		realBin := os.Getenv("YOLO_TEST_REAL_HERDR")
+		if realBin == "" {
+			t.Skip("set YOLO_TEST_REAL_HERDR=/path/to/herdr to run against a real herdr binary")
+		}
+		allResolved := loadOfficialPacks(t, "pi", "omp", "opencode", "claude", "codex", "copilot", "agy", "herdr")
+		var out bytes.Buffer
+		o := &Options{
+			Stdout:   &out,
+			Getenv:   func(string) string { return "" },
+			LookPath: func(name string) (string, bool) { return realBin, name == "herdr" },
+			Exec:     realExec,
+		}
+		r := newReporter(&out, false)
+		o.herdrProbeReport(r, allResolved)
+		if r.failed != 0 || r.warned != 0 || r.passed != 7 {
+			t.Fatalf("real herdr probe: passed=%d warned=%d failed=%d\nout:\n%s", r.passed, r.warned, r.failed, out.String())
+		}
+	})
 }

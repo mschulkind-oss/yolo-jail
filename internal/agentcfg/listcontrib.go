@@ -48,6 +48,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/codec"
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/manifest"
@@ -94,6 +95,9 @@ type ListContribution struct {
 	// Remove are the entries to delete from the array, decoded like Add. Applied BEFORE
 	// Add within the one contribution (applyListContributions). Never contains a nil.
 	Remove []any
+	// RemoveMatching deletes entries whose string values contain any of these non-empty
+	// substrings, unless the entry already equals one in Add (G2). Applied BEFORE Add.
+	RemoveMatching []string
 }
 
 // NewListContribution validates and decodes one contribution that only appends. It is
@@ -104,10 +108,13 @@ func NewListContribution(pack, pointer string, add json.RawMessage) (ListContrib
 
 // NewListEdit validates and decodes one contribution: its `add` and its `remove`, either of
 // which may be absent (nil) — packdecl has already refused a config-list carrying neither.
-// packdecl has already refused every malformed manifest; this re-checks because a caller
-// other than the collector (a test, a future loader) must not be able to hand the engine a
-// root pointer or a null the TOML codec cannot encode.
 func NewListEdit(pack, pointer string, add, remove json.RawMessage) (ListContribution, error) {
+	return NewListEditMatching(pack, pointer, add, remove, nil)
+}
+
+// NewListEditMatching validates and decodes a config-list contribution carrying `add`,
+// `remove`, and/or `remove_matching` patterns.
+func NewListEditMatching(pack, pointer string, add, remove json.RawMessage, removeMatching []string) (ListContribution, error) {
 	tokens, err := jsonptr.Parse(pointer)
 	if err != nil {
 		return ListContribution{}, err
@@ -140,7 +147,14 @@ func NewListEdit(pack, pointer string, add, remove json.RawMessage) (ListContrib
 	if err != nil {
 		return ListContribution{}, err
 	}
-	return ListContribution{Pack: pack, Path: pointer, Add: adds, Remove: removes}, nil
+	var patterns []string
+	for i, pat := range removeMatching {
+		if pat == "" {
+			return ListContribution{}, fmt.Errorf("config-list `remove_matching[%d]` must not be empty", i)
+		}
+		patterns = append(patterns, pat)
+	}
+	return ListContribution{Pack: pack, Path: pointer, Add: adds, Remove: removes, RemoveMatching: patterns}, nil
 }
 
 // ListProvenance is the per-entry account of one list path in one render — the data behind
@@ -321,6 +335,16 @@ func ContributedEntries(lists []ListContribution, path string) []any {
 		for _, e := range l.Remove {
 			out = withoutEntry(out, e)
 		}
+		if len(l.RemoveMatching) > 0 {
+			var kept []any
+			for _, e := range out {
+				if entryMatchesAny(e, l.RemoveMatching) && !containsEntry(l.Add, e) {
+					continue
+				}
+				kept = append(kept, e)
+			}
+			out = kept
+		}
 		for _, e := range l.Add {
 			if !containsEntry(out, e) {
 				out = append(out, e)
@@ -376,6 +400,38 @@ func replacesPathDepth(layer any, tokens []string) int {
 // entryKey is an entry's identity: canonical JSON (sorted keys) of its normalized value.
 func entryKey(v any) string {
 	return arraymerge.EntryKey(v)
+}
+
+// entryMatchesAny reports whether any string leaf inside v contains any non-empty pattern.
+func entryMatchesAny(v any, patterns []string) bool {
+	if len(patterns) == 0 {
+		return false
+	}
+	switch x := v.(type) {
+	case string:
+		for _, p := range patterns {
+			if p != "" && strings.Contains(x, p) {
+				return true
+			}
+		}
+		return false
+	case []any:
+		for _, elem := range x {
+			if entryMatchesAny(elem, patterns) {
+				return true
+			}
+		}
+		return false
+	case map[string]any:
+		for _, val := range x {
+			if entryMatchesAny(val, patterns) {
+				return true
+			}
+		}
+		return false
+	default:
+		return false
+	}
 }
 
 // EntriesEqual reports whether two list entries are the same entry under the element rule.
@@ -573,7 +629,7 @@ func applyListContributions(s manifest.Surface, merged map[string]any, lists []L
 	traces map[string]*listTrace) (map[string]any, []string, error) {
 	var created []string
 	for _, l := range lists {
-		if len(l.Add) == 0 && len(l.Remove) == 0 {
+		if len(l.Add) == 0 && len(l.Remove) == 0 && len(l.RemoveMatching) == 0 {
 			continue
 		}
 		tokens, err := jsonptr.Parse(l.Path)
@@ -621,6 +677,18 @@ func applyListContributions(s manifest.Surface, merged map[string]any, lists []L
 				tr.removeEntry(e)
 				changed = true
 			}
+		}
+		if len(l.RemoveMatching) > 0 {
+			var kept []any
+			for _, e := range next {
+				if entryMatchesAny(e, l.RemoveMatching) && !containsEntry(l.Add, e) {
+					tr.removeEntry(e)
+					changed = true
+					continue
+				}
+				kept = append(kept, e)
+			}
+			next = kept
 		}
 		for _, e := range l.Add {
 			if containsEntry(next, e) {

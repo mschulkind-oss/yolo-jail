@@ -2,8 +2,8 @@
 title: "yolo delivers herdr's per-agent integration itself: one pack, vendored at a pinned herdr version, rendered the same on every notch"
 date: 2026-11-26
 status: accepted
-stage: DECIDED
-next: "Slice 1 is built (shipped `herdr` pack with pi's v0.9.5 extension, G3 `when_pack`, G4 adoption + pristine-older archive/replace + newer-marker preservation, HAI-D10 activation hint, `scripts/refresh-herdr-pack.sh` + digest tripwire, and `yolo check` probe; C4 jail resume also landed in `herdrresume.go`). Next: build slice 2 (hook agents on the host + G1/G2/G5/G6) and slice 3 (omp and opencode)."
+stage: BUILT
+next: "Slices 1–3 are built (shipped `herdr` pack with all 7 covered agents / 9 vendored v0.9.5 assets, G1 `${home}`/`${home_sq}`, G2 `remove_matching`, G3 `when_pack`, G4 adoption + pristine-older archive/replace + newer-marker preservation, G5 `codex/hooks` + `agy/hooks` + `opencode/cli`, G6 `host_only`/`jail_only`, HAI-D10 activation hint, C4 jail resume, `scripts/refresh-herdr-pack.sh` + digest tripwire, and `yolo check` install-over-ours probe verified 7/7 against real `herdr 0.9.5`). Remaining follow-ups: human real-herdr pane check (`yolo host -- pi` / Mac witnesses in §11), optional scheduled CI drift job, and gated slice 4 (C2) only if real-herdr measurement shows screen reading is insufficient."
 tags: [design, herdr, packs, extensions, hooks, host-management, notches, pi]
 summary: "herdr wants an extension installed in each agent it supervises. yolo can deliver all of it with no help from herdr: a shipped `herdr` pack vendors herdr's integration files at a pinned release, byte for byte (measured identical to what herdr's own installer writes), and renders them through the `files` and `config-list` kinds that already exist, on the host under `host_management = own` and in jails alike (with hook-only agents withheld from jails by G6). Because the bytes and the config entries equal herdr's, herdr's installer re-run is a no-op and there is one copy, never two writers fighting. `yolo check` asks herdr itself whether our files are current. Jails stay channel-less for now, and designer decisions HAI-D9–HAI-D12 (2026-12-02, reversible by the owner) settle OQ-HR5, OQ-HR6, OQ-HR7 and OQ-HR9."
 vantage:
@@ -12,7 +12,7 @@ vantage:
 
 # yolo delivers herdr's per-agent integration itself: one pack, vendored at a pinned herdr version, rendered the same on every notch
 
-**Status:** 2026-12-02. **Slice 1 built 2026-12-02** (`packs/herdr/`, `internal/packdecl/contributes.go` `when_pack`/`provenance`, `internal/packload/mergedest.go` + `provenance.go`, `internal/entrypoint/hostfilesadopt.go` + `hostfilestree.go`, `internal/cli/run/herdragent.go` activation hint, `scripts/refresh-herdr-pack.sh`, `packs/herdr_test.go`, `internal/cli/check/section_herdr.go`; C4 jail resume also landed in `internal/cli/run/herdrresume.go`). Slices 2 and 3 are not built yet. [OQ-HR5](#OQ-HR5),
+**Status:** BUILT, 2026-12-03. **Slice 1 built 2026-12-02** (`packs/herdr/`, `internal/packdecl/contributes.go` `when_pack`/`provenance`, `internal/packload/mergedest.go` + `provenance.go`, `internal/entrypoint/hostfilesadopt.go` + `hostfilestree.go`, `internal/cli/run/herdragent.go` activation hint, `scripts/refresh-herdr-pack.sh`, `packs/herdr_test.go`, `internal/cli/check/section_herdr.go`; C4 jail resume also landed in `internal/cli/run/herdrresume.go`). **Slices 2 and 3 built 2026-12-03**: G1 `${home}`/`${home_sq}` (`internal/agentcfg/builtin.go`, `internal/render/surface.go`, `internal/entrypoint/prism.go`), G2 `remove_matching` (`internal/packdecl/contributes.go`, `internal/agentcfg/listcontrib.go`), G5 agent-owned surfaces (`packs/codex/pack.toml` `codex/hooks`, `packs/agy/pack.toml` `agy/hooks`, `packs/opencode/pack.toml` `opencode/cli`), G6 `host_only`/`jail_only` (`internal/packdecl/contributes.go`, `internal/packoverlay/packoverlay.go`, `internal/cli/run/packfiles.go`), and all 7 covered agents / 9 vendored v0.9.5 assets in `packs/herdr/` + `scripts/refresh-herdr-pack.sh` + `internal/cli/check/section_herdr.go` (verified 7/7 current with zero diff against the real `herdr 0.9.5` binary). Slice 4 (C2) and the harvest fallback remain gated on real-herdr measurements. [OQ-HR5](#OQ-HR5),
 [OQ-HR6](#OQ-HR6), [OQ-HR7](#OQ-HR7) and [OQ-HR9](#OQ-HR9) are settled 2026-12-02 as designer
 decisions [HAI-D9](#HAI-D9)–[HAI-D12](#HAI-D12) (reversible by the owner). Original evidence
 2026-11-26: herdr `v0.9.5` (the latest release on 2026-11-26 per
@@ -391,6 +391,19 @@ and herdr are Apache-2.0 (`packs/herdr/LICENSE`), `pack lint` accepts `files` cl
 agent's directory and marks `provenance` as claimed (`internal/cli/pack.go`), and the scheduled
 informational CI drift job remains a light follow-up. The real-herdr human check (`yolo host -- pi`
 in a herdr pane) remains on the [unmeasured list](#11-what-is-unmeasured).
+
+**Slices 2–3 status (built 2026-12-03).** Hook-only agents (`claude`, `codex`, `copilot`, `agy`)
+and the remaining state-authority extensions (`omp`, `opencode`) are built and vendored at
+`v0.9.5` in `packs/herdr/` (9 files total, with the 4 hook scripts registered in
+`packs/executables.txt`). Core capabilities G1 (`${home}` / `${home_sq}` single-quote escaping),
+G2 (`remove_matching` pattern removal), G5 (`codex/hooks`, `agy/hooks`, `opencode/cli` surfaces),
+and G6 (`host_only` / `jail_only` notch gates) are wired through `packdecl`, `agentcfg`,
+`packoverlay`, `render`, `entrypoint`, `run`, and `check`, with call-site tests in
+`internal/agentcfg/herdr_g1_g2_test.go`, `internal/entrypoint/herdr_slices_test.go`,
+`internal/cli/run/herdrhint_test.go`, and `internal/cli/check/section_herdr_test.go`. Running
+`herdrProbeReport` against the real `herdr 0.9.5` binary with all 7 agent packs selected passed
+7/7 `current` with zero diffs (using `PI_CONFIG_DIR=$HOME/.oh-omp` so `herdr` probes `omp` at
+yolo's `.oh-omp/agent/extensions/` path).
 
 ## 9. Not pursued by ruling
 

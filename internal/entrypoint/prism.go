@@ -351,9 +351,11 @@ func (c *surfaceContribs) leafClears() []string {
 	return c.hostLeafClears
 }
 
-// contribsFor is one surface's contributions out of the collected set.
-func contribsFor(set *packoverlay.OverlaySet, agent, name string) *surfaceContribs {
-	ov, ls := set.For(agent, name), set.ListsFor(agent, name)
+// contribsFor is one surface's contributions out of the collected set, with ${home} and
+// ${home_sq} resolved against home (G1).
+func contribsFor(set *packoverlay.OverlaySet, agent, name, home string) *surfaceContribs {
+	ov := agentcfg.SubstituteHomeOverlays(set.For(agent, name), home)
+	ls := agentcfg.SubstituteHomeLists(set.ListsFor(agent, name), home)
 	if len(ov) == 0 && len(ls) == 0 {
 		return nil
 	}

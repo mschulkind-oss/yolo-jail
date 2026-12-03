@@ -62,9 +62,11 @@ func TestEmbeddedPackSurfacesDecode(t *testing.T) {
 	// muse-code's trust is the ~/.config/muse/trust.json store whose `${workspace}` entry
 	// pre-answers the interactive "Do you trust this workspace?" dialog — packs/muse-code
 	// comments the proven shape at the declaration site.
+	// codex/hooks, agy/hooks, and opencode/cli are the G5 agent-owned surfaces added for
+	// docs/design/herdr-agent-integration.md slices 2–3.
 	// A drop here means a pack lost a surface in translation.
-	if total != 23 {
-		t.Errorf("official packs declare %d surfaces, want 23", total)
+	if total != 26 {
+		t.Errorf("official packs declare %d surfaces, want 26", total)
 	}
 }
 

@@ -36,6 +36,7 @@ config = [{ defaults = { mcpServers = {} }, mode = "computed", name = "mcp", pat
 config = [
   { defaults = { statusLine = { command = "yolo internal footer --agent agy --login 'Google AI subscription' --template 'yolo: {yolo.billing} · {yolo.setup}'", stack_with_default = true, type = "command" } }, name = "settings", path = "~/.gemini/antigravity-cli/settings.json" },
   { name = "onboarding", path = "~/.gemini/antigravity-cli/cache/onboarding.json" },
+  { name = "hooks", path = "~/.gemini/config/hooks.json" },
 ]
 
 [[autonomy]]

@@ -1,13 +1,128 @@
 name = "herdr"
-description = "herdr (https://herdr.dev) per-agent integrations, vendored byte-for-byte from a pinned herdr release (provenance.json). Renders identically on the host (under host_management = \"own\") and in jails; every extension is inert outside a herdr pane (HERDR_ENV=1). Opt in with `yolo pack add herdr`."
+description = "herdr (https://herdr.dev) per-agent integrations, vendored byte-for-byte from a pinned herdr release (provenance.json). State-authority extensions (pi, omp, opencode) render identically on the host (under host_management = \"own\") and in jails, inert outside a herdr pane (HERDR_ENV=1). Hook-only agents (claude, codex, copilot, agy) render on the host only (HAI-D11), while jails strip any host-imported Claude herdr hook (HAI-D6). Opt in with `yolo pack add herdr`."
 
 # docs/design/herdr-agent-integration.md (HAI-D1..HAI-D12).
-# Slice 1 delivers pi's state-authority extension at herdr's exact home path, gated on `pi`
-# being selected (G3) so selecting `herdr` without `pi` writes nothing and creates no
-# `~/.pi/` directory. Provenance enables G4 adoption, newer-marker preservation (HAI-D3),
-# and pristine-older archive-and-replace (HAI-D12).
+# Every file is gated on its owning agent pack via `when_pack` (G3) so selecting `herdr`
+# without a covered agent pack writes nothing and creates no agent directory.
+# `provenance` enables G4 adoption, newer-marker preservation (HAI-D3), and pristine-older
+# archive-and-replace (HAI-D12).
+
+# --- State-authority extensions (host and jail; inert without HERDR_ENV=1) ---
+
 [[files]]
 from = "files/pi/herdr-agent-state.ts"
 into = ".pi/agent/extensions/herdr-agent-state.ts"
 when_pack = "pi"
 provenance = "provenance.json"
+
+[[files]]
+from = "files/omp/herdr-omp-agent-state.ts"
+into = ".oh-omp/agent/extensions/herdr-omp-agent-state.ts"
+when_pack = "omp"
+provenance = "provenance.json"
+
+[[files]]
+from = "files/opencode/plugins/herdr-agent-state.js"
+into = ".config/opencode/plugins/herdr-agent-state.js"
+when_pack = "opencode"
+provenance = "provenance.json"
+
+[[files]]
+from = "files/opencode/herdr-tui-session.js"
+into = ".config/opencode/herdr-tui-session.js"
+when_pack = "opencode"
+provenance = "provenance.json"
+
+[[files]]
+from = "files/opencode/herdr-opencode/tui.js"
+into = ".config/opencode/herdr-opencode/tui.js"
+when_pack = "opencode"
+provenance = "provenance.json"
+
+[[config_list]]
+surface = "opencode/tui"
+path = "/plugin"
+when_pack = "opencode"
+add = ["./herdr-tui-session.js"]
+
+[[config_list]]
+surface = "opencode/cli"
+path = "/plugins"
+when_pack = "opencode"
+add = ["./herdr-opencode"]
+
+# --- Hook-only agents (host-only per HAI-D11; G6) ---
+
+[[files]]
+from = "files/claude/herdr-agent-state.sh"
+into = ".claude/hooks/herdr-agent-state.sh"
+when_pack = "claude"
+host_only = true
+provenance = "provenance.json"
+
+[[config_list]]
+surface = "claude/settings"
+path = "/hooks/SessionStart"
+when_pack = "claude"
+host_only = true
+remove_matching = ["herdr-agent-state"]
+add = [{ matcher = "^(startup|resume|clear|compact|fork)$", hooks = [{ type = "command", command = "bash '${home_sq}/.claude/hooks/herdr-agent-state.sh' session", timeout = 10 }] }]
+
+# In jails, strip any host-imported Claude herdr hook (HAI-D6, HAI-D11; G2).
+[[config_list]]
+surface = "claude/settings"
+path = "/hooks/SessionStart"
+when_pack = "claude"
+jail_only = true
+remove_matching = ["herdr-agent-state"]
+
+[[files]]
+from = "files/codex/herdr-agent-state.sh"
+into = ".codex/herdr-agent-state.sh"
+when_pack = "codex"
+host_only = true
+provenance = "provenance.json"
+
+[[config_list]]
+surface = "codex/hooks"
+path = "/hooks/SessionStart"
+when_pack = "codex"
+host_only = true
+remove_matching = ["herdr-agent-state"]
+add = [{ hooks = [{ type = "command", command = "bash '${home_sq}/.codex/herdr-agent-state.sh' session", timeout = 10 }] }]
+
+[[overlay]]
+surface = "codex/config"
+when_pack = "codex"
+host_only = true
+set.features.hooks = true
+
+[[files]]
+from = "files/copilot/herdr-agent-state.sh"
+into = ".copilot/hooks/herdr-agent-state.sh"
+when_pack = "copilot"
+host_only = true
+provenance = "provenance.json"
+
+[[config_list]]
+surface = "copilot/settings"
+path = "/hooks/SessionStart"
+when_pack = "copilot"
+host_only = true
+remove_matching = ["herdr-agent-state"]
+add = [{ bash = "bash '${home_sq}/.copilot/hooks/herdr-agent-state.sh'", timeoutSec = 10, type = "command" }]
+
+[[files]]
+from = "files/agy/herdr-agent-state.sh"
+into = ".gemini/config/hooks/herdr-agent-state.sh"
+when_pack = "agy"
+host_only = true
+provenance = "provenance.json"
+
+[[config_list]]
+surface = "agy/hooks"
+path = "/herdr/PreInvocation"
+when_pack = "agy"
+host_only = true
+remove_matching = ["herdr-agent-state"]
+add = [{ command = "bash '${home_sq}/.gemini/config/hooks/herdr-agent-state.sh' session", timeout = 10, type = "command" }]

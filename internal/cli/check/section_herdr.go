@@ -13,10 +13,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/manifest"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packoverlay"
+	"github.com/mschulkind-oss/yolo-jail/internal/render"
 )
 
 const herdrProbeTimeout = 10 * time.Second
@@ -123,11 +126,22 @@ func (o *Options) herdrProbeReport(r *reporter, resolved []*packload.Pack) {
 			fmt.Sprintf("could not run herdr's installer probe (render into scratch home: %v); your files were not touched.", err))
 		return
 	}
+	// Render every surface targeted by herdrPack's config-list / config-overlay contributions
+	// into scratch via render.Host(...).Compose (pure, writes nothing outside scratch).
+	if err := renderHerdrProbeSurfaces(resolved, herdrPack, scratch); err != nil {
+		r.warn("herdr pack: installer probe inconclusive",
+			fmt.Sprintf("could not run herdr's installer probe (render surfaces into scratch home: %v); your files were not touched.", err))
+		return
+	}
 	// Make rendered files writable in the scratch home so herdr's installer can overwrite
-	// them if it wants to (host renderer sets 0444 to mirror :ro mounts).
+	// them if it wants to (host renderer sets 0444/0555 to mirror :ro mounts).
 	_ = filepath.WalkDir(scratch, func(p string, d fs.DirEntry, werr error) error {
 		if werr == nil && !d.IsDir() {
-			_ = os.Chmod(p, 0o644)
+			if strings.HasSuffix(p, ".sh") {
+				_ = os.Chmod(p, 0o755)
+			} else {
+				_ = os.Chmod(p, 0o644)
+			}
 		}
 		return nil
 	})
@@ -142,6 +156,7 @@ func (o *Options) herdrProbeReport(r *reporter, resolved []*packload.Pack) {
 	probeEnv := []string{
 		"HOME=" + scratch,
 		"PI_CODING_AGENT_DIR=",
+		"PI_CONFIG_DIR=" + filepath.Join(scratch, ".oh-omp"),
 		"CLAUDE_CONFIG_DIR=",
 		"CODEX_HOME=",
 		"COPILOT_HOME=",
@@ -279,4 +294,58 @@ func diffTreeSnapshots(before, after map[string]string) []string {
 	}
 	sort.Strings(diffs)
 	return diffs
+}
+
+// renderHerdrProbeSurfaces composes every config surface targeted by herdrPack's
+// config-list or config-overlay contributions into scratch using the pure host Target.Compose
+// path (writing nothing outside scratch).
+func renderHerdrProbeSurfaces(resolved []*packload.Pack, herdrPack *packload.Pack, scratch string) error {
+	targets := map[manifest.SurfaceKey]bool{}
+	for _, cl := range herdrPack.Decl.ConfigListContributions() {
+		if key, err := manifest.ParseSurfaceID(cl.Surface); err == nil {
+			targets[key] = true
+		}
+	}
+	for _, ov := range herdrPack.Decl.ConfigOverlayContributions() {
+		if key, err := manifest.ParseSurfaceID(ov.Surface); err == nil {
+			targets[key] = true
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	target := render.Host(scratch, nil, render.OwnershipOwn)
+	autonomy := target.Profile().AgentAutonomy
+	overlays := packoverlay.Collect(resolved, autonomy, nil)
+	for _, p := range resolved {
+		if p == nil || p.Decl == nil {
+			continue
+		}
+		surfaces, _ := p.SurfacesFor(autonomy)
+		for _, s := range surfaces {
+			if !targets[s.Key()] {
+				continue
+			}
+			ovs := overlays.For(s.Agent, s.Name)
+			lists := overlays.ListsFor(s.Agent, s.Name)
+			if len(ovs) == 0 && len(lists) == 0 {
+				continue
+			}
+			s, res, err := target.Compose(s, render.Layers{
+				Overlays: ovs,
+				Lists:    lists,
+			})
+			if err != nil {
+				return fmt.Errorf("%s/%s: %w", s.Agent, s.Name, err)
+			}
+			dest := target.SurfacePath(s)
+			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(dest, res.Encoded, 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

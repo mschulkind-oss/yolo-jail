@@ -756,6 +756,11 @@ type Contribution struct {
 	Path   string          `json:"path,omitempty"`
 	Add    json.RawMessage `json:"add,omitempty"`
 	Remove json.RawMessage `json:"remove,omitempty"`
+	// RemoveMatching deletes every array element that contains any of these non-empty
+	// substrings in a string value (G2, docs/design/herdr-agent-integration.md §4.2).
+	// Applied before `add` alongside `remove`; an element equal to one of `add` is kept
+	// in place so an already-canonical entry does not reorder. `config-list` only.
+	RemoveMatching []string `json:"remove_matching,omitempty"`
 
 	// --- models (docs/design/model-lists-and-pickers.md §7, OQ-BR12; models.go) ---
 	// A `models` contribution shapes the model list of the provider its `provider` field
@@ -773,12 +778,19 @@ type Contribution struct {
 	Host string `json:"host,omitempty"` // reads-host: the host-home-relative file; mount: the host-home-relative dir/file
 
 	// --- env ---
-	// JailOnly withholds this env contribution from unconfined `yolo host` launches.
-	// Use it for variables adapting a program to confinement, such as terminal-mediated
-	// clipboard copying when the jail cannot access the host's native clipboard.
-	// It applies to both unconditional and profile/platform-gated env contributions, and is
-	// refused on a private program env (`bin`), which only a jail launch delivers anyway.
+	// JailOnly withholds this contribution from unconfined `yolo host` launches.
+	// Allowed on `env`, `directory`, and `config-list`.
+	// On `env`, use it for variables adapting a program to confinement, such as
+	// terminal-mediated clipboard copying when the jail cannot access the host's native
+	// clipboard. It applies to both unconditional and profile/platform-gated env
+	// contributions, and is refused on a private program env (`bin`), which only a jail
+	// launch delivers anyway.
 	JailOnly bool `json:"jail_only,omitempty"`
+	// HostOnly withholds this contribution from confined notches (container jails and
+	// macos-user), rendering it only on the host (`yolo host apply` / host render).
+	// Allowed on `files`, `config-list`, and `config-overlay` (G6,
+	// docs/design/herdr-agent-integration.md §4.2, HAI-D11).
+	HostOnly bool `json:"host_only,omitempty"`
 	// Vars is a static map of environment variables the pack sets in the jail. Values
 	// are literal strings only — no secrets, no host references — so an env contribution
 	// never reads the host and is honored regardless of origin. The one interpolation is
@@ -2978,6 +2990,10 @@ type ConfigOverlay struct {
 	// Posture is empty for a config-overlay contribution and otherwise identifies the
 	// selected autonomy half whose surface row yielded this posture overlay.
 	Posture Posture
+	// HostOnly withholds a config-overlay contribution from confined notches (G6).
+	HostOnly bool
+	// WhenPack gates this config-overlay on the named pack being selected (G3).
+	WhenPack string
 	// Origin, Location and Replace retain format-specific composition metadata. For a
 	// posture overlay, Location identifies that nested config array row rather than only
 	// the enclosing autonomy declaration.
@@ -3002,7 +3018,7 @@ func (m *Manifest) ConfigOverlayContributions() []ConfigOverlay {
 	for _, c := range m.Contributions() {
 		if c.Kind == KindConfigOverlay {
 			out = append(out, ConfigOverlay{Surface: c.Surface, Profile: c.Profile, Config: append(json.RawMessage(nil), c.Raw...),
-				Origin: c.Origin, Location: c.Location, Replace: c.Replace})
+				HostOnly: c.HostOnly, WhenPack: c.WhenPack, Origin: c.Origin, Location: c.Location, Replace: c.Replace})
 		}
 	}
 	return out
@@ -3034,7 +3050,7 @@ func (m *Manifest) OverlayContributions() []ConfigOverlay {
 		switch c.Kind {
 		case KindConfigOverlay:
 			out = append(out, ConfigOverlay{Surface: c.Surface, Profile: c.Profile, Config: append(json.RawMessage(nil), c.Raw...),
-				Origin: c.Origin, Location: c.Location, Replace: c.Replace})
+				HostOnly: c.HostOnly, WhenPack: c.WhenPack, Origin: c.Origin, Location: c.Location, Replace: c.Replace})
 		case KindAutonomy:
 			if seenAutonomy {
 				continue
@@ -3100,6 +3116,9 @@ type ConfigList struct {
 	// Remove is the raw `remove` array, validated as `add` is; nil when the contribution
 	// declares none. Always nil for a posture list, which takes `add` only.
 	Remove json.RawMessage
+	// RemoveMatching deletes array elements whose string values contain any of these
+	// substrings (G2). Always nil for a posture list.
+	RemoveMatching []string
 	// Profile is the `profile` gate of a `config-list` contribution, "" for none — keyed on
 	// the target surface's owning agent, as a config-overlay's is. Always "" for a posture
 	// list, whose one gate is the posture.
@@ -3110,6 +3129,12 @@ type ConfigList struct {
 	// ListContributions is the one projection that sets it; ConfigListContributions never
 	// does.
 	Posture Posture
+	// HostOnly withholds this config-list from confined notches (G6).
+	HostOnly bool
+	// JailOnly withholds this config-list from unconfined host renders.
+	JailOnly bool
+	// WhenPack gates this config-list on the named pack being selected (G3).
+	WhenPack string
 }
 
 // ConfigListContributions returns every config-list the pack declares, in declaration
@@ -3123,7 +3148,8 @@ func (m *Manifest) ConfigListContributions() []ConfigList {
 	for _, c := range m.Contributions() {
 		if c.Kind == KindConfigList {
 			out = append(out, ConfigList{Surface: c.Surface, Path: c.Path, Add: c.Add,
-				Remove: c.Remove, Profile: c.Profile})
+				Remove: c.Remove, RemoveMatching: append([]string(nil), c.RemoveMatching...),
+				Profile: c.Profile, HostOnly: c.HostOnly, JailOnly: c.JailOnly, WhenPack: c.WhenPack})
 		}
 	}
 	return out
@@ -3151,7 +3177,8 @@ func (m *Manifest) ListContributions() []ConfigList {
 		switch c.Kind {
 		case KindConfigList:
 			out = append(out, ConfigList{Surface: c.Surface, Path: c.Path, Add: c.Add,
-				Remove: c.Remove, Profile: c.Profile})
+				Remove: c.Remove, RemoveMatching: append([]string(nil), c.RemoveMatching...),
+				Profile: c.Profile, HostOnly: c.HostOnly, JailOnly: c.JailOnly, WhenPack: c.WhenPack})
 		case KindAutonomy:
 			if seenAutonomy {
 				continue
@@ -4654,10 +4681,24 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	// on a content kind is a declaration that silently governs nothing.
 	// `served_by` is env's alone, refused in `profile`'s position and for its reason: the only
 	// consumer is the env fold's served-at-this-notch filter.
-	if c.JailOnly && c.Kind != KindEnv && c.Kind != KindDirectory {
+	if c.JailOnly && c.Kind != KindEnv && c.Kind != KindDirectory && c.Kind != KindConfigList {
 		problems = append(problems, fmt.Sprintf(
-			"%s: kind %q does not take \"jail_only\" — declare it on an \"env\" or \"directory\" contribution instead",
+			"%s: kind %q does not take \"jail_only\" — declare it on an \"env\", \"directory\", or \"config-list\" contribution instead",
 			label, c.Kind))
+	}
+	if c.HostOnly {
+		switch {
+		case c.Kind != KindFiles && c.Kind != KindConfigList && c.Kind != KindConfigOverlay:
+			problems = append(problems, fmt.Sprintf(
+				"%s: kind %q does not take \"host_only\" — declare it on a \"files\", \"config-list\", or \"config-overlay\" contribution instead",
+				label, c.Kind))
+		case c.Kind == KindFiles && c.Agent != "":
+			problems = append(problems, fmt.Sprintf(
+				"%s: a files DESTINATION (agent %q) does not take \"host_only\"", label, c.Agent))
+		case c.JailOnly:
+			problems = append(problems, fmt.Sprintf(
+				"%s: \"host_only\" and \"jail_only\" cannot both be true on the same contribution", label))
+		}
 	}
 	if c.ServedBy != "" && c.Kind != KindEnv {
 		problems = append(problems, fmt.Sprintf(
@@ -4843,7 +4884,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 			name string
 			set  bool
 		}{{"path", c.Path != "" && !(c.Kind == KindProgram && c.Via == ViaBrew)}, {"add", len(c.Add) > 0 && c.Kind != KindModels},
-			{"remove", len(c.Remove) > 0}} {
+			{"remove", len(c.Remove) > 0}, {"remove_matching", len(c.RemoveMatching) > 0}} {
 			if !f.set {
 				continue
 			}
@@ -4918,14 +4959,14 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	}
 	if c.WhenPack != "" {
 		switch {
-		case c.Kind != KindFiles:
+		case c.Kind != KindFiles && c.Kind != KindConfigList && c.Kind != KindConfigOverlay:
 			problems = append(problems, fmt.Sprintf(
-				"%s: kind %q does not take \"when_pack\" — owner-gating is read for \"files\" "+
-					"contributions with \"into\" only", label, c.Kind))
-		case c.Agent != "":
+				"%s: kind %q does not take \"when_pack\" — owner-gating is read for \"files\", "+
+					"\"config-list\", and \"config-overlay\" contributions only", label, c.Kind))
+		case c.Kind == KindFiles && c.Agent != "":
 			problems = append(problems, fmt.Sprintf(
 				"%s: a files DESTINATION (agent %q) does not take \"when_pack\"", label, c.Agent))
-		case c.Into == "":
+		case c.Kind == KindFiles && c.Into == "":
 			problems = append(problems, fmt.Sprintf(
 				"%s: \"when_pack\" requires \"into\" — addressed contributions already gate on their "+
 					"target agent's pack", label))
@@ -5523,16 +5564,21 @@ func configListProblems(label string, c Contribution) []string {
 	if c.Path != "" {
 		problems = append(problems, configListPathProblems(label+".path", c.Path)...)
 	}
-	if len(c.Add) == 0 && len(c.Remove) == 0 {
+	if len(c.Add) == 0 && len(c.Remove) == 0 && len(c.RemoveMatching) == 0 {
 		return append(problems, label+": kind \"config-list\" needs \"add\" or \"remove\" "+
-			"(or both) — a JSON array of the entries to append, or of the entries to delete "+
-			"from the array ([] is a declared no-op)")
+			"(or \"remove_matching\") — a JSON array of the entries to append or delete ([] is a declared no-op)")
 	}
 	if len(c.Add) > 0 {
 		problems = append(problems, configListEntriesProblems(label, "add", "append", c.Add)...)
 	}
 	if len(c.Remove) > 0 {
 		problems = append(problems, configListEntriesProblems(label, "remove", "delete", c.Remove)...)
+	}
+	for i, pat := range c.RemoveMatching {
+		if pat == "" {
+			problems = append(problems, fmt.Sprintf(
+				"%s.remove_matching[%d]: pattern must not be empty", label, i))
+		}
 	}
 	return problems
 }

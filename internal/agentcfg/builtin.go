@@ -1,6 +1,10 @@
 package agentcfg
 
-import "github.com/mschulkind-oss/yolo-jail/internal/agentcfg/manifest"
+import (
+	"strings"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/manifest"
+)
 
 // builtin.go holds CORE'S OWN surfaces plus the workspace-placeholder machinery.
 //
@@ -66,6 +70,148 @@ func substituteWorkspaceValue(v any, workspace string) any {
 		out[k] = substituteWorkspaceValue(val, workspace)
 	}
 	return out
+}
+
+// HomePlaceholder and HomeSingleQuotedPlaceholder are the per-notch absolute-home tokens
+// for config-overlay and config-list string values (G1, docs/design/herdr-agent-integration.md §4.2):
+//   - ${home} expands to the target's absolute home directory (/home/agent in a jail, the
+//     sandbox home under macos-user, the real $HOME on the host).
+//   - ${home_sq} expands to the same path with single quotes escaped for placement inside a
+//     single-quoted shell string (' → '"'"'), matching herdr's `bash '<abs>' session` quoting.
+const (
+	HomePlaceholder             = "${home}"
+	HomeSingleQuotedPlaceholder = "${home_sq}"
+)
+
+// ShellSingleQuoteEscape escapes s for placement inside single quotes in a POSIX shell
+// command, replacing each `'` with `'"'"'` (matching herdr's command.rs quoting).
+func ShellSingleQuoteEscape(s string) string {
+	return strings.ReplaceAll(s, "'", `'"'"'`)
+}
+
+// SubstituteHomeOverlays returns a copy of overlays with ${home} and ${home_sq} replaced
+// inside string values. Returns overlays unchanged when home is empty or no value uses a
+// home placeholder.
+func SubstituteHomeOverlays(overlays []Overlay, home string) []Overlay {
+	if home == "" || len(overlays) == 0 {
+		return overlays
+	}
+	homeSQ := ShellSingleQuoteEscape(home)
+	var out []Overlay
+	for i, ov := range overlays {
+		replaced, changed := substituteHomeValue(ov.Data, home, homeSQ)
+		if !changed {
+			if out != nil {
+				out = append(out, ov)
+			}
+			continue
+		}
+		if out == nil {
+			out = make([]Overlay, 0, len(overlays))
+			out = append(out, overlays[:i]...)
+		}
+		ov.Data = replaced
+		out = append(out, ov)
+	}
+	if out == nil {
+		return overlays
+	}
+	return out
+}
+
+// SubstituteHomeLists returns a copy of lists with ${home} and ${home_sq} replaced inside
+// string values of Add and Remove entries. Returns lists unchanged when home is empty or
+// no entry uses a home placeholder.
+func SubstituteHomeLists(lists []ListContribution, home string) []ListContribution {
+	if home == "" || len(lists) == 0 {
+		return lists
+	}
+	homeSQ := ShellSingleQuoteEscape(home)
+	var out []ListContribution
+	for i, l := range lists {
+		addV, addCh := substituteHomeSlice(l.Add, home, homeSQ)
+		remV, remCh := substituteHomeSlice(l.Remove, home, homeSQ)
+		if !addCh && !remCh {
+			if out != nil {
+				out = append(out, l)
+			}
+			continue
+		}
+		if out == nil {
+			out = make([]ListContribution, 0, len(lists))
+			out = append(out, lists[:i]...)
+		}
+		l.Add = addV
+		l.Remove = remV
+		out = append(out, l)
+	}
+	if out == nil {
+		return lists
+	}
+	return out
+}
+
+func substituteHomeSlice(in []any, home, homeSQ string) ([]any, bool) {
+	if len(in) == 0 {
+		return in, false
+	}
+	var out []any
+	for i, elem := range in {
+		replaced, changed := substituteHomeValue(elem, home, homeSQ)
+		if !changed {
+			if out != nil {
+				out = append(out, elem)
+			}
+			continue
+		}
+		if out == nil {
+			out = make([]any, 0, len(in))
+			out = append(out, in[:i]...)
+		}
+		out = append(out, replaced)
+	}
+	if out == nil {
+		return in, false
+	}
+	return out, true
+}
+
+func substituteHomeValue(v any, home, homeSQ string) (any, bool) {
+	switch x := v.(type) {
+	case string:
+		if !strings.Contains(x, HomePlaceholder) && !strings.Contains(x, HomeSingleQuotedPlaceholder) {
+			return x, false
+		}
+		y := strings.ReplaceAll(x, HomeSingleQuotedPlaceholder, homeSQ)
+		y = strings.ReplaceAll(y, HomePlaceholder, home)
+		return y, y != x
+	case []any:
+		return substituteHomeSlice(x, home, homeSQ)
+	case map[string]any:
+		var out map[string]any
+		for k, val := range x {
+			replaced, changed := substituteHomeValue(val, home, homeSQ)
+			if !changed {
+				if out != nil {
+					out[k] = val
+				}
+				continue
+			}
+			if out == nil {
+				out = make(map[string]any, len(x))
+				for k2, v2 := range x {
+					out[k2] = v2
+				}
+			}
+			out[k] = replaced
+		}
+		if out == nil {
+			return x, false
+		}
+		return out, true
+	default:
+		return v, false
+	}
 }
 
 // miseConfig is the global mise config surface (~/.config/mise/config.toml) —

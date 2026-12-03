@@ -142,9 +142,9 @@ func (t Target) Compose(s manifest.Surface, l Layers) (manifest.Surface, *agentc
 	res, err := agentcfg.Compose(agentcfg.Inputs{
 		Surface:   s,
 		HostBytes: l.HostBytes,
-		Overlays:  l.Overlays,
+		Overlays:  agentcfg.SubstituteHomeOverlays(l.Overlays, t.Home),
 		Computed:  l.Computed,
-		Lists:     l.Lists,
+		Lists:     agentcfg.SubstituteHomeLists(l.Lists, t.Home),
 
 		ComputedInFull: l.ComputedInFull,
 	})
@@ -168,9 +168,9 @@ func (t Target) ComposeStateful(s manifest.Surface, l Layers, st State) (manifes
 		Base: agentcfg.Inputs{
 			Surface:   s,
 			HostBytes: l.HostBytes,
-			Overlays:  l.Overlays,
+			Overlays:  agentcfg.SubstituteHomeOverlays(l.Overlays, t.Home),
 			Computed:  l.Computed,
-			Lists:     l.Lists,
+			Lists:     agentcfg.SubstituteHomeLists(l.Lists, t.Home),
 
 			ComputedInFull: l.ComputedInFull,
 		},

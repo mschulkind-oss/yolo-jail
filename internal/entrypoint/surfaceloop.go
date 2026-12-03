@@ -71,7 +71,7 @@ func planPackSurfaces(e *Env, p *packload.Pack, overlays *packoverlay.OverlaySet
 	byKey := make(map[manifest.SurfaceKey]int, len(surfaces))
 	for i, s := range surfaces {
 		byKey[s.Key()] = i
-		pl := planSurface(e, p, s, contribsFor(overlays, s.Agent, s.Name))
+		pl := planSurface(e, p, s, contribsFor(overlays, s.Agent, s.Name, e.Home))
 		if c := s.WhenListed; c != nil {
 			if j, ok := byKey[c.Key()]; ok && j < i {
 				named := surfaces[j]

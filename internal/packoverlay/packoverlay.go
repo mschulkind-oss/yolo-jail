@@ -285,7 +285,9 @@ func Collect(packs []*packload.Pack, autonomy bool, activeProfiles map[string][]
 	owners := map[manifest.SurfaceKey]string{}
 	ownerSurface := map[manifest.SurfaceKey]manifest.Surface{}
 	ownKeys := map[*packload.Pack]map[manifest.SurfaceKey]bool{}
+	selectedPacks := map[string]bool{}
 	for _, p := range packs {
+		selectedPacks[p.Name] = true
 		surfaces, _ := p.SurfacesFor(autonomy)
 		ownKeys[p] = map[manifest.SurfaceKey]bool{}
 		for _, s := range surfaces {
@@ -382,6 +384,15 @@ func Collect(packs []*packload.Pack, autonomy bool, activeProfiles map[string][]
 					continue
 				}
 			}
+			// THE NOTCH AND OWNER-PACK GATES (G6, G3): after body decode (so malformed bodies
+			// are reported at every notch) and before the owner check (so gated-off entries are
+			// clean skips, never orphans).
+			if ov.HostOnly && autonomy {
+				continue
+			}
+			if ov.WhenPack != "" && !selectedPacks[ov.WhenPack] {
+				continue
+			}
 			// The PROFILE GATE, after the body decode and before the owner check, and both
 			// positions are load-bearing. A malformed body is the AUTHOR's mistake and is
 			// reported whatever the launch selected — an overlay that renders only under
@@ -476,10 +487,17 @@ func Collect(packs []*packload.Pack, autonomy bool, activeProfiles map[string][]
 				set.Problems = append(set.Problems, "pack "+p.Name+": "+what+": "+err.Error())
 				continue
 			}
-			list, err := agentcfg.NewListEdit(p.Name, cl.Path, cl.Add, cl.Remove)
+			list, err := agentcfg.NewListEditMatching(p.Name, cl.Path, cl.Add, cl.Remove, cl.RemoveMatching)
 			if err != nil {
 				set.Problems = append(set.Problems, "pack "+p.Name+": "+what+" on "+
 					cl.Surface+": "+err.Error())
+				continue
+			}
+			// THE NOTCH AND OWNER-PACK GATES (G6, G3): after decode, before owner check.
+			if (cl.HostOnly && autonomy) || (cl.JailOnly && !autonomy) {
+				continue
+			}
+			if cl.WhenPack != "" && !selectedPacks[cl.WhenPack] {
 				continue
 			}
 			// THE POSTURE GATE, after the decode and before the owner check — the profile

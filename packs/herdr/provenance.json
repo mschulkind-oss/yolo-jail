@@ -9,6 +9,54 @@
       "into": ".pi/agent/extensions/herdr-agent-state.ts",
       "sha256": "2c5272d732b475bbf91a027203b1f98d25fe43d2c1402530a442b288aeaca1e4",
       "marker": 9
+    },
+    "files/omp/herdr-omp-agent-state.ts": {
+      "agent": "omp",
+      "into": ".oh-omp/agent/extensions/herdr-omp-agent-state.ts",
+      "sha256": "e3c650752bb9c2eb8bc1eecc9ce845c27434f6b7331af161353dd06ca6de48b7",
+      "marker": 10
+    },
+    "files/claude/herdr-agent-state.sh": {
+      "agent": "claude",
+      "into": ".claude/hooks/herdr-agent-state.sh",
+      "sha256": "7a7b3a7150dde3e440d62ee339361ff36a14f1d6b707f2cd7d33831e5718634e",
+      "marker": 11
+    },
+    "files/codex/herdr-agent-state.sh": {
+      "agent": "codex",
+      "into": ".codex/herdr-agent-state.sh",
+      "sha256": "c34709efe76f4d83614b47f5b3f5880b621a0f53bf96022393db0d4686b29340",
+      "marker": 10
+    },
+    "files/copilot/herdr-agent-state.sh": {
+      "agent": "copilot",
+      "into": ".copilot/hooks/herdr-agent-state.sh",
+      "sha256": "8e0a5b790a082c405a999b558dabf83fcfe6071596caa6c921fd2a39fd81e222",
+      "marker": 4
+    },
+    "files/opencode/plugins/herdr-agent-state.js": {
+      "agent": "opencode",
+      "into": ".config/opencode/plugins/herdr-agent-state.js",
+      "sha256": "f70a7d2193f4a9409838b078acee5a35f72f0925af08f63c142ec9cbf0ba5fcd",
+      "marker": 13
+    },
+    "files/opencode/herdr-tui-session.js": {
+      "agent": "opencode",
+      "into": ".config/opencode/herdr-tui-session.js",
+      "sha256": "50659d47db3cf4e7de3028e56f2666a656efaaddc24711b72f5b6baa9f99c5d3",
+      "marker": 13
+    },
+    "files/opencode/herdr-opencode/tui.js": {
+      "agent": "opencode",
+      "into": ".config/opencode/herdr-opencode/tui.js",
+      "sha256": "a70a9d9de68d24e92e68ceb658e535b59ac55eddbef711888e02c2773c0f9cce",
+      "marker": 13
+    },
+    "files/agy/herdr-agent-state.sh": {
+      "agent": "antigravity-cli",
+      "into": ".gemini/config/hooks/herdr-agent-state.sh",
+      "sha256": "d0932aeddeed3e46c2462f15e6b0ce9da11ae031fc9ded50b0fc2f6f8fe15009",
+      "marker": 4
     }
   }
 }

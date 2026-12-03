@@ -288,6 +288,7 @@ project_dirs = [".opencode/skills", ".claude/skills", ".agents/skills"]
 config = [
   { defaults = { "$schema" = "https://opencode.ai/config.json" }, name = "config", path = "~/.config/opencode/opencode.json", retireOnFirstRender = ["yolo-managed-mcp-servers.json"] },
   { defaults = { plugin = ["./yolo/footer.js"] }, name = "tui", path = "~/.config/opencode/tui.jsonc" },
+  { name = "cli", path = "~/.config/opencode/cli.json" },
 ]
 
 [[autonomy]]
