@@ -13,7 +13,7 @@ then ran the same day ([results](#mac-results-2026-10-30)). It answers the owner
 [yolo-jail #65](https://github.com/mschulkind-oss/yolo-jail/issues/65) before the ruling
 [MT-D7](../design/macos-native-tls.md#decision-ledger) is made final. It builds on, and does not
 repeat, the [SecurityServer audit](../design/macos-native-tls.md#mac-evidence-boundary), the
-[Copilot TLS research](copilot-native-networking.md), the
+[Copilot TLS reference](../reference/copilot-native-networking.md), the
 [exposure-by-program table](macos-keychain-exposure-by-program.md) and the
 [token-storage measurement](copilot-token-storage.md).
 
@@ -222,7 +222,7 @@ shipped boundary, independent of Copilot.
 - **No TLS-backend selector exists** in 1.0.105: every `COPILOT_*` name was listed **[B]**,
   confirming the [Mac evidence, Copilot static](../design/macos-native-tls.md#mac-evidence-copilot-static).
 - **An HTTP proxy does not help.** `HTTPS_PROXY` opens a CONNECT tunnel, so the client still runs
-  TLS ([networking research](copilot-native-networking.md#answer-and-boundary)) **[I]**.
+  TLS ([networking reference](../reference/copilot-native-networking.md#answer-and-boundary)) **[I]**.
 - **Plain-HTTP endpoints exist and are documented:**
   - **c1, BYOK.** `COPILOT_PROVIDER_BASE_URL` selects a custom model provider, and "GitHub
     authentication is not required". `COPILOT_OFFLINE=true` then "skips all network access:

@@ -32,7 +32,7 @@ miss login-keychain CAs; documented). **Ruled 2026-10-29:** [MT-D7](#decision-le
 
 **Reads with:** [`provisioner-sets.md`](provisioner-sets.md) (the CA trust rulings, PS-D10 and
 PS-D14), [`macos-user-model.md`](macos-user-model.md) (the profile and its keychain promise),
-[`copilot-native-networking.md`](../research/copilot-native-networking.md) (yolo's native TLS controls and bounded Copilot/Safehouse comparison),
+[`copilot-native-networking.md`](../reference/copilot-native-networking.md) (yolo's native TLS controls and bounded Copilot/Safehouse comparison),
 [`copilot-keychain-boundary.md`](../research/copilot-keychain-boundary.md) (2026-10-30 Copilot runtime witnesses W0–W8 and 2026-11-03 #65 ruling), and
 [`macos-keychain-exposure-by-program.md`](../research/macos-keychain-exposure-by-program.md) ([OQ-MT12](#OQ-MT12) keychain exposure research).
 

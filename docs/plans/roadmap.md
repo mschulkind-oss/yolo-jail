@@ -345,7 +345,8 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     step and the Mac witnesses of slices 11d to 11f, after which the Mac default moves to `seatbelt-self` when the owner calls the Seatbelt path ready;
     [the account mode](../design/macos-user-model.md)'s remaining slices and witnesses (its shared `/tmp`, [W-TMP1](../design/macos-user-model-plan.md#W-TMP1), passed 2026-11-24); [the Seatbelt profile's disclosure on a
     real launch](../research/agent-safehouse.md); [the keychain witness
-    W-KC5](../design/keychain-from-a-jail.md); [the native TLS witnesses](../design/macos-native-tls.md);
+    W-KC5](../design/keychain-from-a-jail.md); [the native TLS witnesses](../design/macos-native-tls.md)
+    ([Copilot native TLS reference](../reference/copilot-native-networking.md#next-native-verification-not-run-here));
     [the provisioner's Mac confirmations](../design/provisioner-sets.md), before its nix closure is built;
     [a pack's own tool built from its tree](../design/pack-buildable-programs.md), which fails under run-as-you mode;
     [JD-10's guest pack-tree cases](../reference/macos-user-provisioning.md#JD-10) a native run has not yet shown;

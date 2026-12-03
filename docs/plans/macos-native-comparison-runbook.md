@@ -9,7 +9,7 @@ summary: "Copy-pastable commands and decisive outputs for every outstanding nati
 
 # Synthetic native macOS comparison
 
-**Preparation only, written 2026-10-29 against `e66398b09c0571a98927b6b9eb5256a480ae4dac`; no Mac execution.** The [D159 SecurityServer audit](../design/macos-native-tls.md#mac-evidence-boundary) is existing evidence against yolo `d159a57f0`, not a rerun and not proof for another build. The [native TLS design](../design/macos-native-tls.md#mac-side-follow-up--audit-the-securityserver-boundary) and [Copilot networking research](../research/copilot-native-networking.md) own the behavior and source provenance.
+**Preparation only, written 2026-10-29 against `e66398b09c0571a98927b6b9eb5256a480ae4dac`; no Mac execution.** The [D159 SecurityServer audit](../design/macos-native-tls.md#mac-evidence-boundary) is existing evidence against yolo `d159a57f0`, not a rerun and not proof for another build. The [native TLS design](../design/macos-native-tls.md#mac-side-follow-up--audit-the-securityserver-boundary) and [Copilot networking reference](../reference/copilot-native-networking.md) own the behavior and source provenance.
 
 ## Scope and stop conditions
 
