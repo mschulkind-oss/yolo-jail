@@ -151,7 +151,10 @@ tells you which one it used:
   stale.
 - **Local commits you have not pushed**: your local branch builds, and yolo counts the unpushed commits.
 - **Your branch and the remote's have diverged**: your local branch builds, with a warning that names both
-  commits. If you rebased, push with `git -C <repo> push --force-with-lease -- origin <branch>`.
+  commits and the local commits the remote lacks. If every one of your local commits already exists on the remote
+  in rebased form, the remote's branch builds instead, and yolo names `git -C <repo> branch -f -- <branch>
+  origin/<branch>` to reset yours. yolo offers `git -C <repo> push --force-with-lease -- origin <branch>` only
+  when your branch holds every commit the remote has.
 - **The fetch fails** (offline, no credentials, or it takes too long): yolo still builds, from your local
   branch if there is one. It says the branch is not verified, when it last fetched, and the `git fetch` to
   run yourself. Once you have run it, the next launch builds what you fetched.

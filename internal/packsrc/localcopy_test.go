@@ -123,7 +123,7 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 				commitFile(t, f.clone, "mine.md", "mine")
 				return f.source, f.clone
 			},
-			lines: []string{"diverged from origin", "1 unpushed", "1 behind", "if you rebased: git -C %Q push --force-with-lease -- origin main",
+			lines: []string{"diverged from origin", "1 unpushed", "1 behind", "only in the clone: ",
 				"if origin is the newer side: git -C %Q reset --hard origin/main"}},
 		{name: "origin rewritten, clone was once origin's tip", copy: CopyOrigin, warn: true, rel: "rewritten",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {

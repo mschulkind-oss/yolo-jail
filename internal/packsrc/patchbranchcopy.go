@@ -20,8 +20,11 @@ package packsrc
 //     and the local branch is said to be stale. Ahead: the local branch, with its unpushed commits counted.
 //     Diverged: the local branch, warned loudly with both commits and counts and the push that repairs a
 //     rebase; unless the local tip WAS ONCE the remote's (the checkout's reflog of its tracking ref, or yolo's
-//     own record of fetched tips: patchbranchtips.go), when the remote was rewritten elsewhere, nothing local is
-//     unpushed, the remote tip builds and the line names `git branch -f` (PF-D99, 2026-11-27). A fetch that failed never refuses: the local branch, else the newer (by ancestry; diverged, the
+//     own record of fetched tips: patchbranchtips.go), or every local-only commit has a `git patch-id --stable`
+//     equivalent among the remote-only ones (patchequiv.go), when the remote was rewritten elsewhere, nothing
+//     local is unpushed, the remote tip builds and the line names `git branch -f` (PF-D99, 2026-11-27 and
+//     2026-12-03). Otherwise the line names the unique local commits and offers `--force-with-lease` only when
+//     every remote-only commit is patch-equivalent to a local one. A fetch that failed never refuses: the local branch, else the newer (by ancestry; diverged, the
 //     tracking ref) of the remote tip yolo last fetched and the checkout's own refs/remotes/<remote>/<ref>,
 //     so the `git fetch` the line suggests is what builds next, else the plain order (resolvePatchBranchRef),
 //     said "not verified" with the last good fetch's age and the fetch to run by hand. A fetch that succeeded
@@ -275,6 +278,15 @@ func (s *Store) pickCopy(b budget, c Addr, p *checkoutPlan, mirror string, r *Pa
 		r.Rewritten = true
 		return useRemote()
 	}
+	if r.Verified && ahead > 0 && behind > 0 && !unrelated {
+		// NEVER THE REMOTE'S TIP, but maybe a stale pre-rebase copy: the patch-equivalence witness (PF-D99, 2026-12-03).
+		pe := s.patchEquivalence(b, mirror, remoteRepo, local, remoteTip)
+		if pe.LocalCovered {
+			r.Rewritten, r.ByPatch = true, true
+			return useRemote()
+		}
+		r.Unique, r.UniqueMore, r.PushSafe = pe.Unique, pe.UniqueMore, pe.RemoteCovered
+	}
 	return useLocal()
 }
 
@@ -387,6 +399,11 @@ func (r *PatchBranchResolved) relation() string {
 		return "not on " + r.Remote
 	case r.Local == r.RemoteTip:
 		return "equal to " + r.Remote
+	case r.Rewritten && r.ByPatch:
+		return fmt.Sprintf("local branch is stale, %s was rewritten (every commit of local %s has a patch-equivalent on %s; "+
+			"the rewrite drops %d old %s and adds %d) — `%s` resets it, after you switch off %s if it is checked out",
+			r.Remote, shortCommit(r.Local), r.Remote, r.Ahead, plural(r.Ahead, "commit", "commits"), r.Behind,
+			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "branch", "-f", "--", r.Branch, r.Remote + "/" + r.Branch}), r.Branch)
 	case r.Rewritten:
 		return fmt.Sprintf("local branch is stale, %s was rewritten (local %s was once %s's tip; the rewrite drops %d old %s "+
 			"and adds %d) — `%s` resets it, after you switch off %s if it is checked out", r.Remote, shortCommit(r.Local),
@@ -399,13 +416,25 @@ func (r *PatchBranchResolved) relation() string {
 			shortCommit(r.Local), r.Remote, shortCommit(r.RemoteTip), r.Remote, r.Remote,
 			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "fetch", "--", r.Remote, r.Branch}),
 			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "branch", "-f", "--", r.Branch, r.Remote + "/" + r.Branch}), r.Branch)
-	case r.Diverged():
-		return fmt.Sprintf("diverged from %s: local %s has %d %s %s lacks, %s %s has %d the local branch lacks — "+
-			"if you rebased: `%s`; if %s is the newer side: `%s` (after you switch off %s if it is checked out)",
+	case r.Diverged() && r.PushSafe:
+		// THE LOCAL BRANCH HOLDS ALL THE REMOTE'S WORK, rebased and extended: a push loses none of it.
+		return fmt.Sprintf("diverged from %s: local %s has %d %s %s lacks, %s %s has %d the local branch lacks, each a patch-equivalent "+
+			"of a local commit — if you rebased: `%s`; if %s is the newer side: `%s` (after you switch off %s if it is checked out)",
 			r.Remote, shortCommit(r.Local), r.Ahead, plural(r.Ahead, "commit", "commits"),
 			r.Remote, r.Remote, shortCommit(r.RemoteTip), r.Behind,
 			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "push", "--force-with-lease", "--", r.Remote, r.Branch}),
 			r.Remote,
+			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "branch", "-f", "--", r.Branch, r.Remote + "/" + r.Branch}), r.Branch)
+	case r.Diverged():
+		// A GENUINE DIVERGENCE: each side holds work the other lacks, so no force-push is offered.
+		unique := ""
+		if len(r.Unique) > 0 {
+			unique = " — only on the local branch: " + uniqueWords(r.Unique, r.UniqueMore)
+		}
+		return fmt.Sprintf("diverged from %s: local %s has %d %s %s lacks, %s %s has %d the local branch lacks%s — "+
+			"rebase the local branch onto %s, or, if %s is the newer side: `%s` (after you switch off %s if it is checked out)",
+			r.Remote, shortCommit(r.Local), r.Ahead, plural(r.Ahead, "commit", "commits"),
+			r.Remote, r.Remote, shortCommit(r.RemoteTip), r.Behind, unique, r.Remote, r.Remote,
 			shquote.JoinDisplay([]string{"git", "-C", r.Checkout, "branch", "-f", "--", r.Branch, r.Remote + "/" + r.Branch}), r.Branch)
 	case r.Ahead > 0:
 		return fmt.Sprintf("%d unpushed", r.Ahead)

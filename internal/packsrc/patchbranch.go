@@ -142,6 +142,15 @@ type PatchBranchResolved struct {
 	// merge-base` finds none): the remote's history was replaced. The local branch still builds; the
 	// line says so and never offers a force-push.
 	Unrelated bool `json:"unrelated,omitempty"`
+	// ByPatch is true when Rewritten rests on the patch-equivalence witness (PF-D99, 2026-12-03): the local tip was
+	// never the remote's, but every local-only commit has a `git patch-id --stable` equivalent in the remote tip.
+	ByPatch bool `json:"by_patch,omitempty"`
+	// Unique names the local-only commits with no patch-equivalent on the remote ("<short sha> <subject>", bounded),
+	// UniqueMore how many more there are; PushSafe is true when every remote-only commit is patch-equivalent to a
+	// local one, the only divergence whose line offers a force-push.
+	Unique     []string `json:"unique,omitempty"`
+	UniqueMore int      `json:"unique_more,omitempty"`
+	PushSafe   bool     `json:"push_safe,omitempty"`
 }
 
 // PatchBranchDigest is a patch branch's SERIES DIGEST: the sha256, in hex, of the JSON array ["patch_branch", commit].

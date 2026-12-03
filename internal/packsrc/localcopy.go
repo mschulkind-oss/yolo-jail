@@ -107,6 +107,13 @@ type localFacts struct {
 	// Rewritten: diverged, and the clone's tip WAS ONCE origin's (PF-D99, 2026-11-27) — origin was rewritten
 	// elsewhere and the clone holds nothing unpushed.
 	Rewritten bool
+	// ByPatch: Rewritten rests on the patch-equivalence witness (PF-D99, 2026-12-03) — every unpushed commit has a
+	// patch-equivalent on origin. Unique names the commits with none (bounded), UniqueMore the rest, and PushSafe is
+	// true when every commit origin has that the clone lacks is a patch-equivalent of a clone commit.
+	ByPatch    bool
+	Unique     []string
+	UniqueMore int
+	PushSafe   bool
 	// Unrelated: the clone's branch and origin's tip share NO history (git merge-base finds none), so Ahead and
 	// Behind count two unrelated histories.
 	Unrelated          bool
@@ -228,12 +235,14 @@ func decideLocalCopy(f localFacts) LocalCopyDecision {
 		return working(relEqual, false, describe("equal to origin"))
 	case f.Ahead > 0 && f.Behind > 0 && f.Rewritten:
 		reset := git("reset", "--hard", remote+"/"+f.Ref)
-		if d.Dirty {
-			return working(relRewritten, true, describe("origin was rewritten, so the clone is stale: its tip was once origin's tip, "+
-				"nothing in it is unpushed")+" — to move your changes onto origin: "+git("stash")+", "+reset+", "+git("stash", "pop"))
+		witness := "its tip was once origin's tip and origin was rewritten, so nothing in it is unpushed"
+		if f.ByPatch {
+			witness = "every commit in it has a patch-equivalent on origin and origin was rewritten, so nothing in it is unpushed"
 		}
-		return origin(relRewritten, "clone "+f.shown()+" is stale: its tip was once origin's tip and origin was rewritten, "+
-			"so nothing in it is unpushed — "+reset, true)
+		if d.Dirty {
+			return working(relRewritten, true, describe("origin was rewritten, so the clone is stale: "+witness)+" — to move your changes onto origin: "+git("stash")+", "+reset+", "+git("stash", "pop"))
+		}
+		return origin(relRewritten, "clone "+f.shown()+" is stale: "+witness+" — "+reset, true)
 	case f.Ahead > 0 && f.Behind > 0 && f.Unrelated:
 		// NO SHARED HISTORY (LPC-D18): origin's history was replaced, so the counts compare two unrelated
 		// histories and a push would overwrite origin. Reported, not resolved: the clone still runs.
@@ -242,10 +251,19 @@ func decideLocalCopy(f localFacts) LocalCopyDecision {
 			"or %s && %s (git pull refuses unrelated histories)",
 			describe(), f.word(), f.word(), f.Repo, f.word(),
 			git("fetch", "--", remote, f.Ref), git("reset", "--hard", remote+"/"+f.Ref)))
+	case f.Ahead > 0 && f.Behind > 0 && f.PushSafe:
+		return working(relDiverged, true, fmt.Sprintf("local %s (working tree%s) has diverged from origin: %d unpushed, %d behind, "+
+			"each of the %d a patch-equivalent of an unpushed commit — if you rebased: %s; if origin is the newer side: %s",
+			f.shown(), f.fileCount(), f.Ahead, f.Behind, f.Behind, push("--force-with-lease"), git("reset", "--hard", remote+"/"+f.Ref)))
 	case f.Ahead > 0 && f.Behind > 0:
-		return working(relDiverged, true, fmt.Sprintf("local %s (working tree%s) has diverged from origin: %d unpushed, %d behind — "+
-			"if you rebased: %s; if origin is the newer side: %s",
-			f.shown(), f.fileCount(), f.Ahead, f.Behind, push("--force-with-lease"), git("reset", "--hard", remote+"/"+f.Ref)))
+		// A GENUINE DIVERGENCE: each side holds work the other lacks, so no force-push is offered.
+		unique := ""
+		if len(f.Unique) > 0 {
+			unique = " — only in the clone: " + uniqueWords(f.Unique, f.UniqueMore)
+		}
+		return working(relDiverged, true, fmt.Sprintf("local %s (working tree%s) has diverged from origin: %d unpushed, %d behind%s — "+
+			"rebase the clone onto origin, or, if origin is the newer side: %s",
+			f.shown(), f.fileCount(), f.Ahead, f.Behind, unique, git("reset", "--hard", remote+"/"+f.Ref)))
 	case f.Ahead > 0:
 		return working(relAhead, false, describe(fmt.Sprintf("%d unpushed %s", f.Ahead, plural(f.Ahead, "commit", "commits"))))
 	case d.Dirty:
@@ -394,6 +412,14 @@ func (s *Store) readLocalClone(b budget, a Addr, f *localFacts) {
 			return
 		}
 		f.Rewritten = f.Verified && f.Ahead > 0 && f.Behind > 0 && s.wasRemoteTip(f.Path, f.Remote, a.Repo, f.Ref, f.CloneCommit)
+		if f.Verified && f.Ahead > 0 && f.Behind > 0 && !f.Rewritten && !f.Unrelated {
+			// NEVER ORIGIN'S TIP, but maybe a stale pre-rebase copy: the patch-equivalence witness.
+			pe := s.patchEquivalence(b, strings.TrimSpace(common), a.Repo, f.CloneCommit, f.OriginCommit)
+			if pe.LocalCovered {
+				f.Rewritten, f.ByPatch = true, true
+			}
+			f.Unique, f.UniqueMore, f.PushSafe = pe.Unique, pe.UniqueMore, pe.RemoteCovered
+		}
 	}
 	// Dirty is the PACK's: limited to its directory, as the staged file set is.
 	statusArgs := []string{"status", "--porcelain=v1", "-z", "--untracked-files=normal"}

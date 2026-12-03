@@ -179,8 +179,11 @@ func TestADivergedLocalBranchWinsWithTheWarningAndTheFix(t *testing.T) {
 	}
 	wantLine(t, r, f.now, "mine  local "+shortCommit(local), "diverged from origin",
 		"local "+shortCommit(local)+" has 1 commit origin lacks", "origin "+shortCommit(pushed)+" has 2 the local branch lacks",
-		"`git -C "+shquote.Quote(f.machine)+" push --force-with-lease -- origin mine`", "if origin is the newer side: `git -C "+shquote.Quote(f.machine)+
+		"only on the local branch: "+shortCommit(local), "if origin is the newer side: `git -C "+shquote.Quote(f.machine)+
 			" branch -f -- mine origin/mine`", "fetched just now")
+	if strings.Contains(r.Line(f.now), "force-with-lease") {
+		t.Errorf("a genuine divergence offers a force-push: %q", r.Line(f.now))
+	}
 }
 
 func TestAFailedFetchBuildsTheBestCopyAndSaysNotVerified(t *testing.T) {
