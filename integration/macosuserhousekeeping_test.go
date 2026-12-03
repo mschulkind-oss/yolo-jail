@@ -27,7 +27,7 @@ func TestMacosUserHousekeepingReapsRetiredLoopholeStateDuringTheSession(t *testi
 	// store must be its own. Every other class is stamped as just run in that store's build dir,
 	// which also keeps the shared cache's minute-long walk from using up the session before the
 	// loophole-state class runs; the loophole-state class is left due. This replaced taking the
-	// machine's stamps over (§6.3 of docs/design/macos-user-suite-on-a-developer-mac.md), since a
+	// machine's stamps over ("Housekeeping debounce stamps" in docs/reference/macos-user-suite-on-a-developer-mac.md), since a
 	// private build dir holds stamps no other launch reads or writes.
 	isolateReaperStore(t, run.LoopholeStateHousekeepingClass)
 	ws := macosUserWorkspace(t, `{}`)

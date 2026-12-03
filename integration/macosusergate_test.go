@@ -336,7 +336,7 @@ func runQuiet(d time.Duration, argv ...string) bool {
 }
 
 // THE SUITE TAKES NO PRIVILEGE `yolo yolo-account create` DOES NOT INSTALL (OQ-DM1 in
-// docs/design/macos-user-suite-on-a-developer-mac.md, ruled 2026-10-18). Setup installs one sudo
+// docs/reference/macos-user-suite-on-a-developer-mac.md, ruled 2026-10-18). Setup installs one sudo
 // rule, `<host user> ALL=(_yolojail) NOPASSWD: /usr/bin/env`, and a launch needs nothing else, so
 // a test needs nothing else either: every step that acts as another account is a crossing through
 // that rule, built by the launch's own builder (macosuser.RunAsSandboxArgv), and every other step
@@ -407,7 +407,7 @@ func removeByHandHint(dir string) string {
 }
 
 // THE UNIFIED LOG STORE IS THE MAC'S POLICY, NOT A PRIVILEGE YOLO ASKS FOR (OQ-DM2 in
-// docs/design/macos-user-suite-on-a-developer-mac.md, ruled 2026-10-18). A managed Mac closes the
+// docs/reference/macos-user-suite-on-a-developer-mac.md, ruled 2026-10-18). A managed Mac closes the
 // store to a non-admin user (`log show` answers "Could not open local log store: Operation not
 // permitted"), and nothing yolo installs opens it. So a test whose control is a read of the store
 // asks for it here, after its gate, and skips — countably, with this reason in the ledger — when

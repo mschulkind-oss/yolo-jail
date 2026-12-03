@@ -22,7 +22,7 @@ import (
 //
 // THE CA IS ONE THIS MAC ALREADY TRUSTS. The test never writes a keychain: the suite takes no
 // privilege `yolo yolo-account create` does not install, and adding a trusted root to the System keychain
-// needs root (OQ-DM1 in docs/design/macos-user-suite-on-a-developer-mac.md, ruled 2026-10-18). It
+// needs root (OQ-DM1 in docs/reference/macos-user-suite-on-a-developer-mac.md, ruled 2026-10-18). It
 // reads the System keychain as the invoking user, the way a launch does, through the launch's own
 // composition (macosuser.ComposeCATrust over macosuser.RealDeps: `security find-certificate`, then
 // `security verify-cert` per candidate), and takes the CAs that composition keeps. A Mac whose

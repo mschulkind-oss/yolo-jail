@@ -728,7 +728,7 @@ host or CI.
 - **MEASURED on a Mac 2026-10-18, two volume kinds of three** ([`OQ-CX8`](#oq-cx8)'s other half;
   on a developer Mac (macOS 26.5, arm64); `macos-user.yml` has not confirmed it, its runner
   having no second volume —
-  [the run's record](../design/macos-user-suite-on-a-developer-mac.md#7-measurements-this-run-produced)).
+  [the run's record](macos-user-suite-on-a-developer-mac.md#developer-mac-measurements)).
   On an APFS volume with ownership *disabled* and on an ExFAT volume, a `cache_relocations`
   target under `/Volumes` was **DELIVERED**: the sandbox wrote through the link and the file was
   at the target. **The grant is per-target, not per-volume** — a sibling directory on the same

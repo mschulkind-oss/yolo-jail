@@ -23,7 +23,7 @@ fallback, kept in case a later fact breaks the condition; they are not the plan.
 covers the source change only, not installing anything on a Mac. **2026-10-16: the source change
 is built and in main** (the plan's tasks 1 to 10; commit `5072b0941`). MEASURED: the narrow-sudo
 cell passed on a developer Mac on 2026-10-19
-([the suite design's §12](macos-user-suite-on-a-developer-mac.md#12-what-done-looks-like)).
+([the suite reference's verification status](../reference/macos-user-suite-on-a-developer-mac.md#verification-status)).
 UNMEASURED: `macos-user.yml`'s narrow-sudo step on macOS CI, and
 [the owner's Mac check](macos-user-privilege-lifecycle-plan.md#the-owners-mac), which needs its
 own authorization.

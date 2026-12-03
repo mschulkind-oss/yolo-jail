@@ -352,7 +352,7 @@ checked before trusting it on a host:
   only because npm 11.17 skips package `install` scripts by default under `allowScripts`).
 - **Developer Mac (`macOS 26.5`, arm64, 2026-10-17):** `TestMacosUserSeatbeltSealedBuildProfileDeniesTheLoopbackAndTheNixDaemon`,
   `TestMacosUserHostFloorBuildsAForkFixtureForTheMac`, and a real `pi-fork` build and run
-  (store key `943ddb47d55e9ab0`, 1m42s; [`macos-user-suite-on-a-developer-mac.md`](../design/macos-user-suite-on-a-developer-mac.md#7-measurements-this-run-produced)).
+  (store key `943ddb47d55e9ab0`, 1m42s; [`macos-user-suite-on-a-developer-mac.md`](macos-user-suite-on-a-developer-mac.md#developer-mac-measurements)).
 - **GitHub-hosted Mac CI (`macos-user.yml`, 2026-11-11):** all three hermetic cells of
   `integration/macosuserpatchedfork_test.go` passed (runs `42951350259` and `43120634525`).
 

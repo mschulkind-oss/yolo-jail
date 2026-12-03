@@ -210,8 +210,8 @@ func TestMacosUserRetiredLoopholeStateReapIsDebounced(t *testing.T) {
 
 // THE STAMP A TEST OWNS IS THE ONE THE SLOT READS: HousekeepingStampPath of
 // LoopholeStateHousekeepingClass, which the macos-user integration test takes over for its launch
-// because the suite links the machine's build dir (docs/design/macos-user-suite-on-a-developer-mac.md
-// §6.3). A fresh stamp there leaves the archive whole, and the same launch with it removed reaps.
+// because the suite links the machine's build dir ("Housekeeping debounce stamps" in
+// docs/reference/macos-user-suite-on-a-developer-mac.md). A fresh stamp there leaves the archive whole, and the same launch with it removed reaps.
 // Fails if the slot's stamp moves away from the exported path, which would leave that test
 // owning a file nothing reads.
 func TestMacosUserSlotReadsTheExportedLoopholeStateStamp(t *testing.T) {

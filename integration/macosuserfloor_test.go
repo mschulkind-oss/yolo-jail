@@ -175,7 +175,7 @@ func macosUserFloorProbeBins() []string {
 // $MISE_DATA_DIR taken out, and the two roots it took out are printed first. Those directories —
 // the mise shims among them — head the PATH by design and outrank the floor
 // (entrypoint.HomePathDirs, OQ-PD27; on mise, OQ-DM3 in
-// docs/design/macos-user-suite-on-a-developer-mac.md, ruled 2026-10-18 for parity with the jail).
+// docs/reference/macos-user-suite-on-a-developer-mac.md, ruled 2026-10-18 for parity with the jail).
 // The mise store is the MACHINE root's, shared by every workspace and test on the Mac
 // (macos-user-model-plan.md MMP-D6; in the account mode `/Users/_yolojail/.yolo/mise` since slice
 // 12a moved HOME into the workspace, MMP-D25): a mise tool another workspace installed leaves a

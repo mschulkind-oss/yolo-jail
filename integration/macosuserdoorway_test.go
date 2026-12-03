@@ -111,7 +111,7 @@ const doorwayGoneWait = 10 * time.Second
 // its --listen port, whichever launch opened it: a developer's own `yolo host -- claude` on
 // Bedrock, or another workspace's keeper, holds an aws-credential-adapter doorway for as long as
 // that session runs, and a check matching the argv machine-wide reported it as this session's
-// survivor on a developer Mac (docs/design/macos-user-suite-on-a-developer-mac.md §6.2). Another
+// survivor on a developer Mac ("Doorway ownership" in docs/reference/macos-user-suite-on-a-developer-mac.md). Another
 // process with the argv is named in the message for the reader and never fails the test.
 func doorwayProblems(argv string, saw doorwaySightings, output, me, uid string, list func() string,
 	wait, poll time.Duration) []string {

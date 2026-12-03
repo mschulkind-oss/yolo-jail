@@ -289,7 +289,7 @@ func TestMacosUserSuiteRootSudoGuardUsesShellCommandScanner(t *testing.T) {
 	}
 }
 
-// TestMacosUserSuiteSpendsNoRootSudo is OQ-DM1's guard (docs/design/macos-user-suite-on-a-developer-mac.md,
+// TestMacosUserSuiteSpendsNoRootSudo is OQ-DM1's guard (docs/reference/macos-user-suite-on-a-developer-mac.md,
 // ruled 2026-10-18: the suite never needs passwordless root sudo). It reads every Go file in this
 // package and fails on any string literal that IS a sudo command name, "sudo" or "/usr/bin/sudo", or
 // any root-sudo command found at shell command position inside a literal passed to sh/bash -c.

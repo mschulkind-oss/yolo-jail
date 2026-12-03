@@ -16,7 +16,7 @@ summary: "Code-grounded hand-off for OQ-MP10's reduced grant: every root sudo on
 **2026-10-16: tasks 1 to 10 are built and in main** (commits `5072b0941` and `a4ef8073b`). The decisions
 the build took beyond this plan are [PL-10 onward](#implementation-decisions-taken-here).
 MEASURED: the narrow-sudo cell passed on a developer Mac on 2026-10-19
-([macos-user-suite-on-a-developer-mac.md §12](macos-user-suite-on-a-developer-mac.md#12-what-done-looks-like)).
+([macos-user-suite-on-a-developer-mac.md](../reference/macos-user-suite-on-a-developer-mac.md#verification-status)).
 UNMEASURED: [task 9](#task-9--integration-and-the-narrow-sudo-ci-step)'s step on macOS CI, and the
 [owner's check](#the-owners-mac) on a real Mac.
 

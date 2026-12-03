@@ -650,7 +650,7 @@ const CacheHousekeepingClass = "cache"
 // ⚠ THE STAMP IS THE MACHINE'S, wherever the store it debounces is. The integration suite's
 // run store keeps its own state/ (and so its own retired loophole-state archive) but links the
 // machine's build/, so a developer's own launch earlier that day leaves a test's slot not due
-// (docs/design/macos-user-suite-on-a-developer-mac.md §6.3): a test whose subject is a class's
+// ("Housekeeping debounce stamps" in docs/reference/macos-user-suite-on-a-developer-mac.md): a test whose subject is a class's
 // pass owns that class's stamp for its launch (HousekeepingStampPath).
 func (o *Options) classDebounce(class string) (due bool, done func()) {
 	stamp := HousekeepingStampPath(class)

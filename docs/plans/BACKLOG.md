@@ -821,7 +821,7 @@ shim falls through to the image's copy (`/mise/shims/rg --version` printed the i
 runs is right today and only the reported path is wrong. The cost is a mise lookup on every call, a
 `command -v` answer that names the wrong file, and a dependence on mise falling through. The
 macos-user sandbox home has the same exposure; the order itself is by design on both backends
-([OQ-DM3](../design/macos-user-suite-on-a-developer-mac.md#decision-ledger)). A shims directory
+([OQ-DM3](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3)). A shims directory
 per workspace would end it.
 
 ### <a id="boot-baseline-fifo"></a>🔧 **The host reads `.yolo/config-boot.json` with a plain read under the launch lock**

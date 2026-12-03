@@ -10,7 +10,7 @@ import (
 
 // TestOwnHousekeepingStampHandsTheMachinesStampBack pins ownHousekeepingStamp, which
 // TestMacosUserHousekeepingReapsRetiredLoopholeStateDuringTheSession uses to make its launch's
-// slot due (docs/design/macos-user-suite-on-a-developer-mac.md §6.3). The stamp is the machine's,
+// slot due ("Housekeeping debounce stamps" in docs/reference/macos-user-suite-on-a-developer-mac.md). The stamp is the machine's,
 // so the test must leave it as it found it: the same bytes when there was one, none when there
 // was none. Runs under -short against a HOME of its own.
 func TestOwnHousekeepingStampHandsTheMachinesStampBack(t *testing.T) {

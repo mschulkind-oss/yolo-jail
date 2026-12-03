@@ -469,7 +469,7 @@ stub. So prune does not over-report freed bytes — it goes **blind**.
   confirmed them) with an ownership-*off* APFS image and an exFAT
   image attached; both passed, delivery held on both, and the Seatbelt grant proved to be
   per-target rather than per-volume
-  ([the record](../design/macos-user-suite-on-a-developer-mac.md#7-measurements-this-run-produced)).
+  ([the record](../reference/macos-user-suite-on-a-developer-mac.md#developer-mac-measurements)).
   The ownership-*on* case is still owed: `diskutil enableOwnership` needs root `sudo`.
   **For a human with a Mac**, which no runner can do: a real USB drive and a network share as the
   target (each may raise a privacy prompt for removable or network volumes when the sandbox

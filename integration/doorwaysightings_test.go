@@ -17,8 +17,8 @@ const doorwayLaunchOutput = `keeper: started, pid 81000
 Opened the "aws-auth" doorway (pack "aws-auth", pid 81099) on 127.0.0.1:53111 for this launch, outside the sandbox: it serves every macos-user session of this workspace
 `
 
-// TestADoorwayOfAnotherSessionIsNotThisSessionsSurvivor is §6.2 of
-// docs/design/macos-user-suite-on-a-developer-mac.md: on a developer Mac another session (the
+// TestADoorwayOfAnotherSessionIsNotThisSessionsSurvivor is "Doorway ownership" in
+// docs/reference/macos-user-suite-on-a-developer-mac.md: on a developer Mac another session (the
 // developer's own `yolo host -- claude` on Bedrock) holds an aws-credential-adapter doorway with
 // the same argv as the one this launch opened. This launch's doorway is gone, so nothing
 // survives the session; the check that matched the argv machine-wide failed here.
