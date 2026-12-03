@@ -16,12 +16,14 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/logcap"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 )
@@ -526,9 +528,13 @@ func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cf
 	//    checked inside, because that is a fact about this kernel rather than a
 	//    declaration anyone can make).
 	if allow(paths.BuiltinCgroupLoopholeName) && cgroupDelegateBackend(rt) && o.cgroupDelegateHonored(set) {
+		sp := o.Perf.SpanWith("launch.start_loophole",
+			perf.Attr{Key: "service", Value: paths.BuiltinCgroupLoopholeName},
+			perf.Attr{Key: "reused", Value: "false"})
 		if h, ok := o.startCgroupDelegate(cname, rt, socketsDir); ok {
 			handles = append(handles, h)
 		}
+		sp.End()
 	}
 	// BEFORE the spawn, because the opted-in files were frozen and the per-jail snapshots are
 	// already private to this launch (loopholesettings.go).
@@ -1431,6 +1437,11 @@ func (o *Options) startExternalService(
 	if spec == nil {
 		return loopholeDaemon{}, false
 	}
+	serviceSpan := o.Perf.SpanWith("launch.start_loophole",
+		perf.Attr{Key: "service", Value: name},
+		perf.Attr{Key: "reused", Value: "false"})
+	defer serviceSpan.End()
+	traceCtx := o.keeperTraceContext(serviceSpan)
 	loopbackTLS := transport == loopholes.TransportLoopbackTLS
 	fronted := loopbackTLS && hd != nil && hd.Publishes == loopholes.PublishesSocket
 	leaf := name + ".sock"
@@ -1523,7 +1534,8 @@ func (o *Options) startExternalService(
 	// env, and retain it with this exact spawn's supervisor restarts.
 	privateEnv := env[:0]
 	for _, entry := range env {
-		if !strings.HasPrefix(entry, hostservice.PublicationPathEnv+"=") {
+		if !strings.HasPrefix(entry, hostservice.PublicationPathEnv+"=") &&
+			!strings.HasPrefix(entry, jailtrace.Env+"=") {
 			privateEnv = append(privateEnv, entry)
 		}
 	}
@@ -1583,11 +1595,18 @@ func (o *Options) startExternalService(
 		o.pr(o.Stderr).printf("[yellow]Warning: host service '%s' will run with no log: "+
 			"could not open %s (%v).[/yellow]", name, logPath, logErr)
 	}
-	if reasonConn != nil {
-		cmd.Env = append(append([]string(nil), env...),
-			hostservice.StartupReasonFDEnv+"=3",
-			hostservice.StartupReasonAttemptEnv+"="+reasonAttempt,
-			hostservice.StartupReasonServiceEnv+"="+name)
+	if reasonConn != nil || traceCtx != "" {
+		firstEnv := append([]string(nil), env...)
+		if reasonConn != nil {
+			firstEnv = append(firstEnv,
+				hostservice.StartupReasonFDEnv+"=3",
+				hostservice.StartupReasonAttemptEnv+"="+reasonAttempt,
+				hostservice.StartupReasonServiceEnv+"="+name)
+		}
+		if traceCtx != "" {
+			firstEnv = append(firstEnv, jailtrace.Env+"="+traceCtx)
+		}
+		cmd.Env = firstEnv
 	}
 	if err := cmd.Start(); err != nil {
 		if reasonChild != nil {

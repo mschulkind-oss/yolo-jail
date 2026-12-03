@@ -548,6 +548,7 @@ func serveListener(handler Handler, ln net.Listener, stop <-chan struct{}, readP
 }
 
 func serveListenerWithRequestLimit(handler Handler, ln net.Listener, stop <-chan struct{}, readPreamble bool, requestLimit uint32, validate ...func([]byte) error) error {
+	MarkStartupTraceReady()
 	Logger.Printf("serving frame protocol v%d", frameproto.ProtocolVersion)
 
 	// stop channel (explicit) OR signals (when run as a real daemon).

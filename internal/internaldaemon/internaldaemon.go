@@ -27,6 +27,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/gitbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostprocesses"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/journald"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/oauthbroker"
@@ -143,5 +144,8 @@ func Run(args []string) int {
 		return 2
 	}
 	logStart(args[0], rest)
+	if args[0] != "jail-keeper" && !slices.Contains(rest, "--self-check") && !slices.Contains(rest, "--settings-check") {
+		defer hostservice.StartStartupTrace(args[0])()
+	}
 	return serve(rest)
 }
