@@ -78,7 +78,7 @@ needs a ruling or a Mac sits in the others.
    - [Managed MCP sign-in build hand-off](../design/managed-mcp-sign-in-plan.md) — ordinary managed-agent
      sign-in, capture and delivery need one coherent implementation, separate from operation-broker policy.
      The [behavioral design](../design/managed-mcp-sign-in.md) owns the contract. The serial candidate has
-     landed, with [A1–A32 synthetic coverage](../design/managed-mcp-sign-in-coverage.md). Owed: an independent
+     landed, with [A1–A32 synthetic coverage](../reference/managed-mcp-sign-in-coverage.md) (graduated to reference). Owed: an independent
      review of the landed code, and the native/rootless/Mac/provider witnesses. Scoped-pack integration is serial at its effective-declaration seam, including custom
      handle/source identity compatibility, never evidence that skill directories load as native bundles.
 

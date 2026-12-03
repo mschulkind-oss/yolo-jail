@@ -19,7 +19,7 @@ withdrawn. The remaining original task snippets and receipts below are historica
 examples, not instructions to install or ship any provider integration; the synthetic
 user-supplied fixtures replace that assumption.
 
-**Current implementation:** see the [candidate checkpoint](#candidate-implementation-checkpoint) and [coverage inventory](managed-mcp-sign-in-coverage.md). The following source/planner receipts are historical baseline evidence, not candidate greens.
+**Current implementation:** see the [candidate checkpoint](#candidate-implementation-checkpoint) and [coverage inventory](../reference/managed-mcp-sign-in-coverage.md). The following source/planner receipts are historical baseline evidence, not candidate greens.
 
 **Original hand-off written against:** `15da1299ffe8c65db4a3f2beef9f8421dabbb99c`, 2026-11-17. The original complete planner hand-off read source and ran baseline fixture tests at `897a7951a44fa79fef305b7d90be9e652e086f01`, then checked HEAD `a4dfc67d847d7d7c0b5fd06515cf93e86a06ad54`. The range from that HEAD to this stamp changes only the scoped TOML pack-import design, plan, grounding and roadmap; no code, MCP authority or tested fixture changed. This publication preserves that source/test map and incorporates the accepted MS-D14 closure. Primary/index were clean before publication. No runtime behavior is implemented here.
 
@@ -656,7 +656,7 @@ If completion census encounters the known foreign-workspace guard for Python scr
 
 ## Candidate implementation checkpoint
 
-Tasks 1–8 have serial commits through `99130ff312b064b31f78fb46a907519d40037ec4`; Task 9 retains their evidence and adds real account-free launch regressions. The [A1–A32 inventory](managed-mcp-sign-in-coverage.md) records concrete callers, deletion controls and limits, rather than equating compile/short skips with jail or native success. All `Built` entries mean **synthetic only**, not landing or provider verification.
+Tasks 1–8 have serial commits through `99130ff312b064b31f78fb46a907519d40037ec4`; Task 9 retains their evidence and adds real account-free launch regressions. The [A1–A32 inventory](../reference/managed-mcp-sign-in-coverage.md) records concrete callers, deletion controls and limits, rather than equating compile/short skips with jail or native success. All `Built` entries mean **synthetic only**, not landing or provider verification.
 
 Task 9 found two real caller gaps: authenticated frontend principal versus container name, and nonsource helper rendering after workspace identity override. Core now supplies the actual private endpoint locator to the host child after inherited/manifest env; Main binds its exact frontend principal and the trusted container name to the validated private share. Backend socket location is not that locator. A supplied-invalid packet remains distinct from absent legacy input; valid frozen facts require nonsource eligibility, not a bundle.
 

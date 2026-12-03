@@ -30,7 +30,7 @@ callback convenience is IPv4 loopback TCP on qualifying Linux bridge podman only
 other backends, contention and unavailable publication retain the full callback paste route.
 
 See [managed sign-in](../../docs/design/managed-mcp-sign-in.md), its
-[synthetic coverage inventory](../../docs/design/managed-mcp-sign-in-coverage.md), and the
+[synthetic coverage inventory](../../docs/reference/managed-mcp-sign-in-coverage.md), and the
 [sharing design](../../docs/design/mcp-auth-sharing.md). Independent review/landing and
 native/rootless/Mac/provider/plugin-loading/reconnect/writeback/OAuth witnesses remain separate.
 No yolo login/logout/revocation flow or native/provider success is claimed.

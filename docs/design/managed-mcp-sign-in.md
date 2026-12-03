@@ -14,7 +14,7 @@ summary: "The first credential for a one-sign-in MCP server comes from the ordin
 **Status:** 2026-11-19 — the owner corrected scope: generic MCP-auth sharing was requested, not
 shipping any Slack integration. The bundled plugin landed with `492dab7fa` and was embedded in
 v0.19.0 without that authorization; removal is owed. The [companion plan](managed-mcp-sign-in-plan.md)
-and [coverage inventory](managed-mcp-sign-in-coverage.md) retain the generic implementation and
+and [coverage inventory](../reference/managed-mcp-sign-in-coverage.md) retain the generic implementation and
 synthetic evidence; neither establishes native/provider verification. The former provisioning
 choice is withdrawn in the [engineering closure](#engineering-closure).
 

@@ -29,7 +29,7 @@ managed sign-in point, callback route, source-agent delivery choice, status and 
 The first credential comes from ordinary sign-in inside a yolo-managed agent. No separately installed host
 client and no third `yolo mcp-auth login` ceremony are part of the target contract; [MA-D13](#decision-ledger)
 is withdrawn by [MS-R2](managed-mcp-sign-in.md#decision-ledger). The companion's engineering closure is accepted
-and implemented in the retained synthetic candidate; its [coverage inventory](managed-mcp-sign-in-coverage.md)
+and implemented in the retained synthetic candidate; its [coverage inventory](../reference/managed-mcp-sign-in-coverage.md)
 separates executable evidence, pending landing gates and native witnesses. Its
 [provisioning advice](managed-mcp-sign-in.md#4-the-sign-in-point) is an embedded-FS read only under
 `no sign-in point`, never selection, sharing authority or a delivery route. The sharing boundaries
@@ -524,7 +524,7 @@ apply before source-derived refresh or writeback of an existing canonical record
 at the actual source write. A copied spent grant/key is not enough. A mismatching source stays
 untouched without revoking canonical state or preventing canonical-only maintenance; compatible
 sources retain intentional same-grant writeback. Account-free TOML→share→adoption→host-header and
-same-leaf adversaries are inventoried in [synthetic coverage](managed-mcp-sign-in-coverage.md), not
+same-leaf adversaries are inventoried in [synthetic coverage](../reference/managed-mcp-sign-in-coverage.md), not
 native plugin/provider or macOS parity claims.
 
 What the design rests on, each measured or read 2026-11-03 and detailed in

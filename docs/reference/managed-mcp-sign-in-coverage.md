@@ -1,18 +1,58 @@
 ---
 title: "Managed MCP sign-in: synthetic acceptance coverage"
-date: 2026-11-18
 status: accepted
-stage: BUILT
-next: "Complete candidate gates and independent review, then obtain separate native/rootless/Mac/provider witnesses before claiming runtime success"
-depends-on: [managed-mcp-sign-in.md, managed-mcp-sign-in-plan.md]
+stage: CURRENT
+verified: 2026-12-03
+verified_commit: d6e0b8df6
+covers:
+  - internal/mcpsignin/
+  - internal/mcpauth/outcome_test.go
+  - internal/mcpauth/outcome_concurrency_test.go
+  - internal/mcpauthdaemon/managedmcpsignin_advice_test.go
+  - internal/mcpauthdaemon/managedmcpsignin_capture_test.go
+  - internal/mcpauthdaemon/managedmcpsignin_header_coalesce_test.go
+  - internal/mcpauthdaemon/managedmcpsignin_header_poll_test.go
+  - internal/mcpauthdaemon/managedmcpsignin_status_layers_test.go
+  - internal/mcpauthdaemon/managedmcpsignin_status_test.go
+  - internal/mcpauthdaemon/once_test.go
+  - internal/cli/managedmcpqualified_test.go
+  - internal/cli/managedmcpsignin_advice_test.go
+  - internal/cli/managedmcpsignin_apply_test.go
+  - internal/cli/managedmcpsignin_diagnosis_test.go
+  - internal/cli/managedmcpsignin_header_budget_test.go
+  - internal/cli/managedmcpsignin_header_test.go
+  - internal/cli/managedmcpsignin_host_test.go
+  - internal/cli/managedmcpsignin_status_test.go
+  - internal/cli/run/managedmcpsignin_boot_test.go
+  - internal/cli/run/managedmcpsignin_launch_test.go
+  - internal/cli/run/managedmcpsignin_pack_test.go
+  - internal/cli/run/managedmcpsignin_status_producer_test.go
+  - internal/cli/run/mcpauthsession_test.go
+  - internal/cli/run/mcpcallback_test.go
+  - internal/cli/run/mcpcallbackacquire_test.go
+  - internal/cli/run/mcpcallbacklease_test.go
+  - internal/entrypoint/managedmcpeligibility_test.go
+  - internal/entrypoint/managedmcpsignin_test.go
+  - integration/managed_mcp_sign_in_test.go
 tags: [mcp, testing, acceptance, verification]
 summary: "A1–A32 executable caller inventory for the landed synthetic implementation, separating source/fixture evidence from native plugin, callback and provider behavior still unverified."
 ---
 
 # Managed MCP sign-in: synthetic acceptance coverage
 
+**Status:** Verified 2026-12-03 against `d6e0b8df6`. All 44 cited A1–A32 synthetic unit and
+integration test drivers exist in the tree. UNMEASURED: native plugin loading, OAuth
+sign-in/paste, reconnect/401 helper rerun, rootless Linux bridge callback, Mac file/Keychain
+storage, and provider acceptance remain unverified; an independent review of the landed code also
+remains owed.
+
+**Reads with:** [`managed-mcp-sign-in.md`](../design/managed-mcp-sign-in.md) (the behavioral
+contract and authoritative [A1–A32 acceptance scenarios](../design/managed-mcp-sign-in.md#12-acceptance-scenarios)),
+[`managed-mcp-sign-in-plan.md`](../design/managed-mcp-sign-in-plan.md) (the build hand-off),
+[`mcp-auth-sharing.md`](../design/mcp-auth-sharing.md) (the sharing contract).
+
 **Boundary:** this is an implementation inventory, not a native success claim. The candidate landed in squash `492dab7fa` (2026-11-18).
-The [accepted scenarios](managed-mcp-sign-in.md#12-acceptance-scenarios) remain authoritative.
+The [accepted scenarios](../design/managed-mcp-sign-in.md#12-acceptance-scenarios) remain authoritative.
 Tasks 1–8 are serial commits through `99130ff312b064b31f78fb46a907519d40037ec4`; Task 9 adds
 real account-free jail regressions and repairs the caller gaps they exposed. Final command outcomes,
 source-at-probe stamp and retained failures belong to the Task 9 continuation report and ignored
