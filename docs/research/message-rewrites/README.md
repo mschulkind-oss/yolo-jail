@@ -1,10 +1,21 @@
 ---
 title: User-facing message rewrites
-status: research
+status: accepted
+stage: CURRENT
+planning-actions: none
 date: 2026-11-07
+next: "Move the settled style rules (S1–S13, MSG-D1–MSG-D5) from docs/design/message-style.md into docs/reference/plain-language-principle.md, delete message-style.md, and apply the rules across the six parts and the four uncovered files listed below"
+tags: [research, messages, cli, ux, audit]
+summary: "A six-part audit of every user- and agent-facing message in yolo (snapshot from 2026-11-07), measured against the plain-language and happy-path principles. Every wrong-today bug and verb gap it found is now fixed; the language sweep across ~1,100 messages follows the settled style rules in docs/design/message-style.md (S1–S13, MSG-D1–MSG-D5)."
 ---
 
 # User-facing message rewrites
+
+**Status:** CURRENT — re-audited 2026-12-03 against `d6e0b8df6ca2`. Every wrong-today bug and
+missing verb this audit found has landed; the language sweep across the six parts waits on moving
+the settled style rules ([`S1`–`S13`](../../design/message-style.md#the-rules-the-samples-imply),
+backed by designer decisions [`MSG-D1`–`MSG-D5`](../../design/message-style.md#decision-ledger),
+reversible by the owner) into [`plain-language-principle.md`](../../reference/plain-language-principle.md).
 
 This is an audit of every message yolo prints to a person or to an agent, measured against
 [the plain-language principle](../../reference/plain-language-principle.md): write to the reader
@@ -15,17 +26,20 @@ principle's rule N.
 **It found two kinds of problem, fixed as two separate pieces of work:**
 
 1. **Messages that are wrong** — false advice, advice a TOML config cannot take, formatting bugs,
-   text that can never print. These are bugs, fixed first and on their own, from
+   text that can never print. These were bugs, fixed first and on their own, from
    [Messages that are wrong today](#messages-that-are-wrong-today) and each part's "Wrong today"
-   section.
+   section. All of them are now fixed.
 2. **Messages that are badly written** — true, but not in the plain-language style. This is the
    language sweep, done afterwards, from [the patterns](#patterns-that-recur-across-the-parts)
    and the parts' before/after entries. The style those rewrites follow — voice, the order of a
    refusal, where a command goes, how a path is shown — is settled in
-   [`message-style.md`](../../design/message-style.md), fifteen real messages rewritten for the
-   owner's markup; the parts' Afters are reworded to its rules before they are applied. Each part below lists messages
-that break a rule. Each entry gives the current text ("Before"), a proposed rewrite ("After") and
-the rule it breaks ("Why"). This is research: it changes no code, and no rewrite has been applied.
+   [`message-style.md`](../../design/message-style.md) (`stage: DECIDED`, rules `S1`–`S13`,
+   designer decisions `MSG-D1`–`MSG-D5`, reversible by the owner); the parts' Afters are reworded
+   to its rules before they are applied.
+
+Each part below lists messages that break a rule. Each entry gives the current text ("Before"), a
+proposed rewrite ("After") and the rule it breaks ("Why"). This is research: it changes no code,
+and the language sweep has not been applied yet.
 
 The audit is a snapshot of the tree on 2026-11-07. Line numbers move as code changes, so treat
 each `file:line` as the place to start looking, not a promise.
@@ -76,70 +90,82 @@ per file.
 
 ## Messages that are wrong today
 
-Each part's "Wrong today" section gives the details. These are the ones worth fixing as bugs,
-whatever happens to the rewrites:
+Each part's "Wrong today" section gives the details. Every item below has been fixed as a bug:
 
-- **Unusable advice in a TOML config.** Messages give JSON and `config.jsonc` advice, which a TOML *Fixed in `de5c3a223`, `ad7b7161b` and `90b74519d`, except `profiles.go` (needs a ruling: the TOML spelling it would name is refused) and `config_ref.txt`'s examples (left to the config-reference rewrite).*
+- **Unusable advice in a TOML config.** Messages gave JSON and `config.jsonc` advice, which a TOML
   config cannot take: `profiles.go` (providers), `prism.go` (the dropped-entry lines), the
   `host_management` advice, the macOS memory guard, the AWS profile refusal, the CA hint, and
-  `config_ref.txt`'s examples.
+  `config_ref.txt`'s examples. *All fixed: `de5c3a223`, `ad7b7161b`, `90b74519d`, `98feb08a3`
+  (`internal/packload/profiles.go`, now naming `yolo config set providers.<name>.platform` and
+  `active_provider.<agent>`), and `c0bcff2ff` (`internal/cli/config_ref.txt`, rewritten to TOML).*
 - **Advice that is false.**
-  - The macOS guest refusal names a `loopholes` key that no longer exists. *Fixed in `de5c3a223`.*
-  - The jail-mechanics recipe describes a host-side loophole "switch" that was retired. *Fixed in `ad7b7161b`.*
-  - `yolo-ps` gives its two steps in the wrong order. *Fixed in `ad7b7161b`.*
-  - `gitbroker/access.go` says "then relaunch" where the running broker picks up the grant itself. *Fixed in `de5c3a223`.*
-  - The `--accept-config-changes` refusal says "THIS LAUNCH ONLY", but the approval is recorded *Fixed in `90b74519d`.*
-    for later launches.
-  - The briefing's "Limitations" section says authenticated git fails without jail credentials, *Fixed in `ad7b7161b`.*
-    which is false when the broker runs.
+  - The macOS guest refusal named a `loopholes` key that no longer exists. *Fixed in `de5c3a223`.*
+  - The jail-mechanics recipe described a host-side loophole "switch" that was retired. *Fixed in `ad7b7161b`.*
+  - `yolo-ps` gave its two steps in the wrong order. *Fixed in `ad7b7161b`.*
+  - `gitbroker/access.go` said "then relaunch" where the running broker picks up the grant itself. *Fixed in `de5c3a223`.*
+  - The `--accept-config-changes` refusal said "THIS LAUNCH ONLY", but the approval is recorded
+    for later launches. *Fixed in `90b74519d`.*
+  - The briefing's "Limitations" section said authenticated git fails without jail credentials,
+    which is false when the broker runs. *Fixed in `ad7b7161b`.*
 - **Formatting bugs.**
-  - `yolo run --help` lists `--update` twice. *Fixed in `90b74519d`.*
-  - `backgroundadvance.go` prints a bare "in .json". *Fixed in `90b74519d`.*
-  - `reachability.go:574` prints a sentence that does not parse. *Fixed in `ad7b7161b`.*
-  - The tools recipe double-wraps a sentence in backticks. *Fixed in `ad7b7161b`.*
-  - The macOS certificate-trust disclosure gets plurals and nouns wrong. *Fixed in `f610d55a1`.*
-- **Text that can never print.** The `--add` branches in the brokers and `hostfloor`'s *Fixed in `de5c3a223` and `c879f67ed`.*
-  `EnsureFresh` are unreachable. Delete them; do not reword them.
-- **A wrong cause.** `loopholes/discover.go` reports a missing loophole directory as "outside the *Fixed in `c879f67ed`.*
-  pack".
+  - `yolo run --help` listed `--update` twice. *Fixed in `90b74519d`.*
+  - `backgroundadvance.go` printed a bare "in .json". *Fixed in `90b74519d`.*
+  - `reachability.go:574` printed a sentence that did not parse. *Fixed in `ad7b7161b`.*
+  - The tools recipe double-wrapped a sentence in backticks. *Fixed in `ad7b7161b`.*
+  - The macOS certificate-trust disclosure got plurals and nouns wrong. *Fixed in `f610d55a1`.*
+- **Text that can never print.** The `--add` branches in the brokers and `hostfloor`'s
+  `EnsureFresh` were unreachable and deleted. *Fixed in `de5c3a223` and `c879f67ed`.*
+- **A wrong cause.** `loopholes/discover.go` reported a missing loophole directory as "outside the
+  pack". *Fixed in `c879f67ed`.*
 
-Already fixed since the audit: `yolo init-user-config` no longer writes `config.jsonc` beside an
+Already fixed before the sweep: `yolo init-user-config` no longer writes `config.jsonc` beside an
 existing `config.toml` (commit `2bbdd801f`).
 
 ## Calls the parts left open, and how they are settled
 
-The parts left these open. Each follows from a standing rule, so none waits on the owner
-(settled 2026-11-09):
+The parts left these open. Each followed from a standing rule, so none waited on the owner
+(settled 2026-11-09; re-checked 2026-12-03):
 
-1. **Unremovable keys.** `yolo config unset` refuses `allow.<pack>.<key>` keys such as
-   `allow.github.sets`, so a message about removing one cannot name a verb. Advice names a verb
-   (AGENTS.md, "Config is TOML"), so `yolo config unset` learns to remove them; that is part of
-   the wrong-messages fix ([brokers-macos-rest.md, Wrong today](brokers-macos-rest.md#wrong-today)).
-2. **No verb for `host_floor`.** The per-pack `host_floor` opt-out has no verb either, because
-   the schema has only the top-level key. Same rule, same fix: the verb learns the per-pack key
-   ([launch-and-check.md, Wrong today](launch-and-check.md#wrong-today)).
+1. **Unremovable keys.** `yolo config unset` refused `allow.<pack>.<key>` keys such as
+   `allow.github.sets`, so a message about removing one could not name a verb. Advice names a verb
+   (AGENTS.md, "Config is TOML"), so `yolo config unset` learned to remove them
+   ([brokers-macos-rest.md, Wrong today](brokers-macos-rest.md#wrong-today)). *Fixed in
+   `de5c3a223` and `e4a9a7a85` (`isAllowPackSetting` in `internal/cli/configeditverbs.go`).*
+2. **No verb for `host_floor`.** The per-pack `host_floor` opt-out had no verb either, because
+   the schema had only the top-level key. Same rule, same fix: the verb learned the per-pack key
+   ([launch-and-check.md, Wrong today](launch-and-check.md#wrong-today)). *Fixed in `90b74519d`
+   (`yolo config set host_floor.<pack> false --user`, `config.HostFloorLeaveOutCommand` in
+   `internal/config/hostfloor.go`).*
 3. **Skill-file cuts.** The two built-in skills and the skills briefing are agent-facing text, so
    rules 6 and 8 apply: cut history and internals an agent does not need to act
    ([jail-boot.md](jail-boot.md)). Done in the language sweep.
 4. **Bug-only refusals.** A refusal only a yolo bug can cause ends by saying so and linking the
    issues page: the [happy path principle](../../reference/happy-path-principle.md) requires
-   naming who can act ([jail-boot.md](jail-boot.md)).
-5. **Two unconfirmed facts** behind rewrites: the overlay file-naming rule
-   (`packoverlay/conventional.go:107`), and whether `env.set.SSL_CERT_FILE` counts as the
-   caller's own bundle in the CA disclosure ([brokers-macos-rest.md](brokers-macos-rest.md)).
-   Whoever rewrites those two messages checks the code first.
+   naming who can act ([jail-boot.md](jail-boot.md)), now also codified as rule
+   [`S11`](../../design/message-style.md#s11). Done in the language sweep.
+5. **Two unconfirmed facts** behind rewrites, verified against the tree on 2026-12-03:
+   - **Overlay file naming** (`internal/packoverlay/conventional.go`, `conventionalIdentity`):
+     conventional overlay files are named `<agent>-<surface>[@<profile>].<ext>` with `.jsonc`,
+     `.json`, `.toml`, `.yaml` or `.yml` matching the surface's owner codec, `<agent>-<surface>`
+     from `overlaySlug` (`/` replaced by `-`), and an optional single non-empty `@<profile>`.
+   - **CA disclosure** (`internal/macosuser/cabundle.go`, `applyCATrust`, called from
+     `internal/macosuser/runplan.go`): yes, `env.set.SSL_CERT_FILE` feeds into `sandboxEnv`,
+     which `applyCATrust` reads via `callerCABundle(env)` as `follows`, so the other four TLS
+     variables follow it.
 
 ## Follow-ups outside the messages
 
-- **A possible bug:** `legacyFromDeclaration` in `internal/entrypoint/hostbriefing.go` reads only
-  `pack.json`, so a local pack written in `pack.toml` may skip its "from names AGENTS.md" check.
-  Not yet verified.
+- **A possible bug (fixed):** `legacyFromDeclaration` in `internal/entrypoint/hostbriefing.go`
+  now reads `pack.toml` alongside `pack.json` via `legacyFromTOMLDeclaration` (*fixed in
+  `ad7b7161b`*).
 - **Rewrite texts left between parts:** each part's "Not covered" section lists texts whose
-  owning package another part did not read in full. Examples are `changetiming`,
-  `render/modes.go`, `run/mechanicsfacts.go` and `run/workspaceskills.go`. Pick them up with the
+  owning package another part did not read in full. Examples are `internal/changetiming/changetiming.go`,
+  `internal/render/modes.go`, `internal/cli/run/mechanicsfacts.go` and
+  `internal/cli/run/workspaceskills.go` (all still present on 2026-12-03). Pick them up with the
   sweep for their pattern.
-- **The config reference** (`config_ref.txt`) is being rewritten with TOML as the primary form and
-  a legacy JSONC section kept in step, which covers that file's entries in [cli.md](cli.md).
+- **The config reference** (`internal/cli/config_ref.txt`) has been rewritten with TOML as the
+  primary form and a legacy JSONC section at the end (*done in `c0bcff2ff`*), covering that
+  file's entries in [cli.md](cli.md).
 
 ## How the audit was checked
 
