@@ -4,6 +4,9 @@ branch = "main"
 [gate]
 checks_dir = "tools/gate/checks"
 
+[sync]
+roadmaps = ["docs/plans/roadmap.md"]
+
 [lanes]
 express = 2
 
