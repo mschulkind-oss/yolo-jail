@@ -1,18 +1,21 @@
 ---
 title: "Yielding the disk: which kernel lever reaches a jail build's I/O, and on which scheduler"
 date: 2026-09-27
-status: in-review
-stage: DESIGN
-next: "Dispatch macos-user.yml for TestMacosUserIOPriorityIsApplied, the hardware check of build step 5, which is built; step 6 waits on OQ-IO7"
+status: accepted
+stage: BUILT
+next: "Dispatch macos-user.yml for TestMacosUserIOPriorityIsApplied, the hardware check of build step 5; graduate into docs/reference/ once confirmed (designer decisions IO-D14–IO-D17 settling OQ-IO3, OQ-IO4, OQ-IO6 and OQ-IO7 remain reversible by the owner)"
 tags: [resources, io, cgroups, bfq, storage, latency, podman, performance]
-summary: "A jail build can saturate the host disk and stall the desktop. Process I/O priority is free to set and reaches every program the jail runs, but only their reads and synchronous writes, and only on BFQ or mq-deadline disks; buffered writeback answers to the cgroup io controller alone, which a stock rootless host neither delegates nor enables. The design sets a declared resources.io.priority on every thread of the jail, and on macos-user as the launcher's macOS disk policy, and names, at launch and in yolo check, each place it does nothing, and that much is built. Of three filed questions, one is decided and two are answered from existing rulings; four stay open: the default, a per-command flag, the host notch, and whether any cgroup half ships."
+summary: "A jail build can saturate the host disk and stall the desktop. Process I/O priority is free to set and reaches every program the jail runs, but only their reads and synchronous writes, and only on BFQ or mq-deadline disks; buffered writeback answers to the cgroup io controller alone, which a stock rootless host neither delegates nor enables. The design sets a declared resources.io.priority (TOML: machine.resources.io.priority) on every thread of the jail, and on macos-user (seatbelt-self and seatbelt-yolo-account) as the launcher's macOS disk policy, and names, at launch and in yolo check, each place it does nothing. Steps 1 to 5 are built; designer decisions IO-D14–IO-D17 (2026-12-03, reversible by the owner) settle OQ-IO3, OQ-IO4, OQ-IO6 and OQ-IO7 (opt-in default normal, no yolo-cglimit flag, out of scope at yolo host, and no cgroup half in v1)."
 vantage:
   status-chip: true
 ---
 
 # Yielding the disk — which kernel lever reaches a jail build's I/O, and on which scheduler
 
-**Status:** 2026-10-04. Build steps 1 to 5 are built; step 6 waits on [OQ-IO7](#OQ-IO7).
+**Status:** 2026-12-03 (audited against `d6e0b8df6ca2`). Build steps 1 to 5 are built; step 6 (a
+cgroup half) is closed as not shipped in v1 under designer decision [IO-D17](#IO-D17) (settling
+[OQ-IO7](#OQ-IO7)), and [OQ-IO3](#OQ-IO3), [OQ-IO4](#OQ-IO4) and [OQ-IO6](#OQ-IO6) are settled as
+designer decisions [IO-D14](#IO-D14)–[IO-D16](#IO-D16) (all reversible by the owner).
 MEASURED: in a jail nested in a rootless podman jail on Linux 7.1.8, every thread but PID 1 read
 `be/7` after a launch and after an attach, and both named the Kyber NVMe under LUKS. MEASURED on a
 Mac (GitHub Actions run 37121866798, 2026-10-03): a process-scope `IOPOL_THROTTLE` set on the
@@ -43,7 +46,10 @@ launch says so.
 **Start at [§3](#3-what-each-kernel-lever-reaches)**, the table of which lever reaches which I/O on
 which scheduler. The rest follows from it.
 
-**Needs your ruling:** [OQ-IO3](#OQ-IO3), [OQ-IO4](#OQ-IO4), [OQ-IO6](#OQ-IO6), [OQ-IO7](#OQ-IO7).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#11-decision-ledger));
+[IO-D14](#IO-D14)–[IO-D17](#IO-D17) are designer decisions (settling [OQ-IO3](#OQ-IO3),
+[OQ-IO4](#OQ-IO4), [OQ-IO6](#OQ-IO6) and [OQ-IO7](#OQ-IO7) on 2026-12-03) that the owner may
+overturn.
 
 **Reads with:** [`backend-parity.md`](backend-parity.md) (the disposition words
 [§5.2](#52-the-launcher-one-decision-per-backend-and-the-disk-it-lands-on) uses),
@@ -228,19 +234,19 @@ most.
 
 ## 4. The configuration surface
 
-`resources` gains an `io` key:
+`machine.resources` (legacy JSONC and internal canonical key: `resources`) gains an `io` key:
 
-```jsonc
-{
-  "resources": {
-    "memory": "8g",
-    "io": { "priority": "low" }
-  }
-}
+```toml
+[machine.resources]
+memory = "8g"
+
+[machine.resources.io]
+priority = "low"
 ```
 
-A string is shorthand for the priority alone: `"io": "low"` means `{"priority": "low"}` and
-nothing else. It never implies a cgroup setting the user did not write.
+A string is shorthand for the priority alone: `io = "low"` under `[machine.resources]` (legacy
+JSONC: `"resources": { "io": "low" }`) means `{ priority = "low" }` and nothing else. It never
+implies a cgroup setting the user did not write.
 
 | `priority` | Linux | macos-user ([§5.5](#55-macos-user-the-second-step)) |
 | :--- | :--- | :--- |
@@ -248,7 +254,7 @@ nothing else. It never implies a cgroup setting the user did not write.
 | `"low"` | class `BE`, level 7 | `IOPOL_UTILITY` |
 | `"normal"` | no call: the jail keeps whatever class its launcher's process tree holds, `NONE` on a stock host | no call |
 
-- **Default:** unset means `"normal"`. [OQ-IO3](#OQ-IO3) asks whether to flip it.
+- **Default:** unset means `"normal"` ([IO-D14](#IO-D14), settling [OQ-IO3](#OQ-IO3)).
 - **Nesting.** A nested jail that declares nothing, or `"normal"`, inherits the outer jail's
   class: the nested podman, its runtime and the inner entrypoint all descend from outer-jail
   threads that hold it, and nothing in that chain resets it. A nested jail that declares a value
@@ -256,7 +262,7 @@ nothing else. It never implies a cgroup setting the user did not write.
 - **Validation** (host and in-jail alike, like every `resources` key):
   - `io` is a string or an object. Anything else is an error.
   - The object admits `priority` only; an unknown key is an error, as `resources` reports one
-    today. A `weight` key exists only if [OQ-IO7](#OQ-IO7) ships one.
+    today. No `weight` key ships in v1 ([IO-D17](#IO-D17)).
   - `priority` is exactly one of the three lowercase strings. `""`, `"Low"`, a number or any
     other string is an error naming the three.
   - `null`, and an empty object, mean unset, as `null` already does for every `resources` key.
@@ -296,8 +302,8 @@ nothing else. It never implies a cgroup setting the user did not write.
   way an attach reuses the running jail's other state instead of re-staging it. A config edit takes
   effect at the next fresh launch.
 - **Report.** The outcome is reported right after the boot log is attached, so it lands in
-  `<workspace>/.yolo/boot.log`: a success as a log-only note, a failure as one warning on the boot
-  stream naming `resources.io.priority`. The re-executed image reads its own thread's priority
+  `<workspace>/.yolo/logs/boot.log`: a success as a log-only note, a failure as one warning on the
+  boot stream naming `resources.io.priority`. The re-executed image reads its own thread's priority
   back, so the note names the value it read, and a value other than the declared one is the
   warning ([IO-D9](#11-decision-ledger)).
 - **Forbidden.**
@@ -333,8 +339,8 @@ refuse a launch. The argv and the briefing read the backend decision, as they re
 | podman nested in a jail | passed | the same, graded from inside the outer jail, whose `/sys/block` and mount table are readable (measured) | the same line |
 | podman on a macOS host | not passed | **Warned** | one line: the jail runs in a VM, and its workspace reaches the Mac over VirtioFS, which carries no I/O priority |
 | Apple Container | not passed | **Warned** | the same line |
-| macos-user | set by the launcher on itself as its macOS disk policy, before the bootstrap ([§5.5](#55-macos-user-the-second-step)) | **HonoredBy** `setiopolicy_np` | nothing when the set holds; one warning naming `resources.io` when it fails or reads back otherwise, and the launch goes on ([IO-D13](#11-decision-ledger)) |
-| the host notch | — | [OQ-IO6](#OQ-IO6) | — |
+| macos-user (`seatbelt-self` and `seatbelt-yolo-account`) | set by the launcher on itself as its macOS disk policy, before the bootstrap ([§5.5](#55-macos-user-the-second-step)) | **HonoredBy** `setiopolicy_np` | nothing when the set holds; one warning naming `resources.io` when it fails or reads back otherwise, and the launch goes on ([IO-D13](#11-decision-ledger)) |
+| the host notch (`yolo host`) | not applied | **Out of scope** ([IO-D16](#IO-D16), settling [OQ-IO6](#OQ-IO6)): `resources` is `KeyNotApplicable` in `render.HostFields()` ([`configkeys.go`](../../internal/render/configkeys.go)) | nothing; users demoting a host command run `ionice` on the host |
 
 Every line in the table names the priority only when a priority other than `"normal"` is declared.
 `"normal"`, `null` and `{}` declare nothing to deliver, and an unset key is not a declaration.
@@ -385,10 +391,14 @@ it. Where it was not passed, the briefing says nothing about it.
 
 The rest of the wording is the implementer's.
 
-### 5.3 The cgroup half, if one ships
+### 5.3 The cgroup half (not shipped in v1)
 
-[OQ-IO7](#OQ-IO7) decides whether v1 has a cgroup half at all. Should one ship, existing rulings
-already decide how it behaves ([OQ-IO2](#11-decision-ledger), [IO-D6](#11-decision-ledger)):
+[IO-D17](#IO-D17) (settling [OQ-IO7](#OQ-IO7), reversible by the owner) ships **neither** cgroup
+half in v1; aggregate host cgroup v2 ceilings are covered separately by
+[`resource-groups.md`](resource-groups.md). The contract below is retained for the record if the
+owner overturns [IO-D17](#IO-D17) or revisits option (b) (`io.prio.class=idle`) after measuring a
+delegated mq-deadline host; existing rulings already decide how it would behave
+([OQ-IO2](#11-decision-ledger), [IO-D6](#11-decision-ledger)):
 
 1. **Probe.** Read `host.cgroupControllers` from the `podman info` the launch already runs
    ([`hostloopback.go`](../../internal/cli/run/hostloopback.go), whose `podmanInfo` does not
@@ -427,7 +437,7 @@ already decide how it behaves ([OQ-IO2](#11-decision-ledger), [IO-D6](#11-decisi
 | [`internal/cli/run/hostloopback.go`](../../internal/cli/run/hostloopback.go) | `podmanInfo.Host` gains `CgroupControllers []string` (`json:"cgroupControllers"`), the gate [IO-D6](#11-decision-ledger) names |
 | [`internal/cli/run/backendcaps.go`](../../internal/cli/run/backendcaps.go) | the flag decision beside `appliedIOPriority`, so the argv and the briefing read one answer |
 | `internal/ioprio.Parse` | admits `weight` only if option (a) ships; today it is an unknown key, and `TestParseRefusesEverythingElse` pins that |
-| [`cmd/yolo-cglimit`](../../cmd/yolo-cglimit) | only if [OQ-IO4](#OQ-IO4) says yes |
+| [`cmd/yolo-cglimit`](../../cmd/yolo-cglimit) | untouched in v1 ([IO-D15](#IO-D15), settling [OQ-IO4](#OQ-IO4)) |
 
 - ⚠ crun fails container creation on an io file the cgroup lacks, which is why the flag is emitted
   only on the positive answer above.
@@ -502,10 +512,12 @@ Built 2026-10-04 ([IO-D7](#11-decision-ledger), [IO-D13](#11-decision-ledger)).
   boot is `yolo internal darwin-bootstrap`, which runs the entrypoint package's generators and not
   `Main` ([`darwin.go`](../../internal/entrypoint/darwin.go)).
 - **Why the launcher.** The man page says *"the I/O policy of a newly created process is inherited
-  from its parent process"*, and the agent is launched as `sudo -u <sandbox account> /usr/bin/env -i
-  … /usr/bin/sandbox-exec -f <profile> -- <agent>` (`LaunchArgv`,
-  [`macosuser.go`](../../internal/macosuser/macosuser.go)). Whether the policy survives a setuid
-  `sudo` and `sandbox-exec` was measured on a Mac: `TestMacosUserIOPolicyAcrossTheLaunchArgv`
+  from its parent process"*, and the agent is launched under `sandbox-exec -f <profile> -- …`
+  directly as the invoking user (`seatbelt-self`) or through `sudo -u <sandbox account>
+  /usr/bin/env -i … /usr/bin/sandbox-exec -f <profile> -- <agent>` (`seatbelt-yolo-account`;
+  `LaunchArgvWithGuard`, [`macosuser.go`](../../internal/macosuser/macosuser.go)). Whether the
+  policy survives a setuid `sudo` and `sandbox-exec` was measured on a Mac:
+  `TestMacosUserIOPolicyAcrossTheLaunchArgv`
   ([`macosuseriopolicy_test.go`](../../integration/macosuseriopolicy_test.go)) set
   `IOPOL_THROTTLE` on a wrapper around `yolo` and read it back inside the sandbox, and the
   scheduled run of 2026-10-03 (GitHub Actions run 37121866798) logged `IOPOL VERDICT: SURVIVES`.
@@ -553,9 +565,9 @@ Built 2026-10-04 ([IO-D7](#11-decision-ledger), [IO-D13](#11-decision-ledger)).
 | OCI `process.ioPriority`, set by the runtime before the container's first process | **Unavailable.** It would cover every thread by construction, but podman exposes no flag for it. |
 | `--cgroup-conf io.weight=<n>` | **Rejected.** It acts only where root enabled iocost, which is off by default. |
 | `--cgroup-conf io.bfq.weight=<n>` | **Subsumed.** `--blkio-weight` writes it, and falls back to `io.weight`. |
-| `io.bfq.weight` or `io.prio.class` as v1's cgroup half | [OQ-IO7](#OQ-IO7)'s options (a) and (b). |
+| `io.bfq.weight` or `io.prio.class` as v1's cgroup half | **Not shipped in v1** ([IO-D17](#IO-D17), settling [OQ-IO7](#OQ-IO7)): `io.bfq.weight` does nothing against desktop apps in the one-jail case, and `io.prio.class=idle` helps only mq-deadline disks on hosts that delegated `io`. Revisit `io.prio.class=idle` first after a delegated mq-deadline measurement. |
 | Reach `io` through the existing cgroup delegate (`yolo-cglimit`, `internal/cgd`) | **Impossible without host delegation.** The delegate writes inside the container's own cgroup and enables only what the parent offers, and it enables `cpu`, `memory` and `pids` alone ([`ops.go`](../../internal/cgd/ops.go)). |
-| A per-command flag on `yolo-cglimit` | [OQ-IO4](#OQ-IO4). |
+| A per-command flag on `yolo-cglimit` | **Rejected** ([IO-D15](#IO-D15), settling [OQ-IO4](#OQ-IO4)): `yolo-cglimit` stays the cgroup-delegate client, and `util-linux`'s `ionice` is available via `packages`. |
 
 ## 7. Risks
 
@@ -566,7 +578,7 @@ Built 2026-10-04 ([IO-D7](#11-decision-ledger), [IO-D13](#11-decision-ledger)).
 | Users expect it to help on NVMe | The launch and `yolo check` say by name when the disk ignores it. |
 | The briefing states a class the entrypoint failed to apply | The boot stream names the failure ([§5.1](#51-the-entrypoint-one-pinned-thread-then-a-re-exec)). |
 | The re-exec costs one more start of the entrypoint on every boot and attach | Paid only when a priority other than `"normal"` is declared. |
-| A cgroup-half flag emitted on a host without `io` fails the launch | Emit only on podman's own positive answer ([§5.3](#53-the-cgroup-half-if-one-ships)). |
+| A cgroup-half flag emitted on a host without `io` fails the launch | Emit only on podman's own positive answer ([§5.3](#53-the-cgroup-half-not-shipped-in-v1)). |
 
 ## 8. Completeness
 
@@ -630,116 +642,33 @@ Built 2026-10-04 ([IO-D7](#11-decision-ledger), [IO-D13](#11-decision-ledger)).
 4. **`yolo check`**: the scheduler row, on the same resolver and grading.
 5. **macos-user**, after a Mac shows the policy survives `sudo` and `sandbox-exec`. Built
    2026-10-04, on run 37121866798's measurement.
-6. **A cgroup half**, only if [OQ-IO7](#OQ-IO7) ships one.
+6. **A cgroup half** — **closed as not shipped in v1** ([IO-D17](#IO-D17), settling
+   [OQ-IO7](#OQ-IO7)).
 
-Steps 1 to 5 waited on no open question and are built. [OQ-IO3](#OQ-IO3) changes only what an
-unset key means.
+Steps 1 to 5 are built, and no unbuilt step remains under the settled decisions
+([IO-D14](#IO-D14)–[IO-D17](#IO-D17)).
 
 ## 10. Open Questions
 
-Three filed questions are settled in the [ledger](#11-decision-ledger) and are not asked here:
-[OQ-IO1](#11-decision-ledger) (scope) is decided as an implementation choice, and
-[OQ-IO2](#11-decision-ledger) (missing delegation) and [OQ-IO5](#11-decision-ledger) (the check's
-severity) are answered from existing rulings.
-
-1. 💬 <a id="OQ-IO3"></a>**[OQ-IO3](#OQ-IO3): Does an unset `resources.io.priority` mean `"low"` for
-   every jail?** This decides whether every jail's builds slow down under contention without the
-   user asking. yolo already applies one uniform resource default silently, `--pids-limit 32768`,
-   and keeps it out of the briefing ([`backendcaps.go`](../../internal/cli/run/backendcaps.go)).
-   A default `"low"` would do nothing on mq-deadline, Kyber or `none` disks, which is to say it
-   helps BFQ hosts only. It would print no disclosure line there either, because nothing was
-   declared ([§5.2](#52-the-launcher-one-decision-per-backend-and-the-disk-it-lands-on)).
-
-   <!-- vantage: question id=OQ-IO3 leaning="Keep it opt-in, default normal. A default low acts only on BFQ disks, slows every build that meets contention without anyone choosing it, and cuts against the house posture that nothing is active by default. Revisit after measuring real workloads." -->
-
-   _Leaning:_ Keep it opt-in. The cost is that a user who never finds the key gets no protection,
-   as the incident's user did not. The cost of flipping it is a slowdown nobody chose, on the one
-   scheduler where it acts at all.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 <a id="OQ-IO4"></a>**[OQ-IO4](#OQ-IO4): Does `yolo-cglimit` gain an `--io-priority` flag for
-   one command?** This decides whether the cgroup-delegate client grows a job that talks to no
-   delegate. The facts that bear on it:
-   - Setting a priority needs no delegate ([§3.1](#31-process-priority)).
-   - `ionice` is absent from the image, but `"packages": ["util-linux"]` provides it.
-   - `nice -n 19` moves I/O only on BFQ, and only for a thread with no class set, so under a
-     declared priority it moves nothing.
-
-   <!-- vantage: question id=OQ-IO4 leaning="No. Keep yolo-cglimit the cgroup-delegate client; the per-command lever already exists as util-linux's ionice through packages. Revisit if agents are seen needing it." -->
-
-   _Leaning:_ No. The cost is that an agent wanting to demote one command needs `util-linux` in
-   `packages` first. The cost of yes is a second job for a binary whose whole description is the
-   delegate's client.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 <a id="OQ-IO6"></a>**[OQ-IO6](#OQ-IO6): Does `yolo host -- <cmd>` set the priority?** The
-   filing said it would. No ruling decides it, and two things weigh against it. The one sketch of
-   the host notch's `check` output,
-   [`what-yolo-is.md`, `check` at a notch](../reference/what-yolo-is.md#check-at-a-notch),
-   lists `resources` as *"nothing to confine"*. And
-   [P4](declaration-parity.md#1-the-principle-and-what-it-does-not-say) has `yolo host` read the
-   user-scope config only, so a workspace's `resources.io` could never reach it.
-
-   <!-- vantage: question id=OQ-IO6 leaning="No, out of scope. The host notch confines nothing, only a user-scope key could reach it, and a user who wants a host command demoted can run ionice on the host." -->
-
-   _Leaning:_ No. The cost is that `yolo host -- cargo build` gets nothing from yolo, and the
-   user reaches for `ionice` on the host. The cost of yes is amending that sketch's host-notch
-   line, for a key that acts at the host only from user scope and at the jail from either scope.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 <a id="OQ-IO7"></a>**[OQ-IO7](#OQ-IO7): Does v1 ship a cgroup half, and which one?** This
-   decides whether anything yolo ships governs a build's writeback. Every option needs `io`
-   delegated, a one-time `sudo` change on the host, and none has been measured on a delegated host.
-   What each option reaches, and on which scheduler: [background](#background-to-oq-io7).
-
-   - **(a) a `resources.io.weight` key**, as `--blkio-weight`.
-   - **(b) `"idle"` also written as the cgroup's `io.prio.class`**.
-   - **(c) neither in v1.**
-
-   <!-- vantage: question id=OQ-IO7 leaning="(c) neither in v1: ship the priority alone. (a) does nothing against desktop apps in the one-jail case, and (b) helps only mq-deadline disks on hosts that delegated io; revisit (b) first, after one measurement on a delegated mq-deadline host." -->
-
-   _Leaning:_ (c). The cost is that v1 has no lever over writeback, though a stock host could not
-   use one anyway. (b) is the one to revisit first, after a measurement on a delegated mq-deadline
-   host.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-### 10.1 Background to the open questions
-
-#### Background to [OQ-IO7](#OQ-IO7)
-
-An encrypted disk changes none of the options, because the cgroup association survives dm-crypt's
-writes ([§3.2](#32-the-cgroup-io-controller)):
-- **(a) a `resources.io.weight` key**, as `--blkio-weight`: it acts on BFQ, or through
-  iocost. It is relative to siblings under the jail's parent slice, so it does nothing against
-  desktop apps while this jail is the only container running ([§3.2](#32-the-cgroup-io-controller)).
-- **(b) `"idle"` also written as the cgroup's `io.prio.class`**: it reaches writeback and the
-  agent cannot undo it, but only on mq-deadline, and only for `"idle"`. `restrict-to-be` would
-  *raise* an unset class to `BE0`, so `"low"` has no cgroup equivalent. It adds no key, and
-  because the process half still honors the declaration, a host without `io` needs no launch
-  line.
-- **(c) neither in v1.**
+None. All seven questions are settled in the [Decision Ledger](#11-decision-ledger):
+[OQ-IO1](#11-decision-ledger) as an implementation decision, [OQ-IO2](#11-decision-ledger) and
+[OQ-IO5](#11-decision-ledger) from existing rulings, and [OQ-IO3](#OQ-IO3), [OQ-IO4](#OQ-IO4),
+[OQ-IO6](#OQ-IO6) and [OQ-IO7](#OQ-IO7) as designer decisions [IO-D14](#IO-D14)–[IO-D17](#IO-D17)
+(2026-12-03, reversible by the owner).
 
 ## 11. Decision Ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
 | OQ-IO1 | *Implementation decision.* The whole jail or only the shell? The priority covers the whole jail: every thread and child of `yolo-entrypoint` holds it, so `ldconfig`, `mise`, `iptables`, the `socat` forwarders, the jail-daemon supervisor and its daemons, the shell and all descendants inherit it, and each attach does the same for its own entrypoint. With every thread covered no trade-off remains: daemon I/O is small and the setting is invisible to users. Its limits are the lever's, not the scope's: the agent can raise itself back, and writeback is not reached | 2026-09-27 | [§5.1](#51-the-entrypoint-one-pinned-thread-then-a-re-exec) | ✅ |
-| OQ-IO2 | *Answered by existing rulings, not ruled.* Refuse or warn when `io` is not delegated? A declared cgroup setting the host does not delegate is dropped, and the launch goes ahead with one line naming the key and the host change; the briefing omits it. [OQ-R3](../reference/loopback-tls-reachability.md#oq-r3): *"a host yolo cannot fix degrades and launches"*. [OQ-DP5](declaration-parity.md#decision-ledger) (a): a coded decline with one disclosure line that can never refuse a launch. [P1](declaration-parity.md#1-the-principle-and-what-it-does-not-say): never silence. The GPU precedent in [`assemble.go`](../../internal/cli/run/assemble.go) prints *"starting without GPU passthrough"*. [`backend-parity.md` §6](backend-parity.md#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied): the briefing reports what was emitted. [OQ-R4](../reference/loopback-tls-reachability.md#oq-r4)'s refusal covers an enabled jail-facing service and does not apply | 2026-09-27 | [§5.3](#53-the-cgroup-half-if-one-ships) | — |
+| OQ-IO2 | *Answered by existing rulings, not ruled.* Refuse or warn when `io` is not delegated? A declared cgroup setting the host does not delegate is dropped, and the launch goes ahead with one line naming the key and the host change; the briefing omits it. [OQ-R3](../reference/loopback-tls-reachability.md#oq-r3): *"a host yolo cannot fix degrades and launches"*. [OQ-DP5](declaration-parity.md#decision-ledger) (a): a coded decline with one disclosure line that can never refuse a launch. [P1](declaration-parity.md#1-the-principle-and-what-it-does-not-say): never silence. The GPU precedent in [`assemble.go`](../../internal/cli/run/assemble.go) prints *"starting without GPU passthrough"*. [`backend-parity.md` §6](backend-parity.md#6-the-second-shared-fix-compose-the-briefing-from-what-was-applied): the briefing reports what was emitted. [OQ-R4](../reference/loopback-tls-reachability.md#oq-r4)'s refusal covers an enabled jail-facing service and does not apply | 2026-09-27 | [§5.3](#53-the-cgroup-half-not-shipped-in-v1) | — |
 | OQ-IO5 | *Answered by existing rulings, not ruled.* `[INFO]` or `[WARN]` for a disk that ignores the priority? `yolo check` has four levels, and [`reporter.go`](../../internal/cli/check/reporter.go) rules out another: *"a fifth level would be a vocabulary nobody could keep straight"*. `[WARN]` is *"the badge that means act on this"*, and a declared priority the disk ignores is a declaration doing nothing ([P1](declaration-parity.md#1-the-principle-and-what-it-does-not-say)). No row for an undeclared key ([OQ-DP5](declaration-parity.md#decision-ledger)). A host fact a podman jail cannot see is `hostFact`'s `[SKIP]`. A `[WARN]` never changes the exit code | 2026-09-27 | [§5.4](#54-yolo-check-the-disk-under-the-workspace) | ✅ |
 | IO-D1 | *Implementation decision.* [OQ-IO1](#11-decision-ledger)'s mechanism: the entrypoint pins its goroutine with `runtime.LockOSThread`, sets the class on that thread with `IOPRIO_WHO_PROCESS`, and re-executes itself with the same argv and environment plus a marker, which the new image removes and which stops a second re-exec. The new image starts with that one thread, and every later thread and child copies its class. Measured with Go 1.26 on a busy process: after the re-exec, every thread and 16 of 16 children started from other goroutines read `BE7`, in 5 of 5 runs. Chosen over a process-group call (`setpgid`, then `IOPRIO_WHO_PGRP`), which reaches other processes in a shared group and so needs a group of its own, a foreground-group guard, and an apply-nothing arm on an attach that cannot lead one; over walking `/proc/self/task`, which races thread creation; and over `LockOSThread` without the re-exec, which covers one thread | 2026-09-27 | [§5.1](#51-the-entrypoint-one-pinned-thread-then-a-re-exec) | ✅ |
 | IO-D2 | *Implementation decision.* The launcher decides per backend and passes the value in the container environment; the entrypoint never reads the config for it. The same decision feeds the briefing, as `appliedResourceLimits` does. Apple Container and podman on a macOS host get no value and a Warned line. Where it passes a value, the launch grades the workspace's parent disks with [IO-D5](#11-decision-ledger)'s resolver and grading and prints one line naming the key, each disk and its scheduler wherever the value has no effect ([P1](declaration-parity.md#1-the-principle-and-what-it-does-not-say); [OQ-DP5](declaration-parity.md#decision-ledger) (a)); an unresolvable disk prints nothing. An attach applies the value the jail was launched with and repeats the line for it | 2026-09-27 | [§5.2](#52-the-launcher-one-decision-per-backend-and-the-disk-it-lands-on) | ✅ |
 | IO-D3 | *Implementation decision.* `"io": "<value>"` is shorthand for `{"priority": "<value>"}` alone. A shorthand that implied a weight would print a line on every undelegated host for a value the user never wrote, where [OQ-DP5](declaration-parity.md#decision-ledger) wants no disclosure for what was not declared. `"normal"` makes no call, leaving whatever class the launcher's process tree holds | 2026-09-27 | [§4](#4-the-configuration-surface) | ✅ |
 | IO-D4 | *Implementation decision.* A failed set skips the re-exec; a failed re-exec resets the pinned thread to unset. Either way the boot continues with every thread unset and prints one boot-stream warning, never fatal. Only one thread is ever touched, so no partial state can outlive a failure except a failed reset, which the warning names | 2026-09-27 | [§5.1](#51-the-entrypoint-one-pinned-thread-then-a-re-exec) | ✅ |
 | IO-D5 | *Implementation decision.* One resolver and one grading serve the launch and the check. The resolver finds a path's mount by the longest mount-point prefix, never by device number, and follows its source name through device-mapper slaves and partitions to its parent disks; the grading is [§5.4](#54-yolo-check-the-disk-under-the-workspace)'s table. The check resolves the workspace and, at the host, podman's storage root; the launch resolves the workspace | 2026-09-27 | [§5.4](#54-yolo-check-the-disk-under-the-workspace) | ✅ |
-| IO-D6 | *Implementation decision.* A cgroup half, should [OQ-IO7](#OQ-IO7) ship one, is gated on `io` in `podman info`'s `host.cgroupControllers`, from the launch's existing call. It is never gated on a slice path, which can report `io` the user manager lacks. It is emitted as `--blkio-weight` for a weight or `--cgroup-conf io.prio.class=idle` for a class, never as the nonexistent `--io-weight` | 2026-09-27 | [§5.3](#53-the-cgroup-half-if-one-ships) | — |
+| IO-D6 | *Implementation decision.* A cgroup half, should [OQ-IO7](#OQ-IO7) ship one, is gated on `io` in `podman info`'s `host.cgroupControllers`, from the launch's existing call. It is never gated on a slice path, which can report `io` the user manager lacks. It is emitted as `--blkio-weight` for a weight or `--cgroup-conf io.prio.class=idle` for a class, never as the nonexistent `--io-weight` | 2026-09-27 | [§5.3](#53-the-cgroup-half-not-shipped-in-v1) | — |
 | IO-D7 | *Implementation decision.* On macos-user, `"low"` is `IOPOL_UTILITY` and `"idle"` is `IOPOL_THROTTLE`, applied by the macos-user launcher. It ships only after a Mac shows the policy survives `sudo` and `sandbox-exec`. Until then the existing resources line keeps it Warned. **Gate cleared 2026-10-03:** the scheduled `macos-user.yml` run (GitHub Actions run 37121866798, at 0e34798c6) logged `IOPOL VERDICT: SURVIVES`, a process-scope `IOPOL_THROTTLE` set on the launcher reaching the sandboxed shell through `sudo`, `env -i` and `sandbox-exec`; built 2026-10-04 ([IO-D13](#11-decision-ledger)) | 2026-09-27 | [§5.5](#55-macos-user-the-second-step) | ✅ |
 | IO-D8 | *Implementation decision.* macos-user's existing resources line names every present `resources` key whatever its value ([`orchestrator.go`](../../internal/macosuser/orchestrator.go)). It leaves out an `io` that resolves to `"normal"` (that string, `null` or `{}`), which makes no call on every backend and so is honored there already. Any other value is named until [§5.5](#55-macos-user-the-second-step) ships. **Superseded 2026-10-04 by [IO-D13](#11-decision-ledger):** [§5.5](#55-macos-user-the-second-step) shipped, so the line names no `io` at all | 2026-09-27 | [§5.2](#52-the-launcher-one-decision-per-backend-and-the-disk-it-lands-on) | ✅ |
 | IO-D9 | *Implementation decision.* The re-executed image reads its own thread's priority back with `ioprio_get`. The boot.log note names the value it read; a value other than the declared one is the boot-stream warning; a failed read is a note that says so, since the set before the exec succeeded | 2026-09-27 | [§5.1](#51-the-entrypoint-one-pinned-thread-then-a-re-exec) | ✅ |
@@ -747,3 +676,7 @@ writes ([§3.2](#32-the-cgroup-io-controller)):
 | IO-D11 | *Implementation decision.* A parent disk with no `queue/scheduler` file (a bio-based device such as zram) or a scheduler outside the grading table is ungraded: the launch prints nothing for it and `yolo check` prints a `[SKIP]` naming the disk and what is missing | 2026-09-27 | [§5.4](#54-yolo-check-the-disk-under-the-workspace) | ✅ |
 | IO-D12 | *Implementation decision.* The briefing is handed the value the jail's environment carries and never derives one from the config: on a fresh launch the value the argv passes, and on an attach the one in the container's frozen environment on podman on Linux, or none on the VM backends, which never pass one. Its list of schedulers that ignore the value comes from [IO-D5](#11-decision-ledger)'s grading, and it says that work a host process does for the jail keeps the host's priority ([Non-Goal 6](#2-non-goals)) | 2026-09-27 | [§5.2](#52-the-launcher-one-decision-per-backend-and-the-disk-it-lands-on) | ✅ |
 | IO-D13 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* Step 5's shape: the macos-user launcher calls `setiopolicy_np` on its own process once the run plan passes its invariants and before the stage copies, the bootstrap, the provisioning stage, the jail daemons and the agent, which all inherit it; it reads the policy back with `getiopolicy_np`. A failed set, a read-back naming another policy, or a build with no call wired prints ONE warning naming `resources.io` and the launch goes on; a failed read-back after a good set is one dim line (IO-D4 and IO-D9 in launcher form). Silent on success. The calls go through a libSystem trampoline, since every shipped binary is built with `CGO_ENABLED=0`. `appliedIOPriority` answers the declaration on macos-user, so the briefing names the policy (`IOPOL_UTILITY` or `IOPOL_THROTTLE`), advisory, with no Linux class or scheduler words; `yolo check` prints a `[PASS]`; the "resources are NOT enforced" line stops naming `io`; the dry-run plan names the policy | 2026-10-04 | [§5.5](#55-macos-user-the-second-step) | ✅ |
+| <a id="IO-D14"></a><a id="OQ-IO3"></a>**IO-D14 ([OQ-IO3](#OQ-IO3))** | *Designer decision (2026-12-03, reversible by the owner).* **Keep `resources.io.priority` opt-in; unset means `"normal"`.** Matches the standing posture that nothing is active by default, and avoids slowing contended builds on BFQ disks without the user asking (on mq-deadline, Kyber or `none`, a default `"low"` does nothing at all). Rejected alternative: default `"low"` for every jail — imposes an unasked slowdown on BFQ hosts while remaining a no-op elsewhere | 2026-12-03 | [§4](#4-the-configuration-surface) | ✅ |
+| <a id="IO-D15"></a><a id="OQ-IO4"></a>**IO-D15 ([OQ-IO4](#OQ-IO4))** | *Designer decision (2026-12-03, reversible by the owner).* **No `--io-priority` flag on `yolo-cglimit`.** `yolo-cglimit` stays the cgroup-delegate client and does not grow a second job that talks to no delegate; users wanting a per-command lever can add `util-linux` to `packages` for `ionice`. Rejected alternative: add `--io-priority` to `yolo-cglimit` — blurs the delegate client's scope when `ionice` already exists | 2026-12-03 | [§5.3](#53-the-cgroup-half-not-shipped-in-v1), [§6](#6-alternatives-considered) | — |
+| <a id="IO-D16"></a><a id="OQ-IO6"></a>**IO-D16 ([OQ-IO6](#OQ-IO6))** | *Designer decision (2026-12-03, reversible by the owner).* **Out of scope for `yolo host -- <cmd>`.** The host notch confines nothing: `resources` is `KeyNotApplicable` in `render.HostFields()` ([`configkeys.go`](../../internal/render/configkeys.go): *"yolo bounds no process it does not contain"*), and [P4](declaration-parity.md#1-the-principle-and-what-it-does-not-say) restricts `yolo host` to user-scope config only. A user who wants a host command demoted can run `ionice` directly on the host. Rejected alternative: set I/O priority on `yolo host` — would break `render.HostFields()`'s confinement boundary for a key that could never apply from workspace scope | 2026-12-03 | [§5.2](#52-the-launcher-one-decision-per-backend-and-the-disk-it-lands-on) | — |
+| <a id="IO-D17"></a><a id="OQ-IO7"></a>**IO-D17 ([OQ-IO7](#OQ-IO7))** | *Designer decision (2026-12-03, reversible by the owner).* **Option (c) — neither cgroup half in v1; ship process I/O priority alone.** No `resources.io.weight` key and no container cgroup `io.*` flag ship in v1 (step 6 closed). Rejected alternatives: **(a) `resources.io.weight` as `--blkio-weight`** — relative to siblings under the jail's parent slice, so it does nothing against desktop apps in `app.slice` while this jail is the only container running; **(b) `"idle"` also written as `io.prio.class=idle`** — reaches writeback and resists agent undo, but helps only mq-deadline disks on hosts where root delegated `io` (unmeasured). Revisit (b) first after a measurement on a delegated mq-deadline host; aggregate host cgroup v2 ceilings are addressed separately by [`resource-groups.md`](resource-groups.md) | 2026-12-03 | [§4](#4-the-configuration-surface), [§5.3](#53-the-cgroup-half-not-shipped-in-v1), [§9](#9-what-i-would-build-in-order) | — |

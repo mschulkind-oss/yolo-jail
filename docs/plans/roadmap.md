@@ -518,7 +518,7 @@ Each entry names the 💬 questions that hold it. Defects whose repair waits on 
     [array-append pinning](BACKLOG.md#E5),
     [the pack system's other calls](../reference/pack-system.md), [relocating `.yolo` by a link](../reference/jail-home.md#OQ-JH1), [where the workspace layer's links are
     ignored](../reference/agent-briefings.md),
-    [the suite's remaining lever](test-suite-speed.md#OQ-TS4), [whether integration sharding gets a local recipe](test-suite-speed.md#OQ-TS5), [the I/O priority default](../design/io-priority.md#OQ-IO7),
+    [the suite's remaining lever](test-suite-speed.md#OQ-TS4), [whether integration sharding gets a local recipe](test-suite-speed.md#OQ-TS5),
     [the AWS doorway's fetched host half](../design/host-notch-services.md#OQ-HS5),
     [the dry run's exit](../reference/report-tiers.md), which the code sets to 1 where the ruling says 0, and
     [the declaration-parity call](../design/declaration-parity.md#OQ-DP10).
