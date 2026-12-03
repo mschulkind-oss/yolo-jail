@@ -886,6 +886,47 @@ What the view relies on is read from the vendor's code and not yet run; the
 [measures runbook](../plans/runbooks/claude-credential-view-measures.md) is the procedure that
 settles it.
 
+### Retiring a workspace view when a launch selects Off
+
+Every jail launch (`internal/cli/run/run.go` for `macos-user`, `internal/cli/run/keeper.go` for
+unsealed container launches) calls `Options.registerClaudeCredentialView`
+(`internal/cli/run/claudecredentialview.go`), which resolves the exact runtime/mode
+`claudeview.Location` (workspace, home state, and `subdir`: `claude` for podman, `.claude` for
+Apple Container and both `macos-user` modes) before branching on `claudeCredentialView`. When the
+launch selects Off — because `YOLO_CLAUDE_CREDENTIAL_VIEW` resolves off or `claude-oauth-broker` is
+inactive — it retires that location's broker registration via `oauthbroker.RetireViewRegistration`
+(`internal/oauthbroker/viewretirement.go`) so broker ticks stop writing the view or refusing the
+interception layout's symlink:
+
+- **Exact-location and metadata-only, under `refresh.lock`.** `RetireViewRegistration` rejects
+  invalid or host locations (`loc.IsHost()`), inspects `registrationFile(loc)` with `os.Lstat`
+  without creating absent broker state, and removes only that registration file under `lockedErr`
+  so a concurrent broker publication cannot rewrite the view after retirement. It never reads,
+  modifies, creates, or unlinks credential files, never follows symlinks, and never sweeps sibling
+  registrations (including dotted vs. undotted subdirs). Unsafe jail-writable links remain refused
+  by existing broker reads and writes.
+- **Idempotent and nonfatal.** A missing registration is a silent no-op (`(false, nil)`). Removing
+  an existing registration discloses the change on stderr (`Claude: disabled this workspace's
+  credential view; the broker will no longer maintain its view.`) and the workspace disappears from
+  `yolo claude-auth status` (`DescribeStore`). A lock or removal error retains the registration and
+  prints a nonfatal warning naming `yolo claude-auth status` and instructing the user to correct
+  the failure and relaunch, never claiming revocation.
+- **Host views stay untouched.** `yolo host -- claude` (`internal/cli/hostclaudeview.go`) does not
+  retire its managed host view when launched with the switch off, because that managed store may
+  serve concurrent host sessions.
+
+**Verification** (checked against `a364a8c74`): unit tests in
+`internal/oauthbroker/viewretirement_test.go` and `internal/cli/run/claudeviewretirement_test.go`
+cover the production keeper caller, the runtime/mode location matrix, idempotence, sibling
+preservation, unsafe links, and lock/removal failures. Measured natively on macOS on 2026-10-29
+([`OQ-MT9`](../design/macos-native-tls.md#OQ-MT9),
+[Mac evidence](../design/macos-native-tls.md#mac-evidence-witness-run)): an On→Off sequence retired
+the workspace's registration (status dropped from 2 views to 1, leaving the host store unchanged)
+and returned the workspace credentials file to the shared-path symlink; `d366fd0df` cleared a
+spurious `YOLO_CLAUDE_CREDENTIAL_VIEW` warning (`3cad08c6a`). Two minor unit-test gaps remain from
+review: separate production-caller cases for switch-off with the broker selected vs. switch-on with
+the broker deselected, and a live non-logged-out selected-view post-retirement publication case.
+
 ## What it does not buy
 
 Three beliefs about the broker were measured false.
@@ -1126,6 +1167,7 @@ together, and nothing warns ahead of it until something reads `refreshTokenExpir
 | <a id="oq-3"></a>[**`OQ-3`**](#oq-3) (broker-ca) — **a check that did not look must not be counted as a pass** | The principle is the ruling and the token was delegated: `[SKIP]` with its own counter, excluded from the pass tally, plus `hostFact` for a fact about the host rather than the reader. An all-green in-jail run that includes areas nobody examined offers them as evidence ([how](#yolo-check-does-not-count-a-skip-as-a-pass)). |
 | **The broker's refresh reply carries no `scope`** | It is what keeps the broker the shared file's only writer ([P3](#three-protections-an-interception-jail-has-p1-to-p3)). Echoing `scope` "for symmetry" makes the in-jail Claude a second writer, under its own lock rather than the broker's flock. |
 | **The background refresh loop stays, always on** | A recommendation of the 2026-09-20 analysis against Claude Code 2.1.278, not a maintainer ruling. Dropping it regresses suspend/resume, a recorded incident; making it conditional adds a second thing to get wrong for no measured benefit ([why](#the-background-refresh-loop-stays-on)). |
+| **Turning the credential view Off retires only that workspace's registration metadata, under `refresh.lock`** | Leaving the registration behind causes broker ticks to keep writing the view or refusing the interception symlink. Serializing removal under `refresh.lock` prevents a concurrent publication race; keeping retirement metadata-only leaves canonical, shared, sibling and host bytes untouched and preserves unsafe-link refusals; excluding host views avoids disrupting concurrent `yolo host -- claude` sessions; and failing nonfatally with `yolo claude-auth status` keeps a launch recoverable ([how](#retiring-a-workspace-view-when-a-launch-selects-off)). |
 
 ### Three protections an interception jail has, P1 to P3
 
@@ -1296,4 +1338,5 @@ offset for re-measurement.
 | Backends carrying the interception | podman only, and only with the credential view off — Apple Container drops the record whole, `macos-user` declines the terminator by name | `internal/loopholes/runtime.go` (`admitsJailSideEffects`); `internal/cli/run/jaildaemondecline.go` |
 | Credential-view switch | `YOLO_CLAUDE_CREDENTIAL_VIEW`: off on every backend and at `yolo host --`; `1` turns it on. At the host it registers a view in `~/.local/share/yolo-jail/host-agents/<pack>` under runtime `host` and sets `CLAUDE_SECURESTORAGE_CONFIG_DIR` there ([CL-D27](../design/claude-login-without-interception.md#CL-D27)) | `internal/claudeview/claudeview.go` (`SwitchEnv`, `DefaultOn`, `HostLocation`); `internal/cli/hostclaudeview.go` |
 | Canonical login and view registrations | `claude-credentials.json` and `claude-views/` under `BrokerDir()`, never mounted | `internal/oauthbroker/store.go`, `internal/oauthbroker/views.go` |
+| View retirement on Off | exact-location metadata-only removal under `refresh.lock` on every Off jail launch; host views excluded; nonfatal warning naming `yolo claude-auth status` on error | `internal/oauthbroker/viewretirement.go` (`RetireViewRegistration`), `internal/cli/run/claudecredentialview.go` (`registerClaudeCredentialView`) |
 | Refresh floors and cadence | the two-floor pair and the background refresher | owned by [`agent-credentials.md`](agent-credentials.md#current-values), not restated here |

@@ -321,7 +321,7 @@ yolo -- copilot --version >"$W/version.log" 2>&1; tail -3 "$W/version.log"
 
 ### Claude credential view, On then Off
 
-Answers [OQ-MT9](../design/macos-native-tls.md#OQ-MT9), the native half of the [Claude view retirement plan](../design/claude-view-retirement-plan.md). The view switch is `YOLO_CLAUDE_CREDENTIAL_VIEW` ([`claudeview.go`](../../internal/claudeview/claudeview.go)). The On launch needs a Claude login, made only in a disposable account the owner chose for that login; without one, the row is untested.
+Answers [OQ-MT9](../design/macos-native-tls.md#OQ-MT9), the native half of [Claude view retirement](../reference/claude-oauth-interposition.md#retiring-a-workspace-view-when-a-launch-selects-off). The view switch is `YOLO_CLAUDE_CREDENTIAL_VIEW` ([`claudeview.go`](../../internal/claudeview/claudeview.go)). The On launch needs a Claude login, made only in a disposable account the owner chose for that login; without one, the row is untested.
 
 ```zsh
 printf '{"runtime": "macos-user", "packs": ["claude"]}\n' >"$W/yolo-jail.jsonc"

@@ -247,6 +247,13 @@ or opportunistic filler when higher-milestone lanes are idle.
 43. [Composed-file postures (`CFP-D1`–`CFP-D3`)](../design/composed-file-permissions.md#decision-ledger) —
     built and folded into [`../reference/composed-file-permissions.md`](../reference/composed-file-permissions.md).
 
+44. [Claude credential-view retirement test hardening](../reference/claude-oauth-interposition.md#retiring-a-workspace-view-when-a-launch-selects-off) —
+    graduated from `claude-view-retirement-plan.md` (built and measured natively under
+    [OQ-MT9](../design/macos-native-tls.md#OQ-MT9)). Two review-backlog unit tests remain:
+    separate production-caller cases for switch-off with the broker selected vs. switch-on with
+    the broker deselected, and a live non-logged-out selected-view post-retirement publication
+    case.
+
 ## Waiting on an owner ruling
 
 Each entry names the open questions that hold it. Defects whose repair waits on a ruling come first.
