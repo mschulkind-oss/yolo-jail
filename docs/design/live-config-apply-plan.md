@@ -1,7 +1,7 @@
 ---
 title: "Live config apply: implementation plan"
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Implement Task 5 (LA-S4b Apple Container briefing re-copy on attach); reconcile the open attach-session-inputs question once ruled; rootless M1, real-broker, remount-parity, M6, and native-Mac evidence remain outstanding"
 depends-on: [live-config-apply.md]
