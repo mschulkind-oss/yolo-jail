@@ -15,7 +15,7 @@ const validModelMenu = `{"catalog":["debug","models","--bundled"],"list":".x/lis
   "order":"priority","name":"display_name","clear":["upgrade"],"set":{"visibility":"list"}}`
 
 // The pack's session homes ride the projected menu, as they ride Refresh, so the launcher can
-// resolve the menu's files in a session's own copy (per-session-profiles.md §7).
+// resolve the menu's files in a session's own copy (docs/reference/per-session-profiles.md SP-D39).
 func TestModelMenuCarriesThePacksSessionHomes(t *testing.T) {
 	m, problems := Decode([]byte(`{"session_homes":[{"dir":".x/agent","env":"X_DIR"}],"contributes":[
 	  {"kind":"state","at":".x","scope":"workspace"},

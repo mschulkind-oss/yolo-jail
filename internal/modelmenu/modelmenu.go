@@ -344,7 +344,7 @@ type sessionHome struct{ dir, env string }
 // resolveHomeFile is where the home-relative file rel is for THIS session: under a declared
 // session-home directory whose variable is set, the same place under the variable's directory,
 // since that is the copy the session's program reads and the session's own render wrote
-// (docs/design/per-session-profiles.md §4.4); else under home. It is the launcher's
+// (docs/reference/per-session-profiles.md, What a session home holds); else under home. It is the launcher's
 // _refresh_home_file rule, in Go.
 func resolveHomeFile(home, rel string, homes []sessionHome, getenv func(string) string) string {
 	rel = strings.TrimPrefix(path.Clean("/"+rel), "/")

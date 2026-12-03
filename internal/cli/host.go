@@ -1094,7 +1094,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	onceSession := hostOnceSignIn(launch, environ, trace.log, errw)
 	// The launch selection's variables (MM-D30), disclosed above with its argv.
 	environ = selection.applyEnv(environ)
-	// THE SESSION HOMES (docs/design/per-session-profiles.md §4.7, OQ-SP4; hostsessionhome.go): a
+	// THE SESSION HOMES (docs/reference/per-session-profiles.md, Host launches, OQ-SP4; hostsessionhome.go): a
 	// selected pack's declared config directory, rendered for this launch's selection in a
 	// throwaway directory of its own, its variable set for this launch's program alone, so two
 	// launches on different profiles never rewrite one shared file. After every variable above,

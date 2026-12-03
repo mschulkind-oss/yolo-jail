@@ -263,7 +263,7 @@ func TestARetiredMCPPresetsWireFromAnOlderOuterJailIsRecognized(t *testing.T) {
 	}
 }
 
-// The session-home bindings (per-session-profiles.md SP-D36) are exported session-wide in a jail,
+// The session-home bindings (docs/reference/per-session-profiles.md SP-D36) are exported session-wide in a jail,
 // so a launch nested in one inherits them and must not warn about a name its user cannot unset.
 func TestTheSessionHomeBindingsAreARecognizedLaunchName(t *testing.T) {
 	if !slices.Contains(knownLaunchYOLOEnvNames(nil, nil), entrypoint.SessionHomesEnv) {

@@ -496,7 +496,7 @@ The owner's bonus needs nothing from the core except that a link's target is a v
 
 Prose that calls `.yolo/home` or a per-setup home THE per-workspace state, and the guide lines saying installs and logins
 are kept with the project, are rewritten when the design lands (`jail-home.md`, `storage-and-config.md`,
-`macos-user-home-tiers.md`, `settings-per-setup.md`). "Session home" in [per-session profiles](per-session-profiles.md)
+`macos-user-home-tiers.md`, `settings-per-setup.md`). "Session home" in [per-session profiles](../reference/per-session-profiles.md)
 means a per-terminal config directory and is unrelated.
 
 ## 13. Verification

@@ -373,7 +373,7 @@ var stateReclaimers = map[string]Reclaimer{
 	// that writes a new menu removes a program's others once no program holding one runs
 	// (modelmenu.Request.WriteIn), so no sweep of prune's has anything to add.
 	// The per-launch session homes `yolo host --` makes for a pack that declares `session_homes`
-	// (docs/design/per-session-profiles.md §4.7). Lease-gated: a launch holds its directory's lease
+	// (docs/reference/per-session-profiles.md, Host launches). Lease-gated: a launch holds its directory's lease
 	// across the exec, and the next host launch and prune reap the ones nothing holds.
 	"host-session-homes": {Func: "ReapHostSessionHomes", Detail: "ended launches' homes, lease-gated", Trigger: "the next `yolo host --`, and yolo prune --apply"},
 	"model-menus":        {Detail: "self-bounded: a `yolo host --` that writes a new menu removes the program's others once no program holding one runs", Trigger: "the next `yolo host --` that writes a menu"},

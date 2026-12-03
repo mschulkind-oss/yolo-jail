@@ -1,7 +1,7 @@
 package entrypoint
 
-// sessionhome_test.go pins a session pass's session homes (docs/design/per-session-profiles.md
-// §4.3-§4.6, SP-D2..D6) through the REAL boot table: prepare_session_homes and
+// sessionhome_test.go pins a session pass's session homes (docs/reference/per-session-profiles.md,
+// SP-D2..D6) through the REAL boot table: prepare_session_homes and
 // configure_pack_surfaces, picked by name out of bootSteps() and run by runSteps over the real
 // shipped pi pack with a fixture home. Deleting the step from the table, or the session target's
 // redirect, fails these.
@@ -328,7 +328,7 @@ func TestNoSessionIDMakesNoHome(t *testing.T) {
 
 // The prelaunch refresh's watched files resolve in the session home: with the declared variable
 // set, the shipped pi launcher reads `$VAR/settings.json` for its worth-running test and its
-// content key, not the shared copy the jail boot wrote (per-session-profiles.md §5).
+// content key, not the shared copy the jail boot wrote (docs/reference/per-session-profiles.md, Declared packs).
 func TestTheLaunchersRefreshReadsTheSessionsOwnSettings(t *testing.T) {
 	pi, err := embeddedPack("pi")
 	if err != nil {

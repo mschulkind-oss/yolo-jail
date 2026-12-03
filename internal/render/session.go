@@ -1,8 +1,8 @@
 package render
 
-// session.go is a SESSION RENDER at a jail target (docs/design/per-session-profiles.md): a
+// session.go is a SESSION RENDER at a jail target (docs/reference/per-session-profiles.md): a
 // session's boot pass renders the surfaces inside a pack's declared config directory into that
-// session's own SESSION HOME (a term coined in the design, §4.1: a per-session copy of the
+// session's own SESSION HOME (a term coined in the reference, Terms: a per-session copy of the
 // directory, its rendered files the session's own and everything else linked to the shared
 // copy). Two things move, and nothing else does:
 //

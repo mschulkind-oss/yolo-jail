@@ -78,7 +78,7 @@ echo "=== END STATE ==="
 		"auth":    "omp sign-in",
 		"session": "a session",
 		// THE GENERATED CONFIG IS THE SESSION'S since omp declared a session home (839c23f6f;
-		// per-session-profiles.md SP-D37): a session pass renders omp's surfaces into its own
+		// docs/reference/per-session-profiles.md SP-D37): a session pass renders omp's surfaces into its own
 		// directory, which the session names in PI_CODING_AGENT_DIR, and leaves the shared
 		// ~/.oh-omp/agent copies alone (SP-D2). Every macos-user launch is a session pass, so the
 		// shared models.yml this test once read is no longer written, and the test reads the

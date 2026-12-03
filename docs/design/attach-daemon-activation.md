@@ -23,7 +23,7 @@ summary: "Add profile-served daemons to a running jail through its existing supe
 
 **Needs your ruling:** None. ([AD-D7](#AD-D7) is settled as a designer decision that the owner may overturn.)
 
-**Reads with:** [providers](../reference/providers.md#the-credential-gate) (selection and credential scope), [wire bridge](../reference/wire-bridge.md) (route ownership), [per-session profiles](per-session-profiles.md) (built entry snapshots and per-session rendered config homes), [jail lifetime](jail-lifetime-last-session-wins.md) (sessions and keeper), [attach guardrails](../reference/attach-skew.md) (older contracts).
+**Reads with:** [providers](../reference/providers.md#the-credential-gate) (selection and credential scope), [wire bridge](../reference/wire-bridge.md) (route ownership), [per-session profiles](../reference/per-session-profiles.md) (built entry snapshots and per-session rendered config homes), [jail lifetime](jail-lifetime-last-session-wins.md) (sessions and keeper), [attach guardrails](../reference/attach-skew.md) (older contracts).
 
 ---
 
@@ -46,7 +46,7 @@ The owner request changes the *fresh-launch-only* implementation of [OQ-CN7](../
 - No unconditional startup of every dormant adapter, runtime agent/API test, account-wide termination or automatic restart to repair activation.
 - No hot replacement of an existing wire-bridge route, and no second wire-bridge listener for a conflicting late plan in this slice ([AD-D7](#AD-D7)).
 - No claim of same-uid credential isolation: owner-only files are still readable by other processes of that jail's uid, as the [credential gate](../reference/providers.md#the-credential-gate) already states.
-- No general isolation of agent homes or pack-rendered configuration files beyond what [per-session profiles](per-session-profiles.md) already provides. This design isolates daemon activation inputs and daemon identities, not every file an agent may re-read.
+- No general isolation of agent homes or pack-rendered configuration files beyond what [per-session profiles](../reference/per-session-profiles.md) already provides. This design isolates daemon activation inputs and daemon identities, not every file an agent may re-read.
 
 ## 2. What exists, and exactly where it stops
 
@@ -72,7 +72,7 @@ For the motivating AWS case **on a container backend admitting AWS**, the select
 - **Profile-served daemon** follows the selection behavior in [the credential gate](../reference/providers.md#oq-cn7); the structural classification above was coined in the pack loader. It is not every pack service or every daemon of a selected pack.
 - **Scoped caller token** follows [the credential gate](../reference/providers.md#the-credential-gate): the daemon's authentication secret exported only to selecting agents, not a cloud credential or a new grant.
 - **Served address** follows [the address contract](../plans/notch-convergence.md#24-the-addresses-those-secrets-protect-are-composed-not-literal): the loopback host and port actually used for this jail, not necessarily the manifest's declared port.
-- **Entry snapshot** *(coined here; built in [`sessionsnapshot.go`](../../internal/cli/run/sessionsnapshot.go) under [per-session profiles](per-session-profiles.md))* is one immutable set of this entry's shared channel and per-agent env/files under `~/.config/yolo-agent-env/sessions/<id>/`. It is not a copy of the pack tree or a private agent home.
+- **Entry snapshot** *(coined here; built in [`sessionsnapshot.go`](../../internal/cli/run/sessionsnapshot.go) under [per-session profiles](../reference/per-session-profiles.md))* is one immutable set of this entry's shared channel and per-agent env/files under `~/.config/yolo-agent-env/sessions/<id>/`. It is not a copy of the pack tree or a private agent home.
 
 ## 3. Admit an addition, not a new environment
 

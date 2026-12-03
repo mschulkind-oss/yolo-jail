@@ -1,5 +1,5 @@
 // Package sessionhome builds a SESSION HOME (a term coined in
-// docs/design/per-session-profiles.md §4.1): a per-session copy of the one directory a pack's
+// docs/reference/per-session-profiles.md, Terms): a per-session copy of the one directory a pack's
 // program reads its config from, holding that session's own render of the files in it and a
 // symbolic link to everything else, so the program's shared state (logins, history, installed
 // packages) stays one copy while its config is the session's own.

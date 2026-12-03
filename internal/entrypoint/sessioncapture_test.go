@@ -1,7 +1,7 @@
 package entrypoint
 
-// sessioncapture_test.go pins capture from session homes (docs/design/per-session-profiles.md
-// §4.5, OQ-SP2) through the real boot table, over the harness sessionhome_test.go builds: a
+// sessioncapture_test.go pins capture from session homes (docs/reference/per-session-profiles.md,
+// Capture from session homes, OQ-SP2) through the real boot table, over the harness sessionhome_test.go builds: a
 // setting a program saved in one session's home reaches the sessions entered after it, a
 // half-written file is skipped, the jail's own boot captures what the previous container left and
 // then removes it, and a stray is named.

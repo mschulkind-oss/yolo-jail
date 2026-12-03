@@ -202,7 +202,7 @@ type Manifest struct {
 	LaunchComputedByBin map[string][]LaunchComputedFlag `json:"launch_computed,omitempty"`
 
 	// SessionHomeDecls are the pack's session-home declarations, spelled `session_homes`
-	// (sessionhome.go; docs/design/per-session-profiles.md SP-D13): the directory its program
+	// (sessionhome.go; docs/reference/per-session-profiles.md SP-D13): the directory its program
 	// reads its config from, the variable that relocates it, and the names in it that are shared
 	// state. Top-level, so an older reader ignores the unknown key instead of dropping a
 	// contribution. Read it through SessionHomes().
@@ -606,7 +606,7 @@ type Refresh struct {
 	// SessionHomes are the pack's session-home declarations (Manifest.SessionHomes), projected
 	// here by InstallContributions so the launcher resolves a watched file in DueOnChange or
 	// OnlyIf.Files that lies under a declared directory under the declared variable when it is
-	// set: a session reads its own copy of that file (docs/design/per-session-profiles.md §5).
+	// set: a session reads its own copy of that file (docs/reference/per-session-profiles.md, Declared packs).
 	// Never decoded: a manifest declares it as the top-level `session_homes`.
 	SessionHomes []SessionHome `json:"-"`
 }

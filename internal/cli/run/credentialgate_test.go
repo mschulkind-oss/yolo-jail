@@ -354,7 +354,7 @@ func TestTheLaunchPathsDeliverThroughTheGate(t *testing.T) {
 							"so Apple Container's attach would miss the files its jail reads", fn)
 					} else if id, ok := call.Args[2].(*ast.Ident); !ok || id.Name != "sessionID" {
 						// The snapshot is written under the id the session's exec carries, or the
-						// session finds no snapshot and reads the shared files (per-session-profiles.md).
+						// session finds no snapshot and reads the shared files (docs/reference/per-session-profiles.md).
 						t.Errorf("%s hands deliverChannel something other than the session's own id", fn)
 					}
 				}

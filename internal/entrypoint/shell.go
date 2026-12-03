@@ -262,7 +262,7 @@ fi
 
 # Source user-defined env vars from config (defaults, overridable by .env).
 # Loaded early so mise activation can override with .env values. This session's entry
-# snapshot's copy when it has one (per-session-profiles.md), so a nested shell keeps its own
+# snapshot's copy when it has one (docs/reference/per-session-profiles.md), so a nested shell keeps its own
 # entry's tables rather than whichever attach wrote the shared file last.
 ` + sessionSnapshotShellFn + `if [ -f "$_yolo_entry_dir/yolo-user-env.sh" ] && [ "$_yolo_entry_dir" != "$HOME/` + AgentEnvDirRel + `" ]; then
     . "$_yolo_entry_dir/yolo-user-env.sh"

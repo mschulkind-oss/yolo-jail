@@ -1,7 +1,7 @@
 package entrypoint
 
-// sessionhome.go is a session pass's SESSION HOMES (docs/design/per-session-profiles.md §4.3
-// steps 4-5; "session home" is a term coined there: a per-session copy of the one directory a
+// sessionhome.go is a session pass's SESSION HOMES (docs/reference/per-session-profiles.md,
+// An entry, in order; "session home" is a term coined there: a per-session copy of the one directory a
 // pack's program reads its config from, holding that session's render of the pack's surfaces in
 // it and links to everything else). It closes the deadlock §2.3 traces: every entry used to
 // re-render the shared ~/.pi/agent files a running session's subagents read, so a later attach on
@@ -40,7 +40,7 @@ const sessionRenderLockName = ".session-render.lock"
 const sessionSidecarsDir = "sessions"
 
 // SessionHomesEnv carries a session's SESSION-HOME BINDINGS (a term coined here and in
-// docs/design/per-session-profiles.md SP-D36): one line per program of every pack that got a
+// docs/reference/per-session-profiles.md SP-D36): one line per program of every pack that got a
 // session home, `<program bin>\t<declared variable>\t<session home>`. The session pass exports
 // it beside each declared variable; every agent launcher (agentEnvShellFn) exports the variables
 // its own program's lines name before it execs the program.

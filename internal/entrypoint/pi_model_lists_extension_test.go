@@ -232,7 +232,7 @@ func environWithout(names ...string) []string {
 }
 
 // PI READS ITS STATE UNDER PI_CODING_AGENT_DIR WHEN SET (a per-session home,
-// docs/design/per-session-profiles.md SP-D9), so the extension reads its list there too: an
+// docs/reference/per-session-profiles.md SP-D9), so the extension reads its list there too: an
 // enforced list only in that directory is what registers, over an open one at ~/.pi/agent, for an
 // absolute path and for pi's `~` and `~/x` spellings. Unset, ~/.pi/agent is read; the launch's
 // YOLO_PI_MODEL_LISTS still wins over the directory's file.

@@ -1,7 +1,7 @@
 package cli
 
-// hostsessionhome.go is `yolo host`'s per-launch SESSION HOME (docs/design/per-session-profiles.md
-// §4.7, ruled by OQ-SP4; "session home" is a term coined there, §4.1: a per-session copy of the one
+// hostsessionhome.go is `yolo host`'s per-launch SESSION HOME (docs/reference/per-session-profiles.md,
+// Host launches, ruled by OQ-SP4; "session home" is a term coined there: a per-session copy of the one
 // directory a pack's program reads its config from, holding that session's render of the pack's
 // surfaces in it and a link to everything else). It is the jail's prepare_session_homes step
 // (internal/entrypoint/sessionhome.go) at the host, so a host launch's children follow the launch's

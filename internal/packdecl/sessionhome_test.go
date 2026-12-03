@@ -1,7 +1,7 @@
 package packdecl
 
 // sessionhome_test.go pins the top-level `session_homes` declaration
-// (docs/design/per-session-profiles.md §4.4, SP-D13): decoded strictly, every refusal the plan
+// (docs/reference/per-session-profiles.md, SP-D13): decoded strictly, every refusal the plan
 // names, and the shipped pi pack's one declaration. Through Decode and the real validator.
 
 import (

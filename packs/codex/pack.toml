@@ -8,7 +8,7 @@ mcp_remote_transports = ["http"]
 # by a second jail, and the env above gated on it is served.
 needs = [{ pack = "codex-auth" }, { pack = "mcp-auth" }]
 
-# EACH SESSION'S OWN CONFIG DIRECTORY (docs/design/per-session-profiles.md §7, SP-D40, SP-D41):
+# EACH SESSION'S OWN CONFIG DIRECTORY (docs/reference/per-session-profiles.md, SP-D40, SP-D41):
 # codex reads `CODEX_HOME` for its config and state. Audited against openai/codex tag
 # rust-v0.172.0 (commit 3d86e43b075adeba2193ec5c22ac92f55afd82e6, read 2026-12-02, never run):
 # codex never enumerates top-level entries of `CODEX_HOME`, so an unknown top-level directory

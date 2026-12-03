@@ -498,7 +498,7 @@ if ("models" in cfg) throw new Error("models registered from no list: " + JSON.s
 }
 
 // PI READS ITS STATE UNDER PI_CODING_AGENT_DIR WHEN SET (a per-session home,
-// docs/design/per-session-profiles.md SP-D9), so the extension reads its list there too: a list
+// docs/reference/per-session-profiles.md SP-D9), so the extension reads its list there too: a list
 // only in that directory is what registers, over a different one at ~/.pi/agent, for an absolute
 // path and for pi's `~` and `~/x` spellings. Unset, ~/.pi/agent is read; the launch's
 // YOLO_PI_OPENAI_CODEX_MODELS still wins over the directory's file.

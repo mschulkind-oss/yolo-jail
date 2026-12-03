@@ -62,7 +62,7 @@ func ProviderKeysFile(home, agent string) string {
 }
 
 // SessionSnapshotsSubdir is the directory, inside the per-agent env directory, holding one ENTRY
-// SNAPSHOT per session id (docs/design/per-session-profiles.md §4.3, SP-D12): the host launcher
+// SNAPSHOT per session id (docs/reference/per-session-profiles.md, An entry, in order, SP-D12): the host launcher
 // writes the entry's shared yolo-user-env.sh, its <agent>.sh, <agent>.<name> and
 // provider-keys/<agent>.sh files there, complete, before that entry's exec, and never rewrites
 // them. A session reads its own snapshot instead of the shared files the NEXT entry rewrites,
@@ -85,7 +85,7 @@ func ValidSessionID(id string) bool { return validSessionID(id) }
 // sessionSnapshotDir is the snapshot of the session e runs as, absolute, when e names a valid
 // session id and the host published a snapshot for it; "" otherwise — no id (the jail's main
 // process, a raw exec) or no snapshot (a launcher older than snapshots) — and the reader then
-// falls back to the shared files, as before (per-session-profiles.md §4.3 step 3).
+// falls back to the shared files, as before (docs/reference/per-session-profiles.md, An entry, in order).
 func sessionSnapshotDir(e *Env) string {
 	id, _ := e.Lookup(SessionIDEnv)
 	if !validSessionID(id) {
@@ -128,7 +128,7 @@ esac
 
 // sessionHomeBindShell exports, from the session's SessionHomesEnv, each variable a line names
 // for THIS launcher's program, pointing at that program's own session home
-// (per-session-profiles.md SP-D36): two packs may declare one variable, and the session-wide
+// (docs/reference/per-session-profiles.md SP-D36): two packs may declare one variable, and the session-wide
 // value is only the last declaration's. Ahead of the agent's own env files, so a value a launch
 // scoped to this agent still wins, as a user's own value does at the session pass (SP-D5). A
 // session with no homes, or none for this program, changes nothing. A here-string and IFS read,
@@ -162,7 +162,7 @@ fi
 const agentEnvShellFn = `# --- this agent's own environment (providers.md, OQ-CN6) ----------------
 # The credentials and profile-gated variables a launch scoped to THIS agent alone, written
 # per entry by yolo from its one credential gate. Absent when the launch scoped nothing here.
-# Read from this session's entry snapshot when it has one (per-session-profiles.md), so a
+# Read from this session's entry snapshot when it has one (docs/reference/per-session-profiles.md), so a
 # later attach's profile never reaches this session's agents.
 ` + sessionHomeBindShell + sessionSnapshotShellFn + `if [ -r "$_yolo_entry_dir/$BIN.sh" ]; then
     . "$_yolo_entry_dir/$BIN.sh"
@@ -222,7 +222,7 @@ func agentEnvLookup(e *Env, agent string) func(string) (string, bool) {
 	// exports and unsets apply last; its value-conditional lines are bash tests this grammar
 	// does not read, and change nothing here.
 	// A session with an entry snapshot reads ITS files (sessionSnapshotDir), the ones its launcher
-	// sources, rather than the shared ones the next entry rewrites (per-session-profiles.md §4.3).
+	// sources, rather than the shared ones the next entry rewrites (docs/reference/per-session-profiles.md, An entry, in order).
 	envFile, keysFile := AgentEnvFile(e.Home, agent), ProviderKeysFile(e.Home, agent)
 	if dir := sessionSnapshotDir(e); dir != "" {
 		envFile = filepath.Join(dir, agent+".sh")

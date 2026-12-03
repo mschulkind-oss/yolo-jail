@@ -1,6 +1,6 @@
 package packdecl
 
-// sessionhome.go is the `session_homes` declaration (docs/design/per-session-profiles.md §4.4,
+// sessionhome.go is the `session_homes` declaration (docs/reference/per-session-profiles.md,
 // SP-D13): a pack's statement of the ONE directory its program reads its config from, the
 // environment variable that relocates the program to another directory, and the names in that
 // directory that are shared state rather than config.

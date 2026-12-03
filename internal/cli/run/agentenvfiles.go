@@ -63,7 +63,7 @@ const (
 // previous entry's credential in the agent's file, and the copy made the files 0644 in a
 // 0755 directory on a host path under the workspace.
 //
-// THE ENTRY SNAPSHOT (sessionsnapshot.go, per-session-profiles.md §4.3 step 1): with a session id,
+// THE ENTRY SNAPSHOT (sessionsnapshot.go, docs/reference/per-session-profiles.md, An entry, in order): with a session id,
 // the same composition is ALSO written, complete, into that session's snapshot, which the
 // session's boot, launchers and shells read instead of the shared files the next entry rewrites.
 // The shared files are still written, for a jail and processes with no session id. An error is

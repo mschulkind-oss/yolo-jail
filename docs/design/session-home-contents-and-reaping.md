@@ -1,8 +1,8 @@
 ---
 title: "What may a session home contain, and what may its reaper delete?"
 date: 2026-10-28
-status: proposed
-stage: DESIGN
+status: accepted
+stage: DECIDED
 tags: [design, sessions, host, prune, capture, pi]
 summary: "The reaper's job is to prove that deletion destroys no unaccounted byte, and the current inventory check tries to prove that by demanding a closed world: that a config directory a program believes is its own contains only the files yolo rendered. That world was never promised. A session home isolates the rendered surfaces only; every other byte that appears in it is program-owned content addressed to the real config directory, held by yolo as custodian, not owner. This review redefines the reaper's requirement as a classification against the originating launch rather than the current pack selection, gives strays one fate on every path and backend, removes janitorial work from the launch's critical path, and separates the smallest fix that ends the lockout from the durable change."
 ---
@@ -98,7 +98,7 @@ The owner is right; here it is. The design calls the session home "a throwaway d
 
 Three corollaries were missing and are needed:
 
-1. **Lifetime** — non-surface contents inherit the real directory's lifetime, not the session's; "session home removed at session end" (SP-D24, [§4.7](per-session-profiles.md#47-the-host) of the design) is a statement about the composition.
+1. **Lifetime** — non-surface contents inherit the real directory's lifetime, not the session's; "session home removed at session end" (SP-D24, [Host launches](../reference/per-session-profiles.md#host-launches-yolo-host)) is a statement about the composition.
 2. **Capture's remit** — capture answers for surfaces: config edits diffed against baselines, and nothing else. "Anything the user may miss" is preservation's remit, discharged by repatriation, not by stretching capture into an inventory of the unknown.
 3. **The negative duty** — unknown contents are the reaper's business only in that it must not destroy them; it never has to account for them, classify their meaning, or obtain a declaration covering them.
 

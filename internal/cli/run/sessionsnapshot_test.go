@@ -1,7 +1,7 @@
 package run
 
-// sessionsnapshot_test.go pins the HOST HALF of the entry snapshot (docs/design/per-session-profiles.md
-// §4.3 step 1, SP-D7, SP-D8, SP-D12): deliverChannel writes this entry's channel, complete, into a
+// sessionsnapshot_test.go pins the HOST HALF of the entry snapshot (docs/reference/per-session-profiles.md,
+// An entry, in order, SP-D7, SP-D8, SP-D12): deliverChannel writes this entry's channel, complete, into a
 // snapshot named by the exec's session id beside the shared files it still writes; a later entry
 // never changes an earlier one's snapshot; the jail's teardown removes them; and an attach to a jail
 // that cannot read snapshots says so in one line.

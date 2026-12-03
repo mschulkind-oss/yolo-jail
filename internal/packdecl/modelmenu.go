@@ -75,8 +75,8 @@ type ModelMenu struct {
 	// SessionHomes are the pack's session-home declarations (Manifest.SessionHomes), projected
 	// here by InstallContributions, as Refresh.SessionHomes is, so a jail's launcher resolves List
 	// and Into under the declared variable when the session set it: a session reads its own list
-	// and writes its own menu (docs/design/per-session-profiles.md §7, codex's "menu written under
-	// the variable"). Never decoded: a manifest declares it as the top-level `session_homes`.
+	// and writes its own menu (docs/reference/per-session-profiles.md SP-D39).
+	// Never decoded: a manifest declares it as the top-level `session_homes`.
 	SessionHomes []SessionHome `json:"-"`
 }
 

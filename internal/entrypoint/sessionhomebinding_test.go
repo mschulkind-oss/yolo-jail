@@ -1,6 +1,6 @@
 package entrypoint
 
-// sessionhomebinding_test.go pins the SESSION-HOME BINDINGS (per-session-profiles.md SP-D36):
+// sessionhomebinding_test.go pins the SESSION-HOME BINDINGS (docs/reference/per-session-profiles.md SP-D36):
 // two selected packs that declare ONE relocation variable each get their own session home, and
 // each program's launcher points the variable at its own pack's home, so neither agent reads, or
 // writes its state into, the other's config directory. The shipped pi and omp packs are the case

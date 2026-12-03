@@ -96,7 +96,7 @@ const (
 	// predates the tag list predates the hangup too.
 	contractSessionHangup = "session-hangup"
 	// contractSessionHomes: the jail's sessions read the entry snapshot their launcher wrote
-	// under their entrypoint.SessionIDEnv (sessionsnapshot.go, per-session-profiles.md SP-D12)
+	// under their entrypoint.SessionIDEnv (sessionsnapshot.go, docs/reference/per-session-profiles.md SP-D12)
 	// rather than the shared files every entry rewrites. No attach NEEDS it: an attach to a jail
 	// without it delivers as before, and says once that a session already running there may read
 	// this entry's profile (noteSessionSnapshotsUnsupported, SP-D8). No legacy inference.

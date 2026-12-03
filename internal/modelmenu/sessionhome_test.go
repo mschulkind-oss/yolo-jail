@@ -1,7 +1,7 @@
 package modelmenu
 
-// sessionhome_test.go pins the model menu's half of codex's per-session-profiles unlock
-// (docs/design/per-session-profiles.md §7, "the menu written under the variable"): when the
+// sessionhome_test.go pins the model menu's session-home resolution
+// (docs/reference/per-session-profiles.md SP-D39): when the
 // launcher names a session home whose variable the session set, the menu reads the session's own
 // list and writes its own menu there, never the shared copy; with the variable unset it reads and
 // writes under the home, as before.

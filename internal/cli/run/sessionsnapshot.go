@@ -1,7 +1,7 @@
 package run
 
-// sessionsnapshot.go is the HOST HALF of the ENTRY SNAPSHOT (docs/design/per-session-profiles.md
-// §4.3 step 1, SP-D12): one immutable directory per session id holding that entry's env files,
+// sessionsnapshot.go is the HOST HALF of the ENTRY SNAPSHOT (docs/reference/per-session-profiles.md,
+// An entry, in order, SP-D12): one immutable directory per session id holding that entry's env files,
 // written by the launcher before the entry's exec and read by that session alone.
 //
 // WHY. The shared yolo-user-env.sh and the per-agent env files are rewritten whole by EVERY

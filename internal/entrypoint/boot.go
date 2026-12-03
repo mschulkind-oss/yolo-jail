@@ -205,7 +205,7 @@ func ParseEntryChannel(data []byte) (map[string]string, bool) {
 // boot's contract is protected. The plain-form channel is the launcher's own and is read whole.
 //
 // A SESSION WITH AN ENTRY SNAPSHOT reads the snapshot's copy instead (userEnvFilePath,
-// per-session-profiles.md §4.3 step 3): the shared file is whichever entry wrote last, and a
+// docs/reference/per-session-profiles.md, An entry, in order): the shared file is whichever entry wrote last, and a
 // session's boot must hydrate its own entry's channel.
 func hydrateEnvFromUserEnvFile(e *Env) {
 	f := userEnvFilePath(e)

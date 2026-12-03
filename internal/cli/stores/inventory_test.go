@@ -490,7 +490,7 @@ func TestHostTreesRowIsYolosOwn(t *testing.T) {
 }
 
 // The host's per-launch session homes are named with their reaper, so `yolo stores` never reports
-// the folder as something nothing cleans (per-session-profiles.md §4.7).
+// the folder as something nothing cleans (docs/reference/per-session-profiles.md, Host launches).
 func TestHostSessionHomesHaveAReclaimer(t *testing.T) {
 	r, ok := stateReclaimers[prune.HostSessionHomesLeaf]
 	if !ok || r.Func != "ReapHostSessionHomes" {

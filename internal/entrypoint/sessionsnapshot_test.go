@@ -1,7 +1,7 @@
 package entrypoint
 
-// sessionsnapshot_test.go pins the JAIL HALF of the entry snapshot (docs/design/per-session-profiles.md
-// §4.3 steps 3 and 6, SP-D12): a session whose YOLO_SESSION_ID names a snapshot the host wrote
+// sessionsnapshot_test.go pins the JAIL HALF of the entry snapshot (docs/reference/per-session-profiles.md,
+// An entry, in order, SP-D12): a session whose YOLO_SESSION_ID names a snapshot the host wrote
 // reads that snapshot's files, in its boot's hydrate, in the launchers it runs and in every new
 // interactive shell, and one with no snapshot for its id reads the shared files as before. Each
 // shell cell RUNS the generated text under bash.

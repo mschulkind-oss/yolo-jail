@@ -98,7 +98,7 @@ HAS_REFRESH_ONLY_IF=__YOLO_HAS_REFRESH_ONLY_IF__
 REFRESH_ONLY_IF_FILES=(__YOLO_REFRESH_ONLY_IF_FILES__)
 REFRESH_ONLY_IF_PROJECT=(__YOLO_REFRESH_ONLY_IF_PROJECT__)
 REFRESH_ONLY_IF_CONTAINS=(__YOLO_REFRESH_ONLY_IF_CONTAINS__)
-# The pack's SESSION HOMES (packdecl.Refresh.SessionHomes, docs/design/per-session-profiles.md §5):
+# The pack's SESSION HOMES (packdecl.Refresh.SessionHomes, docs/reference/per-session-profiles.md, Declared packs):
 # pairs of a home-relative declared directory and the variable that relocates it. A watched file
 # under one resolves under the variable when the session set it. HAS_REFRESH_SESSION_HOMES gates
 # every expansion.
@@ -206,7 +206,7 @@ _refresh_state_dir() {
 
 # _refresh_home_file prints where the home-relative watched file $1 is for THIS session: under a
 # declared session-home directory whose variable is set, the same place under the variable's
-# directory, since that is the copy the program reads (per-session-profiles.md §5); else $HOME/$1.
+# directory, since that is the copy the program reads (docs/reference/per-session-profiles.md, Declared packs); else $HOME/$1.
 # A while loop and ${!var}, both in bash 3.2.
 _refresh_home_file() {
     local f="$1" i=0 dir var val

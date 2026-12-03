@@ -1,7 +1,7 @@
 package entrypoint
 
-// sessioncapture.go is CAPTURE FROM SESSION HOMES (docs/design/per-session-profiles.md §4.5,
-// ruled by OQ-SP2): a setting a program saves in its session's own config directory (a `pi
+// sessioncapture.go is CAPTURE FROM SESSION HOMES (docs/reference/per-session-profiles.md,
+// Capture from session homes, ruled by OQ-SP2): a setting a program saves in its session's own config directory (a `pi
 // install`, a theme, a default model) reaches every session entered after it. A session home
 // (coined in that design: a per-session copy of a pack's declared config directory) holds a
 // render the program then edits in place, so without this an edit would live and die with its

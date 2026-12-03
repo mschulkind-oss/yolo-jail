@@ -88,7 +88,7 @@ func TestTheNpmLauncherHandsItsProgramAModelMenuToo(t *testing.T) {
 	}
 }
 
-// A PACK WITH A SESSION HOME HANDS IT TO THE MENU (per-session-profiles.md §7): the launcher
+// A PACK WITH A SESSION HOME HANDS IT TO THE MENU (docs/reference/per-session-profiles.md SP-D39): the launcher
 // names the declared directory and its variable, so with the variable set the menu is read from
 // and written to the session's own copy. The session's variable is set on the `yolo` stub, the
 // one process that reads it; a launcher that did not name the home would write the shared path.

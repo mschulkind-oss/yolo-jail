@@ -199,7 +199,7 @@ func (t Target) ComposeStateful(s manifest.Surface, l Layers, st State) (manifes
 // a Target can only be built by a constructor that was told which home it means.
 //
 // A SESSION RENDER (session.go, WithSession) then redirects the expanded path: one under a
-// declared directory lands in the session's own home (docs/design/per-session-profiles.md SP-D2).
+// declared directory lands in the session's own home (docs/reference/per-session-profiles.md SP-D2).
 func (t Target) ExpandHome(p string) string {
 	if p == "~" {
 		return t.redirect(t.Home)

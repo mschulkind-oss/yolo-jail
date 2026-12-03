@@ -29,7 +29,7 @@ plan identity, Darwin bootstrap private render/capture, shared-state compatibili
 lease inheritance; Darwin cross-builds pass. MEASURED on a Mac (2026-11-07, `4b26d1dfc`, under
 `seatbelt-self`): `YOLO_SESSION_HOMES` bindings and separate `pi`/`oh-omp` homes under
 `~/.yolo-native-sessions/<workspace hash>/<id>/`
-([`per-session-profiles.md` §13](../design/per-session-profiles.md#13-mac-checks)). UNMEASURED on
+([`per-session-profiles.md`](per-session-profiles.md#mac-verification-checks)). UNMEASURED on
 macOS: see [Unverified on macOS](#unverified-on-macos).
 
 Each native macOS launch (`seatbelt-self` and `seatbelt-yolo-account`) renders every selected
@@ -38,7 +38,7 @@ linking login, history, installations, tools, caches, and agent definitions to t
 second launch in the same workspace — on another profile or on the default profile — never rewrites
 the first session's rendered config.
 
-**Reads with:** [`per-session-profiles.md`](../design/per-session-profiles.md) (the settled
+**Reads with:** [`per-session-profiles.md`](per-session-profiles.md) (the settled
 cross-backend contract, decision ledger, and Mac binding checks),
 [`pack-system.md`](pack-system.md#session-homes) (the `session_homes` manifest declaration),
 [`macos-user-provisioning.md`](macos-user-provisioning.md) (host-side session keys and staging
@@ -70,7 +70,7 @@ liveness records (`internal/macosuser/sessionfiles.go`, `internal/macosuser/runp
    `RunDarwinBootstrap` writes `environment.json` via `nativehome.Complete` inside the session
    directory (`0600`), recording only `YOLO_SESSION_ID`, each declared relocation variable (such as
    `PI_CODING_AGENT_DIR` or `CODEX_HOME`), and `YOLO_SESSION_HOMES` (per-program launcher bindings,
-   [SP-D36](../design/per-session-profiles.md#SP-D36)). Credentials remain in the host-owned
+   [SP-D36](per-session-profiles.md#SP-D36)). Credentials remain in the host-owned
    per-session env file, never in `environment.json`.
 4. **Command and provisioning execution.** When the staged pack tree declares any `session_homes`
    (or cannot be read, failing closed), `BuildRunPlan` wraps both `LaunchArgv` and `ProvisionArgv`
@@ -195,5 +195,5 @@ remain Mac-only manual measurement:
   cross-profile config collision.
 - **Settled cross-backend contract:** per-session directories, shared symlinks, no `*.lock` links,
   later-session overlay capture, and unchanged profile selection come from
-  [`per-session-profiles.md`'s decision ledger](../design/per-session-profiles.md#11-decision-ledger),
+  [`per-session-profiles.md`'s decision ledger](per-session-profiles.md#decision-ledger),
   authorized for native macOS adaptation on 2026-10-20.

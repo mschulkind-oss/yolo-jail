@@ -238,7 +238,7 @@ func renderPackSet(e *Env, packs []*packload.Pack,
 		for _, pl := range plans {
 			pl := pl
 			// A SESSION PASS NEVER WRITES A DECLARED DIRECTORY'S SHARED COPY
-			// (docs/design/per-session-profiles.md SP-D2): its surfaces go to the session's own
+			// (docs/reference/per-session-profiles.md SP-D2): its surfaces go to the session's own
 			// home (the target's redirect), or, where the session got none, nowhere.
 			if e.renderTarget().SessionSkips(expandHomePath(e, pl.surface.Path)) {
 				e.note(pl.surface.Agent + "/" + pl.surface.Name + " not rendered in this session: " +

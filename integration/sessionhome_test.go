@@ -1,6 +1,6 @@
 package integration
 
-// sessionhome_test.go is the integration tier of docs/design/per-session-profiles.md: one jail,
+// sessionhome_test.go is the integration tier of docs/reference/per-session-profiles.md: one jail,
 // several sessions, each reading its OWN pi config. A first session holds the jail open on the
 // configured profile; an attach with another `-p`, and a bare attach running no pi at all, each get
 // a session home of their own (the pi pack's `session_homes` declaration, PI_CODING_AGENT_DIR

@@ -1090,7 +1090,7 @@ host_keychain_env = { copilot = [{ var = "COPILOT_GITHUB_TOKEN", services = ["co
 
 <a id="session-homes"></a>`session_homes`, a **top-level** list, declares the directory a pack's
 program reads its config from, so each session reads its own copy of it
-([per-session profiles](../design/per-session-profiles.md)). A **session home** (a term that design
+([per-session profiles](per-session-profiles.md)). A **session home** (a term that reference
 coins) is a per-session directory holding that session's render of the pack's surfaces inside the
 declared directory, plus a symbolic link to every other entry of the shared directory. Each entry
 is `{"dir", "env", "shared", "prefer"}`:
@@ -1099,9 +1099,9 @@ is `{"dir", "env", "shared", "prefer"}`:
 - `env` is the variable that relocates the program to another directory. Each session pass in a
   jail (every attach, and the first session of a fresh launch) exports it, pointing at
   `<parent of dir>/.yolo-sessions/<session id>/<last part of dir>` when `dir` is strictly under a
-  `state` directory (sibling layout, [SP-D7](../design/per-session-profiles.md#SP-D7)), or at
+  `state` directory (sibling layout, [SP-D7](per-session-profiles.md#SP-D7)), or at
   `<dir>/.yolo-sessions/<session id>/<last part of dir>` when `dir` equals a `state` directory and
-  is not strictly under another (nested layout, [SP-D40](../design/per-session-profiles.md#SP-D40)).
+  is not strictly under another (nested layout, [SP-D40](per-session-profiles.md#SP-D40)).
 - `shared` names entries that are linked even when the shared directory lacks them. A trailing `/`
   marks a directory, which is created in the shared directory first; a file is linked dangling, so
   its first write creates the shared file. A `*.lock` name is refused, because a linked lock reads

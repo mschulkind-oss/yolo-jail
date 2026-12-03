@@ -426,7 +426,7 @@ Sources:
 - **Written in place, so a symlink holds.** `withLock` does `readFileSync`, then the update, then `writeFileSync(authPath, …, mode 0600)`. There is no temp-file-and-rename (`$PI/dist/core/auth-storage.js:57-75`, `:15`). `writeFileSync` follows a symlink.
 - **Locking**:
   - **File writes.** `proper-lockfile.lockSync(authPath, {realpath:false})` makes `<path>.lock` *beside the link*, not beside its target (`auth-storage.js:39`). Two jails writing through two links therefore take different locks, and their read-modify-write is **not serialized**: one jail's write can drop another jail's entry.
-    - SP-D10 already records this for `auth.json` across jails and across sessions in one jail (`docs/design/per-session-profiles.md:389`).
+    - SP-D10 already records this for `auth.json` across jails and across sessions in one jail ([`per-session-profiles.md`](../reference/per-session-profiles.md#SP-D10)).
   - **Refreshes.** Each server has a lock directory, `<getAgentDir()>/mcp-auth-refresh-<sha256(key)[:16]>`, held from reading the tokens until the new ones are saved (`oauth.js:86,110-133`).
     - **Gap (my reading, unmeasured):** `getAgentDir()` is the *session* home, because yolo exports `PI_CODING_AGENT_DIR` per session. So refresh locks are per session even today: two pi sessions in one workspace can refresh the same rotating refresh token at once, and one of them loses the grant.
     - Machine-wide sharing widens this race to every jail.

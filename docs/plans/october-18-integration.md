@@ -224,24 +224,24 @@ One real baseline request succeeded in the earlier assessment at `9ab03637c` thr
 
 The remaining before/after test requires an operator-owned disposable workspace and two explicitly approved real repository identities, A and B; an agent must not invent B. The operator must use host `yolo` built from the landed live-apply tree, establish that the bound host broker scope has `live_scope: true`, and retain the broker lifetime identity. With A approved, retain a successful A request; use the existing human `yolo config apply` gate to approve adding B, then retain B's successful request; use that same gate to remove B, then retain the next-request refusal for B. The broker lifetime identity must remain stable through the sequence. If host capability is absent, host yolo must be updated and the disposable fixture freshly launched before testing. Never edit the scope file directly, copy the jail endpoint credential, or record endpoint addresses, certificates, tokens, credential fields or sensitive logs.
 
-At the time of this assessment, [OQ-SP5](../design/per-session-profiles.md#decision-ledger) remained
+At the time of this assessment, [OQ-SP5](../reference/per-session-profiles.md#OQ-SP5) remained
 unanswered: its Answer was blank, and its A/B/C alternatives were for the owner to rule. The
 follow-up ruling is recorded below. A likely patch release is not a selected version or publication
 authorization; no version, date, tag, push or release is authorized or recorded here.
 
 At that time, this update corrected the current blocker and source-attribution record only. It
 added no implementation or tests and changed no capability policy, grants, publication authority
-or then-open [OQ-SP5](../design/per-session-profiles.md#decision-ledger).
+or then-open [OQ-SP5](../reference/per-session-profiles.md#OQ-SP5).
 
 ### Owner's follow-up rulings (2026-10-19)
 
-The assessment above predates the owner's rulings. The former [OQ-SP5](../design/per-session-profiles.md#decision-ledger) is settled in the
-[per-session profiles Decision Ledger](../design/per-session-profiles.md#decision-ledger): under
+The assessment above predates the owner's rulings. The former [OQ-SP5](../reference/per-session-profiles.md#OQ-SP5) is settled in the
+[per-session profiles Decision Ledger](../reference/per-session-profiles.md#decision-ledger): under
 `host_management: own`, edits from an ended host session home use ordinary managed-config capture
 into the standard overlay for later managed renders, without wholesale generated-file copying or
 native host settings-file writeback. SP-R1 also requires `own` for host command execution; under
 `none` or unset, yolo provides no host-launch assistance. These rulings are documentation only at
-this stage; implementation remains in the [bounded plan](../design/per-session-profiles-plan.md).
+this stage; implementation remained in the retired bounded plan (in git history).
 They do not authorize a release or change the earlier release-boundary record.
 
 ## Final combined verification at `09178659b`

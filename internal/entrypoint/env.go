@@ -107,7 +107,7 @@ type Env struct {
 	trace *jailtrace.Writer
 
 	// session is this session pass's render into its session homes (sessionhome.go,
-	// docs/design/per-session-profiles.md SP-D2): set by prepare_session_homes once every
+	// docs/reference/per-session-profiles.md SP-D2): set by prepare_session_homes once every
 	// declared home is made, and applied by renderTarget() to the jail target. nil on the jail's
 	// own boot, on a pass with no session id, and at the host.
 	session *render.Session

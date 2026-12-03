@@ -366,7 +366,7 @@ Jails can apply approved changes live, Pi sessions keep their own profiles, and 
 
 **Apply eligible changes to a running jail.** `yolo config apply` uses the launch approval gate for live mounts and GitHub scope; it names changes that need a restart. Human-led attaches use the same gate. See [when a change takes effect](userguide/reference/configuration.md#when-a-change-takes-effect).
 
-**Keep each Pi session's profile and settings separate.** In a jail, one session no longer overwrites the profile files another session reads. Pi settings changed during a normal `yolo host -- pi` session are captured for later applies. See [profiles and options](docs/design/per-session-profiles.md).
+**Keep each Pi session's profile and settings separate.** In a jail, one session no longer overwrites the profile files another session reads. Pi settings changed during a normal `yolo host -- pi` session are captured for later applies. See [profiles and options](docs/reference/per-session-profiles.md).
 
 **Build patched forks and extensions on `macos-user` and the Mac host floor.** The native `macos-user` path is experimental: a symlinked `.local` sidecar can still make a launch refuse. See [patch series](userguide/guides/patch-series.md).
 

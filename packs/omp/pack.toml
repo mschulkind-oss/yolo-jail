@@ -1,7 +1,7 @@
 model_list_check = { oh-omp = {} }
 agent = "oh-omp"
 name = "omp"
-# EACH SESSION'S OWN CONFIG DIRECTORY (docs/design/per-session-profiles.md §7, SP-D37): oh-omp
+# EACH SESSION'S OWN CONFIG DIRECTORY (docs/reference/per-session-profiles.md#SP-D37): oh-omp
 # reads stock pi's PI_CODING_AGENT_DIR (`new DirResolver(process.env.PI_CODING_AGENT_DIR)`) and
 # keeps everything below in that directory. The shared names are every agent-dir entry the
 # 0.15.3 linux-x64 binary's text names (read 2026-11-06, never run): its SQLite stores (logins

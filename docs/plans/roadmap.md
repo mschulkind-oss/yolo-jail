@@ -51,9 +51,12 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
    [the build hand-off](../design/scoped-broker-policy-plan.md): common conformance, remaining scope rows,
    inspection, integrations, and docs.
 
-5. [Per-session profiles](../design/per-session-profiles.md) — finish nested `.yolo-sessions` state-root
-   layout (`SP-D40`) and Codex `CODEX_HOME` audit/declaration in
-   [the plan](../design/per-session-profiles-plan.md).
+5. [Per-session profiles (`SP-D1`–`SP-D41`, `SP-R1`, `OQ-SP1`–`OQ-SP6`)](../reference/per-session-profiles.md#decision-ledger) —
+   built and graduated to a reference (2026-12-03): entry snapshots, per-session homes, capture,
+   host `own` boundary, `YOLO_SESSION_HOMES` bindings, model-menu session-home resolution, nested
+   `.yolo-sessions` state-root layout (`SP-D40`), and `pi`, `omp`, and `codex` declarations are in
+   the tree; `claude`, `copilot`, and `opencode` wait on their
+   [per-agent unlocks](../reference/per-session-profiles.md#undeclared-agents-and-limits).
 
 6. [GitHub write scopes](../design/github-write-scopes.md) — finish Tasks 3–7 in
    [the plan](../design/github-write-scopes-plan.md): cell resolution in the broker, request/allow verbs,
