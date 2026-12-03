@@ -89,7 +89,7 @@ func TestADryRunVerdictCountsTheRetiresStillWaiting(t *testing.T) {
 		if !strings.Contains(report, "would archive (pack no longer configured)") {
 			t.Fatalf("fixture bug: no retire is waiting:\n%s", report)
 		}
-		const want = "No packs configured — nothing to apply; 3 destination(s) would be retired."
+		const want = "No packs configured — nothing to apply; 4 destination(s) would be retired."
 		if got := verdictLine(report); got != want {
 			t.Errorf("the verdict is %q, want %q:\n%s", got, want, report)
 		}
@@ -206,14 +206,14 @@ func TestAnAssertThatDeclinesTheRetireSaysWhatStays(t *testing.T) {
 		// generated skills, unasked. The generated skills are yolo-owned destinations, not dropped-
 		// pack output; only the dropped packs' paths remain waiting for an explicit retire answer:
 		// dropme's two and the claude pack's yolo-claude skill (agent-briefings.md BD-D2).
-		const stays = "3 paths from dropped packs are still in your home, not retired (above)."
+		const stays = "4 paths from dropped packs are still in your home, not retired (above)."
 		_, report := applyWith(t, true, strings.NewReader("n\n"))
-		if got, want := verdictLine(report), "No packs configured — nothing to apply; 4 destination(s) "+
+		if got, want := verdictLine(report), "No packs configured — nothing to apply; 5 destination(s) "+
 			"retired, and "+stays; got != want {
 			t.Errorf("the first verdict is\n%q\nwant\n%q\n%s", got, want, report)
 		}
-		if want := "3 retired skills changed · 1 briefing destination changed · 1 destination already in sync"; !strings.Contains(report, want) {
-			t.Errorf("the four retired destinations are not the three generated skills and briefing: want %q\n%s", want, report)
+		if want := "4 retired skills changed · 1 briefing destination changed · 1 destination already in sync"; !strings.Contains(report, want) {
+			t.Errorf("the five retired destinations are not the four generated skills and briefing: want %q\n%s", want, report)
 		}
 		for rel, want := range map[string]string{
 			".claude/skills/demo/SKILL.md": "---\nname: demo\ndescription: d\n---\nDemo body.\n",

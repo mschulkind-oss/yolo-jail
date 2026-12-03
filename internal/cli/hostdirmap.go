@@ -28,7 +28,7 @@ var hostDirMapNow = time.Now
 // verdict block (§4.2). It adds the "In your agent directories" group and populates
 // survey.AgentDirectoryFindings for `--format json`, reading and updating the host seen record
 // (§4.5). Map findings never change the verdict token or exit code (AM-D24).
-func reportHostApplyAgentDirectories(pr richtext.Printer, home string, packs []*packload.Pack, survey *hostApplySurvey) {
+func reportHostApplyAgentDirectories(pr richtext.Printer, home string, packs []*packload.Pack, survey *hostApplySurvey, write bool) {
 	if home == "" || len(packs) == 0 {
 		return
 	}
@@ -44,7 +44,9 @@ func reportHostApplyAgentDirectories(pr richtext.Printer, home string, packs []*
 	})
 	sr := dirmap.LoadSeenRecord(dirmap.SeenRecordPath())
 	visible := dirmap.FilterWithSeen(rep, sr)
-	_ = sr.Save()
+	if write {
+		_ = sr.Save()
+	}
 
 	if survey != nil {
 		for _, vr := range visible {

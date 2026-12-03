@@ -532,19 +532,19 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 		// whose retire failed exited 1 under "No packs configured — nothing to apply, and nothing
 		// left to retire."
 		rc := applyHostUserFiles(pr, survey, userFiles, home, write)
-		if brc := applyHostBriefings(pr, out, stdin, nil, packload.Embedded(), empty, true,
+		if brc := applyHostBriefings(pr, out, stdin, nil, embeddedPacksForPrune(), empty, true,
 			home, stamp, write, nil, nil, survey); brc != 0 {
 			rc = brc
 			survey.noteStageFailure(stageBriefing)
 		}
 		// nil lsp_servers: with no pack there is no skills destination to deliver Claude's LSP
 		// plugin into, so every plugin a previous apply wrote is retired with the rest.
-		if src := applyHostSkills(pr, out, stdin, nil, packload.Embedded(), empty, empty, true,
+		if src := applyHostSkills(pr, out, stdin, nil, embeddedPacksForPrune(), empty, empty, true,
 			home, stamp, write, nil, nil, userCfg, nil, survey); src != 0 {
 			rc = src
 			survey.noteStageFailure(stageSkills)
 		}
-		if prc := pruneDroppedPackOutput(pr, out, stdin, packload.Embedded(), empty,
+		if prc := pruneDroppedPackOutput(pr, out, stdin, embeddedPacksForPrune(), empty,
 			home, stamp, write,
 			planOverlayKeyRetirement(pr, packload.Embedded(), empty, nil, home), survey); prc != 0 {
 			rc = prc
@@ -1157,7 +1157,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// posture, and the block above used to be the whole tail: an --assert therefore ended
 	// with no summary at all, having just written into a real home.
 	printHostApplyVerdict(pr, survey, write)
-	reportHostApplyAgentDirectories(pr, home, loaded, survey)
+	reportHostApplyAgentDirectories(pr, home, loaded, survey, write)
 	return rc
 }
 
@@ -1708,7 +1708,10 @@ func addressedSourceLabel(from string) string {
 // packload.Embedded() is every pack yolo ships, selected or not, which is exactly what makes
 // it the right source here: the point is to visit the destination of a pack that is NOT
 // selected.
-func embeddedPacksForPrune() []*packload.Pack { return packload.Embedded() }
+func embeddedPacksForPrune() []*packload.Pack {
+	resolved, _ := packload.ResolveDestinations(packload.Embedded())
+	return resolved
+}
 
 // applySealed enumerates the input closure (env-manager design §3.3) and refuses if any
 // UNDECLARED input shaped the environment. Sealing does not mean "no host reads" — a

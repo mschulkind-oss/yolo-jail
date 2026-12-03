@@ -65,7 +65,13 @@ func TestApplyHostWithNoUserProseHasNoRule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the destination was not generated: %v", err)
 	}
-	if body := string(raw); !strings.HasPrefix(body, "# YOLO") || strings.Contains(body, "\n---\n") {
-		t.Errorf("with no user prose the file is yolo's block alone, with no rule:\n%s", body)
+	body := string(raw)
+	if strings.HasPrefix(body, "<!-- yolo-briefing:") {
+		if _, rest, ok := strings.Cut(body, "\n"); ok {
+			body = rest
+		}
+	}
+	if !strings.HasPrefix(body, "# YOLO") || strings.Contains(string(raw), "\n---\n") {
+		t.Errorf("with no user prose the file is yolo's block alone, with no rule:\n%s", raw)
 	}
 }

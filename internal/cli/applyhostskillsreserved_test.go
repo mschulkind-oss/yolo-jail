@@ -120,6 +120,14 @@ func TestTheClaudePackNamesItsSyncRoot(t *testing.T) {
 		if p.Name != "claude" {
 			continue
 		}
+		for _, s := range p.Decl.Exposes {
+			if len(s.Reserved) > 0 {
+				if note := s.ReservedNotes["synced"]; !strings.Contains(note, "claude.ai") {
+					t.Errorf("packs/claude's reserved_notes for synced = %q; want what fills it", note)
+				}
+				return
+			}
+		}
 		for _, c := range p.Decl.Contributions() {
 			if c.Kind == packdecl.KindSkills && len(c.Reserved) > 0 {
 				if note := c.ReservedNotes["synced"]; !strings.Contains(note, "claude.ai") {
