@@ -44,7 +44,7 @@ settling [OQ-HA1](#OQ-HA1)–[OQ-HA4](#OQ-HA4) on 2026-12-02) that the owner may
 its HR-D2, HR-D4 and the [HR-D10](../reference/herdr-integration.md#HR-D10) ruling, that herdr integration works with host management on and needs
 no herdr change, bind here), [`approvals.md`](../../userguide/guides/approvals.md) (the surface this
 fronts), [`boundary-broker.md`](boundary-broker.md) (the store and `on_request`),
-[`linux-approval-notifier.md`](approval-experience/linux-approval-notifier.md) (the desktop doorbell this
+[`linux-approval-notifier.md`](../reference/linux-approval-notifier.md) (the desktop doorbell this
 chains with).
 
 ---

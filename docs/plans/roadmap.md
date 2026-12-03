@@ -63,7 +63,11 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
 8. [The approval and broker foundation](../design/boundary-broker.md#11-the-build-in-the-maintainers-five-steps) —
    close out remaining verification for
    [request history and privacy](../design/approval-experience/request-history-and-privacy.md),
-   [access introspection](../design/access-introspection.md), and
+   [access introspection](../design/access-introspection.md),
+   [the opt-in Linux approval notifier](../reference/linux-approval-notifier.md) (graduated to a reference,
+   2026-12-03; integrated native Linux recapture for
+   [NG-D5](../design/approval-experience/native-notification-gallery.md#decision-ledger) and the
+   [BB-D71](../design/boundary-broker.md#BB-D71) per-user singleton remain unbuilt), and
    [managed MCP sign-in](../reference/managed-mcp-sign-in.md) (graduated to a reference, 2026-12-03;
    [synthetic coverage](../reference/managed-mcp-sign-in-coverage.md); independent review and native/rootless/Mac/provider witnesses remain owed).
 
@@ -390,6 +394,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     host-side observation, [repository binding's rootless reachability and live GitHub authority](../reference/config/project-config.md#named-repositories)
     (native macOS and agent delivery remain unmeasured there too), [GitHub write approval](../reference/github-write-approval.md#unverified-outside-local-tests)'s
     rootless/macOS/live-GitHub checks, [the approval queue's real-host checks](../design/approval-experience/browser-trust-boundary.md),
+    [the opt-in Linux approval notifier's real-host desktop check](../reference/linux-approval-notifier.md#what-is-not-verified-or-not-built),
     [managed MCP sign-in's rootless callback-route witness](../reference/managed-mcp-sign-in.md#native-witnesses-owed),
     [jail-side diagnostics' real-container and `macos-user` checks](../reference/diagnostics-past-the-boundary.md#unmeasured)
     (boot snapshot on refusal, `yolo-jaild.log`, `YOLO_JAIL_DIAG=1`, and generated-shell retention),

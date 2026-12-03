@@ -1,8 +1,8 @@
 ---
 title: "What approval toasts look like today, and the fixture set that lets us prove it"
 date: 2026-11-09
-status: draft
-stage: DESIGN
+status: accepted
+stage: DECIDED
 next: "Run M-1 to M-13 in mac-capture-runner.md once the owner unlocks the Mac and grants Screen Recording, then land P-1 and P-2 in the toast notifier before any wording change"
 depends-on:
   - README.md
@@ -320,10 +320,10 @@ better-worded toast that still leaves a dismissed request pending is still broke
 | P-9 | State the next step without internal paths in a not-confirmable refusal | `yolo approve`'s refusal text | C-7 |
 
 **Bounded Linux implementation status.** The optional
-[per-request notifier](linux-approval-notifier.md) now has tested P-1 reason-2 Deny,
+[per-request notifier](../../reference/linux-approval-notifier.md) now has tested P-1 reason-2 Deny,
 partial P-2 withdrawal on handled SIGINT/SIGTERM, expiry and decided-elsewhere/jail-ended
 stops, and P-4 non-actionable CLI-refusal feedback. The
-[implementation evidence](linux-approval-notifier-plan.md#bounded-implementation-evidence)
+[implementation evidence](../../reference/linux-approval-notifier.md#verification-and-limits)
 is protocol and real CLI/store evidence, not desktop proof. SIGKILL cleanup and the singleton
 remain absent; these baseline images do not prove the new notifier. NG-D5 stays open until
 the integrated candidate is re-captured. The 9 + 9 candidate captures in
