@@ -1594,10 +1594,14 @@ func shQuote(s string) string {
 }
 
 // sbplStr quotes a path as an SBPL double-quoted string literal: escape
-// backslash then double-quote.
+// backslash first, then double-quote, then the line breaks and tab: a raw newline in a
+// path would otherwise be carried into the profile text.
 func sbplStr(s string) string {
 	s = strings.ReplaceAll(s, "\\", "\\\\")
 	s = strings.ReplaceAll(s, "\"", "\\\"")
+	s = strings.ReplaceAll(s, "\n", "\\n")
+	s = strings.ReplaceAll(s, "\r", "\\r")
+	s = strings.ReplaceAll(s, "\t", "\\t")
 	return "\"" + s + "\""
 }
 

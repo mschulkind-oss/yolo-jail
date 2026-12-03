@@ -1,0 +1,5 @@
+go test fuzz v1
+string("/ws\n(allow default)")
+string("/home\n")
+string("/h\n(allow file-read*)")
+string("/t\n")

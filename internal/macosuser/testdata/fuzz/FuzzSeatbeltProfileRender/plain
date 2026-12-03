@@ -1,0 +1,5 @@
+go test fuzz v1
+string("/Users/a/ws")
+string("/Users/a/ws/.yolo/home")
+string("/Users/a")
+string("/tmp/x")

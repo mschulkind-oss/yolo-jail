@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"op\":\"create\",\"name\":\"a..b\",\"memory\":\"1e999g\"}")

@@ -1,0 +1,5 @@
+go test fuzz v1
+string("/Users/a/\"quoted\"")
+string("/Users/a\\")
+string("/Users/a/\"))(allow default)")
+string("/tmp/\"")

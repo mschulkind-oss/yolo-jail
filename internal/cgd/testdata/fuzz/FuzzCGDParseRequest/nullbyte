@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"op\":\"\\u0000\",\"name\":\"a\\u0000\"}")
