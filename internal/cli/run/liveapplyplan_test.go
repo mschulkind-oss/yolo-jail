@@ -25,8 +25,8 @@ func TestTheKeyOutcomeTable(t *testing.T) {
 		{"container", "providers", outcomeNextSession},
 		{"podman", "agents_md_extra", outcomeNextSession},
 		{"podman", "briefing_provenance", outcomeNextSession},
-		{"container", "agents_md_extra", outcomeNextRestart},
-		{"container", "briefing_provenance", outcomeNextRestart},
+		{"container", "agents_md_extra", outcomeNextSession},
+		{"container", "briefing_provenance", outcomeNextSession},
 		{"podman", "network", outcomeNextRestart},
 		{"podman", "packages", outcomeNextRestart},
 		{"podman", "packs", outcomeNextRestart},
@@ -38,9 +38,6 @@ func TestTheKeyOutcomeTable(t *testing.T) {
 		if got, _ := keyOutcome(c.rt, c.key, false); got != c.want {
 			t.Errorf("keyOutcome(%s, %s) = %v, want %v", c.rt, c.key, got, c.want)
 		}
-	}
-	if _, why := keyOutcome("container", "agents_md_extra", false); why == "" {
-		t.Error("Apple Container's restart-only briefing keys must say why")
 	}
 }
 

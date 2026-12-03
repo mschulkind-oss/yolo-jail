@@ -52,7 +52,7 @@ func (o *Options) attachSkewBriefing(s *attachSkew, baked, rt, cname string) *ja
 // noteAttachSkewBriefing is the acknowledgment's last stderr line, printed once the briefing is
 // refreshed: that the briefing names the difference too, or why no briefing does and the stderr
 // account is the only record (SK-D15).
-func (o *Options) noteAttachSkewBriefing(rt string, view attachPackView) {
+func (o *Options) noteAttachSkewBriefing(_ string, view attachPackView) {
 	err := o.pr(o.Stderr)
 	switch {
 	case view.unreadable:
@@ -61,9 +61,6 @@ func (o *Options) noteAttachSkewBriefing(rt string, view attachPackView) {
 	case len(briefingDestinations(view.staged.packs)) == 0:
 		err.print("[yellow]No briefing records this difference: the jail's packs declare no " +
 			"briefing, so the warning above is its only record.[/yellow]")
-	case rt == "container": // parity: Warned — this line: an Apple Container jail's briefing is the copy its launch made (assembleRunCmd's acMaterialize), which a re-entry does not reach
-		err.print("[yellow]No briefing records this difference: an Apple Container jail keeps the " +
-			"briefing its launch copied in, so the warning above is its only record.[/yellow]")
 	default:
 		err.print("[dim]The jail's briefing names this difference as well, for the agent this attach " +
 			"starts.[/dim]")

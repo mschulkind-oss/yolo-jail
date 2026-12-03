@@ -211,11 +211,7 @@ func Classify(key string, ctx Context) (Row, error) {
 			row.Reason = "live broker scope was not proved for this launch"
 		}
 	case "agents_md_extra", "briefing_provenance":
-		if ctx.Backend == AppleContainer {
-			row.Reason = "Apple Container copies its briefing once, when the jail starts"
-		} else {
-			row.Outcome = NextSession
-		}
+		row.Outcome = NextSession
 	case "resources":
 		if ctx.Backend == AppleContainer {
 			row.Reason = "Apple Container has no verb that changes a running container's limits"

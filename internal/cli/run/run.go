@@ -3703,6 +3703,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	if view.unfound == "" && !view.unreadable {
 		adoptPackRecords(view.staged.packs)
 	}
+	var agentsPath string
 	var refreshErr error
 	if !view.unreadable {
 		sp := o.Perf.Span("launch.refresh_jail_briefings")
@@ -3719,7 +3720,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 			// An attach runs no gate, so the briefing lists the writable requests the approval
 			// record holds (RC-D24), the ones this jail's launch bound.
 			o.workspaceMounts = config.ApprovedWorkspaceMounts(o.Workspace)
-			_, refreshErr = o.refreshJailBriefings(cname, cfg, rt, view.staged, o.launchedIOPriority(rt, envLines), facts)
+			agentsPath, refreshErr = o.refreshJailBriefings(cname, cfg, rt, view.staged, o.launchedIOPriority(rt, envLines), facts)
 		} else {
 			if factsOK {
 				o.mechanicsRefreshWarning("the authenticated live-mount record is unavailable; the prior guidance was kept", mechanicsRestartRemedy(rt, cname))
@@ -3728,7 +3729,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 			}
 			// The legacy briefing still describes the inspected running jail. Mechanics guidance
 			// stays byte-for-byte at its prior staging and no compatibility-default sheet is made.
-			_, refreshErr = o.refreshLegacyJailBriefings(cname, cfg, rt, view.staged, o.launchedIOPriority(rt, envLines))
+			agentsPath, refreshErr = o.refreshLegacyJailBriefings(cname, cfg, rt, view.staged, o.launchedIOPriority(rt, envLines))
 		}
 		o.attachSkewNotice = nil
 		sp.End()
@@ -3738,6 +3739,13 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", refreshErr.Error())
 		releaseLock()
 		return 1, false
+	}
+	if rt == "container" && !view.unreadable && refreshErr == nil {
+		if err := materializeAppleContainerBriefings(view.staged.packs, agentsPath, o.homeDir()); err != nil {
+			o.pr(o.Stderr).printf("[bold red]could not deliver the Apple Container briefing: %s — check that the workspace's .yolo/home is writable, then rerun `yolo`[/bold red]", richtext.Escape(err.Error()))
+			releaseLock()
+			return 1, false
+		}
 	}
 	// And the acknowledgment's last line: where else this difference is recorded, or that
 	// nowhere else is.

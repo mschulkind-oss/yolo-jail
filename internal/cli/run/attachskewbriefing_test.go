@@ -83,8 +83,8 @@ func TestAnAcknowledgedAttachNamesItsSkewInTheBriefing(t *testing.T) {
 }
 
 // TestAnAcknowledgedAttachSaysWhenNoBriefingCarriesTheSkew: the stderr line for each jail whose
-// briefing this attach cannot reach — packs it could not read (no refresh at all), packs that
-// declare no briefing, and an Apple Container jail, which keeps the copy its launch made.
+// briefing this attach cannot reach — packs it could not read (no refresh at all) and packs that
+// declare no briefing — and for jails whose refreshed briefing records it, including Apple Container.
 func TestAnAcknowledgedAttachSaysWhenNoBriefingCarriesTheSkew(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -94,7 +94,7 @@ func TestAnAcknowledgedAttachSaysWhenNoBriefingCarriesTheSkew(t *testing.T) {
 	}{
 		{"unreadable packs", "podman", attachPackView{unreadable: true}, "could not be read"},
 		{"no briefing destination", "podman", attachPackView{staged: stagedPacks{packs: zaiOnly(t)}}, "declare no briefing"},
-		{"Apple Container", "container", attachPackView{staged: stagedPacks{packs: zaiSelected(t)}}, "Apple Container jail keeps"},
+		{"Apple Container", "container", attachPackView{staged: stagedPacks{packs: zaiSelected(t)}}, "briefing names this difference as well"},
 		{"a briefing", "podman", attachPackView{staged: stagedPacks{packs: zaiSelected(t)}}, "briefing names this difference as well"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
