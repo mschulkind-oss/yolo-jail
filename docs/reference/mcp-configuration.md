@@ -169,7 +169,7 @@ no `oauth` table. So pi takes the token from the shared sign-in at each connecti
 sign-in of its own ([ID-23](../design/mcp-auth-sharing-plan.md#id-23)). Elsewhere the server
 renders in the plain form above.
 
-The retained [managed synthetic candidate](../design/managed-mcp-sign-in.md) also derives Claude's
+The graduated [managed MCP sign-in reference](managed-mcp-sign-in.md) also derives Claude's
 JSON `headersHelper` only with a capturable delivered sign-in point or a usable frozen record;
 other headers survive, configured Authorization and own OAuth do not. The plugin's original MCP
 content stays unchanged. Nonsource consumers such as pi need matching user-level eligibility in

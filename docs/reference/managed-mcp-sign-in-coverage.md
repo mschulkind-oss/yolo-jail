@@ -46,13 +46,12 @@ sign-in/paste, reconnect/401 helper rerun, rootless Linux bridge callback, Mac f
 storage, and provider acceptance remain unverified; an independent review of the landed code also
 remains owed.
 
-**Reads with:** [`managed-mcp-sign-in.md`](../design/managed-mcp-sign-in.md) (the behavioral
-contract and authoritative [A1–A32 acceptance scenarios](../design/managed-mcp-sign-in.md#12-acceptance-scenarios)),
-[`managed-mcp-sign-in-plan.md`](../design/managed-mcp-sign-in-plan.md) (the build hand-off),
+**Reads with:** [`managed-mcp-sign-in.md`](managed-mcp-sign-in.md) (the behavioral
+contract and [synthetic evidence summary](managed-mcp-sign-in.md#synthetic-evidence-a1a32)),
 [`mcp-auth-sharing.md`](../design/mcp-auth-sharing.md) (the sharing contract).
 
 **Boundary:** this is an implementation inventory, not a native success claim. The candidate landed in squash `492dab7fa` (2026-11-18).
-The [accepted scenarios](../design/managed-mcp-sign-in.md#12-acceptance-scenarios) remain authoritative.
+The [behavioral contract](managed-mcp-sign-in.md) remains authoritative.
 Tasks 1–8 are serial commits through `99130ff312b064b31f78fb46a907519d40037ec4`; Task 9 adds
 real account-free jail regressions and repairs the caller gaps they exposed. Final command outcomes,
 source-at-probe stamp and retained failures belong to the Task 9 continuation report and ignored

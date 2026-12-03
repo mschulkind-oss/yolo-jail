@@ -64,9 +64,8 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
    close out remaining verification for
    [request history and privacy](../design/approval-experience/request-history-and-privacy.md),
    [access introspection](../design/access-introspection.md), and
-   [managed MCP sign-in](../design/managed-mcp-sign-in-plan.md)
-   ([behavioral design](../design/managed-mcp-sign-in.md),
-   [synthetic coverage](../reference/managed-mcp-sign-in-coverage.md)).
+   [managed MCP sign-in](../reference/managed-mcp-sign-in.md) (graduated to a reference, 2026-12-03;
+   [synthetic coverage](../reference/managed-mcp-sign-in-coverage.md); independent review and native/rootless/Mac/provider witnesses remain owed).
 
 ## v0.23: First-class macOS non-VM, confinement strategies, startup perf, and anti-slop Layer 1
 
@@ -389,7 +388,8 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     proof once a client is listed, the patched fork's rootless check, [forked programs' host-notch measurement](../reference/forked-programs-as-packs.md#host-notch-measurement) (rerun once the maintainer names the motivating fork and a native-addon build), [the in-jail nix root watcher](../reference/in-jail-nix-roots.md)'s
     host-side observation, [repository binding's rootless reachability and live GitHub authority](../reference/config/project-config.md#named-repositories)
     (native macOS and agent delivery remain unmeasured there too), [GitHub write approval](../reference/github-write-approval.md#unverified-outside-local-tests)'s
-    rootless/macOS/live-GitHub checks, and [the approval queue's real-host checks](../design/approval-experience/browser-trust-boundary.md).
+    rootless/macOS/live-GitHub checks, [the approval queue's real-host checks](../design/approval-experience/browser-trust-boundary.md),
+    and [managed MCP sign-in's rootless callback-route witness](../reference/managed-mcp-sign-in.md#native-witnesses-owed).
     A real Linux GPU host verifies [the graphics-driver tree](../reference/gpu-graphics.md#unverified-on-a-real-gpu-host) and tests Mesa 26.2.5 with it present.
 
 61. One live agent session per check, which no test may start: [the footer](../reference/agent-footer.md#what-has-and-has-not-been-observed),
@@ -403,8 +403,10 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     macos-user](../reference/mcp-configuration.md#the-chrome-devtools-pack), [codex, opencode and pi on
     Bedrock](../design/bedrock-plumbing.md#8-behaviour-this-design-fixes) under SSO, the Claude and Copilot unlocks of
     per-session profiles, [Pi launch selection](../design/model-lists-and-pickers.md#1411-pis-provider-flag-travels-only-with-an-explicit-model-built-2026-10-07)
-    and [simultaneous native authentication](../reference/simultaneous-auth-and-pack-isolation.md); launch arguments and
-    source inspection do not establish authentication isolation.
+    and [simultaneous native authentication](../reference/simultaneous-auth-and-pack-isolation.md) (launch arguments and
+    source inspection do not establish authentication isolation), and
+    [managed MCP sign-in's native Claude/provider witnesses](../reference/managed-mcp-sign-in.md#native-witnesses-owed)
+    (plugin loading, paste fallback, `headersHelper` reconnect/401 rerun and OAuth suppression, writeback, and provider refresh acceptance).
 
 62. A human with the cloud account clears [an SSO lapse mid-turn](../reference/agent-credentials.md#sso-chain-order),
     [settings-only Bedrock mode](../reference/providers.md#two-channels-split-by-payload-type),

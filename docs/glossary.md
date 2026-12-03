@@ -16,14 +16,14 @@ outside approved roots.
 A per-user, per-port record naming the launch that owns a host-loopback callback publication. Not a shared
 router or permission to publish several jails on one port; acquisition is serialized across launches.
 
-**Origin:** Defined in [managed MCP sign-in](design/managed-mcp-sign-in.md#5-the-callback-route), 2026-11-17.
+**Origin:** Defined in [managed MCP sign-in](reference/managed-mcp-sign-in.md#the-callback-route), 2026-11-17.
 
 ## Callback route
 
 The path by which the host browser's redirect to a fixed loopback port reaches the agent listening for it.
 Not a general port publication or an outbound permission.
 
-**Origin:** Coined in [managed MCP sign-in](design/managed-mcp-sign-in.md#2-vocabulary), 2026-11-17.
+**Origin:** Coined in [managed MCP sign-in](reference/managed-mcp-sign-in.md#vocabulary), 2026-11-17.
 
 ## Candidate cells
 
@@ -38,7 +38,7 @@ A sign-in point is capturable in a launch when the agent writes sign-ins to a so
 from there. Bundle placement alone does not imply capture; credential view, alternate storage and Mac host
 are outside the stated capture support.
 
-**Origin:** Defined in [managed MCP sign-in](design/managed-mcp-sign-in.md#6-delivery-choice-including-the-source-agent), 2026-11-17.
+**Origin:** Defined in [managed MCP sign-in](reference/managed-mcp-sign-in.md#delivery-choice-including-the-source-agent), 2026-11-17.
 
 ## Execution context
 
@@ -60,7 +60,7 @@ Not newly granted authority: with neither read cells nor a read grant kind the s
 
 A sign-in point yolo delivered through a selected pack. Not an externally installed, unmanaged bundle.
 
-**Origin:** Coined in [managed MCP sign-in](design/managed-mcp-sign-in.md#2-vocabulary), 2026-11-17.
+**Origin:** Coined in [managed MCP sign-in](reference/managed-mcp-sign-in.md#vocabulary), 2026-11-17.
 
 ## On-switch
 
@@ -76,7 +76,7 @@ One host-only, token-free record per approved sign-in identity, written by an ad
 carrying the observed outcome code and its metadata. Not a token store, provider-response archive or status
 side effect; status only reads it.
 
-**Origin:** Defined in [managed MCP sign-in](design/managed-mcp-sign-in.md#7-token-free-status), 2026-11-17.
+**Origin:** Defined in [managed MCP sign-in](reference/managed-mcp-sign-in.md#token-free-status), 2026-11-17.
 
 ## Provisioning candidate
 
@@ -84,7 +84,7 @@ A shipped pack not selected in this launch whose declared sign-in bundle origina
 one-sign-in server with no sign-in point. Advisory only: not a sign-in point, scope authority, callback
 lease, capture source, delivery route or rendered client identity.
 
-**Origin:** Defined in [managed MCP sign-in](design/managed-mcp-sign-in.md#4-the-sign-in-point), 2026-11-17.
+**Origin:** Defined in [managed MCP sign-in](reference/managed-mcp-sign-in.md#the-sign-in-point), 2026-11-17.
 
 ## Read word
 
@@ -114,20 +114,20 @@ or cross-source matching; only the approved-root proof admits an operation.
 A pack-delivered bundle whose pack declares it as a place to sign in. Not a contribution to `mcp_servers`
 composition or general bundle-server sharing.
 
-**Origin:** Defined in [managed MCP sign-in](design/managed-mcp-sign-in.md#4-the-sign-in-point), 2026-11-17.
+**Origin:** Defined in [managed MCP sign-in](reference/managed-mcp-sign-in.md#the-sign-in-point), 2026-11-17.
 
 ## Sign-in point
 
 The one native server entry inside one agent at which the user's ordinary sign-in for a one-sign-in server
 can succeed. Not a yolo command or a delivery route.
 
-**Origin:** Coined in [managed MCP sign-in](design/managed-mcp-sign-in.md#2-vocabulary), 2026-11-17.
+**Origin:** Coined in [managed MCP sign-in](reference/managed-mcp-sign-in.md#vocabulary), 2026-11-17.
 
 ## Source agent
 
 An agent whose pack declares an adoptable store. Not a header-only consumer without that declaration.
 
-**Origin:** Defined in [managed MCP sign-in](design/managed-mcp-sign-in.md#2-vocabulary), 2026-11-17.
+**Origin:** Defined in [managed MCP sign-in](reference/managed-mcp-sign-in.md#vocabulary), 2026-11-17.
 
 ## Timed limit
 
@@ -141,4 +141,4 @@ subject to the write-only baseline fallback recorded with V5.
 
 A canonical record that is `live` and unexpired at the moment it is read. Not an expired or dead record.
 
-**Origin:** Defined in [managed MCP sign-in](design/managed-mcp-sign-in.md#2-vocabulary), 2026-11-17.
+**Origin:** Defined in [managed MCP sign-in](reference/managed-mcp-sign-in.md#vocabulary), 2026-11-17.
