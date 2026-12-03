@@ -50,7 +50,7 @@ type FieldSet struct {
 	// applies is the set of kinds this target honors. A kind absent from the map is
 	// refused by name (Refuse below).
 	applies map[packdecl.Kind]bool
-	// honorsSlots is the slot-axis counterpart to applies (docs/design/slots-and-contributions.md):
+	// honorsSlots is the slot-axis counterpart to applies (docs/reference/pack-system.md#slots-and-contributions):
 	// `exposes` slots are not a packdecl.Kind, so host/guest/jail censuses explicitly account
 	// for whether the target honors them rather than losing refusal-by-name.
 	honorsSlots bool

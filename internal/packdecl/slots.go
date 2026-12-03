@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Closed vocabulary of `Slot.Accepts` values (docs/design/slots-and-contributions.md SC-D1).
+// Closed vocabulary of `Slot.Accepts` values (docs/reference/pack-system.md#SC-D1).
 // Sorted alphabetically for deterministic diagnostics.
 const (
 	AcceptsBriefing = "briefing"

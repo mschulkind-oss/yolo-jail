@@ -2,7 +2,7 @@ package packmigrate
 
 // slotspelling.go is `yolo pack migrate` on a pack.toml that still writes legacy destination
 // entries (`[[briefing]]`/`[[skills]]`/`[[files]]` with `agent` + `into`) or legacy audience
-// selectors (`agents = [...]`) (docs/design/slots-and-contributions.md SC-D4):
+// selectors (`agents = [...]`) (docs/reference/pack-system.md#SC-D4):
 //
 //   - Legacy `{agent, into}` destinations become `[[exposes]]` entries (with `name = "briefing"`,
 //     `"skills"`, or `"files"` + `accepts = "tree"`), and the destination's `agent` lifts to a

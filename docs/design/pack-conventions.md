@@ -51,7 +51,7 @@ amend), [`agent-briefings.md`](../reference/agent-briefings.md) (the audience ru
 [OQ-PC1](#OQ-PC1) bears on), [`loophole-system.md`](../reference/loophole-system.md) (the
 activation rulings [OQ-PC2](#OQ-PC2) bears on), [`pack-system.md`](../reference/pack-system.md#manifest-principles-m1-m5)
 (syntax, per-kind defaults, and the posture spelling handed there),
-[`slots-and-contributions.md`](slots-and-contributions.md) (the agent named once per pack), and
+[`pack-system.md`](../reference/pack-system.md#slots-and-contributions) (the agent named once per pack and `[[exposes]]` slots), and
 [`pack-conventions-plan.md`](pack-conventions-plan.md) (the implementation sketch, incomplete).
 
 ---
@@ -103,7 +103,7 @@ activation rulings [OQ-PC2](#OQ-PC2) bears on), [`pack-system.md`](../reference/
   name.** A rule about pi's folders is a field in pi's pack. Core matches declared slots,
   surfaces, templates and identities, and holds no agent's name. [`AGENTS.md`](../../AGENTS.md):
   *"Core does not know what an agent is"*, as narrowed by
-  [OQ-D5](slots-and-contributions.md#7-decision-ledger): core knows an "agent" *"only insofar as it
+  [OQ-D5](../reference/pack-system.md#OQ-D5): core knows an "agent" *"only insofar as it
   identifies a config target"*. [OQ-PC1](#OQ-PC1)'s folders would also use a name to pick a
   source, which is part of what that question asks.
 - <a id="p3"></a>**P3. A convention is spelled so an older yolo skips it and says so, never
@@ -192,7 +192,7 @@ packs, and where each one is taken. Counts are in [Appendix A](#appendix-a-count
 | A posture `config` entry restating the `agent`, `name`, `path` and `codec` of its own pack's surface | Every shipped posture with a config patch | Handed to [OQ-M1](../reference/pack-system.md#OQ-M1) ([§7](#7-considered-and-not-proposed)) |
 | A `config-overlay` wrapper, `{kind, surface, config: {managed: …}}`, around each overlay | The maintainer's packs; no shipped pack | [OQ-M1](../reference/pack-system.md#OQ-M1)'s grouping by kind. Not here |
 | A bare `{"kind": "briefing"}` | The maintainer's `matt` | Removable today: it governs every unnamed `briefing/*.md`, which the implicit broadcast already delivers, and briefing prose is ordered by filename either way. No convention needed |
-| `agent` on every destination and surface of an agent pack | Every shipped agent pack | Ruled ([OQ-D5](slots-and-contributions.md#7-decision-ledger)); its build waits on [OQ-D6](slots-and-contributions.md#OQ-D6). Not re-asked |
+| `agent` on every destination and surface of an agent pack | Every shipped agent pack | Ruled ([OQ-D5](../reference/pack-system.md#OQ-D5)) and built under [SC-D4](../reference/pack-system.md#SC-D4). Not re-asked |
 | `codec` matching the extension; `"scope": "workspace"` (already the default); `after` equal to `host:` plus `into` | Most surfaces; most `state` entries; every briefing destination | [OQ-M1](../reference/pack-system.md#OQ-M1)'s defaults and the `exposes` rewrite. Not here |
 | A provider's same-named profile; one `install_hints` value for every manager; a machine `state` and the hook whose `at` names it | Provider packs; `requires` entries; three agent packs | Not proposed ([§7](#7-considered-and-not-proposed)) |
 
@@ -262,7 +262,7 @@ maintainer's own extensions (kept outside the repository, [Appendix B](#appendix
 - [`pi-pack-extensions.md`](pi-pack-extensions.md)'s
   [OQ-4](pi-pack-extensions.md#10-decision-ledger): one subdirectory per pack inside the slot,
   which
-  [`slots-and-contributions.md`](slots-and-contributions.md#51-what-landed-instead-2026-09-21)
+  [`pack-system.md`](../reference/pack-system.md#slots-alias-root)
   restates as `<slot>/<pack>`, at every notch. C1 puts a tree named after an extension at that
   depth.
 - Its [invariant 2](pi-pack-extensions.md#8-invariants-and-failure-modes): *"Namespacing is the
@@ -586,8 +586,8 @@ a field an author left out, and never makes a pack that a yolo with the skip ref
 
 - **Grouping by kind, the syntax, per-kind defaults, and the posture spelling**:
   [`pack-system.md`](../reference/pack-system.md#grouped-pack-toml).
-- **Naming the agent once per pack**: ruled ([OQ-D5](slots-and-contributions.md#7-decision-ledger)), and its
-  build waits on [OQ-D6](slots-and-contributions.md#OQ-D6).
+- **Naming the agent once per pack**: ruled ([OQ-D5](../reference/pack-system.md#OQ-D5)) and built
+  under [SC-D4](../reference/pack-system.md#SC-D4) ([`pack-system.md`](../reference/pack-system.md#slots-and-contributions)).
 - **A registration that loads part of a tree, or reaches one posture.** The written entry does
   that, and replaces the registration ([PC-D2](#PC-D2)).
 - **Moving the pi pack's own `yolo-*.js` extensions** into its package folder. Possible under

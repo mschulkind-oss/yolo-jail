@@ -1269,14 +1269,15 @@ own place for a hand-made worktree first. Pinned by
 `TestShippedAgentPacksBriefOnlyTheirOwnAgentAboutWorktrees`.
 
 > [!WARNING]
-> **The addressed lines open a version-skew window that is not ruled.** An entrypoint built before
+> **The addressed lines open a version-skew window, now ruled under
+> [`SC-D4`](pack-system.md#SC-D4) ([`OQ-D6`](pack-system.md#OQ-D6)).** An entrypoint built before
 > the audiences field refuses a briefing line with no `into`, which fails the boot. The window is a
 > host `yolo` built from this tree paired with such an entrypoint: `just install` and a release
 > each ship both halves together, and the source-skew gate catches a from-source launch only when
 > the checkout contains the binary's commit. Measured, every such old reader already refuses the
-> claude and pi manifests for other reasons, so the lines widen no window today. Whether a shipped
-> pack may use the addressed shape at all is
-> [`OQ-D6`](../design/slots-and-contributions.md#OQ-D6), open in that design.
+> claude and pi manifests for other reasons, and per-launch pack trees
+> ([`OQ-PK2`](pack-system.md#oq-pk2), `guardNoRestageOnAttach`) keep an attach from handing newer
+> manifests to an older running jail. Both packs now use `to` under [`SC-D4`](pack-system.md#SC-D4).
 
 > [!WARNING]
 > **pi-subagents ends every worktree run with a plain `git worktree prune`**, which in a container

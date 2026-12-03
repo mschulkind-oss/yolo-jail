@@ -24,7 +24,7 @@ vantage:
   3. the stop of the `bootDarwin` bootstrap after a failed `darwin_home_layout` (`runSteps`,
      [FS-D10](#FS-D10)).
 - **Superseded or satisfied by sibling work since 2026-10-30:**
-  - [`slots-and-contributions.md`](slots-and-contributions.md) ([SC-D1](slots-and-contributions.md#SC-D1)–[SC-D7](slots-and-contributions.md#SC-D7), built 2026-12-02) replaced `[[files]] agent = ...` / `agents = [...]` with `[[exposes]]` slots (`accepts = "tree"`) addressed by `[[files]] to = "<agent>/<slot>"` (legacy `agents` still decodes; `FS-D6` covers both `to` and `agents`).
+  - [`pack-system.md`](../reference/pack-system.md#slots-and-contributions) ([SC-D1](../reference/pack-system.md#SC-D1)–[SC-D7](../reference/pack-system.md#SC-D7), built 2026-12-02) replaced `[[files]] agent = ...` / `agents = [...]` with `[[exposes]]` slots (`accepts = "tree"`) addressed by `[[files]] to = "<agent>/<slot>"` (legacy `agents` still decodes; `FS-D6` covers both `to` and `agents`).
   - [`macos-user-model-plan.md`](macos-user-model-plan.md) slice 12a ([MMP-D25](macos-user-model-plan.md#MMP-D25), built 2026-11) moved **both** `seatbelt-self` and `seatbelt-yolo-account` onto per-workspace `HOME = <workspace>/.yolo/home` (`DeriveDarwinWorkspaceHome`), where workspace-scope `[[state]]` dirs are real directories rather than symlinks from `/Users/_yolojail`, and `occupiedWorkspaceHomeError` already prints per-path `sudo rm` / `sudo rm -rf` remedies (satisfying [FS-D4](#FS-D4) for every live launch). Legacy `DeriveDarwinHomeLayout` / `occupiedLayoutError` is dead in production and slated for deletion in slice 13.
 - **Settled 2026-12-03 as designer decisions (reversible by the owner):** [OQ-FS1](#OQ-FS1) →
   [FS-D7](#FS-D7), [OQ-FS2](#OQ-FS2) → [FS-D8](#FS-D8), [OQ-FS3](#OQ-FS3) → [FS-D9](#FS-D9),
@@ -76,8 +76,7 @@ default layout is enough or needs the Branch B (`as`) follow-up.
 
 **Reads with:** the [2026-10-30 Mac run](#appendix-the-2026-10-30-mac-run) (the evidence, kept below), [`macos-user-home-tiers.md`](../reference/macos-user-home-tiers.md)
 (the layout, the overlay, and the no-migration ruling this design narrows),
-[`pack-system.md`](../reference/pack-system.md#files) (the `files` kind and its slot mechanism),
-[`slots-and-contributions.md`](slots-and-contributions.md) (the slot shape this extends),
+[`pack-system.md`](../reference/pack-system.md#files) (the `files` kind and its [slot mechanism](../reference/pack-system.md#slots-and-contributions)),
 [`backend-parity.md`](../reference/backend-parity.md) (the disposition vocabulary [§9](#9-parity-across-backends-and-notches) uses),
 [`happy-path-principle.md`](../reference/happy-path-principle.md) (every message in [§10](#10-the-messages) is written to it).
 
@@ -116,8 +115,8 @@ Four principles carry the design; later sections cite them by number.
 | `[[files]]` with `from` and `to = "<agent>/<slot>"` (legacy: `agents = [<bin>]`) | agent-addressed content | `<slot>/<contributing pack>` (`packload.SlotLanding`, [`mergedest.go`](../../internal/packload/mergedest.go)) | the agent's pack is selected **and** exposes that slot |
 | a file under the pack's `home/` folder | path-addressed content, one `files` entry per file (`discoverHomeFiles`, [`conventions.go`](../../internal/packload/conventions.go)) | `~/<path under home/>` | the pack is selected |
 
-The slot split of [`slots-and-contributions.md`](slots-and-contributions.md)
-([SC-D1](slots-and-contributions.md#SC-D1)–[SC-D7](slots-and-contributions.md#SC-D7)) is
+The slot split of [`pack-system.md`](../reference/pack-system.md#slots-and-contributions)
+([SC-D1](../reference/pack-system.md#SC-D1)–[SC-D7](../reference/pack-system.md#SC-D7)) is
 **built** (2026-12-02): every shipped agent pack declares its slots with `[[exposes]]` and
 pack-scope `agent`, while legacy `[[files]] agents = [...]` and `pack.json` still decode for the
 migration window. The `home/` row is convention C6, ruled with
@@ -137,13 +136,13 @@ Two shipped tree slots exist: `packs/pi`'s (`[[exposes]] name = "packages", acce
 registering into `/packages`) and `packs/agy`'s `agents` slot ([§5.3](#53-the-slot-in-each-branch)).
 
 Addressing severities are governed by [FS-D6](#FS-D6) (built 2026-11-06) and
-[SC-D6](slots-and-contributions.md#SC-D6) (built 2026-12-02): an `<agent>` name (in `to` or
+[SC-D6](../reference/pack-system.md#SC-D6) (built 2026-12-02): an `<agent>` name (in `to` or
 legacy `agents`) that no selected pack provides is **skipped and disclosed**
 (`packload.AgentAudienceSkips`) by the launch (`discloseAudienceSkips`), `yolo host apply`
 (`skipped` line), and `yolo check` (`sectionPackAudiences`, `[SKIP]` rows); a known `<agent>`
 with no matching `<slot>` is **reported** non-fatally (`reportUnmatchedAudiences`,
 [`unmatchedaudience.go`](../../internal/cli/run/unmatchedaudience.go)); and an incompatible
-`accepts` shape is **fatal** ([SC-D6](slots-and-contributions.md#SC-D6)).
+`accepts` shape is **fatal** ([SC-D6](../reference/pack-system.md#SC-D6)).
 
 ### 2.2 How each backend materializes a path-addressed `files` destination
 
@@ -352,7 +351,7 @@ What the panel lists decides the row, and the row decides the branch:
 
 The slot itself is the same in every branch, and it is a change to a pack yolo ships, so it is a
 yolo change ([FS-D3](#FS-D3), [FS-D7](#FS-D7)), spelled with `[[exposes]]` as `packs/pi`'s
-`packages` slot is today ([`slots-and-contributions.md`](slots-and-contributions.md) is built):
+`packages` slot is today ([`pack-system.md`](../reference/pack-system.md#slots-and-contributions)):
 
 ```toml
 [[exposes]]

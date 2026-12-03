@@ -628,7 +628,7 @@ type Contribution struct {
 	// view rather than routing content; models.go owns those constraints.
 	Agents []string `json:"agents,omitempty"`
 	// To addresses one or more named slots (`"<agent>/<slot>"`), replacing `agents`
-	// (docs/design/slots-and-contributions.md SC-D5). Scalar string or non-empty list.
+	// (docs/reference/pack-system.md#SC-D5). Scalar string or non-empty list.
 	To SlotTargets `json:"to,omitempty"`
 	// Describes names the KINDS OF THIS PACK'S OWN CONTRIBUTIONS that a `briefing` content
 	// contribution's prose is about, and delivers that prose at the host only where, for every
@@ -3752,11 +3752,11 @@ func (m *Manifest) validateFilesDestinations() []string {
 // that exists to catch exactly this could not see it, because it reads the DECLARED `into` and an
 // addressed contribution has none.
 //
-// Refused rather than made to work, and that is the conservative half of a live design question
-// (slots-and-contributions.md OQ-D12): merging two trees into one subdirectory is a mechanism the
-// jail does not have — a bind mount cannot union two sources — so honoring the arrangement means
-// staging a merged tree, which nothing here does. The remedy is one directory: put both trees under
-// a single `from`. Legalizing it later deletes this check and costs nothing that ever worked.
+// Refused rather than made to work (docs/reference/pack-system.md#SC-D7, OQ-D12): merging two
+// trees into one subdirectory is a mechanism the jail does not have — a bind mount cannot union
+// two sources — so honoring the arrangement means staging a merged tree, which nothing here does.
+// The remedy is one directory: put both trees under a single `from`. Legalizing it later deletes
+// this check and costs nothing that ever worked.
 //
 // Cross-pack this cannot fire, and that is structural rather than lucky: the landing path carries
 // the contributing pack's name, and two packs in one launch cannot share a name.

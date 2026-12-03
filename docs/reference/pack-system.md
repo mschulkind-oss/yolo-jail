@@ -28,6 +28,7 @@ covers:
   - internal/cli/applyhostoverlaykeys.go
   - internal/entrypoint/hostrevert.go
   - internal/agentcfg/
+  - internal/render/fieldset.go
   - internal/loopholedecl/settings.go
   - internal/loopholedecl/capabilities.go
   - packs/
@@ -620,7 +621,7 @@ under the 2026-10-25 TOML ruling):
   [`OQ-M3`](#OQ-M3) reopens.
 
 **Agent identity is declared once, never derived.** A pack provides zero or one agents and names
-the one it provides, once per pack ([`OQ-D5`](../design/slots-and-contributions.md#7-decision-ledger),
+the one it provides, once per pack ([`OQ-D5`](#OQ-D5),
 restating [`OQ-BA2`](agent-briefings.md#oq-ba2)). Neither the pack's `name` nor its `program.bin`
 can be the source: `packs/omp` is named `omp` with bin `oh-omp`, and `oh-omp` is the agent its
 briefings and skills declare.
@@ -1894,7 +1895,7 @@ broadcast to every agent, and a content `into` narrows only at the host notch
 ([below](#briefing-non-goals)). `TestEveryAgentPackDeclaresItsBriefingIdentity` pins that each
 shipped agent pack declares its pack-scope `agent`, exposes a `briefing` slot, and addresses only
 its own agent's slots; `packs/releasedecode_test.go` guards the last-release decode boundary under
-`guardNoRestageOnAttach` ([SC-D4](../design/slots-and-contributions.md#SC-D4)). Legacy
+`guardNoRestageOnAttach` ([`SC-D4`](#SC-D4)). Legacy
 `{agent, into}` destinations and `agents = [...]` selectors remain readable on user packs during
 the compatibility window and are rewritten by `yolo pack migrate`.
 
@@ -2095,22 +2096,93 @@ file in the pack. Each route keeps the bit as follows:
 `executables` claim that names this guarantee. This is an implementation decision of 2026-10-17,
 made in place of a declarative `mode` key, which every route above made unnecessary.
 
-**Slots (`[[exposes]]`) and slot addressing (`to`)** split receiving from supplying across
-`briefing`, `skills`, and `files` ([`slots-and-contributions.md`](../design/slots-and-contributions.md)):
+<a id="slots-and-contributions"></a>
+
+### Slots (`[[exposes]]`) and slot addressing (`to`)
+
+A `kind` names a **contribution** — what a pack supplies. A **slot** (`[[exposes]]`) is what an
+agent pack **accepts** — the opposite role, so it is a second top-level axis rather than a
+contribution kind ([`OQ-D1`](#OQ-D1)). The split reaches `briefing`, `skills`, and `files`
+([`OQ-D3`](#OQ-D3)), retiring the `agent` vs. `agents` singular/plural flag that previously
+overloaded destinations onto contributions (graduated here from `slots-and-contributions.md` on
+2026-12-03; unit tests pin every slice across `internal/packdecl`, `internal/packload`,
+`internal/packoverlay`, `internal/packmigrate`, `internal/agentcfg/manifest`, `internal/render`,
+`internal/basehome`, `internal/hostskills`, `internal/entrypoint`, `internal/cli`,
+`internal/cli/run`, and `internal/cli/check`; no interactive agent session was run, and
+[`pi-pack-extensions.md`](../design/pi-pack-extensions.md) Slice 4 remains separate follow-up
+work).
 
 | Written | What it is | Fields |
 | :--- | :--- | :--- |
-| `agent = "pi"` + `[[exposes]]` `{name = "packages", into = ".pi/agent/yolo-packs", accepts = "tree"}` | a **slot** — what this agent pack accepts and where it lands | pack-scope `agent`, plus `name`, `into`, and `accepts` (`"briefing"`, `"skills"`, or `"tree"`; omitted on reserved `briefing`/`skills` slots) |
+| `agent = "pi"` + `[[exposes]]` `{name = "packages", into = ".pi/agent/yolo-packs", accepts = "tree"}` | a **slot** — what this agent pack accepts and where it lands | pack-scope `agent`, plus `name`, `into`, `accepts` (`"briefing"`, `"skills"`, or `"tree"`; omitted on reserved `briefing`/`skills` slots), and receiver-owned slot metadata (`after`, `warns_above_chars`, `project_dirs`, `reserved`, `reserved_notes`, `expects`, `register`) |
 | `[[files]]` `{to = "pi/packages", from = "files/pi"}` | a **contribution** — this pack's tree, addressed to `<agent>/<slot>` | `to` (scalar or non-empty list) + `from`, and no `into` |
 
-Legacy `{agent, into}` destinations and `agents = [...]` selectors remain readable on user packs
-during the compatibility window and are rewritten to `agent`, `[[exposes]]`, and `to` by
-`yolo pack migrate` ([SC-D4](../design/slots-and-contributions.md#SC-D4)).
+**Pack-scope `agent` identity ([`OQ-D5`](#OQ-D5), [`SC-D3`](#SC-D3)).** Core knows an "agent"
+only insofar as it identifies a config target. A pack provides **0 or 1** agents and declares
+`agent = "<bin>"` once at top level, never derived from `program.bin` or the pack slug. A pack's
+`[[exposes]]` entries, `config` surfaces (`Surface.Agent`), `[[instructions]]` entries
+(`Instructions.Agent`), and `autonomy` posture config patches inherit that identity; naming a
+different `agent` on any of them is refused on the strict authoring path. Core's own surfaces
+(`mise/config` in `agentcfg.BuiltinManifest` and `user/<slug>` for host files) belong to no pack
+and keep explicit owners, and addresses (`config-overlay`/`config-list` `surface`, and `to`) keep
+naming their target explicitly. Declaring `[[exposes]]` on a pack with no `agent` is refused on
+the authoring/strict path (and not refused on `DecodeTolerant`).
+
+**Addressing by agent, never pack slug ([`OQ-D2`](#OQ-D2), [`SC-D5`](#SC-D5)).** Contributions
+address slots by `<agent>/<slot>` using the agent's `bin` name, so content packs survive swapping
+which pack supplies that agent; two selected packs claiming the same `agent` remain a fatal
+`AgentNameCollisions` error. `to` accepts either a single slot address string or a non-empty list
+of addresses, decoded as N deliveries of one source (matching `agents = [...]` without repeating
+`from`, which [`OQ-PB5`](#oq-pb5) forbids for briefings). Empty `to = []`, duplicate addresses in
+one `to` list, `to` paired with `into`, and `to` paired with `agents` are refused on the strict
+path (duplicate `to` entries are deduplicated on `DecodeTolerant`). Omitting `to` on `briefing`
+or `skills` is the broadcast spelling, resolving to every selected agent's kind-named slot
+([`SC-D2`](#SC-D2)); on `files`, omitting `to` requires `into` (path-addressed).
+
+**Closed `accepts` vocabulary and reserved slot names ([`SC-D1`](#SC-D1), [`SC-D2`](#SC-D2)).**
+`accepts` is a closed compatibility-check vocabulary (`"briefing"`, `"skills"`, `"tree"`,
+`internal/packdecl/slots.go`); combining stays on the `kind` (`Combine`). The slot names
+`briefing` and `skills` are reserved: they inherit their kind's shape (omitting `accepts` is valid
+and writing a mismatched `accepts` is refused), while non-reserved slots require `accepts`. An
+unknown `accepts` value is refused on the strict authoring path and skipped with a skew note on
+`DecodeTolerant` (mirroring `unknownViaSkip`).
+
+**Four-way `to` resolution severity ([`SC-D6`](#SC-D6)).** Resolving `to = "<agent>/<slot>"`
+against the selected packs has four outcomes:
+
+1. **Malformed `to` syntax** (missing `/`, empty segment, extra `/`, whitespace): **fatal** at
+   authoring/strict load (`yolo pack lint` included).
+2. **Unknown `<agent>`** (no selected pack provides `<agent>`): **skipped and disclosed**
+   (`packload.AgentAudienceSkips` — `[SKIP]` in `yolo check`, skip disclosure at launch and
+   `yolo host apply`, naming `yolo pack add <provider>` when a shipped pack provides it); never
+   fatal and never checked at `yolo pack lint` (bound by the owner's 2026-10-31
+   [FS-D6](../design/pack-files-for-agent-state.md#FS-D6) ruling).
+3. **Known `<agent>`, no such `<slot>`**: **reported (non-fatal)** at launch pre-flight,
+   `yolo host apply`, and `yolo check`, naming the slots `<agent>` exposes.
+4. **Known `<agent>` and `<slot>`, incompatible `accepts` shape**: **fatal** at launch
+   pre-flight, `yolo host apply`, and `yolo check`, naming the slot, what it accepts, and the
+   kind sent.
+
+**Notch applicability.** Because a slot is not a `packdecl.Kind`, `internal/render/fieldset.go`
+tracks slot-axis applicability (`HonorsSlots` / `RefuseSlot`) alongside `Kind` so host, guest,
+and jail censuses classify `exposes` explicitly rather than losing refusal-by-name.
+
+**Migration and compatibility window ([`SC-D4`](#SC-D4)).** All eight shipped agent packs (`agy`,
+`claude`, `codex`, `copilot`, `muse-code`, `omp`, `opencode`, `pi`) declare top-level `agent`,
+`[[exposes]]`, and `to`, with their last-release decode breaks recorded in
+`packs/releasedecode_test.go` under `guardNoRestageOnAttach`. Legacy `{agent, into}` destinations
+and `agents = [...]` selectors remain readable on user packs during the compatibility window and
+are rewritten to `agent`, `[[exposes]]`, and `to` by `yolo pack migrate`
+(`internal/packmigrate/slotspelling.go`). Declaring the same slot in both `[[exposes]]` and a
+legacy `{agent, into}` entry in one pack is refused on the strict path; on `DecodeTolerant`,
+`[[exposes]]` wins and the shadowed legacy destination is skipped with a skew note so nothing is
+delivered twice.
 
 A slot ships nothing, so it makes no mount and writes no file; a `files` contribution addressed to
 it lands in a **subdirectory of the slot named for the contributing pack** —
 `.pi/agent/yolo-packs/<pack>` — at **both notches**, through one resolver
-([`packload.SlotLanding`](../../internal/packload/mergedest.go)). Two facts follow, and both are
+([`packload.SlotLanding`](../../internal/packload/mergedest.go),
+[`alias-root layout`](#slots-alias-root)). Two facts follow, and both are
 the reason the layout is what it is: many packs can address one slot without a
 sole-ownership collision, and nothing is ever delivered AT the slot root, where the owner's own
 tree and every other contributor's live. A tree bound at the root with addressed trees nested
@@ -2119,13 +2191,14 @@ inside it is the nested-mount conflict `files` was reshaped to remove
 
 > [!WARNING]
 > **Unique slot `name` per agent pack, and at most one addressed `files` tree per pack per slot**
-> ([SC-D7](../design/slots-and-contributions.md#SC-D7)). An agent pack may expose as many
-> uniquely named `[[exposes]]` slots as it needs (duplicate slot names within one pack are a
-> strict load error). On the sender side, two `[[files]]` trees from one pack targeting the same
-> slot resolve to one `<slot>/<pack>` directory — which the jail cannot mount twice and the host
-> would merge in silence — so a second tree from one pack to one slot is a load error (remedy: one
-> `from` directory holding both trees). `briefing` and `skills` keep allowing multiple
-> contributions per pack to one slot.
+> ([`SC-D7`](#SC-D7)). An agent pack may expose as many uniquely named `[[exposes]]` slots as it
+> needs (duplicate slot names within one pack are a strict load error; not refused on
+> `DecodeTolerant`; distinct slot names sharing `into` are allowed at schema time and resolved
+> collisions are caught by `PackDestConflicts`). On the sender side, two `[[files]]` trees from
+> one pack targeting the same slot resolve to one `<slot>/<pack>` directory — which the jail
+> cannot mount twice and the host would merge in silence — so a second tree from one pack to one
+> slot is a load error (remedy: one `from` directory holding both trees). `briefing` and `skills`
+> keep allowing multiple contributions per pack to one slot.
 
 **A slot may REGISTER the trees that land in it**, with `register = { surface = "<agent>/<name>",
 path = "<pointer>" }`. For each tree delivered there, core appends `~/<landing>` to that array as a
@@ -5288,6 +5361,19 @@ in the config-overlay comments (R2, R3) it means the R1–R5 table below, never
 | <a id="OQ-M2"></a>[**OQ-M2**](#OQ-M2) (pack manifests, ruled 2026-10-25) — **TOML, with the model change** | Ruled by [OQ-RC2](config/rulings.md#OQ-RC2) for every file a person writes, manifests included. Weighed alternatives: restructured JSONC (kept its model change, moved to TOML); data-only Lua (rejected: makes manifests code executed to be read, changing the trust model); Starlark (rejected: new dependency, second language, still code); Jsonnet/CUE/Dhall (rejected: heaviest dependencies, overpowered for data); YAML/TOML alone without the model change (no fix on its own — moves the same repetition into another file). |
 | <a id="OQ-M3"></a>[**OQ-M3**](#OQ-M3) (pack manifests, 2026-10-25) — **moot: a manifest is a literal TOML file, so nothing is executed to be read** | Mattered only if [OQ-M2](#OQ-M2) picked a code syntax. A code syntax proposed again reopens it, with [M5](#manifest-principles-m1-m5) (pure, sandboxed, result validated and footprinted as literal data) as the condition. |
 | <a id="OQ-M4"></a>[**OQ-M4**](#OQ-M4) / <a id="MN-D1"></a>**MN-D1** (pack manifests, 2026-09-30; **reversed 2026-10-25**) — originally decided that user and workspace configs keep JSONC whatever [OQ-M2](#OQ-M2) rules for manifests | Reversed on 2026-10-25 by [OQ-RC2](config/rulings.md#OQ-RC2): user and workspace configs moved to TOML alongside manifests. |
+| <a id="OQ-D1"></a>[**OQ-D1**](#OQ-D1) (slots and contributions, owner ruling 2026-09-20) — **a second top-level axis, `exposes`** ([slots](#slots-and-contributions)) | A `kind` names a contribution (what a pack supplies); a slot is what a pack accepts, and making it a kind puts the receiving role inside the supplying vocabulary (`internal/packdecl/slots.go`, `03d840238`). |
+| <a id="OQ-D2"></a>[**OQ-D2**](#OQ-D2) (slots and contributions, owner ruling 2026-09-20) — **address slots by the agent `bin` name (`<bin>/<slot>`)**, never the pack slug | Content survives swapping which pack supplies that agent; ratifies what `briefing` and `skills` already did across all eight shipped agent packs. |
+| <a id="OQ-D3"></a>[**OQ-D3**](#OQ-D3) (slots and contributions, owner ruling 2026-09-20) — **the split reaches all three kinds (`briefing`, `skills`, `files`)** | The `agent`/`agents` conflation was identical across all three kinds; once [`OQ-D5`](#OQ-D5) lifted identity to pack scope, migrating all three became a deletion of repeated `agent =` lines rather than a rename. |
+| <a id="OQ-D4"></a>[**OQ-D4**](#OQ-D4) (slots and contributions, owner ruling 2026-09-20) — **wire names `exposes`, `accepts`, and `to` (provisional at ruling; built in `03d840238`)** | `exposes` and `accepts` read as the receiving end and `to` is the shortest name that is not `into`. Although `to` also appears on `Mount.To`, `HostFile.To`, and `AdapterPair.To`, in `pack.toml` slot `to` lives only on `[[files]]`, `[[briefing]]`, and `[[skills]]` and in `pack.json` `adapts.to` is nested, so there is zero parsing ambiguity. |
+| <a id="OQ-D5"></a>[**OQ-D5**](#OQ-D5) (slots and contributions, owner ruling 2026-09-20) — **agent identity is declared once per pack, never derived** | Core knows an "agent" only insofar as it identifies a config target; a pack provides **0 or 1** agents and must name the one it provides (`03d840238`, `3ddf6d669`). |
+| <a id="slots-alias-root"></a>[**Alias-root layout**](#slots-alias-root) (slots and contributions, 2026-09-21) — **`<slot>/<pack>` at every notch through one resolver (`packload.SlotLanding`)** | Restated [`OQ-4`](../design/pi-pack-extensions.md#10-decision-ledger) where it could be read after the host notch had landed addressed trees at the slot root; pinned at both notches by `filesslotparity_test.go`. |
+| <a id="SC-D1"></a><a id="OQ-D7"></a>[**SC-D1**](#SC-D1) ([`OQ-D7`](#OQ-D7), *implementation decision*, 2026-09-30) — **`accepts` is a closed compatibility-check vocabulary; `Combine` stays on the `kind`** | One value per shape a shipped kind produces (`"briefing"`, `"skills"`, `"tree"`). A mismatch between a contribution's kind and the addressed slot's `accepts` is fatal ([`SC-D6`](#SC-D6)). Reserved `briefing`/`skills` slots inherit their kind's shape ([`SC-D2`](#SC-D2)) and refuse a mismatched `accepts`; non-reserved slots require `accepts`. Unknown `accepts` is refused strictly and skipped with a skew note on `DecodeTolerant` (`internal/packdecl/slots.go`, `internal/packdecl/skew.go`, `03d840238`). |
+| <a id="SC-D2"></a><a id="OQ-D8"></a>[**SC-D2**](#SC-D2) ([`OQ-D8`](#OQ-D8), *implementation decision*, 2026-09-30) — **slots receiving `briefing` or `skills` are named for their kind, by rule** | Reserved names `briefing` and `skills` let content packs write `to = "pi/briefing"` without reading pi's manifest, and let omitted-`to` broadcasts match every selected agent's slot of that name (`internal/packdecl/slots.go`, `internal/packload/mergedest.go`, `03d840238`, `aa5a032fb`). |
+| <a id="SC-D3"></a><a id="OQ-D11"></a>[**SC-D3**](#SC-D3) ([`OQ-D11`](#OQ-D11), *implementation decision*, 2026-09-30) — **`Surface.Agent` stays the owner segment of every surface address; pack-scope `agent` fills it for pack declarations** | Core's own surfaces (`mise/config`, `user/<slug>`) belong to no pack and keep explicit owners. A pack's `config` surfaces, `exposes` entries, `[[instructions]]`, and `autonomy` posture config patches inherit pack-scope `agent`; naming a different owner is refused strictly (`manifest.DecodeSurfacesWithAgent`, `internal/packdecl/instructions.go`, `3ddf6d669`). Addresses (`config-overlay`/`config-list` `surface`, `to`) stay explicit. `exposes` on a pack without `agent` is refused strictly, not on `DecodeTolerant`. |
+| <a id="SC-D4"></a><a id="OQ-D6"></a>[**SC-D4**](#SC-D4) ([`OQ-D6`](#OQ-D6), *designer decision*, 2026-12-02, reversible by the owner) — **shipped packs migrate in one release without duplicate `{agent, into}` + `exposes`; user packs keep a compatibility window with `yolo pack migrate` and a no-double-delivery guard** | Per-launch pack trees ([`OQ-PK2`](#oq-pk2)) mean an attach never hands a newer release's packs to an older running jail (`guardNoRestageOnAttach`, `packs/releasedecode_test.go`), and fresh launches mount paired binaries and bundles; `TestShippedAgentPacksKeepIntoForSkew` is retired. User packs remain readable in legacy `{agent, into}`/`agents` form until a later release retires it and are rewritten by `yolo pack migrate` (`internal/packmigrate/slotspelling.go`). Declaring the same slot in both `exposes` and legacy `{agent, into}` is refused strictly and deduplicated (`exposes` wins with a skew note) on `DecodeTolerant`. |
+| <a id="SC-D5"></a><a id="OQ-D9"></a>[**SC-D5**](#SC-D5) ([`OQ-D9`](#OQ-D9), *designer decision*, 2026-12-02, reversible by the owner) — **`to` accepts a scalar string or a non-empty list of slot addresses (decoded as N deliveries of one source); omitting `to` on `briefing`/`skills` is broadcast** | Preserves `agents = ["claude", "pi"]` without repeating `from` (forbidden for briefings by [`OQ-PB5`](#oq-pb5)). Empty `to = []`, duplicate `to` entries, `to` + `into`, and `to` + `agents` are refused strictly (duplicates deduplicated on `DecodeTolerant`); on `files`, omitting `to` requires `into` (`packdecl.SlotTargets`, `03d840238`, `aa5a032fb`). |
+| <a id="SC-D6"></a><a id="OQ-D10"></a>[**SC-D6**](#SC-D6) ([`OQ-D10`](#OQ-D10), *designer decision*, 2026-12-02, reversible by the owner; unknown-agent arm bound by the owner's 2026-10-31 [FS-D6](../design/pack-files-for-agent-state.md#FS-D6) ruling) — **four-way severity split for `to = "<agent>/<slot>"`** | (1) Malformed syntax: fatal at authoring/strict load (`pack lint` included). (2) Unknown `<agent>`: skipped and disclosed (`packload.AgentAudienceSkips`), never fatal and never at `pack lint` — bound by the owner's 2026-10-31 words: *"There's no way to know what packs could be selected. The premise is false. We just need to skip by default. There's no way to warn about the typo. You can't have both."* (3) Known `<agent>`, missing `<slot>`: reported non-fatally at launch pre-flight, `yolo host apply`, and `yolo check`, naming exposed slots. (4) Known `<agent>` and `<slot>`, incompatible `accepts` shape ([`SC-D1`](#SC-D1)): fatal at launch pre-flight, `yolo host apply`, and `yolo check` (`internal/packload/agentaudience.go`, `aa5a032fb`). |
+| <a id="SC-D7"></a><a id="OQ-D12"></a>[**SC-D7**](#SC-D7) ([`OQ-D12`](#OQ-D12), *designer decision*, 2026-12-02, reversible by the owner) — **many uniquely named slots per agent; distinct names may share `into`; at most one `files` tree per contributing pack per slot** | Retires [`pi-pack-extensions.md`](../design/pi-pack-extensions.md)'s one-files-destination-per-agent ruling ([`OQ-1`](../design/pi-pack-extensions.md#10-decision-ledger), `packdecl.validateFilesDestinations`). Duplicate slot `name` per pack is fatal on the strict path (not on `DecodeTolerant`); shared `into` is allowed at schema time with resolved collisions caught by `PackDestConflicts`. `packdecl.validateAddressedFiles` generalizes from `(pack, agent)` to `(pack, to)`, keeping jail bind-mounts and host file-renders identical without host-side tree merging; `briefing` and `skills` keep allowing multiple contributions per pack to one slot (`internal/packdecl/slots.go`, `internal/packdecl/contributes.go`, `03d840238`). |
 | <a id="n6-copilot-bundle-lesson"></a>**N6** (pack-host-management plan, 2026-08-02) — inspect the installed agent bundle and issue tracker rather than trusting vendor docs alone | A docs-only pass got three facts wrong about GitHub Copilot CLI (v1.0.48): whether it reads `.claude/skills`, whether plugin skills are namespaced, and whether `github/copilot-cli#1766` was closed. Grepping the installed bundle (`app.js`) showed `.claude-plugin/plugin.json` discovery, `pluginName:name` invocation namespacing, and bare-name collision deduplication. |
 
 ## Current values
@@ -5301,7 +5387,7 @@ only place the values themselves are stated.
 | Launch-time fetch timeout | 60 seconds per repository fetch, shared by its clone or fetch and its checkouts, against the store's 2-minute default for `install` and `update` | `packsrc.LaunchFetchTimeout`, `packsrc.Store.Timeout` |
 | Kind set | the `footprints` map key, from which `KnownKinds()` derives (sorted alphabetically) | `packdecl.footprints`, count-pinned by `packdecl.TestKnownKindsCoverEveryConstant` |
 | Hook set | `shared_credentials`, `shared_directory`, `unshare_directory`, `per_jail_history`, `boot_check` (see [the boot check](#the-boot-check-hook)). `claude_plugins` was a member until it was retired ([`OQ-2`](../design/pi-pack-extensions.md#10-decision-ledger), 2026-09-19 — retire it and add nothing like it, no agent-named hook); the name is not unknown but REFUSED, with a migration message | `packdecl.KnownHooks`, drift-pinned by `entrypoint.TestHookSetsAgree`; the refusal is `packdecl.RetiredHook` |
-| Manifest top-level keys | `name`, `description`, `contributes`, `skills_tier`, `supersedes`, `needs` | `packdecl.Manifest` |
+| Manifest top-level keys | `name`, `description`, `agent`, `exposes`, `contributes`, `skills_tier`, `supersedes`, `needs` | `packdecl.Manifest` |
 | Conventional briefing source | every `*.md` directly inside `briefing/` | `packdecl.DefaultBriefingDir`, `packdecl.ConventionalBriefingFile` |
 | Never a briefing source | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, at any depth | `packdecl.RepositoryInstructionFile` |
 | Which contribution governs each source | one per file, destinations excluded | `packload.GovernedSources` |

@@ -182,7 +182,7 @@ const pinAttachLeavesAnOlderJailsTree = "TestAnAttachToAJailTheLastReleaseLaunch
 var knownReleaseBreaks = []knownReleaseBreak{
 	// Measured against v0.20.1 on 2026-12-02: the eight shipped agent packs migrated to
 	// pack-scope `agent`, `[[exposes]]` slots, and `to` slot addressing (SC-D4,
-	// docs/design/slots-and-contributions.md). v0.20.1's reader does not know top-level `agent`,
+	// docs/reference/pack-system.md#SC-D4). v0.20.1's reader does not know top-level `agent`,
 	// `[[exposes]]`, or `to` (skipping them), and its older `instructions`/surface/autonomy
 	// decoders require per-entry `agent`. An old jail keeps its staged pack tree on attach, and
 	// a fresh launch mounts this tree's binaries.

@@ -37,10 +37,11 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
    owner high-priority addition (2026-12-03): expand Go `testing.F` fuzzing across broker classifiers,
    confinement/quoting, and untrusted workspace/pack TOML parsers, with checked-in corpora and nightly CI.
 
-3. [Slots and contributions](../design/slots-and-contributions.md#decision-ledger) — finish Slice 4 in
-   [the plan](../design/slots-and-contributions-plan.md): migrate
-   shipped agent packs under [`OQ-PK2`](../reference/pack-system.md#oq-pk2), ship `yolo pack migrate`, skew
-   tests, and docs; unblocks [the pi extension-tree rework](../design/pi-pack-extensions.md) and
+3. [Slots and contributions (`OQ-D1`–`OQ-D5`, `SC-D1`–`SC-D7`)](../reference/pack-system.md#slots-and-contributions) —
+   built and graduated into [the pack-system reference](../reference/pack-system.md#slots-and-contributions)
+   (2026-12-03): pack-scope `agent`, `[[exposes]]` slots, `to` addressing, shipped agent pack migrations,
+   `yolo pack migrate`, and skew tests are in the tree. Unblocks
+   [the pi extension-tree rework](../design/pi-pack-extensions.md) (Slice 4 derive source) and
    [pack files for agent state](../design/pack-files-for-agent-state.md#decision-ledger) (now `BUILT`;
    one manual `agy` `/agents` check left).
    The grouped `pack.toml` manifest format, manifest-less directories (`home/`, `overlays/`), and

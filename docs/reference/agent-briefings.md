@@ -512,9 +512,12 @@ destinations are agent-specific slot types, so it cannot broadcast. A `files` co
 names `into` or `agents`.
 
 > [!NOTE]
-> [`slots-and-contributions.md`](../design/slots-and-contributions.md) proposes replacing the
-> `agent` field with a destination axis (`exposes`). **None of that is built.** The `agent` and
-> `agents` fields described here are the system.
+> [`pack-system.md`](pack-system.md#slots-and-contributions) replaces the `agent`/`agents` flag
+> with pack-scope `agent`, `[[exposes]]` slots, and `to = "<agent>/<slot>"` addressing across
+> `briefing`, `skills`, and `files` (built 2026-12-02; all eight shipped agent packs migrated).
+> The legacy `{agent, into}` and `agents` fields described below remain readable on user packs
+> during the compatibility window and are rewritten by `yolo pack migrate`
+> ([`SC-D4`](pack-system.md#SC-D4)).
 
 #### The two halves, and why neither knows the other's business
 

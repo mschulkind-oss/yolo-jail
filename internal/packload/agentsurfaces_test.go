@@ -100,7 +100,7 @@ func binsOf(p *packload.Pack) []string {
 }
 
 // EVERY AGENT PACK DECLARES ITS PACK-SCOPE AGENT IDENTITY, AND IT EQUALS THE BIN
-// (docs/design/slots-and-contributions.md OQ-D5, SC-D3; docs/reference/agent-briefings.md#oq-ba2).
+// (docs/reference/pack-system.md#OQ-D5, SC-D3; docs/reference/agent-briefings.md#oq-ba2).
 // Nothing DERIVES a slot's audience from the declaring pack's bins — the identity is a string the
 // pack declared once at pack scope — so the two being equal is an invariant a test has to hold.
 func TestEveryAgentPackDeclaresItsBriefingIdentity(t *testing.T) {

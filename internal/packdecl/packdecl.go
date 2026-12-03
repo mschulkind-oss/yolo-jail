@@ -215,7 +215,7 @@ type Manifest struct {
 	PerSetupStateDecls []PerSetupState `json:"per_setup_state,omitempty"`
 
 	// Agent is the pack-scope agent identity (`agent = "pi"`) that owns the pack's `exposes`
-	// slots (docs/design/slots-and-contributions.md OQ-D5).
+	// slots (docs/reference/pack-system.md#OQ-D5).
 	Agent string `json:"agent,omitempty"`
 
 	// Exposes declares the named slots this pack accepts content into (`[[exposes]]`).
