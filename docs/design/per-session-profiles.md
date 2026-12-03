@@ -21,7 +21,7 @@ home, links and render. UNMEASURED: a real pi session's subagents on two provide
 runs an agent.
 
 2026-11-06: step 4 of [§9](#9-sequencing) is built. macos-user's per-launch id shipped with
-[`macos-user-session-profiles.md`](macos-user-session-profiles.md) (`29e298ca5`). The omp pack
+[`macos-user-session-profiles.md`](../reference/macos-user-session-profiles.md) (`29e298ca5`). The omp pack
 now declares its directory ([SP-D37](#SP-D37)). Because pi and omp read one variable, each
 program's launcher now binds the variable to its own pack's home ([SP-D36](#SP-D36)). Codex,
 Claude, Copilot and opencode stay undeclared, each for a measured reason ([§7](#7-what-this-does-not-cover)).
@@ -295,7 +295,7 @@ land in the session's copy, merged under pi's own lock. They reach later session
 - **Backends.** Podman and Apple Container exec every session and carry the id. macos-user
   launches each session as its own sandbox, so its launch mints one id per invocation and hands it
   in the session env. Built in `29e298ca5`; the native layout is
-  [`macos-user-session-profiles.md`](macos-user-session-profiles.md)'s. MEASURED on a Mac
+  [`macos-user-session-profiles.md`](../reference/macos-user-session-profiles.md)'s. MEASURED on a Mac
   (2026-11-07, `4b26d1dfc`, under `seatbelt-self`; [§13](#13-mac-checks)).
 - **Two packs, one variable.** pi and omp both read stock pi's `PI_CODING_AGENT_DIR`, so the
   session-wide value (SP-D4) can name only one pack's home. Each pack still gets its own home. The

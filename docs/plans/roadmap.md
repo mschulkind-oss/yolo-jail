@@ -644,6 +644,11 @@ agent runs its witnesses on main; no branch or real account probe is implied.
 14. The owner's Mac clears [tool skills' macOS witnesses](../reference/mise-tool-skills.md#unverified-on-macos): macos-user's
     confined provisioning stage writing the snapshot in both modes, and Apple Container delivering it on the next launch.
 
+16. The owner's Mac clears [native macOS per-session profile homes' remaining runtime checks](../reference/macos-user-session-profiles.md#unverified-on-macos):
+    Seatbelt physical-path access to `~/.yolo-native-sessions/…` and shared symlink targets, `AccountIdle`
+    process census deferring and then retiring detached descendants, crash/relaunch capture and cleanup, and
+    real multi-provider Pi subagent sessions.
+
 ## Boundaries
 
 - **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).

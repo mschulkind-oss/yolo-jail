@@ -150,7 +150,7 @@ on one machine do not today. Ledgered as SP-D10; never link a `*.lock` name.
 - **Task 5 — `yolo host` per-launch session home (`bc70acb54`, `1964fad2b`):** throwaway per-launch homes under `<state>/host-session-homes/` with cross-exec leases and reaping in `yolo host` and `yolo prune` (OQ-SP4, SP-D21..D30).
 - **Task 6 — integration and docs (`dd60df26d`..`a81e048f2`):** `integration/sessionhome_test.go` and reference updates in `pack-system.md` and `composed-file-permissions.md`.
 - **Task 7 — host ownership boundary and owned session-home capture (`0f930c32c`, `a81e048f2`):** `host_management: own` gate for all host command-launch spellings (SP-R1), and normal host managed-config capture for resident and reaped owned session homes (OQ-SP5).
-- **Step 4 partial (`29e298ca5`, `839c23f6f`, `5c6248461`):** macos-user per-launch session id (`macos-user-session-profiles.md`), `YOLO_SESSION_HOMES` bindings (SP-D36), `packs/omp` declaration (SP-D37), and model-menu session-home resolution (`--session-home=<dir>=<variable>`, SP-D39).
+- **Step 4 partial (`29e298ca5`, `839c23f6f`, `5c6248461`):** macos-user per-launch session id ([`macos-user-session-profiles.md`](../reference/macos-user-session-profiles.md)), `YOLO_SESSION_HOMES` bindings (SP-D36), `packs/omp` declaration (SP-D37), and model-menu session-home resolution (`--session-home=<dir>=<variable>`, SP-D39).
 
 ## Tasks
 
