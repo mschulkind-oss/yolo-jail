@@ -81,9 +81,9 @@ func TestTestPacksForAgentResolvesTheNeedsClosure(t *testing.T) {
 		// satisfies kilo's conditional one as well.
 		{agent: "omp", extra: []string{"claude", "kilo"},
 			want: []string{"claude", "claude-auth", "kilo", "mcp-auth", "omp", "wire-bridge"}},
-		// bedrock's own need joins aws-auth.
+		// bedrock's own needs join aws-auth and wire-bridge (when oh-omp is present).
 		{agent: "omp", extra: []string{"bedrock"},
-			want: []string{"aws-auth", "bedrock", "omp"}},
+			want: []string{"aws-auth", "bedrock", "omp", "wire-bridge"}},
 	}
 	for _, c := range cases {
 		if got := packNames(testPacksForAgent(t, c.agent, c.extra...)); !slices.Equal(got, c.want) {

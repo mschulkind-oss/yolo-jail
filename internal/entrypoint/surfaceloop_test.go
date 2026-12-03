@@ -90,7 +90,7 @@ func TestEveryPackSurfaceWriterRunsTheOneLoop(t *testing.T) {
 		// The head: the jail's pack walk and the host apply, and nothing else folds a pack's
 		// posture into its surfaces for a render.
 		"planPackSurfaces":  {"RenderHostPack", "renderPackSet"},
-		"SurfacesForReport": {"planPackSurfaces"},
+		"SurfacesForReport": {"ReconcileHostPackResults", "ReconcileRenderedSurfaces", "planPackSurfaces"},
 		// One surface's plan — its mechanism from the target's census — is decided in the
 		// head alone. A second planner beside it (renderDeclaredSurface, deleted) decides the
 		// same thing a second way. The user's host_files entries at the host (OQ-NC8) are

@@ -31,15 +31,15 @@ import (
 // declares, read from the pack's own manifest — the two kinds the host lays into the
 // overlay (run.buildMacosHomeOverlay).
 func contentDestinations(p *packload.Pack) (skills, briefings []string) {
-	for _, c := range p.Decl.Contributions() {
-		if c.Into == "" {
+	for _, s := range p.Decl.Slots() {
+		if s.Into == "" {
 			continue
 		}
-		switch c.Kind {
-		case packdecl.KindSkills:
-			skills = append(skills, c.Into)
-		case packdecl.KindBriefing:
-			briefings = append(briefings, c.Into)
+		switch s.EffectiveAccepts() {
+		case packdecl.AcceptsSkills:
+			skills = append(skills, s.Into)
+		case packdecl.AcceptsBriefing:
+			briefings = append(briefings, s.Into)
 		}
 	}
 	return skills, briefings

@@ -84,7 +84,7 @@ func withPiSettingsMode(t *testing.T, p *packload.Pack, mode string) *packload.P
 			var surfaces []map[string]any
 			if err := json.Unmarshal(c.Raw, &surfaces); err == nil {
 				for _, s := range surfaces {
-					if s["agent"] == "pi" && s["name"] == "settings" {
+					if (s["agent"] == "pi" || (s["agent"] == nil && (c.Agent == "pi" || p.Decl.Agent == "pi"))) && s["name"] == "settings" {
 						s["mode"] = mode
 						found = true
 					}

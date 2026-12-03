@@ -107,10 +107,10 @@ func TestCopilotReachesBedrockThroughTheBridgeOnEitherProfile(t *testing.T) {
 			t.Errorf("copilot on %s sends no credential to the bridge: %v", profile, got)
 		}
 	}
-	packs := testPacksForAgent(t, "copilot", "bedrock")
-	for _, p := range packs {
-		if p.Name == "wire-bridge" {
-			t.Fatalf("copilot and bedrock alone close over the wire bridge, so this checks nothing: %v", packNames(packs))
+	var packs []*packload.Pack
+	for _, p := range testPacksForAgent(t, "copilot", "bedrock") {
+		if p.Name != "wire-bridge" {
+			packs = append(packs, p)
 		}
 	}
 	table, err := packload.ComposeProviders(nil, packs)
