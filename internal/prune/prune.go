@@ -206,8 +206,21 @@ func excludeUnder(entries []Entry, skip []string) []Entry {
 // WalkGlobalDedupable yields entries under the global-storage dedupe subdirs
 // (cache, mise, home) — never the containers/agents/state/nix scratch subdirs.
 func WalkGlobalDedupable(globalStorage string) []Entry {
+	return walkGlobalDedupable(globalStorage, true)
+}
+
+// WalkGlobalDedupableExcludingMise yields entries under global-storage cache and
+// home only, excluding mise/ when an external mise_store is active (STR-D6).
+func WalkGlobalDedupableExcludingMise(globalStorage string) []Entry {
+	return walkGlobalDedupable(globalStorage, false)
+}
+
+func walkGlobalDedupable(globalStorage string, includeMise bool) []Entry {
 	var out []Entry
 	for _, sub := range globalDedupeSubdirs {
+		if !includeMise && sub == "mise" {
+			continue
+		}
 		out = append(out, WalkDedupTree(filepath.Join(globalStorage, sub))...)
 	}
 	return out

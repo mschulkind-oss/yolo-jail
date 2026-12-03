@@ -963,6 +963,12 @@ func HostRunsLogPath() string {
 // GlobalMise returns the shared mise data dir.
 func GlobalMise() string { return filepath.Join(GlobalStorage(), "mise") }
 
+// MiseStoreIdentityPath returns $HOME/.local/share/yolo-jail/mise-store-identity.json —
+// the host-side mount-identity pin for an externally configured mise_store (STR-D2).
+func MiseStoreIdentityPath() string {
+	return filepath.Join(GlobalStorage(), "mise-store-identity.json")
+}
+
 // MacosUserMachineRoot returns $HOME/.local/share/yolo-jail/macos-user: the machine tier of a
 // run-as-you macos-user session (MMP-D6 in docs/design/macos-user-model-plan.md). It holds the
 // session's `.cache`, `Library/Caches` and `.yolo/mise`, which every workspace's HOME links or

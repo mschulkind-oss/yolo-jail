@@ -205,6 +205,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 		validateReadableEnvironment(readableInput, errs)
 	}
 	validateCacheRelocations(config, workspace, errs, warns, edit)
+	validateMiseStore(config, workspace, errs, warns, edit)
 	if edit == nil {
 		validateWritableHomeDirs(config, workspace, errs)
 	} else {
@@ -1977,6 +1978,27 @@ func validateCacheRelocations(config *jsonx.OrderedMap, workspace string, errs, 
 	_, problems := checkCacheRelocations(v, !inJail())
 	for _, p := range problems {
 		add(errs, p)
+	}
+}
+
+// validateMiseStore enforces the mise_store rules (docs/design/shared-tool-store-relocation.md):
+// user-scope only, non-empty absolute host directory path, symlink-resolved on host,
+// outside credential/yolo/HostMiseDir/workspace boundaries. Inside a jail, host filesystem
+// probes are skipped while syntax, shape, and scope checks still run.
+func validateMiseStore(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, edit ...*editValidationContext) {
+	v, present := config.Get(MiseStoreKey)
+	if !present {
+		return
+	}
+	if wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...); err == nil && wsCfg != nil {
+		if _, atWorkspace := wsCfg.Get(MiseStoreKey); atWorkspace {
+			add(errs, "config."+MiseStoreKey+": user-scope only — set it with `yolo config set --user "+
+				MiseStoreKey+" <path>` in "+paths.UserConfigDisplayPath()+
+				" (a workspace config is agent-editable, so it cannot grant a writable host path)")
+		}
+	}
+	if _, err := ValidateMiseStoreValue(v, workspace, !inJail()); err != nil {
+		add(errs, err.Error())
 	}
 }
 

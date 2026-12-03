@@ -115,7 +115,7 @@ the key it served, rather than left inert.
 **Install-shaped keys are user-scope only, and are read from the user file directly.**
 `LoadPacks` deliberately takes no merged config: reading the user file is what makes
 workspace scope *inexpressible* rather than merely refused. The same reasoning applies to
-`cache_relocations`, which mounts an arbitrary host path read-write, and to a `host_files`
+`cache_relocations` and `mise_store`, which mount an arbitrary host path read-write, and to a `host_files`
 entry that names a `source`. The general shape: a weak, agent-editable scope may ask only for
 what the strong scope already installed and allows, and a human approves the ask.
 

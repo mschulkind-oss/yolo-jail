@@ -1,17 +1,17 @@
 ---
 title: "Implementation plan: select one shared jail tool store (mise_store)"
 status: accepted
-stage: DECIDED
-next: "Implement STR-D1–STR-D6 following Tasks 1–6 below"
+stage: BUILT
+next: "Run integration/misestore_test.go on a real Linux rootless-Podman host (or CI), then retire this plan when docs/design/shared-tool-store-relocation.md graduates."
 depends-on:
   - ../design/shared-tool-store-relocation.md
 tags: [plan, storage, mise]
-summary: "Completed implementation plan against 07ff6c6f5ba9 for user-scope mise_store selection on Linux rootless Podman (STR-D1–STR-D6)."
+summary: "Built implementation plan for user-scope mise_store selection on Linux rootless Podman (STR-D1–STR-D6)."
 ---
 
 # Implementation plan: select one shared jail tool store (`mise_store`)
 
-**Status:** 2026-12-02 — completed against `07ff6c6f5ba9088a6a94a1df6f5a5e28658692b2`.
+**Status:** BUILT, 2026-12-03 — Tasks 1–6 implemented.
 **Design:** [`../design/shared-tool-store-relocation.md`](../design/shared-tool-store-relocation.md) (`DECIDED`, `accepted`; [STR-D1](../design/shared-tool-store-relocation.md#STR-D1)–[STR-D6](../design/shared-tool-store-relocation.md#STR-D6) are designer decisions from 2026-12-02, reversible by the owner).
 **Precedence:** The design wins on behavior; the tree wins on source facts; this plan is advice and the first thing to be wrong. Stop and report if a call site or invariant disagrees with the tree, or if a change needs a file outside the map.
 

@@ -37,10 +37,12 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 	"github.com/mschulkind-oss/yolo-jail/internal/resourcegroups"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/selfupdate"
+	"github.com/mschulkind-oss/yolo-jail/internal/storage"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
 
@@ -159,6 +161,9 @@ type Options struct {
 	// launch's three staging-root preconditions. nil => the launch's own probe
 	// (macosuser.RealLaunchProbes().StagingRoot).
 	MacosStagingRoot func(path string) macosuser.StagingRootFacts
+	// MiseStoreMountProbe overrides the Linux statx+/proc/self/mountinfo probe
+	// for mise_store verification (STR-D2). nil => default platform probe.
+	MiseStoreMountProbe func(string) (storage.MiseStoreMountIdentity, error)
 	// PackAdd adds a pack to the user's `packs` list, in-process: the answer to the pack-switch
 	// nudge's "Add it to packs?" (packnudge.go). nil => the nudge never asks and only fails.
 	PackAdd func(handle string) error
@@ -386,6 +391,17 @@ func fillDefaults(o *Options) {
 // empty-but-set case never occurs in real operation.
 func (o *Options) inJail() bool {
 	return o.Getenv("YOLO_VERSION") != ""
+}
+
+func (o *Options) pruneRunFunc() prune.RunFunc {
+	return func(argv []string, timeout time.Duration) prune.ProbeResult {
+		res := o.Exec(argv, "", nil, timeout)
+		return prune.ProbeResult{
+			Stdout: res.Stdout,
+			RC:     res.RC,
+			Ran:    res.Ran,
+		}
+	}
 }
 
 // pythonMachine returns the uname machine spelling for the running platform

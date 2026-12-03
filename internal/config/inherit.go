@@ -251,6 +251,9 @@ var inheritCensus = map[string]keyDisposition{
 	// a nested jail's cache is its own per-workspace dir anyway (LoadCacheRelocations
 	// already returns nil in-jail, which is the guard this file makes unnecessary).
 	"cache_relocations": {reason: "host paths absent in the container, and a rw host grant a nested jail must not inherit"},
+	// `mise_store`: same class as cache_relocations — a host path selecting the jail's /mise
+	// store. A nested jail always mounts its outer jail's /mise and must never inherit a rw host grant.
+	"mise_store": {reason: "host path absent in the container, and a rw host grant a nested jail must not inherit"},
 	// `host_files`: the misread grant. "The host home" rebinds to the jail's own
 	// disposable home, so the same words name a different object — the one exclusion here
 	// that is about MEANING rather than a missing referent.

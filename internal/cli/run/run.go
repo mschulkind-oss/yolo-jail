@@ -685,6 +685,10 @@ func Run(opts Options) (rc int) {
 			}
 			return o.runSealedMacosUser(cfg, rt, repoRoot, staged, injectedArgs, channel)
 		}
+		if msg := o.refuseUnsupportedMiseStore(o.Setup.Name); msg != "" {
+			o.pr(o.Stderr).printf("[bold red]%s[/bold red]", msg)
+			return 1
+		}
 		// THE CONTEXT MOUNTS, first on this arm (docs/reference/context-mounts.md#tests-and-mac-probes):
 		// each declared one this backend can deliver becomes a root-owned link plus Seatbelt
 		// rules — or, for a pack's single-file `mount`, a copy the context tree composed below
@@ -2476,6 +2480,21 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// yolo that shipped before this — so refusing a launch over it would trade a
 	// working jail for a preference about where bytes live. Every decline is
 	// disclosed instead (noteHostCASAlias, at the banner).
+	// Resolve the single canonical host mise store BEFORE hostcas planning,
+	// persistence mapping, and mount assembly (docs/design/shared-tool-store-relocation.md).
+	// Nested launches keep /mise and sealed builds keep their private per-workspace /mise.
+	cacheDir, miseStore := paths.GlobalCache(), jailMiseStoreDir(o.inJail())
+	if !o.Sealed {
+		res, merr := o.resolveLaunchMiseStore(rt, out)
+		if merr != nil {
+			out.printf("[bold red]%s[/bold red]", merr.Error())
+			lock.Close()
+			return 1
+		}
+		miseStore = res.Path
+		o.resolvedMiseStore = res.Path
+	}
+
 	var hostCAS []hostcas.Disposition
 	if !o.Sealed {
 		hostCAS = prepareHostCASAlias(o.planHostCASAlias(rt, relocations, wsState))
@@ -2549,7 +2568,6 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	}
 	// A SEALED BUILD'S ~/.cache AND /mise ARE ITS OWN: private directories of its workspace, made
 	// before the argv names them (seal.go). Every other launch binds the machine's shared two.
-	cacheDir, miseStore := paths.GlobalCache(), jailMiseStoreDir(o.inJail())
 	if o.Sealed {
 		var serr error
 		if cacheDir, miseStore, serr = sealedStores(o.Workspace); serr != nil {
@@ -3448,6 +3466,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// ONE inspect serves the banner's baked version and the contract gate's tags — the
 	// container's whole frozen env, read once.
 	envLines, envKnown := o.inspectContainerEnv(rt, cname)
+	o.warnAttachMiseStoreMismatch(rt, cname, out)
 	// An attach enters the jail that is already running, not the setup this invocation
 	// would have started. Disclose only its immutable inspected setup/network facts; when
 	// that truth is unavailable or differs from this launch's resolved choice, stop rather

@@ -45,6 +45,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/resourcegroups"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
+	"github.com/mschulkind-oss/yolo-jail/internal/storage"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/tapprograms"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
@@ -762,6 +763,11 @@ type Options struct {
 	// look under), and the two protections are deliberate: one keeps the
 	// DECISION host-independent, the other keeps the FIXTURES so.
 	HostCASProbe func(string) hostcas.Presence
+	// MiseStoreMountProbe overrides the Linux statx+/proc/self/mountinfo probe
+	// for mise_store verification (STR-D2). nil => default platform probe.
+	MiseStoreMountProbe func(string) (storage.MiseStoreMountIdentity, error)
+	// resolvedMiseStore caches the single canonical mise store resolved for this launch.
+	resolvedMiseStore string
 	// Getpid returns the current PID (owner-PID file, out-link name). nil =>
 	// os.Getpid.
 	Getpid func() int

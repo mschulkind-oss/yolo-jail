@@ -192,11 +192,15 @@ type Options struct {
 	// Exec is the container-runtime query seam, typed as prune's so a test fake
 	// written for one works for the other. nil => realProbeExec.
 	Exec prune.RunFunc
-	// GlobalStorage / GlobalCache / SamplesDir resolve the roots. nil => the real
-	// paths.* getters.
+	// GlobalStorage / GlobalCache / SamplesDir / MiseStore resolve the roots. nil =>
+	// the real paths.* getters.
 	GlobalStorage func() string
 	GlobalCache   func() string
 	SamplesDir    func() string
+	MiseStore     func() string
+	// MiseStoreExternal is true when an explicit user-scope mise_store is active
+	// (or broken, so GlobalMise() must not be treated as the active store).
+	MiseStoreExternal bool
 	// NixStore is the store directory yolo's own outputs live in. "" =>
 	// "/nix/store". Set to a temp dir in tests.
 	NixStore string
@@ -317,6 +321,9 @@ func fillDefaults(o *Options) {
 	if o.SamplesDir == nil {
 		o.SamplesDir = paths.StoreSamplesDir
 	}
+	if o.MiseStore == nil {
+		o.MiseStore = paths.GlobalMise
+	}
 	if o.NixStore == "" {
 		o.NixStore = "/nix/store"
 	}
@@ -366,7 +373,7 @@ func fillDefaults(o *Options) {
 				// /mise's host side is machine-wide; ~/.local and ~/go are per
 				// workspace, and this command is not, so those stores' private copies
 				// are left unnamed (each workspace's home's local and go).
-				JailMiseHost: paths.GlobalMise(),
+				JailMiseHost: o.MiseStore(),
 				// THE FRAME AGAIN: paths.GlobalCache() is the host's tree for a host
 				// yolo and this jail's own for an in-jail one, so the "stranded"
 				// path this row names is the one a launch FROM THIS FRAME would

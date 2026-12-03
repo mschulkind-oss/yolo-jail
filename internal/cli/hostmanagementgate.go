@@ -148,6 +148,22 @@ func refuseHostCommandLaunch(errw io.Writer) bool {
 	return true
 }
 
+// refuseHostMiseStore enforces STR-D4 on `yolo host`: explicit mise_store is supported
+// only on Linux rootless Podman, so an explicit user-scope mise_store refuses `yolo host`
+// naming the setup and `yolo config unset --user mise_store`.
+func refuseHostMiseStore(errw io.Writer) bool {
+	_, present, err := config.HasExplicitMiseStore()
+	if err != nil {
+		fmt.Fprintf(errw, "yolo host: refusing to launch: mise_store: %v\n", err)
+		return true
+	}
+	if !present {
+		return false
+	}
+	fmt.Fprintf(errw, "yolo host: refusing to launch: mise_store is supported only on Linux rootless Podman (active setup: yolo host) — run `yolo config unset --user mise_store` to use this setup's default store, or launch on Linux rootless Podman.\n")
+	return true
+}
+
 // refuseHostManagement stops a host apply the declared contract does not permit, printing the
 // refusal and returning its exit code.
 //

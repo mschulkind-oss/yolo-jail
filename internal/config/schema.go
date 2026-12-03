@@ -609,7 +609,7 @@ func fieldSensitivePath(path string) bool {
 
 func legacySchemaType(path string) SchemaType {
 	switch path {
-	case "setup", "setups.*.confinement", "setups.*.run_as",
+	case "setup", "mise_store", "setups.*.confinement", "setups.*.run_as",
 		"mcp_servers.*.command", "mcp_servers.*.url", "mcp_servers.*.transport",
 		"mcp_servers.*.provides", "mcp_servers.*.headers.*", "mcp_servers.*.oauth.client_id",
 		"mcp_servers.*.oauth.scopes.*":

@@ -194,6 +194,9 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	"cache_relocations": {KeyNotApplicable, "moves a jail's cache segments onto host paths; " +
 		"off-container the caches are already yours (host-side, `yolo stores` and `yolo prune` " +
 		"read it only to account for the relocated segments)"},
+	"mise_store": {KeyNotApplicable, "selects the host directory mounted at /mise on Linux " +
+		"rootless Podman (STR-D4); `yolo host` uses the host environment and refuses an explicit " +
+		"mise_store"},
 	"network": {KeyNotApplicable, "a container's network mode, published ports and forwarded host " +
 		"ports; a host process is already on your network"},
 	"resources": {KeyNotApplicable, "the memory, CPU and disk I/O limits a jail is run under; " +

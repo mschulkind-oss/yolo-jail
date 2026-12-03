@@ -121,7 +121,7 @@ func Check(opts Options) int {
 	}
 
 	// --- Global Storage ---
-	o.sectionGlobalStorage(r)
+	o.sectionGlobalStorage(r, detectedRuntime)
 
 	// --- Config Files ---
 	userConfig, workspaceConfig, src, parseFailed := o.sectionConfigFiles(r, workspace)
@@ -517,21 +517,11 @@ func (o *Options) sectionContainerRuntime(r *reporter) string {
 }
 
 // sectionGlobalStorage runs the Global Storage block.
-func (o *Options) sectionGlobalStorage(r *reporter) {
+func (o *Options) sectionGlobalStorage(r *reporter, detectedRuntime string) {
 	r.sectionHeader("Global Storage")
-	entries := []struct {
-		name string
-		path string
-	}{
-		{"Home", paths.GlobalHome()},
-		{"Mise (jail store)", paths.GlobalMise()},
-		{"Containers", paths.ContainerDir()},
-		{"Agents", paths.AgentsDir()},
-		{"Build", paths.BuildDir()},
-	}
-	// Check() has already tried to create every one of these (EnsureGlobalStorage), so a
-	// missing one is a failed creation and "the first run creates it" would be false: that run
-	// fails the same way. Only a run told not to create them can say so.
+	// Check() has already tried to create every config-independent dir (EnsureGlobalStorage),
+	// so a missing one is a failed creation and "the first run creates it" would be false: that
+	// run fails the same way. Only a run told not to create them can say so.
 	missingNote := "Will be created on first run"
 	if !o.SkipEnsureStorage {
 		missingNote = "yolo could not create it"
@@ -540,14 +530,84 @@ func (o *Options) sectionGlobalStorage(r *reporter) {
 		}
 		missingNote += ".\nMake " + paths.GlobalStorage() + " and its parents writable by you, " + recheck
 	}
-	for _, e := range entries {
-		if o.PathExists(e.path) {
-			r.okPath(e.name+": ", e.path, "")
+	checkDir := func(name, p string) {
+		if o.PathExists(p) {
+			r.okPath(name+": ", p, "")
 		} else {
-			r.warn(e.name+" directory missing: "+e.path, missingNote)
+			r.warn(name+" directory missing: "+p, missingNote)
 		}
 	}
+	checkDir("Home", paths.GlobalHome())
+	o.checkMiseStore(r, detectedRuntime)
+	checkDir("Containers", paths.ContainerDir())
+	checkDir("Agents", paths.AgentsDir())
+	checkDir("Build", paths.BuildDir())
 	r.blank()
+}
+
+// checkMiseStore reports the selected jail mise store, its mount-identity pin
+// status (STR-D2), and any live-container /mise cutover mismatch (STR-D5).
+// Read-only: never creates GlobalMise() and never writes mise-store-identity.json.
+func (o *Options) checkMiseStore(r *reporter, detectedRuntime string) {
+	res, err := storage.ResolveMiseStore(storage.MiseStoreResolveOptions{
+		InJail:        o.inJail(),
+		Workspace:     o.Workspace,
+		Enroll:        false,
+		EnsureDefault: false,
+		ProbeMount:    o.MiseStoreMountProbe,
+	})
+	if err != nil {
+		r.fail("Mise (jail store): "+err.Error(), "")
+		return
+	}
+	if res.External {
+		if o.IsMacOS || (detectedRuntime != "" && detectedRuntime != "podman") {
+			setupLabel := detectedRuntime
+			if o.IsMacOS {
+				setupLabel = "macOS"
+			}
+			r.fail(fmt.Sprintf("Mise (jail store): mise_store (%s) is supported only on Linux rootless Podman (active setup: %s)", res.Path, setupLabel),
+				"Run `yolo config unset --user mise_store` to use this setup's default store, or switch to Linux rootless Podman")
+			return
+		}
+		switch res.PinStatus {
+		case storage.MiseStorePinPinned:
+			r.okPath("Mise (jail store): ", res.Path, " (external, mount identity pinned)")
+		case storage.MiseStorePinUnpinned:
+			r.okPath("Mise (jail store): ", res.Path, " (external, unpinned — mount identity will be pinned on first host launch)")
+		default:
+			r.okPath("Mise (jail store): ", res.Path, " (external)")
+		}
+	} else {
+		p := paths.GlobalMise()
+		if o.PathExists(p) {
+			r.okPath("Mise (jail store): ", p, "")
+		} else {
+			// Default GlobalMise() is created lazily on first host launch when mise_store is unset.
+			r.warn("Mise (jail store) directory missing: "+p, "Will be created on first run")
+		}
+	}
+
+	// STR-D5: report any running yolo-* container whose /mise mount source differs
+	// from the resolved target store.
+	if !o.inJail() && !o.IsMacOS && detectedRuntime == "podman" {
+		externalOrPinned := res.External || storage.HasMiseStoreIdentityPin()
+		if externalOrPinned {
+			mismatches, cerr := run.CheckLiveMiseStoreCutover(detectedRuntime, res.Path, true, o.pruneRunFunc())
+			if cerr != nil {
+				r.warn("Mise (jail store) cutover check could not inspect running jails: "+cerr.Error(),
+					"Ensure Podman is reachable before launching a new jail")
+			} else if len(mismatches) > 0 {
+				var parts []string
+				for _, m := range mismatches {
+					parts = append(parts, fmt.Sprintf("%s (%s)", m.Container, m.LivePath))
+				}
+				r.warn(fmt.Sprintf("Mise (jail store) cutover pending: running jail(s) still mount a different /mise store (%s) than configured (%s)",
+					strings.Join(parts, ", "), res.Path),
+					"Stop those jails (`yolo stop`), complete any manual store transfer, then relaunch")
+			}
+		}
+	}
 }
 
 // configSources is where each value of the configs check validates was written (config's

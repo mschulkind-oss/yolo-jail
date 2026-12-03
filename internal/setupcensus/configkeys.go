@@ -146,6 +146,18 @@ var configKeys = map[string]Entry{
 			"on a Mac"),
 		Guide: []string{"`cache_relocations`"},
 	},
+	"mise_store": {
+		PodmanLinux: honored("resolveMiseStore (storage/misestore.go) and run.go bind the " +
+			"validated canonical host directory at /mise on Linux rootless Podman (STR-D4); " +
+			"rootful Linux Podman refuses explicit mise_store"),
+		PodmanMac: refused("misestorecutover.go refuses explicit mise_store on macOS Podman " +
+			"Machine (STR-D4), naming the setup and `yolo config unset --user mise_store`"),
+		AppleContainer: refused("misestorecutover.go refuses explicit mise_store on Apple " +
+			"Container (STR-D4), naming the setup and `yolo config unset --user mise_store`"),
+		MacosUser: refused("misestorecutover.go refuses explicit mise_store on seatbelt-self " +
+			"and seatbelt-yolo-account (STR-D4), naming the setup and `yolo config unset --user mise_store`"),
+		Guide: []string{"`mise_store`"},
+	},
 	"host_files": {
 		PodmanLinux: honored("hostfiles.go stages each entry, a file source binds read-only, and " +
 			"the boot's configure_host_files step writes the destination (bootsteps.go)"),

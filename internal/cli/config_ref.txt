@@ -210,7 +210,7 @@
   Two consequences worth knowing:
 
   • [bold]Keys are missing on purpose.[/bold] Anything whose referent does not exist in
-    a container (`machine.gpu`, `devices`, `kvm`, `mounts`, `cache_relocations`) or whose
+    a container (`machine.gpu`, `devices`, `kvm`, `mounts`, `cache_relocations`, `mise_store`) or whose
     meaning would change (`host_files` — "the host home" is the jail's own home in
     there) is filtered out. Evaluating them in a jail reported problems you do not
     have. Your host config is untouched.
@@ -1098,6 +1098,33 @@
     Example (~/.config/yolo-jail/config.toml):
       [cache_relocations]
       huggingface = "/data/relocated/yolo-jail/cache/huggingface"
+
+  [bold]mise_store[/bold] (string): Select the shared jail tool store mounted at /mise.
+    Replaces the default ~/.local/share/yolo-jail/mise store with one pre-existing
+    host directory, keeping the guest path /mise (MISE_DATA_DIR=/mise,
+    RUSTUP_HOME=/mise/rustup, CARGO_HOME=/mise/cargo) and leaving the host's own
+    ~/.local/share/mise untouched.
+    User config ONLY (`yolo config set --user mise_store /path/to/dir`; unset with
+    `yolo config unset --user mise_store`).  Refused in workspace, workspace-local,
+    per-workspace, pack, or assembled config.
+    Supported on ordinary Linux rootless Podman (`podman-self` when rootless) only;
+    explicit `mise_store` refuses on rootful Linux Podman, macOS Podman Machine,
+    Apple Container, Seatbelt setups, and `yolo host`.  Nested jails keep `/mise`
+    and sealed builds keep their private per-workspace `/mise`.
+    Path safety: must be an existing directory (never auto-created), absolute
+    (leading `~` allowed), no `:`, canonicalized once via symlink resolution, and
+    must not overlap `$HOME` ancestors, `~/.config/yolo-jail`,
+    `~/.local/share/yolo-jail` (including explicit `GlobalMise()`), the workspace,
+    or `~/.local/share/mise`.
+    Mount-identity pinning: the first host launch records `(mount_point, fs_type)`
+    from `/proc/self/mountinfo` and a `.yolo-mise-store` marker into
+    `~/.local/share/yolo-jail/mise-store-identity.json` so an unmounted drive
+    refuses instead of writing to an offline mountpoint.  Fresh launches also refuse
+    if any running `yolo-*` container still mounts a different `/mise` source.
+    Changing `mise_store` never moves existing data; stop all jails first, copy the
+    tree manually, update the key, and relaunch.
+    Example (~/.config/yolo-jail/config.toml):
+      mise_store = "/mnt/nvme2/yolo-mise"
 
   [bold]writable_home_dirs[/bold] (array of strings): Extra $HOME paths made writable.
     Each entry is a path relative to /home/agent (no leading /, no "..").  The

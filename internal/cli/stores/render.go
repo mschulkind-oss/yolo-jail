@@ -44,7 +44,7 @@ func renderText(rep Report, o Options) {
 	// (docs/reference/disk-footprint.md OQ-BF10). Nothing sums across
 	// sections, which is what keeps a host-owned 27 G store out of yolo's own
 	// footprint.
-	for _, section := range []string{SectionState, SectionCache, SectionAlias, SectionImages, SectionVolumes, SectionToolDisks, SectionDurable, SectionRescue, SectionFreshHome, SectionMacosUser, SectionMacosUserLegacy, SectionNix} {
+	for _, section := range []string{SectionState, SectionMiseStore, SectionCache, SectionAlias, SectionImages, SectionVolumes, SectionToolDisks, SectionDurable, SectionRescue, SectionFreshHome, SectionMacosUser, SectionMacosUserLegacy, SectionNix} {
 		// A technology-bound section prints once per technology, headed with its name
 		// ("container image store — Podman"); a machine-wide one once (§12.5).
 		for _, part := range byConfinement(rowsIn(rep, section)) {

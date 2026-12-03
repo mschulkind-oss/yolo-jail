@@ -132,6 +132,48 @@ Relocate caches that are **large, cold, and write-once/read-sequential** — not
 
 `yolo prune` prints a `cache/ top 5` panel to help you find your largest cache subfolders.
 
+## Selecting the Shared Jail Tool Store (`mise_store`)
+
+On Linux rootless Podman, every container jail shares one tool store mounted at `/mise`
+(`MISE_DATA_DIR=/mise`, `RUSTUP_HOME=/mise/rustup`, `CARGO_HOME=/mise/cargo`). By default that
+store lives at `~/.local/share/yolo-jail/mise`. To keep it on another disk without touching your
+host's own `~/.local/share/mise`, create the target directory once on the mounted filesystem and
+point user-scope `mise_store` at it:
+
+```sh
+mkdir -p /mnt/nvme2/yolo-mise
+yolo config set --user mise_store /mnt/nvme2/yolo-mise
+```
+
+To return to the default store later:
+
+```sh
+yolo config unset --user mise_store
+```
+
+Key guarantees and rules:
+
+- **User config only, Linux rootless Podman only.** `mise_store` is refused in workspace or pack
+  config, and refused on rootful Linux Podman, macOS Podman Machine, Apple Container, Seatbelt
+  setups, and `yolo host`. Nested jails keep `/mise` and sealed builds keep their private
+  per-workspace `/mise`.
+- **Fail-closed mount verification.** Yolo never auto-creates a missing `mise_store` directory. On
+  the first host launch it pins the target's Linux mountpoint, filesystem type
+  (`/proc/self/mountinfo`), and a `<store>/.yolo-mise-store` marker into
+  `~/.local/share/yolo-jail/mise-store-identity.json`. If the drive is later unmounted or replaced,
+  launches and `yolo check` refuse instead of writing onto an offline mountpoint. If you
+  intentionally reformatted or replaced the drive, remove
+  `~/.local/share/yolo-jail/mise-store-identity.json` and run `yolo check`.
+- **No automatic migration; live cutover guard.** Setting `mise_store` never copies or deletes the
+  old store. To move an existing store, stop all running jails (`yolo stop`), copy the directory
+  preserving hardlinks and `.yolo-use` records, set `mise_store`, verify a fresh launch, and remove
+  the old directory separately. Fresh launches refuse while any running `yolo-*` container still
+  mounts a different `/mise` source (`yolo attach` keeps the live mount and warns).
+- **Inventory and pruning.** `yolo stores` reports the external store in its own section with
+  version pruning (`PruneUnusedMiseVersions`) and marks any leftover `~/.local/share/yolo-jail/mise`
+  as inactive legacy data. `yolo prune --dedup-global` excludes the external store (and inactive
+  default `mise/`) and reclaims external tool versions via version pruning instead.
+
 ### Migrating an existing cache
 
 Setting the key on a fresh machine needs nothing else. Moving a cache that already has bytes in it is a manual copy for now — do it in this order:

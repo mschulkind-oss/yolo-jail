@@ -157,10 +157,11 @@ type Report struct {
 
 // Section names, in print order.
 const (
-	SectionState  = "yolo's state dir"
-	SectionCache  = "shared cache"
-	SectionAlias  = "host caches this jail aliases"
-	SectionImages = "container image store"
+	SectionState     = "yolo's state dir"
+	SectionMiseStore = "configured mise store"
+	SectionCache     = "shared cache"
+	SectionAlias     = "host caches this jail aliases"
+	SectionImages    = "container image store"
 	// SectionVolumes is the podman scratch volumes (internal/prune/scratchvolumes.go):
 	// every jail's /tmp, /var/tmp and nested container store, which are disk-backed and
 	// outlive the jail by as long as their deletion takes.
@@ -196,6 +197,7 @@ func Inventory(o Options) Report {
 
 	cacheRows := cacheStores(o)
 	rep.Stores = append(rep.Stores, stateStores(o, cacheRows)...)
+	rep.Stores = append(rep.Stores, externalMiseStores(o)...)
 	rep.Stores = append(rep.Stores, cacheRows...)
 	rep.Stores = append(rep.Stores, aliasStores(o)...)
 	// The technology-bound sections, once per container source that listed (§12.5).
@@ -508,7 +510,18 @@ func stateStores(o Options, cacheRows []Store) []Store {
 			s.Note = "the brokers' audit log and each launch's repository scope; `yolo prune` never touches the audit log"
 		case name == filepath.Base(paths.GlobalMise()):
 			sizeStore(&s, s.Path, o)
-			miseRow(&s, o)
+			if o.MiseStoreExternal {
+				s.Reclaimer = none()
+				s.Verdict = VerdictHuman
+				active := o.MiseStore()
+				if active != "" {
+					s.Note = fmt.Sprintf("inactive legacy data — `mise_store` currently selects %s; yolo no longer mounts, version-prunes, or deduplicates this directory. Remove it manually after verifying your active store, or run `yolo config unset --user mise_store` to return to it.", active)
+				} else {
+					s.Note = "inactive legacy data — `mise_store` is configured in user config (see warning on stderr); yolo is not attributing version pruning to this default directory"
+				}
+			} else {
+				miseRow(&s, o)
+			}
 		case filepath.Clean(s.Path) == filepath.Clean(o.SamplesDir()):
 			sizeStore(&s, s.Path, o)
 			s.Reclaimer = Reclaimer{Detail: fmt.Sprintf("self-bounded: %d samples per store", MaxSamples)}
@@ -532,6 +545,31 @@ func stateStores(o Options, cacheRows []Store) []Store {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Bytes > out[j].Bytes })
 	return out
+}
+
+// externalMiseStores emits one dedicated row when an external user-scope
+// mise_store is active. Keeping it in its own section accounts for its bytes on
+// its own filesystem without summing them into GlobalStorage (matching
+// separate-filesystem accounting for cache_relocations and host-CAS aliases).
+func externalMiseStores(o Options) []Store {
+	if !o.MiseStoreExternal || o.InJail() || o.IsMacOS() {
+		return nil
+	}
+	p := o.MiseStore()
+	if p == "" {
+		return nil
+	}
+	s := Store{
+		Key:       "mise_store",
+		Section:   SectionMiseStore,
+		Name:      "mise_store",
+		Path:      p,
+		Reclaimer: none(),
+		Verdict:   VerdictHuman,
+	}
+	sizeStore(&s, s.Path, o)
+	miseRow(&s, o)
+	return []Store{s}
 }
 
 // miseRow fills the shared mise tool store's row: its reclaimer, and what that reclaimer would

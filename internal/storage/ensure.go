@@ -46,7 +46,7 @@ const StorageLayoutVersion = 2
 func EnsureGlobalStorage(migrate func()) error {
 	globalHome := paths.GlobalHome()
 	for _, d := range []string{
-		paths.GlobalStorage(), globalHome, paths.GlobalMise(), paths.GlobalCache(),
+		paths.GlobalStorage(), globalHome, paths.GlobalCache(),
 		paths.ContainerDir(), paths.AgentsDir(), paths.BuildDir(), paths.CapturesDir(),
 	} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -68,6 +68,13 @@ func EnsureGlobalStorage(migrate func()) error {
 		migrate()
 	}
 	return nil
+}
+
+// EnsureDefaultMiseStore creates paths.GlobalMise() when mise_store is unset.
+// Separated from EnsureGlobalStorage so an explicit mise_store (or a failing
+// mise_store validation) never creates an unused GlobalMise() directory (STR-D2).
+func EnsureDefaultMiseStore() error {
+	return os.MkdirAll(paths.GlobalMise(), 0o755)
 }
 
 // EnsureCacheRelocations provisions both ends of every cache-relocation bind

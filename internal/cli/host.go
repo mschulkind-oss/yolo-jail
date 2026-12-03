@@ -701,6 +701,10 @@ func hostExec(flagArgs, cmd []string, out, errw io.Writer, stdin io.Reader) int 
 	if refuseHostCommandLaunch(errw) {
 		return 1
 	}
+	// STR-D4: explicit mise_store is supported only on Linux rootless Podman.
+	if refuseHostMiseStore(errw) {
+		return 1
+	}
 	profile, err := hostProfileFor(flags.profile, filepath.Base(cmd[0]), false)
 	if err != nil {
 		fmt.Fprintf(errw, "yolo host: %v\n", err)

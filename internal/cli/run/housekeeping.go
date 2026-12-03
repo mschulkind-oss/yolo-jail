@@ -18,6 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/storage"
 )
 
 // housekeeping.go is the POST-LAUNCH SLOT and the lock that serialises it
@@ -482,11 +483,27 @@ func (o *Options) measureAndPurgeMiseVersions(rt string, consent reclaimConsent,
 	if !due && !consent.freshFor(miseVersionsClass) {
 		return
 	}
+	miseStorePath := o.resolvedMiseStore
+	if miseStorePath == "" {
+		res, merr := storage.ResolveMiseStore(storage.MiseStoreResolveOptions{
+			InJail:     false,
+			Enroll:     false,
+			ProbeMount: o.MiseStoreMountProbe,
+		})
+		if merr != nil {
+			RecordOfferMeasurement(miseVersionsClass, offerMeasurement{
+				When:   o.Now(),
+				Detail: "declined: " + merr.Error(),
+			})
+			return
+		}
+		miseStorePath = res.Path
+	}
 	var live runtime.LiveSet
 	if rt != "" {
 		live = prune.LiveYoloContainers(rt, o.pruneRunFunc())
 	}
-	sweep := prune.FindUnusedMiseVersions(paths.GlobalMise(), live, o.Now(), cacheWalkBudget)
+	sweep := prune.FindUnusedMiseVersions(miseStorePath, live, o.Now(), cacheWalkBudget)
 	nothing := offerMeasurement{When: o.Now()}
 	switch {
 	case sweep.Declined != "":

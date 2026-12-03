@@ -69,7 +69,7 @@ func (o *Options) planHostCASAlias(rt string, relocations []config.CacheRelocati
 		JailCacheHost:     paths.GlobalCache(),
 		JailLocalHost:     homeSurfaceHost(wsState, ".local"),
 		JailGoPathHost:    homeSurfaceHost(wsState, "go"),
-		JailMiseHost:      jailMiseStoreDir(o.inJail()),
+		JailMiseHost:      o.activeMiseStore(),
 		RelocatedSegments: relocated,
 		Probe:             o.HostCASProbe,
 		ScopeBreach:       scopeBreached,

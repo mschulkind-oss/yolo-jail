@@ -293,6 +293,7 @@ This block is what the jail can see of your machine's filesystem, and what it ma
 | `writable_home_dirs` — extra writable `$HOME` paths | works — read-write bind per path | works | works — the whole home is writable already | works — sandbox home is writable; dir not pre-created | fresh launch |
 | `ephemeral_storage` — `volume` vs `tmpfs` scratch | works | works — volumes sit on the VM's disk | **always RAM-backed, silent**[^aceph] | `n/a` — the machine's real `/tmp`[^mueph] | fresh launch |
 | `cache_relocations` — move a jail cache to other storage | works — a provisioning failure refuses the launch | expected to work, never measured[^vm-share] | `absent, warns` — not built[^cachegap] | works, `~/.cache` only — not yet tried on a Mac[^mureloc] | fresh launch |
+| `mise_store` — select the shared jail tool store (`/mise`) | works on rootless Podman; refuses on rootful Podman | refuses — unset `mise_store` or use Linux rootless Podman | refuses — unset `mise_store` or use Linux rootless Podman | refuses — unset `mise_store` or use Linux rootless Podman | fresh launch |
 | `host_files` modes `readonly` / `once` / `copy` | works | works | works | works[^dac] | fresh launch |
 | `host_files` mode `capture` — keep your local edits | works | works | works | works — needs a workspace ACL[^acl] | fresh launch |
 | `host_files` source is a **file** | works — read-only bind | works[^vm-share] | works — copied in, **agent-writable**[^achostlayer] | works — read-only copy at launch[^snap] | fresh launch |

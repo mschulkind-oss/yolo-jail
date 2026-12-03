@@ -30,6 +30,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
+	"github.com/mschulkind-oss/yolo-jail/internal/storage"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
 
@@ -514,6 +515,24 @@ func pruneOptions(args []string) prune.Options {
 		}
 		opts.CacheRelocations = m
 	}
+	// Resolve user-scope mise_store read-only (never writes pin, never creates GlobalMise).
+	// On error, warn and skip mise version pruning / exclude default mise/ from dedup so
+	// prune stays runnable without falling back to GlobalMise().
+	if !paths.IsMacOS && os.Getenv("YOLO_VERSION") == "" {
+		res, merr := storage.ResolveMiseStore(storage.MiseStoreResolveOptions{
+			InJail: false,
+			Enroll: false,
+		})
+		if merr != nil {
+			fmt.Fprintln(os.Stderr, "Warning: mise_store: "+merr.Error())
+			opts.MiseStore = func() string { return "" }
+			opts.MiseStoreExternal = true
+		} else {
+			p := res.Path
+			opts.MiseStore = func() string { return p }
+			opts.MiseStoreExternal = res.External
+		}
+	}
 	return opts
 }
 
@@ -561,6 +580,22 @@ func storesOptions(args []string, errw io.Writer) (stores.Options, int) {
 	opts.Sources = storesSources(storesDiscover(only))
 	// The workspace this was run in, whose rescues are listed even with no jail of it running.
 	opts.Workspace = ws
+	// Resolve user-scope mise_store read-only (never writes pin, never creates GlobalMise).
+	if !paths.IsMacOS && os.Getenv("YOLO_VERSION") == "" {
+		res, merr := storage.ResolveMiseStore(storage.MiseStoreResolveOptions{
+			InJail: false,
+			Enroll: false,
+		})
+		if merr != nil {
+			fmt.Fprintln(errw, "Warning: mise_store: "+merr.Error())
+			opts.MiseStore = func() string { return "" }
+			opts.MiseStoreExternal = true
+		} else {
+			p := res.Path
+			opts.MiseStore = func() string { return p }
+			opts.MiseStoreExternal = res.External
+		}
+	}
 	return opts, 0
 }
 

@@ -40,6 +40,7 @@ var undoneKeySamples = map[string]string{
 	"setups":                  `{"mac-as-me": {"confinement": "seatbelt"}}`,
 	"share_host_fonts":        `true`,
 	"image_paste":             `true`,
+	"mise_store":              `"/srv/yolo-mise"`,
 	"mise_tools":              `{"node": "22"}`,
 	"mounts":                  `["~/data"]`,
 	"network":                 `{"mode": "bridge", "ports": ["3000:3000"]}`,

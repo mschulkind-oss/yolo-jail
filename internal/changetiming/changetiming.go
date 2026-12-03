@@ -103,7 +103,7 @@ var schemaRows = map[string]Outcome{
 	"loopholes": AtNextRestart, "brokered": AtNextRestart, "kvm": AtNextRestart,
 	"prune": AtNextRestart, "programs": AtNextRestart, "ephemeral_storage": AtNextRestart,
 	"include_if_found": AtNextRestart, "agents_md_extra": AtNextRestart, "repo_instructions": AtNextRestart,
-	"briefing_provenance": AtNextRestart, "cache_relocations": AtNextRestart,
+	"briefing_provenance": AtNextRestart, "cache_relocations": AtNextRestart, "mise_store": AtNextRestart,
 	"writable_home_dirs": AtNextRestart, "host_files": AtNextRestart,
 	"host_wrappers": AtNextRestart, "forbid_host": AtNextRestart, "host_shared_credentials": AtNextRestart, "workspace_packs": AtNextRestart, "share_host_fonts": AtNextRestart, "image_paste": AtNextRestart,
 	"local_clones": AtNextRestart, "host_apply_on_launch": AtNextRestart,

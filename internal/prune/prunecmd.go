@@ -180,6 +180,9 @@ type Options struct {
 	// on a Mac, whose jails keep the store in a volume inside the container VM (or, on
 	// macos-user, in the sandbox account), out of this process's reach; "" skips the sweep.
 	MiseStore func() string
+	// MiseStoreExternal is true when an explicit user-scope mise_store is active (or broken),
+	// so --dedup-global excludes both the external store and any inactive default mise/ (STR-D6).
+	MiseStoreExternal bool
 	// NixStoreGC runs the bounded host store GC (§3). nil => the real
 	// RunNixStoreGC over the process's own exec. Injected so tests exercise the
 	// section without a real daemon.
@@ -520,11 +523,19 @@ func Run(opts Options) int {
 			entries = append(entries, WalkDedupableWorkspaces(workspaces)...)
 		}
 		if opts.DedupGlobal {
-			entries = append(entries, WalkGlobalDedupable(gs)...)
+			if opts.MiseStoreExternal {
+				entries = append(entries, WalkGlobalDedupableExcludingMise(gs)...)
+			} else {
+				entries = append(entries, WalkGlobalDedupable(gs)...)
+			}
 		}
 		p.line(fmt.Sprintf("  candidate files: %s", fmtComma(len(entries))))
 		if opts.DedupGlobal {
-			p.line("  [dim]scope: workspaces + global cache/mise/home[/dim]")
+			if opts.MiseStoreExternal {
+				p.line("  [dim]scope: workspaces + global cache/home (external mise_store and inactive default mise/ excluded; external mise store is reclaimed by version pruning instead)[/dim]")
+			} else {
+				p.line("  [dim]scope: workspaces + global cache/mise/home[/dim]")
+			}
 		} else {
 			p.line("  [dim]scope: workspaces only  (pass --dedup-global to include the shared caches)[/dim]")
 		}

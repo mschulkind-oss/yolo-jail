@@ -85,7 +85,7 @@ var knownTopLevelConfigKeys = set(
 	"loopholes", "brokered", "host_processes", "journal",
 	"kvm", "prune", "programs", "ephemeral_storage", "macos_log", "include_if_found", "agents_md_extra", "repo_instructions",
 	"briefing_provenance",
-	"cache_relocations", "writable_home_dirs", "host_files", "host_wrappers", "share_host_fonts", "image_paste", "local_clones",
+	"cache_relocations", "mise_store", "writable_home_dirs", "host_files", "host_wrappers", "share_host_fonts", "image_paste", "local_clones",
 	"host_apply_on_launch", "host_shared_credentials", "forbid_host", "host_management", "host_import_exclusions", "agent_updates", "host_floor", "host_path", "provisioners", "packs", "perf_logging", "macos_user_mode", "macos_user_shared_tmp", "on_request",
 	// Named setups (docs/design/named-setups.md): your default and your own; user scope only.
 	"setup", "setups",
