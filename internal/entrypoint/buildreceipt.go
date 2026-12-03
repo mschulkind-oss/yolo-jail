@@ -55,11 +55,13 @@ type BuildReceipt struct {
 	// and no other fork's selects it; the series digest; the PATCHED TREE (the git tree object
 	// copied into the build's src/, §5.3); and the version tag of the upstream commit with its
 	// version (PF-D36), so a good build recovered from the store knows the version it runs.
-	Fork    string
-	Series  string
-	Tree    string
-	Tag     string
-	Version string
+	Fork   string
+	Series string
+	// PatchBranch is the commit id of the patch branch the build was built from ("" for a patch series).
+	PatchBranch string
+	Tree        string
+	Tag         string
+	Version     string
 	// Act is ReceiptActRecord beside the entry, ReceiptActMaterialize in a workspace's log.
 	Act string
 	// Time is the moment recorded.
@@ -82,7 +84,7 @@ func (r BuildReceipt) Line() string {
 	for _, f := range []struct{ name, val string }{
 		{"path", r.Path}, {"platform", r.Platform}, {"revision", r.Revision},
 		{"recipe", r.Recipe}, {"toolchain", r.Toolchain},
-		{"fork", r.Fork}, {"series", r.Series}, {"tree", r.Tree}, {"tag", r.Tag}, {"version", r.Version},
+		{"fork", r.Fork}, {"series", r.Series}, {"patch_branch", r.PatchBranch}, {"tree", r.Tree}, {"tag", r.Tag}, {"version", r.Version},
 	} {
 		if f.val != "" {
 			b.WriteString(`,"` + f.name + `":` + jsonStringLiteral(f.val))
@@ -121,7 +123,7 @@ func ReadBuildReceipts(path string) ([]BuildReceipt, error) {
 		br := BuildReceipt{
 			Bin: r.Bin, Source: r.Declared, Key: r.Resolved, Digest: r.SHA256, Bytes: r.Bytes,
 			Path: r.Path, Platform: r.Platform, Revision: r.Revision, Recipe: r.Recipe,
-			Toolchain: r.Toolchain, Fork: r.Fork, Series: r.Series, Tree: r.Tree, Tag: r.Tag,
+			Toolchain: r.Toolchain, Fork: r.Fork, Series: r.Series, PatchBranch: r.PatchBranch, Tree: r.Tree, Tag: r.Tag,
 			Version: r.Version, Act: r.Act,
 		}
 		if t, terr := time.Parse(receiptTimeLayout, r.Time); terr == nil {

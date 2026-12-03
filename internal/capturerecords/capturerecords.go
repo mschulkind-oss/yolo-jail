@@ -45,9 +45,11 @@ type ParsedReceipt struct {
 	Toolchain     string
 	Fork          string
 	Series        string
-	Tree          string
-	Tag           string
-	Version       string
+	// PatchBranch is the patch branch's commit id a patched build was built from, "" otherwise.
+	PatchBranch string
+	Tree        string
+	Tag         string
+	Version     string
 }
 
 // ParseLine decodes one JSONL receipt line.
@@ -69,6 +71,7 @@ func ParseLine(line string) (ParsedReceipt, error) {
 		Toolchain     string `json:"toolchain"`
 		Fork          string `json:"fork"`
 		Series        string `json:"series"`
+		PatchBranch   string `json:"patch_branch"`
 		Tree          string `json:"tree"`
 		Tag           string `json:"tag"`
 		Version       string `json:"version"`
@@ -86,7 +89,7 @@ func ParseLine(line string) (ParsedReceipt, error) {
 		Spec: raw.Spec, Resolved: raw.Resolved, SHA256: raw.SHA256, Path: raw.Path,
 		Platform: raw.Platform, Compatibility: raw.Compatibility, Act: raw.Act, Time: raw.Time, Bytes: -1,
 		Revision: raw.Revision, Recipe: raw.Recipe, Toolchain: raw.Toolchain,
-		Fork: raw.Fork, Series: raw.Series, Tree: raw.Tree, Tag: raw.Tag, Version: raw.Version,
+		Fork: raw.Fork, Series: raw.Series, PatchBranch: raw.PatchBranch, Tree: raw.Tree, Tag: raw.Tag, Version: raw.Version,
 	}
 	if raw.Bytes != nil {
 		r.Bytes = *raw.Bytes
@@ -152,7 +155,7 @@ func Read(entryDir string) ([]capture.Record, error) {
 			out = append(out, capture.Record{
 				Key: r.Resolved, Bin: r.Bin, Platform: r.Platform, Source: r.Declared, Revision: r.Revision,
 				Recipe: r.Recipe, Time: t, Digest: r.SHA256,
-				Fork: r.Fork, Series: r.Series, Tree: r.Tree, Tag: r.Tag, Version: r.Version,
+				Fork: r.Fork, Series: r.Series, PatchBranch: r.PatchBranch, Tree: r.Tree, Tag: r.Tag, Version: r.Version,
 			})
 		}
 	}

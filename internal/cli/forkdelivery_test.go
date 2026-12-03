@@ -117,7 +117,8 @@ func TestCaptureMaterializeKeyChecksTheEntrysBuildRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	line := entrypoint.BuildReceipt{Bin: "pi", Source: forkTestSource, Key: entry.Key, Path: entry.Root,
-		Platform: capture.Platform(), Revision: forkTestCommit, Recipe: "r", Act: entrypoint.ReceiptActRecord,
+		Platform: capture.Platform(), Revision: forkTestCommit, Recipe: "r", Series: "series-digest-1",
+		PatchBranch: "0123456789abcdef0123456789abcdef01234567", Act: entrypoint.ReceiptActRecord,
 		Time: time.Now()}.Line()
 	if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), line); err != nil {
 		t.Fatal(err)
@@ -167,6 +168,11 @@ func TestCaptureMaterializeKeyChecksTheEntrysBuildRecord(t *testing.T) {
 	got, _ := entrypoint.ReadBuildReceipts(receipts)
 	if len(got) != 1 || got[0].Act != entrypoint.ReceiptActMaterialize || got[0].Revision != forkTestCommit {
 		t.Errorf("materialize receipts = %+v", got)
+	}
+	// A patched capture's series digest and patch-branch OID ride into the jail's receipt.
+	if len(got) == 1 && (got[0].Series != "series-digest-1" ||
+		got[0].PatchBranch != "0123456789abcdef0123456789abcdef01234567") {
+		t.Errorf("the materialize receipt dropped the series or patch-branch OID: %+v", got[0])
 	}
 }
 

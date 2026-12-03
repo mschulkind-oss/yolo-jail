@@ -19,7 +19,7 @@ func TestReadFiltersByActKindAndKey(t *testing.T) {
 		`{"schema":1,"kind":"capture","bin":"claude","declared":"https://example.com","resolved":"` + key + `","sha256":"abc","bytes":10,"platform":"linux/amd64","compatibility":"compat1","act":"record","time":"2026-12-01T10:00:00Z"}` + "\n" +
 		`{"schema":1,"kind":"capture","bin":"claude","declared":"https://example.com","resolved":"otherkey00000000","sha256":"abc","bytes":10,"platform":"linux/amd64","act":"record","time":"2026-12-01T10:00:00Z"}` + "\n" +
 		`{"schema":1,"kind":"capture","bin":"claude","declared":"https://example.com","resolved":"` + key + `","sha256":"abc","bytes":10,"platform":"linux/amd64","act":"materialize","time":"2026-12-01T11:00:00Z"}` + "\n" +
-		`{"schema":1,"kind":"build","bin":"pi","declared":"git+https://example.com/repo","resolved":"` + key + `","sha256":"def","bytes":20,"platform":"linux/amd64+host","revision":"rev1","recipe":"rec1","fork":"f/pi","series":"s1","tree":"t1","tag":"v1","version":"1.0","act":"record","time":"2026-12-01T12:00:00Z"}` + "\n" +
+		`{"schema":1,"kind":"build","bin":"pi","declared":"git+https://example.com/repo","resolved":"` + key + `","sha256":"def","bytes":20,"platform":"linux/amd64+host","revision":"rev1","recipe":"rec1","fork":"f/pi","series":"s1","patch_branch":"pb1","tree":"t1","tag":"v1","version":"1.0","act":"record","time":"2026-12-01T12:00:00Z"}` + "\n" +
 		`not valid json` + "\n"
 	if err := os.WriteFile(capture.ReceiptsPath(entryDir), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestReadFiltersByActKindAndKey(t *testing.T) {
 	if recs[0].Bin != "claude" || recs[0].Compatibility != "compat1" || recs[0].Platform != "linux/amd64" {
 		t.Errorf("capture record mismatch: %+v", recs[0])
 	}
-	if recs[1].Bin != "pi" || recs[1].Source != "git+https://example.com/repo" || recs[1].Fork != "f/pi" || recs[1].Platform != "linux/amd64+host" {
+	if recs[1].Bin != "pi" || recs[1].Source != "git+https://example.com/repo" || recs[1].Fork != "f/pi" || recs[1].Series != "s1" || recs[1].PatchBranch != "pb1" || recs[1].Platform != "linux/amd64+host" {
 		t.Errorf("build record mismatch: %+v", recs[1])
 	}
 

@@ -95,11 +95,13 @@ type receipt struct {
 	// Fork, Series, Tree, Tag and Version are written by a PATCHED fork's build alone
 	// (docs/reference/patched-forks.md §6.3, PF-D7, PF-D36): the fork key its selection keys on, the
 	// series digest, the patched tree, and the version tag of the upstream commit it was built at.
-	Fork    string
-	Series  string
-	Tree    string
-	Tag     string
-	Version string
+	Fork   string
+	Series string
+	// PatchBranch is the patch branch's commit id the build was built from, "" for a patch series.
+	PatchBranch string
+	Tree        string
+	Tag         string
+	Version     string
 }
 
 // HasResolved reports whether this receipt states a resolved identity at all.
@@ -187,7 +189,7 @@ func parseReceiptLine(line string) (receipt, error) {
 		Spec: raw.Spec, Resolved: raw.Resolved, SHA256: raw.SHA256, Path: raw.Path,
 		Platform: raw.Platform, Compatibility: raw.Compatibility, Act: raw.Act, Time: raw.Time, Bytes: raw.Bytes,
 		Revision: raw.Revision, Recipe: raw.Recipe, Toolchain: raw.Toolchain,
-		Fork: raw.Fork, Series: raw.Series, Tree: raw.Tree, Tag: raw.Tag, Version: raw.Version,
+		Fork: raw.Fork, Series: raw.Series, PatchBranch: raw.PatchBranch, Tree: raw.Tree, Tag: raw.Tag, Version: raw.Version,
 	}, nil
 }
 

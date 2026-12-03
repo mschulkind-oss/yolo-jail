@@ -1261,6 +1261,9 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	if b.Series != nil {
 		receipt.Fork, receipt.Series, receipt.Tree = f.Key(), b.Series.Digest, tree
 		receipt.Tag, receipt.Version = b.Entry.Tag, b.Entry.Version
+		if b.Series.PatchBranch != nil {
+			receipt.PatchBranch = b.Series.PatchBranch.Commit
+		}
 	}
 	if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), receipt.Line()); err != nil {
 		return nil, fmt.Errorf("writing the build receipt: %w", err)

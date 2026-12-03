@@ -111,6 +111,9 @@ type Record struct {
 	// digest, the patched tree, and the version tag of the upstream commit with its version. ""
 	// for every other entry.
 	Fork, Series, Tree, Tag, Version string
+	// PatchBranch is the patch branch's commit id the build was built from ("" for a patch series
+	// and every other entry).
+	PatchBranch string
 	// Time is the receipt's stamp — one-second resolution, which is why the selection has a
 	// tie-break at all. A receipt whose stamp did not parse arrives here as the zero time,
 	// the safe end of the ordering ("I cannot tell" sorts oldest).

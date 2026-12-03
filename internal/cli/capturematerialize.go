@@ -365,6 +365,7 @@ func materializeForkBuild(store *capture.Store, a materializeArgs, platform stri
 		line := entrypoint.BuildReceipt{
 			Bin: a.bin, Source: a.declared, Key: entry.Key, Digest: rec.Digest, Bytes: res.Bytes,
 			Path: entry.Root, Platform: platform, Revision: rec.Revision, Recipe: rec.Recipe,
+			Series: rec.Series, PatchBranch: rec.PatchBranch,
 			Act: entrypoint.ReceiptActMaterialize, Time: time.Now(),
 		}.Line()
 		if err := entrypoint.AppendReceiptLine(a.receipts, line); err != nil {
