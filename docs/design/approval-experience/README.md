@@ -1,8 +1,8 @@
 ---
 title: "Make approvals understandable and broad without creating a second authority"
 date: 2026-11-05
-status: draft
-stage: DESIGN
+status: accepted
+stage: DECIDED
 next: "Complete the remaining evidence and engineering work in the siblings; browser mutation waits on OQ-BT1 in browser-trust-boundary.md"
 tags: [design, approvals, notifications, brokers, packs, aws]
 summary: "Umbrella for approval-experience work: built Linux gallery evidence, an experimental host-only read-only queue, and bounded S3 mediation; native Mac evidence, browser mutation, comprehensive history and a second-adapter recipe proof remain outstanding."
@@ -91,7 +91,7 @@ The remedies proposed here were checked against the existing machinery below; no
 
 1. **Presentation.** The gallery now has a shared fixture/capture harness and genuine Linux captures from a headless sway/swaync stack, not the owner's desktop pixels. The [gallery sibling](native-notification-gallery.md) identifies and measures the external notifier baseline. A shipped yolo-native actionable renderer and native Mac capture evidence are still missing; screenshots do not establish every action or lifecycle behavior.
 2. **Overview.** The current CLI does not provide a comprehensive history view. Its watch stream is not a durable event log: it can miss transient states, pruning emits no event, and working-set changes emit no events. Audit details are adapter-provided, so there is no universal history API to lean on.
-3. **Coverage.** Verified paths include Git and GitHub brokers, a narrow CircleCI read-only classifier, AWS SSO credential delegation and bounded S3 CLI mediation. This is not broad wishlist coverage. The S3 fixture walks the first service recipe; the conformance kit and second-adapter proof remain outstanding in [service mediation](service-mediation.md).
+3. **Coverage.** Verified paths include Git and GitHub brokers, a narrow CircleCI read-only classifier, AWS SSO credential delegation and bounded AWS (S3 and Cost Explorer) CLI mediation. This is not broad wishlist coverage. The bounded [service conformance kit](../../reference/service-conformance.md) and `yolo pack conformance` are built with S3, Cost Explorer and test-only synthetic tasks adapters; a second real non-AWS service adapter remains outstanding in [service mediation](service-mediation.md).
 4. **Stale prose.** Some text in [pack-brokers.md](../pack-brokers.md) says `approve` knows only two sources; current code revalidates selected generic callbroker adapters too. Siblings must not copy that gap.
 
 ### 2.2 Authority facts every surface must preserve
@@ -411,7 +411,7 @@ Settle before claiming: the browser trust boundary before host-connected mutatio
 | AE-E2 | One command starts the queue against a real host store with fixture requests filed; the page shows pending requests with full detail and live updates; reconnect restores current state; historical coverage and gaps are visible rather than guessed. | **Partial:** host-only read-only queue, reconciliation, full pending JSON detail and observed-only memory history are built and fixture-tested. A live host store with real jails has not been exercised; browser/runtime checks remain. History's eviction count and full last-seen request detail, masked as pending detail is, are built. | Web request queue experiment; request history and privacy |
 | AE-E3 | Browser and CLI races produce one authoritative decision; stale actions cannot widen scope; a jail cannot approve through the service, shown by test. | **Not implemented:** no browser decision route or mutation tests. Read-only bootstrap/auth/race alarm exist, but do not prove mutation. [OQ-BT1](browser-trust-boundary.md#OQ-BT1) and mutation gates remain. | Browser trust boundary |
 | AE-E4 | A selected S3 operation traverses real local mediation, classification, approval and execution fixtures without external accounts, with the classifier denying everything not in its table. | **Built fixture vertical:** [`TestS3ShippedPackThroughRealMediation`](../../../internal/callbroker/s3_e2e_test.go) and [`TestAWSBrokerMediatesReadsAndAsksForWrites`](../../../integration/aws_broker_test.go) exist. No new test run is claimed here; live AWS/real CLI compatibility and native Mac green are not established by this evidence. | AWS S3 vertical |
-| AE-E5 | A second service adapter is written mostly by filling in a table, while its unknown operations, credentials and unsupported paths stay explicitly bounded. | **Not demonstrated:** the first S3 example exists; a conformance kit and second-adapter proof do not. | Service mediation machinery |
+| AE-E5 | A second service adapter is written mostly by filling in a table, while its unknown operations, credentials and unsupported paths stay explicitly bounded. | **Partial:** the [service conformance kit](../../reference/service-conformance.md) and `yolo pack conformance` are built with S3, Cost Explorer and synthetic tasks adapters; a second real non-AWS service adapter is not yet demonstrated. | Service mediation machinery |
 | AE-E6 | Public artifacts contain sanitized generic examples; private pack code and topology remain outside the repository. | **Public evidence:** committed fixtures and queue recordings are sanitized. This is not a private-pack implementation or publication claim. | Every sibling |
 
 **Remaining work (routed to siblings):**

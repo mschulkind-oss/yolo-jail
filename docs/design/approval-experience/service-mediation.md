@@ -233,8 +233,10 @@ A service is done when every item passes. Each test names its table row.
 6. **Nested jail**: one read, one ask, one approve and one refusal through a real nested launch.
 7. **Darwin build**: `GOOS=darwin go vet` on every new package.
 
-The [conformance kit](../pack-brokers.md#19-what-done-looks-like) is not built (checked
-2026-11-09); items 1 and 2 are what it would run.
+The bounded [conformance kit](../../reference/service-conformance.md) and
+`yolo pack conformance` are now built (running items 1 and 2 across shipped S3/Cost Explorer
+and synthetic tasks); remaining [§19](../pack-brokers.md#19-what-done-looks-like) exclusions
+are recorded there.
 
 ## 10. Broker policy and upstream credential reach
 

@@ -59,6 +59,9 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
 7. [Pack brokers](../design/pack-brokers.md) — finish remaining slices in
    [the HTTP plan](../design/pack-brokers-http-plan.md) (working-set extraction, CircleCI CLI classifier
    surface, nested-jail CLI/HTTP fixture proofs), which provide the substrate for gating third-party tools.
+   The bounded [service conformance kit and `yolo pack conformance`](../reference/service-conformance.md)
+   are built and graduated to a reference; remaining exclusions (no second real non-AWS service, no HTTP-front
+   end-to-end mediation proof, and native macOS / live AWS limits) stay documented there.
 
 8. [The approval and broker foundation](../design/boundary-broker.md#11-the-build-in-the-maintainers-five-steps) —
    close out remaining verification for
