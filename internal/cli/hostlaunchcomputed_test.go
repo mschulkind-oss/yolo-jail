@@ -311,13 +311,64 @@ func TestHostPiSameProviderProfilesHandTheirOwnRoles(t *testing.T) {
 		t.Fatalf("-p acme-a over configured acme-b handed %q\n%s", a.argv, a.errs)
 	}
 	var pa, pb map[string]any
-	_ = json.Unmarshal([]byte(aWord), &pa)
-	_ = json.Unmarshal([]byte(word), &pb)
+	if err := json.Unmarshal([]byte(aWord), &pa); err != nil {
+		t.Fatalf("acme-a %s %q is not JSON: %v", piSubagentsFlag, aWord, err)
+	}
+	if err := json.Unmarshal([]byte(word), &pb); err != nil {
+		t.Fatalf("acme-b %s %q is not JSON: %v", piSubagentsFlag, word, err)
+	}
 	if reflect.DeepEqual(pa, pb) {
 		t.Fatalf("two profiles with different roles handed one policy: %s", aWord)
 	}
-	if got := pa["agentOverrides"]; !reflect.DeepEqual(got, map[string]any{"worker": map[string]any{"model": "acme/acme-mini"}}) {
-		t.Errorf("acme-a's roles = %v, want worker on acme/acme-mini alone", got)
+	wantA := map[string]any{
+		"defaultProvider": "acme",
+		"defaultModel":    "acme/acme-large",
+		"agentOverrides": map[string]any{
+			"worker": map[string]any{"model": "acme/acme-mini"},
+		},
+		"modelScope": map[string]any{
+			"enforce": true,
+			"strict":  true,
+			"allow":   []any{"acme/*"},
+			"agents": map[string]any{
+				"worker": map[string]any{
+					"enforce": true,
+					"strict":  true,
+					"allow":   []any{"acme/acme-mini"},
+				},
+			},
+		},
+	}
+	wantB := map[string]any{
+		"defaultProvider": "acme",
+		"defaultModel":    "acme/acme-mini",
+		"agentOverrides": map[string]any{
+			"worker": map[string]any{"model": "acme/acme-large"},
+			"scout":  map[string]any{"model": "acme/acme-mini"},
+		},
+		"modelScope": map[string]any{
+			"enforce": true,
+			"strict":  true,
+			"allow":   []any{"acme/*"},
+			"agents": map[string]any{
+				"worker": map[string]any{
+					"enforce": true,
+					"strict":  true,
+					"allow":   []any{"acme/acme-large"},
+				},
+				"scout": map[string]any{
+					"enforce": true,
+					"strict":  true,
+					"allow":   []any{"acme/acme-mini"},
+				},
+			},
+		},
+	}
+	if !reflect.DeepEqual(pa, wantA) {
+		t.Errorf("acme-a policy =\n  %#v\nwant\n  %#v", pa, wantA)
+	}
+	if !reflect.DeepEqual(pb, wantB) {
+		t.Errorf("acme-b policy =\n  %#v\nwant\n  %#v", pb, wantB)
 	}
 
 	// An agreeing -p hands nothing: the file is the configured profile's.
