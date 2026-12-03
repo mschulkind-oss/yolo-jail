@@ -28,7 +28,7 @@ owner).
 **Reads with:** [image paste in a jail](../design/image-paste.md) (`DECIDED`; yolo's own design for
 the same problem, and `yolo paste`, which works today),
 [herdr agent integration](../design/herdr-agent-integration.md) (the proposed `herdr` pack),
-[herdr integration](herdr-integration.md).
+[herdr integration](../reference/herdr-integration.md).
 
 ## 1. What herdr does with a pasted image
 

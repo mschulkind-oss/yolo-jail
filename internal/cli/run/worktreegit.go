@@ -1,7 +1,7 @@
 package run
 
 // worktreegit.go is the container-jail half of linked-worktree git support
-// (docs/research/herdr-integration.md §4.5, HR-D12).
+// (docs/reference/herdr-integration.md#linked-git-worktrees, HR-D12).
 //
 // When the workspace is a linked git worktree whose common `.git` directory sits outside
 // the workspace, the launcher mounts that common `.git` directory read-write at its host

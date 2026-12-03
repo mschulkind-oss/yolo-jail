@@ -2,7 +2,7 @@ package paths
 
 // worktreegit.go discovers whether a workspace is a linked git worktree whose common
 // .git directory lies outside the workspace, and checks the credential boundary and
-// container-path collision rules for mounting it (docs/research/herdr-integration.md §4.5,
+// container-path collision rules for mounting it (docs/reference/herdr-integration.md#linked-git-worktrees,
 // HR-D12).
 //
 // Pure vs. effectful split:

@@ -5,7 +5,7 @@ status: accepted
 stage: BUILT
 next: "Run the human remote-herdr check in §9 (ssh + herdr --remote --remote-keybindings server) and graduate to docs/reference/ when stable"
 depends-on:
-  - ../research/herdr-integration.md
+  - ../reference/herdr-integration.md
   - boundary-broker.md
 tags: [design, herdr, approvals, broker, on_request, terminal, host, remote, notifications]
 summary: "yolo's approval hook runs on the host, so its desktop toast is never seen by an owner who reaches the host over ssh. herdr already forwards what it raises itself to the terminal its client is attached to, and drops what a pane prints (MEASURED), so the design drives herdr's own surfaces from the host: a herdr notification is the alert, a pane token and state label are the marker, and a herdr popup key running yolo approve on the host is the answer. Every approval stays a human keystroke on the host; nothing of herdr's crosses into a jail and nothing a jail writes can raise the alert. Designer decisions HA-D17–HA-D20 (2026-12-02, reversible by the owner) settle OQ-HA1–OQ-HA4."
@@ -40,8 +40,8 @@ channels exist at all.
 [HA-D1](#HA-D1)–[HA-D20](#HA-D20) are designer decisions (with [HA-D17](#HA-D17)–[HA-D20](#HA-D20)
 settling [OQ-HA1](#OQ-HA1)–[OQ-HA4](#OQ-HA4) on 2026-12-02) that the owner may overturn.
 
-**Reads with:** [`herdr-integration.md`](../research/herdr-integration.md) (the launcher's herdr report;
-its HR-D2, HR-D4 and the [HR-D10](../research/herdr-integration.md#HR-D10) ruling, that herdr integration works with host management on and needs
+**Reads with:** [`herdr-integration.md`](../reference/herdr-integration.md) (the launcher's herdr report;
+its HR-D2, HR-D4 and the [HR-D10](../reference/herdr-integration.md#HR-D10) ruling, that herdr integration works with host management on and needs
 no herdr change, bind here), [`approvals.md`](../../userguide/guides/approvals.md) (the surface this
 fronts), [`boundary-broker.md`](boundary-broker.md) (the store and `on_request`),
 [`linux-approval-notifier.md`](approval-experience/linux-approval-notifier.md) (the desktop doorbell this
@@ -425,7 +425,7 @@ listing saying `your on_request failed, so you may not have been notified`.
 
 ## 7. Security
 
-- **herdr's socket is full control of the host's terminals** ([HR-D2](../research/herdr-integration.md#HR-D2)).
+- **herdr's socket is full control of the host's terminals** ([HR-D2](../reference/herdr-integration.md#HR-D2)).
   It is never mounted into a jail, no `HERDR_*` variable crosses, and no herdr network mode is opened to a
   jail. Everything here runs on the host, in the user's own processes.
 - **Approvals come only from the human's keystrokes**, in the popup shell, the picker or a toast button
@@ -454,8 +454,8 @@ listing saying `your on_request failed, so you may not have been notified`.
   minutes ([`limits.go`](../../internal/brokerstore/limits.go)), so at most three alerts per jail are
   outstanding.
 - **Request text is display-only in herdr.** Never passed to `herdr agent prompt`, `send-text`, `pane run`,
-  a shell, or a resume command ([HR-D4](../research/herdr-integration.md#HR-D4),
-  [HR-D7](../research/herdr-integration.md#HR-D7)).
+  a shell, or a resume command ([HR-D4](../reference/herdr-integration.md#HR-D4),
+  [HR-D7](../reference/herdr-integration.md#HR-D7)).
 - **Tokens are claims, not authority.** A pane's `yolo_jail` token decides which panes get the marker and
   which requests the picker shows first; `yolo approve` checks the request against the store and the live
   scope file as it always does.
@@ -501,7 +501,7 @@ It differs from the verb in one way that is why slice 1 exists: herdr exits 0 wh
 
 ## 10. Non-goals
 
-- No herdr handle crosses into a jail, and no agent drives herdr ([HR-D13](../research/herdr-integration.md#HR-D13) stands).
+- No herdr handle crosses into a jail, and no agent drives herdr ([HR-D13](../reference/herdr-integration.md#HR-D13) stands).
 - No automatic focus steal: a request never moves your cursor; `g` does, on your key.
 - No retry injection: after approval, `yolo wait` wakes the agent; nothing is typed into its pane.
 - Not a general event feed: the marker is lit by `on_request` alone; grants, revocations and audit stay in

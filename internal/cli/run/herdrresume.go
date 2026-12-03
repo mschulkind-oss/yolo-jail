@@ -1,7 +1,7 @@
 package run
 
-// herdrresume.go is Option 3 of docs/research/herdr-integration.md §4.4 (HR-D11, HR-D7):
-// host-built per-pane resume commands reported to herdr via `herdr pane report-agent-session`.
+// herdrresume.go implements host-built per-pane resume commands reported to herdr via
+// `herdr pane report-agent-session` (docs/reference/herdr-integration.md#host-built-per-pane-resume, HR-D11, HR-D7).
 //
 // SECURITY BOUNDARY (HR-D7):
 //   herdr types whatever resume command it stores straight into a host shell on restart.
@@ -47,7 +47,7 @@ const (
 	maxHerdrSessionIDFileBytes = 256
 
 	// herdrResumeMaxArgs and herdrResumeMaxBytes match herdr's own `agent_resume.rs` limits
-	// (docs/research/herdr-integration.md §2.4).
+	// (docs/reference/herdr-integration.md#host-built-per-pane-resume).
 	herdrResumeMaxArgs  = 64
 	herdrResumeMaxBytes = 8192
 

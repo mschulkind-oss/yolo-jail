@@ -84,7 +84,7 @@ is what it takes over, and [§5](#5-how-terrible-is-it) answers "how terrible is
 
 **Needs your ruling:** None. Every question is settled ([Decision Ledger](#11-decision-ledger)); [JL-D90](#JL-D90) (settling [OQ-JL10](#OQ-JL10)'s starting-tab case) is a built designer decision that the owner may overturn.
 
-**Reads with:** [`herdr-integration.md` §3.4](../research/herdr-integration.md#34-closing-a-pane-is-a-kill)
+**Reads with:** [`herdr-integration.md`](../reference/herdr-integration.md#pane-close-restart-and-worktrees)
 (what closing a pane does), and
 [`central-yolo-watcher.md`](../research/central-yolo-watcher.md) (the sibling exploration of a
 machine-wide watcher). [§12](#12-the-neighbors) lists the rest.
@@ -188,7 +188,7 @@ them for the jail's life has to start them itself.
 - **Pane close.** A terminal multiplexer closing one of its terminals. herdr, the one this doc
   measured against, signals every process in that terminal's session: SIGHUP, SIGTERM about
   250 ms later, and SIGKILL about 250 ms after that
-  ([`herdr-integration.md` §2.6](../research/herdr-integration.md#26-restore-worktrees-automation-notifications-plugins-and-remotes)).
+  ([`herdr-integration.md`](../reference/herdr-integration.md#pane-close-restart-and-worktrees)).
   An ordinary window close hangs up the same session, without the SIGKILL.
 - **Lifeline.** A pipe whose write end only the launch holds, so the child reading it sees EOF
   the moment the launch dies, however it dies. It is `launchservice.Lifeline`'s mechanism,
@@ -463,7 +463,7 @@ What that settles:
   A plain child of the launcher, which is what the socat forwards are today, is signalled with
   the pane. SOURCED for herdr's side (`shutdown_pane_processes` takes its list once, and a
   process that called `setsid` is in another session,
-  [`herdr-integration.md` §2.6](../research/herdr-integration.md#26-restore-worktrees-automation-notifications-plugins-and-remotes)).
+  [`herdr-integration.md`](../reference/herdr-integration.md#pane-close-restart-and-worktrees)).
 - **podman's signal proxy alone stops a jail whose run client sits in the pane.** The probe had
   no launcher signal arm, so no `stopJail` ran: the attached client forwarded what it received
   into pid 1 (`--sig-proxy`, *"Proxy received signals to the process (default true)"*,
@@ -476,7 +476,7 @@ What that settles:
   ([os/signal](https://pkg.go.dev/os/signal#hdr-Default_behavior_of_signals_in_Go_programs)).
   With `--init`, catatonit is pid 1 and the entrypoint its child (`hold.go`'s comment on
   `holdReleaseFile`), and a signal podman forwards reaches that child: the forwarded HUP in
-  [`herdr-integration.md` §3.4](../research/herdr-integration.md#34-closing-a-pane-is-a-kill)
+  [`herdr-integration.md`](../reference/herdr-integration.md#pane-close-restart-and-worktrees)
   did. SOURCED and MEASURED there.
 
 What it does not settle: a rootless host, where the pane's processes, conmon and the keeper sit
@@ -2539,9 +2539,9 @@ what it rests on. A row that depends on a question still open says so.
 - [`docs/research/central-yolo-watcher.md`](../research/central-yolo-watcher.md), the sibling
   exploration. It covers what a machine-wide watcher would fix beyond this feature, why this
   feature does not need one, and names a per-jail keeper as an allowed owner (YW-P3).
-- [`docs/research/herdr-integration.md`](../research/herdr-integration.md): what a pane close does
-  ([§3.4](../research/herdr-integration.md#34-closing-a-pane-is-a-kill)), carried here as
-  [§3.1](#31-what-a-pane-close-does-measured) by its [HR-D6](../research/herdr-integration.md#HR-D6),
+- [`docs/reference/herdr-integration.md`](../reference/herdr-integration.md): what a pane close does
+  ([Pane close, restart, and worktrees](../reference/herdr-integration.md#pane-close-restart-and-worktrees)), carried here as
+  [§3.1](#31-what-a-pane-close-does-measured) by its [HR-D6](../reference/herdr-integration.md#HR-D6),
   and what the keeper design does about it, [§9.7](#97-signal-handling-sig-proxy-and-a-pane-close).
   [OQ-JL8](#OQ-JL8) ruled that a pane close ends its agent.
 - [`host-daemon-ownership.md`](host-daemon-ownership.md): [HD-R1](host-daemon-ownership.md#HD-R1),

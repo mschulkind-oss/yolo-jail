@@ -227,7 +227,8 @@ or opportunistic filler when higher-milestone lanes are idle.
 38. [Image paste and herdr integrations](../design/image-paste.md#11-decision-ledger) —
     `PA-D1`–`PA-D16`, [herdr image paste (`HIP-D1`)](../research/herdr-image-paste.md#4-decision-ledger)
     ([guide](../../userguide/guides/image-paste.md)),
-    [herdr integration](../research/herdr-integration.md#7-decision-ledger),
+    [herdr integration (`OQ-HR1`, `HR-D1`–`HR-D13`)](../reference/herdr-integration.md#decision-ledger)
+    (built and graduated; real-host, rootless Podman, and macOS measurements remain),
     [herdr per-agent integration (`HAI-D1`–`HAI-D12`)](../design/herdr-agent-integration.md#13-decision-ledger),
     and [approvals in herdr (`HA-D1`–`HA-D20`)](../design/herdr-approvals.md#decision-ledger).
 
@@ -392,7 +393,8 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [managed MCP sign-in's rootless callback-route witness](../reference/managed-mcp-sign-in.md#native-witnesses-owed),
     [jail-side diagnostics' real-container and `macos-user` checks](../reference/diagnostics-past-the-boundary.md#unmeasured)
     (boot snapshot on refusal, `yolo-jaild.log`, `YOLO_JAIL_DIAG=1`, and generated-shell retention),
-    and [the workspace event record's live multi-launch incident flow](../reference/jail-history.md#unmeasured).
+    [the workspace event record's live multi-launch incident flow](../reference/jail-history.md#unmeasured),
+    and [herdr integration's real-host, rootless Podman, and macOS measurements](../reference/herdr-integration.md#unmeasured-on-real-hosts-and-macos).
     A real Linux GPU host verifies [the graphics-driver tree](../reference/gpu-graphics.md#unverified-on-a-real-gpu-host) and tests Mesa 26.2.5 with it present.
 
 61. One live agent session per check, which no test may start: [the footer](../reference/agent-footer.md#what-has-and-has-not-been-observed),

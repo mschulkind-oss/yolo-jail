@@ -39,8 +39,8 @@ func projectName() string {
 // with it set, the tab keeps its "🔒 JAIL <project>" title and the pane its border
 // line and text, and neither turns red. The words carry the signal; the red repeats it.
 //
-// THE KITTY ARM STANDS DOWN IN A HERDR PANE (HR-D5, docs/research/herdr-integration.md
-// §3.1). herdr removes KITTY_WINDOW_ID but not KITTY_PID, so the arm would fall back to
+// THE KITTY ARM STANDS DOWN IN A HERDR PANE (HR-D5, docs/reference/herdr-integration.md
+// #kitty-indicator-stand-down-and-term_program). herdr removes KITTY_WINDOW_ID but not KITTY_PID, so the arm would fall back to
 // `--match recent:0` and retitle the kitty tab holding all of herdr; the herdr label
 // (run's herdragent.go) marks the pane instead. The tmux arm keeps running: herdr removes
 // TMUX, so it acts only for a tmux started inside the pane, whose border is the right one

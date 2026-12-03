@@ -10,7 +10,7 @@ package run
 //
 // It names a program, never a path or a credential, so it crosses like TERM and COLORTERM.
 // HERDR_ENV and the other HERDR_* handles deliberately do not: they promise a socket and a
-// binary the jail does not have (docs/research/herdr-integration.md).
+// binary the jail does not have (docs/reference/herdr-integration.md#security-boundary-no-herdr-handle-in-jails).
 const termProgramVar = "TERM_PROGRAM"
 
 // termProgramEnvArgs is the `-e TERM_PROGRAM=<value>` pair that carries this invocation's

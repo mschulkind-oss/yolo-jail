@@ -245,7 +245,7 @@ type Contribution struct {
 	// (`herdr pane report-agent --agent <name>`, and HERDR_AGENT on the runtime client). It
 	// reports the program's base name unless this is declared, and herdr identifies only the
 	// names its own detector lists: it recognizes `omp` and not `oh-omp`, so without this an
-	// oh-omp pane is not identified (docs/research/herdr-integration.md §8.1).
+	// oh-omp pane is not identified (docs/reference/herdr-integration.md#host-side-pane-registration-and-labeling).
 	//
 	// DECLARED BY THE PACK, never a name table in core, for `refresh`'s reason: which name a
 	// third-party multiplexer knows a program by is a fact about that program. Omit the key when
@@ -255,7 +255,7 @@ type Contribution struct {
 	HerdrAgent *string `json:"herdr_agent,omitempty"`
 	// ResumeArgs is the argument template a host-built herdr resume command passes to this
 	// program after substituting `{id}` with a validated session id
-	// (docs/research/herdr-integration.md §4.4, HR-D11, HR-D7): e.g. `["--resume", "{id}"]`
+	// (docs/reference/herdr-integration.md#host-built-per-pane-resume, HR-D11, HR-D7): e.g. `["--resume", "{id}"]`
 	// for claude, `["resume", "{id}"]` for codex, `["--session", "{id}"]` for pi.
 	// Read only on `program`; refused elsewhere.
 	ResumeArgs []string `json:"resume_args,omitempty"`

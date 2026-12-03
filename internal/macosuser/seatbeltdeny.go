@@ -147,7 +147,7 @@ type ProfileParams struct {
 	// install trees such as /opt/homebrew, never a parent such as /opt (OQ-MM2).
 	HostSoftware []string
 	// WorktreeGitDir is the resolved host path of a linked git worktree's outside common
-	// `.git` directory (docs/research/herdr-integration.md §4.5, HR-D12), opened read-write
+	// `.git` directory (docs/reference/herdr-integration.md#linked-git-worktrees, HR-D12), opened read-write
 	// with metadata-only traversal on its ancestors. Empty for normal repositories and for
 	// any common directory that breaches the credential boundary.
 	WorktreeGitDir string

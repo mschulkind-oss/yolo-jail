@@ -39,7 +39,7 @@ func herdrAgentProblems(label string, c Contribution) []string {
 }
 
 // ResumeIDPlaceholder is the placeholder inside a program's `resume_args` template that the
-// host substitutes with a validated session id (docs/research/herdr-integration.md §4.4, HR-D11).
+// host substitutes with a validated session id (docs/reference/herdr-integration.md#host-built-per-pane-resume, HR-D11).
 const ResumeIDPlaceholder = "{id}"
 
 // resumeArgsProblems validates Contribution.ResumeArgs, the per-program resume argument

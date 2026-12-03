@@ -12,8 +12,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
-// herdragent.go tells herdr (https://herdr.dev) which agent a jailed pane is running. It is
-// Option 2 of docs/research/herdr-integration.md §4.3, plus a self-report.
+// herdragent.go tells herdr (https://herdr.dev) which agent a jailed pane is running.
+// See docs/reference/herdr-integration.md#host-side-pane-registration-and-labeling.
 //
 // WHY IT IS NEEDED. herdr finds an agent by the processes in the foreground group of its
 // pane, and for a jailed agent those are this `yolo` and the runtime client, never `claude`.

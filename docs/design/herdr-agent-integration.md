@@ -20,7 +20,7 @@ decisions [HAI-D9](#HAI-D9)–[HAI-D12](#HAI-D12) (reversible by the owner). Ori
 source at that tag and **run** via nixpkgs' `herdr 0.9.5` binary, headless, in scratch home
 directories (marked MEASURED). yolo references were originally read at `3f958b85c` and re-audited
 at `4f93d09c7`. No agent CLI was started. This doc takes over [OQ-HR5](#OQ-HR5) to
-[OQ-HR7](#OQ-HR7) from [`herdr-integration.md` §8.6](../research/herdr-integration.md#86-questions-for-the-owner),
+[OQ-HR7](#OQ-HR7) from [`herdr-integration.md`](../reference/herdr-integration.md#disposition-of-follow-on-questions),
 settled here under the owner's rulings of 2026-11-26.
 
 > **In short.** herdr's integration is a handful of small files plus one config entry per agent,
@@ -30,7 +30,7 @@ settled here under the owner's rulings of 2026-11-26.
 
 **Why it matters.** herdr asks each user to install per-agent extensions, and under
 `host_management = "own"` yolo already owns the files those installs edit, so herdr's installer is
-a second writer ([research §3.6](../research/herdr-integration.md#36-two-writers-on-one-agent-config-file)).
+a second writer ([`herdr-integration.md`](../reference/herdr-integration.md#two-writers-on-one-agent-config-file)).
 The owner wants this "as seamless as possible", working with host management on, with no
 dependency on herdr changing anything.
 
@@ -53,8 +53,8 @@ overturn.
 
 **Reads with:**
 
-- [`herdr-integration.md` §8](../research/herdr-integration.md#8-herdrs-agent-extensions-and-how-a-jail-could-carry-them)
-  (what each integration reports; this doc supersedes its option 3 and its leanings on [OQ-HR5](../research/herdr-integration.md#OQ-HR5) to [OQ-HR8](../research/herdr-integration.md#OQ-HR8)).
+- [`herdr-integration.md`](../reference/herdr-integration.md#per-agent-herdr-extensions)
+  (what each integration reports; this doc supersedes its option 3 and its leanings on [OQ-HR5](../reference/herdr-integration.md#OQ-HR5) to [OQ-HR8](../reference/herdr-integration.md#OQ-HR8)).
 - [`pack-system.md`](../reference/pack-system.md) (`files`, `config-list`, the host copy).
 - [`config-ownership.md`](../reference/config-ownership.md) (`host_management`, capture and adoption).
 - [`host-import-exclusions.md`](../reference/host-import-exclusions.md) (why its filter cannot serve here).
@@ -67,7 +67,7 @@ overturn.
 The owner's words, 2026-11-26:
 
 1. *"herdr wants to install extensions to each agent and seems like we could give some help here. I want as seamless as possible."*
-2. *"this herdr stuff also needs to work with host management on, so can't just import from the host locations that herdr writes. we need to sidestep that somehow."* ([HR-D10](../research/herdr-integration.md#HR-D10) in the research ledger)
+2. *"this herdr stuff also needs to work with host management on, so can't just import from the host locations that herdr writes. we need to sidestep that somehow."* ([HR-D10](../reference/herdr-integration.md#HR-D10) in the reference ledger)
 3. *"I want to explore everything we can do ourselves without involving upstream."*
 
 What follows, as principles this doc's decisions cite:
@@ -277,7 +277,7 @@ are withheld from jails by G6 ([HAI-D11](#HAI-D11)), so no jail receives a hook 
 a hook entry. One host import still crosses: **Claude's `settings.json` is read from the host into
 a jail** (the `readsHost` layer, [`packs/claude/pack.toml:153`](../../packs/claude/pack.toml)), and
 a host with herdr installed holds herdr's entry at the host path, which does not exist in the jail.
-That is [HR-D9](../research/herdr-integration.md#HR-D9) and the only herdr artifact that crosses
+That is [HR-D9](../reference/herdr-integration.md#HR-D9) and the only herdr artifact that crosses
 today. The pack drops it in jails with G2 (without appending a replacement in jails) so no dead
 host path leaks into the jail's `settings.json`. The other six agents have no host layer in a jail,
 so they need no dedupe: codex's and agy's configs have none, copilot's surface is `rmw` without
@@ -301,10 +301,10 @@ live**. That is why this doc needs no per-notch rendering code.
 
 | Notch | What yolo renders | `HERDR_*` reaches the agent? | Extension state | Hook session ids |
 | :--- | :--- | :--- | :--- | :--- |
-| **Host, `host_management = own`** | Written into the real home by `yolo host apply`, with the record and archive of the `files` kind | **Yes**, carried through `yolo host` ([research §3.3](../research/herdr-integration.md#33-yolo-host), INFERRED there) | **Live.** Under `yolo host -- pi` the launch's per-launch session home links `extensions/` back to the real directory ([`hostsessionhome.go`](../../internal/cli/hostsessionhome.go)), so the file is reached (UNMEASURED) | **Live.** After a herdr restart herdr types `claude --resume <id>`, which `host_wrappers` routes back through yolo ([research §3.3](../research/herdr-integration.md#33-yolo-host)) |
+| **Host, `host_management = own`** | Written into the real home by `yolo host apply`, with the record and archive of the `files` kind | **Yes**, carried through `yolo host` ([`herdr-integration.md`](../reference/herdr-integration.md#behavior-by-notch)) | **Live.** Under `yolo host -- pi` the launch's per-launch session home links `extensions/` back to the real directory ([`hostsessionhome.go`](../../internal/cli/hostsessionhome.go)), so the file is reached (UNMEASURED) | **Live.** After a herdr restart herdr types `claude --resume <id>`, which `host_wrappers` routes back through yolo ([`herdr-integration.md`](../reference/herdr-integration.md#behavior-by-notch)) |
 | **Host, `none` or unset** | Nothing. `herdr integration install` is the user's | Yes | Whatever herdr's installer wrote | Same |
-| **Container jail** | State-authority extensions mounted `:ro` from the same declaration; hook-only agents withheld by G6 ([HAI-D11](#HAI-D11)); G2 strips any host-imported Claude herdr hook | **No**: `TERM_PROGRAM` only, by [HR-D2](../research/herdr-integration.md#HR-D2) | **Inert.** The guard returns at once; jails stay channel-less ([HAI-D9](#HAI-D9)) | **Withheld** ([HAI-D11](#HAI-D11)); jail pane resume is the launcher's C4 report |
-| **macos-user** | State-authority extensions overlaid into the sandbox home; hook-only agents withheld by G6 | **No**: `env -i` with a closed list ([research §3.2](../research/herdr-integration.md#32-macos-user)); the sandbox account could not open a `0600` socket the user owns anyway | Inert | Withheld; launcher C4 report |
+| **Container jail** | State-authority extensions mounted `:ro` from the same declaration; hook-only agents withheld by G6 ([HAI-D11](#HAI-D11)); G2 strips any host-imported Claude herdr hook | **No**: `TERM_PROGRAM` only, by [HR-D2](../reference/herdr-integration.md#HR-D2) | **Inert.** The guard returns at once; jails stay channel-less ([HAI-D9](#HAI-D9)) | **Withheld** ([HAI-D11](#HAI-D11)); jail pane resume is the launcher's C4 report |
+| **macos-user** | State-authority extensions overlaid into the sandbox home; hook-only agents withheld by G6 | **No**: `env -i` with a closed list ([`herdr-integration.md`](../reference/herdr-integration.md#behavior-by-notch)); the sandbox account could not open a `0600` socket the user owns anyway | Inert | Withheld; launcher C4 report |
 | **seatbelt-self** (run-as-you) | Host-like renderer, UNMEASURED | UNMEASURED whether the closed list applies | Unknown until a Mac says | Unknown |
 
 ### 6.2 Every self-built way to carry it
@@ -316,7 +316,7 @@ by [HAI-D11](#HAI-D11).
 
 | ID | Way | How | Crosses a handle? | Fits the byte rule |
 | :--- | :--- | :--- | :--- | :--- |
-| **C1** | **A pack loophole relay over loopback-TLS** | A pack contributes a loophole. On the host, `yolo internal daemon herdr-relay` holds herdr's real socket and speaks `loopback-tls` ([`loophole-transport.md`](../reference/loophole-transport.md)); in the jail `yolo-jaild herdr-relay` listens on a Unix socket that herdr's own, unmodified extension connects to through `HERDR_SOCKET_PATH`. The host side filters: it allows `pane.report_agent`, `pane.report_agent_session`, a title-only `pane.report_metadata` and `ping`, overwrites `pane_id` with the launching pane's, drops `resume_argv` ([HR-D7](../research/herdr-integration.md#HR-D7)), pins the agent, and refuses the rest. | A jail-local socket path and `HERDR_ENV=1`. No herdr path, no `HERDR_PANE_ID` that matters | **Yes**: herdr's own bytes, unchanged. Env values delivered only where the relay is served, since a pack `env` is literal and ungated |
+| **C1** | **A pack loophole relay over loopback-TLS** | A pack contributes a loophole. On the host, `yolo internal daemon herdr-relay` holds herdr's real socket and speaks `loopback-tls` ([`loophole-transport.md`](../reference/loophole-transport.md)); in the jail `yolo-jaild herdr-relay` listens on a Unix socket that herdr's own, unmodified extension connects to through `HERDR_SOCKET_PATH`. The host side filters: it allows `pane.report_agent`, `pane.report_agent_session`, a title-only `pane.report_metadata` and `ping`, overwrites `pane_id` with the launching pane's, drops `resume_argv` ([HR-D7](../reference/herdr-integration.md#HR-D7)), pins the agent, and refuses the rest. | A jail-local socket path and `HERDR_ENV=1`. No herdr path, no `HERDR_PANE_ID` that matters | **Yes**: herdr's own bytes, unchanged. Env values delivered only where the relay is served, since a pack `env` is literal and ungated |
 | **C2** | **A launcher-side file tail** (a report-only filter with no socket crossing) | A yolo-written jail extension appends JSON lines to a file under the workspace's `.yolo/`, which is bind-mounted live to the host. The launcher already runs `herdr pane report-agent` as the pane ([`herdragent.go`](../../internal/cli/run/herdragent.go)); it adds a reader that validates each line (a state from a closed set, a sequence number) and makes the same call. The pane is pinned by construction: the launcher *is* the pane. | **None.** No socket, no port, no `HERDR_*` in the jail | **No**: a yolo extension, not herdr's. It is also the only variant where the *launcher* chooses the report's source string, so it can send `herdr:pi` (authority, honest because it relays pi's own state) or `yolo-jail` (labels only, UNMEASURED how herdr ranks it) |
 | **C3** | **In-band, over the pane's own terminal stream** | The launcher's TTY proxy sits in the pty between the pane and the runtime ([`ttyproxy.go`](../../internal/ttyproxy/ttyproxy.go), Linux only, TTY runs only). A yolo extension writes a private escape sequence; the proxy strips it and makes the same host call as C2. | **None** | No. The proxy package is Linux-only (`//go:build linux`) and bypassed for non-TTY runs, so it is the weakest on parity |
 | **C4** | **Host-built resume only** | No jail-to-host state at all. The launcher, which knows the pane and the workspace, reports a yolo-built resume command (`yolo -- <agent> --continue` shaped, never an id from the jail) with `report-agent-session`. | **None** | Not applicable: no extension involved. Chosen by [HAI-D11](#HAI-D11) for jailed hook-agent resume |
@@ -348,7 +348,7 @@ Adding the pack or setting `YOLO_NO_HERDR=1` silences the line; no hidden state 
 
 herdr builds `claude --resume <id>` itself from the hook's session id and types it into a **host**
 shell at restore. On the host that is right. For a jail pane the id names a conversation inside the
-jail and the command would run the host's `claude`, which is [HR-D7](../research/herdr-integration.md#HR-D7)'s
+jail and the command would run the host's `claude`, which is [HR-D7](../reference/herdr-integration.md#HR-D7)'s
 hazard. A yolo-built hook cannot repair it, because herdr builds the plan only for source
 `herdr:<agent>`, and a yolo source gets no plan and may report its own `resume_argv` instead
 ([`agent_resume.rs:199-202`](https://github.com/herdrdev/herdr/blob/v0.9.5/src/agent_resume.rs);
@@ -407,12 +407,12 @@ yolo's `.oh-omp/agent/extensions/` path).
 
 ## 9. Not pursued by ruling
 
-The research doc's upstream asks ([§8.4 option 2](../research/herdr-integration.md#84-options-ranked)):
+The research doc's upstream asks (closed by [HR-D10](../reference/herdr-integration.md#HR-D10)):
 a documented report-only transport, an `omp` alias, an `integration export` command, a
 "containers" paragraph. None is needed, none is filed or waited on. The `omp` alias is moot, since
 the pack-declared `herdr_agent = "omp"` already shipped
 ([`packs/omp/pack.toml:21`](../../packs/omp/pack.toml)). A herdr `integration export` would only
-shorten the refresh script. The research doc's [OQ-HR8](../research/herdr-integration.md#OQ-HR8) (may the investigation open
+shorten the refresh script. The research doc's [OQ-HR8](../reference/herdr-integration.md#OQ-HR8) (may the investigation open
 issues on herdr's repository) is answered by ruling 3: no.
 
 ## 10. Risks
