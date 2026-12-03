@@ -374,7 +374,18 @@ func materializeForkBuild(store *capture.Store, a materializeArgs, platform stri
 	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 	fmt.Fprintf(errw, "  Materialized %s from fork build %s (commit %s) by %s (%d files, %s)\n",
 		a.bin, entry.Key, rec.Revision, res.Mechanism(), res.Files, humanBytes(res.Bytes))
+	if err := writeForkKeyStamp(a.home, a.bin, entry.Key); err != nil {
+		fmt.Fprintf(errw, "  yolo: (the fork key stamp could not be written: %v)\n", err)
+	}
 	return 0
+}
+
+func writeForkKeyStamp(home, bin, key string) error {
+	dir := entrypoint.ForkKeyDir(home)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, bin), []byte(key+"\n"), 0o644)
 }
 
 // forkBuildPlatformStep is the next step when the store holds no build of bin this platform may

@@ -168,7 +168,7 @@ func sourceDeclared(inst *packdecl.Install, d ForkDelivery) string {
 	return inst.Source
 }
 
-// forkKeyDir is where a home records which fork build key it holds, one file per bin: IN THE HOME'S
+// ForkKeyDir is where a home records which fork build key it holds, one file per bin: IN THE HOME'S
 // OWN STORAGE, beside the materialized program, never in ~/.cache. The launchers' other stamps live
 // in ~/.cache, which every jail on the machine binds from one shared directory — right for "when did
 // anything on this machine last poll", and wrong for "which build is in THIS home": a key recorded
@@ -176,7 +176,11 @@ func sourceDeclared(inst *packdecl.Install, d ForkDelivery) string {
 // home holds at the program path — an older pin's build, or the base's upstream program from before
 // the fork was selected — as the build the host asked for. ~/.local is per workspace, like the
 // program surfaces the build's files land in.
-func forkKeyDir(e *Env) string { return filepath.Join(e.Home, ".local", "state", "yolo", "fork-keys") }
+func ForkKeyDir(home string) string {
+	return filepath.Join(home, ".local", "state", "yolo", "fork-keys")
+}
+
+func forkKeyDir(e *Env) string { return ForkKeyDir(e.Home) }
 
 // sourceAgentLauncherSegments renders the source launcher for one program a fork builds, split at
 // every exec-prefix position (npmAgentLauncherSegments' reason: a declared node_floor that nothing
@@ -346,8 +350,6 @@ if [ "$_NEEDS_MATERIALIZE" = "1" ]; then
         echo "  ⚠ $BIN is not available: $BUILT_BY ($KEY) did not materialize as the admitted output tree" >&2
         exit 1
     fi
-    mkdir -p "$KEY_DIR"
-    printf '%s\n' "$KEY" > "$KEY_STAMP"
 fi
 
 # INSTALL AND STOP (InstallOnlyEnv): the readiness act materializes the host's build above and

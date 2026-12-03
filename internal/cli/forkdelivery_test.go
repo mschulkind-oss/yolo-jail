@@ -8,6 +8,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +19,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
+	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
 // TestALaunchWiresTheForkBuildTrigger pins the one line in runRun that hands the pipeline its
@@ -121,12 +124,17 @@ func TestCaptureMaterializeKeyChecksTheEntrysBuildRecord(t *testing.T) {
 	}
 	receipts := filepath.Join(t.TempDir(), "receipts.jsonl")
 
+	ompStamp := filepath.Join(entrypoint.ForkKeyDir(home), "omp")
+	writeFile(t, ompStamp, "prior-omp-key\n")
 	var errw bytes.Buffer
 	if rc := materializeCapture(materializeArgs{store: store.Dir, bin: "omp", home: home, key: entry.Key}, &errw); rc == 0 {
 		t.Error("a key whose record names another bin was materialized")
 	}
 	if _, err := os.Stat(filepath.Join(home, ".local", "bin", "pi")); err == nil {
 		t.Error("a refused key still put files in the home")
+	}
+	if gotStamp, err := os.ReadFile(ompStamp); err != nil || string(gotStamp) != "prior-omp-key\n" {
+		t.Errorf("failed capture-materialize overwrote fork key stamp: %q, err=%v", gotStamp, err)
 	}
 	errw.Reset()
 	if rc := materializeCapture(materializeArgs{store: store.Dir, bin: "pi", home: home, key: entry.Key,
@@ -135,6 +143,10 @@ func TestCaptureMaterializeKeyChecksTheEntrysBuildRecord(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, ".local", "bin", "pi")); err != nil {
 		t.Errorf("the build is not in the home: %v", err)
+	}
+	piStamp := filepath.Join(entrypoint.ForkKeyDir(home), "pi")
+	if gotStamp, err := os.ReadFile(piStamp); err != nil || string(gotStamp) != entry.Key+"\n" {
+		t.Errorf("successful capture-materialize fork key stamp = %q (err=%v), want %q", gotStamp, err, entry.Key+"\n")
 	}
 	errw.Reset()
 	verifyArgs := []string{"capture-materialize", "--verify-installed", "--store=" + store.Dir,
@@ -155,5 +167,134 @@ func TestCaptureMaterializeKeyChecksTheEntrysBuildRecord(t *testing.T) {
 	got, _ := entrypoint.ReadBuildReceipts(receipts)
 	if len(got) != 1 || got[0].Act != entrypoint.ReceiptActMaterialize || got[0].Revision != forkTestCommit {
 		t.Errorf("materialize receipts = %+v", got)
+	}
+}
+
+func TestForkLauncherRematerializesKeyAOverTreeFromKeyBWhenStampNamesA(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	store := &capture.Store{Dir: paths.CapturesDir()}
+	home := filepath.Join(t.TempDir(), "home")
+	workspace := filepath.Join(home, "ws")
+	if err := os.MkdirAll(workspace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	admitForkEntry := func(stageName, revision, marker string) *capture.Entry {
+		t.Helper()
+		staged, err := store.Stage(stageName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := "#!/bin/sh\necho " + marker + "\n"
+		treeBin := filepath.Join(capture.TreeDir(staged), ".local", "bin", "pi")
+		writeFile(t, treeBin, body)
+		if err := os.Chmod(treeBin, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		m := &capture.Manifest{Schema: capture.ManifestSchema, Home: home, Platform: capture.Platform(),
+			Entries: []capture.ManifestEntry{
+				{Path: ".local", Kind: capture.KindDir, Mode: "0755"},
+				{Path: ".local/bin", Kind: capture.KindDir, Mode: "0755"},
+				{Path: ".local/bin/pi", Kind: capture.KindFile, Mode: "0755", Size: int64(len(body))},
+			}}
+		if err := capture.WriteManifest(staged, m); err != nil {
+			t.Fatal(err)
+		}
+		entry, err := store.AdmitEntry(staged)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line := entrypoint.BuildReceipt{Bin: "pi", Source: forkTestSource, Key: entry.Key, Path: entry.Root,
+			Platform: capture.Platform(), Revision: revision, Recipe: "r", Act: entrypoint.ReceiptActRecord,
+			Time: time.Now()}.Line()
+		if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), line); err != nil {
+			t.Fatal(err)
+		}
+		return entry
+	}
+
+	entryA := admitForkEntry("fork-a", "rev-a", "FORK_A_RAN")
+	entryB := admitForkEntry("fork-b", "rev-b", "FORK_B_RAN")
+
+	// Materialize key B into home, then overwrite fork-keys/pi with key A over B's tree.
+	receipts := filepath.Join(workspace, ".yolo", "receipts.jsonl")
+	var errw bytes.Buffer
+	if rc := materializeCapture(materializeArgs{store: store.Dir, bin: "pi", home: home, key: entryB.Key,
+		declared: forkTestSource, receipts: receipts}, &errw); rc != 0 {
+		t.Fatalf("materialize B failed: rc=%d\n%s", rc, errw.String())
+	}
+	stamp := filepath.Join(entrypoint.ForkKeyDir(home), "pi")
+	writeFile(t, stamp, entryA.Key+"\n")
+
+	packs := filepath.Join(t.TempDir(), "packs")
+	writeFile(t, filepath.Join(packs, "base", "pack.json"),
+		`{"name":"base","contributes":[{"kind":"program","bin":"pi","via":"installer","url":"https://example.invalid/install.sh"}]}`)
+	writeFile(t, filepath.Join(packs, "fork", "pack.json"),
+		`{"name":"fork","contributes":[{"kind":"program","bin":"pi","via":"source","fork_of":"base","source":"`+forkTestSource+`","build":"make","produces":[".local/bin/pi"]}]}`)
+	e := entrypoint.NewEnv(map[string]string{
+		"JAIL_HOME": home, "YOLO_WORKSPACE": workspace, "YOLO_PACK_ROOT": packs,
+		entrypoint.CapturesDirEnv: store.Dir,
+		entrypoint.ForkBuildsEnv:  entrypoint.ForkBuildsWire(map[string]entrypoint.ForkDelivery{"pi": {Key: entryA.Key}}),
+	})
+	e.Stderr = &bytes.Buffer{}
+	t.Cleanup(packload.OverrideSkewTolerance(false))
+	if err := entrypoint.GenerateAgentLaunchers(e); err != nil {
+		t.Fatal(err)
+	}
+
+	testBinary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	helperBin := t.TempDir()
+	writeFile(t, filepath.Join(helperBin, "yolo"), "#!/bin/sh\nexport YOLO_CACHED_GOOD_MATERIALIZER_HELPER=1\nexec "+shquote.Quote(testBinary)+" -test.run=^TestCachedGoodMaterializerHelperProcess$ -- \"$@\"\n")
+	if err := os.Chmod(filepath.Join(helperBin, "yolo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	launch := func() (string, string) {
+		t.Helper()
+		cmd := exec.Command(filepath.Join(e.LaunchDir(), "pi"))
+		cmd.Dir = workspace
+		cmd.Env = testtmp.ChildEnv([]string{"HOME=" + home, "PATH=" + helperBin + ":" + os.Getenv("PATH")})
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("generated launcher failed: %v\nstdout=%q\nstderr=%q", err, stdout.String(), stderr.String())
+		}
+		return stdout.String(), stderr.String()
+	}
+
+	stdout, stderr := launch()
+	if strings.TrimSpace(stdout) != "FORK_A_RAN" {
+		t.Errorf("stdout = %q, want FORK_A_RAN", stdout)
+	}
+	if !strings.Contains(stderr, "Materialized pi from fork build "+entryA.Key) {
+		t.Errorf("expected re-materialization of A in stderr, got %q", stderr)
+	}
+	if gotStamp, err := os.ReadFile(stamp); err != nil || string(gotStamp) != entryA.Key+"\n" {
+		t.Errorf("fork key stamp = %q (err=%v), want %q", gotStamp, err, entryA.Key+"\n")
+	}
+	recs, err := entrypoint.ReadBuildReceipts(receipts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotA int
+	for _, r := range recs {
+		if r.Act == entrypoint.ReceiptActMaterialize && r.Key == entryA.Key && r.Revision == "rev-a" {
+			gotA++
+		}
+	}
+	if gotA != 1 {
+		t.Errorf("expected 1 materialize receipt for A (%s), got %d in %+v", entryA.Key, gotA, recs)
+	}
+
+	// Subsequent launch is a warm hit and does not re-materialize.
+	stdout2, stderr2 := launch()
+	if strings.TrimSpace(stdout2) != "FORK_A_RAN" {
+		t.Errorf("second launch stdout = %q, want FORK_A_RAN", stdout2)
+	}
+	if strings.Contains(stderr2, "Materialized pi") {
+		t.Errorf("second launch unexpectedly re-materialized: %q", stderr2)
 	}
 }

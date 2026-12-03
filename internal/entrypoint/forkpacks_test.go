@@ -95,9 +95,10 @@ if [ "$verify" = "1" ]; then
     exit $?
 fi
 printf '%s\n' "$*" >> ` + shq(argvLog) + `
-mkdir -p "$HOME/.local/bin"
+mkdir -p "$HOME/.local/bin" "$HOME/.local/state/yolo/fork-keys"
 printf '#!/bin/bash\necho FORK_BUILD_RAN %s\n' "$key" > "$HOME/.local/bin/pi"
 chmod +x "$HOME/.local/bin/pi"
+printf '%s\n' "$key" > "$HOME/.local/state/yolo/fork-keys/pi"
 `
 	if err := os.MkdirAll(fakeBin, 0o755); err != nil {
 		t.Fatal(err)
@@ -261,6 +262,41 @@ exit 0
 	stamp := filepath.Join(home, ".local", "state", "yolo", "fork-keys", "pi")
 	if _, err := os.Stat(stamp); !os.IsNotExist(err) {
 		t.Errorf("key stamp exists without a runnable materialized program: stat error = %v", err)
+	}
+}
+
+// TestTheSourceLauncherDoesNotWriteTheKeyStampItself: writing ~/.local/state/yolo/fork-keys/<bin>
+// is capture-materialize's last act on success, never the shell launcher's.
+func TestTheSourceLauncherDoesNotWriteTheKeyStampItself(t *testing.T) {
+	home, launcher, fakeBin, argvLog := forkLauncher(t, `{"pi":{"key":"k1"}}`)
+	body := `#!/bin/bash
+key=""
+verify=0
+for a in "$@"; do
+    case "$a" in
+        --key=*) key="${a#--key=}" ;;
+        --verify-installed) verify=1 ;;
+    esac
+done
+if [ "$verify" = "1" ]; then
+    grep -Fq "FORK_BUILD_RAN $key" "$HOME/.local/bin/pi"
+    exit $?
+fi
+printf '%s\n' "$*" >> ` + shq(argvLog) + `
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/bash\necho FORK_BUILD_RAN %s\n' "$key" > "$HOME/.local/bin/pi"
+chmod +x "$HOME/.local/bin/pi"
+`
+	if err := os.WriteFile(filepath.Join(fakeBin, "yolo"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, rc := runForkLauncher(t, home, launcher, fakeBin)
+	if rc != 0 || !strings.Contains(out, "FORK_BUILD_RAN k1") {
+		t.Fatalf("rc=%d, want k1 run:\n%s", rc, out)
+	}
+	stamp := filepath.Join(home, ".local", "state", "yolo", "fork-keys", "pi")
+	if _, err := os.Stat(stamp); !os.IsNotExist(err) {
+		t.Errorf("shell launcher wrote key stamp itself instead of leaving it to capture-materialize: stat err = %v", err)
 	}
 }
 
