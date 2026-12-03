@@ -10,6 +10,39 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-03
+
+Startup tracing now captures every launch process end to end, workspaces can select shipped packs, and jailed agents support clipboard image paste and workspace history.
+
+### Added
+
+**Collect and export startup traces across every launch process.** When performance recording is on (`--timing`, `--verbose`, `YOLO_TIMING=1`, or `perf_logging = true`), yolo records launcher, keeper, host-service, and jail-entrypoint spans in the host log store. Inspect retained launches with `yolo trace list` and `yolo trace show`, or write Chrome trace-event and OTLP JSON with `yolo trace export`. No launch sends traces over the network unless you pass `--otlp-endpoint` to `yolo trace export`. See [perf-logging](docs/reference/perf-logging.md).
+
+**Select shipped packs from a workspace.** A workspace config can list bare shipped pack names in `packs` so a repository asks for the tools it expects. Your user config remains in charge and can veto or restrict workspace-selected packs with `workspace_packs`.
+
+**Paste clipboard images into jailed agents.** On Linux and macOS, the terminal proxy forwards Ctrl+V clipboard images into the jail so agents can inspect screenshots directly.
+
+**Inspect recent workspace events with `yolo history`.** View approval requests, config changes, and launches for a workspace in one place. A built-in `explaining-what-happened` skill teaches agents to check `yolo history` before answering what changed or why a command was refused.
+
+**Deliver private Homebrew tap programs, root plugins, and herdr approvals.** Packs can declare private Homebrew tap binaries that yolo verifies on the host before mounting them read-only into a jail, as well as root-level agent plugins. An interactive approval picker and a new `herdr` pack streamline managing pending requests.
+
+**Bridge Copilot and oh-omp to AWS Bedrock with enforced model lists.** The `bedrock` pack automatically joins `wire-bridge` when Copilot or oh-omp is selected, enforces narrowed model lists inside the AWS STS session policy, and includes an AgentCore web search MCP preset.
+
+### Changed
+
+- **GitHub and Git brokers evaluate scoped repository grants and cells.** GitHub reads and writes now check per-repository grants and cell ceilings, and credentialed Git fetches ask for approval before spawning host SSH without blocking public clones.
+- **Broker scope-change prompts show readable grant differences.** When an installed pack updates a broker declaration, the approval prompt lists the changed grants and rules instead of raw SHA-256 hashes.
+- **User config can share managed host credentials or forbid host launches.** Set `host_shared_credentials = true` to expose managed credential views during `yolo host`, or set `forbid_host = true` to disable host launches on a machine.
+- **Shipped agent packs expose named slots.** Agent packs now declare `[[exposes]]` slots for briefings, skills, and config surfaces and inherit a pack-level `agent` field across their contributions.
+
+### Fixed
+
+- Unified home adoption removes emptied subdirectories and identical duplicate files cleanly so resuming a session no longer fails on leftover paths.
+- `yolo pack remove` updates the exact user-scope file and entry where a pack was declared, including `config.d` fragments and scoped pack tables.
+- `yolo host apply` dry runs no longer write state files to disk.
+- Waiting sessions finish booting even if the starting terminal tab closes before the jail is ready.
+- macOS fork builds honor `node_floor`, and macOS guest launches compose their homes into the unified workspace home.
+
 ## [0.20.1] - 2026-11-25
 
 Git pushes keep their permission when a selected pack is missing, a linked config file stays linked through a migration, and slow launch steps now say what they are doing.
