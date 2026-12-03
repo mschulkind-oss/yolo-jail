@@ -1,0 +1,4 @@
+go test fuzz v1
+string("/x/../chat/completions")
+string("{\"model\":\"a\",\"Model\":\"b\"}")
+string("nobody")

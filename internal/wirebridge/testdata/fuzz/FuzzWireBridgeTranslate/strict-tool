@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"model\":\"m\",\"tools\":[{\"name\":\"t\",\"strict\":true,\"input_schema\":{\"type\":\"object\"}}],\"strict\":true,\"messages\":[]}")

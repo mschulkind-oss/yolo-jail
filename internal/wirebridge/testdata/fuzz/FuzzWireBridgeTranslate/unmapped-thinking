@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"model\":\"m\",\"stream\":true,\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":2048},\"x\":1,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}")

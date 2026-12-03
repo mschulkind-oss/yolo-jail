@@ -1,0 +1,4 @@
+go test fuzz v1
+string("/a%3Fb#c")
+string("{}")
+string("")
