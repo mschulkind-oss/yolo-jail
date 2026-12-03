@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -27,6 +28,16 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 )
+
+var launchInputCleanups sync.WaitGroup
+
+// WaitForLaunchInputCleanups waits for any asynchronous per-launch input cleanup
+// goroutines (such as those waiting on a detached host daemon to exit) to finish.
+// Tests that tear down a temporary HOME after a detached host service run register
+// this cleanup before TempDir removal so RemoveAll cannot race with lock creation.
+func WaitForLaunchInputCleanups() {
+	launchInputCleanups.Wait()
+}
 
 // loopholeDaemon is a host-side service this jail can reach.
 //
@@ -652,7 +663,9 @@ func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cf
 				}
 			} else {
 				exited, unknown := h.inputExited, h.inputUnknown
+				launchInputCleanups.Add(1)
 				go func() {
+					defer launchInputCleanups.Done()
 					select {
 					case <-exited:
 						cleanup()

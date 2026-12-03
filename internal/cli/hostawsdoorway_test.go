@@ -37,6 +37,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/launchservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
@@ -162,6 +163,10 @@ func runDoorwayLaunchAfter(t *testing.T, cfg string, shell map[string]string, fl
 	agent string, before func()) doorwayLaunch {
 	t.Helper()
 	home := hostGateHome(t, cfg, shell)
+	// aws-auth declares detach=true, so hostMain SIGTERMs it and returns while
+	// its async launch-input cleanup goroutine waits on daemon exit. Wait for
+	// that cleanup to finish before home's t.TempDir() RemoveAll runs (LIFO).
+	t.Cleanup(run.WaitForLaunchInputCleanups)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	for _, k := range []string{"AWS_PROFILE", "AWS_BEARER_TOKEN_BEDROCK", "AWS_SESSION_TOKEN",
 		"AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",

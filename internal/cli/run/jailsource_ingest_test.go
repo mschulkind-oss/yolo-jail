@@ -282,14 +282,21 @@ func TestJailSourceRefreshStaleShortenedReplacedAndNoLeaks(t *testing.T) {
 		t.Fatal("last good snapshot was not preserved after shortening")
 	}
 
-	// Replacing the file with a new inode also stays stale.
+	// Replacing the file with a new inode also stays stale. Write a sibling file
+	// first and rename it over p2 while p2 still exists so POSIX guarantees a
+	// distinct inode (removing p2 first can reuse the same inode on tmpfs/ext4).
 	_, claim2, traceID2, base2 := newTestTraceClaim(t)
 	ws2 := makeTestWorkspace(t, base2, "ws2")
 	src2, _ := registerJailTraceSource(claim2, traceID2, ws2, "podman-self", "podman", "home", true, "1111111111111111", nil)
 	p2 := writeWorkspaceJailSource(t, ws2, src2.SourceRel, goodRow)
 	_ = refreshJailTraceSources(claim2, traceID2, 0)
-	_ = os.Remove(p2)
-	writeWorkspaceJailSource(t, ws2, src2.SourceRel, goodRow+goodRow)
+	p2New := p2 + ".replacement"
+	if err := os.WriteFile(p2New, []byte(goodRow+goodRow), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(p2New, p2); err != nil {
+		t.Fatal(err)
+	}
 	resRep := refreshJailTraceSources(claim2, traceID2, 0)
 	if resRep.Updated || resRep.Diagnostics[diagSourceReplaced] == 0 {
 		t.Fatalf("expected replaced diagnostic, got %+v", resRep)

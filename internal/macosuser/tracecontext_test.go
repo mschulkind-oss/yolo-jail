@@ -60,7 +60,10 @@ func TestTraceContextLivesInSessionAndDaemonEnvFilesNotOrdinaryEnv(t *testing.T)
 			t.Errorf("MacosSandboxEnv forwarded ambient %s into sandbox env", jailtrace.Env)
 		}
 
-		ws := t.TempDir()
+		ws, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
 		var out bytes.Buffer
 		deps.Out = &out
 		written := map[string]string{}
@@ -116,7 +119,10 @@ func TestTraceContextLivesInSessionAndDaemonEnvFilesNotOrdinaryEnv(t *testing.T)
 	t.Run("RunMacosUser writes explicit TraceContext into session and daemon env files", func(t *testing.T) {
 		var rec []string
 		deps := mockDeps(&rec)
-		ws := t.TempDir()
+		ws, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
 		var out bytes.Buffer
 		deps.Out = &out
 		deps.RunWithProxy = func([]string) int { return 0 }
