@@ -2247,7 +2247,7 @@ _drop_lock() {
 # WHERE the versions live is the pack's to declare (VERSIONS_DIR): claude keeps them in
 # ~/.local/share/claude/versions, codex in ~/.codex/packages/standalone/releases. Before the
 # directory was declared the prune looked in the first shape only, so it never saw one codex
-# release (docs/design/agent-directory-map.md, Appendix B).
+# release (docs/reference/agent-directory-map.md, Survey defects).
 #
 # IT NEEDS NO STORE, NO ORACLE AND NO ENUMERATION, and that is a property of the tree
 # rather than a policy: the referrer set for $VERSIONS_DIR/* is ONE symlink chain from

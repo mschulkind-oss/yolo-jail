@@ -124,7 +124,7 @@ another writer holds it.
 relative, and absent it is `~/.local/share/<bin>/versions`, claude's layout. Codex declares
 `.codex/packages/standalone/releases`. Before the field existed the prune looked only in the default
 place and never saw a codex release, so superseded ones accumulated: three, 1.2 GiB, in one
-workspace ([`agent-directory-map.md`](../design/agent-directory-map.md#appendix-b-defects-the-surveys-found-that-the-map-does-not-fix)).
+workspace ([`agent-directory-map.md`](agent-directory-map.md#survey-defects)).
 
 It needs **no store, no oracle and no enumeration**, and that is a property of the tree rather than
 a policy: the referrer set for the version directory's entries is one symlink chain from

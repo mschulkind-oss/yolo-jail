@@ -12,7 +12,7 @@ import (
 
 // THE BUILT-IN configuring-the-jail SKILL NAMES WHERE PI'S JAIL STATE LIVES ON THE HOST, and it
 // named `<workspace>/.yolo/state/pi`, a directory no launch makes
-// (docs/design/agent-directory-map.md Appendix B). The skill is staged into every jail, so that
+// (docs/reference/agent-directory-map.md, Survey defects). The skill is staged into every jail, so that
 // path is one an agent repeats to its human.
 //
 // The expected path is read off the launch itself rather than retyped: the podman bind whose

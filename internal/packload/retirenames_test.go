@@ -12,7 +12,7 @@ import (
 // surface runs it after every write, so a name that the agent, one of its extensions or the
 // user can also write is a file yolo deletes at every boot. That shipped: the pi pack retired
 // `mcp.json` after moving its own render to `mcp-adapter.json`, and deleted the copy
-// pi-subagents reads (docs/design/agent-directory-map.md, Appendix B).
+// pi-subagents reads (docs/reference/agent-directory-map.md, Survey defects).
 //
 // retireIfMatchesRender is where such a name goes instead: it deletes a file only while it
 // holds exactly the surface's own render, so nobody else's content can be in it. Its names

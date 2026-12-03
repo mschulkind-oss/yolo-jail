@@ -33,7 +33,7 @@ type ProjectedSurface struct {
 
 // PackProjection is the shared, pack-set-parameterized projection of pack declarations used by
 // both basehome (over the shipped pack union) and internal/dirmap (over the selected packs,
-// filtered by the notch's field set; docs/design/agent-directory-map.md AM-D14).
+// filtered by the notch's field set; docs/reference/agent-directory-map.md AM-D14).
 type PackProjection struct {
 	Hooks        []ProjectedHook
 	ContentDests []ProjectedContent

@@ -262,7 +262,7 @@ func TestBashrcPathMatchesBootPathOrder(t *testing.T) {
 
 // TestBashrcExportsNoAgentsVariable: core's .bashrc exported PI_TELEMETRY=0 in every jail, pi
 // selected or not. It is pi's variable, so the pi pack's `env` sets it now, and the shell core
-// writes names no agent (docs/design/agent-directory-map.md Appendix B).
+// writes names no agent (docs/reference/agent-directory-map.md, Survey defects).
 func TestBashrcExportsNoAgentsVariable(t *testing.T) {
 	rc := Bashrc(NewEnv(map[string]string{"JAIL_HOME": "/home/agent"}))
 	if strings.Contains(rc, "PI_TELEMETRY") {

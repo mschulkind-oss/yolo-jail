@@ -242,6 +242,13 @@ The early refusals — an `agents` selector naming nobody, a doubly-owned surfac
 twice, a declined loss confirmation — each already end in their own result sentence naming that
 nothing was written. A second verdict there would be a second sentence about one outcome.
 
+**Agent directory map findings** (`In your agent directories:`, emitted after the verdict block by
+`reportHostApplyAgentDirectories` in `internal/cli/hostdirmap.go` and carried in `--format json` as
+`AgentDirectoryFindings`) are also outside the verdict: they report dangling links, wrong types,
+shadows, relocations and new unexplained entries (capped at 5 per root) as observations only and
+never change the verdict token or exit code
+([`agent-directory-map.md`](agent-directory-map.md#each-verb), [AM-D24](agent-directory-map.md#AM-D24)).
+
 ### The counts
 
 Each count is chosen by P6 — the unit the reader cares about, not the loop count.

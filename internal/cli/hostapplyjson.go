@@ -100,7 +100,7 @@ type hostApplyDoc struct {
 	// what an --assert would do about it, and every entry an --assert would remove.
 	HostFloor []hostApplyDocFloorEntry `json:"host_floor"`
 	// AgentDirectories carries visible directory-map findings from the post-verdict pass
-	// (docs/design/agent-directory-map.md §4.2). Never alters the verdict or exit code.
+	// (docs/reference/agent-directory-map.md, Each verb). Never alters the verdict or exit code.
 	AgentDirectories []dirmap.Finding `json:"agent_directories,omitempty"`
 }
 

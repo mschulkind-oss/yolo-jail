@@ -96,7 +96,7 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 
 ### B. The merge row waiting on a ruling
 
-#### 13. Does the agent-directory map absorb the "trapped dotfile" diagnostics? ([OQ-AM8](../design/agent-directory-map.md#OQ-AM8))
+#### 13. Does the agent-directory map absorb the "trapped dotfile" diagnostics? ([OQ-AM8](../reference/agent-directory-map.md#OQ-AM8))
 - **Why:** two docs propose a way to warn when a file such as pi's `APPEND_SYSTEM.md` has no effect in the jail: [the design](../design/pack-declared-file-diagnostics.md) and [its plan](../design/pack-declared-file-diagnostics-plan.md). The agent-directory map already classifies every path in an agent's directory and can carry a per-entry note.
 - **Options:** A, a trap is a map entry with a note; the two docs are superseded and their three questions close. B, keep both kinds, so two declarations name the same paths.
 - **My opinion:** A. This can be ruled alone, ahead of the map's other nine questions. Once ruled, move the motivating examples into the map doc and delete both small docs.

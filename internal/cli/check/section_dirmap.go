@@ -12,9 +12,9 @@ import (
 )
 
 // sectionAgentDirectories evaluates every selected pack's `directory` map at this notch — host
-// or in-jail (docs/design/agent-directory-map.md §4.2, AM-D26) — and reports findings as WARN
+// or in-jail (docs/reference/agent-directory-map.md, Each verb, AM-D26) — and reports findings as WARN
 // rows. It never changes the exit code (AM-D24), never opens files (P2), and never reads or
-// writes the host seen record (§4.5).
+// writes the host seen record (Print-when-new).
 func (o *Options) sectionAgentDirectories(r *reporter) {
 	if !o.selectedPacksKnown || len(o.selectedPacks) == 0 {
 		return

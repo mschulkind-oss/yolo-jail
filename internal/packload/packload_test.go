@@ -52,7 +52,7 @@ func TestEmbeddedPackSurfacesDecode(t *testing.T) {
 	// pi's model-lists is the data file its model-lists extension registers under an `only`:
 	// the same doc's MM-D6; oh-omp's settings is the config.yml whose enabledModels scopes an
 	// `only`, the same doc's MM-D8;
-	// pi's subagents-mcp is the MCP file pi-subagents reads: agent-directory-map.md AM-R2;
+	// pi's subagents-mcp is the MCP file pi-subagents reads: docs/reference/agent-directory-map.md AM-R2;
 	// copilot's settings is where copilot 1.0.35+ keeps the footer default it would otherwise
 	// move out of config.json: model-lists-and-pickers.md §14.2; codex's model-list is the
 	// list its launcher writes codex's model menu from: the same doc's MM-D9 and MM-D22;

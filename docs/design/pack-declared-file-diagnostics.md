@@ -9,22 +9,22 @@ vantage:
 stage: SUPERSEDED
 next: "Nothing: absorbed into agent-directory-map.md by designer decision AM-D28 (OQ-AM8, reversible by the owner)"
 depends-on:
-  - agent-directory-map.md#OQ-AM8
+  - ../reference/agent-directory-map.md#OQ-AM8
 ---
 
 # Pack-declared file diagnostics: detecting bypassed dotfiles without core agent knowledge
 
-**Status:** 2026-12-02. **Superseded** by [`agent-directory-map.md`](agent-directory-map.md) under
-designer decision [`AM-D28`](agent-directory-map.md#AM-D28) (settling
-[`OQ-AM8`](agent-directory-map.md#OQ-AM8), reversible by the owner). Nothing was built from this
+**Status:** 2026-12-02. **Superseded** by [`agent-directory-map.md`](../reference/agent-directory-map.md) under
+designer decision [`AM-D28`](../reference/agent-directory-map.md#AM-D28) (settling
+[`OQ-AM8`](../reference/agent-directory-map.md#OQ-AM8), reversible by the owner). Nothing was built from this
 doc (`internal/packdecl/kinds.go` has neither `traps` nor `self_check`). Its three open questions
-([`OQ-1`](#oq-1)–[`OQ-3`](#oq-3)) are closed into [`agent-directory-map.md`](agent-directory-map.md).
+([`OQ-1`](#oq-1)–[`OQ-3`](#oq-3)) are closed into [`agent-directory-map.md`](../reference/agent-directory-map.md).
 
 > **In short.** Packs should declare known bypassed or inert host dotfiles as pure data so `yolo check` can warn on them without core ever knowing an agent's name or dotfile layout.
 
-**Needs your ruling:** None. Superseded by [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28).
+**Needs your ruling:** None. Superseded by [`agent-directory-map.md#AM-D28`](../reference/agent-directory-map.md#AM-D28).
 
-**Reads with:** [`agent-directory-map.md`](agent-directory-map.md) (the live authority, whose [`AM-D28`](agent-directory-map.md#AM-D28) absorbs traps as map entries with a `note`),
+**Reads with:** [`agent-directory-map.md`](../reference/agent-directory-map.md) (the live authority, whose [`AM-D28`](../reference/agent-directory-map.md#AM-D28) absorbs traps as map entries with a `note`),
 [`pack-declared-file-diagnostics-plan.md`](pack-declared-file-diagnostics-plan.md) (the companion seed, superseded alongside this doc),
 [`../reference/pack-system.md`](../reference/pack-system.md) (what a pack declares),
 [`../reference/agent-briefings.md`](../reference/agent-briefings.md) (the supported paths for agent instructions),
@@ -74,7 +74,7 @@ Core has no agent registry and no knowledge of Pi, Claude, Codex, or their propr
 - **No launch gating.** A trap finding is always advisory (`warn` or `note`); it never blocks a jail launch, `yolo host apply`, or `yolo check` exit status.
 - **No unselected-pack scanning.** Only selected packs contribute trap rules; an empty pack selection emits nothing.
 - **No content inspection under Approach A.** Declarative traps check path presence only (`exists` / `not_exists`), never file contents or symlink targets.
-- **No second parallel system if `agent-directory-map` absorbs traps.** If [`OQ-AM8`](agent-directory-map.md#OQ-AM8) rules to fold traps into [`agent-directory-map.md`](agent-directory-map.md)'s `directory` contribution, this design is superseded rather than built beside it.
+- **No second parallel system if `agent-directory-map` absorbs traps.** If [`OQ-AM8`](../reference/agent-directory-map.md#OQ-AM8) rules to fold traps into [`agent-directory-map.md`](../reference/agent-directory-map.md)'s `directory` contribution, this design is superseded rather than built beside it.
 
 ---
 
@@ -129,13 +129,13 @@ So the comparison in [§4](#4-evaluation-of-alternatives) is new-kind versus new
 | **Extensibility** | Path-presence conditions (`exists`, `not_exists`) | Arbitrary logic (content inspection, external probes) |
 | **Security** | Safe to evaluate without running pack code | Executes pack code; needs an origin gate |
 | **New vocabulary** | One new contribution kind | One new contribution kind, plus execution seam and origin gate |
-| **Verdict (designer proposal)** | **Recommended** (pending [`OQ-1`](#oq-1) and [`OQ-AM8`](agent-directory-map.md#OQ-AM8)) | Rejected as overkill for dotfile-existence checks |
+| **Verdict (designer proposal)** | **Recommended** (pending [`OQ-1`](#oq-1) and [`OQ-AM8`](../reference/agent-directory-map.md#OQ-AM8)) | Rejected as overkill for dotfile-existence checks |
 
 ---
 
 ## 5. Behavioral Specification
 
-The contract below specifies Approach A (the designer's recommended mechanism; superseded by [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28)).
+The contract below specifies Approach A (the designer's recommended mechanism; superseded by [`agent-directory-map.md#AM-D28`](../reference/agent-directory-map.md#AM-D28)).
 
 ### 5.1 Pure Planning vs. Effectful Evaluation
 
@@ -163,7 +163,7 @@ The contract below specifies Approach A (the designer's recommended mechanism; s
 
 ### 5.3 What Done Looks Like
 
-If built as a standalone mechanism (i.e. if [`OQ-AM8`](agent-directory-map.md#OQ-AM8) does not absorb it):
+If built as a standalone mechanism (i.e. if [`OQ-AM8`](../reference/agent-directory-map.md#OQ-AM8) does not absorb it):
 
 1. On a host with `pi` selected and `~/.pi/agent/APPEND_SYSTEM.md` present, `yolo check` prints a warning naming `~/.pi/agent/APPEND_SYSTEM.md` and its canonical replacement (`[[briefing]]` with `to = "pi/briefing"` or `~/.pi/agent/AGENTS.md`), without modifying the file.
 2. When `pi` is not selected, or `~/.pi/agent/APPEND_SYSTEM.md` is absent, `yolo check` prints no trap section.
@@ -174,9 +174,9 @@ If built as a standalone mechanism (i.e. if [`OQ-AM8`](agent-directory-map.md#OQ
 
 ## 6. Open Questions
 
-None. All three questions closed on 2026-12-02 into [`agent-directory-map.md`](agent-directory-map.md)
-under designer decision [`AM-D28`](agent-directory-map.md#AM-D28) (settling
-[`OQ-AM8`](agent-directory-map.md#OQ-AM8), reversible by the owner).
+None. All three questions closed on 2026-12-02 into [`agent-directory-map.md`](../reference/agent-directory-map.md)
+under designer decision [`AM-D28`](../reference/agent-directory-map.md#AM-D28) (settling
+[`OQ-AM8`](../reference/agent-directory-map.md#OQ-AM8), reversible by the owner).
 
 ---
 
@@ -184,6 +184,6 @@ under designer decision [`AM-D28`](agent-directory-map.md#AM-D28) (settling
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="decision-ledger"></a><a id="oq-1"></a>[`OQ-1`](#oq-1) | *Closed into [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28) (designer decision, 2026-12-02, reversible by the owner).* Declarative data in `pack.toml`, as entries with a `note` under the `directory` kind (no separate `traps` or `self_check` kind) | 2026-12-02 | [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28) | — |
-| <a id="oq-2"></a>[`OQ-2`](#oq-2) | *Closed into [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28) (designer decision, 2026-12-02, reversible by the owner).* Evaluated in `yolo check` (host and in-jail), `yolo host apply`, `yolo host --` preflight, and `yolo pack map` | 2026-12-02 | [`agent-directory-map.md#42-each-verb`](agent-directory-map.md#42-each-verb) | — |
-| <a id="oq-3"></a>[`OQ-3`](#oq-3) | *Closed into [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28) (designer decision, 2026-12-02, reversible by the owner).* Evaluated in the home where the agent runs (host `$HOME`, macos-user sandbox home, or in-jail `/home/agent`), never host-side over a container jail's sidecar | 2026-12-02 | [`agent-directory-map.md#41-where-the-map-is-evaluated`](agent-directory-map.md#41-where-the-map-is-evaluated) | — |
+| <a id="decision-ledger"></a><a id="oq-1"></a>[`OQ-1`](#oq-1) | *Closed into [`agent-directory-map.md#AM-D28`](../reference/agent-directory-map.md#AM-D28) (designer decision, 2026-12-02, reversible by the owner).* Declarative data in `pack.toml`, as entries with a `note` under the `directory` kind (no separate `traps` or `self_check` kind) | 2026-12-02 | [`agent-directory-map.md#AM-D28`](../reference/agent-directory-map.md#AM-D28) | — |
+| <a id="oq-2"></a>[`OQ-2`](#oq-2) | *Closed into [`agent-directory-map.md#AM-D28`](../reference/agent-directory-map.md#AM-D28) (designer decision, 2026-12-02, reversible by the owner).* Evaluated in `yolo check` (host and in-jail), `yolo host apply`, `yolo host --` preflight, and `yolo pack map` | 2026-12-02 | [`agent-directory-map.md#each-verb`](../reference/agent-directory-map.md#each-verb) | — |
+| <a id="oq-3"></a>[`OQ-3`](#oq-3) | *Closed into [`agent-directory-map.md#AM-D28`](../reference/agent-directory-map.md#AM-D28) (designer decision, 2026-12-02, reversible by the owner).* Evaluated in the home where the agent runs (host `$HOME`, macos-user sandbox home, or in-jail `/home/agent`), never host-side over a container jail's sidecar | 2026-12-02 | [`agent-directory-map.md#where-the-map-is-evaluated`](../reference/agent-directory-map.md#where-the-map-is-evaluated) | — |

@@ -1,6 +1,7 @@
 package integration
 
-// hostsourceunread_test.go is docs/design/agent-directory-map.md §6.5 item 2 in a real launch:
+// hostsourceunread_test.go exercises the jail-launch dangling-source notice
+// (docs/reference/agent-directory-map.md, AM-D19) in a real launch:
 // on a home where a dotfiles manager left ~/.pi/agent/settings.json as a link into a deleted
 // ~/.dotfiles/pi, a jail launch prints one line naming the link and its target, and the jail
 // still starts. The unit tests (internal/cli/run/hostsourceunread_test.go) drive the assembler
@@ -8,7 +9,7 @@ package integration
 // container starting with the source left unmounted.
 //
 // The same launch carries pi's PI_TELEMETRY, which moved from core's argv into the pi pack's
-// `env` (agent-directory-map.md Appendix B): a non-login `sh -c` is the process that never
+// `env` (docs/reference/agent-directory-map.md, Survey defects): a non-login `sh -c` is the process that never
 // sources .bashrc, so it sees the variable only through the env file the entrypoint exports.
 //
 // The briefing half (`after: "host:.pi/agent/AGENTS.md"`) is not asserted here: in a jail the

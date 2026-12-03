@@ -1,6 +1,6 @@
 package dirmap
 
-// Package dirmap evaluates pack-declared agent directory maps (docs/design/agent-directory-map.md).
+// Package dirmap evaluates pack-declared agent directory maps (docs/reference/agent-directory-map.md).
 //
 // THIS PACKAGE OBSERVES (P2): it lists directories (os.ReadDir), inspects entries (os.Lstat),
 // and — only to classify a symlink — walks its chain via entrypoint.LinkChainEnd /

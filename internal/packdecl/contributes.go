@@ -292,7 +292,7 @@ type Contribution struct {
 	// launcher template is shared by every program, and where a vendor keeps its releases is a
 	// fact about that vendor. Codex keeps them under its own home, and before this field
 	// existed the prune looked in `.local/share/codex/versions`, found nothing, and every
-	// superseded codex release stayed on disk (docs/design/agent-directory-map.md, Appendix B).
+	// superseded codex release stayed on disk (docs/reference/agent-directory-map.md, Survey defects).
 	//
 	// The prune stays a no-op unless `~/.local/bin/<bin>` is a symlink that RESOLVES, through
 	// every link on the way (codex's goes through the vendor's `current` selector), to an entry
@@ -1410,7 +1410,7 @@ type Contribution struct {
 	// is RawMessage).
 	Raw json.RawMessage `json:"config,omitempty"`
 
-	// --- directory: read-only agent directory map (docs/design/agent-directory-map.md) ---
+	// --- directory: read-only agent directory map (docs/reference/agent-directory-map.md) ---
 	// At (declared above) names an owned home-relative root; AddsTo adds entries under
 	// another pack's owned root. MeasuredAgainst records the vendor version the map was
 	// surveyed against. DirectoryClass/DirectoryCredential/DirectoryNote apply to an opaque

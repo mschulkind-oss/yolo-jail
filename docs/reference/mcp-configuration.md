@@ -572,7 +572,7 @@ project's `.pi/mcp.json` only while pi trusts the project (pi 0.99.2,
 second while pi-subagents is selected, and cleans up the file it wrote before pi had a client.
 Each rule below is a surface field in [`packs/pi/pack.toml`](../../packs/pi/pack.toml),
 documented on `manifest.Surface` in [`manifest.go`](../../internal/agentcfg/manifest/manifest.go);
-the rulings are [AM-R1 and AM-R2](../design/agent-directory-map.md#13-decision-ledger).
+the rulings are [AM-R1 and AM-R2](agent-directory-map.md#why-its-this-way).
 
 | File | Read by | What yolo does |
 | :--- | :--- | :--- |

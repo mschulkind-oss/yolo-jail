@@ -226,9 +226,11 @@ or opportunistic filler when higher-milestone lanes are idle.
 34. [What just happened in this jail (`JH-D1`–`JH-D21`)](../reference/jail-history.md#why-its-this-way) —
     built and graduated; live multi-launch observation remains.
 
-35. [Agent directory map (`AM-D1`–`AM-D30`)](../design/agent-directory-map.md#13-decision-ledger) —
-    complete [agent-directory-map-plan.md](../design/agent-directory-map-plan.md) (absorbs superseded
-    [pack-declared-file-diagnostics.md](../design/pack-declared-file-diagnostics.md)).
+35. [Agent directory map (`AM-D1`–`AM-D30`)](../reference/agent-directory-map.md#follow-on-rollout) —
+    `directory` kind, evaluator, all five CLI call sites, and pi's measured map are built and graduated
+    (superseding [pack-declared-file-diagnostics.md](../design/pack-declared-file-diagnostics.md) per
+    [AM-D28](../reference/agent-directory-map.md#AM-D28)); follow-on maps for `opencode`, `claude`,
+    `codex`, `copilot`, `agy`, and `omp` plus `internal/prune/agentlogs.go` retirement remain.
 
 36. [Claude Code's hooks modules and mods management](../research/claude-code-extensions-footer.md#decision-ledger) —
     steps 1–2 built for footer (`CM-D1`–`CM-D3`) and steps 1–3 for
@@ -421,7 +423,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [the via route](../design/wire-bridge-gateway.md#41-how-it-is-built),
     [menus under a model list](../design/model-lists-and-pickers.md#13-build-order-and-what-done-looks-like),
     [a switch in a provider set](../reference/providers.md#active-set-done-conditions),
-    [Copilot's config migration](../design/agent-directory-map.md#74-copilot), [a Kilo session](../reference/providers.md#gateway-provider-packs-openrouter-and-kilo),
+    [Copilot's config migration](../reference/agent-directory-map.md#follow-on-rollout), [a Kilo session](../reference/providers.md#gateway-provider-packs-openrouter-and-kilo),
     [the restart prompt](../reference/attach-skew.md), [whether the plain agy slot delivers the agent](../design/pack-files-for-agent-state.md#52-the-one-check-that-settles-it-and-who-runs-it),
     [pi loading a pack's folder](../reference/pack-system.md#pi-packages), [host Chrome from `yolo host -- claude` and under
     macos-user](../reference/mcp-configuration.md#the-chrome-devtools-pack), [codex, opencode and pi on

@@ -1275,7 +1275,7 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 		"-e", "EDITOR=cat",
 		"-e", "VISUAL=nvim",
 		// No PI_TELEMETRY=0 here any more: it is pi's variable, so the pi pack's `env` sets
-		// it, and core names no agent (docs/design/agent-directory-map.md Appendix B).
+		// it, and core names no agent (docs/reference/agent-directory-map.md, Survey defects).
 		"-e", "PAGER=cat",
 		"-e", "GIT_PAGER=cat",
 	}

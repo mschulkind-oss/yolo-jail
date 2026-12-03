@@ -1,7 +1,7 @@
 package entrypoint
 
 // pi_subagents_mcp_test.go pins the maintainer's ruling of 2026-09-28 on pi-subagents' MCP file
-// (docs/design/agent-directory-map.md, AM-R2), end to end through the boot's own loop
+// (docs/reference/agent-directory-map.md, AM-R2), end to end through the boot's own loop
 // (ConfigurePackSurfaces) over the SHIPPED pi pack, so deleting either the pack's declaration or
 // the render's call site fails a test here: while pi-subagents is in pi's `packages`, the
 // configured MCP servers are also rendered into `~/.config/mcp/mcp.json`, the file pi-subagents

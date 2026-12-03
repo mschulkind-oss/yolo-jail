@@ -473,7 +473,7 @@ func HostFields() FieldSet {
 		// NOT carry over though — see internal/entrypoint/hostfilestree.go.
 		packdecl.KindFiles: true,
 		// directory is a read-only map of an agent's home-relative directory
-		// (docs/design/agent-directory-map.md). It writes nothing and grants nothing, and
+		// (docs/reference/agent-directory-map.md). It writes nothing and grants nothing, and
 		// is evaluated at every notch (check, host apply, host launch preflight, pack map).
 		packdecl.KindDirectory: true,
 	}

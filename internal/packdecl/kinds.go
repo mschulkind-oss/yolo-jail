@@ -395,7 +395,7 @@ const (
 	// review.
 	KindMCP Kind = "mcp"
 	// KindDirectory: a read-only map of an agent's home-relative directory (or single file),
-	// classifying its vendor paths as state, cache or yours (docs/design/agent-directory-map.md).
+	// classifying its vendor paths as state, cache or yours (docs/reference/agent-directory-map.md).
 	// Exclusive per owned root (`at`); another pack may add entries under an owned root via
 	// `adds_to`. Grants nothing, reads no file contents, mounts nothing, and runs nothing.
 	KindDirectory Kind = "directory"
@@ -699,7 +699,7 @@ var footprints = map[Kind]Footprint{
 		// Exclusive per owned root (`at`); `adds_to` carries a per-pack target so multiple
 		// packs can contribute entries under one root without colliding. Never review-worthy:
 		// a directory map observes only (ReadDir/Lstat), reads no file contents, mounts nothing
-		// and runs nothing (docs/design/agent-directory-map.md §5.1).
+		// and runs nothing (docs/reference/agent-directory-map.md, The directory contribution kind).
 		Kind: KindDirectory, Combine: CombineExclusive,
 		Claims:            "a read-only directory map classifying an agent's paths (state, cache, yours)",
 		WorkspaceAdmitted: true,

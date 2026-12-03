@@ -16,7 +16,7 @@ import (
 )
 
 // hostDirMapBudget is the time budget for the `yolo host -- <agent>` directory-map preflight
-// (docs/design/agent-directory-map.md §4.2, AM-D11). On overrun, one line names the skip and
+// (docs/reference/agent-directory-map.md, Each verb, AM-D11). On overrun, one line names the skip and
 // the launch continues.
 var hostDirMapBudget = 250 * time.Millisecond
 
@@ -25,9 +25,9 @@ var hostDirMapBudget = 250 * time.Millisecond
 var hostDirMapNow = time.Now
 
 // reportHostApplyAgentDirectories evaluates selected packs' directory maps after the host apply
-// verdict block (§4.2). It adds the "In your agent directories" group and populates
+// verdict block (Each verb). It adds the "In your agent directories" group and populates
 // survey.AgentDirectoryFindings for `--format json`, reading and updating the host seen record
-// (§4.5). Map findings never change the verdict token or exit code (AM-D24).
+// (Print-when-new). Map findings never change the verdict token or exit code (AM-D24).
 func reportHostApplyAgentDirectories(pr richtext.Printer, home string, packs []*packload.Pack, survey *hostApplySurvey, write bool) {
 	if home == "" || len(packs) == 0 {
 		return
@@ -71,7 +71,7 @@ func reportHostApplyAgentDirectories(pr richtext.Printer, home string, packs []*
 	pr.Printf("  [dim]Inspect with `yolo check` or `yolo pack map <pack>`.[/dim]")
 }
 
-// hostDirMapPreflight runs before the `yolo host -- <agent>` launch gate (§4.2, AM-D11).
+// hostDirMapPreflight runs before the `yolo host -- <agent>` launch gate (Each verb, AM-D11).
 // It evaluates only the roots owned by the pack whose program is bin (plus adds_to entries from
 // other selected packs), prints structural findings and new unexplained entries to errw (which
 // is teed to the launch log), updates the host seen record, and NEVER refuses or blocks.
@@ -137,8 +137,8 @@ func hostDirMapPreflight(errw io.Writer, bin string) {
 }
 
 // writeConfigLSDirMapFooter prints the one-line-per-root footer for `yolo surface ls` /
-// `yolo config ls` when any selected pack's directory map has findings (§4.2), plus a note
-// naming any shadowed surface. Never reads or writes the host seen record (§4.5).
+// `yolo config ls` when any selected pack's directory map has findings (Each verb), plus a note
+// naming any shadowed surface. Never reads or writes the host seen record (Print-when-new).
 func writeConfigLSDirMapFooter(pr richtext.Printer, t configTarget) {
 	home := paths.Home()
 	if home == "" {

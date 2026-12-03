@@ -12,7 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// packMap implements `yolo pack map <pack>` (docs/design/agent-directory-map.md §4.2, AM-D9):
+// packMap implements `yolo pack map <pack>` (docs/reference/agent-directory-map.md, Each verb, AM-D9):
 // the full read-only evaluated directory map at the current notch, ending with a wipe answer.
 // It never opens files, never offers to delete anything, never reads or writes the host seen
 // record, and never exits non-zero for a map finding.

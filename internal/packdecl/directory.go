@@ -1,7 +1,7 @@
 package packdecl
 
 // directory.go declares and validates the `directory` contribution kind (KindDirectory;
-// docs/design/agent-directory-map.md §5).
+// docs/reference/agent-directory-map.md, The directory contribution kind).
 //
 // Each agent pack declares its agent's home-relative directory root(s) and classifies the paths
 // under them as state, cache, or yours. Derived statuses (composed, laid, retired) are never
@@ -17,7 +17,7 @@ import (
 	"strings"
 )
 
-// Declared classes for directory map entries (agent-directory-map.md §3.1).
+// Declared classes for directory map entries (docs/reference/agent-directory-map.md, Declared classes).
 const (
 	DirectoryClassState = "state"
 	DirectoryClassCache = "cache"
@@ -39,7 +39,7 @@ type DirectoryEntry struct {
 
 	// UnknownFields records any keys on an object entry that this build does not know.
 	// Strict validation refuses them; DecodeTolerant reports them in skipped and clears them
-	// so a jail on an older build still boots (agent-directory-map.md §5.5).
+	// so a jail on an older build still boots (docs/reference/agent-directory-map.md, Declaration shape and rules).
 	UnknownFields []string `json:"-"`
 }
 
@@ -125,7 +125,7 @@ func (m *Manifest) DirectoryContributions() []Contribution {
 }
 
 // coreOwnedWholeDirs are directories no pack may claim whole as a directory root
-// (agent-directory-map.md §5.3). A subdirectory of one (e.g. ".config/opencode") is allowed.
+// (docs/reference/agent-directory-map.md, Declaration shape and rules). A subdirectory of one (e.g. ".config/opencode") is allowed.
 var coreOwnedWholeDirs = map[string]bool{
 	".":       true,
 	".config": true,
@@ -291,7 +291,8 @@ func stripDirectoryEntryUnknownFields(contribs []Contribution) []string {
 	return skipped
 }
 
-// validateDirectoryCredentials enforces the one "declared twice" refusal in agent-directory-map.md §5.2:
+// validateDirectoryCredentials enforces the one "declared twice" refusal in
+// docs/reference/agent-directory-map.md (What is derived, and the one "declared twice" refusal):
 // an entry in a pack's `directory` contribution may not set `credential: true` at a path that the
 // SAME pack's `shared_credentials` hook already declares in `from`.
 func (m *Manifest) validateDirectoryCredentials() []string {

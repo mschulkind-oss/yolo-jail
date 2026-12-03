@@ -332,7 +332,7 @@ var knownReleaseBreaks = []knownReleaseBreak{
 		repair: dropKey("update_probes")},
 	// Measured against v0.20.1 on 2026-12-02: pi declares `host_view` on its
 	// `shared_credentials` hook (docs/reference/agent-credentials.md, ULS-D1) and
-	// `[[directory]]` entries for its agent directory map (docs/design/agent-directory-map.md
+	// `[[directory]]` entries for its agent directory map (docs/reference/agent-directory-map.md
 	// AM-D29). v0.20.1's reader skips the hook with an unknown field and skips the unknown
 	// `directory` kind; an old jail keeps its staged tree on attach, and a fresh launch uses
 	// this tree's binaries.
@@ -424,7 +424,7 @@ var knownReleaseBreaks = []knownReleaseBreak{
 	{release: "v0.10.0", pack: "pi", problem: `unknown hook "unshare_directory"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree},
 	// Measured against v0.11.0 on 2026-09-28: pi's surfaces carry the three surface fields of
-	// the maintainer's two MCP rulings (docs/design/agent-directory-map.md AM-R1, AM-R2), which
+	// the maintainer's two MCP rulings (docs/reference/agent-directory-map.md AM-R1, AM-R2), which
 	// v0.11.0's strict surface decoder refuses by name, one per decode.
 	{release: "v0.11.0", pack: "pi", problem: `unknown field "retireIfMatchesRender"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,

@@ -1,7 +1,7 @@
 package run
 
 // hostsourceunread.go is the JAIL-LAUNCH LINE for a host file the launch was declared to read and
-// did not (docs/design/agent-directory-map.md §4.2's "Jail launch (host side)" row, §6.4 item 5):
+// did not (docs/reference/agent-directory-map.md, Each verb "Jail launch (host side)" row, AM-D19):
 // a selected pack's `reads-host` grant or `readsHost` surface (hostFileArgs, buildMacosCtxTree), or
 // a briefing's `after: "host:<path>"` file (refreshJailBriefings). The user's own `host_files`
 // config key is a different mechanism with its own source probe (config.LoadHostFiles).

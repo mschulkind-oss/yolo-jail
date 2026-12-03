@@ -486,8 +486,8 @@ but a table. Nothing downstream sees the wrapper.
   `provider`, and `providers` on `pi/models` and `oh-omp/models`), and `mise`'s `[tools]`. Not declared: `claude/settings`'
   `env` and `modelPicker`, `pi/settings`' `subagents` — and, on purpose, `pi/subagents-mcp` and
   `pi/mcp`, whose files something besides yolo writes
-  ([AM-D16](../design/agent-directory-map.md#AM-D16),
-  [AM-D20](../design/agent-directory-map.md#AM-D20)). `TestShippedDerivesDeclareTheirInFullTables`
+  ([AM-D16](agent-directory-map.md#AM-D16),
+  [AM-D20](agent-directory-map.md#AM-D20)). `TestShippedDerivesDeclareTheirInFullTables`
   pins both halves across two probe worlds; a new producer fails it until someone classifies it.
 - **Version skew is covered in one direction.** Each `derive.lua` reaches the sentinel through a
   local guard, so an entrypoint older than the sentinel runs it unchanged. The reverse is not

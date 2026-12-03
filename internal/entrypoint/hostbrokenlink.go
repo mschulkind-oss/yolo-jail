@@ -33,7 +33,7 @@ package entrypoint
 //
 // THE READ SIDE IS FindDanglingLink, in this file because it takes the same walk up the path
 // (unresolvedLinkOnPath) and along the same chain (linkChainEnd), and a second walker is what
-// docs/design/agent-directory-map.md AM-D5 rules out. A file yolo
+// docs/reference/agent-directory-map.md AM-D5 rules out. A file yolo
 // READS has no write-through exemption: a link to a missing file reads nothing whether or not the
 // target's directory exists. UnreadHostSource builds the whole read-side question on it — a
 // dangling link, a non-regular file, a read error — for both notches.
@@ -140,7 +140,7 @@ func firstLinkOnPath(path string) (link string, info os.FileInfo, found, hadLoop
 // existing symlink, resolving relative targets against each link's directory. ok is false for a
 // proven loop, an unreadable chain, or a chain longer than this bounded inspection permits.
 // Exported so internal/dirmap shares this one chain walker rather than keeping a second copy
-// (docs/design/agent-directory-map.md AM-D5).
+// (docs/reference/agent-directory-map.md AM-D5).
 func LinkChainEnd(link string) (string, bool) {
 	return linkChainEnd(link)
 }

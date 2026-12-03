@@ -8,7 +8,7 @@ package entrypoint
 // layout. Codex's installer (https://chatgpt.com/codex/install.sh) keeps its releases somewhere
 // else entirely, so every superseded codex release stayed on disk. The agent-directory-map
 // survey measured three of them, 1.2 GiB, in one workspace
-// (docs/design/agent-directory-map.md, Appendix B).
+// (docs/reference/agent-directory-map.md, Survey defects).
 //
 // THE LAYOUT, read from the installer and from a real jail's home (2026-09-28):
 //

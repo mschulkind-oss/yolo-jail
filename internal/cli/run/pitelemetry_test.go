@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// PI_TELEMETRY IS PI'S OWN SWITCH, SO THE PI PACK SETS IT (docs/design/agent-directory-map.md
-// Appendix B; AGENTS.md: core knows no agent). Core used to export PI_TELEMETRY=0 on every
+// PI_TELEMETRY IS PI'S OWN SWITCH, SO THE PI PACK SETS IT (docs/reference/agent-directory-map.md,
+// Survey defects; AGENTS.md: core knows no agent). Core used to export PI_TELEMETRY=0 on every
 // container launch, as an `-e` in commonEnvBlock and again in the generated .bashrc, whether or
 // not pi was selected.
 //

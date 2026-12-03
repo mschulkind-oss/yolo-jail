@@ -267,7 +267,7 @@ at = ".pi-shared-git"
 from = ".pi/agent/git"
 hook = "unshare_directory"
 
-# Pi's agent directory map (docs/design/agent-directory-map.md §6.2, AM-D29).
+# Pi's agent directory map (docs/reference/agent-directory-map.md, Pi's shipped map, AM-D29).
 # Derived statuses (composed, laid, retired) and agent/auth.json's credential mark are
 # derived from the contributions above, never restated here.
 [[directory]]

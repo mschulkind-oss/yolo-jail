@@ -2048,7 +2048,7 @@ end)
 -- takes the tools from pi's own client instead, so ~/.config/mcp/mcp.json is the one file every
 -- version reads while the adapter runs them. The surface renders only while pi-subagents is in
 -- pi's packages (its `whenListed`), and never at the host (its `notAtHost`);
--- docs/design/agent-directory-map.md AM-R2 records why this path. Whether it is still needed
+-- docs/reference/agent-directory-map.md AM-R2 records why this path. Whether it is still needed
 -- once pi's own client serves the tools is open (docs/reference/mcp-configuration.md, Unbuilt).
 --
 -- NOT declared in full, like the mcp surface above: the file is a

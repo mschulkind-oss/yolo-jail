@@ -2704,6 +2704,21 @@ with no `ignore` is an **unsupported** agent: nothing changes for it and the lau
 `TestEveryAgentPackDeclaresItsInstructionFiles` requires a declaration from every pack that delivers
 a briefing to an agent. The system is described in [workspace-instruction-files.md](workspace-instruction-files.md).
 
+#### `directory`
+
+Declares an agent's home-relative directory whole (`at` for the owning pack; `adds_to` for another
+pack adding entries under that root) and assigns each path one of three declared classes (`state`,
+`cache`, `yours`) plus optional marks/attributes (`credential`, `transient`, `executes`, `shadows`,
+`relocated_by`, `note`). Grants nothing, reads no file contents, mounts nothing and runs nothing, so
+its `yolo pack footprint` line is never review-worthy.
+
+Derived statuses (`composed`, `laid`, `retired`) are computed per notch from the contributions that
+cause them and refused as unknown classes if written in a map. Declaring `credential = true` on a
+path that the **same pack's** `shared_credentials` hook already names in `from` is refused at load.
+Entries merge across selected packs; class conflicts skip the entry with a warning, and two packs
+claiming `at` on the same root skip that root with a warning — findings never refuse a launch or
+change an exit code. The full reference is [agent-directory-map.md](agent-directory-map.md).
+
 #### `autonomy`
 
 A pack's two permission **postures**: `autonomous` (permission prompts bypassed) and
@@ -3000,7 +3015,7 @@ defaults < host < workspace < config-overlay < config-list < capture-overlay < l
   file without the user's settings. The states that are not a delivery fault compose without it
   and refuse nothing: the user has no such file (a host file that is there and cannot be read,
   such as a symlink to nothing, is not delivered either, and the launch names it in one line:
-  [agent-directory-map.md §4.2](../design/agent-directory-map.md#42-each-verb)), the launch carried no host layers, the launcher
+  [agent-directory-map.md](agent-directory-map.md#each-verb)), the launch carried no host layers, the launcher
   is older than the report, or — since 2026-09-18 — the bytes are LABELLED A RENDER, meaning yolo
   composed them itself and they are a baseline rather than a layer
   ([`config-target-resolution.md`](config-target-resolution.md#the-host-layer--a-staged-copy-a-baseline-or-nothing)).

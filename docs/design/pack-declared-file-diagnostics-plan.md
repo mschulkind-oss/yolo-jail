@@ -19,12 +19,12 @@ depends-on:
 
 **Status:** 2026-12-02 — **superseded** alongside
 [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md) by
-[`agent-directory-map.md`](agent-directory-map.md) ([`AM-D28`](agent-directory-map.md#AM-D28),
+[`agent-directory-map.md`](../reference/agent-directory-map.md) ([`AM-D28`](../reference/agent-directory-map.md#AM-D28),
 designer decision reversible by the owner). Nothing is built.
 
 > **Precedence:** [`pack-declared-file-diagnostics.md`](pack-declared-file-diagnostics.md) leads on all behavioral
 > and architectural decisions. A planner completes this seed against the tree only once the design is accepted
-> (with zero open questions) and not superseded by [`agent-directory-map.md`](agent-directory-map.md).
+> (with zero open questions) and not superseded by [`agent-directory-map.md`](../reference/agent-directory-map.md).
 
 ## 1. Surfaced Starting Points
 
@@ -37,4 +37,4 @@ designer decision reversible by the owner). Nothing is built.
 
 ## 2. Blockers and Decisions
 
-- Closed 2026-12-02: [`OQ-1`](pack-declared-file-diagnostics.md#oq-1), [`OQ-2`](pack-declared-file-diagnostics.md#oq-2), and [`OQ-3`](pack-declared-file-diagnostics.md#oq-3) closed into [`agent-directory-map.md#AM-D28`](agent-directory-map.md#AM-D28) (designer decision, reversible by the owner).
+- Closed 2026-12-02: [`OQ-1`](pack-declared-file-diagnostics.md#oq-1), [`OQ-2`](pack-declared-file-diagnostics.md#oq-2), and [`OQ-3`](pack-declared-file-diagnostics.md#oq-3) closed into [`agent-directory-map.md#AM-D28`](../reference/agent-directory-map.md#AM-D28) (designer decision, reversible by the owner).

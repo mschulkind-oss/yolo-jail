@@ -17,7 +17,7 @@ jail root-plugin delivery `8d0e86bf5`, [MOD-D1](#MOD-D1) manifest-less root-plug
 `--from-plugin` generated-types skip, and [MOD-D3](#MOD-D3) `config-overlay` plugin launch disclosure and
 guide update). [MOD-D2](#MOD-D2) (G5 host plugins seed mount) remains gated on one human live
 relocated-seed session check, and [G6](#g6-an-organization-policy-silently-blocks-the-whole-route) waits on
-[`agent-directory-map.md`](../design/agent-directory-map.md#AM-D28). The maintainer asked: *"Is there
+[`agent-directory-map.md`](../reference/agent-directory-map.md#AM-D28). The maintainer asked: *"Is there
 anything we need to add to make the Claude Code mods easier to install and manage, similarly to how we did
 something for pi extensions?"*
 
@@ -343,13 +343,13 @@ say so.
 the host, sets an allowlist without the skills-folder entry, say that yolo's plugins will not load, and that the
 organization's admin is who can change it.
 
-- **Cost:** small, once packs can declare such a check at all. That waits on building the `directory` kind from
-  [the agent directory map](../design/agent-directory-map.md) (whose [AM-D28](../design/agent-directory-map.md#AM-D28)
-  absorbed [pack-declared file diagnostics](../design/pack-declared-file-diagnostics.md), now superseded).
+- **Cost:** small, once packs can declare such a check at all. The `directory` kind shipped in
+  [the agent directory map](../reference/agent-directory-map.md) (whose [AM-D28](../reference/agent-directory-map.md#AM-D28)
+  absorbed [pack-declared file diagnostics](../design/pack-declared-file-diagnostics.md), now superseded); G6 waits on the `claude` map slice.
 - **Rejected: switching to `CLAUDE_CODE_PLUGIN_DIRS`**, which an allowlist does not cover
   ([plan for what managed settings can't enforce](https://code.claude.com/docs/en/plugins/org#plan-for-what-managed-settings-cant-enforce)).
   Choosing a route because a policy misses it works against the organization's stated choice.
-- **Verdict: build once [the agent directory map](../design/agent-directory-map.md) ships; until then [`claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md) names it.**
+- **Verdict: build with the `claude` map slice of [the agent directory map](../reference/agent-directory-map.md#follow-on-rollout); until then [`claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md) names it.**
 
 ### G7. A mod's saved state is per workspace
 
@@ -425,8 +425,7 @@ Build order:
    [overlayplugindisclosure_test.go](../../internal/cli/run/overlayplugindisclosure_test.go) and the
    unsuppressibility guard in [packloopholes_test.go](../../internal/cli/run/packloopholes_test.go)), and
    [`claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md) documents both routes.
-7. **G6, the policy notice**, once [`agent-directory-map.md`](../design/agent-directory-map.md#AM-D28)
-   ships its `directory` kind and `claude` map.
+7. **G6, the policy notice**, with the `claude` map slice of [`agent-directory-map.md`](../reference/agent-directory-map.md#AM-D28).
 
 Not now: G7, G8 and G9, each named on the guide page instead.
 

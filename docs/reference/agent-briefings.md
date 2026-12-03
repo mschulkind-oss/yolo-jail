@@ -150,7 +150,7 @@ one that holds only whitespace composes as no user prose, so it adds no rule. On
 and cannot be read is left out with one launch line naming it, and the briefing composes without
 it: a symlink to nothing (the file's own link or a link on a
 directory above it, named with its target), something that is not a regular file, or a read that
-fails ([agent-directory-map.md §4.2](../design/agent-directory-map.md#42-each-verb)).
+fails ([agent-directory-map.md](agent-directory-map.md#each-verb)).
 
 > [!WARNING]
 > **The jail must not read yolo's own host output back in.** Once `yolo host apply` made the

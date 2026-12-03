@@ -200,7 +200,7 @@ type Surface struct {
 	// take anything a later boot would want. Shipped use: the pi pack's `mcp` surface, whose
 	// render moved from `~/.pi/agent/mcp.json` to `mcp-adapter.json` in 0.11.0 and back to
 	// `mcp.json` once pi had an MCP client of its own, so it now retires yolo's copy in
-	// `mcp-adapter.json` (docs/design/agent-directory-map.md, AM-R1's rule;
+	// `mcp-adapter.json` (docs/reference/agent-directory-map.md, AM-R1's rule;
 	// docs/reference/mcp-configuration.md, Pi's MCP files). A `stateful` surface's file also
 	// holds what its first render adopted and what later boots captured, so on one the render
 	// a copy may match is either value: the file as this boot wrote it, or the same layers

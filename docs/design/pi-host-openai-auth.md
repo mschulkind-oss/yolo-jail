@@ -48,7 +48,7 @@ overrule:** [OQ-1](#decision-ledger) D2 ([PH-D1](#PH-D1)).
 
 **Reads with:** [`notch-convergence.md`](../plans/notch-convergence.md) (NC-D37's host prelaunch rule),
 [`agent-credentials.md`'s OpenAI service](../reference/agent-credentials.md#the-openai-subscription-credential-service) (the one refresh owner, and the pi view it serves),
-[`agent-directory-map.md`](agent-directory-map.md) (`auth.json`'s class and its host column),
+[`agent-directory-map.md`](../reference/agent-directory-map.md) (`auth.json`'s class and its host column),
 [`providers.md`](../reference/providers.md#a-provider-the-agent-has-built-in) (built-in provider catalog layering),
 [`model-lists-and-pickers.md`](model-lists-and-pickers.md) (ML-D3, MM-D23, and
 [OQ-MM5](model-lists-and-pickers.md#16-decision-ledger) on a host `-p`).
@@ -246,7 +246,7 @@ pi auth file is the user's own file at the host"*. Four things stand behind it:
   appears at the host. **That is the design gap this doc fills.**
 - **The directory map classes `auth.json` as state and credential** (*"every provider's login and API
   key"*), and its host column says yolo writes nothing there: *"pi itself persists the broker's view
-  that yolo's extension returns"* ([`agent-directory-map.md`](agent-directory-map.md#62-the-map)). The
+  that yolo's extension returns"* ([`agent-directory-map.md`](../reference/agent-directory-map.md#pis-shipped-map)). The
   map gives no `host_management` mode a write to it.
 - **It protects only the first write.** Once an entry exists, pi refreshes it through yolo's
   `refreshToken` and writes the broker's view back into the same file
@@ -498,7 +498,7 @@ supported forms exist (SOURCED, MEASURED by probe):
 The first draft's option 3 rejected this because pi has no `--auth-path` flag. That is true and does
 not matter: `PI_CODING_AGENT_DIR` relocates pi's whole agent directory, and
 `PI_CODING_AGENT_SESSION_DIR` can keep sessions where they are (SOURCED `$PI/config.js:434-456`; the
-directory map already declares both, [`agent-directory-map.md`](agent-directory-map.md#62-the-map)). Pi has
+directory map already declares both, [`agent-directory-map.md`](../reference/agent-directory-map.md#pis-shipped-map)). Pi has
 no auth-only variable or flag (MEASURED, E1: every `PI_` variable `$PI` reads, and the flag list in
 `$PI/cli/args.js`).
 

@@ -567,7 +567,7 @@ I did not check pi/claude/codex for the same gap; the other researchers' files s
 - It is a plain file, not a keychain.
 - **It is not shared across workspaces.** `packs/opencode/pack.toml` declares no `[[state]]` and no
   `[[hook]]` at all (confirmed by reading the whole manifest). `~/.local/share/opencode` sits under
-  the per-workspace core `.local` overlay (`docs/design/agent-directory-map.md:185-186,715-731`).
+  the per-workspace core `.local` overlay ([`agent-directory-map.md`](../reference/agent-directory-map.md#follow-on-rollout)).
   The model logins (`auth.json`) are **not** machine-shared either, unlike pi, claude, agy and muse.
 
 #### Format (verified)

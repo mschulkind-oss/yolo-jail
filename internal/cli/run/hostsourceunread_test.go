@@ -1,7 +1,7 @@
 package run
 
 // THE JAIL-LAUNCH LINE for a host file a selected pack declared the jail reads and the launch
-// did not (docs/design/agent-directory-map.md §4.2, §6.4 item 5, §6.5 item 2). The incident it
+// did not (docs/reference/agent-directory-map.md, Each verb, AM-D19). The incident it
 // answers: a dotfiles manager left ~/.pi/agent/settings.json as a link into a deleted
 // ~/.dotfiles/pi, and every jail launch composed pi's settings without the user's host layer
 // while saying nothing, because the source probe (isFile, an os.Stat) cannot tell a dangling
