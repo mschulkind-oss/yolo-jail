@@ -30,7 +30,8 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
 
 1. [v0.22 request rulings (Req #34 and Req #25)](../design/v0.22-request-rulings.md) —
    owner rulings needed on two queued `v0.22` requests: diverged `patch/<name>` patch-equivalence vs `PF-D99`
-   (`OQ-R34`) and closing or scoping convergent pack `files` retirement (`OQ-R25`).
+   ([`OQ-R34`](../design/v0.22-request-rulings.md#OQ-R34)) and closing or scoping convergent pack `files` retirement
+   ([`OQ-R25`](../design/v0.22-request-rulings.md#OQ-R25)).
 
 2. [TCB fuzzing — property-based testing of untrusted inputs and security classifiers](../design/tcb-fuzzing.md) —
    owner high-priority addition (2026-12-03): expand Go `testing.F` fuzzing across broker classifiers,
