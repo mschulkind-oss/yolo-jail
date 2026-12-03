@@ -348,8 +348,8 @@ func TestScopedBrokerGateMatchingAndRouteHashMutations(t *testing.T) {
 			}
 			report, err := ScopeChanges(workspace, scopedBrokerGateCheck(workspace, read, declaration))
 			block := strings.Join(report.ScopeBlock, "\n")
-			if err != nil || !report.ScopeChanged || len(report.ScopeCounts) != 0 || strings.Contains(block, "read from") || !strings.Contains(block, loopholedecl.CallBrokerDeclarationHash(declaration)) || !strings.Contains(block, "removed") || !strings.Contains(block, "added") {
-				t.Fatalf("selected %s hash mutation escaped declaration gate: %+v %v", field, report, err)
+			if err != nil || !report.ScopeChanged || len(report.ScopeCounts) != 0 || strings.Contains(block, "read from") || strings.Contains(block, "declaration_sha256=") || !strings.Contains(block, "removed") || !strings.Contains(block, "added") {
+				t.Fatalf("selected %s hash mutation escaped declaration gate or leaked raw hash: %+v %v", field, report, err)
 			}
 		})
 	}
@@ -368,8 +368,8 @@ func TestScopedBrokerGateCombinedAndRootWithdrawal(t *testing.T) {
 	declaration.Cells[0].MaxFor = "1h"
 	report, err := ScopeChanges(workspace, scopedBrokerGateCheck(workspace, read, declaration))
 	block := strings.Join(report.ScopeBlock, "\n")
-	if err != nil || !report.ScopeChanged || len(report.ScopeCounts) != 1 || !strings.Contains(block, "read from yolo-jail.toml") || !strings.Contains(block, "team:beta") || !strings.Contains(block, "declaration_sha256=") {
-		t.Fatalf("combined gate lost scope/declaration: %+v %v", report, err)
+	if err != nil || !report.ScopeChanged || len(report.ScopeCounts) != 1 || !strings.Contains(block, "read from yolo-jail.toml") || !strings.Contains(block, "team:beta") || strings.Contains(block, "declaration_sha256=") || !strings.Contains(block, "max_for=1h") {
+		t.Fatalf("combined gate lost scope/declaration or leaked raw hash: %+v %v", report, err)
 	}
 	write(t, filepath.Join(workspace, "yolo-jail.toml"), "")
 	read, err = ReadWorkspaceForGate(workspace)
@@ -427,7 +427,66 @@ func TestScopedBrokerGateNativeReadCapChangesDeclaration(t *testing.T) {
 	broker.Brokered.ReadMaxFor = "1h"
 	report, err := ScopeChanges(h.ws, NewScopeCheck(h.ws, []ScopeBroker{broker}, read))
 	block := strings.Join(report.ScopeBlock, "\n")
-	if err != nil || !report.ScopeChanged || len(report.ScopeCounts) != 0 || strings.Contains(block, "read from") || !strings.Contains(block, loopholedecl.BrokeredDeclarationHash(&broker.Brokered)) {
-		t.Fatalf("selected native hash mutation did not gate: %+v %v", report, err)
+	if err != nil || !report.ScopeChanged || len(report.ScopeCounts) != 0 || strings.Contains(block, "read from") || strings.Contains(block, "declaration_sha256=") || !strings.Contains(block, "read_max_for=1h") {
+		t.Fatalf("selected native declaration change did not show readable diff without raw hash: %+v %v", report, err)
+	}
+}
+
+func TestNativeBrokerDeclarationDiffIsHumanReadableAndHidesRawSHA256(t *testing.T) {
+	h := newBrokeredHost(t)
+	write(t, filepath.Join(h.ws, ".git", "config"), "[remote \"origin\"]\n url = git@github.com:o/r.git\n")
+	write(t, filepath.Join(h.ws, "yolo-jail.toml"), "[requests.github]\nread = true\n")
+	write(t, h.userCfg, `{"brokered":{"github":{"grants":[{"kind":"read","repo":"*"}]}}}`)
+	broker := ScopeBroker{
+		Source:     "github",
+		Label:      "github-broker",
+		RemoteHost: "github.com",
+		Brokered: loopholedecl.Brokered{
+			Source:     "github",
+			RemoteHost: "github.com",
+			Grants:     []string{"create-pr", "runs"},
+		},
+	}
+	read, err := ReadWorkspaceForGate(h.ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := NewScopeCheck(h.ws, []ScopeBroker{broker}, read)
+	if err := RecordApproval(h.ws, read.Config, check); err != nil {
+		t.Fatal(err)
+	}
+
+	// Same declaration hash stored in legacy minimal format (no grant lines) must not re-prompt.
+	record, _, sources, err := readScopeRecords(h.ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record["github.brokered-declaration"] = []string{
+		"native broker: github",
+		"declaration_sha256=" + loopholedecl.BrokeredDeclarationHash(&broker.Brokered),
+	}
+	if err := writeScopeRecords(h.ws, scopeOutcome{next: record, nextSources: sources}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := ScopeChanges(h.ws, NewScopeCheck(h.ws, []ScopeBroker{broker}, read))
+	if err != nil || report.ScopeChanged {
+		t.Fatalf("same-hash legacy native record spuriously re-prompted: %+v %v", report, err)
+	}
+
+	// Re-record enriched format, then add a new grant kind: diff names the grant and hides sha256.
+	if err := RecordApproval(h.ws, read.Config, check); err != nil {
+		t.Fatal(err)
+	}
+	broker.Brokered.Grants = append(broker.Brokered.Grants, "releases", "labels")
+	report, err = ScopeChanges(h.ws, NewScopeCheck(h.ws, []ScopeBroker{broker}, read))
+	block := strings.Join(report.ScopeBlock, "\n")
+	if err != nil || !report.ScopeChanged {
+		t.Fatalf("added grant kinds did not trigger declaration change: %+v %v", report, err)
+	}
+	if strings.Contains(block, "declaration_sha256=") {
+		t.Fatalf("raw sha256 leaked into user prompt:\n%s", block)
+	}
+	if !strings.Contains(block, "+ grant: labels  added") || !strings.Contains(block, "+ grant: releases  added") {
+		t.Fatalf("expected human-readable grant additions in prompt:\n%s", block)
 	}
 }

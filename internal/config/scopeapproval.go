@@ -655,16 +655,27 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 				kind = "native broker"
 			}
 			block = append(block, "selected "+kind+" declaration for "+termsafe.Visible(s.Source)+":")
+			var diffLines []string
 			for _, line := range old[declarationKey] {
+				if isDeclarationHashLine(line) {
+					continue
+				}
 				if !inList(s.Disclosure, line) {
-					block = append(block, "  - "+termsafe.Visible(line)+"  removed")
+					diffLines = append(diffLines, "  - "+termsafe.Visible(line)+"  removed")
 				}
 			}
 			for _, line := range s.Disclosure {
+				if isDeclarationHashLine(line) {
+					continue
+				}
 				if !inList(old[declarationKey], line) {
-					block = append(block, "  + "+termsafe.Visible(line)+"  added")
+					diffLines = append(diffLines, "  + "+termsafe.Visible(line)+"  added")
 				}
 			}
+			if len(diffLines) == 0 {
+				diffLines = append(diffLines, "  ~ broker declaration metadata updated in installed pack (existing workspace grants unchanged)")
+			}
+			block = append(block, diffLines...)
 		}
 		if !changed || len(block) == 0 {
 			continue

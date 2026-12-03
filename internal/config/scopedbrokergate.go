@@ -39,16 +39,60 @@ func nativeDeclarationScope(source *ScopeSource, broker ScopeBroker) {
 	}
 	source.NativeDeclaration = true
 	source.DeclarationRequiresApproval = broker.Brokered.ReadMaxFor != ""
-	source.Disclosure = []string{"native broker: " + broker.Source,
+	disclosure := []string{"native broker: " + broker.Source,
 		"declaration_sha256=" + loopholedecl.BrokeredDeclarationHash(&broker.Brokered)}
-	if broker.Brokered.ReadMaxFor != "" {
-		source.Disclosure = append(source.Disclosure, "read_max_for="+broker.Brokered.ReadMaxFor)
+	grants := slices.Clone(broker.Brokered.Grants)
+	slices.Sort(grants)
+	for _, g := range grants {
+		if g != "" {
+			disclosure = append(disclosure, "grant: "+g)
+		}
 	}
+	if len(broker.Brokered.Cells) > 0 {
+		cellNames := make([]string, 0, len(broker.Brokered.Cells))
+		for _, c := range broker.Brokered.Cells {
+			if c.Name != "" {
+				cellNames = append(cellNames, c.Name)
+			}
+		}
+		slices.Sort(cellNames)
+		for _, name := range cellNames {
+			disclosure = append(disclosure, "cell: "+name)
+		}
+	}
+	if broker.Brokered.UnqualifiedRequests != "" {
+		disclosure = append(disclosure, "unqualified_requests="+broker.Brokered.UnqualifiedRequests)
+	}
+	if broker.Brokered.ReadMaxFor != "" {
+		disclosure = append(disclosure, "read_max_for="+broker.Brokered.ReadMaxFor)
+	}
+	source.Disclosure = disclosure
+}
+
+func isDeclarationHashLine(line string) bool {
+	return strings.HasPrefix(line, "declaration_sha256=") || strings.HasPrefix(line, "http declaration_sha256=")
+}
+
+func declarationHashValue(lines []string) string {
+	for _, line := range lines {
+		if v, ok := strings.CutPrefix(line, "declaration_sha256="); ok && v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func selectedDeclarationChanged(source ScopeSource, previous []string) bool {
 	if source.NativeDeclaration && len(previous) == 0 && !source.DeclarationRequiresApproval {
 		return false
+	}
+	// A native broker's canonical hash covers its entire declaration. If the previously
+	// approved record carries the same hash, enriching human-readable disclosure lines
+	// does not itself re-prompt.
+	if source.NativeDeclaration {
+		if prevHash, curHash := declarationHashValue(previous), declarationHashValue(source.Disclosure); prevHash != "" && prevHash == curHash {
+			return false
+		}
 	}
 	// A legacy call declaration already disclosed its entire body. Adding the
 	// canonical hash does not itself re-prompt or silently rewrite that approval.
