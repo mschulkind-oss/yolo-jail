@@ -488,6 +488,37 @@ No `if` reaches the agent: each one reads a single instruction.
 3. **Re-composition at `yolo config apply`.** Small, and it closes the mid-jail gap for new
    sessions.
 
+## Open questions from current source planning
+
+These two gaps were found while planning against the current source
+([the plan](computed-briefings-plan.md#pending-observable-access-projection-decisions)). They do
+not reopen the three settled rulings above.
+
+1. 💬 **OQ-CBP1: Which repository identity does one remote name expose when it has several URLs?**
+
+   <!-- vantage: question id=OQ-CBP1 -->
+
+   `ReadAllRemotes` retains multiple `url` and `pushurl` values for one name, while the
+   accepted `ctx.access.git.remotes[name]` is one identity. Raw approved associations will be
+   retained; display labels will not be parsed. Safe alternatives are omitting an ambiguous
+   name, or exposing one identity only when all approved URLs normalize to the same identity.
+   Selecting a distinct fetch or push URL silently would prescribe a new finishing behavior.
+
+   **Answer:** Pending; no singleton projection is claimed settled here.
+
+2. 💬 **OQ-CBP2: What happens when access snapshot/store reads fail outside the attach scope-file exception?**
+
+   <!-- vantage: question id=OQ-CBP2 leaning="Fail the invoking composition on snapshot/store-read errors outside the accepted attach scope-file exception; do not publish incomplete facts." -->
+
+   Attach has an explicit unreadable-scope false-source exception. The design does not specify
+   other scope-discovery or working-store failures; hiding them as empty branches could deliver
+   incomplete finishing instructions.
+
+   _Leaning:_ Fail the invoking composition on snapshot/store-read errors outside the accepted
+   attach scope-file exception; do not publish incomplete facts.
+
+   **Answer:** Pending; this proposal is not an owner ruling.
+
 ## Decision Ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |

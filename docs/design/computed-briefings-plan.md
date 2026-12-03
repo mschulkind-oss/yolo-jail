@@ -191,7 +191,7 @@ authority fields. New readers accept version 1 with or without it; older JSON re
 this additive member. Validate its identities against that file's approved scope, not current
 workspace config. Missing metadata reads as an empty remote mapping, never a new host read;
 retain all concrete repositories/grants that can be normalized from the old file. The singleton
-projection alone waits on [the recorded mismatch](#OQ-CBP1).
+projection alone waits on [the recorded mismatch](computed-briefings.md#OQ-CBP1).
 
 **New, proposed:** an error-bearing core carrier of source → approved scope form, concrete
 repository entries, raw remote-name/identity associations, grants, effective allowed kinds,
@@ -276,7 +276,7 @@ parts; filter working entries by `Live`, workspace, approved identity, `WorkingB
 `refs/heads/`, then sort names with declared grants taking `why=declared` precedence for an
 overlap. Existing `Store.Working` stays unchanged; no scope/store lock is recursively acquired.
 Snapshot values are copied before releasing the lock. Attach's scope-read exception projects
-false with the accepted reason; other read errors wait on [the explicit failure ruling](#OQ-CBP2).
+false with the accepted reason; other read errors wait on [the explicit failure ruling](computed-briefings.md#OQ-CBP2).
 
 **New, proposed:** `brokerstore.ReadAccessSnapshot` is the context-bounded access snapshot that
 reads matching live scopes, read diagnostics, and live working entries under one source
@@ -293,7 +293,7 @@ Attach read failure produces the design's `running=false`, `why_not="its scope c
 read"`, and attach may continue **if the producer succeeds**. Unknown-source, producer, and
 read-declaration failures remain fatal. The API must distinguish unreadable matching scope
 from no live broker; `LiveFilesContext` alone cannot do that today. Snapshot/store error
-projection outside this specified attach case is conditional on [OQ-CBP2](#OQ-CBP2);
+projection outside this specified attach case is conditional on [OQ-CBP2](computed-briefings.md#OQ-CBP2);
 do not silently treat unknown working-set data as complete.
 
 ### C4 — error-bearing batch composition
@@ -417,34 +417,12 @@ APIs rather than waiting for another lane to implement its own component.
 
 ## Pending observable access-projection decisions
 
-These two gaps were found in current-source planning. They do not reopen the three settled
-computed-briefing rulings; the accepted design is outside this writer's fence. Root must route
-the chosen behavior into that authority before dispatching affected implementation.
-
-1. 💬 **OQ-CBP1: Which repository identity does one remote name expose when it has several URLs?**
-
-   <!-- vantage: question id=OQ-CBP1 -->
-
-   `ReadAllRemotes` retains multiple `url` and `pushurl` values for one name, while the
-   accepted `ctx.access.git.remotes[name]` is one identity. Raw approved associations will be
-   retained; display labels will not be parsed. Safe alternatives are omitting an ambiguous
-   name, or exposing one identity only when all approved URLs normalize to the same identity.
-   Selecting a distinct fetch or push URL silently would prescribe a new finishing behavior.
-
-   **Answer:** Pending; no singleton projection is claimed settled here.
-
-2. 💬 **OQ-CBP2: What happens when access snapshot/store reads fail outside the attach scope-file exception?**
-
-   <!-- vantage: question id=OQ-CBP2 leaning="Fail the invoking composition on snapshot/store-read errors outside the accepted attach scope-file exception; do not publish incomplete facts." -->
-
-   Attach has an explicit unreadable-scope false-source exception. The design does not specify
-   other scope-discovery or working-store failures; hiding them as empty branches could deliver
-   incomplete finishing instructions.
-
-   _Leaning:_ Fail the invoking composition on snapshot/store-read errors outside the accepted
-   attach scope-file exception; do not publish incomplete facts.
-
-   **Answer:** Pending; this proposal is not an owner ruling.
+Two gaps found in current-source planning, [OQ-CBP1](computed-briefings.md#OQ-CBP1) (which repository identity one remote name
+exposes when it has several URLs) and [OQ-CBP2](computed-briefings.md#OQ-CBP2) (what happens when access snapshot/store reads
+fail outside the attach scope-file exception), are recorded as open questions in
+[the design](computed-briefings.md#open-questions-from-current-source-planning). They do not
+reopen the three settled computed-briefing rulings. Root must route the chosen behavior into
+that authority before dispatching affected implementation.
 
 ## Permanent caller-red controls
 
@@ -935,12 +913,12 @@ Apple Container delivery remain platform/CI verification, not Linux fixture proo
 
 Owner choices remain **conditional**, not accepted failure policy:
 
-- [OQ-CBP1](#OQ-CBP1): test raw carrier round-trip with one remote holding `url` A and
+- [OQ-CBP1](computed-briefings.md#OQ-CBP1): test raw carrier round-trip with one remote holding `url` A and
   `pushurl` B. If owner selects omission of ambiguous names, assert no `origin` for A≠B.
   If owner selects singleton only for normalized unanimity, assert `origin=github.com/o/r`
   for several equivalent URL spellings, absent for A≠B. Do not select first/fetch/push by
   ordering. Pin the chosen equal-identity and distinct-identity expectations only after ruling.
-- [OQ-CBP2](#OQ-CBP2): inject working-store/transaction error `snapshot-broken` at actual
+- [OQ-CBP2](computed-briefings.md#OQ-CBP2): inject working-store/transaction error `snapshot-broken` at actual
   Run/attach/apply snapshot acquisition, not Lua. **If fatal is ruled**, require operation
   rc 1, no batch publication/session delivery, appropriate fresh unwind or live preservation,
   and live-apply mutations retained. **If a nonfatal false-source projection is ruled**, require
@@ -1158,6 +1136,6 @@ render/link checks is equivalent to a HIGH code review or the separately request
 whole-document review.
 
 The [roadmap's computed-briefings entry](../plans/roadmap.md) routes this
-plan's pending [remote projection](#OQ-CBP1) and [snapshot failure](#OQ-CBP2) questions at the
+plan's pending [remote projection](computed-briefings.md#OQ-CBP1) and [snapshot failure](computed-briefings.md#OQ-CBP2) questions at the
 existing priority position. The accepted design's three original owner rulings remain settled;
 this routing is not plan readiness or authorization to implement.
