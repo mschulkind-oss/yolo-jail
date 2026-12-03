@@ -1379,6 +1379,40 @@ is the only place the exact values and spellings are stated.
 | Slow-span notice text | `yolo: <name> took N.NNNs` (dim) | `run.initPerf`, `run.TimingLogFor` |
 | Slow-span notice silent window | `child.spawned` → `child.exited` / `child.termios_restored` | `run.slowSpanNoticeSink` |
 
+## Collected startup traces (`yolo trace`)
+
+When performance recording is enabled (`--timing`, `--verbose`, `YOLO_TIMING=1`,
+or user-scope `perf_logging = true`), yolo writes a structured multi-process
+startup trace beside the unchanged `host-perf.log` into the machine-wide host
+trace store (`~/.local/share/yolo-jail/logs/traces/<trace-id>/`), without
+altering `host-perf.log` or requiring a collector daemon:
+
+- **Launcher lane (`launcher-<pid>.jsonl`)**: spans for host launch assembly,
+  pack staging, runtime readiness, loophole startup (`launch.start_loophole`),
+  and container start.
+- **Keeper lane (`keeper-<pid>.jsonl`)**: joined via `YOLO_TRACEPARENT` from the
+  launcher's handoff span; records keeper-side loophole startup and teardown.
+- **Host service lanes (`host_service_<name>-<pid>.jsonl`)**: joined via
+  `YOLO_TRACEPARENT` on each host daemon's initial spawn; records
+  `service.startup` ending at listener readiness (or early exit on failure).
+- **Jail lane (`jail.jsonl`)**: ingested from the confined jail trace source
+  registered for the invocation; records entrypoint boot milestones and program
+  readiness.
+
+Inspect or export retained traces with `yolo trace`:
+
+- `yolo trace` / `yolo trace list` — list retained traces across workspaces,
+  oldest first.
+- `yolo trace show [id]` — summarize startup duration, lane shares, top
+  own-time spans, gaps, unfinished spans, missing jail half, and overlaps
+  (defaults to the current workspace's latest launch).
+- `yolo trace export [id] [--format chrome|otlp] [-o <file>] [--otlp-endpoint <url>]` —
+  export offline Chrome trace-event JSON (loadable in Perfetto /
+  `chrome://tracing`) or OTLP JSON, or send one explicit OTLP JSON POST to
+  `--otlp-endpoint`. No launch ever sends traces over the network.
+
+`yolo trace` is read-only and does not refresh a running jail's source.
+
 ## Why it's this way
 
 The design this reference replaces carried a ledger, D1–D14, whose IDs are cited

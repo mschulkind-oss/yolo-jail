@@ -328,7 +328,7 @@ func TestTraceOfflineHelpRegistries(t *testing.T) {
 			t.Fatalf("registry help %s: %d", flag, rc)
 		}
 		rc, out, errs := traceOfflineCall([]string{"trace", flag}, traceEnv{})
-		if rc != 0 || errs != "" || !strings.Contains(out, "offline") || !strings.Contains(out, "export") || !strings.Contains(out, "user-only") || !strings.Contains(out, "not yet wired") {
+		if rc != 0 || errs != "" || !strings.Contains(out, "offline") || !strings.Contains(out, "export") || !strings.Contains(out, "user-only") || !strings.Contains(out, "recorded into the host log store") {
 			t.Fatalf("help: rc=%d out=%q errs=%q", rc, out, errs)
 		}
 	}
