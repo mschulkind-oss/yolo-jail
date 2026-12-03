@@ -128,7 +128,7 @@ func pruneDroppedPackOutput(pr richtext.Printer, out io.Writer, stdin io.Reader,
 		pr.Printf("  [dim]%-20s stale record dropped (the path is already gone)  %s[/dim]",
 			o.Pack+"/retire", o.Dest)
 	}
-	if len(present) == 0 && len(keys.Orphans) == 0 {
+	if len(present) == 0 && keys.count() == 0 {
 		if write && len(vanished) > 0 {
 			saveHostSkillsManifest(pr, man, manPath, forgetAll(man, vanished))
 			saveHostSkillsManifest(pr, composed, composedPath, forgetAll(composed, vanished))
@@ -140,11 +140,11 @@ func pruneDroppedPackOutput(pr richtext.Printer, out io.Writer, stdin io.Reader,
 		// A QUESTION THE --assert WILL ASK (confirmDroppedPackRetire), recorded for the launch
 		// hook (hostApplySurvey.PendingDecisions).
 		survey.noteRetireDecision(fmt.Sprintf("%d path(s) and %d config key(s) a dropped pack left "+
-			"behind would be retired", len(present), len(keys.Orphans)))
+			"behind would be retired", len(present), keys.count()))
 		// AND THE WORK, for the verdict (rule 5): a dry run that lists these as `would archive`
 		// ended "this home is up to date". Counted apart from Changed, which the launch gate reads
 		// (hostApplySurvey.retirePaths).
-		survey.noteDroppedRetire(len(present), len(keys.Orphans))
+		survey.noteDroppedRetire(len(present), keys.count())
 		for _, o := range present {
 			pr.Printf("  [yellow]%-20s would archive (pack no longer configured)[/yellow]  "+
 				"[dim]%s%s[/dim]", o.Pack+"/retire", o.Dest, namespacedNote(o))
@@ -160,10 +160,10 @@ func pruneDroppedPackOutput(pr richtext.Printer, out io.Writer, stdin io.Reader,
 		// THE LAUNCH GATE'S APPLY does not ask this question: nobody can see it, and the retire
 		// is no reason to leave the rest of the render undone. The home keeps everything, and
 		// the gate says so after it writes (reportGateDeferredRetire).
-		survey.noteDeclinedRetire(len(present), len(keys.Orphans))
+		survey.noteDeclinedRetire(len(present), keys.count())
 		return rc
 	}
-	if !confirmDroppedPackRetire(pr, out, stdin, present, keys.Orphans) {
+	if !confirmDroppedPackRetire(pr, out, stdin, present, keys.Orphans, keys.ListEntries) {
 		// Declining is a legitimate answer, not a failure: nothing the user asked for was
 		// skipped — the files simply stay, and this run reports it the same way the next one
 		// will. So the rc is unchanged, which also keeps the fail-closed nil-stdin path from
@@ -174,12 +174,12 @@ func pruneDroppedPackOutput(pr richtext.Printer, out io.Writer, stdin io.Reader,
 		// keys, because the prompt asked about them as one action and answering it `n` about
 		// half of it was never on offer.
 		pr.Printf("[bold yellow]not retired — %d path(s) and %d config key(s) from dropped "+
-			"pack(s) are still in your home.[/bold yellow]", len(present), len(keys.Orphans))
+			"pack(s) are still in your home.[/bold yellow]", len(present), keys.count())
 		pr.Printf("[dim]Re-run and answer `y`, put the pack back in `packs`, or remove them " +
 			"yourself. Nothing was moved or removed.[/dim]")
 		// For the verdict (rule 5), which said "this home is up to date", or "nothing left to
 		// retire", on the line after this one. Apart from Changed, as the dry run's count is.
-		survey.noteDeclinedRetire(len(present), len(keys.Orphans))
+		survey.noteDeclinedRetire(len(present), keys.count())
 		return rc
 	}
 
@@ -385,7 +385,8 @@ func hostSkillsDirs(packs []*packload.Pack, home string) []string {
 //   - FAIL-CLOSED on stdin. promptYesNo reads a nil or EOF stdin as NO, so a CI or scripted
 //     apply leaves the files alone rather than moving a user's skills with nobody watching.
 func confirmDroppedPackRetire(pr richtext.Printer, out io.Writer, stdin io.Reader,
-	present []droppedOutput, keys []entrypoint.HostOverlayOrphan) bool {
+	present []droppedOutput, keys []entrypoint.HostOverlayOrphan,
+	lists []entrypoint.HostListOrphan) bool {
 	pr.Printf("[bold yellow]⚠ These packs are no longer in your config, but their output is " +
 		"still in your home:[/bold yellow]")
 	var packs []string
@@ -404,6 +405,11 @@ func confirmDroppedPackRetire(pr richtext.Printer, out io.Writer, stdin io.Reade
 		// a pack, and a separate "keys" section would present one decision as two.
 		add(k.Pack, fmt.Sprintf("%s → key %q in %s", k.Surface, k.Key, k.Path))
 	}
+	for _, l := range lists {
+		// PK-D2: an entry yolo inserted into a list in the owner's file, under the owner.
+		add(l.Pack, fmt.Sprintf("%s → list entry %s in %s of %s", l.Surface, l.Entry,
+			l.Pointer, l.Path))
+	}
 	sort.Strings(packs)
 	for _, pack := range packs {
 		pr.Printf("  [cyan]%s[/cyan]", pack)
@@ -414,9 +420,10 @@ func confirmDroppedPackRetire(pr richtext.Printer, out io.Writer, stdin io.Reade
 	pr.Printf("[dim]A skill left here stays loadable by your agent, so \"the pack is gone\" "+
 		"never takes effect. Retiring MOVES each path under %s (reclaim it with `yolo prune`) "+
 		"— nothing is deleted. A config KEY is removed from the file in place, since it is the "+
-		"pack's own assertion and comes back if you put the pack back in `packs`; every other "+
-		"key in that file is left alone. Declining leaves everything above exactly as it "+
+		"pack's own assertion and comes back if you put the pack back in `packs`; a list "+
+		"entry yolo inserted is removed the same way; every other key and entry in that file is "+
+		"left alone. Declining leaves everything above exactly as it "+
 		"is.[/dim]", string(hostArchiveRoot(archiveBucketRetired)))
 	return promptYesNo(out, stdin, fmt.Sprintf(
-		"  Retire the %d path(s) and %d config key(s) above? [y/N] ", len(present), len(keys)))
+		"  Retire the %d path(s) and %d config key(s) above? [y/N] ", len(present), len(keys)+len(lists)))
 }

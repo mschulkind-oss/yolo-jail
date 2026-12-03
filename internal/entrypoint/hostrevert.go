@@ -568,12 +568,31 @@ func revertableLayer(layer string) bool {
 // not reported.
 func revertListEntries(obj *jsonx.OrderedMap, recs map[string]agentcfg.ListInsertRecord,
 	provenance map[string]string) ([]string, bool) {
+	ws, changed := withdrawListEntries(obj, recs, provenance)
+	var lines []string
+	for _, w := range ws {
+		lines = append(lines, w.Pointer+" "+oneLineEntry(w.Entry))
+	}
+	return lines, changed
+}
+
+// listWithdrawal is one config-list entry withdrawn from a document: the pointer of the list
+// it was in and the entry itself.
+type listWithdrawal struct {
+	Pointer string
+	Entry   any
+}
+
+// withdrawListEntries is revertListEntries' structured core: the same removal, reporting each
+// entry as data so a caller that groups or re-records them need not parse a report line.
+func withdrawListEntries(obj *jsonx.OrderedMap, recs map[string]agentcfg.ListInsertRecord,
+	provenance map[string]string) ([]listWithdrawal, bool) {
 	paths := make([]string, 0, len(recs))
 	for p := range recs {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
-	var lines []string
+	var out []listWithdrawal
 	changed := false
 	for _, p := range paths {
 		tokens, err := jsonptr.Parse(p)
@@ -597,7 +616,7 @@ func revertListEntries(obj *jsonx.OrderedMap, recs map[string]agentcfg.ListInser
 				kept = append(kept, x)
 			}
 			if hit {
-				lines = append(lines, p+" "+oneLineEntry(e))
+				out = append(out, listWithdrawal{Pointer: p, Entry: e})
 				next = kept
 			}
 		}
@@ -611,7 +630,7 @@ func revertListEntries(obj *jsonx.OrderedMap, recs map[string]agentcfg.ListInser
 		}
 		rmwSetPath(obj, tokens, next)
 	}
-	return lines, changed
+	return out, changed
 }
 
 // oneLineEntry renders a list entry for a report line.

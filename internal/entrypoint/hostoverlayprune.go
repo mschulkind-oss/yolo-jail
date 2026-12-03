@@ -293,7 +293,25 @@ func liveClaims(s manifest.Surface, overlays []agentcfg.Overlay) map[string]bool
 // such a surface never rendered here; joining the literal placeholder into a real path would
 // point this pass at a file nobody wrote.
 func hostOverlaySurfaces(candidates []*packload.Pack, prof render.Profile) []manifest.Surface {
-	byKey := map[manifest.SurfaceKey]manifest.Surface{}
+	owned := hostOwnedSurfaces(candidates, prof)
+	out := make([]manifest.Surface, 0, len(owned))
+	for _, o := range owned {
+		out = append(out, o.surface)
+	}
+	return out
+}
+
+// ownedSurface is a host-renderable surface and the pack whose declaration it is.
+type ownedSurface struct {
+	surface manifest.Surface
+	owner   string
+}
+
+// hostOwnedSurfaces is hostOverlaySurfaces with the declaring pack kept, for a prune that
+// must know whether the owner is still configured (PruneHostListEntries). The last
+// declaration wins, so the owner reported is the one whose surface a render would use.
+func hostOwnedSurfaces(candidates []*packload.Pack, prof render.Profile) []ownedSurface {
+	byKey := map[manifest.SurfaceKey]ownedSurface{}
 	var order []manifest.SurfaceKey
 	for _, p := range candidates {
 		if p == nil {
@@ -316,10 +334,10 @@ func hostOverlaySurfaces(candidates []*packload.Pack, prof render.Profile) []man
 			if _, seen := byKey[s.Key()]; !seen {
 				order = append(order, s.Key())
 			}
-			byKey[s.Key()] = s
+			byKey[s.Key()] = ownedSurface{surface: s, owner: p.Name}
 		}
 	}
-	out := make([]manifest.Surface, 0, len(order))
+	out := make([]ownedSurface, 0, len(order))
 	for _, k := range order {
 		out = append(out, byKey[k])
 	}

@@ -47,6 +47,9 @@ type overlayKeyRetirement struct {
 	// Orphans is what the observe scan found: one entry per key an assert would remove.
 	// Empty (the overwhelmingly common case) means this contributes nothing to the prompt.
 	Orphans []entrypoint.HostOverlayOrphan
+	// ListEntries is the PK-D2 half: one entry per inserted config-list entry an assert would
+	// withdraw from a surface whose owning pack was dropped. It rides the same prompt.
+	ListEntries []entrypoint.HostListOrphan
 	// Failed marks a plan whose scan errored, so the caller can report a non-zero rc without
 	// the error being mistaken for "nothing to remove".
 	Failed bool
@@ -66,8 +69,18 @@ func planOverlayKeyRetirement(pr richtext.Printer, candidates []*packload.Pack,
 		return plan
 	}
 	plan.Orphans = orphans
+	lists, lerr := entrypoint.PruneHostListEntries(candidates, configured, home, true)
+	if lerr != nil {
+		pr.Printf("  [red]config-list prune refused[/red] — %v", lerr)
+		plan.Failed = true
+		return plan
+	}
+	plan.ListEntries = lists
 	return plan
 }
+
+// count is the number of config keys and list entries the plan would remove.
+func (r overlayKeyRetirement) count() int { return len(r.Orphans) + len(r.ListEntries) }
 
 // commit performs the removal after the shared confirmation, printing one line per key, and
 // returns an rc contribution.
@@ -82,11 +95,24 @@ func (r overlayKeyRetirement) commit(pr richtext.Printer) int {
 		pr.Printf("  [yellow]%-20s removed key %s (pack %s no longer configured)[/yellow]  "+
 			"[dim]%s[/dim]", o.Surface, o.Key, o.Pack, o.Path)
 	}
+	rc := 0
 	if err != nil {
 		pr.Printf("  [red]config-overlay prune failed[/red] — %v", err)
-		return 1
+		rc = 1
 	}
-	return 0
+	// A plan that found no list entries commits nothing: an unplanned entry is never removed.
+	if len(r.ListEntries) > 0 {
+		withdrawn, lerr := entrypoint.PruneHostListEntries(r.candidates, r.configured, r.home, false)
+		for _, o := range withdrawn {
+			pr.Printf("  [yellow]%-20s removed list entry %s from %s (pack %s no longer "+
+				"configured)[/yellow]  [dim]%s[/dim]", o.Surface, o.Entry, o.Pointer, o.Pack, o.Path)
+		}
+		if lerr != nil {
+			pr.Printf("  [red]config-list prune failed[/red] — %v", lerr)
+			rc = 1
+		}
+	}
+	return rc
 }
 
 // observeLines reports the plan in the dry-run posture — one line per key, naming the pack, so
@@ -95,5 +121,9 @@ func (r overlayKeyRetirement) observeLines(pr richtext.Printer) {
 	for _, o := range r.Orphans {
 		pr.Printf("  [yellow]%-20s would remove key %s (pack %s no longer configured)[/yellow]  "+
 			"[dim]%s[/dim]", o.Surface, o.Key, o.Pack, o.Path)
+	}
+	for _, o := range r.ListEntries {
+		pr.Printf("  [yellow]%-20s would remove list entry %s from %s (pack %s no longer "+
+			"configured)[/yellow]  [dim]%s[/dim]", o.Surface, o.Entry, o.Pointer, o.Pack, o.Path)
 	}
 }
