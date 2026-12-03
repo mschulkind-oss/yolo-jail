@@ -192,6 +192,23 @@ func (b *Broker) accessStatus(ctx context.Context, jail string) (AccessStatus, e
 	return out, nil
 }
 
+// askCell is the cell a `yolo access --ask` write names, "" when the item's kind is not known.
+func askCell(t writeTarget, issue issueState, issueRead bool) string {
+	if !cellTarget(t) {
+		return ""
+	}
+	switch t.Kind {
+	case targetMerge, targetPR:
+		return cellOf(t, true)
+	case targetIssue:
+		return cellOf(t, false)
+	}
+	if issueRead {
+		return cellOf(t, issue.PR)
+	}
+	return ""
+}
+
 type askCoverage struct {
 	By      string
 	Expires time.Time
@@ -294,6 +311,13 @@ func (b *Broker) fileAsk(ctx context.Context, fs *factSession, req Request, jail
 				return true, nil
 			}
 			kinds, resource := target.coveringKinds(), target.resource()
+			var res cellRes
+			if cell := askCell(target, issue, issueRead); cell != "" {
+				res = b.cellResolution(target.Repo, tableFor(isMember(working, now, b.workspace, target)), cell)
+				if res.Value == cellFalse {
+					return false, nil
+				}
+			}
 			if len(kinds) > 0 && resource != "" {
 				for _, entry := range working {
 					if !entry.LiveAt(now) || entry.Workspace != b.workspace || entry.Repo != target.storeRepo() ||
@@ -305,9 +329,16 @@ func (b *Broker) fileAsk(ctx context.Context, fs *factSession, req Request, jail
 							continue
 						}
 					}
+					if !entryCovers(entry, target, res) {
+						continue
+					}
 					standing = askCoverage{By: "working-set " + entry.ID, Expires: entry.Expires}
 					return true, nil
 				}
+			}
+			if res.Table == tableAll && res.runs() {
+				standing = askCoverage{By: "cell " + res.path()}
+				return true, nil
 			}
 			return false, nil
 		})

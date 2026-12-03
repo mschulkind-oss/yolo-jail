@@ -398,7 +398,8 @@ func (t writeTarget) coveringKinds() []string {
 		}
 		return []string{brokerstore.WorkingPR, brokerstore.WorkingIssue}
 	case targetMerge:
-		return []string{brokerstore.WorkingMerge}
+		// A timed merge, and the working-set PR whose merge_prs cell may run it.
+		return []string{brokerstore.WorkingMerge, brokerstore.WorkingPR}
 	case targetCreatePR:
 		return []string{brokerstore.WorkingCreatePR}
 	case targetCreateIssue:

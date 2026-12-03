@@ -48,6 +48,7 @@ const (
 	setCreateIssue = GrantCreateIssue
 	setWorkingSet  = "working-set"
 	setTimed       = "timed-grant"
+	setCell        = "cell"
 )
 
 // createGrantKind is the user grant kind that covers a creation target, "" for any other.
@@ -362,17 +363,34 @@ func (b *Broker) coveredWrite(ctx context.Context, fs *factSession, req Request,
 		})
 		return finish(err, e.ID)
 	}
+	// An `all` cell that runs (§4 step 3), for an item outside the working set: no entry to spend,
+	// so the live cell is re-read inside the transaction, and the audit names its path.
+	if facts != nil && facts.cellRuns {
+		res := facts.res
+		err := brokerlock.WithTransactionContext(ctx, b.store.Dir, func() error {
+			if err := gate(); err != nil {
+				return err
+			}
+			if cur := b.cellResolution(t.Repo, res.Table, res.Cell); !cur.runs() {
+				return errors.New("this workspace's " + res.path() + " cell no longer holds")
+			}
+			ev.Cell = res.path()
+			return run(setCell, res.path())
+		})
+		return finish(err, res.path())
+	}
 	// 2 and 3. A working-set entry or a timed grant on the resource.
 	kinds, resource := t.coveringKinds(), t.resource()
 	if len(kinds) == 0 || resource == "" {
 		return 0, "", false
 	}
 	cell := ""
+	var res cellRes
 	if facts != nil {
 		if !facts.workingFound || facts.failed != "" || facts.merged || facts.withheldFact {
 			return 0, "", false
 		}
-		cell = facts.cell
+		cell, res = facts.cell, facts.res
 	} else if _, live, err := b.store.LiveWorkingKind(b.workspace, t.storeRepo(), resource, kinds...); err != nil || !live {
 		return 0, "", false
 	}
@@ -398,9 +416,22 @@ func (b *Broker) coveredWrite(ctx context.Context, fs *factSession, req Request,
 		}
 		cell = cellOf(t, state.PR)
 	}
+	if facts == nil && t.Kind == targetMerge {
+		cell = cellOf(t, true)
+	}
+	if facts == nil && cell != "" {
+		_, _, working, now, err := b.store.InspectContext(ctx)
+		if err != nil {
+			return 0, "", false
+		}
+		res = b.cellResolution(t.Repo, tableFor(isMember(working, now, b.workspace, t)), cell)
+		if res.Value == cellFalse {
+			return 0, "", false
+		}
+	}
 	by := ""
 	e, covered, err := b.store.DispatchWorkingMatchContext(ctx, b.workspace, t.storeRepo(), resource, kinds,
-		func(e brokerstore.WorkingEntry) bool { return entryCovers(e, t, cell) },
+		func(e brokerstore.WorkingEntry) bool { return entryCovers(e, t, res) },
 		func(brokerstore.WorkingEntry) error { return gate() },
 		func(e brokerstore.WorkingEntry) error {
 			set := setWorkingSet

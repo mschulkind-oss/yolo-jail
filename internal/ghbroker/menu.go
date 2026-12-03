@@ -48,7 +48,7 @@ func originOnlyRequest(repo, capability, value string) string {
 func pendingMessage(t writeTarget, argv []string, id, note string) string {
 	lead := id + " remains pending; nothing ran. Its Allow once outlasts a broker or jail restart."
 	if t.Kind == targetMerge {
-		lead += " A merge always asks, per PR."
+		lead += " A merge asks unless merge_prs is granted for it (working_set.merge_prs for a working-set PR, all.merge_prs for any other)."
 	}
 	switch t.Kind {
 	case targetCreatePR:

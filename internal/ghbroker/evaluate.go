@@ -50,7 +50,9 @@ type writeDecisionFacts struct {
 	reliesOnUntil      time.Time
 	issueRead          bool
 	issueState         issueState
-	cell               string // the write's cell, once the item was read (§1); "" before or for none
+	cell               string  // the write's cell, once the item was read (§1); "" before or for none
+	res                cellRes // the table's value for the cell (§4 steps 2 and 3), once the cell is known
+	cellRuns           bool    // the `all` table's cell runs the write, with no working-set entry
 	message            string
 	unavailable        bool
 	withheldFact       bool
@@ -252,57 +254,39 @@ func (b *Broker) evaluateWrite(ctx context.Context, fs *factSession, req Request
 				}
 			}
 			kinds, resource := t.coveringKinds(), t.resource()
-			if facts.coveredBy == "" && !facts.limitExceeded && !facts.refused && facts.boundOutcome == "" && len(kinds) > 0 && resource != "" {
-				for _, e := range working {
-					if !e.LiveAt(now) || e.Workspace != b.workspace || e.Repo != t.storeRepo() || e.Resource != resource || !contains(kinds, e.Kind) {
-						continue
-					}
-					if (t.Kind == targetPR || t.Kind == targetIssue || t.Kind == targetIssueOrPR) && !facts.issueRead {
-						// One read of the item for every entry on it: whether it is merged, and
-						// whether it is a PR, which names the cell (§1).
-						state, readErr := b.readIssue(ctx, fs, t)
-						if isFactLimitErr(readErr) {
-							facts.limitExceeded = true
-							facts.failed = readErr.Error()
-							break
+			open := facts.coveredBy == "" && !facts.limitExceeded && !facts.refused && facts.boundOutcome == "" && len(kinds) > 0 && resource != ""
+			if open {
+				matching := workingMatches(working, now, b.workspace, t, kinds, resource)
+				stop := false
+				if cellTarget(t) {
+					stop = b.resolveWriteCell(ctx, fs, t, working, now, matching, &facts)
+				}
+				if !stop {
+					for _, e := range matching {
+						if !entryCovers(e, t, facts.res) {
+							// A working-set member whose cell does not run: a timed entry on the
+							// same item may still cover the write, so the search goes on.
+							continue
 						}
-						if isFactWithheldErr(readErr) {
-							// Withheld fact: treat working-set item as nonmember and send no provider read.
-							facts.withheldFact = true
-							facts.role = brokerstore.RoleWithheldWrite
-							facts.workingFound = false
-							break
+						facts.workingFound, facts.workingEntry = true, e
+						facts.message = ""
+						if e.Timed() {
+							facts.coveredBy = e.ID
+							facts.reliesOnUntil = e.Expires
+						} else {
+							facts.coveredBy = "working-set " + e.ID
 						}
-						facts.issueRead, facts.issueState = true, state
-						if readErr != nil {
-							facts.workingFound, facts.workingEntry = true, e
-							facts.failed = "could not read issue state: " + readErr.Error()
-							facts.message = "github-broker: could not read whether " + t.describe() + " is still open (" + readErr.Error() + "), so its working-set entry does not cover this write, which asks\n"
-							break
+						break
+					}
+					if facts.coveredBy == "" && facts.cell != "" {
+						if facts.res.Table == tableAll && facts.res.runs() {
+							// §4 step 3: `all.X = true` runs a write on an item outside the working set.
+							facts.cellRuns = true
+							facts.coveredBy = "cell " + facts.res.path()
+						} else if facts.message == "" && !facts.res.runs() {
+							facts.message = cellStopMessage(t, facts.res)
 						}
-						if state.Merged {
-							facts.workingFound, facts.workingEntry = true, e
-							facts.merged, facts.mergedItem = true, true
-							facts.message = "github-broker: " + t.describe() + " is merged, so it has left this workspace's working set; this write asks\n"
-							break
-						}
-						facts.cell = cellOf(t, state.PR)
 					}
-					if !entryCovers(e, t, facts.cell) {
-						// A working-set member whose cell does not run: a timed entry on the same
-						// item may still cover the write, so the search goes on.
-						facts.message = cellNotHeldMessage(t, facts.cell)
-						continue
-					}
-					facts.workingFound, facts.workingEntry = true, e
-					facts.message = ""
-					if e.Timed() {
-						facts.coveredBy = e.ID
-						facts.reliesOnUntil = e.Expires
-					} else {
-						facts.coveredBy = "working-set " + e.ID
-					}
-					break
 				}
 			}
 			if facts.coveredBy == "" && facts.failed == "" {
@@ -371,6 +355,80 @@ func (b *Broker) evaluateWrite(ctx context.Context, fs *factSession, req Request
 	v := decideWrite(d, facts)
 	v.facts, v.message = facts, facts.message
 	return v
+}
+
+// workingMatches are the live entries of kinds on t's resource in this workspace.
+func workingMatches(working []brokerstore.WorkingEntry, now time.Time, workspace string, t writeTarget, kinds []string, resource string) []brokerstore.WorkingEntry {
+	var out []brokerstore.WorkingEntry
+	for _, e := range working {
+		if e.LiveAt(now) && e.Workspace == workspace && e.Repo == t.storeRepo() && e.Resource == resource && contains(kinds, e.Kind) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// resolveWriteCell reads what the one state read of the item and the cell tables say about a
+// write t that a cell governs (§4 steps 1 to 3), into facts: the cell, the table it reads and
+// that table's value. It reports true when the search must stop: a read over its limit or
+// withheld, an item that is merged, an entry whose state could not be read, or a cell set to
+// false, which refuses the write and files nothing (§4 step 3). The read is made when an entry
+// is on the item (whether it merged ends it) or when the argv does not say PR or issue.
+func (b *Broker) resolveWriteCell(ctx context.Context, fs *factSession, t writeTarget, working []brokerstore.WorkingEntry, now time.Time,
+	matching []brokerstore.WorkingEntry, facts *writeDecisionFacts) bool {
+	cell := ""
+	switch t.Kind {
+	case targetMerge:
+		cell = cellOf(t, true)
+	case targetPR:
+		cell = cellOf(t, true)
+	case targetIssue:
+		cell = cellOf(t, false)
+	}
+	if t.Kind != targetMerge && (len(matching) > 0 || t.Kind == targetIssueOrPR) {
+		state, readErr := b.readIssue(ctx, fs, t)
+		switch {
+		case isFactLimitErr(readErr):
+			facts.limitExceeded = true
+			facts.failed = readErr.Error()
+			return true
+		case isFactWithheldErr(readErr):
+			if len(matching) == 0 {
+				return false
+			}
+			// Withheld fact: treat working-set item as nonmember and send no provider read.
+			facts.withheldFact = true
+			facts.role = brokerstore.RoleWithheldWrite
+			facts.workingFound = false
+			return true
+		}
+		facts.issueRead, facts.issueState = true, state
+		if readErr != nil {
+			if len(matching) == 0 {
+				// Unreadable: the write asks as a repository write (§4 step 1).
+				return false
+			}
+			facts.workingFound, facts.workingEntry = true, matching[0]
+			facts.failed = "could not read issue state: " + readErr.Error()
+			facts.message = "github-broker: could not read whether " + t.describe() + " is still open (" + readErr.Error() + "), so its working-set entry does not cover this write, which asks\n"
+			return true
+		}
+		if len(matching) > 0 && state.Merged {
+			facts.workingFound, facts.workingEntry = true, matching[0]
+			facts.merged, facts.mergedItem = true, true
+			facts.message = "github-broker: " + t.describe() + " is merged, so it has left this workspace's working set; this write asks\n"
+			return true
+		}
+		cell = cellOf(t, state.PR)
+	}
+	facts.cell = cell
+	facts.res = b.cellResolution(t.Repo, tableFor(isMember(working, now, b.workspace, t)), cell)
+	if facts.res.Value == cellFalse {
+		facts.refused = true
+		facts.failed = strings.TrimRight(cellRefusedMessage(t, facts.res), "\n")
+		return true
+	}
+	return false
 }
 
 func contains(values []string, value string) bool {
@@ -461,6 +519,8 @@ type ghInputsEnvelope struct {
 	IssueMerged       bool
 	IssuePR           bool
 	Cell              string
+	CellTable         string
+	CellValue         string
 }
 
 func ghInputsDigest(holder string, d Decision, policy brokerstore.Policy, scope Scope, stdin []byte, runnerAvailable, authStatusInvalid bool, facts writeDecisionFacts) string {
@@ -512,6 +572,8 @@ func ghInputsDigest(holder string, d Decision, policy brokerstore.Policy, scope 
 		IssueMerged:       facts.issueState.Merged,
 		IssuePR:           facts.issueState.PR,
 		Cell:              facts.cell,
+		CellTable:         facts.res.Table,
+		CellValue:         facts.res.Value,
 	}
 	raw, _ := json.Marshal(env)
 	h := sha256.Sum256(raw)
