@@ -2702,6 +2702,9 @@
                     reads supported stores on Linux podman; one-sign-in source passes on
                     other jail setups keep their existing boundary/session limitations.
                     Unknown native entries are never promoted without origin proof.
+      directory     {at, adds_to, mode, entries} — declare an agent's home-relative
+                    directory root and classify its paths (state, cache, or yours),
+                    or add entries under another pack's root.
     AT LAUNCH ONLY (`yolo host -- <program>`): at the host notch the kinds below are
     delivered to the program yolo starts, for that process only, and `yolo host apply`
     writes no file for them: what each declares reaches an agent through its process
@@ -2946,6 +2949,8 @@
                      reasoning, accepts, price }: the wire id plus the facts an
                      agent's menu shows (`description` is the second line claude's
                      picker gives a model).
+      models_only    true or false (user scope only); set to true to enforce this
+                     provider's composed model list as an allowlist.
                      The agent pack's own derive.lua decides which alias each of the
                      agent's keys reads; `default` is the alias used when a variant
                      states no model, and it is an ordinary name, not a keyword.

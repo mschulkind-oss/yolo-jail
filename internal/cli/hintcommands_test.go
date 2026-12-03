@@ -107,6 +107,7 @@ var verbDispatchers = map[string]verbDispatcher{
 	"nix-roots":    {"internal/cli", "nixRootsMain", "sub", ""},
 	"trace":        {"internal/cli", "traceMain", "sub", ""},
 	"host-run":     {"internal/cli", "hostRunMain", "args[0]", ""},
+	"herdr":        {"internal/cli", "herdrMain", "args[0]", ""},
 	"yolo-account": {"internal/cli", "yoloAccountMain", "verb", ""},
 	"setup":        {"internal/cli", "setupMain", "verb", ""},
 	// Not in the registry: Main routes `yolo internal` before the front door.

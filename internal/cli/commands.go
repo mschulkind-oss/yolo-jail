@@ -1805,6 +1805,7 @@ Flags:
   --no-build               Skip only the image build. Use ` + "`yolo config check`" + ` for a
                            config-only check after editing configuration.
   --accept-config-changes  Pre-approve workspace config changes and record the host snapshot.
+  --setup <name>           Validate against that named setup (` + "`yolo setup list`" + `).
 ` + outputFormatUsage + `
   --help, -h               Show this help. Answered before any section runs, so asking what
                            check does never triggers a nix build.

@@ -362,7 +362,7 @@ func longFlagLiterals(fn *ast.FuncDecl) []string {
 			return true
 		}
 		v := strings.Trim(lit.Value, `"`)
-		if !strings.HasPrefix(v, "--") || len(v) <= 2 {
+		if !strings.HasPrefix(v, "--") || len(v) <= 2 || strings.ContainsAny(v, " \t\n") {
 			return true
 		}
 		v = strings.TrimSuffix(v, "=")

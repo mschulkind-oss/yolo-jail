@@ -30,7 +30,7 @@ func TestPackFootprintAWSAuthGolden(t *testing.T) {
 		"  env            AWS_CONTAINER_AUTHORIZATION_TOKEN  ={caller_token} when the selected provider's platform is \"aws-bedrock\"\n" +
 		"  env            AWS_CONTAINER_CREDENTIALS_FULL_URI  =http://{listen}/credentials when the selected provider's platform is \"aws-bedrock\"\n" +
 		"  loophole       aws-auth  RUNS yolo internal daemon aws-auth --socket '{socket}' " +
-		"--state-file '{state}/credentials.json' --settings '{settings}' and yolo internal daemon " +
+		"--state-file '{state}/credentials.json' --settings '{settings}' --launch-input '{launch_input}' and yolo internal daemon " +
 		"aws-auth --settings-check --settings '{settings}' and yolo internal daemon " +
 		"aws-auth --self-check --state-file '{state}/credentials.json' --settings '{settings}' " +
 		"and yolo internal daemon aws-credential-adapter --listen '{listen}' " +
