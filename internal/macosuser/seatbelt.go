@@ -550,8 +550,8 @@ func ancestorLiterals(paths ...string) string {
 
 // stagingRootReadClause is the `(subpath …)` read clause both profiles carry for
 // StagingRoot(), the host-owned tree a launch stages the guest's yolo, env files, packs,
-// overlays and context trees into (docs/design/macos-user-privilege-lifecycle-plan.md PL-1,
-// task 3). The root is under /Users/Shared, so the /Users read deny refuses it unless a later
+// overlays and context trees into (docs/reference/macos-user-privilege-lifecycle.md#PL-1).
+// The root is under /Users/Shared, so the /Users read deny refuses it unless a later
 // allow re-opens it; without this the guest's first exec of the staged yolo fails with
 // "Operation not permitted". READ only: no write allow names the root, so the deny-`/` write
 // rule keeps it the host user's alone. It is depth one under /Users/Shared, whose literal both

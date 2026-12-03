@@ -969,7 +969,7 @@ func TestRunForkBuildActDryRunExecutesNothing(t *testing.T) {
 	}
 }
 
-// --- the one run-as rule (docs/design/macos-user-privilege-lifecycle-plan.md, task 6) ----------
+// --- the one run-as rule (docs/reference/macos-user-privilege-lifecycle.md) ------------------
 
 // captureActDeps is mockDeps for a whole capture or fork-build act staged under a temp capture
 // root: the driver leaves a proto-entry in the act's own staging tree, as capture.Run would.

@@ -49,7 +49,7 @@ another deny. Podman has no such list: a container starts empty and sees only wh
 | Profile base | allow everything, deny a list | deny everything, allow a list | deny everything, allow a list |
 | What people picture | "a second user who can't see other homes" | "podman, plus a second user" | "podman: it sees only what yolo lists" |
 | Workspace inside your home | refused | refused | **works** |
-| One-time admin setup | yes ([privilege lifecycle](macos-user-privilege-lifecycle.md)) | yes | **none** |
+| One-time admin setup | yes ([privilege lifecycle](../reference/macos-user-privilege-lifecycle.md)) | yes | **none** |
 | Access grants on project folders | yes (`macos-fix-permissions`) | yes | **none**: the files are yours |
 | A projects folder | yes ([configurable root](configurable-workspace-root.md)) | yes | **none** |
 | Two workspaces at once | refused while a session runs: every workspace shares one account home | **each launch gets its own home** ([slice 12a](macos-user-model-plan.md#MMP-D25), which moves the account mode here) | **each launch gets its own profile and home** |

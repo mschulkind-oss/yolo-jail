@@ -15,8 +15,8 @@ import (
 //
 // It runs commands as _yolojail, never as root, so every per-launch file is written and removed by
 // the host user in a staging root it owns, and only the crossing itself goes through sudo. The
-// ruling is OQ-MP10 in docs/design/macos-user-privilege-lifecycle.md; the build decisions (PL-1 to
-// PL-9) are in docs/design/macos-user-privilege-lifecycle-plan.md. Every function here is pure:
+// ruling is OQ-MP10 and the build decisions (PL-1 to PL-18) live in
+// docs/reference/macos-user-privilege-lifecycle.md. Every function here is pure:
 // the launch probes, this file judges.
 
 // SudoersFile is where setup installs the rule. ⚠ sudo silently ignores a file in sudoers.d

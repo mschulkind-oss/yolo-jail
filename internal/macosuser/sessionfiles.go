@@ -48,7 +48,7 @@ package macosuser
 //     SAME macOS user, of any workspace; another user's launch never sees that record.
 //   - A record whose session an OLDER yolo started names root-owned files in the legacy state
 //     dir, which no launch can remove any more. The sweep keeps that record and warns once,
-//     naming `yolo yolo-account create` (PL-8 in docs/design/macos-user-privilege-lifecycle-plan.md).
+//     naming `yolo yolo-account create` (PL-8 in docs/reference/macos-user-privilege-lifecycle.md#PL-8).
 
 import (
 	"crypto/rand"

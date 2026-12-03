@@ -10,7 +10,7 @@ import (
 )
 
 // setupgrant_test.go pins `yolo yolo-account create`'s administrator act G0 for the one run-as rule
-// (task 7 of docs/design/macos-user-privilege-lifecycle-plan.md) and its undo in
+// (docs/reference/macos-user-privilege-lifecycle.md#setup-enrollment-and-teardown) and its undo in
 // `yolo yolo-account remove`.
 
 func TestSetupInstallsTheRuleThenProvesItWithAnEmptyCache(t *testing.T) {

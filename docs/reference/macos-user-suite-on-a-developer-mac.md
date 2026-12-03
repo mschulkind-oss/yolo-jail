@@ -38,7 +38,7 @@ store is a countable skip in the suite's ledger; and tests isolate themselves fr
 Mac's other live sessions, shared mise shims, and machine housekeeping stamps so a red run means a
 regression rather than an unprivileged or in-use host.
 
-**Reads with:** [`macos-user-privilege-lifecycle.md`](../design/macos-user-privilege-lifecycle.md)
+**Reads with:** [`macos-user-privilege-lifecycle.md`](macos-user-privilege-lifecycle.md)
 (what privilege the backend itself takes, and when),
 [`macos-user-nix-and-features.md`](macos-user-nix-and-features.md#the-build-step-is-the-unconfined-step)
 (Q3 / `TM-D3`, first answered on hardware in [Developer-Mac measurements](#developer-mac-measurements)),

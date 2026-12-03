@@ -456,8 +456,8 @@ func TestEndpointGrantCommandsAreACLsNotAChmodWalk(t *testing.T) {
 	}
 }
 
-// EVERY CROSSING INTO THE SANDBOX ACCOUNT IS THE ONE RULE, AND NO STAGING STEP RUNS SUDO: the
-// plan's half of OQ-MP10 (docs/design/macos-user-privilege-lifecycle.md). A crossing that leaves
+// EVERY CROSSING INTO THE SANDBOX ACCOUNT IS THE ONE RULE, AND NO STAGING STEP RUNS SUDO:
+// OQ-MP10 (docs/reference/macos-user-privilege-lifecycle.md#OQ-MP10). A crossing that leaves
 // the rule's shape prompts for a password or fails under the narrowed grant; a staging argv that
 // runs sudo is a root act the ruling removed.
 func TestEveryPlanArgvIsTheRuleOrRunsAsTheHost(t *testing.T) {

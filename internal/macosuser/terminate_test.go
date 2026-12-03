@@ -137,7 +137,7 @@ func TestASignalWhileTheSupervisorStartsStopsItAndSweepsItsEnvFile(t *testing.T)
 
 // A LAUNCH RUNS NO ROOT SUDO: every per-launch file is written and removed by the host user, and
 // the only sudo argvs left are crossings into the sandbox account, each exactly the one-time
-// setup's rule (docs/design/macos-user-privilege-lifecycle-plan.md, task 5). So no step, signaled
+// setup's rule (docs/reference/macos-user-privilege-lifecycle.md#the-one-rule-contract). So no step, signaled
 // or not, can stop at a password prompt.
 func TestALaunchRunsNoRootSudoAndEveryCrossingIsTheRule(t *testing.T) {
 	var rec []string

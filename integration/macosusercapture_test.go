@@ -172,7 +172,7 @@ func (f captureFixture) checkMaterialized(t *testing.T, label string, r result) 
 
 // checkStagedSealed reports a staged entry whose files are not the host user's, are writable by
 // anyone but their owner, or carry any ACE, and schedules its removal. Since the passwordless
-// lane (docs/design/macos-user-privilege-lifecycle-plan.md, PL-1 and PL-2) the host user stages
+// lane (docs/reference/macos-user-privilege-lifecycle.md, PL-1 and PL-2) the host user stages
 // without root into the host-owned staging root, sealed so the sandbox reads it only as "other".
 //
 // THE ACL HALF is what the owner half cannot see: the user store's entry carries the shared

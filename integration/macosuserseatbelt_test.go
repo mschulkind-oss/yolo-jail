@@ -97,7 +97,7 @@ var seatbeltRules = []seatbeltRule{
 	{id: "raw-device-deny"},
 	{id: "users-read-deny"},
 	{id: "workspace-read-allow"},
-	// THE STAGING ROOT (docs/design/macos-user-privilege-lifecycle-plan.md PL-1, task 3): the
+	// THE STAGING ROOT (docs/reference/macos-user-privilege-lifecycle.md#PL-1): the
 	// host-owned tree a launch stages the guest's yolo, env files and trees into, read past the
 	// /Users deny and never written (staging_root_write_refused, under write-outside-deny).
 	{id: "staging-root-read-allow"},

@@ -1,7 +1,7 @@
 ---
 status: deprecated
 stage: SUPERSEDED
-next: "None owed. OQ-MP10 consumed this assessment on 2026-10-15, and ../design/macos-user-privilege-lifecycle.md carries the ruled and built contract; keychain policy stays in its existing design"
+next: "None owed. OQ-MP10 consumed this assessment on 2026-10-15, and ../reference/macos-user-privilege-lifecycle.md carries the ruled and built contract; keychain policy stays in its existing design"
 verified: 2026-10-07
 tags: [macos-user, sandvault, privileges, sudo, keychain]
 summary: "SandVault authorizes passwordless runtime operations during privileged setup. Its pattern can address yolo's repeated prompts, but its rules do not cover yolo's dynamic session artifacts and must not be copied as broad root access. Its dedicated-keychain fix also informs reported first-login failures."
@@ -10,7 +10,7 @@ summary: "SandVault authorizes passwordless runtime operations during privileged
 # SandVault's macOS privileges and what yolo can reuse
 
 **Status:** 2026-10-15 — superseded by
-[the privilege lifecycle](../design/macos-user-privilege-lifecycle.md), whose [`OQ-MP10`](../design/macos-user-privilege-lifecycle.md#decision-ledger) ruled the
+[the privilege lifecycle](../reference/macos-user-privilege-lifecycle.md), whose [`OQ-MP10`](../reference/macos-user-privilege-lifecycle.md#OQ-MP10) ruled the
 grants on SandVault's model and whose contract is built on main (`5072b0941`). Kept as the
 SandVault source evidence that design and the keychain design cite.
 
@@ -24,7 +24,7 @@ Yolo was checked at `94d6337e09a905b400b1606c12767d1081df8747`. No native execut
 sudo-policy installation, account changes or keychain operations were performed. This is a
 recommendation for design work, not an authorization to install passwordless privileges.
 
-**Forward route:** [the proposed privilege lifecycle](../design/macos-user-privilege-lifecycle.md)
+**Forward route:** [the privilege lifecycle reference](../reference/macos-user-privilege-lifecycle.md)
 owns the bounded setup/switch/session-file/cleanup contract and its standing-authority question.
 The research remains a comparison, not installation consent or a keychain ruling.
 

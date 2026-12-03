@@ -170,7 +170,7 @@ func macosUserEnvDir() string { return filepath.Join(macosuser.StateDir(), "env"
 
 // macosUserSessionEnvFiles lists the env/ directory as this user, with no sudo: the launch
 // stages it host-owned (0700 plus the sandbox account's search ACE), so it is ours to read
-// (docs/design/macos-user-privilege-lifecycle-plan.md PL-2).
+// (docs/reference/macos-user-privilege-lifecycle.md#PL-2).
 func macosUserSessionEnvFiles(t *testing.T) []string {
 	t.Helper()
 	entries, err := os.ReadDir(macosUserEnvDir())

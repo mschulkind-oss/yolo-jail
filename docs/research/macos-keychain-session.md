@@ -341,8 +341,8 @@ draft's first ones; the owner's offer of a setup step moves route 4 to the leani
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | **Session host via launchd `SessionCreate`**: a per-user LaunchAgent with `SessionCreate` true runs a yolo session host; the launcher hands it a pty slave over a unix socket (`SCM_RIGHTS`), and the host runs the unchanged sudo crossing on that pty, so the new session carries through sudo ([§1.1](#11-the-mechanism) rows 2–4) | **No**: launchd makes the session (W6) | Yes: lock-all hits a session with nothing unlocked, and the session has no graphic access, so dialogs fail ([§1.2](#12-what-securityd-keys-by-session)) | A pty bridge (yolo already has [`internal/ttyproxy`](../../internal/ttyproxy)); exit status and signals relayed over the socket; a plist written and booted out per launch (or one installed). Possible macOS "background item added" notice **[U]**. The AUID is likely still the owner's **[U]**, so the keybag context may not change | `SessionCreate` gives a new session without root, and lock-all there spared the desktop **[M]** W6; **[A]** `man launchd.plist` | B2, B3 |
 | 2 | **Join variant of 1**: the session-created agent only vends its session port (`audit_session_self`) over a Mach service; a short-lived child of the launcher calls `audit_session_join`, then execs the sudo crossing on the real terminal | No | Yes, as 1 | No pty bridge, the terminal stays native. But it needs Mach IPC from Go without cgo (yolo has none), and a bootstrap lookup that works from an SSH launch **[U]** | **[S]** `audit_session_join` needs only the port | B2j |
-| 3 | **A LaunchDaemon installed at setup**, `UserName` `_yolojail`, `SessionCreate` true, socket-activated; it checks the peer is the owner (`LOCAL_PEERCRED`) and starts the jail as `_yolojail` itself | Once, at setup (setup already uses sudo for the account and the rule) | Yes, and the AUID becomes `_yolojail`'s or none **[U]**, which also moves the keybag context off the owner | A resident root-installed service; a second crossing beside the sudo rule, against the one-rule contract ([OQ-MP10](../design/macos-user-privilege-lifecycle.md#decision-ledger)); the same pty bridge | **[A]** launchd keys; daemon behavior **[U]** | B4 |
-| 4 | **A root session helper behind a passwordless sudo rule**: a tiny root-owned program calls `setaudit_addr` with a new ASID, no session flags and the target's AUID, drops to the target UID (the owner in run-as-you, `_yolojail` in account mode), and execs the unchanged launch | Every launch, through one `NOPASSWD` rule set up once | **Yes, in both modes**, with the terminal kept ([§3.2](#32-route-4-in-depth-one-passwordless-rule-to-a-root-session-helper)) | Root code at every launch; run-as-you needs setup for the first time; overturns "no root helper" in [OQ-MP10](../design/macos-user-privilege-lifecycle.md#decision-ledger). Details in [§3.2](#32-route-4-in-depth-one-passwordless-rule-to-a-root-session-helper) | **[S]** | B1, H1 |
+| 3 | **A LaunchDaemon installed at setup**, `UserName` `_yolojail`, `SessionCreate` true, socket-activated; it checks the peer is the owner (`LOCAL_PEERCRED`) and starts the jail as `_yolojail` itself | Once, at setup (setup already uses sudo for the account and the rule) | Yes, and the AUID becomes `_yolojail`'s or none **[U]**, which also moves the keybag context off the owner | A resident root-installed service; a second crossing beside the sudo rule, against the one-rule contract ([OQ-MP10](../reference/macos-user-privilege-lifecycle.md#OQ-MP10)); the same pty bridge | **[A]** launchd keys; daemon behavior **[U]** | B4 |
+| 4 | **A root session helper behind a passwordless sudo rule**: a tiny root-owned program calls `setaudit_addr` with a new ASID, no session flags and the target's AUID, drops to the target UID (the owner in run-as-you, `_yolojail` in account mode), and execs the unchanged launch | Every launch, through one `NOPASSWD` rule set up once | **Yes, in both modes**, with the terminal kept ([§3.2](#32-route-4-in-depth-one-passwordless-rule-to-a-root-session-helper)) | Root code at every launch; run-as-you needs setup for the first time; overturns "no root helper" in [OQ-MP10](../reference/macos-user-privilege-lifecycle.md#OQ-MP10). Details in [§3.2](#32-route-4-in-depth-one-passwordless-rule-to-a-root-session-helper) | **[S]** | B1, H1 |
 | 5 | **`ssh _yolojail@localhost`** | Setup writes a key; the owner must turn on Remote Login | Yes: SSH logins get their own session **[M]** W1, runbook [§2](#2-re-verification-witnesses) | Opens sshd to the network for the whole Mac; often blocked by device management; a second login path into the account | **[M]** | B5 |
 | 6 | **Deny `com.apple.SecurityServer` (and `com.apple.authd`) in the account profile.** Not a break of the chain: it stops the jail from *using* it | No | Lock-all and keychain dialogs, yes (p0 could not lock, **[M]** W5); authd dialogs only if authd is also denied **[U]** | Breaks SecureTransport TLS in account mode (Copilot ≥1.0.93), and any keychain of the agent's own (it has none). Leaves the bootstrap side (R6) open. One profile line | **[M]** W5 for p0 | R3b repeated with the deny |
 | — | `sudo -i`, `sudo -s`, `su -l` | — | **No**: none of them sets the audit session ([§1.1](#11-the-mechanism) row 4; `su` also needs `_yolojail`'s password or root) | — | [S, I] | B6 |
@@ -409,8 +409,8 @@ Defaults>_yolojail secure_path="/usr/bin:/bin:/usr/sbin:/sbin"
 
 - It lets the owner run **any** command as `_yolojail`, without a password, and **nothing as root**.
   `/usr/bin/env` takes any argv, so the rule is "be `_yolojail`", by design
-  ([OQ-MP10](../design/macos-user-privilege-lifecycle.md#decision-ledger), walkthrough
-  [point 1](../design/macos-user-privilege-lifecycle.md#points-settled-in-the-walkthrough-2026-10-15)).
+  ([OQ-MP10](../reference/macos-user-privilege-lifecycle.md#OQ-MP10), walkthrough
+  [point 1](../reference/macos-user-privilege-lifecycle.md#points-settled-in-the-walkthrough-2026-10-15)).
 - yolo only ever spells it `/usr/bin/sudo -n [--set-home] --user=_yolojail /usr/bin/env …`
   (`RunAsSandboxArgv`; `RunAsArgvProblems` refuses any other shape), and every crossing goes through
   `RunAs.Argv` in [`mode.go`](../../internal/macosuser/mode.go).
@@ -418,7 +418,7 @@ Defaults>_yolojail secure_path="/usr/bin:/bin:/usr/sbin:/sbin"
   (`RunAs.Argv`, self mode), and its tests pin that it runs no sudo
   ([`capture_selfmode_test.go`](../../internal/macosuser/capture_selfmode_test.go)).
 - The ruled privilege design kept a root helper only as a fallback and chose "no root helper"
-  ([the lifecycle design's summary](../design/macos-user-privilege-lifecycle.md)).
+  ([the privilege lifecycle reference](../reference/macos-user-privilege-lifecycle.md)).
 
 So the "provision for passwordless commands" exists, but it has never granted root, and
 run-as-you has never needed it.
@@ -540,7 +540,7 @@ So, yes for both modes, on the source; H1 measures it.
 | Session flags and AUID | Chosen explicitly: flags 0, AUID the target's | launchd's: flags 0 measured (W6); AUID unknown |
 | SSH-only launches | Work the same way | Unknown whether launchd honors `SessionCreate` there (B3) |
 | macOS side effects | None expected | A plist bootstrapped per launch; a "background item" notice possible |
-| Rulings it overturns | "No root helper" in [OQ-MP10](../design/macos-user-privilege-lifecycle.md#decision-ledger) | None |
+| Rulings it overturns | "No root helper" in [OQ-MP10](../reference/macos-user-privilege-lifecycle.md#OQ-MP10) | None |
 | Evidence | Kernel source; B1 and H1 to run | W6 measured the session; B2/B3 to run |
 
 **My leaning moves to route 4**, since the owner offers the setup step: it is simpler, keeps the
@@ -636,17 +636,84 @@ and the R2 keychain `$K` unlocked in A's desktop session before each lock row:
 
 ## 5. Open questions for the owner
 
-| OQ | Question | Options | My leaning |
-| :--- | :--- | :--- | :--- |
-| <a id="OQ-KS1"></a>[OQ-KS1](#OQ-KS1) | Adopt a session break for macos-user? | (a) no, disclose only; (b) route 1, session host via `SessionCreate` LaunchAgent; (c) route 3, setup-installed daemon; (d) route 4, the root session helper ([§3.2](#32-route-4-in-depth-one-passwordless-rule-to-a-root-session-helper)) | **(d)**, gated on H1, with (b) as the no-setup fallback for run-as-you. This overturns "no root helper" in [OQ-MP10](../design/macos-user-privilege-lifecycle.md#decision-ledger), so it is the owner's call |
-| <a id="OQ-KS2"></a>[OQ-KS2](#OQ-KS2) | One fresh session per launch, or one shared by every jail? | (a) per launch; (b) shared | **(a)**: jails cannot lock each other's state, and the session dies with the launch |
-| <a id="OQ-KS3"></a>[OQ-KS3](#OQ-KS3) | Deny SecurityServer in the account profile until KS1 ships? | (a) yes, except launches that select Copilot; (b) yes, always (Copilot then needs run-as-you vd); (c) no | **(a)** |
-| <a id="OQ-KS4"></a>[OQ-KS4](#OQ-KS4) | Allow vd (SecurityServer plus the two root-certificate files) for Copilot in run-as-you? | (a) yes, gated to Copilot launches, disclosed, removed when #5085 ships; (b) only behind the session helper ([KS1](#OQ-KS1) (d)); (c) no | **(b)**: with the helper, lock and prompt no longer reach the owner, so nothing is left to accept; (a) only if the owner wants Copilot before the helper ships |
-| <a id="OQ-KS5"></a>[OQ-KS5](#OQ-KS5) | The launch disclosure line | the drafts in [§4](#4-recommendation), shown on every macos-user launch that shares the session or allows vd | as drafted; the lock and prompt clauses are the ones that matter |
-| <a id="OQ-KS7"></a>[OQ-KS7](#OQ-KS7) | Run-as-you has needed no setup so far. With the helper, does it require `yolo macos-setup`? | (a) required for every run-as-you launch; (b) optional: without it, p0 and no Copilot; (c) never, use route 1 there | **(b)**: the setup-free mode keeps working, and the setup step buys Copilot and the session break |
-| <a id="OQ-KS8"></a>[OQ-KS8](#OQ-KS8) | Does the root rule replace the `(_yolojail) NOPASSWD: /usr/bin/env` rule or join it? | (a) replace: the helper also does the switch, still one rule; (b) both | **(a)**: one rule to audit, and no crossing can skip the session |
-| <a id="OQ-KS9"></a>[OQ-KS9](#OQ-KS9) | The new session's AUID | (a) the target UID; (b) none (`AU_DEFAUDITID`), so the keybag context never names the owner; (c) the owner's, as today | **(a)** for account mode; **(b)** for run-as-you if H1 shows it works, since it takes the owner off the keybag context |
-| <a id="OQ-KS6"></a>[OQ-KS6](#OQ-KS6) | Authorize R3 (locks the owner's real keychains once), R5 (may destroy A's keybag) and H1 (installs a witness root helper and rule for A, removed after)? | each yes or no | R3 **yes**, it is the test the owner asked for; R5 **yes** on A only, since it is the one unknown that could do lasting harm; H1 **yes**, it decides KS1 |
+1. 💬 <a id="OQ-KS1"></a>**[OQ-KS1](#OQ-KS1): Adopt a session break for macos-user?**
+
+   - **(a)** no, disclose only;
+   - **(b)** route 1, session host via `SessionCreate` LaunchAgent;
+   - **(c)** route 3, setup-installed daemon;
+   - **(d)** route 4, the root session helper ([§3.2](#32-route-4-in-depth-one-passwordless-rule-to-a-root-session-helper)).
+
+   <!-- vantage: question id=OQ-KS1 leaning="(d), gated on H1, with (b) as the no-setup fallback for run-as-you." -->
+
+   _Leaning:_ **(d)**, gated on H1, with (b) as the no-setup fallback for run-as-you. This overturns "no root helper" in [OQ-MP10](../reference/macos-user-privilege-lifecycle.md#OQ-MP10), so it is the owner's call.
+
+2. 💬 <a id="OQ-KS2"></a>**[OQ-KS2](#OQ-KS2): One fresh session per launch, or one shared by every jail?**
+   (a) per launch; (b) shared.
+
+   <!-- vantage: question id=OQ-KS2 leaning="(a): jails cannot lock each other's state, and the session dies with the launch." -->
+
+   _Leaning:_ **(a)**: jails cannot lock each other's state, and the session dies with the launch.
+
+3. 💬 <a id="OQ-KS3"></a>**[OQ-KS3](#OQ-KS3): Deny SecurityServer in the account profile until KS1 ships?**
+
+   - **(a)** yes, except launches that select Copilot;
+   - **(b)** yes, always (Copilot then needs run-as-you vd);
+   - **(c)** no.
+
+   <!-- vantage: question id=OQ-KS3 leaning="(a): yes, except launches that select Copilot." -->
+
+   _Leaning:_ **(a)**.
+
+4. 💬 <a id="OQ-KS4"></a>**[OQ-KS4](#OQ-KS4): Allow vd (SecurityServer plus the two root-certificate files) for Copilot in run-as-you?**
+
+   - **(a)** yes, gated to Copilot launches, disclosed, removed when #5085 ships;
+   - **(b)** only behind the session helper ([KS1](#OQ-KS1) (d));
+   - **(c)** no.
+
+   <!-- vantage: question id=OQ-KS4 leaning="(b): with the helper, lock and prompt no longer reach the owner, so nothing is left to accept; (a) only if the owner wants Copilot before the helper ships." -->
+
+   _Leaning:_ **(b)**: with the helper, lock and prompt no longer reach the owner, so nothing is left to accept; (a) only if the owner wants Copilot before the helper ships.
+
+5. 💬 <a id="OQ-KS5"></a>**[OQ-KS5](#OQ-KS5): The launch disclosure line.**
+   The drafts in [§4](#4-recommendation), shown on every macos-user launch that shares the session or allows vd.
+
+   <!-- vantage: question id=OQ-KS5 leaning="as drafted; the lock and prompt clauses are the ones that matter." -->
+
+   _Leaning:_ as drafted; the lock and prompt clauses are the ones that matter.
+
+6. 💬 <a id="OQ-KS7"></a>**[OQ-KS7](#OQ-KS7): Run-as-you has needed no setup so far. With the helper, does it require `yolo macos-setup`?**
+
+   - **(a)** required for every run-as-you launch;
+   - **(b)** optional: without it, p0 and no Copilot;
+   - **(c)** never, use route 1 there.
+
+   <!-- vantage: question id=OQ-KS7 leaning="(b): the setup-free mode keeps working, and the setup step buys Copilot and the session break." -->
+
+   _Leaning:_ **(b)**: the setup-free mode keeps working, and the setup step buys Copilot and the session break.
+
+7. 💬 <a id="OQ-KS8"></a>**[OQ-KS8](#OQ-KS8): Does the root rule replace the `(_yolojail) NOPASSWD: /usr/bin/env` rule or join it?**
+   (a) replace: the helper also does the switch, still one rule; (b) both.
+
+   <!-- vantage: question id=OQ-KS8 leaning="(a): one rule to audit, and no crossing can skip the session." -->
+
+   _Leaning:_ **(a)**: one rule to audit, and no crossing can skip the session.
+
+8. 💬 <a id="OQ-KS9"></a>**[OQ-KS9](#OQ-KS9): The new session's AUID.**
+
+   - **(a)** the target UID;
+   - **(b)** none (`AU_DEFAUDITID`), so the keybag context never names the owner;
+   - **(c)** the owner's, as today.
+
+   <!-- vantage: question id=OQ-KS9 leaning="(a) for account mode; (b) for run-as-you if H1 shows it works, since it takes the owner off the keybag context." -->
+
+   _Leaning:_ **(a)** for account mode; **(b)** for run-as-you if H1 shows it works, since it takes the owner off the keybag context.
+
+9. 💬 <a id="OQ-KS6"></a>**[OQ-KS6](#OQ-KS6): Authorize R3 (locks the owner's real keychains once), R5 (may destroy A's keybag) and H1 (installs a witness root helper and rule for A, removed after)?**
+   Each yes or no.
+
+   <!-- vantage: question id=OQ-KS6 leaning="R3 yes, R5 yes on A only, H1 yes." -->
+
+   _Leaning:_ R3 **yes**, it is the test the owner asked for; R5 **yes** on A only, since it is the one unknown that could do lasting harm; H1 **yes**, it decides KS1.
 
 ## Sources
 

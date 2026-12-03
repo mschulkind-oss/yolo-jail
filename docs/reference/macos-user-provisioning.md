@@ -231,7 +231,7 @@ root `sudo`: the host user writes every per-launch file into the host-owned stag
 `/Users/Shared/yolo-staged` (`macosuser.StagingRoot`), and every crossing into the sandbox account
 is `/usr/bin/sudo -n --user=_yolojail /usr/bin/env …`, the one rule `yolo macos-setup` installs
 (`macosuser.RunAsSandboxArgv`;
-[OQ-MP10](../design/macos-user-privilege-lifecycle.md#decision-ledger)). The `-n` makes a missing rule fail
+[OQ-MP10](macos-user-privilege-lifecycle.md#OQ-MP10)). The `-n` makes a missing rule fail
 rather than prompt, and the launch asks for the rule before any of this
 ([`run-as-grant`](../../internal/macosuser/preconditions.go)):
 
@@ -295,7 +295,7 @@ that warned it could not record itself leaves them for nothing to sweep (that wa
 whose legacy profile `/var/yolo-jail/profile-<session>.sb` exists is kept, and the launch warns
 once, naming `yolo macos-setup` and the `sudo rm -f` of that session's five legacy files. Setup,
 the administrator act, removes those five files with `sudo` for each such record whose session
-has ended, then the record ([PL-8](../design/macos-user-privilege-lifecycle-plan.md#implementation-decisions-taken-here)).
+has ended, then the record ([PL-8](macos-user-privilege-lifecycle.md#PL-8)).
 No yolo removes the legacy trees themselves: `yolo stores` lists them, with the command that does. A dry run mints nothing
 and prints the literal `<session>`. *Implementation decision, taken under the maintainer's
 2026-10-04 delegation ("make them and build it … adjust later"); reversible*: the id, the

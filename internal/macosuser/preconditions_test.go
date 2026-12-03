@@ -101,7 +101,7 @@ func TestThePreconditionListIsCompleteAndOrdered(t *testing.T) {
 
 // The staging root's three facts and the run-as rule are asked after the account and its home
 // and before the workspace's, in this order: the ruled privilege preflight (G2 and the staging
-// root, docs/design/macos-user-privilege-lifecycle-plan.md task 4).
+// root, docs/reference/macos-user-privilege-lifecycle.md#shared-preflight).
 func TestTheLaunchAsksForTheStagingRootAndTheRunAsGrant(t *testing.T) {
 	var ids []string
 	for _, c := range LaunchPreconditions() {

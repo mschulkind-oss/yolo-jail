@@ -894,9 +894,9 @@ route.
 ## 11. Passwordless start and stop: the owner's check — NEW 2026-10-16, NEVER RUN
 
 **Needs the owner's explicit authorization before it runs**: step 1 installs a
-sudo rule on a real machine ([MP-B1](../../design/macos-user-privilege-lifecycle.md#decision-ledger)
+sudo rule on a real machine ([MP-B1](../../reference/macos-user-privilege-lifecycle.md#MP-B1)
 authorizes the source change only). This is the check
-[the plan](../../design/macos-user-privilege-lifecycle-plan.md#the-owners-mac)
+[the privilege lifecycle reference](../../reference/macos-user-privilege-lifecycle.md#verification-coverage)
 names. Run it on a Mac set up by an older yolo, with one old session left
 running in another terminal.
 
@@ -927,7 +927,7 @@ running in another terminal.
    If the old session removed its own files, there is no warning, and that is a
    pass too.
 7. Record each result, with the macOS version, in the
-   [design doc's status line](../../design/macos-user-privilege-lifecycle.md).
+   [privilege lifecycle reference's status line](../../reference/macos-user-privilege-lifecycle.md).
 
 ## 12. A Go program in the separate account trusts your login keychain's CA — NEW 2026-10-23, NEVER RUN
 

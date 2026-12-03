@@ -56,9 +56,8 @@ func AccountCreateWith(deps Deps, opts CreateOptions) int {
 		return rc
 	}
 
-	// 0. ENROLLMENT, BEFORE ANYTHING IS CREATED (task 7 of
-	// docs/design/macos-user-privilege-lifecycle-plan.md; OQ-MP10 in
-	// docs/design/macos-user-privilege-lifecycle.md). One host user per Mac: the rule and the
+	// 0. ENROLLMENT, BEFORE ANYTHING IS CREATED (OQ-MP10 and PL-11 in
+	// docs/reference/macos-user-privilege-lifecycle.md). One host user per Mac: the rule and the
 	// staging root are this user's or nobody's, so a name that cannot go into a sudo rule, a
 	// squatted root and a second user's root are refused before the first sudo, and a second
 	// user's rule at the first.
@@ -406,7 +405,7 @@ var (
 )
 
 // The administrator act G0's tools, by absolute path (point 4 of the 2026-10-15 walkthrough in
-// docs/design/macos-user-privilege-lifecycle.md).
+// docs/reference/macos-user-privilege-lifecycle.md#points-settled-in-the-walkthrough-2026-10-15).
 const (
 	visudoBin = "/usr/sbin/visudo"
 	grepBin   = "/usr/bin/grep"

@@ -265,7 +265,7 @@ func runBashReal(script string) int {
 }
 
 // writeHostFileReal writes one per-launch file AS THE HOST USER, at its final mode from the first
-// instant (docs/design/macos-user-privilege-lifecycle-plan.md, task 5): the staging root is the
+// instant (docs/reference/macos-user-privilege-lifecycle.md#host-owned-staging-root): the staging root is the
 // host user's own, so no sudo is needed, and none is run. The parent is created 0755 when absent
 // (the env dir is made 0700 by its own commands before any file in it is written).
 //

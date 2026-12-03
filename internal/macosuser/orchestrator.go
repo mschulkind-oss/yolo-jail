@@ -2293,8 +2293,8 @@ func PrintPlan(w io.Writer, plan RunPlan, problems []string) {
 	}
 	p.print("")
 
-	// WHAT THE LAUNCH DOES AS YOU, with no sudo (docs/design/macos-user-privilege-lifecycle-plan.md,
-	// task 5): every per-launch file is written and removed by the host user in the staging root
+	// WHAT THE LAUNCH DOES AS YOU, with no sudo (docs/reference/macos-user-privilege-lifecycle.md):
+	// every per-launch file is written and removed by the host user in the staging root
 	// it owns, so nothing here can ask for a password.
 	p.print("[bold]── as you (no sudo) ──[/bold]")
 	if !plan.Unconfined && plan.ProfilePath != "" {

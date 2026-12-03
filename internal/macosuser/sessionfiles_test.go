@@ -285,7 +285,7 @@ func TestASweepWhoseRemovalFailsKeepsTheRecord(t *testing.T) {
 	}
 }
 
-// A SESSION AN OLDER YOLO STARTED (PL-8, docs/design/macos-user-privilege-lifecycle-plan.md): its
+// A SESSION AN OLDER YOLO STARTED (PL-8, docs/reference/macos-user-privilege-lifecycle.md#PL-8): its
 // files are root's, in the legacy state dir, and a launch runs no root command, so the sweep keeps
 // its record rather than unlinking the only pointer to them, removes nothing for it, and warns ONCE
 // per launch however many such records there are, naming setup and the exact five paths. It reads

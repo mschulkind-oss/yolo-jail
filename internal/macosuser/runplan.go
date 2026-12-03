@@ -1775,7 +1775,7 @@ func PlanInvariants(plan RunPlan) []string {
 	}
 
 	// EVERY CROSSING INTO THE SANDBOX ACCOUNT IS THE ONE RUN-AS RULE (OQ-MP10 in
-	// docs/design/macos-user-privilege-lifecycle.md): `/usr/bin/sudo -n [--set-home]
+	// docs/reference/macos-user-privilege-lifecycle.md#OQ-MP10): `/usr/bin/sudo -n [--set-home]
 	// --user=_yolojail /usr/bin/env …`. Any other shape prompts for a password, runs as root, or
 	// fails under the rule setup installs (RunAsArgvProblems says which).
 	problems = append(problems, crossingArgvProblems(plan)...)

@@ -265,7 +265,7 @@ type CapturePlan struct {
 	PackRoot string
 	// PrepareCommands provision the staging tree; StageCommands stage the binary and the pack
 	// trees; CleanupCommands remove what the capture leaves behind. All three run as the host
-	// user, never under sudo (docs/design/macos-user-privilege-lifecycle-plan.md, task 6).
+	// user, never under sudo (docs/reference/macos-user-privilege-lifecycle.md).
 	PrepareCommands [][]string
 	StageCommands   [][]string
 	CleanupCommands [][]string
@@ -581,7 +581,7 @@ func CaptureCleanupCommands(stagingRoot, profilePath string) [][]string {
 }
 
 // CaptureScratchGuestCommands are PL-7's guest pass over a staging tree
-// (docs/design/macos-user-privilege-lifecycle-plan.md): as the yolo account, through the one
+// (docs/reference/macos-user-privilege-lifecycle.md#PL-7): as the yolo account, through the one
 // run-as rule, give the owner write on everything it owns, then remove what it can. It cannot
 // remove the tree's root, which is the host's; the host's own removal, run again after this,
 // takes the rest. The yolo account owns what the installer wrote, so this needs no root.
@@ -747,7 +747,7 @@ func capturePlanProblems(plan CapturePlan) []string {
 		problems = append(problems, captureProfileProblems(plan.Seatbelt)...)
 	}
 
-	// THE ONE RUN-AS RULE (docs/design/macos-user-privilege-lifecycle-plan.md, task 6): every
+	// THE ONE RUN-AS RULE (docs/reference/macos-user-privilege-lifecycle.md): every
 	// crossing into the yolo account is the rule's shape, and nothing the host runs (prepare,
 	// stage, cleanup) is a sudo at all. A crossing off the shape prompts or fails under the
 	// narrowed grant; a host step under sudo is a root act the ruling removed. (The run-as-you
@@ -1034,7 +1034,7 @@ func RunCapturePlan(deps Deps, plan CapturePlan) int {
 // the staging tree there (ForkBuildPlan.SourceCommands).
 //
 // EVERY STEP BUT THE CROSSINGS RUNS AS THE INVOKING USER, never under sudo
-// (docs/design/macos-user-privilege-lifecycle-plan.md, task 6): the staging tree and the capture
+// (docs/reference/macos-user-privilege-lifecycle.md): the staging tree and the capture
 // root are theirs, and so is the staging root the binary, packs, profile and env files go in. Only
 // the bootstrap and the driver cross into the yolo account, through the one run-as rule.
 func runCaptureSteps(deps Deps, plan CapturePlan, problems []string, asUser [][]string) int {
@@ -1306,7 +1306,7 @@ func PrintCapturePlan(w io.Writer, plan CapturePlan, problems []string) {
 	}
 	p.print("")
 	// WHAT THE CAPTURE DOES AS YOU, with no sudo, in the order it runs (PrintPlan's shape,
-	// docs/design/macos-user-privilege-lifecycle-plan.md task 6): the staging tree and the files
+	// docs/reference/macos-user-privilege-lifecycle.md): the staging tree and the files
 	// are the host user's, so nothing here can ask for a password.
 	p.print("[bold]── as you (no sudo) ──[/bold]")
 	for _, cmd := range append(append([][]string{}, plan.PrepareCommands...), plan.StageCommands...) {

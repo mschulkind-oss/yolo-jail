@@ -372,7 +372,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     owed reload witness (dropping a stale `image-delivery/<id>.delivered.json` record).
 
 58. The next `macos-user.yml` run confirms in CI what [a developer Mac ran](../reference/macos-user-suite-on-a-developer-mac.md):
-    the macos-user suite, [the bounded privilege lifecycle](../design/macos-user-privilege-lifecycle.md)'s narrow-sudo
+    the macos-user suite, [the bounded privilege lifecycle](../reference/macos-user-privilege-lifecycle.md)'s narrow-sudo
     step, the macos-user keeper and [the capture fixtures](../reference/install-capture.md); it reads [the manual checks' item 4
     twin](runbooks/macos-user-manual-checks.md) for the first time; and it runs
     [I/O priority](../design/io-priority.md)'s hardware check for the first time. The ownership-enabled volume still

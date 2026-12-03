@@ -35,7 +35,7 @@ const (
 	sandboxMinID = 600
 
 	// stateDir is the host-owned staging root every launch stages into (StagingRoot; PL-1 in
-	// docs/design/macos-user-privilege-lifecycle-plan.md): the per-session Seatbelt profiles,
+	// docs/reference/macos-user-privilege-lifecycle.md#PL-1): the per-session Seatbelt profiles,
 	// the staged guest binaries, and each session's pack, content and context trees.
 	stateDir = stagingRoot
 
@@ -50,7 +50,7 @@ const (
 	shBin    = "/bin/sh"
 
 	// The account tools setup runs as root, by absolute path for the same reason (point 4 of
-	// the 2026-10-15 walkthrough in docs/design/macos-user-privilege-lifecycle.md).
+	// the 2026-10-15 walkthrough in docs/reference/macos-user-privilege-lifecycle.md#points-settled-in-the-walkthrough-2026-10-15).
 	dsclBin          = "/usr/bin/dscl"
 	dseditgroupBin   = "/usr/sbin/dseditgroup"
 	createhomedirBin = "/usr/sbin/createhomedir"
@@ -199,8 +199,7 @@ func SharedRootProvisionCommands(root, hostUser string) [][]string {
 // ---------------------------------------------------------------------------
 
 // THE STAGING ROOT IS THE HOST USER'S, AND WHAT IT HOLDS IS SEALED rather than root-owned
-// (PL-2 in docs/design/macos-user-privilege-lifecycle-plan.md, under OQ-MP10 in
-// docs/design/macos-user-privilege-lifecycle.md). The yolo account is neither the owner nor
+// (PL-2 under OQ-MP10 in docs/reference/macos-user-privilege-lifecycle.md). The yolo account is neither the owner nor
 // in the owner's group, so a 0755 category directory and a 0555/0444 per-launch tree give it
 // read and search and nothing else, exactly as root ownership did. A category directory stays
 // 0755 rather than sealed, because sealing it would need a `u+w` flip on every launch, which

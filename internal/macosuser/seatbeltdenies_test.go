@@ -263,7 +263,7 @@ func mustPrecede(t *testing.T, profile, first, second, why string) {
 }
 
 // TestBothProfilesLetTheGuestReadTheStagingRootAndNotWriteIt pins the staging root's read
-// allow (docs/design/macos-user-privilege-lifecycle-plan.md task 3): the guest execs the
+// allow (docs/reference/macos-user-privilege-lifecycle.md#host-owned-staging-root): the guest execs the
 // staged yolo, sources the env file and reads the per-launch trees from under StagingRoot(),
 // which sits under the /Users read deny. The allow must FOLLOW that deny — last match wins —
 // and no write allow may name the root, since the host user alone writes there.
