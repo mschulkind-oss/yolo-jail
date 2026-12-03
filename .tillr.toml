@@ -22,6 +22,6 @@ fixer_gate = "tillr-loop fixer-gate"
 heavy_gate = "tillr-gate"
 
 [push]
-what = "after-post-gate"
+what = "after-land"
 remote = "origin"
 ref = "main"
