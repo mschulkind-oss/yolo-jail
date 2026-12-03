@@ -94,7 +94,7 @@ func (b Broker) lead() time.Duration {
 // re-mint lead, so the window cannot be skipped over by one tick.
 func (b Broker) TickInterval() time.Duration { return b.lead() / 2 }
 
-// warm reports whether a cached entry can be served as-is.
+// warmFor reports whether a cached entry can be served as-is.
 //
 // THREE CONDITIONS, and each is a way the cache can be stale in a way a bare
 // expiry check would miss: the credential must be complete, it must have been minted
@@ -103,10 +103,6 @@ func (b Broker) TickInterval() time.Duration { return b.lead() / 2 }
 // left by a daemon configured with a wider narrowing must never be served to a
 // narrower configuration, and the reverse must not silently serve something narrower
 // than asked for either.
-func (b Broker) warm(cred Credential) bool {
-	return b.warmFor(b.Config, cred)
-}
-
 func (b Broker) warmFor(cfg Config, cred Credential) bool {
 	if !cred.Complete() {
 		return false

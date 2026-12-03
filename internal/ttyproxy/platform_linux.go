@@ -121,3 +121,13 @@ func uitoa(n uint64) string {
 	}
 	return string(b[i:])
 }
+
+// selfSuspend restores cooked termios and resets the terminal, then raises
+// SIGTSTP on OUR pid only — TARGETED, never pgroup-wide (that would stop podman).
+func selfSuspend(inFd int, cooked *unix.Termios) {
+	restoreTerminal(inFd, cooked)
+	// SIGTSTP with the DEFAULT disposition stops us; the shell prints
+	// "[1]+ Stopped" and `fg` later sends SIGCONT (handled -> re-raw).
+	_ = raiseStop()
+	// Control returns here after SIGCONT.
+}

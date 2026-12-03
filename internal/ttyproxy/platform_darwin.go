@@ -5,6 +5,7 @@ package ttyproxy
 import (
 	"bytes"
 	"errors"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -90,17 +91,17 @@ func openPty() (master, slave int, err error) {
 	if err != nil {
 		return -1, -1, err
 	}
-	if _, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(master), unix.TIOCPTYGRANT, 0); e != 0 {
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(master), unix.TIOCPTYGRANT, 0); e != 0 {
 		_ = unix.Close(master)
 		return -1, -1, e
 	}
-	if _, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(master), unix.TIOCPTYUNLK, 0); e != 0 {
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(master), unix.TIOCPTYUNLK, 0); e != 0 {
 		_ = unix.Close(master)
 		return -1, -1, e
 	}
 	// TIOCPTYGNAME expects a 128-byte buffer (_IOC_SIZE(TIOCPTYGNAME) == 128).
 	var name [128]byte
-	if _, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(master), unix.TIOCPTYGNAME,
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(master), unix.TIOCPTYGNAME,
 		uintptr(unsafe.Pointer(&name[0]))); e != 0 {
 		_ = unix.Close(master)
 		return -1, -1, e

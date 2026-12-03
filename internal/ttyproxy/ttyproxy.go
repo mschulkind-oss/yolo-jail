@@ -1239,8 +1239,7 @@ func proxyLoop(inFd, master int, c *exec.Cmd, cooked *unix.Termios, obs Observer
 		}
 	}
 
-	var handleInputChunk func(data []byte)
-	handleInputChunk = func(data []byte) {
+	handleInputChunk := func(data []byte) {
 		if pendingSuspend {
 			pending = append(pending, stripSuspendKeys(data)...)
 			return
@@ -1652,16 +1651,6 @@ func suspendAfterReset(inFd int, cooked *unix.Termios, sess *session, hook Stage
 	}
 	sess.mu.Unlock()
 	return true, nil
-}
-
-// selfSuspend restores cooked termios and resets the terminal, then raises
-// SIGTSTP on OUR pid only — TARGETED, never pgroup-wide (that would stop podman).
-func selfSuspend(inFd int, cooked *unix.Termios) {
-	restoreTerminal(inFd, cooked)
-	// SIGTSTP with the DEFAULT disposition stops us; the shell prints
-	// "[1]+ Stopped" and `fg` later sends SIGCONT (handled -> re-raw).
-	_ = raiseStop()
-	// Control returns here after SIGCONT.
 }
 
 func safeCallback(cb func(*os.Process), p *os.Process) {
