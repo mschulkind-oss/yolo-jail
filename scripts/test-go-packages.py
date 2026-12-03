@@ -450,7 +450,12 @@ class CIWorkflowDiagnostic(unittest.TestCase):
                          " -json ./internal/cli/run > \"$RUNNER_TEMP/check-go-cli-run.jsonl\" 2>&1",
                          "diagnostic timeout/command must match SHORT_TEST_TIMEOUT")
         self.assertEqual(ci_step_fields(upload, "if"), expected_condition)
-        self.assertEqual(ci_step_fields(upload, "uses"), "actions/upload-artifact@v7")
+        upload_uses = ci_step_fields(upload, "uses")
+        self.assertRegex(
+            upload_uses or "",
+            r"^actions/upload-artifact@[0-9a-f]{40}(?:\s+#\s*v7(?:\.\d+)*)?$",
+            "upload step must pin actions/upload-artifact v7 to a full commit SHA (step field: uses)",
+        )
         upload_fields = ci_with_fields(upload)
         self.assertEqual(upload_fields.get("name"), "check-go-output-attempt-${{ github.run_attempt }}")
         self.assertEqual(upload_fields.get("path"),
@@ -494,7 +499,9 @@ class CIWorkflowDiagnostic(unittest.TestCase):
                       "        if: " + condition + "\n" + diagnostic_run + "\n")
         gate_run = ('        run: |\n          set -o pipefail\n'
                     '          just check-ci 2>&1 | tee "$RUNNER_TEMP/check-go-output.log"\n')
-        upload_condition = "        if: " + condition + "\n        uses: actions/upload-artifact@v7\n"
+        upload_uses_line = next(line for line in source.splitlines()
+                                if re.fullmatch(r"        uses: actions/upload-artifact@[0-9a-f]{40}(?:\s+#.*)?", line))
+        upload_condition = "        if: " + condition + "\n" + upload_uses_line + "\n"
         removals = (
             (diagnostic_run + "\n", "diagnostic executable run", "step field: run"),
             (diagnostic, "diagnostic step and condition", "missing check-go step: Capture CLI/run"),
@@ -503,7 +510,7 @@ class CIWorkflowDiagnostic(unittest.TestCase):
             (gate_run, "quality gate pipefail and tee command", "step field: run"),
             ("          set -o pipefail\n", "quality gate pipefail", "set -o pipefail"),
             ("      - name: Preserve failed quality-gate output\n", "upload step", "missing check-go step: Preserve"),
-            ("        uses: actions/upload-artifact@v7\n", "upload action", "step field: uses"),
+            (upload_uses_line + "\n", "upload action", "step field: uses"),
             ("          name: check-go-output-attempt-${{ github.run_attempt }}\n", "attempt-qualified artifact name", "check-go-output-attempt"),
             ("            ${{ runner.temp }}/check-go-cli-run.jsonl\n", "diagnostic artifact path", "check-go-cli-run"),
             ("          retention-days: 7\n", "artifact retention", "None != '7'"),
