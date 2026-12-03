@@ -1,16 +1,16 @@
 ---
 title: "mise cannot reach HTTPS inside macos-user, and the keychain deny is why"
 date: 2026-10-23
-status: in-review
-stage: DESIGN
-next: "Run OQ-MT6 on a managed Mac whose network intercepts TLS, and find a way past the Copilot compatibility guard for OQ-MT11; leave SecurityServer denied"
+status: accepted
+stage: BUILT
+next: "Run OQ-MT6 on a managed Mac whose network intercepts TLS with an MDM-only CA; keep SecurityServer denied (account-mode Copilot TLS follow-up is tracked in BACKLOG.md#account-mode-copilot-tls)"
 tags: [design, macos, macos-user, seatbelt, tls, mise, ca-trust]
 summary: "Inside the macos-user Seatbelt profile, yolo's nixpkgs mise fails every HTTPS call with 'bad certificate format'. It is built with native-tls, whose SecureTransport handshake reads the server key through Apple's old CDSA code, which checks in with securityd (com.apple.SecurityServer). The profile denies that service on purpose because it fronts the login keychain. The proposal keeps the deny and ships a mise build that verifies through rustls-platform-verifier, which talks to trustd only. Measured on the maintainer's Mac 2026-10-23."
 ---
 
 # mise cannot reach HTTPS inside macos-user, and the keychain deny is why
 
-**Status:** 2026-10-29. The mise fix, the certificate/keychain boundary and the Safehouse comparison are measured on a Mac ([the native audit](#mac-side-follow-up--audit-the-securityserver-boundary), [the witness run](#mac-evidence-witness-run)); two witnesses remain, [OQ-MT6](#OQ-MT6) (untested) and [OQ-MT11](#OQ-MT11) (unreachable on a shipped launch).
+**Status:** 2026-12-03 — Every decided step is in the tree: darwin `mise` with `rustls` (`noncontainerFloorSubstitutes.mise` in `flake.nix`, `MT-D5`), the unchanged `com.apple.SecurityServer` deny (`DenyDefaultProfile` in `internal/macosuser/seatbeltdeny.go`, `MT-D1`/`MT-D4`/`MT-D7`), the account-mode CA note in the macOS guide (`MT-D2`), and the Copilot 1.0.93+ refusal (`8a48c2cc7`). MEASURED: on the maintainer's Mac (macOS 26.5, arm64), the `rustls` mise witness under yolo's unchanged profile (2026-10-23), the SecurityServer boundary audit, certificate-API controls and Safehouse comparison (2026-10-29, [OQ-MT3](#OQ-MT3)–[OQ-MT5](#OQ-MT5), [OQ-MT7](#OQ-MT7)–[OQ-MT10](#OQ-MT10)), and Copilot 1.0.105's native TLS failure under `p0` and `p2` (2026-10-30, [OQ-MT11](#OQ-MT11) / W2 and W7 in [`copilot-keychain-boundary.md`](../research/copilot-keychain-boundary.md#mac-results-2026-10-30)); [OQ-MT12](#OQ-MT12) desk research reported 2026-10-29 ([`macos-keychain-exposure-by-program.md`](../research/macos-keychain-exposure-by-program.md)) supporting `MT-D7`. UNMEASURED: [OQ-MT6](#OQ-MT6) (trustd under `p0` with an MDM-only TLS-intercepting CA on a managed Mac).
 
 > **In short.** Keep securityd denied and change mise, the same way the Go fix changed Go: ship
 > a mise build whose TLS verifies through the trust daemon the profile already allows, so
@@ -24,17 +24,17 @@ the cause in [§2](#2-the-cause) predicts every Mac.
 
 **Start at [§2](#2-the-cause).**
 
-**Mac-side follow-up:** The yolo [SecurityServer boundary audit](#mac-evidence-boundary) is measured; the Copilot request path remains open before graduation ([OQ-MT11](#OQ-MT11)).
+**Owed by the Mac agent:** the one remaining native witness [OQ-MT6](#OQ-MT6), with its commands in the [comparison runbook](../plans/macos-native-comparison-runbook.md#mdm-installed-ca-under-p0).
 
-**Owed by the Mac agent:** the native witnesses [OQ-MT6](#OQ-MT6) and [OQ-MT11](#OQ-MT11) only, with their commands in the [comparison runbook](../plans/macos-native-comparison-runbook.md#native-witnesses-one-per-open-question).
-
-**Needs your ruling:** none until the [OQ-MT12](#OQ-MT12) research reports. **Ruled 2026-10-23:** [OQ-MT1](#OQ-MT1) (a mise yolo installs,
+**Needs your ruling:** none in this doc. **Ruled 2026-10-23:** [OQ-MT1](#OQ-MT1) (a mise yolo installs,
 ideally from Nix, no maintained patches; never securityd), [OQ-MT2](#OQ-MT2) (account mode may
-miss login-keychain CAs; documented).
+miss login-keychain CAs; documented). **Ruled 2026-10-29:** [MT-D7](#decision-ledger) (keep Safehouse-style keychain access off; confirmed by [OQ-MT12](#OQ-MT12)'s 2026-10-29 exposure research). **Ruled 2026-11-03:** keep `SecurityServer` denied and ship the Copilot 1.0.93+ refusal ([`copilot-keychain-boundary.md`](../research/copilot-keychain-boundary.md#4-recommendation)). The separate follow-up on `seatbelt-yolo-account` after Slice 12a moved it onto `DenyDefaultProfile` is tracked in [`BACKLOG.md`](../plans/BACKLOG.md#account-mode-copilot-tls).
 
 **Reads with:** [`provisioner-sets.md`](provisioner-sets.md) (the CA trust rulings, PS-D10 and
 PS-D14), [`macos-user-model.md`](macos-user-model.md) (the profile and its keychain promise),
-[`copilot-native-networking.md`](../research/copilot-native-networking.md) (yolo's native TLS controls and bounded Copilot/Safehouse comparison; not a native Copilot reproduction).
+[`copilot-native-networking.md`](../research/copilot-native-networking.md) (yolo's native TLS controls and bounded Copilot/Safehouse comparison),
+[`copilot-keychain-boundary.md`](../research/copilot-keychain-boundary.md) (2026-10-30 Copilot runtime witnesses W0–W8 and 2026-11-03 #65 ruling), and
+[`macos-keychain-exposure-by-program.md`](../research/macos-keychain-exposure-by-program.md) ([OQ-MT12](#OQ-MT12) keychain exposure research).
 
 ---
 
@@ -47,16 +47,16 @@ From a run-as-you launch on a managed Mac with an MDM-installed corporate CA:
   profile, with either CA bundle.
 - **One deny is responsible.** Removing the profile's denies one at a time, then the service names
   one at a time, isolates `(global-name "com.apple.SecurityServer")`
-  (`internal/macosuser/seatbeltdeny.go:881`, commented "securityd: the login keychain"). Allowing
+  (`DenyDefaultProfile` in `internal/macosuser/seatbeltdeny.go`, commented "securityd: the login keychain"). Allowing
   that one name makes mise work under the otherwise unchanged profile.
 
 ## 2. The cause
 
 Traced from source; the witnesses in [§5](#5-witnesses-for-the-mac) measure it.
 
-1. **The mise in the sandbox is yolo's.** nixpkgs `mise` is in the core floor (`flake.nix:1495`),
+1. **The mise in the sandbox is yolo's.** nixpkgs `mise` is in the core floor (`coreFloorNames` in `flake.nix`),
    which feeds the macos-user tool profile, and that profile ranks ahead of Homebrew on the
-   sandbox PATH (`internal/macosuser/macosuser.go:1429`).
+   sandbox PATH (`SandboxPath` in `internal/macosuser/macosuser.go`).
 2. **That build uses native-tls.** mise's `Cargo.toml` defaults to `native-tls`, and nixpkgs does
    not change the default features (Homebrew's formula is unchecked). On macOS native-tls hands the handshake to
    SecureTransport.
@@ -85,7 +85,7 @@ Traced from source; the witnesses in [§5](#5-witnesses-for-the-mac) measure it.
 `rustls-native-roots` as a cargo feature beside the default `native-tls`; mise's official release
 binaries are built with it. On macOS it verifies through rustls-platform-verifier, which creates
 and evaluates a `SecTrust` (the newer API). The [native control](#mac-side-follow-up--audit-the-securityserver-boundary) confirms this certificate-evaluation API succeeds under the unchanged deny and rejects an untrusted chain. That sends evaluation to trustd, and
-`com.apple.trustd.agent` is already allowed (`seatbeltdeny.go:653`); this verifier API does not need the CDSA path
+`com.apple.trustd.agent` is already allowed (`DenyDefaultProfile` in `internal/macosuser/seatbeltdeny.go`); this verifier API does not need the CDSA path
 in [§2](#2-the-cause) step 3. trustd reads the System keychain's trust settings itself, so an MDM CA
 should be trusted with no bundle at all.
 
@@ -175,13 +175,11 @@ tools installed, with no profile change.
 
 ## Mac-side follow-up — audit the SecurityServer boundary
 
-**Yolo baseline measured; the Safehouse comparison was measured 2026-10-29 ([OQ-MT3](#OQ-MT3), [OQ-MT4](#OQ-MT4)); Copilot's own runtime was measured 2026-10-30 ([results](../research/copilot-keychain-boundary.md#mac-results-2026-10-30)); the guard still keeps it from running under the unchanged deny ([OQ-MT11](#OQ-MT11)).** The [October 29 native audit](#mac-evidence-boundary) ran against deployed yolo `d159a57f0` (`0.15.1+705`) on macOS 26.5. The shipped real `yolo -- bash` self-mode launch and its generated unchanged `p0` deny both blocked the **tested** secret/attribute read, fixture enumeration, add, delete, lock and unlock operations on a disposable unlocked file-based keychain *readable in the workspace*. With **only** `com.apple.SecurityServer` allowed in a throwaway `p2` profile, the same `/usr/bin/security`-trusted no-prompt fixture admitted those operations. For a second disposable file-based keychain *outside* readable roots, path-based operations failed under both `p0` and `p2`. Here, securityd denial is the sole barrier for the readable permissive specimen, and the file deny independently stops these **path-based** operations for the inaccessible specimen. That does not prove access to every real login item, ACL bypass, pathless session operations, or data-protection (`secd`) behavior. No owner credential was read/printed or login keychain modified; default/search-list metadata matched before/after, and fixtures were deleted. [MT-D1, MT-D3 and MT-D4](#decision-ledger) stand; **do not turn on SecurityServer**.
+**Yolo baseline measured (2026-10-29); Safehouse comparison measured (2026-10-29, [OQ-MT3](#OQ-MT3), [OQ-MT4](#OQ-MT4)); Copilot's own runtime measured (2026-10-30, [OQ-MT11](#OQ-MT11) / W0–W8 in [`copilot-keychain-boundary.md`](../research/copilot-keychain-boundary.md#mac-results-2026-10-30)); Copilot 1.0.93+ refusal ruled and built (2026-11-03, `8a48c2cc7`).** The [October 29 native audit](#mac-evidence-boundary) ran against deployed yolo `d159a57f0` (`0.15.1+705`) on macOS 26.5. The shipped real `yolo -- bash` self-mode launch and its generated unchanged `p0` deny both blocked the **tested** secret/attribute read, fixture enumeration, add, delete, lock and unlock operations on a disposable unlocked file-based keychain *readable in the workspace*. With **only** `com.apple.SecurityServer` allowed in a throwaway `p2` profile, the same `/usr/bin/security`-trusted no-prompt fixture admitted those operations. For a second disposable file-based keychain *outside* readable roots, path-based operations failed under both `p0` and `p2`. Here, securityd denial is the sole barrier for the readable permissive specimen, and the file deny independently stops these **path-based** operations for the inaccessible specimen. That does not prove access to every real login item, ACL bypass, pathless session operations, or data-protection (`secd`) behavior. No owner credential was read/printed or login keychain modified; default/search-list metadata matched before/after, and fixtures were deleted. [MT-D1, MT-D3 and MT-D4](#decision-ledger) stand; **do not turn on SecurityServer**.
 
-**TLS is not password access.** The [same Mac harness](#mac-evidence-certificates) evaluated a public certificate chain with `SecTrustCreateWithCertificates` + `SecTrustEvaluateWithError` under unchanged `p0` and rejected a self-signed chain (`-67843`). URLSession fetched public HTTPS under `p0`; curl and Node with their own CA inputs also worked (Node's system-keychain certificate listing remained unavailable under the file deny). Only a legacy SecureTransport `SSLHandshake` probe returned `-9808` under `p0` and succeeded under `p2`. That is an API/implementation coupling: legacy peer-key/CDSA setup needs the coarse `SecurityServer` lookup despite *server-cert validation* not requesting user passwords. Rust's crate named `native-tls` uses this failing path; **native OS trust** (`SecTrust` via trustd) is a different working path. URLSession's negative-cert control and `SecTrust`'s hostname-mismatch/SSL-policy check were not recorded, and an MDM-only TLS interception CA was not exercised; do not declare every validation case proved. Client mTLS/private-key operations are outside these server-certificate controls. No Copilot TLS request was run. The separate [research](../research/copilot-native-networking.md#two-public-10105-mac-distributions-and-the-callsite-limit) now distinguishes the opaque npm Mach-O from the release JS/Rust addon, which links *both* TLS paths without establishing which GitHub HTTP caller uses which.
+**TLS is not password access.** The [same Mac harness](#mac-evidence-certificates) evaluated a public certificate chain with `SecTrustCreateWithCertificates` + `SecTrustEvaluateWithError` under unchanged `p0` and rejected a self-signed chain (`-67843`). URLSession fetched public HTTPS under `p0`; curl and Node with their own CA inputs also worked (Node's system-keychain certificate listing remained unavailable under the file deny). Only a legacy SecureTransport `SSLHandshake` probe returned `-9808` under `p0` and succeeded under `p2`. That is an API/implementation coupling: legacy peer-key/CDSA setup needs the coarse `SecurityServer` lookup despite *server-cert validation* not requesting user passwords. Rust's crate named `native-tls` uses this failing path; **native OS trust** (`SecTrust` via trustd) is a different working path. Negative controls (self-signed and wrong-hostname checks under `p0`) were added in the [witness run](#mac-evidence-certificates). Client mTLS/private-key operations are outside these server-certificate controls. The [2026-10-30 Copilot runtime run](../research/copilot-keychain-boundary.md#mac-results-2026-10-30) (W2 and W7) then measured Copilot 1.0.105 directly: it fails native TLS under both `p0` and `p2` with `no trust roots available for proxy TLS` and requires both `SecurityServer` and the two `/System/Library/Keychains` root files (`vd`).
 
-**Remaining bounded handoff — no repeat of the yolo baseline.** The owner has authorized the synthetic-only security-envelope goal; the blocker is a Mac executor, not another owner policy decision. Use an available disposable account/workspace and *only* newly created synthetic keychain fixtures, no real login/default keychain item, owner credential, global search-list change, live Copilot login/prompt/API request or production-policy edit. The first comparison is an unsandboxed no-prompt read plus add/read-back positive control on one explicitly named fixture, then the **same UID, real HOME and exact fixture** under rendered Safehouse Copilot-selected policy, its no-keychain-profile baseline, and unchanged yolo `p0`. Pin effective policy hashes, selection, file/service grants and child inheritance. Run only a small harmless Security.framework probe and child, **not Copilot**: the outer profile's process capability is not proof of Copilot's optional inner shell-tool permissions or actual auth storage. Every query must explicitly bind the sole fixture keychain and fixed class/service/account using applicable documented API selectors; if an add/update cannot be scoped, mark untested. A fresh HOME without a new UID/search list is not isolation. Separately contrast a preexisting dedicated guest UID with its own *synthetic* keychain only if this can be done without owner-account changes. Verify restricted item/ACL behavior after the permissive control, then conditionally expand to attributes, fixture-only enumeration, update/delete, certificate and key operations as independently scoped. Identify file-byte reads separately from daemon item calls, and record prompts, sandbox denies, item ACL denies and missing items separately. No printing secrets. If a restrictive item can only be installed with an unexpected prompt, stop and mark it untested.
-
-**Never run the audit's proposed `security lock-keychain -a` on the owner's session/login keychain.** It is pathless and would touch real state. If a pathless operation must be tested, use a *separate* disposable UID whose sole default keychain is synthetic, without changing any owner search list; otherwise leave that class untested. Native TLS follow-up checks a valid peer **and hostname**, plus both invalid chain and hostname mismatch with verification enabled, while keeping the service deny. A miniature client does not prove Copilot's native caller. The next Copilot test requires a credential-free request via its actual native HTTP path or vendor callsite confirmation; an actual agent login/API request needs a separately human-chosen run. Keep the outcome private and distinguish intended Safehouse broadened access from a demonstrated policy/ACL violation. Only after the actual Copilot path is understood should this design graduate into [`docs/reference/`](../reference/). The remaining witnesses, [OQ-MT6](#OQ-MT6) and [OQ-MT11](#OQ-MT11), are open questions in [§7](#7-open-questions).
+**Safety rules for any future Mac witness run.** Never run `security lock-keychain -a` on the owner's session/login keychain — it is pathless and locks every unlocked keychain in the security session (verified on a disposable account in W5 of [`copilot-keychain-boundary.md`](../research/copilot-keychain-boundary.md#mac-results-2026-10-30)). Any future keychain witness must use a wholly disposable account and synthetic fixtures only, under the [comparison runbook](../plans/macos-native-comparison-runbook.md#scope-and-stop-conditions). One native witness remains in this doc: [OQ-MT6](#OQ-MT6) (MDM-only TLS-intercepting CA under `p0`). The separate account-mode Copilot follow-up (after Slice 12a moved `seatbelt-yolo-account` onto `DenyDefaultProfile`) lives in [`BACKLOG.md`](../plans/BACKLOG.md#account-mode-copilot-tls).
 
 ## Mac evidence, 2026-10-29
 
@@ -202,8 +200,8 @@ keychain (`secd`) is separate and was not covered.
 
 - The self-mode launch and its capture use `DenyDefaultProfile`: `(deny default)`, securityd never
   in the `mach-lookup` allowlist, and denied again by name last. `com.apple.trustd.agent` is
-  allowed. Account mode and its capture use `(allow default)` and deny no Mach service, because
-  that process runs as `_yolojail`, which cannot read the owner's keychain files.
+  allowed. At `d159a57f0` (2026-10-29), account mode and its capture used `(allow default)` and denied no Mach service, because
+  that process runs as `_yolojail`, which cannot read the owner's keychain files. Slice 12a (`723b75754`, 2026-11-04) later moved `seatbelt-yolo-account` onto `DenyDefaultProfile` too ([`BACKLOG.md`](../plans/BACKLOG.md#account-mode-copilot-tls)).
 - Checks b4 and b5 of the [prototype runbook](../plans/runbooks/macos-user-model-prototype/run-checks.sh)
   only show that a no-prompt login-keychain secret read through `security`, and a byte read of the
   login keychain file, are both denied. They cannot say which layer did it.
@@ -317,81 +315,29 @@ the readable file, the successful unsandboxed control and the profile's service 
   (`6b0e53ed4` pins this on Linux; no Apple Container launch has observed it). Re-run at main
   `6b0e53ed4` or later.
 
-## 7. Open questions
+<a id="7-open-questions"></a>
 
-1. ✅ <a id="OQ-MT1"></a>**[OQ-MT1](#OQ-MT1): How does mise get TLS inside macos-user?**
+## 7. Remaining witness
 
-   - **A — Release mise on darwin**, mise's own official binary, hash-pinned, keychain deny kept.
-   - **B — nixpkgs mise built with rustls**, keychain deny kept, compiled on each Mac.
-   - **C — Allow securityd**, which ends run-as-you's keychain promise.
+All design questions ([OQ-MT1](#OQ-MT1), [OQ-MT2](#OQ-MT2), [OQ-MT12](#OQ-MT12)) and eight of the nine Mac witnesses ([OQ-MT3](#OQ-MT3)–[OQ-MT5](#OQ-MT5), [OQ-MT7](#OQ-MT7)–[OQ-MT11](#OQ-MT11)) are settled in the [Decision Ledger](#decision-ledger). One host-gated Mac witness remains unmeasured (not a design ruling):
 
-   **Answer:**
-   > **Ruled in review 2026-10-23, narrower than the options:** C is out: "We absolutely cannot
-   > allow access to the user's keychain and all their passwords inside any jail containment."
-   > For the mise yolo delivers into the environment: "I'm fine with picking something as
-   > appropriate that we install ourselves. I guess ideally it would come from Nix. That would be
-   > more convenient. But I don't want to maintain our own patches or anything."
+<a id="OQ-MT6"></a>**[OQ-MT6](#OQ-MT6) (unmeasured witness): Does trustd under P0 trust a CA that only the MDM installed?**
 
-   Applied in [MT-D5](#decision-ledger): B, kept as the fix ([MT-D6](#decision-ledger)). Witness C passed on
-   the maintainer's Mac ([the Mac run](#measured-on-the-maintainers-mac-2026-10-23)), under yolo's
-   own profile too, so a rustls mise works under the deny.
-
-2. ✅ <a id="OQ-MT2"></a>**[OQ-MT2](#OQ-MT2): May the release mise miss login-keychain CAs in account mode?**
-
-   You ruled that the host's trust, the login keychain's included, is the sandbox's
-   ([`provisioner-sets.md`](provisioner-sets.md)). In account mode the sandbox runs as a separate
-   account, so trustd consults that account's login keychain, not yours; a corporate CA only in your
-   login keychain is then untrusted by mise, as it already is by Go programs there. Run-as-you mode
-   is unaffected.
-
-   - **A — Accept the gap**, disclosed at launch as Go's is, and close both together later.
-   - **B — Hold option A** of [OQ-MT1](#OQ-MT1) until a way exists to hand trustd those CAs.
-
-   _Leaning:_ A: the gap already exists for Go, it touches only account mode with a CA kept
-   outside the System keychain, and holding the fix leaves every Mac without mise.
-
-   **Answer:**
-   > **Ruled in review 2026-10-23, as leaned (A):** "I'm absolutely okay with having the corporate
-   > CAs not work in some subset of the guest separate account mode. That's totally fine, and we'll
-   > just document that."
-
-**Open questions.** [OQ-MT12](#OQ-MT12) is research. Two witnesses of the 2026-10-29 [Mac run](#mac-evidence-witness-run) stay open; the other seven are in the [Decision Ledger](#decision-ledger).
-
-<a id="OQ-MT6"></a>**🔒 OQ-MT6: Does trustd under P0 trust a CA that only the MDM installed?**
-
-<!-- vantage: question id=OQ-MT6 -->
-
-**Untested.** The 2026-10-29 run's network does not intercept TLS ([Mac evidence](#mac-evidence-witness-run)), so no row could run. [§3](#3-the-proposal) claims it does; the witness needs a managed Mac on a network that intercepts TLS with a CA only the MDM installed.
+**Untested.** The 2026-10-29 run's network does not intercept TLS ([Mac evidence](#mac-evidence-witness-run)), so no row could run. [§3](#3-the-proposal) claims it does; the witness needs a managed Mac on a network that intercepts TLS with a CA only the MDM installed. Run in a wholly disposable synthetic-only account under the runbook's [scope and stop conditions](../plans/macos-native-comparison-runbook.md#scope-and-stop-conditions).
 
 **Witness:** [MDM-installed CA under P0](../plans/macos-native-comparison-runbook.md#mdm-installed-ca-under-p0).
-
-<a id="OQ-MT11"></a>**🔒 OQ-MT11: Does current Copilot still fail native TLS under the unchanged SecurityServer deny?**
-
-<!-- vantage: question id=OQ-MT11 -->
-
-**Unreachable on a shipped launch.** The compatibility guard refuses Copilot 1.0.93 and newer before Copilot makes any request, so the `bad certificate format` line the runbook expects cannot appear; the rendered profile still contains `com.apple.SecurityServer` ([Mac evidence](#mac-evidence-witness-run)). The question stays open until a way past the guard exists. Tracked as [yolo-jail #65](https://github.com/mschulkind-oss/yolo-jail/issues/65), which is open. The deny stays whatever the answer.
-
-**Witness:** [Copilot native TLS under the keychain deny](../plans/macos-native-comparison-runbook.md#copilot-native-tls-under-the-keychain-deny).
-
-<a id="OQ-MT12"></a>**🔒 OQ-MT12: Which programs would hand a keychain secret to a jail granted Safehouse's keychain access?**
-
-<!-- vantage: question id=OQ-MT12 -->
-
-**Research, not a ruling yet.** First pass: [keychain exposure by program](../research/macos-keychain-exposure-by-program.md). [MT-D7](#decision-ledger) keeps the keychain denied. The research names programs that keep secrets in the macOS login keychain, the access list each one gives its items, and whether a process that can run that program, a downloaded copy of it, or `security` can read the secret back with no prompt. It covers the newer data-protection keychain too. The answer decides whether any mode may allow the keychain.
-
-Questions 6 and 11 are witnesses and 12 is research, not rulings; and a row that could not run is untested, not answered. Run any remaining one in a wholly disposable synthetic-only account, under the runbook's [scope and stop conditions](../plans/macos-native-comparison-runbook.md#scope-and-stop-conditions).
 
 ## Decision Ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
 | MT-D1 | The `com.apple.SecurityServer` deny stays while any option that keeps it can work: it is how run-as-you keeps the agent away from the user's login keychain | 2026-10-23 | [§4](#4-alternatives) | — |
-| MT-D2 | Account mode may leave CAs held only in the user's login keychain untrusted by mise; the user guide says so ([OQ-MT2](#OQ-MT2) A) | 2026-10-23 | [§6](#6-what-this-does-not-cover) | ✅ 2026-10-23, [Company certificates](../../userguide/guides/macos.md) in the macOS guide |
+| <a id="OQ-MT2"></a>MT-D2 ([OQ-MT2](#OQ-MT2)) | **Owner ruling (2026-10-23, A):** Account mode may leave CAs held only in the user's login keychain untrusted by mise; the user guide says so. Owner: *"I'm absolutely okay with having the corporate CAs not work in some subset of the guest separate account mode. That's totally fine, and we'll just document that."* | 2026-10-23 | [§6](#6-what-this-does-not-cover) | ✅ 2026-10-23, [Company certificates](../../userguide/guides/macos.md) in the macOS guide |
 | MT-D3 | No stand-in for securityd and no patched function: a gatekeeper only if it is simple and documented, which [G](#4-alternatives) is not; the maintainer: "If it requires undocumented things and hacking service names and monkey patching, I don't want that. I also don't want to monkey patch" | 2026-10-23 | [§4](#4-alternatives) | — |
-| MT-D4 | Keychain access inside any containment is a non-starter; the mise yolo delivers is ours to choose, ideally from Nix, with no patches we maintain ([OQ-MT1](#OQ-MT1)) | 2026-10-23 | [§3](#3-the-proposal) | — |
-| MT-D5 | Bridge: on darwin, the macos-user tool profile takes nixpkgs mise with its cargo features switched from `native-tls` to `rustls-native-roots` (a build setting, not a patch). Fallback if the per-Mac compile proves too slow: option A. Witness C passed 2026-10-23 | 2026-10-23 | [§4](#4-alternatives) | ✅ 2026-10-23, `noncontainerFloorSubstitutes` in `flake.nix`, with the `rustls` feature: at mise v2026.10.3 it and `rustls-native-roots` map every crate to the same `reqwest/rustls`. |
+| <a id="OQ-MT1"></a>MT-D4 ([OQ-MT1](#OQ-MT1)) | **Owner ruling (2026-10-23):** Keychain access inside any containment is a non-starter (*"We absolutely cannot allow access to the user's keychain and all their passwords inside any jail containment"*); the mise yolo delivers is ours to choose, ideally from Nix, with no patches we maintain (*"I'm fine with picking something as appropriate that we install ourselves. I guess ideally it would come from Nix. That would be more convenient. But I don't want to maintain our own patches or anything"*) | 2026-10-23 | [§3](#3-the-proposal) | — |
+| MT-D5 | On darwin, the macos-user tool profile takes nixpkgs mise with its cargo features switched from `native-tls` to `rustls` (a build setting, not a patch). Fallback if the per-Mac compile proves too slow: option A. Witness C passed 2026-10-23 | 2026-10-23 | [§4](#4-alternatives) | ✅ 2026-10-23, `noncontainerFloorSubstitutes.mise` in `flake.nix` (`cargoBuildNoDefaultFeatures = true`, `cargoBuildFeatures = [ "rustls" "vfox/vendored-lua" "self_update" ]`, `doCheck = false`): at mise v2026.10.3 `rustls` and `rustls-native-roots` map every crate to the same `reqwest/rustls` |
 | MT-D6 | The nixpkgs change (option F) is not pursued; the `flake.nix` substitute stays the fix. The maintainer: "I will not pursue this upstream" | 2026-10-23 | [§3](#3-the-proposal) | — |
-| MT-D7 | Safehouse-style keychain access (allowing `com.apple.SecurityServer`, `com.apple.securityd.xpc`, `com.apple.secd` and the keychain files) stays off in every mode, account mode included, until [OQ-MT12](#OQ-MT12) is answered. The reason: a keychain item's access list names a *program* by its code signature, or by its contents if it is unsigned, and never the containment that runs it. A jail that can reach the service and read the keychain file therefore gets every item a program it can run, or download a copy of, is trusted for. The vendor that signed that program assumed the keychain was separating users, not jails. The maintainer's example: a cloud CLI that kept its credentials in the login keychain would hand them to the agent | 2026-10-29 | [§4](#4-alternatives) | — |
+| MT-D7 | Safehouse-style keychain access (allowing `com.apple.SecurityServer`, `com.apple.securityd.xpc`, `com.apple.secd` and the keychain files) stays off in every mode, account mode included. The reason: a keychain item's access list names a *program* by its code signature, or by its contents if it is unsigned, and never the containment that runs it. A jail that can reach the service and read the keychain file therefore gets every item a program it can run, or download a copy of, is trusted for. The vendor that signed that program assumed the keychain was separating users, not jails. The maintainer's example: a cloud CLI that kept its credentials in the login keychain would hand them to the agent. Confirmed by [OQ-MT12](#OQ-MT12) | 2026-10-29 | [§4](#4-alternatives) | — |
 | <a id="OQ-MT3"></a>[OQ-MT3](#OQ-MT3) | Safehouse's effective Copilot policy admits the synthetic keychain read that yolo's deny blocks: `safehouse-copilot` read the permissive item (status 0, `match=true`), while the no-keychain overlay returned -25300 (`errSecItemNotFound`, `match=false`). This is Safehouse's documented broadened access, not a violation | 2026-10-29 | [Mac evidence](#mac-evidence-witness-run) | — |
 | <a id="OQ-MT4"></a>[OQ-MT4](#OQ-MT4) | No ACL bypass: an item whose access list trusts no application read -25293 unsandboxed and inside `safehouse-copilot`; under the yolo P0 harness it read -25300, because the service deny stops the call before the ACL is consulted | 2026-10-29 | [Mac evidence](#mac-evidence-witness-run) | — |
 | <a id="OQ-MT5"></a>[OQ-MT5](#OQ-MT5) | The current tree's P0 blocks the keychain (read permissive and restricted -25300, add -25308) and holds all four mandatory service denies. Identical unsandboxed and under P0: example.com trusted (HTTP 200), self-signed.badssl.com -67843 and wrong.host.badssl.com -67602 not trusted (URLSession -1202) | 2026-10-29 | [Mac evidence](#mac-evidence-witness-run) | — |
@@ -399,3 +345,5 @@ Questions 6 and 11 are witnesses and 12 is research, not rulings; and a row that
 | <a id="OQ-MT8"></a>[OQ-MT8](#OQ-MT8) | A native `yolo capture copilot` carries a valid launch context: no `invalid macos-user launch context` line, and the version probe now gives the intended 1.0.93+ refusal instead of a parse error (the parse error was Copilot's version ending a sentence, `f44d66d64`) | 2026-10-29 | [Mac evidence](#mac-evidence-witness-run) | ✅ 2026-10-29, `662d9103b` and `f44d66d64` |
 | <a id="OQ-MT9"></a>[OQ-MT9](#OQ-MT9) | Turning the Claude credential view Off retires the workspace's registration: status went from 2 views to 1 (the host store's, unchanged), and the workspace credentials file became a symlink to the shared path. Both launches printed a false `not a recognized launch setting` warning for `YOLO_CLAUDE_CREDENTIAL_VIEW`, which the launches nonetheless obeyed | 2026-10-29 | [Mac evidence](#mac-evidence-witness-run) | ✅ 2026-10-29, `d366fd0df` stops the false warning; holds natively at `3cad08c6a` |
 | <a id="OQ-MT10"></a>[OQ-MT10](#OQ-MT10) | Apple Container 1.1.0 emits the JSON the prune reads (every image row had a name and a `sha256:` digest) and the prune works: the dry run and `--apply` printed no `FAILED` line, `--apply` removed three `yolo-jail` tags, and `yolo-jail:latest`, the builder image and every non-yolo image were kept | 2026-10-29 | [Mac evidence](#mac-evidence-witness-run) | — |
+| <a id="OQ-MT11"></a>[OQ-MT11](#OQ-MT11) | **Measured 2026-10-30** (W2 and W7 in [`copilot-keychain-boundary.md`](../research/copilot-keychain-boundary.md#mac-results-2026-10-30)): Copilot 1.0.105 fails native TLS under both `p0` and `p2` (`no trust roots available for proxy TLS`), requiring both `SecurityServer` and the two `/System/Library/Keychains` root files (`vd`); even loopback HTTP BYOK fails under `p0`. **Owner ruling (2026-11-03):** keep `SecurityServer` denied, ship the Copilot 1.0.93+ refusal naming working routes, and never pin 1.0.92 ([`copilot-keychain-boundary.md`](../research/copilot-keychain-boundary.md#4-recommendation)). Account-mode Copilot follow-up after Slice 12a is tracked separately in [`BACKLOG.md`](../plans/BACKLOG.md#account-mode-copilot-tls) | 2026-11-03 | [Mac-side follow-up](#mac-side-follow-up--audit-the-securityserver-boundary) | ✅ 2026-11-03, `8a48c2cc7` (`internal/entrypoint/programcompatibility.go`, `packs/copilot/home/.config/yolo-program-compatibility/copilot.json`) |
+| <a id="OQ-MT12"></a>[OQ-MT12](#OQ-MT12) | **Desk research (2026-10-29)** ([`macos-keychain-exposure-by-program.md`](../research/macos-keychain-exposure-by-program.md)): common developer tools (`gh`, Claude Code, and `zalando/go-keyring` tools via `/usr/bin/security`; `git-credential-osxkeychain`, `docker-credential-osxkeychain`, Python `keyring`, and unlocked `aws-vault` via the tool itself) expose secrets without prompt under Safehouse-style keychain access. Partition lists check program signature rather than containment, and the data-protection keychain excludes unsigned CLI tools without closing route 2. Supports keeping `MT-D7` in place | 2026-10-29 | [§4](#4-alternatives) | — |
