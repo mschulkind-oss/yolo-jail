@@ -133,3 +133,45 @@ func TestEndWorkingResourceEndsTheMergedPR(t *testing.T) {
 		t.Error("an unknown end reason was accepted")
 	}
 }
+
+// TestCellKindsAreTimedAndKeepOlderKindsReadable pins GW-D10: a cell-keyed kind is timed only,
+// an unknown cell is refused, and a WorkingApprove record written before cell kinds is still read.
+func TestCellKindsAreTimedAndKeepOlderKindsReadable(t *testing.T) {
+	s, now := workingFixture(t)
+	e := WorkingEntry{Workspace: "/ws", Repo: "github.com/o/r", Kind: CellKind("comment_prs"), Resource: "#9", By: "human"}
+	if _, _, err := s.AddWorking(e); err == nil {
+		t.Error("a lasting cell entry was recorded")
+	}
+	e.Expires = now.Add(15 * time.Minute)
+	if _, added, err := s.AddWorking(e); err != nil || !added {
+		t.Fatalf("timed cell entry: %v %v", added, err)
+	}
+	if _, _, err := s.AddWorking(WorkingEntry{Workspace: "/ws", Repo: "github.com/o/r", Kind: WorkingCellPrefix + "Bad Cell",
+		Resource: "#9", By: "human", Expires: now.Add(time.Minute)}); err == nil {
+		t.Error("a malformed cell name was recorded")
+	}
+	if !IsCellKind(CellKind("merge_prs")) || IsCellKind("cell:") || IsCellKind(WorkingApprove) {
+		t.Error("IsCellKind misreads a kind")
+	}
+	// The cell keeps its own record beside another cell's on the same item.
+	other := e
+	other.Kind = CellKind("edit_prs")
+	if got, added, err := s.AddWorking(other); err != nil || !added {
+		t.Fatalf("second cell: %+v %v %v", got, added, err)
+	}
+	if _, ok, _ := s.LiveWorkingKind("/ws", "github.com/o/r", "#9", CellKind("comment_prs")); !ok {
+		t.Error("comment_prs entry not live")
+	}
+	if _, ok, _ := s.LiveWorkingKind("/ws", "github.com/o/r", "#9", CellKind("merge_prs")); ok {
+		t.Error("an unrecorded cell read as live")
+	}
+	// A WorkingApprove timed record from Task 1 is still accepted and read as it was.
+	a, added, err := s.AddWorking(WorkingEntry{Workspace: "/ws", Repo: "github.com/o/r", Kind: WorkingApprove, Resource: "#9",
+		By: "human", Expires: now.Add(time.Hour)})
+	if err != nil || !added {
+		t.Fatalf("WorkingApprove: %v %v", added, err)
+	}
+	if got, ok, _ := s.LiveWorkingKind("/ws", "github.com/o/r", "#9", WorkingApprove); !ok || got.ID != a.ID || got.Kind != WorkingApprove {
+		t.Fatalf("WorkingApprove read back as %+v %v", got, ok)
+	}
+}

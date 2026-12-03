@@ -198,3 +198,45 @@ func TestAMergeThatDeletesItsBranchAsksEvenUnderATimedMerge(t *testing.T) {
 		t.Fatalf("the same merge without --delete-branch: code %d, writes %d: %s", code, gh.writes(), msg)
 	}
 }
+
+// TestATimedAnswerCoversItsCellOnItsItemOnly pins GW-D10: `--for` records a cell-keyed entry,
+// which covers that cell on that item and nothing else, and a WorkingApprove record from before
+// cell kinds still covers an approval.
+func TestATimedAnswerCoversItsCellOnItsItemOnly(t *testing.T) {
+	b, gh := workingSetBroker(t)
+	b.store.Entries = RequestEntries
+	if code, _ := serveGH(b, "pr", "comment", "12", "--body", "x"); code != ExitTempFail {
+		t.Fatalf("first write did not ask: %d", code)
+	}
+	q := pending(t, b)[0]
+	entries, err := b.store.DecideWorking(q.ID, brokerstore.Decision{For: 15 * time.Minute})
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("--for: %+v %v", entries, err)
+	}
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Kind, brokerstore.WorkingCellPrefix) || !e.Timed() || e.Resource != "#12" {
+			t.Fatalf("entry %+v is not a timed cell entry on #12", e)
+		}
+	}
+	if code, msg := serveGH(b, "pr", "comment", "12", "--body", "y"); code != 0 || gh.writes() != 1 {
+		t.Fatalf("the cell on its item: code %d, writes %d: %s", code, gh.writes(), msg)
+	}
+	if code, _ := serveGH(b, "pr", "edit", "12", "--title", "z"); code != ExitTempFail || gh.writes() != 1 {
+		t.Fatalf("another cell on the item was covered: code %d, writes %d", code, gh.writes())
+	}
+	if code, _ := serveGH(b, "pr", "comment", "13", "--body", "y"); code != ExitTempFail || gh.writes() != 1 {
+		t.Fatalf("the cell on another item was covered: code %d, writes %d", code, gh.writes())
+	}
+
+	// A WorkingApprove record written by Task 1 keeps covering an approval on its item.
+	if _, _, err := b.store.AddWorking(brokerstore.WorkingEntry{Workspace: b.workspace, Repo: "github.com/o/r",
+		Kind: brokerstore.WorkingApprove, Resource: "#14", By: "human", Expires: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if code, msg := serveGH(b, "pr", "review", "14", "--approve"); code != 0 || gh.writes() != 2 {
+		t.Fatalf("a stored WorkingApprove: code %d, writes %d: %s", code, gh.writes(), msg)
+	}
+	if code, _ := serveGH(b, "pr", "edit", "14", "--title", "z"); code != ExitTempFail || gh.writes() != 2 {
+		t.Fatalf("WorkingApprove covered an edit: code %d, writes %d", code, gh.writes())
+	}
+}

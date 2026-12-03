@@ -410,7 +410,7 @@ func (b *Broker) coveredWrite(ctx context.Context, fs *factSession, req Request,
 		if state.Merged {
 			// A PR leaves the working set on merge (BB-D97), and the write asks.
 			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), resource, brokerstore.EndMerged,
-				brokerstore.WorkingPR, brokerstore.WorkingIssue, brokerstore.WorkingMerge, brokerstore.WorkingApprove)
+				mergedEndKinds()...)
 			stderr([]byte("github-broker: " + t.describe() + " is merged, so it has left this workspace's working set; this write asks\n"))
 			return 0, "", false
 		}
@@ -510,7 +510,7 @@ func (b *Broker) afterWrite(t writeTarget, argv []string, code int, out []byte, 
 			return
 		}
 		if _, err := b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), brokerstore.EndMerged,
-			brokerstore.WorkingPR, brokerstore.WorkingIssue, brokerstore.WorkingMerge, brokerstore.WorkingApprove); err != nil {
+			mergedEndKinds()...); err != nil {
 			say("the merge ran, but " + t.describe() + "'s working-set entry could not be ended (" + err.Error() +
 				"); the next write to it reads that it is merged and asks")
 		}

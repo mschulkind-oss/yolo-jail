@@ -43,18 +43,20 @@ func RequestEntries(q brokerstore.Request) ([]brokerstore.WorkingEntry, error) {
 	e := brokerstore.WorkingEntry{Workspace: q.Workspace, Repo: t.storeRepo(), Resource: t.resource(), By: "human"}
 	once := fmt.Sprintf("`yolo approve %s` to Allow once", q.ID)
 	switch t.Kind {
-	case targetPR:
-		e.Kind = brokerstore.WorkingPR
-		if t.Verb == verbApprove {
-			// An approval is its own cell, and a timed answer covers that cell alone (GW-D10).
-			e.Kind = brokerstore.WorkingApprove
+	case targetPR, targetIssue, targetIssueOrPR, targetMerge:
+		if t.Verb == "" {
+			return nil, fmt.Errorf("--for is not available for this request: it is no write a cell covers. Next: run %s", once)
 		}
-	case targetIssue, targetIssueOrPR:
-		// An issues/{n} write is a PR's or an issue's; the two share one number space and one
-		// coverage, so the label is the only difference.
-		e.Kind = brokerstore.WorkingIssue
-	case targetMerge:
-		e.Kind = brokerstore.WorkingMerge
+		// A timed answer covers the request's cell on its item and no other cell (GW-D10).
+		// An issues/{n} write is a PR's or an issue's, and the argv cannot say which, so it
+		// records both cells: the item is one of them.
+		var out []brokerstore.WorkingEntry
+		for _, cell := range timedCells(t) {
+			c := e
+			c.Kind = brokerstore.CellKind(cell)
+			out = append(out, c)
+		}
+		return out, nil
 	case targetCreatePR, targetCreateIssue:
 		e.Kind = brokerstore.WorkingCreatePR
 		if t.Kind == targetCreateIssue {
@@ -73,9 +75,24 @@ func RequestEntries(q brokerstore.Request) ([]brokerstore.WorkingEntry, error) {
 	return []brokerstore.WorkingEntry{e}, nil
 }
 
+// timedCells are the cells a timed answer on t records: one, or both of a verb's PR and issue
+// cells when the argv does not say which the item is.
+func timedCells(t writeTarget) []string {
+	switch t.Kind {
+	case targetPR, targetMerge:
+		return []string{cellOf(t, true)}
+	case targetIssue:
+		return []string{cellOf(t, false)}
+	}
+	return []string{cellOf(t, true), cellOf(t, false)}
+}
+
 // DescribeEntry is a GitHub working-set entry for a human: "PR github.com/o/r#32", "merges of
 // github.com/o/r#32", "PR creation in github.com/o/r".
 func DescribeEntry(e brokerstore.WorkingEntry) string {
+	if cell, ok := strings.CutPrefix(e.Kind, brokerstore.WorkingCellPrefix); ok && brokerstore.IsCellKind(e.Kind) {
+		return cell + " on " + e.Repo + e.Resource
+	}
 	switch e.Kind {
 	case brokerstore.WorkingPR:
 		return "PR " + e.Repo + e.Resource

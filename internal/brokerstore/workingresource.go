@@ -62,6 +62,22 @@ var (
 // the working set by an answer (OQ-BX7).
 const WorkingCallPrefix = "call:"
 
+// WorkingCellPrefix starts the kind of a GitHub timed entry keyed by cell: "cell:<cell>"
+// (`cell:comment_prs`), a human's `yolo approve <id> --for` on one PR or issue write. It covers
+// that cell on that item and no other (github-write-scopes.md GW-D10), and is always timed.
+// WorkingApprove and a timed WorkingPR, WorkingIssue or WorkingMerge written before cell kinds
+// stay readable as they were; no stored record is rewritten.
+const WorkingCellPrefix = "cell:"
+
+// CellKind is the kind of the timed entry for cell.
+func CellKind(cell string) string { return WorkingCellPrefix + cell }
+
+// IsCellKind reports whether kind is a GitHub cell-keyed timed kind with a valid cell name.
+func IsCellKind(kind string) bool {
+	cell, ok := strings.CutPrefix(kind, WorkingCellPrefix)
+	return ok && IsCallKind(WorkingCallPrefix+cell)
+}
+
 // IsCallKind reports whether kind is a pack call broker's timed kind with a valid cell name.
 func IsCallKind(kind string) bool {
 	cell, ok := strings.CutPrefix(kind, WorkingCallPrefix)
@@ -91,7 +107,7 @@ func checkWorkingKind(e WorkingEntry) error {
 	switch {
 	case slices.Contains(lastingKinds, e.Kind):
 		return nil
-	case slices.Contains(timedKinds, e.Kind) || IsCallKind(e.Kind):
+	case slices.Contains(timedKinds, e.Kind) || IsCallKind(e.Kind) || IsCellKind(e.Kind):
 		if !e.Timed() {
 			return fmt.Errorf("a %s entry never joins the working set for good: it needs an expiry", e.Kind)
 		}

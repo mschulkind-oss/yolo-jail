@@ -138,7 +138,7 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 	if assessment.Verdict == "runs" {
 		if assessment.facts.merged {
 			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), brokerstore.EndMerged,
-				brokerstore.WorkingPR, brokerstore.WorkingIssue, brokerstore.WorkingMerge, brokerstore.WorkingApprove)
+				mergedEndKinds()...)
 		}
 		if code, msg, ok := b.coveredWrite(decideCtx, fs, req, jail, d, t, stdout, stderr, ev, &assessment.facts); ok {
 			return code, msg
@@ -149,7 +149,7 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 		}
 		if assessment.endMerged {
 			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), brokerstore.EndMerged,
-				brokerstore.WorkingPR, brokerstore.WorkingIssue, brokerstore.WorkingMerge, brokerstore.WorkingApprove)
+				mergedEndKinds()...)
 		}
 	}
 	sum := sha256.Sum256(req.Stdin)

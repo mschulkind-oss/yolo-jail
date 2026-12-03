@@ -219,10 +219,17 @@ func TestApproveAddAndForCoverTheNextWrite(t *testing.T) {
 		t.Fatalf("first write: code %d: %s", code, msg)
 	}
 	q := pending(t, b)[0]
-	entries, err := b.store.DecideWorking(q.ID, brokerstore.Decision{Add: true})
-	if err != nil || len(entries) != 1 || entries[0].Kind != brokerstore.WorkingPR || entries[0].Resource != "#12" || entries[0].Timed() {
-		t.Fatalf("--add: %+v %v", entries, err)
+	// A timed answer records its cell, which never joins the working set for good (GW-D10).
+	if _, err := b.store.DecideWorking(q.ID, brokerstore.Decision{Add: true}); err == nil {
+		t.Fatal("--add was accepted for a cell-keyed answer")
 	}
+	// A lasting entry written before the removal of --add keeps covering.
+	added, _, err := b.store.AddWorking(brokerstore.WorkingEntry{Workspace: b.workspace, Repo: "github.com/o/r",
+		Kind: brokerstore.WorkingPR, Resource: "#12", By: "human"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := []brokerstore.WorkingEntry{added}
 	if code, msg := serveGH(b, "pr", "edit", "12", "--title", "y"); code != 0 || gh.writes() != 1 {
 		t.Fatalf("a write to an added PR: code %d, writes %d: %s", code, gh.writes(), msg)
 	}
@@ -247,13 +254,13 @@ func TestApproveAddAndForCoverTheNextWrite(t *testing.T) {
 		t.Fatal("--add was accepted for a merge")
 	}
 	entries, err = b.store.DecideWorking(merge.ID, brokerstore.Decision{For: 15 * time.Minute})
-	if err != nil || entries[0].Kind != brokerstore.WorkingMerge || !entries[0].Timed() {
+	if err != nil || entries[0].Kind != brokerstore.CellKind("merge_prs") || !entries[0].Timed() {
 		t.Fatalf("--for on a merge: %+v %v", entries, err)
 	}
 	if code, msg := serveGH(b, "pr", "merge", "12", "--rebase"); code != 0 || gh.writes() != 2 {
 		t.Fatalf("a merge under --for: code %d, writes %d: %s", code, gh.writes(), msg)
 	}
-	if _, ok, _ := b.store.LiveWorkingKind(b.workspace, "github.com/o/r", "#12", brokerstore.WorkingMerge); ok {
+	if _, ok, _ := b.store.LiveWorkingKind(b.workspace, "github.com/o/r", "#12", brokerstore.CellKind("merge_prs")); ok {
 		t.Fatal("the merge grant outlived the merge")
 	}
 }

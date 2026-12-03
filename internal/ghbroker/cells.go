@@ -148,6 +148,9 @@ func tableFor(member bool) string {
 // approval or a merge; a lasting working-set member only a working-set cell that runs.
 func entryCovers(e brokerstore.WorkingEntry, t writeTarget, res cellRes) bool {
 	switch {
+	case brokerstore.IsCellKind(e.Kind):
+		// A timed answer covers its cell on its item and no other cell (GW-D10).
+		return e.Timed() && res.Cell != "" && e.Kind == brokerstore.CellKind(res.Cell)
 	case e.Kind == brokerstore.WorkingApprove:
 		return t.Verb == verbApprove
 	case e.Timed() && (e.Kind == brokerstore.WorkingPR || e.Kind == brokerstore.WorkingIssue):

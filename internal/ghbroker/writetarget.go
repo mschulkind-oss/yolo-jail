@@ -393,13 +393,14 @@ func (t writeTarget) resource() string {
 func (t writeTarget) coveringKinds() []string {
 	switch t.Kind {
 	case targetPR, targetIssue, targetIssueOrPR:
+		kinds := []string{brokerstore.WorkingPR, brokerstore.WorkingIssue}
 		if t.Verb == verbApprove {
-			return []string{brokerstore.WorkingPR, brokerstore.WorkingIssue, brokerstore.WorkingApprove}
+			kinds = append(kinds, brokerstore.WorkingApprove)
 		}
-		return []string{brokerstore.WorkingPR, brokerstore.WorkingIssue}
+		return append(kinds, cellKinds(t)...)
 	case targetMerge:
 		// A timed merge, and the working-set PR whose merge_prs cell may run it.
-		return []string{brokerstore.WorkingMerge, brokerstore.WorkingPR}
+		return append([]string{brokerstore.WorkingMerge, brokerstore.WorkingPR}, cellKinds(t)...)
 	case targetCreatePR:
 		return []string{brokerstore.WorkingCreatePR}
 	case targetCreateIssue:
@@ -408,6 +409,19 @@ func (t writeTarget) coveringKinds() []string {
 		return []string{brokerstore.WorkingRepo}
 	}
 	return nil
+}
+
+// cellKinds are the cell-keyed timed kinds that may cover t's write, by verb. Which of the PR
+// and issue cells holds is the item's own, so entryCovers picks the one that does.
+func cellKinds(t writeTarget) []string {
+	if t.Verb == "" {
+		return nil
+	}
+	var kinds []string
+	for _, c := range timedCells(t) {
+		kinds = append(kinds, brokerstore.CellKind(c))
+	}
+	return kinds
 }
 
 // describe is the target for a human: "PR o/r#32", "the ability to create PRs in o/r".
@@ -471,4 +485,16 @@ func createdNumber(t writeTarget, argv []string, out []byte) int {
 		return 0
 	}
 	return obj.Number
+}
+
+// mergedEndKinds are the kinds a merge ends on its PR's resource (BB-D97): the working-set
+// entry and every timed grant, the cell-keyed ones and the kinds written before them.
+func mergedEndKinds() []string {
+	kinds := []string{brokerstore.WorkingPR, brokerstore.WorkingIssue, brokerstore.WorkingMerge, brokerstore.WorkingApprove}
+	for _, verb := range []string{verbComment, verbEdit, verbApprove, verbMerge} {
+		for _, kind := range []string{"_prs", "_issues"} {
+			kinds = append(kinds, brokerstore.CellKind(verb+kind))
+		}
+	}
+	return kinds
 }
