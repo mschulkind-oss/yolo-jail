@@ -2,7 +2,7 @@
 // yolo hands a host daemon, a socat forward or a launch-owned service's host half at spawn
 // (host-service-<name>.log, <cname>-socat.log, launch-service-<service>.log, under
 // GLOBAL_STORAGE/logs). Each was opened O_APPEND with no bound, so it grew for as long as the
-// machine kept launching (docs/research/central-yolo-watcher.md §2.6, item 3).
+// machine kept launching (docs/reference/central-yolo-watcher.md, "Logs and registrations").
 //
 // # ONE ARCHIVED GENERATION, AS crossings.log HAS
 //

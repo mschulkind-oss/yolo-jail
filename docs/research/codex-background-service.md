@@ -35,7 +35,7 @@ macos-user. [OQ-CDX1](#decision-ledger) and [OQ-CDX2](#decision-ledger) were rul
 **Reads with:** [`agent-credentials.md`'s OpenAI service](../reference/agent-credentials.md#the-openai-subscription-credential-service) (the refresh owner the
 daemon talks to), [`host-notch-services.md`](../design/host-notch-services.md#HS-D15) (the doorway
 rule), [`host-daemon-ownership.md`](../reference/host-daemon-ownership.md#HD-R1) (HD-R1, no host
-singletons), [`central-yolo-watcher.md`](central-yolo-watcher.md) (the watcher exploration), and
+singletons), [`central-yolo-watcher.md`](../reference/central-yolo-watcher.md) (the watcher reference), and
 [`host-agent-environment.md`](../reference/host-agent-environment.md#the-host-agent-floor) (the host agent floor).
 
 ---
@@ -611,7 +611,7 @@ so the host broker can serve it without touching the user's own `~/.codex`
 
 ## 4. Is it a strategy yolo could use
 
-| | Codex's daemon | yolo's launch-owned service ([HS-D11](../design/host-notch-services.md#HS-D11)) | yolo's host singletons, retired by [HD-R1](../reference/host-daemon-ownership.md#HD-R1) (ruled, not built) | The watcher exploration's S7 ([YW-D5](central-yolo-watcher.md#YW-D5)) |
+| | Codex's daemon | yolo's launch-owned service ([HS-D11](../design/host-notch-services.md#HS-D11)) | yolo's host singletons, retired by [HD-R1](../reference/host-daemon-ownership.md#HD-R1) (ruled, not built) | The watcher reference's S7 ([YW-D5](../reference/central-yolo-watcher.md#YW-D5)) |
 | :--- | :--- | :--- | :--- | :--- |
 | Started by | the CLI, on demand, `setsid` | the launch | the first launch, `setsid` | yolo, `setsid` |
 | Ends | the server: an explicit stop, or a reboot. The updater loop: a reboot, a kill, or updates turned off in its settings | with the agent; a lifeline pipe covers a killed launch | never | never |
@@ -631,7 +631,7 @@ What the comparison teaches:
    ships "warn and keep serving", most likely because replacing the server would interrupt other
    terminals' turns (INFERRED). That is the same trade behind yolo's old no-kill rule for two yolo versions. The watcher
    exploration's precondition
-   ([§7](central-yolo-watcher.md#7-what-would-have-to-be-true-before-building-one), item 4) asks for
+   ([What would have to be true before building one](../reference/central-yolo-watcher.md#what-would-have-to-be-true-before-building-one), item 4) asks for
    a rule that is not this, and the incident shows why.
 3. **A launch-owned doorway assumes the agent leaves nothing behind.** [HS-D15](../design/host-notch-services.md#HS-D15)
    closes the doorway when the agent exits. A tool that daemonizes breaks that assumption, and
@@ -643,7 +643,7 @@ What the comparison teaches:
      binary. yolo already does this with flake-bundle generations and the embedded-pack lease.
    - Identify a pid by its process start time, so a reused pid is not mistaken for the old one.
      That is the stale-PID class the watcher exploration lists in
-     [§2.4](central-yolo-watcher.md#24-the-three-small-watchers-that-already-ship).
+     [Retired host singletons and their risk ledger](../reference/central-yolo-watcher.md#retired-host-singletons-and-their-risk-ledger).
    - Guard an install with a compare-and-swap: apply an update only if the selection is still the
      one the updater saw (`CODEX_INSTALL_IF_LATEST`, `CODEX_UPDATE_FROM_RELEASE`), so a scheduled
      update cannot undo a pin.

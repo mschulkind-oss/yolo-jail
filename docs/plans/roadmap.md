@@ -481,7 +481,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [in-jail nix on the container Macs](setup-support-gaps.md#2-ranked-gap-backlog) (a user for whom `packages:`, mise
     and macos-user all fall short), [an in-jail agent's request for a live config apply](../reference/live-config-apply.md#LA-S5)
     (the boundary broker's request store and doorbell being ready) and
-    [a central host watcher](../research/central-yolo-watcher.md#7-what-would-have-to-be-true-before-building-one) (a
+    [a central host watcher](../reference/central-yolo-watcher.md#what-would-have-to-be-true-before-building-one) (a
     duty that must hold a listener across launches).
 
 73. **Ids Vantage cannot index**, reached here by name:
