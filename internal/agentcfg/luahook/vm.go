@@ -105,7 +105,59 @@ func openSandboxLibs(L *lua.LState) error {
 	for _, name := range extraStrippedGlobals {
 		stripGlobal(L, name)
 	}
+	stripPointerAddresses(L)
 	return nil
+}
+
+// sandboxToString renders v like Lua's tostring, except that a table, function,
+// userdata, thread or channel without a __tostring metamethod renders as its Lua
+// type name alone: gopher-lua's own rendering embeds a Go pointer address, which
+// differs run to run and would make a derive's output nondeterministic.
+func sandboxToString(L *lua.LState, v lua.LValue) lua.LValue {
+	switch v.Type() {
+	case lua.LTTable, lua.LTFunction, lua.LTUserData, lua.LTThread, lua.LTChannel:
+		if L.GetMetaField(v, "__tostring") == lua.LNil {
+			return lua.LString(v.Type().String())
+		}
+	}
+	return L.ToStringMeta(v)
+}
+
+// stripPointerAddresses replaces the global tostring and string.format so no Go
+// pointer address reaches a script. string.format is replaced inside the string
+// table, which is also the string metatable's __index, so ("..."):format(...) is
+// covered too.
+func stripPointerAddresses(L *lua.LState) {
+	L.SetGlobal("tostring", L.NewFunction(func(L *lua.LState) int {
+		L.Push(sandboxToString(L, L.CheckAny(1)))
+		return 1
+	}))
+	strTbl, ok := L.GetGlobal(lua.StringLibName).(*lua.LTable)
+	if !ok {
+		return
+	}
+	orig, ok := strTbl.RawGetString("format").(*lua.LFunction)
+	if !ok {
+		return
+	}
+	strTbl.RawSetString("format", L.NewFunction(func(L *lua.LState) int {
+		n := L.GetTop()
+		args := make([]lua.LValue, n)
+		for i := 1; i <= n; i++ {
+			v := L.Get(i)
+			switch v.Type() {
+			case lua.LTTable, lua.LTFunction, lua.LTUserData, lua.LTThread, lua.LTChannel:
+				v = sandboxToString(L, v)
+			}
+			args[i-1] = v
+		}
+		L.Push(orig)
+		for _, a := range args {
+			L.Push(a)
+		}
+		L.Call(n, 1)
+		return 1
+	}))
 }
 
 // wrapLuaErr converts a gopher-lua error into a Go error. A *lua.ApiError

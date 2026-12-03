@@ -281,3 +281,52 @@ end)`
 		t.Errorf("fractional value corrupted: %v (%T), want 1.5", got["f"], got["f"])
 	}
 }
+
+// TestDeriveSandbox_NoPointerAddresses pins every formatting path that would leak
+// a Go pointer address (PK-D4): tostring and string.format on reference values,
+// plus the method form. A table with __tostring still renders through it.
+func TestDeriveSandbox_NoPointerAddresses(t *testing.T) {
+	script := `
+yolo.derive("pi", "settings", function(ctx)
+  local t = {}
+  local fn = function() end
+  local custom = setmetatable({}, { __tostring = function() return "custom!" end })
+  return {
+    ts_table  = tostring(t),
+    ts_fn     = tostring(fn),
+    fmt_s     = string.format("%s", t),
+    fmt_v     = string.format("%v", t),
+    fmt_p     = string.format("%p", t),
+    fmt_q     = string.format("%q", t),
+    method    = ("%s"):format(fn),
+    custom    = tostring(custom),
+    custom_fm = string.format("%s", custom),
+    prim      = string.format("%s %d %s", "a", 3, tostring(nil)) .. tostring(true) .. tostring(1.5),
+  }
+end)`
+	first, err := runDerive(t, "pi", "settings", script, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := runDerive(t, "pi", "settings", script, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(first, second) {
+		t.Errorf("two runs differ:\n%#v\n%#v", first, second)
+	}
+	for k, v := range first {
+		if s, _ := v.(string); strings.Contains(s, "0x") {
+			t.Errorf("%s = %q leaks a pointer address", k, s)
+		}
+	}
+	for k, want := range map[string]string{
+		"ts_table": "table", "ts_fn": "function", "fmt_s": "table", "fmt_v": "table",
+		"method": "function", "custom": "custom!", "custom_fm": "custom!",
+		"prim": "a 3 niltrue1.5",
+	} {
+		if first[k] != want {
+			t.Errorf("%s = %#v, want %q", k, first[k], want)
+		}
+	}
+}
