@@ -32,7 +32,8 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
    owner high-priority addition (2026-12-03): expand Go `testing.F` fuzzing across broker classifiers,
    confinement/quoting, and untrusted workspace/pack TOML parsers, with checked-in corpora and nightly CI.
 
-2. [Slots and contributions](../design/slots-and-contributions.md#decision-ledger) — finish Slice 4: migrate
+2. [Slots and contributions](../design/slots-and-contributions.md#decision-ledger) — finish Slice 4 in
+   [the plan](../design/slots-and-contributions-plan.md): migrate
    shipped agent packs under [`OQ-PK2`](../reference/pack-system.md#oq-pk2), ship `yolo pack migrate`, skew
    tests, and docs; unblocks [the pi extension-tree rework](../design/pi-pack-extensions.md) and
    [pack files for agent state](../design/pack-files-for-agent-state.md#FS-D6).
@@ -42,7 +43,8 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
    inspection, integrations, and docs.
 
 4. [Per-session profiles](../design/per-session-profiles.md) — finish nested `.yolo-sessions` state-root
-   layout (`SP-D40`) and Codex `CODEX_HOME` audit/declaration.
+   layout (`SP-D40`) and Codex `CODEX_HOME` audit/declaration in
+   [the plan](../design/per-session-profiles-plan.md).
 
 5. [GitHub write scopes](../design/github-write-scopes.md) — finish Tasks 3–7 in
    [the plan](../design/github-write-scopes-plan.md): cell resolution in the broker, request/allow verbs,
