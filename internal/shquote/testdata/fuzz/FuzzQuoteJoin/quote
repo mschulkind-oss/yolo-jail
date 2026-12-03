@@ -1,0 +1,2 @@
+go test fuzz v1
+string("it's $x\x1fa b")
