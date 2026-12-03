@@ -7,7 +7,7 @@ import (
 )
 
 // catchup.go is the AT-LAUNCH CATCH-UP REFRESH of the machine's Claude login
-// (docs/design/host-daemon-ownership.md, OQ-HD9, ruled 2026-10-15): nothing of yolo's runs when
+// (docs/reference/host-daemon-ownership.md, OQ-HD9, ruled 2026-10-15): nothing of yolo's runs when
 // no jail runs, so nothing refreshes the shared credential between sessions, and a launch that
 // starts the claude-oauth-broker loophole checks the login's headroom and refreshes it before the
 // agent needs it. No timer is installed anywhere; this is the whole of the catch-up.

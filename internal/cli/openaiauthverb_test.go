@@ -15,7 +15,7 @@ package cli
 // some callee changes: revert the registry row and the first fails, revert the
 // `case "openai-auth"` arm in runInternal and the second does.
 //
-// ONE SUBCOMMAND IS EXERCISED, and only since HD-R1 (docs/design/host-daemon-ownership.md):
+// ONE SUBCOMMAND IS EXERCISED, and only since HD-R1 (docs/reference/host-daemon-ownership.md):
 // `status` starts the verb's OWN daemon (openaiauthhost's startPrivate), under the test's
 // temp HOME and at a socket no other launch uses, and ends it with the verb. It used to
 // ensure the machine-wide daemon, which no unit test may start. The two mutations stay

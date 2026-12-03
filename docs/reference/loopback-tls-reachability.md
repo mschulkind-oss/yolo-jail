@@ -368,7 +368,7 @@ that get re-derived:
 > credential daemons' endpoint variables are wired on the loophole being active alone, before the
 > daemon starts (`endpointPromisedAtAssembly`, the records that declare `detach`) — so "broker
 > configured, broker failed to start" reaches the jail as *unpublished*, and under this rule that
-> refuses the launch. Since [`HD-R1`](../design/host-daemon-ownership.md#HD-R1) each jail starts
+> refuses the launch. Since [`HD-R1`](host-daemon-ownership.md#HD-R1) each jail starts
 > its own daemon, so a failure refuses that launch alone rather than every jail on a host whose
 > one shared daemon was down. Accepted deliberately: a jail with no agent auth is the case
 > closest to fatal anyway. **Any future service wired without a publish gate owes this same question** — an

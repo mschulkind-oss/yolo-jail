@@ -303,7 +303,7 @@ Declared per shipped agent:
 Shipped as the `mcp-auth-broker` loophole of a new pack, `mcp-auth`, which every agent pack that
 declares `[[mcp_auth]]` `needs` (as `claude` needs `claude-auth`). Its host daemon is
 `yolo internal daemon mcp-auth-broker`, one per jail, started and stopped with the launch
-([HD-R1](host-daemon-ownership.md#HD-R1)). It has no jail-facing client for per-agent sharing:
+([HD-R1](../reference/host-daemon-ownership.md#HD-R1)). It has no jail-facing client for per-agent sharing:
 what serializes jails is the canonical store's lock, not one process. A registry directory beside
 the store lists each running replica `(pack, store path, lock path, shared key set)`, written by
 the launch and removed when the jail stops.

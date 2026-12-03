@@ -1,7 +1,7 @@
 package hostservice
 
 // stopmarker.go is how `yolo host-daemon stop` tells a jail's supervisor that the death it is
-// about to see was asked for (docs/design/host-daemon-ownership.md HD-D28): the verb is one yolo
+// about to see was asked for (docs/reference/host-daemon-ownership.md HD-D28): the verb is one yolo
 // process, the jail's supervisor another, and a SIGTERM alone reads to the supervisor as a crash,
 // which it restarts a second later.
 //

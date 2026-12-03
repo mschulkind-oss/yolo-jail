@@ -2,7 +2,7 @@ package hostservice
 
 // watchprocess.go ends a JAIL-LESS LAUNCH'S DAEMON with the process it serves.
 //
-// Under HD-R1 (docs/design/host-daemon-ownership.md) a host-side daemon belongs to the launch
+// Under HD-R1 (docs/reference/host-daemon-ownership.md) a host-side daemon belongs to the launch
 // that wanted it. A jail's daemon is ended by its keeper or its session's teardown; a launch with
 // no jail (`yolo host -- pi`, `yolo openai-auth status`) is one process, which may stop its
 // daemon itself or, at `yolo host`, exec the agent in its own place, after which nothing of yolo

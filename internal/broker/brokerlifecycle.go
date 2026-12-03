@@ -1,7 +1,7 @@
 // Package broker is the `yolo host-daemon {status,stop,restart,logs}` verb and its
 // `yolo broker` alias over the Claude OAuth broker, and the lifecycle helpers they act with.
 //
-// SINCE HD-R1 THERE IS NO SINGLETON TO MANAGE (docs/design/host-daemon-ownership.md, ruled
+// SINCE HD-R1 THERE IS NO SINGLETON TO MANAGE (docs/reference/host-daemon-ownership.md, ruled
 // 2026-09-20). Every host daemon is spawned by the launch that wants it and ends with that
 // launch, so what the verb reports is what the jails on this machine are running
 // (hostdaemons.go's RunningInstances): one copy per jail, at its jail-keyed socket. The package

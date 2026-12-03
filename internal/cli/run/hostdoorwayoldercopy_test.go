@@ -1,7 +1,7 @@
 package run
 
 // hostdoorwayoldercopy_test.go pins the `yolo host` half of the owner's coexistence decision
-// (2026-10-16, superseding HD-D21's refusal; docs/design/host-daemon-ownership.md): a launch that
+// (2026-10-16, superseding HD-D21's refusal; docs/reference/host-daemon-ownership.md): a launch that
 // starts a host service for its doorway while an older yolo's machine-wide copy of that service is
 // still running opens the doorway anyway, printing the one line a jail launch prints
 // (launchcheckrefusal_test.go) and stopping nothing. HostDoorways.Start is the call site;

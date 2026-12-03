@@ -10,7 +10,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
-// claudelogincatchup.go is the launch's half of OQ-HD9 (docs/design/host-daemon-ownership.md,
+// claudelogincatchup.go is the launch's half of OQ-HD9 (docs/reference/host-daemon-ownership.md,
 // ruled 2026-10-15: "At launch, for sure. We're not running a timer or anything like that when
 // we're not running."). Nothing of yolo's runs while no jail runs, so a machine idle past its
 // access token's life comes back with a stale login; the launch that starts a jail's

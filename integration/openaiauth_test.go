@@ -14,7 +14,7 @@ package integration
 //
 // # Why a private state dir is now enough to keep the developer's real grant out
 //
-// Since HD-R1 (docs/design/host-daemon-ownership.md) every OpenAI daemon is the launch's own:
+// Since HD-R1 (docs/reference/host-daemon-ownership.md) every OpenAI daemon is the launch's own:
 // `yolo openai-auth import` starts one for the verb, the jail's keeper starts one for the jail,
 // each under this test's HOME and so against its private --state-file, and each ends with its
 // launch. Nothing is adopted. The test used to OWN the machine-wide singleton for its duration,

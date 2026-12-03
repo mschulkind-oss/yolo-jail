@@ -1,7 +1,7 @@
 package run
 
 // macosusercredentialservice_test.go pins the macos-user arm's OpenAI credential service under
-// HD-R1 (docs/design/host-daemon-ownership.md, hostdaemonperjail.go): each session starts its
+// HD-R1 (docs/reference/host-daemon-ownership.md, hostdaemonperjail.go): each session starts its
 // own daemon, in its own host-services dir and keyed by it, and hands the doorways outside the
 // sandbox that daemon's private socket, never the machine-wide one an older yolo's singleton
 // answered on. While such a copy is still running the launch names it and goes on, leaving it

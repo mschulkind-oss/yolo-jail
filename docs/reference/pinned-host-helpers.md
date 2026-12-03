@@ -53,9 +53,9 @@ not argued.
 start line among the other startup records),
 [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md) (the keeper and
 [JL-D5](../design/jail-lifetime-last-session-wins.md#JL-D5), whose Linux inode rule this
-generalizes), [`host-daemon-ownership.md`](../design/host-daemon-ownership.md) (the restart policy,
-[HD-D25](../design/host-daemon-ownership.md#HD-D25) and
-[HD-D28](../design/host-daemon-ownership.md#HD-D28)),
+generalizes), [`host-daemon-ownership.md`](host-daemon-ownership.md) (the restart policy,
+[HD-D25](host-daemon-ownership.md#HD-D25) and
+[HD-D28](host-daemon-ownership.md#HD-D28)),
 [`matched-development-bundles.md`](matched-development-bundles.md) (bundle discovery),
 [`image-staging-vs-baking.md`](image-staging-vs-baking.md) (the jail side's mounted prefix, pinned
 the same way).

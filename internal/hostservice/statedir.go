@@ -108,7 +108,7 @@ func stateDirGone(dir string, start fs.FileInfo) string {
 // ExitStateDirRetired is the exit status a daemon returns when it shut down for WatchStateDir's
 // reason: its state directory was retired (or removed) under it. It is a DELIBERATE exit, not a
 // crash, and the process that spawned the daemon reads it that way: the host-side supervisor of a
-// jail's host daemons (internal/cli/run's hostdaemonsupervise.go, docs/design/host-daemon-ownership.md
+// jail's host daemons (internal/cli/run's hostdaemonsupervise.go, docs/reference/host-daemon-ownership.md
 // HD-D3 and HD-D25) reports it once and never restarts the daemon, because a restart would recreate
 // the directory a launch just archived. Any other exit is a death the supervisor restarts.
 //

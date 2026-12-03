@@ -51,7 +51,7 @@ import (
 //
 // # An older yolo's machine-wide daemon, still running, is LEFT ALONE and NAMED
 //
-// Since HD-R1 (docs/design/host-daemon-ownership.md) every launch starts its own copy of each host
+// Since HD-R1 (docs/reference/host-daemon-ownership.md) every launch starts its own copy of each host
 // daemon, so the daemon a fresh launch asks is always this yolo's build: one that answers
 // `unknown action: launch-check` has a manifest declaring a check its program lacks, and gets the
 // line saying so (unknownLaunchCheckLine), naming no restart. OQ-HD11's refusal (HD-D5), which
@@ -401,7 +401,7 @@ func firstNonEmptyLine(s, fallback string) string {
 // this entry's payload (what its selection runs), exactly as runLaunchChecks applies it.
 //
 // IT ASKS AND NEVER STARTS. An attach runs above the config-change approval gate and never
-// starts or restarts a service (HD-D2 part 5 in docs/design/host-daemon-ownership.md), and a front belongs
+// starts or restarts a service (HD-D2 in docs/reference/host-daemon-ownership.md), and a front belongs
 // to the jail's keeper. So a loophole with no published endpoint is not asked: its launch did not
 // start it, or the backend does not run it (Apple Container starts no aws-auth service). An
 // endpoint file left by a keeper that has since died is dialled and fails, which prints the dim

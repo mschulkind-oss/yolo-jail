@@ -14,7 +14,7 @@ const HostDaemonVerb = "host-daemon"
 
 // HostDaemonCycleCommand is the spelling of the RETIRED cycle of a host-wide daemon,
 // `yolo host-daemon restart <name>` — broker.CycleCommand's grammar. Since HD-R1
-// (docs/design/host-daemon-ownership.md) no launch runs a host-wide daemon, and the verb answers
+// (docs/reference/host-daemon-ownership.md) no launch runs a host-wide daemon, and the verb answers
 // a restart with the relaunch that restarts a jail's own. No line yolo prints names it any more:
 // a launch's line beside an older yolo's copy and the attach line name that copy's optional stop
 // instead. It stays so the tests that pin its absence spell it one way.

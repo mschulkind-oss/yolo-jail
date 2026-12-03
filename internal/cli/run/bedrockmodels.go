@@ -20,7 +20,7 @@ package run
 // THE LAUNCH RUNS THE SERVICE'S OWN FETCH (awsauthdaemon's modellists.go) with the configured
 // profile: the shared cache when a day old or less, else a fetch within ModelListBudget, else the
 // cache's last good list, written under the same lock. It asks no running service first (HD-D22 in
-// docs/design/host-daemon-ownership.md): since HD-R1 every launch starts its own aws-auth copy,
+// docs/reference/host-daemon-ownership.md): since HD-R1 every launch starts its own aws-auth copy,
 // and only after this composition, so the one daemon a host socket could still reach here is an
 // older yolo's machine-wide copy, which fetches as ITS configured profile rather than this
 // launch's. fetchModelListAt keeps the service-first order for a caller that has a copy of its own

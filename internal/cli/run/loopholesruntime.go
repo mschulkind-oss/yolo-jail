@@ -819,7 +819,7 @@ func (o *Options) cgroupDelegateHonored(set loopholes.Set) bool {
 // SESSION's own (servicessession.go): no relaunch or second session publishes into it, so its
 // session's end is the whole liveness answer. It was wrong while two sessions of one workspace
 // shared one dir, and the first to end removed the other's endpoints
-// (docs/design/host-daemon-ownership.md, OQ-HD10).
+// (docs/reference/host-daemon-ownership.md, OQ-HD10).
 //
 // THE RELAY REAP THAT USED TO SIT HERE IS GONE with internal/brokerrelay: a
 // SIGTERM-and-wait on a pid file, an unlink of the relay's own socket, and an

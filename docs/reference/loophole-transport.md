@@ -238,7 +238,7 @@ upstream socket too, so a daemon that streams until its client leaves (the seria
 
 ### One daemon per jail, and `detach`
 
-**Every host daemon is its jail's own** ([`HD-R1`](../design/host-daemon-ownership.md#HD-R1)):
+**Every host daemon is its jail's own** ([`HD-R1`](host-daemon-ownership.md#HD-R1)):
 yolo spawns it at launch, waits for it, gives the jail its own front over it, and stops it when
 the jail ends. `host_daemon.scope` named what a daemon was shared across, and its second value,
 `"host"` (one daemon per machine serving every jail, ensured under a machine-wide flock), is
@@ -252,7 +252,7 @@ the refresh flock beside it, which is what serializes them across jails.
 - **`false`** (the default) — the jail's end kills the daemon's process **group** and removes its
   socket.
 - **`true`** — the jail's end closes the jail's front, SIGTERMs the daemon **alone**, and does not
-  wait for it or kill it ([§1.3](../design/host-daemon-ownership.md#13-the-disposition-detach-do-not-drain-do-not-reap)).
+  wait for it or kill it ([Detachment and teardown](host-daemon-ownership.md#detachment-and-teardown)).
   The daemon closes its listeners, finishes the request in flight (a refresh that already
   redeemed a single-use token writes its replacement) and exits, bounded by its own upstream
   deadline. The three credential daemons declare it.
@@ -262,10 +262,10 @@ the refresh flock beside it, which is what serializes them across jails.
 > machine-wide path keyed by the loophole *name* and serves the jails that yolo launched; no launch
 > of this yolo starts, fronts, restarts or stops it, and a fresh launch of a loophole it serves
 > proceeds beside it, printing one line that names it
-> ([`HD-D14`](../design/host-daemon-ownership.md#HD-D14)). The two take the same credential lock.
+> ([`HD-D14`](host-daemon-ownership.md#HD-D14)). The two take the same credential lock.
 > `yolo host-daemon status` lists it as host-wide. Once the jails it served have been relaunched or
 > have ended, `yolo host-daemon stop --host-wide <name>` ends it, and no jail's own copy; a reboot
-> ends it too ([`HD-D18`](../design/host-daemon-ownership.md#HD-D18)). When verifying
+> ends it too ([`HD-D18`](host-daemon-ownership.md#HD-D18)). When verifying
 > transport work from inside a jail, relaunch the jail you measure, or the verification measures
 > the previous binary.
 

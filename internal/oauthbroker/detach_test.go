@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// THE DETACH DISPOSITION, in the real daemon process (docs/design/host-daemon-ownership.md §1.3,
+// THE DETACH DISPOSITION, in the real daemon process (docs/reference/host-daemon-ownership.md#detachment-and-teardown,
 // "detach, do not drain, do not reap"): a jail's end SIGTERMs its broker and does not wait, so
 // the broker itself must let a refresh already in flight finish and write before it exits. A
 // refresh cut there may already have redeemed the single-use refresh token upstream, and its

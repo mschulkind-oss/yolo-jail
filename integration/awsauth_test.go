@@ -63,7 +63,7 @@ import (
 // mise downloads stay warm. YOLO_NO_AUTO_IMAGE_REAP=1 rides along for that helper's reason: a
 // private state dir knows only this test's workspaces, so a reap would take every other image.
 //
-// EACH LAUNCH RUNS ITS OWN aws-auth DAEMON (HD-R1, docs/design/host-daemon-ownership.md): spawned
+// EACH LAUNCH RUNS ITS OWN aws-auth DAEMON (HD-R1, docs/reference/host-daemon-ownership.md): spawned
 // with the jail, under this test's HOME and so against its fake `aws` and private state, and
 // ended with the jail. A machine-wide one the developer's older yolo left running is neither
 // adopted nor touched, so the fixture neither refuses beside one nor stops one by name; the

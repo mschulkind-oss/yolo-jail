@@ -416,7 +416,7 @@ func TestHostClaudeViewIsANoOpInAJail(t *testing.T) {
 	}
 }
 
-// THE VIEW'S BROKER IS THIS LAUNCH'S OWN (HD-D23 in docs/design/host-daemon-ownership.md): the
+// THE VIEW'S BROKER IS THIS LAUNCH'S OWN (HD-D23 in docs/reference/host-daemon-ownership.md): the
 // five cells that stood here drove the ensure of the machine-wide broker through fake deps (an old
 // one named and left running, one this ensure started used at once, a marked one reused, a mark
 // waited for, none started said). HD-R1 retired that broker, and the launch now spawns a broker of

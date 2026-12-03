@@ -1,7 +1,7 @@
 package run
 
 // hostdaemonsupervise.go is the HOST-SIDE SUPERVISOR of a jail's host daemons
-// (docs/design/host-daemon-ownership.md OQ-HD5, ruled 2026-10-15, and HD-D25): the process that
+// (docs/reference/host-daemon-ownership.md OQ-HD5, ruled 2026-10-15, and HD-D25): the process that
 // spawned a host daemon — the jail's keeper, the macos-user keeperless arm, `yolo host`'s
 // doorways, all through startExternalService — watches it, and a death it did not cause is
 // reported and restarted, bounded.

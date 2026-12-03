@@ -1,7 +1,7 @@
 package run
 
 // hostdaemonsupervise_test.go pins the host-side supervisor of a jail's host daemons
-// (hostdaemonsupervise.go; docs/design/host-daemon-ownership.md OQ-HD5, HD-D25, HD-D3) through its
+// (hostdaemonsupervise.go; docs/reference/host-daemon-ownership.md OQ-HD5, HD-D25, HD-D3) through its
 // one call site, startExternalService: delete `go sup.run()` there and every restart, give-up and
 // retired-exit test below fails.
 

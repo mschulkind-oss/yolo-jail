@@ -1,7 +1,7 @@
 // The `yolo host-daemon {status,stop,restart,logs}` command bodies, and the `yolo broker` alias
 // over the Claude broker.
 //
-// WHAT THE VERB ACTS ON IS WHAT THE JAILS ARE RUNNING (docs/design/host-daemon-ownership.md
+// WHAT THE VERB ACTS ON IS WHAT THE JAILS ARE RUNNING (docs/reference/host-daemon-ownership.md
 // §5.2). Since HD-R1 every host daemon is a launch's own, so a name has as many running copies as
 // there are jails using it, each keyed by its jail, plus any machine-wide one an older yolo left
 // (hostdaemons.go). What each verb does with them:
@@ -66,7 +66,7 @@ type CLIDeps struct {
 	Terminate func(pids []int, wait time.Duration) (killed []int)
 	// MarkStopped tells the supervisor of a jail's copy, the jail's own yolo process, that the
 	// death of pids serving socket is a stop asked for, so it does not restart it
-	// (hostservice.WriteStopMarker; docs/design/host-daemon-ownership.md HD-D28).
+	// (hostservice.WriteStopMarker; docs/reference/host-daemon-ownership.md HD-D28).
 	MarkStopped func(socket string, pids []int) error
 	// StopHostWide ends the machine-wide copy an older yolo left for name, and reports whether
 	// one was running (BrokerKill over LegacyDeps).
@@ -234,7 +234,7 @@ func pidList(pids []int) string {
 //
 // A JAIL'S COPY IS WAITED FOR, then killed: SIGTERM, up to StopWait for a request in flight to
 // finish, then SIGKILL, which is how a human ends a copy stuck holding the refresh lock
-// (docs/design/host-daemon-ownership.md §1.3: "killing a stuck lock holder is a thing a human may
+// (docs/reference/host-daemon-ownership.md#detachment-and-teardown: "killing a stuck lock holder is a thing a human may
 // have to do").
 //
 // AND IT STAYS STOPPED: each jail's copy is marked first (MarkStopped), so the jail's supervisor
@@ -266,7 +266,7 @@ func Stop(deps CLIDeps, name string) int {
 			marks = append(marks, i)
 		}
 	}
-	// STOP MEANS STOP (docs/design/host-daemon-ownership.md HD-D28): the jail's own yolo process
+	// STOP MEANS STOP (docs/reference/host-daemon-ownership.md HD-D28): the jail's own yolo process
 	// supervises its copy and restarts a death it did not cause, so each copy is marked as stopped
 	// on purpose BEFORE any signal, and its supervisor, reading the mark, leaves it down.
 	var unmarked []string
@@ -382,7 +382,7 @@ func StopHostWide(deps CLIDeps, name string) int {
 }
 
 // Restart restarts nothing, and says why and what does: since HD-R1 a host daemon is its jail's
-// own and restarts with the jail (docs/design/host-daemon-ownership.md §6, mode 2). There is no
+// own and restarts with the jail (docs/reference/host-daemon-ownership.md#failure-modes). There is no
 // shared daemon to cycle, and a copy started by hand beside a jail would be no launch's, which is
 // the process HD-R1 exists to end. Exits 1, a refusal.
 func Restart(deps CLIDeps, name string) int {

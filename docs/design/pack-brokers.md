@@ -127,7 +127,7 @@ grant**, **Allow once** ([`boundary-broker.md` §1.3](boundary-broker.md#13-term
 
 | Fact | Where |
 | :--- | :--- |
-| A pack loophole's host daemon runs one per jail, started and ended with it, behind the loopback-TLS front, and learns the caller's jail from the connection preamble | [HD-R1](host-daemon-ownership.md#HD-R1), [`loophole-transport.md`](../reference/loophole-transport.md) |
+| A pack loophole's host daemon runs one per jail, started and ended with it, behind the loopback-TLS front, and learns the caller's jail from the connection preamble | [HD-R1](../reference/host-daemon-ownership.md#HD-R1), [`loophole-transport.md`](../reference/loophole-transport.md) |
 | A third-party pack may ship a host program by URL and checksum; an official pack may not, its programs being yolo subcommands | [OQ-BP8](../reference/pack-binaries.md#OQ-BP8) |
 | The `brokered` block declares a source, its forge host, its credential paths (fenced from `mounts`) and its grant kinds; core puts the scope in front of the human at the config-change gate and writes the approved scope to a per-launch file | `internal/loopholedecl` (`brokered.go`) |
 | Generic loophole grant kinds, the user's ceiling `[allow.<pack>]` and the project's `[requests.<pack>]` already work for any pack loophole, but grant only per kind, not per call | [`loophole-grants.md`](../reference/loophole-grants.md) |
@@ -187,7 +187,7 @@ flowchart TB
 Every host daemon that holds a host credential for a jail gets, from core:
 
 - **Lifecycle.** Spawned per jail by the launch, detached at the jail's end
-  ([HD-R1](host-daemon-ownership.md#HD-R1)), its endpoint published through the loophole transport.
+  ([HD-R1](../reference/host-daemon-ownership.md#HD-R1)), its endpoint published through the loophole transport.
 - **Declarations.** The pack `needs` it; its scope, if it has one, goes through the gate.
 - **One fence.** Every selected host-daemon loophole's state directory is fenced from `mounts`,
   read-only sources included: a source that is, contains or lies inside it is refused from
@@ -556,7 +556,7 @@ call broker, whose credential never crosses. Every touch point:
 | Touch point | The MCP design | This design |
 | :--- | :--- | :--- |
 | Names | The pack `mcp-auth`, its loophole `mcp-auth-broker`, the verb `yolo mcp-auth` | The same names, everywhere this design and the readout use them |
-| Lifecycle | `yolo internal daemon mcp-auth-broker`, one per jail, [HD-R1](host-daemon-ownership.md#HD-R1) | The framework's lifecycle, unchanged |
+| Lifecycle | `yolo internal daemon mcp-auth-broker`, one per jail, [HD-R1](../reference/host-daemon-ownership.md#HD-R1) | The framework's lifecycle, unchanged |
 | Declarations | The `mcp-auth` pack, `needs`ed by every agent pack declaring `[[mcp_auth]]` | The framework's `needs`; no `call_broker` block |
 | Per-launch input | The share file, through `launch_input = "mcp-auth-share"` and `{launch_input}` ([ID-4](mcp-auth-sharing-plan.md#id-4)) | The framework's one per-launch input mechanism; a call broker's scope is another producer of it |
 | Fence | A host-only canonical store under the loophole's state directory ([ID-9](mcp-auth-sharing-plan.md#id-9)) | The framework's fence is every selected host daemon's state directory, with `credential_paths` on top |

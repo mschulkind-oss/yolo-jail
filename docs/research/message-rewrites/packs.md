@@ -1039,7 +1039,7 @@ The wrappers inside `replay.go` that use `oneLine` (`:458`, `:687`, `:809`, `:83
 - **Where:** `internal/loopholedecl/enums.go:107-111` — a loophole manifest has `"scope": "host"`.
 - **Before:**
   ```text
-   — 'host' was retired (docs/design/host-daemon-ownership.md, HD-R1): every jail now starts its own host daemon and ends it with the jail, and the state the daemons share (a credentials file and the flock beside it) is what serializes them. Delete 'scope'. A daemon whose work in flight must finish when its jail ends declares 'detach': true.
+   — 'host' was retired (docs/reference/host-daemon-ownership.md, HD-R1): every jail now starts its own host daemon and ends it with the jail, and the state the daemons share (a credentials file and the flock beside it) is what serializes them. Delete 'scope'. A daemon whose work in flight must finish when its jail ends declares 'detach': true.
   ```
 - **After:**
   ```text

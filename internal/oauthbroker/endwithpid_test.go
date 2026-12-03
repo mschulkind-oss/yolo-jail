@@ -10,7 +10,7 @@ import (
 )
 
 // A JAIL-LESS LAUNCH'S OWN BROKER ENDS WITH THE LAUNCH (HD-D23 in
-// docs/design/host-daemon-ownership.md; internal/cli's startHostViewBroker, which keeps a
+// docs/reference/host-daemon-ownership.md; internal/cli's startHostViewBroker, which keeps a
 // `yolo host -- claude` credential view current): with --end-with-pid the daemon serves while that
 // process lives, exits once it is gone, a launch that exec'd Claude in its place included, and
 // removes the socket that was that launch's alone. Delete the WatchProcess call in Main and it

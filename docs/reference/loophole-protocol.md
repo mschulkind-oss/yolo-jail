@@ -492,13 +492,13 @@ enough, and clamps it to a cap whoever sends it. A non-zero exit, a malformed an
 within the budget plus a short margin prints one dim line saying the daemon could not be asked.
 
 **A machine-wide copy an older yolo left running does not refuse a fresh launch either.** A yolo
-older than [`HD-R1`](../design/host-daemon-ownership.md#HD-R1), which gives each jail its own
+older than [`HD-R1`](host-daemon-ownership.md#HD-R1), which gives each jail its own
 copy, may have left a machine-wide copy of a daemon this launch starts running through the upgrade,
 serving the jails it launched. The launch leaves it running and proceeds, printing one dim line
 that names it, says it takes the same credential lock as this jail's own copy, and names
 `yolo host-daemon stop --host-wide <name>` as the cleanup once those jails have ended (a reboot
 also ends it). No launch stops the older copy itself
-([`HD-D14`](../design/host-daemon-ownership.md#HD-D14)).
+([`HD-D14`](host-daemon-ownership.md#HD-D14)).
 
 The daemon a fresh launch asks is always the copy it just started, so a daemon that answers
 `unknown action:` naming `launch-check` has a manifest declaring a check its program does not

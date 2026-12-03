@@ -154,7 +154,7 @@ _host-state name:
     fi
 
     # Nothing to restart: each jail starts its own host daemons and ends them with it (HD-R1,
-    # docs/design/host-daemon-ownership.md), so a running jail keeps the ones it started and the
+    # docs/reference/host-daemon-ownership.md), so a running jail keeps the ones it started and the
     # next launch starts this deploy's.
     echo "  Running jails keep the host daemons they started; launch a jail again to use this build's. \`yolo host-daemon status\` lists them."
 

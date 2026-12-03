@@ -56,7 +56,7 @@ var hostClaudeViewGOOS = runtime.GOOS
 // real.
 //
 // A DAEMON OF ITS OWN, AS EVERY JAIL-LESS ACTOR'S IS (HD-R1, HD-D11 and HD-D23 in
-// docs/design/host-daemon-ownership.md): it used to ensure the one machine-wide broker, which
+// docs/reference/host-daemon-ownership.md): it used to ensure the one machine-wide broker, which
 // HD-R1 retired, and to refuse one too old to keep host views (CL-D28's mark). The daemon spawned
 // here is this build's, so it keeps host views by construction. It is handed this process's pid
 // (`--end-with-pid`), which the exec into Claude keeps, so it ends with the agent; it shares the

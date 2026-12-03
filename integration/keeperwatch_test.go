@@ -2,7 +2,7 @@ package integration
 
 // keeperwatch_test.go is the end-to-end pin on the keeper's record of a host service that goes down
 // while its jail is up (docs/design/jail-lifetime-last-session-wins.md JL-D19, JL-D71): a host
-// daemon's supervisor restarts it, bounded (docs/design/host-daemon-ownership.md HD-D25), and a death
+// daemon's supervisor restarts it, bounded (docs/reference/host-daemon-ownership.md HD-D25), and a death
 // that stands is said to the session that was in when the service went, at its quit, and to the
 // next arrival, as it enters. The unit tier drives a keeper in-process against a fake runtime
 // (internal/cli/run/keeperwatch_test.go, hostdaemonsupervise_test.go); this one kills a real
@@ -147,7 +147,7 @@ func oncePerJailSocat(t *testing.T, service, socat string) string {
 
 // TestAKilledHostDaemonIsRestartedByItsKeeper: a jail's keeper runs a host daemon the user config
 // declares; the daemon is killed while a session is in; its supervisor (the keeper's own process,
-// docs/design/host-daemon-ownership.md OQ-HD5, HD-D25) restarts it with the same argv, says so in its
+// docs/reference/host-daemon-ownership.md OQ-HD5, HD-D25) restarts it with the same argv, says so in its
 // log, and records nothing down, so the next arrival is told nothing.
 func TestAKilledHostDaemonIsRestartedByItsKeeper(t *testing.T) {
 	requireJail(t)

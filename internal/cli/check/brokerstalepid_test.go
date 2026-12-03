@@ -13,7 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// The broker rows of `yolo check` since HD-R1 (docs/design/host-daemon-ownership.md §5.2):
+// The broker rows of `yolo check` since HD-R1 (docs/reference/host-daemon-ownership.md#management-surface):
 // each jail runs its own Claude broker, so the rows are one per running copy, found by its
 // socket. Every test here is driven through checkLoopholes, not reportBrokerDaemon: the rows are
 // reached through the loophole walk's `lp.Name == brokerLoopholeName` call site, and deleting

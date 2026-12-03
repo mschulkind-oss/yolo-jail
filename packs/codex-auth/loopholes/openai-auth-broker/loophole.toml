@@ -17,7 +17,7 @@ doctor_cmd = [
 ]
 
 # One daemon per jail, started by the launch and stopped with it
-# (docs/design/host-daemon-ownership.md, HD-R1). Every copy reads one state file and takes the
+# (docs/reference/host-daemon-ownership.md, HD-R1). Every copy reads one state file and takes the
 # refresh flock beside it before it submits the canonical refresh token to OpenAI. The framework
 # publishes this jail's authenticated loopback-TLS front over the daemon's AF_UNIX socket.
 [host_daemon]
@@ -28,7 +28,7 @@ cmd = [
 ]
 publishes = "socket"
 # A jail's end SIGTERMs this daemon and leaves it to finish a refresh in flight, which writes the
-# shared state file (docs/design/host-daemon-ownership.md §1.3).
+# shared state file (docs/reference/host-daemon-ownership.md#detachment-and-teardown).
 detach = true
 
 # Codex can override only its refresh URL, not the transport used to reach a yolo endpoint file.

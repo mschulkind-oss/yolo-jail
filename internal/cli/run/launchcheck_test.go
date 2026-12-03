@@ -445,7 +445,7 @@ func TestADaemonThatCannotAnswerIsSaidSo(t *testing.T) {
 
 // TestAFreshLaunchsOwnDaemonThatDoesNotKnowTheCheckNamesNoRestart: the case OQ-HD11 ruled on,
 // a host-wide daemon an earlier yolo started that answers `unknown action: launch-check`, is
-// not one a fresh launch can meet under HD-R1 (docs/design/host-daemon-ownership.md): every
+// not one a fresh launch can meet under HD-R1 (docs/reference/host-daemon-ownership.md): every
 // jail backend spawns the jail's own daemon, so the daemon asked is this launch's build. One
 // that still answers that way has a manifest declaring a check its daemon lacks, and the line
 // says so in the daemon's words, naming no restart and no older yolo. Mark the per-jail spawn's

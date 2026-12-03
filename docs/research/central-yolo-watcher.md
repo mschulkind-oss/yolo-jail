@@ -40,9 +40,9 @@ path, or whether yolo gets a second place to run work.
 ticks**, and a resident watcher held back behind stated preconditions
 ([§7](#7-what-would-have-to-be-true-before-building-one)).
 
-**Cost of the watcher itself.** It walks back into [HD-R1](../design/host-daemon-ownership.md#HD-R1)
+**Cost of the watcher itself.** It walks back into [HD-R1](../reference/host-daemon-ownership.md#HD-R1)
 and [OQ-HS3](../design/host-notch-services.md#11-decision-ledger). It also brings back the version seam
-[`host-daemon-ownership.md` §4](../design/host-daemon-ownership.md#4-the-version-boundary-that-is-not-there-and-why-it-stops-applying-here)
+[`host-daemon-ownership.md`](../reference/host-daemon-ownership.md#where-version-skew-still-applies)
 calls "no free answer", and it concentrates every jail's crossings in one long-lived process.
 
 **Start at [§3](#3-three-kinds-of-gap-and-only-one-needs-a-watcher)**, the three kinds of gap.
@@ -53,8 +53,8 @@ Everything else falls out of it.
 **Reads with:** [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md)
 (the sibling from the same run, not in the tree at `51620f7e`, on keeping a jail up until its last session leaves;
 [§8](#8-where-this-touches-the-last-session-wins-sibling) says where the two meet), and
-[`host-daemon-ownership.md`](../design/host-daemon-ownership.md) (HD-R1, the ruling a watcher would collide with, and
-[OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9), the open question it would answer).
+[`host-daemon-ownership.md`](../reference/host-daemon-ownership.md) (HD-R1, the ruling a watcher would collide with, and
+[OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9), the open question it would answer).
 
 ---
 
@@ -103,7 +103,7 @@ Numbered so later sections can cite them.
   teardown or "no other sessions" (the tri-state rule).
 - <a id="YW-P3"></a>**YW-P3. Nothing jail-reachable lives longer than its jail.** Every
   jail-facing listener, credential and grant stays owned by something whose life is bounded by
-  a jail: a launch or a keeper. This is [HD-R1](../design/host-daemon-ownership.md#HD-R1) and the
+  a jail: a launch or a keeper. This is [HD-R1](../reference/host-daemon-ownership.md#HD-R1) and the
   security shim's "no orphaned privileged processes"
   ([`security-shim.md`](../reference/security-shim.md#design-principles)).
 - <a id="YW-P4"></a>**YW-P4. Work done with no launch discloses somewhere.** A launch has no
@@ -137,7 +137,7 @@ line at `51620f7e`) or INFERRED (read from code, not reproduced).
 | The slot runs on the proxy's goroutine, so it never delays **its own** launch. The image load of **another** launch **blocks** on that same lock, and the slot has been recorded at **62 s and 116 s** on the maintainer's host | — | `run.go:1584-1589`, `housekeeping.go:208-221` (citing `host-perf.log`) | SOURCED |
 | Git-pack refresh, on the critical path: fetch if never fetched, re-fetch a branch at most hourly | — | `packrefresh.go:13-33` | SOURCED |
 | `yolo host` services (the wire-bridge host half): children of one launch, SIGTERM then SIGKILL after 2 s, a lifeline so a dead launch's service exits within 5 s | nothing; the lifeline closes it | [`host-notch-services.md` §4.4](../design/host-notch-services.md#44-lifetime) | SOURCED |
-| macos-user host services: one dir per session, liveness is an exclusive flock the session holds, and the next session collects every dir whose lock is free | the dir and its endpoint files are collected by the next session. The session's loophole daemons are **orphaned**, as in [§2.3](#23-reaped-at-the-next-launch-or-by-yolo-prune): they are spawned by the same `Setsid` path, and the collector kills nothing | `internal/cli/run/servicessession.go:1-31, 155-207` (no `Kill` or `Signal` call), `loopholesruntime.go:1082`, [HD-D1](../design/host-daemon-ownership.md#HD-D1) | SOURCED |
+| macos-user host services: one dir per session, liveness is an exclusive flock the session holds, and the next session collects every dir whose lock is free | the dir and its endpoint files are collected by the next session. The session's loophole daemons are **orphaned**, as in [§2.3](#23-reaped-at-the-next-launch-or-by-yolo-prune): they are spawned by the same `Setsid` path, and the collector kills nothing | `internal/cli/run/servicessession.go:1-31, 155-207` (no `Kill` or `Signal` call), `loopholesruntime.go:1082`, [HD-D1](../reference/host-daemon-ownership.md#HD-D1) | SOURCED |
 
 ### 2.2 Detached one-shots
 
@@ -185,21 +185,21 @@ What they carry that nothing else does:
 > [CL-D3](../design/claude-login-without-interception.md#CL-D3)), so each launch overwrites its
 > own view before the agent runs. Whether that launch starts on a live token depends on the
 > canonical credential, which is exactly the case
-> [OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9) already names, and its leaned
+> [OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9) already names, and its leaned
 > unconditional catch-up refresh at launch covers it with no timer. What lapses is only the
 > "kept current while stopped" half, which nothing yolo supports reads
 > ([OQ-HS3](../design/host-notch-services.md#11-decision-ledger)). And while any jail runs anywhere, its
-> per-launch broker still writes every registration. So [OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9) is not newly load-bearing: it
+> per-launch broker still writes every registration. So [OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9) is not newly load-bearing: it
 > still decides only the first launch after an idle stretch, and whether a long-idle refresh
 > token survives (INFERRED from the rulings and the code; nothing has been run).
 
 Their record is the risk ledger for any central watcher, and it is already written down:
 
 - stale-build daemons a liveness check reports green, and two yolo versions standing off
-  ([modes 3 and 4](../design/host-daemon-ownership.md#modes-3-and-4-alive-but-wrong-and-two-yolo-versions));
-- idle forever ([mode 5](../design/host-daemon-ownership.md#mode-5-nobody-is-using-it));
+  ([modes 3 and 4](../reference/host-daemon-ownership.md#failure-modes));
+- idle forever ([mode 5](../reference/host-daemon-ownership.md#failure-modes));
 - stale settings, hit live with aws-auth
-  ([mode 7](../design/host-daemon-ownership.md#mode-7-it-runs-settings-the-config-no-longer-says));
+  ([mode 7](../reference/host-daemon-ownership.md#failure-modes));
 - a stale PID file after every clean exit, which `yolo check` graded FAIL until `30d775de` made
   it a WARN (SOURCED: that commit's message);
 - `/tmp` rendezvous paths with no user component, so another local user can take the lock first
@@ -272,7 +272,7 @@ designs chose, not of what the maintainer ruled.
 4. **Expiring Claude view registrations** ([§2.4](#24-the-three-small-watchers-that-already-ship)).
    If wanted, the broker can do this at use: it walks the registry on every refresh.
 5. **Refreshing credentials with no jail running**, once HD-R1 lands
-   ([OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9), open).
+   ([OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9), open).
 6. **Reclaim on a machine that never launches.** Every automatic class above waits for a fresh
    launch.
 7. **Boot-time cleanup** before or alongside podman's own. At the 2026-09-29 reboot podman was
@@ -307,7 +307,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | **Crash leftover**: a process died without its teardown | SIGKILLed loophole daemons and socat off Linux and on macos-user, scratch volumes the remover never reached, skeletons and pack trees, fallback embedded trees, `/tmp/yolo-host-services-*` dirs | a lifeline on every yolo launch child (already built for `yolo host` services), the parent-death signal (built on Linux for every child a keeper starts), and the next launch's reapers. A held-flock marker (already built for macos-user sessions) is liveness **evidence** a reaper could act on; today its collector removes dirs, not processes. On podman, the runtime's own per-container process ([S8](#4-the-shapes-compared)) is a further route | **No.** A watcher reaps these sooner, and that is all it adds |
 | **Done at use by the one writer** | log rotation, registration expiry, the broker's 7-day deletion | the process that writes the file or store bounds it when it opens or reads it, as `crossaudit` already does for `crossings.log` | **No**, and no tick either |
-| **Due while nobody runs yolo** | idle credential refresh ([OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9)), reclaim on an idle machine and the prune-only classes, boot-time scratch cleanup, prefetch | a **tick**: an OS timer starting a short yolo process that calls the floor's function and exits | **No.** A scheduler reaches all of these. A tick holds no resident state, but it has two build seams ([§6.2](#62-versions)) |
+| **Due while nobody runs yolo** | idle credential refresh ([OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9)), reclaim on an idle machine and the prune-only classes, boot-time scratch cleanup, prefetch | a **tick**: an OS timer starting a short yolo process that calls the floor's function and exits | **No.** A scheduler reaches all of these. A tick holds no resident state, but it has two build seams ([§6.2](#62-versions)) |
 | **A live listener across launches** | a boundary-broker request that survives its jail; a ping that reaches every session; jail lifetime owned by nothing that is a launch | a resident process | **Yes**, and no design asks for one: the in-review broker and event-watcher designs chose per-jail and per-launch lifetimes, and [OQ-HS3](../design/host-notch-services.md#11-decision-ledger) ruled host services per launch |
 
 ## 4. The shapes, compared
@@ -316,8 +316,8 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- |
 | **S0. Nothing new** | today's rows | none | nothing; every gap in [§2.6](#26-done-by-nobody) stays | the baseline |
 | **S1. Lifelines everywhere** | every crash leftover | small: `Lifeline` and flock liveness are in the tree, and since the keeper every child it starts carries `Pdeathsig` on Linux, socat included, which cannot read a pipe. Off Linux socat still takes a yolo wrapper | nothing. HD-R1 mode 6's stragglers (a refresh that must finish after its launch) must be deliberately exempt | **take it** whenever the crash class is worked, and before the boundary broker is built, whose per-jail grant lifetime depends on it ([§2.5](#25-designed-not-built)); it needs no watcher and no ruling beyond HD-R1's |
-| **S2. Opportunistic one-shots**, the self-update pattern generalized: any host yolo command whose per-duty stamp is stale starts a detached, lock-guarded run | reclaim on a machine that runs yolo but rarely launches | more detached writers, each owning the hazard the scratch remover already hit | nothing ruled; does nothing when nobody types yolo, which is [OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9)'s idle week | useful, and a weaker S3 |
-| **S3. Scheduled ticks**: a systemd user timer or a launchd agent runs a tick every few minutes and at login | every "due while nobody runs" row | an install and uninstall step per OS; a status probe that reads "could not ask `systemctl`" as unknown; linger on Linux; on macOS, a job set to the `Background` session type in the `user/<uid>` domain if it must run with no GUI login ([§6.3](#63-platform)); keeping the unit's binary path in step with installs ([§6.2](#62-versions)) | [disk-footprint A6](../reference/disk-footprint.md#why-its-this-way) and [disk-levers](../reference/disk-footprint.md#the-housekeeping-slot) rejected a timer for reclaim (P7: it runs at moments no user bounds). A tick pays P7 instead of avoiding it | **the shape to reach for first**, if [OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9) rules a timer in; [OQ-YW1](#11-decision-ledger) ruled that reclaim does not ride it |
+| **S2. Opportunistic one-shots**, the self-update pattern generalized: any host yolo command whose per-duty stamp is stale starts a detached, lock-guarded run | reclaim on a machine that runs yolo but rarely launches | more detached writers, each owning the hazard the scratch remover already hit | nothing ruled; does nothing when nobody types yolo, which is [OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9)'s idle week | useful, and a weaker S3 |
+| **S3. Scheduled ticks**: a systemd user timer or a launchd agent runs a tick every few minutes and at login | every "due while nobody runs" row | an install and uninstall step per OS; a status probe that reads "could not ask `systemctl`" as unknown; linger on Linux; on macOS, a job set to the `Background` session type in the `user/<uid>` domain if it must run with no GUI login ([§6.3](#63-platform)); keeping the unit's binary path in step with installs ([§6.2](#62-versions)) | [disk-footprint A6](../reference/disk-footprint.md#why-its-this-way) and [disk-levers](../reference/disk-footprint.md#the-housekeeping-slot) rejected a timer for reclaim (P7: it runs at moments no user bounds). A tick pays P7 instead of avoiding it | **the shape to reach for first**, if [OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9) rules a timer in; [OQ-YW1](#11-decision-ledger) ruled that reclaim does not ride it |
 | **S4. A socket-activated resident watcher that exits when idle** | the live-listener rows, plus everything S3 reaches | a new IPC protocol and a new version handshake; two activation mechanisms; peer checks | HD-R1's spirit and [OQ-HS3](../design/host-notch-services.md#11-decision-ledger); a busy old-build watcher is modes 3 and 4 again | **held back** behind [§7](#7-what-would-have-to-be-true-before-building-one) |
 | **S5. A privilege-separated monitor**: holds only liveness and refcounts, parses no jail bytes, and spawns per-launch children for every jail-facing job | jail lifetime and reaping, with a jail-facing surface no larger than today's | two protocols, and a start and stop story | little that is ruled, as long as the monitor never holds a credential; "the monitor did not answer" must never read as "no other sessions" | the only resident shape I would draw if a watcher were ever wanted |
 | **S6. The full supervisor**: the launcher becomes a thin client, and the watcher owns fronts, the cgroup delegate, sidecars, grants, notifications and container lifetime | every row | a rewrite of the security shim's lifecycle story; the delegate's `SO_PEERCRED` check attests the wrong PID through a proxy | HD-R1, [OQ-HS3](../design/host-notch-services.md#11-decision-ledger), the shim's principle 6, and the disclosure boundary: pack-declared host code would run while no launch is present to print a banner | **rejected** |
@@ -360,7 +360,7 @@ same outcome. Where the cheaper shape reaches it, the watcher is not the reason 
   user-visible promise holds through the registration-time write
   ([§2.4](#24-the-three-small-watchers-that-already-ship)).
 - **A watcher buys** today's singleton behavior, under a supervisor.
-- **Cheaper.** [OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9)'s own leaning: an unconditional refresh at launch plus an optional timer
+- **Cheaper.** [OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9)'s own leaning: an unconditional refresh at launch plus an optional timer
   that "refreshes a credential and never supervises a process". That is S3 with one duty.
 - **What a credential watcher costs** is the heaviest in this doc: three vendors' refresh state in
   one address space, reachable through the fronts by jail-originated bytes, down for everyone at
@@ -461,7 +461,7 @@ same outcome. Where the cheaper shape reaches it, the watcher is not the reason 
 
 The only version boundary yolo enforces, `version.SourceSkew`, works because neither half has
 started yet. A resident watcher is a seam where the older half is a **running process holding
-state**, the case [`host-daemon-ownership.md` §4](../design/host-daemon-ownership.md#4-the-version-boundary-that-is-not-there-and-why-it-stops-applying-here)
+state**, the case [`host-daemon-ownership.md`](../reference/host-daemon-ownership.md#where-version-skew-still-applies)
 calls "no free answer". Exit-on-idle narrows it. A busy old-build watcher is still the
 warn-don't-kill standoff of modes 3 and 4 under a new name.
 
@@ -570,9 +570,9 @@ in three places:
 
 - **Nothing here is proposed for implementation now.** No build slice, no plan, no roadmap
   build row.
-- It does not answer [OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9). It only notes that
+- It does not answer [OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9). It only notes that
   HD-R1 turns CL-D16's "kept current while stopped" into "refreshed at the next launch", which
-  [OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9)'s leaned catch-up already covers ([§2.4](#24-the-three-small-watchers-that-already-ship)).
+  [OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9)'s leaned catch-up already covers ([§2.4](#24-the-three-small-watchers-that-already-ship)).
 - It does not decide whether view registrations expire by age. That belongs to
   [`claude-login-without-interception.md`](../design/claude-login-without-interception.md).
 - It does not fix the SIGKILL-orphan rows in [§2.3](#23-reaped-at-the-next-launch-or-by-yolo-prune)
@@ -588,9 +588,9 @@ in three places:
 
 None. The one question about direction, [OQ-YW1](#11-decision-ledger), was ruled 2026-09-29: disk
 reclaim stays in the launch slot, and any timer
-[OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9) brings stays credential-only. The direction
+[OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9) brings stays credential-only. The direction
 question an earlier draft also filed, whether a resident watcher is closed or shelved, is not a
-question: [HD-R1](../design/host-daemon-ownership.md#HD-R1) already covers every host-side daemon,
+question: [HD-R1](../reference/host-daemon-ownership.md#HD-R1) already covers every host-side daemon,
 a resident watcher included, and any ruling can be revised in its own ledger. It is recorded as
 [YW-D7](#YW-D7). Whether one timer or several carry timed duties is a mechanism choice with one
 answer, recorded as [YW-D8](#YW-D8).
@@ -611,14 +611,14 @@ does not re-derive them. None is built, because nothing here is proposed.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| OQ-YW1 | **No scheduled reclaim: [A6](../reference/disk-footprint.md#why-its-this-way) stands.** Disk reclaim stays at launch, and any timer [OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9) brings stays credential-only. The maintainer: *"no. YOLO has no way of doing this, so... And I don't see why it's beneficial anyway. So, no."* | 2026-09-29 | [§10](#10-open-questions) | Nothing to build: no timer exists, and reclaim runs in the launch slot |
+| OQ-YW1 | **No scheduled reclaim: [A6](../reference/disk-footprint.md#why-its-this-way) stands.** Disk reclaim stays at launch, and any timer [OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9) brings stays credential-only. The maintainer: *"no. YOLO has no way of doing this, so... And I don't see why it's beneficial anyway. So, no."* | 2026-09-29 | [§10](#10-open-questions) | Nothing to build: no timer exists, and reclaim runs in the launch slot |
 | <a id="YW-D1"></a>[`YW-D1`](#11-decision-ledger) | *Exploration conclusion.* Crash leftovers are never a reason for a watcher. The lifeline already in the tree (with `Pdeathsig` or a wrapper for socat) closes them per launch, the held-flock marker is liveness evidence a reaper can act on, podman's per-container process is a further route (S8), and the next launch's reapers are the backstop | 2026-09-29 | [§3](#3-three-kinds-of-gap-and-only-one-needs-a-watcher) | — |
 | <a id="YW-D2"></a>[`YW-D2`](#11-decision-ledger) | *Exploration conclusion.* Any tick or watcher calls the function the launch path calls, and a test pins each launch-path call site ([YW-P1](#YW-P1)) | 2026-09-29 | [§6.5](#65-drift) | — |
 | <a id="YW-D3"></a>[`YW-D3`](#11-decision-ledger) | *Exploration conclusion.* In-jail nix roots and pack-declared host code are out of reach for any host watcher: the first for attribution, the second for disclosure | 2026-09-29 | [§5.9](#59-out-of-reach-for-any-host-watcher) | — |
 | <a id="YW-D4"></a>[`YW-D4`](#11-decision-ledger) | *Exploration conclusion.* A watcher's socket is never mounted, granted or published into a jail. Rootless podman's uid mapping defeats a uid check; a host-pid check works only on a socket reached directly, which is exactly the exposure this avoids. Jail-facing duties stay on per-jail fronts | 2026-09-29 | [§6.1](#61-security) | — |
 | <a id="YW-D5"></a>[`YW-D5`](#11-decision-ledger) | *Exploration conclusion.* S6 (the full supervisor) and S7 (a yolo-spawned watcher with no init system) are rejected outright. Only S5's shape is drawn if a resident process is ever wanted | 2026-09-29 | [§4](#4-the-shapes-compared) | — |
 | <a id="YW-D6"></a>[`YW-D6`](#11-decision-ledger) | *Exploration conclusion.* No `YOLO_NO_WATCHER` or `YOLO_NO_TICK` hatch. Turning either on or off is configuration, because hatches are for broken user config ([YW-P4](#YW-P4)). An existing env-var opt-out on a floor a tick would call moves to configuration first ([YW-P5](#YW-P5)) | 2026-09-29 | [§1.2](#12-principles) | — |
-| <a id="YW-D7"></a>[`YW-D7`](#11-decision-ledger) | *Exploration conclusion.* [HD-R1](../design/host-daemon-ownership.md#HD-R1) already covers any resident host process, a central watcher included, so no separate direction ruling is needed. A future proposal for one revises HD-R1 in `host-daemon-ownership.md`'s ledger and meets every item of [§7](#7-what-would-have-to-be-true-before-building-one) | 2026-09-29 | [§7](#7-what-would-have-to-be-true-before-building-one) | — |
+| <a id="YW-D7"></a>[`YW-D7`](#11-decision-ledger) | *Exploration conclusion.* [HD-R1](../reference/host-daemon-ownership.md#HD-R1) already covers any resident host process, a central watcher included, so no separate direction ruling is needed. A future proposal for one revises HD-R1 in `host-daemon-ownership.md`'s ledger and meets every item of [§7](#7-what-would-have-to-be-true-before-building-one) | 2026-09-29 | [§7](#7-what-would-have-to-be-true-before-building-one) | — |
 | <a id="YW-D8"></a>[`YW-D8`](#11-decision-ledger) | *Implementation decision.* If yolo ever installs timed duties, they share one installed timer that starts one-shot ticks, never one timer per duty, and the tick supervises no process | 2026-09-29 | [§10](#10-open-questions) | — |
 
 ## 12. The neighbors
@@ -626,7 +626,7 @@ does not re-derive them. None is built, because nothing here is proposed.
 | Doc | Why it reads with this one |
 | :--- | :--- |
 | [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md) | the sibling: jail lifetime without a watcher; [§8](#8-where-this-touches-the-last-session-wins-sibling) |
-| [`host-daemon-ownership.md`](../design/host-daemon-ownership.md#HD-R1) | [HD-R1](../design/host-daemon-ownership.md#HD-R1), the failure modes, [OQ-HD9](../design/host-daemon-ownership.md#OQ-HD9) and [OQ-HD10](../design/host-daemon-ownership.md#11-decision-ledger) |
+| [`host-daemon-ownership.md`](../reference/host-daemon-ownership.md#HD-R1) | [HD-R1](../reference/host-daemon-ownership.md#HD-R1), the failure modes, [OQ-HD9](../reference/host-daemon-ownership.md#OQ-HD9) and [OQ-HD10](../reference/host-daemon-ownership.md#OQ-HD10) |
 | [`host-notch-services.md`](../design/host-notch-services.md#44-lifetime) | [OQ-HS3](../design/host-notch-services.md#11-decision-ledger) and the lifeline |
 | [`claude-login-without-interception.md`](../design/claude-login-without-interception.md#CL-D16) | CL-D3 and CL-D16: views written at registration and on each new token |
 | [`boundary-broker.md`](../design/boundary-broker.md#7-grants-and-the-request-store) | the one duty that would want a live listener, and why it is per jail |

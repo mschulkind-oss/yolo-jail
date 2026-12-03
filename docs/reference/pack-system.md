@@ -4522,7 +4522,7 @@ do two macos-user sessions share a host-services dir: each publishes its endpoin
 its own and removes only that one
 ([`HSD-4`](jail-home.md#why-its-this-way)), after the second Mac run measured the first
 session to exit removing the other's
-([`OQ-HD10`](../design/host-daemon-ownership.md#11-decision-ledger)).
+([`OQ-HD10`](host-daemon-ownership.md#OQ-HD10)).
 
 **What went wrong, MEASURED.** The first macOS run of
 `TestMacosUserTwoConcurrentLaunchesOfOneWorkspace` (CI run 36240337031, commit `6eb92400`)
@@ -4588,7 +4588,7 @@ another launch reads, so pack staging needs neither the lock nor the sync.
 
 **What it no longer covers.** Pack staging, on every backend. And on macos-user the host-daemon
 start, which runs from the launch's own tree: two launches' spawns can contend again, so
-[`OQ-HD10`](../design/host-daemon-ownership.md#11-decision-ledger)'s experiment measures the spawn flock on
+[`OQ-HD10`](host-daemon-ownership.md#OQ-HD10)'s experiment measures the spawn flock on
 its own, as it would have before the staging fix.
 
 **What it costs.** A second launch of a podman workspace waits for the first launch's attach
@@ -4625,7 +4625,7 @@ longer waits for the other launch's staging.
 - <a id="oq-pk3-background"></a>**Background to [`OQ-PK3`](#oq-pk3), below: what a host daemon
   loses when its launch's tree goes.** The question was asked about a host-scoped singleton, which
   outlived the jail that started it and so could outlive the tree its `{loophole_dir}` named.
-  [`HD-R1`](../design/host-daemon-ownership.md#HD-R1) (built 2026-10-06) retired that scope: the
+  [`HD-R1`](host-daemon-ownership.md#HD-R1) (built 2026-10-06) retired that scope: the
   strict manifest loader refuses `host_daemon.scope: "host"` and the tolerant one reads it as
   `"jail"` with a note, so every host daemon is spawned by one launch and ends with it. What is
   left is narrower: a daemon declaring `detach` still finishing a request after its jail ended,
@@ -4635,7 +4635,7 @@ longer waits for the other launch's staging.
 - ✅ <a id="oq-pk3"></a><a id="PK-D6"></a>**[`PK-D6`](#PK-D6) ([`OQ-PK3`](#oq-pk3)) — a host daemon that names `{loophole_dir}` in its
   `host_daemon.cmd` resolves it inside the launch's own tree.** *Designer decision (2026-12-03,
   reversible by the owner; no code change).* **Closed as dissolved by
-  [`HD-R1`](../design/host-daemon-ownership.md#HD-R1).** Since `HD-R1` retired host-scoped
+  [`HD-R1`](host-daemon-ownership.md#HD-R1).** Since `HD-R1` retired host-scoped
   singletons (2026-10-06), no host daemon outlives its launch except a `detach` straggler
   briefly finishing one in-flight request (whose executable is already loaded), and no shipped
   pack names `{loophole_dir}` in a `host_daemon.cmd` ([the background above](#oq-pk3-background)).
@@ -5035,7 +5035,7 @@ in the config-overlay comments (R2, R3) it means the R1–R5 table below, never
 | [**PK-D3**](#PK-D3) ([`OQ-AL4`](#oq-al4)) — *designer decision (2026-12-03, reversible by the owner; unbuilt)*: **`yolo config promote` lifts both `add` and `remove` from `ListRecord` as one `config-list` contribution** and clears the promoted entries from `.list-capture.json` | With [`OQ-DA4`](#OQ-DA4) providing whole-value `remove` on `config-list`, lifting both requires no schema change, does not reopen [`OQ-LT2`](#oq-lt2), and keeps a surface's promoted list edits in one place; promote previews exact entries since list items have no key names for `configpromotesensitive.go`. |
 | [**PK-D4**](#PK-D4) ([`OQ-DR1`](#oq-dr1)) — *designer decision (2026-12-03, reversible by the owner; unbuilt)*: **strip Go pointer addresses from Lua sandbox `tostring` / `string.format`** so references without `__tostring` render as their type name alone | Matches how `math.random` / `math.randomseed` were closed: removes the nondeterministic source from the sandbox rather than relying on script discipline or doubling derive time at boot. |
 | [**PK-D5**](#PK-D5) ([`OQ-ACP4`](#oq-acp4)) — *designer decision (2026-12-03, reversible by the owner; no code change)*: **no pack usage telemetry (`yolo pack usage`) and no speculative `owner` manifest field** | Reading agent OTEL streams would couple core to vendor-specific telemetry formats (Principle 2); pruning shared packs stays a human responsibility, with git source and `description` in `yolo pack ls` identifying the maintainer. |
-| [**PK-D6**](#PK-D6) ([`OQ-PK3`](#oq-pk3)) — *designer decision (2026-12-03, reversible by the owner; no code change)*: **[`OQ-PK3`](#oq-pk3) closed as dissolved by [`HD-R1`](../design/host-daemon-ownership.md#HD-R1)** | Host-scoped singletons are retired; no host daemon outlives its launch except a `detach` straggler finishing one request, and no shipped pack names `{loophole_dir}` in a `host_daemon.cmd`. |
+| [**PK-D6**](#PK-D6) ([`OQ-PK3`](#oq-pk3)) — *designer decision (2026-12-03, reversible by the owner; no code change)*: **[`OQ-PK3`](#oq-pk3) closed as dissolved by [`HD-R1`](host-daemon-ownership.md#HD-R1)** | Host-scoped singletons are retired; no host daemon outlives its launch except a `detach` straggler finishing one request, and no shipped pack names `{loophole_dir}` in a `host_daemon.cmd`. |
 | <a id="OQ-DA4"></a>[**OQ-DA4**](#OQ-DA4) — a `config-list` takes `remove` beside `add` ([remove](#config-list-remove)) | Without it, an array-targeting overlay is the only way to drop one element, and it replaces the whole array, silently owning every sibling's entries. The owner, ratifying what was built (2026-10-16): *"of course we can say remove an entry. It seems super useful ... why would we not have this?"* |
 | <a id="OQ-DA1"></a>[**OQ-DA1**](#OQ-DA1) — a pack declares no minimum yolo version, and `yolo pack lint` has no `--for-version` | The owner (2026-10-15): *"Nobody's running old versions."* A pack ahead of its yolo is covered already: a launch skips, with a warning, a contribution holding a field its yolo does not know, and a host `yolo` older than the source it launches refuses (`version.SourceSkew`). |
 | <a id="OQ-DA3"></a>[**OQ-DA3**](#OQ-DA3) — `yolo check` warns about no individual host file an agent reads that reaches no jail (for example pi's `~/.pi/agent/APPEND_SYSTEM.md`) | The owner (2026-10-16): *"how could you warn about every single possible thing that could go wrong?"* A host file reaches a jail only when something composes it: `host_files` (which the shipped `configuring-the-jail` skill names as the route) or a pack's [`briefing`](#briefing). |

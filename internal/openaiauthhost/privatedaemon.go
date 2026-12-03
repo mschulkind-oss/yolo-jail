@@ -4,7 +4,7 @@ package openaiauthhost
 // `yolo host -- pi`, `yolo host -- opencode`, the services a `yolo host` launch starts, and
 // `yolo openai-auth status|import|logout`.
 //
-// HD-R1 (docs/design/host-daemon-ownership.md) gives every host-side daemon to the launch that
+// HD-R1 (docs/reference/host-daemon-ownership.md) gives every host-side daemon to the launch that
 // wanted it, and these launches are no exception: each spawns a daemon of its own, at sockets no
 // other launch shares, and ends it with itself. They used to ensure the one machine-wide daemon
 // at /tmp/yolo-openai-auth-broker.sock, and replace it when it lacked the private host socket,

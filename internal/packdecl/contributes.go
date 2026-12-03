@@ -2466,7 +2466,7 @@ func (m *Manifest) SpokenProtocols(bin string) []string {
 // list through that writer rather than forking it: the source-skew gate cannot see
 // an env contract, so the two halves of any shape change must land together.
 //
-// REQUIREMENT (OQ-HD4, ruled 2026-10-15, docs/design/host-daemon-ownership.md#OQ-HD4): a
+// REQUIREMENT (OQ-HD4, ruled 2026-10-15, docs/reference/host-daemon-ownership.md#OQ-HD4): a
 // service's jail daemon is a REQUEST-SCOPED FORWARDER THAT HOLDS NO UNFLUSHED STATE, the same
 // requirement loopholedecl.JailDaemon states. Its authoritative state is host-side, so it is
 // stopped without a drain (the supervisor's SIGTERM, five seconds, SIGKILL teardown, a container

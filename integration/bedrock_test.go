@@ -346,7 +346,7 @@ func TestBedrockTakesTheRegionOfTheHostsAWSConfig(t *testing.T) {
 // OQ-MM6), at a real launch through the front door: copilot, whose pack says it has no Bedrock
 // catalog, on a Bedrock provider no pack or config gives a model list, with a profile naming no
 // model. The launch runs the aws-auth service's own fetch for the region's list itself, asking no
-// running service (HD-D22 in docs/design/host-daemon-ownership.md), through a stand-in `aws` on the
+// running service (HD-D22 in docs/reference/host-daemon-ownership.md), through a stand-in `aws` on the
 // launcher's PATH that refuses every call, and nothing reaches AWS. It fails if the front door
 // stops installing the fetch or the composition stops asking it.
 //

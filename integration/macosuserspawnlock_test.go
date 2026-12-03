@@ -21,7 +21,7 @@ import (
 )
 
 // OQ-HD10'S MEASUREMENT, NOW HD-R1'S CHECK ON A MAC: TWO macos-user LAUNCHES OF ONE WORKSPACE,
-// AT ONCE (docs/design/host-daemon-ownership.md#OQ-HD10, HD-D4, HD-R1).
+// AT ONCE (docs/reference/host-daemon-ownership.md#OQ-HD10, HD-D4, HD-R1).
 //
 // THE QUESTION. Retiring `host_daemon.scope: "host"` (HD-R1) removes the spawn flock,
 // paths.HostSingletonLock, along with the singleton it guards. On macos-user there is no
@@ -206,7 +206,7 @@ func TestMacosUserTwoConcurrentLaunchesOfOneWorkspace(t *testing.T) {
 	t.Logf("HD10 WARNINGS: A:\n%s\nB:\n%s", hd10Warnings(rA.combined()), hd10Warnings(rB.combined()))
 	t.Logf("HD10 STRAGGLERS: %s", hd10StragglerVerdict(left))
 	t.Logf("HD10 VERDICT: %s; the survivor's endpoint after the other session ended: %s; %s. "+
-		"Record them in docs/design/host-daemon-ownership.md#OQ-HD10.",
+		"Record them in docs/reference/host-daemon-ownership.md#OQ-HD10.",
 		spawn, hd10AfterVerdict(fa), hd10StragglerVerdict(left))
 	if failure := hd10SpawnFailure(spawn); failure != "" {
 		t.Errorf("%s\nA rc=%d:\n%s\nB rc=%d:\n%s", failure,
@@ -343,7 +343,7 @@ func hd10SurvivorFailure(fa map[string]string) string {
 		" endpoint was " + verdict + ". One macos-user session's exit must never remove or " +
 		"invalidate an endpoint another live session of the same workspace uses: the workspace's " +
 		"keeper holds them until its last session leaves " +
-		"(docs/design/jail-lifetime-last-session-wins.md §9.9; docs/design/host-daemon-ownership.md#11-decision-ledger)"
+		"(docs/design/jail-lifetime-last-session-wins.md §9.9; docs/reference/host-daemon-ownership.md#why-its-this-way)"
 }
 
 // hd10Broker is the host-scoped loophole whose spawn this measures.
@@ -484,7 +484,7 @@ func hd10StragglerVerdict(left []int) string {
 	return fmt.Sprintf("STILL RUNNING after %s — the pair's brokers %v outlived the last session "+
 		"past the upstream deadline a refresh in flight is bounded by; the keeper's end SIGTERMs "+
 		"its broker (the manifest's `detach`), and one that does not exit is the stuck lock holder "+
-		"docs/design/host-daemon-ownership.md §1.3 names", hd10StragglerBound, left)
+		"docs/reference/host-daemon-ownership.md#detachment-and-teardown names", hd10StragglerBound, left)
 }
 
 // hd10SessionBrokerPattern is the pgrep pattern of a JAIL'S claude-oauth-broker: its argv names
@@ -582,7 +582,7 @@ func (s *hd10Sampler) distinct() []int {
 // -short (TestMacosUserHD10VerdictsNameEachCase). Under HD-R1 and the macos-user keeper the
 // answer to expect is ONE BROKER: the keeper starts the host services for every session of the
 // workspace, a launch that joins it starts none, and the copies of a loophole share the
-// credentials file and its refresh flock rather than a process (docs/design/host-daemon-ownership.md
+// credentials file and its refresh flock rather than a process (docs/reference/host-daemon-ownership.md
 // §1.1).
 func hd10SpawnVerdict(distinct []int, maxAtOnce int) string {
 	switch {

@@ -30,7 +30,7 @@ package run
 //
 // Not a supervisor of the jail: nothing restarts it (JL-D18), and the one thing it restarts is a
 // host daemon it spawned that dies mid-session, bounded, through startExternalService's own
-// supervision (OQ-HD5, HD-D25 in docs/design/host-daemon-ownership.md); a port forward or the
+// supervision (OQ-HD5, HD-D25 in docs/reference/host-daemon-ownership.md); a port forward or the
 // cgroup delegate it started is not restarted. Not a housekeeper: it
 // cleans up only what its own jail made (JL-D23); the housekeeping slot stays in the launch
 // (JL-D10). And no terminal: its stdio is /dev/null, its output crosses the progress pipe until

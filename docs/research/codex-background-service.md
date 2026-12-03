@@ -34,7 +34,7 @@ macos-user. [OQ-CDX1](#decision-ledger) and [OQ-CDX2](#decision-ledger) were rul
 
 **Reads with:** [`agent-credentials.md`'s OpenAI service](../reference/agent-credentials.md#the-openai-subscription-credential-service) (the refresh owner the
 daemon talks to), [`host-notch-services.md`](../design/host-notch-services.md#HS-D15) (the doorway
-rule), [`host-daemon-ownership.md`](../design/host-daemon-ownership.md#HD-R1) (HD-R1, no host
+rule), [`host-daemon-ownership.md`](../reference/host-daemon-ownership.md#HD-R1) (HD-R1, no host
 singletons), [`central-yolo-watcher.md`](central-yolo-watcher.md) (the watcher exploration), and
 [`host-agent-environment.md`](../reference/host-agent-environment.md#the-host-agent-floor) (the host agent floor).
 
@@ -147,7 +147,7 @@ INFERRED from source; no yolo launch was run). It cannot
 bypass the broker, because it never holds the real refresh token. The leaning is to turn it off
 wherever yolo launches Codex ([OQ-CDX1](#decision-ledger)).
 
-**As a strategy.** Not the resident daemon itself: [HD-R1](../design/host-daemon-ownership.md#HD-R1)
+**As a strategy.** Not the resident daemon itself: [HD-R1](../reference/host-daemon-ownership.md#HD-R1)
 and the watcher exploration already rejected that shape, and this incident is a live example of the
 reason. A few of its parts are worth copying ([§4](#4-is-it-a-strategy-yolo-could-use)).
 
@@ -611,7 +611,7 @@ so the host broker can serve it without touching the user's own `~/.codex`
 
 ## 4. Is it a strategy yolo could use
 
-| | Codex's daemon | yolo's launch-owned service ([HS-D11](../design/host-notch-services.md#HS-D11)) | yolo's host singletons, retired by [HD-R1](../design/host-daemon-ownership.md#HD-R1) (ruled, not built) | The watcher exploration's S7 ([YW-D5](central-yolo-watcher.md#YW-D5)) |
+| | Codex's daemon | yolo's launch-owned service ([HS-D11](../design/host-notch-services.md#HS-D11)) | yolo's host singletons, retired by [HD-R1](../reference/host-daemon-ownership.md#HD-R1) (ruled, not built) | The watcher exploration's S7 ([YW-D5](central-yolo-watcher.md#YW-D5)) |
 | :--- | :--- | :--- | :--- | :--- |
 | Started by | the CLI, on demand, `setsid` | the launch | the first launch, `setsid` | yolo, `setsid` |
 | Ends | the server: an explicit stop, or a reboot. The updater loop: a reboot, a kill, or updates turned off in its settings | with the agent; a lifeline pipe covers a killed launch | never | never |
@@ -622,9 +622,9 @@ What the comparison teaches:
 
 1. **This is HD-R1's failure list in another product.** A process that outlives the build that
    started it drifts from the front end, which is
-   [modes 3 and 4](../design/host-daemon-ownership.md#modes-3-and-4-alive-but-wrong-and-two-yolo-versions).
+   [modes 3 and 4](../reference/host-daemon-ownership.md#failure-modes).
    It also keeps a per-launch setting frozen in, which is
-   [mode 7](../design/host-daemon-ownership.md#mode-7-it-runs-settings-the-config-no-longer-says).
+   [mode 7](../reference/host-daemon-ownership.md#failure-modes).
    HD-R1's cure, ending with the launch that asked, is exactly what `--no-daemon` gives back. The
    incident supports HD-R1 rather than challenging it.
 2. **A version in the handshake is necessary, and it is not enough.** Codex has one and still
@@ -676,7 +676,7 @@ What the comparison teaches:
    <!-- vantage: question id=OQ-CDX3 leaning="B: the codex pack declares --no-daemon as an autonomous launch flag, so no in-jail codex starts or attaches to a daemon, as OQ-CDX1's ruling already implies; --remote in a jail is the one loss, with a one-invocation hatch." -->
 
    **Answer:**
-   > *Open.*
+   > _(empty — fill in when decided)_
 
 ### 5.1 Background to the open question
 

@@ -1,6 +1,6 @@
 package run
 
-// hostdaemonperjail.go is HD-R1's spawn side (docs/design/host-daemon-ownership.md, ruled
+// hostdaemonperjail.go is HD-R1's spawn side (docs/reference/host-daemon-ownership.md, ruled
 // 2026-09-20): a host-side daemon is spawned by the launch that wants it, serves that jail, and
 // ends with it. The three loopholes that used to run one daemon per host (claude-oauth-broker,
 // openai-auth-broker, aws-auth) take startExternalService like every other per-jail host
@@ -63,7 +63,7 @@ func hostDaemonSpawnGuardPath(cname string) string {
 }
 
 // takeHostDaemonSpawnGuard is HD-D4's PER-WORKSPACE SPAWN GUARD for macos-user
-// (docs/design/host-daemon-ownership.md, OQ-HD10): an exclusive flock a session holds while it
+// (docs/reference/host-daemon-ownership.md, OQ-HD10): an exclusive flock a session holds while it
 // starts its host services, and releases once they are up. On that backend two launches of one
 // workspace are one identity (the container name is a hash of the workspace path) and run at
 // once, since nothing attaches; the measured Mac runs credited one broker per pair to the
@@ -130,7 +130,7 @@ func hostDaemonSpawnGuardRefusal(cname string, err error) string {
 // leaves the jail a variable the reachability witness refuses the launch over, rather than a jail
 // that runs without it. Whether the promise should cover more daemons, or be its own manifest
 // fact, is a ruling about argv assembly the design leaves open
-// (docs/design/host-daemon-ownership.md §9, and HD-D8 there).
+// (docs/reference/host-daemon-ownership.md#endpoint-variables-promised-at-assembly, HD-D8).
 //
 // AND ONLY ON LOOPBACK-TLS. `detach` is a key any manifest may declare, and it says how a jail's
 // end stops the daemon, not how the jail reaches it. The promised variable names the endpoint file
@@ -148,7 +148,7 @@ func endpointPromisedAtAssembly(lp *loopholes.Loophole) bool {
 // flight finish (a refresh that already redeemed a single-use token upstream writes its
 // replacement; aws-auth's `aws` child, which this does not signal, completes its mint) and
 // exits. Nothing here waits for it, hunts it or reaps it: its upstream deadline is its bound
-// (docs/design/host-daemon-ownership.md §1.3, mode 6). The child's own reaper is the Wait
+// (docs/reference/host-daemon-ownership.md#detachment-and-teardown). The child's own reaper is the Wait
 // goroutine its spawn started, while this process lives; after that, init.
 //
 // Discarded error: ESRCH means it is already gone, which is the outcome asked for.
@@ -197,7 +197,7 @@ func removeSocketSiblings(socketPath string) {
 // migrateLegacyOpenAIAuthState runs the OpenAI legacy-state migration (prepareLegacyOpenAIAuthState)
 // before this launch spawns its own OpenAI daemon, and reports whether the spawn may go ahead.
 //
-// "MIGRATE, THEN SPAWN" (docs/design/host-daemon-ownership.md §5.2): the migration moves STATE,
+// "MIGRATE, THEN SPAWN" (docs/reference/host-daemon-ownership.md#HD-D10): the migration moves STATE,
 // which stays shared, so it survives the singleton. It runs under the lock it always ran under,
 // the machine-wide spawn lock of the old singleton (paths.HostSingletonLock), so two launches
 // never relocate the file at once, and a launch of an older yolo, which takes the same lock

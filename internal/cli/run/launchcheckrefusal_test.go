@@ -1,7 +1,7 @@
 package run
 
 // launchcheckrefusal_test.go pins, THROUGH Run(), what a launch does beside the one host-wide
-// daemon that can still exist under HD-R1 (docs/design/host-daemon-ownership.md): a machine-wide
+// daemon that can still exist under HD-R1 (docs/reference/host-daemon-ownership.md): a machine-wide
 // copy an older yolo left running through the upgrade. By the owner's coexistence decision
 // (2026-10-16, superseding HD-D21's refusal) that copy keeps serving the jails its yolo launched
 // and a fresh launch on either arm PROCEEDS beside it, printing one line that names it and its

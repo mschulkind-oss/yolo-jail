@@ -292,7 +292,7 @@ func TestShippedBrokerFields(t *testing.T) {
 	// (docs/reference/loophole-system.md, "The per-jail relay is gone"): the daemon binds a socket and yolo runs the
 	// jail's front over it. Flipping it back to the default would make yolo wait for an
 	// endpoint file this daemon never writes. `detach` is what keeps a refresh in flight
-	// when its jail ends (docs/design/host-daemon-ownership.md §1.3): dropping it would
+	// when its jail ends (docs/reference/host-daemon-ownership.md#detachment-and-teardown): dropping it would
 	// make the jail's end SIGKILL a broker that may already have redeemed the single-use
 	// refresh token upstream, before it writes the replacement — and neither shows up as
 	// an error, only as a jail that cannot refresh.
@@ -649,7 +649,7 @@ func TestShippedAWSAuthFields(t *testing.T) {
 	}
 	// `publishes: "socket"` is required of any pack-shipped loophole. `detach` is what
 	// lets a mint in flight finish when its jail ends and fill the shared cache the next
-	// jail's copy starts warm from (OQ-SSO2, docs/design/host-daemon-ownership.md §1.3);
+	// jail's copy starts warm from (OQ-SSO2, docs/reference/host-daemon-ownership.md#detachment-and-teardown);
 	// dropping it would kill that mint, which surfaces as no error, only a cold cache.
 	if m.HostDaemon.Publishes != loopholedecl.PublishesSocket {
 		t.Errorf("publishes = %q, want %q", m.HostDaemon.Publishes, loopholedecl.PublishesSocket)

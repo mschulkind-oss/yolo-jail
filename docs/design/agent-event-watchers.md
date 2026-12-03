@@ -337,7 +337,7 @@ service or the container exists, that ends itself with the jail
 move with those services and become the keeper's
 ([its §9.2](jail-lifetime-last-session-wins.md#92-what-it-owns)), so a host-side sidecar at a
 container backend is stopped when the jail ends, not when the launch that created the container
-does. That is [HD-R1](host-daemon-ownership.md#HD-R1)'s unit: a host daemon *"ends with that
+does. That is [HD-R1](../reference/host-daemon-ownership.md#HD-R1)'s unit: a host daemon *"ends with that
 jail"*. Neither is built.
 
 [OQ-JL5](jail-lifetime-last-session-wins.md#OQ-JL5) was ruled A on 2026-09-29: a keeper at every
@@ -820,7 +820,7 @@ vendor defines; the user's pack holds what only the user knows.**
 | Piece | Home | Why there |
 | :--- | :--- | :--- |
 | The `sidecar` kind, the `sidecars` key and their validation | **core** | A declaration shape every pack and config shares. Two copies would drift |
-| Sidecar lifecycle on both sides, per notch, and the resident host launch | **core** | It is the keeper's lifetime at every notch, which only yolo knows ([HD-R1](host-daemon-ownership.md#HD-R1), [EW-D25](#EW-D25)) |
+| Sidecar lifecycle on both sides, per notch, and the resident host launch | **core** | It is the keeper's lifetime at every notch, which only yolo knows ([HD-R1](../reference/host-daemon-ownership.md#HD-R1), [EW-D25](#EW-D25)) |
 | The session list, the master rule and `yolo notify master` | **core** | Which session a ping reaches is one rule for every agent, and the list lives in the box core owns ([EW-D26](#EW-D26)) |
 | `yolo notify`, the box, cursors, caps, framing, the rate limit | **core** | The one agent-agnostic contract. The frame and the caps are security rules, so they live once, where no pack can weaken them |
 | The launch disclosure of each sidecar's tier | **core**, reading each pack's declared tier | Disclosure is core's job at every launch ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)) |
@@ -1932,7 +1932,7 @@ recorded so an implementer does not reopen them.
 | Doc | Why it reads with this one |
 | :--- | :--- |
 | [`host-notch-services.md`](host-notch-services.md#44-lifetime) | The resident host launch and its stop timings, which host-side sidecars reuse; [OQ-HS3](host-notch-services.md#11-decision-ledger)'s ruling on agents launched outside yolo; [OQ-HS4](host-notch-services.md#11-decision-ledger)'s embedded-only rule, which [OQ-EW1](#14-decision-ledger) is asked beside |
-| [`host-daemon-ownership.md`](host-daemon-ownership.md#HD-R1) | [HD-R1](host-daemon-ownership.md#HD-R1): a host process lives as long as the launch that wanted it |
+| [`host-daemon-ownership.md`](../reference/host-daemon-ownership.md#HD-R1) | [HD-R1](../reference/host-daemon-ownership.md#HD-R1): a host process lives as long as the launch that wanted it |
 | [`providers.md`'s OQ-BR4](../reference/providers.md#oq-br4) | The ruling that credential delivery is as specific as possible, which `host_env` follows |
 | [`declaration-parity.md`](declaration-parity.md#decision-ledger) | [OQ-DP8](declaration-parity.md#decision-ledger), how a jail daemon runs on macos-user, which the agent side waits on there |
 | [`trust-paths.md`](trust-paths.md#decision-ledger) | [OQ-TP9](trust-paths.md#decision-ledger): disclosure, not approval, is the boundary for what a pack may do |

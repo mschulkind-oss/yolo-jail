@@ -97,7 +97,7 @@ func Main(argv []string) int {
 	shutdown := func() { stopOnce.Do(func() { close(stop) }) }
 	// THE EXIT WAITS FOR A REFRESH IN FLIGHT, the background one included. A jail's end
 	// SIGTERMs this daemon and does not wait for it (the manifest's `detach`,
-	// docs/design/host-daemon-ownership.md §1.3), so the daemon itself is what lets a refresh
+	// docs/reference/host-daemon-ownership.md#detachment-and-teardown), so the daemon itself is what lets a refresh
 	// that has already redeemed the single-use refresh token upstream write its replacement
 	// before the process goes. Its bound is the upstream request's own deadline (httpClient).
 	// Serving stops first, and ServeFrontedUnix already waits for every handler it accepted.
@@ -129,7 +129,7 @@ func Main(argv []string) int {
 	// A RETIRED STATE DIRECTORY IS A DELIBERATE EXIT, said by its own status
 	// (hostservice.ExitStateDirRetired), so the supervisor that spawned this daemon reports it and
 	// does not restart it: a restart would recreate the directory a launch just archived
-	// (docs/design/host-daemon-ownership.md HD-D3, HD-D25).
+	// (docs/reference/host-daemon-ownership.md HD-D3, HD-D25).
 	var retired atomic.Bool
 	if err := hostservice.WatchStateDir(BrokerDir(), stop, func(reason string) {
 		logInfo("%s", hostservice.StateDirGoneExitLine("yolo-claude-oauth-broker-host", reason))

@@ -5,7 +5,7 @@ package integration
 //
 // # What a launch leaves behind
 //
-// Since HD-R1 (docs/design/host-daemon-ownership.md) every host-side daemon is the launch's own:
+// Since HD-R1 (docs/reference/host-daemon-ownership.md) every host-side daemon is the launch's own:
 // a jail's keeper, a macos-user session or a `yolo host` launch spawns it, and the launch's end
 // SIGTERMs it. A credential daemon declares `detach` (the manifest key), so that SIGTERM is not
 // waited for: the daemon finishes a refresh in flight and exits on its own, bounded by its

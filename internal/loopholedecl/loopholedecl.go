@@ -103,7 +103,7 @@ type Intercept struct {
 
 // JailDaemon is a process supervised INSIDE the container.
 //
-// REQUIREMENT (OQ-HD4, ruled 2026-10-15, docs/design/host-daemon-ownership.md#OQ-HD4): a jail
+// REQUIREMENT (OQ-HD4, ruled 2026-10-15, docs/reference/host-daemon-ownership.md#OQ-HD4): a jail
 // daemon is a REQUEST-SCOPED FORWARDER THAT HOLDS NO UNFLUSHED STATE. Its authoritative state is
 // host-side, so interrupting it at any instant loses nothing, and it is stopped without a drain:
 // by the in-jail supervisor's SIGTERM, five seconds, SIGKILL teardown, by a container stop, and
@@ -195,7 +195,7 @@ type HostDaemon struct {
 	// per jail, spawned with it and stopped when it ends. Always ScopeJail after a
 	// successful decode. The retired "host" (one daemon per HOST, ensured, fronted per
 	// jail, never stopped by a jail's end) is refused by the strict decoder with its
-	// migration (retiredScopeHint; docs/design/host-daemon-ownership.md, HD-R1), and read
+	// migration (retiredScopeHint; docs/reference/host-daemon-ownership.md, HD-R1), and read
 	// as ScopeJail, with a skew note, by the tolerant one (readRetiredScopeAsJail). Nothing reads
 	// the field to decide anything any more; it survives so a manifest that spells
 	// the default decodes, and so the record says what it was told.
@@ -228,7 +228,7 @@ type HostDaemon struct {
 	// completing, so yolo closes the jail's front, sends the daemon alone SIGTERM, and neither
 	// waits for it nor kills it. A request already in flight finishes and writes what it was
 	// going to write, and the daemon then exits on its own. The term is
-	// docs/design/host-daemon-ownership.md's DETACHED STRAGGLER (§1.3, "detach, do not drain,
+	// docs/reference/host-daemon-ownership.md's DETACHED STRAGGLER (Detachment and teardown, "detach, do not drain,
 	// do not reap"), ruled with HD-R1 for the credential daemons that used to be one per host:
 	// a token refresh cut mid-flight can have redeemed a single-use refresh token upstream and
 	// lost its replacement. A daemon that declares it must exit on SIGTERM once its in-flight
@@ -621,7 +621,7 @@ func readRetiredScopeAsJail(data *jsonx.OrderedMap, manifestPath string) string 
 		return ""
 	}
 	hd.Set(keyScope, ScopeJail)
-	return fmt.Sprintf("%s: 'host_daemon.scope' = %s was retired (docs/design/host-daemon-ownership.md, "+
+	return fmt.Sprintf("%s: 'host_daemon.scope' = %s was retired (docs/reference/host-daemon-ownership.md, "+
 		"HD-R1) and is read as one per jail, which every host daemon now is. In a jail launched "+
 		"by an older yolo this is its shipped manifest, and relaunching that jail with this yolo "+
 		"replaces it. In a manifest of yours, Delete 'scope' (`yolo pack lint` refuses it), and "+

@@ -125,7 +125,7 @@ func processLive(pid int) bool {
 	return alive && state != "Z"
 }
 
-// THE DETACH DISPOSITION AT THE JAIL'S END (docs/design/host-daemon-ownership.md §1.3, "detach,
+// THE DETACH DISPOSITION AT THE JAIL'S END (docs/reference/host-daemon-ownership.md#detachment-and-teardown, "detach,
 // do not drain, do not reap"): a daemon whose manifest declares `detach` gets its front closed
 // and one SIGTERM, and the teardown neither waits for it nor kills it. The grace is set to thirty
 // seconds so a teardown that waited would be seen to; the daemon then finishes on its own.
@@ -229,7 +229,7 @@ func perJailFixture(t *testing.T, name string) {
 	})
 }
 
-// HD-R1 ON PODMAN, THE DISPATCH (docs/design/host-daemon-ownership.md): a credential daemon's
+// HD-R1 ON PODMAN, THE DISPATCH (docs/reference/host-daemon-ownership.md): a credential daemon's
 // record gets a daemon of this jail's own, keyed by the jail, and nothing at the machine-wide
 // rendezvous the old singleton used. Its endpoint variable stays the assembler's
 // (endpointPromisedAtAssembly), so the handle carries none. Ensure a machine-wide daemon for it
@@ -304,7 +304,7 @@ func writeOpenAIState(t *testing.T, path string) {
 	}
 }
 
-// MIGRATE, THEN SPAWN (docs/design/host-daemon-ownership.md §5.2): on a backend where each jail
+// MIGRATE, THEN SPAWN (docs/reference/host-daemon-ownership.md#HD-D10): on a backend where each jail
 // runs its own OpenAI daemon, the one-time legacy-state migration still runs before the spawn, so
 // the jail's daemon reads the relocated login. Delete the migrateLegacyOpenAIAuthState call from
 // startLoopholesMatching and the legacy file stays in the workspace.

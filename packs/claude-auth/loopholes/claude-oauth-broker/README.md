@@ -17,7 +17,7 @@ so an upgrading host keeps its CA and every jail keeps trusting it.
 
 - **Host daemon** (`yolo internal daemon claude-oauth-broker`) — **one per jail**, started by the
   launch and stopped when the jail ends
-  ([`host-daemon-ownership.md`](../../../../docs/design/host-daemon-ownership.md), HD-R1; it was a
+  ([`host-daemon-ownership.md`](../../../../docs/reference/host-daemon-ownership.md), HD-R1; it was a
   host-wide singleton until then). Every copy reads and writes the one shared credentials file and
   takes the refresh flock beside it before it spends a refresh token, which is what keeps two jails
   from racing. Binds `/tmp/yolo-front-<jail>-claude-oauth-broker.sock`; that socket is never exposed

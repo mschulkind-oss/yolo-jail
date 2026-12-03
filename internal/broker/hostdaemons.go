@@ -1,6 +1,6 @@
 // WHAT IS RUNNING: the set the `yolo host-daemon` verb acts over.
 //
-// THE SET IS WHAT THE JAILS ON THIS MACHINE ARE RUNNING (docs/design/host-daemon-ownership.md
+// THE SET IS WHAT THE JAILS ON THIS MACHINE ARE RUNNING (docs/reference/host-daemon-ownership.md
 // §5.2), derived from disk and never listed. Since HD-R1 every host daemon is spawned by the
 // launch that wanted it, binds a socket keyed by that launch's jail
 // (paths.FrontSocketFile: <dir>/yolo-front-<key>-<name>.sock), and ends with it. So a socket

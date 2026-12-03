@@ -852,7 +852,7 @@ legacy start behavior.
 A settings-check-enabled daemon receives a unique private settings file containing the exact
 validated bytes, retained until the owned service is torn down; a validator cannot change the
 bytes later published to its daemon by rewriting its own input. Since
-[`HD-R1`](../design/host-daemon-ownership.md#HD-R1) every host daemon is its launch's own, so no
+[`HD-R1`](host-daemon-ownership.md#HD-R1) every host daemon is its launch's own, so no
 other launch shares or republishes those bytes. Manifests without `settings_check` keep the
 stable name-keyed settings file. The validator runner bounds execution to
 2 seconds and combined captured output to 4 KiB, and emits bounded sanitized diagnostics.
@@ -915,8 +915,8 @@ to.
 
 A **detaching daemon** (`host_daemon.detach: true`) is the one exception to "teardown kills the
 group": a jail's end SIGTERMs it alone and leaves it to finish its work in flight
-([`HD-R1`](../design/host-daemon-ownership.md#HD-R1),
-[§1.3 there](../design/host-daemon-ownership.md#13-the-disposition-detach-do-not-drain-do-not-reap)). The three yolo ships that do —
+([`HD-R1`](host-daemon-ownership.md#HD-R1),
+[Detachment and teardown](host-daemon-ownership.md#detachment-and-teardown)). The three yolo ships that do —
 `claude-oauth-broker`, `openai-auth-broker` and `aws-auth` — also **exit on their own when their
 state directory is removed or replaced**, which is what retirement does to it, and none of them
 recreates that directory in the meantime ([`statedir.go`](../../internal/hostservice/statedir.go)).
@@ -1050,7 +1050,7 @@ serves ([OQ-PE5](providers.md#OQ-PE5)); `packs/claude` `needs` `claude-auth`,
 so selecting the claude pack still brings it. Selecting the claude pack is the dependency the old `requires.command_on_path: "claude"` sniff
 approximated, so the manifest has no such sniff. It runs like every pack loophole: its host
 daemon publishes `socket` behind the framework front and is spawned by the launch that needs it
-([`HD-R1`](../design/host-daemon-ownership.md#HD-R1) retired the `scope: "host"` singleton the
+([`HD-R1`](host-daemon-ownership.md#HD-R1) retired the `scope: "host"` singleton the
 move first needed); `detach` lets a refresh in flight finish when its jail ends. What serializes
 refreshes across jails is the flock on the shared credentials file, not a single process. The
 in-jail terminator is a baked `yolo-jaild` subcommand, which an official pack may keep

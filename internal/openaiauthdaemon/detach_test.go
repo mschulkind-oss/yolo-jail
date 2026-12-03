@@ -17,7 +17,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 )
 
-// THE DETACH DISPOSITION, through the real Main (docs/design/host-daemon-ownership.md §1.3,
+// THE DETACH DISPOSITION, through the real Main (docs/reference/host-daemon-ownership.md#detachment-and-teardown,
 // "detach, do not drain, do not reap"): a jail's end SIGTERMs this daemon and does not wait, so
 // the daemon itself must let a refresh already in flight finish and write before it exits. A
 // refresh cut there may already have redeemed the refresh token upstream, and its replacement

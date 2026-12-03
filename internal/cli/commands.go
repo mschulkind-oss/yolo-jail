@@ -729,7 +729,7 @@ The broker is a loophole: ` + "`yolo loopholes list`" + ` shows whether it is wi
 this jail, and ` + "`yolo config-ref`" + ` documents the ` + "`loopholes`" + ` key that enables it.`
 
 // runHostDaemon dispatches `yolo host-daemon {status,stop,restart,logs} [<name>]`,
-// the management verb over WHAT THE JAILS ARE RUNNING (docs/design/host-daemon-ownership.md
+// the management verb over WHAT THE JAILS ARE RUNNING (docs/reference/host-daemon-ownership.md
 // §5.2, HD-R1).
 //
 // The set is derived per invocation from the sockets the jails' daemons bind, plus any

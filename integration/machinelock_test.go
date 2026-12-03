@@ -35,7 +35,7 @@ import (
 //     fixed per bridged jail and reached across the machine's loopback (127.0.0.1:1460 and
 //     :1461), and read their HOME's host daemons from /proc. They used to own a host SINGLETON
 //     too, which another run's launch adopted; since HD-R1 every launch runs its own daemons
-//     (docs/design/host-daemon-ownership.md).
+//     (docs/reference/host-daemon-ownership.md).
 //
 // # The shape: a readers-writer lock, with a turnstile
 //

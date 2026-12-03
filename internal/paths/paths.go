@@ -470,7 +470,7 @@ var FrontSocketDir = "/tmp"
 // FrontSocketFile is the upstream AF_UNIX socket a jail's fronted host daemon binds:
 // <FrontSocketDir>/yolo-front-<key>-<name>.sock, where key is the jail's own (the container
 // name's JailShortHash, or a hash of a macos-user session's dir). Since HD-R1
-// (docs/design/host-daemon-ownership.md) every host daemon is one of these, so they are what
+// (docs/reference/host-daemon-ownership.md) every host daemon is one of these, so they are what
 // `yolo host-daemon` finds running (internal/broker's RunningInstances).
 func FrontSocketFile(key, name string) string {
 	return FrontSocketDir + "/yolo-front-" + key + "-" + name + ".sock"
@@ -481,7 +481,7 @@ func FrontSocketGlob() string { return FrontSocketDir + "/yolo-front-*.sock" }
 
 // HostSingletonSocket / HostSingletonPIDFile / HostSingletonLock are the fixed
 // host-wide paths the ONE daemon of a retired `host_daemon.scope: "host"` loophole owned.
-// No launch of this build creates them (HD-R1, docs/design/host-daemon-ownership.md): every
+// No launch of this build creates them (HD-R1, docs/reference/host-daemon-ownership.md): every
 // host daemon is a jail's own, at a FrontSocketFile. They are kept because an OLDER yolo's
 // singleton may still be running at them, serving the jails that yolo launched, and
 // `yolo host-daemon` reports and stops such a daemon by them; and because two migrations
@@ -548,7 +548,7 @@ var HostSingletonDir = DefaultHostSingletonDir
 // no container, so two terminals in one workspace are two live sessions of one cname, and a
 // dir keyed by the cname alone was one dir for both: the second session's front replaced the
 // first's endpoint file, and the first teardown removed the dir under the survivor
-// (docs/design/host-daemon-ownership.md#11-decision-ledger). Each macos-user session creates its own
+// (docs/reference/host-daemon-ownership.md#HD-D1). Each macos-user session creates its own
 // dir instead, named by HostServicesSessionPrefix (internal/cli/run/servicessession.go).
 func HostServicesDir(cname string, isMacOS bool) string {
 	return filepath.Join(HostServicesBase(isMacOS), HostServicesDirName(JailShortHash(cname)))

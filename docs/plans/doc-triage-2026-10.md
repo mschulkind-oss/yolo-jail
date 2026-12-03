@@ -1,8 +1,8 @@
 ---
 title: "Doc triage, 2026-10"
 date: 2026-10-15
-status: in-review
-stage: DESIGN
+status: accepted
+stage: DECIDED
 next: "The owner rules the items under Needs you; the to-do list shrinks as each lands"
 tags: [docs, triage, cleanup]
 summary: "What the October doc triage still needs: rulings and approvals from the owner, and a short to-do list. Everything already acted on (deleted, merged, graduated, kept) has left this record; git history has it."
@@ -104,7 +104,7 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 ### C. Pack-system question
 
 #### 14. Is anything left of the "host daemon outlives its pack tree" problem? ([OQ-PK3](../reference/pack-system.md#oq-pk3))
-- **Why:** this was asked when a host daemon could outlive the launch that started it. The pack tree its `{loophole_dir}` token points at could then be deleted under it. [HD-R1](../design/host-daemon-ownership.md#HD-R1) is now built: every host daemon starts and ends with one launch. The only exception is a daemon marked `detach`, finishing one request after its jail ends.
+- **Why:** this was asked when a host daemon could outlive the launch that started it. The pack tree its `{loophole_dir}` token points at could then be deleted under it. [HD-R1](../reference/host-daemon-ownership.md#HD-R1) is now built: every host daemon starts and ends with one launch. The only exception is a daemon marked `detach`, finishing one request after its jail ends.
 - **What changes:** closing it changes no code. I checked that no shipped pack uses `{loophole_dir}` in a host daemon's command.
 - **My opinion:** close it as dissolved, as leaned. If a third-party pack ever needs that, the cheapest fix is to refuse the token in a host daemon's command and say why.
 

@@ -14,7 +14,7 @@ import (
 // crossprocess_test.go pins that the broker's memory of the refresh tokens it replaced or
 // refused is SHARED by every broker process on the machine, not kept by each for itself.
 //
-// Each jail runs its own claude-oauth-broker (docs/design/host-daemon-ownership.md, HD-R1), and
+// Each jail runs its own claude-oauth-broker (docs/reference/host-daemon-ownership.md, HD-R1), and
 // every one of them refreshes the one machine login under the one flock. So the refresh race the
 // caller check tolerates — a Claude read the shared file just before ANOTHER broker rotated it —
 // is now a race between processes, and a token jail B's broker replaced must be one jail A's

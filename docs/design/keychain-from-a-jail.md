@@ -272,7 +272,7 @@ flowchart LR
 | Component | Runs where | Owns (the one writer) | Talks to |
 | :--- | :--- | :--- | :--- |
 | **In-jail Secret Service**, a `yolo-jaild` daemon | Inside the container | The bus, its sessions and object paths. No secret outlives a request | Every jail client over one unix socket, and the host half over `loopback-tls` |
-| **Keychain host half**, a loophole host daemon, one per jail under [HD-R1](host-daemon-ownership.md#HD-R1) | Host | The sealed files, under a per-namespace lock ([KC-D5](#KC-D5)) | The OS keychain, to read namespace keys, or create one under the namespace lock ([KC-D15](#KC-D15)), and to read and write the host Copilot's own login item ([KC-D17](#KC-D17)) |
+| **Keychain host half**, a loophole host daemon, one per jail under [HD-R1](../reference/host-daemon-ownership.md#HD-R1) | Host | The sealed files, under a per-namespace lock ([KC-D5](#KC-D5)) | The OS keychain, to read namespace keys, or create one under the namespace lock ([KC-D15](#KC-D15)), and to read and write the host Copilot's own login item ([KC-D17](#KC-D17)) |
 | **OS keychain** | Host | The namespace key items, created by the host half and removable by the user. The host Copilot's login item, which the host Copilot and the host half both write | The host half, and the host's own Copilot |
 | **Launch** | Host | Whether the route is on for this launch, the bus address in the jail's environment, and the disclosure | The host half's readiness line ([KC-D13](#KC-D13)) |
 

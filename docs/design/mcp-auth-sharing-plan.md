@@ -299,7 +299,7 @@ reverse it.
 - <a id="id-6"></a>**ID-6. Each per-jail daemon refreshes the records its own share file lists**,
   under the record's refresh lock, re-reading the record after taking it. N jails sharing one
   record therefore make one refresh per expiry window: the first daemon refreshes it, and the
-  others see the new expiry and skip. This is [HD-R1](host-daemon-ownership.md#HD-R1)'s argument
+  others see the new expiry and skip. This is [HD-R1](../reference/host-daemon-ownership.md#HD-R1)'s argument
   (a lock, not a singleton).
 - <a id="id-7"></a>**ID-7. The daemon seeds before it binds its socket.** The spawn's readiness
   wait is the endpoint becoming connectable, so the agent cannot start before its seed is

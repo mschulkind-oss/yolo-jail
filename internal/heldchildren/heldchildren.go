@@ -2,7 +2,7 @@
 // through the process handles it holds, and nothing else.
 //
 // It was written for the host singleton broker.EnsureSingleton spawned detached, meant to
-// outlive the launch that started it; HD-R1 (docs/design/host-daemon-ownership.md) retired
+// outlive the launch that started it; HD-R1 (docs/reference/host-daemon-ownership.md) retired
 // that spawn, so nothing in production calls Hold today and the test harness's StopAll is a
 // guard that finds nothing held. A detached daemon a test spawns must be stopped, or it
 // outlives the test run. Finding it again by a PID read from a

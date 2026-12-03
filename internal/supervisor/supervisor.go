@@ -42,7 +42,7 @@ import (
 // restart waits RestartBackoffInitial, each later one twice the last, capped at RestartBackoffMax.
 // Exported because ONE POLICY GOVERNS BOTH SIDES: the host-side supervisor of a jail's host
 // daemons (internal/cli/run's hostdaemonsupervise.go) takes these same two values, and bounds
-// them, rather than inventing its own (docs/design/host-daemon-ownership.md HD-D25).
+// them, rather than inventing its own (docs/reference/host-daemon-ownership.md HD-D25).
 const (
 	RestartBackoffInitial = 1.0
 	RestartBackoffMax     = 30.0

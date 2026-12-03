@@ -12,7 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
-// THE DETACH DISPOSITION, through the real Main (docs/design/host-daemon-ownership.md §1.3):
+// THE DETACH DISPOSITION, through the real Main (docs/reference/host-daemon-ownership.md#detachment-and-teardown):
 // a jail's end SIGTERMs this daemon alone and does not wait for it, so the daemon must let a
 // mint already in flight finish and fill the cache before it exits, which leaves the next jail
 // warm. The `aws` child is never signaled, which is why the mint can finish at all.

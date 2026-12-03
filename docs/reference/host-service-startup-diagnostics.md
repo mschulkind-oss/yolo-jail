@@ -78,12 +78,12 @@ handed to a validator or a daemon is a fresh copy of these bytes. It is not the 
 file on disk, which is keyed by loophole name and shared by every launch on the machine.
 
 **Per-jail daemon**: the one ownership model of
-[`host-daemon-ownership.md`](../design/host-daemon-ownership.md) since
-[`HD-R1`](../design/host-daemon-ownership.md#HD-R1) retired the machine-wide singleton: every host
+[`host-daemon-ownership.md`](host-daemon-ownership.md) since
+[`HD-R1`](host-daemon-ownership.md#HD-R1) retired the machine-wide singleton: every host
 daemon is a child of the launch that wants it (its keeper, the macos-user arm or `yolo host`), and
 it ends with that launch. A machine-wide copy an older yolo left running is never started, stopped
 or refused by a launch; the launch names it in one line and goes on
-([`HD-D26`](../design/host-daemon-ownership.md#HD-D26)).
+([`HD-D26`](host-daemon-ownership.md#HD-D26)).
 
 ## Invariants
 
@@ -270,7 +270,7 @@ An unwind after a refusal stops only resources the refused launch owns, never an
 daemon and never an older yolo's machine-wide copy.
 
 The first spawn's reason channel is the launch's diagnostic only. When the
-[host-side supervisor](../design/host-daemon-ownership.md#HD-D25) restarts a daemon that died
+[host-side supervisor](host-daemon-ownership.md#HD-D25) restarts a daemon that died
 mid-session, it reuses the same argv and environment but opens no new channel.
 
 ## AWS permission-mode presentation

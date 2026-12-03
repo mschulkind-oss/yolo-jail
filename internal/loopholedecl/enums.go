@@ -85,11 +85,11 @@ const (
 //
 // The key used to have two: ScopeJail, and "host", ONE daemon per host serving every jail on
 // it, ensured under a host-wide flock and never stopped by a jail's end. "host" is RETIRED
-// (docs/design/host-daemon-ownership.md, HD-R1, ruled 2026-09-20): every host daemon is now
+// (docs/reference/host-daemon-ownership.md, HD-R1, ruled 2026-09-20): every host daemon is now
 // spawned by the launch that wants it and ends with it. The reason the value existed, that a
 // second copy of the Claude OAuth broker would race the single-use refresh token, was false in
 // the code: each daemon serializes on a flock keyed by its state file, never by the process, so
-// N copies in one home take one kernel lock (that doc's §1.1). What stays shared is that state.
+// N copies in one home take one kernel lock (that doc's Core ownership model). What stays shared is that state.
 //
 // The key survives so a manifest that spells the default still decodes; "host" is refused by
 // the strict (authoring) decoder with the migration (retiredScopeHint), the way a retired
@@ -105,7 +105,7 @@ const (
 
 // retiredScopeHint is the migration a manifest declaring `"scope": "host"` is refused with.
 func retiredScopeHint() string {
-	return " — 'host' was retired (docs/design/host-daemon-ownership.md, HD-R1): every jail now " +
+	return " — 'host' was retired (docs/reference/host-daemon-ownership.md, HD-R1): every jail now " +
 		"starts its own host daemon and ends it with the jail, and the state the daemons share " +
 		"(a credentials file and the flock beside it) is what serializes them. Delete 'scope'. " +
 		"A daemon whose work in flight must finish when its jail ends declares 'detach': true."

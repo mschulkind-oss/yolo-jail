@@ -18,7 +18,7 @@ func detachManifest(extra map[string]any) map[string]any {
 }
 
 // TestDetachDecodesAndDefaultsOff: `host_daemon.detach` is how a daemon says the jail's end
-// signals it and leaves it to finish (docs/design/host-daemon-ownership.md §1.3). Absent means
+// signals it and leaves it to finish (docs/reference/host-daemon-ownership.md#detachment-and-teardown). Absent means
 // no, which is the SIGTERM, grace, SIGKILL every daemon has always had.
 func TestDetachDecodesAndDefaultsOff(t *testing.T) {
 	for _, tc := range []struct {

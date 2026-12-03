@@ -154,7 +154,7 @@ func callerPresentsLogin(current, presented string) bool {
 // only a token replaced in that window can be presented honestly.
 //
 // SHARED BY EVERY BROKER PROCESS, in a file beside the refresh lock. Each jail runs its own
-// claude-oauth-broker (docs/design/host-daemon-ownership.md, HD-R1), and any of them — any jail's
+// claude-oauth-broker (docs/reference/host-daemon-ownership.md, HD-R1), and any of them — any jail's
 // background tick — may be the one that rotates the machine's login, so a memory each process
 // kept for itself would answer a jail's Claude 401 whenever ANOTHER jail's broker won the race.
 // The file is read and written only under the refresh flock, which every caller of record and

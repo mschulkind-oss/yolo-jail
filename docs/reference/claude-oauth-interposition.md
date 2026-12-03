@@ -377,7 +377,7 @@ audit reads the entry as unused. It is not, and the `flake.nix` comment on the e
 #### A nested jail runs its own broker
 
 **A launcher that is itself inside a jail is an ordinary launcher.** It spawns the nested jail's own
-broker, as every launch does since [`HD-R1`](../design/host-daemon-ownership.md#HD-R1), with the outer
+broker, as every launch does since [`HD-R1`](host-daemon-ownership.md#HD-R1), with the outer
 jail playing "the host": that broker mints its own CA in the outer jail's `BrokerDir()`, the launch
 mounts that trio into the nested jail, and publishes the endpoint. Nothing borrows the outer launcher's
 broker, and nothing on the nested path is special-cased
@@ -795,7 +795,7 @@ targets a different directory.
 > `singletondeps_test.go:32-34` (since deleted, with the singleton) both said `BrokerDir()`
 > *"is a function of `$HOME` alone"*; `cert.go:23` checks `YOLO_BROKER_STATE_DIR` first. That
 > override has no production writer, so the conclusion holds —
-> [`host-daemon-ownership.md:121`](../design/host-daemon-ownership.md) already carries the right
+> [`host-daemon-ownership.md`](host-daemon-ownership.md#HD-R1) already carries the right
 > phrasing, *"(or the test-only `YOLO_BROKER_STATE_DIR`)"*, and copying it into those two comments is
 > the fix. One residual caveat the phrase "one home" quietly assumes: `flock` over a network home is
 > not reliably coherent.
@@ -1060,7 +1060,7 @@ would read such a view or its Keychain is unmeasured, as measure M11 is for `mac
 **Behind the switch, built 2026-10-04** ([CL-D27](../design/claude-login-without-interception.md#CL-D27),
 an implementation decision under the maintainer's delegation, reversible): with
 `YOLO_CLAUDE_CREDENTIAL_VIEW=1` in the shell, `yolo host -- claude` starts a broker of its own that ends
-with the agent ([`HD-R1`](../design/host-daemon-ownership.md#HD-R1)), registers a view in a directory yolo manages, `~/.local/share/yolo-jail/host-agents/claude`, and
+with the agent ([`HD-R1`](host-daemon-ownership.md#HD-R1)), registers a view in a directory yolo manages, `~/.local/share/yolo-jail/host-agents/claude`, and
 points Claude's store at it with `CLAUDE_SECURESTORAGE_CONFIG_DIR`. The user's own `~/.claude` is
 never written, and nothing in it is copied in, so an MCP server's OAuth login is asked for again in
 such a session. A `/login` there enrolls the machine, as a jail's does. Because that broker is the
@@ -1163,7 +1163,7 @@ together, and nothing warns ahead of it until something reads `refreshTokenExpir
 | **yolo's broker errors are never the string `invalid_grant`** | The vendor's dead-token classifier fires on that string at status 400/401, and the terminator already answers 400. Passing the upstream error through verbatim would blank the machine-wide credential file. |
 | [**`OQ-CI1`**](#OQ-CI1) — **one Claude login per machine, which `yolo host -- claude` joins through a credential view once the view's measures pass; a host claude yolo did not start keeps its own.** Ruled in review 2026-10-05. **Built: pending**, waiting on [the view's measures](../plans/runbooks/claude-credential-view-measures.md) | One `/login` about every four weeks serves every jail and the host's yolo-started claude, and a view carries no refresh token, so the host races nothing. It is how `yolo host -- codex` already shares the OpenAI login ([OQ-OA3](agent-credentials.md#oq-oa3)), and a host behaving like every other notch is the plan's thesis ([notch convergence §1](../plans/notch-convergence.md#1-the-thesis)) |
 | <a id="oq-1"></a>[**`OQ-1`**](#oq-1) (broker-ca) — **bake `openssl` *and* port the mint to `crypto/x509`, both** | The bake is not a substitute for retiring the dependency: a host-wide daemon that shells out to a tool fails on any host lacking it, and a nested launch's host is a jail. The port also takes the CA private key off disk. The bake stays regardless, for two consumers this ruling was never about ([why](#why-the-image-still-bakes-openssl)). |
-| <a id="oq-2"></a>[**`OQ-2`**](#oq-2) (broker-ca) — **a nested jail runs its own broker**, like any other host (a singleton until [`HD-R1`](../design/host-daemon-ownership.md#HD-R1) gave every jail its own) | Nesting earns affordances, not exemptions: a jail that behaves differently cannot test the thing it is nested inside, and a special case here is one carried forever. So the endpoint-withholding gate has no nested arm ([how](#a-nested-jail-runs-its-own-broker)). |
+| <a id="oq-2"></a>[**`OQ-2`**](#oq-2) (broker-ca) — **a nested jail runs its own broker**, like any other host (a singleton until [`HD-R1`](host-daemon-ownership.md#HD-R1) gave every jail its own) | Nesting earns affordances, not exemptions: a jail that behaves differently cannot test the thing it is nested inside, and a special case here is one carried forever. So the endpoint-withholding gate has no nested arm ([how](#a-nested-jail-runs-its-own-broker)). |
 | <a id="oq-3"></a>[**`OQ-3`**](#oq-3) (broker-ca) — **a check that did not look must not be counted as a pass** | The principle is the ruling and the token was delegated: `[SKIP]` with its own counter, excluded from the pass tally, plus `hostFact` for a fact about the host rather than the reader. An all-green in-jail run that includes areas nobody examined offers them as evidence ([how](#yolo-check-does-not-count-a-skip-as-a-pass)). |
 | **The broker's refresh reply carries no `scope`** | It is what keeps the broker the shared file's only writer ([P3](#three-protections-an-interception-jail-has-p1-to-p3)). Echoing `scope` "for symmetry" makes the in-jail Claude a second writer, under its own lock rather than the broker's flock. |
 | **The background refresh loop stays, always on** | A recommendation of the 2026-09-20 analysis against Claude Code 2.1.278, not a maintainer ruling. Dropping it regresses suspend/resume, a recorded incident; making it conditional adds a second thing to get wrong for no measured benefit ([why](#the-background-refresh-loop-stays-on)). |
@@ -1324,7 +1324,7 @@ offset for re-measurement.
 | Mint lock | `cert.lock` under `BrokerDir()`, exclusive `flock`; never mounted into a jail | `internal/oauthbroker/cert.go` (`certLockPath`, `withCertLock`) |
 | Swept legacy artifacts | `ca.key`, `ca.srl`, `leaf.cnf`, `server.csr`; a surviving `ca.key` forces a re-mint | `internal/oauthbroker/cert.go` (`legacyOpensslArtifacts`, `caAndLeafAreCurrent`) |
 | Mint entry points | a launch, before its argv names the mounts (`mintBrokerCertificates`); daemon start; `--init-ca` (idempotent), `--force-init-ca` (rotates both halves) | `internal/cli/run/brokercerts.go`; `internal/oauthbroker/oauthbrokercmd.go` |
-| Spawn deadline | 5s for a jail's just-spawned broker to bind its socket, then the failed-spawn warning (it was a host-wide singleton's until [`HD-R1`](../design/host-daemon-ownership.md#HD-R1)) | `internal/cli/run/loopholesruntime.go` (`serviceReadyTimeoutDefault`) |
+| Spawn deadline | 5s for a jail's just-spawned broker to bind its socket, then the failed-spawn warning (it was a host-wide singleton's until [`HD-R1`](host-daemon-ownership.md#HD-R1)) | `internal/cli/run/loopholesruntime.go` (`serviceReadyTimeoutDefault`) |
 | Node/Bun trust var | `NODE_EXTRA_CA_CERTS`, one path — joined as a list by the loophole launcher, then replaced by the boot with one file ([why that matters](#how-the-handshake-is-trusted)) | `internal/loopholes/runtime.go`, `internal/entrypoint/catrust.go`; Claude Code 2.1.278 (`node:tls` compat, offset 22158845) |
 | OpenSSL-family trust vars | `NIX_SSL_CERT_FILE`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` → `$HOME/.yolo-ca-bundle.crt`, unless the user names their own | `internal/entrypoint/catrust.go` (`applyCATrust`), `shell.go`; bound from the workspace in `internal/cli/run/assemble_parts.go` |
 | Vendor credential path | `CLAUDE_SECURESTORAGE_CONFIG_DIR ?? CLAUDE_CONFIG_DIR ?? ~/.claude` + `.credentials.json`; yolo sets `CLAUDE_SECURESTORAGE_CONFIG_DIR` to the machine-scope directory on every jail launch but a view launch, and never `CLAUDE_CONFIG_DIR` | Claude Code 2.1.278 (`Wb()`, offset 191037919), 2.1.284 (`ev()`); `packs/claude/pack.json`, `internal/cli/run/claudesecurestorage.go` |

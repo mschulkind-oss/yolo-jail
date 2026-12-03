@@ -421,7 +421,7 @@ func reportSelfCheckLines(r *reporter, name, output string) int {
 // reportBrokerDaemon reports the Claude broker's running copies: one row per jail's own copy,
 // and an informational pass, with the optional cleanup, for a host-wide one an older yolo left.
 //
-// NOTHING RUNNING IS A PASS since HD-R1 (docs/design/host-daemon-ownership.md §5.2): each jail
+// NOTHING RUNNING IS A PASS since HD-R1 (docs/reference/host-daemon-ownership.md#management-surface): each jail
 // starts its own broker and ends it with the jail, so with no jail running there is no daemon,
 // and "nothing to report" is the correct answer rather than the blind spot it was while one
 // shared daemon was meant to be up whether or not a jail used it.

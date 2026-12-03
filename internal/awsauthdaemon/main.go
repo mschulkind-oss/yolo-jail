@@ -155,7 +155,7 @@ func Main(argv []string) int {
 	// A RETIRED STATE DIRECTORY IS A DELIBERATE EXIT, said by its own status
 	// (hostservice.ExitStateDirRetired), so the supervisor that spawned this daemon reports it and
 	// does not restart it: a restart would recreate the directory a launch just archived
-	// (docs/design/host-daemon-ownership.md HD-D3, HD-D25).
+	// (docs/reference/host-daemon-ownership.md HD-D3, HD-D25).
 	var retired atomic.Bool
 	if err := hostservice.WatchStateDir(stateDir, stop, func(reason string) {
 		fmt.Fprintln(os.Stderr, hostservice.StateDirGoneExitLine("yolo-aws-auth", reason))
@@ -170,7 +170,7 @@ func Main(argv []string) int {
 	mints := newMintTracker(os.Stderr)
 	// THE EXIT WAITS FOR A MINT IN FLIGHT, the proactive one included. A jail's end SIGTERMs
 	// this daemon alone and does not wait for it (the manifest's `detach`,
-	// docs/design/host-daemon-ownership.md §1.3); the `aws` child is not signaled, so its mint
+	// docs/reference/host-daemon-ownership.md#detachment-and-teardown); the `aws` child is not signaled, so its mint
 	// completes, and waiting here is what lets the cache it fills be written for the next jail.
 	// Its bound is the minter's own timeout. Serving stops first, and serveSockets already
 	// waits for every handler it accepted, a launch check's mint among them.

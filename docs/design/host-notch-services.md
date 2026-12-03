@@ -108,7 +108,7 @@ notch. Three principles carry the design, numbered so the questions can cite the
   nothing."* The measured host runs in [§2](#2-what-the-host-does-today-measured) are that state.
 - <a id="HS-P2"></a>**HS-P2. A service lives as long as the launch that needed it.** No
   singleton, no reaper, no version skew between a service and its caller. This is
-  [HD-R1](host-daemon-ownership.md#HD-R1), the maintainer's call of 2026-09-20 (*"A host-side
+  [HD-R1](../reference/host-daemon-ownership.md#HD-R1), the maintainer's call of 2026-09-20 (*"A host-side
   daemon is spawned by the launch that wants it, serves that jail, and ends with it."*), read
   for a launch that has no jail.
 - <a id="HS-P3"></a>**HS-P3. A loopback listener answers only its own launch, at every notch.**
@@ -467,7 +467,7 @@ correctly once host management is on."* So an agent started without yolo (an IDE
 binary by path, a cron job without the wrappers on `PATH`) runs without the bridged feature,
 and that is accepted, not a defect; [§4.6](#46-every-front-door) says what each front door does.
 A long-lived host service is rejected ([§5](#5-alternatives-considered)): it brings back the
-singleton [HD-R1](host-daemon-ownership.md#HD-R1) retired, needs a lifecycle owner, and needs a
+singleton [HD-R1](../reference/host-daemon-ownership.md#HD-R1) retired, needs a lifecycle owner, and needs a
 caller secret that outlives every launch, which NC-D3's per-launch secret is not.
 [HS-D11](#HS-D11) records how each step below is met.
 
@@ -533,7 +533,7 @@ That backend starts no jail daemons and has no network namespace. Whether it run
 [OQ-NC1](../plans/notch-convergence.md#7-decision-ledger)'s, which also answers
 [OQ-OA6](../reference/agent-credentials.md#oq-oa6) for the Codex refresh adapter. Under option A the
 `macos-user` launch starts the host half as a launch-owned child exactly as [§4.1](#41-selection-the-jails-closure-at-the-host) to [§4.5](#45-failure-paths) say,
-beside the host services in the session's own dir ([HD-D1](host-daemon-ownership.md#HD-D1)).
+beside the host services in the session's own dir ([HD-D1](../reference/host-daemon-ownership.md#HD-D1)).
 Two facts go with that choice:
 
 - It takes the bridge out of [OQ-DP8](declaration-parity.md#decision-ledger)'s argv question and
@@ -687,7 +687,7 @@ exported `AWS_REGION` or `AWS_PROFILE`, or `[default]`'s `region` names one, or 
 | Alternative | Verdict |
 | :--- | :--- |
 | Keep "no host-side bridge" and fix only the silence | **The floor, not the design.** It is [OQ-NC1](../plans/notch-convergence.md#7-decision-ledger)'s option B, and ES-D25 already builds the refusal half |
-| A long-lived host bridge on the manifest's ports | **Rejected.** It is the singleton [HD-R1](host-daemon-ownership.md#HD-R1) retires, it collides across launches, and its secret would have to outlive a launch ([OQ-HS3](#11-decision-ledger)) |
+| A long-lived host bridge on the manifest's ports | **Rejected.** It is the singleton [HD-R1](../reference/host-daemon-ownership.md#HD-R1) retires, it collides across launches, and its secret would have to outlive a launch ([OQ-HS3](#11-decision-ledger)) |
 | Point a host agent at a running jail's bridge | **Rejected.** It needs a jail to be running, and it routes a host process's traffic through a jail |
 | Special-case the bridge in `yolo host`, the way `openaiauthhost.Prepare` special-cased `codex` and `pi` by name until notch-convergence item 15 made it read the pack's declared prelaunch | **Rejected.** Core does not know what an agent is, and pack surfaces render with *"no switch on any tool name"* ([`AGENTS.md`](../../AGENTS.md)). The `host_daemon` slot already exists ([OQ-HS4](#11-decision-ledger)) |
 | A per-launch port with no secret | **Rejected.** A loopback port can be scanned, forwarded jails reach it ([§3](#3-the-constraint-the-bridge-trusts-every-caller)), and NC-D2 rules the secret |
@@ -736,7 +736,7 @@ exported `AWS_REGION` or `AWS_PROFILE`, or `[default]`'s `region` names one, or 
   `yolo host`, Codex's doorway was already launch-owned (the managed adapter, for `yolo host --
   codex`), and the AWS doorway is built too ([HS-D21](#HS-D21), [§4.8](#48-yolo-host)).
 - **The host status line's truth for direct launches** ([`agent-footer.md`](../reference/agent-footer.md)).
-- **Loophole host daemons**, which are [HD-R1](host-daemon-ownership.md#HD-R1)'s own work.
+- **Loophole host daemons**, which are [HD-R1](../reference/host-daemon-ownership.md#HD-R1)'s own work.
 - **The `guest` notch**, which has no launch path yet.
 - **A service that serves no adaptation** (a pure worker). No trigger in
   [§4.2](#42-the-trigger) starts one. **Built 2026-10-04** by a rule of its own
@@ -914,7 +914,7 @@ and HS-D30 to HS-D33 under the same delegation on 2026-10-05, HS-D33 from the re
 | [`notch-convergence.md`](../plans/notch-convergence.md) | the plan this is item 3 of: [OQ-NC1](../plans/notch-convergence.md#7-decision-ledger), the NC-D2 caller-secret ruling, and items 1, 2, 6 and 15, which this design sits on |
 | [`wire-bridge.md`](../reference/wire-bridge.md#what-this-does-not-license) | the service this reopens: "No host-side bridge", [WB-D4](../reference/wire-bridge.md#wb-d4)'s inbound auth, [WB-D13](../reference/wire-bridge.md#wb-d13)'s ports |
 | [`credential-sources-separation.md`](credential-sources-separation.md#10-decision-ledger) | ES-D18 to ES-D20, the host refusal [HS-D5](#HS-D5) narrows, and ES-D24 to ES-D29 |
-| [`host-daemon-ownership.md`](host-daemon-ownership.md#HD-R1) | [HD-R1](host-daemon-ownership.md#HD-R1), the no-singleton ruling [HS-P2](#HS-P2) reads for the host, and [HD-D1](host-daemon-ownership.md#HD-D1)'s per-session dir on `macos-user` |
+| [`host-daemon-ownership.md`](../reference/host-daemon-ownership.md#HD-R1) | [HD-R1](../reference/host-daemon-ownership.md#HD-R1), the no-singleton ruling [HS-P2](#HS-P2) reads for the host, and [HD-D1](../reference/host-daemon-ownership.md#HD-D1)'s per-session dir on `macos-user` |
 | [`agent-credentials.md`'s OpenAI service](../reference/agent-credentials.md#oq-oa6) | [OQ-OA6](../reference/agent-credentials.md#oq-oa6), which [OQ-NC1](../plans/notch-convergence.md#7-decision-ledger)'s option A answers with its route (b) |
 | [`declaration-parity.md`](declaration-parity.md#1-the-principle-and-what-it-does-not-say) | P1, which [HS-P1](#HS-P1) applies, and [OQ-DP8](declaration-parity.md#decision-ledger) and [OQ-DP9](declaration-parity.md#decision-ledger), which [§4.7](#47-macos-user) narrows |
 | [`host-agent-environment.md`'s computed layer at the host](../reference/host-agent-environment.md#oq-hc3) | [OQ-HC3](../reference/host-agent-environment.md#oq-hc3), what host apply renders for a `profile` selection (then spelled `use_profiles`) |

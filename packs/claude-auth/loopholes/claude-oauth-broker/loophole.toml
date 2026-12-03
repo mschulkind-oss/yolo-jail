@@ -48,7 +48,7 @@ jail_daemon = { cmd = ["yolo-jaild", "oauth-terminator"], restart = "on-failure"
 doctor_cmd = ["yolo", "internal", "daemon", "claude-oauth-broker", "--self-check"]
 
 # One broker per jail, started by the launch and stopped with it
-# (docs/design/host-daemon-ownership.md, HD-R1). What stops two jails burning the same single-use
+# (docs/reference/host-daemon-ownership.md, HD-R1). What stops two jails burning the same single-use
 # refresh token (docs/reference/agent-credentials.md §2.5) is not one process: it is the one
 # credentials file every copy reads and the refresh flock beside it, which every copy takes before
 # it redeems the token.
@@ -66,7 +66,7 @@ doctor_cmd = ["yolo", "internal", "daemon", "claude-oauth-broker", "--self-check
 # Writing `false` would silently blind it.
 #
 # `detach`: a jail's end SIGTERMs this daemon and does not wait for it or kill it
-# (docs/design/host-daemon-ownership.md §1.3). A refresh in flight may already have redeemed the
+# (docs/reference/host-daemon-ownership.md#detachment-and-teardown). A refresh in flight may already have redeemed the
 # single-use refresh token upstream, so the daemon finishes it, writes the shared credentials file,
 # and exits on its own, bounded by its upstream timeout.
 [host_daemon]
