@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The guest joins the unified workspace home (docs/design/unified-workspace-home-guest-plan.md, UG5):
+// The guest joins the unified workspace home (docs/reference/jail-home.md#the-guest-joins-the-unified-workspace-home):
 // the cases only real Seatbelt can show. Every test starts TestMacosUser (requireMacosUser) so the
 // macOS nightly selects it and a Linux run skips it; no host is faked here.
 

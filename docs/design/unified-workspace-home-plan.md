@@ -3,7 +3,7 @@ title: "Plan: build slice 1 of the unified workspace home (container setups)"
 date: 2026-11-24
 status: accepted
 stage: BUILT
-next: "Slice 1 is built (U1 to U8) and slice 2 is built in unified-workspace-home-guest-plan.md (UG1 to UG6); the Mac agent runs W-UH1, W-UH5 and W-UH6 against main"
+next: "Slice 1 is built (U1 to U8) and slice 2 is built and graduated into docs/reference/jail-home.md (UG1 to UG6); the Mac agent runs W-UH1, W-UH5 and W-UH6 against main"
 depends-on: []
 tags: [plan, setups, home, sessions, concurrency, migration]
 summary: "The build hand-off for slice 1 of the unified workspace home: a new package internal/unifiedhome holds the pure merge and the composition; paths names the unified home; the launch composes each container setup's slice, merges stranded homes at the commit point, takes the project lock on every container launch and refuses a second container setup. Eight units, each one commit, tests first; Mac witnesses W-UH1, W-UH5 and W-UH6 are owed to the owner's Mac agent."

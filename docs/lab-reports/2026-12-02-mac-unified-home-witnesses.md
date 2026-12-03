@@ -51,10 +51,10 @@ continue with host-perf.log and inspect trace-store admission` at teardown (`w-u
 | [W-UH4](../design/unified-workspace-home.md#mac-checks) | **Pass**, with the witness's commands adjusted | [§5](#5-w-uh4-writes-both-ways-pass-with-two-harness-gaps) |
 | [W-UH5](../design/unified-workspace-home.md#mac-checks) | **Pass** | [§4](#4-w-uh5-and-w-uh10-pass) |
 | [W-UH6](../design/unified-workspace-home.md#mac-checks) | **Not run** | It needs a workspace whose homes a yolo from before slice 1 made |
-| [W-UH7](../design/unified-workspace-home-guest-plan.md#mac-checks) | **Pass, except the line's count** | `Merged 2 files from 1 homes …`, not `1 files`: the guest's `jail-history/<hash>.jsonl` also moves. `s.jsonl` sits once under `unified-home`, and `projects` → `../../../../unified-home/.claude/projects` (`w-uh7-*.txt`) |
-| [W-UH8](../design/unified-workspace-home-guest-plan.md#mac-checks) | **The refusal passes; the writes fail as written** | [§3](#3-w-uh8-as-written-writes-nothing) |
-| [W-UH9](../design/unified-workspace-home-guest-plan.md#mac-checks) | **Fail** | [§6](#6-w-uh9-fails-a-moved-guest-workspace-is-refused-and-one-link-dangles) |
-| [W-UH10](../design/unified-workspace-home-guest-plan.md#mac-checks) | **Pass** | [§4](#4-w-uh5-and-w-uh10-pass) |
+| [W-UH7](../design/unified-workspace-home.md#mac-checks) | **Pass, except the line's count** | `Merged 2 files from 1 homes …`, not `1 files`: the guest's `jail-history/<hash>.jsonl` also moves. `s.jsonl` sits once under `unified-home`, and `projects` → `../../../../unified-home/.claude/projects` (`w-uh7-*.txt`) |
+| [W-UH8](../design/unified-workspace-home.md#mac-checks) | **The refusal passes; the writes fail as written** | [§3](#3-w-uh8-as-written-writes-nothing) |
+| [W-UH9](../design/unified-workspace-home.md#mac-checks) | **Fail** | [§6](#6-w-uh9-fails-a-moved-guest-workspace-is-refused-and-one-link-dangles) |
+| [W-UH10](../design/unified-workspace-home.md#mac-checks) | **Pass** | [§4](#4-w-uh5-and-w-uh10-pass) |
 
 ### 2. W-UH1: the first launch in a fresh workspace composes nothing the agent creates later
 

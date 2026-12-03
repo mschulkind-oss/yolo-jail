@@ -13,6 +13,11 @@ covers:
   - internal/cli/run/jailprefix.go
   - internal/cli/run/storagehelpers.go
   - internal/cli/run/wsstatebeneath.go
+  - internal/cli/run/unifyhome.go
+  - internal/cli/run/unifyhomewaiting.go
+  - internal/cli/run/containerpeer.go
+  - internal/cli/run/legacyhome.go
+  - internal/unifiedhome/
   - internal/cli/run/servicessession.go
   - internal/cli/run/persistencemap.go
   - internal/cli/run/durabledir.go
@@ -72,8 +77,10 @@ only the legacy home a launch moves from (`paths.LegacyHomeState`). The passages
 
 **Since the unified home's first two slices:** on Podman, Apple Container and `seatbelt-self` a launch also composes
 the setup's agent-state directories into `<workspace>/.yolo/unified-home`, one real copy that every
-container setup of the workspace shares, and each of those directories in the setup's home becomes a
-link into it (`paths.UnifiedHome`); a guest's links are relative, so a moved workspace keeps them.
+container setup and `seatbelt-self` of the workspace shares, and each of those directories in the setup's home becomes a
+link into it (`paths.UnifiedHome`); a guest's links are relative, so a moved workspace keeps them
+([the guest joins the unified workspace home](#the-guest-joins-the-unified-workspace-home), reconciled
+2026-12-03 against `d6e0b8df6` when slice 2's plan graduated here).
 Installs, generated files and databases stay in the setup's home.
 `seatbelt-yolo-account` keeps a private home until a Mac check of its access to the shared home passes. The passages below that call the setup's home
 the per-workspace state describe the layout before that; the
@@ -96,6 +103,8 @@ workspace, or one per boot?**
 | The machine store (shared dirs, the Claude login seed), layout migration | `internal/storage` (`EnsureGlobalStorage`, `MigrateStorageLayout`, `StorageLayoutVersion`) |
 | Host storage paths | `internal/paths` (`GlobalHome`, `GlobalCache`, `GlobalMise`, `AgentsDir`, `WorkspaceHomeState`) |
 | Per-workspace overlay creation, per backend, and layout migrations | `internal/cli/run` (`prepareWsState`, `preparePodmanBindSources`, `claudeJSONInWsState`, `migrateOldOverlay`, `rescueSharedDir`) |
+| Unified workspace home merge and composition | `internal/unifiedhome` (`Merge`, `Compose`, `LinkForm`, `ComposeSpec`, `Pending`) |
+| Launch unified-home composition, peer exclusion and waiting-merge check | `internal/cli/run` (`unifyHome`, `sliceStateRel`, `laidForms`, `joinsUnifiedHome`, `refusePeer`, `UnifiedHomeWaiting`, `unifiedHomeJoinsYoloAccount`) |
 | Host operations in jail-writable state, beneath an `os.Root` | `internal/cli/run/wsstatebeneath.go` (`openStateRoot`, `linkedWorkspaceState`, `bindSourceDirBeneath`, `bindSourceFileBeneath`, `copyFileBeneath`, `writeFileBeneath`, `copyFileIfMissing`, `readRegularFileIn`) |
 | The mount table, per backend | `internal/cli/run` (`podmanBaseMounts`, `appleContainerBaseMounts`, `ScratchMountArgs`, `ROFileMountArg`, `jailPrefixMountArgs`) |
 | Config-declared extra mounts | `internal/cli/run` (`sortedWritableHomeDirs`, `sortedCacheRelocations`, `hostUserFileArgs`, `hostFileWritableDirArgs`, `hostMountArgs`), `internal/config` (`WritableHomeDirs`, `WritableHomeBackingSubdir`) |
@@ -1672,6 +1681,56 @@ credential link above still resolves. See
 > pre-create regardless: it is cheap, idempotent, and makes mode and ownership
 > deterministic instead of inheriting podman's.
 
+## The guest joins the unified workspace home
+
+Reconciled 2026-12-03 against `d6e0b8df6` (slice 2 of
+[`unified-workspace-home.md`](../design/unified-workspace-home.md), graduated from its build plan).
+
+- **Relative links from the guest slice ([`UHG-D2`](#UHG-D2), [`UHG-D6`](#UHG-D6), [`UHG-D7`](#UHG-D7)).**
+  A guest setup (`setup.KindGuest`) uses its slice as `HOME` in dotted spelling (`sliceStateRel` keeps the
+  leading dot for `container` and `macos-user` and strips it only for `podman`). `ComposeSpec` accepts
+  exactly one of `HomePath` (absolute `/workspace/.yolo/unified-home` for container setups) and
+  `FromSliceRoot` (clean relative path from the slice root to `.yolo/unified-home`, derived from
+  `paths.HomeStateRel`). For a guest, `Compose` lays links relative to each link's own directory
+  (`../../../../unified-home/.claude/projects` from `.claude/`, plus one `../` per extra level), so a
+  workspace move does not invalidate the link. Because `Compose` returns quietly when a slice state
+  directory is absent, `unifyHome` creates each missing guest state directory (`0o755` through the
+  no-link slice root) before composing so a first launch links existing unified children immediately.
+- **Laid-link recognition on re-merge ([`UHG-D1`](#UHG-D1), [`UHG-D13`](#UHG-D13)).**
+  `unifiedhome.Merge` accepts `Options.Laid []LinkForm` and skips silently and uncounted any source
+  symlink whose raw `readlinkat` target equals a form's `Target(depth, unifiedPath)` at that position.
+  Launches pass both the container absolute form and the guest relative form (`laidForms`), so
+  re-merging an already-composed slice is a no-op instead of keeping the link twice as `.from-<setup>`,
+  while any user-created symlink still moves as a link.
+- **Peer exclusion and the project lock ([`UHG-D3`](#UHG-D3), [`UHG-D4`](#UHG-D4), [`UHG-D5`](#UHG-D5), [`UHG-D11`](#UHG-D11), [`UHG-D14`](#UHG-D14), [`UHG-D15`](#UHG-D15)).**
+  `joinsUnifiedHome` is true for `setup.KindJail` and `setup.KindGuest` and false for host setups.
+  `selectHome` takes the project lock for every joining setup, and `commitHome` runs `refusePeer` first
+  (skipped for dry runs, `--fresh-home`, and host setups): at most one container setup may run per
+  workspace, one container setup plus one guest is allowed, a second guest is refused, and a second
+  session of the same setup is allowed (and may compose its own slice while another session of the same
+  setup runs). On the macos-user path, `recordKeyedSession` releases the project lock via `defer` after
+  recording the session so the next peer's `jailStatus` sees it, while `Run`'s deferred `releaseHomeLock`
+  stays the backstop. `o.unifyHome` runs in `Run`'s macos-user arm directly after `commitHome` and before
+  `armMacosUser`; `runSealedMacosUser`, dry runs, and `--fresh-home` compose nothing.
+- **Stranded guest homes and ownership ([`UHG-D9`](#UHG-D9), [`UHG-D10`](#UHG-D10)).**
+  `mergeOtherHomes` and `UnifiedHomeWaiting` treat a guest slice as an ordinary source (waiting while its
+  jail runs). `Options.OwnerUIDs` replaces a single UID pointer so `mergeOneHome` can accept both the
+  invoking user's UID and, for a yolo-account source once its gate opens, `legacyHomeAccountUID()`.
+- **The yolo-account gate ([`UHG-D8`](#UHG-D8), [`UHG-D12`](#UHG-D12)).**
+  `unifiedHomeJoinsYoloAccount` in `internal/cli/run` is `false` (no config key and no environment
+  hatch). While closed, a `seatbelt-yolo-account` launch composes and merges nothing and prints
+  `yoloAccountPrivateLine`, and other launches leave its slice with `yoloAccountSourceLine`;
+  `UnifiedHomeWaiting` skips it as well.
+- **Verification status.** Linux unit tests and AST call-site pins cover `internal/unifiedhome` and
+  `internal/cli/run`; the three Seatbelt integration tests in `integration/unifiedhomeguest_test.go`
+  (`TestMacosUserGuestSessionsReachTheUnifiedHome`, `TestMacosUserAWorkspaceMoveKeepsTheLinksWorking`,
+  `TestMacosUserASecondGuestIsRefused`) skip off macOS and run in the macOS nightly. MEASURED on macOS at
+  `e40bb4c10` ([2026-12-02 Mac lab report](../lab-reports/2026-12-02-mac-unified-home-witnesses.md)):
+  W-UH5, W-UH7 (reporting 2 files including `jail-history`), W-UH10, and W-UH4 (with adjusted commands)
+  passed; W-UH9 failed on a moved guest workspace (`config.toml` overlay preflight refusal and a dangling
+  absolute `history.jsonl` link) and W-UH8's concurrent writes hit the first-launch empty-directory
+  window.
+
 ## What this does not license
 
 - **Not** a writable home root. Every new writable path is a punch through the `:ro`
@@ -1760,3 +1819,18 @@ Forward-facing rulings a maintainer would otherwise undo, with their original id
 | `HSD-2` | The host-services dir is built in `paths.HostSingletonDir`, not in a literal `/tmp` | The two are the same directory in production. A test package that isolates its host singletons (`testsupport.IsolateHostSingletons`) then carries these dirs into its private directory too. Before that, tests that started host services and never stopped them left empty `/tmp/yolo-host-services-<8hex>` dirs on every run. |
 | `HSD-3` | Reaping an orphaned jail also removes its host-services dir, by calling the launch teardown (`stopLoopholes`) with the orphan's name rather than deleting the directory directly | The orphan's owner died without its teardown, so nothing else removes the directory, and its endpoint files name listeners that died with the owner. Going through the teardown keeps its checks, the orphan's relaunch lock and then the container existence probe, which matter because a relaunch of the orphan's workspace publishes into the same directory. The cost is one `shutdown.container_check` timing mark inside the launch's reap span. |
 | `HSD-4` / [`HD-D1`](../design/host-daemon-ownership.md#HD-D1) | On macos-user each **session** has its own host-services dir, removed by its own teardown, and a dead session's dir is collected only when its lock is free | Two sessions of one workspace shared the directory the container name selects. The second session's front replaced the first's endpoint file, and the first teardown removed the directory under the survivor, whose jail lost its Claude OAuth broker endpoint (measured on a Mac, [`OQ-HD10`](../design/host-daemon-ownership.md#11-decision-ledger)). A shared directory cannot be fixed by counting its users: an endpoint file names one front, and a front lives in one session's yolo process. A missing lock file stays because a session creates its directory before its lock, so that state is a session starting up as much as a dead one. |
+| <a id="UHG-D1"></a>`UHG-D1` | `unifiedhome.Merge` skips, silently and uncounted, a source link whose target is exactly what a launch lays at that position (`Options.Laid []LinkForm`); any other link still moves as a link | `mergeOtherHomes` merges any stopped other slice; without recognizing laid links, `PlanLevel` answers `OpKeepBoth` for a composed link beside the unified directory, moving it as `<name>.from-<setup>` and stripping the slice. Matching the exact string yolo writes follows [`OQ-UH4`](../design/unified-workspace-home.md#OQ-UH4)'s reading of the symlink principle. |
+| <a id="UHG-D2"></a>`UHG-D2` | A guest's unified-home links are **relative** to each link's own directory (`ComposeSpec.FromSliceRoot`), computed from `paths.HomeStateRel` and the link's depth; container links stay absolute (`/workspace/...`) | `Compose` never rewrites an existing link, so an absolute host target would dangle after a workspace move or rename. In a guest the state directory is real (unlike Podman's bind), so the kernel resolves `..` without hitting `darwinhomelayout.go`'s trap. Refines [`UH-D4`](../design/unified-workspace-home.md#UH-D4). |
+| <a id="UHG-D3"></a>`UHG-D3` | The guest class is `Setup.Kind() == setup.KindGuest`; `joinsUnifiedHome` admits `KindJail` and `KindGuest`, never `KindHost`; `refuseContainerPeer` is renamed `refusePeer` | The exclusion check governs guests as well as containers, so a container-only name misleads callers; `TestCommitHomeChecksTheExclusionFirst` pins the call site. |
+| <a id="UHG-D4"></a>`UHG-D4` | Every guest launch takes the project lock in `selectHome` and releases it in `recordKeyedSession` after recording the session, with `Run`'s deferred `releaseHomeLock` as backstop | `recordKeyedSession` is the one function all three guest paths call (joining launch, keeper start, keeperless session), and its record is what `jailStatus` reads (`liveKeyedSessions`). Releasing there lets the next peer see the session without holding the lock for a keeperless session's whole life. Supersedes [`UHP-D4`](../design/unified-workspace-home-plan.md#UHP-D4)'s guest carve-out. |
+| <a id="UHG-D5"></a>`UHG-D5` | The guest's `unifyHome` runs in `Run`'s macos-user arm directly after `commitHome` and before `armMacosUser`; `runSealedMacosUser`, dry runs, and `--fresh-home` compose nothing | Host writes into the slice (credential view, env files) follow `commitHome`, so composition must precede them while a refused launch still writes nothing. A sealed guest build narrows the pack selection to its contributor and uses a throwaway home. |
+| <a id="UHG-D6"></a>`UHG-D6` | For a guest, `unifyHome` creates each missing slice state directory (`Mkdir` `0o755` through the no-link slice root; `EEXIST` ignored) before composing | `Compose` returns quietly when the slice directory is absent; without pre-creating it, a guest's first launch would link nothing and switching from a container would wait a launch. |
+| <a id="UHG-D7"></a>`UHG-D7` | `sliceStateRel(rt, dir)` keeps the dotted spelling for `container` and `macos-user` and strips the dot only for `podman`; `unifyHome` uses it in place of `wsStateHomeRel` | `wsStateHomeRel` strips the dot for every runtime except `container`, which for `macos-user` would name `claude/` instead of the `.claude/` the guest reads. |
+| <a id="UHG-D8"></a>`UHG-D8` | The yolo-account gate is a package var in `internal/cli/run` (`unifiedHomeJoinsYoloAccount = false`), with a test seam and no config key or environment hatch | [`UH-D13`](../design/unified-workspace-home.md#UH-D13) gates the account on a cross-user measurement (W-UH4), which is a code fact rather than a user choice. |
+| <a id="UHG-D9"></a>`UHG-D9` | `unifiedhome.Options.OwnerUIDs []uint32` replaces `OwnerUID *uint32`; `mergeOneHome` passes the invoking user's UID plus `legacyHomeAccountUID()` for a yolo-account source | Migration accepts a source owned by the user or, for the yolo account, by that account; a single pointer could not express both. Amends [`UHP-D12`](../design/unified-workspace-home-plan.md#UHP-D12). |
+| <a id="UHG-D10"></a>`UHG-D10` | The guest skips in `mergeOtherHomes` and `UnifiedHomeWaiting` are removed; a guest slice is an ordinary source that waits while its jail runs | Migration reads every home on disk; `projectJails` already queries guest keys. Supersedes [`UHP-D3`](../design/unified-workspace-home-plan.md#UHP-D3)'s guest-left rule. |
+| <a id="UHG-D11"></a>`UHG-D11` | Composing the launching guest's own slice is allowed while another session of the same setup runs, with no refusal and no new probe | macos-user has no attach, so a second terminal of one setup always launches. Composition uses no-replace renames and non-empty-refusing `rmdir`, so open files follow their inodes safely. |
+| <a id="UHG-D12"></a>`UHG-D12` | The gated yolo-account launch prints `yoloAccountPrivateLine` and other launches print `yoloAccountSourceLine` naming the setup and that a later release shares its sessions | Both name who can act (a later release) rather than inventing a user step where none exists ([happy-path principle](happy-path-principle.md)). |
+| <a id="UHG-D13"></a>`UHG-D13` | A link's depth is the component count of `sliceDir` plus the walked path beneath it; `Compose` refuses an absolute or unclean `FromSliceRoot`; a `LinkForm` with both or neither field set recognizes nothing; laid links are read whole with `readlinkat` | Fixes the exact matching boundary for `UHG-D1` and `UHG-D2` without changing any ruling. |
+| <a id="UHG-D14"></a>`UHG-D14` | `recordKeyedSession` releases the project lock with a `defer`; the gated account's launch line runs before any other `unifyHome` check; `sliceStateRel`'s runtime branch is tagged `parity: HonoredBy` | Ensures a failed record write still releases the lock and keeps the gated account's disclosure unconditional. |
+| <a id="UHG-D15"></a>`UHG-D15` | The guest arm's `o.unifyHome` call sits directly after `commitHome` in `run.go`, and the three `TestMacosUser...` integration cases skip off macOS | Pins the host-side write order and leaves Seatbelt execution to the macOS nightly. |
