@@ -39,7 +39,7 @@ var SnapshotIdentity = ""
 // of that install's update-channel marker: such a binary is a snapshot of the
 // checkout it was built from, the same as a release built at that commit, and
 // records nothing about where that checkout is (internal/selfupdate KindSnapshot;
-// docs/design/installed-launcher-provenance.md, OQ-IP1). No stamp distinguishes
+// docs/reference/self-update.md#OQ-IP1). No stamp distinguishes
 // the installed launcher from the bundle's copy for the same platform, because
 // they are one build.
 var BuildKind = ""

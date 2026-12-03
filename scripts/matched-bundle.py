@@ -211,7 +211,7 @@ def assemble(snapshot: Path, destination: Path, *, identity: str, build_kind: st
     on macOS it is the bundle's own bin/darwin-<arch>/yolo, the one darwin build of yolo,
     which a macos-user launch pins and stages as the guest's yolo.
     Nothing compiles yolo a second time, so the launcher and the bundle's same-platform
-    copy cannot differ (docs/design/installed-launcher-provenance.md, OQ-IP2). A Linux
+    copy cannot differ (docs/reference/self-update.md#OQ-IP2). A Linux
     jail on a Mac runs a different program by nature: the bundle's linux build.
     """
     snapshot = snapshot.resolve()
@@ -552,7 +552,7 @@ def publish_install_generation(launcher: Path, bundle: Path, identity: str,
 
 def _source_stamps(repo: Path) -> tuple[str, str]:
     """The version and commit a build of repo stamps. Nothing about where the checkout is:
-    an install is a snapshot (docs/design/installed-launcher-provenance.md, OQ-IP1)."""
+    an install is a snapshot (docs/reference/self-update.md#OQ-IP1)."""
     def git(*args):
         try:
             return subprocess.check_output(["git", *args], cwd=repo, env=_git_env(), text=True,

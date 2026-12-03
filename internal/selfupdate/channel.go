@@ -126,7 +126,7 @@ type DetectInput struct {
 // snapshot: it is classified after the package-manager markers and before the
 // `go install` and archive evidence, so it is never mistaken for either, and it
 // is never reported as unidentified for lacking a release version
-// (docs/design/installed-launcher-provenance.md, OQ-IP1).
+// (docs/reference/self-update.md#OQ-IP1).
 //
 // pipx and uv are recognised by the metadata file each writes at the root of
 // the environment it installs into, not by a path spelling: both tools let a

@@ -44,9 +44,8 @@ checkout-resident development wrapper builds or reuses one and runs it.
 | Development-bundle collection | `internal/prune` (`PruneDevBundles`) |
 
 **Reads with:** [`image-staging-vs-baking.md`](image-staging-vs-baking.md) (the mounted prefix a
-container launch consumes), [`self-update.md`](self-update.md) (install channels and the installed
-snapshot), [`installed-launcher-provenance.md`](../design/installed-launcher-provenance.md) (what an
-installed launcher records about its source).
+container launch consumes), [`self-update.md`](self-update.md) (install channels, the installed
+snapshot, and why an installed launcher records no checkout provenance).
 
 ---
 

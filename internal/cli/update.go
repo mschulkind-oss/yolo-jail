@@ -186,7 +186,7 @@ func maybeNotifyUpdate(sub string, args []string, d updateDeps) (int, bool) {
 	}
 	ch := d.current()
 	// A snapshot of a checkout has no release to compare against, so nothing is
-	// checked or offered for it (docs/design/installed-launcher-provenance.md).
+	// checked or offered for it (docs/reference/self-update.md#IP-D1).
 	if ch.Kind == selfupdate.KindUnknown || ch.Kind == selfupdate.KindDevelopment || ch.Kind == selfupdate.KindSnapshot {
 		return 0, false
 	}
@@ -482,7 +482,7 @@ func updateMain(args []string, d updateDeps) int {
 // deployFrom is `yolo update --from <checkout>`: `just deploy` in the named
 // checkout, exactly as it stands, installing beside the running binary. It is
 // the explicit way to put a checkout on the host once an install is a snapshot
-// (docs/design/installed-launcher-provenance.md, OQ-IP1). It runs no release
+// (docs/reference/self-update.md#OQ-IP1). It runs no release
 // check, since naming the checkout is naming what to deploy; with --check it
 // prints the deploy and changes nothing.
 func deployFrom(ch selfupdate.Channel, from string, checkOnly bool, opts selfupdate.CheckoutOptions, d updateDeps) int {

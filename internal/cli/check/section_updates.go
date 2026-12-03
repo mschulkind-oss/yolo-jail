@@ -26,7 +26,7 @@ func (o *Options) sectionUpdates(r *reporter) {
 	r.sectionHeader("Updates")
 	if ch.Kind == selfupdate.KindSnapshot {
 		// A snapshot of a checkout has no release to compare against
-		// (docs/design/installed-launcher-provenance.md, OQ-IP1).
+		// (docs/reference/self-update.md#OQ-IP1).
 		r.skip(selfupdate.SnapshotSummary, selfupdate.SnapshotSteps)
 		return
 	}

@@ -48,7 +48,7 @@ const BrewKeepOldKegEnv = "HOMEBREW_NO_INSTALL_CLEANUP=1"
 // `yolo check` share them word for word. A snapshot of an arbitrary commit has
 // no release to compare against and no checkout it may follow, so the steps are
 // the two ways its owner deploys a checkout: by running the install there, or
-// by naming it (docs/design/installed-launcher-provenance.md, OQ-IP1).
+// by naming it (docs/reference/self-update.md#OQ-IP1).
 const (
 	SnapshotSummary = "this yolo is a snapshot of a checkout, installed by `just install`, so there is no release to compare it against and `yolo update` changes nothing"
 	SnapshotSteps   = "To update it, run `just install` in your yolo-jail checkout, or `yolo update --from <checkout>`."
