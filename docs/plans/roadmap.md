@@ -36,8 +36,8 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
    [the plan](../design/slots-and-contributions-plan.md): migrate
    shipped agent packs under [`OQ-PK2`](../reference/pack-system.md#oq-pk2), ship `yolo pack migrate`, skew
    tests, and docs; unblocks [the pi extension-tree rework](../design/pi-pack-extensions.md) and
-   [pack files for agent state](../design/pack-files-for-agent-state.md#decision-ledger) (now `DECIDED`,
-   `FS-D7`–`FS-D11`; 3 remaining slices).
+   [pack files for agent state](../design/pack-files-for-agent-state.md#decision-ledger) (now `BUILT`;
+   one manual `agy` `/agents` check left).
 
 3. [Scoped broker policy](../design/scoped-broker-policy.md) — finish final slice U12 in
    [the build hand-off](../design/scoped-broker-policy-plan.md): common conformance, remaining scope rows,

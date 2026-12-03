@@ -949,7 +949,11 @@ func genFailuresError(e *Env) error {
 			len(fails), strings.Join(fails, "\n  - ")))
 	}
 	msg := "refusing to start the jail: " + strings.Join(sections, "\nand ")
-	return fmt.Errorf("%s%s", msg, aclHint(e, fails))
+	stopped := ""
+	if e.bootStopped != "" {
+		stopped = "\n" + e.bootStopped
+	}
+	return fmt.Errorf("%s%s%s", msg, aclHint(e, fails), stopped)
 }
 
 // serviceRefusalsSection is genFailuresError's service heading and its list. alone says

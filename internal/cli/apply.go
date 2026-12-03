@@ -765,6 +765,13 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 		pr.Printf("  [yellow]%-10s no effect[/yellow] — %s", string(m.Kind),
 			richtext.Escape(m.Line()))
 	}
+	// A path-addressed `files` destination inside a folder a known, unselected pack keeps its
+	// state in (FS-D8, docs/design/pack-files-for-agent-state.md §6): written all the same — at the
+	// host it is where an unmanaged agent reads — with the agent-addressed spelling as the advice.
+	for _, f := range packload.ForeignParentDeliveries(loaded, packload.Embedded()) {
+		pr.Printf("  [yellow]%-10s warning[/yellow] — %s [dim](%s)[/dim]", string(packdecl.KindFiles),
+			richtext.Escape(f.Line()), richtext.Escape(f.NextStep()))
+	}
 	vocab := packload.AgentVocabulary(loaded)
 	loaded, destinations := packload.ResolveDestinations(loaded)
 	survey.noteLoaded(loaded)

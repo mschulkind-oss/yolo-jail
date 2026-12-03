@@ -41,6 +41,15 @@ func (t bootTarget) String() string {
 	return "container"
 }
 
+// darwinHomeLayoutStep is the macos-user home layout's step name, which runSteps stops the
+// bootstrap after when it fails (FS-D10).
+const darwinHomeLayoutStep = "darwin_home_layout"
+
+// darwinLayoutStopLine is the refusal's last line when the layout failed and the bootstrap
+// stopped there (docs/design/pack-files-for-agent-state.md §10).
+const darwinLayoutStopLine = "darwin_home_layout failed, so no later step ran: every one of them " +
+	"writes into the home this layout lays. Fix the path above, then launch again."
+
 // bootStep is one step of the boot. Exactly one of gen and run is set: gen is a generator,
 // run through genStep under the step's label (a failure is fatal to the boot, A12); run is
 // anything else — an informational report, a side effect with its own error handling, a
@@ -143,6 +152,7 @@ func runSteps(b *bootRun, steps []bootStep) {
 		// line before it, through the same progress line the steps that wait on something use.
 		// A step with its own line keeps it (ownProgress). The grace is perf.SlowSpanThreshold,
 		// so the host never needs its own `took` notice for a boot step the jail already said.
+		failedBefore := len(b.e.genFailures)
 		var stepLine *progress.Line
 		if !s.ownProgress {
 			stepLine = b.e.progressWithGrace(bootStepLabel(s), perf.SlowSpanThreshold)
@@ -160,7 +170,16 @@ func runSteps(b *bootRun, steps []bootStep) {
 		}
 		stepLine.Done("")
 		b.e.trace.End(span)
-		if b.target == bootDarwin && s.name == "darwin_home_layout" && b.e.trace == nil {
+		// ONCE THE MACOS-USER LAYOUT HAS FAILED, NOTHING WRITES (docs/design/pack-files-for-agent-state.md
+		// FS-D10). It is the first step that writes into the home, and every later step writes into
+		// tiers it lays: running them after it failed is how a refused launch once filled a real
+		// ~/.gemini with generated config. This narrows A12's report-every-problem rule for this one
+		// step on this one boot; the container boot has no layout step and keeps the rule whole.
+		if b.target == bootDarwin && s.name == darwinHomeLayoutStep && len(b.e.genFailures) > failedBefore {
+			b.e.bootStopped = darwinLayoutStopLine
+			return
+		}
+		if b.target == bootDarwin && s.name == darwinHomeLayoutStep && b.e.trace == nil {
 			if tp := sessionEnvFileTraceparent(b.e); tp != "" {
 				b.e.trace = jailtrace.Open(b.e.Home, tp)
 			}
@@ -246,10 +265,10 @@ func bootSteps() []bootStep {
 			// never removes a real directory — OQ-HT2). The packs load here, because the two
 			// pack-declared tier lists ARE the layout; a failure to load them is still reported
 			// at load_packs, in configure_pack_surfaces, so the boot log reads in its old order.
-			name: "darwin_home_layout",
+			name: darwinHomeLayoutStep,
 			run: func(b *bootRun) {
 				packs, _ := b.jailPacks()
-				genStep(b.e, "darwin_home_layout", func() error { return InstallDarwinHomeLayout(b.e, packs) })
+				genStep(b.e, darwinHomeLayoutStep, func() error { return InstallDarwinHomeLayout(b.e, packs) })
 			},
 			notContainer: "the container's home tiers are the launcher's bind mounts",
 		},

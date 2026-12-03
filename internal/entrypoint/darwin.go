@@ -89,7 +89,8 @@ func DarwinEnvFrom(vars map[string]string, home string) *Env {
 //
 // A12: a generator failure is FATAL here too, and returning it is the whole point — its
 // caller used to print "bootstrap ok" unconditionally. Every step still runs, so one
-// invocation reports every problem; see genStep.
+// invocation reports every problem (see genStep), except after a failed darwin_home_layout:
+// every later step writes into the home it lays, so the bootstrap stops there (FS-D10, runSteps).
 //
 // IT KEEPS THE CONTAINER'S BOOT LOG, <workspace>/.yolo/logs/boot.log, rotated to boot.log.prev the
 // same way (attachDarwinBootLog): a terminal line lands in both, a log-only note in the log

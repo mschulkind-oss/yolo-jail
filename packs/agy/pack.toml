@@ -29,6 +29,17 @@ into = ".gemini/config/skills"
 name = "skills"
 project_dirs = [".agents/skills"]
 
+[[exposes]]
+# Where a pack lands an Antigravity agent definition, with `[[files]]` naming `to = "agy/agents"`
+# and `from = "<folder>"` holding agent.md. agy reads a directory per agent holding agent.md under
+# this folder (Antigravity CLI docs, "Agents command"), and the landing <slot>/<pack> is that
+# directory. Outside every folder agy's own config generators write, so a definition loads only
+# while its pack and this one are selected (docs/design/pack-files-for-agent-state.md FS-D7).
+accepts = "tree"
+expects = ["agent.md"]
+into = ".gemini/config/agents"
+name = "agents"
+
 [[config]]
 config = [{ defaults = { mcpServers = {} }, mode = "computed", name = "mcp", path = "~/.gemini/antigravity-cli/mcp_config.json" }]
 

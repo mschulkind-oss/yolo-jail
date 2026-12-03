@@ -73,6 +73,16 @@ func (o *Options) reportUnmatchedAudiences(packs []*packload.Pack) {
 	for _, m := range packload.CheckSlotTargets(packs).MissingSlots {
 		o.pr(o.Stderr).print("[yellow]Warning: " + richtext.Escape(m.Line()) + "[/yellow]")
 	}
+	o.warnForeignParents(packs)
+}
+
+// warnForeignParents prints one warning per path-addressed `files` destination inside a folder a
+// known, unselected pack keeps its state in (packload.ForeignParentDeliveries; FS-D8,
+// docs/design/pack-files-for-agent-state.md §6). Advice only: the launch delivers it and goes on.
+func (o *Options) warnForeignParents(packs []*packload.Pack) {
+	for _, f := range packload.ForeignParentDeliveries(packs, packload.Embedded()) {
+		o.pr(o.Stderr).print("[yellow]Warning: " + richtext.Escape(f.Line()+". "+f.NextStep()) + "[/yellow]")
+	}
 }
 
 // unmatchedAudiences returns one report line per addressed content contribution in `packs`

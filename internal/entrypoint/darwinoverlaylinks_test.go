@@ -65,6 +65,34 @@ func (f *bootFixture) workspace(name string) {
 // destination of its own — the two shapes run.buildMacosHomeOverlayFor lays out.
 func (f *bootFixture) boot(overlay map[string]string) error {
 	f.t.Helper()
+	return RunDarwinBootstrap(f.env(overlay), DarwinBootstrapOptions{})
+}
+
+// installOverlay runs the overlay step ALONE over the env boot would build. Since FS-D10 a boot
+// whose layout refused stops before the overlay step, so the overlay's own checks — its defense
+// should the layout ever pass a path it should not — are driven here directly.
+func (f *bootFixture) installOverlay(overlay map[string]string) error {
+	f.t.Helper()
+	e := f.env(overlay)
+	packs, err := LoadJailPacks(e)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return InstallHomeOverlay(e, packs)
+}
+
+// requireLayoutStop fails unless err is a refusal whose bootstrap stopped at the layout (FS-D10).
+func requireLayoutStop(t *testing.T, err error) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), darwinLayoutStopLine) ||
+		strings.Contains(err.Error(), "install_home_overlay") {
+		t.Fatalf("the bootstrap did not stop at the refused layout (FS-D10): %v", err)
+	}
+}
+
+// env is the Env a bootstrap of overlay runs with.
+func (f *bootFixture) env(overlay map[string]string) *Env {
+	f.t.Helper()
 	tree := f.t.TempDir()
 	var dests []string
 	for rel, body := range overlay {
@@ -90,7 +118,7 @@ func (f *bootFixture) boot(overlay map[string]string) error {
 	}
 	e := DarwinEnvFrom(vars, f.home)
 	e.Stderr = &strings.Builder{}
-	return RunDarwinBootstrap(e, DarwinBootstrapOptions{})
+	return e
 }
 
 // overlayDestOf is the destination a fixture overlay file belongs to: the `skills` directory
@@ -168,12 +196,12 @@ func TestDarwinBootstrapRefusesALinkAtTheAgentsSidecarDirectory(t *testing.T) {
 	}
 	symlinkAt(t, link, evil)
 
-	err := f.boot(map[string]string{
+	second := map[string]string{
 		".codex/skills/demo/SKILL.md": "second launch",
 		".codex/AGENTS.md":            "second launch",
-	})
-	if err == nil || !strings.Contains(err.Error(), "install_home_overlay") ||
-		!strings.Contains(err.Error(), link) {
+	}
+	requireLayoutStop(t, f.boot(second))
+	if err := f.installOverlay(second); err == nil || !strings.Contains(err.Error(), link) {
 		t.Fatalf("the overlay step did not refuse the link at %s: %v", link, err)
 	}
 	assertAbsent(t, filepath.Join(evil, "skills"),
@@ -208,12 +236,13 @@ func TestDarwinBootstrapRefusesASidecarLinkThatStaysInsideTheSidecar(t *testing.
 	}
 	symlinkAt(t, link, elsewhere)
 
-	err := f.boot(map[string]string{
+	second := map[string]string{
 		".codex/skills/demo/SKILL.md": "second launch",
 		".codex/AGENTS.md":            "second launch",
-	})
-	if err == nil || !strings.Contains(err.Error(), "install_home_overlay") {
-		t.Fatalf("the overlay step did not refuse the link at %s: %v", link, err)
+	}
+	requireLayoutStop(t, f.boot(second))
+	if err := f.installOverlay(second); err == nil {
+		t.Fatalf("the overlay step did not refuse the link at %s", link)
 	}
 	assertAbsent(t, filepath.Join(elsewhere, "skills"),
 		"the skills were delivered through a sidecar link the layout did not lay")
@@ -344,9 +373,9 @@ func TestDarwinBootstrapRefusesALinkAboveTheSidecar(t *testing.T) {
 			}
 			symlinkAt(t, link, evil)
 
-			err := f.boot(map[string]string{".claude/skills/second/SKILL.md": "second"})
-			if err == nil || !strings.Contains(err.Error(), "install_home_overlay") ||
-				!strings.Contains(err.Error(), link) {
+			second := map[string]string{".claude/skills/second/SKILL.md": "second"}
+			requireLayoutStop(t, f.boot(second))
+			if err := f.installOverlay(second); err == nil || !strings.Contains(err.Error(), link) {
 				t.Fatalf("the overlay step did not refuse the link at %s: %v", link, err)
 			}
 			var found []string
@@ -373,12 +402,14 @@ func TestDarwinBootstrapOverlayLeavesAPathTheLayoutRefusedAlone(t *testing.T) {
 	keep := filepath.Join(f.home, ".claude", "projects", "old.jsonl")
 	writeTreeFile(t, keep, "a previous era's transcript")
 
-	err := f.boot(map[string]string{".claude/skills/demo/SKILL.md": "delivered"})
+	overlay := map[string]string{".claude/skills/demo/SKILL.md": "delivered"}
+	err := f.boot(overlay)
 	if err == nil || !offers(t, err.Error(), "sudo", "rm", "-rf", f.home) {
 		t.Fatalf("the layout did not refuse the real ~/.claude: %v", err)
 	}
-	if !strings.Contains(err.Error(), "install_home_overlay") {
-		t.Errorf("the overlay step did not report that it delivered nothing: %v", err)
+	requireLayoutStop(t, err)
+	if err := f.installOverlay(overlay); err == nil {
+		t.Errorf("the overlay step, run alone, did not report that it delivered nothing")
 	}
 	if _, serr := os.Stat(keep); serr != nil {
 		t.Errorf("the overlay deleted the directory the layout refused to touch: %v", serr)

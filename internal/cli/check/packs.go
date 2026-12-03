@@ -490,6 +490,12 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 	for _, n := range packload.ExpectsNotes(loaded, loaded) {
 		r.warn(n.Msg, n.Fix)
 	}
+	// A path-addressed `files` destination inside a folder a known, unselected pack keeps its
+	// state in (FS-D8, docs/design/pack-files-for-agent-state.md §6). A WARNING: the launch
+	// delivers it and goes on; the next step is the agent-addressed spelling.
+	for _, f := range packload.ForeignParentDeliveries(loaded, packload.Embedded()) {
+		r.warn(f.Line(), f.NextStep())
+	}
 
 	// If the `herdr` pack is selected, run herdr's own status + install-over-ours probe in a
 	// throwaway home (docs/design/herdr-agent-integration.md §3.3, HAI-D4).

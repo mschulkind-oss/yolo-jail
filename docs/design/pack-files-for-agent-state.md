@@ -2,21 +2,27 @@
 title: "A pack's files inside another pack's state folder — why agent-addressed delivery is the fix, and what yolo owes the case it cannot address"
 date: 2026-10-30
 status: accepted
-stage: DECIDED
-next: "Implement the three remaining slices: (1) packs/agy [[exposes]] agents slot (FS-D3, FS-D7), (2) foreign-parent warning in pack lint, check, launch and host apply (FS-D5, FS-D8), and (3) darwin_home_layout stop-the-boot (FS-D10); verify the agy /agents panel (§5.2) on a live agy install"
+stage: BUILT
+next: "The maintainer runs the §5.2 agy /agents check once on a live agy install; if it lists probe-pack, build Branch B (`as` on addressed [[files]])"
 tags: [packs, files, slots, state, macos-user, darwin-home-layout, agy, parity, happy-path]
-summary: "The maintainer's matt-agentwork pack delivered an Antigravity subagent definition by path into ~/.gemini/config/agents, a folder the agy pack owns as state. The fix on the pack side is agent-addressed delivery through an [[exposes]] slot in packs/agy (FS-D3, FS-D7) under the built FS-D6 skip-by-default rule and built [[exposes]]/to slot spelling; on the yolo side, a foreign-parent warning across lint/check/launch/apply (FS-D5, FS-D8) and stopping macos-user bootstrap after a failed darwin_home_layout (FS-D10). Slice 12a (MMP-D25) moved both macos-user modes onto per-workspace HOME with per-path occupiedWorkspaceHomeError, retiring the shared-account-home reclaim and dangling-link housekeeping (FS-D9, FS-D11)."
+summary: "The maintainer's matt-agentwork pack delivered an Antigravity subagent definition by path into ~/.gemini/config/agents, a folder the agy pack owns as state. The fix on the pack side is agent-addressed delivery through the built [[exposes]] agents slot in packs/agy (FS-D3, FS-D7) under the built FS-D6 skip-by-default rule; on the yolo side, the built foreign-parent warning across lint/check/launch/apply (FS-D5, FS-D8) and the built stop of the macos-user bootstrap after a failed darwin_home_layout (FS-D10). Slice 12a (MMP-D25) moved both macos-user modes onto per-workspace HOME with per-path occupiedWorkspaceHomeError, retiring the shared-account-home reclaim and dangling-link housekeeping (FS-D9, FS-D11)."
 vantage:
   status-chip: true
 ---
 
 # A pack's files inside another pack's state folder — why agent-addressed delivery is the fix, and what yolo owes the case it cannot address
 
-**Status:** 2026-12-03 (**DECIDED**, audited at `d6e0b8df6`).
+**Status:** 2026-12-03 (**BUILT**; every slice landed on top of `14ea6e09e`).
 - **Built:** the addressing amendment of
   [§4.2](#42-addressing-an-agent-that-is-not-here-deliver-nothing-by-default) ([FS-D6](#FS-D6),
   built 2026-11-06: `packload.AgentAudienceSkips`, disclosed by the launch, `yolo host apply` and
-  `yolo check` `[SKIP]` rows).
+  `yolo check` `[SKIP]` rows); and, built 2026-12-03, the three slices of [§15](#15-sequencing):
+  1. the `packs/agy` `[[exposes]]` `agents` slot ([FS-D3](#FS-D3), [FS-D7](#FS-D7));
+  2. the foreign-parent warning, `packload.ForeignParentDeliveries`, read by `yolo pack lint` (a
+     note), `yolo check`'s Packs section, the launch pre-flight (`warnForeignParents`, beside
+     `reportUnmatchedAudiences`) and `yolo host apply` ([FS-D5](#FS-D5), [FS-D8](#FS-D8));
+  3. the stop of the `bootDarwin` bootstrap after a failed `darwin_home_layout` (`runSteps`,
+     [FS-D10](#FS-D10)).
 - **Superseded or satisfied by sibling work since 2026-10-30:**
   - [`slots-and-contributions.md`](slots-and-contributions.md) ([SC-D1](slots-and-contributions.md#SC-D1)–[SC-D7](slots-and-contributions.md#SC-D7), built 2026-12-02) replaced `[[files]] agent = ...` / `agents = [...]` with `[[exposes]]` slots (`accepts = "tree"`) addressed by `[[files]] to = "<agent>/<slot>"` (legacy `agents` still decodes; `FS-D6` covers both `to` and `agents`).
   - [`macos-user-model-plan.md`](macos-user-model-plan.md) slice 12a ([MMP-D25](macos-user-model-plan.md#MMP-D25), built 2026-11) moved **both** `seatbelt-self` and `seatbelt-yolo-account` onto per-workspace `HOME = <workspace>/.yolo/home` (`DeriveDarwinWorkspaceHome`), where workspace-scope `[[state]]` dirs are real directories rather than symlinks from `/Users/_yolojail`, and `occupiedWorkspaceHomeError` already prints per-path `sudo rm` / `sudo rm -rf` remedies (satisfying [FS-D4](#FS-D4) for every live launch). Legacy `DeriveDarwinHomeLayout` / `occupiedLayoutError` is dead in production and slated for deletion in slice 13.
@@ -24,10 +30,11 @@ vantage:
   [FS-D7](#FS-D7), [OQ-FS2](#OQ-FS2) → [FS-D8](#FS-D8), [OQ-FS3](#OQ-FS3) → [FS-D9](#FS-D9),
   [OQ-FS4](#OQ-FS4) → [FS-D10](#FS-D10), and [OQ-FS5](#OQ-FS5) → [FS-D11](#FS-D11). The
   maintainer's own words appear only in [FS-D1](#FS-D1) and [FS-D6](#FS-D6).
-- **Remaining to build (3 slices):**
-  1. `packs/agy` `[[exposes]]` `agents` slot ([FS-D3](#FS-D3), [FS-D7](#FS-D7));
-  2. foreign-parent warning in `yolo pack lint`, `yolo check`, launch pre-flight and `yolo host apply` ([FS-D5](#FS-D5), [FS-D8](#FS-D8));
-  3. stopping the `bootDarwin` bootstrap when `darwin_home_layout` fails ([FS-D10](#FS-D10)).
+- **One shipped exception:** `muse-planner` delivers a pi-subagents definition and its wrapper
+  through `home/` into `~/.pi/agent`, the shipped pi pack's state folder, with no `when_pack` gate
+  (a `home/` file cannot carry one) and no pi slot for subagent definitions. The warning names it
+  whenever pi is unselected, and `TestNoShippedPackDeliversFilesIntoAnotherShippedPacksState` lists
+  it as the one known exception, failing if another shipped pack adopts the shape.
 - **Unmeasured:** the Antigravity discovery layout in [§5.1](#51-what-agy-reads-and-what-nobody-has-measured)
   was read from Google's CLI docs on 2026-10-30; a live `agy` `/agents` check ([§5.2](#52-the-one-check-that-settles-it-and-who-runs-it))
   either confirms Branch A or triggers the Branch B (`as`) follow-up.
@@ -36,7 +43,8 @@ vantage:
 > `[[state]]` is addressing an agent by a path it does not own, and every defect in the
 > 2026-10-30 Mac run followed from that one shape. yolo already has the right spelling —
 > `files` addressed to an agent's slot (`to = "agy/agents"`), landing in an `[[exposes]]` slot the
-> agent's pack declares — and the agy pack is the one agent pack with no such slot. The rest of
+> agent's pack declares — and the agy pack was the one agent pack with no such slot until this
+> design gave it one. The rest of
 > this design is what yolo owes the shape it cannot forbid: say it before it costs anything, and
 > stop writing once a macos-user layout has failed (slice 12a already gave live launches per-path
 > layout refusals and per-workspace `HOME`).
@@ -125,8 +133,8 @@ the jail's mount planner (`packFilesTargets`, [`packfiles.go`](../../internal/cl
 ([`hostsessionhome.go`](../../internal/cli/hostsessionhome.go)). A slot may `register` each landing
 in a list inside one of its own pack's config surfaces and may name the top-level entries it
 `expects`, warned about and never refused ([`filesregister.go`](../../internal/packdecl/filesregister.go)).
-`packs/pi` is the one tree slot in the tree (`[[exposes]] name = "packages", accepts = "tree", into = ".pi/agent/yolo-packs"`,
-registering into `/packages`).
+Two shipped tree slots exist: `packs/pi`'s (`[[exposes]] name = "packages", accepts = "tree", into = ".pi/agent/yolo-packs"`,
+registering into `/packages`) and `packs/agy`'s `agents` slot ([§5.3](#53-the-slot-in-each-branch)).
 
 Addressing severities are governed by [FS-D6](#FS-D6) (built 2026-11-06) and
 [SC-D6](slots-and-contributions.md#SC-D6) (built 2026-12-02): an `<agent>` name (in `to` or
@@ -182,7 +190,8 @@ table (`runSteps`). The overlay install honors the same rule per destination.
   `briefing` and `skills` (`project_dirs = [".agents/skills"]`), config surfaces under
   `~/.gemini/antigravity-cli/`, autonomy, `[[state]] at = ".gemini"`, a machine-scope
   `.gemini-shared-credentials` and the hook that links the OAuth token into it
-  ([`pack.toml`](../../packs/agy/pack.toml)). **No `[[exposes]]` slot for agent definitions.**
+  ([`pack.toml`](../../packs/agy/pack.toml)), and — built with this design — the `agents` tree
+  slot for agent definitions ([§5.3](#53-the-slot-in-each-branch)).
 - **`matt-agentwork`** (the maintainer's, outside this tree) ships five skills and one
   path-addressed `files` contribution, `from: files/gemini/config/agents` into
   `.gemini/config/agents`, holding `design-research.md`: frontmatter `subagent: true`,
@@ -434,7 +443,12 @@ user's `packs`. That set is not every pack a user could select ([FS-D6](#FS-D6))
 covers only the packs yolo can see, and says nothing about the rest. It is no breach of [`OQ-BH14`](../reference/jail-home.md#oq-bh14): it
 reserves nothing and refuses nothing. It names an unselected pack in *advice*, as
 `config.UseProfileCLINames` and `packload.AgentAudienceSkips` already do, and the remedy it names
-is the pack's spelling, not the user's config. **Settled ([FS-D8](#FS-D8), designer decision
+is the pack's spelling, not the user's config. As built, the wider vocabulary is the shipped set
+(`packload.Embedded()`): every entry in the user's `packs` is selected, since the per-workspace
+`off` switch is not built ([§4.2](#42-addressing-an-agent-that-is-not-here-deliver-nothing-by-default)),
+so no configured pack is ever the unselected owner. A `files` entry gated with `when_pack` on a
+pack the set does not select delivers nothing and is not read (the shipped `herdr` pack's hook
+scripts into each agent's folder are this case). **Settled ([FS-D8](#FS-D8), designer decision
 2026-12-03, reversible by the owner):** keep the narrow rule (Option A — warn only where a known
 unselected pack declares the dot-directory as `[[state]]`), rejecting both the broad rule
 (Option B, permanent noise on unclaimed dot-dirs) and a refusal (Option C, breaks valid host
@@ -524,13 +538,12 @@ as `Warning:` on stderr, and `yolo host apply` beside its report):
 
 ```text
   [WARN] pack matt-agentwork: files into ~/.gemini/config/agents lands inside ~/.gemini, where the agy pack keeps its state, and agy is not selected
-       -> Address the agent's slot instead; the files then land in agy's own folder when agy is selected, and nowhere when it is not. In that [[files]] entry of the pack's manifest, replace the into line with:
-            to = "agy/agents"
-          then: yolo check
+       -> Address the agent's slot instead; the files then land in agy's own folder when agy is selected, and nowhere when it is not. In that [[files]] entry of the pack's manifest, replace the into line with to = "agy/agents", then run yolo check
 ```
 
-(When the owning pack exposes no tree slot, the `->` line names the owning pack and says it keeps
-its state there rather than fabricating a `to = "<agent>/<slot>"` target.)
+(When no tree slot of the owning pack holds the destination, the `->` line fabricates no
+`to = "<agent>/<slot>"` target; it reads `The agy pack keeps its state in ~/.gemini: select it
+where this pack runs (yolo pack add agy), or have pack matt-agentwork deliver outside that folder`.)
 
 **`yolo check`, Packs section — a skipped audience** ([§4.2](#42-addressing-an-agent-that-is-not-here-deliver-nothing-by-default),
 built as `FS-D6`; the launch prints the first line in its pack disclosure):
@@ -573,14 +586,18 @@ Each is named so that deleting the production call site fails it, and each says 
 | :--- | :--- | :--- |
 | `TestAgyDeclaresAFilesSlotForAgentDefinitions` (`internal/packload`) | `packs/agy` loaded through `packload.Embedded()` declares one `[[exposes]]` tree slot `agents` at `.gemini/config/agents` expecting `agent.md` (`FS-D3`, `FS-D7`) | the slot is removed or moved |
 | `TestAnAgyAddressedTreeLandsAtBothNotches` (`internal/cli/run`, beside `filesslotparity_test.go`) | a fixture pack `[[files]] to = "agy/agents"` lands at `.gemini/config/agents/<pack>` in `packFilesTargets` and in `RenderHostFiles` after `ResolveDestinations`; nothing lands without `agy` selected (`FS-D3`, `FS-D7`) | either notch stops resolving through `SlotLanding` |
-| `TestCheckWarnsOnFilesIntoAKnownUnselectedPacksStateDir` (`internal/cli/check`) | a fixture `files` into `.probe/x`, and a second fixture with `home/.probe/x`, with a *configured but unselected* fixture declaring `[[state]] at = ".probe"`, each warn with the [§10](#10-the-messages) text; selecting that pack silences it; with no pack anywhere declaring `.probe` nothing is printed (`FS-D8`) | the check is deleted, warns on the nested case, or warns on an unclaimed dot-directory |
-| `TestLaunchWarnsOnAForeignParentDelivery` (`internal/cli/run`, plus `yolo host apply` twin in `internal/cli`) | `stagePacks` and `yolo host apply` print the same warning once, naming the unselected owning pack; the launch/apply proceeds (`FS-D8`) | the pre-flight line is deleted |
+| `TestCheckWarnsOnFilesIntoAKnownUnselectedPacksStateDir` (`internal/cli/check`) | a configured pack delivering `files` into `.gemini/config/agents` warns with the [§10](#10-the-messages) text while agy is unselected, and selecting agy silences it (`FS-D8`) | the check is deleted or warns on the nested case |
+| `TestForeignParentDeliveriesFollowTheNarrowRule` (`internal/packload`) | over a fixture owner declaring `[[state]] at = ".probe"` and a tree slot under it: a `[[files]]` entry and a `home/.probe/x` file each yield a finding (the first naming `probe/agents`, the second no address), while a `when_pack`-gated entry, the nested case and an unclaimed `.tmux` folder yield none (`FS-D8`) | the rule widens, narrows, or fabricates a slot address |
+| `TestLaunchWarnsOnAForeignParentDelivery` (`internal/cli/run`), with its `yolo host apply` twin `TestApplyHostWarnsOnAForeignParentDelivery` (`internal/cli`) | `stagePacks` and `yolo host apply` print the same warning once, naming the unselected owning pack; the launch/apply proceeds (`FS-D8`) | the pre-flight line is deleted |
 | `TestPackLintNotesAForeignParentDelivery` (`internal/cli`) | `yolo pack lint` on a pack delivering into a shipped pack's state dir prints the note naming that pack's agent slot and exits 0; into an unclaimed dot-directory it prints nothing (`FS-D8`) | the note is deleted, becomes a refusal, or fires on an unclaimed directory |
-| `TestADarwinLayoutRefusalStopsTheBoot` (`internal/entrypoint`) | `runSteps` over a synthetic table with a failing `darwin_home_layout`: no later step runs on the darwin target in either mode, every later step runs on the container target, the last line is the [§10](#10-the-messages) text (`FS-D10`) | the stop is deleted or leaks to the container boot |
-| `TestNoShippedPackDeliversFilesIntoAnotherShippedPacksState` (`internal/packload`) | over the embedded set, no path-addressed `files` destination lies under another shipped pack's `[[state]]` (`FS-D8`) | a shipped pack adopts the shape |
+| `TestADarwinLayoutRefusalStopsTheBoot` (`internal/entrypoint`) | `runSteps` over a synthetic table with a failing `darwin_home_layout`: no later step runs on the darwin target, every later step runs on the container target, a passing layout lets the darwin boot run on, the last line is the [§10](#10-the-messages) text, and the real table still names the step (`FS-D10`) | the stop is deleted, leaks to the container boot, or the step is renamed away from it |
+| `TestNoShippedPackDeliversFilesIntoAnotherShippedPacksState` (`internal/packload`) | over the embedded set, no path-addressed `files` destination lies under another shipped pack's `[[state]]`, except the listed `muse-planner` (`FS-D8`) | a shipped pack adopts the shape, or the exception stops having it |
 | `TestEveryHintedYoloCommandExists` (existing) | every `yolo …` in the new messages is a real command | a message names a verb that is not there |
 
-*(Already built: the `FS-D6` skip tests in `internal/packload/agentaudience_test.go`,
+The `darwinoverlaylinks_test.go` boots whose layout refuses now assert the stop, and drive
+`InstallHomeOverlay` directly to keep the overlay step's own link checks covered.
+
+*(Also built: the `FS-D6` skip tests in `internal/packload/agentaudience_test.go`,
 `internal/cli/run/packagentaudience_test.go`, `internal/cli/applyhostaudience_test.go`, and
 `internal/cli/check/packaudiences_test.go`; and `occupiedWorkspaceHomeError` per-path refusal tests
 in `internal/entrypoint/darwinhomelayout_test.go`. Retired under `FS-D9` and `FS-D11`: overlay
@@ -634,7 +651,9 @@ Nothing here starts `agy`. The one measurement that needs it is [§5.2](#52-the-
 ## 15. Sequencing
 
 `FS-D6` (skip-by-default addressing) and `occupiedWorkspaceHomeError` (per-path layout refusal on
-live launches under `MMP-D25`) are already built. Three small, independent slices remain:
+live launches under `MMP-D25`) were built first. The three slices below were built 2026-12-03; what
+remains is the maintainer's one [§5.2](#52-the-one-check-that-settles-it-and-who-runs-it) check
+and, if it lists `probe-pack`, Branch B:
 
 1. **The `packs/agy` `[[exposes]]` `agents` slot** ([FS-D3](#FS-D3), [FS-D7](#FS-D7)) and its
    slot-landing parity tests; after which `matt-agentwork` can switch to `to = "agy/agents"` and
@@ -662,14 +681,14 @@ None. Every open question from the 2026-10-30 draft is settled in the
 | :--- | :--- | :--- | :--- | :--- |
 | <a id="FS-D1"></a>FS-D1 | **Maintainer ruling:** the maintainer runs Argon through `agy` in every setting (host, jail, subprocess, direct) and every project, so the research child must be delivered wherever `agy` runs under yolo, on every notch and backend; a per-project `.agents/agents/` copy is rejected as the primary delivery and kept only as agy's own override. Their words: *"I use argon in agy in all scenarios, host and jail subprocess and not. not sure how this could be per-project."* | 2026-10-30 | [§4.1](#41-the-contribution) | — |
 | <a id="FS-D2"></a>FS-D2 | *Designer decision (reversible by the owner).* A path into another pack's state folder is an address, and the pack-side fix is agent-addressed `files` (`to = "<agent>/<slot>"`, legacy `agents = [...]`); a nested delivery under a *selected* pack's state stays legal on every backend. | 2026-10-30 | [§1](#1-the-verdict), [§4](#4-the-pack-side-change-address-the-agent) | — |
-| <a id="FS-D3"></a>FS-D3 | *Designer decision (reversible by the owner).* The agy `[[exposes]]` `agents` slot (`accepts = "tree"`, `into = ".gemini/config/agents"`, `expects = ["agent.md"]`) is a change to a pack yolo ships (`packs/agy/pack.toml`), so it is a yolo change. | 2026-10-30 | [§5.3](#53-the-slot-in-each-branch) | no |
+| <a id="FS-D3"></a>FS-D3 | *Designer decision (reversible by the owner).* The agy `[[exposes]]` `agents` slot (`accepts = "tree"`, `into = ".gemini/config/agents"`, `expects = ["agent.md"]`) is a change to a pack yolo ships (`packs/agy/pack.toml`), so it is a yolo change. | 2026-10-30 | [§5.3](#53-the-slot-in-each-branch) | 2026-12-03: `packs/agy/pack.toml` |
 | <a id="FS-D4"></a>FS-D4 | *Designer decision (reversible by the owner).* Layout refusals name each occupied path individually with its own removal command rather than offering a whole-account/whole-home reset. | 2026-10-30 | [§7.1](#71-name-the-path) | satisfied for all live launches by `occupiedWorkspaceHomeError` (`MMP-D25`, `internal/entrypoint/darwinhomelayout.go`) |
-| <a id="FS-D5"></a>FS-D5 | *Designer decision (reversible by the owner), refined by [FS-D8](#FS-D8) and [FS-D9](#FS-D9).* No new refusal of the foreign-parent shape on any backend; the same warning on all of them, only where a known unselected pack keeps state in the folder. | 2026-10-30 | [§6](#6-the-foreign-parent-shape-warn-where-a-pack-is-known-to-keep-state-and-nowhere-else), [§9](#9-parity-across-backends-and-notches) | no |
+| <a id="FS-D5"></a>FS-D5 | *Designer decision (reversible by the owner), refined by [FS-D8](#FS-D8) and [FS-D9](#FS-D9).* No new refusal of the foreign-parent shape on any backend; the same warning on all of them, only where a known unselected pack keeps state in the folder. | 2026-10-30 | [§6](#6-the-foreign-parent-shape-warn-where-a-pack-is-known-to-keep-state-and-nowhere-else), [§9](#9-parity-across-backends-and-notches) | 2026-12-03: `packload.ForeignParentDeliveries` |
 | <a id="FS-D6"></a><a id="OQ-FS6"></a>FS-D6 | **Maintainer ruling** on [OQ-FS6](#OQ-FS6): content addressed to an agent no selected pack provides is skipped by default, and the launch runs; there is no `if` key and no typo refusal, because yolo cannot know every pack a user could select. Their words: *"There's no way to know what packs could be selected. The premise is false. We just need to skip by default. There's no way to warn about the typo. You can't have both."* | 2026-10-31 | [§4.2](#42-addressing-an-agent-that-is-not-here-deliver-nothing-by-default) | 2026-11-06: `packload.AgentAudienceSkips`; disclosed by the launch (`discloseAudienceSkips`), `yolo host apply` (a `skipped` line) and `yolo check` (Pack audiences `[SKIP]` rows); extended to `to` by `SC-D6` (`aa5a032fb`) |
-| <a id="FS-D7"></a><a id="OQ-FS1"></a>**FS-D7 ([OQ-FS1](#OQ-FS1))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Ship the plain `[[exposes]]` `agents` slot in `packs/agy/pack.toml` first**, with no new manifest field (`accepts = "tree"`, `into = ".gemini/config/agents"`, `expects = ["agent.md"]`). The slot declaration is identical across Branches A, B, and C, Google's documented layout matches `<slot>/<pack>/agent.md`, and adding `as` or `layout = "flat"` before a live `agy` `/agents` probe proves directory-name precedence would invent schema on speculation. The manual [§5.2](#52-the-one-check-that-settles-it-and-who-runs-it) probe stays an unmeasured verification item; if it lists `probe-pack`, Branch B (`as` on addressed `[[files]]`) is the pre-specified follow-up. Rejected alternatives: **B** (`as` upfront before measurement) and **C** (assuming recursion before measurement). | 2026-12-03 | [§5.3](#53-the-slot-in-each-branch) | no |
-| <a id="FS-D8"></a><a id="OQ-FS2"></a>**FS-D8 ([OQ-FS2](#OQ-FS2))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Warn only where a known unselected pack (shipped or configured in user `packs`) declares the dot-directory as `[[state]]`** (`yolo pack lint` prints a note against shipped packs; `yolo check`, launch pre-flight `stagePacks`, and `yolo host apply` print a warning). Silent on unclaimed dot-directories (e.g. `~/.tmux/plugins`) and silent when the owning pack is selected (nested delivery). Advice-only, reserving and refusing nothing ([`OQ-BH14`](../reference/jail-home.md#oq-bh14)). Rejected alternatives: **B** (warn on any undeclared dot-folder — permanent noise on valid configs for tools yolo has no pack for) and **C** (refuse — breaks valid host configs and harmless per-launch/per-workspace deliveries, violating backend parity). | 2026-12-03 | [§6](#6-the-foreign-parent-shape-warn-where-a-pack-is-known-to-keep-state-and-nowhere-else), [§10](#10-the-messages) | no |
+| <a id="FS-D7"></a><a id="OQ-FS1"></a>**FS-D7 ([OQ-FS1](#OQ-FS1))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Ship the plain `[[exposes]]` `agents` slot in `packs/agy/pack.toml` first**, with no new manifest field (`accepts = "tree"`, `into = ".gemini/config/agents"`, `expects = ["agent.md"]`). The slot declaration is identical across Branches A, B, and C, Google's documented layout matches `<slot>/<pack>/agent.md`, and adding `as` or `layout = "flat"` before a live `agy` `/agents` probe proves directory-name precedence would invent schema on speculation. The manual [§5.2](#52-the-one-check-that-settles-it-and-who-runs-it) probe stays an unmeasured verification item; if it lists `probe-pack`, Branch B (`as` on addressed `[[files]]`) is the pre-specified follow-up. Rejected alternatives: **B** (`as` upfront before measurement) and **C** (assuming recursion before measurement). | 2026-12-03 | [§5.3](#53-the-slot-in-each-branch) | 2026-12-03: `packs/agy/pack.toml` (Branch A; [§5.2](#52-the-one-check-that-settles-it-and-who-runs-it) unmeasured) |
+| <a id="FS-D8"></a><a id="OQ-FS2"></a>**FS-D8 ([OQ-FS2](#OQ-FS2))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Warn only where a known unselected pack (shipped or configured in user `packs`) declares the dot-directory as `[[state]]`** (`yolo pack lint` prints a note against shipped packs; `yolo check`, launch pre-flight `stagePacks`, and `yolo host apply` print a warning). Silent on unclaimed dot-directories (e.g. `~/.tmux/plugins`) and silent when the owning pack is selected (nested delivery). Advice-only, reserving and refusing nothing ([`OQ-BH14`](../reference/jail-home.md#oq-bh14)). Rejected alternatives: **B** (warn on any undeclared dot-folder — permanent noise on valid configs for tools yolo has no pack for) and **C** (refuse — breaks valid host configs and harmless per-launch/per-workspace deliveries, violating backend parity). | 2026-12-03 | [§6](#6-the-foreign-parent-shape-warn-where-a-pack-is-known-to-keep-state-and-nowhere-else), [§10](#10-the-messages) | 2026-12-03: `packload.ForeignParentDeliveries`, in `yolo pack lint`, `yolo check`, `warnForeignParents` and `yolo host apply` |
 | <a id="FS-D9"></a><a id="OQ-FS3"></a>**FS-D9 ([OQ-FS3](#OQ-FS3))** | *Designer decision (2026-12-03, reversible by the owner).* **Option B — Do not add overlay top-level-directory attribution or automatic directory reclaim**; keep [`OQ-HT2`](../reference/macos-user-home-tiers.md#oq-ht2) intact with no exception. Slice 12a (`MMP-D25`) moved both `seatbelt-self` and `seatbelt-yolo-account` onto per-workspace `HOME` (`DeriveDarwinWorkspaceHome`), where workspace-scope `[[state]]` dirs are real directories rather than symlinks from `/Users/_yolojail`, eliminating the shared-account-home collision; and `occupiedWorkspaceHomeError` already gives per-path remedies. Building auto-reclaim for the retired `DeriveDarwinHomeLayout` path would be dead code deleted in slice 13. Rejected alternative: **A** (reclaim untouched overlay-created directories in the retired shared-account-home layout). | 2026-12-03 | [§6.3](#63-on-macos-user-no-overlay-top-level-dir-reclaim-fs-d9) | n/a (not built) |
-| <a id="FS-D10"></a><a id="OQ-FS4"></a>**FS-D10 ([OQ-FS4](#OQ-FS4))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Stop the `bootDarwin` bootstrap immediately when `darwin_home_layout` fails** (in both `seatbelt-self` and `seatbelt-yolo-account`), writing the layout refusal alone plus the closing line explaining why no later step ran. Narrows [A12](../reference/jail-home.md#why-its-this-way) for this one step on `bootDarwin` only; container boots are unchanged. `darwin_home_layout` is the first step that writes into `HOME`, and every later step writes into tiers it lays. Rejected alternative: **B** (continue and maintain a separate skip list of steps that write under `HOME` — fragile second list with nothing gained). | 2026-12-03 | [§7.2](#72-stop-the-boot), [§10](#10-the-messages) | no |
+| <a id="FS-D10"></a><a id="OQ-FS4"></a>**FS-D10 ([OQ-FS4](#OQ-FS4))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Stop the `bootDarwin` bootstrap immediately when `darwin_home_layout` fails** (in both `seatbelt-self` and `seatbelt-yolo-account`), writing the layout refusal alone plus the closing line explaining why no later step ran. Narrows [A12](../reference/jail-home.md#why-its-this-way) for this one step on `bootDarwin` only; container boots are unchanged. `darwin_home_layout` is the first step that writes into `HOME`, and every later step writes into tiers it lays. Rejected alternative: **B** (continue and maintain a separate skip list of steps that write under `HOME` — fragile second list with nothing gained). | 2026-12-03 | [§7.2](#72-stop-the-boot), [§10](#10-the-messages) | 2026-12-03: `runSteps` (`darwinHomeLayoutStep`, `darwinLayoutStopLine`) |
 | <a id="FS-D11"></a><a id="OQ-FS5"></a>**FS-D11 ([OQ-FS5](#OQ-FS5))** | *Designer decision (2026-12-03, reversible by the owner; constrained by built slice 12a `MMP-D25` and owner ruling [OQ-MM4](macos-user-model.md#OQ-MM4)).* **Retired / do not build `/Users/_yolojail` dangling-link housekeeping in `yolo check` or `yolo prune`.** Since slice 12a (`MMP-D25`), neither `seatbelt-self` nor `seatbelt-yolo-account` lays workspace links in `/Users/_yolojail`, and owner ruling [`OQ-MM4`](macos-user-model.md#OQ-MM4) forbids migrating, cleaning up, or announcing the old account once launches move. Rejected alternatives: **A** (`yolo check` + `yolo prune --apply` cleanup of legacy `/Users/_yolojail` links — contradicts [`OQ-MM4`](macos-user-model.md#OQ-MM4) and adds code for a retired layout) and **B** (auto-remove dangling links in the layout — unsafe for unmounted volumes and also retired). | 2026-12-03 | [§8](#8-dangling-layout-links-from-dead-workspaces) | n/a (retired) |
 
 ## Appendix: evidence, by symbol

@@ -134,6 +134,10 @@ type Env struct {
 	// genRecords are the same failures as their structured records (bootrefusal.go), which a
 	// refused boot writes beside boot.log for the host's build act to read.
 	genRecords []GenFailure
+	// bootStopped, non-empty, is why the boot stopped before running every step: the
+	// macos-user bootstrap after a failed darwin_home_layout (FS-D10). genFailuresError ends
+	// the refusal with it.
+	bootStopped string
 
 	// serviceRefusals accumulates the boot's refusals about a SERVICE this jail needs rather
 	// than about a config generator: a required in-jail daemon that did not start or publish,

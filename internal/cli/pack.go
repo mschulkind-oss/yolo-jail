@@ -948,6 +948,12 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 		pr.Printf("[yellow]⚠[/yellow] %s", richtext.Escape(w))
 	}
 	printExpectsNotes(pr, []*packload.Pack{pack})
+	// A path-addressed `files` destination inside a folder a shipped pack keeps its state in: a
+	// note, never a failure, naming that pack's agent slot when it has one (FS-D8,
+	// docs/design/pack-files-for-agent-state.md §6.2).
+	for _, f := range packload.ForeignParentDeliveries([]*packload.Pack{pack}, packload.Embedded()) {
+		pr.Printf("[yellow]ℹ[/yellow] %s", richtext.Escape(f.LintNote()))
+	}
 	// A tree shipping skills/ for one agent: a note, lint's alone (docs/reference/pack-system.md, pi packages), since
 	// giving skills to one agent is a choice and the route to every agent is the author's to take.
 	for _, n := range packload.SkillsInTreeNotes([]*packload.Pack{pack}, withShippedSlots(pack)) {

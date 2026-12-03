@@ -1076,28 +1076,6 @@ re-run. The entrypoint treats `YOLO_DARWIN_WORKSPACE` as native
 `YOLO_MACOS_USER_TMPDIR_CONTEXT` would hit the refusal. **Next step:** a Mac check, `yolo host -- true` with
 the Copilot pack selected, at main `662d9103b` or later; if it refuses, write the Linux test first.
 
-### <a id="it-dangling-layout-links"></a>🔧 **Dangling layout links left in the real account home by earlier integration runs**
-
-Before account mode kept its home per workspace (slice 12a,
-[MMP-D25](../design/macos-user-model-plan.md#MMP-D25)), each macos-user test that selected a pack with a
-state folder laid a link such as `~/.oh-omp` from `/Users/_yolojail` into its temporary `yolo-it-*`
-workspace, and nothing removed it when the workspace was deleted. On 2026-10-30 a dangling `~/.gemini`
-left by an Oct 18 run refused a real launch until the maintainer ran `sudo rm` on it. New launches no
-longer lay these links, so what remains is the old ones: `yolo check` and `yolo prune` housekeeping is
-[OQ-FS5](../design/pack-files-for-agent-state.md#OQ-FS5), and the evidence is the
-[Mac run appendix](../design/pack-files-for-agent-state.md#appendix-the-2026-10-30-mac-run).
-
-### <a id="files-into-foreign-state-dir"></a>🔧 **A pack's files under another pack's state folder lock that pack out of the account home**
-
-A `files` contribution into `.gemini/config/agents` (the maintainer's `matt-agentwork`), launched
-without `agy`, creates a real `/Users/_yolojail/.gemini`. Every later launch selecting `agy`, whose
-state folder that is, is then refused by `darwin_home_layout`, with the next step
-`sudo rm -rf /Users/_yolojail` rather than the one folder. The refused launch still writes agy's
-generated config into the real folder, and nothing warns ahead of time. The addressing amendment
-(FS-D6) is built; the refusal wording, the stop-the-boot step and the warning are designed and unbuilt
-in [`pack-files-for-agent-state.md`](../design/pack-files-for-agent-state.md)
-([evidence](../design/pack-files-for-agent-state.md#appendix-the-2026-10-30-mac-run)).
-
 ### <a id="dns-under-vpn"></a>🔧 **Pants (a static musl binary) cannot resolve `github.com` in a podman jail on a coworker's Mac under the VPN**
 
 Measured 2026-10-19 on two arm64 Macs, both on the company VPN: pants' first run bootstraps on the
