@@ -418,7 +418,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [the via route](../design/wire-bridge-gateway.md#41-how-it-is-built),
     [menus under a model list](../design/model-lists-and-pickers.md#13-build-order-and-what-done-looks-like),
     [a switch in a provider set](../design/active-provider-sets.md#9-what-done-looks-like),
-    [Copilot's config migration](../design/agent-directory-map.md#74-copilot), [a Kilo session](../design/gateway-provider-packs.md),
+    [Copilot's config migration](../design/agent-directory-map.md#74-copilot), [a Kilo session](../reference/providers.md#gateway-provider-packs-openrouter-and-kilo),
     [the restart prompt](../reference/attach-skew.md), [whether the plain agy slot delivers the agent](../design/pack-files-for-agent-state.md#52-the-one-check-that-settles-it-and-who-runs-it),
     [pi loading a pack's folder](../reference/pack-system.md#pi-packages), [host Chrome from `yolo host -- claude` and under
     macos-user](../reference/mcp-configuration.md#the-chrome-devtools-pack), [codex, opencode and pi on

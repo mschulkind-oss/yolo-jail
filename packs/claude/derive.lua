@@ -338,10 +338,10 @@ end
 -- routedSpelling returns the function that spells a provider's wire id the way claude sends it
 -- on that provider, the rule the env derive below applies to its tier pins: Kilo's bare
 -- On Kilo, bare `deepseek-` ids gain their `deepseek/` vendor prefix (Kilo's gateway catalog,
--- https://api.kilo.ai/api/gateway/models, verified 2026-09-20; docs/design/gateway-provider-packs.md
+-- https://api.kilo.ai/api/gateway/models, verified 2026-09-20; docs/reference/providers.md
 -- GP-D4), and every id gains `[1m]` when the provider's context window (the profile's, else the
 -- provider's) is 1,000,000 tokens or more, claude's own spelling for the 1M-context beta. No
--- window declared means no suffix, on Kilo too (docs/design/gateway-provider-packs.md §6). A
+-- window declared means no suffix, on Kilo too (docs/reference/providers.md GP-D4). A
 -- picker row spelled differently from the tier pins would be a second model to claude.
 local function routedSpelling(ctx, p)
   local provOpts = (type(p) == "table" and type(p.options) == "table" and p.options) or {}
@@ -1181,7 +1181,7 @@ yolo.env("claude", function(ctx)
 
   -- Kilo's gateway catalog (https://api.kilo.ai/api/gateway/models, verified 2026-09-20) spells
   -- DeepSeek ids with the `deepseek/` vendor prefix; bare `deepseek-` ids from user configs are
-  -- rewritten to match (docs/design/gateway-provider-packs.md GP-D4).
+  -- rewritten to match (docs/reference/providers.md GP-D4).
   local function normalizeKiloModel(modelId)
     if type(modelId) ~= "string" or modelId == "" then return modelId end
     if string.find(modelId, "^deepseek%-") and not string.find(modelId, "/") then
@@ -1194,7 +1194,7 @@ yolo.env("claude", function(ctx)
   local provOpts = (type(p) == "table" and type(p.options) == "table" and p.options) or {}
   -- No window declared means none is emitted, and claude keeps its own default. Kilo used to be
   -- told 1,048,576 here whatever its model, so claude on a smaller one compacted too late
-  -- (docs/design/gateway-provider-packs.md §6).
+  -- (docs/reference/providers.md GP-D4).
   local cw = profileOpts.context_window or profileOpts.max_context_tokens or provOpts.context_window or provOpts.max_context_tokens
   if cw then
     out.CLAUDE_CODE_MAX_CONTEXT_TOKENS = tostring(cw)

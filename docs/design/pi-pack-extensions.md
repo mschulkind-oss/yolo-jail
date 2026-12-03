@@ -211,7 +211,7 @@ standard, so saying so needs no parse.
 | :--- | :--- | :--- |
 | **Delivery** | YOLO — place a tree, `:ro` | **this document** |
 | **Fetch / resolve** | YOLO too, via `packsrc`'s pinned resolver | [`pi-extensions.md`](../reference/pi-extensions.md#17-the-pre-launch-refresh) |
-| **Knowledge / config** | YOLO derives | [`gateway-provider-packs.md`](gateway-provider-packs.md), `derive.lua` |
+| **Knowledge / config** | YOLO derives | [`providers.md`](../reference/providers.md#gateway-provider-packs-openrouter-and-kilo), `derive.lua` |
 
 A Pi package (`"packages": [...]` in `settings.json`) rides the **fetch** axis, and a pack can
 declare it; this document only delivers trees. Non-goals: a cross-agent plugin standard (we

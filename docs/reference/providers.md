@@ -166,6 +166,15 @@ watched running, by area:
   ([`OQ-PR7`](#oq-pr7)). MEASURED: unit tests across `internal/packdecl`, `internal/packload`, and
   `internal/entrypoint`. UNMEASURED: live agent picker sessions on a table-absent built-in provider
   or display-name-only override.
+- **Gateway provider packs (`openrouter`, `kilo`).** Their design (`gateway-provider-packs.md`,
+  deleted) graduated here on 2026-12-03, with [`OQ-GP1`](#oq-gp1)–[`OQ-GP3`](#oq-gp3) and
+  designer decision [`GP-D4`](#GP-D4) ([`OQ-GP4`](#oq-gp4), reversible by the owner) in
+  [the gateway-provider rulings](#the-gateway-provider-rulings). MEASURED: the two manifests
+  (`packs/openrouter/pack.toml`, `packs/kilo/pack.toml`), codex's credential-field binding,
+  per-agent projections, and GP-D4's Kilo normalization and context-window behavior
+  (`internal/entrypoint/providerderive_test.go`, `internal/cli/run/agentprofileenv_test.go`).
+  UNMEASURED: no live OpenRouter or Kilo session has been observed (the one recorded request is a
+  read of Kilo's model catalog on 2026-09-20).
 
 A **provider** is a place models are served from — its endpoints and wire protocols (if it has
 any), its `platform` and region, its model ids, the environment variable(s) holding its
@@ -1918,6 +1927,91 @@ UNMEASURED: no agent has been run against a live local server. Every per-agent s
 from the shipped client, which the no-agent-tests rule leaves as the evidence; the manual smoke
 turn per agent that [OQ-LM5](#oq-lm5) keeps owed is listed in the README's *Verifying* section.
 
+### Gateway provider packs: OpenRouter and Kilo
+
+OpenRouter and Kilo are opt-in, CLI-less provider packs (`packs/openrouter/pack.toml`,
+`packs/kilo/pack.toml`), not special cases in core ([OQ-GP1](#oq-gp1)). Each contributes stable
+endpoint and credential facts under `[providers.<name>]` — entering the selection namespace under
+the same name with no separate profile declaration — while shipping **no models**
+([OQ-GP2](#oq-gp2)). Both declare `model` and `pin_model` options with no default (`kilo` also
+declares `api_timeout_ms`, `context_window`, and `max_tokens`), so selecting either provider does
+not silently select or invent a model.
+
+- **`openrouter`** contributes `OPENROUTER_API_KEY`, an `openai` endpoint at
+  `https://openrouter.ai/api/v1` (`openai-responses`), and an `anthropic` endpoint at
+  `https://openrouter.ai/api`.
+- **`kilo`** contributes `KILO_API_KEY`, an `openai` endpoint at
+  `https://api.kilo.ai/api/gateway` (`openai-chat-completions`), and `needs` `wire-bridge` when
+  `claude` or `copilot` is selected. (Its former hand-written loopback `anthropic` endpoint on
+  port `8216` was eliminated when protocol resolution moved bridge addresses into
+  [`packs/wire-bridge/pack.toml`](../../packs/wire-bridge/pack.toml); Kilo shares the bridge's
+  single `openai → anthropic` adaptation, [`protocol-resolution.md`](protocol-resolution.md).)
+
+Each agent's existing provider gates determine reachability (`built-in` means the agent uses its
+own client and catalog under [OQ-3](#bi-oq-3)):
+
+| Pack | Claude | Codex | Pi | OpenCode | oh-omp | Copilot |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| OpenRouter | yes | yes | yes (built-in) | yes (built-in) | yes (built-in) | yes |
+| Kilo | yes, via bridge | no | yes | yes (built-in) | yes (built-in) | yes, via bridge |
+
+`agy` and `muse` (`packs/muse-code`) have no provider extension point and remain out of scope.
+
+**Curated model map.** Gateway catalogs change continually, so the user owns the finite map from
+stable local aliases to gateway model ids under `providers.<gateway>.models` and selects the
+provider or a named variant under `[active_provider]` (or `-p`). For a gateway provider an agent
+does not ship built in (Kilo on Pi), the map is the full selectable set; for one the agent ships
+built in (OpenRouter on Pi, OpenCode, and `oh-omp`; Kilo on OpenCode and `oh-omp`), the agent
+uses its own catalog unless the user narrows it with `only` (or adds per-model routing/variants on
+Pi). No activation writes no selection keys.
+
+```toml
+packs = ["openrouter", "kilo"]
+
+[providers.openrouter.models]
+coding = "anthropic/claude-sonnet-latest"
+reasoning = "openai/gpt-latest"
+
+[providers.openrouter.variants.coding]
+model = "coding"
+
+[providers.kilo.models]
+economy = "kilo-auto/efficient"
+
+[providers.kilo.variants.economy]
+model = "economy"
+
+[active_provider]
+pi = "openrouter/coding"
+opencode = "kilo/economy"
+```
+
+**Failure rules, literal-id fallback, and Kilo normalization ([GP-D4](#GP-D4)).**
+
+- Missing either selected pack's key follows [the credential preflight](#the-credential-preflight)
+  and refuses the launch before an agent starts.
+- An absent model map still renders the provider where the agent has a catalog. A selected profile
+  with no model writes no selection; a profile `model` option naming an explicit model id (a value
+  other than `"default"` that matches no alias in `models`) passes through as a literal id
+  ([GP-D4](#GP-D4), aligned with [OQ-ML2](../design/model-lists-and-pickers.md#16-decision-ledger)),
+  and on Kilo with an empty `models` map Pi synthesizes a `models.json` row for it. Yolo never
+  substitutes a gateway default.
+- A Kilo profile selected for Codex is inert: no undocumented Responses protocol is emitted
+  ([OQ-GP3](#oq-gp3)). Claude and Copilot reach Kilo's Chat Completions API through `wire-bridge`.
+- Model names, prices, context windows, and gateway policy are never hard-coded in core or
+  refreshed behind the user's back. Both Claude's former 1M context-window assumption (`03db787fd`,
+  which caused late compaction on smaller Kilo models) and Pi's former `1048576` branches for Kilo
+  `deepseek/` ids are removed (`TestPiDeriveHandlesKiloGatewayNormalizationAndContextWindow`,
+  `TestAssembleEmitsKiloClaudeEnv`): users declare `context_window` per model or on the
+  provider/profile, and with none declared neither agent emits a window or `[1m]` suffix.
+- **One narrow, provenance-documented rewrite stays ([GP-D4](#GP-D4)):** bare `deepseek-` model
+  ids are prefixed to `deepseek/<id>` to match Kilo's gateway catalog
+  (`https://api.kilo.ai/api/gateway/models`, verified 2026-09-20). The rewrite is shared across
+  `packs/pi/derive.lua` (`normalizeKiloModel`), `packs/claude/derive.lua` (`routedSpelling` and
+  `normalizeKiloModel`), `internal/wirebridge/request.go` (`normalizeModel` / `NormalizeModel`),
+  and `internal/wirebridged/allowlist.go` (adapter-route allowlist comparison), keeping agent
+  derives and wire-bridge allowlist matching in sync.
+
 ### Tier aliases
 
 A provider's `models` map is open vocabulary, but four names are **conventional tier aliases**
@@ -3590,6 +3684,19 @@ Implementation and designer decisions taken under [OQ-3](#bi-oq-3) and its follo
 | <a id="BI-D14"></a>BI-D14 | *Implementation decision (2026-10-29, building the maintainer's ruling: "I want the github-copilot stuff to be a pack that copilot brings in by default, but that you could include without copilot to use it directly in places like pi"; superseding [BI-D13](#BI-D13)'s declaring pack).* **`packs/copilot-auth` declares the `github-copilot` provider and `copilot` profile** (profile renamed from `github-copilot` under [OQ-PE3](#OQ-PE3)); `packs/copilot` brings it via unconditional `needs` (which also binds the `github-copilot` platform via `bindsPlatform`), and `UndeclaredProfileMessage` names the declaring shipped pack (`ShippedProfileDeclarers`) when a user selects `-p pi=copilot` without it. |
 | <a id="BI-D15"></a>BI-D15 ([OQ-4](#bi-oq-4)) | *Designer decision (2026-12-02, reversible by the owner).* **(B) — [OQ-3](#bi-oq-3)'s ban applies only to a yolo provider's catalog/endpoint row under a built-in key; it does not forbid a pack-declared model list on a built-in provider.** (1) `packs/codex-auth/pack.toml`'s one `openai-codex` list ([ML-D1](../design/model-lists-and-pickers.md#ML-D1)) stays active for agents opting into `built_in_providers.yolo_lists` (`pi`, `opencode`, `codex`; [BI-D9](#BI-D9), [BI-D11](#BI-D11)). (2) A pack's or user's `models` contribution (`add` or `only`) or Bedrock list on a built-in provider continues to reach each agent through its list/override channel (`yolo-model-lists.js`, `modelOverrides`, oh-omp scope, opencode `whitelist`) and never a shadowing catalog row ([BI-D8](#BI-D8)), consistent with [MM-D32](../design/model-lists-and-pickers.md#MM-D32), [OQ-MM1](../design/model-lists-and-pickers.md#OQ-MM1), [OQ-MM3](../design/model-lists-and-pickers.md#OQ-MM3), and [OQ-ML4](../design/model-lists-and-pickers.md#OQ-ML4). (3) yolo maintains no shipped model catalog for any third-party built-in provider. **Rejected:** (A) banning every list (contradicts [MM-D32](../design/model-lists-and-pickers.md#MM-D32), [OQ-MM1](../design/model-lists-and-pickers.md#OQ-MM1), [OQ-MM3](../design/model-lists-and-pickers.md#OQ-MM3), [OQ-ML4](../design/model-lists-and-pickers.md#OQ-ML4)); (C) override-only lists dropping `openai-codex` (strips pi's `[1m]` variants and breaks `ML-D1`/`BI-D9`/`BI-D11`). Reversible by removing `openai-codex` from `built_in_providers.yolo_lists` and the `pi/codex-models`/`opencodeCodexRow` list paths. |
 
+### The gateway-provider rulings
+
+These rows carry the `OQ-GP` / `GP-D` ids of the retired gateway-provider-packs design
+(`gateway-provider-packs.md`, graduated here 2026-12-03). Code comments and sibling docs cite
+them. Body: [Gateway provider packs: OpenRouter and Kilo](#gateway-provider-packs-openrouter-and-kilo).
+
+| Ruling | Why it holds |
+| :--- | :--- |
+| <a id="oq-gp1"></a>[OQ-GP1](#oq-gp1) — ship two packs (`openrouter`, `kilo`) rather than one generic gateway pack | Endpoint capability differs by provider (OpenRouter serves both Anthropic Messages and OpenAI Responses; Kilo serves OpenAI Chat Completions and needs `wire-bridge` for Claude and Copilot). Ruled 2026-09-15; shipped. |
+| <a id="oq-gp2"></a>[OQ-GP2](#oq-gp2) — gateway packs ship no models; users curate the finite selectable map and profiles choose defaults | Gateway catalogs change continually; shipping them would make yolo's defaults stale and expose an unchosen set in pickers. Ruled 2026-09-15; **amended 2026-09-25 by [OQ-BR3](../design/model-lists-and-pickers.md#16-decision-ledger)**: where an agent cannot fall back to its own default by yolo having no opinion, yolo picks model ids in a built-in pack (not core); where an agent can default, yolo still ships nothing, and `openrouter` and `kilo` remain model-free. Whether a pack may reshape a list is [OQ-BR12](../design/model-lists-and-pickers.md#16-decision-ledger) (the `models` kind). |
+| <a id="oq-gp3"></a>[OQ-GP3](#oq-gp3) — Kilo is Chat Completions only until a documented, verified Responses route exists; Claude and Copilot reuse `wire-bridge` | Avoids emitting an undocumented Responses route to Codex or adding a second proxy. Ruled 2026-09-15; shipped. |
+| <a id="GP-D4"></a><a id="oq-gp4"></a>[GP-D4](#GP-D4) ([OQ-GP4](#oq-gp4)) — *Designer decision (2026-12-02, reversible by the owner).* Split the Kilo special-casing in `packs/pi/derive.lua`, `packs/claude/derive.lua`, and `internal/wirebridge/request.go` | (1) Keep the literal-id fallback for every provider (aligned with [OQ-ML2](../design/model-lists-and-pickers.md#16-decision-ledger)) and Pi's synthesized `models.json` row on Kilo when `models` is empty; (2) remove Pi's hard-coded `1048576`-token context window for Kilo `deepseek/` ids (matching Claude's `03db787fd` fix; users declare `context_window` per model or on the provider/profile); (3) keep the bare `deepseek-` → `deepseek/<id>` rewrite across `packs/pi/derive.lua`, `packs/claude/derive.lua`, `internal/wirebridge/request.go`, and `internal/wirebridged/allowlist.go` with provenance comments naming Kilo's catalog (`https://api.kilo.ai/api/gateway/models`, verified 2026-09-20). Rejected: keeping Pi's hard-coded 1M window (contradicts per-model facts and `03db787fd`), or removing all three behaviors (breaks literal-id selection and existing Kilo configs/allowlist matching). Shipped. |
+
 ## Current values
 
 Verified at `d4e435a3`. The prose
@@ -3652,7 +3759,7 @@ above explains what each is for; this table is the only place the exact spelling
 | OpenRouter endpoints | `openai`: `https://openrouter.ai/api/v1` (`openai-responses`); `anthropic`: `https://openrouter.ai/api` | `packs/openrouter/pack.toml` |
 | OpenRouter credential variable | `OPENROUTER_API_KEY` | `packs/openrouter/pack.toml` |
 | Kilo endpoints | `openai`: `https://api.kilo.ai/api/gateway` (`openai-chat-completions`) — the only endpoint the manifest declares. Its hand-written `anthropic` loopback endpoint was **eliminated rather than moved** on 2026-09-18: Kilo and cerebras share the bridge's single `openai → anthropic` adaptation now, so the second loopback port Kilo used to name is declared nowhere ([`protocol-resolution.md`](protocol-resolution.md)) | `packs/kilo/pack.toml` |
-| Kilo reachability | Claude and Copilot use the wire bridge — through the adapter's composed `anthropic` address, not a Kilo-declared one; Pi and OpenCode use the direct OpenAI route; Codex has no documented Responses route and receives no entry | `packs/kilo/pack.toml`, `packs/wire-bridge/pack.toml`, `packs/{claude,codex,pi,opencode,copilot}/derive.lua` |
+| Kilo reachability | Claude and Copilot use the wire bridge — through the adapter's composed `anthropic` address, not a Kilo-declared one; Pi uses the direct OpenAI route; OpenCode and `oh-omp` use their built-in Kilo clients; Codex has no documented Responses route and receives no entry | `packs/kilo/pack.toml`, `packs/wire-bridge/pack.toml`, `packs/{claude,codex,pi,opencode,omp,copilot}/derive.lua` |
 | Kilo credential variable | `KILO_API_KEY` | `packs/kilo/pack.toml` |
 | Gateway model catalogs | Neither gateway pack declares a model or model default. The user supplies `providers.<gateway>.models`; profiles name an alias with their `model` option. | `packs/{openrouter,kilo}/pack.toml` |
 | The `codex` profile | `codex-auth`'s `openai-codex` provider with `alias = "codex"`, `pinned_endpoint = true`, and `formerly.packs = ["openai-auth"]`; `codex` needs it, and you may select `codex-auth` without `codex` | `packs/codex-auth/pack.toml` |

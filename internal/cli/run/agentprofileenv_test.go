@@ -443,7 +443,7 @@ func TestAssembleEmitsLocalLLMClaudeEnv(t *testing.T) {
 // "local" over the wire-bridge endpoint. It also pins that a Kilo launch whose profile and
 // provider declare NO context window is told none: claude's derive used to assume 1,048,576
 // for every Kilo model, so claude on a smaller one compacted too late
-// (docs/design/gateway-provider-packs.md §6). With no window, claude keeps its own default and
+// (docs/reference/providers.md GP-D4). With no window, claude keeps its own default and
 // no id gains `[1m]`. TestAssembleKiloClaudeEnvUsesDeclaredWindow pins the declared case.
 func TestAssembleEmitsKiloClaudeEnv(t *testing.T) {
 	sec := jsonx.NewOrderedMap()

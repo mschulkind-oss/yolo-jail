@@ -509,7 +509,7 @@ end
 
 -- Kilo's gateway catalog (https://api.kilo.ai/api/gateway/models, verified 2026-09-20) spells
 -- DeepSeek ids with the `deepseek/` vendor prefix; bare `deepseek-` ids from user configs are
--- rewritten to match (docs/design/gateway-provider-packs.md GP-D4).
+-- rewritten to match (docs/reference/providers.md GP-D4).
 local function normalizeKiloModel(modelId)
   if type(modelId) ~= "string" or modelId == "" then return modelId end
   if string.find(modelId, "^deepseek%-") and not string.find(modelId, "/") then

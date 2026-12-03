@@ -112,7 +112,7 @@ What a provider and a profile mean is settled in
 picker shows, and the bridge's `/v1/models`), [`mcp-configuration.md`](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles)
 (the AgentCore search proxy that shares the signer), [`agent-credentials.md`](../reference/agent-credentials.md#sso-backed-bedrock-credentials-aws-auth)
 (where the bridge's credential comes from), and
-[`gateway-provider-packs.md`](gateway-provider-packs.md) (OpenRouter and Kilo).
+[`providers.md`](../reference/providers.md#gateway-provider-packs-openrouter-and-kilo) (OpenRouter and Kilo).
 
 ---
 
@@ -1276,9 +1276,9 @@ defaults to **on**. With it on, the bridge refuses any other model id with an er
 the agent's protocol (Anthropic or OpenAI) that names the list. With it off, the list only
 shapes the pickers. The switch can bite only on the bridge path, because native traffic never
 reaches the bridge. For OpenRouter and Kilo the maps an `only`
-narrows are user-curated ([OQ-GP2](gateway-provider-packs.md#decision-ledger), as amended), and
+narrows are user-curated ([OQ-GP2](../reference/providers.md#oq-gp2), as amended), and
 Kilo already reaches claude and copilot through the bridge
-([OQ-GP3](gateway-provider-packs.md#decision-ledger)).
+([OQ-GP3](../reference/providers.md#oq-gp3)).
 
 **A rejected alternative, revisited.** The providers reference
 [rejects refusing a launch](../reference/providers.md#no-launch-time-model-id-refusal) when the

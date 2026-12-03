@@ -238,7 +238,7 @@ func TestClaudeOnAGatewayWithNoListKeepsItsMenu(t *testing.T) {
 			got = renderClaudeModels(t, packs, user, nil, gw)
 			// One row, the user's model, spelled as typed: no window is declared, so not even
 			// kilo's gains `[1m]` (claude's derive used to assume 1M for every Kilo model,
-			// docs/design/gateway-provider-packs.md §6).
+			// docs/reference/providers.md GP-D4).
 			ids := pickerIDs(t, got.settings)
 			id := ""
 			if len(ids) == 1 {

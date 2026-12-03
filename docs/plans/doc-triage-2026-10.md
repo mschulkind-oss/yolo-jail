@@ -35,8 +35,8 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 - **My opinion:** (a), in the `#/` form, plus a test that each page a message names exists under `userguide/`. A path names nothing for most users.
 - **To graduate:** this is the stub's last question. Record the ruling in [`reference/docs-website.md`](../reference/docs-website.md) and delete the stub. The roadmap link needs repointing.
 
-#### 3. Does the Kilo-specific code in the pi and claude config generators stay? ([OQ-GP4](../design/gateway-provider-packs.md#OQ-GP4))
-- **Why:** a 2026-09-16 change made both generators spot Kilo by its name or URL. They rewrite `deepseek-` model ids, assume a context window and accept an unmapped model name as a literal id. That contradicts the doc's own section 3 rule. It also causes a live bug: claude believes **every** Kilo model has a 1M-token window, so on a smaller model it compacts too late ([§6](../design/gateway-provider-packs.md#6-the-kilo-special-casing-in-the-pi-and-claude-derives)).
+#### 3. Does the Kilo-specific code in the pi and claude config generators stay? ([OQ-GP4](../reference/providers.md#oq-gp4))
+- **Why:** a 2026-09-16 change made both generators spot Kilo by its name or URL. They rewrite `deepseek-` model ids, assume a context window and accept an unmapped model name as a literal id. That contradicts the doc's own section 3 rule. It also causes a live bug: claude believes **every** Kilo model has a 1M-token window, so on a smaller model it compacts too late ([Gateway provider packs](../reference/providers.md#gateway-provider-packs-openrouter-and-kilo)).
 - **Options:** (A) split it: keep the literal-id fallback for every provider, move context windows into the user's model map, and keep the `deepseek-` rewrite only with a dated source comment, or drop it. (B) keep everything and rewrite the rules to match. (C) remove everything.
 - **My opinion:** A. The 1M-window assumption itself was removed on 2026-10-16, whatever you rule.
 - **To graduate:** amend section 3, then fold the doc into [`providers.md`](../reference/providers.md), which already covers OpenRouter.
