@@ -158,6 +158,17 @@ var configKeys = map[string]Entry{
 			"and seatbelt-yolo-account (STR-D4), naming the setup and `yolo config unset --user mise_store`"),
 		Guide: []string{"`mise_store`"},
 	},
+	"workspace_sets": {
+		PodmanLinux: honored("user-scope named sets of workspaces whose session children join " +
+			"in one store under ~/.local/share/yolo-jail/sets/<name>/ (internal/config/workspacesets.go, UHP-D32)"),
+		PodmanMac: honored("the same user-scope set store under ~/.local/share/yolo-jail/sets/<name>/ " +
+			"(internal/config/workspacesets.go, UHP-D32)"),
+		AppleContainer: honored("the same user-scope set store under ~/.local/share/yolo-jail/sets/<name>/ " +
+			"(internal/config/workspacesets.go, UHP-D32)"),
+		MacosUser: honored("the same user-scope set store under ~/.local/share/yolo-jail/sets/<name>/ " +
+			"(internal/config/workspacesets.go, UHP-D32)"),
+		Guide: []string{"`workspace_sets`"},
+	},
 	"host_files": {
 		PodmanLinux: honored("hostfiles.go stages each entry, a file source binds read-only, and " +
 			"the boot's configure_host_files step writes the destination (bootsteps.go)"),

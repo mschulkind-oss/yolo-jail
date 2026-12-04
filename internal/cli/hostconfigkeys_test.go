@@ -49,6 +49,7 @@ var undoneKeySamples = map[string]string{
 	"programs":                `{"autoprune": true}`,
 	"resources":               `{"memory": "4g"}`,
 	"workspace_readonly":      `["src"]`,
+	"workspace_sets":          `{"work": {"workspaces": ["/home/me/code/api", "/home/me/code/web"]}}`,
 	"workspace_skill_imports": `false`,
 	"writable_home_dirs":      `[".pi-lens"]`,
 }
