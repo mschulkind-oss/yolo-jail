@@ -28,10 +28,14 @@ graduations run opportunistically only when higher-milestone lanes are idle.
 Finish every currently in-flight multi-slice build so nothing lingers half-migrated, and start Go `testing.F`
 fuzzing on the Trusted Computing Base (TCB) immediately.
 
-1. [v0.22 request rulings (Req #34 and Req #25)](../design/v0.22-request-rulings.md) —
-   owner rulings needed on two queued `v0.22` requests: diverged `patch/<name>` patch-equivalence vs `PF-D99`
-   ([`OQ-R34`](../design/v0.22-request-rulings.md#OQ-R34)) and closing or scoping convergent pack `files` retirement
-   ([`OQ-R25`](../design/v0.22-request-rulings.md#OQ-R25)).
+1. **v0.22 request rulings (Req #34 and Req #25)** —
+   settled, built, and graduated into their owning references (2026-12-04): diverged `patch/<name>`
+   patch-equivalence fallback witness beside `wasRemoteTip` under `PF-D99`
+   ([`OQ-R34`](../reference/patched-forks.md#OQ-R34), landed in `f997dc71d`/`571da496f` and folded into
+   [`patched-forks.md`](../reference/patched-forks.md#PF-D99)), and convergent pack `files` retirement
+   closed as already implemented across host (`26f4706b8`), container (`8c85066b2`), and macOS-user notches
+   ([`OQ-R25`](../reference/pack-system.md#OQ-R25), folded into
+   [`pack-system.md`](../reference/pack-system.md#host-files-converge)).
 
 2. [TCB fuzzing — property-based testing of untrusted inputs and security classifiers (`FZ-D1`–`FZ-D3`)](../reference/tcb-fuzzing.md) —
    built and graduated to a reference (2026-12-04): all Phase 1 and Phase 2 `testing.F` harnesses across
