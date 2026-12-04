@@ -175,7 +175,7 @@ the entry to put in each project's local config instead.
 | The agent runs | What happens |
 |---|---|
 | `gh pr view 32`, `gh issue list`, `gh run view --log`, `gh workflow list`, `gh repo view`, `gh release list`, `gh api repos/OWNER/REPO/...` and other reads | It runs with your login, and the output comes back as if it ran in the jail |
-| `gh pr create` or `gh issue create` under a `create_pr` or `create_issue` grant, and `gh pr comment 32`, `gh pr edit 32`, `gh pr review 32 --comment`, `gh issue close 32` and other comments and edits on a PR or issue in the project's working set | It runs without asking. What the agent creates joins the working set, and a PR leaves it when it is merged. An approval (`gh pr review 32 --approve`) or a merge still asks. See [the working set](#the-working-set) |
+| `gh pr create` or `gh issue create` under a `create_pr` or `create_issue` grant, and `gh pr comment 32`, `gh pr edit 32`, `gh pr review 32 --comment`, `gh issue close 32` and other comments and edits on a PR or issue in the project's working set | It runs without asking. What the agent creates joins the working set, and an item leaves it when it is merged or closed. An approval (`gh pr review 32 --approve`) or a merge still asks. See [the working set](#the-working-set) |
 | `gh workflow run nightly.yml` on the repository's default branch, `gh run rerun <id>` of a run of that workflow on the default branch, and `gh run cancel <id>`, under a `runs` grant naming that workflow | It runs without asking. See [running a workflow](#running-a-workflow) |
 | `gh api -X POST repos/OWNER/REPO/actions/runs/<id>/approve` under an `approve_runs` grant naming the run's triggering actor, for a run from the repository itself | It runs without asking. See [approving a held run](#approving-a-held-run) |
 | `gh pr merge`, and other in-scope writes nothing above covers | A request is filed and the command waits 30 seconds for your answer; unanswered, it is refused with the ways to allow it. `yolo approve <id>` on your machine allows that exact command once; the agent then runs it again. See [one action](approvals.md#one-action-yolo-approve) |
@@ -230,8 +230,8 @@ grant as above. Standing reads are unaffected.
 
 The working set is the PRs and issues the agent may write to without asking. One joins when the
 agent creates it under a grant or an approval. A PR or issue you added with the old
-`yolo approve <id> --add`, now removed, stays in it until you revoke it. A PR leaves when it is merged (the broker checks before each write) or
-when you revoke its entry. To let the agent open PRs without asking in one project, allow the
+`yolo approve <id> --add`, now removed, stays in it until you revoke it. An item leaves when it is merged or closed (the broker checks before each write) or
+when you remove it with `yolo github working-set remove <n>` or revoke its entry. To let the agent open PRs without asking in one project, allow the
 capability on request in your user config and request it in the project:
 
 ```sh
@@ -312,33 +312,69 @@ In the jail, `type gh` shows `~/.yolo/bin/block/gh`. That is the pack's forwarde
 tool. The jail's own copy of `gh` is still there, holding no login: run it with
 `YOLO_BYPASS_SHIMS=1 gh ...`.
 
-## Coming: finer write grants
+## Finer write grants: cells and repository grants
 
-> [!NOTE]
-> **Planned, not yet available.** Nothing in this section works today beyond what
-> [the working set](#the-working-set) says. Today a write to a PR or issue the agent did not
-> create, an approval of a PR, and a merge each ask you, as the table above says.
+A grant per kind of write lives in two tables of the project's `yolo-jail.toml`:
+`[requests.github.working_set]` for the PRs and issues the agent created or was handed (its
+[working set](#the-working-set)), and `[requests.github.all]` for every other one in the
+repository. Each table takes the same six cells, `comment_prs`, `comment_issues`, `edit_prs`,
+`edit_issues`, `approve_prs` and `merge_prs`, each `true` (runs without asking, once your
+ceiling allows it and you said `y`), `"ask"` (asks here, whatever the ceiling says) or `false`
+(refused here, with nothing to approve).
 
-The next step is a grant per kind of write, in two tables of the project's `yolo-jail.toml`:
-`[requests.github.working_set]` for the PRs and issues the agent created or was handed, and
-`[requests.github.all]` for every other one in the repository. Each table takes the same keys,
-`comment_prs`, `comment_issues`, `edit_prs`, `edit_issues`, `approve_prs` and `merge_prs`, each
-`true` (runs without asking, once your ceiling allows it and you said `y`), `"ask"` (asks here,
-whatever the ceiling says) or `false` (refused here, with nothing to approve). Commenting on and
-editing what the agent created is on by default, which is what runs today. Beside them, opt-in grants for the repository itself: starting a workflow on other
-branches, approving a fork's held run, re-running and cancelling runs, drafting and publishing
-releases, labels, and project boards. The agent would ask for a PR or issue it did not create to
-join its working set with one request you answer with `yolo approve`, in place of the removed
-`yolo approve --add`.
+What ships without any line: the working set's `comment_prs`, `comment_issues`, `edit_prs` and
+`edit_issues` are `true`, so the agent comments on and edits what it created. Its `approve_prs`
+and `merge_prs`, and every cell in `all`, are absent, so those writes ask. A write on a
+working-set item reads only the `working_set` table and any other write only `all`; whatever
+`all` grants, `working_set` must grant too, or the config is refused.
 
-The agent would ask with `yolo request github working-set <number>`, and an item would leave the
-working set when it is merged or closed, or when you remove it; nothing expires. These are decided
-but not built
-([OQ-GW8 to OQ-GW10](https://github.com/mschulkind-oss/yolo-jail/blob/main/docs/design/github-write-scopes.md#decision-ledger)).
-A write on a working-set item will read only the `working_set` table and any other write only
-`all`; whatever `all` grants, `working_set` must grant too, or the config is refused; and
-`approve_prs` exists in both tables
-([GW-D57 to GW-D59](https://github.com/mschulkind-oss/yolo-jail/blob/main/docs/design/github-write-scopes.md#decision-ledger)).
+```sh
+yolo allow github on_request all.comment_issues     # on your machine: your ceiling
+yolo request github all.comment_issues              # in the project (or the jail)
+yolo request github working_set.merge_prs --ask     # a cell that asks, whatever the ceiling says
+yolo config apply                                   # on your machine, in the project: approve it
+```
+
+A bare `approve`, `merge`, `comment` or `edit` under `[requests.github]` is refused: name the table
+and the cell.
+
+### Handing an item to the working set
+
+An agent that wants to write to a PR or issue it did not create asks for it to join the working
+set. A plain `yolo approve r-<id>` on your machine adds it; `--for`, `--add` and `--remember` are
+refused on this request.
+
+```sh
+yolo request github working-set 70      # in the jail: the agent asks (also owner/repo#70)
+yolo approve r-<id>                     # on your machine: add the item
+yolo github working-set                 # on your machine: list members and how each entered
+yolo github working-set remove 70       # on your machine: take one out
+```
+
+An item leaves the working set when it is merged or closed, or when you remove it; nothing
+expires. `yolo approve --revoke w-<id>` ends an entry too.
+
+### Repository-level grants
+
+Beside the cells, opt-in grants in `[requests.github]` cover the repository itself:
+
+| Line | Lets the agent, without asking |
+|---|---|
+| `dispatch_refs = ["release/*"]` | Start a granted workflow (`runs`) on matching branches; alone it covers nothing |
+| `approve_fork_runs = ["<login>"]` | Approve a held run that login triggered from a fork |
+| `releases = ["draft"]` or `["draft", "publish"]` | Create and edit releases on a tag that already exists; a published release is public and runs release workflows |
+| `labels = true` | Create and edit labels |
+| `projects = ["acme/5"]` | Add this repository's items to project board `acme/5` and set their fields |
+
+Each needs its token in your `on_request` list, such as `yolo allow github on_request releases`,
+and the project asks with `yolo request github releases draft`.
+
+### What is refused under every grant
+
+A repository's settings, secrets, variables, deploy keys, rulesets, branch protection and
+collaborators; archive, transfer and `repo delete`; any delete, including every REST `DELETE`
+(use `gh issue edit <n> --remove-assignee <login>` or `gh pr edit <n> --remove-reviewer <login>`
+instead); and raw GraphQL. No cell or grant widens these.
 
 The whole design, with every example config and refusal message, is
 [Where the GitHub line is drawn](https://github.com/mschulkind-oss/yolo-jail/blob/main/docs/design/github-write-scopes.md).

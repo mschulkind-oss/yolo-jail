@@ -221,7 +221,7 @@ the model catalog's. The rows reach every agent through one composition
 | Source | `always` token | `on_request` tokens | Grant kinds they stand for |
 | :--- | :--- | :--- | :--- |
 | `git` | `fetch` | `push`, `new_branches`, `push_tags` | `branch`, `create-branch`, `tag` |
-| `github` | `read` | `create_pr`, `create_issue`, `runs`, `approve_runs` | `create-pr`, `create-issue`, `runs`, `approve-run` |
+| `github` | `read` | `create_pr`, `create_issue`, `runs`, `dispatch_refs`, `approve_runs`, `approve_fork_runs`, `releases`, `labels`, `projects`, and the cell tokens `working_set.<cell>` and `all.<cell>` (`comment_prs`, `comment_issues`, `edit_prs`, `edit_issues`, `approve_prs`, `merge_prs`) | `create-pr`, `create-issue`, `runs`, `dispatch-refs`, `approve-run`, `approve-fork-runs`, `releases`, `labels`, `projects`; a cell has no kind |
 
 The tokens are each broker's own declaration (`read_capability`, `kind_capabilities` in its
 `loophole.toml`), so a loophole pack with `[[grants]]` adds its own: `yolo allow journal read`,

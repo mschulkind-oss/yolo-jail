@@ -81,6 +81,10 @@ yolo allow git fetch                  # let every project's jail use your git lo
 yolo allow git on_request push        # let a project ask for it
 yolo request git push main            # a project asks, in its own config
 yolo request repos lib github.com/acme/lib   # ... for a repository beyond its own remotes
+yolo request github all.comment_issues       # a GitHub write cell (<table>.<cell>; --ask makes it ask)
+yolo request github working-set 70           # ask to hand a PR or issue to the working set
+yolo github working-set                      # on the host: list the working set
+yolo github working-set remove 70            # ... take one item out (also owner/repo#70)
 yolo active-provider claude bedrock   # which provider an agent runs on
 yolo config set <key> <value> [--user|--project|--local]   # also: config add, config unset
 yolo config migrate [--dry-run]       # convert JSONC config files to TOML, once
