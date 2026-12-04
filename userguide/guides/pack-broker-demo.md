@@ -21,7 +21,7 @@ live in the private state directory and are not printed by `start` or `inspect`.
 > proven by it. The HTTP pack is proven only up to a refused or failed send: core's HTTP executor
 > dials an HTTPS DNS origin and the fixture is plain loopback HTTP, so no HTTP call can write to the
 > fixture (real HTTP client proofs belong to
-> [`pack-brokers-http-plan.md`](../../docs/design/pack-brokers-http-plan.md)).
+> `docs/design/pack-brokers-http-plan.md`).
 
 ## Build and start
 
