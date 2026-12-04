@@ -101,8 +101,8 @@ brokers and printed by <code>yolo approve --json</code>; synthetic fixtures desc
 <div class="meta">owner baseline layout (HTML preview of the on_request script&#39;s toast) · tested: visual</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
-<div class="ttl">yolo: push 1 ref to example.test/example-org/app</div>
-<div class="body">push 1 ref to example.test/example-org/app
+<div class="ttl">yolo: push 1 ref to example.test/example-org/app (1 update that may be a force push)</div>
+<div class="body">push 1 ref to example.test/example-org/app (1 update that may be a force push)
 ref: refs/heads/agent/fix-retry</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
 </div>
@@ -170,8 +170,8 @@ refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-
 <div class="meta">owner baseline layout (HTML preview of the on_request script&#39;s toast) · tested: visual</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
-<div class="ttl">yolo: push 2 refs to example.test/example-org/app</div>
-<div class="body">push 2 refs to example.test/example-org/app
+<div class="ttl">yolo: push 2 refs to example.test/example-org/app (1 new branch, 1 update that may be a force push)</div>
+<div class="body">push 2 refs to example.test/example-org/app (1 new branch, 1 update that may be a force push)
 ref: refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1
 ref: refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
@@ -239,8 +239,8 @@ ref: refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework
 <div class="meta">owner baseline layout (HTML preview of the on_request script&#39;s toast) · tested: visual</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
-<div class="ttl">yolo: push 1 ref to example.test/example-org/app</div>
-<div class="body">push 1 ref to example.test/example-org/app
+<div class="ttl">yolo: push 1 ref to example.test/example-org/app (1 new branch)</div>
+<div class="body">push 1 ref to example.test/example-org/app (1 new branch)
 ref: refs/heads/agent/add-retry-queue</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
 </div>
@@ -307,8 +307,8 @@ ref: refs/heads/agent/add-retry-queue</div>
 <div class="meta">owner baseline layout (HTML preview of the on_request script&#39;s toast) · tested: visual</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
-<div class="ttl">yolo: push 1 ref to example.test/example-org/app</div>
-<div class="body">push 1 ref to example.test/example-org/app
+<div class="ttl">yolo: push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)</div>
+<div class="body">push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)
 ref: refs/heads/main</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
 </div>
@@ -377,9 +377,9 @@ ref: refs/heads/main</div>
 <div class="meta">owner baseline layout (HTML preview of the on_request script&#39;s toast) · tested: visual</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
-<div class="ttl">yolo: call the GitHub API on example-org/app</div>
-<div class="body">call the GitHub API on example-org/app
-title: repos/example-org/app/actions/runs/9876543210/approve</div>
+<div class="ttl">yolo: approve a workflow run in example-org/app</div>
+<div class="body">approve a workflow run in example-org/app
+title: run 9876543210, triggered by outside-contributor, head in outside-contributor/app, a fork</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
 </div>
 
@@ -446,7 +446,8 @@ title: repos/example-org/app/actions/runs/9876543210/approve</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
 <div class="ttl">yolo: write to PR example-org/app#42</div>
-<div class="body">write to PR example-org/app#42</div>
+<div class="body">write to PR example-org/app#42
+title: Thanks for the update. I re-ran the ingestion benchmarks against this branch and the p95 latency is unchanged, but the retry queue now drains in about half the ... (truncated; the whole text is in the command)</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
 </div>
 
@@ -743,7 +744,8 @@ object: builds/app/1041/manifest.json</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
 <div class="ttl">yolo: write to PR example-org/app#42</div>
-<div class="body">write to PR example-org/app#42</div>
+<div class="body">write to PR example-org/app#42
+title: Looks good to me.</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
 </div>
 
@@ -811,7 +813,8 @@ object: builds/app/1041/manifest.json</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
 <div class="ttl">yolo: write to PR example-org/app#42</div>
-<div class="body">write to PR example-org/app#42</div>
+<div class="body">write to PR example-org/app#42
+title: Looks good to me.</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
 </div>
 
@@ -863,8 +866,8 @@ object: builds/app/1041/manifest.json</div>
 <div class="meta">owner baseline layout (HTML preview of the on_request script&#39;s toast) · tested: visual</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
-<div class="ttl">yolo: push 1 ref to example.test/example-org/app</div>
-<div class="body">push 1 ref to example.test/example-org/app
+<div class="ttl">yolo: push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)</div>
+<div class="body">push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)
 ref: refs/heads/main</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
 </div>
@@ -917,8 +920,8 @@ ref: refs/heads/main</div>
 <div class="meta">owner baseline layout (HTML preview of the on_request script&#39;s toast) · tested: visual</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
-<div class="ttl">yolo: push 1 ref to example.test/example-org/app</div>
-<div class="body">push 1 ref to example.test/example-org/app
+<div class="ttl">yolo: push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)</div>
+<div class="body">push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)
 ref: refs/heads/main</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
 </div>
@@ -963,8 +966,8 @@ ref: refs/heads/main</div>
 <div class="meta">owner baseline layout (HTML preview of the on_request script&#39;s toast) · tested: visual</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
-<div class="ttl">yolo: push 1 ref to example.test/example-org/app</div>
-<div class="body">push 1 ref to example.test/example-org/app
+<div class="ttl">yolo: push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)</div>
+<div class="body">push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)
 ref: refs/heads/main</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
 </div>
@@ -1033,7 +1036,8 @@ ref: refs/heads/main</div>
 <div class="toast" role="img" aria-label="HTML preview, not a native notification">
 <div class="app">yolo · PREVIEW (HTML, not native)</div>
 <div class="ttl">yolo: write to PR example-org/app#42</div>
-<div class="body">write to PR example-org/app#42</div>
+<div class="body">write to PR example-org/app#42
+title: Looks good to me.</div>
 <div class="btns"><span>Allow once</span><span>Allow 1h</span><span>Deny</span></div>
 </div>
 

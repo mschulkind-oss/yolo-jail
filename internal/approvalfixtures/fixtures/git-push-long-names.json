@@ -36,12 +36,12 @@
     ],
     "action": "push",
     "target": "example.test/example-org/app",
-    "headline": "push 2 refs to example.test/example-org/app",
+    "headline": "push 2 refs to example.test/example-org/app (1 new branch, 1 update that may be a force push)",
     "refs": [
       "refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1",
       "refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2"
     ],
-    "description": "push 2 refs to example.test/example-org/app\nref: refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1\nref: refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2",
+    "description": "push 2 refs to example.test/example-org/app (1 new branch, 1 update that may be a force push)\nref: refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1\nref: refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2",
     "answers": [
       "once",
       "for",
@@ -50,10 +50,10 @@
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "push",
-    "YOLO_REQUEST_DESCRIPTION": "push 2 refs to example.test/example-org/app\nref: refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1\nref: refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2",
-    "YOLO_REQUEST_DESCRIPTION_MARKUP": "push 2 refs to example.test/example-org/app\nref: refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1\nref: refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2",
+    "YOLO_REQUEST_DESCRIPTION": "push 2 refs to example.test/example-org/app (1 new branch, 1 update that may be a force push)\nref: refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1\nref: refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2",
+    "YOLO_REQUEST_DESCRIPTION_MARKUP": "push 2 refs to example.test/example-org/app (1 new branch, 1 update that may be a force push)\nref: refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1\nref: refs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2",
     "YOLO_REQUEST_EXPIRES": "2026-11-09T15:00:00Z",
-    "YOLO_REQUEST_HEADLINE": "push 2 refs to example.test/example-org/app",
+    "YOLO_REQUEST_HEADLINE": "push 2 refs to example.test/example-org/app (1 new branch, 1 update that may be a force push)",
     "YOLO_REQUEST_ID": "r-4e4775af9b03e98f858319e9cbac4714",
     "YOLO_REQUEST_JAIL": "1ba5b73c",
     "YOLO_REQUEST_REFS": "refs/heads/agent/investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-investigate-flaky-integration-test-in-the-retry-queue-part-1\nrefs/heads/agent/rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-rework-the-ingestion-pipeline-backpressure-handling-part-2",

@@ -170,7 +170,14 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 		}
 	}
 	q.Digest = brokerstore.CommandDigest(q)
-	q.About = aboutOf(d.Argv, t)
+	var heldRunRead *HeldRun
+	if approval, ok := approveRunOf(d.Argv, t); ok {
+		// Best effort: a failed read leaves the description saying it could not read the run.
+		if run, err := b.readRun(decideCtx, fs, t.Repo, approval); err == nil {
+			heldRunRead = &run
+		}
+	}
+	q.About = aboutOf(d.Argv, t, heldRunRead)
 	ev.CommandDigest, ev.StdinDigest = q.Digest, q.StdinDigest
 	// run spends a grant through consume and, when one covers the command, dispatches it under
 	// the store's lock and reports its exit.

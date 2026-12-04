@@ -2,6 +2,7 @@ package ghbroker
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
@@ -23,12 +24,12 @@ func TestAboutOfNamesTheWriteFromTheClassifiersParse(t *testing.T) {
 		{[]string{"pr", "merge", "70", "--squash", "--subject", "feat: <Config> loader"},
 			brokerstore.ActionPRMerge, "PR o/r#70", "merge PR o/r#70", "feat: <Config> loader", nil},
 		{[]string{"pr", "merge", "70", "--squash"}, brokerstore.ActionPRMerge, "PR o/r#70", "merge PR o/r#70", "", nil},
-		{[]string{"pr", "comment", "5", "--body", "x"}, brokerstore.ActionPRWrite, "PR o/r#5", "write to PR o/r#5", "", nil},
+		{[]string{"pr", "comment", "5", "--body", "x"}, brokerstore.ActionPRWrite, "PR o/r#5", "write to PR o/r#5", "x", nil},
 		{[]string{"issue", "create", "--title", "t", "--body", "b"},
 			brokerstore.ActionIssueCreate, "issue creation in o/r", "create an issue in o/r", "t", nil},
-		{[]string{"issue", "comment", "42", "--body", "x"}, brokerstore.ActionIssueWrite, "issue o/r#42", "write to issue o/r#42", "", nil},
+		{[]string{"issue", "comment", "42", "--body", "x"}, brokerstore.ActionIssueWrite, "issue o/r#42", "write to issue o/r#42", "x", nil},
 		{[]string{"issue", "edit", "5", "--title", "x"}, brokerstore.ActionIssueWrite, "issue o/r#5", "write to issue o/r#5", "x", nil},
-		{[]string{"pr", "comment", "feat/x", "--body", "x"}, brokerstore.ActionPRWrite, "a PR in o/r", "write to a PR in o/r", "", nil},
+		{[]string{"pr", "comment", "feat/x", "--body", "x"}, brokerstore.ActionPRWrite, "a PR in o/r", "write to a PR in o/r", "x", nil},
 		{[]string{"workflow", "run", "nightly.yml", "--ref", "main"},
 			brokerstore.ActionWorkflowDispatch, "workflow runs on o/r", "run a workflow on o/r", "nightly.yml", []string{"main"}},
 		{[]string{"api", "-X", "POST", "repos/o/r/labels", "-f", "name=x"},
@@ -43,7 +44,7 @@ func TestAboutOfNamesTheWriteFromTheClassifiersParse(t *testing.T) {
 			t.Errorf("%v: %v", c.argv, err)
 			continue
 		}
-		got := aboutOf(d.Argv, targetOf(d.Argv, d.Repos))
+		got := aboutOf(d.Argv, targetOf(d.Argv, d.Repos), nil)
 		if got.Action != c.action || got.Target != c.target || got.Headline != c.headline || got.Title != c.title || !slices.Equal(got.Refs, c.refs) {
 			t.Errorf("%v: %+v, want %s / %s / %s / %q / %q", c.argv, got, c.action, c.target, c.headline, c.title, c.refs)
 		}
@@ -64,7 +65,7 @@ func TestAboutOfKeepsTheAgentsTextOutOfTheHeadline(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return aboutOf(d.Argv, targetOf(d.Argv, d.Repos))
+		return aboutOf(d.Argv, targetOf(d.Argv, d.Repos), nil)
 	}
 	for _, nasty := range []string{"<b>x</b> & <a href=\"http://e\">y</a>", "ma\u200bin", "\u202eevil", "a'b\"c", "&amp;"} {
 		for _, pair := range [][2]brokerstore.About{
@@ -77,5 +78,36 @@ func TestAboutOfKeepsTheAgentsTextOutOfTheHeadline(t *testing.T) {
 				t.Errorf("%q changed the safe fields: %+v, want %+v", nasty, got, plain)
 			}
 		}
+	}
+}
+
+// A comment's description carries its body, cut with a route to the whole text; a run
+// approval's names the run, its actor and whether its head is a fork; headlines stay safe.
+func TestAboutOfDescribesACommentBodyAndARunApproval(t *testing.T) {
+	a, _ := authorityFixture(t)
+	about := func(run *HeldRun, argv ...string) brokerstore.About {
+		d, _, err := a.Classify(argv, "o/r")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return aboutOf(d.Argv, targetOf(d.Argv, d.Repos), run)
+	}
+	if got := about(nil, "pr", "comment", "5", "--body", "Looks good."); got.Title != "Looks good." {
+		t.Errorf("short body: %+v", got)
+	}
+	long := about(nil, "pr", "comment", "5", "--body", strings.Repeat("word ", 100))
+	if !strings.HasSuffix(long.Title, "(truncated; the whole text is in the command)") || len([]rune(long.Title)) > commentBodyRunes+60 {
+		t.Errorf("long body: %q", long.Title)
+	}
+	const path = "repos/o/r/actions/runs/123/approve"
+	fork := about(&HeldRun{Actor: "mallory", HeadRepo: "mallory/r"}, "api", "-X", "POST", path)
+	if fork.Title != "run 123, triggered by mallory, head in mallory/r, a fork" || fork.Headline != "approve a workflow run in o/r" {
+		t.Errorf("fork: %+v", fork)
+	}
+	if own := about(&HeldRun{Actor: "alice", HeadRepo: "o/r"}, "api", "-X", "POST", path); own.Title != "run 123, triggered by alice, head in this repository" {
+		t.Errorf("own: %+v", own)
+	}
+	if unread := about(nil, "api", "-X", "POST", path); !strings.Contains(unread.Title, "could not read") {
+		t.Errorf("unread: %+v", unread)
 	}
 }

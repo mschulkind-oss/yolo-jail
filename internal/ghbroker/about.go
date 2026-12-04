@@ -2,14 +2,55 @@ package ghbroker
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 )
 
+// commentBodyRunes is how much of a comment's body a request's description carries; the rest
+// is cut, and the description says where the whole text is.
+const commentBodyRunes = 160
+
+// HeldRun is what the broker's own host read of a held workflow run says about it: who
+// triggered it and which repository its head is in. A request for a run approval is described
+// with it when the read succeeded, and without it, saying so, when it did not.
+type HeldRun = heldRun
+
+// bodyExcerpt is body cut to commentBodyRunes runes, with a route to the whole text when cut.
+// The whole body is always in the request's command (its --body argument), which `yolo approve`
+// shows.
+func bodyExcerpt(body string) string {
+	body = strings.Join(strings.Fields(body), " ")
+	r := []rune(body)
+	if len(r) <= commentBodyRunes {
+		return body
+	}
+	return string(r[:commentBodyRunes]) + "... (truncated; the whole text is in the command)"
+}
+
+// approveRunTitle is the description of a run approval: the run, who triggered it and whether
+// its head is a fork, as the broker's host read of the run says (run nil: it could not read it).
+func approveRunTitle(id, repo string, run *HeldRun) string {
+	if run == nil {
+		return "run " + id + " (the broker could not read its actor or head repository)"
+	}
+	head := "head in this repository"
+	if !strings.EqualFold(run.HeadRepo, repo) {
+		head = "head in " + run.HeadRepo + ", a fork"
+	}
+	return "run " + id + ", triggered by " + run.Actor + ", " + head
+}
+
 // RequestAbout is what the request for the canonical argv on repos does, as the broker
 // records it when it files one.
 func RequestAbout(argv, repos []string) brokerstore.About {
-	return aboutOf(argv, targetOf(argv, repos))
+	return RequestAboutRun(argv, repos, nil)
+}
+
+// RequestAboutRun is RequestAbout for a request that may be a run approval, with what the
+// broker's host read of that run said (nil when it did not or could not read it).
+func RequestAboutRun(argv, repos []string, run *HeldRun) brokerstore.About {
+	return aboutOf(argv, targetOf(argv, repos), run)
 }
 
 // aboutOf is what a GitHub write request does, for a person (brokerstore.About), read from
@@ -17,7 +58,7 @@ func RequestAbout(argv, repos []string) brokerstore.About {
 // Headline are built only from yolo's vocabulary, a ValidRepo name and a number; the title,
 // the workflow file, the API path and the dispatch ref are the agent's, and go in Title and
 // Refs alone.
-func aboutOf(argv []string, t writeTarget) brokerstore.About {
+func aboutOf(argv []string, t writeTarget, run *HeldRun) brokerstore.About {
 	repo, where := t.Repo, t.Repo
 	if !ValidRepo(repo) {
 		// targetOf names a repository only when the command names exactly one valid one.
@@ -90,13 +131,21 @@ func aboutOf(argv []string, t writeTarget) brokerstore.About {
 			a.Target = "repository-level writes to " + where
 		}
 	}
+	approval, isApproval := approveRunOf(argv, t)
 	switch {
+	case isApproval:
+		a.Headline = "approve a workflow run in " + where
+		a.Title = approveRunTitle(approval.RunID, t.Repo, run)
 	case path == "api" && len(p.positionals) > 0:
 		a.Title = p.positionals[0]
 	case path == "pr merge":
 		a.Title = last("subject")
 	default:
 		a.Title = last("title")
+		if a.Title == "" && last("body") != "" {
+			// A comment or review has no title: what it says is the content being approved.
+			a.Title = bodyExcerpt(last("body"))
+		}
 	}
 	return a
 }

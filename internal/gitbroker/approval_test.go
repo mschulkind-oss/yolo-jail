@@ -74,7 +74,7 @@ func TestAskForPushSpendsExactGrantOnce(t *testing.T) {
 		t.Fatalf("filed requests %+v", reqs)
 	}
 	// The filed request says what it does, for a notifier (pushAbout).
-	if a := reqs[0].About; a.Action != brokerstore.ActionPush || a.Headline != "push 1 ref to "+repo || len(a.Refs) != 1 || a.Refs[0] != "refs/heads/main" {
+	if a := reqs[0].About; a.Action != brokerstore.ActionPush || a.Headline != "push 1 ref to "+repo+" (1 update that may be a force push)" || len(a.Refs) != 1 || a.Refs[0] != "refs/heads/main" {
 		t.Fatalf("filed request's about %+v", a)
 	}
 

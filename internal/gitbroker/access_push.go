@@ -612,7 +612,7 @@ func (b *Broker) evaluatePush(ctx context.Context, jail, op string, p gitproto.P
 		return finish()
 	}
 	q.NeedsApproval = needs
-	q.About = pushAbout(repo, needs)
+	q.About = pushAbout(repo, p.Commands, needs)
 	gate := func(parent brokerstore.Request) (brokerstore.Policy, error) {
 		if err := ctx.Err(); err != nil {
 			return brokerstore.Policy{}, err

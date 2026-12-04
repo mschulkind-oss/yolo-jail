@@ -37,12 +37,13 @@
     "action": "pr-write",
     "target": "PR example-org/app#42",
     "headline": "write to PR example-org/app#42",
-    "description": "write to PR example-org/app#42"
+    "title": "Looks good to me.",
+    "description": "write to PR example-org/app#42\ntitle: Looks good to me."
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "pr-write",
-    "YOLO_REQUEST_DESCRIPTION": "write to PR example-org/app#42",
-    "YOLO_REQUEST_DESCRIPTION_MARKUP": "write to PR example-org/app#42",
+    "YOLO_REQUEST_DESCRIPTION": "write to PR example-org/app#42\ntitle: Looks good to me.",
+    "YOLO_REQUEST_DESCRIPTION_MARKUP": "write to PR example-org/app#42\ntitle: Looks good to me.",
     "YOLO_REQUEST_EXPIRES": "2026-11-09T15:00:00Z",
     "YOLO_REQUEST_HEADLINE": "write to PR example-org/app#42",
     "YOLO_REQUEST_ID": "r-03321b43eb2a0d027d996f475abdaff0",
@@ -53,7 +54,7 @@
     "YOLO_REQUEST_SUMMARY": "github r-03321b43eb2a0d027d996f475abdaff0: set read-write on example-org/app for jail 6527d798, to run: pr comment --repo=example-org/app '--body=[redacted]' 42 [command SHA-256 4fe8ab733e625a6c2c5eeb40fd13dfe8e0c7099b6d725e1aeeb953656f06faf1; stdin SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855]",
     "YOLO_REQUEST_SUMMARY_MARKUP": "github r-03321b43eb2a0d027d996f475abdaff0: set read-write on example-org/app for jail 6527d798, to run: pr comment --repo=example-org/app &#39;--body=[redacted]&#39; 42 [command SHA-256 4fe8ab733e625a6c2c5eeb40fd13dfe8e0c7099b6d725e1aeeb953656f06faf1; stdin SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855]",
     "YOLO_REQUEST_TARGET": "PR example-org/app#42",
-    "YOLO_REQUEST_TITLE": "",
+    "YOLO_REQUEST_TITLE": "Looks good to me.",
     "YOLO_REQUEST_WORKSPACE": "/home/dev/code/app"
   },
   "decision": {

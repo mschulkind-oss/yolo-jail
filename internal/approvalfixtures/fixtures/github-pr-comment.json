@@ -34,7 +34,8 @@
     "action": "pr-write",
     "target": "PR example-org/app#42",
     "headline": "write to PR example-org/app#42",
-    "description": "write to PR example-org/app#42",
+    "title": "Thanks for the update. I re-ran the ingestion benchmarks against this branch and the p95 latency is unchanged, but the retry queue now drains in about half the ... (truncated; the whole text is in the command)",
+    "description": "write to PR example-org/app#42\ntitle: Thanks for the update. I re-ran the ingestion benchmarks against this branch and the p95 latency is unchanged, but the retry queue now drains in about half the ... (truncated; the whole text is in the command)",
     "answers": [
       "once",
       "for",
@@ -43,8 +44,8 @@
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "pr-write",
-    "YOLO_REQUEST_DESCRIPTION": "write to PR example-org/app#42",
-    "YOLO_REQUEST_DESCRIPTION_MARKUP": "write to PR example-org/app#42",
+    "YOLO_REQUEST_DESCRIPTION": "write to PR example-org/app#42\ntitle: Thanks for the update. I re-ran the ingestion benchmarks against this branch and the p95 latency is unchanged, but the retry queue now drains in about half the ... (truncated; the whole text is in the command)",
+    "YOLO_REQUEST_DESCRIPTION_MARKUP": "write to PR example-org/app#42\ntitle: Thanks for the update. I re-ran the ingestion benchmarks against this branch and the p95 latency is unchanged, but the retry queue now drains in about half the ... (truncated; the whole text is in the command)",
     "YOLO_REQUEST_EXPIRES": "2026-11-09T15:00:00Z",
     "YOLO_REQUEST_HEADLINE": "write to PR example-org/app#42",
     "YOLO_REQUEST_ID": "r-a30b5b6701f128cda53830e0c8dd5733",
@@ -55,7 +56,7 @@
     "YOLO_REQUEST_SUMMARY": "github r-a30b5b6701f128cda53830e0c8dd5733: set read-write on example-org/app for jail 6527d798, to run: pr comment --repo=example-org/app '--body=[redacted]' 42 [command SHA-256 cd484f1328f70ebee349785c7324ad209a42af349dcf606f04e0c3825182a21f; stdin SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855]",
     "YOLO_REQUEST_SUMMARY_MARKUP": "github r-a30b5b6701f128cda53830e0c8dd5733: set read-write on example-org/app for jail 6527d798, to run: pr comment --repo=example-org/app &#39;--body=[redacted]&#39; 42 [command SHA-256 cd484f1328f70ebee349785c7324ad209a42af349dcf606f04e0c3825182a21f; stdin SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855]",
     "YOLO_REQUEST_TARGET": "PR example-org/app#42",
-    "YOLO_REQUEST_TITLE": "",
+    "YOLO_REQUEST_TITLE": "Thanks for the update. I re-ran the ingestion benchmarks against this branch and the p95 latency is unchanged, but the retry queue now drains in about half the ... (truncated; the whole text is in the command)",
     "YOLO_REQUEST_WORKSPACE": "/home/dev/code/app"
   },
   "evidence": [

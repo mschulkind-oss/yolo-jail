@@ -156,6 +156,12 @@ func (w *acWorld) gitPush(refs []acPushRef, options, needs []string) brokerstore
 // and ghbroker.RequestAbout gives the About it files (the same aboutOf window.go calls).
 func (w *acWorld) ghWrite(argv ...string) brokerstore.Request {
 	w.t.Helper()
+	return w.ghWriteRun(nil, argv...)
+}
+
+// ghWriteRun is ghWrite for a run approval, with what the broker's host read of the run said.
+func (w *acWorld) ghWriteRun(run *ghbroker.HeldRun, argv ...string) brokerstore.Request {
+	w.t.Helper()
 	d, policy, err := w.authority.Classify(argv, acGHRepo)
 	if err != nil {
 		w.t.Fatalf("classify %v: %v", argv, err)
@@ -166,7 +172,7 @@ func (w *acWorld) ghWrite(argv ...string) brokerstore.Request {
 	sum := sha256.Sum256(nil)
 	q, err := w.store.File(brokerstore.Request{Jail: paths.JailShortHash(w.sf.Container), Start: acStart, Workspace: w.sf.Workspace,
 		LaunchID: w.sf.LaunchID, Argv: d.Argv, Repo: strings.Join(d.Repos, ","), Set: d.Set, Policy: policy,
-		StdinDigest: hex.EncodeToString(sum[:]), About: ghbroker.RequestAbout(d.Argv, d.Repos)})
+		StdinDigest: hex.EncodeToString(sum[:]), About: ghbroker.RequestAboutRun(d.Argv, d.Repos, run)})
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -274,7 +280,7 @@ func acScenarios() []acScenario {
 				return acResult{"yolo approve --json", w.listed(q.ID), w.hookEnv(q), nil}
 			}},
 		{id: "git-push-force", title: "Git: force push to an existing branch", family: "git", prompt: "request", state: "pending", source: git,
-			note:  gitNote + " FINDING: the request does not say a push is forced. A push is the ref commands the client sent, each '<old> <new> <ref>' (gitproto.Command, gitbroker pushArgv); the broker never checks that <new> descends from <old>, so a force push and a fast-forward are the same request, and the headline and refs read the same.",
+			note:  gitNote + " A push is the ref commands the client sent, each '<old> <new> <ref>' (gitproto.Command, gitbroker pushArgv); the broker never sees the objects, so it cannot tell a force push from a fast-forward. The headline marks an update of an existing ref as one that may be a force push.",
 			story: "An agent rewrites the history of a branch of example-org/app and force-pushes it. The request shows the old and new ids and nothing that marks the update as non-fast-forward.",
 			capture: func(t *testing.T, w *acWorld) acResult {
 				q := w.gitPush([]acPushRef{{acIDs[0], acIDs[3], "refs/heads/agent/fix-retry"}}, nil, []string{"refs/heads/agent/fix-retry"})
@@ -289,7 +295,7 @@ func acScenarios() []acScenario {
 					[]string{"ci.variable=DEPLOY_ENVIRONMENT_OVERRIDE_FOR_THIS_PUSH_ONLY=staging-eu-west-1-canary"}, []string{a, b})
 				return acResult{"yolo approve --json", w.listed(q.ID), w.hookEnv(q), nil}
 			}},
-		{id: "github-pr-comment", title: "GitHub: comment on a PR", family: "github", note: ghNote + " The comment body is in the canonical argv (--body), so it reaches `command` whole; About carries no title for a comment, so the headline and description name only the PR.", prompt: "request", state: "pending", source: gh,
+		{id: "github-pr-comment", title: "GitHub: comment on a PR", family: "github", note: ghNote + " The comment body is in the canonical argv (--body), so it reaches `command` whole; the description carries it as the title, cut to a short excerpt with a route to the whole text (bodyExcerpt).", prompt: "request", state: "pending", source: gh,
 			story: "An agent posts a long review comment on a pull request of example-org/app.",
 			capture: func(t *testing.T, w *acWorld) acResult {
 				body := "Thanks for the update. I re-ran the ingestion benchmarks against this branch and the p95 latency is unchanged, but the retry queue now drains in about half the time. Two follow-ups before merging: the backoff constant should come from config rather than a literal, and the new test should assert the dead-letter path as well as the happy path. I have not touched either; tell me which you want me to take. " + strings.Repeat("Detail line for the benchmark table. ", 6)
@@ -302,10 +308,10 @@ func acScenarios() []acScenario {
 				q := w.ghWrite("workflow", "run", "deploy.yml", "--repo", acGHRepo, "--ref", "feature/experiment")
 				return acResult{"yolo approve --json", w.listed(q.ID), w.hookEnv(q), nil}
 			}},
-		{id: "github-approve-run", title: "GitHub: approve a workflow run", family: "github", note: ghNote + " FINDING: the request is `gh api -X POST repos/.../actions/runs/<id>/approve` and does not record whose run it is: a fork's run (which always asks) and a run of the repository itself that no approve-run grant covers file the same object, because the broker reads the run's head repository only to decide, never to describe (access.go approveRunOf, readRun).", prompt: "request", state: "pending", source: gh,
+		{id: "github-approve-run", title: "GitHub: approve a workflow run", family: "github", note: ghNote + " The request is `gh api -X POST repos/.../actions/runs/<id>/approve`; its description names the run, its triggering actor and whether its head is a fork, from the broker's own host read of the run (readRun), which the capture supplies as ghbroker.HeldRun.", prompt: "request", state: "pending", source: gh,
 			story: "A contributor's pull request waits for a workflow run to be approved, and the agent asks to approve it.",
 			capture: func(t *testing.T, w *acWorld) acResult {
-				q := w.ghWrite("api", "-X", "POST", "repos/"+acGHRepo+"/actions/runs/9876543210/approve")
+				q := w.ghWriteRun(&ghbroker.HeldRun{Actor: "outside-contributor", HeadRepo: "outside-contributor/app"}, "api", "-X", "POST", "repos/"+acGHRepo+"/actions/runs/9876543210/approve")
 				return acResult{"yolo approve --json", w.listed(q.ID), w.hookEnv(q), nil}
 			}},
 		{id: "circleci-run-list", title: "CircleCI: list a project's runs (no prompt)", family: "circleci", prompt: "none", state: "no-prompt", source: "",

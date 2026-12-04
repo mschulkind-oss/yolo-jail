@@ -38,18 +38,18 @@
     ],
     "action": "push",
     "target": "example.test/example-org/app",
-    "headline": "push 1 ref to example.test/example-org/app",
+    "headline": "push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)",
     "refs": [
       "refs/heads/main"
     ],
-    "description": "push 1 ref to example.test/example-org/app\nref: refs/heads/main"
+    "description": "push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)\nref: refs/heads/main"
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "push",
-    "YOLO_REQUEST_DESCRIPTION": "push 1 ref to example.test/example-org/app\nref: refs/heads/main",
-    "YOLO_REQUEST_DESCRIPTION_MARKUP": "push 1 ref to example.test/example-org/app\nref: refs/heads/main",
+    "YOLO_REQUEST_DESCRIPTION": "push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)\nref: refs/heads/main",
+    "YOLO_REQUEST_DESCRIPTION_MARKUP": "push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)\nref: refs/heads/main",
     "YOLO_REQUEST_EXPIRES": "2026-11-09T15:00:00Z",
-    "YOLO_REQUEST_HEADLINE": "push 1 ref to example.test/example-org/app",
+    "YOLO_REQUEST_HEADLINE": "push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)",
     "YOLO_REQUEST_ID": "r-b434c78f560449130249e63dfd01eed2",
     "YOLO_REQUEST_JAIL": "1ba5b73c",
     "YOLO_REQUEST_REFS": "refs/heads/main",

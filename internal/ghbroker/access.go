@@ -256,8 +256,12 @@ func (b *Broker) fileAsk(ctx context.Context, fs *factSession, req Request, jail
 	}
 	var actor string
 	actorRead := false
+	var heldRunRead *HeldRun
 	if approval, ok := approveRunOf(current.Argv, target); ok {
 		run, readErr := b.readRun(ctx, fs, target.Repo, approval)
+		if readErr == nil {
+			heldRunRead = &run
+		}
 		if isFactLimitErr(readErr) {
 			return "", askCoverage{}, readErr
 		}
@@ -270,7 +274,7 @@ func (b *Broker) fileAsk(ctx context.Context, fs *factSession, req Request, jail
 	sum := sha256.Sum256(req.Stdin)
 	q := brokerstore.Request{Jail: jail, Start: b.startID, Workspace: b.workspace, LaunchID: b.authority.scope.LaunchID, Launch: b.jailLaunchID(),
 		Argv: current.Argv, Repo: strings.Join(current.Repos, ","), Set: current.Set, Policy: currentPolicy,
-		StdinDigest: hex.EncodeToString(sum[:]), About: aboutOf(current.Argv, target)}
+		StdinDigest: hex.EncodeToString(sum[:]), About: aboutOf(current.Argv, target, heldRunRead)}
 	if withheld || facts.role == brokerstore.RoleWithheldWrite {
 		cell := withheldCellOf(target)
 		if len(facts.candidates) > 0 {

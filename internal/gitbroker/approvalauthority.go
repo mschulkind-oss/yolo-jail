@@ -288,7 +288,7 @@ func PushAsk(repo string, cmds []gitproto.Command, opts, needs []string) brokers
 	q := brokerstore.Request{Argv: pushArgv(cmds, opts), Repo: repo, Set: setPush, Policy: pushPolicy,
 		StdinDigest: pushStdinDigest}
 	if needs != nil {
-		q.NeedsApproval, q.About = needs, pushAbout(repo, needs)
+		q.NeedsApproval, q.About = needs, pushAbout(repo, cmds, needs)
 	}
 	return q
 }

@@ -33,11 +33,11 @@
     ],
     "action": "push",
     "target": "example.test/example-org/app",
-    "headline": "push 1 ref to example.test/example-org/app",
+    "headline": "push 1 ref to example.test/example-org/app (1 update that may be a force push)",
     "refs": [
       "refs/heads/agent/fix-retry"
     ],
-    "description": "push 1 ref to example.test/example-org/app\nref: refs/heads/agent/fix-retry",
+    "description": "push 1 ref to example.test/example-org/app (1 update that may be a force push)\nref: refs/heads/agent/fix-retry",
     "answers": [
       "once",
       "for",
@@ -46,10 +46,10 @@
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "push",
-    "YOLO_REQUEST_DESCRIPTION": "push 1 ref to example.test/example-org/app\nref: refs/heads/agent/fix-retry",
-    "YOLO_REQUEST_DESCRIPTION_MARKUP": "push 1 ref to example.test/example-org/app\nref: refs/heads/agent/fix-retry",
+    "YOLO_REQUEST_DESCRIPTION": "push 1 ref to example.test/example-org/app (1 update that may be a force push)\nref: refs/heads/agent/fix-retry",
+    "YOLO_REQUEST_DESCRIPTION_MARKUP": "push 1 ref to example.test/example-org/app (1 update that may be a force push)\nref: refs/heads/agent/fix-retry",
     "YOLO_REQUEST_EXPIRES": "2026-11-09T15:00:00Z",
-    "YOLO_REQUEST_HEADLINE": "push 1 ref to example.test/example-org/app",
+    "YOLO_REQUEST_HEADLINE": "push 1 ref to example.test/example-org/app (1 update that may be a force push)",
     "YOLO_REQUEST_ID": "r-40a4c030e6fbf1601a20e66fac13d848",
     "YOLO_REQUEST_JAIL": "1ba5b73c",
     "YOLO_REQUEST_REFS": "refs/heads/agent/fix-retry",

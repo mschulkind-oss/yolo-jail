@@ -137,7 +137,14 @@ func RefusalNextSteps() []string {
 // pushAbout is what a push request does, for a person (brokerstore.About). The headline
 // counts the refs, never names them: a ref name is the agent's text, so it goes in Refs
 // alone. The remote is named only when every character of it is safe to show unescaped.
-func pushAbout(repo string, needs []string) brokerstore.About {
+//
+// The headline also marks what the ref commands show about the refs needing approval: how many
+// create a new branch, how many update an existing ref, and how many delete one. The broker
+// never sees the objects, so it cannot tell a force push from a fast-forward: an update is
+// marked as one that may be a force push, never as a fast-forward. It also says how many other
+// refs of the same push need no approval and go through with it. The words are yolo's own and
+// the numbers are counts, so the headline stays safe in any renderer.
+func pushAbout(repo string, cmds []gitproto.Command, needs []string) brokerstore.About {
 	where := "a git remote"
 	if repo != "" && brokerstore.SafeLabel(repo) {
 		where = repo
@@ -146,7 +153,47 @@ func pushAbout(repo string, needs []string) brokerstore.About {
 	if len(needs) != 1 {
 		refs = fmt.Sprintf("%d refs", len(needs))
 	}
-	return brokerstore.About{Action: brokerstore.ActionPush, Target: where, Headline: "push " + refs + " to " + where,
+	asks := map[string]bool{}
+	for _, r := range needs {
+		asks[r] = true
+	}
+	var creates, updates, deletes, rides int
+	for _, c := range cmds {
+		switch {
+		case !asks[c.Ref]:
+			rides++
+		case c.Create():
+			creates++
+		case c.Delete():
+			deletes++
+		default:
+			updates++
+		}
+	}
+	var marks []string
+	plural := func(n int, one, many string) string {
+		if n == 1 {
+			return fmt.Sprintf("%d %s", n, one)
+		}
+		return fmt.Sprintf("%d %s", n, many)
+	}
+	if creates > 0 {
+		marks = append(marks, plural(creates, "new branch", "new branches"))
+	}
+	if updates > 0 {
+		marks = append(marks, plural(updates, "update that may be a force push", "updates that may be force pushes"))
+	}
+	if deletes > 0 {
+		marks = append(marks, plural(deletes, "deletion", "deletions"))
+	}
+	if rides > 0 {
+		marks = append(marks, plural(rides, "other ref needs no approval and goes with it", "other refs need no approval and go with it"))
+	}
+	headline := "push " + refs + " to " + where
+	if len(marks) > 0 {
+		headline += " (" + strings.Join(marks, ", ") + ")"
+	}
+	return brokerstore.About{Action: brokerstore.ActionPush, Target: where, Headline: headline,
 		Refs: slices.Clone(needs)}
 }
 
@@ -170,7 +217,7 @@ func (b *Broker) revalidate(q brokerstore.Request) (brokerstore.Policy, error) {
 func (b *Broker) askForPush(ctx context.Context, repo string, cmds []gitproto.Command, opts, needs []string, cover coverer, ev *brokeraudit.Event) (brokerstore.Grant, refusal, bool) {
 	q := b.pushRequest(repo, cmds, opts)
 	q.NeedsApproval = needs
-	q.About = pushAbout(repo, needs)
+	q.About = pushAbout(repo, cmds, needs)
 	ev.CommandDigest, ev.StdinDigest = q.Digest, q.StdinDigest
 	// A grant is held by its workspace (BB-D99), so its request may come from a jail or broker
 	// lifetime that is gone: the parent must be this workspace's, and both it, held by this
