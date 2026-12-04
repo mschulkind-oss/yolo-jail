@@ -220,8 +220,15 @@ func TestValidateConfigFencesSelectedCircleCIXDGCredentials(t *testing.T) {
 	if manifest.CallBroker == nil || len(manifest.CallBroker.CredentialPaths) < 2 {
 		t.Fatalf("selected CircleCI credential declaration absent: %+v", manifest.CallBroker)
 	}
+	// circleci-broker follows the git source's working set, so the selected git pack is
+	// part of the resolved set, as it is in a launch that selects circleci.
+	gitManifest, err := loopholedecl.LoadDir(filepath.Join("..", "..", "packs", "git", "loopholes", "git-broker"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	resolver := fenceResolver{known: map[string]LoopholeInfo{
 		"circleci-broker": {Name: "circleci-broker", HasHostDaemon: true, CallBroker: manifest.CallBroker},
+		"git-broker":      {Name: "git-broker", HasHostDaemon: true, Brokered: gitManifest.Brokered},
 	}}
 	ws, _ := filepath.EvalSymlinks(t.TempDir())
 	if err := os.Mkdir(filepath.Join(xdg, "circleci"), 0o700); err != nil {
