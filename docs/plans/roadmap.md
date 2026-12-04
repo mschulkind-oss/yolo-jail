@@ -109,12 +109,16 @@ dependency updates and startup caching predictable, and clean up surface prose a
     [keychain from a jail](../design/keychain-from-a-jail.md), and
     [native TLS under macos-user](../design/macos-native-tls.md).
 
-11. [Dependency update lifecycle, startup budgets, and caching](../design/dependency-update-lifecycle.md) —
+11. [Dependency update lifecycle, startup budgets, and caching (`DU-D1`–`DU-D8`)](../design/dependency-update-lifecycle.md#7-decision-ledger) —
     establish one predictable update matrix across `yolo`, Nix/OCI image, `mise`, pack programs/`host_floor`,
     and git packs/extensions, paired with trace-driven cold/warm startup caching building on
     [startup tracing](../design/startup-tracing.md) ([plan](../design/startup-tracing-plan.md)),
     [launcher updates per jail start](../reference/launcher-update-per-jail-start.md), and
     [host floor update cadence](../design/host-floor-update-cadence.md).
+    `dependency-update-lifecycle.md` is `DECIDED` (`DU-D1`–`DU-D8`, designer decisions settling
+    [`OQ-DU1`](../design/dependency-update-lifecycle.md#OQ-DU1)–[`OQ-DU4`](../design/dependency-update-lifecycle.md#OQ-DU4),
+    reversible by the owner): ready to build `DU-D1`–`DU-D3`, `DU-D5`, and
+    `userguide/guides/updates-and-performance.md` now, with `DU-D4`/`DU-D8` following `U7b`–`U9`.
 
 12. [Anti-slop Layer 1 — surface UX, prose, and launch logging](../design/anti-slop-and-test-overhaul.md) —
     tighten 2-minute Mac and Linux onboarding, cut verbose unconsidered launch/boot logging, and eliminate
