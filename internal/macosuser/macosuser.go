@@ -1439,6 +1439,12 @@ func LaunchArgvWithGuard(runAs RunAs, agentArgv []string, profilePath, envFile s
 	// Homebrew's. PlanInvariants pins the absence on both argvs.
 	out := runAs.Argv(true, "-i")
 	out = append(out, envPairs...)
+	// YOLO_HOST_DIR is a launch fact the bootstrap env already carries (buildBootstrapEnv); the
+	// session env file cannot, because the hydrator drops YOLO_ values from it. It is the
+	// workspace path, not a secret, so it rides the argv beside the identity words.
+	if workspace != "" {
+		out = append(out, "YOLO_HOST_DIR="+workspace)
+	}
 	if profilePath != "" {
 		out = append(out, "/usr/bin/sandbox-exec", "-f", profilePath, "--")
 	}

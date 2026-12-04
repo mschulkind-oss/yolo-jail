@@ -397,6 +397,9 @@ func SandboxArgvEnvProblems(label string, argv []string) []string {
 	// The provisioning stage's one extra pair — a fact about the stage (it must outrun the
 	// blocked-tool shims), with a literal value no user composes.
 	allowed["YOLO_BYPASS_SHIMS"] = struct{}{}
+	// The launch argv's YOLO_HOST_DIR: the workspace path, a fact about the delivery the bootstrap
+	// env already carries, never a composed or secret value.
+	allowed["YOLO_HOST_DIR"] = struct{}{}
 
 	var problems []string
 	inEnv := false
