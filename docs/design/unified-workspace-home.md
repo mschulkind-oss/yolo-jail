@@ -3,7 +3,7 @@ title: "One home per workspace, shared by every setup, with a small slice for wh
 date: 2026-11-23
 status: accepted
 stage: DECIDED
-next: "Slices 1 and 2 are built. The Mac agent runs W-UH1, W-UH4, W-UH5, W-UH6 and W-UH7 to W-UH10 against main, and W-UH2 and W-UH3 before the alias slice is built; the yolo-account gate opens only on W-UH4"
+next: "Slices 1 and 2 are built and the yolo-account gate is open (W-UH4 passed in substance on 2026-12-02). The Mac agent re-runs W-UH1, W-UH8, W-UH9 and W-UH10 against main, runs W-UH6, and runs W-UH2 and W-UH3 before the alias slice is built"
 tags: [design, setups, home, sessions, concurrency, migration, macos-user]
 summary: "Every setup of a workspace shares one unified home under .yolo for sessions, history, plugins and every other state an agent keeps; each setup keeps a small slice (installs, the files yolo generates at boot, yolo's own state) at the path it has today. A setup's state directory becomes a real directory in its slice whose children link into the unified home. One container setup plus one guest may run together; two container setups are refused; stranded and legacy homes are merged, never lost. Sessions are never shared with the host, nor across workspaces unless the owner declares a set."
 vantage:
@@ -550,7 +550,7 @@ Generated settings files stay per setup ([OQ-UH5](#OQ-UH5)); no slice moves them
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="UH-R1"></a>UH-R1 | **Switching setups keeps your sessions.** The owner: *"If you switch between container and podman. You should keep your sessions."* | 2026-11-23 | [§1](#1-what-the-owner-ruled-and-what-it-asks) | Built for container setups (slice 1) and the guest (slice 2); the Mac witnesses W-UH7 to W-UH9 are owed |
+| <a id="UH-R1"></a>UH-R1 | **Switching setups keeps your sessions.** The owner: *"If you switch between container and podman. You should keep your sessions."* | 2026-11-23 | [§1](#1-what-the-owner-ruled-and-what-it-asks) | Built for container setups (slice 1) and the guest (slice 2); W-UH5 and W-UH7 passed on 2026-12-02 ([report](../lab-reports/2026-12-02-mac-unified-home-witnesses.md)); W-UH1, W-UH8, W-UH9 and W-UH10 re-runs are owed |
 | <a id="UH-R2"></a>UH-R2 | **As close to a single home as possible.** The owner: *"I want to get as close to a single home as possible."* | 2026-11-23 | [§3](#3-the-target-model) | Built for container setups (slice 1) |
 | <a id="UH-R3"></a>UH-R3 | **Sessions are never shared between the host and jails.** The owner: *"I don't think we'd ever want to share sessions between hosts and jails. That's going too far."* | 2026-11-23 | [§10](#10-host-and-jail-never-share) | Built (slice 1): `TestHostSetupNeverReachesTheUnifiedHome`, `TestHostRendererDoesNotImportTheComposition` |
 | <a id="UH-R4"></a>UH-R4 | **Not shared across workspaces by default; declared sets are a bonus.** The owner: *"we don't want to share them between workspaces, probably. Although, if as a bonus we could declare sets of workspaces… That would be purely a bonus."* | 2026-11-23 | [§11](#11-workspace-sets-a-later-slice) | — |
@@ -558,7 +558,7 @@ Generated settings files stay per setup ([OQ-UH5](#OQ-UH5)); no slice moves them
 | <a id="UH-D1"></a>UH-D1 | **The unified home is `<workspace>/.yolo/unified-home`; the slice stays at `.yolo/setups/<name>/home`.** A design decision: a new name cannot be mistaken for the legacy `.yolo/home`, which is recognized by name, never by sniffing, and the unchanged slice path moves no install tree. | 2026-11-23 | [§2](#2-words-used-here), [§3](#3-the-target-model) | Built (slice 1): `paths.UnifiedHome` |
 | <a id="UH-D2"></a>UH-D2 | **`scope = "workspace"` means the unified home; generated paths are the slice; `scope = "machine"` is unchanged.** A design decision: no shipped manifest changes, and yolo already knows every generated path. | 2026-11-23 | [§6.1](#61-what-scope--workspace-now-means) | Built (slice 1): `stayPaths` reads each selected pack's declarations |
 | <a id="UH-D3"></a>UH-D3 | **The unified home is dotted and mirrors the in-jail path; slices keep their backend's layout.** A design decision: only links cross the boundary and they are named for the child. | 2026-11-23 | [§5.1](#51-the-dotted-and-undotted-split-settled) | Built (slice 1) |
-| <a id="UH-D4"></a>UH-D4 | **A setup reaches the unified home by links inside a composed directory,** an absolute `/workspace` target in containers and a relative target in the guest ([UHG-D2](../reference/jail-home.md#UHG-D2)); Podman binds the composed directory. A design decision: one mechanism all three backends hold, with no extra mounts. | 2026-11-23 | [§5.2](#52-composition-what-a-launch-does-to-its-own-slice) | Built for container setups (slice 1) and the guest's relative link (slice 2); the yolo account stays private until W-UH4 |
+| <a id="UH-D4"></a>UH-D4 | **A setup reaches the unified home by links inside a composed directory,** an absolute `/workspace` target in containers and a relative target in the guest ([UHG-D2](../reference/jail-home.md#UHG-D2)); Podman binds the composed directory. A design decision: one mechanism all three backends hold, with no extra mounts. | 2026-11-23 | [§5.2](#52-composition-what-a-launch-does-to-its-own-slice) | Built for container setups (slice 1) and the guest's relative link (slice 2); the yolo account joins since W-UH4 passed |
 | <a id="UH-D5"></a>UH-D5 | **At most one container setup per workspace; container plus guest allowed; same-setup attach unchanged.** The owner's UH-R5 words, built on `jailRuns` with the witness class and the project lock for every fresh launch; no lock file in `.yolo`. | 2026-11-23 | [§7.1](#71-the-rule), [§7.2](#72-where-it-runs) | Built (slices 1 and 2): `refusePeer`; a running guest does not refuse a container launch, and a guest launch composes its slice |
 | <a id="UH-D6"></a>UH-D6 | **A peer that cannot be asked refuses the launch, naming the command that settles it.** A design decision, relaxed by [OQ-UH3](#OQ-UH3) for a runtime that cannot be asked when the keeper evidence says not running. | 2026-11-23 | [§7.2](#72-where-it-runs) | Built (slice 1): `decidePeers` |
 | <a id="UH-D7"></a>UH-D7 | **A database is carved out until a measurement shows two kernels can share it.** A design decision: a SQLite store across a VM boundary has unmeasured lock behavior. | 2026-11-23 | [§6.3](#63-the-carve-out-key) | Built (slice 1): the `per_setup_state` pack key; `pi`, `copilot` and `omp` declare it |
@@ -567,7 +567,7 @@ Generated settings files stay per setup ([OQ-UH5](#OQ-UH5)); no slice moves them
 | <a id="UH-D10"></a>UH-D10 | **The guest's session names alias the container's `-workspace` entries by links in the shared store, opt-in per pack and gated on measurement.** A design decision: `/workspace` is the same on every machine and the real path is not. [OQ-UH4](#OQ-UH4) ruled the principle. | 2026-11-23 | [§8](#8-the-guests-path-to-the-workspace) | — |
 | <a id="UH-D11"></a>UH-D11 | **Host and jail are separated by construction and a test:** one path function, link targets confined to the unified home, an import test on the host renderer. | 2026-11-23 | [§10](#10-host-and-jail-never-share) | Built (slice 1) |
 | <a id="UH-D12"></a>UH-D12 | **Sets share sessions only,** through a per-pack `session_paths`, in a machine-tier store, with merge semantics. A design decision answering the owner's *"share the same sessions."* | 2026-11-23 | [§11](#11-workspace-sets-a-later-slice) | — |
-| <a id="UH-D13"></a>UH-D13 | **`seatbelt-yolo-account` joins the unified home only after W-UH4 passes;** until then it keeps a private whole state directory and says so. A design decision: its files are another user's. | 2026-11-23 | [§7.4](#74-the-yolo-account) | — |
+| <a id="UH-D13"></a>UH-D13 | **`seatbelt-yolo-account` joins the unified home only after W-UH4 passes;** until then it keeps a private whole state directory and says so. A design decision: its files are another user's. | 2026-11-23 | [§7.4](#74-the-yolo-account) | Built: W-UH4 passed in substance on 2026-12-02 and the gate is open; the W-UH10 re-run is owed |
 | <a id="UH-D14"></a>UH-D14 | **`DIR-BH1` is not in tension:** composition links selected packs only, and the unified home is never a home. | 2026-11-23 | [§6.4](#64-dir-bh1-no-tension) | Built (slice 1) |
 | <a id="UH-D15"></a>UH-D15 | **`bash_history`, `.ssh`, core `.config`, `venv-shadows` and `writable-home` stay in the slice.** A design decision: single-file bind inodes, generated content, or unknown content. | 2026-11-23 | [§4](#4-what-goes-where) | Built (slice 1) |
 | <a id="OQ-UH1"></a>[OQ-UH1](#OQ-UH1) | **A second guest is refused:** `seatbelt-self` and `seatbelt-yolo-account` never run at once in one workspace. The owner: *"A (Refuse the second)."* | 2026-11-24 | [§7.1](#71-the-rule) | — |
@@ -583,10 +583,15 @@ forward. Setup for all: a fresh workspace under `/Users/Shared/yolo/uh`, the ins
 `packs = ["claude"]`. Each reports its pasted output. Every commit is "main `<the slice's landing commit>` or later".
 
 - **W-UH1 (slice 1), sessions follow a switch.** Settles [UH-D2](#decision-ledger) and [UH-D3](#decision-ledger).
-  1. Lay a session file from Apple Container:
+  1. Lay a session file from Apple Container. Launch twice: the first launch composes no link for a directory the
+     agent creates later, and the second adopts it ([UHP-D26](unified-workspace-home-plan.md#UHP-D26)):
 
      ```text
      yolo --setup apple-container-self -- sh -c 'mkdir -p ~/.claude/projects/-workspace && echo ac > ~/.claude/projects/-workspace/w-uh1.jsonl'
+     ```
+
+     ```text
+     yolo --setup apple-container-self -- true
      ```
 
   2. Read it from Podman:
@@ -620,9 +625,9 @@ forward. Setup for all: a fresh workspace under `/Users/Shared/yolo/uh`, the ins
   laid for the guest, start `claude` once in `seatbelt-self`, run `/resume`, and report whether a container's session
   shows; clear a project and report whether the link survived. Settles the gate of [OQ-UH4](#OQ-UH4) and the `plugins`
   row of [§4](#4-what-goes-where).
-- **W-UH4 (slice 2), the yolo account and the unified home.** Settles [UH-D13](#decision-ledger). The yolo account's
-  launch is not joined until this passes, so it cannot be asked to write through `~/.claude/projects`; the check
-  writes the unified home by its absolute path instead, from each user in turn (the pair is refused together,
+- **W-UH4 (slice 2), the yolo account and the unified home.** Settles [UH-D13](#decision-ledger). Passed in substance on
+  2026-12-02 and the gate is open; kept as the account's cross-user witness. It writes the unified home by its
+  absolute path, from each user in turn (the pair is refused together,
   [OQ-UH1](#OQ-UH1), so run them in sequence). In `/Users/Shared/yolo/uh`, after one `seatbelt-self` launch has made
   `.yolo/unified-home/.claude/projects`:
 
@@ -651,7 +656,7 @@ forward. Setup for all: a fresh workspace under `/Users/Shared/yolo/uh`, the ins
   ```
 
   Expected: every command succeeds. Report each output, `ls -le .yolo/unified-home/.claude/projects`, and
-  `ls -lde .yolo/setups/seatbelt-yolo-account/home/.claude`. A pass opens the gate with a one-line commit
+  `ls -lde .yolo/setups/seatbelt-yolo-account/home/.claude`. A pass is what opened the gate
   ([UHG-D8](../reference/jail-home.md#UHG-D8)).
 - **W-UH5 (slices 1 and 2), the pairing rule.** Settles [§7.1](#71-the-rule) and [OQ-UH3](#OQ-UH3). Terminal 1:
 
@@ -696,7 +701,18 @@ forward. Setup for all: a fresh workspace under `/Users/Shared/yolo/uh`, the ins
   Expected: `s.jsonl` once under `unified-home`, and `projects` a link in the slice whose target reads
   `../../../../unified-home/.claude/projects`. Report all three outputs.
 - **W-UH8 (slice 2), a container and a guest write at once, and the second guest is refused.** Settles
-  [UHG-D11](../reference/jail-home.md#UHG-D11) and [OQ-UH1](#OQ-UH1). Terminal 1:
+  [UHG-D11](../reference/jail-home.md#UHG-D11) and [OQ-UH1](#OQ-UH1). First launch the container setup twice, so its
+  `projects` link exists ([UHP-D26](unified-workspace-home-plan.md#UHP-D26)):
+
+  ```text
+  yolo --setup podman-self -- true
+  ```
+
+  ```text
+  yolo --setup podman-self -- true
+  ```
+
+  Terminal 1:
 
   ```text
   yolo --setup podman-self -- sh -c 'for i in 1 2 3 4 5; do echo c$i >> ~/.claude/projects/c.jsonl; sleep 2; done'
@@ -735,9 +751,9 @@ forward. Setup for all: a fresh workspace under `/Users/Shared/yolo/uh`, the ins
   ```
 
   Expected: the `yoloAccountPrivateLine` message ([UHG-D12](../reference/jail-home.md#UHG-D12)) in full;
-  `~/.claude/projects`, if present, a real directory and not a link. Report the output. When W-UH4 passes, a one-line
-  commit flips `unifiedHomeJoinsYoloAccount`, and W-UH10 is re-run at that commit expecting the opposite: a link, and no
-  private-home line.
+  `~/.claude/projects`, if present, a real directory and not a link. Report the output. The gate is now open
+  (`unifiedHomeJoinsYoloAccount` is flipped), so on main the expected result is the opposite: a link, and no
+  private-home line. Re-run it to confirm.
 
 ## Appendix A. Evidence
 
