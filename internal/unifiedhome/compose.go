@@ -47,6 +47,17 @@ type ComposeStep struct {
 // Steps come back in name order; nothing is touched.
 func PlanCompose(slice, unified []Entry, generated, carved []string) []ComposeStep {
 	stays := append(append([]string(nil), generated...), carved...)
+	return planCompose(slice, unified, stays, false)
+}
+
+// PlanComposeOnly is PlanCompose inverted, for a workspace set (UHP-D33): only the named paths
+// are shared. A name equal to one is composed whole, a name that is a proper prefix of one is
+// composed recursively, and every other name is not a step at all.
+func PlanComposeOnly(slice, unified []Entry, only []string) []ComposeStep {
+	return planCompose(slice, unified, only, true)
+}
+
+func planCompose(slice, unified []Entry, stays []string, invert bool) []ComposeStep {
 	sl := make(map[string]Entry, len(slice))
 	ul := make(map[string]Entry, len(unified))
 	names := map[string]bool{}
@@ -66,6 +77,14 @@ func PlanCompose(slice, unified []Entry, generated, carved []string) []ComposeSt
 	var steps []ComposeStep
 	for _, n := range ordered {
 		exact, prefix := matchStays(n, stays)
+		if invert {
+			switch {
+			case exact:
+				exact, prefix = false, false // named: shared whole
+			case !prefix:
+				continue // not named: not the set's
+			}
+		}
 		s, inSlice := sl[n]
 		u, inUnified := ul[n]
 		switch {
@@ -132,6 +151,13 @@ type ComposeSpec struct {
 	// Generated and Carved are paths relative to the composed directory that stay real in the
 	// slice (see PlanCompose).
 	Generated, Carved []string
+	// Only, when non-empty, inverts the two lists: just these paths are composed and everything
+	// else is left alone (a workspace set's session paths, UHP-D33). Generated and Carved are
+	// then ignored.
+	Only []string
+	// NoLink adopts into the unified directory and lays no link: the join of a home that is a
+	// source, not a member (the workspace's unified home into a set's store).
+	NoLink bool
 }
 
 // ComposeReport counts what one Compose did.
@@ -205,7 +231,11 @@ func Compose(slice *os.Root, sliceDir string, unified *os.Root, unifiedDir strin
 		return ComposeReport{}, fmt.Errorf("open the unified directory %s: %w", unifiedDir, err)
 	}
 	defer unix.Close(ufd)
-	c.level(sfd, ufd, "", s.Generated, s.Carved)
+	if len(s.Only) > 0 {
+		c.level(sfd, ufd, "", s.Only, nil)
+	} else {
+		c.level(sfd, ufd, "", s.Generated, s.Carved)
+	}
 	return c.finish(), errors.Join(c.m.errs...)
 }
 
@@ -225,7 +255,11 @@ func (c *composer) level(sfd, ufd int, rel string, generated, carved []string) {
 		c.m.fail(rel, err)
 		return
 	}
-	for _, st := range PlanCompose(sl, ul, generated, carved) {
+	plan := func() []ComposeStep { return PlanCompose(sl, ul, generated, carved) }
+	if len(c.spec.Only) > 0 {
+		plan = func() []ComposeStep { return PlanComposeOnly(sl, ul, generated) }
+	}
+	for _, st := range plan() {
 		if c.stop {
 			return
 		}
@@ -284,6 +318,9 @@ func (c *composer) recurse(sfd, ufd int, rel, name, p string, generated, carved 
 }
 
 func (c *composer) link(sfd int, rel, name, p string) {
+	if c.spec.NoLink {
+		return
+	}
 	// The link sits in sliceDir (one level per component) plus one level per component of rel.
 	depth := len(strings.Split(c.sdir, "/"))
 	if rel != "" {

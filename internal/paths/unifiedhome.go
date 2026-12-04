@@ -22,3 +22,10 @@ func UnifiedHome(workspace string) string {
 func OpenUnifiedHomeRoot(workspace string) (*os.Root, error) {
 	return OpenWorkspaceStateRel(workspace, UnifiedHomeName)
 }
+
+// WorkspaceSetStore is ~/.local/share/yolo-jail/sets/<name>, the machine-tier store of a workspace
+// set's session children (UHP-D32). It is outside every workspace, so a workspace not in the set
+// cannot read it, and the host renderer never resolves it.
+func WorkspaceSetStore(name string) string {
+	return filepath.Join(GlobalStorage(), "sets", name)
+}

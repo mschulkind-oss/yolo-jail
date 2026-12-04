@@ -260,6 +260,21 @@ func (o *Options) unifyHome(cfg *jsonx.OrderedMap, wsState string, packs []*pack
 	defer own.Close()
 
 	stay := stayPaths(packs)
+	// A member of a workspace set shares its pack-declared session paths through the set's store
+	// (UHP-D33), so the workspace's unified home neither takes nor links them.
+	setName, inSet := workspaceSetFor(o.Workspace)
+	sessions := map[string][]string{}
+	if inSet {
+		if guest {
+			sessions = sessionPaths(packs)
+			for dir, rels := range sessions {
+				stay[dir] = append(stay[dir], rels...)
+			}
+		} else if len(sessionPaths(packs)) > 0 {
+			say("This workspace is in the %q workspace set, but a container setup cannot reach the set's store yet, so its "+
+				"sessions are shared with this workspace's other setups only.", setName)
+		}
+	}
 	var tally unifyTally
 	opts := unifiedhome.Options{Rename: legacyHomeRename, Laid: laidForms(o.Workspace, wsState)}
 	var failures []error
@@ -309,6 +324,17 @@ func (o *Options) unifyHome(cfg *jsonx.OrderedMap, wsState string, packs []*pack
 			say("%s", rep.DeclinedLine)
 			break
 		}
+	}
+	if len(sessions) > 0 {
+		moved, err := joinWorkspaceSet(setJoin{
+			Set: setName, Workspace: o.Workspace, Store: paths.WorkspaceSetStore(setName),
+			Unified: unified, Own: own, Sessions: sessions, FromSliceRoot: fromSliceRoot,
+			SliceDir: func(dir string) string { return sliceStateRel(rt, dir) },
+			Opts:     unifiedhome.Options{Rename: legacyHomeRename, Laid: laidForms(o.Workspace, wsState)},
+			Say:      say,
+		})
+		sliceMoved += moved
+		failures = append(failures, err)
 	}
 	if sliceMoved > 0 {
 		tally.homes++ // the launching slice is one home however many directories moved

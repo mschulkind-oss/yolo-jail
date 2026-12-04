@@ -98,3 +98,43 @@ func workspaceSetsProblems(v any) []string {
 	}
 	return out
 }
+
+// WorkspaceSetFor returns the name of the first set (in name order) of the user's `workspace_sets`
+// whose `workspaces` list names workspace, or false when none does. Paths are compared cleaned.
+// cfg is the USER-scope config: a project config never grants membership (UHP-D32).
+func WorkspaceSetFor(cfg *jsonx.OrderedMap, workspace string) (string, bool) {
+	v, ok := cfg.Get(workspaceSetsKey)
+	if !ok {
+		return "", false
+	}
+	table, ok := v.(*jsonx.OrderedMap)
+	if !ok {
+		return "", false
+	}
+	want := filepath.Clean(workspace)
+	names := append([]string(nil), table.Keys()...)
+	sort.Strings(names)
+	for _, name := range names {
+		if len(workspaceSetsProblems(singleSet(table, name))) > 0 {
+			continue
+		}
+		val, _ := table.Get(name)
+		set, _ := val.(*jsonx.OrderedMap)
+		wv, _ := set.Get(workspaceSetFieldWorkspaces)
+		list, _ := wv.([]any)
+		for _, item := range list {
+			if p, ok := item.(string); ok && filepath.Clean(p) == want {
+				return name, true
+			}
+		}
+	}
+	return "", false
+}
+
+// singleSet is a table holding only set name, so a malformed sibling never hides a good set.
+func singleSet(table *jsonx.OrderedMap, name string) *jsonx.OrderedMap {
+	one := jsonx.NewOrderedMap()
+	v, _ := table.Get(name)
+	one.Set(name, v)
+	return one
+}

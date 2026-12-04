@@ -374,3 +374,63 @@ func TestComposeAdoptingADirectoryWithAnIdenticalLinkLinksIt(t *testing.T) {
 		t.Error("an identical link was kept twice")
 	}
 }
+
+// TestComposeOnlyComposesTheSessionPathsToTheSetStore (UHP-D33): with Only, just the named paths
+// move to the set store and are linked; a sibling the pack did not name stays a real file in the
+// member, and a nested session path composes beneath a real parent directory.
+func TestComposeOnlyComposesTheSessionPathsToTheSetStore(t *testing.T) {
+	f := newCompose(t)
+	put(t, f.slice, ".tool/projects/-workspace/s.jsonl", "s")
+	put(t, f.slice, ".tool/settings.json", "{}")
+	put(t, f.slice, ".tool/agent/sessions/a.jsonl", "a")
+	put(t, f.slice, ".tool/agent/npm/pkg", "p")
+	put(t, f.unified, ".tool/projects/-workspace/other.jsonl", "o")
+	rep, err := f.run(t, ".tool", ".tool", ComposeSpec{Only: []string{"projects", "agent/sessions"}}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := linkTarget(t, f.slice, ".tool/projects"); got != homePath+"/.tool/projects" {
+		t.Errorf("projects links to %q", got)
+	}
+	if got := linkTarget(t, f.slice, ".tool/agent/sessions"); got != homePath+"/.tool/agent/sessions" {
+		t.Errorf("agent/sessions links to %q", got)
+	}
+	if got := read(t, f.unified, ".tool/projects/-workspace/s.jsonl") + read(t, f.unified, ".tool/projects/-workspace/other.jsonl"); got != "so" {
+		t.Errorf("the set store holds %q", got)
+	}
+	for _, rel := range []string{".tool/settings.json", ".tool/agent/npm/pkg"} {
+		if !isReal(f.slice, rel) {
+			t.Errorf("%s was not named and must stay real in the member", rel)
+		}
+		if exists(f.unified, rel) {
+			t.Errorf("%s reached the set store", rel)
+		}
+	}
+	if !isReal(f.slice, ".tool/agent") {
+		t.Error("agent is a prefix of a session path and stays a real directory")
+	}
+	if rep.Linked != 2 {
+		t.Errorf("Linked = %d, want 2", rep.Linked)
+	}
+}
+
+// TestComposeNoLinkMovesIntoTheStoreAndLeavesNoLink: the workspace's unified home joins the set
+// as a source; nothing is linked in it.
+func TestComposeNoLinkMovesIntoTheStoreAndLeavesNoLink(t *testing.T) {
+	f := newCompose(t)
+	put(t, f.slice, ".tool/projects/-workspace/s.jsonl", "s")
+	put(t, f.slice, ".tool/plugins/p", "p")
+	rep, err := f.run(t, ".tool", ".tool", ComposeSpec{Only: []string{"projects"}, NoLink: true}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Linked != 0 || exists(f.slice, ".tool/projects") {
+		t.Errorf("NoLink left %d links or kept projects", rep.Linked)
+	}
+	if got := read(t, f.unified, ".tool/projects/-workspace/s.jsonl"); got != "s" {
+		t.Errorf("the store holds %q", got)
+	}
+	if !isReal(f.slice, ".tool/plugins/p") {
+		t.Error("an unnamed path moved")
+	}
+}

@@ -213,6 +213,10 @@ type Manifest struct {
 	// in a workspace state directory that each setup keeps in its own home. Top-level for the
 	// reason `session_homes` is. Read it through PerSetupState().
 	PerSetupStateDecls []PerSetupState `json:"per_setup_state,omitempty"`
+	// SessionPathsDecls are the pack's session children, spelled `session_paths`
+	// (sessionpaths.go; docs/design/unified-workspace-home-plan.md UHP-D33): the only paths a
+	// workspace set shares. Read it through SessionPaths().
+	SessionPathsDecls []SessionPaths `json:"session_paths,omitempty"`
 
 	// Agent is the pack-scope agent identity (`agent = "pi"`) that owns the pack's `exposes`
 	// slots (docs/reference/pack-system.md#OQ-D5).
@@ -1139,6 +1143,7 @@ func (m *Manifest) Validate() []string {
 	problems = append(problems, m.validateProviderEnv()...)
 	problems = append(problems, m.validateSessionHomes()...)
 	problems = append(problems, m.validatePerSetupState()...)
+	problems = append(problems, m.validateSessionPaths()...)
 	problems = append(problems, m.validateHostKeychainEnv()...)
 	problems = append(problems, m.validateUpdateProbes()...)
 	problems = append(problems, m.validateAdvisoryMinVersions()...)
