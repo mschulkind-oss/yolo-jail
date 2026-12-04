@@ -1,0 +1,86 @@
+
+YOLO Jail Check
+
+Version: 9.9.9-test
+
+Container Runtime
+  ✓ [PASS] podman: podman version 5.0.0
+
+Nix
+  ✓ [PASS] Nix: 2.30.0
+  ! [WARN] Could not verify Nix daemon connectivity: exec failed
+         -> Run `nix --extra-experimental-features 'nix-command flakes' store info` yourself to see why it does not answer, then: yolo check
+
+Global Storage
+  ! [WARN] Home directory missing: <home>/.local/share/yolo-jail/home
+         -> Will be created on first run
+  ! [WARN] Mise (jail store) directory missing: <home>/.local/share/yolo-jail/mise
+         -> Will be created on first run
+  ! [WARN] Containers directory missing: <home>/.local/share/yolo-jail/containers
+         -> Will be created on first run
+  ! [WARN] Agents directory missing: <home>/.local/share/yolo-jail/agents
+         -> Will be created on first run
+  ! [WARN] Build directory missing: <home>/.local/share/yolo-jail/build
+         -> Will be created on first run
+
+Config Files
+  ✓ [PASS] Parsed user config: <home>/.config/yolo-jail/config.toml
+  ✓ [PASS] No workspace config found (yolo-jail.toml; a project needs none, and `yolo init` writes one)
+
+Resource Groups
+  Resource groups: disabled (no workspace mapping)
+
+  ✓ [PASS] flake.nix found: <repo>/flake.nix (via YOLO_REPO_ROOT)
+Merged Configuration
+  ✓ [PASS] Runtime available: podman
+  ✓ [PASS] Merged config is semantically valid
+
+Packs
+  ✓ [PASS] claude: ships with yolo
+  ✓ [PASS] cgroup-delegate: ships with yolo
+  - + claude-auth (needed by claude)
+  - + wire-bridge (needed by claude)
+  - + mcp-auth (needed by claude)
+
+Pack audiences
+  ✓ [PASS] every `agents` / `to` selector names an agent and slot a selected pack provides
+
+Entrypoint Dry-Run
+  ✓ [PASS] Generated per-agent jail config in a temp home
+
+Image Build
+  ! [WARN] Skipped nix build (--no-build)
+         -> `yolo check` without --no-build builds the image this config needs.
+
+Container Image
+  ! [WARN] No 'localhost/yolo-jail' image loaded
+         -> Run 'yolo' once to build and load the image
+
+Running Jails
+  ✓ [PASS] No jails currently running
+
+Loopholes
+  ✓ [PASS] loophole cgroup-delegate: no self-check declared
+  ✓ [PASS] loophole claude-oauth-broker: self-check ok
+  ! [WARN] loophole claude-oauth-broker: ca.crt and server.crt not yet generated in <home>/.local/share/yolo-jail/state/claude-oauth-broker — run `--init-ca` or `just deploy`
+  ! [WARN] loophole claude-oauth-broker: <home>/.local/share/yolo-jail/home/.claude-shared-credentials/.credentials.json does not exist — run Claude and `/login` first
+  ✓ [PASS] loophole claude-oauth-broker: no daemon running (each jail starts its own and ends it with the jail)
+  ✓ [PASS] loophole mcp-auth-broker: self-check ok
+  ! [WARN] loophole mcp-auth-broker: no MCP sign-ins have been shared yet; sign in to a user-level server with your selected agent, then relaunch its jail
+
+Per-jail host-service liveness
+  ✓ [PASS] no jails running — nothing to probe
+
+Scope
+  - Disk usage: inventory and reclaim are separate from readiness checks — yolo stores / yolo prune
+
+Host Shared Credentials
+  ✓ [PASS] host_shared_credentials is off — yolo host keeps your real-home logins; enable with `yolo config set host_shared_credentials true --user`
+  ✓ [PASS] packs declaring host_view: claude (brokered)
+Host agent floor
+  - yolo's own copies of your selected packs' agents, which `yolo host -- <agent>` runs, in <home>/.local/share/yolo-jail/host-floor
+  - claude — not in the floor yet (not installed yet): the first `yolo host -- claude` installs it
+
+Summary
+  19 passed, 11 warnings
+
