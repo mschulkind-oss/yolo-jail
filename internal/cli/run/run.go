@@ -3740,7 +3740,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 		releaseLock()
 		return 1, false
 	}
-	if rt == "container" && !view.unreadable && refreshErr == nil {
+	if rt == "container" && !view.unreadable && refreshErr == nil { // parity: HonoredBy — Apple Container has no bind for the refreshed briefing files, so each attach copies them into the workspace home (materializeAppleContainerBriefings); other backends take the refreshed files by their own mounts
 		if err := materializeAppleContainerBriefings(view.staged.packs, agentsPath, o.homeDir()); err != nil {
 			o.pr(o.Stderr).printf("[bold red]could not deliver the Apple Container briefing: %s — check that the workspace's .yolo/home is writable, then rerun `yolo`[/bold red]", richtext.Escape(err.Error()))
 			releaseLock()
