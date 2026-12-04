@@ -53,9 +53,8 @@ func TestCircleCIClassifierRefusesUnscopedUnknownAndWriteGrammar(t *testing.T) {
 		{"run", "list", "--output", "result.json"},
 		{"run", "list", "--unknown"},
 		{"run", "list", "--current-branch"},
-		{"workflow", "rerun", "wf1"},
-		{"run", "approve", "job1"},
 		{"pipeline", "create"},
+		{"workflow", "rerun"},
 		{"future", "subcommand"},
 	} {
 		t.Run(strings.Join(argv, " "), func(t *testing.T) {

@@ -1,14 +1,14 @@
 {
   "name": "circleci-broker",
-  "description": "Run scoped CircleCI CLI listings on the host with the host's CircleCI login.",
+  "description": "Run scoped CircleCI CLI reads on the host with the host's CircleCI login; writes ask unless a working-set rule or grant covers them.",
   "version": 1,
-  "access": "read CircleCI run listings for this workspace's approved GitHub repositories",
+  "access": "read CircleCI runs, workflows, jobs, test results, pipelines, environment variable and context names for this workspace's approved GitHub repositories; trigger, rerun, cancel, approve and change them only as approved",
   "transport": "loopback-tls",
   "lifecycle": "spawned",
   "grants": [
     {
       "kind": "read",
-      "text": "read CircleCI runs for this repository",
+      "text": "read CircleCI runs, workflows, jobs and pipelines for this repository",
       "requestable_by_default": true
     }
   ],
@@ -16,23 +16,138 @@
     "source": "circleci",
     "front": "cli",
     "program": "circleci",
-    "classifier": ["yolo", "internal", "call-broker-classify", "circleci"],
+    "classifier": [
+      "yolo",
+      "internal",
+      "call-broker-classify",
+      "circleci"
+    ],
     "executor": "core",
-    "credential_paths": ["~/.config/circleci", "$XDG_CONFIG_HOME/circleci"],
-    "env_from_host": ["CIRCLE_TOKEN", "CIRCLE_CLI_TOKEN", "DBUS_SESSION_BUS_ADDRESS", "XDG_CONFIG_HOME"],
+    "credential_paths": [
+      "~/.config/circleci",
+      "$XDG_CONFIG_HOME/circleci"
+    ],
+    "env_from_host": [
+      "CIRCLE_TOKEN",
+      "CIRCLE_CLI_TOKEN",
+      "DBUS_SESSION_BUS_ADDRESS",
+      "XDG_CONFIG_HOME"
+    ],
     "scope": {
       "roots": "remotes",
       "remote_host": "github.com",
       "root_template": "gh/{owner}/{repo}"
     },
     "resource": [
-      {"type": "project"}
+      {
+        "type": "project"
+      },
+      {
+        "type": "pipeline",
+        "parent": "project"
+      },
+      {
+        "type": "workflow",
+        "parent": "pipeline"
+      },
+      {
+        "type": "job",
+        "parent": "workflow"
+      },
+      {
+        "type": "context",
+        "parent": "project"
+      }
     ],
     "cell": [
       {
+        "name": "trigger_pipelines",
+        "tables": [
+          "working_set",
+          "all"
+        ],
+        "default": {
+          "working_set": false,
+          "all": false
+        }
+      },
+      {
         "name": "rerun_workflows",
-        "tables": ["working_set", "all"],
-        "default": {"working_set": false, "all": false}
+        "tables": [
+          "working_set",
+          "all"
+        ],
+        "default": {
+          "working_set": false,
+          "all": false
+        }
+      },
+      {
+        "name": "cancel",
+        "tables": [
+          "working_set",
+          "all"
+        ],
+        "default": {
+          "working_set": false,
+          "all": false
+        }
+      },
+      {
+        "name": "approve_holds",
+        "tables": [
+          "all"
+        ]
+      },
+      {
+        "name": "project_envvars",
+        "tables": [
+          "all"
+        ]
+      },
+      {
+        "name": "contexts",
+        "tables": [
+          "all"
+        ]
+      },
+      {
+        "name": "project_settings",
+        "tables": [
+          "all"
+        ]
+      }
+    ],
+    "joins_working_set": [
+      {
+        "cell": "trigger_pipelines",
+        "resource": "pipeline"
+      },
+      {
+        "follows": {
+          "source": "git",
+          "fact": "branch"
+        }
+      }
+    ],
+    "lookup": [
+      {
+        "name": "workflow-project",
+        "cli": [
+          "workflow",
+          "get",
+          "{id}",
+          "--json"
+        ]
+      },
+      {
+        "name": "job-project",
+        "cli": [
+          "job",
+          "get",
+          "{id}",
+          "--json"
+        ]
       }
     ]
   }

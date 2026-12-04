@@ -79,3 +79,74 @@ func TestCircleCIFakeHostCLIUsesRealClassifier(t *testing.T) {
 		t.Fatalf("refused raw API command reached the test-only host CLI: before=%q after=%q", got, afterRefusal)
 	}
 }
+
+// TestCircleCIClassifierSurfaceThroughTheRealClassifier runs the documented verb matrix's
+// reads and explicit refusals through the real in-jail intercept and production classifier.
+// A read runs on the test-only host CLI with its canonical argv; every refusal exits 64 with
+// a next step and never reaches the host CLI. No HTTP fallback is tried and no login is
+// claimed: the host CLI here is a fake.
+func TestCircleCIClassifierSurfaceThroughTheRealClassifier(t *testing.T) {
+	requireJail(t)
+	if rt := detectRuntime(); rt != "podman" {
+		t.Skipf("CircleCI CLI forwarding smoke needs podman, runtime is %q", rt)
+	}
+	bin := t.TempDir()
+	callLog := filepath.Join(bin, "circleci-argv.log")
+	fake := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + callLog + "'\nprintf '{}'\n"
+	if err := os.WriteFile(filepath.Join(bin, "circleci"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	packHome(t, `{"packs":["circleci"],"allow":{"circleci":{"always":["read"]}}}`)
+	env := []string{
+		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),
+		"CIRCLE_TOKEN=synthetic-circleci-host-token",
+		"XDG_CONFIG_HOME=" + filepath.Join(os.Getenv("HOME"), ".config"),
+		"YOLO_NO_AUTO_IMAGE_REAP=1",
+	}
+	workspace := writeProject(t, `{}`)
+	hostGit(t, workspace, "init", "-q", "-b", "main")
+	hostGit(t, workspace, "remote", "add", "origin", "git@github.com:acme/app.git")
+	if checked := runCommand(t, workspace, []string{"check", "--no-build", config.AcceptConfigChangesFlag}, withEnv(env...)); checked.rc != 0 {
+		t.Fatalf("yolo check did not approve CircleCI's repository scope (rc=%d):\n%s", checked.rc, checked.combined())
+	}
+	circleci := func(argv ...string) result {
+		return runCommand(t, workspace, append([]string{"run", config.AcceptConfigChangesFlag, "--", "circleci"}, argv...), withEnv(env...))
+	}
+	calls := func() string {
+		got, _ := os.ReadFile(callLog)
+		return string(got)
+	}
+	for _, argv := range [][]string{
+		{"run", "get", "run1", "--project", "gh/acme/app", "--json"},
+		{"workflow", "list", "--project", "gh/acme/app"},
+		{"workflow", "get", "wf1", "--json"},
+		{"job", "get", "job1", "--json"},
+		{"pipeline", "list", "--project", "gh/acme/app"},
+		{"envvar", "list", "--project", "gh/acme/app"},
+		{"context", "list", "--project", "gh/acme/app"},
+	} {
+		before := calls()
+		if res := circleci(argv...); res.rc != 0 {
+			t.Fatalf("circleci %v was not run as a scoped read (rc=%d):\n%s", argv, res.rc, res.combined())
+		}
+		if got := strings.TrimPrefix(calls(), before); strings.TrimSpace(got) != strings.Join(argv, " ") {
+			t.Fatalf("host CLI received %q for %v", got, argv)
+		}
+	}
+	for _, argv := range [][]string{
+		{"api", "/me"}, {"auth", "login"}, {"setting", "list"}, {"env", "subst"},
+		{"extension", "list"}, {"mcp", "start"}, {"preflight", "run"}, {"runner", "token", "create"},
+		{"orb", "publish", "x"}, {"namespace", "delete", "x"},
+		{"run", "list", "--project", "gh/acme/app", "-o", "out.json"},
+		{"run", "list", "--project", "gh/elsewhere/app"},
+	} {
+		before := calls()
+		res := circleci(argv...)
+		if res.rc != 64 {
+			t.Fatalf("circleci %v was not refused (rc=%d):\n%s", argv, res.rc, res.combined())
+		}
+		if calls() != before {
+			t.Fatalf("refused circleci %v reached the host CLI", argv)
+		}
+	}
+}

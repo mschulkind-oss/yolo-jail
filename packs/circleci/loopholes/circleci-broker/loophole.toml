@@ -1,13 +1,13 @@
 name = "circleci-broker"
-description = "Run scoped CircleCI CLI listings on the host with the host's CircleCI login."
+description = "Run scoped CircleCI CLI reads on the host with the host's CircleCI login; writes ask unless a working-set rule or grant covers them."
 version = 1
-access = "read CircleCI run listings for this workspace's approved GitHub repositories"
+access = "read CircleCI runs, workflows, jobs, test results, pipelines, environment variable and context names for this workspace's approved GitHub repositories; trigger, rerun, cancel, approve and change them only as approved"
 transport = "loopback-tls"
 lifecycle = "spawned"
 
 [[grants]]
 kind = "read"
-text = "read CircleCI runs for this repository"
+text = "read CircleCI runs, workflows, jobs and pipelines for this repository"
 requestable_by_default = true
 
 [call_broker]
@@ -27,11 +27,79 @@ root_template = "gh/{owner}/{repo}"
 [[call_broker.resource]]
 type = "project"
 
+[[call_broker.resource]]
+type = "pipeline"
+parent = "project"
+
+[[call_broker.resource]]
+type = "workflow"
+parent = "pipeline"
+
+[[call_broker.resource]]
+type = "job"
+parent = "workflow"
+
+# A context is organization-wide in CircleCI; the pack scopes it by the approved repository
+# whose --project names it, and its writes are the `all` table only.
+[[call_broker.resource]]
+type = "context"
+parent = "project"
+
+# What the agent triggers joins the workspace's working set, so it may later rerun or cancel
+# it; a pipeline built from a branch in git's working set follows it too.
+[[call_broker.cell]]
+name = "trigger_pipelines"
+tables = ["working_set", "all"]
+default = { working_set = false, all = false }
+
 [[call_broker.cell]]
 name = "rerun_workflows"
 tables = ["working_set", "all"]
 default = { working_set = false, all = false }
 
 [[call_broker.cell]]
+name = "cancel"
+tables = ["working_set", "all"]
+default = { working_set = false, all = false }
+
+# A hold is often a deploy gate: it asks, even inside the working set.
+[[call_broker.cell]]
+name = "approve_holds"
+tables = ["all"]
+
+[[call_broker.cell]]
+name = "project_envvars"
+tables = ["all"]
+
+[[call_broker.cell]]
+name = "contexts"
+tables = ["all"]
+
+[[call_broker.cell]]
+name = "project_settings"
+tables = ["all"]
+
+[[call_broker.cell]]
 name = "list_runs"
 kind = "read"
+
+[[call_broker.cell]]
+name = "get_resources"
+kind = "read"
+
+[[call_broker.joins_working_set]]
+cell = "trigger_pipelines"
+resource = "pipeline"
+
+[[call_broker.joins_working_set]]
+follows = { source = "git", fact = "branch" }
+
+# Each resolves an id to its project and parents; it must classify as a read rooted in the
+# approved workspace roots, and the real CLI runs it with the host's login.
+[[call_broker.lookup]]
+name = "workflow-project"
+cli = ["workflow", "get", "{id}", "--json"]
+
+[[call_broker.lookup]]
+name = "job-project"
+cli = ["job", "get", "{id}", "--json"]

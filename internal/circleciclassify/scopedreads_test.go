@@ -38,7 +38,7 @@ func TestCircleCIRunAdvertisesThenNamesOnlyExistingListing(t *testing.T) {
 	if !reflect.DeepEqual(legacy.Argv, typed.Argv) || !reflect.DeepEqual(legacy.Reads, typed.Reads) || legacy.StdinSHA256 != typed.StdinSHA256 {
 		t.Fatal("listing labels changed grammar or admission")
 	}
-	for _, argv := range [][]string{{"workflow", "rerun", "id"}, {"run", "list", "--project", "gh/acme/other"}, {"run", "list", "--project", "gh/acme/repo", "--token", "secret"}} {
+	for _, argv := range [][]string{{"future", "subcommand"}, {"run", "list", "--project", "gh/acme/other"}, {"run", "list", "--project", "gh/acme/repo", "--token", "secret"}} {
 		input.Argv = argv
 		raw, _ := json.Marshal(input)
 		var stdout, stderr bytes.Buffer

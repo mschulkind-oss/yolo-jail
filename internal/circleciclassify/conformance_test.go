@@ -45,11 +45,7 @@ func conformanceRefusal(t *testing.T, class, reason, next string) json.RawMessag
 	return raw
 }
 
-const (
-	unsupportedNext = "Use `circleci run list --project gh/<org>/<repo>` for scoped reads, or run the command on the host"
-	flagsNext       = "Use `circleci run list --project gh/<org>/<repo>` with only the supported listing flags"
-	scopeNext       = "Add the repository to this workspace's approved scope with `yolo check`, then retry"
-)
+const flagsNext = "Use `circleci run list` with only the supported arguments and flags, or run the command on the host"
 
 // CircleCI has no write cell, so its common state assertions are: a scoped run listing is a
 // typed read and never a write, and everything else (including every write-shaped verb and an
@@ -69,8 +65,8 @@ func TestConformanceCircleCIClassifications(t *testing.T) {
 		{Name: "run list", Call: kit.Call{Argv: []string{"run", "list", "--project", conformanceRoot}}, Want: read("run", "list", "--project", conformanceRoot)},
 		{Name: "run list flags", Call: kit.Call{Argv: []string{"run", "list", "--project=" + conformanceRoot, "--branch", "main", "--json"}}, Want: read("run", "list", "--project=gh/acme/app", "--branch", "main", "--json")},
 		{Name: "local version", Call: kit.Call{Argv: []string{"--version"}}, Want: local},
-		{Name: "write verb", Call: kit.Call{Argv: []string{"workflow", "rerun", "wf1"}}, Want: conformanceRefusal(t, "unsupported", "this CircleCI verb is not enabled by the scoped pack", unsupportedNext)},
-		{Name: "unknown flag", Call: kit.Call{Argv: []string{"run", "list", "--project", conformanceRoot, "--token", "synthetic"}}, Want: conformanceRefusal(t, "unsupported", "unknown CircleCI run-list argument or flag", flagsNext)},
+		{Name: "write verb", Call: kit.Call{Argv: []string{"future", "subcommand"}}, Want: conformanceRefusal(t, "unsupported", "this CircleCI verb is not enabled by the scoped pack", unsupportedNext)},
+		{Name: "unknown flag", Call: kit.Call{Argv: []string{"run", "list", "--project", conformanceRoot, "--unknown"}}, Want: conformanceRefusal(t, "unsupported", "unknown CircleCI run-list argument or flag", flagsNext)},
 		{Name: "uncovered project", Call: kit.Call{Argv: []string{"run", "list", "--project", "gh/elsewhere/app"}}, Want: conformanceRefusal(t, "scope", "the CircleCI project is not a gate-approved workspace root", scopeNext)},
 		{Name: "non-GitHub slug", Call: kit.Call{Argv: []string{"run", "list", "--project", "bb/acme/app"}}, Want: conformanceRefusal(t, "scope", "only a GitHub CircleCI project slug (`gh/<org>/<repo>`) can be scoped by this pack", "Use the GitHub project slug for a repository approved at this workspace's CircleCI scope gate")},
 	}
