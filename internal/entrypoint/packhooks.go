@@ -391,7 +391,13 @@ func (e *Env) isolateHistoryFile(h packdecl.Hook) error {
 			_ = f.Close()
 		}
 	}
-	if target, err := os.Readlink(historyFile); err == nil && target == perJail {
+	// Relative to the link's own directory, so the link survives a workspace move
+	// (UHP-D29).
+	rel, err := filepath.Rel(filepath.Dir(historyFile), perJail)
+	if err != nil {
+		return err
+	}
+	if target, err := os.Readlink(historyFile); err == nil && target == rel {
 		return nil
 	}
 	// Dropped because the NEXT line reports the same fact better: if the remove failed
@@ -399,7 +405,7 @@ func (e *Env) isolateHistoryFile(h packdecl.Hook) error {
 	// to genStep, which makes it a fatal, named hook failure. A remove that failed
 	// because there was nothing to remove is the normal first-boot case.
 	_ = os.Remove(historyFile)
-	return os.Symlink(perJail, historyFile)
+	return os.Symlink(rel, historyFile)
 }
 
 func declaresSharedDir(p *packload.Pack, dir string) bool {

@@ -879,7 +879,7 @@ func packHookLinks(e *Env, packs []*packload.Pack) []DarwinHomeLink {
 				if hostDir == "" {
 					continue
 				}
-				target = filepath.Join(filepath.Dir(link), "jail-history", sha256Hex(hostDir)[:12]+filepath.Ext(h.File))
+				target = filepath.Join("jail-history", sha256Hex(hostDir)[:12]+filepath.Ext(h.File))
 			default:
 				continue
 			}
