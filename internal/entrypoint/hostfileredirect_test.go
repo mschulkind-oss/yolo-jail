@@ -265,7 +265,7 @@ func TestARealHomeRootFileWhereTheHostFileLinkBelongsRefuses(t *testing.T) {
 		t.Errorf("the refusal prescribes resetting the whole account for one file a launch "+
 			"rendered:\n%s", said)
 	}
-	if !strings.Contains(err.Error(), "configure_host_files") {
+	if strings.Contains(err.Error(), "configure_host_files") {
 		t.Errorf("the host_files step wrote ~/.npmrc although the layout refused its link "+
 			"(err %v)", err)
 	}
