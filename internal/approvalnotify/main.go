@@ -50,12 +50,17 @@ func entry(args []string, in io.Reader, errout io.Writer, getenv func(string) st
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err = Run(ctx, event, Dependencies{Address: getenv("DBUS_SESSION_BUS_ADDRESS"), Bin: bin, Dial: dial, Decide: Decision})
+	err = Run(ctx, event, Dependencies{Address: getenv("DBUS_SESSION_BUS_ADDRESS"), Bin: bin, Dial: dial, Decide: Decision, Guard: startGuard(bin, getenv("DBUS_SESSION_BUS_ADDRESS"))})
 	if err != nil {
 		fmt.Fprintln(errout, err)
 		return 1
 	}
 	return 0
+}
+
+// startGuard is the production cover; a test that drives entry with a fake bus replaces it.
+var startGuard = func(bin, address string) func(string, uint32) (func(), error) {
+	return func(owner string, id uint32) (func(), error) { return spawnGuard(bin, address, owner, id) }
 }
 
 // Decision executes exactly the supported host CLI argv without a shell, retaining

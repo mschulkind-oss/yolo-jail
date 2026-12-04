@@ -48,12 +48,14 @@ import (
 // rewrite semantics.
 func runInternal(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: yolo internal <approval-notify|background-advance|preparation-scheduler|capture-materialize|capture-run|config-dump|ctx-attach|daemon|darwin-bootstrap|dev-bundle-reap|discard-rm|fork-build-jail|footer|image-copy|installer-check|log-append|macos-user-profile|migrate-host|model-menu|no-terminal|node-floor-launchers|node-floor-satisfied|openai-auth|openai-auth-client|pack-tree-reap|probe-services|refresh-programs|refresh-servers|bundle-dir|scratch-rm|tool-skills|update-check|validate-sandbox-tmpdir> [args...]")
+		fmt.Fprintln(os.Stderr, "usage: yolo internal <approval-notify|approval-notify-guard|background-advance|preparation-scheduler|capture-materialize|capture-run|config-dump|ctx-attach|daemon|darwin-bootstrap|dev-bundle-reap|discard-rm|fork-build-jail|footer|image-copy|installer-check|log-append|macos-user-profile|migrate-host|model-menu|no-terminal|node-floor-launchers|node-floor-satisfied|openai-auth|openai-auth-client|pack-tree-reap|probe-services|refresh-programs|refresh-servers|bundle-dir|scratch-rm|tool-skills|update-check|validate-sandbox-tmpdir> [args...]")
 		return 2
 	}
 	switch args[0] {
 	case "approval-notify":
 		return approvalnotify.Main(args[1:])
+	case approvalnotify.GuardVerb:
+		return approvalnotify.GuardMain(args[1:])
 	case agentcoremcp.Verb:
 		// The Bedrock pack's AgentCore Web Search MCP signing proxy (docs/reference/mcp-configuration.md, OQ-BR21).
 		return agentcoremcp.Main(args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr)

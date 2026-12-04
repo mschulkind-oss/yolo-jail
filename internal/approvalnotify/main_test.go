@@ -305,3 +305,9 @@ func TestDecisionBoundsOutputAndReportsStartFailure(t *testing.T) {
 		t.Fatalf("drain=%d retained=%d err=%v", n, len(b.data), err)
 	}
 }
+
+// No test that drives entry with a fake bus may spawn a real guardian: it would exec YOLO_BIN,
+// which is the test binary.
+func init() {
+	startGuard = func(string, string) func(string, uint32) (func(), error) { return nil }
+}

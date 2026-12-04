@@ -53,6 +53,10 @@ type Dependencies struct {
 	Decide       func(context.Context, string, []string) (int, string, error)
 	Now          func() time.Time
 	Timer        func(time.Duration) (<-chan time.Time, func())
+	// Guard hands the posted notification's id to something that outlives this process
+	// (a SIGKILL runs no handler), and returns the release for a normal withdrawal. Nil
+	// means no cover.
+	Guard func(owner string, id uint32) (release func(), err error)
 }
 
 var requestID = regexp.MustCompile(`^r-[0-9a-f]{32}$`)
@@ -131,6 +135,7 @@ func Run(ctx context.Context, e brokerstore.EventView, d Dependencies) (result e
 	}
 	// Cleanup uses an independent bounded context: cancellation must not prevent
 	// withdrawal, and a replacement daemon must never receive an old numeric id.
+	release := func() {}
 	withdraw := func() error {
 		if id == 0 {
 			return nil
@@ -141,7 +146,25 @@ func Run(ctx context.Context, e brokerstore.EventView, d Dependencies) (result e
 		if err != nil || current != owner {
 			return nil
 		}
-		return b.CloseNotification(c, owner, id)
+		err = b.CloseNotification(c, owner, id)
+		if err == nil {
+			release() // on failure the guard stays armed and closes when this process exits
+		}
+		return err
+	}
+	if d.Guard != nil {
+		// Without cover a SIGKILL leaves live buttons on screen, so fail closed and withdraw.
+		rel, gerr := d.Guard(owner, id)
+		if gerr == nil {
+			release = rel
+		}
+		if err = gerr; err != nil {
+			if cerr := withdraw(); cerr != nil {
+				err = fmt.Errorf("%w; withdraw: %v", err, cerr)
+			}
+			id = 0
+			return failure(fmt.Errorf("guard: %w", err))
+		}
 	}
 	defer func() {
 		if err := withdraw(); err != nil && result == nil {
