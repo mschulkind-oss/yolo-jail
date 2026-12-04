@@ -255,3 +255,33 @@ func TestGitHubBuiltRights(t *testing.T) {
 		}
 	})
 }
+
+// A snapshot launch's daemon publishes its consumer proof from the real Main handler path
+// (bindDaemonAuthority) and from nowhere else: binding an authority alone, as approval does,
+// writes none. Deleting the publish call in bindDaemonAuthority fails this.
+func TestDaemonPublishesSnapshotConsumerProof(t *testing.T) {
+	seed, _, _ := scopedReadFixture(t, "packs = [\"github\"]\n[allow.github]\non_request = [\"read\"]\n", "ask")
+	path := seed.authority.path
+	sf, err := brokerscope.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = seed.authority.Close()
+	if _, err := brokerscope.ReadSnapshotConsumerLocked(sf, sf.PolicySnapshot.DeclarationHash, sf.PolicySnapshot.InputDigest); err == nil {
+		t.Fatal("binding an authority must not publish consumer proof")
+	}
+	b, cleanup := newBroker(sf, sf.Workspace, &bytes.Buffer{})
+	t.Cleanup(cleanup)
+	var stderr bytes.Buffer
+	if err := b.bindDaemonAuthority(context.Background(), path, sf, &stderr); err != nil {
+		t.Fatalf("%v: %s", err, stderr.String())
+	}
+	bound, err := brokerscope.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := brokerscope.ReadSnapshotConsumerLocked(bound, bound.PolicySnapshot.DeclarationHash, bound.PolicySnapshot.InputDigest)
+	if err != nil || proof.Start != b.startID || proof.BrokerPID != os.Getpid() {
+		t.Fatalf("daemon proof missing or not its own: %+v %v", proof, err)
+	}
+}

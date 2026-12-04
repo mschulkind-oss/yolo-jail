@@ -22,6 +22,7 @@ import (
 func legacySnapshotReaderFixture(t *testing.T) (*onceFixture, brokerscope.PolicySnapshot) {
 	t.Helper()
 	f := selectedOnceFixtureWithStanding(t, false)
+	grantFixtureReadCeiling(t)
 	p := prepareLegacySnapshotReaderInput(t, f)
 	h, err := newCLIHandler(f.inputPath, f.h.workspace, f.store, f.h.audit)
 	if err != nil {
@@ -31,6 +32,24 @@ func legacySnapshotReaderFixture(t *testing.T) (*onceFixture, brokerscope.Policy
 	f.h = h
 	f.store.Revalidate = h.revalidate
 	return f, p
+}
+
+// grantFixtureReadCeiling states the user's read ceiling in the host config the snapshot
+// seam reads afresh: a snapshot launch takes no read standing from a grant file.
+func grantFixtureReadCeiling(t *testing.T) {
+	t.Helper()
+	path := filepath.Join(os.Getenv("HOME"), ".config", "yolo-jail", "config.toml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(data), "[allow.local-tasks]\n", "[allow.local-tasks]\nalways = [\"read\"]\n", 1)
+	if edited == string(data) {
+		t.Fatal("fixture user config has no allow.local-tasks table")
+	}
+	if err := os.WriteFile(path, []byte(edited), 0600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func prepareLegacySnapshotReaderInput(t *testing.T, f *onceFixture) brokerscope.PolicySnapshot {
@@ -182,6 +201,7 @@ func TestSnapshotHTTPKnownWriteAndReadUseCurrentSnapshotNotGrantFile(t *testing.
 	}))
 	h, f := selectedHTTPWriteFixture(t, origin, executor, []byte(body))
 	f.h = h.CLIHandler
+	grantFixtureReadCeiling(t)
 	p := prepareLegacySnapshotReaderInput(t, f)
 	next, err := newHTTPHandler(f.inputPath, f.h.workspace, f.store, f.h.audit)
 	if err != nil {
@@ -224,6 +244,7 @@ func TestSnapshotHTTPKnownWriteAndReadUseCurrentSnapshotNotGrantFile(t *testing.
 
 func TestSnapshotStandalonePublicApproveFindsCurrentRootAndCurrentAsk(t *testing.T) {
 	f, binary := liveRootApprovalFixture(t)
+	grantFixtureReadCeiling(t)
 	p := prepareLegacySnapshotReaderInput(t, f)
 	h, err := newCLIHandler(f.inputPath, f.h.workspace, f.store, f.h.audit)
 	if err != nil {
@@ -287,7 +308,7 @@ func TestSnapshotPublicApplyDoesNotMutateAuthorityOrAncillaryGrantsBeforeComplet
 }
 
 func TestSnapshotReaderRefusesCorruptOrCopiedAuthorityBeforeAnyProviderLookup(t *testing.T) {
-	for _, kind := range []string{"corrupt", "missing", "input", "lease", "scoped-ceiling"} {
+	for _, kind := range []string{"corrupt", "missing", "input", "lease"} {
 		t.Run(kind, func(t *testing.T) {
 			f, p := legacySnapshotReaderFixture(t)
 			sf, err := brokerscope.ReadFile(f.scopePath)
@@ -313,12 +334,6 @@ func TestSnapshotReaderRefusesCorruptOrCopiedAuthorityBeforeAnyProviderLookup(t 
 				if _, err := brokerscope.Write(sf); err != nil {
 					t.Fatal(err)
 				}
-			case "scoped-ceiling":
-				data := mustRead(t, f.userPath)
-				data = append(data, []byte("\n[scopes.narrow]\nsource=\"local-tasks\"\nresource=\"team:alpha\"\n[scopes.narrow.allow]\nnever=[\"all.change\"]\n")...)
-				if err := os.WriteFile(f.userPath, data, 0600); err != nil {
-					t.Fatal(err)
-				}
 			}
 			if v, _, err := f.call(t, "act", "update", "a1"); err == nil && v.Verdict != "refused" && v.Verdict != "refuses" || len(f.pending(t)) != 0 || f.effects(t) != 0 {
 				t.Fatalf("bad snapshot authority admitted or executed: %+v %v", v, err)
@@ -330,23 +345,44 @@ func TestSnapshotReaderRefusesCorruptOrCopiedAuthorityBeforeAnyProviderLookup(t 
 	}
 }
 
-func TestSnapshotReaderRejectsUnsupportedModelAndScopeRatherThanActivateOrIgnore(t *testing.T) {
-	for _, kind := range []string{"model", "scope-true", "scope-false"} {
+// A scoped/1 snapshot, request-layer scopes and a user scope ceiling (never, scopes) are
+// all judged by the live seam: a scope's false ask or a never refuses, and neither is
+// ignored as a narrowing nor refused as unsupported.
+func TestSnapshotReaderAdoptsScopedModelScopesAndCeilings(t *testing.T) {
+	for _, kind := range []string{"model", "scope-true", "scope-false", "scoped-ceiling"} {
 		t.Run(kind, func(t *testing.T) {
 			f, p := legacySnapshotReaderFixture(t)
 			p.Sequence++
-			if kind == "model" {
+			want, effects := "asks", 0
+			switch kind {
+			case "model":
 				p.Model = "scoped/1"
-			} else {
+			case "scoped-ceiling":
+				data := mustRead(t, f.userPath)
+				data = append(data, []byte("\n[scopes.narrow]\nsource=\"local-tasks\"\nresource=\"team:alpha\"\n[scopes.narrow.allow]\nnever=[\"all.change\"]\n")...)
+				if err := os.WriteFile(f.userPath, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+				want = "refused"
+			default:
 				value := "true"
 				if strings.HasSuffix(kind, "false") {
-					value = "false"
+					value, want = "false", "refused"
+				} else {
+					// A true scoped ask under the user's always ceiling runs, with its one effect.
+					data := mustRead(t, f.userPath)
+					data = []byte(strings.Replace(string(data), `always = ["read"]`, `always = ["read", "all.change"]`, 1))
+					if err := os.WriteFile(f.userPath, data, 0600); err != nil {
+						t.Fatal(err)
+					}
+					want, effects = "runs", 1
 				}
-				p.Asks.Scopes = []brokerscope.WorkspaceAskScope{{Alias: "alpha", Resource: "team:alpha", Requests: json.RawMessage(`{"all":{"change":` + value + `}}`)}}
+				p.Asks.Scopes = []brokerscope.WorkspaceAskScope{{Alias: "alpha", Resource: "team:alpha", Requests: json.RawMessage(`{"all":{"change":` + value + `},"working_set":{"change":` + value + `}}`)}}
 			}
 			installFixtureSnapshot(t, f, p)
-			if v, _, err := f.call(t, "act", "update", "a1"); err == nil && v.Verdict != "refused" && v.Verdict != "refuses" || len(f.pending(t)) != 0 || f.effects(t) != 0 {
-				t.Fatalf("unsupported scoped asks activated or silently ignored: %+v %v", v, err)
+			v, _, err := f.call(t, "act", "update", "a1")
+			if err != nil || v.Verdict != want || f.effects(t) != effects {
+				t.Fatalf("%s: want %s with no effect, got %+v %v", kind, want, v, err)
 			}
 		})
 	}

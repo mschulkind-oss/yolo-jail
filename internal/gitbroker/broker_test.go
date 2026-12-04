@@ -1654,3 +1654,49 @@ func TestConfigBranchGrantRemovedRefusesNextPush(t *testing.T) {
 		t.Fatal("main moved")
 	}
 }
+
+// A snapshot launch's git daemon publishes its consumer proof from the real Main handler
+// (newHandler) and nowhere else. Deleting the publish call in newHandler fails this.
+func TestDaemonPublishesSnapshotConsumerProof(t *testing.T) {
+	f := newFixture(t, "exit 0\n")
+	sf, err := brokerscope.ReadFile(f.scopeFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := brokerscope.PolicySnapshot{Version: brokerscope.PolicySnapshotVersion,
+		Binding: brokerscope.PolicyBinding{Source: Source, Workspace: sf.Workspace, LaunchID: sf.LaunchID,
+			DeclarationHash: strings.Repeat("a", 64), InputDigest: strings.Repeat("b", 64)},
+		Sequence: 1, Model: "scoped/1", Roots: slices.Clone(sf.Repos),
+		Asks: brokerscope.WorkspaceAsks{SourceRead: "true", Requests: json.RawMessage(`{}`), Scopes: []brokerscope.WorkspaceAskScope{}}}
+	ref, err := brokerscope.PreparePolicyLocked(sf, snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sf.PolicySnapshot = ref
+	if _, err := brokerscope.Write(sf); err != nil {
+		t.Fatal(err)
+	}
+	sf, err = brokerscope.ReadFile(f.scopeFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := brokerscope.ReadSnapshotConsumerLocked(sf, ref.DeclarationHash, ref.InputDigest); err == nil {
+		t.Fatal("a launch fixture must not carry consumer proof")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	var stderr bytes.Buffer
+	launch, rc := newHandler(ctx, f.scopeFile, sf, f.ws, &stderr)
+	t.Cleanup(launch.Cleanup)
+	if rc != 0 {
+		t.Fatalf("handler refused: %s", stderr.String())
+	}
+	bound, err := brokerscope.ReadFile(f.scopeFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := brokerscope.ReadSnapshotConsumerLocked(bound, ref.DeclarationHash, ref.InputDigest)
+	if err != nil || proof.Start != launch.Start || proof.BrokerPID != os.Getpid() {
+		t.Fatalf("daemon proof missing or not its own: %+v %v", proof, err)
+	}
+}

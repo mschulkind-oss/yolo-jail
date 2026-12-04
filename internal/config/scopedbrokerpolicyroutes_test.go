@@ -1,12 +1,14 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 )
 
 // The shipped AWS declaration owns the route: profile selects AWS_PROFILE, the three
@@ -123,5 +125,48 @@ func TestWorkspaceCannotWriteARouteOrContext(t *testing.T) {
 	op := brokerpolicy.Operation{Source: "aws", Kind: brokerpolicy.Read, Cell: "get_objects", Chain: []brokerpolicy.Resource{{Type: "object", ID: "s3://a/x"}, {Type: "location", ID: "s3://a"}}}
 	if _, routed := routing.Policy.RouteFor(op); routed {
 		t.Fatal("a route selected without any user route")
+	}
+}
+
+// The snapshot seam materializes the gate-approved asks in memory and resolves them with
+// one fresh host read: a scoped read ask of false under s3://a/ refuses a read there,
+// leaves a read elsewhere alone, and the routing returned is the same generation's.
+func TestCurrentSnapshotPolicyMaterializesScopedAsksWithoutWorkspaceConfig(t *testing.T) {
+	scopedPolicyFixture(t, `packs = ["aws"]
+[allow.aws]
+always = ["read"]
+[contexts.finance]
+source = "aws"
+profile = "finance-ro"
+[scopes.bucket]
+source = "aws"
+resource = "s3://a/"
+context = "finance"
+`, "")
+	asks := brokerscope.WorkspaceAsks{SourceRead: "true", Requests: json.RawMessage(`{}`), Scopes: []brokerscope.WorkspaceAskScope{
+		{Alias: "denied", Resource: "s3://a/secret/", Requests: json.RawMessage(`{"read":false}`)},
+	}}
+	policy, routing, err := CurrentSnapshotPolicy("aws", asks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(ids ...string) brokerpolicy.Operation {
+		chain := make([]brokerpolicy.Resource, len(ids))
+		for i, id := range ids {
+			chain[i] = brokerpolicy.Resource{Type: "object", ID: id}
+		}
+		return brokerpolicy.Operation{Source: "aws", Kind: brokerpolicy.Read, Cell: "get_objects", Chain: chain}
+	}
+	if got := policy.Decide([]brokerpolicy.Operation{read("s3://a/secret/x", "s3://a/secret/", "s3://a/")}, "w", nil).Decision; got != brokerpolicy.Refuse {
+		t.Fatalf("the scoped ask must refuse the read under its resource, got %v", got)
+	}
+	if got := policy.Decide([]brokerpolicy.Operation{read("s3://a/open/x", "s3://a/")}, "w", nil).Decision; got != brokerpolicy.Run {
+		t.Fatalf("a read outside the scoped ask must run, got %v", got)
+	}
+	if routing.Contexts["finance"].Fields["profile"] != "finance-ro" {
+		t.Fatalf("routing must come from the same generation: %+v", routing.Contexts)
+	}
+	if _, _, err := CurrentSnapshotPolicy("aws", brokerscope.WorkspaceAsks{SourceRead: "true", Requests: json.RawMessage(`[]`)}); err == nil {
+		t.Fatal("a non-table requests block must be refused")
 	}
 }

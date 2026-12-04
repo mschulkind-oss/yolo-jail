@@ -117,7 +117,7 @@ func Main(args []string) int {
 	}
 	h.scopePath, h.bound, h.start = h.input.ScopeFile, bound, start
 	if h.input.Version == callbrokerinput.SnapshotLaunchVersion {
-		if _, err := h.currentLegacySnapshot(bound); err != nil {
+		if _, err := h.currentSnapshot(bound); err != nil {
 			fmt.Fprintln(os.Stderr, "call-broker: initial snapshot validation failed:", err)
 			return 1
 		}

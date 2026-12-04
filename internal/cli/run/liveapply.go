@@ -582,7 +582,11 @@ func (o *Options) applyStep(run *applyRun, c *applyChange, deadline time.Time) e
 		precheck := o.olderSourcePrecheck(run, c.scope.source)
 		for _, f := range c.scope.files {
 			var err error
-			if precheck != nil {
+			if f.File.PolicySnapshot != nil {
+				// A snapshot scope is never rewritten by the legacy roots/grants writers: its
+				// roots and asks are one atomic replacement, proven consumed by its daemon.
+				err = o.applySnapshotScope(ctx, c.scope.label, f)
+			} else if precheck != nil {
 				err = brokerscope.ReplaceScopeCheckedContext(ctx, f.Path, f.File, repos, grants, precheck)
 			} else {
 				err = replaceScopeReposSeam(ctx, f.Path, f.File, repos, grants)

@@ -2,16 +2,42 @@ package run
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// blockIncompleteSnapshotApply is an intermediate no-effect boundary, NOT consumer
-// detection or the older frozen-ask precheck. No initial launcher publishes /3 yet.
-// A recognized snapshot source cannot go through the separate legacy roots/grant
-// writers while its complete atomic apply and daemon proof are still unimplemented.
+// verifySnapshotConsumer is the apply's proof, taken under the source lock, that the
+// running daemon of this scope file reads policy snapshots: the daemon-authored proof is
+// present, private, bound to this launch's immutable declaration and input, and names the
+// live lease and process. The launcher never asserts consumption; a launch without the
+// proof, or whose daemon is gone, is not consuming and keeps its old policy.
+func verifySnapshotConsumer(sf brokerscope.File) error {
+	ref := sf.PolicySnapshot
+	if ref == nil {
+		return errors.New("scope carries no policy snapshot")
+	}
+	if _, err := brokerscope.ReadSnapshotConsumerLocked(sf, ref.DeclarationHash, ref.InputDigest); err != nil {
+		return fmt.Errorf("no verified snapshot-consuming daemon: %w", err)
+	}
+	return nil
+}
+
+// blockIncompleteSnapshotApply holds back the legacy roots/grant writers for every source
+// whose live scope carries a policy snapshot. A source whose every live file has a verified
+// consuming daemon is instead applied atomically (applySnapshotScope: one sidecar, one
+// scope commit); any other snapshot source keeps its old authority, unwritten, with the
+// stop-and-relaunch step. An apply that cannot read enough to decide stays the legacy
+// plan's own disposition.
 func (o *Options) blockIncompleteSnapshotApply(run *applyRun, plan []applyChange) []applyChange {
 	if !run.mode.running || run.mode.unknown {
 		return plan
@@ -19,7 +45,14 @@ func (o *Options) blockIncompleteSnapshotApply(run *applyRun, plan []applyChange
 	ctx, cancel := context.WithTimeout(context.Background(), applyStepDeadline)
 	defer cancel()
 	blocked := map[string]string{}
+	reasons := map[string]string{}
 	packs := map[string]string{}
+	type verifiedSource struct {
+		lp    *loopholes.Loophole
+		files []liveScopeFile
+	}
+	verified := map[string]verifiedSource{}
+	capturedAsks := false
 	for _, lp := range loopholes.NewHostSet(loopholes.LaunchBlock(run.cfg)).All() {
 		if lp.CallBroker == nil {
 			continue
@@ -29,18 +62,76 @@ func (o *Options) blockIncompleteSnapshotApply(run *applyRun, plan []applyChange
 		if err != nil {
 			continue // Existing discovery-error dispositions remain the legacy plan's.
 		}
+		snapshots := false
 		for _, file := range files {
 			if file.File.PolicySnapshot != nil {
-				blocked[source] = lp.Name
-				packs[lp.Pack] = source
-				break
+				snapshots = true
 			}
 		}
+		if !snapshots {
+			continue
+		}
+		var why error
+		changed := false
+		err = brokerlock.WithTransactionContext(ctx, paths.BrokerSourceDir(source), func() error {
+			for _, file := range files {
+				sf, err := brokerscope.ReadFile(file.Path)
+				if err != nil {
+					return err
+				}
+				if err := verifySnapshotConsumer(sf); err != nil {
+					return err
+				}
+				if !capturedAsks {
+					// The gate's proposed read, before approval; it supplies no live authority.
+					if err := o.captureCallBrokerDelivered(run.cfg, run.current); err != nil {
+						o.callBrokerDelivered = nil
+					}
+					capturedAsks = true
+				}
+				current, err := brokerscope.ReadPolicy(sf, sf.PolicySnapshot.DeclarationHash, sf.PolicySnapshot.InputDigest)
+				if err != nil {
+					return err
+				}
+				proposed, err := o.proposedSnapshot(lp.Name, current)
+				if err != nil {
+					return err
+				}
+				if !sameSnapshotAuthority(current, proposed) {
+					changed = true
+				}
+			}
+			return nil
+		})
+		why = err
+		if why != nil {
+			blocked[source] = lp.Name
+			packs[lp.Pack] = source
+			reasons[source] = "snapshot apply is not active for this source (" + why.Error() + "); no authority or ancillary grant writes were performed; stop this jail with `yolo stop` and relaunch"
+			continue
+		}
+		if changed {
+			verified[source] = verifiedSource{lp: lp, files: files}
+		}
+	}
+	// A verified source whose roots or asks changed gets one atomic snapshot step, unless
+	// the legacy plan already holds a scope step for it (applySnapshotScope serves both).
+	var verifiedSources []string
+	for source := range verified {
+		verifiedSources = append(verifiedSources, source)
+	}
+	sort.Strings(verifiedSources)
+	for _, source := range verifiedSources {
+		v := verified[source]
+		if slices.ContainsFunc(plan, func(c applyChange) bool { return c.kind == changeScope && c.scope.source == source }) {
+			continue
+		}
+		plan = append(plan, applyChange{kind: changeScope, sign: "~", label: v.lp.Name + " complete policy", key: "brokered", outcome: outcomeAppliedNow,
+			scope: scopeDelta{label: v.lp.Name, source: source, files: v.files}})
 	}
 	if len(blocked) == 0 {
 		return plan
 	}
-	reason := "snapshot apply is not active in this build; no authority or ancillary grant writes were performed for this source; stop this jail with `yolo stop` and relaunch after complete snapshot apply is installed"
 	for i := range plan {
 		c := &plan[i]
 		source := c.scope.source
@@ -61,7 +152,10 @@ func (o *Options) blockIncompleteSnapshotApply(run *applyRun, plan []applyChange
 			}
 		}
 		if affected {
-			c.outcome, c.reason = outcomeSnapshotPending, reason
+			c.outcome, c.reason = outcomeSnapshotPending, reasons[source]
+			if c.reason == "" {
+				c.reason = snapshotPendingReason
+			}
 		}
 	}
 	// Even a no-op must not claim a consuming source was applied from legacy files.
@@ -71,9 +165,121 @@ func (o *Options) blockIncompleteSnapshotApply(run *applyRun, plan []applyChange
 	}
 	sort.Strings(sources)
 	for _, source := range sources {
-		plan = append(plan, applyChange{kind: changeKey, sign: "~", label: blocked[source] + " complete policy", scope: scopeDelta{source: source}, outcome: outcomeSnapshotPending, reason: reason})
+		plan = append(plan, applyChange{kind: changeKey, sign: "~", label: blocked[source] + " complete policy", scope: scopeDelta{source: source}, outcome: outcomeSnapshotPending, reason: reasons[source]})
 	}
 	return plan
+}
+
+const snapshotPendingReason = "snapshot apply is not active for this source; no authority or ancillary grant writes were performed; stop this jail with `yolo stop` and relaunch"
+
+// sameSnapshotAuthority compares what an apply may change: roots, model and every ask.
+func sameSnapshotAuthority(a, b brokerscope.PolicySnapshot) bool {
+	return a.Model == b.Model && slices.Equal(a.Roots, b.Roots) && a.Asks.SourceRead == b.Asks.SourceRead &&
+		sameDeliveredJSON(a.Asks.Requests, b.Asks.Requests) && len(a.Asks.Scopes) == len(b.Asks.Scopes) &&
+		slices.EqualFunc(a.Asks.Scopes, b.Asks.Scopes, func(x, y brokerscope.WorkspaceAskScope) bool {
+			return x.Alias == y.Alias && x.Resource == y.Resource && sameDeliveredJSON(x.Requests, y.Requests)
+		})
+}
+
+// proposedSnapshot is the replacement the gate approved for loophole, built over current:
+// the approved roots and the approved complete asks, with the sequence advanced. A gate
+// result that is unknown is an error, never a copy of the old asks.
+func (o *Options) proposedSnapshot(loophole string, current brokerscope.PolicySnapshot) (brokerscope.PolicySnapshot, error) {
+	approved, ok := o.approvedScopes[loophole]
+	if !ok {
+		return current, errors.New("no repository scope was approved for " + loophole + " in this apply")
+	}
+	delivered, ok := o.callBrokerDelivered[loophole]
+	if !ok {
+		return current, errors.New("complete proposed gate asks unknown")
+	}
+	asks, err := workspaceAsksFromDelivered(delivered)
+	if err != nil {
+		return current, err
+	}
+	next := current
+	next.Sequence = current.Sequence + 1
+	next.Model = delivered.Model
+	next.Roots = make([]string, len(approved))
+	for i, r := range approved {
+		next.Roots[i] = r.Repo
+	}
+	next.Asks = asks
+	return next, nil
+}
+
+// workspaceAsksFromDelivered rewrites the gate's captured asks (the source request block,
+// the pack's read word, the request-layer scopes) as the complete snapshot asks.
+func workspaceAsksFromDelivered(d brokerscope.DeliveredAsks) (brokerscope.WorkspaceAsks, error) {
+	asks := brokerscope.WorkspaceAsks{SourceRead: "absent", Requests: json.RawMessage(`{}`), Scopes: []brokerscope.WorkspaceAskScope{}}
+	var captured map[string]json.RawMessage
+	if err := json.Unmarshal(d.Requests, &captured); err != nil {
+		return asks, errors.New("gate source requests are unreadable")
+	}
+	word := func(raw json.RawMessage) string {
+		var v any
+		if json.Unmarshal(raw, &v) != nil {
+			return ""
+		}
+		switch v := v.(type) {
+		case bool:
+			return strconv.FormatBool(v)
+		case string:
+			if v == "ask" {
+				return v
+			}
+		}
+		return ""
+	}
+	if w := word(captured["pack_read"]); w != "" {
+		asks.SourceRead = w
+	}
+	var source map[string]json.RawMessage
+	if raw, ok := captured["source"]; ok && json.Unmarshal(raw, &source) == nil && source != nil {
+		asks.Requests = raw
+		if w := word(source["read"]); w != "" {
+			asks.SourceRead = w
+		}
+	}
+	var scopes map[string]json.RawMessage
+	if err := json.Unmarshal(d.Scopes, &scopes); err != nil {
+		return asks, errors.New("gate scoped asks are unreadable")
+	}
+	aliases := make([]string, 0, len(scopes))
+	for alias := range scopes {
+		aliases = append(aliases, alias)
+	}
+	sort.Strings(aliases)
+	for _, alias := range aliases {
+		var scope struct {
+			Resource string          `json:"resource"`
+			Requests json.RawMessage `json:"requests"`
+		}
+		if err := json.Unmarshal(scopes[alias], &scope); err != nil || scope.Resource == "" {
+			return asks, errors.New("gate scoped ask " + alias + " has no resource")
+		}
+		if len(scope.Requests) == 0 {
+			scope.Requests = json.RawMessage(`{}`)
+		}
+		asks.Scopes = append(asks.Scopes, brokerscope.WorkspaceAskScope{Alias: alias, Resource: scope.Resource, Requests: scope.Requests})
+	}
+	return asks, nil
+}
+
+// applySnapshotScope is the atomic apply of one snapshot scope file: under the source lock
+// it re-proves the consuming daemon, reads the committed snapshot as it is now, prepares the
+// approved replacement's sidecar and commits locator and roots in one scope write.
+func (o *Options) applySnapshotScope(ctx context.Context, loophole string, f liveScopeFile) error {
+	return brokerscope.ReplacePolicyContext(ctx, f.Path, f.File, func(live brokerscope.File) (brokerscope.PolicySnapshot, error) {
+		if err := verifySnapshotConsumer(live); err != nil {
+			return brokerscope.PolicySnapshot{}, &olderAskRefusal{fmt.Errorf("old policy not replaced: %w; no source write performed; stop this jail with `yolo stop`, then relaunch with `yolo`", err)}
+		}
+		current, err := brokerscope.ReadPolicy(live, live.PolicySnapshot.DeclarationHash, live.PolicySnapshot.InputDigest)
+		if err != nil {
+			return brokerscope.PolicySnapshot{}, err
+		}
+		return o.proposedSnapshot(loophole, current)
+	})
 }
 
 func snapshotRequestLabel(label, source string) bool {

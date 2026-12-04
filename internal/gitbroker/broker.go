@@ -189,6 +189,13 @@ func newHandler(ctx context.Context, scopeFile string, sf brokerscope.File, spaw
 		fmt.Fprintln(stderr, Name+": refusing host authority:", err, "; relaunch the jail")
 		return l, 1
 	}
+	// A launch whose scope carries a policy snapshot gets this daemon's proof that it reads
+	// it, written only here (real daemon Main) after the lease is bound. Without the proof an
+	// apply never treats this broker as consuming snapshots, so a failure stops the launch.
+	if err := brokerscope.PublishLaunchConsumer(b.bound, b.start); err != nil {
+		fmt.Fprintln(stderr, Name+": cannot publish snapshot consumer proof:", err, "; relaunch the jail")
+		return l, 1
+	}
 	// The user's on_request runs for each request this broker lifetime files (BB-D75).
 	l.Handle, l.Store, l.Start = b.Handle, b.store, b.start
 	return l, 0

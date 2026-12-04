@@ -155,3 +155,32 @@ func ReadSnapshotConsumerLocked(f File, declarationHash, inputDigest string) (Sn
 	}
 	return c, nil
 }
+
+// PublishLaunchConsumer is the proof every real daemon Main publishes, native or generic,
+// once it holds its live lease: it first validates its initial snapshot reader (the
+// committed snapshot reads back against the launch's immutable declaration and input),
+// then writes the daemon-authored proof under the source lock. A launch whose scope
+// carries no snapshot consumes none, so it publishes nothing. A failure must stop the
+// daemon's startup: an unproven daemon is never treated as consuming.
+func PublishLaunchConsumer(bound File, start string) error {
+	ref := bound.PolicySnapshot
+	if ref == nil {
+		return nil
+	}
+	if _, err := ReadPolicy(bound, ref.DeclarationHash, ref.InputDigest); err != nil {
+		return err
+	}
+	return PublishSnapshotConsumer(bound, SnapshotConsumer{
+		Version: SnapshotConsumerVersion,
+		Binding: PolicyBinding{
+			Source:          bound.Source,
+			Workspace:       bound.Workspace,
+			LaunchID:        bound.LaunchID,
+			DeclarationHash: ref.DeclarationHash,
+			InputDigest:     ref.InputDigest,
+		},
+		Start:                 start,
+		BrokerPID:             bound.BrokerPID,
+		SupportedReaderPolicy: PolicySnapshotVersion,
+	})
+}

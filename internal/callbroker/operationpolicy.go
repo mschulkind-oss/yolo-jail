@@ -8,6 +8,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
+	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
@@ -80,10 +81,15 @@ func frozenOperationPolicy(source string, cells []loopholedecl.CallBrokerCell, e
 }
 
 // operationPolicy is the decision leaf of this call. Tests substitute a scoped
-// one through livePolicy; no launch yet publishes scoped asks to a daemon.
+// one through livePolicy; a snapshot launch resolves its committed asks through the
+// config seam, and any other launch judges its frozen cells.
 func (h *CLIHandler) operationPolicy(reads bool) (brokerpolicy.Policy, error) {
 	if h.livePolicy != nil {
 		return h.livePolicy()
+	}
+	if h.input.Version == callbrokerinput.SnapshotLaunchVersion {
+		policy, _, err := h.snapshotPolicy()
+		return policy, err
 	}
 	cells, err := h.currentCellPolicies()
 	if err != nil {

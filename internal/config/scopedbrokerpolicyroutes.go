@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
 
@@ -24,30 +25,97 @@ type BrokerRouting struct {
 // not read: a workspace cannot write a route or a context. Any load error is returned
 // whole, so a broken route or context is a failed call and never a default-context run.
 func CurrentBrokerRouting(source string) (BrokerRouting, error) {
+	_, routing, err := currentBrokerPolicy(source, jsonx.NewOrderedMap())
+	return routing, err
+}
+
+// CurrentSnapshotPolicy is the live decision seam of a policy-snapshot launch. The
+// workspace layer is materialized in memory from the gate-approved asks alone (no
+// mutable workspace config is read), resolved with ONE fresh host user-scope read, and
+// both the decision leaf and the routing come from that same generation. No grammar is
+// added: the asks are rewritten into the `requests.<source>` and `scopes.<alias>` tables
+// the shipped resolver already reads.
+func CurrentSnapshotPolicy(source string, asks brokerscope.WorkspaceAsks) (brokerpolicy.Policy, BrokerRouting, error) {
+	workspace, err := snapshotWorkspace(source, asks)
+	if err != nil {
+		return brokerpolicy.Policy{}, BrokerRouting{}, err
+	}
+	policy, routing, err := currentBrokerPolicy(source, workspace)
+	return policy, routing, err
+}
+
+func snapshotWorkspace(source string, asks brokerscope.WorkspaceAsks) (*jsonx.OrderedMap, error) {
+	requests := jsonx.NewOrderedMap()
+	if len(asks.Requests) != 0 {
+		decoded, err := jsonx.Decode(asks.Requests)
+		if err != nil {
+			return nil, errors.New("snapshot requests are invalid; stop this jail and relaunch")
+		}
+		block, ok := decoded.(*jsonx.OrderedMap)
+		if !ok {
+			return nil, errors.New("snapshot requests are not a table; stop this jail and relaunch")
+		}
+		requests = block
+	}
+	if _, has := requests.Get("read"); !has {
+		switch asks.SourceRead {
+		case "true":
+			requests.Set("read", true)
+		case "false":
+			requests.Set("read", false)
+		case "ask":
+			requests.Set("read", "ask")
+		}
+	}
+	workspace := jsonx.NewOrderedMap()
+	sources := jsonx.NewOrderedMap()
+	sources.Set(source, requests)
+	workspace.Set("requests", sources)
+	if len(asks.Scopes) != 0 {
+		scopes := jsonx.NewOrderedMap()
+		for _, sc := range asks.Scopes {
+			entry := jsonx.NewOrderedMap()
+			entry.Set("source", source)
+			entry.Set("resource", sc.Resource)
+			decoded, err := jsonx.Decode(sc.Requests)
+			if err != nil {
+				return nil, errors.New("snapshot scope requests are invalid; stop this jail and relaunch")
+			}
+			if m, ok := decoded.(*jsonx.OrderedMap); ok && len(m.Keys()) != 0 {
+				entry.Set("requests", m)
+			}
+			scopes.Set(sc.Alias, entry)
+		}
+		workspace.Set("scopes", scopes)
+	}
+	return workspace, nil
+}
+
+func currentBrokerPolicy(source string, workspace *jsonx.OrderedMap) (brokerpolicy.Policy, BrokerRouting, error) {
 	user, sources, err := LoadReadableUserScopeConfigWithSources(true, func(string) {})
 	if err != nil {
-		return BrokerRouting{}, fmt.Errorf("host user config is unreadable: %w; run yolo config check and retry", err)
+		return brokerpolicy.Policy{}, BrokerRouting{}, fmt.Errorf("host user config is unreadable: %w; run yolo config check and retry", err)
 	}
 	packs, _, _, complete := UserScopeSelectedPacksWithNotes()
 	if !complete {
-		return BrokerRouting{}, errors.New("selected pack list is incomplete; run yolo check and retry")
+		return brokerpolicy.Policy{}, BrokerRouting{}, errors.New("selected pack list is incomplete; run yolo check and retry")
 	}
 	declarations, settings, err := ReadableDeclarationsForPacks(packs)
 	if err != nil {
-		return BrokerRouting{}, fmt.Errorf("selected pack declaration is unreadable: %w; run yolo check and retry", err)
+		return brokerpolicy.Policy{}, BrokerRouting{}, fmt.Errorf("selected pack declaration is unreadable: %w; run yolo check and retry", err)
 	}
 	selected := make([]string, 0, len(packs))
 	for _, pack := range packs {
 		selected = append(selected, pack.Name)
 	}
-	plan, err := ResolveReadableAllowance(ReadableAllowanceInput{User: user, Workspace: jsonx.NewOrderedMap(), SelectedPacks: selected,
+	plan, err := ResolveReadableAllowance(ReadableAllowanceInput{User: user, Workspace: workspace, SelectedPacks: selected,
 		Declarations: declarations, PackSettings: settings, UserOrigins: readableUserOrigins(user, sources), WorkspaceOrigins: map[string][]string{}})
 	if err != nil {
-		return BrokerRouting{}, fmt.Errorf("host routes or contexts do not load: %w", err)
+		return brokerpolicy.Policy{}, BrokerRouting{}, fmt.Errorf("host routes or contexts do not load: %w", err)
 	}
 	policy, ok := plan.OperationPolicies[source]
 	if !ok {
-		return BrokerRouting{}, fmt.Errorf("source %s has no loaded policy; run yolo check and retry", source)
+		return brokerpolicy.Policy{}, BrokerRouting{}, fmt.Errorf("source %s has no loaded policy; run yolo check and retry", source)
 	}
 	routing := BrokerRouting{Policy: policy, Contexts: map[string]BrokerExecutionContext{}}
 	for _, c := range plan.Contexts {
@@ -55,5 +123,5 @@ func CurrentBrokerRouting(source string) (BrokerRouting, error) {
 			routing.Contexts[c.Name] = c
 		}
 	}
-	return routing, nil
+	return policy, routing, nil
 }

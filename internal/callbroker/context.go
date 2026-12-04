@@ -11,6 +11,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
+	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
@@ -196,7 +197,13 @@ func (h *CLIHandler) routedContextFor(call Classification) (*routedContext, erro
 	if declared == nil || declared.Context == nil {
 		return nil, nil
 	}
-	routing, err := config.CurrentBrokerRouting(h.input.Source)
+	var routing config.BrokerRouting
+	var err error
+	if h.livePolicy == nil && h.input.Version == callbrokerinput.SnapshotLaunchVersion {
+		_, routing, err = h.snapshotPolicy()
+	} else {
+		routing, err = config.CurrentBrokerRouting(h.input.Source)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w; the call is not run in the default context", err)
 	}

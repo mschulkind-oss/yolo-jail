@@ -105,7 +105,7 @@ func (h *HTTPHandler) revalidateHTTP(q brokerstore.Request) (brokerstore.Policy,
 		policy, exists := cells[write.Cell]
 		frozen, declared := policy.Tables[table]
 		current := config.CallBrokerCurrentCeiling(user, h.input.Source, table, write.Cell)
-		if h.livePolicy == nil && (!exists || !declared || frozen.Decision == "refuse" || frozen.Request == "false" || frozen.Ceiling == "off" || current == "off" || frozen.Ceiling == "always" && current != "always") {
+		if !h.policyIsLive() && (!exists || !declared || frozen.Decision == "refuse" || frozen.Request == "false" || frozen.Ceiling == "off" || current == "off" || frozen.Ceiling == "always" && current != "always") {
 			return brokerstore.Policy{}, errors.New("HTTP write host ceiling or selected cell was withdrawn; use yolo allow and yolo config apply")
 		}
 	}

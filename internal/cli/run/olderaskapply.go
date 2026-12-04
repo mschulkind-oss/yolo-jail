@@ -93,7 +93,9 @@ func olderGrantMatchesLaunch(grant *loopholegrant.Block, input callbrokerinput.L
 // or writable boot record. No consumed-snapshot proof is inferred from any version.
 func (o *Options) checkOlderAsksLocked(lp *loopholes.Loophole, sf brokerscope.File) error {
 	if sf.PolicySnapshot != nil {
-		return errors.New("complete snapshot apply is not active")
+		// A snapshot scope's asks are replaced whole, so there is no frozen ask to compare:
+		// only a verified consuming daemon may have its ancillary grants written.
+		return verifySnapshotConsumer(sf)
 	}
 	if sf.BrokerStart == "" || sf.BrokerPID <= 0 || sf.CallInput == "" {
 		return errors.New("old delivered lease/input is unknown")

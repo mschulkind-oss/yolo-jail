@@ -8,12 +8,12 @@ import (
 	"slices"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
-	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
 
 type snapshotTransactionKey struct{}
@@ -72,85 +72,45 @@ func snapshotInputDigest(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// currentLegacySnapshot validates the complete format but adopts only already-
-// executable legacy asks. Unsupported scoped asks must not be ignored as a
-// narrowing or become dispatch permission. This adapter produces NO consumer proof.
-func (h *CLIHandler) currentLegacySnapshot(sf brokerscope.File) (brokerscope.PolicySnapshot, error) {
-	p, err := brokerscope.ReadPolicy(sf, h.input.DeclarationHash, snapshotInputDigest(h.original))
-	if err != nil {
-		return p, err
-	}
-	if p.Model != "legacy/1" || len(p.Asks.Scopes) != 0 {
-		return p, errors.New("scoped snapshot execution is not active in this build; stop this jail and relaunch after the complete reader is installed")
-	}
-	requests, err := jsonx.Decode(p.Asks.Requests)
-	if err != nil {
-		return p, errors.New("snapshot requests are invalid; stop this jail and relaunch")
-	}
-	if m, ok := requests.(*jsonx.OrderedMap); ok {
-		if read, present := m.Get("read"); present {
-			if value, scalar := read.(bool); !scalar || !value && p.Asks.SourceRead != "false" {
-				return p, errors.New("snapshot named/scoped read execution is not active or source read disagrees; stop this jail and relaunch")
-			}
-		}
-	}
-	return p, nil
+// currentSnapshot reads and validates the complete committed snapshot, legacy/1 or
+// scoped/1, against the immutable delivered declaration and input. Every ask it carries
+// (source read, requests, request-layer scopes) is judged by the live policy seam; none
+// is ignored as a narrowing. This adapter produces NO consumer proof.
+func (h *CLIHandler) currentSnapshot(sf brokerscope.File) (brokerscope.PolicySnapshot, error) {
+	return brokerscope.ReadPolicy(sf, h.input.DeclarationHash, snapshotInputDigest(h.original))
 }
 
-func (h *CLIHandler) legacySnapshotHostBundle(user *jsonx.OrderedMap) error {
-	unsupported := errors.New("scoped ceilings or routes require the complete operation reader; stop this jail and relaunch after that reader is installed")
-	if allows, ok := user.Get("allow"); ok {
-		if sources, ok := allows.(*jsonx.OrderedMap); ok {
-			for _, source := range []string{h.input.Source, h.input.Pack} {
-				if raw, ok := sources.Get(source); ok {
-					if table, ok := raw.(*jsonx.OrderedMap); ok {
-						if never, ok := table.Get("never"); ok {
-							if values, ok := never.([]any); !ok || len(values) != 0 {
-								return unsupported
-							}
-						}
-					}
-				}
-			}
-		}
+// snapshotPolicy is the live decision seam of a snapshot launch: the committed asks
+// resolved with one fresh host user-scope read, policy and routing from one generation.
+func (h *CLIHandler) snapshotPolicy() (brokerpolicy.Policy, config.BrokerRouting, error) {
+	sf, _, err := h.currentAuthority()
+	if err != nil {
+		return brokerpolicy.Policy{}, config.BrokerRouting{}, err
 	}
-	for _, key := range []string{"scopes", "contexts"} {
-		if raw, ok := user.Get(key); ok {
-			if scopes, ok := raw.(*jsonx.OrderedMap); ok {
-				for _, alias := range scopes.Keys() {
-					raw, _ := scopes.Get(alias)
-					if scope, ok := raw.(*jsonx.OrderedMap); ok {
-						if source, _ := scope.Get("source"); source == h.input.Source {
-							return unsupported
-						}
-					}
-				}
-			}
-		}
+	p, err := h.currentSnapshot(sf)
+	if err != nil {
+		return brokerpolicy.Policy{}, config.BrokerRouting{}, err
 	}
-	return nil
+	return config.CurrentSnapshotPolicy(h.input.Source, p.Asks)
 }
 
+// policyIsLive reports that the decision leaf is the live policy (a snapshot launch or a
+// test override), so the frozen per-cell withdrawal checks do not apply.
+func (h *CLIHandler) policyIsLive() bool {
+	return h.livePolicy != nil || h.input.Version == callbrokerinput.SnapshotLaunchVersion
+}
+
+// cellsFromAuthority is the frozen per-cell view of a pre-snapshot launch. A snapshot
+// launch carries none: its decisions come from snapshotPolicy, so it returns none after
+// proving the snapshot is still readable.
 func (h *CLIHandler) cellsFromAuthority(sf brokerscope.File, user *jsonx.OrderedMap) (map[string]config.CallBrokerCellPolicy, error) {
 	if h.input.Version != callbrokerinput.SnapshotLaunchVersion {
 		return h.input.EffectiveCells, nil
 	}
-	p, err := h.currentLegacySnapshot(sf)
-	if err != nil {
+	if _, err := h.currentSnapshot(sf); err != nil {
 		return nil, err
 	}
-	requests, err := jsonx.Decode(p.Asks.Requests)
-	if err != nil {
-		return nil, err
-	}
-	workspace := jsonx.NewOrderedMap()
-	sources := jsonx.NewOrderedMap()
-	sources.Set(h.input.Source, requests)
-	workspace.Set("requests", sources)
-	declaration := &loopholedecl.CallBroker{Source: h.input.Source, Cells: h.input.Cells}
-	// Only current host ceilings and gate-approved snapshot requests are supplied;
-	// no mutable workspace reader or cached/frozen effective-cell pair participates.
-	return config.EffectiveCallBrokerCells(h.input.Source, declaration, user, workspace)
+	return map[string]config.CallBrokerCellPolicy{}, nil
 }
 
 func (h *CLIHandler) currentCellPolicies() (map[string]config.CallBrokerCellPolicy, error) {

@@ -30,8 +30,8 @@ var oncePolicy = brokerstore.Policy{Window: 15 * time.Minute, MaxWindow: 15 * ti
 var readSourceGrant = loopholegrant.Read
 
 // approvalLivePolicy is a test seam: the decision leaf ApprovalAuthority's rebuilt handler uses
-// where a test gave the live handler one through CLIHandler.livePolicy. Nothing in a launch
-// publishes scoped asks to a daemon yet, so production never sets it.
+// where a test gave the live handler one through CLIHandler.livePolicy. A snapshot launch
+// resolves its own through the config seam, so production never sets it.
 var approvalLivePolicy func() (brokerpolicy.Policy, error)
 
 // ApprovalAuthority is the standalone host yolo approve adapter. A recorded
@@ -166,15 +166,8 @@ func (h *CLIHandler) currentAuthority() (brokerscope.File, *jsonx.OrderedMap, er
 	// The exact private grant snapshot this launch published is replaced by
 	// config apply. Never scan the state directory for another launch's grant.
 	if h.input.Version == callbrokerinput.SnapshotLaunchVersion {
-		if err := h.legacySnapshotHostBundle(user); err != nil {
+		if _, err := h.currentSnapshot(sf); err != nil {
 			return brokerscope.File{}, nil, err
-		}
-		policy, err := h.currentLegacySnapshot(sf)
-		if err != nil {
-			return brokerscope.File{}, nil, err
-		}
-		if policy.Asks.SourceRead != "true" {
-			return brokerscope.File{}, nil, errors.New("snapshot source read floor is withdrawn; run yolo request and approve a complete policy replacement before retrying")
 		}
 	} else {
 		if sf.PolicySnapshot != nil {
@@ -260,7 +253,7 @@ func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, erro
 		table := selectedWriteTable(w, working, q.Workspace, h.input.Source, now)
 		frozen, exists := cells[w.Cell].Tables[table]
 		current := config.CallBrokerCurrentCeiling(user, h.input.Source, table, w.Cell)
-		if h.livePolicy == nil && (!exists || frozen.Decision == "refuse" || frozen.Request == "false" || frozen.Ceiling == "off" ||
+		if !h.policyIsLive() && (!exists || frozen.Decision == "refuse" || frozen.Request == "false" || frozen.Ceiling == "off" ||
 			current == "off" || frozen.Ceiling == "always" && current != "always") {
 			return brokerstore.Policy{}, errors.New("one write's host ceiling or approved request was withdrawn; use yolo allow and yolo config apply before retrying")
 		}

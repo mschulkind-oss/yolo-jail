@@ -162,15 +162,9 @@ func Main(argv []string) int {
 			var cleanup func()
 			b, cleanup = newBroker(sf, spawnCwd, stderr)
 			l := brokercore.Launch{Handle: b.Handle, Store: b.store, Start: b.startID, Log: b.log, Cleanup: cleanup}
-			var err error
-			b.authority, err = BindAuthority(scopeFile, sf, b.startID)
-			if err != nil {
-				fmt.Fprintln(stderr, "github-broker: refusing host authority:", err, "; relaunch the jail")
+			if err := b.bindDaemonAuthority(ctx, scopeFile, sf, stderr); err != nil {
 				return l, 1
 			}
-			b.store.Revalidate = b.authority.Revalidate
-			b.store.Audit = StoreAudit(b.audit)
-			b.shutdown = ctx
 			return l, 0
 		},
 		// TOLD TO STOP, END gh FIRST: a gh in its own process group never saw the SIGTERM, so
@@ -182,6 +176,26 @@ func Main(argv []string) int {
 			}
 		},
 	}.Main(argv)
+}
+
+// bindDaemonAuthority binds the daemon's host authority and, for a snapshot launch, publishes
+// the daemon's proof that it reads the snapshot. The proof is written only here (real daemon
+// Main), once the lease is bound; failing either step refuses the launch with its next step.
+func (b *Broker) bindDaemonAuthority(ctx context.Context, scopeFile string, sf brokerscope.File, stderr io.Writer) error {
+	var err error
+	b.authority, err = BindAuthority(scopeFile, sf, b.startID)
+	if err != nil {
+		fmt.Fprintln(stderr, "github-broker: refusing host authority:", err, "; relaunch the jail")
+		return err
+	}
+	if err := brokerscope.PublishLaunchConsumer(b.authority.scope, b.startID); err != nil {
+		fmt.Fprintln(stderr, "github-broker: cannot publish snapshot consumer proof:", err, "; relaunch the jail")
+		return err
+	}
+	b.store.Revalidate = b.authority.Revalidate
+	b.store.Audit = StoreAudit(b.audit)
+	b.shutdown = ctx
+	return nil
 }
 
 // startOnRequest runs the user's on_request for each request this broker lifetime files
