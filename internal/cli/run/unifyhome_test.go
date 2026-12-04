@@ -12,6 +12,8 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
@@ -400,5 +402,27 @@ func TestLegacyRemainderMergesIntoAPopulatedSlice(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(legacy, "local", "bin", "installed-by-legacy")); err == nil {
 		t.Errorf("the legacy file was copied, not moved")
+	}
+}
+
+// TestStayPathsNameAPacksSessionHomeRoot (UHP-D27): a selected pack's `session_homes` root stays in
+// each slice, so a switch of setups never merges a per-session tree.
+func TestStayPathsNameAPacksSessionHomeRoot(t *testing.T) {
+	for name, dir := range map[string]string{"equal to the state dir": ".pi", "under the state dir": ".pi/agent"} {
+		m, problems := packdecl.Decode([]byte(`{"session_homes":[{"dir":"` + dir + `","env":"PI_DIR"}],` +
+			`"contributes":[{"kind":"state","at":".pi","scope":"workspace"}]}`))
+		if len(problems) != 0 {
+			t.Fatalf("%s: %v", name, problems)
+		}
+		got := stayPaths([]*packload.Pack{{Name: "pi", Decl: m}})
+		found := false
+		for _, rel := range got[".pi"] {
+			if rel == packdecl.SessionHomesDirName {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: stay set for .pi = %v, want it to name %s/%s", name, got[".pi"], ".pi", packdecl.SessionHomesDirName)
+		}
 	}
 }

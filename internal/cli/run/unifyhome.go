@@ -29,6 +29,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/basehome"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
@@ -147,6 +148,18 @@ func stayPaths(packs []*packload.Pack) map[string][]string {
 					for _, rel := range c.Paths {
 						add(rel)
 					}
+				}
+			}
+			// UHP-D27: the pack's session-home root, `<dir>/.yolo-sessions` when the declared
+			// directory is the state dir, else `<parent(dir)>/.yolo-sessions`.
+			for _, h := range p.Decl.SessionHomes() {
+				hd := strings.Trim(filepath.ToSlash(h.Dir), "/")
+				root := path.Dir(hd)
+				if hd == d {
+					root = d
+				}
+				if root == d || strings.HasPrefix(root, d+"/") {
+					add(strings.TrimPrefix(strings.TrimPrefix(root+"/"+packdecl.SessionHomesDirName, d), "/"))
 				}
 			}
 		}
