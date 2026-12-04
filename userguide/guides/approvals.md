@@ -102,8 +102,8 @@ directly and bypasses this broker.
 ## One action: `yolo approve`
 
 Two brokers can ask you for one action: the git broker, for a `git push` that no grant or
-working-set entry covers, and the GitHub broker, for a `gh` write that no grant covers (a merge
-always asks). Loopholes such as the journal never ask this way: they have standing access or
+working-set entry covers, and the GitHub broker, for a `gh` write that no grant or write-scope cell covers (a merge
+asks unless a `merge_prs` cell grants it). Loopholes such as the journal never ask this way: they have standing access or
 nothing.
 
 ### What the agent sees

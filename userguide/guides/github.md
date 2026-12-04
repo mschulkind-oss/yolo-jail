@@ -246,9 +246,11 @@ grant instead, with no request, each project's next prompt still showing it once
 
 On a PR or issue in the working set, comments and edits run without asking: a comment, a review
 that comments or requests changes, a title or body edit, marking a PR ready or draft, closing and
-reopening. An approval asks, and so does a merge: `yolo approve <id> --for 15m` on an approval
-lets the agent approve that one PR for that long, and nothing else. A review whose verdict is not
-on the command line (a `gh api` body read from `--input`) and any `DELETE` ask too.
+reopening. By default an approval asks, and so does a merge, unless the `working_set.approve_prs` or
+`working_set.merge_prs` cell grants it: `yolo approve <id> --for 15m` on an approval lets the
+agent approve that one PR for that long, and nothing else. A review whose verdict is not on the
+command line (a `gh api` body read from `--input`) asks too. Every REST `DELETE` is refused, not
+asked (see [What is refused under every grant](#what-is-refused-under-every-grant)).
 
 `yolo approve` lists each project's working set as `w-<id>` entries; `yolo approve --revoke
 w-<id>` ends one.
