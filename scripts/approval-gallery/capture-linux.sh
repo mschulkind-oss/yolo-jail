@@ -163,7 +163,10 @@ export XDG_RUNTIME_DIR=$W/xdg XDG_CONFIG_HOME=$W/cfg GTK_A11Y=none
 export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman
 STUBLOG=$W/stub-yolo.log
 : >"$STUBLOG"
-printf '#!/bin/sh\necho "yolo $*" >>"%s"\n' "$STUBLOG" >"$W/stub/yolo"
+# The notifier's guardian is the real build's own verb, started through YOLO_BIN; it is passed
+# through unlogged when AGAL_REAL_YOLO names that build (its path is baked into the stub, because
+# the hook runs under env -i). Everything else is only logged.
+printf '#!/bin/sh\n[ "$1 $2" = "internal approval-notify-guard" ] && [ -x "%s" ] && exec "%s" "$@"\necho "yolo $*" >>"%s"\n' "${AGAL_REAL_YOLO:-/nonexistent}" "${AGAL_REAL_YOLO:-/nonexistent}" "$STUBLOG" >"$W/stub/yolo"
 chmod +x "$W/stub/yolo"
 
 cat >"$W/sway.conf" <<'EOC'

@@ -128,8 +128,8 @@
       "file": "captures/linux/yolo-approval-notify/mako/git-push-working-set-miss.png",
       "tested": "visual",
       "provenance": {
-        "captured_at": "2026-11-11T05:45:15Z",
-        "commit": "ff92fabc49abf243dc0b0601689c0bb39eab17c6",
+        "captured_at": "2026-12-04T09:27:44Z",
+        "commit": "9cc55fcc3e1217c39a47dfd9245d3dc9ea5da37e",
         "compositor": "sway",
         "compositor_mode": "headless (WLR_BACKENDS=headless, pixman)",
         "compositor_version": "sway version 1.12",
@@ -138,7 +138,7 @@
         "daemon_config": "default-timeout=0",
         "daemon_version": "mako-1.11.0",
         "fonts": "mako default font \"monospace 10\" resolves to: DejaVuSans.ttf: \"DejaVu Sans\" \"Book\"",
-        "hook_source": "yolo internal approval-notify, go build ./cmd/yolo at ff92fabc49abf243dc0b0601689c0bb39eab17c6 (vcs.modified=false); fixture-derived toy request-filed event on stdin, logging-only YOLO_BIN stub; not the owner's hook",
+        "hook_source": "yolo internal approval-notify, go build ./cmd/yolo at 9cc55fcc3e1217c39a47dfd9245d3dc9ea5da37e (vcs.modified=false; includes 9d5bcd413 stop-boundary repair and the SIGKILL guardian); fixture-derived toy request-filed event on stdin, logging-only YOLO_BIN stub that passes only the guardian verb through to the build; not the owner's hook",
         "libnotify_version": "not used: the hook under test speaks D-Bus itself",
         "os": "Linux userland in a container",
         "resolution": "1280x800",
@@ -154,8 +154,8 @@
       "file": "captures/linux/yolo-approval-notify/swaync/git-push-working-set-miss.png",
       "tested": "visual",
       "provenance": {
-        "captured_at": "2026-11-11T05:45:28Z",
-        "commit": "ff92fabc49abf243dc0b0601689c0bb39eab17c6",
+        "captured_at": "2026-12-04T09:27:58Z",
+        "commit": "9cc55fcc3e1217c39a47dfd9245d3dc9ea5da37e",
         "compositor": "sway",
         "compositor_mode": "headless (WLR_BACKENDS=headless, pixman)",
         "compositor_version": "sway version 1.12",
@@ -164,12 +164,12 @@
         "daemon_config": "{\"timeout\": 3}",
         "daemon_version": "SwayNotificationCenter-0.12.6",
         "fonts": "DejaVuSans.ttf: \"DejaVu Sans\" \"Book\"",
-        "hook_source": "yolo internal approval-notify, go build ./cmd/yolo at ff92fabc49abf243dc0b0601689c0bb39eab17c6 (vcs.modified=false); fixture-derived toy request-filed event on stdin, logging-only YOLO_BIN stub; not the owner's hook",
+        "hook_source": "yolo internal approval-notify, go build ./cmd/yolo at 9cc55fcc3e1217c39a47dfd9245d3dc9ea5da37e (vcs.modified=false; includes 9d5bcd413 stop-boundary repair and the SIGKILL guardian); fixture-derived toy request-filed event on stdin, logging-only YOLO_BIN stub that passes only the guardian verb through to the build; not the owner's hook",
         "libnotify_version": "not used: the hook under test speaks D-Bus itself",
         "os": "Linux userland in a container",
         "resolution": "1280x800",
         "scale": "1",
-        "theme": "swaync default theme (gtk4-4.22.4; no gsettings theme set)"
+        "theme": "swaync default theme (gtk4-4.24.1; no gsettings theme set)"
       },
       "note": "Native headless sway with swaync test config/default theme, not the owner's desktop pixels. The hook read a fixture-derived request-filed event on stdin and had a logging-only stub as YOLO_BIN: no request was filed or decided."
     },

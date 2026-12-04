@@ -126,6 +126,58 @@
       "note": "Native headless sway with mako test config/default theme; public reference or supplied hook, not the owner's desktop pixels. Baseline only, not production notifier repair evidence. Shows the toast as filed; the stale outcome is not something a toast renders."
     },
     {
+      "platform": "linux",
+      "kind": "native-capture",
+      "renderer": "yolo-approval-notify to mako",
+      "file": "captures/linux/yolo-approval-notify/mako/state-stale.png",
+      "tested": "visual",
+      "provenance": {
+        "captured_at": "2026-12-04T09:36:06Z",
+        "commit": "9cc55fcc3e1217c39a47dfd9245d3dc9ea5da37e",
+        "compositor": "sway",
+        "compositor_mode": "headless (WLR_BACKENDS=headless, pixman)",
+        "compositor_version": "sway version 1.12",
+        "crop": "trimmed to the non-black bounding box plus 10px, from a full-output grim screenshot",
+        "daemon": "mako",
+        "daemon_config": "default-timeout=0",
+        "daemon_version": "mako-1.11.0",
+        "fonts": "mako default font \"monospace 10\" resolves to: DejaVuSans.ttf: \"DejaVu Sans\" \"Book\"",
+        "hook_source": "yolo internal approval-notify, go build ./cmd/yolo at 9cc55fcc3e1217c39a47dfd9245d3dc9ea5da37e (vcs.modified=false; includes 9d5bcd413 stop-boundary repair and the SIGKILL guardian); fixture-derived toy request-filed event on stdin, logging-only YOLO_BIN stub that passes only the guardian verb through to the build; not the owner's hook",
+        "libnotify_version": "not used: the hook under test speaks D-Bus itself",
+        "os": "Linux userland in a container",
+        "resolution": "1280x800",
+        "scale": "1",
+        "theme": "mako default theme (no GTK; no gsettings theme set)"
+      },
+      "note": "Native headless sway with mako test config/default theme, not the owner's desktop pixels. The refusal-feedback toast the notifier shows after a stubbed `yolo approve` refused with CLI exit 6; the stub replayed the fixture's recorded CLI text. No request was filed or decided."
+    },
+    {
+      "platform": "linux",
+      "kind": "native-capture",
+      "renderer": "yolo-approval-notify to swaync",
+      "file": "captures/linux/yolo-approval-notify/swaync/state-stale.png",
+      "tested": "visual",
+      "provenance": {
+        "captured_at": "2026-12-04T09:36:06Z",
+        "commit": "9cc55fcc3e1217c39a47dfd9245d3dc9ea5da37e",
+        "compositor": "sway",
+        "compositor_mode": "headless (WLR_BACKENDS=headless, pixman)",
+        "compositor_version": "sway version 1.12",
+        "crop": "trimmed to the non-black bounding box plus 10px, from a full-output grim screenshot",
+        "daemon": "swaync",
+        "daemon_config": "{\"timeout\": 3}",
+        "daemon_version": "SwayNotificationCenter-0.12.6",
+        "fonts": "DejaVuSans.ttf: \"DejaVu Sans\" \"Book\"",
+        "hook_source": "yolo internal approval-notify, go build ./cmd/yolo at 9cc55fcc3e1217c39a47dfd9245d3dc9ea5da37e (vcs.modified=false; includes 9d5bcd413 stop-boundary repair and the SIGKILL guardian); fixture-derived toy request-filed event on stdin, logging-only YOLO_BIN stub that passes only the guardian verb through to the build; not the owner's hook",
+        "libnotify_version": "not used: the hook under test speaks D-Bus itself",
+        "os": "Linux userland in a container",
+        "resolution": "1280x800",
+        "scale": "1",
+        "theme": "swaync default theme (gtk4-4.24.1; no gsettings theme set)"
+      },
+      "note": "Native headless sway with swaync test config/default theme, not the owner's desktop pixels. The refusal-feedback toast the notifier shows after a stubbed `yolo approve` refused with CLI exit 6; the stub replayed the fixture's recorded CLI text. No request was filed or decided."
+    },
+    {
       "platform": "macos",
       "kind": "missing",
       "renderer": "terminal-notifier 3",

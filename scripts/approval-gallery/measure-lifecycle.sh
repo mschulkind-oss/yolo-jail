@@ -22,6 +22,7 @@ if [ "$MODE" = --candidate ]; then
   # the absolute YOLO_BIN, here a stub that logs its arguments and decides nothing.
   [ "$#" = 6 ] && [ -x "$5" ] && [ -f "$6" ] || { echo "--candidate needs an executable stdin hook and a fixture file: $0 $1 <out-dir> <run-dir> --candidate <hook> <fixture.json>" >&2; exit 2; }
   HOOK=$(realpath "$5") FIXTURE=$(realpath "$6")
+  FIXTURES_DIR=$(dirname "$FIXTURE")
   "$HERE/request-event.sh" "$FIXTURE" >/dev/null || { echo "--candidate needs a pending fixture; choose one request-event.sh accepts" >&2; exit 2; }
 elif [ "$#" -gt 4 ]; then
   echo "only --candidate takes further arguments" >&2; exit 2
@@ -234,7 +235,10 @@ EOC
 if [ "$MODE" = --candidate ]; then
   mkdir -p "$O/stub" "$O/home"
   STUBLOG=$O/stub-yolo.log
-  printf '#!/bin/sh\necho "yolo $*" >>"%s"\n' "$STUBLOG" >"$O/stub/yolo"
+  # The guardian is the real build's verb, passed through when AGAL_REAL_YOLO names it. An
+  # "answer" file beside the stub makes a decision call print its text and exit with its code,
+  # the way `yolo approve` refuses; the stub otherwise logs and exits 0.
+  printf '#!/bin/sh\n[ "$1 $2" = "internal approval-notify-guard" ] && [ -x "%s" ] && exec "%s" "$@"\necho "yolo $*" >>"%s"\nD=$(dirname "$0")\nif [ -f "$D/answer" ]; then cat "$D/answer.txt"; exit "$(cat "$D/answer")"; fi\n' "${AGAL_REAL_YOLO:-/nonexistent}" "${AGAL_REAL_YOLO:-/nonexistent}" "$STUBLOG" >"$O/stub/yolo"
   chmod +x "$O/stub/yolo"
   RID=$(jq -r .request.id "$FIXTURE")
   R=$O/candidate-result.txt
@@ -335,6 +339,109 @@ if [ "$MODE" = --candidate ]; then
   echo "== candidate: request expiry"
   cstep c_expiry "" 8 true
   check "c_expiry: ActionInvoked signals" "" "$(invoked c_expiry)"
+
+  # A decision the CLI refuses: the notifier withdraws the actionable toast, shows a
+  # non-actionable one carrying the CLI's own words, and exits 1. The stub's answer file
+  # makes the one `yolo approve` call refuse with the given exit code and text.
+  rstep() { # name, exit code, CLI text, trigger...
+    n=$1 code=$2 text=$3
+    shift 3
+    : >"$STUBLOG"
+    rm -f "$O/$n.exit"
+    printf '%s' "$text" >"$O/stub/answer.txt"
+    echo "$code" >"$O/stub/answer"
+    "$HERE/request-event.sh" "$FIXTURE" 900 >"$O/$n.event.json" || return 1
+    mon_start "$n" || return 1
+    crun "$n" "$O/$n.event.json"
+    prev=""
+    wait_visible "${n}_shown" || check "$n: toast shown" yes no
+    "$@" >"$O/$n.cmd" 2>&1
+    await_exit "$n" || check "$n: hook exited" yes no
+    prev=""
+    wait_visible "${n}_feedback" || check "$n: feedback toast shown" yes no
+    mon_stop
+    rm -f "$O/stub/answer" "$O/stub/answer.txt"
+    cp "$STUBLOG" "$O/$n.stub"
+    cat "$STUBLOG" >>"$O/stub-all.log"
+    check "$n: stub yolo call count" 1 "$(wc -l <"$O/$n.stub" | tr -d ' ')"
+    check "$n: hook exit" 1 "$(cat "$O/$n.exit" 2>/dev/null)"
+    check "$n: Notify calls (the request, then the feedback)" 2 "$(rg -c 'member=Notify$' "$O/$n.dbus" || true)"
+    check "$n: hook stderr names the CLI exit" "yes" "$(rg -q "yolo approve exited $code" "$O/$n.stderr" && echo yes || echo no)"
+    rg -A60 'member=Notify$' "$O/$n.dbus" | awk '/member=Notify$/ {c++} c==2' | sed -n '1,/^method return\|^signal/p' >"$O/$n.feedback-call.txt"
+    check "$n: feedback summary" "yes" "$(rg -q 'yolo: approval not applied' "$O/$n.feedback-call.txt" && echo yes || echo no)"
+    check "$n: feedback offers no action" "" "$(rg -c 'string "(once|15m|deny|default)"' "$O/$n.feedback-call.txt" || true)"
+    # The feedback toast is not an answer: dismissing it must not run yolo again.
+    : >"$STUBLOG"
+    mon_start "${n}_dismiss" || return 1
+    if [ "$DAEMON" = swaync ]; then swaync-client --close-latest >/dev/null 2>&1; else makoctl dismiss >/dev/null 2>&1; fi
+    wait_gone "${n}_after"
+    mon_stop
+    check "$n: stub yolo calls after dismissing the feedback" "" "$(cat "$STUBLOG")"
+  }
+  DECIDED_TEXT=$(jq -r '.decision.stderr' "$FIXTURES_DIR/state-decided-elsewhere.json")
+  STALE_TEXT=$(jq -r '.decision.stderr' "$FIXTURES_DIR/state-stale.json")
+  echo "== candidate: decided elsewhere (CLI exit 3)"
+  rstep c_decided 3 "$DECIDED_TEXT" action 0 once
+  echo "== candidate: not confirmable (CLI exit 6)"
+  rstep c_unconfirmed 6 "$STALE_TEXT" action 0 once
+
+  echo "== candidate: SIGKILL of the notifier"
+  : >"$STUBLOG"
+  rm -f "$O/c_sigkill.exit"
+  "$HERE/request-event.sh" "$FIXTURE" 900 >"$O/c_sigkill.event.json" || exit 1
+  mon_start c_sigkill || exit 1
+  crun c_sigkill "$O/c_sigkill.event.json"
+  prev=""
+  wait_visible c_sigkill_shown || check "c_sigkill: toast shown" yes no
+  KP=$(chook)
+  echo "killed notifier pid $KP with SIGKILL" >"$O/c_sigkill.cmd"
+  kill -KILL "$KP"
+  # The notifier cannot clean up; the guardian it started must close the id.
+  await_exit c_sigkill || check "c_sigkill: hook exit file" yes no
+  await_log 'member=CloseNotification' "$O/c_sigkill.dbus" || check "c_sigkill: CloseNotification sent" yes no
+  wait_gone c_sigkill_after
+  gone=$?
+  gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications \
+    -m org.freedesktop.Notifications.GetServerInformation >/dev/null 2>&1
+  mon_stop
+  check "c_sigkill: hook exit (128+9)" 137 "$(cat "$O/c_sigkill.exit" 2>/dev/null)"
+  check "c_sigkill: CloseNotification calls" 1 "$(rg -c 'member=CloseNotification$' "$O/c_sigkill.dbus" || true)"
+  check "c_sigkill: close reason (3 = closed by a call)" 3 "$(closed_reason "$O/c_sigkill.dbus")"
+  check "c_sigkill: stub yolo calls" "" "$(cat "$STUBLOG")"
+  check "c_sigkill: toast withdrawn" 0 "$gone"
+
+  echo "== candidate: notification daemon restart"
+  : >"$STUBLOG"
+  rm -f "$O/c_restart.exit"
+  "$HERE/request-event.sh" "$FIXTURE" 900 >"$O/c_restart.event.json" || exit 1
+  mon_start c_restart || exit 1
+  crun c_restart "$O/c_restart.event.json"
+  prev=""
+  wait_visible c_restart_shown || check "c_restart: toast shown" yes no
+  kill "$DPID"
+  wait "$DPID" 2>/dev/null
+  await_exit c_restart || check "c_restart: hook exit file" yes no
+  # The notifier is gone; the guardian then finds a missing or different owner and must close nothing.
+  timeout 120 bash -c 'while pgrep -f approval-notify-guard >/dev/null; do sleep 0.1; done'
+  if [ "$DAEMON" = swaync ]; then swaync >>"$O/daemon.log" 2>&1 & else mako >>"$O/daemon.log" 2>&1 & fi
+  DPID=$!
+  for _ in $(seq 100); do
+    gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications \
+      -m org.freedesktop.Notifications.GetServerInformation >/dev/null 2>&1 && break
+    sleep 0.2
+  done
+  # A fresh toast on the replacement daemon, which may reuse the old numeric id, must survive.
+  (notify-send -u critical -a other "unrelated toast" "posted after the restart" >/dev/null 2>&1) &
+  NSEND=$!
+  prev=""
+  wait_visible c_restart_after || check "c_restart: replacement daemon toast shown" yes no
+  mon_stop
+  check "c_restart: hook exit" 1 "$(cat "$O/c_restart.exit" 2>/dev/null)"
+  check "c_restart: hook stderr names the owner change" yes "$(rg -q 'owner changed' "$O/c_restart.stderr" && echo yes || echo no)"
+  check "c_restart: CloseNotification calls" "" "$(rg -c 'member=CloseNotification$' "$O/c_restart.dbus" || true)"
+  check "c_restart: stub yolo calls" "" "$(cat "$STUBLOG")"
+  if [ "$DAEMON" = swaync ]; then swaync-client --close-latest >/dev/null 2>&1; else makoctl dismiss >/dev/null 2>&1; fi
+  wait "$NSEND" 2>/dev/null
 
   echo "== candidate: refused inputs post nothing"
   : >"$STUBLOG"

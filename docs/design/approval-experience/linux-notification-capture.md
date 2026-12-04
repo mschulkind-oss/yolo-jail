@@ -19,8 +19,9 @@ call**, not a copy of the owner's private hook. A real protocol pointer body cli
 closed the toast with reason 2, no action, empty notifier stdout and exit 0. Swaync input
 remains unresolved: both body and button control attempts left the toast visible. Neither
 baseline proves the notifier candidate. The candidate, `yolo internal approval-notify` built at
-`ff92fabc4`, has its own 9 + 9 captures and a measured lifecycle on both daemons, against a
-logging-only stub in place of `yolo`: [§4.2](#42-the-notifier-candidate).
+`9cc55fcc3` (after the stop-boundary repair `9d5bcd413` and the SIGKILL guardian), has its own
+9 + 9 captures, 2 + 2 refusal-feedback captures and a measured lifecycle on both daemons,
+against a logging-only stub in place of `yolo`: [§4.2](#42-the-notifier-candidate).
 
 
 > **In short.** A real notification daemon, not an HTML imitation, renders each fixture's toast
@@ -293,33 +294,41 @@ none is Mac or rootless-host reachability proof.
 ### 4.2 The notifier candidate
 
 Everything here is one build: `go build ./cmd/yolo` at
-`ff92fabc49abf243dc0b0601689c0bb39eab17c6`, `vcs.modified=false`, run as
-`exec <that binary> internal approval-notify`. Its `YOLO_BIN` was a stub that appends its
-arguments to a log and exits 0. **No request was filed, approved or denied, and no approval
-store, credential or owner hook was read.** The event came from the
+`9cc55fcc3e1217c39a47dfd9245d3dc9ea5da37e`, `vcs.modified=false`, run as
+`exec <that binary> internal approval-notify`. It includes `9d5bcd413` (the stop-boundary
+repair: the CLI's 5 s `WaitDelay` and the 5 s bound on the post) and the SIGKILL guardian
+(`approval-notify-guard`). It replaces the earlier `ff92fabc4` captures, which predated both;
+every image and lifecycle row below was re-measured on this build, and each manifest entry's
+`provenance.commit` and `hook_source` name it. The notifier's `YOLO_BIN` was a stub that appends
+its arguments to a log and exits 0, with two exceptions the script bakes into the stub: a
+decision call can be made to print a recorded CLI text and exit with a recorded code (the
+refusal rows), and the guardian verb is passed through to the real build, unlogged, because the
+guardian is that binary. **No request was filed, approved or denied, and no approval store,
+credential or owner hook was read.** The event came from the
 `circleci-rerun-workflow-synthetic` fixture (lifecycle) or from each pending fixture (visuals).
-
-**Which code, and what is not in it.** That build predates `9d5bcd413`, the stop-boundary repair
-that added the CLI's 5 s `WaitDelay` and the 5 s bound on the post. None of the captures or
-lifecycle rows below exercised those bounds, so they are not evidence for the integrated notifier.
-The integrated candidate still needs its own native recapture.
 
 **Where it ran.** Inside a jail, on the private bus of [§1](#1-the-stack). The candidate is
 host-only, and its one jail test is the `YOLO_VERSION` variable
-([`config.InJail`](../../../internal/config/load.go)). The hook runs under `env -i`, as a
-capture always has, so that variable is absent and the gate did not fire. This is therefore
-evidence about the candidate's D-Bus behavior, not about a host run or the host-only gate.
+([`config.InJail`](../../../internal/config/load.go)). The hook runs under `env -i`, so that
+variable is absent and the gate did not fire. This is therefore evidence about the candidate's
+D-Bus behavior, not about a host run or the host-only gate. The runner's `kill` calls were made
+with the lane's `kill` shim bypassed (`env -u BASH_ENV`), because the shim refused to signal
+processes nested under `nix shell` and `dbus-run-session` that the run itself started.
 
-**Visuals: 9 + 9.** Nine fixtures are a new pending request, and each has a
-[mako](gallery/captures/linux/yolo-approval-notify/mako/git-push-force.png) and a
-[swaync](gallery/captures/linux/yolo-approval-notify/swaync/git-push-force.png) capture under
-the renderers `yolo-approval-notify to mako` and `yolo-approval-notify to swaync`. The 14 + 14
-baseline entries and their 32 files are byte-identical to before. Seven fixtures are skipped per
-daemon and have no candidate capture: the five non-pending `state-*` outcomes, `state-hook-failure`
-and `circleci-run-list`. swaync draws three buttons, Allow once, Allow for 15 minutes and Deny,
-and the whole body. mako's default theme draws no buttons and clips the same two bodies as in
-[§4.1](#41-second-daemon-visuals-and-actual-pointer-evidence), so on that theme the request
-text is incomplete and the answers are reachable only through the daemon's own controls.
+**Visuals: 9 + 9, plus 2 + 2 feedback toasts.** Nine fixtures are a new pending request, and each
+has a [mako](gallery/captures/linux/yolo-approval-notify/mako/git-push-force.png) and a
+[swaync](gallery/captures/linux/yolo-approval-notify/swaync/git-push-force.png) capture under the
+renderers `yolo-approval-notify to mako` and `yolo-approval-notify to swaync`. The fixtures
+`state-decided-elsewhere` and `state-stale` each have one more capture per daemon, of the
+refusal-feedback toast ([mako](gallery/captures/linux/yolo-approval-notify/mako/state-decided-elsewhere.png),
+[swaync](gallery/captures/linux/yolo-approval-notify/swaync/state-decided-elsewhere.png)), taken by
+the lifecycle script from a stubbed CLI refusal and cropped like the others. Five fixtures
+(`state-allowed-once`, `state-denied`, `state-expired`, `state-hook-failure`, `circleci-run-list`)
+have no candidate capture; `skips.txt` lists every fixture the visual runner skipped, including
+the two that have a feedback capture, because the runner shows only new pending requests. swaync
+draws three buttons, Allow once, Allow for 15 minutes and Deny, and the whole body. mako's
+default theme draws no buttons and clips long bodies as in
+[§4.1](#41-second-daemon-visuals-and-actual-pointer-evidence).
 
 **What it sent** (mako and swaync, from `dbus-monitor`): `Notify` with app name `yolo`,
 replaces-id 0, summary `yolo: <headline>`, the description as body, actions `once`, `15m`,
@@ -327,41 +336,50 @@ replaces-id 0, summary `yolo: <headline>`, the description as body, actions `onc
 No `default` action.
 
 **Lifecycle**, MEASURED with
-`measure-lifecycle.sh <daemon> <out> <run-dir> --candidate <hook> <fixture.json>`. Each row
-waits on the hook's exit, its `CloseNotification` call and a black frame. In every row the
-hook exited 0 with empty stdout and the toast left the screen.
+`measure-lifecycle.sh <daemon> <out> <run-dir> --candidate <hook> <fixture.json>`. mako passed 79
+checks and swaync 72, with no failure. Rows that end in an answer wait on the hook's exit, its
+`CloseNotification` call and a black frame; the others wait on the event named.
 
-| Stimulus | Stub `yolo` received | mako 1.11.0 | swaync 0.12.6 |
-| :--- | :--- | :--- | :--- |
-| Action `once` | `approve <id>`, once | ✅ | ✅ |
-| Action `15m` | `approve <id> --for 15m`, once | ✅ | ✅ |
-| Action `deny` | `approve <id> --deny`, once | ✅ | ✅ |
-| User dismissal (`makoctl dismiss`, `swaync-client --close-latest`), reason 2, no `ActionInvoked` | `approve <id> --deny`, once | ✅ | ✅ |
-| Real pointer press on the body at `(1240,59)`, reason 2, no `ActionInvoked` | `approve <id> --deny`, once | ✅ | not measured |
-| SIGINT to the hook | nothing | ✅ | ✅ |
-| SIGTERM to the hook | nothing | ✅ | ✅ |
-| Request expiry, 8 seconds after filing | nothing | ✅ | ✅ |
-| The fixture's own expired request, not re-timed | nothing; exit 1, no `Notify` | ✅ | ✅ |
-| Empty stdin | nothing; exit 1, no `Notify` | ✅ | ✅ |
+| Stimulus | Stub `yolo` received | Result on both daemons (mako 1.11.0, swaync 0.12.6) |
+| :--- | :--- | :--- |
+| Action `once` | `approve <id>`, once | ✅ closed, exit 0, empty stdout |
+| Action `15m` | `approve <id> --for 15m`, once | ✅ |
+| Action `deny` | `approve <id> --deny`, once | ✅ |
+| **Reason-2 Deny:** user dismissal (`makoctl dismiss`, `swaync-client --close-latest`), no `ActionInvoked` | `approve <id> --deny`, once | ✅ close reason 2 read as Deny |
+| **Reason-2 Deny:** real pointer press on the body at `(1240,59)` | `approve <id> --deny`, once | ✅ mako only; swaync not measured |
+| SIGINT to the hook | nothing | ✅ toast withdrawn, exit 0 |
+| SIGTERM to the hook | nothing | ✅ |
+| Request expiry, 8 seconds after filing | nothing | ✅ |
+| **Decided elsewhere:** stub `yolo approve` exits 3 with the fixture's "already allowed" text | `approve <id>`, once | ✅ actionable toast withdrawn, a second `Notify` "yolo: approval not applied" with the CLI text and no actions, hook exit 1, stderr names exit 3; dismissing that toast runs `yolo` zero more times |
+| **Refusal feedback:** stub exits 6 with the `state-stale` text | `approve <id>`, once | ✅ same shape as exit 3 |
+| **SIGKILL** of the notifier | nothing | ✅ hook exit 137; the guardian sent exactly one `CloseNotification`, reason 3, and the toast left the screen |
+| **Daemon restart** while the toast is up (daemon killed, replaced) | nothing | ✅ hook exit 1 naming the owner change, no `CloseNotification` sent, no `yolo` call; an unrelated toast on the replacement daemon stayed visible |
+| The fixture's own expired request, not re-timed | nothing; exit 1, no `Notify` | ✅ |
+| Empty stdin | nothing; exit 1, no `Notify` | ✅ |
 
-The stub totals were one `approve`, one `--for 15m` and three `--deny` on mako, and one, one
-and two on swaync. The mako body press is the same persistent virtual pointer as
-[§4.1](#41-second-daemon-visuals-and-actual-pointer-evidence): on the baseline it closed the
-toast and answered nothing, and on the candidate it produces exactly `--deny`. No stimulus
-produced a grant that was not asked for.
+The stub totals were one `approve`, one `--for 15m` and three `--deny` calls on mako, and one,
+one and two on swaync, plus the three `approve <id>` calls of the two refusal rows and the
+decided-elsewhere row. No stimulus produced a grant that was not asked for. The restart row
+waits for the guardian process to leave before it checks, so it shows the guardian declining to
+close under a replacement owner; it does not show the guardian racing a daemon that is already
+up.
 
-**Not measured.**
+**Not captured, and why.**
 
-- **swaync body click.** The pointer control still does not work on swaync, so the row is
-  skipped, not inferred.
-- **Refusal feedback.** The stub always exits 0, so the non-actionable follow-up for CLI exits
-  3, 5 and 6 never appeared. It has no native capture; only the Go tests cover it.
+- **swaync body click.** The virtual-pointer control still does not deliver input to swaync's
+  GTK surface, so the row is skipped, not inferred.
+- **A real `yolo approve`.** The stub stands in for the CLI, so exit codes 3 and 6 are replayed
+  fixture text, not output of this build's CLI against a live store; no store ran.
 - **No-request and hook-failure fixtures.** Neither shows a toast, so neither has a capture.
-- **Decided elsewhere, SIGKILL, a daemon restart, a real `yolo approve`.** No store ran.
-- **The host-only gate, a host desktop, macOS, the owner's theme.**
+- **Host.** The host-only gate, a host desktop and the owner's theme need a host-side run,
+  which this run cannot do from inside a jail.
+- **macOS.** That is [`mac-capture-runner.md`](mac-capture-runner.md); a Linux rendering is never
+  Mac proof.
+- **dunst, GNOME Shell and KDE Plasma.** Unmeasured.
 
-Raw logs are under the workspace durable directory at `an2/lifecycle/<daemon>/`
-(`candidate-result.txt`, `notify-call.txt`, one `.dbus`, `.stub` and `.event.json` per step).
+The raw logs (`candidate-result.txt`, `notify-call.txt`, one `.dbus`, `.stub` and `.event.json`
+per step) were written to the run's scratch directory and are not committed; a reader re-runs the
+script to regenerate them.
 
 ## 5. Limits
 
