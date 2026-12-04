@@ -25,7 +25,11 @@ func TestNoJailTestHandsAFIFOAcrossTheWorkspaceShare(t *testing.T) {
 	for _, name := range files {
 		// scratchvolumes_test.go's FIFO is a host-only gate for a podman shim; its one
 		// /workspace/ mention is unrelated text inside a jail script.
-		if name == "vmsharefifo_test.go" || name == "scratchvolumes_test.go" {
+		// adversarial_breakout_test.go's FIFO is an adversarial workspace-skill trap
+		// (.agents/skills/fifo/SKILL.md) scanned host-side, and its /workspace/ string is a
+		// symlink-loop target; neither hands a FIFO across the VM share.
+		if name == "vmsharefifo_test.go" || name == "scratchvolumes_test.go" ||
+			name == "adversarial_breakout_test.go" {
 			continue
 		}
 		src, err := os.ReadFile(name)
