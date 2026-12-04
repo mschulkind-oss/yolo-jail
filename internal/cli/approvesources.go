@@ -148,3 +148,46 @@ func genericApprovalStore(source string) *brokerstore.Store {
 	return &brokerstore.Store{Dir: paths.BrokerSourceDir(source), Source: source, PublishRecords: true,
 		Audit: brokercore.StoreAudit(brokeraudit.Open(paths.BrokerAuditLog(), nil), source)}
 }
+
+// operationSummaryLines is what `yolo approve` adds under a request that carries a scoped
+// operation (brokerstore.Request.CallReads/CallWrites/ContextName): each read subject, each write
+// and its candidate cells, and the NAME of the execution context. It prints resource ids the
+// request already shows and never a context's field values, a digest or a profile or provider
+// setting. These lines are a view of the request, never an authority: the answer binds the
+// request's digest, not this text. A pending request's next step is the answer verbs; a refusal's
+// is the editing verb, host `yolo config apply` and a relaunch.
+func operationSummaryLines(r brokerstore.Request) []string {
+	var lines []string
+	for _, read := range r.CallReads {
+		cell := read.Cell
+		if cell == "" {
+			cell = "read"
+		}
+		lines = append(lines, "reads "+cell+" on "+callChainText(read.Chain))
+	}
+	for _, write := range r.CallWrites {
+		line := "writes " + write.Cell + " on " + callChainText(write.Chain)
+		if write.Role == brokerstore.RoleWithheldWrite && len(write.Candidates) != 0 {
+			line += " (the broker withheld which; candidates: " + strings.Join(write.Candidates, ", ") + ")"
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) == 0 && r.ContextName == "" {
+		return nil
+	}
+	if r.ContextName != "" {
+		lines = append(lines, "context "+r.ContextName)
+	}
+	for i := range lines {
+		lines[i] = termsafe.Visible(lines[i])
+	}
+	return lines
+}
+
+func callChainText(chain []brokerstore.CallResource) string {
+	parts := make([]string, len(chain))
+	for i, c := range chain {
+		parts[i] = c.Type + ":" + c.ID
+	}
+	return strings.Join(parts, " > ")
+}

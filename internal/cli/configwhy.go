@@ -81,6 +81,9 @@ func configWhy(args []string, out, errw io.Writer) int {
 	if line := configWhyMCPScope(cfg, sources, steps); line != "" {
 		fmt.Fprintf(out, "  %s\n", line)
 	}
+	if len(steps) >= 1 && !steps[0].IsIndex && (steps[0].Key == "scopes" || steps[0].Key == "contexts") {
+		configWhyScopedPolicy(out, workspace, steps)
+	}
 	return 0
 }
 

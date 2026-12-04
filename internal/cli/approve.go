@@ -911,6 +911,9 @@ func printApproveList(out io.Writer, snap brokerstore.Snapshot) {
 		}
 		printPushRefs(out, r)
 		printHandoverRequest(out, r)
+		for _, line := range operationSummaryLines(r) {
+			fmt.Fprintf(out, "    %s\n", line)
+		}
 		if r.HookFailure != "" {
 			fmt.Fprintf(out, "    your on_request failed, so you may not have been notified: %s (its output: `yolo approve --json`)\n", termsafe.Visible(r.HookFailure))
 		}

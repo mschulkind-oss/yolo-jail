@@ -861,6 +861,7 @@ func (o *Options) sectionMergedConfig(r *reporter, merged *jsonx.OrderedMap, wor
 		}
 		// A grant this setup's inert loophole would hold: out of the gate, so said here (LG-D10).
 		reportInertGrantRequests(r, workspace, merged, runtimeSel)
+		reportScopedPolicy(r, workspace)
 	}
 	if o.reportInheritedScope(r, workspace, runtimeSel) {
 		r.blank()

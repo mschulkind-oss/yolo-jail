@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
@@ -115,5 +116,50 @@ func (o *Options) printRetiredBrokeredMoves(r *reporter) {
 	r.line("  Each project's move out of the retired `brokered.<source>.workspaces` key (printed here alone):")
 	for _, m := range moves {
 		r.dim(termsafe.Visible(m.Edit()))
+	}
+}
+
+// reportScopedPolicy is `yolo check`'s section for authored scoped broker policy
+// (docs/design/scoped-broker-policy.md): scopes and contexts whose source is not selected and so
+// are inert, capabilities a selected source declares that nothing executes yet, and writes an
+// ask still names after its read is gone. It prints names and rules only, never a context's field
+// values. It prints nothing for a config with no scopes and no contexts, so a workspace that never
+// authored one sees the same report as before, `aws-auth`'s bypass finding included; it does not
+// touch that finding (awsbypass.go). A config the gate would refuse is the config section's.
+func reportScopedPolicy(r *reporter, workspace string) {
+	view, err := config.InspectScopedPolicy(workspace)
+	if err != nil || len(view.Scopes) == 0 && len(view.Contexts) == 0 {
+		return
+	}
+	for _, line := range view.Inert {
+		r.dim(termsafe.Visible(line + "; it grants nothing until its pack is selected (`yolo pack add <pack>`, then `yolo config check`)"))
+	}
+	authored := map[string]bool{}
+	for _, s := range view.Scopes {
+		if s.Selected {
+			authored[s.Source] = true
+		}
+	}
+	for _, c := range view.Contexts {
+		if c.Selected {
+			authored[c.Source] = true
+		}
+	}
+	sources := make([]string, 0, len(view.Unimplemented))
+	for source := range view.Unimplemented {
+		if authored[source] {
+			sources = append(sources, source)
+		}
+	}
+	slices.Sort(sources)
+	for _, source := range sources {
+		r.dim(termsafe.Visible(source + " declares " + strings.Join(view.Unimplemented[source], ", ") +
+			" but nothing executes it yet; a rule naming it changes nothing until a release implements it"))
+	}
+	for _, w := range view.WritesRemain {
+		r.warn(termsafe.Visible("scopes."+w.Alias+" asks for writes with no read"),
+			termsafe.Visible(w.Source+" "+w.Resource+" still asks "+strings.Join(w.Writes, ", ")+
+				" although its read is withdrawn. Removing a read does not remove its write asks. "+
+				"Remove them with `yolo config unset scopes."+w.Alias+".requests --project`, or restore the read, then run host `yolo config apply`."))
 	}
 }

@@ -112,6 +112,9 @@ var schemaRows = map[string]Outcome{
 	"provisioners": AtNextRestart, "packs": AtNextRestart, "perf_logging": AtNextRestart,
 	"macos_user_shared_tmp": AtNextRestart,
 	"skill_imports":         AtNextRestart, "workspace_skill_imports": AtNextRestart,
+	// Scoped broker policy (docs/design/scoped-broker-policy.md): a broker reads these at its next call
+	// when live broker scope is proved, exactly as it takes `brokered`.
+	"call_roots": AtNextRestart, "scopes": AtNextRestart, "contexts": AtNextRestart,
 	"on_request": AtNextRestart, "update_check": AtNextRestart, "promotion_target": AtNextRestart,
 	"shipped_skill_prefix": AtNextRestart, "providers": AtNextRestart, "model_facts": AtNextRestart,
 	"profiles": AtNextRestart, "profile": AtNextRestart, "required_capabilities": AtNextRestart,
@@ -145,6 +148,11 @@ var hostApplyConsumedKeys = map[string]bool{
 	"profile": true, "adapters": true, "mcp_servers": true, "lsp_servers": true,
 	"agents_md_extra": true, "briefing_provenance": true, "repo_instructions": true,
 }
+
+// scopedBrokerKeys ride the broker's live scope with `brokered`: a policy cell, a declared
+// root or an execution context is applied at the broker's next call, never by a restart, when the
+// runtime proved live scope.
+var scopedBrokerKeys = map[string]bool{"brokered": true, "call_roots": true, "scopes": true, "contexts": true}
 
 // Classify returns the expected timing for key. User-scope, host-switch and
 // rebuild predicates are inputs supplied by the existing validator/launch
@@ -186,7 +194,7 @@ func Classify(key string, ctx Context) (Row, error) {
 		return grantRow(row, ctx), nil
 	}
 	if ctx.Backend == MacOSUser {
-		if key == "brokered" && ctx.LiveScope {
+		if scopedBrokerKeys[key] && ctx.LiveScope {
 			row.Outcome = AppliedNow
 		} else {
 			row.Outcome = NextSession
@@ -202,7 +210,7 @@ func Classify(key string, ctx Context) (Row, error) {
 		} else {
 			row.Reason = "live mount delivery was not proved for this launch"
 		}
-	case "brokered":
+	case "brokered", "call_roots", "scopes", "contexts":
 		if ctx.Backend == AppleContainer {
 			row.Reason = "no broker runs in this jail"
 		} else if ctx.LiveScope {
