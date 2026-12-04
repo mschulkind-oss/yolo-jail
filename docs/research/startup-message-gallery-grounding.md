@@ -37,8 +37,8 @@ no quiet launch and no suppression of pack read/exec trust disclosures. The
 | [`inventory_test.go`](../../internal/tty/inventory_test.go) | Go syntax-tree inventory of ANSI emitters and private terminal probes | Not an exhaustive human-message census |
 
 The [existing message audit](message-rewrites/README.md) provides breadth, but its line citations are a
-historical snapshot. [`message-style.md`](../design/message-style.md) is still a draft: its proposed
-rewrites are not settled style authority. None of the inspected machinery combines recorded caller
+historical snapshot. The [message-shape rules](../reference/plain-language-principle.md#message-shape) are the
+settled style authority, and the audit's rewrites are not. None of the inspected machinery combines recorded caller
 bytes, stream and physical emit-call identity into the proposed browsable gallery.
 
 ## 2. The scope-prompt trio

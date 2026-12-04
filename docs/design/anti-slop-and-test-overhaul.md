@@ -3,7 +3,7 @@ title: "Anti-slop and test overhaul — v0.23, v0.25, and v0.26"
 date: 2026-12-03
 status: accepted
 stage: DECIDED
-next: "Execute docs/design/anti-slop-and-test-overhaul-plan.md, starting with Task t1 (move S1–S13 into plain-language-principle.md) and t2 (narrative capture baseline)"
+next: "Execute docs/design/anti-slop-and-test-overhaul-plan.md, starting with Task t2 (narrative capture baseline) and the per-part sweeps t3–t8"
 tags: [design, ux, testing, quality, docs, roadmap]
 summary: "Three planned releases to remove vibe-coded prose, noisy startup logs, dead code, and slow/brittle tests before broader coworker and HN sharing: surface UX and onboarding (v0.23), critical-layer pruning and test overhaul (v0.25), and public docs/CLI editorial review (v0.26). Designer decisions AS-D1–AS-D4 (2026-12-04, reversible by the owner) settle OQ-AS1–OQ-AS4."
 vantage:
@@ -30,7 +30,7 @@ and [`OQ-DW3`](docs-website.md#OQ-DW3) — stay owned there and do not block Lay
 **Reads with:** [`plain-language-principle.md`](../reference/plain-language-principle.md),
 [`happy-path-principle.md`](../reference/happy-path-principle.md),
 [`report-tiers.md`](../reference/report-tiers.md),
-[`message-style.md`](message-style.md),
+[`plain-language-principle.md`](../reference/plain-language-principle.md#message-shape),
 [`startup-message-gallery.md`](startup-message-gallery.md),
 [`cli-visual-polish.md`](../plans/cli-visual-polish.md),
 [`test-suite-speed.md`](../plans/test-suite-speed.md), and
@@ -45,7 +45,7 @@ style docs or lint frameworks.
 
 | Area | What exists now | Why it is not enough |
 | :--- | :--- | :--- |
-| **CLI messages & style** | [`message-style.md`](message-style.md) (`S1`–`S13`, `MSG-D1`–`MSG-D5`), [`message-rewrites/`](../research/message-rewrites/README.md) (~1,100 messages), [`cli-visual-polish.md`](../plans/cli-visual-polish.md) | Wrong-today bugs landed, but the ~1,100 style rewrites did not. `--help`, usage text, briefings, and `README.md` were out of scope. Frozen `yolo run` lines still wait on [`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1). |
+| **CLI messages & style** | [the message-shape rules](../reference/plain-language-principle.md#message-shape) (`S1`–`S13`, `MSG-D1`–`MSG-D5`), [`message-rewrites/`](../research/message-rewrites/README.md) (~1,100 messages), [`cli-visual-polish.md`](../plans/cli-visual-polish.md) | Wrong-today bugs landed, but the ~1,100 style rewrites did not. `--help`, usage text, briefings, and `README.md` were out of scope. Frozen `yolo run` lines still wait on [`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1). |
 | **Startup output** | [`report-tiers.md`](../reference/report-tiers.md) ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way): no quiet mode), [`diagnostics-past-the-boundary.md`](../reference/diagnostics-past-the-boundary.md) (`e.note`, `boot.log`), [`startup-message-gallery.md`](startup-message-gallery.md) | `startup-message-gallery` is unbuilt (`stage: DESIGN`), and nothing sets a line budget separating what belongs on stderr from what belongs in `launch.log`/`boot.log`. |
 | **Tests & speed** | [`test-suite-speed.md`](../plans/test-suite-speed.md), [`scripts/go_packages.py`](../../scripts/go_packages.py) (`SHORT_TEST_TIMEOUT = "3h"`), [`scripts/nightly-shard.py`](../../scripts/nightly-shard.py), [`AGENTS.md`](../../AGENTS.md#testing) | Clock sleeps were shortened, yet `internal/cli` (3,422 top-level `func Test` functions at `bdf365a3c`, >20k `git` spawns; 1,127–1,574 s on Mac) and `internal/cli/run` (3,206 top-level `func Test` functions) still dominate, `ci.yml` shards round-robin, and many tests pin prose or callees. |
 | **Public docs & hygiene** | [`open-source-hygiene.md`](../reference/open-source-hygiene.md) (`OS-D1`–`OS-D4` built), [`vantage-check.sh`](../../scripts/vantage-check.sh), [`check-userguide-closed-tree.py`](../../scripts/check-userguide-closed-tree.py) | Link checks pass while content rots: [`README.md`](../../README.md) still shows `config.jsonc`, JSON `packs`, and stale changelog rules; [`help.go`](../../internal/cli/help.go) still prints `"HOST notch"` and stale `pack` blurbs. |
@@ -59,10 +59,9 @@ English, with no internal project jargon and no wall of startup chatter.
 
 ### Scope
 
-1. **Finish the message sweep.** Move `S1`–`S13` from [`message-style.md`](message-style.md) into
-   [`plain-language-principle.md`](../reference/plain-language-principle.md), delete
-   [`message-style.md`](message-style.md), and apply [`message-rewrites/`](../research/message-rewrites/README.md)
-   across `internal/cli`, `run`, `check`, `entrypoint`, `config`, `packload`, and brokers.
+1. **Finish the message sweep.** Apply [`message-rewrites/`](../research/message-rewrites/README.md)
+   across `internal/cli`, `run`, `check`, `entrypoint`, `config`, `packload`, and brokers, following
+   the rules `S1`–`S13` now in [`plain-language-principle.md`](../reference/plain-language-principle.md#message-shape).
 2. **Handle open sibling polish calls without blocking Layer 1.** Fix [`help.go`](../../internal/cli/help.go)
    jargon (`"HOST notch"`). If [`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1) (coloring
    `↳ mise install` / `↳ bootstrap`) or [`OQ-DW3`](docs-website.md#OQ-DW3) (guide URLs vs repo

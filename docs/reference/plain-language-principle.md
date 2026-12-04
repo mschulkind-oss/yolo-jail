@@ -49,6 +49,50 @@ The numbers are stable: the [message audit](../research/message-rewrites/README.
 8. **Say what to do, not how it works.** Never explain the internals, why it was designed so, or
    how a bug was found, unless the reader needs it to act.
 
+## Message shape
+
+The rules above say what a message must not contain. These thirteen say how one is shaped. They
+are named `S1`–`S13` (the ids are coined here as stable anchors, and the sweep tasks and the
+[message audit](../research/message-rewrites/README.md) cite them). Five designer decisions from
+2026-12-02, `MSG-D1`–`MSG-D5`, settled the open questions behind them; the owner may reverse
+them.
+
+1. <a id="s1"></a>**S1. Make yolo the subject** when yolo acted, failed or refused: "yolo did not
+   start X", not "Not started: X" and not "I did not start X" (`MSG-D1`, because an agent relaying
+   "I" is ambiguous).
+2. <a id="s2"></a>**S2. Write every line as a sentence:** a capital letter, a verb, and a closing
+   period, with `...` ending a progress line instead. "yolo", a command or program name such as
+   `podman`, and the clause after a `yolo <verb>:` prefix keep their lowercase (`MSG-D2`, which
+   keeps one style with no exceptions).
+3. <a id="s3"></a>**S3. Order a refusal in three parts:** what yolo did not do, the reason in one
+   clause, then the next step as its own sentence. The step is for the person reading, not for a
+   pack author or a yolo developer.
+4. <a id="s4"></a>**S4. Put a command the reader should run alone on an indented line** (four spaces
+   relative to the message), with no backticks and nothing after it, and leave a command only
+   mentioned in passing inline (`MSG-D3`, so it copies cleanly for a person and an agent).
+5. <a id="s5"></a>**S5. Show a path under the reader's home with `~`,** show any other path in
+   full, including a host path printed inside a jail (where `~` is the jail's home), and never
+   print a path relative to yolo's repository (`MSG-D4`).
+6. <a id="s6"></a>**S6. Start a verb's error with `yolo <verb>:`,** then a sentence. Launch lines
+   carry no prefix, and no message starts with a Go package name or prints a Go type (`MSG-D5`,
+   so a transcript shows which subcommand spoke).
+7. <a id="s7"></a>**S7. Name a thing by what it does for the reader,** such as "the yolo process
+   shutting down the jail" or "a connection to the host's service", never by a project word such as
+   keeper, doorway, floor, notch, surface or contribution.
+8. <a id="s8"></a>**S8. Print no decision id, design-doc name or repository path.** Link the
+   published user guide when the reader needs more and a page exists, and otherwise say nothing
+   more.
+9. <a id="s9"></a>**S9. Echo a bad value as the reader wrote it,** in the config file's own syntax,
+   and name what was expected in that file's words, such as "true or false" or "a table".
+10. <a id="s10"></a>**S10. End a sentence where its idea ends.** Do not chain two ideas with an em
+    dash, semicolon or colon.
+11. <a id="s11"></a>**S11. Say so when only a yolo bug can cause the stop,** then name who can act:
+    launch again, and report it at the issues page with `yolo --version`.
+12. <a id="s12"></a>**S12. Keep every fact a disclosure discloses,** such as a pid, address or log
+    path, and say in the present tense what the thing does for the reader.
+13. <a id="s13"></a>**S13. In `yolo check`, make the headline a sentence saying what is wrong,** and
+    make the `->` line say what to do, ending "then run yolo check again".
+
 ## What overrides shortness
 
 - **Every stop names the next step**

@@ -4,18 +4,19 @@ status: accepted
 stage: CURRENT
 planning-actions: none
 date: 2026-11-07
-next: "Move the settled style rules (S1–S13, MSG-D1–MSG-D5) from docs/design/message-style.md into docs/reference/plain-language-principle.md, delete message-style.md, and apply the rules across the six parts and the four uncovered files listed below"
+next: "Apply the settled style rules (S1–S13) across the six parts and the four uncovered files listed below, in the per-part sweep tasks t3–t8 of docs/design/anti-slop-and-test-overhaul-plan.md"
 tags: [research, messages, cli, ux, audit]
-summary: "A six-part audit of every user- and agent-facing message in yolo (snapshot from 2026-11-07), measured against the plain-language and happy-path principles. Every wrong-today bug and verb gap it found is now fixed; the language sweep across ~1,100 messages follows the settled style rules in docs/design/message-style.md (S1–S13, MSG-D1–MSG-D5)."
+summary: "A six-part audit of every user- and agent-facing message in yolo (snapshot from 2026-11-07), measured against the plain-language and happy-path principles. Every wrong-today bug and verb gap it found is now fixed; the language sweep across ~1,100 messages follows the settled style rules in the message-shape section of docs/reference/plain-language-principle.md (S1–S13)."
 ---
 
 # User-facing message rewrites
 
 **Status:** CURRENT — re-audited 2026-12-03 against `d6e0b8df6ca2`. Every wrong-today bug and
-missing verb this audit found has landed; the language sweep across the six parts waits on moving
-the settled style rules ([`S1`–`S13`](../../design/message-style.md#the-rules-the-samples-imply),
-backed by designer decisions [`MSG-D1`–`MSG-D5`](../../design/message-style.md#decision-ledger),
-reversible by the owner) into [`plain-language-principle.md`](../../reference/plain-language-principle.md).
+missing verb this audit found has landed; the language sweep across the six parts is the sweep tasks t3–t8 of
+[the overhaul plan](../../design/anti-slop-and-test-overhaul-plan.md). They follow the settled style
+rules ([`S1`–`S13`](../../reference/plain-language-principle.md#message-shape), backed by designer
+decisions `MSG-D1`–`MSG-D5`, reversible by the owner) now in
+[`plain-language-principle.md`](../../reference/plain-language-principle.md).
 
 This is an audit of every message yolo prints to a person or to an agent, measured against
 [the plain-language principle](../../reference/plain-language-principle.md): write to the reader
@@ -33,7 +34,7 @@ principle's rule N.
    language sweep, done afterwards, from [the patterns](#patterns-that-recur-across-the-parts)
    and the parts' before/after entries. The style those rewrites follow — voice, the order of a
    refusal, where a command goes, how a path is shown — is settled in
-   [`message-style.md`](../../design/message-style.md) (`stage: DECIDED`, rules `S1`–`S13`,
+   [the message-shape rules](../../reference/plain-language-principle.md#message-shape) (`S1`–`S13`,
    designer decisions `MSG-D1`–`MSG-D5`, reversible by the owner); the parts' Afters are reworded
    to its rules before they are applied.
 
@@ -142,7 +143,7 @@ The parts left these open. Each followed from a standing rule, so none waited on
 4. **Bug-only refusals.** A refusal only a yolo bug can cause ends by saying so and linking the
    issues page: the [happy path principle](../../reference/happy-path-principle.md) requires
    naming who can act ([jail-boot.md](jail-boot.md)), now also codified as rule
-   [`S11`](../../design/message-style.md#s11). Done in the language sweep.
+   [`S11`](../../reference/plain-language-principle.md#s11). Done in the language sweep.
 5. **Two unconfirmed facts** behind rewrites, verified against the tree on 2026-12-03:
    - **Overlay file naming** (`internal/packoverlay/conventional.go`, `conventionalIdentity`):
      conventional overlay files are named `<agent>-<surface>[@<profile>].<ext>` with `.jsonc`,

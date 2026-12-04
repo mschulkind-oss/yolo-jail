@@ -120,9 +120,9 @@ dependency updates and startup caching predictable, and clean up surface prose a
     tighten 2-minute Mac and Linux onboarding, cut verbose unconsidered launch/boot logging, and eliminate
     weird or over-clever prose.
 
-13. [How a yolo message reads (`MSG-D1`–`MSG-D5`)](../design/message-style.md#decision-ledger) — move rules
-    `S1`–`S13` into [`plain-language-principle.md`](../reference/plain-language-principle.md) and apply
-    across [the message audit](../research/message-rewrites/README.md), alongside
+13. [How a yolo message reads (`MSG-D1`–`MSG-D5`)](../reference/plain-language-principle.md#message-shape) — apply
+    rules `S1`–`S13` from [`plain-language-principle.md`](../reference/plain-language-principle.md) over
+    [the message audit](../research/message-rewrites/README.md), alongside
     [a local startup-message gallery](../design/startup-message-gallery.md) and
     [CLI visual polish](cli-visual-polish.md).
 

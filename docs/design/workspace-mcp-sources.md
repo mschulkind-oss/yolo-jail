@@ -171,7 +171,7 @@ the corresponding guarded `knownReleaseBreaks` entry in `packs/releasedecode_tes
   `.mcp.json` once, not twice. Output is sorted by `path`, then `server`.
 - **Non-suppressible ([`report-tiers.md`](../reference/report-tiers.md#principles) P4):** emitted on the launch stream and teed to
   `<workspace>/.yolo/logs/launch.log`.
-- **Format ([`message-style.md`](./message-style.md#decision-ledger) S4, S6):** one terse line naming the server, the workspace file, and
+- **Format ([message-shape rules](../reference/plain-language-principle.md#message-shape) S4, S6):** one terse line naming the server, the workspace file, and
   that vendor merge order applies, followed by the copy-pasteable command on its own indented line
   with no backticks (and no `yolo:` prefix on the launch stream):
 

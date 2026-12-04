@@ -20,7 +20,7 @@ summary: "Proposed local startup-message gallery: package-owned Go caller captur
 
 **Needs your ruling:** [OQ-SMG1](#OQ-SMG1). It gates Stage 4 only.
 
-**Reads with:** [`report-tiers.md`](../reference/report-tiers.md) ([OQ-RO3](../reference/report-tiers.md#why-its-this-way): no quiet launch; which details are required), [`happy-path-principle.md`](../reference/happy-path-principle.md) (every stop names the next step), [`plain-language-principle.md`](../reference/plain-language-principle.md), [`message-style.md`](message-style.md) (draft style rules, not settled), [the message audit](../research/message-rewrites/README.md) (breadth; its line citations are a historical snapshot), and the [approval gallery](approval-experience/gallery/index.html) whose machinery this design copies.
+**Reads with:** [`report-tiers.md`](../reference/report-tiers.md) ([OQ-RO3](../reference/report-tiers.md#why-its-this-way): no quiet launch; which details are required), [`happy-path-principle.md`](../reference/happy-path-principle.md) (every stop names the next step), [`plain-language-principle.md`](../reference/plain-language-principle.md), [the message-shape rules](../reference/plain-language-principle.md#message-shape) (`S1`–`S13`), [the message audit](../research/message-rewrites/README.md) (breadth; its line citations are a historical snapshot), and the [approval gallery](approval-experience/gallery/index.html) whose machinery this design copies.
 
 ---
 
@@ -41,7 +41,7 @@ It does not:
 - add a quiet mode, a density switch, or any way to drop a required disclosure ([OQ-RO3](../reference/report-tiers.md#why-its-this-way) and the pack read/exec trust disclosures hold);
 - require converting every emitter to a new logging framework or event bus;
 - authorize building the gallery now, or reordering the broker/MCP priorities;
-- settle the open taste questions in [`message-style.md`](message-style.md);
+- settle the open taste questions the [message-shape rules](../reference/plain-language-principle.md#message-shape) leave;
 - publish anything. The gallery is a local development tool: the page is generated into an ignored directory and served on loopback. Putting it on the public docs site is separate future work with its own design;
 - choose broker permission semantics. The [scoped broker design](scoped-broker-policy.md) owns that separate contract. The gallery records what the code does.
 
