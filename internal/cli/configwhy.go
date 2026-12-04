@@ -540,7 +540,7 @@ func configWhyGitHubCell(steps []configdoc.Step, keys []string, present bool) st
 		}
 		shipped := false
 		for _, c := range b.Brokered.Cells {
-			if c.Name == cell && c.Default[table] == true {
+			if c.Name == cell && c.Default[table] {
 				shipped = true
 			}
 		}
