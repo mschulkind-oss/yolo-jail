@@ -3,7 +3,7 @@ title: "Anti-slop and test overhaul — v0.23, v0.25, and v0.26"
 date: 2026-12-03
 status: accepted
 stage: DECIDED
-next: "Start Layer 1 (v0.23): move S1–S13 from message-style.md into plain-language-principle.md, apply the message sweep, prune launch/boot stderr under AS-D1/AS-D3, and run the 2-minute Mac + Linux onboarding audit (sibling OQ-VP1 and OQ-DW3 do not block Layer 1)"
+next: "Execute docs/design/anti-slop-and-test-overhaul-plan.md, starting with Task t1 (move S1–S13 into plain-language-principle.md) and t2 (narrative capture baseline)"
 tags: [design, ux, testing, quality, docs, roadmap]
 summary: "Three planned releases to remove vibe-coded prose, noisy startup logs, dead code, and slow/brittle tests before broader coworker and HN sharing: surface UX and onboarding (v0.23), critical-layer pruning and test overhaul (v0.25), and public docs/CLI editorial review (v0.26). Designer decisions AS-D1–AS-D4 (2026-12-04, reversible by the owner) settle OQ-AS1–OQ-AS4."
 vantage:
@@ -19,6 +19,8 @@ vantage:
 > dead/over-abstracted TCB code and replaces redundant, slow, prose-pinning tests with faster
 > behavioral and boundary coverage; **v0.26** finishes with a cold-reader editorial pass over
 > `README.md`, `userguide/`, `--help`, and first-run output.
+
+**Build hand-off:** [`anti-slop-and-test-overhaul-plan.md`](anti-slop-and-test-overhaul-plan.md) (Tasks t1–t20).
 
 **Needs your ruling:** None for this document. [AS-D1](#AS-D1)–[AS-D4](#AS-D4) are designer
 decisions (2026-12-04, reversible by the owner) settling [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4).

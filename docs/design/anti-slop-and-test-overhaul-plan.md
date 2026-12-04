@@ -1,0 +1,380 @@
+---
+title: "Anti-slop and test overhaul: build hand-off"
+date: 2026-12-04
+tags: [plan, ux, testing, quality, docs]
+summary: "Tree-grounded hand-off for the three anti-slop releases: move the message style rules and sweep every message (v0.23), prune launch stderr under a strict budget with narrative capture tests, then prune TCB code and overhaul unit and integration tests (v0.25), and finish with the README, user guide and --help editorial pass (v0.26)."
+status: accepted
+stage: DECIDED
+planning-actions: none
+next: "Execute Task t1 (move S1–S13 into plain-language-principle.md and delete message-style.md), then t2 (narrative capture baseline) and the six per-part sweeps t3–t8 in any order"
+depends-on:
+  - anti-slop-and-test-overhaul.md
+---
+
+# Anti-slop and test overhaul: build hand-off
+
+**Design stamped at:** `89231c0f24c664b7d8361cec39b65a1ce08469a5` (2026-12-04)
+
+**Written against:** `89231c0f24c664b7d8361cec39b65a1ce08469a5`, 2026-12-04. Planning only; no
+runtime changed by this document. **Design:** [anti-slop-and-test-overhaul.md](anti-slop-and-test-overhaul.md)
+(`AS-D1`–`AS-D4` settled; all four are designer decisions from 2026-12-04, reversible by the owner).
+Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is
+first to be wrong. Never twist code to match an overtaken plan. Stop and report without committing if a
+named seam disappears, a proposed red test is not red for the stated reason, someone else's file is
+dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
+
+## Map
+
+| Path | Change |
+| :--- | :--- |
+| `docs/reference/plain-language-principle.md` | Gains a message-shape section holding `S1`–`S13` (renumbered there, as [`message-style.md`](message-style.md#the-rules-the-samples-imply) says). |
+| `docs/design/message-style.md` | Deleted after its rules move; inbound links repointed. |
+| `docs/research/message-rewrites/*.md` | The six parts' Afters are reworded to the moved rules as each part is applied, then the audit is marked applied. |
+| `internal/cli`, `internal/cli/run`, `internal/cli/check`, `internal/entrypoint`, `internal/jailcontent`, `cmd/*`, `internal/config*`, `internal/pack*`, brokers and the remaining `internal/` packages | Message text rewritten per part ([Layer 1 scope 1](anti-slop-and-test-overhaul.md#2-layer-1-v023--surface-ux-prose-and-logging)). |
+| `internal/cli/run`, `internal/entrypoint` emitters | Routine per-step chatter demoted from stderr to `launch.log` / `boot.log` (`e.note`) under `AS-D1`. |
+| `internal/cli/run/*_test.go`, `internal/cli/check/*_test.go` (new narrative tests) | Whole-stream capture of `Run` and `yolo check` output for before/after review (`AS-D3`). |
+| `internal/cli/help.go` | `"HOST notch"` blurb fixed in v0.23; commands grouped into sections and the `pack` blurb fixed in v0.26. |
+| `internal/cli/patchedfork_test.go` (`newPatchedFixture`) | Shared `t.Setenv` / package-global hooks decoupled. |
+| `.github/workflows/ci.yml`, `scripts/nightly-shard.py`, a Linux durations table | Linux integration shards balanced by measured duration instead of round-robin. |
+| `README.md`, `userguide/` | Stale facts fixed and an editorial pass (v0.26). |
+
+## Reuse and engineering choices
+
+- **Constraint (rules have one home):** After t1 the style rules live only in
+  [`plain-language-principle.md`](../reference/plain-language-principle.md). Do not copy them into a
+  part, a test, or a new doc ([design §5 rule 2](anti-slop-and-test-overhaul.md#5-anti-slop-guardrails-for-agents)).
+- **Constraint (no new lint framework):** A permanent jargon guard reuses the Go AST pattern of
+  [`internal/tty/inventory_test.go`](../../internal/tty/inventory_test.go); no new DSL, no new script
+  family.
+- **Constraint (disclosures stay loud):** [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way) holds: no quiet flag (`TestTheLaunchHasNoQuietFlag`),
+  and the pack read/exec banners, host-cache alias lines, broker and loophole access lines and attach
+  skew stay on stderr. `AS-D1` moves only routine progress.
+- **Constraint (legacy readers stay):** `AS-D4` keeps the JSONC readers and `internal/hostmigrate`
+  until `v1.0.0`; Layer 2 pruning never deletes them.
+- **Constraint (deleted tests cite their replacement):** `AS-D2`. Each test deletion names, in the
+  commit body, either the deleted production code or the surviving test that fails when the call site
+  goes.
+- **Advice (sibling questions):** If [`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1) or
+  [`OQ-DW3`](docs-website.md#OQ-DW3) is ruled while a sweep task runs, apply the ruling in that task;
+  otherwise leave the frozen lines uncolored and keep `userguide/` paths.
+- **Advice (durations source):** The macOS nightly already reads
+  `.github/nightly-macos-durations.txt` through `scripts/nightly-shard.py select`; the Linux table is
+  generated the same way (`nightly-shard.py durations`) from downloaded Linux shard logs.
+
+## Traps and gates common to every implementation task
+
+- **Prose-pinning tests:** When a sweep changes a string and a test fails, first ask whether the test
+  should assert a required fact (exit status, the command offered, the path named) instead of the
+  sentence ([design §5 rule 4](anti-slop-and-test-overhaul.md#5-anti-slop-guardrails-for-agents)).
+  Rewrite it that way rather than copying the new sentence in.
+- **Call-site rule:** Every new or rewritten test fails when its production call site is deleted, and
+  waits on events or injected clocks, never on sleeps (AGENTS.md, Testing).
+- **Temp-dir hygiene:** `just test-fast` runs under `scripts/tmp-leak-gate.py`; use `t.TempDir()`,
+  `testtmp.ChildEnv` and `testtmp.ShortDir()`.
+- **Small slices:** One part, one package group or one doc set per task; read every changed string
+  aloud as a first-time user.
+- **Gates per task:** targeted `go test -short -timeout 600s <packages>` (or `uvx vantage-check` for
+  docs); `just format`; `just build-dev-bundle` and a nested launch from a throwaway workspace for
+  launch-path changes. Full `just check-ci` and the full integration suite run once at landing.
+- **Nested-jail blindness:** Rootless-only and reachability lines cannot be verified in a nested jail;
+  the onboarding audit (t11) needs real hosts.
+
+## Tasks
+
+### Task t1: Move S1–S13 into the plain-language principle and delete the message-style doc
+
+- **Seat:** docs
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `docs/reference/plain-language-principle.md`, `docs/design/message-style.md`, `docs/research/message-rewrites/README.md`, `docs/design/startup-message-gallery.md`, `docs/research/startup-message-gallery-grounding.md`, `docs/plans/roadmap.md`, `docs/design/anti-slop-and-test-overhaul.md`
+- **Verify:** `uvx vantage-check docs/reference/plain-language-principle.md docs/research/message-rewrites/README.md docs/design/anti-slop-and-test-overhaul.md` and `rg -n 'message-style\.md' docs userguide AGENTS.md README.md internal` returns nothing
+- **Criteria:**
+  - **c1:** `plain-language-principle.md` has a message-shape section stating the thirteen rules with stable anchors, keeping each rule's substance and its `MSG-D1`–`MSG-D5` provenance in one sentence.
+  - **c2:** `docs/design/message-style.md` is removed with `git rm`, and every inbound link points at the new anchors.
+  - **c3:** `message-rewrites/README.md`'s `next:` and status name the sweep tasks rather than the move.
+- **Change:** Move the rules; delete the doc; repoint links.
+- **Fence:** No code change.
+- **Commit:** `docs: move the message shape rules into the plain-language principle`
+
+### Task t2: Narrative capture tests for launch and yolo check (AS-D3)
+
+- **Seat:** test-write
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/`, `internal/cli/check/`
+- **Creates:** `internal/cli/run/launchnarrative_test.go`, `internal/cli/check/checknarrative_test.go`, `internal/cli/check/testdata/`
+- **Verify:** `go test -short -timeout 600s ./internal/cli/run ./internal/cli/check -run 'Narrative'`
+- **Criteria:**
+  - **c1:** A focused test drives the production `Run` path through the existing fake-runtime harness (the one `launchlogtransient_test.go` uses) for a cold and a warm launch with one agent pack, and records stderr and `launch.log` as separate captures.
+  - **c2:** A focused test drives `yolo check` the same way and records its output.
+  - **c3:** Captures are written under `testdata/` and compared with an update flag, so a later message change shows as a reviewable diff; host-specific paths and times are normalized.
+  - **c4:** Each test fails if the production emitter call is removed (it reads the real stream, not a helper's return).
+- **Change:** Tests and fixtures only.
+- **Fence:** Do not build the AST emit-site census or HTML viewer from [`startup-message-gallery.md`](startup-message-gallery.md).
+- **Commit:** `test(run): capture the launch and check narratives for review diffs`
+
+### Task t3: Message sweep — CLI commands part
+
+- **Seat:** build
+- **After:** t1
+- **Waits on questions:** none
+- **Scope:** `internal/cli/`, `internal/cli/help.go`, `internal/cli/config_ref.txt`, `docs/research/message-rewrites/cli.md`
+- **Verify:** `go test -short -timeout 600s ./internal/cli`
+- **Criteria:**
+  - **c1:** Every entry in `cli.md` is applied in the moved style or marked with why it no longer applies.
+  - **c2:** `help.go`'s `host` blurb no longer says "notch" and names what the verb does for the reader.
+  - **c3:** No user-facing string in the scope prints an `OQ-*` or `*-D<n>` id, a `docs/design/` path, or an undefined internal noun from the design's list.
+  - **c4:** Tests that pinned the old sentences assert required facts instead, per the trap above.
+- **Change:** Apply the part.
+- **Fence:** No help grouping yet (t15); no launch output changes.
+- **Commit:** `fix(cli): rewrite command messages in the plain-language style`
+
+### Task t4: Message sweep — launching and yolo check part
+
+- **Seat:** build
+- **After:** t1, t2
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/`, `internal/cli/check/`, `docs/research/message-rewrites/launch-and-check.md`
+- **Verify:** `go test -short -timeout 600s ./internal/cli/run ./internal/cli/check`
+- **Criteria:**
+  - **c1:** Every entry in `launch-and-check.md` is applied or marked inapplicable.
+  - **c2:** The t2 capture diff shows only the rewrites; no disclosure fact (pid, address, log path, pack name) is lost (`S12`).
+  - **c3:** The jargon check of t3 c3 holds for this scope.
+- **Change:** Apply the part.
+- **Fence:** Do not move lines between stderr and the logs (t9).
+- **Commit:** `fix(run): rewrite launch and check messages in the plain-language style`
+
+### Task t5: Message sweep — inside the jail part
+
+- **Seat:** build
+- **After:** t1
+- **Waits on questions:** none
+- **Scope:** `internal/entrypoint/`, `internal/jailcontent/`, `cmd/*`, `docs/research/message-rewrites/jail-boot.md`
+- **Verify:** `go test -short -timeout 600s ./internal/entrypoint ./internal/jailcontent ./cmd/...`
+- **Criteria:**
+  - **c1:** Every entry in `jail-boot.md` is applied or marked inapplicable.
+  - **c2:** The jargon check of t3 c3 holds for this scope, including briefing and built-in skill text an agent reads.
+- **Change:** Apply the part.
+- **Fence:** Do not move lines between stderr and `boot.log` (t9).
+- **Commit:** `fix(entrypoint): rewrite jail boot messages in the plain-language style`
+
+### Task t6: Message sweep — config part
+
+- **Seat:** build
+- **After:** t1
+- **Waits on questions:** none
+- **Scope:** `internal/config/`, `internal/configedit/`, `internal/configmigrate/`, `internal/configdoc/`, `docs/research/message-rewrites/config.md`
+- **Verify:** `go test -short -timeout 600s ./internal/config/... ./internal/configedit/... ./internal/configmigrate/... ./internal/configdoc/...`
+- **Criteria:**
+  - **c1:** Every entry in `config.md` is applied or marked inapplicable; bad values are echoed in TOML syntax (`S9`).
+  - **c2:** Every advice string names a verb (AGENTS.md, Config is TOML).
+  - **c3:** The jargon check of t3 c3 holds for this scope.
+- **Change:** Apply the part.
+- **Fence:** No schema or validation behavior change.
+- **Commit:** `fix(config): rewrite config messages in the plain-language style`
+
+### Task t7: Message sweep — packs part
+
+- **Seat:** build
+- **After:** t1
+- **Waits on questions:** none
+- **Scope:** `internal/packload/`, `internal/packdecl/`, `internal/packsrc/`, `internal/agentcfg/`, `internal/render/`, `internal/hostskills/`, `internal/loopholes/`, `internal/loopholedecl/`, `internal/hostfloor/`, `docs/research/message-rewrites/packs.md`
+- **Verify:** `go test -short -timeout 600s ./internal/packload/... ./internal/packdecl/... ./internal/packsrc/... ./internal/agentcfg/... ./internal/render/... ./internal/hostskills/... ./internal/loopholes/... ./internal/loopholedecl/... ./internal/hostfloor/...`
+- **Criteria:**
+  - **c1:** Every entry in `packs.md` is applied or marked inapplicable.
+  - **c2:** The jargon check of t3 c3 holds; "surface" and "contribution" no longer reach a user.
+  - **c3:** Pack read/exec banners keep every fact they disclose.
+- **Change:** Apply the part.
+- **Fence:** No manifest schema change.
+- **Commit:** `fix(packs): rewrite pack messages in the plain-language style`
+
+### Task t8: Message sweep — brokers, macOS and the rest
+
+- **Seat:** build
+- **After:** t1
+- **Waits on questions:** none
+- **Scope:** `internal/`, `docs/research/message-rewrites/brokers-macos-rest.md`
+- **Verify:** `go test -short -timeout 600s ./internal/...` limited to the packages the commit touches
+- **Criteria:**
+  - **c1:** Every entry in `brokers-macos-rest.md` is applied or marked inapplicable.
+  - **c2:** Broker refusals keep their fail-closed behavior; only text changes.
+  - **c3:** The jargon check of t3 c3 holds for this scope.
+- **Change:** Apply the part.
+- **Fence:** No broker scope or approval logic change.
+- **Commit:** `fix: rewrite broker and macOS messages in the plain-language style`
+
+### Task t9: Strict stderr budget for a healthy launch (AS-D1)
+
+- **Seat:** build
+- **After:** t2, t4, t5
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/`, `internal/entrypoint/`
+- **Verify:** `go test -short -timeout 600s ./internal/cli/run ./internal/entrypoint`, then `just build-dev-bundle` and a cold and warm nested launch from a throwaway workspace
+- **Criteria:**
+  - **c1:** On a warm launch with one agent pack, stderr carries only the launch header, the trust disclosures named in `AS-D1`, warnings and actionable stops; the t2 stderr capture shows it.
+  - **c2:** Every demoted line still appears in `launch.log` or `boot.log` (`e.note`); the capture shows it there.
+  - **c3:** `TestTheLaunchHasNoQuietFlag` stays green and no disclosure moved off stderr.
+  - **c4:** A test fails if a demoted routine line returns to stderr.
+- **Change:** Re-tier the routine emitters.
+- **Fence:** No new flag, env var or config key.
+- **Commit:** `feat(run): keep a healthy launch's terminal to its header, disclosures and warnings`
+
+### Task t10: Permanent guard against jargon and decision ids in user output
+
+- **Seat:** build
+- **After:** t3, t4, t5, t6, t7, t8
+- **Waits on questions:** none
+- **Scope:** `internal/tty/`, `internal/cli/`
+- **Verify:** `go test -short -timeout 600s ./internal/tty ./internal/cli -run 'Jargon'`
+- **Criteria:**
+  - **c1:** An AST test walks the non-test Go files of the swept packages and fails on a string literal reaching a print or error call that holds an `OQ-` id, a `<PREFIX>-D<n>` id, or `docs/design/`.
+  - **c2:** The test is red on a planted fixture and green on the swept tree; any allowed exception is listed by file and literal with a reason.
+- **Change:** Add the guard.
+- **Fence:** No new lint framework or script.
+- **Commit:** `test: refuse decision ids and design paths in user-facing strings`
+
+### Task t11: Two-minute onboarding audit on Mac and Linux
+
+- **Seat:** docs
+- **After:** t9
+- **Waits on questions:**
+  - `docs/design/anti-slop-and-test-overhaul.md#2-layer-1-v023--surface-ux-prose-and-logging` ("Time a clean-state user flow on macOS and Linux") — needs real macOS hosts (`apple-container-self`, `seatbelt-self`) and a real rootless podman host; a worker in a nested jail cannot produce the transcripts
+- **Scope:** `docs/lab-reports/`
+- **Verify:** `uvx vantage-check docs/lab-reports/<new report>.md`
+- **Criteria:**
+  - **c1:** Transcripts of `brew install` → `yolo init-user-config` → `yolo pack add claude` → `yolo check` → `yolo -- claude` on each named setup are recorded with timings.
+  - **c2:** Every confusing prompt, false advice or unexplained wait in them is listed with the fix task that removes it.
+- **Change:** Record and file.
+- **Fence:** Does not itself change code.
+- **Commit:** `docs(lab): record the v0.23 onboarding audit`
+
+### Task t12: Prune dead and pass-through code in the TCB and hot paths (AS-D4)
+
+- **Seat:** build
+- **After:** t10
+- **Waits on questions:** none
+- **Scope:** `cmd/*`, `internal/cli/run/`, `internal/entrypoint/`, `internal/config/`, `internal/packload/`, `internal/macosuser/`, `internal/gitbroker/`, `internal/ghbroker/`, `internal/brokerhook/`, `internal/svcendpoint/`
+- **Verify:** `go test -short -timeout 600s ./internal/...` limited to the touched packages, and `just lint-ci`
+- **Criteria:**
+  - **c1:** Dead exports, single-caller pass-throughs and option structs that hide a security boundary are removed, each listed in the commit body.
+  - **c2:** JSONC readers and `internal/hostmigrate` are untouched.
+  - **c3:** Commits touching a CODEOWNERS path carry a `TCB-Audit:` trailer.
+- **Change:** Delete and inline, one commit per package group.
+- **Fence:** No behavior change; no test deletion except tests of deleted code.
+- **Commit:** `refactor(<pkg>): remove dead and pass-through code`
+
+### Task t13: Overhaul unit tests in internal/cli (AS-D2)
+
+- **Seat:** tricky
+- **After:** t12
+- **Waits on questions:** none
+- **Scope:** `internal/cli/`, `internal/cli/patchedfork_test.go`
+- **Verify:** `go test -short -timeout 1800s ./internal/cli`, with wall time and `git` spawn count recorded before and after
+- **Criteria:**
+  - **c1:** Prose-pinning, callee-only and repeated-permutation tests are deleted or merged, each deletion citing its replacement in the commit body.
+  - **c2:** `newPatchedFixture` no longer serializes tests behind shared `t.Setenv` or package-global hooks, and its tests run in parallel where they did not.
+  - **c3:** Package wall time and `git` starts drop measurably; the numbers go in the commit body.
+- **Change:** Test code only, plus the injection seams `newPatchedFixture` needs.
+- **Fence:** No production behavior change.
+- **Commit:** `test(cli): replace prose-pinning tests and unshare the patched-fork fixture`
+
+### Task t14: Overhaul unit tests in internal/cli/run and internal/entrypoint (AS-D2)
+
+- **Seat:** build
+- **After:** t12
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/`, `internal/entrypoint/`
+- **Verify:** `go test -short -timeout 1800s ./internal/cli/run ./internal/entrypoint`
+- **Criteria:**
+  - **c1:** Same as t13 c1 for these packages.
+  - **c2:** Literal prose goldens become assertions of exit status, refusal, preserved state or required disclosure facts.
+- **Change:** Test code only.
+- **Fence:** No production behavior change.
+- **Commit:** `test(run): replace prose-pinning tests with behavioral assertions`
+
+### Task t15: Balance Linux integration shards and add boundary tests
+
+- **Seat:** build
+- **After:** t12
+- **Waits on questions:** none
+- **Scope:** `.github/workflows/ci.yml`, `scripts/nightly-shard.py`, `integration/`
+- **Creates:** `.github/linux-integration-durations.txt`
+- **Verify:** `python3 scripts/nightly-shard.py select` over a listing for each shard index (union equals the listing, no duplicates), and `go test -count=1 -timeout 0 -run '<changed tests>' ./integration`
+- **Criteria:**
+  - **c1:** `ci.yml`'s Linux integration step selects its bucket through `nightly-shard.py select` with the Linux table; `integration-complete` stays exhaustive.
+  - **c2:** Redundant container-boot tests making independent read-only assertions are merged (the `c4ae68a` pattern), each merge citing what it replaced.
+  - **c3:** Boundary tests are added where the design names gaps: symlink containment, fail-closed broker scopes, attach skew, container-to-host isolation.
+- **Change:** CI partition, merged and new integration tests.
+- **Fence:** No `t.Parallel()` in `integration/`.
+- **Commit:** `ci: balance Linux integration shards by measured duration`
+
+### Task t16: Record the v0.25 speedup
+
+- **Seat:** verify
+- **After:** t13, t14, t15
+- **Waits on questions:** none
+- **Scope:** `docs/plans/test-suite-speed.md`
+- **Verify:** `uvx vantage-check docs/plans/test-suite-speed.md`
+- **Criteria:**
+  - **c1:** The doc's unit and integration recipes are re-run and the new `go test -short ./...` wall time, `internal/cli` `git` starts and CI shard spread are recorded beside the old ones.
+- **Change:** Measurement record.
+- **Fence:** Docs only.
+- **Commit:** `docs(plans): record the test overhaul's measured speedup`
+
+### Task t17: README editorial pass and stale facts
+
+- **Seat:** docs
+- **After:** t9
+- **Waits on questions:** none
+- **Scope:** `README.md`
+- **Verify:** `uvx vantage-check README.md` and `rg -n 'config\.jsonc|"packs"|Unreleased' README.md` returns nothing
+- **Criteria:**
+  - **c1:** The quick start uses `config.toml` and `yolo pack add claude`; the changelog note follows AGENTS.md's release-time rule.
+  - **c2:** The opening leads with what yolo is (environment first, confinement second), prerequisites and a copy-paste quick start; every claim maps to a shipped command.
+  - **c3:** No "seamless", "comprehensive", "robust" or "empower".
+- **Change:** Edit.
+- **Fence:** README only.
+- **Commit:** `docs(readme): fix stale setup facts and lead with the quick start`
+
+### Task t18: User guide editorial pass
+
+- **Seat:** docs
+- **After:** t17
+- **Waits on questions:** none
+- **Scope:** `userguide/README.md`, `userguide/getting-started.md`, `userguide/guides/macos.md`, `userguide/guides/loopholes.md`, `userguide/reference/cli-reference.md`
+- **Verify:** `uvx vantage-check userguide/` and `python3 scripts/check-userguide-closed-tree.py`
+- **Criteria:**
+  - **c1:** Each page opens with what the reader can do; duplicated prose between sibling pages is cut to one home plus links.
+  - **c2:** Quoted CLI output matches the post-t9 output.
+- **Change:** Edit.
+- **Fence:** These five pages only.
+- **Commit:** `docs(userguide): tighten the entry pages and match current output`
+
+### Task t19: Group yolo --help into sections
+
+- **Seat:** build
+- **After:** t3
+- **Waits on questions:** none
+- **Scope:** `internal/cli/help.go`, `internal/cli/help_test.go`, `internal/cli/subhelp_test.go`
+- **Verify:** `go test -short -timeout 600s ./internal/cli -run 'Help'`
+- **Criteria:**
+  - **c1:** Top-level help lists commands under Launch, Setup & Check, Config & Packs, and Approvals & Brokers (plus a catch-all only if a command fits none).
+  - **c2:** The `pack` blurb leads with the verbs a new user needs (`add`, `remove`, `ls`) and matches what `internal/cli/pack.go`'s dispatch accepts, including that `pack add` is how a pack is selected.
+  - **c3:** `TestEveryRegisteredCommandIsListedInHelp` and `TestEveryRegisteredCommandAnswersHelp` stay green, and a test fails if a registered command has no section.
+- **Change:** Help structure.
+- **Fence:** No command renamed.
+- **Commit:** `feat(cli): group yolo --help into sections`
+
+### Task t20: Cold-reader pass and graduation
+
+- **Seat:** verify
+- **After:** t11, t16, t18, t19
+- **Waits on questions:** none
+- **Scope:** `docs/design/anti-slop-and-test-overhaul.md`
+- **Verify:** `uvx vantage-check docs/design/anti-slop-and-test-overhaul.md`
+- **Criteria:**
+  - **c1:** Each layer's acceptance rubric is checked against the tree and its result recorded, with the `Built` column of `AS-D1`–`AS-D4` updated.
+  - **c2:** With every rubric met, the design and this plan are retired per the `system-doc` skill (the lasting rules already live in the plain-language principle and AGENTS.md).
+- **Change:** Status and retirement of the design and this plan.
+- **Fence:** Docs only.
+- **Commit:** `docs(design): close the anti-slop overhaul`
