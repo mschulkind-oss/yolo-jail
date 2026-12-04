@@ -1,24 +1,24 @@
 ---
 title: "Confinement mode strategies — explicit boundaries and posture-change control"
-date: 2026-12-03
-status: draft
-stage: DESIGN
-next: "Rule OQ-CM1..OQ-CM3, then wire the posture-lock test and strategy links for v0.23"
+date: 2026-12-04
+status: accepted
+stage: DECIDED
+next: "Implement the four build slices (CMS-D1 posture-lock test, CMS-D2 host-yolo-account census in internal/render, CMS-D3 rootful Podman launch disclosure, and userguide/confinement.md strategy links), then graduate §2–§4 to docs/reference/"
 tags: [confinement, setups, security, seatbelt, podman, apple-container, host, v0.23]
-summary: "Each yolo-jail setup enforces a conscious threat boundary with explicit non-goals rather than drifting organically. Defines per-setup strategies across five boundary axes for podman-self, apple-container-self, seatbelt-self, seatbelt-yolo-account, and unconfined yolo host (host-self, host-yolo-account), classifies hard-refused vs degraded vs unsupported invariants, and establishes a posture-change control rule gating PRs across this doc, userguide/, and tests."
+summary: "Each yolo-jail setup enforces a conscious threat boundary with explicit non-goals rather than drifting organically. Defines per-setup strategies across five boundary axes for podman-self, apple-container-self, seatbelt-self, seatbelt-yolo-account, and unconfined yolo host (host-self, host-yolo-account), classifies hard-refused vs degraded vs unsupported invariants, and establishes a posture-change control rule gating PRs across this doc, userguide/, and tests. Designer decisions CMS-D1–CMS-D3 (2026-12-04, reversible by the owner) settle OQ-CM1–OQ-CM3."
 vantage:
   status-chip: true
 ---
 
 # Confinement mode strategies
 
-**Status:** 2026-12-03 — Initial draft for `v0.23`; the new posture-lock check is unbuilt. Existing code claims were verified against [`internal/setup/builtins.go`](../../internal/setup/builtins.go), [`internal/render/confinement.go`](../../internal/render/confinement.go), [`internal/setupcensus/census.go`](../../internal/setupcensus/census.go), [`internal/cli/run/`](../../internal/cli/run/assemble.go), [`internal/macosuser/`](../../internal/macosuser/seatbeltdeny.go), and [`internal/cli/host.go`](../../internal/cli/host.go).
+**Status:** 2026-12-04 (audited at `3f4a6d2a51ec`) — Design settled for `v0.23`; implementation unbuilt. [OQ-CM1](#OQ-CM1)–[OQ-CM3](#OQ-CM3) are settled 2026-12-04 as designer decisions [CMS-D1](#CMS-D1)–[CMS-D3](#CMS-D3) (reversible by the owner). Existing code claims were verified against [`internal/setup/builtins.go`](../../internal/setup/builtins.go), [`internal/render/confinement.go`](../../internal/render/confinement.go), [`internal/render/configkeys.go`](../../internal/render/configkeys.go), [`internal/setupcensus/census.go`](../../internal/setupcensus/census.go), [`internal/cli/run/`](../../internal/cli/run/assemble.go), [`internal/macosuser/`](../../internal/macosuser/seatbeltdeny.go), [`internal/hostcas/hostcas.go`](../../internal/hostcas/hostcas.go), and [`internal/cli/host.go`](../../internal/cli/host.go).
 
 > **In short.** Confinement modes must not grow organically or relax silently. Each built-in setup defines an explicit threat boundary across five axes, states what it intentionally does not enforce, and requires any posture change to update code, this strategy specification, `userguide/`, and boundary tests together.
 
 **Why it matters.** yolo-jail runs across Linux namespaces, per-container VMs, macOS Seatbelt, a separate macOS user account, and unconfined host launches. Without an explicit strategy and drift gate, one compatibility tweak—widening an SBPL allow rule, relaxing a `:ro` check, adding a Linux capability, or aliasing another host cache—quietly alters what a mode guarantees.
 
-**Needs your ruling:** [OQ-CM1](#OQ-CM1), [OQ-CM2](#OQ-CM2), [OQ-CM3](#OQ-CM3).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#7-decision-ledger)); [CMS-D1](#CMS-D1)–[CMS-D3](#CMS-D3) are designer decisions (settling [OQ-CM1](#OQ-CM1)–[OQ-CM3](#OQ-CM3) on 2026-12-04) that the owner may overturn.
 
 **Reads with:** [`what-yolo-is.md`](../reference/what-yolo-is.md) (charter and [`AgentAutonomy`](../reference/what-yolo-is.md#autonomy-is-a-confinement-policy)), [`named-setups.md`](../reference/named-setups.md) (setup fields and [security ceiling](../reference/named-setups.md#the-security-ceiling)), [`macos-user-model.md`](macos-user-model.md) (deny-by-default Seatbelt model), [`macos-no-vm-direction.md`](../reference/macos-no-vm-direction.md), [`misguided-agent-principle.md`](../reference/misguided-agent-principle.md), and [`settings-per-setup.md`](../../userguide/reference/settings-per-setup.md).
 
@@ -82,49 +82,42 @@ Any PR or commit that **relaxes, widens, or changes** a confinement mode's postu
 
 1. **Conscious code declaration:** Put the change in the authoritative boundary package (`internal/setup`, `internal/render`, `internal/setupcensus`, `internal/macosuser/seatbeltdeny.go`, or `internal/cli/run/backendcaps.go`) with an explicit `Reason` or `parity:` tag (`backendparity_test.go`), never a silent fallback or unannotated `rt ==` branch.
 2. **Strategy table + `userguide/` synced together:** Update [Section 2](#2-confinement-strategies-by-setup) and [Section 3](#3-hard-refusals-degraded-fallbacks-and-unsupported-paths) of this specification (or its graduated `docs/reference/` authority) alongside [`settings-per-setup.md`](../../userguide/reference/settings-per-setup.md) and [`confinement.md`](../../userguide/guides/confinement.md), checked by `internal/setupcensus/guide_test.go`.
-3. **Boundary tests + posture lock pass:** Update or add boundary tests (`#seatbelt-test-id:` in `seatbeltdenies_test.go` + `integration/macosuserseatbelt_test.go`, `ProfileFor`/`HostFields` pins in `internal/render/`, refusal/`seal_test.go` assertions in `internal/cli/run/`), and update the checked-in posture lock ([OQ-CM1](#OQ-CM1)) with a justification whenever a posture changes.
+3. **Boundary tests + posture lock pass:** Update or add boundary tests (`#seatbelt-test-id:` in `seatbeltdenies_test.go` + `integration/macosuserseatbelt_test.go`, `ProfileFor`/`HostFields` pins in `internal/render/`, refusal/`seal_test.go` assertions in `internal/cli/run/`), and update the checked-in posture lock ([CMS-D1](#CMS-D1)) with a justification comment whenever a posture changes.
 4. **Agent briefing remains truthful:** Whenever a change alters filesystem writability, shared homes, loopback exposure, or loophole reachability, update `setupHeader`/`enforcementLines` (`internal/jailcontent/briefing.go`) and `backendLimits` (`internal/cli/run/backendlimits.go`).
 
-## 5. Open questions
+## 5. Implementation specification (build slices)
 
-1. 💬 <a id="OQ-CM1"></a>**[OQ-CM1](#OQ-CM1): How should `just check-ci` gate posture relaxation against silent drift?**
+Four self-contained slices deliver the settled controls for `v0.23`:
 
-   Existing tests (`setupcensus/guide_test.go`, `backendparity_test.go`, `seatbeltdenies_test.go`) verify completeness and sync, so a PR that weakens a boundary in code and docs simultaneously still passes green. We need a deterministic monotonicity check before `v0.23` lands.
+1. **Checked-in posture-lock test ([CMS-D1](#CMS-D1)):** Add `internal/cli/run/posturelock_test.go` (running under `just test-fast` and `just check-ci`). Because `internal/cli/run` already imports `internal/setup`, `internal/render`, `internal/setupcensus`, `internal/macosuser`, and `internal/hostcas` and sees unexported container-assembly helpers, one test file pins all seven posture surfaces against a versioned Go lock table with no circular imports:
+   - `setup.BuiltIns()` × `{linux, darwin}` `setup.Buildable(s, goos, nil)` built/refused outcomes;
+   - `render.ProfileFor(k)` primitives and `AgentAutonomy` across every `render.Kind`, plus `JailProfile(true)`, `JailProfile(false)`, `GuestProfileMacOS()`, `GuestProfileLinux()`, and `HostProfile()`;
+   - `render.HostFields()` and `render.HostYoloAccountFields()` ([CMS-D2](#CMS-D2)) dispositions over `packdecl.KnownKinds()` and `config.TopLevelConfigKeys()`;
+   - `setupcensus.Setups()` × (`config.TopLevelConfigKeys()`, `packdecl.KnownKinds()`, and aspects) exact `Disposition` matrix, catching any silent relaxation (`Refused` → `Warned`/`Honored`, `Warned` → `Dropped`);
+   - `macosuser.DenyDefaultProfile` `#seatbelt-test-id:` deny ID set under both `TmpPrivate` and `TmpShared` (with and without `HostSoftware`);
+   - `podmanNestingArgs` security flags (`--security-opt`, `--userns`, `--uidmap`, `--gidmap`, `--cap-add`, `--device`, `--runtime`) across standard, NVIDIA GPU, and nested-container branches, `appliedResourceLimits` flag names per backend, and `acROBindsFloor`;
+   - `hostcas.Stores` allowlisted store names and host-relative cache paths (`internal/hostcas/hostcas.go`).
+   Every mismatch fails `just test-fast` naming the surface, key/setup, locked value vs. live value, and pointing to [Section 4](#4-posture-change-control-rule) so a deliberate posture change updates code, strategy docs, `userguide/`, and the lock entry (with a justification comment) in one commit.
 
-   - **A — Checked-in posture-lock test in Go (`just test-fast`):** Snapshot each setup's boundary dispositions (`Refused` / `Warned` / `Honored`), `ProfileFor` vectors, `HostFields`, `#seatbelt-test-id:` set, and container security flags (`--cap-add`, `--security-opt`, `--userns`, `--pids-limit`) in a versioned Go lock table; any posture delta fails `just test-fast` until deliberately updated with a justification string.
-   - **B — GitHub Actions path-diff check:** Require a PR label or simultaneous `docs/` + `userguide/` diff whenever a PR modifies `seatbeltdeny.go`, `assemble*.go`, `hostcas/`, or `render/confinement.go`.
+2. **`host-yolo-account` census in `internal/render` ([CMS-D2](#CMS-D2)):** Keep `internal/setupcensus` scoped to the four confined setups (`PodmanLinux`, `PodmanMac`, `AppleContainer`, `MacosUser`), preserving `userguide/reference/settings-per-setup.md`'s four-column layout. Add `hostYoloAccountConfigKeys` and `HostYoloAccountFields()` in `internal/render/configkeys.go` and `internal/render/fieldset.go`, paired with an exhaustive `TestHostYoloAccountConfigKeyCensusIsTotal` over `config.TopLevelConfigKeys()` (mirroring `TestHostConfigKeyCensusIsTotal`). Every entry states a one-sentence maintainer reason naming its reader or why it is inert under `Unconfined: true` account mode, and Slice 1 locks the resulting disposition table.
 
-   <!-- vantage: question id=OQ-CM1 leaning="A — runs locally inside `just check-ci` with zero workflow-label friction and pins exact runtime flags directly." -->
+3. **Rootful Linux `podman-self` launch disclosure ([CMS-D3](#CMS-D3)):** Reuse the existing positive-fact predicate `o.rootfulPodmanHost(rt)` (`internal/cli/run/ctxmounts.go:267`), which is true only when `rt == "podman"`, `!o.IsMacOS`, `!o.inContainer()`, and `podman info` parsed `Rootless == false`.
+   - Print one non-suppressible launch disclosure line on the container launch path (parallel to `macosuser.SelfModeDisclosure` in `internal/macosuser/orchestrator.go:371`) disclosing that Podman is rootful on this host, so files created in `/workspace` are owned by host `root`, host package caches (`hostcas`) are not aliased, and rootless host-loopback forwarding is unavailable.
+   - Append a matching standing-limit line to `BriefingInput.BackendLimits` (`internal/cli/run/prepare.go` / `backendlimits.go`) when `o.rootfulPodmanHost(rt)` is true so the agent briefing stays truthful.
+   - Pin the production call site with unit tests covering rootful (`Rootless=false`, emits disclosure and briefing line), rootless (`Rootless=true`, silent), nested container (`inContainer()=true`, silent), and unparsed `podman info` (silent).
 
-   _Leaning:_ A — runs locally inside `just check-ci` with zero workflow-label friction and pins exact runtime flags directly.
+4. **User guide strategy summary and cross-links:** Add a concise per-setup boundary and non-goals summary to [`userguide/guides/confinement.md`](../../userguide/guides/confinement.md) and link it from [`userguide/reference/settings-per-setup.md`](../../userguide/reference/settings-per-setup.md), keeping `internal/setupcensus/guide_test.go` and the new `posturelock_test.go` green under `just check-ci`.
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+## 6. Open questions
 
-2. 💬 <a id="OQ-CM2"></a>**[OQ-CM2](#OQ-CM2): Should `internal/setupcensus` add `host-self` and `host-yolo-account`, or keep host coverage in `internal/render`?**
+None. Every filed question is settled in the [Decision Ledger](#7-decision-ledger) ([OQ-CM1](#OQ-CM1) / [CMS-D1](#CMS-D1), [OQ-CM2](#OQ-CM2) / [CMS-D2](#CMS-D2), and [OQ-CM3](#OQ-CM3) / [CMS-D3](#CMS-D3) are designer decisions from 2026-12-04 that the owner may overturn).
 
-   `internal/setupcensus` covers the four jail/guest setups (`PodmanLinux`, `PodmanMac`, `AppleContainer`, `MacosUser`), while `host-self` lives in `render.hostConfigKeys` (`internal/render/configkeys.go`) and `host-yolo-account` (`Unconfined: true` on `macos-user`) currently spans both without its own census column.
+## 7. Decision Ledger
 
-   - **A — Add `HostSelf` and `HostYoloAccount` to `setupcensus`:** Unifies all six built setups in one exhaustive code-to-`userguide/` table, requiring host columns or scoped column rules in `settings-per-setup.md`.
-   - **B — Keep `setupcensus` for confined setups (`KindJail` / `KindGuest`) and extend `render.hostConfigKeys` for `host-yolo-account`:** Smaller diff that keeps `HostFields` separation and avoids churning `settings-per-setup.md`'s four-column tables until `host-yolo-account` expands beyond macOS.
+*All `CMS-D*` entries below are designer decisions from 2026-12-04 (reversible by the owner); none is an owner ruling.*
 
-   <!-- vantage: question id=OQ-CM2 leaning="B for v0.23 — closes the `host-yolo-account` gap in `render.hostConfigKeys` without churning `settings-per-setup.md`'s four-column layout." -->
-
-   _Leaning:_ B for `v0.23` — closes the `host-yolo-account` gap in `render.hostConfigKeys` without churning `settings-per-setup.md`'s four-column layout.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 <a id="OQ-CM3"></a>**[OQ-CM3](#OQ-CM3): Should rootful Linux `podman-self` remain a degraded warning or require explicit opt-in?**
-
-   Rootful Podman (`podman info` `Rootless=false`) maps container UID 0 to host root, writing root-owned workspace files, disabling `hostcas`, and dropping rootless loopback forwarding—today without a launch notice about root file ownership. Nested Podman-in-Podman separately forces `--userns=host` and `--net=host`.
-
-   - **A — Keep rootful degraded with an explicit launch disclosure:** Print one non-suppressible line when `Rootless=false` outside a nested jail (matching `SelfModeDisclosure`), disclosing host-root file ownership and absent `hostcas`.
-   - **B — Refuse rootful Podman unless `YOLO_ALLOW_ROOTFUL=1` or user config opts in:** Treats rootful file ownership and weakened isolation as an explicit posture downgrade while leaving nested Podman automatic inside a jail.
-
-   <!-- vantage: question id=OQ-CM3 leaning="A — surfaces the root-ownership trap clearly without breaking CI or intentional rootful hosts." -->
-
-   _Leaning:_ A — surfaces the root-ownership trap clearly without breaking CI or intentional rootful hosts.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="CMS-D1"></a><a id="OQ-CM1"></a>**CMS-D1 ([OQ-CM1](#OQ-CM1))** | *Designer decision (2026-12-04, reversible by the owner).* **Option A — Checked-in posture-lock test in Go (`internal/cli/run/posturelock_test.go`, running in `just test-fast` / `just check-ci`).** Pins the live values of `setup.Buildable`, `render.ProfileFor`, `HostFields`/`HostYoloAccountFields`, `setupcensus` dispositions, `DenyDefaultProfile` `#seatbelt-test-id:` denies, `podmanNestingArgs`/`appliedResourceLimits`/`acROBindsFloor`, and `hostcas.Stores` in a versioned Go table so any posture relaxation fails locally and in CI until deliberately updated with a justification comment alongside code, strategy docs, and `userguide/`. Satisfies Operating Principles #2 (pin call sites) and #4 (no silent posture drift) with zero PR-label friction. **Rejected:** **B** (GitHub Actions path-diff check) — checks touched file paths rather than runtime posture values and does not run locally in `just check-ci` | 2026-12-04 | [§4](#4-posture-change-control-rule), [§5 Slice 1](#5-implementation-specification-build-slices) | no |
+| <a id="CMS-D2"></a><a id="OQ-CM2"></a>**CMS-D2 ([OQ-CM2](#OQ-CM2))** | *Designer decision (2026-12-04, reversible by the owner).* **Option B — Keep `internal/setupcensus` for confined setups (`PodmanLinux`, `PodmanMac`, `AppleContainer`, `MacosUser`) and extend `internal/render` with `HostYoloAccountFields()` / `hostYoloAccountConfigKeys` (exhaustive over `config.TopLevelConfigKeys()`).** Matches `setupcensus`'s standing sibling architecture (`internal/setupcensus/census.go`: `setupcensus` owns confined platform setups, `render` owns `KindHost`), closes the `host-yolo-account` census gap for `v0.23`, and avoids churning `userguide/reference/settings-per-setup.md`'s four-column tables while `host-yolo-account` is macOS-only. **Rejected:** **A** (add `HostSelf` and `HostYoloAccount` columns to `setupcensus`) — expands every table in `settings-per-setup.md` from four to six columns and duplicates `render.hostConfigKeys` | 2026-12-04 | [§5 Slice 2](#5-implementation-specification-build-slices) | no |
+| <a id="CMS-D3"></a><a id="OQ-CM3"></a>**CMS-D3 ([OQ-CM3](#OQ-CM3))** | *Designer decision (2026-12-04, reversible by the owner).* **Option A — Keep rootful Linux `podman-self` degraded with one non-suppressible launch disclosure and matching briefing line via `rootfulPodmanHost(rt)` (`Rootless=false` outside a nested container).** Aligns with existing rootful handling (`CX-D6` RW-mount ownership notice in `ctxmounts.go`, `hostcas` private-copy fallback, `hostloopback.go` degradation with `reachability.go` fail-closed witness, and `storespec.go` rootful copy branch) and `macosuser.SelfModeDisclosure` without breaking CI or intentional rootful hosts. **Rejected:** **B** (refuse rootful Podman unless `YOLO_ALLOW_ROOTFUL=1` or user config opts in) — breaks existing rootful Linux hosts and CI runners where rootful Podman is already a supported runtime path | 2026-12-04 | [§5 Slice 3](#5-implementation-specification-build-slices) | no |
