@@ -10,8 +10,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.22.0] - 2026-12-04
-
 You can now grant fine-grained GitHub write permissions instead of all-or-nothing access, packs can ship their own brokered CLI tools including CircleCI, and approval prompts explain what an agent is about to do in plain language.
 
 ### Added

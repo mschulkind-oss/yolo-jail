@@ -3,7 +3,7 @@ title: "Roadmap"
 status: accepted
 stage: CURRENT
 tags: [roadmap, priorities, milestones]
-summary: "Staged release roadmap (v0.22 to v0.26) owning the priority order of yolo-jail's open work and the reason for each milestone; each linked document owns its own state and next step."
+summary: "Staged release roadmap (v0.22 to v0.25) owning the priority order of yolo-jail's open work and the reason for each milestone; each linked document owns its own state and next step."
 vantage:
   status-chip: true
 ---
@@ -18,15 +18,16 @@ because a place on this list is not permission to build.
 
 ## Ordering basis
 
-Work is staged into five release milestones (`v0.22` to `v0.26`), drained one milestone at a time. Earlier
+Work is staged into four release milestones (`v0.22` to `v0.25`), drained one milestone at a time. Earlier
 releases come first; within each milestone, items are ordered by priority. Explicitly downranked or shelved
-work sits in the Parked section after `v0.26`, followed by open owner rulings and external waits. Doc
+work sits in the Parked section after `v0.25`, followed by open owner rulings and external waits. Doc
 graduations run opportunistically only when higher-milestone lanes are idle.
 
-## v0.22: Close out in-flight work and TCB fuzzing
+## v0.22: Close out in-flight work, TCB fuzzing, first-class macOS non-VM, confinement strategies, startup perf, and anti-slop Layer 1
 
-Finish every currently in-flight multi-slice build so nothing lingers half-migrated, and start Go `testing.F`
-fuzzing on the Trusted Computing Base (TCB) immediately.
+Finish every in-flight multi-slice build and Go `testing.F` TCB fuzzing, make `seatbelt-self` and `macos-user`
+first-class for performance alongside Linux Podman, lock explicit confinement posture contracts per setup, make
+dependency updates and startup caching predictable, and clean up surface prose and verbose launch logs.
 
 1. **v0.22 request rulings (Req #34 and Req #25)** —
    settled, built, and graduated into their owning references (2026-12-04): diverged `patch/<name>`
@@ -89,13 +90,7 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
    [synthetic coverage](../reference/managed-mcp-sign-in-coverage.md); independent review and native/rootless/Mac/provider witnesses remain owed).
    [Workspace repository-scope widening (`WW-D1`–`WW-D32`)](../reference/workspace-widening.md) is built and graduated to a reference (2026-12-03).
 
-## v0.23: First-class macOS non-VM, confinement strategies, startup perf, and anti-slop Layer 1
-
-Make `seatbelt-self` and `macos-user` first-class for performance alongside Linux Podman, lock explicit
-confinement posture contracts per setup, make dependency updates and startup caching predictable, and clean
-up surface prose and verbose launch logs.
-
-8. [Confinement mode strategies — explicit boundaries and posture-change control](../design/confinement-mode-strategies.md) —
+9. [Confinement mode strategies — explicit boundaries and posture-change control](../design/confinement-mode-strategies.md) —
    define one conscious, documented strategy per setup (`podman-self`, `apple-container-self`, `seatbelt-self`,
    `seatbelt-yolo-account`, `yolo host`) with explicit non-goals and posture-change control so modes never
    drift organically.
@@ -131,7 +126,7 @@ up surface prose and verbose launch logs.
     [a local startup-message gallery](../design/startup-message-gallery.md) and
     [CLI visual polish](cli-visual-polish.md).
 
-## v0.24: Coworker release
+## v0.23: Coworker release
 
 Give teammates on macOS and Linux a compelling shareable team pack with minutes-long onboarding, safe brokered
 approval gates for external tools, automatic disk maintenance, and optional non-Claude models in Claude Code.
@@ -155,7 +150,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 17. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
     Claude Code alongside [model lists and pickers](../design/model-lists-and-pickers.md).
 
-## v0.25: Security audit, test overhaul, and anti-slop Layer 2
+## v0.24: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
 checks, overhaul the test suite, prune bloated critical-layer code, and publish concrete development operating
@@ -176,7 +171,7 @@ principles plus a plain-English Security Policy and Threat Model in `userguide/`
     reference (2026-12-03): `docs/research/` swept (`OS-D1`), `.gitignore` tidied (`OS-D2`), `last-release`
     omission recorded (`OS-D3`), and `internal/hostmigrate` kept until `v1.0.0` (`OS-D4`).
 
-## v0.26: SandVault plugin and HN launch
+## v0.25: SandVault plugin and HN launch
 
 Ship modular sandbox and toolbox interop with a working SandVault plugin, and complete a final Layer 3 public
 editorial pass over the repository README, `userguide/`, `--help`, and first-run demos before posting to HN.
@@ -191,11 +186,11 @@ editorial pass over the repository README, `userguide/`, `--help`, and first-run
 
 ## Parked, deferred, and opportunistic
 
-Work below is explicitly downranked behind `v0.22`–`v0.26`, already built pending verification or graduation,
+Work below is explicitly downranked behind `v0.22`–`v0.25`, already built pending verification or graduation,
 or opportunistic filler when higher-milestone lanes are idle.
 
 23. [Coming from SandVault or Agent Safehouse (`NB-D1`–`NB-D23`)](../design/sandvault-safehouse-compat.md#11-decision-ledger) —
-    shelved (owner ruling, 2026-12-03): superseded by the modular SandVault plugin route in `v0.26`;
+    shelved (owner ruling, 2026-12-03): superseded by the modular SandVault plugin route in `v0.25`;
     [`sandvault-safehouse-compat-plan.md`](../design/sandvault-safehouse-compat-plan.md) stays parked.
 
 24. [Host render target](../design/host-render-target.md) — deprioritized behind confined macOS and Linux
