@@ -10,6 +10,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-04
+
+GitHub writes now use per-repository write cells and working sets, packs can declare custom CLI brokers with CircleCI support, and approval prompts show clearer context while cleaning up notifications cleanly.
+
+### Added
+
+**Control GitHub writes with cells and working sets.** Ask for or grant specific GitHub write permissions per repository using `yolo request` and `yolo allow`, and inspect effective defaults with `yolo config why` and `yolo github --help`. Timed approvals cover the approved cell on its item, and you can hand an item into a workspace's working set by request. Every launch and approval prompt discloses the active write cells.
+
+**Declare custom CLI brokers in packs, including CircleCI.** Packs can ship brokered CLI integrations that classify commands, track newly created resources in the working set across sources, and refuse unrecognized verbs explicitly. The CircleCI broker classifies the full CLI verb matrix with rooted lookups and explicit refusals.
+
+**Inspect scoped broker policies in one place.** `yolo config why`, `yolo check`, and `yolo approve` now display scoped broker rules and resolve approval snapshots atomically against the live policy.
+
+**Track patched-fork and local-clone equivalence.** `yolo pack status` now reports when a built pack lags behind its branch tip, and yolo recognizes patch-equivalent diverged patch branches and local clones. Patched-fork builds automatically rebuild when their patch series or branch tip moves.
+
+**Deliver agent-addressed packs to `agy` and promote list edits cleanly.** Packs can target `agy` directly with clear warnings for foreign parent layouts, `yolo config promote` now lifts list additions and removals, and host drop pruning withdraws inserted config-list entries.
+
+### Changed
+
+- **Approval prompts describe broker actions in plain terms.** Broker approval requests now spell out comment bodies, workflow run approvals, new branches, and ride-along refs instead of raw payloads.
+- **Native approval notifications close when a notifier exits early.** When a notification helper is killed, yolo closes the posted desktop notification by ID so stale alerts do not linger.
+- **Refusal messages keep internal scope-file paths private.** Unconfirmable approval refusals no longer expose internal scope-file paths.
+
+### Fixed
+
+- Unified workspace home keeps session-home roots in each home slice when switching setups, leaves yolo-laid links intact, and avoids keeping duplicate identical links.
+- Apple Container launches re-copy agent briefings on attach so attached sessions see current briefings.
+- Patched-fork capture builds stamp fork keys on completion so subsequent launches reuse the built artifact.
+- Sandbox Lua hooks no longer leak Go pointer addresses through `tostring` or `string.format`.
+- The `claude-fzf` example gates its script delivery on the `claude` pack being selected.
+
 ## [0.21.0] - 2026-12-03
 
 Startup tracing now captures every launch process end to end, workspaces can select shipped packs, and jailed agents support clipboard image paste and workspace history.
