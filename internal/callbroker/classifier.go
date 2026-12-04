@@ -44,6 +44,26 @@ type CLIInput struct {
 	StdinSHA256 string       `json:"stdin_sha256"`
 	Roots       []string     `json:"roots"`
 	Facts       []LookupFact `json:"facts,omitempty"`
+	// Execution is present only on the one extraction round after an allowed write ran
+	// (ExtractCLIJoined): the redacted output of the host CLI the classifier may read the
+	// created resource from. Never present on a classification round.
+	Execution *ExecutionOutput `json:"execution,omitempty"`
+}
+
+// ExecutionOutput is what an allowed call printed, redacted and bounded, handed to the
+// classifier so it can name the resource the call created.
+type ExecutionOutput struct {
+	ExitCode  int    `json:"exit_code"`
+	Stdout    string `json:"stdout"`
+	Stderr    string `json:"stderr"`
+	Truncated bool   `json:"truncated,omitempty"`
+}
+
+// JoinedResource is the classifier's answer to an extraction round: the executed cell that
+// created a resource and its chain, leaf first.
+type JoinedResource struct {
+	Cell  string     `json:"cell"`
+	Chain []Resource `json:"chain"`
 }
 
 // LookupFact is one fact the classifier is given. A /2 fact carries exactly one of a value
@@ -75,7 +95,13 @@ type Write struct {
 	Candidates  []string   `json:"candidates,omitempty"`
 	Chain       []Resource `json:"chain"`
 	Description string     `json:"description"`
+	// Facts are the values a cross-source `follows` rule matches against the followed
+	// source's working set, keyed by the declared follows fact name.
+	Facts       map[string]string `json:"facts,omitempty"`
 	kindPresent bool
+	// followed is set by core, never the classifier: a live follows rule matched this
+	// write's fact in the followed source's working set, so its table is working_set.
+	followed bool
 }
 
 type Classification struct {
@@ -91,6 +117,11 @@ type Classification struct {
 	// contextDigest is the identity of the execution context this call was routed to; core
 	// sets it after classification, never the classifier, and "" is the default context.
 	contextDigest string
+	// facts are the lookup facts this classification was answered with, and factsRead is
+	// whether at least one of them was a value core sent rather than a withheld one. Core
+	// sets both; follows evaluate only after a lookup succeeded.
+	facts     []LookupFact
+	factsRead bool
 }
 
 type Refusal struct {
@@ -105,18 +136,23 @@ type Answer struct {
 	Lookups        []LookupRequest `json:"lookups,omitempty"`
 	Refused        *Refusal        `json:"refused,omitempty"`
 	Local          bool            `json:"local,omitempty"`
+	// Joined is the extraction branch: valid only on the round that was handed an Execution.
+	Joined []JoinedResource `json:"joined,omitempty"`
 }
 
 // Classifier is the selected staged declaration and gate-approved scope, never a
 // jail-supplied executable path. No service call is executed by ClassifyCLI.
 type Classifier struct {
-	Source       string
-	Argv         []string
-	Identities   map[string]loopholedecl.CallBrokerProgramIdentity
-	Roots        []string
-	Resources    []loopholedecl.CallBrokerResource
-	Cells        []loopholedecl.CallBrokerCell
-	Lookups      []loopholedecl.CallBrokerLookup
+	Source     string
+	Argv       []string
+	Identities map[string]loopholedecl.CallBrokerProgramIdentity
+	Roots      []string
+	Resources  []loopholedecl.CallBrokerResource
+	Cells      []loopholedecl.CallBrokerCell
+	Lookups    []loopholedecl.CallBrokerLookup
+	// Joins is the declared joins_working_set; its follows facts bound Write.Facts and its
+	// cell rules bound what an extraction may join.
+	Joins        []loopholedecl.CallBrokerJoin
 	ReadOverPost []string
 	ReadGrant    bool // Declaration presence, not permission to execute a read.
 
@@ -194,6 +230,8 @@ func (c Classifier) ClassifyCLIDigest(ctx context.Context, argv []string, stdinS
 		if len(answer.Lookups) == 0 {
 			if answer.Classification != nil {
 				answer.Classification.Withheld = withheld
+				answer.Classification.facts = slices.Clone(input.Facts)
+				answer.Classification.factsRead = slices.ContainsFunc(input.Facts, func(f LookupFact) bool { return f.Status != withheldFactStatus })
 			}
 			return answer, nil
 		}
@@ -345,6 +383,12 @@ func (c Classifier) validateMode(a Answer, input CLIInput, provisional bool) err
 	}
 	if a.Local {
 		kinds++
+	}
+	if len(a.Joined) != 0 {
+		kinds++
+		if input.Execution == nil {
+			return errors.New("classifier answered joined for a call that was not executed")
+		}
 	}
 	if kinds != 1 {
 		return errors.New("classifier must answer exactly one kind")

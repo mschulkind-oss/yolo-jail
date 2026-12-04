@@ -248,6 +248,9 @@ func (c Classifier) normalizeOperations(call *Classification, version string, pr
 		if err := c.validateChain(write.Chain); err != nil {
 			return err
 		}
+		if err := c.validateWriteFacts(write); err != nil {
+			return err
+		}
 		for i, name := range cells {
 			found := false
 			for _, cell := range c.Cells {
@@ -293,9 +296,12 @@ func (c *httpClassification) UnmarshalJSON(raw []byte) error {
 }
 
 func (w *Write) UnmarshalJSON(raw []byte) error {
-	fields, err := exactHTTPObject(raw, []string{"chain", "description"}, "kind", "cell", "candidates")
+	fields, err := exactHTTPObject(raw, []string{"chain", "description"}, "kind", "cell", "candidates", "facts")
 	if err != nil {
 		return err
+	}
+	if value, has := fields["facts"]; has && !hasJSONType(value, '{') {
+		return errors.New("write facts must be an object")
 	}
 	_, hasCell := fields["cell"]
 	_, hasCandidates := fields["candidates"]

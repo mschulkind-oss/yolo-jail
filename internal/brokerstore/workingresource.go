@@ -107,9 +107,33 @@ func CallResourceKey(chain []CallResource) string {
 	return strings.Join(parts, " < ")
 }
 
+// WorkingResourcePrefix starts the kind of a lasting entry a pack call broker's
+// `joins_working_set.cell` creation adds: "resource:<type>", the declared resource type of the
+// created leaf. Its Resource is that leaf's id. It is never timed (pack-brokers.md §7.4).
+const WorkingResourcePrefix = "resource:"
+
+// IsResourceKind reports whether kind is a pack call broker's creation kind with a valid type.
+func IsResourceKind(kind string) bool {
+	typ, ok := strings.CutPrefix(kind, WorkingResourcePrefix)
+	return ok && IsCallKind(WorkingCallPrefix+typ)
+}
+
+// ResourceKindType is the resource type of a creation kind, and kind itself for any other.
+func ResourceKindType(kind string) string {
+	if IsResourceKind(kind) {
+		return strings.TrimPrefix(kind, WorkingResourcePrefix)
+	}
+	return kind
+}
+
 func checkWorkingKind(e WorkingEntry) error {
 	switch {
 	case slices.Contains(lastingKinds, e.Kind):
+		return nil
+	case IsResourceKind(e.Kind):
+		if e.Timed() {
+			return fmt.Errorf("a %s entry is lasting: it never takes an expiry", e.Kind)
+		}
 		return nil
 	case slices.Contains(timedKinds, e.Kind) || IsCallKind(e.Kind) || IsCellKind(e.Kind):
 		if !e.Timed() {

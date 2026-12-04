@@ -209,6 +209,7 @@ func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, erro
 		return brokerstore.Policy{}, errors.New("current classifier refused this call; retry the original call")
 	}
 	call := *answer.Classification
+	h.applyFollows(q.ExecutionContext(), &call, q.Workspace)
 	// The route is selected again from the host user config, and its identity must be the
 	// one this request was filed under: an edited route or context, or a changed unset
 	// rule, is not the answer given (design 7.4). A default-context request names none.

@@ -169,7 +169,11 @@ func CallBrokerDisclosure(b *loopholedecl.CallBroker) []string {
 	}
 	for _, j := range b.Joins {
 		if j.Cell != "" {
-			out = append(out, "joins working set: cell="+j.Cell)
+			line := "joins working set: cell=" + j.Cell
+			if j.Resource != "" {
+				line += " resource=" + j.Resource
+			}
+			out = append(out, line)
 		} else {
 			out = append(out, "joins working set: follows="+j.FollowSource+" fact="+j.FollowFact)
 		}

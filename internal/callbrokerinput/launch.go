@@ -37,6 +37,9 @@ type Launch struct {
 	ReadGrantStanding   string                                            `json:"read_grant_standing,omitempty"`
 	ReadWithheld        bool                                              `json:"read_withheld,omitempty"`
 	Lookups             []loopholedecl.CallBrokerLookup                   `json:"lookups"`
+	// Joins is the declared joins_working_set: creation extraction by cell and cross-source
+	// follows. It is declaration, not authority, so /2 and /3 both carry it.
+	Joins []loopholedecl.CallBrokerJoin `json:"joins,omitempty"`
 	// NeverAware marks a launch made by a yolo whose broker honors a source `never`. A running
 	// broker whose input lacks it predates that and cannot be told about one (BrokersIgnoringNever).
 	NeverAware bool `json:"never_aware,omitempty"`

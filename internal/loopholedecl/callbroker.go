@@ -93,7 +93,11 @@ type CallBrokerLookup struct {
 	HTTPResource, HTTPIDPointer, HTTPParentPointer string
 }
 type CallBrokerJoin struct {
-	Cell                     string
+	Cell string
+	// Resource, when set, pins the declared resource type a creation by Cell must return as
+	// its leaf. It is omitted from the declaration hash when empty, so a cell-only
+	// declaration keeps the hash it had.
+	Resource                 string `json:",omitempty"`
 	FollowSource, FollowFact string
 }
 
@@ -119,7 +123,7 @@ var callScopeKeys = []string{"roots", "remote_host", "root_template"}
 var callResourceKeys = []string{"type", "parent"}
 var callCellKeys = []string{"name", "tables", "default", "max_for"}
 var callLookupKeys = []string{"name", "cli", "http_method", "http_path", "http_resource", "http_id_pointer", "http_parent_pointer"}
-var callJoinKeys = []string{"cell", "follows"}
+var callJoinKeys = []string{"cell", "resource", "follows"}
 var callFollowKeys = []string{"source", "fact"}
 var callCellTables = []string{"working_set", "all"}
 
@@ -258,9 +262,16 @@ func parseCallBroker(manifestPath string, raw any, legacy ...bool) (*CallBroker,
 	if b.Joins, err = parseCallBrokerJoins(manifestPath, getOrNil(m, "joins_working_set")); err != nil {
 		return nil, err
 	}
+	resourceTypes := map[string]bool{}
+	for _, r := range b.Resources {
+		resourceTypes[r.Type] = true
+	}
 	for i, join := range b.Joins {
 		if join.Cell != "" && !cellNames[join.Cell] {
 			return nil, Errorf("%s: 'call_broker.joins_working_set[%d].cell' names undeclared cell %q", manifestPath, i, join.Cell)
+		}
+		if join.Resource != "" && !resourceTypes[join.Resource] {
+			return nil, Errorf("%s: 'call_broker.joins_working_set[%d].resource' names undeclared resource %q", manifestPath, i, join.Resource)
 		}
 	}
 	if len(b.ReadOverPost) > 0 && b.Front != "http" {
@@ -682,6 +693,12 @@ func parseCallBrokerJoins(path string, raw any) ([]CallBrokerJoin, error) {
 		}
 		var j CallBrokerJoin
 		j.Cell, _ = getOrNil(m, "cell").(string)
+		if rawResource := getOrNil(m, "resource"); rawResource != nil {
+			var ok bool
+			if j.Resource, ok = rawResource.(string); !ok || j.Resource == "" {
+				return nil, Errorf("%s: 'call_broker.joins_working_set[%d].resource' must be a non-empty string", path, i)
+			}
+		}
 		if rawFollow := getOrNil(m, "follows"); rawFollow != nil {
 			fm, e := callObject(path, fmt.Sprintf("joins_working_set[%d].follows", i), rawFollow, callFollowKeys)
 			if e != nil {
@@ -692,6 +709,9 @@ func parseCallBrokerJoins(path string, raw any) ([]CallBrokerJoin, error) {
 		}
 		if (j.Cell == "") == (j.FollowSource == "") {
 			return nil, Errorf("%s: 'call_broker.joins_working_set[%d]' must name exactly one cell or follows source", path, i)
+		}
+		if j.Resource != "" && (j.FollowSource != "" || j.Cell == "") {
+			return nil, Errorf("%s: 'call_broker.joins_working_set[%d].resource' applies only to a cell join, never beside follows", path, i)
 		}
 		if j.Cell != "" && !validCallName(j.Cell) {
 			return nil, Errorf("%s: invalid joins_working_set cell %q", path, j.Cell)

@@ -177,3 +177,37 @@ func TestCallBrokerHTTPBindingRefusesMalformedDeclaration(t *testing.T) {
 		}
 	}
 }
+
+// TestCallBrokerJoinResourcePin pins the optional creation resource: it must name a declared
+// resource, never sits beside follows, and a cell-only join still loads unchanged.
+func TestCallBrokerJoinResourcePin(t *testing.T) {
+	const cellOnly = `{"cell":"rerun_workflows"}`
+	load := func(join string) (*Manifest, error) {
+		body := strings.Replace(callBrokerFixture, cellOnly, join, 1)
+		body = strings.Replace(body, `"source":"local-tasks"`,
+			`"source":"local-tasks","http":{"origin":"https://fixture.example","credential":{"source":"host_env","key":"TASKS_TOKEN","header":"Authorization","prefix":"Bearer "},"request_headers":["Content-Type"]}`, 1)
+		return callBrokerManifest(body)
+	}
+	m, err := load(`{"cell":"rerun_workflows","resource":"task"}`)
+	if err != nil || m.CallBroker.Joins[0].Resource != "task" {
+		t.Fatalf("pinned join: %+v %v", m, err)
+	}
+	if m, err = load(cellOnly); err != nil || m.CallBroker.Joins[0].Resource != "" {
+		t.Fatalf("cell-only join: %v", err)
+	}
+	for _, bad := range []string{
+		`{"cell":"rerun_workflows","resource":"nothing"}`,
+		`{"cell":"rerun_workflows","resource":""}`,
+		`{"resource":"task","follows":{"source":"git","fact":"branch"}}`,
+		`{"cell":"rerun_workflows","resource":"task","follows":{"source":"git","fact":"branch"}}`,
+	} {
+		if _, err := load(bad); err == nil {
+			t.Errorf("join %s loaded", bad)
+		}
+	}
+	a, _ := load(cellOnly)
+	b, _ := load(`{"cell":"rerun_workflows","resource":"task"}`)
+	if CallBrokerDeclarationHash(a.CallBroker) == CallBrokerDeclarationHash(b.CallBroker) {
+		t.Error("the resource pin does not change the declaration hash")
+	}
+}

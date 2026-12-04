@@ -2,7 +2,10 @@ package callbrokerinput
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
 
 func TestSnapshotLaunchRemovesFrozenAuthorityWhileLegacyLaunchKeepsItsBytes(t *testing.T) {
@@ -42,5 +45,24 @@ func TestSnapshotLaunchRemovesFrozenAuthorityWhileLegacyLaunchKeepsItsBytes(t *t
 	current.Roots = []string{"team:alpha"}
 	if _, err := json.Marshal(current); err == nil {
 		t.Fatal("/3 accepted populated frozen roots")
+	}
+}
+
+// TestJoinsRideBothLaunchVersions pins that the declared joins are carried and accepted by /2
+// and /3 alike: they are declaration, not frozen authority.
+func TestJoinsRideBothLaunchVersions(t *testing.T) {
+	for _, version := range []string{"yolo.call-broker-launch/2", SnapshotLaunchVersion} {
+		in := Launch{Version: version, Joins: []loopholedecl.CallBrokerJoin{{Cell: "trigger", Resource: "pipeline"}}}
+		data, err := json.Marshal(in)
+		if err != nil || ValidateAuthorityVersion(in, data) != nil {
+			t.Fatalf("%s: %s %v", version, data, err)
+		}
+		var back Launch
+		if err := json.Unmarshal(data, &back); err != nil || len(back.Joins) != 1 || back.Joins[0].Resource != "pipeline" {
+			t.Fatalf("%s: joins lost: %+v %v", version, back.Joins, err)
+		}
+	}
+	if data, _ := json.Marshal(Launch{Version: SnapshotLaunchVersion}); strings.Contains(string(data), "joins") {
+		t.Fatalf("empty joins serialized: %s", data)
 	}
 }

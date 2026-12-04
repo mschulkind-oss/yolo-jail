@@ -15,6 +15,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 )
@@ -245,5 +246,25 @@ func TestSelectedCallBrokerScopeUsesPrivateLaunchInputCarrier(t *testing.T) {
 	delete(lp.CallBroker.ProgramIdentities, "classifier")
 	if o.writeLaunchInput(lp, "another-launch") {
 		t.Fatal("missing selected staged classifier identity must refuse production input")
+	}
+}
+
+// TestSelectedCallBrokerLaunchInputCarriesJoins pins that the declared joins_working_set rides
+// the private launch input, with its resource pin, so the host daemon can extract and follow.
+func TestSelectedCallBrokerLaunchInputCarriesJoins(t *testing.T) {
+	joins := []loopholedecl.CallBrokerJoin{{Cell: "trigger", Resource: "pipeline"}, {FollowSource: "git", FollowFact: "branch"}}
+	lp := &loopholes.Loophole{Name: "tasks", Pack: "fixture", Source: loopholes.SourcePack, Enabled: true,
+		CallBroker: &loopholedecl.CallBroker{Source: "tasks", Front: "cli", Program: "tasks", Classifier: []string{"classify"},
+			Resources: []loopholedecl.CallBrokerResource{{Type: "pipeline"}}, Joins: joins}}
+	input, err := selectedCallBrokerLaunchInput(lp, map[string][]config.ScopeRepo{"tasks": nil}, map[string]map[string]config.CallBrokerCellPolicy{"tasks": {}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(input.Joins, joins) {
+		t.Fatalf("launch input joins = %+v, want %+v", input.Joins, joins)
+	}
+	input.Joins[0].Cell = "mutated"
+	if joins[0].Cell != "trigger" {
+		t.Fatal("launch input aliases the declaration's joins")
 	}
 }

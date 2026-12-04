@@ -13,6 +13,16 @@ import (
 // exact-once spending and the original host CLI invocation behind one store
 // transaction. There is no external CLI rollback guarantee after dispatch.
 func (h *CLIHandler) boundWrite(ctx context.Context, op string, q brokerstore.Request, call Classification, predicted Verdict, decided bundleDecision, stdin []byte) (Verdict, CLIResult, error) {
+	verdict, result, err := h.boundWriteDecided(ctx, op, q, call, predicted, decided, stdin)
+	// Extraction runs after the store transaction that spent the answer has returned: it
+	// records a working-set entry through the store, which would wait on that same lock.
+	if op == "act" && err == nil && verdict.Verdict == "runs" {
+		h.joinCreated(ctx, q, call, result)
+	}
+	return verdict, result, err
+}
+
+func (h *CLIHandler) boundWriteDecided(ctx context.Context, op string, q brokerstore.Request, call Classification, predicted Verdict, decided bundleDecision, stdin []byte) (Verdict, CLIResult, error) {
 	refused := func(err error) (Verdict, CLIResult, error) {
 		if executionCompleted(err) {
 			return Verdict{Verdict: "refused", Rule: "host CLI response rejected after completed write",

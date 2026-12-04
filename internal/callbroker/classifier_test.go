@@ -253,3 +253,23 @@ func TestPackCLIClassifierDeadlineBoundsEachInvocationNotLookups(t *testing.T) {
 		t.Fatalf("unexpected invocation deadlines across rounds: %v", invocationDeadlines)
 	}
 }
+
+// TestWriteFactsNameOnlyDeclaredFollowsFacts pins that a classifier's write facts are bounded to
+// the names a declared follows rule reads, with plain values.
+func TestWriteFactsNameOnlyDeclaredFollowsFacts(t *testing.T) {
+	c := fixtureClassifier(t, "true")
+	c.Joins = []loopholedecl.CallBrokerJoin{{FollowSource: "git", FollowFact: "branch"}, {Cell: "update"}}
+	for facts, ok := range map[string]bool{`{"branch":"refs/heads/x"}`: true, `{"cell":"x"}`: false, `{"branch":""}`: false, `{"branch":"a\nb"}`: false} {
+		var w Write
+		if err := w.UnmarshalJSON([]byte(`{"cell":"update","chain":[],"description":"d","facts":` + facts + `}`)); err != nil {
+			t.Fatalf("decode %s: %v", facts, err)
+		}
+		if err := c.validateWriteFacts(w); (err == nil) != ok {
+			t.Errorf("facts %s: err=%v want ok=%v", facts, err, ok)
+		}
+	}
+	var w Write
+	if err := w.UnmarshalJSON([]byte(`{"cell":"update","chain":[],"description":"d","facts":["x"]}`)); err == nil {
+		t.Error("non-object facts decoded")
+	}
+}

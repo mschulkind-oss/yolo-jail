@@ -20,7 +20,7 @@ func workingMembers(working []brokerstore.WorkingEntry, now time.Time) []brokerp
 		if entry.Timed() {
 			continue
 		}
-		members = append(members, brokerpolicy.Membership{Workspace: brokerstore.ResolveWorkspace(entry.Workspace), Source: entry.Repo, Type: entry.Kind, ID: entry.Resource, Live: entry.LiveAt(now), Call: brokerstore.IsCallKind(entry.Kind)})
+		members = append(members, brokerpolicy.Membership{Workspace: brokerstore.ResolveWorkspace(entry.Workspace), Source: entry.Repo, Type: brokerstore.ResourceKindType(entry.Kind), ID: entry.Resource, Live: entry.LiveAt(now), Call: brokerstore.IsCallKind(entry.Kind)})
 	}
 	return members
 }
@@ -163,7 +163,7 @@ func decideBundle(policy brokerpolicy.Policy, call Classification, working []bro
 	if len(call.Operations) == 0 {
 		return bundleDecision{Verdict: Verdict{Verdict: "refused", Rule: "empty classification", Next: "This is a bug in the selected pack's classifier, so running the call again fails the same way: report it to the pack's author"}}
 	}
-	decided := policy.Decide(call.Operations, brokerstore.ResolveWorkspace(workspace), workingMembers(working, now))
+	decided := policy.Decide(call.Operations, brokerstore.ResolveWorkspace(workspace), append(workingMembers(working, now), followMembers(call, workspace, source)...))
 	covered := func(op brokerpolicy.Operation, candidate bool) bool {
 		return slices.ContainsFunc(working, func(entry brokerstore.WorkingEntry) bool {
 			return timedCovers(entry, now, workspace, source, call.contextDigest, op, candidate)

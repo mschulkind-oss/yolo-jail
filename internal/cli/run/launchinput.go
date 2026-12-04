@@ -154,7 +154,7 @@ func selectedCallBrokerLaunchInput(lp *loopholes.Loophole, approved map[string][
 		Cells:     declaredCells, EffectiveCells: cloneCellPolicy(policy),
 		ReadStanding:      readDeclared && readGrant.Standing == config.LoopholeGrantGranted,
 		ReadGrantStanding: readGrant.Standing, ReadWithheld: readGrant.Withheld,
-		Lookups: lookups, NeverAware: true}
+		Lookups: lookups, Joins: append([]loopholedecl.CallBrokerJoin(nil), b.Joins...), NeverAware: true}
 	for _, root := range roots {
 		input.Roots = append(input.Roots, root.Repo)
 	}

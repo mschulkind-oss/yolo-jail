@@ -149,3 +149,17 @@ func TestAWSDirectReplacementRejectsOldDeclaredSource(t *testing.T) {
 		t.Fatalf("new declared roots: %v", errs)
 	}
 }
+
+// TestCallBrokerDisclosureNamesTheJoinResource pins that a pinned creation resource is shown
+// to the approver, and an unpinned join shows none.
+func TestCallBrokerDisclosureNamesTheJoinResource(t *testing.T) {
+	b := callBrokerCellFixture(t)
+	b.Joins = []loopholedecl.CallBrokerJoin{{Cell: "rerun_workflows", Resource: "project"}, {Cell: "rerun_workflows"}}
+	joined := strings.Join(CallBrokerDisclosure(b), "\n")
+	if !strings.Contains(joined, "joins working set: cell=rerun_workflows resource=project\n") {
+		t.Fatalf("disclosure: %s", joined)
+	}
+	if strings.Count(joined, "resource=project") != 1 {
+		t.Fatalf("unpinned join disclosed a resource: %s", joined)
+	}
+}

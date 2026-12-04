@@ -3,6 +3,8 @@ package brokerstore
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -199,5 +201,64 @@ func TestEndWorkingResourceEndsAClosedItem(t *testing.T) {
 	}
 	if err := s.EndWorking(all[1].ID, EndClosed); err != nil {
 		t.Errorf("EndWorking refused EndClosed: %v", err)
+	}
+}
+
+// TestWorkingResourceKindIsLastingOnly pins that a `resource:<type>` entry is recorded only as
+// lasting, and that ResourceKindType leaves every other kind unchanged.
+func TestWorkingResourceKindIsLastingOnly(t *testing.T) {
+	s, now := workingFixture(t)
+	e := WorkingEntry{Workspace: "/ws", Repo: "circleci", Kind: WorkingResourcePrefix + "pipeline", Resource: "p1", By: "cell:trigger"}
+	if _, added, err := s.AddWorking(e); err != nil || !added {
+		t.Fatalf("lasting resource entry: %v %v", added, err)
+	}
+	e.Resource, e.Expires = "p2", now.Add(time.Hour)
+	if _, _, err := s.AddWorking(e); err == nil {
+		t.Error("a timed resource entry was recorded")
+	}
+	e.Kind, e.Expires = WorkingResourcePrefix+"Bad Type", time.Time{}
+	if _, _, err := s.AddWorking(e); err == nil {
+		t.Error("an invalid resource type was recorded")
+	}
+	if ResourceKindType("resource:pipeline") != "pipeline" || ResourceKindType(WorkingPR) != WorkingPR || ResourceKindType("resource:") != "resource:" {
+		t.Error("ResourceKindType normalized the wrong kinds")
+	}
+}
+
+// TestInspectWorkingSetReadsOnlyWorkingNeverGrants pins the follow read: live lasting entries
+// of one workspace come back, and a store whose grants/ is unreadable still answers.
+func TestInspectWorkingSetReadsOnlyWorkingNeverGrants(t *testing.T) {
+	s, now := workingFixture(t)
+	if _, _, err := s.AddWorking(branch("/ws", "refs/heads/first")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(s.Dir, "working")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := InspectWorkingSetContext(context.Background(), s.Dir, "/ws"); err != nil || len(got) != 0 {
+		t.Fatalf("missing working/: %v %v", got, err)
+	}
+	for _, e := range []WorkingEntry{
+		branch("/ws", "refs/heads/agent/x"),
+		branch("/other", "refs/heads/agent/y"),
+		{Workspace: "/ws", Repo: "git", Kind: WorkingTag, Resource: "refs/tags/t", By: "human", Expires: now.Add(time.Hour)},
+		{Workspace: "/ws", Repo: "git", Kind: WorkingCallPrefix + "push", Resource: "r", By: "human", Expires: now.Add(time.Hour)},
+	} {
+		if _, _, err := s.AddWorking(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.EndWorkingResource("/ws", "github.com/o/r", "refs/heads/gone", EndGone, WorkingBranch); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(s.Dir, "grants"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.Dir, "grants", "not-a-valid-name.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := InspectWorkingSetContext(context.Background(), s.Dir, "/ws")
+	if err != nil || len(got) != 1 || got[0].Resource != "refs/heads/agent/x" {
+		t.Fatalf("got %+v, %v (want only the lasting branch of /ws, and no read of grants/)", got, err)
 	}
 }

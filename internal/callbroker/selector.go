@@ -17,7 +17,11 @@ func selectedWriteTable(write Write, working []brokerstore.WorkingEntry, workspa
 		if entry.Timed() {
 			continue
 		}
-		members = append(members, brokerpolicy.Membership{Workspace: brokerstore.ResolveWorkspace(entry.Workspace), Source: entry.Repo, Type: entry.Kind, ID: entry.Resource, Live: entry.LiveAt(now), Call: brokerstore.IsCallKind(entry.Kind)})
+		members = append(members, brokerpolicy.Membership{Workspace: brokerstore.ResolveWorkspace(entry.Workspace), Source: entry.Repo, Type: brokerstore.ResourceKindType(entry.Kind), ID: entry.Resource, Live: entry.LiveAt(now), Call: brokerstore.IsCallKind(entry.Kind)})
 	}
-	return brokerpolicy.SelectWriteTable(op, brokerstore.ResolveWorkspace(workspace), members)
+	table := brokerpolicy.SelectWriteTable(op, brokerstore.ResolveWorkspace(workspace), members)
+	if table == "all" && write.followed {
+		return "working_set"
+	}
+	return table
 }

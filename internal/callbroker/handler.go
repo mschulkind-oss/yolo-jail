@@ -55,6 +55,9 @@ type CLIHandler struct {
 	// declaration is the selected declaration the last currentAuthority proved equal to
 	// the launch's pinned hash; routedContextFor reads its context block from it.
 	declaration atomic.Pointer[loopholedecl.CallBroker]
+	// followRoot is the directory of broker sources a follows rule reads a working set from;
+	// empty is the host's paths.BrokerDir. Tests inject one.
+	followRoot string
 }
 
 // newCLIHandler consumes the private selected launch input, not a jail frame or
@@ -99,7 +102,7 @@ func newCLIHandler(inputFile, workspace string, store *brokerstore.Store, audit 
 		return nil, errors.New("selected call broker executor is invalid; relaunch the jail with its pack selected")
 	}
 	c := Classifier{Source: input.Source, Argv: input.Classifier, Identities: input.ProgramIdentities,
-		Roots: input.Roots, Resources: input.Resources, Cells: input.Cells, Lookups: input.Lookups,
+		Roots: input.Roots, Resources: input.Resources, Cells: input.Cells, Lookups: input.Lookups, Joins: input.Joins,
 		ReadGrant: input.Version == callbrokerinput.SnapshotLaunchVersion || input.ReadStanding || input.ReadGrantStanding != ""}
 	return &CLIHandler{inputFile: inputFile, original: append([]byte(nil), data...), input: input,
 		workspace: workspace, shutdown: context.Background(), classifier: c, program: program, lookupProgram: lookupProgram, store: store, audit: audit}, nil
@@ -206,6 +209,7 @@ func (h *CLIHandler) serveCLI(ctx context.Context, op, jail string, argv []strin
 		return Verdict{Verdict: "refused", Next: "Run the local command in the jail or check the selected pack"}, CLIResult{}, nil
 	}
 	call := *answer.Classification
+	h.applyFollows(ctx, &call, h.workspace)
 	if len(call.Writes) != 0 {
 		auditSet = "write"
 	} else if len(call.Reads) != 0 {

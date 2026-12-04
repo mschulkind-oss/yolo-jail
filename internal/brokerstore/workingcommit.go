@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
 )
 
 // requestRecord keeps an answer's multi-resource commit in the request file. A
@@ -234,4 +236,35 @@ func pruneWorkingFile(dir, id string) error {
 		return nil
 	}
 	return err
+}
+
+// InspectWorkingSetContext reads, without writing, the live lasting working-set entries a
+// followed source holds for workspace: no timed entry and no `call:` entry. It holds the
+// source's inspection lock and reads only its `working/` directory; `grants/` is never opened,
+// so a follow can learn a fact and never borrow a right. A missing `working/` is an empty set;
+// any I/O or corrupt-record error fails closed.
+func InspectWorkingSetContext(ctx context.Context, sourceDir, workspace string) ([]WorkingEntry, time.Time, error) {
+	var out []WorkingEntry
+	var now time.Time
+	err := brokerlock.WithInspectionContext(ctx, sourceDir, func() error {
+		dir := filepath.Join(sourceDir, "working")
+		if fi, err := os.Lstat(dir); err == nil && (!fi.IsDir() || fi.Mode()&os.ModeSymlink != 0) {
+			return fmt.Errorf("store directory is not a real directory: %s", dir)
+		}
+		var all []WorkingEntry
+		if err := readOptionalRecords(sourceDir, "working", &all); err != nil {
+			return err
+		}
+		now = time.Now()
+		for _, e := range all {
+			if e.Live() && !e.Timed() && !IsCallKind(e.Kind) && SameWorkspace(e.Workspace, workspace) {
+				out = append(out, e)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	return out, now, nil
 }
