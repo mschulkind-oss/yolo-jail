@@ -154,8 +154,12 @@ deps where the user's package manager is right and nixpkgs is current.
 ### `files` → the script
 
 ```jsonc
-{ "kind": "files", "from": "bin/file-suggestion.sh", "into": ".claude/bin/file-suggestion.sh" }
+{ "kind": "files", "from": "bin/file-suggestion.sh", "into": ".claude/bin/file-suggestion.sh", "when_pack": "claude" }
 ```
+
+**`when_pack` is `claude`** because `.claude` is the folder the `claude` pack keeps its state in. The
+script is delivered only in a launch that selects `claude`; without the gate, a launch that does not
+select it would create `~/.claude` only for this pack, and `yolo pack lint` advises against that.
 
 **`into` names the specific file, NOT `.claude` or `.claude/bin`.** A `files` tree is a `:ro` bind mount
 in the jail. Claiming the whole `.claude` directory shadows claude's own `settings.json` surface and the

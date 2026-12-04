@@ -33,7 +33,8 @@
     {
       "kind": "files",
       "from": "bin/file-suggestion.sh",
-      "into": ".claude/bin/file-suggestion.sh"
+      "into": ".claude/bin/file-suggestion.sh",
+      "when_pack": "claude"
     },
     {
       "kind": "config-overlay",
