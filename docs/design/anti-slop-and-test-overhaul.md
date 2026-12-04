@@ -1,18 +1,18 @@
 ---
 title: "Anti-slop and test overhaul — v0.23, v0.25, and v0.26"
 date: 2026-12-03
-status: draft
-stage: DESIGN
-next: "Rule OQ-AS1..OQ-AS4 (plus open OQ-VP1 and OQ-DW3), then start Layer 1 (v0.23)"
+status: accepted
+stage: DECIDED
+next: "Start Layer 1 (v0.23): move S1–S13 from message-style.md into plain-language-principle.md, apply the message sweep, prune launch/boot stderr under AS-D1/AS-D3, and run the 2-minute Mac + Linux onboarding audit (sibling OQ-VP1 and OQ-DW3 do not block Layer 1)"
 tags: [design, ux, testing, quality, docs, roadmap]
-summary: "Three planned releases to remove vibe-coded prose, noisy startup logs, dead code, and slow/brittle tests before broader coworker and HN sharing: surface UX and onboarding (v0.23), critical-layer pruning and test overhaul (v0.25), and public docs/CLI editorial review (v0.26)."
+summary: "Three planned releases to remove vibe-coded prose, noisy startup logs, dead code, and slow/brittle tests before broader coworker and HN sharing: surface UX and onboarding (v0.23), critical-layer pruning and test overhaul (v0.25), and public docs/CLI editorial review (v0.26). Designer decisions AS-D1–AS-D4 (2026-12-04, reversible by the owner) settle OQ-AS1–OQ-AS4."
 vantage:
   status-chip: true
 ---
 
 # Anti-slop and test overhaul — v0.23, v0.25, and v0.26
 
-**Status:** DESIGN, 2026-12-03. Nothing built. Baseline: `v0.21.0` in [`CHANGELOG.md`](../../CHANGELOG.md).
+**Status:** DECIDED, 2026-12-04 (audited against `bdf365a3c`). Nothing built. Baseline: `v0.22.0` in [`CHANGELOG.md`](../../CHANGELOG.md). [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4) are settled 2026-12-04 as designer decisions [AS-D1](#AS-D1)–[AS-D4](#AS-D4) (reversible by the owner).
 
 > **In short.** Three sequential passes clean up what rapid AI-assisted iteration left behind:
 > **v0.23** fixes user-facing wording, launch noise, and first-run onboarding; **v0.25** prunes
@@ -20,9 +20,10 @@ vantage:
 > behavioral and boundary coverage; **v0.26** finishes with a cold-reader editorial pass over
 > `README.md`, `userguide/`, `--help`, and first-run output.
 
-**Needs your ruling:** [OQ-AS1](#OQ-AS1), [OQ-AS2](#OQ-AS2), [OQ-AS3](#OQ-AS3), [OQ-AS4](#OQ-AS4)
-(plus two already filed questions this work touches:
-[OQ-VP1](../plans/cli-visual-polish.md#OQ-VP1) and [OQ-DW3](docs-website.md#OQ-DW3)).
+**Needs your ruling:** None for this document. [AS-D1](#AS-D1)–[AS-D4](#AS-D4) are designer
+decisions (2026-12-04, reversible by the owner) settling [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4).
+Two already-filed questions in sibling docs — [`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1)
+and [`OQ-DW3`](docs-website.md#OQ-DW3) — stay owned there and do not block Layer 1.
 
 **Reads with:** [`plain-language-principle.md`](../reference/plain-language-principle.md),
 [`happy-path-principle.md`](../reference/happy-path-principle.md),
@@ -44,7 +45,7 @@ style docs or lint frameworks.
 | :--- | :--- | :--- |
 | **CLI messages & style** | [`message-style.md`](message-style.md) (`S1`–`S13`, `MSG-D1`–`MSG-D5`), [`message-rewrites/`](../research/message-rewrites/README.md) (~1,100 messages), [`cli-visual-polish.md`](../plans/cli-visual-polish.md) | Wrong-today bugs landed, but the ~1,100 style rewrites did not. `--help`, usage text, briefings, and `README.md` were out of scope. Frozen `yolo run` lines still wait on [`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1). |
 | **Startup output** | [`report-tiers.md`](../reference/report-tiers.md) ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way): no quiet mode), [`diagnostics-past-the-boundary.md`](../reference/diagnostics-past-the-boundary.md) (`e.note`, `boot.log`), [`startup-message-gallery.md`](startup-message-gallery.md) | `startup-message-gallery` is unbuilt (`stage: DESIGN`), and nothing sets a line budget separating what belongs on stderr from what belongs in `launch.log`/`boot.log`. |
-| **Tests & speed** | [`test-suite-speed.md`](../plans/test-suite-speed.md), [`scripts/go_packages.py`](../../scripts/go_packages.py) (`SHORT_TEST_TIMEOUT = "3h"`), [`scripts/nightly-shard.py`](../../scripts/nightly-shard.py), [`AGENTS.md`](../../AGENTS.md#testing) | Clock sleeps were shortened, yet `internal/cli` (~2,347 tests, >20k `git` spawns; 1,127–1,574 s on Mac) and `internal/cli/run` (~1,471 tests) still dominate, `ci.yml` shards round-robin, and many tests pin prose or callees. |
+| **Tests & speed** | [`test-suite-speed.md`](../plans/test-suite-speed.md), [`scripts/go_packages.py`](../../scripts/go_packages.py) (`SHORT_TEST_TIMEOUT = "3h"`), [`scripts/nightly-shard.py`](../../scripts/nightly-shard.py), [`AGENTS.md`](../../AGENTS.md#testing) | Clock sleeps were shortened, yet `internal/cli` (3,422 top-level `func Test` functions at `bdf365a3c`, >20k `git` spawns; 1,127–1,574 s on Mac) and `internal/cli/run` (3,206 top-level `func Test` functions) still dominate, `ci.yml` shards round-robin, and many tests pin prose or callees. |
 | **Public docs & hygiene** | [`open-source-hygiene.md`](../reference/open-source-hygiene.md) (`OS-D1`–`OS-D4` built), [`vantage-check.sh`](../../scripts/vantage-check.sh), [`check-userguide-closed-tree.py`](../../scripts/check-userguide-closed-tree.py) | Link checks pass while content rots: [`README.md`](../../README.md) still shows `config.jsonc`, JSON `packs`, and stale changelog rules; [`help.go`](../../internal/cli/help.go) still prints `"HOST notch"` and stale `pack` blurbs. |
 
 ---
@@ -60,13 +61,17 @@ English, with no internal project jargon and no wall of startup chatter.
    [`plain-language-principle.md`](../reference/plain-language-principle.md), delete
    [`message-style.md`](message-style.md), and apply [`message-rewrites/`](../research/message-rewrites/README.md)
    across `internal/cli`, `run`, `check`, `entrypoint`, `config`, `packload`, and brokers.
-2. **Close open surface polish calls.** Resolve [`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1)
-   (coloring `↳ mise install` / `↳ bootstrap`) and [`OQ-DW3`](docs-website.md#OQ-DW3) (guide URLs
-   vs repo paths in printed errors), plus [`help.go`](../../internal/cli/help.go) jargon (`"HOST notch"`).
+2. **Handle open sibling polish calls without blocking Layer 1.** Fix [`help.go`](../../internal/cli/help.go)
+   jargon (`"HOST notch"`). If [`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1) (coloring
+   `↳ mise install` / `↳ bootstrap`) or [`OQ-DW3`](docs-website.md#OQ-DW3) (guide URLs vs repo
+   paths in printed errors) is ruled before Layer 1 finishes, apply it in the same sweep; if either
+   is still open, keep those frozen lines uncolored and keep `S8`-compatible `userguide/` paths
+   (per [`OQ-DW3`](docs-website.md#OQ-DW3)'s own fallback) rather than stalling `v0.23`.
 3. **Prune launch and boot stderr noise.** Audit every emitter on a cold and warm `yolo -- <agent>`
    launch (including fork/patch lines, pack staging, and entrypoint boot steps) under
-   [OQ-AS1](#OQ-AS1) and [OQ-AS3](#OQ-AS3), moving routine diagnostics to `launch.log`/`boot.log`
-   (`e.note`) while keeping required trust disclosures and stops intact.
+   [AS-D1](#AS-D1) (strict stderr budget) and [AS-D3](#AS-D3) (narrative-only Go capture tests for
+   before/after diffs), moving routine diagnostics to `launch.log`/`boot.log` (`e.note`) while
+   keeping required trust disclosures and stops intact.
 4. **2-minute Mac + Linux onboarding audit.** Time a clean-state user flow on macOS (`apple-container-self`
    and `seatbelt-self`) and Linux (rootless `podman-self`): `brew install` -> `yolo init-user-config`
    -> `yolo pack add claude` -> `yolo check` -> `yolo -- claude`. Fix every confusing prompt, dead-end
@@ -97,10 +102,12 @@ and cut test drag while raising confidence in real boundaries.
 1. **Prune the TCB and hot paths.** Audit `cmd/*`, `internal/cli/run`, `internal/entrypoint`,
    `internal/config`, `internal/packload`, `internal/macosuser`, and the brokers (`gitbroker`,
    `githubbroker`, `brokerhook`, `svcendpoint`). Delete dead exports, single-caller pass-throughs,
-   and over-abstracted option structs that obscure security boundaries ([OQ-AS4](#OQ-AS4)).
+   and over-abstracted option structs that obscure security boundaries, while keeping legacy JSONC
+   readers and `internal/hostmigrate` until `v1.0.0` ([AS-D4](#AS-D4)).
 2. **Overhaul unit tests (`internal/cli`, `internal/cli/run`, `internal/entrypoint`).**
    - Delete or merge tests that pin exact message phrasing, test uncalled helpers, or repeat trivial
-     config permutations already proven once ([OQ-AS2](#OQ-AS2)).
+     config permutations already proven once — always citing the deleted production code or the
+     surviving caller/boundary test ([AS-D2](#AS-D2)).
    - Replace literal prose goldens with behavioral assertions (exit status, security refusal, state
      preservation, required disclosure facts) and call-site reachability proofs.
    - Decouple shared `t.Setenv` / package-global hooks in the heaviest `internal/cli` patched-fork
@@ -139,11 +146,11 @@ readers on Hacker News and coworkers.
    `"packs": ["claude"]` -> `yolo pack add claude`, `CHANGELOG.md` `[Unreleased]` note ->
    [`AGENTS.md`](../../AGENTS.md)'s release-time rule), cut architecture throat-clearing above the
    fold, and lead with a clear mental model, prerequisites, and copy-paste quick start.
-2. **`userguide/` (32 pages):** Edit [`userguide/README.md`](../../userguide/README.md),
+2. **`userguide/` (33 pages):** Edit [`userguide/README.md`](../../userguide/README.md),
    [`getting-started.md`](../../userguide/getting-started.md), `guides/macos.md`, `guides/loopholes.md`,
    and `reference/cli-reference.md` for crisp openings, no duplicated prose across sibling pages, and
    exact parity with `v0.23` CLI output.
-3. **CLI `--help` and first-run flow:** Group the 44 flat commands in [`help.go`](../../internal/cli/help.go)
+3. **CLI `--help` and first-run flow:** Group the 45 flat commands in [`help.go`](../../internal/cli/help.go)
    into clear sections (Launch, Setup & Check, Config & Packs, Approvals & Brokers), fix the stale
    `pack` blurb/comment, tighten verbose subcommand usage blocks, and verify `yolo init-user-config`,
    `yolo init`, and `yolo check` read cleanly together.
@@ -177,75 +184,23 @@ Agents executing Layers 1–3 follow four rules so the cleanup does not create a
 
 ## 6. Open questions
 
-1. 💬 <a id="OQ-AS1"></a>**OQ-AS1: In `v0.23`, how much healthy-launch stderr output should move to `launch.log`/`boot.log`?**
+None. Every question filed in this document is settled in the [Decision Ledger](#7-decision-ledger)
+([OQ-AS1](#OQ-AS1) / [AS-D1](#AS-D1), [OQ-AS2](#OQ-AS2) / [AS-D2](#AS-D2),
+[OQ-AS3](#OQ-AS3) / [AS-D3](#AS-D3), and [OQ-AS4](#OQ-AS4) / [AS-D4](#AS-D4) are designer
+decisions from 2026-12-04 that the owner may overturn). External sibling questions
+([`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1) and [`OQ-DW3`](docs-website.md#OQ-DW3)) remain
+tracked in their own documents and do not block Layer 1.
 
-   Healthy launches currently print many informational lines (fork/patch statuses, staging details,
-   boot steps), burying warnings and trust disclosures while [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way) forbids a quiet flag.
+---
 
-   - **A — Strict stderr budget:** Keep only the launch header, required trust disclosures, warnings,
-     and stops on stderr; demote routine status chatter to `launch.log`/`boot.log` (`e.note`).
-   - **B — Keep current stderr lines:** Improve wording and grouping (`cli-visual-polish`), moving
-     nothing to log-only.
+## 7. Decision Ledger
 
-   <!-- vantage: question id=OQ-AS1 leaning="A — respects OQ-RO3 (zero quiet flags, zero hidden trust disclosures) while making healthy startup scannable." -->
+*All `AS-D*` entries below are designer decisions from 2026-12-04 (reversible by the owner); none is
+an owner ruling.*
 
-   _Leaning:_ A — respects [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way) (zero quiet flags, zero hidden trust disclosures) while making
-   healthy startup scannable.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 <a id="OQ-AS2"></a>**OQ-AS2: How should Layer 2 (`v0.25`) govern deleting unit tests in `internal/cli` and `internal/cli/run`?**
-
-   Those two packages contain ~3,800 unit tests; many pin exact wording or uncalled helpers, slowing
-   every change and breaking whenever messages improve.
-
-   - **A — Delete with replacement proof:** Remove redundant or prose-pinning tests only after
-     confirming a behavioral/boundary test covers the underlying invariant and call site.
-   - **B — Speed-only:** Keep all unit assertions and speed up fixtures/parallelism only.
-
-   <!-- vantage: question id=OQ-AS2 leaning="A — avoids silent blind spots while clearing the brittle tests that fight v0.23 and v0.26 edits." -->
-
-   _Leaning:_ A — avoids silent blind spots while clearing the brittle tests that fight `v0.23` and
-   `v0.26` edits.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 <a id="OQ-AS3"></a>**OQ-AS3: Should `v0.23` build `startup-message-gallery` in full or take a minimal capture diff?**
-
-   [`startup-message-gallery.md`](startup-message-gallery.md) (`stage: DESIGN`) specifies an AST
-   emit-site census, JSON captures, and a static HTML viewer. Building all of it adds new dev code
-   right before `v0.25` prunes code.
-
-   - **A — Narrative-only capture slice:** Capture full `Run` and `yolo check` stderr/log streams
-     in Go tests for clean before/after diffs, deferring the HTML viewer and AST census.
-   - **B — Build Stages 1–3 of `startup-message-gallery` first** (excluding [`OQ-SMG1`](startup-message-gallery.md#OQ-SMG1) CI gating) as
-     the review tool for the `v0.23` sweep.
-
-   <!-- vantage: question id=OQ-AS3 leaning="A — captures real caller streams for v0.23 diffs without adding gallery infrastructure right before v0.25 pruning." -->
-
-   _Leaning:_ A — captures real caller streams for `v0.23` diffs without adding gallery infrastructure
-   right before `v0.25` pruning.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 <a id="OQ-AS4"></a>**OQ-AS4: Should `v0.25` TCB pruning touch pre-1.0 user compatibility shims (legacy JSONC, `internal/hostmigrate`)?**
-
-   Removing dual TOML/JSONC config and `pack.json` paths simplifies `internal/config` and
-   `internal/packload`, but `OS-D4` kept `internal/hostmigrate` until `v1.0.0` and `RC-D19` keeps JSONC
-   for a few releases.
-
-   - **A — Internal pruning only:** Delete dead/over-abstracted internal code; keep legacy JSONC
-     readers and `internal/hostmigrate` until `v1.0.0`.
-   - **B — Drop legacy JSONC in `v0.25`:** Remove `.jsonc` / `pack.json` support in `v0.25` after
-     `v0.23` migration nudges.
-
-   <!-- vantage: question id=OQ-AS4 leaning="A — simplifies hot paths safely before HN without breaking early adopters' configs before v1.0.0." -->
-
-   _Leaning:_ A — simplifies hot paths safely before HN without breaking early adopters' configs
-   before `v1.0.0`.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="AS-D1"></a><a id="OQ-AS1"></a>**AS-D1 ([OQ-AS1](#OQ-AS1))** | *Designer decision (2026-12-04, reversible by the owner).* **Option A — Strict stderr budget for healthy launches.** Keep only the launch header, required trust disclosures (pack read/exec banners, host-cache aliases, broker/loophole access, attach skew), warnings, and actionable stops on stderr; demote routine per-step chatter (fork/patch statuses, staging details, routine boot steps) to `launch.log`/`boot.log` (`e.note`). Respects [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way) (no quiet flag, no hidden trust disclosure) while making healthy startup scannable. Rejected alternative: **B** (keep all current stderr lines and only reword them — leaves warnings and trust disclosures buried in startup noise). | 2026-12-04 | [Layer 1 (`v0.23`)](#2-layer-1-v023--surface-ux-prose-and-logging) | no |
+| <a id="AS-D2"></a><a id="OQ-AS2"></a>**AS-D2 ([OQ-AS2](#OQ-AS2))** | *Designer decision (2026-12-04, reversible by the owner).* **Option A — Delete unit tests only with replacement proof.** Across `internal/cli` (3,422 top-level `func Test` functions at `bdf365a3c`) and `internal/cli/run` (3,206), remove redundant, callee-only, or prose-pinning unit tests only after citing either the deleted production code or the surviving behavioral/boundary caller test that fails when the call site breaks (matching [`AGENTS.md#testing`](../../AGENTS.md#testing)). Rejected alternative: **B** (speed-only, keeping all prose-pinning and callee-only tests — leaves brittle tests fighting `v0.23` and `v0.26` prose improvements without proving call-site behavior). | 2026-12-04 | [Layer 2 (`v0.25`)](#3-layer-2-v025--critical-layer-code-and-test-suite-overhaul) | no |
+| <a id="AS-D3"></a><a id="OQ-AS3"></a>**AS-D3 ([OQ-AS3](#OQ-AS3))** | *Designer decision (2026-12-04, reversible by the owner).* **Option A — Narrative-only capture slice for `v0.23`.** Capture full `Run` and `yolo check` stderr/`launch.log`/`boot.log` streams in focused Go tests for clean before/after review diffs, deferring the AST emit-site census and static HTML viewer in [`startup-message-gallery.md`](startup-message-gallery.md) (which remains `stage: DESIGN` for separate authorization). Avoids building new dev-tooling infrastructure right before `v0.25` code pruning. Rejected alternative: **B** (build Stages 1–3 of `startup-message-gallery` first — couples `v0.23` message cleanup to an unbuilt tooling design right before pruning). | 2026-12-04 | [Layer 1 (`v0.23`)](#2-layer-1-v023--surface-ux-prose-and-logging) | no |
+| <a id="AS-D4"></a><a id="OQ-AS4"></a>**AS-D4 ([OQ-AS4](#OQ-AS4))** | *Designer decision (2026-12-04, reversible by the owner).* **Option A — Internal pruning only in `v0.25`.** Delete dead exports, single-caller pass-throughs, and over-abstracted internal structs in the TCB and hot paths; keep legacy JSONC (`config.jsonc`/`pack.json`) readers and `internal/hostmigrate` until `v1.0.0`, consistent with [`OS-D4`](../reference/open-source-hygiene.md#OS-D4) and [`RC-D19`](../reference/config/rulings.md#RC-D19). Rejected alternative: **B** (drop legacy JSONC in `v0.25` — breaks early adopters' configs before `v1.0.0` and contradicts `RC-D19` and `OS-D4`). | 2026-12-04 | [Layer 2 (`v0.25`)](#3-layer-2-v025--critical-layer-code-and-test-suite-overhaul) | no |
