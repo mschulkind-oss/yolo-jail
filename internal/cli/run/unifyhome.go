@@ -39,10 +39,10 @@ import (
 )
 
 // unifiedHomeJoinsYoloAccount is the gate on the yolo account (UHG-D8, UH-D13): its access to the
-// shared home is a measurement (W-UH4), so until that reports pass a seatbelt-yolo-account launch
-// composes and merges nothing and its slice is left as a source. A var only so a test can open it;
-// no code outside a test assigns it, and the flip is a one-line commit.
-var unifiedHomeJoinsYoloAccount = false
+// shared home was measured (W-UH4, judged in UHP-D31), so a seatbelt-yolo-account launch composes and
+// merges like any other setup's. A var only so a test can close it to exercise the gated lines;
+// no code outside a test assigns it.
+var unifiedHomeJoinsYoloAccount = true
 
 // yoloAccountPrivateLine is what the gated account's own launch says (UHG-D12).
 const yoloAccountPrivateLine = "This setup keeps a private home: the yolo account's access to this workspace's shared home is " +

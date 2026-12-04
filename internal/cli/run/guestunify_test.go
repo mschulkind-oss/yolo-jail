@@ -141,6 +141,7 @@ func TestAComposedSliceReMergesAsANoOp(t *testing.T) {
 
 // TestTheYoloAccountStaysPrivateWhileTheGateIsClosed (UHG-D8, UHG-D9, UHG-D12).
 func TestTheYoloAccountStaysPrivateWhileTheGateIsClosed(t *testing.T) {
+	closeGate(t)
 	t.Run("as the launcher", func(t *testing.T) {
 		f := newUnifyFixture(t, "seatbelt-yolo-account")
 		putUnify(t, f.home("seatbelt-yolo-account"), ".claude/projects/a.jsonl", "a")
@@ -186,6 +187,30 @@ func TestTheYoloAccountStaysPrivateWhileTheGateIsClosed(t *testing.T) {
 	})
 }
 
+func closeGate(t *testing.T) {
+	t.Helper()
+	old := unifiedHomeJoinsYoloAccount
+	unifiedHomeJoinsYoloAccount = false
+	t.Cleanup(func() { unifiedHomeJoinsYoloAccount = old })
+}
+
+// TestYoloAccountJoinsTheUnifiedHome (UHP-D31): with the shipped gate, the yolo account's launch
+// links its slice into the unified home and says nothing about a private home.
+func TestYoloAccountJoinsTheUnifiedHome(t *testing.T) {
+	if !unifiedHomeJoinsYoloAccount {
+		t.Fatal("the yolo-account gate is closed")
+	}
+	f := newUnifyFixture(t, "seatbelt-yolo-account")
+	putUnify(t, f.home("seatbelt-yolo-account"), ".claude/projects/a.jsonl", "a")
+	f.unify(t, "macos-user")
+	if _, err := os.Lstat(paths.UnifiedHome(f.ws)); err != nil {
+		t.Errorf("the account's launch did not create the unified home: %v", err)
+	}
+	if strings.Contains(f.stderr.String(), "This setup keeps a private home:") {
+		t.Errorf("the private-home line was said:\n%s", f.stderr.String())
+	}
+}
+
 func withGateOpen(t *testing.T, invoking, account uint32) {
 	t.Helper()
 	oldGate, oldAcct, oldUID := unifiedHomeJoinsYoloAccount, legacyHomeAccountUID, unifyHomeUID
@@ -199,6 +224,7 @@ func withGateOpen(t *testing.T, invoking, account uint32) {
 
 // TestUnifiedHomeWaitingListsAGuestSliceButNotTheGatedAccount.
 func TestUnifiedHomeWaitingListsAGuestSliceButNotTheGatedAccount(t *testing.T) {
+	closeGate(t)
 	f := newUnifyFixture(t, "podman-self")
 	putUnify(t, f.home("seatbelt-self"), ".claude/projects/g.jsonl", "g")
 	putUnify(t, f.home("seatbelt-yolo-account"), ".claude/projects/a.jsonl", "a")
