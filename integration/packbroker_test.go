@@ -264,8 +264,6 @@ type packBrokerOptions struct {
 	loophole string
 	roots    []string
 	hostEnv  []string
-	// ask is the effective policy of update_items for both tables.
-	ask string
 }
 
 func startPackBroker(t *testing.T, fx *packBrokerFixture, o packBrokerOptions) *packBrokerRig {

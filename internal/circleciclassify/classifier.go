@@ -129,7 +129,6 @@ var (
 	flagsList    = map[string]int{"--project": flagValue, "--branch": flagValue, "-b": flagValue, "--json": flagBool}
 	flagsProject = map[string]int{"--project": flagValue, "--json": flagBool}
 	flagsJSON    = map[string]int{"--json": flagBool}
-	flagsNone    = map[string]int{}
 )
 
 // verbs is the documented CircleCI verb matrix (docs/design/pack-brokers.md §11.2).
