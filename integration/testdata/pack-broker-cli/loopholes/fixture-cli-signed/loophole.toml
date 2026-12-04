@@ -1,0 +1,34 @@
+name = "fixture-cli-signed"
+description = "Synthetic CLI pack-broker fixture whose pack executor signs each canonical call."
+version = 1
+access = "read and change the synthetic fixture's work items through a signing pack executor"
+transport = "loopback-tls"
+lifecycle = "spawned"
+
+[[grants]]
+kind = "read"
+text = "read synthetic fixture work items"
+requestable_by_default = true
+
+[call_broker]
+source = "local-tasks-signed"
+front = "cli"
+program = "fixturectl"
+classifier = ["{program:classifier}"]
+executor = "{program:signer}"
+env_from_host = ["FIXTURE_STATE_DIR"]
+
+[call_broker.scope]
+roots = "declared"
+
+[[call_broker.resource]]
+type = "project"
+
+[[call_broker.resource]]
+type = "item"
+parent = "project"
+
+[[call_broker.cell]]
+name = "update_items"
+tables = ["working_set", "all"]
+default = { working_set = false, all = false }

@@ -1,24 +1,78 @@
 {
   "fixture_contract": "pack-broker-cli-cases/1",
-  "note": "Test cases, not the future core classifier wire protocol.",
+  "roots": [
+    "alpha"
+  ],
+  "note": "Fixture cases for the fixture CLI pack's classifier. argv excludes the program name, as the in-jail forwarder sends it.",
   "cases": [
     {
       "name": "read-alpha-item",
-      "argv": ["fixturectl", "get", "a1"],
+      "argv": [
+        "get",
+        "a1"
+      ],
       "expected": {
         "cell": "read",
-        "resource": {"type": "item", "id": "a1", "parent": {"type": "project", "id": "alpha"}}
+        "canonical_argv": [
+          "get",
+          "a1"
+        ]
+      }
+    },
+    {
+      "name": "read-beta-item-is-outside-the-root",
+      "argv": [
+        "get",
+        "b1"
+      ],
+      "expected": {},
+      "error_contains": "outside gate-approved scope"
+    },
+    {
+      "name": "whoami-reads-the-root-project",
+      "argv": [
+        "whoami"
+      ],
+      "expected": {
+        "cell": "read"
       }
     },
     {
       "name": "change-item-state",
-      "argv": ["fixturectl", "update", "a1", "done"],
+      "argv": [
+        "update",
+        "a1",
+        "done"
+      ],
       "expected": {
         "cell": "update_items",
-        "canonical_argv": ["fixturectl", "update", "a1", "done"],
-        "resource": {"type": "item", "id": "a1", "parent": {"type": "project", "id": "alpha"}}
+        "canonical_argv": [
+          "update",
+          "a1",
+          "done"
+        ]
       }
     },
-    {"name": "reject-host-path", "argv": ["fixturectl", "get", "a1", "--output", "/tmp/result"], "expected": {"refused": "host-file-output"}}
+    {
+      "name": "reject-host-path",
+      "argv": [
+        "get",
+        "a1",
+        "--output",
+        "/tmp/result"
+      ],
+      "expected": {
+        "refused": "host-file-output"
+      }
+    },
+    {
+      "name": "reject-unknown-command",
+      "argv": [
+        "list"
+      ],
+      "expected": {
+        "refused": "unsupported"
+      }
+    }
   ]
 }

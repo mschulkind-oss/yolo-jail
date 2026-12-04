@@ -483,6 +483,7 @@ Each drives a production entry point, so deleting the call site fails it.
 | The migration preserves access | `TestLegacyLoopholeEnabledMigratesToAllowAndRequests`, `TestTheMigrationCarriesASwitchFileIntoTheRecord`, `TestAWorkspaceSwitchUnderATOMLUserWritesTheCeilingLine` (`internal/configmigrate`); `TestCheckReportsARecordGrantTheProjectFileDoesNotState` (`internal/cli/check`) |
 | Every refusal names a live command | `TestEveryHintedYoloCommandExists` (`internal/cli`) |
 | End to end, in a real jail | `TestJournalWithNoGrantRefusesInTheJail`, `TestJournalReadGrantServesTheUserJournal` (`integration/`; they skip where the host has no readable user journal, [PD-14](#PD-14)) |
+| A pack broker's declared `read` grant is the standing read of its calls, and its writes ask under the user's `on_request` ceiling only | `TestPackBrokerCLIEndToEnd`, `TestPackBrokerHTTPEndToEnd` (`integration/`; the real `call-broker` daemon, front, classifier and `yolo approve` over a synthetic host service, no container) |
 
 ## 12. What is not built
 

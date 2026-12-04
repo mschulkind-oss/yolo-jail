@@ -1,0 +1,5 @@
+#!/bin/sh
+# Declared so the signed-call loophole loads. Core refuses a custom HTTP signer before it
+# runs (docs/design/pack-brokers-http-plan.md), so this program must never execute.
+echo "fixture HTTP signer must not run: core defines no custom HTTP signer protocol" >&2
+exit 70

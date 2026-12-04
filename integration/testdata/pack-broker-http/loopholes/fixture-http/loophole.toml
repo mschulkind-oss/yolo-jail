@@ -1,15 +1,45 @@
-# Future strict call_broker input for task D; core does not load this yet.
 name = "fixture-http"
+description = "Synthetic HTTP pack-broker fixture: core's HTTP executor, which needs an HTTPS DNS origin."
 version = 1
+access = "read and change the synthetic fixture's work items over GraphQL"
 transport = "loopback-tls"
 lifecycle = "spawned"
+
+[[grants]]
+kind = "read"
+text = "read synthetic fixture work items"
+requestable_by_default = true
 
 [call_broker]
 source = "local-tasks-http"
 front = "http"
-program = "broker-fixture"
-classifier = ["fixture-http-classifier"]
+classifier = ["{program:http-classifier}"]
 executor = "core"
-
-# POST /graphql is a fixture-specific read exception; task D owns final strict spelling.
+# POST /graphql is a read when the classifier says so.
 read_over_post = ["/graphql"]
+env_from_host = ["FIXTURE_CLIENT_TOKEN"]
+
+[call_broker.scope]
+roots = "declared"
+
+[[call_broker.resource]]
+type = "project"
+
+[[call_broker.resource]]
+type = "item"
+parent = "project"
+
+[[call_broker.cell]]
+name = "update_items"
+tables = ["working_set", "all"]
+default = { working_set = false, all = false }
+
+[call_broker.http]
+origin = "https://fixture.example:443"
+request_headers = ["Content-Type"]
+
+[call_broker.http.credential]
+source = "host_env"
+key = "FIXTURE_CLIENT_TOKEN"
+header = "Authorization"
+prefix = "Bearer "

@@ -210,6 +210,13 @@ yolo. The front distributes the *capability* and keeps **one** implementation of
 > forecloses an export later — `svcendpoint` and `frameproto` are stdlib-only leaves with
 > zero internal imports — but it is an addition, not the supported path.
 
+**The call-broker daemon is a `socket`-shape server.** `yolo internal daemon call-broker`
+binds its upstream socket with `hostservice.ServeFrontedUnix` (`ServeHTTPBrokerFrontedUnix` for an
+`http` front, which bounds each frame) and yolo's `ServeFront` publishes the endpoint in front of
+it, so a pack broker needs no transport code of its own. `TestPackBrokerCLIEndToEnd` and
+`TestPackBrokerHTTPEndToEnd` (`integration/`) run that daemon as a child process behind
+`svcendpoint.ServeFront` and reach it only through `svcendpoint.Dial`.
+
 **`{socket}` and `{endpoint}` diverge under `publishes: "socket"`**: `{socket}` is the
 upstream path, `{endpoint}` is the published file. A manifest declaring
 `publishes: "socket"` while naming `{endpoint}` in its argv is refused at load with the

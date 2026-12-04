@@ -1,5 +1,24 @@
 name = "fixture-cli-broker"
-description = "Synthetic CLI pack-broker fixture input; not runtime-loaded until call_broker support lands."
+description = "Synthetic CLI pack-broker fixture: a classifier, a core-executed host CLI and a signing pack executor."
+
+[[program]]
+bin = "classifier"
+via = "pack"
+from = "tools"
+run = "classifier"
+
+[[program]]
+bin = "signer"
+via = "pack"
+from = "tools"
+run = "signer"
+
+[[intercept]]
+bin = "fixturectl"
+forward = ["yolo", "internal", "call-broker-forward", "fixture-cli", "--"]
 
 [[loophole]]
 from = "loopholes/fixture-cli"
+
+[[loophole]]
+from = "loopholes/fixture-cli-signed"

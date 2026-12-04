@@ -1284,6 +1284,14 @@ Unlike a fork, it names no other repository and no base pack:
   field. The delivery fields of other vias (`package`, `url`, `flags`, `update`, `versions_dir`,
   `installer_env`) and the fork fields are refused by name.
 
+A `call_broker` loophole names its classifier and executor as `{program:<bin>}`, the `bin` of a
+`via: "pack"` program of the same pack. The launch hashes that program's file
+(`callbrokeridentity.Resolve`) and the daemon refuses to run bytes that no longer match, so a
+selected pack's broker programs are pinned like any other launch input. The fixture packs
+[`integration/testdata/pack-broker-cli`](../../integration/testdata/pack-broker-cli) and
+[`pack-broker-http`](../../integration/testdata/pack-broker-http) show the smallest shape: each
+program is a two-line wrapper script, and the binary it execs is delivered beside it by the test.
+
 `from` is refused on a program delivered any other way, and `run` and `prebuilt` on every other
 program and kind, because no other reader consumes them.
 

@@ -1,0 +1,3 @@
+#!/bin/sh
+# The pack's executor: the fixture binary's `sign-exec` mode, staged beside this script.
+exec "$(dirname "$0")/broker-fixture" sign-exec

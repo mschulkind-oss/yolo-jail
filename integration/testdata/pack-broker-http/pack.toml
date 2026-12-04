@@ -1,5 +1,17 @@
 name = "fixture-http-broker"
-description = "Synthetic HTTP pack-broker fixture input; not runtime-loaded until call_broker support lands."
+description = "Synthetic HTTP pack-broker fixture: a GraphQL classifier and a signed-call loophole."
+
+[[program]]
+bin = "http-classifier"
+via = "pack"
+from = "tools"
+run = "http-classifier"
+
+[[program]]
+bin = "signer"
+via = "pack"
+from = "tools"
+run = "signer"
 
 [[loophole]]
 from = "loopholes/fixture-http"

@@ -1,12 +1,38 @@
-# Future strict call_broker input for task D; core does not load this yet.
 name = "fixture-cli"
+description = "Synthetic CLI pack-broker fixture: core runs the host fixturectl wrapper."
 version = 1
+access = "read and change the synthetic fixture's work items"
 transport = "loopback-tls"
 lifecycle = "spawned"
+
+[[grants]]
+kind = "read"
+text = "read synthetic fixture work items"
+requestable_by_default = true
 
 [call_broker]
 source = "local-tasks-cli"
 front = "cli"
-program = "broker-fixture"
-classifier = ["fixture-classifier"]
+program = "fixturectl"
+classifier = ["{program:classifier}"]
 executor = "core"
+env_from_host = ["FIXTURE_STATE_DIR", "FIXTURE_CLIENT_TOKEN"]
+
+[call_broker.scope]
+roots = "declared"
+
+[[call_broker.resource]]
+type = "project"
+
+[[call_broker.resource]]
+type = "item"
+parent = "project"
+
+[[call_broker.cell]]
+name = "update_items"
+tables = ["working_set", "all"]
+default = { working_set = false, all = false }
+
+[[call_broker.lookup]]
+name = "get_item"
+cli = ["get", "{id}"]

@@ -1,12 +1,18 @@
-# Local CLI broker fixture input
+# Local CLI broker fixture pack
 
-This directory holds an independently named third-party fixture pack input for the future
-`call_broker` loader. Its `call_broker` block is deliberately future-facing: current core does not
-recognize that block, and these pack files are not yet runtime-loadable. The cases in
-[`fixture-cases.v1.json`](fixture-cases.v1.json) are versioned fixture examples, not an invented
-core classifier wire protocol. Task E must define and validate that actual program interface.
+An independently loadable fixture pack for the call-broker mechanism. It declares two CLI
+loopholes over the synthetic service in [`tools/broker-fixture`](../../../tools/broker-fixture):
 
-The runnable local service is `tools/broker-fixture`; it binds only host loopback, generates
-synthetic private credentials for each run, and accepts host operations through a separate admin
-token. The `fixturectl` case names describe client semantics; there is no jail-side broker forwarder
-until the later core tasks land.
+- `fixture-cli`: core runs the host `fixturectl` program (the fixture's own client).
+- `fixture-cli-signed`: a pack executor, `signer`, receives the canonical call as JSON on stdin,
+  signs the argv with the per-run synthetic signing key, and runs the same call.
+
+Both use the pack's `classifier`. The `classifier` and `signer` scripts are two-line wrappers that
+exec `tools/broker-fixture` beside them; the test harness builds that binary from source and
+delivers it into a staged copy of this pack, so no binary is committed. The classifier takes the
+argv without the program name (`get ITEM`, `update ITEM STATE`, `whoami`) and refuses any option
+or host path.
+
+[`fixture-cases.v1.json`](fixture-cases.v1.json) are conformance cases (`yolo pack conformance
+--root alpha <pack>`); `integration/packbroker_test.go` drives the same pack through the real
+daemon, front, approvals and audit.

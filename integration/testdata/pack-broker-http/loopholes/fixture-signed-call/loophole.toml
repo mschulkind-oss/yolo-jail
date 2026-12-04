@@ -1,12 +1,44 @@
-# Third-party fixture demonstrating the optional executor input; not runtime-loaded yet.
 name = "fixture-signed-call"
+description = "Synthetic HTTP pack-broker fixture naming a custom signer, which core does not run."
 version = 1
+access = "read the synthetic fixture's work items through a custom signer"
 transport = "loopback-tls"
 lifecycle = "spawned"
 
+[[grants]]
+kind = "read"
+text = "read synthetic fixture work items"
+requestable_by_default = true
+
 [call_broker]
-source = "local-tasks-signed"
+source = "local-tasks-signed-http"
 front = "http"
-program = "broker-fixture"
-classifier = ["fixture-http-classifier"]
-executor = "fixture-signer"
+classifier = ["{program:http-classifier}"]
+executor = "{program:signer}"
+read_over_post = ["/graphql"]
+env_from_host = ["FIXTURE_CLIENT_TOKEN"]
+
+[call_broker.scope]
+roots = "declared"
+
+[[call_broker.resource]]
+type = "project"
+
+[[call_broker.resource]]
+type = "item"
+parent = "project"
+
+[[call_broker.cell]]
+name = "update_items"
+tables = ["working_set", "all"]
+default = { working_set = false, all = false }
+
+[call_broker.http]
+origin = "https://fixture.example:443"
+request_headers = ["Content-Type"]
+
+[call_broker.http.credential]
+source = "host_env"
+key = "FIXTURE_CLIENT_TOKEN"
+header = "Authorization"
+prefix = "Bearer "

@@ -1,0 +1,4 @@
+#!/bin/sh
+# The pack's classifier: the fixture binary's `classify http` mode, staged beside this script
+# by the test harness (the binary is built from tools/broker-fixture, never committed).
+exec "$(dirname "$0")/broker-fixture" classify http
