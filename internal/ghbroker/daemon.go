@@ -65,6 +65,7 @@ type Request struct {
 	Mode          string
 	Operation     string
 	RequestID     string
+	Number        int
 	Argv          []string
 	Repo          string
 	Stdin         []byte
@@ -421,7 +422,7 @@ func requestFrom(s *hostservice.Session) Request {
 		}
 	}
 	if r.Op != "" || r.Version != 0 {
-		if r.Op == "" || r.Version != AccessProtocolVersion || (r.Op != "status" && r.Op != "evaluate" && r.Op != "ask") {
+		if r.Op == "" || r.Version != AccessProtocolVersion || (r.Op != "status" && r.Op != "evaluate" && r.Op != "ask" && r.Op != OpWorkingSetRequest) {
 			r.Invalid = "unsupported access operation or version"
 		}
 		allowed := map[string]bool{"op": true, "version": true}
@@ -429,6 +430,14 @@ func requestFrom(s *hostservice.Session) Request {
 			allowed["argv"], allowed["repo"], allowed["stdin"], allowed["agent"] = true, true, true, true
 			if _, ok := s.Get("argv"); !ok || len(r.Argv) == 0 {
 				r.Invalid = "access evaluate/ask requires argv"
+			}
+		}
+		if r.Op == OpWorkingSetRequest {
+			allowed["repo"], allowed["number"], allowed["agent"] = true, true, true
+			if n, ok := wireNumber(s); !ok || n <= 0 {
+				r.Invalid = "working-set-request requires a positive number"
+			} else {
+				r.Number = n
 			}
 		}
 		for _, key := range s.Request.Keys() {
@@ -559,7 +568,7 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 		return finish(0)
 	}
 	if req.Op != "" {
-		if req.Version != AccessProtocolVersion || (req.Op != "status" && req.Op != "evaluate" && req.Op != "ask") {
+		if req.Version != AccessProtocolVersion || (req.Op != "status" && req.Op != "evaluate" && req.Op != "ask" && req.Op != OpWorkingSetRequest) {
 			req.Invalid = "unsupported access operation or version"
 		}
 		if req.Op == "evaluate" {
@@ -595,6 +604,9 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 	if (req.Mode == "evaluate" || req.Mode == "ask") && b.authority != nil && holder != paths.JailShortHash(b.authority.scope.Container) {
 		v := evaluation{Verdict: "refused", Rule: "this endpoint does not serve the asserted jail", Canonical: req.Argv}
 		return answerEvaluation(v)
+	}
+	if req.Op == OpWorkingSetRequest {
+		return finish(b.serveWorkingSetRequest(ctx, req, jail, stdout, stderr, &ev))
 	}
 	if req.Op == "status" {
 		bounded, cancel := context.WithTimeout(ctx, 5*time.Second)

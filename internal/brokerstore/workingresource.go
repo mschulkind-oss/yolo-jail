@@ -48,6 +48,10 @@ const (
 // broker, or one the broker read at the PR's next write.
 const EndMerged = "merged"
 
+// EndClosed is why an item's working-set entry ended when it was closed (OQ-GW10): a close through
+// the broker, or one the broker read at the item's next write.
+const EndClosed = "closed"
+
 // lastingKinds are the kinds an entry may hold for good; timedKinds only with an expiry.
 var (
 	lastingKinds = []string{WorkingBranch, WorkingPR, WorkingIssue}
@@ -203,7 +207,7 @@ func (s *Store) DispatchWorkingMatchContext(ctx context.Context, workspace, repo
 // set (BB-D97), and so do the timed grants on it.
 func (s *Store) EndWorkingResource(workspace, repo, resource, reason string, kinds ...string) (int, error) {
 	switch reason {
-	case EndDeleted, EndGone, EndRevoked, EndMerged:
+	case EndDeleted, EndGone, EndRevoked, EndMerged, EndClosed:
 	default:
 		return 0, fmt.Errorf("a working-set entry cannot end as %q", reason)
 	}

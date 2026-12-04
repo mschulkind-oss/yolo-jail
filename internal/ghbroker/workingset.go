@@ -173,6 +173,20 @@ func (b *Broker) userGrantCovers(t writeTarget, argv []string, named string) (st
 type issueState struct {
 	PR     bool
 	Merged bool
+	// Closed is a closed item that was not merged: it leaves the working set (OQ-GW10).
+	Closed bool
+	// Title and Opener are the item's title and opener's login, from the same read, for the
+	// hand-over request's approval line (GW-D82). Neither grants anything.
+	Title  string
+	Opener string
+}
+
+// endReasonOf is why an item's working-set entries end: closed, else merged.
+func endReasonOf(closed bool) string {
+	if closed {
+		return brokerstore.EndClosed
+	}
+	return brokerstore.EndMerged
 }
 
 // readIssue is the one host read the broker makes of t's issues/{n} (§5.7, BB-D97): whether
@@ -180,7 +194,12 @@ type issueState struct {
 // and the 4-fact cap apply.
 func (b *Broker) readIssue(ctx context.Context, fs *factSession, t writeTarget) (issueState, error) {
 	var obj struct {
-		Number      int `json:"number"`
+		Number int    `json:"number"`
+		State  string `json:"state"`
+		Title  string `json:"title"`
+		User   struct {
+			Login string `json:"login"`
+		} `json:"user"`
 		PullRequest *struct {
 			MergedAt *string `json:"merged_at"`
 		} `json:"pull_request"`
@@ -199,6 +218,8 @@ func (b *Broker) readIssue(ctx context.Context, fs *factSession, t writeTarget) 
 	}
 	s := issueState{PR: obj.PullRequest != nil}
 	s.Merged = s.PR && obj.PullRequest.MergedAt != nil && *obj.PullRequest.MergedAt != ""
+	s.Closed = obj.State == "closed" && !s.Merged
+	s.Title, s.Opener = obj.Title, obj.User.Login
 	return s, nil
 }
 
@@ -414,6 +435,13 @@ func (b *Broker) coveredWrite(ctx context.Context, fs *factSession, req Request,
 			stderr([]byte("github-broker: " + t.describe() + " is merged, so it has left this workspace's working set; this write asks\n"))
 			return 0, "", false
 		}
+		if state.Closed {
+			// An item leaves the working set on close as on merge (OQ-GW10), and the write asks.
+			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), resource, brokerstore.EndClosed,
+				mergedEndKinds()...)
+			stderr([]byte("github-broker: " + t.describe() + " is closed, so it has left this workspace's working set; this write asks\n"))
+			return 0, "", false
+		}
 		cell = cellOf(t, state.PR)
 	}
 	if facts == nil && t.Kind == targetMerge {
@@ -504,6 +532,15 @@ func (b *Broker) afterWrite(t writeTarget, argv []string, code int, out []byte, 
 			next = "comments, edits and closing it now run without asking"
 		}
 		say(fmt.Sprintf("%s %s#%d joined this workspace's working set (%s): %s", what, t.Repo, n, e.ID, next))
+	case targetPR, targetIssue:
+		// A close through the broker ends the item's entries (OQ-GW10); a reopen asks once.
+		if p, err := parseArgv(argv); err == nil && (p.cmd.path == "pr close" || p.cmd.path == "issue close") && !p.has("help") {
+			if _, err := b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), brokerstore.EndClosed,
+				mergedEndKinds()...); err != nil {
+				say("the close ran, but " + t.describe() + "'s working-set entry could not be ended (" + err.Error() +
+					"); the next write to it reads that it is closed and asks")
+			}
+		}
 	case targetMerge:
 		if p, err := parseArgv(argv); err == nil && (p.has("auto") || p.has("disable-auto")) {
 			// Auto-merge only arms or disarms a later merge; the next write reads whether it happened.

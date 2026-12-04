@@ -70,6 +70,7 @@ var commandHelp = []struct{ name, blurb string }{
 	{"git-remote", "In a jail: git's remote helper for the git-broker"},
 	{"audit", "List every brokered call (e.g. the jail's gh commands) and what became of it"},
 	{"approve", "Host request and grant decisions, and the git working set"},
+	{"github", "On the host: list the GitHub working set and how each item entered, or take one out"},
 	{"herdr", "Host-only herdr approval alerts and readiness check: 'herdr on-request', 'herdr check [--ring]'"},
 	{"host-run", "Run one command on the host for this workspace's agent, and deliver its output to the jail ('wait', 'show' in the jail)"},
 	{"wait", "In a jail: wait for the host's answer to an approval request (r-<id>) or a host-run label, and exit with it"},

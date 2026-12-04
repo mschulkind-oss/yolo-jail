@@ -137,7 +137,7 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 	t := targetOf(d.Argv, d.Repos)
 	if assessment.Verdict == "runs" {
 		if assessment.facts.merged {
-			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), brokerstore.EndMerged,
+			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), endReasonOf(assessment.facts.closedItem),
 				mergedEndKinds()...)
 		}
 		if code, msg, ok := b.coveredWrite(decideCtx, fs, req, jail, d, t, stdout, stderr, ev, &assessment.facts); ok {
@@ -147,8 +147,8 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 		if assessment.message != "" {
 			stderr([]byte(assessment.message))
 		}
-		if assessment.endMerged {
-			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), brokerstore.EndMerged,
+		if assessment.endMerged || assessment.endClosed {
+			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), endReasonOf(assessment.endClosed),
 				mergedEndKinds()...)
 		}
 	}

@@ -325,7 +325,7 @@ func (b *Broker) fileAsk(ctx context.Context, fs *factSession, req Request, jail
 						continue
 					}
 					if target.Kind == targetPR || target.Kind == targetIssue || target.Kind == targetIssueOrPR {
-						if withheld || !issueRead || issue.Merged {
+						if withheld || !issueRead || issue.Merged || issue.Closed {
 							continue
 						}
 					}

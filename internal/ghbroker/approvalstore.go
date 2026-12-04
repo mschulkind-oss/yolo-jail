@@ -36,6 +36,18 @@ func RequestEntries(q brokerstore.Request) ([]brokerstore.WorkingEntry, error) {
 	if q.HasScopedRoles() {
 		return brokerstore.OperationEntries(q)
 	}
+	if q.Set == SetWorkingSet {
+		kind, repo, n, ok := parseHandoverArgv(q.Argv)
+		if !ok {
+			return nil, errors.New("the working-set request is malformed; deny it and have the agent request it again")
+		}
+		t := writeTarget{Repo: repo, Number: n}
+		e := brokerstore.WorkingEntry{Workspace: q.Workspace, Repo: t.storeRepo(), Resource: t.resource(), By: "human", Kind: brokerstore.WorkingIssue}
+		if kind == "pr" {
+			e.Kind = brokerstore.WorkingPR
+		}
+		return []brokerstore.WorkingEntry{e}, nil
+	}
 	if q.Set != SetReadWrite {
 		return nil, errors.New("the request is not a GitHub write request")
 	}

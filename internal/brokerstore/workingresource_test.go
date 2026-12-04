@@ -129,7 +129,7 @@ func TestEndWorkingResourceEndsTheMergedPR(t *testing.T) {
 			t.Errorf("entry %+v ended as %q", w, w.EndReason)
 		}
 	}
-	if _, err := s.EndWorkingResource("/ws", "github.com/o/r", "#8", "closed", WorkingPR); err == nil {
+	if _, err := s.EndWorkingResource("/ws", "github.com/o/r", "#8", "expired", WorkingPR); err == nil {
 		t.Error("an unknown end reason was accepted")
 	}
 }
@@ -173,5 +173,31 @@ func TestCellKindsAreTimedAndKeepOlderKindsReadable(t *testing.T) {
 	}
 	if got, ok, _ := s.LiveWorkingKind("/ws", "github.com/o/r", "#9", WorkingApprove); !ok || got.ID != a.ID || got.Kind != WorkingApprove {
 		t.Fatalf("WorkingApprove read back as %+v %v", got, ok)
+	}
+}
+
+// TestEndWorkingResourceEndsAClosedItem pins that a close ends the item's lasting entry as
+// EndClosed (OQ-GW10), and that the id-keyed EndWorking accepts the same reason.
+func TestEndWorkingResourceEndsAClosedItem(t *testing.T) {
+	s, _ := workingFixture(t)
+	for _, e := range []WorkingEntry{pr("/ws", "7"), pr("/ws", "8")} {
+		if _, _, err := s.AddWorking(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := s.EndWorkingResource("/ws", "github.com/o/r", "#7", EndClosed, WorkingPR, WorkingIssue); err != nil || n != 1 {
+		t.Fatalf("ended %d %v", n, err)
+	}
+	all, _ := s.Working()
+	for _, w := range all {
+		switch {
+		case w.Resource == "#7" && (w.Live() || w.EndReason != EndClosed):
+			t.Errorf("closed item's entry %+v", w)
+		case w.Resource == "#8" && !w.Live():
+			t.Errorf("another item's entry ended: %+v", w)
+		}
+	}
+	if err := s.EndWorking(all[1].ID, EndClosed); err != nil {
+		t.Errorf("EndWorking refused EndClosed: %v", err)
 	}
 }

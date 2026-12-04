@@ -291,3 +291,15 @@ func gitOriginRepo() string {
 	}
 	return brokerscope.RepoFromRemoteURL(strings.TrimSpace(string(out)), "github.com")
 }
+
+// ForwardWorkingSetRequest sends the hand-over request for item number of repo ("" for the
+// jail's one repository) to the broker and prints its answer, returning its exit code
+// (GW-D82). The broker, not this client, reads the item and files the request.
+func ForwardWorkingSetRequest(repo string, number int, env ForwardEnv) int {
+	req := map[string]any{"op": OpWorkingSetRequest, "version": 1, "number": number}
+	if repo != "" {
+		req["repo"] = repo
+	}
+	_, code := forwardFrame(map[string]any{"access": req}, env, false)
+	return code
+}

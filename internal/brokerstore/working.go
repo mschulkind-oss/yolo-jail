@@ -150,7 +150,7 @@ func (s *Store) LiveWorking(workspace, repo, resource string) (WorkingEntry, boo
 // already ended is left as it ended.
 func (s *Store) EndWorking(id, reason string) error {
 	switch reason {
-	case EndDeleted, EndGone, EndRevoked, EndMerged:
+	case EndDeleted, EndGone, EndRevoked, EndMerged, EndClosed:
 	default:
 		return fmt.Errorf("a working-set entry cannot end as %q", reason)
 	}

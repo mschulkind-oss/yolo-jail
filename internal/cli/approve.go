@@ -405,6 +405,18 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 	if ended && (!asJSON || watch || request != "" || revoke != "") {
 		return fail(fmt.Errorf("ended listings are valid only with --json (and not with --watch or a decision or --revoke)"))
 	}
+	if request != "" && !d.Deny && revoke == "" && !watch {
+		q, s, found, err := pendingRequestIn(stores, request)
+		if err != nil {
+			return approveFailure(err, errs)
+		}
+		if found && q.Set == ghbroker.SetWorkingSet {
+			if forSeen {
+				return refuseHandoverFor(request, errs)
+			}
+			return approveWorkingSetHandover(s, q, d, out, errs)
+		}
+	}
 	if request != "" && forSeen {
 		source, found, err := pendingRequestSource(stores, request)
 		if err != nil {
@@ -898,6 +910,7 @@ func printApproveList(out io.Writer, snap brokerstore.Snapshot) {
 			fmt.Fprintf(out, "    action identity: command %s; stdin SHA-256 %s\n", termsafe.Visible(r.Digest), termsafe.Visible(r.StdinDigest))
 		}
 		printPushRefs(out, r)
+		printHandoverRequest(out, r)
 		if r.HookFailure != "" {
 			fmt.Fprintf(out, "    your on_request failed, so you may not have been notified: %s (its output: `yolo approve --json`)\n", termsafe.Visible(r.HookFailure))
 		}

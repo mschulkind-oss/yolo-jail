@@ -30,6 +30,19 @@ type hostGHFake struct {
 	readExit int    // what the broker's issues/{n} read exits with
 	create   string // what `pr create` or `issue create` prints
 	issue    bool   // the broker's issues/{n} read finds an issue, not a PR
+	closed   bool   // the read says the item is closed
+	title    string // the read's title, and its opener's login
+	opener   string
+	reads    int // how many issues/{n} reads ran
+}
+
+// extra is the state, title and opener the read reports, as JSON members.
+func (f *hostGHFake) extra() string {
+	state := "open"
+	if f.closed {
+		state = "closed"
+	}
+	return `,"state":"` + state + `","title":"` + f.title + `","user":{"login":"` + f.opener + `"}`
 }
 
 func (f *hostGHFake) execute(_ context.Context, argv []string, _ []byte, out, _ func([]byte)) RunResult {
@@ -38,6 +51,7 @@ func (f *hostGHFake) execute(_ context.Context, argv []string, _ []byte, out, _ 
 	f.ran = append(f.ran, append([]string(nil), argv...))
 	switch {
 	case len(argv) >= 2 && argv[0] == "api" && strings.HasPrefix(argv[1], "repos/o/r/issues/"):
+		f.reads++
 		if f.readExit != 0 {
 			return RunResult{Exit: f.readExit}
 		}
@@ -47,10 +61,10 @@ func (f *hostGHFake) execute(_ context.Context, argv []string, _ []byte, out, _ 
 			merged = `"2026-10-30T00:00:00Z"`
 		}
 		if f.issue {
-			out([]byte(`{"number":` + n + `}`))
+			out([]byte(`{"number":` + n + f.extra() + `}`))
 			break
 		}
-		out([]byte(`{"number":` + n + `,"pull_request":{"merged_at":` + merged + `}}`))
+		out([]byte(`{"number":` + n + f.extra() + `,"pull_request":{"merged_at":` + merged + `}}`))
 	case len(argv) >= 2 && argv[1] == "create":
 		out([]byte(f.create))
 	}

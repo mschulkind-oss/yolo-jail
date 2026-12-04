@@ -27,6 +27,9 @@ type About struct {
 	// Refs is, for a push, the refs nothing else covered (NeedsApproval); for a workflow
 	// dispatch, the ref it names.
 	Refs []string `json:",omitempty"`
+	// Cells is, for a hand-over request, the working_set cells the item would get when it is
+	// approved, each `working_set.<cell>`, sorted (GW-D82). Shown, and re-read at approval.
+	Cells []string `json:",omitempty"`
 }
 
 // The actions a request can name: yolo's own words, each only a-z and '-'.
@@ -40,11 +43,12 @@ const (
 	ActionWorkflowDispatch = "workflow-dispatch"
 	ActionRepoWrite        = "repo-write"
 	ActionAPI              = "api"
+	ActionWorkingSet       = "working-set"
 )
 
 // Actions lists every action, for a test that checks each is safe.
 var Actions = []string{ActionPush, ActionPRCreate, ActionPRMerge, ActionPRWrite, ActionIssueCreate,
-	ActionIssueWrite, ActionWorkflowDispatch, ActionRepoWrite, ActionAPI}
+	ActionIssueWrite, ActionWorkflowDispatch, ActionRepoWrite, ActionAPI, ActionWorkingSet}
 
 // SafeLabel reports whether s can be shown in any renderer unescaped: printable ASCII
 // letters, digits, space and `.,_/:#@+=()-` only. No markup, entity, quote, shell or

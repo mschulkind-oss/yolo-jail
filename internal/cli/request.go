@@ -37,6 +37,8 @@ Examples:
   yolo request github working_set.merge_prs   a GitHub write cell: it runs unasked here (--ask: it asks;
                                        --local: this workspace's local file, not the project file)
   yolo request repos.infra.github all.comment_issues --ask   the same, on the repository named infra
+  yolo request github working-set 70   ask for an item to join the working set (a broker request; the
+                                       user answers it with yolo approve r-<id>)
   yolo request github runs nightly.yml  a workflow the jail may run and re-run on the default branch,
                                        and cancel any run
   yolo request github approve_runs 'github-actions[bot]'  an actor whose held runs the jail may approve
@@ -85,6 +87,10 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 	if len(positionals) < 2 {
 		fmt.Fprintln(errw, requestUsage)
 		return 2
+	}
+	// The hand-over request files a broker request; it writes no config (GW-D82).
+	if positionals[0] == "github" && positionals[1] == "working-set" {
+		return requestWorkingSet(positionals[2:], dryRun, out, errw)
 	}
 	// `repos` is the repository form, read ahead of every source and pack (GW-D77).
 	if isReposWord(positionals[0]) {

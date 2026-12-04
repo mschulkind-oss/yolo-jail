@@ -142,6 +142,9 @@ func (a *Authority) Revalidate(q brokerstore.Request) (brokerstore.Policy, error
 	if a == nil || q.Start != a.start || q.LaunchID != a.scope.LaunchID || q.Workspace != a.scope.Workspace || q.Jail != paths.JailShortHash(a.scope.Container) {
 		return brokerstore.Policy{}, errors.New("request holder is not this live host launch")
 	}
+	if q.Set == SetWorkingSet {
+		return a.revalidateHandover(q)
+	}
 	d, p, err := a.Classify(q.Argv, q.Repo)
 	if err != nil {
 		return p, err

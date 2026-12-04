@@ -29,6 +29,7 @@ type evaluation struct {
 	facts         writeDecisionFacts
 	message       string
 	endMerged     bool
+	endClosed     bool
 }
 
 type writeDecisionFacts struct {
@@ -36,6 +37,7 @@ type writeDecisionFacts struct {
 	failed             string
 	merged             bool
 	mergedItem         bool
+	closedItem         bool
 	limit              string
 	lapsed             string
 	pinned             []string
@@ -419,6 +421,13 @@ func (b *Broker) resolveWriteCell(ctx context.Context, fs *factSession, t writeT
 			facts.message = "github-broker: " + t.describe() + " is merged, so it has left this workspace's working set; this write asks\n"
 			return true
 		}
+		if len(matching) > 0 && state.Closed {
+			// An item leaves the working set on close as on merge (OQ-GW10), and the write asks.
+			facts.workingFound, facts.workingEntry = true, matching[0]
+			facts.merged, facts.closedItem = true, true
+			facts.message = "github-broker: " + t.describe() + " is closed, so it has left this workspace's working set; this write asks\n"
+			return true
+		}
 		cell = cellOf(t, state.PR)
 	}
 	facts.cell = cell
@@ -469,7 +478,11 @@ func decideWrite(d Decision, facts writeDecisionFacts) evaluation {
 	}
 	if facts.merged {
 		out.Rule = "the item is merged"
-		out.endMerged = facts.mergedItem
+		if facts.closedItem {
+			out.Rule = "the item is closed"
+			out.endClosed = true
+		}
+		out.endMerged = facts.mergedItem && !facts.closedItem
 		return out
 	}
 	if facts.limit != "" {
@@ -517,6 +530,7 @@ type ghInputsEnvelope struct {
 	ReliesOnUntil     int64
 	IssueRead         bool
 	IssueMerged       bool
+	IssueClosed       bool `json:",omitempty"`
 	IssuePR           bool
 	Cell              string
 	CellTable         string
@@ -570,6 +584,7 @@ func ghInputsDigest(holder string, d Decision, policy brokerstore.Policy, scope 
 		ReliesOnUntil:     reliesOnUntil,
 		IssueRead:         facts.issueRead,
 		IssueMerged:       facts.issueState.Merged,
+		IssueClosed:       facts.issueState.Closed,
 		IssuePR:           facts.issueState.PR,
 		Cell:              facts.cell,
 		CellTable:         facts.res.Table,
