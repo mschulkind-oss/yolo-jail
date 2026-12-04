@@ -65,6 +65,7 @@ func ReadableRemovalPolicies() []RemovalRule {
 		{Path: "writable_home_dirs", Policy: RemovalEmptyList},
 		{Path: "host_files", Policy: RemovalEmptyList},
 		{Path: "host_path", Policy: RemovalEmptyList},
+		{Path: "workspace_sets.*.workspaces", Policy: RemovalEmptyList},
 		{Path: "required_capabilities", Policy: RemovalEmptyList},
 		{Path: "providers.*.capabilities", Policy: RemovalEmptyList},
 		{Path: "providers.*.variants.*.capabilities", Policy: RemovalEmptyList},

@@ -225,6 +225,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateAgentUpdates(config, workspace, errs, edit)
 	validateHostFloor(config, workspace, errs, edit)
 	validateWorkspacePacksPolicy(config, workspace, errs, edit)
+	validateWorkspaceSets(config, workspace, errs, edit)
 	validateHostPath(config, workspace, errs, edit)
 	validateProvisioners(config, workspace, errs, warns, edit)
 	validatePerfLogging(config, workspace, errs, edit)

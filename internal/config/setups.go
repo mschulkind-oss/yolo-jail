@@ -142,6 +142,8 @@ func readableUserOnlyAdvice(path []string, value any) ([]string, func(unsetFlag 
 		name := m.Keys()[0]
 		table, _ := m.Get(name)
 		return []string{setupsKey, name}, func(string) string { return setupsProjectRefusal(name, table) }
+	case workspaceSetsKey:
+		return path, workspaceSetsProjectRefusal
 	}
 	return nil, nil
 }

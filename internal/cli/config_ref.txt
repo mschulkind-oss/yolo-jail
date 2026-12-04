@@ -1685,6 +1685,19 @@
     Example (~/.config/yolo-jail/config.toml):
       workspace_packs = { "*" = true, omp = false }
 
+  [bold]workspace_sets[/bold] (object): Named sets of workspaces that share one session store.
+    Default: none -- each workspace keeps its own.
+    A set names the workspaces whose session history yolo joins in one store under
+    ~/.local/share/yolo-jail/sets/<name>/.  The join is one-way and yours to opt
+    into: a launch says so before it merges anything.  Each set is a table with
+    `workspaces`, a list of absolute paths.
+    USER SCOPE ONLY.  A project config may not put its workspace in a set; it asks
+    with `yolo request`, and a workspace value is a `yolo check` error and is never
+    read.
+    Example (~/.config/yolo-jail/config.toml):
+      [workspace_sets.work]
+      workspaces = ["/home/me/code/api", "/home/me/code/web"]
+
   [bold]host_path[/bold] (list of folders): Folders `yolo host` searches after the PATH it was
     started with.  Default: none.
     yolo looks for the programs your packs need (`rg` for the guardrails pack, a

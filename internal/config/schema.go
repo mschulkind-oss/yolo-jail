@@ -94,6 +94,8 @@ func SchemaKeys() []SchemaKey {
 		// The per-pack `workspace_packs` veto, so `yolo config set workspace_packs.<pack> false --user`
 		// can write the step the workspace-packs notices name (docs/reference/workspace-packs.md WP-D3).
 		"workspace_packs.*",
+		// A workspace set and its one field (UHP-D32).
+		"workspace_sets.*", "workspace_sets.*.workspaces", "workspace_sets.*.workspaces.*",
 	} {
 		add(path)
 	}
@@ -614,8 +616,10 @@ func legacySchemaType(path string) SchemaType {
 		"mcp_servers.*.provides", "mcp_servers.*.headers.*", "mcp_servers.*.oauth.client_id",
 		"mcp_servers.*.oauth.scopes.*":
 		return SchemaTypeString
-	case "setups", "setups.*":
+	case "setups", "setups.*", "workspace_sets", "workspace_sets.*":
 		return SchemaTypeObject
+	case "workspace_sets.*.workspaces.*":
+		return SchemaTypeString
 	case "repo_path", "programs.overrides.*.run",
 		"providers.*.region", "providers.*.base_url", "providers.*.wire_api",
 		"providers.*.endpoints.*.base_url", "providers.*.endpoints.*.wire_api",
@@ -642,7 +646,7 @@ func legacySchemaType(path string) SchemaType {
 		"mcp_servers.*.oauth.scopes",
 		"providers.*.capabilities", "providers.*.models.*.input",
 		"brokered.*.repos", "brokered.*.grant_kinds", "brokered.*.grants", "network.ports", "network.forward_host_ports",
-		"devices", "packages.*.outputs", "packages.*.platforms", "host_path", "host_files":
+		"devices", "packages.*.outputs", "packages.*.platforms", "host_path", "host_files", "workspace_sets.*.workspaces":
 		return SchemaTypeList
 	case "mounts.*.optional", "programs.autoprune", "programs.overrides.*.prebuilt", "profiles.*.enforce_models",
 		"gpu.enabled", "gpu.seccomp_unconfined", "gpu.vaapi", "providers.*.models_only", "providers.*.models.*.reasoning", "loopholes.*.enabled",

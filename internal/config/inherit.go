@@ -280,6 +280,9 @@ var inheritCensus = map[string]keyDisposition{
 	"host_floor": {reason: "chooses what yolo installs into the host's agent floor, which a jail has none of"},
 	// `workspace_packs`: user-scope veto over workspace-selected packs (docs/reference/workspace-packs.md WP-D3).
 	"workspace_packs": {preflight: true, nested: true, reason: "user-scope veto over workspace-selected packs"},
+	// `workspace_sets`: the user's own one-way joins of workspace session history into a store under yolo's
+	// data directory (docs/design/unified-workspace-home-plan.md UHP-D32); a nested launcher joins nothing of the outer jail's.
+	"workspace_sets": {reason: "names host workspace paths and a store under the host's data directory, which a jail has neither of"},
 	// `host_path`: folders added to the PATH `yolo host`'s checks read and its agent is handed.
 	// A jail's PATH is composed by its own boot (entrypoint.BootPath), and a host folder named here
 	// has no referent in a container, so the key means nothing inside one.

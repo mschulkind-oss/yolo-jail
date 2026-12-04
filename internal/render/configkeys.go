@@ -124,6 +124,7 @@ var hostConfigKeys = map[string]keyCensusEntry{
 		"(internal/config/forbidhost.go)"},
 	"host_shared_credentials": {KeyHonored, "gates managed host credential views at `yolo host` " +
 		"(internal/cli/host.go)"},
+	"workspace_sets": {KeyNotApplicable, "joins session history of jail workspaces in a store under yolo's data directory; the host notch has no unified home to join (UHP-D32)"},
 	"workspace_packs": {KeyHonored, "user-scope veto over workspace-selected packs " +
 		"(internal/config/validate.go)"},
 	"host_wrappers": {KeyHonored, "the launch wrappers `yolo host apply` writes for the host's PATH"},
