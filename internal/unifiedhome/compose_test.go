@@ -349,3 +349,28 @@ func TestComposeAdoptingADirectoryWithIdenticalFilesLinksIt(t *testing.T) {
 		t.Errorf("same2.txt = %q, want same2", got)
 	}
 }
+
+// UHP-D28: adopting a directory whose link equals the unified home's link drops the duplicate,
+// so the directory empties and is itself linked.
+func TestComposeAdoptingADirectoryWithAnIdenticalLinkLinksIt(t *testing.T) {
+	f := newCompose(t)
+	for _, base := range []string{f.unified, f.slice} {
+		put(t, base, ".claude/projects/a.txt", "a")
+		if err := os.Symlink("/elsewhere/h", filepath.Join(base, ".claude/projects/h")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := f.run(t, ".claude", ".claude", ComposeSpec{}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Left) != 0 || rep.KeptBoth != 0 {
+		t.Errorf("Left = %+v, KeptBoth = %d, want none", rep.Left, rep.KeptBoth)
+	}
+	if got := linkTarget(t, f.slice, ".claude/projects"); got != homePath+"/.claude/projects" {
+		t.Errorf("projects links to %q", got)
+	}
+	if exists(f.unified, ".claude/projects/h.from-podman-self") {
+		t.Error("an identical link was kept twice")
+	}
+}

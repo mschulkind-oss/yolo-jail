@@ -55,7 +55,7 @@ type Step struct {
 }
 
 // PlanLevel plans one directory level of a merge. src and dst are the two listings, sameBytes
-// says whether the regular files of that name hold identical bytes, and label names the source
+// says whether the regular files of that name hold identical bytes, or the links of that name equal targets, and label names the source
 // in the ".from-" names. Nothing is touched; the steps come back in name order, and every
 // ".from-" target is free in dst, in src and among the steps already planned.
 func PlanLevel(src, dst []Entry, sameBytes func(name string) bool, label string) []Step {
@@ -101,6 +101,9 @@ func PlanLevel(src, dst []Entry, sameBytes func(name string) bool, label string)
 			default:
 				steps = append(steps, Step{Name: s.Name, Op: OpKeepBoth, Target: free(s.Name)})
 			}
+		case s.Kind == KindLink && d.Kind == KindLink && sameBytes != nil && sameBytes(s.Name):
+			// UHP-D28: two links with equal targets are one entry (sameBytes compares targets).
+			steps = append(steps, Step{Name: s.Name, Op: OpSkip})
 		default:
 			// A link on either side, or a file against a directory: both stay.
 			steps = append(steps, Step{Name: s.Name, Op: OpKeepBoth, Target: free(s.Name)})

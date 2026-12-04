@@ -105,6 +105,10 @@ var unifyHomeDevice = func(p string) (uint64, bool) {
 	return uint64(st.Dev), true
 }
 
+// hookPerJailHistory is the hook whose destination yolo lays as a link. Spelled, not imported, for
+// the reason basehome spells its hook names: internal/entrypoint is not on the host launch path.
+const hookPerJailHistory = "per_jail_history"
+
 // stayPaths is, per workspace-scope state directory D of the SELECTED packs, the paths beneath D
 // (relative to it, slash separated) that stay in each slice and are never shared (UHP-D9): what a
 // selected pack renders (config surfaces, skills, briefing and file destinations), the credential
@@ -117,6 +121,12 @@ func stayPaths(packs []*packload.Pack) map[string][]string {
 	homeRel = append(homeRel, decls.ConfigSurfaces...)
 	homeRel = append(homeRel, decls.ContentDests...)
 	homeRel = append(homeRel, decls.CredentialFiles...)
+	// UHP-D28: the destination of a per_jail_history hook is a link yolo lays itself, per setup.
+	for _, h := range basehome.ProjectPacks(packs).Hooks {
+		if h.Name == hookPerJailHistory && h.File != "" {
+			homeRel = append(homeRel, h.File)
+		}
+	}
 	for _, r := range paths.HomeFileRedirects() {
 		homeRel = append(homeRel, filepath.ToSlash(r.Target))
 	}
@@ -190,12 +200,14 @@ func homeLabel(workspace, home string) string {
 // unifyTally adds up what one launch moved, for the one line it prints (UHP-D8).
 type unifyTally struct {
 	files, homes, keptBoth int
+	keptNames              []string // the real <name>.from-<setup> names, as the unified home spells them
 }
 
 func (t *unifyTally) add(r unifiedhome.Report) {
 	if r.Moved > 0 {
 		t.files += r.Moved
 		t.keptBoth += r.KeptBoth
+		t.keptNames = append(t.keptNames, r.KeptNames...)
 	}
 }
 
@@ -305,7 +317,7 @@ func (o *Options) unifyHome(cfg *jsonx.OrderedMap, wsState string, packs []*pack
 	if tally.files > 0 {
 		line := fmt.Sprintf("Merged %d files from %d homes into this workspace's shared home.", tally.files, tally.homes)
 		if tally.keptBoth > 0 {
-			line += fmt.Sprintf(" %d kept twice (<name>.from-<setup>).", tally.keptBoth)
+			line += fmt.Sprintf(" %d kept twice (%s).", tally.keptBoth, strings.Join(tally.keptNames, ", "))
 		}
 		out.print(richtext.Escape(line))
 	}

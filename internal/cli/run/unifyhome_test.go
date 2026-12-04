@@ -426,3 +426,38 @@ func TestStayPathsNameAPacksSessionHomeRoot(t *testing.T) {
 		}
 	}
 }
+
+// TestStayPathsKeepsHookLaidLinks (UHP-D28): the destination of a `per_jail_history` hook is a link
+// yolo lays itself, so it stays in each slice and is never merged into the unified home.
+func TestStayPathsKeepsHookLaidLinks(t *testing.T) {
+	m, problems := packdecl.Decode([]byte(`{"contributes":[{"kind":"state","at":".claude","scope":"workspace"},` +
+		`{"kind":"hook","hook":"per_jail_history","from":".claude/history.jsonl"}]}`))
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	got := stayPaths([]*packload.Pack{{Name: "claude", Decl: m}})
+	found := false
+	for _, rel := range got[".claude"] {
+		found = found || rel == "history.jsonl"
+	}
+	if !found {
+		t.Errorf("stay set for .claude = %v, want it to name history.jsonl", got[".claude"])
+	}
+}
+
+// TestMergeLineNamesTheKeptTwiceFiles (UHP-D28): the line names each file kept twice by its real
+// <name>.from-<setup> name, never the placeholder.
+func TestMergeLineNamesTheKeptTwiceFiles(t *testing.T) {
+	f := newUnifyFixture(t, "podman-self")
+	putUnify(t, f.home("podman-self"), ".claude/projects/c.jsonl", "one")
+	putUnify(t, f.home("apple-container-self"), ".claude/projects/c.jsonl", "two")
+	f.unify(t, "podman")
+
+	out := f.stderr.String()
+	if strings.Contains(out, "<name>") || strings.Contains(out, "<setup>") {
+		t.Errorf("the line carries the placeholder:\n%s", out)
+	}
+	if !regexp.MustCompile(`(?m)^Merged .* 1 kept twice \(\.claude/projects/c\.jsonl\.from-[a-z-]+\)\.$`).MatchString(out) {
+		t.Errorf("the line does not name the real kept-twice file:\n%s", out)
+	}
+}

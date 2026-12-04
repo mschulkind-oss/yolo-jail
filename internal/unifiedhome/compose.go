@@ -162,7 +162,7 @@ type composer struct {
 // never adopted, followed or rewritten. A slice directory that is absent or a link is left.
 // A slice that cannot hold links is a Declined result, not an error; an error is a failed move.
 func Compose(slice *os.Root, sliceDir string, unified *os.Root, unifiedDir string, s ComposeSpec, o Options) (ComposeReport, error) {
-	c := &composer{m: &merger{rename: o.Rename, label: s.Label, dropIdentical: true}, spec: s, udir: unifiedDir, sdir: path.Clean(sliceDir), symlink: o.Symlink}
+	c := &composer{m: &merger{rename: o.Rename, label: s.Label, dropIdentical: true, dstDir: unifiedDir}, spec: s, udir: unifiedDir, sdir: path.Clean(sliceDir), symlink: o.Symlink}
 	if c.m.rename == nil {
 		c.m.rename = defaultRename
 	}

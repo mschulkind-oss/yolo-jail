@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"syscall"
@@ -455,5 +456,37 @@ func TestMergeSkipsALinkYoloLaidAndMovesAUserLink(t *testing.T) {
 	}
 	if linkTarget(t, dst, ".claude/notes") != "/elsewhere" || rep.Moved != 1 || rep.KeptBoth != 0 {
 		t.Fatalf("a user's link must still move as a link: moved %d, kept %d", rep.Moved, rep.KeptBoth)
+	}
+}
+
+// UHP-D28, red before the change: two links with equal targets were kept twice as
+// <name>.from-<label>; they are one entry, and a link with a different target still stays beside.
+func TestMergeTreatsLinksWithEqualTargetsAsOne(t *testing.T) {
+	dst, src := tree(t), tree(t)
+	put(t, dst, ".claude/keep", "k")
+	put(t, src, ".claude/keep", "k")
+	for _, base := range []string{dst, src} {
+		if err := os.Symlink("/elsewhere/history.jsonl", filepath.Join(base, ".claude/history.jsonl")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("/dst/other", filepath.Join(dst, ".claude/other")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/src/other", filepath.Join(src, ".claude/other")); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := Merge(open(t, dst), ".claude", Source{Label: "x", Root: open(t, src), Dirs: []string{".claude"}}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exists(dst, ".claude/history.jsonl.from-x") {
+		t.Fatal("two links with equal targets were kept twice")
+	}
+	if linkTarget(t, dst, ".claude/other.from-x") != "/src/other" || rep.KeptBoth != 1 {
+		t.Fatalf("a link with a different target must stay beside: %+v", rep)
+	}
+	if !reflect.DeepEqual(rep.KeptNames, []string{".claude/other.from-x"}) {
+		t.Fatalf("KeptNames = %v, want the real name", rep.KeptNames)
 	}
 }

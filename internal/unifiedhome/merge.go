@@ -70,7 +70,10 @@ type Report struct {
 	Moved    int // files and links that arrived in the destination, kept-both ones included
 	Skipped  int // regular files whose bytes the destination already held
 	KeptBoth int // arrivals that sit beside a different file as <name>.from-<label>
-	Left     []LeftEntry
+	// KeptNames are the real names of those arrivals, relative to the home, as the unified home spells them
+	// (".claude/history.jsonl.from-legacy").
+	KeptNames []string
+	Left      []LeftEntry
 }
 
 type merger struct {
@@ -200,7 +203,7 @@ func (m *merger) levelOnly(sfd, dfd int, rel string, only map[string]bool) {
 			dstE[j].ModTime = modTime(dfd, s.Name)
 		}
 	}
-	steps := PlanLevel(srcE, dstE, func(name string) bool { return sameBytes(sfd, dfd, name) }, m.label)
+	steps := PlanLevel(srcE, dstE, func(name string) bool { return sameEntry(sfd, dfd, name, kinds[name]) }, m.label)
 	for _, st := range steps {
 		p := path.Join(rel, st.Name)
 		switch st.Op {
@@ -229,14 +232,14 @@ func (m *merger) levelOnly(sfd, dfd int, rel string, only map[string]bool) {
 				m.fail(p, err)
 				continue
 			}
-			m.arrived(dfd, final, kinds[st.Name], final != st.Name)
+			m.arrived(dfd, rel, final, kinds[st.Name], final != st.Name)
 		case OpKeepBoth:
 			final, err := m.move(sfd, st.Name, dfd, st.Target, st.Target)
 			if err != nil {
 				m.fail(p, err)
 				continue
 			}
-			m.arrived(dfd, final, kinds[st.Name], true)
+			m.arrived(dfd, rel, final, kinds[st.Name], true)
 		case OpDisplace:
 			_, err := m.move(dfd, st.Name, dfd, st.Target, st.Target)
 			if err != nil {
@@ -254,7 +257,7 @@ func (m *merger) levelOnly(sfd, dfd int, rel string, only map[string]bool) {
 					continue
 				}
 			}
-			m.arrived(dfd, final, KindFile, true)
+			m.arrived(dfd, rel, final, KindFile, true)
 		case OpRecurse:
 			m.recurse(sfd, dfd, st.Name, p)
 		}
@@ -371,10 +374,12 @@ func holdsLeftovers(dir int, name string) bool {
 }
 
 // arrived counts one moved entry; a directory counts the files and links beneath it.
-func (m *merger) arrived(dfd int, name string, k Kind, both bool) {
+func (m *merger) arrived(dfd int, rel, name string, k Kind, both bool) {
 	m.rep.Moved += countLeaves(dfd, name, k)
 	if both {
 		m.rep.KeptBoth++
+		within := strings.TrimPrefix(strings.TrimPrefix(rel, m.base), "/")
+		m.rep.KeptNames = append(m.rep.KeptNames, path.Join(m.dstDir, within, name))
 	}
 }
 
@@ -520,6 +525,23 @@ func modTime(dir int, name string) (t time.Time) {
 }
 
 // sameBytes reports whether the regular files of that name in the two directories are identical.
+// sameEntry is sameBytes for a file and equal targets for a link; a link is read, never followed.
+func sameEntry(a, b int, name string, k Kind) bool {
+	if k != KindLink {
+		return sameBytes(a, b, name)
+	}
+	ta, tb := make([]byte, 4096), make([]byte, 4096)
+	na, err := unix.Readlinkat(a, name, ta)
+	if err != nil || na >= len(ta) {
+		return false
+	}
+	nb, err := unix.Readlinkat(b, name, tb)
+	if err != nil || nb >= len(tb) {
+		return false
+	}
+	return bytes.Equal(ta[:na], tb[:nb])
+}
+
 func sameBytes(a, b int, name string) bool {
 	fa, err := openFileAt(a, name)
 	if err != nil {
