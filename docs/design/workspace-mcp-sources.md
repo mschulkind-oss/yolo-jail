@@ -1,29 +1,32 @@
 ---
 title: "Which workspace MCP files reach an in-jail agent"
 date: 2026-09-22
-status: in-review
-stage: DESIGN
-next: "Rule OQ-WM1 — who wins when a workspace MCP file and the canonical mcp_servers table name the same server, and whether yolo says so"
+status: accepted
+stage: DECIDED
+next: "Implement pack-declared workspace_mcp_sources collision disclosure (WM-D1) across internal/packdecl, internal/packload, internal/cli/run, and packs/{claude,copilot,pi}/pack.toml, then fold the settled behavior into docs/reference/mcp-configuration.md"
 tags: [mcp, workspace, packs, copilot, claude, config, shadow]
-summary: "yolo does not try to keep a workspace's MCP config away from an in-jail agent — that config is the repo's or the user's own, and reaching the agent is the desired behavior. The /dev/null shadow over .vscode/mcp.json was removed on that basis on 2026-09-22. What is left is precedence: when a workspace file and yolo's canonical mcp_servers table name the same server, which one wins, and today the answer is whatever each vendor's merge order happens to be."
+summary: "yolo does not try to keep a workspace's MCP config away from an in-jail agent — that config is the repo's or the user's own, and reaching the agent is the desired behavior. The /dev/null shadow over .vscode/mcp.json was removed on that basis on 2026-09-22. Precedence on name collisions (OQ-WM1) is settled as designer decision WM-D1 (2026-12-03, reversible by the owner): each agent's vendor merge order stands, and yolo discloses any collision between canonical mcp_servers and a selected pack's declared workspace_mcp_sources on the launch stream."
 vantage:
   status-chip: true
 ---
 
 # Which workspace MCP files reach an in-jail agent
 
-**Status:** 2026-09-22 — one question open, [OQ-WM1](#OQ-WM1).
+**Status:** 2026-12-04 (audited at `d6c701973c5`).
 The removal in [§3](#3-the-removal-2026-09-22) is built and owes no ruling; the position it rests on is
 recorded in [`../plans/retired-decisions.md`](../plans/retired-decisions.md#a-jail-does-not-shadow-workspace-mcp-config).
+The one remaining question ([OQ-WM1](#OQ-WM1)) is settled 2026-12-03 as designer decision
+[WM-D1](#WM-D1) (reversible by the owner); the pack-declared collision disclosure is ready to build.
 
-**Needs your ruling:** [OQ-WM1](#OQ-WM1).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#decision-ledger)); [WM-D1](#WM-D1) is a designer decision that the owner may overturn.
 
 > **In short.** yolo composes one canonical MCP server table from the user's config and each pack
 > projects it into that agent's own file. A workspace may *also* carry MCP config — a committed
-> `.vscode/mcp.json`, a project `.mcp.json`, a devcontainer — and the agents that read those files
-> pick them up. **That is fine and intended.** The one thing nobody has ruled is what happens when
-> both name the same server, because right now the winner is decided by each vendor's merge order
-> and is never disclosed.
+> `.vscode/mcp.json`, a project `.mcp.json`, a devcontainer, `.pi/mcp.json` — and the agents that
+> read those files pick them up. **That is fine and intended.** When a workspace file and yolo's
+> canonical `mcp_servers` table name the same server, each agent's vendor merge order stands
+> (usually workspace wins), and yolo discloses the collision on the launch stream from
+> pack-declared `workspace_mcp_sources` ([WM-D1](#WM-D1)).
 
 **A sibling question with the same shape.** [§5](#5-what-this-does-not-propose) links
 [the workspace skills layer](../reference/agent-briefings.md#the-workspace-layer), which asks whether a repo's own *skills* may reach
@@ -69,7 +72,10 @@ MCP client reads `~/.pi/agent/mcp.json` and, only in a project pi trusts, the pr
 In a jail the pi pack sets `defaultProjectTrust: "always"`, so a repository's `.pi/mcp.json`
 reaches pi there, which is [§1](#1-the-position)'s position applied to a fifth file; yolo's own
 table goes to `~/.pi/agent/mcp.json` and never to the project file ([pi's MCP
-files](../reference/mcp-configuration.md#pis-mcp-files)).
+files](../reference/mcp-configuration.md#pis-mcp-files)). Shipped packs added after the 2026-09-22
+survey (`omp`, `muse-code`) have not been measured for project-scope MCP readers, which is one more
+reason collision disclosure in [§4](#4-precedence-and-collision-disclosure-wm-d1) is pack-declared
+rather than hardcoded in core.
 
 ## 3. The removal (2026-09-22)
 
@@ -91,40 +97,88 @@ Two mechanical costs, neither of them about isolation, made the removal a clear 
 matters: git would stage the empty blob, so an in-jail `git commit -a` would record an *emptied*
 config. The device node fails closed, which is the property to keep if this bind ever comes back.
 
-## 4. Open question: precedence
+## 4. Precedence and collision disclosure (`WM-D1`)
 
-<a id="OQ-WM1"></a>
+*Designer decision (2026-12-03, reversible by the owner), settling [OQ-WM1](#OQ-WM1).*
 
-### 💬 [OQ-WM1](#OQ-WM1) — When a workspace file and yolo's canonical table name the same server, who wins?
+**Precedence.** yolo imposes **no precedence rule of its own** between a workspace MCP file and the
+canonical `mcp_servers` table. Each agent's vendor merge order stands (for Copilot CLI `1.0.20`,
+`{...user, ...workspace}` so the workspace wins; each other agent decides by its own rule). yolo
+never shadows, rewrites, or strips a workspace MCP file ([§1](#1-the-position),
+[§3](#3-the-removal-2026-09-22)).
 
-**Stakes.** yolo regenerates each agent's MCP file from the canonical `mcp_servers` table every boot,
-so a user who declares `mcp_servers.foo` reasonably expects `foo` to be what the agent gets. A
-workspace file naming `foo` can override it, and nothing says so.
+**Disclosure.** Because silently losing a configured `mcp_servers.<name>` entry to a workspace file
+violates the project's standing *never silent* discipline
+([report tiers](../reference/report-tiers.md#principles), P4/P5), yolo discloses every name
+collision between the canonical table and a selected pack's workspace MCP files on the launch
+stream.
 
-**What actually happens today, per agent — and it is vendor-specific.** Copilot's merge is
-`{...user, ...workspace}` (installed `1.0.20`: `TP(t,e) = {mcpServers: {...t.mcpServers,
-...e.mcpServers}}`, applied user-then-workspace), so the **workspace wins** on a name collision. Any
-other agent with a project-scope file decides by its own rule. So the precedence is not yolo's to
-state today; it is each vendor's, and yolo neither knows nor reports it.
+### 4.1 Pack declaration (`workspace_mcp_sources`)
 
-**Why it is not simply "workspace wins, done".** Under [§1](#1-the-position)'s position the workspace
-winning is a defensible default — the repo is the user's choice for that workspace. But yolo is the
-sole author of the file it regenerates, and it has an existing rule for exactly this shape: a managed
-table yolo owns is regenerated wholesale, and an entry it does not declare is dropped *with a notice*
-(the `claude/config` `mcpServers` case, whose notice is the MCP-entry row of
-[the remedy contract](../reference/report-tiers.md#the-remedy-contract)).
-Silently losing to a workspace file is the same surprise the notice exists to prevent.
+Core does not know what an agent is and never hardcodes `.mcp.json`, `.vscode/mcp.json`,
+`.devcontainer/devcontainer.json`, or `.pi/mcp.json`. Instead, a pack declares the workspace MCP
+files its tool reads as a pack-wide top-level field on `packdecl.Manifest` (the same shape as
+`session_homes` and `advisory_min_versions`):
 
-<!-- vantage: question id=OQ-WM1 leaning="Workspace wins, and yolo discloses it: one line on the launch stream naming the server and the workspace file that overrode the canonical table's entry, with no precedence rule of yolo's own." -->
+```toml
+workspace_mcp_sources = [
+  { path = ".mcp.json", keys = ["/mcpServers"] },
+]
+```
 
-**Leaning.** Workspace wins, but yolo **discloses** when a workspace source overrides a server the
-canonical table named — one line on the launch stream, naming the server and the file. This is
-cheaper than a precedence rule and matches the project's standing *never silent* discipline; it also
-avoids core having to know any agent's merge order, which the pack system forbids.
+- **`path`** (required): workspace-relative POSIX path. Validation (`internal/packdecl`) refuses
+  empty paths, leading `/`, and `..` segments.
+- **`keys`** (required, non-empty): list of RFC 6901 JSON pointers (each starting with `/`) pointing
+  at the JSON object(s) in that file whose top-level keys are MCP server names.
 
-**Gate.** None yet — this is a ruling nobody has made, not blocked work.
+Initial declarations on shipped packs (matching [§2](#2-what-each-agent-reads-at-project-scope--measured)):
 
-**Answer.**
+| Pack | `workspace_mcp_sources` |
+| :--- | :--- |
+| `packs/claude/pack.toml` | `[{ path = ".mcp.json", keys = ["/mcpServers"] }]` |
+| `packs/copilot/pack.toml` | `[{ path = ".mcp.json", keys = ["/mcpServers"] }, { path = ".vscode/mcp.json", keys = ["/servers", "/mcpServers"] }, { path = ".devcontainer/devcontainer.json", keys = ["/customizations/vscode/mcp/servers"] }]` |
+| `packs/pi/pack.toml` | `[{ path = ".pi/mcp.json", keys = ["/mcpServers"] }]` |
+
+Other packs (`opencode`, `codex`, `agy`, `omp`, `muse-code`) declare none until a project-scope MCP
+reader is measured for them. Adding `workspace_mcp_sources` to shipped `packs/*/pack.toml` requires
+the corresponding guarded `knownReleaseBreaks` entry in `packs/releasedecode_test.go`
+(`TestShippedPacksDecodeUnderTheLastRelease`) until the next release carries the field.
+
+### 4.2 Detection, safety, and scope
+
+- **Where it runs:** host-side during fresh launch preparation for all four jail setups
+  (`podman-self`, `apple-container-self`, `seatbelt-self`, `seatbelt-yolo-account`) and for
+  `yolo host -- <agent>` when run from a workspace. It does **not** run on attach (attach does not
+  re-compose `mcp_servers`) and does **not** run in `yolo host apply` (no workspace).
+- **Canonical set:** active server names in the host-composed `mcp_servers` table
+  (`packload.ComposeMCPServers`, i.e., user `mcp_servers` merged over selected packs' `[[mcp]]`
+  entries, excluding `"off"`/`null` removals). When that set is empty or no selected pack declares
+  `workspace_mcp_sources`, nothing is read.
+- **Safe workspace reads:** each declared `path` is opened strictly inside the workspace root
+  without following symlinks (`os.Root` / `O_NOFOLLOW`, matching
+  [`workspaceskills.go`](../../internal/jailcontent/workspaceskills.go) and
+  [`no-symlink-guessing-principle.md`](../reference/no-symlink-guessing-principle.md)). Missing
+  files, symlinks, non-regular files, and files that fail to parse are skipped silently — a broken
+  or absent workspace file never refuses a launch.
+- **Parser:** `internal/json5`, because `.vscode/mcp.json` and `.devcontainer/devcontainer.json`
+  are JSONC files that commonly contain comments and trailing commas. Non-object values at a
+  declared pointer are ignored.
+
+### 4.3 Launch stream output
+
+- **Deduplication ([`report-tiers.md`](../reference/report-tiers.md#principles) P1):** collisions are deduplicated across selected packs by
+  `(path, server)` so selecting both `claude` and `copilot` discloses a colliding server in
+  `.mcp.json` once, not twice. Output is sorted by `path`, then `server`.
+- **Non-suppressible ([`report-tiers.md`](../reference/report-tiers.md#principles) P4):** emitted on the launch stream and teed to
+  `<workspace>/.yolo/logs/launch.log`.
+- **Format ([`message-style.md`](./message-style.md#decision-ledger) S4, S6):** one terse line naming the server, the workspace file, and
+  that vendor merge order applies, followed by the copy-pasteable command on its own indented line
+  with no backticks (and no `yolo:` prefix on the launch stream):
+
+```text
+mcp_servers.<name> also declared in <path>; the agent's own merge order applies (usually workspace wins).
+  yolo config set mcp_servers.<name> off
+```
 
 
 
@@ -161,7 +215,24 @@ a list that was never complete.
   fail the test). It reads the assembled argv and starts no container.
 - **MEASURED:** the [§2](#2-what-each-agent-reads-at-project-scope--measured) project-scope file sets,
   read out of the installed agent bundles named there.
-- **UNMEASURED:** the in-jail end-to-end outcome. `integration/isolation_test.go` was updated to assert
-  `.vscode/mcp.json` reads *through*, but the container-backed suite could not be run where this
-  landed (the image copy hit a full disk), so the mount-namespace half has not been observed running.
-  The next `just test` on a machine with room settles it.
+- **UNMEASURED:** the in-jail end-to-end outcome. `integration/isolation_test.go` asserts
+  `.vscode/mcp.json` reads *through*, but the container-backed suite could not be run where the
+  removal landed (the image copy hit a full disk), so the mount-namespace half has not been observed
+  running. The next `just test` on a machine with room settles it.
+- **UNBUILT:** [WM-D1](#WM-D1) (`workspace_mcp_sources` declaration and launch-stream collision
+  disclosure).
+
+---
+
+## Decision Ledger
+
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="WM-D1"></a><a id="OQ-WM1"></a>**WM-D1 ([OQ-WM1](#OQ-WM1))** | *Designer decision (2026-12-03, reversible by the owner).* **Vendor merge order stands (usually workspace wins), and yolo discloses every collision on the launch stream from pack-declared `workspace_mcp_sources`.** Each pack declares its workspace-relative JSON5/JSON files and RFC 6901 JSON pointers (`workspace_mcp_sources = [{ path = "...", keys = ["/..."] }]`) on `packdecl.Manifest`; host launch preparation reads them safely without following symlinks (`os.Root` / `O_NOFOLLOW`), intersects with active `ComposeMCPServers` entries, deduplicates by `(path, server)` across selected packs, and prints one non-suppressible disclosure line plus the `yolo config set mcp_servers.<name> off` remedy. Rejected alternatives: enforcing "canonical wins" by shadowing/rewriting workspace files (violates [§1](#1-the-position) and breaks git on tracked files); hardcoding workspace filenames in core (violates pack-system separation); silent vendor precedence (violates *never silent* in `report-tiers.md`). | 2026-12-03 | [§4](#4-precedence-and-collision-disclosure-wm-d1) | — |
+
+---
+
+## Open Questions
+
+None. Every filed question is settled in the [Decision Ledger](#decision-ledger) as a designer
+decision that the owner may overturn.

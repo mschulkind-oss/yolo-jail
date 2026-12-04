@@ -136,11 +136,17 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [the behavioral design](../design/toml-scoped-pack-imports.md) and
     [implemented reference](../reference/toml-scoped-pack-imports/README.md).
 
-15. [Workspace MCP files and workspace packs](../design/workspace-mcp-sources.md) — make repo `.mcp.json`
-    and [workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../reference/workspace-packs.md#decision-ledger)
-    work smoothly out of the box (keeping
+15. [Workspace MCP files (`WM-D1`)](../design/workspace-mcp-sources.md#decision-ledger) and
+    [workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../reference/workspace-packs.md#decision-ledger) —
+    make repo `.mcp.json` and workspace packs work smoothly out of the box (keeping
     [workspace Git skill imports](../reference/workspace-git-skills/README.md) separate), pairing team-pack
     defaults with `v0.22` brokered approval gates for external tools.
+    `workspace-mcp-sources.md` is `DECIDED` ([WM-D1](../design/workspace-mcp-sources.md#WM-D1), designer
+    decision settling [OQ-WM1](../design/workspace-mcp-sources.md#OQ-WM1), reversible by the owner): each
+    agent's vendor merge order stands and yolo discloses collisions between canonical `mcp_servers` and a
+    selected pack's declared `workspace_mcp_sources` on the launch stream; ready to build across
+    `internal/packdecl`, `internal/packload`, `internal/cli/run`, and `packs/{claude,copilot,pi}/pack.toml`,
+    then fold into [`../reference/mcp-configuration.md`](../reference/mcp-configuration.md).
 
 16. [Automatic store maintenance (`GC-D1`–`GC-D4`)](../design/automatic-store-gc.md#decision-ledger) — build
     [the companion plan](../design/automatic-store-gc-plan.md) (`t2`–`t7`, preserving
@@ -336,7 +342,7 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
     [its host-side twin](pack-host-management-plan.md#open-questions) (graduated stub), [the skills fan-out](BACKLOG.md#OQ-S4),
     [sharing a claimed generic name](../design/credential-sources-separation.md#OQ-ES6),
     [the pack-file conventions](../design/pack-conventions.md), [loophole env and guest fields](../design/loophole-packaging.md),
-    [workspace MCP files](../design/workspace-mcp-sources.md#OQ-WM1), [host apply's posture](../design/host-render-target.md),
+    [host apply's posture](../design/host-render-target.md),
     and [macos-user's stale home-root file](../reference/macos-user-home-tiers.md). Only closing a document:
     [pack telemetry](../reference/pack-system.md#oq-acp4), [AWS's key pair](../design/credential-sources-separation.md#OQ-ES8),
     [stateful-surface comments](BACKLOG.md#OQ-E4), and [the upstream mise issue](../design/jail-state-separation-design.md).
