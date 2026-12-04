@@ -81,11 +81,23 @@ func TestDeclaredExecutionContexts(t *testing.T) {
 		for i, typ := 0, reflect.TypeOf(CLIInput{}); i < typ.NumField(); i++ {
 			fields[typ.Field(i).Name] = true
 		}
-		for _, name := range []string{"Version", "Front", "Argv", "StdinSHA256", "Roots", "Facts"} {
+		// Execution carries the redacted output of the allowed call, for the post-execution
+		// extraction round; it is not a context or environment value.
+		for _, name := range []string{"Version", "Front", "Argv", "StdinSHA256", "Roots", "Facts", "Execution"} {
 			delete(fields, name)
 		}
 		if len(fields) != 0 {
 			t.Fatalf("the classifier's input gained fields %v: a context or environment value must never be among them", fields)
+		}
+		outFields := map[string]bool{}
+		for i, typ := 0, reflect.TypeOf(ExecutionOutput{}); i < typ.NumField(); i++ {
+			outFields[typ.Field(i).Name] = true
+		}
+		for _, name := range []string{"ExitCode", "Stdout", "Stderr", "Truncated"} {
+			delete(outFields, name)
+		}
+		if len(outFields) != 0 {
+			t.Fatalf("the execution output gained fields %v: a context or environment value must never be among them", outFields)
 		}
 		routedWriteBound(t)
 	})
