@@ -65,7 +65,7 @@
       "r-c4d7487187661e0ada4d61035723433a"
     ],
     "exit": 6,
-    "stderr": "yolo approve: open /home/dev/.local/share/yolo-jail/broker/github/scope/capture-github.json: no such file or directory. Next: deny it with `yolo approve <id> --deny`, or let it expire; if its jail still runs, restart it and have the agent re-run its command to file a new request.\n"
+    "stderr": "yolo approve: the launch that filed this request is gone, so the host can no longer confirm it. Next: deny it with `yolo approve <id> --deny`, or let it expire; if its jail still runs, restart it and have the agent re-run its command to file a new request.\n"
   },
   "evidence": [
     {

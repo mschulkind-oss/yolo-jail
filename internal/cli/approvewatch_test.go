@@ -201,7 +201,7 @@ func TestApproveStableExitCodes(t *testing.T) {
 	s.Revalidate = func(brokerstore.Request) (brokerstore.Policy, error) {
 		return brokerstore.Policy{}, errors.New("read scope file: no such file or directory")
 	}
-	if rc, msg := run(stale.ID); rc != approveExitNotConfirmed || strings.Contains(msg, "shorter --for") || !strings.Contains(msg, "Next: deny it") {
+	if rc, msg := run(stale.ID); rc != approveExitNotConfirmed || strings.Contains(msg, "shorter --for") || !strings.Contains(msg, "Next: deny it") || strings.Contains(msg, "scope file") || strings.Contains(msg, "no such file") {
 		t.Fatalf("not confirmed %d %q", rc, msg)
 	}
 	// The numbers are the contract a UI keys on.

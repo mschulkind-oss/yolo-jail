@@ -210,7 +210,12 @@ func approveFailure(err error, errs io.Writer) int {
 		fmt.Fprintf(errs, "yolo approve: %s.\n", termsafe.Visible(err.Error()))
 		return code
 	}
-	fmt.Fprintf(errs, "yolo approve: %s. Next: %s.\n", termsafe.Visible(err.Error()), next)
+	detail := err.Error()
+	if code == approveExitNotConfirmed && strings.Contains(detail, "no such file or directory") {
+		// The launch's scope file is gone; its path is an internal detail a toast must not carry.
+		detail = "the launch that filed this request is gone, so the host can no longer confirm it"
+	}
+	fmt.Fprintf(errs, "yolo approve: %s. Next: %s.\n", termsafe.Visible(detail), next)
 	return code
 }
 
