@@ -1002,8 +1002,17 @@ func (s *inheritedStaging) readRecord() (entrypoint.InheritedDeliveryRecord, boo
 	if _, err := dir.Lstat(name); os.IsNotExist(err) && s.legacyCname != "" {
 		_, _, name = s.recordLeafFor(s.legacyCname)
 	}
+	if _, err := dir.Lstat(name); os.IsNotExist(err) {
+		return s.readMovedRecords(dir)
+	}
+	return readSealedRecord(dir, name, s.euid)
+}
+
+// readSealedRecord reads one record file: only a regular, sealed 0444 file of euid's, opened
+// without following a link.
+func readSealedRecord(dir *os.Root, name string, euid int) (entrypoint.InheritedDeliveryRecord, bool) {
 	info, err := dir.Lstat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o444 || !inheritedFileOwnedBy(info, s.euid) {
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o444 || !inheritedFileOwnedBy(info, euid) {
 		return entrypoint.InheritedDeliveryRecord{}, false
 	}
 	f, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -1021,6 +1030,43 @@ func (s *inheritedStaging) readRecord() (entrypoint.InheritedDeliveryRecord, boo
 	}
 	r, err := entrypoint.ParseInheritedDeliveryRecord(data)
 	return r, err == nil
+}
+
+// readMovedRecords is the record of a MOVED workspace (UHP-D30; the Mac run of 2026-12-02, W-UH9).
+// The session name is a hash of the workspace's absolute path, so after the directory moves nothing
+// stands at this launch's name or the legacy one; the record the earlier launch wrote sits under the
+// old path's name. The record keys each digest by the home-relative destination and records no path,
+// so the union of the directory's other records, each read with the same sealed-0444-and-owned
+// checks, is asked the same question the own record would be: does the destination hold a file whose
+// digest was staged for it. The destination must still be sealed, owned as before and hash to a
+// listed digest (recordedInheritedDelivery), so a file yolo never staged is still refused. The
+// launch then writes its own record (recordInheritedDelivery), so this serves one launch.
+func (s *inheritedStaging) readMovedRecords(dir *os.Root) (entrypoint.InheritedDeliveryRecord, bool) {
+	d, err := dir.Open(".")
+	if err != nil {
+		return entrypoint.InheritedDeliveryRecord{}, false
+	}
+	names, err := d.Readdirnames(-1)
+	_ = d.Close()
+	if err != nil {
+		return entrypoint.InheritedDeliveryRecord{}, false
+	}
+	union := entrypoint.InheritedDeliveryRecord{Digests: map[string][]string{}}
+	found := false
+	for _, n := range names {
+		if !strings.HasSuffix(n, ".json") {
+			continue
+		}
+		r, ok := readSealedRecord(dir, n, s.euid)
+		if !ok {
+			continue
+		}
+		found = true
+		for rel, ds := range r.Digests {
+			union.Digests[rel] = append(union.Digests[rel], ds...)
+		}
+	}
+	return union, found
 }
 
 // writeRecord replaces the delivery record with r, sealed 0444: written beside it under a
