@@ -1,22 +1,25 @@
 ---
-title: "Plan: build slice 1 of the unified workspace home (container setups)"
+title: "Plan: build slices 1 and 3 to 5 of the unified workspace home, and fix what the 2026-12-02 Mac run found"
 date: 2026-11-24
 status: accepted
-stage: BUILT
-next: "Slice 1 is built (U1 to U8) and slice 2 is built and graduated into docs/reference/jail-home.md (UG1 to UG6); the Mac agent runs W-UH1, W-UH5 and W-UH6 against main"
-depends-on: []
+stage: DECIDED
+planning-actions: none
+next: "U1 to U8 (slice 1) are built; U9 to U15 fix the 2026-12-02 Mac findings and open the yolo-account gate, U16 builds the alias set after W-UH2 and W-UH3, U17 to U19 build workspace sets, U20 retires the old prose"
+depends-on:
+  - unified-workspace-home.md
 tags: [plan, setups, home, sessions, concurrency, migration]
-summary: "The build hand-off for slice 1 of the unified workspace home: a new package internal/unifiedhome holds the pure merge and the composition; paths names the unified home; the launch composes each container setup's slice, merges stranded homes at the commit point, takes the project lock on every container launch and refuses a second container setup. Eight units, each one commit, tests first; Mac witnesses W-UH1, W-UH5 and W-UH6 are owed to the owner's Mac agent."
+summary: "The build hand-off for the unified workspace home. U1 to U8 (slice 1, container setups) are built. U9 to U15 fix what the 2026-12-02 Mac run found and open the yolo-account gate; U16 is slice 3 (the alias set, after two Mac measurements); U17 to U19 are slice 4 (workspace sets); U20 retires the stale prose and graduates the design. Mac witnesses W-UH1, W-UH2, W-UH3, W-UH6 and re-runs are owed."
 vantage:
   status-chip: true
 ---
 
-# Plan: slice 1 of the unified workspace home
+# Plan: the unified workspace home, slices 1 and 3 to 5 and the Mac follow-ups
 
 **Status:** 2026-11-24. Completed against the tree, written against `dfaca2a56`.
 **Built:** 2026-11-27. U1 to U8 are done: U5 is `8bac7a046`, U6 `a5662a9fa`, U7 `08d8ef1a3`. Slice 1 ships; the guest
 slices of the design ([§14](unified-workspace-home.md#14-slices), slices 2 to 5) are unbuilt, and so is the Mac verification
 ([W-UH1, W-UH5, W-UH6](unified-workspace-home.md#mac-checks)).
+**Follow-ups:** 2026-12-04, written against `478b1fb21` from the [2026-12-02 Mac lab report](../lab-reports/2026-12-02-mac-unified-home-witnesses.md). U1 to U8 are landed and unchanged; U9 to U20 are open.
 **Design:** [`unified-workspace-home.md`](unified-workspace-home.md), slice 1 of
 [its slices](unified-workspace-home.md#14-slices): the pure merge, the unified home, composition for Podman and Apple
 Container, the stranded-home migration, the project lock for every fresh container launch, the two-container refusal
@@ -185,12 +188,22 @@ Decided while building U5:
 - **The jail exports `YOLO_ALLOW_MISSING_PROGRAMS=1`** and fails three `internal/cli` tests; run gates with it unset
   and `YOLO_NO_AUTO_IMAGE_REAP=1` for any integration run.
 
-## Tasks
+Decided for the follow-ups (U9 to U20):
 
-Build order: **U1** and **U2** are independent and touch disjoint files. **U3** is after U2. **U4** is independent of
-U1 to U3 but shares `legacyhome.go` with U5, so it lands first. **U5** is after U1, U2, U3 and U4. **U6** is after U5.
-**U7** is last and is the landing gate. Each unit is one commit and ends green. U1, U2 and U4 may run in parallel
-worktrees; land them serially.
+| ID | Decision | Why |
+| :--- | :--- | :--- |
+| <a id="UHP-D26"></a>UHP-D26 | The first launch of a fresh workspace composes no link for a directory the agent creates later, and no code changes: [§5.2](unified-workspace-home.md#52-composition-what-a-launch-does-to-its-own-slice)'s last bullet accepts that window ("a child an agent creates later stays real in the slice until the next launch adopts it"). W-UH1 and W-UH8 are corrected to launch twice before checking links (U15). | The lab report found a design-text error, not a code error; `PlanCompose` plans only names that exist at launch. |
+| <a id="UHP-D27"></a>UHP-D27 | `stayPaths` adds each selected pack's `session_homes` root (`Dir` of the declaration read through `internal/packdecl/sessionhome.go`, plus its `.yolo-sessions` directory) to the stay set, so a per-session tree is never merged. | [§4](unified-workspace-home.md) keeps pi's per-session tree per setup; `stayPaths` reads no `session_homes` declaration, so every switch merged it. |
+| <a id="UHP-D28"></a>UHP-D28 | A link yolo lays itself (the destination of a `per_jail_history` hook) joins the stay set, and the merge and `ComposeAdopt` treat two links whose targets are equal as one entry, as `e6dfd0ba4` already does for identical files. The merge line prints the actual `<name>.from-<label>` names, never the placeholder. | [§5.2](unified-workspace-home.md#52-composition-what-a-launch-does-to-its-own-slice) rule 5 and W-UH6 say a yolo-laid link stays per setup and an identical entry is not kept twice; the report saw `history.jsonl` kept twice. |
+| <a id="UHP-D29"></a>UHP-D29 | The guest's `history.jsonl` link is relative to its parent directory, like every other guest link ([UHG-D2](../reference/jail-home.md#UHG-D2)). | An absolute host-path link dangles after a workspace move (W-UH9). |
+| <a id="UHP-D30"></a>UHP-D30 | A moved guest workspace relaunches: the home-overlay ledger `.yolo-home-overlay-installed.json` (`internal/entrypoint/darwinoverlay.go`) and the slice's `.yolo/bin/launch/` launchers record no absolute workspace path that the preflight then compares, or the preflight tolerates the recorded old path. If the cause lies wholly outside this design's mechanism, U12 fixes only what W-UH9 needs and says so. | The report's refusal ("existing user file ... is in the way") is macOS-user's own preflight, not the unified home. |
+| <a id="UHP-D31"></a>UHP-D31 | W-UH4 passed in substance (report, W-UH4 section): the cross-user reads and writes and the move-and-link worked; its two failures were `YOLO_HOST_DIR` empty in the account's own command environment and the sandbox refusing `cat` to a redirected stdout, neither about the shared home. U14 therefore flips `unifiedHomeJoinsYoloAccount` after U13; W-UH10 is re-run at that commit expecting a link and no private-home line. | [UHG-D8](../reference/jail-home.md#UHG-D8) gates the account on W-UH4; this records the judgment so the flip is one commit. The owner may overrule by re-running W-UH4 first. |
+| <a id="UHP-D32"></a>UHP-D32 | The `workspace_sets` key (U17) is user-scope config only, shaped as `[workspace_sets.<name>]` with `workspaces = [...]` absolute paths. A project config's request for one goes through `yolo request`; only the user's own config grants. The store is `~/.local/share/yolo-jail/sets/<name>/`. | [UH-D12](unified-workspace-home.md#decision-ledger) rules the set a one-way join the user opts into; the key shape is an implementation choice. |
+| <a id="UHP-D33"></a>UHP-D33 | The pack key for a member's session children is `session_paths` (U18), a list of home-relative paths under the pack's state directories, composed to the set store the way `per_setup_state` is carved out. | One key, one meaning; the composition code already walks state directories. |
+
+## Landed tasks (slice 1, built 2026-11-27)
+
+U1 to U8 are landed and unchanged; they are kept for reference and are not open work. Build order was: **U1** and **U2** independent and disjoint; **U3** after U2; **U4** independent but sharing `legacyhome.go` with U5, so first; **U5** after U1 to U4; **U6** after U5; **U7** last and the landing gate.
 
 ### U1 — name the unified home
 
@@ -441,6 +454,147 @@ worktrees; land them serially.
 - **Gates:** `uvx vantage-check` on each file touched; `just done`.
 - **Commit:** `docs(design): record unified home slice 1 as built`
 
+## Tasks
+
+Open follow-ups from the [2026-12-02 Mac lab report](../lab-reports/2026-12-02-mac-unified-home-witnesses.md) and slices 3 to 5. Each is one commit, tests first, and ends green. U9 to U14 and U17 are independent and touch mostly disjoint files; land them serially.
+
+### Task u9: Session-home roots stay in the slice
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/unifyhome.go` (`stayPaths`), `internal/cli/run/unifyhome_test.go`
+- **Verify:** `go test -short -timeout 120s -run 'TestStayPathsKeepsSessionHomeRoots' ./internal/cli/run`
+- **Criteria:**
+  - **c1:** UHP-D27: with a pi-shaped fixture (`session_homes` `Dir` `.pi`) the stay set names `.pi/.yolo-sessions`, so a switch of setups leaves `.pi/.yolo-sessions/<id>/` in its slice. The test is red before the change and event-driven, with no agent session.
+- **Commit:** `fix(run): keep a pack's session homes out of the unified merge`
+
+### Task u10: Yolo-laid links are never merged, identical entries are not kept twice
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/unifyhome.go`, `internal/unifiedhome/merge.go`, `internal/unifiedhome/compose.go` and their tests
+- **Verify:** `go test -short -timeout 120s -run 'TestStayPathsKeepsHookLaidLinks|TestMergeTreatsLinksWithEqualTargetsAsOne|TestMergeLineNamesTheKeptTwiceFiles' ./internal/cli/run ./internal/unifiedhome`
+- **Criteria:**
+  - **c1:** UHP-D28: first check what `e6dfd0ba4` already covers (identical files in `ComposeAdopt`) and add only identical links and the `Merge` path, then the real names in the merge line. The three named tests are red on the base and green after, and the line contains no `<name>.from-<setup>` literal.
+- **Commit:** `fix(unifiedhome): leave yolo-laid links alone and keep identical links once`
+
+### Task u11: The guest's history link is relative
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `internal/entrypoint/packhooks.go` (the `per_jail_history` hook) and its test; the guest's composition in `internal/cli/run/unifyhome.go` if it lays the link
+- **Verify:** `go test -short -timeout 120s -run 'TestGuestHistoryLinkIsRelative' ./internal/entrypoint ./internal/cli/run`
+- **Criteria:**
+  - **c1:** UHP-D29: `TestGuestHistoryLinkIsRelative` creates the link in a temporary workspace, renames the workspace, and the link still resolves; red on the base. W-UH9's `history.jsonl` check is owed to the Mac.
+- **Commit:** `fix(entrypoint): lay the guest's history link relative`
+
+### Task u12: A moved guest workspace relaunches
+
+- **Seat:** build
+- **After:** u11
+- **Waits on questions:** none
+- **Scope:** `internal/entrypoint/darwinoverlay.go` and its test; the `.yolo/bin/launch/` launcher writer
+- **Verify:** `go test -short -timeout 120s -run 'TestOverlayLedgerSurvivesAWorkspaceMove' ./internal/entrypoint`
+- **Criteria:**
+  - **c1:** UHP-D30: install, rename the workspace, run the preflight; the test is red on the base with the report's refusal text and green after. If the cause is not in this design's mechanism, say so in the commit body and keep the change to what W-UH9 needs.
+- **Commit:** `fix(entrypoint): keep the home-overlay ledger valid after a workspace move`
+
+### Task u13: `YOLO_HOST_DIR` reaches the yolo account's command
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `internal/macosuser/runplan.go`, `internal/macosuser/testdata/runas_account_argvs.golden.json`
+- **Verify:** `go test -short -timeout 120s ./internal/macosuser`
+- **Criteria:**
+  - **c1:** The bootstrap environment sets `YOLO_HOST_DIR` but the account's own command environment did not carry it. Find where the run-as argv drops it and carry it; a case in the run-as argv golden test asserts the variable and is red on the base.
+- **Commit:** `fix(macosuser): pass YOLO_HOST_DIR to the account's command`
+
+### Task u14: Open the yolo-account gate
+
+- **Seat:** build
+- **After:** u13
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/unifyhome.go` (`unifiedHomeJoinsYoloAccount`), `internal/cli/run/guestunify_test.go`, `internal/cli/run/unifyhomewaiting.go` and its tests
+- **Verify:** `go test -short -timeout 120s -run 'TestYoloAccountJoinsTheUnifiedHome|Guest|Waiting' ./internal/cli/run`
+- **Criteria:**
+  - **c1:** UHP-D31: flip the gate to `true` in one commit. `TestYoloAccountJoinsTheUnifiedHome` is red while the gate is `false`, and the existing gated-line tests are updated to the open state. W-UH10 re-run at this commit is owed to the Mac.
+- **Commit:** `feat(run): the yolo account joins the unified workspace home`
+
+### Task u15: Design status and witness text
+
+- **Seat:** docs
+- **After:** u9, u10, u11, u12, u14
+- **Waits on questions:** none
+- **Scope:** `docs/design/unified-workspace-home.md` only; the design's owner makes this edit
+- **Verify:** `uvx vantage-check docs/design/unified-workspace-home.md`
+- **Criteria:**
+  - **c1:** Amend W-UH1 and W-UH8 to launch twice before checking links (UHP-D26); amend W-UH4 to the absolute-path form if U13 has not landed; record the 2026-12-02 results in the ledger's Built cells (UH-R1, and UH-D13 after U14); refresh `next`. The design's witnesses match the tree.
+- **Commit:** `docs(design): record the 2026-12-02 Mac results in the unified home design`
+
+### Task u16: Slice 3, the alias set
+
+- **Seat:** build
+- **After:** u11
+- **Waits on questions:**
+  - `docs/design/unified-workspace-home.md#mac-checks` ("W-UH2: how does each agent key a session by directory?") — no `seatbelt-self` home held sessions on 2026-11-24, so it is unmeasured; the owner's Mac agent measures it.
+  - `docs/design/unified-workspace-home.md#mac-checks` ("W-UH3: does an agent follow an alias to the workspace?") — the scheme core names only after measurement; the owner's Mac agent measures it.
+- **Scope:** `internal/packdecl` (the `cwd_keys` key), `internal/unifiedhome`, `internal/cli/run/unifyhome.go`
+- **Verify:** `go test -short -timeout 120s ./internal/packdecl ./internal/unifiedhome`
+- **Criteria:**
+  - **c1:** [§8](unified-workspace-home.md#8-the-guests-path-to-the-workspace), UH-D10 and [OQ-UH4](unified-workspace-home.md#OQ-UH4): the opt-in `cwd_keys` pack key and the guest's alias laying. Tests are written when W-UH2 and W-UH3 report; do not guess their answers.
+- **Commit:** `feat(run): lay the guest's session alias set`
+
+### Task u17: The `workspace_sets` key (slice 4)
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `internal/config/`, `internal/cli/config_ref.txt`, `internal/cli/`
+- **Verify:** `go test -short -timeout 120s -run 'WorkspaceSets|TestConfigRefTOMLSectionNamesTheVerbsTheCLIHas' ./internal/config ./internal/cli`
+- **Criteria:**
+  - **c1:** UHP-D32: project-scope `workspace_sets` is refused naming `yolo request`; user scope validates; `TestConfigRefTOMLSectionNamesTheVerbsTheCLIHas` stays green.
+- **Commit:** `feat(config): the user-scope workspace_sets key`
+
+### Task u18: Compose a set's session children
+
+- **Seat:** build
+- **After:** u17, u9
+- **Waits on questions:** none
+- **Scope:** `internal/packdecl` (`session_paths`), `internal/unifiedhome`, `internal/cli/run/unifyhome.go`
+- **Verify:** `go test -short -timeout 120s ./internal/packdecl ./internal/unifiedhome ./internal/cli/run`
+- **Criteria:**
+  - **c1:** UHP-D33 and [§11](unified-workspace-home.md#11-workspace-sets-a-later-slice): a member's session children are composed to the set store, with the one-way-join disclosure line printed before merging.
+  - **c2:** Tests first: composition to the set store, the disclosure line precedes the merge, and a call-site pin in the `TestLaunchCallsUnifyHome` style fails if the call is deleted.
+- **Commit:** `feat(run): compose workspace-set session paths`
+
+### Task u19: The host guard covers the set store
+
+- **Seat:** build
+- **After:** u18
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/unifiedhomehost_test.go`, `internal/unifiedhome/imports_test.go`, `integration/unifiedhome_test.go`
+- **Verify:** `go test -short -timeout 120s -run 'TestHostSetupNeverReachesTheUnifiedHome|TestHostRendererDoesNotImportTheComposition' ./internal/cli/run ./internal/unifiedhome`
+- **Criteria:**
+  - **c1:** The host guard (`TestHostSetupNeverReachesTheUnifiedHome` and its siblings) extends to the workspace-set store under yolo's data directory (UHP-D32) and fails if the host renderer imports the set store; the integration test that reads it is run.
+- **Commit:** `test(run): the host guard covers the workspace-set store`
+
+### Task u20: Retire the stale prose and graduate the design
+
+- **Seat:** docs
+- **After:** u15, u16, u19
+- **Waits on questions:**
+  - `docs/design/unified-workspace-home.md#mac-checks` ("W-UH2: how does each agent key a session by directory?") — graduation follows the last slice, which waits on it (see U16).
+  - `docs/design/unified-workspace-home.md#mac-checks` ("W-UH3: does an agent follow an alias to the workspace?") — same reason (see U16).
+- **Scope:** `docs/reference/jail-home.md`, `docs/reference/storage-and-config.md`, `docs/reference/macos-user-home-tiers.md`, `userguide/reference/settings-per-setup.md` (check which [§12](unified-workspace-home.md#12-rulings-this-amends) already rewrote), `docs/design/unified-workspace-home.md`, `docs/design/unified-workspace-home-plan.md`
+- **Verify:** `uvx vantage-check docs/reference/jail-home.md`
+- **Criteria:**
+  - **c1:** Rewrite the stale prose, graduate the design into `docs/reference/`, delete the design and this plan (git history is the archive) and repoint links, so no link into the deleted files remains.
+- **Commit:** `docs(reference): graduate the unified workspace home`
+
 ## Ships with
 
 - **Tests by level.** Unit: every case above, in `internal/unifiedhome`, `internal/paths`, `internal/packdecl`,
@@ -489,9 +643,9 @@ forward. Their commands and expected outputs are in [the design's Mac checks](un
 
 - **W-UH1** (sessions follow a switch, Apple Container to Podman): **owed.** Linux shadow: `TestALaunchComposesItsSliceAndASwitchKeepsTheSessions`.
 - **W-UH5** (the pairing rule, including the stopped Podman machine): **owed.** Linux shadow: `TestExclusionRule`.
-- **W-UH6** (the stranded home): **owed.** Linux shadow: `TestStrandedHomesMergeOnTheFirstQuiescedLaunch`.
+- **W-UH6** (the stranded home): **owed** (not run on 2026-12-02). Linux shadow: `TestStrandedHomesMergeOnTheFirstQuiescedLaunch`.
 
-W-UH2, W-UH3 and W-UH4 belong to slices 2 and 3 and do not gate this slice.
+W-UH2 and W-UH3 are owed before U16 can be written. After their tasks land, re-runs are owed for W-UH1 and W-UH8 (U15's launch-twice text), W-UH9 (U11, U12) and W-UH10 (U14). W-UH4, W-UH5, W-UH7 passed on 2026-12-02, with W-UH4 in substance (UHP-D31).
 
 ## Don't
 
