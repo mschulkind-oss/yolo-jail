@@ -219,3 +219,9 @@ The whole cache directory is bind-mounted into the container as one unit, and po
 
 The one exception is `cache/images`, which only the host reads, so symlinking it is safe. Nothing else in the cache is.
 
+### Relocating `.yolo`
+
+You cannot relocate `<project>/.yolo` (or its per-setup home directories) with a symbolic link. Because a jail can write `/workspace/.yolo`, yolo cannot tell a symlink you created from one a jail left behind, so it refuses to launch with no override.
+
+For large downloads and build caches, use `cache_relocations` above instead of moving `.yolo`. If you still want `<project>/.yolo` itself on another disk on Linux, use a bind mount (`sudo mount --bind /other-disk/project-yolo /path/to/project/.yolo` or an `/etc/fstab` entry): a mountpoint appears as a regular directory rather than a symlink, so yolo accepts it. macOS has no built-in bind mount, so relocating `.yolo` itself is not supported there short of moving the project directory.
+

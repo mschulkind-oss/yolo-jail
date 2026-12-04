@@ -330,7 +330,7 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
 53. Calls left at one decision each, each with its facts and a leaning:
     [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3),
     [array-append pinning](BACKLOG.md#E5),
-    [the pack system's other calls](../reference/pack-system.md), [relocating `.yolo` by a link](../reference/jail-home.md#OQ-JH1), [where the workspace layer's links are
+    [the pack system's other calls](../reference/pack-system.md), [where the workspace layer's links are
     ignored](../reference/agent-briefings.md),
     [the suite's remaining lever](test-suite-speed.md#OQ-TS4), [whether integration sharding gets a local recipe](test-suite-speed.md#OQ-TS5),
     [the AWS doorway's fetched host half](../design/host-notch-services.md#OQ-HS5),

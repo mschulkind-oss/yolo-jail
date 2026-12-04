@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: current
 verified: 2026-10-01
 verified_commit: d4e435a3
 covers:
@@ -49,15 +49,17 @@ covers:
   - internal/entrypoint/scripts.go
   - internal/entrypoint/packhooks.go
 tags: [home, mounts, overlays, storage, entrypoint, path]
-stage: DESIGN
-next: "Rule OQ-JH1, whether a user may relocate .yolo or .yolo/home with a symbolic link: options (a) keep the refusal and document a bind mount, (b) accept a link whose target is recorded host-side, (c) a YOLO_ALLOW_* hatch; leaning (a)"
+stage: CURRENT
+next: "Re-verify the prose against named setups and unified-home"
 summary: "How /home/agent is composed: a per-jail read-only skeleton, per-workspace writable overlays punched through it, staged :ro content on top, and files the entrypoint regenerates into the overlays on every boot. Covers the mount stack, the write rules that keep bind mounts alive, PATH, what is shared at which scope, the storage classes the briefing tells every agent about and the durable dir, and how the three backends differ."
 ---
 
 # The jail home — how `/home/agent` is composed
 
-**Status:** verified 2026-10-01 against `d4e435a3`, the whole doc. One question is open,
-[`OQ-JH1`](#OQ-JH1), on relocating `.yolo` with a symbolic link. The whole-document
+**Status:** verified 2026-10-01 against `d4e435a3`, the whole doc. [`OQ-JH1`](#OQ-JH1) (relocating
+`.yolo` with a symbolic link) is settled 2026-12-04 as designer decision [`JH-D1`](#JH-D1)
+(reversible by the owner): keep the refusal and document a Linux bind mount as the way to relocate
+`.yolo` itself. The whole-document
 verification stamp above is unchanged; three parts were reconciled separately against
 `8e65f3444` on 2026-10-16, when the designs that built them graduated here: the
 [per-jail home skeleton](#why-the-home-root-is-a-read-only-skeleton-with-symlink-hatches), the
@@ -1367,7 +1369,8 @@ clears a link the jail left, and, for a directory the user moved there on purpos
 `rm` and `mv` that move it back, since `rm` alone would leave the next launch an empty directory.
 There is no override: a link there is indistinguishable from one a jail planted, and it would
 carry every write below it, and every bind source under it, wherever it points
-([`OQ-JH1`](#OQ-JH1) is the open question about a user who relocated the directory on purpose).
+([`JH-D1`](#JH-D1) / [`OQ-JH1`](#OQ-JH1); on Linux, a bind mount relocates the directory without
+triggering the refusal, since a mountpoint `Lstat`s as a directory).
 
 **Converted call sites.** `prepareWsState` opens one root on the overlay and does everything
 beneath it: the bind sources (`preparePodmanBindSources`), Apple Container's pack dirs, the
@@ -1517,34 +1520,33 @@ overlay can plant one in between. The launch lock rules out a second jail of thi
 whose own workspace contains this one is the remaining writer. Closing that needs bind sources
 podman opens by descriptor, which it does not offer.
 
-<a id="oq-jh1-background"></a>**Background to [`OQ-JH1`](#OQ-JH1), below.** Two facts added 2026-09-30, when this was triaged and left open. A bind mount is not free: on
+<a id="oq-jh1-background"></a>**Background to [`OQ-JH1`](#OQ-JH1), below.** Two facts added 2026-09-30, when this was triaged: a bind mount is not free — on
 Linux it needs root (a `sudo mount --bind` or an `/etc/fstab` line), and macOS has no bind mount
 without a third-party filesystem such as bindfs, so under (a) a Mac user has no supported way to
-move the directory short of moving the whole workspace. And (c) runs against the standing rule
+move `.yolo` itself short of moving the whole workspace. And (c) runs against the standing rule
 that an escape hatch is for a broken user configuration, never for yolo's own safety check, which
-leaves (a) or (b) as the real choice.
+left (a) or (b) as the real choice.
 
-- 💬 <a id="OQ-JH1"></a>**[`OQ-JH1`](#OQ-JH1) — may a user relocate `.yolo` or `.yolo/home` with a symbolic link?** The launch now
-  refuses one, with no override, because it cannot tell a link the user made from one a jail made.
-  A user who moved the overlay to another disk that way (the machine-store directories are
-  routinely large) is refused on the next launch. Options:
-
-  - (a) keep the refusal and document a bind
-    mount as the way to relocate, since a mountpoint `Lstat`s as a directory;
-  - (b) accept a link whose
-    target is recorded host-side, outside every jail-writable directory, as the user's;
-  - (c) add a
-    `YOLO_ALLOW_*` hatch.
-
-  Two facts added 2026-09-30 bear on (a) and (c): [the background above](#oq-jh1-background).
-
-  <!-- vantage: question id=OQ-JH1 leaning="(a): keep the refusal and document a bind mount as the way to relocate. A hatch would be for yolo's own safety check rather than a broken config, and (b) adds a host-side record for a layout nothing documents." -->
-
-  _Leaning:_ **(a)**, keep the refusal and document a bind mount as the way to relocate. A hatch
-  would be for yolo's own safety check rather than a broken config, and (b) adds a host-side
-  record for a layout nothing documents.
-
-  **Answer:**
+- <a id="OQ-JH1"></a>**[`OQ-JH1`](#OQ-JH1) — may a user relocate `.yolo` or `.yolo/home` with a symbolic link?**
+  **Settled 2026-12-04 as [`JH-D1`](#JH-D1)** *(designer decision, reversible by the owner)*.
+  - **Chosen — (a):** keep the unconditional refusal (`linkedWorkspaceState`, `refuseLinkedState`,
+    `openStateRoot`, `setupStateRoot`) with no override, and document a Linux bind mount
+    (`mount --bind` / `/etc/fstab`) as the way to relocate `.yolo` itself
+    ([`userguide/guides/storage.md`](../../userguide/guides/storage.md#relocating-yolo)), since a
+    mountpoint `Lstat`s as a directory. On macOS, relocating `.yolo` itself is not supported short
+    of moving the workspace; the large-disk cases are served without root on both platforms by
+    `cache_relocations` (machine caches) and [`storage-tiers.md`](../design/storage-tiers.md)
+    (workspace build trees and `.yolo/durable/<sub>`, which explicitly excludes `.yolo` and its
+    home). This aligns with the [no-symlink-guessing principle](no-symlink-guessing-principle.md)
+    (security link checks are never softened) and with `paths.WorkspaceScopeBreach` (no
+    `YOLO_ALLOW_*` hatch).
+  - **Rejected — (b):** accepting a link whose target is recorded host-side adds a host-side link
+    registry for an undocumented layout nobody asked for, duplicates `cache_relocations` and
+    `storage-tiers` for the wrong directory, and leaves podman's pathname-based bind resolution
+    exposed to a TOCTOU swap.
+  - **Rejected — (c):** adding a `YOLO_ALLOW_*` hatch violates the standing rule that an escape
+    hatch is for a broken user configuration or environment, never for yolo's own containment
+    check.
 
 ## Lifecycle
 
@@ -1835,3 +1837,4 @@ Forward-facing rulings a maintainer would otherwise undo, with their original id
 | <a id="UHG-D13"></a>`UHG-D13` | A link's depth is the component count of `sliceDir` plus the walked path beneath it; `Compose` refuses an absolute or unclean `FromSliceRoot`; a `LinkForm` with both or neither field set recognizes nothing; laid links are read whole with `readlinkat` | Fixes the exact matching boundary for `UHG-D1` and `UHG-D2` without changing any ruling. |
 | <a id="UHG-D14"></a>`UHG-D14` | `recordKeyedSession` releases the project lock with a `defer`; the gated account's launch line runs before any other `unifyHome` check; `sliceStateRel`'s runtime branch is tagged `parity: HonoredBy` | Ensures a failed record write still releases the lock and keeps the gated account's disclosure unconditional. |
 | <a id="UHG-D15"></a>`UHG-D15` | The guest arm's `o.unifyHome` call sits directly after `commitHome` in `run.go`, and the three `TestMacosUser...` integration cases skip off macOS | Pins the host-side write order and leaves Seatbelt execution to the macOS nightly. |
+| <a id="JH-D1"></a>`JH-D1` ([`OQ-JH1`](#OQ-JH1)) | *Designer decision (2026-12-04, reversible by the owner).* **Option (a) — keep the unconditional refusal of a symlink at `.yolo`, `.yolo/home`, or a per-setup home path, with no override, and document a Linux bind mount as the way to relocate `.yolo` itself.** | The jail can write `/workspace/.yolo`, so the host launcher cannot distinguish a user-created link from one a jail planted; following it redirects host writes and podman bind sources outside the workspace. A mountpoint `Lstat`s as a directory, so a Linux bind mount works with no yolo changes. The large-disk use cases are already served without root on Linux and macOS by `cache_relocations` and [`storage-tiers.md`](../design/storage-tiers.md). Rejected: **(b)** (host-side link registry) adds state and UX for an undocumented layout and leaves podman's pathname-based bind resolution open to a TOCTOU swap; **(c)** (`YOLO_ALLOW_*` hatch) would weaken yolo's own containment check rather than a user config error. |
