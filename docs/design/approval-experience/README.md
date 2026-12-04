@@ -427,3 +427,7 @@ The delivered slices are not completion of the entire constellation. Native Mac 
 proof need their appropriate runtime environments; mutation needs the outstanding owner choice as
 well as tests; comprehensive history needs an agreed host interface. Independent Linux, queue and
 service engineering remains possible alongside those waits.
+
+## Scoped broker policy overlap
+
+An asking read, or a mix with one, now files one request whose digest binds the read subjects, and a request, history entry or wait hint is a non-authoritative view of it: `brokerstore` stays the one authority. A `never` refusal files no request and offers no approval. Approve summaries naming the read, candidate subjects and context name are specified in [Scoped broker policy](../scoped-broker-policy.md), which is not graduated; this README claims no more than the built CLI and HTTP fronts.

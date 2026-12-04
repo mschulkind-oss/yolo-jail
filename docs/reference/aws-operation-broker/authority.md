@@ -130,3 +130,7 @@ Removed-source history may be displayed as deny-only inventory. It is neither an
 active request nor compatibility. The permanent caller
 `TestAWSNeverConsultsRetiredSourceRequestsOrAnswers` pins no old execution, replay
 or spending without deleting or hiding historical records.
+
+## Scoped broker policy (partially built)
+
+[Scoped broker policy](../../design/scoped-broker-policy.md) is not graduated; this section records only what ships. A user `never` ceiling is read for the `aws` source like any other ceiling: `never = ["all.put_objects"]` refuses that one cell even when `always` names `all`, and the refusal offers no approval. A standing `read` grant is still what admits an S3 or CE read; a legacy `always = ["read"]` call keeps its request digest because a read that runs is not an approval subject, and an asking read files one request that binds its subject. Scope rows, `[scopes]` metadata and declared contexts are inspection and editing vocabulary here; they do not widen what a root covers. `aws-auth` and the AWS credential-bypass report are unchanged, and the report stays a report, not a routine warning. Witness: `TestScopedBrokerNeverCeilingRefusesOneCellThroughTheRealFront` (`integration/scoped_broker_policy_test.go`, fake host `aws`, Linux podman only).

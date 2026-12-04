@@ -131,3 +131,7 @@ probe is required for Linux graduation.
 | Stdin cap | 3 MiB; CE adds no stdin row | `internal/callbroker`, CLI front |
 | Canonical CE suffix | `--output json --no-paginate` | `internal/awsclassify`, `classifyCE` |
 | Execution identity | Pinned host `aws`, cwd `/` | `internal/callbroker`, `pinCLI` |
+
+## Declared execution contexts (partially built)
+
+The statement above that the host environment is one environment holds for a declaration with no `context` block, which never reads user config. The `aws` declaration now carries one (`profile` becomes `AWS_PROFILE`, the three static credential names are unset, `route_anchors = ["s3://"]`). The CLI front selects one context per call from the host user config, binds its identity into the request digest and re-selects it before a read's dispatch; a broken matched context fails with no retry in the default one. Declared lookups, the HTTP front's contexts and a published routing snapshot (production routing rereads user config per call) are not built. See [Scoped broker policy](../../design/scoped-broker-policy.md), which stays a design. Fake-executable coverage: `integration/scoped_broker_policy_test.go`.
