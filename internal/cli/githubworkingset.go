@@ -27,7 +27,12 @@ const githubUsage = `usage: yolo github working-set
 
 On the host: list the PRs and issues the agent may write to unasked, with how each entered
 (created under a grant, or handed over by your plain ` + "`yolo approve r-<id>`" + `), or take one out.
-An item also leaves when it merges or closes; nothing expires.`
+An item also leaves when it merges or closes; nothing expires.
+
+Examples:
+  yolo github working-set
+  yolo github working-set remove 42
+  yolo github working-set remove org/repo#42`
 
 // workingSetItem parses "<n>", "#<n>" or "<owner>/<repo>#<n>" (GW-D65): repo is "" for a bare number.
 var workingSetItemRE = regexp.MustCompile(`^(?:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))?#?([0-9]+)$`)
