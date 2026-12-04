@@ -110,6 +110,34 @@ func TestHostSetupNeverReachesTheUnifiedHome(t *testing.T) {
 	}
 }
 
+// TestHostSetupNeverReachesTheSetStore (UHP-D32): even in a workspace the user's config puts in a
+// set, a host setup (and the yolo account while its gate is closed) neither creates nor writes the
+// set store under yolo's data directory.
+func TestHostSetupNeverReachesTheSetStore(t *testing.T) {
+	for _, s := range setup.BuiltIns() {
+		if !(s.Kind() == setup.KindHost || (isYoloAccountSetup(s) && !unifiedHomeJoinsYoloAccount)) {
+			continue
+		}
+		t.Run(s.Name, func(t *testing.T) {
+			f := newUnifyFixture(t, s.Name)
+			joinSet(t, "work")
+			slice := f.o.homeDir()
+			putUnify(t, slice, ".claude/projects/-w/w.jsonl", "session")
+			before := walkEntries(t, slice)
+			f.o.unifyHome(jsonx.NewOrderedMap(), slice, sessionSetPacks(t), "podman")
+			if _, err := os.Lstat(paths.WorkspaceSetStore("work")); err == nil {
+				t.Errorf("%s made the set store %s", s.Name, paths.WorkspaceSetStore("work"))
+			}
+			if _, err := os.Lstat(filepath.Dir(paths.WorkspaceSetStore("work"))); err == nil {
+				t.Errorf("%s made the sets directory", s.Name)
+			}
+			if after := walkEntries(t, slice); strings.Join(after, "\n") != strings.Join(before, "\n") {
+				t.Errorf("%s changed its slice: %v -> %v", s.Name, before, after)
+			}
+		})
+	}
+}
+
 // TestLaunchCallsUnifyHome pins the call sites no unit harness reaches: the callers of unifyHome in
 // the package's non-test code are exactly runContainer once and Run once, so deleting either call
 // (which no callee test notices) fails here. Run's call sits in the macos-user arm after commitHome

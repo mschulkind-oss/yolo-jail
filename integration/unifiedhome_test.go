@@ -168,3 +168,19 @@ func TestUnifiedHomeLaunchMergesStrandedHomes(t *testing.T) {
 		t.Errorf("the launch did not say what it merged exactly once:\n%s", r.combined())
 	}
 }
+
+// TestUnifiedHomeLaunchOutsideASetLeavesTheSetStoreAlone (UHP-D32): a podman-self launch in a
+// workspace no `workspace_sets` entry names composes its own unified home and never creates a
+// store for a set it is not in.
+func TestUnifiedHomeLaunchOutsideASetLeavesTheSetStoreAlone(t *testing.T) {
+	requireUnifiedHomeRuntime(t)
+	dir := t.TempDir()
+	const name = "yolo-integration-no-such-set"
+	store := paths.WorkspaceSetStore(name)
+	if r := unifiedHomeLaunch(t, dir, "true"); r.rc != 0 {
+		t.Fatalf("launch failed: %s", r.stderr)
+	}
+	if _, err := os.Lstat(store); err == nil {
+		t.Errorf("a launch outside any set made %s", store)
+	}
+}

@@ -1,6 +1,7 @@
 package unifiedhome
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
@@ -97,5 +98,89 @@ func TestHostRendererDoesNotImportTheComposition(t *testing.T) {
 				t.Errorf("%s imports internal/unifiedhome: the host render must not compose a unified home", f)
 			}
 		}
+	}
+}
+
+// setStoreIdents are the spellings through which code reaches the workspace-set store (UHP-D32):
+// the path function and the launch's join of a workspace to its set.
+var setStoreIdents = map[string]bool{"WorkspaceSetStore": true, "joinWorkspaceSet": true, "workspaceSetFor": true}
+
+// reachesSetStore lists the selector or call spellings of the set store in the given Go files.
+func reachesSetStore(t *testing.T, files []string) []string {
+	t.Helper()
+	var out []string
+	for _, f := range files {
+		af, err := parser.ParseFile(token.NewFileSet(), f, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", f, err)
+		}
+		ast.Inspect(af, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.SelectorExpr:
+				if setStoreIdents[x.Sel.Name] {
+					out = append(out, f+": "+x.Sel.Name)
+				}
+			case *ast.CallExpr:
+				if id, ok := x.Fun.(*ast.Ident); ok && setStoreIdents[id.Name] {
+					out = append(out, f+": "+id.Name)
+				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// TestHostRendererDoesNotReachTheSetStore (UHP-D32): the workspace-set store lives under yolo's data
+// directory and is joined only by a launch. The host renderer (internal/render, followed through
+// every package it imports in this module) and the host-apply files must not name it.
+func TestHostRendererDoesNotReachTheSetStore(t *testing.T) {
+	root := filepath.Join("..", "..")
+	seen := map[string]bool{}
+	scanned := 0
+	var walk func(pkg string)
+	walk = func(pkg string) {
+		if seen[pkg] {
+			return
+		}
+		seen[pkg] = true
+		files := sourceFiles(t, filepath.Join(root, strings.TrimPrefix(pkg, modulePath)))
+		scanned += len(files)
+		for _, hit := range reachesSetStore(t, files) {
+			t.Errorf("the host renderer reaches the workspace-set store (%s): %s", pkg, hit)
+		}
+		for _, imp := range importsOf(t, files) {
+			if strings.HasPrefix(imp, modulePath) {
+				walk(imp)
+			}
+		}
+	}
+	walk(modulePath + "internal/render")
+	if scanned == 0 {
+		t.Fatal("the guard scanned nothing")
+	}
+
+	var apply []string
+	for _, f := range sourceFiles(t, filepath.Join(root, "internal", "cli")) {
+		if base := filepath.Base(f); base == "apply.go" || strings.HasPrefix(base, "applyhost") {
+			apply = append(apply, f)
+		}
+	}
+	if len(apply) < 2 {
+		t.Fatalf("found %d host-apply files under internal/cli; the guard would pass over nothing", len(apply))
+	}
+	for _, hit := range reachesSetStore(t, apply) {
+		t.Errorf("a host-apply file reaches the workspace-set store: %s", hit)
+	}
+}
+
+// TestSetStoreGuardSeesASpelling proves the scan fails on a file that names the store.
+func TestSetStoreGuardSeesASpelling(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "x.go")
+	if err := os.WriteFile(f, []byte("package x\nimport \"p\"\nvar _ = p.WorkspaceSetStore(\"a\")\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := reachesSetStore(t, []string{f}); len(got) != 1 {
+		t.Fatalf("scan found %v, want one hit", got)
 	}
 }
