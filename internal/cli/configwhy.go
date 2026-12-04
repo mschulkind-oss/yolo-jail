@@ -394,6 +394,9 @@ func configWhyDefault(cfg *jsonx.OrderedMap, sources *config.Sources, steps []co
 			}
 		}
 	}
+	if line := configWhyGitHubCell(steps, keys, present); line != "" {
+		return line
+	}
 	if present {
 		if locations := sources.Locations("config." + configWhyPath(steps)); len(locations) > 1 {
 			switch configWhyValueOf(cfg, steps).(type) {
@@ -507,4 +510,53 @@ func configWhyNamedRequestCommand(alias, source, capability string) string {
 func configWhyValueOf(cfg *jsonx.OrderedMap, steps []configdoc.Step) any {
 	value, _ := configWhyValue(cfg, steps)
 	return value
+}
+
+// configWhyGitHubCell reports the shipped default of one GitHub write cell, for
+// requests.github.<table>.<cell> and repos.<alias>.requests.github.<table>.<cell>
+// (docs/design/github-write-scopes.md GW-D42): a cell the broker declares true for its table ships
+// true and runs unasked; any other ships absent, so it asks unless configured or the ceiling's
+// always covers it. "" when the key is not such a cell.
+func configWhyGitHubCell(steps []configdoc.Step, keys []string, present bool) string {
+	var alias, table, cell string
+	switch {
+	case len(keys) == 4 && keys[0] == "requests" && keys[1] == "github":
+		table, cell = keys[2], keys[3]
+	case len(keys) == 6 && keys[0] == "repos" && keys[2] == "requests" && keys[3] == "github":
+		alias, table, cell = keys[1], keys[4], keys[5]
+	default:
+		return ""
+	}
+	brokers, _, err := allowSelectedBrokers()
+	if err != nil {
+		return ""
+	}
+	for _, b := range brokers {
+		if b.Brokered.Source != "github" {
+			continue
+		}
+		if _, _, ok := brokerCellPath(b, table+"."+cell); !ok {
+			continue
+		}
+		shipped := false
+		for _, c := range b.Brokered.Cells {
+			if c.Name == cell && c.Default[table] == true {
+				shipped = true
+			}
+		}
+		verb := "yolo request github " + table + "." + cell
+		if alias != "" {
+			verb = "yolo request repos." + alias + ".github " + table + "." + cell
+		}
+		switch {
+		case shipped && present:
+			return "without it, the shipped default applies: true (runs unasked); set it with `" + verb + " --ask` to make it ask"
+		case shipped:
+			return "shipped default: true (runs unasked); change it with `" + verb + " --ask`"
+		case present:
+			return "without it, the cell ships absent: it asks unless the ceiling's always covers it"
+		}
+		return "shipped default: absent (asks unless configured or the ceiling's always covers it); set it with `" + verb + "`"
+	}
+	return ""
 }

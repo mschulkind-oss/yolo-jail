@@ -50,3 +50,41 @@ func TestConfigWhyNamesTheReposTableForTheRetiredKey(t *testing.T) {
 		}
 	}
 }
+
+// GW-D42: config why reports each GitHub write cell's shipped default, at the top level and under
+// a repos table, and names the request verb that sets an unset one.
+func TestConfigWhyReportsGitHubCellShippedDefaults(t *testing.T) {
+	newNamedVerbFixture(t, "", "")
+	for _, cell := range []string{"comment_prs", "comment_issues", "edit_prs", "edit_issues"} {
+		for key, verb := range map[string]string{
+			"requests.github.working_set." + cell:             "yolo request github working_set." + cell,
+			"repos.infra.requests.github.working_set." + cell: "yolo request repos.infra.github working_set." + cell,
+		} {
+			rc, out, errs := captureStd(t, func() int { return registry["config"]([]string{"config", "why", key}) })
+			if rc != 0 || !strings.Contains(out, "shipped default: true") || !strings.Contains(out, verb) {
+				t.Fatalf("config why %s rc=%d stdout=%q stderr=%q", key, rc, out, errs)
+			}
+		}
+	}
+	for _, table := range []string{"working_set", "all"} {
+		for _, cell := range []string{"approve_prs", "merge_prs"} {
+			checkAbsentCell(t, table, cell)
+		}
+	}
+	for _, cell := range []string{"comment_prs", "edit_issues"} {
+		checkAbsentCell(t, "all", cell)
+	}
+}
+
+func checkAbsentCell(t *testing.T, table, cell string) {
+	t.Helper()
+	for key, verb := range map[string]string{
+		"requests.github." + table + "." + cell:             "yolo request github " + table + "." + cell,
+		"repos.infra.requests.github." + table + "." + cell: "yolo request repos.infra.github " + table + "." + cell,
+	} {
+		rc, out, errs := captureStd(t, func() int { return registry["config"]([]string{"config", "why", key}) })
+		if rc != 0 || !strings.Contains(out, "shipped default: absent") || !strings.Contains(out, verb) || strings.Contains(out, "shipped default: true") {
+			t.Fatalf("config why %s rc=%d stdout=%q stderr=%q", key, rc, out, errs)
+		}
+	}
+}

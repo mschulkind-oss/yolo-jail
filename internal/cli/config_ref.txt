@@ -150,6 +150,17 @@
     [bold]yolo request <source> <capability> [resource][/bold], which writes the project's
     file, runs `yolo check`, and names the host step (`yolo config apply`).
 
+  [bold]requests.github.working_set[/bold] / [bold]requests.github.all[/bold] — (tables, [bold]WORKSPACE SCOPE[/bold]): the GitHub
+    write cells: comment_prs, comment_issues, edit_prs, edit_issues, approve_prs, merge_prs, each
+    true (runs unasked) or "ask".  `working_set` covers the PRs and issues the agent created or was
+    handed; `all` covers every item in the repository.  Shipped defaults (GW-D42): working_set.
+    comment_prs, comment_issues, edit_prs and edit_issues ship true; working_set.approve_prs and
+    merge_prs, and every all.* cell, ship absent, so they ask unless configured or your `allow`
+    ceiling's always covers them.  `[repos.<name>.requests.github.working_set]` and
+    `[repos.<name>.requests.github.all]` set the same cells for one repository.  Set one with
+    `yolo request github <table>.<cell>` (or `yolo request repos.<alias>.github <table>.<cell>`);
+    `yolo config why requests.github.<table>.<cell>` reports the shipped default.
+
   [bold]repos[/bold] — (table, [bold]WORKSPACE SCOPE[/bold]; your user config's `[repos.<name>]` of the same name sets its
     ceiling): one repository under a short name: `[repos.infra]` `repo = "github.com/acme/infra"` (or
     `github.com/acme/*` for a pattern), and `[repos.infra.requests.github]` `runs = ["ci.yml"]` asks within
