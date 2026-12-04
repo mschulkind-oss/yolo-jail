@@ -12,33 +12,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.22.0] - 2026-12-04
 
-GitHub writes now use per-repository write cells and working sets, packs can declare custom CLI brokers with CircleCI support, and approval prompts show clearer context while cleaning up notifications cleanly.
+You can now grant fine-grained GitHub write permissions instead of all-or-nothing access, packs can ship their own brokered CLI tools including CircleCI, and approval prompts explain what an agent is about to do in plain language.
 
 ### Added
 
-**Control GitHub writes with cells and working sets.** Ask for or grant specific GitHub write permissions per repository using `yolo request` and `yolo allow`, and inspect effective defaults with `yolo config why` and `yolo github --help`. Timed approvals cover the approved cell on its item, and you can hand an item into a workspace's working set by request. Every launch and approval prompt discloses the active write cells.
+**Grant fine-grained GitHub write permissions.** Choose which GitHub write actions an agent can run without asking—such as opening pull requests or issues, updating ones the agent opened, starting named workflows, or approving held workflow runs—using `yolo request` and `yolo allow`. Every other write, including merges, still asks you first. Timed approvals stay limited to the same action on that issue or pull request, you can grant the agent access to an existing issue or pull request on request, and `yolo config why` and `yolo github --help` show your active permissions. See [GitHub Without a Token in the Jail](userguide/guides/github.md).
 
-**Declare custom CLI brokers in packs, including CircleCI.** Packs can ship brokered CLI integrations that classify commands, track newly created resources in the working set across sources, and refuse unrecognized verbs explicitly. The CircleCI broker classifies the full CLI verb matrix with rooted lookups and explicit refusals.
+**Ship brokered CLI tools in packs, including CircleCI.** Packs can declare custom host-brokered CLI tools that inspect each command before running it, track resources the agent created across tools, and refuse unrecognized commands. The `circleci` pack uses this broker to check every CircleCI CLI command and ask before sensitive actions.
 
-**Inspect scoped broker policies in one place.** `yolo config why`, `yolo check`, and `yolo approve` now display scoped broker rules and resolve approval snapshots atomically against the live policy.
+**Inspect broker permissions in one place.** `yolo config why`, `yolo check`, and `yolo approve` now show effective broker permissions across your user and project configs and apply approved changes atomically.
 
-**Track patched-fork and local-clone equivalence.** `yolo pack status` now reports when a built pack lags behind its branch tip, and yolo recognizes patch-equivalent diverged patch branches and local clones. Patched-fork builds automatically rebuild when their patch series or branch tip moves.
+**See when patched or local packs fall behind.** `yolo pack status` reports when a built pack lags behind its branch tip, and yolo detects when a diverged patch branch or local clone carries the same patches. Patched forks rebuild automatically when their patches or branch tip change.
 
-**Deliver agent-addressed packs to `agy` and promote list edits cleanly.** Packs can target `agy` directly with clear warnings for foreign parent layouts, `yolo config promote` now lifts list additions and removals, and host drop pruning withdraws inserted config-list entries.
+**Warn when a pack writes into another pack's state folder and promote list edits cleanly.** `yolo pack lint`, `yolo check`, launch pre-flight, and `yolo host apply` now warn when a pack delivers files directly into an unselected pack's state directory and name the target slot to use instead (including a new `agents` slot on `agy`). `yolo config promote` also now carries over list additions and removals cleanly.
 
 ### Changed
 
-- **Approval prompts describe broker actions in plain terms.** Broker approval requests now spell out comment bodies, workflow run approvals, new branches, and ride-along refs instead of raw payloads.
-- **Native approval notifications close when a notifier exits early.** When a notification helper is killed, yolo closes the posted desktop notification by ID so stale alerts do not linger.
-- **Refusal messages keep internal scope-file paths private.** Unconfirmable approval refusals no longer expose internal scope-file paths.
+- **Approval prompts spell out what the agent will do.** Broker approval prompts now show comment text, workflow run approvals, new branch names, and any extra pushed branches or tags instead of raw command payloads.
+- **Desktop approval notifications close when a helper exits early.** If a notification helper is killed, yolo dismisses the desktop notification by ID so stale prompts do not stay on screen.
+- **Approval refusals hide internal state paths.** Unconfirmable approval errors no longer print internal config-tracking file paths.
 
 ### Fixed
 
-- Unified workspace home keeps session-home roots in each home slice when switching setups, leaves yolo-laid links intact, and avoids keeping duplicate identical links.
-- Apple Container launches re-copy agent briefings on attach so attached sessions see current briefings.
-- Patched-fork capture builds stamp fork keys on completion so subsequent launches reuse the built artifact.
-- Sandbox Lua hooks no longer leak Go pointer addresses through `tostring` or `string.format`.
-- The `claude-fzf` example gates its script delivery on the `claude` pack being selected.
+- Unified workspace home preserves session directories when switching setups, leaves yolo-managed links intact, and avoids duplicating identical links.
+- Apple Container launches refresh agent briefings when you attach to a running jail.
+- Patched-fork builds record their build metadata on completion so later launches reuse the built result instead of rebuilding.
+- Sandbox Lua hooks no longer expose Go memory addresses through `tostring` or `string.format`.
+- The `claude-fzf` example delivers its helper script only when the `claude` pack is selected.
 
 ## [0.21.0] - 2026-12-03
 
