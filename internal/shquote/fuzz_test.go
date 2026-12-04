@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// FuzzQuoteJoin keeps Quote and Join infallible (FZ-D3 in docs/design/tcb-fuzzing.md):
+// FuzzQuoteJoin keeps Quote and Join infallible (FZ-D3 in docs/reference/tcb-fuzzing.md):
 // neither returns an error or panics on any input. For NUL-free arguments an independent
 // POSIX tokenizer, written here and sharing nothing with the package, parses Join(args) back
 // to args byte for byte. For arguments holding a NUL the shell cannot carry the byte, so the

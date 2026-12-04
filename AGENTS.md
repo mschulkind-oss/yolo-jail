@@ -395,7 +395,7 @@ Five rules ([design §3](docs/design/security-audit-and-operating-principles.md#
    `TestThePtraceGrantRidesOnAPrivateUserAndPidNamespace`); the check is the
    [Testing](#testing) rule on call sites.
 3. **Fuzz every untrusted parser.** Checked-in `testdata/fuzz/` seeds replay under `just check-ci`;
-   the plan is [`tcb-fuzzing.md`](docs/design/tcb-fuzzing.md).
+   the reference is [`tcb-fuzzing.md`](docs/reference/tcb-fuzzing.md).
 4. **No silent security posture drift.** A refusal, `YOLO_ALLOW_*` hatch, capability flag or host
    crossing stays loud and non-suppressible; a TCB guard gains no silent bypass
    (`TestTheLaunchHasNoQuietFlag`).
@@ -442,6 +442,7 @@ Five rules ([design §3](docs/design/security-audit-and-operating-principles.md#
 | Disk footprint: the housekeeping slot, offered reclaim, `yolo stores`, host-cache aliasing | [`disk-footprint.md`](docs/reference/disk-footprint.md) |
 | In-jail nix roots: translated roots, the root watcher, `yolo nix-roots` | [`in-jail-nix-roots.md`](docs/reference/in-jail-nix-roots.md) |
 | Cgroup delegate security model | [`security-shim.md`](docs/reference/security-shim.md) |
+| TCB fuzzing: targets, invariants, `just fuzz`, nightly CI, crash workflow | [`tcb-fuzzing.md`](docs/reference/tcb-fuzzing.md) |
 | macOS backends | [`macos.md`](userguide/guides/macos.md) |
 | macos-user nix integration, disabled-feature surface | [`macos-user-nix-and-features.md`](docs/reference/macos-user-nix-and-features.md) |
 | The standing macOS direction | [`macos-no-vm-direction.md`](docs/reference/macos-no-vm-direction.md) |

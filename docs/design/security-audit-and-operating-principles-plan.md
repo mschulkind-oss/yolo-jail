@@ -40,11 +40,10 @@ Checked at `45fd1e409`:
 - No `SECURITY.md`, `userguide/guides/security-and-threat-model.md` or
   `docs/reference/security-audit-v025.md` exists. `README.md` links the organization's
   `SECURITY.md`.
-- **[`tcb-fuzzing.md`](tcb-fuzzing.md) is DECIDED but unbuilt:** there is no `scripts/run-fuzz.py`,
-  no `fuzz` recipe and no `fuzz-nightly.yml`. The four existing fuzz targets are in
-  `internal/ghbroker`, `internal/gitproto`, `internal/callbroker` and `internal/json5`. This does
-  not block Task `fuzzers`: plain `go test` already replays `testdata/fuzz/` seeds, and the
-  nightly discovery arrives when tcb-fuzzing's Phase 1 lands (see that task).
+- **[`tcb-fuzzing.md`](../reference/tcb-fuzzing.md) is now graduated to a reference** (at the
+  time this plan was written it was DECIDED/unbuilt, before `scripts/run-fuzz.py`, `just fuzz`,
+  and `.github/workflows/fuzz-nightly.yml` landed): plain `go test` replays `testdata/fuzz/` seeds
+  and `scripts/run-fuzz.py` discovers these targets automatically.
 - `DenyDefaultProfile`, `regexPathStr` and `closingDenies` (`internal/macosuser/seatbeltdeny.go`),
   `sbplStr` (`internal/macosuser/macosuser.go`), and `ParseRequest`, `ValidateCgroupName` and
   `ParseMemoryValue` (`internal/cgd/cgd.go`) exist and carry no build tag.
@@ -141,9 +140,9 @@ Checked at `45fd1e409`:
   - **c4:** `python3 scripts/tmp-leak-gate.py go test -short -timeout 120s ./internal/macosuser ./internal/cgd` passes, and a `-fuzztime=10s` smoke run of each target under `scripts/tmp-leak-gate.py` finds nothing.
   - **c5:** Any crasher found while writing the targets is fixed with its input kept as a seed, and the commit carries a `TCB-Audit:` trailer.
 
-When [`tcb-fuzzing.md`](tcb-fuzzing.md)'s Phase 1 lands its shared runner and nightly workflow,
-these targets are discovered by its `go test -list '^Fuzz'` scan with no edit here; until then
-`go test` replays their seeds on every `just check-ci`.
+With [`tcb-fuzzing.md`](../reference/tcb-fuzzing.md)'s shared runner and nightly workflow in place,
+these targets are discovered by its `go test -list '^Fuzz'` scan with no edit here, and `go test`
+replays their seeds on every `just check-ci`.
 
 ### Task breakout: live-jail adversarial breakout suites on Linux and macOS (S5)
 

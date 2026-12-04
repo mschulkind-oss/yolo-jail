@@ -10,7 +10,7 @@ vantage:
 
 # Roadmap
 
-**Reconciled:** 2026-12-03.
+**Reconciled:** 2026-12-04.
 
 This page owns the order in which open work is taken up, and why. Document order is priority order — both for
 Vantage and for `tillr`. Each linked document owns its own state, next step, and gates; read it before starting,
@@ -33,9 +33,12 @@ fuzzing on the Trusted Computing Base (TCB) immediately.
    ([`OQ-R34`](../design/v0.22-request-rulings.md#OQ-R34)) and closing or scoping convergent pack `files` retirement
    ([`OQ-R25`](../design/v0.22-request-rulings.md#OQ-R25)).
 
-2. [TCB fuzzing — property-based testing of untrusted inputs and security classifiers](../design/tcb-fuzzing.md) —
-   owner high-priority addition (2026-12-03): expand Go `testing.F` fuzzing across broker classifiers,
-   confinement/quoting, and untrusted workspace/pack TOML parsers, with checked-in corpora and nightly CI.
+2. [TCB fuzzing — property-based testing of untrusted inputs and security classifiers (`FZ-D1`–`FZ-D3`)](../reference/tcb-fuzzing.md) —
+   built and graduated to a reference (2026-12-04): all Phase 1 and Phase 2 `testing.F` harnesses across
+   brokers, confinement/shell quoting, untrusted TOML/pack/loophole parsers, loopback HTTP/wire-bridge/approval
+   parsers, and platform confinement (`cgd`, `macosuser`) carry checked-in `testdata/fuzz/` corpora replayed by
+   `just test-fast`, with `scripts/run-fuzz.py`, `just fuzz`, and `.github/workflows/fuzz-nightly.yml` in the
+   tree and leak-free; watching `fuzz-nightly.yml` run in CI once remains [unverified](../reference/tcb-fuzzing.md#unverified).
 
 3. [Slots and contributions (`OQ-D1`–`OQ-D5`, `SC-D1`–`SC-D7`)](../reference/pack-system.md#slots-and-contributions) —
    built and graduated into [the pack-system reference](../reference/pack-system.md#slots-and-contributions)
