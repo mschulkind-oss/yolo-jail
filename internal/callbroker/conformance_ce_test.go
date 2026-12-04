@@ -37,3 +37,23 @@ func TestConformanceCEClassificationsAndCoreChains(t *testing.T) {
 		t.Fatal("classification had effects or asked for CE approval")
 	}
 }
+
+// A workspace with no ce:// root is inert for Cost Explorer: the same read is refused before
+// any request or upstream call, and a write-shaped ce verb is never classified.
+func TestConformanceCEInertWithoutRootAndUnsupportedVerb(t *testing.T) {
+	f := newS3E2E(t)
+	classifier := f.h.classifier
+	classifier.Roots = []string{s3Root}
+	for _, argv := range [][]string{
+		{"ce", "get-tags", "--time-period", cePeriod},
+		{"ce", "create-anomaly-monitor"},
+	} {
+		answer, err := classifier.ClassifyCLI(context.Background(), argv, nil, nil)
+		if err != nil || answer.Refused == nil || answer.Classification != nil || answer.Refused.NextStep == "" {
+			t.Fatalf("%v: answer=%+v err=%v", argv, answer, err)
+		}
+	}
+	if f.requests() != 0 || len(f.pending()) != 0 || conformanceCounts(t, f.store, f.server.Writes()) != (kit.Counts{}) {
+		t.Fatal("refusal had effects")
+	}
+}

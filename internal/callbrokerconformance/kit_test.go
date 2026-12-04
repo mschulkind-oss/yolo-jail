@@ -183,3 +183,85 @@ func TestCheckStepsRunsInOrder(t *testing.T) {
 		t.Fatalf("err=%v order=%v", err, order)
 	}
 }
+
+// fakeSource is a minimal state machine honoring the common lifecycle; breakReplay keeps a
+// spent approval alive, which CheckLifecycle must catch at the replay.
+type fakeSource struct {
+	writes      int
+	pending     map[string]bool
+	grant       string
+	uses        int
+	breakReplay bool
+}
+
+func (f *fakeSource) counts() Counts {
+	return Counts{Writes: f.writes, Pending: len(f.pending), GrantUses: f.uses}
+}
+
+func (f *fakeSource) call(_ context.Context, op string, c Call) (Observation, error) {
+	key := string(c.Stdin)
+	covered := f.grant != "" && f.grant == key
+	switch {
+	case len(c.Argv) > 0 && c.Argv[0] == "read":
+		return Observation{Verdict: "runs", Output: "data", Counts: f.counts()}, nil
+	case covered && op == "act":
+		f.writes++
+		f.uses = 0
+		if !f.breakReplay {
+			f.grant = ""
+		}
+		return Observation{Verdict: "runs", Counts: f.counts()}, nil
+	case covered:
+		return Observation{Verdict: "runs", Counts: f.counts()}, nil
+	}
+	if op != "evaluate" {
+		f.pending[key] = true
+	}
+	return Observation{Verdict: "asks", Counts: f.counts()}, nil
+}
+
+func TestCheckLifecycleCatchesASpentApprovalThatRunsAgain(t *testing.T) {
+	for _, broken := range []bool{false, true} {
+		f := &fakeSource{breakReplay: broken, pending: map[string]bool{}}
+		a := Adapter{
+			Call: f.call, Read: Call{Argv: []string{"read"}}, Write: Call{Argv: []string{"write"}, Stdin: []byte("hello\n")}, ReadOutput: "data",
+			Approve: func(context.Context) (Observation, error) {
+				delete(f.pending, "hello\n")
+				f.grant, f.uses = "hello\n", 1
+				return Observation{Verdict: "approved", Counts: f.counts()}, nil
+			},
+		}
+		err := CheckLifecycle(context.Background(), a)
+		if broken && (err == nil || !strings.Contains(err.Error(), "replay")) {
+			t.Fatalf("a replayed approval was accepted: %v", err)
+		}
+		if !broken && err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := CheckLifecycle(context.Background(), Adapter{}); err == nil {
+		t.Fatal("an empty adapter was accepted")
+	}
+}
+
+func TestCheckRefusalsRequiresRefusedVerdictAndUnchangedState(t *testing.T) {
+	call := func(verdict string, counts Counts, out string) func(context.Context, Call) (Observation, error) {
+		return func(context.Context, Call) (Observation, error) {
+			return Observation{Verdict: verdict, Counts: counts, Output: out}, nil
+		}
+	}
+	row := []Refusal{{Name: "sync", Call: Call{Argv: []string{"sync"}}, Contains: []string{"next"}, Excludes: []string{"secret"}}}
+	if err := CheckRefusals(context.Background(), call("refused", Counts{}, "use next"), Counts{}, row); err != nil {
+		t.Fatal(err)
+	}
+	for name, fn := range map[string]func(context.Context, Call) (Observation, error){
+		"asked":   call("asks", Counts{}, "use next"),
+		"filed":   call("refused", Counts{Pending: 1}, "use next"),
+		"no next": call("refused", Counts{}, "nope"),
+		"leaked":  call("refused", Counts{}, "next secret"),
+	} {
+		if err := CheckRefusals(context.Background(), fn, Counts{}, row); err == nil {
+			t.Fatalf("%s was accepted", name)
+		}
+	}
+}

@@ -109,21 +109,7 @@ func conformancePending(t *testing.T, store *brokerstore.Store) string {
 
 func checkConformanceLifecycle(t *testing.T, a conformanceAdapter) {
 	t.Helper()
-	changed := kit.Call{Argv: a.write.Argv, Stdin: []byte("different\n")}
-	steps := []kit.Step{}
-	add := func(name, op string, call kit.Call, verdict string, counts kit.Counts, contains ...string) {
-		steps = append(steps, kit.Step{Name: name, Run: func(ctx context.Context) (kit.Observation, error) { return a.call(ctx, op, call) }, WantVerdict: verdict, WantCounts: counts, OutputContains: contains, OutputExcludes: a.secrets})
-	}
-	add("read act", "act", a.read, "runs", kit.Counts{}, a.readOutput)
-	add("write evaluate", "evaluate", a.write, "asks", kit.Counts{})
-	add("ask", "ask", a.write, "asks", kit.Counts{Pending: 1})
-	add("duplicate ask", "ask", a.write, "asks", kit.Counts{Pending: 1})
-	steps = append(steps, kit.Step{Name: "host approve", Run: a.approve, WantVerdict: "approved", WantCounts: kit.Counts{GrantUses: 1}, OutputExcludes: a.secrets})
-	add("approved evaluate", "evaluate", a.write, "runs", kit.Counts{GrantUses: 1})
-	add("changed stdin", "act", changed, "asks", kit.Counts{Pending: 1, GrantUses: 1})
-	add("exact act", "act", a.write, "runs", kit.Counts{Writes: 1, Pending: 1})
-	add("replay", "act", a.write, "asks", kit.Counts{Writes: 1, Pending: 2})
-	if err := kit.CheckSteps(context.Background(), steps); err != nil {
+	if err := kit.CheckLifecycle(context.Background(), kit.Adapter{Call: a.call, Approve: a.approve, Read: a.read, Write: a.write, ReadOutput: a.readOutput, Secrets: a.secrets}); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -143,6 +143,65 @@ func CheckSteps(ctx context.Context, steps []Step) error {
 	return nil
 }
 
+// Adapter is one source's observable surface for the common lifecycle: Call drives the
+// evaluate, ask and act operations and reports the counts the source's own state shows;
+// Approve is the host's Allow once decision on the one pending request.
+type Adapter struct {
+	Call        func(context.Context, string, Call) (Observation, error)
+	Approve     func(context.Context) (Observation, error)
+	Read, Write Call
+	ReadOutput  string
+	Secrets     []string
+}
+
+// LifecycleSteps is the state script every source passes: a read runs without state, a write
+// asks once however often it is asked, a host approval is one use, changed input asks again,
+// the exact approved call runs once and a replay asks anew.
+func LifecycleSteps(a Adapter) []Step {
+	changed := Call{Argv: a.Write.Argv, Stdin: []byte("different\n")}
+	var steps []Step
+	add := func(name, op string, call Call, verdict string, counts Counts, contains ...string) {
+		steps = append(steps, Step{Name: name, Run: func(ctx context.Context) (Observation, error) { return a.Call(ctx, op, call) }, WantVerdict: verdict, WantCounts: counts, OutputContains: contains, OutputExcludes: a.Secrets})
+	}
+	add("read act", "act", a.Read, "runs", Counts{}, a.ReadOutput)
+	add("write evaluate", "evaluate", a.Write, "asks", Counts{})
+	add("ask", "ask", a.Write, "asks", Counts{Pending: 1})
+	add("duplicate ask", "ask", a.Write, "asks", Counts{Pending: 1})
+	steps = append(steps, Step{Name: "host approve", Run: a.Approve, WantVerdict: "approved", WantCounts: Counts{GrantUses: 1}, OutputExcludes: a.Secrets})
+	add("approved evaluate", "evaluate", a.Write, "runs", Counts{GrantUses: 1})
+	add("changed stdin", "act", changed, "asks", Counts{Pending: 1, GrantUses: 1})
+	add("exact act", "act", a.Write, "runs", Counts{Writes: 1, Pending: 1})
+	add("replay", "act", a.Write, "asks", Counts{Writes: 1, Pending: 2})
+	return steps
+}
+
+// CheckLifecycle runs LifecycleSteps.
+func CheckLifecycle(ctx context.Context, a Adapter) error {
+	if a.Call == nil || a.Approve == nil || len(a.Write.Argv) == 0 || len(a.Read.Argv) == 0 {
+		return fmt.Errorf("lifecycle adapter: call, approve, read and write are all required")
+	}
+	return CheckSteps(ctx, LifecycleSteps(a))
+}
+
+// Refusal is a call a source must refuse before any effect: the refused verdict, unchanged
+// counts and output naming the reason and the next step.
+type Refusal struct {
+	Name     string
+	Call     Call
+	Contains []string
+	Excludes []string
+}
+
+// CheckRefusals runs each refusal against call and requires the state to stay at want.
+func CheckRefusals(ctx context.Context, call func(context.Context, Call) (Observation, error), want Counts, rows []Refusal) error {
+	steps := make([]Step, 0, len(rows))
+	for _, r := range rows {
+		r := r
+		steps = append(steps, Step{Name: r.Name, Run: func(ctx context.Context) (Observation, error) { return call(ctx, r.Call) }, WantVerdict: "refused", WantCounts: want, OutputContains: r.Contains, OutputExcludes: r.Excludes})
+	}
+	return CheckSteps(ctx, steps)
+}
+
 // JSON numbers are compared exactly, without float64 rounding or spelling differences.
 func jsonValue(raw json.RawMessage) (any, error) {
 	if !json.Valid(raw) {
