@@ -69,8 +69,14 @@ func TestApproveGitHubForCLI(t *testing.T) {
 
 	// A lasting entry a human added before --add was removed: the store keeps it, as it kept
 	// every such answer, and the CLI still lists and revokes it.
+	// A comment's answer is cell-keyed and never joins the working set for good (GW-D10), so
+	// the store refuses --add for it; the lasting entry is written as it was before the removal.
 	legacy := file("pr", "comment", "12", "--body", "x")
-	if _, err := s.DecideWorking(legacy.ID, brokerstore.Decision{Add: true}); err != nil {
+	if _, err := s.DecideWorking(legacy.ID, brokerstore.Decision{Add: true}); err == nil {
+		t.Fatal("--add was accepted for a cell-keyed comment answer")
+	}
+	if _, _, err := s.AddWorking(brokerstore.WorkingEntry{Workspace: "/fixture", Repo: "github.com/o/r",
+		Kind: brokerstore.WorkingPR, Resource: "#12", By: "human"}); err != nil {
 		t.Fatal(err)
 	}
 	e, ok, err := s.LiveWorkingKind("/fixture", "github.com/o/r", "#12", brokerstore.WorkingPR)
@@ -86,7 +92,7 @@ func TestApproveGitHubForCLI(t *testing.T) {
 		t.Fatalf("--for session: rc %d %q", rc, errs)
 	}
 	rc, out, errs = run(merge.ID, "--for", "15m")
-	if rc != 0 || !strings.Contains(out, "Allowed "+merge.ID+": merges of o/r#12, unasked, for a while.") || !strings.Contains(out, "every jail of /fixture") {
+	if rc != 0 || !strings.Contains(out, "Allowed "+merge.ID+": merge_prs on o/r#12, unasked, for a while.") || !strings.Contains(out, "every jail of /fixture") {
 		t.Fatalf("--for on a merge: rc %d\n%s%s", rc, out, errs)
 	}
 	if _, gs, err := s.List(); err != nil || len(gs) != 0 {
@@ -102,7 +108,7 @@ func TestApproveGitHubForCLI(t *testing.T) {
 	// The listing shows both entries as the git source's do.
 	rc, out, _ = run()
 	if rc != 0 || !strings.Contains(out, e.ID+"  working set  github") || !strings.Contains(out, "pr #12") ||
-		!strings.Contains(out, "merge #12") || !strings.Contains(out, "allowed until ") {
+		!strings.Contains(out, "cell:merge_prs #12") || !strings.Contains(out, "allowed until ") {
 		t.Fatalf("listing: rc %d\n%s", rc, out)
 	}
 
