@@ -94,7 +94,7 @@ var commandHelp = []struct{ name, blurb string }{
 	// line is what a new user scanning `yolo --help` needs to land on. It says "agent
 	// config", not "add an agent" — a pack cannot install an agent yet (see packUsage),
 	// and a blurb promising otherwise sends people down a path that does not exist.
-	{"pack", "Add shared skills and agent config via packs: 'pack --help', 'ls', 'install'"},
+	{"pack", "Select packs for agent config and skills: 'pack add <name>', 'remove <name>', 'ls'; 'pack --help' for the rest"},
 	{"skills", "Import third-party Git skills through this workspace's approved Git broker"},
 	{"capture", "Record a vendor installer's output once per machine, for reuse by every jail"},
 	// In-jail only, and the blurb says so: the programs it reports on live in a
@@ -111,6 +111,23 @@ var commandHelp = []struct{ name, blurb string }{
 	// names for a workspace created before the account (macOS applies an inherited ACL at
 	// creation time only), so the verb must be findable from `yolo --help`.
 	{"yolo-account", "The yolo account agents run as on a Mac: 'create', 'remove', 'share [path]', 'unshare <path>'"},
+}
+
+// commandSections groups commandHelp for `yolo --help`, in render order. Every
+// commandHelp name is in exactly one section (TestEveryListedCommandHasOneSection),
+// so a new command cannot be listed without choosing where a reader finds it.
+var commandSections = []struct {
+	title string
+	names []string
+}{
+	{"Launch", []string{"run", "host", "stop", "ps"}},
+	{"Setup & Check", []string{"setup", "check", "update", "trace", "prune", "stores", "nix-roots",
+		"init", "init-user-config", "apply", "check-deps", "programs", "capture", "yolo-account", "host-daemon"}},
+	{"Config & Packs", []string{"config", "config-ref", "features", "describe", "surface", "pack",
+		"skills", "active-provider"}},
+	{"Approvals & Brokers", []string{"allow", "request", "approve", "wait", "host-run", "paste", "history",
+		"audit", "loopholes", "broker", "openai-auth", "claude-auth", "mcp-auth", "gh", "access",
+		"git-remote", "github", "herdr"}},
 }
 
 // hiddenFromCommandHelp names the registry keys deliberately absent from
@@ -149,15 +166,23 @@ func usageText() string {
 	b.WriteString("  [cyan]yolo <subcommand>[/cyan] [args...]     Run a management subcommand\n")
 	b.WriteString("  [cyan]yolo --version[/cyan]                  Print the version (--full adds the commit and binary sha256)\n")
 	b.WriteString("  [cyan]yolo --help[/cyan]                     Show this help\n\n")
-	b.WriteString("[bold]Commands:[/bold]\n")
+	blurbs := map[string]string{}
 	width := 0
 	for _, c := range commandHelp {
+		blurbs[c.name] = c.blurb
 		if len(c.name) > width {
 			width = len(c.name)
 		}
 	}
-	for _, c := range commandHelp {
-		b.WriteString("  [cyan]" + c.name + "[/cyan]" + strings.Repeat(" ", width-len(c.name)+2) + c.blurb + "\n")
+	b.WriteString("[bold]Commands:[/bold]\n")
+	for i, sec := range commandSections {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString("[bold]" + sec.title + ":[/bold]\n")
+		for _, name := range sec.names {
+			b.WriteString("  [cyan]" + name + "[/cyan]" + strings.Repeat(" ", width-len(name)+2) + blurbs[name] + "\n")
+		}
 	}
 	// GLOBAL flags, listed after the commands because they apply to all of them. Only
 	// --user-layer is here: it is the one flag consumed before subcommand routing, so it is

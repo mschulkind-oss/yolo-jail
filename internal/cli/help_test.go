@@ -74,10 +74,16 @@ func listedCommandNames(t *testing.T) map[string]bool {
 		if !inCommands {
 			continue
 		}
-		// The block is a run of two-space-indented "name  blurb" lines and ends
-		// at the first blank line (the one before "Global options:").
+		// The block is sections of two-space-indented "name  blurb" lines under
+		// "Title:" headers, ending at "Global options:".
 		if trimmed == "" {
+			continue
+		}
+		if trimmed == "Global options:" {
 			break
+		}
+		if !strings.HasPrefix(ln, "  ") {
+			continue
 		}
 		fields := strings.Fields(trimmed)
 		if len(fields) == 0 {
@@ -156,6 +162,33 @@ func TestEveryRegisteredCommandIsListedInHelp(t *testing.T) {
 	for _, name := range slices.Sorted(maps.Keys(listed)) {
 		if _, ok := registry[name]; !ok {
 			t.Errorf("`yolo --help` lists %q, which is not a dispatch registry key", name)
+		}
+	}
+}
+
+// TestEveryListedCommandHasOneSection fails when a commandHelp entry is in no
+// section (it would render blank) or in two, or a section names a command that
+// has no commandHelp entry.
+func TestEveryListedCommandHasOneSection(t *testing.T) {
+	count := map[string]int{}
+	for _, sec := range commandSections {
+		for _, n := range sec.names {
+			count[n]++
+		}
+	}
+	for _, c := range commandHelp {
+		if count[c.name] != 1 {
+			t.Errorf("command %q is in %d help sections, want exactly 1 — add it to commandSections", c.name, count[c.name])
+		}
+		delete(count, c.name)
+	}
+	for n := range count {
+		t.Errorf("commandSections names %q, which has no commandHelp entry", n)
+	}
+	rendered := richtext.Strip(usageText())
+	for _, title := range []string{"Launch:", "Setup & Check:", "Config & Packs:", "Approvals & Brokers:"} {
+		if !strings.Contains(rendered, "\n"+title+"\n") {
+			t.Errorf("rendered help has no %q section", title)
 		}
 	}
 }
