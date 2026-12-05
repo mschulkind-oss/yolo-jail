@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 )
 
@@ -78,6 +79,25 @@ func compareNarrative(t *testing.T, name, got string) {
 // THE CHECK NARRATIVE: one agent pack selected on a host with no container runtime, the report
 // on stdout and the diagnostics on stderr, each its own capture.
 func TestCheckNarrativeWithOneAgentPack(t *testing.T) {
+	checkNarrativeWithOneAgentPack(t)
+}
+
+// A sibling test that recorded pack modules and left them (even SetPackModules(nil), which marks
+// the record as set and bypasses the lazy resolver) must not change the narrative: the capture
+// starts from a process with nothing recorded, whatever ran before it.
+func TestCheckNarrativeIgnoresLeakedPackModuleRecord(t *testing.T) {
+	loopholes.SetPackModules(nil)
+	t.Cleanup(loopholes.ResetPackModules)
+	checkNarrativeWithOneAgentPack(t)
+}
+
+func checkNarrativeWithOneAgentPack(t *testing.T) {
+	t.Helper()
+	// The loophole section reads a process-wide record of pack modules; an earlier test in this
+	// package may have left it set. Start from "nothing recorded" so the lazy resolver answers
+	// for this test's home, and put the process back the way the next test expects.
+	loopholes.ResetPackModules()
+	t.Cleanup(loopholes.ResetPackModules)
 	home := canonicalTempDir(t)
 	t.Setenv("HOME", home)
 	cfgDir := filepath.Join(home, ".config", "yolo-jail")
