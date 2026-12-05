@@ -1,6 +1,8 @@
 # CLI Reference
 
-The commands you are most likely to need, grouped by task. `yolo --help` lists every command, and
+Find the command for a task: launching agents, checking the setup, changing config, selecting packs,
+answering approvals, and reclaiming disk. The commands you are most likely to need are grouped by
+task here. `yolo --help` lists every command, and
 `yolo <command> --help` is the complete reference for that command's flags. The
 [command list](#every-command) at the end names each one.
 
@@ -231,6 +233,7 @@ One line each; `yolo <command> --help` has the details.
 | `claude-auth`, `openai-auth`, `mcp-auth` | Shared Claude, OpenAI and MCP-server logins |
 | `loopholes` | List and self-check host capabilities |
 | `gh`, `access`, `git-remote` | In a jail: GitHub and git through the brokers, and the standing they hold |
+| `github`, `herdr` | On the host: the GitHub working set, and herdr approval alerts |
 | `audit`, `history` | Every brokered call, and what happened to this project's requests |
 | `approve`, `wait`, `host-run`, `paste` | Answer, wait for, and deliver the host-side work an agent asks for |
 | `init`, `init-user-config` | Write the project's `yolo-jail.toml`, and your user config |

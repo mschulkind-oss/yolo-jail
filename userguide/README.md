@@ -58,24 +58,11 @@ yolo -- claude             # start Claude Code in the jail
 With no packs selected, the jail has a shell and yolo's built-in tools, but no coding agent.
 [How packs work →](guides/packs-and-skills.md)
 
-## What you choose
-
-**Where agents work.** Use an isolated jail for autonomous work, the default. Manage the same agent
-configuration on your own machine with `yolo host`. On a Mac, the Seatbelt setups run the agent
-under Apple's built-in sandbox, as you or as a separate yolo account, with no container.
-[Where agents run →](guides/confinement.md)
-
-**What they carry.** Bring agents, skills, house rules and tools together in packs. Use the ones
-yolo ships, write your own, share them with your team, or narrow one for a single project.
-[Packs and skills →](guides/packs-and-skills.md)
-
-**How they connect.** Pick providers and how each agent logs in, and give a jailed agent only the
-host capabilities you turn on. [Logins →](guides/authentication.md) ·
-[Host access →](guides/loopholes.md)
-
 ## Reference
 
-The **[feature index](features.md)** links every feature to the page that covers it.
+The **[feature index](features.md)** links every feature to the page that covers it, and the
+[where-agents-run guide](guides/confinement.md) covers the choice between a jail, your own machine
+and the Mac sandbox.
 
 | Page | What it covers |
 |---|---|

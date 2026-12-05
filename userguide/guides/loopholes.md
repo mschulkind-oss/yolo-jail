@@ -78,12 +78,9 @@ grant from then on, in every jail of that project. Answer n and nothing is grant
 and the `yolo config apply` prompt each say so, naming the command that would allow it:
 
 ```text
-[WARN] yolo-jail.toml:2: this project requests host-processes view postgres.
-  Your config does not allow view on request, so this project runs without it.
-  To allow it for every project you work on (in your config, not this file), run on the host:
+yolo-jail.toml:2: This project asks to use host-processes view postgres, and your config does not let projects ask for view, so this project runs without it.
+  To let any project ask for it, run on the host:
     yolo allow host-processes on_request view
-  then approve it for this workspace, if that command did not already ask:
-    yolo config apply
 ```
 
 ```bash

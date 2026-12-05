@@ -59,19 +59,10 @@ other ways to install yolo.
 | **Container runtime** | [Apple Container](#macos-apple-container-recommended) on macOS 26 or later; [Podman](#macos-podman) otherwise | [Podman](#macos-podman) | [Podman](#linux-podman), rootless |
 | **yolo** | [Homebrew](#homebrew) | A [release archive](#other-ways-to-install), or [Homebrew](#homebrew) | [Homebrew](#homebrew) or a [release archive](#other-ways-to-install) |
 
-On a Mac, use a named setup for the environment you want:
-
-- **`apple-container-self`** is the default on Apple silicon with macOS 26 or later. Each container
-  runs in its own small Linux virtual machine.
-- **`podman-self`** runs containers inside one Linux VM called the Podman Machine. It supports
-  features Apple Container may not, and is the available container setup for Intel Macs and older
-  macOS.
-- **`seatbelt-self`** runs as you under macOS's deny-by-default Seatbelt rules. Choose
-  `seatbelt-yolo-account` to use the separate yolo account instead; create it once with
-  `yolo yolo-account create`.
-
-The current default is not selected by probing and never falls back to `yolo host`. See
-[Choosing a setup](guides/macos.md#choosing-a-setup) for the tradeoffs.
+On a Mac, the default setup is `apple-container-self` on Apple silicon with macOS 26 or later, and
+`podman-self` is the container setup for Intel Macs and older macOS. The Seatbelt setups need no
+container. yolo never picks by probing and never falls back to `yolo host`. The macOS guide's
+[Choosing a setup](guides/macos.md#choosing-a-setup) has the tradeoffs and the commands to switch.
 
 > [!NOTE]
 > **Intel Macs work today, but support is ending.** Apple Container, Podman 6 and the NixOS Nix
@@ -257,14 +248,9 @@ yolo config set setup podman-self --user
 
 ### macOS: Seatbelt setups
 
-`seatbelt-self` runs on macOS under deny-by-default Seatbelt rules, as you; it needs no container
-runtime. `seatbelt-yolo-account` runs under the same rules as the separate yolo account, which you
-create once with `yolo yolo-account create`. These are selectable setups, not the current macOS
-default. See [the macOS guide](guides/macos.md#choosing-a-setup) for the differences and limits.
-
-Choose one launch with `yolo --setup seatbelt-self -- claude`, or make it your user-wide default
-with `yolo config set setup seatbelt-self --user`. A project config cannot choose or define a
-setup.
+`seatbelt-self` and `seatbelt-yolo-account` need no container runtime, so there is nothing to
+install here; `seatbelt-yolo-account` also needs `yolo yolo-account create` once. They are selectable,
+not the default; see [Choosing a setup](guides/macos.md#choosing-a-setup).
 
 ### Linux: Podman
 
@@ -485,7 +471,7 @@ A healthy fresh machine still shows a few warnings. These are expected:
 | Warning | What it means | What to do |
 |---|---|---|
 | `No '…yolo-jail' image loaded` | The check builds the image, but only a launch loads it into the runtime | Nothing: your first launch loads it |
-| `nix min-free = 0 — the daemon's automatic GC is OFF` | Nix never cleans up its own store unless you set a floor | Optional: add the `min-free` and `max-free` lines the note shows, sized for your disk |
+| `nix never cleans up its store automatically (min-free = 0), so the store keeps growing` | Nix never cleans up its own store unless you set a floor | Optional: add the `min-free` and `max-free` lines the note shows, sized for your disk |
 | `loophole claude-oauth-broker: … not yet generated`, or `… does not exist — run Claude and /login first` | The helper that keeps a shared Claude login fresh has not run yet | Nothing: it sets itself up on your first launch and login |
 | `Skipped nix build (--no-build)` | The flag skips the image build; this remains a broad readiness check | This row says nothing about config validity |
 | On a Mac, with yolo 0.10.0: `No OCI conversion tool for Apple Container` | An outdated check, removed in the release after 0.10.0: yolo builds its own image copier and uses nothing on your PATH | Ignore it; you do not need skopeo |
@@ -552,23 +538,10 @@ same project joins the jail that is already running.
 
 ## Authentication
 
-Log in to each tool inside the jail, the way you would on a new computer:
-
-```bash
-claude                 # Claude Code: runs /login the first time
-codex                  # Codex: prints a browser link the first time
-gh auth login          # the GitHub CLI
-```
-
-The jail does not reuse the logins on your host, and every login you make in it is kept on your
-host, so you log in once, not at every launch. Claude's and Antigravity's (`agy`) logins, and the
-ChatGPT login Codex and pi share, then work in every project on the machine; the others, such as
-`copilot`, `opencode`, `omp` and `gh`, are kept per project.
-
-On Podman, a service on your host keeps the shared Claude login fresh, so several jails at once do
-not log each other out. On Apple Container that service and the shared ChatGPT login do not work
-yet. [Logins →](guides/authentication.md) covers each agent, API keys, and pushing to git from a
-jail.
+Log in to each tool inside the jail, the way you would on a new computer: run `claude`, `codex` or
+`gh auth login` and follow its prompt. The login is kept on your machine, so you log in once, not at
+every launch. [Logins →](guides/authentication.md) covers each agent, which logins are shared
+across projects, the Apple Container limits, API keys, and pushing to git from a jail.
 
 ---
 
@@ -576,7 +549,7 @@ jail.
 
 Start with `yolo check`: it names the fix for most setup problems. A few that come up while installing:
 
-- **"Cannot find yolo-jail repo root"**: yolo was installed without its build files. See
+- **`yolo cannot find the Nix recipe it builds each jail from`**: yolo was installed without its build files. See
   [Other ways to install](#other-ways-to-install).
 - **On a Mac, `Nix daemon: connection failed`**: the Nix daemon did not answer, and the rest of the
   row is Nix's own error. Restart the daemon as in [Trust your user](#trust-your-user-required-on-a-mac).
