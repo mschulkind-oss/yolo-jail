@@ -2,6 +2,7 @@ package prune
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,5 +158,39 @@ func TestCapturesLeafMatchesPathsSpelling(t *testing.T) {
 	got := joinPath(paths.GlobalStorageUnder(home), capturesLeaf)
 	if got != want {
 		t.Errorf("prune looks in %s, the store lives at %s", got, want)
+	}
+}
+
+// An interrupted retirement (a durable intent, the marker gone, payload left) is continued by
+// the next --apply through the same guarded protocol, and the report says so. Deleting the
+// resume call from capture.PruneSupersededCapturesWithOptions fails this test.
+func TestSupersededCaptureApplyResumesAnInterruptedRetirement(t *testing.T) {
+	o, gs := baseOpts(t)
+	store := &capture.Store{Dir: filepath.Join(gs, "captures")}
+	oldKey, oldRoot := admitCapture(t, store, "old", "OLD-BODY\n")
+	_, newRoot := admitCapture(t, store, "new", "NEW-BODY\n")
+	when := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	o.CaptureRecords = records(map[string][]capture.Record{
+		oldRoot: {{Bin: "probetool", Platform: "linux/amd64", Time: when.Add(-time.Hour)}},
+		newRoot: {{Bin: "probetool", Platform: "linux/amd64", Time: when}},
+	})
+	res, err := store.RetireEntryBudgeted(context.Background(), oldKey, capture.RetireOptions{Budget: 2})
+	if err != nil || !res.Authorized || res.Done {
+		t.Fatalf("setup: res=%+v err=%v, want a partial retirement", res, err)
+	}
+	o.Apply = true
+	var buf bytes.Buffer
+	o.Out = &buf
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("rc=%d", rc)
+	}
+	if !strings.Contains(buf.String(), "continued 1 interrupted retirement(s): "+oldKey) {
+		t.Errorf("the report does not name the resumed retirement:\n%s", buf.String())
+	}
+	if _, err := os.Stat(capture.TreeDir(oldRoot)); !os.IsNotExist(err) {
+		t.Errorf("the interrupted retirement's payload survived --apply: %v", err)
+	}
+	if keys, _ := store.RetiringKeys(); len(keys) != 0 {
+		t.Errorf("the retirement was not completed: %v", keys)
 	}
 }

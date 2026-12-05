@@ -142,6 +142,10 @@ type Reap struct {
 	// complement of. Reported so "reaped 2, kept 3" is auditable rather than a number the
 	// reader has to take on trust.
 	Kept int
+	// Resumed are keys whose interrupted retirement an apply pass continued (and, when
+	// complete, finished) before its own work. Their bytes are not counted: the earlier
+	// pass's intent, not this report, was what authorized them.
+	Resumed []string
 }
 
 // PruneSupersededCaptures reaps every entry in the store at root that Select would not return:
@@ -172,6 +176,13 @@ func PruneSupersededCapturesWithOptions(ctx context.Context, root string, read R
 			"every entry as unattributed (that would reap the whole store)")
 	}
 	s := &Store{Dir: root}
+	var resumed []string
+	if apply {
+		var rerr error
+		if resumed, rerr = s.ResumeRetirements(ctx, opts); rerr != nil {
+			return Reap{}, rerr
+		}
+	}
 	// ONE scan feeds both halves: the winners are what Select picks out of it, and the reap
 	// is everything else in it. Reading the store twice would let the two disagree about
 	// which entries exist.
@@ -190,7 +201,7 @@ func PruneSupersededCapturesWithOptions(ctx context.Context, root string, read R
 	if opts.ProtectedKeys != nil {
 		extProtected, extErr = opts.ProtectedKeys()
 	}
-	out := Reap{Kept: len(winners)}
+	out := Reap{Kept: len(winners), Resumed: resumed}
 	for _, er := range scan {
 		if winners[er.Key] {
 			continue

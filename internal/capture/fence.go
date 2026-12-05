@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -100,15 +99,13 @@ type useRecord struct {
 	UsedAt time.Time `json:"used_at"`
 }
 
-type retiringRecord struct {
-	Key       string    `json:"key"`
-	PID       int       `json:"pid"`
-	StartedAt time.Time `json:"started_at"`
-}
-
 // RetireOptions supplies external/consumer protection checks evaluated under the
-// retirement fence.
+// retirement fence, and the bound on one retirement call's filesystem work.
 type RetireOptions struct {
+	// Budget bounds the filesystem operations (directory reads, lstats, unlinks and
+	// rmdirs) one call spends removing an entry's payload; 0 is unbounded. An entry
+	// that outgrows it is left durably retiring and resumes on the next call.
+	Budget int
 	// ProtectedKeys returns keys currently protected by external/consumer pointers
 	// (such as lazy handed keys, good builds, or current pointers). An error
 	// conservatively retains all entries (P1).
@@ -423,70 +420,4 @@ func (s *Store) activeObligationsFor(key string) (bool, error) {
 		}
 	}
 	return false, nil
-}
-
-// RetireEntry performs a guarded retirement of key under the retirement fence:
-//   - legacy entries are conservatively retained (P6)
-//   - active publication or reader obligations retain the entry (P2, P3)
-//   - durable pins retain the entry (GC-D4)
-//   - external ProtectedKeys retain the entry (and errors retain conservatively, P1)
-//
-// Under the fence, it records resumable retirement intent and removes the
-// completion marker first, then removes tree/ outside the fence, preserving
-// canonical receipts and manifests.
-func (s *Store) RetireEntry(ctx context.Context, key string, opts RetireOptions) (bool, error) {
-	if err := validSegment(key); err != nil {
-		return false, fmt.Errorf("capture retire: %w", err)
-	}
-	if s.IsLegacyEntry(key) {
-		return false, nil
-	}
-	dir := s.AutoEntryDir(key)
-	retireMarker := filepath.Join(s.retiringDir(), key+".json")
-	var authorized bool
-	err := s.withFence(ctx, func() error {
-		if _, err := os.Stat(dir); os.IsNotExist(err) {
-			return nil
-		} else if err != nil {
-			return err
-		}
-		if active, oerr := s.activeObligationsFor(key); oerr != nil || active {
-			return oerr
-		}
-		if pinned, perr := s.IsPinned(key); perr != nil || pinned {
-			return perr
-		}
-		if opts.ProtectedKeys != nil {
-			protected, kerr := opts.ProtectedKeys()
-			if kerr != nil || protected[key] {
-				return kerr
-			}
-		}
-		intent, merr := json.Marshal(retiringRecord{
-			Key:       key,
-			PID:       os.Getpid(),
-			StartedAt: time.Now().UTC(),
-		})
-		if merr != nil {
-			return merr
-		}
-		if werr := atomicWriteFile(retireMarker, intent, 0o644); werr != nil {
-			return werr
-		}
-		if rerr := os.Remove(filepath.Join(dir, completeMarker)); rerr != nil && !os.IsNotExist(rerr) {
-			return rerr
-		}
-		authorized = true
-		return nil
-	})
-	if err != nil || !authorized {
-		return false, err
-	}
-	if err := os.RemoveAll(TreeDir(dir)); err != nil {
-		return false, err
-	}
-	if err := os.Remove(retireMarker); err != nil && !os.IsNotExist(err) && !errors.Is(err, fs.ErrNotExist) {
-		return true, err
-	}
-	return true, nil
 }

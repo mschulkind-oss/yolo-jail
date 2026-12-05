@@ -912,6 +912,10 @@ func Run(opts Options) int {
 			reap, err := capture.PruneSupersededCapturesWithOptions(context.Background(), joinPath(gs, capturesLeaf), opts.CaptureRecords, apply, capture.RetireOptions{
 				ProtectedKeys: opts.ProtectedCaptureKeys,
 			})
+			if err == nil && len(reap.Resumed) > 0 {
+				p.line(fmt.Sprintf("  [dim]continued %s interrupted retirement(s): %s[/dim]",
+					fmtComma(len(reap.Resumed)), strings.Join(reap.Resumed, ", ")))
+			}
 			switch {
 			case err != nil:
 				p.line(fmt.Sprintf("  [dim]skipped — %v[/dim]", err))

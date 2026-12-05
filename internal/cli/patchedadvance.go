@@ -3509,6 +3509,8 @@ func (a *advance) reapOthers(keep string) {
 		a.dim("%s: kept every earlier build, since what running jails were handed cannot be read (%v)", a.f.Label(), err)
 		return
 	}
+	// An earlier move's retirement that was interrupted resumes through the same protocol.
+	_, _ = a.store.ResumeRetirements(context.Background(), capture.RetireOptions{ProtectedKeys: a.handedKeys})
 	scan, err := capture.Scan(a.store, capturerecords.Read)
 	if err != nil {
 		return

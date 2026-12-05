@@ -105,6 +105,10 @@ type Store struct {
 	// they can be unlinked from. Nil when no such helper is wired: Store.Stage then names the
 	// `podman unshare` command itself instead of clearing the dir (clearStaging).
 	InNamespace func(dir string) error
+
+	// faults is a test seam for metadata-write and removal failures (ENOSPC, a crash
+	// between steps). Nil in production.
+	faults *storeFaults
 }
 
 // Entry is an admitted capture.
@@ -420,6 +424,12 @@ func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, 
 	// attribution is protected against concurrent retirement (P2).
 	pub, err := s.BeginPublication(ctx, key, "admit")
 	if err != nil {
+		return nil, nil, err
+	}
+	// Same-key re-admission supersedes any retirement intent: the entry is being published
+	// again, and a resumed retirement must not delete the new payload. The entry lock is held.
+	if err := s.supersedeRetirement(key); err != nil {
+		_ = pub.Release()
 		return nil, nil, err
 	}
 	var entry *Entry
