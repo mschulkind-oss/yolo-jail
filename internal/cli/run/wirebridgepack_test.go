@@ -10,7 +10,6 @@ package run
 // the other.
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 
@@ -277,7 +276,7 @@ func TestStagePacksJoinsTheBridgeForCerebrasAndClaude(t *testing.T) {
 	home := packHome(t)
 	writeUserPacks(t, home, `["claude", "cerebras"]`)
 
-	var errBuf bytes.Buffer
+	var errBuf launchStreamBuffer
 	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &errBuf}
 	_, loaded, _, err := o.stagePacks("yolo-test-bridge-joined")
 	if err != nil {
@@ -308,7 +307,7 @@ func TestStagePacksKeepsTheBridgeOutWithoutAConsumer(t *testing.T) {
 	home := packHome(t)
 	writeUserPacks(t, home, `["pi", "cerebras"]`)
 
-	var errBuf bytes.Buffer
+	var errBuf launchStreamBuffer
 	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &errBuf}
 	_, loaded, _, err := o.stagePacks("yolo-test-bridge-unmet")
 	if err != nil {
@@ -334,7 +333,7 @@ func TestStagePacksJoinsTheBridgeForCopilot(t *testing.T) {
 	home := packHome(t)
 	writeUserPacks(t, home, `["copilot", "cerebras"]`)
 
-	var errBuf bytes.Buffer
+	var errBuf launchStreamBuffer
 	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &errBuf}
 	_, loaded, _, err := o.stagePacks("yolo-test-bridge-copilot")
 	if err != nil {
@@ -403,7 +402,7 @@ func TestStagePacksJoinsTheBridgeForBedrockWithCopilotAndOmp(t *testing.T) {
 			home := packHome(t)
 			writeUserPacks(t, home, `["`+tc.pack+`", "bedrock"]`)
 
-			var errBuf bytes.Buffer
+			var errBuf launchStreamBuffer
 			o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &errBuf}
 			_, loaded, _, err := o.stagePacks("yolo-test-bedrock-bridge-" + tc.pack)
 			if err != nil {
@@ -455,7 +454,7 @@ func TestStagePacksJoinsTheBridgeForBedrockWithCopilotAndOmp(t *testing.T) {
 			home := packHome(t)
 			writeUserPacks(t, home, tc.packsJSON)
 
-			var errBuf bytes.Buffer
+			var errBuf launchStreamBuffer
 			o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &errBuf}
 			_, loaded, _, err := o.stagePacks("yolo-test-bedrock-nobridge-" + tc.name)
 			if err != nil {

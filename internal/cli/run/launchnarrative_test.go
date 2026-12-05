@@ -58,8 +58,13 @@ func normalizeNarrative(s string, tokens map[string]string) string {
 	for _, v := range narrativeVolatile {
 		s = v.re.ReplaceAllString(s, v.with)
 	}
-	return s
+	return narrativeSlowPhase.ReplaceAllString(s, "")
 }
+
+// narrativeSlowPhase is a phase's progress line ("Staging packs…", "Staging packs: done (<duration>)"),
+// which a launch prints only when the phase ran a second or more: whether it appears depends on
+// the machine's speed, so the capture leaves it out.
+var narrativeSlowPhase = regexp.MustCompile(`(?m)^.*(…|: done \(<duration>\))\n`)
 
 // compareNarrative rewrites testdata/name under -update-narrative and otherwise fails, showing
 // both texts, when got differs from the checked-in capture.
@@ -134,6 +139,7 @@ func TestLaunchNarrativeColdAndWarmWithOneAgentPack(t *testing.T) {
 		if strings.TrimSpace(got.launchLog) == "" {
 			t.Fatalf("%s: the launch wrote no launch.log", phase)
 		}
+		assertRoutineLinesOffStderr(t, phase, out, got.launchLog)
 		compareNarrative(t, "launch_"+phase+".stderr.txt", out)
 		compareNarrative(t, "launch_"+phase+".stdout.txt", normalizeNarrative(got.stdout, tokens))
 		compareNarrative(t, "launch_"+phase+".launch.log.txt", lastRunBlock(normalizeNarrative(got.launchLog, tokens)))
@@ -147,3 +153,28 @@ func lastRunBlock(s string) string {
 	}
 	return s
 }
+
+// demotedRoutineLines are the healthy launch's routine progress lines (AS-D1): each belongs in
+// launch.log and not on the terminal. A disclosure, a warning or a stop is never listed here.
+var demotedRoutineLines = []string{"Resource limits:", "(needed by "}
+
+// assertRoutineLinesOffStderr fails when a demoted routine line is on stderr, or is missing from
+// launch.log.
+func assertRoutineLinesOffStderr(t *testing.T, phase, stderr, launchLog string) {
+	t.Helper()
+	for _, l := range demotedRoutineLines {
+		if strings.Contains(stderr, l) {
+			t.Errorf("%s: routine line %q is back on stderr; it belongs in launch.log (AS-D1):\n%s", phase, l, stderr)
+		}
+		if !strings.Contains(launchLog, l) {
+			t.Errorf("%s: routine line %q is missing from launch.log:\n%s", phase, l, launchLog)
+		}
+	}
+}
+
+// launchStreamBuffer is a terminal buffer that also takes the launch.log half (LogWriter) into
+// the same text, for a test that reads a routine progress line a healthy launch keeps off the
+// terminal (AS-D1): the pack a closure joined, the resource limits.
+type launchStreamBuffer struct{ lockedBuffer }
+
+func (b *launchStreamBuffer) WriteLog(p []byte) (int, error) { return b.Write(p) }

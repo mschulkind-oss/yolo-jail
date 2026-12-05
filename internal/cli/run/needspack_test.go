@@ -8,7 +8,6 @@ package run
 // TestStagePacksResolvesNeeds goes red, which is the property that matters.
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 
@@ -36,7 +35,7 @@ func TestStagePacksResolvesNeeds(t *testing.T) {
 	needy := needsFixturePack(t, "needy", `[{"pack":"zai","when_bins":["claude"]}]`)
 	writeUserPacks(t, home, `["file://`+needy.Root+`", "claude"]`)
 
-	var errBuf bytes.Buffer
+	var errBuf launchStreamBuffer
 	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &errBuf}
 	_, loaded, _, err := o.stagePacks("yolo-test-needs")
 	if err != nil {
@@ -71,7 +70,7 @@ func TestStagePacksSkipsAConditionNothingSatisfies(t *testing.T) {
 	needy := needsFixturePack(t, "needy", `[{"pack":"zai","when_bins":["codex"]}]`)
 	writeUserPacks(t, home, `["file://`+needy.Root+`", "claude"]`)
 
-	var errBuf bytes.Buffer
+	var errBuf launchStreamBuffer
 	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &errBuf}
 	_, loaded, _, err := o.stagePacks("yolo-test-needs-unmet")
 	if err != nil {

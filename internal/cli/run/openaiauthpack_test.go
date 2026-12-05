@@ -38,7 +38,7 @@ func TestStagePacksJoinsAWSAuthForBedrock(t *testing.T) {
 	home := packHome(t)
 	writeUserPacks(t, home, `["bedrock"]`)
 
-	var errBuf bytes.Buffer
+	var errBuf launchStreamBuffer
 	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &errBuf}
 	_, loaded, _, err := o.stagePacks("yolo-test-aws-auth-joined")
 	if err != nil {

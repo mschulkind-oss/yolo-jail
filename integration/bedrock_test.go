@@ -55,8 +55,8 @@ func TestBedrockRendersEachAgentsOwnClient(t *testing.T) {
 		t.Fatalf("a -p bedrock launch of codex, pi and opencode failed: rc %d\n%s", r.rc, r.combined())
 	}
 	for _, want := range []string{"+ aws-auth (needed by bedrock)"} {
-		if !strings.Contains(r.stderr, want) {
-			t.Errorf("the launch must say bedrock's declared aws-auth dependency was joined, %q:\n%s", want, r.stderr)
+		if log := launchLogOf(t, dir); !strings.Contains(log, want) {
+			t.Errorf("the launch log must say bedrock's declared aws-auth dependency was joined, %q:\n%s", want, log)
 		}
 	}
 

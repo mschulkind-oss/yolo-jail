@@ -1,7 +1,4 @@
 Flake source: <repo> (YOLO_REPO_ROOT)
-+ claude-auth (needed by claude)
-+ wire-bridge (needed by claude)
-+ mcp-auth (needed by claude)
 Jail binaries: <repo>/bin/linux-amd64 (prebuilt, from the flake bundle)
 This launch runs pack code on your machine:
   claude-auth: claude-oauth-broker: RUNS yolo internal daemon claude-oauth-broker --socket '{socket}' and yolo internal daemon claude-oauth-broker --self-check on your machine  [loophole]
@@ -11,7 +8,6 @@ This launch delivers pack code that runs inside the jail (`yolo pack footprint` 
   claude-auth: 1 jail daemon runs in the jail — claude-oauth-broker
   wire-bridge: 1 jail daemon runs in the jail — wire-bridge
 yolo: setup podman-self (Podman, as you; bridged) - from --setup | Jail: yolo-<n>-<id>-podman-self | Runtime: podman
-Resource limits: pids=32768
 Pack environment this launch:
   claude: READS a file from YOUR HOME on this machine into the jail's briefing at .claude/CLAUDE.md: ~/.claude/CLAUDE.md — exposes slot claude/briefing (accepts briefing)  [briefing]
   claude: RUNS an installer downloaded from the internet, INSIDE THE JAIL (not on your machine), the first time claude is used: https://claude.ai/install.sh — NOT PINNED: whatever that URL serves at that moment is what runs  [program]

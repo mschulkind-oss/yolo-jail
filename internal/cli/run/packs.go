@@ -268,7 +268,7 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 		FailFast:  true,
 		Selection: o.launchSelection(),
 		Announce: func(cause string) {
-			o.pr(o.Stderr).print("[dim]" + cause + "[/dim]")
+			o.routineLine("%s", cause)
 		},
 		Join: func(p *packload.Pack) (*packload.Pack, error) {
 			return o.stagePackEntry(config.EmbeddedPackEntry(p.Name), filepath.Join(officialRoot, p.Name))

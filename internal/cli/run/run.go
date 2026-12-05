@@ -4167,7 +4167,12 @@ func (o *Options) emitLaunchBannerFacts(rt, cname string, selected setup.Setup, 
 	// the banner ("…pids=32768No packs are configured…", observed in a nested
 	// launch). It was invisible before only because the next writer happened to be
 	// the container's own output, which opens with its own newline.
+	// The resource limits are routine progress (AS-D1): the launch log keeps them.
+	line, limits, hasLimits := strings.Cut(line, resourceLimitsPrefix)
 	o.pr(o.Stderr).print("[dim]" + line + "[/dim]")
+	if hasLimits {
+		o.routineLine("Resource limits: %s", limits)
+	}
 }
 
 type customSetupReentryError struct {

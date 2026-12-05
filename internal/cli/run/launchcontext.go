@@ -82,6 +82,13 @@ func (o *Options) logRecord(format string, args ...any) {
 	fmt.Fprintf(LaunchLogOnly(o.Stderr), "  "+format+"\n", args...)
 }
 
+// routineLine writes one routine progress line to this launch's log alone (AS-D1): a fact about a
+// healthy launch that the terminal does not need. A disclosure, a warning or a stop never takes
+// this path; they stay on stderr.
+func (o *Options) routineLine(format string, args ...any) {
+	fmt.Fprintf(LaunchLogOnly(o.launchStderr()), format+"\n", args...)
+}
+
 // formatInvocation is a launch's argv as one copy-pasteable line, `yolo <yolo's own tokens>
 // <the command>`, the command redacted (RedactCommandArgs). argv is os.Args[1:] as typed; cmd is
 // the command the parse found (Options.Args), which ends argv whether or not a `--` came before

@@ -9,6 +9,7 @@ package run
 // base survives the narrowing, as it does in the real one.
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -62,8 +63,8 @@ func TestASealedBuildIsHandedNothingItsBasesNeedsDeclare(t *testing.T) {
 	// THE CLOSURE RUNS UNDER THE SEAL, so each joined pack's declarations are in the launch; claude
 	// was narrowed away, and its own need on wire-bridge with it.
 	for _, want := range sealNeedsClosure {
-		if !strings.Contains(printed, want) {
-			t.Errorf("the closure line %q is not printed, so the fixture does not exercise it:\n%s", want, printed)
+		if log := launchLogText(t, ws); !strings.Contains(log, want) {
+			t.Errorf("the closure line %q is not in launch.log, so the fixture does not exercise it:\n%s", want, log)
 		}
 	}
 	if strings.Contains(printed, "+ wire-bridge") {
@@ -115,8 +116,8 @@ func TestASealedBuildIsHandedNothingItsBasesNeedsDeclare(t *testing.T) {
 func TestTheNeedsFixtureCrossesUnsealed(t *testing.T) {
 	argv, ws, _, printed := sealNeedsFixture.launch(t, false)
 	for _, want := range sealNeedsClosure {
-		if !strings.Contains(printed, want) {
-			t.Errorf("the unsealed fixture does not print %q:\n%s", want, printed)
+		if log := launchLogText(t, ws); !strings.Contains(log, want) {
+			t.Errorf("the unsealed fixture does not log %q:\n%s", want, log)
 		}
 	}
 	for _, want := range []string{"Your packs set up the following for this launch:", "AWS_CONTAINER_AUTHORIZATION_TOKEN=",
@@ -139,4 +140,15 @@ func TestTheNeedsFixtureCrossesUnsealed(t *testing.T) {
 				secret, strings.Join(crossed, "\n"))
 		}
 	}
+}
+
+// launchLogText is the workspace's launch.log, where the closure's routine "+ <pack> (needed by …)"
+// lines are kept off the terminal (AS-D1).
+func launchLogText(t *testing.T, ws string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(ws, ".yolo", "logs", LaunchLogName))
+	if err != nil {
+		t.Fatalf("read launch.log: %v", err)
+	}
+	return string(b)
 }

@@ -184,8 +184,8 @@ true`
 	// That is what is checked: the line names wire-bridge and carries a cause. Pinning the
 	// cause's author made a correct launch fail a stale string, which is the drift-prone form
 	// this repo fixes by removing rather than by updating.
-	if got := r.stderr; !strings.Contains(got, "+ wire-bridge (needed by ") {
-		t.Errorf("the launch stderr must carry the needs cause line for wire-bridge — it "+
+	if got := launchLogOf(t, dir); !strings.Contains(got, "+ wire-bridge (needed by ") {
+		t.Errorf("the launch log must carry the needs cause line for wire-bridge — it "+
 			"joined a closure the user never listed, so it has to say why:\n%s", got)
 	}
 
@@ -268,4 +268,15 @@ true`
 	if len(resp.Content) == 0 || resp.Content[0].Type != "text" || resp.Content[0].Text != "bridge says hello" {
 		t.Errorf("response content = %+v, want the stub's text as a text block", resp.Content)
 	}
+}
+
+// launchLogOf is the workspace's launch.log: where a healthy launch's routine progress lines
+// (a pack the closure joined, the resource limits) are kept off the terminal.
+func launchLogOf(t *testing.T, workspace string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(workspace, ".yolo", "logs", "launch.log"))
+	if err != nil {
+		t.Fatalf("read launch.log: %v", err)
+	}
+	return string(b)
 }
