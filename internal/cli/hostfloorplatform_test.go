@@ -70,8 +70,8 @@ func TestTheNoCopyLineNamesTheFloorsPlatform(t *testing.T) {
 			setup: func(t *testing.T) { nativeFloorFixture(t); withMac(t, macSetup{}) },
 			want: []string{"yolo host: yolo has no copy of nativecli on this Mac (there is no capture of nativecli " +
 				"on this machine, and the yolo account _yolojail",
-				"run the one-time setup, `yolo yolo-account create`, and the next `yolo host` launch captures it)" +
-					declaredNoCopyRefusal},
+				"run the one-time setup, `yolo yolo-account create`, and the next `yolo host` launch captures it)",
+				declaredNoCopyRefusal},
 			never: "yet", refused: true},
 		{name: "an npm agent host_floor leaves out, on a Mac", goos: "darwin", bin: "floorcli",
 			setup: func(t *testing.T) { floorHostFixture(t, `,"host_floor":{"floorpack":false}`) },

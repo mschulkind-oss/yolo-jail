@@ -773,7 +773,7 @@ func floorPatchedBuild(p hostfloor.Program, g *packsrc.GoodBuild, receiptRecipe 
 	fork := floorForkBuild(p, "").Fork
 	records, err := capturerecords.Read(entry.Root)
 	if err != nil {
-		return nil, fmt.Errorf("read selected Good entry %s receipts: %w", g.Entry, err)
+		return nil, fmt.Errorf("read selected Good entry %s build records: %w", g.Entry, err)
 	}
 	for _, receipt := range records {
 		if receipt.Fork == fork.Key() && receipt.Bin == p.Bin() && receipt.Platform == floorPatchedPlatform() &&
@@ -782,7 +782,7 @@ func floorPatchedBuild(p hostfloor.Program, g *packsrc.GoodBuild, receiptRecipe 
 			return patched, nil
 		}
 	}
-	return nil, fmt.Errorf("selected Good entry %s has no build receipt matching fork %s, bin %s, platform %s, source %s, revision %s and recipe %s",
+	return nil, fmt.Errorf("selected Good entry %s has no build record matching fork %s, bin %s, platform %s, source %s, revision %s and recipe %s",
 		g.Entry, fork.Key(), p.Bin(), floorPatchedPlatform(), patchedBuildSource(fork.Source), g.Commit, receiptRecipe)
 }
 
@@ -870,26 +870,26 @@ func floorDeliveredBins(packs []*packload.Pack) map[string]hostfloor.Status {
 // floorDepClause is what a dependency line says about a program the floor answers for.
 func floorDepClause(st hostfloor.Status) string {
 	if st.Disposition == hostfloor.Provisioned {
-		return "yolo's floor copy " + st.Record.Version + " at " + homeTilde(st.Launcher)
+		return "yolo's copy " + st.Record.Version + " at " + homeTilde(st.Launcher)
 	}
 	if st.Newer {
 		// No install of this yolo's replaces a newer yolo's record (Ensure refuses), so the
 		// clause is that refusal, whose next step is `yolo update`.
-		return "yolo's floor will not install it: " + richtext.Escape(st.Reason)
+		return "yolo will not install it: " + richtext.Escape(st.Reason)
 	}
 	if st.Disposition == hostfloor.NoEntry {
 		// HNR-D2: no PATH copy stands in for it, so every `yolo host` launch refuses until the
 		// floor can hold it or `host_floor` leaves its pack out.
-		return "yolo's floor cannot hold it here (" + richtext.Escape(st.Reason) + "), so `yolo host` " +
+		return "yolo cannot install it here (" + richtext.Escape(st.Reason) + "), so `yolo host` " +
 			"refuses to launch; to run your own copy, leave pack " + st.Program.Pack + " out with " +
 			"`" + config.HostFloorLeaveOutCommand(st.Program.Pack) + "`"
 	}
 	// Every launch's readiness act installs it at every host-management mode (HNR-D1); the apply
 	// only under "own" (hostApplyStep).
 	if config.HostManagementMode() == config.HostManagementOwn {
-		return "yolo's floor installs it (`yolo host apply --assert`, or the next `yolo host` launch)"
+		return "yolo installs it (`yolo host apply --assert`, or the next `yolo host` launch)"
 	}
-	return "yolo's floor installs it (the next `yolo host` launch)"
+	return "yolo installs it (the next `yolo host` launch)"
 }
 
 // floorDepMark is the mark a dependency line gives a program the floor answers for: a pass,
@@ -952,15 +952,15 @@ func applyHostFloor(pr richtext.Printer, out io.Writer, packs []*packload.Pack, 
 			continue
 		case st.Disposition == hostfloor.NoEntry && floor.OutsideTheFloor(p):
 			// Not the floor's to hold (HNR-D4): the launch looks it up on its PATH.
-			pr.Printf("  [cyan]%-20s[/cyan] %s: no floor entry — %s; `yolo host -- %s` runs the one on "+
+			pr.Printf("  [cyan]%-20s[/cyan] %s: yolo has no copy — %s; `yolo host -- %s` runs the one on "+
 				"your PATH", "host_floor", p.Bin(), st.Reason, p.Bin())
 			note(row)
 			continue
 		case st.Disposition == hostfloor.NoEntry:
 			// HNR-D2: no PATH copy stands in for it, and every launch's readiness act stops on it.
-			pr.Printf("  [cyan]%-20s[/cyan] %s: no floor entry — %s; `yolo host` refuses to launch until "+
-				"the floor holds it, or until `host_floor` leaves pack %s out", "host_floor", p.Bin(),
-				st.Reason, p.Pack)
+			pr.Printf("  [cyan]%-20s[/cyan] %s: yolo has no copy — %s; `yolo host` refuses to launch until "+
+				"yolo can install it. To run your own copy instead, run: %s", "host_floor", p.Bin(),
+				st.Reason, config.HostFloorLeaveOutCommand(p.Pack))
 			note(row)
 			continue
 		case !write && st.Newer:
@@ -1034,7 +1034,7 @@ func applyHostFloor(pr richtext.Printer, out io.Writer, packs []*packload.Pack, 
 	// Older program versions are retained (internal/hostfloor/reconcile.go), as patched-extension
 	// generations are (noteRetainedHostTreeVersions), and the line names their one cleanup.
 	if n := len(floor.RetainedVersions()); write && n > 0 {
-		pr.Printf("[dim]retained %d older host-floor program version(s): a running host session may still read "+
+		pr.Printf("[dim]kept %d older version(s) of programs yolo installed on the host: a running host session may still read "+
 			"these bytes; stop all host agent sessions, then `yolo host apply --revert --assert` deletes them[/dim]", n)
 	}
 	return rc
@@ -1132,7 +1132,7 @@ func resolveHostLaunchTarget(packs []*packload.Pack, cmd0 string, lp *hostpath.L
 			if !config.InJail() && !strings.ContainsRune(cmd0, os.PathSeparator) {
 				if _, lerr := os.Lstat(filepath.Join(floorBin, cmd0)); lerr == nil {
 					floor := &hostfloor.Floor{Dir: filepath.Dir(floorBin)}
-					fmt.Fprintf(errw, "yolo host: yolo's floor still holds a copy of %s that it no longer "+
+					fmt.Fprintf(errw, "yolo host: yolo still has a copy of %s that it no longer "+
 						"keeps (no selected pack delivers it here); yolo host does not run it: %s\n", cmd0,
 						floor.StaleCopyStep(config.HostManagementMode() == config.HostManagementOwn, cmd0))
 				}
@@ -1189,20 +1189,19 @@ func resolveHostLaunchTarget(packs []*packload.Pack, cmd0 string, lp *hostpath.L
 	case errors.Is(err, hostfloor.ErrNoEntry):
 		// HNR-D2: a program a selected pack declares runs from the floor or not at all. The floor's
 		// reason carries its own fix; the line adds the two ways out that are always there.
-		fmt.Fprintf(errw, "yolo host: yolo has no copy of %s %s (%s); yolo host runs a program a selected "+
-			"pack declares only from yolo's floor, never a copy on your PATH. Fix what the floor needs "+
-			"(`yolo host apply` shows the whole floor), or, to run your own copy, leave pack %s out of the "+
-			"floor with `%s`\n",
+		fmt.Fprintf(errw, "yolo host: yolo has no copy of %s %s (%s). yolo host runs a program a selected "+
+			"pack declares only from the copy yolo installs, never a copy on your PATH. Fix what yolo's install needs "+
+			"(`yolo host apply` shows every program), or, to run your own copy of pack %s's program, run: `%s`\n",
 			cmd0, noCopyWhere(floor.GOOS, prog), st.Reason, prog.Pack, config.HostFloorLeaveOutCommand(prog.Pack))
 		return hostTarget{}, 127
 	case errors.Is(err, hostfloor.ErrNewerRecord):
 		// Refused, not failed: the floor holds a newer yolo's copy, and the refusal names the
 		// update that runs it.
-		fmt.Fprintf(errw, "yolo host: will not install %s over a newer yolo's copy in yolo's floor: %v\n",
+		fmt.Fprintf(errw, "yolo host: yolo will not install %s over a copy a newer yolo installed: %v\n",
 			cmd0, err)
 		return hostTarget{}, 127
 	case err != nil:
-		fmt.Fprintf(errw, "yolo host: could not install %s into yolo's floor: %v\n", cmd0, err)
+		fmt.Fprintf(errw, "yolo host: could not install %s: %v\n", cmd0, err)
 		return hostTarget{}, 127
 	}
 	if fork := floorFork(prog); skipsPatches(fork) && st.Record != nil {
@@ -1277,9 +1276,9 @@ func ensureMCPPrograms(packs []*packload.Pack, progs []hostfloor.Program, floor 
 				"the server looks for it on the agent's PATH\n", bin, noCopyWhere(floor.GOOS, prog),
 				st.Reason, server)
 		case err != nil:
-			fmt.Fprintf(errw, "yolo host: could not install %s, which MCP server %s runs, into yolo's "+
-				"floor: %v — the agent starts without that server, and the next `yolo host` launch "+
-				"tries the install again\n", bin, server, err)
+			fmt.Fprintf(errw, "yolo host: could not install %s, which MCP server %s runs "+
+				"(%v). The agent starts without that server, and the next `yolo host` launch "+
+				"tries the install again.\n", bin, server, err)
 		}
 	}
 }
@@ -1302,7 +1301,7 @@ func hostStartingLine(cmd0 string, t hostTarget) string {
 	var where string
 	switch t.Origin {
 	case originFloor:
-		where = "yolo's floor copy"
+		where = "yolo's copy"
 	case originGiven:
 		where = "as given"
 	case originPath:

@@ -325,7 +325,7 @@ func TestConfigRenderReportsAMalformedPackAndFoldsNothingFromIt(t *testing.T) {
 		if folded {
 			t.Errorf("config render folded a malformed pack's overlay:\n%s", out.String())
 		}
-		for _, want := range []string{"not folded", "bad", malformedProblem} {
+		for _, want := range []string{"missing from this preview", "bad", malformedProblem} {
 			if !strings.Contains(errw.String(), want) {
 				t.Errorf("config render must report %q:\n%s", want, errw.String())
 			}

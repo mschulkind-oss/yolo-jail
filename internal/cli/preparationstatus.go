@@ -27,17 +27,17 @@ func printPreparationStatus(out, errw io.Writer, color bool, key string) int {
 	record, live, probeErr := probePreparationWorker(preparationRoot())
 	switch live {
 	case preparationAlive:
-		pr.Printf("Preparation worker: running (authenticated incarnation %s; pid %d is diagnostic)", record.Identity, record.PID)
+		pr.Printf("Background builder: running (pid %d).", record.PID)
 	case preparationUnknown:
-		pr.Printf("Preparation worker: unknown (%v); state retained — retry `yolo pack prepare status`", probeErr)
+		pr.Printf("Background builder: yolo could not tell whether it is running (%v). Its records are kept. Run yolo pack prepare status again.", probeErr)
 	default:
 		// A new incarnation rewrites the worker record, so a recorded stop request is the last
 		// worker's: it stopped because it was asked to, and stays stopped until resumed.
 		if state.Worker.StopRequested && !state.Worker.StoppedAt.IsZero() {
-			pr.Printf("Preparation worker: not running; stopped by `yolo pack prepare stop` at %s; run `yolo pack prepare start` to reauthorize and resume", state.Worker.StoppedAt.Local().Format(time.RFC3339))
+			pr.Printf("Background builder: not running. It was stopped by yolo pack prepare stop at %s. Run yolo pack prepare start to resume it.", state.Worker.StoppedAt.Local().Format(time.RFC3339))
 			break
 		}
-		pr.Printf("Preparation worker: not running; run `yolo pack prepare start` to reauthorize and resume")
+		pr.Printf("Background builder: not running. Run yolo pack prepare start to resume it.")
 	}
 
 	records := append([]preparationRecord(nil), state.Subscriptions...)
@@ -52,10 +52,10 @@ func printPreparationStatus(out, errw io.Writer, color bool, key string) int {
 		if phase == "" {
 			phase = "pending"
 		}
-		pr.Printf("%s [%s/%s] generation %d (diagnostic only; not admission): %s%s", r.Key, r.Runtime, r.Platform, r.Generation, phase,
+		pr.Printf("%s [%s/%s] build %d: %s%s", r.Key, r.Runtime, r.Platform, r.Generation, phase,
 			map[bool]string{true: " (inactive)", false: ""}[!r.Active && phase != "inactive"])
 		if r.Retained != nil && (r.Retained.Generation != r.Generation || r.Retained.InputIdentity != r.InputIdentity) {
-			pr.Printf("  retained diagnostic generation %d (previous declaration, not current admission): %s", r.Retained.Generation, richtext.Escape(r.Retained.Phase))
+			pr.Printf("  previous build %d (from your earlier config): %s", r.Retained.Generation, richtext.Escape(r.Retained.Phase))
 			if r.Retained.Reason != "" {
 				pr.Printf("  retained reason: %s", richtext.Escape(r.Retained.Reason))
 			}
@@ -64,9 +64,8 @@ func printPreparationStatus(out, errw io.Writer, color bool, key string) int {
 			}
 		}
 		pr.Printf("  input: %s", r.InputIdentity)
-		pr.Printf("  worker: %s", state.Worker.Identity)
 		if r.ServingEntry != "" {
-			pr.Printf("  admitted entry: %s (diagnostic only; not admission)", r.ServingEntry)
+			pr.Printf("  ready to use: %s", r.ServingEntry)
 		}
 		if !r.At.IsZero() {
 			pr.Printf("  updated: %s", r.At.Format(time.RFC3339))
@@ -119,27 +118,27 @@ func packPrepare(args []string, out, errw io.Writer, color bool) int {
 			return 0
 		}
 		if err := ensurePreparationScheduler(); err != nil {
-			fmt.Fprintf(errw, "yolo pack prepare start: could not start the owned host worker (%v) — retry `yolo pack prepare start`\n", err)
+			fmt.Fprintf(errw, "yolo pack prepare start: yolo could not start the background builder (%v). Run yolo pack prepare start again.\n", err)
 			return 1
 		}
-		fmt.Fprintln(out, "The host preparation worker is running; inspect progress with `yolo pack prepare status`.")
+		fmt.Fprintln(out, "The background builder is running. Run yolo pack prepare status to see progress.")
 		return 0
 	case "stop":
 		record, live, err := probePreparationWorker(preparationRoot())
 		if live == preparationGone {
-			fmt.Fprintln(out, "No live preparation worker owns the scheduler lease; recorded state was retained.")
+			fmt.Fprintln(out, "The background builder is not running. Its records are kept.")
 			return 0
 		}
 		if live == preparationUnknown {
-			fmt.Fprintf(errw, "yolo pack prepare stop: owner unknown (%v) — retry status; state retained and no process was signalled\n", err)
+			fmt.Fprintf(errw, "yolo pack prepare stop: yolo could not tell whether the background builder is running (%v), so it stopped nothing. Run yolo pack prepare status, then try again.\n", err)
 			return 1
 		}
 		if err := controlPreparationWorker(context.Background(), preparationRoot(), record.Identity, "stop"); err != nil {
-			fmt.Fprintf(errw, "yolo pack prepare stop: %v — retry status\n", err)
+			fmt.Fprintf(errw, "yolo pack prepare stop: %v. Run yolo pack prepare status to check.\n", err)
 			return 1
 		}
 
-		fmt.Fprintln(out, "Stop requested for the proven preparation worker; its owned child work will drain and state will be retained.")
+		fmt.Fprintln(out, "Asked the background builder to stop. It finishes the builds it has started, then exits. Run yolo pack prepare status to check.")
 		return 0
 	default:
 		fmt.Fprintf(errw, "yolo pack prepare: unknown action %q — use start, stop or status\n", args[0])

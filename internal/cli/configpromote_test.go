@@ -118,7 +118,7 @@ func TestPromoteRefusesInsideAJail(t *testing.T) {
 		if rc == 0 {
 			t.Errorf("promote %v in-jail: rc=0, want a refusal", args)
 		}
-		for _, want := range []string{"HOST-side", "yolo surface promote <agent> --plan", "yolo surface diff <agent>"} {
+		for _, want := range []string{"on the host", "yolo surface promote <agent> --plan", "yolo surface diff <agent>"} {
 			if !strings.Contains(errw, want) {
 				t.Errorf("promote %v: refusal lacks %q:\n%s", args, want, errw)
 			}
@@ -340,7 +340,7 @@ func TestPromoteRefusesASurfaceNoPackOwns(t *testing.T) {
 	if got := dispositionOf(t, out, "tools"); got != promotionNoPackOwner {
 		t.Errorf("tools = %s, want %s:\n%s", got, promotionNoPackOwner, out)
 	}
-	if !strings.Contains(out, "yolo's OWN surfaces") {
+	if !strings.Contains(out, "yolo's own config files") {
 		t.Errorf("the refusal does not say WHY the surface has no pack owner:\n%s", out)
 	}
 }
@@ -414,7 +414,7 @@ func TestPromoteMisuse(t *testing.T) {
 		{[]string{"claude", "--json"}, "--plan"},
 		{[]string{"claude", "--force"}, "there is no blanket form"},
 		{[]string{"claude", "--keys", "nosuchkey", "--plan"}, "not captured"},
-		{[]string{"user", "--plan"}, "no surface identity"},
+		{[]string{"user", "--plan"}, "no config-overlay can name them"},
 		{[]string{"claude/config", "--plan"}, "records no captured edits"},
 	}
 	for _, c := range cases {

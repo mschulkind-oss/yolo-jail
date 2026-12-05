@@ -89,8 +89,8 @@ func (r *buildReport) noteRefused(f packload.Fork, cause *entrypoint.BuildCause)
 // skipLine says f's build was not started, and why, on w, the key's own lines: one line, as a build's
 // result would be.
 func (r *buildReport) skipLine(f packload.Fork, s *refusedSealEntry, w io.Writer) {
-	richtext.Printer{W: w, Color: r.color}.Print("[yellow]" + richtext.Escape("skipped "+f.Label()+": not started — its build jail is sealed to "+
-		packsPhrase(sealPacks(f))+", as "+s.label+"'s was, and would refuse to start the same way") + "[/yellow]")
+	richtext.Printer{W: w, Color: r.color}.Print("[yellow]" + richtext.Escape("skipped "+f.Label()+": not started — its build jail uses only "+
+		packsPhrase(sealPacks(f))+", as "+s.label+"'s did, and would refuse to start the same way") + "[/yellow]")
 }
 
 // packsPhrase is "pack a" or "packs a and b".

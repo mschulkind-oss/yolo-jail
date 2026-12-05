@@ -138,13 +138,13 @@ func runPreparationWorkerReady(ctx context.Context, root, selectedExecutable str
 		case call := <-calls:
 			response := preparationResponse{Identity: record.Identity, Phase: phase}
 			if call.command.Identity != record.Identity {
-				response.Error = "preparation incarnation changed; reread status before control"
+				response.Error = "the background builder was restarted. Run yolo pack prepare status, then try again"
 			} else {
 				switch call.command.Operation {
 				case "status":
 				case "wake":
 					if phase == "stopping" || phase == "draining" {
-						response.Error = "preparation is draining/stopping; wait for lease release before starting"
+						response.Error = "the background builder is still shutting down. Wait for it to stop, then run yolo pack prepare start"
 					} else if active == nil {
 						begin()
 					} else if len(controls) > 0 {
@@ -155,7 +155,7 @@ func runPreparationWorkerReady(ctx context.Context, root, selectedExecutable str
 				case "stop":
 					if err := withPreparationStateAt(root, func(state *preparationState) error {
 						if state.Worker.Identity != record.Identity {
-							return errors.New("preparation incarnation changed; reread status")
+							return errors.New("the background builder was restarted. Run yolo pack prepare status, then try again")
 						}
 						state.Worker.StopRequested = true
 						return nil
@@ -312,7 +312,7 @@ func probePreparationWorker(root string) (preparationWorker, preparationLiveness
 	state, err := loadPreparationStateAt(root)
 	record = state.Worker
 	if err != nil || record.Identity == "" {
-		return record, preparationUnknown, fmt.Errorf("preparation owner unproven; retry status or inspect scheduler state before starting: %v", err)
+		return record, preparationUnknown, fmt.Errorf("yolo could not tell which process owns the background builder. Run yolo pack prepare status, then try again: %v", err)
 	}
 	err = controlPreparationWorker(context.Background(), root, record.Identity, "status")
 	if err != nil {
@@ -335,7 +335,7 @@ func controlPreparationWorker(ctx context.Context, root, expectedIdentity, op st
 	}
 	conn, err := svcendpoint.DialLocal(filepath.Join(root, "control.endpoint"), time.Until(deadline))
 	if err != nil {
-		return fmt.Errorf("preparation control unavailable; retry status, do not replace an unproven owner: %w", err)
+		return fmt.Errorf("yolo could not reach the background builder. Run yolo pack prepare status, then try again: %w", err)
 	}
 	defer conn.Close()
 	if err = conn.SetDeadline(deadline); err != nil {
@@ -349,7 +349,7 @@ func controlPreparationWorker(ctx context.Context, root, expectedIdentity, op st
 		return err
 	}
 	if response.Identity != expectedIdentity {
-		return errors.New("preparation incarnation changed; reread status before control")
+		return errors.New("the background builder was restarted. Run yolo pack prepare status, then try again")
 	}
 	if response.Error != "" {
 		return errors.New(response.Error)
@@ -357,4 +357,4 @@ func controlPreparationWorker(ctx context.Context, root, expectedIdentity, op st
 	return nil
 }
 
-var errPreparationAdmissionStale = errors.New("preparation inputs or authorization changed; retry --update with the current selection")
+var errPreparationAdmissionStale = errors.New("your packs or config changed while this was building. Run the same command again with yolo -u")

@@ -94,7 +94,7 @@ func TestHostApplyRetiresTheLinkOfATreeThatNoLongerReachesTheHost(t *testing.T) 
 	if _, err := os.Lstat(fx.link()); err == nil {
 		t.Errorf("the link of a tree no host loads was kept:\n%s", out.String())
 	}
-	if !isDir(filepath.Dir(target)) || !strings.Contains(out.String(), "retained 1 historical patched-extension host generation(s)") ||
+	if !isDir(filepath.Dir(target)) || !strings.Contains(out.String(), "kept 1 older patched-extension build(s)") ||
 		!strings.Contains(out.String(), "running host session may still read these bytes") {
 		t.Errorf("retiring its link deleted or failed to disclose bytes an untracked host session may still read:\n%s", out.String())
 	}

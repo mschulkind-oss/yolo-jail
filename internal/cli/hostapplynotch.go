@@ -104,14 +104,14 @@ type notchFacts struct {
 	// is a different question from whether the kind is declared and became a different ANSWER
 	// the day copilot shipped an autonomy contribution whose autonomous posture is a launch
 	// flag and whose guarded posture is absent (a flag has no persistence, so not selecting it
-	// IS the tightening). The line below promises the fold "in the config surfaces below", and
+	// IS the tightening). The line below promises the fold "in the config files below", and
 	// for a pack set like that one there is nothing below to point at.
 	//
 	// A PLACED POSTURE LIST COUNTS AS A FOLD (docs/reference/pack-system.md NS-D2): its
 	// entries land in a config surface below exactly as a config patch's keys do, so a pack
 	// whose guarded posture is lists alone — a personal pack adding a host-only package to a
 	// surface another pack owns — must not read as "no selected pack's guarded posture patches
-	// a config surface here". PLACED, not declared (NS-D12): a list whose surface has no owner
+	// a config file here". PLACED, not declared (NS-D12): a list whose surface has no owner
 	// is an orphan reported "no effect" one line above, and lands in nothing below, so the
 	// answer is the collector's (OverlaySet.PlacesPostureListFrom) rather than the manifest's.
 	// The same holds for a POSTURE OVERLAY, a posture's config patch on another pack's surface
@@ -525,7 +525,7 @@ func printNotchFacts(pr richtext.Printer, f notchFacts) {
 			plural(n, "it", "them"), kindNames(f.AtLaunch, f.splitFrom, 0))
 	}
 	if n := len(f.Inapplicable); n > 0 {
-		pr.Printf("  [dim]%d %s %s at the host notch: %s (`yolo config-ref` says why)[/dim]",
+		pr.Printf("  [dim]%d %s %s on the host: %s (`yolo config-ref` says why)[/dim]",
 			n, plural(n, "kind", "kinds"), plural(n, "does not apply", "do not apply"),
 			kindNames(f.Inapplicable, f.splitFrom, 1))
 	}
@@ -540,7 +540,7 @@ func printNotchFacts(pr richtext.Printer, f notchFacts) {
 		if len(f.InertLoopholes) > 0 {
 			why += "; an inline loophole's only client is a jail"
 		}
-		pr.Printf("  [dim]config that does not apply at the host notch: %s (%s)[/dim]",
+		pr.Printf("  [dim]config that does not apply on the host: %s (%s)[/dim]",
 			strings.Join(names, ", "), why)
 	}
 	// One line for every withheld briefing file, whatever their number: which file, and why the
@@ -549,13 +549,13 @@ func printNotchFacts(pr richtext.Printer, f notchFacts) {
 		pr.Printf("  [dim]%s[/dim]", richtext.Escape(fact))
 	}
 	if f.Autonomy {
-		where := "folded into the config surfaces below"
+		where := "folded into the config files below"
 		if !f.AutonomyFolds {
 			// SAY SO rather than dropping the line. The posture is still the answer to "did my
 			// jail-bypass keys reach my real home?" — for a pack whose autonomy is a launch
 			// flag alone the answer is no, and there was nothing to fold — but pointing at
 			// surfaces that carry no patch would be a promise the report below does not keep.
-			where = "no selected pack's guarded posture patches a config surface here"
+			where = "no selected pack's guarded posture patches a config file here"
 		}
 		pr.Printf("  [cyan]autonomy[/cyan]   guarded posture — permission prompts stay ON; %s", where)
 	}

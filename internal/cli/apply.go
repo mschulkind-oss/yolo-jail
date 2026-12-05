@@ -145,10 +145,9 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 	// is a pointer at launch, and a Linux guest is unbuilt: none of them has a document to emit,
 	// and each would otherwise print a human report to something that asked for JSON.
 	if outfmt.IsJSON(format) && (sealed || notch != config.ConfinementHost || hostAccount) {
-		fmt.Fprintln(errw, "yolo apply: --format json is the HOST notch's dry run "+
-			"(`yolo apply --setup host-self`, or `yolo host apply`). No other notch has a document "+
-			"to emit: at jail this verb is a launch, at guest on macOS it points at launch, "+
-			"and guest has no backend on Linux.")
+		fmt.Fprintln(errw, "yolo apply: --format json only works for the dry run on the host. "+
+			"Run `yolo apply --setup host-self --format json`, or `yolo host apply --format json`. "+
+			"In a jail this verb is a launch, so it has no document to print.")
 		return 2
 	}
 	// --timing TIMES THE HOST NOTCH'S APPLY (perf-logging.md D18), and only that, by the JSON
@@ -156,11 +155,9 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 	// one (the launch's own --timing is where that time goes), a Linux guest is unbuilt, and
 	// --sealed refuses rather than applies. Refused by name rather than silently ignored.
 	if timing && (sealed || notch != config.ConfinementHost || hostAccount) {
-		fmt.Fprintln(errw, "yolo apply: --timing times the HOST notch's apply (`yolo apply --setup "+
-			"host-self --timing`, or `yolo host apply --timing`). No other route here has a stage to "+
-			"time: --sealed only checks, guest has no backend on Linux, at jail this verb is a "+
-			"launch and at guest on macOS it points at one, and the launch's own "+
-			"`yolo --timing -- <cmd>` times it.")
+		fmt.Fprintln(errw, "yolo apply: --timing only times the apply on the host. "+
+			"Run `yolo apply --setup host-self --timing`, or `yolo host apply --timing`. "+
+			"To time a jail launch, run `yolo --timing -- <cmd>`.")
 		return 2
 	}
 	if sealed {
@@ -171,9 +168,8 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 		// The verb consumes the HOST provenance record, which is the only notch that keeps
 		// one (render.Target.ProvenanceDir: jail sidecars live in the workspace and are
 		// removed by discarding the jail). Naming that beats silently reverting nothing.
-		fmt.Fprintf(errw, "yolo apply: --revert is the host notch's — it withdraws yolo from "+
-			"the config files in your real home. Pass `--setup host-self`, or use the ergonomic "+
-			"spelling `yolo host apply` with the same flag.\n")
+		fmt.Fprintf(errw, "yolo apply: --revert only works on the host, where it removes what yolo wrote to "+
+			"the config files in your real home. Pass `--setup host-self`, or run `yolo host apply --revert`.\n")
 		return 2
 	}
 
@@ -308,13 +304,13 @@ func applyAtMacosGuest(pr richtext.Printer, setupName string, s setup.Setup) int
 		who, home = "as you", "the sandbox's home"
 	}
 	pr.Printf("[bold]apply[/bold] at confinement [cyan]guest[/cyan].")
-	pr.Printf("[dim]At the guest notch on macOS, `yolo apply` provisions nothing itself: "+
+	pr.Printf("[dim]In a macOS sandbox account, `yolo apply` provisions nothing itself: "+
 		"that work happens when the sandbox launches. %s runs <cmd> %s under Seatbelt, "+
 		"after building its nix profile, staging the selected packs and rendering their "+
 		"config in %s. The programs "+
 		"those packs declare (agent CLIs included) install from their launchers the first "+
-		"time each is run there, not at launch. `yolo describe` prints what the notch "+
-		"composes.[/dim]", launch, who, home)
+		"time each is run there, not at launch. `yolo describe` prints what yolo "+
+		"sets up there.[/dim]", launch, who, home)
 	return 0
 }
 
@@ -438,9 +434,8 @@ func jsonRefusedForPosture(format string, write bool) bool {
 // refuseJSONForActingApply prints the refusal and returns its exit code. ONE function, so
 // the two callers that must both stop cannot come to say different things about why.
 func refuseJSONForActingApply(errw io.Writer) int {
-	fmt.Fprintln(errw, "yolo host apply: --format json is the DRY RUN's — this posture "+
-		"ACTS, and an acting verb refuses the flag rather than growing a second output "+
-		"mode. Drop the assert flag to see what an apply would do, as data.")
+	fmt.Fprintln(errw, "yolo host apply: --format json only works for the dry run, and --assert writes files. "+
+		"Drop --assert to see what an apply would do, as data.")
 	return 2
 }
 
@@ -804,11 +799,11 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// second was about to replace.
 	if cols := packload.ConfigSurfaceCollisions(loaded); len(cols) > 0 {
 		for _, c := range cols {
-			pr.Printf("  [red]config     refused[/red] — surface %s claimed by %s: %s",
+			pr.Printf("  [red]config     refused[/red] — config file %s claimed by %s: %s",
 				c.Target, strings.Join(c.Packs, ", "), c.Reason)
 		}
-		pr.Printf("[bold red]host apply: refused — %d config surface(s) with more than one "+
-			"owner. Nothing was written.[/bold red]", len(cols))
+		pr.Printf("[bold red]host apply: refused — %d config file(s) claimed by more than one "+
+			"pack. Nothing was written.[/bold red]", len(cols))
 		return 1
 	}
 	// And a host_files destination a selected pack composes: the jail's two-writers refusal
@@ -818,8 +813,8 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 		for _, c := range cols {
 			pr.Printf("  [red]host_files refused[/red] — %s", c)
 		}
-		pr.Printf("[bold red]host apply: refused — %d host_files %s a surface a selected pack "+
-			"composes. Nothing was written.[/bold red]", len(cols),
+		pr.Printf("[bold red]host apply: refused — %d host_files %s a config file a selected pack "+
+			"also writes. Nothing was written.[/bold red]", len(cols),
 			plural(len(cols), "entry names", "entries name"))
 		return 1
 	}
@@ -979,7 +974,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// identical autonomy lines — and the census invariant they serve is satisfied by NAMING
 	// (P5: "appearing once is appearing"), not by repetition. See hostapplynotch.go.
 	//
-	// Before the loop, so "folded into the config surfaces below" is a true word about what
+	// Before the loop, so "folded into the config files below" is a true word about what
 	// comes next, and so a reader meets the notch before they meet this home.
 	//
 	// Over the doorways and the delivery census taken after resolution, above.
@@ -1063,7 +1058,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 			for _, sf := range shortfalls {
 				msgs = append(msgs, sf.String())
 			}
-			survey.noteRenderFailure(p.Name, "surface reconciliation shortfall: "+strings.Join(msgs, "; "))
+			survey.noteRenderFailure(p.Name, "config file reconciliation shortfall: "+strings.Join(msgs, "; "))
 			rc = 1
 		}
 		for _, r := range results {
@@ -1197,7 +1192,7 @@ func reportConfigResult(pr richtext.Printer, survey *hostApplySurvey, owner stri
 	// key?" is a sidecar the host render does not even write.
 	if len(r.Overlays) > 0 {
 		detail(pr, "    [magenta]config-overlay keys from: %s[/magenta] [dim](below this "+
-			"surface's own managed layer, which still wins a conflict)[/dim]",
+			"config file's own managed keys, which still win a conflict)[/dim]",
 			strings.Join(r.Overlays, ", "))
 	}
 	// Which packs appended ENTRIES to one of this surface's arrays (config-list,
@@ -1465,7 +1460,7 @@ func confirmHostLosses(pr richtext.Printer, out io.Writer, stdin io.Reader,
 	// config-overlay on claude/config.
 	pr.Printf("[bold yellow]⚠ First apply of %s — the following existing values "+
 		"will be REPLACED by what your packs declare:[/bold yellow]",
-		plural(len(losses), "this surface", "these surfaces"))
+		plural(len(losses), "this config file", "these config files"))
 	for _, l := range losses {
 		pr.Printf("  [cyan]%s[/cyan] [dim]%s[/dim]", l.surface, l.path)
 		for _, k := range l.keys {
@@ -1642,8 +1637,8 @@ func reportInferredDestinations(pr richtext.Printer, d packload.Destinations,
 			"selector: the launcher commands this %s content is FOR), and no %s destination "+
 			"your packs name declares a matching `agent` (the identity an agent pack "+
 			"declares beside its own `into`) [dim](select the pack that owns %s, or correct "+
-			"`agents` in %s's pack.json — declaring `into` is not the remedy: a "+
-			"contribution names an audience or a destination, never both)[/dim]",
+			"`agents` in %s's pack.json — declaring `into` is not the remedy: "+
+			"a declaration names an audience or a destination, never both)[/dim]",
 			kind, d.Pack.Name, quotedAgents(a.Agents), kind, kind, quotedAgents(a.Agents),
 			d.Pack.Name)
 	}
@@ -1795,8 +1790,8 @@ func applySealed(out, errw io.Writer, color bool) int {
 	} else if !declared {
 		refusals = append(refusals,
 			"`host_management` is unset, so who owns the config files in your real home is "+
-				"undeclared (it behaves as \"none\"). Write \"none\" or \"own\" into "+
-				paths.UserConfigDisplayPath()+" to seal; `yolo config-ref` says what each one means.")
+				"undeclared (it behaves as \"none\"). Run `yolo config set host_management own --user` or `yolo config set host_management none --user`, "+
+				"then run `yolo apply --sealed` again. `yolo config-ref` says what each one means.")
 	}
 
 	if len(refusals) > 0 {
@@ -1812,7 +1807,7 @@ func applySealed(out, errw io.Writer, color bool) int {
 		}
 		return 1
 	}
-	pr.Printf("[green]sealed[/green] — the environment is assembled only from declared inputs.")
+	pr.Printf("[green]apply --sealed: nothing undeclared[/green] — the environment is built only from inputs your config declares.")
 	if entries, _, perr := config.LoadPackEntries(); perr == nil {
 		for _, rh := range declaredReadsHostSurfaces(entries) {
 			pr.Printf("  [green]✓[/green] declared readsHost: %s ← %s [dim](pack %s)[/dim]",
@@ -1827,12 +1822,12 @@ func hasPrefix(s, p string) bool { return len(s) >= len(p) && s[:len(p)] == p }
 
 const applyUsage = `yolo apply — make this environment match its description, without running anything
 
-  yolo apply                provision the environment at its configured confinement
-                            (at jail: the launch ` + "`yolo -- true`" + ` performs — builds the
+  yolo apply                provision the environment for the configured setup
+                            (in a jail: the launch ` + "`yolo -- true`" + ` performs — builds the
                             image, stages the packs, installs every program they declare
                             (not yet on macos-user) — then exits; a jail already running is
                             attached to, installing nothing)
-  yolo apply --setup <name> … at that setup's notch for this run (` + "`yolo setup list`" + `
+  yolo apply --setup <name>   … for that setup instead, for this run only (` + "`yolo setup list`" + `
                             names them; a Seatbelt setup: macOS only, a pointer to the
                             macos-user launch). The removed --at is refused naming it.
   yolo apply --setup host-self
@@ -1840,13 +1835,12 @@ const applyUsage = `yolo apply — make this environment match its description, 
                             (yolo host apply is the same thing, more typeable)
                             (a DRY RUN by default — prints what would change, writes nothing)
   yolo apply --setup host-self --assert
-                            actually write: regenerate only the keys yolo manages (pure
-                            rmw), leaving your own keys; non-config kinds refused by name
+                            write the changes: update only the keys yolo manages, and
+                            leave your own keys alone
   yolo apply --setup host-self --revert
-                            take yolo back OUT: remove the keys it asserted, on the
-                            authority of the provenance record it wrote, and forget the home.
-                            Your own keys are never touched. A DRY RUN until --assert.
-                            Runs at host_management none (the default); refused at own.
+                            remove what yolo wrote, using the record it keeps of each
+                            change. Your own keys are never touched. A DRY RUN until --assert.
+                            It runs when host_management is none (the default) and refuses when it is own.
   yolo apply --sealed       refuse if any UNDECLARED input shaped the environment
                             (yolo-jail.local.toml, an outstanding capture overlay,
                             an unset host_management)
@@ -1854,18 +1848,17 @@ const applyUsage = `yolo apply — make this environment match its description, 
                             (at jail: the description the launch would provision, and no launch)
   yolo apply --setup host-self --timing
                             time the host apply's stages; the table goes to stderr
-                            (refused at every other notch, and with --sealed)
+                            (refused for every other setup, and with --sealed)
 
-At the host notch, apply refuses inside a jail and writes nothing: it renders into the
+On the host, apply refuses inside a jail and writes nothing, because it writes into the
 home of whoever runs it, which in a jail is the jail's own. Run it on the host.
 
-Machine-readable output, at the HOST notch's dry run only (` + "`yolo apply --setup host-self --format json`" + `):
-the asserting posture acts, and an acting verb refuses the flag rather than growing a
-second output mode — so it exits 2 there instead.
+Machine-readable output works only for the host dry run (` + "`yolo apply --setup host-self --format json`" + `).
+A command that writes refuses the flag and exits 2.
 ` + outputFormatUsage + `
 
 apply splits "make it so" from "run something in it": ` + "`yolo -- <cmd>`" + ` is
-"apply, then exec." Every notch has both halves — the host's exec half is
+"apply, then run." Every setup has both halves. On the host, the second half is
 ` + "`yolo host -- <cmd>`" + `, which composes the environment a config file cannot carry.
 Examples:
   yolo apply                              # at jail: provision the jail, run nothing
@@ -1875,7 +1868,7 @@ Examples:
   yolo apply --sealed                     # refuse if an undeclared input shaped this
 
 See ` + "`yolo describe`" + ` for what the current description resolves to, and
-` + "`yolo host`" + ` for the host notch's own verbs.`
+` + "`yolo host`" + ` for the host's own commands.`
 
 // collectProblemKind is the kind a packoverlay.Collect problem is about, for the line that
 // refuses it: "config-list" for a malformed list contribution, "autonomy" for a malformed

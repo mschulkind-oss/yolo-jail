@@ -150,7 +150,7 @@ func parsePromoteArgs(args []string, out, errw io.Writer) (promoteOptions, int) 
 			writeSurfaceUsage(out, colorForWriter(out))
 			return o, 0
 		case a == "--surface" || strings.HasPrefix(a, "--surface="):
-			fmt.Fprintln(errw, "yolo config promote: --surface was removed; use the canonical positional identity <agent>/<surface> (for example, pi/settings)")
+			fmt.Fprintln(errw, "yolo config promote: --surface was removed. Name the file as <agent>/<file> instead, such as pi/settings.")
 			return o, 2
 		case a == "--keys":
 			if !needsValue(i, a) {
@@ -298,13 +298,13 @@ func refuseInJailPromote(t configTarget, errw io.Writer) bool {
 	if !t.local && !config.InJail() {
 		return false
 	}
-	fmt.Fprintf(errw, "yolo surface promote: refusing — promote is a HOST-side verb. Its "+
-		"destinations live under the host's ~/.config/yolo-jail/, which no jail may write: a "+
-		"pack manifest is an input to composition, so a jail that could edit one could grant "+
-		"itself a host file on the next boot.\n"+
-		"  Run it on the host, against this workspace:\n"+
+	fmt.Fprintf(errw, "yolo surface promote: refusing, because promote runs on the host. Its "+
+		"destinations live under the host's ~/.config/yolo-jail/, which no jail can write. A "+
+		"pack manifest decides what a jail starts with, so a jail that could edit one could give "+
+		"itself a host file on its next boot.\n"+
+		"  Run this on the host, in this workspace:\n"+
 		"    yolo surface promote <agent> --plan\n"+
-		"  `yolo surface diff <agent>` in here shows the same captured keys.\n")
+		"  `yolo surface diff <agent>` in a jail shows the same captured keys.\n")
 	return true
 }
 
@@ -407,15 +407,14 @@ func buildPromotePlan(t configTarget, o promoteOptions, dest promoteDest, errw i
 		// The `user` pseudo-agent's surfaces are host_files slugs, not surface IDENTITIES,
 		// and a config-overlay contributes to an "agent/name" a pack owns. There is nothing
 		// for a promotion to target, so this refuses instead of inventing an identity.
-		fmt.Fprintf(errw, "yolo config promote: `user` surfaces come from the host_files "+
-			"config key, not from a pack, so they have no surface identity for a "+
-			"config-overlay to name. Move the key in the host file itself, or declare it in "+
-			"a pack that owns a surface.\n")
+		fmt.Fprintf(errw, "yolo config promote: `user` files come from the host_files "+
+			"config key and not from a pack, so no config-overlay can name them. Move the "+
+			"key in the host file itself, or declare it in a pack that owns the file.\n")
 		return plan, 2
 	}
 	surfaces := capturedSurfaces(t, o.agent, o.surface)
 	if len(surfaces) == 0 {
-		fmt.Fprintf(errw, "yolo config promote: no capture surfaces for agent %q%s%s\n",
+		fmt.Fprintf(errw, "yolo config promote: yolo keeps no captured edits for agent %q%s.%s\n",
 			o.agent, surfaceSuffix(o.surface), promoteNonCaptureHint(o.agent, o.surface))
 		return plan, 2
 	}
@@ -500,8 +499,8 @@ func promoteNonCaptureHint(agent, surface string) string {
 	if !ok {
 		return ""
 	}
-	return fmt.Sprintf(" — %s/%s is a `%s` surface, which records no captured edits (only a "+
-		"whole-file `capture` surface has an overlay to promote out of)", agent, surface, surfaceMode(s))
+	return fmt.Sprintf(" %s/%s is a `%s` file, which records no captured edits. Only a "+
+		"whole-file `capture` file has an overlay to promote out of.", agent, surface, surfaceMode(s))
 }
 
 // classifyPromoteLists reads a surface's list-capture sidecar into one promoteList per path
@@ -548,11 +547,11 @@ func classifyPromoteLists(ps *promoteSurface, unowned bool, dest promoteDest) {
 		if unowned {
 			l.Disposition = promotionNoPackOwner
 			l.Reason = fmt.Sprintf("no selected pack owns %s/%s, so a config-list naming it "+
-				"would be inert — it is %s", ps.Surface.Agent, ps.Surface.Name,
+				"would do nothing, because it is %s", ps.Surface.Agent, ps.Surface.Name,
 				unownedSurfaceReason(ps.Surface))
 		} else {
 			l.Disposition = promotionPromotable
-			l.Reason = "would be declared in " + dest.label() + " as one config-list contribution"
+			l.Reason = "would be declared in " + dest.label() + " as one config-list entry"
 		}
 		ps.Lists = append(ps.Lists, l)
 	}
@@ -598,8 +597,8 @@ func classifyPromoteSurface(t configTarget, s manifest.Surface, o promoteOptions
 	states, isObject := overlayKeyStates(overlay, readLastRenderKeys(t.wsLastRenderFile(s.Agent, s.Name), s))
 	if !isObject {
 		if !overlayIsEmpty(overlay) {
-			ps.Note = "keyless surface (" + s.Codec + "): the whole file is one captured " +
-				"value, so there is no key to declare — `yolo config reset` is the only exit"
+			ps.Note = "this file (" + s.Codec + ") holds one captured value and no keys, so there " +
+				"is no key to declare. Run `yolo surface reset` to discard it"
 		}
 		return ps
 	}
@@ -615,9 +614,9 @@ func classifyPromoteSurface(t configTarget, s manifest.Surface, o promoteOptions
 		dead[k] = true
 	}
 	if surfaceHasComputedLayer(s) {
-		ps.Note = "this surface also has a `computed` layer, which is built from jail paths " +
-			"and cannot be read host-side — a key a NEW derive started computing since the " +
-			"last boot would not be reported dead here"
+		ps.Note = "this file also has a `computed` layer, which yolo builds from jail paths " +
+			"and cannot read on the host, so a key that layer started computing since the " +
+			"last boot is not reported as dead here"
 	}
 
 	for _, st := range states {
@@ -626,7 +625,7 @@ func classifyPromoteSurface(t configTarget, s manifest.Surface, o promoteOptions
 			ps.Keys = append(ps.Keys, promoteKey{
 				Key: st.Key, Disposition: promotionNoPackOwner, value: v,
 				Reason: fmt.Sprintf("no selected pack owns %s/%s, so a config-overlay naming "+
-					"it would be inert — it is %s", s.Agent, s.Name, unownedSurfaceReason(s)),
+					"it would do nothing, because it is %s", s.Agent, s.Name, unownedSurfaceReason(s)),
 			})
 			continue
 		}
@@ -640,10 +639,10 @@ func classifyPromoteSurface(t configTarget, s manifest.Surface, o promoteOptions
 // while a pack surface just needs its pack in `packs`.
 func unownedSurfaceReason(s manifest.Surface) string {
 	if _, core := agentcfg.BuiltinManifest().Lookup(s.Agent, s.Name); core {
-		return "one of yolo's OWN surfaces rather than a pack's, and config-overlay " +
-			"contributes to a surface a pack owns"
+		return "one of yolo's own config files and not a pack's, and a config-overlay " +
+			"can only change a file that a pack owns"
 	}
-	return "declared by a pack that is not in `packs` — select that pack and re-run"
+	return "declared by a pack you have not selected. Select it with `yolo pack add`, then run this again"
 }
 
 // classifyPromoteKey decides ONE key. The order is config-ownership.md#what-promote-does's and it is load-bearing: the free
@@ -657,32 +656,32 @@ func classifyPromoteKey(s manifest.Surface, st overlayKeyState, value any, dead 
 	switch {
 	case st.Redundant:
 		k.Disposition = promotionRedundant
-		k.Reason = "identical to yolo's own last render — the layers already produce it"
+		k.Reason = "identical to what yolo last wrote, because the layers already produce it"
 		return k
 	case dead:
 		k.Disposition = promotionDead
-		k.Reason = "the surface's `managed` layer overrides it where it already sits, and a " +
-			"promotion moves it lower in the fold"
+		k.Reason = "the file's `managed` layer overrides it where it already sits, and " +
+			"promoting it would move it to a lower layer"
 		return k
 	}
 	if path, marker := environmentBoundPath(st.Key, value); path != "" {
 		k.Disposition = promotionEnvironmentBound
-		k.Reason = fmt.Sprintf("%s holds %s — a value that is an artifact of the jail it was "+
-			"set in, not a preference that means the same thing elsewhere", path, marker)
+		k.Reason = fmt.Sprintf("%s holds %s, which belongs to the jail it was "+
+			"set in and not to a preference that means the same thing elsewhere", path, marker)
 		return k
 	}
 	if path := sensitiveKeyPath(st.Key, value); path != "" {
 		if !o.forced[st.Key] {
 			k.Disposition = promotionSensitive
-			k.Reason = fmt.Sprintf("%s is named like a credential; promote refuses rather than "+
-				"redacting. If it is not one, re-run with `%s %s`", path, promoteFlagForce, st.Key)
+			k.Reason = fmt.Sprintf("%s is named like a credential, so promote refuses it instead of "+
+				"hiding the value. If it is not one, run it again with `%s %s`", path, promoteFlagForce, st.Key)
 			return k
 		}
 		k.Forced = true
 	}
 	if winner := fold.outrankedBy(s, st.Key, dest); winner != "" {
 		k.Disposition = promotionOutranked
-		k.Reason = fmt.Sprintf("the `%s` pack's config-overlay sets this key and folds AFTER "+
+		k.Reason = fmt.Sprintf("the `%s` pack's config-overlay sets this key and is applied after "+
 			"%s, so the promoted value would lose", winner, dest.label())
 		return k
 	}
@@ -696,8 +695,8 @@ func classifyPromoteKey(s manifest.Surface, st overlayKeyState, value any, dead 
 // shared with a team is not a question any heuristic should pretend to answer.
 func promotableReason(st overlayKeyState, dest promoteDest) string {
 	if st.Deleted {
-		return "a captured DELETION — declaring it in " + dest.label() + " deletes the key " +
-			"wherever that pack renders"
+		return "a captured deletion. Declaring it in " + dest.label() + " deletes the key " +
+			"wherever that pack applies"
 	}
 	return "would be declared in " + dest.label()
 }
@@ -793,7 +792,7 @@ func (f promoteFold) outrankedBy(s manifest.Surface, key string, dest promoteDes
 // writePromoteReport prints the human view: one block per surface, one line per key.
 func writePromoteReport(pr richtext.Printer, plan promotePlan) {
 	if len(plan.Unresolved) > 0 {
-		pr.Printf("[yellow]⚠ not inspected — could not be resolved: %s. A config-overlay "+
+		pr.Printf("[yellow]⚠ yolo could not resolve %s, so a config-overlay "+
 			"they declare could outrank this promotion.[/yellow]", describeUnresolved(plan.Unresolved))
 	}
 	if len(plan.destManifestProblems()) > 0 {

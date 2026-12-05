@@ -45,7 +45,7 @@ func TestPreparationFreshEditedInputsNeverQualify(t *testing.T) {
 		t.Fatal(err)
 	}
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":false}`)
-	if err = req.Guard(f.Key(), func() error { t.Fatal("stale request committed"); return nil }); err == nil || !strings.Contains(err.Error(), "retry") {
+	if err = req.Guard(f.Key(), func() error { t.Fatal("stale request committed"); return nil }); err == nil || !strings.Contains(err.Error(), "yolo --update") {
 		t.Fatalf("edit was not actionable: %v", err)
 	}
 }
@@ -204,7 +204,7 @@ func TestPreparationFreshFailedCheckRejectsCompatibleFallback(t *testing.T) {
 	if ordinary.delivery.Key != good.delivery.Key {
 		t.Fatal("ordinary compatible fallback vanished")
 	}
-	if err = qualifyPreparationResult(req, f.Key(), r); err == nil || !strings.Contains(err.Error(), "without --update") {
+	if err = qualifyPreparationResult(req, f.Key(), r); err == nil || !strings.Contains(err.Error(), "without -u") {
 		t.Fatalf("failed freshness advertised fallback as fresh: %v", err)
 	}
 }

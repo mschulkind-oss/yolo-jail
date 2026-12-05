@@ -73,7 +73,7 @@ var auditedPrivateClients = []auditedPrivateClient{{
 	SourceIntegrity: "sha512-RF0Fw+rO5AMf9MAyaRXI4AV0Ulj5lMHqVxxdSgiVbixSCXoEmmX/jk0CuJw4+3SqroYO9VoUh+HcuJivvtJemA==",
 }}
 
-const auditedPrivateClientRepair = "select this HTTP front only with an audited private client delivery (pack audited-semver, recipe semver@7.7.2), or remove this client's `env` contribution naming the front, then rerun `yolo`"
+const auditedPrivateClientRepair = "select this HTTP front only with an audited private client delivery (pack audited-semver, recipe semver@7.7.2), or remove the `env` entry that names the front from this client, then launch again"
 
 // auditedPrivateClientFor is the audited delivery of the selected capture input in, if any.
 func auditedPrivateClientFor(in npmCaptureInput) (auditedPrivateClient, bool) {
@@ -174,7 +174,7 @@ func verifyPrivateClientDelivery(cell packload.PrivateProgramEnvPlan, in npmCapt
 	store := &capture.Store{Dir: paths.CapturesDir()}
 	admitted, _, err := resolveProgramCaptureFor(store, in.Bin, platform, compat)
 	if err != nil {
-		return zero, &privateClientDeliveryRefusal{Cell: cell, Cause: "no admitted capture holds its delivery: " + err.Error(), Repair: privateClientBaselineRepair}
+		return zero, &privateClientDeliveryRefusal{Cell: cell, Cause: "no saved copy holds its delivery: " + err.Error(), Repair: privateClientBaselineRepair}
 	}
 	manifest, err := capture.ReadManifest(admitted.Root)
 	if err == nil {

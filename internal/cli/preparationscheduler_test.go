@@ -258,7 +258,7 @@ func TestPreparationBinaryMismatchIsVisible(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := preparationCheckBinaryIdentity(); err == nil || !strings.Contains(err.Error(), "binary changed") {
+	if err := preparationCheckBinaryIdentity(); err == nil || !strings.Contains(err.Error(), "yolo was replaced") {
 		t.Fatalf("worker binary mismatch did not stop dispatch: %v", err)
 	}
 }

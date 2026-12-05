@@ -29,7 +29,7 @@ On the host: list the PRs and issues the agent may write to unasked, with how ea
 (created under a grant, or handed over by your plain ` + "`yolo approve r-<id>`" + `), or take one out.
 An item also leaves when it merges or closes; nothing expires.
 
-Shipped defaults (the working_set cells, GW-D42): comments and edits on those items (comment_prs,
+Shipped defaults (the working_set cells): comments and edits on those items (comment_prs,
 comment_issues, edit_prs, edit_issues) run unasked; approvals and merges (approve_prs, merge_prs)
 ask unless configured. The all.* cells ship absent and ask. Set one with
 ` + "`yolo request github <table>.<cell>`" + `; ` + "`yolo config why requests.github.<table>.<cell>`" + ` shows what applies.

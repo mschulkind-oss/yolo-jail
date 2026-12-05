@@ -77,7 +77,7 @@ func requestDispatch(t *testing.T) (int, string, string) {
 func TestRequestInJailToleratesHostOnlyLocalPackWithDeliveredCopy(t *testing.T) {
 	fx := hostOnlyPackFixture(t, true, true)
 	rc, out, errs := requestDispatch(t)
-	if strings.Contains(errs, "config edit refused") {
+	if strings.Contains(errs, "nothing was written") {
 		t.Fatalf("in-jail request refused over a host-only pack: rc=%d stdout=%q stderr=%q", rc, out, errs)
 	}
 	assertPublicPostWriteCheck(t, rc, out, errs)
@@ -95,7 +95,7 @@ func TestRequestInJailToleratesHostOnlyLocalPackWithDeliveredCopy(t *testing.T) 
 func TestRequestInJailToleratesHostOnlyLocalPackWithNoCopy(t *testing.T) {
 	fx := hostOnlyPackFixture(t, true, false)
 	rc, out, errs := requestDispatch(t)
-	if strings.Contains(errs, "config edit refused") {
+	if strings.Contains(errs, "nothing was written") {
 		t.Fatalf("in-jail request refused over a host-only pack: rc=%d stdout=%q stderr=%q", rc, out, errs)
 	}
 	if got := readFile(t, fx.project); !strings.Contains(got, `runs = ["x.yml"]`) {
@@ -113,7 +113,7 @@ func TestRequestOnHostRefusesMissingLocalPack(t *testing.T) {
 	fx := hostOnlyPackFixture(t, false, false)
 	before := readFile(t, fx.project)
 	rc, out, errs := requestDispatch(t)
-	if rc == 0 || !strings.Contains(errs, "config edit refused") || !strings.Contains(errs, "hostonly") ||
+	if rc == 0 || !strings.Contains(errs, "nothing was written") || !strings.Contains(errs, "hostonly") ||
 		!strings.Contains(errs, "yolo pack remove hostonly") {
 		t.Fatalf("host request with a missing local pack was not refused: rc=%d stdout=%q stderr=%q", rc, out, errs)
 	}

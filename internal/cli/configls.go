@@ -140,7 +140,7 @@ func configLs(t configTarget, args []string, out, errw io.Writer, color bool) (r
 		// surface can still have a key yolo wrote for a layer that no longer claims it. An
 		// early return here would make that key unreportable in exactly the jail where it is
 		// the only thing left to report.
-		fmt.Fprintln(out, "No composed surfaces found.")
+		fmt.Fprintln(out, "yolo found no config files to list.")
 	} else {
 		writeSurfaceTable(out, t, rows, color)
 	}
@@ -334,7 +334,7 @@ func overlayKeyCountAt(f captureFile) int {
 func writeSurfaceTable(out io.Writer, t configTarget, rows []surfaceRow, color bool) {
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Surface < rows[j].Surface })
 
-	widths := []int{len("SURFACE"), len("PATH"), len("CODEC"), len("MODE"), len("LAYERS")}
+	widths := []int{len("FILE"), len("PATH"), len("CODEC"), len("MODE"), len("LAYERS")}
 	cells := make([][]string, 0, len(rows))
 	for _, r := range rows {
 		row := []string{r.Surface, r.Path, r.Codec, r.Mode, strings.Join(r.Layers, " ")}
@@ -355,7 +355,7 @@ func writeSurfaceTable(out io.Writer, t configTarget, rows []surfaceRow, color b
 	pr := richtext.Printer{W: out, Color: color}
 	pad := func(s string, w int) string { return s + strings.Repeat(" ", w-len(s)) }
 	pr.Printf("[bold]%s  %s  %s  %s  %s  %s[/bold]",
-		pad("SURFACE", widths[0]), pad("PATH", widths[1]), pad("CODEC", widths[2]),
+		pad("FILE", widths[0]), pad("PATH", widths[1]), pad("CODEC", widths[2]),
 		pad("MODE", widths[3]), pad("LAYERS", widths[4]), "OVERLAY")
 
 	diverged := 0
@@ -384,9 +384,9 @@ func writeSurfaceTable(out io.Writer, t configTarget, rows []surfaceRow, color b
 	if diverged > 0 {
 		pr.Printf("")
 		pr.Printf("[yellow]⚠ %d %s captured in-jail edits that outrank every layer but `computed` and `managed`.[/yellow]",
-			diverged, plural(diverged, "surface has", "surfaces have"))
-		pr.Printf("  Inspect: [cyan]yolo config diff <agent>/<surface>[/cyan]")
-		pr.Printf("  Discard: [cyan]yolo config reset <agent>/<surface>[/cyan]")
+			diverged, plural(diverged, "config file has", "config files have"))
+		pr.Printf("  Inspect: [cyan]yolo surface diff <agent>/<file>[/cyan]")
+		pr.Printf("  Discard: [cyan]yolo surface reset <agent>/<file>[/cyan]")
 	}
 }
 

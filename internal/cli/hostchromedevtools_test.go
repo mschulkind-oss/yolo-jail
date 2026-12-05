@@ -263,8 +263,8 @@ func testMCPProgramCannotBeInstalledOn(t *testing.T, newDist func(*testing.T) *f
 		name, extra, want string
 		bypass, refused   bool
 	}{
-		{name: "install fails", want: "yolo host: REFUSING to launch: a program a selected pack declares could " +
-			"not be installed.\n      program chrome-devtools-mcp (pack chrome-devtools): ", refused: true},
+		{name: "install fails", want: "yolo host: refusing to launch: yolo could not install a program that one of your packs needs.\n" +
+			"      program chrome-devtools-mcp (pack chrome-devtools): ", refused: true},
 		{name: "install fails, bypass set", bypass: true, want: "yolo host: ⚠ YOLO_ALLOW_MISSING_PROGRAMS is set, " +
 			"so this launch starts WITHOUT what a selected pack declares:\n      program chrome-devtools-mcp " +
 			"(pack chrome-devtools): "},

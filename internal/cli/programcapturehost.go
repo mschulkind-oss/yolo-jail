@@ -42,7 +42,7 @@ func wireFloorOrdinaryCapture(f *hostfloor.Floor, store *capture.Store, out io.W
 			reason = "the host loader environment is not the observed baseline"
 		}
 		if reason != "" {
-			fmt.Fprintf(out, "yolo host: %s sealed artifact reuse is unsupported (%s); retaining its authorized bounded host installer — use an independently matching baseline runtime for reuse\n", p.Bin(), reason)
+			fmt.Fprintf(out, "yolo host: %s cannot reuse a saved copy here (%s), so yolo installs it the normal way.\n", p.Bin(), reason)
 			return nil, nil
 		}
 		record, err := readNPMCaptureRecord(store, in)
@@ -141,7 +141,7 @@ func wireFloorOrdinaryCapture(f *hostfloor.Floor, store *capture.Store, out io.W
 				return ctx.Err()
 			}
 			if rc := materializeCapture(materializeArgs{store: store.Dir, bin: in.Bin, home: home, compatibility: identity, declared: inputs.Declared}, out); rc != 0 {
-				return fmt.Errorf("exact host npm materialization failed — run yolo host --update to retry")
+				return fmt.Errorf("unpacking the saved npm copy failed. Run yolo host --update to try again.")
 			}
 			return ctx.Err()
 		}}, nil

@@ -242,7 +242,7 @@ func TestDescribeReportsPackageProfile(t *testing.T) {
 	buf.Reset()
 	printPackageProfile(richtext.Printer{W: &buf}, render.KindHost, render.HostProfile(), pkgs, root, true)
 	if got := buf.String(); !strings.Contains(got, "2 declared") ||
-		!strings.Contains(got, "inert at the `host` notch by design") ||
+		!strings.Contains(got, "inert on the host by design") ||
 		strings.Contains(got, store) || strings.Contains(got, "PATH") {
 		t.Errorf("the host's packages are inert by design, a resolved root included:\n%s", got)
 	}
@@ -277,7 +277,7 @@ func TestDescribeHostPackagesAreInertWhateverTheRuntime(t *testing.T) {
 	if !strings.Contains(got, "1 declared") || !strings.Contains(got, "inert") {
 		t.Errorf("the host's packages are inert by design, whatever the runtime:\n%s", got)
 	}
-	if strings.Contains(got, "a run materializes it") {
+	if strings.Contains(got, "a launch builds it") {
 		t.Errorf("the macos-user runtime's remedy is not the host's:\n%s", got)
 	}
 	if packagesMaterializeAt(render.KindHost, "macos-user") ||

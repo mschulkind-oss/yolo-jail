@@ -217,8 +217,8 @@ func failureGroups(s *hostApplySurvey, home string, write bool) []remedyGroup {
 		out = append(out, remedyGroup{
 			Class:       remedyClassRenderFailed,
 			Key:         strings.Join(f.Packs, ","),
-			Headline:    fmt.Sprintf("%s failed to render: %s", strings.Join(f.Packs, ", "), f.What),
-			Remedy:      "fix what it names, then `yolo host apply --assert`",
+			Headline:    fmt.Sprintf("yolo could not write the config from %s: %s", strings.Join(f.Packs, ", "), f.What),
+			Remedy:      "fix that, then run: yolo host apply --assert",
 			VerdictTerm: failureVerdictTerm(f),
 			Warn:        true,
 		})

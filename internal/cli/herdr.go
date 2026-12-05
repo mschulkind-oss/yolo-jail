@@ -24,8 +24,7 @@ import (
 
 const herdrUsage = `Usage: yolo herdr <on-request|check> [flags]
 
-Host-only herdr integration for approval alerts and pane markers
-(docs/design/herdr-approvals.md).
+Host-only herdr integration for approval alerts and pane markers.
 
 Subcommands:
   on-request    Approval hook notifier for user config on_request. Raises one herdr

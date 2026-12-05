@@ -147,7 +147,7 @@ func TestConfigLsListsSurfacesAndFlagsOverlay(t *testing.T) {
 		t.Fatalf("configLs rc=%d, stderr=%s", rc, errw.String())
 	}
 	got := out.String()
-	for _, want := range []string{"SURFACE", "claude/settings", "~/.claude/settings.json", "capture"} {
+	for _, want := range []string{"FILE", "claude/settings", "~/.claude/settings.json", "capture"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("listing missing %q:\n%s", want, got)
 		}
@@ -155,7 +155,7 @@ func TestConfigLsListsSurfacesAndFlagsOverlay(t *testing.T) {
 	if !strings.Contains(got, "2 keys ⚠") {
 		t.Errorf("overlay not flagged with its key count:\n%s", got)
 	}
-	if !strings.Contains(got, "yolo config reset") {
+	if !strings.Contains(got, "yolo surface reset") {
 		t.Errorf("footer must point at the cure:\n%s", got)
 	}
 	// A pure-overwrite surface must never be reported as carrying an overlay.
@@ -454,7 +454,7 @@ func TestConfigLsSaysNotResolvableRatherThanAbsent(t *testing.T) {
 		t.Fatalf("configLs rc=%d, stderr=%s", rc, errw.String())
 	}
 	got := out.String()
-	if !strings.Contains(got, "not resolvable at the jail notch") {
+	if !strings.Contains(got, "not resolvable in a jail") {
 		t.Errorf("a surface this workspace backs no home for must be reported as not "+
 			"resolvable at this notch, not as absent:\n%s", got)
 	}

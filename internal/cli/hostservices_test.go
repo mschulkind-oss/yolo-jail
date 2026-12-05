@@ -466,7 +466,7 @@ func TestHostServicesLaunchRunsTheFloorsCopyWithTheFloorsPath(t *testing.T) {
 		t.Errorf("the agent's PATH = %q, want the caller's then the floor's bin/: %q", l.report.Path, want)
 	}
 	started := strings.Index(l.errs, `started the "wire-bridge" service`)
-	starting := strings.Index(l.errs, "yolo host: starting claude (yolo's floor copy, ")
+	starting := strings.Index(l.errs, "yolo host: starting claude (yolo's copy, ")
 	if started < 0 || starting < started {
 		t.Errorf("the hand-over line must name the floor's copy, after the service lines:\n%s", l.errs)
 	}
@@ -628,8 +628,8 @@ func TestHostEnvRefusesABridgedProfile(t *testing.T) {
 		if rc == 0 || out.Len() != 0 {
 			t.Fatalf("%v: rc = %d, stdout = %q", tc.args, rc, out.String())
 		}
-		for _, want := range []string{`profile "codex"`, `pack "wire-bridge"'s "wire-bridge" service`,
-			"a host service lives only for the command that starts it", tc.spell} {
+		for _, want := range []string{`profile "codex"`, `the "wire-bridge" service from pack "wire-bridge"`,
+			"this command starts none", tc.spell} {
 			if !strings.Contains(errw.String(), want) {
 				t.Errorf("%v: the refusal must say %q:\n%s", tc.args, want, errw.String())
 			}

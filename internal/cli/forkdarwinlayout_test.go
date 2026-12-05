@@ -131,7 +131,7 @@ func TestForkLauncherMaterializesThroughDarwinDirectoryBindings(t *testing.T) {
 				if stdout.String() != "admitted-fork\n" {
 					t.Fatalf("ran wrong program: %q", stdout.String())
 				}
-				if strings.Contains(stderr.String(), "Materialized tool") != wantRepair {
+				if strings.Contains(stderr.String(), "Unpacked tool") != wantRepair {
 					t.Fatalf("repair=%t, stderr=%q", wantRepair, stderr.String())
 				}
 			}

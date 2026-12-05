@@ -304,7 +304,7 @@ func TestPackLintAdvisorySaysDroppingABriefingIntoWidens(t *testing.T) {
 		t.Fatalf("lint rc=%d:\n%s", rc, report)
 	}
 	if !hasLine(report, "ℹ", "contributes[0]", "already declared by the claude pack",
-		"every briefing/*.md no other contribution names", "WIDENS", `agents: ["claude"]`) {
+		"every briefing/*.md no other entry names", "WIDENS", `agents: ["claude"]`) {
 		t.Errorf("the advisory does not state what the line routes and what dropping it does:\n%s",
 			report)
 	}

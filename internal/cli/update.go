@@ -36,9 +36,9 @@ install it through the same channel:
                               and names the two ways to update it
   Homebrew                    brew upgrade yolo-jail, keeping the old version
                               installed for the jails already running it
-  go install / pipx / uv      check only: these install the host binary without
-                              the jail bundle, so update the host and separately
-                              packaged jail bundle together
+  go install / pipx / uv      check only. These install the yolo command without
+                              the files a jail needs, so update both the same way
+                              you installed them.
   release archive             not updatable in place: prints the download link
 
 Every channel but a from-source install counts a newer published release.
@@ -393,8 +393,8 @@ func updateMain(args []string, d updateDeps) int {
 		// The jail keeps the yolo it was launched with, so an update on the host alone leaves
 		// this jail on the old one: the step is the host's update and a relaunch, in the words
 		// every refusal of a newer yolo's file uses (updatehint).
-		fmt.Fprintln(d.stderr, "yolo update: this is the jail's copy of the host's yolo, which the jail keeps "+
-			"until it is relaunched; "+updatehint.InJailStep)
+		fmt.Fprintln(d.stderr, "yolo update: this jail runs the host's yolo and keeps that version "+
+			"until it restarts. "+updatehint.InJailStep)
 		return 1
 	}
 	if opts.Autostash && from == "" {

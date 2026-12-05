@@ -453,7 +453,7 @@ func prepareHostSessionHomes(launch *hostComposition, environ []string, errw io.
 		homes.vars = append(homes.vars, d.env+"="+sessionHome)
 		fmt.Fprintf(errw, "yolo host: yolo SET %s=%s for %s, from pack %s: this launch's own config "+
 			"directory, rendered for %s, with everything else linked to %s, which it leaves untouched; "+
-			"yolo captures user edits to its stateful config surfaces into the normal host overlay when "+
+			"yolo captures user edits to its stateful config files into the normal host overlay when "+
 			"this launch ends, then removes the session directory. Generated profile values keep their "+
 			"normal precedence and are regenerated. If this launch is exec'd and later dies, capture "+
 			"runs when the ended home is reaped.\n", d.env, sessionHome, launch.agent, d.pack,
@@ -755,7 +755,7 @@ func auditHostSessionHome(dir, rel string, surfaces []manifest.Surface) hostSess
 			continue // deleting the whole surface file is the capture engine's existing no-op.
 		}
 		if err != nil {
-			out.keep = fmt.Sprintf("cannot inspect rendered surface %s/%s: %v", s.Agent, s.Name, err)
+			out.keep = fmt.Sprintf("cannot inspect config file %s/%s: %v", s.Agent, s.Name, err)
 			return out
 		}
 		if !info.Mode().IsRegular() {
@@ -763,7 +763,7 @@ func auditHostSessionHome(dir, rel string, surfaces []manifest.Surface) hostSess
 		}
 		baseline, err := os.Lstat(target.LastRenderPath(s.Agent, s.Name))
 		if err != nil || !baseline.Mode().IsRegular() {
-			out.keep = fmt.Sprintf("rendered stateful surface %s/%s has no retained baseline, so its edits cannot be told from this session's profile values", s.Agent, s.Name)
+			out.keep = fmt.Sprintf("stateful config file %s/%s has no saved baseline, so its edits cannot be told from this session's profile values", s.Agent, s.Name)
 			return out
 		}
 	}

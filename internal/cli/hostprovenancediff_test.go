@@ -102,7 +102,7 @@ func TestConfigLsHostNotchReportsTheMeasuredWinner(t *testing.T) {
 	}
 	// A measured answer says where it was measured, since the two notches render different
 	// postures into different homes.
-	if !strings.Contains(got, "host notch") {
+	if !strings.Contains(got, "on the host") {
 		t.Errorf("a reported winner must be attributed to the notch it was measured at:\n%s", got)
 	}
 }
@@ -158,7 +158,7 @@ func TestConfigLsHostNotchWithNoApplyYet(t *testing.T) {
 	}
 	// Not the jail's by-design message: the host records every surface it writes, so an
 	// absence here is "nobody has applied yet", a different state with a different fix.
-	if strings.Contains(got, "keeps no provenance sidecar") {
+	if strings.Contains(got, "keeps no record of the winning layer") {
 		t.Errorf("the host absence borrowed the jail's by-design message:\n%s", got)
 	}
 	// And above all: no guessed winner.
@@ -186,7 +186,7 @@ func TestConfigLsHostNotchWithNoApplyYetUnderNoneNamesTheKey(t *testing.T) {
 	if !strings.Contains(got, "not measured") {
 		t.Errorf("an absent record must read as UNMEASURED rather than as a winner:\n%s", got)
 	}
-	if !strings.Contains(got, `set "own"`) {
+	if !strings.Contains(got, "host_management own --user") {
 		t.Errorf("under none the absence must name the key that would let an apply measure it:\n%s", got)
 	}
 	if strings.Contains(got, "no `yolo host apply --assert` has rendered it yet") {

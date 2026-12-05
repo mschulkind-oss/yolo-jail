@@ -140,7 +140,7 @@ func TestConfigAtASeatbeltSetupNamesWhatItCanRead(t *testing.T) {
 		got := errw.String()
 		wants := []string{render.NotchUnbuilt("config"), "with no --setup", "`--setup host-self`"}
 		if macOS {
-			wants = append(wants, "renders as the jail notch does")
+			wants = append(wants, "shows its config files the way a jail does")
 		}
 		for _, want := range wants {
 			if !strings.Contains(got, want) {
@@ -173,7 +173,7 @@ func TestApplyAtGuestStillRefusesJSONOnMacOS(t *testing.T) {
 // TestDescribeOnMacOSResolvesTheGuestNotchToMacosUser: describe resolves the user config's
 // Seatbelt setup's mechanism on macOS to macos-user — the separate user and Seatbelt, and a
 // package profile a run materializes. The packages line is the discriminator: the vector alone
-// is the macOS guest preset either way, while "a run materializes it" is true only of the
+// is the macOS guest preset either way, while "a launch builds it" is true only of the
 // backend that builds the profile, which the mechanism names.
 func TestDescribeOnMacOSResolvesTheGuestNotchToMacosUser(t *testing.T) {
 	onPlatform(t, true)
@@ -193,7 +193,7 @@ func TestDescribeOnMacOSResolvesTheGuestNotchToMacosUser(t *testing.T) {
 			t.Errorf("a macOS guest's vector should compose %q:\n%s", want, enforced)
 		}
 	}
-	if line := describeLine(t, got, "packages "); !strings.Contains(line, "a run materializes it") {
+	if line := describeLine(t, got, "packages "); !strings.Contains(line, "a launch builds it") {
 		t.Errorf("describe did not resolve the macOS guest's mechanism to macos-user, the "+
 			"backend that materializes the profile:\n%s", line)
 	}

@@ -30,11 +30,11 @@ func TestHostApplySaysARefusedProgramIsRefusedNotRunFromThePATH(t *testing.T) {
 	var out, errw bytes.Buffer
 	applyHost(&out, &errw, false, false, nil)
 	got := out.String() + errw.String()
-	if want := "nativecli: no floor entry — "; !strings.Contains(got, want) {
+	if want := "nativecli: yolo has no copy — "; !strings.Contains(got, want) {
 		t.Fatalf("the floor stage lacks %q:\n%s", want, got)
 	}
-	if want := "`yolo host` refuses to launch until the floor holds it, or until `host_floor` leaves pack " +
-		"nativepack out"; !strings.Contains(got, want) {
+	if want := "`yolo host` refuses to launch until yolo can install it. To run your own copy instead, run: " +
+		"yolo config set host_floor.nativepack false --user"; !strings.Contains(got, want) {
 		t.Errorf("the floor stage lacks %q:\n%s", want, got)
 	}
 	if strings.Contains(got, "`yolo host -- nativecli` runs the one on your PATH") {

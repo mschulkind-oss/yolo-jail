@@ -248,12 +248,10 @@ func TestHostLaunchOfAnInstallerAgentOnAMachineThatCannotCaptureNamesTheRuntimeS
 		t.Fatalf("rc=%d target=%s, want 127 and no exec, never the PATH copy %s (HNR-D2)\n%s", rc, got.target,
 			stub, errw.String())
 	}
-	want := "yolo host: yolo has no copy of nativecli on this machine (there is no capture of nativecli on " +
-		"this machine, and no container runtime (podman) is on PATH to run `yolo capture` with — install " +
-		"one (`yolo check` names how on this machine) and the next `yolo host` launch captures it)" +
-		declaredNoCopyRefusal
-	if !strings.Contains(errw.String(), want) {
-		t.Errorf("stderr lacks the no-copy line with its step\n  %s\n%s", want, errw.String())
+	for _, w := range []string{"yolo has no copy of nativecli on this machine", "no container runtime (podman)", "`yolo check` names how", declaredNoCopyRefusal} {
+		if !strings.Contains(errw.String(), w) {
+			t.Errorf("stderr lacks the no-copy line with its step\n  %s\n%s", w, errw.String())
+		}
 	}
 	if len(captured) != 0 {
 		t.Fatalf("a capture ran on a machine with no runtime: %q", captured)

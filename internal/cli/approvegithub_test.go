@@ -125,7 +125,7 @@ func TestApproveGitHubForCLI(t *testing.T) {
 	for _, flags := range [][]string{{}, {"--for", "15m"}} {
 		q := file("pr", "comment", "13", "--body", "x")
 		args := append([]string{q.ID}, flags...)
-		if rc, _, errs := run(args...); rc != approveExitNotConfirmed || !strings.Contains(errs, "no active core approval authority") {
+		if rc, _, errs := run(args...); rc != approveExitNotConfirmed || !strings.Contains(errs, "cannot allow it") {
 			t.Fatalf("removed GitHub source accepted %v: rc=%d stderr=%s", flags, rc, errs)
 		}
 	}
@@ -152,7 +152,7 @@ func TestApproveGitHubForCLI(t *testing.T) {
 			prNumbers = []string{"24", "25", "26"}
 		}
 		q := file("pr", "merge", prNumbers[0])
-		if rc, _, errs := run(q.ID); rc != approveExitNotConfirmed || !strings.Contains(errs, "no active core approval authority") {
+		if rc, _, errs := run(q.ID); rc != approveExitNotConfirmed || !strings.Contains(errs, "cannot allow it") {
 			t.Fatalf("custom selected pack %q restored live-lease GitHub authority: rc=%d stderr=%s", aliasName, rc, errs)
 		}
 		if rc, _, errs := run(q.ID, "--deny"); rc != 0 {
@@ -161,7 +161,7 @@ func TestApproveGitHubForCLI(t *testing.T) {
 		for i, flags := range [][]string{{"--for", "15m"}} {
 			q = file("pr", "merge", prNumbers[i+1])
 			args := append([]string{q.ID}, flags...)
-			if rc, _, errs := run(args...); rc != approveExitNotConfirmed || !strings.Contains(errs, "no active core approval authority") {
+			if rc, _, errs := run(args...); rc != approveExitNotConfirmed || !strings.Contains(errs, "cannot allow it") {
 				t.Fatalf("custom selected pack %q restored GitHub hook authority for %v: rc=%d stderr=%s", aliasName, flags, rc, errs)
 			}
 			if rc, _, errs := run(q.ID, "--deny"); rc != 0 {

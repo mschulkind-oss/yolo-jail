@@ -53,7 +53,7 @@ func TestUnsealedApplyPrintsOpenClosureSummary(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("apply --dry-run rc = %d, want 0; err=%s", rc, errw.String())
 	}
-	if !strings.Contains(out.String(), "open closure:") || !strings.Contains(out.String(), "yolo-jail.local.toml") {
+	if !strings.Contains(out.String(), "undeclared inputs:") || !strings.Contains(out.String(), "yolo-jail.local.toml") {
 		t.Errorf("expected open closure summary naming yolo-jail.local.toml, got:\n%s", out.String())
 	}
 }

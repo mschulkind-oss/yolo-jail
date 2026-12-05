@@ -32,8 +32,9 @@ import (
 
 func printPackHostRun(errw io.Writer, workspace, verb string, args []string) {
 	command := shquote.Join(append([]string{"yolo", "pack", verb}, args...))
-	fmt.Fprintf(errw, "the pack list is the user config's, which only the host edits; run: "+
-		"yolo host-run -C %s --name pack-%s -- %s\n", shquote.QuoteDisplay(workspace), verb, command)
+	fmt.Fprintf(errw, "yolo pack %s: the pack list is in your user config, which only the host can change. "+
+		"Ask the human to paste this line into a host terminal:\n"+
+		"    yolo host-run -C %s --name pack-%s -- %s\n", verb, shquote.QuoteDisplay(workspace), verb, command)
 }
 
 func packAdd(args []string, out, errw io.Writer) int {
@@ -50,7 +51,7 @@ func packAdd(args []string, out, errw io.Writer) int {
 	value := options.value()
 	entry, err := packEditReference(workspace, value)
 	if err != nil {
-		fmt.Fprintf(errw, "yolo pack add: %v — nothing written\n", err)
+		fmt.Fprintf(errw, "yolo pack add: %v. Nothing was written.\n", err)
 		return 1
 	}
 	handle := entry.Name
@@ -61,7 +62,7 @@ func packAdd(args []string, out, errw io.Writer) int {
 		return 1
 	}
 	if _, table := value.(string); !table && target.Format != configdoc.TOML {
-		fmt.Fprintln(errw, "yolo pack add: table options require TOML; run yolo config migrate, then retry — nothing written")
+		fmt.Fprintln(errw, "yolo pack add: table options need a TOML config. Nothing was written. Run yolo config migrate, then try again.")
 		return 1
 	}
 	entries, err := authoredPackEntries()
@@ -93,8 +94,8 @@ func packAdd(args []string, out, errw io.Writer) int {
 	}
 	result, err := configedit.ApplyTargeted(workspace, target, mutation, configedit.ApplyOptions{DryRun: dryRun})
 	if err != nil {
-		fmt.Fprintf(errw, "yolo pack add: refused: %v — nothing written. `yolo pack ls` lists the packs "+
-			"yolo ships; `yolo pack --help` says how to name another\n", err)
+		fmt.Fprintf(errw, "yolo pack add: %v. Nothing was written. Run `yolo pack ls` to list the packs "+
+			"yolo ships, or `yolo pack --help` to see how to name another one.\n", err)
 		return 1
 	}
 	writeConfigEditPreexisting(errw, result)
@@ -190,7 +191,7 @@ func packRemove(args []string, out, errw io.Writer) int {
 	}
 	result, err := configedit.ApplyTargeted(workspace, target, mutation, configedit.ApplyOptions{DryRun: dryRun})
 	if err != nil {
-		fmt.Fprintf(errw, "yolo pack remove: refused: %v — nothing written. Edit %s by hand, then run `yolo check`\n",
+		fmt.Fprintf(errw, "yolo pack remove: %v. Nothing was written. Edit %s by hand, then run `yolo check`.\n",
 			err, target.LogicalPath)
 		return 1
 	}
@@ -227,13 +228,13 @@ func packHandleSource(workspace, handle string) (string, error) {
 	}
 	userDir := filepath.Dir(paths.UserConfigPath())
 	ref, err := packsrc.ParsePackReference(handle, definitions, filepath.Join(userDir, "packs"), paths.Home(),
-		"pack handle", map[string]bool{})
+		"pack name", map[string]bool{})
 	if err != nil {
 		// yolo/<name> names a shipped pack, which only the edit validation can confirm.
 		if strings.HasPrefix(handle, "yolo/") {
 			return "shipped with yolo", nil
 		}
-		return "", fmt.Errorf("%w — a handle is a shipped name or source/pack, such as local/matt", err)
+		return "", fmt.Errorf("%w — a pack name is one yolo ships, or source/pack such as local/matt", err)
 	}
 	if ref.LocalPath != "" {
 		if info, statErr := os.Stat(ref.LocalPath); statErr != nil || !info.IsDir() {

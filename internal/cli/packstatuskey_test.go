@@ -138,9 +138,9 @@ func TestPackStatusKeyRetainsPreparationAfterNoticeConsumption(t *testing.T) {
 				if rc := packMain([]string{"status", f.Key()}, &out, &errw, false); rc != wantRC {
 					t.Fatalf("status rc=%d: %s", rc, errw.String())
 				}
-				for _, want := range []string{f.Key(), selected.Runtime, selected.Platform, phase, "generation 1", "input: exact-input",
-					"worker: worker-incarnation", "updated: " + snapshot.At.Format(time.RFC3339), "retry after: " + snapshot.RetryAt.Format(time.RFC3339),
-					"admitted entry: diagnostic-entry (diagnostic only; not admission)", snapshot.Reason, "log: /fixture/build.log"} {
+				for _, want := range []string{f.Key(), selected.Runtime, selected.Platform, phase, "build 1", "input: exact-input",
+					"updated: " + snapshot.At.Format(time.RFC3339), "retry after: " + snapshot.RetryAt.Format(time.RFC3339),
+					"ready to use: diagnostic-entry", snapshot.Reason, "log: /fixture/build.log"} {
 					if !strings.Contains(out.String(), want) {
 						t.Errorf("status lacks %q: %s", want, out.String())
 					}

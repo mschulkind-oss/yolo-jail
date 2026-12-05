@@ -39,7 +39,7 @@ func TestPublicConfigUnsetRemovesANamedRepositoryRequest(t *testing.T) {
 		"[repos.infra]", `repo = "github.com/acme/infra"`, "[repos.infra.requests.github]", `runs = ["deploy.yml", "ci.yml"]`)
 
 	rc, out, errs = captureStd(t, func() int { return Main([]string{"yolo", "config", "unset", key}) })
-	if rc != 0 || !strings.Contains(out, "No change; no write.") {
+	if rc != 0 || !strings.Contains(out, "Nothing was written.") {
 		t.Fatalf("a second unset rc=%d stdout=%q stderr=%q", rc, out, errs)
 	}
 	if got := readFile(t, fx.project); got != want {

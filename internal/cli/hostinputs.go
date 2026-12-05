@@ -319,8 +319,7 @@ func hostMCPPacks(packs []*packload.Pack) (composed []*packload.Pack, omitted []
 			omitted = append(omitted, fmt.Sprintf("mcp %s (pack %s) is not written at the host: the "+
 				"pack was fetched, and an MCP server's command runs unconfined as you whenever the "+
 				"agent starts — to run it here, declare it yourself under `mcp_servers` in %s "+
-				"(`yolo config set mcp_servers.%s.command <command> --user`, then its other fields) "+
-				"(docs/reference/host-agent-environment.md HC-D26)",
+				"(`yolo config set mcp_servers.%s.command <command> --user`, then its other fields)",
 				s.Name, p.Name, userConfigFileName(), s.Name))
 		}
 	}
@@ -418,15 +417,14 @@ func viaSelectionNote(cfg *jsonx.OrderedMap, packs []*packload.Pack, userProfile
 		return fmt.Sprintf("profile %s → %s renders no address for %s here: %s reads its route from %s, "+
 			"its own config, and pack %q's %q service answers at a port each launch picks, so no file "+
 			"can name it and %s keeps its own client at the host. A jail or a macos-user launch serves "+
-			"it: `yolo -p %s -- %s` (docs/design/host-notch-services.md HS-D31)", agent, profile,
+			"it: `yolo -p %s -- %s`", agent, profile,
 			"its "+v.route, agent, strings.Join(v.files, ", "), v.pack, v.service, agent,
 			shquote.Quote(profile), shquote.Quote(agent))
 	}
 	return fmt.Sprintf("profile %s → %s renders no address for %s here: it runs through pack %q's "+
 		"%q service, which a host launch starts for its own command and stops when that command "+
 		"exits, so no file can name it. It takes effect through `yolo host -- %s` or the host "+
-		"wrappers; %s started any other way runs without it (docs/design/host-notch-services.md "+
-		"HS-D30, OQ-HS3)", agent, profile, "its "+v.route, v.pack, v.service, agent, agent)
+		"wrappers. %s started any other way runs without it", agent, profile, "its "+v.route, v.pack, v.service, agent, agent)
 }
 
 // bridgedSelectionNote is what `yolo host apply` says of a profile selection whose pairing
@@ -446,8 +444,7 @@ func bridgedSelectionNote(packs []*packload.Pack, agent, profile string, refusal
 	return fmt.Sprintf("profile %s → %s renders no address here: it runs through pack %q's "+
 		"%q service, which a host launch starts for its own command and stops when that command "+
 		"exits, so no file can name it. It takes effect through `yolo host -- %s` or the host "+
-		"wrappers; %s started any other way runs without it (docs/design/host-notch-services.md "+
-		"OQ-HS3)", agent, profile, d.Pack, d.Service, agent, agent)
+		"wrappers. %s started any other way runs without it", agent, profile, d.Pack, d.Service, agent, agent)
 }
 
 // Read only actual whole-tree placement; never manufacture a point for observe.

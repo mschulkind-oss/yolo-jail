@@ -150,7 +150,7 @@ func TestRequestOutsideCeilingIsSkippedNotFatal(t *testing.T) {
 	// The verb's exit is the post-write check's, whatever that check finds about the rest of the
 	// fixture; what this test pins is that the ceiling itself refuses nothing.
 	assertPublicPostWriteCheck(t, rc, out, errs)
-	if strings.Contains(errs, "yolo request:") || strings.Contains(errs, "config edit refused") {
+	if strings.Contains(errs, "yolo request:") || strings.Contains(errs, "nothing was written") {
 		t.Fatalf("a request outside the ceiling was refused: stdout=%q stderr=%q", out, errs)
 	}
 	if got := readFile(t, fx.project); !strings.Contains(got, `push = ["main"]`) {

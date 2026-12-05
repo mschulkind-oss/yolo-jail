@@ -67,7 +67,7 @@ func TestTask2ProducerCancellationWithSecondFreshWaiter(t *testing.T) {
 	go func() { firstDone <- advancePatchedFork(f, options(ctx, io.Discard)) }()
 	<-entered
 	go func() { secondDone <- advancePatchedFork(f, options(context.Background(), &secondOut)) }()
-	waitFor(t, "second fresh requester waiting on owned production", func() bool { return strings.Contains(secondOut.String(), "waiting for shared preparation") })
+	waitFor(t, "second fresh requester waiting on owned production", func() bool { return strings.Contains(secondOut.String(), "waiting for a build another yolo started") })
 	cancel()
 	select {
 	case <-firstDone:
@@ -719,7 +719,7 @@ func TestSharedDemandWorkspaceOnlyFreshBuildSlotKeepsForegroundAuthority(t *test
 			case <-time.After(5 * time.Second):
 				t.Fatal("foreground-only preparation did not complete")
 			}
-			if !strings.Contains(output.String(), "foreground-only preparation") {
+			if !strings.Contains(output.String(), "yolo installs this program when a jail starts") {
 				t.Fatalf("foreground limitation was not disclosed: %s", output.String())
 			}
 		})

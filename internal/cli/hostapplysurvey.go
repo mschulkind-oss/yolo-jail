@@ -755,7 +755,7 @@ func (s *hostApplySurvey) PendingDecisions() []string {
 	}
 	if entries, surfaces := s.DroppedEntries(); s.FirstApply() && entries > 0 {
 		out = append(out, fmt.Sprintf("a first apply would drop %d of your entries from %d %s",
-			entries, surfaces, plural(surfaces, "surface", "surfaces")))
+			entries, surfaces, plural(surfaces, "config file", "config files")))
 	}
 	return append(out, s.decisions...)
 }

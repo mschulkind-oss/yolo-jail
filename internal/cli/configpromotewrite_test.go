@@ -212,8 +212,8 @@ func TestPromoteRefusesPackDestinationsItMustNotWrite(t *testing.T) {
 	for _, c := range []struct {
 		name, entry, dest, want string
 	}{
-		{"fetched", `{"source":"git+https://example.invalid/p.git","name":"far"}`, "pack:far", "FETCHED"},
-		{"embedded", `"claude"`, "pack:claude", "pack yolo SHIPS"},
+		{"fetched", `{"source":"git+https://example.invalid/p.git","name":"far"}`, "pack:far", "fetched pack"},
+		{"embedded", `"claude"`, "pack:claude", "pack that yolo ships"},
 		{"unselected", `"claude"`, "pack:nosuch", "no configured pack named"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -347,7 +347,7 @@ func TestPromoteToHostIsRetiredByName(t *testing.T) {
 				if rc != 1 {
 					t.Fatalf("%v: rc=%d, want 1\n%s%s", argv, rc, out, errw)
 				}
-				for _, want := range []string{"`--to host` is RETIRED", "`--to local`"} {
+				for _, want := range []string{"`--to host` is retired", "`--to local`"} {
 					if !strings.Contains(errw, want) {
 						t.Errorf("%v: the refusal does not say %q:\n%s", argv, want, errw)
 					}

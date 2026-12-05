@@ -48,13 +48,13 @@ func TestCheckDepsAsksTheManagerTheUsersOrderRanksAboveTheFloor(t *testing.T) {
 	if rc != 1 || !strings.Contains(report, "floorcli         MISSING → brew install floorcli-brew\n") {
 		t.Fatalf("rc=%d, want floorcli missing with brew's command:\n%s", rc, report)
 	}
-	if strings.Contains(report, "yolo's floor installs it") {
+	if strings.Contains(report, "yolo installs it (") {
 		t.Errorf("the floor still claims a program the user's order gives to brew:\n%s", report)
 	}
 
 	// Brew gone from the PATH: the order skips it, and the floor answers again.
 	fakeBinDir(t)
-	if _, report := runCheckDepsWritingTheBundle(t); !strings.Contains(report, "yolo's floor installs it") {
+	if _, report := runCheckDepsWritingTheBundle(t); !strings.Contains(report, "yolo installs it (") {
 		t.Errorf("with brew absent the floor must answer for floorcli:\n%s", report)
 	}
 }

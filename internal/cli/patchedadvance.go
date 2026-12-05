@@ -558,7 +558,7 @@ func mergeAdvanceOperationContext(parent, scope context.Context) (context.Contex
 func (a *advance) interruptedLine() {
 	f := a.f
 	if a.serves() {
-		a.pr.Printf("[yellow]%s[/yellow]", richtext.Escape(fmt.Sprintf("%s: the advance was interrupted — %s "+
+		a.pr.Printf("[yellow]%s[/yellow]", richtext.Escape(fmt.Sprintf("%s: the update was interrupted — %s "+
 			"%s; %s tries again", f.Label(), a.startsOn(), a.servingName(), a.next())))
 		return
 	}
@@ -693,7 +693,7 @@ func (a *advance) recordReplay(snapshot packsrc.ReplaySnapshot, walk packsrc.Wal
 		if err != nil {
 			a.patchFailure = nil
 			result.Err = errors.Join(result.Err,
-				fmt.Errorf("replay authority changed and the current check record could not be read: %w", err), result.Failure)
+				fmt.Errorf("another yolo changed this fork's build record while this check ran, and the new record could not be read: %w", err), result.Failure)
 			return result
 		}
 		a.rec = fresh
@@ -721,7 +721,7 @@ func (a *advance) recordReplay(snapshot packsrc.ReplaySnapshot, walk packsrc.Wal
 			}
 		}
 		if err := recordBackgroundPatchRepair(a.ctx, a.repairToken, a.packs, snapshot, a.yolo, walk, result, a.o.background); err != nil {
-			a.warn("%s: its clean replay was recorded, but the matching detached failure evidence could not be resolved (%v) — that evidence remains unresolved, and the next launch checks it again",
+			a.warn("%s: the clean retry was saved, but yolo could not match it to the earlier patch failure (%v). The next launch checks again",
 				a.f.Label(), err)
 		}
 	}
@@ -787,7 +787,7 @@ func (a *advance) recordSourceReplay(snapshot packsrc.ReplaySnapshot, walk packs
 		fresh, err := a.packs.LoadCheckRecord(a.f.Key())
 		if err != nil {
 			result.Err = errors.Join(result.Err,
-				fmt.Errorf("replay authority changed and the current check record could not be read: %w", err), result.Failure)
+				fmt.Errorf("another yolo changed this fork's build record while this check ran, and the new record could not be read: %w", err), result.Failure)
 			return result
 		}
 		a.rec = fresh
@@ -851,7 +851,7 @@ func (a *advance) deliveryPatchFailure(probe bool) packsrc.LegacyReplayResult {
 		fresh, readErr := a.packs.LoadCheckRecord(a.f.Key())
 		if readErr != nil {
 			result.State, result.Failure = "unavailable", nil
-			result.Diagnostic = fmt.Sprintf("replay authority changed and the current check record could not be read: %v", readErr)
+			result.Diagnostic = fmt.Sprintf("another yolo changed this fork's build record while this check ran, and the new record could not be read: %v", readErr)
 			return result
 		}
 		a.rec = fresh
@@ -1156,7 +1156,7 @@ func (a *advance) patchFailureResult(pf *packsrc.PatchFailure) advanceResult {
 }
 
 func (a *advance) unavailableDetachedAuthority(result packsrc.LegacyReplayResult) advanceResult {
-	message := fmt.Sprintf("detached patch-failure evidence is unavailable (%s); no clean replay authority was assumed, and the next launch checks it again", result.Diagnostic)
+	message := fmt.Sprintf("yolo could not read the record of the earlier patch failure (%s), so it did not treat the patches as clean. The next launch checks again", result.Diagnostic)
 	a.warn("%s: %s", a.f.Label(), message)
 	out := advanceResult{failed: true, problem: message, operationError: message, good: a.goodBuild(),
 		delivery: entrypoint.ForkDelivery{Reason: message}}
@@ -1522,7 +1522,7 @@ func (a *advance) run() advanceResult {
 				return a.finish(nil, forkBuild{}, 0, nil, "")
 			}
 			if errors.Is(retry.Err, packsrc.ErrStaleReplay) {
-				return a.serveOr("the replay's check authority changed; the next launch rereads it before building")
+				return a.serveOr("another yolo changed this fork's build record; the next launch reads it again before building")
 			}
 			if a.patchFailure != nil {
 				return a.failedOrWalkBack(a.patchFailure, edited)
@@ -1667,7 +1667,7 @@ func (a *advance) run() advanceResult {
 		return a.finish(nil, forkBuild{}, 0, nil, "")
 	}
 	if errors.Is(w.Err, packsrc.ErrStaleReplay) {
-		return a.serveOr("the replay's check authority changed; the next launch rereads it before building")
+		return a.serveOr("another yolo changed this fork's build record; the next launch reads it again before building")
 	}
 	if held && w.PatchFailure() == nil {
 		// Under a hold only this walk's own verdict at the good build's commit counts: the record's
@@ -1928,7 +1928,7 @@ func (a *advance) walkBack(newest packsrc.ListEntry, kind string, pf *packsrc.Pa
 			return a.finish(nil, forkBuild{}, 0, nil, ""), true
 		}
 		if errors.Is(w.Err, packsrc.ErrStaleReplay) {
-			return a.serveOr("the replay's check authority changed; the next launch rereads it before building"), true
+			return a.serveOr("another yolo changed this fork's build record; the next launch reads it again before building"), true
 		}
 		// The record's own current failure (the newest's) is what recordReplay leaves in a.patchFailure;
 		// this entry's verdict is the walk's.
@@ -1973,7 +1973,7 @@ func (a *advance) deferAppleCandidate(candidate packsrc.ListEntry, reason string
 	a.warn("%s: %s", a.f.Label(), why)
 	if a.o.freshCheck {
 		result := a.freshRefusal("Apple Container cannot admit the freshly checked candidate while its build is deferred",
-			fmt.Errorf("%s; the candidate remains pending and the previous admitted build remains available to an ordinary launch", why))
+			fmt.Errorf("%s; the new build stays pending and a normal launch keeps using the previous good build", why))
 		result.pending = &appleBuildPending{Reason: reason, Capture: a.f.CaptureArg()}
 		return result
 	}
@@ -2056,7 +2056,7 @@ func (a *advance) runner() string {
 // hasNo says the program or the extension is missing where it runs.
 func (a *advance) hasNo() string {
 	if a.o.host && !a.f.IsTree() {
-		return "yolo's floor has no " + a.f.Bin
+		return "the programs yolo installs on the host do not include " + a.f.Bin
 	}
 	if a.o.background {
 		return "this machine has no build of " + a.f.Thing()
@@ -2087,7 +2087,7 @@ func (a *advance) waiter() string {
 	case a.o.host:
 		return "`yolo host`"
 	case a.o.background:
-		return "the background advance"
+		return "the background update"
 	}
 	return "this launch"
 }
@@ -2117,7 +2117,7 @@ func (a *advance) next() string {
 	case a.o.host:
 		return "the next `yolo host -- " + a.f.Bin + "`"
 	case a.o.background:
-		return "the next background advance"
+		return "the next background update"
 	}
 	return "the next fresh launch"
 }
@@ -2134,7 +2134,7 @@ func (a *advance) later() string {
 	case a.o.host:
 		return "`yolo host -- " + a.f.Bin + "`"
 	case a.o.background:
-		return "the next background advance"
+		return "the next background update"
 	}
 	return "a fresh launch"
 }
@@ -2520,8 +2520,8 @@ func (a *advance) build(b forkBuild, base baseWhy, edited bool) advanceResult {
 		a.o.report.skipLine(f, refused, a.o.errw)
 		// WITH A GOOD BUILD SERVING, IT STOPS THE ACT (PD-NF1): nothing ran for this key, so nothing is
 		// recorded, and the next launch tries again.
-		if pf := a.yoloStepFailure(b.Entry, packsrc.BuildCauseJail, "its build jail was not started: one sealed as "+
-			"it is, "+refused.label+"'s, refused to start at this launch"); pf != nil {
+		if pf := a.yoloStepFailure(b.Entry, packsrc.BuildCauseJail, "its build jail was not started: it would be set up "+
+			"the same way as "+refused.label+"'s build jail, which yolo refused to start at this launch"); pf != nil {
 			a.holdStopped(refused.cause)
 			return a.patchFailureResult(pf)
 		}
@@ -2684,7 +2684,7 @@ func (a *advance) build(b forkBuild, base baseWhy, edited bool) advanceResult {
 	a.replaySpent = 0
 	w := a.walk([]packsrc.ListEntry{a.baseEntry()}, false)
 	if errors.Is(w.Err, packsrc.ErrStaleReplay) {
-		return a.serveOr("the replay's check authority changed; the next launch rereads it before building")
+		return a.serveOr("another yolo changed this fork's build record; the next launch reads it again before building")
 	}
 	switch {
 	case a.interrupted():
@@ -2768,8 +2768,8 @@ func (a *advance) settle(b forkBuild, entry *capture.Entry, err error, base base
 	}
 	var patchFailure *packsrc.PatchFailure
 	if errors.Is(err, packsrc.ErrStaleReplay) {
-		a.warn("%s: replay authority changed while preparing its build source; %s", f.Label(), a.runsNow())
-		return a.serveOr(fmt.Sprintf("%s's replay authority changed before its source could be built", f.Label()))
+		a.warn("%s: another yolo changed this fork's build record while its build source was being prepared; %s", f.Label(), a.runsNow())
+		return a.serveOr(fmt.Sprintf("another yolo changed %s's build record before its source could be built", f.Label()))
 	}
 	if errors.As(err, &patchFailure) {
 		patchFailure.Owner, patchFailure.Inputs, patchFailure.Series, patchFailure.Seq = a.f.Key(), a.in, a.series.Digest, a.seq

@@ -129,7 +129,7 @@ func npmCaptureSpec(spec string) (name, selector string, err error) {
 	return name, selector, nil
 }
 
-var errNPMCaptureUnsupported = errors.New("npm dependency graph is unsupported for sealed capture")
+var errNPMCaptureUnsupported = errors.New("this npm dependency graph cannot be saved as a copy")
 
 // npmCaptureImageProvidesMarker opens the Unsupported reason the sealed producer records for a
 // program its image already provides. The reason crosses the producer's resolution file and the
@@ -202,7 +202,7 @@ func (r npmCaptureResolution) inputs() (capture.ProgramInputs, error) {
 	}
 	observed, _ := json.Marshal(r.Runtime)
 	if r.Runtime.Image == "" || r.Runtime.Node == "" || r.Runtime.NodeDigest == "" || r.Runtime.NPM == "" || r.Runtime.Platform == "" || r.Runtime.ABI == "" || r.Runtime.TrustStore != "" && r.Runtime.TrustStore != npmCaptureTrustStore {
-		return capture.ProgramInputs{}, fmt.Errorf("npm capture has no observed runtime — retry in the sealed runtime")
+		return capture.ProgramInputs{}, fmt.Errorf("yolo did not see which runtime the npm install ran on. Run `yolo -u` to try again.")
 	}
 	recipe := []byte("npm-ci-local-v1\x00" + r.BinPath + "\x00" + npmCaptureHash(r.Lock) + "\x00" + r.Fingerprint)
 	return capture.ProgramInputs{Owner: r.Input.Owner, Bin: r.Input.Bin, Declared: r.Input.Package, Resolver: "npm", Release: r.Release, Source: r.Source, Recipe: npmCaptureHash(recipe), Dependencies: deps, Runtime: string(observed), Platform: r.Runtime.Platform, NodeABI: r.Runtime.ABI}, nil
@@ -252,15 +252,15 @@ func createNPMCaptureUserConfig() (string, func(), error) {
 func validateNPMCaptureTrustStore(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return fmt.Errorf("sealed npm producer image CA bundle %s is unavailable — repair the selected image, then retry preparation: %w", path, err)
+		return fmt.Errorf("the certificate bundle %s is missing from the build image. Rebuild the image, then run yolo -u: %w", path, err)
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return fmt.Errorf("sealed npm producer image CA bundle %s cannot be inspected — repair the selected image, then retry preparation: %w", path, err)
+		return fmt.Errorf("yolo cannot read the certificate bundle %s in the build image. Rebuild the image, then run yolo -u: %w", path, err)
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("sealed npm producer image CA bundle %s is not a regular file — repair the selected image, then retry preparation", path)
+		return fmt.Errorf("the certificate bundle %s in the build image is not a regular file. Rebuild the image, then run yolo -u.", path)
 	}
 	return nil
 }
@@ -300,7 +300,7 @@ func npmCaptureNodeWithIO(ctx context.Context, home, floor, userConfig string, w
 		return node, nil
 	}
 	if !packdecl.ValidNodeFloor(floor) {
-		return "", fmt.Errorf("invalid Node floor — repair the selected declaration")
+		return "", fmt.Errorf("the Node version a pack asks for is not valid. Fix the pack, then run yolo -u.")
 	}
 	if err := ops.runCommand(ctx, "mise", []string{"install", "node@" + floor}, npmCaptureEnvironment(home, "/bin/node", userConfig), w, w); err != nil {
 		if ctx.Err() != nil {
@@ -389,7 +389,7 @@ func npmCaptureNPM(node string) (string, error) {
 			return path, nil
 		}
 	}
-	return "", fmt.Errorf("npm is unavailable on the selected Node's sealed PATH — repair the selected runtime, then retry a fresh launch")
+	return "", fmt.Errorf("npm is not available with the selected Node. Start a new jail with yolo to try again.")
 }
 
 func observeNPMCaptureRuntime(ctx context.Context, home, node string) (npmCaptureRuntime, error) {
@@ -528,7 +528,7 @@ func installNPMCapture(ctx context.Context, r npmCaptureResolution, identity, ho
 		return err
 	}
 	if actual != r.Runtime || actual.Platform != runtime.GOOS+"/"+runtime.GOARCH {
-		return fmt.Errorf("npm producer runtime changed after resolution — retry preparation")
+		return fmt.Errorf("the npm runtime changed while the install was being prepared. Run `yolo -u` to try again.")
 	}
 	name, _, _ := npmCaptureSpec(r.Input.Package)
 	root := filepath.Join(home, ".local/lib/yolo-npm", identity)
@@ -603,7 +603,7 @@ func runProgramNPM(args []string, w io.Writer) int {
 	home := os.Getenv("HOME")
 	if args[0] == "resolve" {
 		if os.Getenv(entrypoint.SealedBuildEnv) != "1" {
-			fmt.Fprintln(w, "npm resolution requires its sealed producer — use the existing launcher")
+			fmt.Fprintln(w, "npm resolution only runs inside a build jail that yolo started. Install the program the normal way instead.")
 			return 1
 		}
 		var in npmCaptureInput
@@ -617,7 +617,7 @@ func runProgramNPM(args []string, w io.Writer) int {
 		var unavailable *run.NodeFloorUnavailable
 		if errors.As(err, &unavailable) {
 			if !unavailable.Valid() {
-				fmt.Fprintln(w, "invalid structured npm failure — retry selected preparation")
+				fmt.Fprintln(w, "yolo could not read the npm failure report. Run `yolo -u` to try again.")
 				return 1
 			}
 			b, writeErr := json.Marshal(npmCaptureResolution{Input: in, NodeFloorUnavailable: unavailable})
@@ -625,7 +625,7 @@ func runProgramNPM(args []string, w io.Writer) int {
 				writeErr = os.WriteFile(args[2], b, 0644)
 			}
 			if writeErr != nil {
-				fmt.Fprintln(w, "npm capture refusal could not be recorded:", writeErr, "— repair the producer workspace permissions, then retry selected preparation")
+				fmt.Fprintln(w, "yolo could not record the npm refusal:", writeErr, "- check the build folder permissions, then run yolo -u.")
 				return 1
 			}
 			fmt.Fprintln(w, unavailable)

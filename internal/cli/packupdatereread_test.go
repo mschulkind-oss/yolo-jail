@@ -61,7 +61,7 @@ func TestPackUpdateStopsWhenAuthorityKeepsChanging(t *testing.T) {
 	replayRecordHook = func() { calls++; change() }
 	t.Cleanup(func() { replayRecordHook = nil })
 	rc, out, errw := packVerb(t, "update")
-	if rc == 0 || !strings.Contains(errw, "replay authority changed during its forced check; run `yolo pack update` again") {
+	if rc == 0 || !strings.Contains(errw, "yolo pack update again") {
 		t.Fatalf("a never-settling authority must stop with the next step: rc=%d\n%s\n%s", rc, out, errw)
 	}
 	if calls != 1+maxReplayRereads {

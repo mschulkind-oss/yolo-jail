@@ -59,7 +59,7 @@ var sharedWorkerLockContendedHook func()
 // neither the lock held nor a result for this long has no worker, and never will.
 var sharedWorkerStartGrace = time.Minute
 
-var errSharedPreparationForegroundOnly = errors.New("the user-scope selection does not authorize detached preparation for this declaration")
+var errSharedPreparationForegroundOnly = errors.New("your user config does not allow this to be built in the background")
 
 // This remains an admission-stale error to other callers, but only a positively
 // empty identity snapshot marks a cancelled batch as belonging to no requester.
@@ -116,7 +116,7 @@ func (r preparationDemandResult) ordinaryFloorFailure(in npmCaptureInput) error 
 		return nil
 	}
 	if !r.Failed || !e.Valid() || e.Owner != in.Owner || e.Bin != in.Bin || e.Floor != in.NodeFloor || !reflect.DeepEqual(r, preparationDemandResult{Failed: true, OperationError: r.OperationError, NodeFloorUnavailable: e}) {
-		return fmt.Errorf("invalid or mixed ordinary failure result — retry selected preparation")
+		return fmt.Errorf("the background build gave an unusable result. Run the same command again with yolo -u")
 	}
 	return e
 }
@@ -209,7 +209,7 @@ func livePreparationDemands(dir string) ([]livePreparationDemand, error) {
 			return nil, err
 		}
 		if sharedDemandDir(d.Key, d.Runtime, d.Platform) != dir {
-			return nil, errors.New("preparation demand binding changed — preserve the demand record and retry `yolo --update`")
+			return nil, errors.New("this build request changed while it was waiting. Run the same command again with yolo -u")
 		}
 		live = append(live, livePreparationDemand{path, d})
 	}
@@ -278,7 +278,7 @@ func (a *advance) waitSharedPreparation(ctx context.Context) advanceResult {
 	}
 
 	result, err := waitSharedDemandResult(ctx, d, o.sharedAutomatic, func(pid int) {
-		a.dim("%s: waiting for shared preparation (%s) — interrupting detaches this requester", a.f.Label(), sharedProducerPhrase(pid))
+		a.dim("%s: waiting for a build another yolo started (%s). Interrupting stops this wait only", a.f.Label(), sharedProducerPhrase(pid))
 	})
 	if err != nil {
 		return a.freshRefusal("shared preparation did not complete", err)
@@ -332,7 +332,7 @@ func registerSharedDemand(ctx context.Context, d preparationDemand) (*sharedDema
 	var err error
 	dir := sharedDemandDir(d.Key, d.Runtime, d.Platform)
 	if err = ensurePreparationRoot(dir); err != nil {
-		return nil, fmt.Errorf("could not create requester lease: %w", err)
+		return nil, fmt.Errorf("could not register this launch with the background builder: %w", err)
 	}
 	var path string
 	var previousWorkerError []byte
@@ -366,7 +366,7 @@ func registerSharedDemand(ctx context.Context, d preparationDemand) (*sharedDema
 	// while transport, a build or another request's STARTED transaction is paused.
 	if err = sharedPreparationSpawn(ctx, d); err != nil {
 		r.release(false)
-		return nil, fmt.Errorf("the owned preparation worker could not start: %w", err)
+		return nil, fmt.Errorf("the background builder could not start: %w", err)
 	}
 	return r, nil
 }
@@ -459,9 +459,9 @@ func (r *sharedDemandRequest) wait(ctx context.Context) (preparationDemandResult
 		if readErr == nil && string(workerError) != string(previousWorkerError) {
 			var failure struct{ Error string }
 			if e = json.Unmarshal(workerError, &failure); e != nil {
-				return preparationDemandResult{}, fmt.Errorf("the owned worker outcome is unreadable: %w", e)
+				return preparationDemandResult{}, fmt.Errorf("the background builder's result is unreadable: %w", e)
 			}
-			return preparationDemandResult{}, fmt.Errorf("the owned preparation worker stopped: %w", errors.New(failure.Error))
+			return preparationDemandResult{}, fmt.Errorf("the background builder stopped: %w", errors.New(failure.Error))
 		}
 		held, probeErr := demandLeaseHeld(filepath.Join(dir, "worker.lock"))
 		if errors.Is(probeErr, os.ErrNotExist) {
@@ -474,10 +474,10 @@ func (r *sharedDemandRequest) wait(ctx context.Context) (preparationDemandResult
 				continue
 			}
 			if seenWorker {
-				return preparationDemandResult{}, fmt.Errorf("the owned preparation worker exited without a usable outcome: %w", errors.New("worker stopped"))
+				return preparationDemandResult{}, fmt.Errorf("the background builder exited without a usable result: %w", errors.New("worker stopped"))
 			}
 			if time.Since(started) >= sharedWorkerStartGrace {
-				return preparationDemandResult{}, fmt.Errorf("no preparation worker took this request within %s — see %s, then retry the launch", sharedWorkerStartGrace, backgroundAdvanceLog())
+				return preparationDemandResult{}, fmt.Errorf("no background builder took this request within %s. See %s, then launch again", sharedWorkerStartGrace, backgroundAdvanceLog())
 			}
 		}
 		select {
@@ -506,7 +506,7 @@ func resolveDemandFork(ctx context.Context, d preparationDemand) (packload.Fork,
 		return packload.Fork{}, release, contention
 	}
 	if problems := sel.problems(); len(problems) > 0 {
-		return packload.Fork{}, release, fmt.Errorf("current user selection is incomplete — repair %s, then retry `yolo --update`", paths.UserConfigDisplayPath())
+		return packload.Fork{}, release, fmt.Errorf("your pack selection is incomplete. Fix %s with yolo pack add or yolo pack remove, then run the same command again with yolo -u", paths.UserConfigDisplayPath())
 	}
 	forks := append(packload.Forks(sel.packs), packload.PatchedTrees(sel.packs)...)
 	for _, f := range forks {
@@ -628,7 +628,7 @@ func sharedTimerDemand(ctx context.Context, d preparationDemand) (*preparationRe
 		return nil, nil
 	}
 	if record.Identity != state.Worker.Identity {
-		return nil, errors.New("scheduler demand incarnation changed; retry status")
+		return nil, errors.New("the background builder was restarted. Run yolo pack prepare status, then try again")
 	}
 	if record.StopRequested {
 		return nil, nil
@@ -844,7 +844,7 @@ func sharedFreshAdmissionRetry(ctx context.Context, dir string, d preparationDem
 		}
 		if err := waitSharedDemandRetry(ctx, dir, d); err != nil {
 			a := &advance{f: f, o: opts, pr: richtext.Printer{W: opts.out, Color: opts.color}, epr: richtext.Printer{W: opts.errw, Color: opts.color}}
-			return a.freshRefusal("shared preparation authority changed before retry", err)
+			return a.freshRefusal("another yolo changed the shared build before the retry", err)
 		}
 		opts.pool = newAdvancePool(d.Runtime)
 	}
@@ -863,7 +863,7 @@ func sharedFreshPlainAdmissionRetry(ctx context.Context, dir string, d preparati
 	}
 	for {
 		if err := ctx.Err(); err != nil {
-			return advanceResult{}, fmt.Errorf("%s could not be prepared freshly (the preparation requester was interrupted: %s) — retry with %s",
+			return advanceResult{}, fmt.Errorf("%s could not be prepared freshly (the wait was interrupted: %s). Retry with %s",
 				f.Label(), oneLineErr(err), retry)
 		}
 		res, err := runFreshPlainPreparation(ctx, f, d, guard, w)
@@ -871,7 +871,7 @@ func sharedFreshPlainAdmissionRetry(ctx context.Context, dir string, d preparati
 			return res, err
 		}
 		if err = waitSharedDemandRetry(ctx, dir, d); err != nil {
-			return advanceResult{}, fmt.Errorf("%s could not be prepared freshly (shared preparation authority changed before retry: %s) — retry with %s",
+			return advanceResult{}, fmt.Errorf("%s could not be prepared freshly (another yolo changed the shared build before the retry: %s). Retry with %s",
 				f.Label(), oneLineErr(err), retry)
 		}
 	}
@@ -1092,13 +1092,13 @@ func runSharedPreparation(ctx context.Context, d preparationDemand, w io.Writer)
 
 func runSharedPreparationCommand(a backgroundArgs, w io.Writer) int {
 	if len(a.keys) != 1 {
-		fmt.Fprintln(w, "shared preparation requires exactly one selected key — retry `yolo --update`")
+		fmt.Fprintln(w, "this build needs exactly one selected program. Run the same command again with yolo -u")
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), backgroundSignals...)
 	defer stop()
 	if err := runSharedPreparation(ctx, preparationDemand{Key: a.keys[0], Runtime: a.runtime, Platform: a.platform}, w); err != nil {
-		fmt.Fprintf(w, "shared preparation stopped: %v — retry `yolo --update`\n", err)
+		fmt.Fprintf(w, "the shared build stopped: %v. Run the same command again with yolo -u\n", err)
 		return 1
 	}
 	return 0

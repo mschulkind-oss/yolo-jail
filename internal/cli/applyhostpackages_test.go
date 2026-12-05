@@ -125,7 +125,7 @@ func TestHostApplyAndDescribeAgreeAboutPackages(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		wantCount = "3 declared"
 	}
-	if !strings.Contains(joined, wantCount) || !strings.Contains(joined, "inert at the `host` notch by design") {
+	if !strings.Contains(joined, wantCount) || !strings.Contains(joined, "inert on the host by design") {
 		t.Fatalf("describe must report %s, inert by design:\n%s", wantCount, joined)
 	}
 	if strings.Contains(joined, target) {
@@ -194,7 +194,7 @@ func TestHostApplyReportsPackagesAsInertWhateverTheRuntime(t *testing.T) {
 			target = resolveProfileRoot(t, home)
 		}
 		got := strings.Join(applyPackagesBlock(t), "\n")
-		if !strings.Contains(got, "1 declared") || !strings.Contains(got, "inert at the `host` notch by design") {
+		if !strings.Contains(got, "1 declared") || !strings.Contains(got, "inert on the host by design") {
 			t.Errorf("rooted=%v: host apply must say inert by design:\n%s", rooted, got)
 		}
 		if strings.Contains(got, "a run materializes it") || (rooted && strings.Contains(got, target)) {

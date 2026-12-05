@@ -40,7 +40,7 @@ func TestConfigWhyScopedPolicyNamesRulesAndNeverValues(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("why scopes.reports rc=%d out=%s err=%s", rc, out, errs)
 	}
-	for _, want := range []string{"scope reports: source aws, resource s3://b/reports/, ceiling (user), selected", "always read", "never all, working_set", "context finance"} {
+	for _, want := range []string{"scope reports: source aws, resource s3://b/reports/, allowed by your user config, selected", "always read", "never all, working_set", "context finance"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("scopes.reports lacks %q:\n%s", want, out)
 		}

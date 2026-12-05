@@ -697,7 +697,7 @@ func TestACtrlCDuringTheBuildStartsTheJailOnTheGoodBuild(t *testing.T) {
 	if got.patchFailure != nil || got.delivery.PatchFailure != nil || got.delivery.Key != r.delivery.Key || len(handed) != 1 || handed[0].Key != r.delivery.Key {
 		t.Fatalf("after the Ctrl-C the jail is handed %+v (recorded %+v), want the good build\n%s", got.delivery, handed, out)
 	}
-	if !strings.Contains(out, "the advance was interrupted — this jail starts on the good build v1.1.0 ("+shortSHA(v11)+") + 2 patches") {
+	if !strings.Contains(out, "the update was interrupted — this jail starts on the good build v1.1.0 ("+shortSHA(v11)+") + 2 patches") {
 		t.Errorf("the interrupted advance does not say what the jail starts on:\n%s", out)
 	}
 	for _, o := range fx.record(t).Outcomes {

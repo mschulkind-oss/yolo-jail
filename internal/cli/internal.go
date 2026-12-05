@@ -762,11 +762,11 @@ func envMap(environ []string) map[string]string {
 // malformed question with "no" would send the bootstrap into an install it cannot complete.
 func runNodeFloorSatisfied(args []string, stdout io.Writer) int {
 	if len(args) != 1 || args[0] == "" {
-		fmt.Fprintln(os.Stderr, "usage: yolo internal node-floor-satisfied <floor>")
+		fmt.Fprintln(os.Stderr, "usage: yolo internal node-floor-satisfied <node-version>")
 		return 2
 	}
 	if !packdecl.ValidNodeFloor(args[0]) {
-		fmt.Fprintf(os.Stderr, "yolo internal node-floor-satisfied: %q is not a comparable floor\n", args[0])
+		fmt.Fprintf(os.Stderr, "yolo internal node-floor-satisfied: %q is not a comparable Node version\n", args[0])
 		return 2
 	}
 	if entrypoint.ResolveNodeForFloor(args[0]) == "" {

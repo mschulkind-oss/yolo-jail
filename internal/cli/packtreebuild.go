@@ -320,7 +320,7 @@ func admitPackTreeCopyUnderLock(b forkBuild, mode buildMode, store *capture.Stor
 		Act: entrypoint.ReceiptActRecord, Time: time.Now(),
 	}
 	if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), receipt.Line()); err != nil {
-		return nil, fmt.Errorf("writing the build receipt: %w", err)
+		return nil, fmt.Errorf("saving the build record: %w", err)
 	}
 	if mode.run != nil {
 		mode.run.admitted(entry.Key, len(m.Entries), m.TotalBytes())

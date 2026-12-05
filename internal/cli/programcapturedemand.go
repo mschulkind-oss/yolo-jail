@@ -274,11 +274,11 @@ func waitOrdinaryCheck(ctx context.Context, store *capture.Store, in npmCaptureI
 	}
 	d.AfterSeq = boundary
 	if foreground {
-		fmt.Fprintf(w, "%s: foreground-only installation preparation; the user resolver does not authorize these exact inputs for a detached worker\n", in.Bin)
+		fmt.Fprintf(w, "%s: yolo installs this program when a jail starts, not in the background.\n", in.Bin)
 		return advanceNPMCapture(withOrdinaryCaptureRuntime(ctx, d.Runtime), store, in, fingerprint, fresh, boundary, w, foregroundGuard)
 	}
 	result, err := waitSharedDemandResult(ctx, d, false, func(pid int) {
-		fmt.Fprintf(w, "%s: waiting for shared ordinary preparation (%s); interrupting detaches this requester\n", in.Bin, sharedProducerPhrase(pid))
+		fmt.Fprintf(w, "%s: waiting for a build that is already running (%s). Interrupting stops your wait, not the build.\n", in.Bin, sharedProducerPhrase(pid))
 	})
 	if err != nil {
 		return npmCaptureRecord{}, err
@@ -293,10 +293,10 @@ func waitOrdinaryCheck(ctx context.Context, store *capture.Store, in npmCaptureI
 		return npmCaptureRecord{}, fmt.Errorf("%w: %s", errNPMCaptureUnsupported, result.OperationError)
 	}
 	if result.Failed || result.OperationError != "" {
-		return npmCaptureRecord{}, fmt.Errorf("ordinary preparation failed: %s — retry a fresh launch", result.OperationError)
+		return npmCaptureRecord{}, fmt.Errorf("the background build failed (%s). Start a new jail with yolo to try again.", result.OperationError)
 	}
 	if result.Program == nil {
-		return npmCaptureRecord{}, fmt.Errorf("ordinary worker returned no admitted generation — retry preparation")
+		return npmCaptureRecord{}, fmt.Errorf("the background build finished without a usable result. Run `yolo -u` to build it again.")
 	}
 	if err = foregroundGuard(func() error { return ctx.Err() }); err != nil {
 		return npmCaptureRecord{}, err
@@ -432,7 +432,7 @@ func prepareOrdinaryForLaunch(req run.ProgramCaptureRequest, w io.Writer) (map[s
 		return nil, &privateClientDeliveryRefusal{Cell: req.PrivateClients[0], Cause: cause, Repair: privateClientBaselineRepair}
 	}
 	if req.UnsupportedRuntime != "" {
-		fmt.Fprintf(w, "ordinary artifact reuse is unsupported here: %s; retaining the authorized bounded installers — use a baseline runtime without that customization for sealed reuse\n", req.UnsupportedRuntime)
+		fmt.Fprintf(w, "yolo cannot reuse saved copies here (%s), so it installs the programs the normal way.\n", req.UnsupportedRuntime)
 		return map[string]entrypoint.ProgramCaptureDelivery{}, nil
 	}
 	mode := entrypoint.ProgramInstallOnly
@@ -480,7 +480,7 @@ func prepareOrdinaryForLaunch(req run.ProgramCaptureRequest, w io.Writer) (map[s
 				continue
 			}
 			if errors.Is(err, errNPMCaptureUnsupported) {
-				fmt.Fprintf(w, "%s: sealed dependency capture is unsupported (%v); retaining its bounded declared installer — use an entirely locked registry dependency graph for sealed reuse\n", in.Bin, err)
+				fmt.Fprintf(w, "%s: yolo cannot save a copy of this npm program (%v), so it installs it the normal way.\n", in.Bin, err)
 				continue
 			}
 			if err != nil {

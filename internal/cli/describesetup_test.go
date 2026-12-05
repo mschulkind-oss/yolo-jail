@@ -107,7 +107,7 @@ func TestDescribeSaysASetupThisOSCannotRunCannotRunHere(t *testing.T) {
 		t.Errorf("describe does not name the setup this OS runs:\n%s", got)
 	}
 	line := describeLine(t, got, "packages ")
-	if strings.Contains(line, "a run materializes it") {
+	if strings.Contains(line, "a launch builds it") {
 		t.Errorf("describe promised a run that Linux refuses:\n%s", line)
 	}
 	if !strings.Contains(line, "seatbelt-yolo-account cannot run on Linux") {

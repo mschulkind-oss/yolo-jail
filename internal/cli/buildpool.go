@@ -557,7 +557,7 @@ func runBuildSlot(req run.BuildSlotRequest, stream io.Writer, color bool) (map[s
 	// performs its ordinary foreground pin/build when no artifact exists.
 	if req.Forks != nil {
 		if err := registerForkPreparation(req.Forks.Pins, *req.Forks, stream, color, req.Perf); err != nil {
-			fmt.Fprintf(stream, "⚠ next-launch program preparation could not be recorded (%v) — repair the scheduler state, then run `yolo pack prepare start`\n", err)
+			fmt.Fprintf(stream, "⚠ yolo could not record the next-launch update for the background builder (%v). Run yolo pack prepare stop, then yolo pack prepare start\n", err)
 		}
 	}
 	// A cause that held a good build is said once, when every key has printed (buildcauses.go).
@@ -568,7 +568,7 @@ func runBuildSlot(req run.BuildSlotRequest, stream io.Writer, color bool) (map[s
 		pool.report.preparationOutcome("preparation.registration", "selected trees", err)
 		span.End()
 		if err != nil {
-			fmt.Fprintf(stream, "⚠ next-launch tree preparation could not be recorded (%v) — repair the scheduler state, then run `yolo pack prepare start`\n", err)
+			fmt.Fprintf(stream, "⚠ yolo could not record the next-launch update for the background builder (%v). Run yolo pack prepare stop, then yolo pack prepare start\n", err)
 		}
 	}
 	return forks, trees
@@ -666,12 +666,12 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 	}
 	if missing > 0 && !req.Interrupt.Interrupted() {
 		pool.say(fmt.Sprintf("[bold]fork builds[/bold]  %d %s never built at %s on this machine[dim] — each is built "+
-			"once now, from its pinned commit, and every later launch materializes it[/dim]", missing,
+			"once now, from its pinned commit, and every later launch uses that build[/dim]", missing,
 			plural(missing, "fork", "forks"), plural(missing, "its pin", "their pins")))
 	}
 	if packTrees > 0 && !req.Interrupt.Interrupted() {
 		pool.say(fmt.Sprintf("[bold]program builds[/bold]  %d %s from a pack's own tree, never built from this "+
 			"content on this machine[dim] — each is built once now, and every later launch with the same "+
-			"tree materializes it[/dim]", packTrees, plural(packTrees, "program", "programs")))
+			"tree uses that build[/dim]", packTrees, plural(packTrees, "program", "programs")))
 	}
 }

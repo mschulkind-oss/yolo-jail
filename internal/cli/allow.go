@@ -30,9 +30,9 @@ import (
 
 const allowUsage = `usage: yolo allow <source> [always|on_request] <capability> [--dry-run]
 
-Allow a broker capability, or a grant kind a loophole pack declares, in your user config, in the
-file that already holds [allow], then offer this workspace's approval of it through the gate
-` + "`yolo config apply`" + ` runs.
+Let jails use a host feature, such as git fetch or GitHub reads, by adding it to your
+user config. If you run this inside a workspace, yolo then asks you to approve the change
+for that workspace, as ` + "`yolo config apply`" + ` does.
 
   always       every project's jail gets it (the default); never a kind that carries a value
   on_request   a project may request it in its own config (yolo request)
@@ -119,7 +119,7 @@ func allowRunW(args []string, out, errw io.Writer) int {
 	case 3:
 		source, list, capability = positionals[0], positionals[1], positionals[2]
 		if list != "always" && list != "on_request" {
-			fmt.Fprintf(errw, "yolo allow: %q is neither always nor on_request\n\n%s\n", list, allowUsage)
+			fmt.Fprintf(errw, "yolo allow: the list must be always or on_request, not %q.\n\n%s\n", list, allowUsage)
 			return 2
 		}
 	default:
@@ -134,14 +134,14 @@ func allowRunW(args []string, out, errw io.Writer) int {
 	// `yolo host-run` line (the jail briefing's "Approvals are not host-run").
 	if config.InJail() {
 		argv := append([]string{"yolo", "allow"}, positionals...)
-		fmt.Fprint(errw, "yolo allow writes your user config, which only the host can edit, and it is the human's own answer.\n"+
+		fmt.Fprint(errw, "yolo allow changes the user config, which only the human can change, from the host.\n"+
 			hostApprovalStep(shquote.Join(argv)))
 		return 1
 	}
 
 	brokers, packSettings, err := allowSelectedBrokers()
 	if err != nil {
-		fmt.Fprintf(errw, "yolo allow: cannot read what the selected packs declare: %v\n"+
+		fmt.Fprintf(errw, "yolo allow: yolo could not read what your selected packs declare (%v).\n"+
 			"  Run `yolo check` to see which pack is broken.\n", err)
 		return 1
 	}
@@ -181,7 +181,7 @@ func allowRunW(args []string, out, errw io.Writer) int {
 		if dryRun {
 			verb = "would list"
 		}
-		fmt.Fprintf(out, "%s %s %s (requestable by default) and %s: a written on_request list replaces that default, so it keeps them.\n",
+		fmt.Fprintf(out, "%s %s %s and %s. A project could already request the first ones by default, and writing this list replaces that default, so yolo kept them.\n",
 			key, verb, strings.Join(seed, ", "), capability)
 	}
 	if dryRun {
@@ -243,7 +243,7 @@ func findDeclaredBroker(verb, source string, brokers []config.ReadableBrokerDecl
 	}
 	for _, p := range packSettings {
 		if p.Pack == source && len(p.Settings) > 0 {
-			fmt.Fprintf(errw, "yolo %s: %s is a pack with settings, not a broker with capabilities.\n"+
+			fmt.Fprintf(errw, "yolo %s: %s is a pack with settings, and it has no capabilities to allow.\n"+
 				"  Set one with:  yolo config set allow.%s.<setting> <value>\n", verb, source, source)
 			return config.ReadableBrokerDeclaration{}, 1
 		}
@@ -258,7 +258,7 @@ func findDeclaredBroker(verb, source string, brokers []config.ReadableBrokerDecl
 	if len(sources) > 0 {
 		listed = strings.Join(sources, ", ")
 	}
-	fmt.Fprintf(errw, "yolo %s: no selected pack declares a broker source or grant kinds named %q. Declared sources: %s.\n"+
+	fmt.Fprintf(errw, "yolo %s: none of your selected packs provides %q. The ones that do are %s.\n"+
 		"  If a pack provides it, select that pack first:  yolo pack add <pack>\n", verb, source, listed)
 	return config.ReadableBrokerDeclaration{}, 1
 }
@@ -322,7 +322,7 @@ func allowLoopholeKindRefusal(decl config.LoopholeGrantDeclaration, list, kind s
 		return 1
 	}
 	if g.Valued && list == "always" {
-		fmt.Fprintf(errw, "yolo allow: %s %s carries a value only a project can give (%s), so always has none to carry.\n"+
+		fmt.Fprintf(errw, "yolo allow: %s %s carries a value that only a project can give (%s), so it cannot be always allowed.\n"+
 			"  Allow it on request:  yolo allow %s on_request %s\n",
 			decl.Pack, kind, loopholeValueNoun(g), decl.Pack, kind)
 		return 1
@@ -420,7 +420,7 @@ func namedVerbEditSeeded(refuse func(config.ResolvedEditTarget) string, workspac
 	value any, seed []string, seeded *bool, choice config.EditTargetChoice, dryRun, postWriteCheck bool, out, errw io.Writer) int {
 	path, err := parseConfigEditKey(key)
 	if err != nil {
-		fmt.Fprintf(errw, "invalid config key: %v\n", err)
+		fmt.Fprintf(errw, "yolo config: invalid key: %v. Run `yolo config-ref` to list the keys.\n", err)
 		return 2
 	}
 	mutation := configedit.Mutation{Action: action, Path: path, Value: value}

@@ -312,7 +312,7 @@ func runAccessWithDeps(args []string, deps accessDeps, getenv func(string) strin
 			return ghbroker.ExitUnavailable
 		}
 		if isAppleContainerUnadmitted(getenv, src.loophole) {
-			body := degradedBrokerJSON(src.name, "host daemons are not admitted on Apple Container; use `yolo --setup podman-self` or run on the host")
+			body := degradedBrokerJSON(src.name, "Apple Container does not run host services for jails. Use `yolo --setup podman-self` or run on the host")
 			if jsonMode {
 				_, _ = stdout.Write(body)
 				_, _ = stdout.Write([]byte("\n"))
@@ -358,7 +358,7 @@ func runAccessCommand(sources []accessSource, source string, ask, jsonMode bool,
 		if getenv("YOLO_HOST_DIR") == "" {
 			fmt.Fprintln(stderr, "yolo access: no broker serves this shell; run `yolo approve --json` on the host for the host-wide view")
 		} else if isAppleContainerUnadmitted(getenv, src.loophole) {
-			fmt.Fprintf(stderr, "yolo access: %s is unreachable on Apple Container (host daemons are not admitted); use `yolo --setup podman-self` or run on the host\n", termsafe.Visible(src.loophole))
+			fmt.Fprintf(stderr, "yolo access: %s is unreachable on Apple Container (Apple Container does not run host services for jails). Use `yolo --setup podman-self` or run on the host\n", termsafe.Visible(src.loophole))
 		} else {
 			fmt.Fprintf(stderr, "yolo access: no %s endpoint serves this jail; %s\n", termsafe.Visible(src.loophole), src.missingStep)
 		}
@@ -584,7 +584,7 @@ func runAccessAggregate(discovered []accessSource, deps accessDeps, getenv func(
 		orderedNames = append(orderedNames, src.name)
 		endpoint := getenv(src.endpointEnv)
 		if endpoint == "" && isAppleContainerUnadmitted(getenv, src.loophole) {
-			sources[src.name] = degradedBrokerJSON(src.name, "host daemons are not admitted on Apple Container; use `yolo --setup podman-self` or run on the host")
+			sources[src.name] = degradedBrokerJSON(src.name, "Apple Container does not run host services for jails. Use `yolo --setup podman-self` or run on the host")
 			continue
 		}
 		sources[src.name] = fetchBrokerSourceStatus(deps.sourceTimeout, endpoint, src.name, src.missingStep, func(ctx context.Context) ([]byte, int) {

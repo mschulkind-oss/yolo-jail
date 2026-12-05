@@ -56,7 +56,7 @@ func redactProgramCaptureCredentialRecord(text string) string {
 		}
 		start := offset + marker[1]
 		if start == len(text) {
-			return "[incomplete sensitive producer diagnostic omitted]"
+			return "[incomplete sensitive build output left out]"
 		}
 		end := start
 		quote := text[start]
@@ -69,11 +69,11 @@ func redactProgramCaptureCredentialRecord(text string) string {
 				end++
 			}
 			if end >= len(text) {
-				return "[incomplete sensitive producer diagnostic omitted]"
+				return "[incomplete sensitive build output left out]"
 			}
 			end++
 			if end < len(text) && !strings.ContainsRune(" \t\r,;}]", rune(text[end])) {
-				return "[ambiguous sensitive producer diagnostic omitted]"
+				return "[ambiguous sensitive build output left out]"
 			}
 		} else if authorization := programCaptureAuthorizationRedactor.FindStringIndex(text[start:]); authorization != nil && authorization[0] == 0 {
 			// Consume scheme and credential together before removing the key's value.
@@ -81,13 +81,13 @@ func redactProgramCaptureCredentialRecord(text string) string {
 		} else {
 			for end < len(text) && !strings.ContainsRune(" \t\r,;", rune(text[end])) {
 				if text[end] == '\'' || text[end] == '"' {
-					return "[ambiguous sensitive producer diagnostic omitted]"
+					return "[ambiguous sensitive build output left out]"
 				}
 				end++
 			}
 		}
 		if end == start {
-			return "[incomplete sensitive producer diagnostic omitted]"
+			return "[incomplete sensitive build output left out]"
 		}
 		safe.WriteString(text[offset:start])
 		if quote == '"' || quote == '\'' {
@@ -151,7 +151,7 @@ type programCaptureDiagnosticTee struct {
 func (w *programCaptureDiagnosticTee) emit(newline bool) error {
 	text := ""
 	if w.omitted {
-		text = "[oversized producer diagnostic omitted]"
+		text = "[oversized build output left out]"
 	} else {
 		text = redactProgramCaptureCredentialRecord(string(w.record))
 		for _, redactor := range programCaptureDiagnosticRedactors {
@@ -333,9 +333,9 @@ var programCaptureChild = func(ctx context.Context, workspace string, argv []str
 		return ctx.Err()
 	}
 	if rc != 0 || bound {
-		failure := fmt.Errorf("selected sealed npm producer failed (status %d) — retry preparation", rc)
+		failure := fmt.Errorf("the npm install in the build jail failed (status %d). Run `yolo -u` to try again.", rc)
 		if detail := diag.String(); detail != "" {
-			failure = fmt.Errorf("selected sealed npm producer failed (status %d): %s — retry preparation", rc, detail)
+			failure = fmt.Errorf("the npm install in the build jail failed (status %d): %s. Run `yolo -u` to try again.", rc, detail)
 		}
 		if rc == provision.RefusedStatus && !bound && returned {
 			return programCaptureRefused{failure}
@@ -344,7 +344,7 @@ var programCaptureChild = func(ctx context.Context, workspace string, argv []str
 	}
 
 	if flushErr != nil {
-		return fmt.Errorf("selected sealed npm producer diagnostic could not be published — repair the output writer, then retry preparation: %w", flushErr)
+		return fmt.Errorf("yolo could not save the npm install output. Run `yolo -u` to try again: %w", flushErr)
 	}
 	return nil
 }
@@ -470,7 +470,7 @@ func resolveSelectedNPMCapture(ctx context.Context, store *capture.Store, in npm
 	// only at this trusted pre-child open, then follow no child-controlled component.
 	root, err := unix.Open(staging, noFollowDir, 0)
 	if err != nil {
-		return nil, fmt.Errorf("could not pin the owned producer workspace — repair its permissions, then retry preparation")
+		return nil, fmt.Errorf("yolo could not open the build folder safely. Check its permissions, then run yolo -u.")
 	}
 	defer unix.Close(root)
 

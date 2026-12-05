@@ -134,10 +134,9 @@ func nixRootsMain(args []string, env nixRootsEnv, out, errw io.Writer) int {
 			return 2
 		}
 		if registrar == nil {
-			fmt.Fprintln(errw, "yolo nix-roots keep: this jail's launcher stated no host path map, "+
-				"so no root made here can be spelled for the host. That is a jail without the host "+
-				"nix daemon, a macos-user jail (where `nix-store --add-root` already makes a root "+
-				"the host honors), or a launcher older than the map: restart the jail with a current yolo.")
+			fmt.Fprintln(errw, "yolo nix-roots keep: this jail cannot tell the host where your link is, so yolo cannot keep it. "+
+				"Restart the jail with a current yolo. "+
+				"In a macos-user jail you do not need this, because `nix-store --add-root` already makes a root the host keeps.")
 			return 1
 		}
 		return nixRootsKeep(reg, registrar, m, flags, out, errw)

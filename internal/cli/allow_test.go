@@ -294,8 +294,8 @@ func TestAllowWritesALoopholeKind(t *testing.T) {
 	}{
 		// A valued kind under always: its value is the project's (§5's wording), so the verb
 		// names the on_request command instead, and writes nothing.
-		{[]string{"allow", "host-processes", "view"}, []string{"carries a value only a project can give", "yolo allow host-processes on_request view"}},
-		{[]string{"allow", "host-processes", "always", "view"}, []string{"carries a value only a project can give", "yolo allow host-processes on_request view"}},
+		{[]string{"allow", "host-processes", "view"}, []string{"carries a value that only a project can give", "yolo allow host-processes on_request view"}},
+		{[]string{"allow", "host-processes", "always", "view"}, []string{"carries a value that only a project can give", "yolo allow host-processes on_request view"}},
 		// An undeclared kind lists the declared ones.
 		{[]string{"allow", "journal", "write"}, []string{`"write"`, "read, read_all", "yolo allow journal always read"}},
 	} {
@@ -364,7 +364,7 @@ func TestAllowFirstOnRequestListKeepsRequestableByDefaultKinds(t *testing.T) {
 	if got := readFile(t, fx.userConfig); !strings.Contains(got, `on_request = ["read", "read_all"]`) {
 		t.Fatalf("the first on_request list was not seeded with read:\n%s", got)
 	}
-	if !strings.Contains(out, "read (requestable by default)") {
+	if !strings.Contains(out, "could already request the first ones by default") {
 		t.Fatalf("the output does not say read was kept: %q", out)
 	}
 	for _, kind := range []string{"read", "read_all"} {
@@ -388,7 +388,7 @@ func TestAllowAppendToOnRequestListDoesNotReseedDefaults(t *testing.T) {
 	if got := readFile(t, fx.userConfig); !strings.Contains(got, `on_request = ["read_all"]`) {
 		t.Fatalf("appending re-added a default the user removed:\n%s", got)
 	}
-	if strings.Contains(out, "requestable by default") {
+	if strings.Contains(out, "could already request") {
 		t.Fatalf("an append claimed to seed defaults: %q", out)
 	}
 	if got := journalKindStanding(t, fx.workspace, "read"); got != config.LoopholeKindNotAllowed {

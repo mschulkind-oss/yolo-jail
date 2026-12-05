@@ -188,7 +188,7 @@ func advanceHostTrees(errw io.Writer, color bool, bin string, act *run.ActInterr
 		report.preparationOutcome("preparation.registration", "selected host trees", err)
 		span.End()
 		if err != nil {
-			fmt.Fprintf(errw, "⚠ next-launch host tree preparation could not be recorded (%v) — repair the scheduler state, then run `yolo pack prepare start`\n", err)
+			fmt.Fprintf(errw, "⚠ next-launch host tree preparation could not be recorded (%v). Run `yolo pack prepare stop`, then `yolo pack prepare start`.\n", err)
 			return false
 		}
 	}
@@ -198,7 +198,7 @@ func advanceHostTrees(errw io.Writer, color bool, bin string, act *run.ActInterr
 				fmt.Fprintf(errw, "yolo host: refusing --update: patched trees cannot be freshly prepared on this Mac now: %s\n", why)
 				return false
 			}
-			fmt.Fprintln(errw, "yolo host: refusing --update: patched trees cannot be freshly prepared on this host; run a fresh supported Linux jail launch instead")
+			fmt.Fprintln(errw, "yolo host: refusing --update: patched trees cannot be freshly prepared on this host; start a new Linux jail with `yolo` instead")
 			return false
 		}
 		return true
@@ -232,11 +232,11 @@ func advanceHostTrees(errw io.Writer, color bool, bin string, act *run.ActInterr
 			if prepares && !freshUpdate && !f.Upstream && treeUpdateTiming(f) == timingNextLaunch && currentPatchFailure(f) == nil {
 				if entry, _, _ := hostTreeServing(f, hostActPerf); entry != nil {
 					richtext.Printer{W: errw, Color: color}.Printf("[dim]%s[/dim]", richtext.Escape(
-						f.Label()+": using admitted build "+entry.Key+"; newer builds are prepared between host launches"))
+						f.Label()+": using the last good build "+entry.Key+"; newer builds are prepared between host launches"))
 					return
 				}
 				richtext.Printer{W: errw, Color: color}.Printf("[dim]%s[/dim]", richtext.Escape(
-					f.Label()+": no admitted build serves yet; preparing the cold host build now"))
+					f.Label()+": no good build is ready yet; preparing the cold host build now"))
 			}
 			opts := lane.options(advanceOptions{platform: hostTreePlatform(), runtime: hostTreeRuntime(), color: color,
 				launch: true, host: true, act: act, bypassCommand: command})
@@ -928,7 +928,7 @@ func noteRetainedHostTreeVersions(pr richtext.Printer, write bool) {
 		}
 	}
 	if retained > 0 {
-		pr.Printf("[dim]retained %d historical patched-extension host generation(s): a running host session may still read these bytes; stop all host agent sessions, then `yolo host apply --revert --assert` deletes them[/dim]", retained)
+		pr.Printf("[dim]kept %d older patched-extension build(s): a running host session may still read these bytes; stop all host agent sessions, then `yolo host apply --revert --assert` deletes them[/dim]", retained)
 	}
 }
 

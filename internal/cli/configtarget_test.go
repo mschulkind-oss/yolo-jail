@@ -82,7 +82,7 @@ func TestConfigAndSurfaceVerbsDiscloseTheirTarget(t *testing.T) {
 				t.Errorf("`yolo config %s` in %s disclosed %q, which does not name the "+
 					"workspace it is about", verb, ws, line)
 			}
-			for _, want := range []string{"jail notch", "from the cwd"} {
+			for _, want := range []string{"in a jail", "from the cwd"} {
 				if !strings.Contains(line, want) {
 					t.Errorf("`yolo config %s` disclosed %q, missing %q", verb, line, want)
 				}
@@ -113,7 +113,7 @@ func TestConfigAndSurfaceVerbsDiscloseTheirTarget(t *testing.T) {
 					"that resolves no workspace is not a workspace whose store happens to be "+
 					"absent, which is the confident empty answer this design removes", verb, line)
 			}
-			for _, want := range []string{"host notch", "resolving no workspace", "host_management:"} {
+			for _, want := range []string{"on the host", "resolving no workspace", "host_management:"} {
 				if !strings.Contains(line, want) {
 					t.Errorf("`yolo config %s` disclosed %q, missing %q", verb, line, want)
 				}
@@ -122,14 +122,14 @@ func TestConfigAndSurfaceVerbsDiscloseTheirTarget(t *testing.T) {
 	}
 }
 
-// disclosureLine finds the one `Surfaces: …` line a verb printed, failing if there is none or
+// disclosureLine finds the one `Config files: …` line a verb printed, failing if there is none or
 // more than one — "one line, before the report" is part of the ruling, and two lines naming
 // two homes is the defect (F1) rather than a louder disclosure.
 func disclosureLine(t *testing.T, verb, stderr string) string {
 	t.Helper()
 	var found []string
 	for _, line := range strings.Split(stderr, "\n") {
-		if strings.HasPrefix(line, "Surfaces: ") {
+		if strings.HasPrefix(line, "Config files: ") {
 			found = append(found, line)
 		}
 	}
@@ -164,11 +164,11 @@ func TestTheDisclosureNeverLandsOnAMachineReadableStdout(t *testing.T) {
 	if rc := configRunW([]string{"dump"}, &out, &errw); rc != 0 {
 		t.Fatalf("config dump rc=%d: %s", rc, errw.String())
 	}
-	if strings.Contains(out.String(), "Surfaces:") {
+	if strings.Contains(out.String(), "Config files:") {
 		t.Errorf("the disclosure landed on `config dump`'s stdout, which is the canonical "+
 			"config JSON the startup config-change diff validates against:\n%s", out.String())
 	}
-	if !strings.Contains(errw.String(), "Surfaces:") {
+	if !strings.Contains(errw.String(), "Config files:") {
 		t.Errorf("the disclosure is missing from stderr too, so it was suppressed rather than "+
 			"routed:\n%s", errw.String())
 	}
@@ -566,7 +566,7 @@ func TestAtOverridesTheCwdAndIsDisclosedAsTheChooser(t *testing.T) {
 	var out, errw bytes.Buffer
 	surfaceRunW([]string{"ls", "--setup", "host-self"}, &out, &errw)
 	line := disclosureLine(t, "ls --setup host-self", errw.String())
-	if !strings.Contains(line, home) || !strings.Contains(line, "host notch") {
+	if !strings.Contains(line, home) || !strings.Contains(line, "on the host") {
 		t.Errorf("`--setup host-self` from inside a workspace disclosed %q, want the real home at the "+
 			"host notch", line)
 	}
@@ -657,7 +657,7 @@ func TestAtJailWithNoWorkspaceRefusesByName(t *testing.T) {
 		t.Errorf("the refusal offers a --workspace flag, which does not exist and is not "+
 			"going to:\n%s", got)
 	}
-	if strings.Contains(out.String(), "Surfaces:") || strings.Contains(got, "Surfaces:") {
+	if strings.Contains(out.String(), "Config files:") || strings.Contains(got, "Config files:") {
 		t.Errorf("a refused resolution still disclosed a target:\n%s%s", out.String(), got)
 	}
 }

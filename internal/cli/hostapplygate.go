@@ -170,8 +170,8 @@ func hostApplyGate(errw io.Writer, stdin io.Reader, bin string) bool {
 	// resolve is cannot-determine on its own terms; applyHost would fail on it too.
 	home, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintf(errw, "yolo host: could not check your host render (cannot resolve your "+
-			"home: %v) — launching %s anyway.\n", err, bin)
+		fmt.Fprintf(errw, "yolo host: could not check whether your agent config files are up to date, "+
+			"because yolo could not find your home directory (%v). Launching %s anyway.\n", err, bin)
 		return true
 	}
 	lock := tryHostApplyLock(home)
@@ -240,12 +240,12 @@ func hostApplyGate(errw io.Writer, stdin io.Reader, bin string) bool {
 		// maintainer's first `yolo host -- pi` with a patched extension did exactly that. So the line
 		// below is about the REST of the render.
 		linkHostLaunchTrees(errw, treeBin, home)
-		what := "your host render"
+		what := "your agent config files are"
 		if launchTrees {
-			what = "the rest of your host render"
+			what = "the rest of your agent config files are"
 		}
-		fmt.Fprintf(errw, "yolo host: could not check whether %s is up to date "+
-			"(%s) — launching %s anyway; `yolo host apply` renders it now.\n", what, why, bin)
+		fmt.Fprintf(errw, "yolo host: could not check whether %s up to date "+
+			"(%s). Launching %s anyway. `yolo host apply` updates them now.\n", what, why, bin)
 		return true
 	}
 	// WHAT CANNOT BE WRITTEN, split by whether this program reads it ([OQ-HS17]). The observe
@@ -357,8 +357,8 @@ func reportHostApplyGateIncompleteSet(errw io.Writer, bin string, unresolved []u
 	for _, g := range unresolvedPackGroups(unresolved) {
 		fmt.Fprintf(errw, "  → %s\n", g.Remedy)
 	}
-	fmt.Fprintf(errw, "  Refusing to launch %s: a launch never runs on part of the pack set your "+
-		"config asks for, at any notch.\n", bin)
+	fmt.Fprintf(errw, "  Refusing to launch %s: yolo never launches with only some of the packs "+
+		"your config selects.\n", bin)
 }
 
 // skewOnly reports whether every record in list is a pack that resolved but holds contributions
@@ -392,8 +392,8 @@ func reportHostApplyGateSkewedSet(errw io.Writer, bin string, skewed []unresolve
 	for i, u := range skewed {
 		names[i] = u.Name
 	}
-	fmt.Fprintf(errw, "yolo host: did not render your host configuration — %s %s contributions "+
-		"this yolo cannot read, and a real home is never rendered around them:\n",
+	fmt.Fprintf(errw, "yolo host: did not render your host configuration — %s %s parts "+
+		"this yolo cannot read, and yolo never writes your real home around them:\n",
 		strings.Join(names, ", "), plural(len(skewed), "holds", "hold"))
 	for _, g := range unresolvedPackGroups(skewed) {
 		fmt.Fprintf(errw, "  → %s\n", g.Remedy)

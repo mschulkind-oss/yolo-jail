@@ -98,7 +98,7 @@ func TestSelectedNPMRunPublicCustomizedRuntimeRetainsBoundedLegacyConsumer(t *te
 			if !strings.Contains(string(counts), "legacy-install") || !strings.Contains(string(counts), "legacy-view") {
 				t.Fatalf("authorized legacy consumer route was disabled: %s", counts)
 			}
-			if !strings.Contains(disclosure.String(), "baseline runtime") {
+			if !strings.Contains(disclosure.String(), "cannot reuse saved copies here") {
 				t.Fatal("unsupported runtime did not name its supported reuse route")
 			}
 		})
@@ -132,7 +132,7 @@ func TestSelectedNPMHostPublicCustomizedRuntimeDoesNotMaterializeBaseArchive(t *
 	if st.Record == nil || st.Record.Capture != "" {
 		t.Fatalf("HOST reused incompatible base archive: %+v", st.Record)
 	}
-	if !strings.Contains(out.String(), "sealed artifact reuse is unsupported") {
+	if !strings.Contains(out.String(), "cannot reuse saved copies here") {
 		t.Fatal("HOST customized runtime fallback was not disclosed")
 	}
 	counts, _ := os.ReadFile(filepath.Join(f.root, "counts"))

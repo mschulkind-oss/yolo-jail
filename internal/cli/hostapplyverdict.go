@@ -240,7 +240,7 @@ func hostApplyVerdict(s *hostApplySurvey, write bool) string {
 			what = append(what, stageFailureClause(stages, write))
 		}
 		if bins := s.FloorFailures(); len(bins) > 0 {
-			what = append(what, "yolo's floor could not install "+joinWords(bins, "and"))
+			what = append(what, "yolo could not install "+joinWords(bins, "and"))
 		}
 		if bins := s.FloorRefusals(); len(bins) > 0 {
 			what = append(what, floorRefusalClause(bins))
@@ -374,7 +374,7 @@ func floorRefusalClause(bins []string) string {
 	if len(bins) > 1 {
 		record, that = "records a newer yolo wrote", "those records"
 	}
-	return fmt.Sprintf("yolo's floor will not install %s over %s until you %s or remove %s",
+	return fmt.Sprintf("yolo will not install %s, because %s exists. To let yolo install it, %s or remove %s",
 		joinWords(bins, "and"), record, updatehint.Step(), that)
 }
 
@@ -449,7 +449,7 @@ func hostApplyWorkItems(s *hostApplySurvey, wrote bool) []workItem {
 		// the noun there would read as a second file. The unit is the one the per-surface
 		// line and the archive disclosure under it both use.
 		phrase := fmt.Sprintf("%d %s adopted (archived first)", n,
-			plural(n, "surface", "surfaces"))
+			plural(n, "config file", "config files"))
 		out = append(out, workItem{short: phrase, full: phrase})
 	}
 	if n := len(s.SkillNames(skillAdopted)); n > 0 {
@@ -541,7 +541,7 @@ func hostApplyCounts(s *hostApplySurvey, write bool) []string {
 			verb = "were dropped"
 		}
 		cost = append(cost, fmt.Sprintf("%d of your entries %s from %d %s", entries, verb,
-			surfaces, plural(surfaces, "surface", "surfaces")))
+			surfaces, plural(surfaces, "config file", "config files")))
 	}
 	floorRefused, floorFailed := s.FloorBlockedDeps()
 	if present, missing, notProbed, unpublished := s.Deps(); present+missing+notProbed+unpublished+
@@ -560,11 +560,11 @@ func hostApplyCounts(s *hostApplySurvey, write bool) []string {
 		}
 		// With the problems, by name, as the verdict names them: never present (Deps).
 		if len(floorRefused) > 0 {
-			dep += fmt.Sprintf(", %d yolo's floor will not install (%s)", len(floorRefused),
+			dep += fmt.Sprintf(", %d yolo will not install (%s)", len(floorRefused),
 				strings.Join(floorRefused, ", "))
 		}
 		if len(floorFailed) > 0 {
-			dep += fmt.Sprintf(", %d yolo's floor could not install (%s)", len(floorFailed),
+			dep += fmt.Sprintf(", %d yolo could not install (%s)", len(floorFailed),
 				strings.Join(floorFailed, ", "))
 		}
 		cost = append(cost, dep)
@@ -579,7 +579,7 @@ func hostApplyCounts(s *hostApplySurvey, write bool) []string {
 			verb = "lost"
 		}
 		cost = append(cost, fmt.Sprintf("%d %s %s comments of yours", n,
-			plural(n, "surface", "surfaces"), verb))
+			plural(n, "config file", "config files"), verb))
 	}
 	if s.FirstApply() {
 		// The flag, not a count: it is what turns every loss above into a confirmation
@@ -591,7 +591,7 @@ func hostApplyCounts(s *hostApplySurvey, write bool) []string {
 		// sets it again the day a pack claims a surface it did not before. It read "first
 		// apply into this home" until 2026-09-18, which put it in the same line as "77
 		// destinations already in sync" and made the verdict argue with itself.
-		cost = append(cost, "first apply of a surface into this home")
+		cost = append(cost, "first apply of a config file into this home")
 	}
 	if len(cost) > 0 {
 		out = append(out, strings.Join(cost, " · "))

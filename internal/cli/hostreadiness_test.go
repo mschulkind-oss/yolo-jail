@@ -15,7 +15,7 @@ import (
 
 // declaredNoCopyRefusal is the clause HNR-D2's refusal adds after the floor's reason: a program a
 // selected pack declares is never run from the caller's PATH.
-const declaredNoCopyRefusal = "; yolo host runs a program a selected pack declares only from yolo's floor, " +
+const declaredNoCopyRefusal = "only from the copy yolo installs, " +
 	"never a copy on your PATH"
 
 // twoProgramFixture is a host whose user config selects one pack declaring two npm programs,
@@ -125,10 +125,11 @@ func TestAHostLaunchRefusesWhenADeclaredProgramCannotBeInstalled(t *testing.T) {
 		t.Fatalf("rc=%d execed=%v: the launch ran without a program its config selects\n%s", rc, got.execed, errw.String())
 	}
 	for _, want := range []string{
-		"yolo host: REFUSING to launch: a program a selected pack declares could not be installed.\n",
+		"yolo host: refusing to launch: yolo could not install a program that one of your packs needs.\n",
+		"yolo pack remove floorpack",
 		"      program othercli (pack floorpack): ",
 		"npm ERR! 404",
-		"`yolo config set host_floor.floorpack false --user`",
+		"yolo config set host_floor.floorpack false --user",
 		"          YOLO_ALLOW_MISSING_PROGRAMS=1 yolo host -- sometool --x\n",
 	} {
 		if !strings.Contains(errw.String(), want) {
@@ -207,7 +208,7 @@ func TestTheBypassNeverRunsTheLaunchsOwnMissingProgram(t *testing.T) {
 	if rc := hostExec(nil, []string{"floorcli"}, io.Discard, &errw, nil); rc != 127 || got.execed {
 		t.Fatalf("rc=%d target=%s, want 127 and no exec\n%s", rc, got.target, errw.String())
 	}
-	if !strings.Contains(errw.String(), "could not install floorcli into yolo's floor") {
+	if !strings.Contains(errw.String(), "could not install floorcli") {
 		t.Errorf("the refusal does not name the program:\n%s", errw.String())
 	}
 }

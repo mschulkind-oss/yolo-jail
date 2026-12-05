@@ -99,21 +99,22 @@ one file's audience never stops another file from shipping:
   briefing         prose for the briefing (optionally addressed: "agents")
   files            own a file tree, bind-mounted :ro in the jail; each file keeps
                    its exec bit there and at the host (chmod +x it in the pack)
-  config           a composed config surface ("readsHost" composes the user's own
+  config           a config file yolo writes ("readsHost" adds the user's own
                    copy of that same file, from their real home, :ro)
-  config-overlay   keys on a config surface another pack owns
-  config-list      entries appended to one array of a config surface
+  config-overlay   keys in a config file another pack owns
+  config-list      entries appended to one array of a config file
                    ({surface, path: "/<json-pointer>", add: [...]}) without
                    replacing it; overlays replace arrays, this adds to them
   state            a persistent home dir
-  reads-host       read one host-home file :ro (for a file that is NOT a config
-                   surface's own twin — that is the surface's "readsHost")
+  reads-host       read one host-home file :ro (for a file that is NOT the twin of
+                   a config file the pack writes; that is its "readsHost")
   mount            mount a host-home dir :ro
   env              set static env vars in the jail
   hook             a named capability (shared_credentials, …)
   instructions     which repository instruction files an agent reads, and the one
                    setting or flag that stops it (chosen by the repo_instructions key)
-  autonomy         the agent's autonomous/guarded permission postures (notch-selected)
+  autonomy         the agent's autonomous/guarded permission postures (which one
+                   applies depends on where the agent runs)
   profile          a named selection over a provider — name plus provider, and the
                    provider is required — selected at launch with -p <name> (or
                    -p <cli>=<name>); a profile nothing selects does nothing
@@ -161,7 +162,7 @@ head of PATH, which also keeps it up to date). A program with no "via" is a need
 selected pack's program for the same bin provides it, whatever its recipe, and the launch
 names that pack; with no provider it must already be there and yolo installs nothing —
 which is what a pack needing a baked or user-provided tool wants, and the way for a
-content-only pack to carry install_hints for the host notch. Two selected packs with a
+pack with no files, which only tells yolo how to install programs on the host. Two selected packs with a
 recipe for one bin refuse the launch: drop one from "packs". The old kind "requires" is
 refused; write it as a program with no "via".
 
@@ -178,7 +179,7 @@ The packs yolo ships are selected by NAME, and none is on by default:
 
   yolo pack add claude       # or copilot, codex, opencode, pi, agy
 
-ANY pack may read the host home — reads-host, a config surface's readsHost, mount, an
+ANY pack may read the host home — reads-host, a config file's readsHost, mount, an
 installer program, or a host-prepending briefing — whoever shipped it. There is no approval prompt: naming a pack
 in "packs" means editing your own user config, which already grants more than a prompt
 could withhold. So READ BEFORE YOU SELECT: yolo pack footprint <ref> prints every claim a
@@ -213,7 +214,7 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               files into home/, proving it delivers the same (moves keep their
                               history in a checkout). This release still reads pack.json
   yolo pack lint [--online] [dir]
-                              validate the tree AND its pack.toml or pack.json manifest; print its footprint.
+                              check the pack folder and its manifest (pack.toml or pack.json), then print what it adds.
                               It reads each patched fork's and extension's patch series as a launch
                               does. --online also checks each upstream in a scratch mirror it
                               deletes afterwards: that the ref and the series' base exist, what the
@@ -250,8 +251,8 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               Author lint and footprint keep their directory/ref inputs; they
                               do not resolve a configured handle's scope.
   yolo pack footprint [ref]   what packs claim on the environment + collisions;
-                              [ref] = an embedded name OR a local path / file:// pack
-  yolo pack map <pack>        inspect a selected pack's directory map at this notch and what wiping it loses
+                              [ref] = the name of a pack yolo ships, or a local path or file:// address
+  yolo pack map <pack>        show a selected pack's directory map and what wiping it loses
   yolo pack install           fetch every configured git pack NOW — tags and commit pins
                               included — write the lockfile and prune entries for packs
                               that left the config. Optional: a launch fetches a missing
@@ -277,7 +278,7 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               pack. One line per program: up to date, built, or failed with
                               its log and the command to retry; a launch then finds the build
                               and builds nothing. --force rebuilds even when the store holds
-                              the build; --setup host-self builds for the host notch, not the
+                              the build; --setup host-self builds for the host instead of a
                               jail. A fork is skipped with a line naming ` + "`yolo capture <bin>`" + `,
                               its explicit rebuild. On the host only: it refuses in a jail
   yolo pack status            show locked commits and fork pins, and flag config/lock drift
@@ -286,7 +287,7 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               its recipe digest, the digest a launch's disclosure shows in the
                               line's place
   yolo pack prepare start|stop|status
-                              manage or inspect the detached launch-preparation worker
+                              manage or inspect the background builder that prepares next-launch updates
   yolo pack series check [dir] [--onto <ref>] [--online]
                               say whether each patch series in a local pack directory (default:
                               the current one) still applies. Patch branches use the current
@@ -768,7 +769,7 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 		if !stagedUnder(res.Staged, src) {
 			missingSkillsSource = true
 			problems = append(problems, fmt.Sprintf(
-				"skills `from` is %q, but nothing stages under %s/ — that contribution would "+
+				"skills `from` is %q, but nothing stages under %s/ — that entry would "+
 					"deliver no skills (check the path, and any only/exclude filters)",
 				src, strings.TrimSuffix(src, "/")))
 		}
@@ -793,9 +794,9 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 		if !stagedAtOrUnder(res.Staged, c.From) {
 			missingFilesSource = true
 			problems = append(problems, fmt.Sprintf(
-				"files `from` is %q, but nothing stages at that path — the contribution into "+
+				"files `from` is %q, but nothing stages at that path — the entry into "+
 					"%q would deliver nothing, and a launch skips it with a warning per "+
-					"contribution (check the path, and any only/exclude filters)",
+					"entry (check the path, and any only/exclude filters)",
 				c.From, c.Into))
 		}
 	}
@@ -843,8 +844,8 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 	//    and its briefing/*.md (packload.GovernedSources' implicit broadcast) — so "declares
 	//    nothing" alone would fail-lint the scaffold.
 	case len(pack.Decl.Contributions()) == 0 && len(pack.Decl.Slots()) == 0 && len(claimed) == 0:
-		msg := "pack declares ZERO contributions and ships nothing read by convention — it " +
-			"would do nothing in a jail. Add a contributes[] entry to pack.json " +
+		msg := "pack declares nothing and ships nothing read by convention, so it " +
+			"would do nothing in a jail. Add an entry to its manifest (pack.toml or pack.json) " +
 			"(`yolo pack --help` lists the kinds), or ship a skills/ tree or prose under " +
 			"briefing/, which a jail reads with no manifest at all"
 		if len(unclaimed) > 0 {
@@ -869,9 +870,9 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 	//    every stray note in a working tree.
 	case len(claimed) == 0 && len(unclaimed) > 0:
 		problems = append(problems, fmt.Sprintf(
-			"pack stages %d file(s) nothing reads (%s) — no contribution names those paths, "+
+			"pack stages %d file(s) nothing reads (%s) — no entry names those paths, "+
 				"and none is in a conventionally-read location (skills/, briefing/*.md). Name them "+
-				"with a `skills`/`files`/`briefing` contribution, or move them under skills/",
+				"with a `skills`/`files`/`briefing` entry, or move them under skills/",
 			len(unclaimed), strings.Join(sampleOf(unclaimed, 3), ", ")))
 	}
 	// A skill dir without SKILL.md is invisible to every agent, which is the single
@@ -1137,7 +1138,7 @@ func reportShippedSurfaceClash(pr richtext.Printer, p *packload.Pack) {
 				id := m.Key().String()
 				pr.Printf("[yellow]⚠ %s is already owned by the `%s` pack yolo ships[/yellow] "+
 					"[dim]— selecting both is REFUSED at launch and by `yolo host apply` "+
-					"(a surface has one owner). Use `config-overlay` to contribute keys "+
+					"(a config file has one owner). Use `config-overlay` to add keys "+
 					"instead:[/dim]", id, shipped.Name)
 				pr.Printf("[dim]    [[overlay]][/dim]")
 				pr.Printf("[dim]    surface = \"%s\"[/dim]", id)
@@ -1442,7 +1443,7 @@ func governedDescription(c packdecl.Contribution) string {
 	key := c.SourceKey()
 	switch {
 	case c.Kind == packdecl.KindBriefing && key == "":
-		return "every " + packdecl.DefaultBriefingDir + "/*.md no other contribution names"
+		return "every " + packdecl.DefaultBriefingDir + "/*.md no other entry names"
 	case c.Kind == packdecl.KindSkills:
 		return strings.TrimSuffix(key, "/") + "/"
 	}
@@ -1759,9 +1760,9 @@ func packFootprint(args []string, out, errw io.Writer, color bool) int {
 			}
 		}
 		if len(one) == 0 {
-			fmt.Fprintf(errw, "yolo pack footprint: %q is neither an embedded pack nor a "+
-				"local path/file:// source — see `yolo pack ls`, or pass a directory to "+
-				"footprint a pack you are authoring\n", arg)
+			fmt.Fprintf(errw, "yolo pack footprint: %q is neither a pack yolo ships nor a "+
+				"local path or file:// source. Run `yolo pack ls` to list the packs, or pass a directory to "+
+				"measure a pack you are authoring.\n", arg)
 			return 1
 		}
 		return reportFootprint(one, pr)
@@ -1769,7 +1770,7 @@ func packFootprint(args []string, out, errw io.Writer, color bool) int {
 
 	packs := packload.Embedded()
 	if len(packs) == 0 {
-		fmt.Fprintln(errw, "yolo pack footprint: no embedded packs available")
+		fmt.Fprintln(errw, "yolo pack footprint: this yolo build contains no packs. Pass a pack directory to measure one, or reinstall yolo.")
 		return 1
 	}
 	return reportFootprint(packs, pr)

@@ -132,7 +132,7 @@ func registerForkPreparation(pins []packload.ForkPin, req run.ForkBuildRequest, 
 				// No identity exists yet. Preserve the ordinary launch/readiness path; do not invent
 				// a timer pin or make automatic-off cold readiness look established.
 				r.Active, r.Phase = false, "unresolved"
-				r.Reason = "the selected fork has no recorded pin — a fresh launch establishes its initial pin; `yolo pack update` moves it later"
+				r.Reason = "the fork has no pinned commit yet. The next launch pins one, and yolo pack update moves it later"
 				r.UpdatedAt = preparationNow()
 				continue
 			}
@@ -161,7 +161,7 @@ func registerForkPreparation(pins []packload.ForkPin, req run.ForkBuildRequest, 
 			} else if forkUpdateTiming(f) != timingNextLaunch {
 				r.Phase, r.Reason = "held", "the current `agent_updates` policy holds this fork at launch-time updates"
 			} else {
-				r.Phase, r.Reason = "unsupported", runtimeName(req.Runtime)+" does not support background program preparation — use a fresh launch to prepare it"
+				r.Phase, r.Reason = "unsupported", runtimeName(req.Runtime)+" cannot build programs in the background. Start a new jail with yolo to build it"
 			}
 			r.UpdatedAt = preparationNow()
 		}
@@ -172,13 +172,13 @@ func registerForkPreparation(pins []packload.ForkPin, req run.ForkBuildRequest, 
 	}
 	if spawn {
 		if err := ensurePreparationScheduler(); err != nil {
-			fmt.Fprintf(w, "⚠ next-launch program preparation was recorded, but its host worker could not start (%v) — run `yolo pack prepare start` to retry\n", err)
+			fmt.Fprintf(w, "⚠ yolo recorded the next-launch update, but could not start the background builder (%v). Run yolo pack prepare start to try again\n", err)
 			return err
 		}
 		pr := richtext.Printer{W: w, Color: color}
 		for _, pin := range ordered {
 			if preparationForkEligible(pin.Fork, req.Runtime, req.Platform) {
-				pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: next-launch preparation is recorded; the admitted artifact is for later launches, not this running jail — `yolo pack prepare status %s` shows progress (log %s)",
+				pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: the next-launch update is recorded. It is ready for later launches, not for this running jail. Run yolo pack prepare status %s to see progress (log %s)",
 					pin.Fork.Label(), pin.Fork.Key(), backgroundAdvanceLog())))
 			}
 		}
@@ -254,7 +254,7 @@ func runPlainForkPreparation(ctx context.Context, record preparationRecord, f pa
 			outcome.RetryAt = time.Now().Add(packsrc.BranchRefreshInterval).Unix()
 			taskErr = buildErr
 		case entry == nil:
-			outcome.State, outcome.Error = bgFailed, "the timer build returned no admitted artifact"
+			outcome.State, outcome.Error = bgFailed, "the scheduled build produced no result"
 			taskErr = errors.New(outcome.Error)
 		default:
 			outcome.State, outcome.To = bgMoved, entry.Key

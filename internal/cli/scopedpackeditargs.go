@@ -90,13 +90,13 @@ func packEditArgs(verb string, args []string, errw io.Writer) (packEditOptions, 
 				return fail("unknown flag " + a)
 			}
 			if o.Handle != "" {
-				return fail("one pack handle at a time, got a second: " + fmt.Sprintf("%q", a))
+				return fail("name one pack at a time; " + fmt.Sprintf("%q", a) + " is a second one")
 			}
 			o.Handle = a
 		}
 	}
 	if o.Handle != "" && o.Git != "" {
-		return fail("positional handle and --git are exclusive")
+		return fail("give either a pack name or --git, not both")
 	}
 	if o.Handle == "" && o.Git == "" {
 		return fail("name the pack, for example `yolo pack " + verb + " local/matt`")
@@ -105,7 +105,7 @@ func packEditArgs(verb string, args []string, errw io.Writer) (packEditOptions, 
 		return fail("--ref requires --git")
 	}
 	if strings.Contains(o.Handle, "://") {
-		return fail(fmt.Sprintf("%q is an address, not a handle; use `yolo pack add --git URL`", o.Handle))
+		return fail(fmt.Sprintf("%q is an address, not a pack name. Use `yolo pack add --git URL`", o.Handle))
 	}
 	if o.Only != nil || o.Exclude != nil || o.HasSkillsDir {
 		if err := (packsrc.SkillSelection{Dir: o.SkillsDir, Only: o.Only, Exclude: o.Exclude}).Validate(); err != nil {

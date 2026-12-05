@@ -321,7 +321,7 @@ func TestHostDocumentsNoConfigChangeApproval(t *testing.T) {
 	if rc != 2 || execed != nil {
 		t.Fatalf("yolo host --accept-config-changes -- mytool: rc=%d exec=%q, want 2 and no exec\n%s", rc, execed, errs)
 	}
-	for _, want := range []string{"--accept-config-changes is a jail-launch flag", "nothing to approve",
+	for _, want := range []string{"--accept-config-changes only means something when yolo launches a jail", "nothing to approve",
 		"`yolo host apply --assert`"} {
 		if !strings.Contains(errs, want) {
 			t.Errorf("the refusal must say %q:\n%s", want, errs)
@@ -455,7 +455,7 @@ func TestHostApplyGateOverrunNamesTheCommandThatRendersNow(t *testing.T) {
 	if !hostApplyGate(&errw, nil, "claude") {
 		t.Fatalf("a budget overrun must EXEC:\n%s", errw.String())
 	}
-	if !strings.Contains(errw.String(), "`yolo host apply` renders it now") {
+	if !strings.Contains(errw.String(), "`yolo host apply` updates them now") {
 		t.Errorf("the overrun does not name the command that renders now:\n%s", errw.String())
 	}
 }

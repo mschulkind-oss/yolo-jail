@@ -47,7 +47,7 @@ func imageProvidesVerdictPath(store *capture.Store, identity, bin string) string
 func recordImageProvides(store *capture.Store, identity, bin, path string) error {
 	id, ok := image.ParseImageIdentity(identity)
 	if !ok {
-		return fmt.Errorf("the producer's image names no valid identity (%q)", identity)
+		return fmt.Errorf("the build image has no valid identity (%q)", identity)
 	}
 	if !packdecl.ValidBinName(bin) || !filepath.IsAbs(path) {
 		return fmt.Errorf("invalid image verdict for %q at %q", bin, path)

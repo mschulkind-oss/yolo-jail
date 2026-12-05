@@ -36,10 +36,9 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
-const hostUsage = `yolo host — configure and launch coding agents on the HOST
+const hostUsage = `yolo host — configure and launch coding agents directly on this machine, with no jail
 
-The host is one notch of the confinement dial, and this is where its ergonomics
-live. Two things reach a host agent, split by what they carry:
+yolo gives an agent on the host two things:
 
   configuration  endpoints, model aliases, permissions, MCP wiring, and the NAME
                  of a credential variable  ->  the agent's own config file, via
@@ -60,7 +59,7 @@ no address for it, so an agent started without yolo runs without it.
 
 Usage:
   yolo host [flags] -- <command> [args...]   run a command with the composed environment
-  yolo host apply [flags]                    render config surfaces into your real home
+  yolo host apply [flags]                    write agent config files into your real home
   yolo host env [flags]                      print the composed environment
   yolo host wrappers [status]                report the PATH launch wrappers
 
@@ -94,7 +93,7 @@ Exec flags (yolo host -- ...):
                                 takes the same flag, and the jail holds the set for its
                                 whole life (` + "`yolo run --help`" + `).
   --timing                      Time this launch: record its stages' spans in
-                                ~/.local/share/yolo-jail/logs/host-notch-perf.log and
+                                the host timing log in ~/.local/share/yolo-jail/logs and
                                 print the table before the command starts, as a jail
                                 launch's --timing does. ` + "`perf_logging: true`" + ` and an
                                 exported YOLO_TIMING record without printing.
@@ -121,7 +120,7 @@ apply flags:
   --assert        Write. Without it apply is a DRY RUN and writes nothing.
   --dry-run       Force the dry run, even alongside --assert.
   --verbose, -v   List every destination the report otherwise counts: each settled
-                  surface, every dependency probe, every skill by destination.
+                  config file, every dependency probe, every skill by destination.
   --revert        Take yolo back OUT of this home: remove the keys it asserted, on
                   the authority of the provenance record it wrote, and delete that
                   record. A key you set yourself (recorded "host") is never touched.
@@ -131,7 +130,7 @@ apply flags:
                   before yolo wrote it, because nothing snapshots that. It keeps an
                   empty default, such as pi's "providers": {}, which the agent's
                   file needs, and names each one. It also deletes the retained older
-                  patched-extension generations and host-floor program versions that
+                  patched-extension builds and yolo-installed program versions that
                   no install deletes, after warning that a running host session may
                   still read them. Runs under host_management "none",
                   the default, so a home an earlier yolo wrote into can be made yours
@@ -157,8 +156,8 @@ refuse), an --assert is REFUSED with nothing written — an incomplete pack set 
 applied — and the dry run names each pack, why, and the fix.
 A missing declared dependency STOPS an --assert: yolo shows the install command each
 pack declares and offers to run it, and a NO refuses the run with nothing written.
-` + "`yolo pack --help`" + ` says what each contribution kind is, and ` + "`yolo config-ref`" + ` says why
-some of them do not apply at this notch.
+` + "`yolo pack --help`" + ` says what a pack can add, and ` + "`yolo config-ref`" + ` says why
+some of it does not apply on the host.
 
 env flags:
   --format <fmt>  export (default) or json.
@@ -185,7 +184,7 @@ Examples:
   eval "$(yolo host env)"             # the same environment, in this shell
   eval "$(yolo host env --with-credentials zai)"   # zai's key, in this shell
   eval "$(yolo host env --with-credentials all)"   # every provider's key, in this shell
-  yolo host apply --assert            # write the config surfaces
+  yolo host apply --assert            # write the agent config files
   yolo host apply --revert            # what would withdrawing yolo remove?
 
 ` + "`yolo apply --setup host-self`" + ` is the systematic spelling of ` + "`yolo host apply`" + `; both remain.`
@@ -497,8 +496,8 @@ func parseHostExecFlags(args []string, errw io.Writer) (hostExecFlags, bool) {
 		// `yolo --setup host-self --timing -- c` as readily as from `yolo host --timing -- c`, and an
 		// "unknown flag" would hide that the flag exists and where it does mean something.
 		if name, _, _ := strings.Cut(a, "="); slices.Contains(jailOnlyRunFlags(), name) {
-			fmt.Fprintf(errw, "yolo host: %s is a jail-launch flag, and the host notch has no "+
-				"meaning for it, so it is refused rather than ignored.\n", name)
+			fmt.Fprintf(errw, "yolo host: %s only means something when yolo launches a jail, "+
+				"so yolo refuses it here instead of ignoring it.\n", name)
 			if name == config.AcceptConfigChangesFlag {
 				fmt.Fprint(errw, acceptConfigChangesAtHost)
 			}
@@ -2405,7 +2404,7 @@ func (c *hostComposition) remedyAction(profile string, runs bool, claimant strin
 	}
 	shell := c.shellGrantAction(claimant)
 	if !runs {
-		cannot := fmt.Sprintf("%s cannot run on the %s profile at this notch", cmd, profile)
+		cannot := fmt.Sprintf("%s cannot run on the %s profile on the host", cmd, profile)
 		if c.command == "" {
 			return fmt.Sprintf("%s (%s)", shell, cannot)
 		}
@@ -2889,7 +2888,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 	// silently does nothing. After the declaration check, so an undeclared name keeps its own
 	// message, and the provider the refusal names is the profile's resolved one.
 	if profile != "" && !hostDeselects(profile, agent) && !selectedPackInstalls(packs, agent) {
-		c.err = fmt.Errorf("-p %s selects a profile for agent CLIs only, at every notch, and no "+
+		c.err = fmt.Errorf("-p %s selects a profile for agent CLIs only, in a jail and on the host, and no "+
 			"selected pack installs %q, so it would reach nothing here. An arbitrary command "+
 			"receives a provider's key only through the grant: %s", shquote.Quote(profile), agent,
 			c.adHocGrantSpelling(packload.ProviderFor(resolvedProfiles, profileName), grant))
@@ -3428,12 +3427,11 @@ func (c *hostComposition) planHostService(e *packload.UnservedAdapterError, pack
 		if c.typedProfile != "" {
 			spelling = "yolo host -p " + shquote.Quote(c.typedProfile) + " -- " + shquote.Quote(e.Agent)
 		}
-		return nil, fmt.Errorf("profile %q pairs %s with provider %q through pack %q's %q service, and "+
-			"this command runs no process, so there is no command whose lifetime that service could "+
-			"follow: a host service lives only for the command that starts it "+
-			"(docs/design/host-notch-services.md OQ-HS3). Launch the agent as `%s`, or through its "+
-			"host wrapper, which starts the service for that command and stops it when %s exits",
-			profile, e.Agent, e.Provider, d.Pack, d.Service, spelling, e.Agent), false
+		return nil, fmt.Errorf("profile %q connects %s to provider %q through the %q service from pack %q. "+
+			"That service only runs while a command it serves runs, and this command starts none. "+
+			"Launch the agent with `%s`, or through its host wrapper. Either one starts the service "+
+			"and stops it when %s exits",
+			profile, e.Agent, e.Provider, d.Service, d.Pack, spelling, e.Agent), false
 	}
 	plan, err := launchservice.NewPlan(packs, d)
 	if err != nil {
@@ -3527,13 +3525,13 @@ func (c *hostComposition) planHostViaService(cfg *jsonx.OrderedMap, packs []*pac
 	case len(v.files) > 0:
 		why = fmt.Sprintf("profile %q's %s — %s reads its route from %s, its own "+
 			"config, and `yolo host --` renders no per-launch file, so the %q service is not started "+
-			"for it and %s keeps its own client (docs/design/host-notch-services.md HS-D31); a jail or "+
+			"for it and %s keeps its own client. A jail or "+
 			"a macos-user launch serves it: `yolo -p %s -- %s`", profile, v.route, c.agent,
 			strings.Join(v.files, ", "), v.service, c.agent, shquote.Quote(profile), shquote.Quote(c.agent))
 	case mode != hostServicesStart:
 		why = fmt.Sprintf("profile %q's %s — the %q service carries %s's route, and this command runs "+
 			"no process for it to live beside, so it is not started here and %s is not routed through "+
-			"it (docs/design/host-notch-services.md HS-D30, OQ-HS3). `%s` starts it for that launch and "+
+			"it. `%s` starts it for that launch and "+
 			"stops it when %s exits", profile, v.route, v.service, c.agent, c.agent,
 			c.viaLaunchSpelling(), c.agent)
 	}
@@ -3612,8 +3610,8 @@ func (c *hostComposition) serviceOnlyLine() string {
 		return ""
 	}
 	return fmt.Sprintf("%s go to the %q service alone, which signs %s's requests with them: %s has no "+
-		"client of its provider's platform of its own, so it is not handed them "+
-		"(docs/design/host-notch-services.md HS-D32)", strings.Join(c.serviceOnly, ", "),
+		"client of its provider's platform of its own, so it is not handed them",
+		strings.Join(c.serviceOnly, ", "),
 		c.services[0].Service, c.agent, c.agent)
 }
 
@@ -3689,10 +3687,10 @@ func hostPureWorkers(packs []*packload.Pack, sel packload.GateSelection, starts 
 		if !starts {
 			lines = append(lines, fmt.Sprintf("the %q service (pack %q) is a worker no agent's route "+
 				"names: `yolo host -- <command>` starts its host half for that command and stops it when "+
-				"the command exits, and this command runs none (docs/design/host-notch-services.md OQ-HS3)",
+				"the command exits, and this command runs none",
 				s.Name, h.Pack))
 			why[s.Name] = "which only a launch that runs a command starts, beside that command, and " +
-				"this command runs none: `yolo host -- <command>` starts it (docs/design/host-notch-services.md OQ-HS3)"
+				"this command runs none: `yolo host -- <command>` starts it"
 			continue
 		}
 		plan, err := launchservice.NewPlan(packs, d)

@@ -175,8 +175,8 @@ func TestHostLaunchRefusesAMalformedPacksEntry(t *testing.T) {
 			rc, out.String())
 	}
 	for _, got := range []string{errs, envErr.String()} {
-		for _, want := range []string{"config.packs[1]", "a jail launch refuses the same config",
-			"remove it from `packs`"} {
+		for _, want := range []string{"config.packs[1]", "refuses the same config",
+			"`yolo pack remove <pack>`"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("the refusal must say %q:\n%s", want, got)
 			}

@@ -89,7 +89,7 @@ func openClosureSummary(ws string, store configTarget) string {
 		}
 	}
 	if capturedKeys > 0 {
-		reasons = append(reasons, fmt.Sprintf("%d captured edit(s) across %d surface(s)", capturedKeys, capturedSurfaces))
+		reasons = append(reasons, fmt.Sprintf("%d captured edit(s) across %d config file(s)", capturedKeys, capturedSurfaces))
 	}
 	if len(reasons) == 0 {
 		return ""
@@ -101,7 +101,7 @@ func openClosureSummary(ws string, store configTarget) string {
 // whenever undeclared inputs are present (US-D2).
 func printOpenClosureSummary(pr richtext.Printer, ws string, store configTarget) {
 	if summary := openClosureSummary(ws, store); summary != "" {
-		pr.Printf("[yellow]open closure:[/yellow] %s [dim](run `yolo apply --sealed` to enforce closure)[/dim]",
+		pr.Printf("[yellow]undeclared inputs:[/yellow] %s [dim](run `yolo apply --sealed` to refuse them)[/dim]",
 			richtext.Escape(summary))
 	}
 }

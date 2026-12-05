@@ -140,5 +140,5 @@ func sharedPreparationEnvironment(ctx context.Context) ([]string, error) {
 }
 
 func preparationEnvironmentError(err error) error {
-	return fmt.Errorf("cannot bound detached preparation environment: %w — run `yolo check --no-build` and repair the user pack/provider declarations before retrying", err)
+	return fmt.Errorf("yolo could not prepare the environment for a background build: %w. Run yolo check --no-build, fix what it reports, then try again", err)
 }

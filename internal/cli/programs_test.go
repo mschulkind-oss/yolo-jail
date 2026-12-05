@@ -326,7 +326,7 @@ func TestProgramsLsReadsTheFixturesReceipts(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("exit = %d (%s)", rc, errw)
 	}
-	if !strings.Contains(out, "unparseable receipt line") {
+	if !strings.Contains(out, "unparseable install record") {
 		t.Errorf("`programs ls` did not read the fixture workspace's receipts:\n%s", out)
 	}
 }
@@ -349,7 +349,7 @@ func TestProgramsLsReadsAMacosUserSessionsWorkspace(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("exit = %d (%s)", rc, errw)
 	}
-	if !strings.Contains(out, "unparseable receipt line") {
+	if !strings.Contains(out, "unparseable install record") {
 		t.Errorf("`programs ls` in a macos-user session did not read %s/.yolo/receipts.jsonl:\n%s", ws, out)
 	}
 	if !strings.Contains(out, "leftover-agent") {

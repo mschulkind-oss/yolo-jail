@@ -112,7 +112,7 @@ func TestNixRootsKeepWithoutAMapNamesTheNextStep(t *testing.T) {
 	link := filepath.Join(ws, "result")
 	_ = os.Symlink(sp, link)
 	rc, _, errs := runNR(t, env, "keep", link)
-	if rc == 0 || !strings.Contains(errs, "restart the jail") {
+	if rc == 0 || !strings.Contains(errs, "Restart the jail") {
 		t.Errorf("rc=%d err=%q", rc, errs)
 	}
 }

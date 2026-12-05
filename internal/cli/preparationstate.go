@@ -79,10 +79,10 @@ func loadPreparationStateAt(root string) (preparationState, error) {
 		return state, err
 	}
 	if err := json.Unmarshal(b, &state); err != nil {
-		return state, fmt.Errorf("reading preparation scheduler state: %w — move %s aside only after preserving it, then run `yolo pack prepare start`", err, preparationStatePath())
+		return state, fmt.Errorf("yolo could not read the background builder's records: %w. Move %s aside (keep a copy), then run yolo pack prepare start", err, preparationStatePath())
 	}
 	if state.Schema != preparationStateSchema {
-		return state, fmt.Errorf("preparation scheduler state schema %d is unsupported — preserve %s and update yolo before running `yolo pack prepare start`", state.Schema, preparationStatePath())
+		return state, fmt.Errorf("the background builder's records at %[2]s are in a format (version %[1]d) this yolo does not support. Keep a copy of the file, update yolo, then run yolo pack prepare start", state.Schema, preparationStatePath())
 	}
 	return state, nil
 }

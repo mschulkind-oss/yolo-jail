@@ -54,9 +54,9 @@ Only an ORPHAN can be removed. A program a selected pack or an MCP preset declar
 never a candidate, so this command cannot uninstall a tool your config still
 asks for — drop the declaration first, then run it.
 
-Nothing is removed at boot unless you ask for it. Run
-` + "`yolo config set programs.autoprune true --user`" + ` to make every launch remove what it
-catalogs. It is off by default and it is not reversible — read an 'ls' first.
+yolo removes nothing at startup unless you ask. To make every launch remove orphans, run
+` + "`yolo config set programs.autoprune true --user`" + `
+It is off by default and cannot be undone, so read the output of 'yolo programs ls' first.
 
   ~/.local/bin is also where YOU may have put things. yolo cannot tell a tool you
   installed by hand from one a dropped pack left behind: both are "installed and
@@ -155,7 +155,7 @@ func programsLs(args []string, out, errw io.Writer, color bool) int {
 
 	rep := entrypoint.ReconcileInstalled(e)
 	pr.Printf("")
-	pr.Printf("[bold]Record[/bold] — where the install receipts disagree with the disk")
+	pr.Printf("[bold]Record[/bold] — where the install records disagree with the disk")
 	switch {
 	case len(rep.Findings) > 0:
 		for _, f := range rep.Findings {
@@ -165,13 +165,13 @@ func programsLs(args []string, out, errw io.Writer, color bool) int {
 		// The NORMAL state, and saying so beats an empty section: every install site
 		// sits behind a cold branch, so a warm home writes no receipt and a jail
 		// provisioned before receipts shipped has no file at all.
-		pr.Printf("  [dim]no findings (no receipts log in this workspace yet — one is " +
-			"written the first time a launcher installs something)[/dim]")
+		pr.Printf("  [dim]no findings (no install records in this workspace yet. yolo " +
+			"writes one the first time a launcher installs something)[/dim]")
 	default:
-		pr.Printf("  [dim]no findings (%s read)[/dim]", countLabel(rep.Receipts, "receipt"))
+		pr.Printf("  [dim]no findings (%s read)[/dim]", countLabel(rep.Receipts, "install record"))
 	}
 	for _, m := range rep.Malformed {
-		pr.Printf("  [yellow]unparseable receipt line:[/yellow] %s", m)
+		pr.Printf("  [yellow]unparseable install record:[/yellow] %s", m)
 	}
 	return 0
 }

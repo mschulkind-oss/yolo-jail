@@ -81,10 +81,10 @@ const captureUsage = `yolo capture — record what a vendor installer leaves beh
   yolo capture <bin>          run <bin>'s installer in a throwaway jail and store the result
   yolo capture <pack>/<name>  build a patched extension's tree now
 
-A ` + "`program via installer`" + ` contribution names a URL whose contents run as a shell
-script: there is nothing to pin, because the installer RUN is the resolution. So yolo runs it
-once, in a jail with an empty home, records the delta as a content-addressed entry under
-~/.local/share/yolo-jail/captures, and writes a receipt beside it.
+A pack's ` + "`program via installer`" + ` entry names a URL whose contents run as a shell
+script. There is nothing to pin, because running the installer is how yolo learns what it
+installs. So yolo runs it once, in a jail with an empty home, stores what it left behind
+under ~/.local/share/yolo-jail/captures, and writes a record beside it.
 
 The capture is machine-local and never distributed. <bin> must be a program some selected
 pack installs with ` + "`via: \"installer\"`" + ` — an npm-declared program has a registry
@@ -93,13 +93,13 @@ version to name and needs no capture.
 A program a FORK builds (` + "`via: \"source\"`" + `) is captured by BUILDING it: <bin>'s pinned
 commit (forks.lock.json; pinned by its first launch, or here when nothing has pinned it yet,
 and moved only by ` + "`yolo pack update`" + `) is checked out and built in a
-sealed jail, which gets no credential, no host file and no host service, and the result is
-stored under a build receipt naming the commit. This is the explicit rebuild: it builds even
+build jail, which gets no credential, no host file and no host service, and the result is
+stored with a build record naming the commit. This is the explicit rebuild: it builds even
 when the store already holds that commit's build, for instance after the image changed.
 
-A PATCHED EXTENSION (a ` + "`files`" + ` contribution with ` + "`source`" + ` and ` + "`patches`" + `) is
-captured by its key, <pack>/<name>: its upstream is checked, its series replayed and the newest
-version it fits built now in a sealed jail, ignoring a failed build's back-off.
+A PATCHED EXTENSION (a ` + "`files`" + ` entry with ` + "`source`" + ` and ` + "`patches`" + `) is
+captured by its key, <pack>/<name>: yolo checks its upstream, applies its patches and builds the
+newest version they fit now in a build jail, ignoring the wait after a failed build.
 
 Examples:
   yolo capture codex                  # record codex's installer once, for every jail
@@ -276,7 +276,7 @@ func captureHostWith(args []string, out, errw io.Writer, color bool, act capture
 	}
 	if arm.host() {
 		pr.Printf("[dim]pack %s → this host, its installer confined by Landlock (ABI %d) to a throwaway home; "+
-			"the result serves yolo's host floor, and every jail captures its own[/dim]", target.Pack, arm.hostABI)
+			"the result serves yolo's own host installs, and every jail captures its own[/dim]", target.Pack, arm.hostABI)
 		runJail = func() int { return runHostCapture(staging, target, arm.hostABI, out, errw) }
 	} else {
 		pr.Printf("[dim]pack %s → jail %s[/dim]", target.Pack, cname)
@@ -294,11 +294,11 @@ func captureHostWith(args []string, out, errw io.Writer, color bool, act capture
 			if arm.host() {
 				// The launcher heads the installer's PATH, so <bin> resolved to it: only the first half
 				// of a jail's two reasons is possible here.
-				return fmt.Sprintf("%s's installer left nothing in the capture surfaces (%s): it writes "+
+				return fmt.Sprintf("%s's installer left nothing in the folders yolo saves (%s). It writes "+
 					"somewhere else", bin, strings.Join(m.Surfaces, ", "))
 			}
-			return fmt.Sprintf("%s's installer left nothing in the capture surfaces (%s). Either it "+
-				"writes somewhere else, or %s already resolved to a program this image bakes",
+			return fmt.Sprintf("%s's installer left nothing in the folders yolo saves (%s). Either it "+
+				"writes somewhere else, or %s is already a program the jail image contains",
 				bin, strings.Join(m.Surfaces, ", "), bin)
 		}, nil)
 	var exit captureJailExit
@@ -351,9 +351,9 @@ func captureHostWith(args []string, out, errw io.Writer, color bool, act capture
 	if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), receipt.Line()); err != nil {
 		// A re-run admits the same bytes to the same entry and appends its receipt
 		// (TestCaptureIsIdempotentAndAppendsASecondReceipt), so it is the fix once the path takes one.
-		fmt.Fprintf(errw, "yolo capture: writing the capture receipt: %v\n", err)
-		fmt.Fprintf(errw, "  The entry is stored, and a launch finds it by its receipt: fix what it "+
-			"names, %s, which writes the receipt.\n", captureAgain(bin))
+		fmt.Fprintf(errw, "yolo capture: could not save the capture record: %v\n", err)
+		fmt.Fprintf(errw, "  The saved copy is stored, and a launch finds it through that record. Fix what the "+
+			"error names, %s, which writes the record.\n", captureAgain(bin))
 		return 1
 	}
 	// A REMEMBERED AUTO-CAPTURE FAILURE ENDS HERE, whichever act asked for this capture: a launch's

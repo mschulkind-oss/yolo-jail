@@ -72,20 +72,20 @@ func runConfigSecret(args []string, out, errw io.Writer, workspace string) int {
 		switch a := args[i]; a {
 		case "--user", "--project", "--local":
 			if m.scope != "" || m.file != "" {
-				fmt.Fprintln(errw, "choose only one of --user, --project, --local, or --file")
+				fmt.Fprintf(errw, "yolo config %s: choose only one of --user, --project, --local or --file.\n", m.verb)
 				return 2
 			}
 			m.scope = a
 		case "--file", "--dotenv":
 			if i+1 == len(args) {
-				fmt.Fprintf(errw, "%s requires one path\n%s\n", a, configSecretUsage)
+				fmt.Fprintf(errw, "yolo config %s: %s takes one path.\n%s\n", m.verb, a, configSecretUsage)
 				return 2
 			}
 			if a == "--dotenv" {
 				m.dotenv = args[i+1]
 			} else {
 				if m.scope != "" || m.file != "" {
-					fmt.Fprintln(errw, "choose only one of --user, --project, --local, or --file")
+					fmt.Fprintf(errw, "yolo config %s: choose only one of --user, --project, --local or --file.\n", m.verb)
 					return 2
 				}
 				m.file = args[i+1]
@@ -98,7 +98,7 @@ func runConfigSecret(args []string, out, errw io.Writer, workspace string) int {
 			return 0
 		default:
 			if strings.HasPrefix(a, "-") {
-				fmt.Fprintf(errw, "unknown flag %q\n%s\n", a, configSecretUsage)
+				fmt.Fprintf(errw, "yolo config %s: unknown flag %q.\n%s\n", m.verb, a, configSecretUsage)
 				return 2
 			}
 			positionals = append(positionals, a)
@@ -106,7 +106,7 @@ func runConfigSecret(args []string, out, errw io.Writer, workspace string) int {
 	}
 	switch {
 	case m.dotenv != "" && (len(positionals) != 0 || m.drop):
-		fmt.Fprintf(errw, "--dotenv moves a whole file entry, so it takes no NAME and no --drop\n%s\n", configSecretUsage)
+		fmt.Fprintf(errw, "yolo config %s: --dotenv moves a whole file entry, so it takes no NAME and no --drop.\n%s\n", m.verb, configSecretUsage)
 		return 2
 	case m.dotenv == "" && len(positionals) != 1:
 		fmt.Fprintf(errw, "yolo config %s takes exactly one variable name\n%s\n", m.verb, configSecretUsage)
@@ -442,7 +442,7 @@ func (m secretMove) edit(f config.EnvScopeFile, workspace string, action confige
 		}
 	}
 	if _, err := configedit.ApplyTargeted(workspace, target, mutation, configedit.ApplyOptions{}); err != nil {
-		fmt.Fprintf(errw, "config edit refused: %s\n", scrubValue(err.Error(), value))
+		fmt.Fprintf(errw, "yolo config %s: nothing was written. %s\n", m.verb, scrubValue(err.Error(), value))
 		return 1
 	}
 	return 0
@@ -451,7 +451,7 @@ func (m secretMove) edit(f config.EnvScopeFile, workspace string, action confige
 // approveLine is the line after a workspace config changed, as the generic verbs print it.
 func (m secretMove) approveLine(f config.EnvScopeFile, out io.Writer) int {
 	if f.Scope != config.EnvScopeUser {
-		fmt.Fprintln(out, "The host must run `yolo config apply` to approve the workspace change.")
+		fmt.Fprintln(out, "To approve the change, run `yolo config apply` on the host, in this workspace.")
 	}
 	return 0
 }

@@ -46,7 +46,7 @@ func TestTheHostVerbRefusesFreshHomeNamingTheJailLaunch(t *testing.T) {
 		{"--setup", "host-self", run.FreshHomeFlag, "--", "mytool"},
 	} {
 		rc, execed, errs := hostExecThroughMain(t, argv...)
-		if rc != 2 || execed != nil || !strings.Contains(errs, run.FreshHomeFlag+" is a jail-launch flag") ||
+		if rc != 2 || execed != nil || !strings.Contains(errs, run.FreshHomeFlag+" only means something when yolo launches a jail") ||
 			!strings.Contains(errs, "`yolo --fresh-home` starts this workspace's jail") {
 			t.Errorf("`yolo %s`: rc=%d exec=%q, want 2, no exec and the jail launch named\n%s",
 				strings.Join(argv, " "), rc, execed, errs)

@@ -164,7 +164,7 @@ func TestAFallbackKeyIsRegisteredForTheScheduler(t *testing.T) {
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
 	got, out := pf.launch(t, "podman", &run.ActInterrupt{})
-	if got[poolKeyA].Dir != "" || !strings.Contains(got[poolKeyA].Reason, "a background advance builds it") {
+	if got[poolKeyA].Dir != "" || !strings.Contains(got[poolKeyA].Reason, "a background update builds it") {
 		t.Errorf("the fallback key was handed %+v", got[poolKeyA])
 	}
 	if got[poolKeyB].Dir == "" {
@@ -200,7 +200,7 @@ func TestAKeyWhoseBackgroundAdvanceRunsIsNotStartedAgain(t *testing.T) {
 	}
 	stubPreparationWorkerStart(t)
 	_, out := pf.launch(t, "podman", &run.ActInterrupt{})
-	if !strings.Contains(out, "extension "+poolKeyA+": the background advance started at ") ||
+	if !strings.Contains(out, "extension "+poolKeyA+": the background update started at ") ||
 		!strings.Contains(out, "is still checking and building it") {
 		t.Errorf("the running advance is not said:\n%s", out)
 	}
@@ -261,7 +261,7 @@ func TestTheNextLaunchReportsTheBackgroundMoveOnce(t *testing.T) {
 		if got[k].Entry == first[k].Entry {
 			t.Errorf("%s: the next launch does not run the background advance's build:\n%s\n%s", k, bg.String(), out)
 		}
-		if !strings.Contains(out, "extension "+k+": the background advance at ") || !strings.Contains(out, "; available for this launch") {
+		if !strings.Contains(out, "extension "+k+": the background update at ") || !strings.Contains(out, "; available for this launch") {
 			t.Errorf("%s: the move is not said:\n%s", k, out)
 		}
 	}
@@ -269,7 +269,7 @@ func TestTheNextLaunchReportsTheBackgroundMoveOnce(t *testing.T) {
 		t.Errorf("the move line does not say what it moved from:\n%s", out)
 	}
 	_, again := pf.launch(t, "podman", &run.ActInterrupt{})
-	if strings.Contains(again, "the background advance at ") {
+	if strings.Contains(again, "the background update at ") {
 		t.Errorf("the move was said twice:\n%s", again)
 	}
 }
@@ -298,7 +298,7 @@ func TestTheNextLaunchReportsAFailureWithItsLogAndRetry(t *testing.T) {
 	runBackgroundAdvanceUnder(context.Background(), backgroundArgs{runtime: "podman", platform: patchedTestPlatform,
 		keys: []string{poolKeyB}}, &bg)
 	_, out := pf.launch(t, "podman", &run.ActInterrupt{})
-	want := "⚠ extension " + poolKeyB + ": the background advance at "
+	want := "⚠ extension " + poolKeyB + ": the background update at "
 	if !strings.Contains(out, want) || !strings.Contains(out, " could not build ") ||
 		!strings.Contains(out, "its output is in "+backgroundAdvanceLog()) || !strings.Contains(out, "it is retried after ") ||
 		!strings.Contains(out, "`yolo capture "+poolKeyB+"` now") {
@@ -344,7 +344,7 @@ func TestABackgroundMoveDoesNotClaimAnUndeliveredTreeRuns(t *testing.T) {
 	var out syncBuffer
 	got := deliverTreesForLaunch(run.TreeBuildRequest{Trees: []packload.Fork{f}, Runtime: "podman",
 		Platform: patchedTestPlatform, Build: true, Interrupt: &run.ActInterrupt{}}, &out, &out, false)
-	if got[poolKeyA].Dir != "" || !strings.Contains(out.String(), "the background advance at ") {
+	if got[poolKeyA].Dir != "" || !strings.Contains(out.String(), "the background update at ") {
 		t.Fatalf("fixture did not report an undelivered background move: %+v\n%s", got, out.String())
 	}
 	if strings.Contains(out.String(), "this jail runs it") {
@@ -370,7 +370,7 @@ func TestConcurrentLaunchesReportABackgroundOutcomeOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if n := strings.Count(out.String(), "the background advance at "); n != 1 {
+	if n := strings.Count(out.String(), "the background update at "); n != 1 {
 		t.Errorf("%d launches reported the same outcome, want one:\n%s", n, out.String())
 	}
 }

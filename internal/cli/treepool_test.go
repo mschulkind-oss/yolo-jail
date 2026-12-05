@@ -231,7 +231,7 @@ func TestOneCtrlCEndsEveryExtensionsBuildInThePool(t *testing.T) {
 	if got[poolKeyA].Entry != first[poolKeyA].Entry || got[poolKeyB].Entry != first[poolKeyB].Entry {
 		t.Errorf("after the Ctrl-C the jail is handed %+v, want both good builds\n%s", got, out)
 	}
-	if !act.Interrupted() || strings.Count(out, ": the advance was interrupted — this jail starts on the good build") != 2 {
+	if !act.Interrupted() || strings.Count(out, ": the update was interrupted — this jail starts on the good build") != 2 {
 		t.Errorf("the act or the lines do not record the interrupt:\n%s", out)
 	}
 }

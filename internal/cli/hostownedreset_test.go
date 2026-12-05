@@ -226,9 +226,9 @@ func TestHostSideCaptureStillRefusedWithoutOwn(t *testing.T) {
 	// "assert" both resolve to `none` (OQ-CO14), and the sentence names which one the file holds
 	// rather than "none" for a file that does not say it.
 	saysItRead := map[string]string{
-		"none":               "under `host_management: \"none\"` yolo",
-		"unset":              "under an unset `host_management` (\"none\") yolo",
-		"the retired assert": "under the retired `host_management: \"assert\"`, read as \"none\", yolo",
+		"none":               "`host_management: \"none\"`",
+		"unset":              "an unset `host_management` (\"none\")",
+		"the retired assert": "the retired `host_management: \"assert\"`, read as \"none\"",
 	}
 	for name, mode := range map[string]string{"none": "none", "unset": "", "the retired assert": "assert"} {
 		for _, args := range [][]string{{"claude/settings"}, {"claude/settings", "--force"}} {
@@ -464,7 +464,7 @@ func TestOwnedHostResetSaysWhenTheReRenderIsRefused(t *testing.T) {
 	if strings.Contains(report, "re-rendered") || strings.Contains(report, "finds nothing to change") {
 		t.Errorf("the reset claims a re-render that was refused:\n%s", report)
 	}
-	if !strings.Contains(report, "The next `yolo host apply --assert` re-renders these surfaces") {
+	if !strings.Contains(report, "`yolo host apply --assert` re-renders") {
 		t.Errorf("the trailer does not name the apply that lands the rest:\n%s", report)
 	}
 }
@@ -511,7 +511,7 @@ func TestOwnedCaptureVerbRefusesWhileAnApplyHoldsTheLock(t *testing.T) {
 	if rc := configCapture(hostTargetForTest(), []string{"claude/settings"}, &out, &errw, false); rc != 1 {
 		t.Fatalf("capture under a held lock: rc=%d, want 1\n%s%s", rc, out.String(), errw.String())
 	}
-	if !strings.Contains(errw.String(), "again once it has finished") {
+	if !strings.Contains(errw.String(), "has finished, run `yolo config capture claude/settings") {
 		t.Errorf("the refusal does not name the next step:\n%s", errw.String())
 	}
 	if after := mustReadFile(t, overlay); after != before {
@@ -908,7 +908,7 @@ func TestOwnedHostResetRefusesWhileAnApplyHoldsTheLock(t *testing.T) {
 	if rc := configReset(hostTargetForTest(), []string{"claude/settings"}, &out, &errw, false); rc != 1 {
 		t.Fatalf("reset under a held lock: rc=%d, want 1\n%s%s", rc, out.String(), errw.String())
 	}
-	if !strings.Contains(errw.String(), "again once it has finished") {
+	if !strings.Contains(errw.String(), "has finished, run `yolo config reset claude/settings") {
 		t.Errorf("the refusal does not name the next step:\n%s", errw.String())
 	}
 	// It names the lock's takers as they are: an explicit `yolo host apply` takes no lock, so

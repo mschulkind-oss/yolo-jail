@@ -104,7 +104,7 @@ func claudeAuthMain(args []string, inJail bool, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "yolo claude-auth refresh:", err)
 			return 1
 		}
-		fmt.Fprintln(stdout, "Refreshed the machine's Claude login and rewrote every view.")
+		fmt.Fprintln(stdout, "Refreshed this machine's Claude login and updated every jail's copy of it.")
 		oauthbroker.DescribeOAuth(stdout, "  ", oauth)
 		return 0
 	case "logout":

@@ -184,7 +184,7 @@ func autoCaptureWith(bins []string, platform string, out, errw io.Writer, color 
 	pr.Printf("[bold]auto-capture[/bold]  %d %s never recorded on this machine: [cyan]%s[/cyan]",
 		len(missing), plural(len(missing), "program", "programs"), humanList(missing))
 	pr.Printf("[dim]  Each is installed once now, in a jail of its own, so this and every "+
-		"other workspace\n  materialize it instead of downloading it. This launch pays one "+
+		"other workspace\n  unpacks a saved copy instead of downloading it. This launch pays one "+
 		"installer download\n  per program. Set %s=1 to skip.[/dim]", NoAutoCaptureEnv)
 
 	act := autoCaptureActFor(platform)

@@ -268,13 +268,9 @@ Reclaim disk that yolo is holding: stale containers, old jail images, the image
 tarball cache, nix build/image GC roots, shadowed jail homes, heavy tool caches,
 the shared mise store's tool versions no jail on this machine has used for 30
 days (host-only, judged from what every jail records it uses),
-superseded install captures (every store entry but the newest per program —
-what a materialize would never choose again), and the on-disk copies of yolo's
-built-in packs: other builds' trees under the state dir's embedded-packs/, and
-the per-process copies earlier builds left in TMPDIR. This build's own tree is
-never removed, and a copy is removed only when nothing can still be using it —
-no running yolo holds its lease or, for an old unleased copy, no live yolo
-process could have created it.
+old saved copies of programs (all but the newest of each), and copies of yolo's
+built-in packs that older versions of yolo left behind. yolo never removes a copy
+that a running yolo still uses.
 
 DRY-RUN BY DEFAULT. With no flags it reports what it WOULD reclaim and deletes
 nothing; --apply is the only thing that removes anything.
@@ -372,14 +368,10 @@ func refuseRemovedPruneFlags(args []string, out io.Writer) int {
 		if a != "--keep-images" && !strings.HasPrefix(a, "--keep-images=") {
 			continue
 		}
-		fmt.Fprintln(out, "Error: --keep-images was removed (OQ-LS3).")
-		fmt.Fprintln(out, "Image retention is no longer a count: yolo keeps each workspace's "+
-			"CURRENT image (one pointer per workspace, plus every image a container is "+
-			"running on) and removes the superseded ones, because a superseded copy is an "+
-			"undo buffer nobody used.")
-		fmt.Fprintln(out, "Fix: drop the flag. To keep an image, launch its workspace -- that "+
-			"is what records the pointer. `yolo prune` (dry-run) reports how many pointers "+
-			"it found and exactly which images it would remove.")
+		fmt.Fprintln(out, "yolo prune: --keep-images was removed. yolo now keeps each workspace's "+
+			"current image and every image a running jail uses, and removes the older ones.")
+		fmt.Fprintln(out, "Drop the flag. To keep an image, launch its workspace once. "+
+			"`yolo prune` without --apply shows which images it would remove.")
 		return 2
 	}
 	return 0
@@ -693,8 +685,8 @@ refresh token twice. It runs on your machine, outside every jail.
 
 THIS IS AN ALIAS. ` + "`yolo broker <subcommand>`" + ` means
 ` + "`yolo host-daemon <subcommand> claude-oauth-broker`" + `; see
-` + "`yolo host-daemon --help`" + ` for the other host daemons and for the surface this
-one is a shortcut into. It is retained because it is in muscle memory and in
+` + "`yolo host-daemon --help`" + ` for the other host daemons and for the command this
+one is a shortcut for. It is retained because it is in muscle memory and in
 the docs, and it always names the Claude broker.
 
 Subcommands:
@@ -919,10 +911,10 @@ func hostDaemonLogsFlags(rest []string) (lines int, follow bool) {
 
 const initUsage = `Usage: yolo init [--mount <path>]...
 
-Scaffold this workspace: write a three-line pointer file, yolo-jail.toml, and
-print the agent briefing. No git ignore file is written: .yolo/ ignores itself. A project needs no file to run, so no settings are written. An
-existing workspace config, in the TOML format or the legacy one, is never
-overwritten or shadowed — re-running init on a configured workspace just reprints the briefing.
+Set up this workspace: write a short yolo-jail.toml and print the agent briefing.
+The file holds no settings yet, because a project runs fine without them.
+yolo never overwrites an existing workspace config, in the TOML format or the legacy one.
+Running init again just prints the briefing again.
 
 Flags:
   --mount, -m <path>  Mount a host path read-only into the jail, at

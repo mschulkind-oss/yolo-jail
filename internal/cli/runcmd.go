@@ -54,7 +54,7 @@ Flags:
                      removed and refused, naming the setup that replaces it.)
   --network <mode>   Override the network mode for this launch, whatever the
                      config's 'network.mode' says (also --network=<mode>).
-  --profile <sel>   Select the active profile for this launch (also -p <sel>,
+  --profile <sel>    Select the active profile for this launch (also -p <sel>,
                      --profile=<sel>, -p=<sel>). Two spellings of the value: a bare
                      NAME selects it for every agent CLI the selected packs install
                      that no pair names, and never the command after ` + "`--`" + `, as
@@ -63,8 +63,8 @@ Flags:
                      config's 'profile' key, the persistent spelling that takes the
                      same forms ('yolo config-ref'), for each CLI it selects for;
                      every CLI no -p selects for keeps the key's selection. A command
-                     no profile reaches (bash, curl) gets a provider's key from
-                     --with-credentials, below, at every notch.
+                     no profile reaches, such as bash or curl, gets a
+                     provider's key only through --with-credentials, below.
   --with-credentials <provider[,provider...]|all>
                      GRANT this jail the named providers' claimed env_sources
                      credentials, exactly as 'yolo host --with-credentials' grants
@@ -78,10 +78,10 @@ Flags:
                      everything each one starts inherit it, and an attach asking
                      for a provider the running jail was not launched with is
                      refused ('yolo stop', then launch again with the flag); one
-                     naming the jail's set, part of it, or nothing enters. A -p
-                     profile selected at an attach is not a grant: it still hands
-                     its agent that profile's provider key, as ruled, and the
-                     attach says so when the grant did not name the key. On
+                     naming the jail's providers, some of them, or none goes
+                     ahead. A -p given when you attach still gives its agent
+                     that profile's provider key, and yolo says so when
+                     --with-credentials did not name that key. On
                      macos-user each invocation is its own session and holds its
                      own grant. Every entry names what is granted, by name, never
                      by value. An unknown provider refuses, naming the known ones;

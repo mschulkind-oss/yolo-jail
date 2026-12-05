@@ -144,7 +144,7 @@ func hostRevert(out, errw io.Writer, color bool, write bool) int {
 		if write {
 			action = "deleted"
 		}
-		pr.Printf("  [yellow]%-20s %s %d host generation(s)[/yellow]", "patched extension", action, generations)
+		pr.Printf("  [yellow]%-20s %s %d older build(s)[/yellow]", "patched extension", action, generations)
 	}
 	if lerr != nil {
 		fmt.Fprintf(errw, "yolo host apply --revert: patched extensions: %v — the keys above are withdrawn; "+
@@ -156,7 +156,7 @@ func hostRevert(out, errw io.Writer, color bool, write bool) int {
 	// still read them. This confirmed revert is their one cleanup, warned like the trees' above.
 	floorVersions, ferr := revertRetainedFloorVersions(pr, write)
 	if ferr != nil {
-		fmt.Fprintf(errw, "yolo host apply --revert: host floor: %v — the keys above are withdrawn; "+
+		fmt.Fprintf(errw, "yolo host apply --revert: program versions: %v — the keys above are withdrawn; "+
 			"re-run it to delete the remaining retained program versions\n", ferr)
 		return 1
 	}
@@ -168,19 +168,19 @@ func hostRevert(out, errw io.Writer, color bool, write bool) int {
 	if len(links) > 0 {
 		treeNote = fmt.Sprintf(", and %d patched-extension link(s) with their host copies", len(links))
 	} else if generations > 0 {
-		treeNote = fmt.Sprintf(", and %d retained patched-extension host generation(s)", generations)
+		treeNote = fmt.Sprintf(", and %d older patched-extension build(s)", generations)
 	}
 	if floorVersions > 0 {
-		treeNote += fmt.Sprintf(", and %d retained host-floor program version(s)", floorVersions)
+		treeNote += fmt.Sprintf(", and %d older program version(s) yolo installed", floorVersions)
 	}
 	if !write {
-		pr.Printf("[bold]%d key(s) across %d surface(s)%s[/bold] — re-run with [bold]--assert[/bold] "+
+		pr.Printf("[bold]%d key(s) across %d config file(s)%s[/bold] — re-run with [bold]--assert[/bold] "+
 			"to remove them and forget this home.", len(result.Keys), len(result.Records), treeNote)
 		pr.Printf("[dim]Your own keys (recorded `host`) are never touched. This removes what " +
 			"yolo wrote; it does not restore what a key held before yolo wrote it.[/dim]")
 		return 0
 	}
-	pr.Printf("[green]removed %d key(s) across %d surface(s)%s[/green] — yolo no longer has a "+
+	pr.Printf("[green]removed %d key(s) across %d config file(s)%s[/green] — yolo no longer has a "+
 		"record of this home.", len(result.Keys), len(result.Records), treeNote)
 	pr.Printf("[dim]If you later set host_management to \"own\", its first `yolo host apply " +
 		"--assert` is a FIRST apply again, and asks before replacing anything it finds.[/dim]")
@@ -197,7 +197,7 @@ func revertRetainedFloorVersions(pr richtext.Printer, write bool) (int, error) {
 		return 0, nil
 	}
 	pr.Printf("[yellow]Warning: %s[/yellow]", richtext.Escape(fmt.Sprintf("the confirmed revert will delete "+
-		"%d retained host-floor program version(s); a running host session may still read these bytes "+
+		"%d older program version(s) yolo installed on the host; a running host session may still read these bytes "+
 		"— stop all host agent sessions before running with `--assert`", len(retained))))
 	action := "would delete"
 	if write {
@@ -208,7 +208,7 @@ func revertRetainedFloorVersions(pr richtext.Printer, write bool) (int, error) {
 		}
 	}
 	for _, v := range retained {
-		pr.Printf("  [yellow]%-20s %s %s's retained version[/yellow] [dim]%s[/dim]", "host_floor", action,
+		pr.Printf("  [yellow]%-20s %s %s's older version[/yellow] [dim]%s[/dim]", "host_floor", action,
 			v.Bin, homeTilde(v.Path))
 	}
 	return len(retained), nil

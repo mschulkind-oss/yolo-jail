@@ -121,7 +121,7 @@ func TestApproveGitRequestAllowOnceAndRefusesFor(t *testing.T) {
 			t.Fatal(err)
 		}
 		args := append([]string{"approve", q.ID}, flags...)
-		if rc, _, errs := captureStd(t, func() int { return registry["approve"](args) }); rc != approveExitNotConfirmed || !strings.Contains(errs, "no active core approval authority") {
+		if rc, _, errs := captureStd(t, func() int { return registry["approve"](args) }); rc != approveExitNotConfirmed || !strings.Contains(errs, "cannot allow it") {
 			t.Fatalf("removed live-lease git source accepted %v: rc=%d stderr=%s", flags, rc, errs)
 		}
 	}
@@ -177,7 +177,7 @@ func TestApproveGitRequestAllowOnceAndRefusesFor(t *testing.T) {
 				t.Fatal(err)
 			}
 			args := append([]string{"approve", q.ID}, flags...)
-			if rc, _, errs := captureStd(t, func() int { return runApprove(args) }); rc != approveExitNotConfirmed || !strings.Contains(errs, "no active core approval authority") {
+			if rc, _, errs := captureStd(t, func() int { return runApprove(args) }); rc != approveExitNotConfirmed || !strings.Contains(errs, "cannot allow it") {
 				t.Fatalf("custom selected pack %q restored live-lease git authority for %v: rc=%d stderr=%s", aliasName, flags, rc, errs)
 			}
 			requests, grantsAfter, err := removed.List()

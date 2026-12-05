@@ -87,7 +87,7 @@ func runCaptureMaterialize(args []string) int {
 		case strings.HasPrefix(a, "--compatibility="):
 			opts.compatibility = strings.TrimPrefix(a, "--compatibility=")
 			if digest, err := hex.DecodeString(opts.compatibility); err != nil || len(digest) != 32 {
-				fmt.Fprintln(os.Stderr, "capture-materialize: compatibility must be a resolved input SHA256 — resolve the selected install and retry")
+				fmt.Fprintln(os.Stderr, "capture-materialize: --compatibility must be a 64-character SHA-256 hex digest. Run the install again so yolo computes it.")
 				return 2
 			}
 		case strings.HasPrefix(a, "--runtime="):
@@ -162,12 +162,12 @@ func materializeCapture(a materializeArgs, errw io.Writer) int {
 	}
 	entry, rec, err := resolveProgramCaptureFor(store, a.bin, platform, a.compatibility)
 	if err != nil {
-		fmt.Fprintf(errw, "  yolo: no capture for %s (%s): %v\n", a.bin, platform, err)
+		fmt.Fprintf(errw, "  yolo: no saved copy of %s for %s (%v). Installing it the normal way.\n", a.bin, platform, err)
 		return 1
 	}
 	ob, oerr := store.BeginRead(context.Background(), entry.Key, "materialize")
 	if oerr != nil {
-		fmt.Fprintf(errw, "  yolo: no capture for %s (%s): %v\n", a.bin, platform, oerr)
+		fmt.Fprintf(errw, "  yolo: no saved copy of %s for %s (%v). Installing it the normal way.\n", a.bin, platform, oerr)
 		return 1
 	}
 	defer func() { _ = ob.Release() }()
@@ -183,7 +183,7 @@ func materializeCapture(a materializeArgs, errw io.Writer) int {
 		} else if a.nodeFloor != "" {
 			node = entrypoint.ResolveNodeForFloor(a.nodeFloor)
 			if node == "" {
-				err = fmt.Errorf("selected Node floor is not present")
+				err = fmt.Errorf("the Node version a pack asks for is not installed")
 			}
 		}
 		if err != nil {
@@ -224,8 +224,8 @@ func materializeCapture(a materializeArgs, errw io.Writer) int {
 		// had something and putting it in place went wrong, possibly halfway — the home
 		// may now hold part of a program. The installer that runs next overwrites its own
 		// paths, which is the recovery, but a human should see that it happened.
-		fmt.Fprintf(errw, "  yolo: materializing capture %s for %s FAILED: %v\n"+
-			"  (falling back to the vendor installer; %s may hold a partial tree)\n",
+		fmt.Fprintf(errw, "  yolo: could not unpack saved copy %[1]s of %[2]s (%[3]v), so yolo is installing it the normal way.\n"+
+			"  %[4]s may hold a half-unpacked copy, and the install replaces it.\n",
 			entry.Key, a.bin, err, a.home)
 		return 1
 	}
@@ -257,11 +257,11 @@ func materializeCapture(a materializeArgs, errw io.Writer) int {
 			// A receipt RECORDS; it never gates (program-delivery.md §9 R1). The bytes
 			// are in the home either way, and failing the materialize over its log
 			// would send the launcher off to download what is already there.
-			fmt.Fprintf(errw, "  yolo: (the materialize receipt could not be written: %v)\n", err)
+			fmt.Fprintf(errw, "  yolo: (the record of this unpack could not be written: %v)\n", err)
 		}
 	}
 	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
-	fmt.Fprintf(errw, "  Materialized %s from capture %s by %s (%d files, %s)\n",
+	fmt.Fprintf(errw, "  Unpacked %s from saved copy %s by %s (%d files, %s).\n",
 		a.bin, entry.Key, res.Mechanism(), res.Files, humanBytes(res.Bytes))
 	// A RELOCATED materialize says so, and names both homes. The files it rewrote are this
 	// home's own bytes rather than the store's, and a program that misbehaves after a move
@@ -354,8 +354,8 @@ func materializeForkBuild(store *capture.Store, a materializeArgs, platform stri
 	res, err := capture.Materialize(capture.MaterializeOptions{Entry: entry, Home: a.home, Stderr: errw,
 		Platform: platform, PlatformRecords: capturerecords.Read})
 	if err != nil {
-		fmt.Fprintf(errw, "  yolo: materializing fork build %s for %s FAILED: %v\n  (%s may hold a "+
-			"partial tree)\n", entry.Key, a.bin, err, a.home)
+		fmt.Fprintf(errw, "  yolo: could not unpack fork build %s of %s (%v).\n  %s may hold a "+
+			"half-unpacked copy.\n", entry.Key, a.bin, err, a.home)
 		if errors.Is(err, capture.ErrWrongPlatform) {
 			fmt.Fprintf(errw, "  %s\n", forkBuildPlatformStep(a.bin, a.declared, platform))
 		}
@@ -369,11 +369,11 @@ func materializeForkBuild(store *capture.Store, a materializeArgs, platform stri
 			Act: entrypoint.ReceiptActMaterialize, Time: time.Now(),
 		}.Line()
 		if err := entrypoint.AppendReceiptLine(a.receipts, line); err != nil {
-			fmt.Fprintf(errw, "  yolo: (the materialize receipt could not be written: %v)\n", err)
+			fmt.Fprintf(errw, "  yolo: (the record of this unpack could not be written: %v)\n", err)
 		}
 	}
 	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
-	fmt.Fprintf(errw, "  Materialized %s from fork build %s (commit %s) by %s (%d files, %s)\n",
+	fmt.Fprintf(errw, "  Unpacked %s from fork build %s (commit %s) by %s (%d files, %s).\n",
 		a.bin, entry.Key, rec.Revision, res.Mechanism(), res.Files, humanBytes(res.Bytes))
 	if err := writeForkKeyStamp(a.home, a.bin, entry.Key); err != nil {
 		fmt.Fprintf(errw, "  yolo: (the fork key stamp could not be written: %v)\n", err)

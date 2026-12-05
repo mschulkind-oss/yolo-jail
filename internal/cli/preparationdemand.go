@@ -28,7 +28,7 @@ func selectedFreshPreparation(ctx context.Context) ([]packload.Fork, error) {
 		return resolveConfiguredPackWithSpec(e, config.ResolvePackSpec{Ctx: ctx, NoWait: true, Detached: true})
 	}, config.UserScopeSelection())
 	if problems := sel.problems(); len(problems) > 0 {
-		return nil, fmt.Errorf("fresh preparation selection unavailable: %v — run `yolo check --no-build` and retry", problems)
+		return nil, fmt.Errorf("yolo could not read your pack selection: %v. Run yolo check --no-build, then run the same command again", problems)
 	}
 	return append(packload.PatchedTrees(sel.packs), packload.Forks(sel.packs)...), nil
 }
@@ -67,7 +67,7 @@ func (r *preparationRequest) Boundary(key string) (packsrc.CheckStart, string, e
 			return r.Boundaries[key], sub.InputIdentity, nil
 		}
 	}
-	return packsrc.CheckStart{}, "", errors.New("fresh request no longer names this input; retry --update")
+	return packsrc.CheckStart{}, "", errors.New("this launch no longer matches the build it was waiting for. Run the same command again with yolo -u.")
 }
 func (r *preparationRequest) Guard(key string, commit func() error) error {
 	current, err := selectedFreshPreparation(context.Background())
@@ -89,7 +89,7 @@ func (r *preparationRequest) Guard(key string, commit func() error) error {
 			}
 		}
 	}
-	return errors.New("fresh preparation inputs or authorization changed; retry `yolo --update -- <command>` with the current selection")
+	return errors.New("your packs or config changed while this was building. Run `yolo --update -- <command>` again")
 }
 
 func registerPreparationDemand(ctx context.Context, req *preparationRequest) (func(), error) {
@@ -121,11 +121,11 @@ func waitFreshPreparation(ctx context.Context, req run.PreparationRequest, key s
 	}
 	request, ok := req.(*preparationRequest)
 	if !ok {
-		return advanceResult{}, errors.New("fresh request is not attached; retry --update")
+		return advanceResult{}, errors.New("this launch is not attached to the build queue. Run the same command again with yolo -u.")
 	}
 	demand := request.demands[key]
 	if demand == nil {
-		return advanceResult{}, errors.New("fresh requester lease missing; retry --update")
+		return advanceResult{}, errors.New("this launch lost its place in the build queue. Run the same command again with yolo -u.")
 	}
 	result, err := demand.wait(ctx)
 	if err != nil {
@@ -136,7 +136,7 @@ func waitFreshPreparation(ctx context.Context, req run.PreparationRequest, key s
 		if res.pending != nil {
 			return res, res.pending
 		}
-		return res, fmt.Errorf("fresh preparation failed: %s — repair and retry --update", res.freshFailure())
+		return res, fmt.Errorf("the fresh build failed: %s. Fix the cause, then run the same command again with yolo -u", res.freshFailure())
 	}
 	if err := request.Guard(key, func() error { return nil }); err != nil {
 		return advanceResult{}, err
@@ -159,7 +159,7 @@ func qualifyPreparationResultContext(ctx context.Context, req *preparationReques
 		return err
 	}
 	if res.failed || record.Check == nil || record.Check.FetchErr != "" || record.Check.Problem != "" || !record.Fresh.Qualifies(boundary, identity) {
-		return errors.New("fresh check did not qualify the explicit request; repair and retry --update, or launch without --update for ordinary recovery")
+		return errors.New("the fresh check did not meet your request. Fix the cause and run the same command again with yolo -u, or launch without -u to use the normal recovery")
 	}
 	return req.Guard(key, func() error { return nil })
 }

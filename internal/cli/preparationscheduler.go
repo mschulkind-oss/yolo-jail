@@ -157,10 +157,10 @@ func registerTreePreparationScoped(trees []packload.Fork, req run.TreeBuildReque
 	}
 	if spawn {
 		if err := ensurePreparationScheduler(); err != nil {
-			fmt.Fprintf(w, "⚠ next-launch tree preparation was recorded, but its host worker could not start (%v) — run `yolo pack prepare start` to retry\n", err)
+			fmt.Fprintf(w, "⚠ yolo recorded the next-launch update, but could not start the background builder (%v). Run yolo pack prepare start to try again.\n", err)
 			return err
 		}
-		fmt.Fprintf(w, "next-launch tree preparation is recorded; the worker prepares later generations without changing this environment — `yolo pack prepare status` shows progress (log %s)\n", backgroundAdvanceLog())
+		fmt.Fprintf(w, "The next-launch update is recorded. The background builder prepares it without changing this jail. Run yolo pack prepare status to see progress (log %s).\n", backgroundAdvanceLog())
 	}
 	return nil
 }
@@ -250,7 +250,7 @@ func waitPreparationGone(ctx context.Context, root string) error {
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("preparation teardown still owns its lease; retry `yolo pack prepare status` then start: %w", ctx.Err())
+			return fmt.Errorf("the previous background builder is still shutting down. Run yolo pack prepare status, then yolo pack prepare start: %w", ctx.Err())
 		case <-ticker.C:
 		}
 	}
@@ -305,7 +305,7 @@ func finishPreparationSchedulerState(state *preparationState, err error) {
 		}
 		record.Phase = "interrupted"
 		record.At = preparationNow()
-		record.Reason = "the owned worker stopped before this act settled; admitted build records remain authoritative — run `yolo pack prepare start` to resume"
+		record.Reason = "the background builder stopped before this build finished. Builds that already finished are kept. Run yolo pack prepare start to resume"
 	}
 }
 
@@ -412,11 +412,11 @@ func runPreparationScheduler(ctx context.Context, ticks <-chan time.Time, w io.W
 						// Contention is a busy skip, as on the plain and tree paths: no failure
 						// stamp and no retry throttle; the next timer tick tries again.
 						r.Phase = "busy"
-						r.Reason = "another yolo process holds a lock this preparation needs; the next timer tick retries without waiting for it"
+						r.Reason = "another yolo holds a lock this build needs. yolo tries again on its next scheduled run"
 						r.RetryAt = time.Time{}
 					} else if result.err != nil || result.program == nil {
 						r.Phase = "failed"
-						r.Reason = fmt.Sprintf("%v — retry a fresh launch", result.err)
+						r.Reason = fmt.Sprintf("%v. Start a new jail with yolo to try again", result.err)
 						r.RetryAt = preparationNow().Add(time.Hour)
 					} else {
 						r.Phase = "admitted"
@@ -743,7 +743,7 @@ func refreshPreparationSubscriptionsUnder(ctx context.Context, records []prepara
 			}
 			if preparationKind(*r) != preparationForkKind(f) {
 				r.Active, r.Phase = false, "unresolved"
-				r.Reason = "the selected contribution changed from this recorded preparation kind — start a fresh launch to register its current artifact route"
+				r.Reason = "your pack changed how this is built. Start a new jail with yolo to build it the new way"
 				return
 			}
 			identity := ""
@@ -946,7 +946,7 @@ func (c *preparationBinaryCheck) check(worker preparationWorker) error {
 	if worker.BinaryDigest == "" || worker.Executable == "" {
 		return nil
 	}
-	changed := errors.New("yolo binary changed while the preparation worker was running — its work was cancelled; run `yolo pack prepare start` to restart with the selected binary")
+	changed := errors.New("yolo was replaced while the background builder was running, so its work was cancelled. Run yolo pack prepare start to restart it with the new yolo")
 	stat, statOK, err := preparationStatOf(worker.Executable)
 	if err != nil {
 		c.known = false

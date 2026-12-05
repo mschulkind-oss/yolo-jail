@@ -86,7 +86,7 @@ func TestSharedDemandRequesterWithNoWorkerStopsAfterTheStartGrace(t *testing.T) 
 	defer cancel()
 	d := preparationDemand{Key: "nopack/tool", Runtime: "podman", Platform: "linux/amd64", Identity: "identity"}
 	_, err := waitSharedDemandResult(ctx, d, false, nil)
-	if err == nil || !strings.Contains(err.Error(), "no preparation worker took this request") || !strings.Contains(err.Error(), "retry the launch") {
+	if err == nil || !strings.Contains(err.Error(), "no background builder took this request") || !strings.Contains(err.Error(), "launch again") {
 		t.Fatalf("requester with no worker: %v", err)
 	}
 	if ctx.Err() != nil {

@@ -160,8 +160,8 @@ func describeMain(args []string, out, errw io.Writer, color bool) int {
 	// jail.
 	packages := config.EffectivePackages(cfg, runtime.GOOS)
 	if unrunnable != "" && len(packages) > 0 && !prof.Has(render.PrimBakedImage) {
-		pr.Printf("[bold]packages[/bold]     %d declared [dim](inert here — %s, so no run here "+
-			"materializes a nix profile)[/dim]", len(packages), unrunnable)
+		pr.Printf("[bold]packages[/bold]     %d declared [dim](inert here, because %s, so no launch here "+
+			"builds a nix profile)[/dim]", len(packages), unrunnable)
 	} else {
 		printPackageProfile(pr, notch, prof, packages,
 			darwinpkg.ProfileRootLink(paths.Home()),
@@ -178,7 +178,7 @@ func describeMain(args []string, out, errw io.Writer, color bool) int {
 			for _, d := range rh {
 				parts = append(parts, fmt.Sprintf("%s (%s)", d.Surface, d.Path))
 			}
-			pr.Printf("[bold]host reads[/bold]   %s [dim](declared readsHost)[/dim]", richtext.Escape(joinComma(parts)))
+			pr.Printf("[bold]host reads[/bold]   %s [dim](files that packs read from your machine)[/dim]", richtext.Escape(joinComma(parts)))
 		}
 	} else {
 		pr.Printf("[bold]packs[/bold]        [dim](none configured)[/dim]")
@@ -308,8 +308,8 @@ func packageProfileInert(notch render.Kind, prof render.Profile, packages []any,
 
 // hostPackagesInertNote is the host notch's reason, the same rule `yolo check` prints
 // (check/section_packageprofile.go's hostPackagesInertLine).
-const hostPackagesInertNote = "inert at the `host` notch by design: `yolo host` never applies " +
-	"the workspace's jail-only keys (HP-DIR3)"
+const hostPackagesInertNote = "inert on the host by design, because `yolo host` never applies " +
+	"the workspace's jail-only keys"
 
 func printPackageProfile(pr richtext.Printer, notch render.Kind, prof render.Profile, packages []any, rootLink string, materializes bool) {
 	if prof.Has(render.PrimBakedImage) || len(packages) == 0 {
@@ -330,14 +330,14 @@ func printPackageProfile(pr richtext.Printer, notch render.Kind, prof render.Pro
 			// at this notch would ever fill it, so there is no command to name. The entries
 			// are inert, which is not the same as wrong — they are what a notch that grew a
 			// package layer would use.
-			pr.Printf("[bold]packages[/bold]     %d declared [dim](inert at this notch — "+
-				"nothing here materializes a nix profile)[/dim]", len(packages))
+			pr.Printf("[bold]packages[/bold]     %d declared [dim](inert here, because "+
+				"nothing in this setup builds a nix profile)[/dim]", len(packages))
 			return
 		}
 		// Declared but never materialized (or the root was collected/removed). Not a
 		// warning: a run resolves it, and describe does not provision.
-		pr.Printf("[bold]packages[/bold]     %d declared [dim](no nix profile resolved yet — "+
-			"a run materializes it)[/dim]", len(packages))
+		pr.Printf("[bold]packages[/bold]     %d declared [dim](no nix profile has been built yet, "+
+			"and a launch builds it)[/dim]", len(packages))
 		return
 	}
 	pr.Printf("[bold]packages[/bold]     %d declared, resolved to [cyan]%s[/cyan]", len(packages), target)
@@ -371,14 +371,15 @@ const describeUsage = `yolo describe — print the resolved environment descript
 The description is the product: what tools, agents, config, and confinement level this
 environment resolves to. It is meant to be a thing you can hold and compare.
 
-  yolo describe          human-readable summary (confinement — what enforces it and
-                         whether agent autonomy is on — network direction, the resolved
-                         package profile below the jail notch, packs, declared host
-                         reads, description hash)
+  yolo describe          a readable summary: what confines the agent and whether
+                         it runs without asking, the network direction, its
+                         packages, its packs, the files packs read from your
+                         machine, and a hash
   yolo describe --exposure
-                         concrete noun-oriented reachability view (workspace/mounts,
-                         network outbound/inbound, omitted vs. brokered credentials,
-                         declared readsHost surfaces, and yolo host escalation)
+                         what the agent can reach: the workspace and mounts,
+                         network in and out, which credentials are left out or
+                         handed over by a broker, the files packs read from your
+                         machine, and what 'yolo host' adds
   yolo describe --json   the full canonical computed config (supersedes 'config dump')
   yolo describe --hash   a sha256 pin over the canonical config, for CI / cache keys
   --setup <name>         describe for that setup instead of the one a launch from here

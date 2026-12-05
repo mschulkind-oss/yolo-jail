@@ -131,8 +131,8 @@ func configMigrate(args []string, in io.Reader, interactive bool, out, errw io.W
 		return configMigrateLayers(req, workspace, layers, dryRun, yes, in, interactive, out, errw)
 	}
 	if req.UserConfigDir == "" {
-		fmt.Fprintln(errw, "In a jail only this workspace's config files migrate; the user config is the host's. "+
-			"Run `yolo config migrate` on the host to convert it.")
+		fmt.Fprintln(errw, "In a jail, yolo converts only this workspace's config files. Your user config is on the host, "+
+			"so run `yolo config migrate` there to convert it.")
 	}
 	if rc := finishInterruptedMigration(req, workspace, dryRun, out, errw); rc != 0 {
 		return rc
@@ -192,8 +192,8 @@ func configMigrate(args []string, in io.Reader, interactive bool, out, errw io.W
 			plural(len(result.Backups), "it", "them"))
 		if keptUserBackup(result.Backups) {
 			fmt.Fprintln(out, "While the user config's .pre-migrate copy is kept, the launch, `yolo check` and "+
-				"`yolo host apply` report any pack whose skill names, files landing or /ctx directory a "+
-				"default namespace changes (docs/reference/pack-system.md#pack-name-migration); once it is deleted, they no longer do.")
+				"`yolo host apply` report any pack whose skill names, file locations or /ctx directory a "+
+				"default namespace changes. Once you delete that copy, they stop reporting it.")
 		}
 	}
 	if s := configmigrate.Respelled(result.Records); s != "" {

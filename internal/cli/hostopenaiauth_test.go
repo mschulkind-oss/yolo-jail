@@ -39,7 +39,7 @@ func TestGeneratedCodexWrapperReachesManagedHostLaunch(t *testing.T) {
 	}
 	hostGateHomeRaw(t, `{"host_management":"none","packs":["codex"]}`, nil)
 	rc, execed, errs := hostExecThroughMain(t, "host", "--", "codex")
-	if rc != 1 || execed != nil || !strings.Contains(errs, `host_management: "own"`) {
+	if rc != 1 || execed != nil || !strings.Contains(errs, `yolo config set host_management '"own"'`) {
 		t.Fatalf("the generated wrapper's `yolo host -- codex` route must share the ownership gate (rc=%d exec=%q):\n%s",
 			rc, execed, errs)
 	}

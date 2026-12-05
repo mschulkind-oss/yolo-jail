@@ -170,7 +170,7 @@ func TestASuccessfulBuildsTerminalCarriesOnlyItsProgressLines(t *testing.T) {
 	// line, of this build's entry, and only where the platform copies.
 	copied := "yolo: capture " + d.Entry + " was COPIED into " + d.Dir + ": "
 	for _, l := range strings.Split(strings.TrimSpace(term), "\n") {
-		if !strings.HasPrefix(l, "build extension ") && !strings.HasPrefix(l, "  sealed: ") &&
+		if !strings.HasPrefix(l, "build extension ") && !strings.HasPrefix(l, "  isolated: ") &&
 			!strings.HasPrefix(l, "built extension ") && !strings.HasPrefix(l, "  its build jail: ") &&
 			!strings.HasPrefix(l, buildPoolLabel) && !strings.HasPrefix(l, "  "+buildPoolLabel) &&
 			!strings.HasPrefix(l, copied) {

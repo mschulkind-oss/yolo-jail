@@ -692,7 +692,7 @@ func TestPackUpdateStopsAfterLaterCheckArrivesBetweenRetryAndReread(t *testing.T
 		t.Fatal("fixture store unexpectedly uses NoWait")
 	}
 	rc, out, errw := packVerb(t, "update")
-	if !injected || selectedSeq == 0 || rc == 0 || !strings.Contains(errw, "replay authority changed after its successful retry") {
+	if !injected || selectedSeq == 0 || rc == 0 || !strings.Contains(errw, "yolo pack update again") {
 		t.Fatalf("the old update adopted a later check rather than stopping: injected=%v selectedSeq=%d rc=%d\n%s\n%s",
 			injected, selectedSeq, rc, out, errw)
 	}

@@ -124,7 +124,7 @@ func TestHostApplyRefusedFormatRunsNothing(t *testing.T) {
 	if stdout != "" {
 		t.Errorf("a refused format must leave stdout empty; got:\n%s", stdout)
 	}
-	if !strings.Contains(stderr, "--format json is the DRY RUN's") {
+	if !strings.Contains(stderr, "--format json only works for the dry run") {
 		t.Errorf("the refusal must say why:\n%s", stderr)
 	}
 	if body, err := os.ReadFile(rcPath); err != nil || string(body) != "# my own aliases\n" {

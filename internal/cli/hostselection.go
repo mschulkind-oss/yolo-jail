@@ -193,8 +193,8 @@ func (s hostPackSet) launchRefusal() error {
 	for _, g := range unresolvedPackGroups(problems) {
 		lines = append(lines, "  → "+g.Remedy)
 	}
-	return fmt.Errorf("packs: %s — this launch cannot carry the pack set your config asks for, "+
-		"and a launch never runs on part of it (a jail launch refuses the same config):\n%s",
+	return fmt.Errorf("packs: %s. This launch cannot carry the pack set your config asks for, "+
+		"and a launch never runs on part of it. A jail launch refuses the same config.\n%s",
 		describeCount(len(problems)+len(clones)), strings.Join(lines, "\n"))
 }
 

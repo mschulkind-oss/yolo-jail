@@ -169,7 +169,7 @@ cmd = ["fixture-broker", "{repository_scope}"]
 			_, request = pending("local-tasks", "update task-2")
 		}
 		args := append([]string{"approve", request.ID}, flags...)
-		if rc, _, errs := captureStd(t, func() int { return runApprove(args) }); rc != approveExitNotConfirmed || !strings.Contains(errs, "no active core approval authority") {
+		if rc, _, errs := captureStd(t, func() int { return runApprove(args) }); rc != approveExitNotConfirmed || !strings.Contains(errs, "cannot allow it") {
 			t.Fatalf("selected pack source was granted %v: rc=%d stderr=%s", flags, rc, errs)
 		}
 	}
@@ -205,7 +205,7 @@ cmd = ["fixture-broker", "{repository_scope}"]
 	if err != nil || bytes.Count(audit, []byte(`"event":"decision"`)) < 2 || bytes.Count(audit, []byte(`"service":"local-tasks"`)) < 2 {
 		t.Fatalf("retired source decision was not audited: %s err=%v", audit, err)
 	}
-	if rc, _, errs := captureStd(t, func() int { return runApprove([]string{"approve", pendingApproval.ID}) }); rc != approveExitNotConfirmed || !strings.Contains(errs, "no active core approval authority") {
+	if rc, _, errs := captureStd(t, func() int { return runApprove([]string{"approve", pendingApproval.ID}) }); rc != approveExitNotConfirmed || !strings.Contains(errs, "cannot allow it") {
 		t.Fatalf("removed pack request was approvable: rc=%d stderr=%s", rc, errs)
 	}
 }

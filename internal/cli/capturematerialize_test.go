@@ -137,7 +137,7 @@ func TestCaptureMaterializeMissesWithoutWritingAnything(t *testing.T) {
 	if rc == 0 {
 		t.Fatalf("an empty store must be a miss, got rc 0:\n%s", errw.String())
 	}
-	if !strings.Contains(errw.String(), "no capture for probetool") {
+	if !strings.Contains(errw.String(), "no saved copy of probetool") {
 		t.Errorf("the miss does not name the program:\n%s", errw.String())
 	}
 	if !strings.Contains(errw.String(), capture.Platform()) {

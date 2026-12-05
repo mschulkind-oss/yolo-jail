@@ -292,8 +292,8 @@ func guestConfigNextStep() string {
 	jail := "`yolo config <verb>` with no --setup reads this workspace's environment"
 	if paths.IsMacOS {
 		jail = "`yolo config <verb>` with no --setup reads this workspace's environment, which " +
-			"for a workspace whose setup is a Seatbelt one is its sandbox: on macOS that notch " +
-			"renders as the jail notch does"
+			"for a workspace whose setup is a Seatbelt one is its sandbox. On macOS a Seatbelt " +
+			"setup shows its config files the way a jail does"
 	}
 	return jail + ", and `--setup host-self` reads your real home."
 }
@@ -759,7 +759,7 @@ func (t configTarget) noCaptureReason(state storeState) string {
 // suppression: the line is emitted on every invocation either way.
 func (t configTarget) disclosure() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Surfaces: %s — %s notch, from %s", t.describeHome(), t.notch, t.chosenBy)
+	fmt.Fprintf(&b, "Config files: %s (%s, from %s)", t.describeHome(), provenancePlace(t.notch.String()), t.chosenBy)
 	if t.notch == render.KindHost {
 		fmt.Fprintf(&b, " · host_management: %s", t.ownership)
 	}
@@ -785,5 +785,5 @@ func (t configTarget) describeHome() string {
 // §4.1's last row. It names the notch, because the same surface IS resolvable at another one,
 // which is the actionable half of the fact.
 func (t configTarget) notResolvableHere() string {
-	return "not resolvable at the " + t.notch.String() + " notch"
+	return "not resolvable " + provenancePlace(t.notch.String())
 }

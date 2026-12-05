@@ -429,7 +429,7 @@ func TestForkPreparationRegistrationRendersRichTextAndEscapesValues(t *testing.T
 		if strings.Contains(out, "\x1b[31mspoof") {
 			t.Errorf("%s output interpreted a manifest-controlled label as color: %q", mode, out)
 		}
-		if !strings.Contains(richtext.Strip(out), "next-launch preparation is recorded") {
+		if !strings.Contains(richtext.Strip(out), "next-launch update is recorded") {
 			t.Errorf("%s output lost the registration notice: %q", mode, out)
 		}
 	}

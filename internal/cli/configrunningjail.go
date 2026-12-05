@@ -122,18 +122,17 @@ func workspaceJailLiveness(t configTarget) (jailLiveness, string) {
 func refuseWhileJailRuns(t configTarget, cmd string, errw io.Writer) bool {
 	switch state, name := workspaceJailLiveness(t); state {
 	case jailRunning:
-		fmt.Fprintf(errw, "yolo config %s: refusing — the jail for %s is running (%s), and it "+
-			"is composing and capturing these very files. A write from out here would be "+
-			"folded back in as a captured edit when that jail terminates, which is the "+
-			"discard undoing itself.\n"+
-			"  Run `yolo config %s <agent>` INSIDE that jail — it is available exactly now — "+
+		fmt.Fprintf(errw, "yolo config %s: refusing, because the jail for %s is running (%s), and it "+
+			"is building and capturing these very files. A write from out here would be "+
+			"captured as an edit when that jail ends, which would undo the discard.\n"+
+			"  Run `yolo config %s <agent>` inside that jail, where it works now, "+
 			"or stop the jail. --force overrides.\n", cmd, t.workspace, name, cmd)
 		return true
 	case jailLivenessUnknown:
-		fmt.Fprintf(errw, "yolo config %s: refusing — could not ask the container runtime "+
-			"whether the jail for %s (%s) is running, and a write to a live jail's surfaces "+
-			"is folded back in as a captured edit on terminate. \"Could not ask\" is not "+
-			"\"nothing is running\".\n"+
+		fmt.Fprintf(errw, "yolo config %s: refusing, because yolo could not ask the container runtime "+
+			"whether the jail for %s (%s) is running, and a write to a live jail's config files "+
+			"is captured as an edit when that jail ends. Not being able to ask does not mean "+
+			"nothing is running.\n"+
 			"  Run `yolo config %s <agent>` inside that jail if it is up, or re-run with "+
 			"--force if you know it is down.\n", cmd, t.workspace, name, cmd)
 		return true

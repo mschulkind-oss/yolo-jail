@@ -157,7 +157,7 @@ func TestCaptureMaterializeReportsARelocationAndARefusal(t *testing.T) {
 	if rc := materializeCapture(materializeArgs{store: unscanned.Dir, bin: "vendor", home: elsewhere}, &errw); rc == 0 {
 		t.Fatalf("a non-relocatable capture materialized into another home:\n%s", errw.String())
 	}
-	for _, want := range []string{"FAILED", "not relocatable", "file CONTENTS were not enumerated"} {
+	for _, want := range []string{"could not unpack", "not relocatable", "file CONTENTS were not enumerated"} {
 		if !strings.Contains(errw.String(), want) {
 			t.Errorf("the refusal does not say %q:\n%s", want, errw.String())
 		}

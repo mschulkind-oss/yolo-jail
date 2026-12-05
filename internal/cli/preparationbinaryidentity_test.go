@@ -132,7 +132,7 @@ func TestPreparationControlTickDetectsAReplacedBinary(t *testing.T) {
 			t.Fatal("the scheduler kept running on a replaced binary")
 		}
 	}
-	if !strings.Contains(stopped.Error(), "binary changed") {
+	if !strings.Contains(stopped.Error(), "yolo was replaced") {
 		t.Fatalf("a replaced binary ended the scheduler with %v, want the binary-changed refusal", stopped)
 	}
 	if hashes.Load() < 2 {

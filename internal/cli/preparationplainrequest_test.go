@@ -426,7 +426,7 @@ func TestFreshPlainLaunchPackSourceLockPastBoundNamesTheRetry(t *testing.T) {
 	if d.Key != "" || d.FreshFailure == "" {
 		t.Fatalf("a pack source held past the bound did not refuse: %+v\n%s", d, out.String())
 	}
-	for _, want := range []string{f.Label(), "held by another yolo process", "retry with `yolo --update -- <command>` once that process finishes"} {
+	for _, want := range []string{f.Label(), "held by another yolo process", "`yolo --update -- <command>`"} {
 		if !strings.Contains(d.FreshFailure, want) {
 			t.Errorf("refusal %q does not name %q", d.FreshFailure, want)
 		}

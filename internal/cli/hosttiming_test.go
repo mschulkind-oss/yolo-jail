@@ -461,7 +461,7 @@ func TestApplyRefusesTimingAwayFromTheHost(t *testing.T) {
 	for _, argv := range [][]string{{"--timing"}, {"--setup", "podman-self", "--timing"}, {"--sealed", "--timing"}} {
 		var out, errw bytes.Buffer
 		rc := applyMain(argv, &out, &errw, false, nil)
-		if rc != 2 || !strings.Contains(errw.String(), "--timing times the HOST notch's apply") {
+		if rc != 2 || !strings.Contains(errw.String(), "--timing only times the apply on the host") {
 			t.Errorf("`yolo apply %s`: rc=%d, want 2 and the refusal\n%s", strings.Join(argv, " "), rc, errw.String())
 		}
 	}

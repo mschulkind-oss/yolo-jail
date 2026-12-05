@@ -165,7 +165,7 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 		noteSkipPatchesFresh(errw, color, f)
 	}
 	if req.FreshUpdate && !req.Build {
-		return run.TreeDelivery{Reason: fmt.Sprintf("%s cannot be freshly prepared on this runtime while its build floor is unavailable — use a supported fresh launch", f.Label())}, false
+		return run.TreeDelivery{Reason: fmt.Sprintf("%s cannot be freshly built on this runtime because it has no way to build here. Start a new jail with yolo", f.Label())}, false
 	}
 	// YOLO_SKIP_PATCHES (skippatches.go): adv is the upstream build, advanced at this launch whatever
 	// the timing, its copy made where the extension's own would be; nothing of the series is read or
@@ -224,7 +224,7 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 						later = true
 						break
 					}
-					return run.TreeDelivery{Reason: f.Label() + " has no build yet; check-only preparation leaves a candidate for a fresh launch"}, true
+					return run.TreeDelivery{Reason: f.Label() + " has no build yet; the check-only update leaves a candidate for the next launch to build"}, true
 				}
 				if f.Fallback != "" {
 					return run.TreeDelivery{Reason: f.Label() + " has no build on this machine yet, and updates for " +
@@ -276,11 +276,11 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 		case errors.Is(err, errTreeEntryGone) && attempt == 0:
 			// THE ONE RE-READ (§8.1): another launch's move reaped the entry before or during the copy.
 			pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: the build %s was reaped while this launch "+
-				"copied it — reading the check record again", f.Label(), r.delivery.Key)))
+				"copied it, so yolo is reading the check record again", f.Label(), r.delivery.Key)))
 			continue
 		case errors.Is(err, errTreeEntryGone):
-			return run.TreeDelivery{Reason: f.Label() + "'s build was reaped twice while this launch copied it — " +
-				"the next fresh launch delivers the good build", PatchFailure: patchFailure}, later
+			return run.TreeDelivery{Reason: f.Label() + "'s build was reaped twice while this launch copied it. " +
+				"The next fresh launch delivers the good build", PatchFailure: patchFailure}, later
 		default:
 			// THE COPY FAILED (a full disk, say): nothing for this launch, and the store is untouched.
 			pr.Printf("[yellow]%s[/yellow]", richtext.Escape(fmt.Sprintf("⚠ %s: could not copy its build %s for "+

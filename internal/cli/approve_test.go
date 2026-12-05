@@ -78,7 +78,7 @@ func TestApproveEmptyListDescribesLiveGitHubRequestPath(t *testing.T) {
 	if rc := approveMain(context.Background(), nil, false, store, &out, &errs); rc != 0 {
 		t.Fatalf("empty listing: rc %d, err %q", rc, errs.String())
 	}
-	if !strings.Contains(out.String(), "can file a pending Allow-once request") ||
+	if !strings.Contains(out.String(), "its request appears here") ||
 		strings.Contains(out.String(), "Brokers do not file requests") || strings.Contains(out.String(), "refuse without one") {
 		t.Fatalf("empty listing misstates the live GitHub request path: %q", out.String())
 	}
@@ -547,7 +547,7 @@ func TestApproveListsAndRefusesToRevokeAConfigBranch(t *testing.T) {
 	if rc != approveExitUnknownID {
 		t.Fatalf("unknown c- id: %d, want %d\n%s", rc, approveExitUnknownID, unknown)
 	}
-	for _, want := range []string{"declared in config", "while a jail of its project runs", "brokered.git.grants"} {
+	for _, want := range []string{"is not listed now", "while that project's jail runs", "yolo config unset 'requests.git.push[<n>]' --project", "yolo config apply"} {
 		if !strings.Contains(unknown, want) {
 			t.Fatalf("unknown c- id lacks %q:\n%s", want, unknown)
 		}

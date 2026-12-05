@@ -111,7 +111,7 @@ func TestHostApplyNotchLineCountsOnlyAPlacedPostureOverlay(t *testing.T) {
 			if rc != 0 {
 				t.Fatalf("host apply rc=%d\n%s", rc, report)
 			}
-			if got := strings.Contains(report, "folded into the config surfaces below"); got != c.folds {
+			if got := strings.Contains(report, "folded into the config files below"); got != c.folds {
 				t.Errorf("the notch line says folded=%v, want %v:\n%s", got, c.folds, report)
 			}
 			if !c.folds && !hasLine(report, "autonomy", "no effect", "acme/settings", "pack matt") {

@@ -185,7 +185,7 @@ func backgroundAdvanceArgv(keys []string, rt, platform string) []string {
 }
 
 // errBackgroundFromTest refuses the one spawn a unit test must never make (startBackgroundAdvance).
-var errBackgroundFromTest = errors.New("a test binary does not self-exec the background advance")
+var errBackgroundFromTest = errors.New("a test binary does not self-exec the background update")
 
 // startBackgroundAdvance starts the background advance, argv after this very binary (run.SelfExecPath,
 // as the fork build child is), detached, its streams appended to log. A test binary never self-execs.
@@ -265,11 +265,11 @@ var backgroundTreeAdvance = func(keys []packload.Fork, rt, platform string, errw
 			step = "`yolo capture <pack>/<name>` for each"
 		}
 		pr.Printf("[yellow]%s[/yellow]", richtext.Escape(fmt.Sprintf("⚠ %s: updates for the next launch, and the "+
-			"background advance that checks and builds %s could not start (%v) — the next launch tries again, or %s now",
+			"background update that checks and builds %s could not start (%v) — the next launch tries again, or %s now",
 			strings.Join(labels, ", "), them, err, step)))
 		return
 	}
-	pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: updates for the next launch — a background advance "+
+	pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: updates for the next launch — a background update "+
 		"is checking and building %s now; its log is %s", strings.Join(labels, ", "), them, log)))
 }
 
@@ -329,10 +329,10 @@ func runBackgroundAdvance(args []string) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), backgroundSignals...)
 	defer stop()
-	fmt.Fprintf(os.Stdout, "=== background advance started %s (yolo pid %d): %s\n",
+	fmt.Fprintf(os.Stdout, "=== background update started %s (yolo pid %d): %s\n",
 		time.Now().Format(time.RFC3339), os.Getpid(), strings.Join(a.keys, ", "))
 	runBackgroundAdvanceUnder(ctx, a, os.Stdout)
-	fmt.Fprintf(os.Stdout, "=== background advance ended %s (yolo pid %d)\n", time.Now().Format(time.RFC3339), os.Getpid())
+	fmt.Fprintf(os.Stdout, "=== background update ended %s (yolo pid %d)\n", time.Now().Format(time.RFC3339), os.Getpid())
 	return 0
 }
 
@@ -429,7 +429,7 @@ func withBackgroundKey(key, label string, w io.Writer, fn func(*backgroundOutcom
 	lockPath := backgroundKeyLock(key)
 	lk, err := pidlock.Acquire(lockPath, pidlock.NoWait, nil)
 	if err != nil {
-		fmt.Fprintf(w, "%s: skipped — another background advance (pid %d) runs it\n", label, pidlock.Holder(lockPath))
+		fmt.Fprintf(w, "%s: skipped — another background update (pid %d) runs it\n", label, pidlock.Holder(lockPath))
 		return
 	}
 	defer lk.Release()
@@ -457,10 +457,10 @@ func withBackgroundKey(key, label string, w io.Writer, fn func(*backgroundOutcom
 	})
 	if startErr != nil {
 		if errors.Is(startErr, errBackgroundFailurePending) {
-			fmt.Fprintf(w, "%s: kept its unclaimed typed failure generation %d in %s — the next fresh launch claims it and recovers it\n",
+			fmt.Fprintf(w, "%s: a background build failed (record %d, kept in %s). The next yolo launch reports the failure and tries again.\n",
 				label, pendingGeneration, backgroundOutcomePath(key))
 		} else {
-			fmt.Fprintf(w, "%s: could not establish its background outcome generation (%v) — its next launch retries the check\n", label, startErr)
+			fmt.Fprintf(w, "%s: could not start recording its background build (%v). Its next launch checks again\n", label, startErr)
 		}
 		return
 	}
@@ -484,10 +484,10 @@ func withBackgroundKey(key, label string, w io.Writer, fn func(*backgroundOutcom
 	if finishErr != nil {
 		preserveErr := preserveBackgroundOutcomeClaim(o)
 		if preserveErr != nil {
-			fmt.Fprintf(w, "%s: could not conditionally record its background outcome (%v) and could not preserve generation %d as typed evidence (%v) — %s still records it as running, with log %s; a fresh launch retries, and `yolo capture %s` can check it now\n",
+			fmt.Fprintf(w, "%[1]s: could not save the result of its background build (%[2]v) or keep a copy of record %[3]d (%[4]v). %[5]s still shows it as running, with log %[6]s. A new launch tries again, and `yolo capture %[7]s` checks it now\n",
 				label, finishErr, o.Generation, preserveErr, backgroundOutcomePath(key), o.Log, key)
 		} else {
-			fmt.Fprintf(w, "%s: could not conditionally record its background outcome (%v); retained generation %d as an immutable typed claim — the next launch recovers it; its log is %s\n",
+			fmt.Fprintf(w, "%s: could not save the result of its background build (%v), so yolo kept a copy of record %d. The next launch shows it. The log is %s\n",
 				label, finishErr, o.Generation, o.Log)
 		}
 	}
@@ -947,7 +947,7 @@ func noteBackgroundOutcome(f packload.Fork, pr richtext.Printer) (again bool) {
 		return false
 	}
 	if running {
-		pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: the background advance started at %s is still checking and building it — its log is %s",
+		pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: the background update started at %s is still checking and building it — its log is %s",
 			f.Label(), clock(claimedOutcome.At), claimedOutcome.Log)))
 		return false
 	}
@@ -991,7 +991,7 @@ func noteBackgroundOutcome(f packload.Fork, pr richtext.Printer) (again bool) {
 		return false
 	}
 	if publishErr != nil {
-		warn(fmt.Sprintf("%s: could not publish its background outcome as .said (%v) — its typed claim remains at %s for foreground recovery",
+		warn(fmt.Sprintf("%s: could not mark its background build result as shown (%v). The result stays at %s and the next launch shows it again",
 			f.Label(), publishErr, claimPath))
 	}
 	switch claimedOutcome.State {
@@ -1000,7 +1000,7 @@ func noteBackgroundOutcome(f packload.Fork, pr richtext.Printer) (again bool) {
 		if claimedOutcome.From != "" {
 			was = " (was " + claimedOutcome.From + ")"
 		}
-		pr.Printf("[bold]%s[/bold]", richtext.Escape(fmt.Sprintf("%s: the background advance at %s built %s%s; available for this launch",
+		pr.Printf("[bold]%s[/bold]", richtext.Escape(fmt.Sprintf("%s: the background update at %s built %s%s; available for this launch",
 			f.Label(), clock(claimedOutcome.At), claimedOutcome.To, was)))
 	case bgFailed:
 		what := "could not update it"
@@ -1014,23 +1014,23 @@ func noteBackgroundOutcome(f packload.Fork, pr richtext.Printer) (again bool) {
 				cause += "; " + claimedOutcome.Error
 			}
 		}
-		warn(fmt.Sprintf("%s: the background advance at %s %s: %s — its output is in %s; it is retried after %s, or `yolo capture %s` now",
+		warn(fmt.Sprintf("%s: the background update at %s %s: %s — its output is in %s; it is retried after %s, or `yolo capture %s` now",
 			f.Label(), clock(claimedOutcome.At), what, cause, claimedOutcome.Log,
 			time.Unix(claimedOutcome.RetryAt, 0).Local().Format("2006-01-02 15:04"), f.CaptureArg()))
 	case bgRetained:
-		pr.Printf("%s", richtext.Escape(fmt.Sprintf("%s: the background advance at %s left %s", f.Label(), clock(claimedOutcome.At),
+		pr.Printf("%s", richtext.Escape(fmt.Sprintf("%s: the background update at %s left %s", f.Label(), clock(claimedOutcome.At),
 			claimedOutcome.Retained)))
 	case bgUnresolved:
-		pr.Printf("%s", richtext.Escape(fmt.Sprintf("%s: the background advance could not find it in your user config's packs — `yolo capture %s` builds it",
+		pr.Printf("%s", richtext.Escape(fmt.Sprintf("%s: the background update could not find it in your user config's packs — `yolo capture %s` builds it",
 			f.Label(), f.CaptureArg())))
 	case bgRunning:
 		if pidlock.Held(backgroundKeyLock(key)) {
-			pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: the background advance is still checking and building it — its log is %s", f.Label(), claimedOutcome.Log)))
+			pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: the background update is still checking and building it — its log is %s", f.Label(), claimedOutcome.Log)))
 			return false
 		}
 		fallthrough
 	case bgInterrupted:
-		warn(fmt.Sprintf("%s: the background advance started at %s did not finish — its output is in %s; a launch with next-launch updates retries it",
+		warn(fmt.Sprintf("%s: the background update started at %s did not finish — its output is in %s; a launch with next-launch updates retries it",
 			f.Label(), clock(claimedOutcome.At), claimedOutcome.Log))
 		return true
 	}

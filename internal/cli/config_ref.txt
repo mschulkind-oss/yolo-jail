@@ -74,7 +74,7 @@
     declaration must use declared roots, not remotes. Duplicates within a list
     refuse. Lists merge like other readable lists; [] resets a lower list.
     Roots are accepted only from contained workspace files. They do not grant
-    read access or change a user ceiling. A root names where a scope's resources may
+    read access or change what your user config allows. A root names where a scope's resources may
     live; it is applied at the broker's next call when live scope is proved.
     requests.<pack>.roots remains a
     valued grant when the pack declares one, never scope context.
@@ -90,11 +90,11 @@
     duplicate source/resource identities in the same layer refuse. A selected
     declaration validates resource bytes with its exact or segment matcher, and
     the scope then governs calls on that resource at the broker's next call.
-    A user scope is the ceiling: allow.always (granted), allow.on_request (a
+    A user scope sets what is allowed: allow.always (granted), allow.on_request (a
     project may ask) and allow.never (refused, and a narrower never beats a
     broader ask), plus an optional context name. A workspace scope is the ask:
     requests.read (true, false or "ask", or named read cells) and declared
-    requests.all / requests.working_set write cells. An ask above its ceiling
+    requests.all / requests.working_set write cells. An ask above what your user config allows
     counts as absent and is reported as withdrawn. Removing a read does not
     remove a write ask; `yolo check` names writes that remain. A source that is
     not selected leaves its scopes inert: reported, never validated or applied.
@@ -104,7 +104,7 @@
     apply` on the host says when it is not and the change waits for a restart).
     Use `yolo config set` or `yolo config add` with the scoped path, then `yolo
     config check`; `yolo config why scopes.<alias>` shows the source, rule,
-    ceiling, ask, read and write cells, context name and any withdrawal.
+    what it allows, ask, read and write cells, context name and any withdrawal.
 
   [bold]contexts[/bold] — (table, [bold]USER SCOPE ONLY[/bold], [bold]TOML ONLY[/bold]):
     declaration-owned, nonsecret execution-selector metadata. Each context has
@@ -133,8 +133,8 @@
     [bold]yolo allow <source> [always|on_request] <capability>[/bold], on the host; it offers
     this workspace's approval of the change through `yolo config apply`.
 
-  [bold]requests[/bold] — (table, [bold]WORKSPACE SCOPE[/bold]): what this project asks for within your
-    `allow` ceiling: `[requests.git]` `push = ["main"]`, `push_tags`,
+  [bold]requests[/bold] — (table, [bold]WORKSPACE SCOPE[/bold]): what this project asks for within what your
+    `allow` table permits: `[requests.git]` `push = ["main"]`, `push_tags`,
     `new_branches = true`; `[repos.other]` `repo = "github.com/acme/other"`,
     `create_pr`, `create_issue`, `runs = ["nightly.yml"]` (run and re-run
     that workflow on the default branch only, and cancel any run; `"*"` for
@@ -145,7 +145,7 @@
     loophole, `[requests.journal] read = true` or
     `[requests.host-processes] view = ["postgres"]`.  A request is a grant
     once approved (`yolo config apply`, or y at the launch prompt).  A
-    request your ceiling does not allow is reported and skipped, never an
+    request your user config does not allow is reported and skipped, never an
     error.  A `requests` table in a legacy JSONC user config is refused.  Edit with
     [bold]yolo request <source> <capability> [resource][/bold], which writes the project's
     file, runs `yolo check`, and names the host step (`yolo config apply`).
@@ -153,22 +153,22 @@
   [bold]requests.github.working_set[/bold] / [bold]requests.github.all[/bold] — (tables, [bold]WORKSPACE SCOPE[/bold]): the GitHub
     write cells: comment_prs, comment_issues, edit_prs, edit_issues, approve_prs, merge_prs, each
     true (runs unasked) or "ask".  `working_set` covers the PRs and issues the agent created or was
-    handed; `all` covers every item in the repository.  Shipped defaults (GW-D42): working_set.
+    handed; `all` covers every item in the repository.  Shipped defaults: working_set.
     comment_prs, comment_issues, edit_prs and edit_issues ship true; working_set.approve_prs and
     merge_prs, and every all.* cell, ship absent, so they ask unless configured or your `allow`
-    ceiling's always covers them.  `[repos.<name>.requests.github.working_set]` and
+    table's always list covers them.  `[repos.<name>.requests.github.working_set]` and
     `[repos.<name>.requests.github.all]` set the same cells for one repository.  Set one with
     `yolo request github <table>.<cell>` (or `yolo request repos.<alias>.github <table>.<cell>`);
     `yolo config why requests.github.<table>.<cell>` reports the shipped default.
 
-  [bold]repos[/bold] — (table, [bold]WORKSPACE SCOPE[/bold]; your user config's `[repos.<name>]` of the same name sets its
-    ceiling): one repository under a short name: `[repos.infra]` `repo = "github.com/acme/infra"` (or
+  [bold]repos[/bold] — (table, [bold]WORKSPACE SCOPE[/bold]; your user config's `[repos.<name>]` of the same name sets what it
+    allows): one repository under a short name: `[repos.infra]` `repo = "github.com/acme/infra"` (or
     `github.com/acme/*` for a pattern), and `[repos.infra.requests.github]` `runs = ["ci.yml"]` asks within
-    the ceiling your `[repos.infra.allow.github]` sets.  A request above that ceiling is reported and
+    the limit your `[repos.infra.allow.github]` sets.  A request above that limit is reported and
     skipped, never an error.  Only a `requests` or `repos` table in a file the workspace owns counts.
     Edit with [bold]yolo request repos <alias> <host>/<path>[/bold] (`--local` for the workspace's local
     file) and [bold]yolo request repos.<alias>.<source> <capability> [resource][/bold]; your user config
-    takes the name with [bold]yolo allow repos <alias> <host>/<path>[/bold] and the scoped ceiling with
+    takes the name with [bold]yolo allow repos <alias> <host>/<path>[/bold] and the scoped limit with
     [bold]yolo allow repos.<alias>.<source> [always|on_request] <capability>[/bold], on the host.
 
   [bold]active_provider[/bold] — (table, [bold]USER SCOPE ONLY[/bold]): which provider each agent runs on.
@@ -205,7 +205,7 @@
   (`yolo pack migrate <path>` rewrites a local pack's `pack.json`).  In it,
   `install = false` (or `install = { default = false, ... }`, or
   `install.<manager> = false`) is no install hint, `options.<name> = false`
-  declares a provider option with no default, and a config surface's
+  declares a provider option with no default, and a config file's
   `unset = ["/pointer"]` lists the keys its managed patch deletes.
 
   Inspecting and editing, in either format:
@@ -441,7 +441,7 @@
   [bold]agents_md_extra[/bold] (string): Markdown appended to every agent's briefing.
     Whatever you put here is concatenated onto the jail-managed section of
     AGENTS-copilot.md, AGENTS-codex.md, and CLAUDE.md before the host-level
-    user content is prepended.  Use it to surface per-jail notes that every
+    user content is prepended.  Use it to show per-jail notes that every
     agent should see — "this jail has cerebras-mcp wired up, prefer it for X",
     project-specific quirks, links to the right runbook, etc.
 
@@ -659,7 +659,7 @@
       workspace to key it, it would widen every workspace.
     [bold]allow.<source>.sets[/bold] (USER SCOPE ONLY): the named permission sets this source's
       grants hand over.  A standing set runs freely; a windowed set runs only under a
-      grant, for its window and up to its ceiling and use cap.
+      grant, for its window, up to the longest time your policy allows, and within its use limit.
       Example (~/.config/yolo-jail/config.toml):
         [[allow.github.sets]]
         name = "review"
@@ -965,7 +965,7 @@
     `mode` is REQUIRED ("ro" or "rw") — there is no default, so a writable
     mount is never one you did not write.  `at` is optional (default
     /ctx/<basename>); a read-write mount must land UNDER /ctx/, where it can
-    shadow nothing of the home or a composed surface.
+    shadow nothing of the home or a config file yolo builds.
     [bold yellow]Do NOT write a docker-style ":ro" or ":rw" suffix.[/bold yellow]  ":rw" is a
     `yolo check` error naming the table form.  ":ro" is worse: the split
     takes the last colon followed by "/", so "~/x:/ctx/x:ro" parses as ONE
@@ -1175,7 +1175,7 @@
 
   [bold]host_files[/bold] (array): Bring any file into the jail, composed not copied.
     Each entry is either a [bold]string[/bold] (sugar) or an [bold]object[/bold] (rich).  Every entry
-    becomes a composed "surface" rendered by the same engine that generates the
+    becomes a config file built by the same engine that generates the
     agent settings files, so a plain copy is just codec "raw" — one engine, not
     two.  Use this for a dotfile yolo doesn't know about (~/.npmrc, pi's
     models.json), or to bring a brand-new managed file into being.
@@ -1218,9 +1218,9 @@
                 persist (no sidecar); later host edits do NOT propagate.
                 [bold]Default for a source-less entry.[/bold]  To re-seed, DELETE
                 the file — the next boot recreates it, because `once` keys off the
-                destination's absence.  (`yolo config reset` does NOT re-seed it:
-                reset discards CAPTURED edits by deleting the §5 sidecars, and a
-                `once` surface has none.)
+                destination's absence.  (`yolo surface reset` does NOT re-seed it:
+                reset only throws away edits yolo saved, and a `once` file has
+                none.)
       copy      overwritten every boot; in-jail edits are discarded.  Implied
                 for a directory entry.
       capture   re-rendered every boot AND in-jail edits captured into a sidecar
@@ -1235,15 +1235,14 @@
                 diff` describes the session that just ended, not the one before
                 it.  The two folds are the same operation over the same baseline,
                 so the earlier one cannot record a key the boot render would not.
-    Note 0444 is DAC, not kernel enforcement: an agent running as root (Claude
-    YOLO does) bypasses the mode bits.  It is a strong signal and a speed bump,
+    Note: mode 0444 is only file permissions, which the kernel does not enforce
+    against root.  An agent running as root (Claude YOLO does) bypasses the mode bits.  It is a strong signal and a speed bump,
     not a sandbox — use `mounts` for a kernel-enforced read-only file.
-    Inspect what any of this produced with [bold]yolo config ls[/bold]. Its first column is
-    the canonical surface identity (`agent/surface`): pass that identity to
-    [bold]yolo config render[/bold], [bold]diff[/bold], [bold]reset[/bold], [bold]capture[/bold], or [bold]promote[/bold] to select one
-    surface; pass a bare agent to select all its surfaces. `diff` and `reset`
-    apply to CAPTURE surfaces only — they are defined over the sidecars, which
-    no other mode writes.
+    Inspect what any of this produced with [bold]yolo surface ls[/bold]. Its first column is
+    the file's identity (`agent/file`). Pass that identity to
+    [bold]yolo surface render[/bold], [bold]diff[/bold], [bold]reset[/bold], [bold]capture[/bold], or [bold]promote[/bold] to select one
+    file, or pass a bare agent to select all its files. `diff` and `reset`
+    apply only to files in capture mode, because no other mode saves edits.
 
     [bold yellow]Scope: an entry that names a `source` is read from
     ~/.config/yolo-jail/config.toml ONLY[/bold yellow] (plus that file's include_if_found
@@ -1256,8 +1255,8 @@
     your call.  The boundary is that the REPO cannot make it for you.
 
     A destination may not clobber a file yolo owns (~/.claude.json, ~/.bashrc,
-    ~/.gitconfig, the yolo-* single-file mounts) or any yolo-composed agent
-    surface (~/.claude/settings.json, ~/.config/mise/config.toml, …).
+    ~/.gitconfig, the yolo-* single-file mounts) or any agent config file
+    yolo builds (~/.claude/settings.json, ~/.config/mise/config.toml, …).
     Runtime support: podman gets everything.  "macos-user" has no bind mounts,
     so host bytes arrive by COPY into a root-owned tree the sandbox reads
     instead (since 2026-09-13).  A `source` naming a single FILE is delivered
@@ -1289,10 +1288,10 @@
       defaults = { telemetry = false, theme = "dark" }
       managed = { telemetry = false }
 
-  [bold]host_import_exclusions[/bold] (map of surface address to JSON Pointer array): Omit exact
-    object members from imported user host config bytes for the selected surface. This is a
+  [bold]host_import_exclusions[/bold] (map of config file address to JSON Pointer array): Omit exact
+    object members from imported user host config bytes for the selected config file. This is a
     user-scope-only, subtractive filter; workspace config cannot set or extend it. A target
-    must name a known object-codec surface, and a non-empty policy is allowed only when
+    must name a known object-codec config file, and a non-empty policy is allowed only when
     host_management is unset or "none". Missing members do nothing. It does not filter pack,
     default, computed, managed, captured, session-home, or yolo-rendered baseline bytes, and
     it never edits the host file. It applies on the next launch that stages and renders the
@@ -1329,15 +1328,15 @@
 
     Wrappers are generated for [bold]every[/bold] program a selected pack installs, whether
     or not that program needs any environment today.  That is deliberate: the
-    directory is an addressable launch surface, so `<wrap dir>/claude` is a path
+    directory gives each program a fixed path, so `<wrap dir>/claude` is a path
     a script or an IDE's "agent binary" setting can point at and rely on
     existing — which is also the answer whenever PATH is not consulted at all.
     An IDE or desktop launcher never reads your shell rc, so give it that full
-    path: the wrapper starts yolo by its full path too.  For a program outside
-    yolo's floor (one whose pack [bold]host_floor[/bold] leaves out, for one), that
+    path: the wrapper starts yolo by its full path too.  For a program yolo keeps
+    no copy of (one whose pack [bold]host_floor[/bold] leaves out, for one), that
     launcher also needs [bold]host_path[/bold] to name the program's folder;
-    `yolo check` says when.  Any other program a pack declares runs from the
-    floor or the launch stops, so no folder changes it.
+    `yolo check` says when.  Any other program a pack declares runs from yolo's
+    own copy or the launch stops, so no folder changes it.
     A pack that installs no program (a loophole-only pack) gets no wrapper.
 
     Enabling this makes yolo a runtime dependency of every wrapped launch: a
@@ -1373,7 +1372,7 @@
       manifest has problems     tried; `yolo pack install` retries it; for a manifest,
                                 the problems, which `yolo pack lint` re-checks), and
                                 REFUSES the launch: an incomplete pack set is never
-                                applied, and no launch runs on one, at any notch.
+                                applied, and no launch runs on one, on the host or in a jail.
       an apply would ask        renders NOTHING, prints each question (a skills or
       something                 briefing adoption, a dropped pack's retire, a missing
                                 declared dependency) and `yolo host apply --assert`
@@ -1451,7 +1450,7 @@
     write "own".
 
     Ownership is DECLARED here, never inferred from where a file happens to live.
-    The value selects the surface mode the host notch renders in:
+    The value decides how yolo writes agent config files on the host:
 
       "none"    yolo writes nothing.  `yolo host apply` REFUSES, naming this key,
                 and a wrapped launch has no render to re-check, so
@@ -1471,9 +1470,12 @@
                 `yolo config reset <agent>` is the way to discard captured edits,
                 and it works host-side under this value alone.
 
-    [bold]"assert" is RETIRED.[/bold]  It was shared ownership: yolo rewrote the keys your
-    packs declare and left the rest.  A config that still says "assert" is REFUSED,
-    with a message naming the two values left -- `yolo host apply`, a wrapped
+    [bold]"assert" is retired.[/bold]  It was shared ownership: yolo rewrote the keys your
+    packs declare and left the rest.  A config that still says "assert" is refused,
+    with a message naming the two values left.  To fix an old config, run
+    `yolo config set host_management own --user`, or
+    `yolo config unset host_management --user`.  (`--assert` is a flag of
+    `yolo host apply`, not a value of this key.)  These commands also stop on it -- `yolo host apply`, a wrapped
     `yolo host` launch, `yolo pack update` and every jail launch stop on it, and
     `yolo check` reports it.  Write "none" (or delete the key) or "own".  A home
     yolo wrote into under "assert" is left exactly as it was: nothing rewrites it
@@ -1630,8 +1632,8 @@
 
   [bold]host_floor[/bold] (boolean, or object of pack name -> boolean): Keep your agents
     installed for `yolo host`.  Default TRUE -- absent means on.
-    The HOST AGENT FLOOR is yolo's own copy of every agent CLI your selected packs
-    install, kept in ~/.local/share/yolo-jail/host-floor.  `yolo host -- <agent>`
+    yolo keeps its own copy of every agent CLI your selected packs
+    install, in ~/.local/share/yolo-jail/host-floor.  `yolo host -- <agent>`
     runs that copy by its full path, so the same agent starts whether you typed
     the command in a terminal or a Waybar widget, cron job or IDE started it with
     a PATH of its own.  It is on no PATH of yours: your shell, and any copy you
@@ -1643,26 +1645,26 @@
     the command anyway and lists what is missing.  Under
     `host_management = "own"` `yolo host apply --assert` installs them too,
     printing what it does (under "none" that apply writes nothing).  Selecting
-    the pack is the consent; nothing asks.  An npm agent runs on the floor's own
+    the pack is the consent; nothing asks.  An npm agent runs on yolo's own
     Node, the official release checked against its published checksum; an
     agent with its own installer comes from the
     machine's `yolo capture` of it: a jail's, on a Mac the macos-user sandbox
     account's, or on Linux with no container runtime one made on this machine
-    with its installer confined by Landlock.  Where the floor cannot hold an
+    with its installer confined by Landlock.  Where yolo cannot keep a copy of an
     agent -- an installer agent on a Mac before `yolo yolo-account create`, or on Linux
     with neither a container runtime nor Landlock, or a machine without the
     dynamic loader the agent needs (NixOS without nix-ld, a musl system) -- the
     launch stops, saying why and what changes it; it never runs a copy from your
     PATH instead.  An agent whose vendor publishes no build for this machine is
-    not the floor's to hold, and `yolo host` looks for it on your PATH, saying
-    so.  The floor keeps them current the way a jail does, at most once
+    not one yolo keeps a copy of, and `yolo host` looks for it on your PATH, saying
+    so.  yolo keeps them current the way a jail does, at most once
     an hour when you start one; an agent with its own installer is captured
     again once its capture is a day old, and only a newer release is installed.
     `agent_updates` freezes both the same way.
-    A pack set to false here has no floor entry: `yolo host` installs nothing for
+    A pack set to false here has no copy kept: `yolo host` installs nothing for
     it and looks for its agent on your PATH, saying so -- the way to keep using
     a copy you installed yourself.  Under "own" the next
-    `yolo host apply --assert` removes the floor's copy; under "none"
+    `yolo host apply --assert` removes yolo's copy; under "none"
     `yolo check` and the launch name the command that removes it by hand.
     USER SCOPE ONLY.  It decides which programs yolo installs on your machine, so
     a workspace value is a `yolo check` error, and is never read.
@@ -1673,9 +1675,9 @@
 
   [bold]workspace_packs[/bold] (boolean, or object of pack name -> boolean): Control which
     workspace-selected packs your machine allows.  Default: true (allow all
-    admitted workspace packs).
+    allowed workspace packs).
     A workspace config may select shipped packs by bare name when every
-    contribution in the pack (and its `needs` closure) stays inside the jail.
+    declaration in the pack (and its `needs` closure) stays inside the jail.
     This key lets you veto individual or all workspace-only packs machine-wide
     without refusing the launch (`yolo config set workspace_packs.<name> false
     --user`).  A pack you also selected in your user-scope `packs` is unaffected.
@@ -1701,7 +1703,7 @@
   [bold]host_path[/bold] (list of folders): Folders `yolo host` searches after the PATH it was
     started with.  Default: none.
     yolo looks for the programs your packs need (`rg` for the guardrails pack, a
-    pack's recipe-less `program`, an agent outside the floor -- see [bold]host_floor[/bold]) and
+    pack's recipe-less `program`, an agent yolo keeps no copy of -- see [bold]host_floor[/bold]) and
     for the command you name with `yolo host --` on the PATH it was started
     with -- it cannot know where you keep your tools any other way.  A
     terminal's PATH usually has them; a Waybar button, a cron job or a hotkey
@@ -1709,7 +1711,7 @@
     /usr/bin:/bin.  Each folder listed here is added AFTER that PATH, in the order
     written, unless it is already on it, so it fills in for a launcher that lacks
     it and never changes what your own PATH finds first.  The same folders reach
-    the agent's PATH, before yolo's floor, so the agent's own commands find them
+    the agent's PATH, before yolo's own copies, so the agent's own commands find them
     too.  With no PATH at all, yolo checks these folders alone, and the agent
     gets the usual system folders ahead of them.
     Nothing else is added: yolo guesses no folder of its own, and runs no mise
@@ -1751,13 +1753,12 @@
     not on your PATH is skipped.  The report says when your order chose the
     command, and still prints the other as the alternative.  A manager keeps
     its own release cadence, which can lag the vendor's own installer.
-    THE FLOOR: an agent your order gives to a manager on your PATH has no
-    [bold]host_floor[/bold] entry, since the floor installs the pack's own recipe;
+    AN AGENT YOLO KEEPS A COPY OF: an agent your order gives to a manager on your PATH has no
+    [bold]host_floor[/bold] entry, since yolo installs the pack's own recipe for it;
     `yolo host -- <agent>` runs the manager's copy on your PATH, saying why, and
-    under "own" the next `yolo host apply --assert` removes the floor's copy.
-    nix is the exception for now: the floor keeps an agent ranked to nix on its
-    own recipe, and `yolo check` warns, so nix supplies only what the floor does
-    not hold, such as a pack's recipe-less `program`.
+    under "own" the next `yolo host apply --assert` removes yolo's copy.
+    nix is the exception for now: yolo keeps its own copy of an agent ranked to nix,
+    and `yolo check` warns, so nix supplies only what yolo keeps no copy of, such as a pack's recipe-less `program`.
     "per_package" gives one program its own order, replacing "host" for it;
     an order naming a provisioner no selected pack has a recipe for is a
     `yolo check` error.
@@ -1776,7 +1777,7 @@
     The persistent, SILENT form of `--timing`: every span (probes, image load,
     the child window, the whole shutdown chain) is appended to
     <workspace>/.yolo/logs/host-perf.log as it happens (for `yolo host --` and `yolo host
-    apply`, to ~/.local/share/yolo-jail/logs/host-notch-perf.log, since a host
+    apply`, to a perf log under ~/.local/share/yolo-jail/logs/, since a host
     command has no workspace), and NO report is printed at
     exit -- one dim line names the file, and that is all.  Any span over a
     second still names itself on stderr the moment it ends, so a slow launch
@@ -2295,10 +2296,10 @@
     commit SHA is never re-fetched by a launch, so a pin is how to freeze a pack that
     carries host code (only an explicit `yolo pack install`/`update` follows a
     re-pointed tag).
-    [bold]A pack written for a newer yolo:[/bold] a contribution holding a kind, a `via` or a
+    [bold]A pack written for a newer yolo:[/bold] a declaration holding a kind, a `via` or a
     field this yolo does not know is left out of every launch, which prints one line naming
-    the pack, the contribution and the field; a field outside every contribution is ignored
-    and named the same way.  A `blocked-tool`, `intercept` or `autonomy` contribution only
+    the pack, the declaration and the field; a field outside every declaration is ignored
+    and named the same way.  A `blocked-tool`, `intercept` or `autonomy` declaration only
     restricts, so it is kept without the field instead.  `yolo check` warns about each one,
     `yolo host apply --assert` writes nothing while one is left out, and `yolo pack lint`
     refuses the field, so a misspelling is still caught.  `yolo features` lists what this
@@ -2321,7 +2322,7 @@
                     which is what every pack did before the key existed.
                     Also takes `platform_switches`: [{platform, surface:"agent/name",
                     pointer:"/json/pointer"}] — settings in this program's OWN config
-                    (a readsHost surface of this pack) that put the agent on a provider
+                    (a readsHost config file of this pack) that put the agent on a provider
                     platform by themselves, such as claude's
                     `/env/CLAUDE_CODE_USE_BEDROCK` in claude/settings for "aws-bedrock".
                     yolo removes one only where its own `yolo host apply` wrote it and
@@ -2405,14 +2406,14 @@
                     own updater, while a distro package pins whatever that repo has.
                     So hints matter most on a need, where yolo installs nothing.
       skills        {from (pack dir), into (~ dir)} — merged (workspace < built-in < packs < your local pack).
-                    `from` IS honored, at both notches and by wrapped-plugin discovery; it
+                    `from` IS honored, on the host and in a jail, and by wrapped-plugin discovery; it
                     defaults to skills/.  A `from` naming a dir the pack lacks delivers
                     nothing and says so; an absent CONVENTIONAL skills/ is silent.
                     Takes `agent` and `agents` on the same terms as `briefing` below: the
                     owning pack declares which agent reads a destination, and a content
                     pack addresses its tree to a name instead of a path — or names
                     neither, and it reaches every skills destination.  skills/ is ONE
-                    unit: it broadcasts unless a contribution names it, so adding a
+                    unit: it broadcasts unless a declaration names it, so adding a
                     narrower tree beside it keeps it broadcasting.  `project_dirs`, on a
                     destination, names the workspace paths its agent reads skills from
                     (".codex/skills").  A jail mirrors every such directory a repository
@@ -2430,22 +2431,22 @@
                     basenames, or such a file inside briefing/, is refused.  `from` names
                     exactly ONE file; one that is missing or blank delivers nothing (a
                     launch warns), and no other file is read in its place.  Omitted, `from`
-                    means every briefing/ file no other contribution names.
+                    means every briefing/ file no other declaration names.
                     `agent` is the IDENTITY a destination declares for itself — the
                     launcher command whose agent reads that `into`, declared by the pack
                     that OWNS the name.  A destination SOURCES NOTHING: `from` on one is
-                    refused.  `agents` is the AUDIENCE a content contribution names:
+                    refused.  `agents` is the AUDIENCE a content declaration names:
                     deliver this prose only where a matching `agent` was declared.  A
-                    contribution gives `into` OR `agents`, never both — naming who it is
+                    declaration gives `into` OR `agents`, never both — naming who it is
                     for is what makes the destination inferable, and a content pack has
                     no business naming a path it cannot keep current.  Giving NEITHER
                     means BROADCAST, with or without a manifest:
                     {"kind": "briefing"}.
-                    Each file has ONE governing contribution, so declarations only add:
+                    Each file has ONE governing declaration, so declarations only add:
                     {"from": "files/pi.md", "agents": ["pi"]} beside briefing/ delivers
-                    both.  Two content contributions naming one source are refused.
-                    `describes` lists kinds of the pack's OWN contributions the prose is
-                    about, and delivers it only where the pack's contributions of each
+                    both.  Two content declarations naming one source are refused.
+                    `describes` lists kinds of the pack's OWN declarations the prose is
+                    about, and delivers it only where the pack's declarations of each
                     apply: {"kind": "briefing", "from": "briefing/gh.md", "describes":
                     ["intercept"]} reaches every jail and no real home, since an intercept
                     does not apply at the host.
@@ -2460,7 +2461,7 @@
       files         {from, into} — an opaque tree the pack owns, bind-mounted :ro at
                     `into` in the jail.  Unlike skills/briefing, `from` is REQUIRED (a
                     file or a dir), and `into` or `agents` too: files never broadcasts.  Sole-owned: two packs claiming one `into` is a
-                    launch error naming both.  At the HOST notch it is WRITTEN into
+                    launch error naming both.  On the host it is WRITTEN into
                     your real home rather than bound: only paths yolo's ownership
                     record claims, the previous copy archived first, and a render
                     that cannot prove ownership refuses and touches nothing.
@@ -2478,51 +2479,51 @@
                     `git:` entry in the same edit, or pi loads it twice.  Its key in
                     `yolo pack status` and `yolo capture` is <pack>/<name>, <name> being
                     the last part of `into`.
-      config        {config:[surface...]} — a composed config surface (see below)
-      config-overlay {surface:"agent/name", config:{managed:{...}}, profile} — keys on a surface
+      config        {config:[file...]} — a config file yolo builds (see below)
+      config-overlay {surface:"agent/name", config:{managed:{...}}, profile} — keys in a config file
                     another pack owns.  `managed` is the ONLY body field: a contributor
                     contributes keys, so path/codec/mode/defaults are refused by name.
                     Folds in BELOW the owner's managed layer, so the owner wins a
                     conflict; `yolo config diff <agent>` says which pack set which key.
                     If no selected pack owns the target the overlay has NO EFFECT and
                     is reported by name — it never creates the file.  `profile` GATES
-                    the whole contribution on that profile being the one active for the
-                    TARGET SURFACE's agent: inactive means a clean skip (selection is
-                    the optionality), and a gated overlay naming a surface nobody owns
+                    the whole declaration on that profile being the one active for the
+                    TARGET FILE's agent: inactive means a clean skip (selection is
+                    the optionality), and a gated overlay naming a config file nobody owns
                     is reported only while its profile is selected.
       config-list   {surface:"agent/name", path:"/json/pointer", add:[entry...],
                     remove:[entry...], profile} — ENTRIES appended to, or deleted from,
-                    one array of a surface a pack owns, without copying or replacing the
+                    one array of a config file a pack owns, without copying or replacing the
                     list (a config-overlay array REPLACES).
                     `path` is an RFC 6901 JSON Pointer ("/packages"; "~1" is a "/"
                     inside a key, "~0" a "~"), never the root and never an empty step.
                     `add`, `remove` or both are required; either may be [] (a no-op),
                     and neither may hold a null.
                     Entries fold AFTER every config-overlay, pack order then declaration
-                    order, each contribution's `remove` BEFORE its `add`: `remove`
+                    order, each declaration's `remove` BEFORE its `add`: `remove`
                     deletes every element equal to one of its entries from what the
-                    layers below (and earlier contributions) produced — removing an
+                    layers below (and earlier declarations) produced — removing an
                     absent entry is a silent no-op — then existing entries keep their
                     order, then each added entry not already present, compared as
                     whole JSON values, so the same entry from two packs is written once.
-                    An entry in both verbs of one contribution ends up present.  At an
-                    rmw surface `remove` withdraws only entries a pack added; an entry
+                    An entry in both verbs of one declaration ends up present.  At an
+                    rmw file `remove` withdraws only entries a pack added; an entry
                     the file already held is the user's and stays.  `profile` gates the
-                    whole contribution as a config-overlay's does.
+                    whole declaration as a config-overlay's does.
                     A missing array starts empty (a `remove` alone creates nothing); a
-                    non-array there, or a non-object parent, refuses that surface's
+                    non-array there, or a non-object parent, refuses that file's
                     render.  Captured edits, computed and
                     managed values still replace the final array.  No owning pack
-                    selected: no effect, reported by name.  Every object surface
+                    selected: no effect, reported by name.  Every object config file
                     captures a list path per entry (stateful, rmw, computed), so an
                     in-jail edit never freezes the list; a keyless (lines/raw) target
-                    is REFUSED at launch, naming the surface and its mode.
+                    is REFUSED at launch, naming the file and its mode.
       state         {at (~ dir), scope:"workspace"|"machine", because} — persists
       reads-host    {host (~-relative file), into (/ctx dest)} — one file, :ro [gated]
       mount         {host (~-relative DIR or file), into (/ctx dest)} — :ro    [gated]
       env           {vars:{KEY:"value"}, platform|profile} — STATIC strings only; no
                     interpolation, no host reads, so it is honored for any origin.
-                    A GATE limits the whole contribution to the agents whose selection
+                    A GATE limits the whole declaration to the agents whose selection
                     satisfies it — the pack's own agent, or for a pack that installs no
                     CLI every agent: `platform` to those whose selected provider
                     declares that platform, whatever the profile is named (aws-auth's
@@ -2554,16 +2555,16 @@
                     redeliver} — which repository instruction files an agent reads
                     (AGENTS.md, CLAUDE.md, ...) and the ONE setting or flag that stops it,
                     used only while `repo_instructions` is ignore or replace.  list adds
-                    entries to an array of a surface the pack owns (`${workspace}` is
-                    the workspace path), set folds a body into a surface's managed layer,
+                    entries to an array of a config file the pack owns (`${workspace}` is
+                    the workspace path), set folds a body into a config file's managed layer,
                     launch adds flags, and redeliver hands back the briefing file a flag
                     also dropped.  An agent with no `ignore` is unsupported: its launch
                     continues and says it still reads the files.  Nothing is ever masked.
       autonomy     {autonomous:{...}, guarded:{...}} — the agent's two permission
-                    postures; the confinement notch selects one (autonomous at
-                    jail/guest, guarded at host), so a jail-bypass key never reaches
+                    postures; where the agent runs selects one (autonomous in
+                    a jail or guest, guarded on the host), so a jail-bypass key never reaches
                     your real home via `yolo host apply`.  Each posture takes
-                    {config:[surface...]} patching the managed layer of a surface THIS
+                    {config:[file...]} patching the managed layer of a config file THIS
                     pack owns, plus {launch:[{bin, flags}]}.  Either posture may be
                     empty, in both directions: a permissive-by-default tool only needs
                     `guarded`, and a pack whose autonomy is a LAUNCH FLAG ALONE only
@@ -2572,14 +2573,14 @@
                     A posture is the only place a launch flag can be declared for an
                     agent's permissions (an `instructions` flag is the one other, handed
                     only while repo_instructions ignores files), so every flag yolo
-                    injects is one some notch or your config can withhold; an injection is
+                    injects is one your config or the place the agent runs can withhold; an injection is
                     printed at the launch that makes it, with both command lines.
       profile       {name, provider} — a NAMED SELECTION OVER A PROVIDER, and that is the
                     whole body.  `name` is the selector the `profile` key or `-p <name>`
                     sets; `provider` is the `providers` entry it selects and is
                     REQUIRED — a profile without one is refused by the manifest schema.
                     Whatever ELSE a launch under that profile should deliver (env
-                    vars, config keys) is declared by the gated contributions of the
+                    vars, config keys) is declared by the gated declarations of the
                     kinds that own those channels: `env` and `config-overlay` both take
                     a `profile` field naming the profile that activates them, and `env`
                     a `platform` naming the provider service instead, which a fact of
@@ -2615,7 +2616,7 @@
                     profile's is that one when the file has it, else its bare name
                     (`profile default`, then `default`).  yolo reads it on the machine
                     it launches on and delivers the region in the first variable the
-                    agent reads, at every notch, saying so; packs/bedrock declares
+                    agent reads, wherever it runs, saying so; packs/bedrock declares
                     ~/.aws/config's
                     `region`, AWS_CONFIG_FILE and AWS_PROFILE.  Composed UNDER your
                     `providers` entries per field, so overriding one model alias, one
@@ -2632,8 +2633,8 @@
                     here: api_key_env_name is the NAME of a variable you hydrate
                     (env), and a base_url carrying userinfo is refused.  The
                     entry carries facts only — WHICH environment variable each fact
-                    lands in is stated by the agent pack's own derive.lua (its
-                    yolo.env producer), never by provider vocabulary, so a pack cannot
+                    lands in is stated by the agent pack's own derive.lua (the
+                    code that sets yolo.env), never by provider vocabulary, so a pack cannot
                     ship a credential that way either.  A
                     provider name is sole-owned — two packs shipping one is a launch
                     error.
@@ -2643,7 +2644,7 @@
                     the provider it names, any provider's, another pack's included: `add`
                     appends
                     entries (a duplicate id keeps the first writer's), `only` keeps the
-                    ids it names and drops the rest.  One verb per contribution.
+                    ids it names and drops the rest.  One verb per declaration.
                     Every `add` applies, in pack order, before every `only`, and two
                     `only`s intersect; then your own `providers.<name>.models` composes
                     over the result, so your config has the last word.  `vendor` (the
@@ -2674,7 +2675,7 @@
                     composes into that provider's table entry under `to`, exactly as if
                     the provider had declared it.  IT SAYS NOTHING ABOUT WHO RUNS IT —
                     the address may be a daemon the same pack ships (a `service`
-                    contribution beside this one, joined by `needs`), a remote gateway
+                    declaration beside this one, joined by `needs`), a remote gateway
                     you already pay for, or a proxy running on your own machine.  The
                     PAIR is sole-owned, so two selected packs converting one wire into
                     another is an error naming both; one pack may declare several pairs.
@@ -2698,8 +2699,8 @@
                     mount, one per SOCKET bind as its own read-write host-IPC class (`:ro`
                     is no boundary for an AF_UNIX socket — measured), and one per host
                     device.  `state_files` needs no claim (it stays inside yolo's own
-                    state tree).  At the host notch a credential loophole's doorway
-                    opens at `yolo host --` for the agent whose selection asks for it;
+                    state tree).  On the host a credential loophole's host-side program
+                    starts at `yolo host --` for the agent whose selection asks for it;
                     any other loophole's only client is a container, so it does not
                     apply there.
       service       {name, jail_daemon:{cmd, restart}, host_daemon:{cmd}, endpoint,
@@ -2718,8 +2719,7 @@
                     service no adapter names, and stops when that command exits; it runs
                     for a pack yolo ships or a local one (a path or file:// entry in
                     `packs`, or your local pack at ~/.config/yolo-jail/local); a fetched
-                    pack's, `git+file://` included, is refused by name
-                    (host-notch-services.md OQ-HS4, HS-D27, HS-D29).
+                    pack's, `git+file://` included, is refused by name.
       mcp           {name, bin, config:{command, args, env, requires_env, provides}} —
                     ONE MCP SERVER ENTRY composed into `mcp_servers`, which every
                     selected agent's MCP file renders in its own dialect.  `config` is
@@ -2731,7 +2731,7 @@
                     scrubbed environment.  `env` values are literal.  Your own
                     `mcp_servers.<name>` entry merges over the pack's per field, and
                     null removes it.  `bin` names the `program` the server runs, which
-                    `yolo host -- <agent>` installs into yolo's host floor beside the
+                    `yolo host -- <agent>` installs into yolo's own host copies beside the
                     agent.  The name is sole-owned: two selected packs shipping one
                     refuse a jail launch and `yolo check` (at the host the later pack
                     in `packs` holds it).  At the host only a pack yolo ships or a local
@@ -2769,7 +2769,7 @@
       directory     {at, adds_to, mode, entries} — declare an agent's home-relative
                     directory root and classify its paths (state, cache, or yours),
                     or add entries under another pack's root.
-    AT LAUNCH ONLY (`yolo host -- <program>`): at the host notch the kinds below are
+    AT LAUNCH ONLY (`yolo host -- <program>`): on the host the kinds below are
     delivered to the program yolo starts, for that process only, and `yolo host apply`
     writes no file for them: what each declares reaches an agent through its process
     (an environment, a PATH, the providers table, a child daemon), never through a
@@ -2797,18 +2797,18 @@
                     one agent paired through it, or beside the program when no adapter
                     names the service, and stops when that program exits.  A fetched
                     pack's, `git+file://` included, is refused by name.
-      loophole      a credential loophole's doorway (`jail_daemon.host_cmd`, in a pack
+      loophole      a credential loophole's host-side program (`jail_daemon.host_cmd`, in a pack
                     yolo ships or a local one: a path or file:// entry in `packs`, or your
                     local pack at ~/.config/yolo-jail/local) opens at `yolo host --
                     <program>` for the agent whose selection asks for it, once the
                     loophole is enabled, and closes when that agent exits.  A fetched
                     pack's, `git+file://` included, is refused by name.
-    AT THE HOST NOTCH THE KINDS BELOW DO NOT APPLY: neither `yolo host apply` nor `yolo
+    ON THE HOST THE KINDS BELOW DO NOT APPLY: neither `yolo host apply` nor `yolo
     host --` does anything with them, and this is where the reason lives.  The report
     names them in one line and stops, because a reason is for the person changing a
     rule and not the person meeting it; what follows is that reason, per kind, once.
     "Does not apply" means the declaration has no meaning off-container — it is never
-    a refusal of your apply, which stops nothing and writes your other surfaces
+    a refusal of your apply, which stops nothing and writes your other config files
     normally.
       intercept     an intercept layers a permission over a CLI by putting a forwarder
                     first on a JAIL's PATH.  At the host the agent runs as you and can
@@ -2822,9 +2822,9 @@
                     the host there is no wall, and the folder is already where you are.
       env           an env var `served_by` a daemon the host does not serve — a bound
                     loophole's socket path, which only a jail binds (audio's), or a
-                    loophole with no doorway — is withheld at `yolo host --`, which
+                    loophole with no host-side program — is withheld at `yolo host --`, which
                     names it: a client at the host reaches its own server instead.
-                    An env contribution marked `jail_only = true` is also withheld;
+                    An env declaration marked `jail_only = true` is also withheld;
                     omit that flag to deliver it through `yolo host` too.
       adapter       an adapter whose address its own pack's service answers, when that
                     service has no host half (`host_daemon`) or is in a fetched pack:
@@ -2836,7 +2836,7 @@
                     state that no pack should perform unprompted (the directory one would
                     replace a real directory in your own home with a symlink), so no
                     host verb runs any of them.
-      loophole      a loophole with no doorway for a notch without a jail
+      loophole      a loophole with no host-side program, where there is no jail
                     (`jail_daemon.host_cmd`) is a host daemon whose only client is a
                     container: with no jail there is no client, no --add-host, no
                     YOLO_JAIL_DAEMONS, and nothing for its endpoint file to be mounted
@@ -2871,22 +2871,22 @@
     nothing.
     NOTE (shipped behavior): two packs declaring a skills `into` at the SAME path fail
     the jail at boot.  (This note also said a jail ignored `briefing.from` and read a
-    root AGENTS.md regardless.  Both notches now resolve every pack through one
+    root AGENTS.md regardless.  The host and a jail now resolve every pack through one
     predicate, and neither reads a root AGENTS.md at all.)
     A TOML entry takes the whole pack.  The legacy `only` and `exclude` filters
     have no TOML spelling; LEGACY JSONC FORMAT describes them.
     A pack SHIPS ITS TOOLS: a file carrying the exec bit stages executable, so a skill
     can ship the script it tells an agent to run.  What a pack may NOT do is land a
     destination on the jail's PATH — that is refused in the manifest, because a name on
-    PATH comes from a `program` contribution, which owns it and discloses it.
+    PATH comes from a `program` declaration, which owns it and discloses it.
     Precedence: later entries win on same-named skills.  Within one agent, the order
     is built-in skills < pack skills < your own ~/.<agent>/skills, so a pack may
     override a yolo built-in but never a skill you wrote.
     Pack prose is appended to each briefing as plain text, one blank line between
     files and between packs (`briefing_provenance = true` labels each pack's section
-    once).  To EACH briefing unless the file's contribution named an audience: prose
+    once).  To EACH briefing unless the file's declaration named an audience: prose
     carrying `agents` reaches only the destinations whose owner declared a matching
-    `agent`, at both notches.
+    `agent`, on the host and in a jail.
     Tooling: [bold]yolo pack init|lint|ls|explain|footprint[/bold].  `lint` runs the real
     staging rules (the escaping-symlink refusal) AND validates the pack.json
     manifest (unknown kind, missing field, unknown key — every problem, not the
@@ -3019,7 +3019,7 @@
                      agent's keys reads; `default` is the alias used when a variant
                      states no model, and it is an ordinary name, not a keyword.
                      This map composes LAST, over the provider's own list and every
-                     pack's `models` contribution (added entries, or an `only`), so
+                     pack's `models` declaration (added entries, or an `only`), so
                      your aliases, additions and removals win.
                      Four names are CONVENTIONAL TIER ALIASES every provider is
                      expected to declare: `default`, `fast` (cheap and quick),
@@ -3058,8 +3058,8 @@
                      state its own price, context size or output limit.
                      Three keys are pi's alone.  `wire_id` is the id the row SENDS when
                      its `model` is a client spelling, so one provider carries one model
-                     at two windows: the rows `floor = { model = "x:floor" }` and
-                     `floor-200k = { model = "x:floor@200k", wire_id = "x:floor",
+                     at two windows: the rows `nitro = { model = "x:nitro" }` and
+                     `nitro-200k = { model = "x:nitro@200k", wire_id = "x:nitro",
                      context = 204800 }` give pi two rows, each with its own facts,
                      written with `wireId` in models.json and the model-lists file.  A
                      pi that does not read `wireId` sends the row's `model`, and every
@@ -3081,7 +3081,7 @@
                      There is no `variants` key: declare each variant as its own alias.
                      `base` names the pi CATALOG model id this
                      row INHERITS from, so a variant id such as
-                     "deepseek/deepseek-v4.1-flash:floor" keeps the catalog's thinking
+                     "deepseek/deepseek-v4.1-flash:nitro" keeps the catalog's thinking
                      levels (nulls included), inputs, limits and cost instead of
                      restating them.  `openrouter_routing` is an OBJECT sent verbatim as
                      OpenRouter's request `provider` field, e.g. { order = ["streamlake",
@@ -3107,8 +3107,8 @@
                        model = "global.moonshotai.kimi-k3"
                        vendor = "moonshotai"
                      Example (~/.config/yolo-jail/config.toml):
-                       [providers.openrouter.models.flash-floor]
-                       model = "deepseek/deepseek-v4.1-flash:floor"
+                       [providers.openrouter.models.flash-nitro]
+                       model = "deepseek/deepseek-v4.1-flash:nitro"
                        base = "deepseek/deepseek-v4.1-flash"
                        openrouter_routing = { order = ["streamlake", "morph"], allow_fallbacks = false }
       capabilities   the named jobs this provider performs for itself, e.g.
@@ -3128,7 +3128,7 @@
       variants       [providers.<name>.variants.<variant>] — your own NAMED SELECTIONS
                      over this provider; see `providers.<name>.variants` below.
     Which environment variable each fact lands in is the agent pack's decision (its
-    yolo.env producer) — this key carries facts, not bindings.
+    code that sets yolo.env) — this key carries facts, not bindings.
     Example (~/.config/yolo-jail/config.toml):
       [providers.zai]
       api_key_env_name = "ZAI_API_KEY"
@@ -3158,7 +3158,7 @@
     unless its pi reads the shared form: then models.json holds the facts once, as
     `sharedModels`, each row saying `extends` and stating only what differs, and the
     model-lists file carries the same `sharedModels` and `extends` beside full rows.  The
-    declaration is `reads_shared_models = true` on the `program` contribution whose
+    declaration is `reads_shared_models = true` on the `program` declaration whose
     `bin` is "pi" and that supplies pi's bytes: a fork's (`fork_of`, `via: "source"`),
     which replaces the base pack's, or else the pack installing pi.
     Example (~/.config/yolo-jail/config.toml):
@@ -3198,7 +3198,7 @@
     talks to.  A variant is selected as "<provider>/<variant>".  Per variant:
       model          the provider's model alias or id this variant runs.
       enforce_models true (the default) or false.
-                     Where a pack's `models` contribution narrowed the provider's list
+                     Where a pack's `models` declaration narrowed the provider's list
                      with an `only`, on means every agent that can refuse a model
                      outside the list does (claude's allowlist, opencode's whitelist,
                      pi's extension), and on `openai-codex` claude and pi refuse outside
@@ -3207,7 +3207,7 @@
       subagents      a table with `default` and `roles`: what this variant's child
                      agents run on.  `default` is the model a child that names none of
                      its own starts on, and omitted it is the parent's model.  `roles`
-                     pins one model per subagent role, e.g. { worker = "deepseek-floor" },
+                     pins one model per subagent role, e.g. { worker = "deepseek-nitro" },
                      and a role it omits keeps pi-subagents' own default.  Each value is
                      an alias or exact model id of the variant's provider, resolved the
                      way `model` is; one that does not resolve, an unknown key, or an
@@ -3283,7 +3283,7 @@
     Selecting a name nothing declares (pack-shipped or yours) refuses the launch
     rather than selecting nothing — a silently inert selector is indistinguishable
     from a working one.  A selected provider switches ON; deactivating it does not
-    write the agent's surface back — whatever a selection wrote stays, and the
+    write the agent's config file back — whatever a selection wrote stays, and the
     agent's own choice stands.
     AT THE HOST, `yolo host apply` (and a wrapped launch's automatic apply) writes
     this selection into the agents' real files too — pi's defaultProvider and
@@ -3301,7 +3301,7 @@
     at pre-flight, and passed through to a nested launch (it is one of the keys an
     inner jail inherits).
     ENFORCED: a launch that declares a capability nothing satisfies is REFUSED
-    (docs/reference/mcp-configuration.md, "The capability gate").  A capability is satisfied by a
+    (see `yolo config-ref`).  A capability is satisfied by a
     declaration — `providers.<name>.capabilities` naming it, an `mcp_servers.<name>`
     entry whose "provides" is it, or a SELECTED agent whose pack declares it for the
     source that agent runs on: its own login when no provider is active for it
@@ -3441,7 +3441,7 @@
     /home/agent, /ctx, …) is left out and named, and `requires_env` is asked of the
     environment `yolo host env --agent <agent>` composes for each agent.  To give one
     host agent a server the others should not get, add a `config-overlay` for that
-    agent's surface to your local pack (~/.config/yolo-jail/local/pack.json).
+    agent's config file to your local pack (~/.config/yolo-jail/local/pack.json).
     Example (~/.config/yolo-jail/config.toml):
       [mcp_servers.cerebras-mcp]
       command = "npx"
@@ -3563,7 +3563,7 @@
     Apple Container runtime (no device passthrough).  Skipped with a warn
     when /dev/kvm is absent on a Linux host.
     [yellow]Security note:[/yellow] /dev/kvm is a kernel hypervisor interface.
-    The attack surface is narrow — historical CVEs have mostly been
+    The exposure is narrow — historical CVEs have mostly been
     guest-to-host escape bugs requiring attacker code in a KVM guest —
     but it is strictly larger than no-kvm.  Leave this off unless you
     actually need nested virtualization.
@@ -3589,7 +3589,7 @@
       not be able to authorise deleting your programs; a workspace-scoped `programs`
       is a validation error, not a silent no-op.
       Every backend: on macos-user the launch hands the switch to the sandbox's
-      bootstrap, which runs the same boot catalog (notch-convergence.md NC-D71).
+      bootstrap, which runs the same boot catalog.
       Not yet run on a Mac.
     • [bold]overrides[/bold] (table, keyed by program name, [bold]default none[/bold]): Build one
       program from a checkout you are developing, in place of its pack's own source. The

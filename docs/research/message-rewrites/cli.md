@@ -1,5 +1,12 @@
 # Message rewrites: CLI commands
 
+**Status: applied (2026-12-05).** Every pattern and entry below was applied to `internal/cli` in the moved style
+([`S1`–`S13`](../../reference/plain-language-principle.md#message-shape)), except where the text no longer exists or
+the string is not shown to a reader: a design id that survives only in a code comment, a machine-readable field
+name such as the `surface` JSON tag, and the hidden `yolo internal capture-materialize` command name. Where an After
+conflicted with the moved rules, the rules won. `config_ref.txt` now leads with TOML. The messages printed by
+`internal/render` (`NotchUnbuilt`) and by `internal/cli/run` and `internal/cli/check` belong to the other sweep parts.
+
 Scope: the non-test `.go` files directly in `internal/cli/` (185 files), plus the embedded `internal/cli/config_ref.txt`. The `internal/cli/run` and `internal/cli/check` packages are not covered here.
 
 Messages read: about 2,300 output sites were scanned as one-line excerpts. About 1,050 of them were read in full, with the code around them, over two passes. The second pass covered the patched-fork, preparation and capture files, the `yolo host apply` report, every structured report field (`Headline`, `Detail`, `Remedy`, `NoRemedy`, `Reason`, `Note`; 87 sites), every `*Usage` constant, and `config_ref.txt`. Rewrites proposed: about 85, plus 15 patterns that cover about 230 more sites. All counts are approximate.

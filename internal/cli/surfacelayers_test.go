@@ -152,7 +152,7 @@ func TestConfigRenderExplainNamesTheComputedLayerItOmits(t *testing.T) {
 	}
 	// pi/subagents-mcp is written only while pi-subagents is in pi's packages (AM-R2), and
 	// the preview shows it unconditionally, so it must say which condition it assumed.
-	if !strings.Contains(got, "written only while pi/settings /packages has an entry matching") {
+	if !strings.Contains(got, "only while pi/settings /packages has an entry matching") {
 		t.Errorf("the preview of pi/subagents-mcp does not name its whenListed condition:\n%s", got)
 	}
 }

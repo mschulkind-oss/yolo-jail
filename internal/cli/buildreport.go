@@ -66,15 +66,15 @@ import (
 // itself, so its network is the Mac's own, whatever jail, if any, launched it.
 func sealDisclosure(rt string) string {
 	if slices.Contains(paths.NativeRuntimes, rt) {
-		return "sealed: no credential, no host file, no env_sources, and this Mac's own network, " +
+		return "isolated: no credential, no host file, no env_sources, and this Mac's own network, " +
 			"so what this Mac reaches, the build reaches"
 	}
 	if sealSharesNetwork(rt) {
-		return "sealed: no credential, no host file, no env_sources, and the network of the jail it is launched " +
+		return "isolated: no credential, no host file, no env_sources, and the network of the jail it is launched " +
 			"from, never a bridge of its own (a jail nested in a jail shares its network), so what that jail " +
 			"reaches, the build reaches"
 	}
-	return "sealed: no credential, no host file, no env_sources, and a bridged network, never the host's"
+	return "isolated: no credential, no host file, no env_sources, and a bridged network, never the host's"
 }
 
 // sealSharesNetwork is run.SealedBuildSharesLauncherNetwork: a var so a test states either answer.

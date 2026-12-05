@@ -100,7 +100,7 @@ func TestARenderErrorIsJudgedByItsPackAndAnUnattributedOneRefuses(t *testing.T) 
 			if got := hostApplyGate(&errw, nil, c.bin); got != c.wantLaunch {
 				t.Errorf("launch=%v, want %v:\n%s", got, c.wantLaunch, errw.String())
 			}
-			if c.wantLaunch && !strings.Contains(errw.String(), "pi failed to render: boom") {
+			if c.wantLaunch && !strings.Contains(errw.String(), "yolo could not write the config from pi: boom") {
 				t.Errorf("the unrelated failure was not reported:\n%s", errw.String())
 			}
 		})

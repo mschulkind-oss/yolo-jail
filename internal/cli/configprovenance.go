@@ -268,8 +268,9 @@ func surfaceProvenance(t configTarget, s manifest.Surface) (winners map[string]s
 		// by-design absences below. Under any contract but `own` the apply refuses, so the
 		// remedy is the key rather than a command that would refuse (OQ-CO14).
 		if t.ownership != render.OwnershipOwn {
-			return nil, notch.String(), "yolo has not rendered it into this home, and under " +
-				"`host_management` \"none\" it does not; set \"own\" and run `yolo host apply --assert`"
+			return nil, notch.String(), "yolo has not rendered it into this home, and with " +
+				"`host_management` \"none\" it never does. Run `yolo config set host_management own --user`, " +
+				"then `yolo host apply --assert`"
 		}
 		return nil, notch.String(), "no `yolo host apply --assert` has rendered it yet"
 	case render.KindJail:
@@ -277,11 +278,11 @@ func surfaceProvenance(t configTarget, s manifest.Surface) (winners map[string]s
 			return w, notch.String(), ""
 		}
 		if s.ResolvedMode() == manifest.ModeRMW || s.ResolvedMode() == manifest.ModeComputed {
-			return nil, notch.String(), "this surface's mode keeps no provenance sidecar"
+			return nil, notch.String(), "yolo keeps no record of the winning layer for a file in this mode"
 		}
 		return nil, notch.String(), "not rendered in this workspace yet"
 	default:
-		return nil, notch.String(), "no provenance record location is stated for this confinement level"
+		return nil, notch.String(), "yolo does not know where it keeps that record here"
 	}
 }
 
@@ -337,6 +338,14 @@ func retiredKeys(winners map[string]string) map[string]string {
 // writeOverlayContributions prints the R3 provenance section: per surface, which packs
 // contribute and what became of each contributed key, plus any key yolo wrote for a pack
 // that is no longer configured.
+// provenancePlace says where a provenance record was measured, from render.Kind.String().
+func provenancePlace(label string) string {
+	if label == render.KindHost.String() {
+		return "on the host"
+	}
+	return "in a jail"
+}
+
 func writeOverlayContributions(pr richtext.Printer, rows []overlayContribution) {
 	if len(rows) == 0 {
 		return
@@ -368,9 +377,9 @@ func writeOverlayContributions(pr richtext.Printer, rows []overlayContribution) 
 			// The remedy is the user's to take, since yolo left the value working rather than
 			// reaching into a file it does not own.
 			pr.Printf("  [magenta]%s[/magenta]  [yellow]written by a past apply for %s, which no "+
-				"longer asserts it[/yellow] [dim](%s notch — the value is still in the file and "+
-				"still in effect; nothing re-asserts it, so delete the key to drop it)[/dim]",
-				k, row.Retired[k], row.Notch)
+				"longer asserts it[/yellow] [dim](%s. The value is still in the file and "+
+				"still in effect. Nothing sets it again, so delete the key to drop it.)[/dim]",
+				k, row.Retired[k], provenancePlace(row.Notch))
 		}
 		for _, k := range sortedStrings(row.Keys) {
 			pack := row.Keys[k]
@@ -381,26 +390,26 @@ func writeOverlayContributions(pr richtext.Printer, rows []overlayContribution) 
 				// from the declarations — that inference is what made this command print
 				// "contributed by X but managed won" for a key no `managed` layer even
 				// declared, which reads as a confident wrong answer rather than an unknown.
-				pr.Printf("  [magenta]%s[/magenta]  [dim]contributed by %s (winner not measured at "+
-					"the %s notch — %s)[/dim]", k, pack, row.Notch, row.NoRecordReason)
+				pr.Printf("  [magenta]%s[/magenta]  [dim]contributed by %s (yolo has not measured which layer won "+
+					"%s, because %s)[/dim]", k, pack, provenancePlace(row.Notch), row.NoRecordReason)
 			case !recorded:
 				// The surface DID render and the record does not mention this key. Measured,
 				// and it means the key never made it into the file: the only way a
 				// contributed key is unattributed is a tombstone deleting it. Reported as a
 				// measurement, not as a loss to some layer.
 				pr.Printf("  [magenta]%s[/magenta]  [yellow]contributed by %s but the key is not in "+
-					"the rendered file[/yellow] [dim](%s notch — deleted by a tombstone)[/dim]",
-					k, pack, row.Notch)
+					"the rendered file[/yellow] [dim](measured %s. A tombstone deleted it)[/dim]",
+					k, pack, provenancePlace(row.Notch))
 			case winner == agentcfg.OverlayLayer(pack):
-				pr.Printf("  [magenta]%s[/magenta]  [green]set by %s[/green] [dim](won the key at the "+
-					"%s notch)[/dim]", k, pack, row.Notch)
+				pr.Printf("  [magenta]%s[/magenta]  [green]set by %s[/green] [dim](won the key, "+
+					"measured %s)[/dim]", k, pack, provenancePlace(row.Notch))
 			default:
 				// The load-bearing line: the overlay folded in and LOST. Naming the layer
 				// that beat it is what turns "my key did nothing" into an actionable fact —
 				// and it is only worth printing because the layer is now MEASURED from the
 				// render's own record rather than guessed from what the packs declare.
 				pr.Printf("  [magenta]%s[/magenta]  [yellow]contributed by %s but %s won[/yellow] "+
-					"[dim](measured at the %s notch)[/dim]", k, pack, winner, row.Notch)
+					"[dim](measured %s)[/dim]", k, pack, winner, provenancePlace(row.Notch))
 			}
 		}
 		for _, l := range row.Lists {

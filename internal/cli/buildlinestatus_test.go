@@ -82,7 +82,7 @@ func TestAMacosUserBuildSaysItsLinesOwnStatus(t *testing.T) {
 	// is launched from no jail. Red with buildFork's disclosure asked of "" rather than the build's
 	// runtime, or sealDisclosure's macos-user case deleted.
 	said := out.String() + errw.String()
-	if !strings.Contains(said, "sealed: no credential, no host file, no env_sources, and this Mac's own network") ||
+	if !strings.Contains(said, "isolated: no credential, no host file, no env_sources, and this Mac's own network") ||
 		strings.Contains(said, "launched from") || strings.Contains(said, "bridged") {
 		t.Errorf("a macos-user build's disclosure does not name the Mac's own network:\n%s", said)
 	}

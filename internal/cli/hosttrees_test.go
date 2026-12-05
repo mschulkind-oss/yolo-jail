@@ -338,8 +338,10 @@ func TestAHostLaunchLinksTheTreeItBuiltWhenTheRenderCheckOverruns(t *testing.T) 
 	report := errw.String()
 	for _, w := range []string{
 		"yolo host: linked ~/.tool/ext/tool-ext to the build of extension treepack/tool-ext that tool loads",
-		"could not check whether the rest of your host render is up to date (the check did not finish within 10ms; " +
-			"it starts once tool's patched extensions are checked and built) — launching tool anyway; `yolo host apply` renders it now.",
+		"could not check whether the rest of your agent config files are up to date",
+		"the check did not finish within 10ms",
+		"Launching tool anyway",
+		"`yolo host apply`",
 	} {
 		if !strings.Contains(report, w) {
 			t.Errorf("the launch does not say %q:\n%s", w, report)
@@ -474,7 +476,7 @@ func TestAnApplyThatDropsTheExtensionRetainsItsHostCopies(t *testing.T) {
 	if _, err := os.Lstat(fx.link()); err == nil {
 		t.Fatalf("the dropped pack's link was not retired:\n%s", out.String())
 	}
-	if !isDir(filepath.Dir(target)) || !strings.Contains(out.String(), "retained 1 historical patched-extension host generation(s)") ||
+	if !isDir(filepath.Dir(target)) || !strings.Contains(out.String(), "kept 1 older patched-extension build(s)") ||
 		!strings.Contains(out.String(), "running host session may still read these bytes") {
 		t.Errorf("the dropped extension's historical bytes or retention disclosure are missing:\n%s", out.String())
 	}
@@ -525,7 +527,7 @@ func TestAHostAdvancesLinesNameTheHost(t *testing.T) {
 	if strings.Contains(out, "this jail") {
 		t.Errorf("a host advance's lines name a jail:\n%s", out)
 	}
-	for _, w := range []string{"a Ctrl-C keeps the host on the good build", "the advance was interrupted — the host keeps " +
+	for _, w := range []string{"a Ctrl-C keeps the host on the good build", "the update was interrupted — the host keeps " +
 		"the good build", "the next `yolo host apply --assert` tries again"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("the host advance lacks %q:\n%s", w, out)
@@ -732,7 +734,7 @@ func TestHostOwnerTreeRegistrationLeavesJailAndForkSubscriptionsActive(t *testin
 			t.Errorf("host owner registration revoked unrelated jail/fork subscription %s: %+v", key, state)
 		}
 	}
-	if got := strings.Count(hostReport.String(), "using admitted build"); got != 1 {
+	if got := strings.Count(hostReport.String(), "using the last good build"); got != 1 {
 		t.Errorf("host -- tool did not consume exactly its declared owner's admitted tree: %d lines\n%s", got, hostReport.String())
 	}
 }
@@ -867,7 +869,7 @@ func TestAHostLaunchQueuesAndConsumesItsOwnersTrees(t *testing.T) {
 	fx.setNow(fx.now.Add(2 * time.Hour))
 	errw.Reset()
 	advanceHostTrees(&errw, false, "tool", nil)
-	if len(fx.builds) != 1 || !strings.Contains(errw.String(), "using admitted build") {
+	if len(fx.builds) != 1 || !strings.Contains(errw.String(), "using the last good build") {
 		t.Errorf("the next-launch host call refreshed in foreground: builds=%d\n%s", len(fx.builds), errw.String())
 	}
 	after := patchedRecordOf(t, treeKeyCLI)

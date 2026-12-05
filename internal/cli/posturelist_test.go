@@ -78,7 +78,7 @@ func TestHostApplyAssertWritesAGuardedPostureList(t *testing.T) {
 
 // THE NOTCH LINE COUNTS A POSTURE LIST AS A FOLD (NS-D2). No pack here has a guarded config
 // patch — the owner declares no autonomy at all — so before posture lists counted, this pack
-// set printed "no selected pack's guarded posture patches a config surface here" above a
+// set printed "no selected pack's guarded posture patches a config file here" above a
 // surface that was about to receive the posture's entry.
 func TestHostApplyNotchLineCountsAPostureListAsAFold(t *testing.T) {
 	t.Setenv("YOLO_VERBOSE", "1") // the fold clause is the --verbose line's (printNotchFacts)
@@ -102,7 +102,7 @@ func TestHostApplyNotchLineCountsAPostureListAsAFold(t *testing.T) {
 	}
 
 	_, report := surveyApply(t)
-	if !strings.Contains(report, "folded into the config surfaces below") {
+	if !strings.Contains(report, "folded into the config files below") {
 		t.Errorf("the guarded posture's list lands in acme/settings below, and the notch line "+
 			"says nothing folds:\n%s", report)
 	}
@@ -111,7 +111,7 @@ func TestHostApplyNotchLineCountsAPostureListAsAFold(t *testing.T) {
 // …AND ONLY A POSTURE LIST THE COLLECTOR PLACED (NS-D12). The motivating pack without `pi`: its
 // guarded list names a surface nothing selected owns, so the line above it says "no effect",
 // and no surface is listed below. Counting the declaration rather than the placement printed
-// "folded into the config surfaces below" directly under that orphan line.
+// "folded into the config files below" directly under that orphan line.
 func TestHostApplyNotchLineDoesNotCountAnOrphanedPostureList(t *testing.T) {
 	t.Setenv("YOLO_VERBOSE", "1") // the fold clause is the --verbose line's (printNotchFacts)
 	home := t.TempDir()
@@ -128,10 +128,10 @@ func TestHostApplyNotchLineDoesNotCountAnOrphanedPostureList(t *testing.T) {
 	if !hasLine(report, "autonomy", "no effect", "pi/settings", "pack matt") {
 		t.Fatalf("fixture bug: the posture list is not reported as an orphan:\n%s", report)
 	}
-	if strings.Contains(report, "folded into the config surfaces below") {
+	if strings.Contains(report, "folded into the config files below") {
 		t.Errorf("the notch line promises a fold for a posture list that has no owner:\n%s", report)
 	}
-	if !strings.Contains(report, "no selected pack's guarded posture patches a config surface here") {
+	if !strings.Contains(report, "no selected pack's guarded posture patches a config file here") {
 		t.Errorf("the notch line does not say nothing folds:\n%s", report)
 	}
 }

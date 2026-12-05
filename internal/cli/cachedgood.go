@@ -84,8 +84,8 @@ func runCachedGoodFork(f packload.Fork, req run.ForkBuildRequest, out io.Writer)
 	if delivery.Key == "" {
 		return cachedGoodRefusal(f, record, req, out, "the selected Good entry was not handed")
 	}
-	fmt.Fprintf(out, "Cached good: %s at %s (%s, series %s, entry %s); this old build does not contain current edits or the current failure's output; this launch skips its advance.\n",
-		f.Key(), goodCommitLabel(good), good.Commit, good.Series, delivery.Key)
+	fmt.Fprintf(out, "Using the last good build of %s, from %s (%s). It does not include your newest patches or the current failure's output. This launch does not try to rebuild.\n",
+		f.Key(), goodCommitLabel(good), good.Commit)
 	writeCachedGoodFailure(out, f, record, req.Workspace)
 	writeCachedGoodPatchFailure(out, f, record, delivery.Key)
 	return delivery
@@ -211,7 +211,7 @@ func writeCachedGoodPatchFailure(w io.Writer, f packload.Fork, record *packsrc.C
 	if target == "" {
 		target = pf.Target.Commit
 	}
-	fmt.Fprintf(w, "Current typed patch failure remains recorded at upstream %s (%s), member %s; this cached build predates it.\n",
+	fmt.Fprintf(w, "The current patch failure at upstream %s (%s), member %s, is still recorded. This saved build is older than it.\n",
 		target, pf.Target.Commit, printableFailureText(pf.Member))
 	if pf.Kind == "conflict" && len(pf.Paths) > 0 {
 		fmt.Fprintf(w, "  Conflict: %s\n", printableFailureText(strings.Join(pf.Paths, ", ")))
@@ -298,7 +298,7 @@ func cachedGoodHome(m *capture.Manifest, platform string) string {
 	home := filepath.Clean(m.Home)
 	switch {
 	case m.Home == "" || !filepath.IsAbs(home) || home == string(filepath.Separator):
-		return fmt.Sprintf("the recorded Good entry's capture home %q is not one a materialize can move it from", m.Home)
+		return fmt.Sprintf("the recorded Good entry's capture home %q is not a location yolo can move it from", m.Home)
 	case !m.Relocatable:
 		why := "the recorded Good entry cannot move from its build's home " + m.Home + " into the sandbox account's home"
 		if len(m.NotRelocatable) > 0 {
@@ -362,12 +362,12 @@ func validateCachedGood(f packload.Fork, platform string, good *packsrc.GoodBuil
 		return nil, nil, fmt.Sprintf("recorded Good entry %s no longer matches its content address", key)
 	}
 	receiptsPath := capture.ReceiptsPath(entry.Root)
-	if why := requireRegularFile(receiptsPath, "build receipts"); why != "" {
+	if why := requireRegularFile(receiptsPath, "build records"); why != "" {
 		return nil, nil, why
 	}
 	receipts, err := entrypoint.ReadBuildReceipts(receiptsPath)
 	if err != nil {
-		return nil, nil, fmt.Sprintf("cannot read the recorded Good entry's build receipts (%v)", err)
+		return nil, nil, fmt.Sprintf("cannot read the recorded good build's records (%v)", err)
 	}
 	if manifestOtherPlatform && !slices.ContainsFunc(receipts, func(r entrypoint.BuildReceipt) bool {
 		return r.Act == entrypoint.ReceiptActRecord && r.Key == key && r.Platform == platform
@@ -729,7 +729,7 @@ func writeCachedGoodFailure(w io.Writer, f packload.Fork, record *packsrc.CheckR
 	}
 	if latest == nil {
 		if record.ApplyErrAtLastCheck() == nil && currentCachedGoodPatchFailure(f, record) == nil {
-			fmt.Fprintln(w, "No current failure is recorded; this is operator-requested prior-good selection.")
+			fmt.Fprintln(w, "No current failure is recorded. You asked for the previous good build.")
 		}
 		return
 	}

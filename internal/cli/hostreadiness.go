@@ -156,7 +156,7 @@ func hostFreshProgramPreparation(packs []*packload.Pack, cmd0 string, errw io.Wr
 				continue
 			}
 			if !freshFloorRoute(p) {
-				fmt.Fprintf(errw, "yolo host --update: %s in pack %s has no supported fresh installer route — preserve its current owner and run without --update, or select a supported pack declaration\n", p.Bin(), p.Pack)
+				fmt.Fprintf(errw, "yolo host --update: yolo cannot update %s (from pack %s) itself. Run the command without --update to use the copy you have, or update the pack.\n", p.Bin(), p.Pack)
 				rc = 1
 				return
 			}
@@ -335,7 +335,7 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 		}
 		if !seenPack[f.pack] {
 			seenPack[f.pack] = true
-			leaveOut = append(leaveOut, "`"+config.HostFloorLeaveOutCommand(f.pack)+"`")
+			leaveOut = append(leaveOut, f.pack)
 		}
 	}
 	if os.Getenv(paths.AllowMissingProgramsEnv) != "" && !patchFailure && !updateFailure {
@@ -357,12 +357,13 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 	}
 	// REFUSAL, not a warning, in the jail's words: a launch without a program its own config
 	// selected is not the environment that config promised.
-	ways := "      Fix what each line names (an install needs the network), or drop the pack from your packs list.\n"
-	if len(leaveOut) > 0 {
-		ways = "      Fix what each line names (an install needs the network), drop the pack from your packs list, or\n" +
-			"      leave it out of yolo's floor with " + strings.Join(leaveOut, " and ") + ".\n"
+	ways := "      Fix what each line says (installs need the network).\n"
+	for _, pack := range leaveOut {
+		ways += "      Or remove the pack:\n          yolo pack remove " + shquote.Quote(pack) + "\n" +
+			"      Or let yolo skip installing it on the host:\n          " +
+			config.HostFloorLeaveOutCommand(pack) + "\n"
 	}
-	fmt.Fprintf(errw, "yolo host: REFUSING to launch: a program a selected pack declares could not be installed.\n%s%s"+
+	fmt.Fprintf(errw, "yolo host: refusing to launch: yolo could not install a program that one of your packs needs.\n%s%s"+
 		"      To launch without it:\n"+
 		"          %s=1 yolo host -- %s\n", list.String(), ways,
 		paths.AllowMissingProgramsEnv, shquote.Join(cmd))

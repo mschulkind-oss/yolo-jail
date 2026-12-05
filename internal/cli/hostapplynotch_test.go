@@ -218,7 +218,7 @@ func TestHostApplyDecidesAServiceAndItsPointerByTheHostHalf(t *testing.T) {
 		switch {
 		case strings.Contains(l, "at launch only —"):
 			launchLine = l
-		case strings.Contains(l, "at the host notch:"):
+		case strings.Contains(l, "on the host:"):
 			notApplyLine = l
 		}
 	}
@@ -287,7 +287,7 @@ func TestHostApplyDecidesAnAdapterByTheServiceThatAnswersIt(t *testing.T) {
 		switch {
 		case strings.Contains(l, "at launch only —"):
 			launchLine = l
-		case strings.Contains(l, "at the host notch:"):
+		case strings.Contains(l, "on the host:"):
 			notApplyLine = l
 		}
 	}
@@ -359,8 +359,8 @@ func TestHostApplyNamesTheAutonomyPostureOnce(t *testing.T) {
 func notchKindLines(report string) []string {
 	var out []string
 	for _, l := range strings.Split(report, "\n") {
-		if strings.Contains(l, "do not apply at the host notch") ||
-			strings.Contains(l, "does not apply at the host notch") ||
+		if strings.Contains(l, "do not apply on the host") ||
+			strings.Contains(l, "does not apply on the host") ||
 			strings.Contains(l, "does not apply at the host:") {
 			out = append(out, l)
 		}
@@ -430,7 +430,7 @@ func notchGroupsInConfig(t *testing.T) (map[hostNotchOutcome][]packdecl.Kind, in
 
 // THE AUTONOMY LINE MUST NOT PROMISE A FOLD THAT DOES NOT HAPPEN.
 //
-// The line ends "folded into the config surfaces below", and `f.Autonomy` was "any pack
+// The line ends "folded into the config files below", and `f.Autonomy` was "any pack
 // declares the kind" — the same answer for a pack whose GUARDED posture patches a settings key
 // and for one that has no guarded posture at all. copilot is the second kind and became so on
 // the day `--yolo` moved under `kind: "autonomy"`: its autonomy is a launch flag, a flag has no
@@ -465,7 +465,7 @@ func TestHostApplyAutonomyLineDoesNotPromiseAnAbsentFold(t *testing.T) {
 		t.Errorf("the posture is still the answer to the question this command exists for, so "+
 			"the line must print:\n%s", report)
 	}
-	if strings.Contains(report, "folded into the config surfaces below") {
+	if strings.Contains(report, "folded into the config files below") {
 		t.Errorf("no pack's guarded posture patches a surface in this run, so the report points "+
 			"at surfaces that carry no patch:\n%s", report)
 	}
@@ -478,7 +478,7 @@ func TestHostApplyAutonomyLineNamesTheFoldWhenThereIsOne(t *testing.T) {
 	t.Setenv("YOLO_VERBOSE", "1") // where the fold goes is the --verbose line's (printNotchFacts)
 	_, report := surveyApply(t)
 
-	if !strings.Contains(report, "folded into the config surfaces below") {
+	if !strings.Contains(report, "folded into the config files below") {
 		t.Errorf("claude, codex, agy, opencode and pi all patch a settings key in their guarded "+
 			"posture, so the fold is real and the line must say where it went:\n%s", report)
 	}
@@ -497,15 +497,15 @@ func TestHostApplyTierOneFactsAreOneLineByDefault(t *testing.T) {
 	if n := strings.Count(report, "guarded posture"); n != 1 {
 		t.Errorf("the posture is stated %d times:\n%s", n, report)
 	}
-	for _, verboseOnly := range []string{"`yolo config-ref` says why", "folded into the config surfaces below",
-		"inert at this notch"} {
+	for _, verboseOnly := range []string{"`yolo config-ref` says why", "folded into the config files below",
+		"inert on the host"} {
 		if strings.Contains(report, verboseOnly) {
 			t.Errorf("the default view prints %q, which is --verbose's:\n%s", verboseOnly, report)
 		}
 	}
 	t.Setenv("YOLO_VERBOSE", "1")
 	_, verbose := surveyApply(t)
-	for _, want := range []string{"`yolo config-ref` says why", "folded into the config surfaces below"} {
+	for _, want := range []string{"`yolo config-ref` says why", "folded into the config files below"} {
 		if !strings.Contains(verbose, want) {
 			t.Errorf("--verbose lost %q:\n%s", want, verbose)
 		}

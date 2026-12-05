@@ -134,7 +134,7 @@ func refuseHostCommandLaunch(errw io.Writer) bool {
 		return false
 	}
 	if loadErr != nil {
-		fmt.Fprintf(errw, "yolo host: refusing to launch: host command launches require `host_management: \"own\"`; %s No command was started and yolo provided no host launch assistance.\n",
+		fmt.Fprintf(errw, "yolo host: refusing to launch: yolo only launches agents on the host when you let it manage your agents' host config. %s yolo did not start the command.\n",
 			config.HostManagementUnreadable(loadErr))
 		return true
 	}
@@ -142,8 +142,9 @@ func refuseHostCommandLaunch(errw io.Writer) bool {
 	if declared {
 		state = "is \"none\" in " + paths.UserConfigDisplayPath()
 	}
-	fmt.Fprintf(errw, "yolo host: refusing to launch: host command launches require `host_management: \"own\"`; `host_management` %s. No command was started and yolo provided no host launch assistance.\n"+
-		"To opt in, run `%s`. Separate host configuration and inspection commands use their own rules; `yolo host env` and `yolo host wrappers status` are not subject to this launch gate.\n",
+	fmt.Fprintf(errw, "yolo host: refusing to launch: yolo only launches agents on the host when you let it manage your agents' host config, and `host_management` %s. yolo did not start the command.\n"+
+		"To let yolo manage it, run:\n    %s\n"+
+		"`yolo host env` and `yolo host wrappers status` work without this.\n",
 		state, config.HostManagementOwnCommand)
 	return true
 }

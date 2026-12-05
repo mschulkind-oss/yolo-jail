@@ -26,9 +26,10 @@ const requestUsage = `usage: yolo request <source> <capability> [resource] [--dr
        yolo request github <table>.<cell> [--ask] [--local]
        yolo request <pack> <kind> [value...] [--dry-run]
 
-Request a broker capability, or a grant kind a loophole pack declares, in this project's config,
-run ` + "`yolo check`" + `, and name the host step that approves it (` + "`yolo config apply`" + `). A
-request your user config does not allow on request is reported and skipped, never an error.
+Ask, in this project's config, for a host feature this project needs, such as pushing a
+branch or opening PRs. yolo then runs ` + "`yolo check`" + `. The human approves the request on the
+host with ` + "`yolo config apply`" + `. If your user config does not let projects ask for that
+feature, yolo says so and the project runs without it.
 
 Examples:
   yolo request git push main            a branch the jail may push
@@ -102,7 +103,7 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 
 	brokers, packSettings, err := allowSelectedBrokers()
 	if err != nil {
-		fmt.Fprintf(errw, "yolo request: cannot read what the selected packs declare: %v\n"+
+		fmt.Fprintf(errw, "yolo request: yolo could not read what your selected packs declare (%v).\n"+
 			"  Run `yolo check` to see which pack is broken.\n", err)
 		return 1
 	}
@@ -156,7 +157,7 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 		if brokerscope.ValidRepo(resource) {
 			repo = resource
 		}
-		fmt.Fprintf(errw, "yolo request: %s repos is retired; a repository is a named table now, so declare it with:\n"+
+		fmt.Fprintf(errw, "yolo request: %s repos is retired, because a repository is a named table now. Declare it with:\n"+
 			"  yolo request repos <alias> %s/%s\n", source, decl.Brokered.RemoteHost, repo)
 		return 1
 	}
@@ -290,10 +291,10 @@ func requestApprovalLine(skipped bool) string {
 		return "Approving this project's change with `yolo config apply` does not turn it on until it is allowed. " +
 			"Run in this workspace on the host, the `yolo allow` command above allows it and then offers the change for approval."
 	}
-	return "It is approved on the host: the human runs `yolo config apply` there, in this workspace, and answers y."
+	return "To approve it, the human runs `yolo config apply` on the host, in this workspace, and answers y."
 }
 
-// reportRequestSkipped says a written request is outside the user's ceiling, so the project runs
+// reportRequestSkipped says a written request is outside what the user config allows, so the project runs
 // without it, and names the command that allows it.
 func reportRequestSkipped(out io.Writer, source, capability, description string) {
 	allowArgv := []string{"yolo", "allow", source, "on_request", capability}
@@ -373,7 +374,7 @@ func requestLoopholeKind(workspace string, decl config.LoopholeGrantDeclaration,
 func requestAppendValues(workspace, key string, values []string, dryRun bool, out, errw io.Writer) int {
 	path, err := parseConfigEditKey(key)
 	if err != nil {
-		fmt.Fprintf(errw, "invalid config key: %v\n", err)
+		fmt.Fprintf(errw, "yolo request: invalid key: %v. Run `yolo config-ref` to list the keys.\n", err)
 		return 2
 	}
 	project := config.EditTargetChoice{Kind: config.EditTargetProject}
@@ -417,7 +418,7 @@ func requestAppendValues(workspace, key string, values []string, dryRun bool, ou
 		return 0
 	}
 	if rc := runConfigPostWriteCheck(workspace, out, errw); rc != 0 {
-		fmt.Fprintln(errw, "The config file was written, but the post-write check did not pass; follow its findings before continuing.")
+		fmt.Fprintln(errw, "yolo wrote the config file, but `yolo check` found problems in it. Fix what the check reports above before you launch.")
 		return rc
 	}
 	return 0

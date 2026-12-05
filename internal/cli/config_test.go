@@ -152,8 +152,8 @@ func TestSurfaceRenderMisuse(t *testing.T) {
 	}{
 		{[]string{"bogus"}, 2, "unknown subcommand"},
 		{[]string{"render"}, 2, "needs an agent"},
-		{[]string{"render", "nonesuch"}, 1, "no surfaces for agent"},
-		{[]string{"render", "pi/nonesuch"}, 1, "no surface"},
+		{[]string{"render", "nonesuch"}, 1, "manages no config files for agent"},
+		{[]string{"render", "pi/nonesuch"}, 1, "does not manage a config file named"},
 		{[]string{"render", "pi", "--bogus"}, 2, "unknown flag"},
 	}
 	for _, c := range cases {
@@ -184,9 +184,9 @@ func TestSurfaceIdentityValidationThroughDispatch(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"leading slash", []string{"render", "/settings"}, "malformed surface identity"},
-		{"trailing slash", []string{"render", "pi/"}, "malformed surface identity"},
-		{"multiple slashes", []string{"render", "pi/settings/extra"}, "malformed surface identity"},
+		{"leading slash", []string{"render", "/settings"}, "is not a valid file name"},
+		{"trailing slash", []string{"render", "pi/"}, "is not a valid file name"},
+		{"multiple slashes", []string{"render", "pi/settings/extra"}, "is not a valid file name"},
 		{"removed legacy form", []string{"render", "pi", "--surface", "settings"}, "--surface was removed"},
 		{"removed equals form", []string{"render", "pi", "--surface=settings"}, "--surface was removed"},
 	} {

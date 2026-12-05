@@ -21,7 +21,7 @@ func selectedPreparationTrees(ctx context.Context) ([]packload.Fork, error) {
 		return resolveConfiguredPackWithSpec(e, config.ResolvePackSpec{Ctx: ctx, NoWait: true, Detached: true})
 	}, config.UserScopeSelection())
 	if p := sel.problems(); len(p) > 0 {
-		return nil, fmt.Errorf("preparation selection unavailable: %v — run `yolo check --no-build` and retry", p)
+		return nil, fmt.Errorf("yolo could not read your pack selection: %v. Run yolo check --no-build, then try again", p)
 	}
 	var trees []packload.Fork
 	for _, f := range append(packload.PatchedTrees(sel.packs), packload.PatchedForks(sel.packs)...) {

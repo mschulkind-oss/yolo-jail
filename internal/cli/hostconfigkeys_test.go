@@ -169,7 +169,7 @@ func TestHostApplyDoesNotNameAKeyThatDeclaresNothing(t *testing.T) {
 // default-view notch line, or --verbose's config line.
 func configKeyNotchLine(report string) string {
 	for _, l := range strings.Split(report, "\n") {
-		if strings.Contains(l, "config that does not apply at the host notch:") ||
+		if strings.Contains(l, "config that does not apply on the host:") ||
 			strings.Contains(l, "does not apply at the host:") {
 			return l
 		}

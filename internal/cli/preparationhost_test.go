@@ -174,7 +174,7 @@ func TestPreparationHostStatusIsDiagnosticAndPlatformQualified(t *testing.T) {
 	if rc := packMain([]string{"status", selected.Key}, &out, &errw, false); rc != 0 {
 		t.Fatalf("status rc=%d: %s", rc, errw.String())
 	}
-	if !strings.Contains(out.String(), "diagnostic only") || !strings.Contains(out.String(), snapshot.Reason) || strings.Contains(out.String(), other.Reason) {
+	if !strings.Contains(out.String(), "build ") || !strings.Contains(out.String(), snapshot.Reason) || strings.Contains(out.String(), other.Reason) {
 		t.Fatalf("unqualified or missing diagnostics: %s", out.String())
 	}
 	after, _ := os.ReadFile(path)

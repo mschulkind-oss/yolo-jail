@@ -37,94 +37,107 @@ const approveUsage = `Usage: yolo approve [request] [--for <duration|session> | 
        yolo approve --pick [--jail <id> | --pane <herdr pane id>]
        yolo approve --web [--listen 127.0.0.1:<port>] [--reconcile <duration>] [--assets <dir>] [--no-open] [--ended]
 
-Host-only: list requests, grants and each workspace's working set, allow a
-request once, grant its requested set for a bounded duration, deny it with optional human feedback,
-revoke a grant or a working-set entry. --note is valid only with --deny, is limited to 500
-characters, and is shown as human feedback, never executed or treated as a grant. Use
---note=<text> when feedback starts with a dash (for example, yolo approve r-<id> --deny
---note=--json). Without --for, Allow once covers that exact command for one use, for at most 15
-minutes and never beyond its set's ceiling. --for hands over the whole requested set, within its policy ceiling
-and use cap; session is 12 hours. For a GitHub write, --for <duration> (at
-most 12h) allows that kind of write on its resource (the PR, the issue, PR or
-issue creation, or the repository's other writes) for that long. A PR or issue
-the agent creates under a create-pr or create-issue grant, a --for or an Allow
-once joins the workspace's working set, where later writes to it run unasked
-until the PR is merged or the entry revoked. A git push request lists
-each ref it would change, old id -> new id, marked "needs approval" where no
-grant or working-set entry covered it, then each push option it sends; Allow
-once covers that exact push, every ref and option of it, once, and a new branch
-it creates joins the working set. For a git push, --for <duration> (at most 24h) allows
-every push to
-the refs that needed approval for that long. For a branch the agent pushes again,
-the lasting path is the project's own: the agent runs
-` + "`yolo request git push <branch>`" + ` (or ` + "`push_tags <tag>`" + `) in the jail, and
-` + "`yolo config apply`" + ` on the host approves the change. --add and --remember
-are removed: either is refused with exit 2, deciding nothing, and names these
-answers; branches, PRs and issues a human added with --add before its removal
-stay in the working set until revoked. A grant
-belongs to the request's workspace: every jail of that project may use it, and
-it lasts through broker and jail restarts and relaunches until it expires, its
-uses run out, or it is revoked.
+Run on the host. When an agent in a jail asks to do something that needs your
+approval, such as pushing a branch or commenting on a PR, it files a request.
+This command lists those requests and answers them.
 
-The working set is the branches a workspace's git-broker pushes unasked: each
-one the agent created through the broker under a create-branch grant or an
-Allow once (by the grant's g-<id>), until
-the branch is deleted or the entry revoked (a w-<id> entry), and each one a
-branch grant declares in the project's config (a c-<id> line, marked "from
-config", listed while a jail of that project runs). A workspace's GitHub
-working set is the PRs and issues its github-broker writes unasked (w-<id>
-entries, by create-pr, create-issue, a grant's g-<id>, a timed grant's w-<id>,
-or human for an --add given before its removal), until the PR is merged or the
-entry revoked; a GitHub --for is a w-<id> entry too, listed with its expiry. --revoke w-<id> ends one
-entry; --revoke c-<id> refuses with exit 5 and names the config file to remove
-the grant from (exit 4 when no running jail declares it). --revoke all ends
-every live grant; --revoke all --workspace <path> ends that workspace's grants
-and its recorded working set, and exits 4 when nothing in the store matched,
-naming the config file when the workspace's working set holds only branches
-declared there. Neither ends a create-branch, branch or tag grant
-written in the project's config: remove it there with
-` + "`yolo config unset requests.git.<capability> --project`" + ` (or one entry of the
-list, ` + "`requests.git.push[<n>]`" + `), run in the project, then ` + "`yolo config apply`" + `; a
-project still on the legacy JSONC format converts first with ` + "`yolo config migrate`" + `. Or
-take the capability out of ` + "`allow.git.on_request`" + ` in your user config
+With no flags, ` + "`yolo approve <id>`" + ` allows that exact command once, within 15
+minutes. --for <duration> allows it for that long instead, and "session" means 12
+hours. yolo never allows more than your policy permits. --for allows the whole
+request, within that policy and its limit on uses. --deny refuses the request.
+--note adds a message for the agent, and it only works with --deny. The message
+is limited to 500 characters. yolo shows it as feedback and never runs it or
+treats it as a grant. Use --note=<text> when the message starts with a dash, for
+example yolo approve r-<id> --deny --note=--json.
+
+For a GitHub write, --for <duration> allows that kind of write on its resource
+for that long, up to 12 hours. The resource is the PR, the issue, PR or issue
+creation, or the repository's other writes. A PR or issue that the agent creates
+under a create-pr or create-issue grant, or that you allow with --for or once,
+joins the workspace's working set. Later writes to it run unasked until the PR
+is merged or you revoke the entry.
+
+A git push request lists each ref it would change, from the old id to the new id.
+It marks a ref "needs approval" when no grant or working-set entry covers it.
+Then it lists each push option it sends. Allowing once covers that exact push,
+every ref and option of it, one time, and a new branch it creates joins the
+working set. For a git push, --for <duration> allows every push to the refs that
+needed approval for that long, up to 24 hours.
+
+For a branch the agent pushes again, the lasting way is the project's own. The
+agent runs ` + "`yolo request git push <branch>`" + ` (or ` + "`push_tags <tag>`" + `) in the jail, and
+you run ` + "`yolo config apply`" + ` on the host to approve the change. --add and --remember
+are removed. yolo refuses either with exit 2, decides nothing, and names these
+answers. Branches, PRs and issues you added with --add before its removal stay in
+the working set until you revoke them.
+
+A grant belongs to the request's workspace. Every jail of that project may use
+it. It lasts through broker and jail restarts and relaunches until it expires,
+its uses run out, or you revoke it.
+
+The working set is what an agent may change without asking again. For git, it is
+the branches a workspace's git broker pushes unasked. That is each branch the
+agent created under a create-branch grant or an allow once (by the grant's
+g-<id>), until the branch is deleted or you revoke the entry (a w-<id> entry). It
+also includes each branch that a branch grant declares in the project's config (a
+c-<id> line, marked "from config", listed while a jail of that project runs). For
+GitHub, it is the PRs and issues the github broker writes unasked. Those are
+w-<id> entries, made by create-pr, create-issue, a grant's g-<id>, a timed grant's
+w-<id>, or a human through an --add given before its removal. They last until the
+PR is merged or you revoke the entry. A GitHub --for is a w-<id> entry too, listed
+with its expiry.
+
+--revoke w-<id> ends one entry. --revoke c-<id> refuses with exit 5 and names the
+config file to remove the grant from, or exits 4 when no running jail declares
+it. --revoke all ends every live grant. --revoke all --workspace <path> ends that
+workspace's grants and its recorded working set. It exits 4 when nothing in the
+store matched, and names the config file when the workspace's working set holds
+only branches declared there. Neither ends a create-branch, branch or tag grant
+written in the project's config. To remove one, run
+` + "`yolo config unset requests.git.<capability> --project`" + ` in the project (or
+` + "`requests.git.push[<n>]`" + ` for one entry of the list), then ` + "`yolo config apply`" + `. A
+project still on the legacy JSONC format converts first with ` + "`yolo config migrate`" + `.
+Or take the capability out of ` + "`allow.git.on_request`" + ` in your user config
 (` + "`brokered.git.grant_kinds`" + ` in one still on JSONC).
 
 --json prints pending requests, live grants and live working-set entries as one
-JSON document; --json --ended also includes decided requests, ended grants and
-ended working-set entries retained within the store's 7-day window (along with
-horizon_days and horizon_note; records referenced by a live grant or working-set
-entry can be kept longer). A grant's "workspace" is its holder, "jail" the jail whose
-request it answered, and "used_by" the jail that spent its latest use; a branch declared in a running jail's config is a working-set
-entry with "by": "config" and "file" naming the config that declares it. --watch prints the current state, then one line per event
-(request filed, decided or expired; grant used, ended or revoked) until
-interrupted; with --json, one "state" object holding every store, then one
-JSON object per event, each on its own line. Every JSON object carries
-"schema": 1. A request whose on_request command failed says so, in the listing
-and as "hook_failure" and "hook_output" in its JSON. This is the surface a UI
-built outside yolo uses. Such a UI must never accept approvals from the jails
-it approves: a jail can reach a port the host listens on.
+JSON document. --json --ended also includes decided requests, ended grants and
+ended working-set entries from the store's 7-day window, along with horizon_days
+and horizon_note. Records that a live grant or working-set entry refers to can be
+kept longer. A grant's "workspace" is its holder, "jail" is the jail whose request
+it answered, and "used_by" is the jail that spent its latest use. A branch
+declared in a running jail's config is a working-set entry with "by": "config"
+and "file" naming the config that declares it. --watch prints the current state,
+then one line per event until you interrupt it. The events are a request filed,
+decided or expired, and a grant used, ended or revoked. With --json, --watch
+prints one "state" object holding every store, then one JSON object per event,
+each on its own line. Every JSON object carries "schema": 1. A request whose
+on_request command failed says so in the listing, and as "hook_failure" and
+"hook_output" in its JSON. A user interface built outside yolo can use this
+output. It must never accept approvals from the jails it approves, because a
+jail can reach a port the host listens on.
 
---web (experimental, read-only, host only) serves a browser view of the same
-state on 127.0.0.1 and cannot allow, deny or revoke anything. Run it in a
-terminal: it works only when standard output is a terminal, prints a one-time
+--web is experimental, read-only and host only. It serves a browser view of the
+same state on 127.0.0.1 and cannot allow, deny or revoke anything. Run it in a
+terminal. It works only when standard output is a terminal, prints a one-time
 link there, and opens your browser on a private launcher file that carries the
 link, so the link is never in a process's argv. --no-open skips the browser.
-Press Enter for a new link. A link used a second time ends every session and
-warns once, and makes no new link and opens no browser: press Enter once you
-have found the cause. --listen sets the address (127.0.0.1 only; default 127.0.0.1:0, a free
-port), --reconcile how often it takes a full snapshot (default 15s), and
---assets serves the page's files from a directory for development. --ended also lists
-requests, grants and working-set entries ended within the store's 7 days, as
---json --ended does; that history stays in memory only. See
-docs/design/approval-experience/README.md.
+Press Enter for a new link. If a link is used a second time, yolo ends every
+session and warns once, makes no new link and opens no browser. Press Enter once
+you have found the cause. --listen sets the address (127.0.0.1 only, and the
+default is 127.0.0.1:0, a free port). --reconcile sets how often it takes a full
+snapshot (default 15s). --assets serves the page's files from a directory, for
+development. --ended also lists requests, grants and working-set entries that
+ended within the store's 7 days, as --json --ended does. That history stays in
+memory only.
 
-Exit codes: 0 done; 1 the store could not be read or written; 2 usage;
-3 the request is already decided; 4 no request, grant or entry has that id
-(or, with --workspace, that workspace path);
-5 refused by policy (beyond the set's ceiling, or a revoke of a branch declared
-in config); 6 the host can no longer confirm
-the request (its jail's launch is gone or its scope changed), so it cannot be
-allowed. A request whose jail stopped normally is already refused, which is 3.
+Exit codes: 0 done. 1 the store could not be read or written. 2 usage.
+3 the request is already decided. 4 no request, grant or entry has that id
+(or, with --workspace, that workspace path).
+5 refused by policy (beyond what your policy allows, or a revoke of a branch
+declared in config). 6 the host can no longer confirm the request, because its
+jail's launch is gone or its scope changed, so it cannot be allowed. A request
+whose jail stopped normally is already refused, which is 3.
 
 Examples:
   yolo approve
@@ -181,7 +194,7 @@ func runApprove(args []string) int {
 // can see the dispatch reach it.
 func approveWeb(args []string, inJail bool, start func([]string) int, errs io.Writer) int {
 	if inJail {
-		fmt.Fprintln(errs, "yolo approve --web is host-only: the request store is never mounted into a jail. Run `yolo approve --web` in a terminal on the host.")
+		fmt.Fprintln(errs, "yolo approve --web is host-only, because the request store is not available in a jail. Run `yolo approve --web` in a terminal on the host.")
 		return approveExitUsage
 	}
 	return start(args)
@@ -191,7 +204,7 @@ func approveWeb(args []string, inJail bool, start func([]string) int, errs io.Wr
 // names.
 func approveFailure(err error, errs io.Writer) int {
 	if errors.Is(err, brokerstore.ErrInvalidDuration) {
-		fmt.Fprintf(errs, "yolo approve: %v. See `yolo approve --help`; run `yolo approve` on the host to list requests, grants and working sets.\n", err)
+		fmt.Fprintf(errs, "yolo approve: %v. Run `yolo approve --help` for the flags, or `yolo approve` to list what is waiting.\n", err)
 		return approveExitUsage
 	}
 	code, next := approveExitFailed, "check that the host store under "+paths.BrokerDir()+" is readable and writable, then retry"
@@ -242,11 +255,11 @@ func approveAll(ctx context.Context, args []string, inJail bool, stores []*broke
 
 func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, stores []*brokerstore.Store, diagnostics []string, out, errs io.Writer) int {
 	fail := func(err error) int {
-		fmt.Fprintf(errs, "yolo approve: %v. See `yolo approve --help`; run `yolo approve` on the host to list requests, grants and working sets.\n", err)
+		fmt.Fprintf(errs, "yolo approve: %v. Run `yolo approve --help` for the flags, or `yolo approve` to list what is waiting.\n", err)
 		return approveExitUsage
 	}
 	if inJail {
-		fmt.Fprintln(errs, "yolo approve is host-only: the request store is never mounted into a jail. Run `yolo approve` in a terminal on the host.")
+		fmt.Fprintln(errs, "yolo approve is host-only, because the request store is not available in a jail. Run `yolo approve` in a terminal on the host.")
 		return approveExitUsage
 	}
 	var request, revoke, workspace, pickJail, pickPane string
@@ -396,7 +409,7 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 				if s.ApprovalDiagnostic != "" {
 					fmt.Fprintf(errs, "yolo approve: %s\n", termsafe.Visible(s.ApprovalDiagnostic))
 				}
-				fmt.Fprintf(errs, "yolo approve: source %s is %s and has no active core approval authority; it may be denied or revoked, but not granted. Next: keep it pending until its selected source and core authority can be confirmed, or deny it with `yolo approve %s --deny`.\n", termsafe.Visible(source), sourceStatusLabel(s), termsafe.Visible(request))
+				fmt.Fprintf(errs, "yolo approve: this request came from %s, which is %s, so yolo cannot allow it. You can deny it with `yolo approve %s --deny`, or leave it waiting until `yolo check` shows the pack working again.\n", termsafe.Visible(source), sourceStatusLabel(s), termsafe.Visible(request))
 				return approveExitNotConfirmed
 			}
 		}
@@ -486,13 +499,15 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 		if len(diagnostics) != 0 {
 			fmt.Fprintln(out, "INCOMPLETE: no requests were found in readable stores; unresolved source stores may still exist. Next: run `yolo check`, repair or fetch the named packs, then list approvals again.")
 		} else {
-			fmt.Fprintln(out, "No requests, grants or working-set entries. A windowed GitHub write, or a git push no grant or working-set entry covers, can file a pending Allow-once request; decide it with `yolo approve <id>`. Run `yolo approve --help` for the host store commands.")
+			fmt.Fprintln(out, "Nothing is waiting for an answer, and nothing you allowed is still active. When an agent asks to push a branch or write to GitHub, its request appears here. Answer it with `yolo approve <id>`.")
 		}
 	} else if len(diagnostics) != 0 || hasDenyOnlySources(stores) {
-		fmt.Fprintln(out, "Requests are source-labeled: only sources with active core authority can be granted; pack sources without a core adapter and removed or unknown sources are deny/revoke only. Run `yolo check` to resolve incomplete selection, or use `yolo approve <id> --deny` for a refusal.")
+		fmt.Fprintln(out, "Each request names the pack it came from. You can only allow requests from packs yolo can confirm. Requests from other packs, or from packs that were removed, can only be denied or revoked. Run `yolo check` to fix a pack, or `yolo approve <id> --deny` to refuse a request.")
 		fmt.Fprintln(out, "Revoke a listed `w-` recorded working-set entry with `yolo approve --revoke <w-id>`. A listed `c-` entry is declared in config; run `yolo approve --revoke <c-id>` for the exact config change that removes it.")
 	} else {
-		fmt.Fprintln(out, "Decide pending requests with `yolo approve <id>` (a GitHub write takes `--for <duration>` for its resource; a selected pack's write takes `--for <duration>` up to the smallest max_for of the cells it writes; a git push takes `--for <duration>` to allow its refs for that long, and a branch the agent pushes again lasts through its `yolo request git push <branch>` and `yolo config apply`; `--for <duration>` grants a whole set only where supported), or `--deny`; revoke with `yolo approve --revoke <grant|w-entry|c-entry|all> [--workspace <path>]` (a c- entry is a working-set branch declared in config and is removed there).")
+		fmt.Fprintln(out, "Allow a request once with `yolo approve <id>`, allow it for a while with `yolo approve <id> --for 15m`, or refuse it with `yolo approve <id> --deny`.")
+		fmt.Fprintln(out, "Take back something you allowed with `yolo approve --revoke <grant|w-entry|c-entry|all> [--workspace <path>]`.")
+		fmt.Fprintln(out, "For a branch the agent will push again, the agent runs `yolo request git push <branch>` and you run `yolo config apply`.")
 	}
 	return 0
 }
@@ -659,12 +674,14 @@ func approveRevoke(ctx context.Context, stores []*brokerstore.Store, revoke, wor
 		}
 		// No running jail declares it: its jail stopped, or the grant left the config. The store
 		// never held it, so the store's "ended record kept 7 days" does not apply.
-		fmt.Fprintf(errs, "yolo approve: no running jail declares %s. A c- id is a working-set branch declared in config, "+
-			"listed only while a jail of its project runs; the broker recorded nothing to revoke.\n"+
-			"Next: to take the branch out, run `yolo config unset 'requests.git.push[<n>]' --project` in the project, "+
-			"<n> being the branch's position from 0 as `yolo config why requests.git.push` lists it, then `yolo config apply` there "+
-			"(a stopped jail reads it at its next launch); a project still on the legacy JSONC format, where it is a `branch` grant "+
-			"entry under `brokered.git.grants`, converts first with `yolo config migrate`. Run `yolo approve` to list the ids of running jails.\n",
+		fmt.Fprintf(errs, "yolo approve: %s is not listed now. A c- id is a branch your project config lets the agent push, "+
+			"and yolo lists it only while that project's jail runs.\n"+
+			"Next: to stop allowing the branch, run these in the project:\n"+
+			"    yolo config why requests.git.push        (find the branch's position, counting from 0)\n"+
+			"    yolo config unset 'requests.git.push[<n>]' --project\n"+
+			"    yolo config apply\n"+
+			"A stopped jail reads the change at its next launch. If the project config is still in the old format, run `yolo config migrate` first. "+
+			"Run `yolo approve` to list the ids of running jails.\n",
 			termsafe.Visible(revoke))
 		return approveExitUnknownID
 	}

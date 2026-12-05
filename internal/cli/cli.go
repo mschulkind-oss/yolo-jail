@@ -161,12 +161,12 @@ func Main(argv []string) int {
 		if refuseRenamedVerb(args, os.Stderr) {
 			return 2
 		}
-		fmt.Fprintf(os.Stderr, "yolo: unknown command %q\n", firstPositional(args))
+		fmt.Fprintf(os.Stderr, "yolo: unknown command %q. Run `yolo --help` to list the commands, or `yolo -- <command>` to run a command in the jail.\n", firstPositional(args))
 		return 1
 	}
 
 	if !IsNative(sub) {
-		fmt.Fprintf(os.Stderr, "yolo: unknown command %q\n", sub)
+		fmt.Fprintf(os.Stderr, "yolo: unknown command %q. Run `yolo --help` to list the commands, or `yolo -- <command>` to run a command in the jail.\n", sub)
 		return 1
 	}
 	return dispatchNative(sub, args)

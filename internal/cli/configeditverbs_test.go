@@ -166,7 +166,7 @@ func TestRunConfigEditSetAndAddUseResolvedTargetsInBothFormats(t *testing.T) {
 
 			rc, out, errw = runConfigEditCapture(t, project.Root,
 				[]string{"add", "env.unset", `"NEW"`, "--project"})
-			if rc != 0 || errw != "" || !strings.Contains(out, "No change; no write.") {
+			if rc != 0 || errw != "" || !strings.Contains(out, "Nothing was written.") {
 				t.Fatalf("duplicate add rc=%d stdout=%q stderr=%q", rc, out, errw)
 			}
 			if after, _ := os.ReadFile(project.Path); !bytes.Equal(after, gotProject) {
@@ -196,7 +196,7 @@ func TestRunConfigEditUnsetAbsentAndInvalidEditDoNotWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	rc, out, errw := runConfigEditCapture(t, project.Root, []string{"unset", "mcp_servers.tavily", "--local"})
-	if rc != 0 || errw != "" || !strings.Contains(out, "No change; no write.") {
+	if rc != 0 || errw != "" || !strings.Contains(out, "Nothing was written.") {
 		t.Fatalf("absent unset rc=%d stdout=%q stderr=%q", rc, out, errw)
 	}
 	if got, _ := os.ReadFile(localPath); !bytes.Equal(got, before) {
@@ -205,7 +205,7 @@ func TestRunConfigEditUnsetAbsentAndInvalidEditDoNotWrite(t *testing.T) {
 
 	rc, out, errw = runConfigEditCapture(t, project.Root,
 		[]string{"set", "machine.resources.cpus", `"not-a-number"`, "--local"})
-	if rc == 0 || out != "" || !strings.Contains(errw, "config edit refused:") {
+	if rc == 0 || out != "" || !strings.Contains(errw, "nothing was written.") {
 		t.Fatalf("invalid set rc=%d stdout=%q stderr=%q", rc, out, errw)
 	}
 	if got, _ := os.ReadFile(localPath); !bytes.Equal(got, before) {
@@ -215,7 +215,7 @@ func TestRunConfigEditUnsetAbsentAndInvalidEditDoNotWrite(t *testing.T) {
 	rc, out, errw = runConfigEditCapture(t, project.Root,
 		[]string{"set", "machine.gpu.enabled", `true
 other = 3`, "--local"})
-	if rc == 0 || out != "" || !strings.Contains(errw, "invalid config value:") {
+	if rc == 0 || out != "" || !strings.Contains(errw, "invalid value:") {
 		t.Fatalf("multiple TOML values rc=%d stdout=%q stderr=%q", rc, out, errw)
 	}
 	if got, _ := os.ReadFile(localPath); !bytes.Equal(got, before) {
@@ -274,7 +274,7 @@ func TestRunConfigEditJailedUserScopesPrintQuotedHostRunBeforeReadingTargets(t *
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rc, out, errw := runConfigEditCapture(t, workspace, tc.args)
-			if rc == 0 || out != "" || !strings.Contains(errw, "user-scope config edits must run on the host") ||
+			if rc == 0 || out != "" || !strings.Contains(errw, "the user config can only be changed on the host") ||
 				!strings.Contains(errw, "yolo host-run -C '") || !strings.Contains(errw, `project'"'"'s config`) ||
 				!strings.Contains(errw, "-- yolo config ") {
 				t.Fatalf("jailed User edit rc=%d stdout=%q stderr=%q", rc, out, errw)

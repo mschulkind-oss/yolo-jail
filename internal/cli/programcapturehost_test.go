@@ -150,7 +150,7 @@ func TestSelectedNPMHostPublicNonemptyNodeOptionsFallsBack(t *testing.T) {
 	if rc := hostMain([]string{"--", "probe"}, io.Discard, &out, false, nil); rc != 0 || got.target == "" {
 		t.Fatalf("public host ambient NODE_OPTIONS fallback: %d %+v\n%s", rc, got, out.String())
 	}
-	const wantDisclosure = "yolo host: probe sealed artifact reuse is unsupported (ambient NODE_OPTIONS changes the host runtime environment); retaining its authorized bounded host installer — use an independently matching baseline runtime for reuse\n"
+	const wantDisclosure = "yolo host: probe cannot reuse a saved copy here (ambient NODE_OPTIONS changes the host runtime environment), so yolo installs it the normal way.\n"
 	if !strings.Contains(out.String(), wantDisclosure) {
 		t.Fatalf("ambient NODE_OPTIONS disclosure missing: want %q in %q", wantDisclosure, out.String())
 	}

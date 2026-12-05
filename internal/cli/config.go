@@ -33,43 +33,46 @@ import (
 // configUsage is the `yolo config` help, printed on `--help`, `help`, or misuse.
 const configUsage = `Usage: yolo config <subcommand>
 
-Edit and inspect yolo's own configuration. Generated config surfaces are
-managed separately by 'yolo surface'.
+Edit and inspect yolo's own configuration. The agent config files that yolo
+writes for you are managed by 'yolo surface'.
 
 Subcommands:
   check [--format json | --json]
-                           Validate the user and workspace config; not a readiness check.
+                           Check the user and workspace config. This does not check
+                           that the machine is ready to launch a jail.
   set <key> <value> [target] [--dry-run]
-                           Set one typed value in a readable config file; may create
-                           a missing standard Project/Local TOML target.
+                           Set one value in a config file. yolo creates a missing
+                           project or local TOML file.
   add <key> <value> [target] [--dry-run]
-                           Append one typed value to an existing list.
+                           Append one value to an existing list.
   unset <key> [target] [--dry-run]
-                           Remove one key using the existing config removal policy.
+                           Remove one key from a config file.
   apply [--record-only] [--accept-config-changes]
-                           HOST ONLY. Approve this workspace's config changes and
-                           apply to its RUNNING jail what it can take without a
-                           restart. It never restarts the jail.
-  approval-diff           Show the stored and current config approval identities;
-                           read-only and host-side.
-  drift                    Show whether the WORKSPACE config on disk differs from
-                           the config this jail has (what it started with, plus
-                           what 'config apply' applied since).
-  dump                     Print the full COMPUTED config as canonical JSON.
-  why <key>                Show which file and line set a key, and what applies without it.
+                           Run on the host. Approve this workspace's config changes
+                           and apply to its running jail whatever it can take
+                           without a restart. It never restarts the jail.
+  approval-diff            Show the stored and current identities of the config
+                           you approved. It changes nothing and runs on the host.
+  drift                    Show whether the workspace config on disk differs from
+                           the config this jail has. That is the config it started
+                           with, plus what 'yolo config apply' applied since.
+  dump                     Print the full computed config as JSON.
+  why <key>                Show which file and line set a key, and what applies
+                           without it.
   secret <NAME> [--drop] [target]
-                           Move an env name into the private set ([env.secrets]),
-                           never printing its value; --dotenv <path> moves a file entry.
+                           Move an env name into the private set ([env.secrets]).
+                           yolo never prints its value. --dotenv <path> moves a
+                           file entry.
   unsecret <NAME> [--drop] [target]
                            Move an env name back to the public set ([env]).
   migrate [--dry-run] [--yes]
-                           Convert the old-format config files to TOML, once,
-                           proving the result says the same; on the host the
-                           user config too, in a jail only this workspace's.
+                           Convert the old-format config files to TOML, and check
+                           that the result says the same. On the host this includes
+                           the user config. In a jail it covers only this workspace's.
 
 Edit targets:
-  --user, --project, --local  Select the existing scope file.
-  --file <path>              Select one consumed config file.
+  --user, --project, --local  Select the user, project or local file.
+  --file <path>              Select one config file that yolo reads.
   --dry-run                  Show the edit without writing.
 
 Flags:
@@ -88,13 +91,20 @@ const configEditUsage = `Usage:
   yolo config add <key> <value> [target] [--dry-run]
   yolo config unset <key> [target] [--dry-run]
 
-set and add require one typed value; unset physically removes an ordinary recognized scalar from the named file, so a lower layer or default may reappear. Table, list, native, and null removals keep their schema-specific forms; unsupported removals refuse without writing. Edits require an existing config file except for the bounded, standard Project/Local TOML target, which may be created when absent.
-The default target is Project when it exists, even if User or Local currently wins. User and named-file targets must exist. A missing standard Project/Local TOML target may be created; --dry-run never creates it.
+set and add take one value, written as TOML (quote strings that need it).
+unset removes the key from the file you name. If another file or a default also sets
+it, that value then applies. When yolo cannot remove a key safely, it says so and
+writes nothing.
+
+Without a target flag, yolo edits the project file (yolo-jail.toml) if it exists.
+It does this even when your user or local file currently decides the value. yolo
+creates yolo-jail.toml or yolo-jail.local.toml if it is missing. The other targets
+must already exist. --dry-run never creates a file.
 
 Flags:
   --user, --project, --local
-                           Select an existing config target.
-  --file PATH              Select an existing config file.
+                           Select the user, project or local file.
+  --file PATH              Select one existing config file.
   --dry-run                Print the proposed path and changes without writing.
   --help, -h               Show this help.`
 
@@ -133,7 +143,7 @@ func configRunW(args []string, out, errw io.Writer) int {
 	verb := args[0]
 	switch verb {
 	case "ls", "render", "diff", "reset", "promote", "capture":
-		fmt.Fprintf(errw, "yolo config %s has moved to yolo surface %s; use `yolo surface %s` instead.\n", verb, verb, verb)
+		fmt.Fprintf(errw, "yolo config %s: this command is now yolo surface %s. Run `yolo surface %s` instead.\n", verb, verb, verb)
 		return 2
 	case "check":
 		return runConfigCheck(args[1:], out, errw)
@@ -242,14 +252,14 @@ var configColorVerbs = map[string]func(t configTarget, args []string, out, errw 
 // would resolve a target with no workspace store, so the verb would report nothing to promote
 // for a workspace full of captures.
 var notchlessVerbs = map[string]string{
-	"promote": "promote is host-only and its destination is user scope, which is not a notch. " +
-		"It reads the cwd's workspace store by design — lifting a jail's captured keys into a " +
-		"pack is the whole verb",
-	"drift": "drift compares THIS workspace's config against the baseline its own launch froze, " +
-		"so there is no notch to select",
-	"dump": "dump prints the effective merged config, which no notch selects",
+	"promote": "promote runs on the host and writes to your user config, so no setup applies to it. " +
+		"It always reads the current workspace's captured edits, because moving a jail's " +
+		"captured keys into a pack is what it does.",
+	"drift": "drift compares this workspace's config with the config its own launch started with, " +
+		"so there is no setup to choose.",
+	"dump": "dump prints the effective merged config, which no setup changes.",
 	"apply": "apply approves this workspace's config and applies it to the workspace's running " +
-		"jail from the host, which no notch selects",
+		"jail from the host, so there is no setup to choose.",
 }
 
 // extractSetupFlag pulls `--setup <name>` / `--setup=<name>` out of a verb's argv and returns
@@ -282,7 +292,7 @@ func extractSetupFlag(group, verb string, args []string, errw io.Writer) (rest [
 	}
 	if setupName != "" {
 		if why, notchless := notchlessVerbs[verb]; notchless {
-			fmt.Fprintf(errw, "yolo %s %s: --setup does not apply here — %s.\n", group, verb, why)
+			fmt.Fprintf(errw, "yolo %s %s: --setup does not apply here. %s\n", group, verb, why)
 			return nil, "", 2
 		}
 	}
@@ -392,21 +402,21 @@ func configRender(t configTarget, args []string, out, errw io.Writer, color bool
 		case a == "--explain":
 			explain = true
 		case a == "--surface" || strings.HasPrefix(a, "--surface="):
-			fmt.Fprintln(errw, "yolo config render: --surface was removed; use the canonical positional identity <agent>/<surface> (for example, pi/settings)")
+			fmt.Fprintln(errw, "yolo config render: --surface was removed. Name the file as <agent>/<file> instead, such as pi/settings.")
 			return 2
 		case strings.HasPrefix(a, "-"):
 			fmt.Fprintf(errw, "yolo config render: unknown flag %q\n\n%s\n", a, surfaceUsage)
 			return 2
 		default:
 			if identity != "" {
-				fmt.Fprintf(errw, "yolo config render: unexpected argument %q (target already %q)\n", a, identity)
+				fmt.Fprintf(errw, "yolo config render: unexpected argument %q after %q. Name one agent or one <agent>/<file>.\n", a, identity)
 				return 2
 			}
 			identity = a
 		}
 	}
 	if identity == "" {
-		fmt.Fprintf(errw, "yolo config render: needs an agent (e.g. 'yolo config render pi')\n\n%s\n", surfaceUsage)
+		fmt.Fprintf(errw, "yolo config render: this needs an agent, such as 'yolo config render pi'.\n\n%s\n", surfaceUsage)
 		return 2
 	}
 	agent, surface, rc := parseSurfaceIdentity("render", identity, errw)
@@ -431,7 +441,7 @@ func configRender(t configTarget, args []string, out, errw io.Writer, color bool
 				names = append(names, s.Agent)
 			}
 		}
-		fmt.Fprintf(errw, "yolo config render: no surfaces for agent %q (known: %s)\n", agent, strings.Join(names, ", "))
+		fmt.Fprintf(errw, "yolo config render: yolo manages no config files for agent %q. The agents it knows are %s.\n", agent, strings.Join(names, ", "))
 		return 1
 	}
 	if surface != "" {
@@ -443,7 +453,7 @@ func configRender(t configTarget, args []string, out, errw io.Writer, color bool
 			}
 		}
 		if !found {
-			fmt.Fprintf(errw, "yolo config render: no surface %q for agent %q\n", surface, agent)
+			fmt.Fprintf(errw, "yolo config render: yolo does not manage a config file named %q for %q. Run `yolo surface ls` to list the ones it does.\n", surface, agent)
 			return 1
 		}
 	}
@@ -475,9 +485,8 @@ func configRender(t configTarget, args []string, out, errw io.Writer, color bool
 			if surface != "" {
 				// Explicitly asked for by name: say why nothing came out, rather than
 				// printing silence.
-				fmt.Fprintf(errw, "yolo config render: %s/%s is not composed by yolo "+
-					"(%s is owned by the agent; yolo only asserts individual keys into "+
-					"it at boot), so there is nothing to render\n", s.Agent, s.Name, s.Path)
+				fmt.Fprintf(errw, "yolo config render: %s/%s has nothing to render. "+
+					"The agent owns %s, and yolo only sets individual keys in it at boot.\n", s.Agent, s.Name, s.Path)
 			}
 			continue
 		}
@@ -548,14 +557,14 @@ func renderSurface(t configTarget, s manifest.Surface, contribs *packoverlay.Ove
 		// Silently omitting the computed layer is how the old output managed to
 		// attribute mise's computed [tools] table to `host` without anyone noticing.
 		if surfaceHasComputedLayer(s) {
-			pr.Printf("  [dim](this surface also has a `computed` layer, not shown: it is " +
-				"built per-boot from jail paths — see `yolo config ls`)[/dim]")
+			pr.Printf("  [dim](this file also has a `computed` layer, which is not shown. yolo builds it at " +
+				"each boot from jail paths. Run `yolo surface ls` to see it.)[/dim]")
 		}
 		// A gated surface is previewed as if its condition held, and says so: the boot writes
 		// nothing at all while it does not (manifest.Surface.WhenListed).
 		if c := s.WhenListed; c != nil {
-			pr.Printf("  [dim](written only while %s %s has an entry matching %q; this "+
-				"preview shows it as if one did)[/dim]", c.Surface, c.Path, c.Matches)
+			pr.Printf("  [dim](yolo writes this only while %s %s has an entry matching %q. This "+
+				"preview shows it as if one did.)[/dim]", c.Surface, c.Path, c.Matches)
 		}
 		// ProvenanceLines is sorted "key\tlayer"; color the key cyan and the
 		// layer by its distinct hue.
@@ -600,14 +609,14 @@ func renderSurface(t configTarget, s manifest.Surface, contribs *packoverlay.Ove
 func renderContributions(t configTarget, errw io.Writer) *packoverlay.OverlaySet {
 	packs, unresolved := configuredPacksForInspection()
 	if len(unresolved) > 0 {
-		fmt.Fprintf(errw, "yolo config render: not folded — could not be resolved: %s. Any "+
+		fmt.Fprintf(errw, "yolo config render: could not resolve %s, so any "+
 			"config-overlay or config-list they declare is missing from this preview.\n",
 			describeUnresolved(unresolved))
 	}
 	set := packoverlay.Collect(packs, render.ProfileFor(t.notch).AgentAutonomy,
 		overlayGateProfiles(t.notch, packs))
 	for _, prob := range set.Problems {
-		fmt.Fprintf(errw, "yolo config render: not folded — %s (a launch refuses this)\n", prob)
+		fmt.Fprintf(errw, "yolo config render: this preview leaves out %s. A launch refuses it.\n", prob)
 	}
 	return set
 }
@@ -728,27 +737,26 @@ func hostLayerFor(t configTarget, s manifest.Surface) ([]byte, string, error) {
 	}
 	staged, disposition := entrypoint.StagedHostLayer(s)
 	if staged == "" {
-		return nil, "no `host` layer: this surface declares one and no /ctx source was " +
-			"derived for it", nil
+		return nil, "This file has a `host` layer, but yolo found no copy of it under /ctx.", nil
 	}
 	// THE STAGED TREE IS THIS PROCESS'S JAIL'S. A host-side invocation has none, and a jail
 	// asked about a DIFFERENT workspace has one that belongs to itself — neither is the
 	// target's, and reading either would be the substitution the ruling forbids.
 	if t.notch != render.KindJail || !t.local {
-		return nil, "the `host` layer is unavailable here: a launch stages the user's own " +
-			"copy at " + s.HostSource + ", which exists only inside the jail it launches — " +
-			"this preview composes without it", nil
+		return nil, "The `host` layer is unavailable here. A launch puts your own copy at " +
+			s.HostSource + ", and it exists only inside the jail that launch starts. " +
+			"This preview builds the file without it.", nil
 	}
 	if disposition == entrypoint.HostLayerRender {
-		return nil, "the host's copy of " + s.Path + " is yolo's own render, so it is a " +
-			"baseline and not a layer — this surface composes from its packs and its " +
-			"capture alone", nil
+		return nil, "The host's copy of " + s.Path + " is a file yolo wrote, so it counts as a " +
+			"baseline and not a layer. This file is built from its packs and its " +
+			"captured edits alone.", nil
 	}
 	pointers := entrypoint.HostImportExclusionsIn(os.Getenv(packload.HostLayerEnvVar), s)
 	data, err := os.ReadFile(staged)
 	if err != nil {
 		if len(pointers) > 0 {
-			return nil, "", fmt.Errorf("surface %s/%s: read delivered host layer for active host import exclusions: %w",
+			return nil, "", fmt.Errorf("config file %s/%s: could not read the host layer yolo delivered for the host import exclusions: %w",
 				s.Agent, s.Name, err)
 		}
 		if os.IsNotExist(err) {
@@ -757,12 +765,12 @@ func hostLayerFor(t configTarget, s manifest.Surface) ([]byte, string, error) {
 			// render is.
 			return nil, "", nil
 		}
-		return nil, "the `host` layer could not be read at " + staged + ": " + err.Error(), nil
+		return nil, "yolo could not read the `host` layer at " + staged + ": " + err.Error(), nil
 	}
 	if len(pointers) > 0 {
 		filtered, filterErr := agentcfg.FilterHostImportExclusions(s.Codec, data, pointers)
 		if filterErr != nil {
-			return nil, "", fmt.Errorf("surface %s/%s: apply staged host import exclusions: %w",
+			return nil, "", fmt.Errorf("config file %s/%s: could not apply the host import exclusions: %w",
 				s.Agent, s.Name, filterErr)
 		}
 		data = filtered

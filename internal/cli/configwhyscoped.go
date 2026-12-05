@@ -61,12 +61,12 @@ func scopedPolicyLines(view config.ScopedPolicyInspection, table, name string) [
 		}
 		kind := "ask (workspace)"
 		if sc.Layer == "ceiling" {
-			kind = "ceiling (user)"
+			kind = "allowed by your user config"
 		}
 		lines = append(lines, fmt.Sprintf("scope %s: source %s, resource %s, %s, %s",
 			termsafe.Visible(sc.Alias), termsafe.Visible(sc.Source), termsafe.Visible(sc.Resource), kind, status))
 		if sc.Layer == "ceiling" {
-			lines = append(lines, fmt.Sprintf("  ceiling: always %s; on_request %s; never %s; context %s",
+			lines = append(lines, fmt.Sprintf("  your user config allows: always %s; on_request %s; never %s; context %s",
 				scopedNames(sc.Always), scopedNames(sc.OnReq), scopedNames(sc.Never), scopedContextName(sc.Context)))
 			continue
 		}
@@ -77,7 +77,7 @@ func scopedPolicyLines(view config.ScopedPolicyInspection, table, name string) [
 		lines = append(lines, fmt.Sprintf("  ask: read %s; writes %s", read, scopedNames(sc.Writes)))
 		for _, r := range view.Requests {
 			if strings.HasPrefix(r.Path, "scopes."+sc.Alias+".requests") && r.Status == config.ReadableRequestSkipped {
-				lines = append(lines, fmt.Sprintf("  withdrawn: %s counts as absent (%s); raise the ceiling with `yolo allow` on the host", termsafe.Visible(r.Path), termsafe.Visible(r.Reason)))
+				lines = append(lines, fmt.Sprintf("  withdrawn: %s counts as absent (%s); let projects ask for it with `yolo allow` on the host", termsafe.Visible(r.Path), termsafe.Visible(r.Reason)))
 			}
 		}
 	}

@@ -164,12 +164,11 @@ func unresolvedPackGroups(list []unresolvedPack) []remedyGroup {
 	var out []remedyGroup
 	if len(git) > 0 {
 		out = append(out, remedyGroup{
-			Class:    remedyClassUnresolvedPack,
-			Key:      "yolo pack install",
-			Headline: "configured packs not in the pack store, so nothing can be applied",
-			Items:    git,
-			Remedy: "yolo pack install   (retries the fetch this apply already attempted — " +
-				"why it failed is named above for each pack; the next host launch retries it too)",
+			Class:       remedyClassUnresolvedPack,
+			Key:         "yolo pack install",
+			Headline:    "yolo could not download these packs, so it changed nothing. The reason for each one is above.",
+			Items:       git,
+			Remedy:      "to try again now, run: yolo pack install",
 			VerdictTerm: git[0],
 			Warn:        true,
 		})
@@ -181,8 +180,7 @@ func unresolvedPackGroups(list []unresolvedPack) []remedyGroup {
 			Headline: "configured packs with problems every launch refuses, so nothing can be applied",
 			Items:    malformed,
 			Remedy: "fix each problem named above in the pack (`yolo pack lint <its dir>` " +
-				"re-checks it; every launch refuses it too), or remove it from `packs` in " +
-				paths.UserConfigDisplayPath(),
+				"re-checks it; every launch refuses it too), or remove the pack with `yolo pack remove <pack>`",
 			VerdictTerm: malformed[0],
 			Warn:        true,
 		})
@@ -194,21 +192,20 @@ func unresolvedPackGroups(list []unresolvedPack) []remedyGroup {
 			Key:      dir,
 			Headline: "the local pack has problems every launch refuses, so nothing can be applied",
 			Items:    local,
-			Remedy: "fix each problem named above in " + dir + " (`yolo pack lint " + dir +
-				"` re-checks it; every launch refuses it too) — it has no `packs` entry to " +
-				"remove, since it is included because that directory exists",
+			Remedy: "fix each problem named above in " + dir + ". `yolo pack lint " + dir +
+				"` re-checks it. This pack has no `packs` entry to remove, because yolo " +
+				"includes it whenever that directory exists",
 			VerdictTerm: local[0],
 			Warn:        true,
 		})
 	}
 	if len(other) > 0 {
 		out = append(out, remedyGroup{
-			Class:    remedyClassUnresolvedPack,
-			Key:      paths.UserConfigDisplayPath(),
-			Headline: "configured packs that could not be read, so nothing can be applied",
-			Items:    other,
-			Remedy: "fix what is named above for each pack, or remove it from `packs` in " +
-				paths.UserConfigDisplayPath(),
+			Class:       remedyClassUnresolvedPack,
+			Key:         paths.UserConfigDisplayPath(),
+			Headline:    "configured packs that could not be read, so nothing can be applied",
+			Items:       other,
+			Remedy:      "fix what is named above for each pack, or remove the pack with `yolo pack remove <pack>`",
 			VerdictTerm: other[0],
 			Warn:        true,
 		})
@@ -220,7 +217,7 @@ func unresolvedPackGroups(list []unresolvedPack) []remedyGroup {
 		out = append(out, remedyGroup{
 			Class:    remedyClassUnresolvedPack,
 			Key:      "update yolo",
-			Headline: "packs holding contributions this yolo cannot read, so nothing can be applied",
+			Headline: "packs with parts this yolo cannot read, so it changed nothing",
 			Items:    skewed,
 			Remedy: "update yolo (`yolo update`), since a newer yolo may read what this one skips " +
 				"in them; if a field is misspelled, `yolo pack lint <its dir>` names it. A launch " +
@@ -325,7 +322,7 @@ func droppedEntryGroup(s *hostApplySurvey, home string, write bool) (remedyGroup
 		Key:   mcpEntryRemedyKey(home),
 		Headline: fmt.Sprintf("%d of your %s %s from %d %s", len(names),
 			plural(len(names), "entry", "entries"), verb, surfaces,
-			plural(surfaces, "agent surface", "agent surfaces")),
+			plural(surfaces, "agent config file", "agent config files")),
 		Items:       names,
 		Remedy:      mcpEntryRemedy(home, s.DroppedTables()),
 		VerdictTerm: "entr", // "entry"/"entries" — the verdict says one or the other
@@ -360,7 +357,7 @@ func gatedEntryGroup(s *hostApplySurvey, home string, write bool) (remedyGroup, 
 		Key:   "env_sources",
 		Headline: fmt.Sprintf("%d declared %s %s from %d %s, %s required env unset for that "+
 			"agent", len(names), plural(len(names), "entry", "entries"), verb, surfaces,
-			plural(surfaces, "agent surface", "agent surfaces"),
+			plural(surfaces, "agent config file", "agent config files"),
 			plural(len(names), "its", "their")),
 		Items:       names,
 		Remedy:      entrypoint.GatedEntryLossRemedy(userConfigPathIn(home)),
@@ -385,7 +382,7 @@ func adoptedSkillGroup(s *hostApplySurvey, home string, write bool) (remedyGroup
 	g := remedyGroup{
 		Class: remedyClassSkillAdopted,
 		Key:   localPack,
-		Headline: fmt.Sprintf("%d %s in your agent skill dirs %s yours, not yolo's, and %s "+
+		Headline: fmt.Sprintf("%d %s in your agent's skills folder %s not made by yolo, and %s "+
 			"into your local pack", len(names), plural(len(names), "skill", "skills"),
 			plural(len(names), "is", "are"), verb),
 		Items:       names,
@@ -397,9 +394,11 @@ func adoptedSkillGroup(s *hostApplySurvey, home string, write bool) (remedyGroup
 		// No local pack could be resolved, so nothing composes them back: the move becomes an
 		// archive, and the remedy above would be advice about a directory that is not there.
 		g.Remedy = ""
-		g.NoRemedy = "no local pack location could be resolved, so each one is ARCHIVED " +
-			"instead, under " + prettyHomePath(home, string(hostArchiveRoot(string(packdecl.KindSkills)))) +
-			" — nothing is deleted, and nothing composes it back either"
+		archive := prettyHomePath(home, string(hostArchiveRoot(string(packdecl.KindSkills))))
+		g.NoRemedy = "yolo could not find your local pack, so it moved them to its archive in " +
+			archive + ". Nothing was deleted, but yolo will not put them back. " +
+			"Your local pack lives at ~/.config/yolo-jail/local. Create that folder, then copy the skills back from " +
+			archive + "."
 	}
 	return g, true
 }
@@ -470,7 +469,7 @@ func replacedValueGroups(s *hostApplySurvey, home string, write bool) []remedyGr
 		if w == "" {
 			g.Headline = fmt.Sprintf("%d %s of yours %s by keys the owning pack manages",
 				len(vals), plural(len(vals), "value", "values"), verbFor(len(vals)))
-			g.NoRemedy = "a pack's managed keys outrank every declaration at this notch"
+			g.NoRemedy = "a pack sets these keys on the host, so your own value cannot replace them. Remove the key from the pack to set it yourself"
 			out = append(out, g)
 			continue
 		}
@@ -484,7 +483,7 @@ func replacedValueGroups(s *hostApplySurvey, home string, write bool) []remedyGr
 			g.Warn = true
 		} else {
 			g.NoRemedy = fmt.Sprintf("%s is a shipped pack, so its overlay is not yours to edit; "+
-				"drop it from `packs` to keep your value", w)
+				"to keep your value, run `yolo pack remove %s`", w, w)
 		}
 		out = append(out, g)
 	}
@@ -498,8 +497,8 @@ func computedValueGroup(g remedyGroup, inputs string, n int, verb, home string) 
 	if inputs == "" {
 		g.Headline = fmt.Sprintf("%d %s of yours %s by keys the owning pack computes",
 			n, plural(n, "value", "values"), verb)
-		g.NoRemedy = "the pack's derive computes them from nothing you configure, and a computed " +
-			"key outranks your file at this notch"
+		g.NoRemedy = "a pack sets these values itself, so your own values would be replaced. " +
+			"You cannot change them with config. Remove the pack to keep your values"
 		return g
 	}
 	names := strings.Split(strings.ReplaceAll(inputs, " and ", ", "), ", ")
@@ -584,10 +583,10 @@ func droppedCommentGroup(s *hostApplySurvey, write bool) (remedyGroup, bool) {
 	return remedyGroup{
 		Class:    remedyClassCommentDropped,
 		Key:      "",
-		Headline: fmt.Sprintf("%d %s %s comments of yours", n, plural(n, "surface", "surfaces"), verb),
+		Headline: fmt.Sprintf("%d %s %s some of your comments", n, plural(n, "config file", "config files"), verb),
 		Items:    s.CommentSurfaces(),
-		NoRemedy: "a comment above a key this render CHANGES would be left lying about a " +
-			"value that is gone, so it goes with it",
+		NoRemedy: "yolo removes a comment when it changes the value under it, so the comment " +
+			"does not describe an old value",
 		VerdictTerm: "comment",
 	}, true
 }
@@ -689,7 +688,7 @@ func mcpEntryRemedyKey(home string) string { return userConfigPathIn(home) }
 //
 // It ends without a full stop: two callers embed it mid-sentence.
 func mcpEntryRemedy(home string, tables []droppedTable) string {
-	example := droppedTable{Surface: "<agent>/<surface>", Table: "<table>"}
+	example := droppedTable{Surface: "<agent>/<file>", Table: "<table>"}
 	if len(tables) > 0 {
 		example = tables[0]
 	}
@@ -705,7 +704,7 @@ func mcpEntryRemedy(home string, tables []droppedTable) string {
 			keys = append(keys, "`"+t.Table+"`")
 		}
 	}
-	scope := " — one per surface, under the table key its loss line names"
+	scope := " — one per config file, under the table key its loss line names"
 	if len(surfaces) > 0 {
 		scope = fmt.Sprintf(" — one for each of %s, under the table key its loss line names (%s)",
 			joinWords(surfaces, "and"), joinWords(keys, "or"))

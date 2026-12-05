@@ -344,7 +344,7 @@ func TestNPMCapturePrivateUserConfigIsEmptyAndRemoved(t *testing.T) {
 }
 
 func TestNPMCaptureTrustStoreMustBeReadableRegularFile(t *testing.T) {
-	if err := validateNPMCaptureTrustStore(filepath.Join(t.TempDir(), "missing.pem")); err == nil || !strings.Contains(err.Error(), "repair the selected image") {
+	if err := validateNPMCaptureTrustStore(filepath.Join(t.TempDir(), "missing.pem")); err == nil || !strings.Contains(err.Error(), "yolo -u") {
 		t.Fatalf("missing image trust store did not fail closed with recovery guidance: %v", err)
 	}
 	if err := validateNPMCaptureTrustStore(t.TempDir()); err == nil || !strings.Contains(err.Error(), "not a regular file") {
@@ -378,7 +378,7 @@ func TestNPMCaptureNodeBoundaryValidatesImageTrustBeforeMise(t *testing.T) {
 		{
 			name:      "missing",
 			prepare:   func(string) func(string) error { return validateNPMCaptureTrustStore },
-			wantError: "unavailable",
+			wantError: "is missing from the build image",
 		},
 		{
 			name: "unreadable",

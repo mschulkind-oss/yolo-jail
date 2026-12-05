@@ -46,7 +46,7 @@ func surfaceArgs(cmd string, args []string, out, errw io.Writer) (agent, surface
 			writeSurfaceUsage(out, colorForWriter(out))
 			return "", "", false, 0
 		case a == "--surface" || strings.HasPrefix(a, "--surface="):
-			fmt.Fprintf(errw, "yolo config %s: --surface was removed; use the canonical positional identity <agent>/<surface> (for example, %s/settings)\n", cmd, firstNonFlag(args))
+			fmt.Fprintf(errw, "yolo config %s: --surface was removed. Name the file as <agent>/<file> instead, such as %s/settings.\n", cmd, firstNonFlag(args))
 			return "", "", false, 2
 		case a == "--force":
 			// The escape hatch for the host-side write guard (below). Only meaningful
@@ -58,14 +58,14 @@ func surfaceArgs(cmd string, args []string, out, errw io.Writer) (agent, surface
 			return "", "", false, 2
 		default:
 			if agent != "" {
-				fmt.Fprintf(errw, "yolo config %s: unexpected argument %q (agent already %q)\n", cmd, a, agent)
+				fmt.Fprintf(errw, "yolo config %s: unexpected argument %q after agent %q. Name one agent.\n", cmd, a, agent)
 				return "", "", false, 2
 			}
 			agent = a
 		}
 	}
 	if agent == "" {
-		fmt.Fprintf(errw, "yolo surface %s: needs an agent (e.g. 'yolo surface %s claude')\n\n%s\n",
+		fmt.Fprintf(errw, "yolo surface %s: this needs an agent, such as 'yolo surface %s claude'.\n\n%s\n",
 			cmd, cmd, surfaceUsage)
 		return "", "", false, 2
 	}
@@ -93,7 +93,7 @@ func parseSurfaceIdentity(cmd, identity string, errw io.Writer) (agent, surface 
 	}
 	parts := strings.Split(identity, "/")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		fmt.Fprintf(errw, "yolo config %s: malformed surface identity %q; use <agent>/<surface> with exactly one slash and two non-empty names\n", cmd, identity)
+		fmt.Fprintf(errw, "yolo config %s: %q is not a valid file name. Use <agent>/<file>, with exactly one slash and a name on each side.\n", cmd, identity)
 		return "", "", 2
 	}
 	return parts[0], parts[1], 0
@@ -171,16 +171,16 @@ func refuseHostSideWrite(t configTarget, cmd string, force bool, errw io.Writer)
 		if config.HostManagementRetired() != "" {
 			state = "the retired `host_management: \"assert\"`, read as \"none\","
 		} else if _, declared, loadErr := config.HostManagementLoad(); loadErr != nil {
-			fmt.Fprintf(errw, "yolo config capture: nothing to capture into — %s\n",
+			fmt.Fprintf(errw, "yolo config capture: nothing to capture into. %s\n",
 				config.HostManagementUnreadable(loadErr))
 			return true
 		} else if !declared {
 			state = "an unset `host_management` (\"none\")"
 		}
-		fmt.Fprintf(errw, "yolo config capture: nothing to capture into — under %s yolo "+
+		fmt.Fprintf(errw, "yolo config capture: nothing to capture into. Under %s yolo "+
 			"keeps no capture store for your real home, so an edit there stays in the file as "+
-			"you made it and there is nothing to fold. Run `%s` "+
-			"to keep one; for a jail's edits, run `yolo config capture` inside the jail that "+
+			"you made it. To keep a store, run `%s`. "+
+			"To capture a jail's edits, run `yolo config capture` inside the jail that "+
 			"owns the workspace.\n",
 			state, config.HostManagementOwnCommand)
 		return true
@@ -191,10 +191,10 @@ func refuseHostSideWrite(t configTarget, cmd string, force bool, errw io.Writer)
 	if cmd == "reset" && t.notch == render.KindJail {
 		return refuseWhileJailRuns(t, cmd, errw)
 	}
-	fmt.Fprintf(errw, "yolo config %s: refusing — these surfaces resolve against a real "+
-		"home, not a jail's, so writing them could clobber your own config. This command "+
-		"is meant to run inside the jail that owns the workspace. Re-run with --force if you "+
-		"really mean to write the host's files.\n", cmd)
+	fmt.Fprintf(errw, "yolo config %s: refusing to write, because these config files are in your real "+
+		"home and not a jail's, so writing them could overwrite your own config. Run this "+
+		"inside the jail that owns the workspace. To write the host's files, run it again "+
+		"with --force.\n", cmd)
 	// ⚠ THE `own` REMEDY THAT SAT HERE IS GONE, and what removed it is the arm above rather
 	// than a change of mind. It told a user standing in a workspace that their owned real
 	// home was reachable with `--setup host-self`, because before [OQ-CR4] a jail-notch reset refused
@@ -304,7 +304,7 @@ func configDiff(t configTarget, args []string, out, errw io.Writer, color bool) 
 	pr := richtext.Printer{W: out, Color: color}
 	surfaces := capturedSurfaces(t, agent, surface)
 	if len(surfaces) == 0 {
-		fmt.Fprintf(errw, "yolo config diff: no capture surfaces for agent %q%s\n",
+		fmt.Fprintf(errw, "yolo config diff: yolo keeps no captured edits for agent %q%s.\n",
 			agent, surfaceSuffix(surface))
 		return 1
 	}
@@ -542,7 +542,7 @@ func configReset(t configTarget, args []string, out, errw io.Writer, color bool)
 	}
 	surfaces := capturedSurfaces(t, agent, surface)
 	if len(surfaces) == 0 {
-		fmt.Fprintf(errw, "yolo config reset: no capture surfaces for agent %q%s\n",
+		fmt.Fprintf(errw, "yolo config reset: yolo keeps no captured edits for agent %q%s.\n",
 			agent, surfaceSuffix(surface))
 		return 1
 	}
@@ -558,7 +558,7 @@ func configReset(t configTarget, args []string, out, errw io.Writer, color bool)
 	// unserialised"), so one run at the same moment as a reset can still interleave with it.
 	var owned *ownedHostRender
 	if t.hostOwned() {
-		lock, ok := holdOwnedHostLock(t, "reset", "not reset", surfaceIdentity(agent, surface), errw)
+		lock, ok := holdOwnedHostLock(t, "reset", "yolo did not reset anything", surfaceIdentity(agent, surface), errw)
 		if !ok {
 			return 1
 		}
@@ -683,10 +683,10 @@ func configReset(t configTarget, args []string, out, errw io.Writer, color bool)
 		pr.Printf("[dim]Re-rendered as `yolo host apply --assert` renders them, so the next " +
 			"apply finds nothing to change here.[/dim]")
 	case t.hostOwned():
-		pr.Printf("[dim]The next `yolo host apply --assert` re-renders these surfaces from " +
+		pr.Printf("[dim]The next `yolo host apply --assert` re-renders these files from " +
 			"their layers.[/dim]")
 	default:
-		pr.Printf("[dim]The next jail launch re-renders these surfaces from their layers.[/dim]")
+		pr.Printf("[dim]The next jail launch re-renders these files from their layers.[/dim]")
 	}
 	return 0
 }
@@ -744,7 +744,7 @@ func newOwnedHostRender(home string) *ownedHostRender {
 			describeUnresolved(r.prelude.unresolved)
 	case len(r.prelude.collisions) > 0:
 		c := r.prelude.collisions[0]
-		r.failure = fmt.Sprintf("surface %s is claimed by %s (%s)", c.Target,
+		r.failure = fmt.Sprintf("%s is claimed by %s (%s)", c.Target,
 			strings.Join(c.Packs, ", "), c.Reason)
 	case len(r.prelude.overlays.Problems) > 0:
 		r.failure = r.prelude.overlays.Problems[0]
@@ -881,7 +881,7 @@ func (r *ownedHostRender) capture(pr richtext.Printer, t configTarget, s manifes
 	c, ok := res.Capture()
 	switch {
 	case !ok && strings.HasPrefix(res.Action, "refused"):
-		pr.Printf("[yellow]%s: not captured — `yolo host apply` refuses this surface too (%s), "+
+		pr.Printf("[yellow]%s: not captured — `yolo host apply` refuses this file too (%s), "+
 			"so nothing records your edits there yet; they stay in the file. Fix what it names, "+
 			"then run `yolo host apply --assert`.[/yellow]", id, richtext.Escape(res.Action))
 		return -1, true, nil
@@ -926,10 +926,10 @@ func holdOwnedHostLock(t configTarget, cmd, what, identity string, errw io.Write
 	bool) {
 	lock := tryHostApplyLock(t.store.Home)
 	if lock == nil {
-		fmt.Fprintf(errw, "yolo config %s: %s — another yolo process is writing this home right "+
+		fmt.Fprintf(errw, "yolo config %s: %s, because another yolo process is writing this home right "+
 			"now (a `yolo host -- <agent>` launch's apply, or another `yolo config reset` or "+
-			"`capture`), or its lock under %s cannot be taken. Run `yolo config %s %s --setup host-self` "+
-			"again once it has finished.\n", cmd, what,
+			"`capture`), or yolo cannot take the lock under %s. Once it has finished, run "+
+			"`yolo config %s %s --setup host-self` again.\n", cmd, what,
 			prettyHomePath(t.store.Home, filepath.Dir(hostApplyLockPath(t.store.Home))), cmd,
 			identity)
 		return nil, false
@@ -1054,7 +1054,7 @@ func surfaceSuffix(surface string) string {
 	if surface == "" {
 		return ""
 	}
-	return " surface " + surface
+	return "/" + surface
 }
 
 // oneLineJSON renders a decoded value as compact single-line JSON for a diff line.
@@ -1308,7 +1308,7 @@ func configCapture(t configTarget, args []string, out, errw io.Writer, color boo
 	}
 	surfaces := capturedSurfaces(t, agent, surface)
 	if len(surfaces) == 0 {
-		fmt.Fprintf(errw, "yolo config capture: no capture surfaces for agent %q%s\n",
+		fmt.Fprintf(errw, "yolo config capture: yolo keeps no captured edits for agent %q%s.\n",
 			agent, surfaceSuffix(surface))
 		return 1
 	}
@@ -1318,7 +1318,7 @@ func configCapture(t configTarget, args []string, out, errw io.Writer, color boo
 	// of yours. The same boundary as reset's: an explicit `yolo host apply` takes no lock.
 	var owned *ownedHostRender
 	if t.hostOwned() {
-		lock, ok := holdOwnedHostLock(t, "capture", "not captured", surfaceIdentity(agent, surface),
+		lock, ok := holdOwnedHostLock(t, "capture", "yolo did not capture anything", surfaceIdentity(agent, surface),
 			errw)
 		if !ok {
 			return 1

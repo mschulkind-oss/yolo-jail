@@ -60,7 +60,7 @@ func TestApplyHostRemedyForAMalformedLocalPackNamesItsDirectory(t *testing.T) {
 			if line == "" {
 				t.Fatalf("implicit=%v write=%v: no remedy line:\n%s", implicit, write, report)
 			}
-			offersPacksEdit := strings.Contains(line, "remove it from `packs`")
+			offersPacksEdit := strings.Contains(line, "yolo pack remove")
 			if !implicit {
 				if !offersPacksEdit {
 					t.Errorf("fixture control: a configured pack's remedy offers the `packs` edit:\n%s", line)
@@ -68,7 +68,7 @@ func TestApplyHostRemedyForAMalformedLocalPackNamesItsDirectory(t *testing.T) {
 				continue
 			}
 			if offersPacksEdit {
-				t.Errorf("write=%v: the local pack's remedy says to remove it from `packs`, where it "+
+				t.Errorf("write=%v: the local pack's remedy offers `yolo pack remove`, where it "+
 					"has no entry:\n%s", write, line)
 			}
 			for _, want := range []string{dir, "yolo pack lint", "no `packs` entry"} {

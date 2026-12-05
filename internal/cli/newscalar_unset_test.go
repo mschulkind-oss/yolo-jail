@@ -333,7 +333,7 @@ func TestConfigRegistryUnsetScalarDryRunInvalidInputAbsentAndNonScalarPreserveFi
 		rc, output, errOutput := dispatchConfigCapture(t, args)
 		out.WriteString(output)
 		errw.WriteString(errOutput)
-		if rc != 0 || strings.Contains(errw.String(), "config edit refused") || strings.Contains(out.String(), "Summary") ||
+		if rc != 0 || strings.Contains(errw.String(), "nothing was written") || strings.Contains(out.String(), "Summary") ||
 			!strings.Contains(out.String(), "Dry run; nothing was written.") ||
 			!strings.Contains(out.String(), "cpus = 2") {
 			t.Fatalf("scalar dry-run rc=%d stdout=%q stderr=%q", rc, out.String(), errw.String())
@@ -365,8 +365,8 @@ func TestConfigRegistryUnsetScalarDryRunInvalidInputAbsentAndNonScalarPreserveFi
 	rc, output, errOutput := dispatchConfigCapture(t, []string{"unset", "machine.resources.memory", "--local"})
 	out.WriteString(output)
 	errw.WriteString(errOutput)
-	if rc != 0 || strings.Contains(errw.String(), "config edit refused") || strings.Contains(out.String(), "Summary") ||
-		!strings.Contains(out.String(), "No change; no write.") {
+	if rc != 0 || strings.Contains(errw.String(), "nothing was written") || strings.Contains(out.String(), "Summary") ||
+		!strings.Contains(out.String(), "Nothing was written.") {
 		t.Fatalf("absent scalar unset rc=%d stdout=%q stderr=%q", rc, out.String(), errw.String())
 	}
 	if got := mustReadScalarUnset(t, workspace.Path); !bytes.Equal(got, before) {
@@ -458,9 +458,9 @@ func TestConfigRegistryUnsetScalarDoesNotAcceptLegacyPathAsPublicAlias(t *testin
 
 func TestConfigRegistryUnsetScalarHelpDescribesPhysicalRemoval(t *testing.T) {
 	rc, out, errw := dispatchConfigCapture(t, []string{"unset", "--help"})
-	if rc != 0 || !strings.Contains(out, "physically removes an ordinary recognized scalar") ||
-		!strings.Contains(out, "lower layer or default may reappear") || !strings.Contains(out, "Table, list, native, and null removals") ||
-		!strings.Contains(out, "unsupported removals refuse without writing") {
+	if rc != 0 || !strings.Contains(out, "unset removes the key from the file you name") ||
+		!strings.Contains(out, "another file or a default also sets") ||
+		!strings.Contains(out, "writes nothing") {
 		t.Fatalf("public unset help rc=%d stdout=%q stderr=%q", rc, out, errw)
 	}
 }

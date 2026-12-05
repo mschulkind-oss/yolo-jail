@@ -55,7 +55,7 @@ func TestADeselectedFloorEntryIsNeverRun(t *testing.T) {
 			got := captureHostExec(t)
 			var errw bytes.Buffer
 			rc := hostExec(nil, []string{"floorcli"}, io.Discard, &errw, nil)
-			if rc != 1 || got.execed || !strings.Contains(errw.String(), "host command launches require `host_management: \"own\"`") {
+			if rc != 1 || got.execed || !strings.Contains(errw.String(), "yolo config set host_management") {
 				t.Fatalf("host_management none must refuse before checking the deselected entry: rc=%d execed=%v\n%s",
 					rc, got.execed, errw.String())
 			}

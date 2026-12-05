@@ -175,7 +175,7 @@ func checkPatchedFork(pr richtext.Printer, errw io.Writer, store *packsrc.Store,
 				writePatchFailure(errw, failure, f, explicitPatchBypass(f, series, rec), "")
 			}, func(err error) {
 				if err != nil {
-					fmt.Fprintf(errw, "yolo pack: %s: its clean replay was recorded, but the matching detached failure evidence could not be resolved (%v) — the next launch checks it again\n",
+					fmt.Fprintf(errw, "yolo pack: %s: the clean retry was saved, but yolo could not match it to the earlier patch failure (%v). The next launch checks again.\n",
 						f.Label(), err)
 				}
 			})
@@ -183,7 +183,7 @@ func checkPatchedFork(pr richtext.Printer, errw io.Writer, store *packsrc.Store,
 		if errors.Is(recorded.Err, packsrc.ErrStaleReplay) {
 			fresh, readErr := store.LoadCheckRecord(f.Key())
 			if readErr != nil {
-				fmt.Fprintf(errw, "yolo pack: %s: replay authority changed and the current check record could not be read: %v\n",
+				fmt.Fprintf(errw, "yolo pack: %s: another yolo changed this fork's build record while this check ran, so the result was not saved (%v). Run yolo pack update again.\n",
 					f.Label(), readErr)
 				return 1
 			}
@@ -192,7 +192,7 @@ func checkPatchedFork(pr richtext.Printer, errw io.Writer, store *packsrc.Store,
 				return reportExplicitPatchFailure(pr, errw, f, series, fresh, current, rc,
 					retryReportedFailure != nil && reflect.DeepEqual(retryReportedFailure, current))
 			}
-			fmt.Fprintf(errw, "yolo pack: %s: replay authority changed during its forced check; run `yolo pack update` again\n", f.Label())
+			fmt.Fprintf(errw, "yolo pack: %s: another yolo changed this fork's build record while this check ran, so the result was not saved. Run yolo pack update again.\n", f.Label())
 			return 1
 		}
 		if recorded.Err != nil {
@@ -231,7 +231,7 @@ func checkPatchedFork(pr richtext.Printer, errw io.Writer, store *packsrc.Store,
 			return reportExplicitPatchFailure(pr, errw, f, series, rec, current, rc, false)
 		}
 		if !explicitSelectedCheckStillCurrent(fresh, originalSnapshot, found) {
-			fmt.Fprintf(errw, "yolo pack: %s: replay authority changed after its successful retry; no later check will be replayed — run `yolo pack update` again\n", f.Label())
+			fmt.Fprintf(errw, "yolo pack: %s: another yolo changed this fork's build record after the retry succeeded, so yolo did not replay the later check. Run yolo pack update again.\n", f.Label())
 			return 1
 		}
 		nextSnapshot, snapshotErr := fresh.ReplaySnapshot(res.Inputs, series.Digest)
@@ -311,7 +311,7 @@ func checkPatchedFork(pr richtext.Printer, errw io.Writer, store *packsrc.Store,
 				writePatchFailure(errw, failure, f, explicitPatchBypass(f, series, rec), "")
 			}, func(err error) {
 				if err != nil {
-					fmt.Fprintf(errw, "yolo pack: %s: its clean replay was recorded, but the matching detached failure evidence could not be resolved (%v) — the next launch checks it again\n",
+					fmt.Fprintf(errw, "yolo pack: %s: the clean retry was saved, but yolo could not match it to the earlier patch failure (%v). The next launch checks again.\n",
 						f.Label(), err)
 				}
 			})
@@ -320,7 +320,7 @@ func checkPatchedFork(pr richtext.Printer, errw io.Writer, store *packsrc.Store,
 		}
 		fresh, readErr := store.LoadCheckRecord(f.Key())
 		if readErr != nil {
-			fmt.Fprintf(errw, "yolo pack: %s: replay authority changed and the current check record could not be read: %v\n",
+			fmt.Fprintf(errw, "yolo pack: %s: another yolo changed this fork's build record while this check ran, so the result was not saved (%v). Run yolo pack update again.\n",
 				f.Label(), readErr)
 			return 1
 		}
@@ -334,7 +334,7 @@ func checkPatchedFork(pr richtext.Printer, errw io.Writer, store *packsrc.Store,
 			// A failure this attempt already disclosed is not said twice, and a check that no longer
 			// lists what was replayed is not this act's to rebind: stop and name the next step.
 			fmt.Fprintf(errw, "yolo pack: %s: recording the replay: %v\n", f.Label(), recorded.Err)
-			fmt.Fprintf(errw, "yolo pack: %s: replay authority changed during its forced check; run `yolo pack update` again\n", f.Label())
+			fmt.Fprintf(errw, "yolo pack: %s: another yolo changed this fork's build record while this check ran, so the result was not saved. Run yolo pack update again.\n", f.Label())
 			return 1
 		}
 		// ANOTHER YOLO PROCESS RECHECKED THIS FORK between this act's read and its record (several

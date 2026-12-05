@@ -45,7 +45,7 @@ func runConfigEditWithPostWriteCheck(args []string, out, errw io.Writer, workspa
 
 func runConfigEditWithMode(args []string, out, errw io.Writer, workspace string, postWriteCheck bool) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errw, "usage: yolo config set|add|unset <key> [value] [--user|--project|--local|--file PATH] [--dry-run]")
+		fmt.Fprintln(errw, "yolo config: this needs a verb. Usage: yolo config set|add|unset <key> [value] [--user|--project|--local|--file PATH] [--dry-run]")
 		return 2
 	}
 	actionName := args[0]
@@ -58,7 +58,7 @@ func runConfigEditWithMode(args []string, out, errw io.Writer, workspace string,
 	case "unset":
 		action = configedit.Remove
 	default:
-		fmt.Fprintf(errw, "unknown config edit verb %q\n", actionName)
+		fmt.Fprintf(errw, "yolo config: unknown verb %q. Use set, add or unset.\n", actionName)
 		return 2
 	}
 
@@ -69,7 +69,7 @@ func runConfigEditWithMode(args []string, out, errw io.Writer, workspace string,
 		switch args[i] {
 		case "--user", "--project", "--local":
 			if choice.Kind != config.EditTargetAutomatic {
-				fmt.Fprintln(errw, "choose only one of --user, --project, --local, or --file")
+				fmt.Fprintf(errw, "yolo config %s: choose only one of --user, --project, --local or --file.\n", actionName)
 				return 2
 			}
 			switch args[i] {
@@ -82,7 +82,7 @@ func runConfigEditWithMode(args []string, out, errw io.Writer, workspace string,
 			}
 		case "--file":
 			if choice.Kind != config.EditTargetAutomatic || i+1 == len(args) {
-				fmt.Fprintln(errw, "--file requires one path and cannot be combined with another target flag")
+				fmt.Fprintf(errw, "yolo config %s: --file takes one path and cannot be combined with --user, --project or --local.\n", actionName)
 				return 2
 			}
 			choice = config.EditTargetChoice{Kind: config.EditTargetFile, File: args[i+1]}
@@ -91,7 +91,7 @@ func runConfigEditWithMode(args []string, out, errw io.Writer, workspace string,
 			dryRun = true
 		default:
 			if strings.HasPrefix(args[i], "--") {
-				fmt.Fprintf(errw, "unknown config edit flag %q\n", args[i])
+				fmt.Fprintf(errw, "yolo config %s: unknown flag %q. It takes --user, --project, --local, --file PATH and --dry-run (see `yolo config --help`).\n", actionName, args[i])
 				return 2
 			}
 			positionals = append(positionals, args[i])
@@ -102,25 +102,25 @@ func runConfigEditWithMode(args []string, out, errw io.Writer, workspace string,
 		wantPositionals = 2
 	}
 	if len(positionals) != wantPositionals {
-		fmt.Fprintf(errw, "%s requires a key", actionName)
+		fmt.Fprintf(errw, "yolo config %s: this needs a key", actionName)
 		if action != configedit.Remove {
 			fmt.Fprint(errw, " and one value")
 		}
-		fmt.Fprintln(errw)
+		fmt.Fprintln(errw, ". Run `yolo config --help` for the usage.")
 		return 2
 	}
 
 	key, err := parseConfigEditKey(positionals[0])
 	if err != nil {
-		fmt.Fprintf(errw, "invalid config key: %v\n", err)
+		fmt.Fprintf(errw, "yolo config %s: invalid key: %v. Run `yolo config-ref` to list the keys.\n", actionName, err)
 		return 2
 	}
 	// RC-D21: no command writes convert_later; the person who wants the conversion offer to stop
 	// writes it by hand, once, in the old user file.
 	if action != configedit.Remove && len(key) == 1 && !key[0].IsIndex && key[0].Key == config.ConvertLaterKey {
-		fmt.Fprintf(errw, "yolo config %s: %s is written by hand, never by a command; nothing was written. "+
-			"To stop the launch offering the conversion, add \"%s\": true to %s yourself; "+
-			"to convert instead, run `yolo config migrate`\n",
+		fmt.Fprintf(errw, "yolo config %s: yolo does not set %s for you, so nothing was written.\n"+
+			"To stop launches offering to convert your old config, add \"%s\": true to %s yourself.\n"+
+			"To convert it instead, run `yolo config migrate`.\n",
 			actionName, config.ConvertLaterKey, config.ConvertLaterKey, paths.UserConfigDisplayPath())
 		return 1
 	}
@@ -146,7 +146,7 @@ func runConfigEditWithMode(args []string, out, errw io.Writer, workspace string,
 		}
 		value, valueErr := parseConfigEditValue(positionals[1], valuePath)
 		if valueErr != nil {
-			fmt.Fprintf(errw, "invalid config value: %v\n", valueErr)
+			fmt.Fprintf(errw, "yolo config %s: invalid value: %v.\n", actionName, valueErr)
 			return 1
 		}
 		mutation.Value = value
@@ -174,15 +174,15 @@ func runConfigEditWithMode(args []string, out, errw io.Writer, workspace string,
 	}
 	mutation, named, refusal := namedRepoUnset(workspace, target.Format, target.AuthoredPath(), target.ExpectedBytes(), choice)
 	if refusal != "" {
-		fmt.Fprintf(errw, "cannot unset config key %q in selected file %q: %s", positionals[0], target.LogicalPath, refusal)
+		fmt.Fprintf(errw, "yolo config unset: cannot remove %q from %q. %s", positionals[0], target.LogicalPath, refusal)
 		return 1
 	}
 	if !named {
 		mutation, err = configEditUnsetMutation(target.Format, key, target.AuthoredPath(), target.ExpectedBytes())
 		if err != nil {
-			fmt.Fprintf(errw, "cannot unset config key %q in selected file %q: %v; edit the value manually in that file, then run `yolo check` in this workspace", positionals[0], target.LogicalPath, err)
+			fmt.Fprintf(errw, "yolo config unset: cannot remove %q from %q (%v). Edit that file by hand, then run `yolo check`.", positionals[0], target.LogicalPath, err)
 			if target.Role != config.ExplicitEditUser {
-				fmt.Fprint(errw, "; run `yolo config apply` on the host to approve workspace changes")
+				fmt.Fprint(errw, " For a workspace file, also run `yolo config apply` on the host.")
 			}
 			fmt.Fprintln(errw)
 			return 1
@@ -195,7 +195,7 @@ func runConfigEditWithMode(args []string, out, errw io.Writer, workspace string,
 	if !configEditPathPresent(target.ExpectedBytes(), target.Format, target.AuthoredPath()) {
 		effective, loadErr := config.LoadReadableConfig(workspace, true, nil)
 		if loadErr != nil {
-			fmt.Fprintf(errw, "cannot determine whether config key is already absent: %v\n", loadErr)
+			fmt.Fprintf(errw, "yolo config unset: yolo could not check whether the key is already absent (%v). Run `yolo config check` to see what is wrong.\n", loadErr)
 			return 1
 		}
 		if !configEditValuePresent(effective, key) {
@@ -249,7 +249,7 @@ func applyConfigEdit(workspace string, target config.ResolvedEditTarget, mutatio
 	}
 	result, err := configedit.ApplyTargeted(workspace, target, mutation, configedit.ApplyOptions{DryRun: dryRun, OnValidated: onValidated})
 	if err != nil {
-		fmt.Fprintf(errw, "config edit refused: %v\n", err)
+		fmt.Fprintf(errw, "yolo config: nothing was written. %v\n", err)
 		return 1
 	}
 	for _, note := range unverified {
@@ -257,7 +257,7 @@ func applyConfigEdit(workspace string, target config.ResolvedEditTarget, mutatio
 	}
 	writeConfigEditPreexisting(errw, result)
 	if result.Plan.Noop {
-		fmt.Fprintf(out, "%s\nNo change; no write.\n", result.Path)
+		fmt.Fprintf(out, "%s\nNo change. Nothing was written.\n", result.Path)
 		return 0
 	}
 	hunks, safeToDisplay := redactConfigEditHunks(result.Plan.Hunks, target.ExpectedBytes(), result.Plan.Updated, target.Format)
@@ -266,7 +266,7 @@ func applyConfigEdit(workspace string, target config.ResolvedEditTarget, mutatio
 		if safeToDisplay {
 			writeConfigEditHunks(out, hunks)
 		} else {
-			fmt.Fprintln(out, "Diff omitted because private config values could not be safely classified.")
+			fmt.Fprintln(out, "yolo left out the diff because it could not tell which values are private.")
 		}
 		fmt.Fprintln(out, "Dry run; nothing was written.")
 		return 0
@@ -275,7 +275,7 @@ func applyConfigEdit(workspace string, target config.ResolvedEditTarget, mutatio
 	if safeToDisplay {
 		writeConfigEditHunks(out, hunks)
 	} else {
-		fmt.Fprintln(out, "Diff omitted because private config values could not be safely classified.")
+		fmt.Fprintln(out, "yolo left out the diff because it could not tell which values are private.")
 	}
 	if target.Role == config.ExplicitEditUser {
 		fmt.Fprintln(out, "Written.")
@@ -285,7 +285,7 @@ func applyConfigEdit(workspace string, target config.ResolvedEditTarget, mutatio
 	if postWriteCheck {
 		checkRC := runConfigPostWriteCheck(workspace, out, errw)
 		if checkRC != 0 {
-			fmt.Fprintln(errw, "The config file was written, but the post-write check did not pass; follow its findings before continuing.")
+			fmt.Fprintln(errw, "yolo wrote the config file, but `yolo check` found problems in it. Fix what the check reports above before you launch.")
 			return checkRC
 		}
 	}
@@ -296,9 +296,9 @@ func applyConfigEdit(workspace string, target config.ResolvedEditTarget, mutatio
 // the line does not ask the reader to run that check again.
 func projectWrittenLine(postWriteCheck bool) string {
 	if postWriteCheck {
-		return "Written. The host must run `yolo config apply` to approve the workspace change."
+		return "Written. To approve the change, run `yolo config apply` on the host, in this workspace."
 	}
-	return "Written. Run `yolo config check` in this workspace; the host must run `yolo config apply` to approve the workspace change."
+	return "Written. Run `yolo config check` in this workspace. To approve the change, run `yolo config apply` on the host, in this workspace."
 }
 
 func runConfigPostWriteCheck(workspace string, out, errw io.Writer) int {
@@ -453,8 +453,13 @@ func configEditIsCanonicalUserFile(file string) bool {
 
 func printConfigEditHostRun(errw io.Writer, workspace string, argv []string) {
 	command := shquote.Join(append([]string{"yolo", "config"}, argv...))
-	fmt.Fprintf(errw, "user-scope config edits must run on the host; run: yolo host-run -C %s --name config-edit -- %s\n",
-		shquote.QuoteDisplay(workspace), command)
+	verb := "set"
+	if len(argv) > 0 {
+		verb = argv[0]
+	}
+	fmt.Fprintf(errw, "yolo config %s: the user config can only be changed on the host. Ask the human to paste this line into a host terminal:\n"+
+		"    yolo host-run -C %s --name config-edit -- %s\n",
+		verb, shquote.QuoteDisplay(workspace), command)
 }
 
 func configEditPathPresent(data []byte, format configdoc.Format, path []configdoc.Step) bool {
@@ -502,7 +507,7 @@ func configEditUnsetMutation(format configdoc.Format, canonicalPath, authoredPat
 		rule, ok = configEditSchemaRule(canonicalPath, configdoc.TOML)
 	}
 	if !ok {
-		return configedit.Mutation{}, fmt.Errorf("key has no removal policy in the selected config schema")
+		return configedit.Mutation{}, fmt.Errorf("yolo does not know how to remove this key")
 	}
 	// Removal spelling follows the authored schema; scalar shape follows the canonical key.
 	if rule.Removal == config.RemovalUnspecified {
@@ -520,22 +525,22 @@ func configEditUnsetMutation(format configdoc.Format, canonicalPath, authoredPat
 	switch rule.Removal {
 	case config.RemovalNull, config.RemovalTombstone:
 		if format != configdoc.JSONC {
-			return configedit.Mutation{}, fmt.Errorf("the selected TOML schema does not define a null removal")
+			return configedit.Mutation{}, fmt.Errorf("a TOML file cannot remove this key this way")
 		}
 		mutation.Value = nil
 	case config.RemovalEmptyList:
 		if format != configdoc.TOML {
-			return configedit.Mutation{}, fmt.Errorf("the selected legacy schema does not define empty-list removal here")
+			return configedit.Mutation{}, fmt.Errorf("an old-format file cannot remove this key this way")
 		}
 		mutation.Value = []any{}
 	case config.RemovalOffString:
 		if format != configdoc.TOML {
-			return configedit.Mutation{}, fmt.Errorf("the selected legacy schema does not define off-string removal here")
+			return configedit.Mutation{}, fmt.Errorf("an old-format file cannot remove this key this way")
 		}
 		mutation.Value = "off"
 	case config.RemovalNativeString:
 		if format != configdoc.TOML {
-			return configedit.Mutation{}, fmt.Errorf("the selected legacy schema does not define native-string removal here")
+			return configedit.Mutation{}, fmt.Errorf("an old-format file cannot remove this key this way")
 		}
 		mutation.Value = "native"
 	case config.RemovalUnsetList, config.RemovalUnspecified:
@@ -561,7 +566,7 @@ func configEditUnsetMutation(format configdoc.Format, canonicalPath, authoredPat
 		}
 		mutation.Action = configedit.Remove
 	default:
-		return configedit.Mutation{}, fmt.Errorf("the selected config schema does not define a removal for this key")
+		return configedit.Mutation{}, fmt.Errorf("yolo does not know how to remove this key")
 	}
 	return mutation, nil
 }
@@ -973,9 +978,9 @@ func parseConfigKeyComponent(raw string, start int) (string, int, error) {
 // the wrong shape, such as a scalar where a table is needed) gets its next step: the edit verbs
 // cannot repair a file they cannot read.
 func configEditRefusal(err error) string {
-	msg := fmt.Sprintf("cannot edit config: %v", err)
+	msg := fmt.Sprintf("yolo config: nothing was written. %v", err)
 	if strings.Contains(err.Error(), "read config graph for edit target") {
-		msg += "; fix the value named above in that file by hand, then run `yolo check` and repeat the command"
+		msg += ". Fix the value named above in that file by hand, run `yolo check`, then run the command again"
 	}
 	return msg + "\n"
 }

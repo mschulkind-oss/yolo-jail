@@ -58,7 +58,7 @@ func TestRequestIsNotRefusedForAPricelessModelItDidNotWrite(t *testing.T) {
 		return registry["request"]([]string{"request", "github", "approve_runs", "github-actions[bot]"})
 	})
 	assertPublicPostWriteCheck(t, rc, out, errs)
-	if strings.Contains(errs, "config edit refused") {
+	if strings.Contains(errs, "nothing was written") {
 		t.Fatalf("the request was refused for a model it did not write: %q", errs)
 	}
 	if got := readFile(t, fx.project); !strings.Contains(got, `approve_runs = ["github-actions[bot]"]`) {
@@ -100,7 +100,7 @@ func TestConfigSetIsRefusedForAPricelessModelItWrites(t *testing.T) {
 	rc, out, errs := captureStd(t, func() int {
 		return registry["config"]([]string{"config", "set", "providers.bedrock.models.claude-sonnet-9.name", "Sonnet 9", "--user"})
 	})
-	if rc == 0 || !strings.Contains(errs, "config edit refused") {
+	if rc == 0 || !strings.Contains(errs, "nothing was written") {
 		t.Fatalf("an edit writing a priceless model was not refused: rc=%d stdout=%q stderr=%q", rc, out, errs)
 	}
 	for _, want := range []string{`model "claude-sonnet-9"`, "no authored price facts"} {
@@ -124,7 +124,7 @@ func TestConfigSetIsRefusedForANewInvalidValueOverAPreexistingProblem(t *testing
 	rc, out, errs := captureStd(t, func() int {
 		return registry["config"]([]string{"config", "set", "network.mode", "bogus", "--user"})
 	})
-	if rc == 0 || !strings.Contains(errs, "config edit refused") || !strings.Contains(errs, "config.network.mode: expected 'bridge' or 'host'") ||
+	if rc == 0 || !strings.Contains(errs, "nothing was written") || !strings.Contains(errs, "config.network.mode: expected 'bridge' or 'host'") ||
 		strings.Contains(errs, "claude-haiku-5-5") {
 		t.Fatalf("an edit writing an invalid network.mode was not refused: rc=%d stdout=%q stderr=%q", rc, out, errs)
 	}
@@ -144,7 +144,7 @@ func TestRequestCreatingTheProjectFileIsNotRefusedForAPricelessModel(t *testing.
 		return registry["request"]([]string{"request", "github", "approve_runs", "github-actions[bot]"})
 	})
 	assertPublicPostWriteCheck(t, rc, out, errs)
-	if strings.Contains(errs, "config edit refused") {
+	if strings.Contains(errs, "nothing was written") {
 		t.Fatalf("creating the project file was refused for a model it did not write: rc=%d stdout=%q stderr=%q", rc, out, errs)
 	}
 	assertMergedConfigAccepted(t, out)
@@ -167,7 +167,7 @@ func TestUnsetScalarIsNotRefusedForAPricelessModelItLeaves(t *testing.T) {
 		return registry["config"]([]string{"config", "unset", "machine.resources.cpus", "--project"})
 	})
 	assertPublicPostWriteCheck(t, rc, out, errs)
-	if strings.Contains(errs, "config edit refused") {
+	if strings.Contains(errs, "nothing was written") {
 		t.Fatalf("an unrelated unset was refused for a pre-existing model: rc=%d stdout=%q stderr=%q", rc, out, errs)
 	}
 	assertMergedConfigAccepted(t, out)

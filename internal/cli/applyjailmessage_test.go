@@ -173,7 +173,7 @@ func TestTopLevelHelpSaysApplyRunsTheJailsReadinessAct(t *testing.T) {
 	if strings.Contains(blurb, "points at the launch") {
 		t.Errorf("yolo --help still says apply only points at the launch: %q", blurb)
 	}
-	if !strings.Contains(blurb, "readiness act") {
+	if !strings.Contains(blurb, "installing") {
 		t.Errorf("yolo --help's apply blurb does not say what it does at jail: %q", blurb)
 	}
 }

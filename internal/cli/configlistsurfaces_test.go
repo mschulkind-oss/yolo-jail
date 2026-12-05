@@ -223,7 +223,7 @@ func TestConfigRenderReportsAMalformedList(t *testing.T) {
 			`"path":"/packages","add":["x"]}`)
 	})
 	_, out, errw := runSurfaceVerb(t, "render", "pi/settings")
-	if !strings.Contains(errw, "not folded") || !strings.Contains(errw, "pack bogus: config-list") {
+	if !strings.Contains(errw, "pack bogus: config-list") {
 		t.Errorf("the malformed list is not reported:\n%s%s", out, errw)
 	}
 }
@@ -299,7 +299,7 @@ func TestConfigLsCountsAListOnlyCapture(t *testing.T) {
 	if !hasLine(out, "pi/settings", "1 list entry ⚠") {
 		t.Errorf("a list-only capture is not flagged:\n%s", out)
 	}
-	if !strings.Contains(out, "1 surface has captured in-jail edits") {
+	if !strings.Contains(out, "1 config file has captured in-jail edits") {
 		t.Errorf("the divergence footer does not count it:\n%s", out)
 	}
 }

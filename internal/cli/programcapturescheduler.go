@@ -194,7 +194,7 @@ func runOrdinaryScheduledPreparation(ctx context.Context, r preparationRecord, w
 	_, finishTrace := startPreparationTrace(r.Key, "scheduler", nil)
 	defer finishTrace()
 	result, err := waitSharedDemandResult(ctx, d, true, func(pid int) {
-		fmt.Fprintf(w, "%s: timer joined ordinary shared producer (%s)\n", in.Bin, sharedProducerPhrase(pid))
+		fmt.Fprintf(w, "%s: the scheduled run joined a build that is already running (%s).\n", in.Bin, sharedProducerPhrase(pid))
 	})
 	if err != nil {
 		return nil, err

@@ -47,7 +47,7 @@ func TestHostLaunchRefusesToInstallOverANewerYolosFloorRecord(t *testing.T) {
 	if rc != 127 || got.execed {
 		t.Fatalf("rc=%d execed=%v (target %s), want 127 and no exec\n%s", rc, got.execed, got.target, errw.String())
 	}
-	for _, want := range []string{"will not install floorcli over a newer yolo's copy", rec,
+	for _, want := range []string{"yolo will not install floorcli", rec,
 		"a newer yolo wrote it", "run `yolo update`",
 		// The step that works when `yolo update` finds nothing newer (the record is another
 		// install's, or this yolo was chosen on purpose).
@@ -76,7 +76,7 @@ func TestHostApplyRefusesToInstallOverANewerYolosFloorRecord(t *testing.T) {
 		!strings.Contains(report, "run `yolo update`") {
 		t.Errorf("the dry run does not say why it will not install floorcli:\n%s", report)
 	}
-	if strings.Contains(report, "yolo's floor installs it") {
+	if strings.Contains(report, "yolo installs it") {
 		t.Errorf("the dependency line says the floor installs floorcli:\n%s", report)
 	}
 	doc, raw, _ := hostApplyJSON(t, "--format", "json")
@@ -107,7 +107,7 @@ func TestHostApplyRefusesToInstallOverANewerYolosFloorRecord(t *testing.T) {
 
 	var out, errw bytes.Buffer
 	checkDepsMain([]string{"--no-manifest"}, &out, &errw, false)
-	if strings.Contains(out.String(), "yolo's floor installs it") || !strings.Contains(out.String(), "run `yolo update`") {
+	if strings.Contains(out.String(), "yolo installs it") || !strings.Contains(out.String(), "run `yolo update`") {
 		t.Errorf("check-deps must name `yolo update`, not an install the floor refuses:\n%s%s",
 			out.String(), errw.String())
 	}
@@ -164,8 +164,8 @@ func TestCheckDepsFailsOverANewerYolosFloorRecord(t *testing.T) {
 func TestHostApplyVerdictCountsAProgramTheFloorWillNotInstall(t *testing.T) {
 	floorHostFixture(t, `,"host_management":"own","host_wrappers":false`)
 	writeNewerFloorRecord(t)
-	const blocker = "yolo's floor will not install floorcli over a record a newer yolo wrote until you " +
-		"run `yolo update` or remove that record (above)"
+	const blocker = "yolo will not install floorcli, because a record a newer yolo wrote exists. " +
+		"To let yolo install it, run `yolo update` or remove that record (above)"
 
 	rc, report := applyWith(t, false, nil)
 	dryVerdict := "An --assert would be incomplete — " + blocker + "."
@@ -199,7 +199,7 @@ func TestHostApplyVerdictCountsAProgramTheFloorCouldNotInstall(t *testing.T) {
 	dist.Publish("floorcli-pkg", "1.0.0", "bin=floorcli", "fail")
 
 	rc, report := applyWith(t, true, nil)
-	verdict := "Incomplete — yolo's floor could not install floorcli (above); nothing else needed changing."
+	verdict := "Incomplete — yolo could not install floorcli (above); nothing else needed changing."
 	if rc != 1 {
 		t.Fatalf("--assert rc = %d, want 1:\n%s", rc, report)
 	}
@@ -230,7 +230,7 @@ func TestHostApplyCountsAProgramTheFloorWillNotOrCouldNotInstallWithTheProblems(
 		floorHostFixture(t, `,"host_management":"own","host_wrappers":false`)
 		writeNewerFloorRecord(t)
 		_, report := applyWith(t, false, nil)
-		want := "0 declared dependencies present, 1 yolo's floor will not install (floorcli)"
+		want := "0 declared dependencies present, 1 yolo will not install (floorcli)"
 		if got := countsLine(report); !strings.HasPrefix(got, want) {
 			t.Errorf("the dry run counts\n%s\nwant\n%s\n%s", got, want, report)
 		}
@@ -244,7 +244,7 @@ func TestHostApplyCountsAProgramTheFloorWillNotOrCouldNotInstallWithTheProblems(
 		dist, _ := floorHostFixture(t, `,"host_management":"own","host_wrappers":false`)
 		dist.Publish("floorcli-pkg", "1.0.0", "bin=floorcli", "fail")
 		_, report := applyWith(t, true, nil)
-		want := "0 declared dependencies present, 1 yolo's floor could not install (floorcli)"
+		want := "0 declared dependencies present, 1 yolo could not install (floorcli)"
 		if got := countsLine(report); !strings.HasPrefix(got, want) {
 			t.Errorf("the --assert counts\n%s\nwant\n%s\n%s", got, want, report)
 		}

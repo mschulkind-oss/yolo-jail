@@ -165,8 +165,8 @@ func TestABuildJailsConfigRefusalSkipsEveryBuildSealedTheSameWay(t *testing.T) {
 		if f.Label() == first {
 			continue
 		}
-		want := "skipped " + f.Label() + ": not started — its build jail is sealed to pack treepack, as " + first +
-			"'s was, and would refuse to start the same way"
+		want := "skipped " + f.Label() + ": not started — its build jail uses only pack treepack, as " + first +
+			"'s did, and would refuse to start the same way"
 		if first == "" || !strings.Contains(out, want) {
 			t.Errorf("the act does not say %s was skipped and why (%q):\n%s", f.Label(), want, out)
 		}

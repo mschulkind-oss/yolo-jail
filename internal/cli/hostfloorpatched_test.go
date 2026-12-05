@@ -182,7 +182,7 @@ func TestHostLaunchOfAPatchedForkRunsTheGoodBuildItsAdvanceMakes(t *testing.T) {
 	for _, w := range []string{"built fork forkpack/tool: " + label + "; `yolo host` runs it",
 		"yolo host: fork forkpack: tool (in place of pack basepack's) is a patched fork of git+file://" + fx.repo +
 			"?ref=main + 2 patches (series ", ", at v1.1.0 (" + shortSHA(v11) + ")",
-		"yolo host: starting tool (yolo's floor copy"} {
+		"yolo host: starting tool (yolo's copy"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("the first launch lacks %q:\n%s", w, out)
 		}
@@ -245,7 +245,7 @@ func TestACtrlCDuringAHostLaunchsBuildStartsTheGoodBuild(t *testing.T) {
 	if rc != 0 || target != filepath.Join(paths.HostFloorDir(), "bin", "tool") || floorRecord(t, "tool").Revision != v11 {
 		t.Fatalf("after the Ctrl-C: rc=%d target=%s, want the floor's good build v1.1.0\n%s", rc, target, out)
 	}
-	if !strings.Contains(out, "the advance was interrupted — `yolo host` starts tool on the good build v1.1.0 ("+
+	if !strings.Contains(out, "the update was interrupted — `yolo host` starts tool on the good build v1.1.0 ("+
 		shortSHA(v11)+") + 2 patches; the next `yolo host -- tool` tries again") {
 		t.Errorf("the interrupted advance does not say what runs:\n%s", out)
 	}
@@ -533,7 +533,7 @@ func floorServesGoneEntry(t *testing.T) (*patchedAdvanceFixture, string, func(wh
 		if g := fx.record(t).Good; g == nil || g.Commit != v11 {
 			t.Errorf("%s: the good build moved to %+v, want v1.1.0", when, g)
 		}
-		for _, bad := range []string{"yolo's floor has no tool", "built at its base", "nothing runs"} {
+		for _, bad := range []string{"the programs yolo installs on the host do not include tool", "built at its base", "nothing runs"} {
 			if strings.Contains(out, bad) {
 				t.Errorf("%s: the advance treated the floor's copy as missing (%q):\n%s", when, bad, out)
 			}
@@ -834,7 +834,7 @@ func TestTheFloorsInstalledCopyServesWhileAMovedGoodBuildIsBuiltAgain(t *testing
 		}
 		installed := "the installed v1.1.0 (" + shortSHA(v11) + ") + 2 patches"
 		for _, w := range []string{"and a Ctrl-C starts tool on " + installed + " instead",
-			"the advance was interrupted — `yolo host` starts tool on " + installed} {
+			"the update was interrupted — `yolo host` starts tool on " + installed} {
 			if !strings.Contains(out, w) {
 				t.Errorf("the launch does not name the copy that runs (%q):\n%s", w, out)
 			}
@@ -911,7 +911,7 @@ func TestABuildThatLeftTheStoreAtTheHostNamesTheFloorsCopy(t *testing.T) {
 		Entry: packsrc.ListEntry{Commit: v11, Tag: "v1.1.0", Version: "1.1.0"}}
 	a.moved(b, entry, baseNone, false)
 	if want := "`yolo host` runs v1.1.0 (" + shortSHA(v11) + ") + 2 patches"; !strings.Contains(out.String(), want) ||
-		strings.Contains(out.String(), "yolo's floor has no tool") {
+		strings.Contains(out.String(), "the programs yolo installs on the host do not include tool") {
 		t.Errorf("the line does not name the floor's copy as what runs (%q):\n%s", want, out.String())
 	}
 }

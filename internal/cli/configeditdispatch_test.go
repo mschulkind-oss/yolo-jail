@@ -133,7 +133,7 @@ func TestConfigRegistryDispatchesGenericEdit(t *testing.T) {
 	rc, out, errw := dispatchConfigCapture(t, []string{"set", "machine.resources.cpus", "6", "--project"})
 	assertPublicPostWriteCheck(t, rc, out, errw)
 	if !strings.Contains(out, workspace.Path) || !strings.Contains(out, "@@") || !strings.Contains(out, "+6") ||
-		!strings.Contains(out, "host must run `yolo config apply`") || strings.Contains(out, "host must run `yolo apply`") {
+		!strings.Contains(out, "yolo config apply") || strings.Contains(out, "`yolo apply`") {
 		t.Fatalf("registered public config dispatch stdout=%q stderr=%q", out, errw)
 	}
 	if got, _ := os.ReadFile(workspace.Path); !bytes.Contains(got, []byte("cpus = 6")) {
@@ -277,8 +277,8 @@ func TestConfigRunWGenericEditValidationDryRunNoopAndHelp(t *testing.T) {
 	if _, ok := registry["config"]; !ok || subcommandUsage["config"].text != configUsage {
 		t.Fatal("the existing config CLI registration/help text no longer advertises its production dispatcher")
 	}
-	if !strings.Contains(configEditUsage, "may be created when absent") ||
-		!strings.Contains(configEditUsage, "--dry-run never creates it") || strings.Contains(configEditUsage, "No config file is created") {
+	if !strings.Contains(configEditUsage, "yolo-jail.toml") || !strings.Contains(configEditUsage, "yolo-jail.local.toml") ||
+		!strings.Contains(configEditUsage, "--dry-run never creates a file") || strings.Contains(configEditUsage, "No config file is created") {
 		t.Fatalf("config edit help misstates bounded Project/Local TOML creation: %s", configEditUsage)
 	}
 	for _, verb := range []string{"set", "add", "unset"} {
@@ -394,7 +394,7 @@ func TestConfigRunWJailedBothScopeExplicitCanonicalUserFileRefusesBeforeRead(t *
 	} {
 		var out, errw bytes.Buffer
 		if rc := configRunW(args, &out, &errw); rc == 0 || out.Len() != 0 ||
-			!strings.Contains(errw.String(), "user-scope config edits must run on the host") ||
+			!strings.Contains(errw.String(), "the user config can only be changed on the host") ||
 			!strings.Contains(errw.String(), `project'"'"'s config`) || !strings.Contains(errw.String(), "-- yolo config set ") {
 			t.Errorf("jailed Both-scope canonical User edit %q rc=%d stdout=%q stderr=%q", args, rc, out.String(), errw.String())
 		}
@@ -412,7 +412,7 @@ func assertPublicPostWriteCheck(t *testing.T, rc int, out, errw string) {
 	if !strings.Contains(out, "machine readiness is outside config validation") || strings.Contains(out, "Container Runtime") {
 		t.Fatalf("public write did not use the config-only post-write path: stdout=%q stderr=%q", out, errw)
 	}
-	failed := strings.Contains(errw, "post-write check did not pass")
+	failed := strings.Contains(errw, "found problems in it")
 	if (rc == 0 && failed) || (rc != 0 && !failed) {
 		t.Fatalf("public write rc=%d disagrees with its post-write check result: stdout=%q stderr=%q", rc, out, errw)
 	}

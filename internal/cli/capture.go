@@ -92,7 +92,7 @@ func runCaptureRun(args []string) int {
 	// The host producer must still launch with run.Options.Sealed: an env marker
 	// is not a sandbox and is not evidence of withheld host crossings.
 	if artifacts != nil && os.Getenv(entrypoint.SealedBuildEnv) != "1" {
-		fmt.Fprintln(os.Stderr, "capture-run: artifact production requires a sealed jail — keep this installer on its supported legacy route until its sealed producer is available")
+		fmt.Fprintln(os.Stderr, "capture-run: this only runs inside a jail that yolo started for a build. Install the program the normal way instead.")
 		return 1
 	}
 	res, err := capture.Run(capture.Options{

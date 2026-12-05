@@ -212,7 +212,7 @@ func sortedByPosition(pos map[string]int) []string {
 // docs/reference/report-tiers.md's report vocabulary moved the kind-refusal RATIONALE when P8
 // took it out of the report ("the report states facts, not rationale"). The tests below are the
 // condition that move was made on.
-const hostNotchDocMarker = "AT THE HOST NOTCH"
+const hostNotchDocMarker = "ON THE HOST THE KINDS BELOW DO NOT APPLY"
 
 // hostAtLaunchDocMarker is the header of config_ref.txt's AT LAUNCH ONLY list, the kinds
 // `yolo host -- <program>` delivers and `yolo host apply` writes no file for (render.HostAtLaunch).

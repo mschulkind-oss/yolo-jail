@@ -154,7 +154,7 @@ func TestPreparationPublicRegistrationRetainsOldGenerationWithoutAdmission(t *te
 	}
 	var out bytes.Buffer
 	statusLine := f.Key() + " [" + req.Runtime + "/" + req.Platform + "]"
-	if rc := printPreparationStatus(&out, io.Discard, false, ""); rc != 0 || !strings.Contains(out.String(), statusLine) || !strings.Contains(out.String(), "retained diagnostic generation") || !strings.Contains(out.String(), "previous declaration, not current admission") || !strings.Contains(out.String(), "original failure") {
+	if rc := printPreparationStatus(&out, io.Discard, false, ""); rc != 0 || !strings.Contains(out.String(), statusLine) || !strings.Contains(out.String(), "previous build 1") || !strings.Contains(out.String(), "your earlier config") || !strings.Contains(out.String(), "original failure") {
 		t.Fatalf("public all-record status misrepresented fixture diagnostics %s: rc=%d %s", statusLine, rc, out.String())
 	}
 }
@@ -179,12 +179,12 @@ func TestPreparationStatusNamesAnExplicitStop(t *testing.T) {
 	if rc := printPreparationStatus(&out, io.Discard, false, ""); rc != 0 {
 		t.Fatalf("status rc=%d: %s", rc, out.String())
 	}
-	want := "Preparation worker: not running; stopped by `yolo pack prepare stop` at " + stoppedAt.Local().Format(time.RFC3339) + "; run `yolo pack prepare start` to reauthorize and resume"
+	want := "stopped by yolo pack prepare stop at " + stoppedAt.Local().Format(time.RFC3339)
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("status did not name the explicit stop; want %q in:\n%s", want, out.String())
 	}
 	// An inactive phase is said once, not "inactive (inactive)".
-	if !strings.Contains(out.String(), "owner/off [podman/linux/amd64] generation 1 (diagnostic only; not admission): inactive\n") {
+	if !strings.Contains(out.String(), "owner/off [podman/linux/amd64] build 1: inactive\n") {
 		t.Fatalf("inactive record misprinted:\n%s", out.String())
 	}
 
@@ -197,7 +197,7 @@ func TestPreparationStatusNamesAnExplicitStop(t *testing.T) {
 	}
 	out.Reset()
 	_ = printPreparationStatus(&out, io.Discard, false, "")
-	if !strings.Contains(out.String(), "Preparation worker: not running; run `yolo pack prepare start`") || strings.Contains(out.String(), "stopped by") {
+	if !strings.Contains(out.String(), "Background builder: not running. Run yolo pack prepare start") || strings.Contains(out.String(), "stopped by") {
 		t.Fatalf("an idle exit read as an explicit stop:\n%s", out.String())
 	}
 }

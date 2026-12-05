@@ -96,7 +96,7 @@ func TestForkBuildRetryJoinsPersistedRuntimeEvidenceBeforeReuse(t *testing.T) {
 		{
 			name:    "two valid conflicting records refuse before runtime probe",
 			sidecar: forkRecoveryPodman, keeper: forkRecoveryContainer,
-			wantError: "disagrees with the keeper's original backend",
+			wantError: "disagrees with the runtime that started the build jail",
 		},
 		{
 			name:    "no sidecar or keeper record is not evidence",
@@ -356,7 +356,7 @@ func TestForkBuildRetryUncheckableKeeperLockRetainsEvidence(t *testing.T) {
 	runs := 0
 	_, err := buildFork(b, buildMode{lock: pidlock.NoWait, runtime: "podman",
 		runJail: func(string, forkBuild, captureStreams) int { runs++; return 0 }}, io.Discard, io.Discard, false)
-	if err == nil || !strings.Contains(err.Error(), "keeper") || !strings.Contains(err.Error(), "retaining staging") {
+	if err == nil || !strings.Contains(err.Error(), "build jail") || !strings.Contains(err.Error(), "kept the build folder") {
 		t.Fatalf("retry with uncheckable keeper liveness = %v, want fail-closed keeper refusal", err)
 	}
 	if runs != 0 {

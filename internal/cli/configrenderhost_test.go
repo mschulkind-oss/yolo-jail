@@ -128,7 +128,7 @@ func TestConfigRenderAtHostNamesAnAgentNoConfiguredPackRenders(t *testing.T) {
 	if rc == 0 || out != "" {
 		t.Fatalf("an agent no configured pack renders at the host must refuse: rc=%d\n%s", rc, out)
 	}
-	if !strings.Contains(errs, `no surfaces for agent "codex" at the host notch (known: claude`) {
+	if !strings.Contains(errs, `manages no config files for agent "codex" on the host. The agents it knows are claude`) {
 		t.Errorf("the refusal must name the agents the host render knows:\n%s", errs)
 	}
 }

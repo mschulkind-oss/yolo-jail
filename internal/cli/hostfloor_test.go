@@ -261,7 +261,7 @@ func TestHostLaunchOnAMachineWithoutTheFloorsLoaderRefusesAndNamesTheStep(t *tes
 	for _, want := range []string{"yolo host: yolo has no copy of floorcli on this machine (yolo host runs it on " +
 		"Node's official linux-", "needs the dynamic loader ", "a NixOS host without nix-ld, or a musl system",
 		"programs.nix-ld.enable = true;", declaredNoCopyRefusal,
-		"leave pack floorpack out of the floor with `yolo config set host_floor.floorpack false --user`"} {
+		"yolo config set host_floor.floorpack false --user"} {
 		if !strings.Contains(errw.String(), want) {
 			t.Errorf("stderr lacks %q:\n%s", want, errw.String())
 		}
@@ -285,7 +285,7 @@ func TestHostLaunchThatCannotInstallItsAgentRefusesAndExecsNothing(t *testing.T)
 	if rc != 127 || got.execed {
 		t.Fatalf("rc=%d execed=%v (target %s), want 127 and no exec\n%s", rc, got.execed, got.target, errw.String())
 	}
-	for _, want := range []string{"could not install floorcli into yolo's floor", "npm ERR! 404"} {
+	for _, want := range []string{"could not install floorcli", "npm ERR! 404"} {
 		if !strings.Contains(errw.String(), want) {
 			t.Errorf("stderr lacks %q:\n%s", want, errw.String())
 		}
@@ -369,7 +369,7 @@ func TestHostLaunchSaysWhatItStartsAndFromWhere(t *testing.T) {
 		cmd  string
 		want string
 	}{
-		{"floorcli", "yolo host: starting floorcli (yolo's floor copy, ~/.local/share/yolo-jail/host-floor/bin/floorcli)"},
+		{"floorcli", "yolo host: starting floorcli (yolo's copy, ~/.local/share/yolo-jail/host-floor/bin/floorcli)"},
 		{"plaincmd", "yolo host: starting plaincmd (from your PATH, "},
 		{handInstalled, "yolo host: starting " + handInstalled + " (as given, " + handInstalled + ")"},
 	}

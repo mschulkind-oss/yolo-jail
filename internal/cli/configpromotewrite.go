@@ -98,8 +98,8 @@ func resolvePromoteDest(to string, errw io.Writer) (promoteDest, int) {
 		// [OQ-CO8]: out of scope as a DECISION, not a wait — and unbuildable besides (the
 		// workspace layer has no config key and no producer). Named rather than swept into
 		// "unknown destination", because a user who read the design will type it.
-		fmt.Fprintf(errw, "yolo config promote: `--to workspace` is out of scope by ruling "+
-			"[OQ-CO8] — the workspace layer has no config key and nothing sets it, so there "+
+		fmt.Fprintf(errw, "yolo config promote: `--to workspace` is not supported, because "+
+			"the workspace layer has no config key and nothing sets it, so there "+
 			"is no file to write. Use `--to local` (every jail and the host) or "+
 			"`--to pack:<name>`.\n")
 		return promoteDest{}, 1
@@ -118,9 +118,9 @@ func resolvePromoteDest(to string, errw io.Writer) (promoteDest, int) {
 // refused per contract, and the spelling keeps a message of its own — the shape a retired
 // spelling takes in this CLI — naming `--to local`, which reaches every jail and the host.
 func refuseRetiredPromoteHost(errw io.Writer) int {
-	fmt.Fprintf(errw, "yolo config promote: `--to host` is RETIRED with host_management "+
-		"\"assert\": it wrote a key into your real home's own file, which neither value left "+
-		"allows — \"none\" writes nothing there and \"own\" composes that file from your "+
+	fmt.Fprintf(errw, "yolo config promote: `--to host` is retired along with host_management "+
+		"\"assert\". It wrote a key into your real home's own file, which neither remaining value "+
+		"allows. \"none\" writes nothing there and \"own\" builds that file from your "+
 		"packs. Use `--to local` (every jail and the host) or `--to pack:<name>`.\n")
 	return 1
 }
@@ -146,9 +146,9 @@ func resolvePromotePack(name string, errw io.Writer) (promoteDest, int) {
 			// content-addressed copy shared by every process of the build (packload.Embedded's
 			// contract), so a write there would be refused, or would edit yolo's file for every
 			// other process — and would vanish with the next build's tree either way.
-			fmt.Fprintf(errw, "yolo config promote: `%s` is a pack yolo SHIPS — its manifest "+
-				"is inside the binary, not a file on disk. Promote to `--to local`, whose "+
-				"config-overlay folds after every shipped pack.\n", name)
+			fmt.Fprintf(errw, "yolo config promote: `%s` is a pack that yolo ships, and its manifest "+
+				"is inside the yolo program, not a file on disk. Promote to `--to local` instead, whose "+
+				"config-overlay is applied after every shipped pack.\n", name)
 			return promoteDest{}, 1
 		case !e.IsLocal():
 			// config-ownership.md#promotion: refused for a fetched pack — not the user's file to edit. The store's
@@ -156,9 +156,9 @@ func resolvePromotePack(name string, errw io.Writer) (promoteDest, int) {
 			// overwritten so much as abandoned: the next time the pin moves (a launch's hourly
 			// refresh of a branch, or an explicit install/update), resolution reads a
 			// different commit's tree and the edit silently stops applying.
-			fmt.Fprintf(errw, "yolo config promote: `%s` is a FETCHED pack (%s) — it is not "+
-				"your file to edit: its pack-store tree is keyed by commit, so the next time "+
-				"its pin moves (a launch refreshing a branch, or `yolo pack install`/`update`) "+
+			fmt.Fprintf(errw, "yolo config promote: `%s` is a fetched pack (%s), so it is not "+
+				"your file to edit. yolo stores each fetched version by commit, so the next time "+
+				"its pin moves (a launch refreshing a branch, or `yolo pack install` or `yolo pack update`) "+
 				"the edit is silently left behind. Promote to `--to local`, or edit that pack "+
 				"at its source.\n", name, e.Source)
 			return promoteDest{}, 1
@@ -169,8 +169,8 @@ func resolvePromotePack(name string, errw io.Writer) (promoteDest, int) {
 	}
 	// A pack nothing selects renders nothing, so a key promoted there would be declared and
 	// still not reach any file — the silent non-delivery this verb exists to end.
-	fmt.Fprintf(errw, "yolo config promote: no configured pack named %q — a key declared in a "+
-		"pack that is not in `packs` would render nowhere. `yolo pack ls` lists them.\n", name)
+	fmt.Fprintf(errw, "yolo config promote: no configured pack named %q. A key declared in a "+
+		"pack that is not in `packs` would apply nowhere. Run `yolo pack ls` to list your packs.\n", name)
 	return promoteDest{}, 1
 }
 
@@ -185,10 +185,10 @@ func refusePromoteManifestForm(d promoteDest, errw io.Writer) int {
 	if _, err := os.Stat(jsonc); err != nil {
 		return 0
 	}
-	fmt.Fprintf(errw, "yolo config promote: %s is a `pack.jsonc`, and promote writes JSON — "+
-		"rewriting it would strip the comments in it, and writing a `pack.json` beside it "+
-		"would be ignored (packload reads the .jsonc first).\n"+
-		"  Add the contribution by hand, or rename the manifest to pack.json first.\n", jsonc)
+	fmt.Fprintf(errw, "yolo config promote: %s is a `pack.jsonc`, and promote writes JSON. "+
+		"Rewriting it would strip its comments, and writing a `pack.json` beside it "+
+		"would be ignored, because yolo reads the .jsonc first.\n"+
+		"  Add the entry by hand, or rename the manifest to pack.json first.\n", jsonc)
 	return 1
 }
 
@@ -235,10 +235,10 @@ func applyPromotion(plan promotePlan, o promoteOptions, pr richtext.Printer, err
 			return 0
 		}
 		them := plural(len(problems), "it", "them")
-		fmt.Fprintf(errw, "yolo config promote: refusing — the destination %s (%s) has %s, and "+
-			"every launch and `yolo host apply --assert` refuse the pack over %s, so a key "+
-			"declared there would render nowhere: %s\n"+
-			"  Fix %s (`yolo pack lint %s` re-checks the pack) and promote again. Nothing was "+
+		fmt.Fprintf(errw, "yolo config promote: refusing, because the destination %s (%s) has %s. "+
+			"Every launch and `yolo host apply --assert` refuse the pack over %s, so a key "+
+			"declared there would apply nowhere. %s\n"+
+			"  Fix %s, run `yolo pack lint %s` to check the pack, and promote again. Nothing was "+
 			"written.\n", plan.Dest.label(), plan.Dest.path,
 			plural(len(problems), "a problem", "problems"), them,
 			strings.Join(problems, "; "), them, plan.Dest.dir)
@@ -279,8 +279,8 @@ func applyPromotion(plan promotePlan, o promoteOptions, pr richtext.Printer, err
 			ps.Surface.Agent, ps.Surface.Name, plan.Dest.label(), strings.Join(moved, ", "))
 	}
 	if plan.Dest.implicit {
-		pr.Printf("[dim]Created %s — the conventional local pack, which needs no `packs` "+
-			"entry and folds after every other pack.[/dim]", plan.Dest.dir)
+		pr.Printf("[dim]Created %s, your local pack. It needs no `packs` "+
+			"entry and is applied after every other pack.[/dim]", plan.Dest.dir)
 	}
 	pr.Printf("[dim]Declared in %s. The next launch renders these keys from there; the "+
 		"capture overlay no longer holds them.[/dim]", plan.Dest.path)
@@ -429,12 +429,12 @@ func (w promoteWrite) apply() error {
 		if err := promoteWriteFile(f.dst, f.data); err != nil {
 			rollback := w.rollback(i)
 			if rollback != nil {
-				return fmt.Errorf("writing %s: %w — AND THE ROLLBACK FAILED: %v. The "+
-					"promotion is half-applied; `yolo config diff` shows what the overlay "+
+				return fmt.Errorf("writing %s: %w. Undoing the earlier writes also failed (%v), so the "+
+					"promotion is half done. Run `yolo surface diff <agent>` to see what the overlay "+
 					"still holds", f.dst.path(), err, rollback)
 			}
-			return fmt.Errorf("writing %s: %w — the promotion was abandoned and every file "+
-				"restored", f.dst.path(), err)
+			return fmt.Errorf("writing %s: %w. The promotion was abandoned and every file "+
+				"was restored", f.dst.path(), err)
 		}
 	}
 	return nil
@@ -500,7 +500,7 @@ func decodePackManifest(data []byte, existed bool, name string) (*jsonx.OrderedM
 	}
 	v, err := jsonx.Decode(data)
 	if err != nil {
-		return nil, fmt.Errorf("the destination manifest does not parse as JSON (%w) — promote "+
+		return nil, fmt.Errorf("the destination manifest does not parse as JSON (%w), and promote "+
 			"will not overwrite a manifest it cannot read", err)
 	}
 	m, ok := v.(*jsonx.OrderedMap)

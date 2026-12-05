@@ -246,7 +246,7 @@ func packSeriesCheck(args []string, out, errw io.Writer, color bool) int {
 	}
 	if len(forks) == 0 {
 		fmt.Fprintf(errw, "yolo pack series check: the pack in %s declares no patch series — a `program` with "+
-			"`via: \"source\"`, or a `files` contribution with a `source`, names one with `patches`\n", abs)
+			"`via: \"source\"`, or a `files` entry with a `source`, names one with `patches`\n", abs)
 		return 1
 	}
 	pr := richtext.Printer{W: out, Color: color}

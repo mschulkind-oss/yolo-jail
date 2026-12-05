@@ -74,7 +74,8 @@ func refuseHostUnmetCapabilities(errw io.Writer, agent, typed string) bool {
 		}
 		printHostLines(errw, []string{"refusing to launch: " + strings.Join(probs, "; "),
 			"  Make it a list of capability names (such as web_search) " +
-				at + ", or remove it. `yolo check` reports the same problem."})
+				at + ", or remove it. For your user config, run:\n    yolo config set required_capabilities '[\"web_search\"]' --user\n" +
+				"  `yolo check` reports the same problem."})
 		return true
 	}
 	missing, err := config.UnmetCapabilities(cfg, hostCapabilityLaunch(cfg, agent, typed))

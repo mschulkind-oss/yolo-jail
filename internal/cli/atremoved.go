@@ -30,7 +30,7 @@ func atRemovedFor(verb, notch string) error {
 	switch config.Confinement(notch) {
 	case config.ConfinementHost:
 		if verb == "" {
-			return errors.New("`--at` is removed. Use `--setup <name>`; the host notch is its own verb now:\n" +
+			return errors.New("`--at` is removed. Use `--setup <name>`. To run on the host, use this instead:\n" +
 				"    yolo host -- <cmd>")
 		}
 		name = "host-self"
@@ -49,13 +49,13 @@ func atRemovedFor(verb, notch string) error {
 	}
 	switch name {
 	case "host-self":
-		return errors.New("`--at` is removed. Use `--setup <name>`; the host notch is the host-self setup:\n" +
+		return errors.New("`--at` is removed. Use `--setup <name>`. To run on the host, use this setup:\n" +
 			"    " + spell(name))
 	case "seatbelt-yolo-account":
-		return errors.New("`--at` is removed. Use `--setup <name>`; the guest notch is a Seatbelt setup on a Mac:\n" +
-			"    " + spell(name) + "\n  (or " + spell("seatbelt-self") + ", to run as you)")
+		return errors.New("`--at` is removed. Use `--setup <name>`. To run in a Seatbelt sandbox on a Mac, use this setup:\n" +
+			"    " + spell(name) + "\n  (or " + spell("seatbelt-self") + ", to run as your own user)")
 	case jailName:
-		return errors.New("`--at` is removed. Use `--setup <name>`; the jail notch is a container setup:\n" +
+		return errors.New("`--at` is removed. Use `--setup <name>`. To run in a container, use this setup:\n" +
 			"    " + spell(name))
 	}
 	if notch == "" {
@@ -63,7 +63,7 @@ func atRemovedFor(verb, notch string) error {
 			"    %s", spell(jailName))
 	}
 	return fmt.Errorf("`--at` is removed. Use `--setup <name>` (`yolo setup list` names them):\n"+
-		"    %s\n  (%q was never a notch.)", spell(jailName), notch)
+		"    %s\n  (yolo does not know %q as a place to run agents.)", spell(jailName), notch)
 }
 
 // lookupNamedSetup is the setup a verb's `--setup <name>` names, a built-in or one of the user

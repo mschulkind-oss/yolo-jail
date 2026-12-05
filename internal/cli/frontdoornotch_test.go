@@ -83,7 +83,7 @@ func TestEveryAtHostSpellingRequiresOwn(t *testing.T) {
 			for _, spelling := range spellings {
 				valueFlagHome(t, mode.config)
 				rc, execed, errs := hostExecThroughMain(t, spelling...)
-				if rc != 1 || execed != nil || !strings.Contains(errs, "host command launches require `host_management: \"own\"`") {
+				if rc != 1 || execed != nil || !strings.Contains(errs, "yolo config set host_management") {
 					t.Errorf("`yolo %s`: rc=%d exec=%q, want ownership refusal and no command\n%s",
 						strings.Join(spelling, " "), rc, execed, errs)
 				}
@@ -113,12 +113,12 @@ func TestHostVerbRefusesWhatItCannotHonorByName(t *testing.T) {
 		// The removed --at, refused naming --setup, at the host verb and on a launch alike.
 		{[]string{"host", "--at", "gest", "--", "mytool"}, "`--at` is removed. Use `--setup <name>`"},
 		{[]string{"host", "--at", "host", "--", "mytool"}, "`--at` is removed. Use `--setup <name>`"},
-		{[]string{"run", "--setup", "host-self", "--dry-run", "--", "mytool"}, "--dry-run is a jail-launch flag"},
-		{[]string{"host", "--network", "none", "--", "mytool"}, "--network is a jail-launch flag"},
-		{[]string{"host", "--network=none", "--", "mytool"}, "--network is a jail-launch flag"},
+		{[]string{"run", "--setup", "host-self", "--dry-run", "--", "mytool"}, "--dry-run only means something when yolo launches a jail"},
+		{[]string{"host", "--network", "none", "--", "mytool"}, "--network only means something when yolo launches a jail"},
+		{[]string{"host", "--network=none", "--", "mytool"}, "--network only means something when yolo launches a jail"},
 		{[]string{"host", "--accept-config-changes", "--", "mytool"},
-			"--accept-config-changes is a jail-launch flag"},
-		{[]string{"--setup", "host-self", "--dry-run", "--", "mytool"}, "--dry-run is a jail-launch flag"},
+			"--accept-config-changes only means something when yolo launches a jail"},
+		{[]string{"--setup", "host-self", "--dry-run", "--", "mytool"}, "--dry-run only means something when yolo launches a jail"},
 		// WITH NO `--` the exec flags are still exec flags (notch-convergence.md items 9 and 10):
 		// these used to fall to hostMain's verb switch and exit 1 as `unknown verb "-p"`.
 		{[]string{"--setup", "host-self", "--profile="}, "--profile needs a value"},

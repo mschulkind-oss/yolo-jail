@@ -176,7 +176,7 @@ func TestHostSideResetRefusesWhileThatWorkspacesJailIsRunning(t *testing.T) {
 					out.String(), errw.String())
 			}
 			if !strings.Contains(errw.String(), "refusing") ||
-				!strings.Contains(errw.String(), "INSIDE that jail") {
+				!strings.Contains(errw.String(), "inside that jail") {
 				t.Errorf("the refusal does not name the in-jail command, which is available "+
 					"exactly now and is the whole reason refusing costs nothing:\n%s", errw.String())
 			}
@@ -226,7 +226,7 @@ func TestHostSideResetRefusesWhenTheRuntimeCannotBeAsked(t *testing.T) {
 		t.Fatalf("an unqueryable runtime was read as an idle machine:\n%s%s",
 			out.String(), errw.String())
 	}
-	if !strings.Contains(errw.String(), "could not ask") {
+	if !strings.Contains(errw.String(), "could not ask the container runtime") {
 		t.Errorf("the refusal does not say the probe failed, so it reads as a claim about "+
 			"the jail rather than about the runtime:\n%s", errw.String())
 	}

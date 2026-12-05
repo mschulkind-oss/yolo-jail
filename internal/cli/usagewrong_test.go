@@ -24,8 +24,8 @@ func TestUsageTextsNameWhatTheCodeDoes(t *testing.T) {
 		{"yolo update --help", updateUsage, "config.jsonc", "yolo config set update_check false --user"},
 		{"yolo programs --help", programsUsage, "config.jsonc", "yolo config set programs.autoprune true --user"},
 		{"yolo apply --help", applyUsage, "(yolo-jail.local.jsonc", "(yolo-jail.local.toml"},
-		{"yolo pack --help", packUsage, "AND the pack.json manifest", "pack.toml or pack.json manifest"},
-		{"yolo surface --help", surfaceUsage, "'assert' there is no store", "'none' there is no store"},
+		{"yolo pack --help", packUsage, "AND the pack.json manifest", "(pack.toml or pack.json)"},
+		{"yolo surface --help", surfaceUsage, "'assert' there is no store", "there is no store"},
 	} {
 		if strings.Contains(tc.text, tc.wrong) {
 			t.Errorf("%s still says %q", tc.name, tc.wrong)

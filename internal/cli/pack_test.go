@@ -260,7 +260,7 @@ func TestPackLintFlagsStagedContentNothingReads(t *testing.T) {
 		t.Errorf("lint must say what is unread and NAME it:\n%s", got)
 	}
 	// It must not ALSO claim the pack does nothing — it renders a surface.
-	if strings.Contains(got, "ZERO contributions") {
+	if strings.Contains(got, "pack declares nothing") {
 		t.Errorf("a config-rendering pack was told it declares zero contributions:\n%s", got)
 	}
 }
@@ -300,7 +300,7 @@ func TestPackLintDistinguishesDoingNothingFromDoingConfigOnly(t *testing.T) {
 	got := out.String()
 	// In THOSE WORDS: the maintainer's requirement is that the message name the actual
 	// problem, not a missing skills/ dir.
-	if !strings.Contains(got, "ZERO contributions") {
+	if !strings.Contains(got, "pack declares nothing") {
 		t.Errorf("the do-nothing message must say the pack declares zero contributions:\n%s", got)
 	}
 	if strings.Contains(got, "neither a") {
@@ -1089,7 +1089,7 @@ func TestPackLintAcceptsAFilesFromNamingOneFile(t *testing.T) {
 
 // The pack.toml half of TestPackLintNamesARenamedFieldOnce: a grouped manifest that does not
 // decode, whether its refusal is located (a renamed field) or not (a syntax error), is reported
-// once, without "declares ZERO contributions" beside it.
+// once, without "pack declares nothing" beside it.
 func TestPackLintReportsAnUndecodedPackTOMLOnce(t *testing.T) {
 	for name, manifest := range map[string]string{
 		"renamed field": "name = \"carried\"\n\n[[files]]\ninto = \"~/.pi/x\"\nfrom = \"x\"\ncarry = \"git+https://example.com/r?ref=b\"\n",
@@ -1107,7 +1107,7 @@ func TestPackLintReportsAnUndecodedPackTOMLOnce(t *testing.T) {
 			if !strings.Contains(got, "pack.toml") {
 				t.Errorf("lint did not name the manifest's refusal:\n%s", got)
 			}
-			if strings.Contains(got, "ZERO contributions") || strings.Contains(got, "nothing reads") {
+			if strings.Contains(got, "pack declares nothing") || strings.Contains(got, "nothing reads") {
 				t.Errorf("lint reported the undecodable pack.toml a second time:\n%s", got)
 			}
 		})
@@ -1115,7 +1115,7 @@ func TestPackLintReportsAnUndecodedPackTOMLOnce(t *testing.T) {
 }
 
 // A pack still writing a RENAMED field (`carry`, now `patch_branch`) is told the new spelling,
-// once: the decode refusal names the rename, and lint does not add "declares ZERO contributions"
+// once: the decode refusal names the rename, and lint does not add "pack declares nothing"
 // beside it, which is the same cause reported a second time.
 func TestPackLintNamesARenamedFieldOnce(t *testing.T) {
 	dir := t.TempDir()
@@ -1131,7 +1131,7 @@ func TestPackLintNamesARenamedFieldOnce(t *testing.T) {
 	if !strings.Contains(got, `"carry" was renamed to "patch_branch"`) || strings.Contains(got, "update yolo") {
 		t.Errorf("lint must name the rename, not send the author to update yolo:\n%s", got)
 	}
-	if strings.Contains(got, "ZERO contributions") || strings.Contains(got, "nothing reads") {
+	if strings.Contains(got, "pack declares nothing") || strings.Contains(got, "nothing reads") {
 		t.Errorf("lint reported the undecodable manifest a second time:\n%s", got)
 	}
 }

@@ -107,7 +107,7 @@ func TestHostApplyAnswersAFloorProgramFromTheFloorNotFromPATH(t *testing.T) {
 	if rc != 0 || strings.Contains(report, "MISSING") {
 		t.Fatalf("dry run rc=%d, and floorcli must not read as a missing dependency:\n%s", rc, report)
 	}
-	if !strings.Contains(report, "yolo's floor installs it") {
+	if !strings.Contains(report, "yolo installs it") {
 		t.Errorf("the dependency line does not say the floor supplies floorcli:\n%s", report)
 	}
 	if rc, report := applyWith(t, true, nil); rc != 0 {
@@ -123,7 +123,7 @@ func TestCheckDepsAnswersAFloorProgramByItsFloorEntry(t *testing.T) {
 	var out, errw bytes.Buffer
 	rc := checkDepsMain([]string{"--no-manifest"}, &out, &errw, false)
 	if rc != 0 || !strings.Contains(out.String(), "floorcli") ||
-		!strings.Contains(out.String(), "yolo's floor installs it") {
+		!strings.Contains(out.String(), "yolo installs it") {
 		t.Fatalf("check-deps rc=%d, want floorcli answered by the floor:\n%s%s", rc, out.String(), errw.String())
 	}
 }

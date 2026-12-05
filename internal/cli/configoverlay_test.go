@@ -216,7 +216,7 @@ func TestConfigLsOverlayOnRMWSurfaceSaysNoProvenanceRecorded(t *testing.T) {
 	if !strings.Contains(got, "fileSuggestion") || !strings.Contains(got, "contributed by acme-fzf") {
 		t.Errorf("the contribution must still be listed for an rmw surface:\n%s", got)
 	}
-	if !strings.Contains(got, "keeps no provenance sidecar") {
+	if !strings.Contains(got, "keeps no record of the winning layer") {
 		t.Errorf("an rmw surface has no recorded winner and must say so, not imply a loss:\n%s", got)
 	}
 }

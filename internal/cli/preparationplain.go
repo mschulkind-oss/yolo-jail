@@ -18,7 +18,7 @@ import (
 func resolveFreshPlainProgram(ctx context.Context, f packload.Fork, beforeCheck func() error, commitGuard func(func() error) error, w io.Writer) (packload.ForkPin, error) {
 	pin := packload.ForkPin{Fork: f}
 	if ctx == nil || beforeCheck == nil || commitGuard == nil {
-		return pin, errors.New("fresh plain-program resolution requires worker context, check-start boundary and admission guard — retry the explicit update through the shared preparation worker")
+		return pin, errors.New("this fresh check must run inside the background builder. Run the same command again with yolo -u")
 	}
 	if f.Patched() || f.IsTree() {
 		return pin, errors.New("fresh plain-program resolution requires a plain program — use the selected owner's patched advance instead")
@@ -68,7 +68,7 @@ func resolveFreshPlainProgram(ctx context.Context, f packload.Fork, beforeCheck 
 	}, commitGuard)
 	if err != nil {
 		pin.Commit = ""
-		return pin, fmt.Errorf("fresh source check for %s failed: %w — run `yolo pack update` on the host after repairing the cause, then retry the explicit launch update", f.Key(), err)
+		return pin, fmt.Errorf("fresh source check for %s failed: %w. Fix the cause, run yolo pack update on the host, then run the same command again with yolo -u", f.Key(), err)
 	}
 	return pin, nil
 }

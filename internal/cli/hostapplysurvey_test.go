@@ -535,7 +535,7 @@ func TestHostApplySurveyCountsOneMCPEntryOnceAcrossAgents(t *testing.T) {
 			"is why the raw strings cannot be the unit)\n%s",
 			surfaces, surfaces, entries, from, report)
 	}
-	want := fmt.Sprintf("1 of your entries would be dropped from %d surfaces", surfaces)
+	want := fmt.Sprintf("1 of your entries would be dropped from %d config files", surfaces)
 	if !strings.Contains(report, want) {
 		t.Errorf("want the counts to state %q\n%s", want, report)
 	}

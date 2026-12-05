@@ -288,7 +288,7 @@ func forkBuildWorkspaceNotReusableMsg(b forkBuild, staging, cname, rt string, pr
 
 func forkBuildWorkspaceOwnershipError(b forkBuild, staging, cname, detail, next string) error {
 	stagePath, agentsPath := forkBuildWorkspacePaths(staging, cname)
-	return forkBuildRetained{fmt.Sprintf("cannot safely reuse fork build jail %s for build %s: %s; retaining staging %s and jail state %s. %s", cname, b.id(), detail, stagePath, agentsPath, next)}
+	return forkBuildRetained{fmt.Sprintf("cannot safely reuse fork build jail %s for build %s: %s; yolo kept the build folder %s and the jail state %s. %s", cname, b.id(), detail, stagePath, agentsPath, next)}
 }
 
 // forkBuild is one build: the fork, the commit it is pinned to, and the platform it is built for.
@@ -934,7 +934,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 			releaseWorkspaceLaunch = nil
 			workspaceLaunchHeld = false
 			return nil, forkBuildWorkspaceOwnershipError(b, staging, cname,
-				"the previous capture keeper is still running or its liveness could not be checked", "Wait for keeper teardown to finish, restore runtime access if needed, then retry the launch.")
+				"the yolo process that closes the previous build jail is still running, or yolo could not check", "Wait for it to finish and make sure the container runtime is reachable, then run the launch again.")
 		}
 		oldRuntime, runtimeErr := readForkBuildRuntime(staging)
 		// A keeper record contributes only a recognized runtime. An unsupported value is not a
@@ -945,8 +945,8 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 				releaseWorkspaceLaunch = nil
 				workspaceLaunchHeld = false
 				return nil, forkBuildWorkspaceOwnershipError(b, staging, cname,
-					fmt.Sprintf("retained runtime record %q disagrees with the keeper's original backend %q", oldRuntime, launchedRuntime),
-					"Have a host operator verify this specific capture and its original backend are gone before clearing only these retained paths, then retry.")
+					fmt.Sprintf("the saved runtime record %q disagrees with the runtime that started the build jail, %q", oldRuntime, launchedRuntime),
+					"Ask the person who runs the host to confirm that build jail is gone and to delete only these two paths, then run the launch again.")
 			}
 			oldRuntime, runtimeErr = launchedRuntime, nil
 		}
@@ -1042,14 +1042,14 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		}
 		if mode.run == nil { // a launch's start line said it, before the build line ran
 			if b.Series.PatchBranch != nil {
-				pr.Printf("[bold]build[/bold] [cyan]%s[/cyan]  [dim]%s at %s + %s, in a sealed jail[/dim]",
+				pr.Printf("[bold]build[/bold] [cyan]%s[/cyan]  [dim]%s at %s + %s, in a build jail[/dim]",
 					f.Key(), patchedBuildSource(f.Source), b.Entry.Label(), richtext.Escape(run.SeriesWhat(b.Series)))
 			} else if b.Series.Len() == 0 {
 				// AN UNMODIFIED EXTENSION: the upstream as it is, with nothing replayed.
-				pr.Printf("[bold]build[/bold] [cyan]%s[/cyan]  [dim]%s at %s, in a sealed jail[/dim]",
+				pr.Printf("[bold]build[/bold] [cyan]%s[/cyan]  [dim]%s at %s, in a build jail[/dim]",
 					f.Key(), patchedBuildSource(f.Source), b.Entry.Label())
 			} else {
-				pr.Printf("[bold]build[/bold] [cyan]%s[/cyan]  [dim]%s at %s + %d %s (series %s), in a sealed jail[/dim]",
+				pr.Printf("[bold]build[/bold] [cyan]%s[/cyan]  [dim]%s at %s + %d %s (series %s), in a build jail[/dim]",
 					f.Key(), patchedBuildSource(f.Source), b.Entry.Label(), b.Series.Len(),
 					plural(b.Series.Len(), "patch", "patches"), b.Series.ShortDigest())
 			}
@@ -1063,7 +1063,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 			return nil, forkSourceError{err}
 		}
 		if mode.run == nil {
-			pr.Printf("[bold]build[/bold] [cyan]%s[/cyan]  [dim]%s, in a sealed jail[/dim]", f.Label(), richtext.Escape(packTreeWhat(b)))
+			pr.Printf("[bold]build[/bold] [cyan]%s[/cyan]  [dim]%s, in a build jail[/dim]", f.Label(), richtext.Escape(packTreeWhat(b)))
 			pr.Printf("[dim]  %s[/dim]", richtext.Escape(sealDisclosure(mode.runtime)+"; "+buildRuns(f, f.Build)))
 		}
 	} else {
@@ -1079,7 +1079,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 			return nil, forkSourceError{fmt.Errorf("checking out %s at %s: %w", f.Source, shortSHA(b.Commit), checkoutErr)}
 		}
 		if mode.run == nil {
-			pr.Printf("[bold]build[/bold] [cyan]%s[/cyan]  [dim]%s at %s, in a sealed jail[/dim]", f.Key(), f.Source, b.Commit)
+			pr.Printf("[bold]build[/bold] [cyan]%s[/cyan]  [dim]%s at %s, in a build jail[/dim]", f.Key(), f.Source, b.Commit)
 			pr.Printf("[dim]  %s[/dim]", richtext.Escape(sealDisclosure(mode.runtime)+"; "+buildRuns(f, b.buildLine())))
 		}
 	}
@@ -1109,7 +1109,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 			pr.Printf("[dim]  its build jail's output is in %s as it runs[/dim]", richtext.Escape(kept.path))
 		}
 	}
-	mode.run.phase("in its sealed jail")
+	mode.run.phase("in its build jail")
 	// THE JAIL'S LAST LINES, kept as they stream past, the launch's and the jail's own apart: a jail
 	// that stops before its build line ran is relayed with them (forkBuildNotStarted). Without a
 	// report the jail's own go where the mode names (jailStdout), else where any launch relays them,
@@ -1159,11 +1159,11 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 				return rc
 			}
 			if !*streams.lifetimeReturned {
-				fmt.Fprintln(errw, "The build capture did not return with trustworthy lifetime evidence; its workspace is retained and no output was admitted.")
+				fmt.Fprintln(errw, "yolo could not confirm the build finished cleanly, so it did not use the result. yolo kept the build folder for you to inspect.")
 				return 1
 			}
 			if _, runtimeErr := readForkBuildRuntime(staging); runtimeErr != nil {
-				fmt.Fprintln(errw, "The build capture has no trustworthy original-backend record; no output was admitted.")
+				fmt.Fprintln(errw, "yolo could not confirm which container runtime ran the build, so it did not use the result.")
 				return 1
 			}
 			reclaimSp := advanceSpan(f, "reclaim")
@@ -1172,7 +1172,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 			if !safe {
 				*mode.retainWorkspace = true
 				ownershipUnproven = true
-				fmt.Fprintln(errw, "The build output may still be owned by its capture keeper or original backend; no output was admitted and its workspace is retained.")
+				fmt.Fprintln(errw, "The build jail may still be running, so yolo did not use the result. yolo kept the build folder.")
 				return 1
 			}
 			releaseWorkspaceLaunch = release
@@ -1187,7 +1187,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 			if f.IsPackTree() {
 				return fmt.Sprintf("%s's build left nothing in the home (no ~/%s)", f.Label(), packdecl.PackTreeProgramDir(f.Bin))
 			}
-			return fmt.Sprintf("%s's build left nothing in the program surfaces (%s)", f.Key(),
+			return fmt.Sprintf("%s's build left nothing in the places yolo saves programs from (%s)", f.Key(),
 				strings.Join(m.Surfaces, ", "))
 		},
 		func(m *capture.Manifest) string {
@@ -1227,7 +1227,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		// commit, so it is not reported as a failed build.
 		recorded, _ := readForkBuildRuntime(staging)
 		return nil, forkBuildRetained{fmt.Sprintf("the build of %s finished, but its capture jail %s is not yet known gone on %s; "+
-			"its output was not admitted and its staging %s is retained. Retry the launch once that jail has stopped",
+			"yolo did not use its output and kept the build folder %s. Run the launch again once that jail has stopped.",
 			f.Key(), stagingJailNameOr(staging, cname), runtimeLabel(recorded), staging)}
 	}
 	toolchain, terr := os.ReadFile(filepath.Join(staging, forkToolchainLeaf))
@@ -1266,7 +1266,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		}
 	}
 	if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), receipt.Line()); err != nil {
-		return nil, fmt.Errorf("writing the build receipt: %w", err)
+		return nil, fmt.Errorf("saving the build record: %w", err)
 	}
 	if mode.run != nil {
 		// Folded into the build's result line, the move line for a patched build (PF-D8).

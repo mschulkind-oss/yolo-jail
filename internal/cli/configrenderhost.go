@@ -89,38 +89,38 @@ func configRenderHost(agent, surface string, explain bool, out, errw io.Writer, 
 		}
 	}
 	if len(unfetched) > 0 {
-		fmt.Fprintf(errw, "yolo config render: not rendered — not fetched yet: %s. This "+
-			"preview never fetches; `yolo host apply` fetches a git pack first, so its "+
-			"render includes it.\n",
+		fmt.Fprintf(errw, "yolo config render: yolo did not render these packs because they are not fetched yet: %s. This "+
+			"preview never fetches. `yolo host apply` fetches a git pack first, so its "+
+			"result includes it.\n",
 			describeUnresolved(unfetched))
 	}
 	if len(broken) > 0 {
 		// Host apply refuses an --assert over an incomplete set; a preview shows what the
 		// resolvable part renders and says what it left out, like the jail preview.
-		fmt.Fprintf(errw, "yolo config render: not rendered — could not be resolved: %s. "+
+		fmt.Fprintf(errw, "yolo config render: yolo did not render these packs because it could not resolve them: %s. "+
 			"`yolo host apply --assert` refuses an incomplete pack set.\n",
 			describeUnresolved(broken))
 	}
 	if cols := comp.collisions; len(cols) > 0 {
 		for _, c := range cols {
-			fmt.Fprintf(errw, "yolo config render: surface %s claimed by %s: %s\n",
+			fmt.Fprintf(errw, "yolo config render: %s is claimed by %s: %s\n",
 				c.Target, strings.Join(c.Packs, ", "), c.Reason)
 		}
-		fmt.Fprintf(errw, "yolo config render: `yolo host apply` refuses a config surface with "+
-			"more than one owner, so nothing is rendered at the host.\n")
+		fmt.Fprintf(errw, "yolo config render: `yolo host apply` refuses a config file with "+
+			"more than one owner, so nothing is rendered on the host.\n")
 		return 1
 	}
 	overlays := comp.overlays
 	for _, prob := range overlays.Problems {
-		fmt.Fprintf(errw, "yolo config render: not folded — %s (`yolo host apply` refuses this)\n", prob)
+		fmt.Fprintf(errw, "yolo config render: this preview leaves out %s. `yolo host apply` refuses it.\n", prob)
 	}
 
 	// THE SAME COMPOSITION host apply renders from (HC-D11), so the preview is the write's
 	// bytes for a derived surface too: its computed layer over the host's inputs.
 	inputs, cerr := comp.inputs(home)
 	if cerr != nil {
-		fmt.Fprintf(errw, "yolo config render: not rendered — %v (`yolo host apply` refuses "+
-			"this too)\n", cerr)
+		fmt.Fprintf(errw, "yolo config render: yolo did not render, because %v. `yolo host apply` refuses "+
+			"this too.\n", cerr)
 		return 1
 	}
 	for _, line := range sortedOmitted(inputs.omitted) {
@@ -169,10 +169,10 @@ func configRenderHost(agent, surface string, explain bool, out, errw io.Writer, 
 				names = append(names, a)
 			}
 			sort.Strings(names)
-			fmt.Fprintf(errw, "yolo config render: no surfaces for agent %q at the host notch "+
-				"(known: %s)\n", agent, strings.Join(names, ", "))
+			fmt.Fprintf(errw, "yolo config render: yolo manages no config files for agent %q on the host. "+
+				"The agents it knows are %s.\n", agent, strings.Join(names, ", "))
 		} else {
-			fmt.Fprintf(errw, "yolo config render: no surface %q for agent %q at the host notch\n",
+			fmt.Fprintf(errw, "yolo config render: yolo does not manage a config file named %q for %q on the host. Run `yolo surface ls --setup host-self` to list the ones it does.\n",
 				surface, agent)
 		}
 		return 1

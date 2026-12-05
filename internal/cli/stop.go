@@ -5,7 +5,7 @@ package cli
 // The ordinary lifecycle needs this rarely — a jail lives while any session in it
 // does, and the last one to leave tears it down (its keeper does, and --rm sweeps
 // the container). `yolo stop` ends every session at once: a wedged session, a
-// headless straggler, a jail whose keeper is gone. It is also the first half of the recommended replacement
+// headless straggler, a jail whose shutdown process is gone. It is also the first half of the recommended replacement
 // series — `yolo stop`, then an ordinary `yolo` launch — which is what every
 // message that used to recommend the old `--new` flag now names instead
 // (--new was removed in 0.9.0, recorded in CHANGELOG.md: its one-command
@@ -45,7 +45,7 @@ workspace, before jails were named per setup, is stopped too.
 
 Rarely needed: a jail lives while any session in it does, and quitting the
 last one tears it down. This ends every session at once — a wedged session, a
-headless straggler, a jail whose keeper is gone — and it is the first half of
+headless straggler, a jail whose shutdown process is gone — and it is the first half of
 the recommended replacement series whenever a change cannot reach a running
 jail:
 
@@ -56,12 +56,12 @@ returns once the jail's teardown is done and its container is confirmed absent,
 or fails if the runtime cannot confirm it. Idempotent: with nothing running it
 says so and succeeds.
 
-It waits up to about two minutes for the jail's keeper to finish its teardown,
-streaming it, and returns once the keeper is gone. A keeper that outlasts that
+It waits up to about two minutes for the yolo process that shuts the jail down to finish,
+streaming its output, and returns once that process is gone. One that outlasts that
 wait is reported with its pid, its log and its last line, and the stop fails,
 naming yolo stop --force as the escalation.
 --force ends the jail now instead: it stops the container without the stop
-grace and signals the keeper (SIGTERM, then SIGKILL), so a keeper that will
+grace and signals that process (SIGTERM, then SIGKILL), so one that will
 not finish does not hold the stop up.
 
 Container runtime commands are bounded at 60 seconds each. After removal it
@@ -70,21 +70,21 @@ A timed-out command may need up to one further second to close its output pipes.
 A container that survives, or a runtime that cannot answer, makes the stop fail.
 
 On the macos-user backend there is no container: it ends the workspace's
-macos-user sessions and the keeper that holds their host services, and
-removes what a keeper that died left behind. --force is a container-backend
-flag; the macos-user stop already signals its keeper.
+macos-user sessions and the yolo process that holds their host services, and
+removes what such a process left behind if it died. --force is a container-backend
+flag; the macos-user stop already signals that process.
 
 A yolo host session runs no jail: it ends when the program it runs exits.
 
 Flags:
   --setup <name>  Stop only this setup's jail (yolo setup list names them).
-  -f, --force     End the jail now, without waiting out the keeper's teardown.
+  -f, --force     End the jail now, without waiting out the jail's shutdown.
   --help, -h      Show this help.
 
 Examples:
   yolo stop                           # release this workspace's jails
   yolo stop --setup seatbelt-self     # release one setup's jail
-  yolo stop --force                   # end it now, keeper included
+  yolo stop --force                   # end it now, shutdown process included
   yolo stop && yolo -- claude         # the replacement series, in full`
 
 // runStop runs `yolo stop`.
@@ -421,7 +421,7 @@ func stopJailEndedHolding(stdout, stderr io.Writer, ws, cname, rt string,
 		rt = launched
 	}
 	if rt == "" {
-		fmt.Fprintln(stderr, "yolo stop: no container runtime found (podman / container).")
+		fmt.Fprintln(stderr, "yolo stop: neither podman nor Apple's `container` is on PATH, so there is no jail to stop. Run `yolo check` to see what is missing.")
 		return 1, false
 	}
 	if rt == "macos-user" {

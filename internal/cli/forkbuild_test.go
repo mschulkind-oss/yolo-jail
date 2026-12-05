@@ -177,7 +177,7 @@ func TestForkBuildRetryWaitsForDetachedKeeperEvenWhenContainerIsAbsent(t *testin
 	runs := 0
 	_, err := buildFork(b, buildMode{lock: pidlock.NoWait, runtime: "podman",
 		runJail: func(string, forkBuild, captureStreams) int { runs++; return 0 }}, io.Discard, io.Discard, false)
-	if err == nil || !strings.Contains(err.Error(), "keeper") || !strings.Contains(err.Error(), "retaining staging") {
+	if err == nil || !strings.Contains(err.Error(), "build jail") || !strings.Contains(err.Error(), "kept the build folder") {
 		t.Fatalf("retry with a live keeper and absent container = %v; want a fail-closed keeper refusal", err)
 	}
 	if probes != 0 || runs != 0 {

@@ -250,7 +250,7 @@ func TestHostRevertMakesTheNextApplyAFirstApplyAgain(t *testing.T) {
 		if rc := applyMain([]string{"--setup", "host-self", "--assert"}, &out, &errw, false, nil); rc != 0 {
 			t.Fatalf("re-apply rc=%d: %s%s", rc, out.String(), errw.String())
 		}
-		return strings.Contains(out.String(), "first apply of a surface into this home"),
+		return strings.Contains(out.String(), "first apply of a config file into this home"),
 			readJSONMap(t, filepath.Join(home, ".rv", "state.json"))
 	}
 
@@ -530,7 +530,7 @@ func TestHostRevertDeletesRetainedFloorVersionsAfterWarning(t *testing.T) {
 		t.Fatalf("dry run rc=%d: %s%s", rc, out.String(), errw.String())
 	}
 	for _, want := range []string{"a running host session may still read these bytes",
-		"stop all host agent sessions", "would delete probe's retained version"} {
+		"stop all host agent sessions", "would delete probe's older version"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the dry run does not say %q:\n%s", want, out.String())
 		}
@@ -544,7 +544,7 @@ func TestHostRevertDeletesRetainedFloorVersionsAfterWarning(t *testing.T) {
 	if rc := hostMain([]string{"apply", "--revert", "--assert"}, &out, &errw, false, nil); rc != 0 {
 		t.Fatalf("confirmed rc=%d: %s%s", rc, out.String(), errw.String())
 	}
-	if !strings.Contains(out.String(), "deleted probe's retained version") {
+	if !strings.Contains(out.String(), "deleted probe's older version") {
 		t.Errorf("the confirmed revert does not say what it deleted:\n%s", out.String())
 	}
 	if _, err := os.Stat(retained); err == nil {

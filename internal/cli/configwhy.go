@@ -554,9 +554,9 @@ func configWhyGitHubCell(steps []configdoc.Step, keys []string, present bool) st
 		case shipped:
 			return "shipped default: true (runs unasked); change it with `" + verb + " --ask`"
 		case present:
-			return "without it, the cell ships absent: it asks unless the ceiling's always covers it"
+			return "without it, the cell ships absent: it asks unless your user config's always list covers it"
 		}
-		return "shipped default: absent (asks unless configured or the ceiling's always covers it); set it with `" + verb + "`"
+		return "shipped default: absent (asks unless configured or your user config's always list covers it); set it with `" + verb + "`"
 	}
 	return ""
 }

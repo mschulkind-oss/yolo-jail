@@ -39,7 +39,7 @@ trace-event or OTLP JSON; without -o, offline JSON is written to stdout. An
 explicit --otlp-endpoint sends one OTLP JSON POST to that exact HTTP(S) URL.
 No launch sends traces; -o names a literal file in an existing parent directory.
 
-This command does not refresh a running jail's source. Launch, keeper, jail
+This command does not refresh a running jail's source. Launch, jail shutdown, jail
 entrypoint, and host-service startup spans are recorded into the host log store
 when performance recording is enabled (--timing, --verbose, YOLO_TIMING=1,
 or perf_logging = true).

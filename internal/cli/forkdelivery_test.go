@@ -275,7 +275,7 @@ func TestForkLauncherRematerializesKeyAOverTreeFromKeyBWhenStampNamesA(t *testin
 	if strings.TrimSpace(stdout) != "FORK_A_RAN" {
 		t.Errorf("stdout = %q, want FORK_A_RAN", stdout)
 	}
-	if !strings.Contains(stderr, "Materialized pi from fork build "+entryA.Key) {
+	if !strings.Contains(stderr, "Unpacked pi from fork build "+entryA.Key) {
 		t.Errorf("expected re-materialization of A in stderr, got %q", stderr)
 	}
 	if gotStamp, err := os.ReadFile(stamp); err != nil || string(gotStamp) != entryA.Key+"\n" {
@@ -300,7 +300,7 @@ func TestForkLauncherRematerializesKeyAOverTreeFromKeyBWhenStampNamesA(t *testin
 	if strings.TrimSpace(stdout2) != "FORK_A_RAN" {
 		t.Errorf("second launch stdout = %q, want FORK_A_RAN", stdout2)
 	}
-	if strings.Contains(stderr2, "Materialized pi") {
+	if strings.Contains(stderr2, "Unpacked pi") {
 		t.Errorf("second launch unexpectedly re-materialized: %q", stderr2)
 	}
 }

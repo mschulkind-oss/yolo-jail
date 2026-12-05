@@ -26,7 +26,7 @@ var commandHelp = []struct{ name, blurb string }{
 	// nine days between shipping and 2026-09-09, so the entire surface —
 	// `yolo host -- <cmd>`, `yolo host apply`, `yolo host env` — could only be
 	// found by reading dispatch.go.
-	{"host", "Run agents on the HOST notch instead: 'host -- <cmd>', 'host apply'"},
+	{"host", "Run agents directly on this machine, outside a jail: 'host -- <cmd>', 'host apply'"},
 	{"stop", "Stop this workspace's running jail (idempotent; the next launch is fresh)"},
 	// Beside the launch verbs: a setup is the answer to "where does this agent run?"
 	// (docs/reference/named-setups.md), and these are the verbs that list and define them.
@@ -61,7 +61,7 @@ var commandHelp = []struct{ name, blurb string }{
 	// Its Claude twin, directly below for the same reason (OQ-CL2): a jail's /logout signs out
 	// only that workspace now, so signing the MACHINE out is this verb's.
 	{"claude-auth", "Manage the machine-wide Claude login: 'status', 'inspect', 'refresh', 'logout'"},
-	{"loopholes", "List and self-check host-capability loopholes"},
+	{"loopholes", "List the host features wired into jails, and check that each one works"},
 	// Beside the login verbs: it hands an agent the one MCP sign-in every jail shares.
 	{"mcp-auth", "Print an MCP server's Authorization header from the one shared sign-in: 'header <server>'"},
 	// The github-broker's two ends, together: what a jail runs, and what the host kept.
@@ -69,7 +69,7 @@ var commandHelp = []struct{ name, blurb string }{
 	{"access", "In a jail: read GitHub broker standing, predict a call, or file an approval first"},
 	{"git-remote", "In a jail: git's remote helper for the git-broker"},
 	{"audit", "List every brokered call (e.g. the jail's gh commands) and what became of it"},
-	{"approve", "Host request and grant decisions, and the git working set"},
+	{"approve", "On the host: answer an agent's requests, and see or revoke what you allowed"},
 	{"github", "On the host: list the GitHub working set and how each item entered, or take one out"},
 	{"herdr", "Host-only herdr approval alerts and readiness check: 'herdr on-request', 'herdr check [--ring]'"},
 	{"host-run", "Run one command on the host for this workspace's agent, and deliver its output to the jail ('wait', 'show' in the jail)"},
@@ -83,11 +83,11 @@ var commandHelp = []struct{ name, blurb string }{
 	{"allow", "Allow a broker capability in your user config, then offer this workspace's approval"},
 	{"request", "Request a broker capability in this project's config, then check it"},
 	{"active-provider", "Choose which provider an agent uses, in your user config"},
-	{"surface", "Inspect and manage composed agent-config surfaces: 'surface ls', 'render', 'diff', 'reset'"},
+	{"surface", "See and manage the agent config files yolo writes: 'surface ls', 'render', 'diff', 'reset'"},
 	{"describe", "Print the resolved environment description (--json, --hash)"},
 	// At the jail notch the verb IS the launch `yolo -- true` performs (JR-D1, apply.go), which
 	// installs every program a selected pack declares before it exits (OQ-JR1).
-	{"apply", "Make the environment match its description (--setup <name>; at a container setup it runs the launch's readiness act)"},
+	{"apply", "Make the environment match its config, installing what it declares but starting no agent (--setup <name>)"},
 	{"check-deps", "Probe the host for binaries the packs need; write an install manifest"},
 	// Leads with what a pack delivers rather than the authoring verbs: with the `agents`
 	// config key gone, `pack` is the only channel content reaches a jail through, so this
@@ -143,7 +143,7 @@ var hiddenFromCommandHelp = map[string]string{
 // literal command names + blurbs are unchanged text, so stripping is byte-stable.
 func usageText() string {
 	var b strings.Builder
-	b.WriteString("[bold]yolo[/bold] — describe your agentic development environment once — agents, config, skills, tools and credentials — and run it anywhere from a sealed jail to your own shell.\n\n")
+	b.WriteString("[bold]yolo[/bold] — describe your agentic development environment once — agents, config, skills, tools and credentials — and run it anywhere from inside a jail to your own shell.\n\n")
 	b.WriteString("[bold]Usage:[/bold]\n")
 	b.WriteString("  [cyan]yolo -- <command>[/cyan] [args...]     Run <command> inside the jail\n")
 	b.WriteString("  [cyan]yolo <subcommand>[/cyan] [args...]     Run a management subcommand\n")

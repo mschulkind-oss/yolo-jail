@@ -25,7 +25,7 @@ func prepareProgramCapture(ctx context.Context, store *capture.Store, inputs cap
 		return nil, err
 	}
 	if produce == nil || guard == nil {
-		return nil, fmt.Errorf("program capture: no selected producer/admission guard — use the supported installer route")
+		return nil, fmt.Errorf("yolo cannot save a copy of this program here. It installs the program the normal way when a jail starts.")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -111,10 +111,10 @@ func prepareProgramCapture(ctx context.Context, store *capture.Store, inputs cap
 		return nil, err
 	}
 	if len(manifest.Entries) == 0 {
-		return nil, fmt.Errorf("selected program producer left no artifacts — retry the selected install")
+		return nil, fmt.Errorf("the install produced no files to save. Run the same command again with yolo -u.")
 	}
 	if manifest.Platform != inputs.Platform {
-		return nil, fmt.Errorf("selected program producer ran on a different platform — resolve its actual runtime and retry")
+		return nil, fmt.Errorf("the install ran on a different platform than the one requested. Run the same command again with yolo -u.")
 	}
 	if err := validateProgramManifest(manifest, inputs.Platform, artifacts); err != nil {
 		return nil, err

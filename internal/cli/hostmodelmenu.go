@@ -196,8 +196,8 @@ func (c *hostComposition) menuFollowsTheLaunch(sel *hostSelection) (string, bool
 		cfg = fmt.Sprintf("your config names no profile for %s", c.agent)
 	}
 	return fmt.Sprintf("%s gets no model menu from yolo this launch: -p %s selects %s, while %s, and %s's "+
-		"pack declares no launch_selection, so a -p cannot move %s off the provider its own config names "+
-		"(docs/design/model-lists-and-pickers.md MM-D30); %s shows its own model menu. To change the "+
+		"pack declares no launch_selection, so a -p cannot move %s off the provider its own config names. "+
+		"%s shows its own model menu. To change the "+
 		"provider it starts on, run %s, then `yolo host apply`.",
 		c.agent, shquote.Quote(c.typedProfile), selects(launch), cfg, c.agent, c.agent, c.agent,
 		c.selectionCommand()), false
@@ -385,7 +385,7 @@ func (c *hostComposition) launchSelection(typed, environ []string, say func(stri
 		}
 		for _, h := range held {
 			say(fmt.Sprintf("-p %s composes its own %s for %s, which pack %s hands as %s only when %s=1, and it "+
-				"is not set, so %s keeps the %s its own config holds (~/%s) (docs/reference/pack-system.md#launch_computed). "+
+				"is not set, so %s keeps the %s its own config holds (~/%s). "+
 				"Set %s=1 once your %s reads %s.", shquote.Quote(c.typedProfile), h.Key, c.agent, p.Name,
 				h.Word(), h.OptIn, c.agent, h.Key, spec.Surface, h.OptIn, c.agent, h.Word()))
 		}

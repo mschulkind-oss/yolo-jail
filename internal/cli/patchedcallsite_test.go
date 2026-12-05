@@ -57,7 +57,7 @@ func TestACtrlCDuringTheChecksFetchStartsTheJailOnTheGoodBuild(t *testing.T) {
 	if took := time.Since(began); took > 20*time.Second {
 		t.Errorf("the interrupted check took %s", took)
 	}
-	if got.delivery.Key != r.delivery.Key || !strings.Contains(out, "the advance was interrupted — this jail starts on the good build") {
+	if got.delivery.Key != r.delivery.Key || !strings.Contains(out, "the update was interrupted — this jail starts on the good build") {
 		t.Errorf("after the Ctrl-C the jail is handed %+v\n%s", got.delivery, out)
 	}
 	if rec := fx.record(t); rec.CheckedAt != 0 {
@@ -89,7 +89,7 @@ func TestFreshRequestCancellationDoesNotFallBackToTheServingBuild(t *testing.T) 
 		t.Fatal("Ctrl-C did not cancel the fresh check")
 	}
 	if delivered["tool"].Key != "" || !strings.Contains(delivered["tool"].Reason, "could not be prepared freshly") ||
-		!strings.Contains(output.String(), "preparation requester was interrupted") {
+		!strings.Contains(output.String(), "the wait was interrupted") {
 		t.Fatalf("cancelled freshness handed the old build instead of refusing: old=%s delivered=%+v\n%s",
 			old.delivery.Key, delivered["tool"], output.String())
 	}
@@ -124,7 +124,7 @@ func TestACtrlCWhileWaitingForAnotherBuildStartsTheJailOnTheGoodBuild(t *testing
 		<-done
 		t.Fatal("a Ctrl-C did not end the wait for the build lock: the lock's wait is not the scope's")
 	}
-	if got.delivery.Key != r.delivery.Key || len(fx.builds) != 1 || !strings.Contains(out.String(), "the advance was interrupted") {
+	if got.delivery.Key != r.delivery.Key || len(fx.builds) != 1 || !strings.Contains(out.String(), "the update was interrupted") {
 		t.Errorf("after the Ctrl-C the jail is handed %+v after %d builds\n%s", got.delivery, len(fx.builds), out.String())
 	}
 	for _, o := range fx.record(t).Outcomes {

@@ -97,7 +97,7 @@ func TestConfigMigrateConvertsUserAndProjectOnTheHost(t *testing.T) {
 	// The converted-config warning lasts only as long as the user config's backup, and the
 	// migration says so (pack-naming second review, minor 1).
 	if !strings.Contains(out, "While the user config's .pre-migrate copy is kept") ||
-		!strings.Contains(out, "once it is deleted, they no longer do") {
+		!strings.Contains(out, "delete that copy") {
 		t.Errorf("the migration does not say the rename report lasts only while the backup is kept:\n%s", out)
 	}
 }
@@ -223,7 +223,7 @@ func TestConfigMigrateInJailTouchesOnlyProjectFiles(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(e.userDir, "config.jsonc")); string(data) != userOld {
 		t.Fatalf("the user config changed: %q", data)
 	}
-	if !strings.Contains(errw, "Run `yolo config migrate` on the host") {
+	if !strings.Contains(errw, "`yolo config migrate`") || !strings.Contains(errw, "on the host") {
 		t.Errorf("in-jail run does not say where the user config migrates:\n%s", errw)
 	}
 }
@@ -276,7 +276,7 @@ func TestConfigSetRefusesConvertLater(t *testing.T) {
 		if rc != 1 {
 			t.Fatalf("%s: rc=%d, want 1\nstderr:\n%s", verb, rc, errw.String())
 		}
-		for _, want := range []string{"written by hand", "nothing was written", `"convert_later": true to ` + userPath, "`yolo config migrate`"} {
+		for _, want := range []string{"nothing was written", `"convert_later": true`, userPath, "`yolo config migrate`"} {
 			if !strings.Contains(errw.String(), want) {
 				t.Errorf("%s refusal lacks %q:\n%s", verb, want, errw.String())
 			}

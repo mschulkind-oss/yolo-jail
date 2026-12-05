@@ -130,7 +130,7 @@ func TestHandledForkBuildSignalRetainsUntilKeeperAndOriginalBackendAreGone(t *te
 					t.Error("same-ID retry reached Stage/build dispatch while keeper still owns the workspace")
 					return 1
 				}}, io.Discard, io.Discard, false)
-			if err == nil || !strings.Contains(err.Error(), "keeper") || probes != 0 {
+			if err == nil || !strings.Contains(err.Error(), "still running") || probes != 0 {
 				t.Fatalf("live-keeper retry err=%v probes=%d; want keeper refusal before probe/Stage", err, probes)
 			}
 			if after := snapshotForkBuildLifetimeState(t, staging, cname); !reflect.DeepEqual(before, after) {
@@ -371,7 +371,7 @@ func TestNativeBuildUnknownKeeperRefusesAdmissionAndRetainsOriginalState(t *test
 	})
 	var stderr bytes.Buffer
 	entry, err := buildFork(b, buildMode{lock: pidlock.NoWait, runtime: "macos-user"}, io.Discard, &stderr, false)
-	if err == nil || entry != nil || !strings.Contains(stderr.String(), "no output was admitted") {
+	if err == nil || entry != nil || !strings.Contains(stderr.String(), "did not use the result") {
 		t.Fatalf("native build with unknown keeper ownership: entry=%v err=%v stderr=%s; want admission refusal", entry, err, stderr.String())
 	}
 	if len(original) == 0 || !reflect.DeepEqual(original, snapshotForkBuildLifetimeState(t, staging, cname)) {
@@ -389,7 +389,7 @@ func TestNativeBuildUnknownKeeperRefusesAdmissionAndRetainsOriginalState(t *test
 			t.Error("same-ID retry reached build dispatch while keeper ownership is unknown")
 			return 1
 		}}, io.Discard, io.Discard, false)
-	if err == nil || !strings.Contains(err.Error(), "keeper") {
+	if err == nil || !strings.Contains(err.Error(), "still running") {
 		t.Fatalf("retry with unknown native keeper returned %v; want fail-closed keeper refusal", err)
 	}
 	if !reflect.DeepEqual(original, snapshotForkBuildLifetimeState(t, staging, cname)) {
@@ -508,7 +508,7 @@ func runNativeForkBuildForOwnershipTest(t *testing.T, setup func(string)) native
 
 func assertNativeOwnershipRefusal(t *testing.T, result nativeBuildOwnershipResult) {
 	t.Helper()
-	if result.err == nil || result.entry != nil || !strings.Contains(result.stderr, "no output was admitted") {
+	if result.err == nil || result.entry != nil || !strings.Contains(result.stderr, "did not use the result") {
 		t.Fatalf("native owner uncertainty: entry=%v err=%v stderr=%s; want refusal", result.entry, result.err, result.stderr)
 	}
 	if len(result.original) == 0 || !reflect.DeepEqual(result.original,

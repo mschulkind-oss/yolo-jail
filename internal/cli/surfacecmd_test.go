@@ -74,7 +74,7 @@ func TestSurfaceNamespaceIsRegisteredAndDispatches(t *testing.T) {
 			if rc != 37 || !called {
 				t.Fatalf("dispatchNative(surface %s) = %d, handler called=%v", tc.verb, rc, called)
 			}
-			if out != "" || !strings.Contains(stderr, "Surfaces: "+ws+" — jail notch") {
+			if out != "" || !strings.Contains(stderr, "Config files: "+ws+" (in a jail") {
 				t.Errorf("surface dispatch stdout=%q stderr=%q; missing target disclosure", out, stderr)
 			}
 		})
@@ -133,14 +133,14 @@ func TestRetiredConfigCompositionVerbsRefuseWithSurfaceReplacement(t *testing.T)
 			out, stderr := captureBoth(t, func() {
 				rc = dispatchNative("config", []string{"config", verb, "claude/settings", "--setup", "seatbelt-self", "--help"})
 			})
-			want := "yolo config " + verb + " has moved to yolo surface " + verb + "; use `yolo surface " + verb + "` instead.\n"
+			want := "Run `yolo surface " + verb + "` instead.\n"
 			// dispatchNative writes its normal startup line first; the refusal itself must be
 			// the exact final line, once, with no target disclosure or extra usage text.
 			if rc != 2 || out != "" || !strings.HasSuffix(stderr, want) || strings.Count(stderr, want) != 1 {
 				t.Errorf("retired config %s = rc %d, stdout %q, stderr %q; want exact replacement refusal %q",
 					verb, rc, out, stderr, want)
 			}
-			if strings.Contains(stderr, "Surfaces:") || called {
+			if strings.Contains(stderr, "Config files:") || called {
 				t.Errorf("retired config %s resolved target or invoked composition handler", verb)
 			}
 		})

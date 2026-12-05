@@ -179,13 +179,13 @@ func TestOneCtrlCEndsEveryPatchedForksWaitInALaunch(t *testing.T) {
 		t.Errorf("after the Ctrl-C the jail is handed %+v, want both good builds %+v\n%s", got, first, printed)
 	}
 	for _, key := range []string{"forkpack/tool", "forkpack2/tool2"} {
-		if want := "fork " + key + ": the advance was interrupted — this jail starts on the good build v1.1.0 (" +
+		if want := "fork " + key + ": the update was interrupted — this jail starts on the good build v1.1.0 (" +
 			shortSHA(v11) + ") + 2 patches; the next fresh launch tries again"; !strings.Contains(printed, want) {
 			t.Errorf("the launch lacks %q:\n%s", want, printed)
 		}
 	}
-	if strings.Index(printed, "fork forkpack/tool: the advance was interrupted") >
-		strings.Index(printed, "fork forkpack2/tool2: the advance was interrupted") {
+	if strings.Index(printed, "fork forkpack/tool: the update was interrupted") >
+		strings.Index(printed, "fork forkpack2/tool2: the update was interrupted") {
 		t.Errorf("the forks' lines are not in declaration order:\n%s", printed)
 	}
 }

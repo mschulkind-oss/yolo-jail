@@ -160,7 +160,7 @@ func TestTheBackgroundAdvanceSkipsAKeyWhoseLockIsHeld(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the background advance waited for a held key lock")
 	}
-	if len(ran) != 0 || !strings.Contains(out.String(), "skipped — another background advance") {
+	if len(ran) != 0 || !strings.Contains(out.String(), "skipped — another background update") {
 		t.Errorf("a held key ran %v:\n%s", ran, out.String())
 	}
 	if _, err := os.Stat(backgroundOutcomePath(poolKeyA)); err == nil {
@@ -314,7 +314,7 @@ func TestAnUnknownRunningBuildJailKeepsItsStagingAndTheCandidatePending(t *testi
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
 	_, launch := pf.launch(t, "podman", &run.ActInterrupt{})
-	if !strings.Contains(launch, "extension "+poolKeyA+": the background advance at ") || !strings.Contains(launch, " pending — ") {
+	if !strings.Contains(launch, "extension "+poolKeyA+": the background update at ") || !strings.Contains(launch, " pending — ") {
 		t.Errorf("the next launch does not say the candidate was left pending:\n%s", launch)
 	}
 	state, err := preparationSubscriptions()
@@ -1010,7 +1010,7 @@ func TestBackgroundPatchFailureRecoveryUsesCurrentCheckAuthority(t *testing.T) {
 				result := treeAdvance(bg.fork, advanceOptions{platform: patchedTestPlatform, runtime: "podman",
 					launch: true, force: mode.force, out: &out, errw: &out})
 				if result.patchFailure != nil || result.delivery.PatchFailure != nil ||
-					strings.Contains(result.problem, "check authority changed") ||
+					strings.Contains(result.problem, "another yolo changed this fork") ||
 					strings.Contains(out.String(), "replay snapshot is stale") {
 					t.Fatalf("actual %s treeAdvance did not record the clean unchanged target against disk authority: %+v\n%s",
 						mode.name, result, out.String())
@@ -1610,7 +1610,7 @@ func TestBackgroundFinishContentionPreservesTypedFailureClaim(t *testing.T) {
 			claim.PatchFailure.Log != claim.Log || claim.Log == "" || tempPayload.Generation != claim.Generation {
 			t.Fatalf("fallback claim does not retain the actual detached typed failure and log: %+v err=%v", claim, err)
 		}
-		if !strings.Contains(output, "retained generation "+fmt.Sprint(claim.Generation)+" as an immutable typed claim") ||
+		if !strings.Contains(output, "so yolo kept a copy of record "+fmt.Sprint(claim.Generation)) ||
 			!strings.Contains(output, claim.Log) {
 			t.Fatalf("successful preservation was not reported with its log: %s", output)
 		}
@@ -1650,8 +1650,8 @@ func TestBackgroundFinishContentionPreservesTypedFailureClaim(t *testing.T) {
 		injected := errors.New("injected hard-link publication failure")
 		running, claims, output := runBackgroundFinishContention(t, bg, func(string, string) error { return injected })
 		if running.State != bgRunning || running.Generation != bg.outcome.Generation+1 || len(claims) != 0 ||
-			!strings.Contains(output, injected.Error()) || !strings.Contains(output, "could not preserve generation") ||
-			strings.Contains(output, "retained generation") || strings.Contains(output, "immutable typed claim") {
+			!strings.Contains(output, injected.Error()) || !strings.Contains(output, "or keep a copy of record") ||
+			strings.Contains(output, "so yolo kept a copy") {
 			t.Fatalf("failed evidence publication was hidden or reported as durable: running=%+v claims=%v output=%s", running, claims, output)
 		}
 		temps, err := filepath.Glob(filepath.Join(paths.BackgroundAdvanceDir(), ".outcome-pending-*"))
@@ -1887,7 +1887,7 @@ func TestBackgroundOlderFallbackDoesNotDisplaceCurrentResolution(t *testing.T) {
 	var out bytes.Buffer
 	result := treeAdvance(bg.fork, advanceOptions{platform: patchedTestPlatform, runtime: "podman", launch: true,
 		force: true, out: &out, errw: &out})
-	if result.patchFailure != nil || result.delivery.PatchFailure != nil || strings.Contains(result.problem, "check authority changed") {
+	if result.patchFailure != nil || result.delivery.PatchFailure != nil || strings.Contains(result.problem, "another yolo changed this fork") {
 		t.Fatalf("the actual forced foreground replay did not repair generation 2: %+v\n%s", result, out.String())
 	}
 	resolved, err := readBackgroundOutcome(backgroundSaidPath(bg.fork.Key()))
@@ -2004,7 +2004,7 @@ func TestBackgroundReplayAndFinishSkipABusyRecord(t *testing.T) {
 	}
 	if walk.Err != nil || walk.Fit < 0 || len(walk.Results) != 1 || !walk.Results[0].Clean ||
 		result.skipped == "" || !strings.Contains(out.String(), "recording the replay:") ||
-		!strings.Contains(out.String(), "the next background advance tries again") {
+		!strings.Contains(out.String(), "the next background update tries again") {
 		t.Errorf("clean walk and busy record persistence were not kept distinct: walk=%+v finish=%+v\n%s",
 			walk, result, out.String())
 	}

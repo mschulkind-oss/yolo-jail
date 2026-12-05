@@ -518,7 +518,7 @@ func packForCheckDeps(e config.PackEntry) *packload.Pack {
 
 const checkDepsUsage = `yolo check-deps — probe the host for binaries the configured packs need
 
-Below the jail notch yolo bakes no image, so a pack's tools become a question about the
+On the host there is no jail image, so the tools a pack needs must already be on the
 host. This probes for each declared binary and, for the missing ones, prints the install
 command for your package manager and writes a bundle manifest (~/.config/yolo/Brewfile
 and kin) you can run in one step. A tool with its own installer is installed with that,
@@ -535,8 +535,8 @@ that cannot be resolved, or whose manifest has problems, is named with the reaso
 its fix, and its deps are not probed.
 
 It never installs anything — it detects and hands off. Exit is non-zero when a declared
-dep is missing, when a configured pack could not be resolved, or when yolo's floor will
-not install a program over a record a newer yolo wrote.
+dep is missing, when a configured pack could not be resolved, or when a
+newer yolo installed a program that this yolo will not replace.
 
 Examples:
   yolo check-deps                     # what is missing, and write the bundle manifest

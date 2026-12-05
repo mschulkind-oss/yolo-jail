@@ -187,9 +187,8 @@ func TestEveryCaptureStopNamesItsNextStep(t *testing.T) {
 				}
 				return rc
 			})
-		}, "probetool", "yolo capture: writing the capture receipt",
-			"  The entry is stored, and a launch finds it by its receipt: fix what it names, then " +
-				"run `yolo capture probetool` again, which writes the receipt."},
+		}, "probetool", "yolo capture: could not save the capture record",
+			"  The saved copy is stored"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
