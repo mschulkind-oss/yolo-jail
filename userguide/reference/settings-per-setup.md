@@ -23,6 +23,8 @@ summary: "Every config key and every pack contribution kind, and what each of th
 The short answers for each named setup come first. The tables below compare the technology/platform
 combinations in the implementation census; the setup column above names the command-line choice.
 Configuration keys and pack contributions can behave differently across those combinations.
+For what each setup protects and what it intentionally does not, see
+[what each setup protects](../guides/confinement.md#what-each-setup-protects).
 
 ## What works in each setup
 

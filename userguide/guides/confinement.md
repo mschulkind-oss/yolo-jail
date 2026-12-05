@@ -64,6 +64,39 @@ These setups are available to choose explicitly; they are not the current macOS 
 
 [The macOS guide](macos.md#choosing-a-setup) explains the tradeoffs and the one-time account setup.
 
+<a id="what-each-setup-protects"></a>
+
+## What each setup protects, and what it does not
+
+Every confined setup aims at one thing: keeping your credentials and personal config out of an
+eager agent's reach. None of them promises to contain an agent that is set on attacking your
+machine from a workspace it can write to. Pick by what you need to keep, knowing the limits:
+
+- **`podman-self`** keeps your home, SSH keys and cloud tokens out of a Linux container, with a
+  read-only system and a private process space. It trades some strictness for things agents need:
+  the container holds extra capabilities so FUSE, nested Podman and `nix` work. It does not fully
+  isolate a Podman started inside it, which shares the outer network and user IDs. On a Mac the
+  container shares one Podman Machine VM's memory. When Podman is **rootful** on a Linux host,
+  yolo prints a launch line saying so and adds the same note to the agent's briefing: files the
+  jail creates in `/workspace` are owned by host `root`, host package caches are not shared, and
+  forwarding the host's loopback is unavailable.
+- **`apple-container-self`** puts each container in its own small virtual machine, without
+  needing administrator rights. It accepts slower file access, a VM that keeps memory until the
+  container exits, no host-service reachability or `cache_relocations` on `container` 1.1.0, and
+  single-file `host_files` copies the agent can write.
+- **`seatbelt-self`** runs at native Mac speed with no VM, and Seatbelt denies the agent your SSH
+  keys, Keychain and other processes. It does not give the agent a separate user, a private
+  `localhost` (it is the Mac's), a relocated `/workspace`, or hard memory, CPU and process limits.
+- **`seatbelt-yolo-account`** adds a separate account that holds none of your files, a second
+  wall behind the same Seatbelt rules. It shares the Mac's network, world-readable Mac software
+  and the one yolo account across your workspaces.
+- **`yolo host`** confines nothing. It manages your agents' configuration on your real machine,
+  with permission prompts on. It only resolves yolo's agent copies and applies your blocked tools.
+  The yolo-account variant on macOS adds account separation but no Seatbelt.
+
+The [settings-per-setup reference](../reference/settings-per-setup.md) lists what each setting
+does in each setup.
+
 ## Your own machine
 
 yolo can also apply your packs and config to your real home, for agents you run outside any jail.
