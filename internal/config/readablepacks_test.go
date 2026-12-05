@@ -289,7 +289,7 @@ func TestReadableDefaultPackResolvesLockedCommitAfterFreshProcessAndMirrorMove(t
 					t.Fatal(err)
 				}
 			}
-			if _, err := resolver.ResolvePackDefault(addr, entry.Name, entry.Slug(), entry.Source, wrongLockPath, true); err == nil || !strings.Contains(err.Error(), "no matching default-branch pin") {
+			if _, err := resolver.ResolvePackDefault(addr, entry.Name, entry.Slug(), entry.Source, wrongLockPath, true); err == nil || !strings.Contains(err.Error(), "yolo has not saved which commit of the default branch") {
 				t.Fatalf("missing or mismatched lock was guessed from the moved mirror: %v", err)
 			}
 		})

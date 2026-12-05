@@ -275,11 +275,11 @@ func TestTheHatchStartsTheJailAndListsWhatItCouldNotInstall(t *testing.T) {
 		t.Errorf("the hatch still refused:\n%s", out)
 	}
 	for _, want := range []string{
-		paths.AllowMissingProgramsEnv + " is set, so this jail starts WITHOUT what a selected pack declares",
+		paths.AllowMissingProgramsEnv + " is set, so this jail starts without these programs",
 		"program " + readyBin + " (pack " + readyPack + ")",
 		"getaddrinfo ENOTFOUND",
 		"its install exited 1",
-		"installs the first time it is run",
+		"installs the first time you run it",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the hatch's list does not say %q:\n%s", want, out)

@@ -85,7 +85,7 @@ func TestCheckRefusesTheRemovedKeysNamingTheirSetup(t *testing.T) {
 				return prev(k)
 			}
 		})
-	for _, want := range []string{"[FAIL]", "config.confinement: REMOVED", "config.runtime: REMOVED",
+	for _, want := range []string{"[FAIL]", "config.confinement: yolo no longer reads this key", "config.runtime: yolo no longer reads this key",
 		"yolo config set setup seatbelt-yolo-account --user", "yolo config unset confinement --project",
 		"yolo config unset runtime --project"} {
 		if !strings.Contains(got, want) {

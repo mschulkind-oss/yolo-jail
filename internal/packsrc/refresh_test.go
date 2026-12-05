@@ -366,7 +366,7 @@ exec git "$@"
 		t.Fatalf("Refresh result = %+v, %v", result.outcomes, result.err)
 	}
 	o := result.outcomes[0]
-	if o.FetchErr == nil || !strings.Contains(o.FetchErr.Error(), "git fetch timed out") || o.Err != nil || o.Fetched || o.Commit != c1 {
+	if o.FetchErr == nil || !strings.Contains(o.FetchErr.Error(), "git fetch did not finish within") || o.Err != nil || o.Fetched || o.Commit != c1 {
 		t.Errorf("outcome = %+v, want cancelled fetch error and cached commit %s usable", o, c1[:8])
 	}
 	if fixtureStillRunning(fetchPID) {

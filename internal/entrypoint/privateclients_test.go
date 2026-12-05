@@ -194,7 +194,7 @@ func TestGeneratedLaunchersRefuseABoundBinWithLaunchFlags(t *testing.T) {
 	}
 	e := NewEnv(map[string]string{"JAIL_HOME": home, "YOLO_PACK_ROOT": packRoot, PrivateHTTPClientsEnv: value})
 	err = GenerateAgentLaunchers(e)
-	if err == nil || !strings.Contains(err.Error(), "semver") || !strings.Contains(err.Error(), "launch flags") || !strings.Contains(err.Error(), "run yolo again") {
+	if err == nil || !strings.Contains(err.Error(), "semver") || !strings.Contains(err.Error(), "launch flags") || !strings.Contains(err.Error(), "rerun yolo") {
 		t.Fatalf("a bound bin with launch flags got a launcher: %v", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(e.LaunchDir(), "semver")); strings.Contains(string(got), PrivateClientExecVerb) {

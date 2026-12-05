@@ -71,7 +71,7 @@ func TestAHungProbeRecordsAFailedCheckAndKeepsTheHeldList(t *testing.T) {
 		t.Fatalf("a hung probe = ran %v err %v, want a recorded failed check", res.Ran, res.Err)
 	}
 	f := res.Record.Check
-	if !strings.Contains(f.FetchErr, "ls-remote timed out after 5s") || listLabels(f.List) != "v1.0.0" || f.Problem != "" {
+	if !strings.Contains(f.FetchErr, "ls-remote did not finish within 5s") || listLabels(f.List) != "v1.0.0" || f.Problem != "" {
 		t.Errorf("check = %+v, want the timeout in FetchErr and the held list", f)
 	}
 }

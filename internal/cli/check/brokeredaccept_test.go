@@ -70,7 +70,7 @@ func TestCheckAcceptShowsAndRecordsTheWorkspaceEntry(t *testing.T) {
 	if block < 0 || recorded < 0 || block > recorded {
 		t.Fatalf("the check did not show the block before recording the union:\n%s", out)
 	}
-	for _, want := range []string{"+ org/lib  yolo-jail.jsonc", "gb: 2 added, 0 removed, 0 source changed"} {
+	for _, want := range []string{"+ org/lib  yolo-jail.jsonc", "gb: 2 added, 0 removed, 0 now read from a different place"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the check's block lacks %q:\n%s", want, out)
 		}
@@ -99,7 +99,7 @@ func TestCheckListsEveryProjectsMoveAndWarnsOfAnUnbrokeredSource(t *testing.T) {
 		ws + `: put "brokered": {"gbsrc": {"repos": ["org/lib"]}} in ` + filepath.Join(resolvedDir(t, ws), "yolo-jail.local.jsonc"),
 		`~/code/secret-client: put "brokered": {"gbsrc": {"repos": ["acme/private-roadmap"]}} in ` +
 			filepath.Join(other, "yolo-jail.local.jsonc"),
-		"config.brokered.githb: no loophole a selected pack ships brokers the source 'githb'",
+		`config.brokered.githb: no selected pack provides the source "githb", so this entry does nothing here`,
 		"Check the spelling"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("yolo check does not say %q:\n%s", want, out)

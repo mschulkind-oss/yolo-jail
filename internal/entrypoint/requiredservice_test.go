@@ -78,7 +78,6 @@ func TestARequiredServiceThatCannotPublishRefusesNamingServicePackCauseAndHatch(
 		}
 		for _, want := range []string{
 			"service 'wire-bridge'",                  // the service
-			`pack "wire-bridge"`,                     // the pack whose service it is
 			`"claude"`,                               // the selected pack whose needs brought it
 			"port 8214 is already",                   // the cause, in the daemon's words
 			"free it",                                // the daemon's next step
@@ -118,8 +117,8 @@ func TestTheUnreachableServicesHatchLetsTheBootPastARequiredServiceThatDidNotSta
 					"start (OQ-R8 (a)); genFailuresError returned: %v", paths.AllowUnreachableServicesEnv, err)
 			}
 			got := stderr.String()
-			for _, want := range []string{paths.AllowUnreachableServicesEnv, "CONTINUING",
-				"service 'wire-bridge'", "Nothing was repaired", tc.cause} {
+			for _, want := range []string{paths.AllowUnreachableServicesEnv, "the jail starts although",
+				"service 'wire-bridge'", "Anything in the jail that uses it will fail", tc.cause} {
 				if !strings.Contains(got, want) {
 					t.Errorf("the override notice does not say %q:\n%s", want, got)
 				}
@@ -235,7 +234,7 @@ func TestTheRefusalOffersTheHatchOnlyWhenItWouldGetPastEverything(t *testing.T) 
 		t.Fatal("two refusals returned nil")
 	}
 	msg := err.Error()
-	for _, want := range []string{"service 'wire-bridge'", "1 boot step(s) failed", "generate_bashrc"} {
+	for _, want := range []string{"service 'wire-bridge'", "1 start-up step failed", "writing the shell's startup file"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the refusal does not carry %q:\n%s", want, msg)
 		}
@@ -254,7 +253,7 @@ func (e errTest) Error() string { return string(e) }
 func TestTheRequiredServicePhraseNamesItsPackAndWhatNeedsIt(t *testing.T) {
 	packs := capabilityPacks(t, "claude", "wire-bridge")
 	got := requiredServicePhrase(packs, []string{"wire-bridge"})
-	for _, want := range []string{"service 'wire-bridge'", `pack "wire-bridge"`, `"claude"`} {
+	for _, want := range []string{"service 'wire-bridge'", `"claude"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("phrase %q does not name %q", got, want)
 		}

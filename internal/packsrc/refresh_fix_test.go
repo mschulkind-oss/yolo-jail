@@ -305,7 +305,7 @@ exec git "$@"
 		t.Fatalf("Refresh result = %+v, %v", result.outcomes, result.err)
 	}
 	o := result.outcomes[0]
-	if o.FetchErr == nil || !strings.Contains(o.FetchErr.Error(), "git fetch timed out") || o.Err != nil || o.Fetched || o.Commit != c1 {
+	if o.FetchErr == nil || !strings.Contains(o.FetchErr.Error(), "git fetch did not finish within") || o.Err != nil || o.Fetched || o.Commit != c1 {
 		t.Errorf("outcome = %+v, want cancelled fetch error with cached commit %s usable", o, c1[:8])
 	}
 	if fixtureStillRunning(fetchPID) {
@@ -386,7 +386,7 @@ exec git "$@"
 		t.Fatalf("Refresh result = %+v, %v", result.outcomes, result.err)
 	}
 	o := result.outcomes[0]
-	if o.FetchErr == nil || !strings.Contains(o.FetchErr.Error(), "git fetch timed out") || o.Err != nil || o.Fetched || o.Commit != c1 {
+	if o.FetchErr == nil || !strings.Contains(o.FetchErr.Error(), "git fetch did not finish within") || o.Err != nil || o.Fetched || o.Commit != c1 {
 		t.Errorf("outcome = %+v, want a cancelled fetch failure with the cached %s still usable", o, c1[:8])
 	}
 	if !mirrorHolds(t, f.store.mirrorPath(a.Repo), c1) {
@@ -454,7 +454,7 @@ exec git "$@"
 		t.Fatalf("Refresh result = %+v, %v", result.outcomes, result.err)
 	}
 	o := result.outcomes[0]
-	if o.FetchErr == nil || !strings.Contains(o.FetchErr.Error(), "git fetch timed out") || o.Err != nil || o.Fetched || o.Commit != c1 {
+	if o.FetchErr == nil || !strings.Contains(o.FetchErr.Error(), "git fetch did not finish within") || o.Err != nil || o.Fetched || o.Commit != c1 {
 		t.Errorf("outcome = %+v, want a cancelled fetch failure with the cached %s still usable", o, c1[:8])
 	}
 	if !mirrorHolds(t, f.store.mirrorPath(a.Repo), c1) {
@@ -483,7 +483,7 @@ func TestRefreshReportsARefItCouldNotRead(t *testing.T) {
 		{"git error", `echo "fatal: simulated rev-parse failure" >&2; exit 128`, "simulated rev-parse failure", 0},
 		// Keep this actual 3s deadline for local git runs before the lookup too; an overrun must
 		// remain a reported read failure rather than being mistaken for an absent ref.
-		{"timeout", "exec sleep 30", "git cat-file timed out", 3 * time.Second},
+		{"timeout", "exec sleep 30", "git cat-file did not finish within", 3 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newRefreshFixture(t)

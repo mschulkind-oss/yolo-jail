@@ -340,7 +340,7 @@ func TestWorkspaceInlineEntryRefusedOnHostKeptInJail(t *testing.T) {
 			t.Fatalf("a workspace-installed daemon was honored host-side: %+v", lp)
 		}
 	}
-	if !strings.Contains(errBuf.String(), "user-scope only") {
+	if !strings.Contains(errBuf.String(), "only your own config can install a host service") {
 		t.Errorf("refusal reason = %q, want the scope ruling named", errBuf.String())
 	}
 

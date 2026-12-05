@@ -34,7 +34,7 @@ func TestPlacementProblemsRefusesAModuleDirInTheWorkspace(t *testing.T) {
 	if len(probs) != 1 {
 		t.Fatalf("problems = %v, want one (the dir refusal subsumes the argv it contains)", probs)
 	}
-	for _, want := range []string{"loophole 'acme'", "module dir", "WHOLE module", "the placement rule"} {
+	for _, want := range []string{"loophole 'acme'", "module dir", "whole module", "where an agent can rewrite it"} {
 		if !strings.Contains(probs[0], want) {
 			t.Errorf("refusal does not carry %q:\n  %s", want, probs[0])
 		}

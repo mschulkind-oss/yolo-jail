@@ -14,7 +14,7 @@ import (
 // warning, that it grants nothing, naming the grant; with the grant, no note; and a switch a previous yolo wrote into the per-workspace
 // file is taken out of it, its read grant kept for the workspace (docs/reference/config/rulings.md LC-D7).
 func TestCheckSaysUpFrontWhatASelectedBrokerGrants(t *testing.T) {
-	const note = "loophole gb is selected and grants nothing"
+	const note = `gb is selected, but your user config gives the "gbsrc" source no read access`
 	t.Run("no grant", func(t *testing.T) {
 		home := brokeredCheckHome(t)
 		must(t, os.WriteFile(filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), []byte(`{}`), 0o644))
@@ -63,7 +63,7 @@ func TestCheckSaysUpFrontWhatASelectedBrokerGrants(t *testing.T) {
 		if strings.Contains(out, note) {
 			t.Errorf("yolo check says the broker grants nothing in a workspace that keeps a carried read grant:\n%s", out)
 		}
-		if want := "runs on the read grant this workspace's approval record carries"; !strings.Contains(out, want) {
+		if want := "It has read access here only because an older yolo turned it on for this workspace"; !strings.Contains(out, want) {
 			t.Errorf("yolo check does not say %q:\n%s", want, out)
 		}
 	})

@@ -273,7 +273,7 @@ func TestAHungRemoteFetchTimesOutOnItsOwnBudgetAndStillBuilds(t *testing.T) {
 	// error naming the share's 500ms, not the whole budget's half, is what says the fetch was cut
 	// by its own budget.
 	r := f.launch(t).Record.PatchBranch // no Err, no Problem (launch says)
-	if r.Commit != tip || r.Verified || !strings.Contains(r.FetchErr, "timed out after 500ms") {
+	if r.Commit != tip || r.Verified || !strings.Contains(r.FetchErr, "did not finish within 500ms") {
 		t.Fatalf("resolved = %+v, want the mirror's %s, not verified, the fetch timed out on its 500ms share", r, tip)
 	}
 	wantLine(t, r, f.now, "mine  origin "+shortCommit(tip), "not verified (fetch failed: ")

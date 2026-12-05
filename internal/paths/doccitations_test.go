@@ -46,6 +46,7 @@ var fixtureCitations = map[string]string{
 	"docs/design/whatever.md": "srcskew_test builds a synthetic commit touching a docs-only path; the name is deliberately meaningless",
 	"docs/handoff/oauth.md":   "briefing/handoff fixtures quote a user's own handover note, which names a path in THEIR repo, not ours",
 	"docs/handoff/broker.md":  "same fixture family",
+	"docs/design/x.md":        "jargon_test fixtures in internal/cli and internal/tty cite an invented design path to exercise jargon detection; the name is deliberately meaningless",
 	"docs/design/go-port-divergences.md": "internal/json5 and internal/jsonx name it to say " +
 		"where the ledger WENT — it was archived in 2c229fbc and TestLedgeredDivergences is the " +
 		"live record. A deliberate historical mention, not a live citation",

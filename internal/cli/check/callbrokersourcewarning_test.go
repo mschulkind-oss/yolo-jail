@@ -75,13 +75,13 @@ from = "loopholes/tasks"
 	o := &Options{Getenv: func(string) string { return "" }, LookPath: func(string) (string, bool) { return "", false }}
 	o.sectionMergedConfig(r, merged, t.TempDir(), merged, nil, nil, false)
 	got := stripANSI(out.String())
-	if strings.Contains(got, "config.brokered.local-tasks: no loophole a selected pack ships brokers") {
+	if strings.Contains(got, "config.brokered.local-tasks: no selected pack provides the source") {
 		t.Fatalf("the selected call-broker's active source was reported inert:\n%s", got)
 	}
 	for _, want := range []string{
-		"config.brokered.not-selected: no loophole a selected pack ships brokers the source 'not-selected'",
-		"a selected loophole manifest's `brokered.source` or `call_broker.source`",
-		"select its pack with `yolo pack add <name>`",
+		`config.brokered.not-selected: no selected pack provides the source "not-selected"`,
+		"selected here: local-tasks",
+		"select the pack that provides it with `yolo pack add <name>`",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("check output lacks %q:\n%s", want, got)

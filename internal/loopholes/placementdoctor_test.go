@@ -112,7 +112,7 @@ func TestDoctorRefusesADoctorCmdInsideTheJailHomeTree(t *testing.T) {
 	}
 	// REPORTED, with the reason, never silently skipped: silence is indistinguishable from
 	// `no-check`, which reads as "this loophole declares no self-check" — the wrong story.
-	for _, want := range []string{"not run", "probehole", "the placement rule"} {
+	for _, want := range []string{"not run", "probehole", "where an agent can rewrite it"} {
 		if !strings.Contains(results[0].Output, want) {
 			t.Errorf("the withheld result does not carry %q:\n  %s", want, results[0].Output)
 		}
@@ -220,7 +220,7 @@ func TestSetDoctorAppliesThePlacementRuleToo(t *testing.T) {
 			"was executed through Set.RunDoctorChecks — the placement rule has to hold on both " +
 			"entry points, or it holds on whichever one the next caller does not use")
 	}
-	if !strings.Contains(results[0].Output, "the placement rule") {
+	if !strings.Contains(results[0].Output, "where an agent can rewrite it") {
 		t.Errorf("the withheld reason must be the PLACEMENT one, not the origin one:\n  %s",
 			results[0].Output)
 	}

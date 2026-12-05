@@ -143,17 +143,17 @@ func TestADeclineNamesTheNextStep(t *testing.T) {
 	}{
 		{"scope only", false, true, gbOn(),
 			[]string{"Repository scope changes rejected; nothing was recorded. Exiting.",
-				"To launch without gb instead, take the pack that ships it out of `packs` in "},
+				"Or launch without gb by running `yolo pack remove <pack>` on the host"},
 			[]string{"The workspace config change is in", " here"}},
 		{"config and scope", true, true, gbOn(),
 			[]string{"Workspace config and repository scope changes rejected; nothing was recorded. Exiting.",
 				"The workspace config change is in ", "yolo-jail.jsonc: undo it there, or answer y at the next launch, which asks again.",
-				"take the pack that ships it out of `packs`"},
+				"yolo pack remove <pack>"},
 			[]string{" here", "yolo loopholes disable"}},
 		{"config only", true, false, jsonx.NewOrderedMap(),
 			[]string{"Config changes rejected; nothing was recorded. Exiting.",
 				"yolo-jail.jsonc: undo it there, or answer y at the next launch, which asks again."},
-			[]string{"take the pack that ships it", "repository scope changes"}},
+			[]string{"yolo pack remove", "repository scope changes"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			o, buf, _ := brokeredFixture(t)
@@ -211,7 +211,7 @@ func TestADeclinedScopeNamesThePackThatShipsTheBroker(t *testing.T) {
 		t.Fatalf("an `n` was accepted:\n%s", buf.String())
 	}
 	out := buf.String()
-	if !strings.Contains(out, "To launch without gb instead, run `yolo pack remove gb-pack` on the host") {
+	if !strings.Contains(out, "Or launch without gb by running `yolo pack remove gb-pack` on the host") {
 		t.Errorf("the decline does not name the pack that ships the broker:\n%s", out)
 	}
 	if strings.Contains(out, "take the pack that ships it") {
@@ -227,7 +227,7 @@ func TestTheGateReadsTheRemotesOfABrokerThatWillStart(t *testing.T) {
 		t.Fatal("a first launch with a GitHub remote and no terminal must refuse")
 	}
 	out := buf.String()
-	for _, want := range []string{"repository scope", "gb repository scope, read from",
+	for _, want := range []string{"repository scope", "gb repositories the agent may use, read from",
 		`+ o/r  remote "origin"  added`, "--accept-config-changes", filepath.Join(o.Workspace, ".git", "config")} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal does not show %q:\n%s", want, out)
@@ -460,7 +460,7 @@ func TestAWorkspaceEntryIsApprovedAtTheGateAndReachesTheBroker(t *testing.T) {
 	gate := buf.String()
 	// The flag path shows the block before it records (WW-D20), and the entry is never JSON.
 	for _, want := range []string{`+ o/r      remote "origin", yolo-jail.jsonc  added`,
-		"+ org/lib  yolo-jail.jsonc                   added", "gb: 2 added, 0 removed, 0 source changed"} {
+		"+ org/lib  yolo-jail.jsonc                   added", "gb: 2 added, 0 removed, 0 now read from a different place"} {
 		if !strings.Contains(gate, want) {
 			t.Errorf("the flag path did not show %q:\n%s", want, gate)
 		}
@@ -879,8 +879,8 @@ func TestADeclinedEntryNamesTheFileItIsIn(t *testing.T) {
 	out := buf.String()
 	for _, want := range []string{"+ org/lib  yolo-jail.jsonc",
 		"The `brokered.gbsrc.repos` change is in yolo-jail.jsonc: undo it there, or answer y at the next launch",
-		"gb: 2 added, 0 removed, 0 source changed",
-		"take the pack that ships it out of `packs`"} {
+		"gb: 2 added, 0 removed, 0 now read from a different place",
+		"yolo pack remove <pack>"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the decline does not say %q:\n%s", want, out)
 		}
