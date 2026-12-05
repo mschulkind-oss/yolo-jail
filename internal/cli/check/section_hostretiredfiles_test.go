@@ -54,7 +54,7 @@ func TestSectionHostRetiredFilesWarnsOnLeftoverWithExactRm(t *testing.T) {
 		t.Fatalf("warned=%d failed=%d, want 1/0:\n%s", r.warned, r.failed, got)
 	}
 	for _, want := range []string{
-		"Host retired surface files",
+		"Leftover files from older yolo versions",
 		leftover,
 		"pi/mcp",
 		"~/.pi/agent/mcp.json",

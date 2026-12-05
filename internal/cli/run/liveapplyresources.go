@@ -40,7 +40,7 @@ func (o *Options) resourcesLiveFor(rt string) (bool, string) {
 func resourcesOutcome(rt string, live bool, reason string) (applyOutcome, string) {
 	row, err := changetiming.Classify("resources", changetiming.Context{Backend: timingBackend(rt), LiveResources: live})
 	if err != nil {
-		return outcomeNextRestart, "no change-timing row is available for resources"
+		return outcomeNextRestart, "yolo does not know when a change to resources takes effect, so it assumes the next restart"
 	}
 	if reason != "" && row.Outcome == changetiming.AtNextRestart {
 		row.Reason = reason

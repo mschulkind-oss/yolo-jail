@@ -89,8 +89,8 @@ func TestTheAWSAdapterStartsOnlyWhenAProfileSelectsWhatItServes(t *testing.T) {
 	}
 	// Keyed on the provider's platform since OQ-BR8, and the remedy names a declared profile
 	// over a provider of it.
-	for _, want := range []string{"Not started", "aws-auth", `platform "aws-bedrock"`,
-		"`-p <agent>=bedrock`", "OQ-CN7"} {
+	for _, want := range []string{"did not start the aws-auth service", `platform "aws-bedrock"`,
+		"`-p <agent>=bedrock`"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the launch must say what it did not start and why (%q missing):\n%s", want, said)
 		}

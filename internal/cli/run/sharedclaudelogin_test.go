@@ -102,7 +102,7 @@ func TestAContainerLaunchSaysTheSharedClaudeLoginDoesNotParse(t *testing.T) {
 func TestAContainerLaunchLeavesTheEmptyPlaceholderUnsaid(t *testing.T) {
 	out := claudeContainerLaunch(t, nil)
 	// Reached runContainer's disclosure, beside which the notice is printed: not a vacuous pass.
-	if !strings.Contains(out, "Pack environment this launch:") {
+	if !strings.Contains(out, "Your packs set up the following for this launch:") {
 		t.Fatalf("the launch never reached the point the notice is printed at:\n%s", out)
 	}
 	if strings.Contains(out, brokenLoginHeadline) {

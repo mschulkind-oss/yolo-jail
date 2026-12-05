@@ -111,8 +111,8 @@ func runHostFloorSection(o *Options) (string, *reporter) {
 func TestCheckReportsAMissingFloorEntryAndInstallsNothing(t *testing.T) {
 	o, floor, dist, hand := hostFloorCheckFixture(t, `{}`)
 	out, r := runHostFloorSection(o)
-	for _, want := range []string{"Host agent floor", "floorcli — not in the floor yet",
-		"floorcli: also at " + hand + " — not run by `yolo host`"} {
+	for _, want := range []string{"yolo's copies of your agents", "floorcli: yolo has not installed its own copy yet",
+		"floorcli: also at " + hand + ", which `yolo host` does not run"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("section lacks %q:\n%s", want, out)
 		}
@@ -142,7 +142,7 @@ func TestCheckSendsANewerYolosFloorRecordToTheUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _ := runHostFloorSection(o)
-	for _, want := range []string{"floorcli — ", rec, "a newer yolo wrote it", "run `yolo update`"} {
+	for _, want := range []string{"floorcli: ", rec, "a newer yolo wrote it", "run `yolo update`"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("section lacks %q:\n%s", want, out)
 		}
@@ -164,9 +164,9 @@ func TestCheckReportsAProvisionedEntryItsOtherCopiesAndALeftover(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, r := runHostFloorSection(o)
-	for _, want := range []string{"[PASS] floorcli — yolo's floor copy 1.0.0, installed ",
-		floor.Launcher("floorcli"), "floorcli: also at " + hand + " — not run by `yolo host`",
-		"[WARN] 1 interrupted install(s) left in the floor", torn, "yolo prune --apply"} {
+	for _, want := range []string{"[PASS] floorcli: yolo's own copy is version 1.0.0, installed ",
+		floor.Launcher("floorcli"), "floorcli: also at " + hand + ", which `yolo host` does not run",
+		"[WARN] 1 interrupted install(s) left files in yolo's install folder", torn, "yolo prune --apply"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("section lacks %q:\n%s", want, out)
 		}
@@ -182,13 +182,13 @@ func TestCheckSaysWhyAProgramHasNoFloorEntry(t *testing.T) {
 	o, _, _, hand := hostFloorCheckFixture(t, `{"host_floor": {"floorpack": false}}`)
 	o.HostFloor = nil
 	out, _ := runHostFloorSection(o)
-	if !strings.Contains(out, "floorcli — no floor entry: the user config's `host_floor` leaves pack floorpack out") ||
+	if !strings.Contains(out, "floorcli: yolo has no copy of its own (the user config's `host_floor` leaves pack floorpack out") ||
 		!strings.Contains(out, "runs the one on the PATH it is started with, then host_path's folders (here, "+hand+")") {
 		t.Errorf("section:\n%s", out)
 	}
 	// With no floor entry the PATH copy is what runs, so it is not listed as one yolo host does
 	// not run.
-	if strings.Contains(out, "not run by `yolo host`") {
+	if strings.Contains(out, "which `yolo host` does not run") {
 		t.Errorf("the copy that runs is named as not run:\n%s", out)
 	}
 	if strings.Contains(out, "still holds a copy") {
@@ -208,8 +208,8 @@ func TestCheckNamesADeselectedEntryOfAProgramWithNoFloorEntry(t *testing.T) {
 	floor.Include = func(string) bool { return false }
 	out, _ := runHostFloorSection(o)
 	// Unset host_management is "none" (OQ-CO14): the step is the removal by hand.
-	for _, want := range []string{"floorcli — no floor entry",
-		"floorcli: yolo's floor still holds a copy it no longer keeps, which `yolo host` does not run — " +
+	for _, want := range []string{"floorcli: yolo has no copy of its own",
+		"floorcli: yolo still has a copy it no longer keeps, which `yolo host` does not run. Next step: " +
 			"remove it by hand with `rm -f "} {
 		if !strings.Contains(out, want) {
 			t.Errorf("section lacks %q:\n%s", want, out)
@@ -229,9 +229,9 @@ func TestCheckNamesTheLoaderAProgramLacksAndTheNixLDStep(t *testing.T) {
 	o, floor, _, hand := hostFloorCheckFixture(t, `{}`)
 	floor.GOOS, floor.Root = "linux", floortest.ResolvedTemp(t)
 	out, r := runHostFloorSection(o)
-	for _, want := range []string{"floorcli — no floor entry: yolo host runs it on Node's official linux-",
+	for _, want := range []string{"floorcli: yolo has not installed its own copy (the floor runs it on Node's official linux-",
 		"needs the dynamic loader ", "(a NixOS host without nix-ld, or a musl system)", "programs.nix-ld.enable = true;",
-		"`yolo host` refuses to launch until the floor holds it, or until you leave pack floorpack out of it with `yolo config set host_floor.floorpack false --user`"} {
+		"`yolo host` will not start floorcli until yolo installs it. To use the one on your PATH instead, run `yolo config set host_floor.floorpack false --user`"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("section lacks %q:\n%s", want, out)
 		}

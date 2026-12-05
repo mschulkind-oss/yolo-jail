@@ -328,7 +328,7 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	if cols := packload.ConfigSurfaceCollisions(loaded); len(cols) > 0 {
 		var msgs []string
 		for _, c := range cols {
-			msgs = append(msgs, fmt.Sprintf("config surface %s claimed by %s — %s",
+			msgs = append(msgs, fmt.Sprintf("two packs write the same settings file, %s (%s). %s",
 				c.Target, strings.Join(c.Packs, ", "), c.Reason))
 		}
 		return nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))

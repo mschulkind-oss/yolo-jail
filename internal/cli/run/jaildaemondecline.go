@@ -74,7 +74,7 @@ func (o *Options) noteMacosUserJailDaemonDeclines(declined []loopholes.DeclinedJ
 		// And a DOORWAY this launch opens outside the sandbox (macosuserdoorways.go, HS-D15):
 		// declined only as a jail daemon, so the line says the doorway itself runs.
 		if o.launchDoorwayPlanned(d.Spec.Name) {
-			lines[i] += " (its doorway runs for this launch, outside the sandbox)"
+			lines[i] += " (its local connection to the host service runs for this launch, outside the sandbox)"
 		}
 	}
 	out := o.pr(o.Stderr)

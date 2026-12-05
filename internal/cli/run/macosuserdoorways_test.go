@@ -137,7 +137,7 @@ func TestMacosUserDryRunSaysWhichDoorwaysItWouldOpen(t *testing.T) {
 	if len(doors.plans) != 0 {
 		t.Errorf("a dry run opened %d doorways", len(doors.plans))
 	}
-	want := `Would open the "openai-auth-broker" doorway (pack "codex-auth") on [127.0.0.1:`
+	want := `Would start a local connection to the host's "openai-auth-broker" service (pack "codex-auth") on [127.0.0.1:`
 	if !strings.Contains(stderr.String(), want) ||
 		!strings.Contains(stderr.String(), "yolo internal daemon openai-auth-adapter --listen 127.0.0.1:") {
 		t.Errorf("the dry run does not say %q with the argv:\n%s", want, stderr.String())
@@ -225,14 +225,14 @@ func TestMacosUserRunsARefusedDoorwayInTheGuest(t *testing.T) {
 	if len(specs) != 1 || specs[0].Name != "acme-proxy" || specs[0].Cmd[0] != "yolo-jaild" {
 		t.Errorf("the refused doorway's jail daemon was not handed to the guest: %+v", specs)
 	}
-	if !strings.Contains(got.out, `Not opened outside the sandbox: the "acme-proxy" doorway's host argv (pack "acme")`) ||
+	if !strings.Contains(got.out, `Not opened outside the sandbox: the local connection to the "acme-proxy" service's host command (pack "acme")`) ||
 		!strings.Contains(got.out, "its pack was fetched") {
 		t.Errorf("the launch does not say why the doorway runs in the guest:\n%s", got.out)
 	}
 	// And the host-execution disclosure does not name the argv it refused: that is code that runs
 	// nowhere (packload's moduleClaims claims host_cmd only for a pack whose host code runs).
 	if strings.Contains(got.out, "RUNS yolo internal daemon acme-adapter") ||
-		strings.Contains(got.out, "doorway's host argv from pack") {
+		strings.Contains(got.out, "service's host command from pack") {
 		t.Errorf("the launch discloses a refused host argv as running on your machine:\n%s", got.out)
 	}
 }
@@ -270,12 +270,12 @@ func TestMacosUserSaysARefusedDoorwayTheGuestDeclinesRunsNowhere(t *testing.T) {
 	}
 	var refusal string
 	for _, line := range strings.Split(got.out, "\n") {
-		if strings.Contains(line, `Not opened outside the sandbox: the "acme-proxy" doorway's host argv`) {
+		if strings.Contains(line, `Not opened outside the sandbox: the local connection to the "acme-proxy" service's host command`) {
 			refusal = line
 		}
 	}
 	if refusal == "" {
-		t.Fatalf("the launch does not say it refused the doorway's host argv:\n%s", got.out)
+		t.Fatalf("the launch does not say it refused the local connection's host command:\n%s", got.out)
 	}
 	if strings.Contains(refusal, "runs in the sandbox instead") {
 		t.Errorf("the refusal says the jail daemon runs in the sandbox, which declined it:\n%s", got.out)
@@ -349,7 +349,7 @@ func TestTheRealCodexDoorwayAnswersOnlyTheLaunchsCallerToken(t *testing.T) {
 	if rc := Run(*o); rc != 0 {
 		t.Fatalf("Run() = %d\n%s", rc, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), `Opened the "openai-auth-broker" doorway (pack "codex-auth"`) {
+	if !strings.Contains(stderr.String(), `Started a local connection to the host's "openai-auth-broker" service (pack "codex-auth"`) {
 		t.Fatalf("the launch did not open the doorway:\n%s", stderr.String())
 	}
 	if without != http.StatusUnauthorized {

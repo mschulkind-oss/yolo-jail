@@ -47,7 +47,7 @@ func runSyntheticListSection(t *testing.T, providerFields, extraContributions st
 }
 
 func emptyListCount(out string) int {
-	return strings.Count(out, "contributes no callable model")
+	return strings.Count(out, "has no model it can call")
 }
 
 func TestSectionPacksDistinguishesAbsentExplicitEmptyAndUserNull(t *testing.T) {
@@ -113,7 +113,6 @@ func TestSectionPacksUsesPackOwnedMetadataForSyntheticPrograms(t *testing.T) {
 	for _, want := range []string{
 		"fixture-agent", `provider "target"`, `Profile "selected"`, `pack "001"`,
 		"Add a callable alias under `providers.target.models`",
-		"This list-only warning does not say the program lacks its own default",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("warning missing %q:\n%s", want, out)
@@ -141,7 +140,7 @@ func TestSectionPacksRestrictedAndUnrestrictedProgramsShareOneProvider(t *testin
 	r := &reporter{w: &buf}
 	(&Options{}).sectionPacks(r, merged)
 	out := buf.String()
-	if emptyListCount(out) != 1 || !strings.Contains(out, "restricted's supplied list") || strings.Contains(out, "unrestricted's supplied list") || r.failed != 0 {
+	if emptyListCount(out) != 1 || !strings.Contains(out, "the list for restricted ") || strings.Contains(out, "the list for unrestricted ") || r.failed != 0 {
 		t.Fatalf("only the restricted program should warn on a shared list (count=%d failed=%d):\n%s", emptyListCount(out), r.failed, out)
 	}
 }
@@ -167,7 +166,7 @@ func TestSectionPacksUsesActiveSetsForLaterAndDuplicateProfiles(t *testing.T) {
 			t.Fatalf("the empty later set entry should warn without failing (count=%d failed=%d):\n%s", emptyListCount(out), r.failed, out)
 		}
 		for _, want := range []string{
-			`fixture-agent's supplied list for provider "later"`, `Profile "later" governs fixture-agent here`,
+			`the list for fixture-agent and provider "later"`, `Profile "later" sets up fixture-agent`,
 			`pack "001"`, `Add a callable alias under ` + "`providers.later.models`",
 		} {
 			if !strings.Contains(out, want) {
@@ -196,8 +195,8 @@ func TestSectionPacksUsesActiveSetsForLaterAndDuplicateProfiles(t *testing.T) {
 		}
 		baseline, baselineReport := render("")
 		out, r := render(`,"models":{}`)
-		if emptyListCount(out) != 1 || strings.Count(out, `Profile "first" governs fixture-agent here`) != 1 ||
-			strings.Contains(out, `Profile "duplicate" governs fixture-agent here`) || r.failed != baselineReport.failed {
+		if emptyListCount(out) != 1 || strings.Count(out, `Profile "first" sets up fixture-agent`) != 1 ||
+			strings.Contains(out, `Profile "duplicate" sets up fixture-agent`) || r.failed != baselineReport.failed {
 			t.Fatalf("duplicate provider profiles should emit one first-profile warning without changing active-set failures (count=%d failures=%d baseline=%d):\n%s\nBaseline:\n%s",
 				emptyListCount(out), r.failed, baselineReport.failed, out, baseline)
 		}
@@ -239,8 +238,8 @@ func assertEmptyListWarning(t *testing.T, out string, r *reporter, program, prov
 		t.Fatalf("empty-list warning count=%d, failures=%d; want one warning and no refusal:\n%s", got, r.failed, out)
 	}
 	for _, want := range []string{
-		program + `'s supplied list for provider "` + provider + `" contributes no callable model`,
-		`Profile "` + profile + `" governs ` + program + ` here; the program is declared by pack "` + pack + `"`,
+		`the list for ` + program + ` and provider "` + provider + `" has no model it can call`,
+		`Profile "` + profile + `" sets up ` + program + `, and pack "` + pack + `" installs it`,
 		"Add a callable alias under `providers." + provider + ".models`",
 	} {
 		if !strings.Contains(out, want) {
@@ -323,8 +322,8 @@ func TestSectionPacksReportsFilteredListWithLiteralModelAndEnforcementOff(t *tes
 	(&Options{}).sectionPacks(r, useProfiles("fixture-agent", "selected"))
 	out := buf.String()
 	assertEmptyListWarning(t, out, r, "fixture-agent", "target", "selected", "001")
-	if !strings.Contains(out, "literal profile model cannot run") {
-		t.Fatalf("the list-only warning must preserve the literal-model caveat:\n%s", out)
+	if !strings.Contains(out, "has no model it can call") {
+		t.Fatalf("the list-only warning must still say the list has no callable model:\n%s", out)
 	}
 }
 

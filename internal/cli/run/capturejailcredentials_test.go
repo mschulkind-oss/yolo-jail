@@ -68,7 +68,7 @@ func TestTheCredentialFixtureCrossesUnsealed(t *testing.T) {
 			t.Errorf("the unsealed capture-shaped launch does not bind %s, so that site is unexercised", dest)
 		}
 	}
-	if !strings.Contains(printed, keeperLineHolding+"this jail's host services (") {
+	if !strings.Contains(printed, keeperLineHolding+"this jail and its host services (") {
 		t.Errorf("the unsealed capture-shaped launch starts no host service, so that site is unexercised:\n%s", printed)
 	}
 }
@@ -100,7 +100,7 @@ func TestACaptureJailsLaunchCrossesNoCredential(t *testing.T) {
 	if strings.Contains(printed, "Starting host services") {
 		t.Errorf("the capture jail's launch started host services:\n%s", printed)
 	}
-	if !strings.Contains(printed, keeperLineHolding+"this jail's container until") {
+	if !strings.Contains(printed, keeperLineHolding+"this jail's container running until") {
 		t.Errorf("the capture jail's keeper holds more than its container:\n%s", printed)
 	}
 	if _, err := os.Stat(hostServiceSocketsDir(cname, false)); !os.IsNotExist(err) {

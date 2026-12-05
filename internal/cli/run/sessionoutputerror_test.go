@@ -36,8 +36,8 @@ func TestSessionRunOutputErrorNamesTheTerminalCauseAndNextStep(t *testing.T) {
 	reportSessionRunError(o.pr(&output), "podman", &exec.Error{Name: "podman", Err: exec.ErrNotFound})
 	got = output.String()
 	for _, want := range []string{
-		"Configured runtime 'podman' not found on PATH.",
-		"Run `yolo check` to validate runtime availability before restarting.",
+		"the container runtime 'podman' was not found on PATH.",
+		"Run `yolo check` to see whether podman is installed and working, then launch again.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("ordinary runtime-error control %q does not contain %q", got, want)

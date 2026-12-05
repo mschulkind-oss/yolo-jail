@@ -68,11 +68,11 @@ func frontEnd(done <-chan struct{}, failed <-chan error) serviceEnd {
 		select {
 		case err := <-failed:
 			if err != nil {
-				return "its front stopped serving (" + err.Error() + ")"
+				return "its listener stopped serving (" + err.Error() + ")"
 			}
 		default:
 		}
-		return "its front stopped serving"
+		return "its listener stopped serving"
 	}}
 }
 
@@ -170,16 +170,16 @@ func (k *keeper) recordServiceDown(d keeperServiceDown) {
 	}
 	where := ""
 	if d.Log != "" {
-		where = "; its log: " + d.Log
+		where = " Its log: " + d.Log + "."
 	}
 	users, again := "what in the jail uses it", "until the jail is launched again"
 	if k.plan.Notch != "" {
 		users, again = "what in this workspace's sandboxes uses it", "until its macos-user sessions are launched again"
 	}
-	k.sink.logf("keeper: %s went down at %s: %s. Nothing restarts it: %s fails %s (%s, then a launch)%s",
+	k.sink.logf("%s went down at %s: %s. Nothing restarts it, so %s fails %s. Run %s, then launch again.%s",
 		d.What, d.At.Format("15:04:05"), d.How, users, again, stopRemedy(k.plan.Runtime, k.plan.Cname), where)
 	if recErr != nil {
-		k.sink.logf("keeper: could not add that to its start record (%v), so an arrival will not be told", recErr)
+		k.sink.logf("yolo could not add that to the background yolo process's start record (%v), so a session that arrives later will not be told.", recErr)
 	}
 }
 
@@ -207,7 +207,7 @@ func (o *Options) noteServicesDown(key, rt string) {
 			where = " Its log: " + richtext.Escape(d.Log) + "."
 		}
 		o.pr(o.Stderr).printf("[yellow]%s of %s has been down since %s: %s. Nothing restarts it "+
-			"now, so %s fails; %s, then a launch, starts it again.%s[/yellow]",
+			"now, so %s fails. Run %s, then launch again to start it again.%s[/yellow]",
 			richtext.Escape(capitalize(d.What)), of, when, richtext.Escape(d.How), users, stopRemedy(rt, key), where)
 	}
 }

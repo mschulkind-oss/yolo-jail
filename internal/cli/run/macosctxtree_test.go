@@ -583,7 +583,7 @@ func TestMacosUserRefusesADeclaredConfigMountItCannotDeliver(t *testing.T) {
 	out := runMacosUserExpectingRefusal(t, t.TempDir(), refusingSiting(t))
 
 	for _, want := range []string{
-		"Refusing the macos-user launch",
+		"yolo cannot start the macOS sandbox",
 		"/ctx/ref-repo", // the bare-path entry, at the destination it would have taken
 		"/ctx/logs",     // the host:container entry, at the one it named
 		"macos-user can't mount read-only where the sandbox writes", // the REASON, per entry — not one sentence for all
@@ -645,7 +645,7 @@ func TestMacosUserRefusesAPackMountGrantItCannotDeliver(t *testing.T) {
 
 	out := runMacosUserExpectingRefusal(t, t.TempDir(), refusingSiting(t))
 
-	for _, want := range []string{"Refusing the macos-user launch", "pack acme", "~/datasets/acme", "/ctx/acme"} {
+	for _, want := range []string{"yolo cannot start the macOS sandbox", "pack acme", "~/datasets/acme", "/ctx/acme"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal never mentioned %q:\n%s", want, out)
 		}
@@ -702,7 +702,7 @@ func TestMacosUserSkipsADeclaredMountWhoseSourceIsAbsent(t *testing.T) {
 	if !strings.Contains(out, "mount path does not exist, skipping") {
 		t.Errorf("an absent mount source was not named as skipped:\n%s", out)
 	}
-	if strings.Contains(out, "Refusing the macos-user launch") {
+	if strings.Contains(out, "yolo cannot start the macOS sandbox") {
 		t.Errorf("an absent source refused the launch:\n%s", out)
 	}
 	if len(ctx.Links) != 0 {
@@ -734,7 +734,7 @@ func TestMacosUserDeliversAReadOnlyConfigMountAsALink(t *testing.T) {
 	if len(ctx.Links) != 1 || ctx.Links[0] != want {
 		t.Fatalf("Links = %+v, want exactly %+v — the backend was not handed the mount to link", ctx.Links, want)
 	}
-	if strings.Contains(out, "Refusing the macos-user launch") || strings.Contains(out, "Read-write mount:") {
+	if strings.Contains(out, "yolo cannot start the macOS sandbox") || strings.Contains(out, "Read-write mount:") {
 		t.Errorf("a deliverable read-only mount refused or was disclosed as writable:\n%s", out)
 	}
 }
@@ -806,7 +806,7 @@ func TestMacosUserSaysNothingAboutContextMountsNobodyDeclared(t *testing.T) {
 
 	ctx, out := runMacosUserCapturingCtx(t, t.TempDir(), nil)
 
-	for _, unwanted := range []string{"Refusing the macos-user launch", "context mount"} {
+	for _, unwanted := range []string{"yolo cannot start the macOS sandbox", "context mount"} {
 		if strings.Contains(out, unwanted) {
 			t.Errorf("a launch with no `mounts` and no pack grant still printed %q:\n%s",
 				unwanted, out)

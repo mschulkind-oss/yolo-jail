@@ -18,5 +18,5 @@ func setChildDeathSignal(*syscall.SysProcAttr) {}
 // moveKeeperIntoScope does nothing off Linux: there is no systemd, so the keeper has the session of
 // its own its spawn gave it, and no scope.
 func (o *Options) moveKeeperIntoScope(string, string) (scope, line string) {
-	return "", "keeper: no systemd on this platform, so it runs in a session of its own and no scope of its own"
+	return "", "The background yolo process runs in a session of its own and no scope of its own, because this platform has no systemd."
 }

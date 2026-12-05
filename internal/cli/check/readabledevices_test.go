@@ -95,7 +95,7 @@ nix = [{ name = "mesa", outputs = ["lib", "dev"], platforms = ["linux"] }]
 [machine]
 gpu = true
 `,
-			packageLine: "`packages:` declares 1 entry, inert at the `host` notch by design",
+			packageLine: "`packages:` lists 1 entry, which `yolo host` ignores",
 			gpuSection:  "GPU (NVIDIA) checks",
 		},
 		{
@@ -110,14 +110,14 @@ vendor = "amd"
 mode = "cdi"
 vaapi = true
 `,
-			packageLine: "`packages:` declares 3 entries, inert at the `host` notch by design",
+			packageLine: "`packages:` lists 3 entries, which `yolo host` ignores",
 			gpuSection:  "GPU (AMD/ROCm)",
 		},
 		{
 			name:        "legacy format 1",
 			filename:    paths.WorkspaceConfigLegacyJSONCName,
 			body:        `{"packages":[{"name":"mesa","outputs":["lib","dev"],"platforms":["linux"]}],"gpu":{"enabled":true}}`,
-			packageLine: "`packages:` declares 1 entry, inert at the `host` notch by design",
+			packageLine: "`packages:` lists 1 entry, which `yolo host` ignores",
 			gpuSection:  "GPU (NVIDIA) checks",
 		},
 	} {

@@ -53,7 +53,7 @@ func (o *Options) sectionHostFloor(r *reporter) {
 		return
 	}
 
-	r.sectionHeader("Host agent floor")
+	r.sectionHeader("yolo's copies of your agents")
 	r.dim("yolo's own copies of your selected packs' agents, which `yolo host -- <agent>` runs, in " +
 		floor.Dir)
 	// THE LAUNCH PATH, as a launch from this shell would read it (hostpath; HE-D7): the PATH this
@@ -66,37 +66,37 @@ func (o *Options) sectionHostFloor(r *reporter) {
 		st := floor.Status(p)
 		switch st.Disposition {
 		case hostfloor.Provisioned:
-			r.ok(fmt.Sprintf("%s — yolo's floor copy %s, installed %s (%s)", p.Bin(), st.Record.Version,
+			r.ok(fmt.Sprintf("%s: yolo's own copy is version %s, installed %s (%s)", p.Bin(), st.Record.Version,
 				st.Record.Installed.Local().Format(time.DateOnly), st.Launcher))
 			o.warnAdvisoryMinVersion(r, p, st.Record.Version, true)
 			if st.Pending != "" {
-				r.dim(fmt.Sprintf("%s: the next `yolo host -- %s` reinstalls it — %s", p.Bin(), p.Bin(), st.Pending))
+				r.dim(fmt.Sprintf("%s: the next `yolo host -- %s` installs it again. %s", p.Bin(), p.Bin(), st.Pending))
 			}
 		case hostfloor.Missing:
 			if st.Newer {
 				// A newer yolo's record, which no launch of this yolo installs over (Ensure
 				// refuses): the reason is that refusal, and its step is `yolo update`.
-				r.dim(fmt.Sprintf("%s — %s", p.Bin(), st.Reason))
+				r.dim(fmt.Sprintf("%s: %s", p.Bin(), st.Reason))
 				break
 			}
 			// The launch installs at every host-management mode; the apply only under "own".
-			by := "the first `yolo host -- " + p.Bin() + "` installs it"
+			by := "The first `yolo host -- " + p.Bin() + "` installs it."
 			if hostOwned() {
-				by = "the first `yolo host -- " + p.Bin() + "`, or `yolo host apply --assert`, installs it"
+				by = "The first `yolo host -- " + p.Bin() + "`, or `yolo host apply --assert`, installs it."
 			}
-			r.dim(fmt.Sprintf("%s — not in the floor yet (%s): %s", p.Bin(), st.Reason, by))
+			r.dim(fmt.Sprintf("%s: yolo has not installed its own copy yet (%s). %s", p.Bin(), st.Reason, by))
 		case hostfloor.NoEntry:
 			if !floor.OutsideTheFloor(p) {
 				// THIS MACHINE cannot hold it: `yolo host` refuses to launch it rather than run a PATH
 				// copy, and every launch's readiness act stops on it (host-agent-environment.md HNR-D1,
 				// HNR-D2). The reason carries its own fix.
 				// A WARNING, not a fact about the machine: every `yolo host` launch refuses on it.
-				r.warn(fmt.Sprintf("%s — no floor entry: %s", p.Bin(), st.Reason),
-					fmt.Sprintf("`yolo host` refuses to launch until the floor holds it, or until you leave pack %s "+
-						"out of it with `%s`", p.Pack, config.HostFloorLeaveOutCommand(p.Pack)))
+				r.warn(fmt.Sprintf("%s: yolo has not installed its own copy (%s)", p.Bin(), st.Reason),
+					fmt.Sprintf("`yolo host` will not start %s until yolo installs it. To use the one on your PATH "+
+						"instead, run `%s`, then run `yolo check` again.", p.Bin(), config.HostFloorLeaveOutCommand(p.Pack)))
 				if _, left := records[p.Bin()]; left {
-					r.dim(fmt.Sprintf("%s: yolo's floor still holds a copy it no longer keeps, which `yolo host` "+
-						"does not run — %s", p.Bin(), floor.StaleCopyStep(hostOwned(), p.Bin())))
+					r.dim(fmt.Sprintf("%s: yolo still has a copy it no longer keeps, which `yolo host` "+
+						"does not run. Next step: %s", p.Bin(), floor.StaleCopyStep(hostOwned(), p.Bin())))
 				}
 				break
 			}
@@ -111,7 +111,7 @@ func (o *Options) sectionHostFloor(r *reporter) {
 				runs = "here, " + c
 				pathCopy = c
 			}
-			r.dim(fmt.Sprintf("%s — no floor entry: %s. `yolo host -- %s` runs the one on the PATH it is "+
+			r.dim(fmt.Sprintf("%s: yolo has no copy of its own (%s). `yolo host -- %s` runs the one on the PATH it is "+
 				"started with, then host_path's folders (%s)", p.Bin(), st.Reason, p.Bin(), runs))
 			if pathCopy != "" && p.Install.AdvisoryMinVersion != nil {
 				o.warnAdvisoryMinVersion(r, p, o.probeProgramVersion(pathCopy, p.Install.ProbeArgs), false)
@@ -119,8 +119,8 @@ func (o *Options) sectionHostFloor(r *reporter) {
 			// A copy the floor installed before it stopped holding this program is a deselected entry,
 			// which yolo host never runs (the launch's lookup skips the floor's bin/).
 			if _, left := records[p.Bin()]; left {
-				r.dim(fmt.Sprintf("%s: yolo's floor still holds a copy it no longer keeps, which `yolo host` "+
-					"does not run — %s", p.Bin(), floor.StaleCopyStep(hostOwned(), p.Bin())))
+				r.dim(fmt.Sprintf("%s: yolo still has a copy it no longer keeps, which `yolo host` "+
+					"does not run. Next step: %s", p.Bin(), floor.StaleCopyStep(hostOwned(), p.Bin())))
 			}
 		}
 		if lk := floor.Lock(p.Bin()); lk.Held {
@@ -131,7 +131,7 @@ func (o *Options) sectionHostFloor(r *reporter) {
 		}
 		skip := hostpath.ManagedDirs()
 		for _, other := range floor.OtherCopies(p.Bin(), lp.Value(), home, skip) {
-			r.dim(fmt.Sprintf("%s: also at %s — not run by `yolo host`", p.Bin(), other))
+			r.dim(fmt.Sprintf("%s: also at %s, which `yolo host` does not run", p.Bin(), other))
 		}
 	}
 	var stale []string
@@ -141,7 +141,7 @@ func (o *Options) sectionHostFloor(r *reporter) {
 		}
 	}
 	if len(stale) > 0 {
-		r.dim(fmt.Sprintf("in the floor but no selected pack delivers %s any more: %s",
+		r.dim(fmt.Sprintf("yolo has copies of %s, but no selected pack delivers them any more. Next step: %s",
 			strings.Join(stale, ", "), floor.StaleCopyStep(hostOwned(), stale...)))
 	}
 	if len(leftovers) > 0 {
@@ -149,8 +149,8 @@ func (o *Options) sectionHostFloor(r *reporter) {
 		for _, l := range leftovers {
 			ps = append(ps, l.Path)
 		}
-		r.warn(fmt.Sprintf("%d interrupted install(s) left in the floor", len(leftovers)),
-			"`yolo prune --apply` removes them:\n"+strings.Join(ps, "\n"))
+		r.warn(fmt.Sprintf("%d interrupted install(s) left files in yolo's install folder", len(leftovers)),
+			"`yolo prune --apply` removes them:\n"+strings.Join(ps, "\n")+"\n"+recheckLine)
 	}
 	r.blank()
 }
@@ -237,18 +237,18 @@ func (o *Options) warnAdvisoryMinVersion(r *reporter, p hostfloor.Program, rawVe
 	where := "PATH copy"
 	var step string
 	if fromFloor {
-		where = "floor copy"
+		where = "yolo's own copy"
 		if hostOwned() {
-			step = fmt.Sprintf("update yolo's floor copy: `yolo host -- %s` (or `yolo host apply --assert`)", p.Bin())
+			step = fmt.Sprintf("update yolo's own copy: `yolo host -- %s` (or `yolo host apply --assert`)", p.Bin())
 		} else {
-			step = fmt.Sprintf("update yolo's floor copy: `yolo host -- %s`", p.Bin())
+			step = fmt.Sprintf("update yolo's own copy: `yolo host -- %s`", p.Bin())
 		}
 	} else if cmd := pathProgramUpdateCommand(p.Install); cmd != "" {
 		step = fmt.Sprintf("update it: `%s`", cmd)
 	} else {
 		step = fmt.Sprintf("update %s to %s or newer", p.Bin(), amv.Version)
 	}
-	r.warn(fmt.Sprintf("%s — %s %s is below advisory minimum %s (%s)",
+	r.warn(fmt.Sprintf("%s: %s is version %s, below the %s yolo recommends (%s)",
 		p.Bin(), where, observed, amv.Version, amv.Reason), step)
 }
 

@@ -127,14 +127,10 @@ func (o *Options) checkPackageProfile(r *reporter, notch render.Kind, materializ
 			if declared == 1 {
 				noun = "entry"
 			}
-			r.warn("`packages:` declares "+itoa(declared)+" "+noun+" that nothing "+
-				"materializes at the `"+notch.String()+"` notch",
-				"A notch with no baked image gets its tools from a nix profile, and only "+
-					"the macos-user backend builds one today, which is also the guest notch "+
-					"on macOS — a Linux `guest` has no package layer yet "+
-					"(docs/design/provisioner-evidence.md §3.4).  "+
-					"Nothing to "+
-					"run: the entries are inert here, not wrong.")
+			r.warn("`packages:` lists "+itoa(declared)+" "+noun+", and this setup does not install "+
+				pronounFor(declared),
+				"This setup has no way to install packages yet. The "+noun+" do"+verbS(declared)+
+					" no harm here, and you do not need to change anything.")
 			return
 		}
 		r.warn("No `packages:` nix profile resolved yet",
@@ -160,7 +156,22 @@ func hostPackagesInertLine(declared int) string {
 	if declared == 1 {
 		noun = "entry"
 	}
-	return "`packages:` declares " + itoa(declared) + " " + noun + ", inert at the `host` notch " +
-		"by design: `yolo host` never applies the workspace's jail-only keys " +
-		"(HP-DIR3, docs/reference/host-agent-environment.md)"
+	return "`packages:` lists " + itoa(declared) + " " + noun + ", which `yolo host` ignores. " +
+		"It never applies settings meant only for jails."
+}
+
+// pronounFor is "it" for one entry and "them" for several.
+func pronounFor(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
+}
+
+// verbS is the "es" that turns "do" into "does" for one entry.
+func verbS(n int) string {
+	if n == 1 {
+		return "es"
+	}
+	return ""
 }

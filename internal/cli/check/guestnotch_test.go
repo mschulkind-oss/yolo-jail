@@ -61,7 +61,7 @@ func TestCheckOnLinuxDoesNotResolveTheSeatbeltSetupToMacosUser(t *testing.T) {
 	for _, want := range []string{
 		`[FAIL] setup "seatbelt-yolo-account" uses Seatbelt, which only macOS has.`,
 		"yolo --setup podman-self -- claude",
-		"The line above names the change that clears it, then: yolo check",
+		"The line above names the change that clears it, then run `yolo check` again",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("check under a Seatbelt setup on Linux does not say %q, as the launch it predicts does:\n%s", want, got)

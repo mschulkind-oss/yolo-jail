@@ -535,7 +535,7 @@ func TestMappedHomePathUsesLongestComponentBoundaryBind(t *testing.T) {
 	if _, err := mappedHomePath(wsState, []string{
 		"-v", parent + ":/home/agent/.config:rw",
 		"-v", deeper + ":/home/agent/.config:rw",
-	}, containerPath); err == nil || !strings.Contains(err.Error(), "ambiguous") {
+	}, containerPath); err == nil || !strings.Contains(err.Error(), "both cover it") {
 		t.Fatalf("equal-specificity destination binds were not refused: %v", err)
 	}
 }
@@ -789,7 +789,7 @@ func TestRunRefusesMixedInheritedUserConfigBeforeRuntime(t *testing.T) {
 		t.Fatalf("Run executed the mocked runtime despite an ambiguous inherited config family: %v", argv)
 	}
 	assertNoInheritedScopeStages(t, wsState)
-	if !strings.Contains(printed, legacy) || !strings.Contains(printed, toml) || !strings.Contains(printed, "preserve both") {
+	if !strings.Contains(printed, legacy) || !strings.Contains(printed, toml) || !strings.Contains(printed, "move the one you do not want") {
 		t.Errorf("the refusal did not name both files and a safe next step:\n%s", printed)
 	}
 	for path, want := range map[string][]byte{legacy: legacyBytes, toml: tomlBytes} {
@@ -1144,7 +1144,7 @@ func TestFailedStagingEmitsNoMount(t *testing.T) {
 	if len(args) != 0 {
 		t.Errorf("a failed stage emitted mounts %v — podman would refuse to start the jail", args)
 	}
-	if !strings.Contains(out.String(), "user scope") {
+	if !strings.Contains(out.String(), "could not write the jail's copy") {
 		t.Errorf("a failed stage must SAY so (an empty user scope otherwise looks like a "+
 			"config problem to the agent inside); output was:\n%s", out.String())
 	}

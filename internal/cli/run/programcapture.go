@@ -57,10 +57,10 @@ func (e *NodeFloorUnavailable) Valid() bool {
 
 func (e *NodeFloorUnavailable) Error() string {
 	if !e.Valid() {
-		return "invalid structured Node-floor failure — retry selected preparation"
+		return "invalid Node version failure — retry selected preparation"
 	}
 
-	return fmt.Sprintf("REFUSING to start this jail: pack %s, program %s requires Node >=%s; the observed mise release list has no satisfying version. Available: %s — lower the pack's Node floor or retry after its provider offers a satisfying release", e.Owner, e.Bin, e.Floor, e.Available)
+	return fmt.Sprintf("REFUSING to start this jail: pack %s, program %s requires Node >=%s; the observed mise release list has no satisfying version. Available: %s — lower the pack's minimum Node version or retry after its provider offers a satisfying release", e.Owner, e.Bin, e.Floor, e.Available)
 }
 
 func ProgramRuntimeFingerprint(repoRoot string, cfg *jsonx.OrderedMap) (string, error) {

@@ -728,7 +728,7 @@ func (o *Options) reapSupersededStoreOutputs(rt string, guard prune.Guard) {
 	removed := prune.DeleteSupersededStoreOutputsGuarded(candidates, true, run, guard, rootDirs)
 	done()
 	if len(removed) > 0 {
-		o.housekeepingNote("store outputs: reclaimed %d superseded path(s) (OQ-BF3)", len(removed))
+		o.housekeepingNote("store outputs: reclaimed %d superseded path(s)", len(removed))
 	}
 }
 

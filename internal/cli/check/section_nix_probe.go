@@ -242,7 +242,7 @@ func (o *Options) nixDaemonStoreCheck(r *reporter) {
 		return
 	}
 	if !res.Ran {
-		r.warn("Could not verify Nix daemon connectivity: exec failed", probeNote(nixCmdArgv("store", "info")...))
+		r.warn("yolo could not run nix to test the Nix daemon", probeNote(nixCmdArgv("store", "info")...))
 		return
 	}
 	output := res.Stdout + res.Stderr

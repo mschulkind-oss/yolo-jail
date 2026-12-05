@@ -379,9 +379,9 @@ func (o *Options) refuseUnkeptJail(cname, rt string) bool {
 	if !era {
 		return false
 	}
-	who := "its keeper"
+	who := "its background yolo process"
 	if rec.PID > 0 {
-		who = fmt.Sprintf("its keeper (pid %d)", rec.PID)
+		who = fmt.Sprintf("its background yolo process (pid %d)", rec.PID)
 	}
 	o.pr(o.Stderr).printf("[bold red]Refusing to enter %s: %s is gone, so the jail's host services "+
 		"(yolo's credential services, port forwards and the cgroup delegate) are down, and %s "+

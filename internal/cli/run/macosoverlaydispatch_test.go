@@ -222,7 +222,7 @@ func TestMacosUserRunRefusesExistingDestinationsBeforeOverlayInstall(t *testing.
 					t.Errorf("refusal did not name %s:\n%s", name, stderr.String())
 				}
 			}
-			if !strings.Contains(stderr.String(), "preserv") {
+			if !strings.Contains(stderr.String(), "preserv") && !strings.Contains(stderr.String(), "move the one you do not want") {
 				t.Errorf("refusal did not give a safe preservation step:\n%s", stderr.String())
 			}
 			for path, want := range ownerFiles {
@@ -339,7 +339,7 @@ func TestMacosUserArmWarnsAboutUnclassifiedInheritKeys(t *testing.T) {
 		t.Fatalf("rendering the macos-user inherited scope: %v", err)
 	}
 
-	if !strings.Contains(stderr.String(), "no inherit classification") || !strings.Contains(stderr.String(), key) {
+	if !strings.Contains(stderr.String(), "no rule for whether they belong there") || !strings.Contains(stderr.String(), key) {
 		t.Errorf("the macos-user arm dropped %s from the sandbox's user scope without saying so:\n"+
 			"stdout:\n%s\nstderr:\n%s", key, stdout.String(), stderr.String())
 	}

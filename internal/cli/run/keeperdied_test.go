@@ -37,7 +37,7 @@ func TestALaunchWhoseKeeperDiesBeforeItStartsSaysSo(t *testing.T) {
 		t.Errorf("rc %d, want the keeper's 3\nstdout:\n%s\nstderr:\n%s", rc, stdout.String(), stderr.String())
 	}
 	both := stdout.String() + stderr.String()
-	if !strings.Contains(both, "This jail's keeper ended (status 3) before it started; its log: "+keeperLogPath(cname)) {
+	if !strings.Contains(both, "its background yolo process exited with status 3. Its log: "+keeperLogPath(cname)) {
 		t.Errorf("the launch did not say its keeper died:\n%s", both)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(home, ".local", "share", "yolo-jail", "agents", cname, "pack-trees")); len(entries) > 0 {

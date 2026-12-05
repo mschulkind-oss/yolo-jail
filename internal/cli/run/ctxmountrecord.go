@@ -84,13 +84,13 @@ func writeCtxMountRecord(cname, token string, entries []ctxMountEntry) error {
 	}
 	dir := filepath.Dir(ctxMountRecordPath(cname))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("could not make the directory for this jail's live-mounts record (%s): %w", dir, err)
+		return fmt.Errorf("could not create %s: %w", dir, err)
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
-		return fmt.Errorf("could not narrow %s to its owner: %w", dir, err)
+		return fmt.Errorf("could not make %s private to you: %w", dir, err)
 	}
 	if err := writeFileBeneathMode(dir, ctxMountRecordFileLeaf, append(data, '\n'), 0o600); err != nil {
-		return fmt.Errorf("could not write this jail's live-mounts record (%s): %w", ctxMountRecordPath(cname), err)
+		return fmt.Errorf("could not write the list of this jail's mounted folders (%s): %w", ctxMountRecordPath(cname), err)
 	}
 	return nil
 }

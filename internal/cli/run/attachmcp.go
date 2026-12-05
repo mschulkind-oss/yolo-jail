@@ -54,7 +54,7 @@ func (o *Options) captureAttachedMCPTeardown(cname, rt string) bool {
 		} else if (!rec.MCPTeardownKnown || rec.MCPTeardownRequired) &&
 			mcpTeardownOutcomePath(cname, rec.MCPTeardownID) != "" {
 			if err := o.registerMCPOutcomeReader(cname, rec.MCPTeardownID, rt); err != nil {
-				o.pr(o.Stderr).printf("[bold red]Refusing to attach to %s: cannot register a selected MCP teardown reader (%v). Repair its private owner state, then relaunch fresh.[/bold red]", cname, err)
+				o.pr(o.Stderr).printf("[bold red]Refusing to attach to %s: yolo cannot register a reader for the selected MCP shutdown (%v). Check that you own yolo's state folder, then launch a fresh jail.[/bold red]", cname, err)
 				return false
 			}
 			o.mcpTeardownID = rec.MCPTeardownID
@@ -74,7 +74,7 @@ func (o *Options) captureAttachedMCPTeardown(cname, rt string) bool {
 	if runningTreeExcludesMCPTeardown(cname, rt) {
 		return true
 	}
-	o.pr(o.Stderr).printf("[bold red]Refusing to attach to %s: the running keeper's selected MCP teardown requirement and outcome ID cannot be verified.[/bold red]", cname)
-	o.pr(o.Stderr).printf("[dim]Restore the running keeper's private start record if it is damaged, or run %s and relaunch the jail fresh; do not rely on its best-effort host service log to confirm final harvest.[/dim]", stopRemedy(rt, cname))
+	o.pr(o.Stderr).printf("[bold red]Refusing to attach to %s: yolo cannot verify whether the running jail's selected MCP services need a final save.[/bold red]", cname)
+	o.pr(o.Stderr).printf("[dim]Run %s and launch the jail fresh. The host service log alone cannot confirm that the final save finished.[/dim]", stopRemedy(rt, cname))
 	return false
 }

@@ -884,7 +884,7 @@ func TestAppleContainerSaysSoWhenThePackTreeCannotBeStaged(t *testing.T) {
 		t.Errorf("the copy failed but the jail is still told YOLO_PACK_ROOT=%s, so it "+
 			"will render whatever partially arrived", root)
 	}
-	if !strings.Contains(stderr.String(), "NO pack will render") {
+	if !strings.Contains(stderr.String(), "could not copy your packs into this jail") {
 		t.Errorf("a jail with no packs came up with nothing said about it:\n%s", stderr.String())
 	}
 }

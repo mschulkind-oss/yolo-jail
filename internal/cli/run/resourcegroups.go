@@ -57,8 +57,8 @@ func (o *Options) resourceGroupIOPaths(selection config.ResourceGroupSelection) 
 func (o *Options) placeOrRefuseResourceGroup(cfg *jsonx.OrderedMap) bool {
 	selection, err := config.SelectResourceGroup(cfg, o.Workspace)
 	if err != nil {
-		o.pr(o.Stderr).printf("[bold red]Cannot resolve resource-group selection: %s[/bold red]", richtext.Escape(termsafe.Visible(err.Error())))
-		o.pr(o.Stderr).print("Fix the owner-scope `resource_groups` mapping, then run `yolo check --no-build` before retrying.")
+		o.pr(o.Stderr).printf("[bold red]Refusing to launch: yolo cannot read the `resource_groups` setting in your user config: %s[/bold red]", richtext.Escape(termsafe.Visible(err.Error())))
+		o.pr(o.Stderr).print("Fix that setting, run `yolo check --no-build`, then launch again.")
 		return true
 	}
 	if selection.Unit == "" {
@@ -96,8 +96,8 @@ func (o *Options) placeOrRefuseResourceGroup(cfg *jsonx.OrderedMap) bool {
 // as covered by resource-group placement.
 func RefuseHostResourceGroup(errw io.Writer, cfg *jsonx.OrderedMap) bool {
 	if problems := config.ValidateResourceGroups(cfg); len(problems) > 0 {
-		fmt.Fprintf(errw, "yolo host: refusing resource-group config: %s\n", termsafe.Visible(strings.Join(problems, "; ")))
-		fmt.Fprintln(errw, "Fix or remove the owner-scope `resource_groups` setting, then run `yolo check --no-build` before retrying.")
+		fmt.Fprintf(errw, "yolo host: refusing to start because of the resource group config: %s\n", termsafe.Visible(strings.Join(problems, "; ")))
+		fmt.Fprintln(errw, "Fix or remove the `resource_groups` setting in your user config, run `yolo check --no-build`, then launch again.")
 		return true
 	}
 	if !config.ResourceGroupMaySelect(cfg) {
@@ -110,14 +110,14 @@ func RefuseHostResourceGroup(errw io.Writer, cfg *jsonx.OrderedMap) bool {
 		_, err = os.Stat(workspace)
 	}
 	if err != nil {
-		fmt.Fprintf(errw, "yolo host: cannot resolve workspace for resource-group selection: %s\n", termsafe.Visible(err.Error()))
-		fmt.Fprintln(errw, "Change to an existing workspace directory and retry, or run `yolo check --no-build` to inspect the selection.")
+		fmt.Fprintf(errw, "yolo host: cannot find this workspace to choose its resource group: %s\n", termsafe.Visible(err.Error()))
+		fmt.Fprintln(errw, "Change to an existing workspace directory and run yolo host again, or run `yolo check --no-build` to see which resource group applies.")
 		return true
 	}
 	selection, err := config.SelectResourceGroup(cfg, workspace)
 	if err != nil {
-		fmt.Fprintf(errw, "yolo host: cannot resolve resource-group selection: %s\n", termsafe.Visible(err.Error()))
-		fmt.Fprintln(errw, "Fix the owner-scope `resource_groups` mapping, then run `yolo check --no-build` before retrying.")
+		fmt.Fprintf(errw, "yolo host: refusing to start: yolo cannot read the `resource_groups` setting in your user config: %s\n", termsafe.Visible(err.Error()))
+		fmt.Fprintln(errw, "Fix that setting, run `yolo check --no-build`, then launch again.")
 		return true
 	}
 	if selection.Unit == "" {

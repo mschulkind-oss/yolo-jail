@@ -618,7 +618,7 @@ func capturedEditRecords(store *os.Root, surfaces []manifest.Surface, reapplied 
 			where, reapplied, strings.Join(keys, ", "), reset(e.agent+"/"+e.name)))
 	}
 	if len(out) == 0 {
-		return []string{"captured edits: none (no surface of this launch holds a captured edit)"}
+		return []string{"captured edits: none (nothing in this launch holds a captured edit)"}
 	}
 	return out
 }
@@ -673,11 +673,11 @@ func (o *Options) recordLaunchContext(cfg *jsonx.OrderedMap, packs []*packload.P
 	if k := o.macosUserKey; k != nil {
 		switch {
 		case k.joined != nil:
-			o.logRecord("decision: macos-user session joining this workspace's running keeper")
+			o.logRecord("decision: macos-user session joining this workspace's running background yolo process")
 		case k.keeperless:
-			o.logRecord("decision: fresh macos-user session (nothing a keeper holds)")
+			o.logRecord("decision: fresh macos-user session (nothing a background yolo process holds)")
 		default:
-			o.logRecord("decision: fresh macos-user session (its own keeper)")
+			o.logRecord("decision: fresh macos-user session (its own background yolo process)")
 		}
 	}
 	if o.Sealed {

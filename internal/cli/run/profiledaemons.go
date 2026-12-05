@@ -52,9 +52,8 @@ func profileDaemonSkew(missing []string) attachSkew {
 	for i, m := range missing {
 		quoted[i] = strconv.Quote(m)
 	}
-	why := "Its launch selected no profile that daemon serves, so it was not started " +
-		"(providers.md OQ-CN7), and an attach starts no daemon: the pointer this " +
-		"entry would hand an agent would point at nothing."
+	why := "The jail started without this service, because no profile chosen at launch needed it. " +
+		"An attach cannot start a service, so the agent would have nothing to connect to."
 	return attachSkew{
 		jail: "was started without the " + strings.Join(quoted, ", ") + " jail daemon that this " +
 			"entry's profile selection needs",

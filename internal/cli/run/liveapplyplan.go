@@ -78,7 +78,7 @@ func keyOutcome(rt, key string, sessionInputs bool) (applyOutcome, string) {
 	row, err := changetiming.Classify(key, changetiming.Context{Backend: timingBackend(rt),
 		PackageDelivery: changetiming.BakedImage, SessionInputs: sessionInputs})
 	if err != nil {
-		return outcomeNextRestart, "no change-timing row is available for this key"
+		return outcomeNextRestart, "yolo does not know when this key takes effect, so it assumes the next restart"
 	}
 	return applyOutcomeForTiming(row.Outcome), row.Reason
 }
@@ -116,7 +116,7 @@ func mountsOutcome(rt string, live bool, reason string) (applyOutcome, string) {
 		Backend: timingBackend(rt), LiveMounts: live,
 	})
 	if err != nil {
-		return outcomeNextRestart, "no change-timing row is available for mounts"
+		return outcomeNextRestart, "yolo does not know when a change to mounts takes effect, so it assumes the next restart"
 	}
 	if reason != "" && row.Outcome == changetiming.AtNextRestart {
 		row.Reason = reason
@@ -135,7 +135,7 @@ func scopeChangeOutcome(rt string, files []liveScopeFile) (applyOutcome, string)
 	}
 	row, err := changetiming.Classify("brokered", changetiming.Context{Backend: timingBackend(rt), LiveScope: live})
 	if err != nil {
-		return outcomeNextRestart, "no change-timing row is available for brokered scope"
+		return outcomeNextRestart, "yolo does not know when a change to this host service's scope takes effect, so it assumes the next restart"
 	}
 	if rt == "podman" && len(files) == 0 { // parity: HonoredBy — the Podman live-broker file scan found no broker for this jail
 		row.Reason = "no running broker of this jail was found"
@@ -428,7 +428,7 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 	if in.mountRecordInvalidated && !changed["mounts"] {
 		plan = append(plan, applyChange{kind: changeKey, sign: "~", label: "mounts (live state)", key: "mounts",
 			outcome: outcomeNextRestart,
-			reason:  "the host invalidated this jail's mount record after a failed update; the jail must restart to restore known state"})
+			reason:  "an earlier update to this jail's folders failed, so the jail must restart before yolo knows what it has"})
 	}
 	if in.userMountsUnknown {
 		// Folds nothing: the user scope is no workspace key.

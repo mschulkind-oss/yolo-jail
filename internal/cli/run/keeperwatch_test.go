@@ -340,7 +340,7 @@ func TestEachHostServiceKindReportsItsEnd(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("the fronted daemon's end never closed")
 		}
-		if got := h.end.how(); !strings.Contains(got, "front") {
+		if got := h.end.how(); !strings.Contains(got, "listener") {
 			t.Errorf("how = %q, want the front's end, which came first", got)
 		}
 	})

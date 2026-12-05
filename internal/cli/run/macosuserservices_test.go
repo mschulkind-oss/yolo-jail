@@ -210,7 +210,7 @@ func TestTheMacosUserArmStartsNoServiceWithoutABridgedProfile(t *testing.T) {
 	if rc := Run(*o); rc != 0 {
 		t.Fatalf("Run() = %d\n%s", rc, stderr.String())
 	}
-	if strings.Contains(stderr.String(), "Started the") {
+	if strings.Contains(stderr.String(), `Started the "`) {
 		t.Errorf("a launch with no bridged profile said it started a service:\n%s", stderr.String())
 	}
 }

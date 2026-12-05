@@ -264,7 +264,7 @@ prefix = "Bearer "
 	// keeper refuses rather than start a container whose front cannot seal.
 	producer.privateClientBindings[0].Generation = strings.Repeat("e", 32)
 	if _, err := producer.insertPrivateClientEnv([]string{"podman", "run", "image:ref"}, "image:ref"); err == nil ||
-		!strings.Contains(err.Error(), "no published prepared generation") {
+		!strings.Contains(err.Error(), "no published sign-in identity") {
 		t.Fatalf("a binding with no published generation was handed to the container: %v", err)
 	}
 	producer.privateClientBindings[0].Generation = prepared.Generation

@@ -124,7 +124,7 @@ func TestExclusionRule(t *testing.T) {
 			"Refusing to launch: could not tell whether `podman-self` is running for this workspace. Run " +
 				"`yolo stop --setup podman-self`, then launch again.", ""},
 		{"a runtime that cannot be asked, keepers say not running", apple, "podman-self", podmanUnasked, "",
-			"Could not ask Podman whether `podman-self` is running for this workspace; its keeper and sessions say " +
+			"Could not ask Podman whether `podman-self` is running for this workspace; the background yolo process and its sessions say " +
 				"it is not, so this launch goes ahead."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

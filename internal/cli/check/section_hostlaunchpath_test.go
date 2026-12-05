@@ -91,8 +91,8 @@ func TestCheckHostLaunchPathSaysWhichPathItRead(t *testing.T) {
 	out, r := runLaunchPathSection(o)
 	for _, want := range []string{
 		"Host launch PATH",
-		"read here from the PATH this check was started with, then host_path's folders. A launcher with " +
-			"another PATH (a Waybar button, cron, a hotkey launcher) searches its own",
+		"on your PATH first, then in the folders listed in host_path. This check uses the PATH it was started with.",
+		"searches that PATH instead",
 		"the PATH this check was started with: " + pathDir,
 		"host_path: ~/tools/bin, searched after the PATH this check was started with",
 		"host_path: ~/absent/bin does not exist; a lookup skips it",
@@ -227,7 +227,7 @@ func TestCheckFloorSectionNamesACopyInHostPathAsNotRun(t *testing.T) {
 	copyInHostPath := filepath.Join(paths.Home(), "tools", "bin", "floorcli")
 	writeCheckFile(t, copyInHostPath, "#!/bin/sh\n", 0o755)
 	out, _ := runHostFloorSection(o)
-	if want := "floorcli: also at " + copyInHostPath + " — not run by `yolo host`"; !strings.Contains(out, want) {
+	if want := "floorcli: also at " + copyInHostPath + ", which `yolo host` does not run"; !strings.Contains(out, want) {
 		t.Errorf("the floor section lacks %q:\n%s", want, out)
 	}
 }

@@ -874,7 +874,7 @@ func TestRunAppleContainerExcludesUnsupportedSettingsValidator(t *testing.T) {
 	if body, err := os.ReadFile(invocation); err != nil || string(body) != "keeper-runtime-invoked\n"+refusal+"\n" {
 		t.Fatalf("keeper did not execute its owned runtime child: marker=%q err=%v", body, err)
 	}
-	if !strings.Contains(output, "settings-mode is inert on this backend") || !strings.Contains(output, "keeper: started") {
+	if !strings.Contains(output, "settings-mode is inert on this backend") || !strings.Contains(output, "Started the background yolo process") {
 		t.Fatalf("Run did not reach Apple Container's selected-backend launch boundary:\n%s", output)
 	}
 	if data, err := os.ReadFile(marker); !os.IsNotExist(err) {

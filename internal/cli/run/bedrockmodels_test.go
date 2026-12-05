@@ -98,7 +98,7 @@ func TestALaunchLeftWithNothingToStartOnSaysWhyAndWhatToAdd(t *testing.T) {
 	}
 	for _, want := range []string{`copilot has no model to start on for profile "bbp"`,
 		"aws sso login --profile stand-in-profile", "`model` on profile \"bbp\"", "`providers.bb.models`",
-		"`models` contribution"} {
+		"a pack's `models` entry"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal lacks %q:\n%s", want, err)
 		}

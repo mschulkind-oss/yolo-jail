@@ -210,7 +210,7 @@ func TestAnAttachWhoseJailLacksTheSelectedPackTakesTheDisposition(t *testing.T) 
 				if strings.Contains(r.stderr, "Restart jail now") {
 					t.Errorf("the acknowledgment asked:\n%s", r.stderr)
 				}
-				for _, want := range []string{AllowAttachSkewEnv + " is set", "launched without zai", "delivers nothing",
+				for _, want := range []string{AllowAttachSkewEnv + " is set", "launched without zai", "gets none of its provider or profile settings",
 					"The jail's briefing names this difference as well"} {
 					if !strings.Contains(r.stderr, want) {
 						t.Errorf("the acknowledgment's disclosure does not say %q:\n%s", want, r.stderr)
@@ -308,7 +308,7 @@ func TestAnAttachToAJailWhoseTreeWillNotLoadTakesTheDisposition(t *testing.T) {
 				if r.rc != 0 || !r.execed {
 					t.Fatalf("the acknowledgment must proceed: rc=%d execed=%v\n%s", r.rc, r.execed, r.stderr)
 				}
-				for _, want := range []string{"delivers nothing", "skills and briefing are not refreshed",
+				for _, want := range []string{"gets none of its provider or profile settings", "skills and briefing are not refreshed",
 					"No briefing records this difference: the jail's packs could not be read"} {
 					if !strings.Contains(r.stderr, want) {
 						t.Errorf("the acknowledgment's disclosure does not say %q:\n%s", want, r.stderr)

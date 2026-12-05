@@ -266,7 +266,7 @@ func TestDecideHostLoopback(t *testing.T) {
 			name: "a rootful podman is told what will not work rather than left silent",
 			f: hostLoopbackFacts{netMode: "bridge", backend: "pasta", rootless: false,
 				rootfulPodman: true, support: supportConfirmed},
-			warn: "is ROOTFUL",
+			warn: "runs as root",
 			disp: paths.HostLoopbackUnsupported,
 		},
 		{
@@ -276,7 +276,7 @@ func TestDecideHostLoopback(t *testing.T) {
 			name: "the rootful disclosure names the services and the two things that do work",
 			f: hostLoopbackFacts{netMode: "bridge", backend: "netavark", rootless: false,
 				rootfulPodman: true, podmanVersion: "5.8.6"},
-			warn: "podman (5.8.6) is ROOTFUL",
+			warn: "podman on this host (5.8.6) runs as root",
 			disp: paths.HostLoopbackUnsupported,
 		},
 		{
@@ -1255,7 +1255,7 @@ func TestHostLoopbackFactsForRootfulPodman(t *testing.T) {
 	// The whole point of the fix: this launch SAYS something. The substrings are the
 	// three things OQ-R3 puts on such a message — what breaks, what to run instead,
 	// and which host it is talking about.
-	for _, want := range []string{"ROOTFUL", "Claude OAuth broker", "network.mode", "5.8.6"} {
+	for _, want := range []string{"runs as root", "Claude login refresh", "network.mode", "5.8.6"} {
 		if !strings.Contains(plan.warning, want) {
 			t.Errorf("the disclosure must name %q:\n%s", want, plan.warning)
 		}

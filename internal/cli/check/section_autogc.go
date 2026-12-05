@@ -72,12 +72,11 @@ func (o *Options) sectionAutoGC(r *reporter) {
 				"    nix.settings.min-free = 53687091200;   # 50 GiB\n" +
 				"    nix.settings.max-free = 214748364800;  # 200 GiB\n"
 		}
-		r.warn("nix min-free = 0 — the daemon's automatic GC is OFF, so the store grows unbounded",
-			"Set a min-free/max-free floor so the daemon reclaims UNROOTED store paths "+
-				"automatically under space pressure. With the running image now GC-rooted "+
-				"(storage §1) this is safe — a rooted closure is never a casualty. "+where+
-				"Tune to your disk headroom; these are placeholders. Then:\n"+
-				o.nixDaemonRestart())
+		r.warn("nix never cleans up its store automatically (min-free = 0), so the store keeps growing",
+			"Set min-free and max-free so nix frees space when the disk runs low. "+
+				"This never removes the image a running jail uses. "+where+
+				"Tune the numbers to your disk headroom; these are placeholders. Then:\n"+
+				o.nixDaemonRestart()+"\n"+recheckLine)
 	}
 	r.blank()
 }

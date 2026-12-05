@@ -83,7 +83,7 @@ func TestConvertedHostConfigRelaunchDeliversTOMLOverPodmanPlaceholders(t *testin
 	if in.assemblyErr != nil {
 		t.Fatalf("the relaunch was refused: %v", in.assemblyErr)
 	}
-	if strings.Contains(stderr.String(), "generated JSONC") {
+	if strings.Contains(stderr.String(), "as JSONC") {
 		t.Fatalf("the converted config fell back to JSONC delivery:\n%s", stderr.String())
 	}
 	preflight, _, ok := mountedBody(t, argv, "/home/agent/"+inheritPreflightRel)

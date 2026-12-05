@@ -354,12 +354,9 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 			if len(declaredForwards) > 0 {
 				dropped = append(dropped, "network.forward_host_ports")
 			}
-			out.print("[yellow]Warning: nested launch — podman-in-podman is forced onto this " +
-				"container's network namespace (--net=host; netavark cannot create one without " +
-				"NET_ADMIN), so " + strings.Join(dropped, " and ") + " " +
-				"are NOT applied[/yellow] — the jail shares this process's network stack, so a " +
-				"port it binds is already reachable on the same localhost, with no forwarding hop " +
-				"to publish. Launch from the host for published ports.")
+			out.print("[yellow]Warning: a jail inside a jail shares the outer jail's network, so yolo does " +
+				"not apply " + strings.Join(dropped, " and ") + ". A port the inner jail opens is " +
+				"already reachable on localhost here. To publish ports, launch from the host.[/yellow]")
 		}
 	}
 	// A user provider URL at localhost names the launcher host, not this jail's
@@ -879,10 +876,9 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 			// first described: not "the agent reads the real file" but "the agent gets an
 			// I/O error from a path it expected to open". A shadow exists to read as EMPTY,
 			// and ENXIO is not empty.
-			out.print("[yellow]Not shadowing " + strings.Join(shadowed, ", ") +
-				": on Apple Container a /dev/null bind arrives with the wrong device node, " +
-				"so reading it fails instead of returning empty. The agent will see the " +
-				"workspace's real path. Launch with `--setup podman-self` to shadow it.[/yellow]")
+			out.print("[yellow]The agent can see " + strings.Join(shadowed, ", ") +
+				": Apple Container cannot hide workspace files. To hide them, launch with " +
+				"`--setup podman-self`.[/yellow]")
 		} else {
 			for _, rel := range shadowed {
 				runCmd = append(runCmd, "-v", "/dev/null:/workspace/"+rel+":ro")
@@ -992,15 +988,10 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 				// provisioned, and has no agent in it. An unset YOLO_PACK_ROOT is the
 				// honest state (LoadJailPacks reads it as "no packs" rather than as a
 				// broken mount), so the line has to carry the diagnosis.
-				out.print("[yellow]Warning: could not stage the pack trees for Apple " +
-					"Container (" + err.Error() + ") — NO pack will render in this jail: " +
-					"no pack-declared program will install and no pack launch flag will " +
-					"apply, though shims and briefings still will, so the jail will LOOK " +
-					"provisioned.[/yellow] The source is " + in.packStaging + " and the " +
-					"destination is " + filepath.Join(in.wsState, acPackRootRel) +
-					"; a source that has gone missing means a concurrent launch's " +
-					"housekeeping reaped it (re-run), and a destination that cannot be " +
-					"written usually means a full or read-only disk.")
+				out.print("[yellow]Warning: yolo could not copy your packs into this jail (" + err.Error() +
+					"). No pack program will install, so the jail may look ready when it is not.[/yellow]\n" +
+					"If " + in.packStaging + " is missing, launch again. If yolo cannot write " +
+					filepath.Join(in.wsState, acPackRootRel) + ", check that the disk is not full or read-only.")
 			} else {
 				runCmd = append(runCmd, "-e", "YOLO_PACK_ROOT="+acPackRootInJail)
 			}

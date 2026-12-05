@@ -64,8 +64,8 @@ func TestABedrockKeyLaunchGetsTheKeyAndNoSSOPointer(t *testing.T) {
 		t.Errorf("claude on bedrock-key received the aws-auth pointer %s", pointerVar)
 	}
 	out := stderr.String()
-	if !strings.Contains(out, "Not started: the aws-auth jail daemon") ||
-		!strings.Contains(out, "select one (`-p <agent>=bedrock`)") {
+	if !strings.Contains(out, "did not start the aws-auth service") ||
+		!strings.Contains(out, "`-p <agent>=bedrock`") {
 		t.Errorf("the launch must say aws-auth is not started and offer -p bedrock:\n%s", out)
 	}
 	if strings.Contains(out, bearerProbe) {
@@ -84,7 +84,7 @@ func TestABedrockLaunchGetsThePointerAndNoBearer(t *testing.T) {
 	if _, ok := env.Get(pointerVar); !ok {
 		t.Errorf("claude on bedrock lost the aws-auth pointer %s", pointerVar)
 	}
-	if strings.Contains(stderr.String(), "Not started: the aws-auth jail daemon") {
+	if strings.Contains(stderr.String(), "did not start the aws-auth service") {
 		t.Errorf("-p bedrock must start aws-auth:\n%s", stderr.String())
 	}
 }

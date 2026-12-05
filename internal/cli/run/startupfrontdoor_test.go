@@ -200,7 +200,7 @@ func TestAFreshContainerLaunchRelaysADaemonRefusalThroughItsKeeper(t *testing.T)
 	if r.rc != 1 {
 		t.Errorf("Run() = %d, want 1 for a refused launch:\n%s", r.rc, r.out)
 	}
-	if !strings.Contains(r.out, "keeper: started") {
+	if !strings.Contains(r.out, "Started the background yolo process") {
 		t.Fatalf("the launch never reached its keeper, so this proves nothing about its relay:\n%s", r.out)
 	}
 	assertFrontDoorRefusal(t, r.out, "Refusing this launch", frontDoorReason, frontDoorRemedy)
@@ -247,7 +247,7 @@ func TestAFreshContainerLaunchRefusesInvalidSettingsBeforeAnyLaunchWork(t *testi
 	if _, err := os.Stat(marker); err == nil {
 		t.Errorf("the refused service's daemon ran:\n%s", r.out)
 	}
-	if strings.Contains(r.out, "keeper: started") {
+	if strings.Contains(r.out, "Started the background yolo process") {
 		t.Errorf("the launch spawned its keeper past a refused settings preflight:\n%s", r.out)
 	}
 	assertFrontDoorRefusal(t, r.out, "Refusing to launch", "The AWS profile is not usable.",
@@ -283,7 +283,7 @@ func TestAFreshMacosUserLaunchRefusesInvalidSettingsBeforeItsKeeper(t *testing.T
 	if _, err := os.Stat(marker); err == nil {
 		t.Errorf("the refused service's daemon ran:\n%s", out)
 	}
-	if strings.Contains(out, "keeper: started") {
+	if strings.Contains(out, "Started the background yolo process") {
 		t.Errorf("the launch spawned its keeper past a refused settings preflight:\n%s", out)
 	}
 	assertFrontDoorRefusal(t, out, "Refusing to launch", "The AWS profile is not usable.",

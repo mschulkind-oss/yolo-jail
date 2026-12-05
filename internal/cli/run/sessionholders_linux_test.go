@@ -74,14 +74,14 @@ func TestTheKeeperLogsTheSessionLockHolderWhenItKeepsTheJail(t *testing.T) {
 	}
 	want := fmt.Sprintf("pid %d", os.Getpid())
 	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) && !strings.Contains(f.keeperLog(), "keeping the jail") {
+	for time.Now().Before(deadline) && !strings.Contains(f.keeperLog(), "Keeping the jail") {
 		time.Sleep(20 * time.Millisecond)
 	}
 	// The holders must be on the SAME line as the decision: the keeper also logs its own pid when it
 	// starts, so a whole-log search would pass on that alone.
 	keep := ""
 	for _, l := range strings.Split(f.keeperLog(), "\n") {
-		if strings.Contains(l, "keeping the jail") {
+		if strings.Contains(l, "Keeping the jail") {
 			keep = l
 		}
 	}

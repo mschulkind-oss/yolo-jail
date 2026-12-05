@@ -412,9 +412,9 @@ func (o *Options) settleAttachSkew(cname, rt string, skew attachSkew) skewDispos
 	if o.IsTTYStdin() && o.IsTTYStderr() {
 		if !o.askToRestartJail(cname, rt, skew) {
 			err := o.pr(o.Stderr)
-			err.print("[bold red]Refusing to attach: the jail was not restarted.[/bold red]")
-			err.printf("[dim]%s once its sessions are done, then launch again; or attach without "+
-				"what it cannot receive: %s=1.[/dim]", stopRemedy(rt, cname), AllowAttachSkewEnv)
+			err.print("[bold red]Refusing to attach: the running jail cannot take this launch's settings, and you chose not to restart it.[/bold red]")
+			err.printf("[dim]When its sessions are done, run %s and launch again. To attach anyway without the new "+
+				"settings, set %s=1.[/dim]", stopRemedy(rt, cname), AllowAttachSkewEnv)
 			return skewRefused
 		}
 		if !o.restartJailForAttach(cname, rt) {
@@ -459,10 +459,10 @@ func (o *Options) refuseAttachSkew(cname, rt string, skew attachSkew) {
 	for _, l := range skew.lines {
 		out.print(l)
 	}
-	out.printf("[dim]Restart the jail to pick it up: %s, then launch again — the next launch is "+
-		"fresh. The stop ends %s.[/dim]", stopRemedy(rt, cname), o.jailSessionsPhrase(rt, cname))
-	out.printf("[dim]Or attach without it, acknowledging the difference: %s=1. This entry then "+
-		"delivers nothing, and the jail keeps the environment its last entry gave it.[/dim]", AllowAttachSkewEnv)
+	out.printf("[dim]To pick it up, restart the jail: run %s, then launch again. The next launch starts "+
+		"fresh, and the stop ends %s.[/dim]", stopRemedy(rt, cname), o.jailSessionsPhrase(rt, cname))
+	out.printf("[dim]To attach without it anyway, set %s=1. This session then gets none of its "+
+		"provider or profile settings, and the jail keeps the settings it started with.[/dim]", AllowAttachSkewEnv)
 }
 
 // askToRestartJail is the terminal arm: what differs, what a restart ends, and the question.
@@ -487,9 +487,9 @@ func (o *Options) discloseAcknowledgedAttachSkew(cname, rt string, skew attachSk
 	for _, l := range skew.lines {
 		out.print(l)
 	}
-	out.printf("[bold yellow]This entry delivers nothing: its provider/profile channel is withheld "+
-		"whole%s, and the jail keeps the environment its last entry gave it. %s, then a launch, "+
-		"ends the difference.[/bold yellow]", skew.keeps, stopRemedy(rt, cname))
+	out.printf("[bold yellow]This session gets none of its provider or profile settings%s. The jail "+
+		"keeps the settings it started with. To use the new settings, run %s, then launch again.[/bold yellow]",
+		skew.keeps, stopRemedy(rt, cname))
 }
 
 // jailSessionsPhrase words what stopping the jail ends: every session in it, with the count
@@ -556,7 +556,7 @@ var (
 // what keeps the stopped jail's own teardown from removing the host-services dir this launch is
 // about to publish into (stopLoopholes leaves the dir to a launch that holds the lock).
 func (o *Options) restartJailForAttach(cname, rt string) bool {
-	o.pr(o.Stderr).printf("[bold cyan]Stopping %s; this launch then starts it fresh...[/bold cyan]", cname)
+	o.pr(o.Stderr).printf("[bold cyan]Stopping %s. This launch then starts it fresh...[/bold cyan]", cname)
 	o.stopJail(cname, rt, attachRestartReason(o.Getpid()))
 	gone := false
 	for i := 0; i < restartPollAttempts && !gone; i++ {
@@ -581,10 +581,10 @@ func (o *Options) restartJailForAttach(cname, rt string) bool {
 	// lock, which is safe because a keeper never blocks on that lock, and which is what leaves the old
 	// keeper's guarded teardown backing off the host-services dir this launch is about to publish into.
 	if probeKeeper(cname) != keeperGone {
-		o.pr(o.Stderr).printf("[dim]Waiting for the keeper of the stopped jail to finish its teardown...[/dim]")
+		o.pr(o.Stderr).printf("[dim]Waiting for the yolo process shutting down the stopped jail to finish...[/dim]")
 		if !waitForKeeper(cname, 0, keeperTeardownWait, nil, nil) {
 			o.noteKeeperStillRunning(cname, keeperTeardownWait)
-			o.pr(o.Stderr).printf("[bold red]Refusing to launch: the keeper of the stopped %s is still running.[/bold red]", cname)
+			o.pr(o.Stderr).printf("[bold red]Refusing to launch: the yolo process shutting down the stopped %s is still running.[/bold red]", cname)
 			return false
 		}
 	}

@@ -695,7 +695,7 @@ func TestConfigApplyFilesystemRecordRestoreFailureKeepsRemovalPending(t *testing
 	if rc := o.configApply(false); rc != 3 {
 		t.Fatalf("later removal rc = %d, want restart-required 3\n%s", rc, buf.String())
 	}
-	if removed != 0 || !namespaceHasMount || !strings.Contains(buf.String(), "host invalidated this jail's mount record") {
+	if removed != 0 || !namespaceHasMount || !strings.Contains(buf.String(), "an earlier update to this jail's folders failed") {
 		t.Fatalf("later removal trusted unknown namespace state (removals %d, mount remains %v):\n%s", removed, namespaceHasMount, buf.String())
 	}
 }
@@ -756,7 +756,7 @@ func TestConfigApplyRecordFailureInvalidatesMountStateAndKeepsRemovalPending(t *
 	if rc := o.configApply(false); rc != 3 {
 		t.Fatalf("removal rc = %d, want restart-required 3\n%s", rc, buf.String())
 	}
-	if removed != 0 || !strings.Contains(buf.String(), "host invalidated this jail's mount record") {
+	if removed != 0 || !strings.Contains(buf.String(), "an earlier update to this jail's folders failed") {
 		t.Fatalf("removal trusted invalid state (removed %d):\n%s", removed, buf.String())
 	}
 }

@@ -130,7 +130,7 @@ func (o *Options) herdrProbeReport(r *reporter, resolved []*packload.Pack) {
 	// into scratch via render.Host(...).Compose (pure, writes nothing outside scratch).
 	if err := renderHerdrProbeSurfaces(resolved, herdrPack, scratch); err != nil {
 		r.warn("herdr pack: installer probe inconclusive",
-			fmt.Sprintf("could not run herdr's installer probe (render surfaces into scratch home: %v); your files were not touched.", err))
+			fmt.Sprintf("could not run herdr's installer probe (rendering config files into a scratch home: %v); your files were not touched.", err))
 		return
 	}
 	// Make rendered files writable in the scratch home so herdr's installer can overwrite

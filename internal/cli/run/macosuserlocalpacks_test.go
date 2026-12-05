@@ -118,8 +118,8 @@ func TestMacosUserOpensALocalPacksDoorwayOutsideTheSandbox(t *testing.T) {
 		t.Errorf("the doorway runs %q, want %q", strings.Join(plan.Cmd, " "), argv)
 	}
 	named := strings.Index(got.out, `This launch runs pack code on your machine, outside the sandbox: the `+
-		`"acme-proxy" doorway's host argv from pack "local", a local pack yolo does not ship: `+argv)
-	opened := strings.Index(got.out, `Opened the "acme-proxy" doorway (pack "local"`)
+		`local connection to the "acme-proxy" service (its host command) from pack "local", a local pack yolo does not ship: `+argv)
+	opened := strings.Index(got.out, `Started a local connection to the host's "acme-proxy" service (pack "local"`)
 	if named < 0 || opened < 0 || named > opened {
 		t.Errorf("the local doorway's argv must be named before it opens (named %d, opened %d):\n%s",
 			named, opened, got.out)

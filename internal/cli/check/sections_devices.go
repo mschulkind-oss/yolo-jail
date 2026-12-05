@@ -146,7 +146,7 @@ func (o *Options) sectionGPUAmd(r *reporter, merged *jsonx.OrderedMap) {
 	o.checkRocmEnumeration(r)
 
 	if inJail {
-		r.skip("Inside jail — amdgpu module check skipped", "Kernel modules are the host's; run `yolo check` there.")
+		r.skip("yolo check does not check the amdgpu kernel module from inside a jail", "Kernel modules are the host's; run `yolo check` there.")
 	} else if o.PathExists("/sys/module/amdgpu") {
 		r.ok("amdgpu kernel module loaded")
 	} else {
@@ -155,7 +155,7 @@ func (o *Options) sectionGPUAmd(r *reporter, merged *jsonx.OrderedMap) {
 	}
 
 	if inJail {
-		r.skip("Inside jail — device-node checks skipped", "The nodes these probe are passed through by the host; run `yolo check` there.")
+		r.skip("yolo check does not check device nodes from inside a jail", "The nodes these probe are passed through by the host; run `yolo check` there.")
 	} else {
 		o.checkDeviceNode(r, "/dev/kfd")
 		renderNodes := o.globRenderNodes()
@@ -248,7 +248,7 @@ func (o *Options) sectionKVM(r *reporter, merged *jsonx.OrderedMap) {
 	}
 	r.sectionHeader("KVM Virtualization")
 	if o.inJail() {
-		r.skip("Inside jail — kvm checks skipped", "KVM availability is a host fact; run `yolo check` there.")
+		r.skip("yolo check does not check KVM from inside a jail", "KVM availability is a host fact; run `yolo check` there.")
 		r.blank()
 		return
 	}

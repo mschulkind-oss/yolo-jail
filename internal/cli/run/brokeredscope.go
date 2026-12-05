@@ -206,7 +206,7 @@ func (o *Options) writeScopeFiles(cname string, brokered []*loopholes.Loophole) 
 		if lp.CallBroker != nil {
 			approved, ok := o.approvedScopes[lp.Name]
 			if !ok || len(approved) == 0 || o.callBrokerCells[lp.Name] == nil {
-				out.print("[yellow]" + lp.Name + ": no gate-approved call-broker scope; the host daemon will not start[/yellow]")
+				out.print("[yellow]" + lp.Name + " will not start, because you have not approved what it may reach. Launch again and approve the config change when yolo asks.[/yellow]")
 				continue
 			}
 			roots := make([]string, len(approved))

@@ -206,7 +206,7 @@ func TestMissingStorageDirSaysWhyCreationFailed(t *testing.T) {
 	if strings.Contains(note, "Will be created on first run") {
 		t.Errorf("the note promises a first run will create what this run could not:\n%s", got)
 	}
-	for _, want := range []string{"yolo could not create it: ", "not a directory", "then: yolo check"} {
+	for _, want := range []string{"yolo could not create it: ", "not a directory", "`yolo check` again"} {
 		if !strings.Contains(note, want) {
 			t.Errorf("the note does not say %q:\n%s", want, note)
 		}
@@ -236,7 +236,7 @@ func TestUnansweredProbesNameTheCommandToRun(t *testing.T) {
 	opts.IsMacOS = true // the one-shot probes; Linux podman goes through the readiness gate
 	opts.LookPath = func(name string) (string, bool) { return "/usr/bin/" + name, name == "podman" }
 	opts.sectionContainerRuntime(newReporter(&rt, false))
-	if !strings.Contains(rt.String(), "[FAIL] podman found but not working: exec failed") ||
+	if !strings.Contains(rt.String(), "[FAIL] podman is installed, but yolo could not run it") ||
 		!strings.Contains(rt.String(), "Run `podman --version` yourself") {
 		t.Errorf("a runtime that will not start names no command:\n%s", rt.String())
 	}
@@ -257,7 +257,7 @@ func TestMergedConfigFindingNamesWhereToFixIt(t *testing.T) {
 		t.Fatalf("no finding for the unknown key:\n%s", got)
 	}
 	note, _, _ := strings.Cut(after, "[")
-	if !strings.Contains(note, "yolo config-ref") || !strings.Contains(note, "then: yolo check") {
+	if !strings.Contains(note, "yolo config-ref") || !strings.Contains(note, "`yolo check` again") {
 		t.Errorf("the config finding names no fix:\n%s", got)
 	}
 }
@@ -317,7 +317,7 @@ func TestSelfCheckThatWillNotStartNamesItsCommand(t *testing.T) {
 	if strings.Contains(note, "yolo pack install") {
 		t.Errorf("a program pack install does not fetch is sent to pack install:\n%s", note)
 	}
-	if !strings.Contains(note, "Run `/no/such/acme-doctor --self-check` yourself") || !strings.Contains(note, "then: yolo check") {
+	if !strings.Contains(note, "Run `/no/such/acme-doctor --self-check` yourself") || !strings.Contains(note, "`yolo check` again") {
 		t.Errorf("the note does not name the self-check to run:\n%s", note)
 	}
 }

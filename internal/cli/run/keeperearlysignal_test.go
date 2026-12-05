@@ -2,7 +2,7 @@ package run
 
 // keeperearlysignal_test.go pins a fresh launch interrupted in the moment after its keeper said it
 // started (docs/reference/jail-keeper.md JL-D73): a Ctrl-C right after
-// "keeper: started" must end the jail it was starting, and never leave its container running with
+// "Started the background yolo process" must end the jail it was starting, and never leave its container running with
 // nothing that will end it.
 //
 // What a nested jail showed, 3 of 6 tries: the launch's signal arm closed the lifeline while the
@@ -238,7 +238,7 @@ func TestAKeeperEndedBeforeItsContainerStartsNeverStartsIt(t *testing.T) {
 	}{
 		{"the launch's lifeline closes", func(f *keeperFixture) { _ = f.lifeW.Close() }, 200 * time.Millisecond, 1,
 			func(cname string) string {
-				return "the launch that started " + cname + " is gone before its container started"
+				return "The launch that started " + cname + " exited before its container started"
 			}},
 		{"the keeper is sent SIGINT", func(f *keeperFixture) {
 			f.signals <- syscall.SIGHUP // dropped, as at every other turn

@@ -13,13 +13,13 @@ Container Runtime
   ✗ [FAIL] No container runtime installed
          -> None of apt, dnf or pacman is on this PATH, so yolo has no install line to name.
             Install Podman with your distribution's command, listed at https://podman.io/docs/installation
-            then: yolo check
+            Then run ` + "`yolo check`" + ` again.
 
 Nix
   ✗ [FAIL] nix not found
          -> Install Nix with the NixOS Nix installer (its --extra-conf makes the Nix daemon trust you):
               curl -sSfL https://artifacts.nixos.org/nix-installer | sh -s -- install --extra-conf "extra-trusted-users = $(whoami)"
-            then, in a new terminal: yolo check
+            then open a new terminal and run ` + "`yolo check`" + ` again.
 
 Global Storage
   ! [WARN] Home directory missing: $HOME/.local/share/yolo-jail/home
@@ -40,8 +40,8 @@ Config Files
 Resource Groups
   Resource groups: disabled (no workspace mapping)
 
-  ✗ [FAIL] Could not resolve the yolo-jail repo root
-         -> The yolo CLI needs a complete matched flake/helper bundle for jail image builds.
+  ✗ [FAIL] yolo cannot find its build files
+         -> yolo cannot find the Nix recipe it builds each jail from.
             Fix: Reinstall yolo from Homebrew or a release archive, which include the build files each jail is made from (see "Other ways to install" at https://docs.yolo-jail.mschulkind.dev); a ` + "`go install`" + ` or pipx install does not include them. In a yolo-jail checkout, run ` + "`just install`" + `, or run ` + "`just build-dev-bundle`" + ` and then the launcher it prints.
             Then run ` + "`yolo check`" + ` again.
 Merged Configuration

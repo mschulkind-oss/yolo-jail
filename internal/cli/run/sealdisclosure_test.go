@@ -59,7 +59,7 @@ func TestASealedLaunchDisclosesOnlyWhatItsBuildRuns(t *testing.T) {
 	got := sealDisclosure(t, true, packs)
 
 	// The build's own claims: the fork's source build and the patched extension's tree.
-	for _, want := range []string{"Pack environment this launch:\n",
+	for _, want := range []string{"Your packs set up the following for this launch:\n",
 		"  pi-fork: RUNS a program built from source, INSIDE THE JAIL",
 		"  pi-ext: DELIVERS a tree built from source at ~/.pi/agent/extensions/sealtest"} {
 		if !strings.Contains(got, want) {
@@ -73,10 +73,10 @@ func TestASealedLaunchDisclosesOnlyWhatItsBuildRuns(t *testing.T) {
 		}
 	}
 	// What was withheld is said once, counted, with the packs that declared it.
-	const withheld = "Sealed build: 2 pack env vars and 2 host reads declared by pi, creds are withheld " +
-		"(FP-D9: a build jail gets no credential and no host file)\n"
-	if !strings.HasSuffix(got, withheld) {
-		t.Errorf("a sealed launch's disclosure does not end in the withheld line:\n--- got ---\n%s--- want suffix ---\n%s", got, withheld)
+	const withheld = "2 pack env vars and 2 host reads declared by pi, creds are withheld"
+	last := got[strings.LastIndex(strings.TrimSuffix(got, "\n"), "\n")+1:]
+	if !strings.Contains(last, sealedLinePrefix) || !strings.Contains(last, withheld) {
+		t.Errorf("a sealed launch's disclosure does not end in the withheld line:\n--- got ---\n%s--- want it to contain ---\n%s", got, withheld)
 	}
 }
 
@@ -90,7 +90,7 @@ func TestAnUnsealedLaunchDisclosesEveryReadClaim(t *testing.T) {
 			t.Errorf("an unsealed launch's disclosure lacks %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "Sealed build:") {
+	if strings.Contains(got, sealedLinePrefix) {
 		t.Errorf("an unsealed launch prints the seal's withheld line:\n%s", got)
 	}
 }
@@ -99,14 +99,17 @@ func TestAnUnsealedLaunchDisclosesEveryReadClaim(t *testing.T) {
 // whose packs declare only withheld claims prints the line alone, with no empty block header.
 func TestASealedLaunchPrintsEachHalfOnlyWhenItHasALine(t *testing.T) {
 	packs := sealDisclosurePacks(t)
-	if got := sealDisclosure(t, true, packs[:2]); strings.Contains(got, "Sealed build:") {
+	if got := sealDisclosure(t, true, packs[:2]); strings.Contains(got, sealedLinePrefix) {
 		t.Errorf("a sealed launch withholding nothing prints a withheld line:\n%s", got)
 	}
 	got := sealDisclosure(t, true, packs[3:])
-	const want = "Sealed build: 1 pack env var declared by creds is withheld " +
-		"(FP-D9: a build jail gets no credential and no host file)\n"
-	if got != want {
-		t.Errorf("a sealed launch withholding one env var:\n--- got ---\n%s--- want ---\n%s", got, want)
+	for _, want := range []string{sealedLinePrefix, "1 pack env var declared by creds is withheld", "no credentials or host files"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("a sealed launch withholding one env var lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "set up the following") {
+		t.Errorf("a sealed launch withholding only claims prints a block header:\n%s", got)
 	}
 }
 
@@ -126,14 +129,14 @@ func TestTheSealedWithheldLineCountsEachKind(t *testing.T) {
 		kinds []packdecl.Kind
 		want  string
 	}{
-		{[]packdecl.Kind{packdecl.KindReadsHost}, "Sealed build: 1 host read declared by a is withheld"},
-		{[]packdecl.Kind{packdecl.KindMount, packdecl.KindBriefing}, "Sealed build: 2 host reads declared by a, b are withheld"},
+		{[]packdecl.Kind{packdecl.KindReadsHost}, "1 host read declared by a is withheld"},
+		{[]packdecl.Kind{packdecl.KindMount, packdecl.KindBriefing}, "2 host reads declared by a, b are withheld"},
 		{[]packdecl.Kind{packdecl.KindEnv, packdecl.KindLoophole, packdecl.KindLoophole},
-			"Sealed build: 1 pack env var and 2 loophole crossings declared by a, b are withheld"},
+			"1 pack env var and 2 loophole crossings declared by a, b are withheld"},
 		{[]packdecl.Kind{packdecl.KindEnv, packdecl.KindReadsHost, packdecl.KindLoophole},
-			"Sealed build: 1 pack env var, 1 host read and 1 loophole crossing declared by a, b are withheld"},
+			"1 pack env var, 1 host read and 1 loophole crossing declared by a, b are withheld"},
 	} {
-		if got := line(c.kinds...); !strings.HasPrefix(got, c.want+" (FP-D9") {
+		if got := line(c.kinds...); !strings.Contains(got, c.want+".") {
 			t.Errorf("withheld %v renders %q, want it to begin %q", c.kinds, got, c.want)
 		}
 	}
@@ -148,23 +151,23 @@ func TestTheSealedWithheldLineCountsTheUsersMiseTools(t *testing.T) {
 	for _, c := range []struct {
 		claims []disclosureLine
 		tools  []string
-		want   string
+		want   []string
 	}{
-		{nil, []string{"neovim"},
-			"Sealed build: 1 of your mise_tools is withheld (FP-D19: a build line fetches any tool it needs)"},
-		{nil, []string{"neovim", "jq"},
-			"Sealed build: 2 of your mise_tools are withheld (FP-D19: a build line fetches any tool it needs)"},
-		{env, []string{"neovim"},
-			"Sealed build: 1 pack env var declared by a is withheld, as is 1 of your mise_tools " +
-				"(FP-D9: a build jail gets no credential and no host file; FP-D19: a build line fetches any tool it needs)"},
+		{nil, []string{"neovim"}, []string{"1 of your mise_tools is withheld", "fetches any tool"}},
+		{nil, []string{"neovim", "jq"}, []string{"2 of your mise_tools are withheld", "fetches any tool"}},
+		{env, []string{"neovim"}, []string{"1 pack env var declared by a is withheld, as is 1 of your mise_tools", "no credentials or host files", "fetches any tool"}},
 		{append(env, disclosureLine{pack: "b", kind: packdecl.KindReadsHost}), []string{"neovim", "jq"},
-			"Sealed build: 1 pack env var and 1 host read declared by a, b are withheld, as are 2 of your mise_tools " +
-				"(FP-D9: a build jail gets no credential and no host file; FP-D19: a build line fetches any tool it needs)"},
-		{env, nil, "Sealed build: 1 pack env var declared by a is withheld " +
-			"(FP-D9: a build jail gets no credential and no host file)"},
+			[]string{"1 pack env var and 1 host read declared by a, b are withheld, as are 2 of your mise_tools", "no credentials or host files", "fetches any tool"}},
+		{env, nil, []string{"1 pack env var declared by a is withheld", "no credentials or host files"}},
 	} {
-		if got := sealedWithheldLine(c.claims, c.tools); got != c.want {
-			t.Errorf("claims %v and tools %v render\n  %q\nwant\n  %q", c.claims, c.tools, got, c.want)
+		got := sealedWithheldLine(c.claims, c.tools)
+		for _, want := range c.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("claims %v and tools %v render\n  %q\nwant it to contain\n  %q", c.claims, c.tools, got, want)
+			}
 		}
 	}
 }
+
+// sealedLinePrefix opens the sealed launch's withheld line.
+const sealedLinePrefix = "This build runs sealed."

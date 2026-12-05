@@ -67,7 +67,7 @@ func TestABoundedStopReturnsAtTheBoundAndNamesForce(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 400*time.Millisecond {
 		t.Errorf("the stop took %s: it kept polling past keeperTeardownWait (%s)", elapsed, keeperTeardownWait)
 	}
-	for _, want := range []string{"yolo stop --force", "(pid 4242)", "has not finished"} {
+	for _, want := range []string{"yolo stop --force", "(pid 4242)", "is still running"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the bounded report must say %q:\n%s", want, out.String())
 		}
@@ -148,7 +148,7 @@ func TestACtrlCDuringTheStopStopsFollowing(t *testing.T) {
 	if rc != 128+int(syscall.SIGINT) {
 		t.Fatalf("rc=%d, want %d (stop following):\n%s", rc, 128+int(syscall.SIGINT), out.String())
 	}
-	if !strings.Contains(out.String(), "Stopped following the teardown") {
+	if !strings.Contains(out.String(), "Stopped following the shutdown") {
 		t.Errorf("the Ctrl-C must say it stopped following:\n%s", out.String())
 	}
 }

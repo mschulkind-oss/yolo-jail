@@ -154,7 +154,7 @@ func TestCheckDoesNotReadAFloorCopyYoloHostDoesNotRun(t *testing.T) {
 	if !strings.Contains(out, "no installed agent's catalog could be read") || r.skipped == 0 {
 		t.Errorf("with no copy `yolo host` runs readable, the check must say it could not ask:\n%s", out)
 	}
-	if !strings.Contains(out, "agentx: no floor entry: the user config's `host_floor` leaves pack") ||
+	if !strings.Contains(out, "agentx: yolo has no copy of its own (the user config's `host_floor` leaves pack") ||
 		!strings.Contains(out, "runs the one on the PATH") {
 		t.Errorf("the skip must say why the floor holds no entry and what `yolo host` runs instead:\n%s", out)
 	}
@@ -168,8 +168,8 @@ func TestCheckDoesNotReadAFloorCopyYoloHostDoesNotRun(t *testing.T) {
 // launch it until the floor holds it (host-agent-environment.md HNR-D2), and the row must say so.
 func TestCheckSaysYoloHostRefusesAProgramTheFloorCannotHold(t *testing.T) {
 	out, _ := runHostCatalogCheck(t, &hostfloor.Floor{Dir: t.TempDir(), GOOS: "linux", GOARCH: "riscv64", Root: checkLoaderRoot(t)})
-	if !strings.Contains(out, "agentx: no floor entry:") ||
-		!strings.Contains(out, "refuses to launch until the floor holds it") {
+	if !strings.Contains(out, "agentx: yolo has no copy of its own (") ||
+		!strings.Contains(out, "will not start until yolo installs its own copy") {
 		t.Errorf("a program the floor cannot hold must say `yolo host` refuses to launch it:\n%s", out)
 	}
 	if strings.Contains(out, "runs the one on the PATH") {

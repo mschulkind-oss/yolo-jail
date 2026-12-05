@@ -483,7 +483,7 @@ func TestALaunchASignalEndsBeforeItsRuntimeIsSpawnedLeavesItsLine(t *testing.T) 
 	var stdout bytes.Buffer
 	o := dispatchOptions(t, ws, "podman", &stdout, &bytes.Buffer{}, nil)
 	started := make(chan struct{})
-	stderr := &markWriter{mark: "keeper: started, pid 4242", seen: started}
+	stderr := &markWriter{mark: "Started the background yolo process (pid 4242)", seen: started}
 	o.Stderr = stderr
 	repo, _ := o.RepoRoot()
 	o.PathExists = func(p string) bool { return p == filepath.Join(prebuiltBinDir(repo.Root), "yolo-entrypoint") }

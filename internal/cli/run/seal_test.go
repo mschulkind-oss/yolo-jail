@@ -315,7 +315,7 @@ const sealedLaunchBound = 90 * time.Second
 
 // keeperLineHolding is how the fixture launch's keeper line begins, up to what the keeper will hold
 // (keeperLine): the container alone, or the host services and the container.
-const keeperLineHolding = "keeper: yolo internal daemon " + KeeperVerb + " will hold "
+const keeperLineHolding = "A background yolo process keeps "
 
 // sealedDeviceAllowlist is every --device a sealed launch may hand its jail: the nesting devices
 // every podman jail gets (podmanNestingArgs), never one the config passes through.
@@ -438,7 +438,7 @@ func TestASealedLaunchHandsTheJailNoCrossing(t *testing.T) {
 	}
 	// THE KEEPER STILL RUNS IT (FP-D15), and holds the container alone: its plan names no service,
 	// and it refused none, since the launch ran its runtime above.
-	if !strings.Contains(printed, keeperLineHolding+"this jail's container until") {
+	if !strings.Contains(printed, keeperLineHolding+"this jail's container running until") {
 		t.Errorf("a sealed launch's keeper line does not say it holds the container alone:\n%s", printed)
 	}
 	if _, err := os.Stat(hostServiceSocketsDir(cname, false)); !os.IsNotExist(err) {
@@ -479,7 +479,7 @@ func TestTheSealFixtureCrossesUnsealed(t *testing.T) {
 	argv, ws, home, printed := sealedLaunch(t, false)
 	// The keeper's host services: unsealed, the plan names the claude pack's broker, so a sealed
 	// plan's naming none is the seal's doing.
-	if !strings.Contains(printed, keeperLineHolding+"this jail's host services (") ||
+	if !strings.Contains(printed, keeperLineHolding+"this jail and its host services (") ||
 		!strings.Contains(printed, "the claude-oauth-broker service") {
 		t.Errorf("the unsealed fixture's keeper holds no host service, so that site is unexercised:\n%s", printed)
 	}

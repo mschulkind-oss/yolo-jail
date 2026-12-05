@@ -50,7 +50,7 @@ func TestAKeeperMovesIntoAScopeOfItsOwnFirst(t *testing.T) {
 	f.jail.mu.Lock()
 	calls := append([]string(nil), f.jail.calls...)
 	f.jail.mu.Unlock()
-	wantScope, wantLine := unit, "keeper: moved into the systemd user scope "+unit
+	wantScope, wantLine := unit, "The background yolo process moved into the systemd user scope "+unit+"."
 	if goruntime.GOOS == "linux" {
 		if len(calls) == 0 || !strings.HasPrefix(calls[0], "/usr/bin/busctl --user call org.freedesktop.systemd1") ||
 			!strings.Contains(calls[0], "StartTransientUnit") || !strings.Contains(calls[0], unit) ||
@@ -59,7 +59,7 @@ func TestAKeeperMovesIntoAScopeOfItsOwnFirst(t *testing.T) {
 		}
 	} else {
 		wantScope = ""
-		wantLine = "keeper: no systemd on this platform, so it runs in a session of its own and no scope of its own"
+		wantLine = "The background yolo process runs in a session of its own and no scope of its own, because this platform has no systemd."
 		for _, c := range calls {
 			if strings.Contains(c, "busctl") || strings.Contains(c, "StartTransientUnit") {
 				t.Errorf("the keeper tried a systemd scope move on %s, which has no systemd: %q", goruntime.GOOS, c)
@@ -180,7 +180,7 @@ func TestAnArrivalSaysWhyItWaitsForThePreviousKeeper(t *testing.T) {
 		t.Error("the arrival waited holding the launch lock")
 	}
 	if !strings.Contains(out.String(), "The previous jail of this workspace ("+cname+") is still shutting down") ||
-		!strings.Contains(out.String(), "its keeper (pid 4242)") {
+		!strings.Contains(out.String(), "(pid 4242)") {
 		t.Errorf("the arrival did not say what it waits for:\n%s", out.String())
 	}
 }

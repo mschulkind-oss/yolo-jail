@@ -222,7 +222,7 @@ func TestAKeeperRefusesANameAnotherKeeperHolds(t *testing.T) {
 	if rc := f.wait(); rc != 1 {
 		t.Errorf("the keeper exited %d, want 1", rc)
 	}
-	if !strings.Contains(f.errOut.String(), "Refusing to start this jail's keeper") {
+	if !strings.Contains(f.errOut.String(), "Refusing to start the jail: the previous jail named") {
 		t.Errorf("the refusal did not say why:\n%s", f.errOut.String())
 	}
 	if strings.Contains(strings.Join(f.jail.calls, "\n"), "podman run") {
@@ -327,7 +327,7 @@ func TestAStoppedContainerItsRemovalLeftBehindIsRemovedAtOnce(t *testing.T) {
 	if _, ok := readOwnerPID(f.cname); ok {
 		t.Error("the keeper left the owner-PID file, so the jail reads as unkept though its container is gone")
 	}
-	if log := f.keeperLog(); !strings.Contains(log, "removed the stopped container") {
+	if log := f.keeperLog(); !strings.Contains(log, "Removed the stopped container") {
 		t.Errorf("the keeper's log does not say it removed the leftover:\n%s", log)
 	}
 }
@@ -357,8 +357,8 @@ func TestAKeeperThatGivesUpOnAJailNamesWhatItSaw(t *testing.T) {
 	f.wait()
 	log := f.keeperLog()
 	for _, want := range []string{
-		"what it saw of " + f.cname + " over 3 probes: 3x [running=abc123(known=true) existing=abc123(known=true)]",
-		"the commands it ran: stop: rc=0; rm --force: not run",
+		"What yolo saw of " + f.cname + " over 3 probes: 3x [running=abc123(known=true) existing=abc123(known=true)]",
+		"The commands yolo ran were: stop: rc=0, and rm --force: not run",
 	} {
 		if !strings.Contains(log, want) {
 			t.Errorf("the keeper's log lacks %q:\n%s", want, log)

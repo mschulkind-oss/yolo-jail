@@ -72,6 +72,11 @@ type homeSkeleton struct {
 // is what makes the name unique; the stamp only orders it.
 const homeSkeletonTimeLayout = "20060102T150405Z"
 
+// homeFolderFatal is the error for a failure that stops the launch before any entry is made;
+// its arguments are the folder and the cause.
+const homeFolderStep = ". Check that the disk has space and that you own ~/.local/share/yolo-jail, then launch again"
+const homeFolderFatal = "yolo could not prepare the jail's home folder at %s: %w"
+
 // buildHomeSkeleton creates a NEW skeleton directory under root and fills it from this
 // launch's selected packs, its config and its resolved host_files entries.
 //
@@ -88,23 +93,23 @@ const homeSkeletonTimeLayout = "20060102T150405Z"
 func buildHomeSkeleton(root string, packs []*packload.Pack, cfg *jsonx.OrderedMap,
 	hostFiles []config.HostFileEntry, trees map[string]string) (homeSkeleton, error) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
-		return homeSkeleton{}, fmt.Errorf("cannot create the jail's home skeleton root %s: %w", root, err)
+		return homeSkeleton{}, fmt.Errorf(homeFolderFatal+homeFolderStep, root, err)
 	}
 	dir, err := os.MkdirTemp(root, time.Now().UTC().Format(homeSkeletonTimeLayout)+"-")
 	if err != nil {
-		return homeSkeleton{}, fmt.Errorf("cannot create a home skeleton under %s: %w", root, err)
+		return homeSkeleton{}, fmt.Errorf(homeFolderFatal+homeFolderStep, root, err)
 	}
 	// A FATAL FAILURE TAKES ITS PARTIAL DIRECTORY WITH IT. The launch refuses, so no
 	// container ever binds this directory, and nothing else knows its name: left behind it
 	// is one more skeleton for the reaper, from a launch that never ran.
 	fail := func(err error) (homeSkeleton, error) {
 		_ = os.RemoveAll(dir)
-		return homeSkeleton{}, err
+		return homeSkeleton{}, fmt.Errorf("%w"+homeFolderStep, err)
 	}
 	// os.MkdirTemp creates 0700. The shared base this replaces was 0755, and /home/agent's
 	// mode is what the jail's own tools see, so it stays what it was.
 	if err := os.Chmod(dir, 0o755); err != nil {
-		return fail(fmt.Errorf("cannot set the mode of the home skeleton %s: %w", dir, err))
+		return fail(fmt.Errorf(homeFolderFatal, dir, err))
 	}
 	b := skeletonBuilder{dir: dir, asked: &[]string{}}
 
@@ -138,7 +143,7 @@ func buildHomeSkeleton(root string, packs []*packload.Pack, cfg *jsonx.OrderedMa
 	sk := homeSkeleton{dir: dir}
 	warn := func(err error) {
 		if err != nil {
-			sk.warnings = append(sk.warnings, err.Error())
+			sk.warnings = append(sk.warnings, err.Error()+". The jail starts, but anything the config puts at that path is missing")
 		}
 	}
 	// writable_home_dirs: a rw bind of <wsState>/writable-home/<rel> nests inside the :ro
@@ -283,7 +288,7 @@ func (b skeletonBuilder) path(rel string) (string, error) {
 	clean := filepath.Clean(filepath.FromSlash(rel))
 	if rel == "" || filepath.IsAbs(clean) || clean == "." || clean == ".." ||
 		strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("home skeleton: refusing %q, which is not a path inside the home", rel)
+		return "", fmt.Errorf("yolo could not prepare %q in the jail, because it is not a path inside the jail's home folder", rel)
 	}
 	return filepath.Join(b.dir, clean), nil
 }
@@ -295,7 +300,7 @@ func (b skeletonBuilder) mkdir(rel string) error {
 		return err
 	}
 	if err := os.MkdirAll(p, 0o755); err != nil {
-		return fmt.Errorf("home skeleton: cannot create the mountpoint %s: %w", p, err)
+		return fmt.Errorf("yolo could not create %s in the jail's home folder (%w)", p, err)
 	}
 	return nil
 }
@@ -313,15 +318,15 @@ func (b skeletonBuilder) touch(rel string) error {
 		if info.Mode().IsRegular() {
 			return nil
 		}
-		return fmt.Errorf("home skeleton: cannot create the file mountpoint %s: a %s is already there",
+		return fmt.Errorf("yolo could not create the file %s in the jail's home folder, because a %s is already there",
 			p, entryKind(info))
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return fmt.Errorf("home skeleton: cannot create the parent of the mountpoint %s: %w", p, err)
+		return fmt.Errorf("yolo could not create the folder that holds %s in the jail's home folder (%w)", p, err)
 	}
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
-		return fmt.Errorf("home skeleton: cannot create the mountpoint %s: %w", p, err)
+		return fmt.Errorf("yolo could not create %s in the jail's home folder (%w)", p, err)
 	}
 	return f.Close()
 }
@@ -347,13 +352,13 @@ func (b skeletonBuilder) symlink(rel, target string) error {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return fmt.Errorf("home skeleton: cannot create the parent of the link %s: %w", p, err)
+		return fmt.Errorf("yolo could not create the folder that holds the link %s in the jail's home folder (%w)", p, err)
 	}
 	if err := os.Symlink(target, p); err != nil {
 		if cur, rerr := os.Readlink(p); rerr == nil && cur == target {
 			return nil
 		}
-		return fmt.Errorf("home skeleton: cannot create the link %s -> %s: %w", p, target, err)
+		return fmt.Errorf("yolo could not create the link %s -> %s in the jail's home folder (%w)", p, target, err)
 	}
 	return nil
 }

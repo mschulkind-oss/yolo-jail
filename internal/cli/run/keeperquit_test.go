@@ -39,7 +39,7 @@ func TestTheLastSessionsQuitStreamsItsKeepersTeardown(t *testing.T) {
 		f, _ := openSessionLock(cname)
 		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
 		time.Sleep(100 * time.Millisecond)
-		_, _ = logF.WriteString("12:00:00.000 keeper: done\n")
+		_, _ = logF.WriteString("12:00:00.000 The background yolo process is done.\n")
 		_ = logF.Close()
 		_ = f.Close()
 		releaseLock(live)
@@ -54,7 +54,7 @@ func TestTheLastSessionsQuitStreamsItsKeepersTeardown(t *testing.T) {
 	if rc := o.endSession(cname, "podman", 0, time.Now(), 0, true); rc != 0 {
 		t.Errorf("rc %d", rc)
 	}
-	if !strings.Contains(errBuf.String(), "keeper: done") {
+	if !strings.Contains(errBuf.String(), "The background yolo process is done.") {
 		t.Errorf("the last quit did not stream the teardown:\n%s", errBuf.String())
 	}
 	if probeKeeper(cname) != keeperGone {
@@ -91,7 +91,7 @@ func TestALastQuitTheKeeperOvertakesStillStreamsItsTeardown(t *testing.T) {
 		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
 		close(held)
 		time.Sleep(100 * time.Millisecond)
-		_, _ = logF.WriteString("12:00:00.000 keeper: done\n")
+		_, _ = logF.WriteString("12:00:00.000 The background yolo process is done.\n")
 		_ = logF.Close()
 		_ = f.Close()
 		releaseLock(live)
@@ -124,7 +124,7 @@ func TestALastQuitTheKeeperOvertakesStillStreamsItsTeardown(t *testing.T) {
 	if !overtaken {
 		t.Fatal("the probe never made its exclusive take, so the keeper never overtook it")
 	}
-	if strings.Contains(errBuf.String(), "stays up for") || !strings.Contains(errBuf.String(), "keeper: done") {
+	if strings.Contains(errBuf.String(), "stays up for") || !strings.Contains(errBuf.String(), "The background yolo process is done.") {
 		t.Errorf("a last quit the keeper overtook must stream the teardown, not say others remain:\n%s",
 			errBuf.String())
 	}
@@ -220,13 +220,13 @@ func TestTheLastSessionOfAnUnkeptJailReapsIt(t *testing.T) {
 	if !stopped {
 		t.Error("the unkept jail's last session did not stop it")
 	}
-	if !strings.Contains(errBuf.String(), "This jail's keeper is gone, and this was its last session") {
+	if !strings.Contains(errBuf.String(), "The yolo process that kept this jail running has exited, and this was its last session") {
 		t.Errorf("the reap did not say so:\n%s", errBuf.String())
 	}
 	if _, ok := readKeeperRecord(cname); ok {
 		t.Error("the reap left the dead keeper's start record")
 	}
-	if rec, _ := readJailStop(cname); !strings.Contains(rec.Reason, "its keeper (pid 999999) was gone") {
+	if rec, _ := readJailStop(cname); !strings.Contains(rec.Reason, "(pid 999999) had exited") {
 		t.Errorf("the reap recorded %q", rec.Reason)
 	}
 	if probeKeeper(cname) != keeperGone || sessionLockHeld(t, cname) {

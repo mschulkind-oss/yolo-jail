@@ -135,11 +135,8 @@ func (o *Options) preflightBuilderNeeds(r *reporter, repoRoot string, extraPacka
 	// can't reproduce that here — report the container-builder reality (runtime
 	// must be up) and skip the doomed local build. WARN, not FAIL: `yolo` itself
 	// will build fine when the runtime is up.
-	r.warn("A package must be built from source"+named+" — `yolo` will offload it to a container builder",
-		"`yolo check` can't run that Linux build locally, but a normal `yolo` run "+
-			"handles it automatically: it offloads the build to an on-demand "+
-			"container builder on your active runtime (podman/Apple Container), "+
-			"then tears it down.  Just make sure the runtime is up "+
-			"(`podman machine start` or `container system start`) and run `yolo`.")
+	r.warn("A package must be built from source"+named+", and yolo check cannot build it here",
+		"A normal `yolo` launch builds it in a temporary container. Start your container runtime "+
+			"(`podman machine start` or `container system start`), then run `yolo`.")
 	return false
 }

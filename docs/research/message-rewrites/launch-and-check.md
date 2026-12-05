@@ -2,6 +2,25 @@
 
 Scope: `internal/cli/run` and `internal/cli/check` (non-test `.go` files). Messages read: about 1,270 (approximate: about 800 print sites in `run`, about 300 `fmt.Errorf`/`errors.New` strings in `run`, and about 330 graded findings in `check`). Rewrites proposed: about 95 (approximate: 70 individual entries, plus 12 patterns that cover about 145 more sites). A second pass read about 140 error strings in eight `run` files, and about 30 texts defined in other packages that the launch or `yolo check` prints.
 
+## Sweep status
+
+Applied in `internal/cli/run` and `internal/cli/check` against the rules in
+[the message-shape section](../../reference/plain-language-principle.md#message-shape): every
+pattern (P1–P11) and every entry under "Every launch", "Launch refusals", "Launch notices and
+warnings", "yolo check" and "Launch errors from packs, home setup and inherited config".
+Where the rewrite changed a fact a test pinned (the sentence, not the command or path), the test
+now asserts the fact. Not applied here, by entry:
+
+- **P12 (repository paths).** The paths are gone from this scope's strings. The published-URL
+  form waits on a published page for each topic, as the entry says.
+- **Resource group selected, Resource group finding, Resource group I/O plan lines.** Inapplicable:
+  the launch and `yolo check` now place a jail in a resource group, so the "placement
+  unsupported/unknown" text these entries rewrite no longer exists.
+- **"Text from other packages" (active provider set, retired loopholes folder, workspace loophole
+  switch, update notice, setup notices, host service diagnostics, Podman Machine shared folders).**
+  These strings are defined outside `run` and `check`, so the sweep of their owning package
+  applies them ([config](config.md), [packs](packs.md), [brokers and the rest](brokers-macos-rest.md)).
+
 ## Patterns
 
 ### P1. The word "keeper" reaches the terminal on every launch

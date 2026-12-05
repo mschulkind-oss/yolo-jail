@@ -176,7 +176,7 @@ func (o *Options) notePatchedTrees(packs []*packload.Pack) []packload.Fork {
 		return nil
 	}
 	out := o.pr(o.Stderr)
-	out.print("[dim]Patched extensions this launch:[/dim]")
+	out.print("[dim]This launch uses these patched extensions:[/dim]")
 	for _, f := range trees {
 		line, warn := patchedTreeLine(f)
 		line = richtext.Escape(line)

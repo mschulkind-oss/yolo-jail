@@ -168,7 +168,7 @@ func TestADeathBetweenTheReadyFrameAndTheFirstSessionIsNamedOnceByItsQuit(t *tes
 	// relay already printed to the process's own stderr. Either one in the launch's own output is
 	// an offset ahead of the frame: the keeper's ready line logged after its frame, or the launch
 	// asking for the offset before its relay read the frame.
-	for _, before := range []string{"holds " + cname + " until its last session leaves", "a boot line"} {
+	for _, before := range []string{"keeps " + cname + " running until its last session quits", "a boot line"} {
 		if strings.Contains(printed, before) {
 			t.Errorf("the first session's quit replayed %q, which the keeper logged before its ready frame "+
 				"(rc %d):\n%s", before, rc, printed)

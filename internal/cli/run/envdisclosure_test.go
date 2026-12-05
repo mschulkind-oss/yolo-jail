@@ -50,7 +50,7 @@ func TestLaunchBannerQualifiesAGatedEnvVariable(t *testing.T) {
 
 	// The caller token stays the TOKEN, never the value: the banner is a launch's stderr, teed
 	// to launch.log, and the value is a credential scoped to the selecting agents' files.
-	const want = "Pack environment this launch:\n" +
+	const want = "Your packs set up the following for this launch:\n" +
 		"  aws-auth: SETS an environment variable inside the jail: " +
 		"AWS_CONTAINER_AUTHORIZATION_TOKEN={caller_token} " +
 		"when the selected provider's platform is \"aws-bedrock\"  [env]\n" +
@@ -76,7 +76,7 @@ func TestLaunchBannerKeepsAnUngatedEnvVariableBare(t *testing.T) {
 	o.Stdout = discardBuf()
 	o.notePackHostAccess([]*packload.Pack{p}, nil, nil)
 
-	const want = "Pack environment this launch:\n" +
+	const want = "Your packs set up the following for this launch:\n" +
 		"  widget: SETS an environment variable inside the jail: WIDGET_PLAIN=1  [env]\n" +
 		"  widget: SETS an environment variable inside the jail: WIDGET_POINTER=x " +
 		"when profile \"gate\" is active  [env]\n"

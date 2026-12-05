@@ -309,13 +309,12 @@ func (o *Options) noteUnstartedProfileDaemons() {
 			}
 			why = append(why, "no agent's selected profile is "+strings.Join(quoted, " or "))
 		}
-		remedy := "select a provider it serves"
+		remedy := "select a profile it serves"
 		if names := o.unstartedDaemonProfiles[d.Name]; len(names) > 0 {
-			remedy = "select one (`-p <agent>=" + names[0] + "`)"
+			remedy = "select a profile it serves (`-p <agent>=" + names[0] + "`)"
 		}
-		o.pr(o.Stderr).print("[dim]Not started: the " + d.Name + " jail daemon, because " +
-			strings.Join(why, ", and ") + ", which it serves; " + remedy + " to start it " +
-			"(providers.md OQ-CN7).[/dim]")
+		o.pr(o.Stderr).print("[dim]yolo did not start the " + d.Name + " service, because " +
+			strings.Join(why, ", and ") + ". To start it, " + remedy + ".[/dim]")
 	}
 }
 
@@ -326,10 +325,9 @@ func (o *Options) noteUnstartedProfileDaemons() {
 // selected for its service is not the one that runs. Silent when no name is declared twice.
 func (o *Options) noteShadowedServices() {
 	for _, s := range o.shadowedServices {
-		o.pr(o.Stderr).print(fmt.Sprintf("[yellow]Service %q: pack %s's declaration is shadowed "+
-			"by pack %s's, the later in the pack order, so this launch uses only pack %s's "+
-			"(its jail daemon and its endpoint). Rename one service to keep both; "+
-			"`yolo pack footprint` reports the pair (notch-convergence NC-D59).[/yellow]",
-			s.Name, s.Pack, s.HeldBy, s.HeldBy))
+		o.pr(o.Stderr).print(fmt.Sprintf("[yellow]Packs %s and %s both declare a service named %q. "+
+			"This launch uses only pack %s's, because it comes later in your pack list. "+
+			"To keep both, rename one of the services. `yolo pack footprint` shows the pair.[/yellow]",
+			s.Pack, s.HeldBy, s.Name, s.HeldBy))
 	}
 }

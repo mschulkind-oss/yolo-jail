@@ -365,7 +365,7 @@ func (o *Options) takeBackUnapprovedCeiling() {
 	pr := o.pr(o.Stderr)
 	cur, err := os.ReadFile(e.path)
 	if err != nil || string(cur) != string(e.after) {
-		pr.printf("[yellow]%s changed after the conversion wrote its ceiling lines, so they were left in place:[/yellow]", richtext.Escape(e.path))
+		pr.printf("[yellow]%s changed after the conversion added these lines, so yolo left them in place. They let projects ask you for these permissions:[/yellow]", richtext.Escape(e.path))
 		for _, line := range e.lines {
 			pr.printf("  %s", richtext.Escape(line))
 		}
@@ -378,7 +378,7 @@ func (o *Options) takeBackUnapprovedCeiling() {
 		mode = info.Mode().Perm()
 	}
 	if err := os.WriteFile(e.path, e.before, mode); err != nil {
-		pr.printf("[red]Could not take back the ceiling lines the conversion added to %s: %v[/red]", richtext.Escape(e.path), richtext.Escape(err.Error()))
+		pr.printf("[red]yolo could not take back the permission lines the conversion added to %s: %v[/red]", richtext.Escape(e.path), richtext.Escape(err.Error()))
 		pr.print("Remove these lines by hand if you did not mean to let projects ask for them:")
 		for _, line := range e.lines {
 			pr.printf("  %s", richtext.Escape(line))

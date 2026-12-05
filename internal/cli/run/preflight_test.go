@@ -86,7 +86,7 @@ func capabilityWorkspace(t *testing.T, body string) string {
 	return ws
 }
 
-const gotPastTheGate = "Cannot find yolo-jail repo root"
+const gotPastTheGate = "yolo cannot find its build files"
 
 // TestLaunchRefusesACapabilityNothingDeclares is the refusal itself: `web_search` is
 // required, no provider claims it and no MCP server provides it, so the launch stops and

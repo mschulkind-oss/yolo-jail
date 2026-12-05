@@ -139,7 +139,7 @@ func TestAnAcknowledgedAttachNamesAnUnstartedDaemonInTheBriefing(t *testing.T) {
 		t.Fatalf("the acknowledgment must proceed: rc=%d restarted=%v execed=%v\n%s", rc, restarted, execed, stderr)
 	}
 	body := claudeBriefingOf(t, "yolo-ws-abcd1234")
-	for _, want := range []string{skewSectionHeading, `"aws-auth" jail daemon`, "an attach starts no daemon"} {
+	for _, want := range []string{skewSectionHeading, `"aws-auth" jail daemon`, "An attach cannot start a service"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the refreshed briefing does not say %q:\n%s", want, body)
 		}

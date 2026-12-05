@@ -173,8 +173,8 @@ func TestPreflightBuilderNeeds_MacOSNoBuilder(t *testing.T) {
 	if r.warned != 1 {
 		t.Errorf("expected exactly one WARN, got %d:\n%s", r.warned, got)
 	}
-	if !strings.Contains(got, "container builder") {
-		t.Errorf("WARN should name the container builder:\n%s", got)
+	if !strings.Contains(got, "temporary container") {
+		t.Errorf("WARN should say the launch builds it in a temporary container:\n%s", got)
 	}
 	for _, dead := range []string{"yolo builder", "darwin.linux-builder", "first boot", "first-boot"} {
 		if strings.Contains(got, dead) {
@@ -231,7 +231,7 @@ func TestPreflightBuilderNeeds_MacOSWrongArchBuilder(t *testing.T) {
 		t.Errorf("wrong-arch builder must not PASS; got %d:\n%s", r.passed, out.String())
 	}
 	// It falls through to the container-builder WARN, which is the correct advice.
-	if r.warned != 1 || !strings.Contains(out.String(), "container builder") {
+	if r.warned != 1 || !strings.Contains(out.String(), "temporary container") {
 		t.Errorf("expected the container-builder WARN; warns=%d:\n%s", r.warned, out.String())
 	}
 }

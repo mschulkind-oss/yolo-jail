@@ -555,11 +555,11 @@ func (o *Options) planMacosUserCtxMounts(cfg *jsonx.OrderedMap, packs []*packloa
 // with the exact command for each `mounts` element that may be, which is every refused config
 // element whose reason is not a safety one (docs/reference/context-mounts.md#optional-mounts).
 func macosCtxRefusal(refused []macosuser.ContextRefusal) string {
-	noun := "context mount"
+	noun := "this folder from `mounts`"
 	if len(refused) != 1 {
-		noun = fmt.Sprintf("%d context mounts", len(refused))
+		noun = fmt.Sprintf("these %d folders from `mounts`", len(refused))
 	}
-	b := "[bold red]Refusing the macos-user launch: it can't deliver " + noun + ".[/bold red]\n\n"
+	b := "[bold red]yolo cannot start the macOS sandbox, because it cannot give the sandbox " + noun + ":[/bold red]\n\n"
 	var optional []string
 	for _, r := range refused {
 		why := r.Brief

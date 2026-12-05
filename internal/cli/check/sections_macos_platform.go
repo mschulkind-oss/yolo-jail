@@ -29,7 +29,7 @@ func (o *Options) sectionMacOSPlatform(r *reporter, _ *jsonx.OrderedMap) {
 			r.warn("podman: probe failed", probeNote("podman", "machine", "info"))
 		} else {
 			r.warn("Podman Machine: not configured",
-				"Create and start it:\n  "+o.podmanMachineInit()+"\n  podman machine start\n"+recheck)
+				"Create and start it:\n  "+o.podmanMachineInit()+"\n  podman machine start\n"+recheckLine)
 		}
 	}
 
@@ -213,14 +213,14 @@ func (o *Options) checkAppleContainerVmnetSubnet(r *reporter, gw string) bool {
 	if hostHasInetAddr(ifc.Stdout, gw) {
 		return false // Gateway is on a host interface — addressing agrees.
 	}
-	r.warn("Apple Container on macOS 15: vmnet subnet disagreement — containers are cut off",
+	r.warn("Apple Container on macOS 15 cannot reach its network, because the helper and vmnet disagree on the subnet",
 		"The network helper hands containers gateway "+gw+", but no host "+
 			"interface owns that address, so the helper and vmnet disagree on the "+
 			"subnet (a jail can't even reach its gateway).  Recreate the network "+
 			"coherently:\n"+
 			"  container system stop && container system start\n"+
 			"If it recurs, pin the CIDR in ~/.config/container/config.toml "+
-			"([network] subnet = \"192.168.64.1/24\").  See userguide/guides/macos.md.")
+			"([network] subnet = \"192.168.64.1/24\").  The macOS guide at https://docs.yolo-jail.mschulkind.dev has more.")
 	return true
 }
 
@@ -269,9 +269,9 @@ func (o *Options) checkAppleContainerVmnetNAT(r *reporter, gw string) {
 	case !subnetDerived:
 		note += "Verify " + subnet + " is the container subnet.  "
 	}
-	note += "See userguide/guides/macos.md."
+	note += "The macOS guide at https://docs.yolo-jail.mschulkind.dev has more."
 
-	r.warn("Apple Container on macOS 15: IP forwarding is off — containers likely have no outbound internet", note)
+	r.warn("IP forwarding is off, so Apple Container on macOS 15 probably has no outbound internet", note)
 }
 
 // defaultRouteInterface returns the host's default-route egress interface from

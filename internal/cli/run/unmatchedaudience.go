@@ -182,7 +182,7 @@ func unmatchedAudienceLine(pack string, kind packdecl.Kind, sources, agents []st
 	return fmt.Sprintf("pack %s: %s from %s is addressed to %s (its `agents` selector), and no %s "+
 		"destination in this jail declares a matching `agent`, so this launch delivers it to no "+
 		"agent. The pack that owns %s has to declare one (an `agent` beside its own `into`), or "+
-		"correct `agents` in %s's pack.json; declaring `into` is not the remedy: a contribution "+
+		"correct `agents` in %s's pack.json; declaring `into` is not the remedy: an entry "+
 		"names an audience or a destination, never both",
 		pack, kind, strings.Join(quoted, ", "), quotedAgents(agents), kind, quotedAgents(agents), pack)
 }

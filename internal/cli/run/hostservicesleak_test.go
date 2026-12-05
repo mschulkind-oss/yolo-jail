@@ -63,7 +63,7 @@ func TestARefusedFreshLaunchLeavesNoHostServicesDir(t *testing.T) {
 		t.Fatalf("Run() = %d, want 1 (the skeleton refusal)\nstdout:\n%s\nstderr:\n%s",
 			rc, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "home skeleton") {
+	if !strings.Contains(stderr.String(), "prepare the jail's home folder") {
 		t.Fatalf("the launch did not refuse at the skeleton, so this test says nothing about "+
 			"the refusal path:\nstdout:\n%s\nstderr:\n%s", stdout.String(), stderr.String())
 	}

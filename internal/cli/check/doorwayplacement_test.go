@@ -38,11 +38,9 @@ func TestCheckSaysTheLaunchRefusesADoorwayWhoseServiceThePlacementRuleRefuses(t 
 				t.Fatalf("the placement refusal of a doorway's service is not a [FAIL]:\n%s", out)
 			}
 			for _, want := range []string{
-				"loophole acme-proxy: the launch will refuse its doorway",
+				"acme-proxy: the next launch will refuse to start this host service",
 				program,
-				`The next launch refuses: the "acme-proxy" doorway forwards to this host service, ` +
-					"which the placement rule refuses to start",
-				"HS-D34",
+				`yolo will not start the "acme-proxy" host service from where its files are now`,
 				"then run `yolo check --no-build` again",
 			} {
 				if !strings.Contains(out, want) {

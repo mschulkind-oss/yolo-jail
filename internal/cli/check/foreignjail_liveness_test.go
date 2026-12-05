@@ -156,7 +156,7 @@ func TestHostServiceLivenessStillProbesWhatAnotherWorkspacesJailPublished(t *tes
 	r, out := runLiveness(t, t.TempDir(), true, foreignJailName)
 
 	for _, want := range []string{
-		"[FAIL] loophole " + brokerLoopholeName + " @ " + foreignJailName + ": broker endpoint incomplete",
+		"[FAIL] loophole " + brokerLoopholeName + " @ " + foreignJailName + ": the sign-in service's connection file is incomplete",
 		"[FAIL] loophole svc @ " + foreignJailName + ": endpoint file incomplete",
 		"[FAIL] loophole unixsvc @ " + foreignJailName + ": socket dead",
 	} {
@@ -182,7 +182,7 @@ func TestHostServiceLivenessStillFailsThisWorkspacesOwnMissingEndpoint(t *testin
 	r, out := runLiveness(t, ws, true, own, foreignJailName)
 
 	for _, want := range []string{
-		"[FAIL] loophole " + brokerLoopholeName + " @ " + own + ": broker endpoint missing",
+		"[FAIL] loophole " + brokerLoopholeName + " @ " + own + ": the sign-in service has not published its connection file",
 		"[FAIL] loophole svc @ " + own + ": no endpoint published",
 		"[FAIL] loophole unixsvc @ " + own + ": no socket",
 	} {

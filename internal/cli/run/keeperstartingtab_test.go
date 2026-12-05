@@ -251,7 +251,7 @@ func TestKeeperLifelineAfterLaunchLockReleaseContinuesForWaitingSessionAndAbando
 	// Starting tab dies after launch-lock release while other session holds the session lock.
 	_ = lifeW.Close()
 
-	awaitLogContains(t, cname, "continuing for its other sessions")
+	awaitLogContains(t, cname, "Continuing for its other sessions")
 	select {
 	case rc := <-done:
 		t.Fatalf("keeper exited %d while waiting session still held the lock", rc)
@@ -265,7 +265,7 @@ func TestKeeperLifelineAfterLaunchLockReleaseContinuesForWaitingSessionAndAbando
 	if err := os.WriteFile(readyGate, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	awaitLogContains(t, cname, "holds "+cname+" until its last session leaves")
+	awaitLogContains(t, cname, "keeps "+cname+" running until its last session quits")
 
 	jail.mu.Lock()
 	var sawAbandon bool
@@ -326,7 +326,7 @@ func TestKeeperLifelineAfterLaunchLockReleaseDrainsBeforeReadyWhenWaitingSession
 		t.Fatal("keeper never reported container running")
 	}
 	_ = lifeW.Close()
-	awaitLogContains(t, cname, "continuing for its other sessions")
+	awaitLogContains(t, cname, "Continuing for its other sessions")
 
 	// Waiting session drops its lock BEFORE readyGate is ever created.
 	other.release()

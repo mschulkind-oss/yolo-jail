@@ -243,9 +243,9 @@ func assertHostPackagesInertByDesign(t *testing.T, got string) {
 	} else {
 		t.Fatalf("declared packages at the host must still be reported:\n%s", got)
 	}
-	if !strings.Contains(section, "inert at the `host` notch by design") ||
-		!strings.Contains(section, "HP-DIR3") {
-		t.Errorf("the host's packages line must say inert by design, citing HP-DIR3:\n%s", section)
+	if !strings.Contains(section, "`packages:` lists 1 entry") ||
+		!strings.Contains(section, "`yolo host` ignores") {
+		t.Errorf("the host's packages line must say `yolo host` ignores the entries:\n%s", section)
 	}
 	for _, banned := range []string{"[WARN]", "[PASS]", "[FAIL]", "no package layer yet",
 		"nothing materializes", "A run materializes it"} {

@@ -324,7 +324,7 @@ func TestCheckAccumulatedFailEarlyExit(t *testing.T) {
 		t.Errorf("exit = %d, want 1 (accumulated fail)", exit)
 	}
 	// The repo-root fail must be present...
-	if !strings.Contains(got, "Could not resolve the yolo-jail repo root") {
+	if !strings.Contains(got, "yolo cannot find its build files") {
 		t.Errorf("expected the repo-root FAIL in output:\n%s", got)
 	}
 	// ...and the run must STOP at the Summary right after Merged Configuration —

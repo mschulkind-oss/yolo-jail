@@ -63,7 +63,7 @@ func nixSection(t *testing.T, mod func(*Options), nixPath string) string {
 // the re-check in a new terminal, where nix is on the PATH. Inside a container jail the nix is the
 // image's, so the step is a relaunch.
 func TestNixNotFoundNamesThisMachinesInstall(t *testing.T) {
-	const recheck = "then, in a new terminal: yolo check"
+	const recheck = "open a new terminal and run `yolo check` again"
 	for _, tc := range []struct {
 		name string
 		mod  func(*Options)
@@ -76,7 +76,7 @@ func TestNixNotFoundNamesThisMachinesInstall(t *testing.T) {
 			append(append([]string{}, storage.NixIntelMacCommands...), recheck)},
 		{"container jail", func(o *Options) {
 			o.Getenv = func(k string) string { return map[string]string{"YOLO_VERSION": "9.9.9-test"}[k] }
-		}, []string{"comes from the jail's image", "relaunch the jail, then: yolo check", "is a yolo bug"}},
+		}, []string{"comes from the jail's image", "relaunch the jail, then run `yolo check` again", "is a yolo bug"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := nixSection(t, tc.mod, "")
@@ -118,7 +118,7 @@ func TestANixThatWillNotStartNamesItsErrorAndTheReinstall(t *testing.T) {
 				"'/opt/my nix/bin/nix' --version",
 				tc.want,
 				storage.NixInstallerCommand,
-				"then, in a new terminal: yolo check",
+				"open a new terminal and run `yolo check` again",
 			} {
 				if !strings.Contains(got, want) {
 					t.Errorf("the finding lacks %q:\n%s", want, got)
@@ -154,13 +154,13 @@ func TestANixThatExitsNonzeroNamesItsErrorAndTheReinstall(t *testing.T) {
 	}{
 		{"with an error", func(o *Options) { o.Machine = "x86_64" }, "error: libstore is broken\n",
 			[]string{"error: libstore is broken", storage.NixUninstallManual, storage.NixInstallerCommand,
-				"then, in a new terminal: yolo check"},
+				"open a new terminal and run `yolo check` again"},
 			[]string{see, "Run it yourself"}},
 		{"silent", func(o *Options) { o.Machine = "x86_64" }, "",
 			[]string{"Run it yourself to see nix's own error", see, storage.NixInstallerCommand}, nil},
 		{"container jail", func(o *Options) {
 			o.Getenv = func(k string) string { return map[string]string{"YOLO_VERSION": "9.9.9-test"}[k] }
-		}, "error: boom\n", []string{"error: boom", "relaunch the jail, then: yolo check"},
+		}, "error: boom\n", []string{"error: boom", "relaunch the jail, then run `yolo check` again"},
 			[]string{see, "Run it yourself"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

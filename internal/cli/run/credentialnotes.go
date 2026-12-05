@@ -107,8 +107,6 @@ func (o *Options) noteMacosUserCredentialScope(channel *packChannel, launched st
 	}
 	sort.Strings(others)
 	out := o.pr(o.Stderr)
-	out.print("[dim]Credential scope on macos-user: this invocation starts " + launched +
-		", whose own scoped values ride the sandbox session; " + strings.Join(others, ", ") +
-		" started inside it read theirs from their own env files " +
-		"(providers.md OQ-CN9).[/dim]")
+	out.print("[dim]This launch starts " + launched + " with its credentials. If you start " +
+		strings.Join(others, ", ") + " inside the sandbox, it reads its credentials from its own env file.[/dim]")
 }

@@ -481,7 +481,7 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 		r.fail("pack files collision", c+"\n"+keepOneNote())
 	}
 	for _, s := range run.PackFilesShadowedSurfaces(loaded) {
-		r.fail("pack files shadows a config surface", s)
+		r.fail("a pack's files cover another pack's settings file", s)
 	}
 
 	// A `files` tree landing in a slot whose `expects` it misses, over the same selected set. A
@@ -727,7 +727,7 @@ const launchPredictionNote = "Change what it names, in your config (`yolo config
 
 // modelListFixNote follows a `models` contribution that could not do what it says. The pack's
 // author can fix it; for a pack that ships with yolo that is the maintainers.
-var modelListFixNote = "Fix the `models` contribution of the pack it names, if the pack is yours " +
+var modelListFixNote = "Fix the `models` list of the pack it names, if the pack is yours " +
 	"(`yolo pack --help`), " + recheck + "\n" + yoloBugNote("The same problem in a pack that ships with yolo")
 
 // launchWouldRepair reports which store miss a resolution failure is when the next HOST

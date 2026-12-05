@@ -107,8 +107,8 @@ func TestHostDoorwaysStartRefusesWhenThePlacementRuleRefusesTheDoorwaysService(t
 			t.Errorf("the launch's output must say %q:\n%s", want, output)
 		}
 	}
-	for _, want := range []string{`"doorway-placed" doorway`, "placement rule", "not opened",
-		"Move the pack's files out of that tree"} {
+	for _, want := range []string{`"doorway-placed" service`, "yolo did not start",
+		"Move the pack's files out of that folder"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal must say %q: %v", want, err)
 		}

@@ -133,7 +133,7 @@ func TestALaunchRunsTheTreeArmAndMountsItsCopy(t *testing.T) {
 	if d.Into != treeInto || d.Build != "e1" || d.Stop || d.Owner != "agentpack" {
 		t.Errorf("the jail is handed %+v", d)
 	}
-	if !strings.Contains(printed, "Patched extensions this launch:") || !strings.Contains(printed, "extension "+treeKey) {
+	if !strings.Contains(printed, "This launch uses these patched extensions:") || !strings.Contains(printed, "extension "+treeKey) {
 		t.Errorf("the launch does not name its patched extension:\n%s", printed)
 	}
 }
@@ -184,7 +184,7 @@ func TestACaptureJailRunsNoTreeArm(t *testing.T) {
 		o.CapturesDir = func() string { return "" }
 		o.BuildTrees = func(TreeBuildRequest) map[string]TreeDelivery { called = true; return nil }
 	})
-	if called || patchedTreesInArgv(t, argv) != nil || strings.Contains(printed, "Patched extensions this launch") {
+	if called || patchedTreesInArgv(t, argv) != nil || strings.Contains(printed, "This launch uses these patched extensions") {
 		t.Errorf("a capture jail ran the tree arm (called %v) or said its block:\n%s", called, printed)
 	}
 }

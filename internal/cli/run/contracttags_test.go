@@ -382,7 +382,7 @@ func TestAttachSkewAcknowledgedProceedsWithoutDelivery(t *testing.T) {
 	}
 	out := s.stderr.String()
 	for _, want := range []string{AllowAttachSkewEnv, "agent-env-files", "claude (profile zai): ",
-		"ZAI_API_KEY", "delivers nothing"} {
+		"ZAI_API_KEY", "gets none of its provider or profile settings"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the disclosure must name %q:\n%s", want, out)
 		}

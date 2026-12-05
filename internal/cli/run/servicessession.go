@@ -254,8 +254,8 @@ func (o *Options) collectDeadServicesSessions(base string) {
 		}
 		retireFrontSockets(frontShortHash(dir))
 		if err := os.RemoveAll(dir); err != nil {
-			o.pr(o.Stderr).printf("[yellow]Warning: could not remove the host-services dir %s "+
-				"of a macos-user session that has ended (%v).[/yellow]", dir, err)
+			o.pr(o.Stderr).printf("[yellow]Warning: yolo could not remove the host services folder %s "+
+				"of a macOS sandbox session that has ended (%v). You can delete it.[/yellow]", dir, err)
 		}
 		_ = lock.Close()
 	}
@@ -271,6 +271,7 @@ func servicesSessionPlanDir(cname string, isMacOS bool) string {
 
 // servicesSessionFailure is the warning a launch prints when its session dir cannot be made.
 func servicesSessionFailure(err error) string {
-	return fmt.Sprintf("[yellow]Warning: could not create this session's host-services dir "+
-		"(%v); no host service starts for it, so the sandbox cannot reach any.[/yellow]", err)
+	return fmt.Sprintf("[yellow]Warning: yolo could not create a folder for this session's host services "+
+		"(%v), so none of them start. Features such as Claude login refresh will not work in this session. "+
+		"Check that you can write to the folder's parent, then launch again.[/yellow]", err)
 }

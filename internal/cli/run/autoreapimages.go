@@ -58,6 +58,6 @@ func (o *Options) autoReapOldImages(rt string, guard prune.Guard) {
 			"This should not happen on a launch that is starting a container: the same "+
 			"runtime answered the image load a moment ago.", declined)
 	case ran && len(removed) > 0:
-		o.housekeepingNote("images: reclaimed %d stale yolo-jail image(s) (OQ-DF3)", len(removed))
+		o.housekeepingNote("images: reclaimed %d stale yolo-jail image(s)", len(removed))
 	}
 }

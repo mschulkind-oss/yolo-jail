@@ -86,7 +86,7 @@ func TestIOPriorityCheckGradesTheDiskTable(t *testing.T) {
 		{"kyber through LUKS", iopriotest.Kyber(t, ioWS), "idle",
 			[]string{`[WARN] resources.io.priority "idle" does nothing on nvme0n1 (scheduler kyber), the disk under ` + ioWS,
 				"switch nvme0n1's scheduler to bfq", "echo bfq | sudo tee /sys/block/nvme0n1/queue/scheduler",
-				`KERNEL=="nvme0n1", ATTR{queue/scheduler}="bfq"`, "then: yolo check"}, []string{"Or declare"}},
+				`KERNEL=="nvme0n1", ATTR{queue/scheduler}="bfq"`, "`yolo check` again"}, []string{"Or declare"}},
 		{"none", iopriotest.Scheduler(t, ioWS, "none"), "low",
 			[]string{`[WARN] resources.io.priority "low" does nothing on sda (scheduler none)`}, nil},
 		{"bfq under LUKS", iopriotest.New(t).Mount(ioWS, "btrfs", "/dev/mapper/root").
@@ -151,7 +151,7 @@ func TestIOPriorityCheckOnMacOSHosts(t *testing.T) {
 		if !strings.Contains(got, "[WARN] "+tc.want) {
 			t.Errorf("%s: report\n%s\nwant %q", tc.rt, got, tc.want)
 		}
-		if !strings.Contains(got, "remove resources.io.priority to silence this, then: yolo check") {
+		if !strings.Contains(got, "remove resources.io.priority to silence this, then run `yolo check` again") {
 			t.Errorf("%s: the warning names no next step:\n%s", tc.rt, got)
 		}
 	}

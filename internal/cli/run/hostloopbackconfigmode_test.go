@@ -252,7 +252,7 @@ func TestTheModeWarningsNameWhatChoseIt(t *testing.T) {
 	}{{
 		name: "a typed explicit mode is named as the flag",
 		rt:   "podman", flagMode: "none", configMode: "bridge",
-		want:    []string{"Warning: --network none was given, so yolo is not requesting"},
+		want:    []string{"Warning: --network none was given, so yolo did not connect the jail"},
 		notWant: []string{"network.mode is set to"},
 	}}
 

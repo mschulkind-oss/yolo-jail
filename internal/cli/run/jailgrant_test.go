@@ -612,9 +612,8 @@ func TestAnAttachSaysWhenItsProfileDeliversAKeyTheGrantDidNotName(t *testing.T) 
 	out := stderr.String()
 	for _, want := range []string{
 		"Credential grant (this jail was launched with --with-credentials cerebras)",
-		"  and beyond the grant: claude's zai profile, selected by this entry, delivers ZAI_API_KEY into " +
-			"claude's own env file, which every process of this jail can read",
-		"OQ-ES5 (attach -p)",
+		"Also: the zai profile you chose for claude puts ZAI_API_KEY into claude's env file, " +
+			"which every process in this jail can read",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the attach's grant disclosure must say %q:\n%s", want, out)

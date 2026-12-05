@@ -113,7 +113,7 @@ func TestAttachRefusesUnknownSelectedKeeperBeforeAgentExec(t *testing.T) {
 			if restarted || execed != tc.enter || (rc == 0) != tc.enter {
 				t.Fatalf("rc=%d restarted=%v execed=%v, enter=%v: %s", rc, restarted, execed, tc.enter, stderr.String())
 			}
-			if !tc.enter && (!strings.Contains(stderr.String(), "selected MCP teardown requirement") || !strings.Contains(stderr.String(), "yolo stop")) {
+			if !tc.enter && (!strings.Contains(stderr.String(), "final save") || !strings.Contains(stderr.String(), "yolo stop")) {
 				t.Fatalf("missing recovery advice: %s", stderr.String())
 			}
 		})
@@ -270,7 +270,7 @@ func TestAttachRejectsStaleKnownOffRecordBeforeExecAndRecordsRefusal(t *testing.
 	o.armLaunchRecord()
 	rc, restarted, execed := attachToExec(t, o, cfg, nil, channel)
 	o.recordLaunchExit(rc)
-	if rc == 0 || restarted || execed || !strings.Contains(stderr.String(), "selected MCP teardown") {
+	if rc == 0 || restarted || execed || !strings.Contains(stderr.String(), "final save") {
 		t.Fatalf("stale known-off attach rc=%d restarted=%v execed=%v: %s", rc, restarted, execed, stderr.String())
 	}
 	line := launchLines(t)
@@ -330,7 +330,7 @@ func TestCurrentSelectedKeeperMissingOutcomeGenerationRefusesBeforeAttach(t *tes
 	rc, restarted, execed := attachToExec(t, o, cfg, nil, channel)
 	o.recordLaunchExit(rc)
 	if rc != 1 || restarted || execed || o.mcpTeardownID != "" || o.mcpOutcomeReader != nil ||
-		!strings.Contains(stderr.String(), "cannot register a selected MCP teardown reader") ||
+		!strings.Contains(stderr.String(), "cannot register a reader for the selected MCP shutdown") ||
 		strings.Contains(stderr.String(), "Attaching to existing jail") {
 		t.Fatalf("selected generation refusal failed: rc=%d restarted=%v execed=%v: %s", rc, restarted, execed, stderr.String())
 	}

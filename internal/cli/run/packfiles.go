@@ -293,7 +293,7 @@ func planPackFilesMounts(packs []*packload.Pack, trees map[string]string, agents
 			sort.Strings(dirPacks)
 			sort.Strings(filePacks)
 			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf(
-				"pack %s claims ~/%s as a directory, and pack %s claims it as a file — cannot merge directory and file at the same destination",
+				"Pack %s puts a directory at ~/%s, and pack %s puts a file at the same path, so yolo cannot start this jail. Remove one of them with `yolo pack remove <name>`, or ask its author to rename the file.",
 				strings.Join(dirPacks, " and "), dest, strings.Join(filePacks, " and ")))
 		}
 	}
@@ -363,11 +363,11 @@ func planPackFilesMounts(packs []*packload.Pack, trees map[string]string, agents
 				p2 := unassignedByDest[d2][0].target.Pack
 				if p1 == p2 {
 					plan.Conflicts = append(plan.Conflicts, fmt.Sprintf(
-						"pack %s claims ~/%s as a file and ~/%s, inside it — cannot nest inside a file",
+						"Pack %s puts a file at ~/%s and another file inside that path (~/%s), so yolo cannot start this jail. Ask its author to move one of the files.",
 						p1, d1, d2))
 				} else {
 					plan.Conflicts = append(plan.Conflicts, fmt.Sprintf(
-						"pack %s claims ~/%s as a file, and pack %s claims ~/%s, inside it — cannot nest inside a file",
+						"Pack %s puts a file at ~/%s, and pack %s puts another file inside that path (~/%s), so yolo cannot start this jail. Remove one of them with `yolo pack remove <name>`, or ask its author to move the file.",
 						p1, d1, p2, d2))
 				}
 			}
@@ -398,11 +398,11 @@ func planPackFilesMounts(packs []*packload.Pack, trees map[string]string, agents
 				hasDiff = true
 				if first.target.Pack == other.target.Pack {
 					plan.Conflicts = append(plan.Conflicts, fmt.Sprintf(
-						"pack %s delivers different content for ~/%s across multiple contributions — give them different file names, or drop one",
+						"Pack %s puts two different files at ~/%s, so yolo cannot start this jail. Ask its author to give them different names.",
 						first.target.Pack, d))
 				} else {
 					plan.Conflicts = append(plan.Conflicts, fmt.Sprintf(
-						"pack %s and pack %s both deliver different content for ~/%s — give them different file names, or drop one",
+						"Packs %s and %s both put a different file at ~/%s, so yolo cannot start this jail. Remove one of them with `yolo pack remove <name>`, or ask its author to rename the file.",
 						first.target.Pack, other.target.Pack, d))
 				}
 			}
@@ -443,11 +443,11 @@ func planPackFilesMounts(packs []*packload.Pack, trees map[string]string, agents
 					if strings.HasPrefix(it2.dest, prefix) {
 						if it1.target.Pack == it2.target.Pack {
 							plan.Conflicts = append(plan.Conflicts, fmt.Sprintf(
-								"pack %s claims ~/%s as a file and ~/%s, inside it — cannot nest inside a file",
+								"Pack %s puts a file at ~/%s and another file inside that path (~/%s), so yolo cannot start this jail. Ask its author to move one of the files.",
 								it1.target.Pack, it1.dest, it2.dest))
 						} else {
 							plan.Conflicts = append(plan.Conflicts, fmt.Sprintf(
-								"pack %s claims ~/%s as a file, and pack %s claims ~/%s, inside it — cannot nest inside a file",
+								"Pack %s puts a file at ~/%s, and pack %s puts another file inside that path (~/%s), so yolo cannot start this jail. Remove one of them with `yolo pack remove <name>`, or ask its author to move the file.",
 								it1.target.Pack, it1.dest, it2.target.Pack, it2.dest))
 						}
 					}
@@ -526,11 +526,11 @@ func planPackFilesMounts(packs []*packload.Pack, trees map[string]string, agents
 					p2 := fileContribs[f2][0].pack
 					if p1 == p2 {
 						plan.Conflicts = append(plan.Conflicts, fmt.Sprintf(
-							"pack %s claims ~/%s/%s as a file and ~/%s/%s, inside it — cannot nest inside a file",
+							"Pack %s puts a file at ~/%s/%s and another file inside that path (~/%s/%s), so yolo cannot start this jail. Ask its author to move one of the files.",
 							p1, root, f1, root, f2))
 					} else {
 						plan.Conflicts = append(plan.Conflicts, fmt.Sprintf(
-							"pack %s claims ~/%s/%s as a file, and pack %s claims ~/%s/%s, inside it — cannot nest inside a file",
+							"Pack %s puts a file at ~/%s/%s, and pack %s puts another file inside that path (~/%s/%s), so yolo cannot start this jail. Remove one of them with `yolo pack remove <name>`, or ask its author to move the file.",
 							p1, root, f1, p2, root, f2))
 					}
 				}
@@ -551,11 +551,11 @@ func planPackFilesMounts(packs []*packload.Pack, trees map[string]string, agents
 					fullRel := filepath.ToSlash(filepath.Join(root, rf))
 					if first.pack == other.pack {
 						plan.Conflicts = append(plan.Conflicts, fmt.Sprintf(
-							"pack %s delivers different content for ~/%s across multiple contributions — give them different file names, or drop one",
+							"Pack %s puts two different files at ~/%s, so yolo cannot start this jail. Ask its author to give them different names.",
 							first.pack, fullRel))
 					} else {
 						plan.Conflicts = append(plan.Conflicts, fmt.Sprintf(
-							"pack %s and pack %s both deliver different content for ~/%s — give them different file names, or drop one",
+							"Packs %s and %s both put a different file at ~/%s, so yolo cannot start this jail. Remove one of them with `yolo pack remove <name>`, or ask its author to rename the file.",
 							first.pack, other.pack, fullRel))
 					}
 				}
@@ -664,16 +664,13 @@ func (o *Options) packFilesMountArgs(in *assembleInput) []string {
 // because two code paths built them.
 func packFilesSkipWarning(t packFilesTarget) string {
 	if !isDir(t.Root) {
-		return "Warning: pack " + t.Pack + "'s staged tree is GONE, so its `files` claim on " +
-			t.Dest + " cannot be delivered: nothing at " + t.Root + ". yolo staged that " +
-			"directory earlier in this launch, so this is not a problem with the pack's " +
-			"`from` or its filters — something removed it since. Expect the container to " +
-			"fail on the same path (`statfs …: no such file or directory`); re-run the launch."
+		return "Warning: the files of pack " + t.Pack + " disappeared during this launch, so yolo cannot put them at " +
+			t.Dest + " (nothing is at " + t.Root + " now). The jail will probably fail to start with " +
+			"\"no such file or directory\". Launch again."
 	}
-	return "Warning: pack " + t.Pack + " declares a `files` tree that is not in its staged " +
-		"content, skipping: " + t.Dest + " (`from` is \"" + t.From + "\", and nothing " +
-		"staged at " + t.Src + " — check that path in the pack, and any only/exclude " +
-		"filters; `yolo pack lint <pack-dir>` reports this without a launch)"
+	return "Warning: pack " + t.Pack + " lists files for " + t.Dest + " that are not in the pack, so the jail starts without them. " +
+		"The pack looks for them at \"" + t.From + "\" (" + t.Src + "). If you maintain the pack, run " +
+		"`yolo pack lint <pack-dir>` to find the problem."
 }
 
 // A `files` destination needs a same-shaped mountpoint before the runtime applies the
@@ -1236,12 +1233,11 @@ func packFilesShadowedSurfaces(packs []*packload.Pack) []string {
 				continue
 			}
 			out = append(out, fmt.Sprintf(
-				"pack %s claims ~/%s as a `files` tree, which is mounted READ-ONLY — but "+
-					"pack %s renders the config surface %s at ~/%s, inside it. The jail "+
-					"would refuse to start (read-only file system) with an error naming the "+
-					"surface, not this claim. Narrow the `files` into a subdirectory the "+
-					"agent does not write.",
-				t.Pack, strings.TrimSuffix(t.Dest, "/"), s.pack, s.surface, s.path))
+				"Pack %s puts a read-only folder at ~/%s, and pack %s needs to write its settings file (%s) at ~/%s, "+
+					"inside that folder. yolo stops here because the agent could not write the file. "+
+					"Remove one of the packs with `yolo pack remove <name>`. If you maintain pack %s, have it put its "+
+					"files in a folder the agent does not write.",
+				t.Pack, strings.TrimSuffix(t.Dest, "/"), s.pack, s.surface, s.path, t.Pack))
 		}
 	}
 	sort.Strings(out)

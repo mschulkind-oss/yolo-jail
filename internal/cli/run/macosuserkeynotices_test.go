@@ -266,11 +266,11 @@ func TestMacosUserDisclosesTheUndeliveredNvimConfig(t *testing.T) {
 		return stderr.String()
 	}
 	got := run(true)
-	if n := strings.Count(got, "Host nvim config (~/.config/nvim) is not delivered on macos-user"); n != 1 {
+	if n := strings.Count(got, "The macOS sandbox does not use your nvim config (~/.config/nvim)"); n != 1 {
 		t.Errorf("the nvim disclosure appears %d times, want once:\n%s", n, got)
 	}
-	if !strings.Contains(got, "OQ-ED2") {
-		t.Errorf("the nvim line does not name what delivery waits on:\n%s", got)
+	if strings.Contains(got, "OQ-ED2") {
+		t.Errorf("the nvim line prints a design id:\n%s", got)
 	}
 	if got := run(false); strings.Contains(got, "nvim") {
 		t.Errorf("a host with no nvim config was told about one:\n%s", got)

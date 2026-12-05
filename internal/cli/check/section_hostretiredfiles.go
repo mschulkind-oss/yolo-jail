@@ -66,10 +66,10 @@ func (o *Options) sectionHostRetiredFiles(r *reporter) {
 	if len(found) == 0 {
 		return
 	}
-	r.sectionHeader("Host retired surface files")
+	r.sectionHeader("Leftover files from older yolo versions")
 	for _, f := range found {
 		r.warn(
-			fmt.Sprintf("%s — leftover retired file for %s (replaced by %s)", f.sibling, f.surface, f.ownPath),
+			fmt.Sprintf("%s is a leftover file for %s, and yolo now writes %s instead", f.sibling, f.surface, f.ownPath),
 			fmt.Sprintf("`yolo host apply` does not delete files in your home; remove it if you no longer need it:\n  rm %s", shquote.Quote(f.sibling)),
 		)
 	}

@@ -727,7 +727,7 @@ func TestUnsupportedLaunchInputShellFormRefusesBeforeExec(t *testing.T) {
 			t.Fatalf("unsupported shell form executed: %v", argv)
 		}
 	}
-	if !strings.Contains(output.String(), "unsupported launch-input shell context") || !strings.Contains(output.String(), "as direct daemon argv") {
+	if !strings.Contains(output.String(), "in a form yolo does not support") || !strings.Contains(output.String(), "as a direct argument") {
 		t.Fatalf("refusal lacks action: %s", output.String())
 	}
 }
@@ -781,10 +781,10 @@ func TestDaemonizingLaunchInputWrapperRetainsInputWithExitAdvice(t *testing.T) {
 	})
 	path := o.launchInputFiles[name]
 	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && !strings.Contains(output.String(), "exit cannot be observed") {
+	for time.Now().Before(deadline) && !strings.Contains(output.String(), "cannot tell when the host service's process exits") {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !strings.Contains(output.String(), "matching input file") || !strings.Contains(output.String(), "confirmed stopped") {
+	if !strings.Contains(output.String(), path) || !strings.Contains(output.String(), "delete only that file") {
 		t.Fatalf("wrapper exit did not advise retained input: %s", output.String())
 	}
 	select {
@@ -868,7 +868,7 @@ func TestSelectedDaemonRefusesUnprovenLaunchInputBeforeProduction(t *testing.T) 
 			if _, err := os.Stat(filepath.Join(state, "replicas", cname+".json")); !os.IsNotExist(err) {
 				t.Fatalf("refusal published input: %v", err)
 			}
-			if !strings.Contains(output.String(), "unsupported launch-input shell context") || !strings.Contains(output.String(), "as direct daemon argv") {
+			if !strings.Contains(output.String(), "in a form yolo does not support") || !strings.Contains(output.String(), "as a direct argument") {
 				t.Fatalf("missing safe refusal and remedy: %s", output.String())
 			}
 		})
@@ -913,7 +913,7 @@ func TestLaunchInputShellOptionAndRawArgvContexts(t *testing.T) {
 			t.Fatalf("nested script resolved: %v", argv)
 		}
 	}
-	if !strings.Contains(output.String(), "as direct daemon argv") {
+	if !strings.Contains(output.String(), "as a direct argument") {
 		t.Fatalf("refusal has no direct-argv remedy: %s", output.String())
 	}
 	argv, ok := o.resolveDaemonArgv("fixture", newConfig("command", []any{"/usr/bin/printf", "%s", "{launch_input}"}), "/tmp/socket")
@@ -942,8 +942,9 @@ func TestLaunchInputCleanupMissingPrivateDirReportsWithoutPayload(t *testing.T) 
 	var output strings.Builder
 	o := &Options{Stderr: &output}
 	fillDefaults(o)
-	o.removeLaunchInput("fixture", filepath.Join(t.TempDir(), "missing", "instance.json"), nil)
-	if !strings.Contains(output.String(), "confirmed stopped") || !strings.Contains(output.String(), "matching input file") {
+	missing := filepath.Join(t.TempDir(), "missing", "instance.json")
+	o.removeLaunchInput("fixture", missing, nil)
+	if !strings.Contains(output.String(), missing) || !strings.Contains(output.String(), "delete only that file") {
 		t.Fatalf("missing private directory left no safe next step: %s", output.String())
 	}
 }
@@ -973,7 +974,7 @@ func TestLaunchInputCleanupLockFailureReportsWithoutPayload(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("file changed after lock refusal: %v", err)
 	}
-	if strings.Contains(output.String(), payload) || !strings.Contains(output.String(), "confirmed stopped") || !strings.Contains(output.String(), "matching input file") {
+	if strings.Contains(output.String(), payload) || !strings.Contains(output.String(), path) || !strings.Contains(output.String(), "delete only that file") {
 		t.Fatalf("cleanup warning unsafe or absent: %s", output.String())
 	}
 }

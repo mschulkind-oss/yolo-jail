@@ -87,7 +87,7 @@ func TestResolveRepoRootError(t *testing.T) {
 		if root.Root != "" {
 			t.Errorf("root should be empty on failure, got %q", root.Root)
 		}
-		if !strings.Contains(buf.String(), "Cannot find yolo-jail repo root") {
+		if !strings.Contains(buf.String(), "yolo cannot find its build files") {
 			t.Errorf("missing error hint: %q", buf.String())
 		}
 	}

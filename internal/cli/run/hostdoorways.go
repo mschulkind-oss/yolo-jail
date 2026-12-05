@@ -245,7 +245,7 @@ func PlanHostDoorwaysFor(cfg *jsonx.OrderedMap, packs []*packload.Pack, sel pack
 		picked, err := launchservice.ReservePorts([]string{s.Listen})
 		if err != nil {
 			d.Release()
-			return nil, fmt.Errorf("pick a loopback port for the %q doorway: %w", name, err)
+			return nil, fmt.Errorf("could not pick a local port for the %q service connection: %w", name, err)
 		}
 		held := picked[s.Listen]
 		s.Listen = held.Addr()
@@ -256,13 +256,13 @@ func PlanHostDoorwaysFor(cfg *jsonx.OrderedMap, packs []*packload.Pack, sel pack
 			// at nothing.
 			held.Release()
 			d.Release()
-			return nil, fmt.Errorf("the %q doorway: %w", name, err)
+			return nil, fmt.Errorf("the local connection to the %q service: %w", name, err)
 		}
 		token, err := svcendpoint.NewToken()
 		if err != nil {
 			held.Release()
 			d.Release()
-			return nil, fmt.Errorf("mint the %q doorway's caller token: %w", name, err)
+			return nil, fmt.Errorf("could not create the caller token for the %q service connection: %w", name, err)
 		}
 		// The reservation goes with the plan, for Start to hand the doorway: the fronts this
 		// launch binds before it cannot be given the port (launchservice's reserve.go).
@@ -359,12 +359,12 @@ func notOpenedWhy(set loopholes.Set, refused []launchservice.RefusedDoorway, nam
 			"active here: %s", name, why)
 	}
 	if lp.JailDaemon == nil || len(lp.JailDaemon.HostCmd) == 0 {
-		return "which declares no doorway for a notch with no jail (`jail_daemon.host_cmd`), " +
+		return "which declares no host-side command (`jail_daemon.host_cmd`) for a launch with no jail, " +
 			"so only a jail runs it"
 	}
 	for _, r := range refused {
 		if r.Name == name {
-			return fmt.Sprintf("which this launch does not open: its doorway's host argv "+
+			return fmt.Sprintf("which this launch does not start: its host command "+
 				"(pack %q) is refused, %s", r.Pack, r.Why)
 		}
 	}
@@ -372,7 +372,7 @@ func notOpenedWhy(set loopholes.Set, refused []launchservice.RefusedDoorway, nam
 		return "which only a launch that runs the agent opens, for as long as that agent " +
 			"runs, and this command runs none: " + launch + " opens it for that command"
 	}
-	return "which this launch does not open: its loophole composes no doorway at the host"
+	return "which this launch does not start: its loophole declares no host-side connection"
 }
 
 // HostOpenAIServiceOn reports whether a `yolo host` launch of packs, under the user-scope cfg,
@@ -527,8 +527,8 @@ func (d *HostDoorways) Start(cfg *jsonx.OrderedMap, workspace, agent string, std
 	env := doorwayInput(nil, openAIHostSocket(handles))
 	for _, h := range handles {
 		env[hostServiceLaunchEnvVar(h)] = h.hostPath
-		lines = append(lines, fmt.Sprintf("started the %q service for this launch, behind a front "+
-			"of its own; both end when %s exits: %s", h.name, agent, h.hostPath))
+		lines = append(lines, fmt.Sprintf("started the %q service for this launch, with its own listener. "+
+			"Both end when %s exits: %s", h.name, agent, h.hostPath))
 	}
 	for _, plan := range d.plans {
 		r, serr := start(plan, env)
@@ -540,10 +540,10 @@ func (d *HostDoorways) Start(cfg *jsonx.OrderedMap, workspace, agent string, std
 			return nil, func() {}, lines, serr
 		}
 		running = append(running, r)
-		lines = append(lines, fmt.Sprintf("opened the %q doorway (pack %q, pid %d) on %s for %s: "+
-			"it answers only this launch's caller token, forwards to the host's %q service, and "+
+		lines = append(lines, fmt.Sprintf("started a local connection to the host's %q service "+
+			"(pack %q, pid %d) on %s for %s. It accepts only this launch's token. It "+
 			"stops when %s exits. Its log: %s", plan.Service, plan.Pack, r.PID(),
-			strings.Join(plan.Addresses(), ", "), agent, plan.Service, agent, r.Log))
+			strings.Join(plan.Addresses(), ", "), agent, agent, r.Log))
 	}
 	return running, stopServices, lines, nil
 }

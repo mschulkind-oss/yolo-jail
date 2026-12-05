@@ -32,7 +32,7 @@ func (o *Options) sectionNixLD(r *reporter) {
 	case res.Timeout:
 		r.fail("mise node env-free probe timed out", probeNote("env", "-i", node, "--version"))
 	case !res.Ran:
-		r.warn("could not run the mise node probe: exec failed", probeNote("env", "-i", node, "--version"))
+		r.warn("yolo could not run the mise node test", probeNote("env", "-i", node, "--version"))
 	case res.RC == 0 && strings.HasPrefix(strings.TrimSpace(res.Stdout), "v"):
 		r.ok("mise node runs env-free: " + strings.TrimSpace(res.Stdout) + " (nix-ld OK)")
 	default:
@@ -41,10 +41,10 @@ func (o *Options) sectionNixLD(r *reporter) {
 			detail = firstLine(strings.TrimSpace(res.Stdout))
 		}
 		r.fail("mise node fails under a scrubbed environment: "+detail,
-			"The FHS loader (nix-ld) wiring has regressed — an FHS binary can no "+
+			"The FHS loader (nix-ld) setup has regressed, so an FHS binary can no "+
 				"longer find libstdc++ without LD_LIBRARY_PATH. Check the /lib64 "+
-				"interpreter symlink and the baked /usr/share/nix-ld/lib dir "+
-				"(flake.nix); see docs/reference/mise-node-dynamic-linking.md.")
+				"interpreter symlink and the /usr/share/nix-ld/lib folder in the jail image, "+
+				"then run `yolo check` again.")
 	}
 
 	// 2. Ambient environment probe: ensures the jail's actual environment does not break dynamic loader resolution
@@ -53,7 +53,7 @@ func (o *Options) sectionNixLD(r *reporter) {
 	case resAmbient.Timeout:
 		r.fail("mise node ambient probe timed out", probeNote(node, "--version"))
 	case !resAmbient.Ran:
-		r.warn("could not run the mise node ambient probe: exec failed", probeNote(node, "--version"))
+		r.warn("yolo could not run the mise node test in the jail's own environment", probeNote(node, "--version"))
 	case resAmbient.RC != 0:
 		detail := firstLine(strings.TrimSpace(resAmbient.Stderr))
 		if detail == "" {

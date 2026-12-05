@@ -436,14 +436,14 @@ func (o *Options) prepareLoopholeSettingsForStart(set loopholes.Set, cfg *jsonx.
 			frozen, ok := o.settingsFrozen[lp.Name]
 			if !ok {
 				o.startupRefusal = &hostStartupRefusal{name: lp.Name, class: "settings-snapshot",
-					reason: "The launch's validated settings snapshot is unavailable to its keeper.",
+					reason: "The background yolo process has no saved copy of this launch's checked settings.",
 					remedy: "Retry the launch so its settings can be validated again."}
 				return false
 			}
 			decoded, err := jsonx.Decode(frozen)
 			if err != nil {
 				o.startupRefusal = &hostStartupRefusal{name: lp.Name, class: "settings-snapshot",
-					reason: "The launch's validated settings snapshot could not be read by its keeper.",
+					reason: "The background yolo process could not read its saved copy of this launch's checked settings.",
 					remedy: "Retry the launch so its settings can be validated again."}
 				return false
 			}
@@ -849,7 +849,7 @@ func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt 
 						failed = true
 					}
 					out.printf("[yellow]Warning: stopping host service '%s' panicked: %v"+
-						" — its daemon or front may still be running.[/yellow]", h.name, r)
+						" — its process or its listener may still be running.[/yellow]", h.name, r)
 				}
 			}()
 			if h.stop != nil {
@@ -858,7 +858,7 @@ func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt 
 			if h.finalFailure != nil {
 				if err := h.finalFailure(); err != nil {
 					failed = true
-					out.printf("[bold red]Host service '%s' final harvest was not confirmed (%v). Inspect its private host-service log and repair the workspace store or lock before relaunching.[/bold red]", h.name, err)
+					out.printf("[bold red]The host service '%s' did not shut down cleanly (%v). Check its log, %s, before you launch again.[/bold red]", h.name, err, filepath.Join(loopholeLogDir(), "host-service-"+h.name+".log"))
 				} else if h.finalStopObserved != nil {
 					*h.finalStopObserved = true
 				}
@@ -1230,9 +1230,9 @@ const serviceRefusedStartup = "refused startup before it became reachable"
 // startupDiagnosticsFailure is the line for a startup-reason channel that could not be made: a
 // socketpair or the attempt token failed, which on a working host means it is out of descriptors.
 func startupDiagnosticsFailure(name string, err error) string {
-	return "Failed to prepare host service '" + name + "' startup diagnostics: " + err.Error() +
-		" — the service was not started. Retry the launch; if this repeats, the host may be out of " +
-		"file descriptors: raise the limit `ulimit -n` shows in the shell you launch from, then retry."
+	return "yolo could not set up the channel that host service '" + name + "' uses to report startup problems (" + err.Error() +
+		"), so the service did not start. Launch again. If this repeats, the host may be out of " +
+		"file descriptors. Raise the limit `ulimit -n` shows in the shell you launch from, then launch again."
 }
 
 // refusalExitGrace bounds how long a start that received a refusal waits for the daemon's own
@@ -1262,7 +1262,7 @@ const refusalExitGrace = time.Second
 func (o *Options) preflightLaunchInputCommand(name string, spec *jsonx.OrderedMap) bool {
 	cmd := asAnyList(mapGet(spec, "command"))
 	if len(cmd) == 0 {
-		o.pr(o.Stderr).print("[red]Host service '" + name + "' has no launch-input command; it was not started. Declare a direct daemon command and retry.[/red]")
+		o.pr(o.Stderr).print("[red]yolo did not start the host service '" + name + "': its settings declare no start command for it. If you maintain the pack, declare a direct command, then launch again.[/red]")
 		return false
 	}
 	command := filepath.Base(pyStrCoerce(cmd[0]))
@@ -1274,7 +1274,7 @@ func (o *Options) preflightLaunchInputCommand(name string, spec *jsonx.OrderedMa
 			continue
 		}
 		if i == 0 || unprovenInterpreter || (shell && (!positionalShell || i < 4)) {
-			o.pr(o.Stderr).print("[red]Host service '" + name + "' uses an unsupported launch-input shell context; it was not started. Pass {launch_input} as direct daemon argv, or as positional data after sh -c 'exec daemon \"$1\"' --, then retry.[/red]")
+			o.pr(o.Stderr).print("[red]yolo did not start the host service '" + name + "': its start command uses {launch_input} in a form yolo does not support. If you maintain the pack, pass {launch_input} as a direct argument, or as positional data after sh -c 'exec daemon \"$1\"' --, then launch again.[/red]")
 			return false
 		}
 	}
@@ -1347,7 +1347,7 @@ func (o *Options) resolveDaemonArgv(name string, spec *jsonx.OrderedMap, daemonP
 		}
 		input, ok := o.launchInputTokenArg(name, scoped)
 		if !ok {
-			o.pr(o.Stderr).print("[red]Host service '" + name + "' has no bound launch input; it was not started. Fix the core input producer and retry.[/red]")
+			o.pr(o.Stderr).print("[red]yolo did not start the host service '" + name + "': it could not prepare the service's private settings file. " + hostServiceBugStep + "[/red]")
 			return nil, false
 		}
 		cmdArgs = append(cmdArgs, input)
@@ -1861,7 +1861,10 @@ func (o *Options) startExternalService(
 			return false
 		}
 		if hd != nil && hd.LaunchInput != "" {
-			o.pr(o.Stderr).print("[yellow]Host service launch input exit cannot be observed after its wrapper exits; retaining the private file. Once the daemon is confirmed stopped, inspect its core private host state and remove only the matching input file, then retry.[/yellow]")
+			launchInputMu.Lock()
+			kept := o.launchInputFiles[name]
+			launchInputMu.Unlock()
+			o.pr(o.Stderr).print("[yellow]Warning: yolo cannot tell when the host service's process exits, so it kept the service's private settings file at " + richtext.Escape(kept) + ". Once the service has stopped, delete only that file.[/yellow]")
 		}
 		return true
 	}
@@ -1963,7 +1966,7 @@ func (o *Options) startExternalService(
 				return
 			}
 			if alreadyExited {
-				finalErr = fmt.Errorf("daemon exited before final harvest")
+				finalErr = fmt.Errorf("it stopped before yolo asked it to")
 				return
 			}
 			timer := time.NewTimer(o.serviceFinalExitWait())
@@ -1971,10 +1974,10 @@ func (o *Options) startExternalService(
 			select {
 			case <-curExited:
 				if cur == nil || cur.ProcessState == nil || !cur.ProcessState.Success() {
-					finalErr = fmt.Errorf("daemon exited unsuccessfully; inspect its private log")
+					finalErr = fmt.Errorf("it exited with an error")
 				}
 			case <-timer.C:
-				finalErr = fmt.Errorf("daemon did not finish within %s; its private input remains until its exit is observed", o.serviceFinalExitWait())
+				finalErr = fmt.Errorf("it did not stop within %s", o.serviceFinalExitWait())
 			}
 		})
 	}
@@ -2024,7 +2027,7 @@ func (o *Options) startExternalService(
 			// in which the daemon is healthy and the jail still cannot reach it,
 			// and `failure` is what distinguishes a front that could not BIND from
 			// one that simply never published inside the deadline.
-			o.pr(o.Stderr).print("[yellow]Warning: the front for host service '" + name +
+			o.pr(o.Stderr).print("[yellow]Warning: the listener for host service '" + name +
 				"' " + failure + " — " + o.unreachableBy() + " cannot reach it. See " +
 				logPath + "[/yellow]")
 			return loopholeDaemon{name: name, startupOutcome: outcome, inputExited: exited}, false
@@ -2200,7 +2203,7 @@ func (o *Options) awaitFrontClosed(kind, name, endpointPath string, done <-chan 
 	select {
 	case <-done:
 	case <-time.After(grace):
-		o.pr(o.Stderr).printf("[yellow]Warning: the front for %s '%s' did not close within "+
+		o.pr(o.Stderr).printf("[yellow]Warning: the listener for %s '%s' did not close within "+
 			"%s; its endpoint file %s and the credential in it may outlive this "+
 			"jail.[/yellow]", kind, name, grace, endpointPath)
 	}

@@ -546,7 +546,7 @@ func TestPackFilesNestingInsideFileFails(t *testing.T) {
 	if len(conflicts) != 1 {
 		t.Fatalf("want 1 conflict for nesting inside file, got %d: %v", len(conflicts), conflicts)
 	}
-	for _, want := range []string{"parent", "child", ".claude/bin/tool.sh", ".claude/bin/tool.sh/nested.sh", "cannot nest inside a file"} {
+	for _, want := range []string{"parent", "child", ".claude/bin/tool.sh", ".claude/bin/tool.sh/nested.sh", "another file inside that path"} {
 		if !strings.Contains(conflicts[0], want) {
 			t.Errorf("conflict message missing %q; got:\n%s", want, conflicts[0])
 		}
@@ -600,7 +600,7 @@ func TestPackFilesNestedDestinationsWithinOnePack(t *testing.T) {
 	if len(conflicts2) != 1 {
 		t.Fatalf("want 1 conflict for nesting inside file, got %d: %v", len(conflicts2), conflicts2)
 	}
-	if !strings.Contains(conflicts2[0], "greedy2") || !strings.Contains(conflicts2[0], "cannot nest inside a file") {
+	if !strings.Contains(conflicts2[0], "greedy2") || !strings.Contains(conflicts2[0], "another file inside that path") {
 		t.Errorf("conflict message missing expected content; got:\n%s", conflicts2[0])
 	}
 }
@@ -707,7 +707,7 @@ func TestStagePacksRefusesNestedFilesCollision(t *testing.T) {
 	if err == nil {
 		t.Fatal("nesting inside a file must fail launch pre-flight before podman is invoked")
 	}
-	for _, want := range []string{"parent", "child", ".claude/bin/tool.sh", ".claude/bin/tool.sh/nested.sh", "cannot nest inside a file"} {
+	for _, want := range []string{"parent", "child", ".claude/bin/tool.sh", ".claude/bin/tool.sh/nested.sh", "another file inside that path"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("stagePacks error missing %q; got: %v", want, err)
 		}

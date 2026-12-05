@@ -50,10 +50,8 @@ func assertPlacementRefusal(t *testing.T, out, lead, program string) {
 	for _, want := range []string{
 		"Refusing to start loophole acme-proxy",
 		program,
-		lead + `the "acme-proxy" doorway (pack "local") forwards to loophole "acme-proxy"'s host service, ` +
-			"which the placement rule refuses to start",
-		"so the doorway is not opened",
-		"Move the pack's files out of that tree, then run the launch again",
+		lead + `yolo did not start the local connection to the "acme-proxy" service (pack "local")`,
+		"Move the pack's files out of that folder, then launch again",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the launch must say %q:\n%s", want, out)
@@ -95,7 +93,7 @@ func TestMacosUserDryRunRefusesADoorwayWhoseServiceThePlacementRuleRefuses(t *te
 	if got.rc != 1 {
 		t.Fatalf("Run() = %d, want 1: the dry run planned a doorway the launch would refuse\n%s", got.rc, got.out)
 	}
-	if strings.Contains(got.out, `Would open the "acme-proxy" doorway`) {
+	if strings.Contains(got.out, `Would start a local connection to the host's "acme-proxy" service`) {
 		t.Errorf("the dry run says it would open the refused doorway:\n%s", got.out)
 	}
 	assertPlacementRefusal(t, got.out, "Refusing the macos-user launch: ", program)

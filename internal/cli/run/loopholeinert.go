@@ -484,9 +484,8 @@ func (o *Options) noteMacosUserPlatformGaps(cfg *jsonx.OrderedMap) {
 	// Delivery waits on docs/design/baked-editor-preference.md OQ-ED2, which decides where this
 	// machinery lives at all.
 	if isDir(filepath.Join(homeDir(), ".config", "nvim")) {
-		out.print("[dim]Host nvim config (~/.config/nvim) is not delivered on macos-user: the " +
-			"sandbox's nvim starts with its own. Where host editor config goes is an open " +
-			"design question (OQ-ED2), so there is nothing to change until it is ruled.[/dim]")
+		out.print("[dim]The macOS sandbox does not use your nvim config (~/.config/nvim), so the " +
+			"sandbox's nvim starts with its default settings.[/dim]")
 	}
 }
 

@@ -63,7 +63,7 @@ func setupGateWorkspace(t *testing.T, body string) string {
 	return ws
 }
 
-const pastTheGate = "Cannot find yolo-jail repo root"
+const pastTheGate = "yolo cannot find its build files"
 
 // TestTheSetupGateRefusesWhatLinuxCannotRun: each refusal carries the design's sentence and its
 // next step: rc 2 for what --setup typed (misuse), 1 for what came from elsewhere.

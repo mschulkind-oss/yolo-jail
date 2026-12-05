@@ -92,7 +92,7 @@ func TestRunFatalOnMissingRepoRootContainer(t *testing.T) {
 		t.Fatalf("Run() = %d, want 1 (missing repo root is fatal on a container backend)\nstdout:\n%s\nstderr:\n%s",
 			rc, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "Cannot find yolo-jail repo root") {
+	if !strings.Contains(stderr.String(), "yolo cannot find its build files") {
 		t.Errorf("missing the actionable repo-root failure on stderr:\n%s", stderr.String())
 	}
 	// The old D2 soft path printed a yellow "launching on the cached image
@@ -139,7 +139,7 @@ func TestRunMacosUserGatedOnMissingRepoRootWithNoPackages(t *testing.T) {
 	if rc != 1 {
 		t.Errorf("Run() = %d, want 1\nstdout:\n%s\nstderr:\n%s", rc, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "Cannot find yolo-jail repo root") {
+	if !strings.Contains(stderr.String(), "yolo cannot find its build files") {
 		t.Errorf("missing the actionable repo-root failure on stderr:\n%s", stderr.String())
 	}
 	// The message must explain that the repo is needed even with nothing declared,
@@ -187,7 +187,7 @@ func TestRunMacosUserGatedOnMissingRepoRootWithPackages(t *testing.T) {
 	if rc != 1 {
 		t.Errorf("Run() = %d, want 1\nstdout:\n%s\nstderr:\n%s", rc, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "Cannot find yolo-jail repo root") {
+	if !strings.Contains(stderr.String(), "yolo cannot find its build files") {
 		t.Errorf("missing the actionable repo-root failure on stderr:\n%s", stderr.String())
 	}
 	// The message must name `packages:` among what it cannot build, or a user who

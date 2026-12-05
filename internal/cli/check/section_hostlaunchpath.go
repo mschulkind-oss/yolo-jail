@@ -41,9 +41,9 @@ func (o *Options) sectionHostLaunchPath(r *reporter) {
 	}
 
 	r.sectionHeader("Host launch PATH")
-	r.dim("where `yolo host` looks for the programs your packs need and for a command yolo keeps no " +
-		"copy of: read here from the PATH this check was started with, then host_path's folders. A " +
-		"launcher with another PATH (a Waybar button, cron, a hotkey launcher) searches its own")
+	r.dim("`yolo host` looks for your packs' programs on your PATH first, then in the folders listed in " +
+		"host_path. This check uses the PATH it was started with. A launcher with a different PATH " +
+		"(a Waybar button, cron, a hotkey tool) searches that PATH instead.")
 	sep := string(os.PathListSeparator)
 	if caller := lp.Caller(); len(caller) > 0 {
 		r.dim("the PATH this check was started with: " + strings.Join(caller, sep))

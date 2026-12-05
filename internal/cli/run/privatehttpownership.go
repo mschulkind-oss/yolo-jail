@@ -180,7 +180,7 @@ func (o *Options) recordPreparedHTTPGeneration(owner preparedHTTPGenerationOwner
 			if existing.Path == ref.Path && existing.Generation == ref.Generation {
 				return false, nil
 			}
-			return false, errors.New("prepared HTTP ownership already names a different generation")
+			return false, errors.New("sign-in ownership already names a different generation")
 		}
 	}
 	rec.Generations = append(rec.Generations, ref)
@@ -207,17 +207,17 @@ func readPreparedHTTPGenerationOwner(owner preparedHTTPGenerationOwner, rt, setu
 	}
 	data, opened, err := readPrivateHTTPFile(root, leaf)
 	if err != nil || !os.SameFile(owner.file, opened) {
-		return zero, ref, errors.New("prepared HTTP identity changed before ownership was recorded")
+		return zero, ref, errors.New("sign-in identity changed before ownership was recorded")
 	}
 	prepared, err := callbrokerinput.DecodePreparedHTTPClientGeneration(data)
 	if err != nil || prepared.Generation != owner.generation || prepared.Container != owner.container ||
 		prepared.Runtime != rt || prepared.Setup != setupName || prepared.PackTree != tree || prepared.Loophole == "" ||
 		prepared.LaunchID == "" || prepared.Source == "" || prepared.DeclarationHash == "" {
-		return zero, ref, errors.New("prepared HTTP identity does not match its frozen owner")
+		return zero, ref, errors.New("sign-in identity does not match its recorded owner")
 	}
 	expectedPath := filepath.Join(loopholes.StateDirFor(prepared.Loophole), "replicas", owner.container+".json.prepared")
 	if filepath.Clean(owner.path) != filepath.Clean(expectedPath) {
-		return zero, ref, errors.New("prepared HTTP identity is outside its selected host state scope")
+		return zero, ref, errors.New("sign-in identity is outside its selected host state folder")
 	}
 	ref = preparedHTTPGenerationRef{Path: owner.path, Generation: prepared.Generation, Loophole: prepared.Loophole,
 		LaunchID: prepared.LaunchID, Source: prepared.Source, DeclarationHash: prepared.DeclarationHash}
@@ -244,7 +244,7 @@ func readPreparedHTTPOwnership(cname string) (preparedHTTPOwnershipRecord, os.Fi
 		return zero, nil, false, nil
 	}
 	if err != nil || !privateHTTPFileOwned(before, 0o600) || before.Sys().(*syscall.Stat_t).Nlink != 1 {
-		return zero, nil, true, errors.New("prepared HTTP ownership record is unsafe")
+		return zero, nil, true, errors.New("sign-in ownership file is unsafe")
 	}
 	file, err := paths.OpenRegularFileBeneath(root, name)
 	if err != nil {
@@ -253,15 +253,15 @@ func readPreparedHTTPOwnership(cname string) (preparedHTTPOwnershipRecord, os.Fi
 	defer file.Close()
 	opened, err := file.Stat()
 	if err != nil || !os.SameFile(before, opened) || !privateHTTPFileOwned(opened, 0o600) || opened.Sys().(*syscall.Stat_t).Nlink != 1 {
-		return zero, nil, true, errors.New("prepared HTTP ownership record changed while opening")
+		return zero, nil, true, errors.New("sign-in ownership file changed while opening")
 	}
 	data, err := io.ReadAll(io.LimitReader(file, 1<<20+1))
 	if err != nil || len(data) > 1<<20 {
-		return zero, nil, true, errors.New("prepared HTTP ownership record is unreadable or too large")
+		return zero, nil, true, errors.New("sign-in ownership file is unreadable or too large")
 	}
 	var rec preparedHTTPOwnershipRecord
 	if json.Unmarshal(data, &rec) != nil || rec.Version != preparedHTTPOwnershipVersion || rec.Container != cname || rec.Runtime == "" || rec.Setup == "" || rec.PackTree == "" || rec.Generations == nil {
-		return zero, nil, true, errors.New("prepared HTTP ownership record is invalid")
+		return zero, nil, true, errors.New("sign-in ownership file is invalid")
 	}
 	seenPaths, seenGenerations := map[string]bool{}, map[string]bool{}
 	for _, generation := range rec.Generations {
@@ -269,7 +269,7 @@ func readPreparedHTTPOwnership(cname string) (preparedHTTPOwnershipRecord, os.Fi
 			!validPreparedHTTPGeneration(generation.Generation) || generation.Loophole == "" || generation.LaunchID == "" ||
 			generation.Source == "" || generation.DeclarationHash == "" || seenPaths[generation.Path] || seenGenerations[generation.Generation] ||
 			filepath.Clean(generation.Path) != filepath.Join(loopholes.StateDirFor(generation.Loophole), "replicas", cname+".json.prepared") {
-			return zero, nil, true, errors.New("prepared HTTP ownership reference is invalid")
+			return zero, nil, true, errors.New("sign-in ownership reference is invalid")
 		}
 		seenPaths[generation.Path], seenGenerations[generation.Generation] = true, true
 	}
@@ -348,7 +348,7 @@ func writePreparedHTTPOwnership(rec preparedHTTPOwnershipRecord, prior os.FileIn
 	} else {
 		current, err := root.Lstat(name)
 		if err != nil || !os.SameFile(prior, current) || !privateHTTPFileOwned(current, 0o600) {
-			return nil, errors.New("prepared HTTP ownership record was replaced")
+			return nil, errors.New("sign-in ownership file was replaced")
 		}
 		if err := root.Rename(temp, name); err != nil {
 			return nil, err

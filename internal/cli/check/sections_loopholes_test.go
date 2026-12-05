@@ -205,7 +205,7 @@ func TestCheckBrokerEndpointProbesTheHopTheJailUses(t *testing.T) {
 
 	t.Run("endpoint missing", func(t *testing.T) {
 		r, out := brokerEndpointProbeOnce(t, filepath.Join(dir, "absent.endpoint"))
-		if r.failed != 1 || !strings.Contains(out, "broker endpoint missing") {
+		if r.failed != 1 || !strings.Contains(out, "has not published its connection file") {
 			t.Errorf("failed=%d out=%q", r.failed, out)
 		}
 	})
@@ -216,7 +216,7 @@ func TestCheckBrokerEndpointProbesTheHopTheJailUses(t *testing.T) {
 			t.Fatal(err)
 		}
 		r, out := brokerEndpointProbeOnce(t, p)
-		if r.failed != 1 || !strings.Contains(out, "broker endpoint incomplete") {
+		if r.failed != 1 || !strings.Contains(out, "connection file is incomplete") {
 			t.Errorf("failed=%d out=%q", r.failed, out)
 		}
 	})
@@ -242,7 +242,7 @@ func TestCheckBrokerEndpointProbesTheHopTheJailUses(t *testing.T) {
 			t.Errorf("failed=%d out=%q", r.failed, out)
 		}
 		// It must NOT be reported as the broker failing behind a working relay.
-		if strings.Contains(out, "broker unreachable") {
+		if strings.Contains(out, "accepted the connection but did not answer") {
 			t.Errorf("a token mismatch was blamed on the broker: %q", out)
 		}
 	})
@@ -264,7 +264,7 @@ func TestCheckBrokerEndpointProbesTheHopTheJailUses(t *testing.T) {
 			}
 		}()
 		r, out := brokerEndpointProbeOnce(t, p)
-		if r.failed != 1 || !strings.Contains(out, "broker unreachable") {
+		if r.failed != 1 || !strings.Contains(out, "accepted the connection but did not answer") {
 			t.Errorf("failed=%d out=%q", r.failed, out)
 		}
 	})
@@ -676,7 +676,7 @@ func TestHostServiceLivenessInJailSaysWhy(t *testing.T) {
 	fillDefaults(o)
 	o.checkHostServiceLiveness(r)
 	out := buf.String()
-	if r.failed != 0 || !strings.Contains(out, "Inside jail") || !strings.Contains(out, "[SKIP]") {
+	if r.failed != 0 || !strings.Contains(out, "from inside a jail") || !strings.Contains(out, "[SKIP]") {
 		t.Errorf("the in-jail skip is silent, failed, or ungraded: failed=%d out=%q", r.failed, out)
 	}
 	if r.passed != 0 {

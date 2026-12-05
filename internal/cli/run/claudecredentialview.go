@@ -107,16 +107,13 @@ func (o *Options) registerClaudeCredentialView(rt, cname string, cfg *jsonx.Orde
 	res, err := registerView(loc, rt, cname)
 	if err != nil {
 		if rt == "macos-user" && o.MacosUserMode == macosuser.ModeSelf { // parity: NotApplicable — podman and Apple Container have no native self mode
-			out.printf("[yellow]Warning: could not register this workspace's Claude credential view "+
-				"(%s). Self-mode Claude uses the session TMPDIR and its home-local credentials path; "+
-				"check `yolo claude-auth status` and retry after correcting the broker failure.[/yellow]", err.Error())
+			out.printf("[yellow]Warning: yolo could not set up Claude's login for this workspace "+
+				"(%s). Run `yolo claude-auth status` to see why, then launch again.[/yellow]", err.Error())
 		} else if rt == "macos-user" { // parity: NotApplicable — podman and Apple Container have no native account mode
-			out.printf("[yellow]Warning: could not register this workspace's Claude credential view "+
-				"(%s). Account-mode Claude's scoped security adapter fails Keychain writes promptly "+
-				"so its file fallback remains available; check `yolo claude-auth status` and retry "+
-				"after correcting the broker failure.[/yellow]", err.Error())
+			out.printf("[yellow]Warning: yolo could not set up Claude's login for this workspace "+
+				"(%s). Run `yolo claude-auth status` to see why, then launch again.[/yellow]", err.Error())
 		} else {
-			out.printf("[yellow]Warning: could not register this workspace's Claude credential view "+
+			out.printf("[yellow]Warning: yolo could not set up Claude's login for this workspace "+
 				"(%s); Claude in this jail will ask for /login.[/yellow]", err.Error())
 		}
 		return
@@ -128,11 +125,9 @@ func (o *Options) registerClaudeCredentialView(rt, cname string, cfg *jsonx.Orde
 	}
 	if !res.Wrote {
 		if rt == "macos-user" && o.MacosUserMode == macosuser.ModeSelf { // parity: NotApplicable — podman and Apple Container have no native self mode
-			out.print("[dim]Claude: this machine has no Claude login yet; native self-mode /login " +
-				"uses the session TMPDIR and home-local credentials path.[/dim]")
+			out.print("[dim]Claude: this machine has no Claude login yet. Run /login in the sandbox to sign in.[/dim]")
 		} else if rt == "macos-user" { // parity: NotApplicable — podman and Apple Container have no native account mode
-			out.print("[dim]Claude: this machine has no Claude login yet; account-mode /login " +
-				"uses the scoped security adapter's fast Keychain-write refusal and Claude's file fallback.[/dim]")
+			out.print("[dim]Claude: this machine has no Claude login yet. Run /login in the sandbox to sign in.[/dim]")
 		} else {
 			out.print("[dim]Claude: this machine has no Claude login yet; /login in the jail " +
 				"enrolls it for every workspace.[/dim]")

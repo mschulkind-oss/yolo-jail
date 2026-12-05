@@ -105,7 +105,7 @@ func decidePeers(self setup.Setup, facts []peerFact) peerVerdict {
 		case projectJailsUnknown:
 			if f.Status.RuntimeOnly {
 				notes = append(notes, fmt.Sprintf("Could not ask %s whether `%s` is running for this workspace; "+
-					"its keeper and sessions say it is not, so this launch goes ahead.",
+					"the background yolo process and its sessions say it is not, so this launch goes ahead.",
 					runtimeDisplayName(f.Status.Unasked[0]), f.Name))
 			} else if unknown == nil {
 				unknown = f

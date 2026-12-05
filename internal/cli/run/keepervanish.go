@@ -123,7 +123,7 @@ func (k *keeper) awaitPodmanWait(done func()) {
 		done()
 		return
 	}
-	k.sink.logf("keeper: `%s wait %s` ended without the container's exit status (%s) while the runtime still lists it, or could not say; the keeper now learns of its end only from its runtime client's exit",
+	k.sink.logf("The background yolo process: `%s wait %s` ended without the container's exit status (%s) while the runtime still lists it, or could not say. It now learns that the jail ended only when its runtime client exits.",
 		p.Runtime, p.Cname, waitFailure(res))
 }
 
@@ -162,7 +162,7 @@ func (k *keeper) explainUnrecordedEnd() {
 		return
 	}
 	o.recordJailStop(p.Cname, reason)
-	k.sink.logf("keeper: %s ended with no recorded stop: %s", p.Cname, reason)
+	k.sink.logf("The background yolo process: %s ended with no recorded stop: %s", p.Cname, reason)
 }
 
 // unrecordedEndReason is a session's reason for a jail that ended with no record: a podman refresh

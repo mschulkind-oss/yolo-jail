@@ -72,7 +72,7 @@ func TestCheckLoopholesUnvouchedValidatorNamesTheReport(t *testing.T) {
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("an unvouched pack's validator ran: %v\n%s", err, out)
 	}
-	for _, want := range []string{"settings validator not run", "Report it at " + issuesURL, "`yolo --version`"} {
+	for _, want := range []string{"yolo did not check this service's settings", "Report it at " + issuesURL, "`yolo --version`"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("unvouched-validator row lacks %q:\n%s", want, out)
 		}

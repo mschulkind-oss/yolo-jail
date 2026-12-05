@@ -52,8 +52,8 @@ var sealNeedsClosure = []string{"+ aws-auth (needed by bedrock)"}
 
 // sealNeedsWithheld is the line a sealed launch of the needs fixture prints for what it withheld
 // (sealedWithheldLine): counts of the env vars and host reads, and the packs declaring them.
-var sealNeedsWithheld = regexp.MustCompile(`Sealed build: [1-9][0-9]* pack env vars? and [1-9][0-9]* host reads? ` +
-	`declared by (bedrock, aws-auth|aws-auth, bedrock) (is|are) withheld \(FP-D9`)
+var sealNeedsWithheld = regexp.MustCompile(`This build runs sealed\. [1-9][0-9]* pack env vars? and [1-9][0-9]* host reads? ` +
+	`declared by (bedrock, aws-auth|aws-auth, bedrock) (is|are) withheld`)
 
 func TestASealedBuildIsHandedNothingItsBasesNeedsDeclare(t *testing.T) {
 	argv, ws, home, printed := sealNeedsFixture.launch(t, true)
@@ -119,13 +119,13 @@ func TestTheNeedsFixtureCrossesUnsealed(t *testing.T) {
 			t.Errorf("the unsealed fixture does not print %q:\n%s", want, printed)
 		}
 	}
-	for _, want := range []string{"Pack environment this launch:", "AWS_CONTAINER_AUTHORIZATION_TOKEN=",
+	for _, want := range []string{"Your packs set up the following for this launch:", "AWS_CONTAINER_AUTHORIZATION_TOKEN=",
 		"AWS_CONTAINER_CREDENTIALS_FULL_URI=", ".aws/config"} {
 		if !strings.Contains(printed, want) {
 			t.Errorf("the unsealed fixture does not disclose %q, so that claim is unexercised:\n%s", want, printed)
 		}
 	}
-	if strings.Contains(printed, "Sealed build:") {
+	if strings.Contains(printed, "This build runs sealed.") {
 		t.Errorf("an unsealed launch prints the seal's withheld line:\n%s", printed)
 	}
 	var crossed []string

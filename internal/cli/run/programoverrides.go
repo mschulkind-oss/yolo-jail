@@ -209,7 +209,7 @@ func NonPackTreeOverrideLines(packs []*packload.Pack, overrides map[string]confi
 			d.via+"\"; an override builds only a program a pack builds from its own tree (via = \"pack\") — to "+
 			"run your checkout of "+bin+", declare a fork pack of your own whose [[program]] has via = \"source\", "+
 			"fork_of = \""+d.pack+"\" and source = \"git+file:///path/to/your/checkout?ref=<branch>\" "+
-			"(docs/reference/pack-system.md, forks), select it, and remove this setting")
+			"(`yolo pack --help` describes forks), select it, and remove this setting")
 	}
 	sort.Strings(out)
 	return out

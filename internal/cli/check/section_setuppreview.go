@@ -50,7 +50,7 @@ func (o *Options) sectionSetupPreview(r *reporter, merged *jsonx.OrderedMap) {
 		if hasNonEmptyList(merged, "host_files") {
 			inert++
 			r.warn(fmt.Sprintf("host_files — inert at %s (needs a mount namespace)", choice.Setup.Name),
-				"At host/guest, tools read host files directly or through pack config surfaces.")
+				"At host/guest, tools read host files directly or through pack settings.")
 		}
 		if hasNonNilKey(merged, "network") {
 			inert++

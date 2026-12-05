@@ -80,7 +80,7 @@ func (o *Options) macosLaunchProbes() macosuser.LaunchProbes {
 func (o *Options) checkMacosUserBackend(r *reporter) {
 	r.sectionHeader("macOS-user backend")
 	if o.inJail() {
-		r.skip("Inside jail — macos-user checks skipped", "That backend runs on the host with no container at all; run `yolo check` there.")
+		r.skip("yolo check does not check the macos-user setup from inside a jail", "That backend runs on the host with no container at all; run `yolo check` there.")
 		return
 	}
 	// The rows a Seatbelt setup's launch asks (its run_as, macosuser.ModeFor, as the launch reads

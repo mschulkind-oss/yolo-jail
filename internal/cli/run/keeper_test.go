@@ -444,7 +444,7 @@ func TestTheKeeperDrainsOnTheLastSessionAndTearsDown(t *testing.T) {
 	if held := sessionLockHeld(t, f.cname); held {
 		t.Error("the keeper still holds the session lock after its end")
 	}
-	if !strings.Contains(f.keeperLog(), "the last session of "+f.cname+" left") {
+	if !strings.Contains(f.keeperLog(), "The last session of "+f.cname+" quit") {
 		t.Errorf("the keeper's log does not say why it ended the jail:\n%s", f.keeperLog())
 	}
 }
@@ -520,7 +520,7 @@ func TestAKeeperRefusesAPlanItCannotRunAsDisclosed(t *testing.T) {
 		tune func(*keeperPlan)
 		want string
 	}{
-		{"another build", func(p *keeperPlan) { p.Build = "0.0.0@elsewhere" }, "it was made by yolo 0.0.0@elsewhere"},
+		{"another build", func(p *keeperPlan) { p.Build = "0.0.0@elsewhere" }, "the launch was made by yolo 0.0.0@elsewhere"},
 		{"an undisclosed daemon", func(p *keeperPlan) {
 			cfg := jsonx.NewOrderedMap()
 			lp := jsonx.NewOrderedMap()
@@ -810,9 +810,9 @@ func TestTheLastSessionWaitsForTheKeeperAndStreamsIt(t *testing.T) {
 	from := keeperLogSize(cname)
 	go func() {
 		time.Sleep(100 * time.Millisecond)
-		_, _ = logF.WriteString("12:00:00.000 keeper: the last session of yolo-stream left; ending the jail\n")
+		_, _ = logF.WriteString("12:00:00.000 The last session of yolo-stream quit. Ending the jail.\n")
 		time.Sleep(100 * time.Millisecond)
-		_, _ = logF.WriteString("12:00:00.100 keeper: done\n")
+		_, _ = logF.WriteString("12:00:00.100 The background yolo process is done.\n")
 		_ = logF.Close()
 		releaseLock(live)
 	}()
@@ -820,7 +820,7 @@ func TestTheLastSessionWaitsForTheKeeperAndStreamsIt(t *testing.T) {
 	var errBuf bytes.Buffer
 	o.Stderr = &errBuf
 	o.streamKeeperTeardown(cname, from)
-	for _, want := range []string{"ending the jail", "keeper: done"} {
+	for _, want := range []string{"Ending the jail", "The background yolo process is done."} {
 		if !strings.Contains(errBuf.String(), want) {
 			t.Errorf("the stream lacks %q:\n%s", want, errBuf.String())
 		}
@@ -1040,9 +1040,9 @@ func TestTheKeeperLineNamesWhatItHoldsAndItsLog(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	o := goldenOptions("/ws", t.TempDir())
 	line := o.keeperLine("yolo-x", []string{"claude-oauth-broker", "cgroup-delegate"}, 2, "podman")
-	for _, want := range []string{"keeper: yolo internal daemon jail-keeper will hold",
+	for _, want := range []string{"A background yolo process keeps this jail and its host services",
 		"the claude-oauth-broker service", "the cgroup-delegate service", "2 port forwards",
-		"until its last session leaves", "log: " + keeperLogPath("yolo-x")} {
+		"running until the last session quits", "Its log: " + keeperLogPath("yolo-x")} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the keeper line lacks %q: %s", want, line)
 		}
@@ -1172,8 +1172,8 @@ func TestSelectedKeeperStartRecordFailureStopsBeforeServiceOrJail(t *testing.T) 
 	if f.started != 0 || f.jail.stopCount() != 0 || strings.Contains(strings.Join(f.jail.calls, "\n"), "podman run") {
 		t.Fatalf("selected keeper started a jail or service: events=%d calls=%v", f.started, f.jail.calls)
 	}
-	if !strings.Contains(f.errOut.String(), "Refusing to start selected MCP services") ||
-		!strings.Contains(f.errOut.String(), "Repair the private state directory") {
+	if !strings.Contains(f.errOut.String(), "Refusing to start the selected MCP services") ||
+		!strings.Contains(f.errOut.String(), "launch this jail again") {
 		t.Fatalf("missing actionable refusal: %s", f.errOut.String())
 	}
 	if got, ok := readKeeperRecord(f.cname); !ok || got.Birth != old.Birth || !got.MCPTeardownKnown || got.MCPTeardownRequired {

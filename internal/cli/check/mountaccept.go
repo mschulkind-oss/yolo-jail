@@ -34,7 +34,7 @@ func (o *Options) acceptWorkspaceMounts(r *reporter, workspace string, validated
 	mounts := read.Mounts()
 	if refusals := config.CheckWorkspaceMounts(workspace, mounts, resolver); len(refusals) > 0 {
 		for _, why := range refusals {
-			r.fail(termsafe.VisibleLines(why), "Fix the entry as it says, then: yolo check --accept-config-changes")
+			r.fail(termsafe.VisibleLines(why), "Fix the entry as it says, then run `yolo check --accept-config-changes` again.")
 		}
 		return nil, false
 	}

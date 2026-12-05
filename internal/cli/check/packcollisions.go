@@ -18,7 +18,7 @@ func selectedPackCollisionFindings(packs []*packload.Pack) []selectedPackCollisi
 	var findings []selectedPackCollisionFinding
 	for _, c := range packload.ConfigSurfaceCollisions(packs) {
 		findings = append(findings, selectedPackCollisionFinding{
-			message: "config surface " + c.Target + " has more than one owner",
+			message: "more than one pack writes the settings file " + c.Target,
 			note:    "packs " + strings.Join(c.Packs, ", ") + " — " + c.Reason + "\n" + keepOneNote(),
 		})
 	}

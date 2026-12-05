@@ -315,7 +315,7 @@ func sealedWithheldLine(withheld []disclosureLine, miseTools []string) string {
 	var clauses, reasons []string
 	if len(withheld) > 0 {
 		clauses = append(clauses, withheldClaimsClause(withheld))
-		reasons = append(reasons, "FP-D9: a build jail gets no credential and no host file")
+		reasons = append(reasons, "A build gets no credentials or host files.")
 	}
 	if n := len(miseTools); n > 0 {
 		verb := "are"
@@ -328,9 +328,9 @@ func sealedWithheldLine(withheld []disclosureLine, miseTools []string) string {
 		} else {
 			clauses = append(clauses, "as "+verb+" "+tools)
 		}
-		reasons = append(reasons, "FP-D19: a build line fetches any tool it needs")
+		reasons = append(reasons, "A build fetches any tool it needs itself.")
 	}
-	return "Sealed build: " + strings.Join(clauses, ", ") + " (" + strings.Join(reasons, "; ") + ")"
+	return "This build runs sealed. " + capitalize(strings.Join(clauses, ", ")) + ". " + strings.Join(reasons, " ")
 }
 
 // withheldClaimsClause is sealedWithheldLine's clause for withheld, which is not empty:

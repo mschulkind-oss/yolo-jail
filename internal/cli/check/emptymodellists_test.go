@@ -37,15 +37,15 @@ func TestCheckWarnsWhenClaudeHasNoCallableSuppliedBedrockModel(t *testing.T) {
 	out, r := runEmptyModelCheck(t,
 		`{"kind":"models","provider":"bedrock","add":[{"id":"other-maker-model","vendor":"openai"}]}`)
 	for _, want := range []string{
-		`Model list: claude's supplied list for provider "bedrock" contributes no callable model`,
-		`Profile "bedrock" governs claude here; the program is declared by pack "claude"`,
-		`providers.bedrock.models`, `callable`, `literal profile model cannot run`,
+		`Model list: the list for claude and provider "bedrock" has no model it can call`,
+		`Profile "bedrock" sets up claude, and pack "claude" installs it`,
+		`providers.bedrock.models`, `callable`,
 	} {
 		if !strings.Contains(strings.ToLower(out), strings.ToLower(want)) {
 			t.Errorf("the check should include %q:\n%s", want, out)
 		}
 	}
-	if n := strings.Count(out, "contributes no callable model"); n != 1 {
+	if n := strings.Count(out, "has no model it can call"); n != 1 {
 		t.Errorf("want exactly one empty-list diagnostic, got %d:\n%s", n, out)
 	}
 	if r.failed != 0 {
@@ -64,7 +64,7 @@ func TestCheckClaudeNativeSourceEmptyExceptionStaysSilent(t *testing.T) {
 	var buf bytes.Buffer
 	r := &reporter{w: &buf}
 	(&Options{}).sectionPacks(r, merged)
-	if out := buf.String(); strings.Contains(out, "contributes no callable model") || r.failed != 0 {
+	if out := buf.String(); strings.Contains(out, "has no model it can call") || r.failed != 0 {
 		t.Fatalf("the declared native source-empty exception should be silent, not a failure:\n%s", out)
 	}
 }
@@ -85,7 +85,7 @@ func TestCheckNativeMakerFilterAndViaAcceptanceUseTheConfiguredProfile(t *testin
 			r := &reporter{w: &buf}
 			(&Options{}).sectionPacks(r, useProfiles("claude", tc.profile))
 			out := buf.String()
-			if got := strings.Count(out, "contributes no callable model"); got != tc.want || r.failed != 0 {
+			if got := strings.Count(out, "has no model it can call"); got != tc.want || r.failed != 0 {
 				t.Fatalf("profile %q empty-list warnings = %d, want %d; failures=%d:\n%s",
 					tc.profile, got, tc.want, r.failed, out)
 			}
@@ -108,7 +108,7 @@ func TestCheckAcceptsVendorlessUserAliasWithoutModelOptions(t *testing.T) {
 	var buf bytes.Buffer
 	r := &reporter{w: &buf}
 	(&Options{}).sectionPacks(r, merged)
-	if out := buf.String(); strings.Contains(out, "contributes no callable model") || r.failed != 0 {
+	if out := buf.String(); strings.Contains(out, "has no model it can call") || r.failed != 0 {
 		t.Fatalf("vendorless rows must stay callable, without a refusal:\n%s", out)
 	}
 }

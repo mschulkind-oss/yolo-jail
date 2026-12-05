@@ -38,11 +38,11 @@ const keeperScopeTimeout = 5 * time.Second
 // returned line, which the keeper logs, says which (JL-D61).
 func (o *Options) moveKeeperIntoScope(cname, slice string) (scope, line string) {
 	if o.inContainer() {
-		return "", "keeper: no systemd user bus inside a container, so it runs in a session of its own and no scope of its own"
+		return "", "The background yolo process runs in a session of its own and no scope of its own, because there is no systemd user bus inside a container."
 	}
 	busctl, ok := o.LookPath("busctl")
 	if !ok {
-		return "", "keeper: busctl is not on PATH, so it runs in a session of its own and no scope of its own"
+		return "", "The background yolo process runs in a session of its own and no scope of its own, because busctl is not on PATH."
 	}
 	pid := strconv.Itoa(o.Getpid())
 	unit := "yolo-jail-keeper-" + cname + "-" + pid + ".scope"
@@ -62,10 +62,10 @@ func (o *Options) moveKeeperIntoScope(cname, slice string) (scope, line string) 
 		if why == "" {
 			why = execFailure(res)
 		}
-		return "", "keeper: could not move into a systemd user scope (" + why + "), so it runs in a session of its own and no scope of its own"
+		return "", "The background yolo process could not move into a systemd user scope (" + why + "), so it runs in a session of its own and no scope of its own."
 	}
 	if slice != "" {
-		return unit, "keeper: moved into the systemd user scope " + unit + " in the resource group's slice " + slice
+		return unit, "The background yolo process moved into the systemd user scope " + unit + " in the resource group's slice " + slice + "."
 	}
-	return unit, "keeper: moved into the systemd user scope " + unit
+	return unit, "The background yolo process moved into the systemd user scope " + unit + "."
 }

@@ -44,7 +44,7 @@ func TestCheckPreservesRetiredRepoRootRemedy(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, finding := range report.Findings {
-					if finding.Message == "Could not resolve the yolo-jail repo root" {
+					if finding.Message == "yolo cannot find its build files" {
 						if finding.Note != want {
 							t.Fatalf("repo-root note = %q, want resolver remedy %q", finding.Note, want)
 						}

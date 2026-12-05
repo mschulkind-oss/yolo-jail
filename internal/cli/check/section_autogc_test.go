@@ -39,7 +39,7 @@ func (m nixMachine) autoGCSection(t *testing.T) (*reporter, string) {
 	return r, out.String()
 }
 
-const minFreeOffRow = "nix min-free = 0 — the daemon's automatic GC is OFF, so the store grows unbounded"
+const minFreeOffRow = "nix never cleans up its store automatically (min-free = 0), so the store keeps growing"
 
 // determinate-nixd runs its own disk-based garbage collection whatever min-free says, so on
 // Determinate Nix a min-free of 0 is not a missing net. The section said the daemon's automatic
@@ -48,7 +48,7 @@ func TestAutoGCOnDeterminateNixIsNotReportedOff(t *testing.T) {
 	for _, mac := range []bool{true, false} {
 		r, out := nixMachine{mac: mac, version: determinateNixVersion, config: "min-free = 0\n",
 			files: map[string]string{nixConfFile: determinateManagedNixConf, determinatePlist: ""}}.autoGCSection(t)
-		if r.warned != 0 || strings.Contains(out, "automatic GC is OFF") {
+		if r.warned != 0 || strings.Contains(out, "never cleans up its store automatically") {
 			t.Errorf("mac=%v: Determinate Nix's GC reported off:\n%s", mac, out)
 		}
 		if !strings.Contains(out, "determinate-nixd") {
@@ -104,7 +104,7 @@ func TestAutoGCRemedyNamesThisNixsFileAndRestart(t *testing.T) {
 // nothing about the host's GC: it is a host fact, never a WARN that the host's GC is off.
 func TestAutoGCInsideAJailIsAHostFact(t *testing.T) {
 	r, out := nixMachine{inJail: true, version: upstreamNixVersion, config: "min-free = 0\n"}.autoGCSection(t)
-	if r.warned != 0 || strings.Contains(out, "automatic GC is OFF") {
+	if r.warned != 0 || strings.Contains(out, "never cleans up its store automatically") {
 		t.Errorf("a jail's own min-free reported as the host's GC:\n%s", out)
 	}
 	if r.skipped != 1 || !strings.Contains(out, "host fact") || !strings.Contains(out, "yolo check") {
@@ -138,11 +138,11 @@ func TestAutoGCSectionMinFreeZeroWarns(t *testing.T) {
 	if !strings.Contains(got, "Nix auto-GC") {
 		t.Fatalf("expected section header, got:\n%s", got)
 	}
-	if !strings.Contains(got, "min-free = 0") || !strings.Contains(got, "automatic GC is OFF") {
+	if !strings.Contains(got, "min-free = 0") || !strings.Contains(got, "never cleans up its store automatically") {
 		t.Errorf("expected the min-free=0 WARN, got:\n%s", got)
 	}
-	if !strings.Contains(got, "storage §1") {
-		t.Errorf("expected the remedy to note §1 rooting makes this safe, got:\n%s", got)
+	if !strings.Contains(got, "never removes the image a running jail uses") {
+		t.Errorf("expected the remedy to say this never removes the running jail's image, got:\n%s", got)
 	}
 }
 

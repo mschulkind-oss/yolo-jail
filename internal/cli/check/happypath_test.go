@@ -110,7 +110,7 @@ func TestPipedOrphanHintRemovesWhatTheTerminalsYesRemoves(t *testing.T) {
 	if strings.Contains(got, "yolo prune") {
 		t.Errorf("the pipe is still sent to `yolo prune`, which removes only stopped containers:\n%s", got)
 	}
-	if !strings.Contains(got, "then: yolo check") {
+	if !strings.Contains(got, "`yolo check` again") {
 		t.Errorf("the hint names no re-check:\n%s", got)
 	}
 	fix := fixLine(got)
@@ -147,7 +147,7 @@ func TestOrphanFindingNoteCarriesTheFix(t *testing.T) {
 		}
 	}
 	if !strings.Contains(note, "podman rm -f yolo-api-3f2a91c0 yolo-web-9c1d47e2") ||
-		!strings.Contains(note, "then: yolo check") {
+		!strings.Contains(note, "`yolo check` again") {
 		t.Errorf("the orphan finding's note is %q, want the removal and the re-check", note)
 	}
 }
@@ -165,7 +165,7 @@ func TestJSONCheckAtATerminalNeverAsksAboutOrphans(t *testing.T) {
 	}
 }
 
-// The launch refuses the same fault with its fix (run.go: "Cannot find yolo-jail repo root"),
+// The launch refuses the same fault with its fix (run.go: "yolo cannot find its build files"),
 // and `yolo check` printed the finding alone.
 func TestRepoRootFailureNamesTheLaunchsFix(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -173,7 +173,7 @@ func TestRepoRootFailureNamesTheLaunchsFix(t *testing.T) {
 	opts := baseOptions(t, &out)
 	Check(opts)
 	got := stripANSI(out.String())
-	_, after, ok := strings.Cut(got, "[FAIL] Could not resolve the yolo-jail repo root\n")
+	_, after, ok := strings.Cut(got, "[FAIL] yolo cannot find its build files\n")
 	if !ok {
 		t.Fatalf("no repo-root finding:\n%s", got)
 	}
@@ -245,28 +245,28 @@ func TestMissingRuntimeNamesThisHostsInstallCommand(t *testing.T) {
 		want, notWant []string
 	}{
 		{name: "debian", machine: "x86_64", bins: []string{"apt"},
-			want:    []string{"sudo apt install -y podman passt slirp4netns uidmap", "then: yolo check"},
+			want:    []string{"sudo apt install -y podman passt slirp4netns uidmap", "`yolo check` again"},
 			notWant: []string{"your package manager", "brew", "dnf"}},
 		{name: "fedora", machine: "x86_64", bins: []string{"dnf"},
-			want:    []string{"sudo dnf install -y podman", "then: yolo check"},
+			want:    []string{"sudo dnf install -y podman", "`yolo check` again"},
 			notWant: []string{"apt", "brew"}},
 		{name: "arch", machine: "x86_64", bins: []string{"pacman"},
-			want:    []string{"sudo pacman -S --noconfirm podman", "then: yolo check"},
+			want:    []string{"sudo pacman -S --noconfirm podman", "`yolo check` again"},
 			notWant: []string{"apt", "brew"}},
 		{name: "no known manager", machine: "x86_64", bins: []string{"nix"},
-			want:    []string{"https://podman.io/docs/installation", "then: yolo check"},
+			want:    []string{"https://podman.io/docs/installation", "`yolo check` again"},
 			notWant: []string{"nix profile install", "sudo apt"}},
 		{name: "apple silicon on macOS 26", mac: true, machine: "arm64", vers: "26.1", bins: []string{"brew"},
-			want:    []string{"brew install container", "container system start", "then: yolo check"},
+			want:    []string{"brew install container", "container system start", "`yolo check` again"},
 			notWant: []string{"apt", "podman"}},
 		{name: "apple silicon before macOS 26", mac: true, machine: "arm64", vers: "15.7.1", bins: []string{"brew"},
 			want: []string{"brew install podman", "podman machine init --cpus 4 --memory 8192 --disk-size 50 " +
 				"-v /Users:/Users -v /private:/private -v /var/folders:/var/folders", "podman machine start",
-				"then: yolo check"},
+				"`yolo check` again"},
 			notWant: []string{"apt", "brew install container"}},
 		{name: "intel mac", mac: true, machine: "x86_64", vers: "15.7.1", bins: []string{"brew"},
 			want: []string{"podman-installer-macos-amd64.pkg", "https://github.com/containers/podman/releases",
-				"podman machine start", "then: yolo check"},
+				"podman machine start", "`yolo check` again"},
 			notWant: []string{"apt", "brew install podman", "brew install container"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -367,7 +367,7 @@ func TestBrokenRuntimeIsNotToldToInstallOne(t *testing.T) {
 			opts.Exec = func([]string, string, []string, time.Duration) ExecResult { return ExecResult{Ran: false} }
 			opts.sectionContainerRuntime(newReporter(&out, false))
 			got := stripANSI(out.String())
-			if !strings.Contains(got, "[FAIL] podman found but not working: exec failed") {
+			if !strings.Contains(got, "[FAIL] podman is installed, but yolo could not run it") {
 				t.Fatalf("no finding for the podman that does not run:\n%s", got)
 			}
 			for _, w := range tc.notWant {
@@ -421,7 +421,7 @@ func TestOrphanRemovalThatFailsIsNotReportedAsStopped(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"Could not stop yolo-api-3f2a91c0", "device busy",
-		"podman rm -f yolo-api-3f2a91c0", "then: yolo check"} {
+		"podman rm -f yolo-api-3f2a91c0", "`yolo check` again"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the failed removal does not say %q:\n%s", want, got)
 		}

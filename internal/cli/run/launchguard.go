@@ -29,7 +29,7 @@ import (
 )
 
 // errLaunchEnded is a keeper spawn refused because a signal's teardown has begun ending the launch.
-var errLaunchEnded = errors.New("this launch was ended by a signal before its keeper started")
+var errLaunchEnded = errors.New("this launch was ended by a signal before its background yolo process started")
 
 // launchGuard is one launch's guard: its arm, and what the launch has made that it would discard.
 type launchGuard struct {

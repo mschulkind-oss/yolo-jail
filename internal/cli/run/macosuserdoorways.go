@@ -151,7 +151,7 @@ func (o *Options) startMacosUserDoorways(plans []*launchservice.Plan, launchEnv 
 	}
 	for _, plan := range plans {
 		if !o.keeperMode {
-			o.noteMacosUserLocalHostCode(plan, fmt.Sprintf("the %q doorway's host argv", plan.Service))
+			o.noteMacosUserLocalHostCode(plan, fmt.Sprintf("the local connection to the %q service's host command", plan.Service))
 		}
 		if before != nil {
 			before(plan)
@@ -162,18 +162,17 @@ func (o *Options) startMacosUserDoorways(plans []*launchservice.Plan, launchEnv 
 			stop()
 			return func() {}, nil, err
 		}
-		running = append(running, launchedHeld{what: fmt.Sprintf("the %q doorway", plan.Service), r: r, log: log})
+		running = append(running, launchedHeld{what: fmt.Sprintf("the local connection to the %q service", plan.Service), r: r, log: log})
 		if o.keeperMode {
-			o.pr(o.Stderr).print(fmt.Sprintf("Opened the %q doorway (pack %q, pid %d) on %s for this "+
-				"launch, outside the sandbox: it serves every macos-user session of this workspace, answers "+
-				"only their caller token, forwards to the host's %q service, and stops when the last of them "+
-				"leaves. Its log: %s", plan.Service, plan.Pack, r.PID(), strings.Join(plan.Addresses(), ", "),
-				plan.Service, log))
+			o.pr(o.Stderr).print(fmt.Sprintf("Started a local connection to the host's %q service "+
+				"(pack %q, pid %d) on %s. It runs outside the sandbox and serves every macOS sandbox "+
+				"session of this workspace. It accepts only their tokens. It stops when the last of them "+
+				"quits. Its log: %s", plan.Service, plan.Pack, r.PID(), strings.Join(plan.Addresses(), ", "), log))
 		} else {
-			o.pr(o.Stderr).print(fmt.Sprintf("Opened the %q doorway (pack %q, pid %d) on %s for this "+
-				"launch, outside the sandbox: it answers only this launch's caller token, forwards to "+
-				"the host's %q service, and stops when the command exits. Its log: %s", plan.Service,
-				plan.Pack, r.PID(), strings.Join(plan.Addresses(), ", "), plan.Service, log))
+			o.pr(o.Stderr).print(fmt.Sprintf("Started a local connection to the host's %q service "+
+				"(pack %q, pid %d) on %s. It runs outside the sandbox and accepts only this launch's "+
+				"token. It stops when the command exits. Its log: %s", plan.Service,
+				plan.Pack, r.PID(), strings.Join(plan.Addresses(), ", "), log))
 		}
 		r.Supervise(o.macosUserCommandName(), o.Stderr, macosUserSupervisionPrefix)
 	}
@@ -204,8 +203,8 @@ func (o *Options) launchDoorwayPlanned(name string) bool {
 func (o *Options) noteRefusedDoorways(declined []loopholes.DeclinedJailDaemon) {
 	guestDeclines := guestDeclinedNames(declined)
 	for _, r := range o.refusedDoorways {
-		o.pr(o.Stderr).print(fmt.Sprintf("[yellow]Not opened outside the sandbox: the %q doorway's "+
-			"host argv (pack %q): %s. %s[/yellow]", r.Name, r.Pack, r.Why, o.guestPlacement(guestDeclines[r.Name])))
+		o.pr(o.Stderr).print(fmt.Sprintf("[yellow]yolo did not start the local connection to the %q service "+
+			"(pack %q) outside the sandbox: %s. %s[/yellow]", r.Name, r.Pack, r.Why, o.guestPlacement(guestDeclines[r.Name])))
 	}
 	o.noteRefusedServiceHosts(guestDeclines)
 }
@@ -219,8 +218,8 @@ func (o *Options) noteRefusedDoorways(declined []loopholes.DeclinedJailDaemon) {
 // Silent when none.
 func (o *Options) noteRefusedServiceHosts(guestDeclines map[string]bool) {
 	for _, r := range o.refusedServiceHosts {
-		o.pr(o.Stderr).print(fmt.Sprintf("[yellow]Not started outside the sandbox: the %q service's "+
-			"host half (pack %q): %s. %s[/yellow]", r.Name, r.Pack, r.Why, o.guestPlacement(guestDeclines[r.Name])))
+		o.pr(o.Stderr).print(fmt.Sprintf("[yellow]yolo did not start the %q service outside the sandbox "+
+			"(pack %q): %s. %s[/yellow]", r.Name, r.Pack, r.Why, o.guestPlacement(guestDeclines[r.Name])))
 	}
 }
 

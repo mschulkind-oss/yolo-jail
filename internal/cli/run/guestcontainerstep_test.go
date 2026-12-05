@@ -87,8 +87,8 @@ func TestTheContextMountRefusalNamesAContainerSetup(t *testing.T) {
 		t.Fatalf("the launch was not refused for its context mount (rc %d, reached %v):\n%s",
 			got.rc, got.reached, got.out)
 	}
-	if !strings.Contains(got.out, "Refusing the macos-user launch") ||
-		!strings.Contains(got.out, "use a container setup: yolo --setup podman-self -- claude") {
+	if !strings.Contains(got.out, "yolo cannot start the macOS sandbox") ||
+		!strings.Contains(got.out, "yolo --setup podman-self -- claude") {
 		t.Fatalf("the refusal does not name a container setup:\n%s", got.out)
 	}
 	if bad := removedSpelling(got.out); bad != "" {

@@ -217,7 +217,7 @@ func TestMacosUserRefusalOffersTheOptionalSpelling(t *testing.T) {
 		o.macosCtxSiting = s
 	})
 	for _, want := range []string{
-		"Refusing the macos-user launch: it can't deliver 2 context mounts.\n\n  " + notes + " → /ctx/notes",
+		"yolo cannot start the macOS sandbox, because it cannot give the sandbox these 2 folders from `mounts`:\n\n  " + notes + " → /ctx/notes",
 		"\n\nFix one:\n",
 		"mark it optional: remove the `mounts` entry and add it back with",
 		`yolo config add mounts '{ host = "` + notes + `", mode = "ro", optional = true }'`,

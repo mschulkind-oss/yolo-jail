@@ -249,7 +249,7 @@ func TestTheMacosUserSectionFailsAMachineWithNoNix(t *testing.T) {
 			m.opts.Machine = tc.machine
 			m.opts.LookPath = func(n string) (string, bool) { return "/usr/bin/" + n, n == "sandbox-exec" }
 			got := m.run()
-			for _, want := range []string{"[FAIL] nix not found", tc.want, "then, in a new terminal: yolo check"} {
+			for _, want := range []string{"[FAIL] nix not found", tc.want, "open a new terminal and run `yolo check` again"} {
 				if !strings.Contains(got, want) {
 					t.Errorf("the nix FAIL row lacks %q:\n%s", want, got)
 				}
@@ -341,7 +341,7 @@ func TestTheMacosUserSectionSkipsInsideAJail(t *testing.T) {
 		return ""
 	}
 	got := m.run()
-	if !strings.Contains(got, "[SKIP] Inside jail") || strings.Contains(got, "[PASS]") || strings.Contains(got, "[FAIL]") {
+	if !strings.Contains(got, "[SKIP] yolo check does not check") || strings.Contains(got, "[PASS]") || strings.Contains(got, "[FAIL]") {
 		t.Errorf("in a jail the section must be a single skip:\n%s", got)
 	}
 }

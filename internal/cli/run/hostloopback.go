@@ -438,11 +438,10 @@ func decideHostLoopback(f hostLoopbackFacts) hostLoopbackPlan {
 	// way round: `unknown` is the TRUE statement about a launch where yolo was told
 	// not to look, and the alternative — an absent variable — is now the one
 	// spelling reserved for a launcher too old to have an opinion at all.
-	return hostLoopbackPlan{warning: "[yellow]Warning: " + hostLoopbackOptOutEnv + " is set — NOT requesting " +
-		"host-loopback forwarding (" + strings.Join(plan.args, " ") + ").\n" +
-		"  Jail-facing services (Claude OAuth broker, yolo-ps, yolo-journalctl) will be\n" +
-		"  unreachable from inside this jail. Unset it to restore the fix.\n" +
-		"  docs/reference/loopback-tls-reachability.md[/yellow]"}
+	return hostLoopbackPlan{warning: "[yellow]Warning: " + hostLoopbackOptOutEnv + " is set, so yolo did not connect " +
+		"the jail to services on the host (it would have added " + strings.Join(plan.args, " ") + ").\n" +
+		"  Host services yolo provides, such as Claude login refresh, will not work in this jail.\n" +
+		"  To turn them back on, unset " + hostLoopbackOptOutEnv + " and launch again.[/yellow]"}
 }
 
 // hostLoopbackPlanFor is decideHostLoopback minus the opt-out, split out so the
@@ -506,16 +505,15 @@ func hostLoopbackPlanFor(f hostLoopbackFacts) hostLoopbackPlan {
 			return hostLoopbackPlan{}
 		}
 		chose := "network.mode is set to '" + f.netMode + "'"
+		step := "run `yolo config unset network.mode`"
 		if f.modeFromFlag {
 			chose = "--network " + f.netMode + " was given"
+			step = "launch without `--network`"
 		}
 		return hostLoopbackPlan{warning: "[yellow]Warning: " + chose +
-			", so yolo is not requesting host-loopback forwarding for it.\n" +
-			"  On the default 'bridge' mode yolo asks " + f.backend + " to forward the host's\n" +
-			"  loopback into the jail; with an explicit mode that is your call to make, and\n" +
-			"  without it jail-facing services (Claude OAuth broker, yolo-ps,\n" +
-			"  yolo-journalctl) may be unreachable from inside the jail.\n" +
-			"  docs/reference/loopback-tls-reachability.md[/yellow]"}
+			", so yolo did not connect the jail to services on the host.\n" +
+			"  Host services yolo provides, such as Claude login refresh, may not work in this jail.\n" +
+			"  To let yolo connect them (it asks " + f.backend + " to forward the host's loopback), " + step + ".[/yellow]"}
 	}
 
 	switch f.backend {
@@ -651,17 +649,12 @@ func mappableBackend(backend string) bool {
 // that checks. It must never read as an error, because launching is the correct
 // outcome and the user has not done anything wrong.
 func pastaUnsupportedWarning(f hostLoopbackFacts) string {
-	return "[yellow]Warning: this host's rootless network stack is pasta, which forwards\n" +
-		"  host.containers.internal to the host's GLOBAL address rather than its loopback —\n" +
-		"  so jail-facing services (Claude OAuth broker, yolo-ps, yolo-journalctl) will be\n" +
-		"  unreachable from inside this jail.\n" +
-		"  The fix is pasta's " + pastaMapHostLoopbackFlag + ", and " +
+	return "[yellow]Warning: this host's pasta cannot connect the jail to services on the host, so\n" +
+		"  Host services yolo provides, such as Claude login refresh, will not work in this jail.\n" +
+		"  yolo needs pasta's " + pastaMapHostLoopbackFlag + " for that, and " +
 		pastaSupportPhrase(f) + "\n" +
 		"  " + slirpFallbackPhrase(f) + "\n" +
-		"  Upgrade passt to " + minPasstVersion + " or newer (the release that added it) and\n" +
-		"  check with: pasta --version\n" +
-		"  Launching without it — nothing else changes.\n" +
-		"  docs/reference/loopback-tls-reachability.md[/yellow]"
+		"  Upgrade passt to " + minPasstVersion + " or newer, then check with `pasta --version`.[/yellow]"
 }
 
 // rootfulUnsupportedWarning is pastaUnsupportedWarning's rootful twin, and it is
@@ -681,18 +674,9 @@ func pastaUnsupportedWarning(f hostLoopbackFacts) string {
 // the jail's isolation, and a message that recommended it silently would be trading
 // the reader's network boundary for their broker.
 func rootfulUnsupportedWarning(f hostLoopbackFacts) string {
-	return "[yellow]Warning: this host's podman" + podmanVersionSuffix(f) + " is ROOTFUL, and a rootful\n" +
-		"  bridge does not forward the host's LOOPBACK into a jail — its gateway reaches\n" +
-		"  the host, but only for a listener bound globally, and yolo's daemons bind\n" +
-		"  127.0.0.1 by construction. So jail-facing services (Claude OAuth broker,\n" +
-		"  yolo-ps, yolo-journalctl) will be unreachable from inside this jail.\n" +
-		"  There is no flag yolo can ask a rootful podman for; the two things that do\n" +
-		"  work are a ROOTLESS podman, where yolo asks pasta or slirp4netns to forward\n" +
-		"  the loopback for you, or network.mode \"host\", which puts the jail on this\n" +
-		"  machine's own network stack — the services then work because there is no hop\n" +
-		"  left to forward, at the cost of the jail's network isolation.\n" +
-		"  Launching either way — nothing else changes.\n" +
-		"  docs/reference/loopback-tls-reachability.md[/yellow]"
+	return "[yellow]Warning: podman on this host" + podmanVersionSuffix(f) + " runs as root, so yolo cannot connect the jail to services on the host.\n" +
+		"  Host services yolo provides, such as Claude login refresh, will not work in this jail.\n" +
+		"  To fix it, run podman as your own user, or set network.mode to \"host\" (this removes the jail's network isolation).[/yellow]"
 }
 
 // slirpFallbackPhrase says why the OTHER stack was not used, which is the
@@ -721,11 +705,10 @@ func slirpFallbackPhrase(f hostLoopbackFacts) string {
 func slirpFallbackNotice(f hostLoopbackFacts) string {
 	return "[cyan]Note: " + pastaFallbackReason(f) + "\n" +
 		"  yolo launched this jail on slirp4netns instead, which does forward it, so\n" +
-		"  jail-facing services (Claude OAuth broker, yolo-ps, yolo-journalctl) work.\n" +
+		"  host services yolo provides, such as Claude login refresh, work.\n" +
 		"  The cost is that slirp4netns is the older and slower rootless stack.\n" +
 		"  Upgrade passt to " + minPasstVersion + " or newer and yolo goes back to pasta by itself;\n" +
-		"  " + hostLoopbackOptOutEnv + "=1 turns off both.\n" +
-		"  docs/reference/loopback-tls-reachability.md[/cyan]"
+		"  " + hostLoopbackOptOutEnv + "=1 turns off both.[/cyan]"
 }
 
 // unnamedBackendNotice is slirpFallbackNotice's twin for a podman too old to say
@@ -744,13 +727,12 @@ func unnamedBackendNotice(f hostLoopbackFacts) string {
 	return "[cyan]Note: this host's podman" + podmanVersionSuffix(f) + " does not report which rootless\n" +
 		"  network stack it uses (`podman info` gained rootlessNetworkCmd in podman " +
 		minPodmanReportingVersion + "),\n" +
-		"  so yolo asked for slirp4netns by name — it does forward the host's loopback, so\n" +
-		"  jail-facing services (Claude OAuth broker, yolo-ps, yolo-journalctl) work.\n" +
+		"  so yolo asked for slirp4netns by name. It does forward the host's loopback, so\n" +
+		"  host services yolo provides, such as Claude login refresh, work.\n" +
 		"  On podman 4.x that is the stack this jail would have had anyway; on 5.0.x it is\n" +
 		"  the older and slower one.\n" +
 		"  Upgrade podman to " + minPodmanReportingVersion + " or newer and yolo reads the stack instead of asking;\n" +
-		"  " + hostLoopbackOptOutEnv + "=1 turns this off.\n" +
-		"  docs/reference/loopback-tls-reachability.md[/cyan]"
+		"  " + hostLoopbackOptOutEnv + "=1 turns this off.[/cyan]"
 }
 
 // podmanVersionSuffix renders " (4.9.3)" when podman reported a version, and
@@ -796,10 +778,9 @@ func pastaSupportPhrase(f hostLoopbackFacts) string {
 // by hand is.
 func slirpUnsupportedWarning(f hostLoopbackFacts) string {
 	return "[yellow]Warning: this host's rootless network stack is slirp4netns and yolo could\n" +
-		"  not confirm it supports host-loopback forwarding" + versionSuffix(f) + ", so jail-facing\n" +
-		"  services (Claude OAuth broker, yolo-ps, yolo-journalctl) may be unreachable from\n" +
-		"  inside this jail. Check with: slirp4netns --help | grep host-loopback\n" +
-		"  docs/reference/loopback-tls-reachability.md[/yellow]"
+		"  not confirm it supports host-loopback forwarding" + versionSuffix(f) + ", so\n" +
+		"  host services yolo provides, such as Claude login refresh, may not work in this jail.\n" +
+		"  To check, run `slirp4netns --help | grep host-loopback`.[/yellow]"
 }
 
 // versionSuffix renders " (reported: X)" when a version is known.

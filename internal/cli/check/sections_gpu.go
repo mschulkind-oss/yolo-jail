@@ -27,16 +27,16 @@ func (o *Options) checkRocmEnumeration(r *reporter) {
 		} else if _, ok := o.LookPath("amd-smi"); ok {
 			present = " (rocm-smi/amd-smi present)"
 		}
-		r.warn("rocminfo not found"+present+" — GPU model enumeration skipped", rocminfoNote)
+		r.warn("rocminfo is not installed"+present+", so yolo check cannot list your GPU models", rocminfoNote)
 		return
 	}
 	res := o.Exec([]string{"rocminfo"}, "", nil, 10*time.Second)
 	if !res.Ran || res.Timeout {
-		msg := "exec failed"
+		msg := "yolo could not run rocminfo."
 		if res.Timeout {
-			msg = "timeout"
+			msg = "rocminfo did not answer in time."
 		}
-		r.warn("rocminfo execution failed — enumeration skipped",
+		r.warn("yolo could not run rocminfo, so yolo check cannot list your GPU models",
 			msg+"\nOptional: passthrough needs only the device nodes below. "+probeNote("rocminfo"))
 		return
 	}
@@ -95,7 +95,7 @@ func (o *Options) checkPodmanMachineResources(r *reporter, merged *jsonx.Ordered
 
 	switch {
 	case memMB < runtime.PodmanMachineMemoryFloorMB:
-		r.warn(fmt.Sprintf("Podman Machine '%s' memory: %d MB (below %d MB recommended floor)",
+		r.warn(fmt.Sprintf("Podman Machine '%s' has %d MB of memory, less than the %d MB yolo recommends",
 			name, memMB, runtime.PodmanMachineMemoryFloorMB),
 			fmt.Sprintf("Agent installs (claude, copilot) and `mise install` can OOM at "+
 				"this size — claude's first-run native install has been observed "+

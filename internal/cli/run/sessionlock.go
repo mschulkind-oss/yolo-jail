@@ -75,7 +75,7 @@ func openSessionLock(cname string) (*os.File, error) {
 // where its caller holds the launch lock the keeper's teardown guards take non-blocking
 // (docs/reference/jail-keeper.md JL-D28): the caller waits for the keeper instead,
 // with the launch lock released.
-var errKeeperDraining = errors.New("this jail's keeper is ending it")
+var errKeeperDraining = errors.New("the background yolo process is shutting this jail down")
 
 // takeSessionLock takes LOCK_SH on cname's session lock, waiting up to sessionLockWait while
 // another process holds it exclusively. contended reports that it had to wait: the exclusive

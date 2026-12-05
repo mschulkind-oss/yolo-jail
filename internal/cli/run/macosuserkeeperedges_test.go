@@ -114,7 +114,7 @@ func TestEndMacosUserSessionReplaysAKeeperAlreadyGoneBeforeTheProbe(t *testing.T
 			if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(logPath, []byte(before+marker+"\nkeeper: done\n"), 0o600); err != nil {
+			if err := os.WriteFile(logPath, []byte(before+marker+"\nThe background yolo process is done.\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			m.logFrom = int64(len(before))
@@ -164,7 +164,7 @@ func TestEndMacosUserSessionReplaysAKeeperAlreadyGoneBeforeTheProbe(t *testing.T
 				if n := strings.Count(got, marker); n != 1 {
 					t.Errorf("post-ready marker replayed %d times, want exactly once:\n%s", n, got)
 				}
-				if n := strings.Count(got, "keeper: done"); n != 1 {
+				if n := strings.Count(got, "The background yolo process is done."); n != 1 {
 					t.Errorf("completed teardown replayed %d times, want exactly once:\n%s", n, got)
 				}
 			} else if got != "" {
@@ -295,7 +295,7 @@ func TestAnArrivalWhileYoloStopReapsAnUnkeptKeyWaitsForTheReap(t *testing.T) {
 					arrivalRC = Run(*o)
 				}()
 				waitFor(10*time.Second, func() bool {
-					return strings.Contains(out.String(), "still shutting down; waiting for")
+					return strings.Contains(out.String(), "still shutting down. Waiting for")
 				})
 				closeKeyedSessionRecord(record)
 				count.release()
@@ -326,7 +326,7 @@ func TestAnArrivalWhileYoloStopReapsAnUnkeptKeyWaitsForTheReap(t *testing.T) {
 		t.Fatalf("the arrival returned %d (reached %v), want it launched once the reap was done\n%s",
 			arrivalRC, reached, arrivalOut.String())
 	}
-	if strings.Contains(arrivalOut.String(), "keeper: joined") {
+	if strings.Contains(arrivalOut.String(), "Joined the background yolo process") {
 		t.Errorf("an arrival during the reap joined the dead keeper:\n%s", arrivalOut.String())
 	}
 	if n := spawns.Load(); n != 0 {
@@ -387,7 +387,7 @@ func TestAnArrivalWaitsForAKeeperThatIsEndingOrFinishing(t *testing.T) {
 			}()
 			if tc.waits {
 				if !waitFor(10*time.Second, func() bool {
-					return strings.Contains(out.String(), "still shutting down; waiting for")
+					return strings.Contains(out.String(), "still shutting down. Waiting for")
 				}) {
 					end()
 					<-done
@@ -395,7 +395,7 @@ func TestAnArrivalWaitsForAKeeperThatIsEndingOrFinishing(t *testing.T) {
 				}
 				end()
 				<-done
-				if rc != 0 || !reached || strings.Contains(out.String(), "keeper: joined") {
+				if rc != 0 || !reached || strings.Contains(out.String(), "Joined the background yolo process") {
 					t.Errorf("Run() = %d (reached %v); want the launch fresh once the keeper was gone:\n%s",
 						rc, reached, out.String())
 				}
@@ -405,8 +405,8 @@ func TestAnArrivalWaitsForAKeeperThatIsEndingOrFinishing(t *testing.T) {
 			if rc != 1 || reached {
 				t.Fatalf("Run() = %d (reached %v), want the unreadable roster's refusal\n%s", rc, reached, out.String())
 			}
-			for _, want := range []string{"and its roster " + keeperRecordPath(key) + " cannot be read.",
-				"'yolo stop' from this workspace ends it, and the next launch starts fresh."} {
+			for _, want := range []string{"yolo cannot read its record of them (" + keeperRecordPath(key) + ").",
+				"'yolo stop' from this workspace to end it. The next launch then starts fresh."} {
 				if !strings.Contains(out.String(), want) {
 					t.Errorf("the refusal must say %q:\n%s", want, out.String())
 				}
@@ -466,7 +466,7 @@ func TestAQuitThatLeavesOthersIsToldOfAServiceThatDied(t *testing.T) {
 	})
 	oB.Args, oB.ProfileName = []string{"claude"}, "cerebras"
 	rcB := -1
-	const deathLine = `keeper: the "wire-bridge" service's host half went down at `
+	const deathLine = `the "wire-bridge" service's host half went down at `
 	var deathLogged bool
 	oA, outA := keeperLaunch(t, ws, func(*jsonx.OrderedMap) int {
 		go func() {
@@ -498,7 +498,7 @@ func TestAQuitThatLeavesOthersIsToldOfAServiceThatDied(t *testing.T) {
 	if rcA != 0 || rcB != 0 {
 		t.Fatalf("Run() = %d, %d\nA:\n%s\nB:\n%s", rcA, rcB, outA.String(), outB.String())
 	}
-	if !strings.Contains(outA.String(), "This workspace's macos-user host services stay up (keeper pid ") {
+	if !strings.Contains(outA.String(), "This workspace's macOS sandbox host services stay up (background yolo process pid ") {
 		t.Fatalf("the first to quit did not leave the services up for the other session:\n%s", outA.String())
 	}
 	if !deathLogged {
@@ -533,9 +533,9 @@ func TestAKeeperReadyWithoutARosterRefusesTheLaunchSayingWhatToDo(t *testing.T) 
 	if rc := Run(*o); rc != 1 || reached {
 		t.Fatalf("Run() = %d (reached %v), want the refusal\n%s", rc, reached, out.String())
 	}
-	for _, want := range []string{"Refusing the macos-user launch: its keeper said ready, and its roster ",
-		"Launch again: this launch's quit ends the keeper it started when no other session joined it; if one " +
-			"still holds this workspace's macos-user host services, 'yolo stop' from this workspace ends it."} {
+	for _, want := range []string{"Refusing the macOS sandbox launch: its background yolo process reported that it was ready, ",
+		"Launch again. Quitting this launch ends that process if no other session joined it. If one " +
+			"still holds this workspace's macOS sandbox host services, run 'yolo stop' from this workspace to end it."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the launch must say %q:\n%s", want, out.String())
 		}
@@ -595,7 +595,7 @@ func TestYoloStopEndsAMacosUserSessionNoKeeperHolds(t *testing.T) {
 	if rc != 143 || stopRC != 0 {
 		t.Fatalf("Run() = %d, stop = %d, want 143 and 0\nstop:\n%s", rc, stopRC, stopOut.String())
 	}
-	for _, want := range []string{"sent SIGTERM to a session (pid 4262)", "Stopped this workspace's macos-user sessions."} {
+	for _, want := range []string{"sent SIGTERM to a session (pid 4262)", "Stopped this workspace's macos-user sessions"} {
 		if !strings.Contains(stopOut.String(), want) {
 			t.Errorf("the stop must say %q:\n%s", want, stopOut.String())
 		}
@@ -631,9 +631,9 @@ func TestAMacosUserDryRunSaysTheKeeperItWouldStartHoldsWhat(t *testing.T) {
 	}
 	for _, want := range []string{
 		`Would start the "wire-bridge" service (pack "wire-bridge") on [`,
-		"] for this launch's keeper to hold, outside the sandbox, until this workspace's last Seatbelt session leaves.",
-		"Would start: keeper: yolo internal daemon jail-keeper will hold this workspace's Seatbelt host services (",
-		"the wire-bridge service's host half) until its last Seatbelt session leaves; log: ",
+		"] for a background yolo process to keep running, outside the sandbox, until this workspace's last Seatbelt session quits.",
+		"Would start: A background yolo process keeps this workspace's Seatbelt host services (",
+		"the wire-bridge service's host half) running until the last Seatbelt session quits. Its log: ",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the dry run must say %q:\n%s", want, out.String())
@@ -684,13 +684,13 @@ func TestAMacosUserDryRunBesideALiveKeeperDescribesTheJoin(t *testing.T) {
 	if a.url == "" || a != b {
 		t.Errorf("the dry run's plan names other host services than the keeper's:\nkeeper's %+v\ndry run's %+v", a, b)
 	}
-	for _, want := range []string{"Would join: keeper: joined yolo internal daemon jail-keeper (pid ",
-		`Held by the keeper (pid `, `the "wire-bridge" service (pack "wire-bridge") on `} {
+	for _, want := range []string{"Would join: Joined the background yolo process (pid ",
+		`Held by the background yolo process (pid `, `the "wire-bridge" service (pack "wire-bridge") on `} {
 		if !strings.Contains(outB.String(), want) {
 			t.Errorf("the dry run must say %q:\n%s", want, outB.String())
 		}
 	}
-	for _, not := range []string{"Would start the ", "Would start: keeper:"} {
+	for _, not := range []string{"Would start the ", "Would start: A background yolo process"} {
 		if strings.Contains(outB.String(), not) {
 			t.Errorf("a dry run beside a live keeper says %q:\n%s", not, outB.String())
 		}
@@ -714,8 +714,8 @@ func TestAMacosUserDryRunAtAnUnkeptKeyIsRefused(t *testing.T) {
 	if rc := Run(*o); rc != 1 || reached {
 		t.Fatalf("Run(--dry-run) = %d (reached %v), want the unkept key's refusal\n%s", rc, reached, out.String())
 	}
-	for _, want := range []string{"Refusing to launch: this workspace's macos-user host services are gone",
-		"'yolo stop' from this workspace ends them"} {
+	for _, want := range []string{"Refusing to launch: this workspace's macOS sandbox host services have stopped",
+		"'yolo stop' from this workspace to end them"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the dry run must say %q:\n%s", want, out.String())
 		}
@@ -736,9 +736,9 @@ func TestAMacosUserDryRunAtAKeeperItCannotJoinSaysSo(t *testing.T) {
 		want string
 	}{
 		{"unknown-contract", func(r *keeperRecord) { r.Contract, r.Build = keeperRosterContract+98, "99.0.0@future" }, 1,
-			"held by a keeper (pid 4264) of yolo 99.0.0@future, whose roster (contract 99)"},
+			"a different yolo version (99.0.0@future, pid 4264) is running this workspace's macOS sandbox host services"},
 		{"ending", func(r *keeperRecord) { r.Ending = true }, 0,
-			"Would wait for its previous keeper (pid 4264) to finish ending this workspace's Seatbelt host services first."},
+			"Would wait for the yolo process running them (pid 4264) to finish ending this workspace's Seatbelt host services first."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := packHome(t)
@@ -791,7 +791,7 @@ func TestTheKeeperLinesNameTheNotch(t *testing.T) {
 				t.Errorf("at the %s notch the keeper line %q does not name %q alone", tc.notch, line, tc.services)
 			}
 		}
-		if tc.seatbeltNamed && !strings.Contains(start, "until its last Seatbelt session leaves") {
+		if tc.seatbeltNamed && !strings.Contains(start, "until the last Seatbelt session quits") {
 			t.Errorf("the Seatbelt key's keeper line does not name its sessions: %q", start)
 		}
 	}

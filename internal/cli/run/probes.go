@@ -20,14 +20,12 @@ func resolveRepoRoot(getenv func(string) string, stderr io.Writer, color bool) (
 		return res, true
 	}
 	if stderr != nil {
-		message := "The yolo CLI needs a complete matched flake/helper bundle for jail image builds.\n" +
-			"Fix: build one with `just build-dev-bundle` and invoke its printed launcher path, or\n" +
-			"install a self-contained launcher and bundle together with `just install`."
+		message := reporoot.ReinstallSteps
 		if res.Error != nil {
 			message = res.Error.Error()
 		}
 		pr := printer{rt: richtext.Printer{W: stderr}}
-		pr.print("[bold red]Cannot find yolo-jail repo root.[/bold red]\n" + message)
+		pr.print("[bold red]yolo cannot find its build files (the Nix recipe it builds each jail from).[/bold red]\n" + message)
 	}
 	return res, false
 }

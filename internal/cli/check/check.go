@@ -151,7 +151,7 @@ func Check(opts Options) int {
 			r.warn("flake.nix not found at "+filepath.Join(repoRoot, "flake.nix")+via, flakeMissingNote(repoResolution))
 		}
 	} else {
-		r.fail("Could not resolve the yolo-jail repo root", repoRootFailureFix(repoResolution))
+		r.fail("yolo cannot find its build files", repoRootFailureFix(repoResolution))
 	}
 
 	// --- Merged Configuration ---
@@ -402,12 +402,12 @@ func (o *Options) sectionContainerRuntime(r *reporter) string {
 		}
 		verRes := o.Exec(p.versionCmd, "", nil, 5*time.Second)
 		if !verRes.Ran {
-			r.fail(p.name+" found but not working: exec failed", probeNote(p.versionCmd...))
+			r.fail(p.name+" is installed, but yolo could not run it", probeNote(p.versionCmd...))
 			broken = append(broken, p.name)
 			continue
 		}
 		if verRes.Timeout {
-			r.fail(p.name+" found but not working: timeout", probeNote(p.versionCmd...))
+			r.fail(p.name+" is installed, but it did not answer in time", probeNote(p.versionCmd...))
 			broken = append(broken, p.name)
 			continue
 		}
@@ -429,7 +429,7 @@ func (o *Options) sectionContainerRuntime(r *reporter) string {
 				r.fail(p.name+" not checked: "+gate.Refusal(p.name), recheck)
 				broken = append(broken, p.name)
 			case gate.Outcome == runtime.PodmanNotStarted:
-				r.fail(p.name+" found but not working: "+gate.Refusal(p.name), probeNote(p.livenessCmd...))
+				r.fail(p.name+" is installed, but it is not working. "+gate.Refusal(p.name), probeNote(p.livenessCmd...))
 				broken = append(broken, p.name)
 			case gate.StillRunning() || (gate.Machine && gate.Outcome == runtime.PodmanInterrupted):
 				// Podman took the probe and has not answered within the budget. Not answering
@@ -449,7 +449,7 @@ func (o *Options) sectionContainerRuntime(r *reporter) string {
 		}
 		pingRes := o.Exec(p.livenessCmd, "", nil, 10*time.Second)
 		if !pingRes.Ran || pingRes.Timeout {
-			r.fail(p.name+" found but not working: liveness probe failed", p.livenessHint+"\n"+recheck)
+			r.fail(p.name+" is installed, but it did not answer a test command", p.livenessHint+"\n"+recheckLine)
 			broken = append(broken, p.name)
 			continue
 		}
@@ -869,7 +869,7 @@ func (o *Options) sectionMergedConfig(r *reporter, merged *jsonx.OrderedMap, wor
 	}
 	if o.AcceptConfigChanges {
 		if o.inJail() {
-			r.warn("--accept-config-changes is host-only (disabled inside running jail)",
+			r.warn("--accept-config-changes works only on the host, not inside a jail",
 				"Run `yolo check --accept-config-changes` on the host, in this workspace.")
 		} else {
 			// The gate's own read, strict, as a launch's (config.ReadWorkspaceForGate): the
@@ -878,7 +878,7 @@ func (o *Options) sectionMergedConfig(r *reporter, merged *jsonx.OrderedMap, wor
 			read, err := config.ReadWorkspaceForGate(workspace)
 			if err != nil {
 				r.fail("Could not read the workspace config to record its approval: "+termsafe.Visible(err.Error()),
-					"Fix it in the file this names, then: yolo check --accept-config-changes")
+					"Fix it in the file this names, then run `yolo check --accept-config-changes` again.")
 			} else if mounts, ok := o.acceptWorkspaceMounts(r, workspace, workspaceConfig, read, resolver); ok {
 				// The approval record's scope part too, where a launch would start a
 				// brokered loophole: the check reads the remotes and the entry as the launch
@@ -902,7 +902,7 @@ func (o *Options) sectionMergedConfig(r *reporter, merged *jsonx.OrderedMap, wor
 					}
 				} else {
 					r.fail("Could not record the approval", writeErr.Error()+
-						"\nMake "+paths.ApprovalsDir()+" writable by you, then: yolo check --accept-config-changes")
+						"\nMake "+paths.ApprovalsDir()+" writable by you, then run `yolo check --accept-config-changes` again.")
 				}
 			}
 		}
@@ -993,7 +993,7 @@ func (o *Options) sectionImageBuild(r *reporter, merged *jsonx.OrderedMap, repoR
 func (o *Options) sectionContainerImage(r *reporter, detectedRuntime, notLoadedHint, builtStorePath string) {
 	r.sectionHeader("Container Image")
 	if o.inJail() {
-		r.skip("Inside jail — image check skipped", "The image is the host's to build and load; run `yolo check` there.")
+		r.skip("yolo check does not check the container image from inside a jail", "The image is the host's to build and load; run `yolo check` there.")
 		r.blank()
 		return
 	}
@@ -1150,7 +1150,7 @@ func (o *Options) sectionRunningJails(r *reporter, detectedRuntime string) {
 					if why == "" {
 						why = "the runtime did not remove it"
 					}
-					r.warn("Could not stop "+orph.name, why+"\nfix:  "+shquote.Join(rm)+"\n"+recheck)
+					r.warn("Could not stop "+orph.name, why+"\nfix:  "+shquote.Join(rm)+"\n"+recheckLine)
 					continue
 				}
 				cleanupTracking(orph.name)
@@ -1170,7 +1170,7 @@ func (o *Options) sectionInlineLoopholes(r *reporter, merged *jsonx.OrderedMap) 
 	}
 	r.sectionHeader("Loopholes — inline daemons")
 	if o.inJail() {
-		r.skip("Inside jail — exec checks skipped", "The host paths these probe are not reachable from in here; run `yolo check` on the host.")
+		r.skip("yolo check does not check inline host services from inside a jail", "The host paths these probe are not reachable from in here; run `yolo check` on the host.")
 		r.blank()
 		return
 	}

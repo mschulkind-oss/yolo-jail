@@ -30,14 +30,14 @@ func TestFinishStopWaitsForAKeeperAndReapsAnUnkeptJail(t *testing.T) {
 		}
 		go func() {
 			time.Sleep(100 * time.Millisecond)
-			_, _ = logF.WriteString("12:00:00.000 keeper: done\n")
+			_, _ = logF.WriteString("12:00:00.000 The background yolo process is done.\n")
 			_ = logF.Close()
 			releaseLock(live)
 		}()
 		if rc := o.finishStop(cname, "podman", 0, false); rc != 0 {
 			t.Errorf("rc %d:\n%s", rc, out.String())
 		}
-		if !strings.Contains(out.String(), "Waiting for the jail's keeper") || !strings.Contains(out.String(), "keeper: done") {
+		if !strings.Contains(out.String(), "Waiting for the yolo process shutting down the jail") || !strings.Contains(out.String(), "The background yolo process is done.") {
 			t.Errorf("the stop did not stream the keeper's teardown:\n%s", out.String())
 		}
 		if probeKeeper(cname) != keeperGone {

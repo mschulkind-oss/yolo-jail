@@ -68,7 +68,7 @@ func (r privateClientRefusal) Error() string {
 	if r.cell.Bin == "" {
 		return "a selected private HTTP client: " + r.cause
 	}
-	return fmt.Sprintf("private HTTP client %s (pack %s, front %s): %s", r.cell.Bin, r.cell.Pack, r.cell.Front, r.cause)
+	return fmt.Sprintf("private HTTP client %s (pack %s, service %s): %s", r.cell.Bin, r.cell.Pack, r.cell.Front, r.cause)
 }
 
 func (r privateClientRefusal) Render(color bool) string {
@@ -89,7 +89,7 @@ func privateClientLaunchFlagsRefusal(cells []packload.PrivateProgramEnvPlan, pac
 			if flags := packload.LaunchFlagsFor(packs, autonomy)[cell.Bin]; len(flags) > 0 {
 				return &privateClientRefusal{cell: cell,
 					cause:  "its packs declare launch flags for it (" + strings.Join(flags, " ") + "), which its private bootstrap does not carry",
-					repair: "remove the launch flags for " + cell.Bin + " from the selected packs, or remove this client's `env` contribution naming the front, then rerun `yolo`"}
+					repair: "remove the launch flags for " + cell.Bin + " from the selected packs, or remove the `env` entry of this client that names the service, then launch again"}
 			}
 		}
 	}
@@ -108,7 +108,7 @@ func privateClientMiseRefusal(cells []packload.PrivateProgramEnvPlan, tools *jso
 			if entrypoint.MiseToolBin(key) == cell.Bin {
 				return &privateClientRefusal{cell: cell,
 					cause:  "the declared mise tool " + key + " also provides " + cell.Bin + ", an ordinary copy outside its private route",
-					repair: "remove or rename the mise tool " + key + " (`yolo config unset` names its key), or remove this client's `env` contribution naming the front, then rerun `yolo`"}
+					repair: "remove or rename the mise tool " + key + " (`yolo config unset` names its key), or remove the `env` entry of this client that names the service, then launch again"}
 			}
 		}
 	}

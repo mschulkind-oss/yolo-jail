@@ -320,27 +320,27 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 	}
 	requiresMountProof := o.runtime != hostNotchRuntime && o.runtime != "macos-user" // parity: NotApplicable — host and macos-user read the host launch-input dir directly with no container mount argv
 	if producer.Produce == nil || producer.StateDir == nil || (requiresMountProof && len(o.launchInputMountArgv) == 0) {
-		o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' has no verified private launch-input destination and complete jail mount argv; it was not started. Wire the core producer and full assembled mount topology before retrying.[/red]")
+		o.pr(o.Stderr).print("[red]yolo did not start the host service '" + lp.Name + "': it could not prepare the service's private settings file. " + hostServiceBugStep + "[/red]")
 		return false
 	}
 	deferPreparedHTTPProducer := frozen.CallBroker != nil && frozen.CallBroker.Front == "http" && frozen.CallBroker.HTTPBinding != nil
 	var data []byte
 	stateDir := producer.StateDir(frozen)
 	if stateDir == "" || !filepath.IsAbs(stateDir) || filepath.Base(cname) != cname || cname == "." || cname == ".." {
-		o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' has no valid core-owned private destination; it was not started. Fix the core producer and retry.[/red]")
+		o.pr(o.Stderr).print("[red]yolo did not start the host service '" + lp.Name + "': it could not prepare the service's private state folder. " + hostServiceBugStep + "[/red]")
 		return false
 	}
 	// FRESH HOME: the daemon creates its own state directory, but only after this input is
 	// proven and published, so the first launch on a machine finds none. Create the core-owned
 	// directory, and only that one, privately before the proof resolves it.
 	if err := ensureCoreLaunchInputStateDir(lp.Name, stateDir); err != nil {
-		o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' could not create its private host state " + richtext.Escape(stateDir) +
-			": " + richtext.Escape(err.Error()) + "; it was not started. Fix host state-directory permissions and retry.[/red]")
+		o.pr(o.Stderr).print("[red]yolo did not start the host service '" + lp.Name + "': it could not create the private folder " + richtext.Escape(stateDir) +
+			" (" + richtext.Escape(err.Error()) + "). Fix the permissions on that folder, then launch again.[/red]")
 		return false
 	}
 	if deferPreparedHTTPProducer {
 		if err := os.MkdirAll(ownerPIDDir(), 0o755); err != nil {
-			o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' cannot retain its prepared HTTP ownership; it was not started. Repair the host state directory and retry.[/red]")
+			o.pr(o.Stderr).print("[red]yolo did not start the host service '" + lp.Name + "': it could not record which jail owns the service. Check that you own " + richtext.Escape(ownerPIDDir()) + ", then launch again.[/red]")
 			return false
 		}
 		o.preparedHTTPOwnershipFile = preparedHTTPOwnershipPath(cname)
@@ -366,7 +366,7 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 		var produceErr error
 		data, produceErr = producer.Produce(frozen)
 		if produceErr != nil {
-			o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' could not build its approved launch input; it was not started. Retry the launch after resolving the core input producer failure.[/red]")
+			o.pr(o.Stderr).print("[red]yolo did not start the host service '" + lp.Name + "': it could not build the service's settings. " + hostServiceBugStep + "[/red]")
 			return false
 		}
 		if len(data) == 0 {
@@ -406,7 +406,7 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 		if replicas != nil {
 			_ = replicas.Close()
 		}
-		o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' could not open its private host state: " + err.Error() + "; it was not started. Fix host state-directory permissions and retry.[/red]")
+		o.pr(o.Stderr).print("[red]yolo did not start the host service '" + lp.Name + "': it could not open its private folder (" + err.Error() + "). Fix the permissions on that folder, then launch again.[/red]")
 		return false
 	}
 	defer replicas.Close()
@@ -520,7 +520,7 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 		}
 		preparedOwnerRecorded = added
 		if err := publishPreparedHTTP(replicas, &preparedOwner); err != nil {
-			o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' could not publish its prepared HTTP identity; it was not started. Repair private host state and retry.[/red]")
+			o.pr(o.Stderr).print("[red]yolo did not start the host service '" + lp.Name + "': it could not save the service's sign-in identity. " + hostServiceBugStep + "[/red]")
 			return false
 		}
 	}
@@ -528,7 +528,7 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 		var produceErr error
 		data, produceErr = producer.Produce(frozen)
 		if produceErr != nil {
-			o.pr(o.Stderr).print("[red]Host service '" + lp.Name + "' could not build its approved launch input; it was not started. Retry the launch after resolving the core input producer failure.[/red]")
+			o.pr(o.Stderr).print("[red]yolo did not start the host service '" + lp.Name + "': it could not build the service's settings. " + hostServiceBugStep + "[/red]")
 			return false
 		}
 		if len(data) == 0 {
@@ -820,8 +820,8 @@ func namedVolume(name string) bool {
 }
 
 // Cleanup failures cannot justify deleting a replacement or an entire state directory.
-func (o *Options) warnLaunchInputCleanup() {
-	o.pr(o.Stderr).print("[yellow]Could not verify host service launch input cleanup; the private file may remain. Once the daemon is confirmed stopped, inspect its core private host state and remove only the matching input file, then retry.[/yellow]")
+func (o *Options) warnLaunchInputCleanup(path string) {
+	o.pr(o.Stderr).print("[yellow]Warning: yolo could not confirm that it removed a host service's private settings file, so the file may remain at " + richtext.Escape(path) + ". Once the service has stopped, delete only that file.[/yellow]")
 }
 
 // removeLaunchInput owns the publication inode, not merely a path: a later
@@ -830,22 +830,22 @@ func (o *Options) removeLaunchInput(name, path string, published os.FileInfo) {
 	dir := filepath.Dir(path)
 	root, err := paths.OpenStateDirRoot(dir)
 	if err != nil {
-		o.warnLaunchInputCleanup()
+		o.warnLaunchInputCleanup(path)
 		return
 	}
 	defer root.Close()
 	lock, err := paths.OpenRootCreate(root, ".launch-input.lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
 	if err != nil {
-		o.warnLaunchInputCleanup()
+		o.warnLaunchInputCleanup(path)
 		return
 	}
 	defer lock.Close()
 	if st, e := lock.Stat(); e != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0o600 {
-		o.warnLaunchInputCleanup()
+		o.warnLaunchInputCleanup(path)
 		return
 	}
 	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		o.warnLaunchInputCleanup()
+		o.warnLaunchInputCleanup(path)
 		return
 	}
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
@@ -854,12 +854,12 @@ func (o *Options) removeLaunchInput(name, path string, published os.FileInfo) {
 	leaf := filepath.Base(path)
 	current, err := root.Lstat(leaf)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		o.warnLaunchInputCleanup()
+		o.warnLaunchInputCleanup(path)
 		return
 	}
 	if err == nil && published != nil && os.SameFile(current, published) {
 		if err = root.Remove(leaf); err != nil && !errors.Is(err, os.ErrNotExist) {
-			o.warnLaunchInputCleanup()
+			o.warnLaunchInputCleanup(path)
 			return
 		}
 	}
@@ -882,3 +882,7 @@ func (o *Options) launchInputTokenArg(name, word string) (string, bool) {
 	}
 	return strings.ReplaceAll(word, loopholedecl.TokenLaunchInput, path), true
 }
+
+// hostServiceBugStep is the closing sentence of a host-service refusal only a yolo bug causes.
+const hostServiceBugStep = "This is a yolo bug. Launch again, and if it happens again, report it at " +
+	migrationBugURL + " with the output of `yolo --version`."

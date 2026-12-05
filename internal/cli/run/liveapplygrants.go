@@ -219,7 +219,7 @@ func grantOutcome(rt string, crossing changetiming.GrantCrossing, live bool) (ap
 	row, err := changetiming.Classify("requests", changetiming.Context{Backend: timingBackend(rt),
 		Grant: crossing, LiveGrants: live})
 	if err != nil {
-		return outcomeNextRestart, "no change-timing row is available for loophole grants"
+		return outcomeNextRestart, "yolo does not know when a change to loophole grants takes effect, so it assumes the next restart"
 	}
 	return applyOutcomeForTiming(row.Outcome), row.Reason
 }

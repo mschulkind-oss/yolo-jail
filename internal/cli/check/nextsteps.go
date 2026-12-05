@@ -24,7 +24,10 @@ import (
 )
 
 // recheck ends a next step: after a fix, check again rather than take it on faith (rule 5).
-const recheck = "then: yolo check"
+const recheck = "then run `yolo check` again."
+
+// recheckLine is recheck as its own sentence, for a next step that puts it on a line of its own.
+const recheckLine = "Then run `yolo check` again."
 
 // issuesURL is where a fault that is yolo's own is reported: the one spelling the jail's
 // launchers name too (entrypoint.IssuesURL). TestIssuesURLIsThisModulesRepo pins it to go.mod's
@@ -38,7 +41,7 @@ func yoloBugNote(what string) string {
 }
 
 // repoRootFix is the next step when no executable-relative or installed matched bundle resolves.
-const repoRootFix = "The yolo CLI needs a complete matched flake/helper bundle for jail image builds.\n" +
+const repoRootFix = "yolo cannot find the Nix recipe it builds each jail from.\n" +
 	"Fix: " + reporoot.ReinstallSteps + "\nThen run `yolo check` again."
 
 func repoRootFailureFix(rr reporoot.Resolution) string {
@@ -98,16 +101,16 @@ func (o *Options) runtimeInstallNote() string {
 	res := depcheck.Check([]depcheck.Requirement{{Bin: "podman", Hints: podmanInstallHints}}, o.lookup())
 	switch {
 	case len(res) == 1 && res[0].Remedy != "":
-		return "Install Podman, the container runtime yolo uses on Linux:\n  " + res[0].Remedy + "\n" + recheck
+		return "Install Podman, the container runtime yolo uses on Linux:\n  " + res[0].Remedy + "\n" + recheckLine
 	case o.PathExists("/etc/NIXOS"):
 		return "On NixOS, Podman is a system option. Add this line to your NixOS configuration\n" +
 			"(/etc/nixos/configuration.nix by default):\n" +
 			"  virtualisation.podman.enable = true;\n" +
-			"then: sudo nixos-rebuild switch && yolo check"
+			"then run `sudo nixos-rebuild switch`, and run `yolo check` again."
 	}
 	return "None of apt, dnf or pacman is on this PATH, so yolo has no install line to name.\n" +
 		"Install Podman with your distribution's command, listed at https://podman.io/docs/installation\n" +
-		recheck
+		recheckLine
 }
 
 // macRuntimeInstallNote is runtimeInstallNote on a Mac. Source: userguide/getting-started.md,
@@ -115,7 +118,7 @@ func (o *Options) runtimeInstallNote() string {
 // later, Podman from Homebrew on an older Apple silicon Mac, Podman's 5.8 installer package on
 // an Intel Mac (Podman 6 and Homebrew dropped those).
 func (o *Options) macRuntimeInstallNote() string {
-	machine := "  " + o.podmanMachineInit() + "\n  podman machine start\n" + recheck
+	machine := "  " + o.podmanMachineInit() + "\n  podman machine start\n" + recheckLine
 	if o.Machine != "arm64" {
 		return "Podman 6 no longer supports Intel Macs, and Homebrew has no Intel build of it.\n" +
 			"Install podman-installer-macos-amd64.pkg from the newest 5.8 release at\n" +
@@ -126,7 +129,7 @@ func (o *Options) macRuntimeInstallNote() string {
 	case ok && major >= 26:
 		return "Install Apple Container, the recommended runtime on this Mac, and answer Y when\n" +
 			"`container system start` offers to install a kernel:\n" +
-			"  brew install container\n  container system start\n" + recheck
+			"  brew install container\n  container system start\n" + recheckLine
 	case ok:
 		return "Apple Container needs macOS 26 or later, and this Mac runs macOS " + itoa(major) +
 			", so install Podman\nand create its machine:\n  brew install podman\n" + machine
@@ -152,12 +155,12 @@ func (o *Options) podmanMachineInit() string {
 
 // nixRecheck ends a Nix install's next step: the installer puts nix on the PATH of new shells
 // only, so the check that sees it runs in a new terminal.
-const nixRecheck = "then, in a new terminal: yolo check"
+const nixRecheck = "then open a new terminal and run `yolo check` again."
 
 // containerJailNixNote is the next step for a nix missing or broken inside a container jail: the
 // jail's nix comes from its image, so an install inside it does not outlast the jail.
 var containerJailNixNote = "This nix comes from the jail's image, so installing one here does not last:\n" +
-	"relaunch the jail, then: yolo check\nIf that does not fix it, " + yoloBugNote("a jail image without a working nix")
+	"relaunch the jail, then run `yolo check` again.\nIf that does not fix it, " + yoloBugNote("a jail image without a working nix")
 
 // inContainerJail is whether this check runs inside a podman or Apple Container jail, whose tools
 // are the image's. A macos-user jail runs the host's own nix, so it is not one.
@@ -282,7 +285,7 @@ func lockfileNote(path string, err error) string {
 			return "A newer yolo wrote it. `yolo update` installs the newer yolo, " + recheck
 		}
 	}
-	return "Remove it and let yolo write it again:\n  rm " + shquote.Quote(path) + " && yolo pack install\n" + recheck
+	return "Remove it and let yolo write it again:\n  rm " + shquote.Quote(path) + " && yolo pack install\n" + recheckLine
 }
 
 // entrypointPreflightNote follows a generator failure in the Entrypoint Dry-Run: the jail's boot

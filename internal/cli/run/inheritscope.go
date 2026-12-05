@@ -205,15 +205,15 @@ func (o *Options) inheritedScopeWithSelector(rt string, stamped bool, selectLega
 	if len(unknown) > 0 {
 		// Named, not swallowed: an unclassified key reaching a jail unreviewed is the
 		// failure the census exists to prevent, so its absence has to be visible.
-		out.print("[yellow]Warning: config keys with no inherit classification were " +
-			"dropped from the jail's user scope: " + joinComma(unknown) +
-			" — classify them in internal/config/inherit.go[/yellow]")
+		out.print("[yellow]Warning: yolo left these user config keys out of the jail, because it has no rule for " +
+			"whether they belong there: " + joinComma(unknown) +
+			". This is a bug in yolo; please report it with this line.[/yellow]")
 	}
 	for _, f := range files {
 		if f.fallbackReason != "" {
-			out.print("[yellow]Warning: inherited " + f.scope.String() +
-				" scope uses generated JSONC because " + f.fallbackReason +
-				". No user-owned sibling file was changed.[/yellow]")
+			out.print("[yellow]Warning: yolo wrote the jail's copy of your " + f.scope.String() +
+				" config as JSONC because " + f.fallbackReason +
+				". Your own config files were not changed.[/yellow]")
 		}
 	}
 	for _, line := range InheritOmissionLines(files) {
@@ -252,7 +252,7 @@ func PreviewInheritedScope(workspace, rt string) (InheritedScopePreview, error) 
 	var fallbacks []string
 	for _, f := range files {
 		if f.fallbackReason != "" {
-			fallbacks = append(fallbacks, "inherited "+f.scope.String()+" scope uses generated JSONC because "+f.fallbackReason)
+			fallbacks = append(fallbacks, "yolo wrote the jail's copy of your "+f.scope.String()+" config as JSONC because "+f.fallbackReason)
 		}
 	}
 	return InheritedScopePreview{
@@ -303,11 +303,11 @@ func selectInheritedJSONCRouteSkipping(wsState string, mapDestination func(strin
 		path := filepath.Join(wsState, storageRel)
 		_, exists, err := lstatHomeFile(wsState, storageRel)
 		if err != nil {
-			return false, fmt.Errorf("cannot establish inherited %s user-config destination %s: %w. Restore this jail-home path as a real directory tree, preserving its data, then relaunch", scope, path, err)
+			return false, fmt.Errorf("yolo could not create %s in the jail's home folder for your %s config (%w). Make that path a normal folder, not a file or a link, and keep anything inside it. Then launch again", path, scope, err)
 		}
 		if exists {
 			if scope == config.InheritNested && filepath.Ext(path) == ".json" {
-				return false, fmt.Errorf("refusing inherited nested scope: existing legacy JSON file %s would remain beside generated JSONC; preserve its bytes and mode, review its contents, then move it aside only after review or arrange for one unambiguous inherited file before relaunch", path)
+				return false, fmt.Errorf("the jail's home folder has an old config file (%s) next to the one yolo would write, and yolo will not guess which to use. Compare them, move the one you do not want somewhere else, then launch again", path)
 			}
 			existingLegacy = append(existingLegacy, path)
 		}
@@ -319,10 +319,10 @@ func selectInheritedJSONCRouteSkipping(wsState string, mapDestination func(strin
 	tomlPath := filepath.Join(wsState, tomlStorageRel)
 	_, tomlExists, err := lstatHomeFile(wsState, tomlStorageRel)
 	if err != nil {
-		return false, fmt.Errorf("cannot establish inherited %s user-config destination %s: %w. Restore this jail-home path as a real directory tree, preserving its data, then relaunch", scope, tomlPath, err)
+		return false, fmt.Errorf("yolo could not create %s in the jail's home folder for your %s config (%w). Make that path a normal folder, not a file or a link, and keep anything inside it. Then launch again", tomlPath, scope, err)
 	}
 	if len(existingLegacy) > 0 && tomlExists {
-		return false, fmt.Errorf("refusing inherited %s user config: legacy files %s and TOML %s exist in the jail's writable home; preserve both families, move one aside only after review, then relaunch", scope, strings.Join(existingLegacy, " and "), tomlPath)
+		return false, fmt.Errorf("the jail's home folder has an old config file (%s) and a TOML one (%s) for your %s config, and yolo will not guess which to use. Compare them, move the one you do not want somewhere else, then launch again", strings.Join(existingLegacy, " and "), tomlPath, scope)
 	}
 	if len(existingLegacy) > 0 {
 		return true, nil
@@ -333,7 +333,7 @@ func selectInheritedJSONCRouteSkipping(wsState string, mapDestination func(strin
 			return false, err
 		}
 		legacyPath := filepath.Join(wsState, legacyStorageRel)
-		return false, fmt.Errorf("refusing inherited %s user config: its legacy JSONC payload needs %s, but the jail already has %s; preserve both, convert or back up one file, then relaunch", scope, legacyPath, tomlPath)
+		return false, fmt.Errorf("the jail's home folder already has %s, and yolo would write the old-format file %s for your %s config. yolo will not guess which to use. Compare them, move the one you do not want somewhere else, then launch again", tomlPath, legacyPath, scope)
 	}
 	return false, nil
 }
@@ -371,7 +371,7 @@ func refuseExistingScopeDestinationSkipping(wsState string, mapDestination func(
 		path := filepath.Join(wsState, storageRel)
 		_, exists, err := lstatHomeFile(wsState, storageRel)
 		if err != nil {
-			return false, fmt.Errorf("cannot establish %s inherited %s destination %s: %w. Restore this jail-home path as a real directory tree, preserving its data, then relaunch", backend, scope, path, err)
+			return false, fmt.Errorf("yolo could not create %s in the jail's home folder for your %s config on %s (%w). Make that path a normal folder, not a file or a link, and keep anything inside it. Then launch again", path, scope, backend, err)
 		}
 		if exists {
 			existing = append(existing, path)
@@ -415,21 +415,21 @@ func mappedHomePath(wsState string, argv []string, containerPath string) (string
 			continue
 		}
 		if depth == bestDepth {
-			return "", fmt.Errorf("ambiguous equal-specificity home binds for %s (%s and %s); preserve user files and resolve the mount overlap before relaunch", containerPath, mountDest, dest)
+			return "", fmt.Errorf("yolo could not work out where %s is inside the jail, because two mounts (%s and %s) both cover it. Change one of the mounts so they do not overlap, then launch again", containerPath, mountDest, dest)
 		}
 		bestDepth, sourceRoot, mountDest = depth, source, dest
 	}
 	if bestDepth < 0 || sourceRoot == "" || !filepath.IsAbs(sourceRoot) {
-		return "", fmt.Errorf("no proven home bind covers %s; preserve user files and retry after the destination mapping is restored", containerPath)
+		return "", fmt.Errorf("yolo could not work out where %s is inside the jail. This is a bug in yolo; please report it with this line. Your files were not changed", containerPath)
 	}
 	suffix, err := filepath.Rel(mountDest, filepath.Clean(containerPath))
 	if err != nil || suffix == ".." || strings.HasPrefix(suffix, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("invalid home-bind containment for %s", containerPath)
+		return "", fmt.Errorf("yolo could not work out where %s is inside the jail. This is a bug in yolo; please report it with this line. Your files were not changed", containerPath)
 	}
 	backing := filepath.Join(sourceRoot, suffix)
 	rel, err := filepath.Rel(filepath.Clean(wsState), backing)
 	if err != nil || rel == ".." || filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("the covering home bind for %s maps through %s outside this jail's state; preserve user files and resolve the mount before relaunch", containerPath, sourceRoot)
+		return "", fmt.Errorf("yolo could not work out where %s is inside the jail, because the mount that covers it points to %s, outside this jail's own folder. Change that mount, then launch again", containerPath, sourceRoot)
 	}
 	return rel, nil
 }
@@ -531,7 +531,7 @@ func InheritedScopeRel(scope config.InheritScope, format configdoc.Format) strin
 func (o *Options) userConfigMountArgs(rt, wsState string) []string {
 	args, err := o.userConfigMountArgsForHome(rt, wsState, nil)
 	if err != nil {
-		o.pr(o.Stderr).print("[yellow]Warning: could not render this jail's inherited user config (" + err.Error() + ")[/yellow]")
+		o.pr(o.Stderr).print("[yellow]Warning: yolo could not copy your user config into this jail (" + err.Error() + "). The jail starts without your user-level settings.[/yellow]")
 		return nil
 	}
 	return args
@@ -597,9 +597,9 @@ func (o *Options) userConfigMountArgsForHome(rt, wsState string, selectLegacy fu
 		stagedName := inheritStageName(f.scope, f.rel)
 		staged := filepath.Join(wsState, stagedName)
 		if err := writeFileBeneath(wsState, stagedName, []byte(f.body), 0o644); err != nil {
-			out.print("[yellow]Warning: could not stage the " + f.scope.String() +
-				" user config at " + staged + " (" + err.Error() + ") — this jail gets no " +
-				f.scope.String() + " user scope[/yellow]")
+			out.print("[yellow]Warning: yolo could not write the jail's copy of your " + f.scope.String() +
+				" config to " + staged + " (" + err.Error() + "). This jail starts without your " +
+				f.scope.String() + " settings.[/yellow]")
 			continue
 		}
 		if rt == "container" { // parity: Honored — Apple Container delivers through its whole-HOME bind.

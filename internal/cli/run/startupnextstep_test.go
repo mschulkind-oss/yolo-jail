@@ -155,7 +155,7 @@ func TestANonConfigurationStartupRefusalDoesNotBlameTheSettings(t *testing.T) {
 
 func TestStartupDiagnosticsFailureNamesTheNextStep(t *testing.T) {
 	line := startupDiagnosticsFailure("aws-auth", errors.New("socketpair: too many open files"))
-	for _, want := range []string{"aws-auth", "too many open files", "Retry the launch", "`ulimit -n`"} {
+	for _, want := range []string{"aws-auth", "too many open files", "Launch again", "`ulimit -n`"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("startup diagnostics failure lacks %q: %s", want, line)
 		}

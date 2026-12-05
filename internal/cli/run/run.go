@@ -89,14 +89,12 @@ func Run(opts Options) (rc int) {
 	// own live workspace over its own home (liveoverlayguard.go states the two measured
 	// incidents). Refusing here is the cheapest refusal in the whole pipeline.
 	if refuseLiveWorkspaceLaunch(o) {
-		o.pr(o.Stderr).print("[bold red]Refusing to launch: the workspace is /workspace and " +
-			"this yolo is already inside a jail — /workspace is the LIVE bind of the " +
-			"running session's own workspace, whose .yolo overlay IS that session's " +
-			"home; a fresh launch here regenerates its agent config under it.[/bold red]")
-		o.pr(o.Stderr).print("[dim]Run nested launches from a throwaway workspace " +
-			"(AGENTS.md, Nested-jail verification): mkdir -p /tmp/yolo-nested && " +
-			"cd /tmp/yolo-nested && yolo … — any directory but /workspace. Set " +
-			"YOLO_ALLOW_LIVE_WORKSPACE=1 if you truly mean it.[/dim]")
+		o.pr(o.Stderr).print("[bold red]Refusing to launch: you are already inside a jail, and " +
+			"/workspace is this jail's own workspace. A new jail here would overwrite this " +
+			"session's agent settings.[/bold red]")
+		o.pr(o.Stderr).print("[dim]Launch from any other directory, for example: " +
+			"mkdir -p /tmp/yolo-nested && cd /tmp/yolo-nested && yolo\n" +
+			"To launch here anyway, set YOLO_ALLOW_LIVE_WORKSPACE=1.[/dim]")
 		return 1
 	}
 
@@ -315,7 +313,7 @@ func Run(opts Options) (rc int) {
 	}
 	o.runtime = rt
 	if o.Update && !o.DryRun && rt == "macos-user" { // parity: Refused — this backend has no fresh program-update route
-		o.pr(o.Stderr).printf("Refusing --update on macos-user: its program updater has no supported fresh-launch route. Use a supported container runtime for this update, or launch without --update.")
+		o.pr(o.Stderr).printf("Refusing --update: the macOS sandbox setup cannot update programs during a launch. Launch without --update, or run this update with a container setup (`--setup podman-self`).")
 		return 1
 	}
 	o.Perf.Mark("probes.done")
@@ -340,11 +338,11 @@ func Run(opts Options) (rc int) {
 		// bundle all missed), so print the same actionable fix the resolver would
 		// and exit.
 		if !repoRootOK {
-			reason := "No complete executable-relative yolo-jail bundle was found. " + reporoot.ReinstallSteps
+			reason := "yolo found no complete set of build files next to the yolo program. " + reporoot.ReinstallSteps
 			if repoRes.Error != nil {
 				reason = repoRes.Error.Error()
 			}
-			o.pr(o.Stderr).print("[bold red]Cannot find yolo-jail repo root.[/bold red]\n" + reason)
+			o.pr(o.Stderr).print("[bold red]yolo cannot find its build files (the Nix recipe it builds each jail from).[/bold red]\n" + reason)
 			return 1
 		}
 		// Having found the flake, say WHICH one and what selected it, before
@@ -382,11 +380,11 @@ func Run(opts Options) (rc int) {
 		// --dry-run stays exempt because it materializes nothing (RunMacosUser
 		// returns before the nix build, with darwin=nil), and refusing a plan render
 		// would hide the very plan a user asked to inspect.
-		reason := "No complete executable-relative yolo-jail bundle was found. " + reporoot.ReinstallSteps
+		reason := "yolo found no complete set of build files next to the yolo program. " + reporoot.ReinstallSteps
 		if repoRes.Error != nil {
 			reason = repoRes.Error.Error()
 		}
-		o.pr(o.Stderr).print("[bold red]Cannot find yolo-jail repo root.[/bold red]\n" +
+		o.pr(o.Stderr).print("[bold red]yolo cannot find its build files (the Nix recipe it builds each jail from).[/bold red]\n" +
 			"The macos-user backend builds its tools from the yolo-jail flake with native\n" +
 			"nix — the core set every jail gets (git, node, mise, ripgrep, …) as well as\n" +
 			"anything in [bold]packages:[/bold] — so it needs the flake even when you declare nothing.\n\n" + reason + "\n\n" +
@@ -1776,7 +1774,7 @@ func (o *Options) notePackHostAccess(loadedPacks []*packload.Pack, channel *pack
 	}
 	out := o.pr(o.Stderr)
 	if lines := disclosedClaimsWhere(loadedPacks, disclosureRead, served, keep); len(lines) > 0 {
-		out.print("[dim]Pack environment this launch:[/dim]")
+		out.print("[dim]Your packs set up the following for this launch:[/dim]")
 		for _, l := range lines {
 			out.print("[dim]  " + l.pack + ": " + l.claim + "[/dim]")
 		}
@@ -2686,8 +2684,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// later `yolo config apply` knows what this jail has. An attach never reaches here. A failure
 	// costs only live mount changes, which then wait for a restart, so it warns and launches.
 	if _, err := o.prepareCtxMountsToken(in); err != nil {
-		out.printf("[yellow]Warning: live context mounts are off for this jail: %s. A `mounts` change "+
-			"will need `yolo stop`, then `yolo`.[/yellow]", richtext.Escape(err.Error()))
+		out.printf("[yellow]Warning: yolo could not save its list of the folders this jail mounts (%s). The jail starts, but a later change to `mounts` takes effect only after `yolo stop`, then `yolo`.[/yellow]", richtext.Escape(err.Error()))
 	}
 	sp = o.Perf.Span("launch.assemble_argv")
 	runCmd := o.assembleRunCmd(in)
@@ -2739,11 +2736,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}
 	}
 	if err := o.recordLaunchCtxMounts(in); err != nil {
-		out.printf("[yellow]Warning: live context mounts are off for this jail: %s. A `mounts` change "+
-			"will need `yolo stop`, then `yolo`.[/yellow]", richtext.Escape(err.Error()))
+		out.printf("[yellow]Warning: yolo could not save its list of the folders this jail mounts (%s). The jail starts, but a later change to `mounts` takes effect only after `yolo stop`, then `yolo`.[/yellow]", richtext.Escape(err.Error()))
 	}
 	if err := writeMechanicsApplied(cname, in.ctxMountsToken, facts); err != nil {
-		out.printf("[yellow]Warning: applied guidance snapshot unavailable: %s[/yellow]", richtext.Escape(err.Error()))
+		out.printf("[yellow]Warning: yolo could not save its notes about this jail (%s). The agent's notes will not be updated by a later attach or `yolo config apply`; `yolo stop`, then `yolo`, fixes it.[/yellow]", richtext.Escape(err.Error()))
 	}
 
 	// Every bind source against the macOS Podman Machine's share list, now that the argv
@@ -2980,8 +2976,8 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// be in) makes the count's zero a lie: its keeper is told, and never drains on it (JL-P3).
 	plan.Uncounted = o.sessionLock == nil
 	if plan.Uncounted {
-		out.printf("[yellow]This jail's keeper cannot count this session, so it will not end the jail when "+
-			"its sessions leave; %s ends it.[/yellow]", stopRemedy(rt, cname))
+		out.printf("[yellow]yolo could not register this session, so the jail will keep running after "+
+			"every session quits. Run %s to stop it.[/yellow]", stopRemedy(rt, cname))
 	}
 
 	// THE KEEPER, handed the plan, the progress pipe, the lifeline and the launch lock (JL-D31),
@@ -3038,7 +3034,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			// launch that takes the project lock next sees it (UHP-D20). This launch's own relay
 			// of ready is not a condition of that, and a stopped launch must not hold the lock.
 			o.releaseHomeLock()
-			o.pr(o.Stderr).printf("[dim]keeper: started, pid %d[/dim]", pid)
+			o.pr(o.Stderr).printf("[dim]Started the background yolo process (pid %d).[/dim]", pid)
 		},
 		spawned: func() {
 			o.Perf.Mark("jail_main.spawned")
@@ -3076,7 +3072,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		// A keeper that died before it even said it started said nothing else either: its own
 		// stderr is /dev/null, so this line is the only account of it.
 		if !keeperStarted && kp.exitCode != 0 {
-			out.printf("[bold red]This jail's keeper ended (status %d) before it started; its log: %s[/bold red]",
+			out.printf("[bold red]The jail did not start: its background yolo process exited with status %d. Its log: %s[/bold red]",
 				kp.exitCode, keeperLogPath(cname))
 			// A container of the name that outlived the keeper is the collision a retry meets: name
 			// it, where the log alone leaves the user to infer it.
@@ -3165,11 +3161,11 @@ func reportSessionRunError(out printer, rt string, err error) {
 // never reported as missing.
 func reportRuntimeStartError(out printer, rt string, err error) {
 	if err == nil || errors.Is(err, exec.ErrNotFound) {
-		out.printf("[bold red]Configured runtime '%s' not found on PATH.[/bold red]", rt)
+		out.printf("[bold red]yolo could not start the jail's session: the container runtime '%s' was not found on PATH.[/bold red]", rt)
 	} else {
-		out.printf("[bold red]Could not start the jail with runtime '%s': %s[/bold red]", rt, richtext.Escape(err.Error()))
+		out.printf("[bold red]yolo could not start the jail's session with '%s': %s[/bold red]", rt, richtext.Escape(err.Error()))
 	}
-	out.print("[dim]Run `yolo check` to validate runtime availability before restarting.[/dim]")
+	out.printf("[dim]Run `yolo check` to see whether %s is installed and working, then launch again.[/dim]", rt)
 }
 
 func (o *Options) teardownAfterExit(socatProcs []*forwardProc, portSocketDir string,
@@ -3566,7 +3562,9 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 				reason = identityErr.Error()
 			}
 			releaseLock()
-			o.pr(o.Stderr).printf("[bold red]Refusing to attach: %s. Stop this jail with %s, then relaunch so its running HTTP identity can be verified.[/bold red]", richtext.Escape(reason), stopRemedy(rt, cname))
+			o.pr(o.Stderr).print("[bold red]Refusing to attach: yolo cannot confirm that the running jail's private HTTP services are the ones this launch set up.[/bold red]")
+			o.pr(o.Stderr).printf("Stop the jail with %s, then launch again.", stopRemedy(rt, cname))
+			o.pr(o.Stderr).printf("[dim](Detail: %s.)[/dim]", richtext.Escape(reason))
 			return 1, false
 		}
 		// The current configured selection is not evidence about the jail's frozen tree.
@@ -3586,7 +3584,9 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	}
 	if privateErr != nil {
 		releaseLock()
-		o.pr(o.Stderr).printf("[bold red]Refusing to attach: %s. Stop this jail with %s, then repeat the launch so its private HTTP identity can be verified.[/bold red]", richtext.Escape(privateErr.Error()), stopRemedy(rt, cname))
+		o.pr(o.Stderr).print("[bold red]Refusing to attach: yolo cannot confirm that the running jail's private HTTP services are the ones this launch set up.[/bold red]")
+		o.pr(o.Stderr).printf("Stop the jail with %s, then launch again.", stopRemedy(rt, cname))
+		o.pr(o.Stderr).printf("[dim](Detail: %s.)[/dim]", richtext.Escape(privateErr.Error()))
 		return 1, false
 	}
 	// A SELECTED PRIVATE HTTP CLIENT'S COMMAND starts its bound bootstrap, from the running jail's
@@ -3594,7 +3594,9 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// refreshes nothing.
 	if bound, bindErr := bindPrivateClientCommand(targetCmd, privateBindings, nil); bindErr != nil {
 		releaseLock()
-		o.pr(o.Stderr).printf("[bold red]Refusing to attach: %s. Stop this jail with %s, then repeat the launch to reprepare it.[/bold red]", richtext.Escape(bindErr.Error()), stopRemedy(rt, cname))
+		o.pr(o.Stderr).print("[bold red]Refusing to attach: yolo could not prepare the private HTTP services for this session.[/bold red]")
+		o.pr(o.Stderr).printf("Stop the jail with %s, then launch again.", stopRemedy(rt, cname))
+		o.pr(o.Stderr).printf("[dim](Detail: %s.)[/dim]", richtext.Escape(bindErr.Error()))
 		return 1, false
 	} else {
 		targetCmd = bound
@@ -3685,8 +3687,8 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	if o.sessionLock == nil {
 		// Uncounted, which only its own terminal can be told: the keeper decides the jail's end on
 		// the count, and cannot see this session in it.
-		o.pr(o.Stderr).print("[yellow]The jail's keeper cannot see this session, so it may end the jail " +
-			"under it once the sessions it counts have left.[/yellow]")
+		o.pr(o.Stderr).print("[yellow]yolo could not register this session. The jail may stop while you are still in it, " +
+			"as soon as the other sessions quit.[/yellow]")
 	}
 	// THE ATTACH-TIME GATE (liveapply.go, docs/reference/live-config-apply.md "The attach-time gate"), lock still
 	// held: with a human at stdin, the config apply's own sequence; without one, one notice.

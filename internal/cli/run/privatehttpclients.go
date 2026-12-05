@@ -62,7 +62,7 @@ func (o *Options) preparedHTTPEntrypoints(prepared callbrokerinput.PreparedHTTPC
 			}
 		}
 		if !found {
-			return r, fmt.Errorf("selected private HTTP client %q has no checked capture delivery; rerun yolo on the supported baseline runtime to reprepare it", plan.Bin)
+			return r, fmt.Errorf("selected private HTTP client %q has no checked capture delivery; launch again on a supported container runtime to prepare it", plan.Bin)
 		}
 	}
 	return r, callbrokerinput.ValidatePreparedHTTPClientEntrypoints(r, prepared)
@@ -127,7 +127,7 @@ func (o *Options) prepareHTTPClientGeneration(lp *loopholes.Loophole, frozen Lau
 		setupName = o.SetupName
 	}
 	if frozen.Container == "" || input.FrontJailID == "" || frozen.Runtime == "" || setupName == "" || frozen.PackTree == "" || scope.LaunchID == "" || scope.Container != frozen.Container || scope.Source != input.Source {
-		return "", owner, false, errors.New("selected private HTTP client lacks its frozen producer identity")
+		return "", owner, false, errors.New("selected private HTTP client lacks its launch settings")
 	}
 	prepared := callbrokerinput.PreparedHTTPClientGeneration{
 		Version: callbrokerinput.PreparedHTTPClientGenerationVersion, Phase: "prepared",
@@ -152,22 +152,22 @@ func (o *Options) prepareHTTPClientGeneration(lp *loopholes.Loophole, frozen Lau
 	leaf := inputLeaf + ".prepared"
 	if existing, statErr := replicas.Lstat(leaf); statErr == nil {
 		if !existing.Mode().IsRegular() || existing.Mode().Perm() != 0o600 {
-			return "", owner, false, errors.New("existing selected HTTP prepared identity is unsafe")
+			return "", owner, false, errors.New("existing selected HTTP sign-in identity is unsafe")
 		}
 		file, openErr := replicas.OpenFile(leaf, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if openErr != nil {
-			return "", owner, false, errors.New("existing selected HTTP prepared identity cannot be opened")
+			return "", owner, false, errors.New("existing selected HTTP sign-in identity cannot be opened")
 		}
 		opened, statErr := file.Stat()
 		data, readErr := io.ReadAll(io.LimitReader(file, 1<<20+1))
 		closeErr := file.Close()
 		if statErr != nil || !os.SameFile(existing, opened) || readErr != nil || closeErr != nil || len(data) > 1<<20 {
-			return "", owner, false, errors.New("existing selected HTTP prepared identity changed while reading")
+			return "", owner, false, errors.New("existing selected HTTP sign-in identity changed while reading")
 		}
 		old, decodeErr := callbrokerinput.DecodePreparedHTTPClientGeneration(data)
 		prepared.Generation = old.Generation
 		if decodeErr != nil || !reflect.DeepEqual(old, prepared) {
-			return "", owner, false, errors.New("existing selected HTTP prepared identity does not match this frozen producer")
+			return "", owner, false, errors.New("existing selected HTTP sign-in identity does not match this launch's settings")
 		}
 		want, err := o.preparedHTTPEntrypoints(prepared)
 		if err != nil {
@@ -176,7 +176,7 @@ func (o *Options) prepareHTTPClientGeneration(lp *loopholes.Loophole, frozen Lau
 		recorded, opened, readErr := readPrivateHTTPFile(replicas, preparedHTTPEntrypointsLeaf(leaf))
 		got, decodeErr := callbrokerinput.DecodePreparedHTTPClientEntrypoints(recorded)
 		if readErr != nil || decodeErr != nil || !reflect.DeepEqual(got, want) {
-			return "", owner, false, errors.New("existing selected HTTP prepared identity has no matching entrypoints record")
+			return "", owner, false, errors.New("existing selected HTTP sign-in identity has no matching entrypoints record")
 		}
 		owner.file, owner.generation = existing, old.Generation
 		owner.entrypointsFile, owner.entrypoints = opened, got
@@ -399,7 +399,7 @@ func readPrivateHTTPAttachSet(stateDir, leaf string) (set privateHTTPAttachSet, 
 
 func readPrivateHTTPAttachFiles(stateDir, leaf string) (input, prepared, entrypoints []byte, inputErr, preparedErr, entrypointsErr, err error) {
 	if leaf == "" || filepath.Base(leaf) != leaf {
-		return nil, nil, nil, nil, nil, nil, errors.New("private launch input name is invalid")
+		return nil, nil, nil, nil, nil, nil, errors.New("private settings file name is invalid")
 	}
 	root, err := paths.OpenStateDirRoot(stateDir)
 	if err != nil {
@@ -434,14 +434,14 @@ func readPrivateHTTPAttachFiles(stateDir, leaf string) (input, prepared, entrypo
 	}
 	lock, err := replicas.OpenFile(".launch-input.lock", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, nil, nil, nil, nil, errors.New("private launch-input lock is missing while HTTP identity files exist")
+		return nil, nil, nil, nil, nil, nil, errors.New("private settings lock is missing while HTTP identity files exist")
 	}
 	if err != nil {
 		return nil, nil, nil, nil, nil, nil, err
 	}
 	defer lock.Close()
 	if info, statErr := lock.Stat(); statErr != nil || !privateHTTPFileOwned(info, 0600) {
-		return nil, nil, nil, nil, nil, nil, errors.New("private launch-input lock is unsafe")
+		return nil, nil, nil, nil, nil, nil, errors.New("private settings lock is unsafe")
 	}
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_SH); err != nil {
 		return nil, nil, nil, nil, nil, nil, err
@@ -462,7 +462,7 @@ func (o *Options) runningHTTPPreparedExpected(cname string) (prepared bool, err 
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("running broker scopes cannot be listed: %w", err)
+		return false, fmt.Errorf("running sign-in services cannot be listed: %w", err)
 	}
 	for _, source := range sources {
 		if !source.IsDir() || !loopholedecl.ValidBrokerSourceName(source.Name()) {
@@ -474,7 +474,7 @@ func (o *Options) runningHTTPPreparedExpected(cname string) (prepared bool, err 
 			continue
 		}
 		if err != nil {
-			return false, fmt.Errorf("broker scope source %q cannot be listed: %w", source.Name(), err)
+			return false, fmt.Errorf("sign-in service source %q cannot be listed: %w", source.Name(), err)
 		}
 		for _, file := range files {
 			if file.IsDir() || filepath.Ext(file.Name()) != ".json" {
@@ -483,13 +483,13 @@ func (o *Options) runningHTTPPreparedExpected(cname string) (prepared bool, err 
 			scopePath := filepath.Join(dir, file.Name())
 			scope, err := brokerscope.ReadFile(scopePath)
 			if err != nil {
-				return false, fmt.Errorf("broker scope source %q has an unreadable scope record: %w", source.Name(), err)
+				return false, fmt.Errorf("sign-in service source %q has an unreadable scope record: %w", source.Name(), err)
 			}
 			if scope.Container != cname || scope.Form != brokerscope.FormCallRoot || scope.CallInput == "" {
 				continue
 			}
 			if filepath.Base(scopePath) != scope.LaunchID+".json" {
-				return false, errors.New("running broker scope path does not match its launch identity")
+				return false, errors.New("running sign-in service path does not match its launch id")
 			}
 			expected, err := runningScopeHTTPIdentity(cname, source.Name(), scopePath, scope)
 			if err != nil {
@@ -509,35 +509,35 @@ func (o *Options) runningHTTPPreparedExpected(cname string) (prepared bool, err 
 func runningScopeHTTPIdentity(cname, source, scopePath string, scope brokerscope.File) (prepared bool, err error) {
 	inputPath := scope.CallInput
 	if !filepath.IsAbs(inputPath) || filepath.Base(inputPath) != cname+".json" || filepath.Base(filepath.Dir(inputPath)) != "replicas" {
-		return false, errors.New("running broker scope has an invalid private call-input path")
+		return false, errors.New("running sign-in service has an invalid private settings path")
 	}
 	inputBytes, _, inputErr, preparedErr, err := readPrivateHTTPAttachPair(filepath.Dir(filepath.Dir(inputPath)), filepath.Base(inputPath))
 	if err != nil || inputErr != nil {
-		return false, fmt.Errorf("running broker scope %q has no verifiable launch input", scope.LaunchID)
+		return false, fmt.Errorf("running sign-in service %q has no verifiable settings file", scope.LaunchID)
 	}
 	if err := callbrokerinput.RejectDuplicateLaunchHTTPFrontGeneration(inputBytes); err != nil {
-		return false, fmt.Errorf("running broker scope %q has an invalid launch identity", scope.LaunchID)
+		return false, fmt.Errorf("running sign-in service %q has an invalid launch id", scope.LaunchID)
 	}
 	var in callbrokerinput.Launch
 	if err := json.Unmarshal(inputBytes, &in); err != nil || in.Version != "yolo.call-broker-launch/2" ||
 		in.ScopeFile != scopePath || in.Source != source || in.Source != scope.Source || in.Loophole == "" ||
 		filepath.Clean(inputPath) != filepath.Clean(filepath.Join(loopholes.StateDirFor(in.Loophole), "replicas", cname+".json")) {
-		return false, fmt.Errorf("running broker scope %q does not match its private launch input", scope.LaunchID)
+		return false, fmt.Errorf("running sign-in service %q does not match its private settings file", scope.LaunchID)
 	}
 	if preparedErr != nil && !errors.Is(preparedErr, os.ErrNotExist) {
-		return false, fmt.Errorf("running broker scope %q has an unsafe prepared identity", scope.LaunchID)
+		return false, fmt.Errorf("running sign-in service %q has an unsafe sign-in identity", scope.LaunchID)
 	}
 	if in.Front == "http" {
 		if in.HTTPFrontGeneration != "" {
 			return true, nil
 		}
 		if preparedErr == nil {
-			return false, fmt.Errorf("running broker scope %q has an orphaned prepared identity", scope.LaunchID)
+			return false, fmt.Errorf("running sign-in service %q has an orphaned sign-in identity", scope.LaunchID)
 		}
 		return false, nil
 	}
 	if in.HTTPFrontGeneration != "" || preparedErr == nil {
-		return false, fmt.Errorf("running broker scope %q carries HTTP identity on a non-HTTP front", scope.LaunchID)
+		return false, fmt.Errorf("running sign-in service %q carries HTTP identity on a non-HTTP service", scope.LaunchID)
 	}
 	return false, nil
 }
@@ -597,7 +597,7 @@ func (o *Options) validateAttachedPrivateHTTP(cname, rt, setupName, tree string,
 	for _, module := range packLoopholeDecls(packs) {
 		declared, err := loopholedecl.LoadDir(module.Dir)
 		if err != nil {
-			return nil, fmt.Errorf("running pack %q has an unreadable selected front: %w", module.Pack, err)
+			return nil, fmt.Errorf("running pack %q has an unreadable selected service: %w", module.Pack, err)
 		}
 		if declared.CallBroker == nil || declared.CallBroker.Front != "http" {
 			continue
@@ -613,19 +613,19 @@ func (o *Options) validateAttachedPrivateHTTP(cname, rt, setupName, tree string,
 			if errors.Is(pairErr, os.ErrNotExist) {
 				continue
 			}
-			return nil, fmt.Errorf("running HTTP front %q has unsafe private launch state: %w", module.Name, pairErr)
+			return nil, fmt.Errorf("the running jail's %q service has unsafe private launch state: %w", module.Name, pairErr)
 		}
 		if errors.Is(inputErr, os.ErrNotExist) {
 			if errors.Is(preparedErr, os.ErrNotExist) && errors.Is(set.entrypointsErr, os.ErrNotExist) {
 				continue
 			}
-			return nil, fmt.Errorf("running HTTP front %q has an orphaned prepared identity", module.Name)
+			return nil, fmt.Errorf("the running jail's %q service has an orphaned sign-in identity", module.Name)
 		}
 		if inputErr != nil {
-			return nil, fmt.Errorf("running HTTP front %q launch input is unsafe: %w", module.Name, inputErr)
+			return nil, fmt.Errorf("the running jail's %q service settings file is unsafe: %w", module.Name, inputErr)
 		}
 		if err := callbrokerinput.RejectDuplicateLaunchHTTPFrontGeneration(inputBytes); err != nil {
-			return nil, fmt.Errorf("running HTTP front %q reference is invalid: %w", module.Name, err)
+			return nil, fmt.Errorf("the running jail's %q service reference is invalid: %w", module.Name, err)
 		}
 		var in callbrokerinput.Launch
 		if err := json.Unmarshal(inputBytes, &in); err != nil || in.Version != "yolo.call-broker-launch/2" ||
@@ -635,7 +635,7 @@ func (o *Options) validateAttachedPrivateHTTP(cname, rt, setupName, tree string,
 			in.HTTPBinding.DeclarationHash != in.DeclarationHash || declared.CallBroker.HTTP == nil ||
 			!reflect.DeepEqual(in.HTTPBinding.HTTP, *declared.CallBroker.HTTP) ||
 			!reflect.DeepEqual(in.HTTPBinding.ReadOverPost, declared.CallBroker.ReadOverPost) {
-			return nil, fmt.Errorf("running HTTP front %q launch input no longer matches its staged declaration", module.Name)
+			return nil, fmt.Errorf("the running jail's %q service settings file no longer matches the pack files staged for this launch", module.Name)
 		}
 		packRoot := ""
 		for _, pack := range packs {
@@ -646,28 +646,28 @@ func (o *Options) validateAttachedPrivateHTTP(cname, rt, setupName, tree string,
 		}
 		identities, err := callbrokeridentity.Resolve(packRoot, module.Pack, module.Dir, declared.CallBroker)
 		if err != nil {
-			return nil, fmt.Errorf("running HTTP front %q program identity cannot be verified: %w", module.Name, err)
+			return nil, fmt.Errorf("the running jail's %q service program identity cannot be verified: %w", module.Name, err)
 		}
 		if identities == nil {
 			identities = map[string]loopholedecl.CallBrokerProgramIdentity{}
 		}
 		if !maps.Equal(in.ProgramIdentities, identities) {
-			return nil, fmt.Errorf("running HTTP front %q program identities no longer match its staged declaration", module.Name)
+			return nil, fmt.Errorf("the running jail's %q service program identities no longer match the pack files staged for this launch", module.Name)
 		}
 		if len(plans) == 0 && in.HTTPFrontGeneration == "" && errors.Is(preparedErr, os.ErrNotExist) && errors.Is(set.entrypointsErr, os.ErrNotExist) {
 			continue
 		}
 		if len(plans) == 0 || in.HTTPFrontGeneration == "" || preparedErr != nil {
-			return nil, fmt.Errorf("running HTTP front %q lacks its selected prepared identity", module.Name)
+			return nil, fmt.Errorf("the running jail's %q service lacks its selected sign-in identity", module.Name)
 		}
 		prepared, err := callbrokerinput.DecodePreparedHTTPClientGeneration(preparedBytes)
 		if err != nil {
-			return nil, fmt.Errorf("running HTTP front %q prepared identity is invalid: %w", module.Name, err)
+			return nil, fmt.Errorf("the running jail's %q service sign-in identity is invalid: %w", module.Name, err)
 		}
 		scope, err := brokerscope.ReadFile(in.ScopeFile)
 		if err != nil || scope.CallInput != filepath.Join(stateDir, "replicas", cname+".json") ||
 			callbrokerinput.ValidatePreparedHTTPClientLaunch(prepared, in, scope.Container, scope.LaunchID, scope.Source, scope.Repos) != nil {
-			return nil, fmt.Errorf("running HTTP front %q prepared identity does not match its host scope", module.Name)
+			return nil, fmt.Errorf("the running jail's %q service sign-in identity does not match its host scope", module.Name)
 		}
 		expected := make([]callbrokerinput.PreparedHTTPClientPlan, len(plans))
 		for i, plan := range plans {
@@ -678,17 +678,17 @@ func (o *Options) validateAttachedPrivateHTTP(cname, rt, setupName, tree string,
 		if prepared.Container != cname || prepared.FrontJailID != filepath.Base(hostServiceSocketsDir(cname, o.IsMacOS)) ||
 			prepared.Runtime != rt || prepared.Setup != setupName || prepared.PackTree != tree ||
 			!reflect.DeepEqual(prepared.Clients, expected) {
-			return nil, fmt.Errorf("running HTTP front %q prepared identity does not match its frozen running pack tree", module.Name)
+			return nil, fmt.Errorf("the running jail's %q service sign-in identity does not match its the pack files the jail started with", module.Name)
 		}
 		if set.entrypointsErr != nil {
-			return nil, fmt.Errorf("running HTTP front %q has no verifiable private client entrypoints record", module.Name)
+			return nil, fmt.Errorf("the running jail's %q service has no verifiable private client entrypoints record", module.Name)
 		}
 		entrypoints, err := callbrokerinput.DecodePreparedHTTPClientEntrypoints(set.entrypoints)
 		if err == nil {
 			err = callbrokerinput.ValidatePreparedHTTPClientEntrypoints(entrypoints, prepared)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("running HTTP front %q private client entrypoints do not match its prepared generation: %w", module.Name, err)
+			return nil, fmt.Errorf("the running jail's %q service private client entrypoints do not match its sign-in identity: %w", module.Name, err)
 		}
 		for _, c := range entrypoints.Clients {
 			bindings = append(bindings, c.Binding)
@@ -748,7 +748,7 @@ func missingPrivateClientBindings(want []string, bound map[string]bool) error {
 	if len(missing) == 0 {
 		return nil
 	}
-	return fmt.Errorf("private HTTP client %s was checked for this launch but has no committed binding (its HTTP front's launch input was not published)", strings.Join(missing, ", "))
+	return fmt.Errorf("private HTTP client %s was checked for this launch but has no committed binding (its service's private settings file was not saved)", strings.Join(missing, ", "))
 }
 
 // insertPrivateClientEnv puts this launch's bound private clients (entrypoint.PrivateHTTPClientsEnv)
@@ -778,10 +778,10 @@ func (o *Options) insertPrivateClientEnv(runCmd []string, imageRef string) ([]st
 	for _, b := range bindings {
 		loophole := loopholeOf[b.Generation]
 		if loophole == "" || !callbrokerinput.ValidHTTPFrontGeneration(b.Generation) {
-			return nil, fmt.Errorf("private HTTP client %s has no published prepared generation for its front to seal", b.Bin)
+			return nil, fmt.Errorf("private HTTP client %s has no published sign-in identity to seal for its service", b.Bin)
 		}
 		if prior, seen := generations[loophole]; seen && prior != b.Generation {
-			return nil, fmt.Errorf("private HTTP front %s has two prepared generations in this launch", loophole)
+			return nil, fmt.Errorf("the private HTTP service %s has two sign-in identitys in this launch", loophole)
 		}
 		generations[loophole] = b.Generation
 	}

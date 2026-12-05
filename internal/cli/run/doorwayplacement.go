@@ -64,16 +64,16 @@ func (o *Options) refusePlacementOfDoorways(set loopholes.Set, doorways []doorwa
 			o.pr(o.Stderr).print("[red]Refusing to start loophole " + lp.Name + ": " + problem + "[/red]")
 		}
 		if len(problems) > 0 {
-			refused = append(refused, fmt.Sprintf("the %q doorway (pack %q) forwards to loophole %q's "+
-				"host service, which the placement rule refuses to start (the lines above name the "+
-				"file and the tree), so the doorway is not opened", d.service, d.pack, lp.Name))
+			refused = append(refused, fmt.Sprintf("yolo did not start the local connection to the %q service (pack %q), "+
+				"because yolo will not start the host service %q from where its files are now "+
+				"(the lines above name the folder)", d.service, d.pack, lp.Name))
 		}
 	}
 	if len(refused) == 0 {
 		return nil
 	}
-	return errors.New(strings.Join(refused, "; ") + ". Move the pack's files out of that tree, " +
-		"then run the launch again")
+	return errors.New(strings.Join(refused, "; ") + ". Move the pack's files out of that folder, " +
+		"then launch again.")
 }
 
 // refusePlacementOfJailDoorways is refusePlacementOfDoorways for a launch with a jail, container or

@@ -115,7 +115,7 @@ func TestAssembleNoticesGoToStderr(t *testing.T) {
 				"network", netSec("ports", []any{"8080:80"}),
 			),
 			pathExists: func(p string) bool { return p == "/run/.containerenv" },
-			wantNotice: "Warning: nested launch",
+			wantNotice: "a jail inside a jail shares the outer jail's network",
 		},
 	}
 

@@ -251,16 +251,16 @@ func TestMacosUserViewNoticeReflectsTheInstalledCompatibilityPath(t *testing.T) 
 		want string
 		fn   func(claudeview.Location, string, string) (oauthbroker.RegisterResult, error)
 	}{
-		{name: "self registration error", mode: macosuser.ModeSelf, want: "session TMPDIR", fn: func(claudeview.Location, string, string) (oauthbroker.RegisterResult, error) {
+		{name: "self registration error", mode: macosuser.ModeSelf, want: "yolo claude-auth status", fn: func(claudeview.Location, string, string) (oauthbroker.RegisterResult, error) {
 			return oauthbroker.RegisterResult{}, os.ErrPermission
 		}},
-		{name: "self no canonical login", mode: macosuser.ModeSelf, want: "session TMPDIR", fn: func(claudeview.Location, string, string) (oauthbroker.RegisterResult, error) {
+		{name: "self no canonical login", mode: macosuser.ModeSelf, want: "Run /login", fn: func(claudeview.Location, string, string) (oauthbroker.RegisterResult, error) {
 			return oauthbroker.RegisterResult{}, nil
 		}},
-		{name: "account registration error", mode: macosuser.ModeAccount, want: "scoped security adapter fails Keychain writes promptly", fn: func(claudeview.Location, string, string) (oauthbroker.RegisterResult, error) {
+		{name: "account registration error", mode: macosuser.ModeAccount, want: "yolo claude-auth status", fn: func(claudeview.Location, string, string) (oauthbroker.RegisterResult, error) {
 			return oauthbroker.RegisterResult{}, os.ErrPermission
 		}},
-		{name: "account no canonical login", mode: macosuser.ModeAccount, want: "scoped security adapter's fast Keychain-write refusal", fn: func(claudeview.Location, string, string) (oauthbroker.RegisterResult, error) {
+		{name: "account no canonical login", mode: macosuser.ModeAccount, want: "Run /login", fn: func(claudeview.Location, string, string) (oauthbroker.RegisterResult, error) {
 			return oauthbroker.RegisterResult{}, nil
 		}},
 	} {
@@ -293,8 +293,8 @@ func TestMacosUserKeeperRegistersModeSpecificLocationIntoTheFinalEnvironment(t *
 		want   string
 		notice string
 	}{
-		{name: "self", mode: macosuser.ModeSelf, want: ".claude", notice: "uses the session TMPDIR"},
-		{name: "account", mode: macosuser.ModeAccount, want: ".claude", notice: "scoped security adapter fails Keychain writes promptly"},
+		{name: "self", mode: macosuser.ModeSelf, want: ".claude", notice: "yolo claude-auth status"},
+		{name: "account", mode: macosuser.ModeAccount, want: ".claude", notice: "yolo claude-auth status"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := packHome(t)

@@ -171,7 +171,7 @@ func KeeperMain(args []string, seams KeeperSeams) int {
 	plan, err := readKeeperPlan(planPath)
 	if err != nil {
 		if progress != nil {
-			_ = writeFrame(progress, frameStderr, []byte("yolo: this jail's keeper could not start: "+err.Error()+"\n"))
+			_ = writeFrame(progress, frameStderr, []byte("yolo could not start this jail's background yolo process: "+err.Error()+". Launch again.\n"))
 		}
 		return 2
 	}
@@ -431,9 +431,9 @@ func (k *keeper) run() int {
 
 	live, err := awaitLivenessLock(k.stateKey(), keeperLivenessWait)
 	if err != nil {
-		o.pr(o.Stderr).printf("[bold red]Refusing to start this jail's keeper: %v. The keeper of the "+
-			"previous jail named %s is still running; %s, then a launch, ends it.[/bold red]",
-			err, k.stateKey(), stopRemedy(p.Runtime, p.Cname))
+		o.pr(o.Stderr).printf("[bold red]Refusing to start the jail: the previous jail named %s is still "+
+			"shutting down (%v). Run %s, then launch again.[/bold red]",
+			k.stateKey(), err, stopRemedy(p.Runtime, p.Cname))
 		return k.unwindUnstarted(1)
 	}
 	k.liveness = live
@@ -470,14 +470,14 @@ func (k *keeper) run() int {
 	k.recorded = err == nil
 	k.recMu.Unlock()
 	if err != nil {
-		k.sink.logf("keeper: could not write its start record (%v); if it dies, its jail's last session cannot reap what only it knew the names of", err)
+		k.sink.logf("The background yolo process could not write its start record (%v). If it exits, the jail's last session cannot clean up everything it started.", err)
 	}
 	// A selected producer may never run without a durable current start record:
 	// an earlier known-off record would otherwise admit an attach with no outcome ID.
 	// A checked private client the attach could not see is an attach that would run its ordinary
 	// launcher: without a durable start record naming it, the jail does not start.
 	if len(p.PrivateClientEntrypoints) > 0 && err != nil {
-		o.pr(o.Stderr).printf("[bold red]Refusing to start jail: its keeper could not record its private HTTP clients for later sessions (%s). Repair the private state directory, then rerun yolo.[/bold red]", richtext.Escape(err.Error()))
+		o.pr(o.Stderr).printf("[bold red]Refusing to start the jail: yolo could not record its private HTTP clients for later sessions (%s). Check that you own yolo's state folder and that the disk has space, then launch again.[/bold red]", richtext.Escape(err.Error()))
 		return k.unwindUnstarted(1)
 	}
 	if p.MCPTeardownID != "" && (k.record.Birth == "" || err != nil ||
@@ -486,7 +486,7 @@ func (k *keeper) run() int {
 		if err != nil {
 			reason = err.Error()
 		}
-		o.pr(o.Stderr).printf("[bold red]Refusing to start selected MCP services: the keeper's current private start record cannot be verified (%s). Repair the private state directory, then relaunch this jail; if it remains, run %s first.[/bold red]", reason, stopRemedy(p.Runtime, p.Cname))
+		o.pr(o.Stderr).printf("[bold red]Refusing to start the selected MCP services: yolo cannot verify the start record of the background yolo process (%s). Check that you own yolo's state folder, then launch this jail again. If it still fails, run %s first.[/bold red]", reason, stopRemedy(p.Runtime, p.Cname))
 		return k.unwindUnstarted(1)
 	}
 	k.sink.event(frameStarted, strconv.Itoa(k.pid))
@@ -624,7 +624,7 @@ func (k *keeper) run() int {
 	if k.launchLeftBeforeReady {
 		k.abandonUnbegunProvisioning()
 	}
-	k.sink.logOnlyf("keeper: pid %d holds %s until its last session leaves", k.pid, p.Cname)
+	k.sink.logOnlyf("The background yolo process (pid %d) keeps %s running until its last session quits.", k.pid, p.Cname)
 	mirror, _ := paths.OpenExistingWorkspaceLogFile(p.Workspace, LaunchLogName, os.O_WRONLY|os.O_APPEND, 0)
 	var mirrorW io.Writer
 	if mirror != nil {
@@ -642,7 +642,7 @@ func (k *keeper) run() int {
 	for {
 		select {
 		case <-drained:
-			k.sink.logf("keeper: the last session of %s left; ending the jail", p.Cname)
+			k.sink.logf("The last session of %s quit. Ending the jail.", p.Cname)
 			jailhistory.AppendBestEffort(p.Workspace, jailhistory.Event{
 				Launch:  readLiveLaunchID(p.Cname),
 				By:      jailhistory.SideHost,
@@ -654,7 +654,7 @@ func (k *keeper) run() int {
 			return k.finish(0, nil)
 		case <-ended:
 			k.explainUnrecordedEnd()
-			k.sink.logf("keeper: %s ended; tearing down its host services", p.Cname)
+			k.sink.logf("%s ended. Shutting down its host services.", p.Cname)
 			jailhistory.AppendBestEffort(p.Workspace, jailhistory.Event{
 				Launch:  readLiveLaunchID(p.Cname),
 				By:      jailhistory.SideHost,
@@ -668,7 +668,7 @@ func (k *keeper) run() int {
 			if s == syscall.SIGHUP || s == syscall.SIGPIPE {
 				continue
 			}
-			k.sink.logf("keeper: sent %v; ending %s in order", s, p.Cname)
+			k.sink.logf("Received %v. Ending %s in order.", s, p.Cname)
 			jailhistory.AppendBestEffort(p.Workspace, jailhistory.Event{
 				Launch:  readLiveLaunchID(p.Cname),
 				By:      jailhistory.SideHost,
@@ -754,7 +754,7 @@ func (k *keeper) beforeReady() (ready bool, rc int, ended bool) {
 	case <-lifeline:
 		released := k.keepLaunchLockThroughTheStop()
 		if k.launchLock != nil && !released {
-			o.pr(o.Stderr).printf("keeper: the launch that started %s is gone before its jail was ready; ending the jail", p.Cname)
+			o.pr(o.Stderr).printf("The launch that started %s exited before its jail was ready. Ending the jail.", p.Cname)
 			k.awaitStartSettled()
 			k.endJail(launchGoneReason(k.pid), true)
 			return false, k.finish(1, nil), true
@@ -767,22 +767,22 @@ func (k *keeper) beforeReady() (ready bool, rc int, ended bool) {
 			k.mu.Lock()
 			k.sessions = lock.f
 			k.mu.Unlock()
-			o.pr(o.Stderr).printf("keeper: the launch that started %s is gone before its jail was ready; ending the jail", p.Cname)
+			o.pr(o.Stderr).printf("The launch that started %s exited before its jail was ready. Ending the jail.", p.Cname)
 			k.awaitStartSettled()
 			k.endJail(launchGoneReason(k.pid), true)
 			return false, k.finish(1, nil), true
 		}
 		k.launchLeftBeforeReady = true
 		if f, err := openSessionLock(p.Cname); err != nil {
-			k.sink.logf("keeper: the launch that started %s is gone before its jail was ready, and the session count could not be read (%v); continuing", p.Cname, err)
+			k.sink.logf("The launch that started %s exited before its jail was ready, and yolo could not read the session count (%v). Continuing.", p.Cname, err)
 		} else {
 			_ = f.Close()
-			k.sink.logf("keeper: the launch that started %s is gone before its jail was ready; continuing for its other sessions", p.Cname)
+			k.sink.logf("The launch that started %s exited before its jail was ready. Continuing for its other sessions.", p.Cname)
 		}
 		k.startWatchSessions()
 		return false, 0, false
 	case <-k.drained:
-		k.sink.logf("keeper: the last session of %s left before its jail was ready; ending the jail", p.Cname)
+		k.sink.logf("The last session of %s quit before its jail was ready. Ending the jail.", p.Cname)
 		k.awaitStartSettled()
 		k.endJail(lastSessionLeftReason, true)
 		return false, k.finish(0, nil), true
@@ -806,14 +806,14 @@ func (k *keeper) endedBeforeTheContainer() (int, bool) {
 	for {
 		select {
 		case <-k.lifelineGone:
-			o.pr(o.Stderr).printf("keeper: the launch that started %s is gone before its container started; "+
-				"ending its host services", p.Cname)
+			o.pr(o.Stderr).printf("The launch that started %s exited before its container started. "+
+				"Ending its host services.", p.Cname)
 			return 1, true
 		case s := <-k.signals:
 			if s == syscall.SIGHUP || s == syscall.SIGPIPE {
 				continue
 			}
-			o.pr(o.Stderr).printf("keeper: sent %v before %s's container started; ending its host services", s, p.Cname)
+			o.pr(o.Stderr).printf("Received %v before %s's container started. Ending its host services.", s, p.Cname)
 			return 128 + int(s.(syscall.Signal)), true
 		default:
 			return 0, false
@@ -852,7 +852,7 @@ func (k *keeper) awaitStartSettled() {
 		case <-time.After(restartPollInterval):
 		}
 	}
-	k.sink.logf("keeper: %s did not come up within %s of its start; ending its runtime client before the stop",
+	k.sink.logf("%s did not come up within %s of its start. Ending its runtime client before the stop.",
 		p.Cname, keeperStartSettleWait)
 	_ = jm.cmd.Process.Kill()
 	select {
@@ -868,7 +868,7 @@ func (k *keeper) awaitStartSettled() {
 func (k *keeper) checkPlan() (*jsonx.OrderedMap, error) {
 	o, p := k.o, k.plan
 	if p.Build != keeperBuildStamp() {
-		return nil, fmt.Errorf("it was made by yolo %s and this keeper is yolo %s", p.Build, keeperBuildStamp())
+		return nil, fmt.Errorf("the launch was made by yolo %s, and the background yolo process is yolo %s", p.Build, keeperBuildStamp())
 	}
 	cfg, err := p.config()
 	if err != nil {
@@ -907,7 +907,7 @@ func (k *keeper) checkPlan() (*jsonx.OrderedMap, error) {
 	// short of every pack's services and say nothing.
 	for _, name := range p.Services {
 		if !slices.Contains(planned, name) {
-			return nil, fmt.Errorf("the launch disclosed the host service %q, which this keeper would not start", name)
+			return nil, fmt.Errorf("the launch disclosed the host service %q, which the background yolo process would not start", name)
 		}
 	}
 	return cfg, nil
@@ -968,7 +968,7 @@ func (k *keeper) abandonUnbegunProvisioning() {
 	o, p := k.o, k.plan
 	res := o.Exec(abandonProvisioningCmd(p.Runtime, p.Cname), "", nil, abandonProvisioningTimeout)
 	if !res.Ran || res.Timeout || res.RC != 0 {
-		k.sink.logf("keeper: could not mark unbegun provisioning abandoned in %s (%s); waiting sessions fall back to the claim timeout",
+		k.sink.logf("yolo could not mark the unfinished setup of %s as abandoned (%s), so waiting sessions wait until their own timeout.",
 			p.Cname, describeExec("exec", res))
 	}
 }
@@ -981,16 +981,16 @@ func (k *keeper) watchSessions() <-chan struct{} {
 	// at macos-user, which has none, only `yolo stop` or a signal.
 	endsWith := "this jail ends only when its container does"
 	if k.plan.Notch != "" {
-		endsWith = "this workspace's macos-user host services end only when the keeper is signalled"
+		endsWith = "this workspace's macOS sandbox host services end only when the background yolo process receives a signal"
 	}
 	if k.plan.Uncounted {
-		k.sink.logf("keeper: the launch that started %s could not count its first session, so the count cannot say when the last session leaves; %s, and %s ends it",
-			k.stateKey(), endsWith, stopRemedy(k.plan.Runtime, k.plan.Cname))
+		k.sink.logf("The launch that started %s could not register its first session, so yolo cannot tell when the last session quits. %s. Run %s to end it.",
+			k.stateKey(), capitalize(endsWith), stopRemedy(k.plan.Runtime, k.plan.Cname))
 		return nil
 	}
 	f, err := openSessionLock(k.stateKey())
 	if err != nil {
-		k.sink.logf("keeper: cannot open the session lock (%v), so %s; `yolo stop` ends it", err, endsWith)
+		k.sink.logf("yolo cannot open the session lock (%v), so %s. Run `yolo stop` to end it.", err, endsWith)
 		return nil
 	}
 	drained := make(chan struct{})
@@ -1008,7 +1008,7 @@ func (k *keeper) watchSessions() <-chan struct{} {
 			if errors.Is(err, syscall.EINTR) {
 				continue
 			}
-			k.sink.logf("keeper: cannot take the session lock (%v), so %s", err, endsWith)
+			k.sink.logf("yolo cannot take the session lock (%v), so %s.", err, endsWith)
 			_ = f.Close()
 			return
 		}
@@ -1075,9 +1075,9 @@ func (k *keeper) awaitNotRunning(done func()) {
 			// them, which is not "none" (JL-P3).
 			facts := sessionLockHolderFacts(p.Cname)
 			if known {
-				k.sink.logf("keeper: the main process's runtime client exited while %s still runs; keeping the jail and its host services until it ends%s", p.Cname, facts)
+				k.sink.logf("The main process's runtime client exited while %s still runs. Keeping the jail and its host services until it ends%s.", p.Cname, facts)
 			} else {
-				k.sink.logf("keeper: the main process's runtime client exited, and %s could not say whether %s still runs; keeping the jail and its host services, and asking again%s", p.Runtime, p.Cname, facts)
+				k.sink.logf("The main process's runtime client exited, and %s could not say whether %s still runs. Keeping the jail and its host services, and asking again%s.", p.Runtime, p.Cname, facts)
 			}
 		}
 		select {
@@ -1122,7 +1122,7 @@ func (k *keeper) endJail(reason string, stop bool) {
 		if packs, err := loadPackTree(o.packTree); err == nil {
 			o.runOnceBoundary(p.Runtime, p.Cname, onceAtExit, packs)
 		} else {
-			k.sink.logf("keeper: the one-sign-in exit pass did not run: the pack tree could not be read (%v); the next launch takes any new sign-in over", err)
+			k.sink.logf("The one-sign-in exit pass did not run, because the pack tree could not be read (%v). The next launch takes any new sign-in over.", err)
 		}
 	}
 	// The launch lock goes before the chain, whose guarded cleanups take it non-blocking (JL-D31): a
@@ -1188,22 +1188,22 @@ func (k *keeper) confirmGone() bool {
 			res, gone := o.forceRemoveStoppedContainerResult(p.Cname, p.Runtime)
 			rmResult = describeExec("rm --force", res)
 			if gone {
-				k.sink.logf("keeper: removed the stopped container %s its --rm left behind", p.Cname)
+				k.sink.logf("Removed the stopped container %s that --rm left behind.", p.Cname)
 				return true
 			}
 		}
 		time.Sleep(restartPollInterval)
 	}
-	k.sink.logf("keeper: what it saw of %s over %d probes: %s", p.Cname, keeperGoneAttempts, seen.String())
+	k.sink.logf("What yolo saw of %s over %d probes: %s", p.Cname, keeperGoneAttempts, seen.String())
 	stopSeen, rmSeen := k.stopResult, rmResult
 	if stopSeen == "" {
-		stopSeen = "stop: not run by this keeper"
+		stopSeen = "stop: not run by the background yolo process"
 	}
 	if rmSeen == "" {
 		rmSeen = "rm --force: not run (the runtime never said the container was stopped)"
 	}
-	k.sink.logf("keeper: the commands it ran: %s; %s", stopSeen, rmSeen)
-	k.sink.logf("keeper: %s is still there after its stop, so the keeper leaves it unkept: its host-services dir and records stay, a new session is refused, and %s ends it", p.Cname, stopRemedy(p.Runtime, p.Cname))
+	k.sink.logf("The commands yolo ran were: %s, and %s.", stopSeen, rmSeen)
+	k.sink.logf("%s is still there after its stop, so yolo leaves it running without a background yolo process. Its host services folder and records stay, and a new session is refused. Run %s to end it.", p.Cname, stopRemedy(p.Runtime, p.Cname))
 	return false
 }
 
@@ -1222,7 +1222,7 @@ func (k *keeper) finish(rc int, drained <-chan struct{}) int {
 		select {
 		case <-drained:
 		case <-time.After(keeperSessionsWait):
-			k.sink.logf("keeper: a session of %s still holds the session lock after %s; leaving it", p.Cname, keeperSessionsWait)
+			k.sink.logf("A session of %s still holds the session lock after %s. Leaving it.", p.Cname, keeperSessionsWait)
 		}
 	}
 	k.endingOnce.Do(func() { close(k.ending) })
@@ -1238,7 +1238,7 @@ func (k *keeper) finish(rc int, drained <-chan struct{}) int {
 		removeKeeperRecord(k.stateKey(), k.pid)
 	}
 	if k.harvestFailed {
-		k.sink.logf("keeper: FINAL_HOST_SERVICE_HARVEST_FAILED — inspect the preceding host service failure, repair its workspace store or lock, then relaunch")
+		k.sink.logf("FINAL_HOST_SERVICE_HARVEST_FAILED: a host service did not confirm its final save. Check the host service failure above, repair its workspace store or lock, then launch again.")
 		if rc == 0 {
 			rc = 1
 		}
@@ -1256,15 +1256,15 @@ func (k *keeper) finish(rc int, drained <-chan struct{}) int {
 			outcome = "ok"
 		}
 		if outcome == "" {
-			k.sink.logf("keeper: selected MCP final harvest is unconfirmed; inspect its host service log and repair the workspace store or lock before relaunching; if the jail remains, %s ends it", stopRemedy(p.Runtime, p.Cname))
+			k.sink.logf("yolo could not confirm the final save of the selected MCP services. Check their host service log and repair the workspace store or lock before you launch again. If the jail remains, run %s to end it.", stopRemedy(p.Runtime, p.Cname))
 		} else if err := writeMCPTeardownOutcomeFor(k.stateKey(), p.MCPTeardownID, outcome, p.Workspace, p.Runtime); err != nil {
-			k.sink.logf("keeper: could not confirm selected MCP teardown (%v); inspect host service state and relaunch", err)
+			k.sink.logf("yolo could not confirm the shutdown of the selected MCP services (%v). Check the host service state, then launch again.", err)
 			if rc == 0 {
 				rc = 1
 			}
 		}
 	}
-	k.sink.logf("keeper: done")
+	k.sink.logf("The background yolo process is done.")
 	k.mu.Lock()
 	releaseLock(k.sessions)
 	k.sessions = nil
@@ -1344,15 +1344,15 @@ func (o *Options) hostServiceNames(rt string, cfg *jsonx.OrderedMap) []string {
 const lastSessionLeftReason = "its last session ended"
 
 func keeperSignalledReason(pid int) string {
-	return fmt.Sprintf("its keeper (pid %d) was sent a signal, and ended it in order", pid)
+	return fmt.Sprintf("the yolo process that kept it running (pid %d) received a signal and ended it in order", pid)
 }
 
 func bootClientGoneReason(pid int) string {
-	return fmt.Sprintf("the runtime client that started it exited before its boot was done, so its keeper (pid %d) ended it", pid)
+	return fmt.Sprintf("the runtime client that started it exited before its boot was done, so the yolo process that kept it running (pid %d) ended it", pid)
 }
 
 func launchGoneReason(pid int) string {
-	return fmt.Sprintf("the launch that started it was gone before it was ready, so its keeper (pid %d) ended it", pid)
+	return fmt.Sprintf("the launch that started it exited before it was ready, so the yolo process that kept it running (pid %d) ended it", pid)
 }
 
 // THE KEEPER AT macos-user (docs/reference/jail-keeper.md JL-D37 to JL-D45).
@@ -1449,10 +1449,10 @@ func (k *keeper) holdKey(cfg *jsonx.OrderedMap) int {
 	err = writeKeeperRecord(k.stateKey(), k.record)
 	k.recMu.Unlock()
 	if err != nil {
-		return refuse(fmt.Errorf("its keeper could not write the roster every session of this workspace "+
+		return refuse(fmt.Errorf("the background yolo process could not write the record that every session of this workspace "+
 			"reads its host services from (%v)", err))
 	}
-	k.sink.logOnlyf("keeper: pid %d holds %s until its last session leaves", k.pid, k.stateKey())
+	k.sink.logOnlyf("The background yolo process (pid %d) keeps %s running until its last session quits.", k.pid, k.stateKey())
 	mirror, _ := paths.OpenExistingWorkspaceLogFile(p.Workspace, LaunchLogName, os.O_WRONLY|os.O_APPEND, 0)
 	var mirrorW io.Writer
 	if mirror != nil {
@@ -1468,14 +1468,14 @@ func (k *keeper) holdKey(cfg *jsonx.OrderedMap) int {
 	for {
 		select {
 		case <-drained:
-			k.sink.logf("keeper: the last macos-user session of this workspace left; ending its host services")
+			k.sink.logf("The last macOS sandbox session of this workspace quit. Ending its host services.")
 			k.endKey()
 			return k.finishKey(0, nil)
 		case s := <-k.signals:
 			if s == syscall.SIGHUP || s == syscall.SIGPIPE {
 				continue
 			}
-			k.sink.logf("keeper: sent %v; ending this workspace's macos-user host services in order", s)
+			k.sink.logf("Received %v. Ending this workspace's macOS sandbox host services in order.", s)
 			k.endKey()
 			return k.finishKey(128+int(s.(syscall.Signal)), drained)
 		}
@@ -1504,15 +1504,15 @@ func (k *keeper) endedBeforeReady() (int, bool) {
 	for {
 		select {
 		case <-k.lifelineGone:
-			k.o.pr(k.o.Stderr).print("keeper: the launch that started this workspace's macos-user host " +
-				"services is gone before they were ready; ending them")
+			k.o.pr(k.o.Stderr).print("The launch that started this workspace's macOS sandbox host " +
+				"services exited before they were ready. Ending them.")
 			return 1, true
 		case s := <-k.signals:
 			if s == syscall.SIGHUP || s == syscall.SIGPIPE {
 				continue
 			}
-			k.o.pr(k.o.Stderr).printf("keeper: sent %v before this workspace's macos-user host services "+
-				"were ready; ending them", s)
+			k.o.pr(k.o.Stderr).printf("Received %v before this workspace's macOS sandbox host services "+
+				"were ready. Ending them.", s)
 			return 128 + int(s.(syscall.Signal)), true
 		default:
 			return 0, false
@@ -1554,14 +1554,14 @@ func (k *keeper) finishKey(rc int, drained <-chan struct{}) int {
 		select {
 		case <-drained:
 		case <-time.After(keeperSessionsWait):
-			k.sink.logf("keeper: a macos-user session of this workspace still holds the session lock after %s; leaving it", keeperSessionsWait)
+			k.sink.logf("A macOS sandbox session of this workspace still holds the session lock after %s. Leaving it.", keeperSessionsWait)
 		}
 	}
 	k.endingOnce.Do(func() { close(k.ending) })
 	discardPackTree(p.Cname, p.PackTree)
 	removeKeeperRecord(k.stateKey(), k.pid)
 	_ = os.Remove(keeperGrantedPath(k.stateKey()))
-	k.sink.logf("keeper: done")
+	k.sink.logf("The background yolo process is done.")
 	k.mu.Lock()
 	releaseLock(k.sessions)
 	k.sessions = nil

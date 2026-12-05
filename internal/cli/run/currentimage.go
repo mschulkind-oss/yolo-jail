@@ -70,6 +70,6 @@ func (o *Options) recordCurrentImage(loaded image.LoadResult, cname string) {
 	if err := prune.RecordCurrentImage(paths.BuildDir(), cname, o.Workspace, loaded.StorePath); err != nil {
 		o.housekeepingNote("images: could not record this workspace's current image (%v). "+
 			"Its image is unprotected once this jail stops, so a later reap may remove it "+
-			"and the next launch will re-stream it (OQ-LS3).", err)
+			"and the next launch will re-stream it.", err)
 	}
 }

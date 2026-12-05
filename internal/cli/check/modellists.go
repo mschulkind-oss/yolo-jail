@@ -74,9 +74,9 @@ func emptyModelListReport(r *reporter, prediction protocolPrediction) {
 		if len(onlyPacks) > 0 {
 			next += ", or widen the `only` in pack " + strings.Join(onlyPacks, ", ") + " if it removed every callable entry"
 		}
-		r.warn(fmt.Sprintf("Model list: %s's supplied list for provider %q contributes no callable model (%s)",
+		r.warn(fmt.Sprintf("Model list: the list for %s and provider %q has no model it can call (%s)",
 			empty.Program, empty.Provider, reason),
-			fmt.Sprintf("Profile %q governs %s here; the program is declared by pack %q. %s. %s. This list-only warning does not say the program lacks its own default or that a literal profile model cannot run",
+			fmt.Sprintf("Profile %q sets up %s, and pack %q installs it. %s. %s.",
 				empty.Profile, empty.Program, empty.Pack, reason, next))
 	}
 }
@@ -115,15 +115,12 @@ func unnarrowedMenuReport(r *reporter, packs []*packload.Pack, merged *jsonx.Ord
 	}
 	sets := packload.ProfileSets(config.ConfigProfileSets(merged, packs))
 	for _, m := range packload.UnnarrowedMenus(packs, providers, resolved, profiles, sets) {
-		r.warn(fmt.Sprintf("Model list: yolo does not narrow %s's menu for provider %q to its list, "+
+		r.warn(fmt.Sprintf("Model list: %s's menu for provider %q can show models outside the list, "+
 			"because profile %q turns enforce_models off", m.Agent, m.Provider, m.Profile),
-			fmt.Sprintf("pack %s says %s's menu can show exactly a list only through a filter that "+
-				"also refuses every model off it, so yolo writes that filter only while the profile's "+
-				"enforce_models is on. With it off, %s's menu for %q is not held to the list: it can "+
-				"offer the models of %s's own catalog for that provider, and %s runs a model off the "+
-				"list when one is picked. To narrow the menu, turn `enforce_models` back on (it is on unless set off) in "+
-				"profile %q, which turns the list's refusals back on too",
-				m.Pack, m.Agent, m.Agent, m.Provider, m.Agent, m.Agent, m.Profile))
+			fmt.Sprintf("With enforce_models off, %s offers every model in its own catalog for that provider "+
+				"and runs whichever you pick. To limit the menu to the list, turn `enforce_models` back on "+
+				"in profile %q (it is on unless set off). That also refuses models that are not on the list.",
+				m.Agent, m.Profile))
 	}
 }
 
@@ -356,7 +353,7 @@ func (o *Options) declaredCatalogs(packs []*packload.Pack) []declaredCatalog {
 			}
 			prog, ok := progs[inst.Bin]
 			if !ok {
-				c.missing = "yolo's host floor holds no program named " + inst.Bin
+				c.missing = "yolo has no copy of a program named " + inst.Bin
 				out = append(out, c)
 				continue
 			}
@@ -364,21 +361,21 @@ func (o *Options) declaredCatalogs(packs []*packload.Pack) []declaredCatalog {
 			switch st.Disposition {
 			case hostfloor.Provisioned:
 				c.dir = st.Record.NpmPackageDir(prog.Install.Package)
-				c.missing = "yolo's floor copy of it holds no installed " + name + " package"
+				c.missing = "yolo's own copy of it has no installed " + name + " package"
 			case hostfloor.Missing:
-				c.missing = "not in yolo's host floor yet (" + st.Reason + "): the first `yolo host -- " +
+				c.missing = "yolo has not installed its own copy yet (" + st.Reason + "): the first `yolo host -- " +
 					inst.Bin + "`, or `yolo host apply --assert`, installs it"
 				if st.Newer {
 					// Nothing this yolo runs installs over a newer yolo's record (Ensure refuses).
 					c.missing = "not readable by this yolo: " + st.Reason
 				}
 			default:
-				c.missing = "no floor entry: " + st.Reason + ". `yolo host -- " + inst.Bin +
+				c.missing = "yolo has no copy of its own (" + st.Reason + "). `yolo host -- " + inst.Bin +
 					"` runs the one on the PATH it is started with, whose catalog this check does not read"
 				if !floor.OutsideTheFloor(prog) {
 					// This machine cannot hold it, and `yolo host` refuses to launch it (HNR-D2).
-					c.missing = "no floor entry: " + st.Reason + ". `yolo host -- " + inst.Bin +
-						"` refuses to launch until the floor holds it"
+					c.missing = "yolo has no copy of its own (" + st.Reason + "). `yolo host -- " + inst.Bin +
+						"` will not start until yolo installs its own copy"
 				}
 			}
 			out = append(out, c)

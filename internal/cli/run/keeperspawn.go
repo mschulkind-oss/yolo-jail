@@ -181,7 +181,7 @@ func (o *Options) startKeeper(plan *keeperPlan) (kp *keeperProcess, err error) {
 	}
 	planPath, err := writeKeeperPlan(plan)
 	if err != nil {
-		return nil, fmt.Errorf("could not write this jail's plan for its keeper: %w", err)
+		return nil, fmt.Errorf("yolo could not write the plan for this jail's background yolo process: %w. Check that the disk has space, then launch again", err)
 	}
 	progR, progW, err := os.Pipe()
 	if err != nil {
@@ -215,7 +215,7 @@ func (o *Options) startKeeper(plan *keeperPlan) (kp *keeperProcess, err error) {
 		removeKeeperPlan(planPath)
 		_ = progR.Close()
 		_ = lifeW.Close()
-		return nil, fmt.Errorf("could not start this jail's keeper: %w", err)
+		return nil, fmt.Errorf("yolo could not start the background yolo process that keeps this jail running: %w. Launch again", err)
 	}
 	if lockFile != nil {
 		handed.handOff()
@@ -238,7 +238,7 @@ func (o *Options) keeperPlanFor(cfg *jsonx.OrderedMap, rt, cname string, staged 
 	forwardDir, socketsDir string, runCmd []string, in *assembleInput) (*keeperPlan, error) {
 	raw, err := encodeConfig(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("the config does not encode for this jail's keeper: %w", err)
+		return nil, fmt.Errorf("yolo could not encode the config for this jail's background yolo process: %w. This is a yolo bug. Launch again, and if it happens again, report it at https://github.com/mschulkind-oss/yolo-jail/issues with the output of `yolo --version`", err)
 	}
 	names := make([]string, 0, len(staged.packs))
 	for _, p := range staged.packs {
@@ -296,19 +296,19 @@ func (o *Options) unwindUnspawned(cname, rt, packTree, skeleton string) {
 func (o *Options) awaitPreviousKeeper(cname string) bool {
 	o.releaseLaunchLock()
 	o.keeperDrainSeen = false
-	who := "its keeper"
+	who := "the yolo process shutting it down"
 	if rec, ok := readKeeperRecord(cname); ok {
-		who = fmt.Sprintf("its keeper (pid %d)", rec.PID)
+		who = fmt.Sprintf("the yolo process shutting it down (pid %d)", rec.PID)
 	}
 	o.pr(o.Stderr).printf("[bold cyan]The previous jail of this workspace (%s) is still shutting "+
-		"down; waiting for %s to finish...[/bold cyan]", cname, who)
+		"down. Waiting for %s to finish...[/bold cyan]", cname, who)
 	sp := o.Perf.Span("launch.await_previous_keeper")
 	gone := waitForKeeper(cname, 0, keeperTeardownWait, nil, nil)
 	sp.End()
 	if !gone {
 		o.noteKeeperStillRunning(cname, keeperTeardownWait)
-		o.pr(o.Stderr).printf("[bold red]Refusing to launch: the previous jail's keeper is still " +
-			"running.[/bold red]")
+		o.pr(o.Stderr).printf("[bold red]Refusing to launch: the previous jail in this workspace is still " +
+			"shutting down.[/bold red]")
 	}
 	return gone
 }
@@ -385,8 +385,8 @@ func (o *Options) awaitKeeperUnwind(kp *keeperProcess, cname, rt string) {
 			ready = nil
 			if kp.uncounted {
 				if !endingOnAHangup() {
-					o.pr(terminalOnly(o.Stderr)).printf("[dim]Jail %s stays up: its keeper could not count this "+
-						"session, so it does not end the jail when its sessions leave; %s ends it.[/dim]",
+					o.pr(terminalOnly(o.Stderr)).printf("[dim]Jail %s stays up. yolo could not register this "+
+						"session, so the jail keeps running after every session quits. Run %s to stop it.[/dim]",
 						cname, keyedStopRemedy(rt, cname))
 				}
 				return
@@ -439,10 +439,10 @@ func (o *Options) keeperLine(cname string, services []string, forwards int, rt s
 	}
 	what := "this jail's container"
 	if len(held) > 0 {
-		what = "this jail's host services (" + strings.Join(held, ", ") + ") and its container"
+		what = "this jail and its host services (" + strings.Join(held, ", ") + ")"
 	}
-	return fmt.Sprintf("keeper: yolo internal daemon %s will hold %s until its last session leaves; "+
-		"log: %s", KeeperVerb, what, keeperLogPath(cname))
+	return fmt.Sprintf("A background yolo process keeps %s running until the last session quits. "+
+		"Its log: %s", what, keeperLogPath(cname))
 }
 
 // terminalOnly is w without the launch.log tee: what a session streams from the keeper's log is
@@ -533,8 +533,8 @@ func (o *Options) endSession(cname, rt string, rc int, since time.Time, logFrom 
 		o.reapUnkeptJail(cname, rt)
 		locks.release()
 	case quitUnkeptOthers:
-		out.printf("[yellow]This jail's keeper is gone, so its host services have been down since it "+
-			"died; the last of its other sessions to quit ends %s, or %s does now.[/yellow]",
+		out.printf("[yellow]The yolo process that kept this jail's host services running has exited, so they have been down since it "+
+			"exited. The last of the other sessions to quit ends %s, or run %s now.[/yellow]",
 			cname, keyedStopRemedy(rt, cname))
 	case quitUnknown:
 		out.printf("[dim]Could not tell whether other sessions remain in %s; it may be ending.[/dim]", cname)
@@ -638,7 +638,7 @@ func (o *Options) streamKeeperTeardown(cname string, logFrom int64) bool {
 	}()
 	sp := o.Perf.Span("session.keeper_teardown")
 	gone := waitForKeeper(cname, logFrom, keeperTeardownWait, func(l string) {
-		if strings.Contains(l, "keeper: FINAL_HOST_SERVICE_HARVEST_FAILED ") {
+		if strings.Contains(l, "FINAL_HOST_SERVICE_HARVEST_FAILED") {
 			harvestFailed = true
 		}
 		out.print("[dim]  " + richtext.Escape(l) + "[/dim]")
@@ -648,7 +648,7 @@ func (o *Options) streamKeeperTeardown(cname string, logFrom int64) bool {
 	select {
 	case <-interrupted:
 		if !gone {
-			out.printf("[dim]Stopped following the teardown; %s's keeper goes on ending it.[/dim]", cname)
+			out.printf("[dim]Stopped following the shutdown. The yolo process shutting down %s keeps going.[/dim]", cname)
 			return harvestFailed || o.mcpTeardownID != ""
 		}
 	default:
@@ -686,8 +686,9 @@ func keeperStillRunningFacts(cname string) (pid, logPath, last string) {
 // pid, its log and its last line, and how to end it in order (JL-D34).
 func (o *Options) noteKeeperStillRunning(cname string, waited time.Duration) {
 	pid, logPath, last := keeperStillRunningFacts(cname)
-	o.pr(o.Stderr).printf("[yellow]The keeper of %s (pid %s) has not finished after %s. Its log: %s. Its last "+
-		"line: %q. `kill %s` ends it in order.[/yellow]", cname, pid, waited, logPath, last, pid)
+	o.pr(o.Stderr).printf("[yellow]The yolo process shutting down %s (pid %s) is still running after %s. "+
+		"Its last log line was %q (full log: %s). Run `kill %s` to let it finish shutting down.[/yellow]",
+		cname, pid, waited, last, logPath, pid)
 }
 
 // noteStopKeeperStillRunning is what `yolo stop`'s bounded wait says when a keeper outlasts
@@ -695,8 +696,9 @@ func (o *Options) noteKeeperStillRunning(cname string, waited time.Duration) {
 // jail now, `yolo stop --force` (JL-D34). The stop then returns; it does not wait on.
 func (o *Options) noteStopKeeperStillRunning(cname string, waited time.Duration) {
 	pid, logPath, last := keeperStillRunningFacts(cname)
-	o.pr(o.Stderr).printf("[yellow]The keeper of %s (pid %s) has not finished after %s. Its log: %s. Its last "+
-		"line: %q. `yolo stop --force` ends it now.[/yellow]", cname, pid, waited, logPath, last)
+	o.pr(o.Stderr).printf("[yellow]The yolo process shutting down %s (pid %s) is still running after %s. "+
+		"Its last log line was %q (full log: %s). Run `yolo stop --force` to end it now.[/yellow]",
+		cname, pid, waited, last, logPath)
 }
 
 // stopForceGrace is how long `yolo stop --force` gives a signalled keeper to end in order before it
@@ -717,14 +719,14 @@ func (o *Options) forceKeeperEnd(cname string, out printer) {
 	if !ok || rec.PID <= 1 || rec.PID == os.Getpid() {
 		return
 	}
-	out.printf("[yellow]Ending the jail now: sent SIGTERM to its keeper (pid %d).[/yellow]", rec.PID)
+	out.printf("[yellow]Ending the jail now: sent SIGTERM to the yolo process shutting it down (pid %d).[/yellow]", rec.PID)
 	if err := signalKeeperProcess(rec.PID, syscall.SIGTERM); err != nil {
 		return
 	}
 	if waitForKeeperGone(cname, stopForceGrace) {
 		return
 	}
-	out.printf("[yellow]The keeper of %s (pid %d) did not end after %s; sent SIGKILL.[/yellow]",
+	out.printf("[yellow]The yolo process shutting down %s (pid %d) did not end after %s, so yolo sent SIGKILL.[/yellow]",
 		cname, rec.PID, stopForceGrace)
 	_ = signalKeeperProcess(rec.PID, syscall.SIGKILL)
 	_ = waitForKeeperGone(cname, stopForceGrace)
@@ -748,8 +750,8 @@ func waitForKeeperGone(cname string, bound time.Duration) bool {
 // locks: the keeper's chain, in this process. The names only the keeper knew come from its start
 // record; what the record does not name is left for `yolo prune`, as a reaped orphan's is.
 func (o *Options) reapUnkeptJail(cname, rt string) {
-	o.pr(o.Stderr).printf("[yellow]This jail's keeper is gone, and this was its last session: ending "+
-		"%s, and the host-side state its keeper left.[/yellow]", cname)
+	o.pr(o.Stderr).printf("[yellow]The yolo process that kept this jail running has exited, and this was its last session. "+
+		"Ending %s and the host-side state it left.[/yellow]", cname)
 	o.reapUnkept(cname, rt, true)
 }
 
@@ -801,7 +803,7 @@ func (o *Options) awaitContainerGone(cname, rt string) {
 
 // unkeptReapReason is why an unkept jail's last session, or `yolo stop`, ends it.
 func unkeptReapReason(pid, keeper int) string {
-	return fmt.Sprintf("its keeper (pid %d) was gone, and yolo (pid %d) ended it with its last session", keeper, pid)
+	return fmt.Sprintf("the yolo process that kept it running (pid %d) had exited, and yolo (pid %d) ended it with its last session", keeper, pid)
 }
 
 // KeeperLogOffset is the length of the keeper log of the jail named cname (jailname.go) now:
@@ -904,7 +906,7 @@ func homeOfJailName(workspace, cname string) string {
 func (o *Options) finishStop(cname, rt string, logFrom int64, force bool) int {
 	out := o.pr(o.Stderr)
 	if probeKeeper(cname) != keeperGone {
-		out.printf("Waiting for the jail's keeper to finish its teardown...")
+		out.printf("Waiting for the yolo process shutting down the jail to finish...")
 		stop := make(chan struct{})
 		interrupts := make(chan os.Signal, 1)
 		defer sigyield.Hold(syscall.SIGINT)()
@@ -938,7 +940,7 @@ func (o *Options) finishStop(cname, rt string, logFrom int64, force bool) int {
 		wasInterrupted := interrupted
 		mu.Unlock()
 		if wasInterrupted && !gone {
-			out.printf("[dim]Stopped following the teardown; %s's keeper goes on ending it.[/dim]", cname)
+			out.printf("[dim]Stopped following the shutdown. The yolo process shutting down %s keeps going.[/dim]", cname)
 			return 128 + int(syscall.SIGINT)
 		}
 		if !gone {
@@ -970,7 +972,7 @@ func (o *Options) finishStop(cname, rt string, logFrom int64, force bool) int {
 		time.Sleep(keeperPoll)
 	}
 	defer sessions.release()
-	out.printf("[dim]The jail's keeper was gone; ending its host-side state too.[/dim]")
+	out.printf("[dim]The yolo process that kept the jail running had exited. Ending its host-side state too.[/dim]")
 	o.reapUnkept(cname, rt, false)
 	return 0
 }
@@ -993,7 +995,7 @@ func WaitForKeeper(cname string, timeout time.Duration) error {
 			return nil
 		}
 		if !time.Now().Before(deadline) {
-			return fmt.Errorf("the keeper of %s is still running after %s", cname, timeout)
+			return fmt.Errorf("the yolo process shutting down %s is still running after %s", cname, timeout)
 		}
 		time.Sleep(keeperPoll)
 	}
@@ -1131,8 +1133,8 @@ func (o *Options) arriveMacosUser(rt, cname string) bool {
 			return false
 		case joinable:
 			if o.sessionLock == nil {
-				out.print("[yellow]This workspace's macos-user keeper cannot count this session, so it may " +
-					"end the host services under it once the counted sessions leave.[/yellow]")
+				out.print("[yellow]yolo could not register this session. The host services may stop while you are " +
+					"still in the sandbox, as soon as the other sessions quit.[/yellow]")
 			}
 			o.recordKeyedSession(m.key, true)
 			// Before the roster's down list is printed, as an attach takes its offset (JL-D19).
@@ -1209,8 +1211,8 @@ func (o *Options) takeArrivalLock(key string) *workspaceLock {
 		waiting: func(msg string) { out.printf("[bold cyan]%s[/bold cyan]", msg) },
 	})
 	if err != nil {
-		out.printf("[dim]Warning: could not open this workspace's macos-user arrival lock (%s); "+
-			"concurrent launches here are not serialised[/dim]", err.Error())
+		out.printf("[dim]Warning: yolo could not open this workspace's macOS sandbox launch lock (%s). "+
+			"Launches that start at the same time here will not wait for each other.[/dim]", err.Error())
 		return nil
 	}
 	return lock
@@ -1227,18 +1229,18 @@ func (o *Options) releaseArrivalLock() {
 // awaitEndingKey is an arrival that found key's keeper ending its services: it waits for that
 // keeper to be gone, within keeperTeardownWait, and is refused with what it waited on after it.
 func (o *Options) awaitEndingKey(key string, rec keeperRecord) bool {
-	who := "its keeper"
+	who := "the yolo process shutting them down"
 	if rec.PID > 0 {
-		who = fmt.Sprintf("its keeper (pid %d)", rec.PID)
+		who = fmt.Sprintf("the yolo process shutting them down (pid %d)", rec.PID)
 	}
-	o.pr(o.Stderr).printf("[bold cyan]This workspace's macos-user host services are still shutting down; "+
-		"waiting for %s to finish...[/bold cyan]", who)
+	o.pr(o.Stderr).printf("[bold cyan]This workspace's macOS sandbox host services are still shutting down. "+
+		"Waiting for %s to finish...[/bold cyan]", who)
 	if waitForKeeper(key, 0, keeperTeardownWait, nil, nil) {
 		return true
 	}
 	o.noteKeeperStillRunning(key, keeperTeardownWait)
-	o.pr(o.Stderr).print("[bold red]Refusing to launch: this workspace's previous macos-user keeper is " +
-		"still running.[/bold red]")
+	o.pr(o.Stderr).print("[bold red]Refusing to launch: the previous macOS sandbox session in this workspace is " +
+		"still shutting down.[/bold red]")
 	return false
 }
 
@@ -1246,18 +1248,18 @@ func (o *Options) awaitEndingKey(key string, rec keeperRecord) bool {
 // is never "gone" (JL-P3), so the launch is refused, naming the lock and its remedies.
 func (o *Options) refuseUnaskableKey(key, rt, cname string) {
 	out := o.pr(o.Stderr)
-	out.printf("[bold red]Refusing to launch: could not ask whether a keeper holds this workspace's "+
-		"macos-user host services (its lock %s cannot be taken).[/bold red]", livenessLockPath(key))
-	out.printf("[dim]Check that file's directory is yours and writable, then launch again; %s ends "+
+	out.printf("[bold red]Refusing to launch: yolo could not check whether another yolo process is running this workspace's "+
+		"macOS sandbox host services, because it cannot take the lock %s.[/bold red]", livenessLockPath(key))
+	out.printf("[dim]Check that the folder holding that file is yours and writable, then launch again. Run %s to end "+
 		"whatever holds it.[/dim]", keyedStopRemedy(rt, cname))
 }
 
 // refuseUnreadableRoster is an arrival at a live keeper whose roster is there and cannot be read.
 func (o *Options) refuseUnreadableRoster(key, rt, cname string) {
 	out := o.pr(o.Stderr)
-	out.printf("[bold red]Refusing to launch: a keeper holds this workspace's macos-user host "+
-		"services, and its roster %s cannot be read.[/bold red]", keeperRecordPath(key))
-	out.printf("[dim]%s ends it, and the next launch starts fresh.[/dim]", capitalize(keyedStopRemedy(rt, cname)))
+	out.printf("[bold red]Refusing to launch: another yolo process is running this workspace's macOS sandbox host "+
+		"services, and yolo cannot read its record of them (%s).[/bold red]", keeperRecordPath(key))
+	out.printf("[dim]Run %s to end it. The next launch then starts fresh.[/dim]", keyedStopRemedy(rt, cname))
 }
 
 // refuseUnkeptKey is an arrival at an UNKEPT key: its keeper is gone and sessions still run without
@@ -1265,15 +1267,15 @@ func (o *Options) refuseUnreadableRoster(key, rt, cname string) {
 // the sessions and the one remedy, and never spawns a replacement keeper, which would be that
 // question's rejected repair.
 func (o *Options) refuseUnkeptKey(key, rt, cname string) {
-	who := "its keeper"
+	who := "the yolo process that ran them"
 	if rec, ok := readKeeperRecord(key); ok && rec.PID > 0 {
-		who = fmt.Sprintf("its keeper (pid %d)", rec.PID)
+		who = fmt.Sprintf("the yolo process that ran them (pid %d)", rec.PID)
 	}
-	o.pr(o.Stderr).printf("[bold red]Refusing to launch: this workspace's macos-user host services are "+
-		"gone, because %s is, and %s without them.[/bold red]", who,
+	o.pr(o.Stderr).printf("[bold red]Refusing to launch: this workspace's macOS sandbox host services have "+
+		"stopped, because %s has exited, and %s without them.[/bold red]", who,
 		sessionsThat(keptSessions(liveKeyedSessions(key)), "still runs", "still run"))
-	o.pr(o.Stderr).printf("[dim]%s ends them and removes what the keeper left; the next launch then "+
-		"starts fresh.[/dim]", capitalize(keyedStopRemedy(rt, cname)))
+	o.pr(o.Stderr).printf("[dim]Run %s to end them and remove what that process left. The next launch then "+
+		"starts fresh.[/dim]", keyedStopRemedy(rt, cname))
 }
 
 // refuseRosterContract is an arrival at a keeper whose roster this build cannot read (JL-D45):
@@ -1284,12 +1286,12 @@ func (o *Options) refuseRosterContract(key, rt, cname string, rec keeperRecord) 
 	if build == "" {
 		build = "an unknown build"
 	}
-	o.pr(o.Stderr).printf("[bold red]Refusing to launch: this workspace's macos-user host services are held "+
-		"by a keeper (pid %d) of yolo %s, whose roster (contract %d) this yolo (%s, contract %d) cannot "+
-		"read; %s.[/bold red]", rec.PID, build, rec.Contract, keeperBuildStamp(), keeperRosterContract,
-		sessionsThat(keptSessions(liveKeyedSessions(key)), "uses it", "use it"))
-	o.pr(o.Stderr).printf("[dim]%s ends them and their keeper; the next launch then starts fresh on "+
-		"this yolo.[/dim]", capitalize(keyedStopRemedy(rt, cname)))
+	o.pr(o.Stderr).printf("[bold red]Refusing to launch: a different yolo version (%s, pid %d) is running this "+
+		"workspace's macOS sandbox host services, and this yolo (%s) cannot work with it. %s.[/bold red]",
+		build, rec.PID, keeperBuildStamp(),
+		capitalize(sessionsThat(keptSessions(liveKeyedSessions(key)), "uses it", "use it")))
+	o.pr(o.Stderr).printf("[dim]Run %s to end them and that process. The next launch then starts fresh on "+
+		"this yolo.[/dim]", keyedStopRemedy(rt, cname))
 }
 
 // recordKeyedSession names this launch's session in key's records (JL-D44), for a refused arrival
@@ -1301,7 +1303,7 @@ func (o *Options) recordKeyedSession(key string, kept bool) {
 	defer o.releaseHomeLock()
 	f, err := openKeyedSessionRecord(key, o.Getpid(), o.Now(), kept)
 	if err != nil {
-		o.pr(o.Stderr).printf("[dim]Warning: could not record this macos-user session (%s), so `yolo stop` "+
+		o.pr(o.Stderr).printf("[dim]Warning: yolo could not record this macOS sandbox session (%s), so `yolo stop` "+
 			"cannot find it to end it.[/dim]", err.Error())
 		return
 	}
@@ -1370,8 +1372,8 @@ func (o *Options) reapKeyRecords(key, cname string, rec keeperRecord) {
 		strings.HasPrefix(filepath.Base(dir), paths.HostServicesSessionPrefix(cname)) {
 		retireFrontSockets(frontShortHash(dir))
 		if err := os.RemoveAll(dir); err != nil {
-			o.pr(o.Stderr).printf("[yellow]Warning: could not remove %s, the host-services dir its dead keeper "+
-				"left (%v).[/yellow]", dir, err)
+			o.pr(o.Stderr).printf("[yellow]Warning: yolo could not remove %s, the folder of host services left by the yolo process that exited "+
+				"(%v).[/yellow]", dir, err)
 		}
 	}
 	discardPackTree(cname, rec.PackTree)
@@ -1394,7 +1396,7 @@ func (o *Options) macosUserKeeperPlanFor(cfg *jsonx.OrderedMap, rt, cname string
 	channel *packChannel) (*keeperPlan, error) {
 	raw, err := encodeConfig(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("the config does not encode for this workspace's keeper: %w", err)
+		return nil, fmt.Errorf("yolo could not encode the config for this workspace's background yolo process: %w. This is a yolo bug. Launch again, and if it happens again, report it at https://github.com/mschulkind-oss/yolo-jail/issues with the output of `yolo --version`", err)
 	}
 	names := make([]string, 0, len(staged.packs))
 	for _, p := range staged.packs {
@@ -1516,13 +1518,13 @@ func (o *Options) macosUserKeeperLine(key string, plan *keeperPlan) string {
 		held = append(held, "the "+s+" service")
 	}
 	for _, d := range plan.Doorways {
-		held = append(held, "the "+d.Service+" doorway")
+		held = append(held, "the local connection to the "+d.Service+" service")
 	}
 	for _, s := range plan.LaunchServices {
 		held = append(held, "the "+s.Service+" service's host half")
 	}
-	return fmt.Sprintf("keeper: yolo internal daemon %s will hold %s (%s) until its last %s leaves; log: %s",
-		KeeperVerb, o.macosUserKeyServices(), strings.Join(held, ", "), o.macosUserKeySession(), keeperLogPath(key))
+	return fmt.Sprintf("A background yolo process keeps %s (%s) running until the last %s quits. Its log: %s",
+		o.macosUserKeyServices(), strings.Join(held, ", "), o.macosUserKeySession(), keeperLogPath(key))
 }
 
 // startMacosUserKeeper is a fresh macos-user launch's spawn of its keeper (§9.9.5): the disclosure
@@ -1539,7 +1541,7 @@ func (o *Options) startMacosUserKeeper(arm *MacosUserArm, cfg *jsonx.OrderedMap,
 	// local pack's doorway or service is named here too, argv and all, for the keeper names none.
 	o.discloseLoopholes(rt, cfg, staged.packs, payload)
 	for _, d := range doorways {
-		o.noteMacosUserLocalHostCode(d, fmt.Sprintf("the %q doorway's host argv", d.Service))
+		o.noteMacosUserLocalHostCode(d, fmt.Sprintf("the local connection to the %q service (its host command)", d.Service))
 	}
 	for _, s := range o.launchServices {
 		o.noteMacosUserLocalHostCode(s, fmt.Sprintf("the %q service's host half", s.Service))
@@ -1556,8 +1558,8 @@ func (o *Options) startMacosUserKeeper(arm *MacosUserArm, cfg *jsonx.OrderedMap,
 	o.holdSessionLock(m.key)
 	plan.Uncounted = o.sessionLock == nil
 	if plan.Uncounted {
-		out.printf("[yellow]This workspace's macos-user keeper cannot count this session, so it will not end "+
-			"the host services when its sessions leave; %s ends them.[/yellow]", keyedStopRemedy(rt, cname))
+		out.printf("[yellow]yolo could not register this session, so the host services will keep running after "+
+			"every session quits. Run %s to stop them.[/yellow]", keyedStopRemedy(rt, cname))
 	}
 	o.recordKeyedSession(m.key, true)
 	sp := o.Perf.Span("launch.start_keeper")
@@ -1578,7 +1580,7 @@ func (o *Options) startMacosUserKeeper(arm *MacosUserArm, cfg *jsonx.OrderedMap,
 	ready := kp.relay(o.Stdout, o.Stderr, os.Stdout, os.Stderr, keeperEvents{
 		started: func(pid int) {
 			started = true
-			out.printf("[dim]keeper: started, pid %d[/dim]", pid)
+			out.printf("[dim]Started the background yolo process (pid %d).[/dim]", pid)
 		},
 	})
 	_ = kp.progress.Close()
@@ -1590,8 +1592,8 @@ func (o *Options) startMacosUserKeeper(arm *MacosUserArm, cfg *jsonx.OrderedMap,
 			return rec, st, false
 		}
 		if !started && kp.exitCode != 0 {
-			out.printf("[bold red]This workspace's macos-user keeper ended (status %d) before it started; "+
-				"its log: %s[/bold red]", kp.exitCode, keeperLogPath(m.key))
+			out.printf("[bold red]The macOS sandbox session did not start: its background yolo process exited with status %d. "+
+				"Its log: %s[/bold red]", kp.exitCode, keeperLogPath(m.key))
 			o.packTreeHeld = false
 		}
 		st := kp.exitCode
@@ -1610,10 +1612,10 @@ func (o *Options) startMacosUserKeeper(arm *MacosUserArm, cfg *jsonx.OrderedMap,
 	}
 	rec, have := readKeeperRecord(m.key)
 	if !have || !rec.Ready {
-		out.printf("[bold red]Refusing the macos-user launch: its keeper said ready, and its roster %s "+
-			"cannot be read.[/bold red]", keeperRecordPath(m.key))
-		out.printf("[dim]Launch again: this launch's quit ends the keeper it started when no other session "+
-			"joined it; if one still holds this workspace's macos-user host services, %s ends it.[/dim]",
+		out.printf("[bold red]Refusing the macOS sandbox launch: its background yolo process reported that it was ready, "+
+			"but yolo cannot read its record of the host services (%s).[/bold red]", keeperRecordPath(m.key))
+		out.printf("[dim]Launch again. Quitting this launch ends that process if no other session "+
+			"joined it. If one still holds this workspace's macOS sandbox host services, run %s to end it.[/dim]",
 			keyedStopRemedy(rt, cname))
 		return rec, 1, false
 	}
@@ -1644,11 +1646,11 @@ func (o *Options) joinMacosUserKeeper(rt, cname string, cfg *jsonx.OrderedMap, p
 func (o *Options) noteHeldByKeeper(rec keeperRecord) {
 	out := o.pr(o.Stderr)
 	for _, d := range rec.Doorways {
-		out.printf("[dim]Held by the keeper (pid %d): the %q doorway (pack %q) on %s, outside the sandbox.[/dim]",
+		out.printf("[dim]Held by the background yolo process (pid %d): the local connection to the host's %q service (pack %q) on %s, outside the sandbox.[/dim]",
 			rec.PID, d.Service, d.Pack, strings.Join(heldAddresses(d), ", "))
 	}
 	for _, s := range rec.LaunchServices {
-		out.printf("[dim]Held by the keeper (pid %d): the %q service (pack %q) on %s, outside the sandbox.[/dim]",
+		out.printf("[dim]Held by the background yolo process (pid %d): the %q service (pack %q) on %s, outside the sandbox.[/dim]",
 			rec.PID, s.Service, s.Pack, strings.Join(heldAddresses(s), ", "))
 	}
 }
@@ -1666,7 +1668,7 @@ func (o *Options) macosUserKeeperLacks(rt string, cfg *jsonx.OrderedMap, doorway
 	}
 	for _, d := range doorways {
 		if !slices.ContainsFunc(rec.Doorways, func(h keeperHeld) bool { return h.Service == d.Service }) {
-			lacks = append(lacks, "the "+d.Service+" doorway")
+			lacks = append(lacks, "the local connection to the "+d.Service+" service")
 		}
 	}
 	for i, s := range o.launchServices {
@@ -1686,17 +1688,17 @@ func (o *Options) judgeKeeperLacks(rt, cname string, rec keeperRecord, lacks []s
 	}
 	out := o.pr(o.Stderr)
 	if o.Getenv(AllowAttachSkewEnv) != "" {
-		out.printf("[bold yellow]%s this workspace's macos-user keeper (pid %d) without %s, which it "+
-			"does not run (%s=1): what in this sandbox uses it fails.[/bold yellow]", lead, rec.PID,
+		out.printf("[bold yellow]%s this workspace's macOS sandbox background yolo process (pid %d) without %s, which it "+
+			"does not run (%s=1). Anything in this sandbox that uses it will fail.[/bold yellow]", lead, rec.PID,
 			strings.Join(lacks, ", "), AllowAttachSkewEnv)
 		o.releaseHandedReservations()
 		return true
 	}
-	out.printf("[bold red]Refusing to launch: this launch needs %s, which this workspace's macos-user "+
-		"keeper (pid %d) does not run, and %s.[/bold red]", strings.Join(lacks, ", "), rec.PID,
+	out.printf("[bold red]Refusing to launch: this launch needs %s, which this workspace's macOS sandbox "+
+		"background yolo process (pid %d) does not run, and %s.[/bold red]", strings.Join(lacks, ", "), rec.PID,
 		sessionsThat(o.otherKeptSessions(), "uses it", "use it"))
-	out.printf("[dim]%s ends them and their keeper, and the next launch starts fresh with what this one "+
-		"needs; or %s=1 joins without it.[/dim]", capitalize(keyedStopRemedy(rt, cname)), AllowAttachSkewEnv)
+	out.printf("[dim]Run %s to end them and that process. The next launch then starts fresh with what this one "+
+		"needs. To join without it, set %s=1.[/dim]", keyedStopRemedy(rt, cname), AllowAttachSkewEnv)
 	return false
 }
 
@@ -1718,8 +1720,8 @@ func (o *Options) joinedKeeperLine(key string, rec keeperRecord) string {
 	if rec.Build != "" && rec.Build != keeperBuildStamp() {
 		build = fmt.Sprintf(", yolo %s, another build than this one", rec.Build)
 	}
-	return fmt.Sprintf("keeper: joined yolo internal daemon %s (pid %d%s), which holds %s for %d %s; log: %s",
-		KeeperVerb, rec.PID, build, o.macosUserKeyServices(), n, plural(n, "session", "sessions"),
+	return fmt.Sprintf("Joined the background yolo process (pid %d%s), which keeps %s running for %d %s. Its log: %s",
+		rec.PID, build, o.macosUserKeyServices(), n, plural(n, "session", "sessions"),
 		keeperLogPath(key))
 }
 
@@ -1773,7 +1775,7 @@ func (o *Options) endMacosUserSession(rt string, rc int) int {
 		if n := len(keptSessions(liveKeyedSessions(m.key))); n > 0 {
 			others = fmt.Sprintf("%d other %s", n, plural(n, "session", "sessions"))
 		}
-		out.printf("[dim]This workspace's macos-user host services stay up (keeper pid %s) for %s; %s ends "+
+		out.printf("[dim]This workspace's macOS sandbox host services stay up (background yolo process pid %s) for %s. Run %s to end "+
 			"them all.[/dim]", pid, others, keyedStopRemedy(rt, cname))
 	case quitLast:
 		o.streamKeeperTeardown(m.key, m.logFrom)
@@ -1795,18 +1797,18 @@ func (o *Options) endMacosUserSession(rt string, rc int) int {
 		}
 	case quitUnkeptLast:
 		if rec, ok := readKeeperRecord(m.key); ok {
-			o.pr(o.Stderr).printf("[yellow]This workspace's macos-user keeper (pid %d) is gone, and this was its "+
-				"last session: removing the host-side state it left.[/yellow]", rec.PID)
+			o.pr(o.Stderr).printf("[yellow]The yolo process that ran this workspace's macOS sandbox host services (pid %d) has exited, "+
+				"and this was its last session. Removing the host-side state it left.[/yellow]", rec.PID)
 			o.reapKeyRecords(m.key, cname, rec)
 		}
 		locks.release()
 	case quitUnkeptOthers:
-		out.printf("[yellow]This workspace's macos-user keeper is gone, so its host services have been down "+
-			"since it died; the last of its other sessions to quit removes what it left, or %s does now.[/yellow]",
+		out.printf("[yellow]The yolo process that ran this workspace's macOS sandbox host services has exited, so they have been down "+
+			"since then. The last of the other sessions to quit removes what it left, or run %s now.[/yellow]",
 			keyedStopRemedy(rt, cname))
 	case quitUnknown:
-		out.print("[dim]Could not tell whether other macos-user sessions of this workspace remain; its host " +
-			"services may be ending.[/dim]")
+		out.print("[dim]yolo could not tell whether other macOS sandbox sessions of this workspace remain, so its host " +
+			"services may be shutting down.[/dim]")
 	}
 	return rc
 }
@@ -1848,23 +1850,23 @@ func (o *Options) noteMacosUserKeeperDryRun(rt, cname string, cfg *jsonx.Ordered
 		return o.judgeKeeperLacks(rt, cname, rec, o.macosUserKeeperLacks(rt, cfg, doorways, rec), "Would join")
 	}
 	if w := m.waits; w != nil {
-		who := "its previous keeper"
+		who := "the yolo process running them"
 		if w.PID > 0 {
-			who = fmt.Sprintf("its previous keeper (pid %d)", w.PID)
+			who = fmt.Sprintf("the yolo process running them (pid %d)", w.PID)
 		}
 		out.printf("Would wait for %s to finish ending %s first.", who, o.macosUserKeyServices())
 	}
 	if !o.macosUserKeeps(rt, cfg, doorways) {
 		return true
 	}
-	held := fmt.Sprintf("for this launch's keeper to hold, outside the sandbox, until this workspace's last %s leaves",
+	held := fmt.Sprintf("for a background yolo process to keep running, outside the sandbox, until this workspace's last %s quits",
 		o.macosUserKeySession())
 	for _, plan := range o.launchServices {
 		out.print(fmt.Sprintf("Would start the %q service (pack %q) on %v %s.", plan.Service, plan.Pack,
 			o.servicePointedAt(plan, channel), held))
 	}
 	for _, plan := range doorways {
-		out.print(fmt.Sprintf("Would open the %q doorway (pack %q) on %v %s: %s", plan.Service, plan.Pack,
+		out.print(fmt.Sprintf("Would start a local connection to the host's %q service (pack %q) on %v %s: %s", plan.Service, plan.Pack,
 			plan.Addresses(), held, strings.Join(plan.Cmd, " ")))
 	}
 	plan := &keeperPlan{Services: o.plannedLoopholeNames(rt, cfg)}
@@ -1935,8 +1937,8 @@ func StopMacosUser(stdout, stderr io.Writer, workspace, cname string) int {
 		stopped = stopped || did
 	}
 	if !stopped {
-		fmt.Fprintf(stdout, "Nothing to stop: no macos-user session of this workspace (%s) is running, and the "+
-			"macos-user backend has no persistent jail — every invocation is a fresh sandbox.\n", cname)
+		fmt.Fprintf(stdout, "Nothing to stop. No macos-user session of this workspace (%s) is running, and the "+
+			"macos-user backend has no persistent jail, because every invocation is a fresh sandbox.\n", cname)
 	}
 	return rc
 }
@@ -1962,7 +1964,7 @@ func (o *Options) stopMacosUserKey(cname, key string) (rc int, did bool) {
 		}
 	}
 	if alive && recorded {
-		signal(rec.PID, "the keeper")
+		signal(rec.PID, "the background yolo process")
 	}
 	for _, s := range sessions {
 		signalled[s.path] = true
@@ -1974,7 +1976,7 @@ func (o *Options) stopMacosUserKey(cname, key string) (rc int, did bool) {
 	}
 	stream := func(l string) { out.print("[dim]  " + richtext.Escape(l) + "[/dim]") }
 	if alive {
-		out.printf("Waiting for the keeper to finish its teardown...")
+		out.printf("Waiting for the background yolo process to finish shutting down...")
 		if !waitForKeeper(key, logFrom, keeperTeardownWait, stream, nil) {
 			o.noteKeeperStillRunning(key, keeperTeardownWait)
 			return 1, true
@@ -1982,7 +1984,7 @@ func (o *Options) stopMacosUserKey(cname, key string) (rc int, did bool) {
 		if !o.awaitSignalledSessions(key, signalled) {
 			return 1, true
 		}
-		out.printf("Stopped %s and their keeper. The next yolo launch starts fresh.", what)
+		out.printf("Stopped %s and the background yolo process. The next yolo launch starts fresh.", what)
 		return 0, true
 	}
 	if recorded {
@@ -2027,15 +2029,15 @@ func (o *Options) reapStoppedKey(cname, key string, rec keeperRecord, signalled 
 			}
 		}
 		if !time.Now().Before(deadline) {
-			o.pr(o.Stderr).printf("[yellow]A macos-user session of this workspace still holds its count after %s, "+
-				"so what its dead keeper left stays for the last of them to remove; `yolo stop` again retries.[/yellow]",
+			o.pr(o.Stderr).printf("[yellow]A macOS sandbox session of this workspace still holds its count after %s, "+
+				"so what the exited yolo process left stays for the last session to remove. Run `yolo stop` again to retry.[/yellow]",
 				keeperSessionsWait)
 			return 1, true
 		}
 		time.Sleep(keeperPoll)
 	}
 	defer held.release()
-	out.printf("[dim]This workspace's macos-user keeper (pid %d) was gone; removing what it left.[/dim]", rec.PID)
+	out.printf("[dim]The yolo process that ran this workspace's macOS sandbox host services (pid %d) had exited. Removing what it left.[/dim]", rec.PID)
 	o.reapKeyRecords(key, cname, rec)
 	return 0, false
 }

@@ -112,7 +112,7 @@ func (o *Options) gradeIODisk(r *reporter, p ioprio.Priority, key, path string, 
 			note += `
 Or declare "idle", which mq-deadline honors.`
 		}
-		note += "\n" + recheck
+		note += "\n" + recheckLine
 		r.warn(key+" does nothing on "+on, note)
 	default:
 		if d.Scheduler == "" {

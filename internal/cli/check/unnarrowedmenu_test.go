@@ -54,9 +54,9 @@ const zaiOnly = `{"kind": "models", "provider": "zai", "only": ["glm-5.3"]}`
 func TestCheckSaysTheSwitchLeavesOpencodesNarrowedMenuUnnarrowed(t *testing.T) {
 	out, failed := unnarrowedMenuCheck(t, zaiOnly, "opencode", "zai-open")
 	for _, want := range []string{
-		`yolo does not narrow opencode's menu for provider "zai" to its list, because profile "zai-open" turns enforce_models off`,
-		"pack opencode says opencode's menu can show exactly a list only through a filter that also refuses",
-		"turn `enforce_models` back on (it is on unless set off) in profile \"zai-open\"",
+		`opencode's menu for provider "zai" can show models outside the list, because profile "zai-open" turns enforce_models off`,
+		"With enforce_models off, opencode offers every model in its own catalog",
+		"turn `enforce_models` back on in profile \"zai-open\"",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the check should say %q:\n%s", want, out)
@@ -72,7 +72,7 @@ func TestCheckSaysTheSwitchLeavesOpencodesNarrowedMenuUnnarrowed(t *testing.T) {
 // provider opencode's pack names in `exact_menu_refuses.providers`.
 func TestCheckSaysTheSwitchLeavesOpencodesSubscriptionMenuUnnarrowed(t *testing.T) {
 	out, _ := unnarrowedMenuCheck(t, zaiOnly, "opencode", "codex-open")
-	if want := `opencode's menu for provider "openai-codex" to its list, because profile "codex-open"`; !strings.Contains(out, want) {
+	if want := `opencode's menu for provider "openai-codex" can show models outside the list, because profile "codex-open"`; !strings.Contains(out, want) {
 		t.Errorf("the check should say %q:\n%s", want, out)
 	}
 }
@@ -112,7 +112,7 @@ func TestCheckSaysTheLineForAProviderVariantSelectedByName(t *testing.T) {
 	r := &reporter{w: &buf}
 	(&Options{}).sectionPacks(r, merged)
 	out := buf.String()
-	if want := `opencode's menu for provider "zai" to its list, because profile "zai/open" turns enforce_models off`; !strings.Contains(out, want) {
+	if want := `opencode's menu for provider "zai" can show models outside the list, because profile "zai/open" turns enforce_models off`; !strings.Contains(out, want) {
 		t.Errorf("the check should say %q:\n%s", want, out)
 	}
 }
@@ -121,7 +121,7 @@ func TestCheckSaysTheLineForAProviderVariantSelectedByName(t *testing.T) {
 // [zai, codex-open] is told about the subscription alone, the zai entry's switch being on.
 func TestCheckNamesOnlyTheSetEntryWhoseSwitchIsOff(t *testing.T) {
 	out, _ := unnarrowedMenuCheck(t, zaiOnly, "opencode", "zai", "codex-open")
-	if !strings.Contains(out, `opencode's menu for provider "openai-codex" to its list, because profile "codex-open"`) {
+	if !strings.Contains(out, `opencode's menu for provider "openai-codex" can show models outside the list, because profile "codex-open"`) {
 		t.Errorf("the check should name the codex-open entry:\n%s", out)
 	}
 	if strings.Contains(out, `menu for provider "zai"`) {

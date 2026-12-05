@@ -141,7 +141,7 @@ func nonTTYOrphansNote(rt string, names []string) string {
 	return "These containers are stuck or have lost their workspace, and this check removes them\n" +
 		"only when a terminal answers its question:\n" +
 		"fix:  " + shquote.Join(orphanRemoval(rt, names...)) + "\n" +
-		recheck
+		recheckLine
 }
 
 // pyStrOf renders a human string for a non-string cmd[0] element (rare/never

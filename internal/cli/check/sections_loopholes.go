@@ -28,7 +28,7 @@ import (
 // loophole's own self-check. Bad manifests warn; non-zero self-checks fail.
 func (o *Options) checkLoopholes(r *reporter) {
 	if o.inJail() {
-		r.skip("Inside jail — loophole checks skipped", "Loopholes are host daemons; run `yolo check` on the host to see whether they are healthy.")
+		r.skip("yolo check does not check host services from inside a jail", "Host services run on the host. Run `yolo check` on the host to see whether they are healthy.")
 		return
 	}
 	// FIRST, before any loophole is reported: a still-populated retired directory
@@ -173,9 +173,8 @@ func (o *Options) checkLoopholes(r *reporter) {
 			// pack module a real caller resolves is approved (run.packLoopholeModules), so this
 			// is the caller-resolved-no-packs case: the doctor gate calls the same refusal a yolo
 			// bug. It skips the doctor_cmd too, which would only repeat it.
-			r.warn("loophole "+lp.Name+": settings validator not run",
-				"A pack-shipped validator is host execution, and nothing vouched for this pack's module "+
-					"(a yolo bug, not a config problem). Report it at "+issuesURL+
+			r.warn(lp.Name+": yolo did not check this service's settings",
+				"This is a yolo bug, not a problem with your config. Report it at "+issuesURL+
 					" with the output of `yolo --version`.")
 			continue
 		}
@@ -189,7 +188,7 @@ func (o *Options) checkLoopholes(r *reporter) {
 		var frozen []byte
 		if validates {
 			if problems := lp.PlacementProblems(o.Workspace); len(problems) > 0 {
-				r.warn("loophole "+lp.Name+": settings validator not run", strings.Join(problems, "\n"))
+				r.warn(lp.Name+": yolo did not check this service's settings", strings.Join(problems, "\n"))
 				continue
 			}
 			var err error
@@ -332,11 +331,10 @@ func (o *Options) reportPlacementRefusedDoorway(r *reporter, set loopholes.Set, 
 	if name := settingsValidatorPackName(o.selectedPacks, lp); name != "" {
 		pack = fmt.Sprintf("pack %q", name)
 	}
-	r.fail("loophole "+lp.Name+": the launch will refuse its doorway",
-		strings.Join(problems, "\n")+"\n"+fmt.Sprintf("The next launch refuses: the %q doorway "+
-			"forwards to this host service, which the placement rule refuses to start, so no backend "+
-			"opens the doorway (docs/design/host-notch-services.md#HS-D34). Move %s's files out of "+
-			"that tree, then run `yolo check --no-build` again.", lp.Name, pack))
+	r.fail(lp.Name+": the next launch will refuse to start this host service",
+		strings.Join(problems, "\n")+"\n"+fmt.Sprintf("yolo will not start the %q host service from where "+
+			"its files are now (the lines above name the folder). Move %s's files out of "+
+			"that folder, then run `yolo check --no-build` again.", lp.Name, pack))
 	return true
 }
 
@@ -495,17 +493,16 @@ func (o *Options) reportBrokerDaemon(r *reporter) {
 // (docs/reference/loophole-system.md, "The per-jail relay is gone"). The hop this walks is unchanged.
 func (o *Options) checkBrokerEndpoint(r *reporter, label, endpointPath, rt, cname string) {
 	if !o.PathExists(endpointPath) {
-		r.fail(label+": broker endpoint missing",
-			fmt.Sprintf("Expected %s.  This jail's front failed to publish, the "+
-				"jail's own broker never came up, or the host-services dir was "+
-				"removed.  Relaunch the jail to republish it.", endpointPath))
+		r.fail(label+": the sign-in service has not published its connection file",
+			fmt.Sprintf("yolo expected the file %s. Either the service's listener failed to publish it, "+
+				"the jail's own sign-in service never started, or the folder for host services was "+
+				"removed. Stop the jail with `yolo stop`, then launch it again to publish the file.", endpointPath))
 		return
 	}
 	if !svcendpoint.Probe(endpointPath) {
-		r.fail(label+": broker endpoint incomplete",
-			fmt.Sprintf("%s exists but does not parse as a complete endpoint "+
-				"(address, certificate, token).  It was truncated or written by an "+
-				"older yolo; relaunch the jail to republish it.",
+		r.fail(label+": the sign-in service's connection file is incomplete",
+			fmt.Sprintf("%s exists but lacks part of what a connection needs (address, certificate, token). "+
+				"It was cut short or written by an older yolo. Stop the jail with `yolo stop`, then launch it again to write it again.",
 				endpointPath))
 		return
 	}
@@ -516,40 +513,36 @@ func (o *Options) checkBrokerEndpoint(r *reporter, label, endpointPath, rt, cnam
 	conn, err := svcendpoint.DialLocal(endpointPath, 2*time.Second)
 	if err != nil {
 		if errors.Is(err, svcendpoint.ErrAuthRejected) {
-			r.fail(label+": broker front rejected this jail's token",
-				fmt.Sprintf("The front named by %s refused the token in that file, so "+
-					"the file is stale relative to the running front (a predecessor's "+
-					"file was left behind).  Relaunch the jail to republish it.",
+			r.fail(label+": the sign-in service rejected this jail's token",
+				fmt.Sprintf("The service's listener named by %s refused the token in that file, so "+
+					"the file is out of date (an earlier jail's file was left behind). "+
+					"Stop the jail with `yolo stop`, then launch it again to write a new one.",
 					endpointPath))
 			return
 		}
-		r.fail(label+": broker endpoint dead",
-			fmt.Sprintf("Dialing the front named by %s failed: %s.  The yolo process "+
-				"that launched this jail — and with it the front — is gone; relaunch "+
-				"the jail.", endpointPath, err))
+		r.fail(label+": the sign-in service has stopped",
+			fmt.Sprintf("yolo could not connect to the service's listener named by %s (%s). The yolo process "+
+				"that launched this jail is gone, and the listener went with it. Stop the jail with "+
+				"`yolo stop`, then launch it again.", endpointPath, err))
 		return
 	}
 	ok := brokerPingConn(conn, 2*time.Second)
 	_ = conn.Close()
 	if ok {
 		if v := o.brokerEndpointVisibleInJail(rt, cname); v != nil && !*v {
-			r.fail(label+": broker ok on host, endpoint invisible in-jail",
-				"The host-services dir was recreated after the container mounted "+
-					"it (host /tmp cleanup or a teardown/startup race): the "+
-					"jail's bind mount still points at the old, deleted "+
-					"directory, so in-jail auth requests 502 even though the "+
-					"host-side front answers.  That directory now holds this jail's "+
-					"CREDENTIAL, so re-reading cannot recover it either.  Relaunch "+
-					"the jail to remount the directory.")
+			r.fail(label+": the service runs on the host, but the jail cannot reach it",
+				"Something removed and recreated the folder the jail uses to reach host services "+
+					"(a cleanup of the host's /tmp, or a stop racing a start), so the jail still "+
+					"points at the old, deleted folder and sign-in requests from the jail fail. "+
+					"The new folder holds this jail's credential, so yolo cannot read it back either. "+
+					"Stop the jail with `yolo stop`, then launch it again.")
 		} else {
 			r.ok(label + ": endpoint ok (cert-pinned, token-authenticated), broker answers " +
 				"through it — host-side, says nothing about in-jail reachability")
 		}
 	} else {
-		r.fail(label+": front up, broker unreachable",
-			"The front authenticated and accepted, but this jail's broker did not "+
-				"answer the spliced ping.  `yolo broker logs` shows why; leave the jail "+
-				"and launch it again, which starts a fresh broker.")
+		r.fail(label+": the sign-in service accepted the connection but did not answer",
+			"`yolo broker logs` shows why. Leave the jail and launch it again to start a fresh sign-in service.")
 	}
 }
 
@@ -564,7 +557,7 @@ func (o *Options) checkHostServiceLiveness(r *reporter) {
 		// which reads as "probed, nothing to report" in exactly the place where the
 		// honest answer is "not askable from here" — the host's per-jail service
 		// directory is not mounted in, so there is nothing to probe.
-		r.skip("Inside jail — host-service liveness skipped", "These probes dial host sockets; run `yolo check` on the host.")
+		r.skip("yolo check does not test whether host services answer from inside a jail", "These probes dial host sockets; run `yolo check` on the host.")
 		return
 	}
 	// ValidateSet, not ValidateLoopholes: only the Set construction applies the selected
@@ -769,8 +762,7 @@ func (o *Options) checkLoopbackTLSService(r *reporter, label, endpointPath, name
 // internal/entrypoint/reachability.go follows for its own shared explanation).
 const hostSideProbeCaveat = "the probes above are HOST-SIDE: they dial 127.0.0.1, " +
 	"where these daemons bind, so a green means the daemon answers — never that a JAIL " +
-	"can reach it. Only the in-jail probe that runs at jail startup can say that " +
-	"(docs/reference/loopback-tls-reachability.md §7)."
+	"can reach it. Only the in-jail probe that runs at jail startup can say that."
 
 // skewRepoRoot is the repo root the supersession row's skew clause compares against: the one
 // the launch would resolve, or "" when none resolves, which version.SourceSkew answers with no

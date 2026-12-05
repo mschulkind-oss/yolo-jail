@@ -35,13 +35,13 @@ func ensureSharedDirSources(packs []*packload.Pack) error {
 		clean := filepath.Clean(filepath.FromSlash(dir))
 		if dir == "" || filepath.IsAbs(clean) || clean == "." || clean == ".." ||
 			strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("a selected pack declares the machine-scope shared dir %q, which is not "+
-				"a path inside the machine store %s", dir, store)
+			return fmt.Errorf("a selected pack asks for a shared folder, %q, outside yolo's own storage (%s), so "+
+				"yolo stopped. Remove that pack with `yolo pack remove <name>`, and tell its author", dir, store)
 		}
 		src := filepath.Join(store, clean)
 		if err := os.MkdirAll(src, 0o755); err != nil {
-			return fmt.Errorf("cannot create %s, the bind source of the machine-scope shared dir ~/%s: %w",
-				src, dir, err)
+			return fmt.Errorf("yolo could not create %s, which holds ~/%s for every jail on this machine (%w). "+
+				"Check that the disk has space and that you own it, then launch again", src, dir, err)
 		}
 	}
 	return nil
