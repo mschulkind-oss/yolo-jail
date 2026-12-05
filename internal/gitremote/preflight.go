@@ -124,6 +124,9 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 	// Resolve only explicit sources, before contacting the remote. Git itself remains
 	// responsible for deciding whether each ref updates, rejects or is up-to-date.
 	resolved := make(map[string]string, len(specs))
+	// fullSource maps a spec to the full ref name git reports for its source in
+	// the trial push (git prints refs/heads/main for a source spelled main).
+	fullSource := make(map[string]string, len(specs))
 	for _, s := range specs {
 		source, _, _ := strings.Cut(strings.TrimPrefix(s, "+"), ":")
 		if source == "" {
@@ -137,6 +140,11 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 			return refuse("the source " + source + " does not name exactly one commit in this repository")
 		}
 		resolved[s] = strings.TrimSpace(string(id))
+		if full, err := gitOutput(ctx, dir, "rev-parse", "--symbolic-full-name", "--end-of-options", source); err == nil {
+			if names := strings.Fields(string(full)); len(names) == 1 {
+				fullSource[s] = names[0]
+			}
+		}
 	}
 	// --no-verify keeps the repository's own .git/hooks/pre-push out of policy
 	// prediction: the answer must come from the host broker, not from local hooks (AX-D1).
@@ -194,7 +202,7 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 		var spec string
 		for _, s := range specs {
 			a, b, _ := strings.Cut(strings.TrimPrefix(s, "+"), ":")
-			if a == src && b == dst {
+			if (a == src || fullSource[s] != "" && fullSource[s] == src) && b == dst {
 				if spec != "" {
 					return refuse("more than one refspec selects the same ref")
 				}
