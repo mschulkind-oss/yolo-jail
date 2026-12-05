@@ -435,7 +435,7 @@ func TestAStaleServerWhoseNewerVersionFailsRefuses(t *testing.T) {
 		t.Error("the stale install carries no deadline — a hung updater would hang the command the user typed")
 	}
 	for _, want := range []string{
-		"yolo: ERROR: npm server chrome-devtools-mcp 1.0.0 → 9.9.9: installing the newer version failed\n",
+		"Error: yolo could not install the newer version of the npm server chrome-devtools-mcp (1.0.0 → 9.9.9).\n",
 		"  npm install -g --prefer-online chrome-devtools-mcp: probe: install refused (its output is above).\n",
 		"\nRepair:\n", "then run claude again", "    claude\n",
 		"\nStart anyway:\n", useInstalledLines("chrome-devtools-mcp", "claude", "1.0.0"),

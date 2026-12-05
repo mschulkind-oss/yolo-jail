@@ -391,7 +391,7 @@ func TestReservedSelectionByMode(t *testing.T) {
 			if _, leaked := m[selectionKey]; leaked {
 				t.Errorf("the file carries a literal %q table", selectionKey)
 			}
-			hasWarn := bytes.Contains(errw.Bytes(), []byte("only a stateful surface applies"))
+			hasWarn := bytes.Contains(errw.Bytes(), []byte("only a stateful config file applies"))
 			if hasWarn != tc.warned {
 				t.Errorf("warning about the namespace = %v, want %v\nstderr: %s",
 					hasWarn, tc.warned, errw.String())

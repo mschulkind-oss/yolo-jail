@@ -84,7 +84,7 @@ func TestASealedBuildJailRendersNoPackSurfaceAndRunsNoPackHook(t *testing.T) {
 			}
 			if !tc.sealed {
 				// The fixture reproduces the refusal wherever the boot renders the pack.
-				for _, w := range []string{"configure_pi_automode", "hook_matt_shared_directory"} {
+				for _, w := range []string{"writing pi's automode file", "running the shared_directory hook (pack matt)"} {
 					if !strings.Contains(fails, w) {
 						t.Errorf("the user's own boot did not fail %s over the unwritable directory:\n%s", w, fails)
 					}
@@ -155,7 +155,7 @@ func TestOnlyTheLauncherCanMakeABootASealedBuild(t *testing.T) {
 			if skipped != tc.sealed {
 				t.Errorf("the boot skipped the pack surfaces = %v, want %v:\n%s", skipped, tc.sealed, log.String())
 			}
-			if rendered := strings.Contains(fails, "configure_pi_automode"); rendered == tc.sealed {
+			if rendered := strings.Contains(fails, "writing pi's automode file"); rendered == tc.sealed {
 				t.Errorf("the boot rendered the pack surface = %v, want %v:\n%s", rendered, !tc.sealed, fails)
 			}
 		})

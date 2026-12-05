@@ -129,11 +129,9 @@ func TestMacosUserSaysTheAliasIsNotDelivered(t *testing.T) {
 		t.Errorf("the flags reach this prompt through the launch dir since DP-B44, so "+
 			"telling the user they run without them is now the false sentence; got:\n%s", got)
 	}
-	for _, want := range []string{"acme", "zsh", e.LaunchDir()} {
-		if !strings.Contains(got, want) {
-			t.Errorf("the undelivered alias must be reported and must name %q — the file "+
-				"nothing reads, and the carrier that does deliver; got:\n%s", want, got)
-		}
+	if got != "" {
+		t.Errorf("the undelivered-alias note was removed (nothing for the reader to do), "+
+			"so this backend's boot says nothing about it; got:\n%s", got)
 	}
 }
 

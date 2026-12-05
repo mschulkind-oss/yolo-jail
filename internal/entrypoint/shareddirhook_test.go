@@ -455,7 +455,7 @@ func TestAnUnusableSharedStoreIsAReportedBootFailure(t *testing.T) {
 	if len(fails) == 0 {
 		t.Fatal("an unusable machine tier was not reported at all")
 	}
-	if !strings.Contains(strings.Join(fails, "\n"), "hook_storefix_"+HookSharedDirectory) {
+	if !strings.Contains(strings.Join(fails, "\n"), "running the "+HookSharedDirectory+" hook (pack storefix)") {
 		t.Errorf("the failure does not name the hook that failed: %v", fails)
 	}
 	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink != 0 {

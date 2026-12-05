@@ -255,8 +255,8 @@ func TestAPresetVariableWins(t *testing.T) {
 	if e.Vars[j.env] != mine {
 		t.Errorf("%s = %q, want the user's %q", j.env, e.Vars[j.env], mine)
 	}
-	if n := strings.Count(errw.String(), j.env); n != 1 {
-		t.Errorf("the pass named %s %d times, want once:\n%s", j.env, n, errw.String())
+	if n := strings.Count(errw.String(), "is already set"); n != 1 || !strings.Contains(errw.String(), j.env) {
+		t.Errorf("the pass named %s in %d notes, want one:\n%s", j.env, n, errw.String())
 	}
 	if got := defaultProviderIn(t, j.shared("settings.json")); got != "acme" {
 		t.Errorf("the shared settings.json selects %q: a pass with no home still never writes it", got)
@@ -277,7 +277,7 @@ func TestAHomeThatCannotBeMadeRefusesTheSession(t *testing.T) {
 	if err == nil {
 		t.Fatalf("the boot did not refuse:\n%s", errw.String())
 	}
-	if !strings.Contains(err.Error(), "prepare_session_homes") || !strings.Contains(errw.String(), sessions) {
+	if !strings.Contains(err.Error(), "preparing the session home directories") || !strings.Contains(errw.String(), sessions) {
 		t.Errorf("the refusal does not name the step and the path %s:\n%v\n%s", sessions, err, errw.String())
 	}
 	if os.Getenv(j.env) != "" {

@@ -249,8 +249,8 @@ func TestAssertRequiredBinsWarnsWhenTheProviderIsNotPublishedHere(t *testing.T) 
 	AssertRequiredBins(e)
 
 	got := warnings.String()
-	if !strings.Contains(got, "needs program definitely-not-a-real-binary") ||
-		!strings.Contains(got, "no selected pack provides it") {
+	if !strings.Contains(got, "needs definitely-not-a-real-binary, which is not installed in this jail") ||
+		!strings.Contains(got, "or add a pack that installs it") {
 		t.Errorf("a provider not published here must not meet the need:\n%s", got)
 	}
 }
