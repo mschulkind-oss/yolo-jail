@@ -139,6 +139,11 @@ clone's remote of the same name. It reaches that repository and no other, under 
   your ceiling. Your ceiling is `[repos.<name>.allow.github]` in your user config, which lists the
   write capabilities for the repository its `repo` line admits (`always` or `on_request`). The
   ceiling never adds a repository, and your `[allow.github]` still applies to it.
+- **Git's pushes are named the same way.** A push to a named repository needs a Git line directly
+  under `[repos.<name>.requests]`, such as `push = ["main"]`, written by
+  `yolo request repos.<name> push main`; it reaches that repository and no other. Your ceiling for it
+  is `always` or `on_request` under `[repos.<name>.allow]`, beside `fetch`, written by
+  `yolo allow repos.<name> on_request push`.
 - **A changed `repo` line is a new repository.** Pointing a name at another repository, or an
   `origin` that resolves elsewhere, makes the gate show the old and the new and ask again.
 - **A table waits for your approval.** A new or changed table takes effect only once you approve it:

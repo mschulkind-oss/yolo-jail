@@ -905,11 +905,26 @@ func scopeCheckFromReadableProjection(workspace string, brokers []ScopeBroker, i
 				}
 			}
 			// Requested repositories join the read scope only, never a push: every other grant on one
-			// is dropped here, however the user's config came to name it.
+			// is dropped here, however the user's config came to name it. The one exception is a Git
+			// line the workspace wrote under that repository's own name (GW-D76, GW-D77): it names
+			// the repository, so its grant lands on that identity and on no other.
+			namedLine := func(grant brokerscope.Grant) bool {
+				for _, decision := range current.Decisions {
+					if decision.Grant != grant {
+						continue
+					}
+					for _, origin := range decision.Origins {
+						if strings.HasPrefix(origin, "repos.") && strings.Contains(origin, ".requests.") {
+							return true
+						}
+					}
+				}
+				return false
+			}
 			source.Grants = append([]brokerscope.Grant(nil), current.Grants...)
 			filtered := source.Grants[:0]
 			for _, grant := range source.Grants {
-				if matchesTarget(grant.Repo, unrepresentable) || (grant.Kind != brokerscope.KindRead && matchesTarget(grant.Repo, requestedOnly)) {
+				if matchesTarget(grant.Repo, unrepresentable) || (grant.Kind != brokerscope.KindRead && matchesTarget(grant.Repo, requestedOnly) && !namedLine(grant)) {
 					continue
 				}
 				filtered = append(filtered, grant)
@@ -917,7 +932,7 @@ func scopeCheckFromReadableProjection(workspace string, brokers []ScopeBroker, i
 			source.Grants = filtered
 			for _, decision := range current.Decisions {
 				if matchesTarget(decision.Grant.Repo, unrepresentable) ||
-					(decision.Grant.Kind != brokerscope.KindRead && matchesTarget(decision.Grant.Repo, requestedOnly)) {
+					(decision.Grant.Kind != brokerscope.KindRead && matchesTarget(decision.Grant.Repo, requestedOnly) && !namedLine(decision.Grant)) {
 					continue
 				}
 				for _, origin := range decision.Origins {

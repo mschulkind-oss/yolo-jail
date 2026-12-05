@@ -76,11 +76,6 @@ func allowReposNamed(positionals []string, dryRun bool, out, errw io.Writer) int
 			return 2
 		}
 	}
-	if broker == "" {
-		fmt.Fprintf(errw, "yolo allow: repos.%s names a repository, not a broker. Allow a broker's capability on it:\n"+
-			"  For example:  yolo allow repos.%s.<broker> on_request <capability>\n", alias, alias)
-		return 1
-	}
 	if msg := repoAliasRefusal(alias, "yolo allow repos "+alias+" github.com/acme/infra"); msg != "" {
 		fmt.Fprint(errw, msg)
 		return 1
@@ -89,6 +84,15 @@ func allowReposNamed(positionals []string, dryRun bool, out, errw io.Writer) int
 	if err != nil {
 		fmt.Fprintf(errw, "yolo allow: cannot read what the selected packs declare: %v\n"+
 			"  Run `yolo check` to see which pack is broken.\n", err)
+		return 1
+	}
+	if broker == "" {
+		if git, ok := gitDeclaringBroker(brokers, capability); ok {
+			return allowGitToken(alias, list, git, capability, dryRun, out, errw)
+		}
+		fmt.Fprintf(errw, "yolo allow: repos.%s names a repository, not a broker. Allow a broker's capability on it:\n"+
+			"  For example:  yolo allow repos.%s.<broker> on_request <capability>\n"+
+			"  Or one of Git's words on the name:  yolo allow repos.%s on_request push\n", alias, alias, alias)
 		return 1
 	}
 	decl, rc := findDeclaredBroker("allow", broker, brokers, packSettings, errw)
@@ -122,6 +126,24 @@ func allowReposNamed(positionals []string, dryRun bool, out, errw io.Writer) int
 	user := config.EditTargetChoice{Kind: config.EditTargetUser}
 	key := "repos." + configKeyComponent(alias) + ".allow." + configKeyComponent(broker) + "." + list
 	rc = namedVerbEditUnless(allowConvertFirst, configEditWorkspace(), key, configedit.Append, capability, user, dryRun, false, out, errw)
+	if dryRun || rc != 0 {
+		return rc
+	}
+	return allowOfferApproval(out, errw)
+}
+
+// allowGitToken writes one Git token directly under the user's `[repos.<alias>.allow]` (GW-D76),
+// beside fetch: the ceiling meets a request on that name's repository by concrete identity.
+func allowGitToken(alias, list string, git config.ReadableBrokerDeclaration, capability string, dryRun bool, out, errw io.Writer) int {
+	capability = config.CanonicalCapability(git.Brokered.Source, capability)
+	if userRepoLine(alias) == "" {
+		fmt.Fprintf(errw, "yolo allow: repos.%s names no repository in your user config. Declare it first:\n"+
+			"  yolo allow repos %s <host>/<path>\n", alias, alias)
+		return 1
+	}
+	user := config.EditTargetChoice{Kind: config.EditTargetUser}
+	key := "repos." + configKeyComponent(alias) + ".allow." + list
+	rc := namedVerbEditUnless(allowConvertFirst, configEditWorkspace(), key, configedit.Append, capability, user, dryRun, false, out, errw)
 	if dryRun || rc != 0 {
 		return rc
 	}

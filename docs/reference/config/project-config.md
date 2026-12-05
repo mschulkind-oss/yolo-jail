@@ -132,8 +132,13 @@ Writes on it come only from lines under its own `[repos.<name>.requests.<broker>
   the remote stays in read scope as a remote, and unqualified lines remain on `origin`.
 - `[repos.origin.requests.github]` is refused naming `[requests.github]`; `all` is refused as a
   table name; unknown keys under `repos.<name>` are refused; `requests` is project-only and `allow`
-  is user-only. Git write lines under a name (`[repos.<name>.requests] push = …`) are not built and
-  are refused naming `yolo request git <capability>`.
+  is user-only. Git's lines sit directly under `[repos.<name>.requests]` (`push`, `push_tags`,
+  `new_branches`), with no `.git` table (a `[repos.<name>.requests.git]` table is refused naming the
+  direct form). Each lowers to git-broker grants on that name's identity alone, and `[repos.origin.requests]`
+  Git lines mean `origin` alone, while unqualified `[requests.git]` still means every remote. A user
+  `[repos.<name>.allow]` takes `always` and `on_request` Git tokens beside `fetch`, and meets a request by
+  the repository its `repo` line admits. `yolo request repos.<name> <key> [resource] [--local]` and
+  `yolo allow repos.<name> always|on_request <token>` write them.
 - Retargeting a scalar `repo`, or an `origin` remote resolving elsewhere, is a new identity: the
   gate shows old and new and asks again. Gate and ceiling readers keep user and workspace `repos`
   tables apart instead of reading the merged `repos` map.

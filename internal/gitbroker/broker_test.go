@@ -1700,3 +1700,37 @@ func TestDaemonPublishesSnapshotConsumerProof(t *testing.T) {
 		t.Fatalf("daemon proof missing or not its own: %+v %v", proof, err)
 	}
 }
+
+// --- a Git line under a repository name lowers on that name's identity alone (GW-D76, GW-D77) ---
+
+// A grant a named line lowered (`[repos.infra.requests] push`, `push_tags`, `new_branches`) names
+// infra's identity. A push to this fixture's repository, which the name does not name, stays outside
+// every one of them, whatever the ref, and reaches nothing upstream.
+func TestNamedGitLineGrantsStayOutsideAPushToAnotherRepository(t *testing.T) {
+	const infra = "other.test/acme/infra"
+	for _, tc := range []struct {
+		name  string
+		grant brokerscope.Grant
+		kind  string
+		ref   string
+	}{
+		{"push", brokerscope.Grant{Kind: "branch", Repo: infra, Branch: "main"}, "branch", "refs/heads/main"},
+		{"push pattern", brokerscope.Grant{Kind: "branch", Repo: infra, Branch: "feature/*"}, "branch", "refs/heads/feature/x"},
+		{"push_tags", brokerscope.Grant{Kind: "tag", Repo: infra, Tag: "v*"}, "tag", "refs/tags/v1"},
+		{"new_branches", brokerscope.Grant{Kind: "create-branch", Repo: infra}, "create-branch", "refs/heads/fresh"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixtureOpts(t, fixtureOpts{grants: []brokerscope.Grant{tc.grant}})
+			allowKinds(t, tc.kind)
+			f.commit("one")
+			before := f.upstreamRef(tc.ref)
+			out, err := f.git("push", "origin", "HEAD:"+tc.ref)
+			if err == nil || !strings.Contains(out, reasonNeedsApproval) {
+				t.Fatalf("a push to %s under a grant on %s: %v\n%s", fixtureRepo, infra, err, out)
+			}
+			if f.upstreamRef(tc.ref) != before {
+				t.Fatalf("%s moved", tc.ref)
+			}
+		})
+	}
+}

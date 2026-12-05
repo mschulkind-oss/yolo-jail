@@ -103,7 +103,7 @@ func TestRequestReposAliasWritesTheQualifiedLine(t *testing.T) {
 		{[]string{"yolo", "request", "repos.infra.github", "pushh"}, []string{"create_pr", "runs", "yolo request repos.infra.github"}},
 		{[]string{"yolo", "request", "repos.infra.github", "read"}, []string{"yolo allow github read"}},
 		{[]string{"yolo", "request", "repos.infra.github", "repos", "acme/x"}, []string{"yolo request repos <alias> <host>/<path>"}},
-		{[]string{"yolo", "request", "repos.infra", "push", "main"}, []string{"yolo request git push main"}},
+		{[]string{"yolo", "request", "repos.infra.git", "push", "main"}, []string{"directly under a name", "yolo request repos.infra push"}},
 	} {
 		before := readFile(t, fx.project)
 		rc, out, errs := captureStd(t, func() int { return Main(tc.args) })
@@ -249,5 +249,71 @@ func TestRequestReposAliasWritesACellLine(t *testing.T) {
 	})
 	if rc != 1 || !strings.Contains(errs, "yolo request repos nope <host>/<path>") {
 		t.Fatalf("an undeclared name rc=%d stdout=%q stderr=%q", rc, out, errs)
+	}
+}
+
+// A Git line under a name (GW-D76, GW-D77): the key sits directly under the name's requests, --local
+// writes the local file, a ceiling that holds it makes it granted, and one that does not names the scoped allow.
+func TestRequestReposNameWritesAGitLine(t *testing.T) {
+	fx := newNamedVerbFixture(t, "[repos.infra]\nrepo = \"github.com/acme/infra\"\n",
+		"[allow.git]\nalways = [\"fetch\"]\non_request = [\"push\"]\n")
+	rc, out, errs := captureStd(t, func() int {
+		return Main([]string{"yolo", "request", "repos.infra", "push", "main"})
+	})
+	assertPublicPostWriteCheck(t, rc, out, errs)
+	got := readFile(t, fx.project)
+	if !strings.Contains(got, "[repos.infra.requests]") || !strings.Contains(got, `push = ["main"]`) {
+		t.Fatalf("the Git line was not written under the name:\n%s", got)
+	}
+	if strings.Contains(got, "[requests") || strings.Contains(got, "requests.git") {
+		t.Fatalf("a named Git line wrote an unqualified or .git table:\n%s", got)
+	}
+	if strings.Contains(out, "runs without it") {
+		t.Fatalf("an allowed Git line was reported as skipped: %q", out)
+	}
+
+	rc, out, errs = captureStd(t, func() int {
+		return Main([]string{"yolo", "request", "repos.infra", "push_tags", "v1", "--local"})
+	})
+	assertPublicPostWriteCheck(t, rc, out, errs)
+	local := readFile(t, filepath.Join(fx.workspace, config.WorkspaceLocalTOMLConfigName))
+	if !strings.Contains(local, "[repos.infra.requests]") || !strings.Contains(local, `push_tags = ["v1"]`) {
+		t.Fatalf("--local did not write the local file:\n%s", local)
+	}
+	if strings.Contains(readFile(t, fx.project), "push_tags") {
+		t.Fatal("--local wrote the project file")
+	}
+	// push_tags is above the ceiling: written, reported, naming the scoped allow first.
+	for _, want := range []string{"runs without it", "yolo allow repos <alias> github.com/acme/infra", "yolo allow repos.<alias> on_request push_tags"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("the skip report lacks %q: %q", want, out)
+		}
+	}
+
+	rc, out, errs = captureStd(t, func() int {
+		return Main([]string{"yolo", "request", "repos.infra", "new_branches"})
+	})
+	assertPublicPostWriteCheck(t, rc, out, errs)
+	if got := readFile(t, fx.project); !strings.Contains(got, "new_branches = true") {
+		t.Fatalf("a yes/no Git line was not written:\n%s", got)
+	}
+	before := readFile(t, fx.project)
+	rc, _, errs = captureStd(t, func() int {
+		return Main([]string{"yolo", "request", "repos.nope", "push", "main"})
+	})
+	if rc != 1 || !strings.Contains(errs, "yolo request repos nope <host>/<path>") || readFile(t, fx.project) != before {
+		t.Fatalf("an undeclared name: rc=%d stderr=%q", rc, errs)
+	}
+}
+
+// origin needs no repo line: it is the clone's origin remote, and its Git lines mean origin alone.
+func TestRequestReposOriginWritesAGitLine(t *testing.T) {
+	fx := newNamedVerbFixture(t, "[repos.origin]\nrepo = \"github.com/acme/app\"\n", "[allow.git]\nalways = [\"fetch\"]\non_request = [\"push\"]\n")
+	rc, out, errs := captureStd(t, func() int {
+		return Main([]string{"yolo", "request", "repos.origin", "push", "main"})
+	})
+	assertPublicPostWriteCheck(t, rc, out, errs)
+	if got := readFile(t, fx.project); !strings.Contains(got, "[repos.origin.requests]") || !strings.Contains(got, `push = ["main"]`) {
+		t.Fatalf("origin's Git line was refused or misplaced:\n%s", got)
 	}
 }

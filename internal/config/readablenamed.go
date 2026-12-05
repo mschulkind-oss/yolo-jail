@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
+	"github.com/mschulkind-oss/yolo-jail/internal/gitproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
@@ -133,6 +134,17 @@ func scopedCeilingHolds(user *jsonx.OrderedMap, source, capability string) bool 
 	return false
 }
 
+// planScopedCeilingHolds reports whether a user ceiling already in plan lists capability for source,
+// on any identity: a Git line a `[repos.<name>.allow]` holds directly (GW-D76).
+func planScopedCeilingHolds(plan *ReadableAllowancePlan, source, capability string) bool {
+	for _, c := range plan.ScopedCeilings {
+		if c.Source == source && (slices.Contains(c.Always, capability) || slices.Contains(c.OnRequest, capability)) {
+			return true
+		}
+	}
+	return false
+}
+
 // ScopedCeilingAllowsRequest reports whether a user `[repos.<name>.allow.<source>]` table admits
 // repo and lists capability, in `always` or `on_request`. repo is a repo line, `<host>/<owner>/<repo>`
 // or a whole-segment pattern. The table is matched by the repository its own repo line admits
@@ -154,6 +166,19 @@ func ScopedCeilingAllowsRequest(source, repo, capability string) bool {
 	}
 	host := namedRepoHost(repository)
 	target := ReadableRepository{Source: source, RemoteHost: host, Repository: strings.TrimPrefix(repository, host+"/"), Pattern: pattern}
+	// Git's lines sit directly under a user `[repos.<name>.allow]` (GW-D76), beside fetch.
+	if direct, err := scopedDirectCeilings(user); err == nil {
+		for _, t := range direct {
+			line, _, err := parseNamedRepo("repo", t.line)
+			if err != nil {
+				continue
+			}
+			ceiling := ReadableScopedCeiling{Name: t.name, Source: source, Host: namedRepoHost(line), Repository: strings.TrimPrefix(line, namedRepoHost(line)+"/")}
+			if scopedCeilingAdmits(ceiling, target) && (slices.Contains(stringList(readableValue(t.table, "always")), capability) || slices.Contains(stringList(readableValue(t.table, "on_request")), capability)) {
+				return true
+			}
+		}
+	}
 	for _, t := range tables {
 		line, _, err := parseNamedRepo("repo", t.line)
 		if err != nil {
@@ -168,6 +193,29 @@ func ScopedCeilingAllowsRequest(source, repo, capability string) bool {
 		}
 	}
 	return false
+}
+
+// scopedDirectCeilings are the user `[repos.<name>.allow]` tables that hold lists directly, with the
+// repo line each names: the form Git's tokens take (GW-D76).
+func scopedDirectCeilings(user *jsonx.OrderedMap) ([]scopedCeiling, error) {
+	repos, err := readableTable(user, "repos")
+	if err != nil {
+		return nil, err
+	}
+	var out []scopedCeiling
+	for _, name := range repos.Keys() {
+		table, ok := asMap(readableValue(repos, name))
+		if !ok {
+			continue
+		}
+		allow, ok := asMap(readableValue(table, "allow"))
+		if !ok {
+			continue
+		}
+		line, _ := readableValue(table, "repo").(string)
+		out = append(out, scopedCeiling{name: name, line: line, table: allow})
+	}
+	return out, nil
 }
 
 // userNamedRepository is the repo line the user's `[repos.<name>]` table names, "" when the user
@@ -305,7 +353,11 @@ func readableScopedCeiling(plan *ReadableAllowancePlan, name, line string, table
 				return fmt.Errorf("repos.%s.allow.%s: named native read cannot mix broker tables and lists; use yolo config unset", name, key)
 			}
 		}
-		return nativeReadLists(plan, name, line, "repos."+name+".allow", allow, policy, input.UserOrigins)
+		path := "repos." + name + ".allow"
+		if err := nativeReadLists(plan, name, line, path, allow, policy, input.UserOrigins); err != nil {
+			return err
+		}
+		return gitScopedCeiling(plan, name, line, path, allow, policy, input.UserOrigins)
 	}
 	for _, key := range allow.Keys() {
 		path := "repos." + name + ".allow." + key
@@ -373,6 +425,40 @@ func readableScopedCeiling(plan *ReadableAllowancePlan, name, line string, table
 	return nil
 }
 
+// gitScopedCeiling records the Git words (push, push_tags, new_branches) a user `[repos.<name>.allow]`
+// lists beside fetch (GW-D76) as a ceiling on that name's identity, as a broker's own table is. Fetch
+// itself is the native read, recorded by nativeReadLists.
+func gitScopedCeiling(plan *ReadableAllowancePlan, name, line, path string, table *jsonx.OrderedMap, policy ReadableBrokerPolicy, origins map[string][]string) error {
+	ceiling := ReadableScopedCeiling{Name: name, Source: policy.Source, Host: namedRepoHost(line), Repository: strings.TrimPrefix(line, namedRepoHost(line)+"/")}
+	holds := false
+	for _, field := range []string{"always", "on_request"} {
+		var words []string
+		for _, token := range stringList(readableValue(table, field)) {
+			if token != "read" && token != policy.ReadCapability {
+				words = append(words, token)
+			}
+		}
+		validated, err := validateReadableCapabilities(policy.Source, field, words, policy)
+		if err != nil {
+			return fmt.Errorf("%s.%s: %w", path, field, err)
+		}
+		if len(validated) == 0 {
+			continue
+		}
+		holds = true
+		files := cloneOrigins(origins[path+"."+field])
+		if field == "always" {
+			ceiling.Always, ceiling.AlwaysFiles = validated, files
+		} else {
+			ceiling.OnRequest, ceiling.OnRequestFiles = validated, files
+		}
+	}
+	if holds {
+		plan.ScopedCeilings = append(plan.ScopedCeilings, ceiling)
+	}
+	return nil
+}
+
 // scopedAllowOnly is a user config holding only `allow.<source>` as table, the one entry a
 // repository's ceiling resolves through: the broker's own declaration validates its lists.
 func scopedAllowOnly(source string, table *jsonx.OrderedMap) *jsonx.OrderedMap {
@@ -384,8 +470,19 @@ func scopedAllowOnly(source string, table *jsonx.OrderedMap) *jsonx.OrderedMap {
 }
 
 // readableNamedRequests checks and records one table's requests, each under the broker it names.
-// A capability no broker names is a Git line under a name, which is not built yet (settled 9).
+// A capability no broker names but an any-host broker maps (`push`, `push_tags`, `new_branches`) is
+// a Git line: Git's lines sit directly under requests (GW-D76) and lower on this name's identity
+// alone, as a broker's own table does (GW-D77).
 func readableNamedRequests(plan *ReadableAllowancePlan, input ReadableAllowanceInput, name string, named ReadableNamedRepo, requests *jsonx.OrderedMap, brokers map[string]ReadableBrokerPolicy, selected map[string]bool) error {
+	type namedWork struct {
+		source, path string
+		broker       ReadableBrokerPolicy
+		table        *jsonx.OrderedMap
+		gitForm      bool
+	}
+	var work []namedWork
+	gitWords := map[string]*jsonx.OrderedMap{}
+	var gitOwners []string
 	for _, source := range requests.Keys() {
 		path := "repos." + name + ".requests." + source
 		value := readableValue(requests, source)
@@ -401,8 +498,13 @@ func readableNamedRequests(plan *ReadableAllowancePlan, input ReadableAllowanceI
 				}
 				continue
 			}
-			if owner, capability, ok := anyHostCapabilityOf(brokers, source); ok {
-				return fmt.Errorf("%s is not built yet: a Git line under a name waits for a later slice; write it as yolo request %s %s %s", path, owner, capability, strings.Join(stringList(value), " "))
+			if owner, _, ok := anyHostCapabilityOf(brokers, source); ok {
+				if gitWords[owner] == nil {
+					gitWords[owner] = jsonx.NewOrderedMap()
+					gitOwners = append(gitOwners, owner)
+				}
+				gitWords[owner].Set(source, value)
+				continue
 			}
 			return fmt.Errorf("%s names no declared broker source; declared names: %s", path, strings.Join(readableBrokerNames(brokers), ", "))
 		}
@@ -414,7 +516,7 @@ func readableNamedRequests(plan *ReadableAllowancePlan, input ReadableAllowanceI
 			return fmt.Errorf("%s: a call-broker source takes no request under a name", path)
 		}
 		if broker.RemoteHost == brokerscope.AnyRemoteHost {
-			return fmt.Errorf("%s is not built yet: a Git line under a name waits for a later slice; write it as yolo request %s", path, broker.Source)
+			return fmt.Errorf("%s: Git's lines sit directly under [repos.%s.requests], with no %s table; write push = [\"main\"] there, or yolo request repos.%s push main", path, name, source, name)
 		}
 		if name == "origin" && broker.UnqualifiedRequests == loopholedecl.UnqualifiedRequestsOrigin {
 			return fmt.Errorf("%s: origin's %s lines have one home, [requests.%s]", path, source, source)
@@ -422,23 +524,32 @@ func readableNamedRequests(plan *ReadableAllowancePlan, input ReadableAllowanceI
 		if named.Repository != "" && namedRepoHost(named.Repository) != broker.RemoteHost {
 			return fmt.Errorf("%s: %s serves %s, and repos.%s names %s; a request under a name reaches only the host its broker serves", path, source, broker.RemoteHost, name, namedRepoHost(named.Repository))
 		}
+		work = append(work, namedWork{source: source, path: path, broker: broker, table: table})
+	}
+	for _, owner := range gitOwners {
+		work = append(work, namedWork{source: owner, path: "repos." + name + ".requests", broker: brokers[owner], table: gitWords[owner], gitForm: true})
+	}
+	for _, item := range work {
+		source, path, broker, table := item.source, item.path, item.broker, item.table
 		if !selected[broker.Pack] {
 			plan.Diagnostics = append(plan.Diagnostics, fmt.Sprintf("%s names an unselected broker pack; add %q to packs or remove this request", path, broker.Pack))
 			continue
 		}
-		if err := validateNativeReadAliases(path, table, broker, input.WorkspaceOrigins, false); err != nil {
-			return err
-		}
-		readTable := shallowCopyMap(table)
-		for _, key := range table.Keys() {
-			if key == "read" || key == broker.ReadCapability {
-				if err := nativeReadRequest(plan, name, named.Repository, path+"."+key, readableValue(table, key), broker, input.WorkspaceOrigins); err != nil {
-					return err
-				}
-				readTable.Delete(key)
+		if !item.gitForm {
+			if err := validateNativeReadAliases(path, table, broker, input.WorkspaceOrigins, false); err != nil {
+				return err
 			}
+			readTable := shallowCopyMap(table)
+			for _, key := range table.Keys() {
+				if key == "read" || key == broker.ReadCapability {
+					if err := nativeReadRequest(plan, name, named.Repository, path+"."+key, readableValue(table, key), broker, input.WorkspaceOrigins); err != nil {
+						return err
+					}
+					readTable.Delete(key)
+				}
+			}
+			table = readTable
 		}
-		table = readTable
 		index := readableBrokerIndex(plan.Sources, source)
 		if index < 0 {
 			continue
@@ -479,7 +590,7 @@ func readableNamedRequests(plan *ReadableAllowancePlan, input ReadableAllowanceI
 			result := ReadableRequestResult{Path: reqPath, Files: cloneOrigins(input.WorkspaceOrigins[reqPath]), Capability: capability,
 				Value: capValue, Source: source, Table: name, Repository: named.Repository, UserRepository: userNamedRepository(input.User, name)}
 			switch {
-			case !slices.Contains(policy.Always, capability) && !slices.Contains(policy.OnRequest, capability) && !scopedCeilingHolds(input.User, source, capability):
+			case !slices.Contains(policy.Always, capability) && !slices.Contains(policy.OnRequest, capability) && !scopedCeilingHolds(input.User, source, capability) && !planScopedCeilingHolds(plan, source, capability):
 				result.Status, result.Reason = ReadableRequestSkipped, outsideCeilingReason(source)
 			case shape == SchemaTypeList && len(stringList(capValue)) == 0 || shape == SchemaTypeBoolean && capValue == false:
 				result.Status, result.Reason = ReadableRequestSkipped, "an empty list or false request asks for no grants"
@@ -546,6 +657,9 @@ func namedRequestTarget(workspace string, policy ReadableBrokerPolicy, named Rea
 		return ReadableRepository{Source: policy.Source, RemoteHost: host, Repository: owned, Origin: "repos." + named.Name,
 			Files: cloneOrigins(named.Files), Pattern: named.Pattern}, nil
 	}
+	if policy.RemoteHost == brokerscope.AnyRemoteHost {
+		return anyHostNamedTarget(workspace, policy, named)
+	}
 	remotes := brokerscope.ReadRemotes(workspace, policy.RemoteHost)
 	var names []string
 	for _, remote := range remotes.Remotes {
@@ -563,6 +677,30 @@ func namedRequestTarget(workspace string, policy ReadableBrokerPolicy, named Rea
 // `requests.<source>.` or one a named table makes for that source.
 func readableRequestOfSource(request ReadableRequestResult, source string) bool {
 	return strings.HasPrefix(request.Path, "requests."+source+".") || request.Table != "" && request.Source == source
+}
+
+// anyHostNamedTarget is the repository a Git line under a name with no repo line lands on: the
+// identity (`<host>/<owner>/<repo>`) of the clone's remote of that name, on any host (GW-D77). Only
+// that remote's own URLs name it, so a push to another repository stays outside the grant.
+func anyHostNamedTarget(workspace string, policy ReadableBrokerPolicy, named ReadableNamedRepo) (ReadableRepository, error) {
+	remotes := brokerscope.ReadAllRemotes(workspace)
+	var names []string
+	for _, remote := range remotes.Remotes {
+		if !slices.Contains(names, remote.Name) {
+			names = append(names, remote.Name)
+		}
+		if remote.Name != named.Name {
+			continue
+		}
+		identity, _ := gitproto.Identity(remote.Repo)
+		host, repo, ok := strings.Cut(identity, "/")
+		if !ok {
+			continue
+		}
+		return ReadableRepository{Source: policy.Source, RemoteHost: host, Repository: repo, Origin: "remote " + remote.Name, Files: cloneOrigins(named.Files)}, nil
+	}
+	return ReadableRepository{}, fmt.Errorf("repos.%s has no repo line and no remote named %s; the clone's remotes are %s: write repo = \"HOST/OWNER/REPO\" under it, or yolo request repos %s HOST/OWNER/REPO",
+		named.Name, named.Name, strings.Join(names, ", "), named.Name)
 }
 
 // namedRequestTargets is the repository each granted request of a named table under source lands

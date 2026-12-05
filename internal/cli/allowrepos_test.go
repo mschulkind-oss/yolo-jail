@@ -178,3 +178,39 @@ func TestAllowGitHubCellTokens(t *testing.T) {
 		}
 	}
 }
+
+// `yolo allow repos.<name> always|on_request <token>` writes Git's token directly under the name's
+// allow, beside fetch (GW-D76), and writes nothing in the project's scope.
+func TestAllowReposNameWritesGitTokens(t *testing.T) {
+	fx := newNamedVerbFixture(t, "", "[allow.git]\nalways = [\"fetch\"]\n[repos.mine]\nrepo = \"github.com/mschulkind/infra\"\n")
+	projectBefore := readFile(t, fx.project)
+	rec := recordAllowGate(t, false)
+	user := func() string { return readFile(t, fx.userConfig) + "\n" + readFile(t, fx.fragment) }
+
+	for _, args := range [][]string{
+		{"yolo", "allow", "repos.mine", "on_request", "push"},
+		{"yolo", "allow", "repos.mine", "always", "new_branches"},
+	} {
+		rc, out, errs := captureStd(t, func() int { return Main(args) })
+		if rc != 0 {
+			t.Fatalf("%v rc=%d stdout=%q stderr=%q", args, rc, out, errs)
+		}
+	}
+	got := user()
+	if !strings.Contains(got, "[repos.mine.allow]") || !strings.Contains(got, `on_request = ["push"]`) || !strings.Contains(got, `always = ["new_branches"]`) {
+		t.Fatalf("the user config holds no Git tokens directly under repos.mine.allow:\n%s", got)
+	}
+	if strings.Contains(got, "repos.mine.allow.git") {
+		t.Fatalf("a Git token was written under a .git table:\n%s", got)
+	}
+	if rec.calls != 0 || readFile(t, fx.project) != projectBefore {
+		t.Fatalf("calls=%d; the project file changed", rec.calls)
+	}
+	before := user()
+	rc, _, errs := captureStd(t, func() int {
+		return Main([]string{"yolo", "allow", "repos.nope", "on_request", "push"})
+	})
+	if rc != 1 || !strings.Contains(errs, "yolo allow repos nope <host>/<path>") || user() != before {
+		t.Fatalf("an undeclared name: rc=%d stderr=%q", rc, errs)
+	}
+}

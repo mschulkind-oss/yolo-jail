@@ -54,15 +54,22 @@ func nativeReadLists(plan *ReadableAllowancePlan, name, line, path string, table
 		if err != nil {
 			return err
 		}
+		// Git's other tokens (push, push_tags, new_branches) sit beside fetch in always and on_request
+		// (GW-D76); readableScopedCeiling records them as a ceiling on this name's identity. Never
+		// holds the read word alone.
+		var reads []string
 		for _, token := range tokens {
-			if token != "read" && token != policy.ReadCapability {
-				return fmt.Errorf("%s.%s: native named read accepts only %s; other Git lines remain unbuilt", path, field, policy.ReadCapability)
+			switch {
+			case token == "read" || token == policy.ReadCapability:
+				reads = append(reads, token)
+			case field == "never":
+				return fmt.Errorf("%s.%s: a named repository's never holds only %s; narrower never lines for other Git words are not part of GW-D76", path, field, policy.ReadCapability)
 			}
 		}
-		if len(tokens) > 1 {
+		if len(reads) > 1 {
 			return fmt.Errorf("%s.%s: read is listed twice; use yolo config set", path, field)
 		}
-		holds := len(tokens) == 1
+		holds := len(reads) == 1
 		switch field {
 		case "always":
 			read.Always = holds

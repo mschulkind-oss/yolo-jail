@@ -15,6 +15,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/configedit"
+	"github.com/mschulkind-oss/yolo-jail/internal/gitproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
@@ -146,7 +147,10 @@ func requestReposNamed(workspace string, positionals []string, local, ask, dryRu
 		return 1
 	}
 	if source == "" {
-		return refuseReposAliasForm(alias, capability, positionals[2:], brokers, errw)
+		if decl, ok := gitDeclaringBroker(brokers, capability); ok {
+			return requestGitLine(workspace, alias, decl, capability, resource, len(positionals), local, ask, dryRun, out, errw)
+		}
+		return refuseReposAliasForm(alias, capability, errw)
 	}
 	decl, rc := findDeclaredBroker("request", source, brokers, packSettings, errw)
 	if rc != 0 {
@@ -165,8 +169,8 @@ func requestReposNamed(workspace string, positionals []string, local, ask, dryRu
 		return 1
 	}
 	if decl.Brokered.RemoteHost == brokerscope.AnyRemoteHost {
-		fmt.Fprintf(errw, "yolo request: %s reaches this workspace's remotes on any host, so a request under a name waits for a later slice.\n"+
-			"  Request it unqualified:  yolo request %s %s\n", source, source, capability)
+		fmt.Fprintf(errw, "yolo request: %s reaches this workspace's remotes on any host, and its lines sit directly under a name, with no %s table.\n"+
+			"  Request it on the name:  yolo request repos.%s %s\n", source, source, alias, capability)
 		return 1
 	}
 	if !workspaceNamesRepo(workspace, alias, decl.Brokered.RemoteHost) {
@@ -213,17 +217,87 @@ func requestReposNamed(workspace string, positionals []string, local, ask, dryRu
 	return rc
 }
 
-// refuseReposAliasForm refuses `repos.<alias>` with no broker: a capability with no repository
-// under it is the unqualified request, which names the broker that declares it.
-func refuseReposAliasForm(alias, capability string, rest []string, brokers []config.ReadableBrokerDeclaration, errw io.Writer) int {
-	request := strings.Join(append([]string{capability}, rest...), " ")
+// gitDeclaringBroker is the any-host broker (Git) that declares capability, a word of Git's lines
+// (`push`, `push_tags`, `new_branches`) beside its read word. The read word is no request.
+func gitDeclaringBroker(brokers []config.ReadableBrokerDeclaration, capability string) (config.ReadableBrokerDeclaration, bool) {
 	for _, b := range brokers {
-		if slices.Contains(declaredCapabilities(b), capability) {
-			fmt.Fprintf(errw, "yolo request: repos.%s %s is not built yet: a Git line under a name waits for a later slice.\n"+
-				"  Request it unqualified:  yolo request %s %s\n", alias, request, b.Brokered.Source, request)
-			return 1
+		if b.Brokered.RemoteHost == brokerscope.AnyRemoteHost && b.CallBroker == nil && slices.Contains(declaredCapabilities(b), config.CanonicalCapability(b.Brokered.Source, capability)) {
+			return b, true
 		}
 	}
+	return config.ReadableBrokerDeclaration{}, false
+}
+
+// requestGitLine writes one Git line under a name, `repos.<alias>.requests.<key>` (GW-D76, GW-D77):
+// the key sits directly under requests, the name's own identity is the only repository it reaches,
+// and `origin` means origin alone. --local writes the workspace's local file.
+func requestGitLine(workspace, alias string, decl config.ReadableBrokerDeclaration, capability string, resource string, argc int, local, ask, dryRun bool, out, errw io.Writer) int {
+	source := decl.Brokered.Source
+	capability = config.CanonicalCapability(source, capability)
+	subject := "repos." + alias
+	if ask {
+		fmt.Fprintf(errw, "yolo request: --ask applies to a GitHub cell only, such as working_set.merge_prs.\n\n%s\n", requestUsage)
+		return 2
+	}
+	if argc > 3 {
+		fmt.Fprintln(errw, requestUsage)
+		return 2
+	}
+	if !workspaceNamesRepo(workspace, alias, decl.Brokered.RemoteHost) {
+		fmt.Fprintf(errw, "yolo request: repos.%s names no repository in this workspace. Declare it first:\n"+
+			"  yolo request repos %s <host>/<path>\n", alias, alias)
+		return 1
+	}
+	verb, value, refusal := requestCapabilityEdit(decl, subject, capability, resource)
+	if refusal != "" {
+		fmt.Fprint(errw, refusal)
+		return 1
+	}
+	if workspace == "" {
+		workspace = configEditWorkspace()
+	}
+	choice := config.EditTargetChoice{Kind: config.EditTargetProject}
+	if local {
+		choice.Kind = config.EditTargetLocal
+	}
+	key := "repos." + configKeyComponent(alias) + ".requests." + configKeyComponent(capability)
+	rc := requestWriteEdit(workspace, key, verb, value, choice, dryRun, out, errw)
+	if dryRun {
+		return rc
+	}
+	if rc != 0 && !requestWritten(workspace, []string{"repos", alias, "requests", capability}, value) {
+		return rc
+	}
+	skipped := !requestNamedWithinCeiling(workspace, alias, source, decl.Brokered.RemoteHost, capability)
+	if skipped {
+		reportGitLineSkipped(out, workspaceRepoLine(workspace, alias), alias, source, capability)
+	}
+	fmt.Fprintln(out, requestApprovalLine(skipped))
+	return rc
+}
+
+// reportGitLineSkipped says a Git line under a name is outside the user's ceiling, and names the
+// scoped allow first: Git's tokens sit directly under the user's `[repos.<name>.allow]`.
+func reportGitLineSkipped(out io.Writer, line, alias, source, capability string) {
+	if line == "" {
+		line = "<host>/<path>"
+	}
+	fmt.Fprintf(out, "This project requests %s for repos.%s, but your user config does not allow %s on request for that repository, "+
+		"so this project runs without it.\n"+
+		"  To allow it for that repository (in your config, not this file), name the repository, then allow the capability:\n"+
+		"    yolo allow repos <alias> %s\n"+
+		"    yolo allow repos.<alias> on_request %s\n"+
+		"  To allow it for every repository instead:\n"+
+		"    yolo allow %s on_request %s\n",
+		capability, alias, capability, line, capability, source, capability)
+	if config.InJail() {
+		fmt.Fprintln(out, "  (From this jail: the human runs it directly in a host terminal, not through `yolo host-run`.)")
+	}
+}
+
+// refuseReposAliasForm refuses `repos.<alias>` with no broker: a capability with no repository
+// under it is the unqualified request, which names the broker that declares it.
+func refuseReposAliasForm(alias, capability string, errw io.Writer) int {
 	fmt.Fprintf(errw, "yolo request: repos.%s names a repository, not a broker. Request a broker's capability on it:\n"+
 		"  For example:  yolo request repos.%s.<broker> %s\n", alias, alias, capability)
 	return 1
@@ -248,12 +322,20 @@ func workspaceNamesRepo(workspace, alias, host string) bool {
 	if _, ok := configValueAt(workspaceNamedRepos(workspace), alias); ok {
 		return true
 	}
-	for _, r := range brokerscope.ReadRemotes(workspace, host).Remotes {
+	for _, r := range readRemotesOn(workspace, host).Remotes {
 		if r.Name == alias {
 			return true
 		}
 	}
 	return false
+}
+
+// readRemotesOn reads the clone's remotes on host, or on every host for an any-host broker.
+func readRemotesOn(workspace, host string) brokerscope.Read {
+	if host == brokerscope.AnyRemoteHost {
+		return brokerscope.ReadAllRemotes(workspace)
+	}
+	return brokerscope.ReadRemotes(workspace, host)
 }
 
 // workspaceRepoLine is the repo line the workspace's own [repos.<alias>] names, "" with none.
@@ -269,10 +351,15 @@ func workspaceRepoIdentity(workspace, alias, host string) string {
 	if line := workspaceRepoLine(workspace, alias); line != "" {
 		return line
 	}
-	for _, r := range brokerscope.ReadRemotes(workspace, host).Remotes {
-		if r.Name == alias {
-			return host + "/" + r.Repo
+	for _, r := range readRemotesOn(workspace, host).Remotes {
+		if r.Name != alias {
+			continue
 		}
+		if host == brokerscope.AnyRemoteHost {
+			identity, _ := gitproto.Identity(r.Repo)
+			return identity
+		}
+		return host + "/" + r.Repo
 	}
 	return ""
 }
