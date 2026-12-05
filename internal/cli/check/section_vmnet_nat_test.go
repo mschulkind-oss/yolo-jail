@@ -135,7 +135,7 @@ func TestVmnetSubnetDisagreementWarns(t *testing.T) {
 	inet 192.168.65.1 netmask 0xffffff00 broadcast 192.168.65.255`,
 		forwarding: "0",
 	})
-	if !strings.Contains(got, "[WARN]") || !strings.Contains(got, "subnet disagreement") {
+	if !strings.Contains(got, "[WARN]") || !strings.Contains(got, "disagree on the subnet") {
 		t.Errorf("expected the subnet-disagreement WARN, got:\n%s", got)
 	}
 	if !strings.Contains(got, "container system stop && container system start") {
@@ -153,7 +153,7 @@ func TestVmnetSubnetSilentWhenGatewayPresent(t *testing.T) {
 	got := runVmnetNetworkSection(t, vmnetStub{
 		productVersion: "15.7.7", containerLogs: goodVmnetLog, ifconfigOut: goodIfconfig, forwarding: "1",
 	})
-	if strings.Contains(got, "subnet disagreement") {
+	if strings.Contains(got, "disagree on the subnet") {
 		t.Errorf("gateway present must not warn on disagreement, got:\n%s", got)
 	}
 }
@@ -164,7 +164,7 @@ func TestVmnetSubnetSilentWhenNoAllocationLogged(t *testing.T) {
 	got := runVmnetNetworkSection(t, vmnetStub{
 		productVersion: "15.7.7", containerLogs: "no attachments here\n", ifconfigOut: goodIfconfig, forwarding: "1",
 	})
-	if strings.Contains(got, "subnet disagreement") {
+	if strings.Contains(got, "disagree on the subnet") {
 		t.Errorf("no allocation logged must not warn on disagreement, got:\n%s", got)
 	}
 }

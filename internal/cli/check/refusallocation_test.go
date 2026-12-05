@@ -61,7 +61,7 @@ func TestCheckRefusalNamesTheIncludedFileAndLine(t *testing.T) {
 		"config.jsonc":   `{"include_if_found": ["profiles.jsonc"]}`,
 		"profiles.jsonc": "{\n  \"use_profiles\": {\"claude\": \"zai\"}\n}\n",
 	}, "")
-	want := "~/.config/yolo-jail/profiles.jsonc:2:19: config.use_profiles: RENAMED"
+	want := "~/.config/yolo-jail/profiles.jsonc:2:19: config.use_profiles: yolo now calls this key `profile`"
 	if !strings.Contains(got, want) {
 		t.Errorf("check does not say where use_profiles was written (want %q):\n%s", want, got)
 	}
@@ -90,7 +90,7 @@ func TestCheckWorkspaceHostFilesRefusalNamesTheWorkspaceFile(t *testing.T) {
 	}, "{\n  \"host_files\": [\"~/.tool-b.conf\"]\n}\n")
 	var line string
 	for _, l := range strings.Split(got, "\n") {
-		if strings.Contains(l, "an entry that names a host source is user-scope only") {
+		if strings.Contains(l, "only your own config can set an entry that names a host source") {
 			line = l
 		}
 	}
@@ -112,7 +112,7 @@ func TestCheckWarningNamesTheFileAndLine(t *testing.T) {
 		"config.jsonc": `{"include_if_found": ["old.jsonc"], "use_profiles": "zai"}`,
 		"old.jsonc":    "{\n  \"repo_path\": \"/src/yolo\"\n}\n",
 	}, "")
-	want := "~/.config/yolo-jail/old.jsonc:2:16: config.repo_path: ignored"
+	want := "~/.config/yolo-jail/old.jsonc:2:16: config.repo_path: yolo no longer reads this key"
 	if !strings.Contains(got, want) {
 		t.Errorf("check's warning does not say where repo_path was written (want %q):\n%s", want, got)
 	}
@@ -122,8 +122,8 @@ func TestCheckWarningNamesTheFileAndLine(t *testing.T) {
 // (docs/reference/mcp-configuration.md, the retired mcp_presets key).
 func TestCheckRefusesTheRetiredMCPPresetsKeyAtEitherScope(t *testing.T) {
 	for scope, want := range map[string]string{
-		"user":      "~/.config/yolo-jail/config.jsonc:2:18: config.mcp_presets: REMOVED",
-		"workspace": "yolo-jail.jsonc:2:18: config.mcp_presets: REMOVED",
+		"user":      "~/.config/yolo-jail/config.jsonc:2:18: config.mcp_presets: yolo no longer reads this key",
+		"workspace": "yolo-jail.jsonc:2:18: config.mcp_presets: yolo no longer reads this key",
 	} {
 		t.Run(scope, func(t *testing.T) {
 			const body = "{\n  \"mcp_presets\": [\"chrome-devtools\"]\n}\n"

@@ -220,7 +220,7 @@ func TestPackageProfileGateIsTheBakedImageNotThePlatform(t *testing.T) {
 
 	t.Run("host: inert by design, even with a resolved root", func(t *testing.T) {
 		got, store := run(t, "host-self", false)
-		if !strings.Contains(got, "Declared packages") || !strings.Contains(got, "inert at the `host` notch by design") {
+		if !strings.Contains(got, "Declared packages") || !strings.Contains(got, "which `yolo host` ignores") {
 			t.Errorf("declared packages at the host must be reported inert by design (OQ-NX8):\n%s", got)
 		}
 		if strings.Contains(got, store) {
@@ -292,7 +292,7 @@ func TestPackageProfileWarnsThatNothingMaterializesTheDeclaredPackages(t *testin
 	if !strings.Contains(got, "Declared packages") || !strings.Contains(got, "[WARN]") {
 		t.Fatalf("declared packages at a notch with no package layer must be reported:\n%s", got)
 	}
-	if !strings.Contains(got, "nothing materializes") || !strings.Contains(got, "no package layer yet") {
+	if !strings.Contains(got, "does not install it") || !strings.Contains(got, "no way to install packages yet") {
 		t.Errorf("the WARN must say nothing materializes them here, yet:\n%s", got)
 	}
 	if strings.Contains(got, "`host` and") {

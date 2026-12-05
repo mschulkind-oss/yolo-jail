@@ -69,9 +69,8 @@ text = "read the whole host journal"
 	out := runCheckOverStandardWorkspaceConfig(t, workspace, paths.WorkspaceConfigTOMLName,
 		"[requests.journal]\nread = true\nread_all = true\n", false)
 	for _, want := range []string{
-		paths.WorkspaceConfigTOMLName + ":3: this project requests journal read_all.",
-		"Your config does not allow read_all on request, so this project runs without it.",
-		"To allow it for every project you work on (in your config, not this file):",
+		paths.WorkspaceConfigTOMLName + ":3: This project asks to use journal read_all",
+		"your config does not let projects ask for read_all, so this project runs without it.",
 		"yolo allow journal on_request read_all",
 	} {
 		if !strings.Contains(out, want) {

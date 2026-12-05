@@ -338,7 +338,7 @@ func TestHostCheckAndConfigCheckDiscloseInheritedScopeOmissions(t *testing.T) {
 		}
 		if !strings.Contains(got, "[WARN] The jail's inherited user config leaves out") ||
 			!strings.Contains(got, "yolo-jail.jsonc:") ||
-			!strings.Contains(got, "runs that loophole") {
+			!strings.Contains(got, "a launch inside the jail runs it") {
 			t.Errorf("Check did not disclose the omission with file, line, and effect:\n%s", got)
 		}
 	})
@@ -358,7 +358,7 @@ func TestHostCheckAndConfigCheckDiscloseInheritedScopeOmissions(t *testing.T) {
 		}
 		if !strings.Contains(got, "[WARN] The jail's inherited user config leaves out") ||
 			!strings.Contains(got, "yolo-jail.jsonc:") ||
-			!strings.Contains(got, "runs that loophole") {
+			!strings.Contains(got, "a launch inside the jail runs it") {
 			t.Errorf("ConfigCheck did not disclose the omission with file, line, and effect:\n%s", got)
 		}
 	})

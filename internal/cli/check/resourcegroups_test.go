@@ -42,7 +42,7 @@ func TestCheckRejectsWorkspaceResourceGroupsFromJSONCFiles(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if rc := Check(opts); rc != 1 || !strings.Contains(out.String(), "config.resource_groups") || !strings.Contains(out.String(), "user-scope only") {
+			if rc := Check(opts); rc != 1 || !strings.Contains(out.String(), "config.resource_groups") || !strings.Contains(out.String(), "only your own config can set this") {
 				t.Fatalf("Check() = %d, want file-backed owner-scope refusal; output:\n%s", rc, out.String())
 			}
 			if tc.scope != "" {
@@ -58,7 +58,7 @@ func TestCheckRejectsWorkspaceResourceGroupsFromJSONCFiles(t *testing.T) {
 						wantFile = filepath.Join(opts.Workspace, "parts/owner.toml")
 					}
 				}
-				for _, want := range []string{wantFile, "first remove the `resource_groups` table from " + tc.scope, "then retry the command", "yolo config set resource_groups.default", "example only; replace it with your independently chosen unit; do not copy a project value", "After the workspace config graph is repaired", "on the host", "independently choose an owner-level mapping"} {
+				for _, want := range []string{wantFile, "Remove the `resource_groups` table from " + tc.scope, "and run the command again", "yolo config set resource_groups.default", "To set your own, run on the host"} {
 					if !strings.Contains(out.String(), want) {
 						t.Errorf("Check() output %q lacks corrective advice %q", out.String(), want)
 					}

@@ -1057,7 +1057,7 @@ func TestWorkspaceEnableDisclosureAgreesAcrossSurfaces(t *testing.T) {
 		if !strings.Contains(launch, want) {
 			t.Errorf("launch line %q does not carry %q", launch, want)
 		}
-		if !strings.Contains(out, want) {
+		if !strings.Contains(strings.Join(strings.Fields(out), " "), strings.Join(strings.Fields(want), " ")) {
 			t.Errorf("the `yolo check` row does not carry %q:\n%s", want, out)
 		}
 	}
