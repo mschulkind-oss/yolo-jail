@@ -121,7 +121,10 @@ func TestTheContainerSlotRunsTheCopilotPkgReaper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(afterFunc(string(src), "func (o *Options) runHousekeeping("), "o.reapCopilotPkgVersions(rt, guard)") {
+	if !strings.Contains(afterFunc(string(src), "func (o *Options) runHousekeeping("), "o.runStorePass(") {
+		t.Errorf("runHousekeeping no longer calls o.runStorePass, which holds the container classes")
+	}
+	if !strings.Contains(afterFunc(string(src), "func (o *Options) runStorePass("), "o.reapCopilotPkgVersions(rt, guard)") {
 		t.Errorf("the container slot no longer runs reapCopilotPkgVersions with its runtime under the guard")
 	}
 	mu := afterFunc(string(src), "func (o *Options) runMacosUserHousekeeping(")

@@ -225,18 +225,21 @@ func TestTheSlotRunsTheBuildStateClasses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	slot := afterFunc(string(src), "func (o *Options) runHousekeeping(")
+	if !strings.Contains(afterFunc(string(src), "func (o *Options) runHousekeeping("), "o.runStorePass(") {
+		t.Fatal("runHousekeeping no longer calls o.runStorePass, which holds the container classes")
+	}
+	slot := afterFunc(string(src), "func (o *Options) runStorePass(")
 	links := strings.Index(slot, "o.reapBuildStateLinks(rt, guard)")
 	outputs := strings.Index(slot, "o.reapSupersededStoreOutputs(rt, guard)")
 	if links < 0 || outputs < 0 || links > outputs {
-		t.Fatal("runHousekeeping must call o.reapBuildStateLinks(rt, guard) before " +
+		t.Fatal("runStorePass must call o.reapBuildStateLinks(rt, guard) before " +
 			"o.reapSupersededStoreOutputs(rt, guard): the prefix roots and retired out-links it " +
 			"removes are what keep superseded install prefixes out of that class's reach")
 	}
-	if !strings.Contains(slot, "o.reapEmbeddedPackTrees()") {
+	if !strings.Contains(slot, "o.reapEmbeddedPackTrees)") {
 		t.Error("the container slot no longer runs the embedded pack tree class")
 	}
-	if !strings.Contains(afterFunc(string(src), "func (o *Options) runMacosUserHousekeeping("), "o.reapEmbeddedPackTrees()") {
+	if !strings.Contains(afterFunc(string(src), "func (o *Options) runMacosUserHousekeeping("), "o.reapEmbeddedPackTrees)") {
 		t.Error("the macos-user slot no longer runs the embedded pack tree class, which grows on every backend")
 	}
 	fn, err := os.ReadFile("buildstatehousekeeping.go")
