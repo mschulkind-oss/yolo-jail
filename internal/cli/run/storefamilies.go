@@ -1,0 +1,122 @@
+package run
+
+import (
+	"context"
+	"sync/atomic"
+	"syscall"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/prune"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
+)
+
+// storefamilies.go connects the housekeeping slot to the store-GC coordinator
+// (docs/design/automatic-store-gc.md "Coordinator and family authority"). Each family keeps
+// its OWN authority — the existing reaper — and there is no universal liveness oracle: a
+// family whose runtime or process query fails declines for itself only (P1).
+
+// housekeepingPassLock is the one nonblocking pass lock of the store (P5), as a
+// storegc.PassLock. Busy means another pass is running and is doing this work.
+func housekeepingPassLock() storegc.PassLock {
+	return storegc.PassLockFunc(func() (func(), bool) {
+		pass, ok := openLockFile(HousekeepingPassLockPath())
+		if !ok {
+			return nil, false
+		}
+		if err := syscall.Flock(int(pass.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			_ = pass.Close()
+			return nil, false
+		}
+		return func() {
+			_ = syscall.Flock(int(pass.Fd()), syscall.LOCK_UN)
+			_ = pass.Close()
+		}, true
+	})
+}
+
+// maintainStores runs one coordinator pass over the authorities build returns, under the
+// pass lock, handing build the per-deletion guard. A busy pass lock defers cleanly. Nothing
+// is written to the terminal: a family that did not finish is noted in housekeeping.log.
+func (o *Options) maintainStores(build func(guard prune.Guard) []storegc.Authority) storegc.Report {
+	shared, ok := openLockFile(HousekeepingLockPath())
+	if !ok {
+		return storegc.Report{}
+	}
+	defer shared.Close()
+	rep := storegc.New(o.Now).Maintain(housekeepingPassLock(), build(deletionGuard(shared)))
+	for _, r := range rep.Results {
+		if r.Verdict == storegc.VerdictUnknown || r.Verdict == storegc.VerdictFailed {
+			o.housekeepingNote("store maintenance: %s %s: %s", r.Family, r.Verdict, r.Reason)
+		}
+	}
+	return rep
+}
+
+// runtimeFamily wraps a family that is judged by the container runtime's live set. When the
+// runtime cannot be enumerated the family retains everything and reports Unknown; the
+// families that do not ask the runtime are untouched.
+func (o *Options) runtimeFamily(rt string, fam storegc.Family, fn func()) storegc.Authority {
+	return storegc.FuncAuthority{Of: fam, Fn: func(*storegc.Pass) storegc.Result {
+		if !prune.LiveYoloContainers(rt, o.pruneRunFunc()).Known {
+			return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: "container runtime could not be enumerated"}
+		}
+		fn()
+		return storegc.Result{Verdict: storegc.VerdictDone}
+	}}
+}
+
+// plainFamily wraps a family whose reaper does its own tri-state handling.
+func plainFamily(fam storegc.Family, fn func()) storegc.Authority {
+	return storegc.FuncAuthority{Of: fam, Fn: func(*storegc.Pass) storegc.Result {
+		fn()
+		return storegc.Result{Verdict: storegc.VerdictDone}
+	}}
+}
+
+// capturesAuthority resumes capture retirements already authorized and recorded durably,
+// protected by every key a jail was handed. It starts no new retirement: choosing victims is
+// the coordinator's policy snapshot, which a later task feeds. Host-only: in-jail the store
+// is a read-only bind.
+func (o *Options) capturesAuthority() storegc.Authority {
+	return storegc.FuncAuthority{Of: storegc.FamilyCaptures, Fn: func(p *storegc.Pass) storegc.Result {
+		if o.inJail() {
+			return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "in-jail"}
+		}
+		store := &capture.Store{Dir: paths.CapturesDir()}
+		keys, err := store.ResumeRetirements(context.Background(), capture.RetireOptions{
+			Budget: 512, ProtectedKeys: HandedForkKeys,
+		})
+		p.Spend(1, false)
+		if err != nil {
+			return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: err.Error()}
+		}
+		if len(keys) > 0 {
+			o.housekeepingNote("captures: continued %d interrupted retirement(s)", len(keys))
+		}
+		return storegc.Result{Verdict: storegc.VerdictDone}
+	}}
+}
+
+// storeEvents is the producer-event coalescer: publication and reference release request a
+// pass within storegc.CoalesceWindow, and events inside the window join that request.
+var storeEvents = &storegc.Coalescer{Run: func() {
+	if f := storeEventRunner.Load(); f != nil {
+		(*f)()
+	}
+}}
+
+// storeEventRunner is the pass the coalesced request runs: the most recent launch slot's.
+var storeEventRunner atomic.Pointer[func()]
+
+// RequestStoreMaintenance is the producer hook: a publication or a reference release asks for
+// a pass without waiting for one. It reports whether it started a new coalescing window.
+func RequestStoreMaintenance(ev storegc.Event) bool { return storeEvents.Notify(ev) }
+
+// registerStoreEventPass makes fn the pass producer events run. It is replaced by each launch's
+// slot and never blocks the launch.
+func registerStoreEventPass(fn func()) { storeEventRunner.Store(&fn) }
+
+// NoteLaunchExit is the launch-exit opportunity: it requests a pass only with known-gone
+// consumer evidence, never as the sole release witness.
+func NoteLaunchExit(knownGone bool) bool { return storeEvents.NotifyLaunchExit(knownGone) }

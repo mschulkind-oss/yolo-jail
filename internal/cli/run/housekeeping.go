@@ -19,6 +19,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/storage"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
 
 // housekeeping.go is the POST-LAUNCH SLOT and the lock that serialises it
@@ -152,15 +153,11 @@ func HousekeepingPassLockPath() string {
 // re-inspect out for its whole length, the image class's recheck reads the load
 // sentinel B records under the lock (prune.AutoReapOldImagesGuarded).
 func (o *Options) withHousekeepingPass(fn func(guard prune.Guard)) {
-	pass, ok := openLockFile(HousekeepingPassLockPath())
+	release, ok := housekeepingPassLock().TryLock()
 	if !ok {
-		return
-	}
-	defer pass.Close()
-	if err := syscall.Flock(int(pass.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return // another pass is running: it is doing this work
 	}
-	defer func() { _ = syscall.Flock(int(pass.Fd()), syscall.LOCK_UN) }()
+	defer release()
 	shared, ok := openLockFile(HousekeepingLockPath())
 	if !ok {
 		return
@@ -221,26 +218,42 @@ var housekeepingSlots sync.WaitGroup
 func (o *Options) runHousekeeping(rt string, reclaimConsent reclaimConsent, cname string) {
 	sp := o.Perf.Span("housekeeping.slot")
 	defer sp.End()
-	o.withHousekeepingPass(func(guard prune.Guard) {
-		o.autoReapOldImages(rt, guard)
-		// Build-state links BEFORE store outputs: a prefix root or a retired out-link is
-		// what keeps a superseded install prefix out of that class's reach.
-		o.reapBuildStateLinks(rt, guard)
-		o.reapEmbeddedPackTrees()
-		o.reapSupersededStoreOutputs(rt, guard)
-		o.measureAndPurgeCache(reclaimConsent, guard)
-		o.reapCopilotPkgVersions(rt, guard)
-		o.measureAndPurgeMiseVersions(rt, reclaimConsent, guard)
-		o.reapSmallAutomaticClasses(rt, cname, guard)
-		o.reapWorkspaceAgentLogs(guard)
-		o.reapWorkspacePastes(guard)
-		o.reapOrphanCnameState(rt, cname, guard)
-		o.reapImageTars(rt, guard)
-		o.reapFlakeBundleGenerations(rt, guard)
-		o.reapDevBundles(rt, guard)
-		// Deletes nothing in the slot: it starts the detached remover, which removes each
-		// volume only once podman says no container references it (scratchremoval.go).
-		o.reapScratchVolumes(rt)
+	run := func() { o.runStorePass(rt, reclaimConsent, cname) }
+	registerStoreEventPass(run)
+	run()
+}
+
+// runStorePass is one coordinator pass over every family, in the slot's load-bearing order.
+// Each family is its own authority: a failed runtime query declines the families that ask the
+// runtime and no other (storegc.Maintain isolates them).
+func (o *Options) runStorePass(rt string, reclaimConsent reclaimConsent, cname string) {
+	o.maintainStores(func(guard prune.Guard) []storegc.Authority {
+		return []storegc.Authority{
+			o.runtimeFamily(rt, storegc.FamilyImages, func() { o.autoReapOldImages(rt, guard) }),
+			// Build-state links BEFORE store outputs: a prefix root or a retired out-link is
+			// what keeps a superseded install prefix out of that class's reach.
+			o.runtimeFamily(rt, storegc.FamilyImageRoots, func() { o.reapBuildStateLinks(rt, guard) }),
+			plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
+			plainFamily(storegc.FamilyClasses, func() {
+				o.reapSupersededStoreOutputs(rt, guard)
+				o.measureAndPurgeCache(reclaimConsent, guard)
+				o.reapCopilotPkgVersions(rt, guard)
+				o.measureAndPurgeMiseVersions(rt, reclaimConsent, guard)
+				o.reapSmallAutomaticClasses(rt, cname, guard)
+				o.reapWorkspaceAgentLogs(guard)
+				o.reapWorkspacePastes(guard)
+				o.reapOrphanCnameState(rt, cname, guard)
+				o.reapImageTars(rt, guard)
+			}),
+			o.runtimeFamily(rt, storegc.FamilyGenerations, func() {
+				o.reapFlakeBundleGenerations(rt, guard)
+				o.reapDevBundles(rt, guard)
+			}),
+			o.capturesAuthority(),
+			// Deletes nothing in the slot: it starts the detached remover, which removes each
+			// volume only once podman says no container references it (scratchremoval.go).
+			plainFamily(storegc.FamilyClasses, func() { o.reapScratchVolumes(rt) }),
+		}
 	})
 }
 
@@ -296,14 +309,25 @@ func (o *Options) startMacosUserHousekeeping(consent reclaimConsent) {
 func (o *Options) runMacosUserHousekeeping(consent reclaimConsent) {
 	sp := o.Perf.Span("housekeeping.slot")
 	defer sp.End()
-	o.withHousekeepingPass(func(guard prune.Guard) {
-		o.measureAndPurgeCache(consent, guard)
-		o.reapRetiredLoopholeState(guard)
-		o.reapMacosUserCopilotPkgVersions(guard)
-		o.reapEmbeddedPackTrees()
-		o.reapWorkspacePastes(guard)
-		o.reapOrphanCnameStateMacosUser(guard)
-	})
+	run := func() {
+		o.maintainStores(func(guard prune.Guard) []storegc.Authority {
+			return []storegc.Authority{
+				plainFamily(storegc.FamilyClasses, func() {
+					o.measureAndPurgeCache(consent, guard)
+					o.reapRetiredLoopholeState(guard)
+					o.reapMacosUserCopilotPkgVersions(guard)
+				}),
+				plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
+				plainFamily(storegc.FamilyClasses, func() {
+					o.reapWorkspacePastes(guard)
+					o.reapOrphanCnameStateMacosUser(guard)
+				}),
+				o.capturesAuthority(),
+			}
+		})
+	}
+	registerStoreEventPass(run)
+	run()
 }
 
 // reapWorkspacePastes applies the paste store's retention (7 days, 200 files;

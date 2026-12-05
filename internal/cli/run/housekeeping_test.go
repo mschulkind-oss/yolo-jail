@@ -12,6 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
 
 // holdLock takes path's flock on a descriptor of its own, as another process would, and
@@ -390,7 +391,7 @@ func TestEveryClassDeletesUnderTheGuard(t *testing.T) {
 		"prune.PruneImageCacheGuarded(",
 		"prune.PruneImageDeliveryGuarded(paths.ImageDeliveryDir(), true, guard)",
 		"flakebundle.ReapGuarded(paths.FlakeBundleDir(), sources, known, true, o.Now(), prune.ProcessExes, guard)",
-		"o.withHousekeepingPass(func(guard prune.Guard) {",
+		"o.maintainStores(func(guard prune.Guard) []storegc.Authority {",
 	} {
 		if !strings.Contains(src, call) {
 			t.Errorf("the slot no longer calls %s — a class deleting outside the per-deletion "+
@@ -648,5 +649,98 @@ func TestTheImageTarClassDeletesThroughTheGuardAndRechecks(t *testing.T) {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Errorf("%s was kept (%v)", filepath.Base(p), err)
 		}
+	}
+}
+
+// TestAnUnreachableRuntimeDeclinesOnlyTheRuntimeFamilies drives the slot's real coordinator
+// pass with a runtime that cannot be enumerated: the runtime-judged families decline (Unknown,
+// P1) and the families that never ask the runtime still run.
+func TestAnUnreachableRuntimeDeclinesOnlyTheRuntimeFamilies(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	o := &Options{}
+	fillDefaults(o)
+	o.Exec = func([]string, string, []string, time.Duration) ExecResult { return ExecResult{Ran: false} }
+
+	var ranGenerations, ranEmbedded bool
+	rep := o.maintainStores(func(prune.Guard) []storegc.Authority {
+		return []storegc.Authority{
+			o.runtimeFamily("podman", storegc.FamilyImages, func() { t.Error("images ran with an unknown runtime") }),
+			o.runtimeFamily("podman", storegc.FamilyGenerations, func() { ranGenerations = true }),
+			plainFamily(storegc.FamilyEmbeddedTrees, func() { ranEmbedded = true }),
+		}
+	})
+	if ranGenerations || !ranEmbedded {
+		t.Fatalf("generations ran=%v embedded ran=%v", ranGenerations, ranEmbedded)
+	}
+	want := []storegc.Verdict{storegc.VerdictUnknown, storegc.VerdictUnknown, storegc.VerdictDone}
+	for i, r := range rep.Results {
+		if r.Verdict != want[i] {
+			t.Fatalf("result %d (%s) = %s, want %s", i, r.Family, r.Verdict, want[i])
+		}
+	}
+}
+
+// TestABusyPassLockDefersTheCoordinatorPass pins the call site: maintainStores goes through
+// the store's one pass lock, and a busy lock defers with no family run and nothing noted.
+func TestABusyPassLockDefersTheCoordinatorPass(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	o := &Options{}
+	fillDefaults(o)
+	release := holdLock(t, HousekeepingPassLockPath())
+	defer release()
+	rep := o.maintainStores(func(prune.Guard) []storegc.Authority {
+		return []storegc.Authority{plainFamily(storegc.FamilyCaptures, func() { t.Error("a family ran under a busy pass lock") })}
+	})
+	if !rep.Deferred {
+		t.Fatal("a busy pass lock must defer the pass")
+	}
+}
+
+// TestTheSlotRunsThroughTheCoordinatorQuietly pins that both slot bodies delegate to the
+// coordinator, and that a pass writes nothing to either terminal stream.
+func TestTheSlotRunsThroughTheCoordinatorQuietly(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var out, errb strings.Builder
+	o := &Options{Stdout: &out, Stderr: &errb, Workspace: t.TempDir()}
+	fillDefaults(o)
+	o.Stdout, o.Stderr = &out, &errb
+	o.Exec = func([]string, string, []string, time.Duration) ExecResult { return ExecResult{Ran: false} }
+	o.runMacosUserHousekeeping(reclaimConsent{})
+	o.runHousekeeping("podman", reclaimConsent{}, "yolo-test")
+	if out.Len() != 0 || errb.Len() != 0 {
+		t.Fatalf("a routine pass wrote to the terminal: stdout=%q stderr=%q", out.String(), errb.String())
+	}
+	src, err := os.ReadFile("housekeeping.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(src), "o.maintainStores("); n < 2 {
+		t.Fatalf("both slot bodies must run the coordinator pass (maintainStores calls: %d)", n)
+	}
+}
+
+// TestProducerEventsCoalesceIntoTheRegisteredPass drives the producer hooks: events inside the
+// window schedule one request, and the request runs the pass the slot registered.
+func TestProducerEventsCoalesceIntoTheRegisteredPass(t *testing.T) {
+	var fns []func()
+	savedSchedule := storeEvents.Schedule
+	storeEvents.Schedule = func(_ time.Duration, f func()) { fns = append(fns, f) }
+	defer func() { storeEvents.Schedule = savedSchedule }()
+	runs := 0
+	registerStoreEventPass(func() { runs++ })
+	defer registerStoreEventPass(func() {})
+
+	if !RequestStoreMaintenance(storegc.EventPublication) {
+		t.Fatal("first producer event must open a window")
+	}
+	if RequestStoreMaintenance(storegc.EventReferenceRelease) || NoteLaunchExit(false) {
+		t.Fatal("later events and an unproven launch exit must not schedule another request")
+	}
+	if len(fns) != 1 {
+		t.Fatalf("scheduled %d requests, want 1", len(fns))
+	}
+	fns[0]()
+	if runs != 1 {
+		t.Fatalf("the coalesced request ran the registered pass %d times, want 1", runs)
 	}
 }
