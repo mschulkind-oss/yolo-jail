@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
 
 // TestHostConfigKeyCensusIsTotal is the forcing function: a key added to the schema fails the
@@ -115,5 +116,64 @@ func TestPackagesIsNotApplicableAtTheHost(t *testing.T) {
 func TestBrokeredIsNotApplicableAtTheHost(t *testing.T) {
 	if d, _ := HostFields().ConfigKey("brokered"); d != KeyNotApplicable {
 		t.Errorf("HostFields().ConfigKey(brokered) = %v, want KeyNotApplicable", d)
+	}
+}
+
+// TestHostYoloAccountConfigKeyCensusIsTotal mirrors TestHostConfigKeyCensusIsTotal for the
+// host-yolo-account setup (CMS-D2): a key added to the schema fails the build until classified.
+func TestHostYoloAccountConfigKeyCensusIsTotal(t *testing.T) {
+	var unclassified []string
+	for _, key := range config.TopLevelConfigKeys() {
+		if d, _ := HostYoloAccountFields().ConfigKey(key); d == KeyUnclassified {
+			unclassified = append(unclassified, key)
+		}
+	}
+	sort.Strings(unclassified)
+	if len(unclassified) > 0 {
+		t.Fatalf("config keys with no host-yolo-account classification: %v\n\n"+
+			"Classify each in hostYoloAccountConfigKeys (internal/render/configkeys.go) as "+
+			"KeyHonored, KeyNotApplicable or KeyUnbuilt, with a one-sentence reason naming its "+
+			"reader or why it is inert under Unconfined account mode.", unclassified)
+	}
+}
+
+func TestHostYoloAccountConfigKeyCensusHasNoPhantomKeys(t *testing.T) {
+	live := map[string]bool{}
+	for _, key := range config.TopLevelConfigKeys() {
+		live[key] = true
+	}
+	var phantom []string
+	for key := range hostYoloAccountConfigKeys {
+		if !live[key] {
+			phantom = append(phantom, key)
+		}
+	}
+	sort.Strings(phantom)
+	if len(phantom) > 0 {
+		t.Errorf("hostYoloAccountConfigKeys classifies keys the live config schema does not have: %v", phantom)
+	}
+}
+
+func TestEveryHostYoloAccountConfigKeyClassificationHasAReason(t *testing.T) {
+	for key, e := range hostYoloAccountConfigKeys {
+		if e.reason == "" {
+			t.Errorf("hostYoloAccountConfigKeys[%q] has no reason", key)
+		}
+		if e.at == KeyUnclassified {
+			t.Errorf("hostYoloAccountConfigKeys[%q] is listed with no disposition", key)
+		}
+	}
+}
+
+// The kinds answer as HostFields does: the account launch differs only in its key census.
+func TestHostYoloAccountFieldsKindsMatchHostFields(t *testing.T) {
+	h, a := HostFields(), HostYoloAccountFields()
+	for _, k := range packdecl.KnownKinds() {
+		if h.Honors(k) != a.Honors(k) {
+			t.Errorf("kind %v: HostFields honors=%v, HostYoloAccountFields honors=%v", k, h.Honors(k), a.Honors(k))
+		}
+	}
+	if d, _ := a.ConfigKey("workspace_readonly"); d != KeyNotApplicable {
+		t.Errorf("workspace_readonly = %v, want KeyNotApplicable under Unconfined", d)
 	}
 }

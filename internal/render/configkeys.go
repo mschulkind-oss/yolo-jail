@@ -238,3 +238,74 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	// KeyUnbuilt stays the disposition for the next key that applies here before its reader
 	// exists.
 }
+
+// hostYoloAccountConfigKeys classifies every LIVE top-level config key for the `host-yolo-account`
+// setup: a macos-user launch in account mode with `Unconfined: true` (SUP-D5), which runs the
+// account plan with no Seatbelt profile (CMS-D2, docs/design/confinement-mode-strategies.md).
+// It is the same launch pipeline as the confined macos-user setup minus the profile, so a key
+// is KeyHonored when its reader is not the profile, and KeyNotApplicable when the profile (or a
+// container, or Linux) was the only thing that gave it meaning. Retired spellings are absent for
+// hostConfigKeys's reason. Each reason was checked against internal/setupcensus and
+// internal/macosuser when written (2026-12-05); re-check one before relying on it.
+var hostYoloAccountConfigKeys = map[string]keyCensusEntry{
+	"adapters":                {KeyHonored, "composedProviders reads config.LoadAdapterAddresses from the user file above the dispatch"},
+	"agent_updates":           {KeyHonored, "BuildRunPlan sets AgentUpdatesEnv for the darwin bootstrap's launchers, unbranched on Unconfined"},
+	"agents_md_extra":         {KeyHonored, "the bootstrap's install_home_overlay copies the briefing into the account home"},
+	"briefing_provenance":     {KeyHonored, "prepare.go reads config.BriefingProvenance when it composes the briefing, above the backend's delivery"},
+	"brokered":                {KeyHonored, "startLoopholesDisclosed starts the brokers for the account launch through startLoopholesMatching (loopholesruntime.go)"},
+	"cache_relocations":       {KeyHonored, "the bootstrap lays each relocation as a link at ~/.cache/<subdir>; Unconfined skips only the profile-clause checks (ctxlinks.go)"},
+	"devices":                 {KeyNotApplicable, "allows device control in the Seatbelt profile; Unconfined builds none, and the account already reaches /dev as its own user"},
+	"env_sources":             {KeyHonored, "the session env file the account launch writes (writeMacosUserAgentEnvFiles) carries the delivered values"},
+	"ephemeral_storage":       {KeyNotApplicable, "backs a container's scratch dirs; the account writes the Mac's own /tmp and /var/folders (bootsteps.go)"},
+	"forbid_host":             {KeyHonored, "read host-side by `yolo host` (hostforbid.go), which gates the account setup too"},
+	"gpu":                     {KeyNotApplicable, "a profile allowance (noteMacosUserPlatformGaps); Unconfined builds no profile and the account's own GPU access is unrestricted"},
+	"host_apply_on_launch":    {KeyHonored, "read host-side by a wrapped `yolo host -- <agent>` (hostapplygate.go); no account launch reads it"},
+	"host_files":              {KeyHonored, "StageCtxCommands copies a file source into a host-owned tree the account launch links in (macosctxtree.go)"},
+	"host_floor":              {KeyHonored, "read host-side by the host floor (config.HostFloorWire)"},
+	"host_import_exclusions":  {KeyHonored, "LoadHostImportExclusions reads user scope and carries its policy through the account launch's host-config import"},
+	"host_management":         {KeyHonored, "read host-side by `yolo host apply` (render's hostOwnership), which is not Seatbelt-dependent"},
+	"host_path":               {KeyHonored, "read host-side by `yolo host`'s tool lookup (internal/hostpath)"},
+	"host_shared_credentials": {KeyHonored, "read host-side by a wrapped `yolo host -- <agent>` (hostcredview.go); the account launch is not the reader"},
+	"host_wrappers":           {KeyHonored, "read host-side by `yolo host apply`, which writes the wrappers"},
+	"image_paste":             {KeyHonored, "MacosUserArm.RunSession runs under the darwin terminal proxy that wires the Ctrl+V paste arm, for the account launch too"},
+	"include_if_found":        {KeyHonored, "resolved by the config loader into the user scope every launch reads"},
+	"kvm":                     {KeyNotApplicable, "a profile allowance (noteMacosUserPlatformGaps); macOS has no /dev/kvm and Unconfined builds no profile"},
+	"local_clones":            {KeyHonored, "the pack check resolves a patch branch URL against a registered clone (config.LocalClones), above the dispatch"},
+	"loopholes":               {KeyHonored, "startLoopholesDisclosed starts each admitted host daemon for the account launch, as for any macos-user launch"},
+	"lsp_servers":             {KeyHonored, "BuildRunPlan hands the section to the darwin bootstrap, which renders it into each agent's LSP files"},
+	"macos_user_shared_tmp":   {KeyHonored, "macosUserRun (cli/commands.go) reads config.MacosUserSharedTmp for the account launch, in either mode"},
+	"mcp_servers":             {KeyHonored, "BuildRunPlan hands the section to the darwin bootstrap, which renders it into each agent's MCP files"},
+	"mise_store":              {KeyNotApplicable, "misestorecutover.go refuses an explicit mise_store on seatbelt-yolo-account (STR-D4), so no value is ever read"},
+	"mise_tools":              {KeyHonored, "the floor puts mise on the account PATH and the provisioning stage runs `mise install` (macosuser provisioning)"},
+	"model_facts":             {KeyHonored, "composedProviders composes the facts under each route's own, above the dispatch"},
+	"mounts":                  {KeyHonored, "planMacosUserCtxMounts and macosCtxLinks link each entry into $YOLO_CONTEXT_DIR; Unconfined skips only the Seatbelt read/write rule checks (ctxlinks.go)"},
+	"network":                 {KeyNotApplicable, "NetworkRefusal refuses a bridge for macos-user; the account shares the launcher's network stack, so no mode or port set applies to it"},
+	"on_request":              {KeyHonored, "the host daemon started by startLoopholesMatching runs it as the invoking user, for the account launch too"},
+	"packages":                {KeyHonored, "darwinpkg.Materialize builds a native darwin profile over the floor before the account session starts (macosuser.RunMacosUser)"},
+	"packs":                   {KeyHonored, "the staged tree the darwin bootstrap renders for the account launch (YOLO_PACK_ROOT), selected above the dispatch"},
+	"per_side_paths":          {KeyNotApplicable, "shadows jail-side copies over workspace paths and is enforced by the profile's rules; Unconfined has no profile, so there is nothing to keep separate"},
+	"perf_logging":            {KeyHonored, "fillDefaults reads config.PerfLoggingEnabled once and Run's initPerf starts the collector before the dispatch"},
+	"profile":                 {KeyHonored, "launchChannel composes the selection above the dispatch, before the account plan is built"},
+	"profiles":                {KeyHonored, "launchChannel resolves the selection over user-declared profiles above the dispatch"},
+	"programs":                {KeyHonored, "the darwin bootstrap runs the catalog_installed_orphans step (bootsteps.go) for the account launch"},
+	"promotion_target":        {KeyHonored, "read host-side by `yolo config promote`, which is not Seatbelt-dependent"},
+	"providers":               {KeyHonored, "composedProviders composes the table the channel carries, above the dispatch"},
+	"provisioners":            {KeyHonored, "read host-side by `yolo check-deps`, `yolo host apply` and the host floor (config.ProvisionerOrder)"},
+	"prune":                   {KeyHonored, "the free-disk threshold `yolo check`'s disk section warns at, on this machine"},
+	"repo_instructions":       {KeyHonored, "the launch hands the resolved mode to every loaded pack (packload.ApplyInstructions), above the dispatch"},
+	"required_capabilities":   {KeyHonored, "refuseUnmetCapabilities runs inside loadAndValidateConfig, above the dispatch"},
+	"resource_groups":         {KeyNotApplicable, "placement is Linux-only (OQ-RG1) and the same gate refuses a selected mapping on macOS"},
+	"resources":               {KeyHonored, "printResourceDispositions (macosuser orchestrator.go) states how each limit is honored for the account session, profile-independent"},
+	"security":                {KeyHonored, "BuildRunPlan hands the user scope's blocked_tools to the darwin bootstrap, which renders the shims, unbranched on Unconfined"},
+	"setup":                   {KeyHonored, "validateSetups checks it at every launch and config.SelectSetup reads it from user config, which is how host-yolo-account is chosen"},
+	"setups":                  {KeyHonored, "validateSetups decodes each table at every launch; config.UserSetups reads it from user config alone"},
+	"share_host_fonts":        {KeyHonored, "the separate-account mode reads a yolo-owned copy of ~/Library/Fonts that its fonts.conf names; account mode is that mode"},
+	"shipped_skill_prefix":    {KeyHonored, "read from user scope by the host when it stages skills (config.ShippedSkillPrefix)"},
+	"skill_imports":           {KeyHonored, "Run's macos-user branch calls Options.resolveFreshSkillImports, which the account launch shares"},
+	"update_check":            {KeyHonored, "gates this machine's own update check (config.UpdateCheckEnabled)"},
+	"workspace_packs":         {KeyHonored, "user-scope veto read by the host when it evaluates workspace-selected packs (config.WorkspacePacksWire), above the dispatch"},
+	"workspace_readonly":      {KeyNotApplicable, "enforced as Seatbelt write-deny rules (seatbelt.go); Unconfined builds no profile, so the key is inert and the account writes the workspace"},
+	"workspace_sets":          {KeyHonored, "the user-scope set store (internal/config/workspacesets.go) is read above the dispatch, so the account launch joins sets as a macos-user launch does"},
+	"workspace_skill_imports": {KeyHonored, "Options.resolveFreshSkillImports checks config.WorkspaceSkillImportsEnabled before resolving imports for the account launch"},
+	"writable_home_dirs":      {KeyHonored, "the account home is the account's own and writable (macosuser.SandboxHome), with or without a profile"},
+}

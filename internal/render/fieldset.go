@@ -479,6 +479,17 @@ func HostFields() FieldSet {
 	return FieldSet{applies: honored, honorsSlots: true, keys: hostConfigKeys}
 }
 
+// HostYoloAccountFields is the FieldSet of the `host-yolo-account` setup (CMS-D2): a macos-user
+// launch in account mode with Unconfined true. Its kinds answer exactly as HostFields does,
+// because the notch is still a host target and no kind's reader differs by the profile; only its
+// config-key census differs (hostYoloAccountConfigKeys), since the profile gave several keys
+// their only meaning.
+func HostYoloAccountFields() FieldSet {
+	f := HostFields()
+	f.keys = hostYoloAccountConfigKeys
+	return f
+}
+
 // Fields returns the FieldSet for this target's kind.
 //
 // A SWITCH naming every kind rather than "jail, else host" (Q1). The `if` was correct while a
