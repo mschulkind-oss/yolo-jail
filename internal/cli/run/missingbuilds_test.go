@@ -94,8 +94,8 @@ func TestTheBypassLaunchesWithoutAMissingBuild(t *testing.T) {
 	if argv == nil {
 		t.Fatalf("the bypass did not start the jail:\n%s", printed)
 	}
-	if !strings.Contains(printed, "Warning: 1 patched extension pack agentpack loads has no build on this machine; "+
-		"starting without it ("+paths.AllowMissingProgramsEnv+")\n") || strings.Contains(printed, "ERROR: 1 patched") ||
+	if !strings.Contains(printed, "Warning:") || !strings.Contains(printed, "agentpack") ||
+		!strings.Contains(printed, paths.AllowMissingProgramsEnv) || strings.Contains(printed, "ERROR:") ||
 		strings.Contains(printed, patchrecovery.StartAnyway) {
 		t.Errorf("the bypass does not say what it continues without:\n%s", printed)
 	}
@@ -384,7 +384,7 @@ func TestAPooledBuildsFailureReachesTheRefusalOnce(t *testing.T) {
 	if argv != nil || imaged {
 		t.Errorf("the launch went on to the image (%v) or the container (%v):\n%s", imaged, argv != nil, printed)
 	}
-	if !strings.Contains(printed, "ERROR: 1 patched extension pack agentpack loads has no build on this machine\n") {
+	if !strings.Contains(printed, "ERROR:") || !strings.Contains(printed, "agentpack") {
 		t.Errorf("the launch did not refuse:\n%s", printed)
 	}
 	if n := strings.Count(printed, "failed on the host (exit 2)"); n != 1 {

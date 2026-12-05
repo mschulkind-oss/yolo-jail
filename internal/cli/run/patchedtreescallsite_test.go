@@ -166,9 +166,11 @@ func TestAPatchedExtensionOverAConfigSurfaceIsRefused(t *testing.T) {
 			return nil
 		}
 	})
-	if !strings.Contains(printed, "pack treepack claims ~/.tool as a `files` tree") ||
-		!strings.Contains(printed, "tool/settings at ~/.tool/settings.json") {
-		t.Errorf("a patched extension over a config surface was not refused:\n%s", printed)
+	for _, fact := range []string{"treepack", "agentpack", "~/.tool", "tool/settings", "~/.tool/settings.json", "yolo pack remove"} {
+		if strings.Contains(printed, fact) {
+			continue
+		}
+		t.Errorf("a patched extension over a config surface was refused without naming %q:\n%s", fact, printed)
 	}
 }
 

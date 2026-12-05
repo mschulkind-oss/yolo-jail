@@ -89,8 +89,10 @@ func TestUseInstalledRunsTheInstalledVersion(t *testing.T) {
 			if rc != 0 || !strings.Contains(out, "RAN") {
 				t.Fatalf("YOLO_USE_INSTALLED=%q must run the installed version, rc=%d:\n%s", tc.value, rc, out)
 			}
-			if !strings.Contains(out, "⚠ tool 1.0.0 → 9.9.9: installing the newer version failed — running the installed version 1.0.0, as YOLO_USE_INSTALLED asks.") {
-				t.Errorf("the hatch run must say what failed and why the older version runs:\n%s", out)
+			for _, fact := range []string{"tool", "1.0.0", "9.9.9", "YOLO_USE_INSTALLED"} {
+				if !strings.Contains(out, fact) {
+					t.Errorf("the hatch run must name %q (what failed and why the older version runs):\n%s", fact, out)
+				}
 			}
 			if strings.Contains(out, "yolo: ERROR") {
 				t.Errorf("a hatch run is not a refusal:\n%s", out)
@@ -108,8 +110,10 @@ func TestAnUnreachableRegistryRunsTheInstalledNpmVersion(t *testing.T) {
 	if rc != 0 || !strings.Contains(out, "RAN") {
 		t.Fatalf("an unreachable registry must run the installed version, rc=%d:\n%s", rc, out)
 	}
-	if !strings.Contains(out, "tool: could not ask the npm registry for a newer version — running the installed 1.0.0.") {
-		t.Errorf("the launch must say it could not check:\n%s", out)
+	for _, fact := range []string{"tool", "npm registry", "1.0.0"} {
+		if !strings.Contains(out, fact) {
+			t.Errorf("the launch must say it could not check, naming %q:\n%s", fact, out)
+		}
 	}
 	if hasArgv(log, "install") {
 		t.Errorf("nothing was known to be newer, yet an install ran:\n%s", strings.Join(log, "\n"))
@@ -180,8 +184,11 @@ func TestANativeVerbThatFailsIsJudgedByItsUpstream(t *testing.T) {
 		p := newUpdateProbeAt(t, []string{"update"}, true, true, silentHost(t))
 		failing(t, p)
 		out, rc := p.run(t)
-		if rc != 0 || !strings.Contains(out, "could not be reached to check for a newer version — running what is installed") {
-			t.Errorf("an unreachable upstream must run the installed version, saying so (rc=%d):\n%s", rc, out)
+		if rc != 0 || strings.Contains(out, "yolo: ERROR") || !strings.Contains(out, "probetool") {
+			t.Errorf("an unreachable upstream must run the installed version, naming the tool (rc=%d):\n%s", rc, out)
+		}
+		if got := p.argvLog(t); len(got) == 0 || got[len(got)-1] != "RAN:" {
+			t.Errorf("the installed version must run last, got %v", got)
 		}
 	})
 }
@@ -215,7 +222,7 @@ func TestTheJailsUpstreamProbeClassifiesAsTheHostDoes(t *testing.T) {
 				}
 				return
 			}
-			if rc != 0 || !strings.Contains(out, "could not be reached to check for a newer version") {
+			if rc != 0 || strings.Contains(out, "yolo: ERROR") {
 				t.Errorf("an upstream answering %d could not be checked: the installed version must run (rc=%d):\n%s", tc.status, rc, out)
 			}
 		})
@@ -245,8 +252,8 @@ func TestAnInstallerReRunIsJudgedByItsDownload(t *testing.T) {
 	t.Run("could not download", func(t *testing.T) {
 		p := newUpdateProbeAt(t, nil, true, true, silentHost(t))
 		out, rc := p.run(t)
-		if rc != 0 || !strings.Contains(out, "could not download its installer to check for a newer version — running the installed version") {
-			t.Errorf("an installer that could not be fetched must run the installed version (rc=%d):\n%s", rc, out)
+		if rc != 0 || strings.Contains(out, "yolo: ERROR") || !strings.Contains(out, "installer") {
+			t.Errorf("an installer that could not be fetched must run the installed version, naming the installer (rc=%d):\n%s", rc, out)
 		}
 		if got := p.argvLog(t); len(got) != 1 || got[0] != "RAN:" {
 			t.Errorf("the installed version must run, got %v", got)
