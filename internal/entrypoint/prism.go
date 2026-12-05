@@ -1495,10 +1495,6 @@ func regenerateManagedTables(e *Env, surface manifest.Surface, obj *jsonx.Ordere
 	}
 }
 
-// dropRemedyUserConfig is the user config as the boot drop notice names it: the host path, as
-// a reader on the host types it, beside the workspace's config file.
-const dropRemedyUserConfig = "your user config (`yolo config set <key> <value> --user`)"
-
 // envFileAddCommand is the command that lists a dotenv file whose variables every launch reads,
 // for the boot notices that name it. It writes either config format.
 const envFileAddCommand = "yolo config add env.files <file> --user"
