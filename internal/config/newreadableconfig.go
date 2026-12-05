@@ -198,22 +198,20 @@ func normalizeTOMLNumber(value any) (any, error) {
 
 func consumeReadableFormat(values *jsonx.OrderedMap, label, path string) error {
 	visibleLabel := termsafe.Visible(label)
-	visiblePath := termsafe.Visible(path)
 	version, present := values.Get("format")
 	if !present {
 		return nil
 	}
 	n, ok := jsonx.AsInt(version)
 	if !ok {
-		return configErr("%s: format must be the integer 2 (got %s)", visibleLabel, reprAny(version))
+		return configErr("%s: the first line must be format = 2 (got %s)", visibleLabel, reprAny(version))
 	}
 	if n > readableConfigFormat {
-		return configErr("%s is format %d; this yolo reads format 2. Upgrade with `yolo update`, or `just install` from a checkout. Nothing was started", visibleLabel, n)
+		return configErr("%s is written for a newer yolo (format %d), and this yolo reads format 2. Upgrade with `yolo update`. Nothing was started.", visibleLabel, n)
 	}
 	if n != readableConfigFormat {
 		backup := termsafe.Visible(shquote.Join([]string{"cp", "-p", path, path + ".backup"}))
-		moveAside := termsafe.Visible(shquote.Join([]string{"mv", path, path + ".disabled"}))
-		return configErr("%s: format %d is unsupported in a TOML file; TOML config files use format 2. The file being refused is %s. First confirm a non-config backup path does not already exist and preserve it with `%s`; then manually rewrite its contents as TOML format 2, checking every key against the accepted TOML schema before using it. changing or removing the format marker alone is not a conversion. If this is original legacy JSONC/JSON content, retain or restore those bytes under their original legacy JSONC/JSON filename, then move this unsupported TOML file out of active config filenames with `%s` after confirming that non-config destination does not already exist; never rename legacy bytes to `.toml`. No lossless or equivalence-checked migration is available", visibleLabel, n, visiblePath, backup, moveAside)
+		return configErr("%s: TOML config files must say `format = 2`, and this one says format %d. Changing the number does not convert the file.\nIf the file holds old JSONC content, rename it back to its .jsonc name and run:\n    yolo config migrate\nOtherwise, back it up with:\n    %s\nThen rewrite the file by hand. `yolo config-ref` lists every key.", visibleLabel, n, backup)
 	}
 	values.Delete("format")
 	return nil

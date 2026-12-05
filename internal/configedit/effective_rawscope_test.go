@@ -69,10 +69,10 @@ func TestApplyEffectiveLegacyJSONCRejectsCanonicalRootsInWrongRawScope(t *testin
 				}
 				options := effectiveTestOptions(t, workspace, path, configdoc.JSONC, tc.scope, ApplyOptions{DryRun: mode == "dry-run"})
 				_, err = ApplyEffective(workspace, path, configdoc.JSONC, Mutation{Action: action, Path: []configdoc.Step{{Key: tc.mutationRoot}}, Value: value}, options)
-				if err == nil || (!strings.Contains(err.Error(), "user-scope only") && !strings.Contains(err.Error(), "workspace-only key")) {
+				if err == nil || (!strings.Contains(err.Error(), "only your own config can set this") && !strings.Contains(err.Error(), "only a workspace config holds it")) {
 					t.Fatalf("canonical scope violation was not refused: err=%v writes=%d", err, *writes)
 				}
-				if tc.name == "user requests" && !strings.Contains(err.Error(), "move requests to the workspace config") {
+				if tc.name == "user requests" && !strings.Contains(err.Error(), "yolo request") {
 					t.Fatalf("User requests refusal omits the workspace-config next step: %v", err)
 				}
 				if *writes != 0 {
@@ -125,7 +125,7 @@ func TestApplyEffectiveLegacyJSONCScopesPlannedProjectFragment(t *testing.T) {
 	writes := spySystemWrites(t)
 	options := effectiveTestOptions(t, workspace, fragment, configdoc.JSONC, config.ExplicitEditProject, ApplyOptions{})
 	_, err = ApplyEffective(workspace, fragment, configdoc.JSONC, Mutation{Action: Add, Path: []configdoc.Step{{Key: "active_provider"}}, Value: rawScopeValue("active_provider")}, options)
-	if err == nil || !strings.Contains(err.Error(), "user-scope only") || *writes != 0 {
+	if err == nil || !strings.Contains(err.Error(), "only your own config can set this") || *writes != 0 {
 		t.Fatalf("planned canonical scope in consumed fragment was not refused before writes: err=%v writes=%d", err, *writes)
 	}
 	for path, before := range map[string][]byte{project: projectBefore, fragment: fragmentBefore} {

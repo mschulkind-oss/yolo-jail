@@ -45,7 +45,7 @@ func TestValidateImagePasteRefusesWorkspaceScopeAndBadType(t *testing.T) {
 	write(t, filepath.Join(ws, WorkspaceConfigName), `{"image_paste": true}`)
 	errs, _ := ValidateConfig(decode(t, `{"image_paste": true}`), ws, nil)
 	joined := strings.Join(errs, "\n")
-	for _, want := range []string{"config.image_paste: user-scope only", "refuses the launch", "config.toml"} {
+	for _, want := range []string{"config.image_paste: only your own config can set", "yolo config set image_paste", "config.toml"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("ValidateConfig errors = %q, want %q", joined, want)
 		}
@@ -53,8 +53,8 @@ func TestValidateImagePasteRefusesWorkspaceScopeAndBadType(t *testing.T) {
 
 	var typeErrs []string
 	validateImagePaste(decode(t, `{"image_paste": "no"}`), t.TempDir(), &typeErrs)
-	if len(typeErrs) != 1 || !strings.Contains(typeErrs[0], "expected a boolean") {
-		t.Errorf("non-bool image_paste errors = %v, want expected a boolean", typeErrs)
+	if len(typeErrs) != 1 || !strings.Contains(typeErrs[0], "expected true or false") {
+		t.Errorf("non-bool image_paste errors = %v, want expected true or false", typeErrs)
 	}
 	if _, known := knownTopLevelConfigKeys["image_paste"]; !known {
 		t.Error("image_paste is not in knownTopLevelConfigKeys")

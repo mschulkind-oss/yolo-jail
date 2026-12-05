@@ -51,7 +51,7 @@ func TestValidateUpdateCheckScope(t *testing.T) {
 	write(t, filepath.Join(ws, WorkspaceConfigName), `{"update_check":false}`)
 
 	errs, _ := ValidateConfig(decode(t, `{"update_check":false}`), ws, nil)
-	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "user-scope only") {
+	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "only your own config can set this") {
 		t.Fatalf("workspace update_check errors = %v, want user-scope-only refusal", errs)
 	}
 
@@ -66,7 +66,7 @@ func TestValidateUpdateCheckScope(t *testing.T) {
 func TestValidateUpdateCheckType(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	errs, _ := ValidateConfig(decode(t, `{"update_check":"no"}`), t.TempDir(), nil)
-	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "expected a boolean") {
+	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "expected true or false") {
 		t.Fatalf("type errors = %v, want a boolean error", errs)
 	}
 }

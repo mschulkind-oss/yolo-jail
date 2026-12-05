@@ -68,18 +68,18 @@ func TestAWorkspaceEntryIsAcceptedAndEachBadShapeIsRefusedWhereItWasWritten(t *t
 	for body, want := range map[string]string{
 		`{"brokered": []}`:                                                "config.brokered: expected an object of source name",
 		`{"brokered": {"github": "x"}}`:                                   `config.brokered.github: expected an object holding "repos"`,
-		`{"brokered": {"github": {"sets": []}}}`:                          "config.brokered.github.sets: user scope only",
+		`{"brokered": {"github": {"sets": []}}}`:                          "config.brokered.github.sets: only your own config can set this",
 		`{"brokered": {"github": {"repos": "org/lib"}}}`:                  "config.brokered.github.repos: expected a list of OWNER/REPO strings or wildcard entries",
-		`{"brokered": {"github": {"repos": ["github.com/o/r"]}}}`:         "config.brokered.github.repos[0]: 'github.com/o/r' is not a repository scope entry",
+		`{"brokered": {"github": {"repos": ["github.com/o/r"]}}}`:         "config.brokered.github.repos[0]: \"github.com/o/r\" is not a repository scope entry",
 		`{"brokered": {"github": {"repos": ["ok/one", 3]}}}`:              "config.brokered.github.repos[1]: 3 is not a repository scope entry",
-		`{"brokered": {"github": {"repos": ["one"]}}}`:                    "'one' is not a repository scope entry",
-		`{"brokered": {"github": {"repos": ["a/b/c"]}}}`:                  "'a/b/c' is not a repository scope entry",
+		`{"brokered": {"github": {"repos": ["one"]}}}`:                    "\"one\" is not a repository scope entry",
+		`{"brokered": {"github": {"repos": ["a/b/c"]}}}`:                  "\"a/b/c\" is not a repository scope entry",
 		`{"brokered": {"github": {"repos": ["https://github.com/o/r"]}}}`: "is not a repository scope entry",
 		// A wildcard is the whole segment alone: a partial glob is not one.
-		`{"brokered": {"github": {"repos": ["org*/*"]}}}`: "'org*/*' is not a repository scope entry",
-		`{"brokered": {"github": {"repos": ["org/l*"]}}}`: "'org/l*' is not a repository scope entry",
-		`{"brokered": {"github": {"repos": ["*"]}}}`:      "'*' is not a repository scope entry",
-		`{"brokered": {"github": {"repos": ["*/*/*"]}}}`:  "'*/*/*' is not a repository scope entry",
+		`{"brokered": {"github": {"repos": ["org*/*"]}}}`: "\"org*/*\" is not a repository scope entry",
+		`{"brokered": {"github": {"repos": ["org/l*"]}}}`: "\"org/l*\" is not a repository scope entry",
+		`{"brokered": {"github": {"repos": ["*"]}}}`:      "\"*\" is not a repository scope entry",
+		`{"brokered": {"github": {"repos": ["*/*/*"]}}}`:  "\"*/*/*\" is not a repository scope entry",
 		`{"brokered": {"github": {"repos": ["*/* "]}}}`:   "is not a repository scope entry",
 	} {
 		write(t, filepath.Join(h.ws, WorkspaceLocalConfigName), "{}")
@@ -113,7 +113,7 @@ func TestABrokeredKeyFromAFileOutsideTheWorkspaceIsRefused(t *testing.T) {
 
 	write(t, filepath.Join(h.ws, WorkspaceConfigName), `{"include_if_found": ["../other/yolo-jail.local.jsonc"]}`)
 	errs, _ := h.validate(t)
-	for _, want := range []string{"config.brokered: written in a file outside this workspace",
+	for _, want := range []string{"config.brokered is in a file outside this workspace",
 		"include_if_found[0] in yolo-jail.jsonc", filepath.Join(other, "yolo-jail.local.jsonc")} {
 		if !strings.Contains(errs, want) {
 			t.Errorf("an include out of the workspace: errors lack %q:\n%s", want, errs)
@@ -230,7 +230,7 @@ func TestABrokeredRefusalNamesAnAgentChosenFileAsText(t *testing.T) {
 	errs, _ := ValidateConfig(cfg, h.ws, nil)
 	found := map[string]bool{}
 	for _, e := range errs {
-		for _, want := range []string{"written in a file outside this workspace", "is written 2 times"} {
+		for _, want := range []string{"is in a file outside this workspace", "is written 2 times"} {
 			if strings.Contains(e, want) {
 				found[want] = true
 				if strings.ContainsAny(e, "\n\x1b") {
@@ -272,8 +272,8 @@ func TestAUserScopeReposListIsRefusedNamingTheWorkspaceFiles(t *testing.T) {
 	h := newBrokeredHost(t)
 	write(t, h.userCfg, `{"brokered": {"github": {"repos": ["org/lib"]}}}`)
 	errs, _ := h.validate(t)
-	for _, want := range []string{"config.brokered.github.repos: not in the user config",
-		"would widen every workspace's repository scope", WorkspaceConfigName, WorkspaceLocalConfigName,
+	for _, want := range []string{"config.brokered.github.repos: your user config cannot hold a repository list",
+		"it would apply to every workspace", WorkspaceConfigName, WorkspaceLocalConfigName,
 		paths.UserConfigPath()} {
 		if !strings.Contains(errs, want) {
 			t.Errorf("errors lack %q:\n%s", want, errs)
@@ -287,7 +287,7 @@ func TestAUserScopeReposListIsRefusedNamingTheWorkspaceFiles(t *testing.T) {
 		t.Errorf("a user-scope sets of the wrong shape is not refused as a list:\n%s", errs)
 	}
 	write(t, h.userCfg, `{"brokered": {"tasks": {"roots": ["team:alpha"]}}}`)
-	if errs, _ := h.validate(t); !strings.Contains(errs, "config.brokered.tasks.roots: workspace scope only") ||
+	if errs, _ := h.validate(t); !strings.Contains(errs, "config.brokered.tasks.roots: only a project's own config can set this") ||
 		!strings.Contains(errs, WorkspaceConfigName) {
 		t.Errorf("declared roots at user scope were not refused with workspace-only guidance:\n%s", errs)
 	}
@@ -342,7 +342,7 @@ func TestTheRetiredFormNamesThisProjectsEditAndOnlyCountsTheRest(t *testing.T) {
 	cfg := decode(t, `{"brokered": {"github": {"workspaces": {"/host/ws": {"repos": ["org/lib"]}}}}}`)
 	e, w := ValidateConfig(cfg, h.ws, nil)
 	if brokeredLines(strings.Join(e, "\n")) != "" || !strings.Contains(strings.Join(w, "\n"), "RETIRED") ||
-		!strings.Contains(strings.Join(w, "\n"), "remove the key from the HOST config") ||
+		!strings.Contains(strings.Join(w, "\n"), "Remove the key from your config on the host") ||
 		strings.Contains(strings.Join(w, "\n"), "/host/ws") {
 		t.Errorf("in a jail: errors %q warnings %q", e, w)
 	}
@@ -362,8 +362,8 @@ func TestAnUnbrokeredSourceIsTheChecksWarningAndNeverTheLaunchs(t *testing.T) {
 		t.Fatalf("the shared validator warned about a source, which a launch would print at every launch:\n%s", got)
 	}
 	joined := strings.Join(UnbrokeredSourceWarnings(cfg, brokeredResolver), "\n")
-	if !strings.Contains(joined, "config.brokered.githb: no loophole a selected pack ships brokers the source "+
-		"'githb', so this entry does nothing here (selected sources here: github)") ||
+	if !strings.Contains(joined, "config.brokered.githb: no selected pack provides the source") ||
+		!strings.Contains(joined, "(selected here: github)") ||
 		!strings.Contains(joined, "Check the spelling") {
 		t.Errorf("no warning, with its next step, for the unbrokered source:\n%s", joined)
 	}
@@ -371,7 +371,7 @@ func TestAnUnbrokeredSourceIsTheChecksWarningAndNeverTheLaunchs(t *testing.T) {
 		t.Errorf("a warning for a brokered source:\n%s", joined)
 	}
 	if joined := strings.Join(UnbrokeredSourceWarnings(cfg, fenceResolver{}), "\n"); !strings.Contains(joined,
-		"config.brokered.github: no loophole") || !strings.Contains(joined, "(selected sources here: none)") {
+		"config.brokered.github: no selected pack provides the source") || !strings.Contains(joined, "(selected here: none)") {
 		t.Errorf("with no brokered loophole selected, every source is inert:\n%s", joined)
 	}
 }
@@ -387,9 +387,9 @@ func TestUnbrokeredSourceWarningsRecognizesSelectedCallBrokerSources(t *testing.
 	}}
 	joined := strings.Join(UnbrokeredSourceWarnings(merged, resolver), "\n")
 	for _, expected := range []string{
-		"config.brokered.unknown: no loophole a selected pack ships brokers the source 'unknown'",
-		"(selected sources here: legacy, local-tasks)",
-		"a selected loophole manifest's `brokered.source` or `call_broker.source`",
+		"config.brokered.unknown: no selected pack provides the source",
+		"(selected here: legacy, local-tasks)",
+		"`yolo pack add <name>`",
 	} {
 		if !strings.Contains(joined, expected) {
 			t.Errorf("warning %q missing from %q", expected, joined)
@@ -672,20 +672,20 @@ func TestGrantShapeRefusals(t *testing.T) {
 	}{
 		{"undefined kind", `{"brokered": {"git": {"grant_kinds": ["create-branch"]}}}`,
 			`{"brokered": {"git": {"grants": [{"kind": "create-pr", "repo": "github.com/o/r"}]}}}`,
-			`config.brokered.git.grants[0].kind: 'create-pr' is not a grant kind the git source defines (it defines: read, create-branch, branch, tag)`, ""},
+			`config.brokered.git.grants[0].kind: "create-pr" is not a grant kind the git source defines (it defines: read, create-branch, branch, tag)`, ""},
 		{"repo without host", `{"brokered": {"git": {"grant_kinds": ["create-branch"]}}}`,
 			`{"brokered": {"git": {"grants": [{"kind": "create-branch", "repo": "o/r"}]}}}`,
-			`config.brokered.git.grants[0].repo: 'o/r' is not a repository identity`, ""},
+			`config.brokered.git.grants[0].repo: "o/r" is not a repository identity`, ""},
 		{"grant_kinds at workspace scope", `{}`,
 			`{"brokered": {"git": {"grant_kinds": ["create-branch"]}}}`,
-			"config.brokered.git.grant_kinds: user scope only", ""},
+			"config.brokered.git.grant_kinds: only your own config can set this", ""},
 		{"another kind at user scope", `{"brokered": {"git": {"grants": [{"kind": "create-branch", "repo": "github.com/o/r"}]}}}`,
-			`{}`, "config.brokered.git.grants[0].kind: 'create-branch' is not a grant the user config holds", ""},
+			`{}`, `config.brokered.git.grants[0].kind: "create-branch" is not a grant the user config can hold`, ""},
 		{"one repository at user scope", `{"brokered": {"git": {"grants": [{"kind": "read", "repo": "github.com/o/r"}]}}}`,
 			`{}`, "config.brokered.git.grants[0].repo:", ""},
 		{"read at workspace scope, not allowed", `{}`,
 			`{"brokered": {"git": {"grants": [{"kind": "read", "repo": "github.com/o/r"}]}}}`,
-			"your user config does not let a workspace hold a 'read' grant", ""},
+			`your user config does not let a workspace hold a "read" grant`, ""},
 		{"read at workspace scope, allowed", `{"brokered": {"git": {"grant_kinds": ["read"]}}}`,
 			`{"brokered": {"git": {"grants": [{"kind": "read", "repo": "github.com/o/r"}]}}}`, "", ""},
 		{"read at workspace scope, user holds read", `{"brokered": {"git": {"grants": [{"kind": "read", "repo": "*"}]}}}`,
@@ -761,9 +761,9 @@ func TestBranchGrantBadBranchRefused(t *testing.T) {
 		{"missing", `{"kind": "branch", "repo": "github.com/o/r"}`,
 			`config.brokered.git.grants[0].branch: a branch grant names its branch`},
 		{"full ref", `{"kind": "branch", "repo": "github.com/o/r", "branch": "refs/heads/main"}`,
-			`config.brokered.git.grants[0].branch: 'refs/heads/main' is not a branch name`},
+			"config.brokered.git.grants[0].branch: \"refs/heads/main\" is not a branch name"},
 		{"double dot", `{"kind": "branch", "repo": "github.com/o/r", "branch": "a..b"}`,
-			`config.brokered.git.grants[0].branch: 'a..b' is not a branch name`},
+			"config.brokered.git.grants[0].branch: \"a..b\" is not a branch name"},
 		{"not a string", `{"kind": "branch", "repo": "github.com/o/r", "branch": 3}`,
 			`config.brokered.git.grants[0].branch: 3 is not a branch name`},
 		{"create-branch with a branch", `{"kind": "create-branch", "repo": "github.com/o/r", "branch": "main"}`,

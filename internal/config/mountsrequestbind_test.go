@@ -209,7 +209,7 @@ func TestCheckWritableRequestsJudgesWhatTheGateRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := joined(CheckWorkspaceMounts(h.ws, read.WritableRequests(), nil)); !strings.Contains(got, "[allow.mounts]") {
+		if got := joined(CheckWorkspaceMounts(h.ws, read.WritableRequests(), nil)); !strings.Contains(got, "yolo config add allow.mounts.on_request write --user") {
 			t.Fatalf("CheckWorkspaceMounts without the ceiling = %q, want it refused naming the line", got)
 		}
 	})
@@ -226,7 +226,7 @@ func TestCheckWritableRequestsJudgesWhatTheGateRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := joined(CheckWorkspaceMounts(h.ws, read.WritableRequests(), brokeredResolver)); !strings.Contains(got, "A workspace config may not mount it") {
+		if got := joined(CheckWorkspaceMounts(h.ws, read.WritableRequests(), brokeredResolver)); !strings.Contains(got, "A workspace config cannot mount it") {
 			t.Fatalf("CheckWorkspaceMounts = %q, want the fence", got)
 		}
 	})
@@ -246,7 +246,7 @@ func TestARequestFromAnIncludedFileIsRefused(t *testing.T) {
 			h.workspaceFile(t, tc.root, tc.rootBody)
 			h.workspaceFile(t, "extra.toml", writeRequest(src))
 			errs, _ := h.validate(t)
-			if got := joined(errs); !strings.Contains(got, "user-scope only") {
+			if got := joined(errs); !strings.Contains(got, "only in your own config") {
 				t.Fatalf("a request in an included file was not refused: %q", got)
 			}
 			read, err := ReadWorkspaceForGate(h.ws)
@@ -291,7 +291,7 @@ func TestAWorkspaceAllowTableIsRefused(t *testing.T) {
 	h := newMountsHost(t)
 	h.workspace(t, `{"allow": {"mounts": {"on_request": ["write"]}}}`)
 	errs, _ := h.validate(t)
-	if got := joined(errs); !strings.Contains(got, "config.allow") || !strings.Contains(got, "user") {
+	if got := joined(errs); !strings.Contains(got, "config.allow") || !strings.Contains(got, "your own config") {
 		t.Fatalf("errs = %q, want a workspace `allow` refused as user-scope only", got)
 	}
 }

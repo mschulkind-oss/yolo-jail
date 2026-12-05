@@ -64,7 +64,7 @@ func (p *MigrationPlan) Transcript() string {
 				fmt.Fprintf(&b, "  %s\n", line)
 			}
 			for _, line := range t.Ceiling {
-				fmt.Fprintf(&b, "  + %s: the converted workspace requests it, and its old switch admitted it\n", line)
+				fmt.Fprintf(&b, "  + %s: added, because the old config turned this on for the project\n", line)
 			}
 			b.WriteString("  (nothing else changes)\n")
 			continue
@@ -104,9 +104,9 @@ func (p *MigrationPlan) Transcript() string {
 		writeNotConverted(&b, p.NotConverted)
 		b.WriteString("\n\n")
 	}
-	fmt.Fprintf(&b, "Effective config before and after: identical (checked as canonical JSON, %d bytes).\n", p.CanonicalBytes)
+	fmt.Fprintf(&b, "The converted config means exactly what the old one does (compared as %d bytes of normalized settings).\n", p.CanonicalBytes)
 	if p.Refused == nil {
-		b.WriteString("The next launch's config checks pass on the converted files (run on a staged copy; nothing was changed yet).\n")
+		b.WriteString("The checks the next launch runs pass on a copy of the converted files. Nothing has been changed yet.\n")
 	}
 	for _, u := range p.Unchecked {
 		fmt.Fprintf(&b, "  Not checked: %s.\n", u)
@@ -114,7 +114,7 @@ func (p *MigrationPlan) Transcript() string {
 	// Said once, however many patterns (RC-D60): a pattern is accepted in both spellings
 	// (GB-D25), and the names listed one by one are never collapsed into one.
 	if len(p.Patterns) > 0 {
-		fmt.Fprintf(&b, "A pattern converts as written, since a request accepts one just as a grant did: %s. Names listed one by one stay listed one by one.\n", strings.Join(p.Patterns, ", "))
+		fmt.Fprintf(&b, "Patterns stay as written: %s.\n", strings.Join(p.Patterns, ", "))
 	}
 	if len(p.Renames) > 0 {
 		b.WriteString(RenamesHeading + "\n")
@@ -124,15 +124,15 @@ func (p *MigrationPlan) Transcript() string {
 		b.WriteString(RenamesClosing(p.Renames) + "\n")
 	}
 	for _, d := range p.DerivedVendors {
-		fmt.Fprintf(&b, "  vendor %q follows from the id of %q, compared as derived; the launch now carries it.\n",
-			d.Vendor, dotted([]string{"providers", d.Provider, "models", d.Model}))
+		fmt.Fprintf(&b, "  %s: vendor %q is now inferred from the model id.\n",
+			dotted([]string{"providers", d.Provider, "models", d.Model}), d.Vendor)
 	}
 	if s := Respelled(p.Records); s != "" {
-		fmt.Fprintf(&b, "Records only yolo reads, respelled in place: %s.\n", s)
+		fmt.Fprintf(&b, "yolo also updated its own records: %s.\n", s)
 	}
 	for _, r := range p.Records {
 		if r.State == RecordLeft {
-			fmt.Fprintf(&b, "  %s %s is left: %s.\n", r.Kind, r.Path, r.Why)
+			fmt.Fprintf(&b, "  The %s %s was not changed, because %s.\n", r.Kind, r.Path, r.Why)
 		}
 	}
 	for _, ig := range p.Ignores {

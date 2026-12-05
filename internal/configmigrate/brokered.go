@@ -206,7 +206,7 @@ func lowerUserBrokered(sources *jsonx.OrderedMap, ctx loweringContext, place fun
 			skip(path, sv, "a broker's entry must be an object")
 			continue
 		case err != nil:
-			skip(path, sv, "the shipped broker declarations could not be read ("+err.Error()+"); "+noSpellingYet)
+			skip(path, sv, "the shipped broker declarations could not be read ("+err.Error()+"). "+noSpellingYet)
 			continue
 		}
 		declaration, reason := userBrokerDeclaration(declarations, source, ctx.view())
@@ -287,7 +287,7 @@ func userBrokerDeclaration(declarations []config.ReadableBrokerDeclaration, sour
 	case len(declaring) > 1:
 		return config.ReadableBrokerDeclaration{}, "no selected pack declares the " + source + " broker, and more than one shipped pack does; add the one you use with `yolo pack add`, then run `yolo config migrate` again"
 	default:
-		return config.ReadableBrokerDeclaration{}, "no shipped pack declares a broker named " + source + ", so its [allow." + source + "] capabilities are not known here; " + noSpellingYet
+		return config.ReadableBrokerDeclaration{}, "no shipped pack declares a broker named " + source + ", so its [allow." + source + "] capabilities are not known here. " + noSpellingYet
 	}
 }
 
@@ -341,9 +341,9 @@ func userGrantKindsProblem(v any, declaration config.ReadableBrokerDeclaration) 
 		capability := declaration.KindCapabilities[brokerscope.CanonicalGrantKind(kind)]
 		switch {
 		case capability == "":
-			return describe(kind) + " is not a grant kind the " + declaration.Pack + " pack maps to a capability (it maps " + strings.Join(maps, ", ") + "); " + noSpellingYet
+			return describe(kind) + " is not a grant kind the " + declaration.Pack + " pack maps to a capability (it maps " + strings.Join(maps, ", ") + "). " + noSpellingYet
 		case pending[capability]:
-			return describe(kind) + " maps to " + capability + ", which the " + declaration.Pack + " pack has not built yet; " + noSpellingYet
+			return describe(kind) + " maps to " + capability + ", which the " + declaration.Pack + " pack has not built yet. " + noSpellingYet
 		}
 	}
 	return ""

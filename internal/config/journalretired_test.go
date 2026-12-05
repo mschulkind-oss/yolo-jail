@@ -44,11 +44,10 @@ func TestRetiredJournalKeyIsRefusedAndNamesItsReplacement(t *testing.T) {
 			"not fire beside this one)", errs)
 	}
 	for _, want := range []string{
-		"REMOVED",
+		"no longer reads this key",
 		"yolo pack add journal",       // the bridge is a pack now; migrating the value alone is not enough
 		"yolo allow journal read",     // the grant that replaced "user"/true
 		"yolo allow journal read_all", // the escalation, by the name it now has
-		"user config",                 // and the scope, which is the point of the move
 	} {
 		if !strings.Contains(hits[0], want) {
 			t.Errorf("refusal %q does not mention %q", hits[0], want)
@@ -84,7 +83,7 @@ func TestRetiredJournalKeyHasNoShapeLeftToBeWrong(t *testing.T) {
 			t.Errorf("%s: errors = %v — a removed key has no vocabulary left to be outside of",
 				body, errs)
 		}
-		if len(containing(errs, "REMOVED")) != 1 {
+		if len(containing(errs, "no longer reads this key")) != 1 {
 			t.Errorf("%s: errors = %v, want the refusal regardless of the value's shape "+
 				"(including null, which the old validator accepted silently)", body, errs)
 		}
@@ -107,7 +106,7 @@ func TestRetiredJournalKeyIsAWarningInsideAJail(t *testing.T) {
 	if len(hits) != 1 {
 		t.Fatalf("warnings = %v, want the downgraded notice", warns)
 	}
-	if !strings.Contains(hits[0], "HOST config") {
+	if !strings.Contains(hits[0], "on the host") {
 		t.Errorf("in-jail notice %q does not say where the key actually has to be removed, "+
 			"which is the only actionable thing about it", hits[0])
 	}

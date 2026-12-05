@@ -9,6 +9,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/configdoc"
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"golang.org/x/sys/unix"
 )
 
@@ -71,11 +72,11 @@ func unlockParentDirectory(parent *os.File) {
 func verifyParentDirectory(parent *os.File, parentPath string) error {
 	fdInfo, err := parent.Stat()
 	if err != nil {
-		return fmt.Errorf("stat held config parent: %w", err)
+		return fmt.Errorf("yolo could not check the folder that holds the config: %w", err)
 	}
 	pathInfo, err := os.Stat(parentPath)
 	if err != nil || !pathInfo.IsDir() || !os.SameFile(fdInfo, pathInfo) {
-		return fmt.Errorf("config parent %s changed while waiting for its lock; preserve it and retry", parentPath)
+		return fmt.Errorf("The folder %s changed while yolo waited for its lock. Keep it as it is and run the command again", parentPath)
 	}
 	return nil
 }
@@ -83,11 +84,11 @@ func verifyParentDirectory(parent *os.File, parentPath string) error {
 func applyWithOps(path string, format configdoc.Format, mutation Mutation, options ApplyOptions, ops fileOps) (*Plan, error) {
 	physical, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return nil, fmt.Errorf("resolve config target %s: %w", path, err)
+		return nil, fmt.Errorf("yolo could not find %s: %w", path, err)
 	}
 	physical, err = filepath.Abs(physical)
 	if err != nil {
-		return nil, fmt.Errorf("resolve config target %s: %w", path, err)
+		return nil, fmt.Errorf("yolo could not find %s: %w", path, err)
 	}
 	parentPath := filepath.Dir(physical)
 	parent, release, err := openLockedParentDirectory(parentPath, options.HeldParentLock)
@@ -100,25 +101,25 @@ func applyWithOps(path string, format configdoc.Format, mutation Mutation, optio
 	}
 	before, err := ops.ReadFile(physical)
 	if err != nil {
-		return nil, fmt.Errorf("read config target %s: %w", physical, err)
+		return nil, fmt.Errorf("yolo could not read %s: %w", physical, err)
 	}
 	if options.ExpectedBytes != nil && !bytes.Equal(before, options.ExpectedBytes) {
-		return nil, fmt.Errorf("config target %s changed since it was planned; reread and retry", physical)
+		return nil, fmt.Errorf("%s changed since yolo planned the edit. Run the command again", physical)
 	}
 	plan, err := PlanEdit(before, format, mutation)
 	if err != nil {
-		return nil, fmt.Errorf("plan config edit: %w", err)
+		return nil, fmt.Errorf("yolo could not plan this edit: %w", err)
 	}
 	for _, next := range options.Then {
 		more, err := PlanEdit(plan.Updated, format, next)
 		if err != nil {
-			return nil, fmt.Errorf("plan config edit: %w", err)
+			return nil, fmt.Errorf("yolo could not plan this edit: %w", err)
 		}
 		plan = joinedPlan(before, more)
 	}
 	if options.validateTarget != nil {
 		if err := options.validateTarget(physical, before, plan.Updated); err != nil {
-			return nil, fmt.Errorf("planned effective-config validation failed: %w", err)
+			return nil, fmt.Errorf("yolo wrote nothing, because the edit would leave a config that yolo refuses: %w", err)
 		}
 	}
 	if options.DryRun || plan.Noop {
@@ -126,31 +127,31 @@ func applyWithOps(path string, format configdoc.Format, mutation Mutation, optio
 	}
 	info, err := ops.Stat(physical)
 	if err != nil {
-		return nil, fmt.Errorf("stat config target %s: %w", physical, err)
+		return nil, fmt.Errorf("yolo could not check %s: %w", physical, err)
 	}
 	mode := info.Mode().Perm()
 	if err := ops.WriteAtomic(physical, plan.Updated, mode); err != nil {
-		return nil, fmt.Errorf("write config target %s: %w", physical, err)
+		return nil, fmt.Errorf("yolo could not write %s: %w", physical, err)
 	}
 	actual, readErr := ops.ReadFile(physical)
 	if readErr != nil {
-		return nil, restoreFailure(physical, before, fmt.Errorf("reread after write: %w", readErr), ops, mode)
+		return nil, restoreFailure(physical, before, fmt.Errorf("yolo could not read the file back after writing it: %w", readErr), ops, mode)
 	}
 	parsed, parseErr := configdoc.Parse(actual, format)
 	if parseErr != nil {
-		return nil, restoreFailure(physical, before, fmt.Errorf("written document failed to parse: %w", parseErr), ops, mode)
+		return nil, restoreFailure(physical, before, fmt.Errorf("the file yolo wrote does not parse: %w. This is a bug in yolo, so report it", parseErr), ops, mode)
 	}
 	if !semanticEqual(parsed.Values, plan.Expected) {
-		return nil, restoreFailure(physical, before, fmt.Errorf("written document has unexpected effective values (expected %s; got %s)", describe(plan.Expected), describe(parsed.Values)), ops, mode)
+		return nil, restoreFailure(physical, before, fmt.Errorf("the file yolo wrote does not hold the expected values (expected %s; got %s). This is a bug in yolo, so report it", describe(plan.Expected), describe(parsed.Values)), ops, mode)
 	}
 	if options.verifyTarget != nil {
 		if err := options.verifyTarget(physical, before, actual); err != nil {
-			return nil, restoreFailure(physical, before, fmt.Errorf("effective-config verification failed (before: %s; after: %s): %w", describe(before), describe(actual), err), ops, mode)
+			return nil, restoreFailure(physical, before, fmt.Errorf("the edited config failed verification (before: %s; after: %s): %w", describe(before), describe(actual), err), ops, mode)
 		}
 	}
 	if options.Verify != nil {
 		if err := options.Verify(before, actual); err != nil {
-			return nil, restoreFailure(physical, before, fmt.Errorf("effective-config verification failed (before: %s; after: %s): %w", describe(before), describe(actual), err), ops, mode)
+			return nil, restoreFailure(physical, before, fmt.Errorf("the edited config failed verification (before: %s; after: %s): %w", describe(before), describe(actual), err), ops, mode)
 		}
 	}
 	return plan, nil
@@ -181,9 +182,9 @@ func joinedPlan(before []byte, last *Plan) *Plan {
 
 func restoreFailure(path string, before []byte, cause error, ops fileOps, mode os.FileMode) error {
 	if err := ops.WriteAtomic(path, before, mode); err != nil {
-		return fmt.Errorf("%w; restoring the original bytes also failed: %v", cause, err)
+		return fmt.Errorf("%w. yolo could not put the original file back either: %v", cause, err)
 	}
-	return fmt.Errorf("%w; original bytes restored", cause)
+	return fmt.Errorf("%w. yolo put the original file back", cause)
 }
 
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
@@ -215,6 +216,9 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 func describe(v any) string {
 	if b, ok := v.([]byte); ok {
 		return strings.TrimSpace(string(b))
+	}
+	if text, err := jsonx.DumpsCompact(v); err == nil {
+		return text
 	}
 	return fmt.Sprintf("%#v", v)
 }

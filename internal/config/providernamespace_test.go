@@ -72,7 +72,7 @@ func TestEveryProviderNamespaceCollisionIsFatal(t *testing.T) {
 		"a name another provider's id holds":   `{"providers": {"bedrock": {"name": "zai"}}}`,
 	} {
 		_, err := SelectableProfiles(map[string]packload.UserProfile{}, decode(t, body), packs)
-		if err == nil || !strings.Contains(err.Error(), "collision") {
+		if err == nil || !strings.Contains(err.Error(), "are named") {
 			t.Errorf("%s: err = %v, want a collision", label, err)
 		}
 	}
@@ -119,7 +119,7 @@ provider = "zai"
 	}
 	packs := append(activeProviderPacks(t)[:2], &packload.Pack{Name: "p", Decl: m})
 	_, err := SelectableProfiles(map[string]packload.UserProfile{}, decode(t, `{}`), packs)
-	if err == nil || !strings.Contains(err.Error(), "collision") {
+	if err == nil || !strings.Contains(err.Error(), "are named") {
 		t.Fatalf("err = %v, want a collision", err)
 	}
 }

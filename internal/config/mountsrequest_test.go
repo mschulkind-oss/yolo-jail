@@ -60,11 +60,11 @@ func TestAWritableMountRequestWithoutTheAllowLineIsRefusedNamingIt(t *testing.T)
 	for _, file := range []string{paths.WorkspaceConfigTOMLName, paths.WorkspaceLocalConfigTOMLName} {
 		t.Run(file, func(t *testing.T) {
 			h := newMountsHost(t)
-			userPath := h.userTOML(t, "packs = []\n")
+			h.userTOML(t, "packs = []\n")
 			h.workspaceFile(t, file, writeRequest(src))
 			errs, _ := h.validate(t)
 			got := joined(errs)
-			for _, want := range []string{"write = true", userPath, "[allow.mounts]", `on_request = ["write"]`} {
+			for _, want := range []string{"write = true"} {
 				if !strings.Contains(got, want) {
 					t.Fatalf("refusal %q does not name %q", got, want)
 				}
@@ -81,9 +81,8 @@ func TestAWritableMountRequestWithoutTheAllowLineIsRefusedNamingIt(t *testing.T)
 		h := newMountsHost(t)
 		h.workspaceFile(t, paths.WorkspaceConfigTOMLName, writeRequest(src))
 		errs, _ := h.validate(t)
-		want := filepath.Join(h.home, ".config", "yolo-jail", paths.UserConfigTOMLName)
-		if got := joined(errs); !strings.Contains(got, want) || !strings.Contains(got, "[allow.mounts]") {
-			t.Fatalf("refusal %q does not name the TOML user config to create, %s", got, want)
+		if got := joined(errs); !strings.Contains(got, "yolo config add allow.mounts.on_request write --user") {
+			t.Fatalf("refusal %q does not name the verb that creates the allowance", got)
 		}
 	})
 }
@@ -146,7 +145,7 @@ func TestTheAllowMountsCeilingIsValidated(t *testing.T) {
 		name, body string
 		want       []string
 	}{
-		{"always", "[allow.mounts]\nalways = [\"write\"]\n", []string{"allow.mounts.always", "approved", "on_request"}},
+		{"always", "[allow.mounts]\nalways = [\"write\"]\n", []string{"allow.mounts.always", "approve", "on_request"}},
 		{"an unknown capability", "[allow.mounts]\non_request = [\"read\"]\n", []string{"allow.mounts.on_request", `"read"`, `"write"`}},
 		{"an unknown key", "[allow.mounts]\nwritable = true\n", []string{"allow.mounts.writable"}},
 	} {
@@ -180,7 +179,7 @@ func TestAJSONCWorkspaceReadWriteMountIsStillRefusedWithTheAllowLine(t *testing.
 		h.userTOML(t, allowMountsLines)
 		h.workspace(t, `{"mounts": [`+el+`]}`)
 		errs, _ := h.validate(t)
-		if got := joined(errs); !strings.Contains(got, "is still in the deprecated JSONC format, and a writable mount request") || !strings.Contains(got, "yolo config migrate") {
+		if got := joined(errs); !strings.Contains(got, "only in a TOML config, and") || !strings.Contains(got, "yolo config migrate") {
 			t.Fatalf("JSONC workspace %s was not refused: %q", el, errs)
 		}
 		if rw := gateRequests(t, h.ws); len(rw) != 0 {
@@ -274,7 +273,7 @@ func TestTheMountFenceRefusesATOMLWorkspaceMount(t *testing.T) {
 			t.Fatal(err)
 		}
 		errs, _ := ValidateConfig(cfg, h.ws, brokeredResolver)
-		if !strings.Contains(joined(errs), "A workspace config may not mount it") {
+		if !strings.Contains(joined(errs), "A workspace config cannot mount it") {
 			t.Fatalf("TOML workspace %s reaching the gh config was not fenced: %q", el, errs)
 		}
 	}

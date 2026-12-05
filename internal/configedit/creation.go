@@ -19,11 +19,11 @@ const createdConfigMode os.FileMode = 0o600
 
 func applyProspectiveTargeted(workspace string, target config.ResolvedEditTarget, mutation Mutation, options ApplyOptions) (*Plan, error) {
 	if !target.IsProspective() || !options.Target.IsProspective() || target.Format != configdoc.TOML {
-		return nil, fmt.Errorf("config target does not carry a supported prospective TOML binding")
+		return nil, fmt.Errorf("yolo cannot create this config file. This is a bug in yolo, so report it")
 	}
 	plan, err := PlanEdit(nil, configdoc.TOML, mutation)
 	if err != nil {
-		return nil, fmt.Errorf("plan prospective TOML edit: %w", err)
+		return nil, fmt.Errorf("yolo could not plan the new config file: %w", err)
 	}
 	_, _, err = validateProspectiveTarget(workspace, target, plan.Updated, true, options)
 	if err != nil {
@@ -65,7 +65,7 @@ func applyProspectiveTargeted(workspace string, target config.ResolvedEditTarget
 	leaf := filepath.Base(target.PhysicalPath)
 	temp, tempInfo, err := writeCreationTemp(parent, leaf, plan.Updated)
 	if err != nil {
-		return nil, fmt.Errorf("prepare new config target %s: %w", target.PhysicalPath, err)
+		return nil, fmt.Errorf("yolo could not prepare the new file %s: %w", target.PhysicalPath, err)
 	}
 	defer func() { _ = unix.Unlinkat(int(parent.Fd()), temp, 0) }()
 	if err := verifyHeldParent(parent, parentPath, target); err != nil {
@@ -79,17 +79,17 @@ func applyProspectiveTargeted(workspace string, target config.ResolvedEditTarget
 	}
 	if err := unix.Linkat(int(parent.Fd()), temp, int(parent.Fd()), leaf, 0); err != nil {
 		if errors.Is(err, unix.EEXIST) {
-			return nil, fmt.Errorf("config target %s appeared before publication; preserve it and rerun the edit", target.PhysicalPath)
+			return nil, fmt.Errorf("%s appeared while yolo was creating it, so yolo did not replace it. Keep that file and run the command again", target.PhysicalPath)
 		}
-		return nil, fmt.Errorf("publish new config target %s without replacement: %w", target.PhysicalPath, err)
+		return nil, fmt.Errorf("yolo could not create %s without replacing a file: %w", target.PhysicalPath, err)
 	}
 	if err := parent.Sync(); err != nil {
-		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("sync published config parent: %w", err))
+		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("yolo could not save the folder that holds the new config: %w", err))
 	}
 	publishedInfo, err := statRegularAt(parent, leaf)
 	if err != nil || !os.SameFile(tempInfo, publishedInfo) {
 		if err == nil {
-			err = fmt.Errorf("published target identity changed before verification")
+			err = fmt.Errorf("the new config file was swapped before yolo could check it")
 		}
 		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, err)
 	}
@@ -101,14 +101,14 @@ func applyProspectiveTargeted(workspace string, target config.ResolvedEditTarget
 	}
 	actualBytes, err := readOwnedRegularAt(parent, leaf, tempInfo)
 	if err != nil {
-		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("read published config for actual validation without following replacements: %w", err))
+		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("yolo could not read back the new config file: %w", err))
 	}
 	if !bytes.Equal(actualBytes, plan.Updated) {
-		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("published config bytes differ from the validated candidate"))
+		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("the new config file does not hold what yolo validated"))
 	}
 	actualTarget, err := config.NewExplicitEditTarget(workspace, target.PhysicalPath, target.Role, target.Format)
 	if err != nil {
-		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("bind published config as an actual file: %w", err))
+		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("yolo could not check the new config file: %w", err))
 	}
 	input, err := config.NewConfigReadInput(target.PhysicalPath, actualBytes)
 	if err != nil {
@@ -117,11 +117,11 @@ func applyProspectiveTargeted(workspace string, target config.ResolvedEditTarget
 	// The published file is checked against the same pre-existing problems its plan tolerated.
 	actual, err := config.ValidateExplicitEditTolerating(workspace, actualTarget, input, preexisting)
 	if err != nil {
-		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("actual published config validation failed: %w", err))
+		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("the new config file is invalid: %w", err))
 	}
 	actualSnapshot, ok := actual.SnapshotJSON()
 	if !ok || actualSnapshot != validatedSnapshot {
-		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("actual published config does not match the validated prospective graph"))
+		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("the new config file does not mean what yolo planned. This is a bug in yolo, so report it"))
 	}
 	if err := verifyHeldParent(parent, parentPath, target); err != nil {
 		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, err)
@@ -129,13 +129,13 @@ func applyProspectiveTargeted(workspace string, target config.ResolvedEditTarget
 	publishedAfter, err := statRegularAt(parent, leaf)
 	if err != nil || !os.SameFile(tempInfo, publishedAfter) {
 		if err == nil {
-			err = fmt.Errorf("published config was replaced during actual verification")
+			err = fmt.Errorf("the new config file was swapped while yolo checked it")
 		}
 		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, err)
 	}
 	if options.Verify != nil {
 		if err := options.Verify(nil, actualBytes); err != nil {
-			return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("caller verification failed: %w", err))
+			return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, fmt.Errorf("the new config failed verification: %w", err))
 		}
 	}
 	if err := verifyHeldParent(parent, parentPath, target); err != nil {
@@ -144,22 +144,22 @@ func applyProspectiveTargeted(workspace string, target config.ResolvedEditTarget
 	finalInfo, err := statRegularAt(parent, leaf)
 	if err != nil || !os.SameFile(tempInfo, finalInfo) {
 		if err == nil {
-			err = fmt.Errorf("published config was replaced after actual verification")
+			err = fmt.Errorf("the new config file was swapped after yolo checked it")
 		}
 		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, err)
 	}
 	finalBytes, err := readOwnedRegularAt(parent, leaf, tempInfo)
 	if err != nil || !bytes.Equal(finalBytes, plan.Updated) {
 		if err == nil {
-			err = fmt.Errorf("published config bytes changed after actual verification")
+			err = fmt.Errorf("the new config file changed after yolo checked it")
 		}
 		return nil, rollbackCreation(parent, parentPath, leaf, tempInfo, err)
 	}
 	if err := unix.Unlinkat(int(parent.Fd()), temp, 0); err != nil {
-		return nil, fmt.Errorf("config target %s was created and verified, but temporary sibling %s remains; inspect it before removing it: %w", target.PhysicalPath, filepath.Join(parentPath, temp), err)
+		return nil, fmt.Errorf("yolo created %s and checked it, but could not remove the temporary file %s. Inspect that file, then delete it: %w", target.PhysicalPath, filepath.Join(parentPath, temp), err)
 	}
 	if err := parent.Sync(); err != nil {
-		return nil, fmt.Errorf("config target %s was created and verified, but parent sync failed; inspect the target before retrying: %w", target.PhysicalPath, err)
+		return nil, fmt.Errorf("yolo created %s and checked it, but could not save its folder. Inspect the file before you run the command again: %w", target.PhysicalPath, err)
 	}
 	return plan, nil
 }
@@ -181,11 +181,11 @@ func validateProspectiveTarget(workspace string, target config.ResolvedEditTarge
 		}
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf("validate prospective config: %w", err)
+		return "", nil, fmt.Errorf("the new config would be invalid: %w", err)
 	}
 	snapshot, ok := result.SnapshotJSON()
 	if !ok {
-		return "", nil, fmt.Errorf("prospective validation returned no validated snapshot")
+		return "", nil, fmt.Errorf("yolo could not validate the new config. This is a bug in yolo, so report it")
 	}
 	if notify && options.OnValidated != nil {
 		options.OnValidated(result)
@@ -258,10 +258,10 @@ func readOwnedRegularAt(parent *os.File, name string, own os.FileInfo) ([]byte, 
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("published config path is not a regular file")
+		return nil, fmt.Errorf("the new config path is not a regular file")
 	}
 	if !os.SameFile(own, info) {
-		return nil, fmt.Errorf("published config path no longer names the owned inode")
+		return nil, fmt.Errorf("the new config path no longer names the file yolo created")
 	}
 	data, err := io.ReadAll(file)
 	if err != nil {
@@ -282,7 +282,7 @@ func statRegularAt(parent *os.File, name string) (os.FileInfo, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("published config path is not a regular file")
+		return nil, fmt.Errorf("the new config path is not a regular file")
 	}
 	return info, nil
 }
@@ -293,7 +293,7 @@ func rollbackCreation(parent *os.File, parentPath, leaf string, own os.FileInfo,
 	for range 16 {
 		token := make([]byte, 12)
 		if _, err := rand.Read(token); err != nil {
-			return fmt.Errorf("%w; rollback could not allocate a quarantine name: %v; inspect %s before retrying", cause, err, targetPath)
+			return fmt.Errorf("%w. yolo then could not name a temporary file to remove the new config (%v). Inspect %s before you run the command again", cause, err, targetPath)
 		}
 		quarantine := "." + leaf + ".yolo-rollback-" + hex.EncodeToString(token)
 		err := renameNoReplaceAt(fd, leaf, quarantine)
@@ -301,25 +301,25 @@ func rollbackCreation(parent *os.File, parentPath, leaf string, own os.FileInfo,
 			continue
 		}
 		if errors.Is(err, unix.ENOENT) {
-			return fmt.Errorf("%w; published target was already removed, so the destination is absent", cause)
+			return fmt.Errorf("%w. The new config file is already gone, so nothing is left behind", cause)
 		}
 		if err != nil {
-			return fmt.Errorf("%w; could not safely quarantine the published path; inspect %s and preserve it before retrying: %v", cause, targetPath, err)
+			return fmt.Errorf("%w. yolo could not safely move the new config file aside. Inspect %s and keep it before you run the command again: %v", cause, targetPath, err)
 		}
 		movedInfo, statErr := statRegularAt(parent, quarantine)
 		if statErr == nil && os.SameFile(own, movedInfo) {
 			quarantinePath := filepath.Join(parentPath, quarantine)
 			if err := unix.Unlinkat(fd, quarantine, 0); err != nil {
-				return fmt.Errorf("%w; owned published inode remains at %s after rollback cleanup failed; inspect it before retrying: %v", cause, quarantinePath, err)
+				return fmt.Errorf("%w. yolo could not delete the new config file, which is now at %s. Inspect it before you run the command again: %v", cause, quarantinePath, err)
 			}
 			_ = parent.Sync()
-			return fmt.Errorf("%w; newly created target removed and absence restored", cause)
+			return fmt.Errorf("%w. yolo removed the new config file", cause)
 		}
 		restoreErr := renameNoReplaceAt(fd, quarantine, leaf)
 		if restoreErr != nil {
-			return fmt.Errorf("%w; a replacement inode was preserved at %s because restoring it to %s would overwrite a competing entry: %v; inspect both paths before retrying", cause, filepath.Join(parentPath, quarantine), targetPath, restoreErr)
+			return fmt.Errorf("%w. yolo kept an external replacement at %s, because moving it back to %s would overwrite another file (%v). Inspect both paths before you run the command again", cause, filepath.Join(parentPath, quarantine), targetPath, restoreErr)
 		}
-		return fmt.Errorf("%w; target identity changed, so the external replacement at %s was restored and not deleted; inspect it before retrying", cause, targetPath)
+		return fmt.Errorf("%w. Something else replaced the new file, so yolo put that external replacement back at %s and did not delete it. Inspect it before you run the command again", cause, targetPath)
 	}
-	return fmt.Errorf("%w; rollback quarantine names were occupied; inspect %s before retrying", cause, targetPath)
+	return fmt.Errorf("%w. yolo could not name a temporary file to remove the new config. Inspect %s before you run the command again", cause, targetPath)
 }

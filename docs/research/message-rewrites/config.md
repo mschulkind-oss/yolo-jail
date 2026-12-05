@@ -1062,6 +1062,17 @@ The provider files hold many pack-author errors. The ones below reach a user thr
 - **After:** `<path>: give a provider name, such as "anthropic" or "anthropic/opus", or a list of them.`
 - **Why:** 6 ("native selector") and the happy-path rule. An example tells the user what to write. The example values are placeholders: a reviewer should replace them with real provider names from the shipped packs.
 
+## Sweep outcome
+
+The config sweep applied every entry and pattern above to its sites, in the moved style. Entries left unchanged, and why:
+
+- **Call-broker disclosure lines** (`callbroker.go`): the approval record stores these lines as text and compares them, so rewording them would ask every approved declaration again. Only the print-only header changed.
+- **Grant-shape reasons and pack-author errors:** a pack author or a yolo developer reads these, and tests pin them, so they stay.
+- **Internal edit-validation guards** (the "cannot locate" errors, receipt and graph errors): only a yolo bug reaches them, so the stop names yolo's bug rather than a user step.
+- **Gitignore note, "Pack records that could not move", the `derived.go` grep/find block messages:** this audit judged them fine.
+- **`describe()` in `configedit/apply.go`:** still echoes a value as compact JSON, not TOML. This is a known gap.
+- **Paths:** messages still print the full user-config path (`paths.UserConfigDisplayPath()`) where many tests pin it, not `~`.
+
 ## Wrong today
 
 - `internal/config/validate.go:243`: the repo_path warning says yolo finds the repo "from the flake bundle its install shipped (or YOLO_REPO_ROOT)". `YOLO_REPO_ROOT` is refused now: `internal/reporoot/reporoot.go:86` errors with "YOLO_REPO_ROOT=%s no longer selects a launch source". Drop the parenthetical. *Fixed in `90b74519d`.*

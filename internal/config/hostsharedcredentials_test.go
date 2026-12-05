@@ -73,7 +73,7 @@ func TestValidateHostSharedCredentialsWorkspaceScopeRefusedNamingFlag(t *testing
 	errs, _ := ValidateConfig(decode(t, body), ws, nil)
 	var matched string
 	for _, e := range errs {
-		if strings.HasPrefix(e, "config.host_shared_credentials: user-scope only") {
+		if strings.HasPrefix(e, "config.host_shared_credentials: only your own config can set this") {
 			matched = e
 			break
 		}

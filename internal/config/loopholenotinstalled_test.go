@@ -47,10 +47,9 @@ func TestWorkspaceEnableOfUninstalledLoopholeNamesThePackRoute(t *testing.T) {
 	}
 	msg := hits[0]
 	for _, want := range []string{
-		"`yolo pack add <pack>`", // the route that actually installs a pack loophole
-		"user-scope",             // ...and the fact this file cannot take it
-		"SHIPS IN A PACK",        // the condition under which that route is the one
-		userConfigHintPath,       // where both halves have to be written
+		"yolo pack add <pack>",          // the route that actually installs a pack loophole
+		"cannot install a host service", // ...and the fact this file cannot take it
+		userConfigHintPath,              // where the inline form has to be written
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the refusal must mention %q, so a reader can act on it:\n%s", want, msg)
@@ -60,7 +59,7 @@ func TestWorkspaceEnableOfUninstalledLoopholeNamesThePackRoute(t *testing.T) {
 	// installed a hand-written daemon under a name yolo answers to. It may still
 	// appear as the SECOND branch ("if it ships in no pack"), so this asserts the
 	// pack route is named FIRST rather than that the inline route is gone.
-	if pack, inline := strings.Index(msg, `"packs"`), strings.Index(msg, "host daemon argv"); inline >= 0 && pack > inline {
+	if pack, inline := strings.Index(msg, "yolo pack add"), strings.Index(msg, ".command in"); inline >= 0 && pack > inline {
 		t.Errorf("the inline-command remedy precedes the pack remedy; a pack-shipped "+
 			"loophole is the common case and must be answered first:\n%s", msg)
 	}
@@ -76,11 +75,11 @@ func TestUserEnableOfUninstalledLoopholeCarriesTheSameRemedy(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("a user config may install, so this must not refuse the launch: %v", errs)
 	}
-	hits := containing(warns, "config.loopholes.journal", "no loophole named")
+	hits := containing(warns, "config.loopholes.journal", "no host service named")
 	if len(hits) != 1 {
 		t.Fatalf("want exactly one unknown-name warning, got %v", warns)
 	}
-	if !strings.Contains(hits[0], "`yolo pack add <pack>`") {
+	if !strings.Contains(hits[0], "yolo pack add <pack>") {
 		t.Errorf("the warning must name the pack route — otherwise a user who selected no "+
 			"pack is told only that their entry does nothing:\n%s", hits[0])
 	}
@@ -128,7 +127,7 @@ func TestRetiredLoopholeNameIsAnsweredWithItsReplacement(t *testing.T) {
 				t.Fatalf("want exactly one message about the retired name, got errs=%v warns=%v", errs, warns)
 			}
 			msg := hits[0]
-			for _, want := range []string{"RETIRED", "'audio'", "`yolo pack add audio`"} {
+			for _, want := range []string{"renamed", "'audio'", "yolo pack add audio"} {
 				if !strings.Contains(msg, want) {
 					t.Errorf("a retired loophole name must be answered with its replacement "+
 						"(missing %q):\n%s", want, msg)

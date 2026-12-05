@@ -136,7 +136,7 @@ func TestReadableLegacyBranchProjectionNamesOnlyUnrepresentableRepository(t *tes
 	if len(projection.Raw) != 1 || projection.Raw[0] != first || len(projection.Concrete) != 2 {
 		t.Fatalf("projection lost its legacy or concrete semantics: %#v", projection)
 	}
-	if len(projection.Differences) != 1 || !strings.Contains(projection.Differences[0], second.String()) || strings.Contains(projection.Differences[0], first.String()) || !strings.Contains(projection.Differences[0], "rather than write") {
+	if len(projection.Differences) != 1 || !strings.Contains(projection.Differences[0], second.String()) || strings.Contains(projection.Differences[0], first.String()) || !strings.Contains(projection.Differences[0], "Keep the old file") {
 		t.Fatalf("migration difference did not isolate the widened repository: %#v", projection.Differences)
 	}
 }

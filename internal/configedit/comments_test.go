@@ -243,7 +243,7 @@ func TestConfigEditApplyCommentedSetIsAtomicAndVerifies(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = Apply(path, configdoc.JSONC, Mutation{Action: Set, Path: []configdoc.Step{{Key: "nested"}}, Value: map[string]any{"value": 2}}, ApplyOptions{Verify: func([]byte, []byte) error { return errors.New("deliberate rollback") }})
-	if err == nil || !strings.Contains(err.Error(), "original bytes restored") {
+	if err == nil || !strings.Contains(err.Error(), "put the original file back") {
 		t.Fatalf("verification failure did not restore: %v", err)
 	}
 	restored, err := os.ReadFile(path)

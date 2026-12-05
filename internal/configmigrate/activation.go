@@ -185,18 +185,18 @@ func activationNextSteps(diffs []Difference, loopholePacks map[string]string) []
 		case field == "enabled" && d.After == "true" && offSwitch:
 			// An off-switch loophole runs whenever its pack is selected (LC-D3), so the old file
 			// keeps it off with a switch, and no "enabled": true runs it.
-			diffs[i].Next = "the converted config runs " + name + " because its pack is selected, and the old one keeps it off; write `off = true` under [allow." + pack +
-				"] in the TOML user config to keep it off, or remove the `\"enabled\": false` that keeps it off in the old file to let it run, then run `yolo config migrate` again"
+			diffs[i].Next = "The converted config would run " + name + ", because its pack is selected, but the old config keeps it off. To keep it off, write `off = true` under [allow." + pack +
+				"] in your TOML user config. To let it run, remove the `\"enabled\": false` that keeps it off from the old file. Then run `yolo config migrate` again."
 		case field == "enabled" && d.After == "true":
-			diffs[i].Next = "the converted config runs " + name + " because its pack is selected, and the old one does not; add \"enabled\": true under loopholes." + name +
-				" in the old file to keep it running, or remove \"" + name + "\" from packs to keep it off, then run `yolo config migrate` again"
+			diffs[i].Next = "The converted config would run " + name + ", because its pack is selected, but the old config does not. To run it in the old config too, add \"enabled\": true under loopholes." + name +
+				" in the old file. To keep it off, remove \"" + name + "\" from packs. Then run `yolo config migrate` again."
 		case field == "enabled":
-			diffs[i].Next = "the converted config does not run " + name + ", and the old one does; a TOML config runs a loophole when its pack is selected, so add the pack " +
-				"(`yolo pack add " + pack + "`) to the old file's packs, or keep the old file (this yolo keeps reading it), then run `yolo config migrate` again"
+			diffs[i].Next = "The converted config would not run " + name + ", but the old config does. A TOML config runs it when its pack is selected. To run it, add the pack to the old file's packs with `yolo pack add " + pack +
+				"`, then run `yolo config migrate` again. Or leave the old files, because yolo still reads them."
 		case field == "settings":
 			// Never advise "enabled": true: the line may be the user's off, and true turns it on.
-			diffs[i].Next = "the converted config would hand " + name + " different settings than the old one does; delete the settings under loopholes." + name +
-				" in the old file that the conversion cannot keep (or keep the old file; this yolo keeps reading it), then run `yolo config migrate` again"
+			diffs[i].Next = "The converted config would give " + name + " different settings than the old config does. Delete the settings under loopholes." + name +
+				" in the old file that the conversion cannot keep, then run `yolo config migrate` again. Or leave the old files, because yolo still reads them."
 		}
 	}
 	return diffs

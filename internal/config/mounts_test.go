@@ -212,13 +212,13 @@ func TestAReadWriteMountInTheWorkspaceConfigIsRefused(t *testing.T) {
 			got := joined(errs)
 			// RC-D24 made a writable request TOML-only, so the refusal's first step is the
 			// conversion, and moving the entry to the user config stays the other one.
-			for _, want := range []string{" is still in the deprecated JSONC format",
+			for _, want := range []string{" is still JSONC",
 				"`yolo config migrate` (preview with `yolo config migrate --dry-run`)", paths.UserConfigDisplayPath()} {
 				if !strings.Contains(got, want) {
 					t.Fatalf("a read-write mount in %s was not refused convert-first (lacks %q): %q", file, want, errs)
 				}
 			}
-			if !strings.Contains(got, file+" is still") {
+			if !strings.Contains(got, file+" is still JSONC") {
 				t.Fatalf("the refusal does not name %s: %q", file, errs)
 			}
 		})
@@ -467,7 +467,7 @@ func TestTheMountFenceJudgesAnObjectElement(t *testing.T) {
 		t.Fatal(err)
 	}
 	errs, _ := ValidateConfig(cfg, h.ws, brokeredResolver)
-	if got := joined(errs); !strings.Contains(got, "A workspace config may not mount it") {
+	if got := joined(errs); !strings.Contains(got, "A workspace config cannot mount it") {
 		t.Fatalf("the fence skipped a workspace object element: %q", errs)
 	}
 }

@@ -185,7 +185,7 @@ func FuzzWorkspacePacks(f *testing.F) {
 			validateWorkspacePacksPolicy(eff, "", &errs, &editValidationContext{rawWorkspace: w})
 			refused := false
 			for _, e := range errs {
-				if strings.Contains(e, "user-scope only") {
+				if strings.Contains(e, "only your own config can") {
 					refused = true
 				}
 			}

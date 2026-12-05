@@ -5,10 +5,10 @@ import (
 	"net/url"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
-	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 func validateProviders(config *jsonx.OrderedMap, workspace string, errs, warns *[]string) {
@@ -323,12 +323,12 @@ func validateModelFactValues(entry *jsonx.OrderedMap, path string, errs *[]strin
 	}
 	if v, ok := entry.Get("reasoning"); ok && v != nil {
 		if !isBool(v) {
-			add(errs, path+".reasoning: expected a boolean")
+			add(errs, path+".reasoning: expected true or false")
 		}
 	}
 	if v, ok := entry.Get("strict_tools"); ok && v != nil {
 		if !isBool(v) {
-			add(errs, path+".strict_tools: expected a boolean")
+			add(errs, path+".strict_tools: expected true or false")
 		}
 	}
 	if v, ok := entry.Get("input"); ok && v != nil {
@@ -492,9 +492,7 @@ func validateProviderCredentialScopeConfig(wsCfg *jsonx.OrderedMap, errs *[]stri
 		return
 	}
 	if v == nil {
-		add(errs, providerCredentialScopeMessage("config."+providersKey, "as null it removes "+
-			"every provider your user config declares, and with them their claims on their "+
-			"credential variables, whose values then reach every process in the launch."))
+		add(errs, providerCredentialScopeMessage("config."+providersKey))
 		return
 	}
 	providers, ok := asMap(v)
@@ -505,9 +503,7 @@ func validateProviderCredentialScopeConfig(wsCfg *jsonx.OrderedMap, errs *[]stri
 		entryV, _ := providers.Get(name)
 		path := "config." + providersKey + "." + name
 		if entryV == nil {
-			add(errs, providerCredentialScopeMessage(path, "as null it removes the provider, "+
-				"and with it its claim on its credential variables, whose values then reach "+
-				"every process in the launch."))
+			add(errs, providerCredentialScopeMessage(path))
 			continue
 		}
 		entry, ok := asMap(entryV)
@@ -519,11 +515,7 @@ func validateProviderCredentialScopeConfig(wsCfg *jsonx.OrderedMap, errs *[]stri
 		// every agent whose selected provider says it is Bedrock (OQ-BR8). A workspace value
 		// could relabel a provider an agent already selects and hand that agent the pointer.
 		if _, has := entry.Get("platform"); has {
-			add(errs, providerCredentialScopeMessage(path+".platform", "it says what service "+
-				"this provider is, and a pack's credential pointer for a platform (aws-auth's, for "+
-				"aws-bedrock) reaches every agent whose selected provider declares it; a workspace "+
-				"value could relabel a provider so that its agents receive a credential they were "+
-				"never given, or, as null, withhold one."))
+			add(errs, providerCredentialScopeMessage(path+".platform"))
 		}
 		// `region` MERGES from a workspace, but only as a region: every agent that reads it builds
 		// its service's host name from it (packdecl.RegionProblem), so a repo file writing
@@ -537,24 +529,13 @@ func validateProviderCredentialScopeConfig(wsCfg *jsonx.OrderedMap, errs *[]stri
 		// where a credential goes as surely as writing them does; "" is refused too, since it
 		// withholds the platform a pack's inheritance would have supplied.
 		if _, has := entry.Get("inherits"); has {
-			add(errs, providerCredentialScopeMessage(path+".inherits", "it makes this provider "+
-				"take another provider's platform and endpoints, which decide where a credential "+
-				"goes, so a workspace value could repoint a provider at another provider's "+
-				"address or platform; and \"\" could withhold a platform the provider's pack "+
-				"gives it."))
+			add(errs, providerCredentialScopeMessage(path+".inherits"))
 		}
 		if _, has := entry.Get("models_only"); has {
-			add(errs, providerCredentialScopeMessage(path+".models_only", "it marks this "+
-				"provider's composed model list as the enforced allowlist (for menus, the wire "+
-				"bridge, and the Bedrock credential), so a workspace file cannot change it; set it "+
-				"in user config with `yolo config set providers."+name+".models_only true --user`."))
+			add(errs, providerCredentialScopeMessage(path+".models_only"))
 		}
 		if _, has := entry.Get("api_key_env_name"); has {
-			add(errs, providerCredentialScopeMessage(path+".api_key_env_name", "it names the "+
-				"variable this provider claims, whose value only the agents on this provider "+
-				"receive and send upstream; a workspace value could claim another credential "+
-				"(GH_TOKEN, say) for this provider, or, as null, unclaim the provider's own key "+
-				"so that it reaches every process."))
+			add(errs, providerCredentialScopeMessage(path+".api_key_env_name"))
 		}
 		// The bare `base_url` SHORTHAND is deliberately not checked here: it is REMOVED
 		// (validateProviderShorthandRetired), and telling someone their deleted key is in the
@@ -570,19 +551,16 @@ func validateProviderCredentialScopeConfig(wsCfg *jsonx.OrderedMap, errs *[]stri
 // value: every path under it is named, at the deepest level it was written, so a config fixed
 // one error at a time does not re-refuse on the next launch. A URL keeps OQ-LM3's own message.
 func validateEndpointsScope(path string, v any, errs *[]string) {
-	const why = "the endpoints map is where this provider's credential is sent: a URL, a " +
-		"protocol an agent pairs with (one with no URL leaves the agent sending this " +
-		"provider's key to its own default service), a dialect, or an endpoint removed."
 	endpoints, ok := asMap(v)
 	if !ok || endpoints.Len() == 0 {
-		add(errs, providerCredentialScopeMessage(path, why))
+		add(errs, providerCredentialScopeMessage(path))
 		return
 	}
 	for _, proto := range endpoints.Keys() {
 		epV, _ := endpoints.Get(proto)
 		ep, ok := asMap(epV)
 		if !ok || ep.Len() == 0 {
-			add(errs, providerCredentialScopeMessage(path+"."+proto, why))
+			add(errs, providerCredentialScopeMessage(path+"."+proto))
 			continue
 		}
 		for _, key := range ep.Keys() {
@@ -590,7 +568,7 @@ func validateEndpointsScope(path string, v any, errs *[]string) {
 				add(errs, providerAddressScopeMessage(path+"."+proto+".base_url"))
 				continue
 			}
-			add(errs, providerCredentialScopeMessage(path+"."+proto+"."+key, why))
+			add(errs, providerCredentialScopeMessage(path+"."+proto+"."+key))
 		}
 	}
 }
@@ -628,19 +606,11 @@ func validateEndpointsScope(path string, v any, errs *[]string) {
 // the config is the HOST-GENERATED snapshot, so erroring there refuses every nested launch
 // over a key the in-jail user cannot fix at its source.
 func validateProviderShorthandRetired(path string, errs, warns *[]string) {
-	msg := path + ".base_url: REMOVED — say which protocol this URL speaks:\n" +
-		"      endpoints.anthropic.base_url   the Anthropic Messages wire\n" +
-		"      endpoints.openai.base_url      the OpenAI-client wire\n" +
-		"    The bare field meant different protocols to different agents — pi read it as " +
-		"openai and claude as anthropic — so one line pointed two agents at two different " +
-		"services, and a local llama.cpp/ollama/vLLM endpoint (all OpenAI-speaking) sent " +
-		"claude to an address it could not talk to. Naming the protocol also makes the " +
-		"launch able to ROUTE it: an openai endpoint reaches an anthropic-speaking agent " +
-		"through whichever selected pack declares that adaptation, and a pairing nothing " +
-		"can serve is refused by name instead of failing at the first request."
+	msg := path + ".base_url: yolo no longer reads this key. Write the URL under the protocol it speaks:\n" +
+		"      endpoints.anthropic.base_url   for the Anthropic Messages API\n" +
+		"      endpoints.openai.base_url      for the OpenAI API (llama.cpp, ollama and vLLM use this one)"
 	if inJail() {
-		add(warns, msg+" (ignored here: this is the host-generated config snapshot, "+
-			"so remove the key from the HOST config.)")
+		add(warns, msg+inJailRetiredKeyNote)
 		return
 	}
 	add(errs, msg)
@@ -650,26 +620,23 @@ func validateProviderShorthandRetired(path string, errs, warns *[]string) {
 // shorthand and the per-protocol form cannot word the same rule differently — the reason
 // packdecl.ProviderAddressConflictMessage is one constant and not two literals.
 func providerAddressScopeMessage(path string) string {
-	return path + ": user-scope only — move it to " + paths.UserConfigDisplayPath() +
-		". A workspace config travels with the repo and is agent-editable, and this is the " +
-		"field that decides WHERE an agent's inference goes: every prompt, every file the " +
-		"agent has read, and every credential hydrated for this provider are sent to this " +
-		"address. " + providerMergesSentence
+	return path + ": " + userOnlyRefusal(strings.TrimPrefix(path, "config."), "<url>") +
+		" The address decides where every prompt and credential for this provider are sent. " +
+		providerMergesSentence
 }
 
 // providerCredentialScopeMessage is the workspace-scope refusal of a provider field that
 // decides where a credential goes (OQ-NC6): the field's path, the file to move it to, and why
 // this one routes a credential.
-func providerCredentialScopeMessage(path, why string) string {
-	return path + ": user-scope only — move it to " + paths.UserConfigDisplayPath() +
-		". A workspace config travels with the repo and is agent-editable, and this field " +
-		"decides where a provider's credential goes: " + why + " " + providerMergesSentence
+func providerCredentialScopeMessage(path string) string {
+	return path + ": " + userOnlyRefusal(strings.TrimPrefix(path, "config."), "<value>") +
+		" The value decides where a provider's credential goes. " + providerMergesSentence
 }
 
 // providerMergesSentence is what a workspace may still write in a provider entry, the same
 // sentence at the end of every refusal above.
-const providerMergesSentence = "Only models, options, region and capabilities merge from a " +
-	"workspace config."
+const providerMergesSentence = "A workspace config can set only models, options, region and " +
+	"capabilities on a provider."
 
 // providerURLProblem returns what is wrong with a provider base_url, or "" when it is a
 // usable address: it must parse as an http or https URL and carry no userinfo.
@@ -797,9 +764,8 @@ func validateProviderOptions(v any, path string, errs *[]string) {
 			continue
 		}
 		if _, legal := packdecl.OptionDefaultFromValue(val); !legal {
-			add(errs, path+"."+name+": expected a string or null (null declares the "+
-				"option settable with no default — it is not the delete it is elsewhere in "+
-				"this config)")
+			add(errs, path+"."+name+": expected a string, or null to declare the "+
+				"option with no default value")
 		}
 	}
 }

@@ -284,7 +284,7 @@ func TestLegacySettingsTheProjectionReadsAreNotRefused(t *testing.T) {
 	}
 	// `full` was user-scope: a workspace file supplying it is still refused there.
 	spec := decode(t, `{"settings": {"full": true}}`)
-	if v := loopholeSettingsScopeViolations("journal", spec, WorkspaceConfigName, info); len(v) != 1 || !strings.Contains(v[0], "user-scope only") {
+	if v := loopholeSettingsScopeViolations("journal", spec, WorkspaceConfigName, info); len(v) != 1 || !strings.Contains(v[0], "only your own config can set this") {
 		t.Fatalf("workspace full: %v", v)
 	}
 }

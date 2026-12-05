@@ -156,7 +156,7 @@ func TestTOMLCallRootsRefusesRawBrokeredUserAndOutside(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, _, err := LoadReadableConfigWithSources(ws, true, func(string) {})
-		if err == nil || !strings.Contains(err.Error(), "workspace-only") {
+		if err == nil || !strings.Contains(err.Error(), "config.call_roots: only a") {
 			t.Fatalf("error=%v", err)
 		}
 	})
@@ -170,7 +170,7 @@ func TestTOMLCallRootsRefusesRawBrokeredUserAndOutside(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, _, err := LoadReadableConfigWithSources(ws, true, func(string) {})
-		if err == nil || !strings.Contains(err.Error(), "workspace-only") {
+		if err == nil || !strings.Contains(err.Error(), "config.call_roots: only a") {
 			t.Fatalf("error=%v", err)
 		}
 	})

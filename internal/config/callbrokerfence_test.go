@@ -43,7 +43,7 @@ func TestValidateConfigFencesSelectedCallBrokerCredentialPathWithoutLegacyBroker
 	}
 	errs, _ := ValidateConfig(configuration, workspace, resolver)
 	joined := strings.Join(errs, "\n")
-	if !strings.Contains(joined, "A workspace config may not mount it") || !strings.Contains(joined, "tasks") {
+	if !strings.Contains(joined, "A workspace config cannot mount it") || !strings.Contains(joined, "tasks") {
 		t.Fatalf("workspace credential mount was not refused: %v", errs)
 	}
 }
@@ -85,7 +85,7 @@ func TestValidateConfigFencesSelectedCallBrokerStateDirectory(t *testing.T) {
 	}
 	errs, _ := ValidateConfig(configuration, workspace, resolver)
 	joined := strings.Join(errs, "\n")
-	if !strings.Contains(joined, "A workspace config may not mount it") || !strings.Contains(joined, "local-tasks-broker") {
+	if !strings.Contains(joined, "A workspace config cannot mount it") || !strings.Contains(joined, "local-tasks-broker") {
 		t.Fatalf("read-only mount into selected call-broker state was not fenced: %v", errs)
 	}
 }

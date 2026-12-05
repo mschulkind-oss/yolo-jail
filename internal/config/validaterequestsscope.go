@@ -24,8 +24,7 @@ func validateRequestsUserScope(cfg *jsonx.OrderedMap, errs *[]string) {
 		return
 	}
 	userFile, _ := UserConfigFile()
-	add(errs, "config.requests: a project's key, not the user config's — it asks you for access "+
-		"at launch, and your config answers with `allow`. Remove it from "+userFile+", and in the "+
-		"project that needs it run `yolo request <source> <capability> [values]` (for example "+
-		"`yolo request git push main`), which writes it to that project's file.")
+	add(errs, "config.requests: only a project's config holds requests. Remove it from "+userFile+
+		", and run this in the project that needs it (for example, `yolo request git push main`):\n"+
+		"    yolo request <source> <capability> [values]")
 }

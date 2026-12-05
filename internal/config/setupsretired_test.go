@@ -48,7 +48,7 @@ func TestRemovedSpellingsRefuseNamingTheirSetup(t *testing.T) {
 			if got == "" {
 				t.Fatalf("%s = %q was not refused on the host: %q", tc.key, tc.value, errs)
 			}
-			for _, want := range append(tc.want, "REMOVED", "yolo config unset "+tc.key+" --user") {
+			for _, want := range append(tc.want, "no longer reads this key", "yolo config unset "+tc.key+" --user") {
 				if !strings.Contains(got, want) {
 					t.Errorf("the refusal does not say %q:\n%s", want, got)
 				}
@@ -85,7 +85,7 @@ func TestARemovedSpellingWarnsInsideAJail(t *testing.T) {
 		t.Errorf("in a jail a removed key was an error: %q", errs)
 	}
 	for _, key := range []string{"confinement", "macos_user_mode"} {
-		if w := lineFor(warns, key); !strings.Contains(w, "remove the key from the HOST config") {
+		if w := lineFor(warns, key); !strings.Contains(w, "config on the host") {
 			t.Errorf("in a jail %s did not warn naming the host config: %q", key, warns)
 		}
 	}

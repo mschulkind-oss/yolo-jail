@@ -185,8 +185,8 @@ func TestAWorkspaceOffSwitchIsDisclosedAsOff(t *testing.T) {
 	for _, c := range []struct {
 		name, ws, want string
 	}{
-		{"false", `{"loopholes": {"aws-auth": {"enabled": false}}}`, "keeps the loophole 'aws-auth' off for jails launched from this workspace"},
-		{"true", `{"loopholes": {"aws-auth": {"enabled": true}}}`, "cannot turn the loophole 'aws-auth' on"},
+		{"false", `{"loopholes": {"aws-auth": {"enabled": false}}}`, "keeps 'aws-auth' off for jails launched from this workspace"},
+		{"true", `{"loopholes": {"aws-auth": {"enabled": true}}}`, "has no effect"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, userCfg, ws := workspaceFileHome(t, "app")
@@ -198,7 +198,7 @@ func TestAWorkspaceOffSwitchIsDisclosedAsOff(t *testing.T) {
 			}
 			_, warns := ValidateConfig(cfg, ws, resolver)
 			all := strings.Join(warns, "\n")
-			if !strings.Contains(all, c.want) || strings.Contains(all, "switches nothing") || strings.Contains(all, "yolo request aws-auth") {
+			if !strings.Contains(all, c.want) || strings.Contains(all, "does nothing") || strings.Contains(all, "yolo request aws-auth") {
 				t.Errorf("want %q and no switches-nothing line, got:\n%s", c.want, all)
 			}
 		})

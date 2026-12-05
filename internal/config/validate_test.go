@@ -53,8 +53,8 @@ func TestValidateCacheRelocationsBadSubdirs(t *testing.T) {
 	target := filepath.Join(parent, "hf")
 	for _, key := range []string{"../etc", "a/b", ".", "..", ""} {
 		errs := validateCache(t, ws, `{"`+key+`": "`+target+`"}`)
-		if len(errs) != 1 || !strings.Contains(errs[0], "invalid subdir") {
-			t.Errorf("subdir %q: errors = %v, want one 'invalid subdir'", key, errs)
+		if len(errs) != 1 || !strings.Contains(errs[0], "invalid cache folder name") {
+			t.Errorf("subdir %q: errors = %v, want one 'invalid cache folder name'", key, errs)
 		}
 	}
 }
@@ -73,17 +73,17 @@ func TestValidateCacheRelocationsTargetRules(t *testing.T) {
 		want string
 	}{
 		{"relative target", `{"huggingface": "data/hf"}`, "must be an absolute path"},
-		{"non-string target", `{"huggingface": 7}`, "expected an absolute host path string"},
-		{"not an object", `["huggingface"]`, "expected an object mapping"},
+		{"non-string target", `{"huggingface": 7}`, "expected an absolute host path, written as a string"},
+		{"not an object", `["huggingface"]`, "expected a table that maps"},
 		{
 			"duplicate targets",
 			`{"huggingface": "` + hf + `", "uv": "` + hf + `/"}`,
-			"is already relocated from subdir",
+			"is already used by the cache folder",
 		},
 		{
 			"missing target parent",
 			`{"huggingface": "` + filepath.Join(ws, "typo", "hf") + `"}`,
-			"parent directory of the target does not exist",
+			"the folder that holds the target does not exist",
 		},
 	}
 	for _, tc := range cases {
@@ -121,7 +121,7 @@ func TestValidateCacheRelocationsRejectsWorkspaceScope(t *testing.T) {
 	if len(errs) != 1 {
 		t.Fatalf("errors = %v, want exactly one", errs)
 	}
-	for _, want := range []string{"user-scope only", paths.UserConfigDisplayPath()} {
+	for _, want := range []string{"only your own config can set this", paths.UserConfigDisplayPath()} {
 		if !strings.Contains(errs[0], want) {
 			t.Errorf("error %q does not name %q", errs[0], want)
 		}
@@ -135,8 +135,8 @@ func TestValidateCacheRelocationsWorkspaceLocalScopeAlsoRejected(t *testing.T) {
 		`{"cache_relocations": {"huggingface": "`+target+`"}}`)
 
 	errs := validateCache(t, ws, `{"huggingface": "`+target+`"}`)
-	if len(errs) != 1 || !strings.Contains(errs[0], "user-scope only") {
-		t.Errorf("errors = %v, want one 'user-scope only'", errs)
+	if len(errs) != 1 || !strings.Contains(errs[0], "only your own config can set this") {
+		t.Errorf("errors = %v, want one 'only your own config can set this'", errs)
 	}
 }
 
@@ -156,7 +156,7 @@ func TestValidateCacheRelocationsSkipsTargetParentInJail(t *testing.T) {
 	body := `{"huggingface": "` + hostOnly + `"}`
 
 	if errs := validateCache(t, ws, body); len(errs) != 1 ||
-		!strings.Contains(errs[0], "parent directory of the target does not exist") {
+		!strings.Contains(errs[0], "the folder that holds the target does not exist") {
 		t.Fatalf("host: errors = %v, want the missing-parent error (typo protection)", errs)
 	}
 
@@ -336,7 +336,7 @@ func TestValidateAgentsIsAWarningInJail(t *testing.T) {
 		t.Fatalf("want exactly one config.agents warning in a jail, got %d: %v",
 			len(warns), warns)
 	}
-	if !strings.Contains(warns[0], "REMOVED") || !strings.Contains(warns[0], "HOST") {
+	if !strings.Contains(warns[0], "no longer reads this key") || !strings.Contains(warns[0], "on the host") {
 		t.Errorf("the in-jail warning must say the key is removed AND that the fix is on "+
 			"the host (the snapshot is generated, not authored): %q", warns[0])
 	}
@@ -351,7 +351,7 @@ func TestValidateAgentsRetirementMessageNamesPacks(t *testing.T) {
 	errs := agentsErrs(t, `["claude"]`)
 	var retirement string
 	for _, e := range errs {
-		if strings.Contains(e, "REMOVED") {
+		if strings.Contains(e, "no longer reads this key") {
 			retirement = e
 		}
 	}
@@ -603,7 +603,7 @@ func TestValidateProviderModelObjects(t *testing.T) {
 		{`{"kilo": {"every_model": {"context": "big"}}}`, "providers.kilo"},
 		{`{"kilo": {"models": {"default": {"id": ""}}}}`, ".models.default.id: expected a non-empty string"},
 		{`{"kilo": {"models": {"default": {"id": "m", "foo": 1}}}}`, ".models.default.foo: unknown key"},
-		{`{"kilo": {"models": {"default": {"id": "m", "reasoning": "true"}}}}`, ".models.default.reasoning: expected a boolean"},
+		{`{"kilo": {"models": {"default": {"id": "m", "reasoning": "true"}}}}`, ".models.default.reasoning: expected true or false"},
 		{`{"kilo": {"models": {"default": {"id": "m", "input": "text"}}}}`, ".models.default.input: expected an array"},
 		{`{"kilo": {"models": {"default": {"id": "m", "input": ["audio"]}}}}`, ".models.default.input: expected \"text\" or \"image\""},
 		{`{"kilo": {"models": {"default": {"id": "m", "cost": {"input": 1}}}}}`, ".models.default.cost.output: required"},
@@ -804,7 +804,7 @@ func TestValidateProvidersShorthandIsRemoved(t *testing.T) {
 		if len(errs) != 1 {
 			t.Fatalf("want exactly one message for a removed key, got: %v", errs)
 		}
-		if !strings.Contains(errs[0], "REMOVED") {
+		if !strings.Contains(errs[0], "no longer reads this key") {
 			t.Errorf("the refusal must say the key is removed: %s", errs[0])
 		}
 		for _, want := range []string{
@@ -838,7 +838,7 @@ func TestTheRemovedShorthandIsNotAlsoAScopeError(t *testing.T) {
 			provErrs = append(provErrs, e)
 		}
 	}
-	if len(provErrs) != 1 || !strings.Contains(provErrs[0], "REMOVED") {
+	if len(provErrs) != 1 || !strings.Contains(provErrs[0], "no longer reads this key") {
 		t.Errorf("a removed key in a workspace config earns ONE message, the removal: %v", provErrs)
 	}
 }
@@ -892,10 +892,10 @@ func TestValidateProvidersOptionsRefusesANonScalarValue(t *testing.T) {
 			t.Errorf("%s: a non-scalar option value must be refused, got %v", name, errs)
 			continue
 		}
-		if !strings.Contains(found, "expected a string or null") {
+		if !strings.Contains(found, "expected a string, or null") {
 			t.Errorf("%s: the refusal should say what a value may be, got %q", name, found)
 		}
-		if !strings.Contains(found, "not the delete") {
+		if !strings.Contains(found, "no default value") {
 			t.Errorf("%s: the refusal should correct the null reading a reader will assume, got %q", name, found)
 		}
 	}
@@ -938,7 +938,7 @@ func TestValidateProvidersAPIKeyEnvIsAnOrdinaryUnknownKey(t *testing.T) {
 	}
 	// The distinguishing assertion: no rename machinery is left behind. If someone
 	// reinstates a by-name message, this is the test that says the ruling was reversed.
-	if strings.Contains(errs[0], "RENAMED") {
+	if strings.Contains(errs[0], "now calls this key") {
 		t.Errorf("the by-name rename message was removed on purpose: %v", errs)
 	}
 	if len(warns) != 0 {
@@ -1010,7 +1010,7 @@ func TestValidateAgentProfilesRetiredIsTheOnlyError(t *testing.T) {
 		if e == "config.agent_profiles: unknown key" {
 			t.Errorf("the bare unknown-key error duplicates the retirement message: %v", errs)
 		}
-		if !strings.Contains(e, "this key is now `profile`") {
+		if !strings.Contains(e, "yolo now calls this key `profile`") {
 			t.Errorf("the retirement message must name the replacement spelling: %v", errs)
 		}
 	}

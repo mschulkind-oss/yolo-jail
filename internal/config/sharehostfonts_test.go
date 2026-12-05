@@ -49,7 +49,7 @@ func TestValidateShareHostFontsRefusesWorkspaceScope(t *testing.T) {
 	var errs []string
 	validateShareHostFonts(decode(t, `{"share_host_fonts": true}`), ws, &errs)
 	joined := strings.Join(errs, "\n")
-	for _, want := range []string{"config.share_host_fonts", "user-scope only", "config.toml"} {
+	for _, want := range []string{"config.share_host_fonts", "only your own config can set this", "config.toml"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("errors = %v, want one containing %q", errs, want)
 		}
@@ -63,7 +63,7 @@ func TestValidateConfigRefusesWorkspaceShareHostFonts(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	write(t, filepath.Join(ws, WorkspaceConfigName), `{"share_host_fonts": true}`)
 	errs, _ := ValidateConfig(decode(t, `{"share_host_fonts": true}`), ws, nil)
-	if !strings.Contains(strings.Join(errs, "\n"), "share_host_fonts: user-scope only") {
+	if !strings.Contains(strings.Join(errs, "\n"), "share_host_fonts: only your own config can set this") {
 		t.Errorf("ValidateConfig errors = %v, want the share_host_fonts workspace refusal", errs)
 	}
 }

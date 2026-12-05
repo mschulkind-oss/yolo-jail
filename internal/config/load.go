@@ -11,7 +11,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
-	"github.com/mschulkind-oss/yolo-jail/internal/pytext"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
@@ -289,9 +288,9 @@ func loadWithIncludesMode(path, label string, strict bool, warn Warn, seen map[s
 		if err == nil && file != nil && file.format != configdoc.TOML {
 			if _, present := raw.Get("call_roots"); present {
 				if scope == SchemaScopeUserOnly {
-					return nil, nil, configErr("%s: config.call_roots: workspace-only key; use yolo config add call_roots.<source> <root> --project in the workspace", termsafe.Visible(label))
+					return nil, nil, configErr("%s: config.call_roots: only a workspace config holds this key. In the workspace, run `yolo config add call_roots.<source> <root> --project`.", termsafe.Visible(label))
 				}
-				return nil, nil, configErr("%s: config.call_roots: TOML-only key; in this legacy workspace file use brokered.<source>.roots, then run yolo config check", termsafe.Visible(label))
+				return nil, nil, configErr("%s: config.call_roots: this file is in the old JSONC format, which cannot hold this key. Write it as brokered.<source>.roots instead, then run `yolo config check`.", termsafe.Visible(label))
 			}
 			raw, node = projectLegacyB2Config(raw, node)
 		}
@@ -369,8 +368,8 @@ func loadWithIncludesMode(path, label string, strict bool, warn Warn, seen map[s
 			continue
 		}
 		if strings.HasPrefix(s, "/") || strings.HasPrefix(s, "~") {
-			msg := includeProblem(file, label, fmt.Sprintf("%s: must be a relative path (got %s); "+
-				"absolute paths and '~' are not supported", entryLabel, pytext.Repr(s)),
+			msg := includeProblem(file, label, fmt.Sprintf("%s: must be a relative path (got %s). "+
+				"yolo does not accept absolute paths or ~ here.", entryLabel, quoteValue(s)),
 				json5.Key("include_if_found"), json5.Elem(idx))
 			if strict {
 				return nil, nil, configErr("%s", msg)

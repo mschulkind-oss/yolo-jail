@@ -12,25 +12,25 @@ import (
 func UserScopeSelectionGap() string {
 	entries, err := LoadPacks(func(string) {})
 	if err != nil {
-		return "the user-scope pack list cannot be read (" + oneLineErr(err) + "); run `yolo config check` and fix what it names"
+		return "yolo cannot read your packs list (" + oneLineErr(err) + "). Run `yolo config check` and fix what it names."
 	}
 	resolved := SelectedPackDeclarationsDetailed(entries, UserScopeSelection(), nil, packload.EmbeddedFS())
 	embeddedNames := packload.EmbeddedNames()
 	if len(resolved.Unresolved) > 0 {
 		u := resolved.Unresolved[0]
-		reason := "its declaration does not read: " + oneLineErr(u.Err)
-		next := "check it with `yolo pack ls`, or drop it with `yolo pack remove " + u.Entry.Name + "`"
+		reason := "yolo cannot read its manifest: " + oneLineErr(u.Err)
+		next := "Check it with `yolo pack ls`, or run `yolo pack remove " + u.Entry.Name + "` to drop it."
 		if missing, source := vanishedLocalPack(u.Entry, embeddedNames); missing {
-			reason = "its local source " + source + " does not exist"
-			next = "restore that directory or drop the pack with `yolo pack remove " + u.Entry.Name + "`"
+			reason = "its folder " + source + " does not exist"
+			next = "Restore that folder, or run `yolo pack remove " + u.Entry.Name + "` to drop the pack."
 		} else if _, fetchable, ok := skippableMissingPack(u.Entry, u.Err, nil, entries, embeddedNames); ok && fetchable {
 			reason = "it has not been fetched into the pack store yet"
-			next = "fetch it with `yolo pack install` on the host, then retry the launch"
+			next = "Fetch it with `yolo pack install` on the host, then launch again."
 		}
-		return "selected pack " + u.Entry.Name + " was not read (" + reason + "); " + next
+		return "yolo did not read the selected pack " + u.Entry.Name + " (" + reason + "). " + next
 	}
 	if resolved.ClosureErr != nil {
-		return "the pack selection does not close (" + oneLineErr(resolved.ClosureErr) + "); fix it as that message says, then retry the launch"
+		return "yolo cannot finish selecting your packs (" + oneLineErr(resolved.ClosureErr) + "). Fix what that says, then launch again."
 	}
 	return ""
 }

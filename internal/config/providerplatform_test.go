@@ -51,7 +51,7 @@ func TestWorkspaceProviderPlatformIsRefused(t *testing.T) {
 		t.Fatalf("a workspace platform must be refused — it relabels a provider so its agents "+
 			"receive a credential pointer; got %v", errs)
 	}
-	for _, want := range []string{"user-scope only", paths.UserConfigPath()} {
+	for _, want := range []string{"only your own config can set this", paths.UserConfigDisplayPath()} {
 		if !strings.Contains(found, want) {
 			t.Errorf("error %q missing %q", found, want)
 		}

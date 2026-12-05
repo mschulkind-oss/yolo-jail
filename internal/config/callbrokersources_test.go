@@ -26,7 +26,7 @@ func TestCallBrokerSourceRegistryRejectsDuplicatesAndUnmatchedFollows(t *testing
 			known: callBrokerFenceResolver{
 				"alpha": {Name: "alpha", CallBroker: &loopholedecl.CallBroker{Source: "tasks", Joins: []loopholedecl.CallBrokerJoin{{FollowSource: "missing", FollowFact: "branch"}}}},
 			},
-			want: "no selected pack declares it",
+			want: "no selected pack provides it",
 		},
 		{
 			name: "legacy source collision",

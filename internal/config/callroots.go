@@ -26,7 +26,7 @@ func lowerReadableCallRoots(values *jsonx.OrderedMap, source *srcNode) (*jsonx.O
 			entry, _ := asMap(v)
 			if entry != nil {
 				if _, has := entry.Get(brokeredRootsKey); has {
-					return nil, nil, configErr("config.call_roots.%s: both call_roots.%s (%s) and brokered.%s.roots (%s) were written; keep one format spelling for this source, then run yolo config check", name, name,
+					return nil, nil, configErr("config.call_roots.%s: both call_roots.%s (%s) and brokered.%s.roots (%s) are both set. Keep only one of them for this source, then run `yolo config check`.", name, name,
 						strings.Join(source.key("call_roots").key(name).locations(), ", "), name,
 						strings.Join(source.key(brokeredKey).key(name).key(brokeredRootsKey).locations(), ", "))
 				}

@@ -101,7 +101,7 @@ func ValidateUserLayer(path string) string {
 	// A layer that is there but cannot be read says what it is, in the words every config name
 	// does (RC-D59).
 	if refusal := configNameRefusal(abs, ""); refusal != nil {
-		return "--user-layer: " + refusal.Msg + " (an explicitly-passed layer is never skipped silently)"
+		return "--user-layer: " + strings.TrimRight(refusal.Msg, ".") + ". yolo stops here because you named this file."
 	}
 	fi, err := os.Stat(abs)
 	if err != nil {
@@ -110,7 +110,7 @@ func ValidateUserLayer(path string) string {
 				". Pass `--user-layer " + twin + "` instead"
 		}
 		return "--user-layer: cannot read " + path + ": " + err.Error() +
-			" (an explicitly-passed layer is never skipped silently)"
+			". yolo stops here because you named this file."
 	}
 	if fi.IsDir() {
 		return "--user-layer: " + path + " is a directory; pass a single JSONC or TOML config file"
@@ -299,11 +299,11 @@ func inheritedLaunchPathForRead(strict bool) (string, error) {
 		if _, err := os.Lstat(path); err == nil {
 			found = append(found, path)
 		} else if !os.IsNotExist(err) {
-			return "", fmt.Errorf("cannot inspect inherited user config %s: %w; preserve the file and restore a readable config directory before continuing", path, err)
+			return "", fmt.Errorf("yolo cannot read the inherited user config %s: %w. Make its folder readable again, then run the command again.", path, err)
 		}
 	}
 	if len(found) > 1 {
-		return "", fmt.Errorf("inherited-launch siblings %s exist; these formats are never merged. Preserve their contents, choose exactly one file to keep active, then rerun the command", strings.Join(found, ", "))
+		return "", fmt.Errorf("your inherited user config exists in more than one format (%s), and yolo reads only one. Move aside the ones you do not want, then run the command again.", strings.Join(found, ", "))
 	}
 	if len(found) == 1 {
 		return found[0], nil

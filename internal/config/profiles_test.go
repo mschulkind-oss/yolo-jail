@@ -65,7 +65,7 @@ func TestValidateProfilesRejectsWorkspaceScope(t *testing.T) {
 	if found == "" {
 		t.Fatalf("no config.profiles error; got %v", errs)
 	}
-	for _, want := range []string{"user-scope only", paths.UserConfigDisplayPath()} {
+	for _, want := range []string{"only your own config can set this", paths.UserConfigDisplayPath()} {
 		if !strings.Contains(found, want) {
 			t.Errorf("error %q missing %q", found, want)
 		}
@@ -99,14 +99,14 @@ func TestValidateProfilesRejectsWorkspaceScopeForBothKeys(t *testing.T) {
 			t.Errorf("no config.%s error; got %v", key, errs)
 			continue
 		}
-		for _, want := range []string{"user-scope only", paths.UserConfigDisplayPath()} {
+		for _, want := range []string{"only your own config can set this", paths.UserConfigDisplayPath()} {
 			if !strings.Contains(found, want) {
 				t.Errorf("config.%s error %q missing %q", key, found, want)
 			}
 		}
 		// ONE message for the pair, the key name swapped: the two keys are one boundary,
 		// and two wordings of a boundary is how the boundary stops being one.
-		if !strings.Contains(found, "a profile steers the endpoint and the model an agent uses") {
+		if !strings.Contains(found, "A profile decides which provider an agent talks to") {
 			t.Errorf("config.%s error is not the shared user-scope text: %q", key, found)
 		}
 	}
@@ -228,12 +228,12 @@ func TestCheckProfilesRefusesANonStringOptionValue(t *testing.T) {
 		`{"zai": {"provider": "zai", "model": null}}`,
 	} {
 		_, problems := checkProfiles(decodeAny(t, body))
-		if len(problems) != 1 || !strings.Contains(problems[0], "expected a string option value") {
+		if len(problems) != 1 || !strings.Contains(problems[0], "expected a string") {
 			t.Errorf("%s should be refused as a non-string value, got %v", body, problems)
 		}
 	}
 	_, nullProblems := checkProfiles(decodeAny(t, `{"zai": {"provider": "zai", "model": null}}`))
-	if !strings.Contains(nullProblems[0], "omit the key") {
+	if !strings.Contains(nullProblems[0], "remove the key") {
 		t.Errorf("the null refusal should name the spelling that works, got %q", nullProblems[0])
 	}
 }
@@ -304,7 +304,7 @@ func TestAProfileViaIsAFieldNotAnOption(t *testing.T) {
 		t.Errorf("via leaked into options: %v", p.Options)
 	}
 	_, problems = checkProfiles(decode(t, `{"pz": {"provider": "zai", "via": "no/pack"}}`))
-	if !strings.Contains(strings.Join(problems, "\n"), "pz.via: expected a service pack name") {
+	if !strings.Contains(strings.Join(problems, "\n"), "pz.via: expected the name of a pack that runs a service") {
 		t.Errorf("problems %v, want the via refusal", problems)
 	}
 }

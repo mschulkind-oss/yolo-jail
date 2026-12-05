@@ -57,7 +57,7 @@ func TestForbidHostWorkspaceScopeRefused(t *testing.T) {
 	errs, _ := ValidateConfig(decode(t, body), ws, nil)
 	var matched string
 	for _, e := range errs {
-		if strings.HasPrefix(e, "config.forbid_host: user-scope only") {
+		if strings.HasPrefix(e, "config.forbid_host: only your own config can set this") {
 			matched = e
 		}
 	}

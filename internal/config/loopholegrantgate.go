@@ -267,7 +267,7 @@ type loopholeGrantOutcome struct {
 }
 
 // loopholeGrantsHeading is the grant block's first line.
-const loopholeGrantsHeading = "Loophole grants for this project:"
+const loopholeGrantsHeading = "Host access this project gets:"
 
 func compareLoopholeGrants(check *ScopeCheck, old loopholeGrantRecord) loopholeGrantOutcome {
 	out := loopholeGrantOutcome{next: loopholeGrantRecord{}}

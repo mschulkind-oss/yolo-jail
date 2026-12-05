@@ -103,8 +103,8 @@ func TestValidateHostApplyOnLaunchWorkspaceScopeErrors(t *testing.T) {
 	if len(errs) == 0 {
 		t.Fatal("want an error for a workspace-scoped host_apply_on_launch")
 	}
-	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "user-scope only") {
-		t.Errorf("errors = %v, want one saying 'user-scope only'", errs)
+	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "only your own config can set this") {
+		t.Errorf("errors = %v, want one saying 'only your own config can set this'", errs)
 	}
 }
 
@@ -126,8 +126,8 @@ func TestValidateHostApplyOnLaunchTypeCheck(t *testing.T) {
 	if len(errs) == 0 {
 		t.Fatal("want a type error for a string host_apply_on_launch")
 	}
-	if !strings.Contains(errs[0], "expected a boolean") {
-		t.Errorf("errs[0] = %q, want 'expected a boolean'", errs[0])
+	if !strings.Contains(errs[0], "expected true or false") {
+		t.Errorf("errs[0] = %q, want 'expected true or false'", errs[0])
 	}
 	for _, text := range []string{`{"host_apply_on_launch": null}`, `{}`} {
 		var e2 []string

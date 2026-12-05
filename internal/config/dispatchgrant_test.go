@@ -49,7 +49,7 @@ func TestDispatchWorkflowGrantRefusals(t *testing.T) {
 		{"workflow missing", `{"kind": "runs", "repo": "github.com/o/r"}`,
 			`config.brokered.github.grants[0].workflow: a runs grant names its workflow, such as "workflow": "nightly.yml"`},
 		{"a path", `{"kind": "runs", "repo": "github.com/o/r", "workflow": ".github/workflows/nightly.yml"}`,
-			`config.brokered.github.grants[0].workflow: '.github/workflows/nightly.yml' is not a workflow a runs grant can name`},
+			`config.brokered.github.grants[0].workflow: ".github/workflows/nightly.yml" is not a workflow a runs grant can name`},
 		{"a numeric id", `{"kind": "runs", "repo": "github.com/o/r", "workflow": "12345"}`,
 			`is not a workflow a runs grant can name`},
 		{"a workflow on another kind", `{"kind": "create-pr", "repo": "github.com/o/r", "workflow": "nightly.yml"}`,
@@ -84,7 +84,7 @@ func TestDispatchWorkflowGrantKindNotAllowedNamesUserKey(t *testing.T) {
 	write(t, filepath.Join(h.ws, WorkspaceConfigName), `{"brokered": {"github": {"grants": [`+
 		`{"kind": "runs", "repo": "github.com/o/r", "workflow": "nightly.yml"}]}}}`)
 	errs, _ := h.validateWith(t, githubGrantResolver)
-	if !strings.Contains(errs, "brokered.github.grant_kinds") || !strings.Contains(errs, "'runs'") {
+	if !strings.Contains(errs, "brokered.github.grant_kinds") || !strings.Contains(errs, `"runs"`) {
 		t.Fatalf("no refusal naming brokered.github.grant_kinds and runs:\n%s", errs)
 	}
 }

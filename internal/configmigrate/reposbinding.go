@@ -253,7 +253,7 @@ const declareRepoVerb = "`yolo request repos <alias> <host>/<path>`"
 // notPlainRepoReason is why an entry that is not plain stays in its old file, with its next step:
 // the verb that declares a repository, and what the file holding the entry needs.
 func notPlainRepoReason(text, source string, file repoListFile) string {
-	why := fmt.Sprintf("%q is not a plain owner/repo; a pattern or wildcard entry has no named table (GW-D80). ", text)
+	why := fmt.Sprintf("%q is not a plain owner/repo; yolo cannot give a pattern or wildcard entry its own table. ", text)
 	if file == tomlRequestsList {
 		return why + fmt.Sprintf("yolo refuses this file while the entry is in it: remove it with `yolo config unset 'requests.%s.repos[<n>]'`, and name the repository with %s if the project still needs it", source, declareRepoVerb)
 	}

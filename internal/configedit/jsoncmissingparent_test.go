@@ -40,7 +40,7 @@ func TestPlanEditAddJSONCCreatesMissingParentObjects(t *testing.T) {
 
 func TestPlanEditAddJSONCRefusesNonObjectAncestorNamingTheFix(t *testing.T) {
 	_, err := PlanEdit([]byte("{\n  \"x\": \"str\"\n}\n"), configdoc.JSONC, Mutation{Action: Add, Path: steps("x", "y", "z"), Value: int64(5)})
-	if err == nil || !strings.Contains(err.Error(), "rerun the command") {
+	if err == nil || !strings.Contains(err.Error(), "run the command again") {
 		t.Fatalf("want a refusal naming the next step, got %v", err)
 	}
 }

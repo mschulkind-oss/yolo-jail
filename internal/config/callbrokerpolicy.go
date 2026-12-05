@@ -211,12 +211,12 @@ type CallBrokerCellPolicy struct {
 // workspace snapshot and one fresh host-user bundle, never a fresh workspace read.
 func EffectiveCallBrokerCells(source string, b *loopholedecl.CallBroker, user, workspace *jsonx.OrderedMap) (map[string]CallBrokerCellPolicy, error) {
 	if b == nil || user == nil || workspace == nil {
-		return nil, fmt.Errorf("call broker policy is incomplete; retry the launch after checking its config")
+		return nil, fmt.Errorf("yolo could not apply this source's policy, because its config was incomplete. Run `yolo check` and launch again.")
 	}
 	var errs, warns []string
 	validateCallBrokerCells(source, b, user, workspace, &errs, &warns)
 	if len(errs) != 0 {
-		return nil, fmt.Errorf("call broker policy is invalid: %s; run `yolo check` and retry", errs[0])
+		return nil, fmt.Errorf("this source's policy is invalid (%s). Run `yolo check`, fix the problem it names, and launch again.", errs[0])
 	}
 	requests, _ := asMap(getOr(workspace, "requests", nil))
 	var sourceRequests *jsonx.OrderedMap

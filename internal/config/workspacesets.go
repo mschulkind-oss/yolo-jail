@@ -44,10 +44,12 @@ func validateWorkspaceSets(config *jsonx.OrderedMap, workspace string, errs *[]s
 // workspaceSetsProjectRefusal is what a project config naming `workspace_sets` is told: a set is
 // the user's, and a project's way to ask for membership is `yolo request`.
 func workspaceSetsProjectRefusal(unsetFlag string) string {
-	return "user-scope only: a set joins the session history of every workspace in it into one store, a " +
-		"one-way join only you may opt into, so a project cannot grant membership.\n" +
-		"To ask for membership, file a request:  yolo request\n" +
-		"Then remove it from this file:          yolo config unset workspace_sets " + unsetFlag + "\n" +
+	return "only your own config can set workspace_sets. A set joins the session history of every " +
+		"workspace in it into one store, and only you may choose that, so a project cannot grant membership.\n" +
+		"To ask for membership, run:\n" +
+		"    yolo request\n" +
+		"Then remove it from this file with:\n" +
+		"    yolo config unset workspace_sets " + unsetFlag + "\n" +
 		"Your own sets live in " + paths.UserConfigDisplayPath() + "."
 }
 

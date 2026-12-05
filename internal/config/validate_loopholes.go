@@ -1,6 +1,8 @@
 package config
 
 import (
+	"fmt"
+
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -36,8 +38,7 @@ import (
 // live-mounted, so in-jail `yolo` and nested jails would break identically on a
 // hard error, refusing every nested preflight over a file the in-jail user may
 // still be migrating.
-const loopholeScopeInJailSuffix = " (warning in-jail: an error here would refuse " +
-	"every nested launch over the live-mounted workspace file — fix it host-side.)"
+const loopholeScopeInJailSuffix = " (This is only a warning inside the jail. Fix it on the host.)"
 
 // loopholeUserConfigHint is the user config file every scope violation's fix names: the one
 // that exists — config.toml, or the legacy config.jsonc or config.json only when that is what
@@ -96,18 +97,15 @@ var retiredLoopholeNames = map[string]struct{ replacement, why string }{
 // leaves the reader hunting for why their `packs` edit in the same file did nothing.
 func loopholeNotInstalledRemedy(name string) string {
 	if r, retired := retiredLoopholeNames[name]; retired {
-		return "The loophole " + pytext.Repr(name) + " was RETIRED and replaced by " +
-			pytext.Repr(r.replacement) + " — " + r.why + ". Select the pack that ships it with " +
-			"`yolo pack add " + r.replacement + "`, which writes " + loopholeUserConfigHint() +
-			", and move this entry's settings under the new name, `loopholes." + r.replacement +
-			"`. " + pytext.Repr(name) + " names nothing now."
+		return "yolo renamed the host service " + pytext.Repr(name) + " to " +
+			pytext.Repr(r.replacement) + ". To select the pack that ships it, run on the host:\n" +
+			"    yolo pack add " + r.replacement + "\n" +
+			"Then move this entry's settings under loopholes." + r.replacement + ". " +
+			pytext.Repr(name) + " names nothing now."
 	}
-	return "Installing is user-scope, and there are two shapes of it — this file can do " +
-		"neither. If the loophole SHIPS IN A PACK (every loophole yolo itself ships " +
-		"does), the install is the selection: `yolo pack add <pack>`, which writes " +
-		loopholeUserConfigHint() + ", and leave the `enabled` key where it is. If it " +
-		"ships in no pack, it is installed inline in that same file, as `loopholes." + name +
-		".command`, the host daemon's argv."
+	return "A workspace config cannot install a host service. If a pack ships it, select the pack on the host:\n" +
+		"    yolo pack add <pack>\n" +
+		"Otherwise, declare it under loopholes." + name + ".command in " + loopholeUserConfigHint() + "."
 }
 
 // validateLoopholes runs the `host_services = config.get("loopholes")` block
@@ -304,8 +302,8 @@ func validateLoopholeEntryShape(name string, specV any, info *LoopholeInfo, supp
 	// name is always a string key from a decoded JSON object, so only the
 	// regex needs checking.
 	if !hostServiceName.MatchString(name) {
-		add(errs, "config.loopholes: service name "+pytext.Repr(name)+
-			" must match ^[a-zA-Z][a-zA-Z0-9_-]{0,63}$")
+		add(errs, "config.loopholes: "+fmt.Sprintf("%q", name)+" is not a valid name. "+
+			"A name starts with a letter and has up to 64 letters, digits, \"_\" or \"-\".")
 		return
 	}
 	// `cgroup-delegate` USED TO BE REFUSED HERE BY NAME, and the refusal was deleted on
@@ -347,9 +345,8 @@ func validateLoopholeEntryShape(name string, specV any, info *LoopholeInfo, supp
 			// not help, and true of an unselected pack in no sense at all. A user who
 			// wrote `loopholes.<pack-loophole>.enabled: true` and never added the pack
 			// got this line at every launch and a loophole that never ran.
-			add(warns, path+": no loophole named "+pytext.Repr(name)+" is installed on "+
-				"this machine — treating the entry as an override of "+
-				"a host-side loophole, so it does nothing as written. "+
+			add(warns, path+": no host service named "+pytext.Repr(name)+" is installed on "+
+				"this machine, so this entry does nothing as written. "+
 				loopholeNotInstalledRemedy(name)+fallbackHint)
 		}
 		return
@@ -373,15 +370,13 @@ func loopholeScopeKeyViolations(name string, spec *jsonx.OrderedMap, srcFile str
 	if hasKey(spec, "command") {
 		// The whole entry is an install; one message covers it (its env and
 		// doctor_cmd fall with the command).
-		return []string{path + ": a loophole with a 'command' is INSTALLED here, and " +
-			"installing is user-scope only — " + srcFile + " is agent-editable, so it " +
-			"cannot declare host execution. Move this entry to " + loopholeUserConfigHint() + "."}
+		return []string{path + ": only your own config can install a host service (an entry with a 'command'), " +
+			"and " + srcFile + " can be edited by an agent. Move this entry to " + loopholeUserConfigHint() + "."}
 	}
 	var out []string
 	if hasKey(spec, "env") {
-		out = append(out, path+".env: user-scope only — 'env' reaches a host daemon's "+
-			"spawn environment, and "+srcFile+" is agent-editable. Move this key to "+
-			loopholeUserConfigHint()+".")
+		out = append(out, path+".env: only your own config can set this, because it changes the environment a host service starts with, and "+
+			srcFile+" can be edited by an agent. Move this key to "+loopholeUserConfigHint()+".")
 	}
 	// On a manifest-backed loophole this entry is an OVERRIDE, and doctor_cmd is
 	// not overridable at any scope — validateLoopholeOverride refuses it with the
@@ -389,9 +384,8 @@ func loopholeScopeKeyViolations(name string, spec *jsonx.OrderedMap, srcFile str
 	// reader to a user config that answers "unknown key", and would report the one
 	// mistake twice.
 	if hasKey(spec, "doctor_cmd") && !manifestBacked {
-		out = append(out, path+".doctor_cmd: user-scope only — 'doctor_cmd' is a host "+
-			"command run by `yolo check` and `yolo loopholes status`, and "+srcFile+
-			" is agent-editable. Move this key to "+loopholeUserConfigHint()+".")
+		out = append(out, path+".doctor_cmd: only your own config can set this, because it is a host command that `yolo check` and `yolo loopholes status` run, and "+
+			srcFile+" can be edited by an agent. Move this key to "+loopholeUserConfigHint()+".")
 	}
 	return out
 }
@@ -463,19 +457,16 @@ func loopholeScopeEnableProblems(name string, entries []wsLoopholeEntry, install
 		return "", at.locate(WorkspaceSwitchDisclosure(name, file, *enabled))
 	}
 	if *enabled && !installed {
-		return at.locate("config.loopholes." + name + ": " + file + " enables a loophole that is " +
+		return at.locate("config.loopholes." + name + ": " + file + " turns on a host service that is " +
 			"not installed on this machine. " + loopholeNotInstalledRemedy(name)), ""
 	}
 	if !*enabled && installed {
-		return "", at.locate("config.loopholes." + name + ": disabled by " + file +
-			" (workspace scope) — the installed loophole " + pytext.Repr(name) +
-			" will not run for jails launched from this workspace.")
+		return "", at.locate("config.loopholes." + name + ": disabled by " + file + ". The installed host service " +
+			pytext.Repr(name) + " will not run for jails launched from this workspace.")
 	}
 	if *enabled && installed {
-		return "", at.locate("config.loopholes." + name + ": enabled by " + file +
-			" (workspace scope) — the installed loophole " + pytext.Repr(name) +
-			" runs for jails launched from this workspace because that " +
-			"agent-editable file switched it on.")
+		return "", at.locate("config.loopholes." + name + ": enabled by " + file + ". The installed host service " +
+			pytext.Repr(name) + " runs for jails launched from this workspace. An agent can edit that file.")
 	}
 	return "", ""
 }
@@ -484,10 +475,9 @@ func loopholeScopeEnableProblems(name string, entries []wsLoopholeEntry, install
 // agent-editable file when name is a pack's loophole, which has no switch. The launch and
 // `yolo check` both print it, so the two surfaces cannot disagree about one file.
 func SwitchesNothingDisclosure(name, file string) string {
-	return "config.loopholes." + name + ".enabled in " + file + " switches nothing: the loophole " +
-		pytext.Repr(name) + " runs whenever its pack is selected and grants nothing until a grant " +
-		"covers the project. Remove the key; to give this project access, run `yolo request " +
-		name + " <kind>` here."
+	return "config.loopholes." + name + ".enabled in " + file + " does nothing, because " + name +
+		" runs whenever its pack is selected. Remove the key. To give this project access, run in it:\n" +
+		"    yolo request " + name + " <kind>"
 }
 
 // WorkspaceSwitchDisclosure is the line for a `loopholes.<name>.enabled: <enabled>` key in an
@@ -500,15 +490,14 @@ func WorkspaceSwitchDisclosure(name, file string, enabled bool) string {
 		return SwitchesNothingDisclosure(name, file)
 	}
 	if !enabled {
-		return "config.loopholes." + name + ".enabled: false in " + file + " keeps the loophole " +
-			pytext.Repr(name) + " off for jails launched from this workspace: they start nothing for " +
+		return "config.loopholes." + name + ".enabled: false in " + file + " keeps " +
+			pytext.Repr(name) + " off for jails launched from this workspace. They start nothing for " +
 			"it, and nothing it serves reaches them. To run it here, remove the key."
 	}
 	pack, _ := loopholedecl.OffSwitchPack(name)
-	return "config.loopholes." + name + ".enabled: true in " + file + " cannot turn the loophole " +
-		pytext.Repr(name) + " on: it runs whenever its pack is selected, and an off the user scope " +
-		"sets (`enabled: false`, or `off = true` under [allow." + pack +
-		"]) is the user's to lift, never a workspace file's. Remove the key."
+	return "config.loopholes." + name + ".enabled: true in " + file + " has no effect. " + name +
+		" runs whenever its pack is selected, and only your own config can turn it back on after " +
+		"turning it off (with `enabled: false`, or `off = true` under [allow." + pack + "]). Remove the key."
 }
 
 // workspaceSwitchesOn is whether the workspace files' deciding `enabled` (the last one written,
@@ -557,9 +546,9 @@ func brokeredUserSwitchRefusalWithSources(name string, broker loopholedecl.Broke
 	if _, has := entry.Get("enabled"); !has {
 		return ""
 	}
-	msg := "config.loopholes." + name + ".enabled: " + pytext.Repr(name) + " has no switch: it runs " +
-		"whenever the pack that ships it is selected, and grants nothing until a grant in config does. " +
-		"Remove this key. " + BrokerGrantAdviceFor(broker) + " To stop it running, take its pack out of `packs`."
+	msg := "config.loopholes." + name + ".enabled: " + pytext.Repr(name) + " has no switch, because it runs " +
+		"whenever its pack is selected. Remove this key. " + BrokerGrantAdviceFor(broker) +
+		" To stop it running, remove its pack with `yolo pack remove <pack>`."
 	if sources != nil {
 		msg = sources.AnnotateOne(msg)
 	}
@@ -585,9 +574,9 @@ func userSwitchesNothingNote(name string, userBlock *jsonx.OrderedMap, sources *
 	if off, isBool := enabledV.(bool); isBool && !off {
 		if pack, offSwitch := loopholedecl.OffSwitchPack(name); offSwitch {
 			// LC-D3: honored, not a no-op (loopholes.Discover keeps the record off).
-			msg := "config.loopholes." + name + ".enabled: false keeps the loophole " + pytext.Repr(name) +
-				" off: a launch that reads this file starts nothing for it, and nothing it serves reaches the jail. " +
-				"Its TOML spelling is `off = true under [allow." + pack + "]`, which `yolo config migrate` writes. " +
+			msg := "config.loopholes." + name + ".enabled: false keeps " + pytext.Repr(name) +
+				" off. A launch that reads this file starts nothing for it, and nothing it serves reaches the jail. " +
+				"In a TOML config this is `off = true` under [allow." + pack + "], which `yolo config migrate` writes. " +
 				"To run it, remove the key."
 			if sources != nil {
 				msg = sources.AnnotateOne(msg)
@@ -595,9 +584,9 @@ func userSwitchesNothingNote(name string, userBlock *jsonx.OrderedMap, sources *
 			return msg
 		}
 	}
-	msg := "config.loopholes." + name + ".enabled switches nothing: the loophole " + pytext.Repr(name) +
-		" runs whenever its pack is selected. Remove the key; to stop it running, take its pack out " +
-		"of `packs`."
+	msg := "config.loopholes." + name + ".enabled does nothing, because " + pytext.Repr(name) +
+		" runs whenever its pack is selected. Remove the key. To stop it running, remove its pack " +
+		"with `yolo pack remove <pack>`."
 	if l, login := packload.LoginLoopholes(embeddedPackDeclarationsFromFS(packload.EmbeddedFS()))[name]; login {
 		msg += " To keep it from serving where this file is in force, " + l.EmptyProfileStep() + "."
 	}
@@ -614,9 +603,9 @@ func brokeredWorkspaceSwitchRefusal(name string, broker loopholedecl.Brokered, s
 	if _, has := spec.Get("enabled"); !has {
 		return ""
 	}
-	return "config.loopholes." + name + ".enabled: " + pytext.Repr(name) + " has no switch: it runs whenever " +
-		"the pack that ships it is selected, and grants nothing until the user's config does, never " + srcFile +
-		", a file an agent can edit. Remove this key. " + BrokerGrantAdviceFor(broker)
+	return "config.loopholes." + name + ".enabled: " + pytext.Repr(name) + " has no switch, because it runs whenever " +
+		"its pack is selected, and only your own config can give it access, never " + srcFile +
+		", which an agent can edit. Remove this key. " + BrokerGrantAdviceFor(broker)
 }
 
 // userInstalledInline reports whether the merged entry carries a `command`
@@ -859,18 +848,17 @@ func LoopholeEntryErrors(name string, specV any, info *LoopholeInfo, userInstall
 // skip).
 func validateLoopholeOverride(name string, spec *jsonx.OrderedMap, path string, errs *[]string, info *LoopholeInfo) {
 	if hasKey(spec, "command") {
-		add(errs, path+".command: not overridable — "+pytext.Repr(name)+" is an existing "+
-			"loophole whose command is fixed by its manifest; only "+
-			"'enabled', 'env', 'jail_env' and 'settings' may be overridden")
+		add(errs, path+".command: not overridable. "+pytext.Repr(name)+" is an existing host "+
+			"service, and its command is fixed. Only 'enabled', 'env', 'jail_env' and "+
+			"'settings' may be set here.")
 	}
 	if hasKey(spec, "doctor_cmd") {
 		// Not a scope rule: nothing reads doctor_cmd off an override
 		// (applyWorkspaceOverrides honors enabled/env/jail_env only), so the key
 		// is inert wherever it is written. The generic "unknown key" left the
 		// reader with the wrong theory — that it belonged somewhere else.
-		add(errs, path+".doctor_cmd: not overridable — "+pytext.Repr(name)+" is an existing "+
-			"loophole whose doctor_cmd is fixed by its manifest; only "+
-			"'enabled', 'env', 'jail_env' and 'settings' may be overridden, so remove this key")
+		add(errs, path+".doctor_cmd: not overridable. "+pytext.Repr(name)+" is an existing host "+
+			"service, and its doctor_cmd is fixed. Remove this key.")
 	}
 	// "command" and "doctor_cmd" are allowed through here (each gets its own
 	// dedicated error above).
@@ -878,7 +866,7 @@ func validateLoopholeOverride(name string, spec *jsonx.OrderedMap, path string, 
 	reportUnknownKeys(spec, allowed, path, errs)
 	validateLoopholeSettings(spec, path, info, errs)
 	if enabledV, ok := spec.Get("enabled"); ok && !isBool(enabledV) {
-		add(errs, path+".enabled: expected a boolean (got "+pyReprValue(enabledV)+")")
+		add(errs, path+".enabled: expected true or false (got "+pyReprValue(enabledV)+")")
 	}
 	if _, ok := spec.Get("env"); ok && info != nil && !info.HasHostDaemon {
 		add(errs, path+".env: not applicable — "+pytext.Repr(name)+" has no host daemon, so "+
@@ -955,14 +943,14 @@ func validateInlineService(spec *jsonx.OrderedMap, path string, errs *[]string) 
 	// to write it: `"preamble": "false"` is a non-empty string, hence true, hence
 	// the preamble the author was trying to turn OFF.
 	if pV, present := spec.Get("preamble"); present && pV != nil && !isBool(pV) {
-		add(errs, path+".preamble: expected a boolean (got "+pyReprValue(pV)+")")
+		add(errs, path+".preamble: expected true or false (got "+pyReprValue(pV)+")")
 	}
 	// `enabled` gets the identical check, and the identical wording as the OVERRIDE
 	// path's (validateLoopholeOverride). One key, read by two loaders, must not be
 	// strict in one entry shape and truthy in the other — `"enabled": "false"` is
 	// the same slip in both places and it fails in the granting direction in both.
 	if eV, present := spec.Get("enabled"); present && eV != nil && !isBool(eV) {
-		add(errs, path+".enabled: expected a boolean (got "+pyReprValue(eV)+")")
+		add(errs, path+".enabled: expected true or false (got "+pyReprValue(eV)+")")
 	}
 	// jail_endpoint is the canonical override; jail_socket stays an ACCEPTED ALIAS.
 	// Retiring the older key rather than aliasing it would make a third-party
@@ -998,7 +986,7 @@ func validateInlineService(spec *jsonx.OrderedMap, path string, errs *[]string) 
 //
 // COERCED WITH Truthy rather than type-checked, deliberately: it is what the launch path has
 // always done, so tightening it would change which configs activate — and `validateLoopholeOverride` already refuses the sloppy
-// spelling (`enabled: expected a boolean`) before any launch reaches this.
+// spelling (`enabled: expected true or false`) before any launch reaches this.
 //
 // IT LIVES HERE, BUT NOTHING IN THIS PACKAGE READS IT ANY MORE. It moved here from
 // internal/loopholes, where `ConfigEnabledOverride` still names it, for a reader inside

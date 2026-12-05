@@ -616,7 +616,7 @@ func lowerProjectLoopholes(value any, ctx loweringContext, place func([]string, 
 				// LC-D3: a project's `enabled: true` on an off-switch loophole turns nothing on (it
 				// runs when its pack is selected, and the user's off is the user's to lift), so it
 				// converts to nothing.
-				ctx.drop([]string{"loopholes", name, "enabled"}, v, name+" runs whenever its pack is selected, and a project cannot lift the user's off, so the key turns nothing on")
+				ctx.drop([]string{"loopholes", name, "enabled"}, v, name+" runs whenever its pack is selected, so this setting does nothing and is dropped. A project cannot turn back on what your user config turns off")
 				continue
 			}
 			if v, _ := entry.Get("enabled"); v == false {
@@ -804,23 +804,20 @@ func standingNextSteps(diffs []Difference, withheld map[string]bool) []Differenc
 		case weaker && withheld[d.Path]:
 			// The converted project withdraws the pack (`requests.<pack> = "off"`, from an old
 			// `"enabled": false`), which no ceiling lifts; only the withdrawal's own line does.
-			diffs[i].Next = fmt.Sprintf("the converted files would take away what the old ones hold here (%s), because the converted project withdraws %s "+
-				"(`requests.%s = \"off\"`, from `\"enabled\": false` under its loopholes entry in the old workspace file); to keep the grant, delete that "+
-				"`\"enabled\": false` from the old workspace file, then run `yolo config migrate` again, or keep the old files (this yolo keeps reading them)", d.Before, pack, pack)
+			diffs[i].Next = fmt.Sprintf("The converted files would drop this grant (%s), because the converted project turns %s off (`requests.%s = \"off\"`, from `\"enabled\": false` under its loopholes entry in the old workspace file). "+
+				"To keep the grant, delete that `\"enabled\": false` from the old workspace file and run `yolo config migrate` again. Or leave the old files, because yolo still reads them.", d.Before, pack, pack)
 		case weaker && strings.Trim(d.After, `"`) == config.LoopholeGrantNotAllowed && pack != "":
 			// The user's ceiling does not admit the converted request: an `on_request` the user
 			// wrote, which the conversion never rewrites, or a TOML user config this conversion
-			// cannot write (a jail's, LC-D16). The user's command admits it.
-			diffs[i].Next = fmt.Sprintf("the converted files would take away what the old ones hold here (%s), because your user config's `[allow.%s] on_request` "+
-				"does not list %q, and this conversion writes no line into a list you wrote or a user config it does not cover; to let projects ask for it, run `yolo allow %s on_request %s` on the host, "+
-				"then run `yolo config migrate` again, or keep the old files (this yolo keeps reading them)", d.Before, pack, kind, pack, kind)
+			// cannot write (a jail's). The user's command admits it.
+			diffs[i].Next = fmt.Sprintf("The converted files would drop this grant (%s), because your user config's `[allow.%s] on_request` does not list %q, and migrating never edits a list you wrote. "+
+				"To let projects ask for it, run `yolo allow %s on_request %s` on the host, then run `yolo config migrate` again. Or leave the old files, because yolo still reads them.", d.Before, pack, kind, pack, kind)
 		case weaker:
-			diffs[i].Next = fmt.Sprintf("the converted files would take away what the old ones hold here (%s); write the grant's line in the old files "+
-				"(`\"enabled\": true` under loopholes.<name>, or its settings) so the projection keeps it, or keep the old files (this yolo keeps reading them), then run `yolo config migrate` again", d.Before)
+			diffs[i].Next = fmt.Sprintf("The converted files would drop this grant (%s). To keep it, write the grant's line in the old files (`\"enabled\": true` under loopholes.<name>, or its settings) and run `yolo config migrate` again. "+
+				"Or leave the old files, because yolo still reads them.", d.Before)
 		default:
-			diffs[i].Next = fmt.Sprintf("the converted files would hold more here (%s) than the old ones do; to keep this project from it, write "+
-				"`\"enabled\": false` under the loophole's loopholes entry in the old workspace file, which converts to `requests.<pack> = \"off\"`, "+
-				"or keep the old files (this yolo keeps reading them), then run `yolo config migrate` again", d.After)
+			diffs[i].Next = fmt.Sprintf("The converted files would give this project more access (%s) than the old files do. To prevent that, write `\"enabled\": false` under the loophole's loopholes entry in the old workspace file, which converts to `requests.<pack> = \"off\"`, and run `yolo config migrate` again. "+
+				"Or leave the old files, because yolo still reads them.", d.After)
 		}
 	}
 	return diffs

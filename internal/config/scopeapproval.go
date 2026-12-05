@@ -653,11 +653,7 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 			block, count, edit = nil, "", EntryEdit{}
 		}
 		if declarationChanged {
-			kind := "call-broker"
-			if s.NativeDeclaration {
-				kind = "native broker"
-			}
-			block = append(block, "selected "+kind+" declaration for "+termsafe.Visible(s.Source)+":")
+			block = append(block, "What the "+termsafe.Visible(s.Source)+" broker will be allowed to do (changed since you last approved it):")
 			var diffLines []string
 			for _, line := range old[declarationKey] {
 				if isDeclarationHashLine(line) {
@@ -676,7 +672,7 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 				}
 			}
 			if len(diffLines) == 0 {
-				diffLines = append(diffLines, "  ~ broker declaration metadata updated in installed pack (existing workspace grants unchanged)")
+				diffLines = append(diffLines, "  ~ the installed pack describes this broker differently, and your existing workspace grants are unchanged")
 			}
 			block = append(block, diffLines...)
 		}
@@ -727,11 +723,11 @@ func scopeBlock(s ScopeSource, cur []scopeRepo, prev []string, had bool,
 		}
 		from += strings.Join(shown, ", ")
 	}
-	kind := s.ScopeKind
-	if kind == "" {
-		kind = "repository"
+	what := "repositories the agent may use"
+	if s.ScopeKind != "" {
+		what = "resources the agent may act on"
 	}
-	lines := []string{s.Label + " " + kind + " scope, read from " + from + ":"}
+	lines := []string{s.Label + " " + what + ", read from " + from + ":"}
 	type row struct{ mark, repo, sources, what string }
 	var rows []row
 	// A wildcard entry admits far more than one repository, so its row says what it admits
@@ -758,9 +754,9 @@ func scopeBlock(s ScopeSource, cur []scopeRepo, prev []string, had bool,
 	switch len(anyRepoGrants) {
 	case 0:
 	case 1:
-		covered = " (now covered by the standing grant " + anyRepoGrants[0] + ")"
+		covered = " (now covered by the grant " + anyRepoGrants[0] + ")"
 	default:
-		covered = " (now covered by the standing grants " + strings.Join(anyRepoGrants, ", ") + ")"
+		covered = " (now covered by the grants " + strings.Join(anyRepoGrants, ", ") + ")"
 	}
 	inPrev := map[string]bool{}
 	for _, r := range prev {
@@ -797,7 +793,7 @@ func scopeBlock(s ScopeSource, cur []scopeRepo, prev []string, had bool,
 			if known {
 				old = "was " + labelOfKeys(was)
 			}
-			rows = append(rows, row{"~", r.repo, label + " (" + old + ")", "source changed" + note(r.repo)})
+			rows = append(rows, row{"~", r.repo, label + " (" + old + ")", "now read from a different place" + note(r.repo)})
 			moved++
 			addFiles(r.files)
 			addFiles(filesOfKeys(was))
@@ -822,15 +818,15 @@ func scopeBlock(s ScopeSource, cur []scopeRepo, prev []string, had bool,
 		lines = append(lines, fmt.Sprintf("  %s %-*s  %-*s  %s", r.mark, width, r.repo, swidth, r.sources, r.what))
 	}
 	if !had {
-		lines = append(lines, "  (no scope was approved for this workspace before)")
+		lines = append(lines, "  (nothing was approved for this workspace before)")
 	}
 	if s.Read.Problem != "" {
-		lines = append(lines, "  (the scope read as empty: "+s.Read.Problem+")")
+		lines = append(lines, "  (yolo could not read the list, so it treats it as empty: "+s.Read.Problem+")")
 	}
 	for _, x := range s.Read.Excluded {
 		lines = append(lines, "  (left out: "+x+")")
 	}
-	count = fmt.Sprintf("%s: %d added, %d removed, %d source changed", s.Label, added, removed, moved)
+	count = fmt.Sprintf("%s: %d added, %d removed, %d now read from a different place", s.Label, added, removed, moved)
 	return lines, count, edit, changed
 }
 

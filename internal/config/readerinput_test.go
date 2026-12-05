@@ -186,7 +186,7 @@ func TestLoadConfigWithReadInputRetainsWorkspaceScopeChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, used, err := LoadConfigWithReadInputResult(ws, true, nil, input)
-	if err == nil || !strings.Contains(err.Error(), "user-scope only") || !used {
+	if err == nil || !strings.Contains(err.Error(), "only your own config can set this") || !used {
 		t.Fatalf("substitution/scope result = (consumed=%v, err=%v); want consumed bytes then normal scope refusal", used, err)
 	}
 }

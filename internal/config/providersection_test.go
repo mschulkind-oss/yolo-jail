@@ -40,7 +40,7 @@ func TestValidateProviderSectionIsValidateConfigsSectionWithoutTheWorkspace(t *t
 		}
 	}
 	for _, e := range errs {
-		if strings.Contains(e, "llamacpp") || strings.Contains(e, "user-scope only") {
+		if strings.Contains(e, "llamacpp") || strings.Contains(e, "only your own config can set this") {
 			t.Errorf("a workspace-scope refusal reached the host's section: %q", e)
 		}
 	}

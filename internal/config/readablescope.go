@@ -483,9 +483,9 @@ func applyLegacyReadableWorkspace(read *WorkspaceRead, user *jsonx.OrderedMap, b
 func legacyWorkspaceGrant(source, remoteHost string, grant brokerscope.Grant, entries []EntryRepo, targets []ReadableRepository) (brokerscope.Grant, string) {
 	if grant.Repo == brokerscope.AnyRepo {
 		if brokerscope.GrantTakesName(grant.Kind) {
-			return grant, "legacy " + source + " " + grant.Kind + " grant cannot be projected across repository scope without widening; preserve the original brokered grant and write no readable request"
+			return grant, "the old " + source + " " + grant.Kind + " grant covers every repository, and converting it would widen what it allows. Keep the old file, which yolo still reads."
 		}
-		return grant, "legacy " + source + " wildcard repository grant cannot be projected to finite remotes without changing future scope; preserve it as a migration difference and write nothing"
+		return grant, "the old " + source + " grant covers every repository, and converting it to this workspace's remotes would change what it allows later. Keep the old file, which yolo still reads."
 	}
 	for _, entry := range entries {
 		if strings.EqualFold(entry.Repo, grant.Repo) || strings.EqualFold(remoteHost+"/"+entry.Repo, grant.Repo) {
@@ -501,7 +501,7 @@ func legacyWorkspaceGrant(source, remoteHost string, grant brokerscope.Grant, en
 			return grant, ""
 		}
 	}
-	return grant, "legacy " + source + " grant " + grant.String() + " is outside its concrete remote targets; preserve as a migration difference and write nothing"
+	return grant, "the old " + source + " grant " + grant.String() + " names a repository that is not one of this workspace's remotes, so yolo wrote nothing for it. Keep the old file, which yolo still reads."
 }
 
 func rawWorkspaceReadableGrants(read *WorkspaceRead, source string, defined []string) ([]brokerscope.Grant, []string) {

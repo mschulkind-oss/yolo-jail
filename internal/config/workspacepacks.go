@@ -77,9 +77,9 @@ func validateWorkspacePacksPolicy(config *jsonx.OrderedMap, workspace string, er
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(workspacePacksKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+workspacePacksKey+": user-scope only — it decides which workspace-selected "+
-			"packs your machine allows or vetoes, so it is read from "+
-			paths.UserConfigDisplayPath()+" and a workspace value refuses the launch. Move it there, or remove it.")
+		add(errs, "config."+workspacePacksKey+": only your own config can set this, so yolo refuses it in a workspace config. "+
+			"Set it in "+paths.UserConfigDisplayPath()+" with `yolo config set "+workspacePacksKey+
+			" <value> --user`, then remove it here with `yolo config unset "+workspacePacksKey+" --project`.")
 	}
 }
 

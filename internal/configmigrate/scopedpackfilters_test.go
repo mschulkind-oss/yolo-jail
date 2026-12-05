@@ -34,7 +34,7 @@ func TestScopedPackMigrationRetainsLegacyFiltersAndNamesManualRewrite(t *testing
 				t.Fatalf("legacy entry lost its retention reason: %+v", p.NotConverted)
 			}
 			text := p.Transcript()
-			for _, want := range []string{"skills.only", "skills.exclude", "manual", "not equivalent"} {
+			for _, want := range []string{"skills.only", "skills.exclude", "by hand", "no exact TOML equivalent"} {
 				if !strings.Contains(text, want) {
 					t.Errorf("retention advice misses %q: %s", want, text)
 				}

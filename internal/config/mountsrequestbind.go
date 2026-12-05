@@ -413,13 +413,13 @@ func brokerMountFences(resolver LoopholeResolver) mountFences {
 	var fences mountFences
 	if len(brokerNames) > 0 {
 		fences = append(fences, mountFence{paths.BrokerDir(), strings.Join(brokerNames, ", "),
-			"yolo's broker directory: the brokers' store, each launch's repository scope and the " +
-				"audit log of every workspace's brokered calls"})
+			"the folder where yolo keeps its broker data, the repositories each launch may use, and the " +
+				"log of every workspace's brokered calls"})
 	}
 	for _, name := range stateNames {
 		reason := "the state of the " + name + " host daemon, which holds credentials the jail must not read"
 		if known[name].CallBroker != nil {
-			reason = "the state directory reserved for call broker " + name + ", which is host-owned and not jail input"
+			reason = "the folder yolo reserves on the host for " + name + ", which the jail must not change"
 		}
 		fences = append(fences, mountFence{known[name].StateDir, name, reason})
 	}
@@ -462,8 +462,7 @@ func (fs mountFences) reach(source string) (mountFence, bool) {
 
 // workspaceFenceRefusal is the fence's refusal for a workspace entry spec reaching f.
 func workspaceFenceRefusal(spec string, f mountFence) string {
-	return fmt.Sprintf("config.mounts: %q reaches %s, %s (%s). A workspace config may not "+
-		"mount it: the agent can edit that file, and the mount would carry it into the next "+
-		"launch. Remove the entry; the same entry in %s is allowed and disclosed",
+	return fmt.Sprintf("config.mounts: %q includes %s, %s (%s). A workspace config cannot "+
+		"mount it, because an agent can edit that file. Remove the entry, or move it to %s if you want the jail to have it.",
 		spec, f.path, f.what, f.owner, paths.UserConfigDisplayPath())
 }

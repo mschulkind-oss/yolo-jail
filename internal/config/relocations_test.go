@@ -233,8 +233,8 @@ func TestLoadCacheRelocationsWrongType(t *testing.T) {
 	if got != nil {
 		t.Errorf("got %v, want nil", got)
 	}
-	if len(warns) != 1 || !strings.Contains(warns[0], "expected an object") {
-		t.Errorf("warnings = %v, want one 'expected an object'", warns)
+	if len(warns) != 1 || !strings.Contains(warns[0], "expected a table") {
+		t.Errorf("warnings = %v, want one saying expected a table", warns)
 	}
 }
 

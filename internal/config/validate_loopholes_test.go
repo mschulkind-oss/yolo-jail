@@ -61,7 +61,7 @@ func TestInlineLoopholeEnabledIsKnownAndTypeChecked(t *testing.T) {
 	}
 	bad := decode(t, `{"loopholes": {"svc": {"command": ["/bin/true"], "enabled": "false"}}}`)
 	errs, _ := ValidateConfig(bad, t.TempDir(), nil)
-	if len(containing(errs, "loopholes.svc.enabled", "boolean")) == 0 {
+	if len(containing(errs, "loopholes.svc.enabled", "expected true or false")) == 0 {
 		t.Errorf("errors = %v, want a boolean type error — Truthy(\"false\") is TRUE, so the "+
 			"quoted spelling would silently switch the service ON", errs)
 	}
@@ -118,7 +118,7 @@ func TestWorkspaceInlineLoopholeIsError(t *testing.T) {
 	}
 	for _, want := range []string{
 		filepath.Join(ws, WorkspaceConfigName),
-		"user-scope only",
+		"only your own config can install a host service",
 		userConfig,
 	} {
 		if !strings.Contains(hits[0], want) {
@@ -141,12 +141,12 @@ func TestUserInlineLoopholeIsClean(t *testing.T) {
 
 // Override-shape `env` reaches a FIRST-PARTY daemon's spawn environment
 // (LD_PRELOAD into the broker — the reason the `env` row of
-// docs/reference/loophole-system.md#the-two-verbs gives), so it is user-scope only too.
+// docs/reference/loophole-system.md#the-two-verbs gives), so it is only your own config can set this too.
 func TestWorkspaceOverrideEnvIsError(t *testing.T) {
 	resolver := fakeResolver{"svc": {Name: "svc", HasHostDaemon: true}}
 	ws, errs, _ := validateScoped(t, "",
 		`{"loopholes": {"svc": {"env": {"LD_PRELOAD": "/tmp/evil.so"}}}}`, resolver)
-	hits := containing(errs, "config.loopholes.svc.env", "user-scope only")
+	hits := containing(errs, "config.loopholes.svc.env", "only your own config can set this")
 	if len(hits) != 1 || !strings.Contains(hits[0], filepath.Join(ws, WorkspaceConfigName)) {
 		t.Errorf("errors = %v, want one env scope error naming the workspace file", errs)
 	}
@@ -154,7 +154,7 @@ func TestWorkspaceOverrideEnvIsError(t *testing.T) {
 	// The same override from the USER config is legal.
 	_, errs, _ = validateScoped(t,
 		`{"loopholes": {"svc": {"env": {"A": "b"}}}}`, "", resolver)
-	if hits := containing(errs, "user-scope only"); len(hits) != 0 {
+	if hits := containing(errs, "only your own config can set this"); len(hits) != 0 {
 		t.Errorf("user-scope env drew a scope error: %v", hits)
 	}
 }
@@ -162,7 +162,7 @@ func TestWorkspaceOverrideEnvIsError(t *testing.T) {
 // Override-shape `doctor_cmd` on a manifest-backed loophole is not a SCOPE
 // problem at all — it is refused at every scope, because a manifest loophole's
 // doctor_cmd is fixed by its manifest and applyWorkspaceOverrides honors only
-// enabled/env/jail_env. Saying "user-scope only — move this key to the user
+// enabled/env/jail_env. Saying "only your own config can set this — move this key to the user
 // config" sent the reader to a dead end: the same key there answered "unknown
 // key". One mistake, one message, and the message has to be actionable.
 func TestOverrideDoctorCmdIsRefusedAtEitherScopeWithOneMessage(t *testing.T) {
@@ -182,7 +182,7 @@ func TestOverrideDoctorCmdIsRefusedAtEitherScopeWithOneMessage(t *testing.T) {
 		}
 		// The old advice, which did not work: moving the key to the user config
 		// only changed which error you got.
-		for _, dead := range []string{"user-scope only", "Move this key to"} {
+		for _, dead := range []string{"only your own config can set this", "Move this key to"} {
 			if strings.Contains(hits[0], dead) {
 				t.Errorf("%s scope: error %q still gives the dead-end advice %q",
 					tc.what, hits[0], dead)
@@ -201,7 +201,7 @@ func TestOverrideDoctorCmdIsRefusedAtEitherScopeWithOneMessage(t *testing.T) {
 func TestInlineDoctorCmdKeepsTheScopeError(t *testing.T) {
 	ws, errs, _ := validateScoped(t, "",
 		`{"loopholes": {"svc": {"command": ["/bin/true"], "doctor_cmd": ["/tmp/evil"]}}}`, nil)
-	hits := containing(errs, "config.loopholes.svc", "user-scope only")
+	hits := containing(errs, "config.loopholes.svc", "only your own config can install a host service")
 	if len(hits) != 1 || !strings.Contains(hits[0], filepath.Join(ws, WorkspaceConfigName)) {
 		t.Fatalf("errors = %v, want the one install-scope error naming the workspace file", errs)
 	}
@@ -216,7 +216,7 @@ func TestInlineDoctorCmdKeepsTheScopeError(t *testing.T) {
 func TestWorkspaceDoctorCmdForUnknownNameStillSaysMoveIt(t *testing.T) {
 	_, errs, _ := validateScoped(t, "",
 		`{"loopholes": {"ghost": {"doctor_cmd": ["/tmp/evil"]}}}`, nil)
-	if hits := containing(errs, "config.loopholes.ghost.doctor_cmd", "user-scope only"); len(hits) != 1 {
+	if hits := containing(errs, "config.loopholes.ghost.doctor_cmd", "only your own config can set this"); len(hits) != 1 {
 		t.Errorf("errors = %v, want the scope error for an unknown name's doctor_cmd", errs)
 	}
 }
@@ -247,7 +247,7 @@ func TestWorkspaceEnableUninstalledIsFatal(t *testing.T) {
 		filepath.Join(ws, WorkspaceConfigName),
 		"not installed",
 		userConfig,
-		"`loopholes.ghost.command`",
+		"loopholes.ghost.command",
 	} {
 		if !strings.Contains(hits[0], want) {
 			t.Errorf("error %q does not carry %q", hits[0], want)
@@ -266,8 +266,8 @@ func TestWorkspaceEnableFalseUnknownStaysWarning(t *testing.T) {
 	if hits := containing(errs, "config.loopholes.ghost"); len(hits) != 0 {
 		t.Errorf("errors = %v, want none — disabling an unknown loophole is a no-op", hits)
 	}
-	if hits := containing(warns, "treating the entry as an override"); len(hits) != 1 {
-		t.Errorf("warnings = %v, want the fallback override warning", warns)
+	if hits := containing(warns, "config.loopholes.ghost", "no host service named 'ghost'"); len(hits) != 1 {
+		t.Errorf("warnings = %v, want the unknown-loophole warning", warns)
 	}
 }
 
@@ -281,7 +281,7 @@ func TestWorkspaceDisableOfAPackLoopholeSwitchesNothing(t *testing.T) {
 	if len(errs) != 0 {
 		t.Errorf("errors = %v, want none: the key is disclosed, not refused", errs)
 	}
-	hits := containing(warns, "config.loopholes.svc.enabled", "switches nothing",
+	hits := containing(warns, "config.loopholes.svc.enabled", "does nothing",
 		filepath.Join(ws, WorkspaceConfigName))
 	if len(hits) != 1 {
 		t.Errorf("warnings = %v, want one line naming the loophole, the file and the dead key", warns)
@@ -297,7 +297,7 @@ func TestWorkspaceDisableUserInlineIsDisclosed(t *testing.T) {
 	_, errs, warns := validateScoped(t,
 		`{"loopholes": {"svc": {"command": ["/bin/true"]}}}`,
 		`{"loopholes": {"svc": {"enabled": false}}}`, nil)
-	if hits := containing(errs, "user-scope only"); len(hits) != 0 {
+	if hits := containing(errs, "only your own config can set this"); len(hits) != 0 {
 		t.Errorf("scope errors = %v, want none", hits)
 	}
 	if hits := containing(warns, "config.loopholes.svc", "disabled by"); len(hits) != 1 {
@@ -332,7 +332,7 @@ func TestWorkspaceEnableInstalledIsDisclosed(t *testing.T) {
 	// the switch lives, and nothing it can observe establishes that a human read the
 	// file. A line that implied review would be worth less than no line, because the
 	// reader would stop looking for the mechanism that actually asks.
-	if !strings.Contains(hits[0], "agent-editable") {
+	if !strings.Contains(hits[0], "edit that file") {
 		t.Errorf("disclosure %q does not say the file is agent-editable, which is the "+
 			"whole reason the direction is worth a line", hits[0])
 	}
@@ -406,10 +406,10 @@ func TestScopeViolationsDowngradeToWarningsInJail(t *testing.T) {
 	if hits := containing(errs, "config.loopholes"); len(hits) != 0 {
 		t.Errorf("in-jail errors = %v, want none (must not brick nested preflight)", hits)
 	}
-	if hits := containing(warns, "config.loopholes.svc", "user-scope only"); len(hits) != 1 {
+	if hits := containing(warns, "config.loopholes.svc", "only your own config can install a host service"); len(hits) != 1 {
 		t.Errorf("in-jail warnings = %v, want the downgraded inline violation", warns)
 	}
-	if hits := containing(warns, "config.loopholes.ghost", "not installed"); len(hits) != 1 {
+	if hits := containing(warns, "config.loopholes.ghost", "not installed on this machine"); len(hits) != 1 {
 		t.Errorf("in-jail warnings = %v, want the downgraded uninstalled-enable violation", warns)
 	}
 }
@@ -521,8 +521,8 @@ func TestInlineLoopholePreambleMustBeBoolean(t *testing.T) {
 		"preamble": "false"
 	}}}`)
 	errs, _ := ValidateConfig(cfg, t.TempDir(), nil)
-	if len(containing(errs, "preamble", "boolean")) == 0 {
-		t.Errorf("errors = %v, want one naming preamble and 'boolean'", errs)
+	if len(containing(errs, "preamble", "expected true or false")) == 0 {
+		t.Errorf("errors = %v, want one naming preamble and the expected true or false", errs)
 	}
 }
 

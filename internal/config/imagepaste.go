@@ -2,7 +2,6 @@ package config
 
 import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
-	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // imagePasteKey is the user-scope-only boolean toggle for the terminal proxy's Ctrl+V image
@@ -37,16 +36,13 @@ func validateImagePaste(config *jsonx.OrderedMap, workspace string, errs *[]stri
 		return
 	}
 	if v != nil && !isBool(v) {
-		add(errs, "config."+imagePasteKey+": expected a boolean (got "+pyReprValue(v)+")")
+		add(errs, "config."+imagePasteKey+": expected true or false (got "+pyReprValue(v)+")")
 	}
 	wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...)
 	if err != nil || wsCfg == nil {
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(imagePasteKey); atWorkspace && wsValue != nil && WorkspaceUserScopeOnlyKey(imagePasteKey) {
-		add(errs, "config."+imagePasteKey+": user-scope only — it controls host keyboard "+
-			"interception for image paste, so it is read from "+paths.UserConfigDisplayPath()+
-			" and a workspace value refuses the launch. Set it with `yolo config set --user "+
-			imagePasteKey+" false`, or remove it from the workspace config.")
+		add(errs, "config."+imagePasteKey+": "+userOnlyRefusal(imagePasteKey, "false"))
 	}
 }

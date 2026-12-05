@@ -16,9 +16,9 @@ import (
 // wantMCPPresetsRefusal is what every spelling of the refusal must carry: the removal, the
 // pack and the file it is selected in, the sequential-thinking entry, and the check to run.
 var wantMCPPresetsRefusal = []string{
-	"REMOVED", "`yolo pack add chrome-devtools`",
-	"`yolo config set mcp_servers.sequential-thinking.command '[\"npx\", \"-y\", \"@modelcontextprotocol/server-sequential-thinking\"]'`",
-	"Delete the key", "yolo check",
+	"no longer reads this key", "yolo pack add chrome-devtools",
+	"yolo config set mcp_servers.sequential-thinking.command '[\"npx\", \"-y\", \"@modelcontextprotocol/server-sequential-thinking\"]'",
+	"Delete it", "yolo check",
 }
 
 func assertMCPPresetsRefusal(t *testing.T, label string, errs, warns []string) {

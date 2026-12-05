@@ -467,7 +467,7 @@ func lowerLoopholeSettings(name string, value any, oldPath []string, selected, e
 		skip(oldPath, value, "[allow."+name+"] is valid only when "+name+" is in packs; add it with `yolo pack add "+name+"`, then run `yolo config migrate` again")
 		return
 	case !enabled:
-		skip(oldPath, value, "the old file does not say `enabled: true` for "+name+", so its settings are dormant; the new spelling would switch the service on. Set \"enabled\": true in the old file, or delete the settings, then run `yolo config migrate` again")
+		skip(oldPath, value, "the old file does not say `enabled: true` for "+name+", so its settings are not used. The new spelling would switch the service on. Set \"enabled\": true in the old file, or delete the settings, then run `yolo config migrate` again")
 		return
 	}
 	for _, key := range settings.Keys() {

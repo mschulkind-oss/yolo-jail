@@ -48,7 +48,7 @@ func TestApproveRunGrantRefusals(t *testing.T) {
 		{"actor missing", `{"kind": "approve-run", "repo": "github.com/o/r"}`,
 			`config.brokered.github.grants[0].actor: a approve-run grant names its actor, such as "actor": "github-actions[bot]"`},
 		{"not a login", `{"kind": "approve-run", "repo": "github.com/o/r", "actor": "some one"}`,
-			`config.brokered.github.grants[0].actor: 'some one' is not an actor an approve-run grant can name`},
+			"config.brokered.github.grants[0].actor: \"some one\" is not an actor an approve-run grant can name"},
 		{"a pattern", `{"kind": "approve-run", "repo": "github.com/o/r", "actor": "dependabot*"}`,
 			`is not an actor an approve-run grant can name`},
 		{"an actor on another kind", `{"kind": "create-pr", "repo": "github.com/o/r", "actor": "octocat"}`,

@@ -105,7 +105,7 @@ func TestAConfiguredPackDeclaringSelectedByDefaultIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(res.Problems, "\n")
-	for _, want := range []string{"pack mine", "selected_by_default", "shipped with yolo", "delete that line"} {
+	for _, want := range []string{"pack mine", "selected_by_default", "ship with yolo", "Delete that line"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("problems %q do not say %q", res.Problems, want)
 		}

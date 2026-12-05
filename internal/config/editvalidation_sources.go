@@ -16,14 +16,14 @@ import (
 
 // embeddedSourceNextStep is the next step for a shipped pack this yolo build could not read: the
 // fault is the installed build's, not the user's config.
-const embeddedSourceNextStep = "the packs this yolo build ships could not be read — reinstall yolo, then rerun the command"
+const embeddedSourceNextStep = "This yolo is missing the packs it ships with. Reinstall it with `yolo update`, then run the command again."
 
 func (ctx *editValidationContext) selectedPacks() ([]*packload.Pack, error) {
 	if ctx.rawUser == nil {
 		return nil, fmt.Errorf("planned user config source is missing from explicit edit context")
 	}
 	if ctx.embeddedNamesErr != nil {
-		return nil, fmt.Errorf("enumerate the captured embedded pack source: %w; rerun with a complete yolo build", ctx.embeddedNamesErr)
+		return nil, fmt.Errorf("yolo could not list the packs it ships with: %w. %s", ctx.embeddedNamesErr, embeddedSourceNextStep)
 	}
 	entries, problems := lowerReadablePackEntriesFromEmbeddedNames(ctx.rawUser, ctx.userOrigins, ctx.embeddedNames)
 	if len(problems) != 0 {
@@ -44,7 +44,7 @@ func (ctx *editValidationContext) selectedPacks() ([]*packload.Pack, error) {
 			return pack, true
 		}
 		if fsys == nil {
-			embeddedErr = fmt.Errorf("embedded pack source is unavailable for %s", name)
+			embeddedErr = fmt.Errorf("this yolo does not include the shipped pack %s", name)
 			return nil, false
 		}
 		info, err := fs.Stat(fsys, name)
@@ -52,17 +52,17 @@ func (ctx *editValidationContext) selectedPacks() ([]*packload.Pack, error) {
 			return nil, false
 		}
 		if err != nil {
-			embeddedErr = fmt.Errorf("read embedded pack %s: %w", name, err)
+			embeddedErr = fmt.Errorf("yolo could not read the shipped pack %s: %w", name, err)
 			return nil, false
 		}
 		root := filepath.Join(string(filepath.Separator), "embedded", name)
 		pack, packProblems, err := packload.ReadSelectedPackFS(fsys, name, root, name, nil, nil)
 		if err != nil {
-			embeddedErr = fmt.Errorf("read embedded pack %s: %w", name, err)
+			embeddedErr = fmt.Errorf("yolo could not read the shipped pack %s: %w", name, err)
 			return nil, false
 		}
 		if len(packProblems) != 0 {
-			embeddedErr = fmt.Errorf("embedded pack %s has declaration problems: %v", name, packProblems)
+			embeddedErr = fmt.Errorf("the shipped pack %s has problems: %v", name, packProblems)
 			return nil, false
 		}
 		pack.Official = true
@@ -107,7 +107,7 @@ func (ctx *editValidationContext) selectedPacks() ([]*packload.Pack, error) {
 		var err error
 		if entry.Embedded() {
 			if fsys == nil {
-				return nil, fmt.Errorf("embedded pack source is unavailable for %s", entry.Name)
+				return nil, fmt.Errorf("this yolo does not include the shipped pack %s", entry.Name)
 			}
 			sourceName := entry.EmbeddedName
 			if sourceName == "" {
@@ -138,7 +138,7 @@ func (ctx *editValidationContext) selectedPacks() ([]*packload.Pack, error) {
 			pack.Local = entry.IsLocal()
 		}
 		if len(problems) != 0 {
-			return nil, fmt.Errorf("pack %s declaration problems: %v", entry.Name, problems)
+			return nil, fmt.Errorf("the pack %s has problems: %v", entry.Name, problems)
 		}
 		return pack, nil
 	}
@@ -175,7 +175,7 @@ func (ctx *editValidationContext) selectedPacks() ([]*packload.Pack, error) {
 	selected, err := selectPacksWithEmbeddedLookup(entries, PackSelectSpec{Resolve: resolve, FailFast: true, Selection: selection}, lookup)
 	if err != nil {
 		if embeddedErr != nil {
-			return nil, fmt.Errorf("planned pack closure source: %w (selection: %v); %s", embeddedErr, err, embeddedSourceNextStep)
+			return nil, fmt.Errorf("yolo did not change your config, because it could not read a pack this edit selects: %w (%v). %s", embeddedErr, err, embeddedSourceNextStep)
 		}
 		return nil, fmt.Errorf("resolve planned pack selection: %w", err)
 	}
@@ -183,7 +183,7 @@ func (ctx *editValidationContext) selectedPacks() ([]*packload.Pack, error) {
 		return nil, fmt.Errorf("resolve planned active provider selection for pack closure: %w", ctx.viaSelectionErr)
 	}
 	if embeddedErr != nil {
-		return nil, fmt.Errorf("planned pack closure source: %w; %s", embeddedErr, embeddedSourceNextStep)
+		return nil, fmt.Errorf("yolo did not change your config, because it could not read a pack this edit selects: %w. %s", embeddedErr, embeddedSourceNextStep)
 	}
 	if !selected.Complete() {
 		return nil, fmt.Errorf("planned pack selection is incomplete: %v %v", selected.Unresolved, selected.ClosureErr)
@@ -280,10 +280,10 @@ type unverifiableInJailError struct {
 
 func (e *unverifiableInJailError) Error() string {
 	if e.scoped {
-		return fmt.Sprintf("pack %s scoped selection was not checked: %v — its authored source is not visible in this jail; `yolo check` on the host checks it", e.name, e.err)
+		return fmt.Sprintf("yolo did not check which parts of the pack %s are selected, because its files are not visible in this jail (%v). Run `yolo check` on the host to check it.", e.name, e.err)
 	}
-	return fmt.Sprintf("pack %s was not checked: %v — its source is not visible in this jail and "+
-		"no copy was delivered; `yolo check` on the host checks it", e.name, e.err)
+	return fmt.Sprintf("yolo did not check the pack %s here, because its files are not visible in this jail (%v). "+
+		"Run `yolo check` on the host to check it.", e.name, e.err)
 }
 
 func (e *unverifiableInJailError) Is(target error) bool { return target == ErrPackUnverifiableInJail }
@@ -312,8 +312,8 @@ func (ctx *editValidationContext) configuredPackRoot(entry PackEntry) (string, e
 		} else if err == nil {
 			if _, statErr := os.Stat(root); errors.Is(statErr, fs.ErrNotExist) {
 				// The host sees every local pack, so a missing directory is a real fault.
-				return "", fmt.Errorf("pack %s: its directory %s does not exist — restore it, or take the pack "+
-					"out of `packs` with `yolo pack remove %s`, then retry", entry.Name, root, entry.Name)
+				return "", fmt.Errorf("the directory %s of the pack %s does not exist. Restore it, or run `yolo pack remove %s` "+
+					"to take the pack out of your packs list, then run the command again.", root, entry.Name, entry.Name)
 			}
 		}
 	} else {
@@ -369,7 +369,7 @@ func selectedFetchedPackRoot(entry PackEntry, jailEdit bool) (root string, sourc
 		return "", false, fmt.Errorf("pack %s read-only source lookup: %w", entry.Name, err)
 	}
 	if resolved.StagedFrom != "" && !jailEdit {
-		return "", false, fmt.Errorf("pack %s only resolves through staged tree %s, whose source and filters cannot be proved for this planned entry; rerun the host launch or `yolo pack install` before editing", entry.Name, resolved.StagedFrom)
+		return "", false, fmt.Errorf("yolo cannot find the files for the pack %s as this entry selects them. Run `yolo pack install` on the host, then try the edit again.", entry.Name)
 	}
 	return resolved.Root, resolved.StagedFrom == "", nil
 }

@@ -148,7 +148,7 @@ func TestARenamedKeysBackgroundStateStaysWhileItsLockIsHeld(t *testing.T) {
 			if _, err := os.Lstat(paths.BackgroundAdvanceKeyFile(newBuildKey, paths.BackgroundOutcomeSuffix)); err == nil {
 				t.Error("the held key's outcome was copied to the new key")
 			}
-			if !strings.Contains(strings.Join(res.PackRecords, "\n"), "starts over") {
+			if !strings.Contains(strings.Join(res.PackRecords, "\n"), "start again") {
 				t.Errorf("the record lines do not say the held key starts over: %v", res.PackRecords)
 			}
 		})
@@ -191,7 +191,7 @@ func TestTheTranscriptNamesTheRenameInTheOffersWords(t *testing.T) {
 	if !strings.Contains(s, want) {
 		t.Errorf("the transcript does not say:\n%s\nit says:\n%s", want, s)
 	}
-	for _, old := range []string{"starts over", "made again under the new name", "readable handles"} {
+	for _, old := range []string{"start again", "made again under the new name", "readable handles"} {
 		if strings.Contains(s, old) {
 			t.Errorf("the transcript still says %q:\n%s", old, s)
 		}

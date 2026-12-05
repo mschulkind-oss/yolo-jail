@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
-	"github.com/mschulkind-oss/yolo-jail/internal/pytext"
 )
 
 // cacheRelocationsKey is the one config key this feature reads. Kept as a
@@ -111,7 +110,7 @@ func checkCacheRelocations(v any, checkTargetParent bool) (entries []CacheReloca
 	prefix := "config." + cacheRelocationsKey
 	m, ok := asMap(v)
 	if !ok {
-		return nil, []string{prefix + ": expected an object mapping a cache subdir " +
+		return nil, []string{prefix + ": expected a table that maps a cache folder " +
 			"name to an absolute host path"}
 	}
 	byTarget := make(map[string]string, m.Len()) // target -> first subdir claiming it
@@ -119,15 +118,15 @@ func checkCacheRelocations(v any, checkTargetParent bool) (entries []CacheReloca
 		if msg := checkCacheRelocationSubdir(subdir); msg != "" {
 			// The key is unusable as a path component, so it can't be part of a
 			// dotted config path — name it with a repr instead.
-			problems = append(problems, fmt.Sprintf("%s: invalid subdir %s: %s",
-				prefix, pytext.Repr(subdir), msg))
+			problems = append(problems, fmt.Sprintf("%s: invalid cache folder name %s: %s",
+				prefix, quoteValue(subdir), msg))
 			continue
 		}
 		path := prefix + "." + subdir
 		raw, _ := m.Get(subdir)
 		rawTarget, ok := asStr(raw)
 		if !ok {
-			problems = append(problems, path+": expected an absolute host path string")
+			problems = append(problems, path+": expected an absolute host path, written as a string")
 			continue
 		}
 		// Clean normalizes a trailing slash away so two spellings of the same
@@ -135,14 +134,14 @@ func checkCacheRelocations(v any, checkTargetParent bool) (entries []CacheReloca
 		target := filepath.Clean(expandUser(rawTarget))
 		if !filepath.IsAbs(target) {
 			problems = append(problems, fmt.Sprintf(
-				"%s: target must be an absolute path (got %s); '~' is expanded",
-				path, pytext.Repr(rawTarget)))
+				"%s: target must be an absolute path (got %s). yolo expands a leading ~ first.",
+				path, quoteValue(rawTarget)))
 			continue
 		}
 		if prev, dup := byTarget[target]; dup {
 			problems = append(problems, fmt.Sprintf(
-				"%s: target %s is already relocated from subdir %s",
-				path, pytext.Repr(target), pytext.Repr(prev)))
+				"%s: target %s is already used by the cache folder %s",
+				path, quoteValue(target), quoteValue(prev)))
 			continue
 		}
 		// A ':' would be swallowed by podman's src:dst:options parsing rather
@@ -154,8 +153,8 @@ func checkCacheRelocations(v any, checkTargetParent bool) (entries []CacheReloca
 		// owns. Rejected on both sides of the mount spec.
 		if strings.ContainsRune(target, ':') {
 			problems = append(problems, fmt.Sprintf(
-				"%s: target must not contain ':' (%s) — it would be parsed as a "+
-					"podman mount option, not part of the path", path, pytext.Repr(target)))
+				"%s: target must not contain ':' (%s), because podman would read it as a "+
+					"mount option and not as part of the path.", path, quoteValue(target)))
 			continue
 		}
 		if !checkTargetParent {
@@ -173,12 +172,12 @@ func checkCacheRelocations(v any, checkTargetParent bool) (entries []CacheReloca
 		parent := filepath.Dir(target)
 		if st, err := os.Stat(parent); err != nil {
 			problems = append(problems, fmt.Sprintf(
-				"%s: parent directory of the target does not exist: %s "+
-					"(only the last path component is created for you)", path, parent))
+				"%s: the folder that holds the target does not exist: %s. "+
+					"yolo creates only the last part of the path.", path, parent))
 			continue
 		} else if !st.IsDir() {
 			problems = append(problems, fmt.Sprintf(
-				"%s: parent of the target is not a directory: %s", path, parent))
+				"%s: the target is inside %s, which is not a folder", path, parent))
 			continue
 		}
 		byTarget[target] = subdir

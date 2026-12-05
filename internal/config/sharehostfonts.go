@@ -41,8 +41,8 @@ func validateShareHostFonts(config *jsonx.OrderedMap, workspace string, errs *[]
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(shareHostFontsKey); atWorkspace && wsValue != nil && WorkspaceUserScopeOnlyKey(shareHostFontsKey) {
-		add(errs, "config."+shareHostFontsKey+": user-scope only — it shares your own font "+
-			"folder with the jail, so it is read from "+paths.UserConfigDisplayPath()+" and a "+
-			"workspace value refuses the launch. Move it there, or remove it from the workspace config.")
+		add(errs, "config."+shareHostFontsKey+": only your own config can set this, so yolo refuses it in a workspace config. "+
+			"Set it in "+paths.UserConfigDisplayPath()+" with `yolo config set "+shareHostFontsKey+
+			" <true or false> --user`, then remove it here with `yolo config unset "+shareHostFontsKey+" --project`.")
 	}
 }

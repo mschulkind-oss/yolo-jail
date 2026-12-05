@@ -33,7 +33,7 @@ func TestAUserScopeSwitchOfAPackLoopholeSwitchesNothing(t *testing.T) {
 	}
 	errs, warns := ValidateConfig(cfg, ws, resolver)
 	all := strings.Join(warns, "\n")
-	for _, want := range []string{"config.loopholes.aws-auth.enabled", layer, "switches nothing",
+	for _, want := range []string{"config.loopholes.aws-auth.enabled", layer, "does nothing",
 		"runs whenever its pack is selected", `yolo config set allow.aws-auth.profile "" --user`} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the warning does not say %q:\n%s", want, all)
@@ -67,14 +67,14 @@ func TestAUserScopeOffOfAnOffSwitchLoopholeSaysItIsOff(t *testing.T) {
 	}
 	errs, warns := ValidateConfig(cfg, ws, resolver)
 	all := strings.Join(warns, "\n")
-	if strings.Contains(all, "switches nothing") {
+	if strings.Contains(all, "does nothing") {
 		t.Errorf("an honored off switch is called a no-op:\n%s", all)
 	}
 	for _, want := range []string{
-		"config.loopholes.aws-auth.enabled: false keeps the loophole 'aws-auth' off",
-		"off = true under [allow.aws-auth]",
-		"config.loopholes.claude-oauth-broker.enabled: false keeps the loophole 'claude-oauth-broker' off",
-		"off = true under [allow.claude-auth]",
+		"config.loopholes.aws-auth.enabled: false keeps 'aws-auth' off",
+		"under [allow.aws-auth]",
+		"config.loopholes.claude-oauth-broker.enabled: false keeps 'claude-oauth-broker' off",
+		"under [allow.claude-auth]",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the warning does not say %q:\n%s", want, all)

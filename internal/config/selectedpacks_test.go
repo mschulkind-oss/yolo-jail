@@ -69,8 +69,8 @@ func TestWritableHomeDirCodexIsLegalUntilCodexIsSelected(t *testing.T) {
 	if len(errs) != 1 {
 		t.Fatalf("with codex selected, want exactly one error refusing .codex, got %d: %v", len(errs), errs)
 	}
-	for _, want := range []string{"config.writable_home_dirs[0]", "'.codex'", "already managed",
-		"the selected pack codex declares it"} {
+	for _, want := range []string{"config.writable_home_dirs[0]", `".codex"`, "already writable",
+		"selected pack codex"} {
 		if !strings.Contains(errs[0], want) {
 			t.Errorf("the refusal must contain %q (it arrives the day the pack is selected, so it "+
 				"names the pack): %s", want, errs[0])
@@ -262,7 +262,7 @@ func TestAConfiguredPacksDirIsReserved(t *testing.T) {
 	}
 
 	errs, _ := ValidateConfig(decode(t, `{"writable_home_dirs": [".mytool"]}`), t.TempDir(), nil)
-	if len(errs) != 1 || !strings.Contains(errs[0], "the selected pack mytool declares it") {
+	if len(errs) != 1 || !strings.Contains(errs[0], "the selected pack mytool makes it so") {
 		t.Errorf("a configured pack's state dir must be refused, naming the pack; got %v", errs)
 	}
 }
@@ -500,7 +500,7 @@ func TestValidationLeavesThePackStoreAlone(t *testing.T) {
 			t.Fatalf("checking the tree out as a launch does: %v", err)
 		}
 		errs, _ := ValidateConfig(decode(t, cfg), t.TempDir(), nil)
-		if len(errs) != 1 || !strings.Contains(errs[0], "the selected pack mytool declares it") {
+		if len(errs) != 1 || !strings.Contains(errs[0], "the selected pack mytool makes it so") {
 			t.Errorf("with the tree checked out, the fetched pack's dir must be reserved; got %v", errs)
 		}
 	})

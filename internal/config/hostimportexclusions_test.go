@@ -44,14 +44,14 @@ func TestHostImportExclusionsRejectMalformedShapesAndPointers(t *testing.T) {
 		body string
 		want string
 	}{
-		{"null policy", `{"host_import_exclusions":null}`, "expected an object"},
-		{"list policy", `{"host_import_exclusions":[]}`, "expected an object"},
+		{"null policy", `{"host_import_exclusions":null}`, "expected a table"},
+		{"list policy", `{"host_import_exclusions":[]}`, "expected a table"},
 		{"list value", `{"host_import_exclusions":{"claude/settings":"/hooks"}}`, "expected a list"},
 		{"non-string pointer", `{"host_import_exclusions":{"claude/settings":[4]}}`, "expected a JSON Pointer string"},
 		{"pointer missing slash", `{"host_import_exclusions":{"claude/settings":["hooks"]}}`, "must be empty or start"},
 		{"malformed escape", `{"host_import_exclusions":{"claude/settings":["/~2"]}}`, "RFC 6901"},
 		{"root pointer", `{"host_import_exclusions":{"claude/settings":[""]}}`, "root pointer is not allowed"},
-		{"malformed address", `{"host_import_exclusions":{"claude/settings/extra":["/hooks"]}}`, "spelled agent/name"},
+		{"malformed address", `{"host_import_exclusions":{"claude/settings/extra":["/hooks"]}}`, "written as agent/name"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, problems := checkHostImportExclusions(decode(t, tc.body))
@@ -83,8 +83,8 @@ func TestHostImportExclusionsValidateShippedTargetsEvenWhenUnselected(t *testing
 		address string
 		want    string
 	}{
-		{"not-a-shipped-surface/name", "unknown shipped config surface"},
-		{incapable, "cannot receive an object host layer"},
+		{"not-a-shipped-surface/name", "does not ship a config file with this name"},
+		{incapable, "has nothing to exclude"},
 	} {
 		_, problems := checkHostImportExclusions(decode(t,
 			`{"host_import_exclusions":{"`+tc.address+`":["/hooks"]}}`))
@@ -103,7 +103,7 @@ func TestHostImportExclusionsClassifiesCoreMiseSurfaceAsIncapable(t *testing.T) 
 	_, problems := checkHostImportExclusions(decode(t,
 		`{"host_import_exclusions":{"mise/config":["/tools"]}}`))
 	joined := strings.Join(problems, "\n")
-	if !strings.Contains(joined, "cannot receive an object host layer") || strings.Contains(joined, "unknown shipped config surface") {
+	if !strings.Contains(joined, "has nothing to exclude") || strings.Contains(joined, "does not ship a config file with this name") {
 		t.Fatalf("mise/config problems = %v; want known-incapable error, not unknown-target error", problems)
 	}
 }
@@ -128,14 +128,14 @@ func TestHostImportExclusionsEmptyPolicyDoesNotChangeOwnership(t *testing.T) {
 
 func TestHostImportExclusionsRequireHostManagementNone(t *testing.T) {
 	setHostImportExclusionsUserConfig(t, `{"host_management":"own","host_import_exclusions":{"claude/settings":["/hooks"]}}`)
-	if _, err := LoadHostImportExclusions(); err == nil || !strings.Contains(err.Error(), "host-versus-jail targeting") {
+	if _, err := LoadHostImportExclusions(); err == nil || !strings.Contains(err.Error(), "host_management is \"own\"") {
 		t.Fatalf("strict user loader error = %v, want ownership refusal and targeting remedy", err)
 	}
 	for _, mode := range []string{"own"} {
 		cfg := decode(t, `{"host_management":"`+mode+`","host_import_exclusions":{"claude/settings":["/hooks"]}}`)
 		errs, _ := ValidateConfig(cfg, t.TempDir(), nil)
 		joined := strings.Join(errs, "\n")
-		for _, want := range []string{"claude/settings", "/hooks", "host-versus-jail targeting", "remove the exclusions"} {
+		for _, want := range []string{"claude/settings", "/hooks", "host_management is \"own\"", "Remove the exclusions"} {
 			if !strings.Contains(joined, want) {
 				t.Errorf("host_management %q errors lack %q: %v", mode, want, errs)
 			}
@@ -169,8 +169,8 @@ func TestHostImportExclusionsRejectWorkspaceDeclarationAndOverride(t *testing.T)
 			write(t, filepath.Join(ws, WorkspaceConfigName), tc.ws)
 			merged := MergeConfig(decode(t, tc.user), decode(t, tc.ws))
 			errs, _ := ValidateConfig(merged, ws, nil)
-			if !strings.Contains(strings.Join(errs, "\n"), "user-scope only") {
-				t.Fatalf("workspace policy errors = %v, want user-scope-only refusal", errs)
+			if !strings.Contains(strings.Join(errs, "\n"), "only your own config can set this") {
+				t.Fatalf("workspace policy errors = %v, want a refusal saying only your own config can set it", errs)
 			}
 		})
 	}
@@ -233,8 +233,8 @@ func TestHostImportExclusionsRejectWorkspaceLocalDeclaration(t *testing.T) {
 	write(t, filepath.Join(ws, WorkspaceLocalConfigName), `{"host_import_exclusions":{"claude/settings":[]}}`)
 	merged := decode(t, `{"host_import_exclusions":{"claude/settings":[]}}`)
 	errs, _ := ValidateConfig(merged, ws, nil)
-	if !strings.Contains(strings.Join(errs, "\n"), "user-scope only") {
-		t.Fatalf("workspace-local policy errors = %v, want user-scope-only refusal", errs)
+	if !strings.Contains(strings.Join(errs, "\n"), "only your own config can set this") {
+		t.Fatalf("workspace-local policy errors = %v, want a refusal saying only your own config can set it", errs)
 	}
 }
 

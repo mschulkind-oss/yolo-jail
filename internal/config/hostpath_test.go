@@ -112,7 +112,7 @@ func TestValidateHostPathRefusesEachBadEntryAndAWorkspaceValue(t *testing.T) {
 		`{"host_path": ["~/${X}/bin"]}`: "carries a `$`",
 		`{"host_path": ["/a/bin:/b"]}`:  "carries a `:`",
 		`{"host_path": [""]}`:           "names no folder",
-		`{"host_path": ["/ok", "rel"]}`: "entry 1 'rel'",
+		`{"host_path": ["/ok", "rel"]}`: `entry 1 "rel"`,
 		`{"host_path": ["~"]}`:          "`~/<folder>`",
 	} {
 		errs, _ := ValidateConfig(decode(t, bad), clean, nil)
@@ -126,7 +126,7 @@ func TestValidateHostPathRefusesEachBadEntryAndAWorkspaceValue(t *testing.T) {
 	write(t, filepath.Join(ws, WorkspaceConfigName), `{"host_path": ["/opt/x/bin"]}`)
 	errs, _ := ValidateConfig(decode(t, `{"host_path": ["/opt/x/bin"]}`), ws, nil)
 	joined := strings.Join(errs, "\n")
-	for _, want := range []string{"config.host_path: user-scope only", paths.UserConfigDisplayPath()} {
+	for _, want := range []string{"config.host_path: only your own config can set this", paths.UserConfigDisplayPath()} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("a workspace host_path: errors lack %q:\n%s", want, joined)
 		}

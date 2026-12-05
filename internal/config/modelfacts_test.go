@@ -44,7 +44,7 @@ func TestModelFactsAndExtendsValidate(t *testing.T) {
 		{`{"model_facts": []}`, "config.model_facts: expected an object"},
 		{`{"model_facts": {"m": 5}}`, "config.model_facts.m: expected an object"},
 		{`{"model_facts": {"m": {"id": "x"}}}`, "config.model_facts.m.id: unknown key"},
-		{`{"model_facts": {"m": {"reasoning": "yes"}}}`, "config.model_facts.m.reasoning: expected a boolean"},
+		{`{"model_facts": {"m": {"reasoning": "yes"}}}`, "config.model_facts.m.reasoning: expected true or false"},
 		{`{"model_facts": {"m": {"openrouter_routing": []}}}`, "config.model_facts.m.openrouter_routing: expected an object " +
 			"(sent verbatim as OpenRouter's request `provider` field)"},
 		{`{"model_facts": {"m": {"openrouter_routing": "order"}}}`, "config.model_facts.m.openrouter_routing: expected an object"},

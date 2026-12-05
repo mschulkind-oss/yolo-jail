@@ -53,7 +53,7 @@ func TestTagGrantKindNotAllowedNamesUserKey(t *testing.T) {
 	write(t, h.userCfg, `{"brokered": {"git": {"grant_kinds": ["branch"]}}}`)
 	write(t, filepath.Join(h.ws, WorkspaceConfigName), `{"brokered": {"git": {"grants": [{"kind": "tag", "repo": "github.com/o/r", "tag": "v*"}]}}}`)
 	errs, _ := h.validateWith(t, gitGrantResolver)
-	if !strings.Contains(errs, "brokered.git.grant_kinds") || !strings.Contains(errs, "'tag'") {
+	if !strings.Contains(errs, "brokered.git.grant_kinds") || !strings.Contains(errs, `"tag"`) {
 		t.Fatalf("no refusal naming brokered.git.grant_kinds and tag:\n%s", errs)
 	}
 }
@@ -62,13 +62,13 @@ func TestTagGrantKindNotAllowedNamesUserKey(t *testing.T) {
 func TestRefGrantPatternRefusals(t *testing.T) {
 	for _, c := range []struct{ name, grant, want string }{
 		{"two stars", `{"kind": "branch", "repo": "github.com/o/r", "branch": "*/*"}`,
-			"config.brokered.git.grants[0].branch: '*/*' has more than one `*`"},
+			`config.brokered.git.grants[0].branch: "*/*" has more than one ` + "`*`"},
 		{"two stars in a tag", `{"kind": "tag", "repo": "*", "tag": "v*.*"}`,
-			"config.brokered.git.grants[0].tag: 'v*.*' has more than one `*`"},
+			`config.brokered.git.grants[0].tag: "v*.*" has more than one ` + "`*`"},
 		{"tag missing", `{"kind": "tag", "repo": "github.com/o/r"}`,
 			`config.brokered.git.grants[0].tag: a tag grant names its tag`},
 		{"full tag ref", `{"kind": "tag", "repo": "github.com/o/r", "tag": "refs/tags/v1"}`,
-			`config.brokered.git.grants[0].tag: 'refs/tags/v1' is not a tag name`},
+			`config.brokered.git.grants[0].tag: "refs/tags/v1" is not a tag name`},
 		{"tag grant with a branch", `{"kind": "tag", "repo": "github.com/o/r", "tag": "v1", "branch": "main"}`,
 			`config.brokered.git.grants[0].branch: only a branch grant names a branch`},
 		{"branch grant with a tag", `{"kind": "branch", "repo": "github.com/o/r", "branch": "main", "tag": "v1"}`,
@@ -161,7 +161,7 @@ func TestNewRemoteNamesTheWildcardGrantsCoveringIt(t *testing.T) {
 			line = l
 		}
 	}
-	want := "added (now covered by the standing grants branch * main, tag * v*)"
+	want := "added (now covered by the grants branch * main, tag * v*)"
 	if !strings.HasPrefix(line, "  + ") || !strings.HasSuffix(line, want) {
 		t.Fatalf("the new remote's line %q does not end %q:\n%s", line, want, strings.Join(r.ScopeBlock, "\n"))
 	}

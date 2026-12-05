@@ -29,7 +29,7 @@ func applyEffectiveWithOps(workspace, path string, format configdoc.Format, muta
 		if mutation.Action == Remove {
 			validateOriginal, typeErr := validatesOriginalScalarRemoval(format, mutation.Path, before)
 			if typeErr != nil {
-				return fmt.Errorf("validate original config %q before removal: %w", physical, typeErr)
+				return fmt.Errorf("yolo found a problem in %s before removing the value: %w", physical, typeErr)
 			}
 			if validateOriginal {
 				originalInput, err := config.NewConfigReadInput(physical, before)
@@ -37,7 +37,7 @@ func applyEffectiveWithOps(workspace, path string, format configdoc.Format, muta
 					return err
 				}
 				if _, err := config.ValidateExplicitEdit(workspace, options.Target, originalInput); err != nil {
-					originalRefusal = fmt.Errorf("validate original config %q before removal: %w", physical, err)
+					originalRefusal = fmt.Errorf("yolo found a problem in %s before removing the value: %w", physical, err)
 					if originalFindings = config.EditProblems(err); originalFindings == nil {
 						return originalRefusal
 					}
@@ -56,14 +56,14 @@ func applyEffectiveWithOps(workspace, path string, format configdoc.Format, muta
 			}
 		}
 		if err != nil {
-			return fmt.Errorf("validate planned config: %w", err)
+			return err
 		}
 		if originalRefusal != nil && len(config.ResolvedProblems(originalFindings, result.Preexisting())) != 0 {
 			return originalRefusal
 		}
 		validatedSnapshot, ok := result.SnapshotJSON()
 		if !ok {
-			return fmt.Errorf("planned config validation returned no validated snapshot")
+			return fmt.Errorf("yolo could not validate the edited config. This is a bug in yolo, so report it")
 		}
 		plannedSnapshot = validatedSnapshot
 		if options.OnValidated != nil {
@@ -78,14 +78,14 @@ func applyEffectiveWithOps(workspace, path string, format configdoc.Format, muta
 		}
 		result, err := config.ValidateExplicitEditTolerating(workspace, options.Target, input, preexisting)
 		if err != nil {
-			return fmt.Errorf("validate actual config: %w", err)
+			return fmt.Errorf("the written config is invalid: %w", err)
 		}
 		actualSnapshot, ok := result.SnapshotJSON()
 		if !ok {
-			return fmt.Errorf("actual config validation returned no validated snapshot")
+			return fmt.Errorf("yolo could not validate the written config. This is a bug in yolo, so report it")
 		}
 		if plannedSnapshot != actualSnapshot {
-			return fmt.Errorf("effective config differs from the planned graph")
+			return fmt.Errorf("the written config does not mean what yolo planned. This is a bug in yolo, so report it")
 		}
 		return nil
 	}
@@ -156,7 +156,7 @@ func validatesOriginalScalarRemoval(format configdoc.Format, path []configdoc.St
 		return false, nil
 	}
 	if want := scalarSchemaMismatch(shape, value); want != "" {
-		return true, fmt.Errorf("config.%s in selected file must be a %s before removal; correct that value manually and run `yolo check`", strings.Join(parts, "."), want)
+		return true, fmt.Errorf("config.%s in this file must be a %s before yolo can remove it. Fix the value by hand, then run `yolo check`", strings.Join(parts, "."), want)
 	}
 	return true, nil
 }

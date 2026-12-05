@@ -75,10 +75,10 @@ func TestValidateProvisioners(t *testing.T) {
 		{`{"provisioners": {"per_package": ["brew"]}}`, "`yolo config set provisioners.per_package.claude.host '[\"brew\"]' --user`"},
 		{`{"provisioners": {"per_package": {"claude": ["brew"]}}}`, "`yolo config set provisioners.per_package.claude.host '[\"brew\"]' --user`"},
 		{`{"provisioners": {"host": "brew"}}`, "config.provisioners.host: expected a list of provisioners"},
-		{`{"provisioners": {"host": ["npm"]}}`, "config.provisioners.host: 'npm' is not a provisioner; the names are pack, apt"},
+		{`{"provisioners": {"host": ["npm"]}}`, `config.provisioners.host: "npm" is not a provisioner; the names are pack, apt`},
 		{`{"provisioners": {"host": ["brew", "brew"]}}`, `"brew" is named twice`},
-		{`{"provisioners": {"jail": ["nix"]}}`, "config.provisioners.jail: no order is read in a jail"},
-		{`{"provisioners": {"guest": ["nix"]}}`, "config.provisioners.guest: unknown environment 'guest'"},
+		{`{"provisioners": {"jail": ["nix"]}}`, "config.provisioners.jail: yolo uses this order only on the host"},
+		{`{"provisioners": {"guest": ["nix"]}}`, `config.provisioners.guest: unknown environment "guest"`},
 		{`{"provisioners": {"per_package": {"claude": ["brew"]}}}`, "config.provisioners.per_package.claude: expected an object of environments"},
 		{`{"provisioners": {"per_package": {"psql": {"host": ["brew"]}}}}`, "config.provisioners.per_package.psql: no selected pack declares psql"},
 		{`{"provisioners": {"per_package": {"claude": {"host": ["apt"]}}}}`,
@@ -97,7 +97,7 @@ func TestValidateProvisioners(t *testing.T) {
 		`{"provisioners": {"per_package": {"rg": {"host": ["brew", "nix"]}}}}`,
 	} {
 		errs, warns := ValidateConfig(decode(t, cfg), clean, nil)
-		if joined := strings.Join(warns, "\n"); strings.Contains(joined, "nix is ranked") {
+		if joined := strings.Join(warns, "\n"); strings.Contains(joined, "You ranked nix first") {
 			t.Errorf("%s: warned %q for an order that works as written", cfg, joined)
 		}
 		if got := strings.Join(errs, "\n"); strings.Contains(got, "config.provisioners") {
@@ -109,7 +109,7 @@ func TestValidateProvisioners(t *testing.T) {
 	write(t, filepath.Join(ws, WorkspaceConfigName), `{"provisioners": {"host": ["nix"]}}`)
 	errs, _ := ValidateConfig(decode(t, `{"provisioners": {"host": ["nix"]}}`), ws, nil)
 	joined := strings.Join(errs, "\n")
-	if strings.Contains(joined, "config.provisioners: user-scope only") {
+	if strings.Contains(joined, "config.provisioners: only your own config can set this") {
 		t.Errorf("the current workspace validator still refused the provisioners key: %s", joined)
 	}
 }
@@ -130,9 +130,9 @@ func TestNixAboveThePacksRecipeWarnsOnlyForAFloorProgramWithANixRecipe(t *testin
 	selectionHome(t, `["claude", "guardrails", "`+root+`"]`)
 	clean := t.TempDir()
 	for cfg, want := range map[string]string{
-		`{"provisioners": {"host": ["nix", "pack"]}}`:                                                                   "config.provisioners.host: nix is ranked above the pack's own recipe for nixcli,",
-		`{"provisioners": {"host": ["brew", "nix"]}}`:                                                                   "config.provisioners.host: nix is ranked above the pack's own recipe for nixcli,",
-		`{"provisioners": {"per_package": {"nixcli": {"host": ["brew", "nix"]}}}}`:                                      "config.provisioners.per_package.nixcli.host: nix is ranked above the pack's own recipe for nixcli,",
+		`{"provisioners": {"host": ["nix", "pack"]}}`:                                                                   "config.provisioners.host: You ranked nix first for nixcli,",
+		`{"provisioners": {"host": ["brew", "nix"]}}`:                                                                   "config.provisioners.host: You ranked nix first for nixcli,",
+		`{"provisioners": {"per_package": {"nixcli": {"host": ["brew", "nix"]}}}}`:                                      "config.provisioners.per_package.nixcli.host: You ranked nix first for nixcli,",
 		`{"provisioners": {"host": ["nix"], "per_package": {"nixcli": {"host": ["pack"]}}}}`:                            "",
 		`{"provisioners": {"host": ["pack", "nix"]}}`:                                                                   "",
 		`{"provisioners": {"per_package": {"rg": {"host": ["nix"]}}}}`:                                                  "",
@@ -142,12 +142,12 @@ func TestNixAboveThePacksRecipeWarnsOnlyForAFloorProgramWithANixRecipe(t *testin
 		`{"host_floor": {"*": false}, "provisioners": {"host": ["nix"]}}`:                                               "",
 		`{"host_floor": {"*": true, "nixpack": false}, "provisioners": {"host": ["nix"]}}`:                              "",
 		`{"host_floor": {"*": true, "nixpack": false}, "provisioners": {"per_package": {"nixcli": {"host": ["nix"]}}}}`: "",
-		`{"host_floor": {"*": false, "nixpack": true}, "provisioners": {"host": ["nix"]}}`:                              "config.provisioners.host: nix is ranked above the pack's own recipe for nixcli,",
+		`{"host_floor": {"*": false, "nixpack": true}, "provisioners": {"host": ["nix"]}}`:                              "config.provisioners.host: You ranked nix first for nixcli,",
 	} {
 		errs, warns := ValidateConfig(decode(t, cfg), clean, nil)
 		var nix []string
 		for _, w := range warns {
-			if strings.Contains(w, "nix is ranked") {
+			if strings.Contains(w, "You ranked nix first") {
 				nix = append(nix, w)
 			}
 		}

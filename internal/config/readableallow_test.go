@@ -105,7 +105,7 @@ func TestReadableSettingsUseDeclaredTypeScopeSelectionAndOrigin(t *testing.T) {
 		t.Errorf("user origins = %#v", plan.PackSettingOrigins)
 	}
 	input.Workspace = readableMap(t, `{"requests":{"auth-pack":{"profile":"other"}}}`)
-	if _, err := config.ResolveReadableAllowance(input); err == nil || !strings.Contains(err.Error(), "user-scope only") {
+	if _, err := config.ResolveReadableAllowance(input); err == nil || !strings.Contains(err.Error(), "only your own config can hold") {
 		t.Fatalf("scope error = %v", err)
 	}
 	input.User = readableMap(t, `{"allow":{"auth-pack":{"profile":false}}}`)
@@ -354,7 +354,7 @@ func TestReadableLegacyGrantExpansionIsBoundedByConcreteScope(t *testing.T) {
 		t.Fatalf("bounded expansion=%#v", projection)
 	}
 	empty := config.ExpandReadableLegacyGrants("github", legacy, nil)
-	if !empty.ScopeFreeRead || len(empty.Concrete) != 0 || len(empty.Raw) != 1 || len(empty.Differences) != 1 || !strings.Contains(empty.Differences[0], "scope-free reads") {
+	if !empty.ScopeFreeRead || len(empty.Concrete) != 0 || len(empty.Raw) != 1 || len(empty.Differences) != 1 || !strings.Contains(empty.Differences[0], "reads that name no repository") {
 		t.Fatalf("empty-scope scope-free legacy read difference was erased: %#v", empty)
 	}
 	outside := config.ExpandReadableLegacyGrants("github", legacy, targets[:1])
@@ -439,7 +439,7 @@ func TestReadableMultipleBrokerDeclarationsPerPackMaterializeDeclaredGrantKinds(
 	ambiguous[0].Settings = []loopholedecl.Setting{{Key: "profile", Type: loopholedecl.SettingTypeString, Scope: loopholedecl.SettingScopeUser}}
 	ambiguous[1].Settings = []loopholedecl.Setting{{Key: "profile", Type: loopholedecl.SettingTypeString, Scope: loopholedecl.SettingScopeUser}}
 	_, err = config.ResolveReadableAllowance(config.ReadableAllowanceInput{User: readableMap(t, `{"allow":{"shared":{"profile":"x"}}}`), Workspace: readableMap(t, `{}`), SelectedPacks: []string{"shared"}, Declarations: ambiguous})
-	if err == nil || !strings.Contains(err.Error(), "ambiguous setting declarations") {
+	if err == nil || !strings.Contains(err.Error(), "declares this setting more than once") {
 		t.Fatalf("same-key pack setting collision error = %v", err)
 	}
 }
@@ -679,7 +679,7 @@ func TestReadableSingleLabelLegacyGrantExpansionReportsUnsupportedSerialization(
 		t.Fatalf("unserializable concrete grant was dropped without a migration difference: %#v", projection)
 	}
 	joined := strings.Join(projection.Differences, "\n")
-	for _, want := range []string{"gitserver/o/r", "cannot be serialized", "write nothing"} {
+	for _, want := range []string{"gitserver/o/r", "no new spelling", "wrote nothing"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("difference %q does not name %q", joined, want)
 		}

@@ -238,7 +238,7 @@ func TestApplyEffectiveUsesReaderScopeAndSchemaValidationBeforeWrite(t *testing.
 	userOnlyBefore := []byte("[allow.git]\nalways = ['fetch']\n")
 	writeEditFixture(t, userOnly, string(userOnlyBefore))
 	_, err := applyEffectiveTest(t, workspace, userOnly, configdoc.TOML, Mutation{Action: Set, Path: []configdoc.Step{{Key: "allow"}, {Key: "git"}, {Key: "always"}}, Value: []any{"fetch", "push"}}, config.ExplicitEditProject, ApplyOptions{})
-	if err == nil || !strings.Contains(err.Error(), "user-scope only") {
+	if err == nil || !strings.Contains(err.Error(), "only your own config can set this") {
 		t.Fatalf("workspace user-only mutation was not refused by standard reader: %v", err)
 	}
 	got, _ := os.ReadFile(userOnly)
@@ -268,7 +268,7 @@ func TestApplyEffectiveRejectsStaleExpectedBytes(t *testing.T) {
 	before := []byte("packs = []\n")
 	writeEditFixture(t, path, string(before))
 	_, err := applyEffectiveTest(t, workspace, path, configdoc.TOML, Mutation{Action: Append, Path: []configdoc.Step{{Key: "packs"}}, Value: "claude"}, config.ExplicitEditProject, ApplyOptions{ExpectedBytes: []byte("packs = ['stale']\n")})
-	if err == nil || !strings.Contains(err.Error(), "changed since it was planned") {
+	if err == nil || !strings.Contains(err.Error(), "changed since yolo planned the edit") {
 		t.Fatalf("stale expected bytes accepted: %v", err)
 	}
 	got, _ := os.ReadFile(path)
@@ -301,7 +301,7 @@ func TestApplyEffectiveRestoresExactTargetAfterEffectiveMismatch(t *testing.T) {
 	mutation := Mutation{Action: Append, Path: []configdoc.Step{{Key: "machine"}, {Key: "ports"}}, Value: map[string]any{"host": 8000, "jail": 8000}}
 	options := effectiveTestOptions(t, workspace, path, configdoc.TOML, config.ExplicitEditProject, ApplyOptions{})
 	_, err := applyEffectiveWithOps(workspace, path, configdoc.TOML, mutation, options, ops)
-	if err == nil || !strings.Contains(err.Error(), "effective config differs from the planned graph") || !strings.Contains(err.Error(), "original bytes restored") {
+	if err == nil || !strings.Contains(err.Error(), "does not mean what yolo planned") || !strings.Contains(err.Error(), "put the original file back") {
 		t.Fatalf("effective mismatch did not fail with rollback: %v", err)
 	}
 	got, _ := os.ReadFile(path)

@@ -173,7 +173,7 @@ type InequalityError struct{ Plan *MigrationPlan }
 
 func (e *InequalityError) Error() string {
 	var b strings.Builder
-	b.WriteString("the converted config would not say what the old one says, so nothing was written:")
+	b.WriteString("yolo wrote nothing, because the converted config would not mean the same as the old one:")
 	for _, d := range e.Plan.Differences {
 		fmt.Fprintf(&b, "\n  %s: %s\n    - %s\n    + %s", d.Layer, d.Path, d.Before, d.After)
 		if d.Next != "" {
@@ -181,7 +181,7 @@ func (e *InequalityError) Error() string {
 		}
 	}
 	writeNotConverted(&b, e.Plan.NotConverted)
-	b.WriteString("\nChange the old files as each line says (or leave them; this yolo keeps reading them), then run `yolo config migrate` again.")
+	b.WriteString("\nChange the old files as each line says, then run `yolo config migrate` again. Or leave them, because yolo still reads them.")
 	return b.String()
 }
 
@@ -384,7 +384,7 @@ func planWith(g *Graph, opts planOptions) (*MigrationPlan, error) {
 			}
 			if f == g.userTop && len(view.grants.tomlCeiling) > 0 {
 				if t.Bytes, t.Ceiling, err = withCeilingLines(t.Bytes, view.grants.tomlCeiling); err != nil {
-					return nil, fmt.Errorf("%s: write the ceiling lines the converted workspace needs: %w", f.Logical, err)
+					return nil, fmt.Errorf("%s: write the access lines the converted workspace needs: %w", f.Logical, err)
 				}
 			}
 			p.Targets = append(p.Targets, t)
@@ -1280,7 +1280,7 @@ func planRecords(workspace string) []Record {
 	approval := Record{Kind: "approval record", Path: config.ApprovalSnapshotPath(workspace)}
 	switch {
 	case config.InJail():
-		approval.State, approval.Why = RecordLeft, "it is the host's, outside this jail; the next launch asks once"
+		approval.State, approval.Why = RecordLeft, "it is on the host, outside this jail, so the next launch asks you once"
 	default:
 		approval = decideRecord(approval, config.ReadApprovalRecord, config.ApprovalRecordPart, workspace)
 	}
@@ -1300,7 +1300,7 @@ func decideRecord(r Record, read func(string) (string, bool, error), current fun
 	text, exists, err := read(workspace)
 	switch {
 	case err != nil:
-		r.State, r.Why = RecordLeft, "it could not be read ("+err.Error()+"); the next launch asks once"
+		r.State, r.Why = RecordLeft, "it could not be read ("+err.Error()+"), so the next launch asks you once"
 		return r
 	case !exists:
 		r.State = RecordAbsent
@@ -1309,7 +1309,7 @@ func decideRecord(r Record, read func(string) (string, bool, error), current fun
 	now, err := current(workspace)
 	switch {
 	case err != nil:
-		r.State, r.Why = RecordLeft, "the old config could not be read the way a launch reads it ("+err.Error()+"); the next launch asks once"
+		r.State, r.Why = RecordLeft, "the old config could not be read the way a launch reads it ("+err.Error()+"), so the next launch asks you once"
 	case now != text:
 		r.State, r.Why = RecordLeft, "it already differs from the config on disk, so the next launch asks about that change, with the new spelling in the same prompt"
 	default:
@@ -1318,7 +1318,7 @@ func decideRecord(r Record, read func(string) (string, bool, error), current fun
 	return r
 }
 
-var errNotEqual = errors.New("this plan did not prove the converted config equal to the old one, so it writes nothing; run `yolo config migrate` again to see why")
+var errNotEqual = errors.New("yolo could not confirm that the converted config means the same as the old one, so it wrote nothing. Run `yolo config migrate --dry-run` to see the differences")
 
 // renamedRequests is, sorted, each legacy pack name in renames that values' `requests` table
 // names.

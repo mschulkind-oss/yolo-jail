@@ -64,7 +64,7 @@ func Parse(data []byte, format Format) (*Document, error) {
 		var ok bool
 		values, ok = decoded.(*jsonx.OrderedMap)
 		if !ok {
-			return nil, fmt.Errorf("configdoc: document root is %T, want object", decoded)
+			return nil, fmt.Errorf("the top level of this config file must be an object, not another kind of value")
 		}
 		jix, err := json5.NewIndex(data)
 		if err != nil {
@@ -86,7 +86,7 @@ func Parse(data []byte, format Format) (*Document, error) {
 			return nil, err
 		}
 	default:
-		return nil, fmt.Errorf("configdoc: unsupported format %d", format)
+		return nil, fmt.Errorf("yolo does not support config format %d", format)
 	}
 	return &Document{Format: format, Bytes: append([]byte(nil), data...), Values: values, Index: ix}, nil
 }
@@ -300,14 +300,14 @@ func jsonMemberStart(data []byte, valueStart int) (int, error) {
 		}
 	}
 	if colon < 0 {
-		return 0, fmt.Errorf("configdoc: cannot find JSONC member boundary at byte %d", valueStart)
+		return 0, fmt.Errorf("yolo could not find the setting whose value starts at byte %d. Check the file's syntax, then run the command again", valueStart)
 	}
 	start := colon - 1
 	for start >= 0 && (data[start] == ' ' || data[start] == '\t' || data[start] == '\r' || data[start] == '\n') {
 		start--
 	}
 	if start < 0 {
-		return 0, fmt.Errorf("configdoc: malformed JSONC key before byte %d", valueStart)
+		return 0, fmt.Errorf("yolo could not read the key before byte %d. Check the file's syntax, then run the command again", valueStart)
 	}
 	if data[start] == '\'' || data[start] == '"' {
 		q := data[start]
@@ -325,7 +325,7 @@ func jsonMemberStart(data []byte, valueStart int) (int, error) {
 			start--
 		}
 		if start < 0 {
-			return 0, fmt.Errorf("configdoc: malformed quoted key")
+			return 0, fmt.Errorf("yolo could not read a quoted key. Check the file's syntax, then run the command again")
 		}
 		return start, nil
 	}
@@ -342,7 +342,7 @@ func jsonMemberStart(data []byte, valueStart int) (int, error) {
 func validateTOMLConfigValues(value any, path []string) error {
 	switch v := value.(type) {
 	case time.Time:
-		return fmt.Errorf("configdoc: TOML date/time at %s is not a supported config scalar", strings.Join(path, "."))
+		return fmt.Errorf("%s: yolo config does not accept a TOML date or time. Write it as a quoted string", strings.Join(path, "."))
 	case *jsonx.OrderedMap:
 		for _, key := range v.Keys() {
 			child, _ := v.Get(key)

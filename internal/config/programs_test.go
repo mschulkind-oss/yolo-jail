@@ -98,7 +98,7 @@ func TestProgramsAutopruneIsUserScopeOnly(t *testing.T) {
 
 	cfg := decode(t, `{"programs": {"autoprune": true}}`)
 	errs, _ := ValidateConfig(cfg, ws, nil)
-	if !anyContains(errs, "user-scope only") {
+	if !anyContains(errs, "only your own config can set this") {
 		t.Errorf("a workspace-scoped `programs` must be an ERROR, not a silent no-op: %v", errs)
 	}
 	_ = home
@@ -177,7 +177,7 @@ func TestProgramOverridesShapeIsValidated(t *testing.T) {
 		{`{"programs": {"overrides": {"board": {"path": "rel/x"}}}}`, "config.programs.overrides.board.path"},
 		{`{"programs": {"overrides": {"board": {"path": "~bob/x"}}}}`, "config.programs.overrides.board.path"},
 		// THE RETIRED `run` (OQ-BG3, BG-D19): named with what replaced it, never as an unknown key.
-		{`{"programs": {"overrides": {"board": {"path": "/x", "run": "dist/y"}}}}`, "config.programs.overrides.board.run: no longer read"},
+		{`{"programs": {"overrides": {"board": {"path": "/x", "run": "dist/y"}}}}`, "config.programs.overrides.board.run: yolo no longer reads this key"},
 		{`{"programs": {"overrides": {"board": {"path": "/x", "color": "red"}}}}`, "config.programs.overrides.board.color: unknown key"},
 		{`{"programs": {"overrides": {"a/b": {"path": "/x"}}}}`, "config.programs.overrides.a/b: program name"},
 		{`{"programs": {"overrides": {"board": "/x"}}}`, "config.programs.overrides.board: expected an object"},
@@ -245,7 +245,7 @@ func TestProgramOverridesIsUserScopeOnly(t *testing.T) {
 	}
 	cfg := decode(t, `{"programs": {"overrides": {"board": {"path": "/srv/board"}}}}`)
 	errs, _ := ValidateConfig(cfg, ws, nil)
-	if !anyContains(errs, "user-scope only") || !anyContains(errs, paths.UserConfigDisplayPath()) {
+	if !anyContains(errs, "only your own config can set this") || !anyContains(errs, paths.UserConfigDisplayPath()) {
 		t.Errorf("a workspace override must be an ERROR naming the user config file: %v", errs)
 	}
 }

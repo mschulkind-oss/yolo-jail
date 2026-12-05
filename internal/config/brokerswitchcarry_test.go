@@ -84,7 +84,7 @@ func TestAStaleBrokerSwitchIsRemovedAndKeepsItsReadGrant(t *testing.T) {
 
 			// yolo check's up-front note reads the carried grant for this workspace, and only here.
 			notes := strings.Join(UngrantedBrokerNotes(resolver, ws), "\n")
-			if strings.Contains(notes, "grants nothing") || !strings.Contains(notes, "runs on the read grant this workspace's approval record carries") {
+			if strings.Contains(notes, "so it refuses every call from this workspace") || !strings.Contains(notes, "has read access here only because an older yolo turned it on for this workspace") {
 				t.Errorf("the up-front note for the workspace that keeps the grant: %q", notes)
 			}
 
@@ -105,8 +105,8 @@ func TestAStaleBrokerSwitchIsRemovedAndKeepsItsReadGrant(t *testing.T) {
 				brokerscope.HoldsRead(oc.Sources[0].Grants) {
 				t.Errorf("another workspace gained the carried read grant: %+v", oc.Sources[0])
 			}
-			if notes := strings.Join(UngrantedBrokerNotes(resolver, other), "\n"); !strings.Contains(notes, "grants nothing") {
-				t.Errorf("another workspace's note does not say the broker grants it nothing: %q", notes)
+			if notes := strings.Join(UngrantedBrokerNotes(resolver, other), "\n"); !strings.Contains(notes, "so it refuses every call from this workspace") {
+				t.Errorf("another workspace's note does not say the broker refuses its calls: %q", notes)
 			}
 		})
 	}

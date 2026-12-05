@@ -1,6 +1,8 @@
 package config
 
 import (
+	"strings"
+
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
 
@@ -23,8 +25,8 @@ func validateActiveProvider(cfg *jsonx.OrderedMap, workspace string, errs *[]str
 	}
 	if table, ok := activeProviderTable(cfg); ok {
 		if _, star := table.Get("*"); star {
-			add(errs, "config.active_provider.*: \"*\" names no agent. It was the old `profile` table's "+
-				"every-agent key; write `default` instead (`yolo active-provider default <provider>`).")
+			add(errs, "config.active_provider.*: \"*\" is not an agent name. To cover every agent, use "+
+				"`default` instead (`yolo active-provider default <provider>`).")
 		}
 	}
 	if _, legacy := cfg.Get(ProfileKey); legacy {
@@ -36,10 +38,8 @@ func validateActiveProvider(cfg *jsonx.OrderedMap, workspace string, errs *[]str
 		return
 	}
 	if _, atWorkspace := wsCfg.Get(ActiveProviderKey); atWorkspace {
-		userFile, _ := UserConfigFile()
-		add(errs, "config."+ActiveProviderKey+": user-scope only — which provider each agent runs on "+
-			"is your choice, not a project's. Move it to "+userFile+" (`yolo config set "+
-			"active_provider.<agent> <provider> --user`), or remove it from the workspace config.")
+		add(errs, "config."+ActiveProviderKey+": "+strings.Replace(userOnlyRefusal(ActiveProviderKey+".default", "<provider>"),
+			"unset "+ActiveProviderKey+".default", "unset "+ActiveProviderKey, 1))
 	}
 }
 

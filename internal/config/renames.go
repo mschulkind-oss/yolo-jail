@@ -31,13 +31,13 @@ type RenameDescriptor struct {
 }
 
 var configRenames = []RenameDescriptor{
-	{OldPath: "agents", Replacements: []string{"packs"}, Scope: SchemaScopeUserOnly, Transform: RenameValueRewrite, TOMLRefusal: "Agent selection is now expressed by choosing the packs that install the programs you want; the old agent list is not accepted as an alias."},
-	{OldPath: "repo_path", Replacements: nil, Scope: SchemaScopeBoth, Transform: RenameDrop, TOMLRefusal: "This setting was retired; yolo finds its repository from the flake bundle. Remove the key."},
-	{OldPath: "agent_profiles", Replacements: []string{"active_provider"}, Scope: SchemaScopeUserOnly, Transform: RenameUnrepresentable, TOMLRefusal: "Profile selection now names a provider or provider/variant under active_provider. Choose the corresponding new provider names; the old profile mapping is not converted automatically."},
-	{OldPath: "use_profiles", Replacements: []string{"active_provider"}, Scope: SchemaScopeUserOnly, Transform: RenameUnrepresentable, TOMLRefusal: "Profile selection now names a provider or provider/variant under active_provider. Choose the corresponding new provider names; the old profile mapping is not converted automatically."},
-	{OldPath: "macos_log", Replacements: []string{"packs"}, Scope: SchemaScopeBoth, Transform: RenameUnrepresentable, TOMLRefusal: "The macOS log is delivered by the macos-log pack. Select that pack in user-scope packs if it is needed; the old mode cannot be treated as a TOML alias."},
-	{OldPath: "mcp_presets", Replacements: []string{"packs", "mcp_servers.*"}, Scope: SchemaScopeFieldSensitive, Transform: RenameUnrepresentable, TOMLRefusal: "MCP server selection is no longer a built-in preset list: select chrome-devtools through packs, or declare a server under mcp_servers. Remove the retired preset key."},
-	{OldPath: "host_processes", Replacements: []string{"the host-processes pack"}, Scope: SchemaScopeUserOnly, Transform: RenameDrop, TOMLRefusal: "Host process access is now supplied by the host-processes pack. Select that pack in user-scope packs; the old inline key is not a TOML alias."},
+	{OldPath: "agents", Replacements: []string{"packs"}, Scope: SchemaScopeUserOnly, Transform: RenameValueRewrite, TOMLRefusal: "yolo no longer reads this key. To choose an agent, run `yolo pack add <pack>` for the pack that installs it."},
+	{OldPath: "repo_path", Replacements: nil, Scope: SchemaScopeBoth, Transform: RenameDrop, TOMLRefusal: "yolo no longer reads this key. Remove it."},
+	{OldPath: "agent_profiles", Replacements: []string{"active_provider"}, Scope: SchemaScopeUserOnly, Transform: RenameUnrepresentable, TOMLRefusal: "yolo does not convert the old profile settings for you. To choose a provider, run `yolo active-provider`."},
+	{OldPath: "use_profiles", Replacements: []string{"active_provider"}, Scope: SchemaScopeUserOnly, Transform: RenameUnrepresentable, TOMLRefusal: "yolo does not convert the old profile settings for you. To choose a provider, run `yolo active-provider`."},
+	{OldPath: "macos_log", Replacements: []string{"packs"}, Scope: SchemaScopeBoth, Transform: RenameUnrepresentable, TOMLRefusal: "The macOS log now comes from the macos-log pack. To use it, run `yolo pack add macos-log` on the host."},
+	{OldPath: "mcp_presets", Replacements: []string{"packs", "mcp_servers.*"}, Scope: SchemaScopeFieldSensitive, Transform: RenameUnrepresentable, TOMLRefusal: "yolo no longer keeps its own list of MCP servers. Remove this key. For the browser server, run `yolo pack add chrome-devtools` on the host. For any other server, declare it under mcp_servers."},
+	{OldPath: "host_processes", Replacements: []string{"the host-processes pack"}, Scope: SchemaScopeUserOnly, Transform: RenameDrop, TOMLRefusal: "Host process access now comes from the host-processes pack. To use it, run `yolo pack add host-processes` on the host."},
 	{OldPath: "packages", Replacements: []string{"install.nix"}, Scope: SchemaScopeBoth, Transform: RenameMove},
 	{OldPath: "mise_tools", Replacements: []string{"install.mise"}, Scope: SchemaScopeBoth, Transform: RenameMove},
 	{OldPath: "gpu", Replacements: []string{"machine.gpu"}, Scope: SchemaScopeBoth, Transform: RenameMove},
@@ -88,7 +88,7 @@ var configRenames = []RenameDescriptor{
 
 	{OldPath: "loopholes.*.enabled", Replacements: []string{"off"}, Scope: SchemaScopeFieldSensitive, Transform: RenameValueRewrite},
 	{OldPath: "loopholes.*.settings.*", Replacements: []string{"allow.*.*"}, Scope: SchemaScopeFieldSensitive, Transform: RenameValueRewrite},
-	{OldPath: "journal", Replacements: []string{"packs"}, Scope: SchemaScopeUserOnly, Transform: RenameUnrepresentable, TOMLRefusal: "Journal access is now supplied by the journal pack. Select that pack in user-scope packs; the old mode is not a TOML alias."},
+	{OldPath: "journal", Replacements: []string{"packs"}, Scope: SchemaScopeUserOnly, Transform: RenameUnrepresentable, TOMLRefusal: "Journal access now comes from the journal pack. To use it, run `yolo pack add journal` on the host."},
 	// The keys named setups replace (docs/reference/named-setups.md#removed-spellings). `yolo config migrate`
 	// writes `setup` for a user-file `runtime` naming one setup and drops `confinement = "jail"`,
 	// the default (configmigrate's lowerRemovedSetupKey), from a JSONC or a TOML file alike; every

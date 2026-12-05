@@ -56,7 +56,7 @@ func TestUserScopeSelectionGapNamesAPackWhoseManifestDoesNotRead(t *testing.T) {
 	}
 	writeGapUserConfig(t, "packs = [\"claude\", \"src/broken\"]\n[pack_sources]\nsrc = '"+root+"'\n")
 	gap := UserScopeSelectionGap()
-	if !strings.Contains(gap, "broken") || !strings.Contains(gap, "does not read") || !strings.Contains(gap, "yolo pack ls") {
+	if !strings.Contains(gap, "broken") || !strings.Contains(gap, "cannot read its manifest") || !strings.Contains(gap, "yolo pack ls") {
 		t.Fatalf("gap = %q", gap)
 	}
 }

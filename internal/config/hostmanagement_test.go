@@ -214,8 +214,8 @@ func TestValidateHostManagementWorkspaceScopeErrors(t *testing.T) {
 	if len(errs) == 0 {
 		t.Fatal("want an error for a workspace-scoped host_management")
 	}
-	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "user-scope only") {
-		t.Errorf("errors = %v, want one saying 'user-scope only'", errs)
+	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "only your own config can set this") {
+		t.Errorf("errors = %v, want one saying 'only your own config can set this'", errs)
 	}
 }
 

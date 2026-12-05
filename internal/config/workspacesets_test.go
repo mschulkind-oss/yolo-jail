@@ -22,7 +22,7 @@ func workspaceSetsFixture(t *testing.T, user, project string) (ws string) {
 func TestWorkspaceSetsProjectScopeIsRefusedNamingYoloRequest(t *testing.T) {
 	ws := workspaceSetsFixture(t, "", "[workspace_sets.work]\nworkspaces = ['/a']\n")
 	_, err := LoadConfig(ws, true, nil)
-	if err == nil || !strings.Contains(err.Error(), "user-scope only") || !strings.Contains(err.Error(), "yolo request") {
+	if err == nil || !strings.Contains(err.Error(), "workspace_sets") || !strings.Contains(err.Error(), "yolo request") {
 		t.Fatalf("LoadConfig error = %v, want a user-scope refusal naming `yolo request`", err)
 	}
 }
@@ -41,7 +41,7 @@ func TestWorkspaceSetsValidatorRefusesProjectScopeNamingYoloRequest(t *testing.T
 	var errs []string
 	validateWorkspaceSets(decode(t, `{}`), ws, &errs)
 	joined := strings.Join(errs, "\n")
-	if !strings.Contains(joined, "user-scope only") || !strings.Contains(joined, "yolo request") {
+	if !strings.Contains(joined, "workspace_sets") || !strings.Contains(joined, "yolo request") {
 		t.Errorf("errors = %v, want a user-scope refusal naming `yolo request`", errs)
 	}
 }

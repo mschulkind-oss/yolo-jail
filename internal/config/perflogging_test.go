@@ -47,7 +47,7 @@ func TestPerfLoggingProblem(t *testing.T) {
 		t.Errorf("a bool is valid, got %q", prob)
 	}
 	prob := perfLoggingProblem("yes")
-	if prob == "" || !strings.Contains(prob, "boolean") {
+	if prob == "" || !strings.Contains(prob, "true or false") {
 		t.Errorf("a string must be refused by naming the type, got %q", prob)
 	}
 }

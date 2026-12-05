@@ -409,11 +409,11 @@ func readScopedBrokerPolicy(plan *ReadableAllowancePlan, input ReadableAllowance
 					return fmt.Errorf("%s.resource: %w", path, err)
 				}
 			} else {
-				plan.Diagnostics = append(plan.Diagnostics, path+" is inert: source is not selected; select its pack to validate its scope")
+				plan.Diagnostics = append(plan.Diagnostics, path+" does nothing, because its source is not selected. Select the source's pack to use it.")
 			}
 			if context, has := table.Get("context"); has {
 				if layer.name != "ceiling" {
-					return fmt.Errorf("%s.context is user-scope only; move it to user config", path)
+					return fmt.Errorf("%s.context: only your own config can set this. Move it to your user config.", path)
 				}
 				scope.Context, ok = context.(string)
 				if !ok || scope.Context == "" {
@@ -448,7 +448,7 @@ func readScopedBrokerPolicy(plan *ReadableAllowancePlan, input ReadableAllowance
 			}
 			if raw, has := table.Get("allow"); has {
 				if layer.name != "ceiling" {
-					return fmt.Errorf("%s.allow is user-scope only; move to user config", path)
+					return fmt.Errorf("%s.allow: only your own config can set this. Move it to your user config.", path)
 				}
 				allow, ok := asMap(raw)
 				if !ok {
@@ -485,7 +485,7 @@ func readScopedBrokerPolicy(plan *ReadableAllowancePlan, input ReadableAllowance
 			}
 			if raw, has := table.Get("requests"); has {
 				if layer.name != "ask" {
-					return fmt.Errorf("%s.requests is workspace-only; move to project config", path)
+					return fmt.Errorf("%s.requests: only a project config can set this. Move it to the project config.", path)
 				}
 				requests, ok := asMap(raw)
 				if !ok {
@@ -676,7 +676,7 @@ func reportScopedRequests(plan *ReadableAllowancePlan, input ReadableAllowanceIn
 			status, reason := ReadableRequestPending, "scoped operation policy metadata; runtime consumer is not active"
 			if ceiling == "absent" || ceiling == "never" {
 				status, reason = ReadableRequestSkipped, outsideCeilingReason(scope.Source)
-				plan.Diagnostics = append(plan.Diagnostics, path+" = true is outside its governing ceiling and counts as absent; use yolo config set or yolo allow on the host")
+				plan.Diagnostics = append(plan.Diagnostics, path+" = true is not allowed by your config, so it counts as absent. Use `yolo allow` on the host to allow it, or `yolo config set` to change it.")
 			}
 			plan.ScopedRequests = append(plan.ScopedRequests, ReadableRequestResult{Path: path, Files: cloneOrigins(input.WorkspaceOrigins[path]), Capability: capability, Value: true, Status: status, Reason: reason, Source: scope.Source})
 		}

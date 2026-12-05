@@ -120,7 +120,7 @@ func TestPlanRefusesOnInequality(t *testing.T) {
 		t.Fatalf("differences do not name the scoped grant exactly: %+v", p.Differences)
 	}
 	msg := err.Error()
-	for _, want := range []string{"github.com/acme/one", "every remote of this workspace", "nothing was written", "yolo config migrate"} {
+	for _, want := range []string{"github.com/acme/one", "every remote of this workspace", "wrote nothing", "yolo config migrate"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("refusal lacks %q:\n%s", want, msg)
 		}

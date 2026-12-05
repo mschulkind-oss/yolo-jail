@@ -349,7 +349,7 @@ func TestResolveTargetOwnJailOriginsDoNotAuthorizeUnconsumedOrHostFilesBothForma
 			} {
 				t.Run(named.name, func(t *testing.T) {
 					_, err := ResolveTarget(workspace, mutation, config.EditTargetChoice{Kind: config.EditTargetFile, File: named.path})
-					if err == nil || !strings.Contains(err.Error(), "not consumed") {
+					if err == nil || !strings.Contains(err.Error(), "yolo does not read") {
 						t.Fatalf("forged host-origin label authorized %s: %v", named.path, err)
 					}
 				})
@@ -559,7 +559,7 @@ func TestResolveTargetOwnJailRejectsGeneratedAndInheritedUserCopiesBothSourceFor
 						}
 						t.Fatalf("generated User target was discoverable (%v); ApplyTargeted refusal=%v", resolveErr, applyErr)
 					}
-					if !strings.Contains(resolveErr.Error(), "not consumed") {
+					if msg := resolveErr.Error(); !strings.Contains(msg, "yolo does not read") && !strings.Contains(msg, "not consumed") {
 						t.Fatalf("generated User refusal did not distinguish consumption from origin labels: %v", resolveErr)
 					}
 					for path, want := range before {
@@ -882,7 +882,7 @@ func TestApplyTargetedOwnJailRollsBackLostAuthoredConsumptionWhenLocalMasksChang
 	if !canonicalSame || !lostConsumption {
 		t.Fatalf("lost include did not retain equal effective Local winner while dropping consumption: same=%v lost=%v", canonicalSame, lostConsumption)
 	}
-	if err == nil || !strings.Contains(err.Error(), "not consumed by the standard config graph") || !strings.Contains(err.Error(), "original bytes restored") {
+	if err == nil || !strings.Contains(err.Error(), "not consumed by the standard config graph") || !strings.Contains(err.Error(), "put the original file back") {
 		t.Fatalf("lost authored consumption was not rejected with rollback: %v", err)
 	}
 	got, readErr := os.ReadFile(project)

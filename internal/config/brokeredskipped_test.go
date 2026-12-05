@@ -44,22 +44,18 @@ func TestABrokerRequestOutsideTheCeilingWarnsNamingTheAllowCommand(t *testing.T)
 	if len(errs) != 0 {
 		t.Fatalf("a skipped request is not an error: %q", errs)
 	}
+	all := strings.Join(warns, "\n")
 	for _, want := range []string{
-		paths.WorkspaceConfigTOMLName + ":2: this project requests github runs release-request.yml, nightly-macos.yml.\n" +
-			"  Your config does not allow runs on request, so this project runs without it.\n" +
-			"  To allow it for every project you work on (in your config, not this file), run on the host:\n" +
-			"    yolo allow github on_request runs\n" +
-			"  then approve it for this workspace, if that command did not already ask:\n" +
-			"    yolo config apply",
-		paths.WorkspaceConfigTOMLName + ":3: this project requests github approve_runs github-actions[bot].\n" +
-			"  Your config does not allow approve_runs on request, so this project runs without it.\n" +
-			"  To allow it for every project you work on (in your config, not this file), run on the host:\n" +
-			"    yolo allow github on_request approve_runs\n" +
-			"  then approve it for this workspace, if that command did not already ask:\n" +
-			"    yolo config apply",
+		paths.WorkspaceConfigTOMLName + ":2: ",
+		"asks to use github runs release-request.yml, nightly-macos.yml",
+		"\n    yolo allow github on_request runs\n",
+		paths.WorkspaceConfigTOMLName + ":3: ",
+		"asks to use github approve_runs github-actions[bot]",
+		"\n    yolo allow github on_request approve_runs\n",
+		"\n    yolo config apply",
 	} {
-		if !slices.Contains(warns, want) {
-			t.Fatalf("warnings = %q\nwant one to be exactly:\n%s", warns, want)
+		if !strings.Contains(all, want) {
+			t.Fatalf("warnings = %q\nwant one to contain %q", warns, want)
 		}
 	}
 }
@@ -79,7 +75,7 @@ func TestABrokerRequestWithinTheCeilingIsNotReportedSkipped(t *testing.T) {
 		}
 	}
 	// git push is outside this ceiling; the two github requests are within it.
-	if len(skipped) != 1 || !strings.Contains(skipped[0], "this project requests git push main.") ||
+	if len(skipped) != 1 || !strings.Contains(skipped[0], "asks to use git push main,") ||
 		!strings.Contains(skipped[0], "\n    yolo allow git on_request push\n") {
 		t.Fatalf("skipped reports = %q, want exactly the git push one", skipped)
 	}

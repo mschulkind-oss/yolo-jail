@@ -431,7 +431,7 @@ func TestApplyEffectiveRestoresWhenIndependentPostWriteSemanticValidationFails(t
 	if !canonicalSame {
 		t.Fatal("postwrite invalid project-scope adapter did not preserve the effective snapshot")
 	}
-	if err == nil || !strings.Contains(err.Error(), "validate actual config") || !strings.Contains(err.Error(), "original bytes restored") {
+	if err == nil || !strings.Contains(err.Error(), "the written config is invalid") || !strings.Contains(err.Error(), "put the original file back") {
 		t.Fatalf("postwrite raw-scope semantic invalidation did not rollback: %v", err)
 	}
 	got, readErr := os.ReadFile(path)
@@ -500,7 +500,7 @@ func TestApplyEffectiveRestoresWhenPostwriteTargetIsNoLongerConsumed(t *testing.
 	if !canonicalSame {
 		t.Fatal("removing the edited include changed the canonical graph despite local cpus override")
 	}
-	if err == nil || !strings.Contains(err.Error(), "not consumed by the standard config graph") || !strings.Contains(err.Error(), "original bytes restored") {
+	if err == nil || !strings.Contains(err.Error(), "not consumed by the standard config graph") || !strings.Contains(err.Error(), "put the original file back") {
 		t.Fatalf("postwrite consumption loss did not rollback: %v", err)
 	}
 	got, readErr := os.ReadFile(path)

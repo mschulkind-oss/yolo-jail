@@ -71,7 +71,7 @@ func TestSettingsOnlyEntryIsNotAnInlineService(t *testing.T) {
 		t.Errorf("errors = %v — a settings-only entry is an OVERRIDE shape, so it must not "+
 			"be dispatched as an inline service and demand a 'command'", errs)
 	}
-	if len(containing(warns, "no loophole named 'unstaged'")) != 1 {
+	if len(containing(warns, "no host service named 'unstaged'")) != 1 {
 		t.Errorf("warnings = %v, want the existing unknown-loophole warning", warns)
 	}
 	// And the same entry for a KNOWN loophole is clean too.
@@ -141,7 +141,7 @@ func TestUserScopedSettingIsRefusedFromTheWorkspace(t *testing.T) {
 	res := declaring("acme", userSetting("visible", loopholedecl.SettingTypeStringList))
 	ws, errs, _ := validateScoped(t, "",
 		`{"loopholes": {"acme": {"settings": {"visible": ["sway"]}}}}`, res)
-	hits := containing(errs, "settings.visible", "user-scope only")
+	hits := containing(errs, "settings.visible", "only your own config can set this")
 	if len(hits) != 1 {
 		t.Fatalf("errors = %v, want one scope refusal", errs)
 	}
@@ -192,7 +192,7 @@ func TestUserScopedSettingRefusalNamesTheLiveUserFileAndTheVerb(t *testing.T) {
 				write(t, filepath.Join(dir, tc.existing), body)
 			}
 			ws, errs, _ := validateScoped(t, "", wsJSON, res)
-			hits := containing(errs, "settings.fields", "user-scope only")
+			hits := containing(errs, "settings.fields", "only your own config can set this")
 			if len(hits) != 1 {
 				t.Fatalf("errors = %v, want the one scope refusal (the refusal stays)", errs)
 			}
@@ -222,10 +222,10 @@ func TestUserScopedSettingDowngradesInJail(t *testing.T) {
 	merged := MergeConfig(decode(t, "{}"), decode(t,
 		`{"loopholes": {"acme": {"settings": {"visible": ["sway"]}}}}`))
 	errs, warns := ValidateConfig(merged, ws, res)
-	if len(containing(errs, "user-scope only")) != 0 {
+	if len(containing(errs, "only your own config can set this")) != 0 {
 		t.Errorf("in-jail errors = %v — the violation must downgrade to a warning", errs)
 	}
-	if len(containing(warns, "settings.visible", "user-scope only")) != 1 {
+	if len(containing(warns, "settings.visible", "only your own config can set this")) != 1 {
 		t.Errorf("in-jail warnings = %v, want the downgraded scope violation", warns)
 	}
 }
@@ -238,7 +238,7 @@ func TestSettingsOnALoopholeThatDeclaresNoneIsAnError(t *testing.T) {
 	res := fakeResolver{"acme": {Name: "acme", HasHostDaemon: true}}
 	_, errs, _ := validateScoped(t, "",
 		`{"loopholes": {"acme": {"settings": {"anything": "x"}}}}`, res)
-	if len(containing(errs, "settings", "declares no settings")) != 1 {
+	if len(containing(errs, "settings", "has no settings to configure")) != 1 {
 		t.Errorf("errors = %v, want one refusal naming the empty declaration", errs)
 	}
 }
@@ -255,7 +255,7 @@ func TestSettingsOnAnUnknownLoopholeIsNotValidated(t *testing.T) {
 	if len(errs) != 0 {
 		t.Errorf("errors = %v, want none — an unseen loophole means UNVALIDATED, never invalid", errs)
 	}
-	if len(containing(warns, "no loophole named 'ghost'")) != 1 {
+	if len(containing(warns, "no host service named 'ghost'")) != 1 {
 		t.Errorf("warnings = %v, want the existing unknown-loophole warning and nothing more", warns)
 	}
 }
@@ -285,7 +285,7 @@ func TestRetiredHostProcessesKeyIsRefusedAndNamesItsReplacement(t *testing.T) {
 			"does not fire beside this one)", errs)
 	}
 	for _, want := range []string{
-		"REMOVED",
+		"no longer reads this key",
 		"yolo pack add host-processes", // the loophole is a pack now
 		"yolo allow host-processes on_request view",
 		"yolo request host-processes view",
@@ -311,7 +311,7 @@ func TestRetiredHostProcessesKeyIsRefusedAndNamesItsReplacement(t *testing.T) {
 	if len(containing(badErrs, "list of strings")) != 0 {
 		t.Errorf("errors = %v — a removed key has no shape left to be wrong", badErrs)
 	}
-	if len(containing(badErrs, "REMOVED")) != 1 {
+	if len(containing(badErrs, "no longer reads this key")) != 1 {
 		t.Errorf("errors = %v, want the refusal regardless of the block's shape", badErrs)
 	}
 }
@@ -337,7 +337,7 @@ func TestRetiredHostProcessesKeyIsAWarningInsideAJail(t *testing.T) {
 	if len(hits) != 1 {
 		t.Fatalf("warnings = %v, want the downgraded notice", warns)
 	}
-	if !strings.Contains(hits[0], "HOST config") {
+	if !strings.Contains(hits[0], "on the host") {
 		t.Errorf("in-jail notice %q does not say where the key actually has to be "+
 			"removed, which is the only actionable thing about it", hits[0])
 	}
@@ -399,7 +399,7 @@ func TestLoopholeEntryErrorsAppliesTheSettingsScopeRule(t *testing.T) {
 	spec := decode(t, `{"settings": {"visible": ["sway"]}}`)
 
 	errs := LoopholeEntryErrors("acme", spec, info, false, true, false, src, ws)
-	if len(containing(errs, "settings.visible", "user-scope only")) != 1 {
+	if len(containing(errs, "settings.visible", "only your own config can set this")) != 1 {
 		t.Errorf("errors = %v, want the scope refusal — `yolo loopholes status` executes "+
 			"doctor_cmd from what it reads, so an entry this path honors is an entry that "+
 			"runs host code", errs)
@@ -428,7 +428,7 @@ func shippedPackResolver(t *testing.T, names ...string) LoopholeResolver {
 // TestALegacyProjectFieldsIsTheColumnsRequest is LG-D15 and LG-D16 at the validator: the shipped
 // host-processes manifest declares `fields` a request-scope setting, so a legacy workspace
 // `settings.fields` is the project's columns request, launched as v0.15.1 launched it, and no
-// longer the "user-scope only" refusal v0.16.0 gave the owner's project. A TOML project asks for
+// longer the "only your own config can set this" refusal v0.16.0 gave the owner's project. A TOML project asks for
 // the same list under `[requests.host-processes]`, and it replaces the user's list there.
 func TestALegacyProjectFieldsIsTheColumnsRequest(t *testing.T) {
 	res := shippedPackResolver(t, "host-processes")
@@ -500,12 +500,12 @@ func TestALegacyWorkspaceUserSettingIsReadAsTheUsersAndDisclosed(t *testing.T) {
 	if hits := containing(errs, "rate"); len(hits) != 0 {
 		t.Fatalf("a legacy workspace legacy_workspace setting is refused: %v", hits)
 	}
-	hits := containing(warns, "settings.rate", "read as your value for this launch")
+	hits := containing(warns, "settings.rate", "still uses the value from")
 	if len(hits) != 1 || !strings.Contains(hits[0], filepath.Join(ws, WorkspaceConfigName)) {
 		t.Fatalf("warnings = %v, want the one disclosure naming the workspace file", warns)
 	}
 	other := declaring("acme", userSetting("visible", loopholedecl.SettingTypeStringList))
-	if _, errs, _ := validateScoped(t, "", `{"loopholes": {"acme": {"settings": {"visible": ["x"]}}}}`, other); len(containing(errs, "user-scope only")) != 1 {
+	if _, errs, _ := validateScoped(t, "", `{"loopholes": {"acme": {"settings": {"visible": ["x"]}}}}`, other); len(containing(errs, "only your own config can set this")) != 1 {
 		t.Errorf("errors = %v, want the scope refusal to stand for every other user setting", errs)
 	}
 }

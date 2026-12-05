@@ -65,8 +65,8 @@ func TestRefusalNamesAFileTwoIncludesDown(t *testing.T) {
 	write(t, filepath.Join(dir, "machine", "local.jsonc"), `{"include_if_found": ["profiles.jsonc"]}`)
 	write(t, filepath.Join(dir, "machine", "profiles.jsonc"), "{\n\t\"use_profiles\": \"zai\",\n}")
 	errs, _ := locatedErrors(t, t.TempDir())
-	got := line(t, errs, "config.use_profiles: RENAMED")
-	if want := "~/.config/yolo-jail/machine/profiles.jsonc:2:18: config.use_profiles: RENAMED"; !strings.HasPrefix(got, want) {
+	got := line(t, errs, "config.use_profiles: yolo now calls this key")
+	if want := "~/.config/yolo-jail/machine/profiles.jsonc:2:18: config.use_profiles: yolo now calls this key"; !strings.HasPrefix(got, want) {
 		t.Errorf("got  %s\nwant a message starting %q", got, want)
 	}
 }
@@ -79,7 +79,7 @@ func TestRefusalNamesTheWorkspaceLocalFileFirst(t *testing.T) {
 	write(t, filepath.Join(ws, WorkspaceConfigName), `{"kvm": "yes"}`)
 	write(t, filepath.Join(ws, WorkspaceLocalConfigName), "{\n  \"kvm\": \"no\"\n}")
 	errs, _ := locatedErrors(t, ws)
-	got := line(t, errs, "config.kvm: expected a boolean")
+	got := line(t, errs, "config.kvm: expected true or false")
 	local, main := filepath.Join(ws, WorkspaceLocalConfigName), filepath.Join(ws, WorkspaceConfigName)
 	if !strings.HasPrefix(got, local+":2:10: config.kvm") {
 		t.Errorf("the refusal does not lead with the local file, whose value won:\n%s", got)
@@ -96,7 +96,7 @@ func TestRefusalNamesTheWorkspaceOverTheUserConfig(t *testing.T) {
 	ws := t.TempDir()
 	write(t, filepath.Join(ws, WorkspaceConfigName), `{"runtime": "docker"}`)
 	errs, _ := locatedErrors(t, ws)
-	got := line(t, errs, "config.runtime: REMOVED")
+	got := line(t, errs, "config.runtime: yolo no longer reads this key")
 	if !strings.HasPrefix(got, filepath.Join(ws, WorkspaceConfigName)+":1:13: ") ||
 		!strings.Contains(got, "also written at ~/.config/yolo-jail/config.jsonc:1:13") {
 		t.Errorf("want the workspace file first and the user config after it:\n%s", got)
@@ -261,7 +261,7 @@ func TestWorkspaceLoopholeRefusalNamesTheFileThatWroteIt(t *testing.T) {
 	write(t, main, "{\"loopholes\": {\n  \"foo\": {\"command\": [\"/bin/true\"]}\n}}")
 	write(t, local, `{"loopholes": {"foo": {"description": "mine"}}}`)
 	errs, _ := locatedErrors(t, ws)
-	got := line(t, errs, "is INSTALLED here")
+	got := line(t, errs, "install a host service")
 	if !strings.HasPrefix(got, main+":2:10: config.loopholes.foo") {
 		t.Errorf("the refusal does not name the file that installs the loophole:\n%s", got)
 	}
@@ -278,7 +278,7 @@ func TestWorkspaceRWMountRefusalNamesTheElement(t *testing.T) {
 	p := filepath.Join(ws, WorkspaceConfigName)
 	write(t, p, "{\"mounts\": [\n  \"~/data:/ctx/ro\",\n  {\"host\": \"~/data\", \"at\": \"/ctx/rw\", \"mode\": \"rw\"}\n]}")
 	errs, _ := locatedErrors(t, ws)
-	got := line(t, errs, "a writable mount request")
+	got := line(t, errs, "a writable folder")
 	if !strings.HasPrefix(got, p+":3:3: config.mounts") {
 		t.Errorf("the refusal does not name the workspace element:\n%s", got)
 	}
@@ -418,12 +418,12 @@ func TestSurfaceCollisionNamesTheEntrysLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := SurfaceCollisions(entries, []string{"~/.config/b.json"}, cfg, src)
-	want := "~/.config/yolo-jail/files.jsonc:3:3: config.host_files[1]: destination '~/.config/b.json' is also composed"
+	want := "~/.config/yolo-jail/files.jsonc:3:3: config.host_files[1]: a selected pack already writes \"~/.config/b.json\""
 	if len(got) != 1 || !strings.HasPrefix(got[0], want) {
 		t.Errorf("got %q\nwant one refusal starting %q", got, want)
 	}
 	if got := SurfaceCollisions(entries, []string{"~/.config/b.json"}, nil, nil); len(got) != 1 ||
-		!strings.HasPrefix(got[0], "config.host_files: destination") {
+		!strings.HasPrefix(got[0], "config.host_files: a selected pack already writes") {
 		t.Errorf("with no config the key alone leads: %q", got)
 	}
 }
@@ -437,7 +437,7 @@ func TestWorkspaceHostFilesRefusalCountsEveryEntry(t *testing.T) {
 	p := filepath.Join(ws, WorkspaceConfigName)
 	write(t, p, "{\"host_files\": [\n  5,\n  \"~/.tool.conf\"\n]}")
 	errs, _ := locatedErrors(t, ws)
-	got := line(t, errs, "an entry that names a host source is user-scope only")
+	got := line(t, errs, "only your own config can set an entry that names a host source")
 	if !strings.HasPrefix(got, p+":3:3: config.host_files[1]: ") {
 		t.Errorf("the refusal does not name the workspace's second entry:\n%s", got)
 	}

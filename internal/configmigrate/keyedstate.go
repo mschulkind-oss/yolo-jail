@@ -143,9 +143,9 @@ func moveBuildLogs(r *os.Root, shown string, s slugRenamer, prefixes []string) [
 func linkMove(r *os.Root, name, target, what string) string {
 	if err := r.Link(name, target); err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			return what + name + " left: " + target + " is already there"
+			return what + name + " was not moved, because " + target + " is already there"
 		}
-		return what + name + " left: " + err.Error()
+		return what + name + " was not moved, because " + err.Error()
 	}
 	if err := r.Remove(name); err != nil {
 		return what + name + " → " + target + " (the old name could not be removed: " + err.Error() + ")"
@@ -216,10 +216,10 @@ func moveBackgroundKey(dir, old, to string) []string {
 	} {
 		l, err := pidlock.Acquire(path, pidlock.NoWait, nil)
 		if errors.Is(err, pidlock.ErrHeld) {
-			return []string{"background update state of " + old + " left: a background advance holds it, so it starts over as " + to}
+			return []string{"yolo did not move the background update state of " + old + ", because an update is running. Updates for " + to + " start again from the beginning."}
 		}
 		if err != nil {
-			return []string{"background update state of " + old + " left: " + err.Error() + "; it starts over as " + to}
+			return []string{"yolo did not move the background update state of " + old + ", because " + err.Error() + ". Updates for " + to + " start again from the beginning."}
 		}
 		held = append(held, l)
 	}
@@ -264,33 +264,33 @@ func moveBackgroundRecord(dir, name, target, old, to string) string {
 	}
 	what := "background update state " + name
 	if err != nil {
-		return what + " left: " + err.Error()
+		return what + " was not moved, because " + err.Error()
 	}
 	respelled, ok := respellBackgroundRecord(data, old, to)
 	if !ok {
-		return what + " left: it is not a record of " + old
+		return what + " was not moved, because it is not a record of " + old
 	}
 	tmp, err := os.CreateTemp(dir, ".migrate-"+target+"-*")
 	if err != nil {
-		return what + " left: " + err.Error()
+		return what + " was not moved, because " + err.Error()
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := tmp.Write(respelled); err != nil {
 		tmp.Close()
-		return what + " left: " + err.Error()
+		return what + " was not moved, because " + err.Error()
 	}
 	if err := tmp.Sync(); err != nil {
 		tmp.Close()
-		return what + " left: " + err.Error()
+		return what + " was not moved, because " + err.Error()
 	}
 	if err := tmp.Close(); err != nil {
-		return what + " left: " + err.Error()
+		return what + " was not moved, because " + err.Error()
 	}
 	if err := os.Link(tmp.Name(), filepath.Join(dir, target)); err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			return what + " left: " + target + " is already there"
+			return what + " was not moved, because " + target + " is already there"
 		}
-		return what + " left: " + err.Error()
+		return what + " was not moved, because " + err.Error()
 	}
 	if err := os.Remove(src); err != nil {
 		return what + " → " + target + " (the old record could not be removed: " + err.Error() + ")"

@@ -138,18 +138,18 @@ func ParseMountElement(v any, where string) (m ContextMount, problems []string) 
 			// `host`, so suggesting "host:/ctx/d" as the host would answer one error with
 			// another.
 			host, at := SplitMountString(strings.TrimSuffix(s, ":rw"))
-			return m, []string{fmt.Sprintf("%s: %q ends in \":rw\", which is not a mode — "+
-				"a string entry is always read-only. A read-write mount is the object form: remove "+
-				"this entry and add it as one with `%s`",
+			return m, []string{fmt.Sprintf("%s: %q ends in \":rw\", which is not a mode. "+
+				"A string entry is always read-only. For a writable mount, remove "+
+				"this entry and add it in the object form with `%s`.",
 				where, s, MountAddCommand(mountObjectValue(host, at, "rw", false)))}
 		}
 		if strings.HasSuffix(s, ":optional") {
 			// Refused as `:rw` is: a suffix is not an option, and parsed as a path it names a
 			// directory that does not exist, so the mount would vanish with a warning.
 			host, at := SplitMountString(strings.TrimSuffix(s, ":optional"))
-			return m, []string{fmt.Sprintf("%s: %q ends in \":optional\", which is not an option — "+
-				"a string entry is always required. An optional mount is the object form: remove "+
-				"this entry and add it as one with `%s`",
+			return m, []string{fmt.Sprintf("%s: %q ends in \":optional\", which is not an option. "+
+				"A string entry is always required. For an optional mount, remove "+
+				"this entry and add it in the object form with `%s`.",
 				where, s, MountAddCommand(ContextMount{Host: host, At: at}.OptionalSpelling()))}
 		}
 		m.Host, m.At = SplitMountString(s)
@@ -202,12 +202,12 @@ func ParseMountElement(v any, where string) (m ContextMount, problems []string) 
 		// wherever yolo happened to be started, so the path approved would not be a path.
 		if b && isStr && host != "" && !strings.HasPrefix(host, "/") && host != "~" && !strings.HasPrefix(host, "~/") {
 			problems = append(problems, fmt.Sprintf(`%s: a writable mount's host %q must be absolute `+
-				`or start with "~" — a relative path would resolve against wherever yolo was started`,
+				`or start with "~", because a relative path would resolve against wherever yolo was started.`,
 				where, host))
 		}
 	case !hasMode:
 		problems = append(problems, where+`: "mode" is required in the object form — "ro" or "rw". `+
-			"There is no default, so a writable mount is never one nobody wrote")
+			"There is no default, so a writable mount is never one nobody wrote.")
 	case mode == "rw":
 		m.RW = true
 	case mode != "ro":
@@ -243,8 +243,8 @@ func ParseMountElement(v any, where string) (m ContextMount, problems []string) 
 	// cache_relocations are the shaped tools for those cases (§2.1).
 	if m.RW && m.At != "" && !strings.HasPrefix(m.At, paths.ContainerContextDir+"/") {
 		problems = append(problems, fmt.Sprintf("%s: a read-write mount must land under %s/ "+
-			"(its at is %q) — a writable bind anywhere else could shadow a home path or a "+
-			"composed surface", where, paths.ContainerContextDir, m.At))
+			"(its at is %q). A writable bind anywhere else could replace a home path or a "+
+			"file yolo writes for the jail.", where, paths.ContainerContextDir, m.At))
 	}
 	return m, problems
 }
@@ -395,8 +395,8 @@ var rwBoundaryConsequence = map[paths.ScopeRootKind]string{
 	paths.RootStateDir: "the jail could rewrite yolo's own state: every workspace's home " +
 		"overlay, the approval records, the fetched pack trees and the flake bundle every " +
 		"launch runs",
-	paths.RootUserConfigDir: "the jail could rewrite the user-scope config that decides the " +
-		"NEXT launch's packs, host files and mounts",
+	paths.RootUserConfigDir: "the jail could rewrite your user config, which decides the " +
+		"next launch's packs, host files and mounts",
 }
 
 // rwMountRefusal is docs/reference/context-mounts.md#the-refusal-set's refusal set for a read-write
@@ -642,8 +642,8 @@ func validateMountDestinations(config *jsonx.OrderedMap, errs *[]string, selecte
 			default:
 				continue
 			}
-			add(errs, fmt.Sprintf("config.mounts: %s lands %s, where yolo binds %s itself — "+
-				"give it a different \"at\" (or \"host:/ctx/<name>\")", c.who, where, r.Holds))
+			add(errs, fmt.Sprintf("config.mounts: %s lands %s, where yolo binds %s itself. "+
+				"Give it a different \"at\" (or \"host:/ctx/<name>\").", c.who, where, r.Holds))
 			break
 		}
 	}
@@ -674,8 +674,8 @@ func validateMountDestinations(config *jsonx.OrderedMap, errs *[]string, selecte
 		if i >= nConfig && j >= nConfig {
 			continue // two packs: not this key's collision
 		}
-		add(errs, fmt.Sprintf("config.mounts: %s and %s both land at %s — one jail path can "+
-			"carry only one mount; give one of them a different \"at\" (or \"host:/ctx/<name>\")",
+		add(errs, fmt.Sprintf("config.mounts: %s and %s both land at %s, and one jail path can "+
+			"carry only one mount. Give one of them a different \"at\" (or \"host:/ctx/<name>\").",
 			claims[j].who, c.who, c.dest))
 	}
 }

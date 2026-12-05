@@ -56,7 +56,7 @@ func TestTheMountFenceRefusesAWorkspaceMountAndDisclosesAUserOne(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			errs, warns := fenceCase(t, brokeredResolver, []string{src}, nil)
-			if len(errs) != 1 || !strings.Contains(errs[0], "A workspace config may not mount it") || len(warns) != 0 {
+			if len(errs) != 1 || !strings.Contains(errs[0], "A workspace config cannot mount it") || len(warns) != 0 {
 				t.Fatalf("errs %q warns %q", errs, warns)
 			}
 			errs, warns = fenceCase(t, brokeredResolver, nil, []string{src})
@@ -150,7 +150,7 @@ func TestValidateConfigRunsTheHostDaemonStateFence(t *testing.T) {
 		name: {Name: name, HasHostDaemon: true, StateDir: stateDir},
 	}}
 	errs, _ := ValidateConfig(decode(t, `{"mounts": ["`+spec+`"]}`), ws, resolver)
-	if !strings.Contains(strings.Join(errs, "\n"), "A workspace config may not mount it") ||
+	if !strings.Contains(strings.Join(errs, "\n"), "A workspace config cannot mount it") ||
 		!strings.Contains(strings.Join(errs, "\n"), "fixture-daemon") {
 		t.Fatalf("errs %q", errs)
 	}
@@ -199,7 +199,7 @@ func TestValidateConfigRunsTheMountFence(t *testing.T) {
 		t.Fatal(err)
 	}
 	errs, _ := ValidateConfig(decode(t, `{"mounts": ["`+spec+`"]}`), ws, brokeredResolver)
-	if !strings.Contains(strings.Join(errs, "\n"), "A workspace config may not mount it") {
+	if !strings.Contains(strings.Join(errs, "\n"), "A workspace config cannot mount it") {
 		t.Fatalf("errs %q", errs)
 	}
 }
@@ -245,7 +245,7 @@ func TestValidateConfigFencesSelectedCircleCIXDGCredentials(t *testing.T) {
 			t.Fatal(err)
 		}
 		errs, _ := ValidateConfig(decode(t, body), ws, resolver)
-		if !strings.Contains(strings.Join(errs, "\n"), "A workspace config may not mount it") {
+		if !strings.Contains(strings.Join(errs, "\n"), "A workspace config cannot mount it") {
 			t.Errorf("XDG credential source %s not refused: %q", source, errs)
 		}
 	}

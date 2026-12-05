@@ -22,7 +22,7 @@ type ProviderConsumerComposition struct {
 
 // activeProviderWithProfileProblem is the refusal for a config holding both selection keys: the
 // consumer boundary below and the launch's validation (validateActiveProvider) say it in one voice.
-const activeProviderWithProfileProblem = "config: active_provider and legacy profile selectors cannot be composed together; preserve the legacy reader for old files or select through active_provider"
+const activeProviderWithProfileProblem = "config: active_provider and profile are both set, and yolo can use only one"
 
 // ConfigProviderConsumer is the error-bearing configuration boundary for F-owned selection
 // consumers. It chooses active_provider only when explicitly authored, refuses mixed old/new
@@ -127,19 +127,19 @@ func ConfigActiveProviderSelection(cfg *jsonx.OrderedMap) (ActiveProviderSelecti
 func activeProviderSelectors(path string, raw any) ([]string, error) {
 	if selector, ok := raw.(string); ok {
 		if selector == "" {
-			return nil, fmt.Errorf("%s: expected a non-empty provider, provider/variant, or native selector", path)
+			return nil, fmt.Errorf("%s: expected a provider name, \"provider/variant\", or \"native\" (the agent's own login)", path)
 		}
 		return []string{selector}, nil
 	}
 	values, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("%s: expected a provider selector string or list of selector strings", path)
+		return nil, fmt.Errorf("%s: expected a provider name (or a list of them), such as \"provider\" or \"provider/variant\"", path)
 	}
 	selectors := make([]string, len(values))
 	for i, value := range values {
 		selector, ok := value.(string)
 		if !ok || selector == "" {
-			return nil, fmt.Errorf("%s[%d]: expected a non-empty provider, provider/variant, or native selector", path, i)
+			return nil, fmt.Errorf("%s[%d]: expected a provider name, \"provider/variant\", or \"native\" (the agent's own login)", path, i)
 		}
 		selectors[i] = selector
 	}

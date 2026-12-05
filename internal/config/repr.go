@@ -1,33 +1,27 @@
 package config
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
-	"github.com/mschulkind-oss/yolo-jail/internal/pytext"
 )
 
-// pyReprValue renders the repr form embedded in a "{x!r}" validation error for
-// the decoded-JSON value types where x may be non-string (journal, kvm,
+// pyReprValue renders a config value for a message in the config file's own
+// syntax (the name is historical): true and false, null, double-quoted strings and
+// bracketed lists. It is used where x may be non-string (journal, kvm,
 // gpu.enabled, ephemeral_storage, an env var name that failed the type check).
-//
-//	None      -> "None"
-//	True/False-> "True"/"False"
-//	int       -> decimal (jsonx int literal, verbatim — arbitrary precision)
-//	float     -> repr(float) (jsonx.FormatFloatRepr)
-//	str       -> pytext.Repr (quote choice + escapes)
-//	list/dict -> bracketed repr of elements (repr of each; dict as {k!r: v!r})
 func pyReprValue(v any) string {
 	switch t := v.(type) {
 	case nil:
-		return "None"
+		return "null"
 	case bool:
 		if t {
-			return "True"
+			return "true"
 		}
-		return "False"
+		return "false"
 	case string:
-		return pytext.Repr(t)
+		return quoteValue(t)
 	case float64:
 		return jsonx.FormatFloatRepr(t)
 	case []any:
@@ -40,13 +34,19 @@ func pyReprValue(v any) string {
 		var parts []string
 		for _, k := range t.Keys() {
 			val, _ := t.Get(k)
-			parts = append(parts, pytext.Repr(k)+": "+pyReprValue(val))
+			parts = append(parts, quoteValue(k)+": "+pyReprValue(val))
 		}
 		return "{" + strings.Join(parts, ", ") + "}"
 	default:
 		if lit, ok := jsonx.AsIntLiteral(v); ok {
 			return lit
 		}
-		return "None"
+		return "null"
 	}
+}
+
+// quoteValue writes a string as the reader would have written it in the config
+// file: in double quotes.
+func quoteValue(s string) string {
+	return strconv.Quote(s)
 }

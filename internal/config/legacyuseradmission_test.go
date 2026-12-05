@@ -10,7 +10,7 @@ import (
 )
 
 // A legacy user config admits a TOML project's request for a legacy_enable kind (LC-D14), and the
-// validator reads it as the launch does: no "this project requests" warning. With
+// validator reads it as the launch does: no "asks to use" warning. With
 // `LegacyUser: UserConfigIsLegacy()` deleted from launchLoopholeGrantInput, the validator reads the
 // user as TOML, finds no on_request line, and warns that the request is skipped.
 func TestTheValidatorAdmitsATOMLProjectsRequestUnderALegacyUser(t *testing.T) {
@@ -23,7 +23,7 @@ func TestTheValidatorAdmitsATOMLProjectsRequestUnderALegacyUser(t *testing.T) {
 	}
 	_, warns := ValidateConfig(config, ws, nil)
 	for _, w := range warns {
-		if strings.Contains(w, "this project requests host-processes view") {
+		if strings.Contains(w, "asks to use host-processes view") {
 			t.Fatalf("the validator skipped a request a legacy user config admits: %v", warns)
 		}
 	}
@@ -43,7 +43,7 @@ func TestTheValidatorAdmitsATOMLProjectsRequestUnderALegacyUser(t *testing.T) {
 	_, warns = ValidateConfig(config, ws, nil)
 	found := false
 	for _, w := range warns {
-		found = found || strings.Contains(w, "this project requests host-processes view")
+		found = found || strings.Contains(w, "asks to use host-processes view")
 	}
 	if !found {
 		t.Fatalf("control: a TOML user config with no ceiling line did not skip the request: %v", warns)

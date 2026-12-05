@@ -27,7 +27,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg" // registers the embedded packs with packload
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
-	"github.com/mschulkind-oss/yolo-jail/internal/pytext"
 	"github.com/mschulkind-oss/yolo-jail/internal/slug"
 )
 
@@ -340,7 +339,7 @@ func dedupeHostFilesByPath(entries []HostFileEntry, warn Warn) []HostFileEntry {
 	for _, e := range entries {
 		if prev, dup := seen[e.Path]; dup {
 			warn(fmt.Sprintf("config.%s: %s is declared at both %s and %s scope — "+
-				"keeping the %s one", hostFilesKey, pytext.Repr("~/"+e.Path),
+				"keeping the %s one", hostFilesKey, quoteValue("~/"+e.Path),
 				prev.Scope, e.Scope, prev.Scope))
 			continue
 		}
@@ -396,7 +395,7 @@ func checkHostFilesIndexed(v any, scope string, probeSource bool, selected ...[]
 		if prev, dup := byPath[entry.Path]; dup {
 			problems = append(problems, fmt.Sprintf(
 				"%s: destination %s is already declared by entry [%d]",
-				itemPath, pytext.Repr("~/"+entry.Path), prev))
+				itemPath, quoteValue("~/"+entry.Path), prev))
 			continue
 		}
 		byPath[entry.Path] = idx
@@ -431,14 +430,14 @@ func checkHostFileString(s, itemPath, scope string, reserved map[string]string) 
 	isDir := strings.HasSuffix(s, "/")
 	dest, msg := checkHostFileDest(s, reserved)
 	if msg != "" {
-		return HostFileEntry{}, fmt.Sprintf("%s: %s: %s", itemPath, pytext.Repr(s), msg)
+		return HostFileEntry{}, fmt.Sprintf("%s: %s: %s", itemPath, quoteValue(s), msg)
 	}
 	// The sugar form's source IS the same path on the host. Expanded here so the
 	// mount side never re-expands (and so a "~" in a user config resolves against
 	// the HOST home, which is what the user meant).
 	source := filepath.Clean(expandUser(s))
 	if msg := checkHostFileSource(source); msg != "" {
-		return HostFileEntry{}, fmt.Sprintf("%s: %s: %s", itemPath, pytext.Repr(s), msg)
+		return HostFileEntry{}, fmt.Sprintf("%s: %s: %s", itemPath, quoteValue(s), msg)
 	}
 	entry := HostFileEntry{
 		Path:   dest,
@@ -485,7 +484,7 @@ func checkHostFileObject(m *jsonx.OrderedMap, itemPath, scope string, reserved m
 	isDir := strings.HasSuffix(destRaw, "/")
 	dest, msg := checkHostFileDest(destRaw, reserved)
 	if msg != "" {
-		return HostFileEntry{}, fmt.Sprintf("%s.path: %s: %s", itemPath, pytext.Repr(destRaw), msg)
+		return HostFileEntry{}, fmt.Sprintf("%s.path: %s: %s", itemPath, quoteValue(destRaw), msg)
 	}
 
 	entry := HostFileEntry{Path: dest, IsDir: isDir, Scope: scope}
@@ -505,7 +504,7 @@ func checkHostFileObject(m *jsonx.OrderedMap, itemPath, scope string, reserved m
 		}
 		src := filepath.Clean(expandUser(s))
 		if msg := checkHostFileSource(src); msg != "" {
-			return HostFileEntry{}, fmt.Sprintf("%s.source: %s: %s", itemPath, pytext.Repr(s), msg)
+			return HostFileEntry{}, fmt.Sprintf("%s.source: %s: %s", itemPath, quoteValue(s), msg)
 		}
 		entry.Source = src
 		// A source ending in "/" is a directory copy even when the destination
@@ -543,7 +542,7 @@ func checkHostFileObject(m *jsonx.OrderedMap, itemPath, scope string, reserved m
 		// name that dies at render.
 		if _, known := codec.LookupCodec(c); !known {
 			return HostFileEntry{}, fmt.Sprintf("%s.codec: %s: unknown codec (want one of %s)",
-				itemPath, pytext.Repr(c), strings.Join(codec.Names(), ", "))
+				itemPath, quoteValue(c), strings.Join(codec.Names(), ", "))
 		}
 		entry.Codec = c
 	} else if !entry.IsDir {
@@ -580,7 +579,7 @@ func checkHostFileObject(m *jsonx.OrderedMap, itemPath, scope string, reserved m
 			return HostFileEntry{}, fmt.Sprintf(
 				"%s.mode: a directory entry only supports %s (got %s) — "+
 					"the other modes are per-file composition, and a directory is copied recursively",
-				itemPath, pytext.Repr(HostFileModeCopy), pytext.Repr(s))
+				itemPath, quoteValue(HostFileModeCopy), quoteValue(s))
 		}
 		entry.Mode = s
 	} else {
@@ -640,9 +639,9 @@ func inferHostFileDest(m *jsonx.OrderedMap) (string, string) {
 		return "", ".source: expected a host path string"
 	}
 	if !strings.HasPrefix(src, "~/") {
-		return "", fmt.Sprintf(".path: required — 'source' %s is not under $HOME, "+
-			"so there is no home-relative destination to infer; name one explicitly",
-			pytext.Repr(src))
+		return "", fmt.Sprintf(".path: required, because 'source' %s is not under $HOME, "+
+			"so yolo cannot infer a destination. Name one explicitly.",
+			quoteValue(src))
 	}
 	return src, ""
 }
@@ -662,7 +661,7 @@ func inferHostFileDest(m *jsonx.OrderedMap) (string, string) {
 func checkHostFileLayer(raw any, entry HostFileEntry, itemPath, field string) (any, string) {
 	if entry.IsDir {
 		return nil, fmt.Sprintf("%s: %s cannot be used with a directory "+
-			"(a directory is copied recursively, not composed)", itemPath, pytext.Repr(field))
+			"(a directory is copied recursively, not composed)", itemPath, quoteValue(field))
 	}
 	plain := jsonx.Plain(raw)
 	kind, known := codec.KindOf(entry.Codec)
@@ -677,16 +676,16 @@ func checkHostFileLayer(raw any, entry HostFileEntry, itemPath, field string) (a
 	}
 	switch kind {
 	case codec.KindScalar:
-		return nil, fmt.Sprintf("%s.%s: expected a string for a %s surface (got %s) — "+
-			"a %s file has no keys, so %s is its whole content",
-			itemPath, field, pytext.Repr(entry.Codec), hostFileShapeName(plain),
-			entry.Codec, pytext.Repr(field))
+		return nil, fmt.Sprintf("%s.%s: expected a string for a %s file (got %s). "+
+			"A %s file has no keys, so %s is its whole content.",
+			itemPath, field, quoteValue(entry.Codec), hostFileShapeName(plain),
+			entry.Codec, quoteValue(field))
 	case codec.KindArray:
-		return nil, fmt.Sprintf("%s.%s: expected a list for a %s surface (got %s)",
-			itemPath, field, pytext.Repr(entry.Codec), hostFileShapeName(plain))
+		return nil, fmt.Sprintf("%s.%s: expected a list for a %s file (got %s)",
+			itemPath, field, quoteValue(entry.Codec), hostFileShapeName(plain))
 	default:
-		return nil, fmt.Sprintf("%s.%s: expected an object for a %s surface (got %s)",
-			itemPath, field, pytext.Repr(entry.Codec), hostFileShapeName(plain))
+		return nil, fmt.Sprintf("%s.%s: expected a table for a %s file (got %s)",
+			itemPath, field, quoteValue(entry.Codec), hostFileShapeName(plain))
 	}
 }
 
@@ -694,7 +693,7 @@ func checkHostFileLayer(raw any, entry HostFileEntry, itemPath, field string) (a
 func hostFileShapeName(v any) string {
 	switch v.(type) {
 	case map[string]any:
-		return "an object"
+		return "a table"
 	case []any:
 		return "a list"
 	case string:
@@ -774,7 +773,7 @@ func hostFileReservedDests(packs []*packload.Pack) map[string]string {
 		dests[f] = "yolo mounts or materializes it directly"
 	}
 	for _, p := range surfaces {
-		dests[strings.TrimPrefix(p, "~/")] = "it is a yolo-composed agent surface"
+		dests[strings.TrimPrefix(p, "~/")] = "a selected pack writes it"
 	}
 	return dests
 }
@@ -851,7 +850,7 @@ func checkHostFileDest(s string, reserved map[string]string) (string, string) {
 	if bad {
 		return "", fmt.Sprintf("%s is managed by yolo (%s) — writing it from config would "+
 			"clobber yolo's own file; pick a different destination",
-			pytext.Repr("~/"+clean), why)
+			quoteValue("~/"+clean), why)
 	}
 	return clean, ""
 }
@@ -887,11 +886,11 @@ func probeHostFileSource(entry HostFileEntry) string {
 	if st.IsDir() && !entry.IsDir {
 		return fmt.Sprintf("%s is a directory but the entry composes a single file — "+
 			"end the path with '/' to copy the tree, or point at a file",
-			pytext.Repr(entry.Source))
+			quoteValue(entry.Source))
 	}
 	if !st.IsDir() && entry.IsDir {
 		return fmt.Sprintf("%s is a file but the entry is declared as a directory "+
-			"(trailing '/') — drop the trailing slash", pytext.Repr(entry.Source))
+			"(trailing '/') — drop the trailing slash", quoteValue(entry.Source))
 	}
 	return ""
 }
@@ -959,11 +958,10 @@ func validateHostFiles(config *jsonx.OrderedMap, workspace string, errs *[]strin
 		if !e.SourceBearing() {
 			continue
 		}
-		msg := fmt.Sprintf("config.%s[%d]: an entry that names a host source is "+
-			"user-scope only — move it to "+paths.UserConfigDisplayPath()+" (a workspace "+
-			"config travels with the repo and is agent-editable, so it cannot decide which "+
-			"host files cross into the jail). A source-less entry (inline 'content', or only "+
-			"'managed'/'defaults') is allowed here.", hostFilesKey, i)
+		msg := fmt.Sprintf("config.%s[%d]: only your own config can set an entry that names a host source, "+
+			"so yolo refuses it in a workspace config. Add it to "+paths.UserConfigDisplayPath()+
+			" with `yolo config add %s <entry> --user`. An entry with no host source (inline content, "+
+			"or only managed or defaults) is allowed here.", hostFilesKey, i, hostFilesKey)
 		add(errs, locatedAt(wsNode.key(hostFilesKey).elem(i), msg))
 	}
 }
@@ -1237,11 +1235,8 @@ func SurfaceCollisions(entries []HostFileEntry, surfacePaths []string, cfg *json
 			where += fmt.Sprintf("[%d]", i)
 		}
 		out = append(out, src.AnnotateOne(fmt.Sprintf(
-			"%s: destination %s is also composed by a selected pack — two writers for one "+
-				"file is refused rather than resolved, because there is no precedence rule that "+
-				"would not silently overwrite one of them. Drop the host_files entry, or deselect "+
-				"the pack that composes that surface",
-			where, pytext.Repr("~/"+e.Path))))
+			"%s: a selected pack already writes %s. Remove the host_files entry, or remove that pack.",
+			where, quoteValue("~/"+e.Path))))
 	}
 	return out
 }

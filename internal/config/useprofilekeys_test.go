@@ -54,7 +54,7 @@ func TestValidateProfileKeysKeysAreCLINames(t *testing.T) {
 	if !strings.HasPrefix(e, "config.profile.cloude:") {
 		t.Errorf("the error must name the unknown key: %s", e)
 	}
-	if !strings.Contains(e, `no pack installs a CLI named "cloude"`) {
+	if !strings.Contains(e, `no pack installs a program named "cloude"`) {
 		t.Errorf("the error must say what is wrong with the key: %s", e)
 	}
 	// The installed list must name the key that DID resolve, proving the check read

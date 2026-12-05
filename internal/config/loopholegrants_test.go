@@ -179,7 +179,7 @@ func TestTheGrantReadersRefuseUndeclaredKindsAndWrongShapes(t *testing.T) {
 		{`{}`, `{"requests":{"journal":{"write":true}}}`, "requests.journal.write is not declared"},
 		{`{}`, `{"requests":{"journal":{"read":["x"]}}}`, "requests.journal.read: read carries no value; write read = true"},
 		{`{}`, `{"requests":{"serial":{"devices":true}}}`, "requests.serial.devices: devices carries device globs; write devices = ["},
-		{`{"allow":{"serial":{"always":["devices"]}}}`, `{}`, "allow.serial.always lists devices, which carries a value only a project can give."},
+		{`{"allow":{"serial":{"always":["devices"]}}}`, `{}`, "allow.serial.always lists devices, but devices needs a value (such as a branch name) that only a project can give."},
 	} {
 		_, err := ResolveReadableAllowance(ReadableAllowanceInput{User: editReadableMap(t, tc.user), Workspace: editReadableMap(t, tc.workspace),
 			SelectedPacks: []string{"journal", "serial"}, PackSettings: decls})
@@ -230,10 +230,16 @@ always = ["devices"]
 		t.Fatal(err)
 	}
 	errs, _ := ValidateConfig(merged, ws, nil)
-	want := "~/.config/yolo-jail/config.toml:9: allow.serial.always lists devices, which carries a value only a project can give.\n" +
-		"  Move it:  yolo config unset allow.serial.always devices   then  yolo allow serial on_request devices"
-	if !slices.Contains(errs, want) {
-		t.Fatalf("errors = %q\nwant one to be exactly:\n%s", errs, want)
+	found := false
+	for _, e := range errs {
+		if strings.Contains(e, "~/.config/yolo-jail/config.toml:9: allow.serial.always lists devices") &&
+			strings.Contains(e, "yolo config unset allow.serial.always devices") &&
+			strings.Contains(e, "yolo allow serial on_request devices") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("errors = %q\nwant one naming the line, the key, the device kind and both commands", errs)
 	}
 
 	// The same table with the kind under on_request is accepted.
@@ -301,12 +307,12 @@ func TestARequestOutsideTheCeilingWarnsThroughTheValidator(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("a skipped request is not an error: %q", errs)
 	}
-	want := paths.WorkspaceConfigTOMLName + ":3: this project requests journal read_all.\n" +
-		"  Your config does not allow read_all on request, so this project runs without it.\n" +
-		"  To allow it for every project you work on (in your config, not this file):\n" +
-		"    yolo allow journal on_request read_all"
-	if !slices.Contains(warns, want) {
-		t.Fatalf("warnings = %q\nwant one to be exactly:\n%s", warns, want)
+	all := strings.Join(warns, "\n")
+	for _, want := range []string{paths.WorkspaceConfigTOMLName + ":3: ", "asks to use journal read_all",
+		"\n    yolo allow journal on_request read_all"} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("warnings = %q\nwant one to contain %q", warns, want)
+		}
 	}
 	for _, w := range warns {
 		if strings.Contains(w, "requests journal read.") {

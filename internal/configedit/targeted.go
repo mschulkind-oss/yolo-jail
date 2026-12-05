@@ -21,7 +21,7 @@ type TargetedResult struct {
 // mandatory effective-config transaction and its independent post-write verification.
 func ApplyTargeted(workspace string, target config.ResolvedEditTarget, mutation Mutation, options ApplyOptions) (TargetedResult, error) {
 	if !target.MatchesMutation(editMutationIntent(mutation)) {
-		return TargetedResult{}, fmt.Errorf("config mutation does not match the resolved target intent")
+		return TargetedResult{}, fmt.Errorf("yolo cannot apply this edit to the file it chose. This is a bug in yolo, so report it")
 	}
 	options.Target = target.Target
 	options.ExpectedBytes = target.ExpectedBytes()

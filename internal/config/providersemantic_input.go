@@ -151,7 +151,7 @@ func validateLegacyProviderInputs(config, user *jsonx.OrderedMap, packs []*packl
 	normalized := NormalizeLegacyProviderConsumers(composed, resolved, catalog)
 	if len(normalized.Differences) != 0 {
 		first := normalized.Differences[0]
-		return fmt.Errorf("legacy provider consumers cannot be represented canonically at %s: %s", first.Path, first.Reason)
+		return fmt.Errorf("yolo cannot convert the old provider settings at %s. Choose a provider with `yolo active-provider` instead", first.Path)
 	}
 	return nil
 }

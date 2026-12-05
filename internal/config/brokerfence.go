@@ -69,7 +69,7 @@ func validateBrokerMountFence(config *jsonx.OrderedMap, workspace string, resolv
 		if mounts[spec].rw {
 			access = "read AND write it"
 		}
-		add(warns, fmt.Sprintf("config.mounts: %q (user config) reaches %s, %s (%s); the jail can %s. "+
+		add(warns, fmt.Sprintf("config.mounts: %q (user config) reaches %s, %s (%s). The jail can %s. "+
 			"Remove the entry if the jail should not have this access.", spec, f.path, f.what, f.owner, access))
 	}
 }

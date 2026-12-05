@@ -167,7 +167,7 @@ func TestConfigEditApplyDryRunNoopModeAndVerifyRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = Apply(path, configdoc.JSONC, Mutation{Action: Append, Path: []configdoc.Step{{Key: "packs"}}, Value: "two"}, ApplyOptions{Verify: func(before, after []byte) error { return os.ErrInvalid }})
-	if err == nil || !strings.Contains(err.Error(), "original bytes restored") || !strings.Contains(err.Error(), "before:") || !strings.Contains(err.Error(), "after:") {
+	if err == nil || !strings.Contains(err.Error(), "put the original file back") || !strings.Contains(err.Error(), "before:") || !strings.Contains(err.Error(), "after:") {
 		t.Fatalf("verification error lacks recovery details: %v", err)
 	}
 	after, _ = os.ReadFile(path)
@@ -191,7 +191,7 @@ func TestConfigEditApplyResolvesSymlinkTargetAndChecksPreimage(t *testing.T) {
 	if err := os.Symlink(target, alias); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Apply(alias, configdoc.TOML, Mutation{Action: Append, Path: []configdoc.Step{{Key: "packs"}}, Value: "claude"}, ApplyOptions{ExpectedBytes: []byte("stale")}); err == nil || !strings.Contains(err.Error(), "changed since it was planned") {
+	if _, err := Apply(alias, configdoc.TOML, Mutation{Action: Append, Path: []configdoc.Step{{Key: "packs"}}, Value: "claude"}, ApplyOptions{ExpectedBytes: []byte("stale")}); err == nil || !strings.Contains(err.Error(), "changed since yolo planned the edit") {
 		t.Fatalf("stale preimage accepted: %v", err)
 	}
 	if _, err := Apply(alias, configdoc.TOML, Mutation{Action: Append, Path: []configdoc.Step{{Key: "packs"}}, Value: "claude"}, ApplyOptions{ExpectedBytes: original}); err != nil {

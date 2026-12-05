@@ -79,7 +79,7 @@ func readableBrokerSelection(user *jsonx.OrderedMap, sources *Sources) ([]string
 			return nil, err
 		}
 		if resolved.StagedFrom != "" {
-			return nil, fmt.Errorf("pack %s only resolves through staged tree %s, whose source and filters cannot be proved for this selected entry", entry.Name, resolved.StagedFrom)
+			return nil, fmt.Errorf("yolo cannot find the files for pack %s on this machine. Run `yolo pack install` on the host, then run the command again.", entry.Name)
 		}
 		if resolved.Pack == nil || len(resolved.Problems) != 0 {
 			return nil, fmt.Errorf("pack %s declaration problems: %v", entry.Name, resolved.Problems)

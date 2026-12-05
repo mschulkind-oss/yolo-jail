@@ -79,8 +79,8 @@ func TestBrokerGrantAdviceNamesTheGrantAndTheApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := BrokerNoReadRefusal("github", "read", "github.com/o/r", true)
-	for _, want := range []string{"no read grant on github.com/o/r", "`yolo config migrate`",
-		"`yolo allow github read`", "yolo config apply", "takes the grant at its next call"} {
+	for _, want := range []string{"holds no read grant on github.com/o/r", "`yolo config migrate`",
+		"`yolo allow github read`", "yolo config apply", "picks it up"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the refusal lacks %q:\n%s", want, got)
 		}

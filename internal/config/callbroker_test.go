@@ -50,19 +50,19 @@ func TestValidateConfigRefusesCallBrokerRequestForUndeclaredTableCell(t *testing
 	pack := selectedCallBrokerFixturePack(t, t.TempDir(), "", []string{"working_set"})
 	resolver := explicitPackLoopholeResolver{packs: []*packload.Pack{pack}}
 	errs, _ := ValidateConfig(decode(t, `{"requests":{"local-tasks":{"all":{"rerun_workflows":true}}}}`), workspace, resolver)
-	if len(errs) == 0 || !strings.Contains(strings.Join(errs, "\n"), "not declared by the call-broker cell") {
+	if len(errs) == 0 || !strings.Contains(strings.Join(errs, "\n"), "does not accept rerun_workflows under all") {
 		t.Fatalf("request to undeclared table/cell pair was not refused: %v", errs)
 	}
 
 	emptyUnknownTable := decode(t, `{"requests":{"local-tasks":{"not_a_table":{}}}}`)
 	errs, _ = ValidateConfig(emptyUnknownTable, workspace, resolver)
-	if len(errs) == 0 || !strings.Contains(strings.Join(errs, "\n"), "not a declared call-broker table") {
+	if len(errs) == 0 || !strings.Contains(strings.Join(errs, "\n"), "does not accept this setting here") {
 		t.Fatalf("empty request table not declared by the call-broker was not refused: %v", errs)
 	}
 
 	emptyDeclaredTable := decode(t, `{"requests":{"local-tasks":{"working_set":{}}}}`)
 	errs, _ = ValidateConfig(emptyDeclaredTable, workspace, resolver)
-	if strings.Contains(strings.Join(errs, "\n"), "not a declared call-broker table") {
+	if strings.Contains(strings.Join(errs, "\n"), "does not accept this setting here") {
 		t.Fatalf("empty declared request table was refused: %v", errs)
 	}
 }
@@ -92,7 +92,7 @@ func TestDeclaredCellsRespectCeilingAndInvariant(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("errors: %v", errs)
 	}
-	if len(warns) != 1 || !strings.Contains(warns[0], "outside the user ceiling") {
+	if len(warns) != 1 || !strings.Contains(warns[0], "your config does not allow this request") {
 		t.Fatalf("ceiling warnings=%v", warns)
 	}
 
@@ -106,7 +106,7 @@ func TestDeclaredCellsRespectCeilingAndInvariant(t *testing.T) {
 	ws = testConfigMap(t, `{"requests":{"local-tasks":{"working_set":{"unknown_cell":true}}}}`)
 	errs, warns = nil, nil
 	validateCallBrokerCells("local-tasks", decl, user, ws, &errs, &warns)
-	if len(errs) != 1 || !strings.Contains(errs[0], "unknown call-broker cell") {
+	if len(errs) != 1 || !strings.Contains(errs[0], "has no setting named unknown_cell") {
 		t.Fatalf("unknown-cell errors=%v", errs)
 	}
 }
@@ -119,7 +119,7 @@ func TestUndeclaredCallBrokerCeilingTokenIsNamed(t *testing.T) {
 	user := testConfigMap(t, `{"allow":{"local-tasks":{"on_request":["all.rerun_workflow","working_set.rerun_workflows"]}}}`)
 	var errs, warns []string
 	validateCallBrokerCells("local-tasks", decl, user, ws, &errs, &warns)
-	if len(errs) != 0 || len(warns) != 1 || !strings.Contains(warns[0], "all.rerun_workflow names no declared") {
+	if len(errs) != 0 || len(warns) != 1 || !strings.Contains(warns[0], "all.rerun_workflow is not a setting local-tasks declares") {
 		t.Fatalf("errs=%v warns=%v", errs, warns)
 	}
 }

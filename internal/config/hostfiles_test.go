@@ -273,8 +273,8 @@ func TestHostFilesDirRejectsCompositionKeys(t *testing.T) {
 	cases := []struct{ json, substr string }{
 		{`[{"path": "~/d/", "source": "/s/", "codec": "json"}]`, "'codec' cannot be used with a directory"},
 		{`[{"path": "~/d/", "content": "x"}]`, "'content' cannot be used with a directory"},
-		{`[{"path": "~/d/", "source": "/s/", "managed": {"a": 1}}]`, "'managed' cannot be used with a directory"},
-		{`[{"path": "~/d/", "source": "/s/", "defaults": {"a": 1}}]`, "'defaults' cannot be used with a directory"},
+		{`[{"path": "~/d/", "source": "/s/", "managed": {"a": 1}}]`, "\"managed\" cannot be used with a directory"},
+		{`[{"path": "~/d/", "source": "/s/", "defaults": {"a": 1}}]`, "\"defaults\" cannot be used with a directory"},
 	}
 	for _, c := range cases {
 		oneProblem(t, c.json, c.substr)
@@ -337,7 +337,7 @@ func TestHostFilesLayerShapeMatches(t *testing.T) {
 		oneEntry(t, g)
 	}
 	bad := []struct{ json, substr string }{
-		{`[{"path": "~/.config/x.json", "defaults": [1, 2]}]`, "expected an object"},
+		{`[{"path": "~/.config/x.json", "defaults": [1, 2]}]`, "expected a table"},
 		{`[{"path": "~/x.list", "codec": "lines", "defaults": {"a": 1}}]`, "expected a list"},
 		{`[{"path": "~/x.txt", "defaults": {"a": 1}}]`, "expected a string"},
 	}
@@ -554,8 +554,8 @@ func TestValidateHostFilesWorkspaceSourceBearingErrors(t *testing.T) {
 		t.Fatal("want an error for a source-bearing workspace entry")
 	}
 	joined := strings.Join(errs, "\n")
-	if !strings.Contains(joined, "user-scope only") {
-		t.Errorf("errors = %v, want one saying 'user-scope only'", errs)
+	if !strings.Contains(joined, "only your own config can set") || !strings.Contains(joined, "yolo config add host_files") {
+		t.Errorf("errors = %v, want one saying only your own config can set it and naming `yolo config add host_files`", errs)
 	}
 }
 

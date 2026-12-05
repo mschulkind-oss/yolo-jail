@@ -39,7 +39,6 @@ import (
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg" // registers the embedded packs with packload
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
-	"github.com/mschulkind-oss/yolo-jail/internal/pytext"
 	"github.com/mschulkind-oss/yolo-jail/internal/slug"
 )
 
@@ -58,9 +57,8 @@ const packsKey = "packs"
 // is prose, appends one. That is the whole reason the punctuation is not baked in.
 const (
 	NoPacksMessage  = "No packs are configured, so this jail has no coding agent"
-	NoPacksGuidance = "An agent arrives as a pack. The packs yolo ships are selected by " +
-		"name — run `yolo pack add claude` on the host, or run " +
-		"`yolo pack --help` for what packs deliver and how to add one from elsewhere."
+	NoPacksGuidance = "Each agent comes in a pack. To add one, run `yolo pack add claude` on the host. " +
+		"`yolo pack --help` lists the other ways."
 )
 
 // knownPackKeys is the accepted key set of the object form.
@@ -596,7 +594,7 @@ func checkPackEntryWithLowerer(raw any, itemPath string, lower func(string, stri
 	}
 	m, isMap := raw.(*jsonx.OrderedMap)
 	if !isMap {
-		return PackEntry{}, itemPath + ": expected a source string or an object"
+		return PackEntry{}, itemPath + ": expected a source string or a table"
 	}
 	for _, k := range m.Keys() {
 		if _, known := knownPackKeys[k]; !known {
@@ -692,9 +690,8 @@ func checkPackEntryWithLowerer(raw any, itemPath string, lower func(string, stri
 func localPackAddress(source string) (normalized, refuse string) {
 	if rest, ok := strings.CutPrefix(source, "file://"); ok {
 		if rest == "~" || strings.HasPrefix(rest, "~/") {
-			return "", "a home-relative path takes no file:// scheme " +
-				"(it is not a valid URL — the \"~\" parses as the host); write " +
-				pytext.Repr(rest) + " on its own"
+			return "", "a home-relative path takes no file:// scheme, because the \"~\" would parse as the host. Write " +
+				quoteValue(rest) + " on its own."
 		}
 		return source, ""
 	}
@@ -830,7 +827,7 @@ func validatePacks(workspace string, errs, warns *[]string, launchMode bool, edi
 		if edit[0].rawUser != nil {
 			policyWire = workspacePacksWire(edit[0].rawUser)
 			if edit[0].embeddedNamesErr != nil {
-				add(errs, "config.packs: cannot enumerate the captured embedded pack source: "+edit[0].embeddedNamesErr.Error()+" — rerun with a complete yolo build")
+				add(errs, "config.packs: cannot enumerate the captured embedded pack source: "+edit[0].embeddedNamesErr.Error()+". This yolo is missing the packs it ships with. Reinstall it with `yolo update`.")
 			} else {
 				embeddedNames = edit[0].embeddedNames
 				var problems []string
@@ -1060,7 +1057,5 @@ func IsSelectedByDefault(name string) bool {
 // SelectedByDefaultNoOff is the sentence a verb gives when the user asks to stop a
 // default-selected pack: there is no way to yet, and it says where the way will come from.
 func SelectedByDefaultNoOff(name string) string {
-	return name + " is selected by default (it ships with yolo and can only narrow the jail), so a " +
-		"launch selects it with or without a `packs` line; this yolo has no switch to turn it off, " +
-		"and a per-workspace `off` for it is planned (docs/reference/loophole-grants.md LG-D9)"
+	return name + " is always on, because it can only limit the jail, and this yolo has no way to turn it off"
 }

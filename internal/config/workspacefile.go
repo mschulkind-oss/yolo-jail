@@ -13,7 +13,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/json5"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
-	"github.com/mschulkind-oss/yolo-jail/internal/pytext"
 )
 
 // workspacefile.go is the PER-WORKSPACE FILE, a term coined here: a file yolo keeps for one
@@ -230,8 +229,8 @@ func readWorkspaceFile(workspace string, record bool) *WorkspaceFile {
 		return nil
 	}
 	wf := &WorkspaceFile{Path: path, Workspace: resolved, Loopholes: jsonx.NewOrderedMap()}
-	fixUnreadable := " Fix it, or delete it: switches are retired, and a project gets access by a " +
-		"grant (`yolo request <pack> <kind>`)."
+	fixUnreadable := " Fix it, or delete it. yolo no longer uses this file to turn host services on. " +
+		"To give the project access, run `yolo request <pack> <kind>`."
 	if err != nil {
 		wf.unreadable = true
 		wf.Problems = append(wf.Problems, path+": cannot read this per-workspace file: "+err.Error()+"."+fixUnreadable)
@@ -259,9 +258,9 @@ func readWorkspaceFile(workspace string, record bool) *WorkspaceFile {
 
 	for _, k := range m.Keys() {
 		if _, known := knownWorkspaceFileKeys[k]; !known {
-			wf.Problems = append(wf.Problems, at(json5.Key(k))+": "+pytext.Repr(k)+
-				" is not a key a per-workspace file holds; it holds \"workspace\" and \"loopholes\" "+
-				"alone. Remove it.")
+			wf.Problems = append(wf.Problems, at(json5.Key(k))+": "+quoteValue(k)+
+				" is not a key this file can hold. It holds only \"workspace\" and \"loopholes\". "+
+				"Remove it.")
 		}
 	}
 
@@ -277,16 +276,17 @@ func readWorkspaceFile(workspace string, record bool) *WorkspaceFile {
 	block, ok := asMap(lv)
 	if !ok {
 		wf.Problems = append(wf.Problems, at(json5.Key(workspaceFileLoopholesKey))+
-			": \"loopholes\" must be an object of loophole name -> {\"enabled\": true|false}. "+
-			"Fix it, or delete it: switches are retired, and a project gets access by a grant (`yolo request <pack> <kind>`).")
+			": \"loopholes\" must be a table that maps each host service name to {\"enabled\": true} or {\"enabled\": false}. "+
+			"Fix it, or delete it. yolo no longer uses this file to turn host services on. "+
+			"To give the project access, run `yolo request <pack> <kind>`.")
 		return wf
 	}
 	for _, name := range block.Keys() {
 		ev, _ := block.Get(name)
 		steps := []json5.Step{json5.Key(workspaceFileLoopholesKey), json5.Key(name)}
 		if !hostServiceName.MatchString(name) {
-			wf.Problems = append(wf.Problems, at(steps...)+": "+pytext.Repr(name)+
-				" is not a loophole name (^[a-zA-Z][a-zA-Z0-9_-]{0,63}$). Remove it.")
+			wf.Problems = append(wf.Problems, at(steps...)+": "+quoteValue(name)+
+				" is not a valid name. A name starts with a letter and has up to 64 letters, digits, \"_\" or \"-\". Remove it.")
 			continue
 		}
 		entry, ok := asMap(ev)
@@ -300,9 +300,9 @@ func readWorkspaceFile(workspace string, record bool) *WorkspaceFile {
 		for _, k := range entry.Keys() {
 			if _, known := knownWorkspaceFileLoopholeKeys[k]; !known {
 				bad = true
-				wf.Problems = append(wf.Problems, at(append(steps, json5.Key(k))...)+": "+pytext.Repr(k)+
-					" is not a key a per-workspace file holds for a loophole; it holds \"enabled\" "+
-					"alone, and a loophole's other keys go in "+paths.UserConfigDisplayPath()+". Remove it.")
+				wf.Problems = append(wf.Problems, at(append(steps, json5.Key(k))...)+": "+quoteValue(k)+
+					" is not a key this file can hold for a host service. It holds only \"enabled\", "+
+					"and a service's other settings belong in "+paths.UserConfigDisplayPath()+". Remove it.")
 			}
 		}
 		v, has := entry.Get(workspaceFileEnabledKey)
@@ -330,14 +330,13 @@ func (wf *WorkspaceFile) Mismatch() string {
 	}
 	what := "names no workspace"
 	if wf.Named != "" {
-		what = "names the workspace " + pytext.Repr(wf.Named)
+		what = "names the workspace " + quoteValue(wf.Named)
 		if prob := brokeredWorkspaceKeyProblem(wf.Named); prob != "" {
 			what += ", which is refused: " + prob
 		}
 	}
-	return wf.Path + " " + what + ", not " + wf.Workspace + ", so nothing in it applies. Delete " +
-		"it: switches are retired, and " + wf.Workspace + " gets access by a grant " +
-		"(`yolo request <pack> <kind>`)."
+	return wf.Path + " " + what + ", not " + wf.Workspace + ", so yolo ignores it here. Delete " +
+		"it. To give " + wf.Workspace + " access, run `yolo request <pack> <kind>` there."
 }
 
 // Switches describes the switches that apply, as "github-broker on, journal off", for the
@@ -435,7 +434,7 @@ func validateWorkspaceFile(workspace string, errs, warns *[]string) {
 // wrote by hand, and the message names it to fix or delete.
 func SetWorkspaceLoophole(workspace, name string, enabled bool) (string, error) {
 	if !hostServiceName.MatchString(name) {
-		return "", fmt.Errorf("%s is not a loophole name (^[a-zA-Z][a-zA-Z0-9_-]{0,63}$)", pytext.Repr(name))
+		return "", fmt.Errorf("%s is not a valid name: a name starts with a letter and has up to 64 letters, digits, \"_\" or \"-\"", quoteValue(name))
 	}
 	resolved := resolveWorkspaceForFile(workspace)
 	wf, path, err := workspaceFileToRewrite(resolved)

@@ -221,8 +221,8 @@ func TestWorkspacePacksVetoKeyPolicy(t *testing.T) {
 		write(t, filepath.Join(ws, paths.WorkspaceConfigTOMLName), "workspace_packs = false\n")
 
 		_, err := LoadConfig(ws, true, nil)
-		if err == nil || !strings.Contains(err.Error(), "user-scope only") {
-			t.Fatalf("LoadConfig error = %v, want user-scope only refusal", err)
+		if err == nil || !strings.Contains(err.Error(), "only your own config can set this") {
+			t.Fatalf("LoadConfig error = %v, want a refusal saying only your own config can set it", err)
 		}
 	})
 }

@@ -1,8 +1,8 @@
 package config
 
 // providerscope_test.go pins OQ-LM3 (docs/reference/providers.md#oq-lm3): a provider
-// ADDRESS is user-scope only; and its widening by notch-convergence OQ-NC6 (ruled 2026-09-28,
-// NC-D63): every provider field that decides where a credential goes is user-scope only —
+// ADDRESS is only your own config can set this; and its widening by notch-convergence OQ-NC6 (ruled 2026-09-28,
+// NC-D63): every provider field that decides where a credential goes is only your own config can set this —
 // the endpoints map, api_key_env_name, and a null that removes a provider or the whole key.
 //
 // Every cell runs through ValidateConfig rather than validateProviderAddressScope, on
@@ -71,7 +71,7 @@ func TestWorkspaceProviderAddressIsRefused(t *testing.T) {
 				t.Fatalf("no %s error — a file the jailed agent can rewrite just chose "+
 					"where inference goes; got %v", tc.want, errs)
 			}
-			for _, want := range []string{"user-scope only", paths.UserConfigPath()} {
+			for _, want := range []string{"only your own config can set this", paths.UserConfigDisplayPath()} {
 				if !strings.Contains(found, want) {
 					t.Errorf("error %q missing %q", found, want)
 				}
@@ -175,7 +175,7 @@ func TestWorkspaceProviderCredentialRoutingFieldsAreRefused(t *testing.T) {
 				t.Fatalf("no %s error — a file the jailed agent can rewrite just decided where "+
 					"a credential goes; got %v", tc.want, errs)
 			}
-			for _, want := range []string{"user-scope only", "move it to " + paths.UserConfigPath(), "credential"} {
+			for _, want := range []string{"only your own config can set this", paths.UserConfigDisplayPath(), "credential"} {
 				if !strings.Contains(found, want) {
 					t.Errorf("error %q missing %q", found, want)
 				}
@@ -257,7 +257,7 @@ func TestProviderSurfacesAreReservedAgainstHostFiles(t *testing.T) {
 }
 
 // PI-D5 (docs/reference/providers.md#PI-D5): `inherits` takes another provider's platform and
-// endpoints, so it is user-scope only, "" (the opt-out) included. Through ValidateConfig, so
+// endpoints, so it is only your own config can set this, "" (the opt-out) included. Through ValidateConfig, so
 // deleting the call from the scope pass fails it.
 func TestWorkspaceProviderInheritsIsRefused(t *testing.T) {
 	for _, value := range []string{`"bedrock"`, `""`} {
@@ -271,7 +271,7 @@ func TestWorkspaceProviderInheritsIsRefused(t *testing.T) {
 		if found == "" {
 			t.Fatalf("inherits=%s in a workspace config was not refused; got %v", value, errs)
 		}
-		for _, want := range []string{"user-scope only", "platform and endpoints", paths.UserConfigPath()} {
+		for _, want := range []string{"only your own config can set this", "credential", paths.UserConfigDisplayPath()} {
 			if !strings.Contains(found, want) {
 				t.Errorf("error %q missing %q", found, want)
 			}

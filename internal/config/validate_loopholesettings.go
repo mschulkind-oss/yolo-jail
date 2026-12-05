@@ -61,9 +61,7 @@ func validateLoopholeSettings(spec *jsonx.OrderedMap, path string, info *Loophol
 	}
 	legacy := legacyGrantSettings(info)
 	if settings.Len() > 0 && len(info.Settings) == 0 && len(legacy) == 0 {
-		add(errs, path+".settings: "+pytext.Repr(info.Name)+" declares no settings, so there is "+
-			"nothing to configure here — a loophole's settable keys are declared in its "+
-			"loophole.toml (or a legacy manifest.jsonc) under 'settings', and only declared keys may be supplied")
+		add(errs, path+".settings: "+pytext.Repr(info.Name)+" has no settings to configure. Remove this table.")
 		return
 	}
 	for _, key := range settings.Keys() {
@@ -73,7 +71,7 @@ func validateLoopholeSettings(spec *jsonx.OrderedMap, path string, info *Loophol
 			decl, declared = legacy[key]
 		}
 		if !declared {
-			add(errs, keyPath+": no such setting — "+pytext.Repr(info.Name)+" declares "+
+			add(errs, keyPath+": no such setting. "+pytext.Repr(info.Name)+" has these settings: "+
 				declaredKeyList(info.Settings))
 			continue
 		}
@@ -144,13 +142,11 @@ func loopholeSettingsScopeViolations(name string, spec *jsonx.OrderedMap, srcFil
 		if !declared || decl.Scope != loopholedecl.SettingScopeUser || decl.LegacyWorkspace {
 			continue // a legacy_workspace value is read and disclosed (legacyWorkspaceSettingNotes)
 		}
-		msg := path + ".settings." + key + ": user-scope only — " + pytext.Repr(name) +
-			" declares this setting " + pytext.Repr(loopholedecl.SettingScopeUser) +
-			" in its manifest, and " + srcFile + " is agent-editable. "
+		msg := path + ".settings." + key + ": only your own config can set this, because " +
+			srcFile + " can be edited by an agent. "
 		value, _ := settings.Get(key)
 		if set := userSettingSetCommand(name, key, value); manifestSetting && set != "" {
-			msg += "Move this key to your user config, " + loopholeUserConfigHint() + ": run `" +
-				set + "` on the host, then remove it from " + srcFile + "."
+			msg += "To set it in " + loopholeUserConfigHint() + ", run on the host:\n    " + set + "\nThen remove it from " + srcFile + "."
 		} else {
 			msg += "Move this key to " + loopholeUserConfigHint() + "."
 		}
@@ -179,9 +175,13 @@ func legacyWorkspaceSettingNotes(name string, spec *jsonx.OrderedMap, srcFile st
 		if !declared || decl.Scope != loopholedecl.SettingScopeUser || !decl.LegacyWorkspace {
 			continue
 		}
-		out = append(out, "config.loopholes."+name+".settings."+key+": "+srcFile+
-			" sets this user setting; it is read as your value for this launch, as yolo"+
-			" v0.15.1 read it, since it admits nothing")
+		msg := "config.loopholes." + name + ".settings." + key + ": this setting belongs in your own config, " +
+			"but yolo still uses the value from " + srcFile + " because it grants no access."
+		value, _ := settings.Get(key)
+		if set := userSettingSetCommand(name, key, value); set != "" {
+			msg += " To move it, run on the host:\n    " + set
+		}
+		out = append(out, msg)
 	}
 	return out
 }
@@ -246,7 +246,7 @@ func declaredKeyList(settings []loopholedecl.Setting) string {
 func settingTypePhrase(typ string) string {
 	switch typ {
 	case loopholedecl.SettingTypeBool:
-		return "a boolean"
+		return "true or false"
 	case loopholedecl.SettingTypeInt:
 		return "an integer"
 	case loopholedecl.SettingTypeStringList:

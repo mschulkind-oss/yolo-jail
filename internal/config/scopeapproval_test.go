@@ -50,7 +50,7 @@ func TestScopeFirstLaunchAsksOnceAndNLeavesNoRecord(t *testing.T) {
 		t.Fatalf("report %+v", p.got)
 	}
 	block := strings.Join(p.got.ScopeBlock, "\n")
-	if !strings.Contains(block, "github-broker repository scope, read from /w/.git/config:") ||
+	if !strings.Contains(block, "github-broker repositories the agent may use, read from /w/.git/config:") ||
 		!strings.Contains(block, `+ o/r  remote "origin"  added`) {
 		t.Fatalf("block:\n%s", block)
 	}
@@ -140,7 +140,7 @@ func TestScopeChangeWithNoTerminalRefusesNamingTheScope(t *testing.T) {
 		strings.Contains(e.Headline(), "remotes") || strings.Contains(e.Headline(), "Workspace config changed") {
 		t.Fatalf("headline %q", e.Headline())
 	}
-	if !strings.Contains(e.Error(), "github-broker: 2 added, 0 removed, 0 source changed") {
+	if !strings.Contains(e.Error(), "github-broker: 2 added, 0 removed, 0 now read from a different place") {
 		t.Fatalf("the refusal does not print the count line:\n%s", e.Error())
 	}
 	for _, want := range []string{"/w/.git/config", ApprovalScopePath(ws), "--accept-config-changes",
@@ -233,7 +233,7 @@ func TestAPlainPrompterSeesTheBlockFirst(t *testing.T) {
 	approve(t, ws, decode(t, `{}`))
 	p := &recordingPrompter{accept: true}
 	CheckConfigAndScopeChanges(ws, decode(t, `{"packages": ["jq"]}`), githubScope(origin), true, false, p)
-	if len(p.diff) == 0 || !strings.HasPrefix(p.diff[0], "github-broker repository scope") {
+	if len(p.diff) == 0 || !strings.HasPrefix(p.diff[0], "github-broker repositories the agent may use") {
 		t.Fatalf("shown %q", p.diff)
 	}
 }

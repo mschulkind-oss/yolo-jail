@@ -19,7 +19,7 @@ type EditProblemsError struct {
 }
 
 func (e *EditProblemsError) Error() string {
-	return "validate planned effective config: " + strings.Join(e.Problems, "; ")
+	return "This edit would leave a config that yolo refuses, so nothing was written: " + strings.Join(e.Problems, "; ")
 }
 
 // EditProblems is the problems err refused a config for, nil when err is not a validation

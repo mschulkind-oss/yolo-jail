@@ -23,8 +23,8 @@ func TestRetiredMacosLogKeyIsRefusedAndNamesItsReplacement(t *testing.T) {
 			continue
 		}
 		for _, want := range []string{
-			"REMOVED", "yolo pack add macos-log", "yolo allow macos-log read",
-			"yolo allow macos-log read_all", "user config", "Delete the key", "yolo check",
+			"no longer reads this key", "yolo pack add macos-log", "yolo allow macos-log read",
+			"yolo allow macos-log read_all", "Delete it", "yolo check",
 		} {
 			if !strings.Contains(hits[0], want) {
 				t.Errorf("macos_log %s: refusal %q does not name %q", body, hits[0], want)

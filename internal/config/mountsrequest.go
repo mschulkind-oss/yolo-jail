@@ -61,16 +61,15 @@ func validateAllowMountsTable(v any) []string {
 			for _, capability := range values {
 				if capability != allowMountsWrite {
 					problems = append(problems, fmt.Sprintf("config.allow.mounts.on_request: %q is not a mount "+
-						"capability; the only one is %q, which lets a project's TOML config request a writable "+
-						"mount (each approved at launch). Read-only mounts need no allowance",
+						"capability. The only one is %q, which lets a project's TOML config ask for a writable "+
+						"folder, and you approve each one at launch. Read-only mounts need no allowance.",
 						termsafe.Visible(capability), allowMountsWrite))
 				}
 			}
 		case "always":
-			problems = append(problems, "config.allow.mounts.always: mounts have no `always`. Every writable "+
-				"mount a project requests is approved by you, per project, at the config-change prompt, so "+
-				"a standing grant is the one thing this table cannot say. Write `on_request = [\"write\"]` "+
-				"under [allow.mounts] instead")
+			problems = append(problems, "config.allow.mounts.always: mounts have no `always` setting, because you approve each writable "+
+				"folder a project asks for at launch. Write `on_request = [\"write\"]` "+
+				"under [allow.mounts] instead.")
 		default:
 			problems = append(problems, "config.allow.mounts."+termsafe.Visible(key)+
 				": unknown key (known: on_request)")
@@ -166,18 +165,11 @@ func loadMountsWorkspaceConfig(workspace string, edit ...*editValidationContext)
 // and its next step is the exact two lines and the exact file, then the one command that writes
 // them (happy-path-principle.md). `config add` creates the missing table and list (OQ-RC10).
 func writableMountRequestRefusal(m ContextMount) string {
-	userPath, _, toml, err := resolveUserConfigPath(paths.UserConfigPath())
-	lines := "[allow.mounts]\n    on_request = [\"write\"]"
-	if err != nil || userPath == "" {
-		userPath = paths.UserConfigDisplayPath()
-	} else if !toml {
-		lines = `"allow": {"mounts": {"on_request": ["write"]}}`
-	}
-	return fmt.Sprintf("config.mounts: %s asks for a writable host mount (write = true), and your "+
-		"user config does not let a project ask for one. To let projects request writable mounts, "+
-		"each still approved by you at launch, run `yolo config add allow.mounts.on_request write --user` "+
-		"or add to %s:\n    %s\nOtherwise remove `write = true` from the entry and it mounts read-only",
-		termsafe.Visible(m.Spec), userPath, lines)
+	return fmt.Sprintf("config.mounts: %s asks for a writable host folder (write = true), and your "+
+		"config does not let projects ask for one. To let projects ask, run on the host:\n"+
+		"    yolo config add allow.mounts.on_request write --user\n"+
+		"You still approve each one at launch. Or remove `write = true` from the entry, and the folder mounts read-only.",
+		termsafe.Visible(m.Spec))
 }
 
 // workspaceReadWriteMountRefusal is the refusal for a read-write element in the workspace config
@@ -188,16 +180,14 @@ func writableMountRequestRefusal(m ContextMount) string {
 // request.
 func workspaceReadWriteMountRefusal(m ContextMount, node *srcNode) string {
 	if path := legacyWorkspaceFileWriter(node); path != "" {
-		return fmt.Sprintf("config.mounts: %s is still in the deprecated JSONC format, and a writable "+
-			"mount request (%s) needs the TOML format. %s; the converted entry is then a request your "+
-			"user config must allow, approved by you at launch. Or move the entry to %s, where a "+
-			"read-write mount needs no request, or make it read-only.",
-			termsafe.Visible(path), termsafe.Visible(m.Spec), ConvertFirstMigrateStep, paths.UserConfigDisplayPath())
+		return fmt.Sprintf("config.mounts: a project can ask for a writable folder (%s) only in a TOML config, and %s is still JSONC. "+
+			"%s. The converted entry is then a request that your config must allow and you approve at launch. "+
+			"Or move the entry to %s, where a writable folder needs no request, or make it read-only.",
+			termsafe.Visible(m.Spec), termsafe.Visible(path), ConvertFirstMigrateStep, paths.UserConfigDisplayPath())
 	}
-	return fmt.Sprintf("config.mounts: %s is in the workspace config, and a read-write "+
-		"mount is user-scope only — move it to %s. A workspace config is agent-editable, "+
-		"so it cannot grant a read-write host mount (docs/reference/context-mounts.md#where-a-read-write-mount-may-be-declared; "+
-		"a read-only entry may stay where it is)", m.Spec, paths.UserConfigDisplayPath())
+	return fmt.Sprintf("config.mounts: %s is in the workspace config, and a writable "+
+		"folder can be set only in your own config, because an agent can edit the workspace config. "+
+		"Move it to %s. A read-only entry may stay where it is.", m.Spec, paths.UserConfigDisplayPath())
 }
 
 // legacyWorkspaceFileWriter is the path of the legacy JSONC workspace file (yolo-jail.jsonc or
@@ -231,9 +221,8 @@ func validateWorkspaceAllow(config *jsonx.OrderedMap, workspace string, errs *[]
 	if _, has := wsCfg.Get("allow"); !has {
 		return
 	}
-	add(errs, locatedAt(wsNode.key("allow"), fmt.Sprintf("config.allow: is in the workspace config, "+
-		"and `allow` is user-scope only: it is your ceiling on what a project may ask for, so a "+
-		"project cannot set it. Move it to %s, or remove it", paths.UserConfigDisplayPath())))
+	add(errs, locatedAt(wsNode.key("allow"), fmt.Sprintf("config.allow: only your own config can set this, because it limits what a project may ask for. "+
+		"Move it to %s, or remove it from the workspace config.", paths.UserConfigDisplayPath())))
 }
 
 // WritableMountMarker is the words every rendering of a writable mount at the gate carries, so

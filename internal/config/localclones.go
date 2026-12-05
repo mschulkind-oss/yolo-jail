@@ -154,19 +154,19 @@ func localClonesProblems(cfg *jsonx.OrderedMap, inspectHostPaths, inspectGit boo
 		s = strings.TrimSpace(s)
 		path := expandUser(s)
 		if !filepath.IsAbs(path) {
-			out = append(out, "config."+localClonesKey+": the entry "+pyReprValue(s)+" is not an absolute path (a relative one would name a different directory from each place yolo runs), so write it from / or ~/ — fix the path, clone the repository there, or remove the entry from "+where+".")
+			out = append(out, "config."+localClonesKey+": the entry "+pyReprValue(s)+" is not an absolute path (a relative one would name a different directory from each place yolo runs). Write it from / or ~/, or remove the entry from "+where+".")
 			continue
 		}
 		if !inspectHostPaths {
 			continue
 		}
 		if why := localClonePathProblem(path); why != "" {
-			out = append(out, "config."+localClonesKey+": the entry "+pyReprValue(s)+" "+why+" — fix the path, clone the repository there, or remove the entry from "+where+".")
+			out = append(out, "config."+localClonesKey+": the entry "+pyReprValue(s)+" "+why+". Fix the path, clone the repository there, or remove the entry from "+where+".")
 			continue
 		}
 		if inspectGit {
 			if why := localCloneRepositoryProblem(path); why != "" {
-				out = append(out, "config."+localClonesKey+": the entry "+pyReprValue(s)+" "+why+" — fix the path, clone the repository there, or remove the entry from "+where+".")
+				out = append(out, "config."+localClonesKey+": the entry "+pyReprValue(s)+" "+why+". Fix the path, clone the repository there, or remove the entry from "+where+".")
 			}
 		}
 	}
@@ -213,9 +213,9 @@ func gitRead(dir string, args ...string) (string, error) {
 func validateLocalClones(config *jsonx.OrderedMap, workspace string, errs *[]string, skipHostPathFacts, skipGit bool, edit ...*editValidationContext) {
 	if wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...); err == nil && wsCfg != nil {
 		if wsValue, atWorkspace := wsCfg.Get(localClonesKey); atWorkspace && wsValue != nil && WorkspaceUserScopeOnlyKey(localClonesKey) {
-			add(errs, "config."+localClonesKey+": user-scope only — it points yolo at clones on this machine, and a "+
-				"workspace config must not point yolo at host paths. Move it to "+paths.UserConfigDisplayPath()+
-				", or remove it from the workspace config.")
+			add(errs, "config."+localClonesKey+": only your own config can set this, so yolo refuses it in a workspace config. "+
+				"Set it in "+paths.UserConfigDisplayPath()+" with `yolo config set "+localClonesKey+
+				" <value> --user`, then remove it here with `yolo config unset "+localClonesKey+" --project`.")
 		}
 	}
 	var userConfig *jsonx.OrderedMap

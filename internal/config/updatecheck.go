@@ -51,7 +51,7 @@ func updateCheckValue(cfg *jsonx.OrderedMap) bool {
 // when its shape is fine.
 func updateCheckProblem(v any) string {
 	if _, ok := v.(bool); !ok {
-		return fmt.Sprintf("expected a boolean (got %s)", pyReprValue(v))
+		return fmt.Sprintf("expected true or false (got %s)", pyReprValue(v))
 	}
 	return ""
 }

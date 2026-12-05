@@ -174,7 +174,7 @@ func TestApplyTargetedMapsUserIndexedIntentsToAuthoredSourceIndices(t *testing.T
 				}
 				wrong := mutation
 				wrong.Path = append(regressionPath("providers", "zai", "variants", "fast", "capabilities"), configdoc.Step{Index: 0, IsIndex: true})
-				if _, err := ApplyTargeted(workspace, target, wrong, ApplyOptions{}); err == nil || !strings.Contains(err.Error(), "does not match") {
+				if _, err := ApplyTargeted(workspace, target, wrong, ApplyOptions{}); err == nil || !strings.Contains(err.Error(), "cannot apply this edit to the file it chose") {
 					t.Fatalf("changed caller intent was not refused: %v", err)
 				}
 				if after, _ := os.ReadFile(fragmentPath); string(after) != string(fragmentBefore) {
@@ -188,7 +188,7 @@ func TestApplyTargetedMapsUserIndexedIntentsToAuthoredSourceIndices(t *testing.T
 				if err := os.WriteFile(fragmentPath, staleBody, fragmentInfo.Mode().Perm()); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := ApplyTargeted(workspace, target, mutation, ApplyOptions{}); err == nil || !strings.Contains(err.Error(), "changed since it was planned") {
+				if _, err := ApplyTargeted(workspace, target, mutation, ApplyOptions{}); err == nil || !strings.Contains(err.Error(), "changed since yolo planned the edit") {
 					t.Fatalf("stale mapped target was not refused: %v", err)
 				}
 				if after, _ := os.ReadFile(fragmentPath); string(after) != string(staleBody) {
@@ -443,7 +443,7 @@ func TestApplyTargetedResolvesOpaqueProviderDescendantsWithDeclaredOptions(t *te
 					t.Fatalf("apply indexed User descendant: %v", err)
 				}
 			}
-			if _, err := ResolveTarget(workspace, mutation, config.EditTargetChoice{Kind: config.EditTargetProject}); err == nil || !strings.Contains(err.Error(), "user-scope only") {
+			if _, err := ResolveTarget(workspace, mutation, config.EditTargetChoice{Kind: config.EditTargetProject}); err == nil || !strings.Contains(err.Error(), "only your own config can set this") {
 				t.Fatalf("User-only opaque descendant accepted Project role: %v", err)
 			}
 		})
@@ -534,7 +534,7 @@ func TestApplyTargetedPreservesEmptyTOMLPreimageForStaleChecks(t *testing.T) {
 			before, _ := os.ReadFile(path)
 			neighborBefore, _ := os.ReadFile(neighbor)
 			_, err = ApplyTargeted(workspace, target, mutation, ApplyOptions{DryRun: mode == "dry-run"})
-			if err == nil || !strings.Contains(err.Error(), "changed since it was planned") {
+			if err == nil || !strings.Contains(err.Error(), "changed since yolo planned the edit") {
 				t.Fatalf("stale empty expectation was not refused in %s mode: %v", mode, err)
 			}
 			after, _ := os.ReadFile(path)

@@ -50,10 +50,10 @@ func classifyPack(entry any) convertedPack {
 		}
 		for _, k := range obj.Keys() {
 			if k == "name" || k == "only" || k == "exclude" {
-				return convertedPack{reason: "legacy pack `name`/`only`/`exclude` are not equivalent to modern candidate-name selection; leave this file unchanged, or make a manual rewrite using `skills.only`/`skills.exclude` and entry naming with `yolo config set` in user TOML — then run `yolo config migrate` again"}
+				return convertedPack{reason: "a pack entry's `name`, `only` or `exclude` has no exact TOML equivalent. Leave this file unchanged, or rewrite those settings by hand with `yolo config set` (see skills.only and skills.exclude), then run `yolo config migrate` again"}
 			}
 			if k != "source" {
-				return convertedPack{reason: "a pack entry's `" + k + "` has no TOML spelling (a pack is named by its source, OQ-RC15); this yolo has no TOML spelling for it yet, so leave it: this yolo keeps reading the old file"}
+				return convertedPack{reason: "yolo cannot write a pack entry's `" + k + "` setting in TOML yet. Leave it, because yolo still reads the old file"}
 			}
 		}
 		src, _ := obj.Get("source")
@@ -104,13 +104,13 @@ func classifyGitPack(text string) convertedPack {
 	}
 	if addr.Path == "" {
 		if !ownerRepoShaped(addr.Repo) {
-			return convertedPack{reason: "a repository that is one pack is named owner/repository from its URL, and " + addr.Repo + " has no owner/repository path; this yolo has no TOML spelling for it yet, so leave it: this yolo keeps reading the old file"}
+			return convertedPack{reason: "the repository " + addr.Repo + " has no owner/repository path, so yolo cannot write it in TOML yet. Leave it, because yolo still reads the old file"}
 		}
 		table.Set("bare", true)
 		return convertedPack{handle: table}
 	}
 	if strings.Contains(addr.Path, "/") || !validSegment(addr.Path) {
-		return convertedPack{reason: "a pack in a nested subdirectory (" + addr.Path + ") has no TOML handle: a source is a repository of <pack>/ directories; this yolo has no TOML spelling for it yet, so leave it: this yolo keeps reading the old file"}
+		return convertedPack{reason: "yolo cannot write a pack in a nested subdirectory (" + addr.Path + ") in TOML yet. Leave it, because yolo still reads the old file"}
 	}
 	table.Set("bare", true)
 	return convertedPack{handle: addr.Path, source: &packSource{key: "git:" + addr.Repo + "@" + addr.Ref, value: table}}

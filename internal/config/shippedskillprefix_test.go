@@ -39,9 +39,9 @@ func TestValidateShippedSkillPrefix(t *testing.T) {
 
 	var errs []string
 	validateShippedSkillPrefix(decode(t, `{"shipped_skill_prefix":"ws"}`), ws, &errs)
-	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "user-scope only") ||
+	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "only your own config can set") ||
 		!strings.Contains(joined, "yolo config set shipped_skill_prefix") {
-		t.Fatalf("workspace shipped_skill_prefix errors = %v, want the user-scope refusal naming the verb", errs)
+		t.Fatalf("workspace shipped_skill_prefix errors = %v, want the refusal naming the verb", errs)
 	}
 	for _, body := range []string{`{"shipped_skill_prefix":"yolo"}`, `{"shipped_skill_prefix":null}`, `{}`} {
 		errs = nil

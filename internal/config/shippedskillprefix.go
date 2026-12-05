@@ -3,7 +3,6 @@ package config
 import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packname"
-	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // shippedskillprefix.go is `shipped_skill_prefix` (docs/reference/pack-system.md#shipped-skill-prefix, PN-D13): the
@@ -67,8 +66,6 @@ func validateShippedSkillPrefix(config *jsonx.OrderedMap, workspace string, errs
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(shippedSkillPrefixKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+shippedSkillPrefixKey+": user-scope only — it names every skill yolo ships, "+
-			"so it is read from "+paths.UserConfigDisplayPath()+" and a workspace value refuses the launch. "+
-			"Remove it here, and set it on the host with `yolo config set "+shippedSkillPrefixKey+" '\"<word>\"' --user`.")
+		add(errs, "config."+shippedSkillPrefixKey+": "+userOnlyRefusal(shippedSkillPrefixKey, "'\"<word>\"'"))
 	}
 }

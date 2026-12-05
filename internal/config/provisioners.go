@@ -135,9 +135,9 @@ func validateProvisioners(config *jsonx.OrderedMap, workspace string, errs, warn
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(provisionersKey); atWorkspace && wsValue != nil && WorkspaceUserScopeOnlyKey(provisionersKey) {
-		add(errs, "config."+provisionersKey+": user-scope only — it decides which command yolo "+
-			"offers and runs to install a program on your machine, so it is read from "+
-			paths.UserConfigDisplayPath()+" and a workspace value refuses the launch. Move it there, or remove it.")
+		add(errs, "config."+provisionersKey+": only your own config can set this, so yolo refuses it in a workspace config. "+
+			"Set it in "+paths.UserConfigDisplayPath()+" with `yolo config set "+provisionersKey+
+			" <value> --user`, then remove it here with `yolo config unset "+provisionersKey+" --project`.")
 	}
 }
 
@@ -146,10 +146,8 @@ func validateProvisioners(config *jsonx.OrderedMap, workspace string, errs, warn
 // nix is built, pinned by yolo's own flake.lock, into its host floor entry rather than put in a
 // `nix profile`; that build is not written, so the floor keeps such an agent on its own recipe
 // (hostfloor.Outranking), and nix supplies only what the floor does not hold.
-const provisionersNixWarning = "nix is ranked above the pack's own recipe for %s, but an agent yolo's host " +
-	"floor holds does not come from nix yet (docs/design/provisioner-sets.md PS-D2): the floor keeps " +
-	"its own copy, and nix supplies only the programs it does not hold, such as a pack's `program` with no recipe. " +
-	"To run it from nix now, leave its pack out of the floor (`host_floor`) and install it yourself"
+const provisionersNixWarning = "You ranked nix first for %s, but yolo still installs it its own way, because it is in host_floor. " +
+	"To use nix, remove its pack from host_floor and install it yourself."
 
 // nixWarning is one order provisionersNixWarning is about: its path below the key, and the floor
 // programs it would give to nix.
@@ -346,12 +344,9 @@ func provisionerEnvProblem(env string) string {
 	case ProvisionerEnvHost:
 		return ""
 	case "jail":
-		return "no order is read in a jail: its agents come from the pack's own launcher and capture " +
-			"store, never another provisioner (docs/design/provisioner-sets.md OQ-PS6), so this list " +
-			"would change nothing. \"host\" is the one environment this yolo resolves; remove it"
+		return "yolo uses this order only on the host, so it does nothing in a jail. Use \"host\", or remove this entry."
 	}
-	return fmt.Sprintf("unknown environment %s; the one this yolo resolves is \"host\" (or %q, for one "+
-		"binary's own order)", pyReprValue(env), provisionersPerPackage)
+	return fmt.Sprintf("unknown environment %s. Use \"host\", or %q for one binary's own order.", pyReprValue(env), provisionersPerPackage)
 }
 
 // orderProblems checks one written order: a list of provisioner names, each once.
@@ -461,7 +456,7 @@ func unshippedRecipeProblem(at, bin, name string, declared []depcheck.Requiremen
 		shipped = strings.Join(have, ", ")
 	}
 	return fmt.Sprintf("%s: no selected pack declares how %s installs %s (its recipes: %s), and an "+
-		"order only re-ranks the ones packs ship. To use your own install, leave it out of the floor "+
-		"(`host_floor`), install it yourself, and `yolo host` runs the copy on your PATH; or remove %q",
+		"order only re-ranks the ones packs ship. To use your own install, remove it from "+
+		"host_floor and install it yourself, and `yolo host` runs the copy on your PATH. Or remove %q.",
 		at, name, bin, shipped, name)
 }

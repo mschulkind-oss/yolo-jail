@@ -101,8 +101,8 @@ func agentUpdatesProblem(v any) string {
 		if agentUpdatesTimingKnown(t) {
 			return ""
 		}
-		return "unknown value " + pyReprValue(t) + "; expected " + agentUpdatesAccepted +
-			", or an object mapping pack names to one of those"
+		return "unknown value " + pyReprValue(t) + ". Expected " + agentUpdatesAccepted +
+			", or a table that maps pack names to one of those"
 	case *jsonx.OrderedMap:
 		for _, k := range t.Keys() {
 			val, _ := t.Get(k)
@@ -110,13 +110,13 @@ func agentUpdatesProblem(v any) string {
 				continue
 			}
 			if _, ok := val.(bool); !ok {
-				return "every entry must be " + agentUpdatesAccepted + "; " + pyReprValue(k) +
+				return "every entry must be " + agentUpdatesAccepted + ", but " + pyReprValue(k) +
 					" is " + pyReprValue(val)
 			}
 		}
 		return ""
 	default:
-		return "expected " + agentUpdatesAccepted + ", or an object mapping pack names to one of those (got " +
+		return "expected " + agentUpdatesAccepted + ", or a table that maps pack names to one of those (got " +
 			pyReprValue(v) + ")"
 	}
 }
@@ -137,12 +137,12 @@ func packBoolPolicyProblem(v any) string {
 		for _, k := range t.Keys() {
 			val, _ := t.Get(k)
 			if _, ok := val.(bool); !ok {
-				return "every entry must be a boolean; " + pyReprValue(k) + " is " + pyReprValue(val)
+				return "every entry must be true or false, but " + pyReprValue(k) + " is " + pyReprValue(val)
 			}
 		}
 		return ""
 	default:
-		return "expected a boolean or an object mapping pack names to booleans (got " +
+		return "expected true or false, or a table that maps pack names to true or false (got " +
 			pyReprValue(v) + ")"
 	}
 }

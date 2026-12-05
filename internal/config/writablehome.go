@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
-	"github.com/mschulkind-oss/yolo-jail/internal/pytext"
 )
 
 // writableHomeDirsKey is the one config key this feature reads. Kept as a
@@ -248,7 +247,7 @@ func checkWritableHomeDirs(v any, packs []*packload.Pack, wsFiles ...map[string]
 			continue
 		}
 		if msg := checkWritableHomeDir(s, reserved, packWSFile); msg != "" {
-			problems = append(problems, fmt.Sprintf("%s: %s: %s", itemPath, pytext.Repr(s), msg))
+			problems = append(problems, fmt.Sprintf("%s: %s: %s", itemPath, quoteValue(s), msg))
 			continue
 		}
 		clean := path.Clean(s)
@@ -295,13 +294,13 @@ func checkWritableHomeDir(s string, reserved map[string]string, packWSFile map[s
 		by := ""
 		if owner != "" {
 			if wsFile := packWSFile[owner]; wsFile != "" {
-				by = fmt.Sprintf(" (the selected pack %s declares it, selected by %s)", owner, wsFile)
+				by = fmt.Sprintf(" (the selected pack %s makes it so, selected by %s)", owner, wsFile)
 			} else {
-				by = fmt.Sprintf(" (the selected pack %s declares it)", owner)
+				by = fmt.Sprintf(" (the selected pack %s makes it so)", owner)
 			}
 		}
-		return fmt.Sprintf("first path segment %s is already managed read-write by yolo%s — "+
-			"paths under it are writable without this key", pytext.Repr(seg), by)
+		return fmt.Sprintf("the first path segment %s is already writable in the jail%s, "+
+			"so paths under it need no entry here. Remove this entry.", quoteValue(seg), by)
 	}
 	return ""
 }

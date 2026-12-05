@@ -564,11 +564,11 @@ func TestResolveTargetRefusesWrongScopeUnconsumedAliasAndAssembledWitness(t *tes
 				choice config.EditTargetChoice
 				want   string
 			}{
-				{"User-only key in Project", matrixPath("allow", "git", "always"), config.EditTargetChoice{Kind: config.EditTargetProject}, "user-scope only"},
-				{"Workspace-only key in User", matrixPath("requests", "git", "push"), config.EditTargetChoice{Kind: config.EditTargetUser}, "workspace-only"},
-				{"named unconsumed file", matrixPath("machine", "resources", "cpus"), config.EditTargetChoice{Kind: config.EditTargetFile, File: unconsumed}, "not consumed"},
-				{"alias to unconsumed file", matrixPath("machine", "resources", "cpus"), config.EditTargetChoice{Kind: config.EditTargetFile, File: alias}, "not consumed"},
-				{"named wrong-role file", matrixPath("allow", "git", "always"), config.EditTargetChoice{Kind: config.EditTargetFile, File: project}, "not User config"},
+				{"User-only key in Project", matrixPath("allow", "git", "always"), config.EditTargetChoice{Kind: config.EditTargetProject}, "only your own config can set this"},
+				{"Workspace-only key in User", matrixPath("requests", "git", "push"), config.EditTargetChoice{Kind: config.EditTargetUser}, "only a workspace config holds it"},
+				{"named unconsumed file", matrixPath("machine", "resources", "cpus"), config.EditTargetChoice{Kind: config.EditTargetFile, File: unconsumed}, "yolo does not read"},
+				{"alias to unconsumed file", matrixPath("machine", "resources", "cpus"), config.EditTargetChoice{Kind: config.EditTargetFile, File: alias}, "yolo does not read"},
+				{"named wrong-role file", matrixPath("allow", "git", "always"), config.EditTargetChoice{Kind: config.EditTargetFile, File: project}, "is not your user config"},
 			}
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
@@ -655,7 +655,7 @@ func TestApplyTargetedPrevalidatesRawScopeOrInvalidSemanticsBeforeDryRunAndNoopB
 		name, filename, body, noopBody, want string
 		format                               configdoc.Format
 	}{
-		{"JSONC", paths.WorkspaceConfigLegacyJSONCName, `{"machine":{"resources":{"cpus":2}},"allow":{"git":{"always":["fetch"]}}}`, `{"machine":{"resources":{"cpus":2}},"allow":{"git":{"always":["fetch"]}}}`, "user-scope only", configdoc.JSONC},
+		{"JSONC", paths.WorkspaceConfigLegacyJSONCName, `{"machine":{"resources":{"cpus":2}},"allow":{"git":{"always":["fetch"]}}}`, `{"machine":{"resources":{"cpus":2}},"allow":{"git":{"always":["fetch"]}}}`, "only your own config can set this", configdoc.JSONC},
 		{"TOML", paths.WorkspaceConfigTOMLName, "[machine.resources]\ncpus=2\n", "[machine.resources]\ncpus=-1\n", "cpus", configdoc.TOML},
 	} {
 		for _, mode := range []string{"dry-run", "noop"} {
@@ -708,7 +708,7 @@ func TestApplyTargetedOwnJailRejectsInvalidAuthoredResourceAndScopeBeforeEveryMo
 			"packs=['git']\n[allow.git]\nalways=['fetch']\n", "[machine.resources]\ncpus=2\n", "[machine.resources]\ncpus=3\n"},
 	} {
 		for _, invalid := range []struct{ name, want string }{
-			{"negative masked cpus", "cpus"}, {"resource type", "memory"}, {"unknown resource", "mystery"}, {"user-only raw scope", "user-scope only"},
+			{"negative masked cpus", "cpus"}, {"resource type", "memory"}, {"unknown resource", "mystery"}, {"user-only raw scope", "only your own config can set this"},
 		} {
 			for _, mode := range []string{"edit", "dry-run", "noop"} {
 				t.Run(format.name+"/"+invalid.name+"/"+mode, func(t *testing.T) {
@@ -975,7 +975,7 @@ func TestApplyTargetedOwnJailPostwriteMaskedRawResourceRollbackBothFormats(t *te
 			if !canonicalSame || !deliveredSame {
 				t.Fatalf("postwrite invalid Project resource was not masked by Local while deliveries held: effective=%v delivered=%v", canonicalSame, deliveredSame)
 			}
-			if err == nil || !strings.Contains(err.Error(), "validate actual config") || !strings.Contains(err.Error(), "cpus") || !strings.Contains(err.Error(), "original bytes restored") {
+			if err == nil || !strings.Contains(err.Error(), "the written config is invalid") || !strings.Contains(err.Error(), "cpus") || !strings.Contains(err.Error(), "put the original file back") {
 				t.Fatalf("public own-jail targeted caller did not reject postwrite raw resource invalidity and rollback: %v", err)
 			}
 			projectAfter, projectReadErr := os.ReadFile(project)
@@ -1065,7 +1065,7 @@ func TestApplyTargetedRollsBackWhenConsumedIncludeDisappearsDespiteEqualEffectiv
 	if !canonicalSame {
 		t.Fatal("removing the include changed the canonical effective snapshot")
 	}
-	if err == nil || !strings.Contains(err.Error(), "not consumed by the standard config graph") || !strings.Contains(err.Error(), "original bytes restored") {
+	if err == nil || !strings.Contains(err.Error(), "not consumed by the standard config graph") || !strings.Contains(err.Error(), "put the original file back") {
 		t.Fatalf("post-write consumption loss was not rejected and rolled back: %v", err)
 	}
 	got, readErr := os.ReadFile(physical)

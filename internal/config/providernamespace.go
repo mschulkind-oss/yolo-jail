@@ -46,7 +46,7 @@ func buildProviderNamespace(declarations []packdecl.ProviderContribution) (provi
 		replaced: map[string]string{}}
 	claim := func(name string, target selectionTarget) error {
 		if prior, exists := ns.names[name]; exists {
-			return fmt.Errorf("provider namespace collision %q between %s and %s; every name selects one "+
+			return fmt.Errorf("two providers are named %q (%s and %s). Every name selects one "+
 				"configuration, so rename one", name, prior.what, target.what)
 		}
 		ns.names[name] = target
@@ -58,7 +58,7 @@ func buildProviderNamespace(declarations []packdecl.ProviderContribution) (provi
 			return ns, fmt.Errorf("provider declaration %s: %s", d.Name, problem)
 		}
 		if d.Name == NativeProvider {
-			return ns, fmt.Errorf("provider name %q is reserved; it means an agent is left to its own login", d.Name)
+			return ns, fmt.Errorf("provider name %q is reserved, because it means an agent runs on its own login", d.Name)
 		}
 		if strings.Contains(d.Name, "/") {
 			return ns, fmt.Errorf("provider name %q cannot contain '/'; use provider/variant for a variant", d.Name)
@@ -176,7 +176,7 @@ func writtenNameProblem(path, name string) error {
 		return fmt.Errorf("%s %q: %s", path, name, problem)
 	}
 	if name == NativeProvider {
-		return fmt.Errorf("%s %q is reserved; it means an agent is left to its own login", path, name)
+		return fmt.Errorf("%s %q is reserved, because it means an agent runs on its own login", path, name)
 	}
 	return nil
 }

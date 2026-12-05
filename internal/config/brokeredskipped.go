@@ -51,7 +51,7 @@ func (s BrokeredSkippedRequest) conflictNote() string {
 	if s.Table == "" || s.Repository == "" || s.UserRepository == "" || s.Repository == s.UserRepository || repoLineCovers(s.UserRepository, s.Repository) {
 		return ""
 	}
-	return fmt.Sprintf("repos.%s is your config's name for %s, not %s: name this project's repository another name",
+	return fmt.Sprintf("repos.%s is your config's name for %s, not %s. Give this project's repository another name.",
 		termsafe.Visible(s.Table), termsafe.Visible(s.UserRepository), termsafe.Visible(s.Repository))
 }
 
@@ -136,17 +136,17 @@ func brokeredSkippedRequests(requests []ReadableRequestResult) []BrokeredSkipped
 // brokeredSkippedRequestMessage is `yolo check`'s (and a launch's) text for one skipped request,
 // the loophole message's shape with the approval step after the allow line.
 func brokeredSkippedRequestMessage(s BrokeredSkippedRequest) string {
-	head := fmt.Sprintf("this project requests %s.\n  Your config does not allow %s on request, so this project runs without it.\n",
+	head := fmt.Sprintf("This project asks to use %s, and your config does not let projects ask for %s, so this project runs without it.\n",
 		s.what(), termsafe.Visible(s.Capability))
 	if note := s.conflictNote(); note != "" {
 		return head + "  " + note
 	}
-	scope := "for every project you work on (in your config, not this file)"
+	lead := "To let any project ask for it"
 	if s.Table != "" {
-		scope = "on this repository"
+		lead = "To allow it on this repository"
 	}
 	var b strings.Builder
-	b.WriteString(head + "  To allow it " + scope + ", run on the host:\n")
+	b.WriteString(head + "  " + lead + ", run on the host:\n")
 	for _, c := range s.remedies() {
 		b.WriteString("    " + termsafe.Visible(c) + "\n")
 	}
@@ -155,7 +155,7 @@ func brokeredSkippedRequestMessage(s BrokeredSkippedRequest) string {
 }
 
 // brokeredSkippedHeading is the gate block's heading for the skipped requests.
-const brokeredSkippedHeading = "Broker requests this project makes that your config skips:"
+const brokeredSkippedHeading = "Host access this project asks for that your config does not allow:"
 
 // BrokeredSkippedFromScope returns the project broker requests in scope that the user's
 // ceiling leaves out (docs/reference/jail-history.md JH-D20). Each carries only the skip as

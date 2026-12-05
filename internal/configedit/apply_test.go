@@ -70,7 +70,7 @@ func TestConfigEditApplyIOFailuresLeaveOrRestoreOriginal(t *testing.T) {
 	mutation := Mutation{Action: Append, Path: []configdoc.Step{{Key: "packs"}}, Value: "x"}
 	ops := systemFileOps
 	ops.WriteAtomic = func(string, []byte, os.FileMode) error { return os.ErrPermission }
-	if _, err := applyWithOps(path, configdoc.JSONC, mutation, ApplyOptions{}, ops); err == nil || !strings.Contains(err.Error(), "write config target") {
+	if _, err := applyWithOps(path, configdoc.JSONC, mutation, ApplyOptions{}, ops); err == nil || !strings.Contains(err.Error(), "could not write") {
 		t.Fatalf("write failure not reported: %v", err)
 	}
 	got, _ := os.ReadFile(path)
@@ -87,7 +87,7 @@ func TestConfigEditApplyIOFailuresLeaveOrRestoreOriginal(t *testing.T) {
 		}
 		return os.ReadFile(p)
 	}
-	if _, err := applyWithOps(path, configdoc.JSONC, mutation, ApplyOptions{}, ops); err == nil || !strings.Contains(err.Error(), "original bytes restored") {
+	if _, err := applyWithOps(path, configdoc.JSONC, mutation, ApplyOptions{}, ops); err == nil || !strings.Contains(err.Error(), "put the original file back") {
 		t.Fatalf("post-write read failure did not restore: %v", err)
 	}
 	got, _ = os.ReadFile(path)
@@ -104,7 +104,7 @@ func TestConfigEditApplyIOFailuresLeaveOrRestoreOriginal(t *testing.T) {
 		}
 		return os.ErrPermission
 	}
-	if _, err := applyWithOps(path, configdoc.JSONC, mutation, ApplyOptions{Verify: func([]byte, []byte) error { return errors.New("deliberate mismatch") }}, ops); err == nil || !strings.Contains(err.Error(), "restoring the original bytes also failed") {
+	if _, err := applyWithOps(path, configdoc.JSONC, mutation, ApplyOptions{Verify: func([]byte, []byte) error { return errors.New("deliberate mismatch") }}, ops); err == nil || !strings.Contains(err.Error(), "could not put the original file back either") {
 		t.Fatalf("restore failure not actionable: %v", err)
 	}
 }

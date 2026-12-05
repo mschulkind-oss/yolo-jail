@@ -69,7 +69,7 @@ func TestApplyTargetedRejectsMutationDifferentFromResolvedIntent(t *testing.T) {
 	}
 	writes := spySystemWrites(t)
 	_, err = ApplyTargeted(workspace, target, Mutation{Action: Set, Path: []configdoc.Step{{Key: "machine"}, {Key: "resources"}, {Key: "memory"}}, Value: 8}, ApplyOptions{})
-	if err == nil || !strings.Contains(err.Error(), "does not match the resolved target intent") || *writes != 0 {
+	if err == nil || !strings.Contains(err.Error(), "cannot apply this edit to the file it chose") || *writes != 0 {
 		t.Fatalf("mismatched mutation result err=%v writes=%d", err, *writes)
 	}
 	got, readErr := os.ReadFile(path)
@@ -203,10 +203,10 @@ func TestApplyTargetedRejectsStalePreimageAndUserRequestsBoundary(t *testing.T) 
 		t.Fatal(err)
 	}
 	writeEditFixture(t, project, `{"machine":{"resources":{"cpus":2}}}`)
-	if _, err := ApplyTargeted(workspace, target, Mutation{Action: Set, Path: []configdoc.Step{{Key: "machine"}, {Key: "resources"}, {Key: "cpus"}}, Value: 4}, ApplyOptions{}); err == nil || !strings.Contains(err.Error(), "changed since it was planned") {
+	if _, err := ApplyTargeted(workspace, target, Mutation{Action: Set, Path: []configdoc.Step{{Key: "machine"}, {Key: "resources"}, {Key: "cpus"}}, Value: 4}, ApplyOptions{}); err == nil || !strings.Contains(err.Error(), "changed since yolo planned the edit") {
 		t.Fatalf("stale expected preimage result = %v", err)
 	}
-	if _, err := ResolveTarget(workspace, Mutation{Action: Set, Path: []configdoc.Step{{Key: "requests"}, {Key: "git"}}}, config.EditTargetChoice{Kind: config.EditTargetUser}); err == nil || !strings.Contains(err.Error(), "move requests to the workspace config") {
+	if _, err := ResolveTarget(workspace, Mutation{Action: Set, Path: []configdoc.Step{{Key: "requests"}, {Key: "git"}}}, config.EditTargetChoice{Kind: config.EditTargetUser}); err == nil || !strings.Contains(err.Error(), "yolo request") {
 		t.Fatalf("User requests were not refused with the next step: %v", err)
 	}
 }

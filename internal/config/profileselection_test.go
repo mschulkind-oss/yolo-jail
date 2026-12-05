@@ -272,7 +272,7 @@ func TestValidateProfileRefusesMalformedValues(t *testing.T) {
 		{`4`, "config.profile:", "expected a string"},
 		{`[4]`, "config.profile:", "entry 1 of the list is not a profile name"},
 		{`{"pi": ["zai", ""]}`, "config.profile.pi:", "entry 2 of the list is not a profile name"},
-		{`{"cloude": "zai"}`, "config.profile.cloude:", `no pack installs a CLI named "cloude"`},
+		{`{"cloude": "zai"}`, "config.profile.cloude:", `no pack installs a program named "cloude"`},
 		// The flag's pair grammar written into the string form: refused, and respelled as the
 		// object it meant.
 		{`"pi=codex,claude=bedrock"`, "config.profile:", `"profile": {"claude": "bedrock", "pi": "codex"}`},
@@ -308,8 +308,8 @@ func TestValidateUseProfilesRetiredOnTheHost(t *testing.T) {
 		t.Fatalf("want exactly one error, the rename, got %d: %v", len(errs), errs)
 	}
 	for _, want := range []string{
-		"config.use_profiles: RENAMED",
-		"this key is now `profile`",
+		"config.use_profiles: yolo now calls this key",
+		"yolo now calls this key `profile`",
 		`Your entries, respelled: "profile": {"claude": "bedrock", "pi": null}`,
 	} {
 		if !strings.Contains(errs[0], want) {
@@ -337,7 +337,7 @@ func TestValidateUseProfilesRetiredWarnsInJail(t *testing.T) {
 	}
 	found := false
 	for _, w := range warns {
-		if strings.Contains(w, "config.use_profiles: RENAMED") && strings.Contains(w, "HOST config") {
+		if strings.Contains(w, "config.use_profiles: yolo now calls this key") && strings.Contains(w, "on the host") {
 			found = true
 		}
 	}
@@ -347,7 +347,7 @@ func TestValidateUseProfilesRetiredWarnsInJail(t *testing.T) {
 }
 
 // A workspace that carries the old key is told both halves of the fix: the rename, and that
-// the key is user-scope only.
+// the key is only your own config can set this.
 func TestValidateUseProfilesAtWorkspaceNamesBothFixes(t *testing.T) {
 	home := useProfileKeysHome(t)
 	t.Setenv("YOLO_VERSION", "")
@@ -361,8 +361,8 @@ func TestValidateUseProfilesAtWorkspaceNamesBothFixes(t *testing.T) {
 	errs, _ := ValidateConfig(cfg, ws, nil)
 	var renamed, scoped bool
 	for _, e := range errs {
-		renamed = renamed || strings.Contains(e, "config.use_profiles: RENAMED")
-		scoped = scoped || strings.HasPrefix(e, "config.use_profiles: user-scope only")
+		renamed = renamed || strings.Contains(e, "config.use_profiles: yolo now calls this key")
+		scoped = scoped || strings.HasPrefix(e, "config.use_profiles: only your own config can set this")
 	}
 	if !renamed || !scoped {
 		t.Errorf("want the rename and the user-scope refusal, got %v", errs)

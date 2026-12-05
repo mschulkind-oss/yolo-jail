@@ -33,8 +33,8 @@ type resourceGroupConfig struct {
 }
 
 func resourceGroupsWorkspaceRefusal(fileScope string) string {
-	return "user-scope only; first remove the `resource_groups` table from " + fileScope +
-		", then retry the command. After the workspace config graph is repaired, if you independently choose an owner-level mapping, set it on the host using `yolo config set resource_groups.default '\"example.slice\"' --user` (example only; replace it with your independently chosen unit; do not copy a project value)."
+	return "only your own config can set this, so yolo refuses it in a workspace config. Remove the `resource_groups` table from " + fileScope +
+		" and run the command again. To set your own, run on the host: yolo config set resource_groups.default '\"<unit>.slice\"' --user"
 }
 
 func resourceGroupsWorkspaceFileScope(label, via string) string {

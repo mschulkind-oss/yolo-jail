@@ -94,7 +94,7 @@ func validateSkillImports(cfg *jsonx.OrderedMap, errs *[]string) {
 	}
 	if raw, present := cfg.Get("workspace_skill_imports"); present {
 		if _, ok := raw.(bool); !ok {
-			add(errs, "config.workspace_skill_imports: expected a boolean")
+			add(errs, "config.workspace_skill_imports: expected true or false")
 		}
 	}
 	raw, present := cfg.Get("skill_imports")
@@ -288,13 +288,13 @@ func validateSkillImportScopes(workspace string, errs *[]string) {
 	if err == nil && userCfg != nil {
 		if _, present := userCfg.Get("skill_imports"); present {
 			userFile, _ := UserConfigFile()
-			add(errs, "config.skill_imports: workspace-only key; remove it from "+userFile+" and declare it in the workspace's yolo-jail.toml")
+			add(errs, "config.skill_imports: only a workspace config holds this key. Remove it from "+userFile+" and declare it in the workspace's yolo-jail.toml.")
 		}
 	}
 	workspaceCfg, err := LoadReadableWorkspaceConfig(workspace, true, func(string) {})
 	if err == nil && workspaceCfg != nil {
 		if _, present := workspaceCfg.Get("workspace_skill_imports"); present {
-			add(errs, "config.workspace_skill_imports: user-scope only; remove it from the workspace config and set it in the user config")
+			add(errs, "config.workspace_skill_imports: "+userOnlyRefusal("workspace_skill_imports", "<value>"))
 		}
 	}
 }

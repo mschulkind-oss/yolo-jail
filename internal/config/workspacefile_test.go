@@ -152,7 +152,7 @@ func TestAWorkspaceFileNamingAnotherWorkspaceIsIgnoredAndWarned(t *testing.T) {
 		t.Errorf("errors %v, want none", errs)
 	}
 	joined := strings.Join(warns, "\n")
-	for _, want := range []string{"/somewhere/else", ws, "nothing in it applies", "yolo request <pack> <kind>"} {
+	for _, want := range []string{"/somewhere/else", ws, "ignores it here", "yolo request <pack> <kind>"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("the warning does not name %q:\n%s", want, joined)
 		}
@@ -185,9 +185,9 @@ func TestTheWorkspaceFileRefusesWhatItDoesNotHold(t *testing.T) {
 	joined := strings.Join(errs, "\n")
 	for _, want := range []string{
 		"~/.config/yolo-jail/workspaces/" + filepath.Base(path) + ":3:",
-		`'packs' is not a key a per-workspace file holds`,
+		`"packs" is not a key this file can hold`,
 		`"enabled" must be true or false`, "`yolo loopholes disable b`",
-		`'settings' is not a key a per-workspace file holds for a loophole`,
+		`"settings" is not a key this file can hold for a host service`,
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("the refusals do not say %q:\n%s", want, joined)
@@ -279,7 +279,7 @@ func TestABrokeredLoopholeHasNoSwitch(t *testing.T) {
 			write(t, userCfg, `{"loopholes": {"github-broker": {"enabled": `+v+`}}}`)
 			errs, _ := validate(ws)
 			for _, want := range []string{"config.jsonc:", "config.loopholes.github-broker.enabled",
-				"has no switch", "brokered.github.grants", "yolo config apply", "take its pack out of `packs`"} {
+				"has no switch", "brokered.github.grants", "yolo config apply", "yolo pack remove"} {
 				if !strings.Contains(errs, want) {
 					t.Errorf("enabled: %s: the refusal does not say %q:\n%s", v, want, errs)
 				}
@@ -355,7 +355,7 @@ func TestAWorkspaceConfigSavedAsJSONIsHeldToTheWorkspaceScope(t *testing.T) {
 		}
 		errs, _ := ValidateConfig(cfg, ws, fakeResolver{})
 		joined := strings.Join(errs, "\n")
-		for _, want := range []string{"installing is user-scope only", filepath.Join(ws, name) + " is agent-editable"} {
+		for _, want := range []string{"only your own config can install a host service", filepath.Join(ws, name) + " can be edited by an agent"} {
 			if !strings.Contains(joined, want) {
 				t.Errorf("%s: an inline install was not refused naming the file (%q):\n%s", name, want, joined)
 			}
@@ -380,7 +380,7 @@ func TestASwitchForALoopholeNoLongerInstalledNamesTheCommandThatClearsIt(t *test
 		t.Fatal(err)
 	}
 	_, warns := ValidateConfig(cfg, ws, fakeResolver{})
-	hits := containing(warns, "no loophole named 'github-broker'")
+	hits := containing(warns, "no host service named 'github-broker'")
 	if len(hits) != 1 {
 		t.Fatalf("warnings = %v, want the one uninstalled-loophole warning", warns)
 	}

@@ -447,7 +447,7 @@ func readEditContext(workspace string, target ExplicitEditTarget, input ConfigRe
 		return nil, fmt.Errorf("explicit edit input does not match the bound physical target %s", target.physical)
 	}
 	if inJail() && target.scope == ExplicitEditUser {
-		return nil, fmt.Errorf("user-scope config edits are only allowed on the host; run the edit command for %s on the host", target.physical)
+		return nil, fmt.Errorf("yolo did not change your user config (%s), because edits to it are only allowed on the host. Run the same command in a terminal on the host.", target.physical)
 	}
 	if prospective {
 		if target.scope != ExplicitEditProject && target.scope != ExplicitEditLocal || target.format != configdoc.TOML ||

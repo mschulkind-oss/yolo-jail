@@ -192,7 +192,7 @@ func TestValidateExplicitEditUsesPlannedWorkspaceScopeForAdapters(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ValidateExplicitEdit(workspace, target, input); err == nil || !strings.Contains(err.Error(), "config.adapters: user-scope only") {
+	if _, err := ValidateExplicitEdit(workspace, target, input); err == nil || !strings.Contains(err.Error(), "config.adapters: only your own config can set this") {
 		t.Fatalf("planned workspace-only adapter input was not refused: %v", err)
 	}
 }
@@ -661,7 +661,7 @@ func TestValidateExplicitEditUsesPlannedWorkspaceScopeForProfiles(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ValidateExplicitEdit(workspace, target, input); err == nil || !strings.Contains(err.Error(), "config.profiles: user-scope only") {
+	if _, err := ValidateExplicitEdit(workspace, target, input); err == nil || !strings.Contains(err.Error(), "config.profiles: only your own config can set this") {
 		t.Fatalf("planned workspace-only profile input was not refused: %v", err)
 	}
 }
@@ -765,7 +765,7 @@ func TestValidateExplicitEditRefusesStagedFetchedPackWithoutProvableSource(t *te
 	roots := []string{home, workspace, stagedRoot, paths.PacksDir()}
 	before := explicitEditTreeSnapshot(t, roots...)
 	if _, err := ValidateExplicitEdit(workspace, target, input); err == nil ||
-		!strings.Contains(err.Error(), "only resolves through staged tree") || !strings.Contains(err.Error(), "rerun the host launch") {
+		!strings.Contains(err.Error(), "staged-pack") || !strings.Contains(err.Error(), "yolo pack install") {
 		t.Fatalf("public validation did not fail closed with an actionable staged-source refusal: %v", err)
 	}
 	if after := explicitEditTreeSnapshot(t, roots...); after != before {

@@ -316,7 +316,7 @@ func lower(old *jsonx.OrderedMap, ctx loweringContext, file string) lowered {
 	// The schema is the last word: a key with no readable spelling is not written.
 	if !ctx.keepUnconverted {
 		for _, nc := range unknownToReadableSchema(out.values, ctx.scope) {
-			out.skipped = append(out.skipped, NotConverted{File: file, Path: nc, Reason: "it has no spelling in the TOML config; " + noSpellingYet})
+			out.skipped = append(out.skipped, NotConverted{File: file, Path: nc, Reason: "yolo cannot write it in TOML. " + noSpellingYet})
 			deletePath(out.values, strings.Split(nc, "."))
 		}
 	}
@@ -325,7 +325,7 @@ func lower(old *jsonx.OrderedMap, ctx loweringContext, file string) lowered {
 	config.LowerLegacyNulls(out.values)
 	for _, nc := range nullPaths(out.values, nil) {
 		if !ctx.keepUnconverted {
-			out.skipped = append(out.skipped, NotConverted{File: file, Path: nc, Reason: "a null has no TOML spelling; " + noSpellingYet})
+			out.skipped = append(out.skipped, NotConverted{File: file, Path: nc, Reason: "yolo cannot write a null in TOML. " + noSpellingYet})
 			deletePath(out.values, strings.Split(nc, "."))
 		}
 	}
@@ -380,9 +380,9 @@ func unconvertedReason(d config.RenameDescriptor) string {
 		return d.TOMLRefusal
 	}
 	if len(d.Replacements) > 0 {
-		return "this yolo has no lossless conversion to " + strings.Join(d.Replacements, ", ") + " yet; rewrite it by hand in the new spelling, or leave it: this yolo keeps reading the old file"
+		return "yolo cannot convert this setting to " + strings.Join(d.Replacements, ", ") + " yet. Leave it, because yolo still reads the old file, or rewrite it by hand as " + strings.Join(d.Replacements, ", ")
 	}
-	return "this yolo has no lossless conversion for it yet; leave it: this yolo keeps reading the old file"
+	return "yolo cannot convert this setting yet. Leave it, because yolo still reads the old file"
 }
 
 type droppedLeaf struct {
@@ -436,7 +436,7 @@ func lowerNetwork(value any, ctx loweringContext, place func([]string, any, []st
 		case "ports", "forward_host_ports":
 			target, ok := renameReplacement("network." + k)
 			if !ok {
-				skip(oldPath, v, "the rename table has no row for it")
+				skip(oldPath, v, "yolo does not know a new name for this setting yet. Leave it, because yolo still reads the old file")
 				continue
 			}
 			list, isList := v.([]any)
@@ -500,7 +500,7 @@ func lowerEnvSources(value any, place func([]string, any, []string) bool, skip f
 	oldPath := []string{"env_sources"}
 	target, ok := renameReplacement("env_sources")
 	if !ok {
-		skip(oldPath, value, "env_sources has no new spelling in this yolo")
+		skip(oldPath, value, "yolo cannot write env_sources in TOML yet. Leave it, because yolo still reads the old file")
 		return
 	}
 	if value == nil {
@@ -582,7 +582,7 @@ func lowerBrokeredRepos(source string, value any, ctx loweringContext, oldPath [
 		return
 	}
 	if ctx.repos == nil {
-		skip(oldPath, value, "the workspace's repositories are not known here; "+noSpellingYet)
+		skip(oldPath, value, "the workspace's repositories are not known here. "+noSpellingYet)
 		return
 	}
 	tables, kept, notConverted := ctx.repos.convert(source, entries, "", list)
@@ -694,7 +694,7 @@ func lowerGrants(source string, value any, ctx loweringContext, declared map[str
 func projectBrokerDeclaration(source string) (config.ReadableBrokerDeclaration, string) {
 	declarations, err := shippedBrokers()
 	if err != nil {
-		return config.ReadableBrokerDeclaration{}, "the shipped broker declarations could not be read (" + err.Error() + "); " + noSpellingYet
+		return config.ReadableBrokerDeclaration{}, "the shipped broker declarations could not be read (" + err.Error() + "). " + noSpellingYet
 	}
 	var found []config.ReadableBrokerDeclaration
 	for _, d := range declarations {
@@ -706,15 +706,15 @@ func projectBrokerDeclaration(source string) (config.ReadableBrokerDeclaration, 
 	case 1:
 		return found[0], ""
 	case 0:
-		return config.ReadableBrokerDeclaration{}, "no shipped pack declares a broker named " + source + ", so its [requests." + source + "] capabilities are not known here; " + noSpellingYet
+		return config.ReadableBrokerDeclaration{}, "no shipped pack declares a broker named " + source + ", so its [requests." + source + "] capabilities are not known here. " + noSpellingYet
 	default:
-		return config.ReadableBrokerDeclaration{}, "more than one shipped pack declares the " + source + " broker; " + noSpellingYet
+		return config.ReadableBrokerDeclaration{}, "more than one shipped pack declares the " + source + " broker. " + noSpellingYet
 	}
 }
 
 // noSpellingYet is the step for a setting this yolo cannot convert yet (RC-D61): nothing is the
 // user's to change, and leaving it costs nothing, since this yolo reads the old file.
-const noSpellingYet = "this yolo has no TOML spelling for it yet, so leave it: this yolo keeps reading the old file"
+const noSpellingYet = "yolo cannot write this setting in TOML yet. Leave it, because yolo still reads the old file"
 
 // grantSink receives what a grant converts to: add one requests line (key is its dotted path, ref
 // its name, "" for a yes/no kind), and declare the named table a grant on another repository needs.
@@ -749,9 +749,9 @@ func grantRequest(entry any, declaration config.ReadableBrokerDeclaration, ctx l
 				maps = append(maps, k+" → "+c)
 			}
 		}
-		return describe(kindText) + " is not a grant kind the " + declaration.Pack + " pack maps to a capability (it maps " + strings.Join(maps, ", ") + "); " + noSpellingYet
+		return describe(kindText) + " is not a grant kind the " + declaration.Pack + " pack maps to a capability (it maps " + strings.Join(maps, ", ") + "). " + noSpellingYet
 	case pending[capability]:
-		return describe(kindText) + " maps to " + capability + ", which the " + declaration.Pack + " pack has not built yet; " + noSpellingYet
+		return describe(kindText) + " maps to " + capability + ", which the " + declaration.Pack + " pack has not built yet. " + noSpellingYet
 	}
 	field := brokerscope.GrantNameKey(brokerscope.CanonicalGrantKind(kindText))
 	want, keys := 2, "kind and repo"
@@ -765,7 +765,7 @@ func grantRequest(entry any, declaration config.ReadableBrokerDeclaration, ctx l
 		}
 	}
 	if m.Len() != want || !hasRepo {
-		return "a " + strconv.Quote(kindText) + " grant with keys other than " + keys + " has no request spelling; " + noSpellingYet
+		return "a " + strconv.Quote(kindText) + " grant with keys other than " + keys + " has no request spelling. " + noSpellingYet
 	}
 	if declaration.Brokered.RemoteHost == brokerscope.AnyRemoteHost {
 		if !soleRemote(ctx.remotes, repoText) {
@@ -782,7 +782,7 @@ func grantRequest(entry any, declaration config.ReadableBrokerDeclaration, ctx l
 // is a line of that repository's named table, declared for it when it is not declared yet.
 func namedHostGrant(repo, source, capability, ref string, ctx loweringContext, sink grantSink) string {
 	if ctx.repos == nil {
-		return "the workspace's repositories are not known here; " + noSpellingYet
+		return "the workspace's repositories are not known here. " + noSpellingYet
 	}
 	if repo == brokerscope.AnyRepo {
 		return grantScopeReason(ctx.remotes, repo)

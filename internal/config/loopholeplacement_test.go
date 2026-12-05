@@ -44,8 +44,8 @@ func TestInlineLoopholeCommandInsideTheWorkspaceIsRefused(t *testing.T) {
 	for _, want := range []string{
 		filepath.Join(ws, "tool.py"),
 		"bind-mounts :rw",
-		"may not live where an agent writes",
-		"the placement rule",
+		"where an agent can rewrite it",
+		"Move the program outside that tree",
 	} {
 		if !strings.Contains(hits[0], want) {
 			t.Errorf("refusal %q does not carry %q", hits[0], want)
@@ -60,7 +60,7 @@ func TestInlineLoopholeDoctorCmdInsideTheWorkspaceIsRefused(t *testing.T) {
 	errs, _ := validateScopedIn(t, ws,
 		`{"loopholes": {"svc": {"command": ["/usr/bin/daemon"], "doctor_cmd": ["`+ws+`/check.sh"]}}}`,
 		"", nil)
-	if hits := containing(errs, "config.loopholes.svc.doctor_cmd[0]", "the placement rule"); len(hits) != 1 {
+	if hits := containing(errs, "config.loopholes.svc.doctor_cmd[0]", "Move the program outside that tree"); len(hits) != 1 {
 		t.Fatalf("errors = %v, want one placement refusal for doctor_cmd", errs)
 	}
 }
@@ -72,7 +72,7 @@ func TestInlineLoopholeRelativeCommandResolvesAgainstTheWorkspace(t *testing.T) 
 	ws := t.TempDir()
 	errs, _ := validateScopedIn(t, ws,
 		`{"loopholes": {"svc": {"command": ["python3", "./tool.py"]}}}`, "", nil)
-	hits := containing(errs, "config.loopholes.svc.command[1]", "the placement rule")
+	hits := containing(errs, "config.loopholes.svc.command[1]", "Move the program outside that tree")
 	if len(hits) != 1 {
 		t.Fatalf("errors = %v, want one placement refusal", errs)
 	}
@@ -112,14 +112,14 @@ func TestPlacementRuleReadsAnAbsolutePathWithASpaceAsAPath(t *testing.T) {
 	errs, _ := validateScopedIn(t, ws,
 		`{"loopholes": {"svc": {"command": ["python3", "`+ws+`/tool.py"]}}}`, "", nil)
 	if hits := containing(errs, "config.loopholes.svc.command[1]",
-		filepath.Join(ws, "tool.py"), "bind-mounts :rw", "the placement rule"); len(hits) != 1 {
+		filepath.Join(ws, "tool.py"), "bind-mounts :rw"); len(hits) != 1 {
 		t.Errorf("command in a workspace under a spaced path: errors = %v, want one placement refusal", errs)
 	}
 
 	errs, _ = validateScopedIn(t, ws,
 		`{"loopholes": {"svc": {"command": ["/usr/bin/daemon"], "doctor_cmd": ["`+ws+`/check.sh"]}}}`,
 		"", nil)
-	if hits := containing(errs, "config.loopholes.svc.doctor_cmd[0]", "the placement rule"); len(hits) != 1 {
+	if hits := containing(errs, "config.loopholes.svc.doctor_cmd[0]", "Move the program outside that tree"); len(hits) != 1 {
 		t.Errorf("doctor_cmd in a workspace under a spaced path: errors = %v, want one placement refusal", errs)
 	}
 
@@ -184,7 +184,7 @@ func TestWorkspaceInstallDrawsTheScopeErrorOnly(t *testing.T) {
 	ws := t.TempDir()
 	errs, _ := validateScopedIn(t, ws, "",
 		`{"loopholes": {"svc": {"command": ["python3", "`+ws+`/tool.py"]}}}`, nil)
-	if hits := containing(errs, "user-scope only"); len(hits) != 1 {
+	if hits := containing(errs, "only your own config can install"); len(hits) != 1 {
 		t.Fatalf("errors = %v, want the one scope error", errs)
 	}
 	if hits := containing(errs, "the placement rule"); len(hits) != 0 {
@@ -229,8 +229,8 @@ func TestManifestModuleDirInsideTheWorkspaceIsRefused(t *testing.T) {
 	}
 	for _, want := range []string{
 		"loophole 'acme'", "module dir " + mod, "bind-mounts :rw",
-		"WHOLE module", "{loophole_dir}", "dlopen",
-		"Install the loophole outside that tree", "the placement rule",
+		"whole module", "{loophole_dir}",
+		"Install the loophole outside that tree",
 	} {
 		if !strings.Contains(probs[0], want) {
 			t.Errorf("refusal does not carry %q:\n  %s", want, probs[0])

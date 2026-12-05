@@ -58,7 +58,7 @@ func TestRetiredKeysAreFatalOnAHost(t *testing.T) {
 		`{"providers": {"glm": {"base_url": "https://example.test/v1"}}}`), t.TempDir(), nil)
 	var found bool
 	for _, e := range errs {
-		if strings.Contains(e, "base_url: REMOVED") {
+		if strings.Contains(e, "base_url: yolo no longer reads this key") {
 			found = true
 		}
 	}
@@ -75,13 +75,13 @@ func TestRetiredKeysWarnInsideAJail(t *testing.T) {
 	errs, warns := ValidateConfig(decode(t,
 		`{"providers": {"glm": {"base_url": "https://example.test/v1"}}}`), t.TempDir(), nil)
 	for _, e := range errs {
-		if strings.Contains(e, "base_url: REMOVED") {
+		if strings.Contains(e, "base_url: yolo no longer reads this key") {
 			t.Errorf("in a jail the removed shorthand must WARN, not error: %s", e)
 		}
 	}
 	var found bool
 	for _, w := range warns {
-		if strings.Contains(w, "base_url: REMOVED") {
+		if strings.Contains(w, "base_url: yolo no longer reads this key") {
 			found = true
 		}
 	}

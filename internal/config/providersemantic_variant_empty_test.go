@@ -158,7 +158,7 @@ func TestReadableTOMLVariantCapabilitiesRemainUserScopeStringLists(t *testing.T)
 	t.Run("workspace refuses the user-only field", func(t *testing.T) {
 		workspace := t.TempDir()
 		write(t, filepath.Join(workspace, paths.WorkspaceConfigTOMLName), "[providers.p.variants.v]\nmodel = 'variant-model'\ncapabilities = ['capability']\n")
-		if _, err := LoadReadableWorkspaceConfig(workspace, true, nil); err == nil || !strings.Contains(err.Error(), "user-scope only") {
+		if _, err := LoadReadableWorkspaceConfig(workspace, true, nil); err == nil || !strings.Contains(err.Error(), "only your own config can set this key") {
 			t.Fatalf("workspace variant capabilities result = %v, want a user-scope refusal", err)
 		}
 	})

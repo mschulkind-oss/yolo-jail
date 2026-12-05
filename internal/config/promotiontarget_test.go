@@ -36,7 +36,7 @@ func TestValidatePromotionTarget(t *testing.T) {
 
 	var errs []string
 	validatePromotionTarget(decode(t, `{"promotion_target":"pack:workspace"}`), ws, &errs)
-	if !strings.Contains(strings.Join(errs, "\n"), "user-scope only") {
+	if !strings.Contains(strings.Join(errs, "\n"), "only your own config can set this") {
 		t.Fatalf("workspace promotion_target errors = %v, want user-scope-only refusal", errs)
 	}
 

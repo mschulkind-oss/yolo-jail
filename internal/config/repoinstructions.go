@@ -87,7 +87,7 @@ func validateRepoInstructions(config *jsonx.OrderedMap, errs *[]string) {
 			add(errs, "config.repo_instructions.mode: expected one of keep, ignore, replace (got "+pyReprValue(raw)+")")
 		case s != RepoInstructionsModeKeep && s != RepoInstructionsModeIgnore && s != RepoInstructionsModeReplace:
 			add(errs, "config.repo_instructions.mode: expected one of keep, ignore, replace (got "+pyReprValue(raw)+
-				"); `yolo config set repo_instructions.mode ignore` sets it")
+				"). For example, `yolo config set repo_instructions.mode ignore` sets it.")
 		default:
 			mode = s
 		}
@@ -102,7 +102,7 @@ func validateRepoInstructions(config *jsonx.OrderedMap, errs *[]string) {
 		add(errs, "config.repo_instructions.replace_with: expected the path of a markdown file (got "+pyReprValue(raw)+")")
 	case mode == RepoInstructionsModeKeep || mode == RepoInstructionsModeIgnore:
 		add(errs, "config.repo_instructions.replace_with: only the `replace` mode reads it, and this table sets mode "+
-			pyReprValue(mode)+"; `yolo config unset repo_instructions.replace_with` removes it, or "+
-			"`yolo config set repo_instructions.mode replace` uses it")
+			pyReprValue(mode)+". `yolo config unset repo_instructions.replace_with` removes it, and "+
+			"`yolo config set repo_instructions.mode replace` makes it take effect.")
 	}
 }

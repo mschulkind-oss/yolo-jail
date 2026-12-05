@@ -17,9 +17,9 @@ func TestCellGateNoteWords(t *testing.T) {
 		g    brokerscope.Grant
 		want string
 	}{
-		{cell("working_set.approve_prs", "true"), "may approve PRs in the working set unasked; an approval can complete an auto-merge a human armed and, where branch protection requires a review, is that review"},
+		{cell("working_set.approve_prs", "true"), "may approve PRs among the items the agent created unasked; an approval can complete an auto-merge a human armed and, where branch protection requires a review, is that review"},
 		{cell("all.edit_prs", "true"), "may edit PRs anywhere in the repository unasked; readying a draft can complete an auto-merge a human armed"},
-		{cell("working_set.merge_prs", "true"), "may merge PRs in the working set unasked"},
+		{cell("working_set.merge_prs", "true"), "may merge PRs among the items the agent created unasked"},
 		{cell("all.comment_issues", "ask"), "comment on issues anywhere in the repository asks each time"},
 		{cell("all.approve_prs", "false"), "approve PRs anywhere in the repository is refused"},
 		{brokerscope.Grant{Kind: brokerscope.KindRead, Repo: "github.com/acme/app"}, ""},
@@ -62,7 +62,7 @@ func TestProduceReadableGateInputRendersCellGateLines(t *testing.T) {
 	joined := strings.Join(lines, "\n")
 	for _, want := range []string{
 		"cell github.com/acme/app working_set.approve_prs=true",
-		"may approve PRs in the working set unasked; an approval can complete an auto-merge a human armed",
+		"may approve PRs among the items the agent created unasked; an approval can complete an auto-merge a human armed",
 		"may edit PRs anywhere in the repository unasked; readying a draft can complete an auto-merge a human armed",
 		"comment on PRs anywhere in the repository asks each time",
 	} {

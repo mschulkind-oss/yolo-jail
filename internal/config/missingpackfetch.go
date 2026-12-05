@@ -53,7 +53,7 @@ var (
 
 // errFetchUnderBrokerLock is the "fetch" an evaluation gets when it runs while a broker store lock
 // is held: every other approval on the host waits on that lock, and a fetch can take minutes.
-var errFetchUnderBrokerLock = errors.New("not fetched now, because a broker store lock is held and a fetch must never run under it; the next check outside the lock fetches it")
+var errFetchUnderBrokerLock = errors.New("yolo did not fetch it now, because another broker step is running. The next check fetches it")
 
 // missingFetchCall is one fetch under way, shared by every evaluation that wants the same pack.
 type missingFetchCall struct {
@@ -142,7 +142,7 @@ func fetchMissingPack(entry PackEntry) error {
 				return err
 			}
 			if pin, ok := lock.Get(entry.Name); !ok || pin.Source != entry.Source || pin.Commit == "" {
-				return fmt.Errorf("it has no recorded pin yet; the next host launch pins and fetches it")
+				return fmt.Errorf("yolo has not recorded a version of it yet. The next launch on the host records one and fetches it")
 			}
 			// The pin is read from the lock and, unchanged by a fetch of that very commit, not rewritten.
 			options.LockPath = packsrc.LockPath(paths.UserConfigPath())

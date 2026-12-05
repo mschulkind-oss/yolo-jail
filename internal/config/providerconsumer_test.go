@@ -123,7 +123,7 @@ func TestConfigProviderConsumerPreservesLegacyBoundaryAndRejectsMixedSelectors(t
 		t.Fatalf("legacy selector behavior changed: got=%#v want=%#v", got, legacyProfileSelection(cfg))
 	}
 	cfg.Set("active_provider", jsonx.NewOrderedMap())
-	if _, err := ConfigProviderConsumer(cfg, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "cannot be composed together") {
+	if _, err := ConfigProviderConsumer(cfg, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "active_provider and profile are both set") {
 		t.Fatalf("mixed selector forms were silently prioritized: %v", err)
 	}
 }

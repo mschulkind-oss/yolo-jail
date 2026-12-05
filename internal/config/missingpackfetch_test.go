@@ -95,7 +95,7 @@ func TestAFailedFetchSkipsThePackWithItsError(t *testing.T) {
 		if err != nil || !slices.Contains(kinds, "branch") || len(notes) != 1 {
 			t.Fatalf("read %d: kinds = %v notes %q err %v", i, kinds, notes, err)
 		}
-		for _, want := range []string{"rem/tools", "fetching it failed: permission denied", "yolo pack install"} {
+		for _, want := range []string{"rem/tools", "Fetching it failed: permission denied", "yolo pack install"} {
 			if !strings.Contains(notes[0], want) {
 				t.Fatalf("note %q lacks %q", notes[0], want)
 			}
@@ -104,7 +104,7 @@ func TestAFailedFetchSkipsThePackWithItsError(t *testing.T) {
 			t.Fatalf("after read %d the fetch ran %d times; want one attempt per evaluation", i, calls)
 		}
 	}
-	if _, notes, _, complete := UserScopeSelectedPacksWithNotes(); !complete || len(notes) != 1 || !strings.Contains(notes[0], "fetching it failed") {
+	if _, notes, _, complete := UserScopeSelectedPacksWithNotes(); !complete || len(notes) != 1 || !strings.Contains(notes[0], "Fetching it failed") {
 		t.Fatalf("approval selection: complete %t notes %q; want the fetch error named", complete, notes)
 	}
 	if out := log.String(); !strings.Contains(out, "could not fetch selected pack rem/tools") || !strings.Contains(out, "permission denied") {

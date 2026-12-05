@@ -34,7 +34,7 @@ func WithDirectoryLock(path string, nonblocking bool, fn func(*DirectoryLock) er
 	defer parent.Close()
 	info, err := parent.Stat()
 	if err != nil || !info.IsDir() {
-		return false, fmt.Errorf("lock parent %s is not a directory", path)
+		return false, fmt.Errorf("%s is not a folder, so yolo cannot lock it", path)
 	}
 	mode := unix.LOCK_EX
 	if nonblocking {
@@ -58,12 +58,12 @@ func WithDirectoryLock(path string, nonblocking bool, fn func(*DirectoryLock) er
 func openLockedParentDirectory(path string, held *DirectoryLock) (*os.File, func(), error) {
 	parent, err := os.Open(path)
 	if err != nil {
-		return nil, nil, fmt.Errorf("open config target parent %s: %w", path, err)
+		return nil, nil, fmt.Errorf("yolo could not open the folder %s that holds the config: %w", path, err)
 	}
 	if held != nil {
 		if held.parent == nil {
 			parent.Close()
-			return nil, nil, errors.New("caller-held config parent lock is no longer live; retry within its owning transaction")
+			return nil, nil, errors.New("The lock on the folder that holds the config is no longer held. Run the command again")
 		}
 		if err := verifyParentDirectory(held.parent, held.path); err != nil {
 			parent.Close()
@@ -86,7 +86,7 @@ func openLockedParentDirectory(path string, held *DirectoryLock) (*os.File, func
 	}
 	if err := lockParentDirectory(parent); err != nil {
 		parent.Close()
-		return nil, nil, fmt.Errorf("lock config target parent %s: %w", path, err)
+		return nil, nil, fmt.Errorf("yolo could not lock the folder %s that holds the config: %w", path, err)
 	}
 	return parent, func() { unlockParentDirectory(parent); parent.Close() }, nil
 }

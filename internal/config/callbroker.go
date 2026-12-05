@@ -235,7 +235,7 @@ func callBrokerInfoBySource(resolver LoopholeResolver) (map[string]LoopholeInfo,
 		}
 		for _, join := range info.CallBroker.Joins {
 			if join.FollowSource != "" && allSources[join.FollowSource] == "" {
-				problems = append(problems, fmt.Sprintf("call broker %s follows source %q, but no selected pack declares it; select that source's pack or remove the follows rule", name, join.FollowSource))
+				problems = append(problems, fmt.Sprintf("%s follows source %q, but no selected pack provides it. Select that source's pack with `yolo pack add`, or remove the follows rule.", name, join.FollowSource))
 			}
 		}
 	}
@@ -262,7 +262,7 @@ func validateCallBrokerConfig(workspace string, ws *jsonx.OrderedMap, resolver L
 			}
 			info, selected := bySource[source]
 			if !selected {
-				message := "config." + brokeredRootsPath(source) + ": no selected pack declares this call-broker source; select its pack or remove this entry"
+				message := "config." + brokeredRootsPath(source) + ": no selected pack provides this source. Select its pack with `yolo pack add`, or remove this entry."
 				if edit != nil {
 					message = edit.workspaceOrigins.AnnotateOne(message)
 				}
@@ -270,7 +270,7 @@ func validateCallBrokerConfig(workspace string, ws *jsonx.OrderedMap, resolver L
 				continue
 			}
 			if info.CallBroker.Scope.Roots != "declared" {
-				add(errs, "config."+brokeredKey+"."+source+"."+brokeredRootsKey+": this call broker reads roots from git remotes; remove the entry and add the repository as a remote")
+				add(errs, "config."+brokeredKey+"."+source+"."+brokeredRootsKey+": this source reads its roots from git remotes, so this entry does nothing. Remove it, and add the repository as a git remote instead.")
 			}
 		}
 	}
@@ -311,23 +311,23 @@ func validateCallBrokerCells(source string, b *loopholedecl.CallBroker, user, ws
 				continue
 			} // TOML read metadata is validated by the selected declaration resolver.
 			if table != "working_set" && table != "all" {
-				add(errs, "config.requests."+source+"."+table+": not a declared call-broker table; use working_set or all")
+				add(errs, "config.requests."+source+"."+table+": "+source+" does not accept this setting here. Use working_set or all, or remove this key.")
 				continue
 			}
 			v, _ := requestSource.Get(table)
 			tm, ok := asMap(v)
 			if !ok {
-				add(errs, "config.requests."+source+"."+table+": expected a table of declared call-broker cells")
+				add(errs, "config.requests."+source+"."+table+": expected a table of the settings "+source+" declares")
 				continue
 			}
 			for _, name := range tm.Keys() {
 				cell, exists := known[name]
 				if !exists {
-					add(errs, "config.requests."+source+"."+table+"."+name+": unknown call-broker cell; use a declared cell or remove this key")
+					add(errs, "config.requests."+source+"."+table+"."+name+": "+source+" has no setting named "+name+". Use one it declares, or remove this key.")
 					continue
 				}
 				if !inList(cell.Tables, table) {
-					add(errs, "config.requests."+source+"."+table+"."+name+": table/cell pair is not declared by the call-broker cell; use a declared table or remove this key")
+					add(errs, "config.requests."+source+"."+table+"."+name+": "+source+" does not accept "+name+" under "+table+". Use a table where it accepts it, or remove this key.")
 				}
 			}
 		}
@@ -355,13 +355,13 @@ func validateCallBrokerCells(source string, b *loopholedecl.CallBroker, user, ws
 				}
 				table, name, _ := strings.Cut(token, ".")
 				if cell, exists := known[name]; !exists || !inList(cell.Tables, table) {
-					add(warns, "allow."+source+"."+field+": "+token+" names no declared call-broker table and cell, so it allows nothing; remove it with `yolo config unset`, or allow a declared one with `yolo allow "+source+" "+field+" <table>.<cell>`")
+					add(warns, "allow."+source+"."+field+": "+token+" is not a setting "+source+" declares, so it allows nothing. Remove it with `yolo config unset`, or allow a declared one with `yolo allow "+source+" "+field+" <table>.<cell>`.")
 				}
 			}
 		}
 	}
 	for _, path := range callBrokerScopedReadAsks(ws, source) {
-		add(errs, path+": a scoped read that asks or refuses is not enforced yet, so the broker would run it unasked; remove the line with `yolo config unset "+path+"`, or set it true to keep the source's standing read")
+		add(errs, path+": yolo does not enforce a read that asks or refuses yet, so the broker would run it without asking. Remove the line with `yolo config unset "+path+"`, or set it true to keep the source's read.")
 	}
 	if requestSource == nil {
 		requestSource = jsonx.NewOrderedMap()
@@ -386,11 +386,11 @@ func validateCallBrokerCells(source string, b *loopholedecl.CallBroker, user, ws
 			}
 		}
 		if inList(cell.Tables, "working_set") && inList(cell.Tables, "all") && order(values["all"]) > order(values["working_set"]) {
-			add(errs, "config.requests."+source+": working_set."+cell.Name+" is less permissive than all."+cell.Name+"; keep working_set at least as permissive as all, or narrow all")
+			add(errs, "config.requests."+source+": working_set."+cell.Name+" is less permissive than all."+cell.Name+". Keep working_set at least as permissive as all, or narrow all.")
 		}
 		for _, table := range []string{"working_set", "all"} {
 			if values[table] == "true" && !allowed(table, cell.Name) && !(table == "working_set" && allowed("all", cell.Name)) {
-				add(warns, "config.requests."+source+"."+table+"."+cell.Name+": call-broker default/request is outside the user ceiling and will not run; allow it on the host with `yolo allow "+source+" on_request "+table+"."+cell.Name+"`, or remove the request")
+				add(warns, "config.requests."+source+"."+table+"."+cell.Name+": your config does not allow this request, so it will not take effect. Allow it on the host with `yolo allow "+source+" on_request "+table+"."+cell.Name+"`, or remove the request.")
 			}
 		}
 	}

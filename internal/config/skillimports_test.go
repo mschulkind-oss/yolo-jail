@@ -42,7 +42,7 @@ func TestSkillImportsWorkspaceConfig(t *testing.T) {
 func TestSkillImportsValidation(t *testing.T) {
 	_, _, workspace := workspaceFileHome(t, "skill-imports-invalid")
 	wrongVeto, _ := ValidateConfig(decode(t, `{"workspace_skill_imports":"no"}`), workspace, nil)
-	if !strings.Contains(strings.Join(wrongVeto, "\n"), "workspace_skill_imports: expected a boolean") {
+	if !strings.Contains(strings.Join(wrongVeto, "\n"), "workspace_skill_imports: expected true or false") {
 		t.Fatalf("wrong veto type errors = %v", wrongVeto)
 	}
 	cases := []struct {
@@ -82,8 +82,8 @@ func TestWorkspaceSkillImportsVetoScope(t *testing.T) {
 	home, _, workspace := workspaceFileHome(t, "skill-imports-scope")
 	workspaceConfig := filepath.Join(workspace, paths.WorkspaceConfigTOMLName)
 	write(t, workspaceConfig, "workspace_skill_imports = false\n")
-	if _, err := LoadConfig(workspace, true, nil); err == nil || !strings.Contains(err.Error(), "user-scope only") {
-		t.Fatalf("workspace-scope veto error = %v, want user-scope refusal", err)
+	if _, err := LoadConfig(workspace, true, nil); err == nil || !strings.Contains(err.Error(), "only your own config can set") {
+		t.Fatalf("workspace-scope veto error = %v, want the refusal", err)
 	}
 
 	userConfig := filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName)
@@ -95,7 +95,7 @@ func TestWorkspaceSkillImportsVetoScope(t *testing.T) {
 
 	write(t, userConfig, "[skill_imports.acme]\ngit = 'https://example.test/acme/skills'\nref = 'main'\n")
 	write(t, workspaceConfig, "")
-	if _, err := LoadConfig(workspace, true, nil); err == nil || !strings.Contains(err.Error(), "workspace-only key") {
+	if _, err := LoadConfig(workspace, true, nil); err == nil || !strings.Contains(err.Error(), "config.skill_imports") {
 		t.Fatalf("user-scope skill_imports error = %v, want workspace-only refusal", err)
 	}
 }

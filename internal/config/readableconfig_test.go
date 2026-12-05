@@ -65,7 +65,7 @@ func TestLoadConfigRejectsWorkspaceResourceGroupsBeforeMerge(t *testing.T) {
 				write(t, filepath.Join(workspace, name), body)
 			}
 			_, _, err := LoadConfigWithSources(workspace, true, func(string) {})
-			if err == nil || !strings.Contains(err.Error(), "config.resource_groups") || !strings.Contains(err.Error(), "user-scope only") {
+			if err == nil || !strings.Contains(err.Error(), "config.resource_groups") || !strings.Contains(err.Error(), "only your own config can set") {
 				t.Fatalf("LoadConfigWithSources error = %v, want file-backed owner-scope refusal", err)
 			}
 			if tc.wantScope != "" {
@@ -77,7 +77,7 @@ func TestLoadConfigRejectsWorkspaceResourceGroupsBeforeMerge(t *testing.T) {
 					}
 					wantFile = filepath.Join(workspace, "parts", name)
 				}
-				for _, want := range []string{wantFile, "first remove the `resource_groups` table from " + tc.wantScope, "then retry the command", "yolo config set resource_groups.default '\"example.slice\"' --user", "example only; replace it with your independently chosen unit; do not copy a project value", "After the workspace config graph is repaired", "on the host", "independently choose an owner-level mapping"} {
+				for _, want := range []string{wantFile, "Remove the `resource_groups` table from " + tc.wantScope, "run the command again", "yolo config set resource_groups.default '\"<unit>.slice\"' --user", "on the host"} {
 					if !strings.Contains(err.Error(), want) {
 						t.Errorf("LoadConfigWithSources error %q does not contain corrective advice %q", err, want)
 					}
@@ -85,8 +85,8 @@ func TestLoadConfigRejectsWorkspaceResourceGroupsBeforeMerge(t *testing.T) {
 				if strings.Contains(err.Error(), "yolo config unset resource_groups") {
 					t.Errorf("LoadConfigWithSources error contains an unsupported repair command: %q", err)
 				}
-				removeAt := strings.Index(err.Error(), "first remove the `resource_groups` table")
-				retryAt := strings.Index(err.Error(), "then retry the command")
+				removeAt := strings.Index(err.Error(), "Remove the `resource_groups` table")
+				retryAt := strings.Index(err.Error(), "run the command again")
 				ownerAt := strings.Index(err.Error(), "yolo config set resource_groups.default")
 				if removeAt < 0 || retryAt <= removeAt || ownerAt <= retryAt {
 					t.Errorf("owner suggestion must follow file removal and retry guidance: %q", err)
@@ -440,14 +440,14 @@ func TestReadableTOMLRejectsLegacyVocabularyWithoutAliases(t *testing.T) {
 always = ['fetch']
 `, "allow.*"},
 		{"agents", `agents = ['claude']
-`, "packs"},
+`, "yolo pack add"},
 		{"agent_profiles", `[agent_profiles]
 pi = 'bedrock'
-`, "active_provider"},
+`, "yolo active-provider"},
 		{"use_profiles", `use_profiles = 'bedrock'
-`, "active_provider"},
+`, "yolo active-provider"},
 		{"repo_path", `repo_path = '/src/yolo'
-`, "retired"},
+`, "no longer reads this key"},
 		{"macos_log", `macos_log = 'user'
 `, "macos-log pack"},
 		{"mcp_presets", `mcp_presets = ['chrome-devtools']
@@ -471,10 +471,10 @@ func TestReadableTOMLWorkspaceScopeRefusesUserLeversButAllowsModelFacts(t *testi
 		name, document, want string
 	}{
 		{"workspace_packs", `workspace_packs = false
-`, "user-scope only"},
+`, "only your own config can set"},
 		{"provider routing", `[providers.zai]
 api_key_env_name = 'ZAI_KEY'
-`, "user-scope only"},
+`, "only your own config can set"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1680,13 +1680,12 @@ func TestReadableTOMLUnsupportedFormatOffersSafeManualRewrite(t *testing.T) {
 		t.Fatal("format-1 TOML was accepted")
 	}
 	backupCommand := shquote.Join([]string{"cp", "-p", path, path + ".backup"})
-	moveAsideCommand := shquote.Join([]string{"mv", path, path + ".disabled"})
-	for _, want := range []string{path, "format 1", "format 2", "backup path does not already exist", backupCommand, "manually rewrite", "TOML", "schema", "before using it", "changing or removing the format marker alone is not a conversion", "original legacy JSONC/JSON filename", moveAsideCommand, "never rename legacy bytes to `.toml`"} {
+	for _, want := range []string{path, "format 1", "format = 2", backupCommand, "rewrite the file by hand", "yolo config-ref", ".jsonc", "yolo config migrate", "does not convert the file"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("unsupported-format error %q does not contain safe recovery guidance %q", err, want)
 		}
 	}
-	if strings.Contains(err.Error(), "yolo config migrate") || strings.Contains(err.Error(), "set format = 2") {
+	if strings.Contains(err.Error(), "set format = 2") {
 		t.Errorf("unsupported-format error recommends a nonexistent or marker-only conversion: %v", err)
 	}
 	if after := snapshotReadableConfigDir(t, dir); !reflect.DeepEqual(after, before) {
@@ -1708,7 +1707,7 @@ func TestReadableTOMLUnsupportedFormatOffersSafeManualRewrite(t *testing.T) {
 			if err == nil {
 				t.Fatalf("format %d TOML was accepted", format)
 			}
-			if format > 2 && (!strings.Contains(err.Error(), "Upgrade with `yolo update`") || !strings.Contains(err.Error(), "just install")) {
+			if format > 2 && !strings.Contains(err.Error(), "`yolo update`") {
 				t.Fatalf("future format error = %v, want existing upgrade remedy", err)
 			}
 		})

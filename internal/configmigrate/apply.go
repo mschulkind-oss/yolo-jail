@@ -73,7 +73,7 @@ func Apply(p *MigrationPlan, opts ApplyOptions) (*ApplyResult, error) {
 	}
 	journal := journalPathFor(p.Graph.Request)
 	if _, err := os.Lstat(journal); err == nil {
-		return nil, fmt.Errorf("an earlier `yolo config migrate` stopped part way (%s), so nothing was changed; run `yolo config migrate` to finish it first", journal)
+		return nil, fmt.Errorf("yolo changed nothing, because an earlier `yolo config migrate` stopped part way (its list of moves is %s). Run `yolo config migrate` to finish it first", journal)
 	}
 	unlock, err := lockTargets(p.Targets)
 	if err != nil {
@@ -86,7 +86,7 @@ func Apply(p *MigrationPlan, opts ApplyOptions) (*ApplyResult, error) {
 			return nil, fmt.Errorf("read %s: %w; nothing was changed", t.Old, err)
 		}
 		if !bytes.Equal(now, t.File.Bytes) {
-			return nil, fmt.Errorf("%s changed since the migration was planned, so nothing was changed; run `yolo config migrate` again", t.Old)
+			return nil, fmt.Errorf("yolo changed nothing, because %s changed since the migration was planned. Run `yolo config migrate` again", t.Old)
 		}
 	}
 	if err := p.preflight(); err != nil {
@@ -156,8 +156,8 @@ type PartWayError struct {
 }
 
 func (e *PartWayError) Error() string {
-	return fmt.Sprintf("the migration stopped part way, at %s: %v. Nothing was put back; your files are half "+
-		"converted, and the launch refuses until the migration is finished. Fix what the error names, then "+
+	return fmt.Sprintf("The migration stopped part way, at %s: %v. yolo put nothing back, so some of your files are converted and some are not. "+
+		"Launches refuse until the migration is finished. Fix what the error names, then "+
 		"run `yolo config migrate` to finish the moves listed in %s", e.Step, e.Err, e.Journal)
 }
 
@@ -244,19 +244,19 @@ func respellRecords(planned []Record, workspace string) []Record {
 		}
 		text, exists, err := read(workspace)
 		if err != nil || !exists || text != r.before {
-			r.State, r.Why = RecordLeft, "it changed while the migration ran; the next launch asks once"
+			r.State, r.Why = RecordLeft, "it changed while the migration ran, so the next launch asks you once"
 			out = append(out, r)
 			continue
 		}
 		now, err := current(workspace)
 		if err != nil {
-			r.State, r.Why = RecordLeft, "the new config could not be read the way a launch reads it ("+err.Error()+"); the next launch asks once"
+			r.State, r.Why = RecordLeft, "the new config could not be read the way a launch reads it ("+err.Error()+"), so the next launch asks you once"
 			out = append(out, r)
 			continue
 		}
 		if now != text {
 			if err := write(workspace, now); err != nil {
-				r.State, r.Why = RecordLeft, "it could not be written ("+err.Error()+"); the next launch asks once"
+				r.State, r.Why = RecordLeft, "it could not be written ("+err.Error()+"), so the next launch asks you once"
 			}
 		}
 		out = append(out, r)
@@ -300,7 +300,7 @@ func lockDirs(dirs []string) (func(), error) {
 		named, err2 := os.Stat(dir)
 		if err1 != nil || err2 != nil || !os.SameFile(held, named) {
 			unlock()
-			return nil, fmt.Errorf("%s changed while waiting for its lock; run `yolo config migrate` again", dir)
+			return nil, fmt.Errorf("%s changed while yolo waited for its lock. Run `yolo config migrate` again", dir)
 		}
 	}
 	return unlock, nil

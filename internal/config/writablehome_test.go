@@ -81,7 +81,7 @@ func TestValidateWritableHomeDirsReportsEachProblem(t *testing.T) {
 	for _, e := range errs {
 		joined += e + "\n"
 	}
-	for _, want := range []string{"[0]", "absolute", "[1]", "escape", "[2]", "already managed", "[3]", "mount option", "[4]", "empty"} {
+	for _, want := range []string{"[0]", "absolute", "[1]", "escape", "[2]", "already writable", "[3]", "mount option", "[4]", "empty"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("errors missing %q:\n%s", want, joined)
 		}

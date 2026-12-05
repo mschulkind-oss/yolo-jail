@@ -134,7 +134,7 @@ func RemovedSetupKeyMessage(key string, value any, unsetFlag string) string {
 	if unsetFlag != "--user" {
 		why = "A project cannot choose where its agent runs; remove the line"
 	}
-	return "REMOVED — " + body + "\n" + why + ":\n    yolo config unset " + key + " " + unsetFlag
+	return "yolo no longer reads this key. " + body + "\n" + why + ":\n    yolo config unset " + key + " " + unsetFlag
 }
 
 // validateSetupsRetired reports each removed key the merged config holds, naming the file's own
@@ -179,8 +179,7 @@ func validateSetupsRetired(config *jsonx.OrderedMap, workspace string, errs, war
 			msg += removedSetupKeyMigrateHint
 		}
 		if inJail() {
-			add(warns, msg+" (ignored here: this is the host-generated config snapshot, "+
-				"so remove the key from the HOST config.)")
+			add(warns, msg+inJailRetiredKeyNote)
 			continue
 		}
 		add(errs, msg)

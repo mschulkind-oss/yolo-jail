@@ -355,6 +355,9 @@ func projectReadableValidationMessages(messages []string, projection readableVal
 		for _, alias := range aliases {
 			message = replaceReadableDiagnosticPrefix(message, alias[0], alias[1])
 		}
+		// A TOML user wrote tables, not objects.
+		message = strings.ReplaceAll(message, "expected an object", "expected a table")
+		message = strings.ReplaceAll(message, "expected a string or object", "expected a string or table")
 		messages[i] = message
 	}
 	return messages

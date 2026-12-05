@@ -131,9 +131,11 @@ type ValuedKindUnderAlwaysError struct {
 }
 
 func (e *ValuedKindUnderAlwaysError) Error() string {
-	return fmt.Sprintf("allow.%s.always lists %s, which carries a value only a project can give.\n"+
-		"  Move it:  yolo config unset allow.%s.always %s   then  yolo allow %s on_request %s",
-		e.Pack, e.Kind, e.Pack, e.Kind, e.Pack, e.Kind)
+	return fmt.Sprintf("allow.%s.always lists %s, but %s needs a value (such as a branch name) that only a project can give.\n"+
+		"  Fix it:\n"+
+		"      yolo config unset allow.%s.always %s\n"+
+		"      yolo allow %s on_request %s",
+		e.Pack, e.Kind, e.Kind, e.Pack, e.Kind, e.Pack, e.Kind)
 }
 
 // LoopholeGrantDeclarationsForPacks is the grant-declaring loopholes the loaded packs ship. A
@@ -602,9 +604,8 @@ func skippedLoopholeRequestMessage(s LoopholeSkippedRequest) string {
 	if len(s.Values) > 0 {
 		what += " " + strings.Join(s.Values, ", ")
 	}
-	return fmt.Sprintf("this project requests %s.\n"+
-		"  Your config does not allow %s on request, so this project runs without it.\n"+
-		"  To allow it for every project you work on (in your config, not this file):\n"+
+	return fmt.Sprintf("This project asks to use %s, and your config does not let projects ask for %s, so this project runs without it.\n"+
+		"  To let any project ask for it, run on the host:\n"+
 		"    yolo allow %s on_request %s", what, s.Kind, s.Pack, s.Kind)
 }
 

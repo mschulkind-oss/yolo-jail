@@ -2,7 +2,7 @@ package config
 
 // convertlater_test.go pins where `"convert_later": true` may be written (RC-D21,
 // docs/design/config-migration.md §1 and §5): the old-format user file only. A workspace file
-// refuses it as user-scope only, and a TOML file of either scope refuses it as having nothing to
+// refuses it as only your own config can set this, and a TOML file of either scope refuses it as having nothing to
 // say there.
 
 import (
@@ -72,7 +72,7 @@ func TestConvertLaterRefusedInAWorkspaceFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	errs, _ := ValidateConfig(cfg, ws, nil)
-	if len(errs) != 1 || !strings.Contains(errs[0], "config.convert_later: user-scope only") ||
+	if len(errs) != 1 || !strings.Contains(errs[0], "config.convert_later: only your own config can set this") ||
 		!strings.Contains(errs[0], "config.toml") {
 		t.Fatalf("errors = %v, want one user-scope refusal naming the user file", errs)
 	}
@@ -91,7 +91,7 @@ func TestConvertLaterRefusedInTOML(t *testing.T) {
 			if err == nil {
 				t.Fatal("convert_later in a TOML file was read")
 			}
-			for _, want := range []string{":1:", "convert_later", "nothing to say there", "Remove this line"} {
+			for _, want := range []string{":1:", "convert_later", "does nothing in a TOML file", "Remove this line"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("refusal lacks %q: %v", want, err)
 				}

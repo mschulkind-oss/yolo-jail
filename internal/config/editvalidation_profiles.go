@@ -16,33 +16,33 @@ import (
 // it cannot prove makes profile validation fail closed rather than validating an unknown namespace.
 func explicitEditProfileNamespaces(ctx *editValidationContext) (map[string]bool, map[string]bool, error) {
 	if ctx == nil || ctx.rawUser == nil {
-		return nil, nil, fmt.Errorf("planned user config is unavailable")
+		return nil, nil, fmt.Errorf("yolo could not read your user config for this edit")
 	}
 	fsys := ctx.embeddedFS
 	if fsys == nil {
-		return nil, nil, fmt.Errorf("embedded pack source is unavailable; rerun with a complete yolo build")
+		return nil, nil, fmt.Errorf("%s", embeddedSourceNextStep)
 	}
 	if ctx.embeddedNamesErr != nil {
-		return nil, nil, fmt.Errorf("enumerate embedded pack source: %w; rerun with a complete yolo build", ctx.embeddedNamesErr)
+		return nil, nil, fmt.Errorf("yolo could not list the packs it ships with: %w. %s", ctx.embeddedNamesErr, embeddedSourceNextStep)
 	}
 	names := ctx.embeddedNames
 	clis := make(map[string]bool)
 	for _, name := range names {
 		info, err := fs.Stat(fsys, name)
 		if err != nil || !info.IsDir() {
-			return nil, nil, fmt.Errorf("embedded pack %s is not present in the captured immutable source; rerun with a complete yolo build", name)
+			return nil, nil, fmt.Errorf("this yolo does not include the shipped pack %s. %s", name, embeddedSourceNextStep)
 		}
 		root := filepath.Join(string(filepath.Separator), "embedded", name)
 		pack, problems, err := packload.ReadSelectedPackFS(fsys, name, root, name, nil, nil)
 		if err != nil || len(problems) != 0 || pack == nil || pack.Decl == nil {
-			return nil, nil, fmt.Errorf("read embedded pack %s from the captured source: %v %v; rerun with a complete yolo build", name, err, problems)
+			return nil, nil, fmt.Errorf("yolo could not read the shipped pack %s: %v %v. %s", name, err, problems, embeddedSourceNextStep)
 		}
 		addProfilePackCLIs(clis, pack)
 	}
 
 	entries, problems := lowerReadablePackEntriesFromEmbeddedNames(ctx.rawUser, ctx.userOrigins, ctx.embeddedNames)
 	if len(problems) != 0 {
-		return nil, nil, fmt.Errorf("read planned configured pack entries: %v; repair config.packs before validating profile names", problems)
+		return nil, nil, fmt.Errorf("yolo could not read your packs list to check profile names: %v. Fix the packs list, then run the command again.", problems)
 	}
 	entries = appendImplicitPacks(entries)
 	resolved := make(map[string]*packload.Pack, len(ctx.packs))
@@ -64,14 +64,14 @@ func explicitEditProfileNamespaces(ctx *editValidationContext) (map[string]bool,
 					// aside, as validateProfile does when UseProfileCLINames cannot answer.
 					return nil, nil, err
 				}
-				return nil, nil, fmt.Errorf("resolve configured pack %s for profile namespace: %w; repair the pack source and retry", entry.Name, err)
+				return nil, nil, fmt.Errorf("yolo could not find the pack %s to check profile names: %w. Fix the pack source, then run the command again.", entry.Name, err)
 			}
 			packRead, problems, err := packload.ReadSelectedPackPath(root, entry.Name, entry.Only, entry.Exclude, entry.IsLocal())
 			if err != nil {
-				return nil, nil, fmt.Errorf("read configured pack %s for profile namespace: %w; repair the pack source and retry", entry.Name, err)
+				return nil, nil, fmt.Errorf("yolo could not read the pack %s to check profile names: %w. Fix the pack source, then run the command again.", entry.Name, err)
 			}
 			if len(problems) != 0 || packRead == nil || packRead.Decl == nil {
-				return nil, nil, fmt.Errorf("read configured pack %s for profile namespace: declaration problems %v; repair the pack source and retry", entry.Name, problems)
+				return nil, nil, fmt.Errorf("yolo could not read the pack %s to check profile names: %v. Fix the pack source, then run the command again.", entry.Name, problems)
 			}
 			pack = packRead
 			resolved[entry.Name] = pack

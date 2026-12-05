@@ -28,7 +28,7 @@ func TestAUserScopeOnlyWorkspaceValueSaysItRefusesTheLaunch(t *testing.T) {
 		errs, _ := ValidateConfig(decode(t, body), ws, nil)
 		var found string
 		for _, e := range errs {
-			if strings.HasPrefix(e, "config."+key+": user-scope only") {
+			if strings.HasPrefix(e, "config."+key+": only your own config can set this") {
 				found = e
 			}
 		}
@@ -36,7 +36,7 @@ func TestAUserScopeOnlyWorkspaceValueSaysItRefusesTheLaunch(t *testing.T) {
 			t.Errorf("%s: no user-scope refusal in %v", key, errs)
 			continue
 		}
-		if strings.Contains(found, "no effect") || !strings.Contains(found, "refuses the launch") {
+		if strings.Contains(found, "no effect") || !strings.Contains(found, "yolo refuses it") {
 			t.Errorf("%s: the refusal does not say the workspace value refuses the launch: %q", key, found)
 		}
 	}

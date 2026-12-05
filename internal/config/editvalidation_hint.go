@@ -15,7 +15,7 @@ func renamedKeyHint(parts []string) string {
 	if replacement == "" {
 		return ""
 	}
-	return fmt.Sprintf("; %s was renamed, so use %s instead", strings.Join(parts, "."), replacement)
+	return fmt.Sprintf(" %s was renamed. Use %s instead.", strings.Join(parts, "."), replacement)
 }
 
 // renamedKeyReplacement names what replaced the legacy key at parts, or "". An exact descriptor

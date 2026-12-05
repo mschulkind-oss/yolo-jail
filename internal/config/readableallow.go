@@ -281,7 +281,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		}
 		if isReadableTableOff(value) {
 			if broker, exists := brokers[name]; exists && broker.Ambiguous {
-				return plan, fmt.Errorf("allow.%s has ambiguous unselected broker declarations", name)
+				return plan, fmt.Errorf("allow.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`.", name, name)
 			}
 			if _, broker := brokers[name]; !broker {
 				if _, pack := settings[name]; !pack {
@@ -297,7 +297,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		}
 		policy, isBroker := brokers[name]
 		if isBroker && policy.Ambiguous {
-			return plan, fmt.Errorf("allow.%s has ambiguous unselected broker declarations; remove the collision or declare a selected source", name)
+			return plan, fmt.Errorf("allow.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`.", name, name)
 		}
 		if isBroker {
 			if index := readableBrokerIndex(plan.Sources, name); index >= 0 {
@@ -310,7 +310,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 				case "always", "on_request", "never":
 					if name == policy.Pack {
 						if _, found, _ := readableSettingByKey(settings[policy.Pack], key); found {
-							return plan, fmt.Errorf("allow.%s.%s ambiguously names both an allowance field and a pack setting", name, key)
+							return plan, fmt.Errorf("allow.%s.%s means two different things, because an allowance and a pack setting both use that name. Report this to the pack's author.", name, key)
 						}
 					}
 					values, e := readableStringList(value, "allow."+name+"."+key)
@@ -351,7 +351,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 					// (RC-D54), read by BrokeredSets and judged by the same validator.
 					if name == policy.Pack {
 						if _, found, _ := readableSettingByKey(settings[policy.Pack], key); found {
-							return plan, fmt.Errorf("allow.%s.%s ambiguously names both the broker's permission sets and a pack setting", name, key)
+							return plan, fmt.Errorf("allow.%s.%s means two different things, because a permission set and a pack setting both use that name. Report this to the pack's author.", name, key)
 						}
 					}
 					if _, problems := brokeredSetsValue("allow."+name+"."+key, value); len(problems) > 0 {
@@ -364,7 +364,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 						setting, found, ambiguous = readableSettingByKey(settings[policy.Pack], key)
 					}
 					if ambiguous {
-						return plan, fmt.Errorf("allow.%s.%s has ambiguous setting declarations for pack %q", name, key, policy.Pack)
+						return plan, fmt.Errorf("allow.%s.%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author.", name, key, policy.Pack)
 					}
 					if !found {
 						return plan, fmt.Errorf("allow.%s.%s is not declared; declared broker capabilities are %s and pack settings are %s", name, key,
@@ -401,7 +401,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 			if grantPack && (key == string(LoopholeCeilingAlways) || key == string(LoopholeCeilingOnRequest)) {
 				// The pack's grant ceiling, read by ResolveLoopholeGrants below.
 				if _, found, _ := readableSettingByKey(declaredSettings, key); found {
-					return plan, fmt.Errorf("allow.%s.%s ambiguously names both the grant ceiling and a pack setting", name, key)
+					return plan, fmt.Errorf("allow.%s.%s means two different things, because the allowance list and a pack setting both use that name. Report this to the pack's author.", name, key)
 				}
 				continue
 			}
@@ -410,7 +410,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 				// every project asks for that writes no request of its own, read by
 				// withUserSourcedRequests. It asks only where the ceiling lets a project ask.
 				if _, found, _ := readableSettingByKey(declaredSettings, key); found {
-					return plan, fmt.Errorf("allow.%s.%s ambiguously names both a grant kind and a pack setting", name, key)
+					return plan, fmt.Errorf("allow.%s.%s means two different things, because a grant kind and a pack setting both use that name. Report this to the pack's author.", name, key)
 				}
 				if err := userSourcedRequestError(name, g, readableValue(table, key), readableValue(table, string(LoopholeCeilingOnRequest))); err != nil {
 					return plan, err
@@ -421,7 +421,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 				// The pack's off switch (docs/reference/config/rulings.md LC-D3), read by
 				// loopholes.LaunchBlock, never a setting its loophole is handed.
 				if _, found, _ := readableSettingByKey(declaredSettings, key); found {
-					return plan, fmt.Errorf("allow.%s.%s ambiguously names both the off switch and a pack setting", name, key)
+					return plan, fmt.Errorf("allow.%s.%s means two different things, because the off switch and a pack setting both use that name. Report this to the pack's author.", name, key)
 				}
 				if _, isBool := readableValue(table, key).(bool); !isBool {
 					return plan, fmt.Errorf("allow.%s.%s: expected true or false", name, key)
@@ -430,7 +430,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 			}
 			setting, found, ambiguous := readableSettingByKey(declaredSettings, key)
 			if ambiguous {
-				return plan, fmt.Errorf("allow.%s.%s has ambiguous setting declarations for pack %q", name, key, name)
+				return plan, fmt.Errorf("allow.%s.%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author.", name, key, name)
 			}
 			if !found {
 				return plan, fmt.Errorf("allow.%s.%s is not declared; declared pack settings are %s", name, key, strings.Join(readableSettingNames(declaredSettings), ", "))
@@ -471,7 +471,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		value := readableValue(requests, name)
 		if isReadableTableOff(value) {
 			if broker, exists := brokers[name]; exists && broker.Ambiguous {
-				return plan, fmt.Errorf("requests.%s has ambiguous unselected broker declarations", name)
+				return plan, fmt.Errorf("requests.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`.", name, name)
 			}
 			if _, broker := brokers[name]; !broker {
 				if _, pack := settings[name]; !pack {
@@ -487,7 +487,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		}
 		policy, isBroker := brokers[name]
 		if isBroker && policy.Ambiguous {
-			return plan, fmt.Errorf("requests.%s has ambiguous unselected broker declarations; remove the collision or declare a selected source", name)
+			return plan, fmt.Errorf("requests.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`.", name, name)
 		}
 		if isBroker {
 			if index := readableBrokerIndex(plan.Sources, name); index >= 0 {
@@ -506,7 +506,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 					// read by loopholes.LaunchBlock for this workspace's launches; it only keeps
 					// something off, so it widens nothing a project may not narrow.
 					if _, found, _ := readableSettingByKey(declaredSettings, key); found {
-						return plan, fmt.Errorf("requests.%s.%s ambiguously names both the off switch and a pack setting", name, key)
+						return plan, fmt.Errorf("requests.%s.%s means two different things, because the off switch and a pack setting both use that name. Report this to the pack's author.", name, key)
 					}
 					if _, isBool := readableValue(table, key).(bool); !isBool {
 						return plan, fmt.Errorf("requests.%s.%s: expected true or false; write `off = true` to keep %s's loophole off for this workspace, or delete the line to let it run", name, key, name)
@@ -517,14 +517,14 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 					if _, kind := loopholeGrantByKind(grants.Grants, key); kind {
 						// A grant kind, read by ResolveLoopholeGrants below.
 						if _, found, _ := readableSettingByKey(declaredSettings, key); found {
-							return plan, fmt.Errorf("requests.%s.%s ambiguously names both a grant kind and a pack setting", name, key)
+							return plan, fmt.Errorf("requests.%s.%s means two different things, because a grant kind and a pack setting both use that name. Report this to the pack's author.", name, key)
 						}
 						continue
 					}
 				}
 				setting, found, ambiguous := readableSettingByKey(declaredSettings, key)
 				if ambiguous {
-					return plan, fmt.Errorf("requests.%s.%s has ambiguous setting declarations for pack %q", name, key, name)
+					return plan, fmt.Errorf("requests.%s.%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author.", name, key, name)
 				}
 				if !found && grantPack {
 					return plan, fmt.Errorf("requests.%s.%s is not declared; declared grant kinds are %s and pack settings are %s", name, key,
@@ -534,7 +534,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 					return plan, fmt.Errorf("requests.%s.%s is not declared; declared pack settings are %s", name, key, strings.Join(readableSettingNames(declaredSettings), ", "))
 				}
 				if setting.Scope == loopholedecl.SettingScopeUser {
-					return plan, fmt.Errorf("requests.%s.%s is user-scope only; move it to allow.%s.%s", name, key, name, key)
+					return plan, fmt.Errorf("requests.%s.%s is a setting only your own config can hold. Set it with `yolo config set allow.%s.%s <value> --user`.", name, key, name, key)
 				}
 				value := readableValue(table, key)
 				normalized, settingErr := readableSettingValue(value, setting)
@@ -602,15 +602,15 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 			shape, known := readableRequestShape(policy, key)
 			setting, settingFound, settingAmbiguous := readableSettingByKey(settings[policy.Pack], key)
 			if name == policy.Pack && known && settingFound {
-				return plan, fmt.Errorf("%s ambiguously names both a broker capability and a pack setting", path)
+				return plan, fmt.Errorf("%s means two different things, because a broker capability and a pack setting both use that name. Report this to the pack's author.", path)
 			}
 			if name == policy.Pack && !known {
 				if settingAmbiguous {
-					return plan, fmt.Errorf("%s has ambiguous setting declarations for pack %q", path, policy.Pack)
+					return plan, fmt.Errorf("%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author.", path, policy.Pack)
 				}
 				if settingFound {
 					if setting.Scope == loopholedecl.SettingScopeUser {
-						return plan, fmt.Errorf("%s is user-scope only; move it to allow.%s.%s", path, name, key)
+						return plan, fmt.Errorf("%s is a setting only your own config can hold. Set it with `yolo config set allow.%s.%s <value> --user`.", path, name, key)
 					}
 					normalized, settingErr := readableSettingValue(value, setting)
 					if settingErr != nil {
@@ -665,7 +665,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 			}
 			status, reason := ReadableRequestGranted, ""
 			if slices.Contains(policy.PendingCapabilities, key) {
-				status, reason = ReadableRequestPending, "declared semantic action; H runtime delivery remains pending and use is not activated"
+				status, reason = ReadableRequestPending, "yolo does not act on this request yet."
 			}
 			plan.Requests = append(plan.Requests, ReadableRequestResult{Path: path, Files: cloneOrigins(input.WorkspaceOrigins[path]), Capability: key, Value: value, Status: status, Reason: reason})
 		}
@@ -1056,12 +1056,12 @@ func CompareReadableLegacyGrants(source string, legacy, canonical []brokerscope.
 	}
 	for _, grant := range legacy {
 		if !next[grant] {
-			projection.Differences = append(projection.Differences, fmt.Sprintf("legacy %s grant %q has no identical concrete canonical grant; report the migration difference rather than widen scope", source, grant.String()))
+			projection.Differences = append(projection.Differences, fmt.Sprintf("the old %s grant %q has no exact match in the new format, and converting it would widen what it allows. Keep the old file, which yolo still reads.", source, grant.String()))
 		}
 	}
 	for _, grant := range canonical {
 		if !old[grant] {
-			projection.Differences = append(projection.Differences, fmt.Sprintf("canonical %s grant %q changes legacy concrete scope; report the migration difference rather than write", source, grant.String()))
+			projection.Differences = append(projection.Differences, fmt.Sprintf("the converted %s grant %q would allow something different from the old config. Keep the old file, which yolo still reads.", source, grant.String()))
 		}
 	}
 	return projection
@@ -1077,26 +1077,26 @@ func ExpandReadableLegacyGrants(source string, raw []brokerscope.Grant, targets 
 		identity := target.RemoteHost + "/" + target.Repository
 		concrete[strings.ToLower(identity)] = true
 		if !brokerscope.ValidGrantRepo(identity) {
-			projection.Differences = appendReadableDifference(projection.Differences, fmt.Sprintf("legacy %s target %q cannot be serialized as a concrete grant; preserve its typed target/raw state and write nothing until the scope is representable", source, identity))
+			projection.Differences = appendReadableDifference(projection.Differences, fmt.Sprintf("the old %s target %q has no new spelling yet, so yolo wrote nothing for it. Keep the old file, which yolo still reads.", source, identity))
 		}
 	}
 	for _, grant := range raw {
 		if grant.Kind == brokerscope.KindRead && grant.Repo == brokerscope.AnyRepo {
 			projection.ScopeFreeRead = true
 			if len(targets) == 0 {
-				projection.Differences = append(projection.Differences, fmt.Sprintf("legacy %s read * permits allowlisted scope-free reads without any repository; concrete scope is empty and the new read-capability metadata has no classifier/approval delivery yet, so L must preserve raw state and write nothing", source))
+				projection.Differences = append(projection.Differences, fmt.Sprintf("the old %s read * allows reads that name no repository, and the new format has no way to say that yet, so yolo wrote nothing for it. Keep the old file, which yolo still reads.", source))
 			}
 		}
 		if grant.Repo == brokerscope.AnyRepo {
 			if brokerscope.GrantTakesName(grant.Kind) {
-				projection.Differences = append(projection.Differences, fmt.Sprintf("legacy %s %s grant cannot use wildcard scope", source, grant.Kind))
+				projection.Differences = append(projection.Differences, fmt.Sprintf("the old %s %s grant cannot be written with a wildcard in the new format. Keep the old file, which yolo still reads.", source, grant.Kind))
 				continue
 			}
 			for _, target := range targets {
 				identity := target.RemoteHost + "/" + target.Repository
 				grant.Repo = identity
 				if !brokerscope.ValidGrant(grant) {
-					projection.Differences = appendReadableDifference(projection.Differences, fmt.Sprintf("legacy %s target %q cannot serialize grant %q; preserve typed target/raw state and write nothing", source, identity, grant.String()))
+					projection.Differences = appendReadableDifference(projection.Differences, fmt.Sprintf("the old %s target %q has no new spelling for the grant %q, so yolo wrote nothing for it. Keep the old file, which yolo still reads.", source, identity, grant.String()))
 					continue
 				}
 				projection.Concrete = appendReadableConcreteGrant(projection.Concrete, grant)
@@ -1104,7 +1104,7 @@ func ExpandReadableLegacyGrants(source string, raw []brokerscope.Grant, targets 
 			continue
 		}
 		if !brokerscope.ValidGrant(grant) || !concrete[strings.ToLower(grant.Repo)] {
-			projection.Differences = append(projection.Differences, fmt.Sprintf("legacy %s grant %q is outside or not representable within the concrete scope; preserve as migration difference", source, grant.String()))
+			projection.Differences = append(projection.Differences, fmt.Sprintf("the old %s grant %q has no new spelling within the repositories this project has. Keep the old file, which yolo still reads.", source, grant.String()))
 			continue
 		}
 		projection.Concrete = appendReadableConcreteGrant(projection.Concrete, grant)
@@ -1188,19 +1188,19 @@ func ProjectReadableLegacyPack(mapping ReadableLegacyPackMapping, values []Reada
 		projection.MachineOff = &off
 	}
 	if mapping.LegacyName == "" || mapping.PackHandle == "" {
-		projection.Differences = append(projection.Differences, "legacy pack identity has no explicit unambiguous readable mapping; preserve its settings as a migration difference")
+		projection.Differences = append(projection.Differences, "yolo cannot tell which pack these old settings belong to, so it did not convert them. Keep the old file, which yolo still reads.")
 		return projection
 	}
 	if !state.Selected || !effective {
 		if len(values) != 0 {
-			projection.Differences = append(projection.Differences, "legacy selection/default/machine-off state suppresses settings projection; do not activate a dormant service")
+			projection.Differences = append(projection.Differences, "converting these settings would turn on a service that is switched off in the old config, so yolo did not convert them. Keep the old file, which yolo still reads.")
 		}
 		return projection
 	}
 	for _, value := range values {
 		setting, found, ambiguous := readableSettingByKey(declarations, value.Key)
 		if ambiguous {
-			projection.Differences = append(projection.Differences, fmt.Sprintf("legacy setting %q has ambiguous declared owners under %q", value.Key, mapping.PackHandle))
+			projection.Differences = append(projection.Differences, fmt.Sprintf("the old setting %q could belong to more than one setting of the pack %q, so yolo did not convert it. Keep the old file, which yolo still reads.", value.Key, mapping.PackHandle))
 			continue
 		}
 		var normalized any
@@ -1209,27 +1209,27 @@ func ProjectReadableLegacyPack(mapping ReadableLegacyPackMapping, values []Reada
 			normalized, settingErr = readableSettingValue(value.Value, setting)
 		}
 		if !found || value.DeclaredScope != setting.Scope || settingErr != nil {
-			projection.Differences = append(projection.Differences, fmt.Sprintf("legacy setting %q has no exact declared type/scope projection under %q", value.Key, mapping.PackHandle))
+			projection.Differences = append(projection.Differences, fmt.Sprintf("the old setting %q has no matching setting in the pack %q, so yolo did not convert it. Keep the old file, which yolo still reads.", value.Key, mapping.PackHandle))
 			continue
 		}
 		switch value.OriginScope {
 		case "user":
 			if setting.Scope != loopholedecl.SettingScopeUser && setting.Scope != loopholedecl.SettingScopeWorkspace &&
 				setting.Scope != loopholedecl.SettingScopeRequest {
-				projection.Differences = append(projection.Differences, fmt.Sprintf("legacy user setting %q has no user-scope projection", value.Key))
+				projection.Differences = append(projection.Differences, fmt.Sprintf("the old setting %q has no new spelling in your user config yet, so yolo did not convert it. Keep the old file, which yolo still reads.", value.Key))
 				continue
 			}
 			projection.AllowSettings[value.Key] = normalized
 			projection.AllowOrigins[value.Key] = cloneOrigins(origins[value.Key])
 		case "workspace":
 			if setting.Scope == loopholedecl.SettingScopeUser {
-				projection.Differences = append(projection.Differences, fmt.Sprintf("legacy workspace setting %q is user-scope only", value.Key))
+				projection.Differences = append(projection.Differences, fmt.Sprintf("the old workspace setting %q can only be set in your own config, so yolo did not convert it. Remove it from the workspace file.", value.Key))
 				continue
 			}
 			projection.RequestSettings[value.Key] = normalized
 			projection.RequestOrigins[value.Key] = cloneOrigins(origins[value.Key])
 		default:
-			projection.Differences = append(projection.Differences, fmt.Sprintf("legacy setting %q has unknown authored scope %q", value.Key, value.OriginScope))
+			projection.Differences = append(projection.Differences, fmt.Sprintf("the old setting %q comes from an unknown place (%q), so yolo did not convert it. Keep the old file, which yolo still reads.", value.Key, value.OriginScope))
 		}
 	}
 	return projection
@@ -1707,10 +1707,10 @@ func validateReadableCallBrokerCeiling(source, field string, values []string, br
 			}
 		}
 		if !valid {
-			return nil, fmt.Errorf("allow.%s.%s[%d]: %q is not a declared call-broker table/cell ceiling", source, field, i, token)
+			return nil, fmt.Errorf("allow.%s.%s[%d]: %q is not a setting this call broker declares", source, field, i, token)
 		}
 		if seen[token] {
-			return nil, fmt.Errorf("allow.%s.%s[%d]: call-broker ceiling %q is listed twice", source, field, i, token)
+			return nil, fmt.Errorf("allow.%s.%s[%d]: %q is listed twice", source, field, i, token)
 		}
 		seen[token] = true
 		out = append(out, token)
@@ -1759,7 +1759,7 @@ func validateReadableCallBrokerRequests(source string, policy ReadableBrokerPoli
 				return fmt.Errorf("%s: not a declared call-broker cell", cellPath)
 			}
 			if !slices.Contains(cell.Tables, table) {
-				return fmt.Errorf("%s: table/cell pair is not declared by the call-broker cell", cellPath)
+				return fmt.Errorf("%s: this call broker does not declare this setting. Use a declared one, or remove this key.", cellPath)
 			}
 			value := readableValue(cells, name)
 			requested := false
@@ -1779,7 +1779,7 @@ func validateReadableCallBrokerRequests(source string, policy ReadableBrokerPoli
 			}
 			capability := table + "." + name
 			allowed := readableCallBrokerCeilingAllows(policy, table, name)
-			status, reason := ReadableRequestPending, "call-broker cell request is declaration metadata; runtime authority is not supplied here"
+			status, reason := ReadableRequestPending, "yolo does not act on this request yet."
 			if !allowed {
 				status, reason = ReadableRequestSkipped, outsideCeilingReason(source)
 			}

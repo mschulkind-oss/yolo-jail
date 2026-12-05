@@ -27,7 +27,7 @@ func TestSurfaceCollisionsRefusesATwoWriterDestination(t *testing.T) {
 		t.Errorf("the refusal must name the destination; got %q", got[0])
 	}
 	// It must offer both ways out, since yolo cannot know which the user wants.
-	for _, want := range []string{"Drop the host_files entry", "deselect the pack"} {
+	for _, want := range []string{"Remove the host_files entry", "remove that pack"} {
 		if !strings.Contains(got[0], want) {
 			t.Errorf("the refusal must name a remedy (%q); got %q", want, got[0])
 		}

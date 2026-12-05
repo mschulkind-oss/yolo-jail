@@ -20,13 +20,10 @@ func validateAgentProfilesRetired(config *jsonx.OrderedMap, errs, warns *[]strin
 	if _, present := config.Get("agent_profiles"); !present {
 		return
 	}
-	msg := "config.agent_profiles: RENAMED — this key is now `profile` (it was `use_profiles` " +
-		"in between), because the keys were always CLI names and core knows packs, not agents " +
-		"(docs/reference/providers.md#declaring-and-selecting-a-profile). Rename the key in place; " +
-		"the values are unchanged."
+	msg := "config.agent_profiles: yolo now calls this key `profile`. " +
+		"Rename the key in place. Its entries stay as they are."
 	if inJail() {
-		add(warns, msg+" (ignored here: this is the host-generated config snapshot, "+
-			"so rename the key in the HOST config.)")
+		add(warns, msg+inJailRenamedKeyNote)
 		return
 	}
 	add(errs, msg)
@@ -42,18 +39,14 @@ func validateUseProfilesRetired(config *jsonx.OrderedMap, errs, warns *[]string)
 	if !present {
 		return
 	}
-	msg := "config.use_profiles: RENAMED — this key is now `profile`, which mirrors -p/--profile: " +
-		"a string selects one profile for every agent (`-p <name>`), and an object selects per " +
-		"CLI name (`-p <cli>=<name>`), with \"*\" for every agent the object does not name " +
-		"(docs/reference/providers.md#declaring-and-selecting-a-profile)."
+	msg := "config.use_profiles: yolo now calls this key `profile`."
 	if sel, ok := ProfileSelectionOf(v); ok && !sel.IsZero() {
 		msg += " Your entries, respelled: " + ProfileKeySpelling(sel)
 	} else {
-		msg += " Rename the key in place; an object's entries are unchanged."
+		msg += " Rename the key in place. Its entries stay as they are."
 	}
 	if inJail() {
-		add(warns, msg+" (ignored here: this is the host-generated config snapshot, "+
-			"so rename the key in the HOST config.)")
+		add(warns, msg+inJailRenamedKeyNote)
 		return
 	}
 	add(errs, msg)
@@ -267,8 +260,8 @@ func unknownProfileCLIMessage(key string, installed []string) string {
 	if len(installed) > 0 {
 		have = strings.Join(installed, ", ")
 	}
-	return fmt.Sprintf("no pack installs a CLI named %q (installed: %s) — a `profile` "+
-		"key selects a profile by the binary a pack installs, not by pack or agent name "+
-		"(\"*\" is the one key that names no CLI: every agent the object does not name)",
+	return fmt.Sprintf("no pack installs a program named %q (installed: %s). "+
+		"Name the program a pack installs, such as \"claude\", not the pack. "+
+		"Use \"*\" for every agent the table does not name.",
 		key, have)
 }

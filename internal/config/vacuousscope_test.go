@@ -59,9 +59,9 @@ func vacuousScopeBlock(lines []string, label string) string {
 	var out []string
 	in := false
 	for _, line := range lines {
-		if strings.HasPrefix(line, label+" repository scope") {
+		if strings.HasPrefix(line, label+" repositories the agent may use") {
 			in = true
-		} else if !strings.HasPrefix(line, " ") && strings.Contains(line, " repository scope") {
+		} else if !strings.HasPrefix(line, " ") && strings.Contains(line, " the agent may ") {
 			in = false
 		}
 		if in {

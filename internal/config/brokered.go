@@ -270,16 +270,15 @@ func userGrantsValue(source, path string, v any) ([]brokerscope.Grant, []string)
 		switch {
 		case kv != readGrantKind:
 			problems = append(problems, entryPath+"."+brokeredGrantKindKey+": "+pyReprValue(kv)+" is not a grant "+
-				"the user config holds: it holds only {\"kind\": \"read\", \"repo\": \"*\"}, read access for "+
-				"every workspace to its own approved remotes. Any other grant names its repository in the "+
-				"workspace config of the project that holds it, "+WorkspaceConfigName+", or "+
-				WorkspaceLocalConfigName+" beside it, and the user config allows its kind in `"+
+				"the user config can hold. It holds only {\"kind\": \"read\", \"repo\": \"*\"}, read access for "+
+				"every workspace to its own remotes. Any other grant belongs in the config of the project that needs it, "+
+				WorkspaceConfigName+" or "+WorkspaceLocalConfigName+" beside it, and your user config allows its kind in `"+
 				brokeredGrantKindsPath(source)+"`. Move it there, or remove it.")
 		case rv != brokerscope.AnyRepo:
 			problems = append(problems, entryPath+"."+brokeredGrantRepoKey+": a read grant in the user config "+
 				"names \"*\", meaning each workspace's own approved remotes (got "+pyReprValue(rv)+"). To "+
 				"grant read on chosen repositories only, add \"read\" to `"+brokeredGrantKindsPath(source)+
-				"` here and name the grant in each project's workspace config instead.")
+				"` here and name the grant in each project's config instead.")
 		case hasBranch:
 			problems = append(problems, entryPath+"."+brokeredGrantBranchKey+": a read grant names no branch. "+
 				"Remove this key.")
@@ -352,10 +351,10 @@ func userGrantsOf(user *jsonx.OrderedMap, source string) []brokerscope.Grant {
 // (BB-D108, BB-D109): the user-config read grant for every workspace, and `yolo config apply`.
 // It names the source's key, never a loophole or tool name core would have to know.
 func BrokerGrantAdvice(source string) string {
-	return "To let every workspace read its own approved remotes through it, add {\"kind\": \"read\", " +
+	return "To let every workspace read its own remotes, add {\"kind\": \"read\", " +
 		"\"repo\": \"*\"} to the list at `" + brokeredGrantsPath(source) + "` in your user config, " +
 		paths.UserConfigDisplayPath() + " (written \"brokered\": {\"" + source + "\": {\"grants\": [{\"kind\": " +
-		"\"read\", \"repo\": \"*\"}]}} where it has no `brokered` key), then run `yolo config apply` on " +
+		"\"read\", \"repo\": \"*\"}]}} where it has no `brokered` key). Then run `yolo config apply` on " +
 		"the host, in the workspace, and approve the grant there."
 }
 
@@ -382,15 +381,12 @@ func brokerReadGrantAdvice(source, readCapability string) string {
 	path, toml := UserConfigFile()
 	allow := "`" + BrokerReadAllowCommand(source, readCapability) + "`"
 	if !toml {
-		return "To let every workspace read its own approved remotes through it, convert your user config, " +
-			path + ", to TOML with `yolo config migrate` on the host, then run " + allow + " there (it adds " +
-			pyReprValue(readCapability) + " to `allow." + source + ".always` in the converted file), then " +
-			"approve the workspace change it offers, or run `yolo config apply` on the host, in the workspace."
+		return "To let every workspace read its own remotes, convert your user config, " +
+			path + ", to TOML with `yolo config migrate` on the host. Then run " + allow + " there and " +
+			"approve the change it offers, or run `yolo config apply` on the host, in the workspace."
 	}
-	return "To let every workspace read its own approved remotes through it, run " + allow + " on the host " +
-		"(it adds " + pyReprValue(readCapability) + " to `allow." + source + ".always` in your user config, " +
-		path + ", or the file of it that already holds [allow]), then approve the workspace change it " +
-		"offers, or run `yolo config apply` on the host, in the workspace."
+	return "To let every workspace read its own remotes, run " + allow + " on the host. " +
+		"Then approve the change it offers, or run `yolo config apply` on the host, in the workspace."
 }
 
 // BrokerReadAllowCommand is the command the read-grant advice names: the user-ceiling verb that
@@ -406,13 +402,12 @@ func BrokerReadAllowCommand(source, readCapability string) string {
 // `brokered.read_capability`), which the grant advice names to a TOML user as
 // `yolo allow <source> <readCapability>` (brokerReadGrantAdvice).
 func BrokerNoReadRefusal(source, readCapability, repo string, live bool) string {
-	next := " This jail's running broker takes the grant at its next call."
+	next := " The next call from this jail picks it up."
 	if !live {
-		next = " This jail's broker cannot take a new grant while it runs, so restart the jail afterwards " +
-			"and approve the grant at the launch's config-change gate."
+		next = " This jail cannot pick up a new grant while it runs, so restart the jail afterwards " +
+			"and approve the change when the launch asks."
 	}
-	return "this workspace holds no read grant on " + repo + ", so nothing ran: the " + source + " broker runs " +
-		"whenever its pack is selected, but grants nothing until a grant in config does. " +
+	return "Nothing ran, because this workspace holds no read grant on " + repo + ". " +
 		brokerReadGrantAdvice(source, readCapability) + next
 }
 
@@ -905,8 +900,8 @@ func validateBrokered(config *jsonx.OrderedMap, workspace string, resolver Looph
 }
 
 // inJailSuffix is the retired-key convention's in-jail ending (validateAgentsRetired).
-const inJailSuffix = " (ignored here: this is the host-generated config snapshot, so remove the " +
-	"key from the HOST config.)"
+const inJailSuffix = " (Only a warning here, inside the jail, because this jail reads a copy of your config. " +
+	"Remove the key from your config on the host.)"
 
 // validateBrokeredRetired refuses `brokered.<source>.workspaces`, the user-scope form that
 // shipped in 0.11.1, at every scope (WW-D2, WW-D21). The key alone triggers it, whatever its
@@ -1180,16 +1175,15 @@ func validateBrokeredUserScope(errs, warns *[]string, edit ...*editValidationCon
 			refuse(u)
 		}
 		if rv, has := src.Get(brokeredReposKey); has && rv != nil {
-			refuse(path + "." + brokeredReposKey + ": not in the user config — a list here, with no " +
-				"workspace to key it, would widen every workspace's repository scope. Put each " +
-				"repository in the workspace config of the project that needs it, " +
+			refuse(path + "." + brokeredReposKey + ": your user config cannot hold a repository list, because it would apply to every " +
+				"workspace. Put each repository in the config of the project that needs it, " +
 				WorkspaceConfigName + ", or " + WorkspaceLocalConfigName + " beside it for what the " +
 				"project should not commit, and approve it at that project's next launch. Then " +
 				"remove this key from " + paths.UserConfigDisplayPath() + ".")
 		}
 		if roots, has := src.Get(brokeredRootsKey); has && roots != nil {
-			refuse(path + "." + brokeredRootsKey + ": workspace scope only — declared roots constrain this " +
-				"project's selected call broker. Move the key to " + WorkspaceConfigName + " or " +
+			refuse(path + "." + brokeredRootsKey + ": only a project's own config can set this, because declared roots limit what this " +
+				"project's selected pack may reach. Move the key to " + WorkspaceConfigName + " or " +
 				WorkspaceLocalConfigName + " beside the project, then remove it from " + paths.UserConfigDisplayPath() + ".")
 		}
 		if setsV, has := src.Get(brokeredSetsKey); has && setsV != nil {
@@ -1336,7 +1330,7 @@ func brokeredGrantProblemsWithUser(v any, resolver LoopholeResolver, user *jsonx
 				errs = append(errs, entryPath+"."+brokeredGrantRepoKey+": "+pyReprValue(rv)+" is not a "+
 					"repository identity: the host and path a remote reduces to, such as \"github.com/o/r\" "+
 					"(the host in lower case with a dot or a port, then the path with no `.git`, scheme or "+
-					"user), or \"*\" for every repository of the scope")
+					"user), or \"*\" for every repository the workspace uses")
 				continue
 			}
 			if sourceKnown && !inList(kinds, kind) {
@@ -1448,10 +1442,9 @@ func remoteURLSourceReposProblems(v any, resolver LoopholeResolver) []string {
 			continue
 		}
 		if rv, has := src.Get(brokeredReposKey); has && rv != nil {
-			out = append(out, "config."+brokeredReposPath(name)+": not taken — this source's scope is "+
-				"every remote of the workspace, on any host, as its URL, so there is nothing to list "+
-				"here. Add a remote with `git remote add <name> <url>`, and the next launch's "+
-				"config-change gate asks about it; then remove this key.")
+			out = append(out, "config."+brokeredReposPath(name)+": this list does nothing, because "+
+				"this source already covers every remote of the workspace, on any host. Add a remote with "+
+				"`git remote add <name> <url>` instead, and the next launch asks you to approve it. Then remove this key.")
 		}
 	}
 	return out
@@ -1483,15 +1476,13 @@ func brokeredShapeProblems(v any) []string {
 		}
 		reportUnknownKeysTo(&out, src, knownBrokeredSourceKeys, srcPath)
 		if _, has := src.Get(brokeredSetsKey); has {
-			out = append(out, srcPath+"."+brokeredSetsKey+": user scope only — a set decides what a "+
-				"write grant hands over, and this workspace is the agent's to edit, so a workspace may "+
-				"not name one (BB-P9). Put it in the user config, "+paths.UserConfigDisplayPath()+", and remove "+
+			out = append(out, srcPath+"."+brokeredSetsKey+": only your own config can set this, because an agent can edit "+
+				"this workspace's files. Put it in your user config, "+paths.UserConfigDisplayPath()+", and remove "+
 				"this key.")
 		}
 		if _, has := src.Get(brokeredGrantKindsKey); has {
-			out = append(out, srcPath+"."+brokeredGrantKindsKey+": user scope only — it lists the kinds of "+
-				"grant a workspace may hold, and this workspace is the agent's to edit, so it may not "+
-				"allow itself one (BB-D96). Put it in the user config, "+paths.UserConfigDisplayPath()+", and "+
+			out = append(out, srcPath+"."+brokeredGrantKindsKey+": only your own config can set this, because an agent can edit "+
+				"this workspace's files. Put it in your user config, "+paths.UserConfigDisplayPath()+", and "+
 				"remove this key.")
 		}
 		rootsValue, rootsPresent := src.Get(brokeredRootsKey)
@@ -1587,10 +1578,9 @@ func brokeredOutsideProblems(n *srcNode) []string {
 		if len(w.documentSteps) > 0 && w.documentSteps[0].Key == "call_roots" {
 			key = "call_roots"
 		}
-		out = append(out, w.String()+": config."+key+": written in a file outside this "+
-			"workspace, reached through "+how+". A `brokered` key is read only from this workspace's own "+
-			"config files, so an include or a link cannot point its repository scope at another "+
-			"project's list. Move the key into "+WorkspaceConfigName+" or "+WorkspaceLocalConfigName+
+		out = append(out, w.String()+": config."+key+" is in a file outside this "+
+			"workspace (reached through "+how+"), so yolo ignores it. Move the key into "+
+			WorkspaceConfigName+" or "+WorkspaceLocalConfigName+
 			", or make the link a relative one that stays inside the workspace.")
 	}
 	return out
@@ -1664,11 +1654,9 @@ func UnbrokeredSourceWarnings(merged *jsonx.OrderedMap, resolver LoopholeResolve
 		if sv, _ := sources.Get(name); sv == nil || brokers[name] {
 			continue
 		}
-		out = append(out, "config."+brokeredKey+"."+name+": no loophole a selected pack ships brokers "+
-			"the source "+pyReprValue(name)+", so this entry does nothing here (selected sources here: "+
-			names+"). Check the spelling against a selected loophole manifest's `brokered.source` or "+
-			"`call_broker.source`; select its pack with `yolo pack add <name>`, or do nothing if no selected "+
-			"pack should provide it.")
+		out = append(out, "config."+brokeredKey+"."+name+": no selected pack provides the source "+
+			pyReprValue(name)+", so this entry does nothing here (selected here: "+
+			names+"). Check the spelling, or select the pack that provides it with `yolo pack add <name>`.")
 	}
 	return out
 }
@@ -1708,16 +1696,13 @@ func UngrantedBrokerNotes(resolver LoopholeResolver, workspace string) []string 
 			continue
 		}
 		if workspace != "" && brokerscope.HoldsRead(CarriedBrokerGrants(workspace, source)) {
-			out = append(out, "loophole "+name+" is selected, and your user config holds no read grant for the "+
-				pyReprValue(source)+" source: here it runs on the read grant this workspace's approval record "+
-				"carries from an older yolo's switch, and it refuses every call from a workspace that holds "+
-				"none. "+BrokerGrantAdviceFor(*info.Brokered))
+			out = append(out, name+" is selected, and your user config gives the "+pyReprValue(source)+
+				" source no read access. It has read access here only because an older yolo turned it on for this "+
+				"workspace, and it refuses every call from a workspace without that. "+BrokerGrantAdviceFor(*info.Brokered))
 			continue
 		}
-		out = append(out, "loophole "+name+" is selected and grants nothing: your user config holds no read "+
-			"grant for the "+pyReprValue(source)+" source, so it refuses every call from this workspace, and "+
-			"its config-change prompt asks nothing about it (beyond showing, once, the removal of a read grant "+
-			"it approved earlier). "+BrokerGrantAdviceFor(*info.Brokered))
+		out = append(out, name+" is selected, but your user config gives the "+pyReprValue(source)+
+			" source no read access, so it refuses every call from this workspace. "+BrokerGrantAdviceFor(*info.Brokered))
 	}
 	return out
 }

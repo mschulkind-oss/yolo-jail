@@ -270,7 +270,7 @@ func TestResolveEditTargetUsesAuthoredFilesBehindAssembledSnapshot(t *testing.T)
 	if err != nil || userTarget.LogicalPath != user || userTarget.Role != ExplicitEditUser {
 		t.Fatalf("authored User target = (%#v, %v), want %s/User", userTarget, err, user)
 	}
-	if _, err := ResolveEditTarget(workspace, cpus, EditTargetChoice{Kind: EditTargetFile, File: WorkspaceAssembledConfigPath(workspace, "podman-self")}); err == nil || !strings.Contains(err.Error(), "not consumed") {
+	if _, err := ResolveEditTarget(workspace, cpus, EditTargetChoice{Kind: EditTargetFile, File: WorkspaceAssembledConfigPath(workspace, "podman-self")}); err == nil || !strings.Contains(err.Error(), "yolo does not read") {
 		t.Fatalf("delivered assembled copy was accepted as a named writable file: %v", err)
 	}
 	if err := os.Remove(project); err != nil {

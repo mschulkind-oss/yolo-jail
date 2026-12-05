@@ -331,7 +331,7 @@ func TestReadableSchemaMatchesWorkspaceProviderScopeAndSelectionReaders(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			errs := providerScopeErrors(t, tc.body, `{}`)
-			routed := strings.Contains(strings.Join(errs, "\n"), "user-scope only")
+			routed := strings.Contains(strings.Join(errs, "\n"), "only your own config can set this")
 			if routed != tc.refused {
 				t.Fatalf("ValidateConfig scope refusal = %v for %s; errors: %v", routed, tc.name, errs)
 			}

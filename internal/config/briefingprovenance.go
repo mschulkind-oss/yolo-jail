@@ -57,6 +57,6 @@ func validateBriefingProvenance(config *jsonx.OrderedMap, errs *[]string) {
 		return
 	}
 	if _, ok := v.(bool); !ok {
-		add(errs, "config."+briefingProvenanceKey+": expected a boolean (got "+pyReprValue(v)+")")
+		add(errs, "config."+briefingProvenanceKey+": expected true or false (got "+pyReprValue(v)+")")
 	}
 }

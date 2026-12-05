@@ -116,7 +116,7 @@ func TestValidateAgentUpdatesWorkspaceScopeErrors(t *testing.T) {
 	// The path is named, so the user knows WHERE to move it — asserted through
 	// paths.UserConfigDisplayPath() rather than against a literal, because the test home is a
 	// temp dir.
-	for _, want := range []string{"user-scope only", paths.UserConfigDisplayPath()} {
+	for _, want := range []string{"only your own config can set this", paths.UserConfigDisplayPath()} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("errors = %v, want one containing %q", errs, want)
 		}

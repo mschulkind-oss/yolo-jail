@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
-	"github.com/mschulkind-oss/yolo-jail/internal/pytext"
 )
 
 // MiseStoreKey is the user-scope-only config key selecting the jail's shared
@@ -88,23 +87,23 @@ func LoadMiseStore(warn Warn) (MiseStoreSetting, error) {
 func ValidateMiseStoreValue(v any, workspace string, checkFS bool) (string, error) {
 	raw, ok := asStr(v)
 	if !ok {
-		return "", fmt.Errorf("config.%s: expected a non-empty absolute host directory path string; "+
-			"run `yolo config unset --user %s` to use the default", MiseStoreKey, MiseStoreKey)
+		return "", fmt.Errorf("config.%s: expected a non-empty absolute folder path on the host, as a string. "+
+			"To use the default, run `yolo config unset --user %s`.", MiseStoreKey, MiseStoreKey)
 	}
 	if strings.TrimSpace(raw) == "" {
-		return "", fmt.Errorf("config.%s: must not be empty; "+
-			"run `yolo config unset --user %s` to use the default", MiseStoreKey, MiseStoreKey)
+		return "", fmt.Errorf("config.%s: must not be empty. "+
+			"To use the default, run `yolo config unset --user %s`.", MiseStoreKey, MiseStoreKey)
 	}
 	cleaned := filepath.Clean(expandUser(raw))
 	if !filepath.IsAbs(cleaned) {
-		return "", fmt.Errorf("config.%s: must be an absolute host path (got %s); '~' is expanded — "+
-			"set an absolute path with `yolo config set --user %s /path/to/dir` or run "+
-			"`yolo config unset --user %s`", MiseStoreKey, pytext.Repr(raw), MiseStoreKey, MiseStoreKey)
+		return "", fmt.Errorf("config.%s: must be an absolute host path (got %s). yolo expands a leading ~ first. "+
+			"Set an absolute path with `yolo config set --user %s /path/to/dir`, or run "+
+			"`yolo config unset --user %s`.", MiseStoreKey, quoteValue(raw), MiseStoreKey, MiseStoreKey)
 	}
 	if strings.ContainsRune(cleaned, ':') {
-		return "", fmt.Errorf("config.%s: path must not contain ':' (%s) — podman parses ':' as a "+
-			"mount option separator; choose a path without ':' or run `yolo config unset --user %s`",
-			MiseStoreKey, pytext.Repr(cleaned), MiseStoreKey)
+		return "", fmt.Errorf("config.%s: the path must not contain ':' (%s), because podman reads ':' as a "+
+			"mount option separator. Choose a path without ':', or run `yolo config unset --user %s`.",
+			MiseStoreKey, quoteValue(cleaned), MiseStoreKey)
 	}
 
 	resolved := cleaned
@@ -113,21 +112,21 @@ func ValidateMiseStoreValue(v any, workspace string, checkFS bool) (string, erro
 		resolved, err = filepath.EvalSymlinks(cleaned)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				return "", fmt.Errorf("config.%s: target directory %s does not exist (or is a dangling symlink) — "+
-					"mount the target volume and create the directory (`mkdir -p %s`), or run "+
-					"`yolo config unset --user %s`", MiseStoreKey, cleaned, cleaned, MiseStoreKey)
+				return "", fmt.Errorf("config.%s: the folder %s does not exist (or is a link to nothing). "+
+					"Mount its volume and create it (`mkdir -p %s`), or run "+
+					"`yolo config unset --user %s`.", MiseStoreKey, cleaned, cleaned, MiseStoreKey)
 			}
-			return "", fmt.Errorf("config.%s: cannot resolve %s: %w — fix the path or run "+
-				"`yolo config unset --user %s`", MiseStoreKey, cleaned, err, MiseStoreKey)
+			return "", fmt.Errorf("config.%s: yolo cannot resolve %s: %w. Fix the path, or run "+
+				"`yolo config unset --user %s`.", MiseStoreKey, cleaned, err, MiseStoreKey)
 		}
 		fi, err := os.Stat(resolved)
 		if err != nil {
-			return "", fmt.Errorf("config.%s: cannot stat %s: %w — fix the path or run "+
-				"`yolo config unset --user %s`", MiseStoreKey, resolved, err, MiseStoreKey)
+			return "", fmt.Errorf("config.%s: yolo cannot read %s: %w. Fix the path, or run "+
+				"`yolo config unset --user %s`.", MiseStoreKey, resolved, err, MiseStoreKey)
 		}
 		if !fi.IsDir() {
-			return "", fmt.Errorf("config.%s: target %s is not a directory — point %s at an existing "+
-				"directory or run `yolo config unset --user %s`", MiseStoreKey, resolved, MiseStoreKey, MiseStoreKey)
+			return "", fmt.Errorf("config.%s: %s is not a directory. Point %s at an existing "+
+				"folder, or run `yolo config unset --user %s`.", MiseStoreKey, resolved, MiseStoreKey, MiseStoreKey)
 		}
 		resolved = filepath.Clean(resolved)
 	}
@@ -146,24 +145,24 @@ func CheckMiseStoreBoundaries(resolved, workspace string) error {
 	if b := paths.WritableSourceScopeBreach(resolved); b != nil {
 		globalMise := resolveOrCleanPath(paths.GlobalMise())
 		if resolved == globalMise || pathUnderOrEqual(resolved, globalMise) {
-			return fmt.Errorf("config.%s: %s is inside yolo's own default mise store (%s) — "+
-				"to use the default store, run `yolo config unset --user %s`",
+			return fmt.Errorf("config.%s: %s is inside yolo's own default mise store (%s). "+
+				"To use the default store, run `yolo config unset --user %s`.",
 				MiseStoreKey, resolved, globalMise, MiseStoreKey)
 		}
 		msg := b.WhatFor("mise_store")
 		if why := rwBoundaryConsequence[b.Kind]; why != "" {
 			msg += ": " + why
 		}
-		return fmt.Errorf("config.%s: %s — choose a directory outside %s or run "+
-			"`yolo config unset --user %s`", MiseStoreKey, msg, b.Kind.Name(), MiseStoreKey)
+		return fmt.Errorf("config.%s: %s. Choose a folder outside %s, or run "+
+			"`yolo config unset --user %s`.", MiseStoreKey, msg, b.Kind.Name(), MiseStoreKey)
 	}
 
 	hostMise := resolveOrCleanPath(expandUser("~/.local/share/mise"))
 	res := resolveOrCleanPath(resolved)
 	if pathUnderOrEqual(res, hostMise) || pathUnderOrEqual(hostMise, res) {
-		return fmt.Errorf("config.%s: %s overlaps the host's own mise data directory (%s) — "+
-			"the jail tool store must stay separate from host mise; choose another directory or run "+
-			"`yolo config unset --user %s`", MiseStoreKey, res, hostMise, MiseStoreKey)
+		return fmt.Errorf("config.%s: %s overlaps the host's own mise data directory (%s). "+
+			"The jail's tool store must stay separate from host mise. Choose another folder, or run "+
+			"`yolo config unset --user %s`.", MiseStoreKey, res, hostMise, MiseStoreKey)
 	}
 
 	if msg := CheckMiseStoreWorkspaceOverlap(res, workspace); msg != "" {
@@ -183,12 +182,12 @@ func CheckMiseStoreWorkspaceOverlap(resolved, workspace string) string {
 	ws := resolveOrCleanPath(workspace)
 	switch {
 	case pathUnderOrEqual(res, ws):
-		return fmt.Sprintf("%s is inside the workspace %s — the jail tool store must be outside "+
-			"the workspace; choose another directory or run `yolo config unset --user %s`",
+		return fmt.Sprintf("%s is inside the workspace %s, and the jail's tool store must be outside "+
+			"the workspace. Choose another folder, or run `yolo config unset --user %s`.",
 			res, ws, MiseStoreKey)
 	case pathUnderOrEqual(ws, res):
-		return fmt.Sprintf("%s contains the workspace %s — a shared tool store may not contain "+
-			"a workspace; choose another directory or run `yolo config unset --user %s`",
+		return fmt.Sprintf("%s contains the workspace %s, and a shared tool store may not contain "+
+			"a workspace. Choose another folder, or run `yolo config unset --user %s`.",
 			res, ws, MiseStoreKey)
 	}
 	return ""

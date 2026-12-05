@@ -120,21 +120,16 @@ func checkProfileEntry(name string, raw any) (packload.UserProfile, string) {
 		return packload.UserProfile{}, "config." + profilesKey + `: a profile name must not be ""`
 	}
 	if strings.Contains(name, "=") {
-		return packload.UserProfile{}, path + `: a profile name must not contain "=" — the ` +
-			`-p/--profile value grammar dispatches on it (bare name = every selected ` +
-			`pack; cli=name = one CLI), and a name carrying it would be unspellable`
+		return packload.UserProfile{}, path + `: a profile name must not contain "=", because -p/--profile uses it to pair an agent with a profile (cli=name).`
 	}
 	if strings.Contains(name, ",") {
-		return packload.UserProfile{}, path + `: a profile name must not contain "," — the ` +
-			`-p/--profile value grammar separates the profiles of one agent's list with it ` +
-			`(-p pi=zai,openrouter), and a name carrying it would be unspellable`
+		return packload.UserProfile{}, path + `: a profile name must not contain ",", because -p/--profile uses it to separate the profiles in a list (-p pi=zai,openrouter).`
 	}
 	// "native" is the selection's one reserved word (OQ-RC20): selecting it leaves the agent on its
 	// own login, so a profile under that name could never be selected.
 	if name == NativeProvider {
-		return packload.UserProfile{}, path + `: "` + NativeProvider + `" is reserved — selecting it ` +
-			`means "no provider: the agent's own login" (OQ-RC20), so a profile by that name could ` +
-			`never be selected. Rename the profile, and select it by its new name`
+		return packload.UserProfile{}, path + `: "` + NativeProvider + `" is reserved. It means "no provider: the agent's own login", ` +
+			`so a profile by that name could never be selected. Rename the profile, and select it by its new name.`
 	}
 	m, ok := raw.(*jsonx.OrderedMap)
 	if !ok {
@@ -181,9 +176,8 @@ func checkProfileEntry(name string, raw any) (packload.UserProfile, string) {
 			v, _ := m.Get(key)
 			b, isBool := v.(bool)
 			if !isBool {
-				return packload.UserProfile{}, path + ".enforce_models: expected true or false — " +
-					"whether the agents refuse a model outside a list a `models` contribution " +
-					"narrowed (on by default)"
+				return packload.UserProfile{}, path + ".enforce_models: expected true or false. It controls whether agents " +
+					"refuse a model that is not in the list a pack narrowed (on by default)."
 			}
 			enforce = &b
 			continue
@@ -194,9 +188,8 @@ func checkProfileEntry(name string, raw any) (packload.UserProfile, string) {
 			v, _ := m.Get(key)
 			s, isStr := asStr(v)
 			if !isStr || !packdecl.ValidPackName(s) {
-				return packload.UserProfile{}, fmt.Sprintf("%s.via: expected a service pack "+
-					"name such as \"wire-bridge\" — via names the pack whose service carries "+
-					"this profile's traffic", path)
+				return packload.UserProfile{}, fmt.Sprintf("%s.via: expected the name of a pack that runs a service, "+
+					"such as \"wire-bridge\".", path)
 			}
 			via = s
 			continue
@@ -205,8 +198,7 @@ func checkProfileEntry(name string, raw any) (packload.UserProfile, string) {
 		s, isStr := asStr(v)
 		if !isStr {
 			return packload.UserProfile{}, fmt.Sprintf(
-				"%s.%s: expected a string option value (omit the key to leave the option unset; "+
-					"a null here is not the delete it is elsewhere in this config)", path, key)
+				"%s.%s: expected a string. To leave the option unset, remove the key.", path, key)
 		}
 		options[key] = s
 	}
@@ -359,9 +351,6 @@ func validateProfilesWithScopes(workspace string, userCfg, wsCfg *jsonx.OrderedM
 // profile and activating it are two spellings of the same steering, so they get the same
 // words with the key name swapped.
 func userScopeOnlyMessage(key string) string {
-	return "config." + key + ": user-scope only — move it to " +
-		paths.UserConfigDisplayPath() + ". A workspace config travels with the repo " +
-		"and is agent-editable, so it cannot decide which provider an agent talks to " +
-		"— a profile steers the endpoint and the model an agent uses, which is " +
-		"exactly the steering a committed, agent-writable file must not do."
+	return "config." + key + ": " + userOnlyRefusal(key, "<value>") +
+		" A profile decides which provider an agent talks to."
 }

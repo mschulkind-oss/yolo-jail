@@ -188,7 +188,7 @@ func TestValidateMiseStoreWorkspaceScopeAndOverlap(t *testing.T) {
 
 	// Workspace-scope refusal (TOML loader refuses at parse time).
 	write(t, filepath.Join(ws, "yolo-jail.toml"), `mise_store = "`+ext+`"`+"\n")
-	if _, err := LoadConfig(ws, false, nil); err == nil || !strings.Contains(err.Error(), "user-scope only") {
+	if _, err := LoadConfig(ws, false, nil); err == nil || !strings.Contains(err.Error(), "only your own config can set this") {
 		t.Errorf("expected TOML workspace-scope refusal, got err=%v", err)
 	}
 
@@ -197,7 +197,7 @@ func TestValidateMiseStoreWorkspaceScopeAndOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(ws, "yolo-jail.local.toml"), `mise_store = "`+ext+`"`+"\n")
-	if _, err := LoadConfig(ws, false, nil); err == nil || !strings.Contains(err.Error(), "user-scope only") {
+	if _, err := LoadConfig(ws, false, nil); err == nil || !strings.Contains(err.Error(), "only your own config can set this") {
 		t.Errorf("expected TOML workspace-local scope refusal, got err=%v", err)
 	}
 
@@ -212,7 +212,7 @@ func TestValidateMiseStoreWorkspaceScopeAndOverlap(t *testing.T) {
 	}
 	errs, _ := ValidateConfig(merged, ws, nil)
 	joined := strings.Join(errs, "\n")
-	if !strings.Contains(joined, "config.mise_store: user-scope only") {
+	if !strings.Contains(joined, "config.mise_store: only your own config can set this") {
 		t.Errorf("expected JSONC workspace-scope refusal, got errs=%v", errs)
 	}
 

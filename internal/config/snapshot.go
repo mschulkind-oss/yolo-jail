@@ -166,7 +166,7 @@ type ChangedNonInteractiveError struct {
 // works from wherever it is pasted.
 func ApplyRetryStep(workspace string) string {
 	return "Run `yolo config apply` directly in a terminal on the host, in " + termsafe.Visible(workspace) +
-		": it shows this change and asks y/N, and a y records it and applies what the running jail can take."
+		". It shows this change and asks y/N, and answering y records it and applies what the running jail can take."
 }
 
 // Headline states what happened and why the launch stopped. It names the repository scope
@@ -233,9 +233,7 @@ func (e *ChangedNonInteractiveError) Advice() string {
 		what = "workspace config, repository scope or loophole grant"
 		recorded = "the new " + strings.ToLower(ChangedParts(e.ConfigChanged, e.ScopeChanged, true))
 	}
-	return "A changed " + what + " is never accepted without a human — an auto-accept here would " +
-		"make the approval promise conditional on somebody happening to have a terminal " +
-		"attached, and a scripted launch is exactly where nobody is watching.\n\n" +
+	return "yolo needs a person to approve a changed " + what + ", and there is no terminal to ask on.\n\n" +
 		files +
 		"\nAny file those configs `include` counts as part of the merge too.\n\n" +
 		e.approveStep(recorded) +
@@ -247,11 +245,11 @@ func (e *ChangedNonInteractiveError) Advice() string {
 // launch to re-run, so it names running the command where its question can be answered.
 func (e *ChangedNonInteractiveError) approveStep(recorded string) string {
 	if e.Apply {
-		return "Revert the change, or approve it: " + ApplyRetryStep(e.Workspace)
+		return "Undo the change, or approve it. " + ApplyRetryStep(e.Workspace)
 	}
-	return "Revert the change, or approve it by re-running with\n" +
+	return "Undo the change, or approve it by running the launch again with:\n" +
 		"  " + AcceptConfigChangesFlag + "\n" +
-		"which records " + recorded + " as approved exactly as answering `y` would, so later launches do not ask about it again."
+		"This records " + recorded + " as approved, just as answering y would, so later launches do not ask about it again."
 }
 
 // withoutBrokerSteps is the other next step a changed repository scope has: launching the
@@ -270,11 +268,11 @@ func withoutBrokerSteps(labels, packs []string) string {
 // ships it, in the user config, which takes it out of every project.
 func WithoutBrokerStep(name, pack string) string {
 	if pack == "" {
-		return "To launch without " + name + " instead, take the pack that ships it out of `packs` in " +
-			paths.UserConfigDisplayPath() + ": it runs whenever that pack is selected, in every project."
+		return "Or launch without " + name + " by running `yolo pack remove <pack>` on the host, " +
+			"where <pack> is the pack that ships it. That removes it from every project."
 	}
-	return "To launch without " + name + " instead, run `yolo pack remove " + pack + "` on the host: " +
-		"it runs whenever that pack is selected, in every project."
+	return "Or launch without " + name + " by running `yolo pack remove " + pack + "` on the host. " +
+		"That removes it from every project."
 }
 
 // ScopePackAt is packs[i], or "" when the report carried no pack for that label.

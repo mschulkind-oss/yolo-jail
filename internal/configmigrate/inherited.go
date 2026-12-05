@@ -63,7 +63,7 @@ func LowerInheritedUserScope(values *jsonx.OrderedMap, tomlWritten func(path str
 	}
 	for _, nc := range l.skipped {
 		omissions = append(omissions, config.InheritOmission{Path: "config." + nc.Path,
-			Reason: nc.Reason + "; the jail reads its user scope without it, and the host's own launch reads it as before"})
+			Reason: strings.TrimRight(nc.Reason, ".") + ". The jail cannot use this setting yet, so it runs without it. Launches on the host still use it."})
 	}
 	if hasPacks {
 		values.Set("packs", list)
@@ -72,8 +72,8 @@ func LowerInheritedUserScope(values *jsonx.OrderedMap, tomlWritten func(path str
 	after, _ := providerTable(l.values, packs)
 	if d := firstDifference(before, after); d != "" {
 		omissions = append(omissions, config.InheritOmission{Path: "config.providers",
-			Reason: fmt.Sprintf("%s would differ at %s in the TOML spelling of it, so a launch inside the jail may "+
-				"resolve that provider differently from the host; `yolo config migrate` names what it cannot convert",
+			Reason: fmt.Sprintf("%s would differ at %s once converted to TOML, so a launch inside the jail may "+
+				"resolve that provider differently from the host. Run `yolo config migrate` to see what yolo cannot convert",
 				providerTableLayer, d)})
 	}
 	return l.values, omissions
@@ -101,13 +101,12 @@ func dropLegacyLoopholes(values *jsonx.OrderedMap, packs []*packload.Pack, tomlW
 			switch {
 			case declared:
 				out = append(out, config.InheritOmission{Path: "config.loopholes." + name,
-					Reason: "an inline loophole declaration has no spelling in the TOML user scope the jail reads, so a " +
-						"launch inside the jail does not declare it; the host's own launch runs it as before, and " +
-						"`yolo pack init` makes it a pack, which crosses"})
+					Reason: "The jail cannot use a loophole written straight into your config, so it runs without it. " +
+						"Launches on the host still use it. To use it in the jail too, turn it into a pack with `yolo pack init`"})
 			case off == false && switched[name]:
 				out = append(out, config.InheritOmission{Path: "config.loopholes." + name + ".enabled",
-					Reason: "`enabled: false` beside the pack's selection has no spelling in the TOML user scope the jail " +
-						"reads, so a launch inside the jail runs that loophole; the host's own launch keeps it off as before"})
+					Reason: "The jail cannot use your `enabled: false` for this loophole, so a launch inside the jail runs it. " +
+						"Launches on the host keep it off. To keep it off in the jail too, remove its pack from your packs list with `yolo pack remove`"})
 			}
 		}
 		table.Delete(name)
@@ -180,7 +179,7 @@ func respellLegacyPacks(values *jsonx.OrderedMap, raw any, view *userView, tomlW
 		c := classifyPack(entry)
 		if c.reason != "" {
 			omissions = append(omissions, config.InheritOmission{Path: fmt.Sprintf("config.packs[%d]", i),
-				Reason: c.reason + "; a launch inside the jail does not select it, and the host's own launch does as before"})
+				Reason: strings.TrimRight(c.reason, ".") + ". The jail cannot use this pack entry yet, so it does not select the pack. Launches on the host still select it."})
 			continue
 		}
 		if c.source != nil {

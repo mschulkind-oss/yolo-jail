@@ -75,7 +75,7 @@ const BootBaselineDigestEnv = "YOLO_CONFIG_BOOT_DIGEST"
 // ErrBaselineReplaced is WorkspaceConfigDrift's answer when the baseline on disk is not the one
 // this session was launched with (BootBaselineDigestEnv): a later launch of the workspace
 // replaced it, so no comparison against it speaks for this session.
-var ErrBaselineReplaced = errors.New("a later launch of this workspace replaced the boot baseline this session started from")
+var ErrBaselineReplaced = errors.New("another launch of this workspace has started since this jail did, so yolo cannot compare against the config this jail started with. Restart the jail to compare again")
 
 // baselineDigest is the hex SHA-256 of a baseline's canonical JSON with its trailing
 // whitespace stripped, which is the form WorkspaceConfigDrift compares, so the writer's digest

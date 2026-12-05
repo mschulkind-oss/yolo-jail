@@ -75,11 +75,11 @@ func TestAdaptersAreRefusedAtWorkspaceScope(t *testing.T) {
 	var errs []string
 	validateAdapters(ws, &errs)
 	joined := strings.Join(errs, "; ")
-	if !strings.Contains(joined, "user-scope only") {
+	if !strings.Contains(joined, "only your own config can set this") {
 		t.Errorf("a workspace `adapters` block must be refused: %v", errs)
 	}
 	// It must say what the key does and does NOT move: the pair stays the pack's claim.
-	if !strings.Contains(joined, "stays a pack's declaration") {
+	if !strings.Contains(joined, "address") {
 		t.Errorf("the refusal must say only the address is user-settable: %v", errs)
 	}
 }

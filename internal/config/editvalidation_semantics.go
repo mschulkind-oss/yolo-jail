@@ -59,13 +59,13 @@ func validateExplicitRawReadableScopes(ctx *editValidationContext) error {
 func validateRawReadableScopePath(value any, path []string, source explicitRawScope) error {
 	if rule, ok := readableSchemaRule(path); ok {
 		if source.scope == SchemaScopeWorkspaceOnly && rule.Scope == SchemaScopeUserOnly {
-			return fmt.Errorf("config.%s: user-scope only; move this key to the user config", strings.Join(path, "."))
+			return fmt.Errorf("config.%s: %s", strings.Join(path, "."), userOnlyRefusal(strings.Join(path, "."), "<value>"))
 		}
 		if source.scope == SchemaScopeUserOnly && rule.Scope == SchemaScopeWorkspaceOnly {
 			if len(path) > 0 && path[0] == "requests" {
-				return fmt.Errorf("config.%s: workspace-only key; this file is user scope; move requests to the workspace config", strings.Join(path, "."))
+				return fmt.Errorf("config.%s: a project asks for access, so only a workspace config holds it. Run `yolo request <source> <capability>` in the project instead.", strings.Join(path, "."))
 			}
-			return fmt.Errorf("config.%s: workspace-only key; this file is user scope", strings.Join(path, "."))
+			return fmt.Errorf("config.%s: only a workspace config holds this key, and this file is your user config. Remove it from this file.", strings.Join(path, "."))
 		}
 	}
 	switch current := value.(type) {
@@ -129,13 +129,12 @@ func modelGapProblem(gap ProviderModelGap, ctx *editValidationContext) string {
 	message := fmt.Sprintf("provider %s model %q: %s", gap.Provider, gap.Model, gap.Problem)
 	for _, sources := range []*Sources{ctx.workspaceOrigins, ctx.userOrigins} {
 		if where := modelDeclaredAt(sources, gap.Provider, gap.Model); where != "" {
-			return where + ": " + message + ". Add it to that model's table there; a launch runs without it, " +
-				"and a config edit is refused only when it writes such a model"
+			return where + ": " + message + ". Add it to that model's table there. A launch still works without it, " +
+				"but an edit that writes such a model is refused."
 		}
 	}
-	return message + ". A selected pack declares this model; to supply the fact, declare the model under " +
-		"[providers." + gap.Provider + ".models] in your user config with it. A launch runs without it, " +
-		"and a config edit is refused only when it writes such a model"
+	return message + ". Add it under [providers." + gap.Provider + ".models] in your user config. " +
+		"A launch still works without it, but an edit that writes such a model is refused."
 }
 
 // modelDeclaredAt is where providers.<provider>.models.<model> is written in sources, the

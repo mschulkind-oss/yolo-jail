@@ -213,7 +213,7 @@ func TestValidateConfigRefusesWorkspaceLocalClones(t *testing.T) {
 	write(t, filepath.Join(ws, WorkspaceConfigName), `{"local_clones": ["/srv/x"]}`)
 	errs, _ := ValidateConfig(decode(t, `{"local_clones": ["/srv/x"]}`), ws, nil)
 	joined := strings.Join(errs, "\n")
-	for _, want := range []string{"local_clones: user-scope only", "must not point yolo at host paths", "config.jsonc"} {
+	for _, want := range []string{"local_clones: only your own config can set this", "yolo config set local_clones", "config.jsonc"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("errors = %v, want one containing %q", errs, want)
 		}
@@ -232,8 +232,8 @@ func TestValidateConfigRefusesALocalClonesEntryThatRegistersNothing(t *testing.T
 	lcUserConfig(t, body)
 	errs, _ := ValidateConfig(decode(t, body), t.TempDir(), nil)
 	joined := strings.Join(errs, "\n")
-	for _, want := range []string{missing + "' does not exist", notGit + "' is not inside a git clone",
-		"which has no remote", "fix the path, clone the repository there, or remove the entry from"} {
+	for _, want := range []string{missing + "\" does not exist", notGit + "\" is not inside a git clone",
+		"which has no remote", "Fix the path, clone the repository there, or remove the entry from"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("errors = %v, want one containing %q", errs, want)
 		}
@@ -251,7 +251,7 @@ func TestALocalClonesEntryMustBeAbsolute(t *testing.T) {
 	body := `{"local_clones": ["machine"]}`
 	lcUserConfig(t, body)
 	errs, _ := ValidateConfig(decode(t, body), t.TempDir(), nil)
-	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "'machine' is not an absolute path") {
+	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "\"machine\" is not an absolute path") {
 		t.Errorf("errors = %v, want the relative entry refused", errs)
 	}
 	if _, err := LocalClones(); err == nil {
@@ -269,7 +269,7 @@ func TestLocalClonesReturnsTheRefusal(t *testing.T) {
 	if !errors.As(err, &lce) || got != nil {
 		t.Fatalf("LocalClones = %+v, %v; want a LocalClonesError and no map", got, err)
 	}
-	if !strings.Contains(err.Error(), missing+"' does not exist") || !strings.Contains(err.Error(), "remove the entry from") {
+	if !strings.Contains(err.Error(), missing+"\" does not exist") || !strings.Contains(err.Error(), "remove the entry from") {
 		t.Errorf("the refusal %q does not name the entry and the next step", err)
 	}
 	if LocalClonesProblem() == nil {

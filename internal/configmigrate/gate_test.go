@@ -97,8 +97,8 @@ func TestAPlanTheLaunchGateRefusesTouchesNothing(t *testing.T) {
 	if !errors.As(err, &refused) {
 		t.Fatalf("Plan = %v, want the launch gate's refusal (gate ran on %d staged layouts)", err, staged)
 	}
-	if msg := err.Error(); !strings.Contains(msg, "nothing was changed") || !strings.Contains(msg, "refused by the test") {
-		t.Errorf("the refusal must say nothing was changed and name the problem: %q", msg)
+	if msg := err.Error(); !strings.Contains(msg, "changed nothing") || !strings.Contains(msg, "refused by the test") {
+		t.Errorf("the refusal must say yolo changed nothing and name the problem: %q", msg)
 	}
 	if _, err := Apply(p, ApplyOptions{}); err == nil {
 		t.Fatal("Apply carried out a plan the launch gate refused")

@@ -497,6 +497,6 @@ func embeddedPackNamed(name string) (*packload.Pack, error) {
 // there. ResolvePack is the one resolver every notch and verb goes through, so the refusal is the
 // launch's, `yolo check`'s and `yolo host apply`'s alike.
 func selectedByDefaultProblem(name string) string {
-	return fmt.Sprintf("pack %s: selected_by_default is honored only for a pack shipped with yolo; "+
-		"delete that line from its pack.toml (your `packs` entry already selects it)", name)
+	return fmt.Sprintf("pack %s: only packs that ship with yolo can use selected_by_default. "+
+		"Delete that line from its pack.toml. Your packs list already selects it.", name)
 }

@@ -180,8 +180,7 @@ func parseProgramOverride(bin string, v any, errs *[]string) (ProgramOverride, b
 	if _, has := m.Get(retiredRunKey); has {
 		// THE RETIRED FIELD, named with what replaced it rather than as an unknown key: a checkout
 		// is built with the pack's own `build` and run by its own `run` (OQ-BG3, BG-D19).
-		add(errs, "config."+field+"."+retiredRunKey+": no longer read — yolo now builds the checkout at "+
-			"\"path\" with the pack's own build line and runs the pack's own file; remove \"run\"")
+		add(errs, "config."+field+"."+retiredRunKey+": yolo no longer reads this key. It builds your checkout at \""+pathKey+"\" the way the pack does. Remove \"run\".")
 	}
 	reportUnknownKeys(m, knownProgramOverrideKeys, "config."+field, errs)
 
@@ -276,11 +275,8 @@ func validatePrograms(config *jsonx.OrderedMap, workspace string, errs *[]string
 	}
 	if wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...); err == nil && wsCfg != nil {
 		if _, atWorkspace := wsCfg.Get(programsKey); atWorkspace && WorkspaceUserScopeOnlyKey(programsKey) {
-			add(errs, "config."+programsKey+": user-scope only — move it to "+
-				paths.UserConfigDisplayPath()+". A workspace config travels with the "+
-				"repo and is agent-editable, so it cannot authorise deleting programs "+
-				"out of the jail's home, nor choose which bytes a program runs "+
-				"(programs.overrides).")
+			add(errs, "config."+programsKey+": "+userOnlyRefusal(programsKey, "<value>")+
+				" An agent can edit a workspace config, and this key decides which program bytes the jail runs.")
 		}
 	}
 	if v == nil {

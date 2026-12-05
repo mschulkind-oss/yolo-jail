@@ -23,9 +23,9 @@ type ValidationError struct {
 }
 
 func (e *ValidationError) Error() string {
-	return "the converted files would be refused by the next launch, so nothing was changed:\n  " +
+	return "yolo changed nothing, because the next launch would refuse the converted files:\n  " +
 		strings.Join(e.Problems, "\n  ") +
-		"\nThis is a yolo bug: please report it with this output (`yolo config migrate --dry-run` shows the converted files). Your files still work as they are."
+		"\nThis is a bug in yolo. Report it with this output, and run `yolo config migrate --dry-run` to see the converted files. Your files still work as they are."
 }
 
 // runGate is the launch's config gate (config.RunMigrationGate) over one layout. A seam for the

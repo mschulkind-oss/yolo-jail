@@ -167,7 +167,7 @@ func TestWorkspaceScopeFactsMatchPublicValidationAndCannotControlIt(t *testing.T
 	}
 
 	whole := validate(`{"profile":null}`)
-	if !strings.Contains(strings.Join(whole, "\n"), "config.profile: user-scope only") {
+	if !strings.Contains(strings.Join(whole, "\n"), "config.profile: only your own config can") {
 		t.Fatalf("public validation did not refuse a null whole-key workspace value: %v", whole)
 	}
 	for _, tc := range []struct {
@@ -175,12 +175,12 @@ func TestWorkspaceScopeFactsMatchPublicValidationAndCannotControlIt(t *testing.T
 		wants      []string
 	}{
 		{name: "non-null-only whole key accepts null", body: `{"host_path":null}`},
-		{name: "top-level provider null", body: `{"providers":null}`, wants: []string{"config.providers: user-scope only"}},
-		{name: "provider entry null", body: `{"providers":{"odd.provider[entry]":null}}`, wants: []string{"config.providers.odd.provider[entry]: user-scope only"}},
+		{name: "top-level provider null", body: `{"providers":null}`, wants: []string{"config.providers: only your own config can"}},
+		{name: "provider entry null", body: `{"providers":{"odd.provider[entry]":null}}`, wants: []string{"config.providers.odd.provider[entry]: only your own config can"}},
 		{name: "routing field nulls refuse", body: `{"providers":{"p":{"platform":null,"api_key_env_name":null,"endpoints":null}}}`, wants: []string{
-			"config.providers.p.platform: user-scope only",
-			"config.providers.p.api_key_env_name: user-scope only",
-			"config.providers.p.endpoints: user-scope only",
+			"config.providers.p.platform: only your own config can",
+			"config.providers.p.api_key_env_name: only your own config can",
+			"config.providers.p.endpoints: only your own config can",
 		}},
 		{name: "provider region null is allowed", body: `{"providers":{"p":{"region":null}}}`},
 		{name: "mixed nulls are accepted", body: `{"mounts":null,"host_files":null,"loopholes":null,"brokered":null}`},
@@ -193,7 +193,7 @@ func TestWorkspaceScopeFactsMatchPublicValidationAndCannotControlIt(t *testing.T
 					t.Errorf("public validation errors = %v, want refusal containing %q", errs, want)
 				}
 			}
-			if len(tc.wants) == 0 && strings.Contains(joined, "user-scope only") {
+			if len(tc.wants) == 0 && strings.Contains(joined, "only your own config can") {
 				t.Fatalf("null-accepted workspace value received a scope refusal: %v", errs)
 			}
 		})
@@ -207,7 +207,7 @@ func TestWorkspaceScopeFactsMatchPublicValidationAndCannotControlIt(t *testing.T
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			errs := validate(tc.body)
-			if strings.Contains(strings.Join(errs, "\n"), "user-scope only") {
+			if strings.Contains(strings.Join(errs, "\n"), "only your own config can") {
 				t.Fatalf("allowed mixed workspace value received a scope refusal: %v", errs)
 			}
 		})

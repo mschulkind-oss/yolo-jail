@@ -144,9 +144,7 @@ func LoopholePlacementProblems(label string, argv []string, workspace string) []
 				continue
 			}
 			out = append(out, label+"["+itoa(i)+"]: "+target+" is inside "+tree.what+
-				", where an agent can rewrite it between launches — installed content "+
-				"may not live where an agent writes (the placement rule, "+
-				"docs/reference/loophole-system.md#the-placement-rule). "+
+				", where an agent can rewrite it between launches, so yolo does not run it from there. "+
 				"Move the program outside that tree and name it there.")
 			break
 		}
@@ -230,13 +228,10 @@ func loopholeModuleDirProblem(name, moduleDir, workspace string) string {
 				continue
 			}
 			return "loophole " + pytext.Repr(name) + ": module dir " + dir + " is inside " +
-				tree.what + ", where an agent can rewrite it between launches — installed " +
-				"content may not live where an agent writes (the placement rule, " +
-				"docs/reference/loophole-system.md#the-placement-rule). " +
-				"This covers the WHOLE module, not just its entry point: {loophole_dir} " +
-				"resolves here, so every host-side field names something an agent can " +
-				"replace, including what no path check can see (a Python daemon's imports, " +
-				"a compiled one's dlopen). Install the loophole outside that tree."
+				tree.what + ", where an agent can rewrite it between launches, so yolo does not install it from there. " +
+				"This applies to the whole module, not just its entry point, because {loophole_dir} " +
+				"resolves here and every host-side field of the loophole points into it. " +
+				"Install the loophole outside that tree."
 		}
 	}
 	return ""

@@ -256,10 +256,10 @@ func ResolveActiveProviders(declarations []packdecl.ProviderContribution, select
 	}
 	for receiver, names := range selection.Named {
 		if receiver == "" {
-			return ProviderSelectionResult{}, fmt.Errorf("active_provider has an empty receiver name")
+			return ProviderSelectionResult{}, fmt.Errorf("active_provider has an entry with an empty agent name")
 		}
 		if _, exists := receiverSet[receiver]; !exists {
-			return ProviderSelectionResult{}, fmt.Errorf("active_provider.%s: no selected pack declares this provider-capable receiver", receiver)
+			return ProviderSelectionResult{}, fmt.Errorf("active_provider.%s: no selected pack installs an agent named %s", receiver, receiver)
 		}
 		if err := validateSelectionNames("active_provider."+receiver, names); err != nil {
 			return ProviderSelectionResult{}, err
@@ -270,10 +270,10 @@ func ResolveActiveProviders(declarations []packdecl.ProviderContribution, select
 			}
 		}
 		if len(names) > 1 && !receiverSet[receiver].HoldsProviderSets {
-			return ProviderSelectionResult{}, fmt.Errorf("active_provider.%s: selected pack does not declare provider_sets, so this receiver can select only one provider", receiver)
+			return ProviderSelectionResult{}, fmt.Errorf("active_provider.%s: %s can use only one provider at a time, so name one provider", receiver, receiver)
 		}
 		if len(names) > 1 && containsString(names, "native") {
-			return ProviderSelectionResult{}, fmt.Errorf("active_provider.%s: native cannot be mixed with selectable providers", receiver)
+			return ProviderSelectionResult{}, fmt.Errorf("active_provider.%s: \"native\" (the agent's own login) cannot be listed together with other providers", receiver)
 		}
 	}
 	if err := validateSelectionNames("active_provider.default", selection.Default); err != nil {
@@ -285,7 +285,7 @@ func ResolveActiveProviders(declarations []packdecl.ProviderContribution, select
 		}
 	}
 	if len(selection.Default) > 1 && containsString(selection.Default, "native") {
-		return ProviderSelectionResult{}, fmt.Errorf("active_provider.default: native cannot be mixed with selectable providers")
+		return ProviderSelectionResult{}, fmt.Errorf("active_provider.default: \"native\" (the agent's own login) cannot be listed together with other providers")
 	}
 	for receiver := range receiverSet {
 		names := selection.Default
@@ -406,7 +406,7 @@ func selectedSubagents(raw map[string]any) (luahook.Subagents, error) {
 				out.Roles[role] = model
 			}
 		default:
-			return out, fmt.Errorf("subagents has unknown field %q", key)
+			return out, fmt.Errorf("subagents: unknown key %q. It takes default and roles", key)
 		}
 	}
 	if out.Default == "" && len(out.Roles) == 0 {

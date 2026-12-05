@@ -141,8 +141,8 @@ func HostManagementLoad() (HostManagement, bool, error) {
 func HostManagementUnreadable(err error) string {
 	reason := strings.TrimSuffix(strings.TrimSpace(err.Error()), " Nothing was started.")
 	return "yolo could not read your user config, so `host_management` counts as \"none\" " +
-		"whatever it says, and grants no write: " + reason +
-		" Run `yolo config check`, which names the fix, then retry."
+		"whatever it says, and yolo grants no writes. " + reason +
+		" Run `yolo config check`, which names the fix, then run the command again."
 }
 
 // hostManagementValue reads the key out of an already-loaded USER-SCOPE config map. Split

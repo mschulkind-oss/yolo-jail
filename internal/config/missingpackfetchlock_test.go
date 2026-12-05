@@ -66,10 +66,10 @@ func TestNoFetchRunsOrIsAwaitedUnderABrokerStoreLock(t *testing.T) {
 
 	err := brokerlock.WithTransaction(t.TempDir(), func() error {
 		kinds, _, notes, err := BrokeredGrantKindsWithNotes("git")
-		if err != nil || !slices.Contains(kinds, "branch") || len(notes) != 1 || !strings.Contains(notes[0], "a fetch must never run under it") {
+		if err != nil || !slices.Contains(kinds, "branch") || len(notes) != 1 || !strings.Contains(notes[0], "yolo did not fetch it now") {
 			t.Errorf("under the lock: kinds %v notes %q err %v; want the pack skipped naming the lock", kinds, notes, err)
 		}
-		if _, notes, _, complete := UserScopeSelectedPacksWithNotes(); !complete || len(notes) != 1 || !strings.Contains(notes[0], "a fetch must never run under it") {
+		if _, notes, _, complete := UserScopeSelectedPacksWithNotes(); !complete || len(notes) != 1 || !strings.Contains(notes[0], "yolo did not fetch it now") {
 			t.Errorf("approval selection under the lock: complete %t notes %q", complete, notes)
 		}
 		return nil

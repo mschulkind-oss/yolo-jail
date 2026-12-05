@@ -879,7 +879,7 @@ func RenderInheritedDelivery(filtered *jsonx.OrderedMap, src *Sources, scope Inh
 			return InheritedDelivery{}, legacyErr
 		}
 		return InheritedDelivery{Body: legacy, Format: configdoc.JSONC,
-			FallbackReason: "legacy user-scope values are not representable by the current TOML reader: " + err.Error()}, nil
+			FallbackReason: "The jail got your config in the old format, because the new format cannot hold some of its values yet: " + err.Error()}, nil
 	}
 	tomlWritten := func(path string) bool {
 		n := node.follow(path)
@@ -903,21 +903,22 @@ func RenderInheritedDelivery(filtered *jsonx.OrderedMap, src *Sources, scope Inh
 	for {
 		v, err := encodedReadableViolation(lowered)
 		if err != nil {
-			return InheritedDelivery{}, fmt.Errorf("the inherited %s user config cannot cross into the jail: %v. This is a "+
-				"yolo bug: report it with this message", scope, err)
+			return InheritedDelivery{}, fmt.Errorf("yolo could not give the jail your inherited %s user config: %v. This is a "+
+				"bug in yolo. Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`.", scope, err)
 		}
 		if v == nil {
 			break
 		}
 		display := v.display()
 		if tomlWritten(display) {
-			return InheritedDelivery{}, fmt.Errorf("the inherited %s user config cannot cross into the jail: config.%s (%s) "+
-				"was written in TOML and the host accepted it, but the jail's TOML reader refuses it (%s). This is a yolo "+
-				"bug: report it with this message", scope, display, firstLocation(src, "config."+display), v.message)
+			return InheritedDelivery{}, fmt.Errorf("yolo could not give the jail your inherited %s user config: config.%s (%s) "+
+				"was written in TOML and the host accepted it, but the jail refuses it (%s). This is a bug in yolo. "+
+				"Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`.", scope, display, firstLocation(src, "config."+display), v.message)
 		}
 		if !deleteAtSteps(lowered, v.locationPath) {
-			return InheritedDelivery{}, fmt.Errorf("the inherited %s user config cannot cross into the jail: config.%s "+
-				"(%s) has no TOML spelling and could not be left out. This is a yolo bug: report it with this message",
+			return InheritedDelivery{}, fmt.Errorf("yolo could not give the jail your inherited %s user config: config.%s "+
+				"(%s) cannot be written in TOML and could not be left out. This is a bug in yolo. "+
+				"Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`.",
 				scope, display, v.message)
 		}
 		// A table the omission emptied held only what was left out, so it goes too.
@@ -927,8 +928,8 @@ func RenderInheritedDelivery(filtered *jsonx.OrderedMap, src *Sources, scope Inh
 			}
 		}
 		omissions = append(omissions, InheritOmission{Path: "config." + display, Where: firstLocation(src, "config."+display),
-			Reason: v.message + "; the TOML user scope the jail reads has no spelling for it, so the jail reads its user " +
-				"scope without it, and the host's own launch reads it as before"})
+			Reason: strings.TrimRight(v.message, ".") + ". The jail cannot use this setting yet, so it runs without it. " +
+				"Launches on the host still use it."})
 	}
 	// No host origins: the jail judges a value's format by the file its origin names
 	// (formatJudgedTOMLValue), a value the record says nothing about takes its parent's, and the
@@ -936,8 +937,8 @@ func RenderInheritedDelivery(filtered *jsonx.OrderedMap, src *Sources, scope Inh
 	// yolo wrote for it, which is the right format for every value it holds.
 	body, err = encodeInheritedTOML(lowered, nil, node, scope, launchedAt)
 	if err != nil {
-		return InheritedDelivery{}, fmt.Errorf("the inherited %s user config cannot cross into the jail: %v. This is a "+
-			"yolo bug: report it with this message", scope, err)
+		return InheritedDelivery{}, fmt.Errorf("yolo could not give the jail your inherited %s user config: %v. This is a "+
+			"bug in yolo. Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`.", scope, err)
 	}
 	return InheritedDelivery{Body: body, Format: configdoc.TOML, Omissions: omissions}, nil
 }

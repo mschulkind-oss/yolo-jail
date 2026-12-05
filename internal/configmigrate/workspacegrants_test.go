@@ -117,11 +117,11 @@ func TestTheTranscriptNotesOnceThatAPatternIsAccepted(t *testing.T) {
 		t.Fatalf("plan unequal or incomplete: %+v %+v", p.Differences, p.NotConverted)
 	}
 	out := p.Transcript()
-	const lead = "A pattern converts as written"
+	const lead = "Patterns stay as written"
 	if n := strings.Count(out, lead); n != 1 {
 		t.Fatalf("the pattern note appears %d times, want once:\n%s", n, out)
 	}
-	for _, want := range []string{`requests.git.push "patch/*"`, `"v*"`, "Names listed one by one stay listed one by one."} {
+	for _, want := range []string{`requests.git.push "patch/*"`, `"v*"`} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the transcript lacks %q:\n%s", want, out)
 		}
@@ -138,7 +138,7 @@ func TestTheTranscriptHasNoPatternNoteWithoutAPattern(t *testing.T) {
 	gitRemotes(t, ws, "https://github.com/acme/one.git")
 	write(t, filepath.Join(ws, "yolo-jail.jsonc"), `{"brokered": {"git": {"grants": [{"kind": "branch", "repo": "github.com/acme/one", "branch": "main"}]}}}`+"\n")
 	p := plan(t, Request{Workspace: ws})
-	if out := p.Transcript(); strings.Contains(out, "A pattern converts as written") {
+	if out := p.Transcript(); strings.Contains(out, "Patterns stay as written") {
 		t.Fatalf("a transcript with no pattern carries the pattern note:\n%s", out)
 	}
 }

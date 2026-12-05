@@ -231,7 +231,7 @@ func selectionDeclarations(cfg *jsonx.OrderedMap, packs []*packload.Pack) ([]pac
 		return nil, nil, false, err
 	}
 	if _, err := buildProviderNamespace(declarations); err != nil {
-		return nil, nil, false, fmt.Errorf("config.%s: %w. Rename it in your config's `%s` table, or deselect "+
+		return nil, nil, false, fmt.Errorf("config.%s: %w. Rename it in your config's `%s` table, or remove "+
 			"the pack that declares it", providersKey, err, providersKey)
 	}
 	return declarations, authored, legacyKey, nil
@@ -422,9 +422,8 @@ func withImpliedProfiles(user map[string]packload.UserProfile, declarations []pa
 			if provider == target.provider {
 				continue
 			}
-			return nil, fmt.Errorf("config.%s: provider namespace collision %q between a pack's profile over "+
-				"provider %s and %s; every name selects one configuration, so rename one in your config's `%s` "+
-				"table, or deselect the pack that declares it", providersKey, name, provider, target.what, providersKey)
+			return nil, fmt.Errorf("config.%s: two providers are named %q: a pack's profile for provider %s, and %s. "+
+				"Rename one in your config's `%s` table, or remove the pack that declares it", providersKey, name, provider, target.what, providersKey)
 		}
 		d := ns.byName[target.provider]
 		if target.variant == "" {

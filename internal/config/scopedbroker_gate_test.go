@@ -66,7 +66,7 @@ func TestScopedBrokerGateDeclaredFirstRootAndDeclarationOnly(t *testing.T) {
 	check := scopedBrokerGateCheck(workspace, read, declaration)
 	report, err := ScopeChanges(workspace, check)
 	block := strings.Join(report.ScopeBlock, "\n")
-	if err != nil || !report.ScopeChanged || !strings.Contains(block, "team:alpha") || !strings.Contains(block, "yolo-jail.toml") || strings.Contains(block, ".git/config") || !strings.Contains(block, "selected call-broker declaration") {
+	if err != nil || !report.ScopeChanged || !strings.Contains(block, "team:alpha") || !strings.Contains(block, "yolo-jail.toml") || strings.Contains(block, ".git/config") || !strings.Contains(block, "What the local-tasks broker will be allowed to do") {
 		t.Fatalf("first declared root disclosure: %+v %v", report, err)
 	}
 	if err := RecordApproval(workspace, read.Config, check); err != nil {

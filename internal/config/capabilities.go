@@ -332,9 +332,8 @@ func UnmetCapabilityRefusal(missing []string, err error, held bool, where []stri
 	}
 	named := "'" + strings.Join(missing, "', '") + "'"
 	if err != nil {
-		return []string{"Warning: cannot tell whether anything satisfies required capability " +
-			named + ": " + err.Error() + ". Continuing: this launch reports that problem itself " +
-			"further on."}, false
+		return []string{"Warning: yolo could not check whether anything provides the required capability " +
+			named + " (" + err.Error() + "). The launch continues and reports that problem further on."}, false
 	}
 	if held {
 		return []string{"Warning: " + AllowUnmetCapabilitiesEnv + " is set — CONTINUING with " +
@@ -348,11 +347,10 @@ func UnmetCapabilityRefusal(missing []string, err error, held bool, where []stri
 			strings.Join(where, " and at ")+".")
 	}
 	lines = append(lines,
-		"  A capability is satisfied by a declaration: `providers.<name>.capabilities` "+
-			"naming it (the agent has it natively there), an `mcp_servers.<name>.provides` "+
-			"naming it, or a selected agent whose pack declares it for the "+
-			"source the agent runs on: its built-in login, or the provider its profile selects.",
-		"Declare the satisfier, drop the name from required_capabilities, or launch anyway "+
+		"  Three things can provide a capability: a `capabilities` list under a provider in `providers`, "+
+			"an MCP server whose entry in `mcp_servers` says `provides` with that name, or a selected pack "+
+			"that declares it for an agent's built-in login or for the provider its profile selects.",
+		"Add one of those, remove the name from required_capabilities, or launch anyway "+
 			"with "+AllowUnmetCapabilitiesEnv+"=1.")
 	return lines, true
 }

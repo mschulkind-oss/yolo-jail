@@ -35,11 +35,11 @@ var missingArtifactKinds = []error{packsrc.ErrNotFetched, packsrc.ErrNotCheckedO
 func missingPackNote(entry PackEntry, err, fetchErr error) string {
 	tried := ""
 	if fetchErr != nil {
-		tried = fmt.Sprintf("; fetching it failed: %s", oneLineErr(fetchErr))
+		tried = fmt.Sprintf(". Fetching it failed: %s", oneLineErr(fetchErr))
 	}
-	return fmt.Sprintf("selected pack %s was skipped for broker approvals: %v%s. It is not in the pack store, so it declares nothing here "+
-		"and the broker's grants are unaffected. The broker fetches a missing pack each time it checks, so this clears once the fetch works; "+
-		"to fetch it now run `yolo pack install`, or drop it with `yolo pack remove %s`", entry.Name, unwrapResolve(err), tried, entry.Name)
+	return fmt.Sprintf("yolo skipped the selected pack %s when checking broker approvals: %v%s. The pack is not on this machine yet, so it adds nothing here "+
+		"and the broker's grants are unaffected. yolo tries to fetch a missing pack each time it checks, so this clears once the fetch works. "+
+		"To fetch it now, run `yolo pack install`. To drop it, run `yolo pack remove %s`.", entry.Name, unwrapResolve(err), tried, entry.Name)
 }
 
 // skippableMissingPack reports whether entry, which failed to resolve with err, may be left out
@@ -115,8 +115,8 @@ func skippedProfileProblem(user *jsonx.OrderedMap, packs []*packload.Pack, userP
 		if _, own := userProfiles[name]; own || packload.DeclaresProfile(packs, name) {
 			continue
 		}
-		return fmt.Errorf("the selected profile %q is declared by no readable pack, and %s could not be read, so it may be declared there; "+
-			"fetch it with `yolo pack install` or select a profile with `yolo config set profile`", name, strings.Join(skipped, ", "))
+		return fmt.Errorf("no pack yolo could read declares the selected profile %q, and %s could not be read, so it may be declared there. "+
+			"Fetch it with `yolo pack install`, or select another profile with `yolo config set profile`.", name, strings.Join(skipped, ", "))
 	}
 	return nil
 }

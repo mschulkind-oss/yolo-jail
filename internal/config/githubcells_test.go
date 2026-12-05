@@ -264,7 +264,7 @@ func TestGitHubCellsTrueAboveCeilingIsSkippedAndReported(t *testing.T) {
 		t.Fatalf("skipped = %#v, want all.approve_prs", check.ReadableInput.Requests)
 	}
 	msg := brokeredSkippedRequestMessage(skipped[0])
-	if !strings.Contains(msg, "this project requests github all.approve_prs.") || !strings.Contains(msg, "Your config does not allow all.approve_prs on request, so this project runs without it.") || !strings.Contains(msg, "yolo allow github on_request all.approve_prs") {
+	if !strings.Contains(msg, "asks to use github all.approve_prs,") || !strings.Contains(msg, "your config does not let projects ask for all.approve_prs") || !strings.Contains(msg, "yolo allow github on_request all.approve_prs") {
 		t.Fatalf("unexpected yolo check skipped message:\n%s", msg)
 	}
 }

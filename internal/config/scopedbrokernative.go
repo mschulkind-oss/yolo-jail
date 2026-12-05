@@ -26,12 +26,12 @@ func anyHostReadPolicy(brokers map[string]ReadableBrokerPolicy) (ReadableBrokerP
 			continue
 		}
 		if policy.Source != "" {
-			return policy, fmt.Errorf("named native read is ambiguous between %s and %s; select one owning source", policy.Source, candidate.Source)
+			return policy, fmt.Errorf("this named read matches both %s and %s. Keep only the pack of the source you mean.", policy.Source, candidate.Source)
 		}
 		policy = candidate
 	}
 	if policy.Source == "" {
-		return policy, fmt.Errorf("named native read has no selected any-host declaration; select its pack before using yolo config set")
+		return policy, fmt.Errorf("no selected pack provides this named read. Select its pack with `yolo pack add` first, then use `yolo config set`.")
 	}
 	return policy, nil
 }
@@ -63,7 +63,7 @@ func nativeReadLists(plan *ReadableAllowancePlan, name, line, path string, table
 			case token == "read" || token == policy.ReadCapability:
 				reads = append(reads, token)
 			case field == "never":
-				return fmt.Errorf("%s.%s: a named repository's never holds only %s; narrower never lines for other Git words are not part of GW-D76", path, field, policy.ReadCapability)
+				return fmt.Errorf("%s.%s: a named repository's never holds only %s; other Git words are not supported in a never line there", path, field, policy.ReadCapability)
 			}
 		}
 		if len(reads) > 1 {

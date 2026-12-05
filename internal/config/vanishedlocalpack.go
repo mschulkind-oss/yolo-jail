@@ -30,7 +30,7 @@ func vanishedPackNote(entry PackEntry, source string) string {
 func UserScopeSelectedPacksWithNotes() (packs []*packload.Pack, notes, problems []string, complete bool) {
 	entries, err := LoadPacks(func(string) {})
 	if err != nil {
-		return nil, nil, []string{"read the user-scope pack list: " + err.Error()}, false
+		return nil, nil, []string{"yolo could not read your pack list: " + err.Error()}, false
 	}
 	selection := UserScopeSelection()
 	resolved := SelectedPackDeclarationsDetailed(entries, selection, nil, packload.EmbeddedFS())

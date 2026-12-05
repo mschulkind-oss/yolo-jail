@@ -17,7 +17,7 @@ import (
 // deterministic fallback because those values carry no key ordering.
 func Encode(values *jsonx.OrderedMap, format Format) ([]byte, error) {
 	if values == nil {
-		return nil, fmt.Errorf("configdoc: cannot encode a nil object")
+		return nil, fmt.Errorf("yolo cannot write a config that has no contents. This is a bug in yolo, so report it with `yolo --version`")
 	}
 	switch format {
 	case JSONC:
@@ -33,7 +33,7 @@ func Encode(values *jsonx.OrderedMap, format Format) ([]byte, error) {
 		}
 		return []byte(out.String()), nil
 	default:
-		return nil, fmt.Errorf("configdoc: unsupported format %d", format)
+		return nil, fmt.Errorf("yolo does not support config format %d", format)
 	}
 }
 
@@ -53,7 +53,7 @@ func EncodeValue(value any, format Format) ([]byte, error) {
 		}
 		return []byte(s), nil
 	default:
-		return nil, fmt.Errorf("configdoc: unsupported format %d", format)
+		return nil, fmt.Errorf("yolo does not support config format %d", format)
 	}
 }
 
@@ -133,7 +133,7 @@ func writeTOMLTable(out *strings.Builder, table *jsonx.OrderedMap, path []string
 func tomlValue(value any) (string, error) {
 	switch v := value.(type) {
 	case nil:
-		return "", fmt.Errorf("TOML has no null value")
+		return "", fmt.Errorf("TOML has no null. To remove the key, run `yolo config unset <key>`")
 	case string:
 		return tomlString(v)
 	case bool:
@@ -219,7 +219,7 @@ func tomlValue(value any) (string, error) {
 			}
 			return "[" + strings.Join(parts, ", ") + "]", nil
 		}
-		return "", fmt.Errorf("unsupported TOML value %T", value)
+		return "", fmt.Errorf("yolo cannot write this value in TOML. Use a string, number, true or false, a list or a table")
 	}
 }
 

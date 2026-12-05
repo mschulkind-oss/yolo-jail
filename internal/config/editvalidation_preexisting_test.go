@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -32,8 +33,8 @@ func TestEditProblemsReadsOnlyAValidationFinding(t *testing.T) {
 	if got := EditProblems(errors.New("parse error")); got != nil {
 		t.Fatalf("a non-finding error named problems: %q", got)
 	}
-	if got := wrapped.Error(); got != "validate planned config: validate planned effective config: p" {
-		t.Fatalf("the refusal text changed: %q", got)
+	if got := wrapped.Error(); !strings.HasSuffix(got, ": p") || !strings.Contains(got, "nothing was written") {
+		t.Fatalf("the refusal does not say nothing was written and name the problem: %q", got)
 	}
 }
 

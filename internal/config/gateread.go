@@ -82,7 +82,7 @@ func readableScopeOutsideProblems(n *srcNode, key string) []string {
 				continue
 			}
 			seen[writer.file.path] = true
-			out = append(out, writer.String()+": config."+key+": written in a file outside this workspace; readable "+key+" are accepted only from this workspace's own config files")
+			out = append(out, writer.String()+": config."+key+" is in a file outside this workspace, so yolo ignores it. Move it into this workspace's own config files.")
 		}
 		keys := make([]string, 0, len(node.keys))
 		for key := range node.keys {

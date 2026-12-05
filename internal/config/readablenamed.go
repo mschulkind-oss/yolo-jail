@@ -263,7 +263,7 @@ func parseNamedRepo(path, value string) (repository string, pattern bool, err er
 // validateNamedName refuses the names a `[repos.<name>]` table cannot take.
 func validateNamedName(name string) error {
 	if name == "all" {
-		return fmt.Errorf("repos.all is not a name: `all` is the every-broker word of the ceiling; choose another name for this repository")
+		return fmt.Errorf("repos.all is not a name: `all` means every broker in an allowance list. Choose another name for this repository.")
 	}
 	return nil
 }
@@ -346,7 +346,7 @@ func readableScopedCeiling(plan *ReadableAllowancePlan, name, line string, table
 	if _, direct := allow.Get("always"); direct || readableValue(allow, "on_request") != nil || readableValue(allow, "never") != nil {
 		policy, err := anyHostReadPolicy(brokers)
 		if err != nil {
-			return fmt.Errorf("repos.%s.allow: direct lists require a declared any-host read source; write other ceilings under their broker table, such as [repos.%s.allow.github] or the broad [allow.github]: %w", name, name, err)
+			return fmt.Errorf("repos.%s.allow: direct lists require a declared any-host read source; write other allowances under their broker table, such as [repos.%s.allow.github] or the broad [allow.github]: %w", name, name, err)
 		}
 		for _, key := range allow.Keys() {
 			if key != "always" && key != "on_request" && key != "never" {
@@ -369,7 +369,7 @@ func readableScopedCeiling(plan *ReadableAllowancePlan, name, line string, table
 			return fmt.Errorf("%s names no declared broker source; declared names: %s", path, strings.Join(readableBrokerNames(brokers), ", "))
 		}
 		if broker.CallBroker != nil || broker.RemoteHost == brokerscope.AnyRemoteHost {
-			return fmt.Errorf("%s: %s takes no repository ceiling; a repository's ceiling names a host-served broker", path, key)
+			return fmt.Errorf("%s: %s takes no repository allowance, because a repository allowance names a broker that serves a host", path, key)
 		}
 		own, ok := asMap(readableValue(allow, key))
 		if !ok {
@@ -377,7 +377,7 @@ func readableScopedCeiling(plan *ReadableAllowancePlan, name, line string, table
 		}
 		for _, capability := range own.Keys() {
 			if capability != "always" && capability != "on_request" && capability != "never" {
-				return fmt.Errorf("%s.%s: a repository's ceiling holds only always and on_request", path, capability)
+				return fmt.Errorf("%s.%s: a repository allowance holds only always and on_request", path, capability)
 			}
 		}
 		if err := validateScopedCeilingLists(path, own, broker, input.UserOrigins); err != nil {
@@ -595,7 +595,7 @@ func readableNamedRequests(plan *ReadableAllowancePlan, input ReadableAllowanceI
 			case shape == SchemaTypeList && len(stringList(capValue)) == 0 || shape == SchemaTypeBoolean && capValue == false:
 				result.Status, result.Reason = ReadableRequestSkipped, "an empty list or false request asks for no grants"
 			case slices.Contains(policy.PendingCapabilities, capability):
-				result.Status, result.Reason = ReadableRequestPending, "declared semantic action; H runtime delivery remains pending and use is not activated"
+				result.Status, result.Reason = ReadableRequestPending, "yolo does not act on this request yet."
 			default:
 				result.Status = ReadableRequestGranted
 			}

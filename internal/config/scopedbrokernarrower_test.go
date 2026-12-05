@@ -87,7 +87,7 @@ func TestScopedReadAskIsRefusedUntilEnforced(t *testing.T) {
 						}
 						return
 					}
-					if err == nil || !strings.Contains(err.Error(), "not enforced yet") || !strings.Contains(err.Error(), "yolo config unset") {
+					if err == nil || !strings.Contains(err.Error(), "does not enforce a read that asks or refuses yet") || !strings.Contains(err.Error(), "yolo config unset") {
 						t.Fatalf("scoped read line accepted or refusal names no next step: %v", err)
 					}
 					return

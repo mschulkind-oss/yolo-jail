@@ -255,6 +255,22 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 
 func add(list *[]string, s string) { *list = append(*list, s) }
 
+// inJailRetiredKeyNote closes a warning that yolo prints inside a jail for a key
+// it no longer reads. Outside a jail the same finding is an error.
+const inJailRetiredKeyNote = " (This is only a warning inside the jail, because the jail reads a copy of your config. Remove the key from your config on the host.)"
+
+// inJailRenamedKeyNote is inJailRetiredKeyNote for a key that was renamed.
+const inJailRenamedKeyNote = " (This is only a warning inside the jail, because the jail reads a copy of your config. Rename the key in your config on the host.)"
+
+// userOnlyRefusal is the shared message for a key that only the user's own config
+// may set. It names the verb that sets the key where yolo reads it, and the verb
+// that removes it from the project config. valueHint stands in for the value.
+func userOnlyRefusal(key, valueHint string) string {
+	return "only your own config can set this, so yolo refuses it in a workspace config. " +
+		"Set it in " + paths.UserConfigDisplayPath() + " with `yolo config set " + key + " " + valueHint +
+		" --user`, then remove it here with `yolo config unset " + key + " --project`."
+}
+
 // reportUnknownKeys iterates the mapping's keys in sorted order and appends
 // "<path>.<key>: unknown key" for each not in allowed.
 func reportUnknownKeys(m *jsonx.OrderedMap, allowed map[string]struct{}, path string, errs *[]string) {
@@ -281,8 +297,7 @@ func validateRepoPath(config *jsonx.OrderedMap, errs, warns *[]string) {
 		add(errs, "config.repo_path: expected a string path")
 		return
 	}
-	add(warns, "config.repo_path: ignored — this key was retired. yolo now finds "+
-		"the repo from the flake bundle its install shipped. Remove it.")
+	add(warns, "config.repo_path: yolo no longer reads this key. Delete it.")
 }
 
 // validateAgentsRetired reports the DELETED `agents` key.
@@ -321,13 +336,12 @@ func validateAgentsRetired(config *jsonx.OrderedMap, errs, warns *[]string) {
 	if _, present := config.Get("agents"); !present {
 		return
 	}
-	msg := "config.agents: REMOVED — which agents a jail gets is no longer a " +
-		"config key of its own. An agent arrives as a pack, so name the pack that " +
-		"installs it in `packs` instead. See `yolo config-ref` for the `packs` key " +
-		"and `yolo pack --help` for the pack tooling."
+	msg := "config.agents: yolo no longer reads this key. Delete it. " +
+		"An agent comes in a pack, so name the pack that installs it with:\n" +
+		"    yolo pack add <pack>\n" +
+		"`yolo pack --help` lists the packs."
 	if inJail() {
-		add(warns, msg+" (ignored here: this is the host-generated config snapshot, "+
-			"so remove the key from the HOST config.)")
+		add(warns, msg+inJailRetiredKeyNote)
 		return
 	}
 	add(errs, msg)
@@ -553,17 +567,14 @@ func validateJournalRetired(config *jsonx.OrderedMap, errs, warns *[]string) {
 	if _, present := config.Get("journal"); !present {
 		return
 	}
-	msg := "config.journal: REMOVED — this top-level key was retired when the journal " +
-		"bridge became a pack-shipped loophole, and yolo's config schema no longer names " +
-		"a loophole. Delete the key. The bridge runs whenever its pack is selected " +
-		"(`yolo pack add journal`) and reads nothing until a grant covers the project: " +
-		"`yolo allow journal read` is what \"journal\": \"user\" (and the bare true) used to " +
-		"mean, for every project, and `yolo allow journal read_all` is the old \"full\". " +
-		"Both are your user config's to give, never a workspace file's: reading the whole " +
-		"host journal used to be settable from a file the agent inside the jail can rewrite."
+	msg := "config.journal: yolo no longer reads this key. Delete it. " +
+		"To let jails read the host journal, run on the host:\n" +
+		"    yolo pack add journal\n" +
+		"    yolo allow journal read\n" +
+		"The old value \"full\" is now:\n" +
+		"    yolo allow journal read_all"
 	if inJail() {
-		add(warns, msg+" (ignored here: this is the host-generated config snapshot, "+
-			"so remove the key from the HOST config.)")
+		add(warns, msg+inJailRetiredKeyNote)
 		return
 	}
 	add(errs, msg)
@@ -575,7 +586,7 @@ func validateKVM(config *jsonx.OrderedMap, errs *[]string) {
 		return
 	}
 	if !isBool(kvm) {
-		add(errs, "config.kvm: expected a boolean (got "+pyReprValue(kvm)+")")
+		add(errs, "config.kvm: expected true or false (got "+pyReprValue(kvm)+")")
 	}
 }
 
@@ -593,7 +604,7 @@ func validateHostWrappers(config *jsonx.OrderedMap, workspace string, errs *[]st
 		return
 	}
 	if v != nil && !isBool(v) {
-		add(errs, "config."+hostWrappersKey+": expected a boolean (got "+pyReprValue(v)+")")
+		add(errs, "config."+hostWrappersKey+": expected true or false (got "+pyReprValue(v)+")")
 	}
 
 	// Scope: the key is READ from the user config directly (HostWrappersEnabled), so a
@@ -607,9 +618,7 @@ func validateHostWrappers(config *jsonx.OrderedMap, workspace string, errs *[]st
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(hostWrappersKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+hostWrappersKey+": user-scope only — it puts generated "+
-			"executables on your PATH, so it is read from "+paths.UserConfigDisplayPath()+
-			" and a workspace value refuses the launch. Move it there, or remove it.")
+		add(errs, "config."+hostWrappersKey+": "+userOnlyRefusal(hostWrappersKey, "true"))
 	}
 }
 
@@ -635,8 +644,8 @@ const (
 // mcpSignInProjectRefusal is the refusal a project's `sign_in` gets, naming the verb that
 // writes it where it is read.
 func mcpSignInProjectRefusal(name string) string {
-	return "user-scope only — it shares this server's sign-in with every jail on the machine, " +
-		"so a project cannot set it. Set it in your own config:\n" +
+	return "only your own config can set this, because it shares this server's sign-in with every jail on the machine. " +
+		"yolo refuses it in a project config. To set it, run on the host:\n" +
 		"    yolo config set mcp_servers." + name + ".sign_in " + MCPSignInOnce + " --user"
 }
 
@@ -677,16 +686,14 @@ func validateHostApplyOnLaunch(config *jsonx.OrderedMap, workspace string, errs 
 		return
 	}
 	if v != nil && !isBool(v) {
-		add(errs, "config."+hostApplyOnLaunchKey+": expected a boolean (got "+pyReprValue(v)+")")
+		add(errs, "config."+hostApplyOnLaunchKey+": expected true or false (got "+pyReprValue(v)+")")
 	}
 	wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...)
 	if err != nil || wsCfg == nil {
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(hostApplyOnLaunchKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+hostApplyOnLaunchKey+": user-scope only — it lets a wrapped agent "+
-			"launch write into your real home, so it is read from "+paths.UserConfigDisplayPath()+
-			" and a workspace value refuses the launch. Move it there, or remove it.")
+		add(errs, "config."+hostApplyOnLaunchKey+": "+userOnlyRefusal(hostApplyOnLaunchKey, "true"))
 	}
 }
 
@@ -698,17 +705,14 @@ func validateHostSharedCredentials(config *jsonx.OrderedMap, workspace string, e
 		return
 	}
 	if v != nil && !isBool(v) {
-		add(errs, "config."+HostSharedCredentialsKey+": expected a boolean (got "+pyReprValue(v)+")")
+		add(errs, "config."+HostSharedCredentialsKey+": expected true or false (got "+pyReprValue(v)+")")
 	}
 	wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...)
 	if err != nil || wsCfg == nil {
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(HostSharedCredentialsKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+HostSharedCredentialsKey+": user-scope only — it lets `yolo host` "+
-			"read credentials a jail can write, so it is read from "+paths.UserConfigDisplayPath()+
-			" and a workspace value refuses the launch. Run `yolo config set "+HostSharedCredentialsKey+
-			" true --user`, or remove it from workspace config.")
+		add(errs, "config."+HostSharedCredentialsKey+": "+userOnlyRefusal(HostSharedCredentialsKey, "true"))
 	}
 }
 
@@ -720,17 +724,14 @@ func validateForbidHost(config *jsonx.OrderedMap, workspace string, errs *[]stri
 		return
 	}
 	if v != nil && !isBool(v) {
-		add(errs, "config."+ForbidHostKey+": expected a boolean (got "+pyReprValue(v)+")")
+		add(errs, "config."+ForbidHostKey+": expected true or false (got "+pyReprValue(v)+")")
 	}
 	wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...)
 	if err != nil || wsCfg == nil {
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(ForbidHostKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+ForbidHostKey+": user-scope only — it controls whether `yolo host` "+
-			"may run on this machine, so it is read from "+paths.UserConfigDisplayPath()+
-			" and a workspace value refuses the launch. Run `yolo config set "+ForbidHostKey+
-			" true --user`, or remove it from workspace config.")
+		add(errs, "config."+ForbidHostKey+": "+userOnlyRefusal(ForbidHostKey, "true"))
 	}
 }
 
@@ -765,9 +766,7 @@ func validateHostManagement(config *jsonx.OrderedMap, workspace string, errs *[]
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(hostManagementKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+hostManagementKey+": user-scope only — it declares who owns the "+
-			"config files in your real home, so it is read from "+paths.UserConfigDisplayPath()+
-			" and a workspace value refuses the launch. Move it there, or remove it.")
+		add(errs, "config."+hostManagementKey+": "+userOnlyRefusal(hostManagementKey, "<value>"))
 	}
 }
 
@@ -804,10 +803,7 @@ func validateAgentUpdates(config *jsonx.OrderedMap, workspace string, errs *[]st
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(agentUpdatesKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+agentUpdatesKey+": user-scope only — /workspace is writable by "+
-			"whatever runs in the jail, so a workspace value would let an agent freeze its "+
-			"own updates. It is read from "+paths.UserConfigDisplayPath()+" and a workspace value "+
-			"refuses the launch. Move it there, or remove it.")
+		add(errs, "config."+agentUpdatesKey+": "+userOnlyRefusal(agentUpdatesKey, "<value>"))
 	}
 }
 
@@ -831,9 +827,7 @@ func validateHostFloor(config *jsonx.OrderedMap, workspace string, errs *[]strin
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(hostFloorKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+hostFloorKey+": user-scope only — it decides which programs yolo "+
-			"installs on your machine and `yolo host` runs, so it is read from "+
-			paths.UserConfigDisplayPath()+" and a workspace value refuses the launch. Move it there, or remove it.")
+		add(errs, "config."+hostFloorKey+": "+userOnlyRefusal(hostFloorKey, "<value>"))
 	}
 }
 
@@ -857,9 +851,7 @@ func validateHostPath(config *jsonx.OrderedMap, workspace string, errs *[]string
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(hostPathKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+hostPathKey+": user-scope only — a folder on it decides which program "+
-			"`yolo host` runs, so it is read from "+paths.UserConfigDisplayPath()+" and a workspace value "+
-			"refuses the launch. Move it there, or remove it.")
+		add(errs, "config."+hostPathKey+": "+userOnlyRefusal(hostPathKey, "<value>"))
 	}
 }
 
@@ -909,9 +901,7 @@ func validateConvertLater(config *jsonx.OrderedMap, workspace string, errs *[]st
 		return
 	}
 	if _, atWorkspace := wsCfg.Get(ConvertLaterKey); atWorkspace {
-		add(errs, "config."+ConvertLaterKey+": user-scope only — it silences the launch's offer to "+
-			"convert every old-format file this machine reads, which is the user's choice, not a "+
-			"project's. Move it to "+paths.UserConfigDisplayPath()+", or remove it.")
+		add(errs, "config."+ConvertLaterKey+": "+userOnlyRefusal(ConvertLaterKey, "true"))
 	}
 }
 
@@ -932,11 +922,7 @@ func validateUpdateCheck(config *jsonx.OrderedMap, workspace string, errs *[]str
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(updateCheckKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+updateCheckKey+": user-scope only — it is read on every host "+
-			"command, before any workspace config is loaded, and /workspace is writable from "+
-			"inside a jail, so a workspace value is never consulted. It is read from "+
-			paths.UserConfigDisplayPath()+". Move it there, or remove it. (Per-shell instead: "+
-			"YOLO_NO_UPDATE_CHECK=1.)")
+		add(errs, "config."+updateCheckKey+": "+userOnlyRefusal(updateCheckKey, "<value>")+" Per shell instead, set YOLO_NO_UPDATE_CHECK=1.")
 	}
 }
 
@@ -962,10 +948,7 @@ func validatePerfLogging(config *jsonx.OrderedMap, workspace string, errs *[]str
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(perfLoggingKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+perfLoggingKey+": user-scope only — it is read at the top of "+
-			"a launch, before any workspace config is loaded, so a workspace value is "+
-			"never consulted. It is read from "+paths.UserConfigDisplayPath()+". Move it there, "+
-			"or remove it. (Per-launch instead: `yolo --timing`, or YOLO_TIMING=1.)")
+		add(errs, "config."+perfLoggingKey+": "+userOnlyRefusal(perfLoggingKey, "<value>")+" Per launch instead, run `yolo --timing` or set YOLO_TIMING=1.")
 	}
 }
 
@@ -987,9 +970,7 @@ func validatePromotionTarget(config *jsonx.OrderedMap, workspace string, errs *[
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(promotionTargetKey); atWorkspace && wsValue != nil {
-		add(errs, "config."+promotionTargetKey+": user-scope only — it selects the pack "+
-			"that receives your captured personal settings, so it is read from "+paths.UserConfigDisplayPath()+
-			" and a workspace value refuses the launch. Move it there, or remove it.")
+		add(errs, "config."+promotionTargetKey+": "+userOnlyRefusal(promotionTargetKey, "<pack>"))
 	}
 }
 
@@ -1024,16 +1005,15 @@ func validateMacosLogRetired(config *jsonx.OrderedMap, errs, warns *[]string) {
 	if _, present := config.Get("macos_log"); !present {
 		return
 	}
-	msg := "config.macos_log: REMOVED — the macOS unified log is now read on the host by the " +
-		"`macos-log` loophole, because the macos-user sandbox account cannot read it itself. " +
-		"Delete the key; to read the log from a jail, select the pack " +
-		"(`yolo pack add macos-log`) and grant `yolo allow macos-log read`, which is what " +
-		`"macos_log": "user" was meant to give (entries from the sandbox's own processes). ` +
-		"The old \"full\" is `yolo allow macos-log read_all`. Both are your user config's to " +
-		"give, never a workspace file's. Then run `yolo check`."
+	msg := "config.macos_log: yolo no longer reads this key. Delete it. " +
+		"To let a jail read the macOS log, run on the host:\n" +
+		"    yolo pack add macos-log\n" +
+		"    yolo allow macos-log read\n" +
+		"The old value \"full\" is now:\n" +
+		"    yolo allow macos-log read_all\n" +
+		"Then run yolo check."
 	if inJail() {
-		add(warns, msg+" (ignored here: this is the host-generated config snapshot, "+
-			"so remove the key from the HOST config.)")
+		add(warns, msg+inJailRetiredKeyNote)
 		return
 	}
 	add(errs, msg)
@@ -1254,18 +1234,17 @@ func validateHostProcessesRetired(config *jsonx.OrderedMap, errs, warns *[]strin
 	if _, present := config.Get("host_processes"); !present {
 		return
 	}
-	msg := "config.host_processes: REMOVED — this top-level key was retired when the " +
-		"host-processes loophole became a pack, and yolo's config schema no longer names " +
-		"a loophole. Delete the key. The loophole is 'host-processes' (hyphen), shipped by " +
-		"the pack of that name (`yolo pack add host-processes`), and the process names it " +
-		"may show are a grant a project requests: `yolo allow host-processes on_request view` " +
-		"in your user config, then `yolo request host-processes view <name>...` in the " +
-		"project. The columns it shows are your user setting " +
-		"(`yolo config set allow.host-processes.fields <field>...`), read once at launch, " +
-		"so changing it needs a jail restart."
+	msg := "config.host_processes: yolo no longer reads this key. Delete it. " +
+		"To let a jail show host processes, run on the host:\n" +
+		"    yolo pack add host-processes\n" +
+		"    yolo allow host-processes on_request view\n" +
+		"Then, in each project that needs it, run:\n" +
+		"    yolo request host-processes view <name>...\n" +
+		"To choose the columns it shows, run:\n" +
+		"    yolo config set allow.host-processes.fields <field>...\n" +
+		"yolo reads the columns once at launch, so restart the jail after changing them."
 	if inJail() {
-		add(warns, msg+" (ignored here: this is the host-generated config snapshot, "+
-			"so remove the key from the HOST config.)")
+		add(warns, msg+inJailRetiredKeyNote)
 		return
 	}
 	add(errs, msg)
@@ -1335,12 +1314,13 @@ func validateLSPServers(config *jsonx.OrderedMap, errs *[]string) {
 // steps (docs/reference/mcp-configuration.md, the retired mcp_presets key; amended by
 // docs/reference/workspace-packs.md, "Threat boundary and operational limits"). `yolo host apply`,
 // which runs no full validation, names it too (composeHostInputs).
-const MCPPresetsRetiredMessage = "config.mcp_presets: REMOVED — yolo no longer keeps its own list of MCP servers. " +
-	"Delete the key. For the browser (`chrome-devtools`), add `packs = [\"chrome-devtools\"]` " +
-	"in the workspace file or run `yolo pack add chrome-devtools` on the host. For " +
-	"`sequential-thinking`, which was deleted, add the server yourself: " +
-	"`yolo config set mcp_servers.sequential-thinking.command " +
-	`'["npx", "-y", "@modelcontextprotocol/server-sequential-thinking"]'` + "`. Then run `yolo check`."
+const MCPPresetsRetiredMessage = "config.mcp_presets: yolo no longer reads this key. Delete it. " +
+	"For the browser server, run on the host:\n" +
+	"    yolo pack add chrome-devtools\n" +
+	"For sequential-thinking, declare the server yourself:\n" +
+	"    yolo config set mcp_servers.sequential-thinking.command " +
+	`'["npx", "-y", "@modelcontextprotocol/server-sequential-thinking"]'` + "\n" +
+	"Then run yolo check."
 
 // validateMCPPresetsRetired reports the DELETED top-level `mcp_presets` key (2026-10-23,
 // docs/reference/mcp-configuration.md, the retired mcp_presets key, ruled at docs/reference/pack-system.md#oq-pk1).
@@ -1361,8 +1341,7 @@ func validateMCPPresetsRetired(config *jsonx.OrderedMap, errs, warns *[]string) 
 	}
 	msg := MCPPresetsRetiredMessage
 	if inJail() {
-		add(warns, msg+" (ignored here: this is the host-generated config snapshot, "+
-			"so remove the key from the HOST config.)")
+		add(warns, msg+inJailRetiredKeyNote)
 		return
 	}
 	add(errs, msg)
@@ -1695,7 +1674,7 @@ func validateGPU(config *jsonx.OrderedMap, errs, warns *[]string) {
 	}
 	reportUnknownKeys(gpu, knownGPUKeys, "config.gpu", errs)
 	if enabled, ok := gpu.Get("enabled"); ok && enabled != nil && !isBool(enabled) {
-		add(errs, "config.gpu.enabled: expected a boolean")
+		add(errs, "config.gpu.enabled: expected true or false")
 	}
 	vendorV, _ := gpu.Get("vendor")
 	if vendorV != nil && !strEq(vendorV, "nvidia") && !strEq(vendorV, "amd") {
@@ -1750,13 +1729,13 @@ func validateGPU(config *jsonx.OrderedMap, errs, warns *[]string) {
 	}
 
 	if seccompV, ok := gpu.Get("seccomp_unconfined"); ok && seccompV != nil && !isBool(seccompV) {
-		add(errs, "config.gpu.seccomp_unconfined: expected a boolean")
+		add(errs, "config.gpu.seccomp_unconfined: expected true or false")
 	}
 
 	vaapiV, hasVaapi := gpu.Get("vaapi")
 	if hasVaapi && vaapiV != nil {
 		if !isBool(vaapiV) {
-			add(errs, "config.gpu.vaapi: expected a boolean")
+			add(errs, "config.gpu.vaapi: expected true or false")
 		} else if truthy(vaapiV) && !isAMD {
 			add(errs, "config.gpu.vaapi: currently requires vendor='amd' "+
 				"(mesa radeonsi is the only wired-up VA-API driver)")
@@ -1957,9 +1936,7 @@ func validateCacheRelocations(config *jsonx.OrderedMap, workspace string, errs, 
 	// merged config we were handed.
 	if wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...); err == nil && wsCfg != nil {
 		if _, atWorkspace := wsCfg.Get(cacheRelocationsKey); atWorkspace {
-			add(errs, "config."+cacheRelocationsKey+": user-scope only — move it to "+
-				paths.UserConfigDisplayPath()+" (a workspace config is "+
-				"agent-editable, so it cannot grant read-write host mounts)")
+			add(errs, "config."+cacheRelocationsKey+": "+userOnlyRefusal(cacheRelocationsKey, "<value>"))
 		}
 	}
 	if v == nil {
@@ -1993,9 +1970,7 @@ func validateMiseStore(config *jsonx.OrderedMap, workspace string, errs, warns *
 	}
 	if wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...); err == nil && wsCfg != nil {
 		if _, atWorkspace := wsCfg.Get(MiseStoreKey); atWorkspace {
-			add(errs, "config."+MiseStoreKey+": user-scope only — set it with `yolo config set --user "+
-				MiseStoreKey+" <path>` in "+paths.UserConfigDisplayPath()+
-				" (a workspace config is agent-editable, so it cannot grant a writable host path)")
+			add(errs, "config."+MiseStoreKey+": "+userOnlyRefusal(MiseStoreKey, "<path>"))
 		}
 	}
 	if _, err := ValidateMiseStoreValue(v, workspace, !inJail()); err != nil {

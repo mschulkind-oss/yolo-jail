@@ -130,25 +130,25 @@ func (j *migrationJournal) finish(journal string, res *ApplyResult) error {
 	moved, err := respellPackRecords(j.UserConfigDir, j.Workspace, j.Renames)
 	res.PackRecords = moved
 	if err != nil {
-		return fmt.Errorf("the converted files are in place, but moving the renamed packs' records failed (%w); "+
-			"fix what that names and run `yolo config migrate` to finish, as %s lists", err, journal)
+		return fmt.Errorf("The converted files are in place, but yolo could not move the renamed packs' records (%w). "+
+			"Fix what that names, then run `yolo config migrate` to finish the moves %s lists", err, journal)
 	}
 	if err := carryLoopholeGrants(j.Carries); err != nil {
-		return fmt.Errorf("the converted files are in place, but carrying the loophole switches into the approval records failed (%w); "+
-			"fix what that names and run `yolo config migrate` to finish, as %s lists", err, journal)
+		return fmt.Errorf("The converted files are in place, but yolo could not carry the loophole switches into the approval records (%w). "+
+			"Fix what that names, then run `yolo config migrate` to finish the moves %s lists", err, journal)
 	}
 	if err := os.Remove(journal); err != nil {
-		return fmt.Errorf("converted, but the journal %s could not be removed (%w); delete it by hand", journal, err)
+		return fmt.Errorf("The files are converted, but yolo could not remove its list of moves %s (%w). Delete that file by hand", journal, err)
 	}
 	syncDir(filepath.Dir(journal))
 	j.result(res)
 	if j.Canonical != "" {
 		after, err := readCanonical(nil, j.UserTop, j.Layer, readBackWorkspace(j), nil, nil, "", false, planOptions{}, packload.Embedded())
 		if err != nil {
-			return fmt.Errorf("converted: %s; originals kept as %s. But the written files do not read: %w. This is a yolo bug: please report it; to go back, move each original back to its name", strings.Join(res.Written, ", "), strings.Join(res.Backups, ", "), err)
+			return fmt.Errorf("yolo converted %s and kept the originals as %s, but the written files do not read: %w. This is a bug in yolo. Report it, and to go back, move each original back to its name", strings.Join(res.Written, ", "), strings.Join(res.Backups, ", "), err)
 		}
 		if hashCanonical(after.set) != j.Canonical {
-			return fmt.Errorf("converted: %s; originals kept as %s. But the written files do not say what the plan proved. This is a yolo bug: please report it; to go back, move each original back to its name", strings.Join(res.Written, ", "), strings.Join(res.Backups, ", "))
+			return fmt.Errorf("yolo converted %s and kept the originals as %s, but the written files do not mean what the plan proved. This is a bug in yolo. Report it, and to go back, move each original back to its name", strings.Join(res.Written, ", "), strings.Join(res.Backups, ", "))
 		}
 	}
 	res.Records = respellRecords(j.records(), j.Workspace)
@@ -386,7 +386,7 @@ func Resume(journal string) (*ApplyResult, error) {
 	}
 	var j migrationJournal
 	if err := json.Unmarshal(b, &j); err != nil || j.Version != 1 {
-		return nil, fmt.Errorf("%s is not a journal this yolo reads; move it aside and finish the moves by hand", journal)
+		return nil, fmt.Errorf("%s is not a list of moves this yolo reads. Move it aside and finish the moves by hand", journal)
 	}
 	// The locks Apply took: a `yolo config set` or a second migrate in flight is waited for.
 	dirSet := map[string]bool{}

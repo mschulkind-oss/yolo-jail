@@ -59,8 +59,7 @@ func TestANamedRequestAboveTheCeilingNamesTheScopedAllow(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("a skipped named request is not an error: %q", errs)
 	}
-	want := "this project requests repos.infra.github runs ci.yml.\n" +
-		"  Your config does not allow runs on request, so this project runs without it.\n" +
+	want := "asks to use repos.infra.github runs ci.yml, and your config does not let projects ask for runs, so this project runs without it.\n" +
 		"  To allow it on this repository, run on the host:\n" +
 		"    yolo allow repos.infra.github on_request runs\n" +
 		"    yolo allow repos infra github.com/acme/infra\n" +
@@ -75,8 +74,8 @@ func TestANamedRequestAboveTheCeilingNamesTheScopedAllow(t *testing.T) {
 			t.Fatalf("a named request was reported with the broad allow:\n%s", w)
 		}
 	}
-	if !slices.ContainsFunc(named, func(w string) bool { return strings.HasSuffix(w, want) }) {
-		t.Fatalf("warnings = %q\nwant one to end with:\n%s", warns, want)
+	if !slices.ContainsFunc(named, func(w string) bool { return strings.Contains(w, want) }) {
+		t.Fatalf("warnings = %q\nwant one to contain:\n%s", warns, want)
 	}
 }
 

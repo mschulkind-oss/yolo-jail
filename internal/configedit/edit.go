@@ -55,10 +55,10 @@ type Plan struct {
 func PlanEdit(data []byte, format configdoc.Format, m Mutation) (*Plan, error) {
 	doc, err := configdoc.Parse(data, format)
 	if err != nil {
-		return nil, fmt.Errorf("parse config: %w", err)
+		return nil, fmt.Errorf("yolo could not read the config: %w", err)
 	}
 	if len(m.Path) == 0 {
-		return nil, fmt.Errorf("config edit path is empty")
+		return nil, fmt.Errorf("yolo needs a key to edit. Name one, for example `yolo config set <key> <value>`")
 	}
 	root := cloneMap(doc.Values)
 	path := m.Path
@@ -139,7 +139,7 @@ func PlanEdit(data []byte, format configdoc.Format, m Mutation) (*Plan, error) {
 			// JSONC has no implicit tables: create each missing parent object, as TOML does.
 			k, anc, ok := missingJSONCParents(root, path)
 			if !ok {
-				return nil, fmt.Errorf("add parent does not exist and cannot be created: an ancestor of the key is not an object (or a missing step is an array index); fix that value in the file by hand, then rerun the command")
+				return nil, fmt.Errorf("yolo cannot add this key, because a key above it holds a value, not a table. Fix that value in the file by hand, then run the command again")
 			}
 			wrapped := m.Value
 			for i := len(path) - 1; i > k; i-- {
@@ -160,7 +160,7 @@ func PlanEdit(data []byte, format configdoc.Format, m Mutation) (*Plan, error) {
 		}
 		obj, ok := parent.(*jsonx.OrderedMap)
 		if !ok {
-			return nil, fmt.Errorf("add parent is not an object")
+			return nil, fmt.Errorf("yolo cannot add this key, because the key above it holds a value, not a table. Fix that value in the file by hand, then run the command again")
 		}
 		if _, exists := obj.Get(last.Key); exists {
 			noop = true
@@ -217,7 +217,7 @@ func PlanEdit(data []byte, format configdoc.Format, m Mutation) (*Plan, error) {
 		}
 		items, ok := v.([]any)
 		if !ok {
-			return nil, fmt.Errorf("append target is %T, not an array", v)
+			return nil, fmt.Errorf("yolo cannot append to this value, because it is not a list. Use `yolo config set` to replace it")
 		}
 		normalized, err := semanticValue(m.Value, format)
 		if err != nil {
@@ -400,7 +400,7 @@ func PlanEdit(data []byte, format configdoc.Format, m Mutation) (*Plan, error) {
 			}
 			obj, ok := parent.(*jsonx.OrderedMap)
 			if !ok {
-				return nil, fmt.Errorf("remove parent is not an object")
+				return nil, fmt.Errorf("yolo cannot remove this key, because a key above it holds a value, not an object. Fix that value in the file by hand, then run the command again")
 			}
 			obj.Delete(last.Key)
 		}
@@ -415,10 +415,10 @@ func PlanEdit(data []byte, format configdoc.Format, m Mutation) (*Plan, error) {
 		}
 		planned, err := configdoc.Parse(updated, format)
 		if err != nil {
-			return nil, fmt.Errorf("planned splice does not parse: %w", err)
+			return nil, fmt.Errorf("yolo would write a file it cannot read back. This is a bug in yolo, so report it: %w", err)
 		}
 		if !semanticEqual(planned.Values, root) {
-			return nil, fmt.Errorf("planned splice changes effective document values: expected %#v, got %#v", root, planned.Values)
+			return nil, fmt.Errorf("yolo would change values other than the one you named. This is a bug in yolo, so report it (expected %s, got %s)", describe(root), describe(planned.Values))
 		}
 	}
 	planHunks := hunks
@@ -446,7 +446,7 @@ func insertMember(doc *configdoc.Document, parent []configdoc.Step, key string, 
 			ok = true
 		}
 		if !ok {
-			return 0, 0, nil, fmt.Errorf("JSONC parent is not an object")
+			return 0, 0, nil, fmt.Errorf("yolo cannot edit this key, because a key above it holds a value, not an object. Fix that value in the file by hand, then run the command again")
 		}
 		return insertJSONMember(doc, span, parent, key, encoded)
 	}
@@ -543,7 +543,7 @@ func insertJSONMember(doc *configdoc.Document, table configdoc.Span, parent []co
 	v, ok := lookup(doc.Values, parent)
 	obj, valid := v.(*jsonx.OrderedMap)
 	if !ok || !valid {
-		return 0, 0, nil, fmt.Errorf("JSONC parent is not an object")
+		return 0, 0, nil, fmt.Errorf("yolo cannot edit this key, because a key above it holds a value, not an object. Fix that value in the file by hand, then run the command again")
 	}
 	name := strconv.Quote(key)
 	multiline := bytes.Contains(data[open:close], []byte("\n")) || bytes.Contains(data[open:close], []byte("\r"))
@@ -667,7 +667,7 @@ func addTOMLTable(doc *configdoc.Document, root *jsonx.OrderedMap, path []config
 	for _, key := range keys[:len(keys)-1] {
 		m, ok := current.(*jsonx.OrderedMap)
 		if !ok {
-			return 0, 0, nil, fmt.Errorf("TOML parent %q is not a table", key)
+			return 0, 0, nil, fmt.Errorf("yolo cannot edit this key, because %q holds a value, not a table. Fix that value in the file by hand, then run the command again", key)
 		}
 		next, exists := m.Get(key)
 		if !exists {
@@ -708,7 +708,7 @@ func addTOMLTable(doc *configdoc.Document, root *jsonx.OrderedMap, path []config
 		}
 		child, ok := next.(*jsonx.OrderedMap)
 		if !ok {
-			return 0, 0, nil, fmt.Errorf("TOML parent %q is not a table", key)
+			return 0, 0, nil, fmt.Errorf("yolo cannot edit this key, because %q holds a value, not a table. Fix that value in the file by hand, then run the command again", key)
 		}
 		current = child
 	}
@@ -1352,10 +1352,10 @@ func planStructuralSet(data []byte, format configdoc.Format, path []configdoc.St
 	}
 	parsed, err := configdoc.Parse(data, format)
 	if err != nil {
-		return nil, fmt.Errorf("planned structural splice does not parse: %w", err)
+		return nil, fmt.Errorf("yolo would write a file it cannot read back. This is a bug in yolo, so report it: %w", err)
 	}
 	if !semanticEqual(parsed.Values, expected) {
-		return nil, fmt.Errorf("planned structural splice changes effective document values: expected %#v, got %#v", expected, parsed.Values)
+		return nil, fmt.Errorf("yolo would change values other than the one you named. This is a bug in yolo, so report it (expected %s, got %s)", describe(expected), describe(parsed.Values))
 	}
 	start, end := commonDifference(original, data)
 	newEnd := len(data) - (len(original) - end)
@@ -1652,7 +1652,7 @@ func appendArrayOccurrence(data []byte, format configdoc.Format, path []configdo
 	}
 	updated := splice(data, start, end, replacement)
 	if _, err := configdoc.Parse(updated, format); err != nil {
-		return nil, fmt.Errorf("structural array splice does not parse: %w", err)
+		return nil, fmt.Errorf("yolo would write a file it cannot read back. This is a bug in yolo, so report it: %w", err)
 	}
 	return updated, nil
 }
@@ -1705,7 +1705,7 @@ func replaceStructuralKind(data []byte, format configdoc.Format, path []configdo
 				return nil, err
 			}
 			if !isHeader {
-				return nil, fmt.Errorf("cannot change a TOML table/header kind at %s; target a concrete value", tomlPathString(path))
+				return nil, fmt.Errorf("%s is a whole table. Name one key inside it, for example %s.<key>", tomlPathString(path), tomlPathString(path))
 			}
 			ranges, handled, err := tomlStructureRanges(doc, path)
 			if err != nil || !handled {
@@ -1759,7 +1759,7 @@ func replaceStructuralKind(data []byte, format configdoc.Format, path []configdo
 			sort.Slice(hunks, func(i, j int) bool { return hunks[i].Start < hunks[j].Start })
 			updated := applyHunks(data, hunks)
 			if _, err := configdoc.Parse(updated, format); err != nil {
-				return nil, fmt.Errorf("TOML table kind splice does not parse: %w", err)
+				return nil, fmt.Errorf("yolo would write a file it cannot read back. This is a bug in yolo, so report it: %w", err)
 			}
 			return updated, nil
 		}
@@ -1783,7 +1783,7 @@ func replaceStructuralKind(data []byte, format configdoc.Format, path []configdo
 	}
 	updated := splice(data, span.Start, span.End, replacement)
 	if _, err := configdoc.Parse(updated, format); err != nil {
-		return nil, fmt.Errorf("structure-changing splice does not parse: %w; use a TOML value form that can represent the requested structure", err)
+		return nil, fmt.Errorf("yolo cannot write this value in TOML in the shape you asked for: %w. Write it in a shape TOML can hold", err)
 	}
 	return updated, nil
 }
@@ -1837,7 +1837,7 @@ func planCommentedSet(doc *configdoc.Document, path []configdoc.Step, old, next 
 				}
 				return nil
 			}
-			return fmt.Errorf("cannot replace a commented config value with a different structure without relocating comments")
+			return fmt.Errorf("yolo will not change this value from one type to another, because that would move the comments next to it. Edit it by hand, or remove the comments first")
 		}
 		replacement, err := configdoc.EncodeValue(after, doc.Format)
 		if err != nil {
@@ -2069,7 +2069,7 @@ func removeJSONMember(doc *configdoc.Document, member configdoc.Span, parentPath
 	v, ok := lookup(doc.Values, parentPath)
 	obj, valid := v.(*jsonx.OrderedMap)
 	if !ok || !valid {
-		return 0, 0, nil, fmt.Errorf("JSONC parent is not an object")
+		return 0, 0, nil, fmt.Errorf("yolo cannot edit this key, because a key above it holds a value, not an object. Fix that value in the file by hand, then run the command again")
 	}
 	if jsonMemberSharesLine(doc, parentPath, member, obj) {
 		return removeJSONInlineMember(doc, parentPath, member, obj)

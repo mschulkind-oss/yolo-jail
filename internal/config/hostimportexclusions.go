@@ -48,7 +48,7 @@ func checkHostImportExclusions(config *jsonx.OrderedMap) (map[string][]string, [
 	}
 	entries, ok := asMap(value)
 	if !ok {
-		return nil, []string{"config." + hostImportExclusionsKey + ": expected an object mapping surface addresses to JSON Pointer lists"}
+		return nil, []string{"config." + hostImportExclusionsKey + ": expected a table that maps each config file name (agent/name) to a list of JSON Pointers"}
 	}
 
 	capabilities := shippedHostImportSurfaces()
@@ -59,16 +59,16 @@ func checkHostImportExclusions(config *jsonx.OrderedMap) (map[string][]string, [
 	for _, address := range addresses {
 		path := "config." + hostImportExclusionsKey + "." + address
 		if !validSurfaceAddress(address) {
-			problems = append(problems, path+": expected a surface address spelled agent/name")
+			problems = append(problems, path+": expected a config file name written as agent/name")
 			continue
 		}
 		capable, known := capabilities[address]
 		if !known {
-			problems = append(problems, path+": unknown shipped config surface")
+			problems = append(problems, path+": yolo does not ship a config file with this name")
 			continue
 		}
 		if !capable {
-			problems = append(problems, path+": this surface cannot receive an object host layer (it must declare readsHost and use an object codec)")
+			problems = append(problems, path+": yolo does not import your host settings into this file, so it has nothing to exclude. Remove the entry.")
 			continue
 		}
 
@@ -162,7 +162,7 @@ func hostImportOwnershipRefusal(policy map[string][]string) string {
 		affected = append(affected, address+" "+fmt.Sprintf("%q", policy[address]))
 	}
 	return "config." + hostImportExclusionsKey + ": non-empty exclusions " + strings.Join(affected, ", ") +
-		" cannot be used with host_management: own; host-owned values must use the pack contribution's existing host-versus-jail targeting, or remove the exclusions"
+		" cannot be used while host_management is \"own\". Remove the exclusions."
 }
 
 func validateHostImportExclusions(config *jsonx.OrderedMap, workspace string, errs *[]string, edit ...*editValidationContext) {
@@ -185,8 +185,9 @@ func validateHostImportExclusions(config *jsonx.OrderedMap, workspace string, er
 }
 
 func workspaceHostImportExclusionsRefusal() string {
-	return "config." + hostImportExclusionsKey + ": user-scope only — exclusions filter user host config imports, so declare them in " +
-		paths.UserConfigDisplayPath() + " and remove this workspace declaration"
+	return "config." + hostImportExclusionsKey + ": only your own config can set this, so yolo refuses it in a workspace config. " +
+		"Set it in " + paths.UserConfigDisplayPath() + " with `yolo config set " + hostImportExclusionsKey +
+		" <value> --user`, then remove it here with `yolo config unset " + hostImportExclusionsKey + " --project`."
 }
 
 func hostImportExclusionsOrderedMap(policy map[string][]string) *jsonx.OrderedMap {

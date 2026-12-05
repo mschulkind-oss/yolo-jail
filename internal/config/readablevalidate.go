@@ -108,10 +108,10 @@ func firstReadableTOMLViolation(values *jsonx.OrderedMap, scope SchemaScope) *re
 					v.advice = advice
 					return v
 				}
-				return refuse(path, locationPath, "user-scope only; move this key to the user config")
+				return refuse(path, locationPath, fmt.Sprintf("only your own config can set this key, so yolo refuses it in a workspace config. Set it in your user config with `yolo config set %s <value> --user`.", strings.Join(path, ".")))
 			}
 			if scope == SchemaScopeUserOnly && rule.Scope == SchemaScopeWorkspaceOnly {
-				return refuse(path, locationPath, "workspace-only key; this file is user scope")
+				return refuse(path, locationPath, "only a project's workspace config can hold this key, so yolo refuses it in your user config. Remove it here.")
 			}
 			if rule.Type == SchemaTypeAny {
 				return nil
@@ -306,11 +306,10 @@ var singularRootKeyForms = map[string]string{
 
 func readableUnknownMessage(path []string) string {
 	if len(path) == 1 && path[0] == brokeredKey {
-		return `"brokered" is not accepted in TOML; for declared call roots use call_roots.<source>; for allowances and requests use allow.*, requests.*. The old spelling is not an alias`
+		return `"brokered" is an old key name that TOML config does not accept. For declared call roots use call_roots.<source>. For allowances and requests use allow.* and requests.*.`
 	}
 	if len(path) == 1 && path[0] == ConvertLaterKey {
-		return fmt.Sprintf("%q is refused in a TOML file: it has nothing to say there. It only stops the launch "+
-			"offering to convert an old-format file, and this file is already converted. Remove this line", ConvertLaterKey)
+		return fmt.Sprintf("%q does nothing in a TOML file, because it only stops yolo offering to convert an old-format file, and this file is already converted. Remove this line.", ConvertLaterKey)
 	}
 	if len(path) == 1 {
 		if plural, ok := singularRootKeys[path[0]]; ok {
@@ -323,9 +322,9 @@ func readableUnknownMessage(path []string) string {
 			return fmt.Sprintf("%q is not accepted in TOML. %s", readablePathDisplay(path, nil), descriptor.TOMLRefusal)
 		}
 		if len(descriptor.Replacements) > 0 {
-			return fmt.Sprintf("%q is not accepted in TOML; use %s instead. The old spelling is not an alias", readablePathDisplay(path, nil), strings.Join(descriptor.Replacements, ", "))
+			return fmt.Sprintf("%q is an old key name that TOML config does not accept. Use %s instead.", readablePathDisplay(path, nil), strings.Join(descriptor.Replacements, ", "))
 		}
-		return fmt.Sprintf("%q is retired and is not accepted in TOML; remove it. The old spelling is not an alias", readablePathDisplay(path, nil))
+		return fmt.Sprintf("%q is an old key name that TOML config does not accept. Remove it.", readablePathDisplay(path, nil))
 	}
 	return fmt.Sprintf("unknown TOML config key %q", readablePathDisplay(path, nil))
 }

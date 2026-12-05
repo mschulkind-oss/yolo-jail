@@ -43,7 +43,7 @@ func TestValidateConfigRefusesANonBooleanBriefingProvenance(t *testing.T) {
 	cfg.Set(briefingProvenanceKey, "yes")
 	errs, _ := ValidateConfig(cfg, t.TempDir(), nil)
 	for _, e := range errs {
-		if strings.Contains(e, "briefing_provenance: expected a boolean") {
+		if strings.Contains(e, "briefing_provenance: expected true or false") {
 			return
 		}
 	}
@@ -55,7 +55,7 @@ func TestBriefingProvenanceRefusesANonBoolean(t *testing.T) {
 	cfg.Set(briefingProvenanceKey, "yes")
 	var errs []string
 	validateBriefingProvenance(cfg, &errs)
-	if len(errs) != 1 || !strings.Contains(errs[0], "briefing_provenance: expected a boolean") {
+	if len(errs) != 1 || !strings.Contains(errs[0], "briefing_provenance: expected true or false") {
 		t.Errorf("want one shape error naming the key; got %q", errs)
 	}
 	for _, ok := range []any{true, false, nil} {

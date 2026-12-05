@@ -161,9 +161,9 @@ func TestPlanTranscriptNamesTwinsAndDerivedVendors(t *testing.T) {
 	transcript := p.Transcript()
 	for _, want := range []string{
 		`"providers.openrouter.models.floor-300k": written as twin_of "floor"`,
-		`vendor "deepseek" follows from the id of "providers.openrouter.models.floor"`,
-		`vendor "deepseek" follows from the id of "providers.openrouter.models.floor-300k"`,
-		"identical",
+		`providers.openrouter.models.floor: vendor "deepseek"`,
+		`providers.openrouter.models.floor-300k: vendor "deepseek"`,
+		"means exactly what the old one does",
 	} {
 		if !strings.Contains(transcript, want) {
 			t.Errorf("the transcript lacks %q:\n%s", want, transcript)

@@ -34,9 +34,9 @@ func TestUngrantedBrokerNotesReadTheReadableGrant(t *testing.T) {
 	})
 	t.Run("a TOML user with no grant is told yolo allow", func(t *testing.T) {
 		h := newMountsHost(t)
-		userPath := h.userTOML(t, "packs = []\n")
+		h.userTOML(t, "packs = []\n")
 		got := strings.Join(UngrantedBrokerNotes(gitBroker, h.ws), "\n")
-		for _, want := range []string{"grants nothing", "`yolo allow git fetch`", userPath} {
+		for _, want := range []string{"no read access", "`yolo allow git fetch`"} {
 			if !strings.Contains(got, want) {
 				t.Fatalf("note lacks %q: %q", want, got)
 			}

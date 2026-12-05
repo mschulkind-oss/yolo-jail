@@ -112,7 +112,7 @@ func TestProviderSelectionPreservesProviderSetNarrowingAndRefusal(t *testing.T) 
 		t.Fatalf("default list projection = %#v", got)
 	}
 	_, err = ResolveActiveProviders(providers, ActiveProviderSelection{Named: map[string][]string{"single": {"p", "q"}}}, []ProviderReceiver{{Bin: "single"}})
-	if err == nil || !strings.Contains(err.Error(), "provider_sets") {
+	if err == nil || !strings.Contains(err.Error(), "only one provider") {
 		t.Fatalf("explicit multi-select without capability must refuse: %v", err)
 	}
 	if _, err := ResolveActiveProviders(providers, ActiveProviderSelection{Named: map[string][]string{"multi": {"p", "q"}}}, []ProviderReceiver{{Bin: "multi", HoldsProviderSets: true}}); err != nil {
@@ -189,7 +189,7 @@ func TestResolveActiveProvidersValidatesSharedNameNamespaceAndActionableSelectio
 	for _, p := range [][]packdecl.ProviderContribution{
 		{{Name: "native"}}, {{Name: "p", Aliases: []string{"native"}}}, {{Name: "same"}, {Name: "other", Aliases: []string{"same"}}}, {{Name: "p", Aliases: []string{"q"}}, {Name: "q"}},
 	} {
-		if _, err := ResolveActiveProviders(p, ActiveProviderSelection{}, nil); err == nil || !strings.Contains(err.Error(), "collision") && !strings.Contains(err.Error(), "reserved") {
+		if _, err := ResolveActiveProviders(p, ActiveProviderSelection{}, nil); err == nil || !strings.Contains(err.Error(), "are named") && !strings.Contains(err.Error(), "reserved") {
 			t.Errorf("declarations %#v: expected reserved/collision error, got %v", p, err)
 		}
 	}

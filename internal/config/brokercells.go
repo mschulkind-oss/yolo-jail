@@ -126,7 +126,7 @@ func refuseNakedOrAsymmetricCellKey(path, source, key string, cells []loopholede
 func validateBrokerCellTable(path, source, table string, raw any, policy ReadableBrokerPolicy, origins map[string][]string, user *jsonx.OrderedMap, selected bool, repoTable, repoName, userRepo string, values map[string]map[string]string, plan *ReadableAllowancePlan) error {
 	cells, ok := asMap(raw)
 	if !ok {
-		return fmt.Errorf("%s: expected a table of declared cells", path)
+		return fmt.Errorf("%s: expected a table of the settings %s declares", path, source)
 	}
 	for _, cellName := range cells.Keys() {
 		cellPath := path + "." + cellName
@@ -135,10 +135,10 @@ func validateBrokerCellTable(path, source, table string, raw any, policy Readabl
 			if err := refuseNakedOrAsymmetricCellKey(cellPath, source, cellName, policy.Cells); err != nil {
 				return err
 			}
-			return fmt.Errorf("%s: %q is not a declared cell", cellPath, cellName)
+			return fmt.Errorf("%s: %s has no setting named %q. Use one it declares, or remove this key.", cellPath, source, cellName)
 		}
 		if !slices.Contains(cell.Tables, table) {
-			return fmt.Errorf("%s: table/cell pair is not declared", cellPath)
+			return fmt.Errorf("%s: %s does not accept %s under %s. Use a table where it accepts it, or remove this key.", cellPath, source, cellName, table)
 		}
 		rawVal := readableValue(cells, cellName)
 		var valStr string
@@ -422,7 +422,7 @@ func CellGateNote(g brokerscope.Grant) string {
 	verb, noun := cellActionWords(cell)
 	what := verb + " " + noun
 	if table == "working_set" {
-		what += " in the working set"
+		what += " among the items the agent created"
 	} else {
 		what += " anywhere in the repository"
 	}

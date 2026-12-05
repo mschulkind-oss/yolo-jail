@@ -53,10 +53,9 @@ func interruptedMigrationBeside(file string) string {
 // migration is part way: the files are neither the old layout nor the new one, and the one
 // step is to finish it.
 func InterruptedMigrationRefusal(journal string) string {
-	return fmt.Sprintf("config: `yolo config migrate` stopped part way while it moved your converted "+
-		"config files into place (its list of moves is %s), so your config files are half old and half "+
-		"new. Run `yolo config migrate` to finish the moves it recorded; it only moves files forward "+
-		"and keeps every original as <name>.pre-migrate", journal)
+	return fmt.Sprintf("config: `yolo config migrate` stopped part way, so some of your config files are converted "+
+		"and some are not. Its list of moves is %s. Run `yolo config migrate` to finish. "+
+		"It keeps every original as <name>.pre-migrate.", journal)
 }
 
 // validateNoInterruptedMigration refuses a launch's config while a migration is part way.

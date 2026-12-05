@@ -175,12 +175,9 @@ func validateAdaptersWithScopes(workspace string, userCfg, wsCfg *jsonx.OrderedM
 // shape and for its reason: what this key sets is an ADDRESS, and an address is where every
 // prompt, every file the agent has read and every credential hydrated for that provider go.
 func adapterScopeMessage() string {
-	return "config." + adaptersKey + ": user-scope only — move it to " + paths.UserConfigDisplayPath() +
-		". A workspace config travels with the repo and is agent-editable, and this key sets " +
-		"the ADDRESS an adapted provider is reached at: every prompt, every file the agent " +
-		"has read and every credential hydrated for that provider are sent there. The " +
-		"adapter itself — which wire it converts into which — stays a pack's declaration; " +
-		"this key changes only where it answers."
+	return "config." + adaptersKey + ": " + userOnlyRefusal(adaptersKey, "<value>") +
+		" The key sets the address an adapted provider is reached at, and every prompt and credential " +
+		"for that provider are sent there."
 }
 
 // reportUnknownKeysTo is reportUnknownKeys against a problem SLICE rather than the

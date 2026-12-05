@@ -45,8 +45,8 @@ func validateMacosUserSharedTmp(config *jsonx.OrderedMap, workspace string, errs
 		return
 	}
 	if wsValue, atWorkspace := wsCfg.Get(macosUserSharedTmpKey); atWorkspace && wsValue != nil && WorkspaceUserScopeOnlyKey(macosUserSharedTmpKey) {
-		add(errs, "config."+macosUserSharedTmpKey+": user-scope only — it opens the shared /tmp to "+
-			"every macos-user launch, in either mode, and it is read from "+paths.UserConfigDisplayPath()+
-			" alone, so a workspace value is never consulted. Move it there, or remove it.")
+		add(errs, "config."+macosUserSharedTmpKey+": only your own config can set this, so yolo refuses it in a workspace config. "+
+			"Set it in "+paths.UserConfigDisplayPath()+" with `yolo config set "+macosUserSharedTmpKey+
+			" <true or false> --user`, then remove it here with `yolo config unset "+macosUserSharedTmpKey+" --project`.")
 	}
 }

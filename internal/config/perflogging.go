@@ -65,7 +65,7 @@ func perfLoggingValue(cfg *jsonx.OrderedMap) bool {
 // a bool keeps meaning what it means.
 func perfLoggingProblem(v any) string {
 	if _, ok := v.(bool); !ok {
-		return fmt.Sprintf("expected a boolean (got %s)", pyReprValue(v))
+		return fmt.Sprintf("expected true or false (got %s)", pyReprValue(v))
 	}
 	return ""
 }

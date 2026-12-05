@@ -116,8 +116,7 @@ func envSourceScopeRefusal(key, entry, real, root, userPath string, userTOML boo
 	}
 	return fmt.Sprintf("config.%s: %s is in the workspace config%s, outside the workspace %s. "+
 		"A workspace config travels with the repository, so its env files must be inside the "+
-		"workspace — move the entry to your user config %s as %s "+
-		"(docs/reference/agent-credentials.md#where-an-env_sources-file-may-be)",
+		"workspace. Move the entry to your user config %s as %s.",
 		key, entry, reads, root, userPath, spelled)
 }
 
