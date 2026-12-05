@@ -125,7 +125,9 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 		}
 		resolved[s] = strings.TrimSpace(string(id))
 	}
-	dryArgs := []string{"push", "--dry-run", "--porcelain"}
+	// --no-verify keeps the repository's own .git/hooks/pre-push out of policy
+	// prediction: the answer must come from the host broker, not from local hooks (AX-D1).
+	dryArgs := []string{"push", "--dry-run", "--porcelain", "--no-verify"}
 	for _, o := range cliOptions {
 		dryArgs = append(dryArgs, "--push-option="+o)
 	}
@@ -133,6 +135,11 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 	dryArgs = append(dryArgs, specs...)
 	dry, err := gitOutput(ctx, dir, dryArgs...)
 	if err != nil {
+		var termination *GitGroupTerminationError
+		var exit *exec.ExitError
+		if !errors.As(err, &termination) && errors.As(err, &exit) {
+			return PushPreflight{}, &DryRunFailure{Cause: classifyDryRunFailure(dry), Stderr: strings.TrimSpace(string(dry))}
+		}
 		return PushPreflight{}, preflightGitFailure(err, "git's trial push failed (the ref may be rejected or the remote may be unreachable)", refuse)
 	}
 	// The remote's old IDs come from a separate helper-mediated read and are
@@ -403,7 +410,8 @@ func gitOutputWithReapHook(ctx context.Context, dir string, signal func(int, sys
 		return nil, readErr
 	}
 	if waitErr != nil {
-		return nil, waitErr
+		// Keep what Git printed so a caller can name the cause of a failed run.
+		return append([]byte(nil), out.Bytes()...), waitErr
 	}
 	return append([]byte(nil), out.Bytes()...), nil
 }

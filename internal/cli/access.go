@@ -373,7 +373,7 @@ func runAccessCommand(sources []accessSource, source string, ask, jsonMode bool,
 		return code
 	}
 	if jsonMode {
-		_, _ = stdout.Write(body)
+		_, _ = stdout.Write(withPredictionExplanation(body))
 		return 0
 	}
 	renderAccessPrediction(stdout, body, command...)
