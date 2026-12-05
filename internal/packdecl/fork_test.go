@@ -56,7 +56,7 @@ func TestForkRefusals(t *testing.T) {
 		{"unparseable source", func(c *Contribution) { c.Source = "https://github.com/you/fork" },
 			"unsupported scheme"},
 		{"unpinned source", func(c *Contribution) { c.Source = "git+https://github.com/you/fork" },
-			"missing required ?ref="},
+			"?ref="},
 		{"absolute produces", func(c *Contribution) { c.Produces = []string{"/usr/local/bin/pi"} },
 			"must be relative"},
 		{"dotdot produces", func(c *Contribution) { c.Produces = []string{".local/bin/../../x"} },
@@ -65,9 +65,9 @@ func TestForkRefusals(t *testing.T) {
 			"must be a clean home-relative path"},
 		{"outside the surfaces", func(c *Contribution) {
 			c.Produces = []string{".local/bin/pi", ".config/pi/settings.json"}
-		}, "is not inside a program surface"},
+		}, "is not inside a program directory"},
 		{"a whole surface", func(c *Contribution) { c.Produces = []string{".local/bin/pi", ".local"} },
-			"names a whole program surface"},
+			"names a whole program directory"},
 		{"duplicate produces", func(c *Contribution) { c.Produces = []string{".local/bin/pi", ".local/bin/pi"} },
 			"is already listed"},
 		{"no program path", func(c *Contribution) { c.Produces = []string{".local/share/pi/pi"} },

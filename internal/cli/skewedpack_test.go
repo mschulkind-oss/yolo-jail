@@ -59,7 +59,7 @@ func TestHostLaunchRunsAPackWithAFieldFromANewerYolo(t *testing.T) {
 		t.Fatalf("a pack holding a field from a newer yolo must not refuse the launch; rc=%d "+
 			"reached=%v\n%s", rc, reached, errw)
 	}
-	for _, want := range []string{"Warning: pack bad: contributes[0]: skipping the skills contribution",
+	for _, want := range []string{"Warning: pack bad: contributes[0]: skipping the skills entry",
 		`unknown field "fieldFromANewerYolo"`, "update yolo", "yolo pack lint"} {
 		if !strings.Contains(errw, want) {
 			t.Errorf("the launch must say what it skipped (%q):\n%s", want, errw)

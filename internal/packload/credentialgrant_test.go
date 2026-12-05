@@ -109,7 +109,7 @@ func TestDisclosureHeaderNamesTheGrantAsARecipientRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const selectsOnly = "Credential scope: a provider's credential reaches only the agents whose profile selects it."
+	const selectsOnly = "Credentials: each provider's key goes only to the agents whose profile uses that provider."
 	if got := plain.DisclosureWith(DisclosureNotes{}); len(got) == 0 || got[0] != selectsOnly {
 		t.Errorf("without a grant the rule line is unchanged: %q", got)
 	}
@@ -119,8 +119,8 @@ func TestDisclosureHeaderNamesTheGrantAsARecipientRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := granted.DisclosureWith(DisclosureNotes{})
-	want := "Credential scope: a provider's credential reaches only the processes whose profile " +
-		"selects it or whose --with-credentials grant names it."
+	want := "Credentials: each provider's key goes only to the processes whose profile " +
+		"uses that provider or whose --with-credentials grant names it."
 	if len(got) == 0 || got[0] != want {
 		t.Errorf("under a grant the rule line must name the grant as a recipient rule:\n got %q\nwant %q", got, want)
 	}
@@ -145,7 +145,7 @@ func TestDisclosureNamesAJailGrantAsEveryProcesss(t *testing.T) {
 		GrantHolder: "every process in this jail"})
 	joined := strings.Join(got, "\n")
 	for _, want := range []string{
-		"Credential scope: a provider's credential reaches only the processes whose profile selects it " +
+		"Credentials: each provider's key goes only to the processes whose profile uses that provider " +
 			"or whose --with-credentials grant names it.",
 		"CEREBRAS_API_KEY (provider cerebras): every process in this jail, by its --with-credentials grant",
 		"ZAI_API_KEY (provider zai): every process in this jail, by its --with-credentials grant",

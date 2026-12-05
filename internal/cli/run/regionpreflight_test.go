@@ -29,7 +29,7 @@ import (
 )
 
 // regionVerdict is the region pre-flight's verdict line (packload.ProviderRegionRefusal).
-const regionVerdict = "Refusing to launch: a selected provider is reached through a region, and this launch names none."
+const regionVerdict = "yolo did not start the agent: a selected provider needs a region, and none is set."
 
 // bedrockOnClaude is the shipped claude pack with claude on its `bedrock` profile, and the
 // options that select it.

@@ -11,7 +11,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// hostfloornewer_test.go pins, at each call site, that a host floor record a newer yolo wrote is
+// hostfloornewer_test.go pins, at each call site, that a yolo host record a newer yolo wrote is
 // refused rather than installed over (hostfloor.Floor.Ensure; docs/reference/host-agent-environment.md
 // HP-D8): the launch, `yolo host apply`'s dry run and --assert, and the dependency line
 // check-deps prints. Each used to read the record's error as "missing", and the launch and the
@@ -72,7 +72,7 @@ func TestHostApplyRefusesToInstallOverANewerYolosFloorRecord(t *testing.T) {
 	if rc != 0 || strings.Contains(report, "floorcli: would install") {
 		t.Fatalf("dry run rc=%d, and it must not say it would install over the newer record:\n%s", rc, report)
 	}
-	if !strings.Contains(report, "floorcli: will not install it: host floor record "+rec) ||
+	if !strings.Contains(report, "floorcli: will not install it: yolo host record "+rec) ||
 		!strings.Contains(report, "run `yolo update`") {
 		t.Errorf("the dry run does not say why it will not install floorcli:\n%s", report)
 	}
@@ -90,7 +90,7 @@ func TestHostApplyRefusesToInstallOverANewerYolosFloorRecord(t *testing.T) {
 	newerNode := filepath.Join(paths.HostFloorDir(), "node", "v99.0.0")
 	writeFile(t, filepath.Join(newerNode, "bin", "node"), "#!/bin/sh\n")
 	rc, report = applyWith(t, true, nil)
-	if rc == 0 || !strings.Contains(report, "floorcli: will not install it: host floor record "+rec) ||
+	if rc == 0 || !strings.Contains(report, "floorcli: will not install it: yolo host record "+rec) ||
 		!strings.Contains(report, "run `yolo update`") {
 		t.Fatalf("--assert rc=%d, want a refusal naming `yolo update`:\n%s", rc, report)
 	}

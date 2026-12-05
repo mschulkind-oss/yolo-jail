@@ -51,7 +51,7 @@ func TestNewValidation(t *testing.T) {
 				return s
 			}()},
 			wantErr:   true,
-			errSubstr: "empty Path",
+			errSubstr: "path is empty",
 		},
 		{
 			name: "whitespace-only path rejected",
@@ -61,7 +61,7 @@ func TestNewValidation(t *testing.T) {
 				return s
 			}()},
 			wantErr:   true,
-			errSubstr: "empty Path",
+			errSubstr: "path is empty",
 		},
 		{
 			name: "empty codec rejected",
@@ -71,7 +71,7 @@ func TestNewValidation(t *testing.T) {
 				return s
 			}()},
 			wantErr:   true,
-			errSubstr: "empty Codec",
+			errSubstr: "format is empty",
 		},
 		{
 			name: "unknown codec rejected",
@@ -81,7 +81,7 @@ func TestNewValidation(t *testing.T) {
 				return s
 			}()},
 			wantErr:   true,
-			errSubstr: "unknown Codec",
+			errSubstr: "unknown format",
 		},
 		{
 			name: "empty agent rejected",
@@ -91,7 +91,7 @@ func TestNewValidation(t *testing.T) {
 				return s
 			}()},
 			wantErr:   true,
-			errSubstr: "empty Agent",
+			errSubstr: "agent is empty",
 		},
 		{
 			name: "empty name rejected",
@@ -101,7 +101,7 @@ func TestNewValidation(t *testing.T) {
 				return s
 			}()},
 			wantErr:   true,
-			errSubstr: "empty Name",
+			errSubstr: "name is empty",
 		},
 		{
 			name: "duplicate (agent,name) rejected",
@@ -114,7 +114,7 @@ func TestNewValidation(t *testing.T) {
 				}(),
 			},
 			wantErr:   true,
-			errSubstr: "duplicate surface key",
+			errSubstr: "are both named",
 		},
 		{
 			name: "same name different agent is not a duplicate",

@@ -139,7 +139,7 @@ func validateDirectoryClass(field, class string) string {
 	case DirectoryClassState, DirectoryClassCache, DirectoryClassYours:
 		return ""
 	case "composed", "laid", "retired":
-		return fmt.Sprintf("%s: %q is a derived status, not a declared class — declare the vendor class (state, cache or yours); composed, laid and retired are derived from the contributions that cause them", field, class)
+		return fmt.Sprintf("%s: %q is a derived status, not a declared class — declare the vendor class (state, cache or yours); composed, laid and retired are derived from the entries that cause them", field, class)
 	default:
 		return fmt.Sprintf("%s: unknown directory class %q (expected state, cache or yours)", field, class)
 	}

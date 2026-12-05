@@ -90,7 +90,7 @@ func agentFileContent(val any) ([]byte, error) {
 		}
 		return b.Bytes(), nil
 	default:
-		return nil, fmt.Errorf("a %T, want a string or a table", val)
+		return nil, fmt.Errorf("a %s, want a string or a table", plainValueKind(val))
 	}
 }
 
@@ -101,4 +101,24 @@ func (d *AgentDelivery) AgentFiles() []AgentFile {
 		return nil
 	}
 	return d.Files
+}
+
+// plainValueKind names the kind of a decoded value in a word a user knows, for messages.
+func plainValueKind(v any) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case string:
+		return "string"
+	case bool:
+		return "true/false value"
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
+		return "number"
+	case []any, []string:
+		return "list"
+	case map[string]any:
+		return "table"
+	default:
+		return "value of another kind"
+	}
 }

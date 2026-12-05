@@ -223,7 +223,7 @@ func TestApplyHostAssertRefusesAnIncompletePackSet(t *testing.T) {
 		t.Errorf("a refused apply wrote into the home — the `claude` pack resolves fine, so a "+
 			"partial apply is exactly the half state this refusal exists to prevent\n%s", report)
 	}
-	for _, want := range []string{"gp", "never been fetched", "yolo pack install", "Nothing was written"} {
+	for _, want := range []string{"gp", "has not downloaded", "yolo pack install", "Nothing was written"} {
 		if !strings.Contains(report, want) {
 			t.Errorf("the refusal must contain %q:\n%s", want, report)
 		}
@@ -267,7 +267,7 @@ func TestApplyHostDryRunSaysAnAssertWouldRefuse(t *testing.T) {
 	if strings.Contains(plain, "would complete") {
 		t.Errorf("the verdict claims an --assert would complete over an incomplete pack set:\n%s", plain)
 	}
-	for _, want := range []string{"gp", "never been fetched", "yolo pack install"} {
+	for _, want := range []string{"gp", "has not downloaded", "yolo pack install"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("the dry run must contain %q:\n%s", want, plain)
 		}
@@ -275,7 +275,7 @@ func TestApplyHostDryRunSaysAnAssertWouldRefuse(t *testing.T) {
 	// PROMINENT, not dim: the line naming the pack is red, and no dim-styled line names it.
 	var named bool
 	for _, line := range strings.Split(colored, "\n") {
-		if !strings.Contains(line, "gp") || !strings.Contains(line, "never been fetched") {
+		if !strings.Contains(line, "gp") || !strings.Contains(line, "has not downloaded") {
 			continue
 		}
 		named = true
@@ -310,7 +310,7 @@ func TestApplyHostJSONNamesTheUnresolvablePack(t *testing.T) {
 		t.Errorf("outcome = %q, want %q", doc.Outcome, outcomeRefused)
 	}
 	if len(doc.Unresolved) != 1 || doc.Unresolved[0].Name != "gp" ||
-		!strings.Contains(doc.Unresolved[0].Reason, "never been fetched") {
+		!strings.Contains(doc.Unresolved[0].Reason, "has not downloaded") {
 		t.Errorf("unresolved_packs = %+v, want gp with its reason", doc.Unresolved)
 	}
 }
@@ -331,7 +331,7 @@ func TestHostApplyGateRefusesToRenderAnIncompletePackSet(t *testing.T) {
 	if after := hashTree(t, home); after != before {
 		t.Errorf("the hook rendered an incomplete pack set into the home:\n%s", errw.String())
 	}
-	for _, want := range []string{"gp", "never been fetched", "yolo pack install", "did not render",
+	for _, want := range []string{"gp", "has not downloaded", "yolo pack install", "did not render",
 		"Refusing to launch claude"} {
 		if !strings.Contains(errw.String(), want) {
 			t.Errorf("the hook's refusal must contain %q:\n%s", want, errw.String())
@@ -384,7 +384,7 @@ func TestCaptureTargetNamesWhyAPackIsUnresolvable(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	if !strings.Contains(err.Error(), "gp") || !strings.Contains(err.Error(), "never been fetched") {
+	if !strings.Contains(err.Error(), "gp") || !strings.Contains(err.Error(), "has not downloaded") {
 		t.Errorf("the capture error must name the pack and why: %v", err)
 	}
 }
@@ -414,7 +414,7 @@ func TestPromoteReportNamesWhyAPackIsUnresolvable(t *testing.T) {
 	}
 	var out bytes.Buffer
 	writePromoteReport(richtext.Printer{W: &out}, promotePlan{Unresolved: unresolved})
-	if !strings.Contains(out.String(), "gp") || !strings.Contains(out.String(), "never been fetched") {
+	if !strings.Contains(out.String(), "gp") || !strings.Contains(out.String(), "has not downloaded") {
 		t.Errorf("the promote report must name the pack and why:\n%s", out.String())
 	}
 }

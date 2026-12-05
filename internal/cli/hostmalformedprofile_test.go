@@ -96,7 +96,7 @@ func TestHostLaunchNamesAnUnusablePackBeforeAnUndeclaredProfile(t *testing.T) {
 		if rc == 0 || reached {
 			t.Fatalf("broken=%v: bp is declared by nothing this launch reads; rc=%d\n%s", broken, rc, errw)
 		}
-		undeclared := strings.Contains(errw, `no profile named "bp"`)
+		undeclared := strings.Contains(errw, `No profile named "bp"`)
 		if undeclared == broken {
 			t.Errorf("broken=%v: the undeclared message = %v:\n%s", broken, undeclared, errw)
 		}
@@ -114,15 +114,15 @@ func TestHostUndeclaredCopilotProfileNamesItsPack(t *testing.T) {
 	hostGateHomeRaw(t, `{"host_management":"none","packs":["pi"]}`, nil)
 	var out, errw bytes.Buffer
 	rc := hostMain([]string{"env", "--agent", "pi", "-p", "pi=copilot"}, &out, &errw, false, nil)
-	if rc == 0 || !strings.Contains(errw.String(), `no profile named "copilot" is declared`) ||
-		!strings.Contains(errw.String(), "run `yolo pack add copilot-auth`") {
+	if rc == 0 || !strings.Contains(errw.String(), `No profile named "copilot" exists`) ||
+		!strings.Contains(errw.String(), "Run `yolo pack add copilot-auth`") {
 		t.Fatalf("rc=%d, want the refusal to name adding the copilot-auth pack:\n%s", rc, errw.String())
 	}
 	out.Reset()
 	errw.Reset()
 	rc = hostMain([]string{"env", "--agent", "pi", "-p", "pi=github-copilot"}, &out, &errw, false, nil)
 	if rc == 0 || !strings.Contains(errw.String(), `renamed "copilot"`) ||
-		!strings.Contains(errw.String(), `select "copilot" instead`) {
+		!strings.Contains(errw.String(), `Select "copilot" instead`) {
 		t.Fatalf("rc=%d, want the former name refused naming copilot:\n%s", rc, errw.String())
 	}
 }

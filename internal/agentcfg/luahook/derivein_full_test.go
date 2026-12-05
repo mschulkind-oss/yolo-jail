@@ -105,7 +105,7 @@ yolo.derive("acme", "cfg", function(ctx) return { env = { A = "1" } } end)`, nil
 func TestDeriveLayer_InFullRefusals(t *testing.T) {
 	cases := map[string]struct{ body, want string }{
 		"non-table": {`return { x = ctx.in_full("nope") }`, "table expected"},
-		"array":     {`return { x = ctx.in_full({ "a", "b" }) }`, "not an object"},
+		"array":     {`return { x = ctx.in_full({ "a", "b" }) }`, "not a table"},
 		"nested":    {`return { outer = { inner = ctx.in_full({ a = 1 }) } }`, "below the top level"},
 		"in-array":  {`return { outer = { ctx.in_full({ a = 1 }) } }`, "below the top level"},
 	}

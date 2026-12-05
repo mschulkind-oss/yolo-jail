@@ -141,7 +141,7 @@ func TestUnservedLinesWithTakesTheLaunchsOwnViaLine(t *testing.T) {
 	lines := UnservedLinesWith(nil, []string{"a", "b"}, map[string]string{"a": `profile "a"'s carrier — a file carries it`}, nil)
 	text := strings.Join(lines, "\n")
 	if !strings.Contains(text, `  profile "a"'s carrier — a file carries it`) || strings.Contains(text, `profile "a"'s via`) ||
-		!strings.Contains(text, `profile "b"'s via — its service does not run here`) {
+		!strings.Contains(text, `profile "b": its pack service does not run here`) {
 		t.Errorf("lines =\n%s", text)
 	}
 }

@@ -34,7 +34,7 @@ func MCPNativeName(script, agent, deliveredName, serverKey string) (string, erro
 	defer s.close()
 	fn, exists := s.mcpNativeNames[agent]
 	if !exists {
-		return "", fmt.Errorf("luahook: no mcp_sign_in registration for %q", agent)
+		return "", fmt.Errorf("pack script: no mcp_sign_in registration for %q", agent)
 	}
 	if err := s.L.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, lua.LString(deliveredName), lua.LString(serverKey)); err != nil {
 		return "", wrapLuaErr(err)
@@ -43,7 +43,7 @@ func MCPNativeName(script, agent, deliveredName, serverKey string) (string, erro
 	s.L.Pop(1)
 	name, ok := value.(lua.LString)
 	if !ok || name == "" {
-		return "", fmt.Errorf("luahook: mcp_sign_in native_name must return a nonempty string")
+		return "", fmt.Errorf("pack script: mcp_sign_in native_name must return a nonempty string")
 	}
 	return string(name), nil
 }

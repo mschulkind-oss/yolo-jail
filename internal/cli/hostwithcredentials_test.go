@@ -364,12 +364,12 @@ set = { ZAI_API_KEY = "tok-z", CEREBRAS_API_KEY = "tok-c" }
 // next line's recipient (ES-D22).
 func TestWithCredentialsScopeHeaderNamesTheGrant(t *testing.T) {
 	_, errs := hostGateLaunchWith(t, wcConfig, wcShell(nil), []string{"--with-credentials", "zai"}, "usage-bar")
-	want := "yolo host: Credential scope: a provider's credential reaches only the processes whose " +
-		"profile selects it or whose --with-credentials grant names it."
+	want := "yolo host: Credentials: each provider's key goes only to the processes whose " +
+		"profile uses that provider or whose --with-credentials grant names it."
 	if !strings.Contains(errs, want) || !strings.Contains(errs, "ZAI_API_KEY (provider zai): usage-bar only") {
 		t.Errorf("the rule line must be true of its usage-bar recipient (%q):\n%s", want, errs)
 	}
-	if strings.Contains(errs, "reaches only the agents whose profile selects it.") {
+	if strings.Contains(errs, "goes only to the agents whose profile uses that provider.") {
 		t.Errorf("the no-grant rule line is false of a grant-only recipient:\n%s", errs)
 	}
 }

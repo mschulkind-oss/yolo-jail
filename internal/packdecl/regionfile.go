@@ -131,13 +131,13 @@ func regionProfileSettingProblems(label string, c Contribution) []string {
 	}
 	if c.Kind != KindEnv {
 		return []string{fmt.Sprintf("%s: kind %q does not take \"region_profile_setting\" — it says "+
-			"which setting of the loophole an \"env\" contribution is served by names the profile "+
+			"which setting of the loophole an \"env\" entry is served by names the profile "+
 			"its credential is for", label, c.Kind)}
 	}
 	var out []string
 	if c.ServedBy == "" {
 		out = append(out, label+": \"region_profile_setting\" names a setting of the loophole the "+
-			"contribution is served by, so it needs \"served_by\" beside it")
+			"entry is served by, so it needs \"served_by\" beside it")
 	}
 	if c.Platform == "" {
 		out = append(out, label+": \"region_profile_setting\" picks a section of a platform's "+

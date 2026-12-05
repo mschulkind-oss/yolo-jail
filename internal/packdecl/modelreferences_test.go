@@ -19,7 +19,7 @@ func TestModelListCheckReferencesDecodeAndValidate(t *testing.T) {
 		t.Fatalf("ProgramModelReferences() = %+v, want the whole declaration", refs)
 	}
 	for _, tc := range []struct{ name, refs, want string }{
-		{"bad surface", `{"surface":"settings","models":["/a"]}`, `must name a config surface`},
+		{"bad surface", `{"surface":"settings","models":["/a"]}`, `must name a config file`},
 		{"nothing to check", `{"surface":"a/b"}`, `declares nothing to check`},
 		{"root pointer", `{"surface":"a/b","models":[""]}`, `models[0] "" must be a JSON Pointer`},
 		{"bad pointer", `{"surface":"a/b","patterns":["x"]}`, `patterns[0] "x" must be a JSON Pointer`},

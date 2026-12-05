@@ -88,8 +88,8 @@ func TestSurfacesForReportRefusesDisagreeingAgent(t *testing.T) {
 
 	_, probs, _ := p.SurfacesForReport(true)
 	joined := strings.Join(probs, "\n")
-	if !strings.Contains(joined, `"claude"`) || !strings.Contains(joined, `"codex"`) || !strings.Contains(joined, "SC-D3") {
-		t.Fatalf("SurfacesForReport problems = %v, want SC-D3 refusals for claude and codex", probs)
+	if !strings.Contains(joined, `"claude"`) || !strings.Contains(joined, `"codex"`) || !strings.Contains(joined, "pack's agent") {
+		t.Fatalf("SurfacesForReport problems = %v, want disagreement refusals for claude and codex", probs)
 	}
 }
 

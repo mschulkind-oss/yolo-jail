@@ -67,7 +67,7 @@ func TestCopilotFootprintNamesTheYoloFlagUnderItsAutonomousPosture(t *testing.T)
 			got = c.Detail
 		}
 	}
-	want := "autonomous posture only; autonomous injects `copilot --yolo`"
+	want := "sets how far the agent may act alone, in autonomous mode only. Autonomous mode adds `copilot --yolo`"
 	if got != want {
 		t.Errorf("copilot's autonomy claim detail = %q, want %q", got, want)
 	}
@@ -88,10 +88,10 @@ func TestAFlaglessPostureEntryClaimsNoInjection(t *testing.T) {
 		if c.Kind != packdecl.KindAutonomy {
 			continue
 		}
-		if !strings.Contains(c.Detail, "autonomous injects `x --go`") {
+		if !strings.Contains(c.Detail, "Autonomous mode adds `x --go`") {
 			t.Errorf("the autonomous posture's flag is unnamed: %q", c.Detail)
 		}
-		if strings.Contains(c.Detail, "guarded injects") {
+		if strings.Contains(c.Detail, "Guarded mode adds") {
 			t.Errorf("a flagless guarded entry injects nothing, but the claim says it does: %q",
 				c.Detail)
 		}

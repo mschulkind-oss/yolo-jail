@@ -22,7 +22,6 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
-	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // HeldMCPServer is one `mcp` contribution and the pack that declared it.
@@ -91,12 +90,10 @@ func MCPNameCollisions(packs []*Pack) []string {
 		if len(distinct) == 1 {
 			who = "pack " + distinct[0] + " more than once"
 		}
-		out = append(out, fmt.Sprintf("MCP server %q is shipped by %s — a server name is "+
-			"sole-owned, the key its entry lands under in mcp_servers, so one would silently replace "+
-			"the other. Remove one of those packs from `packs` (`yolo pack remove <pack>`); "+
-			"to change the server you keep, write mcp_servers.%s in %s, which merges over it "+
-			"(`yolo config set mcp_servers.%s.<field> <value> --user` sets one field)",
-			name, who, name, paths.UserConfigDisplayPath(), name))
+		out = append(out, fmt.Sprintf("MCP server %q is shipped by %s, and only one can have that name. "+
+			"Remove one of those packs: yolo pack remove <pack>. To change the server you keep, "+
+			"set one of its fields: yolo config set mcp_servers.%s.<field> <value> --user",
+			name, who, name))
 	}
 	return out
 }

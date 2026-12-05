@@ -744,18 +744,15 @@ func providerProtocols(entry *jsonx.OrderedMap) map[string]bool {
 func unspeakableProvider(agent string, spoken []string, providerName string,
 	offered map[string]bool, elsewhere []Adaptation) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "provider %q speaks %s; agent %q speaks %s — this launch cannot point %s at it.",
-		providerName, quotedProtocols(sortedSet(offered)), agent, quotedProtocols(spoken), agent)
-	fmt.Fprintf(&b, "\n  The provider's protocols are the keys of its `endpoints`; the agent's are the "+
-		"`protocols` list on the pack that installs %s.", agent)
+	fmt.Fprintf(&b, "%s cannot use provider %q: the provider accepts %s, and %s sends %s.",
+		agent, providerName, quotedProtocols(sortedSet(offered)), agent, quotedProtocols(spoken))
 	if m := missingAdapterFor(spoken, offered, elsewhere); m != nil {
-		fmt.Fprintf(&b, "\n  Pack %q adapts %s → %s. Add it to `packs` and this pairing resolves, "+
-			"with nothing else to configure.", m.Pack, strconv.Quote(m.From), strconv.Quote(m.To))
+		fmt.Fprintf(&b, "\n  Pack %q translates %s to %s. Add it and this pairing works: %s",
+			m.Pack, strconv.Quote(m.From), strconv.Quote(m.To), PackAddCommand(m.Pack))
 		return errors.New(b.String())
 	}
-	b.WriteString("\n  Nothing this launch can see declares an adapter between them, so there " +
-		"is no address to give: choose a provider this agent speaks to, or select a pack that " +
-		"adapts one of the provider's protocols into one of the agent's.")
+	fmt.Fprintf(&b, "\n  No selected pack translates between them. Choose a provider that %s can use, "+
+		"or add a pack that translates one of these protocols into the other.", agent)
 	return errors.New(b.String())
 }
 

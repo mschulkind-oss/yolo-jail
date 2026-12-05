@@ -111,7 +111,6 @@ func nodeFloorProblem(label, v string) string {
 	if v == "" || ValidNodeFloor(v) {
 		return ""
 	}
-	return fmt.Sprintf("%s: %q is not a usable node floor — give one to three dot-separated "+
-		"numbers (\"22\", \"22.19\", \"22.19.0\"), with no prerelease or build suffix, because a "+
-		"floor this package cannot compare would silently accept the wrong interpreter", label, v)
+	return fmt.Sprintf("%s: %q is not a usable minimum Node version. Give one to three dot-separated "+
+		"numbers (\"22\", \"22.19\", \"22.19.0\") with no prerelease or build suffix.", label, v)
 }

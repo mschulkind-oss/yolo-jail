@@ -71,7 +71,7 @@ func modelReferencesProblems(label string, r *ModelReferences) []string {
 	label += ".references"
 	var problems []string
 	if agent, name, ok := strings.Cut(r.Surface, "/"); !ok || agent == "" || name == "" || strings.Contains(name, "/") {
-		problems = append(problems, fmt.Sprintf("%s.surface %q must name a config surface as \"<agent>/<name>\"", label, r.Surface))
+		problems = append(problems, fmt.Sprintf("%s.surface %q must name a config file as \"<agent>/<name>\"", label, r.Surface))
 	}
 	if len(r.Models) == 0 && len(r.Patterns) == 0 && !r.ProfileSubagents {
 		problems = append(problems, label+": declares nothing to check; name \"models\", \"patterns\" or \"profile_subagents\"")
@@ -84,7 +84,7 @@ func modelReferencesProblems(label string, r *ModelReferences) []string {
 	for i, src := range r.Registry {
 		field := fmt.Sprintf("registry[%d]", i)
 		if agent, name, ok := strings.Cut(src.Surface, "/"); !ok || agent == "" || name == "" || strings.Contains(name, "/") {
-			problems = append(problems, fmt.Sprintf("%s.%s.surface %q must name a config surface as \"<agent>/<name>\"", label, field, src.Surface))
+			problems = append(problems, fmt.Sprintf("%s.%s.surface %q must name a config file as \"<agent>/<name>\"", label, field, src.Surface))
 		}
 		pointer(field+".ids", src.IDs)
 		if tokens, _ := jsonptr.Parse(src.IDs); src.Provider == "" && !containsToken(tokens, "*") {

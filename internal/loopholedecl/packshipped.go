@@ -134,12 +134,9 @@ func (m *Manifest) packJailEnvProblems(manifestPath string) []string {
 		return nil
 	}
 	return []string{fmt.Sprintf(
-		"%s: 'jail_env' is not available to a pack-shipped loophole — declare the"+
-			" variables with the pack's `env` contribution kind instead:"+
-			" an [[env]] table with vars = { %s }, which the pack footprint already"+
-			" reports and collides on. Note the difference you are accepting: `env` is"+
-			" UNCONDITIONAL, while `jail_env` only applied when the loophole was active"+
-			" (OQ-LP5, still open in docs/design/loophole-packaging.md)",
+		"%s: a loophole in a pack cannot declare 'jail_env'. Move the variables to an"+
+			" [[env]] table in pack.toml: vars = { %s }. Note that [[env]] sets them in"+
+			" every launch, not only when the loophole is on.",
 		manifestPath, envVarsHint(m.JailEnv))}
 }
 
@@ -238,7 +235,7 @@ func packBindHostProblem(manifestPath, field, host string) string {
 		" every bind it declares is enumerated as an approvable claim, which is what a"+
 		" FETCHED pack has to get past. What it may not do is name a path whose"+
 		" RESOLUTION differs between the claim you approved and the mount yolo makes"+
-		" (OQ-LP14, docs/reference/loophole-system.md#why-its-this-way)",
+		".",
 		manifestPath, field, pytext.Repr(host), clause)
 }
 
@@ -357,8 +354,7 @@ func (m *Manifest) packCACertProblems(manifestPath string) []string {
 		" and which survives restaging). The file is bind-mounted from your host AND joined"+
 		" into NODE_EXTRA_CA_CERTS, so it is trusted by every node client in the jail —"+
 		" naming an arbitrary host path would hand the jail a CA you never chose. For"+
-		" anything outside both, the loophole has to be bundled with yolo"+
-		" (docs/reference/loophole-system.md#the-pack-shipped-subset)",
+		" anything outside both, the loophole has to ship with yolo itself.",
 		manifestPath, pytext.Repr(m.CACert), clause, TokenState)}
 }
 
@@ -404,8 +400,8 @@ func (m *Manifest) packRequiresProblems(manifestPath string) []string {
 		" READABLE: `yolo loopholes list` prints the resolved path beside the loophole's"+
 		" inactive reason, so an arbitrary path here is a filesystem probe with a readout."+
 		" To require a PROGRAM instead, use 'requires.command_on_path', which names"+
-		" something installable. For anything outside both, the loophole has to be bundled"+
-		" with yolo (docs/reference/loophole-system.md#the-pack-shipped-subset)",
+		" something installable. For anything outside both, the loophole has to ship"+
+		" with yolo itself.",
 		manifestPath, pytext.Repr(m.Requires.FileExists), clause, TokenLoopholeDir)}
 }
 
@@ -453,14 +449,10 @@ func hasDotDotSegment(p string) bool {
 // no-op for sockets in BOTH directions — it neither protects nor breaks.
 func packWritableBindProblem(manifestPath, field string, bm HostBindMount) string {
 	return fmt.Sprintf(
-		"%s: %s.readonly = false — a pack-shipped loophole may not ask for a WRITABLE"+
-			" host bind; omit the key, which defaults to true. If %s is an AF_UNIX socket"+
-			" you lose nothing: a read-only bind of a socket is fully connectable and"+
-			" bidirectional (measured — the kernel exempts non-REG/DIR/LNK inodes from the"+
-			" read-only check), so this rule only ever covers regular files and"+
-			" directories. If the pack genuinely has to WRITE a host file, declare a"+
-			" `host_daemon` that mediates it"+
-			" (docs/reference/loophole-system.md#the-pack-shipped-subset)",
+		"%s: %s.readonly = false is not allowed in a loophole from a pack. Remove the key, which"+
+			" defaults to true. If %s is an AF_UNIX socket, a read-only bind of it still connects"+
+			" both ways, so this rule only affects regular files and directories. To write a"+
+			" host file, declare a `host_daemon` that writes it.",
 		manifestPath, field, pytext.Repr(bm.Host))
 }
 
@@ -497,15 +489,8 @@ func (m *Manifest) packPublishesProblems(manifestPath string) []string {
 		return nil
 	}
 	return []string{fmt.Sprintf(
-		"%s: 'host_daemon.publishes' is %s, and a pack-shipped loophole must declare"+
-			" publishes = \"socket\" — the transport belongs to the framework, not to the"+
-			" loophole. Bind a plain AF_UNIX socket at the path yolo substitutes into"+
-			" '%s' and yolo runs the TLS front over it and publishes the endpoint file"+
-			" for you, so the endpoint's file mode, its key persistence, its"+
-			" constant-time compare and its length cap are yolo's code rather than"+
-			" yours. NO loophole may self-publish now: the bundled channel that used to"+
-			" permit it — yolo's own code publishing yolo's own credential — is retired"+
-			" (docs/reference/loophole-transport.md#two-server-shapes-and-how-a-manifest-selects-one,"+
-			" loophole-system.md OQ-BP4)",
+		"%s: 'host_daemon.publishes' is %s, but a loophole in a pack must declare"+
+			" publishes = \"socket\". Bind a plain AF_UNIX socket at the path yolo puts in '%s'."+
+			" yolo adds the TLS front and publishes the endpoint file for you.",
 		manifestPath, pytext.Repr(m.HostDaemon.Publishes), "{socket}")}
 }

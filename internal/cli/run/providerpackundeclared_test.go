@@ -27,8 +27,8 @@ func TestAnUndeclaredCopilotProfileNamesItsPack(t *testing.T) {
 	o := goldenOptions(t.TempDir(), home)
 	cfg := profileFor("pi", "copilot")
 	_, err := o.composePackChannel(cfg, []*packload.Pack{officialPack(t, "pi")}, hydrate(zaiAndRouterKeys()))
-	if err == nil || !strings.Contains(err.Error(), `no profile named "copilot" is declared`) ||
-		!strings.Contains(err.Error(), "run `yolo pack add copilot-auth`") {
+	if err == nil || !strings.Contains(err.Error(), `No profile named "copilot" exists`) ||
+		!strings.Contains(err.Error(), "Run `yolo pack add copilot-auth`") {
 		t.Fatalf("composePackChannel = %v, want the refusal to name adding the copilot-auth pack", err)
 	}
 	// Selected beside pi, the pack declares it.
@@ -44,7 +44,7 @@ func TestTheLaunchRefusesTheFormerCopilotProfileNamingTheNewOne(t *testing.T) {
 	_, err := o.composePackChannel(profileFor("pi", "github-copilot"),
 		[]*packload.Pack{officialPack(t, "pi"), officialPack(t, "copilot-auth")}, hydrate(zaiAndRouterKeys()))
 	if err == nil || !strings.Contains(err.Error(), `profile "github-copilot" selected for pi`) ||
-		!strings.Contains(err.Error(), `renamed "copilot"`) || !strings.Contains(err.Error(), `select "copilot" instead`) {
+		!strings.Contains(err.Error(), `renamed "copilot"`) || !strings.Contains(err.Error(), `Select "copilot" instead`) {
 		t.Fatalf("composePackChannel = %v, want the former name refused naming copilot", err)
 	}
 }

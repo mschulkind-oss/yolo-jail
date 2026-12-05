@@ -43,7 +43,7 @@ func TestTheConvertedConfigWarningNamesEveryMovedName(t *testing.T) {
 		t.Fatalf("want one warning: %v", got)
 	}
 	for _, want := range []string{"skill review → work-review", "files landing work/x → work-x",
-		"/ctx/host-x/ → /ctx/host-work-x/", "Keep the old names with `keep`", "silence this with `accept`"} {
+		"/ctx/host-x/ → /ctx/host-work-x/", "To keep the old names, use `keep`", "stop this warning, use `accept`"} {
 		if !strings.Contains(got[0], want) {
 			t.Errorf("the warning does not say %q:\n%s", want, got[0])
 		}

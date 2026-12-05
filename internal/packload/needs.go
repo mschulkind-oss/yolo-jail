@@ -91,11 +91,9 @@ func ResolveNeeds(selected []*Pack, embedded func(name string) (*Pack, bool)) (
 				target, ok := embedded(need.Pack)
 				if !ok {
 					return nil, nil, fmt.Errorf(
-						"pack %s needs pack %q, which is not an embedded official "+
-							"pack — needs may name only packs yolo ships, so a manifest "+
-							"cannot pull unreviewed code into a launch (WB-D9); if you "+
-							"want %q in the launch, select it explicitly in your "+
-							"config's packs list", p.Name, need.Pack, need.Pack)
+						"pack %s needs pack %q, but yolo does not ship a pack by that name. "+
+							"A pack can only pull in packs that yolo ships. To use %q, add it "+
+							"yourself: yolo pack add %s", p.Name, need.Pack, need.Pack, need.Pack)
 				}
 				for _, scoped := range selected {
 					if scoped != nil && scoped.Projection != nil && scoped.Official && scoped.Name == target.Name {
@@ -140,8 +138,7 @@ func ResolveNeeds(selected []*Pack, embedded func(name string) (*Pack, bool)) (
 
 	if loop := needsCycle(set); loop != "" {
 		return nil, nil, fmt.Errorf(
-			"pack needs form a cycle: %s — packs that need each other would pull "+
-				"each other in forever; fix the manifests so every needs chain ends",
+			"These packs need each other in a loop: %s. Remove one `needs` entry from one of their pack.toml files.",
 			loop)
 	}
 	return added, causes, nil

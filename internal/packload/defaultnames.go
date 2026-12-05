@@ -75,9 +75,9 @@ func DefaultNamespaceRenames(packs []*Pack, converted bool) []string {
 		if accept == "" {
 			accept = "`bare = false` on that entry or source"
 		}
-		out = append(out, fmt.Sprintf("pack %s is now named in the namespace %q, which its config entry "+
-			"and source did not choose (a config converted before pack naming): %s. Keep the old names "+
-			"with %s; or keep the new ones and silence this with %s. Either way, then run `yolo check`",
+		out = append(out, fmt.Sprintf("pack %s now delivers its skills and files under the prefix %q: %s. "+
+			"To keep the old names, use %s. To keep the new names and stop this warning, use %s. "+
+			"Then run `yolo check`.",
 			p.Name, p.Namespace, strings.Join(moved, ", "), p.KeepNamesStep, accept))
 	}
 	return out

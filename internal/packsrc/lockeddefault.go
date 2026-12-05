@@ -7,14 +7,14 @@ import "fmt"
 // as in a nested jail; it never guesses the remote or mirror HEAD.
 func (s *Store) ResolvePackDefault(addr Addr, name, stagedName, source, lockPath string, readOnly bool) (*Resolved, error) {
 	if addr.Kind != KindGit || addr.Ref != "" {
-		return nil, fmt.Errorf("pack %s: default-ref resolution requires an omitted-ref git address", name)
+		return nil, fmt.Errorf("pack %s: yolo could not resolve this pack's default branch. This is a yolo bug; please report it with this line", name)
 	}
 	lock, err := LoadLock(lockPath)
 	if err != nil {
 		if delivered, ok := s.stagedPackDir(stagedName); ok {
 			return &Resolved{Root: delivered, StagedFrom: delivered}, nil
 		}
-		return nil, fmt.Errorf("pack %s: could not read its default-branch lock: %w — run `yolo pack install` or write an explicit ?ref=", name, err)
+		return nil, fmt.Errorf("pack %s: yolo could not read the pin it saved for the default branch (%w). Run `yolo pack install`, or add ?ref=<branch> to the pack's address", name, err)
 	}
 	pin, ok := lock.Get(name)
 	if !ok {
@@ -29,20 +29,20 @@ func (s *Store) ResolvePackDefault(addr Addr, name, stagedName, source, lockPath
 		if delivered, ok := s.stagedPackDir(stagedName); ok {
 			return &Resolved{Root: delivered, StagedFrom: delivered}, nil
 		}
-		return nil, fmt.Errorf("pack %s: no matching default-branch pin in the pack lock — run `yolo pack install` or write an explicit ?ref=: %w", name, ErrDefaultRefUnavailable)
+		return nil, fmt.Errorf("pack %s has no ?ref=, and yolo has not saved which commit of the default branch to use. Run `yolo pack install` to save one, or add ?ref=<branch> to the address (%w)", name, ErrDefaultRefUnavailable)
 	}
 	if pin.Ref == "" || !isFullSHA(pin.Commit) {
 		if delivered, ok := s.stagedPackDir(stagedName); ok {
 			return &Resolved{Root: delivered, StagedFrom: delivered}, nil
 		}
-		return nil, fmt.Errorf("pack %s: no matching default-branch pin in the pack lock: its entry is malformed — run `yolo pack install` or write an explicit ?ref=", name)
+		return nil, fmt.Errorf("pack %s: the commit yolo saved for the default branch is unusable. Run `yolo pack install` to save a new one, or add ?ref=<branch> to the address", name)
 	}
 	lockedAddress, err := ParsePackAddress(pin.Source)
 	if err != nil || lockedAddress.Ref != "" || lockedAddress.Repo != addr.Repo || lockedAddress.Path != addr.Path {
 		if delivered, ok := s.stagedPackDir(stagedName); ok {
 			return &Resolved{Root: delivered, StagedFrom: delivered}, nil
 		}
-		return nil, fmt.Errorf("pack %s: its default-branch lock no longer matches its source — run `yolo pack install` or write an explicit ?ref=", name)
+		return nil, fmt.Errorf("pack %s: the commit yolo saved for the default branch is for a different address. Run `yolo pack install` to save a new one, or add ?ref=<branch> to the address", name)
 	}
 	addr.Ref = pin.Commit
 	if readOnly {

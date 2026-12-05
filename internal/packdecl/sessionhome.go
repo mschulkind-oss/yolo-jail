@@ -134,11 +134,10 @@ func SessionHomeNameProblem(name string) string {
 		return fmt.Sprintf("%q must be one name in the declared directory (a trailing / marks a directory)", name)
 	}
 	if bare == SessionHomesDirName {
-		return fmt.Sprintf("%q is reserved for yolo's session homes (SP-D40) and cannot be linked or declared", name)
+		return fmt.Sprintf("%q is reserved for yolo's session homes and cannot be linked or declared", name)
 	}
 	if strings.HasSuffix(bare, ".lock") {
-		return fmt.Sprintf("%q is a lock name: a lock a program takes by mkdir reads as held forever "+
-			"through a link, so a session home never links one (SP-D10)", name)
+		return fmt.Sprintf("%q is a lock file, and a session home cannot share it. Remove it from the list.", name)
 	}
 	return ""
 }
@@ -165,7 +164,7 @@ func (m *Manifest) validateSessionHomes() []string {
 			problems = appendPathProblems(problems, label+".dir", dir)
 			if len(problems) == before && !atOrUnderAny(dir, stateDirs) {
 				problems = append(problems, fmt.Sprintf("%s.dir: %q is not under or equal to one of this pack's "+
-					"state dirs %v — declare the `state` contribution that holds it, since the session "+
+					"state dirs %v — declare the `state` entry that holds it, since the session "+
 					"homes must live in the pack's writable state and survive a restart", label, dir, stateDirs))
 			}
 		}

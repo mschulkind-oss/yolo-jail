@@ -115,7 +115,7 @@ func (m *Manifest) validateProviderEnv() []string {
 		switch {
 		case !ok || agent == "" || name == "" || strings.Contains(name, "/"):
 			out = append(out, fmt.Sprintf("%s.surface: %q must be \"<agent>/<name>\", one of this "+
-				"pack's own config surfaces", at, src.Surface))
+				"pack's own config files", at, src.Surface))
 		case agent != bin:
 			out = append(out, fmt.Sprintf("%s.surface: %q is agent %q's, and a program's "+
 				"environment is in its own (%q) config", at, src.Surface, agent, bin))

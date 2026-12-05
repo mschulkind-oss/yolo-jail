@@ -1422,17 +1422,17 @@ func (s *CredentialScope) DisclosureWith(notes DisclosureNotes) []string {
 // the recipients are the agents whose profile selects the provider.
 func (s *CredentialScope) disclosureRule(notesGranted bool) string {
 	if notesGranted {
-		return "Credential scope: a provider's credential reaches only the processes whose " +
-			"profile selects it or whose --with-credentials grant names it."
+		return "Credentials: each provider's key goes only to the processes whose " +
+			"profile uses that provider or whose --with-credentials grant names it."
 	}
 	for _, d := range s.agents {
 		if len(d.Granted) > 0 {
-			return "Credential scope: a provider's credential reaches only the processes whose " +
-				"profile selects it or whose --with-credentials grant names it."
+			return "Credentials: each provider's key goes only to the processes whose " +
+				"profile uses that provider or whose --with-credentials grant names it."
 		}
 	}
-	return "Credential scope: a provider's credential reaches only the agents whose profile " +
-		"selects it."
+	return "Credentials: each provider's key goes only to the agents whose profile " +
+		"uses that provider."
 }
 
 // CredentialEnvNames returns every credential variable a composed provider entry names

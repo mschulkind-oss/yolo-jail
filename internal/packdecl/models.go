@@ -143,7 +143,7 @@ func modelsProblems(label string, c Contribution) []string {
 	if c.Kind != KindModels {
 		if len(c.Only) > 0 {
 			return []string{fmt.Sprintf("%s: kind %q does not take \"only\" — it is the ids a "+
-				"\"models\" contribution keeps on a provider's list; no consumer reads it on this "+
+				"\"models\" entry keeps on a provider's list; no consumer reads it on this "+
 				"kind", label, c.Kind)}
 		}
 		return nil
@@ -151,12 +151,12 @@ func modelsProblems(label string, c Contribution) []string {
 	var problems []string
 	if c.Agent != "" {
 		problems = append(problems, fmt.Sprintf("%s: kind \"models\" does not take \"agent\" — it is a "+
-			"destination identity; use \"agents\" to scope an \"only\" contribution", label))
+			"destination identity; use \"agents\" to scope an \"only\" entry", label))
 	}
 	if c.Agents != nil {
 		switch {
 		case len(c.Add) > 0:
-			problems = append(problems, fmt.Sprintf("%s: a scoped \"models\" contribution may only narrow; "+
+			problems = append(problems, fmt.Sprintf("%s: a scoped \"models\" entry may only narrow; "+
 				"\"agents\" is accepted with \"only\", not \"add\"", label))
 		case len(c.Agents) == 0:
 			problems = append(problems, label+`: "agents" must be a non-empty list when present`)
@@ -176,8 +176,8 @@ func modelsProblems(label string, c Contribution) []string {
 	}
 	switch {
 	case len(c.Add) > 0 && len(c.Only) > 0:
-		problems = append(problems, label+": a \"models\" contribution takes one verb, \"add\" or "+
-			"\"only\", not both — write two contributions: every add applies before every only, "+
+		problems = append(problems, label+": a \"models\" entry takes one verb, \"add\" or "+
+			"\"only\", not both — write two entries: every add applies before every only, "+
 			"whatever their order")
 	case len(c.Add) == 0 && len(c.Only) == 0:
 		problems = append(problems, label+": kind \"models\" needs \"add\" (entries to append to "+
@@ -210,7 +210,7 @@ func modelAddProblems(label string, raw json.RawMessage) []string {
 			"\"context_window\", \"max_tokens\", \"reasoning\", \"input\", \"cost\"}): %v", label, err)}
 	}
 	if len(entries) == 0 {
-		return []string{label + ": an empty \"add\" adds nothing — omit the contribution"}
+		return []string{label + ": an empty \"add\" adds nothing — omit the entry"}
 	}
 	var problems []string
 	ids, aliases := map[string]bool{}, map[string]bool{}

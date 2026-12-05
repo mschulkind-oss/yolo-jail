@@ -59,7 +59,7 @@ func TestBuiltInProvidersIsRefusedWhereNothingCouldReadIt(t *testing.T) {
 		{"a padded name", prog + `{"names":[" zai"]}}`, "holds whitespace"},
 		{"a name twice", prog + `{"names":["p","p"]}}`, `names "p" twice`},
 		{"a null plan is removed", prog + `{"names":["p"],"plans":{"q":null}}}`,
-			`is null, which has been removed`},
+			`is null, which is no longer accepted`},
 		{"a plan naming no provider", prog + `{"names":["p"],"plans":{"q":{}}}}`, "names no provider"},
 		{"a plan off the names", prog + `{"names":["p"],"plans":{"q":{"provider":"r"}}}}`,
 			`names "r", which is not in "built_in_providers.names"`},

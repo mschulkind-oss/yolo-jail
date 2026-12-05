@@ -234,7 +234,8 @@ func loadModuleDirs(modules []PackModule, source string) (map[string]*Loophole, 
 			}
 			rel, relErr := filepath.Rel(root, selectedDir)
 			if rootErr != nil || dirErr != nil || relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-				warnf("loophole module dir %s is outside selected pack %s staged tree, so that loophole is NOT active; repair the selected pack tree", dir, module.Pack)
+				warnf("the loophole directory %s is missing or links outside pack %s, so yolo did not turn it on. "+
+					"The pack's author must fix the pack. Until then, you can remove it with `yolo pack remove %s`.", dir, module.Pack, module.Pack)
 				continue
 			}
 		}

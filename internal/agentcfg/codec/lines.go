@@ -54,7 +54,7 @@ func (Lines) Decode(data []byte) (any, error) {
 func (Lines) Encode(v any) ([]byte, error) {
 	arr, ok := v.([]any)
 	if !ok {
-		return nil, fmt.Errorf("codec: lines encode requires []any of strings, got %T", v)
+		return nil, fmt.Errorf("a line-list file must hold a list of text lines, but this holds %s", plainKind(v))
 	}
 	if len(arr) == 0 {
 		return []byte{}, nil
@@ -63,7 +63,7 @@ func (Lines) Encode(v any) ([]byte, error) {
 	for _, e := range arr {
 		s, ok := e.(string)
 		if !ok {
-			return nil, fmt.Errorf("codec: lines encode requires string elements, got %T", e)
+			return nil, fmt.Errorf("a line-list file must hold only text lines, but one line is %s", plainKind(e))
 		}
 		sb.WriteString(s)
 		sb.WriteByte('\n')

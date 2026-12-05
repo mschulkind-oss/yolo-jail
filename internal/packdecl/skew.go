@@ -179,12 +179,12 @@ func unknownFieldSkip(i int, c Contribution, field string) (note string, keep bo
 	what := describeContribution(c)
 	if restrictingKind(c.Kind) {
 		return fmt.Sprintf("contributes[%d]: keeping %s without its unknown field %q, which this "+
-			"yolo does not know — %s contribution restricts the agent, and a restriction is never "+
+			"yolo does not know — %s entry restricts the agent, and a restriction is never "+
 			"dropped for a field this yolo cannot read, so the rest of it holds and only what the "+
 			"field adds is lost; %s", i, what, field, article(c.Kind), fieldNextStep(field)), true
 	}
 	return fmt.Sprintf("contributes[%d]: skipping %s — unknown field %q, which this yolo does not "+
-		"know, so the contribution is not used; %s", i, what, field, fieldNextStep(field)), false
+		"know, so the entry is not used; %s", i, what, field, fieldNextStep(field)), false
 }
 
 // skewNextStep is the next step an unknown-field line names for a field never renamed
@@ -206,22 +206,21 @@ func article(k Kind) string {
 func describeContribution(c Contribution) string {
 	for _, id := range []string{c.Bin, c.Name, c.Into, c.Surface, c.Hook, c.From} {
 		if id != "" {
-			return fmt.Sprintf("the %s contribution %q", c.Kind, id)
+			return fmt.Sprintf("the %s entry %q", c.Kind, id)
 		}
 	}
 	if c.Kind == "" {
-		return "a contribution with no kind"
+		return "an entry with no kind"
 	}
-	return fmt.Sprintf("the %s contribution", c.Kind)
+	return fmt.Sprintf("the %s entry", c.Kind)
 }
 
 // unknownKindNote is the skip note for contribution i of a kind this build does not know, shared
 // by the jail's tolerant read and the host's use read so the two say one thing.
 func unknownKindNote(i int, kind Kind) string {
 	return fmt.Sprintf(
-		"contributes[%d]: skipping unknown kind %q — this build does not know it, "+
-			"so the contribution is not rendered (version skew; a build that "+
-			"knows the kind will render it: update yolo)", i, kind)
+		"contributes[%d]: this yolo does not know the kind %q, so it skipped this entry. "+
+			"Update yolo to use it.", i, kind)
 }
 
 // fieldAt is fields[i], "" past its end (a manifest whose contributes did not decode as a list).

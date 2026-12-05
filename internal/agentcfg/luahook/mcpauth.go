@@ -88,7 +88,7 @@ func MCPAuthKeys(script, agent string, servers []MCPServerRef) (map[string]strin
 	keys := make(map[string]string, len(servers))
 	for _, server := range servers {
 		if _, exists := keys[server.Name]; exists {
-			return nil, fmt.Errorf("luahook: duplicate MCP server name %q", server.Name)
+			return nil, fmt.Errorf("pack script: duplicate MCP server name %q", server.Name)
 		}
 		arg, err := goToLua(s.L, mcpServerMap(server))
 		if err != nil {
@@ -101,7 +101,7 @@ func MCPAuthKeys(script, agent string, servers []MCPServerRef) (map[string]strin
 		s.L.Pop(1)
 		key, ok := result.(lua.LString)
 		if !ok {
-			return nil, fmt.Errorf("luahook: mcp_auth key for %s returned %s, want string", agent, result.Type())
+			return nil, fmt.Errorf("pack script: mcp_auth key for %s returned %s, want string", agent, result.Type())
 		}
 		keys[server.Name] = string(key)
 	}
@@ -131,12 +131,12 @@ func MCPAuthMatch(script, agent, key string, entry map[string]any) (*MCPServerRe
 	}
 	matched, ok := result.(*lua.LTable)
 	if !ok {
-		return nil, fmt.Errorf("luahook: mcp_auth match for %s returned %s, want table or nil", agent, result.Type())
+		return nil, fmt.Errorf("pack script: mcp_auth match for %s returned %s, want table or nil", agent, result.Type())
 	}
 	name, nameOK := luaStringField(matched, "name")
 	url, urlOK := luaStringField(matched, "url")
 	if !nameOK || !urlOK {
-		return nil, fmt.Errorf("luahook: mcp_auth match for %s must return string name and url fields", agent)
+		return nil, fmt.Errorf("pack script: mcp_auth match for %s must return string name and url fields", agent)
 	}
 	ref := &MCPServerRef{Name: name, URL: url}
 	switch issuer := matched.RawGetString("issuer").(type) {
@@ -144,7 +144,7 @@ func MCPAuthMatch(script, agent, key string, entry map[string]any) (*MCPServerRe
 		ref.Issuer = string(issuer)
 	case *lua.LNilType:
 	default:
-		return nil, fmt.Errorf("luahook: mcp_auth match for %s returned a non-string issuer", agent)
+		return nil, fmt.Errorf("pack script: mcp_auth match for %s returned a non-string issuer", agent)
 	}
 	return ref, nil
 }
@@ -157,7 +157,7 @@ func mcpAuthSession(script, agent string) (*deriveSession, mcpAuthFunctions, err
 	functions, ok := s.mcpAuth[agent]
 	if !ok {
 		s.close()
-		return nil, mcpAuthFunctions{}, fmt.Errorf("luahook: derive has no mcp_auth registration for %q", agent)
+		return nil, mcpAuthFunctions{}, fmt.Errorf("pack script: derive has no mcp_auth registration for %q", agent)
 	}
 	return s, functions, nil
 }

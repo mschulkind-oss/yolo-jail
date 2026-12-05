@@ -336,7 +336,7 @@ func List(deps Deps) int {
 	// color is written as before, outside the renderer, and so needs no escaping.
 	p := richtext.Printer{W: deps.Out, Color: deps.Color}
 	if len(all) == 0 {
-		fmt.Fprintln(deps.Out, "No loopholes installed.")
+		fmt.Fprintln(deps.Out, "No loopholes installed. A loophole comes from one of two places:")
 		// TWO SOURCES, not three. There used to be a `bundled:` line naming
 		// BundledLoopholesDir(), and dropping it is the point rather than a trim: the
 		// empty-list message is the one surface that tells a user WHERE a loophole
@@ -344,11 +344,10 @@ func List(deps Deps) int {
 		// to look in a directory yolo does not read (docs/reference/loophole-system.md
 		// OQ-BP4). Every loophole yolo ships is a pack's now, so `packs:` is the
 		// answer to "why is this list empty".
-		p.Printf("  • [bold]pack:[/bold] a `loophole` contribution from a selected pack; "+
-			"%s is selected implicitly when it exists", richtext.Escape(paths.LocalPackDir()))
-		p.Printf("  • [bold]config:[/bold] loopholes: block in %s "+
-			"(install-shaped keys are user-scope only; a workspace "+
-			"config may set enabled, env, jail_env and settings)", richtext.Escape(paths.UserConfigDisplayPath()))
+		p.Printf("  • [bold]pack:[/bold] a selected pack that declares one. "+
+			"yolo always selects %s when it exists.", richtext.Escape(paths.LocalPackDir()))
+		p.Printf("  • [bold]config:[/bold] the %s table in %s. A project's config can only turn an entry "+
+			"on or off, or set its env, jail_env and settings.", richtext.Escape("[loopholes]"), richtext.Escape(paths.UserConfigDisplayPath()))
 		return 0
 	}
 	for _, lh := range all {
@@ -604,9 +603,8 @@ func CmdSetEnabled(deps Deps, name string, enabled bool, opts SetEnabledOptions)
 		}
 	}
 	if found == nil {
-		fmt.Fprintf(deps.Err, "yolo loopholes %s: no loophole named %q is installed on this "+
-			"machine. `yolo loopholes list` shows the ones that are; a pack you select in %s "+
-			"installs its own.\n", verb, name, paths.UserConfigDisplayPath())
+		fmt.Fprintf(deps.Err, "yolo loopholes %s: no loophole named %q is installed. "+
+			"Run `yolo loopholes list` to see the installed ones. A pack you add with `yolo pack add` can install more.\n", verb, name)
 		return 1
 	}
 	fmt.Fprint(deps.Err, retiredRefusal(deps, verb, found))
@@ -643,8 +641,8 @@ func removeOldSwitch(deps Deps, name, ws string) (rc int, handled bool) {
 
 // retiredHeader is the first two lines of every retired-verb refusal (§5).
 func retiredHeader(verb string) string {
-	return "yolo loopholes " + verb + " is retired: a loophole runs whenever its pack is selected, and a project " +
-		"gets access by a\n  grant, not a switch.\n"
+	return "yolo loopholes " + verb + " no longer exists. A loophole now runs whenever its pack is selected, and a project " +
+		"gets access when you grant it:\n"
 }
 
 // retiredRefusal is the refusal for lp, by what it declares: a grant-declaring loophole names

@@ -111,15 +111,12 @@ func JailModes() ModeSet {
 			// exists here because yolo rewrites the destination every boot, so an in-place edit
 			// needs capturing first; and because it is available, an rmw surface's missing record
 			// is one mode's documented silence rather than the notch's.
-			manifest.ModeRMW: "in a jail `rmw` is one mechanism among four and `stateful` — the " +
-				"mode that captures edits to a file yolo regenerates every boot — is the one that " +
-				"records, so an absent record here means \"this surface's mode keeps no provenance " +
-				"sidecar\", not \"this notch records nothing\" (pack-config-collaboration.md §8). " +
-				"The one rmw record a jail does keep is the config-list insert record, and only " +
-				"for a surface a config-list targets",
-			manifest.ModeComputed: "`computed` is the stateless render: it writes the surface file " +
-				"and no sidecars at all, discarding in-jail edits by declaration, so there is no " +
-				"captured divergence for a record to attribute",
+			manifest.ModeRMW: "in a jail, yolo records who set each key only for files that keep your " +
+				"edits across restarts. This file is not one of them, so it has no record. " +
+				"The one exception is the record of list entries yolo inserted, which a jail " +
+				"keeps only for a file a config list targets",
+			manifest.ModeComputed: "yolo writes this file from scratch on every start and discards edits made " +
+				"in the jail, so there is no edit for a record to attribute",
 			// Present in `runs` on purpose: both notches HONOR an unrendered declaration, and
 			// honoring it is writing nothing. Absent from `runs` it would read as "this target
 			// cannot express an unrendered surface", which is false.
@@ -165,10 +162,10 @@ func HostOwnedModes() ModeSet {
 		records: map[string]bool{manifest.ModeStateful: true, manifest.ModeRMW: true},
 		coerce:  map[string]string{manifest.ModeComputed: manifest.ModeStateful},
 		excluded: map[string]string{
-			manifest.ModeComputed: "`computed` composes the whole file and keeps no capture " +
-				"overlay, so under `host_management: own` a surface declaring it is rendered " +
-				"through `stateful` instead, whose first owned render adopts what the file " +
-				"already holds (OQ-HC2)",
+			manifest.ModeComputed: "yolo writes this file from scratch each time and keeps none of your " +
+				"edits, so under `host_management: own` a file declaring it is written " +
+				"the `stateful` way instead, and the first write adopts what the file " +
+				"already holds",
 			manifest.ModeUnrendered: "yolo does not write the file at all, so there is no render " +
 				"to attribute a key to",
 		},
@@ -186,7 +183,7 @@ func HostOwnedModes() ModeSet {
 // deliberately still a full statement: a refusal that exists in one command is not a policy.
 func HostUnmanagedModes() ModeSet {
 	const why = "`host_management` is \"none\", which declares your agents' config files " +
-		"yours entirely — so the host notch composes nothing"
+		"yours entirely, so `yolo host` composes nothing"
 	return ModeSet{
 		runs:    map[string]bool{manifest.ModeUnrendered: true},
 		records: map[string]bool{},
@@ -272,11 +269,8 @@ var modeCensus = map[notch]ModeSet{
 	// host's pure-rmw coercion is equally defensible — and that is precisely why it must not
 	// be defaulted into one. Inventing semantics here would re-commit D2's error in the file
 	// that exists to prevent it.
-	{kind: KindGuest}: UndecidedModes("the Linux `guest` notch's mode policy is Phase 7.2's to " +
-		"state (on macOS the guest notch is the macos-user backend, which renders as the jail " +
-		"does): yolo provisions a real home there, so `stateful`'s regenerate-every-boot " +
-		"premise applies while the host's pure-rmw coercion is equally defensible — neither " +
-		"may be inherited"),
+	{kind: KindGuest}: UndecidedModes("yolo has not decided how a guest launch on Linux writes " +
+		"config files. On macOS a guest launch writes them the way a jail does"),
 	// KindUnset is not a notch at all (see its doc): a Target nobody's constructor built has
 	// chosen no confinement level, so it runs nothing.
 	{kind: KindUnset}: UndecidedModes("this target's confinement level was never set by a " +

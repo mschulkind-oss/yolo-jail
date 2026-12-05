@@ -186,8 +186,8 @@ func launchComputedProblems(label, bin string, ls *LaunchSelection, flags []Laun
 	if withSelection {
 		switch {
 		case ls == nil:
-			return append(problems, label+": program "+bin+" declares no \"launch_selection\", whose surface "+
-				"and composition the computed keys ride: declare one first")
+			return append(problems, label+": program "+bin+" declares no \"launch_selection\", whose \"surface\" file "+
+				"and composition the computed keys ride. Declare one first.")
 		case len(ls.Each) == 0 && len(ls.Flags) == 0:
 			return append(problems, label+": program "+bin+"'s \"launch_selection\" hands its selection in "+
 				"a variable, and a computed key is argv words: use \"each\" or \"flags\" there")

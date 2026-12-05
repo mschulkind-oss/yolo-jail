@@ -117,8 +117,8 @@ func TestApplyHostSkipsAnAudienceNoPackProvides(t *testing.T) {
 		t.Fatalf("host apply --assert refused prose addressed to an agent no selected pack "+
 			"provides; FS-D6 rules it skipped, and the apply runs (rc=%d):\n%s", rc, report)
 	}
-	if n := countLines(report, "skipped", "pack house: briefing for alphaclu not delivered — "+
-		"no selected pack provides alphaclu"); n != 1 {
+	if n := countLines(report, "skipped", "pack house: yolo skipped its briefing for alphaclu, because "+
+		"no selected pack installs alphaclu"); n != 1 {
 		t.Errorf("want one skip line naming the pack, the kind and the agent as written, got %d:\n%s",
 			n, report)
 	}

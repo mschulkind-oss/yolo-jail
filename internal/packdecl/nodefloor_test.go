@@ -87,7 +87,7 @@ func TestNodeFloorIsRefusedOnEveryOtherKind(t *testing.T) {
 	}
 	probs = validateContribution("c[0]", Contribution{
 		Kind: KindProgram, Bin: "x", Via: "npm", Package: "p", NodeFloor: ">=22.19"})
-	if !containsSubstr(probs, "not a usable node floor") {
+	if !containsSubstr(probs, "not a usable minimum Node version") {
 		t.Errorf("an uncomparable floor must be refused on program too; got %v", probs)
 	}
 }

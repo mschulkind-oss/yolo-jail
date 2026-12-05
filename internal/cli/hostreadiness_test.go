@@ -77,7 +77,7 @@ func TestEveryHostLaunchInstallsEveryDeclaredProgramBeforeTheCommand(t *testing.
 		if !floorHolds(bin) {
 			t.Errorf("the launch did not install %s, which a selected pack declares:\n%s", bin, errw.String())
 		}
-		if !strings.Contains(errw.String(), "installing "+bin+" into yolo's floor") {
+		if !strings.Contains(errw.String(), "installing "+bin+" for yolo host") {
 			t.Errorf("the install of %s was not said:\n%s", bin, errw.String())
 		}
 	}
@@ -260,7 +260,7 @@ func TestAHostLaunchWithNoDeclaredProgramsHasNoAct(t *testing.T) {
 	if _, err := os.Stat(paths.HostFloorDir()); err == nil {
 		t.Errorf("a launch with no declared program made %s:\n%s", paths.HostFloorDir(), errw.String())
 	}
-	if strings.Contains(errw.String(), "into yolo's floor") {
+	if strings.Contains(errw.String(), "installing ") {
 		t.Errorf("a launch with no declared program spoke of the floor:\n%s", errw.String())
 	}
 }

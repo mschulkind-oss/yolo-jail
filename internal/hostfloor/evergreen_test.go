@@ -55,7 +55,7 @@ func (e *evergreenWorld) ensure() (Status, Outcome, error) {
 // installed. The launcher runs the new copy.
 func TestAnInstallerAgentWhoseCaptureIsADayOldIsRecapturedAndUpdated(t *testing.T) {
 	e := newEvergreenWorld(t)
-	notice := "claude 2.1.267 in yolo's floor is from a capture made 25 hours ago; running `yolo capture claude` " +
+	notice := "yolo's copy of claude 2.1.267 was downloaded 25 hours ago. yolo is running `yolo capture claude` " +
 		"to look for a newer release"
 	e.capturing = func(bin string) error {
 		if !strings.Contains(e.out.String(), notice) {
@@ -69,7 +69,7 @@ func TestAnInstallerAgentWhoseCaptureIsADayOldIsRecapturedAndUpdated(t *testing.
 	if err != nil || outcome != Updated || st.Record.Version != "2.1.300" || e.captures != 1 {
 		t.Fatalf("Ensure = %s %+v %v after %d captures\n%s", outcome, st.Record, err, e.captures, e.out.String())
 	}
-	if !strings.Contains(e.out.String(), "updating claude 2.1.267 → 2.1.300 in yolo's floor") {
+	if !strings.Contains(e.out.String(), "updating claude 2.1.267 → 2.1.300 for yolo host") {
 		t.Errorf("no update line:\n%s", e.out.String())
 	}
 	cmd := exec.Command(st.Launcher)

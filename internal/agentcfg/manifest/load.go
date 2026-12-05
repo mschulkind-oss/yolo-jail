@@ -96,10 +96,10 @@ func (d SurfaceDTO) Surface() (Surface, []string) {
 	for _, name := range d.RetireIfMatches {
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
 			problems = append(problems, fmt.Sprintf("%s: \"retireIfMatchesRender\" entry %q "+
-				"must be a bare file name beside the surface file", label, name))
+				"must be a bare file name beside the config file", label, name))
 		} else if name == path.Base(d.Path) {
 			problems = append(problems, fmt.Sprintf("%s: \"retireIfMatchesRender\" names the "+
-				"surface's own file %q, which always matches its own render", label, name))
+				"config file itself (%q), which always matches what yolo writes", label, name))
 		}
 	}
 	var when *ListCondition
@@ -110,8 +110,8 @@ func (d SurfaceDTO) Surface() (Surface, []string) {
 		case err != nil:
 			problems = append(problems, fmt.Sprintf("%s: \"whenListed\": %v", label, err))
 		case c.Key() == (SurfaceKey{Agent: d.Agent, Name: d.Name}):
-			problems = append(problems, fmt.Sprintf("%s: \"whenListed\" names the surface "+
-				"itself, whose file cannot exist until the condition lets it render", label))
+			problems = append(problems, fmt.Sprintf("%s: \"whenListed\" names its own config "+
+				"file, which cannot exist until the condition lets it be written", label))
 		default:
 			when = c
 		}
@@ -163,7 +163,7 @@ func DecodeSurfacesWithAgent(data []byte, packAgent string) ([]Surface, []string
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&dtos); err != nil {
-		return nil, []string{"decoding surfaces: " + err.Error()}
+		return nil, []string{"cannot read the config file entries: " + err.Error()}
 	}
 	var out []Surface
 	var problems []string
@@ -176,16 +176,16 @@ func DecodeSurfacesWithAgent(data []byte, packAgent string) ([]Surface, []string
 				if d.Name == "" {
 					label = d.Agent
 				}
-				problems = append(problems, fmt.Sprintf("surfaces[%d]: %s: \"agent\" is %q, "+
-					"which disagrees with pack-scope agent %q — omit \"agent\" on the surface "+
-					"to inherit it, or name %q (SC-D3)", i, label, d.Agent, packAgent, packAgent))
+				problems = append(problems, fmt.Sprintf("config file entry %d: %s: \"agent\" is %q, "+
+					"which differs from the pack's agent %q. Omit \"agent\" here "+
+					"to use the pack's, or name %q", i, label, d.Agent, packAgent, packAgent))
 				continue
 			}
 		}
 		s, probs := d.Surface()
 		if len(probs) > 0 {
 			for _, p := range probs {
-				problems = append(problems, fmt.Sprintf("surfaces[%d]: %s", i, p))
+				problems = append(problems, fmt.Sprintf("config file entry %d: %s", i, p))
 			}
 			continue
 		}

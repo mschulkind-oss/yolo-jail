@@ -190,7 +190,7 @@ func TestCheckSendsANewerYolosFloorRecordToTheUpdateForItsCatalog(t *testing.T) 
 		t.Fatal(err)
 	}
 	out, _ := runHostCatalogCheck(t, &hostfloor.Floor{Dir: floorDir, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, Root: checkLoaderRoot(t)})
-	if !strings.Contains(out, "agentx: not readable by this yolo: host floor record "+rec) ||
+	if !strings.Contains(out, "agentx: not readable by this yolo: yolo host record "+rec) ||
 		!strings.Contains(out, "run `yolo update`") {
 		t.Errorf("the skip must name the newer record and `yolo update`:\n%s", out)
 	}

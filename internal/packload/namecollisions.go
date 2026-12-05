@@ -33,8 +33,8 @@ func NameCollisions(packs []*Pack) []string {
 			case !seen:
 				namespaces[ns] = first{pack: p, owner: p.NamespaceOwner}
 			case prev.owner != p.NamespaceOwner:
-				out = append(out, fmt.Sprintf("packs %s and %s are both in the namespace %q, so their "+
-					"skills would be one set of names: %s", prev.pack.Name, p.Name, ns,
+				out = append(out, fmt.Sprintf("packs %s and %s both use the prefix %q, so their "+
+					"skills would share one set of names: %s", prev.pack.Name, p.Name, ns,
 					namespaceStep(prev.pack, p)))
 			}
 		}
@@ -43,9 +43,9 @@ func NameCollisions(packs []*Pack) []string {
 		} // inert imports own no files/home landing
 		landing := p.LandingName()
 		if prev, seen := landings[landing]; seen {
-			out = append(out, fmt.Sprintf("packs %s and %s would both land their files under %q "+
-				"(and mount host files under /ctx/host-%s): set `namespace = \"…\"` on either entry "+
-				"listed on its own, or drop `bare` from one", prev.Name, p.Name, landing, landing))
+			out = append(out, fmt.Sprintf("packs %s and %s would both put their files under %q. "+
+				"Give one of them its own prefix: set namespace = \"<prefix>\" on its entry in packs, "+
+				"or remove bare = true from one entry.", prev.Name, p.Name, landing))
 			continue
 		}
 		landings[landing] = p

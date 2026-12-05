@@ -227,7 +227,7 @@ func TestLaunchCheckNeverFetchedPackKeepsItsOwnBudget(t *testing.T) {
 // Only a launch check carries the §4.3 text; an explicit act keeps its own wording.
 func TestExplicitRefreshKeepsItsOwnWarning(t *testing.T) {
 	o := Outcome{Name: "p", Ref: "main", Commit: strings.Repeat("a", 40), FetchErr: fmt.Errorf("boom")}
-	if w := o.Warning(); !strings.Contains(w, "using the cached") {
+	if w := o.Warning(); !strings.Contains(w, "copy it already has") {
 		t.Errorf("warning %q", w)
 	}
 }

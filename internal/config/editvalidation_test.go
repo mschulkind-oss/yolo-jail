@@ -427,7 +427,7 @@ func TestValidateExplicitEditRefusesCanonicalProviderViaOutsideEmbeddedClosure(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ValidateExplicitEdit(workspace, target, input); err == nil || !strings.Contains(err.Error(), "not an embedded official pack") {
+	if _, err := ValidateExplicitEdit(workspace, target, input); err == nil || !strings.Contains(err.Error(), "yolo does not ship a pack by that name") {
 		t.Fatalf("planned active provider's unshipped via was not refused by actual closure: %v", err)
 	}
 }

@@ -160,7 +160,7 @@ func TestPostureListTolerantPath(t *testing.T) {
 		`"guarded":{"lists_from_a_newer_build":[{"surface":"pi/settings"}]}}]}`
 	m, problems, skipped = DecodeTolerant([]byte(newer))
 	if len(problems) != 0 || len(skipped) != 1 ||
-		!strings.Contains(skipped[0], `keeping the autonomy contribution without its unknown field "lists_from_a_newer_build"`) {
+		!strings.Contains(skipped[0], `keeping the autonomy entry without its unknown field "lists_from_a_newer_build"`) {
 		t.Fatalf("an unknown posture field must be dropped across the version boundary, the "+
 			"autonomy contribution kept and the drop named: problems=%v skipped=%v", problems, skipped)
 	}

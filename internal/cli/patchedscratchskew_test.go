@@ -19,7 +19,7 @@ func TestTheScratchActsSayASkippedSiblingAndCheckTheSeries(t *testing.T) {
 		`{"kind":"program","bin":"tool","via":"source","fork_of":"basepack","source":"git+file://`+f.repo+
 		`?ref=main","patches":"patches","build":"sh build.sh","produces":[".local/bin/tool"]}]}`)
 	rc, out, errw := seriesVerb(t, "check", f.forkDir)
-	if rc != 0 || !strings.Contains(errw, `Warning: pack forkpack: contributes[0]: skipping unknown kind "kind-from-a-newer-yolo"`) ||
+	if rc != 0 || !strings.Contains(errw, `Warning: pack forkpack: contributes[0]: this yolo does not know the kind "kind-from-a-newer-yolo"`) ||
 		!strings.Contains(out, "takes the series") {
 		t.Errorf("the series check beside a skipped kind: rc=%d\n%s\n%s", rc, out, errw)
 	}
@@ -32,7 +32,7 @@ func TestTheScratchActsNameAPatchedForkTheyCannotRead(t *testing.T) {
 	writeFile(t, f.manifest, `{"name":"forkpack","contributes":[{"kind":"program","bin":"tool","via":"source",`+
 		`"fork_of":"basepack","source":"git+file://`+f.repo+`?ref=main","patches":"patches",`+
 		`"field_from_a_newer_yolo":true,"build":"sh build.sh","produces":[".local/bin/tool"]}]}`)
-	skip := `Warning: pack forkpack: contributes[0]: skipping the program contribution "tool" — unknown field ` +
+	skip := `Warning: pack forkpack: contributes[0]: skipping the program entry "tool" — unknown field ` +
 		`"field_from_a_newer_yolo"`
 	rc, out, errw := seriesVerb(t, "check", f.forkDir)
 	if rc != 1 || !strings.Contains(errw, skip) || !strings.Contains(errw, "update yolo") ||

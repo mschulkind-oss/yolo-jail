@@ -242,7 +242,7 @@ func LintPatchedTrees(p *Pack) []string {
 		drop := "drop the extension's own git: entry in the same edit so it does not load twice"
 		if c.IsUnmodifiedExtension() {
 			drop = "drop the extension's own raw entry in the same edit so it does not load twice — " +
-				"or keep that string as the contribution's \"fallback\", which takes its place where no " +
+				"or keep that string as the entry's \"fallback\", which takes its place where no " +
 				"tree is handed"
 		}
 		out = append(out, fmt.Sprintf("pack %s: extension %s/%s is built and mounted at ~/%s, and no "+

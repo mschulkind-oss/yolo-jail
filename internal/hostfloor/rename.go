@@ -22,7 +22,7 @@ func (f *Floor) RenamePack(rename map[string]string) ([]string, error) {
 			cur.Pack = to
 			err = f.writeRecord(cur)
 			if err == nil {
-				moved = append(moved, "host floor record "+bin+": "+from+" → "+to)
+				moved = append(moved, "yolo host record "+bin+": "+from+" → "+to)
 			}
 		}
 		lk.release()

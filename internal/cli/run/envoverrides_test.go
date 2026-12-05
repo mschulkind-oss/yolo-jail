@@ -260,7 +260,7 @@ func TestMacosUserWithholdsTheBedrockPointerSoNothingOverridesIt(t *testing.T) {
 					t.Errorf("the launch printed %q over a pointer it withholds:\n%s", unwanted, got)
 				}
 			}
-			for _, want := range []string{"Not set at this notch", pointerVar, `"aws-auth"`} {
+			for _, want := range []string{"yolo did not set these in this launch", pointerVar, `"aws-auth"`} {
 				if !strings.Contains(got, want) {
 					t.Errorf("the launch does not name the withheld pointer (%q):\n%s", want, got)
 				}

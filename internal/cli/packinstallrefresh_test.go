@@ -79,7 +79,7 @@ func TestPackInstallFailsWhenItsFetchFails(t *testing.T) {
 	if rc := packMain([]string{"install"}, &out, &errw, false); rc == 0 {
 		t.Errorf("install succeeded although its fetch failed\n%s%s", out.String(), errw.String())
 	}
-	if !strings.Contains(errw.String(), "could not refresh") || !strings.Contains(errw.String(), "gp") {
+	if !strings.Contains(errw.String(), "could not update") || !strings.Contains(errw.String(), "gp") {
 		t.Errorf("the failed fetch was not named:\n%s", errw.String())
 	}
 	if got := lockedCommit(t, "gp"); got != c1 {

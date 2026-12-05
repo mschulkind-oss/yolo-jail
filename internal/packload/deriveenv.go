@@ -288,8 +288,8 @@ func envVarsOf(out map[string]any, owner *Pack, agent string) ([]agentenv.Var, e
 			}
 			vars = append(vars, agentenv.Var{Key: name, Value: v})
 		default:
-			return nil, fmt.Errorf("pack %s: %s's env derive set %s to a %T, want a string "+
-				"(or ctx.tombstone to remove the variable)", owner.Name, agent, name, out[name])
+			return nil, fmt.Errorf("pack %s: %s's env derive set %s to a %s, want a string "+
+				"(or ctx.tombstone to remove the variable)", owner.Name, agent, name, plainValueKind(out[name]))
 		}
 	}
 	return vars, nil

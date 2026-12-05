@@ -140,7 +140,7 @@ func TestAPatchedExtensionsFootprintClaimIsMarkedForReview(t *testing.T) {
 		t.Error("a patched extension still claims a plain read-only tree")
 	}
 	sentence := claim.DisclosureSentence()
-	if !strings.Contains(sentence, "checked at every launch") || strings.Contains(sentence, "hourly") {
+	if !strings.Contains(sentence, "at every launch") || strings.Contains(sentence, "hourly") {
 		t.Errorf("disclosure %q does not say the upstream is checked at every launch (LPC-D6)", sentence)
 	}
 	if !strings.Contains(sentence, "UNREVIEWED") || !strings.Contains(sentence, "~/"+treeInto) {
@@ -184,8 +184,8 @@ func TestAnUnmodifiedExtensionsFootprintClaimIsMarkedForReview(t *testing.T) {
 			}
 		}
 		sentence := claim.DisclosureSentence()
-		for _, w := range []string{"DELIVERS a tree built from source at ~/" + treeInto, "its install scripts included",
-			"UPSTREAM'S NEW CODE ARRIVES UNREVIEWED", "checked at every launch"} {
+		for _, w := range []string{"DELIVERS a tree built from source at ~/" + treeInto, "install scripts included",
+			"UPSTREAM'S NEW CODE ARRIVES UNREVIEWED", "at every launch"} {
 			if !strings.Contains(sentence, w) {
 				t.Errorf("%s: disclosure %q does not say %q", c.name, sentence, w)
 			}

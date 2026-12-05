@@ -114,16 +114,15 @@ func DeadOverlayKeys(kind codec.Kind, overlayJSON []byte, computed, managed any)
 // an error (`--keys` naming a key nothing captured is; docs/reference/config-ownership.md#degenerate-inputs).
 func DeleteOverlayKeys(overlayJSON []byte, keys []string) (updated, preImage []byte, removed []string, err error) {
 	if len(bytes.TrimSpace(overlayJSON)) == 0 {
-		return nil, nil, nil, fmt.Errorf("agentcfg: overlay sidecar is empty — there are no captured keys to remove")
+		return nil, nil, nil, fmt.Errorf("the file of keys the agent added is empty, so there are no keys to remove")
 	}
 	var decoded any
 	if uerr := json.Unmarshal(overlayJSON, &decoded); uerr != nil {
-		return nil, nil, nil, fmt.Errorf("agentcfg: overlay sidecar does not decode: %w", uerr)
+		return nil, nil, nil, fmt.Errorf("yolo cannot read the file of keys the agent added: %w", uerr)
 	}
 	m, isObject := decoded.(map[string]any)
 	if !isObject {
-		return nil, nil, nil, fmt.Errorf("agentcfg: overlay sidecar holds %T, not an object — "+
-			"a keyless surface has no top-level key to remove", decoded)
+		return nil, nil, nil, fmt.Errorf("the file of keys the agent added holds %s, not a table, so it has no top-level key to remove", jsonTypeName(decoded))
 	}
 	for _, k := range keys {
 		if _, present := m[k]; !present {
@@ -137,7 +136,7 @@ func DeleteOverlayKeys(overlayJSON []byte, keys []string) (updated, preImage []b
 	// sorted keys, indented, `{}` for an emptied overlay rather than `null`.
 	updated, err = marshalOverlay(m)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("agentcfg: re-encoding the overlay sidecar: %w", err)
+		return nil, nil, nil, fmt.Errorf("yolo could not rewrite the file of keys the agent added: %w", err)
 	}
 	return updated, append([]byte(nil), overlayJSON...), removed, nil
 }
@@ -156,11 +155,11 @@ func DeleteOverlayKeys(overlayJSON []byte, keys []string) (updated, preImage []b
 // reason DeleteOverlayKeys' is: a write must not report removing what it never read.
 func DeleteListCaptureEntries(listJSON []byte, promoted map[string]ListRecord) (updated, preImage []byte, err error) {
 	if len(bytes.TrimSpace(listJSON)) == 0 {
-		return nil, nil, fmt.Errorf("agentcfg: list-capture sidecar is empty — there are no captured list entries to remove")
+		return nil, nil, fmt.Errorf("the file of list entries the agent added is empty, so there are no entries to remove")
 	}
 	var raw map[string]json.RawMessage
 	if uerr := json.Unmarshal(listJSON, &raw); uerr != nil || raw == nil {
-		return nil, nil, fmt.Errorf("agentcfg: list-capture sidecar does not decode as an object: %v", uerr)
+		return nil, nil, fmt.Errorf("yolo cannot read the file of list entries the agent added (it must hold a table): %v", uerr)
 	}
 	recs := ParseListCapture(listJSON)
 	for p, gone := range promoted {
@@ -187,7 +186,7 @@ func DeleteListCaptureEntries(listJSON []byte, promoted map[string]ListRecord) (
 	sort.Strings(paths)
 	updated, err = marshalListCapture(paths, recs)
 	if err != nil {
-		return nil, nil, fmt.Errorf("agentcfg: re-encoding the list-capture sidecar: %w", err)
+		return nil, nil, fmt.Errorf("yolo could not rewrite the file of list entries the agent added: %w", err)
 	}
 	return updated, append([]byte(nil), listJSON...), nil
 }

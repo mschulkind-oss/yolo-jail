@@ -79,13 +79,10 @@ func CapabilityNameProblem(name string) string {
 	}
 	for _, r := range name {
 		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
-			return fmt.Sprintf("contains a control character (U+%04X) — a capability name is"+
-				" printed in the pack footprint, which formats the line before it parses"+
-				" style tags, so a newline could forge a claim line", r)
+			return fmt.Sprintf("contains a control character (U+%04X). Remove it.", r)
 		}
 		if unicode.IsSpace(r) {
-			return "contains whitespace — a capability name is a rendezvous key matched for" +
-				" exact equality, so two spellings that look identical would match nothing"
+			return "contains whitespace. Remove it."
 		}
 	}
 	return ""
@@ -147,10 +144,7 @@ func (m *Manifest) validateSupersedes() []string {
 func becauseProblem(because string) string {
 	for _, r := range because {
 		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
-			return fmt.Sprintf("contains a control character (U+%04X) — this text is printed"+
-				" in the pack footprint, which formats the line before it parses style tags,"+
-				" so a newline could forge a claim line and an ESC could erase the one above"+
-				" it; remove it", r)
+			return fmt.Sprintf("contains a control character (U+%04X). Remove it.", r)
 		}
 	}
 	return ""

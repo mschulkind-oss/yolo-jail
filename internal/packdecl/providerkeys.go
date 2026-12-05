@@ -146,7 +146,7 @@ func providerKeyProblems(at, bin string, k ProviderKey) []string {
 	switch {
 	case !ok || agent == "" || name == "" || strings.Contains(name, "/"):
 		out = append(out, fmt.Sprintf("%s.surface: %q must be \"<agent>/<name>\", one of this "+
-			"pack's own config surfaces", at, k.Surface))
+			"pack's own config files", at, k.Surface))
 	case agent != bin:
 		out = append(out, fmt.Sprintf("%s.surface: %q is agent %q's, and a provider key is in "+
 			"this program's (%q) own config", at, k.Surface, agent, bin))

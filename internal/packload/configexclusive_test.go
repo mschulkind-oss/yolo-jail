@@ -62,11 +62,11 @@ func TestTwoPacksOneSurfaceCollidesNamingBoth(t *testing.T) {
 		"claude", "claude-fzf", // both culprits
 		"config-overlay",                                                      // the correct expression
 		"[[overlay]]", "surface = \"claude/settings\"", "set.<key> = <value>", // …in the pack.toml form an author writes
-		"mode",              // what silently changed
-		"\"stateful\"",      // from
-		"\"rmw\"",           // to
-		"yolo config diff",  // where the provenance shows up afterwards
-		"exactly ONE owner", // the rule
+		"mode",                     // what silently changed
+		"\"stateful\"",             // from
+		"\"rmw\"",                  // to
+		"yolo config diff",         // where the provenance shows up afterwards
+		"only one pack may define", // the rule
 	} {
 		if !strings.Contains(got.Reason, want) {
 			t.Errorf("collision message missing %q — it has to name both packs, the damage, and "+

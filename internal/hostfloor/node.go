@@ -60,7 +60,7 @@ var officialNodeLoader = map[string]string{
 
 // nodeLoaderProblem says why this machine cannot start Node's official build for the floor's
 // platform — the build an npm program and a fork's Node script run on — as a clause about the
-// program ("the floor runs it on Node's official linux-x64 build, which needs the dynamic loader
+// program ("yolo host runs it on Node's official linux-x64 build, which needs the dynamic loader
 // …"), or "" when it can, when Node publishes no build here (noEntryReason says that), or when this
 // floor checks no loaders (HP-D15). It reads the loader compiled in, so it is answered before any
 // download, and a caller asks it before every ensureNode that could fetch.
@@ -70,7 +70,7 @@ func (f *Floor) nodeLoaderProblem() string {
 		return ""
 	}
 	if why := f.loaderProblem(officialNodeLoader[plat]); why != "" {
-		return "the floor runs it on Node's official " + plat + " build, which " + why
+		return "yolo host runs it on Node's official " + plat + " build, which " + why
 	}
 	return ""
 }
@@ -180,7 +180,7 @@ func (f *Floor) ensureNode(ctx context.Context, v string) (string, error) {
 		return "", err
 	}
 	lk, err := acquire(f.lockPath("node"), true, func(pid int) {
-		f.say("waiting for pid %d, which is fetching Node v%s into yolo's floor", pid, v)
+		f.say("waiting for pid %d, which is fetching Node v%s for yolo host", pid, v)
 	})
 	if err != nil {
 		return "", err
@@ -195,7 +195,7 @@ func (f *Floor) ensureNode(ctx context.Context, v string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	f.say("fetching Node v%s (%s) for yolo's floor from %s", v, plat, url)
+	f.say("fetching Node v%s (%s) for yolo host from %s", v, plat, url)
 	tarball, got, err := f.download(ctx, url)
 	if tarball != "" {
 		defer os.Remove(tarball)

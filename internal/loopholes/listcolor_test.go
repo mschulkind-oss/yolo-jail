@@ -142,9 +142,9 @@ func TestListEmptyStateColorsItsSourceLabels(t *testing.T) {
 		return out.String()
 	}
 	plain, colored := render(false), render(true)
-	if !strings.HasPrefix(plain, "No loopholes installed.\n  • pack: a `loophole` contribution") ||
-		!strings.Contains(plain, "\n  • config: loopholes: block in ") ||
-		!strings.Contains(plain, "a workspace config may set enabled, env, jail_env and settings)") {
+	if !strings.HasPrefix(plain, "No loopholes installed. A loophole comes from one of two places:\n  • pack: a selected pack") ||
+		!strings.Contains(plain, "\n  • config: the [loopholes] table in ") ||
+		!strings.Contains(plain, "A project's config can only turn an entry on or off, or set its env, jail_env and settings.") {
 		t.Errorf("the plain empty state changed:\n%s", plain)
 	}
 	if strings.Contains(plain, "\x1b[") {
@@ -153,7 +153,7 @@ func TestListEmptyStateColorsItsSourceLabels(t *testing.T) {
 	if got := ansiEscape.ReplaceAllString(colored, ""); got != plain {
 		t.Errorf("color is not additive in the empty state\n--- plain\n%s\n--- colored, stripped\n%s", plain, got)
 	}
-	for _, want := range []string{"  • \x1b[1mpack:\x1b[0m a `loophole`", "  • \x1b[1mconfig:\x1b[0m loopholes: block"} {
+	for _, want := range []string{"  • \x1b[1mpack:\x1b[0m a selected pack", "  • \x1b[1mconfig:\x1b[0m the [loopholes] table"} {
 		if !strings.Contains(colored, want) {
 			t.Errorf("the colored empty state lacks %q:\n%q", want, colored)
 		}
@@ -224,7 +224,7 @@ func TestListEscapesTextYoloDidNotWrite(t *testing.T) {
 		}
 		got := ansiEscape.ReplaceAllString(out.String(), "")
 		for _, p := range []string{paths.LocalPackDir(), paths.UserConfigDisplayPath()} {
-			if !strings.Contains(strings.ReplaceAll(got, wj, ""), " "+p+" ") {
+			if !strings.Contains(strings.ReplaceAll(got, wj, ""), " "+p) {
 				t.Errorf("color=%v: the empty state does not name %q:\n%q", color, p, out.String())
 			}
 		}

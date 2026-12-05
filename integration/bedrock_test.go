@@ -262,7 +262,7 @@ func TestBedrockRefusesOpencodeARegionItDoesNotRead(t *testing.T) {
 	if r.rc == 0 {
 		t.Fatalf("-p bedrock -- opencode with only AWS_DEFAULT_REGION must be refused:\n%s", r.combined())
 	}
-	for _, want := range []string{"Refusing to launch: a selected provider is reached through a region",
+	for _, want := range []string{"yolo did not start the agent: a selected provider needs a region",
 		`selected for opencode: its composed entry sets no "region", and AWS_REGION is not set`,
 		"AWS_DEFAULT_REGION reaches opencode, which does not read it"} {
 		if !strings.Contains(r.combined(), want) {

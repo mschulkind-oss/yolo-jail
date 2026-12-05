@@ -122,7 +122,7 @@ func installPinnedNpmOnTheFloor(t *testing.T, dir, home string) string {
 			pinnedNpmBin, r.rc, r.stdout, r.stderr)
 	}
 	for _, want := range []string{
-		"installing " + pinnedNpmBin + " into yolo's floor",
+		"installing " + pinnedNpmBin + " for yolo host",
 		// THE DIGEST CHECK, against the real tarball: a ShippedNodeSHA256 entry copied wrong refuses
 		// the install here, where the unit tier's own tarball cannot tell.
 		"verified " + tarball + " against the digest yolo ships",

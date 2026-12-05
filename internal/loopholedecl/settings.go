@@ -246,12 +246,8 @@ func parseSettings(manifestPath string, raw any, legacy bool) ([]Setting, error)
 				continue
 			}
 			return nil, Errorf(
-				"%s: '%s.%s' is not part of the settings declaration schema, and an"+
-					" unrecognized declaration key is REFUSED rather than ignored: yolo"+
-					" validates config values against this declaration and then writes them"+
-					" into a file a host daemon reads, so honoring the half it understood"+
-					" would admit a value the other half was meant to reject"+
-					" (docs/reference/pack-system.md OQ-K1). Known here: %s",
+				"%s: '%s.%s' is not a settings key. Remove it or fix its spelling."+
+					" Known keys: %s",
 				manifestPath, path, k, strings.Join(sortedCopy(settingDeclKeys), ", "))
 		}
 

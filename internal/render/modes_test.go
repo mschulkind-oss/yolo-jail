@@ -204,7 +204,7 @@ func TestGuestModePolicyIsUndecidedNotInherited(t *testing.T) {
 	// empty set — and it must not read as if the macOS guest were undecided too, since that one
 	// runs and renders as the jail does.
 	why := guest.Excludes(manifest.ModeStateful)
-	for _, want := range []string{"guest", "Linux", "Phase 7.2", "macos-user"} {
+	for _, want := range []string{"guest", "Linux", "macOS"} {
 		if !strings.Contains(why, want) {
 			t.Errorf("guest's exclusion reason must name %q (the notch, where it is still "+
 				"undecided, where its answer belongs, and what the macOS guest is); got %q",

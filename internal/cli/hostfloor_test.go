@@ -197,7 +197,7 @@ func TestHostLaunchRunsTheFloorsCopyOfASelectedPacksAgent(t *testing.T) {
 		!strings.HasSuffix(childPath, string(os.PathListSeparator)+floorBin) {
 		t.Errorf("child PATH = %s, want the caller's PATH first and %s last", childPath, floorBin)
 	}
-	if !strings.Contains(errw.String(), "installing floorcli into yolo's floor") {
+	if !strings.Contains(errw.String(), "installing floorcli for yolo host") {
 		t.Errorf("the first launch installed without saying so:\n%s", errw.String())
 	}
 
@@ -258,7 +258,7 @@ func TestHostLaunchOnAMachineWithoutTheFloorsLoaderRefusesAndNamesTheStep(t *tes
 		t.Fatalf("rc=%d target=%s, want 127 and no exec, never the PATH copy %s\n%s", rc, got.target, handInstalled,
 			errw.String())
 	}
-	for _, want := range []string{"yolo host: yolo has no copy of floorcli on this machine (the floor runs it on " +
+	for _, want := range []string{"yolo host: yolo has no copy of floorcli on this machine (yolo host runs it on " +
 		"Node's official linux-", "needs the dynamic loader ", "a NixOS host without nix-ld, or a musl system",
 		"programs.nix-ld.enable = true;", declaredNoCopyRefusal,
 		"leave pack floorpack out of the floor with `yolo config set host_floor.floorpack false --user`"} {

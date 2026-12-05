@@ -61,10 +61,9 @@ func TestPackShippedRefusesJailEnvAndNamesTheEnvKind(t *testing.T) {
 	problems := packProblems(t,
 		`"jail_env": {"PULSE_SERVER": "unix:/run/pulse/native", "PIPEWIRE_REMOTE": "pipewire-0"}`)
 	msg := wantOneProblemWith(t, problems,
-		"'jail_env' is not available to a pack-shipped loophole",
-		`[[env]] table with vars = { PULSE_SERVER = "unix:/run/pulse/native", PIPEWIRE_REMOTE = "pipewire-0" }`,
-		"UNCONDITIONAL",
-		"OQ-LP5",
+		"cannot declare 'jail_env'",
+		`[[env]] table in pack.toml: vars = { PULSE_SERVER = "unix:/run/pulse/native", PIPEWIRE_REMOTE = "pipewire-0" }`,
+		"every launch",
 	)
 	// The author's key ORDER survives into the hint: they will paste it, and a
 	// reordered paste is a diff they have to reason about for nothing.
@@ -166,7 +165,7 @@ func TestPackShippedRefusesAnAbsoluteOrEnvVarCACert(t *testing.T) {
 			"'ca.crt'",
 			"{state}/ca.crt",
 			"trusted by every node client in the jail",
-			"has to be bundled with yolo",
+			"ship with yolo itself",
 		)
 	}
 }
@@ -222,7 +221,7 @@ func TestPackShippedRefusesAnOutOfScopeFileExists(t *testing.T) {
 			"probes your host",
 			"loopholes list",
 			"command_on_path",
-			"has to be bundled with yolo",
+			"ship with yolo itself",
 		)
 	}
 }
@@ -251,13 +250,10 @@ func TestPackShippedRefusesAWritableBindAndStatesWhatItCovers(t *testing.T) {
 		`"host_bind_mounts": [{"host": "{loophole_dir}/sock", "container": "/ctx/s", "readonly": false}]`)
 	wantOneProblemWith(t, problems,
 		"host_bind_mounts[0].readonly = false",
-		"omit the key, which defaults to true",
-		"fully connectable and",
-		"bidirectional",
-		"non-REG/DIR/LNK",
-		"regular files and",
-		"directories",
-		"`host_daemon` that mediates",
+		"Remove the key, which defaults to true",
+		"connects both ways",
+		"regular files and directories",
+		"`host_daemon` that writes it",
 	)
 }
 
@@ -291,15 +287,8 @@ func TestPackShippedRefusesPublishesEndpoint(t *testing.T) {
 	wantOneProblemWith(t, problems,
 		"'host_daemon.publishes' is 'endpoint'",
 		`publishes = "socket"`,
-		"transport belongs to the framework",
 		"{socket}",
-		"constant-time compare",
-		// The message names what USED to be exempt and no longer is. It said
-		// "self-publishing stays available to a loophole BUNDLED with yolo", which was a
-		// real escape hatch until 2026-08-19; asserting the retirement here is what stops
-		// the message going stale in the direction that sends an author looking for a
-		// channel to move into.
-		"is retired",
+		"publishes the endpoint file for you",
 	)
 }
 
@@ -516,7 +505,7 @@ func TestLoadDirPackShippedIsStrictAndAppliesTheSubset(t *testing.T) {
 
 	writeManifest(t, mod, `{"name": "acme-proxy", "jail_env": {"A": "1"}}`)
 	_, err = loopholedecl.LoadDirPackShipped(mod)
-	if err == nil || !strings.Contains(err.Error(), `[[env]] table with vars = { A = "1" }`) {
+	if err == nil || !strings.Contains(err.Error(), `[[env]] table in pack.toml: vars = { A = "1" }`) {
 		t.Fatalf("subset half: err = %v, want the jail_env refusal naming the env kind", err)
 	}
 

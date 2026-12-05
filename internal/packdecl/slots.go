@@ -163,9 +163,8 @@ func unknownAcceptsSkip(i int, s Slot) string {
 		return ""
 	}
 	return fmt.Sprintf(
-		"exposes[%d]: skipping unknown accepts %q for slot %q — this build does not know it, "+
-			"so the slot is not rendered (version skew; a build that knows the accepts will "+
-			"render it: update yolo)", i, s.Accepts, s.Name)
+		"exposes[%d]: this yolo does not know accepts %q for slot %q, so it skipped the slot. "+
+			"Update yolo to use it.", i, s.Accepts, s.Name)
 }
 
 func validateSlot(label string, s Slot) []string {

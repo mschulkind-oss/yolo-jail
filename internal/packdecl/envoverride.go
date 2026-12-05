@@ -193,7 +193,7 @@ func envOverrideProblems(label string, c Contribution) []string {
 	if c.Kind != KindEnv {
 		return []string{fmt.Sprintf(
 			"%s: kind %q does not take \"overridden_by\" — it names what overrides the "+
-				"variables an \"env\" contribution sets, so only \"env\" has anything to "+
+				"variables an \"env\" entry sets, so only \"env\" has anything to "+
 				"override", label, c.Kind)}
 	}
 	var problems []string
@@ -228,7 +228,7 @@ func envOverrideEntryProblems(field string, sets map[string]string, o EnvOverrid
 	for _, v := range o.Vars {
 		if _, own := sets[v]; own {
 			problems = append(problems, fmt.Sprintf(
-				"%s.vars: %q is a variable this contribution sets — it would override itself, "+
+				"%s.vars: %q is a variable this entry sets — it would override itself, "+
 					"and every launch delivering it would be refused", field, v))
 		}
 	}
@@ -239,7 +239,7 @@ func envOverrideEntryProblems(field string, sets map[string]string, o EnvOverrid
 	for _, u := range o.Unless {
 		if _, own := sets[u]; own {
 			problems = append(problems, fmt.Sprintf(
-				"%s.unless: %q is a variable this contribution sets, so it is always "+
+				"%s.unless: %q is a variable this entry sets, so it is always "+
 					"delivered beside it and this entry could never fire", field, u))
 		}
 		if inVars[u] {
@@ -283,9 +283,8 @@ func hostFileOverrideProblems(field, p string) []string {
 		return before
 	}
 	if clean := path.Clean(p); clean != p || clean == "." {
-		return []string{fmt.Sprintf("%s: %q must be a clean home-relative path (%q) — it "+
-			"is compared against host_files destinations as a string, so an unclean "+
-			"spelling would match nothing", field, p, path.Clean(p))}
+		return []string{fmt.Sprintf("%s: %q must be a clean home-relative path (%q). "+
+			"Write it that way so it matches the host_files destinations.", field, p, path.Clean(p))}
 	}
 	return nil
 }

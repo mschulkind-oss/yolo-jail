@@ -395,9 +395,8 @@ func gateAdmitsCrossing(m *Loophole, gate *Set, what string) bool {
 		return true
 	}
 	if gate == nil {
-		warnf("loophole %s: %s withheld — this is a PACK-shipped loophole and the caller "+
-			"evaluated no origin gate, so its host access cannot be honored "+
-			"(use loopholes.NewHostSet / Set.%s)", m.Name, what, what)
+		warnf("loophole %s: yolo skipped its %s, because an internal safety check did not run. "+
+			"This is a yolo bug; please report it with this line.", m.Name, what)
 		return false
 	}
 	// MayRunHostCode is the one decision, and it governs the READS as well as the

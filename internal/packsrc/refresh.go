@@ -243,11 +243,13 @@ func (o Outcome) Warning() string {
 		return fmt.Sprintf("pack %s: could not check origin %s (%s) — running the held %s. %s",
 			o.Name, o.Ref, checkCause(o.FetchErr), shortCommit(o.Commit), next)
 	}
-	return fmt.Sprintf("pack %s: could not refresh %s (%s) — using the cached %s",
-		o.Name, o.Ref, oneLine(o.FetchErr), shortCommit(o.Commit))
+	return fmt.Sprintf("pack %s: yolo could not update %s, so it is using the copy it already has (%s).\n"+
+		"  Git said: %s\n"+
+		"  Check your network and your access to the repository, then run `yolo pack install` to try again.",
+		o.Name, o.Ref, shortCommit(o.Commit), gitWords(o.FetchErr))
 }
 
-var gitTimedOut = regexp.MustCompile(`git (\S+) timed out after ([0-9.a-zµ]+)`)
+var gitTimedOut = regexp.MustCompile(`git (\S+) (?:did not finish within|timed out after) ([0-9.a-zµ]+)`)
 
 // checkCause is why a check gave no answer, in the warning's words: "ls-remote timed out after 5s"
 // for a run the deadline killed, else the error's first line.
@@ -306,7 +308,7 @@ func (s *Store) Refresh(packs []RefreshPack, opts RefreshOptions) ([]Outcome, er
 			continue
 		}
 		if a.Kind == KindGit && a.Ref == "" && !p.AllowDefaultRef {
-			outcomes[i].Err = fmt.Errorf("pack %s: omitted ?ref= is only supported for readable source entries", p.Name)
+			outcomes[i].Err = fmt.Errorf("pack %s needs a ?ref= in its address. Add a tag, commit or branch, such as ?ref=main", p.Name)
 			continue
 		}
 		if a.Kind == KindGit && a.Ref == "" && opts.LockPath == "" {
@@ -490,7 +492,7 @@ func (s *Store) runHeld(repo string, items []refreshItem, outcomes []Outcome, er
 func (s *Store) remoteDefaultBranch(b budget, repo string) (string, error) {
 	out, err := s.runIn(b, "", "ls-remote", "--symref", "--", repo, "HEAD")
 	if err != nil {
-		return "", fmt.Errorf("could not read remote default branch for %s: %w — write an explicit ?ref= branch, tag, or commit", repo, err)
+		return "", fmt.Errorf("yolo could not read the default branch of %s (%w). Add ?ref=<branch> (or a tag or commit) to the pack's address", repo, err)
 	}
 	var target string
 	var head bool
@@ -504,7 +506,7 @@ func (s *Store) remoteDefaultBranch(b budget, repo string) (string, error) {
 		}
 	}
 	if !head || !strings.HasPrefix(target, "refs/heads/") {
-		return "", fmt.Errorf("remote %s did not advertise a symbolic default branch — write an explicit ?ref= branch, tag, or commit", repo)
+		return "", fmt.Errorf("%s does not name a default branch. Add ?ref=<branch> (or a tag or commit) to the pack's address", repo)
 	}
 	ref := target
 	if _, err := refFromQuery("remote default branch", "ref="+url.QueryEscape(ref), false); err != nil {
@@ -990,7 +992,7 @@ func (s *Store) classifyRefAnd(mirror, ref string, also ...string) (refKind, str
 	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled):
 		// Out of time: asking again one by one would only wait it out again, so the error names
 		// every lookup the run was asking, one of which git did not answer in time.
-		return refUnresolved, "", "", nil, fmt.Errorf("reading %s in the pack mirror: %w",
+		return refUnresolved, "", "", nil, fmt.Errorf("reading %s in yolo's local copy of the repository: %w",
 			strings.Join(revs[:len(lookups)], " or "), err)
 	}
 	// THE BATCH DID NOT ANSWER (a rev it cannot take, or a failure of git's): the lookups one at a
@@ -999,7 +1001,7 @@ func (s *Store) classifyRefAnd(mirror, ref string, also ...string) (refKind, str
 	for _, l := range lookups {
 		sha, err := s.revParse(mirror, l.rev)
 		if err != nil {
-			return refUnresolved, "", "", nil, fmt.Errorf("reading %s in the pack mirror: %w", l.rev, err)
+			return refUnresolved, "", "", nil, fmt.Errorf("reading %s in yolo's local copy of the repository: %w", l.rev, err)
 		}
 		if sha != "" {
 			return l.kind, l.name, sha, nil, nil
@@ -1097,7 +1099,7 @@ func (s *Store) pinnedFetchFailure(a Addr) error {
 // lockMirror takes the exclusive flock for one repository's mirror and returns its
 // release. Fetch and checkout both run under it.
 func (s *Store) lockMirror(repo string, waiting func(string)) (func(), error) {
-	return s.flock(filepath.Join(s.Dir, "locks", mirrorSlug(repo)+".lock"), "the pack mirror of "+repo, waiting)
+	return s.flock(filepath.Join(s.Dir, "locks", mirrorSlug(repo)+".lock"), "yolo's local copy of "+repo, waiting)
 }
 
 // flock is flockPath, or under NoWait its try (flockTry).

@@ -138,10 +138,8 @@ func installHintProblem(value string) string {
 			"printed whole, on one line, for you to read and run; write the step on one line",
 			hintStepSeparator)
 	case firstUnprintable(step) >= 0:
-		return fmt.Sprintf("has %q in its step after %q — the step is spelled in printable ASCII, "+
-			"since the remedy is printed for you to read and run, and a control character, an "+
-			"invisible or direction-changing one, or a lookalike letter can make what a terminal "+
-			"shows differ from what runs; write the step in printable ASCII",
+		return fmt.Sprintf("has %q in its step after %q. Write the step in printable ASCII, because a "+
+			"control or invisible character can make what a terminal shows differ from what runs.",
 			string(firstUnprintable(step)), hintStepSeparator)
 	}
 	return ""

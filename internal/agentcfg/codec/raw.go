@@ -23,7 +23,7 @@ func (Raw) Decode(data []byte) (any, error) {
 func (Raw) Encode(v any) ([]byte, error) {
 	s, ok := v.(string)
 	if !ok {
-		return nil, fmt.Errorf("codec: raw encode requires a string, got %T", v)
+		return nil, fmt.Errorf("a plain-text file must hold text, but this holds %s", plainKind(v))
 	}
 	return []byte(s), nil
 }

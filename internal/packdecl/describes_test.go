@@ -54,7 +54,7 @@ func TestDescribesIsRefusedOffBriefingContent(t *testing.T) {
 		{`{"kind":"skills","describes":["intercpt"]}`,
 			`contributes[0].describes[0]: unknown kind "intercpt"`},
 		{`{"kind":"skills","describes":["intercept"]}`,
-			`contributes[0].describes[0]: "intercept" — this pack declares no "intercept" contribution`},
+			`contributes[0].describes[0]: "intercept" — this pack declares no "intercept" entry`},
 		{`{"kind":"files","from":"tree","agents":["claude"],"describes":["intercept"]},` + interceptJSON,
 			`kind "files" does not take "describes"`},
 		{`{"kind":"intercept","bin":"gh","forward":["yolo","gh","--"],"describes":["intercept"]}`,
@@ -70,7 +70,7 @@ func TestDescribesIsRefusedOffBriefingContent(t *testing.T) {
 			`contributes[0].describes[0]: unknown kind "intercpt"`},
 		// The sibling half: the kinds are the pack's OWN.
 		{`{"kind":"briefing","from":"briefing/a.md","describes":["intercept"]}`,
-			`contributes[0].describes[0]: "intercept" — this pack declares no "intercept" contribution`},
+			`contributes[0].describes[0]: "intercept" — this pack declares no "intercept" entry`},
 	} {
 		if probs := decodeOne(t, tc.raw); !strings.Contains(probs, tc.want) {
 			t.Errorf("%s: want a problem containing %q, got %q", tc.raw, tc.want, probs)

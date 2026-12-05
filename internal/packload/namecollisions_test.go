@@ -36,7 +36,7 @@ func TestNameCollisionsRefuseASharedWordAndASharedLanding(t *testing.T) {
 	localTools := &Pack{Name: "local/tools", Landing: "tools"}
 	cols = NameCollisions([]*Pack{alice, localTools})
 	if len(cols) != 1 || !strings.Contains(cols[0], `"tools"`) || !strings.Contains(cols[0], "local/tools") ||
-		!strings.Contains(cols[0], "drop `bare`") {
+		!strings.Contains(cols[0], "remove bare = true") {
 		t.Errorf("a shared landing = %v", cols)
 	}
 }

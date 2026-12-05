@@ -62,8 +62,8 @@ func TestLaunchSkipsAnAudienceThisJailDoesNotHave(t *testing.T) {
 				t.Fatalf("stagePacks refused `agents: [%q]`; FS-D6 rules it skipped, and the "+
 					"launch runs: %v", tc.addressed, err)
 			}
-			want := "pack house: briefing for " + tc.addressed + " not delivered — no selected " +
-				"pack provides " + tc.addressed
+			want := "pack house: yolo skipped its briefing for " + tc.addressed + ", because no selected " +
+				"pack installs " + tc.addressed
 			if !strings.Contains(stderr.String(), want) {
 				t.Errorf("the launch did not disclose the skip %q; stderr:\n%s", want, stderr)
 			}
@@ -98,7 +98,7 @@ func TestANarrowedLaunchSkipsWithoutAPackAddStep(t *testing.T) {
 	if _, _, _, err := o.stagePacks("yolo-test-audience-narrowed"); err != nil {
 		t.Fatalf("a narrowed selection refused a skipped audience: %v", err)
 	}
-	if !strings.Contains(stderr.String(), "pack house: briefing for codex not delivered") {
+	if !strings.Contains(stderr.String(), "pack house: yolo skipped its briefing for codex") {
 		t.Errorf("the narrowed launch did not disclose the skip; stderr:\n%s", stderr)
 	}
 	if strings.Contains(stderr.String(), "yolo pack add") {

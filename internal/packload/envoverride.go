@@ -84,7 +84,7 @@ const (
 	// FromPackEnv is a selected pack's `kind: "env"` contribution, folded over the profile
 	// table. It cannot name WHICH pack: the launch delivers the fold rather than any one
 	// contribution, and `yolo pack footprint` is where a reader learns which one.
-	FromPackEnv = "a selected pack's `kind: \"env\"` contribution"
+	FromPackEnv = "an `[[env]]` entry in a selected pack's pack.toml"
 	// FromProfileEnv is the provider environment the active profiles compose. Only the
 	// launch sees it: composing it runs the env-derive runner, which `yolo check` does not.
 	FromProfileEnv = "the active profile's provider environment"
@@ -347,12 +347,12 @@ func trippedHostFiles(o packdecl.EnvOverride, rendered []string) (facts, removal
 // could.
 func overrideFindingLines(pack string, d packdecl.EnvOverrideDecl, o packdecl.EnvOverride,
 	facts, removals []string) []string {
-	verdict := fmt.Sprintf("Refusing to launch: pack %s's `kind: \"env\"` contribution "+
+	verdict := fmt.Sprintf("Refusing to launch: pack %s's `[[env]]` entry "+
 		"sets %s, and this launch also delivers what the pack declares OVERRIDES it — the "+
 		"agent would silently use that instead.", pack, strings.Join(d.Sets, ", "))
 	remedy := "  Drop one. "
 	if !o.IsCertain() {
-		verdict = fmt.Sprintf("Warning: pack %s's `kind: \"env\"` contribution sets %s, and "+
+		verdict = fmt.Sprintf("Warning: pack %s's `[[env]]` entry sets %s, and "+
 			"this launch also delivers what the pack declares MAY override it — if it does, "+
 			"the agent silently uses that instead. The launch continues.",
 			pack, strings.Join(d.Sets, ", "))
@@ -371,11 +371,11 @@ func overrideFindingLines(pack string, d packdecl.EnvOverrideDecl, o packdecl.En
 	stop := "or deselect pack " + pack
 	switch {
 	case d.Platform != "":
-		stop = "or stop delivering pack " + pack + "'s contribution — it is delivered only to an " +
+		stop = "or stop delivering pack " + pack + "'s entry. It is delivered only to an " +
 			"agent whose selected provider's platform is `" + d.Platform + "`, so select another " +
 			"provider for that agent or deselect the pack"
 	case d.Profile != "":
-		stop = "or stop delivering pack " + pack + "'s contribution — it is delivered only " +
+		stop = "or stop delivering pack " + pack + "'s entry. It is delivered only " +
 			"while the `" + d.Profile + "` profile is active, so deselect that profile or the pack"
 	}
 	last := remedy + drop + ", " + stop + "."

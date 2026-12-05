@@ -24,7 +24,7 @@ import (
 
 // malformedProblem is the words of the fixture's one manifest problem, as the strict decoder
 // (packdecl.validateSingleAutonomy) spells it.
-const malformedProblem = `second "autonomy" contribution`
+const malformedProblem = `a second "autonomy" entry`
 
 // badPackJSON is the manifest of the pack "bad": its skills, then contribs (a raw JSON fragment,
 // trailing comma included, or ""), then one `autonomy` contribution — and, when malformed, a

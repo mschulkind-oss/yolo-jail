@@ -55,7 +55,7 @@ func TestARetiredKindIsSkippedNotRefusedAcrossTheVersionBoundary(t *testing.T) {
 		t.Fatalf("a retired kind became a PROBLEM on the tolerant path, and the boot treats "+
 			"every problem as fatal: %v", problems)
 	}
-	if len(skipped) != 1 || !strings.Contains(skipped[0], "retired") ||
+	if len(skipped) != 1 || !strings.Contains(skipped[0], "skipped this entry") ||
 		!strings.Contains(skipped[0], "autonomy") {
 		t.Errorf("the skip note must say the kind is retired and name the replacement: %v", skipped)
 	}

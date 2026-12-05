@@ -85,7 +85,7 @@ func normalizeTOML(v any) any {
 func (TOML) Encode(v any) ([]byte, error) {
 	m, ok := toStringMap(v)
 	if !ok {
-		return nil, fmt.Errorf("codec: toml encode requires a top-level table, got %T", v)
+		return nil, fmt.Errorf("a TOML file must be a table at the top level, but this holds %s", plainKind(v))
 	}
 	var sb strings.Builder
 	if err := encodeTable(&sb, nil, m); err != nil {
@@ -183,7 +183,7 @@ func encodeArray(arr []any) (string, error) {
 	for _, e := range arr {
 		switch ev := e.(type) {
 		case map[string]any:
-			return "", fmt.Errorf("codec: toml cannot encode a mixed array containing a table")
+			return "", fmt.Errorf("yolo cannot write a TOML list that mixes tables with other values")
 		case []any:
 			lit, err := encodeArray(ev)
 			if err != nil {
@@ -205,7 +205,7 @@ func encodeArray(arr []any) (string, error) {
 func encodeScalar(v any) (string, error) {
 	switch t := v.(type) {
 	case nil:
-		return "", fmt.Errorf("codec: toml has no null; a nil value cannot be encoded")
+		return "", fmt.Errorf("TOML has no null, so yolo cannot write a null value")
 	case string:
 		return encodeString(t), nil
 	case bool:
@@ -240,7 +240,7 @@ func encodeScalar(v any) (string, error) {
 		}
 		return s, nil
 	default:
-		return "", fmt.Errorf("codec: toml cannot encode value of type %T", v)
+		return "", fmt.Errorf("yolo cannot write %s to a TOML file", plainKind(v))
 	}
 }
 

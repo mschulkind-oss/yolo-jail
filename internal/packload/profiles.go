@@ -483,15 +483,14 @@ func UndeclaredProfileMessage(name string, declared, shippedBy []string) string 
 	if len(declared) > 0 {
 		have = strings.Join(declared, ", ")
 	}
-	msg := fmt.Sprintf("no profile named %q is declared — a profile name must be declared "+
-		"by a selected pack's manifest or by your config's `profiles` key (declared: %s)",
-		name, have)
+	msg := fmt.Sprintf("No profile named %q exists. A selected pack or the `profiles` table in "+
+		"your config must define it. Profiles that exist: %s", name, have)
 	if len(shippedBy) > 0 {
 		commands := make([]string, len(shippedBy))
 		for i, p := range shippedBy {
 			commands[i] = PackAddCommand(p)
 		}
-		msg += fmt.Sprintf("; the %s pack yolo ships declares it: run %s",
+		msg += fmt.Sprintf(". The %s pack that yolo ships defines it. Run %s",
 			strings.Join(shippedBy, " or "), strings.Join(commands, " or "))
 	}
 	return msg
@@ -517,8 +516,8 @@ func PackAddCommand(pack string) string {
 //   - otherwise the list of what is declared, since a typo is then the likely cause.
 func UndeclaredProfileHelp(name string, declared []string, selected, universe []*Pack) string {
 	if now, pack, ok := RenamedProfile(name, universe); ok {
-		msg := fmt.Sprintf("no profile named %q is declared — it was renamed %q, which the %s pack "+
-			"declares: select %q instead", name, now, pack, now)
+		msg := fmt.Sprintf("No profile named %q exists. It was renamed %q, which the %s pack "+
+			"provides. Select %q instead", name, now, pack, now)
 		if !slices.Contains(declared, now) {
 			msg += ", and run " + PackAddCommand(pack)
 		}
@@ -541,23 +540,23 @@ func UndeclaredProfileHelp(name string, declared []string, selected, universe []
 		verb = "have"
 	}
 	if profile, pack, ok := shippedProfileOver(name, universe); ok {
-		msg := fmt.Sprintf("no profile named %q is declared — %s %s %s built in, and the %s pack "+
-			"yolo ships declares it as the profile %q: select %q instead", name, who, verb, name,
+		msg := fmt.Sprintf("No profile named %q exists. %s %s %s built in, and the %s pack "+
+			"that yolo ships provides it as the profile %q. Select %q instead", name, who, verb, name,
 			pack, profile, profile)
 		if !slices.Contains(declared, profile) {
 			msg += ", and run " + PackAddCommand(pack)
 		}
-		return msg + " (declared: " + have + ")"
+		return msg + " (profiles that exist: " + have + ")"
 	}
 	userConfig := paths.UserConfigDisplayPath()
 	if filepath.Ext(userConfig) != ".toml" {
 		// A legacy JSONC user config: the edit verbs cannot write its `profiles` key, and a
 		// migration refuses while this name is undeclared, so the two entries are typed out.
-		return fmt.Sprintf("no profile named %q is declared — %s %s %s built in, so add these two "+
+		return fmt.Sprintf("No profile named %q exists. %s %s %s built in, so add these two "+
 			"entries to your user config (%s):\n"+
 			"  \"providers\": {%q: {\"platform\": %q}},\n"+
 			"  \"profiles\": {%q: {\"provider\": %q}}\n"+
-			"(declared: %s)", name, who, verb, name, userConfig, name, name, name, name, have)
+			"(profiles that exist: %s)", name, who, verb, name, userConfig, name, name, name, name, have)
 	}
 	// A TOML user config (or none yet): one command declares the provider, and one per agent
 	// selects it through `active_provider`, which is what makes a user-declared provider selectable.
@@ -567,13 +566,13 @@ func UndeclaredProfileHelp(name string, declared []string, selected, universe []
 	}
 	q := shquote.Quote(name)
 	var b strings.Builder
-	fmt.Fprintf(&b, "no profile named %q is declared — %s %s %s built in, so add it to your user "+
+	fmt.Fprintf(&b, "No profile named %q exists. %s %s %s built in, so add it to your user "+
 		"config (%s) as a provider and select it for %s:\n", name, who, verb, name, userConfig, selectFor)
 	fmt.Fprintf(&b, "  yolo config set providers.%s.platform %s --user\n", name, q)
 	for _, agent := range agents {
 		fmt.Fprintf(&b, "  yolo config set active_provider.%s %s --user\n", agent, q)
 	}
-	fmt.Fprintf(&b, "(declared: %s)", have)
+	fmt.Fprintf(&b, "(profiles that exist: %s)", have)
 	return b.String()
 }
 

@@ -27,7 +27,7 @@ func (s *Store) ResolveOnto(repo, ref string, waiting func(string)) (ListEntry, 
 	defer unlock()
 	mirror := s.mirrorPath(repo)
 	if !mirrorExists(mirror) {
-		return ListEntry{}, fmt.Errorf("this machine holds no copy of %s — a check fetches it", repo)
+		return ListEntry{}, fmt.Errorf("yolo has not downloaded %s yet. Run `yolo pack update`, or start the jail, to download it", repo)
 	}
 	kind, name, sha, err := s.classifyRef(mirror, ref)
 	switch {

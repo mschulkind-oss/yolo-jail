@@ -52,7 +52,7 @@ func (m *Manifest) validateSessionPaths() []string {
 			problems = append(problems, label+".dir: is required — the state directory the paths are in, home-relative")
 		case !containsString(stateDirs, dir):
 			problems = append(problems, fmt.Sprintf("%s.dir: %q is not one of this pack's state dirs %v — "+
-				"declare the `state` contribution that holds it", label, dir, stateDirs))
+				"declare the `state` entry that holds it", label, dir, stateDirs))
 		case seen[dir]:
 			problems = append(problems, fmt.Sprintf("%s.dir: %q is declared twice — list every path in one declaration", label, dir))
 		}

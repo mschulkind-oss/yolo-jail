@@ -209,7 +209,7 @@ func (f *Floor) materializeBuild(p Program, entry *capture.Entry, dir, what, fro
 	in, bin := p.Install, p.Bin()
 	home := filepath.Join(dir, "home")
 	endMaterialize := f.span(bin, "materialize")
-	res, err := capture.Materialize(capture.MaterializeOptions{Entry: entry, Home: home, Stderr: f.out(),
+	_, err := capture.Materialize(capture.MaterializeOptions{Entry: entry, Home: home, Stderr: f.out(),
 		Confined: true, Platform: f.CapturePlatform, PlatformRecords: f.CaptureRecords})
 	endMaterialize()
 	if errors.Is(err, capture.ErrNotRelocatable) {
@@ -222,14 +222,14 @@ func (f *Floor) materializeBuild(p Program, entry *capture.Entry, dir, what, fro
 		return "", &noEntryError{reason: notRelocatableReason(what, buildHome, []string{err.Error()})}
 	}
 	if err != nil {
-		return "", fmt.Errorf("materializing the build of %s: %w", bin, err)
+		return "", fmt.Errorf("could not copy the build of %s: %w", bin, err)
 	}
 	entryPath := filepath.Join(home, filepath.FromSlash(in.ProgramPath()))
 	st, err := os.Stat(entryPath)
 	if err != nil || st.IsDir() || st.Mode().Perm()&0o111 == 0 {
 		return "", fmt.Errorf("the build of %s (%s) holds no runnable ~/%s", bin, entry.Key, in.ProgramPath())
 	}
-	f.say("materialized %s from %s by %s (%d files)", bin, from, res.Mechanism(), res.Files)
+	f.say("installed %s from %s", bin, from)
 	return entryPath, nil
 }
 
@@ -242,7 +242,7 @@ func (f *Floor) buildHow() string { return f.buildHowPer("commit") }
 // program's tree digest.
 func (f *Floor) buildHowPer(unit string) string {
 	if f.GOOS == "darwin" {
-		return "as the macos-user sandbox account, sealed under Seatbelt in a throwaway home (once per " +
+		return "in a separate sandboxed macOS account (once per " +
 			unit + " per Mac)"
 	}
 	return "in a sealed jail (once per " + unit + " per machine, and every jail on this machine reuses it)"
@@ -264,7 +264,7 @@ func (f *Floor) execRecord(ctx context.Context, in packdecl.Install, rec *Record
 	}
 	v := f.NodeVersion()
 	if !packdecl.SatisfiesNodeFloor(v, in.NodeFloor) {
-		return nil, fmt.Errorf("the floor's Node v%s is below the pack's node_floor %s", v, in.NodeFloor)
+		return nil, fmt.Errorf("yolo's copy of Node v%s is older than the pack's node_floor %s", v, in.NodeFloor)
 	}
 	nodeBin, err := f.ensureNode(ctx, v)
 	if err != nil {

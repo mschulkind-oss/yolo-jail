@@ -31,9 +31,8 @@ import (
 // why OQ-DP3 ruled the launch gate must reuse this sentence VERBATIM rather than write its
 // own. TestGuestNotchSentenceHasExactlyOneHome pins the sentence to this function.
 func NotchUnbuilt(verb string) string {
-	return fmt.Sprintf("%s at the guest notch is not built yet: the guest notch launches "+
-		"only on macOS, as the macos-user backend (env-manager plan Phase 7.1), and its "+
-		"Linux backend, bwrap + Landlock (Phase 7.2), is not written.", verb)
+	return fmt.Sprintf("%s for a guest launch does not work on Linux yet. Guest launches "+
+		"work only on macOS, where they run as a separate macOS user.", verb)
 }
 
 // FieldSet declares which contribution kinds a target can honor, so an inapplicable
@@ -132,9 +131,9 @@ var refusalReasons = map[packdecl.Kind]string{
 	// runs no pack `hook` for the same reason. Even a doorway opens only for the life of the one
 	// agent a launch runs, which keeps "selecting this pack runs a daemon" a statement about
 	// LAUNCHING, not about applying a config.
-	packdecl.KindLoophole: "a loophole with no doorway for a notch without a jail (`jail_daemon.host_cmd`) " +
-		"is a host daemon whose only client is a container: with no jail there is no client, no " +
-		"--add-host, no YOLO_JAIL_DAEMONS, and nothing for its endpoint file to be mounted into",
+	packdecl.KindLoophole: "a loophole that runs a host program only for a jail (`jail_daemon.host_cmd`) " +
+		"has no client without a jail: its only client is a container, so there is nothing to " +
+		"connect it to or to mount its endpoint file into",
 	// `service` had NO entry here until 2026-09-13, so it fell to Refuse's generic fallback —
 	// "<kind> is not applicable at this confinement level", which names the kind and says nothing
 	// about it (docs/design/declaration-parity.md DP-B27 / DP-L6). Its reason was not missing,
@@ -163,7 +162,7 @@ var refusalReasons = map[packdecl.Kind]string{
 	// and the layer would govern nothing.
 	packdecl.KindIntercept: "an intercept layers a permission over a CLI by putting a forwarder " +
 		"first on a JAIL's PATH; at the host the agent runs as you and can run the real program " +
-		"by its path, so the layer would govern nothing (boundary-broker.md BB-D17)",
+		"by its path, so the layer would govern nothing",
 	packdecl.KindService: "a service with no host half (`host_daemon`), or one a fetched pack " +
 		"declares, is a daemon pair plus an endpoint file under the jail's /run. With no " +
 		"jail there is nothing to supervise the jail half and nothing to read the endpoint",
@@ -273,10 +272,8 @@ var hostAtLaunch = map[packdecl.Kind]string{
 		"one) runs at `yolo host -- <program>` beside the one agent paired through it, and stops " +
 		"when that agent exits; `yolo host apply` runs no process for it to live beside",
 	// docs/design/host-notch-services.md HS-D15 (the doorway rule) and HS-D21.
-	packdecl.KindLoophole: "a credential loophole's doorway (`jail_daemon.host_cmd`, in a pack " +
-		"yolo ships or a local one) opens at `yolo host -- <program>` for the agent whose " +
-		"selection asks for it, once the loophole is enabled, and closes when that agent exits; " +
-		"`yolo host apply` runs no process for it to live beside",
+	packdecl.KindLoophole: "a credential loophole runs only while `yolo host -- <program>` runs an agent " +
+		"that asks for it. `yolo host apply` starts no agent, so it has nothing to apply",
 }
 
 // hostWithheldAtLaunch is the shape of an at-launch kind the host notch does NOT deliver, for
@@ -290,9 +287,9 @@ var hostWithheldAtLaunch = map[packdecl.Kind]string{
 	// socket path exists only in a jail that binds it, and a client at the host reaches its
 	// own server at the default path instead.
 	packdecl.KindEnv: "a variable `served_by` a daemon the host does not serve — a bound " +
-		"loophole's socket path, which only a jail binds (audio's), or a loophole with no doorway " +
+		"loophole's socket path, which only a jail binds (audio's), or a loophole with no host connection " +
 		"— is withheld at `yolo host --` and named there: a client at the host reaches its own " +
-		"server instead. An env contribution marked `jail_only = true` is also withheld; " +
+		"server instead. An env entry marked `jail_only = true` is also withheld; " +
 		"omit that flag to deliver it through `yolo host` too",
 	// packload.Adaptation.Service: an adapter's address is answered by its own pack's service
 	// when the pack declares one, and the host runs that service only through a host half the

@@ -131,7 +131,7 @@ func TestAPointerIsDeliveredOnlyWhereItsDaemonIsServed(t *testing.T) {
 	}
 	lines := strings.Join(UnservedLines(s, []string{"pz"}, nil), "\n")
 	for _, want := range []string{refresh, awsURI, awsToken, `"openai-auth-broker"`, `"aws-auth"`,
-		`profile "pz"'s via`, "never at the host"} {
+		`profile "pz": its pack service does not run here`, "never at the host"} {
 		if !strings.Contains(lines, want) {
 			t.Errorf("the unserved disclosure does not name %s:\n%s", want, lines)
 		}
@@ -159,7 +159,7 @@ func TestAPointerIsDeliveredOnlyWhereItsDaemonIsServed(t *testing.T) {
 	s = compose(&host)
 	l := strings.Join(UnservedLines(s, nil, nil), "\n")
 	for _, want := range []string{`loophole "aws-auth" is disabled`,
-		`"openai-auth-broker" jail daemon, which ` + "`yolo host --`" + ` opens for no selection`, "HS-D22"} {
+		`"openai-auth-broker" jail daemon, which ` + "`yolo host --`" + ` does not start, because no selected profile or provider asks for it`} {
 		if !strings.Contains(l, want) {
 			t.Errorf("the host's disclosure does not say %q:\n%s", want, l)
 		}
@@ -208,7 +208,7 @@ func TestAPointerIsDeliveredOnlyWhereItsDaemonIsServed(t *testing.T) {
 			"and not the refresh URL", fold)
 	}
 	if l := strings.Join(UnservedLines(s, nil, nil), "\n"); strings.Contains(l, awsURI) ||
-		!strings.Contains(l, refresh) || !strings.Contains(l, "opens for no selection") {
+		!strings.Contains(l, refresh) || !strings.Contains(l, "does not start, because no selected profile") {
 		t.Errorf("the host's disclosure beside a served doorway = %s", l)
 	}
 
@@ -309,7 +309,7 @@ func TestAnUnconfiguredLoginServiceServesNothing(t *testing.T) {
 		t.Fatalf("serves aws-auth=%v other=%v; want only the unconfigured login service dropped",
 			got.Serves("aws-auth"), got.Serves("other"))
 	}
-	if why := got.notServedWhy("aws-auth"); !strings.Contains(why, "`profile`") ||
+	if why := got.notServedWhy("aws-auth"); !strings.Contains(why, "name a profile") ||
 		!strings.Contains(why, "yolo config set allow.aws-auth.profile") {
 		t.Errorf("the withheld pointer's clause does not name the setting and its verb: %q", why)
 	}

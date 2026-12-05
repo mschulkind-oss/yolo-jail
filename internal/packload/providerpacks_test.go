@@ -127,8 +127,8 @@ func TestAnUndeclaredShippedProfileNamesThePackThatShipsIt(t *testing.T) {
 	selected := embeddedNamed(t, "pi")
 	declared := DeclaredProfileNames(selected, nil)
 	msg := UndeclaredProfileHelp("copilot", declared, selected, Embedded())
-	if !strings.Contains(msg, `no profile named "copilot" is declared`) ||
-		!strings.Contains(msg, "run `yolo pack add copilot-auth`") {
+	if !strings.Contains(msg, `No profile named "copilot" exists`) ||
+		!strings.Contains(msg, "Run `yolo pack add copilot-auth`") {
 		t.Errorf("message %q does not name adding the copilot-auth pack", msg)
 	}
 	if typo := UndeclaredProfileHelp("zai-fst", declared, selected, Embedded()); strings.Contains(typo, "packs`") {
@@ -141,15 +141,15 @@ func TestAnUndeclaredShippedProfileNamesThePackThatShipsIt(t *testing.T) {
 func TestTheFormerGitHubCopilotProfileIsRefusedNamingCopilot(t *testing.T) {
 	selected := embeddedNamed(t, "pi")
 	msg := UndeclaredProfileHelp("github-copilot", DeclaredProfileNames(selected, nil), selected, Embedded())
-	for _, want := range []string{`no profile named "github-copilot" is declared`, `renamed "copilot"`,
-		"the copilot-auth pack declares", `select "copilot" instead`, "run `yolo pack add copilot-auth`"} {
+	for _, want := range []string{`No profile named "github-copilot" exists`, `renamed "copilot"`,
+		"the copilot-auth pack provides", `Select "copilot" instead`, "run `yolo pack add copilot-auth`"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message %q lacks %q", msg, want)
 		}
 	}
 	selected = embeddedNamed(t, "pi", "copilot-auth")
 	msg = UndeclaredProfileHelp("github-copilot", DeclaredProfileNames(selected, nil), selected, Embedded())
-	if !strings.Contains(msg, `select "copilot" instead`) || strings.Contains(msg, "yolo pack add copilot-auth") {
+	if !strings.Contains(msg, `Select "copilot" instead`) || strings.Contains(msg, "yolo pack add copilot-auth") {
 		t.Errorf("with copilot-auth selected, message %q should name copilot and no pack to add", msg)
 	}
 	if now, pack, ok := RenamedProfile("github-copilot", Embedded()); !ok || now != "copilot" || pack != "copilot-auth" {
@@ -184,11 +184,11 @@ func TestAnUndeclaredBuiltInNameTypesOutItsDeclaration(t *testing.T) {
 	selected := embeddedNamed(t, "pi", "bedrock")
 	declared := DeclaredProfileNames(selected, nil)
 	msg := UndeclaredProfileHelp("groq", declared, selected, Embedded())
-	for _, want := range []string{`no profile named "groq" is declared`, "pi has groq built in",
+	for _, want := range []string{`No profile named "groq" exists`, "pi has groq built in",
 		"config.toml",
 		"\n  yolo config set providers.groq.platform groq --user\n",
 		"\n  yolo config set active_provider.pi groq --user\n",
-		"(declared: bedrock"} {
+		"(profiles that exist: bedrock"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message %q lacks %q", msg, want)
 		}
@@ -213,7 +213,7 @@ func TestAnUndeclaredBuiltInNameTypesOutItsDeclaration(t *testing.T) {
 	}
 	msg = UndeclaredProfileHelp("groq", declared, selected, Embedded())
 	for _, want := range []string{"config.jsonc", `"providers": {"groq": {"platform": "groq"}}`,
-		`"profiles": {"groq": {"provider": "groq"}}`, "(declared: bedrock"} {
+		`"profiles": {"groq": {"provider": "groq"}}`, "(profiles that exist: bedrock"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("legacy message %q lacks %q", msg, want)
 		}
@@ -249,7 +249,7 @@ func TestAnUndeclaredBuiltInNameTypesOutItsDeclaration(t *testing.T) {
 func TestAnUndeclaredBuiltInNameAShippedPackCarriesNamesItsProfile(t *testing.T) {
 	selected := embeddedNamed(t, "pi")
 	msg := UndeclaredProfileHelp("anthropic", DeclaredProfileNames(selected, nil), selected, Embedded())
-	for _, want := range []string{"pi has anthropic built in", "the claude-auth pack", `select "claude" instead`,
+	for _, want := range []string{"pi has anthropic built in", "the claude-auth pack", `Select "claude" instead`,
 		"run `yolo pack add claude-auth`"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message %q lacks %q", msg, want)
@@ -284,7 +284,7 @@ func TestABareCopilotProfileReachesOnlyTheAgentsThatHaveIt(t *testing.T) {
 	}
 	for _, agent := range []string{"claude", "codex"} {
 		r := reachOf(t, d, agent)
-		if r.Route != "" || !strings.Contains(r.Unreached, `only platform "github-copilot"`) ||
+		if r.Route != "" || !strings.Contains(r.Unreached, `only the platform "github-copilot"`) ||
 			!strings.Contains(r.Unreached, "`-p "+agent+"=<name>`") {
 			t.Errorf("%s: %+v, want the selection to reach nothing for it, naming -p %s=<name>", agent, r, agent)
 		}
@@ -378,8 +378,8 @@ func TestASubscriptionProvidersEndpointIsPinned(t *testing.T) {
 			}
 			user.Set(provider, entry)
 			_, err := ComposeProviders(user, packs)
-			if err == nil || !strings.Contains(err.Error(), "address is pinned by the "+pack+" pack") ||
-				!strings.Contains(err.Error(), "declare a provider under another name") {
+			if err == nil || !strings.Contains(err.Error(), "the "+pack+" pack fixes its address") ||
+				!strings.Contains(err.Error(), "add a provider with a new name") {
 				t.Errorf("%s: a user %s over %s composed (err %v), want the pin's refusal", pack, key, provider, err)
 			}
 		}

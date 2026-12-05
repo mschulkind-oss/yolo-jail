@@ -1007,7 +1007,7 @@ func (s *Store) acquireSkillBlobs(b budget, mirror, commit string) error {
 	for _, line := range strings.Split(string(listing), "\n") {
 		if oid, ok := strings.CutPrefix(line, "?"); ok {
 			if !isFullSHA(oid) {
-				return fmt.Errorf("invalid missing object %q — repair the pack mirror", oid)
+				return fmt.Errorf("yolo's local copy of the pack's repository reported an invalid missing object %q", oid)
 			}
 			missing.WriteString(oid + "\n")
 		}

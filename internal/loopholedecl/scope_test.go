@@ -69,7 +69,7 @@ func TestHostDaemonScopeHostIsRetired(t *testing.T) {
 	if err == nil {
 		t.Fatal("decode accepted the retired scope=\"host\"")
 	}
-	for _, want := range []string{"host_daemon.scope", "retired", "Delete 'scope'", "'detach': true"} {
+	for _, want := range []string{"host_daemon.scope", "no longer accepted", "Delete 'scope'", "'detach': true"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal lacks %q: %s", want, err.Error())
 		}
@@ -133,8 +133,8 @@ func TestTheTolerantDecoderReadsTheRetiredHostScopeAsPerJail(t *testing.T) {
 		t.Errorf("Scope = %q, want it read as %q", m.HostDaemon.Scope, loopholedecl.ScopeJail)
 	}
 	note := strings.Join(skipped, "\n")
-	for _, want := range []string{"host_daemon.scope", "retired", "one per jail", "Delete 'scope'",
-		"launched by an older yolo"} {
+	for _, want := range []string{"host_daemon.scope", "no longer accepted", "one daemon per jail", "'scope'",
+		"an older yolo launched this jail"} {
 		if !strings.Contains(note, want) {
 			t.Errorf("the skew note lacks %q: %q", want, note)
 		}

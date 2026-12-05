@@ -12,8 +12,8 @@ import (
 )
 
 // hostRegionVerdict is the jail's verdict line, behind this notch's name.
-const hostRegionVerdict = "yolo host: Refusing to launch: a selected provider is reached through a " +
-	"region, and this launch names none."
+const hostRegionVerdict = "yolo host: yolo did not start the agent: a selected provider needs a " +
+	"region, and none is set."
 
 // A HOST LAUNCH WITH NO REGION ANYWHERE IS REFUSED, and each place a region can come from at this
 // notch lets it through: the invoking shell (which the agent `yolo host` execs inherits, so it
@@ -111,13 +111,13 @@ func TestHostRegionRefusalHatchAndTheUnprofiledControl(t *testing.T) {
 	if rc != 0 || env == nil {
 		t.Fatalf("the hatch must let the host launch proceed: rc=%d\n%s", rc, errs)
 	}
-	if !strings.Contains(errs, "yolo host: Warning: YOLO_ALLOW_MISSING_PROVIDERS is set — CONTINUING, with a "+
-		"selected provider's region still unset") {
+	if !strings.Contains(errs, "yolo host: Warning: YOLO_ALLOW_MISSING_PROVIDERS is set, so yolo is launching "+
+		"without a region that a selected provider needs") {
 		t.Errorf("the held notice must say what it suppresses:\n%s", errs)
 	}
 
 	rc, env, errs = hostGateRun(t, claudeAlone, map[string]string{"AWS_REGION": ""}, nil, "claude")
-	if rc != 0 || env == nil || strings.Contains(errs, "reached through a region") {
+	if rc != 0 || env == nil || strings.Contains(errs, "needs a region") {
 		t.Errorf("an unprofiled host launch owes no region: rc=%d\n%s", rc, errs)
 	}
 }

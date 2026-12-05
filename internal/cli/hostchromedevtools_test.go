@@ -237,7 +237,7 @@ func TestAHostAgentLaunchInstallsTheProgramItsMCPServerRuns(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(paths.HostFloorDir(), "bin", "chrome-devtools-mcp")); err != nil {
 		t.Errorf("the agent's launch did not install the MCP server's program: %v\n%s", err, errw.String())
 	}
-	if !strings.Contains(errw.String(), "installing chrome-devtools-mcp into yolo's floor") {
+	if !strings.Contains(errw.String(), "installing chrome-devtools-mcp for yolo host") {
 		t.Errorf("the install was not said:\n%s", errw.String())
 	}
 }
@@ -269,7 +269,7 @@ func testMCPProgramCannotBeInstalledOn(t *testing.T, newDist func(*testing.T) *f
 			"so this launch starts WITHOUT what a selected pack declares:\n      program chrome-devtools-mcp " +
 			"(pack chrome-devtools): "},
 		{name: "floor leaves it out", extra: `,"host_floor":{"chrome-devtools":false}`, want: "yolo has no copy of chrome-devtools-mcp on this {machine} (the user config's `host_floor` leaves pack " +
-			"chrome-devtools out of the floor), which MCP server chrome-devtools runs; the server looks for " +
+			"chrome-devtools out of yolo host), which MCP server chrome-devtools runs; the server looks for " +
 			"it on the agent's PATH"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -298,7 +298,7 @@ func testMCPProgramCannotBeInstalledOn(t *testing.T, newDist func(*testing.T) *f
 				if !strings.Contains(errw.String(), "The next `yolo host` launch tries each install again") {
 					t.Errorf("the bypass names no next step:\n%s", errw.String())
 				}
-				if n := strings.Count(errw.String(), "installing chrome-devtools-mcp into yolo's floor"); n != 1 {
+				if n := strings.Count(errw.String(), "installing chrome-devtools-mcp for yolo host"); n != 1 {
 					t.Errorf("one launch tried the server's program %d times, want once (the act, not the MCP step "+
 						"again):\n%s", n, errw.String())
 				}

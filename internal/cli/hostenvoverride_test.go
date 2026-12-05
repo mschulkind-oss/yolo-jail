@@ -135,8 +135,8 @@ func TestHostLaunchSaysWhereItsProfileLanded(t *testing.T) {
 	}
 	// Nothing delivers claude an AWS credential here (aws-auth is off and the shell holds none),
 	// so the line's warning says so, in the words a jail prints.
-	if !strings.Contains(errs, `yolo host: Warning: profile "bedrock" delivers claude no credential`) {
-		t.Errorf("yolo host -p bedrock -- claude must say it delivers claude no credential:\n%s", errs)
+	if !strings.Contains(errs, `yolo host: Warning: profile "bedrock" gives claude no key for provider "bedrock"`) {
+		t.Errorf("yolo host -p bedrock -- claude must say it gives claude no key:\n%s", errs)
 	}
 	hostGateHome(t, claudeBedrock, nil)
 	var out, envErr bytes.Buffer

@@ -139,9 +139,9 @@ func parseFile(raw, rest string) (Addr, error) {
 	// and would be silently ignored, so name it.
 	if path, q, hasQ := strings.Cut(rest, "?"); hasQ {
 		return Addr{}, fmt.Errorf("pack address %q: file:// takes no query parameters "+
-			"(got %q) — file:// is a directory, read as it is on disk; to name a revision of a local "+
-			"repository (a patch branch's ?ref=) write git+file://%s?%s, or a path relative to the pack "+
-			"(../..?%s); for a directory, drop the query: %s",
+			"(got %q). file:// is a directory, read as it is on disk. To name a revision of a local "+
+			"repository (a patch branch's ?ref=), write git+file://%s?%s, or a path relative to the pack "+
+			"(../..?%s). For a directory, drop the query: %s",
 			raw, q, path, q, q, "file://"+path)
 	}
 	path := "/" + strings.TrimPrefix(rest, "/")
@@ -220,9 +220,8 @@ func refFromQuery(raw, query string, allowDefault bool) (string, error) {
 		if allowDefault {
 			return "", nil
 		}
-		return "", fmt.Errorf("pack address %q: missing required ?ref= — a git pack "+
-			"must be pinned (an unpinned source silently changes under you; write "+
-			"?ref=main if you really want to follow a branch)", raw)
+		return "", fmt.Errorf("pack address %q has no ?ref=. Add a tag or commit (?ref=v1.2.0), "+
+			"or a branch to follow (?ref=main)", raw)
 	}
 	values, err := url.ParseQuery(query)
 	if err != nil {

@@ -89,8 +89,8 @@ func standingsFor(deps Deps, all []*Loophole) map[string][]KindStanding {
 	}
 	out, err := deps.Standings(deps.Cwd, all)
 	if err != nil {
-		fmt.Fprintf(deps.Err, "yolo loopholes: this project's grants could not be read, so none is shown: %v\n"+
-			"  `yolo check` names where.\n", err)
+		fmt.Fprintf(deps.Err, "yolo loopholes: yolo could not read what this project is allowed (%v), so the list leaves it out.\n"+
+			"  Run `yolo check` to find the file with the problem.\n", err)
 		return nil
 	}
 	return out

@@ -56,7 +56,7 @@ func TestAnNpmProgramInstallsOnTheFloorsOwnNodeAndStartsWithNoPATH(t *testing.T)
 		t.Errorf("launcher ran %q, want %q", got, want)
 	}
 	out := w.out.String()
-	for _, want := range []string{"installing opencode into yolo's floor", "fetching Node v" + w.version,
+	for _, want := range []string{"installing opencode for yolo host", "fetching Node v" + w.version,
 		"verified node-v" + w.version, "installed opencode 1.2.3"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("progress lines lack %q:\n%s", want, out)
@@ -961,7 +961,7 @@ func TestAStaleCodexCaptureIsRecapturedBeforeItsProgramIsJudged(t *testing.T) {
 	if err != nil || outcome != Installed || st.Record.Version != codexRelease("0.158.0") {
 		t.Fatalf("Ensure = %s %+v %v\n%s", outcome, st.Record, err, w.out.String())
 	}
-	if captures != 1 || !strings.Contains(w.out.String(), "recorded for a jail's home only; recapturing it so the floor can use it") {
+	if captures != 1 || !strings.Contains(w.out.String(), "recorded for a jail's home only, so yolo is downloading it again") {
 		t.Errorf("%d captures, want the one, said first:\n%s", captures, w.out.String())
 	}
 	cmd := exec.Command(st.Launcher, "--version")

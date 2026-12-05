@@ -383,7 +383,7 @@ func TestClaudeDeriveKeepsACredentialWithItsAddress(t *testing.T) {
 						"composing nothing for this shape leaves a user with a broken pairing and "+
 						"no explanation, which is what the resolver replaced.", vars)
 				}
-				for _, want := range []string{`speaks "openai"`, `speaks "anthropic"`, "cannot point claude at it"} {
+				for _, want := range []string{`accepts "openai"`, `sends "anthropic"`, "claude cannot use provider"} {
 					if !strings.Contains(err.Error(), want) {
 						t.Errorf("the refusal must name both declarations; %q missing from:\n%v", want, err)
 					}

@@ -160,15 +160,15 @@ func (c Claim) DisclosureSentence() string {
 		// it follows and what moves it (docs/reference/patched-forks.md §6.1, PF-D8).
 		if build, ok := strings.CutPrefix(c.Detail, patchedForkClaimDetailPrefix); ok {
 			return "RUNS a program built from source, INSIDE THE JAIL (not on your machine), as " +
-				c.Target + ": " + build + " — at the upstream's newest commit that rule names and the " +
-				"series applies to, checked at every launch; the series is replayed on this machine " +
-				"with no code run, the build runs in a capture jail that gets no credentials, and a " +
-				"new build runs only once it is admitted: the UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, " +
-				"as an npm agent's release does"
+				c.Target + ": " + build + ". It follows the upstream's newest commit that the patches still " +
+				"apply to, and yolo checks for one at every launch. The patches are applied on this " +
+				"machine without running any code. The build runs in a separate jail with no credentials, " +
+				"and a new build is used only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES " +
+				"UNREVIEWED, as an npm agent's release does."
 		}
 		if build, ok := strings.CutPrefix(c.Detail, forkClaimDetailPrefix); ok {
 			return "RUNS a program built from source, INSIDE THE JAIL (not on your machine), as " +
-				c.Target + ": " + build + " — built in a capture jail that gets no credentials, " +
+				c.Target + ": " + build + ". It is built in a separate jail with no credentials, " +
 				"at the commit its first launch pinned (`--update` or `yolo pack update` moves it), never at " +
 				"whatever the ref names today"
 		}
@@ -177,18 +177,19 @@ func (c Claim) DisclosureSentence() string {
 		// the upstream, so the line says what it follows, where its build runs and what moves it.
 		if tree, ok := strings.CutPrefix(c.Detail, patchedTreeClaimDetailPrefix); ok {
 			return "DELIVERS a tree built from source at ~/" + strings.TrimSuffix(c.Target, "/") + ": " + tree +
-				" — at the upstream's newest commit that rule names and the series applies to, checked " +
-				"at every launch; the series is replayed on this machine with no code run, the build runs " +
-				"in a capture jail that gets no credentials, and a new build is delivered only once it is " +
-				"admitted: the UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it"
+				". It follows the upstream's newest commit that the patches still apply to, and yolo " +
+				"checks for one at every launch. The patches are applied on this machine without running " +
+				"any code. The build runs in a separate jail with no credentials, and a new build is " +
+				"delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and " +
+				"the agent that loads the tree runs it."
 		}
 		// An UNMODIFIED EXTENSION's (unmodifiedTreeClaimDetail): the same, with nothing replayed.
 		if tree, ok := strings.CutPrefix(c.Detail, unmodifiedTreeClaimDetailPrefix); ok {
 			return "DELIVERS a tree built from source at ~/" + strings.TrimSuffix(c.Target, "/") + ": " + tree +
-				" — at the upstream's newest commit or version its source names, checked at every launch; the " +
-				"build runs in a capture jail that gets no credentials, its install scripts included, and a " +
-				"new build is delivered only once it is admitted: the UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, " +
-				"and the agent that loads the tree runs it"
+				". It follows the upstream's newest commit or version that its source names, and yolo checks " +
+				"for one at every launch. The build, install scripts included, runs in a separate jail with " +
+				"no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S " +
+				"NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it."
 		}
 	case packdecl.KindBriefing:
 		// Detail is "concat after host:<host-home path>", optionally with an audience
@@ -350,19 +351,31 @@ const OverriddenByClaimKind = packdecl.Kind("overridden-by")
 // launch is refused (or, for an uncertain entry, warned) beside, and the gate under which
 // the contribution is delivered at all.
 func overrideClaimDetail(d packdecl.EnvOverrideDecl, o packdecl.EnvOverride) string {
-	verb := "launch refused beside "
+	verb := "a launch stops if "
 	if !o.IsCertain() {
-		verb = "launch warned (may override) beside "
+		verb = "a launch warns if "
 	}
 	var detail string
 	switch {
 	case len(o.Vars) > 0:
-		detail = verb + strings.Join(o.Vars, " + ")
+		detail = verb + strings.Join(o.Vars, " and ") + " is also set"
+		if len(o.Vars) > 1 {
+			detail = verb + strings.Join(o.Vars, " and ") + " are also set"
+		}
+		if !o.IsCertain() {
+			detail += ", because it may win"
+			if len(o.Vars) > 1 {
+				detail = strings.TrimSuffix(detail, "it may win") + "they may win"
+			}
+		}
 		if len(o.Unless) > 0 {
-			detail += " unless " + strings.Join(o.Unless, " or ") + " is also delivered"
+			detail += ", unless " + strings.Join(o.Unless, " or ") + " is set too"
 		}
 	default:
-		detail = verb + "a host_files grant at ~/" + o.HostFile
+		detail = verb + "your config also passes ~/" + o.HostFile + " into the jail"
+		if !o.IsCertain() {
+			detail += ", because it may win"
+		}
 	}
 	if d.Profile != "" || d.Platform != "" {
 		detail += " (" + envGateClause(d.Profile, d.Platform) + ")"
@@ -467,16 +480,16 @@ func filesTarget(c packdecl.Contribution, pack string) string {
 func audienceDetail(c packdecl.Contribution, base string) string {
 	switch {
 	case len(c.To) > 0:
-		return base + " — addressed to " + strings.Join(c.To, ", ") +
-			" (destination resolved from the pack that owns that agent)"
+		return base + " for " + strings.Join(c.To, ", ") +
+			" (it lands where the pack for that agent puts it)"
 	case len(c.Agents) > 0:
-		return base + " — addressed to " + strings.Join(c.Agents, ", ") +
-			" (destination inferred from the pack that owns that name)"
+		return base + " for " + strings.Join(c.Agents, ", ") +
+			" (it lands where the pack for that name puts it)"
 	case c.Agent != "":
-		return base + " — this destination IS " + c.Agent + "'s (`agents: [\"" + c.Agent +
-			"\"]` reaches it)"
+		return base + ". This is " + c.Agent + "'s file, so `agents = [\"" + c.Agent +
+			"\"]` reaches it."
 	case c.Into != "":
-		return base + " — declares no `agent`, so no `agents` selector can name it"
+		return base + ". It declares no `agent`, so no `agents` list can name it."
 	default:
 		return base
 	}
@@ -525,7 +538,7 @@ func FootprintOf(p *Pack) Footprint {
 		case packdecl.AcceptsTree:
 			detail := fmt.Sprintf("read-only tree — exposes slot %s (accepts %s)", addr, eff)
 			if s.Register != nil {
-				detail += "; each tree landing here is listed in " + s.Register.Surface + " " + s.Register.Path
+				detail += ". yolo lists each tree placed here under " + s.Register.Path + " in " + s.Register.Surface
 			}
 			add(packdecl.KindFiles, s.Into, detail, false)
 		}
@@ -652,8 +665,8 @@ func FootprintOf(p *Pack) Footprint {
 			// A REGISTERING slot changes a settings file for every tree that lands in it, so its
 			// claim says which list (registration.go).
 			if c.Register != nil {
-				detail += "; each tree landing here is listed in " + c.Register.Surface + " " +
-					c.Register.Path
+				detail += ". yolo lists each tree placed here under " + c.Register.Path + " in " +
+					c.Register.Surface
 			}
 			add(packdecl.KindFiles, filesTarget(c, p.Name), detail, false)
 		case packdecl.KindState:
@@ -693,7 +706,7 @@ func FootprintOf(p *Pack) Footprint {
 		case packdecl.KindMCPAuth:
 			declaration := c.MCPAuthDeclaration()
 			add(packdecl.KindMCPAuth, p.Name,
-				"agent-neutral MCP sign-in store declaration at "+declaration.Store+" (format "+declaration.Format+")", false)
+				"keeps MCP sign-ins for every agent at "+declaration.Store+" (format "+declaration.Format+")", false)
 		case packdecl.KindDirectory:
 			if c.At != "" {
 				detail := fmt.Sprintf("%d entries", len(c.DirectoryEntries))
@@ -721,12 +734,12 @@ func FootprintOf(p *Pack) Footprint {
 			// and agy had never had theirs named. The pair alone is also not an IDENTITY: two
 			// postures injecting different flags rendered the same sentence, which is the
 			// injectivity DisclosureSentence's doc comment forbids.
-			detail := "autonomous+guarded postures"
+			detail := "sets how far the agent may act alone, in two modes"
 			switch {
 			case c.Autonomous == nil:
-				detail = "guarded posture only"
+				detail = "sets how far the agent may act alone, in guarded mode only"
 			case c.Guarded == nil:
-				detail = "autonomous posture only"
+				detail = "sets how far the agent may act alone, in autonomous mode only"
 			}
 			//
 			// A posture's LISTS are named here too, and here rather than as config-list
@@ -745,15 +758,15 @@ func FootprintOf(p *Pack) Footprint {
 				posture *packdecl.AutonomyPosture
 			}{{packdecl.PostureAutonomous, c.Autonomous}, {packdecl.PostureGuarded, c.Guarded}} {
 				if inj := postureInjects(half.posture); inj != "" {
-					detail += "; " + string(half.name) + " injects " + inj
+					detail += ". " + postureModeName(half.name) + " adds " + inj
 				}
 				if lists := postureAppends(half.posture); lists != "" {
-					detail += "; " + string(half.name) + " appends " + lists
+					detail += ". " + postureModeName(half.name) + " adds " + lists
 				}
 				if half.posture != nil {
 					if keys := postureContributesKeys(p, half.name); keys != "" {
-						detail += "; " + string(half.name) + " contributes keys to " + keys +
-							" (owner still wins)"
+						detail += ". " + postureModeName(half.name) + " adds keys to " + keys +
+							" (the defining pack's values win a conflict)"
 					}
 				}
 			}
@@ -772,7 +785,7 @@ func FootprintOf(p *Pack) Footprint {
 			// THOSE show up as their own claims here. Whether the PROVIDER is hydrated is a
 			// launch pre-flight, not an approval question.
 			add(packdecl.KindProfile, p.Name+"/"+c.Name,
-				"selection of provider "+c.Provider, false)
+				"selects provider "+c.Provider, false)
 		case packdecl.KindProvider:
 			// The target IS the provider name, with no discriminator: the kind is
 			// sole-owned per name, so the generic exclusive loop in Collisions is the
@@ -938,10 +951,10 @@ func FootprintOf(p *Pack) Footprint {
 	// scoping `pack footprint`'s own doc states for loophole argv. The Detail names the
 	// gate, so the line under which the keys land says what has to be true for them to.
 	for _, ov := range p.Decl.ConfigOverlayContributions() {
-		detail := "contributes keys (owner still wins)"
+		detail := "adds keys (the defining pack's values win a conflict)"
 		if ov.Profile != "" {
-			detail = fmt.Sprintf("contributes keys when profile %q is active for the "+
-				"owner's agent (owner still wins)", ov.Profile)
+			detail = fmt.Sprintf("adds keys when profile %q is active "+
+				"(the defining pack's values win a conflict)", ov.Profile)
 		}
 		add(packdecl.KindConfigOverlay, ov.Surface, detail, false)
 	}
@@ -1013,21 +1026,20 @@ func configListClaimDetail(cl packdecl.ConfigList) string {
 		if removed := configListShown(cl.Remove); removed == configListShownEmpty {
 			parts = append(parts, "removes nothing (empty `remove`, a no-op)")
 		} else {
-			parts = append(parts, "removes "+removed+" wherever the layers below hold them")
+			parts = append(parts, "removes "+removed+" from what the defining pack and other packs set")
 		}
 	}
 	if cl.Add != nil || cl.Remove == nil {
 		shown := configListShown(cl.Add)
 		if shown == configListShownEmpty {
-			parts = append(parts, "appends "+shown)
+			parts = append(parts, "adds "+shown)
 		} else {
-			parts = append(parts, "appends "+shown+" (owner's entries kept; captured, computed "+
-				"and managed still win)")
+			parts = append(parts, "adds "+shown+" (the defining pack's entries and your own settings stay)")
 		}
 	}
 	detail := strings.Join(parts, ", then ")
 	if cl.Profile != "" {
-		detail += fmt.Sprintf(" when profile %q is active for the owner's agent", cl.Profile)
+		detail += fmt.Sprintf(" when profile %q is active", cl.Profile)
 	}
 	return detail
 }
@@ -1155,8 +1167,8 @@ func Collisions(packs []*Pack) []Collision {
 		if k.kind == packdecl.KindConfig {
 			continue
 		}
-		reason := fmt.Sprintf("%s is sole-owned; two packs claim it — one would shadow the other",
-			k.kind)
+		reason := fmt.Sprintf("only one pack can provide this %s, so one would hide the other. "+
+			"Remove one of these packs with `yolo pack remove <name>`.", k.kind)
 		// Two recipes for one bin is PS-D18's provider collision, and its reason is the one the
 		// launch refuses with (ProgramProviderCollisions), so `pack lint`, `yolo check` and the
 		// launch name the same remedy. A fork's claim target is qualified by its base, so two
@@ -1244,7 +1256,7 @@ func stateScopeCollisions(packs []*Pack) []Collision {
 				Kind:   packdecl.KindState,
 				Target: tgt,
 				Packs:  sortedPackNames(packSet),
-				Reason: "state claimed at two scopes (workspace and machine-wide) — ambiguous which backing store wins",
+				Reason: "one pack keeps this directory per workspace and the other keeps it for the whole machine, so yolo cannot tell which copy to use. Remove one of these packs with `yolo pack remove <name>`.",
 			})
 		}
 	}
@@ -1276,8 +1288,8 @@ func pluginNameCollisions(packs []*Pack) []Collision {
 			Kind: packdecl.KindSkills, Target: "plugin:" + name,
 			Packs: sortedPackNames(byName[name]),
 			Reason: "two packs wrap a plugin named " + name +
-				"; a plugin is delivered as one directory under its own name, so one would " +
-				"overwrite the other — rename one plugin",
+				", so one would overwrite the other. Remove one of these packs with " +
+				"`yolo pack remove <name>`. If you wrote one of them, rename its plugin.",
 		})
 	}
 	return out
@@ -1328,10 +1340,10 @@ func LoopholeNameCollisions(packs []*Pack) []Collision {
 		out = append(out, Collision{
 			Kind: packdecl.KindLoophole, Target: name,
 			Packs: sortedPackNames(byName[name]),
-			Reason: "two packs ship a loophole named " + name +
-				"; a loophole's name is its identity everywhere — its state dir, its endpoint, " +
-				"its `enabled` toggle and the host-access claim you approved — so one would run " +
-				"under the other's approval. Rename one module directory",
+			Reason: "both packs ship a loophole named " + name +
+				", so one would run with the access you approved for the other. " +
+				"Remove one of these packs with `yolo pack remove <name>`. If you wrote one of them, " +
+				"rename its loophole directory.",
 		})
 	}
 	return out
@@ -1512,19 +1524,14 @@ func agentNameCollisionReason(name string, claims []agentNameClaim) string {
 	var parts []string
 	seen := map[string]bool{}
 	for _, cl := range claims {
-		part := "pack " + cl.pack + " (" + cl.through + ")"
-		if seen[part] {
+		if seen[cl.pack] {
 			continue
 		}
-		seen[part] = true
-		parts = append(parts, part)
+		seen[cl.pack] = true
+		parts = append(parts, cl.pack)
 	}
-	return "an agent name has exactly ONE owning pack, and " + strings.Join(parts, " and ") +
-		" all claim " + name + ". The owner provides everything that goes with that name — " +
-		"where its briefing lands, where its skills land, its config surfaces, its launch " +
-		"flags — and `-p " + name + "=<profile>` and an `agents: [\"" + name + "\"]` selector " +
-		"both resolve THROUGH it, so two owners make every one of those ambiguous. Deselect " +
-		"one of these packs: they cannot both be the " + name + " pack"
+	return "packs " + strings.Join(parts, " and ") + " both set up the agent " + name +
+		", and only one pack can. Remove one of them with `yolo pack remove <name>`."
 }
 
 // configSurfaceCollisions finds a config surface IDENTITY declared more than once — the
@@ -1647,30 +1654,27 @@ func divergences(decls []surfaceDecl) []string {
 func configCollisionReason(id string, packs, diverged []string) string {
 	// Two wordings, because a self-collision has no second pack to blame and saying "the
 	// other pack" there sends the author looking for one that does not exist.
-	who := fmt.Sprintf("packs %s each declare it, so one silently changes how the other's "+
-		"file is maintained", strings.Join(packs, " and "))
+	who := fmt.Sprintf("packs %s both define it", strings.Join(packs, " and "))
 	if len(packs) == 1 {
-		who = fmt.Sprintf("pack %s declares it more than once, so its own later entry "+
-			"silently redefines its earlier one", packs[0])
+		who = fmt.Sprintf("pack %s defines it more than once", packs[0])
 	}
 	agent, _, _ := strings.Cut(id, "/")
-	msg := fmt.Sprintf("a config surface has exactly ONE owner. %s — the later declaration "+
-		"REPLACES the earlier one whole, taking its mode, path, codec and defaults with it, "+
-		"with nothing reported", who)
+	msg := fmt.Sprintf("only one pack may define the config file %s, and %s. The later one "+
+		"would silently replace the earlier one", id, who)
 	if len(diverged) > 0 {
-		msg += ", and these already disagree: " + strings.Join(diverged, "; ")
+		msg += ". These fields already differ: " + strings.Join(diverged, "; ")
 	}
 	return msg + ".\n" +
-		"    To contribute keys to a surface another pack owns, declare an overlay " +
+		"    To add keys to a file another pack defines, declare an overlay " +
 		"instead of a second `config`. In pack.toml:\n" +
 		"      [[overlay]]\n" +
 		"      surface = \"" + id + "\"\n" +
 		"      set.<key> = <value>\n" +
-		"    (in a legacy pack.json, the same overlay is a `config-overlay` contribution whose " +
+		"    (in a legacy pack.json, the same overlay is a `config-overlay` entry whose " +
 		"`config.managed` object holds your keys)\n" +
-		"    That leaves the owner's mode/path/codec alone, folds your keys in BELOW its " +
-		"managed layer (so the owner still wins a genuine conflict), and records which pack " +
-		"set which key (`yolo config diff " + agent + "`)."
+		"    The defining pack's values still win a conflict. `yolo config diff " + agent +
+		"` shows which pack set each key.\n" +
+		"    Or remove one of these packs with `yolo pack remove <name>`."
 }
 
 func sortedPackNames(set map[string]struct{}) []string {
@@ -1815,4 +1819,13 @@ func postureInjects(p *packdecl.AutonomyPosture) string {
 		parts = append(parts, "`"+l.Bin+" "+strings.Join(l.Flags, " ")+"`")
 	}
 	return strings.Join(parts, ", ")
+}
+
+// postureModeName spells an autonomy posture for a footprint line: "Autonomous mode".
+func postureModeName(p packdecl.Posture) string {
+	name := string(p)
+	if name == "" {
+		return "Mode"
+	}
+	return strings.ToUpper(name[:1]) + name[1:] + " mode"
 }

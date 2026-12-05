@@ -256,8 +256,8 @@ k = true
 			t.Run(name, func(t *testing.T) {
 				_, problems := DecodeTOML([]byte(tomlText))
 				joined := strings.Join(problems, "\n")
-				if !strings.Contains(joined, "SC-D3") || !strings.Contains(joined, `"claude"`) || !strings.Contains(joined, `"pi"`) {
-					t.Fatalf("problems = %v, want SC-D3 disagreement naming claude and pi", problems)
+				if !strings.Contains(joined, "the pack's agent is") || !strings.Contains(joined, `"claude"`) || !strings.Contains(joined, `"pi"`) {
+					t.Fatalf("problems = %v, want a disagreement naming claude and pi", problems)
 				}
 			})
 		}

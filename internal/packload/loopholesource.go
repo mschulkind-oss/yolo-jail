@@ -162,7 +162,7 @@ func (p *Pack) loopholeModules(root string, moduleDir func(string) (string, bool
 		if !isDir {
 			refusals = append(refusals, fmt.Sprintf(
 				"pack %s declares `loophole` from %q, which is not a directory in its content — "+
-					"a loophole contribution points at a module dir holding %s (check the path, "+
+					"a loophole entry points at a module directory holding %s (check the path, "+
 					"and any only/exclude filters)", p.Name, rel, loopholedecl.ManifestTOMLName))
 			continue
 		}

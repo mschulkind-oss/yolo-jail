@@ -105,10 +105,8 @@ const (
 
 // retiredScopeHint is the migration a manifest declaring `"scope": "host"` is refused with.
 func retiredScopeHint() string {
-	return " — 'host' was retired (docs/reference/host-daemon-ownership.md, HD-R1): every jail now " +
-		"starts its own host daemon and ends it with the jail, and the state the daemons share " +
-		"(a credentials file and the flock beside it) is what serializes them. Delete 'scope'. " +
-		"A daemon whose work in flight must finish when its jail ends declares 'detach': true."
+	return ". Delete 'scope'. " +
+		"If the daemon must finish its work after its jail ends, add 'detach': true."
 }
 
 // Valid enum values. Kept as ordered slices in sorted order so the
@@ -154,15 +152,15 @@ func copyOf(list []string) []string { return append([]string(nil), list...) }
 func retiredTransportHint(transport string) string {
 	switch transport {
 	case RetiredTransportTLSIntercept:
-		return " — 'tls-intercept' was retired: it named the in-jail TLS terminator," +
+		return ". 'tls-intercept' is no longer accepted, because it named the in-jail TLS terminator," +
 			" not a transport. Write 'loopback-tls' and keep 'intercepts'/'broker_ip'/" +
 			"'ca_cert' exactly as they are; those are what wire the interception."
 	case RetiredTransportUnixSocket:
-		return " — 'unix-socket' was retired (docs/reference/loophole-transport.md):" +
-			" it cannot cross virtiofs on macOS + podman. Write 'loopback-tls' and add" +
-			" 'publishes': 'socket' to 'host_daemon': the daemon keeps binding its" +
-			" AF_UNIX socket at the path yolo substitutes into '{socket}', and yolo" +
-			" runs the TLS front over it and publishes the endpoint file for you."
+		return ". 'unix-socket' is no longer accepted, because it cannot cross virtiofs on macOS" +
+			" with podman. Write 'loopback-tls' and add 'publishes': 'socket' to" +
+			" 'host_daemon'. The daemon keeps binding its AF_UNIX socket at the path yolo" +
+			" substitutes into '{socket}', and yolo adds the TLS front and publishes the" +
+			" endpoint file for you."
 	}
 	return ""
 }

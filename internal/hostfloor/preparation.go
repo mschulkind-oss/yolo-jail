@@ -151,7 +151,7 @@ func (f *Floor) EnsurePrepared(ctx context.Context, p Program, prepared *Patched
 	if prepared.delivery == patchedPreparationKeepInstalled {
 		if st.Record == nil || !reflect.DeepEqual(st.Record, prepared.installed) || !f.preparedRecordServes(p, st.Record, prepared.state) {
 			return st, "", retainPreparationFailure(prepared,
-				fmt.Errorf("%s: the compatible installed copy changed after patched-Floor preparation", p.Bin()))
+				fmt.Errorf("%s: the installed copy changed while yolo was preparing it. Run the command again", p.Bin()))
 		}
 		return st, Current, nil
 	}
@@ -163,7 +163,7 @@ func (f *Floor) EnsurePrepared(ctx context.Context, p Program, prepared *Patched
 	}
 	endWait := f.span(p.Bin(), "lock_wait")
 	lk, err := acquire(f.lockPath(p.Bin()), true, func(pid int) {
-		f.say("waiting for pid %d, which is installing %s into yolo's floor", pid, p.Bin())
+		f.say("waiting for pid %d, which is installing %s for yolo host", pid, p.Bin())
 	})
 	endWait()
 	if err != nil {
@@ -190,7 +190,7 @@ func (f *Floor) EnsurePrepared(ctx context.Context, p Program, prepared *Patched
 	if prepared.delivery == patchedPreparationKeepInstalled {
 		if st.Record == nil || !reflect.DeepEqual(st.Record, prepared.installed) || !f.preparedRecordServes(p, st.Record, prepared.state) {
 			return st, "", retainPreparationFailure(prepared,
-				fmt.Errorf("%s: the compatible installed copy changed after patched-Floor preparation", p.Bin()))
+				fmt.Errorf("%s: the installed copy changed while yolo was preparing it. Run the command again", p.Bin()))
 		}
 		return st, Current, nil
 	}
@@ -206,7 +206,7 @@ func (f *Floor) EnsurePrepared(ctx context.Context, p Program, prepared *Patched
 		if st.Pending != "" {
 			why = st.Pending
 		}
-		f.say("installing %s into yolo's floor (%s): %s", p.Bin(), why, f.describeRecipe(p))
+		f.say("installing %s for yolo host (%s): %s", p.Bin(), why, f.describeRecipe(p))
 		rec, err = f.installSelected(ctx, p, &prepared.state)
 	}
 	if err != nil {
@@ -224,9 +224,9 @@ func (f *Floor) EnsurePrepared(ctx context.Context, p Program, prepared *Patched
 		}
 		if st.Disposition == Provisioned {
 			if noEntry != "" {
-				f.say("%s: %s, so the floor no longer runs the installed %s", p.Bin(), noEntry, st.Record.Version)
+				f.say("%s: %s, so yolo host no longer runs the installed %s", p.Bin(), noEntry, st.Record.Version)
 			} else {
-				f.say("could not install %s (%v); the installed %s is not the build the pack now asks for, so the floor no longer runs it",
+				f.say("could not install %s (%v); the installed %s is not the build the pack now asks for, so yolo host no longer runs it",
 					p.Bin(), err, st.Record.Version)
 			}
 			f.removeInstalled(p)
@@ -284,14 +284,14 @@ func mergePreparedPatchedState(initial, resolved PatchedState) PatchedState {
 
 func (f *Floor) validatePatchedPreparation(p Program, prepared *PatchedPreparation) error {
 	if prepared == nil || prepared.floor != f {
-		return errors.New("patched-Floor preparation belongs to a different Floor")
+		return errors.New("yolo prepared this program for another install location. This is a yolo bug; please report it with this line")
 	}
 	currentProgram, err := cloneProgram(p)
 	if err != nil {
 		return err
 	}
 	if !reflect.DeepEqual(currentProgram, prepared.program) {
-		return fmt.Errorf("%s: program declaration changed after patched-Floor preparation", p.Bin())
+		return fmt.Errorf("%s: the pack changed while yolo was preparing it. Run the command again", p.Bin())
 	}
 	if prepared.failure != nil && (prepared.delivery == patchedPreparationInstall || !prepared.bypassRequested) {
 		return preparationError(p, prepared.state, "patch application failure was not prepared for a compatible literal bypass")
@@ -300,17 +300,17 @@ func (f *Floor) validatePatchedPreparation(p Program, prepared *PatchedPreparati
 		return preparationError(p, prepared.state, preparationDiagnostics(prepared.state))
 	}
 	if prepared.goos != f.GOOS || prepared.goarch != f.GOARCH {
-		return fmt.Errorf("%s: host platform changed after patched-Floor preparation", p.Bin())
+		return fmt.Errorf("%s: the host platform changed while yolo was preparing it. Run the command again", p.Bin())
 	}
 	current := f.patched(p)
 	if current.Recipe != prepared.recipe {
-		return fmt.Errorf("%s: patch recipe changed after patched-Floor preparation", p.Bin())
+		return fmt.Errorf("%s: the patch recipe changed while yolo was preparing it. Run the command again", p.Bin())
 	}
 	if current.AuthorityError != "" {
-		return fmt.Errorf("%s: patch-failure authority is unresolved after preparation: %s", p.Bin(), current.AuthorityError)
+		return fmt.Errorf("%s: yolo could not read the record of failed patches after preparing: %s", p.Bin(), current.AuthorityError)
 	}
 	if current.PatchFailure != nil && !reflect.DeepEqual(current.PatchFailure, prepared.failure) {
-		return fmt.Errorf("%s: patch-failure authority changed after patched-Floor preparation", p.Bin())
+		return fmt.Errorf("%s: the record of failed patches changed while yolo was preparing it. Run the command again", p.Bin())
 	}
 	return nil
 }
@@ -443,7 +443,7 @@ func (f *Floor) preparedGoodError(p Program, state PatchedState, good *PatchedBu
 	if good != nil && good.Entry != nil {
 		root := filepath.Clean(good.Entry.Root)
 		if filepath.Base(root) != good.Entry.Key || filepath.Base(filepath.Dir(root)) != "entries" {
-			return errors.New("the selected capture entry is not rooted in its recorded store path")
+			return errors.New("yolo's saved copy of this program moved on disk. Run the command again so yolo can find it")
 		}
 		store := &capture.Store{Dir: filepath.Dir(filepath.Dir(root))}
 		resolved, err := store.Resolve(good.Entry.Key)
@@ -451,7 +451,7 @@ func (f *Floor) preparedGoodError(p Program, state PatchedState, good *PatchedBu
 			return err
 		}
 		if filepath.Clean(resolved.Root) != root {
-			return errors.New("the selected capture entry changed its root path")
+			return errors.New("yolo's saved copy of this program moved on disk. Run the command again so yolo can find it")
 		}
 	}
 	if why := f.preparedGoodUsable(p, state, good); why != "" {
@@ -505,7 +505,7 @@ func (f *Floor) preparedGoodUsable(p Program, state PatchedState, good *PatchedB
 		return f.patchedWhat(p, good) + " " + why
 	}
 	if !packdecl.SatisfiesNodeFloor(f.NodeVersion(), p.Install.NodeFloor) {
-		return fmt.Sprintf("the floor's Node %s is below the pack's node_floor %s", f.NodeVersion(), p.Install.NodeFloor)
+		return fmt.Sprintf("yolo's copy of Node %s is older than the pack's node_floor %s", f.NodeVersion(), p.Install.NodeFloor)
 	}
 	return ""
 }

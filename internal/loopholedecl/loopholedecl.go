@@ -621,11 +621,11 @@ func readRetiredScopeAsJail(data *jsonx.OrderedMap, manifestPath string) string 
 		return ""
 	}
 	hd.Set(keyScope, ScopeJail)
-	return fmt.Sprintf("%s: 'host_daemon.scope' = %s was retired (docs/reference/host-daemon-ownership.md, "+
-		"HD-R1) and is read as one per jail, which every host daemon now is. In a jail launched "+
-		"by an older yolo this is its shipped manifest, and relaunching that jail with this yolo "+
-		"replaces it. In a manifest of yours, Delete 'scope' (`yolo pack lint` refuses it), and "+
-		"declare 'detach': true if the daemon's work in flight must finish when its jail ends.",
+	return fmt.Sprintf("%s: 'host_daemon.scope' = %s is no longer accepted, and yolo reads it as one daemon per "+
+		"jail. If an older yolo launched this jail, this is its shipped manifest, and "+
+		"launching the jail again with this yolo replaces it. In a manifest of yours, delete "+
+		"'scope' (`yolo pack lint` refuses it). If the daemon must finish its work after its "+
+		"jail ends, add 'detach': true.",
 		manifestPath, pytext.Repr(RetiredScopeHost))
 }
 
@@ -1259,7 +1259,7 @@ func parseHostDaemon(manifestPath string, raw any) (*HostDaemon, error) {
 	// Only the STRICT decoder gets here with it: the tolerant one has already read it as
 	// ScopeJail (readRetiredScopeAsJail), so a jail an older yolo launched keeps its loopholes.
 	if scope == RetiredScopeHost {
-		return nil, Errorf("%s: 'host_daemon.scope' = %s is no longer a value%s",
+		return nil, Errorf("%s: 'host_daemon.scope' = %s is no longer accepted%s",
 			manifestPath, pytext.Repr(scope), retiredScopeHint())
 	}
 	if !inList(scope, validScopes) {
@@ -1387,7 +1387,7 @@ func parseJailDaemonHostCmd(manifestPath string, m *jsonx.OrderedMap, callerToke
 	}
 	if !callerToken {
 		return nil, Errorf("%s: 'jail_daemon.host_cmd' is declared but 'jail_daemon.caller_token' "+
-			"is not true — the doorway it opens listens on the HOST's loopback, which every local "+
+			"is not true — the connection it opens listens on the HOST's loopback, which every local "+
 			"process shares, so it must demand this launch's caller token; declare "+
 			"caller_token = true", manifestPath)
 	}
@@ -1396,14 +1396,14 @@ func parseJailDaemonHostCmd(manifestPath string, m *jsonx.OrderedMap, callerToke
 			TokenSettings, TokenCallerToken, "{socket}", "{endpoint}"} {
 			if strings.Contains(s, tok) {
 				return nil, Errorf("%s: 'jail_daemon.host_cmd' names '%s', which nothing resolves "+
-					"there — the launch resolves only '%s' in it; the doorway gets the rest of its "+
+					"there — the launch resolves only '%s' in it; the connection gets the rest of its "+
 					"input from the launch, never on its argv", manifestPath, tok, TokenListen)
 			}
 		}
 	}
 	if listen == "" {
 		return nil, Errorf("%s: 'jail_daemon.host_cmd' is declared but 'jail_daemon.listen' is not — "+
-			"a doorway answers its clients at an address, and the launch picks the port for the "+
+			"a connection answers its clients at an address, and the launch picks the port for the "+
 			"one 'listen' declares", manifestPath)
 	}
 	named := false
@@ -1414,7 +1414,7 @@ func parseJailDaemonHostCmd(manifestPath string, m *jsonx.OrderedMap, callerToke
 	}
 	if !named {
 		return nil, Errorf("%s: 'jail_daemon.host_cmd' never names '%s' — its clients are pointed "+
-			"at the port the launch picked for 'jail_daemon.listen', so the doorway must be handed "+
+			"at the port the launch picked for 'jail_daemon.listen', so the connection must be handed "+
 			"it", manifestPath, TokenListen)
 	}
 	return cmd, nil

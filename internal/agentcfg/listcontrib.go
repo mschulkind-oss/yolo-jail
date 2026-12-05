@@ -121,7 +121,7 @@ func NewListEditMatching(pack, pointer string, add, remove json.RawMessage, remo
 	}
 	if len(tokens) == 0 {
 		return ListContribution{}, fmt.Errorf("config-list path must name an array inside the " +
-			"surface, not the whole document")
+			"file, not the whole document")
 	}
 	decode := func(field string, raw json.RawMessage) ([]any, error) {
 		if raw == nil {
@@ -290,9 +290,8 @@ func ListCaptureRecords(data []byte) ([]string, map[string]ListRecord) {
 // the surface (fatal at boot under A12, a `refused:` row at the host).
 func ListCaptureRefusal(mechanism string, s manifest.Surface) string {
 	if s.Kind() != codec.KindObject {
-		return fmt.Sprintf("config-list on %s/%s (mode %s, codec %s): a keyless surface has no "+
-			"keys for a list path to address and captures the whole file, never per entry — "+
-			"refusing rather than composing into a capture that would freeze the list",
+		return fmt.Sprintf("config-list on %s/%s (mode %s, format %s): this file has no keys, so a list path has nothing to point into, "+
+			"and yolo saves the whole file, never per entry. yolo refuses it so the list does not freeze",
 			s.Agent, s.Name, s.ResolvedMode(), s.Codec)
 	}
 	switch mechanism {
@@ -572,9 +571,9 @@ func jsonTypeName(v any) string {
 	case nil:
 		return "null"
 	case map[string]any, *jsonx.OrderedMap:
-		return "an object"
+		return "a table"
 	case []any:
-		return "an array"
+		return "a list"
 	case string:
 		return "a string"
 	case bool:
@@ -634,23 +633,23 @@ func applyListContributions(s manifest.Surface, merged map[string]any, lists []L
 		}
 		tokens, err := jsonptr.Parse(l.Path)
 		if err != nil || len(tokens) == 0 {
-			return nil, nil, fmt.Errorf("agentcfg: surface %s/%s: config-list from pack %s: "+
-				"path %q is not a pointer into the surface", s.Agent, s.Name, l.Pack, l.Path)
+			return nil, nil, fmt.Errorf("config file %s/%s: config-list from pack %s: "+
+				"path %q does not point to a place in the file", s.Agent, s.Name, l.Pack, l.Path)
 		}
 		v, st, depth := walkPath(merged, tokens)
 		var arr []any
 		switch st {
 		case pathBlocked:
-			return nil, nil, fmt.Errorf("agentcfg: surface %s/%s: config-list from pack %s at %s: "+
-				"%s holds %s, not an object — refusing this surface's render rather than "+
-				"overwriting or skipping the conflicting value",
+			return nil, nil, fmt.Errorf("config file %s/%s: config-list from pack %s at %s: "+
+				"%s holds %s, not a table. yolo did not write the file, so it does not overwrite "+
+				"or skip that value",
 				s.Agent, s.Name, l.Pack, l.Path, jsonptr.Format(tokens[:depth+1]), jsonTypeName(v))
 		case pathFound:
 			a, isArr := v.([]any)
 			if !isArr {
-				return nil, nil, fmt.Errorf("agentcfg: surface %s/%s: config-list from pack %s "+
-					"at %s: the value there is %s, not an array — refusing this surface's "+
-					"render rather than overwriting or skipping the conflicting value",
+				return nil, nil, fmt.Errorf("config file %s/%s: config-list from pack %s "+
+					"at %s: the value there is %s, not a list. yolo did not write the file, so it "+
+					"does not overwrite or skip that value",
 					s.Agent, s.Name, l.Pack, l.Path, jsonTypeName(v))
 			}
 			arr = a

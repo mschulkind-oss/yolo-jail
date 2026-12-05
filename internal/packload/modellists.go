@@ -122,7 +122,7 @@ func applyModelContributions(out, user *jsonx.OrderedMap, packs []*Pack, note fu
 				// and nothing to say; an undeclared one is a contribution that shapes nothing.
 				if !declared {
 					for _, s := range shapes {
-						note(fmt.Sprintf("pack %s's `models` contribution names provider %q, which no "+
+						note(fmt.Sprintf("pack %s's `models` entry names provider %q, which no "+
 							"selected pack ships and your config's `providers` does not declare, so it "+
 							"shapes nothing", s.pack, name))
 					}
@@ -207,7 +207,7 @@ func shapeProviderModels(name string, entry *jsonx.OrderedMap, shapes []shapedMo
 		}
 		entry.Set(ModelsOnlyKey, true)
 		if models.Len() == 0 && len(userIDs) == 0 {
-			note(fmt.Sprintf("provider %q: its `only` contributions keep none of its models, so "+
+			note(fmt.Sprintf("provider %q: its `only` entries keep none of its models, so "+
 				"no agent gets a model list or a start model for it", name))
 		}
 	}
@@ -261,7 +261,7 @@ func applyAgentModelViews(out, user *jsonx.OrderedMap, packs []*Pack, note func(
 			}
 			if !declared {
 				for _, shape := range shapes {
-					emit(fmt.Sprintf("pack %s's `models` contribution names provider %q, which no "+
+					emit(fmt.Sprintf("pack %s's `models` entry names provider %q, which no "+
 						"selected pack ships and your config's `providers` does not declare, so it "+
 						"shapes nothing", shape.pack, name))
 				}
@@ -326,7 +326,7 @@ func applyAgentModelViews(out, user *jsonx.OrderedMap, packs []*Pack, note func(
 				}
 			}
 			if hasFilter && !keepsListed {
-				emit(fmt.Sprintf("provider %q: scoped `only` contributions keep no models for agent %q", name, agent))
+				emit(fmt.Sprintf("provider %q: scoped `only` entries keep no models for agent %q", name, agent))
 			}
 			views.Set(agent, view)
 		}

@@ -47,9 +47,9 @@ func TestCheckSkipsAnAudienceNoSelectedPackProvides(t *testing.T) {
 		t.Fatalf("want 2 [SKIP] rows (codex and agyy), got %d:\n%s", r.skipped, out)
 	}
 	for _, want := range []string{
-		"[SKIP] pack house: files for codex not delivered — no selected pack provides codex",
+		"[SKIP] pack house: yolo skipped its files for codex, because no selected pack installs codex",
 		"-> If you want it here:  yolo pack add codex",
-		"[SKIP] pack house: files for agyy not delivered — no selected pack provides agyy",
+		"[SKIP] pack house: yolo skipped its files for agyy, because no selected pack installs agyy",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)

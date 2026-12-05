@@ -253,13 +253,13 @@ func TestEnvOverrideWarningWording(t *testing.T) {
 		t.Fatalf("want one uncertain finding, got %+v", findings)
 	}
 	want := []string{
-		"Warning: pack widget's `kind: \"env\"` contribution sets WIDGET_POINTER, and this " +
+		"Warning: pack widget's `[[env]]` entry sets WIDGET_POINTER, and this " +
 			"launch also delivers what the pack declares MAY override it — if it does, the agent " +
 			"silently uses that instead. The launch continues.",
 		"  A host_files entry renders ~/.widget/config into the jail.",
 		"  The pack says: the widget config dir answers first when it holds a key",
 		"  If it does, drop one. Remove the host_files entry for ~/.widget/config, or stop " +
-			"delivering pack widget's contribution — it is delivered only while the `gate` " +
+			"delivering pack widget's entry. It is delivered only while the `gate` " +
 			"profile is active, so deselect that profile or the pack.",
 	}
 	if got := findings[0].Lines; strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -394,9 +394,9 @@ func TestFootprintReportsEachOverride(t *testing.T) {
 		got = append(got, c.Detail)
 	}
 	want := []string{
-		`launch refused beside WIDGET_ID + WIDGET_SECRET unless WIDGET_PROFILE is also delivered (when profile "gate" is active)`,
-		`launch refused beside a host_files grant at ~/.widget (when profile "gate" is active)`,
-		`launch warned (may override) beside a host_files grant at ~/.widgetrc (when profile "gate" is active)`,
+		`a launch stops if WIDGET_ID and WIDGET_SECRET are also set, unless WIDGET_PROFILE is set too (when profile "gate" is active)`,
+		`a launch stops if your config also passes ~/.widget into the jail (when profile "gate" is active)`,
+		`a launch warns if your config also passes ~/.widgetrc into the jail, because it may win (when profile "gate" is active)`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("override claims:\n got %q\nwant %q", got, want)
@@ -461,9 +461,9 @@ func TestShippedAWSAuthFootprintGolden(t *testing.T) {
 		`env AWS_CONTAINER_AUTHORIZATION_TOKEN ={caller_token} when the selected provider's platform is "aws-bedrock"`,
 		`env AWS_CONTAINER_CREDENTIALS_FULL_URI =http://{listen}/credentials when the selected provider's platform is "aws-bedrock"`,
 		`loophole aws-auth`,
-		`overridden-by ` + uri + ` launch refused beside AWS_BEARER_TOKEN_BEDROCK (when the selected provider's platform is "aws-bedrock")`,
-		`overridden-by ` + uri + ` launch refused beside AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY unless AWS_PROFILE is also delivered (when the selected provider's platform is "aws-bedrock")`,
-		`overridden-by ` + uri + ` launch warned (may override) beside a host_files grant at ~/.aws (when the selected provider's platform is "aws-bedrock")`,
+		`overridden-by ` + uri + ` a launch stops if AWS_BEARER_TOKEN_BEDROCK is also set (when the selected provider's platform is "aws-bedrock")`,
+		`overridden-by ` + uri + ` a launch stops if AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are also set, unless AWS_PROFILE is set too (when the selected provider's platform is "aws-bedrock")`,
+		`overridden-by ` + uri + ` a launch warns if your config also passes ~/.aws into the jail, because it may win (when the selected provider's platform is "aws-bedrock")`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("aws-auth footprint:\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

@@ -226,10 +226,10 @@ func TestOutcomeThreeNamesThePackToAdd(t *testing.T) {
 		t.Fatal("claude beside cerebras with no adapter selected must refuse")
 	}
 	for _, want := range []string{
-		`provider "cerebras" speaks "openai"`,
-		`agent "claude" speaks "anthropic"`,
-		`Pack "wire-bridge" adapts "openai" → "anthropic"`,
-		"Add it to `packs`",
+		`claude cannot use provider "cerebras"`,
+		`the provider accepts "openai", and claude sends "anthropic"`,
+		`Pack "wire-bridge" translates "openai" to "anthropic"`,
+		"yolo pack add wire-bridge",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal must contain %q:\n%v", want, err)
@@ -247,10 +247,10 @@ func TestOutcomeFourSaysThereIsNoRemedy(t *testing.T) {
 	if err == nil {
 		t.Fatal("a pairing nothing adapts must refuse")
 	}
-	if strings.Contains(err.Error(), "Add it to `packs`") {
+	if strings.Contains(err.Error(), "yolo pack add") {
 		t.Errorf("outcome 4 must not offer a remedy it cannot name:\n%v", err)
 	}
-	if !strings.Contains(err.Error(), "Nothing this launch can see declares an adapter") {
+	if !strings.Contains(err.Error(), "No selected pack translates between them") {
 		t.Errorf("outcome 4 must say the pairing has no adapter anywhere:\n%v", err)
 	}
 }

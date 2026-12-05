@@ -176,3 +176,22 @@ func KindOf(name string) (Kind, bool) {
 	k, ok := kinds[name]
 	return k, ok
 }
+
+// plainKind names a decoded value's kind in plain words for an error message.
+func plainKind(v any) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case map[string]any:
+		return "a table"
+	case []any:
+		return "a list"
+	case string:
+		return "text"
+	case bool:
+		return "true or false"
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
+		return "a number"
+	}
+	return "a value of an unsupported kind"
+}

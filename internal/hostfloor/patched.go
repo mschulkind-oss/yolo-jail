@@ -463,7 +463,7 @@ func (f *Floor) installFromPatchedState(ctx context.Context, p Program, dir stri
 	}
 	home := filepath.Join(dir, "home")
 	endMaterialize := f.span(p.Bin(), "materialize")
-	res, err := capture.Materialize(capture.MaterializeOptions{Entry: g.Entry, Home: home, Stderr: f.out(),
+	_, err := capture.Materialize(capture.MaterializeOptions{Entry: g.Entry, Home: home, Stderr: f.out(),
 		Confined: true, Platform: f.CapturePlatform, PlatformRecords: f.CaptureRecords})
 	endMaterialize()
 	if errors.Is(err, capture.ErrNotRelocatable) {
@@ -474,22 +474,21 @@ func (f *Floor) installFromPatchedState(ctx context.Context, p Program, dir stri
 		return nil, errors.Join(&noEntryError{reason: notRelocatableReason(what, buildHome, []string{err.Error()})}, err)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("materializing the build of %s: %w", p.Bin(), err)
+		return nil, fmt.Errorf("could not copy the build of %s: %w", p.Bin(), err)
 	}
 	// THE ENTRY IS STILL WHOLE (PF-D51): another advance's move reaps, marker first, every build no
 	// running jail was handed, and this copy is no jail's.
 	if !g.Entry.Complete() {
-		return nil, fmt.Errorf("the build %s left the capture store while it was copied (another launch moved "+
-			"fork pack %s's good build); the next `yolo host -- %s` installs the good build it moved to",
-			g.Entry.Key, in.ForkedBy, p.Bin())
+		return nil, fmt.Errorf("another launch replaced the build of %s from fork pack %s while yolo was copying it "+
+			"(build %s). Run `yolo host -- %s` again to install the new build",
+			p.Bin(), in.ForkedBy, g.Entry.Key, p.Bin())
 	}
 	entryPath := filepath.Join(home, filepath.FromSlash(in.ProgramPath()))
 	st, err := os.Stat(entryPath)
 	if err != nil || st.IsDir() || st.Mode().Perm()&0o111 == 0 {
 		return nil, fmt.Errorf("the build of %s (%s) holds no runnable ~/%s", p.Bin(), g.Entry.Key, in.ProgramPath())
 	}
-	f.say("materialized %s from fork build %s (%s) by %s (%d files)", p.Bin(), g.Entry.Key, g.Label,
-		res.Mechanism(), res.Files)
+	f.say("installed %s from fork build %s (%s)", p.Bin(), g.Entry.Key, g.Label)
 	rec := &Record{Entry: entryPath, Capture: g.Entry.Key, Revision: g.Commit, Recipe: g.Recipe, Version: g.Label}
 	defer f.span(p.Bin(), "exec_record")()
 	return f.execRecord(ctx, in, rec)

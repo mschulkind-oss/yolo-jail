@@ -92,11 +92,11 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	"profile": {KeyHonored, "the selection the host composes for each agent, applied edge-triggered " +
 		"by `yolo host apply` and resolved by `yolo host --`"},
 	"profiles":  {KeyHonored, "user-declared profiles the host resolves the selection over"},
-	"providers": {KeyHonored, "the provider table the host's derives and `yolo host --` compose"},
+	"providers": {KeyHonored, "the provider table `yolo host apply` derives and `yolo host --` compose"},
 	"model_facts": {KeyHonored, "facts a model's routes share, composed under each route's own by " +
-		"cli.composedHostProviders (packload.WithModelFacts)"},
+		"`yolo host --`"},
 	"adapters": {KeyHonored, "the address an adapted provider is reached at, read by `yolo host --`'s " +
-		"provider composition (LoadAdapterAddresses)"},
+		"provider composition"},
 	"env_sources": {KeyHonored, "the dotenv files and values `yolo host --` and `yolo host env` " +
 		"deliver through the credential gate"},
 	// Honored as a KEY, and its one undone entry shape is named PER ENTRY rather than here: an
@@ -104,8 +104,8 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	// client is a jail, and `yolo host apply` names each enabled one on its notch line
 	// (cli.inertInlineLoopholes, run.HostInlineLoopholes), as it names a source-bearing
 	// host_files entry by destination.
-	"loopholes": {KeyHonored, "`yolo host --` opens an enabled loophole's doorway for the agent whose " +
-		"selection asks for one (PlanHostDoorways), and a loophole's settings feed the region fill; " +
+	"loopholes": {KeyHonored, "`yolo host --` connects an enabled loophole for the agent whose " +
+		"selection asks for one, and a loophole's settings feed the region fill; " +
 		"the jail daemons themselves have no client off-container, and an inline loophole is named " +
 		"by entry as not applying"},
 	"mcp_servers": {KeyHonored, "composed into every agent's MCP files by `yolo host apply` " +
@@ -117,63 +117,57 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	"host_files": {KeyHonored, "a source-less entry is written into your real home by `yolo host " +
 		"apply`; one with a source mirrors a host file into a jail and is named by destination"},
 	"host_management": {KeyHonored, "the ownership contract `yolo host apply` renders your real " +
-		"home under (hostOwnership)"},
+		"home under"},
 	"host_apply_on_launch": {KeyHonored, "gates the apply a wrapped `yolo host -- <agent>` runs " +
-		"before it execs (hostapplygate.go)"},
-	"forbid_host": {KeyHonored, "user-scope switch forbidding `yolo host` on this machine " +
-		"(internal/config/forbidhost.go)"},
-	"host_shared_credentials": {KeyHonored, "gates managed host credential views at `yolo host` " +
-		"(internal/cli/host.go)"},
-	"workspace_sets": {KeyNotApplicable, "joins session history of jail workspaces in a store under yolo's data directory; the host notch has no unified home to join (UHP-D32)"},
-	"workspace_packs": {KeyHonored, "user-scope veto over workspace-selected packs " +
-		"(internal/config/validate.go)"},
-	"host_wrappers": {KeyHonored, "the launch wrappers `yolo host apply` writes for the host's PATH"},
-	"host_floor": {KeyHonored, "which selected packs' programs the host floor installs " +
-		"(HostFloorWire)"},
-	"host_path": {KeyHonored, "folders `yolo host`'s tool lookup searches after its own PATH"},
-	"provisioners": {KeyHonored, "the order `yolo check-deps`, `yolo host apply` and the host floor " +
-		"resolve a program's install remedy in (config.ProvisionerOrder)"},
-	"agent_updates": {KeyHonored, "the host floor's update policy, as it is a jail launcher's"},
+		"before it execs"},
+	"forbid_host":             {KeyHonored, "user-scope switch forbidding `yolo host` on this machine"},
+	"host_shared_credentials": {KeyHonored, "gates managed host credential views at `yolo host`"},
+	"workspace_sets":          {KeyNotApplicable, "joins session history of jail workspaces in a store under yolo's data directory; `yolo host` has no unified home to join"},
+	"workspace_packs":         {KeyHonored, "user-scope veto over workspace-selected packs"},
+	"host_wrappers":           {KeyHonored, "the launch wrappers `yolo host apply` writes for the host's PATH"},
+	"host_floor":              {KeyHonored, "which selected packs' programs `yolo host` installs"},
+	"host_path":               {KeyHonored, "folders `yolo host`'s tool lookup searches after its own PATH"},
+	"provisioners": {KeyHonored, "the order `yolo check-deps`, `yolo host apply` and `yolo host` " +
+		"resolve a program's install remedy in"},
+	"agent_updates": {KeyHonored, "`yolo host`'s update policy, as it is a jail launcher's"},
 	"agents_md_extra": {KeyHonored, "prose `yolo host apply` appends to the briefing it writes " +
 		"(applyhostbriefings.go)"},
 	"repo_instructions": {KeyHonored, "`yolo host -- <agent>` hands each agent its own flag for the " +
 		"user-scope mode; `yolo host apply` writes the user-scope `replace` text into the briefing it " +
-		"writes and no per-workspace setting into the shared real home (IF-D13)"},
+		"writes and no per-workspace setting into the shared real home"},
 	"briefing_provenance": {KeyHonored, "shapes the text of the briefing `yolo host apply` writes"},
 	"include_if_found":    {KeyHonored, "resolved by the loader into the user scope every host verb reads"},
-	"update_check":        {KeyHonored, "gates this machine's own update check (UpdateCheckEnabled)"},
+	"update_check":        {KeyHonored, "gates this machine's own update check"},
 	"promotion_target": {KeyHonored, "where `yolo config promote`, a host-side command, writes " +
 		"captured settings"},
 	"shipped_skill_prefix": {KeyHonored, "`yolo host apply` delivers every skill yolo ships, " +
-		"built-in and shipped-pack alike, as `<prefix>-<skill>` (config.ShippedSkillPrefix)"},
+		"built-in and shipped-pack alike, as `<prefix>-<skill>`"},
 	"prune": {KeyHonored, "the free-disk threshold `yolo check`'s disk section warns at, on this " +
 		"machine"},
 	"setup": {KeyNotApplicable, "chooses the setup a jail launch runs; a host setup is never chosen " +
-		"by config (named-setups.md §8), so `yolo host` runs host-self or the one its --setup names"},
+		"by config, so `yolo host` runs host-self or the one its --setup names"},
 	"setups": {KeyNotApplicable, "defines setups a jail launch may choose; `yolo host` runs a " +
-		"built-in host setup, so a table of yours has no meaning at the host notch"},
+		"built-in host setup, so a table of yours has no meaning for `yolo host`"},
 	"share_host_fonts": {KeyNotApplicable, "shares the user's font folder into a jail that does " +
-		"not run as them; at the host notch the agent already is the user and reads its own fonts"},
+		"not run as them; under `yolo host` the agent already is the user and reads its own fonts"},
 	"image_paste": {KeyNotApplicable, "controls the terminal proxy's Ctrl+V image paste arm in a " +
-		"jail; at the host notch the agent reads the clipboard natively"},
+		"jail; under `yolo host` the agent reads the clipboard natively"},
 	"macos_user_shared_tmp": {KeyNotApplicable, "opens the shared /tmp to a macos-user launch's " +
-		"profile, in either mode; `yolo host` runs no profile, so the key has no meaning at the host notch"},
+		"profile, in either mode; `yolo host` runs no profile, so the key has no meaning for `yolo host`"},
 	"skill_imports": {KeyNotApplicable, "declares workspace-only skills staged into a jail; `yolo host` has " +
 		"no workspace skills layer and does not project imported skills"},
 	"workspace_skill_imports": {KeyNotApplicable, "disables workspace imports at the jail boundary; `yolo host` " +
 		"does not stage workspace skills"},
 	"perf_logging": {KeyHonored, "`yolo host --` and `yolo host apply` record their spans when it " +
-		"is on, silently, into the machine-wide host-notch-perf.log (run.HostNotchTimingLog, " +
-		"reading config.PerfLoggingEnabled), as a jail launch records into its workspace's file"},
-	"required_capabilities": {KeyHonored, "`yolo host --` asks OQ-CAP2's gate over the user scope " +
+		"is on, silently, into the machine-wide host perf log, as a jail launch records into its workspace's file"},
+	"required_capabilities": {KeyHonored, "`yolo host --` checks the required capabilities of the user scope " +
 		"it composes from, after the pack refresh and before its apply gate " +
 		"(refuseHostUnmetCapabilities), refusing as a jail launch does"},
 	"resource_groups": {KeyHonored, "`yolo host --` and jail launch gates read the owner mapping and place " +
-		"the launcher in the assigned group's agent child, refusing what they cannot observe " +
-		"(run.RefuseHostResourceGroup, run.Options.placeOrRefuseResourceGroup)"},
+		"the launcher in the assigned group's agent child, refusing what they cannot observe"},
 	"security": {KeyHonored, "the user scope's `blocked_tools` are rendered by `yolo host --` into " +
 		"shims first on the PATH of the program it starts, beside the selected packs' " +
-		"(composeHostBlockers, HE-D11); a workspace's are never read at the host"},
+		"a workspace's are never read at the host"},
 
 	// ---- Not applicable: the key means nothing off-container -------------------------
 	// A GRANT, not a mechanism (docs/reference/what-yolo-is.md, the confinement dial: "the grants stay
@@ -196,7 +190,7 @@ var hostConfigKeys = map[string]keyCensusEntry{
 		"off-container the caches are already yours (host-side, `yolo stores` and `yolo prune` " +
 		"read it only to account for the relocated segments)"},
 	"mise_store": {KeyNotApplicable, "selects the host directory mounted at /mise on Linux " +
-		"rootless Podman (STR-D4); `yolo host` uses the host environment and refuses an explicit " +
+		"rootless Podman; `yolo host` uses the host environment and refuses an explicit " +
 		"mise_store"},
 	"network": {KeyNotApplicable, "a container's network mode, published ports and forwarded host " +
 		"ports; a host process is already on your network"},
@@ -209,7 +203,7 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	"mise_tools": {KeyNotApplicable, "a jail composes mise's config from it, and nothing at the " +
 		"host manages your own mise"},
 	"on_request": {KeyNotApplicable, "names the command a jail's host broker runs per request it files; " +
-		"the broker is not offered at the host (boundary-broker.md BB-D17), so no request is " +
+		"the broker is not offered at the host, so no request is " +
 		"ever filed there"},
 	// `brokered` is read only by a jail launch and by `yolo check`'s report of its gate; no
 	// host-notch verb starts a broker. Its workspace half, `brokered.<source>.repos` and
@@ -221,10 +215,10 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	"brokered": {KeyNotApplicable, "configures a jail's brokers: a workspace's own config lists the " +
 		"repositories and grants its broker admits, and the user config the permission sets the " +
 		"broker runs under and the grant kinds a workspace may name; no broker is offered at the " +
-		"host (boundary-broker.md BB-D17), where an agent runs your own gh and git"},
+		"host, where an agent runs your own gh and git"},
 	"programs": {KeyNotApplicable, "`programs.autoprune` lets a jail's boot delete the orphaned " +
-		"agent binaries in its home; the host floor removes a deselected program on an owned " +
-		"host's `yolo host apply --assert` whatever this key says (HP-D8), and under \"none\" " +
+		"agent binaries in its home; `yolo host` removes a deselected program on an owned " +
+		"host's `yolo host apply --assert` whatever this key says, and under \"none\" " +
 		"`yolo check` names the removal by hand. `programs.overrides` (a dev checkout for one " +
 		"program) is user scope and no `yolo host apply` file renders it yet"},
 	// Not unbuilt: host-agent-environment.md's HP-DIR3 (2026-09-29) rules that at the host yolo
@@ -232,7 +226,7 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	// `packages:` declares, so provisioner-sets.md's OQ-PS1 gives darwinpkg.MaterializeAt no host
 	// caller and OQ-NX8 calls the key permanently inert here.
 	"packages": {KeyNotApplicable, "the workspace's runtime, which a jail gets from its image or the " +
-		"boot-written store farm; at the host yolo never provisions it (HP-DIR3), and the tools " +
+		"boot-written store farm; at the host yolo never provisions it, and the tools " +
 		"there are the ones on your own PATH"},
 
 	// Exclusions filter user host bytes only when they are imported into a jail; no host-notch

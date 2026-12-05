@@ -65,11 +65,11 @@ func (s *Store) withCheckStart(owner string, fn func(*CheckStart) error) error {
 	} else if err != nil {
 		return err
 	} else if err = json.Unmarshal(data, &start); err != nil || start.Epoch == "" {
-		return fmt.Errorf("check-start authority corrupt; inspect %s and retry with repaired preparation state", path)
+		return fmt.Errorf("yolo cannot read %s. Delete it, then run the command again. yolo then runs a new check of the pack", path)
 	}
 	// A deleted/reset or rolled-back ledger cannot certify a recorded winner.
 	if rec, e := s.LoadCheckRecord(owner); e == nil && rec.Fresh != nil && rec.Fresh.Epoch == start.Epoch && rec.Fresh.Seq > start.Seq {
-		return fmt.Errorf("check-start sequence rolled back; repair %s before retrying --update", path)
+		return fmt.Errorf("%s is older than the last pack check yolo recorded. Delete it, then run the command again with --update. yolo then runs a new check of the pack", path)
 	}
 	if err = fn(&start); err != nil {
 		return err
@@ -116,10 +116,11 @@ func (s *Store) CheckBoundary(owner string) (boundary CheckStart, err error) {
 func (s *Store) beginCheck(owner, identity, request string, boundary *CheckStart, at time.Time, guard func(func() error) error) (begun CheckStart, err error) {
 	err = s.withCheckStart(owner, func(start *CheckStart) error {
 		if boundary != nil && (start.Epoch != boundary.Epoch || start.Seq < boundary.Seq) {
-			return errors.New("fresh check authority changed; retry --update")
+			return errors.New("another pack check finished while this one was waiting. Run the command again with --update")
 		}
 		if start.Seq == math.MaxUint64 {
-			return errors.New("check-start sequence exhausted; repair preparation state and retry")
+			return fmt.Errorf("yolo cannot record another check for this pack. Delete %s, then run the command again. yolo then runs a new check of the pack",
+				filepath.Join(s.Dir, "checks", "start-"+mirrorSlug(owner)+".json"))
 		}
 		start.Seq++
 		start.InputIdentity = identity
@@ -142,7 +143,7 @@ func (s *Store) beginCheck(owner, identity, request string, boundary *CheckStart
 func (s *Store) WithFreshAuthority(owner string, boundary CheckStart, begun *CheckStart, identity string, commit func() error) error {
 	return s.withCheckStart(owner, func(current *CheckStart) error {
 		if !begun.Qualifies(boundary, identity) || current.Epoch != boundary.Epoch || current.Seq < begun.Seq {
-			return errors.New("fresh check authority reset or changed; retry --update")
+			return errors.New("another pack check finished while this one was waiting. Run the command again with --update")
 		}
 		return commit()
 	})

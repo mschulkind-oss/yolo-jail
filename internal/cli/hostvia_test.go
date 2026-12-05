@@ -182,7 +182,7 @@ func TestHostCopilotOnABedrockBridgeProfileRunsThroughALaunchOwnedBridge(t *test
 			if !strings.Contains(line, "for copilot on "+picked+";") {
 				t.Errorf("the start line must name copilot's route %s and no other:\n%s", picked, l.errs)
 			}
-			if strings.Contains(l.errs, `'s via — its service does not run here`) {
+			if strings.Contains(l.errs, `: its pack service does not run here`) {
 				t.Errorf("the launch still names the via as unserved:\n%s", l.errs)
 			}
 			assertServiceGone(t, l)
@@ -250,7 +250,7 @@ func TestHostPiOnABedrockBridgeProfileStartsNoBridgeAndSaysItIsFileCarried(t *te
 					l.rc, len(l.started), l.execed, l.errs)
 			}
 			for _, want := range append(tc.want, "`yolo host --` renders no per-launch file",
-				`"wire-bridge" service is not started for it`, "Not set at this notch") {
+				`"wire-bridge" service is not started for it`, "yolo did not set these in this launch") {
 				if !strings.Contains(l.errs, want) {
 					t.Errorf("the launch must say %q:\n%s", want, l.errs)
 				}
@@ -321,7 +321,7 @@ func hostOpensTheAWSDoorwayForTheBridgeCarryingCopilot(t *testing.T, profile str
 			t.Errorf("the launch must say %q:\n%s", want, l.errs)
 		}
 	}
-	if strings.Contains(l.errs, "delivers copilot no credential") {
+	if strings.Contains(l.errs, "gives copilot no key") {
 		t.Errorf("the launch warns that copilot gets no credential, though the bridge carrying it is "+
 			"handed the doorway's pointer:\n%s", l.errs)
 	}
@@ -340,8 +340,8 @@ func TestHostAgyOnABedrockBridgeProfileStartsNoBridge(t *testing.T) {
 	if l.rc != 0 || len(l.started) != 0 || !l.execed {
 		t.Fatalf("rc = %d, started %d, exec'd %v; want an exec and no bridge\n%s", l.rc, len(l.started), l.execed, l.errs)
 	}
-	for _, want := range []string{`profile "bedrock-bridge"'s via — agy's config does not point it at the "wire-bridge" service`,
-		"the via has no effect on agy"} {
+	for _, want := range []string{`profile "bedrock-bridge"'s via — agy's config does not use the "wire-bridge" service`,
+		"the via changes nothing for agy"} {
 		if !strings.Contains(l.errs, want) {
 			t.Errorf("the launch must say %q:\n%s", want, l.errs)
 		}
@@ -394,7 +394,7 @@ func TestHostEnvNamesTheLaunchThatServesAViaOrCarrier(t *testing.T) {
 					t.Errorf("host env must say %q:\n%s", want, errw.String())
 				}
 			}
-			if strings.Contains(errw.String(), `profile "`+tc.profile+`"'s via — its service does not run here`) {
+			if strings.Contains(errw.String(), `profile "`+tc.profile+`": its pack service does not run here`) {
 				t.Errorf("host env still gives the notch's line, which names no command:\n%s", errw.String())
 			}
 		})

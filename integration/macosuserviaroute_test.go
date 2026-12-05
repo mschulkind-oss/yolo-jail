@@ -102,7 +102,7 @@ func TestMacosUserBridgesPiThroughTheHostHalfViaRoute(t *testing.T) {
 	if !strings.Contains(r.combined(), `Started the "wire-bridge" service (pack "wire-bridge"`) {
 		t.Errorf("the launch did not say it started the bridge's host half for pi's via%s", diag)
 	}
-	if strings.Contains(r.combined(), `profile "bedrock-bridge"'s via — its service does not run here`) {
+	if strings.Contains(r.combined(), `profile "bedrock-bridge": its pack service does not run here`) {
 		t.Errorf("the launch still clears the via it now serves%s", diag)
 	}
 	if !strings.HasPrefix(got["URL"], "http://127.0.0.1:") || strings.HasPrefix(got["URL"], "http://127.0.0.1:8216/") {

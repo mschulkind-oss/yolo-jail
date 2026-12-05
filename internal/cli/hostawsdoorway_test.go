@@ -289,7 +289,7 @@ func assertDoorwayServed(t *testing.T, l doorwayLaunch) {
 			t.Errorf("the launch must disclose the doorway it opens (%q):\n%s", want, l.errs)
 		}
 	}
-	// The pointer is served, so the "Not set at this notch" disclosure no longer names it.
+	// The pointer is served, so the "yolo did not set these in this launch" disclosure no longer names it.
 	if strings.Contains(l.errs, "AWS_CONTAINER_CREDENTIALS_FULL_URI") {
 		t.Errorf("the launch still names the AWS pointer as withheld while it serves it:\n%s", l.errs)
 	}
@@ -408,7 +408,7 @@ func TestHostOpensTheAWSDoorwayForEveryBedrockAgent(t *testing.T) {
 				t.Errorf("claude lost its Bedrock switch: %v", l.report.Env)
 			}
 			if agent == "codex" && (!strings.Contains(l.errs, "CODEX_REFRESH_TOKEN_URL_OVERRIDE") ||
-				!strings.Contains(l.errs, "Not set at this notch")) {
+				!strings.Contains(l.errs, "yolo did not set these in this launch")) {
 				t.Errorf("codex's withheld refresh pointer is no longer named:\n%s", l.errs)
 			}
 		})
@@ -469,14 +469,14 @@ func TestHostOpensNoDoorwayWhenTheLoginLoopholeHasNoProfile(t *testing.T) {
 	if l.rc != 0 || !l.execed || len(l.started) != 0 {
 		t.Fatalf("rc = %d, exec'd %v, started %d; want a plain exec\n%s", l.rc, l.execed, len(l.started), l.errs)
 	}
-	for _, want := range []string{"Not set at this notch", "AWS_CONTAINER_CREDENTIALS_FULL_URI",
-		"serves nothing until its `profile` setting names a profile",
-		"`yolo config set allow.aws-auth.profile <profile>`",
+	for _, want := range []string{"yolo did not set these in this launch", "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+		"does nothing until you name a profile for it",
+		"yolo config set allow.aws-auth.profile <profile>",
 		// THE MAINTAINER'S SYMPTOM, NAMED: pi reaches Bedrock through its own client, and nothing
 		// delivers it a credential, so the profile line warns and names the pointer that would.
 		`pi → provider "bedrock", through pi's own "aws-bedrock" client`,
-		`yolo host: Warning: profile "bedrock" delivers pi no credential for provider "bedrock" at this notch`,
-		`The "aws-auth" jail daemon's pointer would carry AWS_CONTAINER_CREDENTIALS_FULL_URI`} {
+		`yolo host: Warning: profile "bedrock" gives pi no key for provider "bedrock" in this launch`,
+		`The "aws-auth" service would supply AWS_CONTAINER_CREDENTIALS_FULL_URI`} {
 		if !strings.Contains(l.errs, want) {
 			t.Errorf("the withheld pointer's line must say %q:\n%s", want, l.errs)
 		}
@@ -529,7 +529,7 @@ func TestHostOpensNoDoorwayForAnAgentWithNoClientOfThePlatform(t *testing.T) {
 	}
 	for _, want := range []string{
 		`Warning: profile "bedrock" reaches nothing for agy`,
-		"Not set at this notch", "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+		"yolo did not set these in this launch", "AWS_CONTAINER_CREDENTIALS_FULL_URI",
 		`because agy has no client of platform "aws-bedrock"`,
 	} {
 		if !strings.Contains(l.errs, want) {
@@ -596,7 +596,7 @@ func TestHostSaysNoSelectionOpensAnUngatedDoorway(t *testing.T) {
 	if l.rc != 0 {
 		t.Fatalf("rc = %d\n%s", l.rc, l.errs)
 	}
-	for _, want := range []string{"CODEX_REFRESH_TOKEN_URL_OVERRIDE", "opens for no selection", "HS-D22"} {
+	for _, want := range []string{"CODEX_REFRESH_TOKEN_URL_OVERRIDE", "does not start, because no selected profile or provider asks for it"} {
 		if !strings.Contains(l.errs, want) {
 			t.Errorf("the withheld Codex pointer's line must say %q:\n%s", want, l.errs)
 		}

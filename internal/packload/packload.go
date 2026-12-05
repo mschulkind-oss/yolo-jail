@@ -284,10 +284,9 @@ func (p *Pack) SurfacesForReport(autonomy bool) ([]manifest.Surface, []string, [
 	declared := map[manifest.SurfaceKey]bool{}
 	for _, s := range surfaces {
 		if c := s.WhenListed; c != nil && !declared[c.Key()] {
-			problems = append(problems, fmt.Sprintf("pack %s: surface %s: \"whenListed\" names "+
-				"%s, which is not a surface this pack declares before it — the list is read "+
-				"from that surface's file as this render leaves it, so it must render first",
-				p.Name, s.Key(), c.Surface))
+			problems = append(problems, fmt.Sprintf("pack %s: config file %s: \"whenListed\" names "+
+				"%s, which this pack does not declare before it. Declare %s earlier in pack.toml.",
+				p.Name, s.Key(), c.Surface, c.Surface))
 		}
 		declared[s.Key()] = true
 	}
@@ -298,10 +297,9 @@ func (p *Pack) SurfacesForReport(autonomy bool) ([]manifest.Surface, []string, [
 			continue
 		}
 		if first, taken := claimed[surfaces[i].HostSource]; taken {
-			problems = append(problems, fmt.Sprintf("pack %s: surfaces %s and %s both read "+
-				"the host home at %s — a host layer's /ctx destination is keyed on the file's "+
-				"basename, so two surfaces whose paths share one cannot both declare "+
-				"\"readsHost\"", p.Name, first, surfaces[i].Key(), surfaces[i].HostSource))
+			problems = append(problems, fmt.Sprintf("pack %s: config files %s and %s both read "+
+				"the host home at %s. Two config files with the same file name cannot both set "+
+				"\"readsHost\". Rename one of them or remove readsHost from one.", p.Name, first, surfaces[i].Key(), surfaces[i].HostSource))
 			continue
 		}
 		claimed[surfaces[i].HostSource] = surfaces[i].Key()
@@ -527,10 +525,8 @@ func retiredSurfaceHostGrants(decl *packdecl.Manifest) []string {
 		if !isOwn {
 			continue
 		}
-		problems = append(problems, fmt.Sprintf("reads-host %q names this pack's own config "+
-			"surface %s/%s — a surface's host layer is declared ON THE SURFACE now: set "+
-			"readsHost = true in its `config` entry and drop this contribution. The kind "+
-			"itself stays, for host files that are not a surface's own twin.",
+		problems = append(problems, fmt.Sprintf("reads-host %q names this pack's own config file "+
+			"%s/%s. Set readsHost = true in its `config` entry and remove this reads-host entry.",
 			hf.From, s.Agent, s.Name))
 	}
 	return problems
@@ -1352,7 +1348,7 @@ func validateAndAppendHomeFiles(name string, decl *packdecl.Manifest, homeFiles 
 	for _, homeFile := range homeFiles {
 		for _, existing := range decl.Contributions() {
 			if existing.Kind == packdecl.KindFiles && existing.Into == homeFile.Into {
-				problems = append(problems, fmt.Sprintf("pack %s: home/%s and its declared files contribution both target %q; keep one source", name, strings.TrimPrefix(homeFile.From, "home/"), homeFile.Into))
+				problems = append(problems, fmt.Sprintf("pack %s: home/%s and its declared files entry both target %q. Keep one source.", name, strings.TrimPrefix(homeFile.From, "home/"), homeFile.Into))
 			}
 		}
 	}

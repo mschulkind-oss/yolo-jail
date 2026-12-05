@@ -29,7 +29,7 @@ func TestSecondFilesDestinationForOneAgentIsRefused(t *testing.T) {
 	probs := decodeManifest(t,
 		`{"kind":"files","agent":"pi","into":".pi/agent/extensions"},`+
 			`{"kind":"files","agent":"pi","into":".pi/agent/themes"}`)
-	for _, want := range []string{"contributes[1]", "agent \"pi\"", "contributes[0]", "one slot per agent"} {
+	for _, want := range []string{"contributes[1]", "agent \"pi\"", "contributes[0]", "one \"files\" destination per agent"} {
 		if !strings.Contains(probs, want) {
 			t.Errorf("the refusal must mention %q, got %q", want, probs)
 		}

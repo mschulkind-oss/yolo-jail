@@ -83,7 +83,7 @@ func platformSwitchProblems(label string, c Contribution) []string {
 		switch {
 		case !ok || agent == "" || name == "" || strings.Contains(name, "/"):
 			out = append(out, fmt.Sprintf("%s.surface: %q must be \"<agent>/<name>\", one of this "+
-				"pack's own config surfaces", at, s.Surface))
+				"pack's own config files", at, s.Surface))
 		case agent != c.Bin:
 			out = append(out, fmt.Sprintf("%s.surface: %q is agent %q's, and a switch is in this "+
 				"program's (%q) own config", at, s.Surface, agent, c.Bin))

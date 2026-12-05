@@ -116,7 +116,7 @@ func TestAHostLaunchWhoseManagedLaunchDidNotStartSaysWhy(t *testing.T) {
 			}
 			managed := []string{"no OpenAI login", "not an interactive terminal",
 				"run 'yolo host -- " + tc.agent + "' once from a terminal to log in", "HS-D20"}
-			hsd22 := []string{"opens for no selection", "HS-D22"}
+			hsd22 := []string{"does not start, because no selected profile or provider asks for it"}
 			want, not := hsd22, managed[:1]
 			if tc.managedVoice {
 				want, not = managed, hsd22
@@ -160,7 +160,7 @@ func TestTheHostWithholdsAPointerAtAJailDaemonAndNamesIt(t *testing.T) {
 				}
 			}
 			joined := strings.Join(disclosure, "\n")
-			for _, want := range append(tc.withheld, `"`+tc.daemon+`"`, "Not set at this notch") {
+			for _, want := range append(tc.withheld, `"`+tc.daemon+`"`, "yolo did not set these in this launch") {
 				if !strings.Contains(joined, want) {
 					t.Errorf("the host's disclosure does not name %s:\n%s", want, joined)
 				}

@@ -386,7 +386,7 @@ func TestHostEnvSaysWhichLaunchStartsTheWorkerAPointerNames(t *testing.T) {
 		"`yolo host -- <command>` starts it"; !strings.Contains(errw.String(), want) {
 		t.Errorf("yolo host env must say %q:\n%s", want, errw.String())
 	}
-	if strings.Contains(errw.String(), "opens for no selection") {
+	if strings.Contains(errw.String(), "does not start, because no selected profile") {
 		t.Errorf("a pointer at a worker was given the doorway clause:\n%s", errw.String())
 	}
 }

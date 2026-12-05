@@ -2,6 +2,8 @@
 
 Scope: non-test `.go` files in `internal/packload`, `internal/packdecl`, `internal/packsrc`, `internal/agentcfg`, `internal/render`, `internal/hostskills`, `internal/loopholes`, `internal/loopholedecl` and `internal/hostfloor`. Messages read: about 1,200. That count is approximate. It covers every `fmt.Errorf`, `errors.New`, `Fprint*` and long `Sprintf` site, plus the literal-string launch lines in `packload`, every `yolo pack footprint` detail string, and the `internal/cli` lines that print `packsrc` git errors. Rewrites proposed: 86 single entries, plus 9 patterns that cover about 120 more sites.
 
+Status: applied. Every "Before" message and every pattern site below is rewritten in the moved style, and no "Before" sentence remains in non-test code. The manifest field names `surface` (in `pack.toml` keys such as `provider_env.surface`) stay, because they name a real key the author types. Tests that pinned old sentences now assert the required facts.
+
 Who reads these messages:
 
 - **Everyone** meets the launch lines in `packload`: provider credentials, regions, profiles, and lines that start "Not set at this notch". Everyone also meets the progress lines that `hostfloor` prints during `yolo host`, and the output of `yolo loopholes`.

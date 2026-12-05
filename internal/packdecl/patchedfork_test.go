@@ -45,7 +45,7 @@ func TestPatchedForkRefusals(t *testing.T) {
 		want []string
 	}{
 		{"follow without patches", func(c *Contribution) { c.Patches, c.Follow = "", "head" },
-			[]string{`"follow" needs "patches"`, "yolo pack update", "add a \"patches\" directory"}},
+			[]string{`"follow" works only with "patches"`, "yolo pack update", "Add a \"patches\" directory"}},
 		{"a follow outside the grammar", func(c *Contribution) { c.Follow = "latest" },
 			[]string{"follow", `"release"`, `"head"`}},
 		{"an empty release prefix", func(c *Contribution) { c.Follow = "release:" },

@@ -107,7 +107,7 @@ func (f *Floor) ensure(ctx context.Context, p Program) (Status, Outcome, error) 
 	}
 	endWait := f.span(p.Bin(), "lock_wait")
 	lk, err := acquire(f.lockPath(p.Bin()), true, func(pid int) {
-		f.say("waiting for pid %d, which is installing %s into yolo's floor", pid, p.Bin())
+		f.say("waiting for pid %d, which is installing %s for yolo host", pid, p.Bin())
 	})
 	endWait()
 	if err != nil {
@@ -143,7 +143,7 @@ func (f *Floor) ensure(ctx context.Context, p Program) (Status, Outcome, error) 
 	if st.Pending != "" {
 		why = st.Pending
 	}
-	f.say("installing %s into yolo's floor (%s): %s", p.Bin(), why, f.describeRecipe(p))
+	f.say("installing %s for yolo host (%s): %s", p.Bin(), why, f.describeRecipe(p))
 	rec, err := f.install(ctx, p)
 	if err != nil {
 		if st.Disposition == Provisioned && !f.servesANearMiss(p, st.Record) {
@@ -173,7 +173,7 @@ func (f *Floor) ensure(ctx context.Context, p Program) (Status, Outcome, error) 
 			// confirmed cleanup (RemoveRetainedVersions): unlinking a launcher stops no agent already
 			// running, and that agent may still load files from it.
 			f.say("could not install %s (%v); the installed %s is not the build the pack now asks for, "+
-				"so the floor no longer runs it", p.Bin(), err, st.Record.Version)
+				"so yolo host no longer runs it", p.Bin(), err, st.Record.Version)
 			_ = os.Remove(f.Launcher(p.Bin()))
 			_ = os.Remove(f.recordPath(p.Bin()))
 			f.appendReceipt(receipt{Act: "remove", Bin: p.Bin(), Pack: p.Pack, Version: st.Record.Version,
@@ -355,7 +355,7 @@ func (f *Floor) refresh(ctx context.Context, p Program, st Status) (Status, Outc
 	if newer == "" {
 		return st, Current, nil
 	}
-	f.say("updating %s %s → %s in yolo's floor", p.Bin(), rec.Version, newer)
+	f.say("updating %s %s → %s for yolo host", p.Bin(), rec.Version, newer)
 	next, err := f.install(ctx, p)
 	if err != nil {
 		if f.ManualUpdate {
@@ -393,7 +393,7 @@ func (f *Floor) replaceInvalidatedNPM(ctx context.Context, p Program, st Status)
 		return st, Kept, fmt.Errorf("%s capture is incompatible and its replacement lock is unavailable: %w — retry yolo host", p.Bin(), err)
 	}
 	defer lk.release()
-	f.say("%s capture no longer matches this runtime; reinstalling %s with the bounded host installer", p.Bin(), st.Record.Version)
+	f.say("%s: yolo's saved copy no longer works with the installed Node; reinstalling %s", p.Bin(), st.Record.Version)
 	_, err = f.installSelected(ctx, p, nil, st.Record.Version)
 	if err != nil {
 		_ = os.Remove(f.Launcher(p.Bin()))
@@ -409,7 +409,7 @@ func (f *Floor) newerThan(ctx context.Context, p Program, rec *Record) (string, 
 	case "npm":
 		nodeBin := f.nodeBin(rec.Node)
 		if !f.NodeReady(rec.Node) {
-			return "", fmt.Errorf("its Node v%s is gone from the floor", rec.Node)
+			return "", fmt.Errorf("its Node v%s is no longer installed for yolo host", rec.Node)
 		}
 		if selected, err := f.selectPreparedNPM(ctx, p, nodeBin, f.ManualUpdate, f.pollTimeout()); err != nil {
 			return "", err
@@ -504,8 +504,8 @@ func (f *Floor) recaptureWhenOld(p Program, rec *Record, manual bool) (string, e
 	// SAID BEFORE THE CAPTURE, which runs the vendor's installer (in a jail, or confined on the
 	// host), so a launch that waits for it says whose wait it is and how the capture runs (HP-D13; a
 	// launch has no quiet mode, OQ-RO3).
-	f.say("%s %s in yolo's floor is from a capture made %s ago; running `yolo capture %s` to look for "+
-		"a newer release (%s)", p.Bin(), rec.Version, roughAge(age), p.Bin(), f.captureHow())
+	f.say("yolo's copy of %s %s was downloaded %s ago. yolo is running `yolo capture %s` to look for "+
+		"a newer release (%s).", p.Bin(), rec.Version, roughAge(age), p.Bin(), f.captureHow())
 	entry, err := f.recapture(p.Bin())
 	if err != nil {
 		return "", err
@@ -700,8 +700,7 @@ func (f *Floor) selectPreparedNPM(ctx context.Context, p Program, nodeBin string
 			return nil, checkCtx.Err()
 		}
 		if !matches {
-			f.say("%s: its admitted capture was not proven on the Node it installs on (%s); installing it "+
-				"with the bounded host installer", p.Bin(), filepath.Join(nodeBin, "node"))
+			f.say("%s: yolo has not checked its saved copy against the Node it installs on (%s); installing it anyway", p.Bin(), filepath.Join(nodeBin, "node"))
 			return nil, nil
 		}
 		return held.selected, nil
@@ -724,7 +723,7 @@ func (f *Floor) selectPreparedNPM(ctx context.Context, p Program, nodeBin string
 func (f *Floor) installNpm(ctx context.Context, p Program, dir string, exactVersion ...string) (*Record, error) {
 	v := f.NodeVersion()
 	if !packdecl.SatisfiesNodeFloor(v, p.Install.NodeFloor) {
-		return nil, fmt.Errorf("the floor's Node v%s is below the pack's node_floor %s", v, p.Install.NodeFloor)
+		return nil, fmt.Errorf("yolo's copy of Node v%s is older than the pack's node_floor %s", v, p.Install.NodeFloor)
 	}
 	nodeBin, err := f.ensureNode(ctx, v)
 	if err != nil {
@@ -877,7 +876,7 @@ func (f *Floor) installFromCapture(p Program, dir string) (*Record, error) {
 	// capture records the full scan and every current surface, and newest wins for every jail too,
 	// so this is the machine's one recapture of it.
 	if stale := recaptureReason(entry, bin); !recaptured && f.Capture != nil && stale != "" {
-		f.say("the capture of %s on this machine %s; recapturing it so the floor can use it", bin, stale)
+		f.say("yolo's saved copy of %s %s, so yolo is downloading it again.", bin, stale)
 		if entry, err = f.recapture(bin); err != nil {
 			return nil, err
 		}
@@ -899,28 +898,28 @@ func (f *Floor) installFromCapture(p Program, dir string) (*Record, error) {
 		return capture.Materialize(capture.MaterializeOptions{Entry: e, Home: home, Stderr: f.out(),
 			Confined: true, Platform: f.CapturePlatform, PlatformRecords: f.CaptureRecords})
 	}
-	res, err := materialize(entry)
+	_, err = materialize(entry)
 	if errors.Is(err, capture.ErrNotRelocatable) && !recaptured && f.Capture != nil {
 		// A manifest that says it may move, and a reference it lists that a rewrite cannot honor
 		// (recaptureReason reads the claim, Materialize checks it): a new capture records the scan
 		// again, as for an entry recorded before the scan.
-		f.say("the capture of %s on this machine cannot be moved out of the jail's home it was made "+
-			"in; recapturing it so the floor can use it", bin)
+		f.say("yolo's saved copy of %s was made for the jail and cannot be moved out of it, so yolo is "+
+			"downloading it again.", bin)
 		_ = os.RemoveAll(home)
 		if entry, err = f.recapture(bin); err != nil {
 			return nil, err
 		}
-		res, err = materialize(entry)
+		_, err = materialize(entry)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("materializing the capture of %s: %w", bin, err)
+		return nil, fmt.Errorf("could not copy the saved copy of %s: %w", bin, err)
 	}
 	entryPath := filepath.Join(home, ".local", "bin", bin)
 	st, err := os.Stat(entryPath)
 	if err != nil || st.IsDir() || st.Mode().Perm()&0o111 == 0 {
 		return nil, fmt.Errorf("the capture of %s (%s) holds no runnable ~/.local/bin/%s", bin, entry.Key, bin)
 	}
-	f.say("materialized %s from capture %s by %s (%d files)", bin, entry.Key, res.Mechanism(), res.Files)
+	f.say("installed %s from yolo's saved copy %s", bin, entry.Key)
 	return &Record{Entry: entryPath, Exec: []string{entryPath}, Capture: entry.Key,
 		Version: capturedVersion(home, p.Install, entry.Key)}, nil
 }
@@ -1028,9 +1027,9 @@ func releaseNumber(name string) string {
 // authority on every `yolo host -- <bin>`. The exec line is the only line that runs.
 func launcherScript(rec *Record) string {
 	return "#!/bin/sh\n" +
-		"# yolo's host agent floor: " + commentField(rec.Bin) + " " + commentField(rec.Version) +
+		"# Installed by yolo host: " + commentField(rec.Bin) + " " + commentField(rec.Version) +
 		", from pack " + commentField(rec.Pack) + ".\n" +
-		"# Generated by yolo (docs/reference/host-agent-environment.md); `yolo host` and\n" +
+		"# Generated by yolo; `yolo host` and\n" +
 		"# `yolo host apply` rewrite or remove it. It starts the program by absolute path.\n" +
 		"exec " + shquote.Join(rec.Exec) + " \"$@\"\n"
 }

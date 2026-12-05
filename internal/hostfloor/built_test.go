@@ -204,7 +204,7 @@ func TestAForkBuildIsMaterializedIntoTheFloorAndRunsOnItsNode(t *testing.T) {
 			cfg, err, home)
 	}
 	if out := w.out.String(); !strings.Contains(out, "fork pack forkpack's build of "+p.Install.Source+
-		" at commit "+forkCommitOne) || !strings.Contains(out, "materialized forkcli from fork build "+entry.Key) {
+		" at commit "+forkCommitOne) || !strings.Contains(out, "installed forkcli from fork build "+entry.Key) {
 		t.Errorf("the install does not say what it put in place:\n%s", out)
 	}
 }
@@ -320,7 +320,7 @@ func TestAFailedBuildAtAMovedPinDoesNotKeepTheOldBuildServing(t *testing.T) {
 		t.Fatalf("Ensure = %s, %v: a build of the old pin served after the new one failed", outcome, err)
 	}
 	if !strings.Contains(err.Error(), "the build failed") ||
-		!strings.Contains(w.out.String(), "the installed commit 111111111111 is not the build the pack now asks for, so the floor no longer runs it") {
+		!strings.Contains(w.out.String(), "the installed commit 111111111111 is not the build the pack now asks for, so yolo host no longer runs it") {
 		t.Errorf("err %v\n%s", err, w.out.String())
 	}
 	// NOT SERVED BY ANY ROUTE: the launcher leaves bin/, which ends every host agent's PATH, so an
@@ -460,7 +460,7 @@ func TestAForksNodeFloorIsTheFloorsToMeet(t *testing.T) {
 
 	below, _ := forkWorld(t, &pin)
 	if _, _, err := below.floor.Ensure(context.Background(), p); err == nil ||
-		!strings.Contains(err.Error(), "below the pack's node_floor 99.1") {
+		!strings.Contains(err.Error(), "older than the pack's node_floor 99.1") {
 		t.Errorf("a floor whose Node is below the fork's node_floor: %v", err)
 	}
 
@@ -470,7 +470,7 @@ func TestAForksNodeFloorIsTheFloorsToMeet(t *testing.T) {
 		t.Fatal(err)
 	}
 	if st := raised.floor.Status(p); st.Disposition != Provisioned ||
-		!strings.Contains(st.Pending, "below the pack's node_floor 99.1") {
+		!strings.Contains(st.Pending, "older than the pack's node_floor 99.1") {
 		t.Errorf("a node_floor raised past the installed build's Node: %s pending %q", st.Disposition, st.Pending)
 	}
 }
@@ -563,7 +563,7 @@ func TestNoFloorEntryForAFork(t *testing.T) {
 		// act cannot run here says why in that act's words, with its step — and never names a
 		// container runtime, which a Mac's build does not use.
 		{"a Mac with no build act", func(f *Floor, _ *string) { f.GOOS = "darwin" },
-			[]string{"built from source by fork pack forkpack", "macos-user sandbox account"}},
+			[]string{"built from source by fork pack forkpack", "separate sandboxed macOS account"}},
 		{"a Mac whose sandbox account is missing", func(f *Floor, _ *string) {
 			f.GOOS = "darwin"
 			f.BuildActUnavailable = func(bin, does string) string {
@@ -846,7 +846,7 @@ func TestAMacFloorBuildsAPlainForkThroughTheMacosUserAct(t *testing.T) {
 	if outcome != Installed || len(bs.builds) != 1 || bs.builds[0] != forkCommitOne {
 		t.Fatalf("outcome %s, builds %v: want one build at the pin", outcome, bs.builds)
 	}
-	if !strings.Contains(w.out.String(), "as the macos-user sandbox account, sealed under Seatbelt") {
+	if !strings.Contains(w.out.String(), "in a separate sandboxed macOS account") {
 		t.Errorf("the line that starts the build does not say the sandbox account builds it:\n%s", w.out.String())
 	}
 	// The setup's run-as rule asks for no password, so the line promises no prompt.

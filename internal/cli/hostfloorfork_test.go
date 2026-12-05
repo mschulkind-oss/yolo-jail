@@ -664,7 +664,7 @@ func TestAMacHostLaunchOfAForkBuildsItAsTheSandboxAccount(t *testing.T) {
 		t.Errorf("the act built %q under id %q, want `sh build.sh` under the host platform's build id %q",
 			acts[0].Build, acts[0].BuildID, b.id())
 	}
-	if !strings.Contains(errw.String(), "as the macos-user sandbox account, sealed under Seatbelt") {
+	if !strings.Contains(errw.String(), "in a separate sandboxed macOS account") {
 		t.Errorf("the launch does not say the sandbox account builds it:\n%s", errw.String())
 	}
 	rec := floorRecord(t, "forkcli")

@@ -339,12 +339,11 @@ func ProviderRegionRefusal(facts []string, held bool) (lines []string, refuse bo
 	}
 	if held {
 		return append([]string{"Warning: " + paths.AllowMissingProvidersEnv +
-			" is set — CONTINUING, with a selected provider's region still unset. Nothing was " +
-			"repaired: the agent's first request against that provider will fail, or go to a " +
-			"region nobody chose."}, facts...), false
+			" is set, so yolo is launching without a region that a selected provider needs. The " +
+			"agent's first request to that provider will fail, or go to a region nobody chose."}, facts...), false
 	}
 	lines = append([]string{
-		"Refusing to launch: a selected provider is reached through a region, and this launch names none.",
+		"yolo did not start the agent: a selected provider needs a region, and none is set.",
 	}, facts...)
 	return append(lines,
 		"  Set a region as above, or launch anyway with "+paths.AllowMissingProvidersEnv+"=1."), true

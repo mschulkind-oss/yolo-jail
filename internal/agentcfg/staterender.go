@@ -279,7 +279,7 @@ type StatefulOutput struct {
 func ComposeStateful(in StatefulInputs) (*StatefulOutput, error) {
 	c, ok := codec.LookupCodec(in.Base.Surface.Codec)
 	if !ok {
-		return nil, fmt.Errorf("agentcfg: surface %s/%s: unknown codec %q",
+		return nil, fmt.Errorf("config file %s/%s: unknown format %q",
 			in.Base.Surface.Agent, in.Base.Surface.Name, in.Base.Surface.Codec)
 	}
 
@@ -581,13 +581,13 @@ func ComposeStateful(in StatefulInputs) (*StatefulOutput, error) {
 	// only when the file held nothing beyond what yolo already asserts.
 	overlayJSON, err := marshalOverlay(overlay)
 	if err != nil {
-		return nil, fmt.Errorf("agentcfg: surface %s/%s: marshal overlay: %w",
+		return nil, fmt.Errorf("config file %s/%s: yolo could not save the keys the agent added: %w",
 			in.Base.Surface.Agent, in.Base.Surface.Name, err)
 	}
 
 	listJSON, err := lc.marshal()
 	if err != nil {
-		return nil, fmt.Errorf("agentcfg: surface %s/%s: marshal list capture: %w",
+		return nil, fmt.Errorf("config file %s/%s: yolo could not save the list entries the agent added: %w",
 			in.Base.Surface.Agent, in.Base.Surface.Name, err)
 	}
 

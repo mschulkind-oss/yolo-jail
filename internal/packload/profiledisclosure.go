@@ -385,11 +385,10 @@ func profileReach(in ProfileDisclosureInput, agent, profile string) ProfileReach
 		if in.Deselect != nil {
 			none += ": " + in.Deselect(agent, profile)
 		}
-		r.Cause = fmt.Sprintf("provider %q names no endpoint, only platform %q, and no "+
-			"selected pack gives {who} a client of that platform (a pack binds a platform by shipping "+
-			"a provider of it, needing a pack that does, or declaring its program's switch or "+
-			"region for it), so nothing this profile configures reaches {whose} own client", r.Provider, platform)
-		r.Unreached = fmt.Sprintf("%s. Select a profile whose provider %s reaches (`-p %s=<name>`), or %s",
+		r.Cause = fmt.Sprintf("provider %q has no address, only the platform %q, and no "+
+			"selected pack can connect {who} to that platform, so this profile changes nothing for {who}",
+			r.Provider, platform)
+		r.Unreached = fmt.Sprintf("%s. Choose a profile that %s can use (`-p %s=<name>`), or %s",
 			causeFor(r.Cause, agent), agent, agent, none)
 	default:
 		r.Route = "on its own client, which the provider re-points nowhere (it names no endpoint)"
@@ -452,11 +451,11 @@ func literalKeyWarning(packs []*Pack, agent, quoted, provider string, own luahoo
 	if v := builtInKeyVar(packs, own, provider); v != "" {
 		reads = v
 	}
-	return fmt.Sprintf("Warning: profile %s gives %s no key: provider %q's key is a literal "+
-		"`%s`, which reached %s only through the model entry yolo no longer writes over a "+
-		"provider an agent has built in, so it reaches no client and %s's own %q client starts "+
-		"with none. Put the key in a variable and name it under `providers.%s.api_key_env_name` "+
-		"(%s reads %s)", quoted, agent, provider, spelling, agent, agent, own.ID, provider, agent, reads)
+	return fmt.Sprintf("Warning: profile %s gives %s no key. Provider %q has its key written into the "+
+		"config as `%s`, and yolo no longer passes a written-in key to %s's built-in %q client. "+
+		"Put the key in an environment variable, then name it: yolo config set "+
+		"providers.%s.api_key_env_name <VARIABLE> (%s reads %s)",
+		quoted, agent, provider, spelling, agent, own.ID, provider, agent, reads)
 }
 
 // AgentBindsPlatform reports whether agent has a client of platform in this launch: some
@@ -528,22 +527,21 @@ func credentialWarning(in ProfileDisclosureInput, agent, profile, provider, carr
 			return ""
 		}
 	}
-	fix := "Deliver one through `env_sources`, which hands it only to agents on this provider"
+	fix := "Supply one with an env_sources entry, which gives it only to agents on this provider"
 	for _, name := range claims {
 		if daemon := in.Scope.WithheldBy(name); daemon != "" {
-			fix = fmt.Sprintf("The %q jail daemon's pointer would carry %s, and this notch does "+
-				"not set it (the \"Not set at this notch\" line says why); or deliver one through "+
-				"`env_sources`", daemon, name)
+			fix = fmt.Sprintf("The %q service would supply %s, but this launch does not start it "+
+				"(the list above says why). You can also supply the key with an env_sources entry", daemon, name)
 			break
 		}
 	}
-	consequence := fmt.Sprintf("so %s starts on a credential it finds itself or on none", agent)
+	consequence := fmt.Sprintf("%s will use a key it finds itself, or none", agent)
 	if carrier != "" {
-		consequence = fmt.Sprintf("so pack %q, which sends %s's requests on with the credential "+
-			"that reaches %s, has none to send them with", carrier, agent, agent)
+		consequence = fmt.Sprintf("Pack %q sends %s's requests on with the credential "+
+			"that reaches %s, so it has none to send them with", carrier, agent, agent)
 	}
-	return fmt.Sprintf("Warning: profile %q delivers %s no credential for provider %q at this "+
-		"notch: none of %s reaches it, %s. %s",
+	return fmt.Sprintf("Warning: profile %q gives %s no key for provider %q in this launch, because "+
+		"none of %s reaches it. %s. %s.",
 		profile, agent, provider, strings.Join(claims, ", "), consequence, fix)
 }
 

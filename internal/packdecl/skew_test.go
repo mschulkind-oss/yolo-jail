@@ -29,7 +29,7 @@ func TestDecodeForUseSkipsAContributionWithAnUnknownField(t *testing.T) {
 	if len(skipped) != 1 {
 		t.Fatalf("want one line for the one skipped contribution, got %q", skipped)
 	}
-	for _, want := range []string{`contributes[0]: skipping the program contribution "pi"`,
+	for _, want := range []string{`contributes[0]: skipping the program entry "pi"`,
 		`unknown field "patches_v9"`, "a newer yolo may read the field (update yolo)", "yolo pack lint"} {
 		if !strings.Contains(skipped[0], want) {
 			t.Errorf("the line must name %q: %s", want, skipped[0])
@@ -68,9 +68,9 @@ func TestDecodeForUseKeepsARestrictionWithoutTheFieldItCannotRead(t *testing.T) 
 	if len(skipped) != 4 {
 		t.Fatalf("one line per contribution with the field, got %q", skipped)
 	}
-	for i, want := range []string{`keeping the blocked-tool contribution "grep" without its unknown field "newer"`,
-		`keeping the intercept contribution "gh"`, "keeping the autonomy contribution",
-		"skipping the env contribution"} {
+	for i, want := range []string{`keeping the blocked-tool entry "grep" without its unknown field "newer"`,
+		`keeping the intercept entry "gh"`, "keeping the autonomy entry",
+		"skipping the env entry"} {
 		if !strings.Contains(skipped[i], want) {
 			t.Errorf("line %d must say %q: %s", i, want, skipped[i])
 		}
@@ -118,8 +118,8 @@ func TestDecodeForUseSkipsWhatANewerYoloReadsAndRefusesWhatNoneDoes(t *testing.T
 	if len(problems) != 0 {
 		t.Errorf("problems: %v", problems)
 	}
-	if len(skipped) != 3 || !strings.Contains(skipped[0], "unknown kind") ||
-		!strings.Contains(skipped[1], "unknown via") || !strings.Contains(skipped[2], "unknown wire_api") {
+	if len(skipped) != 3 || !strings.Contains(skipped[0], "does not know the kind") ||
+		!strings.Contains(skipped[1], "does not know via") || !strings.Contains(skipped[2], "does not know wire_api") {
 		t.Errorf("want the kind, the via and the wire_api skipped, in order: %q", skipped)
 	}
 

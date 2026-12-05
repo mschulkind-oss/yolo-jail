@@ -229,7 +229,7 @@ func TestCheckNamesTheLoaderAProgramLacksAndTheNixLDStep(t *testing.T) {
 	o, floor, _, hand := hostFloorCheckFixture(t, `{}`)
 	floor.GOOS, floor.Root = "linux", floortest.ResolvedTemp(t)
 	out, r := runHostFloorSection(o)
-	for _, want := range []string{"floorcli — no floor entry: the floor runs it on Node's official linux-",
+	for _, want := range []string{"floorcli — no floor entry: yolo host runs it on Node's official linux-",
 		"needs the dynamic loader ", "(a NixOS host without nix-ld, or a musl system)", "programs.nix-ld.enable = true;",
 		"`yolo host` refuses to launch until the floor holds it, or until you leave pack floorpack out of it with `yolo config set host_floor.floorpack false --user`"} {
 		if !strings.Contains(out, want) {

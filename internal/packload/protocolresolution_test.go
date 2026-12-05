@@ -167,10 +167,9 @@ func TestRefusalNamesBothProtocolsAndWhereTheyWereDeclared(t *testing.T) {
 		t.Fatal("a pairing with no common protocol must refuse the launch")
 	}
 	for _, want := range []string{
-		`provider "p" speaks "openai"`,
-		`agent "claude" speaks "anthropic"`,
-		"keys of its `endpoints`",
-		"`protocols` list on the pack that installs claude",
+		`claude cannot use provider "p"`,
+		`the provider accepts "openai", and claude sends "anthropic"`,
+		"Pack \"wire-bridge\" translates \"openai\" to \"anthropic\"",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal must contain %q:\n%v", want, err)

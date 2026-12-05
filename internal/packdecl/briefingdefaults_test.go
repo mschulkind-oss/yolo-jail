@@ -226,21 +226,21 @@ func TestDuplicateContentSourcesAreRefused(t *testing.T) {
 	for _, tc := range []struct{ name, contributes, want, example string }{
 		{"two broadcasts of the convention", `{"kind":"briefing","into":".claude/CLAUDE.md"},
 		  {"kind":"briefing","into":".pi/agent/AGENTS.md"}`,
-			`contributes[1]: a second "briefing" contribution naming every briefing/*.md no other ` +
-				`contribution names (both omit "from") (first at contributes[0])`,
+			`contributes[1]: a second "briefing" entry naming every briefing/*.md no other ` +
+				`entry names (both omit "from") (first at contributes[0])`,
 			`{"kind":"briefing","agents":["claude","pi"]}`},
 		{"one file spelled two ways", `{"kind":"briefing","from":"a.md","agents":["claude"]},
 		  {"kind":"env","vars":{"A":"1"}},
 		  {"kind":"briefing","from":"./a.md","agents":["pi"]}`,
-			`contributes[2]: a second "briefing" contribution naming the source "a.md" (first at contributes[0])`,
+			`contributes[2]: a second "briefing" entry naming the source "a.md" (first at contributes[0])`,
 			`{"kind":"briefing","from":"a.md","agents":["claude","pi"]}`},
 		{"skills omitted and named", `{"kind":"skills","agents":["claude"]},
 		  {"kind":"skills","from":"skills/","agents":["pi"]}`,
-			`contributes[1]: a second "skills" contribution naming the source "skills" (first at contributes[0])`,
+			`contributes[1]: a second "skills" entry naming the source "skills" (first at contributes[0])`,
 			`{"kind":"skills","agents":["claude","pi"]}`},
 		{"a named skills tree", `{"kind":"skills","from":"pi-skills","agents":["claude"]},
 		  {"kind":"skills","from":"pi-skills","agents":["pi"]}`,
-			`contributes[1]: a second "skills" contribution naming the source "pi-skills" (first at contributes[0])`,
+			`contributes[1]: a second "skills" entry naming the source "pi-skills" (first at contributes[0])`,
 			`{"kind":"skills","from":"pi-skills","agents":["claude","pi"]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

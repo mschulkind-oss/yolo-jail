@@ -305,11 +305,11 @@ func addressesWithin(after, before map[string]bool) bool {
 // the address of a provider whose pack pinned it (docs/reference/providers.md PE-D4), with
 // the next step: a provider under another name carries its own address and its own key.
 func PinnedEndpointRefusal(name, pack string) error {
-	return fmt.Errorf("providers.%s.endpoints: refused — %q is a subscription provider and its "+
-		"address is pinned by the %s pack, because the agent sends the subscription's bearer token "+
-		"to whatever address it is given. Drop `endpoints` and `base_url` from your providers.%s "+
-		"entry; to reach another host, declare a provider under another name with its own "+
-		"api_key_env_name", name, name, pack, name)
+	return fmt.Errorf("providers.%s.endpoints: %q is a subscription provider, and the %s pack fixes "+
+		"its address so that your subscription token goes only to that service. Remove the "+
+		"address: yolo config unset providers.%s.endpoints (and providers.%s.base_url). To use "+
+		"another server, add a provider with a new name and its own api_key_env_name.",
+		name, name, pack, name, name)
 }
 
 func canonicalProviderEntry(provider packdecl.ProviderContribution) *jsonx.OrderedMap {
@@ -1248,14 +1248,13 @@ func addressConflict(name string, entry *jsonx.OrderedMap, shipper string) error
 	if !(hasBase && base != nil && hasEnds && ends != nil) {
 		return nil
 	}
-	msg := "composing the providers table produced an entry the config validator refuses:\n" +
-		"  providers." + quoted(name) + ": " + packdecl.ProviderAddressConflictMessage
+	msg := "Your config's providers." + name + ".base_url conflicts with the addresses this provider already has."
 	if shipper != "" {
-		msg += "\n  The endpoints are pack " + shipper + "'s; the base_url shorthand came " +
-			"from your config's providers." + name + ".base_url."
+		msg = "Your config's providers." + name + ".base_url conflicts with the addresses that pack " +
+			shipper + " sets for this provider."
 	}
-	msg += "\n  To re-point one protocol, write the URL under it: " +
-		"providers." + name + ".endpoints.<protocol>.base_url"
+	msg += "\n  To change one protocol's address, set it under that protocol instead:" +
+		"\n  yolo config set providers." + name + ".endpoints.<protocol>.base_url <url>"
 	return errors.New(msg)
 }
 
@@ -1556,14 +1555,13 @@ func ProviderCredentialRefusal(facts []string, held bool) (lines []string, refus
 	}
 	if held {
 		return append([]string{"Warning: " + paths.AllowMissingProvidersEnv +
-			" is set — CONTINUING, with a selected pack's provider credential still missing. " +
-			"Nothing was repaired: the agent's first request against that provider will " +
-			"still fail."}, facts...), false
+			" is set, so yolo is launching without a provider credential that a selected pack needs. " +
+			"The agent's first request to that provider will fail."}, facts...), false
 	}
 	lines = append([]string{
-		"Refusing to launch: a selected pack needs a provider this launch cannot deliver.",
+		"yolo did not start the agent: a selected pack needs a provider credential that this launch does not have.",
 	}, facts...)
-	return append(lines, "  Put the variable in one of the consulted channels, or launch anyway with "+
+	return append(lines, "  Set the variable in one of the places listed above, then launch again. To launch without it, set "+
 		paths.AllowMissingProvidersEnv+"=1."), true
 }
 

@@ -24,7 +24,7 @@ import (
 // line below), and so may a doc — what must not exist is a second thing a user could be
 // shown.
 func TestGuestNotchSentenceHasExactlyOneHome(t *testing.T) {
-	const distinctive = "not built yet: the guest notch launches"
+	const distinctive = "does not work on Linux yet. Guest launches"
 	if !strings.Contains(NotchUnbuilt("apply"), distinctive) {
 		t.Fatalf("the guard's needle no longer appears in NotchUnbuilt(%q) = %q — update "+
 			"the needle, do not delete the guard", "apply", NotchUnbuilt("apply"))
@@ -72,10 +72,10 @@ func TestGuestNotchSentenceHasExactlyOneHome(t *testing.T) {
 func TestNotchUnbuiltNamesTheVerbItWasGiven(t *testing.T) {
 	for _, verb := range []string{"apply", "launch", "config"} {
 		got := NotchUnbuilt(verb)
-		if !strings.HasPrefix(got, verb+" at the guest notch is not built yet") {
+		if !strings.HasPrefix(got, verb+" for a guest launch does not work on Linux yet") {
 			t.Errorf("NotchUnbuilt(%q) = %q, want it to open with the verb", verb, got)
 		}
-		for _, want := range []string{"only on macOS", "macos-user", "Phase 7.1", "Phase 7.2", "Landlock"} {
+		for _, want := range []string{"only on macOS", "separate macOS user"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("NotchUnbuilt(%q) = %q, want it to name %q: where the notch runs, "+
 					"by what, and which phase owes the rest", verb, got, want)

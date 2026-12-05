@@ -44,7 +44,7 @@ func TestAddressedFilesClaimNamesItsAddressAndItsSubdirectory(t *testing.T) {
 			t.Errorf("target %q must name %q", c.Target, want)
 		}
 	}
-	if !strings.Contains(c.Detail, "addressed to pi") {
+	if !strings.Contains(c.Detail, "read-only tree for pi") {
 		t.Errorf("detail %q must say the contribution is addressed", c.Detail)
 	}
 }

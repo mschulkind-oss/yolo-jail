@@ -14,10 +14,10 @@ import (
 // declaration (a selected zai provider whose ZAI_API_KEY nothing delivers), with this notch's
 // name in front. The two literals are the cross-notch contract: change one and the other
 // test says the notches disagree.
-const hostCredentialRefusalBody = `yolo host: Refusing to launch: a selected pack needs a provider this launch cannot deliver.
+const hostCredentialRefusalBody = `yolo host: yolo did not start the agent: a selected pack needs a provider credential that this launch does not have.
   • pack zai requires provider "zai", whose credential variable ZAI_API_KEY is not set in this launch's environment
   consulted for credentials: the environment yolo was launched from
-  Put the variable in one of the consulted channels, or launch anyway with YOLO_ALLOW_MISSING_PROVIDERS=1.
+  Set the variable in one of the places listed above, then launch again. To launch without it, set YOLO_ALLOW_MISSING_PROVIDERS=1.
 `
 
 // The host's refusal is the jail's body, through the real launch: it used to open on the
@@ -43,7 +43,7 @@ func TestHostCredentialRefusalIsTheJailsBody(t *testing.T) {
 		t.Fatalf("the hatch must let the launch proceed: rc=%d reached=%v\n%s", rc, reached, errw)
 	}
 	facts := strings.Join(strings.Split(hostCredentialRefusalBody, "\n")[1:3], "\n")
-	if !strings.Contains(errw, "yolo host: Warning: YOLO_ALLOW_MISSING_PROVIDERS is set — CONTINUING") ||
+	if !strings.Contains(errw, "yolo host: Warning: YOLO_ALLOW_MISSING_PROVIDERS is set, so yolo is launching without a provider credential") ||
 		!strings.Contains(errw, facts) || strings.Contains(errw, "launch anyway with") {
 		t.Errorf("the held notice is not the shared one:\n%s", errw)
 	}

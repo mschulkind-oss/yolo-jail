@@ -406,7 +406,7 @@ func TestAPatchedForkIsInstalledFromTheGoodBuildItsAdvanceLeaves(t *testing.T) {
 	if got, err := cmd.CombinedOutput(); err != nil || string(got) != "node:"+rec.Entry+" --version\n" {
 		t.Fatalf("running the floor's forkcli with no environment: %q %v", got, err)
 	}
-	if out := w.out.String(); !strings.Contains(out, "materialized forkcli from fork build "+rec.Capture+
+	if out := w.out.String(); !strings.Contains(out, "installed forkcli from fork build "+rec.Capture+
 		" (v1.0.0 (11111111) + 2 patches)") {
 		t.Errorf("the install does not say what it put in place:\n%s", out)
 	}
@@ -545,7 +545,7 @@ func TestAUsersFailedEditRemovesThePatchedForksInstalledCopy(t *testing.T) {
 		t.Fatalf("a failed edit: %s %v, want the install to fail", outcome, err)
 	}
 	if !strings.Contains(err.Error(), "reverting the edit brings that build back") ||
-		!strings.Contains(w.out.String(), "is not the build the pack now asks for, so the floor no longer runs it") {
+		!strings.Contains(w.out.String(), "is not the build the pack now asks for, so yolo host no longer runs it") {
 		t.Errorf("err %v\n%s", err, w.out.String())
 	}
 	if _, lerr := os.Lstat(w.floor.Launcher("forkcli")); !os.IsNotExist(lerr) {
@@ -577,7 +577,7 @@ func TestAMovedGoodBuildThatCannotLeaveTheJailHasNoFloorEntry(t *testing.T) {
 	if _, lerr := os.Lstat(w.floor.Launcher("forkcli")); !os.IsNotExist(lerr) {
 		t.Errorf("the floor still runs the copy the good build moved past (%v)", lerr)
 	}
-	if !strings.Contains(w.out.String(), "so the floor no longer runs the installed v1.0.0 (11111111) + 2 patches") {
+	if !strings.Contains(w.out.String(), "so yolo host no longer runs the installed v1.0.0 (11111111) + 2 patches") {
 		t.Errorf("the removal is not said:\n%s", w.out.String())
 	}
 }
@@ -597,7 +597,7 @@ func TestTheFloorsCopyOfAPatchedBuildIsCheckedWholeAfterItEnds(t *testing.T) {
 		}
 	}
 	_, _, err := w.floor.Ensure(context.Background(), p)
-	if err == nil || !strings.Contains(err.Error(), "left the capture store while it was copied") {
+	if err == nil || !strings.Contains(err.Error(), "while yolo was copying it") {
 		t.Fatalf("Ensure over a reaped entry = %v, want the install refused\n%s", err, w.out.String())
 	}
 	if _, lerr := os.Lstat(w.floor.Launcher("forkcli")); !os.IsNotExist(lerr) {
@@ -639,7 +639,7 @@ func TestAPatchedForkWithNoFloorEntryNamesWhereItRuns(t *testing.T) {
 	p := patchedProgram()
 	st, _, err := w.floor.Ensure(context.Background(), p)
 	if !errors.Is(err, ErrNoEntry) || !strings.Contains(st.Reason, "and this machine is freebsd/") ||
-		!strings.Contains(st.Reason, "run it in a jail instead (`yolo -- forkcli`)") {
+		!strings.Contains(st.Reason, "Run it in a jail instead (`yolo -- forkcli`)") {
 		t.Errorf("on freebsd: %s (%s), %v", st.Disposition, st.Reason, err)
 	}
 	w.floor.GOOS = "linux"
@@ -719,7 +719,7 @@ func TestAMacFloorWhoseBuildActCannotRunNamesItsStepForAPatchedFork(t *testing.T
 	pf.advance = func(*patchedFake) { t.Error("a Mac floor with no build act ran the advance") }
 	st, _, err = w.floor.Ensure(context.Background(), p)
 	if !errors.Is(err, ErrNoEntry) || !strings.Contains(st.Reason, "it is built from source by fork pack forkpack, "+
-		"which on a Mac the floor builds as the macos-user sandbox account, and this floor runs no such build") {
+		"which on a Mac yolo host builds in a separate sandboxed macOS account, and this yolo host does not run that build") {
 		t.Errorf("a Mac floor with no build act: %s (%s), %v", st.Disposition, st.Reason, err)
 	}
 }
@@ -863,7 +863,7 @@ func TestAGoneGoodBuildsLineNamesWhatBuildsItAgain(t *testing.T) {
 				!strings.Contains(out, tc.want) {
 				t.Errorf("the kept line does not name what builds it again (%q):\n%s", tc.want, out)
 			}
-			if strings.Contains(out, "installing forkcli into yolo's floor (") {
+			if strings.Contains(out, "installing forkcli for yolo host (") {
 				t.Errorf("an install of a build that is not in the store was started:\n%s", out)
 			}
 		})

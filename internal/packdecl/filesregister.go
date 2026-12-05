@@ -73,7 +73,7 @@ func filesSlotProblems(label string, c Contribution) []string {
 			problems = append(problems, fmt.Sprintf(
 				"%s: %q is a files SLOT's field ({\"kind\":\"files\",\"agent\":\"<agent>\","+
 					"\"into\":\"<dir>\"}) — it describes the trees other packs land there, so "+
-					"a contribution that is not a slot has nothing for it to describe", label, f.name))
+					"an entry that is not a slot has nothing for it to describe", label, f.name))
 		}
 	}
 	if !slot {
@@ -87,8 +87,8 @@ func filesRegisterAndExpectsProblems(label string, r *FilesRegister, expects []s
 	if r != nil {
 		for _, f := range []struct{ name, val string }{{"surface", r.Surface}, {"path", r.Path}} {
 			if f.val == "" {
-				problems = append(problems, fmt.Sprintf("%s.register: needs %q — the surface and "+
-					"the array pointer are where each landed tree is listed", label, f.name))
+				problems = append(problems, fmt.Sprintf("%s.register: needs %q — the config file and "+
+					"the array path are where each landed tree is listed", label, f.name))
 			}
 		}
 		if r.Path != "" {
@@ -104,8 +104,7 @@ func filesRegisterAndExpectsProblems(label string, r *FilesRegister, expects []s
 			for _, tok := range registerToken.FindAllString(r.Entry, -1) {
 				if tok != TokenLanding {
 					problems = append(problems, fmt.Sprintf("%s.register.entry %q: unknown token "+
-						"%s — %s is the only one, and an unknown token would reach the agent's "+
-						"settings verbatim", label, r.Entry, tok, TokenLanding))
+						"%s. %s is the only token allowed here.", label, r.Entry, tok, TokenLanding))
 				}
 			}
 		}

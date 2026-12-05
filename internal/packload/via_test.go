@@ -120,8 +120,8 @@ func TestResolveViasAddsTheNamedServicePack(t *testing.T) {
 func TestResolveViasRefusesAPackYoloDoesNotShip(t *testing.T) {
 	_, _, err := ResolveVias([]*Pack{binPack("pi-pack", "pi"), viaProfilePack(t, "stranger")},
 		map[string]string{"pi": "pz"}, nil, needsUniverse())
-	if err == nil || !strings.Contains(err.Error(), "not an embedded official pack") {
-		t.Errorf("err = %v, want the WB-D9 refusal", err)
+	if err == nil || !strings.Contains(err.Error(), "yolo does not ship a pack by that name") {
+		t.Errorf("err = %v, want the refusal for an unshipped pack", err)
 	}
 }
 

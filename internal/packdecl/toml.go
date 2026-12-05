@@ -336,7 +336,7 @@ func normalizeGrouped(root map[string]any, doc *configdoc.Document, mode manifes
 				fields, ok := item.(map[string]any)
 				if !ok {
 					loc := locationFor(doc, []configdoc.Step{{Key: key}, {Index: i, IsIndex: true}}, fmt.Sprintf("%s[%d]", key, i))
-					problems = append(problems, formatManifestLocation(loc, "contribution entry must be a table"))
+					problems = append(problems, formatManifestLocation(loc, "entry entry must be a table"))
 					continue
 				}
 				loc := locationFor(doc, []configdoc.Step{{Key: key}, {Index: i, IsIndex: true}}, fmt.Sprintf("%s[%d]", key, i))
@@ -680,7 +680,7 @@ func defaultSurfaceCodecs(value any, doc *configdoc.Document, basePath []configd
 		}
 		loc := locationFor(doc, rowPath, fmt.Sprintf("%s[%d]", key, i))
 		if !ok {
-			return fmt.Errorf("%s", formatManifestLocation(loc, fmt.Sprintf("cannot infer config codec from path %q; set codec explicitly (supported surface formats include json/jsonc, toml, yaml/yml)", path)))
+			return fmt.Errorf("%s", formatManifestLocation(loc, fmt.Sprintf("cannot infer config codec from path %q; set codec explicitly (supported formats include json/jsonc, toml, yaml/yml)", path)))
 		}
 		row["codec"] = codec
 	}
@@ -757,9 +757,9 @@ func validateBuiltInProviderPlansTOML(fields map[string]any) error {
 			continue
 		}
 		if value == "off" {
-			return fmt.Errorf("built_in_providers.plans.%s: the %q / null plan has been removed (OQ-PR3) — "+
-				"list %q in built_in_providers.unserved when the program has no provider of its own for that plan, "+
-				"or map it to a concrete { provider = \"...\" } table", name, "off", name)
+			return fmt.Errorf("built_in_providers.plans.%s: the %q / null plan is no longer accepted. "+
+				"List %q in built_in_providers.unserved when the program has no provider of its own for that plan, "+
+				"or map it to a { provider = \"...\" } table", name, "off", name)
 		}
 		return fmt.Errorf("built_in_providers.plans.%s must be a { provider = \"...\" } table (list %q in built_in_providers.unserved when the program has none for that plan)", name, name)
 	}
@@ -788,7 +788,7 @@ func normalizeProgramDefaults(fields map[string]any) error {
 	}
 	if fields["via"] == ViaBrew {
 		if hasInstall {
-			return fmt.Errorf("install is not available on a via = \"brew\" program — formula is the one spelling (PT-D11)")
+			return fmt.Errorf("install is not available on a via = \"brew\" program — set formula instead")
 		}
 		return nil
 	}

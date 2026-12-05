@@ -24,7 +24,7 @@ import (
 // dropped here: the strict decode the migration proves against refuses it, naming what replaces it.
 func EncodeLoopholeTOMLLines(tree *jsonx.OrderedMap) ([]TOMLLine, error) {
 	if tree == nil {
-		return nil, fmt.Errorf("packdecl: cannot encode a nil loophole manifest")
+		return nil, fmt.Errorf("yolo cannot encode a missing loophole manifest. This is a yolo bug: report it with the output of `yolo --version`")
 	}
 	return encodeLoopholeTable(tree, nil, nil)
 }

@@ -142,7 +142,7 @@ func TestLaunchSelectionIsRefusedWhereNoLaunchCouldHandIt(t *testing.T) {
 		}), `which no "flags" entry hands`},
 		{"a surface that is the selection's own", with(func(ls *LaunchSelection) {
 			ls.Surfaces = map[string]string{".x/config.toml": "X_CONFIG"}
-		}), "the selection's own surface"},
+		}), "the \"surface\" file itself"},
 		{"an escaping surface", with(func(ls *LaunchSelection) { ls.Surfaces = map[string]string{"../x.json": "X"} }),
 			"leaves the home"},
 		{"a surface in a bad variable", with(func(ls *LaunchSelection) {

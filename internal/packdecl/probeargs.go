@@ -106,8 +106,7 @@ func tempCachesProblems(label string, c Contribution) []string {
 		case name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") ||
 			strings.TrimSpace(name) != name:
 			problems = append(problems, fmt.Sprintf("%s: %q must be one bare directory name "+
-				"(e.g. \"jiti\") — the launcher links <tmpdir>/<name> to a per-workspace cache, "+
-				"so a path would link somewhere the program never looks", entry, name))
+				"(e.g. \"jiti\"), not a path.", entry, name))
 		case seen[name]:
 			problems = append(problems, fmt.Sprintf("%s: %q is listed twice", entry, name))
 		}

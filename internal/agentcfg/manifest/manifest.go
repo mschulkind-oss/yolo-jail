@@ -264,12 +264,12 @@ type ListCondition struct {
 func NewListCondition(surface, path, member, matches string) (*ListCondition, error) {
 	agent, name, ok := strings.Cut(surface, "/")
 	if !ok || agent == "" || name == "" || strings.Contains(name, "/") {
-		return nil, fmt.Errorf("\"surface\" must be an \"agent/name\" surface identity, not %q", surface)
+		return nil, fmt.Errorf("\"surface\" must look like \"agent/name\" (for example claude/settings), not %q", surface)
 	}
 	if tokens, err := jsonptr.Parse(path); err != nil {
 		return nil, fmt.Errorf("\"path\": %v", err)
 	} else if len(tokens) == 0 {
-		return nil, fmt.Errorf("\"path\" must name an array inside the surface, not the whole document")
+		return nil, fmt.Errorf("\"path\" must name a list inside the config file, not the whole file")
 	}
 	if matches == "" {
 		return nil, fmt.Errorf("missing \"matches\"")
@@ -447,11 +447,11 @@ func New(surfaces ...Surface) (*Manifest, error) {
 	}
 	for i, s := range surfaces {
 		if err := s.validate(); err != nil {
-			return nil, fmt.Errorf("manifest: surface[%d] (%s): %w", i, s.Key(), err)
+			return nil, fmt.Errorf("config file entry %d (%s): %w", i, s.Key(), err)
 		}
 		key := s.Key()
 		if _, dup := m.byKey[key]; dup {
-			return nil, fmt.Errorf("manifest: duplicate surface key %q", key)
+			return nil, fmt.Errorf("two config files are both named %q", key)
 		}
 		m.byKey[key] = len(m.surfaces)
 		m.surfaces = append(m.surfaces, s)
@@ -462,19 +462,19 @@ func New(surfaces ...Surface) (*Manifest, error) {
 // validate enforces the per-surface invariants (§3.3 codec, §2 user-scope path).
 func (s Surface) validate() error {
 	if strings.TrimSpace(s.Agent) == "" {
-		return fmt.Errorf("empty Agent")
+		return fmt.Errorf("the agent is empty")
 	}
 	if strings.TrimSpace(s.Name) == "" {
-		return fmt.Errorf("empty Name")
+		return fmt.Errorf("the name is empty")
 	}
 	if strings.TrimSpace(s.Path) == "" {
-		return fmt.Errorf("empty Path")
+		return fmt.Errorf("the path is empty")
 	}
 	if s.Codec == "" {
-		return fmt.Errorf("empty Codec (want one of %s)", strings.Join(CodecNames(), ", "))
+		return fmt.Errorf("the format is empty (use one of %s)", strings.Join(CodecNames(), ", "))
 	}
 	if _, ok := knownCodecs[s.Codec]; !ok {
-		return fmt.Errorf("unknown Codec %q (want one of %s)", s.Codec, strings.Join(CodecNames(), ", "))
+		return fmt.Errorf("unknown format %q (use one of %s)", s.Codec, strings.Join(CodecNames(), ", "))
 	}
 	return nil
 }

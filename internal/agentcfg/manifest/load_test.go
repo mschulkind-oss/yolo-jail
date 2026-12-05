@@ -207,7 +207,7 @@ func TestDecodeSurfacesWithAgent(t *testing.T) {
 			t.Fatal("expected disagreement refusal, got none")
 		}
 		got := probs[0]
-		if !strings.Contains(got, `"claude"`) || !strings.Contains(got, `"pi"`) || !strings.Contains(got, "SC-D3") {
+		if !strings.Contains(got, `"claude"`) || !strings.Contains(got, `"pi"`) {
 			t.Fatalf("unexpected problem wording: %q", got)
 		}
 	})

@@ -35,7 +35,7 @@ func (e *UnknownGrantError) Error() string {
 		quoted[i] = fmt.Sprintf("%q", u)
 	}
 	if len(e.Known) == 0 {
-		return fmt.Sprintf("--with-credentials names %s, and no provider is composed at this notch: no "+
+		return fmt.Sprintf("--with-credentials names %s, and no provider is configured for this launch: no "+
 			"selected pack ships one and %s declares none under `providers`",
 			strings.Join(quoted, ", "), paths.UserConfigDisplayPath())
 	}

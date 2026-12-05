@@ -111,17 +111,15 @@ func resolveRelativeRepo(raw, rel, query, dir string) (string, error) {
 	top := gitTopLevel(real)
 	if top == "" {
 		return "", fmt.Errorf("pack address %q is relative to the pack's directory, and %s is in no git repository\n\n"+
-			"A relative locator may name only the repository the pack lives in, or one inside it, so with no "+
-			"repository it names nothing. Put the pack in its repository, or write the repository's absolute "+
+			"Put the pack in its repository, or write the repository's absolute "+
 			"address:\n\n  git+file:///abs/path/to/repo?%s", raw, real, query)
 	}
 	target := filepath.Join(real, filepath.FromSlash(rel))
 	if !within(target, top) {
 		return "", fmt.Errorf("pack address %q climbs to %s, above the git repository the pack lives in\n\n"+
-			"A relative locator is bounded by %s (the pack's own repository, what `git -C %s rev-parse "+
-			"--show-toplevel` names), so a pack copied elsewhere never reaches what sits above it. Name that "+
+			"A relative address can reach only the pack's own repository (%s). Name that "+
 			"repository, or write the other repository's absolute address:\n\n  %s\n  git+file://%s?%s",
-			raw, target, top, real, relativeTo(raw, real, top), target, query)
+			raw, target, top, relativeTo(raw, real, top), target, query)
 	}
 	resolved, err := filepath.EvalSymlinks(target)
 	if err != nil {
@@ -130,7 +128,7 @@ func resolveRelativeRepo(raw, rel, query, dir string) (string, error) {
 	}
 	if !within(resolved, top) {
 		return "", fmt.Errorf("pack address %q names %s, a link to %s above the git repository %s the pack lives in "+
-			"— a relative locator is bounded by that repository; write the repository's absolute address "+
+			". A relative address can reach only the pack's own repository. Write the repository's absolute address "+
 			"(git+file://%s?%s)", raw, target, resolved, top, resolved, query)
 	}
 	if !hasGitDir(resolved) {

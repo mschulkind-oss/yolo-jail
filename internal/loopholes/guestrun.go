@@ -121,8 +121,8 @@ func macosUserGuestDecline(s JailDaemonSpec) string {
 		return "it publishes its endpoint file at " + paths.JailHostServicesDir + "/" + s.Endpoint +
 			", a container path the sandbox has no counterpart of; " + ContainerRuntimeRunsIt
 	case isDoorway(s):
-		return "its doorway opens outside the sandbox on this backend instead, as a listener " +
-			"the launch owns on the Mac's loopback, which the agent shares (host-notch-services.md HS-D15)"
+		return "its connection opens outside the sandbox on this backend instead, as a listener " +
+			"the launch owns on the Mac's loopback, which the agent shares"
 	case runsLinuxModuleProgram(s):
 		return "its program is a Linux executable and the sandbox runs macOS programs: a script " +
 			"or a macOS build the pack ships at that path runs here, and " + ContainerRuntimeRunsIt

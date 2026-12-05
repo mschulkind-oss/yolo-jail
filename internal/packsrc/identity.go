@@ -96,9 +96,9 @@ func LoadIdentityIndex(path string) (*IdentityIndex, error) {
 	}
 	var idx IdentityIndex
 	if err := json.Unmarshal(data, &idx); err != nil {
-		return nil, fmt.Errorf("%s: %w. That file only records which handle each pack's pins and records are "+
-			"kept under, so removing it is safe: `rm %s`. The next launch writes it again from the pins "+
-			"themselves, and only a pack renamed or moved since the last launch then fetches and checks again once",
+		return nil, fmt.Errorf("%s: yolo could not read this file (%w). It only records which name each pack's pins are "+
+			"saved under, so it is safe to delete: `rm %s`. The next launch writes it again. A pack renamed or "+
+			"moved since the last launch is then downloaded and checked once more",
 			path, err, shquote.Quote(path))
 	}
 	if idx.Schema > IdentityIndexSchema {

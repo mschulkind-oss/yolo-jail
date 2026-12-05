@@ -135,7 +135,7 @@ func TestAFailedProbeRunsTheHeldCopyWithoutFetching(t *testing.T) {
 	if o.Err != nil || o.FetchErr == nil || o.Commit != c1 || o.Fetched {
 		t.Fatalf("unreachable remote: %+v, want the held %s with the probe error kept", o, c1)
 	}
-	if !strings.Contains(o.Warning(), "using the cached "+c1[:8]) {
+	if !strings.Contains(o.Warning(), "copy it already has ("+c1[:8]) {
 		t.Errorf("Warning() = %q, want it to name the cached commit", o.Warning())
 	}
 	if got := ran("fetch"); got != 0 {

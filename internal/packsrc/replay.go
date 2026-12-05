@@ -276,11 +276,11 @@ func (s *Store) WalkSeries(repo, subdir string, series *Series, list []ListEntry
 	defer unlock()
 	b := budget{ctx: ctx, d: timeout}
 	if !mirrorExists(mirror) {
-		res.Err = fmt.Errorf("this machine holds no copy of %s to replay the series in — a check fetches it", repo)
+		res.Err = fmt.Errorf("yolo has not downloaded %s yet. Run `yolo pack update`, or start the jail, to download it", repo)
 		return res
 	}
 	if patchBranchMirror != "" && !mirrorExists(patchBranchMirror) {
-		res.Err = fmt.Errorf("this machine holds no copy of the patch branch %s to merge — a check fetches it", series.PatchBranch.Source)
+		res.Err = fmt.Errorf("yolo has not downloaded the patch branch %s yet. Run `yolo pack update`, or start the jail, to download it", series.PatchBranch.Source)
 		return res
 	}
 
@@ -667,7 +667,7 @@ func (sc *scratch) gitRun(dir string, env []string, stdin io.Reader, args ...str
 			code = exit.ExitCode()
 		}
 		said := strings.TrimSpace(strings.TrimSpace(stderr.String()) + "\n" + strings.TrimSpace(stdout.String()))
-		return stdout.String(), code, fmt.Errorf("git %s: %w\n%s", gitLabel(args), err, said)
+		return stdout.String(), code, failedGit(args, err, said)
 	}
 	return stdout.String(), 0, nil
 }

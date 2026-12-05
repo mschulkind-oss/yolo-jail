@@ -69,7 +69,7 @@ func TestProfileValidation(t *testing.T) {
 	  {"kind":"profile","name":"dev","requires_provider":"p"}]}`))
 	joined := strings.Join(probs, "; ")
 	if len(probs) != 2 || !strings.Contains(joined, `requires_provider`) ||
-		!strings.Contains(joined, `[[profile]] table with name = "dev" and provider = "p"`) {
+		!strings.Contains(joined, `name = "dev" and provider = "p"`) {
 		t.Errorf("the old field name must be refused with the migration, got %v", probs)
 	}
 
@@ -77,7 +77,7 @@ func TestProfileValidation(t *testing.T) {
 	// owns the body now.
 	_, probs = Decode([]byte(`{"name":"acme","contributes":[
 	  {"kind":"profile","name":"dev","provider":"p","launch":[{"bin":"claude","flags":["--x"]}]}]}`))
-	if len(probs) != 1 || !strings.Contains(probs[0], `kind "launch"`) {
+	if len(probs) != 1 || !strings.Contains(probs[0], `no longer takes "launch"`) {
 		t.Errorf("a profile launch body must be refused with its new kind, got %v", probs)
 	}
 	_, probs = Decode([]byte(`{"name":"acme","contributes":[

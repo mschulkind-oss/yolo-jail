@@ -516,8 +516,8 @@ exec git "$@"
 			}
 			w := o.Warning()
 			t.Logf("Warning() = %s", w)
-			for _, want := range []string{"pack p:", "could not refresh main", "refs/heads/main", tc.cause,
-				"using the cached " + c1[:8]} {
+			for _, want := range []string{"pack p:", "could not update main", "refs/heads/main", tc.cause,
+				"copy it already has (" + c1[:8]} {
 				if !strings.Contains(w, want) {
 					t.Errorf("Warning() = %q, want it to contain %q", w, want)
 				}
@@ -757,7 +757,7 @@ func TestRefreshNamesTheFetchOfAPinnedCommitTheRemoteLacks(t *testing.T) {
 	}
 	a := mustParse(t, f.source(typo))
 	pinnedFetchFailures.Delete(f.store.decidedKey(a))
-	if _, err := f.store.Resolve(a, "q"); err == nil || !strings.Contains(err.Error(), "not found on the remote") {
+	if _, err := f.store.Resolve(a, "q"); err == nil || !strings.Contains(err.Error(), "has no branch, tag or commit named") {
 		t.Errorf("a later process's Resolve error = %v, want the remote's lack of it", err)
 	}
 }
@@ -1115,13 +1115,13 @@ func TestResolutionErrorsSayWhatRepairsThem(t *testing.T) {
 	}
 	// A typo'd ref after a SUCCESSFUL fetch: not the launch's to repair.
 	o := f.refresh(t, false, RefreshPack{Name: "q", Source: f.source("mian")})[0]
-	if o.Err == nil || errors.Is(o.Err, ErrNotFetched) || !strings.Contains(o.Err.Error(), "not found on the remote") {
-		t.Errorf("typo ref after a good fetch: %v, want a plain 'not found on the remote'", o.Err)
+	if o.Err == nil || errors.Is(o.Err, ErrNotFetched) || !strings.Contains(o.Err.Error(), "has no branch, tag or commit named") {
+		t.Errorf("typo ref after a good fetch: %v, want a plain has-no-branch-tag-or-commit refusal", o.Err)
 	}
 	// A later process reads the same, from the stamp the fetch wrote for that ref.
 	fetchFailures.Delete(f.store.failureKey(a.Repo))
 	if _, err := f.store.Resolve(mustParse(t, f.source("mian")), "q"); err == nil ||
-		errors.Is(err, ErrNotFetched) || !strings.Contains(err.Error(), "not found on the remote") {
+		errors.Is(err, ErrNotFetched) || !strings.Contains(err.Error(), "has no branch, tag or commit named") {
 		t.Errorf("typo ref in a later process: %v", err)
 	}
 

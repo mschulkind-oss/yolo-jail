@@ -185,8 +185,8 @@ func named(ref PackReference, scope handleScope, table, marked, bare bool, names
 		return ref, nil
 	case scopeSource:
 		if namespace != "" {
-			return PackReference{}, fmt.Errorf("%s.namespace: a pack of source %q is in that source's namespace, its key "+
-				"(PN-D11); to change it, rename the key under [pack_sources] and in every handle that uses it, "+
+			return PackReference{}, fmt.Errorf("%s.namespace: a pack from source %q always uses the source's name as its prefix. Remove namespace. "+
+				"To change the prefix, rename the source under [pack_sources] and in every entry that uses it, "+
 				"then run `yolo check`", origin, scope.source.Name)
 		}
 		if bare || scope.source.Bare {

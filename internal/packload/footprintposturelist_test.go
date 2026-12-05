@@ -42,13 +42,13 @@ func TestFootprintNamesAPostureListUnderItsPosture(t *testing.T) {
 	if len(autonomy) != 1 {
 		t.Fatalf("autonomy claims = %v, want one", autonomy)
 	}
-	want := `guarded appends 1 entry: "npm:@czottmann/pi-automode@1.17.0" to pi/settings#/packages`
+	want := `Guarded mode adds 1 entry: "npm:@czottmann/pi-automode@1.17.0" to pi/settings#/packages`
 	if !strings.Contains(autonomy[0], want) {
 		t.Errorf("the autonomy claim does not name the guarded posture's list:\n got %q\nwant it to contain %q",
 			autonomy[0], want)
 	}
 	// An empty add says so, rather than claiming an append that does not happen.
-	if !strings.Contains(autonomy[0], "autonomous appends nothing (empty `add`, a no-op) to pi/settings#/packages") {
+	if !strings.Contains(autonomy[0], "Autonomous mode adds nothing (empty `add`, a no-op) to pi/settings#/packages") {
 		t.Errorf("the empty autonomous list is not described as a no-op: %q", autonomy[0])
 	}
 }
@@ -82,7 +82,7 @@ func TestFootprintNamesAPostureOverlayUnderItsPosture(t *testing.T) {
 	if len(autonomy) != 1 {
 		t.Fatalf("autonomy claims = %v, want one", autonomy)
 	}
-	if want := "guarded contributes keys to pi/settings (owner still wins)"; !strings.Contains(autonomy[0], want) {
+	if want := "Guarded mode adds keys to pi/settings (the defining pack's values win a conflict)"; !strings.Contains(autonomy[0], want) {
 		t.Errorf("the autonomy claim does not name the guarded posture's overlay:\n got %q\nwant it to contain %q",
 			autonomy[0], want)
 	}

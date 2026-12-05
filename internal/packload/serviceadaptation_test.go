@@ -148,7 +148,7 @@ func TestAnUnselectedServiceAdaptationIsNoRemedyWhereNoServiceRuns(t *testing.T)
 	_, err = AgentEnv(packs, providers, map[string]string{"claude": "sel"}, "claude", "sel", lookup,
 		WithResolvedProfiles(resolved))
 	if err == nil || errors.As(err, &unserved) ||
-		!strings.Contains(err.Error(), "Pack \"wire-bridge\" adapts \"openai\" → \"anthropic\". Add it to `packs`") {
+		!strings.Contains(err.Error(), "Pack \"wire-bridge\" translates \"openai\" to \"anthropic\". Add it and this pairing works: `yolo pack add wire-bridge`") {
 		t.Errorf("a notch that runs its packs' services still names the pack to add (outcome 3): %v", err)
 	}
 }

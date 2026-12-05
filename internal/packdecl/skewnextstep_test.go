@@ -20,7 +20,7 @@ func TestSkewSkipNotesSayUpdateYolo(t *testing.T) {
 		unknownKindNote(0, Kind("kind-from-a-newer-yolo")),
 		unknownViaSkip(0, Contribution{Kind: KindProgram, Via: "via-from-a-newer-yolo", Bin: "x"}),
 	} {
-		if !strings.HasSuffix(note, ": update yolo)") {
+		if !strings.Contains(note, "Update yolo") {
 			t.Errorf("the skip note names no next step: %s", note)
 		}
 	}

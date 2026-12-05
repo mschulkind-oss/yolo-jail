@@ -51,7 +51,7 @@ func yamlPlain(value any) (any, error) {
 		for key, child := range v {
 			name, ok := key.(string)
 			if !ok {
-				return nil, fmt.Errorf("YAML mapping key %T is not a string", key)
+				return nil, fmt.Errorf("a YAML key is %s, but keys must be text", plainKind(key))
 			}
 			plain, err := yamlPlain(child)
 			if err != nil {
@@ -71,6 +71,6 @@ func yamlPlain(value any) (any, error) {
 		}
 		return out, nil
 	default:
-		return nil, fmt.Errorf("unsupported YAML value %T", value)
+		return nil, fmt.Errorf("yolo cannot use this YAML value (%s)", plainKind(value))
 	}
 }

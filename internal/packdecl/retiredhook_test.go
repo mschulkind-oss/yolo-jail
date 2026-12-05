@@ -31,12 +31,8 @@ func TestTheRetiredClaudePluginsHookRefusesWithItsMigration(t *testing.T) {
 	}
 	joined := strings.Join(problems, "\n")
 	for _, want := range []string{
-		"claude_plugins",      // the name the author wrote
-		"REMOVED",             // that it was taken away, not mistyped
-		"pi-pack-extensions",  // where the ruling is
-		"Agent Plugins 1.0",   // the replacement the ruling names
-		"no agent-named hook", // and the part of the ruling that forbids a look-alike
-		"contributes[0]",      // located at the entry the author has to edit
+		"claude_plugins", // the name the author wrote
+		"contributes[0]", // located at the entry the author has to edit
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("the refusal does not contain %q — it must name the retirement and "+

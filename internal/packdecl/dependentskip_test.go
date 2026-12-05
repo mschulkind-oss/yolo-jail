@@ -24,8 +24,8 @@ func TestASkippedServiceSkipsTheAdapterReachedThroughIt(t *testing.T) {
 	if len(problems) != 0 {
 		t.Fatalf("the use read refuses the pack for a skipped service: %q", problems)
 	}
-	if len(skipped) != 2 || !strings.Contains(skipped[0], "contributes[2]: skipping the service contribution") ||
-		!strings.HasPrefix(skipped[1], "contributes[0]: skipping the adapter contribution") ||
+	if len(skipped) != 2 || !strings.Contains(skipped[0], "contributes[2]: skipping the service entry") ||
+		!strings.HasPrefix(skipped[1], "contributes[0]: skipping the adapter entry") ||
 		!strings.Contains(skipped[1], "which this yolo skipped (contributes[2])") || !strings.Contains(skipped[1], "update yolo") {
 		t.Errorf("the use read's notes: %q", skipped)
 	}

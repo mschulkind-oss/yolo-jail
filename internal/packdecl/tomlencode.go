@@ -97,7 +97,7 @@ func EncodeTOMLWith(m *Manifest, opts EncodeOptions) ([]byte, error) {
 // from legacy JSON gets the legacy replacing semantics written where they matter.
 func EncodeTOMLLines(m *Manifest, opts EncodeOptions) ([]TOMLLine, error) {
 	if m == nil {
-		return nil, fmt.Errorf("packdecl: cannot encode a nil manifest")
+		return nil, fmt.Errorf("yolo cannot encode a missing manifest. This is a yolo bug: report it with the output of `yolo --version`")
 	}
 	tree, meta, err := manifestTree(m)
 	if err != nil {
@@ -110,7 +110,7 @@ func EncodeTOMLLines(m *Manifest, opts EncodeOptions) ([]TOMLLine, error) {
 // with its authored key order) as grouped TOML lines. Each line's Source is a path into tree.
 func EncodeLegacyTOMLLines(tree *jsonx.OrderedMap, opts EncodeOptions) ([]TOMLLine, error) {
 	if tree == nil {
-		return nil, fmt.Errorf("packdecl: cannot encode a nil manifest document")
+		return nil, fmt.Errorf("yolo cannot encode a missing manifest document. This is a yolo bug: report it with the output of `yolo --version`")
 	}
 	return encodeGroupedLines(tree, nil, opts)
 }
@@ -482,7 +482,7 @@ func encodeProgramFields(label string, fields *jsonx.OrderedMap, sources map[str
 				if value, _ := plans.Get(name); value == nil {
 					return &UnrepresentableError{
 						Path:   label + ".built_in_providers.plans." + name,
-						Reason: "null plans are removed (OQ-PR3); move to built_in_providers.unserved",
+						Reason: "null plans are no longer accepted; move to built_in_providers.unserved",
 					}
 				}
 			}

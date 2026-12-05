@@ -637,7 +637,7 @@ func (f *Floor) installedLoaderReason(bin string) string {
 		return ""
 	}
 	if why := f.programLoaderProblem(rec.Exec[0]); why != "" {
-		return "its copy in yolo's floor (" + rec.Version + ") " + why
+		return "yolo's installed copy (" + rec.Version + ") " + why
 	}
 	return ""
 }
@@ -648,7 +648,7 @@ func (f *Floor) installedLoaderReason(bin string) string {
 func (f *Floor) recipeNoEntryReason(p Program) string {
 	in := p.Install
 	if f.Include != nil && !f.Include(p.Pack) {
-		return "the user config's `host_floor` leaves pack " + p.Pack + " out of the floor"
+		return "the user config's `host_floor` leaves pack " + p.Pack + " out of yolo host"
 	}
 	if f.Outranked != nil {
 		if why := f.Outranked(p); why != "" {
@@ -656,7 +656,7 @@ func (f *Floor) recipeNoEntryReason(p Program) string {
 		}
 	}
 	if !packdecl.ValidBinName(in.Bin) {
-		return fmt.Sprintf("%q is not a program name the floor can file", in.Bin)
+		return fmt.Sprintf("%q is not a program name yolo host can install", in.Bin)
 	}
 	if why := in.UnpublishedReason(f.GOOS, f.GOARCH); why != "" {
 		return "its vendor publishes no build here: " + why
@@ -665,7 +665,7 @@ func (f *Floor) recipeNoEntryReason(p Program) string {
 	case "npm":
 		if _, ok := nodePlatform(f.GOOS, f.GOARCH); !ok {
 			return "Node publishes no official build for " + f.GOOS + "/" + f.GOARCH +
-				", so the floor has no interpreter to run it on"
+				", so yolo host has no Node to run it on"
 		}
 		// THE INTERPRETER'S LOADER, before any download (HP-D15): Node's official Linux build
 		// cannot start without it, so a machine that lacks it gets no floor entry and a refusal that
@@ -681,13 +681,13 @@ func (f *Floor) recipeNoEntryReason(p Program) string {
 			// floor that was given that act's predicate. One given none has no capture to run: a capture
 			// jail's runtime stands in for nothing here, its entry being a Linux one no Mac runs.
 			if f.CaptureActUnavailable == nil {
-				return "an installer agent on a Mac comes from the macos-user capture act, which this floor " +
-					"runs none of"
+				return "an installer agent on a Mac comes from the macos-user capture act, which this yolo host " +
+					"does not run"
 			}
 			return ""
 		}
 		return "an installer agent comes from a `yolo capture`, which runs in a Linux jail or, on a Mac, " +
-			"as the macos-user sandbox account, and this machine is " + f.GOOS + "/" + f.GOARCH
+			"in a separate sandboxed macOS account, and this machine is " + f.GOOS + "/" + f.GOARCH
 	case packdecl.InstallKindSource:
 		if in.IsPackTree() {
 			// A PACK-TREE program (packtree.go): no fork pin and no fork build — its own arm.
@@ -708,14 +708,14 @@ func (f *Floor) recipeNoEntryReason(p Program) string {
 			// run HERE is the build's question (cannotBuild, and advanceBlocked for a patched fork),
 			// asked where the store holds no build, so only a floor given none is refused now.
 			if f.BuildActUnavailable == nil {
-				return "it is built from source by fork pack " + in.ForkedBy + ", which on a Mac the floor " +
-					"builds as the macos-user sandbox account, and this floor runs no such build"
+				return "it is built from source by fork pack " + in.ForkedBy + ", which on a Mac yolo host " +
+					"builds in a separate sandboxed macOS account, and this yolo host does not run that build"
 			}
 		default:
 			// The next step is a jail's: the floor builds a fork on Linux and on a Mac alone.
-			return "it is built from source by fork pack " + in.ForkedBy + ", which the floor builds in a " +
-				"Linux capture jail or, on a Mac, as the macos-user sandbox account, and this machine is " +
-				f.GOOS + "/" + f.GOARCH + ": the floor holds a build made for its own platform only — run it " +
+			return "it is built from source by fork pack " + in.ForkedBy + ", which yolo host builds in a " +
+				"Linux jail or, on a Mac, in a separate sandboxed macOS account, and this machine is " +
+				f.GOOS + "/" + f.GOARCH + ". yolo host holds only builds made for its own platform. Run it " +
 				"in a jail instead (`yolo -- " + in.Bin + "`), whose fresh launch builds it"
 		}
 		if in.IsPatchedFork() {
@@ -773,7 +773,7 @@ func (f *Floor) Status(p Program) Status {
 	case p.Install.IsPackTree():
 		st.Pending = f.packTreePending(p, rec)
 	case p.Install.Kind == "npm" && !packdecl.SatisfiesNodeFloor(rec.Node, p.Install.NodeFloor):
-		st.Pending = "it runs on Node " + rec.Node + ", below the pack's node_floor " +
+		st.Pending = "it runs on Node " + rec.Node + ", older than the pack's node_floor " +
 			p.Install.NodeFloor
 	}
 	return st
@@ -800,7 +800,7 @@ func (f *Floor) buildPending(p Program, rec *Record) string {
 		return "fork pack " + in.ForkedBy + "'s build recipe changed since " + rec.Version +
 			" was installed"
 	case rec.Node != "" && !packdecl.SatisfiesNodeFloor(rec.Node, in.NodeFloor):
-		return "it runs on Node " + rec.Node + ", below the pack's node_floor " + in.NodeFloor
+		return "it runs on Node " + rec.Node + ", older than the pack's node_floor " + in.NodeFloor
 	}
 	return ""
 }
@@ -962,7 +962,7 @@ func (f *Floor) readRecord(bin string) (*Record, error) {
 		// back from on purpose, is one `yolo update` finds nothing newer than (or undoes the
 		// choice), and every `yolo host -- <bin>` would refuse with no way on. Removing the
 		// record is the user's own act, so the floor still never writes over it.
-		return nil, newerRecordError{updatehint.NewerSchema("host floor record "+f.recordPath(bin),
+		return nil, newerRecordError{updatehint.NewerSchema("yolo host record "+f.recordPath(bin),
 			rec.Schema, recordSchema).Error() + ". To run this yolo's own copy instead, remove " +
 			"that record: the next `yolo host -- " + bin + "` installs one"}
 	}
@@ -974,7 +974,7 @@ func (f *Floor) readRecord(bin string) (*Record, error) {
 // lockfile's is (docs/reference/host-agent-environment.md, HP-D8). The error's text is
 // updatehint.NewerSchema's, naming `yolo update`, then the removal that installs this yolo's own
 // copy, for the machine whose update finds nothing newer.
-var ErrNewerRecord = errors.New("host floor record written by a newer yolo")
+var ErrNewerRecord = errors.New("yolo host record written by a newer yolo")
 
 // newerRecordError is ErrNewerRecord with the refusal's own words.
 type newerRecordError struct{ msg string }

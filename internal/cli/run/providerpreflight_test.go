@@ -520,10 +520,10 @@ func TestPrintProviderRefusalBoldsEveryFindingsVerdict(t *testing.T) {
 // declaration (cli.TestHostCredentialRefusalIsTheJailsBody) carries the same literal behind
 // "yolo host: ", which is what "one refusal at both notches" means
 // (docs/plans/notch-convergence.md item 14, row C7).
-const credentialRefusalBody = `Refusing to launch: a selected pack needs a provider this launch cannot deliver.
+const credentialRefusalBody = `yolo did not start the agent: a selected pack needs a provider credential that this launch does not have.
   • pack zai requires provider "zai", whose credential variable ZAI_API_KEY is not set in this launch's environment
   consulted for credentials: the environment yolo was launched from
-  Put the variable in one of the consulted channels, or launch anyway with YOLO_ALLOW_MISSING_PROVIDERS=1.`
+  Set the variable in one of the places listed above, then launch again. To launch without it, set YOLO_ALLOW_MISSING_PROVIDERS=1.`
 
 // The jail's refusal is the shared renderer's (packload.ProviderCredentialRefusal), byte for
 // byte; with the hatch held it is the shared override notice over the same facts.

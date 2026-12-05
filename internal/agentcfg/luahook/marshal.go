@@ -98,7 +98,7 @@ func goToLua(L *lua.LState, v any) (lua.LValue, error) {
 		}
 		return t, nil
 	default:
-		return nil, fmt.Errorf("luahook: cannot marshal Go value of type %T into Lua", v)
+		return nil, fmt.Errorf("pack script: cannot pass %s to the script", describeGoValue(v))
 	}
 }
 
@@ -131,7 +131,7 @@ func luaToGo(lv lua.LValue) (any, error) {
 	case *lua.LTable:
 		return luaTableToGo(v)
 	default:
-		return nil, fmt.Errorf("luahook: cannot marshal Lua value of type %s back to Go", lv.Type())
+		return nil, fmt.Errorf("pack script: cannot read a %s value the script returned", lv.Type())
 	}
 }
 
@@ -201,4 +201,23 @@ func contiguousFrom1(intKeys map[int]lua.LValue) bool {
 		}
 	}
 	return true
+}
+
+// describeGoValue names a decoded value's kind in plain words for a refusal message.
+func describeGoValue(v any) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case map[string]any:
+		return "a table"
+	case []any:
+		return "a list"
+	case string:
+		return "text"
+	case bool:
+		return "true or false"
+	case float64, float32, int, int64, int32, uint, uint64:
+		return "a number"
+	}
+	return "a value of a kind yolo cannot pass to the script"
 }

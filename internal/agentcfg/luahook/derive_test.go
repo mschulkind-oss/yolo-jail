@@ -81,7 +81,7 @@ end)`, nil)
 yolo.derive("claude", "settings", function(ctx)
   return { rows = { ctx.tombstone } }
 end)`, nil)
-	if err == nil || !strings.Contains(err.Error(), "sentinel directly in an array") {
+	if err == nil || !strings.Contains(err.Error(), "null marker directly in a list") {
 		t.Errorf("a sentinel as an array element: err = %v, want the refusal", err)
 	}
 }

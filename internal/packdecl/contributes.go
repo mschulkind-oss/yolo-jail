@@ -2737,8 +2737,8 @@ func ReservedBriefingSourceProblem(field, rel string) string {
 			"\"from\" naming it at %q", DefaultBriefingDir, shquote.Quote(clean), target, target)
 	}
 	return msg + fmt.Sprintf("Move the prose under %s/ with another name, e.g. `git mv %s %s`, "+
-		"then set from = %q — or drop \"from\", and this contribution carries every "+
-		"%s/*.md no other contribution names", DefaultBriefingDir, shquote.Quote(clean), target, target,
+		"then set from = %q — or drop \"from\", and this entry carries every "+
+		"%s/*.md no other entry names", DefaultBriefingDir, shquote.Quote(clean), target, target,
 		DefaultBriefingDir)
 }
 
@@ -3427,17 +3427,17 @@ func (m *Manifest) validatePackAgentConsistency() []string {
 		case KindInstructions:
 			if c.Agent != "" && c.Agent != m.Agent {
 				problems = append(problems, fmt.Sprintf(
-					"%s: kind %q: \"agent\" is %q, which disagrees with pack-scope agent %q — "+
-						"omit \"agent\" on the instruction entry to inherit it, or name %q (SC-D3)",
+					"%s: kind %q: \"agent\" is %q, but the pack's agent is %q. "+
+						"Remove \"agent\" from this instructions entry to use the pack's agent, or set it to %q.",
 					label, c.Kind, c.Agent, m.Agent, m.Agent))
 			}
 		case KindConfig:
 			for _, id := range surfaceAgentEntries(c.Raw) {
 				if id.Agent != "" && id.Agent != m.Agent {
 					problems = append(problems, fmt.Sprintf(
-						"%s: config surface %s/%s: \"agent\" is %q, which disagrees with "+
-							"pack-scope agent %q — omit \"agent\" on the surface to inherit it, "+
-							"or name %q (SC-D3)",
+						"%s: config file %s/%s: \"agent\" is %q, but the pack's agent is "+
+							"%q. Remove \"agent\" from it to use the pack's agent, "+
+							"or set it to %q.",
 						label, id.Agent, id.Name, id.Agent, m.Agent, m.Agent))
 				}
 			}
@@ -3452,9 +3452,9 @@ func (m *Manifest) validatePackAgentConsistency() []string {
 				for j, id := range surfaceAgentEntries(half.decl.Config) {
 					if id.Agent != "" && id.Agent != m.Agent {
 						problems = append(problems, fmt.Sprintf(
-							"%s.%s.config[%d]: surface %s/%s: \"agent\" is %q, which disagrees "+
-								"with pack-scope agent %q — omit \"agent\" on the surface to "+
-								"inherit it, or name %q (SC-D3)",
+							"%s.%s.config[%d]: config file %s/%s: \"agent\" is %q, but the "+
+								"pack's agent is %q. Remove \"agent\" from it to use the "+
+								"pack's agent, or set it to %q.",
 							label, half.name, j, id.Agent, id.Name, id.Agent, m.Agent, m.Agent))
 					}
 				}
@@ -3505,13 +3505,13 @@ func describesProblems(label string, c Contribution) []string {
 	case c.Agent != "" && c.Kind == KindSkills:
 		problems = append(problems, fmt.Sprintf(
 			"%s: a skills DESTINATION (agent %q) takes no \"describes\" — it ships no skill of "+
-				"its own to withhold; put \"describes\" on the content contribution that names "+
+				"its own to withhold; put \"describes\" on the content entry that names "+
 				"the tree: {\"kind\":\"skills\",\"from\":\"skills\",\"describes\":[\"<kind>\"]}",
 			label, c.Agent))
 	case c.Agent != "":
 		problems = append(problems, fmt.Sprintf(
 			"%s: a briefing DESTINATION (agent %q) takes no \"describes\" — it ships no prose of "+
-				"its own to withhold; put \"describes\" on the content contribution that names "+
+				"its own to withhold; put \"describes\" on the content entry that names "+
 				"the file: {\"kind\":\"briefing\",\"from\":\"briefing/<file>.md\",\"describes\":[\"<kind>\"]}",
 			label, c.Agent))
 	}
@@ -3519,17 +3519,17 @@ func describesProblems(label string, c Contribution) []string {
 		switch {
 		case k == "":
 			problems = append(problems, fmt.Sprintf(
-				"%s.describes[%d]: empty kind — name the kind of this pack's own contribution "+
+				"%s.describes[%d]: empty kind — name the kind of this pack's own entry "+
 					"the content is about", label, i))
 		case k == KindBriefing && c.Kind == KindSkills:
 			problems = append(problems, fmt.Sprintf(
 				"%s.describes[%d]: \"briefing\" — a skill cannot be about the pack's briefing; "+
-					"name the kind of this pack's own contribution the skill explains (an "+
+					"name the kind of this pack's own entry the skill explains (an "+
 					"\"intercept\", a \"loophole\", ...)", label, i))
 		case k == KindBriefing:
 			problems = append(problems, fmt.Sprintf(
 				"%s.describes[%d]: \"briefing\" — a briefing cannot be about itself; name the kind "+
-					"of this pack's own contribution the prose explains (an \"intercept\", a "+
+					"of this pack's own entry the prose explains (an \"intercept\", a "+
 					"\"loophole\", ...)", label, i))
 		}
 	}
@@ -3563,8 +3563,8 @@ func (m *Manifest) validateDescribes() []string {
 					i, j, ValidateKind(k)))
 			case !declared[k]:
 				problems = append(problems, fmt.Sprintf(
-					"contributes[%d].describes[%d]: %q — this pack declares no %q contribution, "+
-						"and \"describes\" names the kinds of the pack's OWN contributions its prose "+
+					"contributes[%d].describes[%d]: %q — this pack declares no %q entry, "+
+						"and \"describes\" names the kinds of the pack's OWN entries its prose "+
 						"is about. Declare the %s here, or drop it from \"describes\"",
 					i, j, string(k), string(k), string(k)))
 			}
@@ -3651,7 +3651,7 @@ func (m *Manifest) validateSingleAutonomy() []string {
 			continue
 		}
 		problems = append(problems, fmt.Sprintf(
-			"contributes[%d]: a second \"autonomy\" contribution (first at contributes[%d]) — "+
+			"contributes[%d]: a second \"autonomy\" entry (first at contributes[%d]) — "+
 				"a pack declares ONE, with both postures inside it, and only the first is read. "+
 				"Move this one's \"autonomous\"/\"guarded\" into contributes[%d]", i, first, first))
 	}
@@ -3666,7 +3666,7 @@ func secondAutonomySkip(i int, c Contribution, firstAt int) string {
 		return ""
 	}
 	return fmt.Sprintf(
-		"contributes[%d]: skipping a second \"autonomy\" contribution (first at "+
+		"contributes[%d]: skipping a second \"autonomy\" entry (first at "+
 			"contributes[%d]) — a pack declares one, with both postures inside it, so this "+
 			"one's postures are not rendered (the host refuses the manifest until they are "+
 			"merged)", i, firstAt)
@@ -3730,10 +3730,10 @@ func (m *Manifest) validateFilesDestinations() []string {
 		if first, dup := seen[c.Agent]; dup {
 			problems = append(problems, fmt.Sprintf(
 				"contributes[%d]: a second \"files\" destination for agent %q (first at "+
-					"contributes[%d]) — one slot per agent, because the address a content pack "+
-					"writes is the agent NAME: with two, `{\"agents\":[%q]}` names both and each "+
-					"notch picks differently. Keep one \"into\", or give the second tree to a "+
-					"pack that provides its own agent", i, c.Agent, first, c.Agent))
+					"contributes[%d]). A pack gets one \"files\" destination per agent, because "+
+					"agents = [%q] would name both and a jail and `yolo host` could pick different ones. "+
+					"Keep one \"into\", or give the second tree to a "+
+					"pack that provides its own agent.", i, c.Agent, first, c.Agent))
 			continue
 		}
 		seen[c.Agent] = i
@@ -3877,7 +3877,7 @@ func (m *Manifest) validateDuplicateContentSources() []string {
 		}
 		named := fmt.Sprintf("the source %q", k.src)
 		if k.src == "" {
-			named = fmt.Sprintf("every %s/*.md no other contribution names (both omit \"from\")",
+			named = fmt.Sprintf("every %s/*.md no other entry names (both omit \"from\")",
 				DefaultBriefingDir)
 		}
 		// The example keeps the duplicated `from` whenever the source is not the kind's
@@ -3888,9 +3888,9 @@ func (m *Manifest) validateDuplicateContentSources() []string {
 			fromPart = fmt.Sprintf(",\"from\":%q", k.src)
 		}
 		problems = append(problems, fmt.Sprintf(
-			"contributes[%d]: a second %q contribution naming %s (first at contributes[%d]) — a "+
-				"source has exactly one governing contribution, so two would each route the same "+
-				"files and neither would be the rule. Make them one contribution: list every "+
+			"contributes[%d]: a second %q entry naming %s (first at contributes[%d]) — a "+
+				"source has exactly one governing entry, so two would each route the same "+
+				"files and neither would be the rule. Make them one entry: list every "+
 				"audience in one \"agents\" array (e.g. {\"kind\":%q%s,\"agents\":[\"claude\",\"pi\"]}), "+
 				"or omit both \"into\" and \"agents\" to reach every agent",
 			i, string(c.Kind), named, first, string(c.Kind), fromPart))
@@ -4673,7 +4673,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	if c.Profile != "" && c.Kind != KindConfigOverlay && c.Kind != KindConfigList && c.Kind != KindEnv {
 		problems = append(problems, fmt.Sprintf(
 			"%s: kind %q does not take \"profile\" — the modifier gates config-overlay and "+
-				"config-list (on the target surface's agent) and env (on the launch's profile "+
+				"config-list (on the target config file's agent) and env (on the launch's profile "+
 				"table); no consumer reads it on this kind", label, c.Kind))
 	}
 	// `node_floor` is program's alone, refused in `profile`'s position and for `profile`'s
@@ -4683,27 +4683,27 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	// consumer is the env fold's served-at-this-notch filter.
 	if c.JailOnly && c.Kind != KindEnv && c.Kind != KindDirectory && c.Kind != KindConfigList {
 		problems = append(problems, fmt.Sprintf(
-			"%s: kind %q does not take \"jail_only\" — declare it on an \"env\", \"directory\", or \"config-list\" contribution instead",
+			"%s: kind %q does not take \"jail_only\" — declare it on an \"env\", \"directory\", or \"config-list\" entry instead",
 			label, c.Kind))
 	}
 	if c.HostOnly {
 		switch {
 		case c.Kind != KindFiles && c.Kind != KindConfigList && c.Kind != KindConfigOverlay:
 			problems = append(problems, fmt.Sprintf(
-				"%s: kind %q does not take \"host_only\" — declare it on a \"files\", \"config-list\", or \"config-overlay\" contribution instead",
+				"%s: kind %q does not take \"host_only\" — declare it on a \"files\", \"config-list\", or \"config-overlay\" entry instead",
 				label, c.Kind))
 		case c.Kind == KindFiles && c.Agent != "":
 			problems = append(problems, fmt.Sprintf(
 				"%s: a files DESTINATION (agent %q) does not take \"host_only\"", label, c.Agent))
 		case c.JailOnly:
 			problems = append(problems, fmt.Sprintf(
-				"%s: \"host_only\" and \"jail_only\" cannot both be true on the same contribution", label))
+				"%s: \"host_only\" and \"jail_only\" cannot both be true on the same entry", label))
 		}
 	}
 	if c.ServedBy != "" && c.Kind != KindEnv {
 		problems = append(problems, fmt.Sprintf(
 			"%s: kind %q does not take \"served_by\" — it names the jail daemon an \"env\" "+
-				"contribution's variables point at, so only \"env\" has variables to withhold",
+				"entry's variables point at, so only \"env\" has variables to withhold",
 			label, c.Kind))
 	}
 	if c.ServedBy != "" && strings.TrimSpace(c.ServedBy) != c.ServedBy {
@@ -4716,7 +4716,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	if c.Platform != "" && c.Kind != KindProvider && c.Kind != KindEnv && c.Kind != KindMCP {
 		problems = append(problems, fmt.Sprintf(
 			"%s: kind %q does not take \"platform\" — it says what service a PROVIDER is, and on "+
-				"\"env\" or \"mcp\" gates the contribution on the selected provider being that service; no "+
+				"\"env\" or \"mcp\" gates the entry on the selected provider being that service; no "+
 				"consumer reads it on this kind", label, c.Kind))
 	}
 	if c.ProviderInherits != "" && c.Kind != KindProvider {
@@ -4735,7 +4735,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	// second profile over one provider falls into (OQ-BR8).
 	if c.Kind == KindEnv && c.Platform != "" && c.Profile != "" {
 		problems = append(problems, fmt.Sprintf(
-			"%s: an \"env\" contribution takes one gate, \"profile\" or \"platform\", not both — "+
+			"%s: an \"env\" entry takes one gate, \"profile\" or \"platform\", not both — "+
 				"a provider fact keys on the platform alone, so a second profile over the same "+
 				"provider gets it too", label))
 	}
@@ -4765,7 +4765,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	if c.ReadsSharedModels && c.Kind != KindProgram {
 		problems = append(problems, fmt.Sprintf(
 			"%s: kind %q does not take \"reads_shared_models\" — it declares that the PROGRAM this "+
-				"contribution installs reads a model file's shared form, so only \"program\" has a "+
+				"entry installs reads a model file's shared form, so only \"program\" has a "+
 				"program to declare it for", label, c.Kind))
 	}
 	// `model_catalog` is an npm program's alone: its entries are relative to the directory npm
@@ -4919,7 +4919,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 					continue
 				}
 				problems = append(problems, fmt.Sprintf(
-					"%s: kind %q does not take %q — a destination's identity and a contribution's "+
+					"%s: kind %q does not take %q — a destination's identity and an entry's "+
 						"audience are read for \"briefing\", \"skills\" and \"files\" only; no "+
 						"consumer reads either on this kind", label, c.Kind, f.name))
 			}
@@ -4962,13 +4962,13 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		case c.Kind != KindFiles && c.Kind != KindConfigList && c.Kind != KindConfigOverlay:
 			problems = append(problems, fmt.Sprintf(
 				"%s: kind %q does not take \"when_pack\" — owner-gating is read for \"files\", "+
-					"\"config-list\", and \"config-overlay\" contributions only", label, c.Kind))
+					"\"config-list\", and \"config-overlay\" entries only", label, c.Kind))
 		case c.Kind == KindFiles && c.Agent != "":
 			problems = append(problems, fmt.Sprintf(
 				"%s: a files DESTINATION (agent %q) does not take \"when_pack\"", label, c.Agent))
 		case c.Kind == KindFiles && c.Into == "":
 			problems = append(problems, fmt.Sprintf(
-				"%s: \"when_pack\" requires \"into\" — addressed contributions already gate on their "+
+				"%s: \"when_pack\" requires \"into\" — addressed entries already gate on their "+
 					"target agent's pack", label))
 		case !ValidPackName(c.WhenPack):
 			problems = append(problems, fmt.Sprintf(
@@ -4980,7 +4980,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		case c.Kind != KindFiles:
 			problems = append(problems, fmt.Sprintf(
 				"%s: kind %q does not take \"provenance\" — vendored-file provenance is read for "+
-					"\"files\" contributions only", label, c.Kind))
+					"\"files\" entries only", label, c.Kind))
 		case c.Agent != "":
 			problems = append(problems, fmt.Sprintf(
 				"%s: a files DESTINATION (agent %q) does not take \"provenance\"", label, c.Agent))
@@ -5142,14 +5142,14 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		// (docs/reference/agent-briefings.md#the-two-halves-and-why-neither-knows-the-others-business, #ba-p4). Naming NEITHER is the broadcast above.
 		if len(c.Agents) > 0 && c.Into != "" && !c.IsBuiltTree() {
 			problems = append(problems, fmt.Sprintf(
-				"%s: kind %q takes \"into\" or \"agents\", not both — a contribution that "+
+				"%s: kind %q takes \"into\" or \"agents\", not both — an entry that "+
 					"names its audience has its destination inferred from the pack that owns "+
 					"that agent, and must not name a path it cannot keep current",
 				label, c.Kind))
 		}
 		if len(c.To) > 0 && c.Into != "" && !c.IsBuiltTree() {
 			problems = append(problems, fmt.Sprintf(
-				"%s: kind %q takes \"into\" or \"to\", not both — a contribution addressing a "+
+				"%s: kind %q takes \"into\" or \"to\", not both — an entry addressing a "+
 					"slot has its landing path owned by the agent pack",
 				label, c.Kind))
 		}
@@ -5184,7 +5184,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		problems = appendJailPathProblems(problems, label+".into", c.Into)
 	case KindConfig:
 		if len(c.Raw) == 0 {
-			problems = append(problems, label+": config needs a \"config\" surface definition")
+			problems = append(problems, label+": config needs a \"config\" definition")
 		}
 	case KindConfigOverlay:
 		req("surface", c.Surface)
@@ -5265,7 +5265,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 			if c.ServedBy == "" && strings.Contains(v, loopholedecl.TokenListen) {
 				problems = append(problems, fmt.Sprintf(
 					"%s: env var %q names %q, which resolves to the listen address of the "+
-						"daemon the contribution is \"served_by\" — declare \"served_by\" or "+
+						"daemon the entry is \"served_by\" — declare \"served_by\" or "+
 						"write the address literally", label, k, loopholedecl.TokenListen))
 			}
 			// {caller_token} scopes a daemon's caller token to the agents this contribution
@@ -5276,14 +5276,14 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 				case c.ServedBy == "":
 					problems = append(problems, fmt.Sprintf(
 						"%s: env var %q names %q, which resolves to the caller token of the daemon "+
-							"the contribution is \"served_by\" — declare \"served_by\"",
+							"the entry is \"served_by\" — declare \"served_by\"",
 						label, k, loopholedecl.TokenCallerToken))
 				case c.Profile == "" && c.Platform == "":
 					problems = append(problems, fmt.Sprintf(
-						"%s: env var %q names %q in a contribution with no gate, which every "+
-							"process of the jail receives — a caller token is delivered only to the "+
-							"agents whose selection reaches it (providers.md OQ-CN7), "+
-							"so declare the \"platform\" (or \"profile\") it serves",
+						"%s: env var %q names %q in an entry with no gate, which every "+
+							"process of the jail receives. yolo gives a caller token only to the "+
+							"agents whose selection reaches it, "+
+							"so declare the \"platform\" (or \"profile\") it serves.",
 						label, k, loopholedecl.TokenCallerToken))
 				case v != loopholedecl.TokenCallerToken:
 					problems = append(problems, fmt.Sprintf(
@@ -5350,9 +5350,8 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		problems = append(problems, validateProviderEndpoints(label, c.Endpoints)...)
 		problems = append(problems, c.APIKeyEnvName.Problems(label)...)
 		if c.ProviderInherits != "" && c.ProviderInherits == c.Name {
-			problems = append(problems, fmt.Sprintf("%s: \"inherits\" names the provider itself (%q) — "+
-				"name the provider whose settings it starts from, or drop the key "+
-				"(docs/reference/providers.md#a-provider-may-inherit-anothers-settings)", label, c.Name))
+			problems = append(problems, fmt.Sprintf("%s: \"inherits\" names the provider itself (%q). "+
+				"Name the provider whose settings it starts from, or remove the key.", label, c.Name))
 		}
 		// An agent builds its service's host name from the region (RegionProblem), so a pack's
 		// is held to one DNS label as a user's is.
@@ -5429,7 +5428,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		if len(c.Raw) > 0 {
 			problems = append(problems, label+": kind \"profile\" does not take \"config\" "+
 				"— a profile is a selection over a provider (name + provider), and the "+
-				"patch it used to carry is a config-overlay contribution with \"profile\" "+
+				"patch it used to carry is a config-overlay entry with \"profile\" "+
 				"set to this profile's name")
 		}
 	case KindLoophole:
@@ -5494,8 +5493,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		req("name", c.Name)
 		if c.JailDaemon == nil && c.HostDaemon == nil {
 			problems = append(problems, label+": kind \"service\" needs \"jail_daemon\" or "+
-				"\"host_daemon\" (at least one) — a service is a daemon in a namespace, and "+
-				"one declaring neither runs nothing (wire-bridge.md §2.1)")
+				"\"host_daemon\" (at least one), because a service with neither runs nothing.")
 		}
 		// The restart policy is the SUPERVISOR's closed enum, and the daemon shares it
 		// with the loophole half by contract: one reader (supervisor.ParseEnv) turns
@@ -5540,9 +5538,9 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		// is the migration.
 		if c.Host != "" {
 			problems = append(problems, label+": kind \"service\" does not take \"host\" — a "+
-				"service holds no grant and crosses no boundary (wire-bridge.md §2.1); a daemon "+
-				"that reads the host is a kind \"loophole\" declaration, with the per-crossing "+
-				"review that kind carries")
+				"service holds no grant and crosses no boundary. A daemon "+
+				"that reads the host is a kind \"loophole\" entry, which yolo reviews "+
+				"for each host access.")
 		}
 	case KindDirectory:
 		problems = append(problems, validateDirectoryContribution(label, c)...)
@@ -5806,8 +5804,8 @@ func launchSubcommandProblems(label string, l AutonomyLaunch) []string {
 // override spelling, and the shorthand is precisely what is ambiguous once more than one
 // protocol is in play.
 const ProviderAddressConflictMessage = "base_url and endpoints are both set — base_url is " +
-	"the single-protocol shorthand and cannot be combined with it; move the URL into " +
-	"endpoints, under the protocol it speaks (protocol-resolution.md)"
+	"the single-protocol shorthand and cannot be combined with it. Move the URL into " +
+	"endpoints, under the protocol it speaks."
 
 // endpointURLProblems is the ONE rule for every address a manifest ships — a provider's
 // `endpoints.<protocol>.base_url` and an adapter's `address`. One function rather than two

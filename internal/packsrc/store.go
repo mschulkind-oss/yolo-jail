@@ -295,6 +295,40 @@ func receivesObjects(args []string) bool {
 	return len(args) >= len(fsckArgs) && slices.Equal(args[:len(fsckArgs)], fsckArgs)
 }
 
+// gitError is a git failure told in yolo's words. Its text leaves out Go's own "exit status N" and
+// "context deadline exceeded", and Unwrap still yields them for errors.As and errors.Is.
+type gitError struct {
+	text string
+	said string // git's own words, "" for a run that did not exit by itself
+	err  error
+}
+
+func (e *gitError) Error() string { return e.text }
+func (e *gitError) Unwrap() error { return e.err }
+
+// failedGit is the error of a git run that exited non-zero: "git fetch failed. Git said: ...", with
+// git's own words after "Git said:" so oneLine folds them without merging them into the sentence.
+func failedGit(args []string, err error, said string) error {
+	text := "git " + gitLabel(args) + " failed."
+	if said != "" {
+		text += " Git said: " + said
+	}
+	return &gitError{text: text, said: said, err: err}
+}
+
+// gitWords is what to print after "Git said:" for a failed git run: git's own words when err holds
+// a gitError of that kind, else err folded onto one line. It drops the "cloning <url>:" a caller adds.
+func gitWords(err error) string {
+	var ge *gitError
+	if errors.As(err, &ge) {
+		if ge.said != "" {
+			return oneLine(errors.New(ge.said))
+		}
+		return ge.text
+	}
+	return oneLine(err)
+}
+
 // gitLabel is the git subcommand args runs, for an error message: the first argument
 // that is neither an option nor the value of a `-c`. Without it a `git -c k=v fetch`
 // failure read "git -c: exit status 1".
@@ -501,11 +535,11 @@ func (s *Store) runWith(b budget, dir string, env []string, stdin string, args .
 	cmd.Stdout, cmd.Stderr = &stdout, s.teeStderr(&stderr)
 	err := cmd.Run()
 	if b.ctx.Err() != nil {
-		return "", fmt.Errorf("git %s timed out after %s: %w", gitLabel(args), b.d, b.ctx.Err())
+		return "", &gitError{text: fmt.Sprintf("git %s did not finish within %s, so yolo stopped it", gitLabel(args), b.d), err: b.ctx.Err()}
 	}
 	if err != nil {
 		said := strings.TrimSpace(strings.TrimSpace(lastFrames(stderr.String())) + "\n" + strings.TrimSpace(stdout.String()))
-		return stdout.String(), fmt.Errorf("git %s: %w\n%s", gitLabel(args), err, said)
+		return stdout.String(), failedGit(args, err, said)
 	}
 	return stdout.String(), nil
 }
@@ -790,29 +824,28 @@ func (s *Store) resolveCommit(mirror string, a Addr) (string, error) {
 		sha, err := s.revParse(mirror, cand)
 		if err != nil {
 			if errors.Is(err, ErrGitUnavailable) {
-				return "", fmt.Errorf("could not read ref %q in the pack mirror of %s: %w", a.Ref, a.Repo, err)
+				return "", fmt.Errorf("yolo could not read ref %q of %s in its local copy of the repository: %w", a.Ref, a.Repo, err)
 			}
-			return "", fmt.Errorf("could not read ref %q in the pack mirror of %s: %s", a.Ref, a.Repo, oneLine(err))
+			return "", fmt.Errorf("yolo could not read ref %q of %s in its local copy of the repository: %s", a.Ref, a.Repo, oneLine(err))
 		}
 		if sha != "" {
 			return sha, nil
 		}
 	}
 	if ferr := s.fetchFailure(a.Repo); ferr != nil {
-		return "", &storeMiss{kind: ErrNotFetched, msg: fmt.Sprintf("ref %q not found in the pack "+
-			"mirror of %s, and fetching it failed: %s — the next host launch retries, or run "+
-			"`yolo pack install` to fetch it now", a.Ref, a.Repo, oneLine(ferr))}
+		return "", &storeMiss{kind: ErrNotFetched, msg: fmt.Sprintf("yolo has not downloaded ref %q of %s, and the download failed.\n"+
+			"  Git said: %s\n"+
+			"  Check your network and your access to the repository. The next launch from the host tries again, or run `yolo pack install` now.", a.Ref, a.Repo, gitWords(ferr))}
 	}
 	if perr := s.pinnedFetchFailure(a); perr != nil {
 		return "", fmt.Errorf("commit %s is on no branch or tag of %s, and fetching it by its id "+
 			"failed: %s", a.Ref, a.Repo, oneLine(perr))
 	}
 	if s.fetchedRef(a) {
-		return "", fmt.Errorf("%w: ref %q not found on the remote %s: the pack mirror was fetched and has no such branch, tag or commit — check the pack's ?ref=", ErrRevisionMissing, a.Ref, a.Repo)
+		return "", fmt.Errorf("%w: %s has no branch, tag or commit named %q. Check the pack's ?ref=", ErrRevisionMissing, a.Repo, a.Ref)
 	}
-	return "", &storeMiss{kind: ErrNotFetched, msg: fmt.Sprintf("ref %q not found in the pack "+
-		"mirror of %s — the next host launch fetches it, or run `yolo pack install` to fetch it "+
-		"now", a.Ref, a.Repo)}
+	return "", &storeMiss{kind: ErrNotFetched, msg: fmt.Sprintf("yolo has not downloaded ref %q of %s yet. "+
+		"The next launch from the host downloads it, or run `yolo pack install` now", a.Ref, a.Repo)}
 }
 
 // fetchedRef reports whether a fetch of a's repository is known to have SUCCEEDED while a's
@@ -1320,12 +1353,12 @@ func (s *Store) existingFromStore(a Addr) (*Resolved, error) {
 // and no git credentials), so a nested launch cannot be what repairs this.
 func (s *Store) neverFetched(a Addr) error {
 	if ferr := s.fetchFailure(a.Repo); ferr != nil {
-		return &storeMiss{kind: ErrNotFetched, msg: fmt.Sprintf("pack %s has never been fetched, "+
-			"and fetching it failed: %s — the next host launch retries, or run `yolo pack install` "+
-			"to fetch it now", a.Repo, oneLine(ferr))}
+		return &storeMiss{kind: ErrNotFetched, msg: fmt.Sprintf("yolo could not download pack %s.\n"+
+			"  Git said: %s\n"+
+			"  Check your network and your access to the repository. The next launch from the host tries again, or run `yolo pack install`.", a.Repo, gitWords(ferr))}
 	}
-	return &storeMiss{kind: ErrNotFetched, msg: fmt.Sprintf("pack %s has never been fetched — the "+
-		"next host launch fetches it, or run `yolo pack install` to fetch it now", a.Repo)}
+	return &storeMiss{kind: ErrNotFetched, msg: fmt.Sprintf("yolo has not downloaded pack %s yet. "+
+		"The next launch from the host downloads it, or run `yolo pack install` now", a.Repo)}
 }
 
 // stagedPackDir reports where a pack was actually DELIVERED, when it was.

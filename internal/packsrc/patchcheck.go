@@ -166,7 +166,7 @@ func (s *Store) CheckPatched(w PatchedWant, opts CheckOptions) CheckResult {
 		return CheckResult{Err: err}
 	}
 	if w.PatchBranch != "" && addr.Repo == "" {
-		return CheckResult{Err: fmt.Errorf("the patch branch repository is not mapped into this workspace — run `yolo pack series check` on the host or start a host launch")}
+		return CheckResult{Err: fmt.Errorf("this jail cannot see the patch branch's repository. Run `yolo pack series check` on the host, or start the jail again from the host")}
 	}
 	// THE LOCAL CLONE MAP, asked once per check (localclones.go): which registered clone answers for a patch
 	// branch URL, or why the one that matched does not. A broken `local_clones` refuses the check.
@@ -605,7 +605,7 @@ func unreachedNext(err string) string {
 var transportFailures = []string{
 	"could not resolve host", "could not resolve proxy", "temporary failure in name resolution",
 	"name or service not known", "nodename nor servname", "failed to connect", "connection refused",
-	"connection timed out", "connection reset", "operation timed out", "timed out after", "timeout was reached",
+	"connection timed out", "connection reset", "operation timed out", "timed out after", "did not finish within", "timeout was reached",
 	"network is unreachable", "no route to host", "ssl", "tls", "gnutls", "certificate",
 	"the requested url returned error: 5", "rpc failed", "early eof", "unexpected disconnect",
 	// Go's resolver and dialer, as an npm check's registry request reports them.

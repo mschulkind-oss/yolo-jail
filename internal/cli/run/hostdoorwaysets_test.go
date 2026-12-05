@@ -116,7 +116,7 @@ func TestHostDoorwayLoopholesIsThePlansOwnSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if why := nonePlan.notOpened["aws-auth"]; !strings.Contains(why, "serves nothing until its `profile` setting") ||
+	if why := nonePlan.notOpened["aws-auth"]; !strings.Contains(why, "does nothing until you name a profile") ||
 		!strings.Contains(why, "yolo config set allow.aws-auth.profile <profile>") {
 		t.Errorf("with no profile the plan's reason for aws-auth = %q, want the setting and its verb", why)
 	}

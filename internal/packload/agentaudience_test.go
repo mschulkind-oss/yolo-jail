@@ -51,8 +51,8 @@ func TestAnAgentNoSelectedPackProvidesIsSkipped(t *testing.T) {
 			if s.Pack != "house" || s.Kind != packdecl.KindBriefing || s.Agent != tc.addressed {
 				t.Errorf("skip = %+v, want pack house, kind briefing, agent %q", s, tc.addressed)
 			}
-			want := "pack house: briefing for " + tc.addressed + " not delivered — no selected " +
-				"pack provides " + tc.addressed
+			want := "pack house: yolo skipped its briefing for " + tc.addressed + ", because no selected " +
+				"pack installs " + tc.addressed
 			if s.Line() != want {
 				t.Errorf("Line() = %q\nwant      %q", s.Line(), want)
 			}

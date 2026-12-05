@@ -94,8 +94,8 @@ func TakeSelection(computed map[string]any) (rest, selection map[string]any, pro
 	body, isMap := raw.(map[string]any)
 	if !isMap {
 		return rest, nil, []string{
-			"reserved " + SelectionKey + " key is not a table; dropped — it must be a flat " +
-				"map of scalar key to value (docs/reference/providers.md#selection-write-on-activation-never-on-absence)",
+			"reserved " + SelectionKey + " key is not a table, so yolo dropped it. It must be a flat " +
+				"map of scalar key to value",
 		}
 	}
 	selection = map[string]any{}
@@ -124,8 +124,8 @@ func DropSelection(computed map[string]any) (map[string]any, []string) {
 		return computed, nil
 	}
 	return withoutKey(computed, SelectionKey), []string{
-		"derive emitted the reserved " + SelectionKey + " namespace, which only a stateful " +
-			"surface applies; dropped (docs/reference/providers.md#selection-write-on-activation-never-on-absence)",
+		"the pack's derive script set the reserved " + SelectionKey + " key, which only a stateful " +
+			"config file applies; dropped",
 	}
 }
 

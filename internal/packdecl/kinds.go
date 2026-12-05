@@ -531,16 +531,16 @@ var footprints = map[Kind]Footprint{
 	},
 	KindConfig: {
 		Kind: KindConfig, Combine: CombineExclusive,
-		Claims:               "a composed config surface (path + codec + layers)",
+		Claims:               "a composed config file (path + codec + layers)",
 		WorkspaceAdmitted:    true,
-		WorkspaceReason:      "writes jail-side config surfaces",
+		WorkspaceReason:      "writes jail-side config files",
 		WorkspacePerInstance: "writing a credential-steering provider_keys pointer is refused",
 	},
 	KindConfigOverlay: {
 		Kind: KindConfigOverlay, Combine: CombineOverlay,
-		Claims:               "a contribution to a config surface owned by another pack",
+		Claims:               "an entry to a config file owned by another pack",
 		WorkspaceAdmitted:    true,
-		WorkspaceReason:      "writes jail-side config surfaces",
+		WorkspaceReason:      "writes jail-side config files",
 		WorkspacePerInstance: "writing a credential-steering provider_keys pointer is refused",
 	},
 	KindConfigList: {
@@ -550,10 +550,10 @@ var footprints = map[Kind]Footprint{
 		// once rather than refused. Not review-worthy: it writes inside a surface some
 		// selected pack already renders, and reads nothing on the host.
 		Kind: KindConfigList, Combine: CombineOverlay,
-		Claims: "entries appended to one array of a pack-owned config surface " +
+		Claims: "entries appended to one array of a pack-owned config file " +
 			"(after its overlays; never a replacement)",
 		WorkspaceAdmitted:    true,
-		WorkspaceReason:      "writes jail-side config surfaces",
+		WorkspaceReason:      "writes jail-side config files",
 		WorkspacePerInstance: "writing a credential-steering provider_keys pointer is refused",
 	},
 	KindState: {
@@ -589,7 +589,7 @@ var footprints = map[Kind]Footprint{
 	},
 	KindAutonomy: {
 		Kind: KindAutonomy, Combine: CombineExclusive,
-		Claims:               "the agent's autonomous/guarded permission postures (notch-selected)",
+		Claims:               "the agent's autonomous/guarded permission postures (chosen by where the agent runs)",
 		WorkspaceAdmitted:    true,
 		WorkspaceReason:      "the pack's own postures; the setup picks one",
 		WorkspacePerInstance: "writing a credential-steering provider_keys pointer in posture config is refused",
@@ -610,7 +610,7 @@ var footprints = map[Kind]Footprint{
 		// legal. Not review-worthy: a variant narrows or retunes what the pack already
 		// ships, and the env half is literal strings exactly like `env`.
 		Kind: KindProfile, Combine: CombineExclusive,
-		Claims: "a named variant of the pack's own surfaces, launch flags and env, " +
+		Claims: "a named variant of the pack's own config files, launch flags and env, " +
 			"selected at launch",
 		WorkspaceReason: "credential steering (user-scope only)",
 	},
@@ -757,10 +757,10 @@ var retiredKinds = map[Kind]string{
 		`yolo installs nothing for it — and another selected pack's "program" for the same ` +
 		`name now satisfies it`,
 	"launch": `kind "launch" has been REMOVED — its flags now live in the ` +
-		`"autonomy" kind's postures, where the confinement notch can withhold them: ` +
+		`"autonomy" kind's postures, where yolo can withhold them in a jail or on the host: ` +
 		`an [[autonomy.autonomous.launch]] table with bin = "<bin>" and ` +
 		`flags = ["<flag>"]. A launch flag declared outside a posture was one no ` +
-		`notch could take away, which is what that policy exists to prevent; the ` +
+		`setting could take away, which that policy exists to prevent; the ` +
 		`nested "launch" block inside a posture is a different thing and is the ` +
 		`replacement. (The kind's other half, the flag-ALIAS map, is gone with no ` +
 		`replacement: a table of other spellings of one switch restates the tool's own ` +

@@ -324,16 +324,12 @@ var hookRequiredFields = map[string][]string{
 //
 // An entry stays here until no manifest anyone could stage still carries the name.
 var retiredHooks = map[string]string{
-	"claude_plugins": `hook "claude_plugins" has been REMOVED, and nothing like it ` +
-		`replaces it — no agent-named hook (docs/design/pi-pack-extensions.md, OQ-2, ` +
-		`2026-09-19). It shelled out to ` + "`claude plugins install`" + ` with a ` +
-		`plugin-id mapping that was one agent's alone, and the ruling is that YOLO ` +
-		`PLACES a plugin tree rather than running a vendor install verb inside a jail. ` +
-		`Deliver the content instead: decompose the plugin onto kinds this build ` +
-		`already owns (` + "`skills`, `config`, `files`" + `), or ship one Agent ` +
-		`Plugins 1.0 plugin as pack content and let the agent read it. The ` +
-		"`enabledPlugins`" + ` half was never this hook's — a derive writes it as ` +
-		`ordinary config and still does.`,
+	"claude_plugins": `hook "claude_plugins" was removed, and nothing replaces it. ` +
+		`yolo places a plugin's files and no longer runs a vendor's install command ` +
+		`inside the jail. Ship the content instead: split the plugin into ` +
+		"`skills`, `config` and `files` entries, or ship one Agent Plugins 1.0 plugin " +
+		`as pack content and let the agent read it. The ` +
+		"`enabledPlugins`" + ` setting never came from this hook and is still written.`,
 }
 
 // RetiredHook returns the migration message for a hook this build has removed, or "" for
@@ -834,16 +830,14 @@ func (m *Manifest) retiredFieldProblems() []string {
 	for i, c := range m.Contributes {
 		if c.Tier != "" {
 			problems = append(problems, fmt.Sprintf(
-				"contributes[%d]: \"tier\" is no longer a contribution field — a tier decides what a "+
-					"skill is CALLED, which is one fact about the whole pack rather than one per "+
-					"destination. Move it to the manifest's top-level skills_tier = %q", i, c.Tier))
+				"contributes[%d]: \"tier\" moved to the top of the manifest. Remove it here, "+
+					"and write skills_tier = %q at the top level.", i, c.Tier))
 		}
 		if c.RequiresProvider != "" {
 			problems = append(problems, fmt.Sprintf(
-				"contributes[%d]: \"requires_provider\" is no longer a contribution field — "+
-					"a kind \"profile\" is a SELECTION over a provider, so the field is now "+
-					"spelled \"provider\" and MANDATORY (docs/reference/providers.md "+
-					"§5.2). Write a [[profile]] table with name = %q and provider = %q",
+				"contributes[%d]: \"requires_provider\" was renamed. A [[profile]] table must "+
+					"name its provider: write name = %q and provider = %q. Run `yolo pack migrate <path>` "+
+					"on the pack's directory to convert a legacy pack.json to pack.toml.",
 				i, c.Name, c.RequiresProvider))
 		}
 		// The two body halves the profile kind carried and no kind carries any more. The
@@ -852,16 +846,14 @@ func (m *Manifest) retiredFieldProblems() []string {
 		// variant (§5.2's decomposition table).
 		if len(c.Launch) > 0 {
 			problems = append(problems, fmt.Sprintf(
-				"contributes[%d]: \"launch\" is no longer a contribution field — a kind "+
-					"\"profile\"'s launch flags moved to kind \"launch\" contributions with "+
-					"\"profile\" set to the profile's name; no kind takes a top-level "+
-					"\"launch\" any more (OQ-PT8)", i))
+				"contributes[%d]: a profile no longer takes \"launch\". Move the flags to a "+
+					"separate launch entry, and set its \"profile\" to this profile's name.", i))
 		}
 		if len(c.Env) > 0 {
 			problems = append(problems, fmt.Sprintf(
-				"contributes[%d]: \"env\" is no longer a contribution field — a kind "+
-					"\"profile\"'s env map moved to a kind \"env\" contribution (\"vars\", "+
-					"not \"env\") with \"profile\" set to the profile's name (OQ-PT8)", i))
+				"contributes[%d]: a profile no longer takes \"env\". Move the variables to a "+
+					"separate env entry (as \"vars\", not \"env\"), and set its \"profile\" to this "+
+					"profile's name.", i))
 		}
 		// A retired hook NAME, not a retired field — the same class one level down, and
 		// it lands here rather than in validateContribution for exactly the reason this
@@ -976,8 +968,8 @@ func decodeTolerantWithIndexes(data []byte) (m *Manifest, problems, skipped []st
 			// none. ValidateKind carries the same text on the authoring path.
 			if msg := RetiredKind(c.Kind); msg != "" {
 				skipped = append(skipped, fmt.Sprintf(
-					"contributes[%d]: skipping retired kind %q — this contribution is not "+
-						"rendered, and no build will render it again. %s", i, c.Kind, msg))
+					"contributes[%d]: yolo skipped this entry, and no yolo version will use kind %q again. %s",
+					i, c.Kind, msg))
 				continue
 			}
 			skipped = append(skipped, unknownKindNote(i, c.Kind))
@@ -1071,9 +1063,8 @@ func unknownViaSkip(i int, c Contribution) string {
 		return ""
 	}
 	return fmt.Sprintf(
-		"contributes[%d]: skipping unknown via %q for program %q — this build does not know it, "+
-			"so the contribution is not rendered (version skew; a build that "+
-			"knows the via will render it: update yolo)", i, c.Via, c.Bin)
+		"contributes[%d]: this yolo does not know via %q for program %q, so it skipped "+
+			"this entry. Update yolo to use it.", i, c.Via, c.Bin)
 }
 
 // unknownWireAPISkip returns the provider contribution with every endpoint's wire_api
@@ -1109,10 +1100,9 @@ func unknownWireAPISkip(i int, c Contribution) (Contribution, []string) {
 		ep := c.Endpoints[proto]
 		if ep.WireAPI != "" && !KnownWireAPI(ep.WireAPI) {
 			notes = append(notes, fmt.Sprintf(
-				"contributes[%d]: skipping unknown wire_api %q for provider %q "+
-					"(endpoints[%q].wire_api) — this build does not know it, so the endpoint "+
-					"declares no wire protocol and the consumer's own default applies "+
-					"(version skew; a build that knows the wire_api will declare it)",
+				"contributes[%d]: this yolo does not know wire_api %q for provider %q "+
+					"(endpoints[%q].wire_api), so it ignored it. The endpoint declares no wire "+
+					"protocol and the agent's own default applies. Update yolo to use it.",
 				i, ep.WireAPI, c.Name, proto))
 			ep.WireAPI = ""
 		}
@@ -1494,7 +1484,7 @@ func launchSelectionProblems(label string, c Contribution) []string {
 		if prob := homeRelativeFileProblem(p); prob != "" {
 			add("\"surfaces\" path %q %s", p, prob)
 		} else if p == ls.Surface {
-			add("\"surfaces\" names %q, the selection's own surface, whose selection is handed already", p)
+			add("\"surfaces\" names %q, the \"surface\" file itself, which is handed in already", p)
 		}
 		if !ValidEnvName(name) {
 			add("\"surfaces\" gives %q the variable %q, which is not a variable name "+
@@ -1782,9 +1772,8 @@ func (m *Manifest) validateMCP() []string {
 			continue
 		}
 		if first, dup := seen[c.Name]; dup {
-			problems = append(problems, fmt.Sprintf("contributes[%d]: MCP server %q is already "+
-				"declared at contributes[%d] — a server name is the key its entry lands under, so "+
-				"the second declaration would silently replace the first", i, c.Name, first))
+			problems = append(problems, fmt.Sprintf("contributes[%d]: this pack already declares an MCP server named %q (at "+
+				"contributes[%d]). Rename one of them or remove one.", i, c.Name, first))
 			continue
 		}
 		seen[c.Name] = i

@@ -229,7 +229,7 @@ func TestFootprintClaimsGatedConfigOverlay(t *testing.T) {
 	if !strings.Contains(c.Detail, `profile "zai"`) {
 		t.Errorf("the claim's Detail must name the gate, got %q", c.Detail)
 	}
-	if !strings.Contains(c.Detail, "owner still wins") {
+	if !strings.Contains(c.Detail, "values win a conflict") {
 		t.Errorf("the gated claim must keep the precedence statement, got %q", c.Detail)
 	}
 	// Same claim, same target, for the ungated shape — the field adds the gate sentence

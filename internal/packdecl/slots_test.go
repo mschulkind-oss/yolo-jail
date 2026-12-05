@@ -392,7 +392,7 @@ from = "ext2"
 	if len(m.Exposes) != 2 {
 		t.Fatalf("expected unknown accepts slot skipped, got %d exposes", len(m.Exposes))
 	}
-	if !strings.Contains(strings.Join(skipped, "\n"), `unknown accepts "wasm-bundle"`) {
+	if !strings.Contains(strings.Join(skipped, "\n"), `does not know accepts "wasm-bundle"`) {
 		t.Fatalf("expected unknown accepts skew note, got skipped: %v", skipped)
 	}
 	if !reflect.DeepEqual(m.Contributes[0].To, SlotTargets{"pi/briefing", "claude/briefing"}) {

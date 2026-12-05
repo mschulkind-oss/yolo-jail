@@ -62,7 +62,7 @@ func TestALaunchStagesAPackWithAFieldFromANewerYoloAndSaysWhatItSkips(t *testing
 
 	// THE DISCLOSURE: one line, naming the pack, the contribution's kind, the field and a newer yolo.
 	line := stderr.String()
-	for _, want := range []string{"Warning: pack acme: contributes[0]: skipping the files contribution",
+	for _, want := range []string{"Warning: pack acme: contributes[0]: skipping the files entry",
 		`unknown field "patches_from_the_future"`, "a newer yolo may read the field"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the launch must say what it skipped (%q):\n%s", want, line)
@@ -83,7 +83,7 @@ func TestALaunchStagesAPackWithAFieldFromANewerYoloAndSaysWhatItSkips(t *testing
 			skipped = e.Skipped
 		}
 	}
-	if len(skipped) != 1 || !strings.HasPrefix(skipped[0], "contributes[0]: skipping the files contribution") {
+	if len(skipped) != 1 || !strings.HasPrefix(skipped[0], "contributes[0]: skipping the files entry") {
 		t.Errorf("the tree must record the printed line without its pack prefix, got %q", skipped)
 	}
 

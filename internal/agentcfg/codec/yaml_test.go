@@ -33,7 +33,7 @@ func TestYAMLRoundTripStructuredConfig(t *testing.T) {
 
 func TestYAMLRefusesNonStringMapKey(t *testing.T) {
 	_, err := (YAML{}).Decode([]byte("1: value\n"))
-	if err == nil || !strings.Contains(err.Error(), "not a string") {
+	if err == nil || !strings.Contains(err.Error(), "keys must be text") {
 		t.Fatalf("Decode non-string map key error = %v, want a clear refusal", err)
 	}
 }

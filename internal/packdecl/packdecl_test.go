@@ -43,7 +43,7 @@ func TestDecodeTolerantIgnoresUnknownFields(t *testing.T) {
 		t.Fatalf("DecodeTolerant must not refuse an unknown field, got %v", problems)
 	}
 	if len(skipped) != 2 || !strings.Contains(skipped[0], `unknown field "futureThing" is ignored`) ||
-		!strings.Contains(skipped[1], `contributes[0]: skipping the skills contribution ".acme/skills"`) ||
+		!strings.Contains(skipped[1], `contributes[0]: skipping the skills entry ".acme/skills"`) ||
 		!strings.Contains(skipped[1], `"futureField"`) {
 		t.Fatalf("each unknown field must be named — the pack-wide one ignored, the contribution "+
 			"holding the other skipped: %q", skipped)

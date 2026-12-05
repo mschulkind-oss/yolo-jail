@@ -163,8 +163,8 @@ func UnconfiguredLogins(packs []*Pack, setting func(loophole, key string) string
 		if setting(name, l.Setting) != "" {
 			continue
 		}
-		out[name] = "serves nothing until its `" + l.Setting + "` setting names " +
-			"a profile (`yolo config set allow." + name + "." + l.Setting + " <profile>`)"
+		out[name] = "does nothing until you name a profile for it (yolo config set allow." +
+			name + "." + l.Setting + " <profile>)"
 	}
 	return out
 }
@@ -258,10 +258,7 @@ func (s ServedDaemons) notServedWhy(daemon string) string {
 		// gated on the agent's selection, the Codex refresh adapter's: no selection opens it.
 		// A managed launch that serves that pointer itself and did not start gives its own
 		// reason instead (LaunchServes).
-		return "which `yolo host --` opens for no selection: at the host a jail daemon runs " +
-			"only as a doorway opened for the one agent a launch runs, and only when every " +
-			"pointer to it is gated on that agent's selected profile or provider, which this " +
-			"one's is not (docs/design/host-notch-services.md HS-D15, HS-D22)"
+		return "which `yolo host --` does not start, because no selected profile or provider asks for it"
 	case s.runs:
 		return "which this launch does not run (its loophole is inactive here, or its pack is not selected)"
 	default:
@@ -609,14 +606,13 @@ func UnservedLinesWith(scope *CredentialScope, unservedVias []string, viaLines m
 			details = append(details, line)
 			continue
 		}
-		details = append(details, "profile "+strconv.Quote(profile)+"'s via — its service does "+
-			"not run here, so its agents keep their own clients rather than routing through it")
+		details = append(details, "profile "+strconv.Quote(profile)+": its pack service does "+
+			"not run here, so its agents connect directly instead of through that service")
 	}
 	if len(details) == 0 {
 		return nil
 	}
-	lines := []string{"Not set at this notch, because nothing here serves it " +
-		"(docs/plans/notch-convergence.md §2.4):"}
+	lines := []string{"yolo did not set these in this launch, because nothing running here can answer them:"}
 	for _, d := range details {
 		lines = append(lines, "  "+d)
 	}
@@ -865,9 +861,8 @@ func (r ViaRouted) NoEffectLines(active map[string]string) []string {
 // service is not started for it, and nothing about the agent changes, so the clause names no next
 // step: no notch routes such an agent through the service, a container's included.
 func ViaNoEffect(route, agent, service string) string {
-	return fmt.Sprintf("%s's config does not point it at the %q service, so the %s has no effect on "+
-		"%s (its config is what it would be without it) and the service is not started for it "+
-		"(docs/design/host-notch-services.md HS-D30)", agent, service, route, agent)
+	return fmt.Sprintf("%s's config does not use the %q service, so the %s changes nothing for %s, "+
+		"and yolo does not start the service for it.", agent, service, route, agent)
 }
 
 // FileCarriedVia is the config files through which agent's own derived config carries its via URL

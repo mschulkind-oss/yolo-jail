@@ -147,7 +147,7 @@ func TestProviderRegionRefusalWordsTheVerdictAndTheHatch(t *testing.T) {
 	if !refuse {
 		t.Fatal("unheld facts must refuse the launch")
 	}
-	if lines[0] != "Refusing to launch: a selected provider is reached through a region, and this launch names none." {
+	if lines[0] != "yolo did not start the agent: a selected provider needs a region, and none is set." {
 		t.Errorf("verdict = %q", lines[0])
 	}
 	got := strings.Join(lines, "\n")
@@ -173,7 +173,7 @@ func TestProviderRegionRefusalWordsTheVerdictAndTheHatch(t *testing.T) {
 	if refuse {
 		t.Error("the hatch must let the launch proceed")
 	}
-	if !strings.HasPrefix(held[0], "Warning: "+paths.AllowMissingProvidersEnv+" is set — CONTINUING") ||
+	if !strings.HasPrefix(held[0], "Warning: "+paths.AllowMissingProvidersEnv+" is set, so yolo is launching without a region") ||
 		strings.Join(held[1:], "\n") != strings.Join(facts, "\n") || strings.Contains(strings.Join(held, "\n"), "launch anyway") {
 		t.Errorf("the held notice must say what it suppresses, over the same facts, without re-offering the hatch:\n%s",
 			strings.Join(held, "\n"))

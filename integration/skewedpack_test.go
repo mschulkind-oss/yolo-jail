@@ -56,7 +56,7 @@ func TestALaunchRunsAPackWrittenForANewerYoloAndSaysWhatItLeftOut(t *testing.T) 
 	if n := strings.Count(out, `unknown field "field_from_a_newer_yolo"`); n != 1 {
 		t.Errorf("one skipped contribution is one line at launch, got %d:\n%s", n, out)
 	}
-	if !strings.Contains(out, "skipping the files contribution") || !strings.Contains(out, "update yolo") {
+	if !strings.Contains(out, "skipping the files entry") || !strings.Contains(out, "update yolo") {
 		t.Errorf("the line must name the contribution and the next step:\n%s", out)
 	}
 }

@@ -104,7 +104,7 @@ func brewBaseFields(c Contribution) []brewBaseField {
 		{"update", "tap programs update evergreen via host brew rather than a jail self-update verb", c.Update != nil},
 		{"versions_dir", "it is where a vendor installer keeps its releases, which a tap program has none of", c.VersionsDir != ""},
 		{"installer_env", "it is the environment of a vendor installer, and a tap program has none", c.InstallerEnv != nil},
-		{"install_hints", "formula is the one spelling; yolo derives the brew install hint from it (PT-D11)", len(c.InstallHints) > 0},
+		{"install_hints", "formula is the one spelling; yolo derives the brew install hint from it", len(c.InstallHints) > 0},
 	}
 }
 

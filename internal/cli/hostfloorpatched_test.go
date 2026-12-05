@@ -975,7 +975,7 @@ func TestAUsersFailedEditAtTheHostRemovesTheFloorsCopy(t *testing.T) {
 	if _, err := os.Lstat(launcher); !os.IsNotExist(err) {
 		t.Errorf("the old recipe's copy is still in the floor's bin/ (%v)", err)
 	}
-	for _, w := range []string{"so the floor no longer runs it", "reverting the edit brings that build back"} {
+	for _, w := range []string{"so yolo host no longer runs it", "reverting the edit brings that build back"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("the failed edit lacks %q:\n%s", w, out)
 		}

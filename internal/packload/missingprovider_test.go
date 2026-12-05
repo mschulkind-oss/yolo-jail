@@ -111,7 +111,7 @@ func TestAClaudeCodexSelectionWithoutItsProviderRefuses(t *testing.T) {
 			}
 			for _, want := range []string{`Profile "codex" uses provider "openai-codex" for claude`,
 				"Run `yolo pack add codex-auth`",
-				`Pack "wire-bridge" adapts "openai-responses" → "anthropic"`} {
+				`Pack "wire-bridge" translates "openai-responses" to "anthropic"`} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("jail: Error() must say %q:\n%v", want, err)
 				}

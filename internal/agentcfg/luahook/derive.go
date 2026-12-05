@@ -437,7 +437,7 @@ func (s *deriveSession) close() {
 // the registrations. It invokes no producer.
 func newDeriveSession(vm GopherLuaVM, script string, ctx *DeriveCtx) (*deriveSession, error) {
 	if ctx == nil {
-		return nil, fmt.Errorf("luahook: nil derive ctx")
+		return nil, fmt.Errorf("pack script: the derive script got no input")
 	}
 
 	// One per-agent context for Lua and Go helpers; never mutate the caller's tables.
@@ -574,7 +574,7 @@ func (vm GopherLuaVM) DeriveLayer(script string, ctx *DeriveCtx) (DeriveOutput, 
 
 	tbl, isTable := ret.(*lua.LTable)
 	if !isTable {
-		return DeriveOutput{}, fmt.Errorf("luahook: %s returned %s, want a table (the computed layer)",
+		return DeriveOutput{}, fmt.Errorf("pack script: %s returned %s, want a table (the computed settings)",
 			who, ret.Type())
 	}
 	out, inFull, err := deriveTableToGo(tbl, s.sentinel, s.emptyArr)
@@ -830,14 +830,14 @@ func buildDeriveCtxTable(L *lua.LState, ctx *DeriveCtx, sentinel, emptyArr *lua.
 			// Read before withoutProvidesKey strips `sign_in` (DeriveCtx.MCPHeaderRoute).
 			oneSignIn, err := goToLua(L, mcpOneSignIn(eligible, ctx))
 			if err != nil {
-				return nil, fmt.Errorf("luahook: marshalling ctx.mcp_one_sign_in: %w", err)
+				return nil, fmt.Errorf("pack script: cannot pass ctx.mcp_one_sign_in to the script: %w", err)
 			}
 			L.SetField(t, "mcp_one_sign_in", oneSignIn)
 			table = withoutProvidesKey(eligible)
 		}
 		lv, err := goToLua(L, table)
 		if err != nil {
-			return nil, fmt.Errorf("luahook: marshalling ctx.%s: %w", src, err)
+			return nil, fmt.Errorf("pack script: cannot pass ctx.%s to the script: %w", src, err)
 		}
 		if src == sourceProviders {
 			if lt, ok := lv.(*lua.LTable); ok {
@@ -1393,7 +1393,7 @@ func deriveTableToGo(tbl *lua.LTable, sentinel, emptyArr *lua.LUserData) (map[st
 		if !ok {
 			// The computed layer is always object-rooted; a non-string top-level key
 			// is a derive bug worth surfacing rather than silently coercing.
-			iterErr = fmt.Errorf("luahook: derive produced a non-string top-level key %s", k.Type())
+			iterErr = fmt.Errorf("pack script: derive produced a non-string top-level key %s", k.Type())
 			return
 		}
 		if wrapped, isInFull := inFullOf(v); isInFull {
@@ -1442,8 +1442,8 @@ func decodeInFull(key string, tbl *lua.LTable, sentinel, emptyArr *lua.LUserData
 	}
 	obj, isObj := gv.(map[string]any)
 	if !isObj {
-		return nil, fmt.Errorf("luahook: derive wrapped %q in ctx.%s, which declares a table "+
-			"of named entries regenerated in full; it holds a %T, not an object", key, inFullName, gv)
+		return nil, fmt.Errorf("pack script: derive wrapped %q in ctx.%s, which is a table "+
+			"of named entries yolo regenerates in full. It holds %s, not a table", key, inFullName, describeGoValue(gv))
 	}
 	return obj, nil
 }
@@ -1460,9 +1460,8 @@ func decodeInFull(key string, tbl *lua.LTable, sentinel, emptyArr *lua.LUserData
 func deriveValueToGo(v lua.LValue, sentinel, emptyArr *lua.LUserData) (any, error) {
 	if ud, ok := v.(*lua.LUserData); ok {
 		if _, isInFull := ud.Value.(inFullTable); isInFull {
-			return nil, fmt.Errorf("luahook: derive used ctx.%s below the top level of the "+
-				"computed layer; it declares a TOP-LEVEL key regenerated in full, and a nested "+
-				"one has nothing that reads it", inFullName)
+			return nil, fmt.Errorf("pack script: derive used ctx.%s below the top level of the "+
+				"computed settings. It is only for top-level keys, so a nested one would be ignored", inFullName)
 		}
 		switch ud {
 		case sentinel:
@@ -1470,7 +1469,7 @@ func deriveValueToGo(v lua.LValue, sentinel, emptyArr *lua.LUserData) (any, erro
 		case emptyArr:
 			return []any{}, nil // a distinctly-typed empty array (JSON [], not {})
 		default:
-			return nil, fmt.Errorf("luahook: derive produced unexpected userdata")
+			return nil, fmt.Errorf("pack script: derive produced a value yolo cannot write to a config file")
 		}
 	}
 	tbl, ok := v.(*lua.LTable)
@@ -1511,8 +1510,8 @@ func deriveNestedTableToGo(tbl *lua.LTable, sentinel, emptyArr *lua.LUserData) (
 			// value: pi's models.json `models` is an array of rows whose `thinkingLevelMap` says a
 			// level is unsupported with a JSON null.
 			if ud, isUserdata := intKeys[i].(*lua.LUserData); isUserdata && (ud == sentinel || ud == emptyArr) {
-				return nil, fmt.Errorf("luahook: derive put a sentinel directly in an array; " +
-					"a sentinel is a value under a key")
+				return nil, fmt.Errorf("pack script: derive put a null marker directly in a list; " +
+					"a null marker must be the value of a key")
 			}
 			gv, err := deriveValueToGo(intKeys[i], sentinel, emptyArr)
 			if err != nil {

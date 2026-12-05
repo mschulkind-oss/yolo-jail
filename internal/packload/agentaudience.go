@@ -41,7 +41,7 @@ type AudienceSkip struct {
 // Line is the disclosure: what was skipped and why. `yolo check` prints it as a [SKIP] row and
 // the launch and `yolo host apply` print it beside their pack lines.
 func (s AudienceSkip) Line() string {
-	return fmt.Sprintf("pack %s: %s for %s not delivered — no selected pack provides %s",
+	return fmt.Sprintf("pack %s: yolo skipped its %s for %s, because no selected pack installs %s",
 		s.Pack, s.Kind, s.Agent, s.Agent)
 }
 
@@ -154,12 +154,12 @@ type MissingSlotNotice struct {
 
 // Line returns the non-fatal report line for a missing slot, naming the exposed slots.
 func (m MissingSlotNotice) Line() string {
-	exposed := "no slots"
+	exposed := "none"
 	if len(m.ExposedSlots) > 0 {
 		exposed = strings.Join(m.ExposedSlots, ", ")
 	}
-	return fmt.Sprintf("pack %s: %s to %q not delivered — %s exposes %s (no %q slot)",
-		m.Pack, m.Kind, m.Target, m.Agent, exposed, m.Slot)
+	return fmt.Sprintf("pack %s: yolo skipped its %s for %q, because %s has no %q slot (its slots: %s)",
+		m.Pack, m.Kind, m.Target, m.Agent, m.Slot, exposed)
 }
 
 // SlotAcceptsMismatch is SC-D6 arm 4: a `to = "<agent>/<slot>"` contribution where `<agent>`
@@ -178,8 +178,8 @@ type SlotAcceptsMismatch struct {
 
 // Message returns the fatal error message naming the slot, what it accepts, and the kind sent.
 func (e SlotAcceptsMismatch) Message() string {
-	return fmt.Sprintf("pack %s: %s contribution to %q — slot %q accepts %q (cannot accept kind %q, which produces %q)",
-		e.Pack, e.Kind, e.Target, e.Target, e.Accepts, e.Kind, e.WantAccepts)
+	return fmt.Sprintf("pack %s: its %s entry for %q cannot go in slot %q, which accepts %q and not %q (this entry produces %q)",
+		e.Pack, e.Kind, e.Target, e.Slot, e.Accepts, e.Kind, e.WantAccepts)
 }
 
 // SlotTargetDiagnostics holds the SC-D6 arm 3 (non-fatal missing slot) and arm 4 (fatal

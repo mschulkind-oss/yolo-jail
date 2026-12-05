@@ -49,7 +49,7 @@ func TestTheUndeclaredBuiltInNameCommandsDeclareIt(t *testing.T) {
 	writeFile(t, userConfig, "packs = [\"pi\"]\n\n[active_provider]\npi = \"groq\"\n")
 
 	problems := undeclaredProblems(t, workspace)
-	if len(problems) != 1 || !strings.Contains(problems[0], `no profile named "groq" is declared`) {
+	if len(problems) != 1 || !strings.Contains(problems[0], `No profile named "groq" exists`) {
 		t.Fatalf("the fixture must be refused as undeclared, got %q", problems)
 	}
 	var commands [][]string

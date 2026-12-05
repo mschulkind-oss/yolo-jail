@@ -201,7 +201,7 @@ func TestTheMacosUserArmStartsTheBridgeForAViaOrCarrierAndStopsIt(t *testing.T) 
 			if !strings.Contains(stderr.String(), `Started the "wire-bridge" service (pack "wire-bridge", pid 4242) on `+addr+" ") {
 				t.Errorf("the start line must name the route %s rides, %s, and no other:\n%s", tc.agent, addr, stderr.String())
 			}
-			if strings.Contains(stderr.String(), `'s via — its service does not run here`) {
+			if strings.Contains(stderr.String(), `: its pack service does not run here`) {
 				t.Errorf("the launch still names the via as unserved:\n%s", stderr.String())
 			}
 		})
@@ -397,7 +397,7 @@ func TestTheMacosUserArmStartsNoBridgeForAViaThatRePointsNothing(t *testing.T) {
 		t.Fatalf("Run() = %d, reached = %v\n%s", rc, seen.reached, stderr.String())
 	}
 	if !strings.Contains(stderr.String(), `Warning: profile "bedrock-bridge" (active for agy): its via — agy's config does not `+
-		`point it at the "wire-bridge" service, so the via has no effect on agy`) {
+		`use the "wire-bridge" service, so the via changes nothing for agy`) {
 		t.Errorf("the launch must say the via has no effect on agy:\n%s", stderr.String())
 	}
 	if strings.Contains(stderr.String(), `Started the "wire-bridge" service`) {

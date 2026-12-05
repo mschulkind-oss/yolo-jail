@@ -26,7 +26,7 @@ func TestABareProfileExplainsASharedReasonOnceForEveryProgram(t *testing.T) {
 		t.Fatalf("want one reaches-nothing line, got %d:\n%s", len(unreached), got)
 	}
 	line := unreached[0]
-	if n := strings.Count(line, "names no endpoint, only platform"); n != 1 {
+	if n := strings.Count(line, "has no address, only the platform"); n != 1 {
 		t.Errorf("the shared reason is said %d times, want once:\n%s", n, line)
 	}
 	for _, want := range []string{"agy, chrome-devtools-mcp and copilot", "-p agy= -p chrome-devtools-mcp= -p copilot=", "-p <program>=<name>"} {

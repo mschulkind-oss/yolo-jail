@@ -96,7 +96,7 @@ func TestTheMCPKindRefusesAMalformedEntry(t *testing.T) {
 // would land on the first's key.
 func TestTheMCPKindRefusesOneNameTwiceInAPack(t *testing.T) {
 	_, problems := Decode(mcpManifest(mcpOK, `{"kind":"mcp","name":"browser","config":{"command":"y"}}`))
-	if !anyContains(problems, `MCP server "browser" is already declared at contributes[0]`) {
+	if !anyContains(problems, `already declares an MCP server named "browser" (at contributes[0])`) {
 		t.Errorf("a duplicated server name was not refused: %v", problems)
 	}
 	if _, problems := Decode(mcpManifest(mcpOK, `{"kind":"mcp","name":"other","config":{"command":"y"}}`)); len(problems) > 0 {

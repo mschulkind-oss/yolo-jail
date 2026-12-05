@@ -1186,7 +1186,7 @@ func CollisionError(cols []Collision) error {
 	for _, c := range cols {
 		msgs = append(msgs, c.Message())
 	}
-	return fmt.Errorf("skills: refusing to compose — %d name collision(s):\n  %s",
+	return fmt.Errorf("yolo did not install the skills: %d skill names are used by more than one pack:\n  %s",
 		len(cols), strings.Join(msgs, "\n  "))
 }
 
@@ -1394,7 +1394,7 @@ func retireComposed(dir string, want map[string]string, req ComposeRequest, obse
 func PruneHostSkills(candidates []*packload.Pack, active map[string]bool, homeDir string,
 	req ComposeRequest, observe bool) ([]Result, error) {
 	if active == nil {
-		return nil, fmt.Errorf("host skills prune: refusing to prune with an unknown active pack set")
+		return nil, fmt.Errorf("yolo did not remove old skills, because it could not tell which packs are selected. Run `yolo check`, fix what it reports, then run the command again")
 	}
 	if !req.PackSetComplete {
 		return nil, nil

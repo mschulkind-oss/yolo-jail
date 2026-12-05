@@ -96,7 +96,7 @@ func openSandboxLibs(L *lua.LState) error {
 		L.Push(L.NewFunction(lib.open))
 		L.Push(lua.LString(lib.name))
 		if err := L.PCall(1, 0, nil); err != nil {
-			return fmt.Errorf("luahook: opening sandbox lib %q: %w", lib.name, err)
+			return fmt.Errorf("pack script: opening sandbox lib %q: %w", lib.name, err)
 		}
 	}
 	for _, name := range ForbiddenGlobals {

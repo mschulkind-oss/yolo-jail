@@ -350,11 +350,11 @@ func TestNoteUseProfilesWarnsWhereTheSelectionReachesNothing(t *testing.T) {
 		emptyEnv())
 	for _, want := range []string{
 		`copilot → provider "bedrock", which it cannot use here (below)`,
-		`Warning: profile "bedrock" reaches nothing for copilot: provider "bedrock" names no ` +
-			`endpoint, only platform "aws-bedrock", and no selected pack gives copilot a client`,
+		`Warning: profile "bedrock" reaches nothing for copilot: provider "bedrock" has no ` +
+			`address, only the platform "aws-bedrock", and no selected pack can connect copilot`,
 		"(`-p copilot=<name>`)",
-		`Warning: profile "bedrock" delivers claude no credential for provider "bedrock" at this notch`,
-		`AWS_CONTAINER_CREDENTIALS_FULL_URI`, `The "aws-auth" jail daemon's pointer would carry`,
+		`Warning: profile "bedrock" gives claude no key for provider "bedrock" in this launch`,
+		`AWS_CONTAINER_CREDENTIALS_FULL_URI`, `The "aws-auth" service would supply`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the profile disclosure must say %q:\n%s", want, got)
@@ -410,7 +410,7 @@ func TestNoteUseProfilesCountsTheContainerArgvAsReachingTheAgent(t *testing.T) {
 	packs := []*packload.Pack{officialPack(t, "claude"), officialPack(t, "bedrock"),
 		officialPack(t, "aws-auth")}
 	sel := map[string]string{"claude": "bedrock"}
-	const warned = `delivers claude no credential for provider "bedrock"`
+	const warned = `gives claude no key for provider "bedrock"`
 	if got := profileLineChannelArgv(t, packs, sel, emptyEnv(), nil); !strings.Contains(got, warned) {
 		t.Fatalf("with nothing on the argv the line must warn %q:\n%s", warned, got)
 	}

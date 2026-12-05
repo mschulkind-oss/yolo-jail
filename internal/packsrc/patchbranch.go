@@ -401,7 +401,7 @@ func (s *Store) resolvePatchBranchRef(mirror, ref string, remotes []string) (ref
 	ask := func(kind refKind, name string) (refKind, string, string, bool, error) {
 		sha, err := s.revParse(mirror, name)
 		if err != nil {
-			return refUnresolved, "", "", false, fmt.Errorf("reading %s in the pack mirror: %w", name, err)
+			return refUnresolved, "", "", false, fmt.Errorf("reading %s in yolo's local copy of the repository: %w", name, err)
 		}
 		if sha == "" {
 			return refUnresolved, "", "", false, nil
@@ -458,7 +458,7 @@ func (s *Store) remoteTrackingFor(mirror, ref string, remotes []string) ([]strin
 	} else {
 		out, err := s.run(mirror, "for-each-ref", "--format=%(refname)", "refs/remotes/")
 		if err != nil {
-			return nil, fmt.Errorf("listing the remote-tracking refs in the pack mirror: %w", err)
+			return nil, fmt.Errorf("listing the remote-tracking refs in yolo's local copy of the repository: %w", err)
 		}
 		for _, name := range strings.Split(out, "\n") {
 			name = strings.TrimSpace(name)

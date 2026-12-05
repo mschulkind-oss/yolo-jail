@@ -201,7 +201,7 @@ func TestSectionPacksPredictsAViaWithNoEffectOnMacosUser(t *testing.T) {
 	optionsOnRuntime("macos-user").sectionPacks(r, merged)
 	out := buf.String()
 	if r.failed != 0 || r.warned == 0 || !strings.Contains(out,
-		`profile "pv" (active for someagent): its via — someagent's config does not point it at the "wire-bridge" service`) {
+		`profile "pv" (active for someagent): its via — someagent's config does not use the "wire-bridge" service`) {
 		t.Fatalf("check must predict the launch's no-effect warning on macos-user (failed %d, warned %d):\n%s",
 			r.failed, r.warned, out)
 	}

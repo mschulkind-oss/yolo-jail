@@ -361,7 +361,7 @@ func TestAProvisionedCopyWhoseLoaderWentAwayIsNoFloorEntryAndReconcileRemovesIt(
 			t.Fatalf("Ensure: %v\n%s", err, w.out.String())
 		}
 		must(t, os.Remove(filepath.Join(w.floor.Root, filepath.FromSlash(w.linuxLoader()))))
-		if st := assertGoneLoaderRemoved(t, w, p); !strings.Contains(st.Reason, "its copy in yolo's floor (2.1.267)") {
+		if st := assertGoneLoaderRemoved(t, w, p); !strings.Contains(st.Reason, "yolo's installed copy (2.1.267)") {
 			t.Errorf("the reason does not name the installed copy: %s", st.Reason)
 		}
 	})

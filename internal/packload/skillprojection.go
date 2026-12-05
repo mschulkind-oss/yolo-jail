@@ -201,7 +201,7 @@ func ProjectSkills(p *Pack, source fs.FS, spec SkillProjectionSpec) (*Pack, erro
 					return nil, fmt.Errorf("%s: %q is a plugin; import the pack whole to use it", spec.Origin, selector)
 				}
 			}
-			return nil, fmt.Errorf("%s: pack has no skill contributions; use skills.dir for a raw collection", spec.Origin)
+			return nil, fmt.Errorf("%s: pack has no skill entries; use skills.dir for a raw collection", spec.Origin)
 		}
 	}
 	for name := range candidates {

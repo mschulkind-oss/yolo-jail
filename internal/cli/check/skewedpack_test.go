@@ -44,7 +44,7 @@ func TestCheckWarnsAboutAContributionThisYoloCannotRead(t *testing.T) {
 				"(warned=%v, graded=%d):\n%s", newer, warned, r.warned, report)
 		}
 		if newer {
-			for _, want := range []string{": contributes[0]: skipping the env contribution", "yolo update", "yolo pack lint"} {
+			for _, want := range []string{": contributes[0]: skipping the env entry", "yolo update", "yolo pack lint"} {
 				if !strings.Contains(report, want) {
 					t.Errorf("the warning must contain %q:\n%s", want, report)
 				}

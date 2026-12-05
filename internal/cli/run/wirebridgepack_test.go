@@ -256,11 +256,11 @@ func TestLaunchWithoutTheBridgeRefusesThePairing(t *testing.T) {
 			"replaced")
 	}
 	for _, want := range []string{
-		`provider "cerebras"`, `agent "claude"`,
+		`provider "cerebras"`, `claude cannot use`,
 		// OUTCOME 3: the refusal names the pack to add, which is the discoverable half —
 		// and it stops there. The resolver never joins the pack itself, because choosing a
 		// provider must not decide what runs in your jail (OQ-PR3).
-		`Pack "wire-bridge" adapts`, "Add it to `packs`",
+		`Pack "wire-bridge" translates`, "yolo pack add wire-bridge",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal must name both sides; %q missing from:\n%v", want, err)

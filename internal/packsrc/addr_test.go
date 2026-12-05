@@ -230,7 +230,7 @@ func TestBuildSourceDropsTheRefAndKeepsTheSubdirectory(t *testing.T) {
 
 func TestParsePackAddressAllowsOmittedRefButLegacyParseDoesNot(t *testing.T) {
 	raw := "git+https://github.com/acme/yolo-packs//tools"
-	if _, err := Parse(raw); err == nil || !strings.Contains(err.Error(), "missing required ?ref=") {
+	if _, err := Parse(raw); err == nil || !strings.Contains(err.Error(), "has no ?ref=") {
 		t.Fatalf("legacy Parse(%q) error = %v, want mandatory-ref refusal", raw, err)
 	}
 	addr, err := ParsePackAddress(raw)

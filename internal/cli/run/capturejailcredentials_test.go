@@ -118,7 +118,7 @@ func TestACaptureJailsLaunchCrossesNoCredential(t *testing.T) {
 	}
 	// The channel's disclosure of a credential scope or a shared credential is for a jail that
 	// has one: this one has none, and says so only by saying nothing of them.
-	for _, line := range []string{"Credential scope:", "shared_credentials[", "MCP sign-ins ("} {
+	for _, line := range []string{"Credentials: each provider", "shared_credentials[", "MCP sign-ins ("} {
 		if strings.Contains(printed, line) {
 			t.Errorf("the capture jail's launch discloses %q for a jail that gets none:\n%s", line, printed)
 		}

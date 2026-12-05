@@ -20,14 +20,14 @@ func FilterHostImportExclusions(codecName string, host []byte, pointers []string
 
 	kind, known := codec.KindOf(codecName)
 	if !known {
-		return nil, fmt.Errorf("unknown host-import codec %q", codecName)
+		return nil, fmt.Errorf("unknown host-import file format %q", codecName)
 	}
 	if kind != codec.KindObject {
-		return nil, fmt.Errorf("host-import exclusions require an object codec; %q is %s", codecName, kind)
+		return nil, fmt.Errorf("host-import exclusions need a file format made of keys; %q is %s", codecName, kind)
 	}
 	c, ok := codec.LookupCodec(codecName)
 	if !ok {
-		return nil, fmt.Errorf("unknown host-import codec %q", codecName)
+		return nil, fmt.Errorf("unknown host-import file format %q", codecName)
 	}
 	return filterHostImportExclusions(c, host, pointers)
 }
@@ -65,7 +65,7 @@ func filterHostImportExclusions(c codec.Codec, host []byte, pointers []string) (
 	}
 	root, ok := decoded.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("host configuration for exclusions decoded to %T, want object", decoded)
+		return nil, fmt.Errorf("the host configuration read for exclusions holds %s, but it must be a table", jsonTypeName(decoded))
 	}
 
 	changed := false

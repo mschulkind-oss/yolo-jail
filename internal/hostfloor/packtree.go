@@ -88,7 +88,7 @@ func (f *Floor) resolvePackTree(p Program) PackTreeDelivery {
 	}
 	var d PackTreeDelivery
 	if f.PackTree == nil {
-		d.Reason = "this yolo builds no program from a pack's own tree for its host floor"
+		d.Reason = "this yolo builds no program from a pack's own tree for yolo host"
 	} else {
 		d = f.PackTree(p)
 	}
@@ -110,9 +110,9 @@ func (f *Floor) resolvedPackTree(p Program) (PackTreeDelivery, bool) {
 // plan's Task 10), and on no other platform. The next step is a jail's, whose launch builds it, or the
 // floor's `host_floor`.
 func packTreeNoEntry(p Program, goos string) string {
-	return "it is built from pack " + p.Pack + "'s own tree (" + p.Install.PackFrom + "), which the host " +
-		"floor builds on Linux and macOS, and this machine is " + goos + " — run it in a jail (`yolo -- " + p.Bin() + "`), whose " +
-		"launch builds it, or leave pack " + p.Pack + " out of the floor with the user config's `host_floor`"
+	return "it is built from pack " + p.Pack + "'s own tree (" + p.Install.PackFrom + "), which yolo host " +
+		"builds on Linux and macOS, and this machine is " + goos + ". Run it in a jail (`yolo -- " + p.Bin() + "`), whose " +
+		"launch builds it, or leave pack " + p.Pack + " out of yolo host with the user config's `host_floor`"
 }
 
 // packTreeRecipeNoEntry is recipeNoEntryReason's pack-tree arm: no entry on a platform the floor builds
@@ -122,9 +122,9 @@ func (f *Floor) packTreeRecipeNoEntry(p Program) string {
 		return packTreeNoEntry(p, f.GOOS)
 	}
 	if f.PackTree == nil {
-		return "it is built from pack " + p.Pack + "'s own tree (" + p.Install.PackFrom + "), and this floor " +
-			"builds none — run it in a jail (`yolo -- " + p.Bin() + "`), or leave pack " + p.Pack + " out of " +
-			"the floor with the user config's `host_floor`"
+		return "it is built from pack " + p.Pack + "'s own tree (" + p.Install.PackFrom + "), and this yolo host " +
+			"builds none. Run it in a jail (`yolo -- " + p.Bin() + "`), or leave pack " + p.Pack + " out of " +
+			"yolo host with the user config's `host_floor`"
 	}
 	if d, ok := f.resolvedPackTree(p); ok && d.Reason != "" {
 		return d.Reason
@@ -216,7 +216,7 @@ func (f *Floor) packTreePending(p Program, rec *Record) string {
 		return "pack " + p.Pack + "'s declaration of " + p.Bin() + " changed since " + rec.Version + " was installed"
 	}
 	if rec.Node != "" && !packdecl.SatisfiesNodeFloor(rec.Node, in.NodeFloor) {
-		return "it runs on Node " + rec.Node + ", below the pack's node_floor " + in.NodeFloor
+		return "it runs on Node " + rec.Node + ", older than the pack's node_floor " + in.NodeFloor
 	}
 	return ""
 }

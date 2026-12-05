@@ -27,11 +27,11 @@ func TestFootprintClaimsConfigList(t *testing.T) {
 	if !ok {
 		t.Fatalf("no config-list claim on pi/settings#/packages: %v", cs)
 	}
-	if !strings.Contains(one.Detail, "appends 1 entry") ||
+	if !strings.Contains(one.Detail, "adds 1 entry") ||
 		!strings.Contains(one.Detail, `"git:github.com/mschulkind/kilo-pi-provider"`) {
 		t.Errorf("the claim's Detail must count and show the entry, got %q", one.Detail)
 	}
-	if !strings.Contains(one.Detail, "owner's entries kept") {
+	if !strings.Contains(one.Detail, "the defining pack's entries") {
 		t.Errorf("the claim must state the precedence, got %q", one.Detail)
 	}
 	if one.ReviewWorthy || one.RunsHostCode {
@@ -42,7 +42,7 @@ func TestFootprintClaimsConfigList(t *testing.T) {
 	if !ok {
 		t.Fatalf("the second path on the same surface must be its own claim: %v", cs)
 	}
-	if !strings.Contains(many.Detail, "appends 5 entries") || !strings.Contains(many.Detail, "… 2 more") ||
+	if !strings.Contains(many.Detail, "adds 5 entries") || !strings.Contains(many.Detail, "… 2 more") ||
 		strings.Contains(many.Detail, `"d"`) {
 		t.Errorf("a long list must be counted and truncated, got %q", many.Detail)
 	}

@@ -385,7 +385,7 @@ func layerAbsent(data any) bool {
 func Compose(in Inputs) (*Result, error) {
 	c, err := codec.LookupCodec(in.Surface.Codec)
 	if !err {
-		return nil, fmt.Errorf("agentcfg: surface %s/%s: unknown codec %q", in.Surface.Agent, in.Surface.Name, in.Surface.Codec)
+		return nil, fmt.Errorf("config file %s/%s: unknown format %q", in.Surface.Agent, in.Surface.Name, in.Surface.Codec)
 	}
 
 	kind := in.Surface.Kind()
@@ -396,15 +396,15 @@ func Compose(in Inputs) (*Result, error) {
 	if len(in.HostBytes) > 0 {
 		decoded, derr := c.Decode(in.HostBytes)
 		if derr != nil {
-			return nil, fmt.Errorf("agentcfg: surface %s/%s: decode host bytes: %w", in.Surface.Agent, in.Surface.Name, derr)
+			return nil, fmt.Errorf("config file %s/%s: yolo could not read the existing file: %w", in.Surface.Agent, in.Surface.Name, derr)
 		}
 		// The decoded shape must match what the codec promises (codec.Kind), not
 		// merely "be an object". A json surface whose host file holds a top-level
 		// ARRAY is still an error — deep-merging it would silently discard it —
 		// but a raw surface's string is now perfectly ordinary input.
 		if !kind.Matches(decoded) {
-			return nil, fmt.Errorf("agentcfg: surface %s/%s: host config is not %s (got %T)",
-				in.Surface.Agent, in.Surface.Name, kind, decoded)
+			return nil, fmt.Errorf("config file %s/%s: yolo cannot use the existing file, because it holds %s where yolo expects %s. Fix the file, then run the command again",
+				in.Surface.Agent, in.Surface.Name, jsonTypeName(decoded), kind)
 		}
 		host = decoded
 	}
@@ -511,8 +511,8 @@ func Compose(in Inputs) (*Result, error) {
 			if !layerAbsent(l.data) {
 				m, ok := l.data.(map[string]any)
 				if !ok {
-					return nil, fmt.Errorf("agentcfg: surface %s/%s: %s layer is not an object (got %T)",
-						in.Surface.Agent, in.Surface.Name, l.name, l.data)
+					return nil, fmt.Errorf("config file %s/%s: the %s settings must be a table, but they hold %s",
+						in.Surface.Agent, in.Surface.Name, l.name, jsonTypeName(l.data))
 				}
 				if i > overlayIdx {
 					nullEvidence = append(nullEvidence, m)
@@ -559,8 +559,7 @@ func Compose(in Inputs) (*Result, error) {
 		merged = folded
 	} else {
 		if len(in.Lists) > 0 {
-			return nil, fmt.Errorf("agentcfg: surface %s/%s: config-list needs an object surface; "+
-				"a %s surface has no keys for a list path to address", in.Surface.Agent, in.Surface.Name, kind)
+			return nil, fmt.Errorf("config file %s/%s: a config-list entry needs a file made of keys, but this file is a %s file with no keys to point into", in.Surface.Agent, in.Surface.Name, kind)
 		}
 		// KEYLESS surfaces (raw -> string, lines -> []any): whole-value
 		// replacement in the same ascending order. There is no deep-merge to do
@@ -578,8 +577,8 @@ func Compose(in Inputs) (*Result, error) {
 				continue
 			}
 			if !kind.Matches(l.data) {
-				return nil, fmt.Errorf("agentcfg: surface %s/%s: %s layer is not %s (got %T)",
-					in.Surface.Agent, in.Surface.Name, l.name, kind, l.data)
+				return nil, fmt.Errorf("config file %s/%s: the %s settings must be %s, but they hold %s",
+					in.Surface.Agent, in.Surface.Name, l.name, kind, jsonTypeName(l.data))
 			}
 			merged = l.data
 			prov[WholeFileKey] = l.name
@@ -636,7 +635,7 @@ func Compose(in Inputs) (*Result, error) {
 
 	encoded, eerr := c.Encode(config)
 	if eerr != nil {
-		return nil, fmt.Errorf("agentcfg: surface %s/%s: encode: %w", in.Surface.Agent, in.Surface.Name, eerr)
+		return nil, fmt.Errorf("config file %s/%s: yolo could not write the file: %w", in.Surface.Agent, in.Surface.Name, eerr)
 	}
 
 	return &Result{

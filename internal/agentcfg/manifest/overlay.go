@@ -64,31 +64,30 @@ var overlayRefusals = []struct {
 	reason string
 	set    func(OverlayDTO) bool
 }{
-	{"defaults", "an overlay folds at ONE precedence slot (below the owner's managed), " +
-		"so a contributor has no separate defaults position — declare the keys under \"managed\"",
+	{"defaults", "an overlay has one place in the merge order, below the defining pack's values, " +
+		"so it has no separate defaults. Declare the keys under \"managed\"",
 		func(d OverlayDTO) bool { return d.Defaults != nil }},
-	{"agent", "the target surface is named by \"surface\", not redeclared in the body",
+	{"agent", "the target config file is named by \"surface\", so do not repeat it here",
 		func(d OverlayDTO) bool { return d.Agent != "" }},
-	{"name", "the target surface is named by \"surface\", not redeclared in the body",
+	{"name", "the target config file is named by \"surface\", so do not repeat it here",
 		func(d OverlayDTO) bool { return d.Name != "" }},
-	{"path", "an overlay contributes keys; the surface's OWNER decides where the file lands",
+	{"path", "an overlay adds keys; the pack that defines the config file decides where the file goes",
 		func(d OverlayDTO) bool { return d.Path != "" }},
-	{"codec", "an overlay contributes keys; the surface's OWNER decides the file format",
+	{"codec", "an overlay adds keys; the pack that defines the config file decides the file format",
 		func(d OverlayDTO) bool { return d.Codec != "" }},
-	{"mode", "an overlay contributes keys; the surface's OWNER decides how the file is " +
-		"maintained across boots (silently flipping it is the hazard this kind exists to remove)",
+	{"mode", "an overlay adds keys; the pack that defines the config file decides how the file is " +
+		"kept up between launches",
 		func(d OverlayDTO) bool { return d.Mode != "" }},
-	{"retireOnFirstRender", "sidecar cleanup belongs to the surface's owner",
+	{"retireOnFirstRender", "cleaning up leftover files belongs to the pack that defines the config file",
 		func(d OverlayDTO) bool { return len(d.Retire) > 0 }},
-	{"readsHost", "a host layer is a GRANT on the user's real home, not a key — only the " +
-		"surface's OWNER may declare that its file is read out of the host home, because " +
-		"the owner is who the launch discloses it under",
+	{"readsHost", "reading a file from your real home is an access you approve, not a key. Only the " +
+		"pack that defines the config file may declare it, because the launch lists it under that pack",
 		func(d OverlayDTO) bool { return d.ReadsHost }},
-	{"retireIfMatchesRender", "sidecar cleanup belongs to the surface's owner",
+	{"retireIfMatchesRender", "cleaning up leftover files belongs to the pack that defines the config file",
 		func(d OverlayDTO) bool { return len(d.RetireIfMatches) > 0 }},
-	{"whenListed", "whether the file is written at all is the surface's OWNER's decision",
+	{"whenListed", "whether the file is written at all is up to the pack that defines the config file",
 		func(d OverlayDTO) bool { return d.WhenListed != nil }},
-	{"notAtHost", "whether the file is written at the host is the surface's OWNER's decision",
+	{"notAtHost", "whether the file is written by `yolo host` is up to the pack that defines the config file",
 		func(d OverlayDTO) bool { return d.NotAtHost != "" }},
 }
 
@@ -116,12 +115,12 @@ func DecodeOverlay(target string, data []byte) (map[string]any, []string) {
 	var problems []string
 	for _, r := range overlayRefusals {
 		if r.set(d) {
-			problems = append(problems, fmt.Sprintf("%s: may not set %q — %s", label, r.field, r.reason))
+			problems = append(problems, fmt.Sprintf("%s: may not set %q. %s", label, r.field, r.reason))
 		}
 	}
 	if len(d.Managed) == 0 {
-		problems = append(problems, label+": contributes no keys (an overlay body needs a "+
-			"non-empty \"managed\" object)")
+		problems = append(problems, label+": adds no keys (an overlay needs a "+
+			"non-empty \"managed\" table)")
 	}
 	if len(problems) > 0 {
 		return nil, problems
@@ -169,12 +168,12 @@ func DecodePostureOverlay(label string, entry []byte) (patch Surface, data map[s
 		Retire: d.Retire, ReadsHost: d.ReadsHost}
 	for _, r := range overlayRefusals {
 		if !postureOverlaySchemaFields[r.field] && r.set(body) {
-			problems = append(problems, fmt.Sprintf("%s: may not set %q — %s", label, r.field, r.reason))
+			problems = append(problems, fmt.Sprintf("%s: may not set %q. %s", label, r.field, r.reason))
 		}
 	}
 	if len(d.Managed) == 0 {
-		problems = append(problems, label+": contributes no keys (a posture's config patch on "+
-			"another pack's surface needs a non-empty \"managed\" object)")
+		problems = append(problems, label+": adds no keys (an autonomy setting's config patch on "+
+			"another pack's config file needs a non-empty \"managed\" table)")
 	}
 	if len(problems) > 0 {
 		return s, nil, true, problems
@@ -190,7 +189,7 @@ func DecodePostureOverlay(label string, entry []byte) (patch Surface, data map[s
 func ParseSurfaceID(id string) (SurfaceKey, error) {
 	agent, name, found := strings.Cut(id, "/")
 	if !found || agent == "" || name == "" {
-		return SurfaceKey{}, fmt.Errorf("surface %q is not an \"agent/name\" identity", id)
+		return SurfaceKey{}, fmt.Errorf("config file %q is not an \"agent/name\" name", id)
 	}
 	return SurfaceKey{Agent: agent, Name: name}, nil
 }

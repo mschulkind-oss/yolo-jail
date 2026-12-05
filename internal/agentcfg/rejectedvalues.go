@@ -194,7 +194,7 @@ type Repair struct {
 func (r Repair) Describe(verb, where string) string {
 	if r.Path != "" {
 		return r.Agent + "/" + r.Surface + ": " + verb + " " + r.Path + " entry " + literal(r.Value) +
-			" from " + where + " — " + r.Why + ". With the entry removed, pack contributions supply it"
+			" from " + where + " — " + r.Why + ". With the entry removed, the packs supply it"
 	}
 	return r.Agent + "/" + r.Surface + ": " + verb + " " + r.Key + " = " + literal(r.Value) +
 		" from " + where + " — yolo shipped that value as a default and " + r.Why +

@@ -163,13 +163,13 @@ type forkBaseField struct {
 // declarations of it, and the rewrite keeps the base's either way.
 func forkBaseFields(c Contribution) []forkBaseField {
 	const base = "it is the base pack's to declare — the fork supplies the program's bytes and " +
-		"the base keeps everything else (FP-D6)"
+		"the base keeps everything else"
 	return []forkBaseField{
 		{"package", "it names an npm package, and a fork's bytes come from its build", c.Package != ""},
 		{"url", "it names a vendor installer, and a fork's bytes come from its build", c.URL != ""},
 		{"flags", "they are npm install flags, and a fork is not installed by npm", c.Flags != nil},
 		{"update", "a self-update verb would replace the pinned build with the vendor's release, and " +
-			"a fork that drifts from its lock is reported, never silently refreshed (§12)", c.Update != nil},
+			"a fork that drifts from its lock is reported, never silently refreshed", c.Update != nil},
 		{"versions_dir", "it is where a vendor installer keeps its releases, which a build has none of",
 			c.VersionsDir != ""},
 		{"installer_env", "it is the environment of a vendor installer, and a fork's bytes come from its build",
@@ -243,10 +243,9 @@ func forkProblems(label string, c Contribution) []string {
 func patchedForkProblems(label string, c Contribution) []string {
 	var problems []string
 	if c.Follow != "" && c.Patches == "" && c.PatchBranch == "" {
-		problems = append(problems, fmt.Sprintf("%s: \"follow\" needs \"patches\" — following an "+
-			"upstream is a PATCHED fork's opt-in, and a plain fork's pin moves only by `yolo pack "+
-			"update` (FP-D18); add a \"patches\" directory holding a `git format-patch --base` "+
-			"series (or a \"patch_branch\" branch), or drop \"follow\"", label))
+		problems = append(problems, fmt.Sprintf("%s: \"follow\" works only with \"patches\" or \"patch_branch\". Add a \"patches\" "+
+			"directory with a `git format-patch --base` series, or a \"patch_branch\", or remove "+
+			"\"follow\". To move a fork that has no patches, run `yolo pack update`.", label))
 	}
 	if c.Follow != "" {
 		if _, err := packsrc.ParseFollow(c.Follow); err != nil {
@@ -267,7 +266,7 @@ func patchedForkProblems(label string, c Contribution) []string {
 	if a, err := packsrc.Parse(c.Source); err == nil && a.Ref == "HEAD" {
 		problems = append(problems, fmt.Sprintf("%s.source %q: a patched fork's ?ref= names a branch "+
 			"to follow, or a tag or a full commit to hold at, and HEAD is none of them — it moves "+
-			"with its branch whenever the mirror is fetched, so it would read as held while it "+
+			"with its branch whenever yolo fetches the pack's repository, so it would read as held while it "+
 			"moves; name the branch (?ref=main), a tag or a full commit", label, c.Source))
 	}
 	return problems
@@ -323,7 +322,7 @@ func (m *Manifest) validatePatchBranchOrSeries() []string {
 			name = ExtensionName(c.Into)
 		}
 		problems = append(problems, fmt.Sprintf("contributes[%d]: names both \"patches\" (%q) and "+
-			"\"patch_branch\" (%q) for the owner key %s/%s — one contribution takes one of them, and both "+
+			"\"patch_branch\" (%q) for the owner key %s/%s — one entry takes one of them, and both "+
 			"is a conflict: keep \"patch_branch\" to merge a branch whose history includes the upstream's, or "+
 			"keep \"patches\" to replay a `git format-patch` series, and delete the other",
 			i, c.Patches, c.PatchBranch, pack, name))
@@ -408,7 +407,7 @@ func producesProblems(label, bin string, produces []string) []string {
 	}
 	if len(problems) == 0 && ForkProgramPath(bin, produces) == "" {
 		problems = append(problems, fmt.Sprintf("%s: none of the entries is the program itself — "+
-			"one must be %s, a surface's bin directory on PATH, or the build leaves nothing a "+
+			"one must be %s, a program directory's bin directory on PATH, or the build leaves nothing a "+
 			"launcher can run", field, forkProgramExample(bin)))
 	}
 	return problems
@@ -426,14 +425,14 @@ func underProgramSurface(p string) string {
 		rel := filepath.ToSlash(s.HomeRel)
 		roots = append(roots, rel)
 		if p == rel {
-			return "names a whole program surface, which exists before the build runs and is " +
+			return "names a whole program directory, which exists before the build runs and is " +
 				"never in its result — name what the build puts inside it"
 		}
 		if strings.HasPrefix(p, rel+"/") {
 			return ""
 		}
 	}
-	return "is not inside a program surface (" + strings.Join(roots, ", ") + ") — a build's " +
+	return "is not inside a program directory (" + strings.Join(roots, ", ") + ") — a build's " +
 		"result is what it leaves there, and nothing outside them is captured"
 }
 

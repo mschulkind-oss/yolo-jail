@@ -29,7 +29,7 @@ func TestUnreachedAgentsSharingAReasonSayItOnce(t *testing.T) {
 		t.Fatalf("want one warning line, got %q", warnings)
 	}
 	line := warnings[0]
-	if n := strings.Count(line, "names no endpoint, only platform"); n != 1 {
+	if n := strings.Count(line, "has no address, only the platform"); n != 1 {
 		t.Errorf("the shared reason appears %d times, want once:\n%s", n, line)
 	}
 	for _, want := range []string{`Warning: profile "bedrock" reaches nothing for agy and copilot: `,
@@ -68,7 +68,7 @@ func TestOneUnreachedAgentKeepsItsOwnSentence(t *testing.T) {
 	got := ProfileDisclosures(ProfileDisclosureInput{Table: table, Packs: packs, Resolved: resolved, Providers: providers,
 		Deselect: func(agent, _ string) string { return "single-" + agent }})
 	line := got[0].Warnings()[0]
-	for _, want := range []string{`reaches nothing for copilot: provider "bedrock" names no endpoint`, "copilot's own client",
+	for _, want := range []string{`reaches nothing for copilot: provider "bedrock" has no address`, "connect copilot to that platform",
 		"(`-p copilot=<name>`), or none for copilot: single-copilot"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("line lacks %q:\n%s", want, line)

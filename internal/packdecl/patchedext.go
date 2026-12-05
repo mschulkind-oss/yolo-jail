@@ -176,7 +176,7 @@ func patchedExtensionProblems(label string, c Contribution) []string {
 	}
 	if c.Agent != "" {
 		problems = append(problems, fmt.Sprintf("%s: %s takes no \"agent\" — \"agent\" makes a "+
-			"\"files\" contribution an agent's DESTINATION, which ships nothing, and a patched "+
+			"\"files\" entry an agent's DESTINATION, which ships nothing, and a patched "+
 			"extension is content landing at its own \"into\"", label, what))
 	}
 	if len(c.Agents) > 0 {
@@ -244,7 +244,7 @@ func unmodifiedExtensionProblems(label string, c Contribution) []string {
 	}
 	if c.Agent != "" {
 		problems = append(problems, fmt.Sprintf("%s: %s takes no \"agent\" — \"agent\" makes a "+
-			"\"files\" contribution an agent's DESTINATION, which ships nothing", label, what))
+			"\"files\" entry an agent's DESTINATION, which ships nothing", label, what))
 	}
 	if len(c.Agents) > 0 {
 		problems = append(problems, fmt.Sprintf("%s: %s takes no \"agents\" — it lands at the \"into\" "+
@@ -274,7 +274,7 @@ func unmodifiedExtensionProblems(label string, c Contribution) []string {
 				"npm:<name>[@<spec>]", label, c.Source, why))
 		} else if a, err := packsrc.Parse(c.Source); err == nil && a.Ref == "HEAD" {
 			problems = append(problems, fmt.Sprintf("%s.source %q: ?ref=HEAD moves with its branch "+
-				"whenever the mirror is fetched — name the branch to follow (?ref=main), or a tag or a "+
+				"whenever yolo fetches the pack's repository — name the branch to follow (?ref=main), or a tag or a "+
 				"full commit to hold at", label, c.Source))
 		}
 		if c.Follow != "" {

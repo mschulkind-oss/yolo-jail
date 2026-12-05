@@ -87,8 +87,8 @@ func TestACarriedAgentIsToldWhenNoCredentialReachesIt(t *testing.T) {
 	none := disclose(t, names, table, func(string, string) bool { return false })
 	copilot := reachOf(t, none, "copilot")
 	if len(copilot.Warnings) != 1 || !strings.Contains(copilot.Warnings[0],
-		`delivers copilot no credential for provider "bedrock"`) || !strings.Contains(copilot.Warnings[0],
-		`so pack "wire-bridge", which sends copilot's requests on with the credential that reaches copilot, has none`) {
+		`gives copilot no key for provider "bedrock"`) || !strings.Contains(copilot.Warnings[0],
+		`Pack "wire-bridge" sends copilot's requests on with the credential that reaches copilot, so it has none`) {
 		t.Errorf("copilot carried with no credential: %+v, want the carrier's credential warning", copilot)
 	}
 	some := disclose(t, names, table, func(agent, name string) bool { return name == "AWS_ACCESS_KEY_ID" })
@@ -144,7 +144,7 @@ func TestTheProfileDisclosureSaysWhenNoCredentialReachesTheAgent(t *testing.T) {
 	table := map[string]string{"pi": "bedrock"}
 	none := reachOf(t, disclose(t, names, table, func(string, string) bool { return false }), "pi")
 	if len(none.Warnings) != 1 || !strings.Contains(none.Warnings[0],
-		`profile "bedrock" delivers pi no credential for provider "bedrock" at this notch`) ||
+		`profile "bedrock" gives pi no key for provider "bedrock" in this launch`) ||
 		!strings.Contains(none.Warnings[0], "AWS_CONTAINER_CREDENTIALS_FULL_URI") ||
 		!strings.Contains(none.Warnings[0], "AWS_PROFILE") {
 		t.Errorf("pi with no credential: %+v", none)
