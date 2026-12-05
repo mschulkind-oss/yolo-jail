@@ -497,7 +497,7 @@ func TestHTTPFrontStripsTheLocalCredential(t *testing.T) {
 				}
 				defer resp.Body.Close()
 				body, _ := io.ReadAll(resp.Body)
-				if resp.StatusCode != http.StatusForbidden || !bytes.Contains(body, []byte("outside its field")) || front.Handled.Load() != before {
+				if resp.StatusCode != http.StatusForbidden || !bytes.Contains(body, []byte("somewhere it does not belong")) || front.Handled.Load() != before {
 					t.Fatalf("token outside its field: status=%d body=%q handled %d -> %d", resp.StatusCode, body, before, front.Handled.Load())
 				}
 			})

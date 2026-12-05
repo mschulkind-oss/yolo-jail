@@ -87,7 +87,7 @@ func TestTheUnreadableRemedyNamesTheACLEntryOnAMac(t *testing.T) {
 	}
 	res.native, res.user = true, "_yolojail"
 	mac := reachabilityWarning(res)
-	for _, want := range []string{"UNREADABLE", "user:_yolojail allow read", "allow search",
+	for _, want := range []string{"may not open it", "user:_yolojail allow read", "allow search",
 		"ls -le /private/tmp/yolo-host-services-x/serial.endpoint", "ls -led /private/tmp/yolo-host-services-x"} {
 		if !strings.Contains(mac, want) {
 			t.Errorf("the macos-user remedy does not carry %q:\n%s", want, mac)
@@ -144,7 +144,7 @@ func TestASharedNativeSandboxGetsTheMacWordingAndTheHatch(t *testing.T) {
 	if err == nil {
 		t.Fatalf("an unreachable service under `shared` did not refuse:\n%s", out)
 	}
-	for _, want := range []string{"Mac's own network stack", "Mac's own loopback", "`yolo check` on this Mac",
+	for _, want := range []string{"uses the Mac's own network", "`yolo check` on this Mac",
 		paths.AllowUnreachableServicesEnv + "=1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the native refusal does not carry %q:\n%s", want, out)
@@ -159,7 +159,7 @@ func TestASharedNativeSandboxGetsTheMacWordingAndTheHatch(t *testing.T) {
 	container, cerr := runProbe(t, brokenServiceVars(t, map[string]string{
 		paths.HostLoopbackEnvVar: paths.HostLoopbackShared,
 	}))
-	if cerr == nil || !strings.Contains(container, "--net=host") || strings.Contains(container, "Mac's own") {
+	if cerr == nil || !strings.Contains(container, "uses the network of the program that launched it") || strings.Contains(container, "Mac's own") {
 		t.Errorf("the container's shared wording changed:\n%s", container)
 	}
 }
@@ -183,7 +183,7 @@ func TestRunServiceProbeIsTheBootsDecision(t *testing.T) {
 		t.Error("an unpublished endpoint under `shared` did not refuse")
 	}
 	missing[paths.AllowUnreachableServicesEnv] = "1"
-	if out, err := probeDarwin(t, missing); err != nil || !strings.Contains(out, "Nothing was repaired") {
+	if out, err := probeDarwin(t, missing); err != nil || !strings.Contains(out, "so the jail starts although") {
 		t.Errorf("the hatch: err %v, output:\n%s", err, out)
 	}
 }
@@ -244,7 +244,7 @@ func TestAttachWitnessLogSaysWhyItKeptNoRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "YOLO_DARWIN_WORKSPACE is not set") {
+	if !strings.Contains(out, "does not know which workspace this is") {
 		t.Errorf("an Env naming no workspace kept no record and did not say why:\n%s", out)
 	}
 

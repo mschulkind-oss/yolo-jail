@@ -250,7 +250,7 @@ func TestHostNamesAFetchedPacksWorkerItDoesNotStart(t *testing.T) {
 			l.rc, len(l.started), l.execed, l.errs)
 	}
 	for _, want := range []string{`yolo host: the "acme-worker" service's host half (pack "gp") is not started: ` +
-		"its pack was fetched", "select a local checkout of the pack by its file:// path"} {
+		"yolo does not run the host-side program of a pack it downloaded", "select a local copy of the pack by its file:// path"} {
 		if !strings.Contains(l.errs, want) {
 			t.Errorf("the launch must say %q:\n%s", want, l.errs)
 		}

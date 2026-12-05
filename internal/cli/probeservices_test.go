@@ -93,7 +93,7 @@ func TestProbeServicesRefusesAnUnusableServiceWithTheNativeWording(t *testing.T)
 	// "removed while the launch ran" is the unpublished warning's Mac variant: no container
 	// mounted this session's services directory, so the container's sentence would send the
 	// reader looking for one.
-	for _, want := range []string{"'serial'", missing, "Mac's own network stack",
+	for _, want := range []string{"'serial'", missing, "uses the Mac's own network",
 		"removed while the launch ran", paths.AllowUnreachableServicesEnv + "=1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal does not carry %q:\n%s", want, out)
@@ -117,7 +117,7 @@ func TestProbeServicesHonorsTheHatch(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("rc = %d with the hatch set, want 0\n%s", rc, out)
 	}
-	if !strings.Contains(out, paths.AllowUnreachableServicesEnv+" is set") || !strings.Contains(out, "Nothing was repaired") {
+	if !strings.Contains(out, paths.AllowUnreachableServicesEnv+" is set") || !strings.Contains(out, "Anything in the jail that uses it will fail") {
 		t.Errorf("the hatch is honored silently:\n%s", out)
 	}
 }

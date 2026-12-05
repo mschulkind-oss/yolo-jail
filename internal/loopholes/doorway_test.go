@@ -34,7 +34,7 @@ func TestADoorwayOpensOutsideTheMacosUserGuestAndStaysServed(t *testing.T) {
 		t.Errorf("the macos-user guest runs %v, want only the daemon with no host argv", runs)
 	}
 	if len(declined) != 1 || declined[0].Spec.Name != "openai-auth-broker" ||
-		!strings.Contains(declined[0].Why, "its doorway opens outside the sandbox") {
+		!strings.Contains(declined[0].Why, "its connection opens outside the sandbox") {
 		t.Errorf("declined %+v, want the doorway's jail daemon with the doorway's reason", declined)
 	}
 	outside := DoorwaysOutside("macos-user", specs)

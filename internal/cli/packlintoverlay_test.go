@@ -35,7 +35,7 @@ import (
 func TestPackLintRefusesAnOverlayBodyTheRenderRefuses(t *testing.T) {
 	const defaultsRule = `may not set "defaults"`
 	const strictRule = `unknown field "manged"`
-	const targetRule = `is not an "agent/name" identity`
+	const targetRule = `is not an "agent/name" name`
 	posture := func(which, body string) string {
 		return `{"kind":"autonomy","` + which + `":{"config":[{"agent":"pi","name":"settings",` +
 			`"codec":"json","path":"~/.pi/agent/settings.json",` + body + `}]}}`

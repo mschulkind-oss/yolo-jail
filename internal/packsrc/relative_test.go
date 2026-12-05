@@ -15,7 +15,7 @@ func TestParseFromReadsTheRelativeLocatorsGrammar(t *testing.T) {
 		t.Fatalf("ParseFrom of a relative locator with no directory = %+v, %v", a, err)
 	}
 	for raw, want := range map[string]string{
-		"../..":                   "missing required ?ref=",
+		"../..":                   "has no ?ref=",
 		"../..?ref=a..b":          "must not contain '..'",
 		"../..//sub?ref=main":     "no //subdirectory",
 		"github.com/you/pi?ref=x": "relative to the pack",

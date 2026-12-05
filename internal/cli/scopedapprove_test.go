@@ -91,7 +91,7 @@ func TestScopedApproveSelectedNativeCapPromptAndPublicAnswer(t *testing.T) {
 				t.Fatal(err)
 			}
 			if duration == "1h1s" {
-				if rc != approveExitPolicy || len(snapshot.Working) != 0 || snapshot.Requests[0].State != "pending" || !strings.Contains(errs.String(), "role read") || !strings.Contains(errs.String(), "--for 1h") {
+				if rc != approveExitPolicy || len(snapshot.Working) != 0 || snapshot.Requests[0].State != "pending" || !strings.Contains(errs.String(), "allows for read") || !strings.Contains(errs.String(), "--for 1h") {
 					t.Fatalf("over cap: rc=%d snapshot=%+v errs=%q", rc, snapshot, errs.String())
 				}
 			} else if rc != 0 || len(snapshot.Working) != 1 || !snapshot.Working[0].Expires.Equal(q.Filed.Add(time.Hour)) || !strings.HasPrefix(snapshot.Working[0].Resource, "broker-op/1:") {

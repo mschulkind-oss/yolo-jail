@@ -266,7 +266,7 @@ func TestGateDoneCondition1PiOnZaiSeesNoAWS(t *testing.T) {
 	if shell["GH_TOKEN"] != "gh-gate" {
 		t.Errorf("a variable no provider claims must still reach every process, got %q", shell["GH_TOKEN"])
 	}
-	for _, want := range []string{"Credential scope", "AWS_ACCESS_KEY_ID", "withheld", "bedrock"} {
+	for _, want := range []string{"Credentials: each provider's key goes only to", "AWS_ACCESS_KEY_ID", "withheld", "bedrock"} {
 		if !strings.Contains(disclosed, want) {
 			t.Errorf("the launch must disclose what it withheld (%q missing):\n%s", want, disclosed)
 		}
@@ -494,7 +494,7 @@ func TestMacosUserLaunchCarriesOnlyTheLaunchedAgentsCredentials(t *testing.T) {
 				t.Error("an unclaimed env_sources value must still reach the sandbox")
 			}
 			errs := stderr.String()
-			if !strings.Contains(errs, "Credential scope") {
+			if !strings.Contains(errs, "Credentials: each provider's key goes only to") {
 				t.Errorf("the macos-user launch must disclose the gate's scope:\n%s", errs)
 			}
 			if !tc.wantZai && !strings.Contains(errs, "reads its credentials from its own env file") {

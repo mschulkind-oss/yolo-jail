@@ -89,9 +89,9 @@ func TestPackFootprintStatesAContributionsTargeting(t *testing.T) {
 	}
 	report := out.String() + errw.String()
 	for _, want := range []string{
-		"→ alphacli, betacli",       // the TARGET column, where a path would be
-		"addressed to alphacli",     // the detail, on the skills line
-		"destination inferred from", // and why it names no path
+		"→ alphacli, betacli",                  // the TARGET column, where a path would be
+		"for alphacli",                         // the detail, on the skills line
+		"where the pack for that name puts it", // and why it names no path
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("footprint missing %q — an addressed contribution's targeting is the one "+
@@ -115,7 +115,7 @@ func TestPackFootprintStatesWhetherADestinationIsAddressable(t *testing.T) {
 		t.Fatalf("footprint rc=%d: %s", rc, errw.String())
 	}
 	report := out.String() + errw.String()
-	if !strings.Contains(report, "this destination IS twocli's") {
+	if !strings.Contains(report, "This is twocli's file") {
 		t.Errorf("the footprint must say a destination is ADDRESSABLE and under what name:\n%s",
 			report)
 	}

@@ -162,10 +162,10 @@ func TestTheBootstrapRefusesAnUnsatisfiableFloor(t *testing.T) {
 			"stage's wrapper and the target runs anyway", rc, provision.RefusedStatus)
 	}
 	for _, want := range []string{
-		"REFUSING to start this jail",
+		"did not start this jail, because",
 		"program nodefloor-probe (pack nodefloor-fixture)", // the program and the pack
-		">=99", // the floor
-		"20.20.2 at /fake/store/20.20.2/bin/node", // what is available, from the predicate
+		"Node 99 or newer",                                 // the floor
+		"20.20.2 at /fake/store/20.20.2/bin/node",          // what is available, from the predicate
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal does not say %q:\n%s", want, out)
@@ -181,7 +181,7 @@ func TestTheBootstrapRefusesAnUnsatisfiableFloor(t *testing.T) {
 func TestAFloorTheStageInstallsIsNotRefused(t *testing.T) {
 	b := newFloorBootstrap(t, refusingFixture)
 	rc, out, calls := b.run(t, "FAKE_SATISFIED_AFTER_INSTALL=1")
-	if rc != 0 || strings.Contains(out, "REFUSING") {
+	if rc != 0 || strings.Contains(out, "did not start this jail") {
 		t.Errorf("rc = %d after a successful install — want 0 and no refusal:\n%s", rc, out)
 	}
 	if !strings.Contains(calls, "mise install node@99") {

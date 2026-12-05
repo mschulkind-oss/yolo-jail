@@ -114,7 +114,7 @@ func TestAUserWrittenWordIsRefusedWithItsLegalSpelling(t *testing.T) {
 	// A source's namespace is its key, with no second spelling (PN-D11).
 	_, err = ParsePackReference(obj("pack", "acme/tools", "namespace", "x"), workedExampleSources(t), "",
 		"/home/u", "p[0]", nil)
-	if err == nil || !strings.Contains(err.Error(), "rename the key under [pack_sources]") {
+	if err == nil || !strings.Contains(err.Error(), "rename the source under [pack_sources]") {
 		t.Errorf("a namespace on a source's pack was not refused naming the hand rename: %v", err)
 	}
 	// A landing past the limit every agent accepts is refused.

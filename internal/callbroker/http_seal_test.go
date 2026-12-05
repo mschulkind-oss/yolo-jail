@@ -62,7 +62,7 @@ func TestSelectedHTTPFrontSealGatesOrdinaryFrames(t *testing.T) {
 		}
 		return frame(payload)
 	}
-	if rc, out := act(generation); rc != 64 || !strings.Contains(out, "has not sealed") {
+	if rc, out := act(generation); rc != 64 || !strings.Contains(out, "has not finished setting up") {
 		t.Fatalf("unsealed generation reached classification: rc=%d out=%q", rc, out)
 	}
 	if rc, _ := act(nil); rc != 64 {
@@ -135,7 +135,7 @@ func TestSelectedHTTPFrontSealGatesOrdinaryFrames(t *testing.T) {
 	// base64 hides the raw token from a search of the frame alone.
 	inBody := call
 	inBody.BodyPresent, inBody.Body = true, append(append([]byte(`{"note":"`), token...), `"}`...)
-	if rc, out := frame(map[string]any{"op": "act", "http": inBody, "front_generation": generation}); rc != 64 || !strings.Contains(out, "outside its field") || requests.Load() != 0 {
+	if rc, out := frame(map[string]any{"op": "act", "http": inBody, "front_generation": generation}); rc != 64 || !strings.Contains(out, "somewhere it does not belong") || requests.Load() != 0 {
 		t.Fatalf("body carrying the sealed token was classified: rc=%d out=%q requests=%d", rc, out, requests.Load())
 	}
 	for _, leaf := range []string{".prepared.token", ".prepared.seal"} {

@@ -164,7 +164,7 @@ func TestMacosUserBareClaudeOpensTheOpenAIDoorwayOutsideAndDeclinesTheRestByName
 		"claude-oauth-broker: yolo-jaild oauth-terminator — it terminates TLS for an intercepted hostname",
 		"wire-bridge: yolo-jaild wire-bridge — a pack service runs its host half on this backend",
 		"openai-auth-broker: yolo-jaild openai-auth-adapter --listen " + plan.Addresses()[0] +
-			" — its doorway opens outside the sandbox on this backend instead",
+			" — its connection opens outside the sandbox on this backend instead",
 		"(its local connection to the host service runs for this launch, outside the sandbox)",
 		`Started a local connection to the host's "openai-auth-broker" service (pack "codex-auth", pid 4242) on ` + plan.Addresses()[0],
 	} {

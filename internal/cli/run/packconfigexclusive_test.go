@@ -64,7 +64,7 @@ func TestStagePacksRefusesConfigSurfaceCollision(t *testing.T) {
 		"[[overlay]]",                 // the correct expression, in pack.toml spelling (LC-D12)
 		"surface = \"acme/settings\"", // shown as a copyable shape
 		"mode",                        // what silently changed
-		"exactly ONE owner",
+		"only one pack may define the config file",
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("launch refusal missing %q — a user hitting this should be able to convert "+

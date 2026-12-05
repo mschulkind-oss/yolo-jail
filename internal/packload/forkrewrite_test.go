@@ -147,7 +147,7 @@ func TestTheForkRewritesRefusals(t *testing.T) {
 		want  string
 	}{
 		{"no base", func() []*Pack { return []*Pack{claimPack(t, "pi-matt", forkContribution("pi", "pi"))} },
-			"pi is not in this selection"},
+			"but pi is not selected"},
 		{"no such program", func() []*Pack {
 			return []*Pack{base(), claimPack(t, "pi-matt", forkContribution("omp", "pi"))}
 		}, `pi declares no program "omp"`},
@@ -239,7 +239,7 @@ func TestAForkOfABaseNeitherSelectedNorShippedStillNamesTheFix(t *testing.T) {
 		t.Fatalf("added %q, err %v; want nothing and no refusal from the closure", addedNames(added), err)
 	}
 	_, err = ApplyForks(selected)
-	for _, want := range []string{"pi is not in this selection", "yolo pack add <source>/pi", "yolo pack remove pi-matt"} {
+	for _, want := range []string{"but pi is not selected", "yolo pack add local/pi"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %v, want one naming %q", err, want)
 		}

@@ -8,8 +8,8 @@ Container Runtime
 
 Nix
   ✓ [PASS] Nix: 2.30.0
-  ! [WARN] Could not verify Nix daemon connectivity: exec failed
-         -> Run `nix --extra-experimental-features 'nix-command flakes' store info` yourself to see why it does not answer, then: yolo check
+  ! [WARN] yolo could not run nix to test the Nix daemon
+         -> Run `nix --extra-experimental-features 'nix-command flakes' store info` yourself to see why it does not answer, then run `yolo check` again.
 
 Global Storage
   ! [WARN] Home directory missing: <home>/.local/share/yolo-jail/home
@@ -77,9 +77,9 @@ Scope
 Host Shared Credentials
   ✓ [PASS] host_shared_credentials is off — yolo host keeps your real-home logins; enable with `yolo config set host_shared_credentials true --user`
   ✓ [PASS] packs declaring host_view: claude (brokered)
-Host agent floor
+yolo's copies of your agents
   - yolo's own copies of your selected packs' agents, which `yolo host -- <agent>` runs, in <home>/.local/share/yolo-jail/host-floor
-  - claude — not in the floor yet (not installed yet): the first `yolo host -- claude` installs it
+  - claude: yolo has not installed its own copy yet (not installed yet). The first `yolo host -- claude` installs it.
 
 Summary
   19 passed, 11 warnings

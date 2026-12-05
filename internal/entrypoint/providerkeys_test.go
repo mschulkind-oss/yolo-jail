@@ -185,8 +185,8 @@ func TestTheSplitBrainReproductionNoLongerSwitchesClaudeOntoBedrock(t *testing.T
 	if ov["autoMemoryEnabled"] != true || ov["ultracode"] != true {
 		t.Errorf("the agent's own toggles must stay captured, got %v", ov)
 	}
-	for _, want := range []string{"dropped the captured in-jail edit env.CLAUDE_CODE_USE_BEDROCK",
-		"provider selection decides that key", "yolo config reset claude"} {
+	for _, want := range []string{"did not keep your earlier change env.CLAUDE_CODE_USE_BEDROCK",
+		"claude's provider decides that key", "yolo config reset claude"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("the boot must name the drop (%q):\n%s", want, stderr)
 		}
@@ -312,8 +312,8 @@ func TestAProfileChoiceOverridesTheImportedHostSettingsInAJail(t *testing.T) {
 	}
 	for _, want := range []string{
 		"claude/settings: your host ~/.claude/settings.json sets env.CLAUDE_CODE_USE_BEDROCK = \"1\"",
-		"provider selection decides that key", "Your host file is unchanged",
-		"choose a provider that sets it with `yolo active-provider"} {
+		"claude's provider decides that key", "Your host file is unchanged",
+		"pick a provider that sets it: yolo active-provider"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("the boot must name the override (%q):\n%s", want, stderr)
 		}

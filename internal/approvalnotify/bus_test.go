@@ -125,7 +125,7 @@ func TestGodbusAdapterAuthenticatesAndRegistersBeforeNotify(t *testing.T) {
 	if hints["urgency"].Value() != byte(2) || hints["resident"].Value() != true {
 		t.Fatal(hints)
 	}
-	if !reflect.DeepEqual(n.args[5], []string{"once", "Allow once", "15m", "Allow for 15 minutes", "deny", "Deny"}) {
+	if !reflect.DeepEqual(n.args[5], []string{"once", "Allow once: this request only", "15m", "Allow 15 min: whole read-write set", "deny", "Deny"}) {
 		t.Fatal(n.args[5])
 	}
 	if c.calls[5].method != notificationInterface+".CloseNotification" || !reflect.DeepEqual(c.calls[5].args, []any{uint32(41)}) {

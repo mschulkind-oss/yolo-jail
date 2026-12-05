@@ -31,7 +31,7 @@ func TestAnUnfetchedRemotePackDoesNotWithdrawABrokersAuthority(t *testing.T) {
 	if len(notes) != 1 {
 		t.Fatalf("notes = %q; want exactly one", notes)
 	}
-	for _, want := range []string{"rem/tools", "no matching default-branch pin", "yolo pack install", "yolo pack remove"} {
+	for _, want := range []string{"rem/tools", "no installed lock pin", "yolo pack install", "yolo pack remove"} {
 		if !strings.Contains(notes[0], want) {
 			t.Fatalf("note %q lacks %q (the pack, the resolver's own error, the next steps)", notes[0], want)
 		}
@@ -42,7 +42,7 @@ func TestAnUnfetchedRemotePackDoesNotWithdrawABrokersAuthority(t *testing.T) {
 
 	// The approval hook's reader agrees: the selection is complete, and the note is there.
 	packs, notes, problems, complete := UserScopeSelectedPacksWithNotes()
-	if !complete || len(problems) != 0 || len(notes) != 1 || !strings.Contains(notes[0], "default-branch pin") {
+	if !complete || len(problems) != 0 || len(notes) != 1 || !strings.Contains(notes[0], "lock pin") {
 		t.Fatalf("approval selection: complete %t problems %q notes %q; want complete with one note", complete, problems, notes)
 	}
 	var sawGit bool
@@ -58,7 +58,7 @@ func TestAnUnfetchedRemotePackDoesNotWithdrawABrokersAuthority(t *testing.T) {
 func TestAnUnfetchedRemotePackWithAnExplicitRefDoesNotWithdrawAuthority(t *testing.T) {
 	writeGitUserConfigWithPacks(t, "['git', 'rem/tools']", "[pack_sources.rem]\ngit = 'https://example.invalid/acme/tools'\nref = 'main'\n\n")
 	kinds, _, notes, err := BrokeredGrantKindsWithNotes("git")
-	if err != nil || !slices.Contains(kinds, "branch") || len(notes) != 1 || !strings.Contains(notes[0], "never been fetched") {
+	if err != nil || !slices.Contains(kinds, "branch") || len(notes) != 1 || !strings.Contains(notes[0], "has not downloaded pack") {
 		t.Fatalf("kinds = %v notes %q err %v; want the grant and a note carrying the store's own error", kinds, notes, err)
 	}
 }

@@ -140,7 +140,7 @@ func TestAForkBuildJailsNarrowingIsNotRefusedForWhatItDropped(t *testing.T) {
 	}
 	// FS-D6: the skip is a disclosure, so the build jail says it too
 	// (TestANarrowedLaunchSkipsWithoutAPackAddStep has why it names no `yolo pack add`).
-	if !strings.Contains(printed, "pack forkpack: briefing for other not delivered") {
+	if !strings.Contains(printed, "pack forkpack: yolo skipped its briefing for other") {
 		t.Errorf("the build jail did not disclose the skipped audience:\n%s", printed)
 	}
 }
@@ -197,7 +197,7 @@ func TestAForkBuildJailSealedToEveryBaseDownTheChainIsAccepted(t *testing.T) {
 			o.CapturesDir = func() string { return "" }
 		})
 	}
-	if argv, printed := sealed("forkpack", "basepack"); argv != nil || !strings.Contains(printed, "cpack is not in this selection") {
+	if argv, printed := sealed("forkpack", "basepack"); argv != nil || !strings.Contains(printed, "cpack is not selected") {
 		t.Errorf("sealed to the fork and its base alone, the build jail was not refused for the base's own base:\n%s", printed)
 	}
 	if argv, printed := sealed("forkpack", "basepack", "cpack"); argv == nil {

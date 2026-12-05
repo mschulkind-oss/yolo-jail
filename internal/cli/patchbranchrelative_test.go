@@ -71,8 +71,7 @@ func TestARelativePatchBranchThatClimbsOutOfItsRepositoryIsRefusedNamingTheBound
 		t.Fatal(err)
 	}
 	rc, out := lintPack(t, fx.forkDir)
-	for _, w := range []string{"climbs to", "above the git repository the pack lives in", "bounded by " + top,
-		"rev-parse --show-toplevel", "../..?ref=mine"} {
+	for _, w := range []string{"climbs to", "above the git repository the pack lives in", "can reach only the pack's own repository (" + top + ")", "../..?ref=mine"} {
 		if rc == 0 || !strings.Contains(out, w) {
 			t.Errorf("lint of a climb out of the pack's repository: rc=%d, want a refusal containing %q\n%s", rc, w, out)
 		}

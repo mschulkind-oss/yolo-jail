@@ -26,7 +26,7 @@ func TestApplyHostRefusesTwoEntriesInOneNamespace(t *testing.T) {
 	if rc == 0 {
 		t.Fatalf("two entries in the namespace acme must FAIL the apply:\n%s", report)
 	}
-	for _, want := range []string{"local/acme", "local/other", `namespace "acme"`, "Nothing was written"} {
+	for _, want := range []string{"local/acme", "local/other", `prefix "acme"`, "Nothing was written"} {
 		if !strings.Contains(report, want) {
 			t.Errorf("the refusal does not say %q:\n%s", want, report)
 		}

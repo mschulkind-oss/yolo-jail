@@ -198,7 +198,7 @@ func TestPackInstallMissingDefaultNamesExplicitRef(t *testing.T) {
 	if rc := packInstall(&out, &errw, false); rc == 0 {
 		t.Fatalf("install accepted an unadvertised default branch:\n%s%s", out.String(), errw.String())
 	}
-	for _, want := range []string{"did not advertise a symbolic default branch", "write an explicit ?ref="} {
+	for _, want := range []string{"does not name a default branch", "Add ?ref=<branch>"} {
 		if !strings.Contains(errw.String(), want) {
 			t.Errorf("default branch refusal lacks %q:\n%s", want, errw.String())
 		}
@@ -228,7 +228,7 @@ func TestLegacyPackInstallStillRequiresExplicitRef(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errw bytes.Buffer
-	if rc := packInstall(&out, &errw, false); rc == 0 || !strings.Contains(errw.String(), "missing required ?ref=") {
+	if rc := packInstall(&out, &errw, false); rc == 0 || !strings.Contains(errw.String(), "has no ?ref=") {
 		t.Fatalf("legacy omitted ref was accepted or misreported (rc %d):\n%s%s", rc, out.String(), errw.String())
 	}
 }

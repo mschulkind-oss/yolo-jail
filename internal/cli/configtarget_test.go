@@ -615,10 +615,10 @@ func TestAtGuestIsRefusedWithApplysOwnSentence(t *testing.T) {
 	}
 }
 
-// afterVerb returns what follows the first occurrence of verb + " at the guest notch" — the
+// afterVerb returns what follows the first occurrence of verb + " for a guest launch" — the
 // part of render.NotchUnbuilt's sentence that must be identical across its callers.
 func afterVerb(output, verb string) string {
-	const marker = " at the guest notch"
+	const marker = " for a guest launch"
 	i := strings.Index(output, verb+marker)
 	if i < 0 {
 		return ""

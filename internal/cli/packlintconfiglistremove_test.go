@@ -29,7 +29,7 @@ func TestPackLintAcceptsConfigListRemove(t *testing.T) {
 	for _, want := range []string{
 		`removes 1 entry: "B"`,
 		`when profile "lean" is active`,
-		`removes 1 entry: "C" wherever the layers below hold them, then appends 1 entry: "D"`,
+		`removes 1 entry: "C" from what the defining pack and other packs set, then adds 1 entry: "D"`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("lint output does not say %q:\n%s", want, got)

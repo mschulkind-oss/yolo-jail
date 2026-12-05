@@ -477,7 +477,7 @@ func TestReconcileSkipsAndNamesAMalformedLine(t *testing.T) {
 
 	skips := 0
 	for _, line := range strings.Split(strings.TrimSpace(term), "\n") {
-		if strings.Contains(line, "unparseable receipt line") {
+		if strings.Contains(line, "skipped a receipt line it could not read") {
 			skips++
 			if !strings.Contains(line, "receipts.jsonl line ") {
 				t.Errorf("a skipped line must be NAMED so a reader can go find it: %q", line)

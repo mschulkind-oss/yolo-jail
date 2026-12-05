@@ -61,7 +61,7 @@ func TestPackAddAndIndexedEditValidateWholeSubdirInsteadOfParent(t *testing.T) {
 	scopedCLIWrite(t, filepath.Join(root, "second/pack.toml"), "[providers.selected]\npinned_endpoint=true\nendpoints.openai.base_url='https://example.invalid'\nendpoints.openai.wire_api='openai-chat-completions'\n")
 	rc, out, errw = dispatchConfigCapture(t, []string{"set", "providers.selected.endpoints.openai.base_url", `"https://other.invalid"`, "--user"})
 	t.Logf("selected provider refusal: %s", errw)
-	if rc == 0 || !strings.Contains(errw, "selected") || !strings.Contains(errw, "pinned") {
+	if rc == 0 || !strings.Contains(errw, "selected") || !strings.Contains(errw, "fixes its address") {
 		t.Fatalf("selected provider conflict not validated: %d %s %s", rc, out, errw)
 	}
 	if data, _ := os.ReadFile(user.Path); string(data) != string(accepted) {

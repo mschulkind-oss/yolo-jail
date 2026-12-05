@@ -185,7 +185,7 @@ func TestReachabilityProbeNamesServiceAndAddress(t *testing.T) {
 		t.Errorf("the warning must name the ADVERTISED address it could not reach (%s), got:\n%s",
 			ep.HostPort, got)
 	}
-	if !strings.Contains(got, "UNREACHABLE") {
+	if !strings.Contains(got, "cannot connect to the host service") {
 		t.Errorf("an unreachable service must be attributed as such, not as a missing or "+
 			"stale endpoint — those have different fixes. got:\n%s", got)
 	}
@@ -232,11 +232,11 @@ func TestReachabilityProbeAttributesAnUnpublishedEndpoint(t *testing.T) {
 	if !strings.Contains(got, missing) {
 		t.Errorf("the warning must name the endpoint file that is absent, got:\n%s", got)
 	}
-	if strings.Contains(got, "UNREACHABLE") {
+	if strings.Contains(got, "cannot connect to the host service") {
 		t.Errorf("an unpublished endpoint is not a reachability failure and must not be "+
 			"reported as one, got:\n%s", got)
 	}
-	if strings.Contains(got, "RootlessNetworkCmd") {
+	if strings.Contains(got, "Every program in the jail that uses these services will fail the same way") {
 		t.Errorf("the network-stack diagnosis belongs only to an actual reachability "+
 			"failure; a missing file has nothing to do with forwarding, got:\n%s", got)
 	}
@@ -287,7 +287,7 @@ func TestReachabilityProbeAttributesAStaleToken(t *testing.T) {
 	if !strings.Contains(err.Error(), "host-processes") {
 		t.Errorf("the abort must name the service that caused it, got: %v", err)
 	}
-	if !strings.Contains(got, "rejected this jail's token") {
+	if !strings.Contains(got, "did not accept this jail's key") {
 		t.Errorf("the warning must name the fault the user can actually fix, got:\n%s", got)
 	}
 	// The whole PHRASE, not the bare word — unlike its siblings, this launch is
@@ -346,8 +346,8 @@ func TestReachabilityProbeRefusesAnUnpublishedEndpointWithoutBlamingTheNetwork(t
 		t.Errorf("the warning must still name the endpoint file that is absent, got:\n%s", got)
 	}
 	for _, misleading := range []string{
-		"RootlessNetworkCmd", // the wide paragraph's command
-		"yolo DID ask",       // the fault paragraph's opening
+		"Every program in the jail that uses these services will fail the same way", // the wide paragraph's command
+		"yolo DID ask", // the fault paragraph's opening
 	} {
 		if strings.Contains(got, misleading) {
 			t.Errorf("a file the host never wrote has nothing to do with forwarding; %q sends "+
@@ -387,7 +387,7 @@ func TestReachabilityProbeReportsEveryBrokenService(t *testing.T) {
 	// with the forwarding bug every jail-facing service fails at the same instant
 	// for the same reason, so repeating the paragraph per service is how the
 	// finding gets skimmed past.
-	if n := strings.Count(got, "RootlessNetworkCmd"); n != 1 {
+	if n := strings.Count(got, "Every program in the jail that uses these services will fail the same way"); n != 1 {
 		t.Errorf("the shared explanation must be printed exactly once, saw it %d times:\n%s", n, got)
 	}
 
@@ -415,7 +415,7 @@ func TestReachabilityProbeAlwaysDialsAtLeastOnce(t *testing.T) {
 		"JAIL_HOME": t.TempDir(),
 		paths.ServiceEnvVarPrefix + "HOST_PROCESSES" + paths.ServiceEnvVarSuffix: path,
 	})
-	if !strings.Contains(got, "UNREACHABLE") {
+	if !strings.Contains(got, "cannot connect to the host service") {
 		t.Errorf("an exhausted budget skipped the dial and reported nothing — silence here "+
 			"is indistinguishable from a healthy jail. got:\n%s", got)
 	}
@@ -654,7 +654,7 @@ func TestReachabilityProbeNeverOpensANonRegularEndpoint(t *testing.T) {
 			// Since OQ-R4 the ATTRIBUTION is all this buys, because every class escalates:
 			// what it still decides is whether the reader is sent to the pasta paragraph
 			// (printed for faultUnreachable alone) or to the file the host never wrote.
-			if strings.Contains(got, "UNREACHABLE") {
+			if strings.Contains(got, "cannot connect to the host service") {
 				t.Errorf("a %s at the endpoint path is not a reachability failure and must never "+
 					"reach the escalation set, got:\n%s", tc.want, got)
 			}
@@ -693,7 +693,7 @@ func TestReachabilityProbeRefusesAnEnormousEndpointFile(t *testing.T) {
 	if !strings.Contains(got, "host-processes") {
 		t.Errorf("the warning must name the service, got:\n%s", got)
 	}
-	if strings.Contains(got, "UNREACHABLE") {
+	if strings.Contains(got, "cannot connect to the host service") {
 		t.Errorf("an oversized file is not a reachability failure, got:\n%s", got)
 	}
 	// The SIZE has to appear in the warning, and that is what makes this test
@@ -881,10 +881,10 @@ func TestReachabilityProbeScopesAnUnsupportedHostAsALimitation(t *testing.T) {
 	if !strings.Contains(got, "claude-oauth-broker") {
 		t.Errorf("the service must still be named, got:\n%s", got)
 	}
-	if !strings.Contains(got, "KNOWN LIMITATION") {
+	if !strings.Contains(got, "cannot reach services on the host") {
 		t.Errorf("an unsupported host must be reported as a limitation, not as a fault, got:\n%s", got)
 	}
-	if strings.Contains(got, "FAULT") {
+	if strings.Contains(got, "so the network is not what is missing") {
 		t.Errorf("this host did nothing wrong; calling it a fault sends the reader after the "+
 			"wrong thing entirely. got:\n%s", got)
 	}
@@ -914,11 +914,11 @@ func TestReachabilityProbeCallsRequestedForwardingAFault(t *testing.T) {
 		t.Error("forwarding was requested and the service is still unreachable — the case " +
 			"OQ-R2's fatal exists for; genFailuresError returned nil")
 	}
-	if !strings.Contains(got, "FAULT") {
+	if !strings.Contains(got, "so the network is not what is missing") {
 		t.Errorf("a launch that requested forwarding and still cannot reach the service must be "+
 			"attributed as a fault, got:\n%s", got)
 	}
-	if strings.Contains(got, "KNOWN LIMITATION") {
+	if strings.Contains(got, "cannot reach services on the host") {
 		t.Errorf("forwarding was requested, so this is not a host limitation, got:\n%s", got)
 	}
 	// The refusal has to carry the way past itself; the hatch is only silent where
@@ -963,14 +963,14 @@ func TestReachabilityProbeExplainsASharedNamespaceOnItsOwnTerms(t *testing.T) {
 	if !strings.Contains(got, "claude-oauth-broker") {
 		t.Errorf("the service must still be named, got:\n%s", got)
 	}
-	if !strings.Contains(got, "SHARES the network namespace") {
+	if !strings.Contains(got, "uses the network of the program that launched it") {
 		t.Errorf("a shared namespace must be named as the reason there is nothing to forward, "+
 			"got:\n%s", got)
 	}
 	for _, misleading := range []string{
 		"podman info --format",                    // the unattributed paragraph's command
 		"--map-host-loopback",                     // the flag an old-passt host is told to upgrade for
-		"KNOWN LIMITATION",                        // the unsupported verdict
+		"cannot reach services on the host",       // the unsupported verdict
 		"yolo DID ask",                            // the fault paragraph's opening
 		"yolo requested host-loopback forwarding", // the requested verdict's opening
 	} {
@@ -1077,7 +1077,7 @@ func TestReachabilityProbeEscapeHatchKeepsTheJail(t *testing.T) {
 		t.Errorf("a hatch that suppresses a launch failure silently is indistinguishable from a "+
 			"jail with no problem, got:\n%s", got)
 	}
-	if !strings.Contains(got, "CONTINUING although service 'claude-oauth-broker' is unusable from inside this jail.") {
+	if !strings.Contains(got, "so the jail starts although it cannot reach the service 'claude-oauth-broker'") {
 		t.Errorf("the override must state, in a sentence that parses, that it is continuing anyway, got:\n%s", got)
 	}
 	if !strings.Contains(got, "claude-oauth-broker") {
@@ -1118,7 +1118,7 @@ func TestReachabilityProbeHatchStaysQuietWhereItSuppressesNothing(t *testing.T) 
 		if err != nil {
 			t.Errorf("OQ-R3 keeps this launch alive with or without the hatch: %v", err)
 		}
-		if !strings.Contains(got, "KNOWN LIMITATION") {
+		if !strings.Contains(got, "cannot reach services on the host") {
 			t.Errorf("the hatch suppressed a finding it was not saving anything from — the "+
 				"limitation attribution is the whole content of this warning. got:\n%s", got)
 		}
@@ -1142,7 +1142,7 @@ func TestReachabilityProbeHatchStaysQuietWhereItSuppressesNothing(t *testing.T) 
 		if err != nil {
 			t.Errorf("a warn-mode witness may not abort the boot: %v", err)
 		}
-		if !strings.Contains(got, "FAULT") {
+		if !strings.Contains(got, "so the network is not what is missing") {
 			t.Errorf("the hatch suppressed a finding it was not saving anything from — the "+
 				"fault attribution is the whole content of this warning. got:\n%s", got)
 		}
@@ -1265,7 +1265,7 @@ func TestReachabilityProbeEscalatesOnTheDispositionAndNotTheFault(t *testing.T) 
 					case !wantAbort && err != nil:
 						t.Errorf("nothing here may cost a jail: %v", err)
 					}
-					if disp.escalates && hatch != "" && !strings.Contains(got, "CONTINUING") {
+					if disp.escalates && hatch != "" && !strings.Contains(got, "so the jail starts although") {
 						t.Errorf("the hatch saved this launch and must say so, got:\n%s", got)
 					}
 					// Guard the guard: a sweep whose fixtures stopped being broken would
@@ -1315,7 +1315,7 @@ func TestReachabilityProbeNeverEscalatesWhatItCannotAttribute(t *testing.T) {
 			if err != nil {
 				t.Errorf("an unattributable failure must never abort the boot: %v", err)
 			}
-			if !strings.Contains(got, "UNREACHABLE") {
+			if !strings.Contains(got, "cannot connect to the host service") {
 				t.Errorf("it must still be reported, just not escalated, got:\n%s", got)
 			}
 		})
@@ -1457,7 +1457,7 @@ func TestReachabilityRecordLandsAfterTheFindingsItSummarises(t *testing.T) {
 		t.Fatalf("no summary recorded:\n%s", out)
 	}
 	// The explanation is the last thing the witness says about a broken service.
-	explain := strings.LastIndex(out, "docs/reference/loopback-tls-reachability.md")
+	explain := strings.LastIndex(out, "<your yolo command>")
 	if explain < 0 {
 		t.Fatalf("no explanation emitted for a broken service:\n%s", out)
 	}
@@ -1548,7 +1548,7 @@ func TestReachabilityProbeCoversAPlainService(t *testing.T) {
 		t.Errorf("the warning must name the plain service and its advertised address (%s):\n%s",
 			wantAddr, got)
 	}
-	if !strings.Contains(got, "UNREACHABLE") {
+	if !strings.Contains(got, "cannot connect to the host service") {
 		t.Errorf("a dead plain listener is an unreachable fault, not an unpublished file:\n%s", got)
 	}
 }

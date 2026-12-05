@@ -197,8 +197,8 @@ func TestHostUnservedRefusalNamesOnlyAContainerJail(t *testing.T) {
 		`"env_sources": [{"CEREBRAS_API_KEY": "tok-c"}]}`
 	_, _, errs := hostGateRun(t, cfg, wcShell(nil), []string{"-p", "cerebras"}, "claude")
 	for _, want := range []string{
-		"which this launch cannot start: its pack was fetched",
-		"select a local checkout of the pack by its file:// path",
+		"which this launch cannot start: yolo does not run the host-side program of a pack it downloaded",
+		"select a local copy of the pack by its file:// path",
 		"The profile works in a container jail (podman or Apple Container), where that service's " +
 			"jail daemon runs: `yolo -p claude=cerebras -- claude`",
 		"A macos-user launch runs a pack service only through its host half",
@@ -249,7 +249,7 @@ func TestHostUnservedRefusalNamesNoJailForAServiceWithNoJailDaemon(t *testing.T)
 	cfg := fetchedBridgeConfig(t, `, "env_sources": [{"CEREBRAS_API_KEY": "tok-c"}]`)
 	_, _, errs := hostGateRun(t, cfg, wcShell(nil), []string{"-p", "cerebras"}, "claude")
 	for _, want := range []string{
-		"which this launch cannot start: its pack was fetched",
+		"which this launch cannot start: yolo does not run the host-side program of a pack it downloaded",
 		"No jail runs it either: the \"wire-bridge\" service pack \"wire-bridge\" declares has no " +
 			"jail daemon (`jail_daemon`)",
 		"At the host, choose a profile whose provider claude speaks to directly",

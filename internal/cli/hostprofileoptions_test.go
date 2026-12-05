@@ -63,7 +63,7 @@ func TestHostRefusesAProfileNameNothingDeclares(t *testing.T) {
 	if err == nil {
 		t.Fatal("a host launch naming an undeclared profile must refuse, not silently run unprofiled")
 	}
-	for _, want := range []string{`profile "nope" selected for claude`, `declared: fast`} {
+	for _, want := range []string{`profile "nope" selected for claude`, `Profiles that exist: fast`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal should name %s, got: %v", want, err)
 		}

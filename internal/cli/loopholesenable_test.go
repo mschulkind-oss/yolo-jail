@@ -88,8 +88,7 @@ func TestLoopholesEnableRefusesNamingRequestAndAllow(t *testing.T) {
 	if rc != 1 {
 		t.Fatalf("rc = %d, want 1\nstdout:\n%s\nstderr:\n%s", rc, stdout, stderr)
 	}
-	want := "yolo loopholes enable is retired: a loophole runs whenever its pack is selected, and a project gets access by a\n" +
-		"  grant, not a switch.\n" +
+	want := "yolo loopholes enable no longer exists. A loophole now runs whenever its pack is selected, and a project gets access when you grant it:\n" +
 		"  For this project:    yolo request journal read     (in the workspace), then `yolo config apply` here and y\n" +
 		"  For every project:   yolo allow journal read\n"
 	if stderr != want {
@@ -152,7 +151,7 @@ func TestLoopholesEnableRefusesABroker(t *testing.T) {
 			if rc != 1 {
 				t.Fatalf("rc %d, want 1\nstdout:\n%s\nstderr:\n%s", rc, stdout, stderr)
 			}
-			for _, want := range []string{" is retired: a loophole runs whenever its pack is selected",
+			for _, want := range []string{" no longer exists. A loophole now runs whenever its pack is selected",
 				"`yolo config migrate`", "`yolo allow github read`", "yolo config apply"} {
 				if !strings.Contains(stderr, want) {
 					t.Errorf("the refusal does not say %q:\n%s", want, stderr)
@@ -177,7 +176,7 @@ func TestLoopholesEnableRefusesABrokerNamingYoloAllowToATOMLUser(t *testing.T) {
 		if rc != 1 {
 			t.Fatalf("%v rc %d, want 1\nstdout:\n%s\nstderr:\n%s", args, rc, stdout, stderr)
 		}
-		if !strings.Contains(stderr, "is retired") || !strings.Contains(stderr, "`yolo allow github read`") ||
+		if !strings.Contains(stderr, "no longer exists") || !strings.Contains(stderr, "`yolo allow github read`") ||
 			strings.Contains(stderr, "brokered.github.grants") || strings.Contains(stderr, "yolo config migrate") {
 			t.Errorf("%v does not name `yolo allow github read` to a TOML user:\n%s", args, stderr)
 		}
@@ -201,13 +200,13 @@ func TestLoopholesEnableRefusesWhatItCannotDo(t *testing.T) {
 		{"in a jail", []string{"loopholes", "enable", "journal"},
 			map[string]string{"YOLO_VERSION": "9.9.9-test", "YOLO_HOST_DIR": "/home/someone/code/app",
 				"YOLO_WORKSPACE": ws}, "",
-			[]string{"is retired", "yolo request journal read", "yolo allow journal read"}},
+			[]string{"no longer exists", "yolo request journal read", "yolo allow journal read"}},
 		{"--global", []string{"loopholes", "enable", "journal", "--global"}, nil, "",
-			[]string{"is retired", "yolo request journal read", "yolo allow journal read"}},
+			[]string{"no longer exists", "yolo request journal read", "yolo allow journal read"}},
 		{"--global for an unknown name", []string{"loopholes", "enable", "no-such", "--global"}, nil, "",
 			[]string{`no loophole named "no-such"`, "`yolo loopholes list`"}},
 		{"the home", []string{"loopholes", "disable", "journal"}, nil, home,
-			[]string{"yolo loopholes disable is retired", "yolo pack remove journal"}},
+			[]string{"yolo loopholes disable no longer exists", "yolo pack remove journal"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			for k, v := range c.env {
@@ -273,7 +272,7 @@ func TestLoopholesDisableRemovesAnOldSwitchThenRefuses(t *testing.T) {
 	}
 
 	rc, stdout, stderr = captureDispatchRC(t, []string{"loopholes", "disable", "journal"})
-	if rc != 1 || !strings.Contains(stderr, "yolo loopholes disable is retired") ||
+	if rc != 1 || !strings.Contains(stderr, "yolo loopholes disable no longer exists") ||
 		!strings.Contains(stderr, "To stop it running:  yolo pack remove journal") {
 		t.Errorf("with no switch left, disable rc = %d, want the refusal:\nstdout:\n%s\nstderr:\n%s", rc, stdout, stderr)
 	}

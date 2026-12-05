@@ -669,7 +669,7 @@ func TestTheMessagesRouteKeepsTheSignersFailureStatuses(t *testing.T) {
 		{"no credential source", sigv4.Env{}, http.StatusUnauthorized, "authentication_error",
 			[]string{"AWS_ACCESS_KEY_ID", "AWS_CONTAINER_CREDENTIALS_FULL_URI", "AWS_BEARER_TOKEN_BEDROCK"}},
 		{"aws-auth unreachable", sigv4.Env{ContainerURI: deadURI}, http.StatusServiceUnavailable, "api_error",
-			[]string{"aws-auth", "aws sso login"}},
+			[]string{"AWS credential service", "aws sso login"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			up := withUpstream(t)

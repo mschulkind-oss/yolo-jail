@@ -46,7 +46,7 @@ func collidingSkillPacks(t *testing.T) (home, shared string) {
 func assertSkillCollisionRefusal(t *testing.T, out string) {
 	t.Helper()
 	for _, want := range []string{
-		"packs: skills: refusing to compose",
+		"packs: yolo did not install the skills",
 		`~/.claude/skills: 2 packs deliver the name "dup", and yolo will not choose one or rename either:`,
 		`pack shared (bare) — "dup", from`,
 		`pack local (bare) — "dup", from`,

@@ -147,7 +147,7 @@ func TestHostFloorDoesNotPublishACaptureOnAShippedNodeItWasNotProvenAgainst(t *t
 	if strings.Contains(said, "capture no longer matches this runtime") {
 		t.Errorf("the launch published a capture it then had to repair:\n%s", said)
 	}
-	if !strings.Contains(said, "not proven on the Node it installs on") {
+	if !strings.Contains(said, "has not checked its saved copy against the Node it installs on") {
 		t.Errorf("the fallback to the bounded installer was not said:\n%s", said)
 	}
 }

@@ -204,7 +204,7 @@ func TestApprovalNotifyRealCLIAndStoreBoundary(t *testing.T) {
 			if wantStatus == 0 && err != nil {
 				t.Fatal(err)
 			}
-			if wantStatus != 0 && (err == nil || !strings.Contains(message, "Next:")) {
+			if wantStatus != 0 && (err == nil || !(strings.Contains(message, "Next:") || strings.Contains(message, "Use a shorter"))) {
 				t.Fatalf("refusal lost: %v %q", err, message)
 			}
 			if !reflect.DeepEqual(b.closed, []uint32{41}) {

@@ -95,7 +95,7 @@ func TestMacosUserServesTheBedrockPointerThroughALaunchOwnedDoorway(t *testing.T
 		t.Errorf("the launch still names the served pointer as withheld:\n%s", stderr.String())
 	}
 	if !strings.Contains(stderr.String(), "aws-auth: yolo-jaild aws-credential-adapter --listen "+listen+
-		" — its doorway opens outside the sandbox") {
+		" — its connection opens outside the sandbox") {
 		t.Errorf("the launch does not decline the AWS adapter's jail daemon with the doorway's reason:\n%s",
 			stderr.String())
 	}

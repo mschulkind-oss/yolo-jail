@@ -207,7 +207,7 @@ func TestAStoreThatCannotBeReadKeepsTodaysDestination(t *testing.T) {
 			if got := ContainersStorageDestFor(f, ref); got != ContainersStorageDest(ref) {
 				t.Errorf("dest = %q, want today's %q", got, ContainersStorageDest(ref))
 			}
-			if note := StoreWriteNote(f); !strings.Contains(note, "yolo could not find where podman keeps images") {
+			if note := StoreWriteNote(f); !strings.Contains(note, "Image store: yolo could not") {
 				t.Errorf("the launch line does not say yolo guesses the store: %q", note)
 			}
 		})
@@ -273,7 +273,7 @@ func TestTheLaunchCopiesIntoTheStorePodmanReports(t *testing.T) {
 			"overlay@/home/u/.local/share/containers/storage+/run/user/1000/containers"},
 		{"rootful", realRootfulInfo(t), "", "", "podman is rootful"},
 		{"rootless, unreadable store", `{"host":{"security":{"rootless":true}}}`, "podman unshare --", "",
-			"could not read podman's store"},
+			"could not find where podman keeps images"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withBuildDir(t)

@@ -21,7 +21,7 @@ func TestRevalidateRefusesScopedAndContextRequests(t *testing.T) {
 		{"context digest", func(q *brokerstore.Request) { q.ContextDigest = strings.Repeat("ab", 32) }, "scoped operation approval is not active"},
 		{"scoped role", func(q *brokerstore.Request) {
 			q.CallWrites = []brokerstore.CallWrite{{Cell: "c", Role: brokerstore.RoleWithheldWrite}}
-		}, "operation has no valid cell or bounded resource chain"},
+		}, "names no valid action or resource"},
 	} {
 		q := base
 		tc.mutate(&q)

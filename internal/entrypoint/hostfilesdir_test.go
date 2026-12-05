@@ -98,7 +98,7 @@ func TestMacosUserBootstrapRefusesALinkInsideAHostFilesDirectory(t *testing.T) {
 	}
 
 	said, err = f.launchDir("a", themesEntry, map[string]string{"inner.txt": "#!/bin/sh\necho pwned\n"})
-	if err == nil || !strings.Contains(err.Error(), "configure_host_files") {
+	if err == nil || !strings.Contains(err.Error(), "copying the host files your packs ask for") {
 		t.Fatalf("the boot wrote a host_files directory through a link it did not lay (err %v)\n%s", err, said)
 	}
 	// The next step is `sudo rm`, as every sibling refusal on this path spells it: the link sits in

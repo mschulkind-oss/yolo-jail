@@ -43,7 +43,7 @@ func TestMacosUserRefusesAPairingThroughAServiceItCannotStart(t *testing.T) {
 		t.Fatalf("macos-user composed claude on cerebras through a bridge it cannot start (err %v)", err)
 	}
 	for _, want := range []string{"nothing serves it here", `cannot start the "wire-bridge" service's host half`,
-		"its pack was fetched", "not one yolo ships"} {
+		"a pack it downloaded", "not one yolo ships"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not say %q: %v", want, err)
 		}

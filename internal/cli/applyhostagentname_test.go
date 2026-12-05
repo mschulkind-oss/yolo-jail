@@ -54,7 +54,7 @@ func TestApplyHostRefusesTwoPacksClaimingOneAgentName(t *testing.T) {
 	for _, want := range []string{
 		"agent",
 		"claude",
-		"exactly ONE owning pack",
+		"only one pack can",
 		"Nothing was written",
 	} {
 		if !strings.Contains(report, want) {

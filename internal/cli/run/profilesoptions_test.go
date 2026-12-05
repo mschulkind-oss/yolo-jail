@@ -133,7 +133,7 @@ func TestComposeRefusesAProfileNameNothingDeclares(t *testing.T) {
 	if err == nil {
 		t.Fatal("a -p name no pack or config entry declares must refuse the launch, not key silently")
 	}
-	for _, want := range []string{`profile "dev" selected for claude`, `declared: bedrock`} {
+	for _, want := range []string{`profile "dev" selected for claude`, `Profiles that exist: bedrock`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal should name %s, got: %v", want, err)
 		}

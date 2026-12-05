@@ -32,7 +32,7 @@ func TestHTTPClientPublicationOnlyForASealedPublishedCell(t *testing.T) {
 	}
 
 	listed.Store(true)
-	if _, err := fetch(generation, "fixture-http-client"); err == nil || !strings.Contains(err.Error(), "has not sealed") {
+	if _, err := fetch(generation, "fixture-http-client"); err == nil || !strings.Contains(err.Error(), "has not finished setting up") {
 		t.Fatalf("an unsealed generation was published: %v", err)
 	}
 	good := frontFixtureCertificate(t, "127.0.0.1", true)
@@ -87,7 +87,7 @@ func TestHTTPClientPublicationOnlyForASealedPublishedCell(t *testing.T) {
 	}
 
 	h.withdrawFront()
-	if _, err := fetch(generation, "fixture-http-client"); err == nil || !strings.Contains(err.Error(), "withdrawn") {
+	if _, err := fetch(generation, "fixture-http-client"); err == nil || !strings.Contains(err.Error(), "was shut down") {
 		t.Fatalf("a withdrawn front was published: %v", err)
 	}
 }

@@ -302,7 +302,7 @@ func TestALiteralKeyOnABuiltInProviderWarns(t *testing.T) {
 	if len(r.Warnings) != 1 {
 		t.Fatalf("pi on openrouter with only a literal key: %+v, want one warning", r)
 	}
-	for _, want := range []string{"reaches no client", "OPENROUTER_API_KEY", "api_key_env_name"} {
+	for _, want := range []string{"gives pi no key", "OPENROUTER_API_KEY", "api_key_env_name"} {
 		if !strings.Contains(r.Warnings[0], want) {
 			t.Errorf("the warning lacks %q:\n%s", want, r.Warnings[0])
 		}

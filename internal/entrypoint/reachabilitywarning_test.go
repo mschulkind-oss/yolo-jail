@@ -65,7 +65,7 @@ func TestReachabilityWarningNamesTheAddressOnAClassTheDialErrorCannot(t *testing
 
 	// The rendered phrase, not a bare substring of the address: "at <addr> rejected"
 	// can only be produced by reachabilityWarning's target, which is the addr field.
-	if want := "at " + ep.HostPort + " rejected"; !strings.Contains(got, want) {
+	if want := "at " + ep.HostPort + " did not accept this jail's key"; !strings.Contains(got, want) {
 		t.Errorf("the warning must name the listener that refused this jail (%q); without it a "+
 			"reader with several loopholes cannot tell which daemon restarted. got:\n%s", want, got)
 	}
@@ -102,7 +102,7 @@ func TestReachabilityVerdictAgreesWithHowManyServicesItNames(t *testing.T) {
 		if err == nil {
 			t.Fatal("fixture drift: a requested-and-unreachable service must refuse the launch")
 		}
-		if want := "service 'claude-oauth-broker' is unusable"; !strings.Contains(got, want) {
+		if want := "cannot reach the host service 'claude-oauth-broker'"; !strings.Contains(got, want) {
 			t.Errorf("the verdict must read as one service (%q), got:\n%s", want, got)
 		}
 	})
@@ -119,7 +119,7 @@ func TestReachabilityVerdictAgreesWithHowManyServicesItNames(t *testing.T) {
 			t.Fatal("fixture drift: two unreachable services must refuse the launch")
 		}
 		// The count and the list, in the order the probe sorts them.
-		if want := "2 services (claude-oauth-broker, host-processes) are unusable"; !strings.Contains(got, want) {
+		if want := "cannot reach the host 2 services (claude-oauth-broker, host-processes)"; !strings.Contains(got, want) {
 			t.Errorf("the verdict must count and list what it names (%q), got:\n%s", want, got)
 		}
 	})

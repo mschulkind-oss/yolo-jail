@@ -35,7 +35,7 @@ func TestLoadPackLoopholeRefusesJailEnv(t *testing.T) {
 	if err == nil {
 		t.Fatal("a pack-shipped jail_env loaded")
 	}
-	for _, want := range []string{`[[env]] table with vars = { PULSE_SERVER = "unix:/run/pulse/native" }`, "UNCONDITIONAL"} {
+	for _, want := range []string{`[[env]] table in pack.toml: vars = { PULSE_SERVER = "unix:/run/pulse/native" }`, "in every launch"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal does not carry %q: %v", want, err)
 		}
@@ -64,7 +64,7 @@ func TestLoadPackLoopholeRefusesOutOfScopeAndWritableBinds(t *testing.T) {
 		{"colon", map[string]any{"host": "data:ro", "container": "/ctx/d"},
 			[]string{"mount-option separator"}},
 		{"writable", map[string]any{"host": "{loophole_dir}/x", "container": "/ctx/x", "readonly": false},
-			[]string{"readonly = false", "omit the key, which defaults to true", "non-REG/DIR/LNK"}},
+			[]string{"readonly = false", "Remove the key, which defaults to true", "AF_UNIX socket"}},
 	} {
 		t.Run(tc.what, func(t *testing.T) {
 			mod := packMod(t, "acme", map[string]any{"host_bind_mounts": []any{tc.mount}})
@@ -121,7 +121,7 @@ func TestLoadPackLoopholeRefusesSelfPublishing(t *testing.T) {
 	// "is retired" rather than the message's old "BUNDLED with yolo": self-publishing was
 	// a real escape hatch for a bundled loophole until 2026-08-19, and the refusal now
 	// says the channel is gone rather than naming one to move into.
-	for _, want := range []string{`publishes = "socket"`, "{socket}", "framework", "is retired"} {
+	for _, want := range []string{`publishes = "socket"`, "{socket}", "TLS front", "must declare"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal does not carry %q: %v", want, err)
 		}
@@ -270,7 +270,7 @@ func TestLoadPackLoopholeToleratesSkewWhileEnforcingTheSubset(t *testing.T) {
 // an ADDITION to validation, not a replacement for it.
 func TestLoadPackLoopholeStillRefusesAMalformedManifest(t *testing.T) {
 	mod := packMod(t, "acme", map[string]any{"transport": "unix-socket"})
-	if _, err := LoadPackLoophole(mod); err == nil || !strings.Contains(err.Error(), "retired") {
+	if _, err := LoadPackLoophole(mod); err == nil || !strings.Contains(err.Error(), "no longer accepted") {
 		t.Fatalf("err = %v, want the retired-transport refusal with its migration hint", err)
 	}
 }

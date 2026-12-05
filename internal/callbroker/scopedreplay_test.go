@@ -38,7 +38,7 @@ func TestHTTPRevalidateRefusesScopedAndContextRequests(t *testing.T) {
 	_, executor, origin := fixturePinnedHTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	h, _ := selectedHTTPWriteFixture(t, origin, executor, []byte(`{}`))
 	for name, q := range scopedReplayShapes() {
-		if _, err := h.revalidateHTTP(q); err == nil || !strings.Contains(err.Error(), "scoped HTTP operation execution is not active") {
+		if _, err := h.revalidateHTTP(q); err == nil || !strings.Contains(err.Error(), "cannot yet send this kind of web request") {
 			t.Fatalf("%s: err=%v", name, err)
 		}
 	}

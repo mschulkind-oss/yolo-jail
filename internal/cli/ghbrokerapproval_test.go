@@ -1070,7 +1070,7 @@ func TestProductionUnusedGrantExpiryAndRevocation(t *testing.T) {
 				// than filing a new request nobody relayed; the next run files one.
 				select {
 				case got := <-attempt:
-					if got.code != ghbroker.ExitNoPerm || !strings.Contains(got.stderr, approved.ID) || !strings.Contains(got.stderr, "window closed") {
+					if got.code != ghbroker.ExitNoPerm || !strings.Contains(got.stderr, approved.ID) || !strings.Contains(got.stderr, "expired before this command ran") {
 						t.Fatalf("a retry after a lapsed Allow once: exit %d %q", got.code, got.stderr)
 					}
 				case <-time.After(5 * time.Minute):

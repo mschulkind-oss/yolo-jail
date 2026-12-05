@@ -171,7 +171,7 @@ func TestExplicitEditRefusesAForkWhoseBaseIsNotSelectedNamingTheFix(t *testing.T
 	if err == nil {
 		t.Fatal("an edit to a config selecting a fork without its base was accepted")
 	}
-	for _, want := range []string{"yolo-packs/matt", "fork", "board", "packs list"} {
+	for _, want := range []string{"yolo-packs/matt", "replaces", "board", "yolo pack add"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal does not name %q: %v", want, err)
 		}

@@ -213,12 +213,12 @@ func TestAnMCPNameTwoPacksShipIsHeldByTheLaterAndReported(t *testing.T) {
 	}
 	msgs := MCPNameCollisions([]*Pack{first, later})
 	if len(msgs) != 1 || !strings.Contains(msgs[0], `MCP server "browser" is shipped by packs first and later`) ||
-		!strings.Contains(msgs[0], "Remove one of those packs from `packs`") {
+		!strings.Contains(msgs[0], "Remove one of those packs") {
 		t.Errorf("collision messages = %v", msgs)
 	}
 	// The steps are the verbs, and the file is the user config that exists, never a hard-coded
 	// legacy config.jsonc.
-	for _, want := range []string{"`yolo pack remove <pack>`", "`yolo config set mcp_servers.browser.<field> <value> --user`"} {
+	for _, want := range []string{"yolo pack remove <pack>", "yolo config set mcp_servers.browser.<field> <value> --user"} {
 		if len(msgs) == 1 && !strings.Contains(msgs[0], want) {
 			t.Errorf("collision message lacks %q: %s", want, msgs[0])
 		}

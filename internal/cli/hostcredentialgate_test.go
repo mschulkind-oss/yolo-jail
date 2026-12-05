@@ -254,7 +254,7 @@ func TestHostGatePiOnZaiSeesNoAWS(t *testing.T) {
 			t.Errorf("pi on zai was handed %s=%q, a credential of a provider it did not select", k, env[k])
 		}
 	}
-	for _, want := range []string{"Credential scope", "AWS_ACCESS_KEY_ID", "withheld"} {
+	for _, want := range []string{"Credentials:", "AWS_ACCESS_KEY_ID", "withheld"} {
 		if !strings.Contains(errs, want) {
 			t.Errorf("the host launch must disclose what it withheld (%q missing):\n%s", want, errs)
 		}

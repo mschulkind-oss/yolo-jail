@@ -20,10 +20,10 @@ func TestPreparePushSelectsExplicitRefsAndOptions(t *testing.T) {
 		{name: "update", source: "HEAD", ref: "refs/heads/old", old: "base"},
 		{name: "delete", source: "", ref: "refs/heads/old", old: "base"},
 		{name: "force", source: "+HEAD", ref: "refs/heads/old", old: "other"},
-		{name: "non-fast-forward-rejected", source: "HEAD", ref: "refs/heads/old", old: "other", wantError: "dry-run failed"},
+		{name: "non-fast-forward-rejected", source: "HEAD", ref: "refs/heads/old", old: "other", wantError: "trial push"},
 		{name: "tag", source: "refs/tags/v1", ref: "refs/tags/v1", remoteHTTPS: true},
 		{name: "http-helper-only", source: "HEAD", ref: "refs/heads/new", remoteHTTP: true},
-		{name: "up-to-date", source: "HEAD", ref: "refs/heads/old", old: "head", wantError: "up-to-date"},
+		{name: "up-to-date", source: "HEAD", ref: "refs/heads/old", old: "head", wantError: "already up to date"},
 		{name: "wildcard", source: "refs/heads/*", ref: "refs/heads/*", wantError: "refspec"},
 		{name: "unresolved", source: "missing", ref: "refs/heads/new", wantError: "local source"},
 	} {

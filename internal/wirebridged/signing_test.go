@@ -179,9 +179,9 @@ func TestADeadAWSAuthAdapterIsA503NamingIt(t *testing.T) {
 	dead.Close()
 	rec, doc := postMessage(t, signedHandler(sigv4.Env{ContainerURI: uri}))
 	msg := fmt.Sprint(doc["error"])
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(msg, "aws-auth") ||
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(msg, "AWS credential service") ||
 		!strings.Contains(msg, "aws sso login") {
-		t.Fatalf("status %d, message %s; want a 503 naming aws-auth and aws sso login", rec.Code, msg)
+		t.Fatalf("status %d, message %s; want a 503 naming the AWS credential service and aws sso login", rec.Code, msg)
 	}
 }
 

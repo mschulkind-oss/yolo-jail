@@ -638,7 +638,7 @@ func TestSectionPacksFailsOnDuplicateAgentNameOwner(t *testing.T) {
 		t.Fatalf("an agent name claimed by two packs must FAIL check — the launch refuses it, "+
 			"so a passing check would be a lie:\n%s", buf.String())
 	}
-	for _, want := range []string{"agent name claude", "claude-fork", "exactly ONE owning pack"} {
+	for _, want := range []string{"agent name claude", "claude-fork", "more than one owning pack"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("check output missing %q — it has to name the name, the packs, and the "+
 				"rule:\n%s", want, buf.String())

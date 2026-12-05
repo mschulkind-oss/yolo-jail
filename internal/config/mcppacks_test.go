@@ -44,7 +44,7 @@ func TestTwoSelectedPacksShippingOneMCPServerAreRefused(t *testing.T) {
 	found := false
 	for _, e := range errs {
 		if strings.Contains(e, `MCP server "browser" is shipped by packs one and two`) &&
-			strings.Contains(e, "Remove one of those packs from `packs`") {
+			strings.Contains(e, "yolo pack remove <pack>") {
 			found = true
 		}
 	}

@@ -114,8 +114,8 @@ func TestAHostLaunchWhoseManagedLaunchDidNotStartSaysWhy(t *testing.T) {
 			if line == "" {
 				t.Fatalf("the withheld refresh URL is not named:\n%s", errs)
 			}
-			managed := []string{"no OpenAI login", "not an interactive terminal",
-				"run 'yolo host -- " + tc.agent + "' once from a terminal to log in", "HS-D20"}
+			managed := []string{"no OpenAI login", "this terminal is not interactive",
+				"run 'yolo host -- " + tc.agent + "' once from a terminal to log in"}
 			hsd22 := []string{"does not start, because no selected profile or provider asks for it"}
 			want, not := hsd22, managed[:1]
 			if tc.managedVoice {

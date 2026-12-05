@@ -46,7 +46,7 @@ func TestSetEnabledGlobalPrintsTheConfigKeyAndWritesNothing(t *testing.T) {
 			t.Errorf("%s --global wrote %v", tc.verb, entries)
 		}
 		got := errBuf.String()
-		for _, want := range []string{"yolo loopholes " + tc.verb + " is retired", "myhole", "declared in config", "loopholes.myhole"} {
+		for _, want := range []string{"yolo loopholes " + tc.verb + " no longer exists", "myhole", "declared in config", "loopholes.myhole"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s: message does not mention %q:\n%s", tc.verb, want, got)
 			}
@@ -480,7 +480,7 @@ func TestSetEnabledGlobalNamesTheLiveUserConfigFile(t *testing.T) {
 			if strings.Contains(got, `"loopholes": {`) || strings.Contains(got, "yolo config set") {
 				t.Errorf("prints a snippet or verb a %s home refuses:\n%s", tc.name, got)
 			}
-			if !strings.Contains(got, "is retired") || !strings.Contains(got, tc.want) || strings.Contains(got, tc.notWant) {
+			if !strings.Contains(got, "no longer exists") || !strings.Contains(got, tc.want) || strings.Contains(got, tc.notWant) {
 				t.Errorf("does not name the live user config %s (and not %s):\n%s", tc.want, tc.notWant, got)
 			}
 		})

@@ -101,7 +101,7 @@ func TestEgressProbeNamesADNSFailure(t *testing.T) {
 			t.Errorf("warning lacks %q:\n%s", want, term)
 		}
 	}
-	if !strings.HasPrefix(term, "warning: ") {
+	if !strings.HasPrefix(term, "Warning: ") {
 		t.Errorf("it is a warning, never an error:\n%s", term)
 	}
 }
@@ -194,7 +194,7 @@ func TestEgressProbeCallsADNSTimeoutSlowNotOffline(t *testing.T) {
 		return nil, &net.OpError{Op: "dial", Net: "tcp",
 			Err: &net.DNSError{Err: "i/o timeout", Name: "github.com", IsTimeout: true}}
 	}
-	podman := []string{"warning: DNS lookups in this jail took longer than 200ms",
+	podman := []string{"Warning: DNS lookups in this jail took longer than 200ms",
 		"outbound access was not confirmed", "github.com:443: looking up the name outlasted",
 		"Next step:", "time getent hosts github.com", "podman machine stop"}
 	for _, c := range []struct {
@@ -215,7 +215,7 @@ func TestEgressProbeCallsADNSTimeoutSlowNotOffline(t *testing.T) {
 			}, podman, "dscacheutil"},
 		// macOS has no getent, so the macos-user sandbox names dscacheutil.
 		{"macos-user", true, oneTarget, slow, []string{
-			"warning: DNS lookups in this sandbox took longer than 200ms",
+			"Warning: DNS lookups in this sandbox took longer than 200ms",
 			"outbound access was not confirmed", "Next step:",
 			"time dscacheutil -q host -a name github.com", "this sandbox uses the Mac's own network"}, "getent"},
 	} {

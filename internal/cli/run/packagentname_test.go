@@ -55,8 +55,8 @@ func TestLaunchRefusesTwoPacksClaimingOneAgentName(t *testing.T) {
 		"agent name claude",
 		"claude-fork",
 		"claude-official",
-		"exactly ONE owning pack",
-		"cannot both be the claude pack",
+		"only one pack can",
+		"both set up the agent claude",
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("refusal missing %q; got:\n%s", want, msg)

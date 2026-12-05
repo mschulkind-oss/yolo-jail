@@ -346,7 +346,7 @@ func TestTheLaunchWarnsForEachWayTheAWSSessionCannotMint(t *testing.T) {
 			{"profile not in the host's AWS config",
 				failedAWS("The config profile (bedrock) could not be found"),
 				[]string{"is not in the host's ~/.aws/config",
-					"aws configure sso --profile bedrock", "loopholes.aws-auth.settings.profile"}},
+					"aws configure sso --profile bedrock", "allow.aws-auth.profile"}},
 			{"refused by STS",
 				failedAWS("An error occurred (AccessDenied) when calling the AssumeRole operation"),
 				[]string{"AccessDenied"}},
@@ -373,7 +373,7 @@ func TestTheLaunchWarnsForEachWayTheAWSSessionCannotMint(t *testing.T) {
 				if line == "" {
 					t.Fatalf("the launch printed no launch-check warning:\n%s", got)
 				}
-				for _, want := range append(tc.want, "The launch continues") {
+				for _, want := range append(tc.want, "The jail starts anyway") {
 					if !strings.Contains(line, want) {
 						t.Errorf("the warning lacks %q:\n%s", want, line)
 					}

@@ -156,7 +156,7 @@ func TestMalformedOverlaysAreProblems(t *testing.T) {
 	}{
 		{"target is not agent/name",
 			rawOverlayPack("p", "claudesettings", `{"managed":{"k":1}}`),
-			"not an \"agent/name\" identity"},
+			"not an \"agent/name\" name"},
 		{"body redeclares the mode",
 			rawOverlayPack("p", "claude/settings", `{"mode":"rmw","managed":{"k":1}}`),
 			"may not set \"mode\""},
@@ -165,7 +165,7 @@ func TestMalformedOverlaysAreProblems(t *testing.T) {
 			"may not set \"path\""},
 		{"body contributes no keys",
 			rawOverlayPack("p", "claude/settings", `{}`),
-			"contributes no keys"},
+			"adds no keys"},
 		{"body misspells managed",
 			rawOverlayPack("p", "claude/settings", `{"manged":{"k":1}}`),
 			"unknown field"},

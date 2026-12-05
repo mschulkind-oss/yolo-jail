@@ -81,7 +81,7 @@ func TestGeneratedLaunchersRefuseMalformedPrivateBindings(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := NewEnv(map[string]string{"JAIL_HOME": t.TempDir(), "YOLO_PACK_ROOT": writeSemverPack(t), PrivateHTTPClientsEnv: value})
 			err := GenerateAgentLaunchers(e)
-			if err == nil || !strings.Contains(err.Error(), "rerun yolo") {
+			if err == nil || !strings.Contains(err.Error(), "run yolo again") {
 				t.Fatalf("malformed bindings were not refused with a repair: %v", err)
 			}
 			if _, statErr := os.Stat(filepath.Join(e.LaunchDir(), "semver")); statErr == nil {
@@ -194,7 +194,7 @@ func TestGeneratedLaunchersRefuseABoundBinWithLaunchFlags(t *testing.T) {
 	}
 	e := NewEnv(map[string]string{"JAIL_HOME": home, "YOLO_PACK_ROOT": packRoot, PrivateHTTPClientsEnv: value})
 	err = GenerateAgentLaunchers(e)
-	if err == nil || !strings.Contains(err.Error(), "semver") || !strings.Contains(err.Error(), "launch flags") || !strings.Contains(err.Error(), "rerun yolo") {
+	if err == nil || !strings.Contains(err.Error(), "semver") || !strings.Contains(err.Error(), "launch flags") || !strings.Contains(err.Error(), "run yolo again") {
 		t.Fatalf("a bound bin with launch flags got a launcher: %v", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(e.LaunchDir(), "semver")); strings.Contains(string(got), PrivateClientExecVerb) {
@@ -235,7 +235,7 @@ func TestABoundBinWithNoLauncherFailsTheBoot(t *testing.T) {
 	}
 	e := NewEnv(map[string]string{"JAIL_HOME": home, "YOLO_PACK_ROOT": packRoot, PrivateHTTPClientsEnv: value})
 	err = GenerateAgentLaunchers(e)
-	if err == nil || !strings.Contains(err.Error(), "not-a-selected-program") || !strings.Contains(err.Error(), "rerun yolo") {
+	if err == nil || !strings.Contains(err.Error(), "not-a-selected-program") || !strings.Contains(err.Error(), "run yolo again") {
 		t.Fatalf("a bound bin with no launcher did not fail the boot: %v", err)
 	}
 }

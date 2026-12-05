@@ -35,12 +35,12 @@ func TestPackFootprintAWSAuthGolden(t *testing.T) {
 		"aws-auth --self-check --state-file '{state}/credentials.json' --settings '{settings}' " +
 		"and yolo internal daemon aws-credential-adapter --listen '{listen}' " +
 		"on your machine ⚠ RUNS CODE ON YOUR MACHINE\n" +
-		"  overridden-by  " + uri + "  launch refused beside AWS_BEARER_TOKEN_BEDROCK " +
+		"  overridden-by  " + uri + "  a launch stops if AWS_BEARER_TOKEN_BEDROCK is also set " +
 		"(when the selected provider's platform is \"aws-bedrock\")\n" +
-		"  overridden-by  " + uri + "  launch refused beside AWS_ACCESS_KEY_ID + " +
-		"AWS_SECRET_ACCESS_KEY unless AWS_PROFILE is also delivered (when the selected provider's platform is \"aws-bedrock\")\n" +
-		"  overridden-by  " + uri + "  launch warned (may override) beside a host_files grant " +
-		"at ~/.aws (when the selected provider's platform is \"aws-bedrock\")\n" +
+		"  overridden-by  " + uri + "  a launch stops if AWS_ACCESS_KEY_ID and " +
+		"AWS_SECRET_ACCESS_KEY are also set, unless AWS_PROFILE is set too (when the selected provider's platform is \"aws-bedrock\")\n" +
+		"  overridden-by  " + uri + "  a launch warns if your config also passes ~/.aws " +
+		"into the jail, because it may win (when the selected provider's platform is \"aws-bedrock\")\n" +
 		"\n" +
 		"1 claim(s) worth review: 1 RUNNING CODE ON YOUR MACHINE\n"
 	if got := out.String(); got != want {

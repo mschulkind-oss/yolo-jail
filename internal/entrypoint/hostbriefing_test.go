@@ -1030,7 +1030,7 @@ func TestMoveLegacyLocalPackBriefingRefusesWhileAManifestNamesTheLegacyFile(t *t
 			if err == nil {
 				t.Fatalf("%s observe=%v: want a refusal, got %+v", contrib, observe, res)
 			}
-			for _, want := range []string{manifest, `"briefing/local.md"`, "EVERY agent"} {
+			for _, want := range []string{manifest, `"briefing/local.md"`, "to every agent"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("%s observe=%v: the refusal must name %s: %v", contrib, observe, want, err)
 				}
@@ -1060,7 +1060,7 @@ func TestMoveLegacyLocalPackBriefingRefusesWhileAManifestNamesTheLegacyFile(t *t
 		if err == nil {
 			t.Fatalf("pack.toml %q: want a refusal, got %+v", group, res)
 		}
-		for _, want := range []string{manifest, "briefing[0]", `"briefing/local.md"`, "EVERY agent"} {
+		for _, want := range []string{manifest, "briefing entry 1", `"briefing/local.md"`, "to every agent"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("pack.toml %q: the refusal must name %s: %v", group, want, err)
 			}

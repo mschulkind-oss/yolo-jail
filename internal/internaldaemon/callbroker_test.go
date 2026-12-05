@@ -23,7 +23,7 @@ func TestCallBrokerCoreDaemonHasTheProductionDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code != 2 || !strings.Contains(string(output), "call-broker: --socket and --launch-input are required") {
+	if code != 2 || !strings.Contains(string(output), "gave it no socket or settings file") {
 		t.Fatalf("core daemon dispatch: exit %d, message %q", code, output)
 	}
 }

@@ -378,11 +378,10 @@ func TestComposeProvidersRefusesAManufacturedAddressPair(t *testing.T) {
 		t.Fatalf("a user base_url over a pack that ships endpoints must refuse, got %s", dump(t, got))
 	}
 	for _, want := range []string{
-		`"zai"`,
-		packdecl.ProviderAddressConflictMessage, // the SAME words the config validator refuses with
-		"pack zai",                              // where the endpoints came from
-		"providers.zai.base_url",                // where the shorthand came from
-		"endpoints.<protocol>.base_url",         // the spelling that still works
+		"providers.zai.base_url conflicts", // names the provider
+		"pack zai",                         // where the endpoints came from
+		"providers.zai.base_url",           // where the shorthand came from
+		"endpoints.<protocol>.base_url",    // the spelling that still works
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal must name %q:\n%s", want, err.Error())

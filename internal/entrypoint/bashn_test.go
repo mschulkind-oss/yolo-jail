@@ -267,7 +267,7 @@ func TestGenStepFailuresAreFatalAndCollected(t *testing.T) {
 	msg := err.Error()
 	// Both failures must be named: reporting only the first would send the user
 	// through one restart per bug.
-	for _, want := range []string{"step_one", "boom one", "step_two", "boom two", "refusing to start"} {
+	for _, want := range []string{"step_one", "boom one", "step_two", "boom two", "did not start the jail"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error %q missing %q", msg, want)
 		}

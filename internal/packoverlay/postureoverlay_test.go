@@ -205,7 +205,7 @@ func TestAPostureOverlayTakesConfigOverlaysRefusals(t *testing.T) {
 		"mode":                posturePatch(map[string]any{"k": 1}, map[string]any{"mode": "rmw"}),
 		"retireOnFirstRender": posturePatch(map[string]any{"k": 1}, map[string]any{"retireOnFirstRender": []string{"x"}}),
 		"readsHost":           posturePatch(map[string]any{"k": 1}, map[string]any{"readsHost": true}),
-		"contributes no keys": json.RawMessage(`[{"agent":"pi","name":"settings","codec":"json",` +
+		"adds no keys": json.RawMessage(`[{"agent":"pi","name":"settings","codec":"json",` +
 			`"path":"~/.pi/agent/settings.json"}]`),
 	}
 	for field, patch := range cases {

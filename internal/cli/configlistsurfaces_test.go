@@ -329,7 +329,7 @@ func TestHostApplyNamesListContributorsOrphansAndProblems(t *testing.T) {
 	if !hasLine(report, "config-list entries from: lister") {
 		t.Errorf("no line naming the list contributor:\n%s", report)
 	}
-	if !hasLine(report, "config-list  no effect", "nobody/settings", "(pack stray)") {
+	if !hasLine(report, "config-list  has no effect", "nobody/settings", "(pack stray)") {
 		t.Errorf("the ownerless list is not reported under its own kind:\n%s", report)
 	}
 	if hasLine(report, "config-overlay", "(pack stray)") {
@@ -359,7 +359,7 @@ func TestPackLintAndFootprintListAConfigList(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("lint rc=%d:\n%s", rc, report)
 	}
-	if !hasLine(report, "config-list", "pi/settings#/packages", "appends 1 entry", listKilo) {
+	if !hasLine(report, "config-list", "pi/settings#/packages", "adds 1 entry", listKilo) {
 		t.Errorf("lint does not list the config-list delivery:\n%s", report)
 	}
 
@@ -367,7 +367,7 @@ func TestPackLintAndFootprintListAConfigList(t *testing.T) {
 	if rc := packMain([]string{"footprint", dir}, &out, &errw, false); rc != 0 {
 		t.Fatalf("footprint rc=%d:\n%s%s", rc, out.String(), errw.String())
 	}
-	if !hasLine(out.String(), "config-list", "pi/settings#/packages", "appends 1 entry") {
+	if !hasLine(out.String(), "config-list", "pi/settings#/packages", "adds 1 entry") {
 		t.Errorf("footprint does not report the claim:\n%s%s", out.String(), errw.String())
 	}
 }

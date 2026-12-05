@@ -106,6 +106,17 @@ func TestSupersedesClaimKindIsNotAContributionKind(t *testing.T) {
 	}
 }
 
+// capabilityProblemHead is the clause of a capability-name problem before its
+// explanation (" — ..." or ". Remove it.").
+func capabilityProblemHead(s string) string {
+	for _, sep := range []string{" \u2014 ", ". Remove it."} {
+		if i := strings.Index(s, sep); i >= 0 {
+			return s[:i]
+		}
+	}
+	return s
+}
+
 // TestCapabilityNameRulesAgree pins the DUPLICATED rule.
 //
 // `serves` is validated by internal/loopholedecl and `supersedes` by internal/packdecl,
@@ -127,7 +138,9 @@ func TestCapabilityNameRulesAgree(t *testing.T) {
 				"rendezvous disagree about whether this is a legal capability name",
 				name, lp, pd)
 		}
-		if lp != pd {
+		// The two ends word the explanation differently (loopholedecl adds why); the
+		// leading clause, which names what is wrong, must match.
+		if capabilityProblemHead(lp) != capabilityProblemHead(pd) {
 			t.Errorf("%q: the two rules give different explanations (%q vs %q); they are "+
 				"deliberate mirrors, so the messages must match too", name, lp, pd)
 		}

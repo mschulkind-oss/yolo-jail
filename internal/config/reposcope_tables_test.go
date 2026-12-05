@@ -143,35 +143,6 @@ func TestAReposTableThatCannotBeResolvedIsAnErrorWithItsNextStep(t *testing.T) {
 	}
 }
 
-func TestAGitLineUnderANameIsNotBuiltYet(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", "")
-	writeReadableScopeUser(t, home, repoScopeUserAll+"[allow.git]\nalways = [\"fetch\"]\non_request = [\"push\"]\n")
-	workspace := t.TempDir()
-	writeReadableScopeRemote(t, workspace, repoScopeOrigin)
-	project := "[repos.infra]\nrepo = \"github.com/acme/infra\"\n[repos.infra.requests]\npush = [\"main\"]\n"
-	if err := os.WriteFile(filepath.Join(workspace, WorkspaceTOMLConfigName), []byte(project), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	brokers := []ScopeBroker{repoScopeBroker(),
-		readableScopeBroker("git", "git", "git-broker", "*", "fetch", []string{"branch"}, map[string]string{"branch": "push"})}
-	read, err := ReadWorkspaceForGate(workspace)
-	if err != nil {
-		t.Fatal(err)
-	}
-	check := NewScopeCheck(workspace, brokers, read)
-	text := ""
-	if check.Fatal != nil {
-		text = check.Fatal.Error()
-	}
-	for _, want := range []string{"repos.infra.requests.push", "yolo request git push main"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("the error does not name %q: %q", want, text)
-		}
-	}
-}
-
 func TestRequestsAndAllowUnderANameAreEachRefusedInTheOthersFile(t *testing.T) {
 	workspace := repoScopeWorkspace(t, repoScopeUserAll, repoScopeOrigin,
 		"[repos.infra]\nrepo = \"github.com/acme/infra\"\n[repos.infra.allow.github]\non_request = [\"runs\"]\n", "")

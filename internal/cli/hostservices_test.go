@@ -765,7 +765,7 @@ func TestHostRefusesAFetchedPacksHostHalfByName(t *testing.T) {
 		t.Fatalf("rc = %d: a fetched pack's host half must refuse the launch\n%s", rc, errs)
 	}
 	for _, want := range []string{`profile "codex"`, `"wire-bridge" service, which this launch cannot start`,
-		"its pack was fetched", "select a local checkout of the pack by its file:// path",
+		"yolo does not run the host-side program of a pack it downloaded", "select a local copy of the pack by its file:// path",
 		"`yolo -p claude=codex -- claude`, which is a jail launch"} {
 		if !strings.Contains(errs, want) {
 			t.Errorf("the refusal must say %q:\n%s", want, errs)

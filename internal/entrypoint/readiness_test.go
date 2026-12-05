@@ -157,7 +157,7 @@ func TestReadinessInstallsADeclaredProgramBeforeTheCommandRuns(t *testing.T) {
 	if strings.Contains(calls, "PROGRAM RAN") {
 		t.Errorf("the readiness act RAN the program it installed:\n%s", calls)
 	}
-	if strings.Contains(out, "REFUSING") {
+	if strings.Contains(out, "did not start this jail") {
 		t.Errorf("a launch whose program installed was refused:\n%s", out)
 	}
 }
@@ -194,7 +194,7 @@ func TestReadinessRefusesAProgramItCannotInstallOfflineIncluded(t *testing.T) {
 			"stage's wrapper and the command runs without the program", rc, provision.RefusedStatus)
 	}
 	for what, want := range map[string]string{
-		"the refusal": "REFUSING to start this jail",
+		"the refusal": "did not start this jail, because",
 		"the program": "program " + readyBin + " (pack " + readyPack + ")",
 		"the error":   "getaddrinfo ENOTFOUND registry.npmjs.org",
 		"the status":  "its install exited 1",
@@ -211,7 +211,7 @@ func TestReadinessRefusesAProgramItCannotInstallOfflineIncluded(t *testing.T) {
 func TestTheRefusalQuotesTheInstallsErrorNotTheLaunchersClosingLine(t *testing.T) {
 	h := newReadyHome(t, map[string]string{readyPack: readyManifest}, nil)
 	_, out, _ := h.run(t, "FAKE_NPM_OFFLINE=1")
-	summary := out[strings.Index(out, "REFUSING"):]
+	summary := out[strings.Index(out, "did not start this jail"):]
 	if strings.Contains(summary, "its install failed, above") {
 		t.Errorf("the refusal quotes the launcher's closing line instead of the error:\n%s", summary)
 	}
@@ -227,7 +227,7 @@ func TestTheRefusalQuotesTheInstallsErrorNotTheLaunchersClosingLine(t *testing.T
 
 	// An install that names its error and no failure (npm's 404) is quoted by its error lines.
 	_, out, _ = h.run(t, "FAKE_NPM_404=1")
-	summary = out[strings.Index(out, "REFUSING"):]
+	summary = out[strings.Index(out, "did not start this jail"):]
 	if !strings.Contains(summary, "          npm error code E404\n          npm error 404 Not Found") {
 		t.Errorf("an install naming only its error must be quoted by its error lines:\n%s", summary)
 	}
@@ -235,7 +235,7 @@ func TestTheRefusalQuotesTheInstallsErrorNotTheLaunchersClosingLine(t *testing.T
 	// An install whose output names no error (a killed npm, found by the nested-jail check) is
 	// quoted by its own last line — still never the launcher's closing one.
 	_, out, _ = h.run(t, "FAKE_NPM_KILLED=1")
-	summary = out[strings.Index(out, "REFUSING"):]
+	summary = out[strings.Index(out, "did not start this jail"):]
 	if strings.Contains(summary, "its install failed, above") || !strings.Contains(summary, "          Terminated") {
 		t.Errorf("an install with no error line must be quoted by its own last line:\n%s", summary)
 	}
@@ -271,7 +271,7 @@ func TestTheHatchStartsTheJailAndListsWhatItCouldNotInstall(t *testing.T) {
 	if rc != 0 {
 		t.Errorf("rc = %d: %s must start the jail:\n%s", rc, paths.AllowMissingProgramsEnv, out)
 	}
-	if strings.Contains(out, "REFUSING") {
+	if strings.Contains(out, "did not start this jail") {
 		t.Errorf("the hatch still refused:\n%s", out)
 	}
 	for _, want := range []string{

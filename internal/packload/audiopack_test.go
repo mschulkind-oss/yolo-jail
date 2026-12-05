@@ -430,9 +430,9 @@ func TestAudioShapedManifestIsRefusedByTheSubset(t *testing.T) {
 	probs := mods[0].Decl.PackShippedProblems(loopholedecl.ManifestPath(mods[0].Dir))
 	joined := strings.Join(probs, "\n")
 	for _, want := range []string{
-		"may not ask for a WRITABLE",  // both readonly:false binds
-		"'jail_env' is not available", // PULSE_SERVER / PIPEWIRE_REMOTE
-		"'requires.file_exists'",      // the $VAR probe, which stays scoped
+		"readonly = false is not allowed", // both readonly:false binds
+		"cannot declare 'jail_env'",       // PULSE_SERVER / PIPEWIRE_REMOTE
+		"'requires.file_exists'",          // the $VAR probe, which stays scoped
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("the subset must refuse %q for an audio-shaped pack manifest; got:\n%s",

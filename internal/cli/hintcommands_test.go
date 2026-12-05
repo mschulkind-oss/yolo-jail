@@ -516,6 +516,14 @@ func bareHints(text string) []string {
 			if indented && !anyEnd && after == "" && i > 0 && continuesParagraph(prev, line, prevCommand) {
 				continue // the next line of a paragraph, whose sentence has yolo as its subject
 			}
+			// "run yolo again", "yolo host again": "again" is plain English asking for a
+			// repeat, never a command word, so the scan reads only what comes before it.
+			if i := strings.Index(" "+cmd, " again"); i >= 0 {
+				cmd = cmd[:max(i-1, 0)]
+			}
+			if cmd == "" || strings.HasPrefix(cmd, "in the workspace") {
+				continue // prose naming the program ("run yolo again", "yolo in the workspace again")
+			}
 			command = command || indented
 			out = append(out, strings.TrimSpace("yolo "+cmd))
 		}
