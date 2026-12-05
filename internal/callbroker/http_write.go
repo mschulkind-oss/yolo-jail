@@ -66,14 +66,14 @@ func (h *HTTPHandler) revalidateHTTP(q brokerstore.Request) (brokerstore.Policy,
 	// A read subject is a scoped role this front decides; a candidate set needs a withheld
 	// lookup, which no HTTP lookup is, and a context has no execution path yet.
 	if q.ContextDigest != "" || q.ContextName != "" || slices.ContainsFunc(q.CallWrites, func(w brokerstore.CallWrite) bool { return w.Role != "" || len(w.Candidates) != 0 }) {
-		return brokerstore.Policy{}, errors.New("yolo cannot yet send this kind of web request, so nothing was sent. Ask the human to do this on the host.")
+		return brokerstore.Policy{}, errors.New("yolo cannot yet send this kind of web request, so nothing was sent. Ask the human to do this on the host")
 	}
 	sf, user, err := h.currentAuthority()
 	if err != nil {
 		return brokerstore.Policy{}, err
 	}
 	if q.Set != h.input.Source || q.Repo != h.input.Source || q.Start != h.start || q.LaunchID != sf.LaunchID || q.Workspace != sf.Workspace || q.Jail != h.input.FrontJailID || q.HTTPDeclarationHash != h.input.DeclarationHash || q.StdinDigest != q.HTTPOriginalDigest || len(q.Argv) != 1 || q.Argv[0] != "http" || len(q.OriginalArgv) != 0 || len(q.CallWrites)+len(q.CallReads) == 0 || q.Digest != brokerstore.CommandDigest(q) || !validHTTPHash(q.HTTPOriginalDigest) || !validHTTPHash(q.HTTPCanonicalDigest) {
-		return brokerstore.Policy{}, errors.New("This approval is not for the jail that is running, so nothing was sent. Send the request again.")
+		return brokerstore.Policy{}, errors.New("this approval is not for the jail that is running, so nothing was sent. Send the request again")
 	}
 	cells, err := h.cellsFromAuthority(sf, user)
 	if err != nil {
@@ -81,7 +81,7 @@ func (h *HTTPHandler) revalidateHTTP(q brokerstore.Request) (brokerstore.Policy,
 	}
 	for _, read := range q.CallReads {
 		if len(read.Chain) == 0 || !slices.Contains(sf.Repos, read.Chain[len(read.Chain)-1].ID) {
-			return brokerstore.Policy{}, errors.New("This read is outside the projects this workspace may use, so nothing was sent. Run yolo request for the project you meant, ask the human to run yolo config apply on the host, then send the request again.")
+			return brokerstore.Policy{}, errors.New("this read is outside the projects this workspace may use, so nothing was sent. Run yolo request for the project you meant, ask the human to run yolo config apply on the host, then send the request again")
 		}
 	}
 	held, heldAt, _ := q.WorkingState()
@@ -90,11 +90,11 @@ func (h *HTTPHandler) revalidateHTTP(q brokerstore.Request) (brokerstore.Policy,
 		return brokerstore.Policy{}, err
 	}
 	if decideBundle(policy, storedCall(h.input.Source, q), held, q.Workspace, h.input.Source, heldAt).Verdict.Verdict == "refused" {
-		return brokerstore.Policy{}, errors.New("The human withdrew approval for one part of this request, so nothing was sent. Ask the human to run yolo allow and yolo config apply on the host, then send the request again.")
+		return brokerstore.Policy{}, errors.New("the human withdrew approval for one part of this request, so nothing was sent. Ask the human to run yolo allow and yolo config apply on the host, then send the request again")
 	}
 	for _, write := range q.CallWrites {
 		if len(write.Chain) == 0 || !slices.Contains(sf.Repos, write.Chain[len(write.Chain)-1].ID) {
-			return brokerstore.Policy{}, errors.New("This write is outside the projects this workspace may use, so nothing was sent. Run yolo request for the project you meant, ask the human to run yolo config apply on the host, then send the request again.")
+			return brokerstore.Policy{}, errors.New("this write is outside the projects this workspace may use, so nothing was sent. Run yolo request for the project you meant, ask the human to run yolo config apply on the host, then send the request again")
 		}
 		working, now, _ := q.WorkingState()
 		chain := make([]Resource, len(write.Chain))
@@ -106,7 +106,7 @@ func (h *HTTPHandler) revalidateHTTP(q brokerstore.Request) (brokerstore.Policy,
 		frozen, declared := policy.Tables[table]
 		current := config.CallBrokerCurrentCeiling(user, h.input.Source, table, write.Cell)
 		if !h.policyIsLive() && (!exists || !declared || frozen.Decision == "refuse" || frozen.Request == "false" || frozen.Ceiling == "off" || current == "off" || frozen.Ceiling == "always" && current != "always") {
-			return brokerstore.Policy{}, errors.New("The human withdrew approval for this write, so nothing was sent. Ask the human to run yolo allow and yolo config apply on the host, then send the request again.")
+			return brokerstore.Policy{}, errors.New("the human withdrew approval for this write, so nothing was sent. Ask the human to run yolo allow and yolo config apply on the host, then send the request again")
 		}
 	}
 	return oncePolicy, nil
@@ -167,7 +167,7 @@ func (h *HTTPHandler) boundHTTPWrite(ctx context.Context, op, jail string, origi
 		ctx = withWorkingState(ctx, heldWorking, heldNow)
 		current, err := classifier.ClassifyHTTPWithLookups(ctx, original, h.input.HTTPBinding.HTTP.RequestHeaders, h.lookupHTTP(jail))
 		if err != nil || current.Refused != nil || current.OriginalIntentSHA256 != q.HTTPOriginalDigest || current.CanonicalSHA256 != q.HTTPCanonicalDigest {
-			return brokerstore.Policy{}, errors.New("What this request would change is different now from when it was filed, so nothing was sent. Send the request again to file a new one.")
+			return brokerstore.Policy{}, errors.New("what this request would change is different now from when it was filed, so nothing was sent. Send the request again to file a new one")
 		}
 		currentCall := Classification{Reads: current.Reads, Writes: current.Writes, Operations: current.Operations}
 		currentPolicy, err := h.operationPolicy(len(currentCall.Reads) != 0)
@@ -176,11 +176,11 @@ func (h *HTTPHandler) boundHTTPWrite(ctx context.Context, op, jail string, origi
 		}
 		currentDecided := decideBundle(currentPolicy, currentCall, heldWorking, h.workspace, h.input.Source, heldNow)
 		if currentDecided.Verdict.Verdict == "refused" {
-			return brokerstore.Policy{}, errors.New("The current rules refuse one part of this request, so nothing was sent. Change the request, then send it again.")
+			return brokerstore.Policy{}, errors.New("the current rules refuse one part of this request, so nothing was sent. Change the request, then send it again")
 		}
 		currentBundle := h.httpBundle(jail, current, currentCall, currentDecided)
 		if !reflect.DeepEqual(currentBundle.CallWrites, q.CallWrites) || !reflect.DeepEqual(currentBundle.CallReads, q.CallReads) {
-			return brokerstore.Policy{}, errors.New("What this request would change is different now from when it was filed, so nothing was sent. Send the request again to file a new one.")
+			return brokerstore.Policy{}, errors.New("what this request would change is different now from when it was filed, so nothing was sent. Send the request again to file a new one")
 		}
 		if err := h.verifyHTTPNativeWriteChains(ctx, jail, current.Writes); err != nil {
 			return brokerstore.Policy{}, err
@@ -247,7 +247,7 @@ func (h *HTTPHandler) boundHTTPWrite(ctx context.Context, op, jail string, origi
 			return err
 		}
 		if httpURLContainsCredential(original, credential) {
-			return errors.New("The request URL contains a credential that belongs to the host, so nothing was sent. Remove it from the URL and send the request again.")
+			return errors.New("the request URL contains a credential that belongs to the host, so nothing was sent. Remove it from the URL and send the request again")
 		}
 		if _, err := h.revalidateHTTP(q); err != nil {
 			return err
@@ -271,7 +271,7 @@ func (h *HTTPHandler) boundHTTPWrite(ctx context.Context, op, jail string, origi
 		// The source transaction validated the resubmitted original and
 		// captured host-only credentials before any use was committed.
 		if !prepared || preparedRequest == nil || fresh.CanonicalSHA256 != q.HTTPCanonicalDigest {
-			return errors.New("yolo could not recheck this request before sending it, so nothing was sent. Send the request again.")
+			return errors.New("yolo could not recheck this request before sending it, so nothing was sent. Send the request again")
 		}
 		var err error
 		reply, err = preparedRequest.send()
@@ -286,7 +286,7 @@ func (h *HTTPHandler) boundHTTPWrite(ctx context.Context, op, jail string, origi
 		}
 		decision := decideBundle(policy, call, working, q.Workspace, h.input.Source, now).Verdict
 		if decision.Verdict == "refused" {
-			return false, errors.New("The current rules refuse one part of this request, so nothing was sent. Change the request, then send it again.")
+			return false, errors.New("the current rules refuse one part of this request, so nothing was sent. Change the request, then send it again")
 		}
 		if decision.Verdict != "runs" {
 			return false, nil
@@ -336,7 +336,7 @@ func (h *HTTPHandler) boundHTTPWrite(ctx context.Context, op, jail string, origi
 		filed = next
 	}
 	if filed.ID == "" {
-		return Verdict{Verdict: "refused", Next: "yolo filed no request and found no approval that covers this one, so nothing was sent. Run yolo approve on the host to check, then send the request again.", Digest: q.Digest}, reply, errors.New("yolo filed no request and found no approval that covers this one, so nothing was sent.")
+		return Verdict{Verdict: "refused", Next: "yolo filed no request and found no approval that covers this one, so nothing was sent. Run yolo approve on the host to check, then send the request again.", Digest: q.Digest}, reply, errors.New("yolo filed no request and found no approval that covers this one, so nothing was sent")
 	}
 	return Verdict{Verdict: "asks", Rule: "the human must approve this first", Next: timedApprovalNext(filed, "send the request again"), Digest: q.Digest, RequestID: filed.ID}, reply, nil
 }

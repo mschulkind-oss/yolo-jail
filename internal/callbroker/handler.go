@@ -70,10 +70,10 @@ func newCLIHandler(inputFile, workspace string, store *brokerstore.Store, audit 
 	}
 	var input callbrokerinput.Launch
 	if err := json.Unmarshal(data, &input); err != nil {
-		return nil, errors.New("yolo could not read this jail's pack settings, so the broker did not start. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return nil, errors.New("yolo could not read this jail's pack settings, so the broker did not start. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	if callbrokerinput.ValidateAuthorityVersion(input, data) != nil || !loopholedecl.ValidBrokerSourceName(input.Source) || input.Loophole == "" || input.Front != "cli" || input.Program == "" || store == nil || store.SourceName() != input.Source || audit == nil || workspace == "" {
-		return nil, errors.New("This jail's pack settings are incomplete, so the broker did not start. Restart the jail with the pack selected.")
+		return nil, errors.New("this jail's pack settings are incomplete, so the broker did not start. Restart the jail with the pack selected")
 	}
 	var program, lookupProgram pinnedCLI
 	if input.Executor == "" || input.Executor == "core" {
@@ -99,7 +99,7 @@ func newCLIHandler(inputFile, workspace string, store *brokerstore.Store, audit 
 			}
 		}
 	} else {
-		return nil, errors.New("The program this pack runs for requests is not valid, so the broker did not start. Restart the jail with the pack selected.")
+		return nil, errors.New("the program this pack runs for requests is not valid, so the broker did not start. Restart the jail with the pack selected")
 	}
 	c := Classifier{Source: input.Source, Argv: input.Classifier, Identities: input.ProgramIdentities,
 		Roots: input.Roots, Resources: input.Resources, Cells: input.Cells, Lookups: input.Lookups, Joins: input.Joins,
@@ -111,27 +111,27 @@ func newCLIHandler(inputFile, workspace string, store *brokerstore.Store, audit 
 func readPrivateInput(path string) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
-		return nil, errors.New("This jail's pack settings file is missing or not private, so the broker did not start. Restart the jail.")
+		return nil, errors.New("this jail's pack settings file is missing or not private, so the broker did not start. Restart the jail")
 	}
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return nil, errors.New("yolo cannot read this jail's pack settings, so the broker did not start. Restart the jail.")
+		return nil, errors.New("yolo cannot read this jail's pack settings, so the broker did not start. Restart the jail")
 	}
 	defer file.Close()
 	opened, err := file.Stat()
 	if err != nil || !opened.Mode().IsRegular() || opened.Mode().Perm() != 0o600 || !os.SameFile(info, opened) {
-		return nil, errors.New("This jail's pack settings changed while yolo was reading them, so the broker did not start. Restart the jail.")
+		return nil, errors.New("this jail's pack settings changed while yolo was reading them, so the broker did not start. Restart the jail")
 	}
 	data, err := io.ReadAll(io.LimitReader(file, (1<<20)+1))
 	if err != nil || len(data) > 1<<20 {
-		return nil, errors.New("This jail's pack settings are too large to read, so the broker did not start. Restart the jail.")
+		return nil, errors.New("this jail's pack settings are too large to read, so the broker did not start. Restart the jail")
 	}
 	return data, nil
 }
 
 var (
-	errSelectedInputUnavailable = errors.New("This jail's pack settings are no longer available, so nothing ran. Restart the jail.")
-	errSelectedInputChanged     = errors.New("This jail's pack settings changed while it was running, so nothing ran. Restart the jail.")
+	errSelectedInputUnavailable = errors.New("this jail's pack settings are no longer available, so nothing ran. Restart the jail")
+	errSelectedInputChanged     = errors.New("this jail's pack settings changed while it was running, so nothing ran. Restart the jail")
 )
 
 func (h *CLIHandler) live() error {
@@ -173,7 +173,7 @@ func (h *CLIHandler) serveCLI(ctx context.Context, op, jail string, argv []strin
 	}
 	auditReason = "request-invalid"
 	if jail == "" || len(argv) == 0 || (op != "evaluate" && op != "ask" && op != "act") {
-		return Verdict{Verdict: "refused", Next: "Run the command again. If it fails the same way, restart the jail."}, CLIResult{}, errors.New("The broker received a request it cannot answer, so nothing ran.")
+		return Verdict{Verdict: "refused", Next: "Run the command again. If it fails the same way, restart the jail."}, CLIResult{}, errors.New("the broker received a request it cannot answer, so nothing ran")
 	}
 	if h.start == "" && (h.input.Version == callbrokerinput.SnapshotLaunchVersion || !h.input.ReadStanding || h.input.ReadGrantStanding != "granted" || h.input.ReadWithheld) {
 		auditReason = "read-standing-missing"
@@ -182,7 +182,7 @@ func (h *CLIHandler) serveCLI(ctx context.Context, op, jail string, argv []strin
 	classifier := h.classifier
 	if h.start != "" {
 		if jail != h.input.FrontJailID {
-			return Verdict{Verdict: "refused", Next: "Run the command from the jail it was started in."}, CLIResult{}, errors.New("This request came from a different jail from the one this broker serves, so nothing ran.")
+			return Verdict{Verdict: "refused", Next: "Run the command from the jail it was started in."}, CLIResult{}, errors.New("this request came from a different jail from the one this broker serves, so nothing ran")
 		}
 		sf, _, currentErr := h.currentAuthority()
 		if currentErr != nil {
@@ -216,7 +216,7 @@ func (h *CLIHandler) serveCLI(ctx context.Context, op, jail string, argv []strin
 		auditSet = "read"
 	} else {
 		auditReason = "classification-unknown"
-		return Verdict{Verdict: "refused", Next: "The pack found nothing this command would change, so nothing ran. This is a bug in the pack: report it to the pack's author. Running it again will fail the same way."}, CLIResult{}, errors.New("The pack found nothing this command would change, so nothing ran.")
+		return Verdict{Verdict: "refused", Next: "The pack found nothing this command would change, so nothing ran. This is a bug in the pack: report it to the pack's author. Running it again will fail the same way."}, CLIResult{}, errors.New("the pack found nothing this command would change, so nothing ran")
 	}
 	// Routing is chosen from the host user config as it is now, after classification and
 	// before any decision, and never from anything the jail sent (design 7.2).
@@ -313,7 +313,7 @@ func (h *CLIHandler) serveCLI(ctx context.Context, op, jail string, argv []strin
 		}
 		// The route is selected again at dispatch; an edit since the decision stops the call.
 		if current, err := h.routedContextFor(call); err != nil || !sameContext(current, rc) {
-			return errors.New("Where this command runs changed while it was starting, so nothing ran. Run the command again.")
+			return errors.New("where this command runs changed while it was starting, so nothing ran. Run the command again")
 		}
 		var err error
 		result, err = h.program.run(ctx, call, stdin)
@@ -383,7 +383,7 @@ func (h *CLIHandler) lookupReader(jail string, classifier Classifier, force bool
 			}
 		}
 		if len(declared.CLI) == 0 || len(args) != 1 || args[0] == "" || strings.ContainsAny(args[0], "\x00\r\n") {
-			return nil, errors.New("A lookup this pack makes was given values it cannot use, so it did not run. This is a bug in the pack: report it to the pack's author.")
+			return nil, errors.New("a lookup this pack makes was given values it cannot use, so it did not run. This is a bug in the pack: report it to the pack's author")
 		}
 		argv := make([]string, len(declared.CLI))
 		used := false
@@ -394,24 +394,24 @@ func (h *CLIHandler) lookupReader(jail string, classifier Classifier, force bool
 				argv[i] = word
 			}
 			if strings.Contains(argv[i], "{") {
-				return nil, errors.New("A lookup this pack makes is missing a value, so it did not run. This is a bug in the pack: report it to the pack's author.")
+				return nil, errors.New("a lookup this pack makes is missing a value, so it did not run. This is a bug in the pack: report it to the pack's author")
 			}
 		}
 		if !used {
-			return nil, errors.New("A lookup this pack makes names no id to look up, so it did not run. This is a bug in the pack: report it to the pack's author.")
+			return nil, errors.New("a lookup this pack makes names no id to look up, so it did not run. This is a bug in the pack: report it to the pack's author")
 		}
 		answer, err := classifier.ClassifyCLI(ctx, argv, nil, nil)
 		if err != nil {
 			reason = "classifier-failed"
-			return nil, errors.New("A lookup this pack makes is not the read the pack declares, so it did not run. This is a bug in the pack: report it to the pack's author.")
+			return nil, errors.New("a lookup this pack makes is not the read the pack declares, so it did not run. This is a bug in the pack: report it to the pack's author")
 		}
 		if answer.Refused != nil {
 			reason = "classifier-refused"
-			return nil, errors.New("A lookup this pack makes is not the read the pack declares, so it did not run. This is a bug in the pack: report it to the pack's author.")
+			return nil, errors.New("a lookup this pack makes is not the read the pack declares, so it did not run. This is a bug in the pack: report it to the pack's author")
 		}
 		if answer.Classification == nil || len(answer.Classification.Writes) != 0 || len(answer.Classification.Reads) == 0 || !reflect.DeepEqual(answer.Classification.Argv, argv) {
 			reason = "classifier-failed"
-			return nil, errors.New("A lookup this pack makes is not the read the pack declares, so it did not run. This is a bug in the pack: report it to the pack's author.")
+			return nil, errors.New("a lookup this pack makes is not the read the pack declares, so it did not run. This is a bug in the pack: report it to the pack's author")
 		}
 		if !force {
 			held, err := h.gateLookup(ctx, declared.Name, args, *answer.Classification)
@@ -439,7 +439,7 @@ func (h *CLIHandler) lookupReader(jail string, classifier Classifier, force bool
 		}
 		if h.lookupProgram.path == "" {
 			reason = "host-cli-failed"
-			return nil, errors.New("The host program failed to look this up, so nothing ran. Check that the program works on the host, then run the command again.")
+			return nil, errors.New("the host program failed to look this up, so nothing ran. Check that the program works on the host, then run the command again")
 		}
 		result, err := h.lookupProgram.run(ctx, *answer.Classification, nil)
 		if err != nil {
@@ -450,16 +450,16 @@ func (h *CLIHandler) lookupReader(jail string, classifier Classifier, force bool
 			} else {
 				reason = "host-cli-failed"
 			}
-			return nil, errors.New("The host program failed to look this up, so nothing ran. Check that the program works on the host, then run the command again.")
+			return nil, errors.New("the host program failed to look this up, so nothing ran. Check that the program works on the host, then run the command again")
 		}
 		outcome = "ran"
 		if result.ExitCode != 0 {
 			reason = "host-cli-failed"
-			return nil, errors.New("The host program failed to look this up, so nothing ran. Check that the program works on the host, then run the command again.")
+			return nil, errors.New("the host program failed to look this up, so nothing ran. Check that the program works on the host, then run the command again")
 		}
 		if len(result.Stdout) > classifierLimit || !json.Valid(result.Stdout) {
 			reason = "host-cli-response-rejected"
-			return nil, errors.New("The host program's answer to a lookup was not valid JSON or was too large, so nothing ran. Ask for less in the lookup, then run the command again.")
+			return nil, errors.New("the host program's answer to a lookup was not valid JSON or was too large, so nothing ran. Ask for less in the lookup, then run the command again")
 		}
 		if err := h.live(); err != nil {
 			reason = selectedInputAuditReason(err)

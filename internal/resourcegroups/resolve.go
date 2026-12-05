@@ -47,7 +47,7 @@ func ResolveSelectedIOPaths(unit string, query ManagerQuery, mountInfo []byte, r
 	sort.Strings(devices)
 	devices = uniqueStrings(devices)
 	if len(devices) == 0 {
-		return IOPaths{}, fmt.Errorf("The disk I/O limits of %q list no devices, so yolo does not know which disks it limits. yolo did not scan the whole machine.", unit)
+		return IOPaths{}, fmt.Errorf("the disk I/O limits of %q list no devices, so yolo does not know which disks it limits. yolo did not scan the whole machine", unit)
 	}
 	ancestors := make([]string, 0)
 	for dir := filepath.Dir(assignedDir); dir != assignedDir; dir = filepath.Dir(dir) {

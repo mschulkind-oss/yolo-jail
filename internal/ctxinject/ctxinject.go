@@ -49,7 +49,7 @@ func (p ProcessIdentity) Valid() bool {
 // ErrNotTmpfs is the refusal when the jail's /ctx is not a tmpfs: a jail launched before live
 // mounts existed has /ctx on its read-only image rootfs, which the injector cannot add to.
 var ErrNotTmpfs = errors.New("this jail started before yolo could add context mounts to a running jail, " +
-	"so the mount waits for a restart. Restart the jail to get it.")
+	"so the mount waits for a restart. Restart the jail to get it")
 
 // RelDest returns dest relative to Root, refusing anything that is not a clean path strictly
 // below it: no "..", no ".", no empty or trailing component.

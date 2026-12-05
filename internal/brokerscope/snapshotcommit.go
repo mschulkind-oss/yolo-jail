@@ -42,7 +42,7 @@ func ReplacePolicyContext(ctx context.Context, path string, expect File, build f
 		}
 		if f.Source != expect.Source || f.LaunchID != expect.LaunchID || f.Container != expect.Container ||
 			f.Workspace != expect.Workspace || f.PID != expect.PID {
-			return errors.New("This scope was approved for a different jail from the one running, so nothing changed. Restart the jail.")
+			return errors.New("this scope was approved for a different jail from the one running, so nothing changed. Restart the jail")
 		}
 		if f.PolicySnapshot == nil {
 			return policyFailure("scope file carries no policy snapshot to replace")

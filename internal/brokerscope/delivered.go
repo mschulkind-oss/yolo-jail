@@ -64,7 +64,7 @@ func validateDelivered(f File, b DeliveredBaseline, declaration, input string) e
 // source lock. It never overwrites another delivered view or changes scope/asks.
 func PublishDeliveredLocked(f File, b DeliveredBaseline) (DeliveredBaseline, error) {
 	if f.BrokerStart != "" {
-		return b, errors.New("The approval settings cannot be changed for a broker that has already started, so nothing changed. Stop this jail and start it again.")
+		return b, errors.New("the approval settings cannot be changed for a broker that has already started, so nothing changed. Stop this jail and start it again")
 	}
 	b.Version = "yolo.delivered-asks/1"
 	if b.Start == "" {

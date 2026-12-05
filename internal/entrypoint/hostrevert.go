@@ -294,7 +294,7 @@ func withdrawHostSurface(e *Env, s manifest.Surface, observe bool, out *HostReve
 	// as `"theme": null` — and "a later owned apply is a FIRST apply again" was false.
 	for _, f := range forget {
 		if rerr := os.Remove(f); rerr != nil && !os.IsNotExist(rerr) {
-			return fmt.Errorf("%s: yolo removed its settings from %s, but could not delete its record file %s (%w). Delete it yourself: rm %s. If it stays, a later yolo host apply treats the removed settings as ones you deleted.", id, path, f, rerr, shquote.Quote(f))
+			return fmt.Errorf("%s: yolo removed its settings from %s, but could not delete its record file %s (%w). Delete it yourself: rm %s. If it stays, a later yolo host apply treats the removed settings as ones you deleted", id, path, f, rerr, shquote.Quote(f))
 		}
 	}
 	return nil

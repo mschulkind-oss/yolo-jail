@@ -301,7 +301,7 @@ func currentPolicy(q Request, gate Revalidate) (Policy, error) {
 		}
 	}
 	if gate == nil {
-		return Policy{}, errors.New("yolo cannot check the host's current policy, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return Policy{}, errors.New("yolo cannot check the host's current policy, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	p, err := gate(q)
 	if err != nil {
@@ -344,7 +344,7 @@ func (s *Store) StatusContext(ctx context.Context, jail, start, id string) (Requ
 				return nil
 			}
 		}
-		return errors.New("The running broker did not file this request, so nothing changed. Run the command again to file a new request.")
+		return errors.New("the running broker did not file this request, so nothing changed. Run the command again to file a new request")
 	})
 	return out, err
 }
@@ -658,11 +658,11 @@ func (s *Store) write(kind, id string, v any) error {
 	}
 	d, err := os.Open(dir)
 	if err != nil {
-		return fmt.Errorf("yolo could not confirm that request %s was saved (%w). Run yolo approve to check the request before you answer it again.", id, err)
+		return fmt.Errorf("yolo could not confirm that request %s was saved (%w). Run yolo approve to check the request before you answer it again", id, err)
 	}
 	defer d.Close()
 	if err = d.Sync(); err != nil {
-		return fmt.Errorf("yolo could not confirm that request %s was saved (%w). Run yolo approve to check the request before you answer it again.", id, err)
+		return fmt.Errorf("yolo could not confirm that request %s was saved (%w). Run yolo approve to check the request before you answer it again", id, err)
 	}
 	if isRequest && kind == "requests" {
 		s.publish(q)
@@ -729,13 +729,13 @@ func checkFiling(input Request) error {
 		}
 	}
 	if input.Jail == "" || input.Start == "" || input.Workspace == "" || input.Set == "" || input.Repo == "" || len(input.Argv) == 0 || input.StdinDigest == "" {
-		return errors.New("yolo could not tell which jail, workspace and command this request is for, so it filed nothing. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return errors.New("yolo could not tell which jail, workspace and command this request is for, so it filed nothing. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	if input.HTTPOriginalDigest == "" && (input.HTTPCanonicalDigest != "" || input.HTTPDeclarationHash != "") {
-		return errors.New("This web request is missing details yolo needs to ask for approval, so it filed nothing. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return errors.New("this web request is missing details yolo needs to ask for approval, so it filed nothing. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	if input.HTTPOriginalDigest != "" && (len(input.CallWrites)+len(input.CallReads) == 0 || len(input.OriginalArgv) != 0 || len(input.Argv) != 1 || input.Argv[0] != "http" || input.StdinDigest != input.HTTPOriginalDigest || !validHTTPDigest(input.HTTPOriginalDigest) || !validHTTPDigest(input.HTTPCanonicalDigest) || !validHTTPDigest(input.HTTPDeclarationHash)) {
-		return errors.New("This web request carries details yolo cannot ask approval for, so it filed nothing. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return errors.New("this web request carries details yolo cannot ask approval for, so it filed nothing. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	return validatePolicy(input.Policy)
 }
@@ -830,7 +830,7 @@ func (s *Store) SpendExactOrFilePreparedContext(ctx context.Context, input Reque
 		filed Request
 	)
 	if input.Workspace == "" || input.Jail == "" {
-		return g, false, filed, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return g, false, filed, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	input.Digest = digest(input)
 	err := s.transactionContext(ctx, func(r *records, now time.Time) error {
@@ -873,7 +873,7 @@ func (s *Store) FileIfStillAsksWithCoverageContext(ctx context.Context, input Re
 	covered := false
 	err := s.transactionContext(ctx, func(r *records, now time.Time) error {
 		if revalidate == nil {
-			return errors.New("yolo could not confirm the host's current policy, so it filed no request. Run the same command again. If it fails the same way, restart the jail.")
+			return errors.New("yolo could not confirm the host's current policy, so it filed no request. Run the same command again. If it fails the same way, restart the jail")
 		}
 		if _, err := currentPolicy(revalidationRequest(input, r, now), revalidate); err != nil {
 			return err
@@ -935,7 +935,7 @@ type ExactInspection struct {
 // must be read-only and must not acquire this store lock.
 func (s *Store) InspectExactGrantContext(ctx context.Context, input Request, revalidate Revalidate) (ExactInspection, error) {
 	if input.Workspace == "" || input.Jail == "" {
-		return ExactInspection{}, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return ExactInspection{}, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	input.Digest = digest(input)
 	var result ExactInspection
@@ -1295,7 +1295,7 @@ func (s *Store) ConsumeDispatchContext(ctx context.Context, workspace, jail, set
 // this path without changing ConsumeDispatchContext semantics for other sources.
 func (s *Store) ConsumeExactDispatchContext(ctx context.Context, workspace, jail, set, commandDigest string, revalidate Revalidate, dispatch func() error) (Grant, bool, error) {
 	if commandDigest == "" {
-		return Grant{}, false, errors.New("yolo could not identify the exact command, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return Grant{}, false, errors.New("yolo could not identify the exact command, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	return s.consumeDispatchContext(ctx, workspace, jail, set, commandDigest, revalidate, dispatch, true)
 }
@@ -1310,7 +1310,7 @@ func (s *Store) SpendExactPreparedContext(ctx context.Context, input Request, re
 		spent bool
 	)
 	if input.Workspace == "" || input.Jail == "" {
-		return g, false, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return g, false, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	input.Digest = digest(input)
 	err := s.transactionContext(ctx, func(r *records, now time.Time) error {
@@ -1328,7 +1328,7 @@ func (s *Store) consumeDispatchContext(ctx context.Context, workspace, jail, set
 	var out Grant
 	found := false
 	if workspace == "" || jail == "" {
-		return out, false, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return out, false, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	err := s.transactionContext(ctx, func(r *records, now time.Time) error {
 		var err error
@@ -1416,7 +1416,7 @@ func eligibleGrantIn(r *records, now time.Time, workspace, set, commandDigest st
 			}
 			if current.MaxWindow < q.Policy.MaxWindow || current.Window < q.Policy.Window || current.Uses < q.Policy.Uses ||
 				(q.Policy.Session && !current.Session) {
-				return Grant{}, Request{}, 0, 0, false, errors.New("The host's rules for this command changed after it was filed, so nothing ran. Run the command again to file a new request.")
+				return Grant{}, Request{}, 0, 0, false, errors.New("the host's rules for this command changed after it was filed, so nothing ran. Run the command again to file a new request")
 			}
 			return *g, q, grantAt, parentAt, true, nil
 		}
@@ -1427,7 +1427,7 @@ func eligibleGrantIn(r *records, now time.Time, workspace, set, commandDigest st
 // ExactGrantEligibleContext reports whether spendIn would consume an exact grant, without effects.
 func (s *Store) ExactGrantEligibleContext(ctx context.Context, input Request, revalidate Revalidate) (Grant, bool, error) {
 	if input.Workspace == "" || input.Jail == "" {
-		return Grant{}, false, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return Grant{}, false, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	input.Digest = digest(input)
 	var grant Grant

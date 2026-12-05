@@ -80,7 +80,7 @@ func (h *CLIHandler) accessStatus(ctx context.Context, jail string) (AccessStatu
 		Limits:       accessLimits{PendingCap: 3},
 	}
 	if h.store == nil {
-		return out, errors.New("yolo cannot read its saved requests on the host. Restart the jail, then run the command again.")
+		return out, errors.New("yolo cannot read its saved requests on the host. Restart the jail, then run the command again")
 	}
 	if err := h.live(); err != nil {
 		return out, err

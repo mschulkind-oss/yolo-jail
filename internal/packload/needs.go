@@ -138,7 +138,7 @@ func ResolveNeeds(selected []*Pack, embedded func(name string) (*Pack, bool)) (
 
 	if loop := needsCycle(set); loop != "" {
 		return nil, nil, fmt.Errorf(
-			"These packs need each other in a loop: %s. Remove one `needs` entry from one of their pack.toml files.",
+			"these packs need each other in a loop: %s. Remove one `needs` entry from one of their pack.toml files",
 			loop)
 	}
 	return added, causes, nil

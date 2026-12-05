@@ -25,13 +25,13 @@ import (
 // CloseLease.
 func BindLease(source, path string, sf brokerscope.File, start string) (brokerscope.File, *os.File, error) {
 	if path != paths.BrokerScopeFile(source, sf.LaunchID) {
-		return brokerscope.File{}, nil, errors.New("The broker was given a scope file from the wrong place, so it did not start. This is a yolo bug. Start the jail again and report it at the issues page with yolo --version.")
+		return brokerscope.File{}, nil, errors.New("the broker was given a scope file from the wrong place, so it did not start. This is a yolo bug. Start the jail again and report it at the issues page with yolo --version")
 	}
 	if sf.Source != source || sf.Container == "" || sf.Workspace == "" || sf.PID <= 0 {
-		return brokerscope.File{}, nil, errors.New("The scope file does not say which jail the broker is for, so the broker did not start. This is a yolo bug. Start the jail again and report it at the issues page with yolo --version.")
+		return brokerscope.File{}, nil, errors.New("the scope file does not say which jail the broker is for, so the broker did not start. This is a yolo bug. Start the jail again and report it at the issues page with yolo --version")
 	}
 	if !ValidLifetimeToken(start) || !ValidLifetimeToken(sf.LaunchID) {
-		return brokerscope.File{}, nil, errors.New("The broker was given an invalid start token, so it did not start. This is a yolo bug. Start the jail again and report it at the issues page with yolo --version.")
+		return brokerscope.File{}, nil, errors.New("the broker was given an invalid start token, so it did not start. This is a yolo bug. Start the jail again and report it at the issues page with yolo --version")
 	}
 	var lease *os.File
 	f, err := brokerscope.BindBroker(path, sf, start, func() error {
@@ -82,7 +82,7 @@ func CloseLease(source string, lease *os.File) error {
 // store callbacks already hold the shared source transaction.
 func Live(source, path string, bound brokerscope.File, start string) (brokerscope.File, error) {
 	if start == "" || strings.ContainsAny(start, "/\\.") {
-		return brokerscope.File{}, errors.New("The broker was given an invalid start token, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return brokerscope.File{}, errors.New("the broker was given an invalid start token, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	lease, err := os.OpenFile(filepath.Join(paths.BrokerSourceDir(source), ".lifetime-"+start), os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
@@ -91,17 +91,17 @@ func Live(source, path string, bound brokerscope.File, start string) (brokerscop
 	err = syscall.Flock(int(lease.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	lease.Close()
 	if !errors.Is(err, syscall.EWOULDBLOCK) {
-		return brokerscope.File{}, errors.New("The broker that filed this request has stopped or restarted, so nothing ran. Run the same command again. If it fails the same way, restart the jail.")
+		return brokerscope.File{}, errors.New("the broker that filed this request has stopped or restarted, so nothing ran. Run the same command again. If it fails the same way, restart the jail")
 	}
 	f, err := brokerscope.ReadFile(path)
 	if err != nil {
 		return f, err
 	}
 	if f.BrokerStart == "" || f.BrokerStart != start || f.BrokerPID <= 0 || syscall.Kill(f.BrokerPID, 0) != nil || f.PID <= 0 || syscall.Kill(f.PID, 0) != nil {
-		return f, errors.New("The broker that filed this request has stopped or restarted, so nothing ran. Run the same command again. If it fails the same way, restart the jail.")
+		return f, errors.New("the broker that filed this request has stopped or restarted, so nothing ran. Run the same command again. If it fails the same way, restart the jail")
 	}
 	if f.Source != bound.Source || f.LaunchID != bound.LaunchID || f.Container != bound.Container || f.Workspace != bound.Workspace || f.PID != bound.PID {
-		return f, errors.New("This jail is no longer the one the broker was started for, so nothing ran. Restart the jail.")
+		return f, errors.New("this jail is no longer the one the broker was started for, so nothing ran. Restart the jail")
 	}
 	return f, nil
 }

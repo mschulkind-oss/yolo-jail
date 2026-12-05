@@ -106,7 +106,7 @@ func readSelectedGraphicsDrivers(e *Env, bakedManifest string) ([]graphicsDriver
 			}
 		}
 		if !found {
-			return nil, fmt.Errorf("The packages yolo took from the Nix store have no graphics driver list (%s). Restart the jail so yolo builds them again for this yolo version: the human runs yolo stop on the host, then yolo. To use the image's packages instead, unset YOLO_STORE_PACKAGES on the host", graphicsProfileManifestRel)
+			return nil, fmt.Errorf("the packages yolo took from the Nix store have no graphics driver list (%s). Restart the jail so yolo builds them again for this yolo version: the human runs yolo stop on the host, then yolo. To use the image's packages instead, unset YOLO_STORE_PACKAGES on the host", graphicsProfileManifestRel)
 		}
 		return drivers, nil
 	}
@@ -120,7 +120,7 @@ func readSelectedGraphicsDrivers(e *Env, bakedManifest string) ([]graphicsDriver
 		return nil, err
 	}
 	if !exists {
-		return nil, fmt.Errorf("The jail image has no graphics driver list (%s), so it was built by an older yolo. Restart the jail so yolo builds a current image: the human runs yolo stop on the host, then yolo. If YOLO_ALLOW_STALE_IMAGE is set on the host, unset it first", bakedManifest)
+		return nil, fmt.Errorf("the jail image has no graphics driver list (%s), so it was built by an older yolo. Restart the jail so yolo builds a current image: the human runs yolo stop on the host, then yolo. If YOLO_ALLOW_STALE_IMAGE is set on the host, unset it first", bakedManifest)
 	}
 	return manifest.Drivers, nil
 }

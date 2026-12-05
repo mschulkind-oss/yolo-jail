@@ -132,16 +132,16 @@ func checkWorkingKind(e WorkingEntry) error {
 		return nil
 	case IsResourceKind(e.Kind):
 		if e.Timed() {
-			return fmt.Errorf("yolo cannot record a %s as an approved write with an end time. This is a yolo bug. Report it at the issues page with yolo --version.", e.Kind)
+			return fmt.Errorf("yolo cannot record a %s as an approved write with an end time. This is a yolo bug. Report it at the issues page with yolo --version", e.Kind)
 		}
 		return nil
 	case slices.Contains(timedKinds, e.Kind) || IsCallKind(e.Kind) || IsCellKind(e.Kind):
 		if !e.Timed() {
-			return fmt.Errorf("yolo cannot record a %s as an approved write with no end time. This is a yolo bug. Report it at the issues page with yolo --version.", e.Kind)
+			return fmt.Errorf("yolo cannot record a %s as an approved write with no end time. This is a yolo bug. Report it at the issues page with yolo --version", e.Kind)
 		}
 		return nil
 	}
-	return fmt.Errorf("yolo does not record approved writes of the kind %q. This is a yolo bug. Report it at the issues page with yolo --version.", e.Kind)
+	return fmt.Errorf("yolo does not record approved writes of the kind %q. This is a yolo bug. Report it at the issues page with yolo --version", e.Kind)
 }
 
 // kindOf is an entry's kind, a record written before kinds existed being a branch.
@@ -196,7 +196,7 @@ func (s *Store) DispatchWorkingContext(ctx context.Context, workspace, repo, res
 func (s *Store) DispatchWorkingMatchContext(ctx context.Context, workspace, repo, resource string, kinds []string,
 	accept func(WorkingEntry) bool, gate func(WorkingEntry) error, dispatch func(WorkingEntry) error) (WorkingEntry, bool, error) {
 	if workspace == "" || repo == "" || resource == "" || len(kinds) == 0 || gate == nil {
-		return WorkingEntry{}, false, errors.New("yolo could not tell which workspace, repository and resource this write is for. This is a yolo bug. Report it at the issues page with yolo --version.")
+		return WorkingEntry{}, false, errors.New("yolo could not tell which workspace, repository and resource this write is for. This is a yolo bug. Report it at the issues page with yolo --version")
 	}
 	var out WorkingEntry
 	found := false
@@ -233,7 +233,7 @@ func (s *Store) EndWorkingResource(workspace, repo, resource, reason string, kin
 	switch reason {
 	case EndDeleted, EndGone, EndRevoked, EndMerged, EndClosed:
 	default:
-		return 0, fmt.Errorf("yolo cannot end an approved write for the reason %q. This is a yolo bug. Report it at the issues page with yolo --version.", reason)
+		return 0, fmt.Errorf("yolo cannot end an approved write for the reason %q. This is a yolo bug. Report it at the issues page with yolo --version", reason)
 	}
 	ended := 0
 	err := s.transaction(func(r *records, now time.Time) error {

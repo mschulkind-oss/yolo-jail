@@ -30,13 +30,13 @@ func (h *HTTPHandler) publish(jail, generation, bin string) (pub callbrokerinput
 		h.audit.Append(brokeraudit.Event{Event: "publish", Service: h.input.Source, Jail: jail, Set: "client:" + bin, Outcome: outcome, Reason: reason})
 	}()
 	if h.input.HTTPFrontGeneration == "" {
-		return pub, errors.New("This jail has no web client set up, so nothing was published. Restart the jail with the client's pack selected.")
+		return pub, errors.New("this jail has no web client set up, so nothing was published. Restart the jail with the client's pack selected")
 	}
 	if generation != h.input.HTTPFrontGeneration {
 		return pub, errFrontGenerationWrong
 	}
 	if jail == "" || jail != h.input.FrontJailID {
-		return pub, errors.New("This request did not come from the jail the broker serves, so nothing was published. Restart the jail.")
+		return pub, errors.New("this request did not come from the jail the broker serves, so nothing was published. Restart the jail")
 	}
 	prepared, err := validatePreparedHTTPGeneration(h.inputFile, h.input)
 	if err != nil {
@@ -49,17 +49,17 @@ func (h *HTTPHandler) publish(jail, generation, bin string) (pub callbrokerinput
 	for i := range prepared.Clients {
 		if prepared.Clients[i].Bin == bin {
 			if plan != nil {
-				return pub, fmt.Errorf("This jail's web client list names %s twice, so nothing was published. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.", bin)
+				return pub, fmt.Errorf("this jail's web client list names %s twice, so nothing was published. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version", bin)
 			}
 			plan = &prepared.Clients[i]
 		}
 	}
 	if plan == nil {
-		return pub, fmt.Errorf("%s is not a client of this broker, so nothing was published. Run it through its own pack.", bin)
+		return pub, fmt.Errorf("%s is not a client of this broker, so nothing was published. Run it through its own pack", bin)
 	}
 	cell := callbrokerinput.HTTPClientCell{Pack: plan.Pack, Bin: plan.Bin, RecipeIdentity: plan.RecipeIdentity, Setup: prepared.Setup}
 	if h.published == nil || !h.published(cell) {
-		return pub, fmt.Errorf("%s (from the %s pack) is not set up under %s, so it runs without the broker's web address, token and trust. Restart the jail, and if it happens again report it to the pack's author.", plan.Bin, plan.Pack, prepared.Setup)
+		return pub, fmt.Errorf("%s (from the %s pack) is not set up under %s, so it runs without the broker's web address, token and trust. Restart the jail, and if it happens again report it to the pack's author", plan.Bin, plan.Pack, prepared.Setup)
 	}
 	h.front.mu.Lock()
 	defer h.front.mu.Unlock()
@@ -113,7 +113,7 @@ const httpClientPublishTimeout = 30 * time.Second
 func FetchHTTPClientPublication(ctx context.Context, endpoint, generation, bin string) (callbrokerinput.HTTPClientPublication, error) {
 	var pub callbrokerinput.HTTPClientPublication
 	if !callbrokerinput.ValidHTTPFrontGeneration(generation) || bin == "" {
-		return pub, errors.New("This web client is not set up for this jail, so nothing was published. Restart the jail.")
+		return pub, errors.New("this web client is not set up for this jail, so nothing was published. Restart the jail")
 	}
 	payload, err := json.Marshal(struct {
 		Operation  string `json:"op"`
@@ -130,7 +130,7 @@ func FetchHTTPClientPublication(ctx context.Context, endpoint, generation, bin s
 	}
 	result, err := HTTPFront{Endpoint: endpoint}.exchange(ctx, payload)
 	if err != nil {
-		return pub, fmt.Errorf("The host's broker could not be reached (%w), so nothing was published. Restart the jail.", err)
+		return pub, fmt.Errorf("the host's broker could not be reached (%w), so nothing was published. Restart the jail", err)
 	}
 	if result.exit != 0 {
 		message := strings.TrimSpace(result.stderr)
@@ -140,7 +140,7 @@ func FetchHTTPClientPublication(ctx context.Context, endpoint, generation, bin s
 		return pub, errors.New(message)
 	}
 	if err := decodeFrontJSON(result.stdout, &pub); err != nil {
-		return callbrokerinput.HTTPClientPublication{}, fmt.Errorf("The host sent a web client setup that yolo cannot read (%v), so nothing was published. Restart the jail so its tools match the host's yolo.", err)
+		return callbrokerinput.HTTPClientPublication{}, fmt.Errorf("the host sent a web client setup that yolo cannot read (%v), so nothing was published. Restart the jail so its tools match the host's yolo", err)
 	}
 	if err := pub.Validate(); err != nil {
 		return callbrokerinput.HTTPClientPublication{}, err

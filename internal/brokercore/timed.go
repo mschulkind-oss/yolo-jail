@@ -16,13 +16,13 @@ func SelectedTimedLimit(source string, q brokerstore.Request) (brokerstore.Timed
 	packs, _, _, complete := config.UserScopeSelectedPacksWithNotes()
 	defer packload.ReleaseEmbedded()
 	if !complete {
-		return brokerstore.TimedBound{}, fmt.Errorf("yolo could not read which packs are selected, so it cannot check the time limit for %s. Run yolo config check on the host, then run the command again.", source)
+		return brokerstore.TimedBound{}, fmt.Errorf("yolo could not read which packs are selected, so it cannot check the time limit for %s. Run yolo config check on the host, then run the command again", source)
 	}
 	var selected *loopholedecl.Manifest
 	for _, pack := range packs {
 		modules, refusals, warnings, err := packload.ReadableLoopholeModules(pack)
 		if err != nil || len(refusals)+len(warnings) != 0 {
-			return brokerstore.TimedBound{}, fmt.Errorf("yolo could not read the selected packs, so it cannot check the time limit. Run yolo config check on the host, then run the command again.")
+			return brokerstore.TimedBound{}, fmt.Errorf("yolo could not read the selected packs, so it cannot check the time limit. Run yolo config check on the host, then run the command again")
 		}
 		for _, module := range modules {
 			if module.Decl == nil {
@@ -33,13 +33,13 @@ func SelectedTimedLimit(source string, q brokerstore.Request) (brokerstore.Timed
 				continue
 			}
 			if selected != nil {
-				return brokerstore.TimedBound{}, fmt.Errorf("More than one selected pack declares %s, so yolo cannot tell which time limit applies. Remove one of them with yolo pack remove, then run the command again.", source)
+				return brokerstore.TimedBound{}, fmt.Errorf("more than one selected pack declares %s, so yolo cannot tell which time limit applies. Remove one of them with yolo pack remove, then run the command again", source)
 			}
 			selected = module.Decl
 		}
 	}
 	if selected == nil {
-		return brokerstore.TimedBound{}, fmt.Errorf("No selected pack declares %s, so yolo cannot check its time limit. Run yolo pack add for the pack that provides it, then run the command again.", source)
+		return brokerstore.TimedBound{}, fmt.Errorf("no selected pack declares %s, so yolo cannot check its time limit. Run yolo pack add for the pack that provides it, then run the command again", source)
 	}
 	if selected.Brokered != nil {
 		cap := time.Duration(0)
@@ -47,7 +47,7 @@ func SelectedTimedLimit(source string, q brokerstore.Request) (brokerstore.Timed
 			var err error
 			cap, err = time.ParseDuration(selected.Brokered.ReadMaxFor)
 			if err != nil || cap <= 0 {
-				return brokerstore.TimedBound{}, fmt.Errorf("The pack's read_max_for is not a positive duration, so yolo cannot check its time limit. This is a bug in the pack: report it to the pack's author.")
+				return brokerstore.TimedBound{}, fmt.Errorf("the pack's read_max_for is not a positive duration, so yolo cannot check its time limit. This is a bug in the pack: report it to the pack's author")
 			}
 		}
 		return brokerstore.RoleTimedLimit(q, nil, true, cap, q.Policy.MaxWindow)
@@ -63,7 +63,7 @@ func SelectedTimedLimit(source string, q brokerstore.Request) (brokerstore.Timed
 			var err error
 			cap, err = time.ParseDuration(cell.MaxFor)
 			if err != nil || cap <= 0 {
-				return brokerstore.TimedBound{}, fmt.Errorf("The pack's max_for for %s is not a positive duration, so yolo cannot check its time limit. This is a bug in the pack: report it to the pack's author.", cell.Name)
+				return brokerstore.TimedBound{}, fmt.Errorf("the pack's max_for for %s is not a positive duration, so yolo cannot check its time limit. This is a bug in the pack: report it to the pack's author", cell.Name)
 			}
 		}
 		cells = append(cells, brokerstore.TimedCell{Name: cell.Name, Kind: kind, Maximum: cap})

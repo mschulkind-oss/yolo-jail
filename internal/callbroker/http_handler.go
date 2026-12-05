@@ -39,11 +39,11 @@ func newHTTPHandler(inputFile, workspace string, store *brokerstore.Store, audit
 		return nil, err
 	}
 	if err := callbrokerinput.RejectDuplicateLaunchHTTPFrontGeneration(data); err != nil {
-		return nil, errors.New("This jail's web broker settings are not valid, so the broker did not start. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
+		return nil, errors.New("this jail's web broker settings are not valid, so the broker did not start. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version")
 	}
 	var in callbrokerinput.Launch
 	if err := json.Unmarshal(data, &in); err != nil || callbrokerinput.ValidateAuthorityVersion(in, data) != nil || !loopholedecl.ValidBrokerSourceName(in.Source) || in.Front != "http" || in.HTTPBinding == nil || in.HTTPBinding.Pack != in.Pack || in.HTTPBinding.Source != in.Source || in.DeclarationHash == "" || in.HTTPBinding.DeclarationHash != in.DeclarationHash || store == nil || store.SourceName() != in.Source || audit == nil || workspace == "" {
-		return nil, errors.New("This jail's web broker settings do not match its pack, so the broker did not start. Restart the jail with the pack selected.")
+		return nil, errors.New("this jail's web broker settings do not match its pack, so the broker did not start. Restart the jail with the pack selected")
 	}
 	if in.HTTPFrontGeneration != "" {
 		if _, err := validatePreparedHTTPGeneration(inputFile, in); err != nil {
@@ -60,26 +60,26 @@ func newHTTPHandler(inputFile, workspace string, store *brokerstore.Store, audit
 
 func validatePreparedHTTPGeneration(inputFile string, in callbrokerinput.Launch) (callbrokerinput.PreparedHTTPClientGeneration, error) {
 	if len(in.HTTPFrontGeneration) != 32 {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("This jail's web broker settings are not valid, so the broker did not start. Restart the jail.")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("this jail's web broker settings are not valid, so the broker did not start. Restart the jail")
 	}
 	if _, err := hex.DecodeString(in.HTTPFrontGeneration); err != nil {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("This jail's web broker settings are not valid, so the broker did not start. Restart the jail.")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("this jail's web broker settings are not valid, so the broker did not start. Restart the jail")
 	}
 	preparedPath := inputFile + ".prepared"
 	data, err := readPrivateInput(preparedPath)
 	if err != nil {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("This jail's web broker settings are missing or unsafe, so the broker did not start. Restart the jail.")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("this jail's web broker settings are missing or unsafe, so the broker did not start. Restart the jail")
 	}
 	prepared, err := callbrokerinput.DecodePreparedHTTPClientGeneration(data)
 	if err != nil {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("This jail's web broker settings are not valid, so the broker did not start. Restart the jail.")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("this jail's web broker settings are not valid, so the broker did not start. Restart the jail")
 	}
 	scope, err := brokerscope.ReadFile(in.ScopeFile)
 	if err != nil {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("yolo cannot read this jail's scope, so the broker did not start. Restart the jail.")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("yolo cannot read this jail's scope, so the broker did not start. Restart the jail")
 	}
 	if err := callbrokerinput.ValidatePreparedHTTPClientLaunch(prepared, in, scope.Container, scope.LaunchID, scope.Source, scope.Repos); err != nil {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("This jail's web broker settings do not match its scope, so the broker did not start. Restart the jail.")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("this jail's web broker settings do not match its scope, so the broker did not start. Restart the jail")
 	}
 	return prepared, nil
 }
@@ -94,7 +94,7 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 			Outcome: outcome, Reason: reason, CommandDigest: digest})
 	}()
 	if op != "evaluate" && op != "ask" && op != "act" || h.start == "" || jail == "" || jail != h.input.FrontJailID {
-		return Verdict{Verdict: "refused", Next: "Send the request from the jail it was started in."}, response, errors.New("The broker received a web request it cannot answer, so nothing was sent.")
+		return Verdict{Verdict: "refused", Next: "Send the request from the jail it was started in."}, response, errors.New("the broker received a web request it cannot answer, so nothing was sent")
 	}
 	sf, _, err := h.currentAuthority()
 	if err != nil {
@@ -186,7 +186,7 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 		return Verdict{Verdict: "refused", Next: err.Error(), Digest: digest}, response, err
 	}
 	if httpURLContainsCredential(original, credential) {
-		return Verdict{Verdict: "refused", Next: "The request URL contains a credential that belongs to the host, so nothing was sent. Remove it from the URL and send the request again.", Digest: digest}, response, errors.New("The request URL contains a credential that belongs to the host, so nothing was sent.")
+		return Verdict{Verdict: "refused", Next: "The request URL contains a credential that belongs to the host, so nothing was sent. Remove it from the URL and send the request again.", Digest: digest}, response, errors.New("the request URL contains a credential that belongs to the host, so nothing was sent")
 	}
 	if _, _, err := h.currentAuthority(); err != nil {
 		return Verdict{Verdict: "refused", Next: err.Error(), Digest: digest}, response, err

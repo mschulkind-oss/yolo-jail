@@ -25,11 +25,11 @@ type ProgramInputs struct {
 func (p ProgramInputs) Identity() (string, error) {
 	for _, f := range []struct{ name, value string }{{"owner", p.Owner}, {"bin", p.Bin}, {"declaration", p.Declared}, {"resolver", p.Resolver}, {"release", p.Release}, {"recipe", p.Recipe}, {"runtime", p.Runtime}, {"platform", p.Platform}} {
 		if strings.TrimSpace(f.value) == "" {
-			return "", fmt.Errorf("yolo could not capture this program: yolo has not resolved the install's %s yet. Resolve the install first, then run it again.", f.name)
+			return "", fmt.Errorf("yolo could not capture this program: yolo has not resolved the install's %s yet. Resolve the install first, then run it again", f.name)
 		}
 	}
 	if p.Resolver == "npm" && p.NodeABI == "" {
-		return "", fmt.Errorf("yolo could not capture this program: yolo has not seen which Node version %s is installed with. Resolve the install's Node first, then run it again.", p.Bin)
+		return "", fmt.Errorf("yolo could not capture this program: yolo has not seen which Node version %s is installed with. Resolve the install's Node first, then run it again", p.Bin)
 	}
 	p.Dependencies = slices.Clone(p.Dependencies)
 	slices.Sort(p.Dependencies)

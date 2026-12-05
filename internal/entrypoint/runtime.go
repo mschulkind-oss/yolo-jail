@@ -228,9 +228,9 @@ func refuseOnOrphanedJailDaemons(e *Env) error {
 			orphan.Name, orphan.PID))
 		names = append(names, fmt.Sprintf("%s (pid %d)", orphan.Name, orphan.PID))
 	}
-	return fmt.Errorf("Old service processes still hold this jail's ports, and nothing manages them: %s.\n"+
+	return fmt.Errorf("old service processes still hold this jail's ports, and nothing manages them: %s.\n"+
 		"yolo does not stop them for you. Check each one with `ps -p <pid> -f`, then stop it with "+
-		"`kill <pid>` and start the session again.", strings.Join(names, ", "))
+		"`kill <pid>` and start the session again", strings.Join(names, ", "))
 }
 
 // startJailDaemonSupervisor starts `yolo-jaild supervise` as a detached child, once,

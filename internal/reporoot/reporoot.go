@@ -117,24 +117,24 @@ func resolveWith(executable, installedPath string, getenv func(string) string, i
 		root := canonicalRoot(candidate.path)
 		stamp, err := validateBundle(root)
 		if err != nil {
-			return failed(fmt.Errorf("The jail files next to this yolo, at %s, are incomplete or do not match it (%v). Rebuild them with `just build-dev-bundle` and invoke the printed launcher path, or reinstall with `just install`", root, err))
+			return failed(fmt.Errorf("the jail files next to this yolo, at %s, are incomplete or do not match it (%v). Rebuild them with `just build-dev-bundle` and invoke the printed launcher path, or reinstall with `just install`", root, err))
 		}
 		if err := validateLauncherIdentity(identity, buildKind, stamp, true); err != nil {
-			return failed(fmt.Errorf("The jail files next to this yolo, at %s, were built for a different yolo (%v). Rebuild them with `just build-dev-bundle` and invoke the printed launcher path, or reinstall with `just install`", root, err))
+			return failed(fmt.Errorf("the jail files next to this yolo, at %s, were built for a different yolo (%v). Rebuild them with `just build-dev-bundle` and invoke the printed launcher path, or reinstall with `just install`", root, err))
 		}
 		return Resolution{Root: root, Source: FromBesideBinary, SnapshotIdentity: stamp.SnapshotIdentity, BuildKind: stamp.BuildKind}
 	}
 
 	if buildKind != "installed" || identity == "" {
-		return failed(errors.New("This yolo cannot find the jail files that belong with it. Reinstall yolo. From a yolo-jail checkout, run `just install`, or run `just build-dev-bundle` and use the launcher it prints"))
+		return failed(errors.New("this yolo cannot find the jail files that belong with it. Reinstall yolo. From a yolo-jail checkout, run `just install`, or run `just build-dev-bundle` and use the launcher it prints"))
 	}
 	root := canonicalRoot(installedPath)
 	stamp, err := validateBundle(root)
 	if err != nil {
-		return failed(fmt.Errorf("The installed jail files at %s are incomplete (%v). Reinstall yolo. From a yolo-jail checkout, run `just install`", root, err))
+		return failed(fmt.Errorf("the installed jail files at %s are incomplete (%v). Reinstall yolo. From a yolo-jail checkout, run `just install`", root, err))
 	}
 	if err := validateLauncherIdentity(identity, buildKind, stamp, false); err != nil {
-		return failed(fmt.Errorf("The installed jail files at %s were built for a different yolo (%v). Reinstall yolo. From a yolo-jail checkout, run `just install`", root, err))
+		return failed(fmt.Errorf("the installed jail files at %s were built for a different yolo (%v). Reinstall yolo. From a yolo-jail checkout, run `just install`", root, err))
 	}
 	return Resolution{Root: root, Source: FromInstalledBundle, SnapshotIdentity: stamp.SnapshotIdentity, BuildKind: stamp.BuildKind}
 }

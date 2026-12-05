@@ -127,7 +127,7 @@ func revalidatePush(path string, bound brokerscope.File, start string, q brokers
 		return brokerstore.Policy{}, errors.New("native scoped operation approval is not active; retry through the supported native write path")
 	}
 	if q.Start != start || q.LaunchID != bound.LaunchID || q.Workspace != bound.Workspace || q.Jail != holderJail(bound) {
-		return brokerstore.Policy{}, errors.New("The broker that filed this request has stopped or restarted, so nothing ran. Run the same command again; if it fails the same way, restart the jail.")
+		return brokerstore.Policy{}, errors.New("the broker that filed this request has stopped or restarted, so nothing ran. Run the same command again; if it fails the same way, restart the jail")
 	}
 	if q.Set != setPush || q.StdinDigest != pushStdinDigest {
 		return brokerstore.Policy{}, errors.New("the request is not a git push request")
@@ -155,7 +155,7 @@ func revalidatePush(path string, bound brokerscope.File, start string, q brokers
 
 func revalidateFetch(path string, bound brokerscope.File, start string, q brokerstore.Request) (brokerstore.Policy, error) {
 	if q.Start != start || q.LaunchID != bound.LaunchID || q.Workspace != bound.Workspace || q.Jail != holderJail(bound) {
-		return brokerstore.Policy{}, errors.New("The broker that filed this request has stopped or restarted, so nothing ran. Run the same command again; if it fails the same way, restart the jail.")
+		return brokerstore.Policy{}, errors.New("the broker that filed this request has stopped or restarted, so nothing ran. Run the same command again; if it fails the same way, restart the jail")
 	}
 	if q.Set != setFetch || q.StdinDigest != pushStdinDigest {
 		return brokerstore.Policy{}, errors.New("the request is not a git fetch request")
@@ -208,7 +208,7 @@ func repoInScope(f brokerscope.File, repo string) bool {
 // gives, and confirms the request only while the broker lifetime that filed it is live.
 func ApprovalAuthority(q brokerstore.Request) (brokerstore.Policy, error) {
 	if q.LaunchID == "" || strings.ContainsAny(q.LaunchID, "/\\.") {
-		return brokerstore.Policy{}, errors.New("This request does not name a valid jail launch, so nothing ran. Deny it, then have the agent run the command again.")
+		return brokerstore.Policy{}, errors.New("this request does not name a valid jail launch, so nothing ran. Deny it, then have the agent run the command again")
 	}
 	path := paths.BrokerScopeFile(Source, q.LaunchID)
 	f, err := brokerscope.ReadFile(path)

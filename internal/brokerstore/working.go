@@ -112,10 +112,10 @@ func (s *Store) AddWorking(e WorkingEntry) (WorkingEntry, bool, error) {
 		e.Kind = WorkingBranch
 	}
 	if e.Workspace == "" || e.Repo == "" || e.Resource == "" || e.By == "" {
-		return WorkingEntry{}, false, errors.New("yolo could not tell which workspace, repository and resource this approved write is for. This is a yolo bug. Report it at the issues page with yolo --version.")
+		return WorkingEntry{}, false, errors.New("yolo could not tell which workspace, repository and resource this approved write is for. This is a yolo bug. Report it at the issues page with yolo --version")
 	}
 	if e.Kind == WorkingTag && !e.Timed() {
-		return WorkingEntry{}, false, errors.New("yolo cannot record a tag as an approved write with no end time. This is a yolo bug. Report it at the issues page with yolo --version.")
+		return WorkingEntry{}, false, errors.New("yolo cannot record a tag as an approved write with no end time. This is a yolo bug. Report it at the issues page with yolo --version")
 	}
 	if err := checkWorkingKind(e); err != nil {
 		return WorkingEntry{}, false, err
@@ -152,7 +152,7 @@ func (s *Store) EndWorking(id, reason string) error {
 	switch reason {
 	case EndDeleted, EndGone, EndRevoked, EndMerged, EndClosed:
 	default:
-		return fmt.Errorf("yolo cannot end an approved write for the reason %q. This is a yolo bug. Report it at the issues page with yolo --version.", reason)
+		return fmt.Errorf("yolo cannot end an approved write for the reason %q. This is a yolo bug. Report it at the issues page with yolo --version", reason)
 	}
 	return s.transaction(func(r *records, now time.Time) error {
 		for i := range r.working {
@@ -198,7 +198,7 @@ func sortWorking(ws []WorkingEntry) {
 // ended, so a caller can say when a workspace matched nothing.
 func (s *Store) RevokeIn(id, workspace string) (int, error) {
 	if workspace != "" && id != "all" {
-		return 0, errors.New("A workspace can only revoke everything at once. To revoke one grant or approved write, give its id alone.")
+		return 0, errors.New("a workspace can only revoke everything at once. To revoke one grant or approved write, give its id alone")
 	}
 	ended := 0
 	if workspace != "" {

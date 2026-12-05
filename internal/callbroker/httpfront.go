@@ -408,11 +408,11 @@ func (f HTTPFront) seal(ctx context.Context, address string, der []byte) (httpFr
 	}
 	var reply httpFrontSealReply
 	if err := decodeFrontJSON(result.stdout, &reply); err != nil {
-		return httpFrontSealReply{}, fmt.Errorf("The host's reply to the web broker is malformed (%v). Restart the jail so its tools match the host's yolo.", err)
+		return httpFrontSealReply{}, fmt.Errorf("the host's reply to the web broker is malformed (%v). Restart the jail so its tools match the host's yolo", err)
 	}
 	sum, err := hex.DecodeString(reply.TokenSHA256)
 	if err != nil || len(sum) != sha256.Size || reply.TokenSHA256 != strings.ToLower(reply.TokenSHA256) || !validHTTPFrontFieldName(reply.CredentialHeader) || strings.ContainsAny(reply.CredentialPrefix, "\r\n\x00") {
-		return httpFrontSealReply{}, errors.New("The host's reply to the web broker is missing details it needs. Restart the jail so its tools match the host's yolo.")
+		return httpFrontSealReply{}, errors.New("the host's reply to the web broker is missing details it needs. Restart the jail so its tools match the host's yolo")
 	}
 	return reply, nil
 }
@@ -655,12 +655,12 @@ func httpFrontGeneration(list, loophole string) (string, error) {
 			continue
 		}
 		if seen {
-			return "", fmt.Errorf("%s names %q twice, so the web broker did not start. Restart the jail.", paths.HTTPFrontGenerationsEnv, loophole)
+			return "", fmt.Errorf("%s names %q twice, so the web broker did not start. Restart the jail", paths.HTTPFrontGenerationsEnv, loophole)
 		}
 		found, seen = generation, true
 	}
 	if !callbrokerinput.ValidHTTPFrontGeneration(found) {
-		return "", fmt.Errorf("%s has no valid entry for %q, so the web broker did not start. Restart the jail with the pack selected.", paths.HTTPFrontGenerationsEnv, loophole)
+		return "", fmt.Errorf("%s has no valid entry for %q, so the web broker did not start. Restart the jail with the pack selected", paths.HTTPFrontGenerationsEnv, loophole)
 	}
 	return found, nil
 }
@@ -748,16 +748,16 @@ func serveHTTPFront(ctx context.Context, endpoint, loophole, generation string, 
 		}
 	}()
 	if endpoint == "" || loophole == "" || !callbrokerinput.ValidHTTPFrontGeneration(generation) {
-		return errors.New("The web broker is missing settings from the host, so it did not start. Restart the jail with the pack selected.")
+		return errors.New("the web broker is missing settings from the host, so it did not start. Restart the jail with the pack selected")
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return fmt.Errorf("The web broker could not open a local port (%w), so it did not start. Restart the jail.", err)
+		return fmt.Errorf("the web broker could not open a local port (%w), so it did not start. Restart the jail", err)
 	}
 	certificate, der, err := mintHTTPFrontCertificate()
 	if err != nil {
 		_ = listener.Close()
-		return fmt.Errorf("The web broker could not create its certificate (%w), so it did not start. Restart the jail.", err)
+		return fmt.Errorf("the web broker could not create its certificate (%w), so it did not start. Restart the jail", err)
 	}
 	front := HTTPFront{Endpoint: endpoint, Timeout: timeout, Generation: generation}
 	if front.Timeout <= 0 {
@@ -768,7 +768,7 @@ func serveHTTPFront(ctx context.Context, endpoint, loophole, generation string, 
 	cancelSeal()
 	if err != nil {
 		_ = listener.Close()
-		return fmt.Errorf("The web broker could not register itself with the host (%w), so it did not start. Restart the jail.", err)
+		return fmt.Errorf("the web broker could not register itself with the host (%w), so it did not start. Restart the jail", err)
 	}
 	front.TokenSHA256, _ = hex.DecodeString(reply.TokenSHA256)
 	front.Header, front.Prefix = reply.CredentialHeader, reply.CredentialPrefix
@@ -795,6 +795,6 @@ func serveHTTPFront(ctx context.Context, endpoint, loophole, generation string, 
 		if ctx.Err() != nil {
 			return nil
 		}
-		return errors.New("The web broker stopped unexpectedly. Restart the jail.")
+		return errors.New("the web broker stopped unexpectedly. Restart the jail")
 	}
 }

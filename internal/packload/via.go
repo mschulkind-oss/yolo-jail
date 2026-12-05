@@ -54,7 +54,7 @@ func ResolveVias(selected []*Pack, active map[string]string, user map[string]Use
 			if !ok {
 				return nil, nil, fmt.Errorf("profile %q (used by %s) routes through %q, but yolo does not ship a pack "+
 					"by that name. A profile can only route through a pack that yolo ships. "+
-					"Choose another route or another profile.",
+					"Choose another route or another profile",
 					v.Profile, v.Agent, v.Via)
 			}
 			p = target

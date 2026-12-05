@@ -322,7 +322,7 @@ func (s *Store) AdmitEntryGuarded(ctx context.Context, staged string, guard func
 // Validation and lock waits remain outside the caller's short publication guard.
 func (s *Store) AdmitEntryValidated(ctx context.Context, staged string, validate func(*Manifest) error, guard func(func() error) error) (*Entry, error) {
 	if validate == nil {
-		return nil, fmt.Errorf("yolo could not store this capture: no check of its metadata was supplied. This is a yolo bug; report it at the issues page with `yolo --version`.")
+		return nil, fmt.Errorf("yolo could not store this capture: no check of its metadata was supplied. This is a yolo bug; report it at the issues page with `yolo --version`")
 	}
 	entry, pub, err := s.admit(ctx, staged, TreeDir(staged), true, guard, validate)
 	if pub != nil {
@@ -356,7 +356,7 @@ func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, 
 	if !within(stagingRoot, staged) {
 		return nil, nil, fmt.Errorf("yolo could not store this capture: its files (%s) are not under %s. "+
 			"Storing moves a capture's files, so files outside the store would be copied in full. "+
-			"Build the capture in a folder yolo made for it, then store it.", staged, stagingRoot)
+			"Build the capture in a folder yolo made for it, then store it", staged, stagingRoot)
 	}
 	if fi, err := os.Lstat(digestOf); err != nil {
 		return nil, nil, fmt.Errorf("capture admit: %w", err)
@@ -399,7 +399,7 @@ func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, 
 			return nil, nil, err
 		}
 		if err := validate(m); err != nil {
-			return nil, nil, fmt.Errorf("yolo could not store this capture: the metadata it kept does not fit this install. Capture the program again (%w).", err)
+			return nil, nil, fmt.Errorf("yolo could not store this capture: the metadata it kept does not fit this install. Capture the program again (%w)", err)
 		}
 	}
 	if !duplicate {
@@ -446,7 +446,7 @@ func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, 
 	}
 	if entry == nil {
 		_ = pub.Release()
-		return nil, nil, errors.New("yolo could not store this capture: the step that publishes it did not run. Run the capture again.")
+		return nil, nil, errors.New("yolo could not store this capture: the step that publishes it did not run. Run the capture again")
 	}
 	if duplicate {
 		if err := os.RemoveAll(staged); err != nil {

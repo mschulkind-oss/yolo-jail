@@ -208,7 +208,7 @@ func (d *driver) installArtifacts(ctx context.Context) error {
 		return ctx.Err()
 	}
 	if err != nil || readErr != nil || string(proof) != "reaped\n" {
-		return fmt.Errorf("yolo could not capture this program: yolo could not confirm that the installer and every program it started have stopped. Stop the capture's Linux jail, then run it again (installer: %v, evidence: %v).", err, readErr)
+		return fmt.Errorf("yolo could not capture this program: yolo could not confirm that the installer and every program it started have stopped. Stop the capture's Linux jail, then run it again (installer: %v, evidence: %v)", err, readErr)
 	}
 	return nil
 }

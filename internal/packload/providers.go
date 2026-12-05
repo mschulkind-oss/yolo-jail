@@ -308,7 +308,7 @@ func PinnedEndpointRefusal(name, pack string) error {
 	return fmt.Errorf("providers.%s.endpoints: %q is a subscription provider, and the %s pack fixes "+
 		"its address so that your subscription token goes only to that service. Remove the "+
 		"address: yolo config unset providers.%s.endpoints (and providers.%s.base_url). To use "+
-		"another server, add a provider with a new name and its own api_key_env_name.",
+		"another server, add a provider with a new name and its own api_key_env_name",
 		name, name, pack, name, name)
 }
 

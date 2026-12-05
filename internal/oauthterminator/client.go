@@ -150,7 +150,7 @@ func AskHostBroker(endpointPath string, request *jsonx.OrderedMap) (*jsonx.Order
 		// frame — its per-connection dial of the real broker failed. Broker
 		// layer, not relay layer.
 		return nil, errors.New("the relay answered, but the host's sign-in service behind it did not " +
-			"(the connection closed early). Run `yolo check` on the host, then try again.")
+			"(the connection closed early). Run `yolo check` on the host, then try again")
 	}
 	if rc != 0 {
 		return nil, errors.New("host broker exited " + itoa(rc))

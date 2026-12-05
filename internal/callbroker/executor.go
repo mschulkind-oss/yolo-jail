@@ -42,7 +42,7 @@ func captureHostEnv(envFromHost []string) ([]string, [][]byte, error) {
 	seen := map[string]bool{"PATH": true, "HOME": true}
 	for _, name := range envFromHost {
 		if !hostEnvName.MatchString(name) {
-			return nil, nil, errors.New("The pack declares host environment names that are not valid, so nothing ran. This is a bug in the pack: report it to the pack's author.")
+			return nil, nil, errors.New("the pack declares host environment names that are not valid, so nothing ran. This is a bug in the pack: report it to the pack's author")
 		}
 		if seen[name] {
 			continue
@@ -96,7 +96,7 @@ func resolvePinnedProgramIdentity(role, token, expectedPack string, identities m
 func pinPackExecutor(executor, expectedPack string, identities map[string]loopholedecl.CallBrokerProgramIdentity, envFromHost []string) (pinnedCLI, error) {
 	identity, err := resolvePinnedProgramIdentity("executor", executor, expectedPack, identities)
 	if err != nil {
-		return pinnedCLI{}, fmt.Errorf("%w. Restart the jail with the pack selected.", err)
+		return pinnedCLI{}, fmt.Errorf("%w. Restart the jail with the pack selected", err)
 	}
 	env, secrets, err := captureHostEnv(envFromHost)
 	if err != nil {
@@ -114,15 +114,15 @@ func pinPackExecutor(executor, expectedPack string, identities map[string]loopho
 
 func pinCLI(program string, envFromHost []string) (pinnedCLI, error) {
 	if program == "" {
-		return pinnedCLI{}, errors.New("The host program this pack runs is missing, so nothing ran. Install it on the host, then run the command again.")
+		return pinnedCLI{}, errors.New("the host program this pack runs is missing, so nothing ran. Install it on the host, then run the command again")
 	}
 	path, err := exec.LookPath(program)
 	if err != nil {
-		return pinnedCLI{}, fmt.Errorf("The host program %q is not available (%w), so nothing ran. Install it on the host, then run the command again.", program, err)
+		return pinnedCLI{}, fmt.Errorf("the host program %q is not available (%w), so nothing ran. Install it on the host, then run the command again", program, err)
 	}
 	path, err = filepath.EvalSymlinks(path)
 	if err != nil {
-		return pinnedCLI{}, fmt.Errorf("The host program %q changed after the jail started (%w), so nothing ran. Restart the jail.", program, err)
+		return pinnedCLI{}, fmt.Errorf("the host program %q changed after the jail started (%w), so nothing ran. Restart the jail", program, err)
 	}
 	path, err = filepath.Abs(path)
 	if err != nil {
@@ -130,7 +130,7 @@ func pinCLI(program string, envFromHost []string) (pinnedCLI, error) {
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
-		return pinnedCLI{}, errors.New("The host program this pack runs is not a regular executable file, so nothing ran. Reinstall it on the host, then run the command again.")
+		return pinnedCLI{}, errors.New("the host program this pack runs is not a regular executable file, so nothing ran. Reinstall it on the host, then run the command again")
 	}
 	env, secrets, err := captureHostEnv(envFromHost)
 	if err != nil {
@@ -152,16 +152,16 @@ type CLIResult struct {
 func (p pinnedCLI) checksum() (string, error) {
 	f, err := os.Open(p.path)
 	if err != nil {
-		return "", errors.New("The host program changed after the jail started, so nothing ran. Restart the jail.")
+		return "", errors.New("the host program changed after the jail started, so nothing ran. Restart the jail")
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
-		return "", errors.New("The host program can no longer be run, so nothing ran. Reinstall it on the host, then run the command again.")
+		return "", errors.New("the host program can no longer be run, so nothing ran. Reinstall it on the host, then run the command again")
 	}
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
-		return "", errors.New("yolo cannot check the host program, so nothing ran. Reinstall it on the host, then run the command again.")
+		return "", errors.New("yolo cannot check the host program, so nothing ran. Reinstall it on the host, then run the command again")
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
@@ -172,7 +172,7 @@ func (p pinnedCLI) unchanged() error {
 		return err
 	}
 	if got != p.sha256 {
-		return errors.New("The host program changed after the jail started, so nothing ran. Restart the jail.")
+		return errors.New("the host program changed after the jail started, so nothing ran. Restart the jail")
 	}
 	return nil
 }
@@ -211,11 +211,11 @@ type packExecutorInput struct {
 func (p pinnedCLI) run(ctx context.Context, canonical Classification, originalStdin []byte) (CLIResult, error) {
 	if p.path == "" || !filepath.IsAbs(p.path) || len(canonical.Argv) == 0 ||
 		canonical.StdinSHA256 != fmt.Sprintf("%x", sha256.Sum256(originalStdin)) {
-		return CLIResult{}, errors.New("The command or its input changed after yolo checked it, so nothing ran. Run the command again.")
+		return CLIResult{}, errors.New("the command or its input changed after yolo checked it, so nothing ran. Run the command again")
 	}
 	for _, word := range canonical.Argv {
 		if strings.ContainsRune(word, 0) {
-			return CLIResult{}, errors.New("The pack built a command yolo cannot run, so nothing ran. This is a bug in the pack: report it to the pack's author. Running it again will fail the same way.")
+			return CLIResult{}, errors.New("the pack built a command yolo cannot run, so nothing ran. This is a bug in the pack: report it to the pack's author. Running it again will fail the same way")
 		}
 	}
 	if err := p.unchanged(); err != nil {
@@ -249,19 +249,19 @@ func (p pinnedCLI) run(ctx context.Context, canonical Classification, originalSt
 	err := runOwnedGroup(ctx, cmd)
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
-		return CLIResult{}, fmt.Errorf("The host program failed (%w), so the command did not finish. Check that the program works on the host, then run the command again.", err)
+		return CLIResult{}, fmt.Errorf("the host program failed (%w), so the command did not finish. Check that the program works on the host, then run the command again", err)
 	}
 	if ctx.Err() != nil {
-		return CLIResult{}, fmt.Errorf("The host program timed out or was stopped (%w). Check the host, then run the command again.", ctx.Err())
+		return CLIResult{}, fmt.Errorf("the host program timed out or was stopped (%w). Check the host, then run the command again", ctx.Err())
 	}
 	if stdout.tooLarge || stderr.tooLarge {
-		return CLIResult{}, completedExecutionError{errors.New("The host program's output was larger than 32 MiB. Ask for less output, then run the command again.")}
+		return CLIResult{}, completedExecutionError{errors.New("the host program's output was larger than 32 MiB. Ask for less output, then run the command again")}
 	}
 	secrets := rc.redactions(p.secrets)
 	redactedOut, errOut := redactBounded(stdout.Bytes(), secrets)
 	redactedErr, errErr := redactBounded(stderr.Bytes(), secrets)
 	if errOut != nil || errErr != nil {
-		return CLIResult{}, completedExecutionError{errors.New("The host program's output was larger than 32 MiB. Ask for less output, then run the command again.")}
+		return CLIResult{}, completedExecutionError{errors.New("the host program's output was larger than 32 MiB. Ask for less output, then run the command again")}
 	}
 	result := CLIResult{Stdout: redactedOut, Stderr: redactedErr}
 	if err == nil {

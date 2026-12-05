@@ -22,11 +22,11 @@ const httpFrontSealOp = "seal"
 // Refusals for the selected HTTP front's generation gate and seal. Each names the
 // next step; the jail cannot repair a stale or foreign generation itself.
 var (
-	errFrontNotSealed        = errors.New("The jail's local web proxy for this pack has not finished setting up, so nothing was sent. Stop the jail and start it again.")
-	errFrontGenerationWrong  = errors.New("The jail's local web proxy does not match this launch of the jail, so nothing was sent. Stop the jail and start it again.")
-	errFrontAlreadySealed    = errors.New("The jail's local web proxy was already set up for this launch, so nothing changed. Stop the jail and start it again.")
-	errFrontTokenOutsideSlot = errors.New("The request carries the jail's local proxy token somewhere it does not belong, so nothing was sent. Remove the token from the request and send it again.")
-	errFrontWithdrawn        = errors.New("The jail's local web proxy was shut down before the request was sent, so nothing was sent and no approval was used up. Restart the jail.")
+	errFrontNotSealed        = errors.New("the jail's local web proxy for this pack has not finished setting up, so nothing was sent. Stop the jail and start it again")
+	errFrontGenerationWrong  = errors.New("the jail's local web proxy does not match this launch of the jail, so nothing was sent. Stop the jail and start it again")
+	errFrontAlreadySealed    = errors.New("the jail's local web proxy was already set up for this launch, so nothing changed. Stop the jail and start it again")
+	errFrontTokenOutsideSlot = errors.New("the request carries the jail's local proxy token somewhere it does not belong, so nothing was sent. Remove the token from the request and send it again")
+	errFrontWithdrawn        = errors.New("the jail's local web proxy was shut down before the request was sent, so nothing was sent and no approval was used up. Restart the jail")
 )
 
 // httpFrontState is the broker's in-memory view of its one sealed front. It is
@@ -129,16 +129,16 @@ func (h *HTTPHandler) checkFrontGeneration(present bool, generation string, fram
 func (h *HTTPHandler) seal(jail, generation string, req httpFrontSealRequest) (httpFrontSealReply, error) {
 	var reply httpFrontSealReply
 	if h.input.HTTPFrontGeneration == "" {
-		return reply, errors.New("This launch of the jail has no local web proxy for this pack, so nothing changed. Restart the jail with the pack selected.")
+		return reply, errors.New("this launch of the jail has no local web proxy for this pack, so nothing changed. Restart the jail with the pack selected")
 	}
 	if generation != h.input.HTTPFrontGeneration {
 		return reply, errFrontGenerationWrong
 	}
 	if jail == "" || jail != h.input.FrontJailID {
-		return reply, errors.New("The local web proxy setup did not come from this jail, so nothing changed. This is a yolo bug. Stop the jail, start it again, and report it at the issues page with yolo --version.")
+		return reply, errors.New("the local web proxy setup did not come from this jail, so nothing changed. This is a yolo bug. Stop the jail, start it again, and report it at the issues page with yolo --version")
 	}
 	if h.start == "" {
-		return reply, errors.New("yolo does not know which jail this broker serves, so nothing changed. Stop the jail and start it again.")
+		return reply, errors.New("yolo does not know which jail this broker serves, so nothing changed. Stop the jail and start it again")
 	}
 	if _, err := validatePreparedHTTPGeneration(h.inputFile, h.input); err != nil {
 		return reply, err
@@ -159,11 +159,11 @@ func (h *HTTPHandler) seal(jail, generation string, req httpFrontSealRequest) (h
 		}
 	}
 	if _, ok := callbrokerinput.ValidHTTPFrontAddress(req.Address); !ok {
-		return reply, errors.New("The jail's local web proxy did not give a valid local address, so nothing changed. This is a yolo bug. Stop the jail, start it again, and report it at the issues page with yolo --version.")
+		return reply, errors.New("the jail's local web proxy did not give a valid local address, so nothing changed. This is a yolo bug. Stop the jail, start it again, and report it at the issues page with yolo --version")
 	}
 	der, err := base64.StdEncoding.Strict().DecodeString(req.CertificateBase64)
 	if err != nil || len(der) == 0 {
-		return reply, errors.New("The jail's local web proxy gave a certificate yolo cannot read, so nothing changed. This is a yolo bug. Stop the jail, start it again, and report it at the issues page with yolo --version.")
+		return reply, errors.New("the jail's local web proxy gave a certificate yolo cannot read, so nothing changed. This is a yolo bug. Stop the jail, start it again, and report it at the issues page with yolo --version")
 	}
 	if err := callbrokerinput.CheckHTTPFrontCertificate(der, req.Address); err != nil {
 		return reply, errors.New("The jail's local web proxy gave a certificate yolo cannot use (" + err.Error() + "), so nothing changed. This is a yolo bug. Stop the jail, start it again, and report it at the issues page with yolo --version.")
@@ -182,17 +182,17 @@ func (h *HTTPHandler) seal(jail, generation string, req httpFrontSealRequest) (h
 	}
 	token, err := svcendpoint.NewToken()
 	if err != nil {
-		return reply, errors.New("yolo could not create the jail's local proxy token, so nothing changed. Stop the jail and start it again.")
+		return reply, errors.New("yolo could not create the jail's local proxy token, so nothing changed. Stop the jail and start it again")
 	}
 	if err := writeExclusivePrivateLeaf(tokenPath, []byte(token)); err != nil {
-		return reply, errors.New("yolo could not save the jail's local proxy token, so nothing changed. Stop the jail and start it again.")
+		return reply, errors.New("yolo could not save the jail's local proxy token, so nothing changed. Stop the jail and start it again")
 	}
 	if h.beforeSealWrite != nil {
 		h.beforeSealWrite()
 	}
 	if err := writeExclusivePrivateLeaf(sealPath, encoded); err != nil {
 		_ = os.Remove(tokenPath)
-		return reply, errors.New("yolo could not save the jail's local web proxy setup, so nothing changed. Stop the jail and start it again.")
+		return reply, errors.New("yolo could not save the jail's local web proxy setup, so nothing changed. Stop the jail and start it again")
 	}
 	h.front.seal, h.front.token = &record, token
 	tokenSum := sha256.Sum256([]byte(token))

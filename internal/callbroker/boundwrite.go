@@ -154,7 +154,7 @@ func (h *CLIHandler) boundWriteDecided(ctx context.Context, op string, q brokers
 		filed = next
 	}
 	if filed.ID == "" {
-		return refused(errors.New("yolo neither filed a request nor found one that covers this command, so nothing ran. Run the command again."))
+		return refused(errors.New("yolo neither filed a request nor found one that covers this command, so nothing ran. Run the command again"))
 	}
 	return Verdict{Verdict: "asks", Rule: "host approval required", Digest: q.Digest, RequestID: filed.ID,
 		Next: timedApprovalNext(filed, "run the same command again")}, CLIResult{}, nil

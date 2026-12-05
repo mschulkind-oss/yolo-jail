@@ -67,7 +67,7 @@ func (s Source) Validate() error {
 		!filepath.IsAbs(s.Dir) || filepath.Clean(s.Dir) != s.Dir || !validLeaf(s.Store) || !validLeaf(s.LockDir) ||
 		s.Decl.Format != "json" || s.Decl.Lock == nil || s.Decl.Lock.Protocol != "proper-lockfile" || s.Decl.Lock.StaleSeconds <= 0 ||
 		s.Decl.Fields.AccessToken == "" || s.Decl.Fields.RefreshToken == "" {
-		return errors.New("A pack's MCP sign-in setting is not supported, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author.")
+		return errors.New("a pack's MCP sign-in setting is not supported, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author")
 	}
 	return nil
 }
@@ -107,40 +107,40 @@ type SharedEntry struct {
 
 func (s Share) Validate() error {
 	if s.Version != 1 || s.Jail == "" || filepath.Base(s.Jail) != s.Jail || !filepath.IsAbs(s.Workspace) || s.WrittenAt.IsZero() {
-		return errors.New("yolo could not use the shared MCP sign-in data for this launch, so the sign-in is not shared. Only a yolo bug causes this: launch again, and if it repeats, report it with the output of yolo --version.")
+		return errors.New("yolo could not use the shared MCP sign-in data for this launch, so the sign-in is not shared. Only a yolo bug causes this: launch again, and if it repeats, report it with the output of yolo --version")
 	}
 	if s.Home != "" {
 		if rel, ok := paths.HomeStateRel(s.Workspace, filepath.Join(paths.WorkspaceStateDir(s.Workspace), s.Home)); !ok || rel != s.Home {
-			return errors.New("yolo could not use the shared MCP sign-in data for this launch, so the sign-in is not shared. Only a yolo bug causes this: launch again, and if it repeats, report it with the output of yolo --version.")
+			return errors.New("yolo could not use the shared MCP sign-in data for this launch, so the sign-in is not shared. Only a yolo bug causes this: launch again, and if it repeats, report it with the output of yolo --version")
 		}
 	}
 	for _, r := range s.Replicas {
 		if r.Pack == "" || filepath.Base(r.Pack) != r.Pack || r.Pack == "." || r.Pack == ".." || !filepath.IsAbs(r.DeriveFile) || filepath.Base(r.DeriveFile) != "derive.lua" || len(r.Root) != 2 || r.Root[0] != "home" || r.Decl.Format != "json" || r.Lock.Protocol != "flock" || r.Store == "" || r.Decl.Lock == nil || *r.Decl.Lock != r.Lock {
-			return errors.New("A pack's MCP sign-in setting is not supported, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author.")
+			return errors.New("a pack's MCP sign-in setting is not supported, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author")
 		}
 		for _, part := range append(append([]string(nil), r.Root...), r.Store, r.Lock.Path) {
 			if part == "" || filepath.IsAbs(part) || filepath.Clean(part) != part || strings.HasPrefix(part, "../") || part == ".." {
-				return errors.New("A pack's MCP sign-in setting names an unsafe path, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author.")
+				return errors.New("a pack's MCP sign-in setting names an unsafe path, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author")
 			}
 		}
 		if filepath.Base(r.Root[1]) != r.Root[1] {
-			return errors.New("A pack's MCP sign-in setting names an unsafe path, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author.")
+			return errors.New("a pack's MCP sign-in setting names an unsafe path, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author")
 		}
 		for _, entry := range r.Shared {
 			if entry.Name == "" || entry.URL == "" || entry.Key == "" || !validDigest(entry.Identity) {
-				return errors.New("yolo could not use the shared MCP sign-in data for this launch, so the sign-in is not shared. Only a yolo bug causes this: launch again, and if it repeats, report it with the output of yolo --version.")
+				return errors.New("yolo could not use the shared MCP sign-in data for this launch, so the sign-in is not shared. Only a yolo bug causes this: launch again, and if it repeats, report it with the output of yolo --version")
 			}
 		}
 	}
 	if s.SignIn != nil && s.SignIn.Version != mcpsignin.LaunchVersion {
-		return errors.New("yolo and the jail disagree on the MCP sign-in format, so the sign-in is not shared. Restart the jail so its tools match the host's yolo.")
+		return errors.New("yolo and the jail disagree on the MCP sign-in format, so the sign-in is not shared. Restart the jail so its tools match the host's yolo")
 	}
 	for _, server := range s.Once {
 		if server.Transport != "" && server.Transport != "http" && server.Transport != "sse" || strings.ContainsAny(server.ExpectedClientID, "\x00\r\n") {
-			return errors.New("yolo could not read the MCP server settings for the shared sign-in, so it is not shared. Check your MCP servers with yolo config check, then start a new jail.")
+			return errors.New("yolo could not read the MCP server settings for the shared sign-in, so it is not shared. Check your MCP servers with yolo config check, then start a new jail")
 		}
 		if server.Name == "" || server.URL == "" || !validDigest(server.Identity) {
-			return errors.New("yolo could not use the shared MCP sign-in data for this launch, so the sign-in is not shared. Only a yolo bug causes this: launch again, and if it repeats, report it with the output of yolo --version.")
+			return errors.New("yolo could not use the shared MCP sign-in data for this launch, so the sign-in is not shared. Only a yolo bug causes this: launch again, and if it repeats, report it with the output of yolo --version")
 		}
 	}
 	for _, source := range s.Sources {

@@ -106,7 +106,7 @@ func WritePackTreeRecordForWorkspace(root string, packs []*Pack, workspace strin
 	for _, p := range packs {
 		rel, err := filepath.Rel(root, p.Root)
 		if err != nil || !filepath.IsLocal(rel) {
-			return fmt.Errorf("pack %s was loaded from %s, which is outside the folder yolo staged the packs in (%s). Run the command again.", p.Name, p.Root, root)
+			return fmt.Errorf("pack %s was loaded from %s, which is outside the folder yolo staged the packs in (%s). Run the command again", p.Name, p.Root, root)
 		}
 		entry := PackTreeEntry{Name: p.Name, Dir: filepath.ToSlash(rel),
 			Namespace: p.Namespace, NamespaceOwner: p.NamespaceOwner, Landing: p.Landing, BareStep: p.BareStep,
