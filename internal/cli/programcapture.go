@@ -6,13 +6,90 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
+
+// captureAdmissionSnapshot reads the store's state for admission control. A var so a test
+// can hand admission any store state without writing gigabytes.
+var captureAdmissionSnapshot = measureCaptureStore
+
+// measureCaptureStore is the production snapshot: logical sizes with their partial/unknown
+// labels, protection from obligations, pins and legacy placement, and the observed free space
+// of the store's filesystem kept apart from them.
+func measureCaptureStore(store *capture.Store) (storegc.Snapshot, error) {
+	usage, err := store.Usage()
+	if err != nil {
+		return storegc.Snapshot{}, err
+	}
+	// Winners are the entries an identity currently selects; the rest are superseded. An
+	// unreadable selection supersedes nothing (it only shortens what policy may take).
+	winners := map[string]bool{}
+	if selected, serr := capture.Select(store, capturerecords.Read); serr == nil {
+		for _, w := range selected {
+			winners[w.Key] = true
+		}
+	}
+	sizeOf := func(t capture.TreeUsage) storegc.Size {
+		if t.Unknown {
+			return storegc.UnknownSize()
+		}
+		return storegc.Size{Bytes: t.Bytes, Known: true, Partial: t.Partial}
+	}
+	var snap storegc.Snapshot
+	for _, e := range usage.Entries {
+		entry := storegc.Entry{Key: e.Name, Kind: storegc.KindComplete, Size: sizeOf(e.TreeUsage),
+			Protected: e.Protected, Pinned: e.Pinned, Reconstructible: !e.Legacy,
+			LastUse: e.Use.Time, LastUseKnown: e.Use.Known, Superseded: !winners[e.Name]}
+		if e.Legacy {
+			entry.Kind = storegc.KindLegacy
+		}
+		snap.Entries = append(snap.Entries, entry)
+	}
+	for _, t := range usage.Staging {
+		snap.Entries = append(snap.Entries, storegc.Entry{Key: t.Name, Kind: storegc.KindStaging, Size: sizeOf(t)})
+	}
+	snap.Metadata = sizeOf(usage.Metadata)
+	snap.Free = observedFreeSpace(store.Dir)
+	return snap, nil
+}
+
+// observedFreeSpace is the filesystem state under dir, or the zero (unknown) value.
+func observedFreeSpace(dir string) storegc.FreeSpace {
+	for d := dir; ; d = filepath.Dir(d) {
+		var st syscall.Statfs_t
+		if err := syscall.Statfs(d, &st); err == nil {
+			bsize := int64(st.Bsize)
+			return storegc.FreeSpace{Known: true, Available: int64(st.Bavail) * bsize, Capacity: int64(st.Blocks) * bsize}
+		}
+		if filepath.Dir(d) == d {
+			return storegc.FreeSpace{}
+		}
+	}
+}
+
+// admitCapture asks the store-GC admission policy whether a new capture may be produced. A
+// Required build fails only when temporary capacity cannot be reserved; a Prewarm or Cache
+// admission stops under protected overage. The error names the storage reason and a next
+// step. An unmeasurable store refuses discretionary work and never a required build.
+func admitCapture(store *capture.Store, class storegc.Class, expected storegc.Size) error {
+	snap, err := captureAdmissionSnapshot(store)
+	if err != nil {
+		if class == storegc.Required {
+			return nil
+		}
+		return (&storegc.Refusal{Decision: storegc.Decision{Reason: storegc.RefusalUnboundedSize,
+			Message:  "the capture store could not be measured (" + err.Error() + ")",
+			NextStep: "Run `yolo stores` to inspect it, then retry"}})
+	}
+	return storegc.New(time.Now).Admit(snap, storegc.Request{Class: class, Expected: expected}).Err()
+}
 
 // prepareProgramCapture is the ordinary admission adapter. It does no source checking,
 // rendering or installation itself: the selected producer owns the sealed act, and guard
@@ -71,6 +148,11 @@ func prepareProgramCapture(ctx context.Context, store *capture.Store, inputs cap
 	}
 	if entry != nil {
 		return entry, nil
+	}
+	// A new build is about to consume space: it is required, so only an unreservable
+	// temporary capacity refuses it, with a storage reason and a next step.
+	if err := admitCapture(store, storegc.Required, storegc.UnknownSize()); err != nil {
+		return nil, err
 	}
 	stagingID := "program-" + identity
 	staging := store.StagingDir(stagingID)

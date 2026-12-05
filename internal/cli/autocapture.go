@@ -11,6 +11,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
 
@@ -173,6 +174,13 @@ func autoCaptureWith(bins []string, platform string, out, errw io.Writer, color 
 	}
 	missing = due
 	if len(missing) == 0 {
+		return
+	}
+
+	// Prewarming is discretionary: under protected overage or free-space pressure it stops, and
+	// each program falls back to the vendor installer in the jail that needs it.
+	if err := admitCapture(store, storegc.Prewarm, storegc.UnknownSize()); err != nil {
+		fmt.Fprintf(errw, "Warning: NOT capturing %s for %s: %v.\n", humanList(missing), platform, err)
 		return
 	}
 

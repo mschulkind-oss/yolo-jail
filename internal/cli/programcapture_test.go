@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,7 +13,9 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
+	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
 
 func TestProgramCaptureMaterializeExactCompatibilityAcrossWorkspaces(t *testing.T) {
@@ -115,5 +120,102 @@ func TestProgramCaptureMaterializeEmptyIdentityCannotSelectLegacy(t *testing.T) 
 		if rc := runInternal([]string{"capture-materialize", "--store=" + t.TempDir(), "--home=" + t.TempDir(), "--bin=probe", "--compatibility=" + identity}); rc != 2 {
 			t.Fatalf("identity %q: exit %d", identity, rc)
 		}
+	}
+}
+
+// admissionSnapshot swaps captureAdmissionSnapshot for a fixed store state.
+func admissionSnapshot(t *testing.T, snap storegc.Snapshot, err error) {
+	t.Helper()
+	old := captureAdmissionSnapshot
+	captureAdmissionSnapshot = func(*capture.Store) (storegc.Snapshot, error) { return snap, err }
+	t.Cleanup(func() { captureAdmissionSnapshot = old })
+}
+
+func protectedOverageStore() storegc.Snapshot {
+	var snap storegc.Snapshot
+	for i := 0; i < 5; i++ {
+		snap.Entries = append(snap.Entries, storegc.Entry{Key: string(rune('a' + i)), Kind: storegc.KindComplete,
+			Size: storegc.KnownSize(2 * storegc.GiB), Protected: true, Reconstructible: true})
+	}
+	snap.Free = storegc.FreeSpace{Known: true, Capacity: 500 * storegc.GiB, Available: 300 * storegc.GiB}
+	return snap
+}
+
+func TestAdmitCaptureFailsARequiredBuildSafelyWithAStorageReasonAndNextStep(t *testing.T) {
+	snap := protectedOverageStore()
+	snap.Free.Available = 64 * storegc.MiB
+	admissionSnapshot(t, snap, nil)
+	err := admitCapture(&capture.Store{Dir: t.TempDir()}, storegc.Required, storegc.UnknownSize())
+	var refusal *storegc.Refusal
+	if !errors.As(err, &refusal) || refusal.Reason != storegc.RefusalNoCapacity || refusal.NextStep == "" {
+		t.Fatalf("got %v", err)
+	}
+	// Protected overage alone does not fail a required build: viable launches continue.
+	admissionSnapshot(t, protectedOverageStore(), nil)
+	if err := admitCapture(&capture.Store{Dir: t.TempDir()}, storegc.Required, storegc.UnknownSize()); err != nil {
+		t.Fatalf("required build refused in overage with capacity: %v", err)
+	}
+}
+
+func TestPrepareProgramCaptureAdmitsBeforeStagingAnything(t *testing.T) {
+	snap := protectedOverageStore()
+	snap.Free.Available = 64 * storegc.MiB
+	admissionSnapshot(t, snap, nil)
+	store := &capture.Store{Dir: t.TempDir()}
+	produced := false
+	inputs := capture.ProgramInputs{Owner: "fixture", Bin: "probe", Declared: "fixture@1", Resolver: "npm", Release: "1", Recipe: "r", Platform: capture.Platform(), Runtime: "node", NodeABI: "127"}
+	identity, ierr := inputs.Identity()
+	if ierr != nil {
+		t.Fatal(ierr)
+	}
+	_, err := prepareProgramCapture(context.Background(), store, inputs, nil,
+		func(context.Context, string) error { produced = true; return nil },
+		func(f func() error) error { return f() })
+	var refusal *storegc.Refusal
+	if !errors.As(err, &refusal) {
+		t.Fatalf("admission did not gate the build: %v", err)
+	}
+	if produced {
+		t.Fatal("the producer ran after a refused admission")
+	}
+	if _, serr := os.Stat(store.StagingDir("program-" + identity)); !os.IsNotExist(serr) {
+		t.Fatal("a refused admission left staging behind")
+	}
+}
+
+func TestAutoCapturePrewarmStopsUnderProtectedOverage(t *testing.T) {
+	captureFixtureHome(t, captureFixtureInstaller)
+	captures := 0
+	withFakeCaptureJail(t, func(run.Options) int { captures++; return 0 })
+	admissionSnapshot(t, protectedOverageStore(), nil)
+	var out, errw bytes.Buffer
+	autoCapture([]string{"probetool"}, capturedPlatform, &out, &errw, false)
+	if captures != 0 {
+		t.Fatalf("discretionary prewarm ran %d capture jails in protected overage", captures)
+	}
+	if !strings.Contains(errw.String(), "probetool") || !strings.Contains(errw.String(), "yolo stores") {
+		t.Fatalf("the refusal must name the program and a next step:\n%s", errw.String())
+	}
+}
+
+func TestAdmitCaptureRefusesDiscretionaryWorkWhenTheStoreCannotBeMeasured(t *testing.T) {
+	admissionSnapshot(t, storegc.Snapshot{}, errors.New("boom"))
+	store := &capture.Store{Dir: t.TempDir()}
+	if err := admitCapture(store, storegc.Prewarm, storegc.UnknownSize()); err == nil {
+		t.Fatal("an unmeasurable store admitted discretionary work as bounded")
+	}
+	if err := admitCapture(store, storegc.Required, storegc.UnknownSize()); err != nil {
+		t.Fatalf("an unmeasurable store must not fail a required build: %v", err)
+	}
+}
+
+func TestMeasureCaptureStoreFeedsRealUsageIntoThePlanner(t *testing.T) {
+	store := &capture.Store{Dir: t.TempDir()}
+	snap, err := measureCaptureStore(store)
+	if err != nil || len(snap.Entries) != 0 || !snap.Free.Known || snap.Free.Capacity <= 0 {
+		t.Fatalf("%+v %v", snap, err)
+	}
+	if plan := storegc.PlanPass(snap, storegc.DefaultPolicy(), time.Now()); !plan.Quiet {
+		t.Fatalf("an empty real store must plan quietly: %+v", plan)
 	}
 }

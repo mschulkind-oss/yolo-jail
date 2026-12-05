@@ -34,6 +34,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
 
 const sharedDemandPoll = 50 * time.Millisecond
@@ -1017,7 +1018,13 @@ func runSharedPreparation(ctx context.Context, d preparationDemand, w io.Writer)
 			}()
 
 			if resolved.NPM != nil {
-				record, err := advanceNPMCapture(withOrdinaryCaptureRuntime(workCtx, request.Runtime), &capture.Store{Dir: paths.CapturesDir()}, *resolved.NPM, resolved.Fingerprint, request.Fresh, request.AfterSeq, w, demandAdmissionGuard(workCtx, dir, request, &stateMu))
+				var record npmCaptureRecord
+				// A demanded preparation is a required build: it fails safely, naming the storage
+				// reason and next step, only when temporary capacity cannot be reserved.
+				err := admitCapture(&capture.Store{Dir: paths.CapturesDir()}, storegc.Required, storegc.UnknownSize())
+				if err == nil {
+					record, err = advanceNPMCapture(withOrdinaryCaptureRuntime(workCtx, request.Runtime), &capture.Store{Dir: paths.CapturesDir()}, *resolved.NPM, resolved.Fingerprint, request.Fresh, request.AfterSeq, w, demandAdmissionGuard(workCtx, dir, request, &stateMu))
+				}
 				if err != nil {
 					unsupportedNPM = errors.Is(err, errNPMCaptureUnsupported)
 					if workCtx.Err() == nil {
