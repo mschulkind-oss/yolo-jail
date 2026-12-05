@@ -65,6 +65,8 @@ var unanalyzedFiles = map[string]string{
 		"for an unsupported target.",
 	"internal/cli/run/proxy_other.go": "`!linux && !darwin` is the completeness arm of the " +
 		"run-pipeline PTY proxy constraint set, not a shipped target.",
+	"internal/storegc/scheduler_other.go": "`!linux && !darwin` is the completeness arm of " +
+		"the storegc scheduler platform constraint set, not a shipped target.",
 }
 
 // repoRootDir locates the checkout from this test file's compile-time path.
