@@ -1,7 +1,7 @@
 package run
 
 // keeper_test.go pins the keeper (keeper.go, keeperframe.go, keeperstate.go, keeperplan.go) and the
-// fresh launch's side of it (keeperspawn.go): docs/design/jail-lifetime-last-session-wins.md §9,
+// fresh launch's side of it (keeperspawn.go): docs/reference/jail-keeper.md (The container keeper),
 // step 3 of its §7. The keeper's life is driven in-process against a fake main process (a shell
 // that prints the boot's ready line and holds until the fake runtime's stop), since a test binary
 // must never self-exec as the keeper; the integration suite runs the real one

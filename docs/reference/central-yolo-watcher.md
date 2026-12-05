@@ -30,7 +30,7 @@ the major architectural shifts it anticipated have landed: [HD-R1](host-daemon-o
 is built (`caac84a16`, 2026-10-16), retiring `host_daemon.scope: "host"` and its singletons along
 with [OQ-HD9](host-daemon-ownership.md#OQ-HD9)'s at-launch catch-up refresh (with no
 timer); per-jail **keepers** are built for the container backends and `macos-user`
-([`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md), `2dc0617fc`,
+([`jail-keeper.md`](jail-keeper.md), `2dc0617fc`,
 2026-12-02); and `internal/logcap` bounds host-service, socat and launch-service logs at open/reuse
 (2026-10-01). Separately, the unbuilt [`automatic-store-gc.md`](../design/automatic-store-gc.md)
 design records designer decision [GC-D2](../design/automatic-store-gc.md#GC-D2) (reversible by the
@@ -53,7 +53,7 @@ and [OQ-HS3](../design/host-notch-services.md#11-decision-ledger). It also bring
 seam [`host-daemon-ownership.md`](host-daemon-ownership.md#where-version-skew-still-applies)
 calls "no free answer", and it concentrates every jail's crossings in one long-lived process.
 
-**Reads with:** [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md)
+**Reads with:** [`jail-keeper.md`](jail-keeper.md)
 (per-jail keepers keeping a jail up until its last session leaves;
 [Where this touches the last-session-wins keeper](#where-this-touches-the-last-session-wins-keeper)
 says where the two meet), [`host-daemon-ownership.md`](host-daemon-ownership.md) (HD-R1,
@@ -128,7 +128,7 @@ thaw condition, not a build item.
 
 | Duty | What a crash leaves | Where it lives |
 | :--- | :--- | :--- |
-| Container lifetime (container backends). The fresh launch spawns the jail's **keeper**, one background host process per running container jail, which starts the container. Its main process is a hold that keeps the container running until SIGTERM, and every session, the first included, enters by `exec`. The keeper ends the jail when it can take the jail's session lock exclusively (last session gone), or when the container ends. Closing a session's window ends only that session's processes | a SIGKILLed launcher leaves nothing: the keeper owns the jail. A SIGKILLed keeper leaves an **unkept** jail, whose sessions run on without host services; its last session reaps it as it quits ([JL-D30](../design/jail-lifetime-last-session-wins.md#JL-D30)), and the next launch's reaper does once no session is left | `KeeperMain` (`internal/cli/run/keeper.go`), `HoldMainArg` (`internal/entrypoint/jailmain.go`), `sessionlock.go`, `sessionhangup.go`, `reapOrphanedJails` (`lifecycle.go`); [JL-D13](../design/jail-lifetime-last-session-wins.md#JL-D13) |
+| Container lifetime (container backends). The fresh launch spawns the jail's **keeper**, one background host process per running container jail, which starts the container. Its main process is a hold that keeps the container running until SIGTERM, and every session, the first included, enters by `exec`. The keeper ends the jail when it can take the jail's session lock exclusively (last session gone), or when the container ends. Closing a session's window ends only that session's processes | a SIGKILLed launcher leaves nothing: the keeper owns the jail. A SIGKILLed keeper leaves an **unkept** jail, whose sessions run on without host services; its last session reaps it as it quits ([JL-D30](jail-keeper.md#JL-D30)), and the next launch's reaper does once no session is left | `KeeperMain` (`internal/cli/run/keeper.go`), `HoldMainArg` (`internal/entrypoint/jailmain.go`), `sessionlock.go`, `sessionhangup.go`, `reapOrphanedJails` (`lifecycle.go`); [JL-D13](jail-keeper.md#JL-D13) |
 | Attach, a session like the first: `<runtime> exec`, holding the session lock shared. An arrival at a jail whose keeper is dead is refused, naming `yolo stop`, rather than attached-and-repaired | nothing; it owns nothing | `refuseUnkeptJail` (`internal/cli/run/lifecycle.go`) |
 | Loophole host daemons, fronts, cgroup delegate, socat forwarders: started by the jail's keeper (including the three credential daemons since [HD-R1](host-daemon-ownership.md#HD-R1)) and torn down by its teardown chain (`teardownAfterExit`, which calls `stopLoopholes`; credential daemons detach so an in-flight refresh finishes) | see [Reaped at the next launch, or by `yolo prune`](#reaped-at-the-next-launch-or-by-yolo-prune) | `keeper.go`, `teardownAfterExit` (`run.go`), `stopLoopholes` (`loopholesruntime.go`) |
 | Tracking file, home skeleton and pack tree removed once the runtime says the container is **known gone** | left for a later reaper | `internal/cli/run/trackingcleanup.go` |
@@ -136,7 +136,7 @@ thaw condition, not a build item.
 | The slot runs on the proxy's goroutine, so it never delays **its own** launch. The image load of **another** launch **blocks** on that same lock; the slot was recorded at **62 s and 116 s** on the maintainer's host | — | `internal/cli/run/run.go`, `housekeeping.go` (citing `host-perf.log`) |
 | Git-pack refresh, on the critical path: fetch if never fetched, re-fetch a branch at most hourly | — | `internal/cli/run/packrefresh.go` |
 | `yolo host` services (the wire-bridge host half and doorways): children of one launch, SIGTERM then SIGKILL after 2 s, a lifeline so a dead launch's service exits within 5 s | nothing; the lifeline closes it | [`host-notch-services.md` §4.4](../design/host-notch-services.md#44-lifetime), `internal/launchservice/launchservice.go` |
-| `macos-user` host services: per-session dirs guarded by an exclusive flock, collected by the next session when free; workspace keeper built ([JL-D86](../design/jail-lifetime-last-session-wins.md#JL-D86), macOS CI verification owed) | dirs and endpoint files are collected by the next session; off Linux, SIGKILLed `Setsid` daemons have no kernel parent-death signal ([JL-D60](../design/jail-lifetime-last-session-wins.md#JL-D60)) | `internal/cli/run/servicessession.go`, `loopholesruntime.go`, `keeper_other.go` |
+| `macos-user` host services: per-session dirs guarded by an exclusive flock, collected by the next session when free; workspace keeper built ([JL-D86](jail-keeper.md#JL-D86), macOS CI verification owed) | dirs and endpoint files are collected by the next session; off Linux, SIGKILLed `Setsid` daemons have no kernel parent-death signal ([JL-D60](jail-keeper.md#JL-D60)) | `internal/cli/run/servicessession.go`, `loopholesruntime.go`, `keeper_other.go` |
 | Claude OAuth at-launch catch-up refresh ([OQ-HD9](host-daemon-ownership.md#OQ-HD9), [HD-D29](host-daemon-ownership.md#HD-D29)): refreshes the canonical login on launch with no background timer | nothing | [`host-daemon-ownership.md`](host-daemon-ownership.md#HD-R1) |
 | Host log capping (`host-service-<name>.log`, `<cname>-socat.log`, `launch-service-<service>.log`): bounded at open/reuse to 4 MiB plus one `.1` archive by copy-and-truncate | nothing; bounded at next open/reuse | `internal/logcap/logcap.go`, `loopholesruntime.go`, `network.go`, `launchservice.go` |
 
@@ -152,8 +152,8 @@ thaw condition, not a build item.
 | Duty | Who gets to it | Where it lives |
 | :--- | :--- | :--- |
 | Orphaned jails: running, owner-PID file naming a dead process, keeper's liveness lock free, and no session holding the session lock | the next launch on the machine, Apple Container's keeper-era jails included | `reapOrphanedJails` (`internal/cli/run/lifecycle.go`) |
-| **The per-jail loophole host daemons of a SIGKILLed keeper.** Spawned `Setsid`; on Linux each also gets the kernel's parent-death signal (`Pdeathsig`, SIGTERM), so they end with the keeper ([JL-D32](../design/jail-lifetime-last-session-wins.md#JL-D32)). **Still holds off Linux**, where `setChildDeathSignal` is a no-op ([JL-D60](../design/jail-lifetime-last-session-wins.md#JL-D60)): the orphan reap passes `nil` handles and kills no process | on Linux, the kernel; off Linux, **nobody** | `setChildDeathSignal` (`keeper_linux.go`, no-op in `keeper_other.go`), `loopholesruntime.go`, `reapOrphanedJails` (`lifecycle.go`) |
-| **socat forwarders of a SIGKILLed keeper**: on Linux the same parent-death signal ends them with the keeper. The keeper's next start also removes the whole forward socket dir first, so a socat left behind is unreachable from the next jail ([JL-D32](../design/jail-lifetime-last-session-wins.md#JL-D32)). **Still holds off Linux**: a leftover socat runs on until something ends it | on Linux, the kernel; off Linux, **nobody** | `startPortForwards` (`internal/cli/run/network.go`), `keeper_linux.go`, `keeper_other.go` |
+| **The per-jail loophole host daemons of a SIGKILLed keeper.** Spawned `Setsid`; on Linux each also gets the kernel's parent-death signal (`Pdeathsig`, SIGTERM), so they end with the keeper ([JL-D32](jail-keeper.md#JL-D32)). **Still holds off Linux**, where `setChildDeathSignal` is a no-op ([JL-D60](jail-keeper.md#JL-D60)): the orphan reap passes `nil` handles and kills no process | on Linux, the kernel; off Linux, **nobody** | `setChildDeathSignal` (`keeper_linux.go`, no-op in `keeper_other.go`), `loopholesruntime.go`, `reapOrphanedJails` (`lifecycle.go`) |
+| **socat forwarders of a SIGKILLed keeper**: on Linux the same parent-death signal ends them with the keeper. The keeper's next start also removes the whole forward socket dir first, so a socat left behind is unreachable from the next jail ([JL-D32](jail-keeper.md#JL-D32)). **Still holds off Linux**: a leftover socat runs on until something ends it | on Linux, the kernel; off Linux, **nobody** | `startPortForwards` (`internal/cli/run/network.go`), `keeper_linux.go`, `keeper_other.go` |
 | Owner-PID files of a launcher killed while its container also died | overwritten by the next fresh launch of that workspace; harmless in between (orphan reap walks live containers only) | `internal/cli/run/lifecycle.go`, `run.go` |
 | Embedded-pack fallback trees (`$TMPDIR/yolo-embedded-lease-*`) of a process that died without release | the next fallback's sweep or `yolo prune`, past an age floor | [`AGENTS.md`](../../AGENTS.md), `internal/packload/embeddedcache.go` |
 | Image GC roots (one-week horizon, liveness held for running images), stopped containers, shadowed home seeds, the host-render archive, superseded captures | **`yolo prune --apply` only** (until automatic store GC lands) | `internal/prune/prunecmd.go`, [`image-retention.md`](image-retention.md#gc-root-retention--age-except-under-a-running-image) |
@@ -271,7 +271,7 @@ same outcome. Where the cheaper shape reaches it, the watcher is not the reason 
   launch, owns the host services and the container and ends the jail when the session lock's last
   shared holder is gone. The container's main process is a hold, every agent runs as an exec
   session, and a closed window ends only its own session. It stays per jail and inside
-  [YW-P3](#YW-P3). The `macos-user` keeper is built too ([JL-D86](../design/jail-lifetime-last-session-wins.md#JL-D86));
+  [YW-P3](#YW-P3). The `macos-user` keeper is built too ([JL-D86](jail-keeper.md#JL-D86));
   the `yolo host` keeper waits only on `agent-event-watchers.md`'s host-side sidecars or ping box.
 
 ### Host services a launch owns
@@ -473,7 +473,7 @@ the checklist a future proposal meets. A tick (S3) needs only 2, 3 and 6, plus t
 
 ## Where this touches the last-session-wins keeper
 
-[`docs/design/jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md)
+[`docs/reference/jail-keeper.md`](jail-keeper.md)
 asked whether closing the first agent can stop taking the other sessions down, with no central
 watcher, and built the answer:
 

@@ -206,7 +206,7 @@ func (p *Plan) Release() {
 // THE RESERVATION CROSSES A PROCESS with the process that starts the service: a macos-user launch
 // plans its doorways and launch-owned services and composes their clients, and the keeper it spawns
 // starts them and holds them for every session of the workspace (internal/cli/run's keeper.go;
-// docs/design/jail-lifetime-last-session-wins.md JL-D38). The launch hands the keeper each reserved
+// docs/reference/jail-keeper.md JL-D38). The launch hands the keeper each reserved
 // socket as a descriptor (Reserved), the keeper adopts it (AdoptReserved) and puts it in the plan
 // it starts (Hold), so the service is handed the socket its clients were composed at and the
 // keeper's Running keeps it for the service's life, as a launch's own does.

@@ -1,6 +1,6 @@
 package cli
 
-// stopmacosuser_test.go pins `yolo stop` at macos-user (docs/design/jail-lifetime-last-session-wins.md
+// stopmacosuser_test.go pins `yolo stop` at macos-user (docs/reference/jail-keeper.md
 // JL-D44): the backend has no container, and the stop still has something to end, the workspace's
 // macos-user keeper and its sessions, which run.StopMacosUser ends (internal/cli/run's
 // macosuserkeeper_test.go drives that half). Here: the CLI hands a macos-user stop to it, with the

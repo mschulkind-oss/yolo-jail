@@ -16,7 +16,7 @@ package macosuser
 // releases the workspace lock before the sandbox starts, so session B could rewrite A's env file
 // between A's write and A's read and hand A's sandbox B's environment, which the credential gate
 // scoped to another program; and the first session to end removed the env file under the other
-// (docs/design/jail-lifetime-last-session-wins.md §9.9.10, row 6). No launch removed its profile
+// (docs/reference/jail-keeper.md JL-D84). No launch removed its profile
 // at all, so every launch left one behind.
 //
 // # The mechanism

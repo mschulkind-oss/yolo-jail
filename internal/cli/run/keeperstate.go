@@ -1,7 +1,7 @@
 package run
 
 // keeperstate.go is the KEEPER'S HOST STATE and every probe made of it
-// (docs/design/jail-lifetime-last-session-wins.md §4.2, §9.1, §9.5; JL-D18, JL-D28, JL-D30).
+// (docs/reference/jail-keeper.md JL-D18, JL-D28, JL-D30).
 //
 // THREE FILES PER CONTAINER NAME, all in host state no jail mounts:
 //
@@ -222,7 +222,7 @@ type keeperRecord struct {
 	// arrival prints them (noteServicesDown).
 	Down []keeperServiceDown `json:"down,omitempty"`
 
-	// THE ROSTER'S HALF (docs/design/jail-lifetime-last-session-wins.md §9.9.4, JL-D38, JL-D45). At
+	// THE ROSTER'S HALF (docs/reference/jail-keeper.md JL-D38, JL-D45). At
 	// macos-user the start record IS the roster: what the keeper of a key started and where, so a
 	// joining launch composes against it and starts nothing of its own. Every field below is empty in
 	// a container jail's record. Contract is the roster's format version (keeperRosterContract): a
@@ -595,7 +595,7 @@ func keeperDraining(cname string) bool {
 	return false
 }
 
-// A KEY (docs/design/jail-lifetime-last-session-wins.md §1.1, JL-D37) is what one keeper holds:
+// A KEY (docs/reference/jail-keeper.md JL-D37) is what one keeper holds:
 // a container jail's name at a container backend, and the workspace's container name with the
 // notch appended at macos-user, so one workspace can have a jail, a macos-user key and a guest
 // key at once, each with its own liveness lock, session lock, arrival lock, log and record. A

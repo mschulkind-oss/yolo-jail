@@ -97,7 +97,7 @@ func TestAHoldThatASigtermEndedExitsWithItsStatus(t *testing.T) {
 }
 
 // TestTheHoldOutlivesItsFirstSession: since the keeper (step 3 of
-// docs/design/jail-lifetime-last-session-wins.md §7), nothing a session does ends the hold. A first
+// docs/reference/jail-keeper.md), nothing a session does ends the hold. A first
 // session registered and gone leaves it holding, and only a SIGTERM ends it. Until then the hold
 // followed its first session out, which is what ended every other session with the first. Drives
 // holdJail itself, so a hold that follows its first session again fails here.

@@ -1,7 +1,7 @@
 package run
 
 // keeperbounded_test.go pins `yolo stop`'s BOUNDED default wait and its --force escalation
-// (docs/design/jail-lifetime-last-session-wins.md JL-D34):
+// (docs/reference/jail-keeper.md JL-D34):
 //
 //   - the default wait is BOUNDED by keeperTeardownWait: a keeper that outlasts it is left running,
 //     its facts and the `yolo stop --force` remedy are printed, and the stop returns non-zero rather

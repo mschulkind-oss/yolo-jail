@@ -316,8 +316,8 @@ func (o *Options) stopJail(cname, rt, reason string) ExecResult {
 //
 // A DEAD OWNER IS NOT ENOUGH: the jail must also have no session in it. A first launcher
 // SIGKILLed while another terminal was attached leaves that terminal's session running in the
-// jail, and stopping the jail would end it (docs/design/jail-lifetime-last-session-wins.md
-// §2.3, item 4). So the reaper takes the jail's session lock exclusively (sessionlock.go),
+// jail, and stopping the jail would end it (docs/reference/jail-keeper.md
+// JL-D7). So the reaper takes the jail's session lock exclusively (sessionlock.go),
 // which succeeds only while no session holds it, and HOLDS it across the stop and the
 // host-services cleanup (JL-D7): an arrival meanwhile cannot count itself into a jail being
 // stopped, and waits instead (takeSessionLock). A lock it cannot take, or cannot open, is a

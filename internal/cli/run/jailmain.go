@@ -2,7 +2,7 @@ package run
 
 // jailmain.go is the launcher's half of a container jail whose MAIN PROCESS is a hold and
 // whose every session enters by exec (entrypoint/jailmain.go is the jail's half;
-// docs/design/jail-lifetime-last-session-wins.md §4.1, step 2 of its §7).
+// docs/reference/jail-keeper.md JL-D1).
 //
 // A fresh launch used to run `<rt> run -it … yolo-entrypoint '<the first session's command>'`
 // under the TTY proxy, so the first session was the container's pid 1 and its runtime client

@@ -2,7 +2,7 @@ package run
 
 // keeperconfirm_test.go pins what a keeper reads as its jail's end, and as its own right to the jail's
 // name: the runtime client it started the container with ending is not the container ending
-// (docs/design/jail-lifetime-last-session-wins.md §9.5 item 3: "It confirms with the same probe";
+// (docs/reference/jail-keeper.md JL-D64:
 // JL-P3: "could not ask" is never "gone"), a stop that did not take leaves the jail unkept, and a
 // probe's instant on the liveness lock is not another keeper.
 

@@ -38,7 +38,7 @@ package integration
 // nix's fetcher cache there (homenix_test.go has the measurement, and CI run 38924394239 the
 // failure), so the same cleanup interrupts those too.
 //
-// THE THIRD IS THE JAIL'S KEEPER (docs/design/jail-lifetime-last-session-wins.md §9). A fresh
+// THE THIRD IS THE JAIL'S KEEPER (docs/reference/jail-keeper.md, The container keeper). A fresh
 // launch spawns it detached, and it ends the jail once the last session is gone. A session that
 // quits waits for that teardown, but one this suite kills (a background run's cancel, at its
 // cleanup) does not, and the keeper then tears the jail down after the test: its config capture

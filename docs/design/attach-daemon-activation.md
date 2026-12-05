@@ -23,7 +23,7 @@ summary: "Add profile-served daemons to a running jail through its existing supe
 
 **Needs your ruling:** None. ([AD-D7](#AD-D7) is settled as a designer decision that the owner may overturn.)
 
-**Reads with:** [providers](../reference/providers.md#the-credential-gate) (selection and credential scope), [wire bridge](../reference/wire-bridge.md) (route ownership), [per-session profiles](../reference/per-session-profiles.md) (built entry snapshots and per-session rendered config homes), [jail lifetime](jail-lifetime-last-session-wins.md) (sessions and keeper), [attach guardrails](../reference/attach-skew.md) (older contracts).
+**Reads with:** [providers](../reference/providers.md#the-credential-gate) (selection and credential scope), [wire bridge](../reference/wire-bridge.md) (route ownership), [per-session profiles](../reference/per-session-profiles.md) (built entry snapshots and per-session rendered config homes), [jail lifetime](../reference/jail-keeper.md) (sessions and keeper), [attach guardrails](../reference/attach-skew.md) (older contracts).
 
 ---
 
@@ -68,7 +68,7 @@ For the motivating AWS case **on a container backend admitting AWS**, the select
 
 ### Terms used below
 
-- **Session** follows [jail lifetime's definition](jail-lifetime-last-session-wins.md#11-terms): one yolo invocation and the command tree it runs, not the container or a daemon.
+- **Session** follows [jail lifetime's definition](../reference/jail-keeper.md#terms): one yolo invocation and the command tree it runs, not the container or a daemon.
 - **Profile-served daemon** follows the selection behavior in [the credential gate](../reference/providers.md#oq-cn7); the structural classification above was coined in the pack loader. It is not every pack service or every daemon of a selected pack.
 - **Scoped caller token** follows [the credential gate](../reference/providers.md#the-credential-gate): the daemon's authentication secret exported only to selecting agents, not a cloud credential or a new grant.
 - **Served address** follows [the address contract](../plans/notch-convergence.md#24-the-addresses-those-secrets-protect-are-composed-not-literal): the loopback host and port actually used for this jail, not necessarily the manifest's declared port.
@@ -193,7 +193,7 @@ Support below is the **proposed target**, not a runtime result.
 | `seatbelt-self` / `seatbelt-yolo-account` (`macos-user`) | No container attach. Confined guest supervision is per invocation, but the workspace keeper owns host services and doorways, including AWS, until the last session leaves; joining starts nothing outside the sandbox. A missing roster doorway still refuses, or joins without it under `YOLO_ALLOW_ATTACH_SKEW=1`. Finish sibling sessions, then launch fresh for that doorway. This container-only design cannot add it or reuse another invocation's Seatbelt supervisor |
 | `yolo host` | Not a jail backend or a container attach. Retain its per-invocation doorway/service lifecycle; this design adds no shared daemon manager there |
 
-The native keeper is [built, with Mac verification still owed](jail-lifetime-last-session-wins.md#7-what-i-would-build-in-order). Its missing-doorway constraint is established by the source above, not merely an unmeasured support claim. Native activation is outside this proposal; neither refusal nor the skew hatch starts the missing doorway or ends siblings automatically.
+The native keeper is [built, with Mac verification still owed](../reference/jail-keeper.md#unverified-and-unbuilt). Its missing-doorway constraint is established by the source above, not merely an unmeasured support claim. Native activation is outside this proposal; neither refusal nor the skew hatch starts the missing doorway or ends siblings automatically.
 
 New launches advertise a versioned contract tag covering the eligible set, add/status protocol, checked publication and entry snapshots. The running jail must advertise it **and** answer the control handshake for its own instance. No capability inferred from a host version, PID file or unreadable inspect result.
 

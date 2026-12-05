@@ -1,7 +1,7 @@
 package run
 
 // armstack.go is this process's LAUNCH ARMS, innermost last, and the one signal handler that
-// routes a signal to them (docs/design/jail-lifetime-last-session-wins.md JL-D75).
+// routes a signal to them (docs/reference/jail-keeper.md JL-D75).
 //
 // A launch can run inside another launch's window, in this process: an auto-capture's and a fork
 // build's capture jails are whole launches the outer launch runs through this same pipeline

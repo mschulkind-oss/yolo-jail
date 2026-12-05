@@ -1,7 +1,7 @@
 package run
 
 // launchguard_test.go pins a fresh launch interrupted before its keeper exists
-// (docs/design/jail-lifetime-last-session-wins.md JL-D75): a Ctrl-C while the image builds, a
+// (docs/reference/jail-keeper.md JL-D75): a Ctrl-C while the image builds, a
 // prompt waits or the launch lock is awaited must leave nothing behind that no container holds.
 // The launch's pack tree is the one a nested jail showed left (3 of them, under
 // AGENTS_DIR/<cname>/pack-trees): no signal arm was installed before the keeper's spawn, so the

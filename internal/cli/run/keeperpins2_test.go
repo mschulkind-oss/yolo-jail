@@ -4,7 +4,7 @@ package run
 // deleted with the unit gate green: the scope move (JL-D61), a quit's print of what the keeper
 // recorded (JL-D19), the unkept reap's stop of the dead keeper's scope (JL-D32), the arrival's word
 // on what it waits for (JL-D12) and the lifeline path's release of the launch lock (JL-D31)
-// (docs/design/jail-lifetime-last-session-wins.md).
+// (docs/reference/jail-keeper.md).
 
 import (
 	"bytes"

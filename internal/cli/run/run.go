@@ -555,7 +555,7 @@ func Run(opts Options) (rc int) {
 	}
 
 	// THE ARRIVAL AT A macos-user KEY (keeperspawn.go's arriveMacosUser; docs/design/
-	// jail-lifetime-last-session-wins.md JL-D44), before the channel composes, because a launch that
+	// docs/reference/jail-keeper.md JL-D44), before the channel composes, because a launch that
 	// joins the workspace's keeper composes against its roster: the keeper's caller tokens, its
 	// doorways' addresses and its launch-owned services, so every session of the workspace points
 	// its agents at the one set. An unkept key refuses here, before anything is asked or started.
@@ -1009,7 +1009,7 @@ func Run(opts Options) (rc int) {
 						openAIAuthBrokerName+paths.ServiceEndpointExt))
 			}
 		} else if m := o.macosUserKey; m != nil && (m.joined != nil || o.macosUserKeeps(rt, cfg, doorways)) {
-			// THE WORKSPACE'S KEEPER HOLDS THEM (docs/design/jail-lifetime-last-session-wins.md §9.9;
+			// THE WORKSPACE'S KEEPER HOLDS THEM (docs/reference/jail-keeper.md;
 			// keeperspawn.go): every host service, doorway and launch-owned service this launch would
 			// start outside the sandbox, for every macos-user session of the workspace. A fresh launch
 			// discloses them and spawns it; a joining one names the keeper it joined and starts
@@ -1921,7 +1921,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// protect until here. Before the orphan sweep, so a reaped orphan of THIS workspace leaves
 	// its host-services dir to this relaunch (stopLoopholes' guard).
 	// THE ARRIVAL, which may have to wait for the previous jail's keeper and then decide again
-	// (docs/design/jail-lifetime-last-session-wins.md JL-D28, JL-D12): a keeper still ending this
+	// (docs/reference/jail-keeper.md JL-D28, JL-D12): a keeper still ending this
 	// workspace's jail is waited for with the launch lock RELEASED, since its teardown's guards take
 	// that lock non-blocking and would otherwise back off and leak what they clean, and the
 	// decision is then made again from the top, because another launch may have started a jail
@@ -2831,7 +2831,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// Tracking + window title. The tracking file is removed again by forgetGoneContainer, at the
 	// keeper's end, once the container is known gone. The OWNER-PID FILE is the keeper's to write,
 	// not this launch's: it names the jail's owner, and that is the keeper, for the jail's whole
-	// life (docs/design/jail-lifetime-last-session-wins.md JL-D18). Both records are written under
+	// life (docs/reference/jail-keeper.md JL-D18). Both records are written under
 	// the launch guard's hold, so a signal from here to the keeper's spawn takes both back too.
 	//
 	// THE PACK TREE CHANGES HANDS here: from now on the container holds it and the keeper owns it,

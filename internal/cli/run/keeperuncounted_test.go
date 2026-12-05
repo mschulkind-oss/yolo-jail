@@ -1,7 +1,7 @@
 package run
 
 // keeperuncounted_test.go pins what a keeper does for a first session its launch could not count
-// (docs/design/jail-lifetime-last-session-wins.md JL-P3: "could not count" is never zero; JL-D3).
+// (docs/reference/jail-keeper.md JL-P3: "could not count" is never zero; JL-D3).
 
 import (
 	"go/ast"

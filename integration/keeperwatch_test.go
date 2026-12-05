@@ -1,7 +1,7 @@
 package integration
 
 // keeperwatch_test.go is the end-to-end pin on the keeper's record of a host service that goes down
-// while its jail is up (docs/design/jail-lifetime-last-session-wins.md JL-D19, JL-D71): a host
+// while its jail is up (docs/reference/jail-keeper.md JL-D19, JL-D71): a host
 // daemon's supervisor restarts it, bounded (docs/reference/host-daemon-ownership.md HD-D25), and a death
 // that stands is said to the session that was in when the service went, at its quit, and to the
 // next arrival, as it enters. The unit tier drives a keeper in-process against a fake runtime
@@ -52,7 +52,7 @@ func TestAHostServiceThatGoesDownIsToldToItsSessionsAndTheNextArrival(t *testing
 	requireJail(t)
 	if goruntime.GOOS != "linux" {
 		t.Skip("has run only on Linux: the keeper's record of a host service that goes down is " +
-			"unmeasured on either Mac backend (docs/design/jail-lifetime-last-session-wins.md JL-D71)")
+			"unmeasured on either Mac backend (docs/reference/jail-keeper.md JL-D71)")
 	}
 	socat, err := exec.LookPath("socat")
 	if err != nil {

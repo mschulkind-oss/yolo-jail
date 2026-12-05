@@ -1,7 +1,7 @@
 package run
 
 // keeperwatch.go is the KEEPER'S RECORD OF A SERVICE THAT GOES DOWN
-// (docs/design/jail-lifetime-last-session-wins.md JL-D19, JL-D71): the half of JL-D19 the keeper's
+// (docs/reference/jail-keeper.md JL-D19, JL-D71): the half of JL-D19 the keeper's
 // first build left out, which the design words as "each session's quit prints what the keeper
 // recorded while that session was in, and an arrival prints any service the keeper recorded as
 // down".

@@ -1,7 +1,7 @@
 package integration
 
 // stopreason_test.go is the end-to-end pin on §2.3 item 3 of
-// docs/design/jail-lifetime-last-session-wins.md (JL-D53): a session attached to a jail that
+// docs/reference/jail-keeper.md (JL-D53): a session attached to a jail that
 // ends under it prints why. The unit tier pins each writer's record and the attach's reading of
 // it against a faked runtime (internal/cli/run/stopreason_test.go); only a real jail proves the
 // status a jail's end gives an exec, that the runtime says the jail is gone by the time the

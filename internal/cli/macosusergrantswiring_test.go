@@ -1,7 +1,7 @@
 package cli
 
 // macosusergrantswiring_test.go pins the production wiring of the grant skip
-// (docs/design/jail-lifetime-last-session-wins.md §9.9.5, JL-D88): the macos-user front door hands its
+// (docs/reference/jail-keeper.md JL-D88): the macos-user front door hands its
 // backend the arm's SkipGrant and Staged, which carry Run's macosUserGrants, so a joining session's
 // stage skips the keeper's endpoint files another session granted and records what its own stage
 // granted. Run's half is driven in internal/cli/run (TestAJoiningMacosUserSessionSkipsTheGrantsTheFirstMade),

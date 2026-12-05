@@ -305,8 +305,8 @@ A known peer:
 No lock file in `.yolo` and no new hatch. The liveness facts are kernel flocks that die with their holder, so a crashed
 jail leaves nothing stale; a file in `.yolo` is jail-writable and cannot be flocked reliably across the Apple Container
 VM boundary. A jail whose keeper died is caught by the runtime query (`refuseUnkeptJail`,
-[JL-D13](jail-lifetime-last-session-wins.md#JL-D13)). The rule extends
-[JL-D28](jail-lifetime-last-session-wins.md#JL-D28), one keeper per name, to one container class per workspace.
+[JL-D13](../reference/jail-keeper.md#JL-D13)). The rule extends
+[JL-D28](../reference/jail-keeper.md#JL-D28), one keeper per name, to one container class per workspace.
 
 **Race.** Launch X passes under the project lock and starts its keeper before releasing it; launch Y then sees X's
 keeper flock. That ordering is an inference; the builder pins it with a test.
@@ -492,7 +492,7 @@ The owner's bonus needs nothing from the core except that a link's target is a v
 | [SUP-D36](named-setups-plan.md#SUP-D36) | Agent | **Extended** to every fresh launch ([§7.2](#72-where-it-runs)) |
 | [MMP-D5](macos-user-model-plan.md#MMP-D5), [OQ-BH12](../reference/jail-home.md#oq-bh12) | Agent | **Kept**; "the home" now means the slice |
 | [MMP-D32](macos-user-model-plan.md#MMP-D32) | Agent | **Narrowed** to the legacy home a guest can still meet |
-| [JL-D28](jail-lifetime-last-session-wins.md#JL-D28) | Agent | **Extended** to one container class per workspace |
+| [JL-D28](../reference/jail-keeper.md#JL-D28) | Agent | **Extended** to one container class per workspace |
 
 Prose that calls `.yolo/home` or a per-setup home THE per-workspace state, and the guide lines saying installs and logins
 are kept with the project, are rewritten when the design lands (`jail-home.md`, `storage-and-config.md`,

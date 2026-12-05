@@ -425,7 +425,7 @@ func stopJailEndedHolding(stdout, stderr io.Writer, ws, cname, rt string,
 		return 1, false
 	}
 	if rt == "macos-user" {
-		// NO CONTAINER, AND STILL SOMETHING TO STOP (docs/design/jail-lifetime-last-session-wins.md
+		// NO CONTAINER, AND STILL SOMETHING TO STOP (docs/reference/jail-keeper.md
 		// JL-D44): the workspace's macos-user keeper and every session of it, the remedy a refused
 		// arrival at an unkept key names. It signals them, streams the keeper's teardown, and removes
 		// what a dead keeper left. --force is a container-backend flag: this path already signals its
@@ -539,7 +539,7 @@ func stopJailEndedHolding(stdout, stderr io.Writer, ws, cname, rt string,
 			}
 		}
 	}
-	// THE TEARDOWN, before the stop returns (docs/design/jail-lifetime-last-session-wins.md JL-D25):
+	// THE TEARDOWN, before the stop returns (docs/reference/jail-keeper.md JL-D25):
 	// the jail's keeper runs it and this streams it, and a jail whose keeper died gets it from here
 	// (JL-D30). Returning at the runtime's stop would let the next launch, or a `yolo config diff`,
 	// meet a teardown still running.

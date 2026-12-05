@@ -53,7 +53,7 @@ import (
 //     36319436117, f937d0fd) measured it GONE: both sessions published into ONE per-workspace
 //     host-services dir, the second session's front replaced the first's endpoint file, and the
 //     shorter session's teardown removed the dir under the survivor. Since the keeper
-//     (docs/design/jail-lifetime-last-session-wins.md §9.9) the workspace's macos-user host
+//     (docs/reference/jail-keeper.md, The keeper at macos-user and yolo host) the workspace's macos-user host
 //     services are ONE KEEPER'S, for every session of the workspace: so the survivor's endpoint
 //     must still answer, the keeper's front, which ends with the last session.
 //   - KEEPER: ASSERTED too (hd10KeeperFailure). One launch spawned the keeper and said so, the
@@ -65,7 +65,7 @@ import (
 //     ASSERTED too (hd10SessionFileFailure). Until each session named its files by a session id
 //     of its own (internal/macosuser/sessionfiles.go) both read <cname>.env, and the shorter
 //     session's teardown removed it under the survivor
-//     (docs/design/jail-lifetime-last-session-wins.md §9.9.10, row 6).
+//     (docs/reference/jail-keeper.md JL-D84).
 //
 // # What is red, besides the assertions above
 //
@@ -286,7 +286,7 @@ func hd10KeeperFailure(outA, outB string, fa, fb map[string]string) string {
 	if roles != "spawned+joined" && roles != "joined+spawned" {
 		return "HD10: the two launches did not share one keeper (A " + hd10KeeperRole(outA) + ", B " +
 			hd10KeeperRole(outB) + "): one must spawn the workspace's macos-user keeper and the other join it " +
-			"(docs/design/jail-lifetime-last-session-wins.md JL-D41)"
+			"(docs/reference/jail-keeper.md JL-D41)"
 	}
 	a, b := fa["A_DURING_VAR"], fb["B_DURING_VAR"]
 	if a == "" || a == "UNSET" || a != b {
@@ -343,7 +343,7 @@ func hd10SurvivorFailure(fa map[string]string) string {
 		" endpoint was " + verdict + ". One macos-user session's exit must never remove or " +
 		"invalidate an endpoint another live session of the same workspace uses: the workspace's " +
 		"keeper holds them until its last session leaves " +
-		"(docs/design/jail-lifetime-last-session-wins.md §9.9; docs/reference/host-daemon-ownership.md#why-its-this-way)"
+		"(docs/reference/jail-keeper.md; docs/reference/host-daemon-ownership.md#why-its-this-way)"
 }
 
 // hd10Broker is the host-scoped loophole whose spawn this measures.
@@ -473,7 +473,7 @@ func hd10SpawnFailure(verdict string) string {
 	}
 	return "HD10: the pair's brokers were " + verdict + ". Under HD-R1 every host daemon is its " +
 		"jail's, and on macos-user the jail of a workspace's sessions is its keeper " +
-		"(docs/design/jail-lifetime-last-session-wins.md §9.9), so the pair runs one " + hd10Broker
+		"(docs/reference/jail-keeper.md, The keeper at macos-user and yolo host), so the pair runs one " + hd10Broker
 }
 
 // hd10StragglerVerdict names whether the pair's brokers were gone by the bound.
@@ -591,7 +591,7 @@ func hd10SpawnVerdict(distinct []int, maxAtOnce int) string {
 			"sample, so its spawn failed or was skipped; read the WARNINGS line"
 	case len(distinct) == 1:
 		return "ONE BROKER — exactly one jail broker was ever seen, the workspace's keeper's, which " +
-			"both sessions share (docs/design/jail-lifetime-last-session-wins.md §9.9)"
+			"both sessions share (docs/reference/jail-keeper.md, The keeper at macos-user and yolo host)"
 	case maxAtOnce >= 2:
 		return fmt.Sprintf("TWO AT ONCE — %d jail brokers were alive together: the second session "+
 			"did not join the first's keeper and started host services of its own", maxAtOnce)

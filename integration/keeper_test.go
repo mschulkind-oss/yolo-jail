@@ -1,6 +1,6 @@
 package integration
 
-// keeper_test.go is the end-to-end pin on step 3 of docs/design/jail-lifetime-last-session-wins.md:
+// keeper_test.go is the end-to-end pin on docs/reference/jail-keeper.md:
 // a container jail's KEEPER owns its host services and its life, so the first terminal gets its
 // prompt back when its own agent quits, the jail lives while any session does, and a killed keeper
 // leaves its sessions running while an arrival is refused (OQ-JL7, JL-D13), the last session then

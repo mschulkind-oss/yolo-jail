@@ -1,7 +1,7 @@
 package entrypoint
 
 // jailmain.go makes a container jail's MAIN PROCESS a hold, and every session an exec
-// (docs/design/jail-lifetime-last-session-wins.md §4.1 and JL-D1; step 2 of its §7).
+// (docs/reference/jail-keeper.md JL-D1).
 //
 // # The shape
 //
@@ -21,7 +21,7 @@ package entrypoint
 // And nothing else. Until the design's keeper existed (its step 3) the hold also ended when the
 // first session's process did, so a jail lived with the terminal that launched it; now the
 // host-side session count decides, and the jail's keeper stops the jail when its last session is
-// gone (docs/design/jail-lifetime-last-session-wins.md §9.5), so no session is special here.
+// gone (docs/reference/jail-keeper.md, How it ends itself), so no session is special here.
 //
 // # Provisioning, once per container, on the first session's terminal
 //

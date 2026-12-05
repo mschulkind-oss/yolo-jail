@@ -1,7 +1,7 @@
 package run
 
 // keeperpins_test.go pins the keeper's call sites that no behavioral unit test reaches
-// (docs/design/jail-lifetime-last-session-wins.md step 3): each fails when its call is deleted.
+// (docs/reference/jail-keeper.md): each fails when its call is deleted.
 
 import (
 	"go/ast"

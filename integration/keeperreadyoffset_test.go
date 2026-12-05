@@ -2,7 +2,7 @@ package integration
 
 // keeperreadyoffset_test.go is the end-to-end pin on the boundary between what a fresh launch's
 // relay prints of its keeper and what its first session's quit replays from the keeper's log
-// (docs/design/jail-lifetime-last-session-wins.md JL-D78). The relay stops at the keeper's ready
+// (docs/reference/jail-keeper.md JL-D78). The relay stops at the keeper's ready
 // frame, and the quit replays the log from an offset the launch used to take by a stat once its
 // relay was done: a host service that died between the two was in neither, so the first terminal
 // was never told. The keeper's ready frame now carries that offset. The unit tier lands the death
@@ -37,7 +37,7 @@ func TestADeathInTheReadyWindowIsToldOnceAtTheFirstSessionsQuit(t *testing.T) {
 	requireJail(t)
 	if goruntime.GOOS != "linux" {
 		t.Skip("has run only on Linux: the keeper's record of a host service that goes down is " +
-			"unmeasured on either Mac backend (docs/design/jail-lifetime-last-session-wins.md JL-D71)")
+			"unmeasured on either Mac backend (docs/reference/jail-keeper.md JL-D71)")
 	}
 	socat, err := exec.LookPath("socat")
 	if err != nil {

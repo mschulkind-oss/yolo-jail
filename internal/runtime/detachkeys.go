@@ -1,7 +1,7 @@
 package runtime
 
 // detachkeys.go turns off the runtime's DETACH SEQUENCE on every client yolo attaches to a jail
-// (docs/design/jail-lifetime-last-session-wins.md §2.3 item 2, JL-D27).
+// (docs/reference/jail-keeper.md JL-D27).
 //
 // podman's `run -it` and `exec -it` clients watch the keys typed at them for a sequence that
 // detaches the client from what it started, `ctrl-p,ctrl-q` unless a host's containers.conf

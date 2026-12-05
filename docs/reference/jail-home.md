@@ -1554,7 +1554,7 @@ left (a) or (b) as the real choice.
 approval, the per-workspace launch `flock`, removal of a stale stopped container, image
 autoload, `prepareWsState`, `prepareHostFiles`, the selected packs' shared-dir sources and a
 new home skeleton (podman), the durable dir (every jail backend), and argv assembly. The launch then spawns the jail's **keeper**
-(the term is [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md)'s):
+(the term is [`jail-keeper.md`](jail-keeper.md)'s):
 one background host process per running container jail, `yolo internal daemon jail-keeper`,
 handed a `0600` plan file, the launch lock, a progress pipe and a lifeline. The keeper starts
 what the launch disclosed, in order: the port forwards, the host services and their launch
@@ -1585,7 +1585,7 @@ arrival as it enters, naming how the service ended, its log, and `yolo stop` the
 what starts it again. A machine-wide daemon an older yolo left running is not this keeper's and
 is not watched, and a daemonizing
 wrapper's clean exit that leaves its service reachable is not recorded
-([JL-D71](../design/jail-lifetime-last-session-wins.md#JL-D71)).
+([JL-D71](jail-keeper.md#JL-D71)).
 
 **Reuse and attach.** An `exec` into the running container: no `prepareWsState`, no new
 skeleton, no provisioning of its own, no mount changes. The entrypoint still re-runs its whole

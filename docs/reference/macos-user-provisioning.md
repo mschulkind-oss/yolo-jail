@@ -301,7 +301,7 @@ and prints the literal `<session>`. *Implementation decision, taken under the ma
 2026-10-04 delegation ("make them and build it … adjust later"); reversible*: the id, the
 record's place, the sweep of every record its macOS user's launches left, and the teardown order
 are ledgered as
-[JL-D84](../design/jail-lifetime-last-session-wins.md#JL-D84).
+[JL-D84](jail-keeper.md#JL-D84).
 
 `HOME`, `USER`, `SHELL`, `PATH`, `MISE_DATA_DIR` and `YOLO_DARWIN_LOGIN_PATH` are the **protected
 set** — `macosuser.ProtectedSandboxEnvNames`, the identity quartet plus the store that travels

@@ -162,7 +162,7 @@ func (l *workspaceLock) ride(launch *workspaceLock) {
 
 // handOff ends this process's hold on the lock WITHOUT releasing the lock: a child it spawned holds a
 // duplicate of the descriptor, and the lock is that child's from here (a fresh launch's keeper,
-// docs/design/jail-lifetime-last-session-wins.md JL-D31). Close would unlock every duplicate, the
+// docs/reference/jail-keeper.md JL-D31). Close would unlock every duplicate, the
 // child's included, which is exactly what must not happen. Idempotent with Close.
 func (l *workspaceLock) handOff() {
 	if l == nil {

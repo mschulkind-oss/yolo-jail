@@ -1,7 +1,7 @@
 package entrypoint
 
 // sessionhangup_test.go pins the jail's half of a session's hangup (sessionhangup.go;
-// docs/design/jail-lifetime-last-session-wins.md JL-D4, JL-D51): what a record holds, which
+// docs/reference/jail-keeper.md JL-D4, JL-D51): what a record holds, which
 // processes a hangup reaches and what it sends them, that a pid handed on to another process is
 // left alone, and that Main takes the hangup form before any boot and records a session first.
 

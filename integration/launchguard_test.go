@@ -1,7 +1,7 @@
 package integration
 
 // launchguard_test.go is the end-to-end pin on a fresh launch interrupted before its keeper exists
-// (docs/design/jail-lifetime-last-session-wins.md JL-D75): a SIGINT while the image builds ends the
+// (docs/reference/jail-keeper.md JL-D75): a SIGINT while the image builds ends the
 // launch through its launch guard, which removes the pack tree it staged. Before the guard nothing
 // caught a signal there, so the process died by the default action, ran no cleanup, and left the
 // tree under AGENTS_DIR/<cname>/pack-trees, used by no container (a nested jail showed three). The

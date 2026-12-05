@@ -3,7 +3,7 @@
 package integration
 
 // detachkeys_linux_test.go is the end-to-end pin on JL-D27
-// (docs/design/jail-lifetime-last-session-wins.md §2.3 item 2): podman's detach sequence,
+// (docs/reference/jail-keeper.md JL-D27, JL-D54): podman's detach sequence,
 // `ctrl-p` then `ctrl-q`, typed in a session must reach the session's process instead of
 // detaching the session's client and leaving that process running in the jail with no
 // terminal. The unit tier pins that every run and exec argv carries `--detach-keys=`

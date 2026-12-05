@@ -2,7 +2,7 @@ package run
 
 // keeperreadywindow_test.go pins a fresh launch interrupted between its keeper's "ready" and the
 // moment its signal arm is retargeted to the first session's own teardown
-// (docs/design/jail-lifetime-last-session-wins.md JL-D58, JL-D74). The arm still runs the
+// (docs/reference/jail-keeper.md JL-D58, JL-D74). The arm still runs the
 // pre-ready teardown there, which closes the lifeline, but the keeper stops reading the lifeline at
 // ready: from then on the jail ends when its last session's count goes. The first session's count
 // was this launch's own, held until the process exited, so the teardown used to wait out its whole

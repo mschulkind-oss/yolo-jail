@@ -418,6 +418,7 @@ Five rules ([design §3](docs/design/security-audit-and-operating-principles.md#
 | Named setups: fields, built-ins, selection, security ceiling, retired spellings, unified `yolo ps` and `yolo stores` | [`named-setups.md`](docs/reference/named-setups.md) |
 | Every config key and pack contribution kind, per setup (backend × host OS) | [`settings-per-setup.md`](userguide/reference/settings-per-setup.md) |
 | Mounts, overlays, home layout | [`jail-home.md`](docs/reference/jail-home.md) |
+| Shared jail lifetime, sessions, the keeper (`jail-keeper`) | [`jail-keeper.md`](docs/reference/jail-keeper.md) |
 | Workspace-selected Git skills, authority and delivery | [`workspace-git-skills/README.md`](docs/reference/workspace-git-skills/README.md) |
 | Agent-scoped model menus and client/shared boundaries | [`claude-exact-model-menu.md`](docs/reference/claude-exact-model-menu.md) |
 | Config approval explanation and raw inspection | [`config-approval-presentation.md`](docs/reference/config-approval-presentation.md) |

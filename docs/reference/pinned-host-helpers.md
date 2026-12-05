@@ -51,8 +51,8 @@ not argued.
 
 **Reads with:** [`host-service-startup-diagnostics.md`](host-service-startup-diagnostics.md) (the
 start line among the other startup records),
-[`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md) (the keeper and
-[JL-D5](../design/jail-lifetime-last-session-wins.md#JL-D5), whose Linux inode rule this
+[`jail-keeper.md`](jail-keeper.md) (the keeper and
+[JL-D5](jail-keeper.md#JL-D5), whose Linux inode rule this
 generalizes), [`host-daemon-ownership.md`](host-daemon-ownership.md) (the restart policy,
 [HD-D25](host-daemon-ownership.md#HD-D25) and
 [HD-D28](host-daemon-ownership.md#HD-D28)),
@@ -139,7 +139,7 @@ the same property.
 - macos-user's per-session guest `yolo`, staged from the pin rather than from `os.Executable()`.
 
 **The keeper receives the pin through its plan.** Off Linux the keeper execs that path for each
-self-exec. On Linux the keeper keeps [JL-D5](../design/jail-lifetime-last-session-wins.md#JL-D5)'s
+self-exec. On Linux the keeper keeps [JL-D5](jail-keeper.md#JL-D5)'s
 `/proc/self/exe`, which, because the keeper was itself spawned from the pin, names the pin's inode:
 the same build, and still runnable if the file were deleted.
 

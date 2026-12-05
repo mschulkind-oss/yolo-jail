@@ -67,8 +67,8 @@ func TestAMacosUserLaunchReportsItsTimingAfterItsTeardown(t *testing.T) {
 		t.Fatalf("no timing report for a --timing macos-user launch:\n%s", out)
 	}
 	table := out[header:]
-	// THE HOST SERVICES ARE THE WORKSPACE'S KEEPER'S (docs/design/jail-lifetime-last-session-wins.md
-	// §9.9): this launch's report has the keeper's start and, as the last session, the teardown it
+	// THE HOST SERVICES ARE THE WORKSPACE'S KEEPER'S (docs/reference/jail-keeper.md
+	// The keeper at macos-user and yolo host): this launch's report has the keeper's start and, as the last session, the teardown it
 	// streamed; the keeper's own spans are in the same host perf log, recorded by the keeper.
 	for _, row := range []string{"launch.refresh_jail_briefings", "launch.build_home_overlay", "launch.build_ctx_tree",
 		"launch.start_keeper", "launch.macos_user", "session.keeper_teardown"} {

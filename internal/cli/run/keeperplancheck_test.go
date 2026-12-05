@@ -2,7 +2,7 @@ package run
 
 // keeperplancheck_test.go pins the keeper's plan check (checkPlan) against the pack tree the launch
 // staged: the keeper resolves its packs from that tree, in its own process, and runs exactly the
-// host services the launch disclosed (docs/design/jail-lifetime-last-session-wins.md JL-D20,
+// host services the launch disclosed (docs/reference/jail-keeper.md JL-D20,
 // JL-D35).
 
 import (

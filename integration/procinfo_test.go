@@ -5,7 +5,7 @@ package integration
 // (procinfo_linux_test.go) and from ps on darwin (procinfo_darwin_test.go).
 //
 // THE SPLIT IS FOR THE MAC JOBS, where a keeper's lifecycle is to be run next
-// (docs/design/jail-lifetime-last-session-wins.md §7 step 4). Every reader here used to open /proc,
+// (docs/reference/jail-keeper.md, Unverified and unbuilt). Every reader here used to open /proc,
 // which a Mac does not have, and on darwin each failed in the direction that hides it:
 // processGone read the missing /proc/<pid>/stat as "the process is gone", so a wait for a live
 // process to end returned at once, and keeperPID read an empty command line, so it never found a

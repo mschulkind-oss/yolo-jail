@@ -1,7 +1,7 @@
 package run
 
 // keeperearlysignal_test.go pins a fresh launch interrupted in the moment after its keeper said it
-// started (docs/design/jail-lifetime-last-session-wins.md §9.5 item 1): a Ctrl-C right after
+// started (docs/reference/jail-keeper.md JL-D73): a Ctrl-C right after
 // "keeper: started" must end the jail it was starting, and never leave its container running with
 // nothing that will end it.
 //

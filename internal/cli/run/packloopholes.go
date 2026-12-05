@@ -1087,7 +1087,7 @@ func (o *Options) startLoopholesDisclosed(cname, rt string, cfg *jsonx.OrderedMa
 // discloseLoopholes is the spawn boundary's first half: everything a user must be told before any of
 // a launch's host services start. startLoopholesDisclosed runs it right before its start; a fresh
 // CONTAINER launch runs it itself, in its terminal, before it spawns the keeper that starts them
-// (docs/design/jail-lifetime-last-session-wins.md §9.6's warning, JL-D6): the keeper has no terminal,
+// (docs/reference/jail-keeper.md JL-D6): the keeper has no terminal,
 // and a line it printed after its spawn would be a notification rather than a disclosure. payload
 // is the launch's composed jail-daemon payload (jailDaemonsFor), the one both arms run.
 func (o *Options) discloseLoopholes(rt string, cfg *jsonx.OrderedMap, packs []*packload.Pack,

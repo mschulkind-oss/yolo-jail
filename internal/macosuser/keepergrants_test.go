@@ -1,7 +1,7 @@
 package macosuser
 
 // keepergrants_test.go pins the stage's two questions about the endpoint-file grants when a keeper
-// holds the workspace's host services (docs/design/jail-lifetime-last-session-wins.md §9.9.5): every
+// holds the workspace's host services (docs/reference/jail-keeper.md JL-D88): every
 // session of the workspace is told the keeper's one set of endpoint files, and what a second `chmod
 // +a` of one ACE on one file does is unmeasured, so a session grants only a file no session granted
 // yet (Options.SkipGrant), and records what its own stage named (Options.OnStaged).

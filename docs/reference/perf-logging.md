@@ -150,7 +150,7 @@ intended.
   this reference replaces (2026-09-06). Since the container's main process became
   a hold, that child is the **main process's client** (`startJailMain`), and its exit
   is the `jail_main.exited` mark; the proxy's child is a session's `podman exec`, which
-  returns before the container dies. Since the jail's [keeper](../design/jail-lifetime-last-session-wins.md#9-the-keeper-design-2026-09-29) (a
+  returns before the container dies. Since the jail's [keeper](jail-keeper.md#the-container-keeper) (a
   background process per running jail, spawned by the fresh launch) starts that client,
   Window A is the keeper's: it is recorded in the keeper's own run block of the same
   `host-perf.log`, no terminal waits through it, and the keeper's chain never waits for the
@@ -790,7 +790,7 @@ a quietly recording launch leaves it off the argv.
 
 Since the container's main process became a hold and the first session an exec
 (step 2 of
-[`jail-lifetime-last-session-wins.md` §7](../design/jail-lifetime-last-session-wins.md#7-what-i-would-build-in-order)),
+[`jail-keeper.md`](jail-keeper.md#unverified-and-unbuilt)),
 the provisioning stage runs before that command, in a shell of its own on the first
 session's terminal, so the block's `mise install + bootstrap` line reads the stage's duration
 from `YOLO_PROVISION_MS`, which the entrypoint sets for that session. Its

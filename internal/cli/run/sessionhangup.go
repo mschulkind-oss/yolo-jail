@@ -1,7 +1,7 @@
 package run
 
 // sessionhangup.go is the launcher's half of a session's HANGUP (entrypoint/sessionhangup.go is
-// the jail's; docs/design/jail-lifetime-last-session-wins.md §2.3 item 1, JL-D4, OQ-JL8).
+// the jail's; docs/reference/jail-keeper.md JL-D4, OQ-JL8).
 //
 // An attach used to run its exec under a proxy arm that restored the terminal, killed the exec
 // client and exited. Killing the client does not end the process it started, since conmon keeps

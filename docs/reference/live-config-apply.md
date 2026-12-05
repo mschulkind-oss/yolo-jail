@@ -109,7 +109,7 @@ a running jail).
 - **Live-apply step**: the per-key mechanism that moves one change from pending to effective. A
   key with no step is restart-only.
 - **Session**, **keeper**: as in
-  [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md#11-terms).
+  [`jail-keeper.md`](jail-keeper.md#terms).
 
 ---
 

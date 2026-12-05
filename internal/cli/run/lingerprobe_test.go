@@ -867,7 +867,7 @@ func TestPodmanFactsAreRecordedFromTheReadinessGatesAnswer(t *testing.T) {
 }
 
 // THE CALL-SITE PINS for the probe, which moved with the main process's client into the keeper
-// (docs/design/jail-lifetime-last-session-wins.md JL-D62): awaitRunning must learn the container's
+// (docs/reference/jail-keeper.md JL-D62): awaitRunning must learn the container's
 // id, release the launch lock, then arm the probe with that id and the client's own *os.Process;
 // the keeper's signal arm must take the final sample BEFORE it ends the jail, the step that can
 // itself hang. No unit test can invoke either with a real client.

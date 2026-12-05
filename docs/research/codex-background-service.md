@@ -450,7 +450,7 @@ launched started one** (INFERRED: no yolo launch was run).
 
 - **It starts, and dies with the jail.** When a container's first process exits, the kernel kills
   every other process in its [pid namespace](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html)
-  (MEASURED on podman in [`jail-lifetime-last-session-wins.md` §2](../design/jail-lifetime-last-session-wins.md#2-what-ties-a-jail-to-its-first-terminal-today),
+  (MEASURED on podman in [`jail-keeper.md`](../reference/jail-keeper.md#the-container-and-host-couplings-that-forced-the-keeper),
   row 2; INFERRED for Apple Container, whose VM stops with its container). So the daemon outlives the `codex` that started it, and serves every later `codex` in the
   same jail, but never outlives the jail. Under the last-session-wins design it would live exactly
   as long as the jail, which that design needs nothing extra for. Its one wrinkle there is that it

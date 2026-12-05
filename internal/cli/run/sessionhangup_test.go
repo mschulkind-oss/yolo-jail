@@ -1,7 +1,7 @@
 package run
 
 // sessionhangup_test.go pins the launcher's half of an attached session's hangup
-// (sessionhangup.go; docs/design/jail-lifetime-last-session-wins.md JL-D4, OQ-JL8, JL-D52): which
+// (sessionhangup.go; docs/reference/jail-keeper.md JL-D4, OQ-JL8, JL-D52): which
 // jails an attach names its session in, the exec that hangs it up, the arm's teardown, and that
 // attachExisting runs its exec under that arm and names its session on the exec's argv.
 

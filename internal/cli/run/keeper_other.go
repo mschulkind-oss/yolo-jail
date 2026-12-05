@@ -6,7 +6,7 @@ import "syscall"
 
 // keeperSelfExe is "" off Linux: there is no /proc/self/exe, so the keeper is spawned from the
 // launch's pinned yolo by path (pinnedexec.go) and later self-execs the same pin after a stat
-// check, and a keeper of another build refuses the launch's plan by its build stamp instead (docs/design/jail-lifetime-last-session-wins.md JL-D5, JL-D20).
+// check, and a keeper of another build refuses the launch's plan by its build stamp instead (docs/reference/jail-keeper.md JL-D5, JL-D20).
 func keeperSelfExe() string { return "" }
 
 // setChildDeathSignal does nothing off Linux, which has no parent-death signal: a keeper SIGKILLed

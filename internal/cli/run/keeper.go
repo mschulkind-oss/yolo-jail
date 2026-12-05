@@ -3,7 +3,7 @@ package run
 // keeper.go is the KEEPER: one small background process per running container jail, spawned by the
 // fresh launch before any host service or the container exists, that owns the jail's host services
 // and the jail's life, and ends itself once the last session or the container is gone
-// (docs/design/jail-lifetime-last-session-wins.md §9, step 3 of its §7). The term is the design's
+// (docs/reference/jail-keeper.md, The container keeper). The term is the design's
 // (§1.1). Its verb is `yolo internal daemon jail-keeper`, a hidden self-exec subcommand of yolo as
 // every host daemon is; the CLI wires it (internal/cli/internal.go).
 //
@@ -1355,7 +1355,7 @@ func launchGoneReason(pid int) string {
 	return fmt.Sprintf("the launch that started it was gone before it was ready, so its keeper (pid %d) ended it", pid)
 }
 
-// THE KEEPER AT macos-user (docs/design/jail-lifetime-last-session-wins.md §9.9; JL-D37 to JL-D45).
+// THE KEEPER AT macos-user (docs/reference/jail-keeper.md JL-D37 to JL-D45).
 // One per KEY: the workspace's container name with its notch appended (keeperKey). It holds what
 // every macos-user session of the workspace uses outside the sandbox, which the arm used to start
 // once per session: the fronts and fronted daemons (run, above, through startPlannedLoopholes, into

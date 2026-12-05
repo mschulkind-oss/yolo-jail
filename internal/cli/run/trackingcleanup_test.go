@@ -214,7 +214,7 @@ func TestTrackingStaysUnlessTheContainerIsKnownGone(t *testing.T) {
 }
 
 // TestEveryEndOfTheLaunchForgetsTheContainer pins the ends no unit test drives with a real
-// container, now the KEEPER'S (docs/design/jail-lifetime-last-session-wins.md §9.5) and the fresh
+// container, now the KEEPER'S (docs/reference/jail-keeper.md, How it ends itself) and the fresh
 // launch's own when no keeper started: each must reach forgetGoneContainer, and only AFTER the
 // launch lock this process holds (the launch's, or the one it handed the keeper) is released, or
 // the non-blocking take inside finds this very process holding it and the tracking file always

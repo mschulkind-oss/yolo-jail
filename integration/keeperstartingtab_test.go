@@ -1,7 +1,7 @@
 package integration
 
 // keeperstartingtab_test.go is the end-to-end pin on JL-D90 (settling OQ-JL10's starting-tab
-// case, docs/design/jail-lifetime-last-session-wins.md): when the tab that is starting a container
+// case, docs/reference/jail-keeper.md): when the tab that is starting a container
 // jail receives SIGINT after the keeper has released the launch lock and another tab has already
 // joined (holding the session lock), the keeper finishes starting the jail for the waiting tab,
 // marks unbegun provisioning abandoned at ready (`yolo-entrypoint --yolo-abandon-provisioning`),

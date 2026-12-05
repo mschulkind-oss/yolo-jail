@@ -98,7 +98,7 @@ browser and simulator resources. User-wide `launchctl`/`pkill` cleanup is reserv
 not ordinary session exit. See the [supervision repair](https://github.com/webcoyote/sandvault/commit/7b9dcd1334fcd06bc504fde0ca74e1f17c5654bc)
 and [cleanup scope repair](https://github.com/webcoyote/sandvault/commit/14974f6f329207caf7c0e5859c88ca4d0730334c).
 
-This is relevant to yolo's [last-session service lifetime](../design/jail-lifetime-last-session-wins.md),
+This is relevant to yolo's [last-session service lifetime](../reference/jail-keeper.md),
 but copying an account-wide kill would be wrong: yolo's `_yolojail` account can serve multiple
 workspaces. Stopping one session must not terminate another workspace's processes.
 

@@ -25,7 +25,7 @@ import (
 )
 
 // The flag spelling: report on stderr, spans in the file, jail-tagged. The shutdown chain is the
-// jail's keeper's since step 3 of docs/design/jail-lifetime-last-session-wins.md (JL-D62): its
+// jail's keeper's since docs/reference/jail-keeper.md (JL-D62): its
 // spans are in the keeper's own run block of the same file, and the launch's table carries the
 // last session's wait for it, session.keeper_teardown.
 func TestTimingReportSpansShutdown(t *testing.T) {

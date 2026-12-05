@@ -340,7 +340,7 @@ type Options struct {
 	OnAgentStart func()
 	// SkipGrant and OnStaged are the stage's two questions about the endpoint-file grants
 	// (endpointGrantCommands) when a keeper holds the workspace's host services
-	// (docs/design/jail-lifetime-last-session-wins.md §9.9.5): every session of the workspace is
+	// (docs/reference/jail-keeper.md JL-D88): every session of the workspace is
 	// told the same endpoint files, in the keeper's one host-services dir, and what a second `chmod
 	// +a` of one ACE on one file does is unmeasured, so a session grants only a file no session of
 	// the workspace granted yet. SkipGrant reports whether a grant's path is such a file; OnStaged

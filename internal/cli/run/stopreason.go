@@ -1,8 +1,8 @@
 package run
 
 // stopreason.go is the STOP RECORD: why a container jail ended, written by whatever ends it and
-// read by every session the end cut short (docs/design/jail-lifetime-last-session-wins.md §2.3
-// item 3 and §4.5, JL-D53).
+// read by every session the end cut short (docs/reference/jail-keeper.md
+// JL-D53).
 //
 // A session used to be told nothing when its jail ended under it. Its exec returned, it printed the
 // broken-prefix post-mortem when that applied and the macOS OOM hint on a 137, and the user was left
@@ -220,7 +220,7 @@ func JailGoneWait() time.Duration { return jailGoneWait }
 // `container ls` lists the containers marked running. Run 37133569003 (2026-10-03, container 1.1.0)
 // recorded what a single ask gave, which fits that reading but did not observe the listing: no
 // session whose jail a stop ended was told so
-// (docs/design/jail-lifetime-last-session-wins.md JL-D83). Podman's `ps` reads the OCI runtime's
+// (docs/reference/jail-keeper.md JL-D83). Podman's `ps` reads the OCI runtime's
 // live state, so its one answer stands.
 func listingTrailsAJailsEnd(rt string) bool {
 	return rt == "container" // parity: HonoredBy — the same answer by asking again: Apple Container marks a stopped container stopped only once its VM is down, where podman's ps reads the OCI runtime's live state

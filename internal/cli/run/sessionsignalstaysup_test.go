@@ -1,7 +1,7 @@
 package run
 
 // sessionsignalstaysup_test.go pins what a session's signal teardown (attachTeardown) says of the
-// jail it leaves (docs/design/jail-lifetime-last-session-wins.md JL-D76). A SIGINT or a SIGTERM
+// jail it leaves (docs/reference/jail-keeper.md JL-D76). A SIGINT or a SIGTERM
 // leaves the terminal that ran the session, so when other sessions keep the jail up the teardown
 // prints the one line a session's quit prints then (noteJailStaysUp), without the count its own exec
 // can still be in: once, on the terminal alone, as the quit's goes, once the terminal's modes are back

@@ -3,7 +3,7 @@ package check
 // orphanstopreason_test.go pins the stop record for the one stop `yolo check` makes: its
 // orphan cleanup removes a RUNNING jail (`rm -f`), so every session still attached to it is cut
 // short, and each of those sessions prints why its jail ended from the record whatever ended it
-// wrote first (docs/design/jail-lifetime-last-session-wins.md JL-D53, run.RecordJailStop).
+// wrote first (docs/reference/jail-keeper.md JL-D53, run.RecordJailStop).
 // Without the record they said that nothing recorded why, and named a stop from outside yolo.
 
 import (

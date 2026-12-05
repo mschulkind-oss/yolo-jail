@@ -157,7 +157,7 @@ time for the container's `--rm` removal, falls back to the fresh path's stale re
 stopped leftover, and refuses with `did not stop` if the container is still running rather than
 create a second one beside it ([`SK-D6`](#SK-D6)). It then waits for the stopped jail's keeper to
 finish its teardown before the fresh launch spawns its own, so one keeper exists per container
-name at every instant ([`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md#JL-D26)).
+name at every instant ([`jail-keeper.md`](jail-keeper.md#JL-D26)).
 The fresh launch continues at each of `runContainer`'s three attach sites: the first look, the
 raced re-check, and the stale removal's wait.
 

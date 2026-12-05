@@ -1,7 +1,7 @@
 package entrypoint
 
 // sessionhangupmark_test.go pins a hangup that reaches the jail before the session it names has
-// named itself there (sessionhangup.go; docs/design/jail-lifetime-last-session-wins.md JL-D77). A
+// named itself there (sessionhangup.go; docs/reference/jail-keeper.md JL-D77). A
 // launcher signalled just after it started its session's exec runs its hangup while that exec is
 // still being made, and the hangup used to find no record, end nothing and leave nothing, so the
 // session named itself a moment later and ran on in the jail with no terminal: killing its client

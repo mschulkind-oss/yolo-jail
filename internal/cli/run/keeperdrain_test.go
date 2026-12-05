@@ -1,7 +1,7 @@
 package run
 
 // keeperdrain_test.go pins that the keeper's session drain survives a signal-interrupted take
-// (docs/design/jail-lifetime-last-session-wins.md JL-P3): a blocking LOCK_EX that returns EINTR must
+// (docs/reference/jail-keeper.md JL-P3): a blocking LOCK_EX that returns EINTR must
 // be retried, or the drain goroutine returns with its channel never closed and the keeper can never
 // end its jail on the count again for the jail's whole life.
 

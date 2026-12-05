@@ -2,7 +2,7 @@ package run
 
 // keeperplan.go is the KEEPER'S PLAN: everything a fresh container launch computed for its
 // jail's host services and its container, handed to the keeper it spawns
-// (docs/design/jail-lifetime-last-session-wins.md §9.1, JL-D20). A fresh macos-user launch hands
+// (docs/reference/jail-keeper.md JL-D20). A fresh macos-user launch hands
 // its keeper one in NOTCH MODE: no container, and the doorways and launch-owned services the
 // keeper runs outside the sandbox for every session of the key (§9.9, JL-D38).
 //
@@ -152,7 +152,7 @@ type keeperPlan struct {
 	// ends the jail only when its container ends, as when it cannot open the lock itself (JL-D3).
 	Uncounted bool `json:"uncounted,omitempty"`
 
-	// NOTCH MODE (docs/design/jail-lifetime-last-session-wins.md §9.9, JL-D37). Notch is "" for a
+	// NOTCH MODE (docs/reference/jail-keeper.md JL-D37). Notch is "" for a
 	// container jail, and the notch a keeper holds a key of otherwise (keeperKey): macos-user, at
 	// the jail or the guest notch. A plan with a notch names no container (RunCmd is empty), and
 	// carries instead what the keeper runs outside the sandbox for every session of the key, with

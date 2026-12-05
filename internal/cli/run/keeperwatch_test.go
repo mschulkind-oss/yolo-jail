@@ -1,7 +1,7 @@
 package run
 
 // keeperwatch_test.go pins the keeper's record of a host service that ends while its jail is up
-// (keeperwatch.go; docs/design/jail-lifetime-last-session-wins.md JL-D19, JL-D71): the keeper sees
+// (keeperwatch.go; docs/reference/jail-keeper.md JL-D19, JL-D71): the keeper sees
 // the end of each service it runs, logs it, so a session's quit prints it, and keeps it in its start
 // record, so an arrival prints it; and a service its own teardown stops is never recorded down.
 

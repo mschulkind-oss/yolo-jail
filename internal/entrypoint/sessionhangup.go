@@ -2,8 +2,8 @@ package entrypoint
 
 // sessionhangup.go is the jail's half of a session's HANGUP: when a session's launcher on the host
 // is signalled — its terminal window or pane closed, or a `kill` — it ends that session's own
-// processes in the jail and nothing else (docs/design/jail-lifetime-last-session-wins.md §2.3
-// item 1, JL-D4, and OQ-JL8, ruled A: a session's agent ends with its pane).
+// processes in the jail and nothing else (docs/reference/jail-keeper.md
+// JL-D4, and OQ-JL8, ruled A: a session's agent ends with its pane).
 //
 // # Why the jail has to do it
 //

@@ -49,7 +49,7 @@ because **`bash -c '<cmd>'` runs the command in its own process group, does not 
 control, and just waits.** There is no job-control shell in between. The session's shell was the
 container's PID 1 until the main process became a hold and every session, the first included, an
 exec (step 2 of
-[`jail-lifetime-last-session-wins.md` §7](../design/jail-lifetime-last-session-wins.md#7-what-i-would-build-in-order));
+[`jail-keeper.md`](jail-keeper.md#unverified-and-unbuilt));
 the wedge is the same either way. So:
 
 - the application receives `SIGTSTP` and stops;

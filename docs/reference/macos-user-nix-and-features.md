@@ -753,8 +753,8 @@ workspace neither replaces the first's endpoints nor removes them when it exits
 fronts, doorways and launch-owned services for every macos-user session of it, in one
 host-services directory, and stops them when the last session ends; a launch that plans none of
 them starts no keeper and runs as before
-([JL-D86](../design/jail-lifetime-last-session-wins.md#JL-D86),
-[JL-D42](../design/jail-lifetime-last-session-wins.md#JL-D42)).
+([JL-D86](jail-keeper.md#JL-D86),
+[JL-D42](jail-keeper.md#JL-D42)).
 
 **The JAIL half runs too**, in the sandbox ([above](#the-jail-daemons-run-in-the-sandbox)), except
 the jail daemons it declines by name. The launch says both things: one `Declined:` line per

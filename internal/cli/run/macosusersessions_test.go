@@ -104,7 +104,7 @@ func endpointsIn(env *jsonx.OrderedMap, broker, proxy string) sessionEndpoints {
 //
 //   - a service that USED TO BE HOST-WIDE (the claude-oauth-broker's shape, `scope: "host"`):
 //     under HD-R1 it is the jail's own, and on macos-user the jail of a workspace's sessions is
-//     its keeper (docs/design/jail-lifetime-last-session-wins.md §9.9), so the pair shares the
+//     its keeper (docs/reference/jail-keeper.md, The keeper at macos-user and yolo host), so the pair shares the
 //     keeper's one daemon, keyed by the keeper's dir, and nothing is at the machine-wide
 //     rendezvous. It used to be one machine-wide daemon behind a front per session, and B's
 //     teardown removed A's front's endpoint file.

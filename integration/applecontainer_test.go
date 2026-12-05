@@ -54,7 +54,7 @@ import (
 // TestAppleContainerBindsADeepDestination. They are TestAppleContainer… too, so the same
 // `-run` selects them. A third batch, two home facts (the login seed, the storage-classes
 // section), keeps it in applecontainerhome_test.go. A fourth, the keeper's two measures and its
-// lifecycle on this backend (docs/design/jail-lifetime-last-session-wins.md §7 step 4), keeps it
+// lifecycle on this backend (docs/reference/jail-keeper.md, Unverified and unbuilt), keeps it
 // in applecontainerkeeper_test.go.
 //
 // THE NAMING IS PART OF THE GATE, exactly as it is for macos-user

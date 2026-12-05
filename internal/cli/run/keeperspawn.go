@@ -1,7 +1,7 @@
 package run
 
 // keeperspawn.go is the FRESH LAUNCH'S SIDE of the keeper, and every session's quit
-// (docs/design/jail-lifetime-last-session-wins.md §9.1, §9.3, §4.5; step 3 of its §7).
+// (docs/reference/jail-keeper.md, The container keeper).
 //
 // A fresh container launch does everything that needs the terminal as it always did: the
 // pre-flights, the approval, the build, the staging and every disclosure. Then it counts itself as
@@ -848,7 +848,7 @@ func LaunchedRuntime(cname string) (string, bool) {
 }
 
 // FinishStop is `yolo stop`'s second half at a container backend, once the runtime has stopped the
-// jail (docs/design/jail-lifetime-last-session-wins.md JL-D25, JL-D30, JL-D34):
+// jail (docs/reference/jail-keeper.md JL-D25, JL-D30, JL-D34):
 //
 //   - a keeper holds the jail: the stop returns once its teardown is done, streaming it from the
 //     keeper's log from logFrom, within keeperTeardownWait. A keeper that outlasts that bound is
@@ -1010,7 +1010,7 @@ func sessionsRemain(cname string) bool {
 	return readSessionLockHolder(f) == heldShared
 }
 
-// ─── A macos-user LAUNCH AT ITS KEY (docs/design/jail-lifetime-last-session-wins.md §9.9) ───
+// ─── A macos-user LAUNCH AT ITS KEY (docs/reference/jail-keeper.md, The keeper at macos-user and yolo host) ───
 //
 // A macos-user launch has no container to attach to, so a second terminal in a workspace is a
 // second launch of it. What every launch of the workspace starts outside the sandbox (the fronts,
@@ -1913,7 +1913,7 @@ func (o *Options) macosUserGrants(rec keeperRecord) (skip func(string) bool, sta
 // stand in for the kernel.
 var signalKeyProcess = func(pid int, sig syscall.Signal) error { return syscall.Kill(pid, sig) }
 
-// StopMacosUser is `yolo stop` at macos-user (docs/design/jail-lifetime-last-session-wins.md JL-D44,
+// StopMacosUser is `yolo stop` at macos-user (docs/reference/jail-keeper.md JL-D44,
 // §9.9.6): for each key of the workspace (its jail notch's and its guest notch's), it sends SIGTERM
 // to the keeper, which ends its host services in order, and to each live session's launcher, which
 // forwards it to its sudo and so to the sandboxed command (macosuserarm.go's session phase); then it

@@ -1,7 +1,7 @@
 package run
 
 // sessionlock.go is the SESSION LOCK: the host-side count of the sessions in a container jail
-// (docs/design/jail-lifetime-last-session-wins.md §4.2, JL-D2).
+// (docs/reference/jail-keeper.md JL-D2).
 //
 // A session is one `yolo` invocation that runs a command in a container jail — its launcher on
 // the host and the process tree it started inside (the design's §1.1). Each session's launcher
@@ -73,7 +73,7 @@ func openSessionLock(cname string) (*os.File, error) {
 // errKeeperDraining is a session lock the jail's keeper holds exclusively: zero sessions, and the
 // keeper is ending the jail. A session never counts itself into it, and never waits for it here,
 // where its caller holds the launch lock the keeper's teardown guards take non-blocking
-// (docs/design/jail-lifetime-last-session-wins.md JL-D28): the caller waits for the keeper instead,
+// (docs/reference/jail-keeper.md JL-D28): the caller waits for the keeper instead,
 // with the launch lock released.
 var errKeeperDraining = errors.New("this jail's keeper is ending it")
 

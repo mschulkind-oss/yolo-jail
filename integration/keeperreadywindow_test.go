@@ -2,7 +2,7 @@ package integration
 
 // keeperreadywindow_test.go is the end-to-end pin on a fresh launch interrupted after its keeper
 // said the jail is ready and before the launch's signal arm switched to the first session's own
-// teardown (docs/design/jail-lifetime-last-session-wins.md JL-D74). The arm still ran the pre-ready
+// teardown (docs/reference/jail-keeper.md JL-D74). The arm still ran the pre-ready
 // teardown there, whose lifeline the keeper no longer reads, while the launch's own session count
 // kept the keeper from draining, so the launch waited out its whole 20 s bound and the jail ended
 // only at its exit. The unit tier drives the same moment against a fake runtime
@@ -409,7 +409,7 @@ func awaitChild(parent int, arg string, bound time.Duration) int {
 }
 
 // TestASIGINTBeforeTheFirstSessionNamesItselfLeavesNothingOfItRunning is the ready window's other
-// order taken to its end (docs/design/jail-lifetime-last-session-wins.md JL-D77): the launch's own
+// order taken to its end (docs/reference/jail-keeper.md JL-D77): the launch's own
 // goroutine has retargeted the arm to the session's teardown and started the first session's exec
 // client, and the teardown's hangup reaches the jail before that exec has named itself there. The
 // hangup then found no session and ended nothing, and the exec, which killing its client does not

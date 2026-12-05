@@ -1,7 +1,7 @@
 package integration
 
 // sessionhangup_test.go is the end-to-end pin on an attached session's hangup
-// (docs/design/jail-lifetime-last-session-wins.md §2.3 item 1, JL-D4, OQ-JL8 ruled A: a session's
+// (docs/reference/jail-keeper.md JL-D4, OQ-JL8 ruled A: a session's
 // agent ends with its pane). Killing a `podman exec` client does not end what it started, so an
 // attach whose terminal closed used to leave its command running in the jail with no terminal.
 // The unit tiers pin each half (internal/entrypoint's hangup form and session records,

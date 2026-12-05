@@ -52,7 +52,7 @@ steps, session key and legacy sweep), [`macos-no-vm-direction.md`](macos-no-vm-d
 (where this backend sits), [`sandvault-macos-privileges.md`](../research/sandvault-macos-privileges.md)
 (the upstream model), [`keychain-from-a-jail.md`](../design/keychain-from-a-jail.md),
 [`configurable-workspace-root.md`](../design/configurable-workspace-root.md),
-[`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md#99-the-keeper-at-yolo-host-and-macos-user),
+[`jail-keeper.md`](jail-keeper.md#the-keeper-at-macos-user-and-yolo-host),
 and [the manual-checks runbook](../plans/runbooks/macos-user-manual-checks.md#11-passwordless-start-and-stop-the-owners-check--new-2026-10-16-never-run).
 
 ---
@@ -177,7 +177,7 @@ Unknown is always a refusal, never a pass.
 | Account password | `_yolojail` keeps its random password set via stdin at creation. |
 | Keychain | [`keychain-from-a-jail.md`](../design/keychain-from-a-jail.md) ([`OQ-KC1`](../design/keychain-from-a-jail.md#8-decision-ledger)–[`OQ-KC5`](../design/keychain-from-a-jail.md#OQ-KC5)); the keychain is always the host's and no account keychain is provisioned. |
 | Workspace policy | [`configurable-workspace-root.md`](../design/configurable-workspace-root.md) ([`OQ-CW2`](../design/configurable-workspace-root.md#OQ-CW2)); neutral-ground checks and `yolo yolo-account share` stay separate from privilege setup. |
-| Keeper and stop | [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md#994-what-the-keeper-owns-there); no resident root service or account-wide `launchctl bootout` / `pkill -u`. |
+| Keeper and stop | [`jail-keeper.md`](jail-keeper.md#what-it-owns-there-and-the-roster); no resident root service or account-wide `launchctl bootout` / `pkill -u`. |
 | Guest pack-tree retention | [`macos-user-provisioning.md#JD-10`](macos-user-provisioning.md#JD-10); dispatched guest pack trees are retained and never removed by session-file sweeps. |
 
 ## What is measured, and what is not

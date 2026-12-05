@@ -1,7 +1,7 @@
 package cli
 
 // stopkeeper_test.go pins what `yolo stop` does with a jail's keeper
-// (docs/design/jail-lifetime-last-session-wins.md JL-D25, JL-D30), and that the CLI wires the
+// (docs/reference/jail-keeper.md JL-D25, JL-D30), and that the CLI wires the
 // keeper's daemon member.
 
 import (

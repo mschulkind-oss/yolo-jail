@@ -1,7 +1,7 @@
 package run
 
 // sessionholders.go names who still holds a jail's session lock, for the diagnostics a jail that
-// stays up because sessions remain prints (docs/design/jail-lifetime-last-session-wins.md JL-P3):
+// stays up because sessions remain prints (docs/reference/jail-keeper.md JL-P3):
 // the count a session reads from the runtime (jailSessionCount) is not the count the jail drains
 // on — the kernel-held session lock is (JL-P2) — so when the count cannot be read the phantom
 // "1 other session" is replaced by the real holders. The holders are read back with the same

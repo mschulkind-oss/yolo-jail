@@ -1,7 +1,7 @@
 package integration
 
 // jailmain_test.go is the end-to-end pin on step 2 of
-// docs/design/jail-lifetime-last-session-wins.md: a container jail's main process is a HOLD,
+// docs/reference/jail-keeper.md: a container jail's main process is a HOLD,
 // every session enters by exec (the first included), provisioning runs once on the first
 // session and records its outcome, and the host-side session lock keeps an orphan sweep from
 // stopping a jail with a session in it. The unit tiers pin each piece's call site by reading

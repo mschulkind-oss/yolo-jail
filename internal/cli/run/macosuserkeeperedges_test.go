@@ -1,7 +1,7 @@
 package run
 
 // macosuserkeeperedges_test.go pins the EDGES of the keeper at macos-user
-// (docs/design/jail-lifetime-last-session-wins.md §9.9; JL-D40, JL-D41, JL-D44, JL-D86, JL-D89): a
+// (docs/reference/jail-keeper.md JL-D40, JL-D41, JL-D44, JL-D86, JL-D89): a
 // keeper whose teardown ends before its last session's first look, an arrival while a reaper holds
 // a dead keeper's liveness lock, a keeper ending or finishing as a launch arrives, the reap a fresh
 // launch makes of a dead keeper's records, a death a session's quit is told while another session

@@ -1140,7 +1140,7 @@ func (o *Options) sectionRunningJails(r *reporter, detectedRuntime string) {
 			for _, orph := range orphans {
 				// A running jail, whose attached sessions this removal cuts short: each prints why
 				// from the stop record, written before the removal as every stop yolo makes writes
-				// it (run.RecordJailStop, jail-lifetime-last-session-wins.md JL-D53).
+				// it (run.RecordJailStop, docs/reference/jail-keeper.md JL-D53).
 				run.RecordJailStop(orph.name, run.YoloCheckOrphanReason(os.Getpid(), orph.reason))
 				rm := orphanRemoval(detectedRuntime, orph.name)
 				// Stopped only when the runtime says so (rule 5: never OK over broken). A refused

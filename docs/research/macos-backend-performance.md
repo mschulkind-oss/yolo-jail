@@ -94,7 +94,7 @@ reserves that RAM up front ([direction, warning](../reference/macos-no-vm-direct
   macos-user launch builds with nix ([provisioning reference](../reference/macos-user-provisioning.md#the-floor)).
 - **Fresh launch** and **attach** — yolo's: a `yolo` that starts the workspace's jail because
   none is running, and a `yolo` that enters a jail already running
-  ([the keeper design](../design/jail-lifetime-last-session-wins.md#94-how-re-entering-works-and-changing-agents)).
+  ([the keeper reference](../reference/jail-keeper.md#prompt-return-re-entry-and-changing-agents)).
   macos-user has no attach: every launch there is a fresh sandbox.
 - **Holding session** *(coined here)* — a session the harness keeps open in an Apple Container
   jail so that the attaches it times have a running jail to enter.
@@ -169,7 +169,7 @@ of them cites a measurement on one Mac.
   [#1924](https://github.com/apple/container/issues/1924), is open). No published number covers
   any 1.x release.
 - **For yolo the boot is paid once per fresh launch.** A jail is one long-lived container, and
-  an attach execs into it (INFERRED from [the keeper design](../design/jail-lifetime-last-session-wins.md#9-the-keeper-design-2026-09-29)).
+  an attach execs into it (INFERRED from [the keeper reference](../reference/jail-keeper.md#the-container-keeper)).
 
 ### 2.2 Memory: backed on first touch, kept until the container stops
 

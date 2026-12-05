@@ -1,7 +1,7 @@
 package cli
 
 // stopruntime_test.go pins that `yolo stop` asks the runtime its jail runs on, and asks it in that
-// runtime's own terms (docs/design/jail-lifetime-last-session-wins.md JL-D79). Apple Container's
+// runtime's own terms (docs/reference/jail-keeper.md JL-D79). Apple Container's
 // `container inspect` takes no --format, so the podman template every runtime used to get read
 // nothing there and the stop said "No jail running" while the jail ran (G11,
 // docs/plans/setup-support-gaps.md). And a jail launched with YOLO_RUNTIME=container in a

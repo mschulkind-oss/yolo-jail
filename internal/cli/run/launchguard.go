@@ -2,7 +2,7 @@ package run
 
 // launchguard.go is a container launch's LAUNCH GUARD, a term coined here: the signal arm that
 // covers the launch from its pack staging until an arm of its own takes over, the keeper's after
-// its spawn or an attach's before its exec (docs/design/jail-lifetime-last-session-wins.md JL-D75).
+// its spawn or an attach's before its exec (docs/reference/jail-keeper.md JL-D75).
 //
 // Before it nothing caught a signal ahead of the keeper's spawn. A Ctrl-C while the image built, a
 // prompt waited or the launch lock was awaited took the default action: the process ended there,

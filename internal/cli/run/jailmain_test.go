@@ -561,7 +561,7 @@ func TestADisarmedLaunchSignalArmDoesNothing(t *testing.T) {
 
 // TestTheFreshLaunchRunsTheJailAsAHoldAndItsFirstSessionByExec pins runContainer's call sites,
 // which no unit test can drive (they start a real container), in the keeper's shape (step 3 of
-// docs/design/jail-lifetime-last-session-wins.md §7): the host services are disclosed and planned
+// docs/reference/jail-keeper.md): the host services are disclosed and planned
 // before anything spawns; the main process's argv ends in the hold form carrying this launch's
 // stage; the first session is named in the jail; the plan and the keeper's line come before the
 // session lock, and the lock before the keeper's spawn (JL-D16); one arm is installed after the

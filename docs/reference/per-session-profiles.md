@@ -79,7 +79,7 @@ and two-witness retirement),
 process-local provider policy), [`providers.md`](providers.md) (active profile sets),
 [`model-lists-and-pickers.md`](../design/model-lists-and-pickers.md) (host `-p` and fork-free
 constraint), [`attach-daemon-activation.md`](../design/attach-daemon-activation.md) (entry
-snapshots), [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md)
+snapshots), [`jail-keeper.md`](jail-keeper.md)
 (session identity and keeper lifetime).
 
 ---
@@ -87,7 +87,7 @@ snapshots), [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-
 ## Terms
 
 - **Session**: one yolo invocation and the command tree it runs
-  ([jail lifetime](../design/jail-lifetime-last-session-wins.md#11-terms)), identified by its
+  ([jail lifetime](jail-keeper.md#terms)), identified by its
   `YOLO_SESSION_ID` (`entrypoint.SessionIDEnv`), minted per exec by the host and inherited by every
   descendant.
 - **Entry snapshot**: one immutable set of an entry's channel and per-agent env files under

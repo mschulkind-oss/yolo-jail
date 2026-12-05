@@ -11,7 +11,7 @@ import (
 
 // keeperSelfExe is what the keeper is spawned from, and what it spawns its own later self-execs
 // from: the running binary's inode, which /proc/self/exe names even after `just install` has
-// replaced the file at its path (docs/design/jail-lifetime-last-session-wins.md JL-D5). Not
+// replaced the file at its path (docs/reference/jail-keeper.md JL-D5). Not
 // execx.SelfExecArgv, which re-resolves os.Executable() to a path, and a keeper's scratch remover
 // runs at a teardown days after the launch.
 func keeperSelfExe() string { return "/proc/self/exe" }

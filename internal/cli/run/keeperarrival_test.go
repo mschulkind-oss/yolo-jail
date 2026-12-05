@@ -1,7 +1,7 @@
 package run
 
 // keeperarrival_test.go pins what an ARRIVAL hears of its keeper's record of host services that
-// went down (keeperwatch.go, docs/design/jail-lifetime-last-session-wins.md JL-D19): a death the
+// went down (keeperwatch.go, docs/reference/jail-keeper.md JL-D19): a death the
 // keeper records at the moment a session arrives reaches that session, through its arrival notice
 // (noteServicesDown, from the start record) or its quit (printKeeperRecords, from the keeper's log),
 // whatever falls between the two reads.

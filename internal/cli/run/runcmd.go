@@ -284,7 +284,7 @@ type Options struct {
 	sessionLock *sessionLock
 	// keeperDrainSeen is set when this launch's count found the jail's keeper ending it
 	// (takeSessionLock's errKeeperDraining): the arrival then waits for the keeper instead of
-	// entering a jail being stopped (docs/design/jail-lifetime-last-session-wins.md JL-D28).
+	// entering a jail being stopped (docs/reference/jail-keeper.md JL-D28).
 	keeperDrainSeen bool
 	// keeperMode is set on a KEEPER's own Options (keeper.go): the children it starts get the
 	// kernel's death signal, and its self-execs run its own binary.
@@ -301,7 +301,7 @@ type Options struct {
 	// the supervision of a doorway or service it holds names (macosUserCommandName).
 	keeperCommand string
 	// macosUserKey is a macos-user launch's place at its KEY (keeperspawn.go's arriveMacosUser;
-	// docs/design/jail-lifetime-last-session-wins.md §9.9): the arrival lock it holds, the roster it
+	// docs/reference/jail-keeper.md, The keeper at macos-user and yolo host): the arrival lock it holds, the roster it
 	// joined, its session record and the keeper it spawned. nil on every other backend, on a dry
 	// run, and for a caller that hands Run no backend.
 	macosUserKey *macosUserKeying

@@ -394,7 +394,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     probe](../research/apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner).
     [The two-jail check](../research/macos-backend-performance.md#7-found-on-the-way-two-apple-container-jails-may-mount-one-ext4-disk)
     holds; the next `apple-container.yml` dispatch re-asks [the keeper's remaining Apple Container
-    runs](../design/jail-lifetime-last-session-wins.md#7-what-i-would-build-in-order), someone at the runner Mac
+    runs](../reference/jail-keeper.md#unverified-and-unbuilt), someone at the runner Mac
     upgrades `container` to 1.5.0 (its kernel prompt is interactive) before the VM-local probe, and a native
     post-prune launch clears [Apple Container image pruning](../reference/image-retention.md#apple-container-image-pruning)'s
     owed reload witness (dropping a stale `image-delivery/<id>.delivered.json` record).
@@ -418,7 +418,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
 
 60. A real rootless Linux host, which a nested jail is not, clears [a real reboot](../reference/podman-readiness.md),
     [a low-space collection with a jail up](../reference/image-retention.md#owed-host-steps),
-    [the keeper's scope move and logout](../design/jail-lifetime-last-session-wins.md#8-what-done-looks-like),
+    [the keeper's scope move and logout](../reference/jail-keeper.md#unverified-and-unbuilt),
     [per-jail host daemons'](../reference/host-daemon-ownership.md#unmeasured) first launch, [live config apply's](../reference/live-config-apply.md)
     rootless evidence, with [M6](../reference/live-config-apply.md#LA-M6) and a live forward's traffic, [resource
     groups](../design/resource-groups-plan.md)' native delegation, child creation, placement and lifetime (the writer and the launcher placement are built under RG-R5 and unverified; the witness list is in the plan; the prototype's

@@ -138,7 +138,7 @@ func doorwayInput(launchEnv *jsonx.OrderedMap, hostSocket string) map[string]str
 // and all, before it opens: by this launch, or, when the doorways are a keeper's, by the launch
 // that spawned it, before the spawn (JL-D6), so a keeper names none itself.
 //
-// IN A KEEPER (keeperMode, docs/design/jail-lifetime-last-session-wins.md JL-D38) the doorways are
+// IN A KEEPER (keeperMode, docs/reference/jail-keeper.md JL-D38) the doorways are
 // the workspace's macos-user sessions', not one launch's: the line says so, and the keeper stops
 // them when the last session leaves.
 func (o *Options) startMacosUserDoorways(plans []*launchservice.Plan, launchEnv *jsonx.OrderedMap,

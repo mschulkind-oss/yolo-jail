@@ -53,7 +53,7 @@ ever crosses into a jail** ([HR-D2](#HR-D2), [HR-D13](#HR-D13)).
   and [OQ-HR9](../design/herdr-agent-integration.md#OQ-HR9).
 - [`herdr-approvals.md`](../design/herdr-approvals.md): remote approval front end built on the
   launcher's pane tokens (`yolo_jail`, `yolo_project`).
-- [`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md): the
+- [`jail-keeper.md`](jail-keeper.md): the
   per-jail keeper that isolates container jails from herdr pane-close signal bursts
   (`--sig-proxy=false`, `setsid`).
 - [`agent-event-watchers.md`](../design/agent-event-watchers.md): pinging a running agent (never
@@ -134,7 +134,7 @@ Every managed herdr pane receives:
   first signal (measured: HUP at *t*, TERM at *t* + 262 ms, then kill). Any process that called
   `setsid` sits in another session and is not signalled.
   - Because the container-jail keeper
-    ([`jail-lifetime-last-session-wins.md`](../design/jail-lifetime-last-session-wins.md)) runs
+    ([`jail-keeper.md`](jail-keeper.md)) runs
     under `setsid` and holds pid 1 with `--sig-proxy=false`, closing one pane ends only that
     pane's session and never kills a shared container jail.
   - A herdr server restart closes every pane at once, ending all sessions so the keeper tears the
@@ -155,7 +155,7 @@ Every managed herdr pane receives:
 | **Container jail** (`podman-self`, `apple-container-self`) | The launcher sets `HERDR_AGENT` on the runtime client, reports identity and the `🔒 JAIL <project>` border label + `yolo_jail`/`yolo_project` tokens via `herdr` on `PATH`, watches `<workspace>/.yolo/herdr-resume/<sessionKey>` for host-built resume commands, mounts outside linked-worktree `.git` dirs read-write, forwards `TERM_PROGRAM` (never `HERDR_*`), and stands down the kitty indicator. |
 | **macos-user** (`seatbelt-self`, `seatbelt-yolo-account`) | Starts the sandbox under `env -i` with a closed variable list, so no `HERDR_*` crosses. Registers and releases the pane via `herdr pane report-agent` and `report-metadata` under `macosuserarm.go`'s signal arm (no runtime client exists to carry `HERDR_AGENT`). Grants Seatbelt `worktree-git-allow` for an outside linked-worktree `.git` dir. Each pane is its own sandbox (no attach). |
 | **`yolo host`** | Unconfined. The agent runs directly (exec or child in the foreground group), so herdr detects it natively. `HERDR_*` are carried variables passed through unchanged ([`host-agent-environment.md`](host-agent-environment.md#which-copy-runs)). No jail label is applied (a jail marker on an unconfined notch would be a false safety signal). With `host_wrappers` on, herdr's native restore (`claude --resume <id>`) and `herdr agent start` route back through `yolo host`. |
-| **herdr inside a jail** (`packages = ["herdr"]`) | Works functionally (nixpkgs carries herdr), and the socket is confined to the jail, but detaching ends the jail because the herdr client is the jail's command and [JL-P2](../design/jail-lifetime-last-session-wins.md#JL-P2) forbids anything inside a jail from holding it open. Documented as a use case, not a design target ([HR-D1](#HR-D1)). |
+| **herdr inside a jail** (`packages = ["herdr"]`) | Works functionally (nixpkgs carries herdr), and the socket is confined to the jail, but detaching ends the jail because the herdr client is the jail's command and [JL-P2](jail-keeper.md#JL-P2) forbids anything inside a jail from holding it open. Documented as a use case, not a design target ([HR-D1](#HR-D1)). |
 
 ### Two writers on one agent config file
 
@@ -437,12 +437,12 @@ rootless Linux, and macOS runs (tracked in
 
 | ID | Decision |
 | :--- | :--- |
-| <a id="HR-D1"></a>**HR-D1** | *Implementation decision.* **herdr runs on the host, and yolo runs in its panes.** herdr inside a jail works with `packages = ["herdr"]` and is documented, not built for, because detaching ends the jail ([JL-P2](../design/jail-lifetime-last-session-wins.md#JL-P2)). |
+| <a id="HR-D1"></a>**HR-D1** | *Implementation decision.* **herdr runs on the host, and yolo runs in its panes.** herdr inside a jail works with `packages = ["herdr"]` and is documented, not built for, because detaching ends the jail ([JL-P2](jail-keeper.md#JL-P2)). |
 | <a id="HR-D2"></a>**HR-D2** | *Implementation decision.* **No herdr handle crosses into a jail:** no socket, no `HERDR_SOCKET_PATH`, `HERDR_BIN_PATH`, or `HERDR_PANE_ID`, and no `~/.config/herdr`. Pinned by unit tests. |
 | <a id="HR-D3"></a>**HR-D3** | *Implementation decision.* **The agent hint (`HERDR_AGENT`) goes on the runtime client only**, never `-e` into the container and never on the launcher's starting environment. Its value is the installing pack's `herdr_agent`, else the command's base name. |
 | <a id="HR-D4"></a>**HR-D4** | *Implementation decision.* **`yolo notify` never delivers through `herdr agent prompt`**, because injected text arrives as user keystrokes ([EW-P3](../design/agent-event-watchers.md#EW-P3)) and can answer an interactive picker. |
 | <a id="HR-D5"></a>**HR-D5** | *Implementation decision.* **The kitty jail indicator stands down in a herdr pane** (`HERDR_ENV=1` or `TERM_PROGRAM=herdr`) so it does not retitle the outer kitty tab holding all of herdr. |
-| <a id="HR-D6"></a>**HR-D6** | *Implementation decision.* **The pane-close kill is an input to the keeper ([OQ-JL1](../design/jail-lifetime-last-session-wins.md#OQ-JL1)), not a herdr-specific teardown.** Evidence carried into [`jail-lifetime-last-session-wins.md` §3.1](../design/jail-lifetime-last-session-wins.md#31-what-a-pane-close-does-measured); resolved by the `setsid` keeper and `--sig-proxy=false` ([JL-D15](../design/jail-lifetime-last-session-wins.md#JL-D15)). |
+| <a id="HR-D6"></a>**HR-D6** | *Implementation decision.* **The pane-close kill is an input to the keeper ([OQ-JL1](jail-keeper.md#OQ-JL1)), not a herdr-specific teardown.** Evidence carried into [`jail-keeper.md`](jail-keeper.md#pane-close-measurements); resolved by the `setsid` keeper and `--sig-proxy=false` ([JL-D15](jail-keeper.md#JL-D15)). |
 | <a id="HR-D7"></a>**HR-D7** | *Implementation decision.* **Host-built resume only.** The jail supplies at most a validated session id; the host assembles the resume command, because herdr types stored resume commands into a host shell on restart. |
 | <a id="HR-D8"></a>**HR-D8** | *Implementation decision (revised 2026-10-01).* **Pane report and `--agent`/`--applies-to-source` guarded label are sent only under a signal arm and released when the session ends.** Scoped to programs installed by a selected pack; bare `yolo` and `yolo -- bash` register nothing (an unguarded TTL-refreshed marker for non-agent jails remains a possible follow-up). |
 | <a id="HR-D9"></a>**HR-D9** | *Implementation decision.* **herdr's host `SessionStart` hook reaching jail Claude belongs to the claude pack's `readsHost` composition rules**, not the herdr launcher slice. |

@@ -1,7 +1,7 @@
 package run
 
 // sessionholders_test.go pins the diagnostics a jail that stays up because sessions remain prints
-// (docs/design/jail-lifetime-last-session-wins.md JL-P3): a count that could not be read is never a
+// (docs/reference/jail-keeper.md JL-P3): a count that could not be read is never a
 // number, and never the phantom "1 other session" a failed environment read used to fabricate. The
 // Linux-only /proc half is in sessionholders_linux_test.go.
 

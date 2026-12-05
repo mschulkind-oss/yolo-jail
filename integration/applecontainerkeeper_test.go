@@ -1,8 +1,8 @@
 package integration
 
 // THE KEEPER ON APPLE CONTAINER, ASKED ON THE HARDWARE — the fourth batch of the exception
-// applecontainer_test.go's header names, and step 4 of docs/design/jail-lifetime-last-session-wins.md
-// §7 for this backend: the two measures that step owes (whether `container exec`'s process
+// applecontainer_test.go's header names, and Apple Container keeper verification in docs/reference/jail-keeper.md
+// (Unverified and unbuilt): the two measures that step owes (whether `container exec`'s process
 // outlives its client, and whether that client has a detach sequence) and the keeper's lifecycle,
 // run on the Mac the Apple Container job dispatches to.
 //
@@ -71,7 +71,7 @@ package integration
 // the sweep is strict since. The measures: an exec's process SURVIVED its
 // client in all eight cases, the detach sequence REACHED the process, the container RUNS ON when its
 // main process's client is killed, and an attached exec returned 137 at both stops.
-// docs/design/jail-lifetime-last-session-wins.md §7 step 4 has the whole record.
+// docs/reference/jail-keeper.md (Unverified and unbuilt) has the whole record.
 //
 // The instrument was run on 2026-10-01, before this landed, by pointing every body below at podman
 // 5.8.7 in this repo's own Linux jail (nested, so rootful), from a test file that was not
@@ -1073,7 +1073,7 @@ func keeperStopSaysWhy(t *testing.T, rt string) {
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
 // stopListingLag is the stop-listing-lag measure (JL-D83 of
-// docs/design/jail-lifetime-last-session-wins.md): how long after a stop has ended an exec's
+// docs/reference/jail-keeper.md): how long after a stop has ended an exec's
 // process the runtime still lists the jail as running. A session whose jail ended asks the
 // runtime whether it is gone (internal/cli/run's whyTheJailEnded), and on Apple Container it asks
 // again while `container ls` still lists the jail, within run.JailGoneWait. That the listing

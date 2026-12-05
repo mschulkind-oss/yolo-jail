@@ -2,7 +2,7 @@ package run
 
 // keeperreadyoffset_test.go pins the BOUNDARY between what a fresh launch's relay shows of its
 // keeper and what its first session's quit replays from the keeper's log
-// (docs/design/jail-lifetime-last-session-wins.md JL-D19, JL-D78). The relay prints every keeper
+// (docs/reference/jail-keeper.md JL-D19, JL-D78). The relay prints every keeper
 // line up to the ready frame and stops there; the quit prints the log from an offset. A line the
 // keeper wrote after its ready frame and before that offset reached neither, and the launch used
 // to take the offset itself, by a stat of the log once its relay was done: a host service that

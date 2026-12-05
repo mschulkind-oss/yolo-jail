@@ -1451,7 +1451,7 @@ forwarding, so no service the host binds to 127.0.0.1 is in its reach
 directories of the build's workspace. No capture jail, sealed or not, is handed the user config's
 `mise_tools` ([FP-D19](forked-programs-as-packs.md#FP-D19)): a build has the image,
 `packages` and its base's `node_floor`, and fetches any other tool in its build line. The build jail still has its
-[keeper](../design/jail-lifetime-last-session-wins.md#11-terms), which holds the container and
+[keeper](jail-keeper.md#terms), which holds the container and
 nothing else and ends the jail when the build exits
 ([FP-D15](forked-programs-as-packs.md#FP-D15)). The selection is narrowed to the fork and
 its configured base, and to the base of any other fork the fork's pack declares and, in turn, any
@@ -5023,7 +5023,7 @@ the ruling and none changing it:
     entry. An Apple Container attach with no live-tree record therefore takes item 3's warning
     rather than reading the shared tree as the jail's packs. Every restart remedy an attach names
     there is `yolo stop`, as on every runtime, since `yolo stop` asks Apple Container with
-    `container ls` ([JL-D79](../design/jail-lifetime-last-session-wins.md#JL-D79)).
+    `container ls` ([JL-D79](jail-keeper.md#JL-D79)).
 ## The credential boundary: disclosure, not consent
 
 **Host access is six crossings**: a host file read (a `reads-host` contribution, or a config

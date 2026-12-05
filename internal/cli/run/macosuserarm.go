@@ -3,7 +3,7 @@ package run
 // macosuserarm.go is a macos-user launch's SIGNAL ARM — "the macos-user arm", a term coined here:
 // the one handler this process has for SIGINT, SIGQUIT, SIGHUP and SIGTERM from the moment the
 // launch starts its first host process until every teardown it deferred has run
-// (docs/design/jail-lifetime-last-session-wins.md JL-D40 and §9.9.6).
+// (docs/reference/jail-keeper.md JL-D40, JL-D85).
 //
 // WHAT IT REPLACED, which was no handler at all. Past its nix builds' own stop
 // (nixchildren.StopOnSignal) the backend installed none, and darwin has no TTY proxy: the session

@@ -1,7 +1,7 @@
 package run
 
 // readywindowhangup_test.go pins what the fresh launch's teardown before ready says on a SIGHUP
-// (keeperPreReadyTeardown, awaitKeeperUnwind; docs/design/jail-lifetime-last-session-wins.md JL-D76).
+// (keeperPreReadyTeardown, awaitKeeperUnwind; docs/reference/jail-keeper.md JL-D76).
 // A SIGHUP is a closed pane or window, which leaves no terminal to read a line, so neither teardown
 // a launch's arm can run says that the jail stays up: the session's said nothing on one already
 // (TestAHangupSaysNothingOfTheJailStayingUp), and the one before ready, which takes a signal in the

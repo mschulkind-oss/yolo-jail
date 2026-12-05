@@ -2,7 +2,7 @@ package run
 
 // keeperframe.go is the KEEPER'S OUTPUT: the progress pipe back to the fresh launch that spawned
 // it, the launch's relay of that pipe, and the keeper's own log
-// (docs/design/jail-lifetime-last-session-wins.md §9.6, JL-D19, JL-D29).
+// (docs/reference/jail-keeper.md JL-D19, JL-D29).
 //
 // UNTIL READY, everything the keeper prints crosses the pipe, and the launch prints it through its
 // own writers, so the terminal and launch.log have every line a launch printed before there was a

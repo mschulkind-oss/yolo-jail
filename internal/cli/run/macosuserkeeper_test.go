@@ -1,7 +1,7 @@
 package run
 
-// macosuserkeeper_test.go pins the KEEPER AT macos-user (docs/design/jail-lifetime-last-session-wins.md
-// §9.9; JL-D37 to JL-D45): one keeper per workspace's macos-user key holds what every session of the
+// macosuserkeeper_test.go pins the KEEPER AT macos-user (docs/reference/jail-keeper.md
+// JL-D37 to JL-D45): one keeper per workspace's macos-user key holds what every session of the
 // workspace uses outside the sandbox, a joining launch composes against its roster and starts
 // nothing, the last session streams its teardown, a key whose keeper died refuses a new arrival and
 // is reaped by its last session or `yolo stop`, and a roster of a contract this build does not know

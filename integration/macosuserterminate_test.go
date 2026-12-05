@@ -19,7 +19,7 @@ import (
 )
 
 // TestMacosUserTerminateEndsTheSessionThroughItsTeardown is the macos-user arm on the hardware
-// (internal/cli/run's macosuserarm.go; docs/design/jail-lifetime-last-session-wins.md JL-D40):
+// (internal/cli/run's macosuserarm.go; docs/reference/jail-keeper.md JL-D40):
 // a SIGTERM sent to the launcher alone, and the SIGHUP a closed window gives its whole process
 // group, each end a running session THROUGH ITS TEARDOWN — the launcher exits within a bound, the
 // session's env files (which hold its credentials) are gone, no guest supervisor of the sandbox

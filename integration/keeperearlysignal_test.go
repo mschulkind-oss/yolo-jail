@@ -1,7 +1,7 @@
 package integration
 
 // keeperearlysignal_test.go is the end-to-end pin on a fresh launch interrupted in the moment after
-// its keeper said it started (docs/design/jail-lifetime-last-session-wins.md §9.5 item 1): a SIGINT
+// its keeper said it started (docs/reference/jail-keeper.md JL-D73): a SIGINT
 // to the launcher then ends the jail it was starting, and leaves no container running with nothing
 // that will end it. Before the fix a nested jail left one behind in 3 of 6 tries, the keeper having
 // stopped the jail before the runtime had made its container. The unit tier drives each moment of

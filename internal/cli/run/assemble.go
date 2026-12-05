@@ -426,7 +426,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 		// THE CLIENT FORWARDS NO SIGNAL INTO THE MAIN PROCESS. pid 1 is a hold, and the
 		// launcher's own signal arm is what ends the jail on a hangup or an interrupt; a
 		// client that also forwarded one would be a second way for a stray signal to end
-		// every session (docs/design/jail-lifetime-last-session-wins.md JL-D15, §3.1).
+		// every session (docs/reference/jail-keeper.md JL-D15).
 		// podman only: whether Apple Container's client can be told the same is unmeasured.
 		runFlags = append(runFlags, "--sig-proxy=false")
 		// /CTX IS A TMPFS, READ-ONLY TO THE JAIL (docs/reference/live-config-apply.md LA-D5), so
