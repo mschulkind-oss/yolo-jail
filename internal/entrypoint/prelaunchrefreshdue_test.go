@@ -141,7 +141,7 @@ func TestRefreshDueOnChangeCountsAbsentToPresent(t *testing.T) {
 // TestRefreshDueOnChangeFailureIsThrottled: a refresh that exits non-zero records no content key,
 // so its content stays due and a later launch retries the install under the lock instead of
 // leaving it to the program — but it records WHEN it failed (XB-D26 of
-// docs/design/pi-extension-store-builds.md), so that content is due again only once the failure
+// docs/reference/pi-extension-store-builds.md), so that content is due again only once the failure
 // is from an earlier jail start, never at every launch an offline start makes. A success then
 // records the key and drops the failure. The failure is an OFFLINE one, the registry unreachable:
 // one whose registry answered stops the launch instead (PD-NF1, updaterefusal_test.go).

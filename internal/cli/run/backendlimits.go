@@ -68,7 +68,7 @@ func backendLimits(rt string, packs []*packload.Pack, cfg *jsonx.OrderedMap, rel
 	// sidecar, and it is the tier this sentence has always been describing.
 	// "state", not "history", since 2026-09-21, when packs/pi declared `.pi-shared-npm`, its
 	// extension package store, in the machine tier. The store left that tier on 2026-10-05
-	// (XB-D14 of docs/design/pi-extension-store-builds.md), and with it the clause naming "a
+	// (XB-D14 of docs/reference/pi-extension-store-builds.md), and with it the clause naming "a
 	// package store it installed into": no shipped pack shares one, and a sentence naming what
 	// the agent will not find is acted on for the whole session.
 	if dirs := packload.SharedDirs(packs); len(dirs) > 0 {

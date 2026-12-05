@@ -52,7 +52,7 @@ itself, and the **pre-launch refresh** ([§17](#17-the-pre-launch-refresh)) runs
 --extensions` before pi starts so those stay current.
 
 **Reads with:** [`patched-forks.md`](patched-forks.md) (the mode this extends; every PF term and
-PF-D id cited here is its), [`pi-extension-store-builds.md`](../design/pi-extension-store-builds.md)
+PF-D id cited here is its), [`pi-extension-store-builds.md`](pi-extension-store-builds.md)
 (the held store: pi git extensions as immutable local trees, an unmodified extension built by this
 mode with an empty series, and the parallel build pool — its XB-D ids), [`pack-pi-resources.md`](pack-system.md)
 (the other route that hands pi a local package), and the user guide's
@@ -82,10 +82,10 @@ Coined for this mode unless a link says otherwise:
   "extension" names the case that motivated it. It is not a patched fork (no bin, nothing on PATH, no
   base program) and not a pi `git:` package (pi never fetches, installs or updates it). A `source`
   with no series is an unmodified extension built the same way with an empty series
-  ([XB-D35](../design/pi-extension-store-builds.md#XB-D35)).
+  ([XB-D35](pi-extension-store-builds.md#XB-D35)).
 - **Built tree**: the directory a patched extension's build leaves and the capture store admits. Not
   PF's [patched tree](patched-forks.md#53-the-patched-tree), the git tree object recorded before the
-  build, and not [the held store](../design/pi-extension-store-builds.md#the-held-store), which a
+  build, and not [the held store](pi-extension-store-builds.md#the-held-store), which a
   jail builds into a store every jail can write.
 - **Extension key**: `<pack>/<name>`, where `<pack>` is the contributing pack and `<name>` the last
   segment of `into`. It is PF's fork key `<pack>/<bin>` for a tree.
@@ -451,7 +451,7 @@ that fails while a good build exists refuses too, unless a recovery hatch is set
   with where to report it; a read-only path under no such directory is the pack's to fix.
 - **The launchers still stop before exec** ([PPX-D18](#PPX-D18), [PPX-D24](#PPX-D24)): the owning
   agent pack's launchers, the base's and any fork's, carry a gate that runs first, before any install,
-  update or refresh ([XB-D25](../design/pi-extension-store-builds.md#XB-D25)), and the jail's shell
+  update or refresh ([XB-D25](pi-extension-store-builds.md#XB-D25)), and the jail's shell
   stays up. It is the backstop for an attach, which boots nothing, and a nested launch.
 - **Notches that build no tree** (Apple Container below its read-only floor, a nested launch) start
   pi with a line said once, naming `YOLO_RUNTIME=podman`. macos-user and a Mac's host build one
@@ -469,7 +469,7 @@ that fails while a good build exists refuses too, unless a recovery hatch is set
 > This is one reason the launch refuses rather than starting pi with nothing at the path.
 
 **Two departures from the held store's rule**
-([OQ-2](../design/pi-extension-store-builds.md#OQ-2) there): a launch that waited for another takes
+([OQ-2](pi-extension-store-builds.md#OQ-2) there): a launch that waited for another takes
 that launch's result, failure included ([PF-D17](patched-forks.md#PF-D17)), and a failed build is
 backed off while a good build is here ([PF-D9](patched-forks.md#PF-D9)): inside the back-off a launch
 stops on the recorded failure without building it again ([OQ-PPX3](#OQ-PPX3)). Without them, a
@@ -533,10 +533,10 @@ as they serve a fork ([OQ-PBR6](patched-forks.md#why-its-this-way)), named by th
 
 ## 12. Relation to the other pi routes
 
-- **The held store** ([`pi-extension-store-builds.md`](../design/pi-extension-store-builds.md#the-held-store))
+- **The held store** ([`pi-extension-store-builds.md`](pi-extension-store-builds.md#the-held-store))
   coexists: its rewrite passes local entries through untouched. Its store is writable by every jail,
   so nothing in it may ever feed a host build.
-- **Nothing is rewritten** (PE7), so neither [OQ-6](../design/pi-extension-store-builds.md#OQ-6)
+- **Nothing is rewritten** (PE7), so neither [OQ-6](pi-extension-store-builds.md#OQ-6)
   nor an [`OQ-LT2`](pack-system.md#oq-lt2) amendment is needed.
 - **[OQ-PR1](pack-system.md#oq-pr1)'s slot**, if it ships, registers one tree per
   pack; a registration per contribution could later write the list entry the author writes by hand.
@@ -579,7 +579,7 @@ names `patched-extensions`.
 >   it ([§4](#4-the-declaration)).
 > - **A new contribution kind**: the delivery is `files`' read-only mount; a kind would be a second
 >   path to it.
-> - **Rewriting the `git:` entry automatically**: it needs [OQ-6](../design/pi-extension-store-builds.md#OQ-6)
+> - **Rewriting the `git:` entry automatically**: it needs [OQ-6](pi-extension-store-builds.md#OQ-6)
 >   and an [`OQ-LT2`](pack-system.md#oq-lt2) amendment (PE7).
 > - **The held store as the base**: it replays in the jail (against P3), runs git on every launch
 >   (against P4), has no ratchet, no host delivery, and keeps its records where every jail can write.
@@ -645,7 +645,7 @@ store shared by every jail ([OQ-1](#why-its-this-way)), installed by a `shared_d
 twin of `shared_credentials`, migrating a workspace's populated prefix into an empty store in the
 jail, since `rename(2)` across two bind mounts is `EXDEV`. It is **retired**: one jail's install
 could change what another jail ran, so
-[XB-D14](../design/pi-extension-store-builds.md#XB-D14) made the prefix per workspace again and moved
+[XB-D14](pi-extension-store-builds.md#XB-D14) made the prefix per workspace again and moved
 the refresh's lock, stamp and seen markers into the workspace's own `.pi`. The `shared_directory`
 hook remains for any pack, and its emptiness test still skips yolo's own `.yolo-` bookkeeping
 entries.
@@ -667,11 +667,11 @@ The refresh runs inside the generated launcher, strictly before the exec:
    new still refreshes first ([OQ-PD30](program-delivery/rulings.md#decision-ledger)). With the
    refresh behind the TUI, pi may show its update box for that session.
 3. **When it is worth running.** Only while pi's user or project settings name a package pi installs
-   itself (`refresh.only_if`, [XB-D23](../design/pi-extension-store-builds.md#XB-D23)); `pi --version`
-   and `pi -v` run no refresh ([XB-D24](../design/pi-extension-store-builds.md#XB-D24)); a refresh that
+   itself (`refresh.only_if`, [XB-D23](pi-extension-store-builds.md#XB-D23)); `pi --version`
+   and `pi -v` run no refresh ([XB-D24](pi-extension-store-builds.md#XB-D24)); a refresh that
    fails on new settings content is retried at the next jail start, not at every launch
-   ([XB-D26](../design/pi-extension-store-builds.md#XB-D26)); a launcher a patched extension stops
-   pays for none of it first ([XB-D25](../design/pi-extension-store-builds.md#XB-D25)).
+   ([XB-D26](pi-extension-store-builds.md#XB-D26)); a launcher a patched extension stops
+   pays for none of it first ([XB-D25](pi-extension-store-builds.md#XB-D25)).
 4. **Execution.** Under the resolved Node, since `pi` declares a `node_floor`; stdin from
    `/dev/null`, so it never reads the user's terminal; stdout to stderr, so a piped `pi -p …` gets
    only pi's output; bounded by the launcher's `_bounded` (no controlling terminal, SIGTERM at
@@ -735,7 +735,7 @@ may both install a hand-added package, as on any machine pi runs on; with the np
 workspace the race stays inside one workspace. The maintainer: *"I don't really care if it's par for
 the course anyway."* The user guide says so ([packs and skills](../../userguide/guides/packs-and-skills.md)).
 The held store's rewrite of `npm:` entries to local trees would remove the case for every entry a
-pack declares ([`pi-extension-store-builds.md` §4.4](../design/pi-extension-store-builds.md#44-entries-no-pack-declares)).
+pack declares ([`pi-extension-store-builds.md`](pi-extension-store-builds.md#entries-no-pack-declares)).
 
 **Not built: yolo resolving and pinning pi packages.** [OQ-2](#why-its-this-way) ruled that yolo should resolve
 and pin the package set through `internal/packsrc` and `packs.lock.json`, leaving the launcher only to
@@ -812,7 +812,7 @@ adjust later."*), and remain his to overrule once he has tested a build.
 | <a id="PPX-D10"></a>PPX-D10 | pi learns of a built tree only through a list entry its author writes; one lint warns when no entry loads it. Amended by [PPX-D34](#PPX-D34) and [PPX-D36](#PPX-D36) |
 | <a id="PPX-D11"></a>PPX-D11 | The Linux host renders a patched extension as a host-private versioned copy and an owned link swapped by rename, after the check and the advance and before the launch gate's comparison; the previous version is kept until the next move |
 | <a id="PPX-D12"></a>PPX-D12 | The owning agent pack's launchers act on a patched extension's reason, only at a notch its entry reaches. Its "the jail launch is never refused" is superseded by [PPX-D40](#PPX-D40); the launchers' half stands |
-| <a id="PPX-D13"></a>PPX-D13 | Checks of different extension keys run concurrently, except two naming one upstream repository, which serialize on its mirror lock; lines print in declaration order. Since 2026-10-05 the launch checks and builds them at once in its slot's pool ([XB-D56](../design/pi-extension-store-builds.md#XB-D56)) |
+| <a id="PPX-D13"></a>PPX-D13 | Checks of different extension keys run concurrently, except two naming one upstream repository, which serialize on its mirror lock; lines print in declaration order. Since 2026-10-05 the launch checks and builds them at once in its slot's pool ([XB-D56](pi-extension-store-builds.md#XB-D56)) |
 | <a id="PPX-D14"></a>PPX-D14 | A newer upstream that does not build leaves the good build serving (for one that does not apply, [PF-D81](patched-forks.md#PF-D81)). **Superseded by [OQ-PPX3](#OQ-PPX3), 2026-10-16:** it stops the act, and the good build runs only under a recovery hatch or an `agent_updates` hold |
 | <a id="PPX-D15"></a>PPX-D15 | The footprint marks a patched extension for review, naming its source, ref, follow rule, series, build and landing; no flag hides its launch, move or held lines |
 | <a id="PPX-D16"></a>PPX-D16 | A series member that adds a path the upstream ignores at the base is said once, naming `build`. Not built ([§16](#16-unbuilt-and-unmeasured)) |
@@ -823,7 +823,7 @@ adjust later."*), and remain his to overrule once he has tested a build.
 | <a id="PPX-D21"></a>PPX-D21 | A tree's receipt records the extension's name as its `bin` and the extension key as its `fork`, so selection and prune need no new field; the admit counts any reference the content scan records, any file it says embeds the home, and a scan that did not run, as a reference to the build's home |
 | <a id="PPX-D22"></a>PPX-D22 | The per-launch copy is `<tree>.patched/<slug>`, made by `capture.CopyTree` keeping every directory's owner write bit so it can be removed, and removed with its tree; the record's one re-read is the advance run again |
 | <a id="PPX-D23"></a>PPX-D23 | `YOLO_PATCHED_TREES` carries, per extension key, `into`, the handed entry or the reason there is none, the owning agent pack, and `stop`; the delivery record gains an additive `trees` map, which an attach reads |
-| <a id="PPX-D24"></a>PPX-D24 | A jail's `stop` is set when nothing serves, the owner's entry reaches a jail, and the notch builds trees; the gate is baked into each of the owner's launchers immediately before exec. Amended: a fresh launch refuses instead ([PPX-D40](#PPX-D40)), and the gate runs first in each launcher ([XB-D25](../design/pi-extension-store-builds.md#XB-D25)) |
+| <a id="PPX-D24"></a>PPX-D24 | A jail's `stop` is set when nothing serves, the owner's entry reaches a jail, and the notch builds trees; the gate is baked into each of the owner's launchers immediately before exec. Amended: a fresh launch refuses instead ([PPX-D40](#PPX-D40)), and the gate runs first in each launcher ([XB-D25](pi-extension-store-builds.md#XB-D25)) |
 | <a id="PPX-D25"></a>PPX-D25 | The host's versioned copies live under `~/.local/share/yolo-jail/host-trees/`, 0700 and never mounted by a jail; the advance runs at `yolo host apply --assert` and `yolo apply --at host --assert`, never a dry run, and at `yolo host -- <bin>` only under `host_apply_on_launch` when the owning agent pack declares `<bin>`; a macOS host refuses each tree naming a jail. **Amended by [PPX-D45](#PPX-D45):** a Mac's host builds its trees for darwin |
 | <a id="PPX-D26"></a>PPX-D26 | At the Linux host, `yolo host -- <bin>` of an owning agent stops before exec when a tree its entry reaches the host with names no directory at `~/<into>`, reading the link rather than the record; under `host_management: none` it stops nothing |
 | <a id="PPX-D27"></a>PPX-D27 | The no-entry lint is a warning at `yolo pack lint`, never a failure, and a line in every launch's "Patched extensions this launch" block; lint counts a series directory as content the pack ships |
@@ -853,7 +853,7 @@ adjust later."*), and remain his to overrule once he has tested a build.
 | <a id="PPX-D51"></a>PPX-D51 | *Implementation decision.* A macos-user launch's copy of a patched extension is made once per build, in the workspace's `AGENTS_DIR/<cname>/tree-copies` keyed by store entry and prefix, renamed into place only once whole and checked against the entry's completion marker, and handed as it is to a later launch of the same build. Liveness, not age, decides what goes: each launch holding a copy keeps a shared lock on its lease for its process's life, and a launch settling a copy removes every other copy of the extension whose lease it can lock exclusively. Forced by an unchanged relaunch copying the whole tree out of the store again only for the home overlay, itself reused on the entry, to read none of it. A container keeps its per-launch copy ([PPX-D22](#PPX-D22)): it mounts the copy for the jail's life |
 | OQ-PPX1 | Decided on its leaning (B) under delegation: the good build serves; with none, the owning agent pack's launchers stop before exec and say why; notches that never build trees are exempt. Recorded as [PPX-D18](#PPX-D18), amended by [PPX-D40](#PPX-D40) |
 | OQ-PPX2 | Decided on its leaning (A) under delegation: no pin in `packs.lock.json`; a hold is a tag ref or `agent_updates`. Recorded as [PPX-D19](#PPX-D19) |
-| OQ-1 | Machine-scoped storage for pi's npm prefix, ruled 2026-09-20 and built 2026-09-21. **Retired 2026-10-05** by [XB-D14](../design/pi-extension-store-builds.md#XB-D14): one jail's install could change what another ran ([§17.1](#171-the-storage-tier-retired)) |
+| OQ-1 | Machine-scoped storage for pi's npm prefix, ruled 2026-09-20 and built 2026-09-21. **Retired 2026-10-05** by [XB-D14](pi-extension-store-builds.md#XB-D14): one jail's install could change what another ran ([§17.1](#171-the-storage-tier-retired)) |
 | OQ-2 | Ruled 2026-09-20: yolo resolves and pins pi packages through `internal/packsrc` and `packs.lock.json`; the launcher only materializes, under a non-blocking lock. Only the materializer is built ([§17.4](#174-pis-own-installs)) |
 | OQ-3 | Ruled 2026-09-20: leave pi's in-app update notification untouched; the refresh runs before the TUI, so the check passes in the normal path. Nothing to build |
 | OQ-4 | Ruled 2026-10-05: accept and document the race between two sessions installing a package the refresh did not reach; it is any pi user's, and stays inside one workspace. Documented in the user guide |

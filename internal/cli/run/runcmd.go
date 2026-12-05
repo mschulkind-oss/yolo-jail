@@ -912,7 +912,7 @@ type Options struct {
 	// build beside this launch's pack tree, by extension key. Injected for BuildForks' reason, and
 	// nil builds and copies nothing, each tree reaching its jail with the reason that says so.
 	BuildTrees func(req TreeBuildRequest) map[string]TreeDelivery
-	// BuildSlot is the WHOLE fork-build slot's act (buildslot.go; docs/design/pi-extension-store-builds.md
+	// BuildSlot is the WHOLE fork-build slot's act (buildslot.go; docs/reference/pi-extension-store-builds.md
 	// XB-D10): BuildForks' and BuildTrees' work at once, every key of both in one pool under one
 	// interrupt scope, returning both halves' answers. When set a fresh launch calls it in place of
 	// the two; nil leaves them, one after the other. Injected for BuildForks' reason.

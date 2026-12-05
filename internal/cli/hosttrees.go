@@ -492,7 +492,7 @@ func linkHostLaunchTrees(errw io.Writer, bin, home string) {
 }
 
 // hostTreeFallbacks is packs with every UNMODIFIED EXTENSION's fallback taken that the host renders
-// no tree for (packload.ApplyTreeFallbacks; docs/design/pi-extension-store-builds.md XB-D7): every
+// no tree for (packload.ApplyTreeFallbacks; docs/reference/pi-extension-store-builds.md XB-D7): every
 // one on a host that builds none now (hostTreesBuild), and on a host that builds them each whose
 // good build does not serve.
 // What the host apply's list contributions are collected from, so the agent installs each such

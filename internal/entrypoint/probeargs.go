@@ -3,7 +3,7 @@ package entrypoint
 import "github.com/mschulkind-oss/yolo-jail/internal/shquote"
 
 // probeargs.go is the launcher half of a program's VERSION PROBE (packdecl.Contribution.ProbeArgs;
-// docs/design/pi-extension-store-builds.md XB-D24, which coined the term, and XB-D51, which built
+// docs/reference/pi-extension-store-builds.md XB-D24, which coined the term, and XB-D51, which built
 // it): an invocation whose first argument is one the pack declares, answered by the program before
 // it does any work of its own.
 //

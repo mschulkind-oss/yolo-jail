@@ -415,7 +415,7 @@ func (o *Options) patchedTreesWire(rt string) map[string]entrypoint.TreeDelivery
 // noteTreeDeliveries is the fresh launch's line for each built tree it mounts nothing for: at a notch
 // that builds none, said once (§9: "start pi with a line said once, in FP-D3's shape, naming
 // yolo --setup podman-self -- <command>"); and, at every notch, each FALLBACK taken, with its reason and what the agent
-// installs in the tree's place (docs/design/pi-extension-store-builds.md XB-D7). Elsewhere the
+// installs in the tree's place (docs/reference/pi-extension-store-builds.md XB-D7). Elsewhere the
 // advance's own lines, and the owner's launcher, say it.
 func (o *Options) noteTreeDeliveries(rt string) {
 	keys := make([]string, 0, len(o.treeDelivered))

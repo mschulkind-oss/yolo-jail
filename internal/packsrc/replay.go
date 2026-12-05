@@ -424,7 +424,7 @@ func (s *Store) WalkSeries(repo, subdir string, series *Series, list []ListEntry
 // walkNpm is the walk of an npm source's list (npm.go): there is no series to replay and no
 // repository to replay it in, so the list's first entry — the registry's answer for the spec — is
 // the fit, and OnFit is handed an empty directory, the checkout an npm tree's install starts from
-// (docs/design/pi-extension-store-builds.md §4.2).
+// (docs/reference/pi-extension-store-builds.md §4.2).
 func walkNpm(list []ListEntry, opts WalkOptions) WalkResult {
 	res := WalkResult{Fit: -1}
 	if len(list) == 0 {

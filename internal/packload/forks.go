@@ -131,7 +131,7 @@ type Fork struct {
 	// `config-list` reaches both, an autonomous posture list every jail, a guarded one the host
 	// alone (PPX-D12: the launchers stop only at a notch the entry reaches).
 	ListedInJail, ListedAtHost bool
-	// Fallback is an UNMODIFIED EXTENSION's raw list entry (docs/design/pi-extension-store-builds.md
+	// Fallback is an UNMODIFIED EXTENSION's raw list entry (docs/reference/pi-extension-store-builds.md
 	// XB-D7), "" when it declares none and always for a patched one: what takes the tree's list entry's
 	// place in the contributing pack's lists wherever a launch hands no tree (ApplyTreeFallbacks).
 	Fallback string

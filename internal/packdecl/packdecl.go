@@ -546,7 +546,7 @@ type Install struct {
 // date what the program manages BESIDE ITSELF. Pi's extension packages are the case that
 // bought it: `pi update --extensions` refreshes the workspace's own npm prefix and git
 // checkouts (a machine-scoped store every jail read until XB-D14 of
-// docs/design/pi-extension-store-builds.md).
+// docs/reference/pi-extension-store-builds.md).
 //
 // It is not the update verb (Install.UpdateVerb), and the two must not be merged. The verb
 // moves the PROGRAM, so it is gated by the program's own pin and stamp; a refresh moves the
@@ -573,7 +573,7 @@ type Refresh struct {
 	// it, which is a directory the pack itself declared. The refresh's stamp and its
 	// seen-content markers live beside it, in a yolo-named directory of that store
 	// (entrypoint.RefreshStateDirName), so a throttle has the lock's scope (XB-D14 of
-	// docs/design/pi-extension-store-builds.md). The launcher never creates the parent — a
+	// docs/reference/pi-extension-store-builds.md). The launcher never creates the parent — a
 	// missing store is a fault to report, not a directory to invent in a per-workspace home —
 	// and a refresh whose lock it cannot take does not run.
 	//
@@ -600,7 +600,7 @@ type Refresh struct {
 	// skipped refresh leaves the change due; an absent file has a content of its own, so
 	// absent and present differ. Optional; omit it for a stamp-only refresh.
 	DueOnChange []string `json:"due_on_change,omitempty"`
-	// OnlyIf says when the refresh is WORTH RUNNING at all (docs/design/pi-extension-store-builds.md
+	// OnlyIf says when the refresh is WORTH RUNNING at all (docs/reference/pi-extension-store-builds.md
 	// XB-D23): the launcher skips the refresh, and the second program process it costs, when none
 	// of the named files holds any of the named strings. For pi: its user and project settings,
 	// and the prefixes pi parses as a source it installs itself (`"npm:`, `"git:`, a URL), so a

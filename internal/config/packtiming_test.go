@@ -2,7 +2,7 @@ package config
 
 import "testing"
 
-// THE TIMING PRECEDENCE (docs/design/pi-extension-store-builds.md XB-D18, and the implementation
+// THE TIMING PRECEDENCE (docs/reference/pi-extension-store-builds.md XB-D18, and the implementation
 // decision that extends OQ-PD31 to a tree's two governing packs): the owning agent pack's own entry,
 // then the contributing pack's, then "*", then a top-level value, then at the launch; a false is at
 // the launch, and an entry that is no setting is absent.

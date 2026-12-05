@@ -1,6 +1,6 @@
 package entrypoint
 
-// launchersteps_test.go RUNS the launcher fixes of docs/design/pi-extension-store-builds.md §14
+// launchersteps_test.go RUNS the launcher fixes of docs/reference/pi-extension-store-builds.md §14
 // step 1 in every launcher template: the refresh skipped when nothing is raw (XB-D23), every update
 // step skipped for a version probe while a cold install still runs (XB-D24), and the tree gate
 // first, before any install, update or refresh (XB-D25). Same fake program as

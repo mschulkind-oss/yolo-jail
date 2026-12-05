@@ -1,7 +1,7 @@
 package entrypoint
 
 // treefallback_test.go is the jail's half of an UNMODIFIED EXTENSION's FALLBACK
-// (docs/design/pi-extension-store-builds.md §4.3, XB-D7): the boot that renders the agent's list puts
+// (docs/reference/pi-extension-store-builds.md §4.3, XB-D7): the boot that renders the agent's list puts
 // the author's raw entry in the tree's place wherever the host handed this jail no tree — no wire at
 // all, a wire naming the key with no build, or a wire not naming it — and leaves the tree's entry
 // where it handed one. It reads the FILE the agent reads, through the boot's own loop

@@ -1,6 +1,6 @@
 package packsrc
 
-// npm.go is an NPM SOURCE (docs/design/pi-extension-store-builds.md §4.1, §4.2; XB-D5, XB-D6,
+// npm.go is an NPM SOURCE (docs/reference/pi-extension-store-builds.md §4.1, §4.2; XB-D5, XB-D6,
 // XB-D11): `npm:<name>[@<spec>]` on an unmodified extension, the second upstream a built tree can
 // follow beside a git repository. Its CHECK runs here, on the host, in Go, and writes the same
 // check record a git source's does, so the advance, the ratchet and every line above it read one

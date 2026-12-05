@@ -1,6 +1,6 @@
 package cli
 
-// backgroundadvance.go retains THE ONE-SHOT BACKGROUND ADVANCE (docs/design/pi-extension-store-builds.md
+// backgroundadvance.go retains THE ONE-SHOT BACKGROUND ADVANCE (docs/reference/pi-extension-store-builds.md
 // §7.4, XB-D19 and XB-D20): `yolo internal background-advance` remains available, and the persistent
 // preparation scheduler invokes the same per-key advance pipeline on its timer. Launches register
 // selected next-launch trees after the build pool has delivered their current trees; they do not start

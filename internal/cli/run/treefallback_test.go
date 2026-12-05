@@ -1,7 +1,7 @@
 package run
 
 // treefallback_test.go pins the launch's half of an UNMODIFIED EXTENSION's FALLBACK
-// (docs/design/pi-extension-store-builds.md §4.3, XB-D7) from Run's own entry point: a launch that
+// (docs/reference/pi-extension-store-builds.md §4.3, XB-D7) from Run's own entry point: a launch that
 // hands no tree for an extension declaring a fallback never stops its owner, and says, once, that the
 // agent installs the raw entry itself; a macos-user launch, which builds none, says the same in
 // place of "starts without it".

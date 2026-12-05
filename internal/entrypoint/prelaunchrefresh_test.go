@@ -26,7 +26,7 @@ import (
 )
 
 // probeLockRel is the probe's lock, in a store that is one workspace's own state, as pi's
-// `.pi` is since XB-D14 (docs/design/pi-extension-store-builds.md); a cell that wants a store
+// `.pi` is since XB-D14 (docs/reference/pi-extension-store-builds.md); a cell that wants a store
 // two jails share links it (newSharedStorePair).
 const (
 	probeLockRel = ".tool/.yolo-update.lock"
@@ -732,7 +732,7 @@ func TestConcurrentJailsRefreshTheSharedStoreOnce(t *testing.T) {
 }
 
 // TestARefreshThrottlesOnlyItsOwnWorkspace is XB-D14's second half
-// (docs/design/pi-extension-store-builds.md §6.3): a refresh's stamp and its seen-content
+// (docs/reference/pi-extension-store-builds.md §6.3): a refresh's stamp and its seen-content
 // markers live beside its lock, so for a store that is one workspace's own state they throttle
 // that workspace alone. Two workspaces on one machine, the machine's ~/.cache shared and the
 // stores not: B refreshes within the hour after A, even for the very content A refreshed with,
@@ -1085,7 +1085,7 @@ func shippedPiLauncher(t *testing.T) (launcher, home, log string) {
 
 	// The real pi's place, with pi's own update stamp fresh so the program is not updated. The
 	// lock, and the stamp beside it, are in the WORKSPACE's own `.pi` since XB-D14
-	// (docs/design/pi-extension-store-builds.md §6.3): pi's npm prefix is per workspace, so this
+	// (docs/reference/pi-extension-store-builds.md §6.3): pi's npm prefix is per workspace, so this
 	// workspace's launches are the only ones its refresh has to exclude, or to throttle.
 	realBin := filepath.Join(home, ".npm-global", "bin", "pi")
 	lock := filepath.Join(home, ".pi", ".yolo-update.lock")

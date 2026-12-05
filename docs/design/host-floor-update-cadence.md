@@ -138,7 +138,7 @@ Today's wording lacks the next step on the first row ([happy-path-principle.md](
 `pi update --extensions` follows the same start rule, so the host and the jail agree ([LU-D8](../reference/launcher-update-per-jail-start.md#LU-D8)).
 It is due at a start; it is also due when a watched file holds content no refresh has succeeded with, **at a start only**: a
 nested launch never refreshes, so a refresh that fails on new content is retried at the next start and not at every launch, as
-[XB-D26](pi-extension-store-builds.md#XB-D26) rules for the jail. Its `refresh/<bin>.stamp` file has no reader and goes; `<bin>.seen/`
+[XB-D26](../reference/pi-extension-store-builds.md#XB-D26) rules for the jail. Its `refresh/<bin>.stamp` file has no reader and goes; `<bin>.seen/`
 and the lock stay, and a stamp an older yolo left is ignored and never deleted. Its 60 s bound is unchanged: it is an act, not a probe.
 
 ### `--update`, the capture age and what stays

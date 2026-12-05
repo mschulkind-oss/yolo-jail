@@ -19,15 +19,15 @@ next: "Real rootless and native Darwin evidence, then the runtime gaps the plan'
 
 **Needs your ruling:** None. [OQ-PD23](../reference/program-delivery/rulings.md#decision-ledger) includes ordinary CLI and yolo-installed MCP programs; remaining capture acceptance is agent engineering.
 
-**Reads with:** [ready independent implementation plan](launch-update-preparation-plan.md), [build timing authority](pi-extension-store-builds.md), [patched-fork safety](../reference/patched-forks.md).
+**Reads with:** [ready independent implementation plan](launch-update-preparation-plan.md), [build timing authority](../reference/pi-extension-store-builds.md), [patched-fork safety](../reference/patched-forks.md).
 
 ---
 
 ## The policy boundary
 
 My recommendation is to extend the existing detached act, not build a second delivery pipeline.
-[XB-D28](pi-extension-store-builds.md#XB-D28) already covers everything yolo builds or captures;
-[XB-D21](pi-extension-store-builds.md#XB-D21) and [XB-D22](pi-extension-store-builds.md#XB-D22) retain their platform and host scope.
+[XB-D28](../reference/pi-extension-store-builds.md#XB-D28) already covers everything yolo builds or captures;
+[XB-D21](../reference/pi-extension-store-builds.md#XB-D21) and [XB-D22](../reference/pi-extension-store-builds.md#XB-D22) retain their platform and host scope.
 The requested continuation adds ongoing preparation and an explicit update-and-wait launch option.
 It includes the settled [machine-level CLI/MCP capture architecture](../reference/program-delivery/README.md#machine-level-program-preparation).
 

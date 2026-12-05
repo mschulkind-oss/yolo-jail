@@ -98,7 +98,7 @@ func TestPatchedExtensionRefusals(t *testing.T) {
 // WITHOUT A SOURCE OR A SERIES the fork fields are still a fork's alone on `files`, with the message
 // they had (pi-extensions.md §4: "a `files` contribution with `build` and no series is still
 // refused, with the fork fields' message"). `source` itself left this table on 2026-10-05: with no
-// `patches` it is an UNMODIFIED EXTENSION (docs/design/pi-extension-store-builds.md §4.1, XB-D1, which
+// `patches` it is an UNMODIFIED EXTENSION (docs/reference/pi-extension-store-builds.md §4.1, XB-D1, which
 // reverses PF alternative H for `files`), and beside `from` it is refused as one
 // (TestAnUnmodifiedExtensionRefusesFromBesideItsSource).
 func TestForkFieldsOnFilesWithoutPatchesKeepTheirRefusal(t *testing.T) {

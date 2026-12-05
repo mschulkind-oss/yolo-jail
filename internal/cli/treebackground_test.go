@@ -1,7 +1,7 @@
 package cli
 
 // treebackground_test.go pins THE NEXT-LAUNCH MODE (treedelivery.go and the preparation scheduler;
-// docs/design/pi-extension-store-builds.md §7.4, XB-D17 to XB-D21): timing precedence, durable tree
+// docs/reference/pi-extension-store-builds.md §7.4, XB-D17 to XB-D21): timing precedence, durable tree
 // registration, timer-driven advancement, Apple Container's demotion and the next launch's report.
 
 import (

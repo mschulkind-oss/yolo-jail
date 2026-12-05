@@ -16,7 +16,7 @@ package run
 // (packload.Fork.ListedInJail), the condition on which that pack's launchers would stop
 // (patchedTreesWire's Stop, PPX-D18), which stay as the backstop for an attach and a nested launch.
 //
-// NOT FOR AN EXTENSION WITH A FALLBACK (docs/design/pi-extension-store-builds.md XB-D7): the agent
+// NOT FOR AN EXTENSION WITH A FALLBACK (docs/reference/pi-extension-store-builds.md XB-D7): the agent
 // installs its raw entry in the tree's place, so nothing is missing; noteTreeDeliveries says the
 // fallback once, with the build's cause in plain words under it. NOR FOR ONE
 // patchrecovery.SkipExtensionsEnv covers (docs/reference/pi-extensions.md §9.1): this launch

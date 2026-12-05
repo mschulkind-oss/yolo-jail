@@ -160,7 +160,7 @@ therefore differs from the existing courtesy locks and session-file sweeps.
   [Shared-tool placement](../design/shared-tool-store-relocation.md),
   [storage tiers](../design/storage-tiers.md) and
   [VM-local cache placement](../design/vm-local-volumes.md#OQ-VL2) stay independent.
-- [XB-D12](../design/pi-extension-store-builds.md#XB-D12), **2026-10-05**, forbids
+- [XB-D12](../reference/pi-extension-store-builds.md#XB-D12), **2026-10-05**, forbids
   shared npm caches for sealed extension builds; it does not choose ordinary-jail scope.
 
 **Next evidence work:** the Linux Podman half of the anchor is verified (rootful, nested).

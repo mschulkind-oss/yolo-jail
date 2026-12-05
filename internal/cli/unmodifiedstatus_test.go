@@ -2,7 +2,7 @@ package cli
 
 // unmodifiedstatus_test.go pins `yolo pack status` for an UNMODIFIED EXTENSION held at a revision
 // that never moves — a git tag or full commit, or an exact npm version — which a check resolves
-// once and no launch checks again (docs/design/pi-extension-store-builds.md XB-D37): the status
+// once and no launch checks again (docs/reference/pi-extension-store-builds.md XB-D37): the status
 // must not promise a next check no launch runs, and must speak of no series it does not have.
 
 import (

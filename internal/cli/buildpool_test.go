@@ -1,6 +1,6 @@
 package cli
 
-// buildpool_test.go pins a jail launch's build pool (buildpool.go; docs/design/pi-extension-store-builds.md
+// buildpool_test.go pins a jail launch's build pool (buildpool.go; docs/reference/pi-extension-store-builds.md
 // XB-D10, XB-D56): the slot's keys build at once, up to the pool's bound and never past it, one at a
 // time on Apple Container; each key's lines print in declaration order whichever ends first; one
 // Ctrl-C ends every build and every wait for a slot, the launch going on without what nothing serves;

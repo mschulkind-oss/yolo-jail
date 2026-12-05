@@ -1,6 +1,6 @@
 package run
 
-// buildslot.go is THE FORK-BUILD SLOT as one act (docs/design/pi-extension-store-builds.md §5.2,
+// buildslot.go is THE FORK-BUILD SLOT as one act (docs/reference/pi-extension-store-builds.md §5.2,
 // XB-D10): a fresh launch hands every key its slot serves — each plain fork's missing build, each
 // patched fork's advance, each patched extension's advance and copy — to the build act at once
 // (Options.BuildSlot), whose pool runs them together, and starts the image's own build beside it

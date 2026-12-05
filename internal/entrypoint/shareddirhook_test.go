@@ -25,7 +25,7 @@ import (
 // one.
 //
 // It drives a FIXTURE pack rather than a shipped one, because since XB-D14 of
-// docs/design/pi-extension-store-builds.md (2026-10-05) no shipped pack declares the hook: pi's
+// docs/reference/pi-extension-store-builds.md (2026-10-05) no shipped pack declares the hook: pi's
 // npm prefix, its last user, is per workspace again (trees for it are designed, not built), and
 // pi now UNSHARES the link this hook made. The fixture is the shape pi declared until then — the
 // same `at`/`from`, the machine-scope declaration, and a refresh lock inside the store — so every

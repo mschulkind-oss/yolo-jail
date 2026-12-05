@@ -126,7 +126,7 @@ func runInternal(args []string) int {
 		return runPreparationSchedulerCommand()
 	case backgroundAdvanceVerb:
 		// The detached host process a fresh launch starts for the built trees that update for the
-		// next launch (backgroundadvance.go; docs/design/pi-extension-store-builds.md XB-D19). Hidden:
+		// next launch (backgroundadvance.go; docs/reference/pi-extension-store-builds.md XB-D19). Hidden:
 		// its caller is the launch.
 		return runBackgroundAdvance(args[1:])
 	case forkBuildJailVerb:

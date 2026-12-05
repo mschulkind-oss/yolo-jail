@@ -1,6 +1,6 @@
 package cli
 
-// buildpool.go is a JAIL LAUNCH'S BUILD POOL (docs/design/pi-extension-store-builds.md §5.2, §5.4;
+// buildpool.go is a JAIL LAUNCH'S BUILD POOL (docs/reference/pi-extension-store-builds.md §5.2, §5.4;
 // XB-D10, XB-D56): every key its fork-build slot serves — each plain fork's missing build, each
 // patched fork's advance, each patched extension's advance and copy — runs at once, and the launch
 // waits for the slowest key rather than the sum. It is run.Options.BuildSlot (runBuildSlot), and

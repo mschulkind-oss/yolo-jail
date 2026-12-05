@@ -8,7 +8,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
 
-// treefallback_test.go pins ApplyTreeFallbacks (docs/design/pi-extension-store-builds.md XB-D7): a
+// treefallback_test.go pins ApplyTreeFallbacks (docs/reference/pi-extension-store-builds.md XB-D7): a
 // taken fallback replaces the tree's list entry in the contributing pack's own config-lists and
 // posture lists, in place and exactly, and nothing else — another pack's identical entry, a tree
 // that was handed, an extension with no fallback — and the packs it was handed are never written.

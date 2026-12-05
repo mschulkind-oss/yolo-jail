@@ -1,7 +1,7 @@
 package packdecl
 
 // unmodifiedext_test.go pins the manifest half of an UNMODIFIED EXTENSION
-// (docs/design/pi-extension-store-builds.md §4.1, XB-D1 to XB-D7): `source` on `files` with no
+// (docs/reference/pi-extension-store-builds.md §4.1, XB-D1 to XB-D7): `source` on `files` with no
 // `patches`, a git address or `npm:<name>[@<spec>]`; the fields it refuses, each naming why; the
 // `fallback` it alone takes; its default build and its list entry.
 

@@ -14,7 +14,7 @@ import (
 // npmlauncherstdout_test.go pins where every launcher template's own install writes: to STDERR,
 // on every path that runs `npm install` or a vendor installer in front of the exec, so a piped
 // launch (`pi -p … | consumer`) hands the consumer the program's output and nothing else
-// (docs/design/pi-extension-store-builds.md §9, "Found on the way", XB-D34 and XB-D43). The npm
+// (docs/reference/pi-extension-store-builds.md §9, "Found on the way", XB-D34 and XB-D43). The npm
 // template's install, the native template's installer run and the package-manager launcher's
 // install all used to run with `2>&1` and no redirect, which put the whole log, its errors
 // included, on the launcher's standard output whenever an install or update ran.

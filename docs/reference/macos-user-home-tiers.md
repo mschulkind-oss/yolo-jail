@@ -217,7 +217,7 @@ symlink into a directory the pack declared at `scope: machine`; `Env.linkSharedD
 same for a whole subdirectory. The target is computed with `filepath.Rel`, so it is depth-agnostic
 by construction: `packs/claude` gets `../.claude-shared-credentials/.credentials.json`, and
 `packs/pi` got `../../.pi-shared-npm` until it stopped sharing its npm prefix on 2026-10-05
-([XB-D14](../design/pi-extension-store-builds.md#XB-D14)). Both hooks run on `macos-user` unchanged —
+([XB-D14](pi-extension-store-builds.md#XB-D14)). Both hooks run on `macos-user` unchanged —
 `RunDarwinBootstrap` calls `RunPackHooks` — and only a directory the pack **declared** shared is
 reachable through either, so what crosses between workspaces is readable from the manifest.
 

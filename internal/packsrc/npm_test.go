@@ -1,6 +1,6 @@
 package packsrc
 
-// npm_test.go pins an NPM SOURCE's check (npm.go; docs/design/pi-extension-store-builds.md XB-D5,
+// npm_test.go pins an NPM SOURCE's check (npm.go; docs/reference/pi-extension-store-builds.md XB-D5,
 // XB-D11) and an UNMODIFIED git extension's check and walk (EmptySeries, XB-D1, XB-D2): what each
 // spec resolves to and how often the registry is asked, the record it leaves, and a walk that
 // replays nothing.

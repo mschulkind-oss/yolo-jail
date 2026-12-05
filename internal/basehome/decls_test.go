@@ -52,7 +52,7 @@ func TestShippedDeclsAreNotEmpty(t *testing.T) {
 		}
 	}
 	// pi's two retired stores, which pi unshares: `.pi-shared-git` since 2026-09-25 and
-	// `.pi-shared-npm` since XB-D14 (docs/design/pi-extension-store-builds.md). A jail an older
+	// `.pi-shared-npm` since XB-D14 (docs/reference/pi-extension-store-builds.md). A jail an older
 	// yolo launched can still mount either, so the sweep must know them for what they are.
 	for _, want := range []string{".pi-shared-git", ".pi-shared-npm"} {
 		if !has(d.RetiredSharedDirs, want) {

@@ -1309,7 +1309,7 @@ topic now. They are listed by area, in no priority order; nothing here is ranked
   pi extensions are built on the host and copied read-only into each new jail, he left two costs to
   optimize later: the copy made for every jail, and the wait on the first launch that builds an
   extension. From `pi-git-extension-caching.md`, deleted 2026-10-16. Owner:
-  [the store builds' risks](../design/pi-extension-store-builds.md#11-risks).
+  [the store builds' risks](../reference/pi-extension-store-builds.md#risks).
 - **pi's refresh does not watch a project's own settings file.** pi's pre-launch refresh becomes
   due when `~/.pi/agent/settings.json` changes, but never when a project's `.pi/settings.json`
   does, so a package newly added to a project's settings is installed by pi's own startup, outside

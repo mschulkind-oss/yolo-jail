@@ -1,7 +1,7 @@
 package run
 
 // buildslot_test.go pins the fork-build slot as one act (buildslot.go;
-// docs/design/pi-extension-store-builds.md XB-D10, XB-D57): a fresh launch hands every key of both
+// docs/reference/pi-extension-store-builds.md XB-D10, XB-D57): a fresh launch hands every key of both
 // halves to BuildSlot in one call, never to the two halves' acts, with the pool's bounds; the image's
 // own build starts beside it; Apple Container builds one key at a time; the image identity is
 // evaluated once; and the delivery record loses no hand that the pool's advances make at once.

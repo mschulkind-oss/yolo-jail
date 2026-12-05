@@ -444,7 +444,7 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 		found.PatchBranch, base = resolved, resolved.Base
 	} else if base != "" {
 		// AN UNMODIFIED EXTENSION has no series, so no base to make present
-		// (docs/design/pi-extension-store-builds.md §4.2): its walk's list is every entry the follow
+		// (docs/reference/pi-extension-store-builds.md §4.2): its walk's list is every entry the follow
 		// rule names.
 		why, fetchErr := s.ensureBase(b, mirror, a, base, found.FetchErr, baseLookup)
 		if fetchErr != "" {

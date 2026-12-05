@@ -3127,7 +3127,7 @@ func (a *advance) moved(b forkBuild, entry *capture.Entry, base baseWhy, edited 
 
 // unmodified reports whether this advance is an UNMODIFIED EXTENSION's: an empty series, which every
 // entry of the walk's list fits, so nothing is replayed and nothing is held at a base
-// (docs/design/pi-extension-store-builds.md §4.2).
+// (docs/reference/pi-extension-store-builds.md §4.2).
 func (a *advance) unmodified() bool { return a.series != nil && !a.series.Replays() }
 
 // replaying is what the advance does next with the upstream: patched, the replay its lines name;

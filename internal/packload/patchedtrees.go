@@ -87,7 +87,7 @@ func (f Fork) HoldPacks() []string {
 }
 
 // PatchedTrees lists every BUILT TREE the packs carry — each patched extension and each UNMODIFIED
-// one (docs/design/pi-extension-store-builds.md §4.1, XB-D1), which is a patched extension with no
+// one (docs/reference/pi-extension-store-builds.md §4.1, XB-D1), which is a patched extension with no
 // series and goes through every reader of this list unchanged — in pack order and then declaration
 // order, each with its owning agent pack and where the list entry naming it reaches.
 //
@@ -135,7 +135,7 @@ func PatchedTrees(packs []*Pack) []Fork {
 // PatchedForks lists every PATCHED FORK the packs carry — a fork of a program that declares
 // `patches`, so its upstream is checked and its series replayed and built (patched-forks.md PF-D1)
 // — in pack order and then declaration order, each as Forks returns it. The fork half of the
-// background advance's key resolution (docs/design/pi-extension-store-builds.md XB-D28), beside
+// background advance's key resolution (docs/reference/pi-extension-store-builds.md XB-D28), beside
 // PatchedTrees; a patched extension is a built tree, not a fork of a program, and never listed
 // here.
 func PatchedForks(packs []*Pack) []Fork {
@@ -268,7 +268,7 @@ func listedAnywhere(p *Pack, entry string) bool {
 const patchedTreeClaimDetailPrefix = "patched extension build: "
 
 // unmodifiedTreeClaimDetailPrefix opens an UNMODIFIED EXTENSION's claim Detail
-// (docs/design/pi-extension-store-builds.md §4.1): an upstream's code built from source as a patched
+// (docs/reference/pi-extension-store-builds.md §4.1): an upstream's code built from source as a patched
 // extension's is, with no series.
 const unmodifiedTreeClaimDetailPrefix = "unmodified extension build: "
 

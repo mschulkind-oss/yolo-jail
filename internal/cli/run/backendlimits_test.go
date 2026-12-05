@@ -332,7 +332,7 @@ func TestBackendLimitsNameTheRelayedRemaps(t *testing.T) {
 }
 
 // TestBackendLimitsNameNoPackageStoreOnTheShippedPacks: since XB-D14
-// (docs/design/pi-extension-store-builds.md) no shipped pack shares a package store at
+// (docs/reference/pi-extension-store-builds.md) no shipped pack shares a package store at
 // machine scope, pi's npm prefix being per workspace again, so the macos-user briefing's
 // machine-tier sentence over the shipped claude and pi packs names their credential dir and
 // no store. It fails if pi goes back to declaring `.pi-shared-npm` shared, or if the sentence

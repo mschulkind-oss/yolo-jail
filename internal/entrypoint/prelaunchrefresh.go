@@ -18,7 +18,7 @@ import (
 // `pi update --extensions` by hand. The refresh is that command, run by the launcher the user
 // just invoked, before the exec — so the in-app check that follows finds the packages current.
 // It was built for a machine-scoped store every jail read (§3.1, shipped 2026-09-21); since
-// XB-D14 of docs/design/pi-extension-store-builds.md pi's npm prefix is per workspace again,
+// XB-D14 of docs/reference/pi-extension-store-builds.md pi's npm prefix is per workspace again,
 // and the refresh, its lock and its throttle with it.
 //
 // A THROTTLE HAS ITS LOCK'S SCOPE (that design's §6.2, rule 6). The refresh's stamp and its
@@ -727,7 +727,7 @@ const prelaunchRefreshCallShell = `
 
 // RefreshStateDirName is the directory, beside a pre-launch refresh's lock in the store the
 // lock's parent names, that holds the refresh's stamp (<bin>.stamp) and its seen-content markers
-// (<bin>.seen/): XB-D14 of docs/design/pi-extension-store-builds.md, "a throttle has its lock's
+// (<bin>.seen/): XB-D14 of docs/reference/pi-extension-store-builds.md, "a throttle has its lock's
 // scope". It carries packdecl.StoreBookkeepingPrefix for the lock's own reason: a store's
 // emptiness is judged by its entries (the shared_directory hook), and yolo's bookkeeping must
 // not read as the tool's content. The launcher templates are handed it as a splice, so this

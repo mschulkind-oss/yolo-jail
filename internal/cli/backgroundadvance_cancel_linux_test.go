@@ -3,7 +3,7 @@
 package cli
 
 // backgroundadvance_cancel_linux_test.go pins a background advance's SIGTERM (backgroundadvance.go;
-// docs/design/pi-extension-store-builds.md XB-D19) against a real build child: the signal ends the
+// docs/reference/pi-extension-store-builds.md XB-D19) against a real build child: the signal ends the
 // build's whole process group, the build jail is removed by name, and the key's outcome is
 // "interrupted" with no failed build recorded.
 

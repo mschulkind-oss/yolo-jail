@@ -1544,7 +1544,7 @@ func wireAndLaunchRunPipeline(opts run.Options) int {
 		stream := launchBuildStream(req.Stderr)
 		return deliverTreesForLaunch(req, stream, stream, colorForWriter(os.Stderr))
 	}
-	// And THE SLOT AS ONE ACT (buildpool.go; docs/design/pi-extension-store-builds.md XB-D10), which a
+	// And THE SLOT AS ONE ACT (buildpool.go; docs/reference/pi-extension-store-builds.md XB-D10), which a
 	// fresh launch calls in place of the two: every key of both halves at once in one pool, under one
 	// interrupt scope.
 	opts.BuildSlot = func(req run.BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]run.TreeDelivery) {

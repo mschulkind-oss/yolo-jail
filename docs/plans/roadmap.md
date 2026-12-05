@@ -379,6 +379,9 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     (all code slices 1–7 and Nov 27–Dec 1 follow-ups are built);
     [launcher updates once per jail start](../reference/launcher-update-per-jail-start.md#unverified-on-macos)'s
     Mac witnesses (graduated to reference; all code slices built);
+    [pi extension store builds'](../reference/pi-extension-store-builds.md#unverified-and-outstanding) native Apple
+    Container mount-inspect exemption ([OQ-XB2](../reference/pi-extension-store-builds.md#OQ-XB2)) and check-only
+    scheduling;
     [Mac fork build `node_floor` parity (`FP-D26`)](../reference/forked-programs-as-packs.md#FP-D26)'s sealed-profile `mise` install (reversible by the owner); and
     [the patched fork's remaining verification](../reference/patched-forks.md#14-unbuilt-and-unmeasured), with the
     maintainer's test of the migration kit.
@@ -420,7 +423,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     rootless evidence, with [M6](../reference/live-config-apply.md#LA-M6) and a live forward's traffic, [resource
     groups](../design/resource-groups-plan.md)' native delegation, child creation, placement and lifetime (the writer and the launcher placement are built under RG-R5 and unverified; the witness list is in the plan; the prototype's
     review is done; its creation step needs the owner's authorization), [launch preparation](../design/launch-update-preparation-plan.md#runtime-2026-11-13)'s
-    rootless acceptance (Darwin's is the Mac's), [pack brokers](../design/pack-brokers-http-plan.md)' rootless per-cell
+    and [pi extension store builds'](../reference/pi-extension-store-builds.md#unverified-and-outstanding) rootless acceptance (Darwin's is the Mac's), [pack brokers](../design/pack-brokers-http-plan.md)' rootless per-cell
     proof once a client is listed, the patched fork's rootless check, [forked programs' host-notch measurement](../reference/forked-programs-as-packs.md#host-notch-measurement) (rerun once the maintainer names the motivating fork and a native-addon build), [the in-jail nix root watcher](../reference/in-jail-nix-roots.md)'s
     host-side observation, [repository binding's rootless reachability and live GitHub authority](../reference/config/project-config.md#named-repositories)
     (native macOS and agent delivery remain unmeasured there too), [GitHub write approval](../reference/github-write-approval.md#unverified-outside-local-tests)'s
@@ -441,7 +444,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [a switch in a provider set](../reference/providers.md#active-set-done-conditions),
     [Copilot's config migration](../reference/agent-directory-map.md#follow-on-rollout), [a Kilo session](../reference/providers.md#gateway-provider-packs-openrouter-and-kilo),
     [the restart prompt](../reference/attach-skew.md), [whether the plain agy slot delivers the agent](../design/pack-files-for-agent-state.md#52-the-one-check-that-settles-it-and-who-runs-it),
-    [pi loading a pack's folder](../reference/pack-system.md#pi-packages), [host Chrome from `yolo host -- claude` and under
+    [pi loading a pack's folder](../reference/pack-system.md#pi-packages), [pi loading a captured unmodified extension tree](../reference/pi-extension-store-builds.md#unverified-and-outstanding), [host Chrome from `yolo host -- claude` and under
     macos-user](../reference/mcp-configuration.md#the-chrome-devtools-pack), [codex, opencode and pi on
     Bedrock](../reference/providers.md#the-shipped-bedrock-provider) under SSO, the Claude and Copilot unlocks of
     per-session profiles, [Pi launch selection](../design/model-lists-and-pickers.md#1411-pis-provider-flag-travels-only-with-an-explicit-model-built-2026-10-07),
@@ -464,6 +467,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [its posture list at the host](../reference/pack-system.md#posture-lists-owed),
     [a dropped pack's host output](../reference/pack-system.md#retiring-a-dropped-packs-host-output),
     [the fzf pack](../examples/claude-fzf-pack/README.md#adopting-it), his pack's move to pi's package folder,
+    migrating his five unmodified pi extensions ([pi-extension-store-builds.md](../reference/pi-extension-store-builds.md#unverified-and-outstanding)),
     [the listen-port fix where reported](../reference/wire-bridge.md#what-can-hold-the-listen-port-before-the-bridge-does)
     and [the runner Mac's published-ports change](../reference/mac-actions-runner.md).
 

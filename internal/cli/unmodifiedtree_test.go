@@ -1,7 +1,7 @@
 package cli
 
 // unmodifiedtree_test.go drives an UNMODIFIED EXTENSION through the patched extension's own tree
-// build and delivery (docs/design/pi-extension-store-builds.md §4, OQ-6 (c); XB-D1 to XB-D6), with
+// build and delivery (docs/reference/pi-extension-store-builds.md §4, OQ-6 (c); XB-D1 to XB-D6), with
 // the build jail substituted as patchedtree_test.go substitutes it: a git source follows its
 // branch's tip by default and is built with npm's dependency install, with nothing replayed; an
 // npm source's spec is resolved on the host against the registry, and its tree is npm's own

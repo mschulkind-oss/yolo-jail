@@ -1,6 +1,6 @@
 package packsrc
 
-// nowait_test.go pins a NoWait store (store.go, docs/design/pi-extension-store-builds.md §6.2 rule
+// nowait_test.go pins a NoWait store (store.go, docs/reference/pi-extension-store-builds.md §6.2 rule
 // 5, XB-D19): the background advance's mirror and record locks are a try, never a wait, and a check
 // that meets a held mirror lock leaves its record as it was.
 

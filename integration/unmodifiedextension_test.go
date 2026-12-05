@@ -11,7 +11,7 @@ import (
 )
 
 // unmodifiedextension_test.go is the container-level cell for an UNMODIFIED EXTENSION from an npm
-// source (docs/design/pi-extension-store-builds.md §4, OQ-6 (c); XB-D1, XB-D5, XB-D6): a pack whose
+// source (docs/reference/pi-extension-store-builds.md §4, OQ-6 (c); XB-D1, XB-D5, XB-D6): a pack whose
 // `files` contribution names `npm:<name>@<version>` and no series, built on the host exactly as a
 // patched extension is — the version resolved on the host, npm's own install of it run in the
 // sealed capture jail, the tree admitted and copied for the launch — and mounted read-only where the

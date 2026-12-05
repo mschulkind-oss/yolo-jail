@@ -87,7 +87,7 @@ func deliverTreesForLaunch(req run.TreeBuildRequest, _, errw io.Writer, color bo
 	return trees
 }
 
-// updateTiming is when a key's advance runs (docs/design/pi-extension-store-builds.md §7.6): AT THE
+// updateTiming is when a key's advance runs (docs/reference/pi-extension-store-builds.md §7.6): AT THE
 // LAUNCH, which waits for it, bounded — the default — or FOR THE NEXT LAUNCH, in a background advance
 // that leaves this launch on the build it already has (XB-D19, XB-D28).
 type updateTiming int

@@ -1,6 +1,6 @@
 // Package nodesemver reads versions and ranges the way node-semver does, for the one host-side
 // reader that has to agree with npm about which version a spec names: the check of an npm source
-// (docs/design/pi-extension-store-builds.md XB-D5). npm resolves `npm install <name>@<spec>` with
+// (docs/reference/pi-extension-store-builds.md XB-D5). npm resolves `npm install <name>@<spec>` with
 // node-semver, so a range this package matched differently would build a version npm would not
 // have installed.
 //

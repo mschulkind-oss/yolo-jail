@@ -100,7 +100,7 @@ type Store struct {
 	Ctx context.Context
 	// NoWait makes a mirror's lock and a check record's lock a TRY, never a wait: one held by
 	// another process fails at once with ErrLockHeld, and the caller skips the key. The BACKGROUND
-	// ADVANCE sets it (docs/design/pi-extension-store-builds.md §6.2 rule 5, XB-D19): a background
+	// ADVANCE sets it (docs/reference/pi-extension-store-builds.md §6.2 rule 5, XB-D19): a background
 	// holder never waits. Its compare-and-swap of a record waits all the same (rule 1), through a
 	// copy of the store with NoWait unset.
 	NoWait bool

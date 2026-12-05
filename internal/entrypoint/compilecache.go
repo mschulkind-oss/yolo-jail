@@ -6,7 +6,7 @@ import (
 )
 
 // compilecache.go keeps a program's COMPILE CACHES per workspace across jail restarts
-// (docs/design/pi-extension-store-builds.md §9 findings #1 and #7, XB-D52 to XB-D54): the code a
+// (docs/reference/pi-extension-store-builds.md §9 findings #1 and #7, XB-D52 to XB-D54): the code a
 // program compiled on its last start, which a jail restart used to throw away.
 //
 // TWO CACHES, ONE DIRECTORY. Both live under CompileCacheDirRel, in the workspace's own home

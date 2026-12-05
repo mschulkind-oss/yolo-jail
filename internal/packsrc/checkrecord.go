@@ -564,7 +564,7 @@ func CheckDue(r *CheckRecord, in CheckInputs, now time.Time, interval time.Durat
 
 // Settled reports whether r's last check of in resolved a revision that never moves, so no launch
 // checks it again (CheckDue): AN UNMODIFIED EXTENSION HELD AT A TAG, A COMMIT OR AN EXACT npm
-// VERSION is checked only until it first resolves (docs/design/pi-extension-store-builds.md
+// VERSION is checked only until it first resolves (docs/reference/pi-extension-store-builds.md
 // XB-D2), since a later check could only fetch (a patched fork never follows a re-pointed tag
 // either, PF-D4). A patched series always names a base and a patch branch names PatchBranch, so
 // this is never true of a patched fork's or a patched extension's check.

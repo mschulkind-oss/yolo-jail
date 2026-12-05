@@ -38,7 +38,7 @@ func PatchCount(n int) string { return fmt.Sprintf("%d %s", n, plural(n, "patch"
 
 // WithPatches is a build's label with its series' count, "<label> + N patches", and the label alone
 // for no patches: an UNMODIFIED EXTENSION, the one build with an empty series
-// (docs/design/pi-extension-store-builds.md XB-D1), since a patched series holds at least one.
+// (docs/reference/pi-extension-store-builds.md XB-D1), since a patched series holds at least one.
 func WithPatches(label string, n int) string {
 	if n == 0 {
 		return label

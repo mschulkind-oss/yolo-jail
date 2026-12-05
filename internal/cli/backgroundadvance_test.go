@@ -1,7 +1,7 @@
 package cli
 
 // backgroundadvance_test.go pins THE BACKGROUND ADVANCE itself (backgroundadvance.go;
-// docs/design/pi-extension-store-builds.md §7.4, XB-D19): its keys resolved from the user config, a
+// docs/reference/pi-extension-store-builds.md §7.4, XB-D19): its keys resolved from the user config, a
 // held lock skipped and never waited for, a build jail not known gone kept with its candidate
 // pending, and its verb and signals.
 

@@ -1,6 +1,6 @@
 package cli
 
-// treepool.go is THE PARALLEL ADVANCE of a launch's built trees (docs/design/pi-extension-store-builds.md
+// treepool.go is THE PARALLEL ADVANCE of a launch's built trees (docs/reference/pi-extension-store-builds.md
 // §5, XB-D10): every extension a fresh jail launch or a host act delivers runs its own pipeline —
 // check, build, admit, copy — and the pipelines run together, where they ran one key after another.
 //

@@ -6,7 +6,7 @@ import (
 )
 
 // probeArgsProblems validates Contribution.ProbeArgs, a program's VERSION PROBE arguments
-// (docs/design/pi-extension-store-builds.md XB-D24, XB-D51). It is refused off a `program` for
+// (docs/reference/pi-extension-store-builds.md XB-D24, XB-D51). It is refused off a `program` for
 // `update`'s reason: the generated launcher is its one reader, so anywhere else it would be a
 // declaration that silently does nothing.
 //

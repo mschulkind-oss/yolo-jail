@@ -252,7 +252,7 @@ func packInstallProbe(t *testing.T, tc packCase) string {
 	// is touched first, and checkPackInstall looks for the refresh's own line so a
 	// drifted stamp path fails rather than quietly running the vendor's update.
 	// The stamp is beside the refresh's lock since XB-D14
-	// (docs/design/pi-extension-store-builds.md), named by the launcher's own helper.
+	// (docs/reference/pi-extension-store-builds.md), named by the launcher's own helper.
 	touchRefresh := ""
 	if refreshStamp := packRefreshStamp(tc); refreshStamp != "" {
 		touchRefresh = fmt.Sprintf("mkdir -p \"$(dirname %s)\" && touch %s && ", refreshStamp, refreshStamp)
@@ -581,7 +581,7 @@ func seedRefreshSeen(t *testing.T, pack, bin string) string {
 			`if [ -f "$HOME/%[1]s" ]; then printf '%%s %%s\n' '%[1]s' "$(cksum < "$HOME/%[1]s")"; else printf '%%s absent\n' '%[1]s'; fi`, f))
 	}
 	// Beside the refresh's lock, where the launcher keeps it since XB-D14
-	// (docs/design/pi-extension-store-builds.md), named by the launcher's own helper.
+	// (docs/reference/pi-extension-store-builds.md), named by the launcher's own helper.
 	seen := "$HOME/" + entrypoint.RefreshSeenRel(r.Lock, bin)
 	return fmt.Sprintf(`k=$({ %s; } | cksum | tr ' ' '-') && mkdir -p "%s" && touch "%s/$k" && `,
 		strings.Join(parts, "; "), seen, seen)

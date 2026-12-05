@@ -44,7 +44,7 @@ workspace's per-workspace install prefix.
 **Reads with:**
 [`program-delivery.md`](program-delivery/evergreen-and-updates.md)
 (the evergreen ruling and the refusal rules this keeps),
-[`pi-extension-store-builds.md`](../design/pi-extension-store-builds.md#XB-D14) (the refresh's
+[`pi-extension-store-builds.md`](pi-extension-store-builds.md#XB-D14) (the refresh's
 stamp scope), [`pi-extensions.md`](pi-extensions.md#17-the-pre-launch-refresh) (the refresh's
 tiers), [`program-readiness.md`](program-readiness.md) (readiness vs. currency),
 [`happy-path-principle.md`](happy-path-principle.md) (every stop names the next step),
@@ -241,7 +241,7 @@ and sibling docs.
 
 | ID | Ruling / Decision | Date |
 | :--- | :--- | :--- |
-| <a id="LU-D1"></a>LU-D1 | **Owner ruling.** The hourly throttle is dropped entirely; an unpinned program is checked once per jail start, at its first invocation, and relaunching is how a user picks up changes (quotes in [The ruling](#the-ruling)). Supersedes the "at most once per `UPDATE_INTERVAL`" clause of [`OQ-PD12`](program-delivery/rulings.md#decision-ledger), the hourly stamp of [`XB-D14`](../design/pi-extension-store-builds.md#XB-D14)'s scope sentence, and [`XB-D26`](../design/pi-extension-store-builds.md#XB-D26)'s "older than `UPDATE_INTERVAL`". | 2026-11-23 |
+| <a id="LU-D1"></a>LU-D1 | **Owner ruling.** The hourly throttle is dropped entirely; an unpinned program is checked once per jail start, at its first invocation, and relaunching is how a user picks up changes (quotes in [The ruling](#the-ruling)). Supersedes the "at most once per `UPDATE_INTERVAL`" clause of [`OQ-PD12`](program-delivery/rulings.md#decision-ledger), the hourly stamp of [`XB-D14`](pi-extension-store-builds.md#XB-D14)'s scope sentence, and [`XB-D26`](pi-extension-store-builds.md#XB-D26)'s "older than `UPDATE_INTERVAL`". | 2026-11-23 |
 | <a id="LU-D2"></a>LU-D2 | **Owner ruling.** A failed or timed-out check runs the installed version and does not retry until the next start. | 2026-11-23 |
 | <a id="LU-D3"></a>LU-D3 | *Implementation decision, reversible.* A jail start is one run of the jail's own boot, never an attach; its observable is a record the boot step writes whole. | 2026-11-23 |
 | <a id="LU-D4"></a>LU-D4 | *Implementation decision, reversible.* The record is a file read with `$(<file)`, not an environment variable, so it survives `env -i`. | 2026-11-23 |

@@ -4,10 +4,10 @@ package run
 // directory a selected pack once shared is still in the machine store (paths.GlobalHome) and
 // can be deleted. A pack says it stopped sharing one with an `unshare_directory` hook, whose
 // `at` names the old directory; pi does for `.pi-shared-git` and, since XB-D14 of
-// docs/design/pi-extension-store-builds.md, for `.pi-shared-npm`, its old shared npm prefix.
+// docs/reference/pi-extension-store-builds.md, for `.pi-shared-npm`, its old shared npm prefix.
 //
 // NOTHING DELETES IT FOR YOU, by the move-over-delete rule the unsharing was built under
-// (docs/design/pi-extension-store-builds.md, "The held store"): a jail an older yolo launched still has the directory
+// (docs/reference/pi-extension-store-builds.md, "The held store"): a jail an older yolo launched still has the directory
 // mounted, and pi's extensions there load from it until that jail stops. So the line names the
 // command and the condition, and the user decides.
 //

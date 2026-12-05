@@ -91,7 +91,7 @@ func patchedTrees(e *Env) map[string]TreeDelivery {
 }
 
 // withTreeFallbacks is packs with every UNMODIFIED EXTENSION's fallback taken that the host handed
-// this jail no tree for (packload.ApplyTreeFallbacks; docs/design/pi-extension-store-builds.md XB-D7):
+// this jail no tree for (packload.ApplyTreeFallbacks; docs/reference/pi-extension-store-builds.md XB-D7):
 // a key the wire names with no build, a key it does not name, or every key when there is no wire at
 // all — a notch that builds no tree (macos-user), or a launcher older than the wire (XB-D8: "an absent
 // wire means nothing was handed"). The surfaces' list contributions are collected from what it
@@ -227,7 +227,7 @@ func treeGateWhy(t TreeDelivery) string {
 }
 
 // treeGateShell is the gate every agent launcher carries FIRST, right after its update mode's exit
-// and before any install, update or refresh (docs/design/pi-extension-store-builds.md XB-D25,
+// and before any install, update or refresh (docs/reference/pi-extension-store-builds.md XB-D25,
 // amending PPX-D24's "immediately before the exec"), so a launch the gate stops pays for nothing:
 // the gate's lines, baked by the generator from Install.Gate, and a stop when there are any. A
 // version probe (XB-D24) is not stopped: it loads no extension. Nor is install-only mode

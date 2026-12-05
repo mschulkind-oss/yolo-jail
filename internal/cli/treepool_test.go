@@ -1,6 +1,6 @@
 package cli
 
-// treepool_test.go pins THE PARALLEL ADVANCE (treepool.go; docs/design/pi-extension-store-builds.md
+// treepool_test.go pins THE PARALLEL ADVANCE (treepool.go; docs/reference/pi-extension-store-builds.md
 // §5.2, §5.4, XB-D10): a launch's extensions build at once, each under its own locks; at most one
 // build jail at a time on a backend that cannot start two side by side; the lines of each key print
 // in declaration order whichever ends first; a held key's build says at once that it started; and

@@ -166,7 +166,7 @@ func TestShippedPiPackUnsharesItsGitDirectory(t *testing.T) {
 }
 
 // TestShippedPiPackUnsharesItsNpmDirectory is the npm twin, from XB-D14 of
-// docs/design/pi-extension-store-builds.md: pi's npm prefix is per workspace again, so the
+// docs/reference/pi-extension-store-builds.md: pi's npm prefix is per workspace again, so the
 // shared prefix every workspace's ~/.pi/agent/npm linked into goes, and the link a home kept
 // from the shared_directory hook becomes an empty per-workspace directory that pi installs
 // into. It fails if the pack drops the declaration or goes back to sharing the directory.

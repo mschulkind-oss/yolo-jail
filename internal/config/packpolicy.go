@@ -52,7 +52,7 @@ func packPolicySetting(v any) (allowed bool, timing string, ok bool) {
 }
 
 // PackTimingDecision is WHEN a built tree, or anything else several packs govern, updates
-// (docs/design/pi-extension-store-builds.md §7.6, XB-D18): AgentUpdatesAtLaunch or
+// (docs/reference/pi-extension-store-builds.md §7.6, XB-D18): AgentUpdatesAtLaunch or
 // AgentUpdatesNextLaunch. packs are the governing packs in precedence order — for a built tree its
 // owning agent pack, then its contributing pack — and the first one with a valid entry of its own
 // decides, then "*", then a top-level value, then the default, at the launch. A false counts as at

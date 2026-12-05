@@ -827,18 +827,18 @@ state. The launcher runs it right before the exec, once per jail start at the fi
 launcher instead starts the same refresh as a detached job and execs at once, so what it installs
 is the next launch's; a launch whose `due_on_change` content is new still refreshes first
 ([OQ-PD31](program-delivery/rulings.md#decision-ledger)). On Podman the same value also controls
-an extension tree a pack declares for yolo to build ([XB-D28](../design/pi-extension-store-builds.md#XB-D28)):
+an extension tree a pack declares for yolo to build ([XB-D28](pi-extension-store-builds.md#XB-D28)):
 with `"next-launch"`, a fresh jail launch serves its last good build or the declared fallback and,
 when an advance is due, starts it detached for a later launch. That later launch can use the new
 build if the advance finishes; it is not a promise that the next launch has a newer build. The
-launch reports the outcome ([XB-D19](../design/pi-extension-store-builds.md#XB-D19),
-[XB-D20](../design/pi-extension-store-builds.md#XB-D20)). The owning agent pack's entry decides
-first, then the contributing pack's, then `"*"` ([XB-D58](../design/pi-extension-store-builds.md#XB-D58)).
+launch reports the outcome ([XB-D19](pi-extension-store-builds.md#XB-D19),
+[XB-D20](pi-extension-store-builds.md#XB-D20)). The owning agent pack's entry decides
+first, then the contributing pack's, then `"*"` ([XB-D58](pi-extension-store-builds.md#XB-D58)).
 Apple Container and `yolo host` still update at launch; macos-user builds no tree and uses its
 fallback. The refresh's marker for a jail start, `<store>/.yolo-refresh/<bin>.stamp.<id>` (`<id>` is the
 boot's jail-start record), lives beside the lock, so it covers exactly the launches the lock
 excludes, which for pi are one workspace's
-([XB-D14](../design/pi-extension-store-builds.md#XB-D14); the stamp was machine-wide, in
+([XB-D14](pi-extension-store-builds.md#XB-D14); the stamp was machine-wide, in
 `~/.cache`, before 2026-10-05). A relaunch writes a new id and so makes the refresh due again.
 `yolo host -- <bin>` runs it too, before its own exec, against whichever copy it starts (the
 floor's, one on the launch PATH, or a path given), under the host floor's own hourly rule
@@ -871,17 +871,17 @@ rewrites a composed file on every boot; and markers are per key, so two workspac
 settings that share one store each refresh once and then stop. A refresh
 that exits non-zero records no marker, so the change stays due, but it records when it failed,
 `<key>.failed` beside the markers, and that content is due again only once the failure is an hour
-old ([XB-D26](../design/pi-extension-store-builds.md#XB-D26)). A lock another jail holds is still
+old ([XB-D26](pi-extension-store-builds.md#XB-D26)). A lock another jail holds is still
 skipped, with one exception: a launch whose content has never been refreshed with waits for the
 holder, bounded by the update timeout, because running the program instead would let it install
 what that content names outside the lock. It exists for the first-install race of a
 machine-shared store
-(pi's, until [XB-D14](../design/pi-extension-store-builds.md#XB-D14) made its npm prefix per workspace).
+(pi's, until [XB-D14](pi-extension-store-builds.md#XB-D14) made its npm prefix per workspace).
 `packdecl` refuses an empty list, an empty, absolute, escaping or unclean entry, and a
 duplicate.
 
 `only_if`, optional, says when the refresh is **worth running** at all
-([XB-D23](../design/pi-extension-store-builds.md#XB-D23)): `files` (home-relative) and
+([XB-D23](pi-extension-store-builds.md#XB-D23)): `files` (home-relative) and
 `project_files` (relative to the directory the program starts in) and `contains`, fixed strings.
 The launcher skips the refresh, and the second program process it costs, unless a listed file holds
 one of the strings. Pi declares its user and project settings and the prefixes it installs itself
@@ -889,7 +889,7 @@ from (`"npm:`, `"git:`, `"http://`, `"https://`, `"ssh://`), so a workspace whos
 a tree yolo built refreshes nothing. `packdecl` refuses an `only_if` with no file or no string.
 
 `probe_args` lists the first arguments that make an invocation a **version probe**, a term
-[XB-D24](../design/pi-extension-store-builds.md#XB-D24) coined for an invocation the program
+[XB-D24](pi-extension-store-builds.md#XB-D24) coined for an invocation the program
 answers before it does any work of its own. Pi declares `["--version", "-v"]`, and every other
 shipped agent declares `["--version"]`. When the first argument is one of them, the launcher runs
 none of its steps before the exec: no update check, no reinstall for a moved pin, no MCP server
@@ -915,7 +915,7 @@ the exec, when `<tmpdir>/<name>` does not exist, the launcher links it to
 state on every backend, so the cache is per workspace and survives restarts. The launcher never
 replaces something already at `<tmpdir>/<name>`. Each entry must be one bare directory name.
 `temp_caches` is read on `program` alone
-([XB-D52](../design/pi-extension-store-builds.md#XB-D52)).
+([XB-D52](pi-extension-store-builds.md#XB-D52)).
 
 `platforms` is **where the vendor publishes a build**: a list of `<goos>` or
 `<goos>/<goarch>` entries, spelled as Go spells them. Absent means every platform, which is
@@ -950,9 +950,9 @@ refused. [`protocol-resolution.md`](protocol-resolution.md) is what reads it.
 than the workspace pin's, and a floor nothing satisfies refuses the launch. The launcher also
 hands such a program `NODE_COMPILE_CACHE=~/.local/state/yolo/compile-cache/node`, unless the
 environment already names one, so Node's compile cache is per workspace and survives a restart
-([XB-D53](../design/pi-extension-store-builds.md#XB-D53)). Files in either compile cache that no
+([XB-D53](pi-extension-store-builds.md#XB-D53)). Files in either compile cache that no
 program has written for a week are removed, at most once a day
-([XB-D54](../design/pi-extension-store-builds.md#XB-D54)).
+([XB-D54](pi-extension-store-builds.md#XB-D54)).
 [`agent-program-runtimes.md`](agent-program-runtimes.md) is what reads it.
 
 `provider_sets` (`true`) declares that the agent this program installs **holds several providers
@@ -2080,7 +2080,7 @@ so the declaration is the only thing that can name it. A **built tree** names an
 in place of `from`: a patched extension, with a `patches` series or a `patch_branch`
 ([`pi-extensions.md` §4](pi-extensions.md#4-the-declaration)), or an unmodified
 extension, with none, from a git address or `npm:<name>[@<spec>]` and an optional `fallback`
-([`pi-extension-store-builds.md` §4.1](../design/pi-extension-store-builds.md#41-the-declaration)).
+([`pi-extension-store-builds.md`](pi-extension-store-builds.md#the-declaration)).
 yolo builds it on the host in a sealed capture jail and mounts a per-launch copy at `into`. The source bound is the pack's **staged**
 tree, so `packstage`'s escaping-symlink refusal has already run on it — `files` is not a
 channel around it.
@@ -2552,13 +2552,13 @@ declares `at`, that directory is not mounted and the link dangles. The hook repl
 that link, recognised by its target and never followed, with an empty real directory, so the
 tool repopulates its own copy per workspace. A real directory, a link to anything else, or an
 absent path are left alone, and the store the link pointed at is never touched. First used for
-pi's git checkouts ([the held store](../design/pi-extension-store-builds.md#the-held-store)), and
+pi's git checkouts ([the held store](pi-extension-store-builds.md#the-held-store)), and
 since 2026-10-05 for its npm prefix
-([XB-D14](../design/pi-extension-store-builds.md#XB-D14)), so no shipped pack declares
+([XB-D14](pi-extension-store-builds.md#XB-D14)), so no shipped pack declares
 `shared_directory` any more. A fresh launch on podman or Apple Container that finds a selected
 pack's old `at` still in the machine store, and neither a selected pack nor any shipped one
 sharing it, prints one line with the `rm -rf` that deletes it, once no jail an older yolo started
-still mounts it ([XB-D44](../design/pi-extension-store-builds.md#XB-D44)); a macos-user launch
+still mounts it ([XB-D44](pi-extension-store-builds.md#XB-D44)); a macos-user launch
 says nothing. Nothing deletes it for you, and the base-home sweep `yolo check` reports leaves a
 SHIPPED pack's old `at` alone; a configured pack's reads there as an unknown directory, as any
 directory no shipped pack declares does.

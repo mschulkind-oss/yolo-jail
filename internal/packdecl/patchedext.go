@@ -41,7 +41,7 @@ func (c Contribution) IsPatchedExtension() bool {
 
 // IsBuiltTree reports whether c declares a BUILT TREE (pi-extensions.md §1): a `files`
 // contribution naming an upstream `source` or a `patches` series in place of `from` — a patched
-// extension, or an UNMODIFIED one (docs/design/pi-extension-store-builds.md §4.1, XB-D1), which is a
+// extension, or an UNMODIFIED one (docs/reference/pi-extension-store-builds.md §4.1, XB-D1), which is a
 // patched extension with no series. Both are built, admitted, delivered and followed by one
 // implementation; only the series differs.
 func (c Contribution) IsBuiltTree() bool {
@@ -73,7 +73,7 @@ func (c Contribution) ExtensionName() string {
 }
 
 // UnmodifiedGitBuild is an unmodified git extension's build when it declares none
-// (docs/design/pi-extension-store-builds.md XB-D3): npm's install of the checkout's own production
+// (docs/reference/pi-extension-store-builds.md XB-D3): npm's install of the checkout's own production
 // dependencies, run whenever the checkout has a package.json and never otherwise — exactly the
 // dependency step pi runs for the same `git:` entry, so the tree is what pi's own install would
 // leave. A patched extension has no default (PPX-D3): its author writes the build its series needs.
@@ -223,7 +223,7 @@ func builtTreeProblems(label string, c Contribution) []string {
 	return unmodifiedExtensionProblems(label, c)
 }
 
-// unmodifiedExtensionProblems validates an UNMODIFIED EXTENSION (docs/design/pi-extension-store-builds.md
+// unmodifiedExtensionProblems validates an UNMODIFIED EXTENSION (docs/reference/pi-extension-store-builds.md
 // §4.1, XB-D1 to XB-D7): `source` — a git address as a patched extension's, or `npm:<name>[@<spec>]` —
 // and `into` required; `from`, `fork_of`, `agent` and `agents` refused as on a patched extension;
 // `follow` a git source's alone, its default `head` (XB-D2); `build` one command line, a git source's

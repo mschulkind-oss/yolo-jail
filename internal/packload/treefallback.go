@@ -1,6 +1,6 @@
 package packload
 
-// treefallback.go is an UNMODIFIED EXTENSION's FALLBACK (docs/design/pi-extension-store-builds.md
+// treefallback.go is an UNMODIFIED EXTENSION's FALLBACK (docs/reference/pi-extension-store-builds.md
 // §4.3, XB-D7): where a launch hands no tree for an extension that declares one — a notch that
 // builds none, a build that failed with nothing serving, a wire that is absent — the author's raw
 // entry takes the place of the tree's list entry in the contributing pack's own list

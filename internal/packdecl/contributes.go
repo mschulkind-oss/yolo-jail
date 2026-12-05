@@ -153,7 +153,7 @@ type Contribution struct {
 	// both is refused at its decode. Keep `patch_branch` for a branch merged against upstream, or `patches`
 	// for a `git format-patch` series. Two contributions of one pack may each use a different one.
 	PatchBranch string `json:"patch_branch,omitempty"`
-	// Fallback is an UNMODIFIED EXTENSION's raw list entry (docs/design/pi-extension-store-builds.md
+	// Fallback is an UNMODIFIED EXTENSION's raw list entry (docs/reference/pi-extension-store-builds.md
 	// §4.3, XB-D7): the string the agent installs itself, in its own grammar (`npm:pi-web-access`,
 	// `git:github.com/o/r@<commit>`), which takes the place of the tree's list entry in this pack's
 	// own list contributions wherever a launch hands no tree — a notch that builds none, a build
@@ -220,7 +220,7 @@ type Contribution struct {
 	// and the lock's location is the pack's store, so both facts are the pack's to state.
 	Refresh *Refresh `json:"refresh,omitempty"`
 	// ProbeArgs are the first arguments that make an invocation of the program a VERSION PROBE
-	// (docs/design/pi-extension-store-builds.md XB-D24, which coined the term for an invocation
+	// (docs/reference/pi-extension-store-builds.md XB-D24, which coined the term for an invocation
 	// the program answers before it does any of its own work): `"probe_args": ["--version", "-v"]`
 	// for pi. Read only on `program`, and refused on every other kind for `update`'s reason.
 	//
@@ -5092,7 +5092,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		case c.IsBuiltTree():
 			// A BUILT TREE (patchedext.go): a patched extension, `source` and `patches` in place of
 			// `from` (docs/reference/pi-extensions.md §4), or an unmodified one, `source` alone
-			// (docs/design/pi-extension-store-builds.md §4.1), landing at the `into` it names.
+			// (docs/reference/pi-extension-store-builds.md §4.1), landing at the `into` it names.
 			problems = append(problems, builtTreeProblems(label, c)...)
 		case c.Agent != "":
 			if c.To != nil {
