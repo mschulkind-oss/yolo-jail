@@ -173,7 +173,7 @@ func TestAFallbackKeyIsRegisteredForTheScheduler(t *testing.T) {
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
 	got, out := pf.launch(t, "podman", &run.ActInterrupt{})
-	if got[poolKeyA].Dir != "" || !strings.Contains(got[poolKeyA].Reason, "a background update builds it") {
+	if got[poolKeyA].Dir != "" || !strings.Contains(got[poolKeyA].Reason, "a background advance builds it") {
 		t.Errorf("the fallback key was handed %+v", got[poolKeyA])
 	}
 	if got[poolKeyB].Dir == "" {

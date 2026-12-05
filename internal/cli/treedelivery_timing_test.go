@@ -159,7 +159,7 @@ func TestRegistrationTimingReportsStartFailure(t *testing.T) {
 	var out bytes.Buffer
 	req := run.TreeBuildRequest{Trees: fx.trees, Platform: patchedTestPlatform, Runtime: "podman", Build: true}
 	runBuildSlot(run.BuildSlotRequest{Trees: &req, Perf: perf.New(nil, func(e perf.Event) { events = append(events, e) })}, &out, false)
-	if !strings.Contains(out.String(), "could not be recorded") {
+	if !strings.Contains(out.String(), "could not start the background builder") {
 		t.Fatalf("missing repair notice: %s", out.String())
 	}
 	if phaseCount(events, "preparation.registration", perf.KindStart) != 1 || phaseCount(events, "preparation.registration", perf.KindEnd) != 1 {

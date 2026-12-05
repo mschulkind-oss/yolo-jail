@@ -163,7 +163,7 @@ func ParseSandVaultArgv(argv []string, sandvaultArgsEnv string) (*SandVaultInvoc
 	if inv.Flags.Clone {
 		return nil, NewRefusal(
 			"sandvault: -c / --clone was removed in SandVault itself",
-			"use sv-clone, then run yolo try or yolo import from the clone",
+			"use sv-clone, then run the translation from the clone",
 		)
 	}
 
@@ -225,7 +225,7 @@ func ValidateSandVaultWorkspace(workdir, user string, requestedPath string) erro
 		if cleanReq != cleanWorkdir {
 			return NewRefusal(
 				fmt.Sprintf("sandvault: requested path %s is different from the current directory %s", requestedPath, workdir),
-				fmt.Sprintf("cd %s && yolo try/import sandvault", requestedPath),
+				fmt.Sprintf("cd %s, then run the sandvault translation from there", requestedPath),
 			)
 		}
 	}

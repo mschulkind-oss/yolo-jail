@@ -68,7 +68,7 @@ func TestRequestIsNotRefusedForAPricelessModelItDidNotWrite(t *testing.T) {
 		t.Fatalf("want exactly one pre-existing-problem warning: %q", errs)
 	}
 	for _, want := range []string{pricelessModelLocation, `model "global.anthropic.claude-haiku-5-5"`,
-		"no authored price facts", "add price with input, output, cache_read and cache_write", "a launch runs without it"} {
+		"no authored price facts", "add price with input, output, cache_read and cache_write", "A launch still works without it"} {
 		if !strings.Contains(errs, want) {
 			t.Fatalf("the warning lacks %q: %q", want, errs)
 		}

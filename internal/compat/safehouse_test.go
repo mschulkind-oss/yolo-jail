@@ -68,7 +68,7 @@ func TestParseSafehouseArgv(t *testing.T) {
 		if !ok || !strings.Contains(refusal.Message, "--stdout requests policy output") {
 			t.Errorf("expected RefusalError naming policy output, got %v", err)
 		}
-		if !strings.Contains(refusal.NextStep, "yolo import safehouse --dry-run") {
+		if !strings.Contains(refusal.NextStep, "dry-run mode") {
 			t.Errorf("expected NextStep naming dry-run, got %v", refusal.NextStep)
 		}
 	})

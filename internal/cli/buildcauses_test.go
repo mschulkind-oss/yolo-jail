@@ -53,8 +53,8 @@ func bootRefusingJail(t *testing.T, runs *int, record bool, failures ...entrypoi
 		js := jailStderr(o)
 		fmt.Fprintln(js, bootErrorLine)
 		fmt.Fprintln(js, "  cgroup delegate: not available (no host daemon socket)")
-		fmt.Fprintln(js, "\nyolo-entrypoint: this container is about to be removed WITH the failed state inside it (--rm).")
-		fmt.Fprintln(js, "  Re-run with YOLO_HOLD_ON_REFUSAL=1 to hold it open instead and `exec` in to look around.")
+		fmt.Fprintln(js, "\nyolo-entrypoint: yolo removes this container now, along with what failed inside it.")
+		fmt.Fprintln(js, "  To keep it running so you can look inside, launch again with YOLO_HOLD_ON_REFUSAL=1.")
 		fmt.Fprintln(js, bootRefusalLine)
 		fmt.Fprintln(js, bootItemLine)
 		return 1

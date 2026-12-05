@@ -85,7 +85,7 @@ func TestRequestInJailToleratesHostOnlyLocalPackWithDeliveredCopy(t *testing.T) 
 		t.Fatalf("project file lacks the grant:\n%s\nstdout=%q stderr=%q", got, out, errs)
 	}
 	// The delivered copies were read and checked, not stepped around.
-	if strings.Contains(errs, "was not checked") {
+	if strings.Contains(errs, "did not check the pack") {
 		t.Fatalf("a delivered pack was reported unchecked: stderr=%q", errs)
 	}
 }
@@ -101,7 +101,7 @@ func TestRequestInJailToleratesHostOnlyLocalPackWithNoCopy(t *testing.T) {
 	if got := readFile(t, fx.project); !strings.Contains(got, `runs = ["x.yml"]`) {
 		t.Fatalf("project file lacks the grant:\n%s\nstdout=%q stderr=%q", got, out, errs)
 	}
-	if !strings.Contains(errs, "pack hostonly was not checked") || !strings.Contains(errs, "pack craft was not checked") ||
+	if !strings.Contains(errs, "yolo did not check the pack hostonly here") || !strings.Contains(errs, "yolo did not check the pack craft here") ||
 		!strings.Contains(errs, "`yolo check` on the host") {
 		t.Fatalf("the edit did not say the host-only pack went unchecked: stdout=%q stderr=%q", out, errs)
 	}

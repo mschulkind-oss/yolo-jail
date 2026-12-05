@@ -834,7 +834,7 @@ func TestARevertCleansRetiredGenerationsAfterDrop(t *testing.T) {
 		t.Fatalf("the orphan-generation dry revert rc=%d\n%s%s", rc, out.String(), errw.String())
 	}
 	if !strings.Contains(out.String(), "running host session may still read these bytes") ||
-		!strings.Contains(out.String(), "would delete 1 host generation") || !isDir(filepath.Dir(target)) {
+		!strings.Contains(out.String(), "would delete 1 older build(s)") || !isDir(filepath.Dir(target)) {
 		t.Fatalf("the orphan-generation dry revert lost its warning, plan or bytes:\n%s", out.String())
 	}
 	out.Reset()
@@ -884,7 +884,7 @@ func TestARevertRemovesAPatchedExtensionsLinkAndItsCopies(t *testing.T) {
 		t.Errorf("the explicit confirmed revert retained the host's versioned copies:\n%s", out.String())
 	}
 	warningAt := strings.Index(out.String(), "running host session may still read these bytes")
-	deleteAt := strings.Index(out.String(), "deleted 1 host generation")
+	deleteAt := strings.Index(out.String(), "deleted 1 older build(s)")
 	if warningAt < 0 || deleteAt < 0 || warningAt > deleteAt {
 		t.Errorf("the confirmed revert must warn about running sessions before deleting generations:\n%s", out.String())
 	}

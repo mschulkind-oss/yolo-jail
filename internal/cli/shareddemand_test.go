@@ -743,7 +743,7 @@ func TestSharedDemandWorkspaceOnlyFreshBuildSlotKeepsForegroundAuthority(t *test
 			case <-time.After(eventGuard):
 				t.Fatal("foreground-only preparation did not complete")
 			}
-			if !strings.Contains(output.String(), "yolo installs this program when a jail starts") {
+			if !strings.Contains(output.String(), "foreground-only preparation") {
 				t.Fatalf("foreground limitation was not disclosed: %s", output.String())
 			}
 		})

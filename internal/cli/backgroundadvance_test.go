@@ -607,7 +607,7 @@ func TestBackgroundPatchFailureSurvivesRecordSaveFailureAndClaim(t *testing.T) {
 					o.State = bgNothing
 				})
 				// The line names the file it kept the failure in, not a bare ".json".
-				if got := said.String(); !strings.Contains(got, "in "+backgroundOutcomePath(bg.fork.Key())+" ") {
+				if got := said.String(); !strings.Contains(got, "kept in "+backgroundOutcomePath(bg.fork.Key())+")") {
 					t.Fatalf("the kept-failure line does not name its file %s: %q", backgroundOutcomePath(bg.fork.Key()), got)
 				}
 				still, err := readBackgroundOutcome(backgroundOutcomePath(bg.fork.Key()))
@@ -949,7 +949,7 @@ func TestBackgroundPatchFailureRecoveryUsesCurrentCheckAuthority(t *testing.T) {
 		}
 		said, err := readBackgroundOutcome(backgroundSaidPath(bg.fork.Key()))
 		if err != nil || said.PatchFailure == nil || said.Resolution != nil ||
-			!strings.Contains(replayErr.String(), "matching detached failure evidence could not be resolved") {
+			!strings.Contains(replayErr.String(), "yolo could not match it to the earlier patch failure") {
 			t.Fatalf("failed marker publication discarded evidence or went unreported: %+v err=%v\n%s", said, err, replayErr.String())
 		}
 		var failedWriteErr bytes.Buffer
@@ -1532,7 +1532,7 @@ func TestBackgroundAdvanceRepairCoordinationIsNoWaitAndConservative(t *testing.T
 			if phase == "repair.observe" && !strings.Contains(output, "could not observe detached failure evidence") {
 				t.Fatalf("failed nonblocking token observation had no concrete diagnostic: %s", output)
 			}
-			if phase == "repair.publish" && !strings.Contains(output, "matching detached failure evidence could not be resolved") {
+			if phase == "repair.publish" && !strings.Contains(output, "yolo could not match it to the earlier patch failure") {
 				t.Fatalf("failed nonblocking marker transaction had no concrete diagnostic: %s", output)
 			}
 		})
@@ -1899,8 +1899,8 @@ func TestBackgroundRecoveryArtifactLockCancellationIsUnavailable(t *testing.T) {
 	var output bytes.Buffer
 	result := treeAdvance(bg.fork, advanceOptions{platform: patchedTestPlatform, runtime: "podman", launch: true,
 		ctx: ctx, out: &output, errw: &output})
-	if !result.failed || result.built || !strings.Contains(result.problem, "detached patch-failure evidence is unavailable") ||
-		!strings.Contains(result.problem, "cancelled") {
+	if !result.failed || result.built || !strings.Contains(result.problem, "could not read the record of the earlier patch failure") ||
+		!strings.Contains(result.problem, "the wait for the lock was cancelled") {
 		t.Fatalf("a cancelled recovery snapshot was treated as clean authority: %+v\n%s", result, output.String())
 	}
 	record, err := patchedAdvanceStore(true).LoadCheckRecord(bg.fork.Key())

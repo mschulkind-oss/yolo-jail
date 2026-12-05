@@ -132,7 +132,7 @@ func TestPreparationTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
 		after, _ := readPreparationSnapshot(f.Key())
 		var status bytes.Buffer
 		statusLine := f.Key() + " [podman/" + patchedTestPlatform + "]"
-		if code := printPreparationStatus(&status, io.Discard, false, ""); code != 0 || after.Phase != "admitted" || after.ServingEntry != before.ServingEntry || !strings.Contains(status.String(), statusLine) || !strings.Contains(status.String(), "admitted entry: "+before.ServingEntry) {
+		if code := printPreparationStatus(&status, io.Discard, false, ""); code != 0 || after.Phase != "admitted" || after.ServingEntry != before.ServingEntry || !strings.Contains(status.String(), statusLine) || !strings.Contains(status.String(), "ready to use: "+before.ServingEntry) {
 			t.Fatalf("public all-record status lost fixture identity or actual admission: %+v status=%s", after, status.String())
 		}
 	}

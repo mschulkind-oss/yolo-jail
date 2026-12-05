@@ -205,7 +205,7 @@ func TranslateSafehouse(
 	if !inv.HasCommand && !allowPolicyOnlyDryRun {
 		return nil, NewRefusal(
 			"safehouse: copied argument list has no wrapped command",
-			"use `yolo import safehouse --dry-run -- <args>` for a non-executing translation report",
+			"use the import command in dry-run mode for a non-executing translation report",
 		)
 	}
 
@@ -218,7 +218,7 @@ func TranslateSafehouse(
 		if cleanReq != filepath.Clean(env.WorkDir) {
 			return nil, NewRefusal(
 				fmt.Sprintf("safehouse: --workdir %s is different from the current directory %s", inv.Flags.Workdir, env.WorkDir),
-				fmt.Sprintf("cd %s && yolo try/import safehouse", inv.Flags.Workdir),
+				fmt.Sprintf("cd %s, then run the safehouse translation from there", inv.Flags.Workdir),
 			)
 		}
 	} else if inv.Flags.HasWorkdir && inv.Flags.Workdir == "" {
@@ -274,7 +274,7 @@ func TranslateSafehouse(
 			KindNotMirrored,
 			".safehouse",
 			"untrusted .safehouse file ignored",
-			"pass --trust-workdir-config on yolo try or yolo import to trust it",
+			"pass --trust-workdir-config on the try or import command to trust it",
 		)
 	}
 

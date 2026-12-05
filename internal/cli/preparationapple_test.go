@@ -154,11 +154,11 @@ func TestAppleContainerFreshCheckRefusesPendingCandidateDespiteServingGood(t *te
 	if children.Load() != 0 {
 		t.Fatalf("fresh check started an Apple Container build child despite live-jail liveness:\n%s", report.String())
 	}
-	if got[poolKeyA].Dir != "" || !strings.Contains(got[poolKeyA].FreshFailure, "candidate remains pending") {
+	if got[poolKeyA].Dir != "" || !strings.Contains(got[poolKeyA].FreshFailure, "left it pending") {
 		t.Fatalf("freshness request did not preserve its pending failure independently of the old good build: delivery=%+v\n%s",
 			got[poolKeyA], report.String())
 	}
-	if !strings.Contains(got[poolKeyA].Reason, "candidate remains pending") || !strings.Contains(got[poolKeyA].Reason, "yolo-another-session") {
+	if !strings.Contains(got[poolKeyA].Reason, "left it pending") || !strings.Contains(got[poolKeyA].Reason, "yolo-another-session") {
 		t.Fatalf("strict refusal did not retain the Apple pending/liveness explanation: %+v\n%s", got[poolKeyA], report.String())
 	}
 	after := patchedRecordOf(t, poolKeyA)
@@ -313,7 +313,7 @@ func TestAppleContainerRechecksLivenessAtEachActualChildStart(t *testing.T) {
 			if children.Load() != tc.wantChild {
 				t.Errorf("build children = %d, want %d:\n%s", children.Load(), tc.wantChild, report.String())
 			}
-			if got[f.Key()].Dir != "" || !strings.Contains(got[f.Key()].Reason, "candidate remains pending") {
+			if got[f.Key()].Dir != "" || !strings.Contains(got[f.Key()].Reason, "left it pending") {
 				t.Errorf("late liveness denial did not preserve the pending fresh candidate: %+v\n%s", got[f.Key()], report.String())
 			}
 			record := patchedRecordOf(t, f.Key())

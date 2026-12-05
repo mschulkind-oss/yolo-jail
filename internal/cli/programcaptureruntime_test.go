@@ -132,7 +132,7 @@ func TestSelectedNPMHostPublicCustomizedRuntimeDoesNotMaterializeBaseArchive(t *
 	if st.Record == nil || st.Record.Capture != "" {
 		t.Fatalf("HOST reused incompatible base archive: %+v", st.Record)
 	}
-	if !strings.Contains(out.String(), "cannot reuse saved copies here") {
+	if !strings.Contains(out.String(), "cannot reuse a saved copy here") {
 		t.Fatal("HOST customized runtime fallback was not disclosed")
 	}
 	counts, _ := os.ReadFile(filepath.Join(f.root, "counts"))

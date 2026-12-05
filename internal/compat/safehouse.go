@@ -266,7 +266,7 @@ func ParseSafehouseArgv(argv []string) (*SafehouseInvocation, error) {
 	if inv.StdoutPolicyOnly {
 		return nil, NewRefusal(
 			"safehouse: --stdout requests policy output, not execution",
-			"remove --stdout and use `yolo import safehouse --dry-run -- <remaining arguments>` for a non-executing translation report; use Safehouse for SBPL output",
+			"remove --stdout and use the import command in dry-run mode for a non-executing translation report; use Safehouse for SBPL output",
 		)
 	}
 

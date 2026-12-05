@@ -95,7 +95,7 @@ func TestFreshRequestCancellationDoesNotFallBackToTheServingBuild(t *testing.T) 
 		t.Fatal("Ctrl-C did not cancel the fresh check")
 	}
 	if delivered["tool"].Key != "" || !strings.Contains(delivered["tool"].Reason, "could not be prepared freshly") ||
-		!strings.Contains(output.String(), "the wait was interrupted") {
+		!strings.Contains(output.String(), "the preparation requester was interrupted") {
 		t.Fatalf("cancelled freshness handed the old build instead of refusing: old=%s delivered=%+v\n%s",
 			old.delivery.Key, delivered["tool"], output.String())
 	}
