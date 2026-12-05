@@ -99,7 +99,7 @@ func (h Health) PendingConditions() []Condition {
 	}
 	for _, a := range h.Alerts {
 		if !seen[a.Key] {
-			out = append(out, Condition{Key: a.Key, Fingerprint: a.Fingerprint, Message: a.Message, NextStep: a.NextStep, Severity: a.Severity})
+			out = append(out, Condition(a))
 		}
 	}
 	return out
@@ -267,7 +267,7 @@ func (h *Health) Record(rep Report, v *View, now time.Time) {
 	h.observeFree(v.Free, now)
 	h.Alerts = h.Alerts[:0]
 	for _, c := range Conditions(*h, v) {
-		h.Alerts = append(h.Alerts, Alert{Key: c.Key, Fingerprint: c.Fingerprint, Message: c.Message, NextStep: c.NextStep, Severity: c.Severity})
+		h.Alerts = append(h.Alerts, Alert(c))
 	}
 }
 
