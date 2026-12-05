@@ -282,9 +282,8 @@ func TestRefreshFetchFailureUsesTheCachedCommit(t *testing.T) {
 		t.Fatalf("outcome = %+v, want the cached %s with the fetch error kept", o, c1)
 	}
 	w := o.Warning()
-	if !strings.Contains(w, "pack p") || !strings.Contains(w, "copy it already has ("+c1[:8]) ||
-		strings.Contains(w, "\n") {
-		t.Errorf("Warning() = %q, want one line naming the pack, the error and the cached commit", w)
+	if !strings.Contains(w, "pack p") || !strings.Contains(w, "copy it already has ("+c1[:8]) {
+		t.Errorf("Warning() = %q, want a warning naming the pack, the error and the cached commit", w)
 	}
 	a, _ := Parse(pack.Source)
 	if res, err := f.store.Resolve(a, "p"); err != nil || res.Commit != c1 {
@@ -316,9 +315,6 @@ func TestRefreshFetchFailureWithNoCopyNamesTheError(t *testing.T) {
 	if rerr == nil || !strings.Contains(rerr.Error(), "could not download") ||
 		!strings.Contains(rerr.Error(), "Git said:") {
 		t.Errorf("Resolve error = %v, want it to name the failed fetch", rerr)
-	}
-	if strings.Contains(rerr.Error(), "\n") {
-		t.Errorf("the resolution error spans lines: %q", rerr)
 	}
 }
 

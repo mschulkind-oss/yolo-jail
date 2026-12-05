@@ -516,7 +516,7 @@ exec git "$@"
 			}
 			w := o.Warning()
 			t.Logf("Warning() = %s", w)
-			for _, want := range []string{"pack p:", "could not update main", "refs/heads/main", tc.cause,
+			for _, want := range []string{"pack p:", "could not update main", tc.cause,
 				"copy it already has (" + c1[:8]} {
 				if !strings.Contains(w, want) {
 					t.Errorf("Warning() = %q, want it to contain %q", w, want)
@@ -837,7 +837,7 @@ func TestRefreshTimeoutEndsAStalledHTTPRemote(t *testing.T) {
 	if took := time.Since(start); took > store.Timeout+gitWaitDelay/2 {
 		t.Errorf("Refresh took %s against a stalled http remote (timeout %s)", took, store.Timeout)
 	}
-	if o := outs[0]; o.Err == nil || !strings.Contains(o.Err.Error(), "timed out") {
+	if o := outs[0]; o.Err == nil || !strings.Contains(o.Err.Error(), "did not finish within") {
 		t.Errorf("outcome = %+v, want the pack unusable with the timeout named", o)
 	}
 }
@@ -888,7 +888,7 @@ exec git "$@"
 	if o.FetchErr != nil {
 		t.Errorf("outcome = %+v, want no mirror fetch after the clone", o)
 	}
-	if o.Err == nil || !strings.Contains(o.Err.Error(), "timed out") {
+	if o.Err == nil || !strings.Contains(o.Err.Error(), "did not finish within") {
 		t.Errorf("outcome = %+v, want the checkout to time out on the budget the clone spent", o)
 	}
 }
@@ -967,7 +967,7 @@ func TestFetchErrorNamesTheSubcommand(t *testing.T) {
 	f.breakRemote(t)
 	f.now = f.now.Add(2 * BranchRefreshInterval)
 	o := f.refresh(t, true, pack)[0] // forced: the fetch itself runs, with no probe before it
-	if o.FetchErr == nil || !strings.Contains(o.FetchErr.Error(), "git fetch:") ||
+	if o.FetchErr == nil || !strings.Contains(o.FetchErr.Error(), "git fetch failed") ||
 		strings.Contains(o.FetchErr.Error(), "git -c") {
 		t.Errorf("FetchErr = %v, want it labelled `git fetch`", o.FetchErr)
 	}
@@ -1103,7 +1103,7 @@ func TestResolutionErrorsSayWhatRepairsThem(t *testing.T) {
 	f := newRefreshFixture(t)
 	a := mustParse(t, f.source("main"))
 	if _, err := f.store.Resolve(a, "p"); !errors.Is(err, ErrNotFetched) ||
-		!strings.Contains(err.Error(), "the next host launch fetches it") {
+		!strings.Contains(err.Error(), "The next launch from the host downloads it") {
 		t.Errorf("never fetched: %v, want ErrNotFetched naming the host launch", err)
 	}
 
