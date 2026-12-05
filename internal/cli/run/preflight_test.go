@@ -432,7 +432,7 @@ func TestACensusThatCouldNotReadAPackDoesNotRefuse(t *testing.T) {
 		t.Errorf("a selected pack could not be read, so the census proves nothing, and the "+
 			"gate refused anyway:\n%s", stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "cannot tell whether anything satisfies required "+
+	if !strings.Contains(stderr.String(), "could not check whether anything provides the required "+
 		"capability 'web_search'") {
 		t.Errorf("the gate skipped its census silently; it must say what it could not check:\n"+
 			"stdout:\n%s\nstderr:\n%s", stdout.String(), stderr.String())

@@ -146,7 +146,7 @@ func TestASelectedPacksLegacyOffSwitchIsDisclosedOnce(t *testing.T) {
 	if n := strings.Count(out, "config.loopholes.aws-auth.enabled"); n != 1 {
 		t.Fatalf("want the off switch disclosed once, got %d times:\n%s", n, out)
 	}
-	if !strings.Contains(out, "yolo-jail.jsonc:") || !strings.Contains(out, "runs that loophole") {
+	if !strings.Contains(out, "yolo-jail.jsonc:") || !strings.Contains(out, "so a launch inside the jail runs it") {
 		t.Errorf("the disclosure does not name the file and what the jail does without it:\n%s", out)
 	}
 	jailReadsCrossed(t, o, files)

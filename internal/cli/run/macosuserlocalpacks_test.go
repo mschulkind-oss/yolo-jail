@@ -328,7 +328,7 @@ func TestMacosUserStartsAHostOnlyWorkerOutsideTheSandbox(t *testing.T) {
 		t.Errorf("a dry run started %d workers", len(started))
 	}
 	if want := `Would start the "acme-worker" service (pack "local") on [no address of the launch's: a worker no agent is ` +
-		`pointed at] for this launch`; !strings.Contains(dryErr.String(), want) {
+		`pointed at] for a background yolo process to keep running, outside the sandbox`; !strings.Contains(dryErr.String(), want) {
 		t.Errorf("the dry run must say %q:\n%s", want, dryErr.String())
 	}
 }
@@ -353,7 +353,7 @@ func TestMacosUserNamesAFetchedHostOnlyWorkerItDoesNotStart(t *testing.T) {
 		t.Fatalf("Run() = %d, want 0\n%s", got.rc, got.out)
 	}
 	for _, want := range []string{`Not started outside the sandbox: the "acme-worker" service's host half ` +
-		`(pack "acme"): its pack was fetched`, "select a local checkout of the pack by its file:// path",
+		`(pack "acme"): yolo does not run the host-side program of a pack it downloaded`, "select a local copy of the pack by its file:// path",
 		"It declares no jail daemon, so nothing runs it this launch."} {
 		if !strings.Contains(got.out, want) {
 			t.Errorf("the launch must say %q:\n%s", want, got.out)

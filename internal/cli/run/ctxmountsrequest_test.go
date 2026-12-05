@@ -131,7 +131,7 @@ func TestARequestNoGateApprovedIsNeverBound(t *testing.T) {
 // validation would also refuse, but which the gate's own read must not trust that for).
 func TestTheGateRefusesARequestItsOwnReadFails(t *testing.T) {
 	for _, tc := range []struct{ name, user, host, want string }{
-		{"no allow line", "packs = []\n", "", "[allow.mounts]"},
+		{"no allow line", "packs = []\n", "", "yolo config add allow.mounts.on_request write --user"},
 		{"the home", allowWrite, "~", "the read-write source"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

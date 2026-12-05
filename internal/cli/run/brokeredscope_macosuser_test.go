@@ -105,8 +105,8 @@ func TestASelectedBrokerPackPutsTheBrokerInPlay(t *testing.T) {
 			t.Fatalf("a launch with no terminal ran past an unapproved repository scope: rc %d, "+
 				"reached=%v\n%s", l.rc, l.reached, l.out)
 		}
-		for _, want := range []string{"github-broker repository scope, read from", `+ o/r  remote "origin"  added`,
-			"--accept-config-changes", "run `yolo pack remove github` on the host"} {
+		for _, want := range []string{"github-broker repositories the agent may use, read from", `+ o/r  remote "origin"  added`,
+			"--accept-config-changes", "`yolo pack remove github` on the host"} {
 			if !strings.Contains(l.out, want) {
 				t.Errorf("the refusal does not show %q:\n%s", want, l.out)
 			}
@@ -193,7 +193,7 @@ func TestASelectedBrokerPackPutsTheBrokerInPlay(t *testing.T) {
 			if l.rc == 0 || l.reached {
 				t.Fatalf("a workspace switch of a brokered loophole launched: rc %d\n%s", l.rc, l.out)
 			}
-			if !strings.Contains(l.out, "never "+filepath.Join(ws, name)+", a file an agent can edit") ||
+			if !strings.Contains(l.out, "never "+filepath.Join(ws, name)+", which an agent can edit") ||
 				!strings.Contains(l.out, "`yolo allow github read`") {
 				t.Errorf("the refusal does not name the file and the grant:\n%s", l.out)
 			}
@@ -210,8 +210,8 @@ func TestASelectedBrokerPackPutsTheBrokerInPlay(t *testing.T) {
 		if l.rc == 0 || l.reached {
 			t.Fatalf("a workspace install launched: rc %d\n%s", l.rc, l.out)
 		}
-		if !strings.Contains(l.out, "installing is user-scope only") ||
-			!strings.Contains(l.out, filepath.Join(ws, "yolo-jail.local.json")+" is agent-editable") {
+		if !strings.Contains(l.out, "only your own config can install a host service") ||
+			!strings.Contains(l.out, filepath.Join(ws, "yolo-jail.local.json")+" can be edited by an agent") {
 			t.Errorf("the refusal does not say the install is user-scope only, naming the file:\n%s", l.out)
 		}
 		if _, err := os.Stat(marker); err == nil {

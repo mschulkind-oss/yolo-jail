@@ -310,7 +310,7 @@ func TestMacosUserRunsAServiceInTheGuestWhenItsHostHalfIsNotAdmitted(t *testing.
 	if specs := payloadOf(t, got.jailDaemons); len(specs) != 1 || specs[0].Name != "acme-svc" {
 		t.Fatalf("the guest was handed %+v, want the acme-svc jail daemon\n%s", specs, got.out)
 	}
-	if !strings.Contains(got.out, `Not started outside the sandbox: the "acme-svc" service's host half (pack "acme")`) ||
+	if !strings.Contains(got.out, `yolo did not start the "acme-svc" service outside the sandbox (pack "acme")`) ||
 		!strings.Contains(got.out, "not one yolo ships") ||
 		!strings.Contains(got.out, "Its jail daemon runs in the sandbox instead.") {
 		t.Errorf("the refused host half is not disclosed with why and where its daemon runs:\n%s", got.out)
@@ -346,7 +346,7 @@ func TestMacosUserSaysARefusedServiceHostHalfTheGuestDeclinesRunsNowhere(t *test
 	var refusal, decline string
 	for _, line := range strings.Split(got.out, "\n") {
 		switch {
-		case strings.Contains(line, `Not started outside the sandbox: the "acme-svc" service's host half (pack "acme")`):
+		case strings.Contains(line, `yolo did not start the "acme-svc" service outside the sandbox (pack "acme")`):
 			refusal = line
 		case strings.Contains(line, "acme-svc: acme-svc — "):
 			decline = line

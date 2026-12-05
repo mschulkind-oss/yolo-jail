@@ -69,7 +69,7 @@ func TestLaunchRefusalNamesTheIncludedFileAndLine(t *testing.T) {
   "use_profiles": {"claude": "zai"},
 }`)
 	out := launchRefusal(t, t.TempDir())
-	want := "~/.config/yolo-jail/profiles.jsonc:3:19: config.use_profiles: RENAMED"
+	want := "~/.config/yolo-jail/profiles.jsonc:3:19: config.use_profiles: yolo now calls this key `profile`"
 	if !strings.Contains(out, want) {
 		t.Errorf("the refusal does not say where use_profiles was written (want %q):\n%s", want, out)
 	}
@@ -85,7 +85,7 @@ func TestLaunchRefusalNamesTheUserLayerFileAndLine(t *testing.T) {
 	writeAt(t, layer, "{\n\n    \"use_profiles\": \"zai\"\n}\n")
 	t.Setenv(config.UserLayerEnv, layer)
 	out := launchRefusal(t, t.TempDir())
-	want := "~/layers/dev.jsonc:3:21: config.use_profiles: RENAMED"
+	want := "~/layers/dev.jsonc:3:21: config.use_profiles: yolo now calls this key `profile`"
 	if !strings.Contains(out, want) {
 		t.Errorf("the refusal does not name the --user-layer file (want %q):\n%s", want, out)
 	}
@@ -99,8 +99,8 @@ func TestLaunchRefusalNamesTheWorkspaceFileAndLine(t *testing.T) {
 	writeAt(t, filepath.Join(ws, "yolo-jail.jsonc"), "{\n  \"packages\": [],\n  \"use_profiles\": \"zai\"\n}\n")
 	out := launchRefusal(t, ws)
 	for _, want := range []string{
-		"yolo-jail.jsonc:3:19: config.use_profiles: RENAMED",
-		"yolo-jail.jsonc:3:19: config.use_profiles: user-scope only",
+		"yolo-jail.jsonc:3:19: config.use_profiles: yolo now calls this key `profile`",
+		"yolo-jail.jsonc:3:19: config.use_profiles: only your own config can set this",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal does not name the workspace file (want %q):\n%s", want, out)
@@ -120,7 +120,7 @@ func TestLaunchRefusalNamesEveryFileTheKeyIsWrittenIn(t *testing.T) {
 	out := launchRefusal(t, t.TempDir())
 	line := ""
 	for _, l := range strings.Split(out, "\n") {
-		if strings.Contains(l, "config.use_profiles: RENAMED") {
+		if strings.Contains(l, "config.use_profiles: yolo now calls this key `profile`") {
 			line = l
 		}
 	}
@@ -157,7 +157,7 @@ func TestLaunchWarningNamesTheFileAndLine(t *testing.T) {
 	writeAt(t, filepath.Join(cfgDir, "config.jsonc"), `{"include_if_found": ["old.jsonc"], "use_profiles": "zai"}`)
 	writeAt(t, filepath.Join(cfgDir, "old.jsonc"), "{\n  \"repo_path\": \"/src/yolo\"\n}\n")
 	out := launchRefusal(t, t.TempDir())
-	want := "~/.config/yolo-jail/old.jsonc:2:16: config.repo_path: ignored"
+	want := "~/.config/yolo-jail/old.jsonc:2:16: config.repo_path: yolo no longer reads this key. Delete it."
 	if !strings.Contains(out, want) {
 		t.Errorf("the warning does not say where repo_path was written (want %q):\n%s", want, out)
 	}
@@ -183,9 +183,9 @@ func TestALaunchRefusesTheRetiredMCPPresetsKeyAtEitherScope(t *testing.T) {
 			}
 			out := stdout.String() + stderr.String()
 			for _, want := range []string{
-				shown + ":2:18: config.mcp_presets: REMOVED",
-				"`yolo pack add chrome-devtools` on the host",
-				"`yolo config set mcp_servers.sequential-thinking.command",
+				shown + ":2:18: config.mcp_presets: yolo no longer reads this key. Delete it.",
+				"yolo pack add chrome-devtools",
+				"yolo config set mcp_servers.sequential-thinking.command",
 			} {
 				if !strings.Contains(out, want) {
 					t.Errorf("the refusal does not carry %q:\n%s", want, out)

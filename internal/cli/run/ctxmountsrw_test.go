@@ -245,7 +245,7 @@ func TestRunRefusesAReadWriteMountItMayNotGrant(t *testing.T) {
 	}{
 		{"declared in the workspace config", func(t *testing.T, home, ws, src string) {
 			writeWorkspaceConfig(t, ws, `{"mounts": [{"host": "`+src+`", "mode": "rw"}]}`)
-		}, "a writable mount request"},
+		}, "a project can ask for a writable folder"},
 		{"the home", func(t *testing.T, home, ws, src string) {
 			writeUserConfig(t, home, `{"mounts": [{"host": "~", "mode": "rw"}]}`)
 		}, "IS your home directory"},

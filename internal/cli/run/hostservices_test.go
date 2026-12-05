@@ -1253,7 +1253,7 @@ func TestExternalServiceRefusesADaemonInsideTheWorkspace(t *testing.T) {
 		loopholes.TransportLoopbackTLS, "127.0.0.1", nil); ok {
 		t.Fatal("a daemon inside the mounted workspace must not be spawned")
 	}
-	for _, want := range []string{"wsdaemon", daemon, "the placement rule"} {
+	for _, want := range []string{"wsdaemon", daemon, "is inside the workspace this launch bind-mounts :rw"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("refusal %q does not name %q", buf.String(), want)
 		}

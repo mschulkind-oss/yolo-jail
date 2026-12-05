@@ -133,7 +133,7 @@ func TestLaunchRetiredMCPPresetsRefusalReadsTheJSONWorkspaceConfig(t *testing.T)
 	writeAt(t, filepath.Join(ws, "yolo-jail.json"), "{\n  \"mcp_presets\": [\"chrome-devtools\"]\n}\n")
 	var stdout, stderr bytes.Buffer
 	Run(*capabilityGateOptions(t, ws, nil, &stdout, &stderr))
-	want := filepath.Join(ws, "yolo-jail.json") + ":2:18: config.mcp_presets: REMOVED"
+	want := filepath.Join(ws, "yolo-jail.json") + ":2:18: config.mcp_presets: yolo no longer reads this key. Delete it."
 	if out := stdout.String() + stderr.String(); !strings.Contains(out, want) {
 		t.Errorf("a yolo-jail.json carrying mcp_presets was not refused at its line (want %q):\n%s",
 			want, out)

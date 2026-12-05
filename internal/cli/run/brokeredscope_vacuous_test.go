@@ -44,7 +44,7 @@ func TestLaunchAsksNothingForAVacuousScope(t *testing.T) {
 				if ws == "one remote" {
 					// The positive control: a concrete scope reaches the gate, which a launch with
 					// no terminal refuses.
-					if ok || !strings.Contains(buf.String(), "gb repository scope") {
+					if ok || !strings.Contains(buf.String(), "gb repositories the agent may use, read from") {
 						t.Fatalf("a real remote did not reach the gate:\n%s", buf.String())
 					}
 					return

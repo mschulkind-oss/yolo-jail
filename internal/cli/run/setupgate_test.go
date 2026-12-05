@@ -191,7 +191,7 @@ func TestAProjectsRemovedKeysChooseNothing(t *testing.T) {
 				t.Fatalf("rc %d, want the refusal", rc)
 			}
 			got := stderr.String()
-			for _, w := range []string{"config." + tc.key + ": REMOVED", "yolo config unset " + tc.key + " --project"} {
+			for _, w := range []string{"config." + tc.key + ": yolo no longer reads this key", "yolo config unset " + tc.key + " --project"} {
 				if !strings.Contains(got, w) {
 					t.Errorf("the refusal does not say %q:\n%s", w, got)
 				}

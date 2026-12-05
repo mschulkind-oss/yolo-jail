@@ -167,7 +167,7 @@ func TestADuplicatedServiceNameStartsOnlyTheLaterPacksDaemon(t *testing.T) {
 	// names the declaration the payload actually set aside.
 	la.o.noteShadowedServices()
 	said := stderr.String()
-	for _, want := range []string{`"wire-bridge"`, "pack wire-bridge", "pack bridge-fork", "NC-D59"} {
+	for _, want := range []string{`"wire-bridge"`, "Packs wire-bridge and bridge-fork", "pack bridge-fork's", "later in your pack list"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the launch must disclose the shadowed declaration (%q missing):\n%s", want, said)
 		}

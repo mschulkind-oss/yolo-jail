@@ -65,7 +65,7 @@ func TestTheLaunchSaysABrokerRequestOutsideTheCeilingIsSkipped(t *testing.T) {
 			t.Fatalf("the launch's config read lacks the line %q:\n%s", want, got)
 		}
 	}
-	if !strings.Contains(got, "this project requests github runs release-request.yml, nightly-macos.yml.") {
+	if !strings.Contains(got, "This project asks to use github runs release-request.yml, nightly-macos.yml, and your config does not let projects ask for runs") {
 		t.Fatalf("the launch does not name the request:\n%s", got)
 	}
 
@@ -75,7 +75,7 @@ func TestTheLaunchSaysABrokerRequestOutsideTheCeilingIsSkipped(t *testing.T) {
 		t.Fatalf("an unapproved workspace config passed a non-interactive gate:\n%s", buf.String())
 	}
 	got = buf.String()
-	for _, want := range []string{"Broker requests this project makes that your config skips:",
+	for _, want := range []string{"Host access this project asks for that your config does not allow:",
 		"yolo allow github on_request runs", "yolo allow github on_request approve_runs", "yolo config apply"} {
 		if !lineIs(got, want) {
 			t.Fatalf("the gate's refusal lacks the line %q:\n%s", want, got)

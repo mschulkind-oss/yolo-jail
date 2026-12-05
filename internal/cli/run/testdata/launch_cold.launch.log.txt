@@ -25,13 +25,13 @@ Pack plugins that run code inside the jail, itemized:
   claude: yolo — hooks (hooks/hooks.json); a hooks module Claude Code loads into its own process, from <embedded-packs>/claude/skills/yolo
 yolo: setup podman-self (Podman, as you; bridged) - from --setup | Jail: yolo-<n>-<id>-podman-self | Runtime: podman
 Resource limits: pids=32768
-Pack environment this launch:
+Your packs set up the following for this launch:
   claude: READS a file from YOUR HOME on this machine into the jail's briefing at .claude/CLAUDE.md: ~/.claude/CLAUDE.md — exposes slot claude/briefing (accepts briefing)  [briefing]
   claude: RUNS an installer downloaded from the internet, INSIDE THE JAIL (not on your machine), the first time claude is used: https://claude.ai/install.sh — NOT PINNED: whatever that URL serves at that moment is what runs  [program]
   claude: READS a file from YOUR HOME on this machine (read-only): ~/.claude/settings.json  [reads-host]
   claude-auth: claude-oauth-broker:ca:{state}/ca.crt: TRUSTS the CA in {state}/ca.crt — mounted from your host and trusted by every node client in the jail  [loophole]
   claude-auth: claude-oauth-broker:intercept:platform.claude.com: INTERCEPTS platform.claude.com -> 127.0.0.1 — installs a CA trusted by every TLS client in the jail  [loophole]
-keeper: yolo internal daemon jail-keeper will hold this jail's host services (the cgroup-delegate service, the claude-oauth-broker service, the mcp-auth-broker service) and its container until its last session leaves; log: <home>/.local/share/yolo-jail/logs/jail-keeper-yolo-<n>-<id>-podman-self.log
-keeper: started, pid <pid>
-keeper: done
+A background yolo process keeps this jail and its host services (the cgroup-delegate service, the claude-oauth-broker service, the mcp-auth-broker service) running until the last session quits. Its log: <home>/.local/share/yolo-jail/logs/jail-keeper-yolo-<n>-<id>-podman-self.log
+Started the background yolo process (pid <pid>).
+The background yolo process is done.
 === launch done, rc=3 ===

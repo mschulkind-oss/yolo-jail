@@ -139,7 +139,7 @@ func TestAKeeperRefusesASealedPlanThatCrossesAnything(t *testing.T) {
 		want string
 	}{
 		{"a service", func(p *keeperPlan) { p.Services = []string{broker.BrokerLoopholeName} },
-			`the launch disclosed the host service "` + broker.BrokerLoopholeName + `", which this keeper would not start`},
+			`the launch disclosed the host service "` + broker.BrokerLoopholeName + `", which the background yolo process would not start`},
 		{"a forward", func(p *keeperPlan) {
 			p.Forwards = []PortForward{{LocalPort: 5432, HostPort: 5432}}
 			p.ForwardDir = t.TempDir()

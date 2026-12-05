@@ -259,7 +259,7 @@ func TestRunRefusesAnUnresolvableProviderAddress(t *testing.T) {
 	got := stdout.String() + stderr.String()
 	for _, want := range []string{
 		"config.providers.zai.base_url", // the line that has to change
-		"REMOVED",                       // what happened to it
+		"no longer reads this key",      // what happened to it
 		"endpoints.openai.base_url",     // one of the two spellings that replace it
 	} {
 		if !strings.Contains(got, want) {

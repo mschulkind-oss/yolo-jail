@@ -1129,7 +1129,7 @@ func TestAttachWithLostTreeRefusesOnlyUnverifiableHTTPEvidence(t *testing.T) {
 			if err := os.Remove(f.inputPath); err != nil {
 				t.Fatal(err)
 			}
-		}, "has no verifiable launch input"},
+		}, "has no verifiable settings file"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := attachedPrivateHTTPFixture(t, false, tc.writeInput)
@@ -1155,7 +1155,7 @@ func TestAttachWithLostTreeRefusesOnlyUnverifiableHTTPEvidence(t *testing.T) {
 				return
 			}
 			if rc != 1 || restarted || execed || !strings.Contains(f.stderr.String(), tc.wantRefuse) ||
-				!strings.Contains(f.stderr.String(), "Stop this jail with") {
+				!strings.Contains(f.stderr.String(), "Stop the jail with") {
 				t.Fatalf("unverifiable HTTP evidence did not refuse naming %q: rc=%d restarted=%v execed=%v\n%s", tc.wantRefuse, rc, restarted, execed, f.stderr.String())
 			}
 		})

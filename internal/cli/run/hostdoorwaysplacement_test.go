@@ -101,7 +101,7 @@ func TestHostDoorwaysStartRefusesWhenThePlacementRuleRefusesTheDoorwaysService(t
 	if err == nil {
 		t.Fatalf("Start returned no refusal for a doorway whose service the placement rule refuses:\n%s", output)
 	}
-	for _, want := range []string{"Refusing to start loophole doorway-placed", "the placement rule",
+	for _, want := range []string{"Refusing to start loophole doorway-placed", "is inside the jail home tree yolo hands the agent",
 		paths.GlobalHome()} {
 		if !strings.Contains(output, want) {
 			t.Errorf("the launch's output must say %q:\n%s", want, output)

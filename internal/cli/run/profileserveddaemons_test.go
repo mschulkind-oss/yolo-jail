@@ -234,7 +234,7 @@ func TestAnAttachNeedingAnUnstartedAdapterTakesTheSkewDisposition(t *testing.T) 
 		t.Fatalf("an attach needing an adapter the jail never started must refuse off a "+
 			"terminal, rc=%d\n%s", rc, stderr.String())
 	}
-	for _, want := range []string{`"aws-auth" jail daemon`, "OQ-CN7", AllowAttachSkewEnv} {
+	for _, want := range []string{`"aws-auth" jail daemon`, "An attach cannot start a service", AllowAttachSkewEnv} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("the refusal must name %q:\n%s", want, stderr.String())
 		}

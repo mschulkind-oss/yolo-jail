@@ -330,7 +330,7 @@ func TestAssemblePackFilesAbsentSourceWarns(t *testing.T) {
 			"container on a missing bind source), got %v", mounts)
 	}
 	warning := buf.String()
-	for _, want := range []string{"ghost", ".ghost", "only/exclude"} {
+	for _, want := range []string{"ghost", ".ghost", "not in the pack", "yolo pack lint"} {
 		if !strings.Contains(warning, want) {
 			t.Errorf("skip warning missing %q; got:\n%s", want, warning)
 		}
@@ -877,7 +877,7 @@ func TestPackFilesWarnsDifferentlyWhenTheStagedTreeVanished(t *testing.T) {
 	}
 	warning := buf.String()
 	// It says the TREE is gone, and names the tree.
-	for _, want := range []string{"matt", "staged tree is GONE", pack.Root, "statfs"} {
+	for _, want := range []string{"matt", "disappeared during this launch", pack.Root, "Launch again"} {
 		if !strings.Contains(warning, want) {
 			t.Errorf("vanished-tree warning missing %q; got:\n%s", want, warning)
 		}
@@ -913,7 +913,7 @@ func TestPackFilesWarnsAboutTheFromWhenTheTreeIsStaged(t *testing.T) {
 
 	_ = o.assembleRunCmd(in)
 	warning := buf.String()
-	for _, want := range []string{"matt-fzf", ".claude/bin", `"bin"`, "only/exclude", "pack lint"} {
+	for _, want := range []string{"matt-fzf", ".claude/bin", `"bin"`, "not in the pack", "pack lint"} {
 		if !strings.Contains(warning, want) {
 			t.Errorf("absent-`from` warning missing %q; got:\n%s", want, warning)
 		}

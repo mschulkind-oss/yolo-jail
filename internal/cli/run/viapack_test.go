@@ -36,15 +36,16 @@ func TestAViaProfileBringsItsServicePack(t *testing.T) {
 	// says so instead of the launch routing anything (WG-I15).
 	writeUserConfig(t, home, `{"packs": ["pi", "zai"],
 	  "profiles": {"pz": {"provider": "zai", "via": "wire-bridge"}}}`)
-	var errBuf bytes.Buffer
-	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &errBuf,
+	// The join is a routine line: it goes to the launch log, not the terminal (routineLine).
+	var term, launchLog bytes.Buffer
+	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: teeLog{w: &term, log: &launchLog},
 		UseProfiles: map[string]string{"pi": "pz"}}
 	names := loadedNames(t, o, "yolo-test-via-joined")
 	if !hasName(names, "wire-bridge") {
 		t.Fatalf("a via profile did not bring its service pack: loaded = %v", names)
 	}
-	if got := errBuf.String(); !strings.Contains(got, "+ wire-bridge (via of profile pz, active for pi)") {
-		t.Errorf("the launch must disclose why the pack joined:\n%s", got)
+	if got := launchLog.String(); !strings.Contains(got, "+ wire-bridge (via of profile pz, active for pi)") {
+		t.Errorf("the launch log must record why the pack joined:\n%s", got)
 	}
 }
 

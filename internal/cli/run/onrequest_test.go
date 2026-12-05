@@ -24,7 +24,7 @@ func TestALaunchRefusesAWorkspaceOnRequest(t *testing.T) {
 		t.Fatalf("a launch passed with a workspace on_request:\n%s", buf.String())
 	}
 	out := buf.String()
-	if !strings.Contains(out, "on_request: user-scope only") || !strings.Contains(out, paths.UserConfigPath()) {
+	if !strings.Contains(out, "config.on_request: only your own config can set this") || !strings.Contains(out, paths.UserConfigPath()) {
 		t.Errorf("the refusal does not name the user config:\n%s", out)
 	}
 }

@@ -79,13 +79,13 @@ priority = "idle"
 	if !strings.Contains(printed, "GPU requested but") || !strings.Contains(printed, "starting without GPU passthrough") {
 		t.Errorf("public Run did not report the machine.gpu request when the host probe found no GPU:\n%s", printed)
 	}
-	for _, want := range []string{
-		"Resource limits: memory=2g, cpus=2, pids=4000",
-		`resources.io.priority "idle" has no effect`,
-	} {
-		if !strings.Contains(printed, want) {
-			t.Errorf("public Run output lacks canonical resource effect %q:\n%s", want, printed)
-		}
+	// The resource-limits line is routine progress: the launch log keeps it, the terminal does not.
+	launchLog, _ := os.ReadFile(paths.FindWorkspaceLog(workspace, "launch.log"))
+	if !strings.Contains(string(launchLog), "Resource limits: memory=2g, cpus=2, pids=4000") {
+		t.Errorf("launch.log lacks canonical resource effect:\n%s", launchLog)
+	}
+	if !strings.Contains(printed, `resources.io.priority "idle" has no effect`) {
+		t.Errorf("public Run output lacks the io priority warning:\n%s", printed)
 	}
 	briefingPath := filepath.Join(snap, yoloruntime.JailName(workspace, "podman-self"), briefingStagingName(claudeBriefingDest))
 	briefingBytes, err := os.ReadFile(briefingPath)

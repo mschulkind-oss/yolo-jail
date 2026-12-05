@@ -443,7 +443,7 @@ func TestAttachRefusesACheckedPrivateClientWithNoCommittedBinding(t *testing.T) 
 			rc, argv := attachRecordingArgs(t, f, "fixture-client --version")
 			if !tc.want {
 				out := f.stderr.String()
-				if rc != 1 || argv != nil || !strings.Contains(out, "fixture-client") || !strings.Contains(out, "no committed binding") || !strings.Contains(out, "repeat the launch") {
+				if rc != 1 || argv != nil || !strings.Contains(out, "fixture-client") || !strings.Contains(out, "no committed binding") || !strings.Contains(out, "launch again") {
 					t.Fatalf("attach ran a checked client with no binding: rc=%d argv=%q\n%s", rc, argv, out)
 				}
 				return

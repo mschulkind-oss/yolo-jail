@@ -92,7 +92,7 @@ func TestHostResourceGroupGetwdFailureHasNextStep(t *testing.T) {
 			if !RefuseHostResourceGroup(&stderr, cfg) {
 				t.Fatal("selected resource group did not refuse after cwd was removed")
 			}
-			if !strings.Contains(stderr.String(), "Change to an existing workspace directory and retry") {
+			if !strings.Contains(stderr.String(), "Change to an existing workspace directory and run yolo host again") {
 				t.Fatalf("host getwd refusal has no actionable next step: %q", stderr.String())
 			}
 		})
@@ -502,7 +502,7 @@ func TestRunRejectsWorkspaceResourceGroupsFromJSONCFiles(t *testing.T) {
 			o.LookPath = func(string) (string, bool) { return "", false }
 			o.Exec = func([]string, string, []string, time.Duration) ExecResult { return ExecResult{} }
 			o.Getenv = func(string) string { return "" }
-			if rc := Run(*o); rc != 1 || !strings.Contains(stderr.String(), "config.resource_groups") || !strings.Contains(stderr.String(), "user-scope only") {
+			if rc := Run(*o); rc != 1 || !strings.Contains(stderr.String(), "config.resource_groups") || !strings.Contains(stderr.String(), "only your own config can set this") {
 				t.Fatalf("Run() = %d, want file-backed owner-scope refusal; stderr:\n%s", rc, stderr.String())
 			}
 			if tc.scope != "" {
@@ -514,7 +514,7 @@ func TestRunRejectsWorkspaceResourceGroupsFromJSONCFiles(t *testing.T) {
 				} else if tc.name == "include" {
 					wantFile = filepath.Join(workspace, "parts/owner.jsonc")
 				}
-				for _, want := range []string{wantFile, "first remove the `resource_groups` table from " + tc.scope, "then retry the command", "yolo config set resource_groups.default", "example only; replace it with your independently chosen unit; do not copy a project value", "After the workspace config graph is repaired", "on the host", "independently choose an owner-level mapping"} {
+				for _, want := range []string{wantFile, "Remove the `resource_groups` table from " + tc.scope, "run the command again", "yolo config set resource_groups.default '\"<unit>.slice\"' --user", "on the host"} {
 					if !strings.Contains(stderr.String(), want) {
 						t.Errorf("Run() stderr %q lacks corrective advice %q", stderr.String(), want)
 					}

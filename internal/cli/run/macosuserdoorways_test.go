@@ -225,8 +225,8 @@ func TestMacosUserRunsARefusedDoorwayInTheGuest(t *testing.T) {
 	if len(specs) != 1 || specs[0].Name != "acme-proxy" || specs[0].Cmd[0] != "yolo-jaild" {
 		t.Errorf("the refused doorway's jail daemon was not handed to the guest: %+v", specs)
 	}
-	if !strings.Contains(got.out, `Not opened outside the sandbox: the local connection to the "acme-proxy" service's host command (pack "acme")`) ||
-		!strings.Contains(got.out, "its pack was fetched") {
+	if !strings.Contains(got.out, `yolo did not start the local connection to the "acme-proxy" service (pack "acme") outside the sandbox`) ||
+		!strings.Contains(got.out, "a pack it downloaded") {
 		t.Errorf("the launch does not say why the doorway runs in the guest:\n%s", got.out)
 	}
 	// And the host-execution disclosure does not name the argv it refused: that is code that runs
@@ -270,7 +270,7 @@ func TestMacosUserSaysARefusedDoorwayTheGuestDeclinesRunsNowhere(t *testing.T) {
 	}
 	var refusal string
 	for _, line := range strings.Split(got.out, "\n") {
-		if strings.Contains(line, `Not opened outside the sandbox: the local connection to the "acme-proxy" service's host command`) {
+		if strings.Contains(line, `yolo did not start the local connection to the "acme-proxy" service (pack "acme") outside the sandbox`) {
 			refusal = line
 		}
 	}
