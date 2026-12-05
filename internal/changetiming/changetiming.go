@@ -115,7 +115,7 @@ var schemaRows = map[string]Outcome{
 	// Scoped broker policy (docs/design/scoped-broker-policy.md): a broker reads these at its next call
 	// when live broker scope is proved, exactly as it takes `brokered`.
 	"call_roots": AtNextRestart, "scopes": AtNextRestart, "contexts": AtNextRestart,
-	"on_request": AtNextRestart, "update_check": AtNextRestart, "promotion_target": AtNextRestart,
+	"on_request": AtNextRestart, "update_check": AtNextRestart, "store_maintenance": AtNextRestart, "promotion_target": AtNextRestart,
 	"shipped_skill_prefix": AtNextRestart, "providers": AtNextRestart, "model_facts": AtNextRestart,
 	"profiles": AtNextRestart, "profile": AtNextRestart, "required_capabilities": AtNextRestart,
 	"adapters": AtNextRestart, "resource_groups": AtNextRestart,

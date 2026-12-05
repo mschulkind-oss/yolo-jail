@@ -304,6 +304,8 @@ var inheritCensus = map[string]keyDisposition{
 	// (selfupdate.Enabled is false wherever YOLO_VERSION is set) and a nested launcher's
 	// binary is the image's, updated by rebuilding it rather than by any channel.
 	"update_check": {reason: "gates the host install's update check, which never runs in a jail"},
+	// `store_maintenance`: gates the HOST scheduler that reclaims the host's stores; no in-jail yolo schedules one.
+	"store_maintenance": {reason: "gates the host's automatic store maintenance scheduler, which never runs in a jail"},
 	// `host_apply_on_launch`: the same class again, and the sharpest of the three. It gates a
 	// re-render of the invoking user's REAL home at `yolo host -- <bin>`, and in a jail
 	// paths.Home() is /home/agent — so the key's referent rebinds to the container's own

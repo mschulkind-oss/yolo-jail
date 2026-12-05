@@ -89,7 +89,7 @@ var knownTopLevelConfigKeys = set(
 	"host_apply_on_launch", "host_shared_credentials", "forbid_host", "host_management", "host_import_exclusions", "agent_updates", "host_floor", "host_path", "provisioners", "packs", "perf_logging", "macos_user_mode", "macos_user_shared_tmp", "on_request",
 	// Named setups (docs/reference/named-setups.md): your default and your own; user scope only.
 	"setup", "setups",
-	"update_check", "promotion_target", "shipped_skill_prefix", "resource_groups",
+	"update_check", "store_maintenance", "promotion_target", "shipped_skill_prefix", "resource_groups",
 	"providers", "model_facts", "profiles", "profile", "required_capabilities", "adapters",
 	"skill_imports", "workspace_skill_imports", "workspace_packs", "workspace_sets",
 	// `agent_profiles` retired 2026-09-01, renamed to `pack_profiles` (the keys were

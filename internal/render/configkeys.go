@@ -138,6 +138,7 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	"briefing_provenance": {KeyHonored, "shapes the text of the briefing `yolo host apply` writes"},
 	"include_if_found":    {KeyHonored, "resolved by the loader into the user scope every host verb reads"},
 	"update_check":        {KeyHonored, "gates this machine's own update check"},
+	"store_maintenance":   {KeyHonored, "gates this machine's automatic store maintenance scheduler"},
 	"promotion_target": {KeyHonored, "where `yolo config promote`, a host-side command, writes " +
 		"captured settings"},
 	"shipped_skill_prefix": {KeyHonored, "`yolo host apply` delivers every skill yolo ships, " +
@@ -303,6 +304,7 @@ var hostYoloAccountConfigKeys = map[string]keyCensusEntry{
 	"shipped_skill_prefix":    {KeyHonored, "read from user scope by the host when it stages skills (config.ShippedSkillPrefix)"},
 	"skill_imports":           {KeyHonored, "Run's macos-user branch calls Options.resolveFreshSkillImports, which the account launch shares"},
 	"update_check":            {KeyHonored, "gates this machine's own update check (config.UpdateCheckEnabled)"},
+	"store_maintenance":       {KeyHonored, "gates this machine's automatic store maintenance scheduler (config.StoreMaintenanceEnabled)"},
 	"workspace_packs":         {KeyHonored, "user-scope veto read by the host when it evaluates workspace-selected packs (config.WorkspacePacksWire), above the dispatch"},
 	"workspace_readonly":      {KeyNotApplicable, "enforced as Seatbelt write-deny rules (seatbelt.go); Unconfined builds no profile, so the key is inert and the account writes the workspace"},
 	"workspace_sets":          {KeyHonored, "the user-scope set store (internal/config/workspacesets.go) is read above the dispatch, so the account launch joins sets as a macos-user launch does"},

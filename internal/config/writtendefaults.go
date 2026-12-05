@@ -23,6 +23,8 @@ const (
 	DefaultBriefingProvenance = false
 	// DefaultUpdateCheck is `update_check` when absent.
 	DefaultUpdateCheck = true
+	// DefaultStoreMaintenance is `store_maintenance` when absent.
+	DefaultStoreMaintenance = true
 )
 
 // WrittenDefault is one key and the value its absence means.
@@ -38,6 +40,7 @@ func WrittenDefaults() []WrittenDefault {
 		{Path: []string{perfLoggingKey}, Value: DefaultPerfLogging},
 		{Path: []string{briefingProvenanceKey}, Value: DefaultBriefingProvenance},
 		{Path: []string{updateCheckKey}, Value: DefaultUpdateCheck},
+		{Path: []string{storeMaintenanceKey}, Value: DefaultStoreMaintenance},
 	}
 }
 

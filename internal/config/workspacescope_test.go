@@ -105,7 +105,7 @@ func TestWorkspaceScopeFactsDescribeCurrentSchemaAndConditionalDeciders(t *testi
 		"host_management": true, "host_path": true, "host_shared_credentials": true, "host_wrappers": true,
 		"image_paste": true, "local_clones": true, "macos_user_mode": true, "macos_user_shared_tmp": true,
 		"perf_logging": true, "promotion_target": true, "setup": true, "setups": true, "share_host_fonts": true,
-		"shipped_skill_prefix": true, "update_check": true, "workspace_packs": true,
+		"shipped_skill_prefix": true, "store_maintenance": true, "update_check": true, "workspace_packs": true,
 	}
 	for key := range wantWhole {
 		wantWhen := ""

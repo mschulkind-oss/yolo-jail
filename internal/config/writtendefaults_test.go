@@ -15,6 +15,7 @@ func TestWrittenDefaultsAreWhatTheReadersAnswerForAnAbsentKey(t *testing.T) {
 		"perf_logging":        perfLoggingValue(empty),
 		"briefing_provenance": BriefingProvenance(empty),
 		"update_check":        updateCheckValue(empty),
+		"store_maintenance":   storeMaintenanceValue(empty),
 	}
 	for _, d := range WrittenDefaults() {
 		if len(d.Path) == 1 {

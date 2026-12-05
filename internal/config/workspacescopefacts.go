@@ -35,6 +35,7 @@ var legacyNullAcceptedWholeWorkspaceScopeKeys = map[string]struct{}{
 	"setups":                  {},
 	"share_host_fonts":        {},
 	"shipped_skill_prefix":    {},
+	"store_maintenance":       {},
 	"update_check":            {},
 	"workspace_packs":         {},
 }

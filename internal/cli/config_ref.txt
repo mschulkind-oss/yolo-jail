@@ -1914,6 +1914,22 @@
     Example (~/.config/yolo-jail/config.toml):
       update_check = false
 
+  [bold]store_maintenance[/bold] (boolean): Enable automatic store maintenance.  Default TRUE.
+    Yolo registers a user-level scheduler (a launchd user agent on macOS, a systemd
+    user timer and service on Linux) that runs a bounded, hourly reclaim pass over
+    yolo's own stores.  It needs no sudo, never enables lingering, never installs a
+    crontab entry and never boots a stopped guest.  Where user scheduling is
+    unavailable, maintenance runs only on events and at launch.
+
+    `false` removes the scheduler and cooperatively stops a running pass at a safe
+    boundary; pending retirement state is kept and resumes if you set it back.
+
+    USER SCOPE ONLY.  The host scheduler reads only your user config, and /workspace
+    is writable by whatever runs in the jail.  A workspace value is a `yolo check`
+    error.
+    Example (~/.config/yolo-jail/config.toml):
+      store_maintenance = false
+
   [bold]skill_imports[/bold] (workspace-only table): Select Git repositories and ref/path/name filters for imported skills. This is not pack selection.
     Each `[skill_imports.<handle>]` needs `git` plus a full `rev` pin or moving `ref`; `path` defaults to `skills` and `only` defaults to all immediate child skill directories. Validation is offline; it does not grant Git access. Resolution uses only the workspace's approved Git broker access, stages skills below built-in and pack skills, and never activates pack/plugin effects. See `yolo skills` for host resolution and listing.
     Example (yolo-jail.toml):
