@@ -76,7 +76,7 @@ func renderExistingBuiltin(name string, facts FactSheet) ([]byte, error) {
 	}
 	if name == "configuring-the-jail" {
 		text = replaceSection(text, "## You already know the loop — here's what it leaves out", "### Which file — and how the layers merge",
-			"## Change timing\n\nBefore editing the config, read **jail-mechanics** for the applied facts and exact next steps. The change-timing recipe is generated from this jail's launch decisions.\n\n")
+			"## Change timing\n\nBefore editing the config, read **jail-mechanics** for the applied facts and exact next steps.\n\n")
 		text = strings.ReplaceAll(text, "podman's `-p`", "the container runtime's port mapping")
 		text = strings.ReplaceAll(text, "podman is host-first", "the port order is host-first")
 		text = strings.ReplaceAll(text, ",\n  or `.yolo/setups/<setup>/home/.pi` on Apple Container", "")
@@ -326,7 +326,7 @@ func renderPathMap(facts FactSheet) string {
 		}
 		b.WriteString(".\n\n")
 	}
-	b.WriteString("| Path | Original host source | Backing source | Mode | Lifetime / class | Delivery |\n|---|---|---|---|---|---|\n")
+	b.WriteString("| Path | On the host | Stored in | Access | Kept until | How it arrives |\n|---|---|---|---|---|---|\n")
 	paths := append([]PathFact(nil), facts.Paths...)
 	sort.SliceStable(paths, func(i, j int) bool { return paths[i].Path < paths[j].Path })
 	for _, p := range paths {
@@ -362,7 +362,7 @@ func renderPathMap(facts FactSheet) string {
 		fmt.Fprintf(&b, "\nHost loopback forwarding: %s.\n", facts.HostLoopback)
 	}
 	if facts.HomeRestPolicy != "" {
-		fmt.Fprintf(&b, "\nHome rest-of-tree policy: %s.\n", facts.HomeRestPolicy)
+		fmt.Fprintf(&b, "\nThe rest of your home folder: %s.\n", facts.HomeRestPolicy)
 	}
 	if facts.Persistence != nil {
 		if facts.Persistence.PerLaunchInRAM {
@@ -402,9 +402,9 @@ func renderRecipe(file string, facts FactSheet) string {
 			if facts.LocalConfigPresent && facts.LocalConfigPath != "" {
 				local = " A local config file is also applied: `" + facts.LocalConfigPath + "`."
 			}
-			fmt.Fprintf(&b, "The workspace config `%s` (`%s`) is read-only to the agent. Do not edit it from the jail. Give the human the exact requested change, as the `yolo config set`, `yolo config add` or `yolo request` command to run on the host, then run `yolo check --no-build` and resolve every failure. The human runs `yolo config apply` from `%s`.%s The command's report wins.\n\n", configPath, configName(facts), facts.HostWorkspace, local)
+			fmt.Fprintf(&b, "The workspace config `%s` (`%s`) is read-only to the agent. Do not edit it from the jail. Give the human the exact requested change, as the `yolo config set`, `yolo config add` or `yolo request` command to run on the host, then run `yolo check --no-build` and resolve every failure. The human runs `yolo config apply` from `%s`.%s If it reports something different, trust its report.\n\n", configPath, configName(facts), facts.HostWorkspace, local)
 		} else {
-			fmt.Fprintf(&b, "1. Edit `%s`, with a verb where one covers the key: `yolo config set <key> <value>` (`yolo config add` for a list, `yolo request <source> <capability>` for a broker capability).\n2. Run `yolo check --no-build` and resolve every failure.\n3. %s\n4. The command's report wins over the expected outcomes below.\n\n", configPath, changetiming.HostCommand("yolo config apply", facts.HostWorkspace, false))
+			fmt.Fprintf(&b, "1. Edit `%s`, with a verb where one covers the key: `yolo config set <key> <value>` (`yolo config add` for a list, `yolo request <source> <capability>` for a broker capability).\n2. Run `yolo check --no-build` and resolve every failure.\n3. %s\n4. If `yolo config apply` reports something different from the steps below, trust its report.\n\n", configPath, changetiming.HostCommand("yolo config apply", facts.HostWorkspace, false))
 		}
 		type timingGroup struct {
 			outcome changetiming.Outcome
@@ -439,7 +439,7 @@ func renderRecipe(file string, facts FactSheet) string {
 			}
 			switch group.outcome {
 			case changetiming.AppliedNow:
-				fmt.Fprintf(&b, "%d. Expected: the change applies now in every session after `yolo config apply`. %s The command's report wins.\n\n", step, group.rows[0].Reason)
+				fmt.Fprintf(&b, "%d. After `yolo config apply`, the change works at once in every session. %s\n\n", step, group.rows[0].Reason)
 			case changetiming.NextSession:
 				if facts.Briefing.Mechanism == "macos-user" {
 					fmt.Fprintf(&b, "%d. End this session, then start a fresh `yolo` launch from `%s` on the host. Expected: the change takes effect in the new session. %s\n\n", step, facts.HostWorkspace, group.rows[0].Reason)
@@ -449,13 +449,9 @@ func renderRecipe(file string, facts FactSheet) string {
 					fmt.Fprintf(&b, "%d. Start a new `yolo` session from `%s` on the host. Expected: the change takes effect in that session. %s\n\n", step, facts.HostWorkspace, group.rows[0].Reason)
 				}
 			case changetiming.AtNextRestart:
-				fmt.Fprintf(&b, "%d. %s\n", step, changetiming.HostCommand("yolo config apply", facts.HostWorkspace, false))
-				step++
-				fmt.Fprintf(&b, "%d. %s, then start a fresh `yolo` launch from `%s`. Expected: the change is applied at the next restart; the command's report wins.\n\n", step, changetiming.HostCommand(facts.RestartCommand, facts.HostWorkspace, true), facts.HostWorkspace)
+				fmt.Fprintf(&b, "%d. %s The change takes effect at the next restart.\n\n", step, restartHandoff(facts))
 			case changetiming.RestartAndRebuild:
-				fmt.Fprintf(&b, "%d. %s\n", step, changetiming.HostCommand("yolo config apply", facts.HostWorkspace, false))
-				step++
-				fmt.Fprintf(&b, "%d. %s, then start a fresh `yolo` launch from `%s`. The image is rebuilt first. Expected: the change is applied after restart and rebuild; %s The command's report wins.\n\n", step, changetiming.HostCommand(facts.RestartCommand, facts.HostWorkspace, true), facts.HostWorkspace, group.rows[0].Reason)
+				fmt.Fprintf(&b, "%d. %s The image is rebuilt first, so the change takes effect after the restart and the rebuild. %s\n\n", step, restartHandoff(facts), group.rows[0].Reason)
 			case changetiming.AtNextLaunch:
 				fmt.Fprintf(&b, "%d. Start the next `yolo` launch from `%s` on the host. This jail is not running, so the launch reads the edit.\n\n", step, facts.HostWorkspace)
 			case changetiming.UserScopeOnly:
@@ -478,7 +474,7 @@ func renderRecipe(file string, facts FactSheet) string {
 				if facts.Briefing.Mechanism == "macos-user" {
 					fmt.Fprintf(&b, "%d. End this session and start a fresh `yolo` launch from `%s`; the pack selection is read at launch.\n\n", step, facts.HostWorkspace)
 				} else {
-					fmt.Fprintf(&b, "%d. Restart using `%s` so the pack selection is read at launch. The command's report wins.\n\n", step, facts.RestartCommand)
+					fmt.Fprintf(&b, "%d. Ask the human to restart the jail (%s), so the pack change takes effect.\n\n", step, restartPhrase(facts))
 				}
 			}
 		}
@@ -503,13 +499,13 @@ func renderRecipe(file string, facts FactSheet) string {
 			fmt.Fprintf(&b, "3. %s\n4. Restart the jail from `%s` so the new user-scope settings are loaded.\n", changetiming.HostCommand("yolo config apply", facts.HostWorkspace, false), facts.HostWorkspace)
 		}
 	case "packs-and-loopholes.md":
-		fmt.Fprintf(&b, "Selected packs for this jail: %s. Edit the packs list in `%s`, run `yolo check` there, then start a fresh `yolo` launch from `%s`; workspace `yolo config apply` does not apply user-scope pack changes. For brokered repository scope, name each repository in its own `[repos.<name>]` table with `yolo request repos <alias> <host>/OWNER/REPO` (a legacy JSONC config still lists them under `brokered.<source>.repos`); its timing is shown for `brokered` in the workspace-config recipe. A loophole has no switch of its own: it runs whenever its pack is selected.\n", strings.Join(facts.Packs, ", "), facts.UserConfigPath, facts.HostWorkspace)
+		fmt.Fprintf(&b, "Packs in this jail: %s.\nTo add or remove a pack, the human runs `yolo pack add <pack>` or `yolo pack remove <pack>` on the host, then starts the jail again from `%s`. `yolo config apply` does not apply pack changes.\nA loophole runs whenever its pack is in use. To ask for something a loophole may do, run `yolo request <pack> <kind>` here; the human then runs `yolo config apply` on the host.\nTo let gh or git reach another repository, run `yolo request repos <alias> <host>/OWNER/REPO`.\n", strings.Join(facts.Packs, ", "), facts.HostWorkspace)
 	case "skills-and-briefing.md":
-		fmt.Fprintf(&b, "1. Edit the skill or briefing source, not its staged copy.\n2. Delivery is %s; the map lists exact paths and lifetimes.\n", facts.SkillsDelivery)
+		fmt.Fprintf(&b, "1. Edit the skill or briefing source, not its staged copy.\n2. These files arrive by %s; `host-map.md` lists each path.\n", facts.SkillsDelivery)
 		if facts.Host {
 			fmt.Fprintf(&b, "3. Run `yolo host apply` from `%s`.\n", facts.HostWorkspace)
 		} else if facts.SkillsDelivery == "live filesystem" || strings.Contains(facts.SkillsDelivery, "bind") {
-			fmt.Fprintf(&b, "3. The next `yolo` entry from `%s` refreshes the live staging.\n", facts.HostWorkspace)
+			fmt.Fprintf(&b, "3. The next `yolo` run in `%s` updates them.\n", facts.HostWorkspace)
 		} else {
 			fmt.Fprintf(&b, "3. Start a fresh `yolo` launch from `%s` to receive the updated copy.\n", facts.HostWorkspace)
 		}
@@ -519,11 +515,11 @@ func renderRecipe(file string, facts FactSheet) string {
 		if facts.Host {
 			fmt.Fprintf(&b, "Install tools using the host's normal package manager. For a permanent host configuration change, run `yolo check` and then `yolo host apply` from `%s`.\n", facts.HostWorkspace)
 		} else {
-			fmt.Fprintf(&b, "For a one-off tool, install it in the current environment; that installation follows the path lifetimes in `host-map.md`. Permanent tool delivery for this launch is %s.\n", facts.PackageDelivery)
+			fmt.Fprintf(&b, "For a one-off tool, install it now; `host-map.md` says whether it survives a restart. This jail's permanent packages are delivered by: %s.\n", facts.PackageDelivery)
 			if facts.PackageDelivery == "baked image" {
-				fmt.Fprintf(&b, "For a permanent image package, run `yolo config add install.nix <package> --project`, validate with `yolo check --no-build`, then ask the human to run `yolo config apply` and restart the jail. %s The image rebuilds first.\n", changetiming.HostCommand(facts.RestartCommand, facts.HostWorkspace, true))
+				fmt.Fprintf(&b, "For a permanent image package, run `yolo config add install.nix <package> --project`, validate with `yolo check --no-build`, then ask the human to run `yolo config apply` on the host. %s The image is rebuilt first.\n", restartHandoff(facts))
 			} else if facts.PackageDelivery == "store-delivered" {
-				fmt.Fprintf(&b, "For a permanent package, run `yolo config add install.nix <package> --project`, validate with `yolo check --no-build`, ask the human to run `yolo config apply` from `%s`, then restart the jail. %s This delivery does not require an image rebuild.\n", facts.HostWorkspace, changetiming.HostCommand(facts.RestartCommand, facts.HostWorkspace, true))
+				fmt.Fprintf(&b, "For a permanent package, run `yolo config add install.nix <package> --project`, validate with `yolo check --no-build`, ask the human to run `yolo config apply` from `%s`, then restart the jail. %s This delivery does not require an image rebuild.\n", facts.HostWorkspace, restartHandoff(facts))
 			} else {
 				fmt.Fprintf(&b, "For a permanent tool, update its environment config, validate with `yolo check`, then follow its timing class in `workspace-config`.\n")
 			}
@@ -544,4 +540,25 @@ func renderRecipe(file string, facts FactSheet) string {
 		}
 	}
 	return b.String()
+}
+
+// restartPhrase names the restart without the sentence around it: the stop command the human
+// runs on the host, then the launch that starts the jail again.
+func restartPhrase(facts FactSheet) string {
+	cmd := strings.TrimSpace(facts.RestartCommand)
+	if cmd == "yolo" || cmd == "" {
+		return "run `yolo`"
+	}
+	return "`" + cmd + "` on the host, then `yolo`"
+}
+
+// restartHandoff is the whole request to the human to restart: where, which commands, and that
+// it ends the jail's sessions.
+func restartHandoff(facts FactSheet) string {
+	cmd := strings.TrimSpace(facts.RestartCommand)
+	ws := strings.TrimSpace(facts.HostWorkspace)
+	if cmd == "yolo" || cmd == "" {
+		return fmt.Sprintf("Please end this session, then run `yolo` in `%s` on the host.", ws)
+	}
+	return fmt.Sprintf("Please run `%s` in `%s` on the host, then `yolo`; this ends the jail's sessions.", cmd, ws)
 }

@@ -68,7 +68,7 @@ func TestTheDarwinBootstrapKeepsAnMCPServerGatedOnASessionVariable(t *testing.T)
 	if strings.Contains(dropped, `"gh"`) {
 		t.Errorf("with no session env file the gated server was rendered anyway:\n%s", dropped)
 	}
-	if !strings.Contains(term, "notice: MCP server 'gh' skipped — required env not set: GITHUB_TOKEN") {
+	if !strings.Contains(term, "yolo left out the MCP server 'gh', because GITHUB_TOKEN is not set") {
 		t.Errorf("the gate dropped the server without its notice:\n%s", term)
 	}
 }
@@ -139,8 +139,8 @@ func TestAnUnreadableSessionEnvFileIsSaid(t *testing.T) {
 	var term strings.Builder
 	e.Stderr = &term
 	hydrateEnvFromSessionEnvFile(e)
-	if !strings.Contains(term.String(), "could not read the session env file "+missing) ||
-		!strings.Contains(term.String(), "Relaunch") {
+	if !strings.Contains(term.String(), "yolo could not read "+missing) ||
+		!strings.Contains(term.String(), "Launch again") {
 		t.Errorf("an unreadable session env file was not reported with its path and next step:\n%s", term.String())
 	}
 }
@@ -313,7 +313,7 @@ func TestASessionValueScopedToOneAgentStaysInItsMCPTable(t *testing.T) {
 					t.Errorf("%s's own table lost the server its file's value satisfies\n%s", agent, term.String())
 				}
 			}
-			if !strings.Contains(term.String(), "notice: MCP server 'zai' configured only for "+form.holder+" ") {
+			if !strings.Contains(term.String(), "only "+form.holder+" gets the MCP server 'zai'") {
 				t.Errorf("the per-agent notice does not name %s:\n%s", form.holder, term.String())
 			}
 			if _, ok := tables.shared.Get("gh"); !ok {

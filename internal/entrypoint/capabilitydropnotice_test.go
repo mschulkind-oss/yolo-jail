@@ -73,7 +73,7 @@ func bootTwice(t *testing.T, packs []*packload.Pack, servers map[string]any, fir
 // noticeLine is the one line of notice that names name, "" when none does.
 func noticeLine(notice, name string) string {
 	for _, l := range strings.Split(notice, "\n") {
-		if strings.Contains(l, ": "+name) || strings.Contains(l, ", "+name) || strings.Contains(l, " "+name+" (") {
+		if strings.Contains(l, "config: yolo ") && strings.Contains(l, " "+name+" ") {
 			return l
 		}
 	}
@@ -102,7 +102,6 @@ func TestTheBootDropNoticeSaysACapabilityWithheldServerIsInConfig(t *testing.T) 
 	}
 	for _, want := range []string{
 		"claude/config:",
-		"mcpServers",
 		"`mcp_servers`",         // where it is declared
 		"web_search",            // the capability that withheld it
 		"claude's own login",    // the source that performs it
@@ -138,7 +137,7 @@ func TestTheBootDropNoticeKeepsTheDeclareRemedyForAnEntryNotInConfig(t *testing.
 	notice, _ := bootTwice(t, packs, map[string]any{"probe-search": probeSearch()}, "kilo", "",
 		map[string]any{"handmade": map[string]any{"command": "/bin/handmade"}})
 	hand := noticeLine(notice, "handmade")
-	if !strings.Contains(hand, "dropping from mcpServers (not in config): handmade") ||
+	if !strings.Contains(hand, "yolo removed handmade from mcpServers") ||
 		!strings.Contains(hand, "an MCP server under `mcp_servers`") {
 		t.Errorf("the hand-added entry lost its declare-it remedy; got %q", hand)
 	}

@@ -42,7 +42,7 @@ func TestApplyHostNamesTheOutrankedOverlayKey(t *testing.T) {
 	// `autonomy` census line already prints the word "autonomy" for every claude apply, so a
 	// report-wide substring check passes even when the attribution is missing (verified by
 	// mutation — it is exactly the false green this narrowing removes).
-	line := lineContaining(t, report, "IGNORED")
+	line := lineContaining(t, report, ": ignored.")
 	for _, want := range []string{
 		"permissions.defaultMode", // the key that lost
 		"p1", "p2",                // who declared it
@@ -110,7 +110,7 @@ func TestApplyHostDoesNotReportAWinningOverlayKeyAsIgnored(t *testing.T) {
 		t.Fatalf("host apply --assert rc=%d\n%s\n%s", rc, out.String(), errw.String())
 	}
 	report := out.String() + errw.String()
-	if strings.Contains(report, "IGNORED") {
+	if strings.Contains(report, ": ignored.") {
 		t.Errorf("no overlay key was outranked here, so nothing may be reported as IGNORED:\n%s",
 			report)
 	}

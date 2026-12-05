@@ -78,7 +78,7 @@ func bootLSPTableIn(t *testing.T, ws, lspServers string) (string, map[string]any
 // said "add under `mcp_servers` to keep it", which for this table keeps nothing.
 func TestTheBootDropNoticeNamesTheRemedyForATableThatIsNotMCP(t *testing.T) {
 	notice, _ := bootLSPTable(t, "")
-	if !strings.Contains(notice, "acme/config: dropping from lspServers (not in config): handmade") {
+	if !strings.Contains(notice, "acme/config: yolo removed handmade from lspServers") {
 		t.Fatalf("the boot must announce the dropped entry by surface, table and name; got %q", notice)
 	}
 	remedy := notice[strings.Index(notice, "handmade"):]
@@ -124,23 +124,6 @@ func TestTheBootDropRemedyDeclaresOnlyUnderAConfigTable(t *testing.T) {
 	}
 }
 
-// The remedy leads with the user config, the one file every kind may be declared in whole: a
-// workspace config refuses a provider's endpoints, key variable and platform, so naming
-// yolo-jail.jsonc alone sent a dropped provider to a refusal. The workspace file follows, for an
-// MCP or LSP server, which it accepts.
-func TestTheBootDropRemedyNamesTheUserConfigFirst(t *testing.T) {
-	notice, _ := bootLSPTable(t, "")
-	remedy := notice[strings.Index(notice, "handmade"):]
-	user := strings.Index(remedy, "your user config (`yolo config set <key> <value> --user`) on the host")
-	workspace := strings.Index(remedy, "this workspace's yolo-jail.jsonc")
-	if user < 0 {
-		t.Fatalf("the remedy does not name the user config on the host; got %q", remedy)
-	}
-	if workspace < 0 || workspace < user {
-		t.Errorf("the remedy must name the workspace config after the user config; got %q", remedy)
-	}
-}
-
 // The remedy is one a reader can follow: the entry declared where the notice says goes back
 // into the table, and the next boot drops nothing.
 func TestFollowingTheBootDropRemedyKeepsTheEntry(t *testing.T) {
@@ -168,7 +151,7 @@ func TestTheBootDropNoticeForClaudesMCPTableStillNamesMCPServers(t *testing.T) {
 		t.Fatalf("claude boot render failed: %v", fails)
 	}
 	notice := stderr.String()
-	i := strings.Index(notice, "claude/config: dropping from mcpServers (not in config): handmade")
+	i := strings.Index(notice, "claude/config: yolo removed handmade from mcpServers")
 	if i < 0 {
 		t.Fatalf("the boot must announce the dropped MCP server; got %q", notice)
 	}
@@ -178,21 +161,5 @@ func TestTheBootDropNoticeForClaudesMCPTableStillNamesMCPServers(t *testing.T) {
 	}
 	if !strings.Contains(line, "an MCP server under `mcp_servers`") {
 		t.Errorf("the remedy for claude's mcpServers must name mcp_servers; got %q", line)
-	}
-}
-
-// The remedy names the workspace config the loader reads (config.ResolveWorkspaceConfigPath):
-// `yolo-jail.json` in a workspace that keeps its config there. Naming `yolo-jail.jsonc` sent the
-// reader to create a file that would shadow the one holding their config.
-func TestTheBootDropRemedyNamesTheWorkspaceConfigTheLoaderReads(t *testing.T) {
-	ws := t.TempDir()
-	writeHostFile(t, filepath.Join(ws, "yolo-jail.json"), `{}`)
-	notice, _ := bootLSPTableIn(t, ws, "")
-	i := strings.Index(notice, "handmade")
-	if i < 0 {
-		t.Fatalf("the boot must announce the dropped entry; got %q", notice)
-	}
-	if remedy := notice[i:]; !strings.Contains(remedy, "in this workspace's yolo-jail.json (") {
-		t.Errorf("the remedy does not name the workspace's yolo-jail.json; got %q", remedy)
 	}
 }

@@ -83,7 +83,7 @@ func generateGraphicsDriversIn(e *Env, paths graphicsPaths, bakedManifest string
 	}
 	if err := writeGraphicsManifest(paths.RuntimeManifest, provenance); err != nil {
 		rollbackGraphicsTrees(created)
-		return fmt.Errorf("write graphics driver boot provenance %s: %w; check that %s is mounted writable and has free space/inodes, repair the mount or permissions, then relaunch", paths.RuntimeManifest, err, filepath.Dir(paths.RuntimeManifest))
+		return fmt.Errorf("yolo could not save the list of graphics drivers it set up (%s: %w). %s is yolo's own folder for this launch, so restart the jail: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", paths.RuntimeManifest, err, filepath.Dir(paths.RuntimeManifest), IssuesURL)
 	}
 	return nil
 }
@@ -106,7 +106,7 @@ func readSelectedGraphicsDrivers(e *Env, bakedManifest string) ([]graphicsDriver
 			}
 		}
 		if !found {
-			return nil, fmt.Errorf("store-delivered packages have no %s metadata in their declared profiles; rebuild the package profile with this yolo version and retry", graphicsProfileManifestRel)
+			return nil, fmt.Errorf("The packages yolo took from the Nix store have no graphics driver list (%s). Restart the jail so yolo builds them again for this yolo version: the human runs yolo stop on the host, then yolo. To use the image's packages instead, unset YOLO_STORE_PACKAGES on the host", graphicsProfileManifestRel)
 		}
 		return drivers, nil
 	}
@@ -120,7 +120,7 @@ func readSelectedGraphicsDrivers(e *Env, bakedManifest string) ([]graphicsDriver
 		return nil, err
 	}
 	if !exists {
-		return nil, fmt.Errorf("image is missing %s; rebuild the jail image with this yolo version and retry", bakedManifest)
+		return nil, fmt.Errorf("The jail image has no graphics driver list (%s), so it was built by an older yolo. Restart the jail so yolo builds a current image: the human runs yolo stop on the host, then yolo. If YOLO_ALLOW_STALE_IMAGE is set on the host, unset it first", bakedManifest)
 	}
 	return manifest.Drivers, nil
 }
@@ -131,24 +131,24 @@ func readGraphicsManifest(path string) (graphicsManifest, bool, error) {
 		return graphicsManifest{}, false, nil
 	}
 	if err != nil {
-		return graphicsManifest{}, false, fmt.Errorf("read graphics driver metadata %s: %w; repair the package profile or image and retry", path, err)
+		return graphicsManifest{}, false, fmt.Errorf("yolo could not read the graphics driver list in %s (%s). yolo built this file, so this is a yolo bug. Restart the jail once: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", path, err.Error(), IssuesURL)
 	}
 	var manifest graphicsManifest
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&manifest); err != nil {
-		return graphicsManifest{}, false, fmt.Errorf("decode graphics driver metadata %s: %w; rebuild the package profile or image and retry", path, err)
+		return graphicsManifest{}, false, fmt.Errorf("yolo could not read the graphics driver list in %s (%s). yolo built this file, so this is a yolo bug. Restart the jail once: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", path, err.Error(), IssuesURL)
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return graphicsManifest{}, false, fmt.Errorf("decode graphics driver metadata %s: trailing JSON data; rebuild the package profile or image and retry", path)
+		return graphicsManifest{}, false, fmt.Errorf("yolo could not read the graphics driver list in %s (%s). yolo built this file, so this is a yolo bug. Restart the jail once: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", path, "it has extra data after the list", IssuesURL)
 	}
 	if manifest.Drivers == nil {
-		return graphicsManifest{}, false, fmt.Errorf("decode graphics driver metadata %s: drivers must be an array; rebuild the package profile or image and retry", path)
+		return graphicsManifest{}, false, fmt.Errorf("yolo could not read the graphics driver list in %s (%s). yolo built this file, so this is a yolo bug. Restart the jail once: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", path, "drivers must be a list", IssuesURL)
 	}
 	for i, driver := range manifest.Drivers {
 		if err := validateGraphicsDriver(driver); err != nil {
-			return graphicsManifest{}, false, fmt.Errorf("invalid graphics driver metadata %s at drivers[%d]: %w; rebuild the package profile or image and retry", path, i, err)
+			return graphicsManifest{}, false, fmt.Errorf("yolo could not read the graphics driver list in %s (%s). yolo built this file, so this is a yolo bug. Restart the jail once: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", path, fmt.Sprintf("entry %d is not valid: %v", i+1, err), IssuesURL)
 		}
 	}
 	return manifest, true, nil
@@ -257,21 +257,21 @@ func ensureGraphicsTreesWithOps(targets []graphicsTreeTarget, ops graphicsFSOps)
 			preserved[target.root] = true
 			continue
 		} else if !errors.Is(statErr, os.ErrNotExist) {
-			return created, nil, fmt.Errorf("inspect %s for driver %s: %w; check that the mount at %s is writable and permissions allow inspection, confirm free space/inodes, repair the mount as needed, then relaunch", target.root, target.driver.Name, statErr, target.root)
+			return created, nil, fmt.Errorf("yolo could not set up the graphics driver %s at %s (%w). Restart the jail: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", target.driver.Name, target.root, statErr, IssuesURL)
 		}
 		parent := filepath.Dir(target.root)
 		if mkdirErr := ops.mkdirAll(parent, 0o755); mkdirErr != nil {
-			return created, nil, fmt.Errorf("prepare parent %s for graphics driver %s: %w; ensure the mount is writable with free space/inodes, repair the mount or permissions, then relaunch", parent, target.driver.Name, mkdirErr)
+			return created, nil, fmt.Errorf("yolo could not set up the graphics driver %s at %s (%w). Restart the jail: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", target.driver.Name, target.root, mkdirErr, IssuesURL)
 		}
 		tmp, tempErr := ops.mkdirTemp(parent, ".opengl-driver-*")
 		if tempErr != nil {
-			return created, nil, fmt.Errorf("stage driver %s for %s in %s: %w; ensure the mount is writable with free space/inodes, repair the mount or permissions, then relaunch", target.driver.Name, target.root, parent, tempErr)
+			return created, nil, fmt.Errorf("yolo could not set up the graphics driver %s at %s (%w). Restart the jail: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", target.driver.Name, target.root, tempErr, IssuesURL)
 		}
 		tree := &graphicsStagedTree{root: target.root, staging: tmp, driver: target.driver}
 		staged = append(staged, tree)
 		for _, child := range []struct{ name, value string }{{"lib", target.driver.Lib}, {"share", target.driver.Share}} {
 			if linkErr := ops.symlink(child.value, filepath.Join(tmp, child.name)); linkErr != nil {
-				return created, nil, fmt.Errorf("stage %s link for %s in %s: %w; ensure %s is readable and the staging mount is writable with free space/inodes, repair the mount or permissions, then relaunch", child.name, target.root, tmp, linkErr, child.value)
+				return created, nil, fmt.Errorf("yolo could not set up the graphics driver %s at %s (%w). Restart the jail: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", target.driver.Name, target.root, linkErr, IssuesURL)
 			}
 		}
 	}
@@ -282,7 +282,7 @@ func ensureGraphicsTreesWithOps(targets []graphicsTreeTarget, ops graphicsFSOps)
 				preserved[tree.root] = true
 				continue
 			}
-			return created, nil, fmt.Errorf("create graphics root %s: %w; ensure its parent mount is writable with free space/inodes, repair the mount or permissions, then relaunch", tree.root, mkdirErr)
+			return created, nil, fmt.Errorf("yolo could not set up the graphics driver %s at %s (%w). Restart the jail: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", tree.driver.Name, tree.root, mkdirErr, IssuesURL)
 		}
 		tree.created = true
 		created = append(created, graphicsRollbackTree{root: tree.root, lib: tree.driver.Lib, share: tree.driver.Share})
@@ -293,7 +293,7 @@ func ensureGraphicsTreesWithOps(targets []graphicsTreeTarget, ops graphicsFSOps)
 		}
 		for _, child := range []string{"lib", "share"} {
 			if moveErr := ops.rename(filepath.Join(tree.staging, child), filepath.Join(tree.root, child)); moveErr != nil {
-				return created, nil, fmt.Errorf("publish graphics %s link from %s to %s: %w; ensure both paths are on the same writable mount with free space/inodes, repair the mount or permissions, then relaunch", child, filepath.Join(tree.staging, child), filepath.Join(tree.root, child), moveErr)
+				return created, nil, fmt.Errorf("yolo could not set up the graphics driver %s at %s (%w). Restart the jail: the human runs yolo stop on the host, then yolo. If it fails again, report it with this message: %s", tree.driver.Name, tree.root, moveErr, IssuesURL)
 			}
 		}
 	}

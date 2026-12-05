@@ -442,8 +442,8 @@ func RenderHostSurface(p *packload.Pack, agent, name, homeDir string,
 	}
 	// The plan rendered nothing to report (an unrendered surface with no config-list): there is
 	// no file for it, at any notch.
-	return HostRenderResult{Surface: id, Action: "skipped: nothing is rendered for this " +
-		"surface"}, true, nil
+	return HostRenderResult{Surface: id, Action: "skipped: no pack writes anything to this " +
+		"file"}, true, nil
 }
 
 // renderHostPlans is THE HOST HALF OF THE ONE LOOP (surfaceloop.go): every planned surface
@@ -474,8 +474,8 @@ func renderHostPlans(e *Env, p *packload.Pack, plans []surfacePlan, observe bool
 			// an author reads a silent no-op exactly like entries that landed.
 			if packs := contribs.listPacks(); len(packs) > 0 {
 				out = append(out, HostRenderResult{Surface: id, Path: path, Lists: packs,
-					Action: "skipped: config-list has no effect — this surface is declared " +
-						"`unrendered`, so yolo writes no file to append to"})
+					Action: "skipped: packs add entries to this file, but yolo does not manage it, " +
+						"so their entries were not added"})
 			}
 			continue
 		}
@@ -516,7 +516,7 @@ func renderHostPlans(e *Env, p *packload.Pack, plans []surfacePlan, observe bool
 			len(surfaceOverlays) == 0 && len(contribs.listContribs()) == 0 &&
 			deriveErr == nil && hl.empty() {
 			out = append(out, HostRenderResult{Surface: id, Path: path, Pruned: pruned,
-				Action: "skipped: only ${workspace}-keyed keys, which have no host referent"})
+				Action: "skipped: every setting for this file is tied to a workspace, and a host file is not"})
 			continue
 		}
 		// WHICH MECHANISM RENDERS THIS SURFACE — asked of the census (render.ModeSet), not
@@ -547,9 +547,8 @@ func renderHostPlans(e *Env, p *packload.Pack, plans []surfacePlan, observe bool
 			// — and this stays as the fail-closed answer for the next one: the file is left
 			// exactly as the agent wrote it rather than written by whichever arm looks closest.
 			out = append(out, HostRenderResult{Surface: id, Path: path, Pruned: pruned,
-				Action: "refused: this contract's census renders a surface declaring " +
-					s.ResolvedMode() + " through " + mechanism + ", which `yolo host apply` " +
-					"does not implement"})
+				Action: "refused: yolo host apply cannot write this file in the way it is declared. " +
+					"This is a yolo bug. Report it with this line: " + IssuesURL})
 			continue
 		}
 		// OQ-AL1's REFUSAL, keyed on the mechanism the census just resolved rather than on the
@@ -566,8 +565,8 @@ func renderHostPlans(e *Env, p *packload.Pack, plans []surfacePlan, observe bool
 		// the apply is independent of one pack's broken derive (HC-D7).
 		if deriveErr != nil {
 			out = append(out, HostRenderResult{Surface: id, Path: path, Pruned: pruned,
-				Action: "refused: its derive failed at the host (" + deriveErr.Error() +
-					") — the file is untouched"})
+				Action: "refused: yolo could not work out this file's provider settings (" + deriveErr.Error() +
+					"). The file is unchanged. Fix what the error names, then run yolo host apply again."})
 			continue
 		}
 		// THE JAIL-PATH CHECK (HC-D14): B3's fail-open objection answered. The inputs a host
@@ -576,9 +575,9 @@ func renderHostPlans(e *Env, p *packload.Pack, plans []surfacePlan, observe bool
 		// The roots are the jail render target's (jailOnlyRoots), not a list kept here.
 		if bad := JailPathsIn(derived, homeDir); len(bad) > 0 {
 			out = append(out, HostRenderResult{Surface: id, Path: path, Pruned: pruned,
-				Action: "refused: its computed layer names a path that exists only inside a " +
-					"jail (" + strings.Join(bad, "; ") + "), and yolo never writes one into " +
-					"your real home — the file is untouched"})
+				Action: "refused: the settings yolo worked out for this file name a path that exists only inside a " +
+					"jail (" + strings.Join(bad, "; ") + "). yolo does not write such a path into your real home, " +
+					"so the file is unchanged. Report it with this line: " + IssuesURL})
 			continue
 		}
 		// DYNAMIC MANAGED TABLES at the host notch. yolo owns each of these keys wholesale, so
@@ -887,7 +886,7 @@ func hostStatefulRefusal(s manifest.Surface, path string) *rmwRefusedError {
 	if s.Kind() != codec.KindObject {
 		return refuseRMW(s, "`host_management: own` composes the whole file, and a "+
 			"%s surface has no keys to adopt — the first owned render would replace %s "+
-			"outright rather than keeping what it holds (OQ-CO9). Leave this surface to the "+
+			"outright rather than keeping what it holds. Leave this surface to the "+
 			"jail, or set `host_management: none` to keep yolo out of this home's files; the "+
 			"file is untouched",
 			s.Codec, path)
@@ -1591,7 +1590,7 @@ func outrankedOverlayKeys(p *packload.Pack, s manifest.Surface, overlays []agent
 	out := make([]string, 0, len(byKey))
 	for _, k := range sortedStringKeys(byKey) {
 		set[k] = true
-		out = append(out, fmt.Sprintf("%s IGNORED (declared by %s, owned by %s)",
+		out = append(out, fmt.Sprintf("%s: ignored. Set by %s, but decided by %s.",
 			k, strings.Join(byKey[k], ", "), outrankingOwner(p, s, k)))
 	}
 	return out, set

@@ -173,9 +173,8 @@ func discloseEnvCarriers(e *Env, carried []string) {
 	if len(carried) == 0 {
 		return
 	}
-	e.warn("  " + strings.Join(carried, ", ") + ": yolo installs nothing for these names — a " +
-		"wrapper in " + e.LaunchDir() + " sources each one's own env file (what this launch " +
-		"scoped to it alone) and runs whatever PATH already provides.")
+	e.warn("  " + strings.Join(carried, ", ") + ": yolo does not install this. yolo only adds " +
+		"its settings, then runs the " + strings.Join(carried, ", ") + " you already have.")
 }
 
 // wrapperFallback is the absolute path the wrapper falls back to when the PATH it runs
@@ -332,16 +331,19 @@ func discloseLaunchFlagDelivery(e *Env, delivered []*packload.LaunchInjection, w
 	for _, inj := range delivered {
 		bins = append(bins, inj.Before[0])
 	}
-	e.warn("yolo adds pack-declared launch flags to EVERY invocation of " +
-		strings.Join(bins, ", ") + " in this jail — a script's and an agent's, not just " +
-		"the ones you type (" + e.LaunchDir() + "/<name> is the script; " +
-		NoLaunchFlagsEnv + "=1 runs one without them).")
+	names := bins[len(bins)-1]
+	if len(bins) > 1 {
+		names = strings.Join(bins[:len(bins)-1], ", ") + " or " + names
+	}
+	e.warn("Note: in this jail, yolo adds your packs' flags every time " +
+		names + " runs, whether you, a script or an agent runs it. " +
+		"To run it without them, set " + NoLaunchFlagsEnv + "=1.")
 	if len(wrapped) > 0 {
 		// The wrapper is the half a reader cannot infer from the pack manifest: for these
 		// names yolo installs NOTHING, and the program comes from wherever it already came
 		// from. Saying so is what keeps the installer warning above it ("no launcher for X
 		// — the image provides Y") from reading as a dropped declaration.
-		e.warn("  " + strings.Join(wrapped, ", ") + ": yolo installs nothing for these " +
-			"names — the wrapper adds the flags and runs whatever PATH already provides.")
+		e.warn("  " + strings.Join(wrapped, ", ") + ": yolo does not install this. yolo only adds " +
+			"the flags, then runs the " + strings.Join(wrapped, ", ") + " you already have.")
 	}
 }

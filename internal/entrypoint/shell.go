@@ -146,15 +146,9 @@ func discloseShellAliases(e *Env, rewrites []*packload.LaunchInjection) {
 		// It is still said out loud rather than dropped: a file yolo writes and nothing
 		// reads is a fact about this environment a reader is entitled to, and "absent and
 		// loud" beats "absent and silent" (docs/reference/macos-user-nix-and-features.md).
-		var bins []string
-		for _, inj := range rewrites {
-			bins = append(bins, inj.Before[0])
-		}
-		e.warn("pack launch flags are written as bash aliases in " + e.BashrcPath() +
-			", and this account's login shell is zsh, which does not read it. They reach " +
-			strings.Join(bins, ", ") + " at this prompt anyway, through " + e.LaunchDir() +
-			"/<name>, which is on this account's PATH — the alias is the redundant carrier " +
-			"here, not the delivering one.")
+		//
+		// The note was removed: it said everything works and explained internals, and the
+		// reader has nothing to do (message audit, jail-boot.md "Launch flags: zsh note").
 		return
 	}
 	// `\<name>` is NOT the escape any more, and naming it would be the one false sentence
@@ -477,12 +471,13 @@ _yolo_node_floor() {
     # REFUSAL, not a warning: a jail that cannot run a program its own config selected is
     # not a ready environment, and reporting success while leaving it unready states a
     # result that was not achieved.
-    echo "yolo: REFUSING to start this jail: a selected pack needs a Node that is not here." >&2
+    echo "yolo: yolo did not start this jail, because a pack you selected needs a newer Node." >&2
     echo "      Needed by: $_who" >&2
-    echo "      Floor:     Node >=$_floor (installing node@$_floor failed)" >&2
-    echo "      Available: ${_avail:-none}" >&2
-    echo "      Make a Node >=$_floor available (installing one needs the network), or drop" >&2
-    echo "      the pack from your packs list." >&2
+    echo "      Needs:     Node $_floor or newer (installing node@$_floor failed)" >&2
+    echo "      Found:     ${_avail:-none}" >&2
+    echo "      Installing Node needs the network. Check the connection and launch again." >&2
+    echo "      Or stop using the pack, naming the one above:" >&2
+    echo "          yolo pack remove <pack>" >&2
     _yolo_floor_refused=1
 }
 __YOLO_NODE_FLOOR_CHECKS__
@@ -568,20 +563,19 @@ YOLO_READY_EOF
 __YOLO_PROGRAM_READINESS__
 if [ -n "$_yolo_ready_failed" ]; then
     if [ "$_YOLO_ALLOW_MISSING_PROGRAMS" = 1 ] && [ "__YOLO_LAUNCH_UPDATE__" != 1 ]; then
-        echo "  ⚠ __YOLO_ALLOW_MISSING_ENV__ is set, so this jail starts WITHOUT what a selected pack declares:" >&2
+        echo "  ⚠ __YOLO_ALLOW_MISSING_ENV__ is set, so this jail starts without these programs:" >&2
         printf '%s' "$_yolo_ready_failed" >&2
-        echo "    Each installs the first time it is run (one the host builds, at the next launch); its" >&2
-        echo "    install output is above." >&2
+        echo "    Each one installs the first time you run it. Its install output is above." >&2
     else
         # REFUSAL, not a warning: a jail started without a program its own config selected is
         # not the environment that config promised.
-        echo "yolo: REFUSING to start this jail: a program a selected pack declares could not be installed." >&2
+        echo "yolo: yolo did not start this jail, because it could not install a program a pack you selected needs." >&2
         printf '%s' "$_yolo_ready_failed" >&2
-        echo "      The full install output is above.  Fix what stopped it (an install needs the" >&2
-        echo "      network), or drop the pack from your packs list.  To start the jail without it:" >&2
+        echo "      The full install output is above. Fix what it names (installs need the network), then launch again." >&2
+        echo "      Or stop using the pack, naming the one above:" >&2
+        echo "          yolo pack remove <pack>" >&2
+        echo "      Or start the jail without the program, which then installs the first time you run it:" >&2
         echo "          __YOLO_ALLOW_MISSING_ENV__=1 yolo <your command>" >&2
-        echo "      and each missing program installs the first time it is run (one the host builds," >&2
-        echo "      at the next launch: its retry is named above)." >&2
         if [ "__YOLO_LAUNCH_UPDATE__" = 1 ]; then
             echo "      An explicit update cannot use a missing-program bypass: repair and retry --update," >&2
             echo "      or launch without --update." >&2

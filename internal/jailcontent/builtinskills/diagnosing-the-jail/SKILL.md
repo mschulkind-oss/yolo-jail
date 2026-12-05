@@ -70,21 +70,15 @@ ls -lde <path>          # a live grant reads: group:_yolojail [inherited] allow 
                         # a bare UUID in that column is a dead grant
 ```
 
-This backend never applies ACLs during a launch — the walk is ~0.16ms per object,
-so seconds to tens of seconds on a large repo — which is why the fix is a command
-you run once rather than something a launch does for you.
+A launch does not fix these permissions for you; run the command once.
 
 ## 3. A tool is blocked or shimmed
 
 Some tools are intentionally shimmed (e.g. `grep -r` → use `rg`, `find` → use
 `fd`). If a command errors oddly or is "not found the way you expect":
 
-- List the active blockers: `ls ~/.yolo/bin/block/` (FIRST on PATH — these are
-  the refusals). Lazy-install launchers are a different mechanism in a different
-  dir: `ls ~/.yolo/bin/launch/` (SECOND on PATH, ahead of every install prefix,
-  so a launcher mediates every invocation of the name it carries — that is what
-  keeps an agent CLI up to date). Both live under one anchor at `~/.yolo/bin`,
-  which is deliberately NOT on PATH itself.
+- Blocked tools are in `~/.yolo/bin/block/`. Programs yolo installs on first
+  use are in `~/.yolo/bin/launch/`.
 - Run the real tool for a script/installer that needs it:
   `YOLO_BYPASS_SHIMS=1 <cmd>`
 - **The `rg -r` trap:** in `rg`, `-r` means `--replace` and silently corrupts
@@ -96,7 +90,7 @@ Loopholes wire host capabilities (audio, claude-oauth-broker, host-processes)
 into the jail. If one isn't working:
 
 ```
-yolo loopholes list      # the selected packs' loopholes + status
+yolo loopholes list      # which loopholes this jail has, and whether each is running
 yolo broker status       # for the claude-oauth-broker loophole specifically
 yolo broker logs         # recent broker output
 ```
@@ -119,8 +113,8 @@ echo $YOLO_HOST_LOOPBACK     # requested | shared → forwarding is in place
 ```
 
 `requested` plus a service that does not answer is a **fault**, not a
-limitation — the jail-facing services yolo itself ships would have refused the
-launch — so suspect the service, its bind address, or its port. Only if something
+limitation — yolo's own services would have stopped the launch if they could
+not be reached — so suspect the service, its bind address, or its port. Only if something
 must literally see `localhost:<port>` in here do you need
 `network.forward_host_ports`; check that entry reads jail-port-first.
 

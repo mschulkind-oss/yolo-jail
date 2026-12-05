@@ -250,10 +250,9 @@ func prepareSessionHomes(e *Env, packs []*packload.Pack, id string) error {
 	for _, d := range declaredSessionHomes(e, packs) {
 		// SP-D5: the user's own value wins, in this session alone.
 		if v := e.Vars[d.env]; v != "" || os.Getenv(d.env) != "" {
-			e.warn(fmt.Sprintf("Note: pack %s: %s is already set in this session, so the session "+
-				"reads the directory you set and gets no config directory of its own; another "+
-				"session's profile can change what it reads, so unset the variable for yolo to "+
-				"give each session its own", d.pack, d.env))
+			e.warn(fmt.Sprintf("Note: pack %s: %s is already set, so this session uses that "+
+				"directory. Other sessions can change what is in it. Unset %s to give each "+
+				"session its own.", d.pack, d.env, d.env))
 			skips = append(skips, d.shared)
 			continue
 		}
@@ -427,7 +426,7 @@ func sessionHomeRefusal(pl sessionHomePlan, err error) error {
 func holdSessionRenderLock(e *Env) func() {
 	release, err := takeSessionRenderLock(e)
 	if err != nil {
-		e.warn("warning: " + err.Error() + "; rendering this container session's files without it")
+		e.warn("Warning: " + err.Error() + ". yolo renders this container session's files without it.")
 	}
 	return release
 }

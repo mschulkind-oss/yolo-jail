@@ -279,7 +279,7 @@ func TestOverlayInstallRefusesASymlinkAtADestinationInTheAccountHome(t *testing.
 	}
 
 	err := f.install(t)
-	if err == nil || !strings.Contains(err.Error(), "symbolic link") || !strings.Contains(err.Error(), link) {
+	if err == nil || !strings.Contains(err.Error(), "a link yolo did not make") || !strings.Contains(err.Error(), link) {
 		t.Fatalf("InstallHomeOverlay = %v, want a refusal naming the link at %s", err, link)
 	}
 	requireFile(t, precious, "the agent's own file")
@@ -348,7 +348,7 @@ func TestOverlayInstallRefusesASidecarThatIsALink(t *testing.T) {
 			before := snapshotTree(t, elsewhere)
 
 			err := f.install(t)
-			if err == nil || !strings.Contains(err.Error(), "symbolic link") || !strings.Contains(err.Error(), linked) {
+			if err == nil || !strings.Contains(err.Error(), "is a link") || !strings.Contains(err.Error(), linked) {
 				t.Fatalf("InstallHomeOverlay = %v, want a refusal naming the link at %s", err, linked)
 			}
 			after := snapshotTree(t, elsewhere)
@@ -411,7 +411,7 @@ func TestOverlayInstallPassesALayoutPathOnlyToTheTargetTheLayoutLaid(t *testing.
 	}
 
 	err := f.install(t)
-	if err == nil || !strings.Contains(err.Error(), "not the layout's link to "+filepath.Join(f.sidecar, "pi")) {
+	if err == nil || !strings.Contains(err.Error(), "yolo's link to "+filepath.Join(f.sidecar, "pi")) {
 		t.Fatalf("InstallHomeOverlay = %v, want a refusal naming the target the layout laid", err)
 	}
 	requireAbsent(t, filepath.Join(elsewhere, "agent", "skills"), "the skills were delivered through a link to the wrong target")
@@ -447,7 +447,7 @@ func TestOverlayInstallRefusesAParentThatResolvesOutOfTheJail(t *testing.T) {
 	if !swapped {
 		t.Fatal("the install never reached the routed window")
 	}
-	if err == nil || !strings.Contains(err.Error(), "outside the sandbox home") {
+	if err == nil || !strings.Contains(err.Error(), "outside the sandbox's own folders") {
 		t.Fatalf("InstallHomeOverlay = %v, want a refusal naming the escape", err)
 	}
 	requireFile(t, filepath.Join(outside, "skills", "theirs", "SKILL.md"), "someone else's")
@@ -809,7 +809,7 @@ func TestOverlayInstallNamesAPlainRmInAHomeThatIsYours(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "`rm -r "+shquote.Quote(briefing)+"`") || strings.Contains(out, "sudo") {
+	if !strings.Contains(out, "remove it: rm -r "+shquote.Quote(briefing)) || strings.Contains(out, "sudo") {
 		t.Errorf("the leftover's remedy in your own home is not a plain rm:\n%s", out)
 	}
 }

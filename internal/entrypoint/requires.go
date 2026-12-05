@@ -73,12 +73,11 @@ func AssertRequiredBins(e *Env) {
 			if lookPathIn(path, req.Bin) != "" {
 				continue
 			}
-			msg := "warning: pack " + p.Name + " needs program " + req.Bin +
-				", which is not on PATH in this jail and no selected pack provides it (yolo " +
-				"installs nothing for a `program` with no recipe — add its nix package with " +
-				"`yolo config add install.nix <package> --project`, or select a pack whose `program` " + req.Bin + " carries one)"
+			msg := "Warning: pack " + p.Name + " needs " + req.Bin +
+				", which is not installed in this jail. Add it with `yolo config add install.nix " +
+				req.Bin + "`, or add a pack that installs it, then launch again."
 			if len(req.Hints) > 0 {
-				msg += " [host hints: " + strings.Join(sortedHintKeys(req.Hints), ", ") + "]"
+				msg += " Hints for your host: " + strings.Join(sortedHintKeys(req.Hints), ", ") + "."
 			}
 			e.warn(msg)
 		}

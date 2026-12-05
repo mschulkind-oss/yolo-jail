@@ -171,11 +171,11 @@ func resolveEndpoint(custom string) (string, error) {
 // (docs/reference/loophole-grants.md §4), so the steps are the pack, then the request.
 func noEndpointMsg(w io.Writer) {
 	fmt.Fprint(w,
-		"yolo-serial: no endpoint, so nothing ran.  The serial loophole is not running in this jail.\n"+
-			"  The human selects its pack, on the host:  yolo pack add serial\n"+
-			"  then this project asks for the devices it may open:  yolo request serial devices <device globs>\n"+
-			"  then the human runs, on the host, in this workspace:  yolo config apply   and answers y,\n"+
-			"  and restarts the jail.\n")
+		"yolo-serial: serial device access is not turned on in this jail, so nothing ran.\n"+
+			"  1. On the host, the human adds it:                yolo pack add serial\n"+
+			"  2. Then this project asks for the devices:        yolo request serial devices <device globs>\n"+
+			"  3. On the host, in this workspace:                yolo config apply   (answer y)\n"+
+			"  4. Restart the jail.\n")
 }
 
 func runList(args []string) int {
@@ -210,7 +210,7 @@ func runRead(args []string) int {
 		return 2
 	}
 	if len(remaining) < 1 {
-		fmt.Fprintln(os.Stderr, "usage: yolo-serial read <device> [options]")
+		fmt.Fprintln(os.Stderr, "yolo-serial read needs a device, such as /dev/ttyUSB0. Usage: yolo-serial read <device> [options]. Run `yolo-serial --help` for the options.")
 		return 2
 	}
 
@@ -240,7 +240,7 @@ func runWrite(args []string) int {
 		return 2
 	}
 	if len(remaining) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: yolo-serial write <device> <data> [options]")
+		fmt.Fprintln(os.Stderr, "yolo-serial write needs a device, such as /dev/ttyUSB0, and the data to send. Usage: yolo-serial write <device> <data> [options]. Run `yolo-serial --help` for the options.")
 		return 2
 	}
 
@@ -269,7 +269,7 @@ func runMonitor(args []string) int {
 		return 2
 	}
 	if len(remaining) < 1 {
-		fmt.Fprintln(os.Stderr, "usage: yolo-serial monitor <device> [options]")
+		fmt.Fprintln(os.Stderr, "yolo-serial monitor needs a device, such as /dev/ttyUSB0. Usage: yolo-serial monitor <device> [options]. Run `yolo-serial --help` for the options.")
 		return 2
 	}
 
@@ -297,7 +297,7 @@ func runPty(args []string) int {
 		return 2
 	}
 	if len(remaining) < 1 {
-		fmt.Fprintln(os.Stderr, "usage: yolo-serial pty <device> [--link PATH] [--baud RATE]")
+		fmt.Fprintln(os.Stderr, "yolo-serial pty needs a device, such as /dev/ttyUSB0. Usage: yolo-serial pty <device> [--link PATH] [--baud RATE]. Run `yolo-serial --help` for the options.")
 		return 2
 	}
 
@@ -318,7 +318,7 @@ func runPty(args []string) int {
 	if *link != "" {
 		_ = os.Remove(*link)
 		if err := os.Symlink(slavePath, *link); err != nil {
-			fmt.Fprintf(os.Stderr, "yolo-serial: warning: failed to create symlink %s -> %s: %v\n", *link, slavePath, err)
+			fmt.Fprintf(os.Stderr, "yolo-serial: warning: could not create the link %s (%v). Point your serial tool at %s instead.\n", *link, err, slavePath)
 		} else {
 			defer os.Remove(*link)
 		}
@@ -421,18 +421,17 @@ func runPty(args []string) int {
 func dialFailureMsg(endpointPath string, err error) string {
 	switch {
 	case errors.Is(err, svcendpoint.ErrEndpointMissing):
-		return fmt.Sprintf("yolo-serial: no endpoint published at %s.  The host-side serial "+
-			"bridge never started or its dir was removed; relaunch the jail.\n", endpointPath)
+		return fmt.Sprintf("yolo-serial: the serial service never started for this jail "+
+			"(%s does not exist). Restart the jail.\n", endpointPath)
 	case errors.Is(err, svcendpoint.ErrEndpointMalformed):
-		return fmt.Sprintf("yolo-serial: endpoint file %s is malformed.  It was truncated or "+
-			"written by an older yolo; relaunch the jail to republish it.\n", endpointPath)
+		return fmt.Sprintf("yolo-serial: %s is incomplete. Restart the jail to rewrite it.\n", endpointPath)
 	case errors.Is(err, svcendpoint.ErrAuthRejected):
-		return fmt.Sprintf("yolo-serial: the serial bridge rejected this jail's token.  The "+
-			"endpoint file %s is stale relative to the running bridge; relaunch the jail.\n",
+		return fmt.Sprintf("yolo-serial: the serial service on the host did not accept this jail's key, "+
+			"because the key in %s is out of date. Restart the jail to get a new one.\n",
 			endpointPath)
 	default:
-		return fmt.Sprintf("yolo-serial: cannot reach the serial bridge named by %s: %v; "+
-			"relaunch the jail.\n", endpointPath, err)
+		return fmt.Sprintf("yolo-serial: cannot connect to the serial service at %s (%v). "+
+			"Restart the jail.\n", endpointPath, err)
 	}
 }
 
@@ -451,12 +450,11 @@ func dialFailureMsg(endpointPath string, err error) string {
 func unansweredMsg(endpointPath string, partial bool) string {
 	what := "never answered"
 	if partial {
-		what = "stopped answering mid-response"
+		what = "stopped answering partway through"
 	}
-	return fmt.Sprintf("yolo-serial: the serial bridge %s.  The endpoint at %s "+
-		"authenticated, so yolo's front is up and the bridge behind it is not: it crashed "+
-		"or was killed on the host, so relaunch the jail.  The reason is in the host's "+
-		"~/.local/share/yolo-jail/logs/host-service-serial.log.\n", what, endpointPath)
+	return fmt.Sprintf("yolo-serial: the serial service on the host %s. It has stopped. "+
+		"Restart the jail. The host's ~/.local/share/yolo-jail/logs/host-service-serial.log "+
+		"says why it stopped. The connection details are in %s.\n", what, endpointPath)
 }
 
 func call(endpointPath string, request map[string]any) int {

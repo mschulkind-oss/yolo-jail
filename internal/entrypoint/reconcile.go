@@ -48,7 +48,7 @@ import (
 // reconcilePrefix heads every line, the way catalogPrefix does and for the same reason: these
 // land in the boot log beside need warnings and pack-skew notices, so a reader has to be
 // able to tell at a glance that they are one report rather than a boot problem.
-const reconcilePrefix = "boot reconcile: "
+const reconcilePrefix = "Warning: "
 
 // ReconcileInstalledPrograms compares, offline, what the receipts say a jail got against what
 // is on disk, and reports the differences. It installs nothing, removes nothing, and writes
@@ -84,10 +84,10 @@ func ReconcileInstalledPrograms(e *Env) {
 		// warnOnce, not warn: the receipts log is read once today, but env.go:119 makes the
 		// dedupe a property of the SINK precisely so a second reader cannot reintroduce the
 		// five-identical-warnings shape the pack tree produced.
-		e.warnOnce(reconcilePrefix + "skipped an unparseable receipt line — " + m)
+		e.warnOnce(reconcilePrefix + "yolo skipped a receipt line it could not read: " + m)
 	}
 	if r.ReceiptsPresent && r.Receipts == 0 {
-		e.note(reconcilePrefix + "receipts log has no usable entries; nothing to compare")
+		e.note("Note: the receipts log has no usable entries, so there is nothing to compare.")
 	}
 	for _, f := range r.Findings {
 		e.warnOnce(reconcilePrefix + f)

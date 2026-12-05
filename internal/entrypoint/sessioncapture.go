@@ -174,7 +174,7 @@ func (p *sessionCapturePass) end(e *Env) {
 				if !kept[h.id] && !done[h.id] {
 					done[h.id] = true
 					if err := nativehome.Retire(filepath.Join(h.decl.nativeRoot, h.id)); err != nil {
-						e.warn("warning: native session bookkeeping at " + filepath.Join(h.decl.nativeRoot, h.id) + " was kept: " + err.Error() + "; inspect the directory and move unshared entries before retrying yolo")
+						e.warn("Warning: yolo kept the native session bookkeeping at " + filepath.Join(h.decl.nativeRoot, h.id) + " (" + err.Error() + "). Inspect that directory and move any unshared entries, then run yolo again.")
 					} else if sidecars := e.sharedRenderTarget().SidecarDir(); sidecars != "" {
 						_ = os.RemoveAll(filepath.Join(sidecars, sessionSidecarsDir, h.id))
 					}
@@ -259,7 +259,7 @@ func retireSessionHomes(e *Env, homes []sessionCaptureHome) {
 		spec := h.decl.spec(h.home)
 		strays, strayErr := sessionhome.Strays(spec)
 		if strayErr != nil {
-			e.warn("warning: could not read the leftover session home " + h.home + ": " + strayErr.Error() + "; it was kept")
+			e.warn("Warning: yolo could not read the leftover session home " + h.home + " (" + strayErr.Error() + "), so it kept the directory.")
 			kept[h.id] = true
 			continue
 		}
@@ -282,7 +282,7 @@ func retireSessionHomes(e *Env, homes []sessionCaptureHome) {
 					"later sessions link it", strings.Join(moved, ", "), spec.Shared))
 			}
 			if err != nil {
-				e.warn("warning: could not move what a session created out of " + h.home + ": " + err.Error() + "; it was kept")
+				e.warn("Warning: yolo could not move what a session created out of " + h.home + " (" + err.Error() + "), so it kept the directory.")
 				kept[h.id] = true
 				continue
 			}
@@ -292,7 +292,7 @@ func retireSessionHomes(e *Env, homes []sessionCaptureHome) {
 			}
 		}
 		if err := os.RemoveAll(h.home); err != nil {
-			e.warn("warning: could not remove the leftover session home " + h.home + ": " + err.Error())
+			e.warn("Warning: yolo could not remove the leftover session home " + h.home + ": " + err.Error())
 			kept[h.id] = true
 			continue
 		}
@@ -377,27 +377,27 @@ func captureFromSessionHomes(e *Env, surface manifest.Surface, l surfaceLayers, 
 		r, err := composeStatefulSurface(&at, surface, l.hostBytes, l.computed, l.inFull, contribs)
 		if err != nil {
 			e.keepSessionHome(h.id)
-			e.warn(fmt.Sprintf("warning: capture from %s skipped: %v", file, err))
+			e.warn(fmt.Sprintf("Warning: yolo skipped saving the changes made in %s: %v", file, err))
 			continue
 		}
 		if err := writeSidecar(t, prismOverlayPath(&at, surface.Agent, surface.Name),
 			string(r.out.OverlayJSON)+"\n"); err != nil {
 			e.keepSessionHome(h.id)
-			e.warn("warning: capture from " + file + ": " + err.Error() + "; repair the sidecar path and retry yolo")
+			e.warn("Warning: yolo could not save the changes made in " + file + " (" + err.Error() + "). Repair the sidecar path, then run yolo again.")
 			continue
 		}
 		if r.out.ListCaptureJSON != nil {
 			if err := writeSidecar(t, prismListCapturePath(&at, surface.Agent, surface.Name),
 				string(r.out.ListCaptureJSON)+"\n"); err != nil {
 				e.keepSessionHome(h.id)
-				e.warn("warning: capture from " + file + ": " + err.Error() + "; repair the sidecar path and retry yolo")
+				e.warn("Warning: yolo could not save the changes made in " + file + " (" + err.Error() + "). Repair the sidecar path, then run yolo again.")
 				continue
 			}
 		}
 		// Captured once: the session's baseline is now the file as it stands.
 		if err := writeSidecar(t, baseline, string(render.StripGeneratedHeader(data))); err != nil {
 			e.keepSessionHome(h.id)
-			e.warn("warning: capture from " + file + ": " + err.Error() + "; repair the sidecar path and retry yolo")
+			e.warn("Warning: yolo could not save the changes made in " + file + " (" + err.Error() + "). Repair the sidecar path, then run yolo again.")
 		}
 		e.note("capture: " + surface.Agent + "/" + surface.Name + " from the session home " + h.home)
 	}

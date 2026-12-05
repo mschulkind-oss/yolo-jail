@@ -86,10 +86,9 @@ func generateBlockers(e *Env) error {
 		LookPath: func(bin string) string { return lookPathIn(agent, bin) },
 		RealBin:  func(name string) (string, bool) { return jailRealBin(e, agent, name) },
 		NoReplacement: func(name, repl string) {
-			e.warn("not blocking " + name + ": its replacement " + repl +
-				" is not on PATH in this jail, and a block with no working alternative " +
-				"removes the capability instead of redirecting it (add " + repl +
-				" with `yolo config add install.nix <package> --project` to restore the block)")
+			e.warn("Note: yolo did not block " + name + ", because the tool it points to instead, " +
+				repl + ", is not installed. To block " + name + ", install " + repl +
+				": yolo config add install.nix " + repl)
 		},
 		Warn:      e.warn,
 		Workspace: e.WorkspaceDir(),
@@ -624,9 +623,8 @@ func GenerateAgentLaunchers(e *Env) error {
 			// and did not get a launcher, which is exactly the kind of omission that
 			// otherwise gets discovered as a tool mysteriously running the wrong version.
 			if why := launcherShadows(inst.Bin, probePath, miseBins); why != "" {
-				e.warn("pack " + p.Name + ": no launcher for " + inst.Bin + " — " + why +
-					", and a lazy installer must never shadow it (drop the `program`'s \"via\" " +
-					"if asserting the binary is present is what you meant)")
+				e.warn("Note: pack " + p.Name + ": yolo did not set up " + inst.Bin + ", because " + why +
+					". That copy runs instead.")
 				continue
 			}
 			// The PLATFORM axis of the same question, asked second on purpose
@@ -713,7 +711,7 @@ func GenerateAgentLaunchers(e *Env) error {
 				// dropping silently — a declared binary with no launcher and no message is
 				// the failure mode the plural-installs bug already cost once.
 				e.warn(fmt.Sprintf(
-					"yolo-entrypoint: pack %s: no launcher for %q — unknown install kind %q",
+					"Warning: pack %s: yolo wrote no launcher for %q, because its install kind %q is unknown.",
 					p.Name, inst.Bin, inst.Kind))
 				continue
 			}
@@ -876,8 +874,8 @@ func capturesDir(e *Env) string {
 		return ""
 	}
 	if !filepath.IsAbs(dir) {
-		e.warn(fmt.Sprintf("yolo-entrypoint: %s=%q is not an absolute path — no launcher "+
-			"will materialize from the capture store", CapturesDirEnv, dir))
+		e.warn(fmt.Sprintf("Warning: %s=%q is not an absolute path, so no launcher "+
+			"will install from the capture store.", CapturesDirEnv, dir))
 		return ""
 	}
 	return dir

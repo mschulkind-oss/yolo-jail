@@ -108,7 +108,7 @@ func TestALinkedYoloGivesNoDurableDirAndSaysWhy(t *testing.T) {
 	}
 	// The briefing's answer, from the same value.
 	sec := strings.Join(jailcontentSection(t, o.durable), "\n")
-	if !strings.Contains(sec, "**No durable directory this launch**: `.yolo` is a symbolic link.") ||
+	if !strings.Contains(sec, "**No durable folder this launch**: `.yolo` is a symbolic link.") ||
 		strings.Contains(sec, "$YOLO_DURABLE_DIR") {
 		t.Errorf("the briefing does not say why there is no durable dir, or names one:\n%s", sec)
 	}
@@ -236,7 +236,7 @@ func TestAnAttachBriefsTheDurableDirTheJailWasStartedWith(t *testing.T) {
 		{"exported", exported,
 			"**`$YOLO_DURABLE_DIR`** (`/workspace/.yolo/durable`) is scratch space for", false},
 		{"started without one", currentJailEnv,
-			"**No durable directory this launch**: this jail was started without one (by an older " +
+			"**No durable folder this launch**: this jail was started without one (by an older " +
 				"launcher, or a launch that could not make it); a fresh launch tries again.", false},
 		{"nested in the outer jail's /tmp", exported, nestedLifetime, true},
 	} {

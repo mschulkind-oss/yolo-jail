@@ -116,9 +116,9 @@ func runPackBootCheck(e *Env, pack string, h packdecl.Hook) {
 	prefix := "  ⚠ " + pack + ": "
 
 	if st, err := os.Stat(script); err != nil || st.IsDir() {
-		e.warn(fmt.Sprintf("%sits boot check ~/%s is not in this home, so it did not run; the "+
-			"pack's files contribution delivers it — run `yolo check` on the host to see "+
-			"what the pack declares", prefix, filepath.ToSlash(h.File)))
+		e.warn(fmt.Sprintf("%sits start-up check ~/%s is missing, so it did not run. The pack "+
+			"should install that file. Run `yolo check` on the host to see what the pack "+
+			"sets up.", prefix, filepath.ToSlash(h.File)))
 		return
 	}
 

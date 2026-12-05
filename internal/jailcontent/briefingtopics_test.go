@@ -127,7 +127,7 @@ func TestTheMechanicsSkillHoldsTheTopicsItsIndexLists(t *testing.T) {
 		}
 	}
 	for _, want := range []string{toolingLine, "**configuring-the-jail** before editing `yolo-jail.toml`", "**diagnosing-the-jail**",
-		"workspace-level ones (`/workspace/.<agent>/skills/`) are writable"} {
+		"You can write the workspace's (`/workspace/.<agent>/skills/`)"} {
 		if !strings.Contains(index, want) {
 			t.Errorf("the index lacks %q:\n%s", want, index)
 		}

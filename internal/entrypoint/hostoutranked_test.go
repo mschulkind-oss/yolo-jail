@@ -61,7 +61,7 @@ func TestHostRenderNamesOutrankedAutonomyKey(t *testing.T) {
 	got := outrankedFor(t, results, "claude/settings")
 	for _, want := range []string{
 		"permissions.defaultMode", // the key
-		"IGNORED",                 // that it did not take effect
+		": ignored.",              // that it did not take effect
 		"p1", "p2",                // both contributors
 		"autonomy", // and the cause: the guarded posture, not a bug
 	} {

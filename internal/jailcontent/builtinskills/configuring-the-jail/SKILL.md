@@ -7,8 +7,8 @@ description: "Configure the coding environment: add a permanent package or tool,
 
 Use this when a change must be **baked into how the jail is built** so it
 survives a restart: a package/runtime the project always needs, a resource
-limit, a published port or mount, an MCP/LSP server, an env source, or enabling
-a host-capability loophole.
+limit, a published port or mount, an MCP/LSP server, an env file, or a
+request for something a loophole may do.
 
 **Do NOT use this for one-off installs.** The jail has internet and you can
 `npm i -g`, `pip install`, `uv pip install`, or `mise use` a tool right now with
@@ -30,11 +30,10 @@ persistent writes; selected-pack validation may stage privately under a temporar
 directory. It is not a machine-readiness test. In a jail, host paths and mounts
 cannot be verified, and a skipped fetched pack is not validated. `yolo check`
 remains the broader readiness report. Approval is still required; this check
-never approves a change. `yolo config apply` uses the launch's same approval
-gate; approved read-only and user-scope read-write mounts under `/ctx`, and a
-running GitHub broker's repository scope, can apply live, while other changes
-wait for the next restart. It never restarts the jail or offers to do so. This
-skill covers the parts that rule leaves out.
+never approves a change. `yolo config apply` asks the human the same
+question a launch does. Some changes apply at once: approved mounts under
+`/ctx`, and the repositories gh may reach. Other changes wait for the next
+restart. The command never restarts the jail.
 
 ### When the config file is read-only
 
@@ -55,16 +54,15 @@ Most changes take effect on the **next restart** (config is re-read at launch).
 Only changes to the **image package set** force a slower **image rebuild**
 first, and there are exactly two ways to change that set:
 
-- `packages` — nix packages baked into the image.
+- `install.nix` — nix packages built into the image.
 - `gpu.vaapi: true` — but only when `gpu.enabled: true` and `gpu.vendor: "amd"`,
   which pulls `mesa` + `libva-utils` into the package set.
 
-Everything else — `mise_tools`, `resources`, `network`, `mounts`,
-`mcp_servers`, `lsp_servers`, `env_sources`, `loopholes`, `packs` — is
-restart-only, no rebuild. Prefer `mise_tools` over `packages` for CLIs and
-runtimes: it avoids the rebuild entirely. When you touch `packages` (or trigger
-vaapi), say so in your handoff — on the yolo-jail dev repo a rebuild also needs
-a host `just load`.
+Everything else — `install.mise`, `resources`, `network`, `mounts`,
+`mcp_servers`, `lsp_servers`, `env.files`, `packs` — is
+restart-only, no rebuild. Prefer `install.mise` over `install.nix` for CLIs and
+runtimes: it avoids the rebuild entirely. When you change the nix packages,
+tell the user that the next start rebuilds the image.
 
 No loophole has a switch: one runs whenever its pack is selected, and what it
 may do is a grant (`yolo loopholes enable` and `disable` are retired and refuse).
@@ -132,24 +130,29 @@ Merge edge cases that surprise people:
   git repo and can lay out whatever it likes in the workspace.
 - The `agents` key is **retired**, and an `agents` entry is a hard `yolo check`
   error on the host rather than something ignored. An agent arrives as a pack:
-  `"packs": ["claude"]` is the spelling, and `yolo pack --help` is the tooling.
+  `yolo pack add claude` is the spelling, and `yolo pack --help` is the tooling.
 - A scalar or `null` in a later layer **overrides**. Use this to disable an
-  inherited entry: `"mcp_servers": { "foo": null }` removes an inherited server;
+  inherited entry: `mcp_servers.foo = "off"` removes an inherited server;
   the same trick disables an inherited preset.
 
 ## Two representative edits (then run `yolo config check`)
 
 Add a CLI tool or runtime — the preferred, no-rebuild path:
 
-```jsonc
-"mise_tools": { "neovim": "stable", "kubectl": "latest" }
+```toml
+[install]
+mise = { neovim = "stable", kubectl = "latest" }
 ```
+
 
 Add a nix package — only when no mise tool exists (triggers a rebuild):
 
-```jsonc
-"packages": ["ffmpeg", "postgresql"]
+```toml
+[install]
+nix = ["ffmpeg", "postgresql"]
 ```
+
+Or with a verb: `yolo config add install.nix ffmpeg`.
 
 ## Some files in your home are GENERATED — don't hand-edit them
 
@@ -191,9 +194,8 @@ it, `yolo config reset <agent>` discards the captured edits.
 
 ## Six things agents reliably get wrong
 
-Every one of these was a real wrong belief that reached a config edit. They are
-all *confidently* wrong — the shape of the mistake is being sure enough not to
-check, so check these even when you are sure.
+These are mistakes agents make when they are sure and do not check. Check
+them even when you are sure.
 
 ### 1. The directory you launch from IS `/workspace`. Don't mount it.
 
@@ -217,7 +219,7 @@ Two consequences that follow from "it is literally the cwd":
 
 ### 2. A `mounts` entry lands at `/ctx/<basename>` — of the RESOLVED path
 
-`"mounts": ["~/code/sysadmin"]` mounts at `/ctx/sysadmin`. But the basename is
+`mounts = ["~/code/sysadmin"]` mounts at `/ctx/sysadmin`. But the basename is
 taken **after symlink resolution**, so if `~/code/sysadmin` is a link to
 `~/src/sysadmin-config` it lands at `/ctx/sysadmin-config` instead. Write the
 explicit `"~/code/sysadmin:/ctx/sysadmin"` form whenever you care about the name
@@ -226,8 +228,8 @@ explicit `"~/code/sysadmin:/ctx/sysadmin"` form whenever you care about the name
 ### 3. A string `mounts` entry is read-only, and `:ro` is NOT a suffix you write
 
 Every string entry gets `:ro` appended for you. The one writable form is an
-object with a required mode — `{"host": "~/scratch", "at": "/ctx/scratch",
-"mode": "rw"}`, or `write = true` in TOML — and an agent cannot grant itself
+object with a required mode — `{ host = "~/scratch", at = "/ctx/scratch",
+mode = "rw" }`, or `write = true` — and an agent cannot grant itself
 one. In `yolo-jail.toml` (or `yolo-jail.local.toml`) the entry is a request: it
 is refused until the human's user config allows it (`[allow.mounts]`
 `on_request = ["write"]`), and then the launch's config-change prompt asks them. In a legacy `yolo-jail.jsonc` it is refused
@@ -284,8 +286,8 @@ Two corollaries worth having:
   `host.containers.internal:<port>` already reaches host services *including*
   ones bound only to the host's `127.0.0.1` — yolo has the rootless network stack
   forward the host's loopback in, which is how yolo's own host daemons are
-  reached. **Not true before 2026-08-17**: if you "know" the host's localhost is
-  unreachable from a jail, that memory is stale. `$YOLO_HOST_LOOPBACK`
+  reached. If you think the host's localhost cannot be
+  reached from a jail, check: it can. `$YOLO_HOST_LOOPBACK`
   (`requested`/`shared` = forwarding is in place) settles it. Reach for
   `forward_host_ports` only when something must literally see `localhost:<port>`.
 - **To publish a server *out* of the jail, bind `0.0.0.0` in here**, not
@@ -329,7 +331,7 @@ does **not** project those files into `/home/agent/` inside the jail.
 
 This skill shows two shapes on purpose. For **every** other key — `resources`,
 `network`/`ports`/`forward_host_ports`, `mounts`, `mcp_servers`,
-`lsp_servers`, `env_sources`, `loopholes`, and their exact fields, allowed
+`lsp_servers`, `env.files`, and their exact fields, allowed
 values, and defaults — run the authoritative, always-current reference:
 
 ```

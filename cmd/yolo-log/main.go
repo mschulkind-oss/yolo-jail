@@ -42,18 +42,18 @@ const (
 	frameExit   = 3
 )
 
-const usage = "yolo-log — read the Mac's unified log through the yolo-jail macos-log bridge.\n" +
+const usage = "yolo-log — read the Mac's unified log through yolo-jail.\n" +
 	"\n" +
 	"Usage: yolo-log [show|stream] [log args...]\n" +
 	"\n" +
 	"Runs Apple's `log` on the host and streams its output back. With no arguments it\n" +
 	"shows the last five minutes; a first argument that is a flag is a `show` flag.\n" +
 	"\n" +
-	"Under a project's `read` grant the bridge reads only `show` and `stream`, prints\n" +
-	"ndjson, and sends only entries logged by processes running as the macos-user\n" +
-	"sandbox account — this sandbox's own processes, and any other sandbox's on this\n" +
-	"Mac. A `read_all` grant passes every argument to `log` unchanged. Without a grant\n" +
-	"the bridge refuses and names the step: `yolo request macos-log read`.\n" +
+	"With `read` access, only `show` and `stream` work. The output is one JSON object\n" +
+	"per line. It holds only what the sandbox account logged, which covers this\n" +
+	"sandbox and every other sandbox on this Mac. With `read_all` access, yolo passes\n" +
+	"every argument to `log` as it is. Without access, yolo-log refuses and tells you\n" +
+	"to run `yolo request macos-log read`.\n" +
 	"\n" +
 	"Examples:\n" +
 	"  yolo-log show --last 10m --predicate 'process == \"myapp\"'\n" +
@@ -85,7 +85,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help") {
 		fmt.Fprint(stdout, usage+"\n")
 		if endpoint == "" {
-			fmt.Fprint(stdout, "Endpoint: (not set — the macos-log bridge is off in this jail)\n")
+			fmt.Fprint(stdout, "Endpoint: (not set — reading the Mac's log is off in this jail)\n")
 		} else {
 			fmt.Fprintf(stdout, "Endpoint: %s\n", endpoint)
 		}
@@ -100,9 +100,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		// Selected means running, and access is a grant the daemon checks
 		// (docs/reference/loophole-grants.md §4.1, §5): with no endpoint the pack is not
 		// selected. `yolo pack add` adds to the user's packs, never replaces the list.
-		fmt.Fprint(stderr, "yolo-log: the macOS log bridge is not running in this jail, so nothing ran.\n")
-		fmt.Fprintf(stderr, "  %s is not set: the macos-log pack is not selected here.\n", endpointEnv)
-		fmt.Fprint(stderr, "  The human selects it, on the host:   yolo pack add macos-log\n")
+		fmt.Fprint(stderr, "yolo-log: reading the Mac's log is not turned on in this jail, so nothing ran.\n")
+		fmt.Fprint(stderr, "  On the host, the human adds it:      yolo pack add macos-log\n")
 		fmt.Fprint(stderr, "  then this project asks:              yolo request macos-log read\n")
 		fmt.Fprint(stderr, "  then the human runs `yolo config apply` on the host, in this workspace, answers y,\n")
 		fmt.Fprint(stderr, "  and relaunches the jail.\n")
@@ -112,18 +111,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		switch {
 		case errors.Is(err, svcendpoint.ErrEndpointMissing):
-			fmt.Fprintf(stderr, "yolo-log: no endpoint published at %s. The host-side bridge "+
-				"never started or its dir was removed; relaunch the jail.\n", endpoint)
+			fmt.Fprintf(stderr, "yolo-log: the macos-log service never started for this jail "+
+				"(%s does not exist). Restart the jail.\n", endpoint)
 		case errors.Is(err, svcendpoint.ErrEndpointMalformed):
-			fmt.Fprintf(stderr, "yolo-log: endpoint file %s is incomplete. It was truncated or "+
-				"written by an older yolo; relaunch the jail to republish it.\n", endpoint)
+			fmt.Fprintf(stderr, "yolo-log: %s is incomplete. Restart the jail to rewrite it.\n", endpoint)
 		case errors.Is(err, svcendpoint.ErrAuthRejected):
-			fmt.Fprintf(stderr, "yolo-log: the macos-log bridge rejected this jail's token. The "+
-				"endpoint file %s is stale relative to the running bridge; relaunch the jail.\n", endpoint)
+			fmt.Fprintf(stderr, "yolo-log: the macos-log service on the host did not accept this jail's key, "+
+				"because the key in %s is out of date. Restart the jail to get a new one.\n", endpoint)
 		default:
-			fmt.Fprintf(stderr, "yolo-log: cannot reach the macos-log bridge named by %s: %v. "+
-				"Relaunch the jail; if it persists, `yolo loopholes list` on the host shows "+
-				"whether the bridge is running.\n", endpoint, err)
+			fmt.Fprintf(stderr, "yolo-log: cannot connect to the macos-log service at %s (%v). "+
+				"Restart the jail. If that does not help, `yolo loopholes list` on the host shows "+
+				"whether the service is running.\n", endpoint, err)
 		}
 		return 1
 	}

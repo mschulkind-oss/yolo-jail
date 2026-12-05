@@ -653,7 +653,7 @@ func writeServerRefusal(w io.Writer, bin string, refused []serverRefused) {
 	for _, r := range refused {
 		name, _ := splitNpmSpec(r.p.spec)
 		names = append(names, name)
-		fmt.Fprintf(w, "yolo: ERROR: %s server %s %s → %s: installing the newer version failed\n",
+		fmt.Fprintf(w, "Error: yolo could not install the newer version of the %s server %s (%s → %s).\n",
 			r.p.kind, name, orInstalledVersion(r.installed), r.latest)
 		fmt.Fprintf(w, "  %s: %v (its output is above).\n", strings.Join(r.p.installArgv(), " "), r.err)
 	}

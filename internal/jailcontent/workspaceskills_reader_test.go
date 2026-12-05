@@ -129,7 +129,7 @@ func TestWorkspaceLayerRefusesAnEntryItCannotStage(t *testing.T) {
 
 	staging, rep := f.stage(t, []string{".agents/skills"})
 
-	if why := refusedPaths(rep)[".agents/skills/x/"+long]; !strings.Contains(why, "could not be staged") {
+	if why := refusedPaths(rep)[".agents/skills/x/"+long]; !strings.Contains(why, "yolo could not copy it") {
 		t.Errorf("an entry whose copy cannot be written should be refused and named, got %q; all: %v", why, refusedPaths(rep))
 	}
 	if data, _ := os.ReadFile(filepath.Join(staging, SkillStagingName("codex"), "x", "SKILL.md")); string(data) != "x" {
@@ -171,7 +171,7 @@ func TestWorkspaceLayerReadsOnlyThePathItClassified(t *testing.T) {
 
 	assertNoSecretAnywhere(t, staging)
 	for p := range swaps {
-		if why := refusedPaths(rep)[p]; !strings.Contains(why, "changed while it was being read") {
+		if why := refusedPaths(rep)[p]; !strings.Contains(why, "it changed while yolo was copying it") {
 			t.Errorf("%s was swapped for a link after it was classified; want it refused as changed, got %q", p, why)
 		}
 	}

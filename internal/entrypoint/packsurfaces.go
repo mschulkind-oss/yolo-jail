@@ -718,9 +718,9 @@ func renderPlannedSurface(e *Env, pl surfacePlan, src jailLayerSource) error {
 		// inert (nothing is written, so there is nothing to refuse), and said so: its
 		// author reads a silent no-op exactly like an entry that landed.
 		if packs := contribs.listPacks(); len(packs) > 0 {
-			e.warnOnce(fmt.Sprintf("config-list  no effect — %s/%s is declared `unrendered`, so "+
-				"yolo writes no file to append to (pack %s)", surface.Agent, surface.Name,
-				strings.Join(packs, ", ")))
+			e.warnOnce(fmt.Sprintf("Warning: pack %s adds entries to %s/%s, but yolo does not "+
+				"write that file, so the entries do nothing.", strings.Join(packs, ", "),
+				surface.Agent, surface.Name))
 		}
 		return nil
 	}
@@ -760,32 +760,32 @@ func renderPlannedSurface(e *Env, pl surfacePlan, src jailLayerSource) error {
 	surfacePath := expandHomePath(e, surface.Path)
 	loop := inspectLoopingLink(e.Home, surfacePath)
 	if loop.uncertain {
-		return fmt.Errorf("surface %s/%s: cannot prove whether the symlink chain to %s loops; it was left untouched, so inspect and shorten or repair the chain, then relaunch", surface.Agent, surface.Name, surfacePath)
+		return fmt.Errorf("%s's %s file (%s): yolo cannot tell whether the chain of links to it is a loop, so it left them alone. Check them with ls -l, remove or shorten the chain, then start the jail again", surface.Agent, surface.Name, surfacePath)
 	}
 	if loop.cycle {
 		if !loop.inHome {
-			return fmt.Errorf("surface %s/%s: symlink loop at %s leaves the jail home; it was left untouched, so repair or remove that link yourself, then relaunch", surface.Agent, surface.Name, loop.link)
+			return fmt.Errorf("%s's %s file (%s): the link %s is part of a loop that leaves the jail's home, so yolo left it alone. Remove it with rm %s, then start the jail again", surface.Agent, surface.Name, surfacePath, loop.link, loop.link)
 		}
 		if err := removeLoopingLink(e.Home, loop); err != nil {
-			return fmt.Errorf("surface %s/%s: %w", surface.Agent, surface.Name, err)
+			return fmt.Errorf("%s's %s file (%s): %w", surface.Agent, surface.Name, surfacePath, err)
 		}
 		root, err := os.OpenRoot(e.Home)
 		if err != nil {
-			return fmt.Errorf("surface %s/%s: the verified loop at %s was removed, but its target directory cannot be opened: %w; inspect the path and relaunch", surface.Agent, surface.Name, loop.link, err)
+			return fmt.Errorf("%s's %s file (%s): yolo removed the looping link %s, but could not open the folder it pointed to (%w). Start the jail again", surface.Agent, surface.Name, surfacePath, loop.link, err)
 		}
 		for _, dir := range loop.recreateDirs {
 			rel, err := relativeHomePath(e.Home, dir)
 			if err != nil {
 				_ = root.Close()
-				return fmt.Errorf("surface %s/%s: the verified loop at %s was removed, but its target directory is outside the jail home: %w", surface.Agent, surface.Name, loop.link, err)
+				return fmt.Errorf("%s's %s file (%s): yolo removed the looping link %s, but the folder it pointed to is outside the jail's home (%w). Start the jail again", surface.Agent, surface.Name, surfacePath, loop.link, err)
 			}
 			if err := root.MkdirAll(rel, 0o755); err != nil {
 				_ = root.Close()
-				return fmt.Errorf("surface %s/%s: the verified loop at %s was removed, but its target directory %s could not be recreated; inspect it and relaunch: %w", surface.Agent, surface.Name, loop.link, dir, err)
+				return fmt.Errorf("%s's %s file (%s): yolo removed the looping link %s, but could not create the folder %s it pointed to (%w). Create it with mkdir -p %s, then start the jail again", surface.Agent, surface.Name, surfacePath, loop.link, dir, err, dir)
 			}
 		}
 		_ = root.Close()
-		e.warn(fmt.Sprintf("%s/%s: verified symlink loop at %s (%s) was removed; rendering the surface now", surface.Agent, surface.Name, loop.link, loop.target))
+		e.warn(fmt.Sprintf("%s's %s file (%s): yolo removed the looping link %s (it pointed to %s) and is writing the file now", surface.Agent, surface.Name, surfacePath, loop.link, loop.target))
 	}
 
 	// The config dir. Was an os.MkdirAll per agent in the six Go functions; the surface
@@ -996,8 +996,7 @@ func hostSurfaceBytes(e *Env, surface manifest.Surface) ([]byte, error) {
 	return nil, fmt.Errorf("surface %s/%s: the launch delivered the user's own copy of "+
 		"this file to %s and it cannot be read there: %w.\nRefusing rather than composing "+
 		"%s without the host layer — the result would be a config file that looks correct "+
-		"and is missing the user's own settings (OQ-CO10, "+
-		"docs/reference/config-ownership.md)",
+		"and is missing the user's own settings",
 		surface.Agent, surface.Name, src, err, surface.Path)
 }
 

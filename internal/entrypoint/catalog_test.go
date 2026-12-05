@@ -187,7 +187,7 @@ func TestCatalogSkipsNpmStagingDirsAtBothLevels(t *testing.T) {
 	if lines := strings.Split(strings.TrimSpace(listed), "\n"); len(lines) != 1 {
 		t.Errorf("want exactly the one real orphan, got %d lines:\n%s", len(lines), listed)
 	}
-	if !strings.Contains(term, "1 installed program is") {
+	if !strings.Contains(term, "1 installed program belongs to no pack") {
 		t.Errorf("the count must agree with the list: %s", term)
 	}
 }
@@ -443,7 +443,10 @@ func TestCatalogLinesReadAsACatalog(t *testing.T) {
 	if len(lines) != 3 {
 		t.Fatalf("want one logged line per orphan, got %d:\n%s", len(lines), logOnly)
 	}
-	for _, line := range append(lines, strings.TrimSpace(term)) {
+	if !strings.Contains(term, "belong to no pack") {
+		t.Errorf("the terminal line must say what the finding IS: %q", term)
+	}
+	for _, line := range lines {
 		if !strings.HasPrefix(line, catalogPrefix) {
 			t.Errorf("every line must be prefixed so the report reads as one thing: %q", line)
 		}
@@ -484,7 +487,7 @@ func TestBootCatalogSaysHowManyAndLogsWhich(t *testing.T) {
 		t.Errorf("the one line must state the count — it is the fact eight invariant lines "+
 			"could not deliver:\n%s", term)
 	}
-	if !strings.Contains(term, "boot.log") {
+	if !strings.Contains(term, "yolo programs ls") {
 		t.Errorf("the one line must say where the names went, or the compression reads as a "+
 			"deletion:\n%s", term)
 	}

@@ -68,7 +68,7 @@ Read **configuring-the-jail** before editing `the workspace config file`, **diag
 ===== jail-mechanics/host-map.md =====
 # Paths in this environment
 
-| Path | Original host source | Backing source | Mode | Lifetime / class | Delivery |
+| Path | On the host | Stored in | Access | Kept until | How it arrives |
 |---|---|---|---|---|---|
 | `/home/test/project` | `/home/test/project` | `—` | read-write | kept | native |
 

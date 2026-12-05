@@ -77,7 +77,7 @@ func run(args []string) int {
 // usage is a var so a test can observe the scope rule run is under when it dispatches
 // (TestRunJudgesGuestScopeAgainstTheRealHome).
 var usage = func() int {
-	fmt.Fprintln(os.Stderr, "usage: yolo-jaild <supervise|oauth-terminator|openai-auth-adapter|"+
+	fmt.Fprintln(os.Stderr, "yolo-jaild runs yolo's background services inside the jail, and yolo starts it for you. Usage: yolo-jaild <supervise|oauth-terminator|openai-auth-adapter|"+
 		"aws-credential-adapter|call-broker-http-front|wire-bridge|nix-roots|reap-worktrees|durable-size> [args...]")
 	return 2
 }

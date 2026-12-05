@@ -386,13 +386,11 @@ func limitsTopic(in BriefingInput, v briefingView) []string {
 		lines = append(lines, "- **OS**: NixOS-based minimal container (no systemd, no sudo)")
 	}
 	lines = append(lines,
-		"- Host credentials are not propagated into the jail: the host's `~/.ssh`,",
-		"  `~/.gitconfig`, and cloud/gh tokens are invisible here. This is a credential",
-		"  boundary, not a network block — outbound SSH and HTTPS work normally, so git",
-		"  push/pull and API calls succeed whenever the jail has its own credentials",
-		"  (e.g. a workspace-specific deploy key or a token in `.env`), or when a pack",
-		"  says `git` or `gh` runs through the host's own credentials. Without",
-		"  either, authenticated operations fail.",
+		"- Host credentials are not copied into the jail. The host's `~/.ssh`,",
+		"  `~/.gitconfig` and tokens are not visible here. The network is not blocked:",
+		"  outbound SSH and HTTPS work. Git and gh can use the host's credentials through",
+		"  yolo's brokers when a pack turns that on.",
+		"  Other authenticated calls need a credential of the jail's own, such as a token in `.env`.",
 	)
 	// DP-B1's second briefing site: the `/ctx` clause appears exactly when the mounts topic does.
 	if len(in.ContextMounts) > 0 {
@@ -472,9 +470,9 @@ func ioPriorityLines(in BriefingInput) []string {
 // the topics are inlined: with the skill staged, the index says the same.
 func inlineSkillsSection(in BriefingInput) []string {
 	return []string{"## Skills", "",
-		"User-level skills dirs (`~/.<agent>/skills/`) are **read-only** in-jail",
-		"(kernel-enforced); workspace-level ones (`/workspace/.<agent>/skills/`) are",
-		"writable — develop there, then ask the human to promote to the host.",
+		"You cannot write the skills folders in your home (`~/.<agent>/skills/`).",
+		"You can write the workspace's (`/workspace/.<agent>/skills/`), so write new skills there.",
+		"To use a skill in every workspace, ask the human to add it to a pack.",
 		"",
 		"On-demand skills are staged for you: read **" + BuiltinSkillName(in.ShippedSkillPrefix, "configuring-the-jail") + "** before",
 		"editing `" + in.configName() + "`, and **" + BuiltinSkillName(in.ShippedSkillPrefix, "diagnosing-the-jail") + "** when a command",

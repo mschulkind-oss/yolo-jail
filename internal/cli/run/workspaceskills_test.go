@@ -229,8 +229,8 @@ func TestAnEscapingWorkspaceSymlinkIsRefusedAndNamedAtLaunch(t *testing.T) {
 		t.Error("the escaping SKILL.md was staged")
 	}
 	for _, want := range []string{
-		"Workspace skills: refused .agents/skills/x/SKILL.md — a symlink that resolves outside the workspace",
-		"Workspace skills: refused .claude/skills — a symlink that resolves outside the workspace",
+		"Workspace skills: refused .agents/skills/x/SKILL.md — it is a link to a place outside the workspace",
+		"Workspace skills: refused .claude/skills — it is a link to a place outside the workspace",
 	} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("want %q in:\n%s", want, stderr)

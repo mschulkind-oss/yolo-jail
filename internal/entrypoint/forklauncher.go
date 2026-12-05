@@ -100,8 +100,8 @@ func forkDeliveries(e *Env) map[string]ForkDelivery {
 	}
 	var d map[string]ForkDelivery
 	if err := json.Unmarshal([]byte(raw), &d); err != nil {
-		e.warn(fmt.Sprintf("yolo-entrypoint: %s is not a fork delivery this build reads (%v) — no "+
-			"source-built program is delivered in this jail", ForkBuildsEnv, err))
+		e.warn(fmt.Sprintf("Warning: %s is not a fork delivery this yolo can read (%v), so no "+
+			"source-built program is delivered in this jail.", ForkBuildsEnv, err))
 		return nil
 	}
 	return d

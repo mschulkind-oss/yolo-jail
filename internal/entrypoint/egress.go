@@ -512,7 +512,7 @@ func egressSlowDNSWarning(p *egressProbe, results []egressResult) string {
 	if p.native {
 		where, lookup = "this sandbox", "time dscacheutil -q host -a name "+egressNeutralHost
 	}
-	b.WriteString("warning: DNS lookups in " + where + " took longer than " + p.budget.String() +
+	b.WriteString("Warning: DNS lookups in " + where + " took longer than " + p.budget.String() +
 		"; outbound access was not confirmed:\n")
 	for _, r := range results {
 		b.WriteString("  - " + egressResultLine(r, p.proxySource) + "\n")
@@ -534,7 +534,7 @@ func egressWarning(p *egressProbe, results []egressResult) string {
 	if p.native {
 		where = "this sandbox"
 	}
-	b.WriteString("warning: " + where + " has no outbound network access — nothing it tried answered:\n")
+	b.WriteString("Warning: " + where + " has no outbound network access — nothing it tried answered:\n")
 	proxyFault := false
 	for _, r := range results {
 		b.WriteString("  - " + egressResultLine(r, p.proxySource) + "\n")

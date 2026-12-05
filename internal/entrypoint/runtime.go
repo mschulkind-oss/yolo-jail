@@ -46,7 +46,9 @@ func setupPublishedPortLocalnet(e *Env) {
 
 	decoded, err := jsonx.Decode([]byte(raw))
 	if err != nil {
-		e.warn("Warning: invalid YOLO_PUBLISHED_PORTS: " + raw)
+		e.warn("Warning: yolo could not read the jail's published-port settings (" + raw +
+			"), so no host port is published into the jail. Check the ports in your config with " +
+			"`yolo check` on the host, then launch again.")
 		return
 	}
 	ports, ok := decoded.([]any)
@@ -226,9 +228,9 @@ func refuseOnOrphanedJailDaemons(e *Env) error {
 			orphan.Name, orphan.PID))
 		names = append(names, fmt.Sprintf("%s (pid %d)", orphan.Name, orphan.PID))
 	}
-	return fmt.Errorf("orphaned in-jail daemon(s) hold this jail's service ports with no supervisor: %s\n"+
-		"yolo will not kill a process on the strength of its command line. Inspect it, then "+
-		"`kill <pid>` if it is yours to reclaim", strings.Join(names, ", "))
+	return fmt.Errorf("Old service processes still hold this jail's ports, and nothing manages them: %s.\n"+
+		"yolo does not stop them for you. Check each one with `ps -p <pid> -f`, then stop it with "+
+		"`kill <pid>` and start the session again.", strings.Join(names, ", "))
 }
 
 // startJailDaemonSupervisor starts `yolo-jaild supervise` as a detached child, once,
@@ -512,7 +514,9 @@ func startContainerPortForwarding(e *Env) {
 
 	decoded, err := jsonx.Decode([]byte(raw))
 	if err != nil {
-		e.warn("Warning: invalid YOLO_FORWARD_HOST_PORTS: " + raw)
+		e.warn("Warning: yolo could not read the jail's forwarded-port settings (" + raw +
+			"), so no host port is forwarded. Check the ports in your config with " +
+			"`yolo check` on the host, then launch again.")
 		return
 	}
 	ports, ok := decoded.([]any)
@@ -541,7 +545,9 @@ func startContainerPortForwarding(e *Env) {
 	for _, entry := range ports {
 		localPort, hostPort, ok := forwardEntryPorts(entry)
 		if !ok {
-			e.warn("Warning: invalid port forward entry: " + pyStr(entry))
+			e.warn("Warning: yolo could not read the forwarded-port entry " + pyStr(entry) +
+				", so that port is not forwarded. Check the ports in your config with " +
+				"`yolo check` on the host, then launch again.")
 			continue
 		}
 
@@ -588,7 +594,8 @@ func startContainerPortForwarding(e *Env) {
 			// A missing socat binary is fatal to forwarding: close the log and
 			// return. Any other error warns and continues to the next port.
 			if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
-				e.warn("Warning: socat not found, cannot forward host ports")
+				e.warn("Warning: socat is not installed in this jail, so yolo cannot forward host ports. " +
+					"Add it with `yolo config add install.nix socat` and launch again.")
 				// Nothing was written to this log, so a close error has no buffered
 				// bytes to lose and nothing left to report about; the warning above is
 				// the finding.
@@ -744,7 +751,7 @@ func runBoundedStep(e *Env, what string, limit time.Duration, cmd *exec.Cmd) {
 		e.warn(fmt.Sprintf("Warning: %s failed after %s: %v; "+
 			"the boot continues without it", what, elapsed, err))
 	case took >= boundedStepSlowNotice:
-		e.warn(fmt.Sprintf("Note: %s took %s (bound %s)", what, elapsed, limit))
+		e.warn(fmt.Sprintf("Note: %s took %s (the limit is %s).", what, elapsed, limit))
 	default:
 		e.note(fmt.Sprintf("%s: ok in %s", what, elapsed))
 	}

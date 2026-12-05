@@ -265,7 +265,7 @@ func TestARealHomeRootFileWhereTheHostFileLinkBelongsRefuses(t *testing.T) {
 		t.Errorf("the refusal prescribes resetting the whole account for one file a launch "+
 			"rendered:\n%s", said)
 	}
-	if strings.Contains(err.Error(), "configure_host_files") {
+	if strings.Contains(err.Error(), "copying the host files") {
 		t.Errorf("the host_files step wrote ~/.npmrc although the layout refused its link "+
 			"(err %v)", err)
 	}
@@ -319,7 +319,7 @@ func TestAHostFileIsNeverWrittenThroughALinkTheLayoutDidNotLay(t *testing.T) {
 			before := snapshotTree(t, other)
 
 			said, err = f.launch("a", "second\n", tc.entry)
-			if err == nil || !strings.Contains(err.Error(), "configure_host_files") {
+			if err == nil || !strings.Contains(err.Error(), "copying the host files") {
 				t.Errorf("the host_files step did not refuse a link the layout did not lay at %s "+
 					"(err %v)", link, err)
 			}
@@ -426,10 +426,10 @@ func TestALoginRCHostFileEntryIsRefusedAndLeavesEveryWorkspaceBootable(t *testin
 				}
 
 				said, err := f.launch("a", "", entry)
-				if failedAt("darwin_home_layout", err) || failedAt("write_login_rc", err) {
+				if failedAt("laying out the sandbox's home directory", err) || failedAt("writing the login shell's startup file", err) {
 					t.Fatalf("the declaring workspace's launch failed outside the host_files step: %v\n%s", err, said)
 				}
-				if !failedAt("configure_host_files", err) {
+				if !failedAt("copying the host files", err) {
 					t.Fatalf("an entry naming ~/%s, which the bootstrap writes itself, was not refused "+
 						"(err %v)\n%s", name, err, said)
 				}
@@ -446,7 +446,7 @@ func TestALoginRCHostFileEntryIsRefusedAndLeavesEveryWorkspaceBootable(t *testin
 				}
 
 				said, err = f.launch("b", "")
-				if failedAt("write_login_rc", err) || failedAt("configure_host_files", err) {
+				if failedAt("writing the login shell's startup file", err) || failedAt("copying the host files", err) {
 					t.Fatalf("a workspace that declares nothing failed: %v\n%s", err, said)
 				}
 				requireRealRC(t, "a launch that declares nothing")
@@ -735,7 +735,7 @@ func TestAHostFileThroughAHookLinkRefusesALinkInTheMachineTier(t *testing.T) {
 	before := snapshotTree(t, other)
 
 	said, err = f.launch("a", "", entry)
-	if err == nil || !strings.Contains(err.Error(), "configure_host_files") {
+	if err == nil || !strings.Contains(err.Error(), "copying the host files") {
 		t.Errorf("the host_files step did not refuse the link at %s (err %v)", dir, err)
 	}
 	if after := snapshotTree(t, other); !reflect.DeepEqual(before, after) {

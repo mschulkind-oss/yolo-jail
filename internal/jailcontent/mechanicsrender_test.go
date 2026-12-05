@@ -31,9 +31,9 @@ func TestRenderedHostMapKeepsSetupDisclosureOutsideThePathTable(t *testing.T) {
 		switch {
 		case strings.HasPrefix(line, "Selected setup:"):
 			setupLine = i
-		case strings.HasPrefix(line, "| Path | Original host source |"):
+		case strings.HasPrefix(line, "| Path | On the host |"):
 			headerLine = i
-		case line == "|---|---|---|---|---|---|":
+		case strings.HasPrefix(line, "|---|"):
 			separatorLine = i
 		case strings.HasPrefix(line, "| `/workspace` |"):
 			rowLine = i
@@ -338,7 +338,7 @@ func TestRenderBuiltinSkillsUsesOnlySuppliedFacts(t *testing.T) {
 		}
 	}
 	loopholes := string(got["jail-mechanics/recipes/packs-and-loopholes.md"])
-	if !strings.Contains(loopholes, "`[repos.<name>]` table with `yolo request repos <alias> <host>/OWNER/REPO`") || strings.Contains(loopholes, "yolo loopholes enable") {
+	if !strings.Contains(loopholes, "`yolo request repos <alias> <host>/OWNER/REPO`") || strings.Contains(loopholes, "yolo loopholes enable") {
 		t.Errorf("packs/loopholes recipe invented a host switch command:\n%s", loopholes)
 	}
 

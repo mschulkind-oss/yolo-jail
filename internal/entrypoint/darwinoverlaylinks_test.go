@@ -85,7 +85,7 @@ func (f *bootFixture) installOverlay(overlay map[string]string) error {
 func requireLayoutStop(t *testing.T, err error) {
 	t.Helper()
 	if err == nil || !strings.Contains(err.Error(), darwinLayoutStopLine) ||
-		strings.Contains(err.Error(), "install_home_overlay") {
+		strings.Contains(err.Error(), "installing the home directory overlay") {
 		t.Fatalf("the bootstrap did not stop at the refused layout (FS-D10): %v", err)
 	}
 }
@@ -140,7 +140,7 @@ func requireNoContentFailure(t *testing.T, err error) {
 	if err == nil {
 		return
 	}
-	for _, step := range []string{"darwin_home_layout", "install_home_overlay"} {
+	for _, step := range []string{"laying out the sandbox's home directory", "installing the home directory overlay"} {
 		if strings.Contains(err.Error(), step) {
 			t.Fatalf("the %s step failed: %v", step, err)
 		}
@@ -431,7 +431,7 @@ func TestDarwinBootstrapWillNotDeliverThroughAnotherLaunchsLink(t *testing.T) {
 	f.packRoot = ""
 	err := f.boot(map[string]string{".claude/skills/demo/SKILL.md": "workspace B"})
 	userLink := filepath.Join(f.home, ".claude")
-	if err == nil || !strings.Contains(err.Error(), "install_home_overlay") ||
+	if err == nil || !strings.Contains(err.Error(), "home directory overlay") ||
 		!offers(t, err.Error(), "sudo", "rm", userLink) {
 		t.Fatalf("the overlay step did not refuse another launch's link at %s: %v", userLink, err)
 	}

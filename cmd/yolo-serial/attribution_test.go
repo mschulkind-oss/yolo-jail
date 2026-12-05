@@ -115,7 +115,7 @@ func TestEveryBridgeFailureNamesTheNextStep(t *testing.T) {
 	}{
 		{"no endpoint file", func(t *testing.T) string {
 			return filepath.Join(privateDir(t), "serial.endpoint")
-		}, "no endpoint published"},
+		}, "does not exist"},
 		{"malformed endpoint file", func(t *testing.T) string {
 			p := filepath.Join(privateDir(t), "serial.endpoint")
 			// Two fields: an older publication, or a truncated one.
@@ -123,7 +123,7 @@ func TestEveryBridgeFailureNamesTheNextStep(t *testing.T) {
 				t.Fatal(err)
 			}
 			return p
-		}, "malformed"},
+		}, "incomplete"},
 		{"token rejected", func(t *testing.T) string {
 			ep, err := svcendpoint.Read(deadBridgeFront(t))
 			if err != nil {
@@ -135,7 +135,7 @@ func TestEveryBridgeFailureNamesTheNextStep(t *testing.T) {
 				t.Fatal(err)
 			}
 			return stale
-		}, "rejected this jail's token"},
+		}, "did not accept this jail's key"},
 		{"bridge dead behind a live front", deadBridgeFront,
 			"host-service-serial.log"},
 	}
@@ -149,7 +149,7 @@ func TestEveryBridgeFailureNamesTheNextStep(t *testing.T) {
 			if rc == 0 {
 				t.Errorf("rc = 0: the request failed and the exit said it worked; stderr = %q", stderr)
 			}
-			for _, want := range []string{endpoint, "relaunch the jail", tc.also} {
+			for _, want := range []string{endpoint, "Restart the jail", tc.also} {
 				if !strings.Contains(stderr, want) {
 					t.Errorf("stderr is missing %q:\n%s", want, stderr)
 				}
@@ -175,7 +175,7 @@ func TestPtyNamesTheSameNextStep(t *testing.T) {
 	if rc == 0 {
 		t.Errorf("rc = 0 with no endpoint; stderr = %q", stderr)
 	}
-	for _, want := range []string{endpoint, "no endpoint published", "relaunch the jail"} {
+	for _, want := range []string{endpoint, "does not exist", "Restart the jail"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr is missing %q:\n%s", want, stderr)
 		}

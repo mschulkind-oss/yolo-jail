@@ -9,10 +9,10 @@ description: "{{if .Host}}How this environment is wired and what to do after a c
 {{end}}{{else}}{{if .WorkspacePath}}- Workspace: `{{.WorkspacePath}}`{{if .HostWorkspace}} (host: `{{.HostWorkspace}}`){{end}}.
 {{end}}
 {{if .ConfigPath}}- Config: `{{.ConfigPath}}`{{if .ConfigName}} (`{{.ConfigName}}`){{end}}{{if .ConfigLocked}}, read-only to the agent{{end}}.
-{{end}}{{if .RestartCommand}}- Restart: `{{.RestartCommand}}`.
+{{end}}{{if .RestartCommand}}- Restart: {{if eq .RestartCommand "yolo"}}the human ends the session, then runs `yolo`{{else}}the human runs `{{.RestartCommand}}` on the host, then `yolo`{{end}}.
 {{end}}{{end}}
 {{if .Host}}After editing host configuration, run `yolo host apply` from the host workspace.
-{{else}}Run `yolo config drift` to see what is pending now. The command's own result is authoritative if runtime probes narrow an expected outcome.
+{{else}}Run `yolo config drift` to see which changes are waiting for a restart. If a command's report disagrees with the steps here, trust the command.
 {{end}}{{if .Topics}}
 ## Topics
 
@@ -27,6 +27,6 @@ How each part of this jail works. Open the one your question is about.
 
 Jail tooling: `yolo --help`; config reference: `yolo config-ref`.
 {{if not .Host}}
-User-level skills dirs (`~/.<agent>/skills/`) are **read-only** in-jail (kernel-enforced); workspace-level ones (`{{if .WorkspacePath}}{{.WorkspacePath}}{{else}}the workspace{{end}}/.<agent>/skills/`) are writable — develop there, then ask the human to promote to the host.
+You cannot write the skills folders in your home (`~/.<agent>/skills/`). You can write the workspace's (`{{if .WorkspacePath}}{{.WorkspacePath}}{{else}}the workspace{{end}}/.<agent>/skills/`), so write new skills there. To use a skill in every workspace, ask the human to add it to a pack.
 {{end}}
 Read **configuring-the-jail** before editing {{if .ConfigName}}`{{.ConfigName}}`{{else}}the config{{end}}, **diagnosing-the-jail** when a command misbehaves, and **explaining-what-happened** before answering what happened or what an approval did. Their bodies load only when invoked.

@@ -32,7 +32,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/codec"
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/luahook"
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/manifest"
-	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonptr"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packoverlay"
@@ -191,8 +190,7 @@ func writeSelectionRecord(e *Env, agent, name string, record map[string]any) {
 	}
 	data, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
-		e.warn("warning: could not encode the selection record for " + agent + "/" + name +
-			": " + err.Error())
+		e.warn(selectionRecordWarning(agent, name, err.Error()))
 		return
 	}
 	// THE STORE MAY NOT EXIST YET. At an owned host the record lives in the capture store
@@ -204,14 +202,12 @@ func writeSelectionRecord(e *Env, agent, name string, record map[string]any) {
 	t := e.renderTarget()
 	if recPath != "" {
 		if err := os.MkdirAll(filepath.Dir(recPath), t.SidecarDirMode()); err != nil {
-			e.warn("warning: could not create the directory for the selection record of " +
-				agent + "/" + name + ": " + err.Error())
+			e.warn(selectionRecordWarning(agent, name, err.Error()))
 			return
 		}
 	}
 	if err := writeSidecar(t, recPath, string(data)+"\n"); err != nil {
-		e.warn("warning: could not write the selection record for " + agent + "/" + name +
-			": " + err.Error())
+		e.warn(selectionRecordWarning(agent, name, err.Error()))
 	}
 }
 
@@ -252,8 +248,7 @@ func writeProvenanceRecord(e *Env, agent, name string, provenance map[string]str
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		e.warn("warning: could not create the provenance dir for " +
-			agent + "/" + name + ": " + err.Error())
+		e.warn(provenanceRecordWarning(agent, name, err.Error()))
 		return
 	}
 	text := strings.Join(provenanceLines(provenance), "\n")
@@ -261,7 +256,7 @@ func writeProvenanceRecord(e *Env, agent, name string, provenance map[string]str
 		text += "\n"
 	}
 	if err := writeInPlaceString(path, text); err != nil {
-		e.warn("warning: could not write provenance for " + agent + "/" + name + ": " + err.Error())
+		e.warn(provenanceRecordWarning(agent, name, err.Error()))
 	}
 }
 
@@ -1590,12 +1585,11 @@ func noteDroppedManagedEntries(e *Env, surface manifest.Surface, key string, des
 	//
 	// The workspace file is named as the loader resolves it (config.ResolveWorkspaceConfigPath):
 	// `yolo-jail.jsonc` beside a `yolo-jail.json` would be a new file shadowing the user's config.
-	_, wsConfigName := config.ResolveWorkspaceConfigPath(e.WorkspaceDir(), config.WorkspaceConfigName)
-	fmt.Fprintf(e.Stderr, "%s/%s: dropping from %s (not in config): %s "+
-		"— yolo rebuilds %s from its config at every boot; to keep it, declare it in "+
-		"%s on the host, or in this workspace's %s (%s), reaching every agent\n",
-		surface.Agent, surface.Name, key, strings.Join(dropped, ", "), key,
-		dropRemedyUserConfig, wsConfigName, manifest.EntryKindHomes())
+	fmt.Fprintf(e.Stderr, "%s/%s: yolo removed %s from %s, because yolo's config does not list it. "+
+		"yolo writes %s from its config at every start. To keep it for every agent, add it to "+
+		"the config (%s; `yolo config-ref` shows the keys).\n",
+		surface.Agent, surface.Name, strings.Join(dropped, ", "), key, key,
+		manifest.EntryKindHomes())
 }
 
 // mcpWithholding is what capability-driven MCP delivery withheld from one surface's derive:
@@ -1641,15 +1635,14 @@ func noteWithheldMCPEntries(e *Env, surface manifest.Surface, key string, names 
 	for i, name := range names {
 		items[i] = fmt.Sprintf("%s (provides %s)", name, w.servers[name])
 	}
-	it, stays, its := "it", "it stays", "its"
+	it, its := "it", "its"
 	if len(names) > 1 {
-		it, stays, its = "them", "each stays", "their"
+		it, its = "them", "their"
 	}
-	fmt.Fprintf(e.Stderr, "%s/%s: dropping from %s (in config, withheld by capability): %s "+
-		"— %s does that job itself, so yolo does not deliver %s to this agent; %s declared "+
-		"under `%s`, and to deliver %s anyway, remove %s `provides`\n",
-		surface.Agent, surface.Name, key, strings.Join(items, ", "), w.source, it, stays,
-		manifest.SourceMCPServers, it, its)
+	fmt.Fprintf(e.Stderr, "%s/%s: yolo left out %s, because %s already does that job itself. "+
+		"To use %s anyway, remove %s `provides` from its entry under `%s`.\n",
+		surface.Agent, surface.Name, strings.Join(items, ", "), w.source, it, its,
+		manifest.SourceMCPServers)
 }
 
 // noteGatedMCPEntries is the drop notice's line for the entries of table key that left the file
@@ -1683,25 +1676,20 @@ func noteGatedMCPEntries(e *Env, surface manifest.Surface, key string, names []s
 			continue
 		}
 		missing := strings.Join(vars[name], ", ")
-		fmt.Fprintf(e.Stderr, "%s/%s: dropping from %s (in config, required env not set): %s "+
-			"(needs %s) — %s reaches only %s, through %s, so the `requires_env` gate left it "+
-			"out for %s; it stays declared under `%s`, and to deliver it, choose for %s a "+
-			"provider that delivers %s, as %s, with `yolo active-provider %s <provider>` on the host, then "+
-			"launch again\n",
-			surface.Agent, surface.Name, key, name, missing, missing, strings.Join(others, ", "),
-			plural(len(others), "the provider it selected", "the providers they selected"),
-			surface.Agent, manifest.SourceMCPServers, surface.Agent, missing,
-			plural(len(others), "that one does", "those do"), surface.Agent)
+		fmt.Fprintf(e.Stderr, "%s/%s: yolo left out %s, because %s does not get %s. %s gets it from its "+
+			"%s. To give it to %s too, pick a provider for %s that sets it: "+
+			"yolo active-provider %s <provider>. Then launch again.\n",
+			surface.Agent, surface.Name, name, surface.Agent, missing, strings.Join(others, ", "),
+			plural(len(others), "provider", "providers"),
+			surface.Agent, surface.Agent, surface.Agent)
 	}
 	names = unreached
 	if len(names) == 0 {
 		return
 	}
-	items := make([]string, len(names))
 	var unset []string
 	seen := map[string]bool{}
-	for i, name := range names {
-		items[i] = fmt.Sprintf("%s (needs %s)", name, strings.Join(vars[name], ", "))
+	for _, name := range names {
 		for _, v := range vars[name] {
 			if !seen[v] {
 				seen[v] = true
@@ -1709,20 +1697,14 @@ func noteGatedMCPEntries(e *Env, surface manifest.Surface, key string, names []s
 			}
 		}
 	}
-	stays, it, isUnset := "it stays", "it", "is"
-	if len(names) > 1 {
-		stays, it = "each stays", "them"
-	}
+	isUnset := "is"
 	if len(unset) > 1 {
 		isUnset = "are"
 	}
-	fmt.Fprintf(e.Stderr, "%s/%s: dropping from %s (in config, required env not set): %s "+
-		"— %s %s unset for %s, so the `requires_env` gate left %s out; %s declared under `%s`, "+
-		"and to deliver %s, set %s in a dotenv file and add that file with "+
-		"`%s` on the host, then launch again\n",
-		surface.Agent, surface.Name, key, strings.Join(items, ", "),
-		strings.Join(unset, ", "), isUnset, surface.Agent, it, stays, manifest.SourceMCPServers,
-		it, strings.Join(unset, ", "), envFileAddCommand)
+	fmt.Fprintf(e.Stderr, "%s/%s: yolo left out %s, because %s %s not set. "+
+		"Put %s in a dotenv file, add the file with `%s`, and launch again.\n",
+		surface.Agent, surface.Name, strings.Join(names, ", "),
+		strings.Join(unset, ", "), isUnset, plural(len(unset), "it", "them"), envFileAddCommand)
 }
 
 // sortedKeys returns layer's keys in a deterministic order, so a re-render writes
@@ -2131,8 +2113,7 @@ func writeListRecord(e *Env, surface manifest.Surface, o rmwListOutcome) {
 		err = os.Chmod(path, t.SidecarFileMode())
 	}
 	if err != nil {
-		e.warn("warning: could not write the config-list record for " + surface.Agent + "/" +
-			surface.Name + ": " + err.Error())
+		e.warn(listRecordWarning(surface.Agent, surface.Name, err.Error()))
 	}
 }
 
@@ -2165,7 +2146,6 @@ func writeStatefulInsertRecord(e *Env, surface manifest.Surface, out *agentcfg.S
 		err = os.Chmod(path, t.SidecarFileMode())
 	}
 	if err != nil {
-		e.warn("warning: could not write the config-list record for " + surface.Agent + "/" +
-			surface.Name + ": " + err.Error())
+		e.warn(listRecordWarning(surface.Agent, surface.Name, err.Error()))
 	}
 }

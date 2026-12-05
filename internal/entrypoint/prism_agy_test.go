@@ -221,7 +221,7 @@ func TestConfigureAgyMCPRefusesUnprovenLongFiniteRedirect(t *testing.T) {
 	}
 
 	err := ConfigurePackByName(e, "agy")
-	if err == nil || !strings.Contains(err.Error(), "cannot prove") {
+	if err == nil || !strings.Contains(err.Error(), "cannot tell") {
 		t.Fatalf("ConfigureAgyPrism error = %v, want an explicit refusal for an unproven chain", err)
 	}
 	if fi, err := os.Lstat(declared); err != nil || fi.Mode()&os.ModeSymlink == 0 {
@@ -248,7 +248,7 @@ func TestConfigureAgyMCPRefusesLoopOutsideJailHome(t *testing.T) {
 	}
 
 	err := ConfigurePackByName(e, "agy")
-	if err == nil || !strings.Contains(err.Error(), "left untouched") {
+	if err == nil || !strings.Contains(err.Error(), "left it alone") {
 		t.Fatalf("ConfigureAgyPrism error = %v, want an explicit outside-home refusal", err)
 	}
 	if fi, err := os.Lstat(outside); err != nil || fi.Mode()&os.ModeSymlink == 0 {

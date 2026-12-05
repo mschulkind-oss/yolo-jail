@@ -30,7 +30,7 @@ func TestLimitationsDoNotDenyTheBrokers(t *testing.T) {
 	if strings.Contains(out, "Only without") {
 		t.Errorf("the Limitations section still says only jail-local credentials authenticate:\n%s", out)
 	}
-	if !strings.Contains(out, "runs through the host's own credentials") {
+	if !strings.Contains(out, "yolo's brokers") {
 		t.Errorf("the Limitations section does not name the broker case:\n%s", out)
 	}
 }

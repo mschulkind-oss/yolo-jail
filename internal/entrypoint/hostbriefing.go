@@ -957,11 +957,11 @@ func legacyFromDeclaration(localPackDir string) string {
 			path.Clean(c.From) != LegacyLocalPackBriefingRel {
 			continue
 		}
-		return fmt.Sprintf("%s contributes[%d] names %q as its briefing `from`, and a root "+
-			"AGENTS.md is no longer read as pack prose — so the moved file would be named by no "+
-			"declaration and reach EVERY agent, not the audience that contribution routes it to. "+
-			"Change that `from` to %q in %s, then re-run `yolo host apply` to move the file",
-			manifest, i, c.From, LocalPackBriefingRel, manifest)
+		return fmt.Sprintf("%s: its briefing entry %d reads from %q. yolo no longer reads a "+
+			"top-level AGENTS.md in a pack, so moving the file now would send it to every agent "+
+			"instead of the ones that entry names. Change that `from` to %q, then run "+
+			"`yolo host apply` again.",
+			manifest, i+1, c.From, LocalPackBriefingRel)
 	}
 	return ""
 }
@@ -987,11 +987,11 @@ func legacyFromTOMLDeclaration(localPackDir string) string {
 		if agent != "" || from == "" || path.Clean(from) != LegacyLocalPackBriefingRel {
 			continue
 		}
-		return fmt.Sprintf("%s briefing[%d] names %q as its briefing `from`, and a root "+
-			"AGENTS.md is no longer read as pack prose — so the moved file would be named by no "+
-			"declaration and reach EVERY agent, not the audience that contribution routes it to. "+
-			"Change that `from` to %q in %s, then re-run `yolo host apply` to move the file",
-			manifest, i, from, LocalPackBriefingRel, manifest)
+		return fmt.Sprintf("%s: its briefing entry %d reads from %q. yolo no longer reads a "+
+			"top-level AGENTS.md in a pack, so moving the file now would send it to every agent "+
+			"instead of the ones that entry names. Change that `from` to %q, then run "+
+			"`yolo host apply` again.",
+			manifest, i+1, from, LocalPackBriefingRel)
 	}
 	return ""
 }
@@ -1000,9 +1000,9 @@ func legacyFromTOMLDeclaration(localPackDir string) string {
 // rules on: refuse, naming both files, rather than choosing one.
 func moveTargetTaken(legacy, target string) (*HostRenderResult, error) {
 	return moveRefused(legacy, target, fmt.Sprintf(
-		"both %s and %s exist, and yolo will not choose between them. Merge what you want to "+
-			"keep into %s and delete %s — a root AGENTS.md is no longer read as pack prose",
-		legacy, target, target, legacy))
+		"Both %s and %s exist, and yolo does not choose between them. yolo no longer reads the first one. "+
+			"Copy what you want to keep into the second, delete the first, then run yolo host apply again.",
+		legacy, target))
 }
 
 func moveRefused(legacy, target, why string) (*HostRenderResult, error) {
@@ -1115,7 +1115,7 @@ func hostBriefingSurfaceID(d HostBriefingDestination) string {
 func PruneHostBriefings(candidates []*packload.Pack, active map[string]bool, homeDir string,
 	req HostBriefingRequest, observe bool) ([]HostRenderResult, error) {
 	if active == nil {
-		return nil, fmt.Errorf("host briefing prune: refusing to prune with an unknown active pack set")
+		return nil, fmt.Errorf("yolo host apply: yolo could not tell which packs are in use, so it removed no old briefing files. Run yolo host apply again. If this repeats, report it with this message: " + IssuesURL)
 	}
 	if !req.PackSetComplete {
 		// A pack the config still names but that did not resolve this run contributes nothing to

@@ -41,7 +41,7 @@ func TestADarwinLayoutRefusalStopsTheBoot(t *testing.T) {
 		t.Fatal("a failed layout must refuse the bootstrap")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "1 boot step(s) failed") || strings.Contains(msg, "a second failure") {
+	if !strings.Contains(msg, "1 start-up step failed") || strings.Contains(msg, "a second failure") {
 		t.Errorf("the refusal must list the layout failure alone:\n%s", msg)
 	}
 	lines := strings.Split(msg, "\n")

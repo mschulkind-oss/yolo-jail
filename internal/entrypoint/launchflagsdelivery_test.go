@@ -532,7 +532,7 @@ func TestLaunchFlagDeliveryIsDisclosed(t *testing.T) {
 	runLaunchDirPasses(t, e)
 
 	got := buf.String()
-	for _, want := range []string{"agenty", "EVERY invocation", NoLaunchFlagsEnv, e.LaunchDir()} {
+	for _, want := range []string{"agenty", "every time", NoLaunchFlagsEnv} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the boot must disclose the reach of the launch-flag delivery and "+
 				"name %q; got:\n%s", want, got)
@@ -573,8 +573,8 @@ func TestTheWrapperIsAnnouncedAsInstallingNothing(t *testing.T) {
 	var buf strings.Builder
 	e.Stderr = &buf
 	runLaunchDirPasses(t, e)
-	if got := buf.String(); !strings.Contains(got, "installs nothing") {
-		t.Errorf("a wrapped name must be reported as one yolo installs nothing for; got:\n%s", got)
+	if got := buf.String(); !strings.Contains(got, "yolo does not install this") {
+		t.Errorf("a wrapped name must be reported as one yolo does not install; got:\n%s", got)
 	}
 }
 

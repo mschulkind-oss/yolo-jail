@@ -83,8 +83,8 @@ func patchedTrees(e *Env) map[string]TreeDelivery {
 	}
 	var d map[string]TreeDelivery
 	if err := json.Unmarshal([]byte(raw), &d); err != nil {
-		e.warnOnce(fmt.Sprintf("yolo-entrypoint: %s is not a patched-extension delivery this build reads (%v) — "+
-			"no launcher is stopped for one", PatchedTreesEnv, err))
+		e.warnOnce(fmt.Sprintf("Warning: %s is not a patched-extension delivery this yolo can read (%v), "+
+			"so no launcher is stopped for one.", PatchedTreesEnv, err))
 		return nil
 	}
 	return d

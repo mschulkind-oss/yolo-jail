@@ -513,9 +513,9 @@ func briefingAlerts(in BriefingInput, v briefingView) []string {
 		lines = append(lines,
 			"## ⚠ Provisioning failed",
 			"",
-			"The last boot's provisioning failed — project tools may be missing.",
-			"Read `"+v.workspace+"/.yolo/logs/startup.log` and self-serve (e.g. run",
-			"`mise install` in "+v.workspace+", then re-run the step that failed).",
+			"Setting up this jail's tools failed at the last start, so some project tools may be missing.",
+			"Read `"+v.workspace+"/.yolo/logs/startup.log` to see what failed.",
+			"Then fix it yourself: for example, run `mise install` in "+v.workspace+" and run the failed step again.",
 			"",
 		)
 	}

@@ -71,7 +71,7 @@ func TestWorkspaceLayerRefusesTheSkillThatWouldCrossTheByteCap(t *testing.T) {
 	}
 	refused := refusedPaths(rep)
 	why := refused[".agents/skills/d"]
-	if !strings.Contains(why, "cap") || !strings.Contains(why, "adds at least") {
+	if !strings.Contains(why, "too big to copy") || !strings.Contains(why, "add at least") {
 		t.Fatalf("the skill crossing the byte cap should be refused by name, with the cap and what "+
 			"it adds: %+v", rep.Refused)
 	}
@@ -116,7 +116,7 @@ func TestWorkspaceLayerRefusesTheSkillThatWouldCrossTheEntryCap(t *testing.T) {
 		}
 	}
 	why := refusedPaths(rep)[".agents/skills/d"]
-	if !strings.Contains(why, "40 files and directories") || !strings.Contains(why, "adds at least") {
+	if !strings.Contains(why, "40 files and folders") || !strings.Contains(why, "add at least") {
 		t.Fatalf("the skill crossing the entry cap should be refused by name, with the cap and "+
 			"what it adds: %+v", rep.Refused)
 	}
@@ -169,7 +169,7 @@ func TestWorkspaceLayerEnforcesTheShippedCaps(t *testing.T) {
 		if got["d"] {
 			t.Error("the skill past the entry cap must not be delivered")
 		}
-		if why := refusedPaths(rep)[".agents/skills/d"]; !strings.Contains(why, "4096 files and directories") {
+		if why := refusedPaths(rep)[".agents/skills/d"]; !strings.Contains(why, "4096 files and folders") {
 			t.Errorf("the refusal should name the 4096-entry cap: %+v", rep.Refused)
 		}
 	})

@@ -92,8 +92,9 @@ type mcpSkip struct {
 }
 
 func (s mcpSkip) notice() string {
-	return "notice: MCP server '" + s.name + "' skipped — required env not set: " +
-		strings.Join(s.missing, ", ")
+	return "Warning: yolo left out the MCP server '" + s.name + "', because " +
+		strings.Join(s.missing, ", ") + " is not set. Put the variable in a dotenv file, " +
+		"add it with `yolo config add env.files <file> --user`, and launch again."
 }
 
 // mcpServersWith is LoadMCPServers with the requires_env gate asking lookup rather than the
@@ -214,9 +215,8 @@ func loadMCPTables(e *Env) mcpTables {
 			e.warn(s.notice())
 			continue
 		}
-		e.warn("notice: MCP server '" + s.name + "' configured only for " +
-			strings.Join(got, ", ") + " — its required env (" + strings.Join(s.missing, ", ") +
-			") reaches only the agent that selected its provider")
+		e.warn("Note: only " + strings.Join(got, ", ") + " gets the MCP server '" + s.name +
+			"', because only its provider sets " + strings.Join(s.missing, ", ") + ".")
 	}
 	return t
 }

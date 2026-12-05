@@ -112,7 +112,7 @@ func TestUnsetEndpointNamesHowToEnableIt(t *testing.T) {
 	if rc := run([]string{"show"}, &out, &errOut); rc != 1 {
 		t.Fatalf("rc = %d", rc)
 	}
-	for _, want := range []string{"macOS log bridge is not running in this jail", endpointEnv,
+	for _, want := range []string{"reading the Mac's log is not turned on in this jail",
 		"yolo pack add macos-log", "yolo request macos-log read", "yolo config apply"} {
 		if !strings.Contains(errOut.String(), want) {
 			t.Errorf("the off message does not name %q:\n%s", want, errOut.String())
@@ -162,7 +162,7 @@ func TestTheDaemonsGrantRefusalPassesThrough(t *testing.T) {
 func TestAMissingEndpointFileSaysRelaunch(t *testing.T) {
 	t.Setenv(endpointEnv, filepath.Join(shortSocketDir(t), "macos-log.endpoint"))
 	var out, errOut bytes.Buffer
-	if rc := run(nil, &out, &errOut); rc != 1 || !strings.Contains(errOut.String(), "relaunch the jail") {
+	if rc := run(nil, &out, &errOut); rc != 1 || !strings.Contains(errOut.String(), "Restart the jail") {
 		t.Errorf("rc %d stderr %q", rc, errOut.String())
 	}
 }

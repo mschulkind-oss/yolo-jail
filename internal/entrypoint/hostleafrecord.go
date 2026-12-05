@@ -73,18 +73,15 @@ func writeHostLeafRecord(e *Env, agent, name string, record map[string]any) {
 	}
 	data, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
-		e.warn("warning: could not encode the computed-leaf record for " + agent + "/" + name +
-			": " + err.Error())
+		e.warn(leafRecordWarning(agent, name, err.Error()))
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		e.warn("warning: could not create the directory for the computed-leaf record of " +
-			agent + "/" + name + ": " + err.Error())
+		e.warn(leafRecordWarning(agent, name, err.Error()))
 		return
 	}
 	if err := writeSidecar(e.renderTarget(), path, string(data)+"\n"); err != nil {
-		e.warn("warning: could not write the computed-leaf record for " + agent + "/" + name +
-			": " + err.Error())
+		e.warn(leafRecordWarning(agent, name, err.Error()))
 	}
 }
 

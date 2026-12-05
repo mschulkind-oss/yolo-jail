@@ -32,11 +32,11 @@ func noteServiceCallerAuth(e *Env) {
 		service := strings.ToLower(strings.ReplaceAll(slug, "_", "-"))
 		if svcendpoint.IsToken(e.Vars[k]) {
 			e.note("yolo: " + service + " requires caller auth: every request must carry this launch's " +
-				"token ($" + k + ", per launch), and is refused 401 without it (wire-bridge.md WB-D18)")
+				"token ($" + k + ", per launch), and is refused 401 without it")
 			continue
 		}
 		e.note("yolo: " + service + " was handed a malformed caller token ($" + k + "), so it will " +
-			"serve nothing (wire-bridge.md WB-D18)")
+			"serve nothing")
 	}
 }
 

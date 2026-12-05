@@ -331,7 +331,7 @@ func TestJailConfigListOrphanAndUnrenderedAreInertAndNamed(t *testing.T) {
 	}
 	e2, errw2 := overlayRenderEnv(t)
 	bootJail(t, e2, listOwnerPack(t, "unrendered", nil), personalPack(t))
-	if !strings.Contains(errw2.String(), "declared `unrendered`") {
+	if !strings.Contains(errw2.String(), "pack personal adds entries to pi/settings") {
 		t.Errorf("unrendered target not reported:\n%s", errw2.String())
 	}
 }
@@ -791,7 +791,7 @@ func TestHostConfigListUnrenderedTargetIsASkippedRow(t *testing.T) {
 		rows = append(rows, r.Surface+": "+r.Action)
 	}
 	joined := strings.Join(rows, "\n")
-	if !strings.Contains(joined, "unrendered") || !strings.Contains(joined, "config-list") {
+	if !strings.Contains(joined, "skipped") || !strings.Contains(joined, "does not manage") {
 		t.Fatalf("no skipped row for the unrendered config-list target:\n%s", joined)
 	}
 	if _, err := os.Stat(filepath.Join(home, listSettings)); !os.IsNotExist(err) {

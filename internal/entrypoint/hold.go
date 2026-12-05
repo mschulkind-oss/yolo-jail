@@ -105,9 +105,8 @@ var holdPollInterval = 500 * time.Millisecond
 // (reachability.go). It is printed ONLY on a boot that already refused, never on a
 // healthy one, and never when the user has already set it — telling someone to set a
 // variable they set is the noise [OQ-RO3]'s readable launch stream is protecting.
-const holdOffer = "\nyolo-entrypoint: this container is about to be removed WITH the failed state " +
-	"inside it (--rm).\n  Re-run with " + paths.HoldOnRefusalEnv + "=1 to hold it open " +
-	"instead and `exec` in to look around.\n"
+const holdOffer = "\nyolo-entrypoint: yolo removes this container now, along with what failed inside it.\n" +
+	"  To keep it running so you can look inside, launch again with " + paths.HoldOnRefusalEnv + "=1.\n"
 
 // beginHold prints the hold notice and returns the WAIT.
 //

@@ -361,7 +361,7 @@ func privateClientLauncher(b PrivateClientBinding) string {
 func privateClientBindings(e *Env) (map[string]PrivateClientBinding, error) {
 	bindings, err := ParsePrivateClients(e.Getenv(PrivateHTTPClientsEnv))
 	if err != nil {
-		return nil, fmt.Errorf("yolo-entrypoint: %s: %w — stop the jail and rerun yolo to reprepare its private clients", PrivateHTTPClientsEnv, err)
+		return nil, fmt.Errorf("%s is not something this yolo can read (%w). Stop the jail and run yolo again, so yolo prepares these programs again.", PrivateHTTPClientsEnv, err)
 	}
 	out := make(map[string]PrivateClientBinding, len(bindings))
 	for _, b := range bindings {
@@ -389,7 +389,7 @@ func privateLaunchersWritten(launcherDir, privateDir string, bound map[string]Pr
 		return nil
 	}
 	slices.Sort(missing)
-	return fmt.Errorf("yolo-entrypoint: private HTTP client %s is bound for this jail, but no selected pack's program wrote its private launcher, so it would run an ordinary copy; stop the jail and rerun yolo to reprepare its private clients (drop the client's env contribution naming the front if its pack no longer declares the program)", strings.Join(missing, ", "))
+	return fmt.Errorf("The private HTTP client %s is set up for this jail, but no program of a pack you selected wrote its launcher, so it would run an ordinary copy. Stop the jail and run yolo again, so yolo prepares these programs again.", strings.Join(missing, ", "))
 }
 
 // privateClientPathShell is the shell text a bound session runs after mise's activation, or "" in

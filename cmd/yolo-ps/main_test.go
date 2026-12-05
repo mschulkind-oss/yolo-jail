@@ -220,7 +220,7 @@ func TestYoloPsWithNoEndpointNamesTheRequest(t *testing.T) {
 	for _, want := range []string{
 		"yolo request host-processes view <process names>",
 		"yolo pack add host-processes",
-		"restarts the jail",
+		"Restart the jail",
 	} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr does not name %q:\n%s", want, stderr)

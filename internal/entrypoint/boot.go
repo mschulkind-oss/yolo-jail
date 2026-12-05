@@ -354,9 +354,9 @@ func hydrateEnvFromSessionEnvFile(e *Env) {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		e.warn("warning: could not read the session env file " + path + " (" + err.Error() +
-			"), so an MCP server gated by requires_env on a variable from `env.files` or `env.set` is left out " +
-			"of the agent configs this launch. Relaunch to rewrite the file.")
+		e.warn("Warning: yolo could not read " + path + " (" + err.Error() +
+			"). Any MCP server that needs a variable from your env files is left out this time. " +
+			"Launch again to rewrite the file.")
 		return
 	}
 	for _, line := range splitLines(string(data)) {
@@ -945,13 +945,20 @@ func genFailuresError(e *Env) error {
 		sections = append(sections, serviceRefusalsSection(svcs, len(fails) == 0))
 	}
 	if len(fails) > 0 {
-		sections = append(sections, fmt.Sprintf("%d boot step(s) failed:\n  - %s",
-			len(fails), strings.Join(fails, "\n  - ")))
+		head := "1 start-up step failed:"
+		if len(fails) > 1 {
+			head = fmt.Sprintf("%d start-up steps failed:", len(fails))
+		}
+		sections = append(sections, head+"\n  - "+strings.Join(fails, "\n  - "))
 	}
-	msg := "refusing to start the jail: " + strings.Join(sections, "\nand ")
+	msg := "yolo did not start the jail, because " + strings.Join(sections, "\nand ")
 	stopped := ""
 	if e.bootStopped != "" {
 		stopped = "\n" + e.bootStopped
+	}
+	if len(fails) > 0 {
+		msg += "\nFix what each error names, then launch again. To look inside the failed jail first, launch with " +
+			paths.HoldOnRefusalEnv + "=1."
 	}
 	return fmt.Errorf("%s%s%s", msg, aclHint(e, fails), stopped)
 }
@@ -959,9 +966,9 @@ func genFailuresError(e *Env) error {
 // serviceRefusalsSection is genFailuresError's service heading and its list. alone says
 // no config generator failed, which is half of whether the hatch line is offered.
 func serviceRefusalsSection(svcs []serviceRefusal, alone bool) string {
-	head := "it cannot use a service it needs:"
+	head := "the jail cannot use a service it needs:"
 	if len(svcs) > 1 {
-		head = "it cannot use services it needs:"
+		head = "the jail cannot use services it needs:"
 	}
 	var b strings.Builder
 	b.WriteString(head)
@@ -1041,7 +1048,11 @@ func genStep(e *Env, label string, fn func() error) {
 // contribution it was (bootrefusal.go): a pack's surface, its hook.
 func genStepAbout(e *Env, label string, about genAbout, fn func() error) {
 	if err := fn(); err != nil {
-		e.warn("Error: " + label + ": " + err.Error())
+		if doing := stepDoing(label, about); doing != "" {
+			e.warn("Error: yolo failed while " + doing + ": " + err.Error())
+		} else {
+			e.warn("Error: " + label + ": " + err.Error())
+		}
 		e.genStepFailure(label, about, err)
 	}
 }

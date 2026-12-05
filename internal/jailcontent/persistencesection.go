@@ -286,9 +286,9 @@ func durableLead(d *DurableDir, workspace, hostWorkspace string) []string {
 			reason = "yolo could not make it"
 		}
 		return []string{
-			"**No durable directory this launch**: " + reason + ". Tell the user. Until it is " +
-				"fixed, put nothing that must survive a restart under `/tmp`, and nothing in `" +
-				workspace + "` without asking: it is the user's project.",
+			"**No durable folder this launch**: " + reason + ". Tell the user. Once they fix that on the host, " +
+				"the next launch makes the folder. Until then, put nothing that must survive a restart under `/tmp`. " +
+				"Put nothing in `" + workspace + "` without asking, because it is the user's project.",
 			"",
 		}
 	}

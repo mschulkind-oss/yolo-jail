@@ -133,7 +133,7 @@ func TestGenerateGraphicsDriversStoreModeNeverFallsBackToBaked(t *testing.T) {
 	paths := graphicsTestPaths(tmp)
 	e := NewEnv(map[string]string{GraphicsGPUEnabledEnv: "1", StoreProfilesEnv: filepath.Join(tmp, "missing-profile")})
 	err := generateGraphicsDriversIn(e, paths, baked)
-	if err == nil || !strings.Contains(err.Error(), "store-delivered packages") {
+	if err == nil || !strings.Contains(err.Error(), "graphics driver list") {
 		t.Fatalf("missing store manifest error = %v, want profile rebuild guidance", err)
 	}
 	if _, err := os.Lstat(paths.Root64); !errors.Is(err, os.ErrNotExist) {
@@ -301,7 +301,7 @@ func TestGraphicsDriverOperationalFailuresNamePathCauseAndRepair(t *testing.T) {
 }
 
 func graphicsErrorHasRemedy(message string) bool {
-	return strings.Contains(message, "writable") && strings.Contains(message, "relaunch")
+	return strings.Contains(message, "yolo stop") && strings.Contains(message, "restart the jail") || strings.Contains(message, "Restart the jail")
 }
 
 func TestGenerateGraphicsDriversRejectsMalformedAndUnmaterializedMetadata(t *testing.T) {
@@ -317,7 +317,7 @@ func TestGenerateGraphicsDriversRejectsMalformedAndUnmaterializedMetadata(t *tes
 			t.Fatal(err)
 		}
 		err := generateGraphicsDriversIn(NewEnv(map[string]string{GraphicsGPUEnabledEnv: "1"}), paths, baked)
-		if err == nil || !strings.Contains(err.Error(), "graphics driver metadata") {
+		if err == nil || !strings.Contains(err.Error(), "graphics driver list") {
 			t.Fatalf("invalid manifest error = %v, want actionable graphics metadata error", err)
 		}
 	}

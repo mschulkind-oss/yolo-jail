@@ -101,8 +101,7 @@ func TestADurableDirThatCouldNotBeMadeIsSaidAndNotOffered(t *testing.T) {
 	out := reachable(BriefingInput{Workspace: "/w", Mechanism: "podman", Persistence: podmanShapedMap(),
 		Durable: &DurableDir{Unavailable: "`.yolo` is a symbolic link"}})
 	sec := persistenceSectionOf(t, out)
-	if !strings.Contains(sec, "**No durable directory this launch**: `.yolo` is a symbolic link. Tell the user. "+
-		"Until it is fixed, put nothing that must survive a restart under `/tmp`") {
+	if !strings.Contains(sec, "**No durable folder this launch**: `.yolo` is a symbolic link. Tell the user.") {
 		t.Errorf("the section does not say the durable dir is unavailable, and why:\n%s", sec)
 	}
 	for _, gone := range []string{"$YOLO_DURABLE_DIR", "git worktree add", "/workspace/.yolo/durable"} {

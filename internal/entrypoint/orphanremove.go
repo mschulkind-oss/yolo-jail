@@ -49,7 +49,7 @@ const orphanAutopruneEnv = OrphanAutopruneEnv
 // autoprunePrefix heads the act's boot lines. It is deliberately NOT catalogPrefix: a line
 // that says bytes were DELETED must not be skimmable as one of the informational lines
 // above it.
-const autoprunePrefix = "boot autoprune: "
+const autoprunePrefix = "Note: yolo is "
 
 // OrphanRemoval is one planned removal: the orphan, every path unlinking it takes, and the
 // bytes that reclaims. Err is filled by ApplyOrphanRemovals and is nil in a plan.
@@ -157,15 +157,15 @@ func autopruneOrphans(e *Env, orphans []Orphan) {
 		return
 	}
 	plan := PlanOrphanRemovals(e, prunable)
-	e.warn(autoprunePrefix + "programs.autoprune is ON — removing " +
-		countWord(len(plan), "orphan") + " (" + RenderSize(planBytes(plan)) + ")")
+	e.warn(autoprunePrefix + "removing " +
+		countWord(len(plan), "orphan") + " (" + RenderSize(planBytes(plan)) + ") because programs.autoprune is on.")
 	for _, r := range plan {
 		e.warn(autoprunePrefix + "removing " + r.Orphan.Display + " (" +
 			RenderSize(r.Bytes) + "): " + strings.Join(r.Paths, " "))
 	}
 	for _, r := range applyOrphanRemovals(e.orphanFiles(), plan) {
 		if r.Err != nil {
-			e.warn(autoprunePrefix + "could not remove " + r.Orphan.Display + ": " +
+			e.warn("Warning: yolo could not remove " + r.Orphan.Display + ": " +
 				r.Err.Error())
 		}
 	}

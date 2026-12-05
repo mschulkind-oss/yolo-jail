@@ -56,6 +56,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
 // HostRevertedKey is one key a revert removed, or would remove.
@@ -272,18 +273,18 @@ func withdrawHostSurface(e *Env, s manifest.Surface, observe bool, out *HostReve
 	// empty declared default stays (keptWhyShape): the file left behind has to be one
 	// its agent still reads.
 	if rerr := os.Remove(recPath); rerr != nil && !os.IsNotExist(rerr) {
-		return fmt.Errorf("%s: removing the provenance record %s: %w", id, recPath, rerr)
+		return fmt.Errorf("%s: yolo removed its settings from %s, but could not delete its record file %s (%w). Delete it yourself: rm %s", id, path, recPath, rerr, shquote.Quote(recPath))
 	}
 	if listRec != "" {
 		if rerr := os.Remove(listRec); rerr != nil && !os.IsNotExist(rerr) {
-			return fmt.Errorf("%s: removing the config-list record %s: %w", id, listRec, rerr)
+			return fmt.Errorf("%s: yolo removed its settings from %s, but could not delete its record file %s (%w). Delete it yourself: rm %s", id, path, listRec, rerr, shquote.Quote(listRec))
 		}
 	}
 	// The computed-leaf record ends with the relationship too (HC-D25): the leaves it names were
 	// removed above, or are the user's now.
 	if leafRec := e.renderTarget().LeafRecordPath(s.Agent, s.Name); leafRec != "" {
 		if rerr := os.Remove(leafRec); rerr != nil && !os.IsNotExist(rerr) {
-			return fmt.Errorf("%s: removing the computed-leaf record %s: %w", id, leafRec, rerr)
+			return fmt.Errorf("%s: yolo removed its settings from %s, but could not delete its record file %s (%w). Delete it yourself: rm %s", id, path, leafRec, rerr, shquote.Quote(leafRec))
 		}
 	}
 	// AND THE CAPTURE STORE'S FILES FOR THE SURFACE (CO-D13), with the selection record the
@@ -293,7 +294,7 @@ func withdrawHostSurface(e *Env, s manifest.Surface, observe bool, out *HostReve
 	// as `"theme": null` — and "a later owned apply is a FIRST apply again" was false.
 	for _, f := range forget {
 		if rerr := os.Remove(f); rerr != nil && !os.IsNotExist(rerr) {
-			return fmt.Errorf("%s: removing %s: %w", id, f, rerr)
+			return fmt.Errorf("%s: yolo removed its settings from %s, but could not delete its record file %s (%w). Delete it yourself: rm %s. If it stays, a later yolo host apply treats the removed settings as ones you deleted.", id, path, f, rerr, shquote.Quote(f))
 		}
 	}
 	return nil

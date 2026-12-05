@@ -105,9 +105,8 @@ func (c *surfaceContribs) providerKeyLeaves() []agentcfg.OwnedLeaf {
 // credential-shaped (capturelog.go's rule), so a captured token never reaches the boot log.
 func noteProviderKeyDrops(e *Env, surface manifest.Surface, drops []agentcfg.OwnedDrop) {
 	for _, d := range drops {
-		e.warn(fmt.Sprintf("%s: dropped the captured in-jail edit %s = %s from %s: %s's provider "+
-			"selection decides that key, so no captured edit may set it (it is absent unless the "+
-			"selected provider sets it). `yolo config diff %s` shows the captured edits that remain; "+
+		e.warn(fmt.Sprintf("%s: yolo did not keep your earlier change %s = %s in %s, because %s's "+
+			"provider decides that key. `yolo config diff %s` shows the changes yolo kept. "+
 			"`yolo config reset %s` discards them all.", surface.Agent+"/"+surface.Name,
 			pointerLabel(d.Pointer), logValue(pointerLabel(d.Pointer), d.Value), surface.Path,
 			surface.Agent, surface.Agent, surface.Agent))
@@ -125,10 +124,9 @@ func noteHostProviderKeyDrops(e *Env, surface manifest.Surface, drops []agentcfg
 		if v, ok := lookupPointer(computed, d.Pointer); ok && fmt.Sprint(v) == fmt.Sprint(d.Value) {
 			continue
 		}
-		e.warn(fmt.Sprintf("%s: your host %s sets %s = %s, and in a jail %s's provider selection "+
-			"decides that key, so this jail's copy leaves it out (it is absent unless the selected "+
-			"provider sets it). Your host file is unchanged; to use it here, choose a provider that "+
-			"sets it with `yolo active-provider %s <provider>` on the host.", surface.Agent+"/"+surface.Name,
+		e.warn(fmt.Sprintf("%s: your host %s sets %s = %s. In the jail, %s's provider decides that "+
+			"key, so the jail's copy leaves it out. Your host file is unchanged. To set it in the "+
+			"jail, pick a provider that sets it: yolo active-provider %s <provider>", surface.Agent+"/"+surface.Name,
 			surface.Path, pointerLabel(d.Pointer), logValue(pointerLabel(d.Pointer), d.Value),
 			surface.Agent, surface.Agent))
 	}

@@ -62,7 +62,7 @@ import (
 // catalogPrefix heads every line so the lines read as one report rather than as unrelated
 // warnings. The wording states the finding and not a recommendation: nothing removes these,
 // by ruling.
-const catalogPrefix = "boot catalog: "
+const catalogPrefix = "Note: "
 
 // OrphanClass names WHICH of the three finders produced an orphan, and with it the
 // mechanism that would have to remove it: an npm package is a directory under the global
@@ -206,10 +206,10 @@ func reportOrphans(e *Env, orphans []Orphan) {
 // (OQ-PD4) — and it names the two verbs that act, so a reader who wants the list is one
 // command away rather than one file away.
 func catalogSummary(n int) string {
-	return fmt.Sprintf("%s%d installed %s %s declared by no selected pack — "+
-		"boot.log names them (`yolo programs ls` for sizes; `programs.autoprune` "+
-		"removes them)", catalogPrefix, n,
-		catalogPlural(n, "program", "programs"), catalogPlural(n, "is", "are"))
+	return fmt.Sprintf("Note: %d installed %s %s to no pack you use. `yolo programs ls` "+
+		"lists them with their sizes. To remove such programs at every start, run "+
+		"`yolo config set programs.autoprune true --user`.",
+		n, catalogPlural(n, "program", "programs"), catalogPlural(n, "belongs", "belong"))
 }
 
 // catalogPlural picks a word for n. Local to this file: the entrypoint is the boot's
@@ -560,9 +560,9 @@ func catalogConfinedOrphans(e *Env) {
 		return
 	}
 	if autopruneEnabled(e) && len(orphans) > 0 {
-		e.warn(autoprunePrefix + "programs.autoprune is ON, and this boot removes nothing: a " +
-			"symbolic link sits on the way to a directory it reads (above). Remove the link and " +
-			"relaunch, or remove the orphans with `yolo programs remove` inside a session")
+		e.warn("Warning: yolo removed no unused programs this time, because a symbolic link is " +
+			"in the way (named above). Remove the link and launch again, or run " +
+			"`yolo programs remove` inside the jail.")
 	}
 }
 

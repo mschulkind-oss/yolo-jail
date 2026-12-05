@@ -334,9 +334,11 @@ func darwinWorkspaceHomeProblem(e *Env) error {
 	if len(missing) == 0 {
 		return nil
 	}
-	return fmt.Errorf("the per-workspace home %s cannot be laid: the launch named no %s. "+
-		"Only a macos-user launch sets these; run `yolo` in the workspace again, and if it "+
-		"repeats, report it with this line", e.Home, strings.Join(missing, " or "))
+	_ = missing
+	return fmt.Errorf("yolo cannot set up this workspace's home folder (%s), because this "+
+		"start-up did not come from yolo's macOS launch (the launch did not pass %s). Run yolo in "+
+		"the workspace again. If this repeats, report it with this message: %s",
+		e.Home, strings.Join(missing, " or "), IssuesURL)
 }
 
 // darwinHomeIsSidecar reports whether this bootstrap's HOME is the workspace sidecar itself, the
@@ -457,10 +459,9 @@ func (l DarwinHomeLayout) Apply() error {
 func occupiedWorkspaceHomeError(inHome []string, targets map[string]string, hostFiles []string) error {
 	var b strings.Builder
 	n := len(inHome) + len(hostFiles)
-	fmt.Fprintf(&b, "the per-workspace home layout cannot be laid: %d %s real, where a "+
-		"symlink belongs.\n", n, plural(n, "path is", "paths are"))
-	b.WriteString("There is no migration (macos-user-home-tiers.md OQ-HT2) — nothing here " +
-		"is copied, renamed or deleted for you.\n")
+	fmt.Fprintf(&b, "yolo cannot set up this workspace's home folder: %d %s real files or folders "+
+		"where yolo needs to put a link.\n", n, plural(n, "path is", "paths are"))
+	b.WriteString("yolo does not move these for you.\n")
 	remove := func(p string) {
 		rm := "sudo rm"
 		if fi, err := os.Lstat(p); err == nil && fi.IsDir() {
@@ -491,6 +492,7 @@ func occupiedWorkspaceHomeError(inHome []string, targets map[string]string, host
 			remove(p)
 		}
 	}
+	b.WriteString("Then run yolo again.\n")
 	return fmt.Errorf("%s", strings.TrimRight(b.String(), "\n"))
 }
 
@@ -509,10 +511,9 @@ func occupiedWorkspaceHomeError(inHome []string, targets map[string]string, host
 func occupiedLayoutError(home string, inHome []string, inSidecar []DarwinHomeLink, hostFiles ...string) error {
 	var b strings.Builder
 	n := len(inHome) + len(inSidecar) + len(hostFiles)
-	fmt.Fprintf(&b, "the per-workspace home layout cannot be laid: %d %s real, where the "+
-		"workspace tier's symlink belongs.\n", n, plural(n, "path is", "paths are"))
-	b.WriteString("There is no migration (macos-user-home-tiers.md OQ-HT2) — nothing here " +
-		"is copied, renamed or deleted for you.\n")
+	fmt.Fprintf(&b, "yolo cannot set up this workspace's home folder: %d %s a real file or folder "+
+		"where yolo needs to put a link.\n", n, plural(n, "path is", "paths are"))
+	b.WriteString("yolo does not move these for you.\n")
 	if len(inHome) > 0 {
 		b.WriteString("\nIn the SANDBOX ACCOUNT HOME, which predates this layout:\n")
 		for _, p := range inHome {
@@ -522,15 +523,14 @@ func occupiedLayoutError(home string, inHome []string, inSidecar []DarwinHomeLin
 			shquote.Quote(home))
 	}
 	if len(inSidecar) > 0 {
-		b.WriteString("\nIn the WORKSPACE SIDECAR — and `sudo rm -rf " + shquote.Quote(home) +
-			"` does NOT touch these, so resetting the account would lose your credentials " +
-			"and leave the launch refusing:\n")
+		b.WriteString("\nIn this workspace's own folder (resetting the sandbox account with `sudo rm -rf " +
+			shquote.Quote(home) + "` does not remove these):\n")
 		for _, ln := range inSidecar {
 			fmt.Fprintf(&b, "  %s (mirrors %s)\n", ln.Path, ln.Target)
 		}
-		b.WriteString("Each is a real directory where a mirror of a machine-scope directory " +
-			"belongs — a copy stranded by a container-era launch, whose live original is the " +
-			"path in parentheses. Remove the WORKSPACE copy:\n")
+		b.WriteString("Each is an old copy of a folder that every workspace on this Mac now shares. " +
+			"The shared folder is the path in parentheses, and it is the one in use. Remove the " +
+			"old copy:\n")
 		for _, ln := range inSidecar {
 			fmt.Fprintf(&b, "  sudo rm -rf %s\n", shquote.Quote(ln.Path))
 		}
@@ -553,6 +553,7 @@ func occupiedLayoutError(home string, inHome []string, inSidecar []DarwinHomeLin
 			fmt.Fprintf(&b, "  %s %s\n", rm, shquote.Quote(p))
 		}
 	}
+	b.WriteString("Then run yolo again.\n")
 	return fmt.Errorf("%s", strings.TrimRight(b.String(), "\n"))
 }
 
@@ -716,8 +717,9 @@ func (l DarwinHomeLayout) homeFileThroughLayout(rel string) (string, error) {
 		}
 		under, err := filepath.Rel(l.Home, target)
 		if err != nil || under == ".." || strings.HasPrefix(under, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("~/%s was not written: a link yolo lays on its way points at %s, "+
-				"outside the account home %s, which no link of yolo's does", rel, target, l.Home)
+			return fmt.Errorf("yolo did not write ~/%s: one of yolo's own links on the way points at "+
+				"%s, outside the sandbox home %s. This is a yolo bug. Report it with this message: %s",
+				rel, target, l.Home, IssuesURL)
 		}
 		cur, parts = l.Home, rest
 		if under != "." {
@@ -740,9 +742,9 @@ func (l DarwinHomeLayout) homeFileThroughLayout(rel string) (string, error) {
 			}
 			got, rerr := os.Readlink(next)
 			if err != nil || rerr != nil || got != want {
-				return "", fmt.Errorf("~/%s was not written: %s is not this launch's layout link "+
-					"to %s (the darwin_home_layout step says why), and a path the layout owns is "+
-					"never written as anything else", rel, next, want)
+				return "", fmt.Errorf("yolo did not write ~/%s: %s should be yolo's link to %s, and it "+
+					"is not. The home folder error earlier in this output says why. Fix that first, "+
+					"then run yolo again", rel, next, want)
 			}
 			switch {
 			case isRedirect:
@@ -767,8 +769,9 @@ func (l DarwinHomeLayout) homeFileThroughLayout(rel string) (string, error) {
 			if slices.Contains(rest, "..") {
 				// Joining past an absent directory would resolve this `..` lexically, where the
 				// kernel would fail; no target yolo lays has one there.
-				return "", fmt.Errorf("~/%s was not written: %s does not exist, and the path "+
-					"continues through it with %q", rel, next, filepath.Join(rest...))
+				return "", fmt.Errorf("yolo did not write ~/%s: the path goes through the missing "+
+					"folder %s and then back up with \"..\" (%q). This is a yolo bug. Report it with "+
+					"this message: %s", rel, next, filepath.Join(rest...), IssuesURL)
 			}
 			return filepath.Join(append([]string{next}, rest...)...), nil
 		}
@@ -782,10 +785,10 @@ func (l DarwinHomeLayout) homeFileThroughLayout(rel string) (string, error) {
 				i = -1
 				continue
 			}
-			return "", fmt.Errorf("~/%s was not written: %s -> %s, on its way, is a symbolic link "+
-				"yolo did not lay, and this write runs outside the sandbox, so following it "+
-				"would land where the session's sandbox profile does not protect. Remove the "+
-				"link (what it points at is left alone):\n  sudo rm %s",
+			return "", fmt.Errorf("yolo did not write ~/%s: %s is a link yolo did not make (it "+
+				"points to %s).\nWriting through it would put the file outside the sandbox's "+
+				"protection.\nRemove the link (the place it points to is not touched), then run "+
+				"yolo again:\n  sudo rm %s",
 				rel, next, target, shquote.Quote(next))
 		}
 		cur = next
@@ -901,12 +904,11 @@ type LinkedSidecarError struct {
 func (e *LinkedSidecarError) Error() string {
 	var b strings.Builder
 	n := len(e.Links)
-	fmt.Fprintf(&b, "the per-workspace home layout cannot be laid: %d %s in the workspace "+
-		"%s a symbolic link, where the layout's own directory belongs.\n", n,
+	fmt.Fprintf(&b, "yolo cannot set up this workspace's home folder: %d %s in the workspace "+
+		"%s a link, where yolo needs a real folder.\n", n,
 		plural(n, "path", "paths"), plural(n, "is", "are"))
-	b.WriteString("Nothing is laid or delivered through a link the layout did not lay: the " +
-		"agent's state, and the skills and briefings this launch delivers, would land wherever " +
-		"it points, where the session's sandbox profile does not protect them.\n")
+	b.WriteString("yolo does not write through a link it did not make. Writing there would put " +
+		"the agent's files wherever the link points, outside the sandbox's protection.\n")
 	for _, p := range e.Links {
 		if target, err := os.Readlink(p); err == nil {
 			fmt.Fprintf(&b, "  %s -> %s\n", p, target)
@@ -1017,8 +1019,9 @@ func InstallDarwinCacheAliases(e *Env) {
 	want := map[string]string{}
 	if wire := strings.TrimSpace(e.Getenv(DarwinCacheAliasesEnv)); wire != "" {
 		if err := json.Unmarshal([]byte(wire), &want); err != nil {
-			e.warn(fmt.Sprintf("package caches: %s is not a JSON object of link to target (%v); "+
-				"no host cache is shared this launch, and the sandbox keeps its own", DarwinCacheAliasesEnv, err))
+			e.warn(fmt.Sprintf("Warning: yolo could not share your host's package caches with the "+
+				"sandbox this launch (%v), so the sandbox uses its own copies. This is a yolo bug. "+
+				"Report it with this message: %s", err, IssuesURL))
 			return
 		}
 	}
@@ -1255,10 +1258,10 @@ func InstallDarwinCacheRelocations(e *Env) error {
 		return err
 	case fi.Mode()&os.ModeSymlink != 0:
 		target, _ := os.Readlink(cache)
-		return fmt.Errorf("cache_relocations: %s -> %s is a symbolic link yolo did not lay, where the "+
-			"sandbox's own cache directory belongs; no relocation is laid through it, because "+
-			"the links would land wherever it points. Remove the LINK (what it points at is left "+
-			"alone):\n  %s%s", cache, target, sudoUnless(self), shquote.Quote(cache))
+		return fmt.Errorf("cache_relocations: %s is a link yolo did not make (it points to %s). "+
+			"yolo needs a real folder there, so it set up no cache relocation.\nRemove the link "+
+			"(the place it points to is not touched), then run yolo again:\n  %s%s",
+			cache, target, sudoUnless(self), shquote.Quote(cache))
 	case !fi.IsDir():
 		return fmt.Errorf("cache_relocations: %s is not a directory. Move what you want to keep, "+
 			"then remove it:\n  %s%s", cache, sudoUnless(self), shquote.Quote(cache))
@@ -1271,7 +1274,8 @@ func InstallDarwinCacheRelocations(e *Env) error {
 	if opened, err := root.Stat("."); err != nil {
 		return err
 	} else if now, err := os.Lstat(cache); err != nil || !os.SameFile(opened, now) {
-		return fmt.Errorf("cache_relocations: %s changed while it was being opened; nothing was laid", cache)
+		return fmt.Errorf("cache_relocations: %s changed while yolo was opening it, so yolo set up no cache "+
+			"relocation. Run yolo again", cache)
 	}
 
 	// Remove what an earlier launch laid and this one does not, while it is still that link.
@@ -1296,7 +1300,10 @@ func InstallDarwinCacheRelocations(e *Env) error {
 	for _, sub := range subs {
 		target := want[sub]
 		if !cacheSubdirOK(sub) || !filepath.IsAbs(target) {
-			return fmt.Errorf("cache_relocations: %q → %q is not a cache subdir and an absolute target", sub, target)
+			return fmt.Errorf("cache_relocations: the entry %q = %q is not valid. Its name must be one "+
+				"folder under ~/.cache, and its target must be an absolute path. Fix it with `yolo "+
+				"config set cache_relocations.%s <absolute path> --user`, or remove it with `yolo "+
+				"config unset cache_relocations.%s --user`", sub, target, sub, sub)
 		}
 		got, rerr := root.Readlink(sub)
 		switch {
@@ -1405,11 +1412,10 @@ func writeCacheRelocationManifest(root *os.Root, laid map[string]string) error {
 func occupiedCacheError(cache string, want map[string]string, occupied []string, self bool) error {
 	var b strings.Builder
 	n := len(occupied)
-	fmt.Fprintf(&b, "cache_relocations: %d %s real, where the relocation's link belongs.\n",
-		n, plural(n, "path in the sandbox's cache is", "paths in the sandbox's cache are"))
-	b.WriteString("There is no migration (macos-user-home-tiers.md OQ-HT2) — nothing here is " +
-		"copied, renamed or deleted for you. Each holds what the sandbox cached there before the " +
-		"relocation was configured.\n")
+	fmt.Fprintf(&b, "cache_relocations: %d %s real %s where yolo needs to put a link. yolo does not "+
+		"move %s for you. Each holds what the sandbox cached there before the relocation was "+
+		"configured.\n", n, plural(n, "folder in the sandbox's cache is a", "folders in the sandbox's cache are"),
+		plural(n, "folder", "folders"), plural(n, "it", "them"))
 	for _, sub := range occupied {
 		p := filepath.Join(cache, sub)
 		fmt.Fprintf(&b, "  %s (relocated to %s)\n", p, want[sub])
@@ -1421,6 +1427,7 @@ func occupiedCacheError(cache string, want map[string]string, occupied []string,
 		fmt.Fprintf(&b, "  cp -R %s %s\n", shquote.Quote(p+"/."), shquote.Quote(want[sub]+"/"))
 		fmt.Fprintf(&b, "  %s-rf %s\n", sudoUnless(self), shquote.Quote(p))
 	}
+	b.WriteString("Then run yolo again.\n")
 	return errors.New(strings.TrimRight(b.String(), "\n"))
 }
 

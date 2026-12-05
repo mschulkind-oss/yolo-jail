@@ -54,7 +54,7 @@ Options:
                   --weight (or other limit) for that NAME replaces the earlier one.
   --join PID      Move the already running process PID (a PID in this jail)
                   into the group NAME instead of running a command. The host
-                  daemon refuses a process that is not inside this jail.
+                  refuses a process that is not inside this jail.
 
 Examples:
   yolo-cglimit --cpu 75 -- python train.py           # 75% of all CPUs
@@ -63,8 +63,7 @@ Examples:
   yolo-cglimit --weight 800 --name gates -- make test    # share 8x the default
   yolo-cglimit --weight 800 --name gates --join 4321     # move a running process
 
-Resource limits are enforced by the kernel via cgroup v2 and cannot be exceeded.
-The host-side daemon handles all privileged cgroup operations securely.
+The kernel enforces these limits, so the command cannot go over them.
 `
 
 // cgdSocket is the delegate's in-jail socket path. The retired script hardcoded
@@ -83,12 +82,11 @@ var cgdSocket = paths.JailHostServicesDir + "/" + paths.CgdSocketName
 // a loophole runs whenever its pack is selected, and this one grants nothing a grant could
 // gate (docs/reference/loophole-grants.md §4.3). The pack and the loophole share the
 // name, which TestTheNamedPackShipsTheDelegate checks against the shipped pack.
-const noDelegateMsg = "Error: cgroup delegation not available — host daemon socket not found.\n" +
-	"The cgroup delegate is a loophole shipped by the " + paths.BuiltinCgroupLoopholeName + " pack, and it runs\n" +
-	"whenever that pack is selected. On the host, select it:\n" +
+const noDelegateMsg = "Error: resource limits are not turned on in this jail.\n" +
+	"On the host, add the pack that turns them on:\n" +
 	"  yolo pack add " + paths.BuiltinCgroupLoopholeName + "\n" +
-	"Then restart the jail. It needs a Linux host with cgroup v2; if the pack is already\n" +
-	"selected, the jail's launch output says why the delegate did not start.\n"
+	"Then restart the jail. This works only on a Linux host with cgroup v2.\n" +
+	"If the pack is already added, the jail's launch output says why it did not start.\n"
 
 // minWeight and maxWeight are the kernel's cpu.weight range. The daemon checks
 // them again: this copy only gives the answer before a socket is opened.
@@ -167,7 +165,7 @@ func run(args []string, stdout, stderr io.Writer) (int, []string) {
 
 	resp, err := sendRequest(cgdSocket, req, -1)
 	if err != nil {
-		fmt.Fprintf(stderr, "Error: failed to contact cgroup daemon: %v\n", err)
+		fmt.Fprintf(stderr, "Error: cannot reach the host's resource-limit service (%v). Restart the jail.\n", err)
 		return 1, nil
 	}
 	if !truthy(resp["ok"]) {
@@ -214,7 +212,7 @@ func runJoin(opts options, stdout, stderr io.Writer) (int, []string) {
 	req := request{Op: "join", Name: opts.name, CPUPct: opts.cpuPct, Memory: opts.memory, Pids: opts.pids, Weight: opts.weight}
 	resp, err := sendRequest(cgdSocket, req, fd)
 	if err != nil {
-		fmt.Fprintf(stderr, "Error: failed to contact cgroup daemon: %v\n", err)
+		fmt.Fprintf(stderr, "Error: cannot reach the host's resource-limit service (%v). Restart the jail.\n", err)
 		return 1, nil
 	}
 	if !truthy(resp["ok"]) {
@@ -288,7 +286,7 @@ func parseArgs(args []string, stdout, stderr io.Writer) (options, int, bool) {
 			fmt.Fprint(stdout, usage+"\n")
 			return o, 0, true
 		default:
-			fmt.Fprintf(stderr, "Unknown option: %s\n", args[i])
+			fmt.Fprintf(stderr, "Error: unknown option %s. Run `yolo-cglimit --help` for the options.\n", args[i])
 			return o, 1, true
 		}
 	}

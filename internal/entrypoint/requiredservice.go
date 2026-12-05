@@ -152,7 +152,7 @@ func requiredServicePhrase(packs []*packload.Pack, names []string) string {
 		part := "'" + name + "'"
 		if pack := owner[name]; pack != "" {
 			if by := packNeeding(packs, pack); by != "" {
-				part += fmt.Sprintf(" (from pack %q, which pack %q needs)", pack, by)
+				part += fmt.Sprintf(", which pack %q needs", by)
 			} else {
 				part += fmt.Sprintf(" (from pack %q)", pack)
 			}
@@ -203,13 +203,10 @@ func capitalized(s string) string {
 // from is in the jail that just refused to start.
 func requiredServiceRefusal(who string, r *requiredServiceError) string {
 	it := pronoun(r.names)
-	return "Error: required in-jail " + who + " did not start, so this jail cannot use " + it + ".\n" +
+	return "Error: the " + who + " did not start inside the jail, so yolo did not start the jail.\n" +
 		"  Why: " + r.cause + "\n" +
 		"  " + capitalized(r.logs) + "\n" +
-		"  Refusing to start: a required service that did not start is a failed launch\n" +
-		"  (docs/reference/loopback-tls-reachability.md, OQ-R8).\n" +
-		"  If you only need a shell — to fix this from inside, or because this jail can do\n" +
-		"  without " + it + " — launch anyway:\n" +
+		"  If you only need a shell, to fix this from inside or because you can do without " + it + ", launch anyway:\n" +
 		"      " + paths.AllowUnreachableServicesEnv + "=1 <your yolo command>"
 }
 
@@ -217,12 +214,9 @@ func requiredServiceRefusal(who string, r *requiredServiceError) string {
 // why, and that nothing was repaired, as the witness's override notice does.
 func requiredServiceOverrideNotice(who string, r *requiredServiceError) string {
 	it := pronoun(r.names)
-	return "warning: " + paths.AllowUnreachableServicesEnv + " is set — CONTINUING although " +
-		"required in-jail " + who + " did not start.\n" +
+	return "Warning: " + paths.AllowUnreachableServicesEnv + " is set, so the jail starts although the " +
+		who + " did not start.\n" +
 		"  Why: " + r.cause + "\n" +
 		"  " + capitalized(r.logs) + "\n" +
-		"  Nothing was repaired; the launch was merely allowed to proceed, and every client\n" +
-		"  of " + it + " in this jail will fail. Unset the variable to have a required service\n" +
-		"  that did not start refuse the launch again.\n" +
-		"  docs/reference/loopback-tls-reachability.md"
+		"  Anything in the jail that uses " + it + " will fail."
 }

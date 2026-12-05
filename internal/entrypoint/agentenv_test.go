@@ -326,10 +326,10 @@ func TestRequiresEnvIsEvaluatedPerAgent(t *testing.T) {
 		t.Errorf("codex's process never holds ZAI_API_KEY, so its config must not name the server:\n%s", codexCfg)
 	}
 	out := stderr.String()
-	if !strings.Contains(out, "'zai-search' configured only for claude") {
+	if !strings.Contains(out, "only claude gets the MCP server 'zai-search'") {
 		t.Errorf("the notice must name the agent the server is configured for:\n%s", out)
 	}
-	if strings.Contains(out, "'zai-search' skipped") {
+	if strings.Contains(out, "yolo left out the MCP server 'zai-search'") {
 		t.Errorf("a server configured for claude must not be reported as skipped:\n%s", out)
 	}
 }

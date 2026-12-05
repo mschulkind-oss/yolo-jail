@@ -41,7 +41,7 @@ func TestRemoveLoopingLinkPreservesConcurrentReplacement(t *testing.T) {
 	}
 
 	err := removeLoopingLink(home, found)
-	if err == nil || !strings.Contains(err.Error(), "concurrent destination was left untouched") {
+	if err == nil || !strings.Contains(err.Error(), "found something new at") {
 		t.Fatalf("removeLoopingLink error = %v, want safe refusal preserving the moved entry", err)
 	}
 	if got, err := os.ReadFile(link); err != nil || string(got) != "concurrent destination" {

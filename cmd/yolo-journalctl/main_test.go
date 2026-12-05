@@ -174,7 +174,7 @@ func TestHelpIsOursOnlyAsTheFirstArg(t *testing.T) {
 		if rc := run([]string{arg}, &out, &errOut); rc != 0 {
 			t.Fatalf("run(%s) = %d, want 0 (stderr %q)", arg, rc, errOut.String())
 		}
-		for _, want := range []string{"yolo-journalctl", "journal bridge", "Endpoint: "} {
+		for _, want := range []string{"yolo-journalctl", "journalctl on the host", "Endpoint: "} {
 			if !strings.Contains(out.String(), want) {
 				t.Errorf("run(%s) help is missing %q:\n%s", arg, want, out.String())
 			}
@@ -223,8 +223,7 @@ func TestUnsetEndpointExplainsHowToEnableIt(t *testing.T) {
 		t.Fatalf("rc = %d, want 1", rc)
 	}
 	for _, want := range []string{
-		"host journal bridge is not running in this jail",
-		endpointEnv,
+		"reading the host's journal is not turned on in this jail",
 		// A loophole runs whenever its pack is selected, and access is a grant
 		// (docs/reference/loophole-grants.md §5): select, then request.
 		"yolo pack add journal",
@@ -291,7 +290,7 @@ func TestEndpointFaultsAreAttributed(t *testing.T) {
 		if rc := run([]string{"-n", "5"}, &out, &errOut); rc != 1 {
 			t.Fatalf("rc = %d, want 1", rc)
 		}
-		if !strings.Contains(errOut.String(), "no endpoint published at") {
+		if !strings.Contains(errOut.String(), "does not exist") {
 			t.Errorf("stderr = %q, want the missing-endpoint attribution", errOut.String())
 		}
 	})

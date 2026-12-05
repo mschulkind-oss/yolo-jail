@@ -907,13 +907,15 @@ func (w *skillWalk) charge(entries, bytes int64) bool {
 func (l *workspaceLayer) capReason(c *capCrossing, start workspaceSkillCaps) string {
 	if c.entries {
 		added := l.spent.entries - start.entries + c.pending
-		return fmt.Sprintf("copying it would pass this launch's cap of %d files and directories "+
-			"on workspace skills: it adds at least %d to the %d already copied, so none of it is "+
-			"delivered", l.caps.entries, added, start.entries)
+		return fmt.Sprintf("it is too big to copy. Skills from the workspace may use %d files and "+
+			"folders in all, and this one would add at least %d to the %d already copied, so yolo "+
+			"copied none of it. Make the skill smaller, or move files out of its folder",
+			l.caps.entries, added, start.entries)
 	}
 	added := l.spent.bytes - start.bytes + c.pending
-	return fmt.Sprintf("copying it would pass this launch's cap of %s on workspace skills: it "+
-		"adds at least %s to the %s already copied, so none of it is delivered",
+	return fmt.Sprintf("it is too big to copy. Skills from the workspace may use %s in all, and "+
+		"this one would add at least %s to the %s already copied, so yolo copied none of it. "+
+		"Make the skill smaller, or move large files out of its folder",
 		byteSize(l.caps.bytes), byteSize(added), byteSize(start.bytes))
 }
 
@@ -985,7 +987,7 @@ func (w *skillWalk) copyDir(fd int, real, display, dst string) {
 		childDisplay := display + "/" + name
 		if len(childDisplay)-w.skillPrefix > maxSkillPath {
 			w.layer.refuse(childDisplay, fmt.Sprintf("its path inside the skill is longer than %d "+
-				"bytes, more than every agent's skills directory can be counted on to hold", maxSkillPath))
+				"bytes, which some agents cannot read. Shorten the file or folder names", maxSkillPath))
 			continue
 		}
 		childReal, reason := w.tree.resolveEntry(entry)
@@ -1257,9 +1259,9 @@ func (t *confinedTree) resolveEntry(rel string) (string, string) {
 	case resolvedDangling:
 		return "", "a dangling symlink"
 	case resolvedEscapes:
-		return "", "a symlink that resolves outside the workspace; nothing it points at was read"
+		return "", "it is a link to a place outside the workspace, so yolo did not read it. Copy the skill into the workspace instead of linking to it"
 	case resolvedLoop:
-		return "", "a symlink chain too long to follow (a loop?)"
+		return "", "it is a chain of links too long to follow, and it may loop. Fix the link"
 	case resolvedUnreadable:
 		return "", "unreadable (" + errnoText(err) + ")"
 	}
@@ -1408,7 +1410,7 @@ func copyFileAt(parent int, base, dst string, charge func(entries, bytes int64) 
 
 // errChanged is a path that is no longer what resolve classified: a component swapped for a
 // link, a file or nothing between the look and the read.
-var errChanged = errors.New("changed while it was being read")
+var errChanged = errors.New("it changed while yolo was copying it. Start the jail again to copy it")
 
 // readFailure is the refusal reason for a read that failed. Fixed text and an errno's own
 // description, NEVER err.Error(): a path error carries the path it failed on, and a path a link
@@ -1433,7 +1435,7 @@ func readFailure(err error) string {
 
 // stageFailure is the refusal reason for a scratch write that failed, with readFailure's rule.
 func stageFailure(err error) string {
-	return "could not be staged (" + errnoText(err) + ")"
+	return "yolo could not copy it (" + errnoText(err) + "). Fix that on the host, then start the jail again"
 }
 
 // errnoText is an error's errno description, or a fixed word when it carries none.

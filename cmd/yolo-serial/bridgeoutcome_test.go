@@ -112,7 +112,7 @@ func TestALiveBridgeEndsWithItsExitCode(t *testing.T) {
 	if rc != 64 || !strings.Contains(stderr, "does not cover") || !strings.Contains(stderr, "/dev/ttyUSB0") {
 		t.Errorf("`read` of a device outside the grant: rc = %d, want the bridge's 64 naming it; stderr = %q", rc, stderr)
 	}
-	if strings.Contains(stderr, "relaunch the jail") {
+	if strings.Contains(stderr, "Restart the jail") {
 		t.Errorf("a bridge that answered was reported as dead:\n%s", stderr)
 	}
 }
@@ -132,7 +132,7 @@ func TestPtyReportsADeadBridge(t *testing.T) {
 	if rc == 0 {
 		t.Errorf("rc = 0: the bridge never answered and the exit said it worked; stderr = %q", stderr)
 	}
-	for _, want := range []string{endpoint, "relaunch the jail", "host-service-serial.log"} {
+	for _, want := range []string{endpoint, "Restart the jail", "host-service-serial.log"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr is missing %q:\n%s", want, stderr)
 		}

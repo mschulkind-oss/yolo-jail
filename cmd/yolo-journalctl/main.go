@@ -58,15 +58,16 @@ const (
 )
 
 // usage is the help text, byte-for-byte the retired script's module docstring.
-const usage = "yolo-journalctl — Run journalctl on the host via the yolo-jail journal bridge.\n" +
+const usage = "yolo-journalctl — Run journalctl on the host from inside the jail.\n" +
 	"\n" +
 	"Usage: yolo-journalctl [journalctl args...]\n" +
 	"\n" +
 	"Forwards all arguments to `journalctl` running on the host, streams stdout\n" +
 	"and stderr back to the local terminal, and exits with the host process's\n" +
-	"exit code.  A project's `read` grant reads your own journal (--user is\n" +
-	"forced); a `read_all` grant passes the arguments unchanged.  Without a\n" +
-	"grant the bridge refuses and names the step: `yolo request journal read`.\n" +
+	"exit code.  With `read` access, you see only your own user journal (yolo\n" +
+	"adds --user). With `read_all` access, yolo passes your arguments as they\n" +
+	"are. Without access, yolo-journalctl refuses and tells you to run\n" +
+	"`yolo request journal read`.\n" +
 	"\n" +
 	"Examples:\n" +
 	"  yolo-journalctl -u nginx -n 50\n" +
@@ -135,9 +136,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		// running, the refusal comes from the daemon instead, naming the exact step. Never
 		// the retired spellings: the top-level `journal` key (a config refusal since
 		// 2026-08-19) or the `enabled` switch a grant replaced.
-		fmt.Fprint(stderr, "yolo-journalctl: the host journal bridge is not running in this jail, so nothing ran.\n")
-		fmt.Fprintf(stderr, "  %s is not set: the journal pack is not selected here.\n", endpointEnv)
-		fmt.Fprint(stderr, "  The human selects it, on the host:   yolo pack add journal\n")
+		fmt.Fprint(stderr, "yolo-journalctl: reading the host's journal is not turned on in this jail, so nothing ran.\n")
+		fmt.Fprint(stderr, "  On the host, the human adds it:      yolo pack add journal\n")
 		fmt.Fprint(stderr, "  then this project asks:              yolo request journal read\n")
 		fmt.Fprint(stderr, "  then the human runs `yolo config apply` on the host, in this workspace, answers y,\n")
 		fmt.Fprint(stderr, "  and restarts the jail.\n")
@@ -152,20 +152,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 		switch {
 		case errors.Is(err, svcendpoint.ErrEndpointMissing):
 			fmt.Fprintf(stderr,
-				"yolo-journalctl: no endpoint published at %s.  The host-side bridge "+
-					"never started or its dir was removed; relaunch the jail.\n", endpoint)
+				"yolo-journalctl: the journal service never started for this jail "+
+					"(%s does not exist). Restart the jail.\n", endpoint)
 		case errors.Is(err, svcendpoint.ErrEndpointMalformed):
 			fmt.Fprintf(stderr,
-				"yolo-journalctl: endpoint file %s is incomplete.  It was truncated or "+
-					"written by an older yolo; relaunch the jail to republish it.\n", endpoint)
+				"yolo-journalctl: %s is incomplete. Restart the jail to rewrite it.\n", endpoint)
 		case errors.Is(err, svcendpoint.ErrAuthRejected):
 			fmt.Fprintf(stderr,
-				"yolo-journalctl: the journal bridge rejected this jail's token.  The "+
-					"endpoint file %s is stale relative to the running daemon; relaunch "+
-					"the jail.\n", endpoint)
+				"yolo-journalctl: the journal service on the host did not accept this jail's key, "+
+					"because the key in %s is out of date. Restart the jail to get a new one.\n", endpoint)
 		default:
 			fmt.Fprintf(stderr,
-				"yolo-journalctl: cannot reach the journal bridge named by %s: %v\n", endpoint, err)
+				"yolo-journalctl: cannot connect to the journal service at %s (%v). Restart the jail. "+
+					"If that does not help, run `yolo loopholes list` on the host to see whether the service is running.\n", endpoint, err)
 		}
 		return 1
 	}
@@ -178,7 +177,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 // rather than printing an empty value that reads like a path.
 func endpointOrNone(endpoint string) string {
 	if endpoint == "" {
-		return "(not set — the journal bridge is off in this jail)"
+		return "(not set — reading the host's journal is off in this jail)"
 	}
 	return endpoint
 }

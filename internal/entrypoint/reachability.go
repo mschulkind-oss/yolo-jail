@@ -520,16 +520,13 @@ func reportUnusableServices(e *Env, d loopbackDisposition, names []string) {
 func unusableServicesMessage(d loopbackDisposition, names []string, fatal, native bool) string {
 	body := unusableServicesLead(d, names, native)
 	if !fatal {
-		return "warning: " + body +
-			"  (OQ-R2 rules this a failed launch; this witness is running in warn mode on\n" +
-			"  this launch, so the jail is starting anyway.)\n" +
-			"  docs/reference/loopback-tls-reachability.md"
+		return "Warning: " + body +
+			"  The jail starts anyway, and anything that uses the service will fail."
 	}
 	return "Error: " + body +
-		"  Refusing to start: an enabled jail-facing service the jail cannot use is a\n" +
-		"  failed launch (docs/reference/loopback-tls-reachability.md, OQ-R2).\n" +
-		"  If this jail is knowingly fine without those services — you are debugging the\n" +
-		"  host daemon itself, or you only need a shell — launch anyway:\n" +
+		"  yolo did not start the jail.\n" +
+		"  Run `yolo check` on the host to see whether the service is running, then launch again.\n" +
+		"  If you only need a shell, or can do without the service, launch anyway:\n" +
 		"      " + paths.AllowUnreachableServicesEnv + "=1 <your yolo command>"
 }
 
@@ -549,30 +546,22 @@ func unusableServicesMessage(d loopbackDisposition, names []string, fatal, nativ
 // a container to a reader on a Mac.
 func unusableServicesLead(d loopbackDisposition, names []string, native bool) string {
 	if d == dispositionShared && native {
-		return "this sandbox runs on the Mac's own network stack, and " +
-			serviceListPhrase(names) + " unusable from inside it.\n" +
-			"  That is a FAULT rather than a limitation of this Mac: there is no forwarding hop\n" +
-			"  for anything to be missing from — the address is the Mac's own loopback — so the\n" +
-			"  other end is down or never published, its endpoint file is unreadable to the\n" +
-			"  sandbox account, or it answers with a credential this sandbox does not hold.\n"
+		return "the sandbox cannot reach the host " + serviceListNoun(names) + ".\n" +
+			"  This sandbox uses the Mac's own network, so the service itself is the problem.\n" +
+			"  It has stopped, never started, its endpoint file is unreadable to the sandbox account,\n" +
+			"  or it does not accept this sandbox's key.\n"
 	}
 	if d == dispositionShared {
-		return "this jail SHARES the network namespace of whatever launched it, and " +
-			serviceListPhrase(names) + " unusable from inside it.\n" +
-			"  That is a FAULT rather than a limitation of this host: there is no forwarding\n" +
-			"  hop in this mode for anything to be missing from — the address is the\n" +
-			"  launcher's own loopback — so the other end is down, never published, or\n" +
-			"  answering with a credential this jail does not hold.\n"
+		return "the jail cannot reach the host " + serviceListNoun(names) + ".\n" +
+			"  This jail uses the network of the program that launched it, so the service itself is the problem.\n" +
+			"  It has stopped, never started, or does not accept this jail's key.\n"
 	}
 	// dispositionRequested, the only other value escalates() lets through. Spelled
 	// as the fallback rather than as a second `if` so that a disposition added to
 	// the escalating set without a lead of its own gets the widest true sentence
 	// instead of silently getting the shared one.
-	return "yolo requested host-loopback forwarding for this jail and " +
-		serviceListPhrase(names) + " unusable from inside it.\n" +
-		"  That is a FAULT rather than a limitation of this host: the forwarding WAS\n" +
-		"  asked for, so no network option is missing — the other end is down, never\n" +
-		"  published, or answering with a credential this jail does not hold.\n"
+	return "the jail cannot reach the host " + serviceListNoun(names) + ".\n" +
+		"  The service on the host has stopped, never started, or does not accept this jail's key.\n"
 }
 
 // unusableOverrideNotice is the hatch being honoured, and it says what it is
@@ -580,17 +569,21 @@ func unusableServicesLead(d loopbackDisposition, names []string, native bool) st
 // trustworthy. It mirrors the stale-image report's "CONTINUING ON A STALE IMAGE",
 // including the part that matters most: nothing was repaired.
 func unusableOverrideNotice(names []string) string {
-	return "warning: " + paths.AllowUnreachableServicesEnv + " is set — CONTINUING although " +
-		serviceListPhrase(names) + " unusable from inside this jail.\n" +
-		"  Nothing was repaired; the launch was merely allowed to proceed, and every\n" +
-		"  in-jail client of those services will still fail. Unset it to have an\n" +
-		"  unusable service refuse the launch again.\n" +
-		"  docs/reference/loopback-tls-reachability.md"
+	return "Warning: " + paths.AllowUnreachableServicesEnv + " is set, so the jail starts although it cannot reach the " +
+		serviceListNoun(names) + ".\n" +
+		"  Anything in the jail that uses " + map[bool]string{true: "it", false: "them"}[len(names) == 1] + " will fail."
 }
 
 // serviceListPhrase renders the affected services as a sentence fragment ending
 // in the right verb, so the two messages above read correctly for one service and
 // for several without either of them branching.
+func serviceListNoun(names []string) string {
+	if len(names) == 1 {
+		return "service '" + names[0] + "'"
+	}
+	return strconv.Itoa(len(names)) + " services (" + strings.Join(names, ", ") + ")"
+}
+
 func serviceListPhrase(names []string) string {
 	if len(names) == 1 {
 		return "service '" + names[0] + "' is"
@@ -643,16 +636,9 @@ func reachabilityExplanationFor(d loopbackDisposition, native bool) string {
 // produces this state most often — inside a nested jail it means the OUTER jail, not
 // the machine at the bottom of the stack.
 const reachabilitySharedExplanation = "" +
-	"  This jail SHARES the network namespace of whatever launched it (--net=host,\n" +
-	"  which podman-in-podman also forces), so there is no forwarding to have gone\n" +
-	"  wrong: the address above is the launcher's own loopback, and this jail's\n" +
-	"  loopback is the same one. Nothing about the rootless network stack — pasta,\n" +
-	"  slirp4netns, the gateway name — is in the path on this launch, so checking\n" +
-	"  those is checking a hop that does not exist here.\n" +
-	"  Look at the daemon instead: is it running (`yolo check` where this jail was\n" +
-	"  launched from), and did it republish its endpoint after a restart? For a\n" +
-	"  nested jail that is the jail that launched this one, not the host machine.\n" +
-	"  docs/reference/loopback-tls-reachability.md"
+	"  This jail uses the network of the program that launched it, so the network is not the problem.\n" +
+	"  Check that the service is running: run `yolo check` where you launched this jail.\n" +
+	"  For a jail started inside another jail, that means the outer jail.\n"
 
 // reachabilityNativeExplanation is the shared diagnosis for a NATIVE sandbox (macos-user),
 // where the shared paragraph above would be wrong in its first clause: there is no
@@ -660,12 +646,8 @@ const reachabilitySharedExplanation = "" +
 // stays true is the conclusion — no forwarding hop is in the path, so the daemon on the
 // Mac is the subject — and the place to ask about it is `yolo check` on that Mac.
 const reachabilityNativeExplanation = "" +
-	"  This sandbox is an ordinary process on the Mac's own network stack: there is no\n" +
-	"  container network and no forwarding hop, and the address above is the Mac's own\n" +
-	"  loopback, where the host daemon listens. So nothing about networking is in the\n" +
-	"  path. Look at the daemon instead: is it running (`yolo check` on this Mac), and\n" +
-	"  did it republish its endpoint after a restart?\n" +
-	"  docs/reference/loopback-tls-reachability.md"
+	"  This sandbox uses the Mac's own network, so the network is not the problem.\n" +
+	"  Check that the service is running: run `yolo check` on this Mac.\n"
 
 // reachabilityLimitationExplanation is the OQ-R3 path: yolo could not ask this
 // host to forward its loopback, and launched anyway. It must not read as an error
@@ -674,14 +656,8 @@ const reachabilityNativeExplanation = "" +
 // half (the passt version, the command that checks) is host knowledge this side
 // of the boundary does not have.
 const reachabilityLimitationExplanation = "" +
-	"  This is a KNOWN LIMITATION of this host, not a fault in this jail.\n" +
-	"  yolo could not get this host's rootless network stack to forward the host's\n" +
-	"  LOOPBACK into the jail — an old passt, or a capability it could not confirm —\n" +
-	"  and launched anyway rather than refusing to run on a machine whose owner may\n" +
-	"  not be able to change it. This jail's launch output names what to upgrade and\n" +
-	"  the command that checks. Nothing else about the jail is affected, and this\n" +
-	"  will never fail a launch.\n" +
-	"  docs/reference/loopback-tls-reachability.md"
+	"  This host's container network cannot reach services on the host, so these services do not work in this jail.\n" +
+	"  Everything else does. The launch output above names what to upgrade.\n"
 
 // reachabilityFaultExplanation is the other side of that split: the option went
 // out on the argv and the service is still unreachable, so the network stack is
@@ -689,12 +665,9 @@ const reachabilityLimitationExplanation = "" +
 // carrying the launcher's decision in — it is what stops a reader spending an
 // afternoon on pasta flags when their daemon is simply not running.
 const reachabilityFaultExplanation = "" +
-	"  yolo DID ask this host's network stack to forward the host's loopback into\n" +
-	"  this jail on this launch, so the forwarding is not what is missing.\n" +
-	"  Look at the host side: is the daemon running (`yolo check` on the host), and\n" +
-	"  did it republish its endpoint after a restart? Every in-jail client of those\n" +
-	"  services will fail the same way until it answers.\n" +
-	"  docs/reference/loopback-tls-reachability.md"
+	"  yolo asked this host's network to let the jail reach the host, so the network is not what is missing.\n" +
+	"  Run `yolo check` on the host to see whether the services are running.\n" +
+	"  Every program in the jail that uses these services will fail the same way until they answer.\n"
 
 // reachabilityExplanation is the diagnosis for the two states that establish
 // nothing: `unknown` — a launcher that ran and reached no conclusion — and an
@@ -713,20 +686,10 @@ const reachabilityFaultExplanation = "" +
 // launcher's own line is the actionable half, and this points at it rather than
 // guessing which of its branches fired.
 const reachabilityExplanation = "" +
-	"  Every in-jail client of those services will fail the same way.\n" +
-	"  yolo's host daemons bind the host's LOOPBACK and advertise the container\n" +
-	"  runtime's gateway name, which only works if the runtime forwards that name to\n" +
-	"  the host's loopback. Whether it does is a property of the rootless network\n" +
-	"  stack AND of the address podman writes for that name: FALSE for pasta —\n" +
-	"  podman's default since 5.0, which forwards to the host's global address — and\n" +
-	"  true for slirp4netns only when allow_host_loopback is set AND the gateway name\n" +
-	"  is pinned at slirp's own host address, which podman does not do by itself.\n" +
-	"  yolo emits both. On the host, `podman info --format\n" +
-	"  '{{.Host.RootlessNetworkCmd}}'` says which stack is in use.\n" +
-	"  yolo asks for that forwarding itself on the default network.mode; if it could\n" +
-	"  not — old passt, an explicit network.mode, a rootful or unrecognised runtime,\n" +
-	"  or YOLO_NO_HOST_LOOPBACK — it said so in this jail's launch output above.\n" +
-	"  docs/reference/loopback-tls-reachability.md is the whole map."
+	"  Every program in the jail that uses these services will fail the same way.\n" +
+	"  yolo could not tell whether this host's container network lets the jail reach the host.\n" +
+	"  If it could not set that up, the launch output above says why and what to change.\n" +
+	"  Run `yolo check` on the host to see whether the services are running.\n"
 
 // unreadableRemedy is the next step for an endpoint this jail's user may not read, and it is
 // per backend because the cause is. On macos-user the file is 0600 under the user who
@@ -812,10 +775,9 @@ func RunServiceProbe(e *Env) error {
 func attachWitnessLog(e *Env) func(error) {
 	noop := func(error) {}
 	if e.Getenv("YOLO_DARWIN_WORKSPACE") == "" {
-		e.warn("reachability: the host-service witness's record is not kept in a boot log: " +
-			"YOLO_DARWIN_WORKSPACE is not set, so this process names no workspace to append it to. " +
-			"The witness's verdict on this terminal is the whole record; a macos-user launch always " +
-			"sets the variable, so if this came from a launch, report it.")
+		e.warn("Warning: yolo did not save the host-service check to boot.log, because it does " +
+			"not know which workspace this is. The result above is the only copy. If you started " +
+			"this with yolo, report it: " + IssuesURL)
 		return noop
 	}
 	restore := func() {}
@@ -1044,29 +1006,26 @@ func reachabilityWarning(res reachabilityResult) string {
 	}
 	switch res.fault {
 	case faultUnpublished:
-		why := "  The host-side daemon never published, or this jail's services directory was\n" +
-			"  removed after the container mounted it. Relaunch the jail to republish it."
+		why := "  The host service never started for this jail, or this jail's services directory was\n" +
+			"  removed after the container mounted it. Restart the jail to get a new one."
 		if res.native {
 			// No container mounted anything here: the sandbox reads the file at the path the
 			// host daemon published it, in this session's own services directory.
-			why = "  The host-side daemon never published, or this session's services directory\n" +
-				"  was removed while the launch ran. Relaunch to republish it."
+			why = "  The host service never started, or this session's services directory\n" +
+				"  was removed while the launch ran. Restart the jail to get a new one."
 		}
-		return "warning: host service '" + res.svc.name + "' is enabled but its endpoint file " +
-			res.svc.path + " is missing or incomplete: " + res.err.Error() + "\n" + why
+		return "Warning: the host service '" + res.svc.name + "' has no usable connection details: " +
+			res.svc.path + " is missing or incomplete (" + res.err.Error() + ").\n" + why
 	case faultUnreadable:
-		return "warning: host service '" + res.svc.name + "' is enabled but its endpoint file " +
-			res.svc.path + " is UNREADABLE from inside this jail: " + res.err.Error() + "\n" +
+		return "Warning: the jail cannot read the connection details for the host service '" + res.svc.name + "' in " +
+			res.svc.path + ": " + res.err.Error() + "\n" +
 			unreadableRemedy(res.svc.path, res.native, res.user)
 	case faultRejected:
-		return "warning: host service '" + res.svc.name + "' at " + target +
-			" rejected this jail's token\n" +
-			"  Reachable, but " + res.svc.path + " is stale relative to the running listener\n" +
-			"  — it restarted and republished, or a predecessor's file was left behind.\n" +
-			"  Relaunch the jail to republish it."
+		return "Warning: the host service '" + res.svc.name + "' at " + target +
+			" did not accept this jail's key, because the key in " + res.svc.path + " is out of date.\n" +
+			"  Restart the jail to get a new one."
 	default:
-		return "warning: host service '" + res.svc.name + "' is enabled but UNREACHABLE from " +
-			"inside this jail\n" +
-			"  Dialing " + target + " failed: " + res.err.Error()
+		return "Warning: the jail cannot connect to the host service '" + res.svc.name + "' at " +
+			target + ": " + res.err.Error()
 	}
 }

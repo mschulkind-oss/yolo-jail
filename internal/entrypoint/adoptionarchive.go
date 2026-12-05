@@ -116,7 +116,7 @@ func archiveAdoption(e *Env, r *statefulRender) error {
 		// to prevent, so it must not be the answer to a Target nobody finished.
 		return refuseRMW(r.surface, "no adoption archive directory at this target, and "+
 			"composing %s wholesale out of what it already holds is a one-way door — "+
-			"refusing rather than adopting with no copy of the file (OQ-CO7)", r.path)
+			"refusing rather than adopting with no copy of the file", r.path)
 	}
 	// IDEMPOTENCY IS THE ARCHIVE'S OWN EXISTENCE — no sentinel, no record to keep in sync.
 	// A second adoption of the same surface is reachable (`yolo config reset`, a deleted or
@@ -175,5 +175,5 @@ func archiveAdoption(e *Env, r *statefulRender) error {
 func archiveRefusal(r *statefulRender, dest string, err error) error {
 	return refuseRMW(r.surface, "could not archive %s to %s before adopting it (%v) — "+
 		"composing the whole file out of what it holds is a one-way door, and this copy is "+
-		"the only record of what it held (OQ-CO7); the file is untouched", r.path, dest, err)
+		"the only record of what it held; the file is untouched", r.path, dest, err)
 }

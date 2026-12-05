@@ -249,7 +249,7 @@ func TestMissingSocketFailsClosed(t *testing.T) {
 	}
 	got := errOut.String()
 	for _, want := range []string{
-		"cgroup delegation not available",
+		"resource limits are not turned on",
 		"yolo pack add cgroup-delegate",
 		"Then restart the jail.",
 	} {
@@ -434,7 +434,7 @@ func TestUnreachableDaemonFailsClosed(t *testing.T) {
 	if code != 1 || command != nil {
 		t.Fatalf("run = %d/%v, want 1/nil", code, command)
 	}
-	if !strings.Contains(errOut.String(), "failed to contact cgroup daemon") {
+	if !strings.Contains(errOut.String(), "cannot reach the host's resource-limit service") {
 		t.Fatalf("stderr = %q, want the contact failure", errOut.String())
 	}
 }

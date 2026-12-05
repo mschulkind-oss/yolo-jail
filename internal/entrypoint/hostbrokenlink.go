@@ -59,9 +59,9 @@ type BrokenLink struct {
 // Reason is the refusal sentence: what is wrong, and the remedy. The file is never touched, so
 // the sentence says so.
 func (b BrokenLink) Reason() string {
-	return fmt.Sprintf("%s is a symlink to %s, whose directory does not exist — remove the link "+
-		"(`rm %s`) or recreate %s, then apply again; nothing was written there",
-		b.Link, b.Target, shquote.Quote(b.Link), filepath.Dir(b.Target))
+	return fmt.Sprintf("%s is a link to %s, and %s does not exist, so nothing was written. Remove the link "+
+		"(`rm %s`) or create %s, then run `yolo host apply` again.",
+		b.Link, b.Target, filepath.Dir(b.Target), shquote.Quote(b.Link), filepath.Dir(b.Target))
 }
 
 // maxLinkHops (linkhops_<goos>.go) bounds a chain walk, without confusing an exhausted finite

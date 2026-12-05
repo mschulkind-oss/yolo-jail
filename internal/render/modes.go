@@ -90,7 +90,7 @@ func (m ModeSet) Excludes(mode string) string {
 	if r, ok := m.excluded[mode]; ok {
 		return r
 	}
-	return mode + " has no stated meaning at this confinement level"
+	return "yolo does not write this kind of file (" + mode + ") on the host. This is a bug in the pack that declares it. Report it at https://github.com/mschulkind-oss/yolo-jail/issues"
 }
 
 // JailModes is the in-jail boot census: every mechanism runs, and `stateful` is the one that

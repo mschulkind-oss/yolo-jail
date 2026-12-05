@@ -104,8 +104,12 @@ func (pl surfacePlan) listUnmet(e *Env) string {
 			return ""
 		}
 	}
-	return fmt.Sprintf("%s/%s not rendered: no entry of %s %s matches %q", pl.surface.Agent,
-		pl.surface.Name, c.Surface, c.Path, c.Matches)
+	where := c.Surface
+	if pl.listedIn != nil && pl.listedIn.Path != "" {
+		where = pl.listedIn.Path
+	}
+	return fmt.Sprintf("%s/%s was not written: it is written only when %s has an %s entry matching %q, and it has none.",
+		pl.surface.Agent, pl.surface.Name, where, c.Path, c.Matches)
 }
 
 // planSurface is one surface's plan at the Env's render target: `unrendered` honored by

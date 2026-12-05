@@ -8,8 +8,8 @@ description: "Configure the coding environment: add a permanent package or tool,
 
 Use this when a change must be part of the permanent environment configuration so it
 survives a restart: a package/runtime the project always needs, a resource
-limit, a published port or mount, an MCP/LSP server, an env source, or enabling
-a host-capability loophole.
+limit, a published port or mount, an MCP/LSP server, an env file, or a
+request for something a loophole may do.
 
 **Do NOT use this for one-off installs.** The jail has internet and you can
 `npm i -g`, `pip install`, `uv pip install`, or `mise use` a tool right now with
@@ -24,7 +24,7 @@ no verb reaches, or in a workspace still on the legacy `yolo-jail.jsonc`.
 
 ## Change timing
 
-Before editing the config, read **jail-mechanics** for the applied facts and exact next steps. The change-timing recipe is generated from this jail's launch decisions.
+Before editing the config, read **jail-mechanics** for the applied facts and exact next steps.
 
 ### Which file — and how the layers merge
 
@@ -74,9 +74,8 @@ it, `yolo config reset <agent>` discards the captured edits.
 
 ## Six things agents reliably get wrong
 
-Every one of these was a real wrong belief that reached a config edit. They are
-all *confidently* wrong — the shape of the mistake is being sure enough not to
-check, so check these even when you are sure.
+These are mistakes agents make when they are sure and do not check. Check
+them even when you are sure.
 
 ### Workspace path
 
@@ -86,7 +85,7 @@ This workspace is the host directory `/Users/test/project`; it is not a containe
 
 This skill shows two shapes on purpose. For **every** other key — `resources`,
 `network`/`ports`/`forward_host_ports`, `mounts`, `mcp_servers`,
-`lsp_servers`, `env_sources`, `loopholes`, and their exact fields, allowed
+`lsp_servers`, `env.files`, and their exact fields, allowed
 values, and defaults — run the authoritative, always-current reference:
 
 ```
@@ -155,12 +154,8 @@ Read the startup log at `/Users/test/project/.yolo/startup.log` and inspect the 
 Some tools are intentionally shimmed (e.g. `grep -r` → use `rg`, `find` → use
 `fd`). If a command errors oddly or is "not found the way you expect":
 
-- List the active blockers: `ls ~/.yolo/bin/block/` (FIRST on PATH — these are
-  the refusals). Lazy-install launchers are a different mechanism in a different
-  dir: `ls ~/.yolo/bin/launch/` (SECOND on PATH, ahead of every install prefix,
-  so a launcher mediates every invocation of the name it carries — that is what
-  keeps an agent CLI up to date). Both live under one anchor at `~/.yolo/bin`,
-  which is deliberately NOT on PATH itself.
+- Blocked tools are in `~/.yolo/bin/block/`. Programs yolo installs on first
+  use are in `~/.yolo/bin/launch/`.
 - Run the real tool for a script/installer that needs it:
   `YOLO_BYPASS_SHIMS=1 <cmd>`
 - **The `rg -r` trap:** in `rg`, `-r` means `--replace` and silently corrupts
@@ -172,7 +167,7 @@ Loopholes wire host capabilities (audio, claude-oauth-broker, host-processes)
 into the jail. If one isn't working:
 
 ```
-yolo loopholes list      # the selected packs' loopholes + status
+yolo loopholes list      # which loopholes this jail has, and whether each is running
 yolo broker status       # for the claude-oauth-broker loophole specifically
 yolo broker logs         # recent broker output
 ```
@@ -278,9 +273,9 @@ description: "This environment's facts, a file per topic: storage and what survi
 - Workspace: `/Users/test/project` (host: `/Users/test/project`).
 
 - Config: `/Users/test/project/yolo-jail.jsonc` (`yolo-jail.jsonc`).
-- Restart: `yolo`.
+- Restart: the human ends the session, then runs `yolo`.
 
-Run `yolo config drift` to see what is pending now. The command's own result is authoritative if runtime probes narrow an expected outcome.
+Run `yolo config drift` to see which changes are waiting for a restart. If a command's report disagrees with the steps here, trust the command.
 
 ## Topics
 
@@ -304,14 +299,14 @@ How each part of this jail works. Open the one your question is about.
 
 Jail tooling: `yolo --help`; config reference: `yolo config-ref`.
 
-User-level skills dirs (`~/.<agent>/skills/`) are **read-only** in-jail (kernel-enforced); workspace-level ones (`/Users/test/project/.<agent>/skills/`) are writable — develop there, then ask the human to promote to the host.
+You cannot write the skills folders in your home (`~/.<agent>/skills/`). You can write the workspace's (`/Users/test/project/.<agent>/skills/`), so write new skills there. To use a skill in every workspace, ask the human to add it to a pack.
 
 Read **configuring-the-jail** before editing `yolo-jail.jsonc`, **diagnosing-the-jail** when a command misbehaves, and **explaining-what-happened** before answering what happened or what an approval did. Their bodies load only when invoked.
 
 ===== jail-mechanics/host-map.md =====
 # Paths in this environment
 
-| Path | Original host source | Backing source | Mode | Lifetime / class | Delivery |
+| Path | On the host | Stored in | Access | Kept until | How it arrives |
 |---|---|---|---|---|---|
 | `/Users/test/project` | `/Users/test/project` | `—` | read-write | kept | native |
 
@@ -332,13 +327,13 @@ Read **configuring-the-jail** before editing `yolo-jail.jsonc`, **diagnosing-the
 # skills and briefing
 
 1. Edit the skill or briefing source, not its staged copy.
-2. Delivery is live filesystem; the map lists exact paths and lifetimes.
-3. The next `yolo` entry from `/Users/test/project` refreshes the live staging.
+2. These files arrive by live filesystem; `host-map.md` lists each path.
+3. The next `yolo` run in `/Users/test/project` updates them.
 
 ===== jail-mechanics/recipes/tools.md =====
 # tools
 
-For a one-off tool, install it in the current environment; that installation follows the path lifetimes in `host-map.md`. Permanent tool delivery for this launch is native tools.
+For a one-off tool, install it now; `host-map.md` says whether it survives a restart. This jail's permanent packages are delivered by: native tools.
 For a permanent tool, update its environment config, validate with `yolo check`, then follow its timing class in `workspace-config`.
 
 ===== jail-mechanics/recipes/user-config.md =====
@@ -354,7 +349,7 @@ For a permanent tool, update its environment config, validate with `yolo check`,
 1. Edit `/Users/test/project/yolo-jail.jsonc`, with a verb where one covers the key: `yolo config set <key> <value>` (`yolo config add` for a list, `yolo request <source> <capability>` for a broker capability).
 2. Run `yolo check --no-build` and resolve every failure.
 3. Please run `yolo config apply` in `/Users/test/project` on the host.
-4. The command's report wins over the expected outcomes below.
+4. If `yolo config apply` reports something different from the steps below, trust its report.
 
 ## `mounts`: next session
 
@@ -449,13 +444,11 @@ ask the human to run the command and paste the output.
 # Limitations
 
 - **OS**: macOS, Seatbelt-confined (no container, no systemd, no sudo)
-- Host credentials are not propagated into the jail: the host's `~/.ssh`,
-  `~/.gitconfig`, and cloud/gh tokens are invisible here. This is a credential
-  boundary, not a network block — outbound SSH and HTTPS work normally, so git
-  push/pull and API calls succeed whenever the jail has its own credentials
-  (e.g. a workspace-specific deploy key or a token in `.env`), or when a pack
-  says `git` or `gh` runs through the host's own credentials. Without
-  either, authenticated operations fail.
+- Host credentials are not copied into the jail. The host's `~/.ssh`,
+  `~/.gitconfig` and tokens are not visible here. The network is not blocked:
+  outbound SSH and HTTPS work. Git and gh can use the host's credentials through
+  yolo's brokers when a pack turns that on.
+  Other authenticated calls need a credential of the jail's own, such as a token in `.env`.
 - No sudo/root.
 
 ===== jail-mechanics/topics/network.md =====

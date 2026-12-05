@@ -1132,7 +1132,7 @@ func TestTheCacheRelocationStepRefusesARealDirectoryAtALinkPath(t *testing.T) {
 		t.Fatal("a real directory at a relocation's link path was not refused")
 	}
 	// The commands quote their paths (shquote), so a home under a folder with a space still pastes.
-	for _, want := range []string{held, target, "OQ-HT2", "cp -R " + shquote.Join([]string{held + "/.", target + "/"}),
+	for _, want := range []string{held, target, "yolo does not move", "Then run yolo again", "cp -R " + shquote.Join([]string{held + "/.", target + "/"}),
 		"sudo rm -rf " + shquote.Quote(held)} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not say %q:\n%v", want, err)

@@ -207,7 +207,7 @@ func TestABrokenBootCheckNeverFailsTheBoot(t *testing.T) {
 		// A grandchild holding the output open must not hold the boot either.
 		{"grandchild", "/bin/sh -c '" + sleep + " 30; :'; :\n", []string{"did not finish within 300ms"}},
 		{"floods", "for i in 1 2 3 4 5 6 7; do echo line $i; done; exit 1\n", []string{"line 4", "(3 more lines", "/bin/sh ~/.local/share/floods/check"}},
-		{"missing", "", []string{"~/.local/share/missing/check is not in this home", "yolo check"}},
+		{"missing", "", []string{"~/.local/share/missing/check is missing", "yolo check"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

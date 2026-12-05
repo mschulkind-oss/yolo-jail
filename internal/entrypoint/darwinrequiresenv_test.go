@@ -80,8 +80,8 @@ func TestDarwinBootstrapGatesRequiresEnvPerAgentAndSaysSo(t *testing.T) {
 	}
 	out := stderr.String()
 	for _, want := range []string{
-		"'zai-search' configured only for claude",
-		"MCP server 'gh' skipped — required env not set: ZZ_NOT_SET_TOKEN",
+		"only claude gets the MCP server 'zai-search'",
+		"yolo left out the MCP server 'gh', because ZZ_NOT_SET_TOKEN is not set",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the darwin boot must say %q:\n%s", want, out)

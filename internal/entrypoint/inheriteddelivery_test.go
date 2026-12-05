@@ -166,7 +166,7 @@ func TestInheritedCoreOverlayRefusesWhatTheRecordDoesNotAdmit(t *testing.T) {
 			if err == nil {
 				t.Fatal("install replaced a destination the record does not admit")
 			}
-			if !strings.Contains(err.Error(), "relaunch") {
+			if !strings.Contains(err.Error(), "run yolo again") {
 				t.Errorf("the refusal names no next step: %v", err)
 			}
 			requireUntouched(t, f.dest, before, tc.body)

@@ -134,7 +134,7 @@ func TestWorkspaceSkillsReachAContainerJail(t *testing.T) {
 			"only file is a link out of the workspace — should exist anywhere.\nrc %d\nstdout: %s\nstderr: %s", r.rc, r.stdout, r.stderr)
 	}
 	for _, want := range []string{
-		"Workspace skills: refused .agents/skills/x/SKILL.md — a symlink that resolves outside the workspace; nothing it points at was read",
+		"Workspace skills: refused .agents/skills/x/SKILL.md — it is a link to a place outside the workspace",
 		"Workspace skills: refused .agents/skills/dangling/SKILL.md — a dangling symlink",
 		"Workspace skills from .claude/skills mirrored into codex: review",
 		"Workspace skills from .agents/skills mirrored into claude: alias",
@@ -172,7 +172,7 @@ func TestMacosUserWorkspaceSkillsArriveThroughTheComposedTree(t *testing.T) {
 		t.Errorf("a dangling in-workspace link delivered the outside marker:\n%s", got)
 	}
 	for _, want := range []string{
-		"Workspace skills: refused .agents/skills/x/SKILL.md — a symlink that resolves outside the workspace; nothing it points at was read",
+		"Workspace skills: refused .agents/skills/x/SKILL.md — it is a link to a place outside the workspace",
 		"Workspace skills: refused .agents/skills/dangling/SKILL.md — a dangling symlink",
 	} {
 		if !strings.Contains(r.combined(), want) {

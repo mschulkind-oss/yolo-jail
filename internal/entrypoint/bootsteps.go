@@ -405,7 +405,7 @@ func bootSteps() []bootStep {
 			name: "report_durable_dir",
 			run:  func(b *bootRun) { ReportDurableDir(b.e) },
 			notSessionPass: "the line is the launch's, said once by the jail's own boot on the launch " +
-				"terminal (DS-D11): an attach shares the jail whose launch already said it, and the " +
+				"terminal: an attach shares the jail whose launch already said it, and the " +
 				"size walk was every pass's largest step",
 		},
 		{

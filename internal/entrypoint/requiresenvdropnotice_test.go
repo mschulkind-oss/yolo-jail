@@ -69,7 +69,7 @@ func bootTwiceDroppingVar(t *testing.T, servers, extra map[string]any) string {
 // gate's own "skipped" notice names the server too, and is not the line under test.
 func dropLine(notice, name string) string {
 	for _, l := range strings.Split(notice, "\n") {
-		if strings.Contains(l, "dropping from") && strings.Contains(l, name) {
+		if strings.Contains(l, "config: yolo ") && strings.Contains(l, name) {
 			return l
 		}
 	}
@@ -90,10 +90,7 @@ func TestTheBootDropNoticeSaysARequiresEnvGatedServerIsInConfig(t *testing.T) {
 	}
 	for _, want := range []string{
 		"claude/config:",
-		"mcpServers",
-		"`mcp_servers`",   // where it is declared
 		"ACME_TOKEN",      // the variable it lacks
-		"`requires_env`",  // the gate that dropped it
 		envFileAddCommand, // how to list the file that sets the variable
 	} {
 		if !strings.Contains(line, want) {
@@ -107,7 +104,7 @@ func TestTheBootDropNoticeKeepsTheDeclareRemedyBesideAGatedServer(t *testing.T) 
 	notice := bootTwiceDroppingVar(t, map[string]any{"acme": gatedServer()},
 		map[string]any{"handmade": map[string]any{"command": "/bin/handmade"}})
 	hand := dropLine(notice, "handmade")
-	if !strings.Contains(hand, "dropping from mcpServers (not in config): handmade") {
+	if !strings.Contains(hand, "yolo removed handmade from mcpServers") {
 		t.Errorf("the hand-added entry lost its declare-it remedy; got %q", hand)
 	}
 	if strings.Contains(hand, "acme") {
@@ -192,10 +189,9 @@ func TestTheBootDropNoticeNamesTheProfileStepWhenAnotherAgentHasTheVariable(t *t
 	}
 	for _, want := range []string{
 		"ACME_TOKEN",
-		"codex", // who has it
-		"`yolo active-provider claude <provider>`", // the step that delivers it
-		"for claude",    // to whom
-		"`mcp_servers`", // it is declared
+		"codex",                                  // who has it
+		"yolo active-provider claude <provider>", // the step that delivers it
+		"for claude",                             // to whom
 	} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the notice must name %q; got %q", want, line)

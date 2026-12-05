@@ -50,12 +50,12 @@ var inertEnv = paths.LoopholeInertEnv("host-processes")
 
 // noEndpointMsg is the client's fallback when no endpoint names the daemon (design §5's
 // shape, filled for a loophole whose pack is not selected).
-const noEndpointMsg = "yolo-ps: no host-processes endpoint in this jail, so nothing ran.\n" +
-	"  The host-processes loophole is not running here: its pack is not selected.\n" +
-	"  First the human selects the pack, on the host:   yolo pack add host-processes\n" +
-	"  and restarts the jail, answering y at its config-change prompt.\n" +
-	"  Then ask for this project, here:   yolo request host-processes view <process names>\n" +
-	"  and the human approves it, on the host:   yolo config apply\n"
+const noEndpointMsg = "yolo-ps: host process viewing is not turned on in this jail, so nothing ran.\n" +
+	"  1. On the host, the human adds it:            yolo pack add host-processes\n" +
+	"  2. Then this project asks to see processes:   yolo request host-processes view <process names>\n" +
+	"  3. On the host, in this workspace:            yolo config apply   (answer y)\n" +
+	"  4. Restart the jail.\n" +
+	"If step 2 says your config does not allow asking, it prints the yolo allow command to run on the host first.\n"
 
 func main() {
 	os.Exit(run())
@@ -164,13 +164,11 @@ func requestBody(request map[string]any) []byte {
 func unansweredMsg(endpointPath string, partial bool) string {
 	what := "never answered"
 	if partial {
-		what = "stopped answering mid-response"
+		what = "stopped answering partway through"
 	}
-	return fmt.Sprintf("yolo-ps: the host-processes daemon %s.  The endpoint at %s "+
-		"authenticated, so yolo's front is up and the daemon behind it is not — it "+
-		"crashed or was killed on the host.  Relaunch the jail; the reason is in the "+
-		"host's ~/.local/share/yolo-jail/logs/host-service-host-processes.log.\n",
-		what, endpointPath)
+	return fmt.Sprintf("yolo-ps: the host-processes service on the host %s. It has stopped. "+
+		"Restart the jail. The host's ~/.local/share/yolo-jail/logs/host-service-host-processes.log "+
+		"says why it stopped. The connection details are in %s.\n", what, endpointPath)
 }
 
 // call performs one request/response round trip, returning the daemon exit code.
@@ -191,21 +189,20 @@ func call(endpointPath string, request map[string]any) int {
 		switch {
 		case errors.Is(err, svcendpoint.ErrEndpointMissing):
 			fmt.Fprintf(os.Stderr,
-				"yolo-ps: no endpoint published at %s.  The host-side daemon never "+
-					"started or its dir was removed; relaunch the jail.\n", endpointPath)
+				"yolo-ps: the host-processes service never started for this jail "+
+					"(%s does not exist). Restart the jail.\n", endpointPath)
 		case errors.Is(err, svcendpoint.ErrEndpointMalformed):
 			fmt.Fprintf(os.Stderr,
-				"yolo-ps: endpoint file %s is incomplete.  It was truncated or "+
-					"written by an older yolo; relaunch the jail to republish it.\n", endpointPath)
+				"yolo-ps: %s is incomplete. Restart the jail to rewrite it.\n", endpointPath)
 		case errors.Is(err, svcendpoint.ErrAuthRejected):
 			fmt.Fprintf(os.Stderr,
-				"yolo-ps: the host-processes daemon rejected this jail's token.  "+
-					"The endpoint file %s is stale relative to the running daemon; "+
-					"relaunch the jail.\n", endpointPath)
+				"yolo-ps: the host-processes service on the host did not accept this jail's key, "+
+					"because the key in %s is out of date. Restart the jail to get a new one.\n", endpointPath)
 		default:
 			fmt.Fprintf(os.Stderr,
-				"yolo-ps: cannot reach the host-processes daemon named by %s: %v\n",
-				endpointPath, err)
+				"yolo-ps: cannot connect to the host-processes service (%v). Restart the jail. "+
+					"If that does not help, run `yolo loopholes list` on the host to see whether the service is running.\n",
+				err)
 		}
 		return 2
 	}

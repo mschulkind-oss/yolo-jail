@@ -156,10 +156,10 @@ func readHomeOverlayManifest(overlay string) ([]string, error) {
 	body, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("the home overlay %s carries no destination list (%s), so "+
-				"nothing says which paths it replaces; refusing to guess, because replacing "+
-				"a parent of a destination deletes the agent state beside it", overlay,
-				HomeOverlayManifestName)
+			return nil, fmt.Errorf("yolo cannot copy agent files into the sandbox home: the prepared copy at %s "+
+				"is missing its file list (%s). Run yolo again so it prepares the copy again. If "+
+				"this repeats, report it with this message: %s", overlay,
+				HomeOverlayManifestName, IssuesURL)
 		}
 		return nil, err
 	}
@@ -221,12 +221,15 @@ func hasKeptAncestor(d string, kept map[string]bool) bool {
 func cleanOverlayDest(d string) (string, error) {
 	native := filepath.Clean(filepath.FromSlash(d))
 	if d == "" || native == "." || !filepath.IsLocal(native) {
-		return "", fmt.Errorf("home overlay destination %q is not a path below the home", d)
+		return "", fmt.Errorf("yolo cannot copy %q into the sandbox home: the prepared copy lists it, but it is "+
+			"not a path inside the home. Run yolo again. If this repeats, report it with this "+
+			"message: %s", d, IssuesURL)
 	}
 	clean := filepath.ToSlash(native)
 	if strings.SplitN(clean, "/", 2)[0] == HomeOverlayManifestName {
-		return "", fmt.Errorf("home overlay destination %q collides with the overlay's own "+
-			"destination list, %s", d, HomeOverlayManifestName)
+		return "", fmt.Errorf("yolo cannot copy %q into the sandbox home: it has the same name as the "+
+			"prepared copy's file list (%s). Run yolo again. If this repeats, report it with "+
+			"this message: %s", d, HomeOverlayManifestName, IssuesURL)
 	}
 	return clean, nil
 }
@@ -298,14 +301,14 @@ func (l overlayLinks) route(home, dest string) (pastLink bool, err error) {
 		if target, ok := l.follow[cur]; ok && !pastLink {
 			got, rerr := os.Readlink(cur)
 			if rerr != nil || got != target {
-				return false, fmt.Errorf("nothing was delivered under %s: it is not the layout's "+
-					"link to %s yet (the darwin_home_layout step says why), and a path the "+
-					"layout owns is never replaced", cur, target)
+				return false, fmt.Errorf("yolo did not write under %s: it should be yolo's link to %s, and it is "+
+					"not. The home folder error earlier in this output says why. Fix that first, "+
+					"then run yolo again", cur, target)
 			}
 			if last {
-				return false, fmt.Errorf("not installing ~/%s: it is this launch's layout link "+
-					"to %s, and a destination is replaced whole, which would put a real path "+
-					"where the link belongs", dest, target)
+				return false, fmt.Errorf("yolo did not install ~/%s: yolo keeps a link there (to %s), and a "+
+					"pack's file would replace it. This is a bug in yolo or in the pack. Report it "+
+					"with this message: %s", dest, target, IssuesURL)
 			}
 			// On from the link's TARGET, so what the walk names below it is the physical path
 			// in the sidecar — the one a remedy can reach without resolving the layout's link.
@@ -319,20 +322,17 @@ func (l overlayLinks) route(home, dest string) (pastLink bool, err error) {
 			continue
 		}
 		if !pastLink {
-			return false, fmt.Errorf("nothing was delivered at %s: it is a symbolic link in the "+
-				"account home that is not one of this launch's layout links to a directory — "+
-				"typically another workspace's, for a pack this launch does not select — and "+
-				"delivering through it would land where the session's sandbox profile does not "+
-				"protect. Remove the link (what it points at is left alone):\n  %s %s", cur,
+			return false, fmt.Errorf("yolo did not write at %s: it is a link yolo did not make. Writing through "+
+				"it would put the file outside the sandbox's protection.\nRemove the link (the "+
+				"place it points to is not touched), then run yolo again:\n  %s %s", cur,
 				l.rm(), shquote.Quote(cur))
 		}
 		if last {
 			return true, nil
 		}
-		return true, fmt.Errorf("nothing was delivered at ~/%s: %s, on its way through the "+
-			"workspace sidecar, is a symbolic link the layout did not lay, and delivering "+
-			"through it would land where the session's sandbox profile does not protect. "+
-			"Remove the link (what it points at is left alone):\n  %s %s", dest, cur,
+		return true, fmt.Errorf("yolo did not write ~/%s: %s is a link yolo did not make. Writing through "+
+			"it would put the file outside the sandbox's protection.\nRemove the link (the "+
+			"place it points to is not touched), then run yolo again:\n  %s %s", dest, cur,
 			l.rm(), shquote.Quote(cur))
 	}
 	return pastLink, nil
@@ -430,9 +430,10 @@ func settleOverlayRecord(home string, roots []overlayRoot, links overlayLinks, s
 	dests []string, installed map[string]string, prev overlayInstallRecord, warn func(string)) {
 	left := retireOverlayDestinations(home, roots, links, dests, prev, warn)
 	if err := writeOverlayInstallRecord(sidecar.root, dests, installed, left); err != nil {
-		warn(fmt.Sprintf("the home overlay's install record (%s in %s) was not saved: %v. A "+
-			"destination a later launch stops delivering may then stay in the home unnamed; "+
-			"launch again to retry", HomeOverlayInstalledName, sidecar.path, err))
+		warn(fmt.Sprintf("Warning: yolo could not save its list of the files it put in the sandbox "+
+			"home (%s in %s: %v). If a pack stops providing one of them later, yolo will not "+
+			"remove it or tell you about it. Launch again to retry.", HomeOverlayInstalledName,
+			sidecar.path, err))
 	}
 }
 
@@ -458,7 +459,7 @@ type overlayInstallRecord struct {
 
 // OverlayLeftAction prefixes the line for a dropped destination the install leaves because yolo
 // cannot prove it is still what yolo delivered — the overlay's twin of HostFilesLeftAction.
-const OverlayLeftAction = "left in place: "
+const OverlayLeftAction = "Left in place: "
 
 func sidecarOverlayRoot(roots []overlayRoot) *overlayRoot {
 	for i := range roots {
@@ -562,8 +563,8 @@ func retireOverlayDestinations(home string, roots []overlayRoot, links overlayLi
 		recorded, hasDigest := prev.Digests[r]
 		leave := func(why string) {
 			left[r] = recorded
-			warn(fmt.Sprintf("%s~/%s: no pack this launch selects delivers it any more, but %s — "+
-				"remove it with `%s -r %s` if you do not want it", OverlayLeftAction, r, why,
+			warn(fmt.Sprintf("%s~/%s. No pack in use provides it any more, but %s. If you do not "+
+				"want it, remove it: %s -r %s", OverlayLeftAction, r, why,
 				links.rm(), shquote.Quote(filepath.Join(home, filepath.FromSlash(r)))))
 		}
 		dir, base, gone, err := openOverlayDestination(home, roots, links, r)
@@ -577,11 +578,11 @@ func retireOverlayDestinations(home string, roots []overlayRoot, links overlayLi
 		now, derr := overlayTreeDigest(dir, base)
 		switch {
 		case derr != nil:
-			leave("yolo could not read it to check it is what yolo delivered (" + derr.Error() + ")")
+			leave("yolo could not read it to check it is what yolo put there (" + derr.Error() + ")")
 		case !hasDigest:
-			leave("yolo has no record of what it delivered there")
+			leave("yolo has no record of what it put there")
 		case now != recorded:
-			leave("it changed since yolo delivered it")
+			leave("it changed after yolo put it there")
 		default:
 			if rerr := dir.RemoveAll(base); rerr != nil {
 				leave("removing it failed (" + rerr.Error() + ")")
@@ -781,11 +782,14 @@ func installOverlayDestination(overlay, home string, roots []overlayRoot, links 
 	src := filepath.Join(overlay, rel)
 	srcInfo, err := os.Lstat(src)
 	if err != nil {
-		return fmt.Errorf("the home overlay lists ~/%s but carries nothing there: %w", dest, err)
+		return fmt.Errorf("yolo cannot copy ~/%s into the sandbox home: the prepared copy lists it but "+
+			"does not contain it (%w). Run yolo again. If this repeats, report it with this "+
+			"message: %s", dest, err, IssuesURL)
 	}
 	if !srcInfo.IsDir() && !srcInfo.Mode().IsRegular() {
-		return fmt.Errorf("the home overlay's ~/%s is a %s; only files and directories are "+
-			"delivered", dest, srcInfo.Mode().Type())
+		return fmt.Errorf("yolo cannot copy ~/%s into the sandbox home: the prepared copy has a %s "+
+			"there, and yolo copies only files and folders. Run yolo again. If this repeats, "+
+			"report it with this message: %s", dest, srcInfo.Mode().Type(), IssuesURL)
 	}
 
 	pastLink, err := links.route(home, dest)
@@ -825,12 +829,12 @@ func installOverlayDestination(overlay, home string, roots []overlayRoot, links 
 	var recorded *recordedInheritedDelivery
 	if inheritedConfig {
 		if !srcInfo.Mode().IsRegular() || srcInfo.Mode().Perm() != 0o444 {
-			return fmt.Errorf("refusing to install inherited core config ~/%s: its staged source is not a sealed 0444 regular file; repair the staged overlay and relaunch", dest)
+			return fmt.Errorf("yolo did not copy your yolo user config to ~/%s in the sandbox: the prepared copy is not the read-only file yolo made. Run yolo again so it prepares the copy again", dest)
 		}
 		if curErr == nil {
 			adm, err := admitRecordedInheritedDelivery(overlay, dest, src, srcInfo, dir, base)
 			if err != nil {
-				return fmt.Errorf("refusing to install inherited core config ~/%s: an existing destination is neither a delivery yolo recorded nor the staged file an earlier yolo linked there; preserve it, inspect the path (move it aside if it is yours to keep), then relaunch", dest)
+				return fmt.Errorf("yolo did not copy your yolo user config to ~/%s in the sandbox, because a file yolo did not put there is in the way. Move it aside if you want to keep it, or delete it. Then run yolo again", dest)
 			}
 			if adm.current {
 				// Already this delivery's bytes, sealed, in a copy of its own: nothing to write, and
@@ -886,7 +890,7 @@ func installOverlayDestination(overlay, home string, roots []overlayRoot, links 
 		parent, err := dir.Open(".")
 		if err != nil {
 			_ = dir.RemoveAll(staged)
-			return fmt.Errorf("opening checked parent of inherited core config ~/%s: %w; inspect the path and relaunch", dest, err)
+			return fmt.Errorf("yolo did not copy your yolo user config to ~/%s in the sandbox, because it could not open the folder that holds it (%w). Check that nothing else is changing that folder, then run yolo again", dest, err)
 		}
 		defer parent.Close()
 		pfd := int(parent.Fd())
@@ -897,26 +901,26 @@ func installOverlayDestination(overlay, home string, roots []overlayRoot, links 
 			// is overwritten.
 			if err := renameNoReplaceBetweenAt(pfd, base, pfd, aside); err != nil {
 				_ = dir.RemoveAll(staged)
-				return fmt.Errorf("moving aside the previous inherited core config ~/%s: %w; inspect the path and relaunch", dest, err)
+				return fmt.Errorf("yolo did not replace ~/%s in the sandbox, because it could not move the previous copy aside (%w). Check that nothing else is changing it, then run yolo again", dest, err)
 			}
 			if !recorded.stillAt(pfd, aside) {
 				_ = renameNoReplaceBetweenAt(pfd, aside, pfd, base)
 				_ = dir.RemoveAll(staged)
-				return fmt.Errorf("refusing to replace inherited core config ~/%s: it changed during installation; preserve it, inspect the path, then relaunch", dest)
+				return fmt.Errorf("yolo did not replace ~/%s in the sandbox, because something changed it while yolo was working. yolo left it as it is. Check that nothing else is writing to it, then run yolo again", dest)
 			}
 		}
 		if err := renameNoReplaceBetweenAt(pfd, staged, pfd, base); err != nil {
 			if recorded != nil {
 				if rerr := renameNoReplaceBetweenAt(pfd, aside, pfd, base); rerr != nil {
 					_ = dir.RemoveAll(staged)
-					return fmt.Errorf("refusing to replace inherited core config ~/%s: a file appeared during installation, and the previous delivery stays at %s beside it; preserve both, inspect the path, then relaunch", dest, aside)
+					return fmt.Errorf("yolo did not replace ~/%s in the sandbox, because a file appeared there while yolo was working. The previous copy stays at %s. Keep what you want from the two, delete the other, then run yolo again", dest, aside)
 				}
 			}
 			_ = dir.RemoveAll(staged)
 			if errors.Is(err, os.ErrExist) {
-				return fmt.Errorf("refusing to replace inherited core config ~/%s: a file appeared during installation; preserve it, inspect the path, then relaunch", dest)
+				return fmt.Errorf("yolo did not replace ~/%s in the sandbox, because a file appeared there while yolo was working. yolo left it as it is. Move it aside if you want to keep it, or delete it. Then run yolo again", dest)
 			}
-			return fmt.Errorf("installing inherited core config ~/%s without replacement: %w; inspect the path and relaunch", dest, err)
+			return fmt.Errorf("yolo did not copy your yolo user config to ~/%s in the sandbox (%w). Run yolo again", dest, err)
 		}
 		if recorded != nil {
 			// Only yolo's own previous delivery is under the aside name; a failure here leaves it
@@ -997,10 +1001,10 @@ func openOverlayParentIn(parent string, roots []overlayRoot, dest string, create
 		for _, r := range roots {
 			names = append(names, r.path)
 		}
-		return nil, false, fmt.Errorf("not installing ~/%s: its directory %s resolves to %s, outside "+
-			"the sandbox home and the workspace's own sidecar (%s). A symbolic link on the way "+
-			"there points out of the jail's own directories; remove it and launch again",
-			dest, parent, filepath.Join(resolved, missing), strings.Join(names, ", "))
+		return nil, false, fmt.Errorf("yolo did not install ~/%s: its folder %s leads to %s, outside the sandbox's "+
+			"own folders (%s). A link on the way points out of them. Find it with ls -l along "+
+			"%s, remove it, then run yolo again",
+			dest, parent, filepath.Join(resolved, missing), strings.Join(names, ", "), parent)
 	}
 	if overlayInstallHook != nil {
 		overlayInstallHook(dest, "checked")

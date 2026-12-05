@@ -256,10 +256,10 @@ func TestTheJailSkillTellsTheTruthAboutTheBrokeredKeysAndTheLocalFile(t *testing
 		"ask the human to run the same command on the host",
 		"`yolo config apply` on the host in this workspace",
 		"Approval is still required; this check never approves a change.",
-		"`yolo config apply` uses the launch's same approval gate;",
-		"approved read-only and user-scope read-write mounts under `/ctx`, and a running GitHub broker's repository scope, can apply live",
+		"`yolo config apply` asks the human the same",
+		"approved mounts under `/ctx`, and the repositories gh may reach",
 		"a running broker that supports live scope takes the change at its next request",
-		"It never restarts the jail or offers to do so.",
+		"The command never restarts the jail.",
 		"yolo does not git-ignore it",
 		"`git check-ignore yolo-jail.local.toml`",
 	} {

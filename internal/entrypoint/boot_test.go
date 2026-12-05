@@ -332,8 +332,8 @@ func TestBootRefusalDoesNotCallADaemonAConfigGenerator(t *testing.T) {
 	if strings.Contains(msg, "config generator") {
 		t.Errorf("the refusal calls the jail-daemon supervisor a config generator:\n%s", msg)
 	}
-	for _, want := range []string{"refusing to start the jail: 1 boot step(s) failed",
-		"start_jail_daemon_supervisor", `"wire-bridge"`, "address already in use"} {
+	for _, want := range []string{"yolo did not start the jail", "1 start-up step failed",
+		"starting the jail's background services", `"wire-bridge"`, "address already in use"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the refusal does not say %q:\n%s", want, msg)
 		}

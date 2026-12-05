@@ -458,7 +458,7 @@ func TestOwnedHostResetSaysWhenTheReRenderIsRefused(t *testing.T) {
 	}
 	report := out.String()
 	if !strings.Contains(report, "reset to its declared layers only") ||
-		!strings.Contains(report, "its derive failed at the host") {
+		!strings.Contains(report, "could not work out this file's provider settings") {
 		t.Errorf("the refused re-render is not named:\n%s", report)
 	}
 	if strings.Contains(report, "re-rendered") || strings.Contains(report, "finds nothing to change") {

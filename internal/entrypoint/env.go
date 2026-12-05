@@ -212,7 +212,16 @@ type Env struct {
 // label, which was doing about:
 // the refusal's line ("<label>: <err>") and its structured record (bootrefusal.go).
 func (e *Env) genStepFailure(label string, about genAbout, err error) {
-	e.genFailures = append(e.genFailures, label+": "+err.Error())
+	about.doing = stepDoing(label, about)
+	lead := label
+	if about.doing != "" {
+		lead = about.doing
+		if about.pack != "" {
+			lead += " (pack " + about.pack + ")"
+		}
+	}
+	e.genFailures = append(e.genFailures, lead+": "+err.Error())
+	e.note("boot step " + label + " failed: " + err.Error())
 	e.genRecords = append(e.genRecords, genFailureOf(e, label, about, err))
 }
 
